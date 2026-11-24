@@ -22,7 +22,7 @@
     "docs-spanish-twins-stale": 0,
     "untagged-comment-markers": 1,
     "help-descriptions-without-key": 99,
-    "cli-user-strings-without-key": 926
+    "cli-user-strings-without-key": 927
   },
   "perFile": {
     "spanish-identifiers-src": {
@@ -1521,6 +1521,7 @@
       "src/cli/employee-list-command.ts": 3,
       "src/cli/entity-command.ts": 14,
       "src/cli/entry-command.ts": 38,
+      "src/cli/entry-trace-command.ts": 1,
       "src/cli/first-run.ts": 6,
       "src/cli/fx-command.ts": 8,
       "src/cli/garnishment-command.ts": 7,

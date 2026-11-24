@@ -152,6 +152,12 @@ export interface UntracedMoney {
    * sent back to the command that captures one: paying again posts twice.
    */
   completedBy?: string;
+  /**
+   * MNE-001-595 · The command line that gives a typed bank entry (no source,
+   * not a mirror) the trace of its transfer or cheque, named by its number.
+   * Absent on money with a source, such as a bank fee from reconciliation.
+   */
+  entryTraceRecord?: string;
 }
 
 /** Lo que una verificación necesita saber y no puede deducir del árbol. */
@@ -236,6 +242,12 @@ export function polizaCuadra(polizas: readonly Poliza[]): HallazgoPoliza[] {
   return hs;
 }
 
+/** MNE-001-595 · what a typed bank entry is told: the command that gives it its trace. */
+const entryTraceRemedy = (s: UntracedMoney): string =>
+  s.entryTraceRecord !== undefined
+    ? ` Si salió por transferencia o cheque, dale su rastro (\`${s.entryTraceRecord}\`) y vuelve a generar.`
+    : '';
+
 /**
  * LA PÓLIZA MUEVE DINERO Y NO DICE POR DÓNDE.
  *
@@ -257,7 +269,8 @@ export function polizaConDineroSinRastro(
         s.numUnIdenPol,
         `Mueve dinero y sale SIN nodo de pago: ${s.motivo}. El despacho contestó \`warn\` en ` +
           `anexo24_voucher_money_without_trace. El XSD pide Transferencia en todo traspaso entre ` +
-          `cuentas propias; si ésta lo es, captúralo como pago y vuelve a generar.`
+          `cuentas propias; si ésta lo es, captúralo como pago y vuelve a generar.` +
+          entryTraceRemedy(s)
       );
     }
     // A payee datum lives on the counterparty record and a bank code on the
@@ -286,7 +299,7 @@ export function polizaConDineroSinRastro(
       s.numUnIdenPol,
       `Mueve dinero y no lleva el nodo de pago que el Anexo 24 exige: ${s.motivo}. Sin ese nodo la ` +
         `autoridad no puede seguir el movimiento hasta el banco, que es exactamente para lo que ` +
-        `pidió las pólizas.${remedy}` +
+        `pidió las pólizas.${remedy}${entryTraceRemedy(s)}` +
         (s.withoutRegisteredPayment === true
           ? ` Si ningún instrumento de pago lo movió (una comisión que el banco cargó), el ` +
             `tratamiento es de la política anexo24_voucher_money_without_trace.`

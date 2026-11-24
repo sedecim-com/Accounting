@@ -138,8 +138,10 @@ import { validateAgainstOfficialXsd } from '../helpers/official-xsd.js';
 // (MNE-001-568 to 570), which fill empty fields of a hard-closed month and
 // post nothing. The other seven are money no payment stands behind: the
 // computers, typed as an entry, and the bank fee with its reopening. The
-// firm's answer to `anexo24_voucher_money_without_trace` is `warn`, so they
-// go out with no node and named, and the file is delivered.
+// computers went out by SPEI, so the firm gives that entry its trace with
+// `entry trace record` (MNE-001-595), from the CEP. The firm's answer to
+// `anexo24_voucher_money_without_trace` is `warn`, so the six left go out
+// with no node and named, and the file is delivered.
 //
 // NO MODEL PROVIDER, AND THE FIRST TEST PROVES IT. In the child (`childEnv`)
 // the helper blanks MNEMOSINE_PROVIDER, every ANTHROPIC_* variable, the
@@ -480,6 +482,13 @@ const OUR_BANK_CODE = '012';
  * the receipt of section 3 and the advance). The other side's account and bank,
  * the date and the amount, as the CEP shows them.
  */
+/**
+ * MNE-001-595 · the computers of 12-01, typed as an entry, went out by SPEI to
+ * a synthetic vendor of computer equipment: its CLABE (Santander, 014, with
+ * its check digit), its name and RFC, as the CEP shows them.
+ */
+const COMPUTERS = { date: '2025-12-01', name: 'Equipos Sinteticos SA de CV', rfc: 'ESI010101AB1', clabe: '014180000000002228', bank: '014' } as const;
+
 const TRANSFERS = [
   { payment: 'VPMT-2025-00001', date: '2025-12-22', amount: '9280.00', name: CONSULTANT_NAME, rfc: CONSULTANT_RFC, clabe: '044180002000022014', bank: '044' },
   { payment: 'VPMT-2025-00002', date: '2025-12-12', amount: '1160.00', name: CLEANER_NAME, rfc: CLEANER_RFC, clabe: '002180002000012011', bank: '002' },
@@ -2277,7 +2286,7 @@ describe('MVP month end to end: December 2025 of a synthetic SME, through the CL
       expect(rows).not.toHaveProperty('1112');
     }, STEP_TIMEOUT_MS);
 
-    it('the journal XML of the month (`voucher generate`) is delivered with a payment node on every voucher a registered payment moved, once the firm completes their traces from the CEP — MNE-001-054, MNE-001-568, MNE-001-569, MNE-001-570, #532', () => {
+    it('the journal XML of the month (`voucher generate`) is delivered with a payment node on every voucher a registered payment moved, once the firm completes their traces from the CEP, and on the computers typed as an entry — MNE-001-054, MNE-001-568, MNE-001-569, MNE-001-570, MNE-001-595, #532', () => {
       type Finding = { check: string; severity: string; voucher: string; detail: string };
       type Receipt = { deliverable: boolean; vouchers: number; with_payment_trace: number; findings: Finding[] };
       const file = path.join(workDir, 'polizas-2025-12.xml');
@@ -2334,12 +2343,19 @@ describe('MVP month end to end: December 2025 of a synthetic SME, through the CL
         '2025-12-31 48.00 Reversal: the reconciliation reopened',
       ].sort());
 
+      // Of the seven, only the computers are an entry typed with no source:
+      // their finding names `entry trace record` with the entry's number. The
+      // fee comes from the reconciliation and the mirrors are mirrors.
+      const computers = unpaid.find((f) => described(f.voucher) === '2025-12-01 36000.00 Computer equipment')?.voucher ?? '';
+      for (const f of unpaid) {
+        expect(f.detail.includes('entry trace record'), described(f.voucher)).toBe(f.voucher === computers);
+      }
+      expect(untraced(blocked).find((f) => f.voucher === computers)?.detail).toContain(`entry trace record ${computers} --bank <cuenta>`);
+
       // The firm answers the panel for those seven: they are delivered with
-      // no node and named, as a bank's charge is. The computers went out by
-      // SPEI, but the ledger holds a typed entry and no payment to read a trace
-      // from, so no command can give it one (the report of MNE-001-098). The
-      // answer governs only the money with no payment behind it: the eleven
-      // payments still block.
+      // no node and named, as a bank's charge is, until the computers get
+      // their trace below. The answer governs only the money with no payment
+      // behind it: the eleven payments still block.
       ok(['pending', 'define', 'anexo24_voucher_money_without_trace', 'warn'], 'ingest');
       const stillBlocked = mnemosine(generate);
       expect(stillBlocked.status, stillBlocked.out + stillBlocked.err).toBe(4);
@@ -2376,18 +2392,36 @@ describe('MVP month end to end: December 2025 of a synthetic SME, through the CL
           ? { cuenta_destino: `…${t.clabe.slice(-4)}`, banco_destino_sat: t.bank, bank_account_id: BANK_ACCOUNT }
           : { cuenta_origen: `…${t.clabe.slice(-4)}`, banco_origen_sat: t.bank, bank_account_id: BANK_ACCOUNT });
       }
+      // The computers went out by SPEI, typed as an entry: their trace has a
+      // row of its own (MNE-001-595), recorded once from the CEP, in the same
+      // hard-closed month, posting nothing.
+      const [traced] = rowsOf<{ entry_number: string; outcome: string; period_status: string; recorded: Record<string, string> }>(
+        ok(['entry', 'trace', 'record', computers, '--bank', BANK_ACCOUNT, '--method', 'transfer',
+          '--to-account', COMPUTERS.clabe, '--to-bank', COMPUTERS.bank, '--beneficiary', COMPUTERS.name,
+          '--beneficiary-rfc', COMPUTERS.rfc, '--reason', `CEP of the SPEI of ${COMPUTERS.date}`, '--yes', '--json'])
+      );
+      expect(traced).toEqual({
+        entry_number: computers, outcome: 'recorded', method: 'transfer',
+        recorded: {
+          bank_account_id: BANK_ACCOUNT, cuenta_destino: '…2228', banco_destino_sat: '014',
+          beneficiario: COMPUTERS.name, beneficiario_rfc: COMPUTERS.rfc,
+        },
+        period: '2025-12', period_status: 'hard_close', archived_voucher_files: 0, dry_run: false,
+      });
       expect(JSON.stringify(rowsOf(ok(['entry', 'list', '--all', '--json']))), 'a completion posted something').toBe(ledgerBefore);
 
       // Delivered: exit 0, the file written, and it validates against
-      // PolizasPeriodo 1.3. Nothing blocks; what is left are the seven of the
+      // PolizasPeriodo 1.3. Nothing blocks; what is left are the six of the
       // panel's answer, named as warnings, and the one notice that the bank
       // codes were checked against the XSD's c_Banco and not against
-      // `sat_bancos`, which no command seeds.
+      // `sat_bancos`, which no command seeds. Twelve nodes: the eleven
+      // payments and the computers.
       const [delivered] = rowsOf<Receipt>(ok(generate));
-      expect(delivered).toMatchObject({ deliverable: true, with_payment_trace: 11 });
+      expect(delivered).toMatchObject({ deliverable: true, with_payment_trace: 12 });
       expect(delivered.findings.filter((f) => f.severity === 'blocking')).toEqual([]);
       expect(untraced(delivered).map((f) => `${f.voucher} ${f.severity}`).sort())
-        .toEqual(unpaid.map((f) => `${f.voucher} warning`).sort());
+        .toEqual(unpaid.filter((f) => f.voucher !== computers).map((f) => `${f.voucher} warning`).sort());
+      expect(untraced(delivered)).toHaveLength(6);
       expect(delivered.findings.filter((f) => f.check === 'banco-en-catalogo').map((f) => `${f.voucher}|${f.severity}`))
         .toEqual(['|warning']);
       const xml = fs.readFileSync(file, 'utf-8');
@@ -2414,8 +2448,17 @@ describe('MVP month end to end: December 2025 of a synthetic SME, through the CL
         expect(block.match(/<PLZ:(Transferencia|Cheque|OtrMetodoPago) /g), t.payment).toHaveLength(1);
         expect(block).toMatch(/<PLZ:Transaccion NumCta="1111"[^>]*>\s*<PLZ:Transferencia /);
       }
-      // The seven with no payment behind them carry no node at all.
-      for (const f of unpaid) expect(voucher(f.voucher), f.voucher).not.toMatch(/<PLZ:(Transferencia|Cheque|OtrMetodoPago) /);
+      // The computers' node, by hand: from our CLABE and BBVA to the vendor's
+      // CLABE and Santander, on the entry's date, for what left 1111.
+      expect(voucher(computers)).toContain(
+        `<PLZ:Transferencia CtaOri="${OUR_CLABE}" BancoOriNal="${OUR_BANK_CODE}" CtaDest="014180000000002228" BancoDestNal="014" ` +
+          'Fecha="2025-12-01" Benef="Equipos Sinteticos SA de CV" RFC="ESI010101AB1" Monto="36000.00" Moneda="MXN"/>'
+      );
+      expect(voucher(computers)).toMatch(/<PLZ:Transaccion NumCta="1111"[^>]*>\s*<PLZ:Transferencia /);
+      // The six with no payment and no trace behind them carry no node at all.
+      for (const f of unpaid.filter((x) => x.voucher !== computers)) {
+        expect(voucher(f.voucher), f.voucher).not.toMatch(/<PLZ:(Transferencia|Cheque|OtrMetodoPago) /);
+      }
     }, STEP_TIMEOUT_MS);
 
     it('the two auxiliaries of the month, by account and by folio, are produced on request and validate against their XSD — MNE-001-054', () => {

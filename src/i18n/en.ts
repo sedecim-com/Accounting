@@ -2715,6 +2715,38 @@ export const EN = {
     'The period {period} is in {status}: no ledger figure changes; a journal file generated now will declare this datum.',
   'payment.trace.archived_files':
     '{count, plural, one {# journal file} other {# journal files}} of {period} were archived before this completion: they are kept as they are, and one generated now will differ from them.',
+  // MNE-001-595 (#612): the trace of a typed bank entry, recorded once from its evidence.
+  'entry.trace.method': '--method is transfer or check: how the money left the bank account. Nothing was written.',
+  'entry.trace.transfer_fields':
+    'A transfer names where the money went: --to-account and --to-bank (or --to-foreign-bank for a foreign bank), and no --check-number. Nothing was written.',
+  'entry.trace.check_fields':
+    'A cheque is recorded by its --check-number alone: the issuing bank and the origin account are those of the bank account named by --bank. Nothing was written.',
+  'entry.trace.beneficiary_required':
+    'The payment node of the journal file requires its beneficiary: give --beneficiary "<name>" as the evidence names them. Nothing was written.',
+  'entry.trace.rfc_invalid':
+    '"{rfc}" is not an RFC (12 characters for a company, 13 for a person), and the payment node requires the beneficiary\'s. Nothing was written.',
+  'entry.trace.reason_required':
+    'Recording the trace of an entry requires --reason "<why>", naming the evidence it comes from: it is written to the audit trail.',
+  'entry.trace.not_posted':
+    'The entry {number} is "{status}": only a posted entry is a voucher of the journal file. Nothing was written.',
+  'entry.trace.mirror': 'The entry {number} is the mirror of a reversal: it takes no trace of its own. Nothing was written.',
+  'entry.trace.has_source':
+    'The entry {number} comes from {source}: its trace belongs to that record (a payment with `payment trace record`, a receipt with `receipt trace record`). This command takes only an entry typed with no source. Nothing was written.',
+  'entry.trace.no_bank': 'The entry {number} moves no bank account, so its voucher declares no payment node. Nothing was written.',
+  'entry.trace.two_banks':
+    'The entry {number} moves two bank accounts ({accounts}): a transfer between own accounts has two sides and is not this command. Nothing was written.',
+  'entry.trace.bank_not_in_entry':
+    'The entry {number} moved {moved}; "{account}" posts to {candidate}. Recording it would make the voucher declare a bank the ledger did not move. Nothing was written.',
+  'entry.trace.money_in':
+    'The entry {number} brought money into {moved}: this command records the trace of money that went out, a transfer sent or a cheque issued. Nothing was written.',
+  'entry.trace.already_recorded':
+    'The entry {number} already has a trace with other values: a recorded trace is kept as recorded, and correcting it is not this command. Nothing was written.',
+  'entry.trace.race': '{number} got a trace while this one was being recorded; nothing was written.',
+  'entry.trace.would_record': 'Would record the trace of {number}: {fields}',
+  'entry.trace.confirm': 'Record the trace {fields} on {number}? It is kept as recorded, and nothing posts to the ledger.',
+  'entry.trace.recorded': '{number}: trace recorded ({fields}); nothing was posted',
+  'entry.trace.unchanged': '{number} already has this trace; nothing was written',
+  'entry.trace.dry_run': 'Dry run: nothing was written.',
   'receipt.advance.cfdi_owed':
     'none owed: an advance is documented by the advance CFDI the client issues (Anexo 20, Apéndice 6), not by a REP',
   'receipt.advance.invoice_already_booked':
@@ -5902,6 +5934,20 @@ export const EN = {
   'help.entry.reverse.option.date': 'date of the mirror entry (YYYY-MM-DD); defaults to today',
   'help.entry.void.description': 'Annul an entry: a draft is marked void, a posted one gets its linked mirror',
   'help.entry.void.argument.number': 'entry number or id',
+  // MNE-001-595 (#612): the trace of a typed bank entry.
+  'help.entry.trace.description': 'The payment trace of a typed bank entry: the transfer or cheque that moved its money',
+  'help.entry.trace.record.description':
+    'Record the trace of a posted entry typed with no payment behind it, from its evidence: once, audited, posting nothing',
+  'help.entry.trace.record.argument.entry': 'entry number or id',
+  'help.entry.trace.record.option.bank': 'bank account (name or id) the money went out of; it must post to the ledger account the entry moved',
+  'help.entry.trace.record.option.method': 'how the money went out: transfer or check',
+  'help.entry.trace.record.option.to_account': 'account that received the transfer (CtaDest of the SAT voucher)',
+  'help.entry.trace.record.option.to_bank': 'destination bank key from the SAT c_Banco catalogue (3 digits)',
+  'help.entry.trace.record.option.to_foreign_bank': 'destination bank name when it is a foreign one',
+  'help.entry.trace.record.option.check_number': 'cheque number; only with --method check',
+  'help.entry.trace.record.option.beneficiary': 'who received the money (Benef of the SAT voucher)',
+  'help.entry.trace.record.option.beneficiary_rfc': 'RFC of whoever received the money (RFC of the SAT voucher)',
+  'help.entry.trace.record.option.json': 'JSON output',
 
   // ==== MNE-001-426 · help by key, batch and fx (issue #314) ====
   //

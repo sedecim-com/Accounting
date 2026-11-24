@@ -68,6 +68,7 @@ import {
 import { confirmarConReintento, noEntendi, yesNoPrompt } from './kernel/confirmacion.js';
 import { isKeyValueLine, lineKeysHelp, parseKeyValueLine, SIDE_ALIASES, type LineGrammar } from './kernel/line-spec.js';
 import { AppError } from '../utils/errors.js';
+import { registerEntryTraceRecord } from './entry-trace-command.js';
 
 // ============================================================
 // mnemosine entry · poliza
@@ -1137,6 +1138,17 @@ export function registerEntryCommand(program: Command, deps: EntryCommandDeps): 
       );
     })
   );
+
+  // ---- entry trace record (MNE-001-595) ------------------------------
+  registerEntryTraceRecord(entry, {
+    run: (fn) => run(fn),
+    writeEntityOf: async (opts: CommonOpts) => {
+      bootstrapTenant(opts.tenant);
+      return requireExplicitEntity({ entity: opts.entity }, { home: deps.home });
+    },
+    confirmOrAbort,
+    palette: deps.palette,
+  });
 }
 
 /** One rendering of a validation verdict, shared by check, create and post. */
