@@ -2783,6 +2783,32 @@ export const EN = {
     '{benefit}: the pay runs of the month paid {excess} that their entries did not debit to its provision; {subtracted} is taken off this accrual{hasLeft, select, yes {, and {left} is not: this accrual has no more to give, or the provision still holds a balance those runs did not consume} other {}}.',
   'payroll.accrue.pay_runs_in_review':
     '{count, plural, one {# pay run of the month pays} other {# pay runs of the month pay}} an accrued benefit and {count, plural, one {its entry is} other {their entries are}} still a draft in review ({runs}): what {count, plural, one {it pays} other {they pay}} over a provision is not taken off this accrual. Settle the draft in mnemosine review first, or reverse this accrual and run it again afterwards.',
+  'policy.benefit_payment_correction_period.question':
+    'The correction of benefits a pay run paid to wages while their provision held them: in which period is its entry dated?',
+  'policy.benefit_payment_correction_period.impact':
+    'It dates the draft `npm run correct:benefit-payments` writes for `mnemosine review`; benefit-payment-correction.ts reads it for each request. The draft debits each provision and credits wages for what the census of those payments names, and only for payments of a fiscal year still open: a payment of a closed year is left out and named. With "current_period" the draft is dated today: the months of the payments keep the figures they reported. With "last_payment_month" it is dated the last day of the month of the latest payment it corrects. Under either answer the date must fall in an open period: if it does not, the request is refused and nothing is written; no period is reopened.',
+  'policy.benefit_payment_correction_period.rationale':
+    'An error of the year in course is corrected in that year, against the original accounts, and nothing is edited or reopened (NIF B-1, as the register of entries of this system carries it). Dating the correction today changes no month already reported or closed, the conservative option of ADR-0006. A firm that has not reported the months concerned may prefer the entry next to the payments it corrects.',
+  'policy.benefit_payment_correction_period.why':
+    'The correction moves expense between months of the same year, and I cannot tell which months your firm has already reported.',
+  'policy.benefit_payment_correction_period.what':
+    'With "current_period" I date the draft today. With "last_payment_month" I date it the last day of the month of the latest payment it corrects. If that day is not in an open period I refuse and write nothing.',
+  'policy.benefit_payment_correction_period.if_skipped':
+    'The draft is dated today, in the open period.',
+  'policy.benefit_payment_correction_period.option.current_period':
+    'Today, in the open period: no month already reported changes',
+  'policy.benefit_payment_correction_period.option.last_payment_month':
+    'The last day of the month of the latest payment corrected, if that month is open',
+  'payroll.benefit_correction.draft_pending':
+    'A correction of benefits paid to wages already awaits review for this entity: draft {draft}. Approve or reject it in mnemosine review; a second one would correct the same payments twice. Nothing was written.',
+  'payroll.benefit_correction.nothing_left':
+    'Nothing is left to correct: the census names no payment of an open fiscal year that went to wages while its provision held it{hasPosted, select, yes {; the correction that stands is entry {entry}} other {}}{closedYears, plural, =0 {} one {. # payment of a closed fiscal year is named by the census and not drafted here: its correction goes against the results of prior years} other {. # payments of closed fiscal years are named by the census and not drafted here: their correction goes against the results of prior years}}. Nothing was written.',
+  'payroll.benefit_correction.period_not_open':
+    'The policy {key} is {value}, which dates the correction on {date}, and that day is not in an open period (period {period}, status {status}). Nothing was written: this never writes into a closed period and reopens none. Answer {key} with another option in mnemosine pending, or open the period first.',
+  'payroll.benefit_correction.reason_required':
+    'A correction needs its reason: say why it is asked for (--reason). Nothing was written.',
+  'payroll.benefit_correction.entity_unknown':
+    'The entity does not exist in this tenant. Nothing was written.',
   // ---- end of MNE-001-878 ----
 
   'policy.archived_accounts_in_reports.question':

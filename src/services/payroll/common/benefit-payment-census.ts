@@ -45,6 +45,8 @@ export interface BenefitPaymentFinding {
   entryDate: string;
   /** YYYY-MM of the entry. */
   month: string;
+  /** The last day of the entry's fiscal period, YYYY-MM-DD. */
+  periodEnd: string;
   benefit: AccruedBenefit;
   /** The code of the provision account, as the entity's chart has it. */
   provisionAccount: string;
@@ -130,6 +132,7 @@ export async function censusBenefitPayments(
         entryNumber: f.entryNumber,
         entryDate: f.entryDate,
         month: f.entryDate.slice(0, 7),
+        periodEnd: f.periodEnd,
         benefit: b.benefit,
         provisionAccount: account.code,
         paid: f.paid.toFixed(2),

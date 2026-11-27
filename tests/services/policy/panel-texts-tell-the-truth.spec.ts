@@ -471,3 +471,42 @@ describe('fx_conversion_cent_difference — the text names its reader and cites 
     expect(norms(t('policy.fx_conversion_cent_difference.rationale', {}, 'es'))).toEqual(['ADR-0006', 'NIF B-15']);
   });
 });
+
+// MNE-001-878 (#111), part 4. In which period the correction of benefits paid
+// to wages while provisioned is dated. The text names its reader and its
+// door, and cites NIF B-1 only as the corpus carries it.
+describe('benefit_payment_correction_period — the text names its reader and cites only what the corpus carries', () => {
+  const s = spec('benefit_payment_correction_period');
+  const reader = (): string => {
+    const files = sourcesNamed('benefit-payment-correction.ts');
+    expect(files).toHaveLength(1);
+    return fs.readFileSync(files[0], 'utf8');
+  };
+
+  it('names benefit-payment-correction.ts as its reader, which declares the key and reads it; the default is today', () => {
+    expect(s.impact).toMatch(/benefit-payment-correction\.ts reads it for each request/);
+    expect(reader()).toMatch(/BENEFIT_CORRECTION_PERIOD_POLICY = 'benefit_payment_correction_period'/);
+    expect(reader()).toMatch(/getPolicy\(ctx, BENEFIT_CORRECTION_PERIOD_POLICY, client\)/);
+    expect(s.defaultValue).toBe('current_period');
+    expect(s.options.map((o) => o.value)).toEqual(['current_period', 'last_payment_month']);
+  });
+
+  it('names the door that exists, and says a closed period is refused, which the reader does by key', () => {
+    expect(s.impact).toMatch(/`npm run correct:benefit-payments` writes for `mnemosine review`/);
+    const scripts = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')) as { scripts: Record<string, string> };
+    expect(scripts.scripts['correct:benefit-payments']).toBe('tsx scripts/correct-benefit-payments.ts');
+    expect(s.impact).toMatch(/the request is refused and nothing is written; no period is reopened/);
+    expect(reader()).toMatch(/key: 'payroll\.benefit_correction\.period_not_open'/);
+  });
+
+  it('cites NIF B-1 as the register of entries carries it, in English and in Spanish, and no other norm', () => {
+    const norms = (text: string): string[] =>
+      [...new Set([...text.matchAll(/\b(LISR|LFT|LSS|CFF|RMF|NIF [A-E]-\d+)\b/g)].map((m) => m[1]))].sort();
+    expect(s.defaultRationale).toBe(t('policy.benefit_payment_correction_period.rationale', {}, 'en'));
+    expect(norms(s.defaultRationale)).toEqual(['NIF B-1']);
+    expect(norms(t('policy.benefit_payment_correction_period.rationale', {}, 'es'))).toEqual(['NIF B-1']);
+    expect(fs.readFileSync(path.join(ROOT, 'src/ai/docs/nif-registro.md'), 'utf8')).toMatch(
+      /## B-1 — Cambios contables y correcciones de errores\n\n- \*\*Error del ejercicio EN CURSO\*\*[^\n]*\n\s+corrige en el propio ejercicio/
+    );
+  });
+});

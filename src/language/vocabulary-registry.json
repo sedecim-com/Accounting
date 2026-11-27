@@ -6695,6 +6695,30 @@
     },
     {
       "class": "policy-key",
+      "where": "benefit_payment_correction_period",
+      "es": "benefit_payment_correction_period",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English (MNE-001-878, part 4): in which period the correction of benefits paid to wages while provisioned is dated."
+    },
+    {
+      "class": "policy-value",
+      "where": "benefit_payment_correction_period/current_period",
+      "es": "current_period",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English: the correcting draft is dated today, in the open period."
+    },
+    {
+      "class": "policy-value",
+      "where": "benefit_payment_correction_period/last_payment_month",
+      "es": "last_payment_month",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English: dated the last day of the month of the latest payment it corrects, if that month is open."
+    },
+    {
+      "class": "policy-key",
       "where": "imss_old_age_band_edge",
       "es": "imss_old_age_band_edge",
       "en": null,

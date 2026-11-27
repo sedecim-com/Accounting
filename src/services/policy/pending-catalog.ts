@@ -2909,6 +2909,31 @@ export const POLICY_CATALOG: PolicySpec[] = [
     priority: 45,
   },
   {
+    // MNE-001-878 (#111), part 4 · In which period the correction of benefits
+    // paid to wages while provisioned is dated. Reader:
+    // `readBenefitCorrectionPeriod` (payroll/common/benefit-payment-correction.ts).
+    key: 'benefit_payment_correction_period',
+    textKey: 'benefit_payment_correction_period',
+    category: 'contable',
+    question:
+      'The correction of benefits a pay run paid to wages while their provision held them: in which period is its entry dated?',
+    impact:
+      'It dates the draft `npm run correct:benefit-payments` writes for `mnemosine review`; benefit-payment-correction.ts reads it for each request. The draft debits each provision and credits wages for what the census of those payments names, and only for payments of a fiscal year still open: a payment of a closed year is left out and named. With "current_period" the draft is dated today: the months of the payments keep the figures they reported. With "last_payment_month" it is dated the last day of the month of the latest payment it corrects. Under either answer the date must fall in an open period: if it does not, the request is refused and nothing is written; no period is reopened.',
+    options: [
+      { value: 'current_period', label: 'Today, in the open period: no month already reported changes' },
+      { value: 'last_payment_month', label: 'The last day of the month of the latest payment corrected, if that month is open' },
+    ],
+    defaultValue: 'current_period',
+    defaultRationale:
+      'An error of the year in course is corrected in that year, against the original accounts, and nothing is edited or reopened (NIF B-1, as the register of entries of this system carries it). Dating the correction today changes no month already reported or closed, the conservative option of ADR-0006. A firm that has not reported the months concerned may prefer the entry next to the payments it corrects.',
+    whyAsking:
+      'The correction moves expense between months of the same year, and I cannot tell which months your firm has already reported.',
+    whatIDo:
+      'With "current_period" I date the draft today. With "last_payment_month" I date it the last day of the month of the latest payment it corrects. If that day is not in an open period I refuse and write nothing.',
+    ifSkipped: 'The draft is dated today, in the open period.',
+    priority: 45,
+  },
+  {
     // T13 · Se añade al final, que es donde crece el catálogo.
     //
     // LA MITAD QUE NO SE PREGUNTA. La balanza y el estado de resultados
