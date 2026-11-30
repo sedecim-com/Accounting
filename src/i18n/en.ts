@@ -605,6 +605,15 @@ export const EN = {
   'error.RESOURCE_NOT_FOUND.classification_trail':
     'Classification with id {uuid} not found (the trail exists for what was ingested since F02; earlier CFDIs were classified and their trail discarded)',
 
+  // ---- MNE-001-948 · why a payment receipt creates no payment, part 1: its form and the cash box (issue #1079) ----
+  // Review reasons of `ligarPagoREP`, stored with the receipt in Spanish like its other reasons.
+  // Commands, CFDI attribute names and the SAT's own name of a form are parameters or literals, never translated.
+  'error.CFDI_REQUIERE_DECISION.rep_form_moves_no_bank':
+    'This payment node {stated, select, yes {states FormaDePagoP {form}} other {states no FormaDePagoP}}. Only forms 02, 03, 04 and 28 create a payment against the bank, and 01 against the cash box: with any other no bank money moved, and a payment would credit or debit the bank and release VAT that no effective payment supports (LIVA arts. 1-B and 5 fr. III). No payment and no entry were created; the receipt waits for a person.',
+  'error.CFDI_REQUIERE_DECISION.rep_cash_box':
+    'This payment node was paid in cash (FormaDePagoP 01) and the entity has {count, plural, =0 {no active petty-cash account} other {# active petty-cash accounts}}: a cash payment is created only when there is exactly one, so that it moves the cash box and not the bank. No payment and no entry were created. {count, plural, =0 {Register the cash box with `mnemosine bank account create --type petty-cash`} other {Record it by hand on its cash box, with the date of the payment, using `mnemosine {command} <cash box>`}} and run `mnemosine rep reconcile`.',
+  // ---- end of MNE-001-948 ----
+
   // ---- MNE-001-729 · I9 by folder, part 6: the messages of src/api/rest that reached the caller in Spanish prose (issue #151) ----
   // `error.<CODE>[.<case>]` for an error, codes unchanged; `api.<router>.<case>` for
   // a text a route writes into a response body. The Spanish twin is the text each
@@ -1343,7 +1352,7 @@ export const EN = {
   'policy.rep_payment_not_recorded.why':
     'When your supplier sends the receipt for an invoice you paid, I can either take it as the record of that payment, or wait until someone confirms it. Firms that capture bank movements daily want to confirm; firms that book straight from CFDIs want me to take it.',
   'policy.rep_payment_not_recorded.what':
-    'With "crear_pago" I record the payment and apply it to the invoices the receipt names, which is what lets me credit the VAT that was waiting. With "revision" I file the receipt and ask you.',
+    'With "crear_pago" I record the payment and apply it to the invoices the receipt names, which is what lets me credit the VAT that was waiting, but only when its payment form moved money: 02, 03, 04 or 28 against the bank, 01 against your one cash box. With any other form the receipt waits for a person. With "revision" I file the receipt and ask you.',
   'policy.rep_payment_not_recorded.if_skipped':
     'I create the payment. If you also capture payments by hand, tell me — otherwise we could end up with the same payment twice.',
   'policy.rep_payment_not_recorded.option.crear_pago':
@@ -2810,6 +2819,30 @@ export const EN = {
   'payroll.benefit_correction.entity_unknown':
     'The entity does not exist in this tenant. Nothing was written.',
   // ---- end of MNE-001-878 ----
+  // ---- MNE-001-923 (#1076): who only earns the minimum wage suffers no ISR withholding ----
+  'policy.minimum_wage_isr_exemption.question':
+    'When a worker who earns the minimum wage of their area also gets another taxed earning in the pay period, is ISR withheld on the whole base or only on the excess over the minimum wage?',
+  'policy.minimum_wage_isr_exemption.impact':
+    'It decides the ISR withheld, the net pay and the payroll CFDI of a worker whose contractual daily wage is at most the minimum wage of their zone, in a pay period whose ISR base is over the minimum wage of the period (the daily minimum times the days of the period). Read by minimum-wage-worker.ts, only in that case. With "only_minimum_wage_paid" the tariff is applied to the whole ISR base, as for any other worker. With "minimum_wage_part_never_taxed" the tariff is applied to the base less the minimum wage of the period. When the base is within the minimum wage of the period no ISR is withheld under either answer (LISR art. 96, first paragraph) and this key is not read. Paychecks already calculated are not changed.',
+  'policy.minimum_wage_isr_exemption.rationale':
+    'LISR art. 96, first paragraph, spares from withholding the persons who in the month earn only one general minimum wage of their area. A worker who earns anything else taxed no longer earns only the minimum wage, so the letter of the paragraph does not reach them and the tariff of the same article applies to all their income. Of the two readings it is the one that can only withhold more, the conservative option of ADR-0006, decision 1; and the same paragraph makes the withholding a provisional payment on account of the annual tax.',
+  'policy.minimum_wage_isr_exemption.why':
+    'The paragraph says who is spared (who earns only the minimum wage) and is silent on the worker who earns the minimum wage plus a taxed bonus, commission or premium. Some firms withhold on everything; others hold that the minimum wage itself never bears a withholding and tax only what exceeds it. In 2026 a fortnight of 4,725.60 in the general zone plus a taxed bonus of 1,100.00 withholds 456.73 on the whole base and 51.68 on the excess.',
+  'policy.minimum_wage_isr_exemption.what':
+    'For a worker whose contractual daily wage (annual salary / 365) is at most the minimum wage of their zone on the payment date, I compare the ISR base of their paychecks of the pay period with the minimum wage of the period: the daily minimum times the calendar days of the period, never fewer than the days of the tariff (7, 15, or 30.4 for a month). Within it I withhold no ISR and the paycheck says so. Over it, with "only_minimum_wage_paid" I apply the tariff to the whole base, and with "minimum_wage_part_never_taxed" to the excess. The paycheck records the measure and the treatment in its calculation details.',
+  'policy.minimum_wage_isr_exemption.if_skipped':
+    'With another taxed earning I withhold on the whole base.',
+  'policy.minimum_wage_isr_exemption.option.only_minimum_wage_paid':
+    'Only who is paid the minimum wage and nothing else taxed is spared: with another taxed earning, the tariff on the whole base',
+  'policy.minimum_wage_isr_exemption.option.minimum_wage_part_never_taxed':
+    'The minimum wage is never taxed: with another taxed earning, the tariff on the excess alone',
+  'payslip.minimum_wage_isr.not_withheld':
+    'No ISR is withheld: the worker earns only the minimum wage of the area (zone {zone}), LISR art. 96, first paragraph. ISR base of the period {taxable}; minimum wage of the period {minimum} ({days} days at {daily}).',
+  'payslip.minimum_wage_isr.tariff_on_whole_base':
+    'ISR is withheld on the whole base: the worker earns the minimum wage of the area (zone {zone}) and another taxed earning (LISR art. 96, first paragraph; panel key minimum_wage_isr_exemption = {policy}). ISR base of the period {taxable}; minimum wage of the period {minimum} ({days} days at {daily}).',
+  'payslip.minimum_wage_isr.tariff_on_excess':
+    'ISR is withheld only on the excess over the minimum wage of the area (zone {zone}): LISR art. 96, first paragraph; panel key minimum_wage_isr_exemption = {policy}. ISR base of the period {taxable}; minimum wage of the period {minimum} ({days} days at {daily}).',
+  // ---- end of MNE-001-923 ----
 
   'policy.archived_accounts_in_reports.question':
     'Once an account is archived, does it keep its row in a trial balance where it has nothing to show?',
@@ -8624,11 +8657,14 @@ export const EN = {
   'help.bill.inbox.run.option.note': 'annotation stored with the approval',
   'help.bill.inbox.run.option.dry_run': 'compute and show the full effect; write nothing',
   'help.bill.inbox.run.option.json': 'JSON output',
-  // ---- MNE-001-947 · bill void, part 1: its refusals and its panel key (issue #1079) ----
-  /** The refusals of `voidBill`. `applications` and `notes` count what still stands on the bill; a VAT over-credit correction counts with the notes. */
+  // ---- MNE-001-947 · bill void: its refusals, its panel key and its leaf (issue #1079) ----
+  /** The refusals of `voidBill`. `applications` and `corrections` count what still stands on the bill. */
   'bill.void.settled':
-    '{bill} is not owed whole: {applications, plural, =0 {no payment application} one {# payment application} other {# payment applications}} and {notes, plural, =0 {no received credit note or VAT correction} one {# received credit note or VAT correction} other {# received credit notes or VAT corrections}} still stand on it. Undo each application first with `payment unapply <payment> --bill {bill} --reason "<why>"`; a bill that a received credit note lowered, or whose VAT a correction moved, is not voided while that entry stands. Nothing was written.',
-  'bill.void.not_voidable': '{bill} is {status}: only a bill that is approved and owed whole is voided. Nothing was written.',
+    '{bill} is not owed whole: {applications, plural, =0 {no payment application} one {# payment application} other {# payment applications}} and {corrections, plural, =0 {no VAT over-credit correction} one {# VAT over-credit correction} other {# VAT over-credit corrections}} still stand on it. Undo each application first with `payment unapply <payment> --bill {bill} --reason "<why>"`; a correction is undone by reversing its entry. Nothing was written.',
+  /** `notes`: the UUID of each received credit note whose entry stands. */
+  'bill.void.credit_note':
+    '{bill} was lowered by a received credit note that still stands ({notes}). Undoing a received credit note is not built yet, so this bill cannot be voided. Nothing was written.',
+  'bill.void.not_voidable': '{bill} is {status}: what can be voided is a draft, or an approved bill that is owed whole. Nothing was written.',
   'bill.void.opening':
     '{bill} came in with the opening balance and shares its entry: voiding it would reverse the whole opening. Reverse the opening and load it again without this document. Nothing was written.',
   'bill.void.closed_period':
@@ -8646,6 +8682,26 @@ export const EN = {
   'policy.bill_void_mirror_date.if_skipped': 'I date the mirror the day of the void.',
   'policy.bill_void_mirror_date.option.void_date': 'The day of the void, as `invoice void` does',
   'policy.bill_void_mirror_date.option.bill_date': 'The day of the bill\'s entry, as if the bill had never been',
+  /** `bill void`: the question, the receipt and the notice. `mirror` says what the ledger gets; `by`, what dated a posted mirror. */
+  'ap.bill.void.confirm':
+    'Void {bill} ({total} {currency}) of {entity}? {mirror, select, posted {The mirror of its entry is posted on {date}.} by_hand {Its entry already has the mirror {entry}: none is posted.} other {It never reached the ledger: nothing is posted.}} This cannot be undone.',
+  'ap.bill.void.no_terminal':
+    'This voids a bill and there is no terminal to confirm at. Re-run with --yes when you mean it, or with --dry-run to see the mirror.',
+  'ap.bill.void.result':
+    '{mode, select, dry_run {Would void {bill}} other {{bill} voided}} · {mirror, select, posted {mirror {entry} dated {date} by {by, select, void_date {bill_void_mirror_date = void_date} bill_date {bill_void_mirror_date = bill_date} other {bill_void_mirror_date = bill_date and cfdi_periodo_cerrado = periodo_actual, its period not being open}}} by_hand {its entry already had the mirror {entry} of {date}; none was posted} other {it had never reached the ledger}}',
+  'ap.bill.void.key_not_needed': '--idempotency-key was not needed: a bill that is already void is not voided again.',
+  'help.bill.void.description':
+    'Void a bill: a draft just goes to void; an approved one that is owed whole also gets the mirror of its entry. Refused with a payment or a credit note applied',
+  'help.bill.void.argument.bill': 'bill number, vendor invoice number or id',
+  'help.bill.void.option.json': 'JSON output',
+  'help.bill.void.footer':
+    'A draft never reached the ledger: it only goes to void. An approved bill that is owed whole also gets the mirror of its entry, dated by the panel key bill_void_mirror_date.\n' +
+    'It is refused with a payment applied (undo it first with `payment unapply`), with a received credit note applied, and for a bill that came in with the opening balance. It cancels nothing before the SAT.\n' +
+    '\nExamples:\n' +
+    '  The vendor cancelled the CFDI: show the mirror it would post, writing nothing:\n' +
+    '    mnemosine bill void BILL-2026-00007 --reason "CFDI cancelled by the vendor" --dry-run\n' +
+    '  Void it: the mirror, the bill at void with nothing due, and the audit row:\n' +
+    '    mnemosine bill void BILL-2026-00007 --reason "CFDI cancelled by the vendor"',
   // ---- end of MNE-001-947 ----
   'help.vendor.description': 'Vendor master: who we owe money to, on what terms, under which tax id',
   'help.vendor.list.description': 'List vendors, filtered by state, 1099 flag or a missing tax id',

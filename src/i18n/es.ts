@@ -477,6 +477,12 @@ export const ES: Record<keyof typeof EN, string> = {
   'error.VALIDATION_ERROR.cfdi.direction': '--direction ilegible "{direction}": emitido, recibido o ajeno.',
   'error.RESOURCE_NOT_FOUND.classification_trail':
     'Clasificación with id {uuid} (el rastro existe para lo ingerido desde F02; lo anterior se clasificó y se tiró) not found',
+  // ---- MNE-001-948 · why a payment receipt creates no payment, part 1; see en.ts ----
+  'error.CFDI_REQUIERE_DECISION.rep_form_moves_no_bank':
+    'Este nodo de pago {stated, select, yes {trae FormaDePagoP {form}} other {no trae FormaDePagoP}}. Sólo las formas 02, 03, 04 y 28 crean un pago contra el banco, y la 01 contra la caja: con cualquier otra no se movió dinero del banco, y un pago abonaría o cargaría el banco y liberaría un IVA que ningún pago efectivo ampara (LIVA arts. 1-B y 5 fr. III). No se creó pago ni póliza; el comprobante espera a una persona.',
+  'error.CFDI_REQUIERE_DECISION.rep_cash_box':
+    'Este nodo de pago se pagó en efectivo (FormaDePagoP 01) y la entidad {count, plural, =0 {no tiene ninguna cuenta de caja (petty-cash) activa} other {tiene # cuentas de caja (petty-cash) activas}}: un pago en efectivo sólo se crea cuando hay exactamente una, para que mueva la caja y no el banco. No se creó pago ni póliza. {count, plural, =0 {Da de alta la caja con `mnemosine bank account create --type petty-cash`} other {Regístralo a mano en su caja, con la fecha del pago, con `mnemosine {command} <caja>`}} y corre `mnemosine rep reconcile`.',
+  // ---- end of MNE-001-948 ----
   // ---- MNE-001-729 · I9 by folder, part 6: the messages of src/api/rest; see en.ts ----
   'error.FORBIDDEN.entity_header_repeated': 'x-entity-id viene repetida: la petición actúa sobre una sola entidad',
   'error.VALIDATION_ERROR.entity.several_named':
@@ -1084,7 +1090,7 @@ export const ES: Record<keyof typeof EN, string> = {
   'policy.rep_payment_not_recorded.why':
     'Cuando tu proveedor manda el complemento de una factura que pagaste, puedo tomarlo como el registro de ese pago o esperar a que alguien lo confirme. Los despachos que capturan los movimientos del banco a diario quieren confirmar; los que registran directo desde los CFDI quieren que lo tome.',
   'policy.rep_payment_not_recorded.what':
-    'Con «crear_pago» registro el pago y lo aplico a las facturas que nombra el complemento, que es lo que me deja acreditar el IVA que estaba esperando. Con «revision» archivo el complemento y te pregunto.',
+    'Con «crear_pago» registro el pago y lo aplico a las facturas que nombra el complemento, que es lo que me deja acreditar el IVA que estaba esperando, pero sólo cuando su forma de pago movió dinero: 02, 03, 04 o 28 contra el banco, 01 contra tu única caja. Con cualquier otra forma el complemento espera a una persona. Con «revision» archivo el complemento y te pregunto.',
   'policy.rep_payment_not_recorded.if_skipped':
     'Creo el pago. Si también capturas pagos a mano, dímelo; si no, podríamos terminar con el mismo pago dos veces.',
   'policy.rep_payment_not_recorded.option.crear_pago':
@@ -2551,6 +2557,30 @@ export const ES: Record<keyof typeof EN, string> = {
   'payroll.benefit_correction.entity_unknown':
     'La entidad no existe en este inquilino. No se escribió nada.',
   // ---- end of MNE-001-878 ----
+  // ---- MNE-001-923 (#1076): who only earns the minimum wage suffers no ISR withholding ----
+  'policy.minimum_wage_isr_exemption.question':
+    'Cuando un trabajador que gana el salario mínimo de su área recibe además otra percepción gravada en el periodo de pago, ¿se retiene ISR sobre toda la base o sólo sobre el excedente del salario mínimo?',
+  'policy.minimum_wage_isr_exemption.impact':
+    'Decide el ISR retenido, el neto y el CFDI de nómina de un trabajador cuyo salario diario contractual no pasa del salario mínimo de su zona, en un periodo de pago cuya base de ISR excede el salario mínimo del periodo (el mínimo diario por los días del periodo). La lee minimum-wage-worker.ts, sólo en ese caso. Con "only_minimum_wage_paid" la tarifa se aplica a toda la base de ISR, como a cualquier otro trabajador. Con "minimum_wage_part_never_taxed" la tarifa se aplica a la base menos el salario mínimo del periodo. Cuando la base no excede el salario mínimo del periodo no se retiene ISR con ninguna de las dos respuestas (LISR art. 96, primer párrafo) y esta clave no se lee. Los recibos ya calculados no cambian.',
+  'policy.minimum_wage_isr_exemption.rationale':
+    'El primer párrafo del art. 96 de la LISR libera de la retención a las personas que en el mes únicamente perciban un salario mínimo general de su área. Quien percibe además otra cosa gravada ya no percibe únicamente el salario mínimo, así que la letra del párrafo no lo alcanza y la tarifa del mismo artículo se aplica a todo su ingreso. De las dos lecturas es la que sólo puede retener de más, la opción conservadora del ADR-0006, decisión 1; y el mismo párrafo da a la retención el carácter de pago provisional a cuenta del impuesto anual.',
+  'policy.minimum_wage_isr_exemption.why':
+    'El párrafo dice a quién se libera (a quien sólo gana el salario mínimo) y calla sobre el trabajador que gana el salario mínimo más un bono, una comisión o una prima gravados. Unos despachos retienen sobre todo; otros sostienen que el salario mínimo nunca soporta retención y gravan sólo lo que lo excede. En 2026, una quincena de 4,725.60 en la zona general más un bono gravado de 1,100.00 retiene 456.73 sobre toda la base y 51.68 sobre el excedente.',
+  'policy.minimum_wage_isr_exemption.what':
+    'A un trabajador cuyo salario diario contractual (sueldo anual / 365) no pasa del salario mínimo de su zona en la fecha de pago, le comparo la base de ISR de sus recibos del periodo de pago con el salario mínimo del periodo: el mínimo diario por los días naturales del periodo, nunca menos que los días de la tarifa (7, 15, o 30.4 en un mes). Si no lo excede, no se retiene ISR y el recibo lo dice. Si lo excede, con "only_minimum_wage_paid" aplico la tarifa a toda la base, y con "minimum_wage_part_never_taxed" al excedente. El recibo guarda la medida y el tratamiento en el detalle de su cálculo.',
+  'policy.minimum_wage_isr_exemption.if_skipped':
+    'Ante otra percepción gravada se retiene sobre toda la base.',
+  'policy.minimum_wage_isr_exemption.option.only_minimum_wage_paid':
+    'Sólo se libera a quien recibe el salario mínimo y nada más gravado: ante otra percepción gravada, la tarifa sobre toda la base',
+  'policy.minimum_wage_isr_exemption.option.minimum_wage_part_never_taxed':
+    'El salario mínimo nunca se grava: ante otra percepción gravada, la tarifa sólo sobre el excedente',
+  'payslip.minimum_wage_isr.not_withheld':
+    'No se retiene ISR: el trabajador sólo gana el salario mínimo del área (zona {zone}), artículo 96, primer párrafo, de la LISR. Base de ISR del periodo {taxable}; salario mínimo del periodo {minimum} ({days} días a {daily}).',
+  'payslip.minimum_wage_isr.tariff_on_whole_base':
+    'Se retiene ISR sobre toda la base: el trabajador gana el salario mínimo del área (zona {zone}) y otra percepción gravada (artículo 96, primer párrafo, de la LISR; clave del panel minimum_wage_isr_exemption = {policy}). Base de ISR del periodo {taxable}; salario mínimo del periodo {minimum} ({days} días a {daily}).',
+  'payslip.minimum_wage_isr.tariff_on_excess':
+    'Se retiene ISR sólo sobre el excedente del salario mínimo del área (zona {zone}): artículo 96, primer párrafo, de la LISR; clave del panel minimum_wage_isr_exemption = {policy}. Base de ISR del periodo {taxable}; salario mínimo del periodo {minimum} ({days} días a {daily}).',
+  // ---- end of MNE-001-923 ----
 
   'policy.archived_accounts_in_reports.question':
     'Una vez archivada una cuenta, ¿conserva su renglón en una balanza donde no tiene nada que mostrar?',
@@ -7718,11 +7748,14 @@ export const ES: Record<keyof typeof EN, string> = {
   'help.bill.inbox.run.option.note': 'anotación que se guarda con la aprobación',
   'help.bill.inbox.run.option.dry_run': 'calcula y muestra el efecto completo; no escribe nada',
   'help.bill.inbox.run.option.json': 'salida en JSON',
-  // ---- MNE-001-947 · bill void, part 1: its refusals and its panel key (issue #1079) ----
-  /** The refusals of `voidBill`. `applications` and `notes` count what still stands on the bill; a VAT over-credit correction counts with the notes. */
+  // ---- MNE-001-947 · bill void: its refusals, its panel key and its leaf (issue #1079) ----
+  /** The refusals of `voidBill`. `applications` and `corrections` count what still stands on the bill. */
   'bill.void.settled':
-    '{bill} no se debe entero: {applications, plural, =0 {ninguna aplicación de pago} one {# aplicación de pago} other {# aplicaciones de pago}} y {notes, plural, =0 {ninguna nota de crédito recibida ni corrección de IVA} one {# nota de crédito recibida o corrección de IVA} other {# notas de crédito recibidas o correcciones de IVA}} siguen vivas sobre él. Deshaz primero cada aplicación con `payment unapply <pago> --bill {bill} --reason "<por qué>"`; un gasto que una nota de crédito recibida ya bajó, o cuyo IVA movió una corrección, no se anula mientras esa póliza siga viva. No se escribió nada.',
-  'bill.void.not_voidable': '{bill} está en {status}: sólo se anula un gasto aprobado que se debe entero. No se escribió nada.',
+    '{bill} no se debe entero: {applications, plural, =0 {ninguna aplicación de pago} one {# aplicación de pago} other {# aplicaciones de pago}} y {corrections, plural, =0 {ninguna corrección de IVA acreditado de más} one {# corrección de IVA acreditado de más} other {# correcciones de IVA acreditado de más}} siguen vivas sobre él. Deshaz primero cada aplicación con `payment unapply <pago> --bill {bill} --reason "<por qué>"`; una corrección se deshace revirtiendo su póliza. No se escribió nada.',
+  /** `notes`: the UUID of each received credit note whose entry stands. */
+  'bill.void.credit_note':
+    '{bill} fue bajado por una nota de crédito recibida que sigue viva ({notes}). Deshacer una nota de crédito recibida todavía no está construido, así que este gasto no se puede anular. No se escribió nada.',
+  'bill.void.not_voidable': '{bill} está en {status}: lo que se puede anular es un borrador, o un gasto aprobado que se debe entero. No se escribió nada.',
   'bill.void.opening':
     '{bill} entró con el saldo de apertura y comparte su póliza: anularlo revertiría toda la apertura. Revierte la apertura y cárgala otra vez sin este documento. No se escribió nada.',
   'bill.void.closed_period':
@@ -7740,6 +7773,26 @@ export const ES: Record<keyof typeof EN, string> = {
   'policy.bill_void_mirror_date.if_skipped': 'Fecho el espejo el día de la anulación.',
   'policy.bill_void_mirror_date.option.void_date': 'El día de la anulación, como `invoice void`',
   'policy.bill_void_mirror_date.option.bill_date': 'El día de la póliza del gasto, como si el gasto nunca hubiera existido',
+  /** `bill void`: the question, the receipt and the notice. `mirror` says what the ledger gets; `by`, what dated a posted mirror. */
+  'ap.bill.void.confirm':
+    '¿Anular {bill} ({total} {currency}) de {entity}? {mirror, select, posted {El espejo de su póliza se postea con fecha {date}.} by_hand {Su póliza ya tiene el espejo {entry}: no se postea ninguno.} other {Nunca llegó al mayor: no se postea nada.}} Esto no se deshace.',
+  'ap.bill.void.no_terminal':
+    'Esto anula un gasto y no hay terminal donde confirmar. Re-ejecuta con --yes cuando lo tengas decidido, o con --dry-run para ver el espejo.',
+  'ap.bill.void.result':
+    '{mode, select, dry_run {Se anularía {bill}} other {{bill} anulado}} · {mirror, select, posted {espejo {entry} con fecha {date} por {by, select, void_date {bill_void_mirror_date = void_date} bill_date {bill_void_mirror_date = bill_date} other {bill_void_mirror_date = bill_date y cfdi_periodo_cerrado = periodo_actual, porque su periodo no está abierto}}} by_hand {su póliza ya tenía el espejo {entry} del {date}; no se posteó ninguno} other {nunca había llegado al mayor}}',
+  'ap.bill.void.key_not_needed': 'No hacía falta --idempotency-key: un gasto que ya está anulado no se anula otra vez.',
+  'help.bill.void.description':
+    'Anula un gasto: un borrador sólo pasa a anulado; uno aprobado que se debe entero recibe además el espejo de su póliza. Se niega con un pago o una nota de crédito aplicados',
+  'help.bill.void.argument.bill': 'número propio, folio del proveedor o id',
+  'help.bill.void.option.json': 'salida en JSON',
+  'help.bill.void.footer':
+    'Un borrador nunca llegó al mayor: sólo pasa a anulado. Un gasto aprobado que se debe entero recibe además el espejo de su póliza, con la fecha que decide la clave del panel bill_void_mirror_date.\n' +
+    'Se niega con un pago aplicado (deshazlo primero con `payment unapply`), con una nota de crédito recibida aplicada y con un gasto que entró con el saldo de apertura. No cancela nada ante el SAT.\n' +
+    '\nEjemplos:\n' +
+    '  El proveedor canceló el CFDI: ver el espejo que se postearía, sin escribir nada:\n' +
+    '    mnemosine bill void BILL-2026-00007 --reason "CFDI cancelado por el proveedor" --dry-run\n' +
+    '  Anularlo: el espejo, el gasto anulado con saldo cero y su registro de auditoría:\n' +
+    '    mnemosine bill void BILL-2026-00007 --reason "CFDI cancelado por el proveedor"',
   // ---- end of MNE-001-947 ----
   'help.vendor.description':
     'Catálogo de proveedores: a quién le debemos, en qué condiciones de pago y con qué identificador fiscal',
