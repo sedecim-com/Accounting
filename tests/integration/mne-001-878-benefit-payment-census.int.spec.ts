@@ -3,11 +3,20 @@ import { v4 as uuidv4 } from 'uuid';
 import { query, closeDatabase } from '../../src/database/connection.js';
 import { entityScope } from '../../src/database/scope.js';
 import { crearInquilino, crearEntidadHermana, type Fixture } from './helpers/tenant-fixture.js';
-import { seedPolicies } from '../../src/services/policy/policy-service.js';
+import { resolvePolicy, seedPolicies } from '../../src/services/policy/policy-service.js';
+import { todayForEntity } from '../../src/services/policy/today.js';
+import {
+  BENEFIT_CORRECTION_PRODUCER,
+  draftBenefitCorrection,
+  planBenefitCorrection,
+} from '../../src/services/payroll/common/benefit-payment-correction.js';
 import { seedPayrollAccountMapping } from '../../src/services/payroll/common/payroll-account-mapping-seed.js';
 import { createPayRun, calculatePayRun, approvePayRun } from '../../src/services/payroll/common/pay-run-service.js';
 import { draftPayRunEntry, postPayRunEntry } from '../../src/services/payroll/common/gl-posting-service.js';
-import { censusBenefitPayments } from '../../src/services/payroll/common/benefit-payment-census.js';
+import {
+  censusBenefitPayments,
+  unconsumedVacationProvisions,
+} from '../../src/services/payroll/common/benefit-payment-census.js';
 import { runMonthlyProvisions } from '../../src/services/accruals/provisions-run.js';
 import { drainAttestations, reverseJournalEntry } from '../../src/services/accounting/posting.js';
 import { approveDraft, canonicalDraftHash, getDraft, resolveReviewer } from '../../src/ai/draft-service.js';
@@ -149,6 +158,8 @@ async function written(c: Company): Promise<string> {
 
 let past: Company;
 let clean: Company;
+let fix: Company;
+let idle: Company;
 let july: { runId: string; entryId: string };
 let august: { runId: string; entryId: string };
 
@@ -156,8 +167,12 @@ beforeAll(async () => {
   const root = await crearInquilino('MNE-001-878 · entries of before the rule');
   past = await company(root);
   clean = await company(await crearEntidadHermana(root, 'MNE-001-878 · entries of the rule only'));
+  fix = await company(await crearEntidadHermana(root, 'MNE-001-878 · the correcting draft'));
   await closeMonths(past, 1, 6);
   await closeMonths(clean, 1, 6);
+  await closeMonths(fix, 1, 6);
+  idle = await company(await crearEntidadHermana(root, 'MNE-001-878 · vacations never consumed'));
+  await closeMonths(idle, 1, 9);
 }, 300_000);
 
 afterAll(async () => {
@@ -229,5 +244,191 @@ describe('an entity whose entries all follow the rule', () => {
     expect(await census(clean)).toEqual({ entityId: clean.f.entityId, findings: [], provisions: [] });
     // And the other company's entries are not this one's.
     expect((await census(past)).findings.every((x) => x.entryId === august.entryId)).toBe(true);
+  }, 120_000);
+});
+
+// ============================================================
+// PART 4 · THE CORRECTING DRAFT. The same two runs booked whole to wages:
+// 1,500.00 in July and 1,000.00 in August, named by the census for 1,500.00
+// and 823.29. The draft moves 2,323.29 from wages (6110) to 2204.
+// ============================================================
+describe('the correcting draft of what the census names', () => {
+  const scope = () => ({ tenantId: fix.f.tenantId, entityId: fix.f.entityId });
+  const refusal = (e: unknown) => e as { code?: string; messageKey?: { key: string; params: Record<string, unknown> } };
+  const refused = (work: Promise<unknown>) => work.then(() => { throw new Error('it was not refused'); }, refusal);
+  const drafts = async (): Promise<Array<{ id: string; status: string }>> =>
+    (await query<{ id: string; status: string }>(
+      'SELECT id, status FROM ai_drafts WHERE entity_id = $1 AND ai_model = $2 ORDER BY created_at',
+      [fix.f.entityId, BENEFIT_CORRECTION_PRODUCER]
+    )).rows;
+  let asNamed: Awaited<ReturnType<typeof census>>;
+  let draftId: string;
+  let entryId: string;
+
+  beforeAll(async () => {
+    await bookedAsBeforeTheRule(fix, '07', 1500);
+    await closeMonths(fix, 7, 7);
+    await bookedAsBeforeTheRule(fix, '08', 1000);
+    asNamed = await census(fix);
+  }, 180_000);
+
+  it('the dry run shows the draft, to the cent of the census and dated today, and writes nothing', async () => {
+    expect(asNamed.findings.map((x) => x.expensedWhileHeld)).toEqual(['1500.00', '823.29']);
+    const before = await written(fix);
+    const plan = await planBenefitCorrection(scope());
+    expect(plan.period).toBe('current_period');
+    expect(plan.payload.entry_date).toBe(await todayForEntity(fix.f.entityId));
+    expect(plan.payload.lines.map((l) => [l.account_code, l.debit ?? null, l.credit ?? null])).toEqual([
+      ['2204', 2323.29, null],
+      ['6110', null, 2323.29],
+    ]);
+    expect([plan.total, plan.corrects.length, plan.leftOut.length]).toEqual(['2323.29', 2, 0]);
+    expect(await written(fix)).toBe(before);
+  });
+
+  it('a request without a reason is refused, and writes nothing', async () => {
+    expect((await refused(draftBenefitCorrection(scope(), { reason: '  ' }))).messageKey?.key)
+      .toBe('payroll.benefit_correction.reason_required');
+    expect(await drafts()).toEqual([]);
+  });
+
+  it('two requests at once leave one draft: the other is refused and names it', async () => {
+    const both = await Promise.allSettled([
+      draftBenefitCorrection(scope(), { reason: 'MNE-001-878 spec, first' }),
+      draftBenefitCorrection(scope(), { reason: 'MNE-001-878 spec, second' }),
+    ]);
+    const won = both.filter((r) => r.status === 'fulfilled');
+    const lost = both.filter((r) => r.status === 'rejected');
+    expect([won.length, lost.length]).toEqual([1, 1]);
+    draftId = (won[0] as PromiseFulfilledResult<{ draftId: string }>).value.draftId;
+    expect(refusal((lost[0] as PromiseRejectedResult).reason).messageKey)
+      .toEqual({ key: 'payroll.benefit_correction.draft_pending', params: { draft: draftId } });
+    expect(await drafts()).toEqual([{ id: draftId, status: 'pending_review' }]);
+  });
+
+  it('a second request while the draft awaits review is refused by key, naming the draft that stands', async () => {
+    expect((await refused(draftBenefitCorrection(scope(), { reason: 'again' }))).messageKey)
+      .toEqual({ key: 'payroll.benefit_correction.draft_pending', params: { draft: draftId } });
+    expect((await refused(planBenefitCorrection(scope()))).messageKey?.key).toBe('payroll.benefit_correction.draft_pending');
+    expect(await drafts()).toHaveLength(1);
+    // Nothing is posted by the system: the ledger still holds the 2,323.2877.
+    expect(await held(fix)).toBe(SEVEN_CLOSES);
+  });
+
+  it('posted by a person in review, it balances; the census names nothing, and a third request says nothing is left', async () => {
+    const ctx = await resolveEntity(fix.f.entityId);
+    const email = (await query<{ email: string }>('SELECT email FROM users WHERE id = $1', [fix.f.userId])).rows[0].email;
+    entryId = (await approveDraft(ctx, draftId, await resolveReviewer(fix.f.tenantId, email), 'MNE-001-878 spec')).entryId;
+    const entry = await query<{ status: string; debits: string; credits: string }>(
+      'SELECT status, total_debits::text AS debits, total_credits::text AS credits FROM journal_entries WHERE id = $1',
+      [entryId]
+    );
+    expect(entry.rows[0]).toEqual({ status: 'posted', debits: '2323.2900', credits: '2323.2900' });
+    // 2,323.2877 − 2,323.29: the provision gave what it held, to the nearest cent.
+    expect(await held(fix)).toBe('-0.0023');
+    expect((await census(fix)).findings).toEqual([]);
+    expect((await refused(draftBenefitCorrection(scope(), { reason: 'a third time' }))).messageKey).toEqual({
+      key: 'payroll.benefit_correction.nothing_left',
+      params: { closedYears: 0, hasPosted: 'yes', entry: entryId },
+    });
+    expect(await drafts()).toEqual([{ id: draftId, status: 'approved' }]);
+  });
+
+  it('the correction reversed, the census says again what it said', async () => {
+    await reverseJournalEntry(entryId, fix.f.userId, { reason: 'MNE-001-878 spec' });
+    expect(await census(fix)).toEqual(asNamed);
+    expect((await planBenefitCorrection(scope())).total).toBe('2323.29');
+  });
+
+  it('last_payment_month dates it 31 August; with August closed it is refused and nothing is written', async () => {
+    await resolvePolicy(scope(), 'benefit_payment_correction_period', 'last_payment_month', fix.f.userId, 'MNE-001-878 spec');
+    expect((await planBenefitCorrection(scope())).payload.entry_date).toBe('2026-08-31');
+
+    await query(`UPDATE fiscal_periods SET status = 'hard_close' WHERE id = $1`, [fix.f.periodos[8]]);
+    const before = await written(fix);
+    expect((await refused(draftBenefitCorrection(scope(), { reason: 'into a closed month' }))).messageKey).toEqual({
+      key: 'payroll.benefit_correction.period_not_open',
+      params: {
+        date: '2026-08-31', period: 'Periodo 8/2026', status: 'hard_close',
+        key: 'benefit_payment_correction_period', value: 'last_payment_month',
+      },
+    });
+    expect(await written(fix)).toBe(before);
+  });
+
+  it('payments of a closed fiscal year are named and not drafted', async () => {
+    await query(`UPDATE fiscal_years SET status = 'closed' WHERE id = $1`, [fix.f.fiscalYearId]);
+    expect((await refused(planBenefitCorrection(scope()))).messageKey).toEqual({
+      key: 'payroll.benefit_correction.nothing_left',
+      params: { closedYears: 2, hasPosted: 'yes', entry: entryId },
+    });
+  });
+});
+
+// ============================================================
+// PART 5 · THE NOTICE OF A VACATION PROVISION NEVER CONSUMED. Vacations are
+// granted within six months of the year of service (LFT art. 81), and this
+// firm accrues them day by day through that year: what was accrued more than
+// eighteen months ago should have been paid. Sixteen days at 1,000.00:
+//
+//   seven closes (212 days)   vacations 16,000 × 212/365 = 9,293.1507   premium 2,323.2877
+//   nine closes (273 days)    vacations 16,000 × 273/365 = 11,967.1233  premium 2,991.7808
+// ============================================================
+describe('the notice of a vacation provision no pay run has consumed', () => {
+  const scope = () => ({ tenantId: idle.f.tenantId, entityId: idle.f.entityId });
+
+  it('eighteen months after July 2026, what was accrued by then and never consumed is named, with the worker it can count', async () => {
+    const before = await written(idle);
+    expect(await unconsumedVacationProvisions(scope(), '2028-01-31')).toEqual([
+      {
+        benefit: 'vacaciones', account: '2203', termMonths: 18, accruedBy: '2026-07-31',
+        amount: '9293.1507', heldNow: '11967.1233', workersAccrued: 1, workersWithoutPay: 1,
+      },
+      {
+        benefit: 'prima_vacacional', account: '2204', termMonths: 18, accruedBy: '2026-07-31',
+        amount: '2323.2877', heldNow: '2991.7808', workersAccrued: 1, workersWithoutPay: 1,
+      },
+    ]);
+    // A notice: it reads, and writes nothing.
+    expect(await written(idle)).toBe(before);
+  });
+
+  it('before the term has run for anything accrued, there is no notice', async () => {
+    // Eighteen months before 30 June 2027 is 31 December 2025: nothing was accrued by then.
+    expect(await unconsumedVacationProvisions(scope(), '2027-06-30')).toEqual([]);
+  });
+
+  it('a run that pays vacation days and their premium consumes the oldest first: 4,293.1507 of vacations stay, the premium is clear', async () => {
+    const periodId = uuidv4();
+    await query(
+      `INSERT INTO pay_periods (id, tenant_id, pay_schedule_id, period_start, period_end, pay_date, tax_year, status)
+       VALUES ($1, $2, $3, '2026-09-01', '2026-09-15', '2026-09-15', 2026, 'draft')`,
+      [periodId, idle.f.tenantId, idle.scheduleId]
+    );
+    const input = {
+      tenant_id: idle.f.tenantId, pay_period_id: periodId, run_type: 'regular' as const, created_by: idle.f.userId,
+      employee_inputs: [{
+        employee_id: idle.employeeId,
+        earnings: [
+          { earning_type: 'salary', amount: 15000, cfdi_clave_sat: '001' },
+          { earning_type: 'vacaciones', amount: 5000, cfdi_clave_sat: '001' },
+          { earning_type: 'prima_vacacional', amount: 2500, cfdi_clave_sat: '021' },
+        ],
+      }],
+    };
+    const runScope = entityScope(idle.f.tenantId, idle.f.entityId);
+    const runId = await createPayRun(input, runScope);
+    await calculatePayRun(runId, input, runScope);
+    await approvePayRun(runId, idle.f.userId, runScope);
+    await postPayRunEntry(runId, idle.f.userId, idle.f.tenantId, idle.f.entityId);
+
+    // Vacations: 9,293.1507 accrued by July, 5,000.00 consumed since. Premium:
+    // 2,323.2877 accrued by July, 2,500.00 consumed since: nothing older is left.
+    expect(await unconsumedVacationProvisions(scope(), '2028-01-31')).toEqual([
+      {
+        benefit: 'vacaciones', account: '2203', termMonths: 18, accruedBy: '2026-07-31',
+        amount: '4293.1507', heldNow: '6967.1233', workersAccrued: 1, workersWithoutPay: 0,
+      },
+    ]);
   }, 120_000);
 });
