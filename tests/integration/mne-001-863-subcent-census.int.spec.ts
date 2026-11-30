@@ -1,7 +1,8 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { v4 as uuidv4 } from 'uuid';
 import { query, closeDatabase, enterTenant, withTransaction } from '../../src/database/connection.js';
-import { crearInquilino, type Fixture } from './helpers/tenant-fixture.js';
+import { acceptSealOverUnsealedMonths, crearInquilino, type Fixture } from './helpers/tenant-fixture.js';
+import { hardClosePeriod, softClosePeriod } from '../../src/services/accounting/period-close.js';
 import { createJournalEntry, drainAttestations, postJournalEntry, reverseJournalEntry, voidJournalEntry } from '../../src/services/accounting/posting.js';
 import { JournalEntryType } from '../../src/types/index.js';
 import { resolvePolicy, seedPolicies } from '../../src/services/policy/policy-service.js';
@@ -274,6 +275,15 @@ describe('MNE-001-863 · the cent the fractions do not cancel, and a closed mont
     expect(after.rows[0].n).toBe(before.rows[0].n);
   });
 
+  it("another firm's entity is refused before anything is read, and nothing is written", async () => {
+    const before = await query<{ n: string }>('SELECT COUNT(*)::text AS n FROM journal_entries WHERE entity_id = $1', [g.entityId]);
+    expect(await refusal(draftSubcentAdjustment({ tenantId: f.tenantId, entityId: g.entityId }, f.userId))).toBe(
+      'This entity is not in this firm: nothing was written.'
+    );
+    const after = await query<{ n: string }>('SELECT COUNT(*)::text AS n FROM journal_entries WHERE entity_id = $1', [g.entityId]);
+    expect(after.rows[0].n).toBe(before.rows[0].n);
+  });
+
   it('with no period left that admits entries, it is refused naming the month and reopens nothing', async () => {
     await query(`UPDATE fiscal_periods SET status = 'hard_close' WHERE entity_id = $1`, [g.entityId]);
     expect(await refusal(draftSubcentAdjustment(scope(), g.userId))).toBe(
@@ -283,5 +293,36 @@ describe('MNE-001-863 · the cent the fractions do not cancel, and a closed mont
       `SELECT COUNT(*)::text AS n FROM fiscal_periods WHERE entity_id = $1 AND status <> 'hard_close'`, [g.entityId]
     );
     expect(open.rows[0].n).toBe('0');
+  });
+});
+
+describe('MNE-001-863 · the year-end close a fraction stopped (MNE-001-862 part 2f) goes through once the adjustment is posted', () => {
+  it('4200 holds 100.0001: the close stops naming it; the draft lands in December, and posted, the sweep leaves 4200 at zero', async () => {
+    const h = await crearInquilino('MNE-001-863 the close a fraction stopped');
+    enterTenant(h.tenantId);
+    await seedPolicies({ tenantId: h.tenantId });
+    const yearOf = async (account: string): Promise<string> =>
+      (await query<{ s: string }>(
+        `SELECT COALESCE(SUM(ab.debit_total - ab.credit_total), 0)::numeric(19,4)::text AS s
+           FROM account_balances ab JOIN fiscal_periods fp ON fp.id = ab.fiscal_period_id
+          WHERE ab.account_id = $1 AND ab.entity_id = $2 AND fp.fiscal_year_id = $3`,
+        [account, h.entityId, h.fiscalYearId]
+      )).rows[0].s;
+    await legacy(h, '2026-12-10', [[h.cuentas['1111'], '100.0001', null], [h.cuentas['4200'], null, '100.0001']]);
+    await acceptSealOverUnsealedMonths(h);
+    await softClosePeriod(h.periodos[12], h.entityId, h.userId);
+    await expect(hardClosePeriod(h.periodos[12], h.entityId, h.userId)).rejects.toThrow(/4200 [^;]*: -0\.0001/);
+
+    expect((await censusSubcentBalances(h.entityId)).map((x) => [x.account_code, x.fraction])).toEqual([
+      ['1111', '0.0001'], ['4200', '-0.0001'],
+    ]);
+    const { entry, date } = await draftSubcentAdjustment({ tenantId: h.tenantId, entityId: h.entityId }, h.userId);
+    expect(date).toBe('2026-12-31');
+    await postJournalEntry(entry.id, h.userId);
+    expect(await censusSubcentBalances(h.entityId)).toEqual([]);
+
+    await hardClosePeriod(h.periodos[12], h.entityId, h.userId);
+    expect(await yearOf(h.cuentas['4200'])).toBe('0.0000');
+    expect(await yearOf(h.cuentas['3300'])).toBe('-100.0000');
   });
 });
