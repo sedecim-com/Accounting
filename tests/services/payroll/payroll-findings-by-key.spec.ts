@@ -118,9 +118,9 @@ const LIABILITY: readonly Case[] = [
     { days: 4, start: '2026-02-25', end: '2026-02-28', monthStart: '2026-02-01', closedRows: 2, settled: 'both' },
     'La corrida cruza el cambio de mes: 4 día(s) cotizados, del 2026-02-25 al 2026-02-28, caen en el mes ' +
       'que inicia el 2026-02-01, que ya tiene 2 renglón(es) de IMSS/INFONAVIT patronal ya depositados y su ' +
-      'archivo del SUA ya generado. Esa parte de las cuotas llega después de cerrado el mes: el SUA ya ' +
-      'generado la declara de menos y, si el renglón del mes ya se depositó, no se reescribe. Presenta la ' +
-      'complementaria de ese mes.'],
+      'cédula de cotejo de cuotas ya generada. Esa parte de las cuotas llega después de cerrado el mes: la ' +
+      'cédula ya generada la cuenta de menos y, si el renglón del mes ya se depositó, no se reescribe. ' +
+      'Presenta la complementaria de ese mes.'],
   ['payroll.finding.pasivo_reubicado_de_mes', { count: 1 },
     '1 renglón(es) de pasivo de esta corrida cambiaron de mes en este cierre y el apunte anterior se ' +
       'retiró: la respuesta de `isn_momento_de_causacion` mueve el ISN al mes del devengo o al del pago, y ' +
@@ -141,11 +141,11 @@ describe('the employer liability findings print today\'s Spanish', () => {
   it('the settled month names only what it has', () => {
     const p = { days: 4, start: '2026-02-25', end: '2026-02-28', monthStart: '2026-02-01', closedRows: 0 };
     const key = 'payroll.finding.share_in_already_settled_month';
-    expect(t(key, { ...p, settled: 'sua' }, 'es')).toContain('que ya tiene su archivo del SUA ya generado. Esa');
+    expect(t(key, { ...p, settled: 'sua' }, 'es')).toContain('que ya tiene su cédula de cotejo de cuotas ya generada. Esa');
     expect(t(key, { ...p, closedRows: 1, settled: 'rows' }, 'es')).toContain(
       'que ya tiene 1 renglón(es) de IMSS/INFONAVIT patronal ya depositados. Esa'
     );
-    expect(t(key, { ...p, settled: 'sua' }, 'en')).toContain('which already has its SUA file already generated.');
+    expect(t(key, { ...p, settled: 'sua' }, 'en')).toContain('which already has its quota reconciliation sheet already generated.');
   });
 
   it('the rows of a month booked both ways are rendered in the same language as their sentence', () => {

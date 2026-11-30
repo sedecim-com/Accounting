@@ -7585,7 +7585,7 @@
         "x-exige-marcha-seca": false,
         "x-exige-compuerta-en-vivo": false,
         "x-exige-llave-de-idempotencia": false,
-        "x-escribe": "tax_form_filings + el archivo SUA; no transmite",
+        "x-escribe": "tax_form_filings + the quota reconciliation sheet, which the SUA does not import; nothing is sent",
         "x-permisos-requeridos": [
           "payroll:approve"
         ],

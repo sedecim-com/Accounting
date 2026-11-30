@@ -2011,15 +2011,17 @@ describe('MVP month end to end: December 2025 of a synthetic SME, through the CL
       expect(posted).toMatchObject({ mode: 'posted', entry_date: '2026-01-15' });
       expect(money(posted.total_credits)).toBe(money(posted.total_debits));
 
-      // The SUA of January: one line per worker, NSS first, and its employer
-      // IMSS and INFONAVIT (cents, after NSS, RFC, CURP and the names, 123,
-      // then SBC 8 and days 2) are what the approval wrote as owed.
-      const sua = path.join(workDir, 'SUA_2026-01.txt');
+      // The quota sheet of January (MNE-001-929: not the SUA import file, and
+      // its first line says so): then one line per worker, NSS first, and its
+      // employer IMSS and INFONAVIT (cents, after NSS, RFC, CURP and the names,
+      // 123, then SBC 8 and days 2) are what the approval wrote as owed.
+      const sua = path.join(workDir, 'cotejo_cuotas_2026-01.txt');
       const [exported] = rowsOf<{ employee_count: number; findings: unknown[] }>(
         ok(['imss', 'sua', 'export', '--period', '2026-01', '-o', sua, '--json'])
       );
       expect(exported).toMatchObject({ employee_count: 2, findings: [] });
-      const lines = fs.readFileSync(sua, 'utf8').split('\r\n').filter(Boolean);
+      const [note, ...lines] = fs.readFileSync(sua, 'utf8').split('\r\n').filter(Boolean);
+      expect(note).toMatch(/^# .*2026-01.*NO es el archivo de importación del SUA/);
       expect(lines.map((l) => l.slice(0, 11)).sort()).toEqual(STAFF.map((s) => s.nss).sort());
       const cents = (at: number): string =>
         lines.reduce((s, l) => s.plus(new Decimal(l.slice(at, at + 10)).div(100)), new Decimal(0)).toFixed(2);

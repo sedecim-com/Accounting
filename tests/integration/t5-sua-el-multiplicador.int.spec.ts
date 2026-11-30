@@ -379,7 +379,7 @@ describe('the straddling week is split by the contribution days of each month', 
     }
   }, 180_000);
 
-  it("a share that lands in a month whose SUA was already generated is said out loud", async () => {
+  it("a share that lands in a month whose quota sheet was already generated is said out loud", async () => {
     const settledFinding = async () =>
       (await acumularPasivoPatronal({ tenantId: f.tenantId, payRunId: straddlerRun })).hallazgos.find(
         (h) => h.codigo === 'share_in_already_settled_month'
@@ -393,7 +393,7 @@ describe('the straddling week is split by the contribution days of each month', 
     const finding = await settledFinding();
     expect(finding?.severidad).toBe('aviso');
     expect(finding?.periodo).toBe('2026-02-25 a 2026-02-28');
-    expect(findingText(finding!, 'es')).toMatch(/2026-02-01.*SUA ya generado/);
+    expect(findingText(finding!, 'es')).toMatch(/2026-02-01.*cédula de cotejo de cuotas ya generada/);
   }, 180_000);
 
   it('the month-end liability books the same split, so both months tie out', async () => {
