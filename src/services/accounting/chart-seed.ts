@@ -188,6 +188,10 @@ export const ESTRATO_FISCAL_MX: ChartAccountSpec[] = [
     // MNE-001-298: the charge of the PTU (LFT art. 120), apart from 6116 because
     // it is a share of the entity's taxable income, not a cost of each salary.
     { code: '6117', name: 'Participación de los Trabajadores en las Utilidades', type: 'expense', sub: 'operating_expense', fs: 'operating_expenses', balance: 'debit', parent: '6100' },
+    // MNE-001-300: the charge of the year's current income tax (LISR art. 9,
+    // NIF D-4) against 2130. Its category is `tax`, apart from the operating
+    // expenses, so a statement can show the result before and after tax.
+    { code: '6410', name: 'ISR Causado del Ejercicio', type: 'expense', sub: 'other_expense', fs: 'tax', balance: 'debit', parent: '6000' },
     // LGSM 20: 5 % de las utilidades a la reserva legal hasta que alcance el
     // 20 % del capital social. Es capital, no pasivo, y es obligación de la
     // sociedad mexicana, no de toda entidad: por eso vive en el estrato.

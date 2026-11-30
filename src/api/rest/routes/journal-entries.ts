@@ -12,6 +12,7 @@ import {
   reverseJournalEntry,
   listJournalEntries,
   listEntryLines,
+  resolveLineOrigins,
 } from '../../../services/accounting/index.js';
 import type { JournalEntry, JournalEntryLine, PaginationMeta } from '../../../types/index.js';
 import { JournalEntryType } from '../../../types/index.js';
@@ -47,6 +48,12 @@ const journalLineSchema = z
     description: z.string().optional(),
     cost_center_id: uuidString().optional(),
     project_id: uuidString().optional(),
+    // MNE-001-864 · NIF B-15: the foreign origin of the line. The three travel
+    // together; the origin amount takes the line's side, and `assertLineOrigin`
+    // refuses a functional amount that is not origin × rate to the minor unit.
+    currency_code: z.string().nullable().optional(),
+    foreign_amount: decimalString.nullable().optional(),
+    exchange_rate: decimalString.nullable().optional(),
   })
   .refine(
     (l) => Boolean(l.debit_amount) !== Boolean(l.credit_amount),
@@ -207,6 +214,15 @@ router.post(
   asyncHandler(async (req: Request, res: Response) => {
     const { entity_id, entry_date, entry_type, description, lines, auto_post, reference } = req.body;
 
+    // The body passed `journalLineSchema`: every amount and origin field is a string or absent.
+    const bodyLines = lines as Array<Record<string, string | null | undefined>>;
+    const origins = await resolveLineOrigins(
+      String(entity_id),
+      bodyLines.map((line) => ({
+        debit: line.debit_amount, credit: line.credit_amount,
+        currency: line.currency_code, foreign_amount: line.foreign_amount, exchange_rate: line.exchange_rate,
+      }))
+    );
     const entry = await createJournalEntry(
       entity_id,
       // The string as the user wrote it (#211). `new Date(entry_date)` was UTC
@@ -214,7 +230,8 @@ router.post(
       entry_date,
       (entry_type || 'standard') as JournalEntryType,
       description || '',
-      lines.map((line: Record<string, unknown>) => ({
+      lines.map((line: Record<string, unknown>, index: number) => ({
+        ...origins[index],
         account_id: line.account_id as string,
         debit_amount: line.debit_amount ? String(line.debit_amount) : null,
         credit_amount: line.credit_amount ? String(line.credit_amount) : null,

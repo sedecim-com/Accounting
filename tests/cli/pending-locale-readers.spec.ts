@@ -35,6 +35,8 @@ vi.mock('../../src/services/policy/policy-service.js', async (importOriginal) =>
     dismissPolicy: vi.fn(),
     reopenPolicy: vi.fn(),
     policyWording: actual.policyWording,
+    askedJurisdictionSql: actual.askedJurisdictionSql,
+    defaultIn: actual.defaultIn,
   };
 });
 vi.mock('../../src/services/policy/policy-preview.js', () => ({ previewFor: vi.fn() }));
