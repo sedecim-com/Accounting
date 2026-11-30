@@ -142,13 +142,42 @@ describe('barrerCuentasDeResultados — la tabla de casos', () => {
       puente: { debit: null, credit: '500.0000' },
     },
     {
-      nombre: 'los centavos no se truncan a dos decimales',
-      saldos: [{ account_id: '4100', code: '4100', balance: '-1234.5678' }],
-      esperado: { '4100': { debit: '1234.5678', credit: null } },
-      total: '-1234.5678',
-      puente: { debit: null, credit: '1234.5678' },
+      // MNE-001-862: a ledger kept in cents sweeps every cent.
+      nombre: 'los centavos se barren enteros',
+      saldos: [{ account_id: '4100', code: '4100', balance: '-1234.5600' }],
+      esperado: { '4100': { debit: '1234.5600', credit: null } },
+      total: '-1234.5600',
+      puente: { debit: null, credit: '1234.5600' },
     },
   ];
+
+  it('MNE-001-862: a fraction of a cent posted before is not swept: each line is cut towards zero', () => {
+    // 1,234.5678 sweeps 1,234.56 and 0.0078 stays; 100.0050 sweeps 100.00 and 0.0050 stays.
+    const swept = barrerCuentasDeResultados(
+      [{ account_id: '4100', code: '4100', balance: '-1234.5678' }, { account_id: '5100', code: '5100', balance: '100.0050' }],
+      puente
+    );
+    expect(swept.lineas).toEqual([
+      { account_id: '4100', debit_amount: '1234.5600', credit_amount: null, description: puente.descripcionCuenta },
+      { account_id: '5100', debit_amount: null, credit_amount: '100.0000', description: puente.descripcionCuenta },
+      { account_id: PUENTE, debit_amount: null, credit_amount: '1134.5600', description: puente.descripcionPuente },
+    ]);
+    expect(swept.total).toBe('-1134.5600');
+  });
+
+  it('MNE-001-862: an account that holds less than a cent gets no line, on either side', () => {
+    const swept = barrerCuentasDeResultados(
+      [{ account_id: '4200', code: '4200', balance: '-0.0099' }, { account_id: '5200', code: '5200', balance: '0.0050' }],
+      puente
+    );
+    expect(swept).toEqual({ lineas: [], total: '0.0000' });
+  });
+
+  it("MNE-001-862: the minor unit is the functional currency's: thousandths of a dinar, whole yen", () => {
+    const held = [{ account_id: '4100', code: '4100', balance: '-1234.5678' }];
+    expect(barrerCuentasDeResultados(held, puente, 3).total).toBe('-1234.5670');
+    expect(barrerCuentasDeResultados(held, puente, 0).total).toBe('-1234.0000');
+  });
 
   for (const caso of casos) {
     it(caso.nombre, () => {

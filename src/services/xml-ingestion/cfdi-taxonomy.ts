@@ -64,7 +64,11 @@ export type AccountRole =
   // Activos (F06a): el gasto mensual y su contra-activo. El consumidor es la
   // siembra de categorías del alta, que los resuelve para dar cuentas por
   // omisión a cada categoría.
-  | 'depreciacion_gasto' | 'depreciacion_acumulada';
+  | 'depreciacion_gasto' | 'depreciacion_acumulada'
+  // The book value an asset leaves the books with, when nothing is received
+  // for it (MNE-001-879): what `asset dispose` charges. Its reader is the
+  // disposal draft (assets/asset-dispose.ts).
+  | 'perdida_baja_activo';
 
 export interface PostingLine {
   role: AccountRole;

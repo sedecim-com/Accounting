@@ -9,6 +9,7 @@ import { matchApproval, type MatchApprovalOpts } from './approval-policy.js';
 import { registrarFacturaDeBorradorAprobado } from '../services/xml-ingestion/pre-registration-service.js';
 import { registerInvoiceFromApprovedDraft } from '../services/xml-ingestion/issued-invoice-approval.js';
 import { linkPayRunEntry, payRunOfDraft } from '../services/payroll/common/pay-run-entry-link.js';
+import { assetOfDisposalDraft, closeDisposedAsset } from '../services/assets/asset-disposal-link.js';
 import {
   sujetoAutenticado,
   decidirSujeto,
@@ -834,6 +835,15 @@ async function approveDraftInternal(
         tenantId: ctx.tenantId,
         entityId: ctx.entityId,
         journalEntryId: entry.id,
+      });
+    }
+    // MNE-001-879: a disposal draft (read from the STORED payload, as the pay
+    // run's) leaves its asset `disposed` in this same transaction.
+    const disposedAssetId = assetOfDisposalDraft(draft);
+    if (disposedAssetId) {
+      await closeDisposedAsset(client, {
+        assetId: disposedAssetId, tenantId: ctx.tenantId, entityId: ctx.entityId, userId: reviewer.userId,
+        entryNumber: entry.entry_number, proposedDate: draft.payload.entry_date, approved: approvedPayload,
       });
     }
 

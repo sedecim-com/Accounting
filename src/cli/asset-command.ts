@@ -14,6 +14,7 @@ import {
 } from '../services/assets/asset-service.js';
 import { editAsset, type AssetChanges } from '../services/assets/asset-edit.js';
 import { retireAsset, undoAssetRetirement } from '../services/assets/asset-retire.js';
+import { disposeAsset } from '../services/assets/asset-dispose.js';
 import {
   exigirLibroDelPanel,
   libroQueRige,
@@ -143,6 +144,12 @@ interface EditOpts extends CommonOpts {
   assetAccount?: string;
   accumAccount?: string;
   expenseAccount?: string;
+  reason: string;
+  dryRun?: boolean;
+}
+
+interface DisposeOpts extends CommonOpts {
+  date: string;
   reason: string;
   dryRun?: boolean;
 }
@@ -569,6 +576,47 @@ export function registerAssetCommand(program: Command, deps: AssetCommandDeps): 
       err.write(`${t(r.to === 'inactive' ? 'assets.asset.retire.done' : 'assets.asset.retire.undone', said)}\n`);
       if (r.months.length > 0) {
         err.write(deps.palette.yellow(`  ⚠ ${t(r.to === 'inactive' ? 'assets.asset.retire.standing' : 'assets.asset.retire.unposted', said)}\n`));
+      }
+      if (dryRun) err.write(deps.palette.dim(`${t('dry_run_rolled_back')}\n`));
+      return ExitCode.OK;
+    })
+  );
+
+  // ---- asset dispose (MNE-001-879, part 1) -------------------------------
+  // Leaves a draft in `mnemosine review` that takes the asset off the books
+  // with no proceeds; the approval leaves it `disposed`. Posts nothing.
+  // Human-only, as the rest of the register.
+  const dispose = describeCommand(asset.command('dispose').alias('dar-de-baja'), 'help.asset.dispose.description');
+  argumentByKey(dispose, '<asset>', 'help.asset.edit.argument.asset');
+  withContext(dispose);
+  withOutput(dispose);
+  optionByKey(dispose, '--date <date>', 'help.asset.dispose.option.date', { mandatory: true });
+  optionByKey(dispose, '--reason <text>', 'cli.flag.reason', { mandatory: true });
+  optionByKey(dispose, '--dry-run', 'cli.flag.dry_run');
+  declareRisk(dispose, {
+    risk: 'escritura',
+    agent: false,
+    writes: 'ai_drafts (one journal entry draft for mnemosine review); fixed_assets.status → disposed only when a person approves it',
+  });
+  dispose.addHelpText('after', () => `\n${t('help.asset.dispose.footer')}\n`);
+  dispose.action((reference: string, opts: DisposeOpts, cmd: Command) =>
+    run(async () => {
+      const { dryRun } = gateMutation(cmd, opts as unknown as Record<string, unknown>);
+      if (opts.reason.trim() === '') {
+        throw usageError({ key: 'cli.error.missing_mandatory_option', params: { flags: '--reason <text>' } });
+      }
+      const date = exigirFecha('--date', opts.date);
+      const ctx = await entityForWrite(opts);
+      const reviewer = await resolveReviewer(ctx.tenantId, opts.user);
+      const act = (client?: PoolClient) => disposeAsset(ctx.entityId, reference, date, opts.reason, reviewer.userId, { client });
+      const r = dryRun ? await rehearse(act) : await act();
+
+      const { unposted, ...shown } = r;
+      render([{ ...shown, unposted: unposted.join(', ') }], { ...opts });
+      const err = process.stderr;
+      err.write(`${t('assets.asset.dispose.done', { ...shown, asset: r.asset_number, draft: r.draft_id })}\n`);
+      if (unposted.length > 0) {
+        err.write(deps.palette.yellow(`  ⚠ ${t('assets.asset.dispose.unposted', { count: unposted.length, months: unposted.join(', ') })}\n`));
       }
       if (dryRun) err.write(deps.palette.dim(`${t('dry_run_rolled_back')}\n`));
       return ExitCode.OK;

@@ -17,6 +17,7 @@ import type { AccountRole } from '../xml-ingestion/cfdi-taxonomy.js';
 import { resolverCuentaBancaria } from './bank-statement-service.js';
 import { rangoDelPeriodo } from './reconciliation-service.js';
 import { functionalCurrencyOf } from '../accounting/moneda-origen.js';
+import { DEFAULT_FUNCTIONAL_CURRENCY, minorUnitDecimals } from '../fx/conversion.js';
 import { queryFeeVatParked } from '../reporting/report-service.js';
 import { advanceBackOnAccount, heldIepsLeft, keptOnAccount, shareBy, storedAdvanceTreatment } from '../payments/customer-advance.js';
 
@@ -117,6 +118,41 @@ export const ORIGENES_DE_TESORERIA = [
  */
 const ESCALA = 4;
 
+// MNE-001-862 (#1066) · WHAT IS POSTED IS STATED AT THE CURRENCY'S MINOR UNIT.
+// An amount is still WRITTEN with the column's four decimals and never cut to
+// fit, but a fee of 100.00 at 16 % was split 86.2069 + 13.7931, and the Anexo
+// 24 declares cents. A figure this file derives (the base of a fee, the gross
+// of an interest) is rounded half-up to the minor unit and its pair is the
+// rest, so the two still add up exactly. A figure it is GIVEN finer than that
+// (a statement movement, a declared tax) is skipped with its reason or refused.
+
+/** The decimals of the default functional currency, for a caller that holds none. */
+const DEFAULT_DECIMALS = minorUnitDecimals(DEFAULT_FUNCTIONAL_CURRENCY);
+
+const finerThan = (amount: Decimal, decimals: number): boolean => amount.decimalPlaces() > decimals;
+
+function requireMinorUnit(amount: Decimal, decimals: number): void {
+  if (finerThan(amount, decimals)) {
+    throw new ValidationError(
+      `${amount.toFixed(ESCALA)} is finer than the minor unit of the currency (${decimals} decimals). ` +
+        `It is not rounded to fit: correct the amount.`
+    );
+  }
+}
+
+/** Why a movement finer than the minor unit stays out of the ledger. */
+function finerThanMinorUnit(mov: FilaMovimiento, amount: Decimal, decimals: number): MovimientoOmitido {
+  return {
+    transactionId: mov.id,
+    fecha: mov.fecha,
+    total: amount.toFixed(ESCALA),
+    motivo: 'finer-than-minor-unit',
+    detalle:
+      `the movement holds a fraction of the currency's minor unit (${decimals} decimals), which no statement ` +
+      `carries and the ledger does not post: correct the imported amount`,
+  };
+}
+
 // ============================================================
 // LA ARITMÉTICA, SIN BASE DE DATOS DETRÁS
 //
@@ -192,7 +228,7 @@ export interface DesgloseDeComision {
  * un residuo de un diezmilésimo que descuadraría el asiento contra el abono a
  * banco, y `validateJournalEntry` exige igualdad EXACTA.
  */
-export function desglosarComision(totalConIva: string, tasaIva: string): DesgloseDeComision {
+export function desglosarComision(totalConIva: string, tasaIva: string, decimals = DEFAULT_DECIMALS): DesgloseDeComision {
   const total = dec(totalConIva, 'el importe de la comisión');
   if (total.lessThanOrEqualTo(0)) {
     throw new ValidationError(
@@ -200,8 +236,9 @@ export function desglosarComision(totalConIva: string, tasaIva: string): Desglos
         `El signo del extracto se quita antes de llamar aquí: lo que se desglosa es la magnitud.`
     );
   }
+  requireMinorUnit(total, decimals);
   const tasa = tasaDe(tasaIva, 'IVA');
-  const base = total.dividedBy(tasa.plus(1)).toDecimalPlaces(ESCALA);
+  const base = total.dividedBy(tasa.plus(1)).toDecimalPlaces(decimals, Decimal.ROUND_HALF_UP);
   return {
     base: base.toFixed(ESCALA),
     iva: total.minus(base).toFixed(ESCALA),
@@ -220,7 +257,8 @@ export function desglosarComision(totalConIva: string, tasaIva: string): Desglos
  */
 export function desglosarComisionConIvaDeclarado(
   totalConIva: string,
-  ivaDeclarado: string
+  ivaDeclarado: string,
+  decimals = DEFAULT_DECIMALS
 ): DesgloseDeComision {
   const total = dec(totalConIva, 'el importe de la comisión');
   if (total.lessThanOrEqualTo(0)) {
@@ -239,6 +277,8 @@ export function desglosarComisionConIvaDeclarado(
         `donde iba el impuesto.`
     );
   }
+  requireMinorUnit(total, decimals);
+  requireMinorUnit(iva, decimals);
   return {
     base: total.minus(iva).toFixed(ESCALA),
     iva: iva.toFixed(ESCALA),
@@ -267,7 +307,7 @@ export interface DesgloseDeInteres {
  * misma razón que el IVA de arriba: neto + retención tiene que dar el bruto
  * exacto o el asiento no cuadra contra el abono a 4310.
  */
-export function desglosarInteres(netoRecibido: string, tasaRetencion: string): DesgloseDeInteres {
+export function desglosarInteres(netoRecibido: string, tasaRetencion: string, decimals = DEFAULT_DECIMALS): DesgloseDeInteres {
   const neto = dec(netoRecibido, 'el interés recibido');
   if (neto.lessThanOrEqualTo(0)) {
     throw new ValidationError(
@@ -275,8 +315,9 @@ export function desglosarInteres(netoRecibido: string, tasaRetencion: string): D
         `Un abono que no entra a la cuenta no es un interés.`
     );
   }
+  requireMinorUnit(neto, decimals);
   const tasa = tasaDe(tasaRetencion, 'retención de ISR');
-  const bruto = neto.dividedBy(new Decimal(1).minus(tasa)).toDecimalPlaces(ESCALA);
+  const bruto = neto.dividedBy(new Decimal(1).minus(tasa)).toDecimalPlaces(decimals, Decimal.ROUND_HALF_UP);
   return {
     bruto: bruto.toFixed(ESCALA),
     retencion: bruto.minus(neto).toFixed(ESCALA),
@@ -287,7 +328,8 @@ export function desglosarInteres(netoRecibido: string, tasaRetencion: string): D
 /** El mismo desglose cuando el extracto publica la retención en pesos. */
 export function desglosarInteresConRetencionDeclarada(
   netoRecibido: string,
-  retencionDeclarada: string
+  retencionDeclarada: string,
+  decimals = DEFAULT_DECIMALS
 ): DesgloseDeInteres {
   const neto = dec(netoRecibido, 'el interés recibido');
   if (neto.lessThanOrEqualTo(0)) {
@@ -302,6 +344,8 @@ export function desglosarInteresConRetencionDeclarada(
         `Es un impuesto que el banco retiene, no uno que devuelve.`
     );
   }
+  requireMinorUnit(neto, decimals);
+  requireMinorUnit(retencion, decimals);
   return {
     bruto: neto.plus(retencion).toFixed(ESCALA),
     retencion: retencion.toFixed(ESCALA),
@@ -343,17 +387,19 @@ export type TratamientoDeRetencion =
 function aplicarTratamientoDeIva(
   tratamiento: TratamientoDeIva,
   transactionId: string,
-  total: string
+  total: string,
+  decimals: number
 ): DesgloseDeComision {
   switch (tratamiento.modo) {
     case 'sin-iva':
-      return desglosarComisionConIvaDeclarado(total, '0');
+      return desglosarComisionConIvaDeclarado(total, '0', decimals);
     case 'tasa':
-      return desglosarComision(total, tratamiento.tasa);
+      return desglosarComision(total, tratamiento.tasa, decimals);
     case 'importes':
       return desglosarComisionConIvaDeclarado(
         total,
-        tratamiento.porMovimiento[transactionId] ?? '0'
+        tratamiento.porMovimiento[transactionId] ?? '0',
+        decimals
       );
   }
 }
@@ -361,17 +407,19 @@ function aplicarTratamientoDeIva(
 function aplicarTratamientoDeRetencion(
   tratamiento: TratamientoDeRetencion,
   transactionId: string,
-  neto: string
+  neto: string,
+  decimals: number
 ): DesgloseDeInteres {
   switch (tratamiento.modo) {
     case 'sin-retencion':
-      return desglosarInteresConRetencionDeclarada(neto, '0');
+      return desglosarInteresConRetencionDeclarada(neto, '0', decimals);
     case 'tasa':
-      return desglosarInteres(neto, tratamiento.tasa);
+      return desglosarInteres(neto, tratamiento.tasa, decimals);
     case 'importes':
       return desglosarInteresConRetencionDeclarada(
         neto,
-        tratamiento.porMovimiento[transactionId] ?? '0'
+        tratamiento.porMovimiento[transactionId] ?? '0',
+        decimals
       );
   }
 }
@@ -742,7 +790,7 @@ export interface ComisionContabilizada {
 export interface FeeVatRelease {
   transactionId: string;
   date: string;
-  /** Exactly what the ledger had parked in 1135 for this movement. */
+  /** What the ledger had parked in 1135 for this movement, to the minor unit. */
   iva: string;
   /** null in a dry run. */
   entryId: string | null;
@@ -762,7 +810,9 @@ export type MotivoDeOmision =
   | 'ya-contabilizada'
   | 'sobre-el-tope'
   | 'periodo-cerrado'
-  | 'signo-contrario';
+  | 'signo-contrario'
+  /** MNE-001-862: the movement holds a fraction of the currency's minor unit. */
+  | 'finer-than-minor-unit';
 
 export interface MovimientoOmitido {
   transactionId: string;
@@ -813,6 +863,11 @@ export interface OpcionesDeComisiones {
  * second place where the fee's VAT is calculated, and any rounding between the
  * two would leave a residue in 1135 that nothing ever clears.
  *
+ * MNE-001-862: a fee posted since then parks cents, so all of it leaves. One
+ * posted before at four decimals (16.0170) releases what it holds cut DOWN to
+ * the minor unit (16.01), never more than is parked; its fraction stays in
+ * 1135 for the adjusting entry of MNE-001-863, and no entry is posted for it.
+ *
  * Only `posted` entries count: a reversed fee has nothing left to release.
  * The sum is the report layer's (`queryFeeVatParked`, MNE-001-621), read on
  * this transaction's client.
@@ -821,13 +876,14 @@ async function releaseFeeVat(
   client: pg.PoolClient,
   entityId: string,
   mov: { id: string; date: string; label: string },
-  userId: string
+  userId: string,
+  decimals: number
 ): Promise<FeeVatRelease | null> {
   const roles = await roleAccounts(client, entityId, ['iva_acreditable', 'iva_pendiente_acreditar'] as const);
   const pending = roles.get('iva_pendiente_acreditar');
   if (!pending) return null;
   const parked = await queryFeeVatParked([entityId, [ORIGEN_COMISION, FEE_VAT_RELEASE_SOURCE], mov.id, pending], client);
-  const iva = new Decimal(parked);
+  const iva = new Decimal(parked).toDecimalPlaces(decimals, Decimal.ROUND_DOWN);
   if (iva.lessThanOrEqualTo(0)) return null;
   const amount = iva.toFixed(ESCALA);
 
@@ -935,10 +991,11 @@ export async function contabilizarComisiones(
     // An entity that does not keep cash-basis VAT does not credit IVA: what its
     // fee entry parked is not creditable VAT, and moving it to 1130 would say so.
     const cashBasis = await entityUsesCashBasisIva(client, entityId);
+    const decimals = minorUnitDecimals(cuenta.moneda_funcional);
     const release = async (mov: FilaMovimiento): Promise<void> => {
       if (!cashBasis) return;
       const label = mov.descripcion?.trim() || mov.contraparte?.trim() || 'Bank fee';
-      const r = await releaseFeeVat(client, entityId, { id: mov.id, date: mov.fecha, label }, opts.userId);
+      const r = await releaseFeeVat(client, entityId, { id: mov.id, date: mov.fecha, label }, opts.userId, decimals);
       if (!r) return;
       if (r.entryId) atestar(tenantId, entityId, r.entryId);
       releases.push(r);
@@ -979,6 +1036,10 @@ export async function contabilizarComisiones(
         if (!periodoCerrado(await periodoDeLaFecha(client, entityId, mov.fecha))) await release(mov);
         continue;
       }
+      if (finerThan(total, decimals)) {
+        omitidas.push(finerThanMinorUnit(mov, total, decimals));
+        continue;
+      }
 
       if (tope && total.greaterThan(tope)) {
         omitidas.push({
@@ -1003,7 +1064,7 @@ export async function contabilizarComisiones(
         continue;
       }
 
-      const desglose = aplicarTratamientoDeIva(opts.iva, mov.id, total.toFixed(ESCALA));
+      const desglose = aplicarTratamientoDeIva(opts.iva, mov.id, total.toFixed(ESCALA), decimals);
       const roles = await roleAccounts(
         client,
         entityId,
@@ -1224,6 +1285,7 @@ export async function contabilizarIntereses(
 
     const contabilizados: InteresContabilizado[] = [];
     const omitidos: MovimientoOmitido[] = [];
+    const decimals = minorUnitDecimals(cuenta.moneda_funcional);
     let sumaBruto = new Decimal(0);
     let sumaRet = new Decimal(0);
     let sumaNeto = new Decimal(0);
@@ -1258,6 +1320,10 @@ export async function contabilizarIntereses(
         });
         continue;
       }
+      if (finerThan(firmado, decimals)) {
+        omitidos.push(finerThanMinorUnit(mov, firmado, decimals));
+        continue;
+      }
 
       if (tope && firmado.greaterThan(tope)) {
         omitidos.push({
@@ -1285,7 +1351,8 @@ export async function contabilizarIntereses(
       const desglose = aplicarTratamientoDeRetencion(
         opts.retencion,
         mov.id,
-        firmado.toFixed(ESCALA)
+        firmado.toFixed(ESCALA),
+        decimals
       );
       const roles = await roleAccounts(
         client,
