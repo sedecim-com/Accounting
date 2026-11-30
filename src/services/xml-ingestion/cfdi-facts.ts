@@ -56,6 +56,9 @@ export interface PagoREP {
   tipoCambioP?: number;
   monto: number;
   numOperacion?: string;
+  /** CtaOrdenante and CtaBeneficiario as the receipt writes them: the payer's account and the payee's. */
+  payerAccount?: string;
+  payeeAccount?: string;
   docsRelacionados: DoctoRelacionado[];
 }
 
@@ -353,6 +356,8 @@ export function extractPagosCompletos(cfdi: CFDIParsed): PagoREP[] {
       tipoCambioP: num(p['@_TipoCambioP'] ?? p.TipoCambioP) || undefined,
       monto: num(p['@_Monto'] ?? p.Monto),
       numOperacion: (p['@_NumOperacion'] ?? p.NumOperacion) as string | undefined,
+      payerAccount: (p['@_CtaOrdenante'] ?? p.CtaOrdenante) as string | undefined,
+      payeeAccount: (p['@_CtaBeneficiario'] ?? p.CtaBeneficiario) as string | undefined,
       docsRelacionados: docs,
     });
   }
