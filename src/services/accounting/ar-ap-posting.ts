@@ -79,7 +79,7 @@ async function roleAccounts(
   return new Map(result.rows.map((r) => [r.role, r.account_id]));
 }
 
-interface JeLine {
+export interface JeLine {
   account_id: string;
   debit_amount: string | null;
   credit_amount: string | null;
@@ -134,7 +134,7 @@ const CENT_DIFFERENCE_VALUES = ['exchange_difference_line', 'largest_line'];
  * read only when there is a cent. A document that does not foot in its own
  * currency gets no line: the entry stays unbalanced and the engine refuses it.
  */
-async function conversionCentLine(
+export async function conversionCentLine(
   client: pg.PoolClient,
   entityId: string,
   lines: JeLine[],

@@ -2270,6 +2270,25 @@ export const EN = {
   'policy.fx_conversion_cent_difference.option.largest_line':
     'A line on the account of the document\'s largest line',
 
+  'policy.received_cfdi_exchange_rate.question':
+    'A vendor\'s CFDI arrives in a currency other than the one the books are kept in: at which exchange rate is it recorded?',
+  'policy.received_cfdi_exchange_rate.impact':
+    'Governs every received CFDI in another currency that becomes a vendor bill: `bill inbox run`, the REST routes that process the inbox, a firm rule in auto mode and the approval of a draft; pre-registration-service.ts reads it once for each such CFDI. With "hold" none is posted: the CFDI waits in the inbox naming its currency and its rate. With "document_rate" the entry and the bill take the CFDI\'s own TipoCambio; a CFDI that states none, or 1, waits. With "published_rate" they take the rate the source of fuente_tipo_cambio published for the CFDI\'s date; with no rate for that day the CFDI waits and names `mnemosine fx rate set`. Each line of the entry keeps its amount in the CFDI\'s currency and the rate, and the payment realises the difference with the rate of its own day.',
+  'policy.received_cfdi_exchange_rate.rationale':
+    'NIF B-15, as the accounting manual of this system carries it, recognises a foreign-currency transaction at the exchange rate of its date. Which figure stands for that rate, the one the vendor wrote on the CFDI or the published one, is a choice of accepted practice, and the CFDI\'s rate is the vendor\'s figure. Holding posts nothing at a rate the firm did not choose: the conservative option of ADR-0006.',
+  'policy.received_cfdi_exchange_rate.why':
+    'Firms differ: some book a vendor\'s CFDI at the rate the vendor wrote on it, others at the published rate of its day. Until you choose, I post none: before this key such a CFDI went to the ledger with its dollars read as pesos.',
+  'policy.received_cfdi_exchange_rate.what':
+    'With "hold" I leave the CFDI in the inbox. With "document_rate" I convert it at the rate the CFDI states. With "published_rate" I convert it at the published rate of its date, and wait when there is none.',
+  'policy.received_cfdi_exchange_rate.if_skipped':
+    'I hold every vendor CFDI in another currency: none is posted.',
+  'policy.received_cfdi_exchange_rate.option.hold':
+    'Hold it: post none until the firm chooses a rate',
+  'policy.received_cfdi_exchange_rate.option.document_rate':
+    'The CFDI\'s own TipoCambio',
+  'policy.received_cfdi_exchange_rate.option.published_rate':
+    'The published rate of fuente_tipo_cambio for the CFDI\'s date',
+
   'policy.rep_foreign_currency.question':
     'A receipt in a currency other than the functional one: register it, or leave it for review?',
   'policy.rep_foreign_currency.impact':
@@ -5733,10 +5752,16 @@ export const EN = {
     'Bill {billNumber}: {iva} of IVA paid this month is not creditable. Its entry took the IVA to the non-deductible expense with the expense itself (LIVA art. 5o. fr. I), so the month credits 0.00 for it, as the ledger did. The DIOT declares the value of its acts with no creditable IVA; the boxes of non-creditable IVA are not filled yet (a pending task), so the file does not declare the {iva}.',
   // ==== end of MNE-001-906 ====
 
-  // ---- MNE-001-894 · a received CFDI in a currency other than the entity's is not posted, part 1 (issue #1073) ----
+  // ---- MNE-001-894 · a received CFDI in a currency other than the entity's: held, or converted at the rate the firm chose (issue #1073) ----
   /** Every door that turns a received CFDI into a bill: `rate` is the CFDI's TipoCambio, `stated` is `no` when it carries none, `functional` the entity's currency. */
   'error.CFDI_REQUIERE_DECISION.received_foreign_currency':
-    'This received CFDI is in {currency} {stated, select, no {and states no exchange rate (TipoCambio),} other {at an exchange rate of {rate}}} and the books are kept in {functional}. Posting its figures as they stand would record {currency} amounts as {functional}, so nothing was posted and nothing was written: it waits in the inbox. A received CFDI in another currency is posted converted, at the rate the firm chooses, and that is not built yet (a pending task); `mnemosine bill inbox answer` has no answer for it.',
+    'This received CFDI is in {currency} {stated, select, no {and states no exchange rate (TipoCambio),} other {at an exchange rate of {rate}}} and the books are kept in {functional}. Posting its figures as they stand would record {currency} amounts as {functional}, so nothing was posted and nothing was written: it waits in the inbox. The firm chooses the rate such a CFDI is recorded at with `mnemosine pending define received_cfdi_exchange_rate document_rate` (the CFDI\'s own TipoCambio) or `published_rate` (the rate of fuente_tipo_cambio for the CFDI\'s date); while the answer is `hold`, the default, none is posted.',
+  /** `received_cfdi_exchange_rate = document_rate` and a CFDI with no usable TipoCambio: `stated` is `no` when it carries none. */
+  'error.CFDI_REQUIERE_DECISION.received_rate_not_stated':
+    'The firm records a received CFDI in another currency at the CFDI\'s own rate (received_cfdi_exchange_rate = document_rate), and this one, in {currency}, {stated, select, no {states no exchange rate (TipoCambio)} other {states an exchange rate of {rate}}}: there is no rate to convert it to {functional} with. Nothing was posted and nothing was written. Ask the vendor for a CFDI that states its rate, or reject this one with `mnemosine bill inbox run <id> --action reject --reason <text>`.',
+  /** The approval of a draft that pays a CFDI in another currency from the bank. */
+  'error.CFDI_REQUIERE_DECISION.received_foreign_paid_draft':
+    'The approved entry pays CFDI {uuid} from the bank, and the CFDI is in {currency}: a payment moves the bank at the rate of its own day, which the CFDI does not state. Nothing was posted. Correct the draft so that it credits the vendor, and record the payment with `mnemosine payment create`, which converts it at the payment\'s rate.',
   // ---- end of MNE-001-894 ----
 
   // ==== I8.9 · CLI leaves by key, family ledger (issue #271) ====
