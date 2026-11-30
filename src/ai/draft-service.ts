@@ -9,6 +9,7 @@ import { matchApproval, type MatchApprovalOpts } from './approval-policy.js';
 import { registrarFacturaDeBorradorAprobado } from '../services/xml-ingestion/pre-registration-service.js';
 import { registerInvoiceFromApprovedDraft } from '../services/xml-ingestion/issued-invoice-approval.js';
 import { linkPayRunEntry, payRunOfDraft } from '../services/payroll/common/pay-run-entry-link.js';
+import { yearEndPeriodOfDraft } from '../services/accruals/income-tax-provision-link.js';
 import { assetOfDisposalDraft, closeDisposedAsset } from '../services/assets/asset-disposal-link.js';
 import {
   sujetoAutenticado,
@@ -812,11 +813,15 @@ async function approveDraftInternal(
     // entry, exactly as `pay-run post --post` would: typed PAYROLL, sourced
     // `pay_run`, and linked from the run in this same transaction.
     const payRunId = payRunOfDraft(draft);
+    // MNE-001-300: the year's income tax (also read from the STORED payload)
+    // is a year-end adjustment: December 31 alone would pick December, so its
+    // entry names period 13 and is typed adjusting.
+    const yearEndPeriodId = await yearEndPeriodOfDraft(client, ctx.entityId, draft);
 
     const entry = await createJournalEntry(
       ctx.entityId,
       new Date(`${approvedPayload.entry_date}T00:00:00`),
-      payRunId ? JournalEntryType.PAYROLL : JournalEntryType.STANDARD,
+      payRunId ? JournalEntryType.PAYROLL : yearEndPeriodId ? JournalEntryType.ADJUSTING : JournalEntryType.STANDARD,
       approvedPayload.description,
       lines,
       reviewer.userId,
@@ -826,6 +831,7 @@ async function approveDraftInternal(
         reference: approvedPayload.reference,
         autoPost: true,
         client, // same transaction as the draft update below
+        ...(yearEndPeriodId ? { fiscalPeriodId: yearEndPeriodId } : {}),
       }
     );
     await (invoice ?? bill)?.close(entry.id);
