@@ -7,8 +7,11 @@ import Decimal from 'decimal.js';
 import { query, enterTenant, closeDatabase } from '../src/database/connection.js';
 import {
   censusBenefitPayments,
+  unconsumedVacationProvisions,
   type BenefitPaymentCensus,
+  type UnconsumedProvisionNotice,
 } from '../src/services/payroll/common/benefit-payment-census.js';
+import { todayForEntity } from '../src/services/policy/today.js';
 
 // ============================================================
 // Command-line wrapper over services/payroll/common/benefit-payment-census
@@ -19,7 +22,10 @@ import {
 // pay-run entries that paid a year-end bonus, vacation days or a vacation
 // premium to wages while the provision of that benefit held it: the entry,
 // its month, what it paid, what it debited to the provision, and what a
-// correction would move from wages to the provision. A person runs it.
+// correction would move from wages to the provision. It also gives notice of
+// a vacation or vacation-premium provision holding what was accrued longer
+// ago than the law lets vacations go untaken (LFT art. 81) and no pay run
+// has consumed: a notice, never a block. A person runs it.
 //
 //   npm run census:benefit-payments -- --tenant <uuid> [--entity <uuid>] [--json]
 // ============================================================
@@ -29,10 +35,23 @@ function arg(name: string): string | undefined {
   return i >= 0 ? process.argv[i + 1] : undefined;
 }
 
-function print(name: string, census: BenefitPaymentCensus): void {
+function printNotices(notices: UnconsumedProvisionNotice[]): void {
+  for (const n of notices) {
+    console.log(
+      `\nNotice: ${n.account} ${n.benefit} holds ${n.amount} accrued on or before ${n.accruedBy} that no pay run has ` +
+        `consumed (it holds ${n.heldNow} today). Vacations are granted within six months of the year of service ` +
+        `(LFT art. 81): ${n.termMonths} months have passed. ${n.workersWithoutPay} of the ${n.workersAccrued} worker(s) who had ` +
+        'accrued by then have no line of it in a pay run since. If the days were paid inside `salary`, itemize them ' +
+        'as `pto` or `vacaciones` (and the premium as `prima_vacacional`): only an itemized line consumes the provision.'
+    );
+  }
+}
+
+function print(name: string, census: Census): void {
   console.log(`\n${name}\n${'─'.repeat(72)}`);
   if (census.findings.length === 0) {
     console.log('No pay-run entry paid an accrued benefit to wages while its provision held it.');
+    printNotices(census.vacationNotices);
     return;
   }
   for (const x of census.findings) {
@@ -51,7 +70,10 @@ function print(name: string, census: BenefitPaymentCensus): void {
   for (const p of census.provisions) {
     console.log(`  ${p.account} ${p.benefit.padEnd(17)} holds ${p.heldNow.padStart(14)} today · expensed while held ${p.expensedWhileHeld.padStart(12)}`);
   }
+  printNotices(census.vacationNotices);
 }
+
+type Census = BenefitPaymentCensus & { entityName: string; vacationNotices: UnconsumedProvisionNotice[] };
 
 async function main(): Promise<void> {
   const tenantId = arg('tenant');
@@ -73,9 +95,14 @@ async function main(): Promise<void> {
     process.exit(2);
   }
 
-  const all: Array<BenefitPaymentCensus & { entityName: string }> = [];
+  const all: Census[] = [];
   for (const e of entities.rows) {
-    all.push({ ...(await censusBenefitPayments({ tenantId, entityId: e.id })), entityName: e.name });
+    const scope = { tenantId, entityId: e.id };
+    all.push({
+      ...(await censusBenefitPayments(scope)),
+      entityName: e.name,
+      vacationNotices: await unconsumedVacationProvisions(scope, await todayForEntity(e.id)),
+    });
   }
   if (process.argv.includes('--json')) {
     console.log(JSON.stringify(all, null, 2));
