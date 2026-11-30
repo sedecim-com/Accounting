@@ -217,6 +217,35 @@ describe('reasonText: what a service stores or passes on keeps the language it h
   });
 });
 
+// MNE-001-894 (#1073), part 1: the refusal of a received CFDI in another currency, at every door that posts one.
+describe('error.CFDI_REQUIERE_DECISION.received_foreign_currency names the currency, the rate or its absence, and the books', () => {
+  const key = 'error.CFDI_REQUIERE_DECISION.received_foreign_currency' as const;
+  const params = { currency: 'USD', rate: '18.5', functional: 'MXN', stated: 'yes' };
+  const english =
+    'This received CFDI is in USD at an exchange rate of 18.5 and the books are kept in MXN. Posting its figures as they stand would ' +
+    'record USD amounts as MXN, so nothing was posted and nothing was written: it waits in the inbox. A received CFDI in another ' +
+    'currency is posted converted, at the rate the firm chooses, and that is not built yet (a pending task); `mnemosine bill inbox ' +
+    'answer` has no answer for it.';
+
+  it('in en and in es, and the inbox stores the English like the other reasons born with a key', () => {
+    expect(t(key, params, 'en')).toBe(english);
+    expect(t(key, params, 'es')).toBe(
+      'Este CFDI recibido viene en USD con tipo de cambio 18.5 y los libros se llevan en MXN. Contabilizar sus cifras tal cual ' +
+        'registraría importes en USD como si fueran MXN, así que no se contabilizó ni se escribió nada: espera en la bandeja. Un CFDI ' +
+        'recibido en otra moneda se contabiliza convertido, al tipo de cambio que el despacho elija, y eso todavía no está construido ' +
+        '(una tarea pendiente); `mnemosine bill inbox answer` no tiene respuesta para él.'
+    );
+    expect(reasonText(new AccountingError('CFDI_REQUIERE_DECISION', { key, params }))).toBe(english);
+  });
+
+  it('a CFDI that carries no TipoCambio is told so, in both languages', () => {
+    const none = { ...params, rate: '1', stated: 'no' };
+    expect(t(key, none, 'en')).toMatch(/^This received CFDI is in USD and states no exchange rate \(TipoCambio\), and the books are kept in MXN\. Posting/);
+    expect(t(key, none, 'es')).toMatch(/^Este CFDI recibido viene en USD y no declara tipo de cambio \(TipoCambio\), y los libros se llevan en MXN\. Contabilizar/);
+    expect(t(key, none, 'en') + t(key, none, 'es')).not.toMatch(/exchange rate of|con tipo de cambio/);
+  });
+});
+
 describe('the review reason of a REP is one language', () => {
   it('a keyed payment refusal inside it is Spanish under an English session', async () => {
     setLanguage('en');

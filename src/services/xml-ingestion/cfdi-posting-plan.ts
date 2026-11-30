@@ -151,6 +151,8 @@ export interface OpcionesPlan {
   thresholds?: PolicyThresholds;
   /** MNE-001-742: `false` on an entity that does not keep Mexican books; see `ClassifyOptions.cashBasisVat`. */
   cashBasisVat?: boolean;
+  /** MNE-001-894: the entity's functional currency; see `ClassifyOptions.functionalCurrency`. */
+  functionalCurrency?: string;
   /**
    * Opens the revenue line of an issued sale by concept. Each credit goes to
    * the first account that exists: the line's `account_id`, `callerAccountId`,
@@ -183,6 +185,7 @@ export async function planearAsiento(opts: OpcionesPlan): Promise<PlanDeAsiento>
     answers: opts.answers,
     thresholds: opts.thresholds,
     cashBasisVat: opts.cashBasisVat,
+    functionalCurrency: opts.functionalCurrency,
   });
 
   const avisos = [...clasificacion.warnings];

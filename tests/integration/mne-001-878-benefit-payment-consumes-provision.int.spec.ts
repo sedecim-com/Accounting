@@ -32,18 +32,19 @@ import { resolveEntity } from '../../src/ai/context.js';
 // 365,000.00: 1,000.00 a day (÷ 365). 2026 is the third year of service: 16
 // vacation days (LFT art. 76), 15 days of aguinaldo, a premium of 25 %.
 //
-//   a full year of closes          aguinaldo  1,000 × 15 × 365/365 = 15,000.0000
-//   eleven closes (334 days)       aguinaldo  1,000 × 15 × 334/365 = 13,726.0274
-//                                  vacations  1,000 × 16 × 334/365 = 14,641.0959
-//                                  premium    1,000 ×  4 × 334/365 =  3,660.2740
+//   a full year of closes          aguinaldo  1,000 × 15 × 365/365 = 15,000.00
+//   eleven closes (334 days)       aguinaldo  1,000 × 15 × 334/365 = 13,726.0274 → 13,726.03
+//                                  vacations  1,000 × 16 × 334/365 = 14,641.0959 → 14,641.10
+//                                  premium    1,000 ×  4 × 334/365 =  3,660.2740 →  3,660.27
 //
-// The accrual posts four decimals and the pay-run entry posts cents (the
-// review road rounds every draft line to cents), so a provision gives what it
-// holds to its nearest cent: 13,726.0274 gives 13,726.03.
+// A month accrues cents (MNE-001-862, part 2b) and the pay-run entry posts
+// cents (the review road rounds every draft line to cents), so a provision
+// gives all it holds: 13,726.03. One begun before, at four decimals, gives
+// what it holds to its nearest cent.
 // ============================================================
 
 const FULL_YEAR_BONUS = '15000.0000';
-const ELEVEN = { aguinaldo: '13726.0274', vacations: '14641.0959', premium: '3660.2740' } as const;
+const ELEVEN = { aguinaldo: '13726.0300', vacations: '14641.1000', premium: '3660.2700' } as const;
 
 const KEY = 'benefit_payment_against_provision';
 
@@ -249,9 +250,9 @@ describe('eleven closes, then runs paid on 15 December', () => {
     const drafted = await draftPayRunEntry(firstPremium, eleven.f.tenantId, eleven.f.entityId);
     draftId = drafted.draftId;
     expect(charged(eleven, drafted.entry)).toEqual({ provision_prima_vacacional: '3000.0000' });
-    // Nothing is posted yet: the ledger still shows 3,660.2740.
+    // Nothing is posted yet: the ledger still shows 3,660.27.
     expect(await owed(eleven, 'provision_prima_vacacional')).toBe(ELEVEN.premium);
-    // 3,660.2740 − 3,000.00 held = 660.2740, 660.27 in cents, for the second
+    // 3,660.27 − 3,000.00 held = 660.27 for the second
     // premium of 1,000.00; the other 339.73 is expense.
     expect(charged(eleven, await preview(eleven, secondPremium)))
       .toEqual({ provision_prima_vacacional: '660.2700', sueldos_gasto: '339.7300' });
@@ -260,23 +261,23 @@ describe('eleven closes, then runs paid on 15 December', () => {
   it('the excess over the provision goes to expense, and what is not paid stays in the provision', async () => {
     const { entry } = await postPayRunEntry(main, eleven.f.userId, eleven.f.tenantId, eleven.f.entityId);
     // Gross 32,500.00. Aguinaldo 15,000.00 against 13,726.03: 1,273.97 over.
-    // Vacation days 2,000.00 + 500.00 against 14,641.0959. Expense: 15,000 + 1,273.97.
+    // Vacation days 2,000.00 + 500.00 against 14,641.10. Expense: 15,000 + 1,273.97.
     expect(charged(eleven, entry)).toEqual({
       provision_aguinaldo: '13726.0300',
       provision_vacaciones: '2500.0000',
       sueldos_gasto: '16273.9700',
     });
     expect(entry.totalDebits).toBe(entry.totalCredits);
-    // 13,726.0274 − 13,726.03: the fraction of a cent joins the next accrual.
-    expect(await owed(eleven, 'provision_aguinaldo')).toBe('-0.0026');
-    expect(await owed(eleven, 'provision_vacaciones')).toBe('12141.0959'); // 14,641.0959 − 2,500
+    // 13,726.03 − 13,726.03: the run consumed all that 2202 held, to the cent.
+    expect(await owed(eleven, 'provision_aguinaldo')).toBe('0.0000');
+    expect(await owed(eleven, 'provision_vacaciones')).toBe('12141.1000'); // 14,641.10 − 2,500
   });
 
   it('the draft approved in review posts its debit to 2204', async () => {
     const ctx = await resolveEntity(eleven.f.entityId);
     const email = (await query<{ email: string }>('SELECT email FROM users WHERE id = $1', [eleven.f.userId])).rows[0].email;
     await approveDraft(ctx, draftId, await resolveReviewer(eleven.f.tenantId, email), 'MNE-001-878 spec');
-    expect(await owed(eleven, 'provision_prima_vacacional')).toBe('660.2740');
+    expect(await owed(eleven, 'provision_prima_vacacional')).toBe('660.2700');
   });
 
   it('a run that pays no benefit costs one statement more, and one that pays them five more than that', async () => {

@@ -26,7 +26,7 @@ import { CFDIParser, CFDIParsed, CFDIConcepto, type CFDIImpuesto } from './cfdi-
 import { money, satKey, sumTax } from './cfdi-amounts.js';
 import { ppdIepsWithoutRole, registerIssuedInvoice } from './issued-invoice-approval.js';
 import { IEPS_UNCOLLECTED_ROLE } from '../accounting/ieps-cash-basis.js';
-import { extractPagosCompletos } from './cfdi-facts.js';
+import { exchangeRateMissing, extractPagosCompletos } from './cfdi-facts.js';
 import { ligarPagoREP, type ResultadoREP } from './rep-linkage.js';
 import { postReceivedCreditNote } from './received-credit-note-posting.js';
 import { SATValidationService } from './sat-validation.js';
@@ -1022,8 +1022,10 @@ export class PreRegistrationService {
 
     // MNE-001-742: the two columns of `keepsMexicanBooks` ride on the read this door already made, so
     // asking the entity before parking its VAT costs no statement.
-    const entidad = await query<{ tax_id: string; tenant_id: string; incorporation_country: string; accounting_standard: string }>(
-      `SELECT tax_id, tenant_id, incorporation_country, accounting_standard FROM legal_entities WHERE id = $1`,
+    const entidad = await query<{
+      tax_id: string; tenant_id: string; incorporation_country: string; accounting_standard: string; functional_currency: string;
+    }>(
+      `SELECT tax_id, tenant_id, incorporation_country, accounting_standard, functional_currency FROM legal_entities WHERE id = $1`,
       [preReg.entity_id]
     );
     if (entidad.rows.length === 0) {
@@ -1103,6 +1105,7 @@ export class PreRegistrationService {
       satStatus: mapearEstadoSat(doc.rows[0].sat_validation_status),
       answers,
       cashBasisVat: keepsMexicanBooks(entidad.rows[0].incorporation_country, entidad.rows[0].accounting_standard),
+      functionalCurrency: entidad.rows[0].functional_currency,
       thresholds: {
         capitalizationThreshold: umbralCap,
         restaurantPolicy: polRestaurantes.value,
@@ -1411,6 +1414,15 @@ export class PreRegistrationService {
   ): Promise<{ bill: Record<string, unknown>; journalEntry: Record<string, unknown> }> {
     const stored = preReg.lines as LineWithSuggestion[];
     const entityId = preReg.entity_id as string;
+
+    // MNE-001-894 (#1073), part 1: before the vendor, the coding and the transaction. The
+    // classifier's hold is kept in the trail first, which is what `cfdi explain` reads.
+    const foreign = await foreignCurrencyRefusal({ query }, preReg);
+    if (foreign) {
+      const held = await this.planDeAsiento(preReg, stored, typeof preReg.external_reference === 'string' ? preReg.external_reference : '');
+      if (held) await this.guardarClasificacion(preReg, held);
+      throw foreign;
+    }
 
     const result = await withTransaction(async (client) => {
       const eligible = await eligibleSuggestions(client, entityId, stored);
@@ -1850,6 +1862,40 @@ interface BillHeader {
  * `buildLines` is a thunk so the inbox path keeps its old order of failures:
  * the vendor is resolved (or refused) before a line without an account is.
  */
+/**
+ * MNE-001-894 (#1073), part 1 · The refusal of a received document whose
+ * currency is not the one the entity keeps its books in, or null when it is.
+ *
+ * Both doors that turn a received CFDI into a bill ask it before they write:
+ * `createBillFromPreReg` (the inbox, the REST routes, the upload's auto mode,
+ * its retry) and the approval of a draft bound to the CFDI. Until a firm can
+ * choose the rate (part 2), posting the CFDI's figures as they stand recorded
+ * USD 1,160.00 as MXN 1,160.00, where the books owe 21,460.00 (NIF B-15). The
+ * comparison is with the entity's own currency, not with MXN.
+ */
+async function foreignCurrencyRefusal(db: Queryable, preReg: Record<string, unknown>): Promise<AccountingError | null> {
+  const entity = await db.query<{ functional_currency: string }>(
+    `SELECT functional_currency FROM legal_entities WHERE id = $1`,
+    [preReg.entity_id]
+  );
+  const functional = entity.rows[0]?.functional_currency?.trim();
+  const currency = typeof preReg.currency_code === 'string' ? preReg.currency_code.trim() : '';
+  if (!functional || currency === '' || currency === functional) return null;
+  // Only on the refusal: the pre-registration stores 1 for a TipoCambio the CFDI never stated, so
+  // whether it stated one is read from the XML itself.
+  const doc = await db.query<{ xml_content: string | null }>(
+    `SELECT xml_content FROM xml_documents WHERE id = $1 AND entity_id = $2`,
+    [preReg.xml_document_id, preReg.entity_id]
+  );
+  const xml = doc.rows[0]?.xml_content;
+  const stated = preReg.exchange_rate;
+  const rate = new Decimal(typeof stated === 'string' || typeof stated === 'number' ? stated : 1).toString();
+  return new AccountingError('CFDI_REQUIERE_DECISION', {
+    key: 'error.CFDI_REQUIERE_DECISION.received_foreign_currency',
+    params: { currency, rate, functional, stated: xml && exchangeRateMissing(new CFDIParser().parse(xml)) ? 'no' : 'yes' },
+  });
+}
+
 async function insertarFacturaDePreRegistro(
   db: Queryable,
   preReg: Record<string, unknown>,
@@ -2165,6 +2211,10 @@ export async function registrarFacturaDeBorradorAprobado(
     );
   }
   const uuid = String(preReg.x_cfdi_uuid);
+  // MNE-001-894: the approval reconciles the entry against the CFDI's own figures, so a
+  // CFDI in another currency would post them as the entity's. Refused before anything is read.
+  const foreign = await foreignCurrencyRefusal(client, preReg);
+  if (foreign) throw foreign;
 
   // Invariant 6: both forks are declared in pending-catalog.ts and read here.
   const policyCtx = { tenantId: opts.tenantId, entityId };
