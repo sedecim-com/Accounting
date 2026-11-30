@@ -75,6 +75,7 @@ Fuera de `src/`: `tests/` (unitarias por módulo, `tests/integration/` contra Po
 - `scripts/language/extract.ts`
 - `scripts/language/lanes/plan.ts`
 - `src/ai/doctor-service.ts`
+- `src/ai/draft-service.ts`
 - `src/ai/providers/config.ts`
 - `src/cli/account-command.ts`
 - `src/cli/bank-command.ts`

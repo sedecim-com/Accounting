@@ -201,6 +201,8 @@ export const EN = {
   // ---- MNE-001-862 · a hand entry is stated at the minor unit of the functional currency, journal-entry-service.ts (issue #1066) ----
   'error.VALIDATION_ERROR.entry_line_minor_unit':
     'Line {line}: "{amount}" is finer than the minor unit of {currency} ({decimals} decimals). The ledger books {currency} at its minor unit: write the amount with no more decimals than that.',
+  'error.DOCUMENT_FINER_THAN_MINOR_UNIT':
+    '{document} states {amount}, finer than the minor unit of {currency} ({decimals} decimals), in its tax or its total. Nothing was posted: a document is collected or paid at its minor unit, so correct its amounts and post it again.',
   // ---- end of MNE-001-862 ----
 
   // ---- MNE-001-480 part 1 · the refusals of src/services/payments that were Spanish prose (issue #151) ----
@@ -900,7 +902,7 @@ export const EN = {
   // ---- MNE-001-880 · asset edit: an asset with no live depreciation row is corrected (issue #1069) ----
   /** `asset edit`: a live row exists. `entries` names up to six of its entries, `more` counts the rest. */
   'error.VALIDATION_ERROR.asset.edit_has_posted_months':
-    '{asset} cannot be edited: it has depreciation posted in {months, plural, one {# month} other {# months}} ({entries}{more, plural, =0 {} other {, and # more}}), computed from the values you want to change. Reverse those entries first (mnemosine entry reverse <number> --reason "..."): a reversed month is owed again, and the next run posts it from the corrected values. To take the asset out of the register instead, `asset dispose` is coming. Nothing was changed.',
+    '{asset} cannot be edited: it has depreciation posted in {months, plural, one {# month} other {# months}} ({entries}{more, plural, =0 {} other {, and # more}}), computed from the values you want to change. Reverse those entries first (mnemosine entry reverse <number> --reason "..."): a reversed month is owed again, and the next run posts it from the corrected values. To take the asset off the books instead: mnemosine asset dispose. Nothing was changed.',
   'error.VALIDATION_ERROR.asset.edit_not_in_register':
     '{asset} is {status}: an asset that left the register is not edited. Nothing was changed.',
   'error.VALIDATION_ERROR.asset.edit_no_change':
@@ -953,13 +955,59 @@ export const EN = {
     'the day it stops being depreciated (YYYY-MM-DD): not after today, not before it was in service; kept in the audit row',
   'help.asset.retire.option.undo': 'bring back an asset this command retired; the months it skipped are not posted',
   'help.asset.retire.footer':
-    'Months already posted stand: a retirement never changes or reverses them. To sell or scrap the asset with its gain or loss, `asset dispose` is coming.\n' +
+    'Months already posted stand: a retirement never changes or reverses them. To take it off the books, scrapped or lost, use `asset dispose`; a sale with its proceeds is not recorded yet.\n' +
     '\nExamples:\n' +
     '  A truck out of service since the 20th; see the effect first, writing nothing:\n' +
     '    mnemosine asset retire AF-2026-00007 --effective 2026-08-20 --reason "Engine seized; kept for parts" --dry-run\n' +
     '  Back in service: the run takes it again, and the months skipped are named, not posted:\n' +
     '    mnemosine asset retire AF-2026-00007 --undo --reason "Engine rebuilt"',
   // ---- end of MNE-001-880, part 2 ----
+  // ---- MNE-001-879, part 1 · asset dispose: an asset leaves the books with no proceeds, as a draft (issue #1069) ----
+  'error.VALIDATION_ERROR.asset.dispose_already_disposed': '{asset} was already disposed of: it is off the books. Nothing was written.',
+  'error.VALIDATION_ERROR.asset.dispose_date_future':
+    '{asset} cannot be disposed of on {date}: today is {today} in the entity\'s time zone. Run this command on that day. Nothing was written.',
+  'error.VALIDATION_ERROR.asset.dispose_date_before_acquisition':
+    '{asset} cannot be disposed of on {date}: it was acquired on {acquired}. Nothing was written.',
+  /** `months` lists each month with the number of its entry in brackets. */
+  'error.VALIDATION_ERROR.asset.dispose_months_after':
+    '{asset} is depreciated after {through}, the last day asset_disposal_month_depreciation allows before this disposal: {months}. Reverse those entries first (mnemosine entry reverse <number> --reason "..."), or date the disposal later. Nothing was written.',
+  'error.VALIDATION_ERROR.asset.dispose_month_unposted':
+    'asset_disposal_month_depreciation says the month of the disposal is depreciated first, and {asset} has no depreciation for {month}. Post it first (mnemosine depreciation post --period <month>), then dispose of it on {date}. Nothing was written.',
+  'error.VALIDATION_ERROR.asset.dispose_draft_open':
+    'A disposal of {asset} is already waiting in mnemosine review (draft {draft}): approve or reject it first. Nothing was written.',
+  'error.VALIDATION_ERROR.asset.dispose_no_loss_account':
+    'No account is mapped to the role {role}, where the book value of {asset} would go as a loss. Seed it with mnemosine account role seed. Nothing was written.',
+  'error.RESOURCE_ALREADY_EXISTS.asset.dispose_draft_stale':
+    'The disposal of {asset} no longer matches the asset: its accumulated depreciation is now {accumulated}, its cost or its date changed, or it was already disposed of. Reject this draft and run asset dispose again. Nothing was posted.',
+  'assets.asset.dispose.done':
+    'The disposal of {asset} waits in mnemosine review (draft {draft}): it cancels {cost} of cost and {accumulated} of accumulated depreciation, depreciated through {through}, and books {book_value} of loss. Nothing is posted, and the asset keeps depreciating, until a person approves it.',
+  'assets.asset.dispose.unposted':
+    '{count, plural, one {# month of its life has} other {# months of its life have}} no depreciation before the disposal: {months}. The loss carries {count, plural, one {it} other {them}}; post {count, plural, one {it} other {them}} first and dispose again if {count, plural, one {it} other {they}} should be depreciation.',
+  'help.asset.dispose.description':
+    'Take an asset off the books with no proceeds (scrapped, donated, lost): leaves a draft in mnemosine review that cancels its cost and accumulated depreciation and books the rest as a loss',
+  'help.asset.dispose.option.date': 'the day the asset left (YYYY-MM-DD): not after today, not before it was acquired; the draft is dated that day',
+  'help.asset.dispose.footer':
+    'Nothing is posted: the draft waits in mnemosine review, and when a person approves it the asset is disposed of and the monthly run stops taking it. Which months are depreciated first is the panel key asset_disposal_month_depreciation. `asset retire` only takes an asset out of use and keeps it on the books; a retired asset can still be disposed of here. A sale with its proceeds is not recorded yet.\n' +
+    '\nExamples:\n' +
+    '  A van written off after an accident; see the draft first, writing nothing:\n' +
+    '    mnemosine asset dispose AF-2026-00007 --date 2026-07-20 --reason "Total loss in an accident; no insurance" --dry-run\n' +
+    '  Then leave it for review:\n' +
+    '    mnemosine asset dispose AF-2026-00007 --date 2026-07-20 --reason "Total loss in an accident; no insurance"',
+  'policy.asset_disposal_month_depreciation.question': 'An asset is disposed of during a month: is that month depreciated first?',
+  'policy.asset_disposal_month_depreciation.impact':
+    'Governs `asset dispose`; asset-dispose.ts reads it once for each disposal. The draft cancels the cost and the accumulated depreciation of the live rows, and books the rest as a loss. With "through_previous_month" the asset is depreciated through the month before the disposal: a month already posted on or after the disposal month is refused, naming its entry. With "through_disposal_month" the month of the disposal must be posted first (depreciation post), and the loss is one month of depreciation lower.',
+  'policy.asset_disposal_month_depreciation.rationale':
+    'NIF C-6 depreciates an asset from the moment it is available for use, as the registry manual of this system carries it, and convencion_primer_mes "mes_completo" charges that first month whole. Leaving out the month the asset leaves is the mirror of that convention: no month is depreciated twice and nothing is depreciated past the day the asset was held, the conservative option of ADR-0006. Either way the result of the disposal is what was received less the book value (IAS 16, as the IFRS manual of this system carries it); depreciating the month of the disposal first is also accepted.',
+  'policy.asset_disposal_month_depreciation.why':
+    'When an asset leaves in the middle of a month, some firms charge that month as depreciation before taking it off the books; others stop at the month before. The total charged to results is the same; the split between depreciation and the loss is not.',
+  'policy.asset_disposal_month_depreciation.what':
+    'With "through_previous_month" I cancel what was depreciated through the month before the disposal. With "through_disposal_month" I ask for that month to be posted first and cancel it too.',
+  'policy.asset_disposal_month_depreciation.if_skipped': 'I depreciate through the month before the disposal.',
+  'policy.asset_disposal_month_depreciation.option.through_previous_month': 'Through the month before the disposal, the mirror of a whole first month',
+  'policy.asset_disposal_month_depreciation.option.through_disposal_month': 'Through the month of the disposal, posted first',
+  'error.ASSET_DISPOSAL_NOT_REVERSIBLE':
+    'Entry {entry} disposed of asset {asset}, and undoing a disposal is not built yet: reversing or voiding it would put the cost back on the books while the asset stays disposed and the monthly run skips it. Nothing was written. Correct it with an entry of your own and tell the accountant.',
+  // ---- end of MNE-001-879, part 1 ----
 
   // ---- MNE-001-417 · the hand door of an issued CFDI, postIssuedCfdiByHand (issue #620) ----
   /** `ValidationError`: a CFDI the hand door does not post to receivables, by `reason`. `applies_advance` is the receivables core's, at both doors (MNE-001-895). */

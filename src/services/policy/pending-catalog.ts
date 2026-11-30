@@ -3378,6 +3378,36 @@ export const POLICY_CATALOG: PolicySpec[] = [
     priority: 62,
   },
   {
+    // MNE-001-879 (#1069) · Which months an asset is depreciated through
+    // before `asset dispose` takes it off the books. The draft is the same
+    // under either answer; the answer moves one month between depreciation
+    // and the loss. Reader: `disposeAsset` (assets/asset-dispose.ts), once for
+    // each disposal.
+    key: 'asset_disposal_month_depreciation',
+    textKey: 'asset_disposal_month_depreciation',
+    category: 'contable',
+    question: 'An asset is disposed of during a month: is that month depreciated first?',
+    impact:
+      'Governs `asset dispose`; asset-dispose.ts reads it once for each disposal. The draft cancels the cost and the accumulated depreciation of the live rows, and books the rest as a loss. ' +
+      'With "through_previous_month" the asset is depreciated through the month before the disposal: a month already posted on or after the disposal month is refused, naming its entry. ' +
+      'With "through_disposal_month" the month of the disposal must be posted first (depreciation post), and the loss is one month of depreciation lower.',
+    options: [
+      { value: 'through_previous_month', label: 'Through the month before the disposal, the mirror of a whole first month' },
+      { value: 'through_disposal_month', label: 'Through the month of the disposal, posted first' },
+    ],
+    defaultValue: 'through_previous_month',
+    defaultRationale:
+      'NIF C-6 depreciates an asset from the moment it is available for use, as the registry manual of this system carries it, and convencion_primer_mes "mes_completo" charges that first month whole. ' +
+      'Leaving out the month the asset leaves is the mirror of that convention: no month is depreciated twice and nothing is depreciated past the day the asset was held, the conservative option of ADR-0006. ' +
+      'Either way the result of the disposal is what was received less the book value (IAS 16, as the IFRS manual of this system carries it); depreciating the month of the disposal first is also accepted.',
+    whyAsking:
+      'When an asset leaves in the middle of a month, some firms charge that month as depreciation before taking it off the books; others stop at the month before. The total charged to results is the same; the split between depreciation and the loss is not.',
+    whatIDo:
+      'With "through_previous_month" I cancel what was depreciated through the month before the disposal. With "through_disposal_month" I ask for that month to be posted first and cancel it too.',
+    ifSkipped: 'I depreciate through the month before the disposal.',
+    priority: 64,
+  },
+  {
     // MNE-001-909 (#1075, the standards review of 27 Nov 2026, finding V-4).
     // The IVA workpaper credited the whole IVA of a paid bill in the month of
     // its payment, the part the entity withholds and remits included. LIVA

@@ -157,6 +157,14 @@ mnemosine asset retire AF-2026-00007 --undo --reason "Motor reconstruido"
 
 La fecha no puede ser posterior a hoy ni anterior a la entrada en servicio, y queda en la bitácora con el motivo. Los meses ya contabilizados se quedan como están: el comando los nombra y, si alguno no debió contabilizarse, lo reversas tú. `--undo` sólo devuelve un activo retirado con este comando; no contabiliza los meses que se saltó, los nombra para que los corras con `depreciation post`. Retirar no es vender ni desechar: no saca el costo de libros.
 
+Un activo que sale de la empresa sin que recibas nada por él (desecho, donación, siniestro) se da de baja con `asset dispose`, esté en uso o ya retirado. No contabiliza nada: deja en `mnemosine review` una póliza borrador que abona el costo, carga la depreciación acumulada y lleva a la cuenta 6330 «Pérdida en Baja de Activo Fijo» lo que faltaba depreciar. El activo se sigue depreciando hasta que una persona aprueba el borrador; al aprobarlo queda dado de baja, la corrida deja de tomarlo y esta partida lo nombra. Si antes se deprecia el mes de la baja lo decide la política `asset_disposal_month_depreciation` (por omisión, hasta el mes anterior).
+
+```bash
+mnemosine asset dispose AF-2026-00007 --date 2026-07-20 --reason "Pérdida total en un accidente; sin seguro" --dry-run
+```
+
+Un mes ya contabilizado después del que permite la política se niega y se nombra su póliza: la reversas tú y vuelves a dar de baja. La venta con su precio y su utilidad todavía no se registra con este comando. La póliza de una baja aprobada tampoco se reversa ni se anula todavía: `entry reverse` y `entry void` la rechazan nombrando el activo; si la baja estuvo mal, corrígela con una póliza propia.
+
 Un aviso que todavía no se entera: cuando la ingesta capitaliza un CFDI como activo fijo, el aviso que viaja con el documento dice que el sistema no registra el activo ni calcula su depreciación. La segunda mitad ya no es cierta —el camino es `asset create` y `depreciation post`, arriba—; la primera sí: la ingesta no da de alta el activo en el registro, eso lo haces tú.
 
 ### 5. `Trial balance balanced` — **BLOQUEA**
