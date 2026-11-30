@@ -17,7 +17,7 @@ import { resolveEntity } from '../../src/ai/context.js';
 import type { ClosablePeriod } from '../../src/ai/close-service.js';
 import { conductClose } from '../../src/services/accounting/closing-conductor.js';
 import { planMonthlyProvisions, runMonthlyProvisions } from '../../src/services/accruals/provisions-run.js';
-import { drainAttestations, reverseJournalEntry } from '../../src/services/accounting/posting.js';
+import { createJournalEntry, drainAttestations, reverseJournalEntry } from '../../src/services/accounting/posting.js';
 
 // ============================================================
 // MNE-001-878 (#111), part 2 · THE MONTH'S ACCRUAL KNOWS WHAT THE RUN PAID
@@ -34,17 +34,21 @@ import { drainAttestations, reverseJournalEntry } from '../../src/services/accou
 // THE FIGURES ARE WORKED BY HAND. One worker, hired 2024-01-01, 365,000.00 a
 // year: 1,000.00 a day, 15 days of the year-end bonus, 16 vacation days.
 //
-//   eleven closes (334 days)   1,000 × 15 × 334/365                = 13,726.0274
-//   December alone             15,000.0000 − 13,726.0274           =  1,273.9726
-//   paid on 15 December        15,000.00: 13,726.03 to 2202 (its nearest
-//                              cent), 1,273.97 over the provision
-//   December, after the run    1,273.9726 − 1,273.97               =      0.0026
-//   2202 at the year's end     13,726.0274 − 13,726.03 + 0.0026    =      0.0000
-//   the bonus in the year      13,726.0274 + 0.0026 + 1,273.97     = 15,000.0000
+//   eleven closes (334 days)   1,000 × 15 × 334/365 = 13,726.0274   → 13,726.03
+//   December alone             15,000.00 − 13,726.03               =  1,273.97
+//   paid on 15 December        15,000.00: 13,726.03 to 2202 (all it
+//                              holds), 1,273.97 over the provision
+//   December, after the run    1,273.97 − 1,273.97                 =      0.00
+//   2202 at the year's end     13,726.03 − 13,726.03 + 0.00        =      0.00
+//   the bonus in the year      13,726.03 + 0.00 + 1,273.97         = 15,000.00
+//
+// A MONTH ACCRUES CENTS (MNE-001-862, part 2b): what the eleven closes leave
+// in 2202 is the cumulative figure to its cent, the run consumes exactly
+// that, and December has no fraction left to accrue.
 // ============================================================
 
-const ELEVEN_CLOSES = '13726.0274';
-const DECEMBER_ALONE = '1273.9726';
+const ELEVEN_CLOSES = '13726.0300';
+const DECEMBER_ALONE = '1273.9700';
 const OVER = 'Aguinaldo paid over its provision';
 
 type Earning = { earning_type: string; amount: number; cfdi_clave_sat: string };
@@ -194,6 +198,7 @@ let waiting: Company;
 let unconsumed: Company;
 let others: Company;
 let advance: Company;
+let legacy: Company;
 
 beforeAll(async () => {
   const root = await crearInquilino('MNE-001-878 · paid before the close');
@@ -213,8 +218,10 @@ beforeAll(async () => {
   others = await company(await crearEntidadHermana(root, 'MNE-001-878 · vacations and premium paid over'));
   // 365.00 a day: every figure of this company is in whole cents.
   advance = await company(await crearEntidadHermana(root, 'MNE-001-878 · the month paid in advance'), '133225.00');
+  legacy = await company(await crearEntidadHermana(root, 'MNE-001-862 · a provision begun at four decimals'));
   await closeThrough(others, 11);
   await closeThrough(advance, 11);
+  await closeThrough(legacy, 11);
 }, 300_000);
 
 afterAll(async () => {
@@ -233,25 +240,26 @@ describe('paid on the 15th against eleven closes', () => {
     expect(debitsTo(before, entry, 'sueldos_gasto')).toEqual({ 'Gross wages': '15000.00', [OVER]: '1273.97' });
   });
 
-  it('the plan of December subtracts it: 1,273.9726 − 1,273.97 = 0.0026, and says so', async () => {
+  it('the plan of December subtracts it: 1,273.97 − 1,273.97 = 0.00, and says so', async () => {
     const plan = await planMonthlyProvisions(before.f.entityId, before.f.periodos[12]);
-    expect(plan.aguinaldo).toBe('0.0026');
+    expect(plan.aguinaldo).toBe('0.0000');
     expect(plan.paidOverProvision).toEqual([
       { benefit: 'aguinaldo', excess: '1273.9700', subtracted: '1273.9700', left: '0.0000' },
     ]);
   });
 
-  it('the close of December accrues 0.0026: 2202 ends the year at zero, and the year carries the bonus once', async () => {
+  it('the close of December accrues nothing of the bonus: 2202 ends the year at zero, and the year carries the bonus once', async () => {
     const r = await close(before, 12);
     decemberEntryId = r.journalEntryId as string;
-    expect(r.aguinaldo).toBe('0.0026');
+    expect(r.aguinaldo).toBe('0.0000');
     expect(r.paidOverProvision).toEqual([
       { benefit: 'aguinaldo', excess: '1273.9700', subtracted: '1273.9700', left: '0.0000' },
     ]);
     expect(await owed(before, 'provision_aguinaldo')).toBe('0.0000');
     // The schedule row is what was posted, and keeps what was taken off it.
-    expect(await decemberRow(before)).toEqual({ bonus: '0.0026', over: '1273.9700' });
-    // By the closes 13,726.0274 + 0.0026, by the run 1,273.97: 15,000.00.
+    // The row is there for the vacation days and their premium of December.
+    expect(await decemberRow(before)).toEqual({ bonus: '0.0000', over: '1273.9700' });
+    // By the closes 13,726.03 + 0.00, by the run 1,273.97: 15,000.00.
     const accrued = await query<{ total: string }>(
       `SELECT SUM(aguinaldo_amount)::text AS total FROM benefit_provision_schedules WHERE entity_id = $1`,
       [before.f.entityId]
@@ -270,11 +278,11 @@ describe('paid on the 15th against eleven closes', () => {
     await reverseJournalEntry(decemberEntryId, before.f.userId, { reason: 'MNE-001-878 spec' });
     const r = await close(before, 12);
     decemberEntryId = r.journalEntryId as string;
-    expect(r.aguinaldo).toBe('0.0026');
+    expect(r.aguinaldo).toBe('0.0000');
     expect(await owed(before, 'provision_aguinaldo')).toBe('0.0000');
   });
 
-  it('a reversed run no longer counts: December accrues its 1,273.9726 whole', async () => {
+  it('a reversed run no longer counts: December accrues its 1,273.97 whole', async () => {
     await reverseJournalEntry(runEntryId, before.f.userId, { reason: 'MNE-001-878 spec' });
     await reverseJournalEntry(decemberEntryId, before.f.userId, { reason: 'MNE-001-878 spec' });
     const r = await close(before, 12);
@@ -306,7 +314,7 @@ describe('20,000.00 paid on the 15th, booked after the close of December', () =>
     expect(debitsTo(late, entry, 'provision_aguinaldo')).toEqual({ 'Aguinaldo paid against its provision': '15000.00' });
     expect(debitsTo(late, entry, 'sueldos_gasto')).toEqual({ 'Gross wages': '15000.00', [OVER]: '5000.00' });
 
-    // Reversed, the accrual leaves 2202 in debit by the 1,273.9726 the run took of it.
+    // Reversed, the accrual leaves 2202 in debit by the 1,273.97 the run took of it.
     await reverseJournalEntry(december.journalEntryId as string, late.f.userId, { reason: 'MNE-001-878 spec' });
     expect(await owed(late, 'provision_aguinaldo')).toBe(`-${DECEMBER_ALONE}`);
     // Run again it gives the same figure: nothing of the 5,000.00 comes off,
@@ -325,24 +333,66 @@ describe('paid over the provision by more than the month accrues', () => {
     expect(await owed(large, 'provision_aguinaldo')).toBe(ELEVEN_CLOSES);
     const { entry } = await payOnThe15th(large, 20000);
     expect(debitsTo(large, entry, 'sueldos_gasto')).toEqual({ 'Gross wages': '15000.00', [OVER]: '6273.97' });
-    // 13,726.0274 − 13,726.03: the run left 2202 a fraction of a cent in debit.
-    expect(await owed(large, 'provision_aguinaldo')).toBe('-0.0026');
+    // 13,726.03 − 13,726.03: the run consumed all that 2202 held, to the cent.
+    expect(await owed(large, 'provision_aguinaldo')).toBe('0.0000');
 
     const r = await close(large, 12);
-    // The floor is zero for the PROVISION: of December's 1,273.9726, 0.0026
-    // brings 2202 back to zero and 1,273.97 comes off; the other 5,000.00
-    // paid over the provision is more than the month accrues, and stays expense.
-    expect(r.aguinaldo).toBe('0.0026');
+    // The floor is zero for the PROVISION: December's 1,273.97 comes off
+    // whole and 2202 stays at zero; the other 5,000.00 paid over the
+    // provision is more than the month accrues, and stays expense.
+    expect(r.aguinaldo).toBe('0.0000');
     expect(r.paidOverProvision).toEqual([
       { benefit: 'aguinaldo', excess: '6273.9700', subtracted: '1273.9700', left: '5000.0000' },
     ]);
-    expect(await decemberRow(large)).toEqual({ bonus: '0.0026', over: '1273.9700' });
+    expect(await decemberRow(large)).toEqual({ bonus: '0.0000', over: '1273.9700' });
     expect(await owed(large, 'provision_aguinaldo')).toBe('0.0000');
   });
 });
 
+// MNE-001-862, part 2b: stored entries are not changed. Eleven closes of
+// before the rule left 13,726.0274 in 2202, and the new accrual posts cents.
+describe('a provision begun at four decimals, before a month accrued cents', () => {
+  it('the run takes it to its nearest cent, December posts no line finer than a cent, and the fraction waits in 2202', async () => {
+    // A hand entry takes 0.0026 out of the 13,726.03 the closes left today:
+    // what those closes left in 2202 before.
+    await createJournalEntry(
+      legacy.f.entityId,
+      new Date('2026-11-30'),
+      'standard' as never,
+      'MNE-001-862 spec: a balance at four decimals',
+      [
+        { account_id: legacy.f.roles.provision_aguinaldo, debit_amount: '0.0026', credit_amount: null, description: 'fraction' },
+        { account_id: legacy.f.roles.provision_prestaciones_gasto, debit_amount: null, credit_amount: '0.0026', description: 'fraction' },
+      ] as never,
+      legacy.f.userId,
+      { autoPost: true }
+    );
+    expect(await owed(legacy, 'provision_aguinaldo')).toBe('13726.0274');
+    const { entry } = await payOnThe15th(legacy, 15000);
+    expect(debitsTo(legacy, entry, 'provision_aguinaldo')).toEqual({ 'Aguinaldo paid against its provision': '13726.03' });
+    expect(await owed(legacy, 'provision_aguinaldo')).toBe('-0.0026');
+
+    // December is 15,000.00 − 13,726.03 = 1,273.97, and the 1,273.97 paid over
+    // the provision comes off whole: the 0.0026 is of the entries of before,
+    // and no accrual line is posted to chase it.
+    const r = await close(legacy, 12);
+    expect(r.aguinaldo).toBe('0.0000');
+    expect(r.paidOverProvision).toEqual([
+      { benefit: 'aguinaldo', excess: '1273.9700', subtracted: '1273.9700', left: '0.0000' },
+    ]);
+    const fine = await query<{ n: string }>(
+      `SELECT count(*)::text AS n FROM journal_entry_lines
+        WHERE journal_entry_id = $1 AND COALESCE(debit_amount, credit_amount) <> ROUND(COALESCE(debit_amount, credit_amount), 2)`,
+      [r.journalEntryId]
+    );
+    expect(fine.rows[0].n).toBe('0');
+    // It stays where the entries of before left it, for the adjusting entry of MNE-001-863.
+    expect(await owed(legacy, 'provision_aguinaldo')).toBe('-0.0026');
+  }, 120_000);
+});
+
 describe('the excess is measured from facts, not from the text of a line', () => {
-  it('a reviewer rewrites the description of the line paid over the provision: December is still 0.0026', async () => {
+  it('a reviewer rewrites the description of the line paid over the provision: December still accrues nothing of it', async () => {
     await payThroughReview(reworded, 15000, (lines) =>
       lines.map((l) => (l.description === OVER ? { ...l, description: 'Bonus, the part with no provision' } : l)));
     const texts = await query<{ description: string }>(
@@ -356,17 +406,17 @@ describe('the excess is measured from facts, not from the text of a line', () =>
 
     // Paid 15,000.00 in earning lines of the benefit, 13,726.03 debited to 2202: 1,273.97 over.
     const r = await close(reworded, 12);
-    expect(r.aguinaldo).toBe('0.0026');
+    expect(r.aguinaldo).toBe('0.0000');
     expect(r.paidOverProvision).toEqual([
       { benefit: 'aguinaldo', excess: '1273.9700', subtracted: '1273.9700', left: '0.0000' },
     ]);
     expect(await owed(reworded, 'provision_aguinaldo')).toBe('0.0000');
   }, 120_000);
 
-  it('a reviewer moves the whole bonus to wages while 2202 holds 13,726.0274: only what is over that balance comes off', async () => {
+  it('a reviewer moves the whole bonus to wages while 2202 holds 13,726.03: only what is over that balance comes off', async () => {
     // The corrected entry debits nothing to 2202, as an entry of before the
     // rule: 15,000.00 paid and not debited, of which the provision still
-    // holds 13,726.0274. Over the provision: 1,273.9726, all of December.
+    // holds 13,726.03. Over the provision: 1,273.97, all of December.
     await payThroughReview(unconsumed, 15000, (lines) => {
       const wages = lines.find((l) => l.description?.startsWith('Gross wages'));
       if (!wages) throw new Error('test precondition: the draft has its wages line');
@@ -380,7 +430,7 @@ describe('the excess is measured from facts, not from the text of a line', () =>
     expect(r.paidOverProvision).toEqual([
       { benefit: 'aguinaldo', excess: '15000.0000', subtracted: DECEMBER_ALONE, left: ELEVEN_CLOSES },
     ]);
-    // The 13,726.0274 stay in 2202 until a person corrects that entry (part 3).
+    // The 13,726.03 stay in 2202 until a person corrects that entry (part 3).
     expect(await owed(unconsumed, 'provision_aguinaldo')).toBe(ELEVEN_CLOSES);
   }, 120_000);
 
@@ -392,46 +442,47 @@ describe('the excess is measured from facts, not from the text of a line', () =>
     expect(plan.paidOverProvision).toEqual([]);
     expect(plan.pendingPayRuns).toEqual([runId]);
 
-    // The close accrues December whole (1,273.9726 + 1,358.9041 + 339.7260) and names the run.
+    // The close accrues December whole (1,273.97 + 1,358.90 + 339.73) and names the run.
     expect(await closeStepDetail(waiting)).toBe(
-      `1 accrued, 0 skipped, 2972.6027 provisioned; 1 pay run(s) of the month still in review, not taken off: ${runId}`
+      `1 accrued, 0 skipped, 2972.6000 provisioned; 1 pay run(s) of the month still in review, not taken off: ${runId}`
     );
   }, 120_000);
 });
 
 // Sixteen vacation days and their premium of 25 %, eleven closes (334 days):
-//   vacations   1,000 × 16 × 334/365 = 14,641.0959     December 1,358.9041
-//   premium     1,000 ×  4 × 334/365 =  3,660.2740     December   339.7260
+//   vacations   1,000 × 16 × 334/365 = 14,641.0959 → 14,641.10     December 1,358.90
+//   premium     1,000 ×  4 × 334/365 =  3,660.2740 →  3,660.27     December   339.73
 describe('vacation days and their premium paid over their provisions', () => {
   it('each provision takes its own excess off its own accrual, and the close says what it did not take off', async () => {
-    const { entry } = await payOnThe15th(others, [salary(15000), vacationDays(16000), premium(4000)]);
-    // To the nearest cent: 14,641.10 and 3,660.27 consumed, 1,358.90 and 339.73 over.
+    // The premium is paid 100.00 over the year's 4,000.00: more than December accrues.
+    const { entry } = await payOnThe15th(others, [salary(15000), vacationDays(16000), premium(4100)]);
+    // 14,641.10 and 3,660.27 consumed, all each provision holds; 1,358.90 and 439.73 over.
     expect(debitsTo(others, entry, 'provision_vacaciones')).toEqual({ 'Vacation days paid against their provision': '14641.10' });
     expect(debitsTo(others, entry, 'provision_prima_vacacional')).toEqual({ 'Vacation premium paid against its provision': '3660.27' });
     expect(debitsTo(others, entry, 'sueldos_gasto')).toEqual({
       'Gross wages': '15000.00',
       'Vacation days paid over their provision': '1358.90',
-      'Vacation premium paid over its provision': '339.73',
+      'Vacation premium paid over its provision': '439.73',
     });
 
-    // Vacations: 2203 is 0.0041 in debit, so of December's 1,358.9041 the
-    // 0.0041 brings it to zero and 1,358.90 comes off. Premium: 2204 still
-    // holds 0.0040, so 339.73 − 0.0040 = 339.7260 is over it: all of December.
-    // The bonus was not paid: its 1,273.9726 accrue whole.
+    // Vacations: 2203 is at zero and December's 1,358.90 comes off whole.
+    // Premium: 2204 is at zero, and of the 439.73 over it December's 339.73
+    // comes off; the other 100.00 is more than the month accrues, and stays
+    // expense. The bonus was not paid: its 1,273.97 accrue whole.
     const plan = await planMonthlyProvisions(others.f.entityId, others.f.periodos[12]);
     expect([plan.aguinaldo, plan.vacaciones, plan.prima_vacacional, plan.total])
-      .toEqual([DECEMBER_ALONE, '0.0041', '0.0000', '1273.9767']);
+      .toEqual([DECEMBER_ALONE, '0.0000', '0.0000', DECEMBER_ALONE]);
     expect(plan.paidOverProvision).toEqual([
       { benefit: 'vacaciones', excess: '1358.9000', subtracted: '1358.9000', left: '0.0000' },
-      { benefit: 'prima_vacacional', excess: '339.7300', subtracted: '339.7260', left: '0.0040' },
+      { benefit: 'prima_vacacional', excess: '439.7300', subtracted: '339.7300', left: '100.0000' },
     ]);
 
     expect(await closeStepDetail(others)).toBe(
-      '1 accrued, 0 skipped, 1273.9767 provisioned; vacaciones: 1358.9000 taken off, paid over its provision; ' +
-        'prima_vacacional: 339.7260 taken off, paid over its provision (0.0040 not taken off)'
+      '1 accrued, 0 skipped, 1273.9700 provisioned; vacaciones: 1358.9000 taken off, paid over its provision; ' +
+        'prima_vacacional: 339.7300 taken off, paid over its provision (100.0000 not taken off)'
     );
     expect(await owed(others, 'provision_vacaciones')).toBe('0.0000');
-    expect(await owed(others, 'provision_prima_vacacional')).toBe('0.0040');
+    expect(await owed(others, 'provision_prima_vacacional')).toBe('0.0000');
     expect(await owed(others, 'provision_aguinaldo')).toBe('15000.0000');
   }, 120_000);
 });

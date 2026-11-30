@@ -112,9 +112,10 @@ export async function readBenefitPayment(
 /**
  * What of a benefit paid its provision takes: never more than was paid, never
  * more than the provision holds, never below zero. In cents: the entry posts
- * cents on both roads, and the provision accrues with four decimals, so what
- * it holds is taken to its nearest cent. The fraction of a cent left, of
- * either sign, stays in the account and joins the next accrual.
+ * cents on both roads, and a month accrues cents too (MNE-001-862), so a
+ * provision gives all it holds. One begun before, at four decimals, is taken
+ * to its nearest cent, and the fraction of a cent left, of either sign, stays
+ * in the account: no accrual posts a line finer than a cent to take it out.
  */
 export function chargeToProvision(paid: Decimal.Value, held: Decimal.Value): Decimal {
   return Decimal.min(Decimal.max(0, paid), inCents(held));
