@@ -9,6 +9,7 @@ import {
   salarioDiarioDesdeSbc,
   type PrestacionesAnuales,
 } from '../payroll/mx/finiquito-math.js';
+import { DEFAULT_FUNCTIONAL_CURRENCY, minorUnitDecimals } from '../fx/conversion.js';
 
 // ============================================================
 // LA ARITMÉTICA DE LAS PROVISIONES DE PRESTACIONES (D1 · NIF D-3)
@@ -60,6 +61,16 @@ import {
 
 /** Los decimales que guarda `DECIMAL(19,4)`. El dinero es cadena, nunca `number`. */
 const DECIMALES = 4;
+
+/**
+ * MNE-001-862 (#1066), part 2b · What a month accrues is in the minor unit of
+ * the books' currency (MXN: cents). The daily base keeps its four decimals: it
+ * is a rate. An accrued amount is what the ledger posts, and a posted line
+ * finer than a cent leaves an Anexo 24 trial balance that does not add up once
+ * rounded. MXN's two decimals where no currency is at hand, as the
+ * conversion of MNE-001-862 part 1 does.
+ */
+const MINOR_UNIT = minorUnitDecimals(DEFAULT_FUNCTIONAL_CURRENCY);
 
 /**
  * Restar 24 horas a una fecha NORMALIZADA A MEDIANOCHE UTC cae siempre en la
@@ -328,7 +339,7 @@ function importeNoNegativo(valor: string, campo: string): Decimal {
 
 /**
  * LO DEVENGADO DE UN BENEFICIO DESDE EL PRINCIPIO DE SU PERIODO HASTA UN DÍA,
- * redondeado a cuatro decimales.
+ * redondeado al centavo (MNE-001-862: la unidad mínima de la moneda).
  *
  * ── POR QUÉ ACUMULADO Y NO MES A MES ────────────────────────────────────
  *
@@ -360,7 +371,7 @@ function devengadoHasta(
     .times(diasDelBeneficio)
     .times(diasTranscurridos)
     .dividedBy(diasDelPeriodo)
-    .toDecimalPlaces(DECIMALES);
+    .toDecimalPlaces(MINOR_UNIT);
 }
 
 // ============================================================
@@ -550,9 +561,9 @@ export function calcularProvisionMensual(entrada: EntradaProvisionMensual): Prov
       // NIF D-3—, no un descuido.
       const cumpleAqui = seg.fin.getTime() === seg.fin_del_anio_de_servicio.getTime();
       vacaciones = cumpleAqui
-        ? base.times(diasVacaciones).toDecimalPlaces(DECIMALES)
+        ? base.times(diasVacaciones).toDecimalPlaces(MINOR_UNIT)
         : new Decimal(0);
-      prima = cumpleAqui ? base.times(diasPrima).toDecimalPlaces(DECIMALES) : new Decimal(0);
+      prima = cumpleAqui ? base.times(diasPrima).toDecimalPlaces(MINOR_UNIT) : new Decimal(0);
     }
 
     aguinaldoMes = aguinaldoMes.plus(aguinaldo);
@@ -609,13 +620,15 @@ export function esProvisionCero(p: ProvisionMensual): boolean {
  */
 export function spreadPaidExcess(amounts: readonly string[], excess: Decimal.Value): string[] {
   const whole = amounts.reduce((sum, a) => sum.plus(a), new Decimal(0));
-  const taken = Decimal.min(whole, Decimal.max(0, excess));
+  // MNE-001-862: what comes off is in cents, like the accrual it comes off. An
+  // excess read against a balance posted at four decimals can carry a fraction.
+  const taken = Decimal.min(whole, Decimal.max(0, excess).toDecimalPlaces(MINOR_UNIT, Decimal.ROUND_HALF_UP));
   if (taken.isZero()) return amounts.map(() => new Decimal(0).toFixed(DECIMALES));
   let before = new Decimal(0);
   let running = new Decimal(0);
   return amounts.map((a) => {
     running = running.plus(a);
-    const upTo = running.times(taken).div(whole).toDecimalPlaces(DECIMALES, Decimal.ROUND_HALF_UP);
+    const upTo = running.times(taken).div(whole).toDecimalPlaces(MINOR_UNIT, Decimal.ROUND_HALF_UP);
     const cut = upTo.minus(before);
     before = upTo;
     return cut.toFixed(DECIMALES);
