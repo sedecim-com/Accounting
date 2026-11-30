@@ -203,6 +203,35 @@ export const EN = {
     'Line {line}: "{amount}" is finer than the minor unit of {currency} ({decimals} decimals). The ledger books {currency} at its minor unit: write the amount with no more decimals than that.',
   // ---- end of MNE-001-862 ----
 
+  // ---- MNE-001-863 · ledger subcent: the census of balances with a fraction of a cent and its adjusting draft (issue #1066) ----
+  'help.ledger.subcent.description': 'Balances posted with a fraction of a cent: the census, and the adjusting draft',
+  'help.ledger.subcent.list.description':
+    'Each account whose balance holds a fraction of a cent, with the fraction and the months whose rounded trial balance does not square; reads only',
+  'help.ledger.subcent.correct.description':
+    'Leaves ONE adjusting draft, a line per account, in the first period that still admits entries; a person posts it with entry post',
+  'help.ledger.subcent.list.footer':
+    'Examples:\n' +
+    '  Every account whose balance holds a fraction of a cent, and the months that no longer square:\n' +
+    '    mnemosine ledger subcent list\n' +
+    '  The same census for a script:\n' +
+    '    mnemosine ledger subcent list --json',
+  'help.ledger.subcent.correct.footer':
+    'Examples:\n' +
+    '  One adjusting draft for what the census names; a person then reviews it and posts it with entry post:\n' +
+    '    mnemosine ledger subcent correct',
+  'ledger.ledger.subcent.none': 'No account holds a fraction of a cent.',
+  'ledger.ledger.subcent.found':
+    '{count, plural, one {# account holds} other {# accounts hold}} a fraction of a cent. Nothing was written: ledger subcent correct leaves the adjusting draft.',
+  'ledger.ledger.subcent.drafted':
+    'Draft {entry} dated {date} ({period}): {count, plural, one {# line} other {# lines}}. Nothing was posted: review it and post it with entry post {entry}.',
+  'ledger.ledger.subcent.draft_pending':
+    'The sub-cent adjustment {entry} is still a draft: post it with entry post {entry}, or void it, before asking for another.',
+  'ledger.ledger.subcent.nothing_to_adjust': 'No account holds a fraction of a cent: there is nothing to adjust.',
+  'ledger.ledger.subcent.no_open_period':
+    'No regular period from {month} on admits entries, so the adjustment has nowhere to go. Nothing was written and no period was reopened: open the next period (period open) and ask again.',
+  'ledger.ledger.subcent.entity_unknown': 'This entity is not in this firm: nothing was written.',
+  // ---- end of MNE-001-863 ----
+
   // ---- MNE-001-480 part 1 · the refusals of src/services/payments that were Spanish prose (issue #151) ----
   // `error.VALIDATION_ERROR.payment.<case>` for a ValidationError, beside the
   // `schema.*` cases of MNE-001-152; `error.<CODE>[.<case>]` for an
@@ -2256,7 +2285,7 @@ export const EN = {
   'policy.fx_conversion_cent_difference.question':
     'A foreign-currency document is converted line by line and its lines miss its converted total by a cent: where does that cent go?',
   'policy.fx_conversion_cent_difference.impact':
-    'Governs the entry of a foreign-currency invoice or bill; ar-ap-posting.ts reads it only when there is a cent. Each line, the tax and the total are converted at the document\'s rate and rounded to the cent, and the receivable or payable is always the total, with its amount in the document\'s currency. With "exchange_difference_line" the cent is one more line on the exchange gain or loss account, so no line and no tax changes. With "largest_line" the cent is one more line on the account of the document\'s largest line, and nothing reaches the exchange difference accounts.',
+    'Governs the entry of a foreign-currency invoice or bill; ar-ap-posting.ts reads it only when there is a cent. Each line, the tax and the total are converted at the document\'s rate and rounded to the cent, and the receivable or payable is always the total, with its amount in the document\'s currency. With "exchange_difference_line" the cent is one more line on the exchange gain or loss account, so no line and no tax changes. With "largest_line" the cent is one more line on the account of the document\'s largest line, and nothing reaches the exchange difference accounts. The sub-cent adjustment (subcent-census.ts, ledger subcent correct) reads it too, once, when the fractions it takes out of the ledger leave whole cents: on the exchange gain or loss account, or on the account of the largest fraction.',
   'policy.fx_conversion_cent_difference.rationale':
     'NIF B-15, as the accounting manual of this system carries it, recognises a foreign-currency transaction at the rate of its date and revalues receivables and payables at the close, so the control account must hold the document\'s total in its currency. The cent is a difference of the conversion, not revenue, expense or tax: on its own line it is visible and every other figure is the document\'s figure at its rate, the conservative option of ADR-0006. Carrying it to the largest line is also accepted practice and leaves the exchange difference accounts for differences of rate.',
   'policy.fx_conversion_cent_difference.why':

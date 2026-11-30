@@ -11,6 +11,8 @@ import {
   getAccountBalanceByPeriod,
   resolveAccount,
 } from '../services/accounting/account-service.js';
+import { censusSubcentBalances, draftSubcentAdjustment } from '../services/accounting/subcent-census.js';
+import { resolveReviewer } from '../ai/draft-service.js';
 import type { Palette } from './palette.js';
 import {
   declareRisk,
@@ -41,6 +43,12 @@ import {
 // jamás se escribe desde aquí — escribir es asunto de entry post y de
 // nadie más. El saldo descompuesto comparte servicio con `account
 // balance show` a propósito: dos puertas, UNA aritmética.
+//
+// One leaf writes, and it writes a DRAFT (MNE-001-863): `ledger subcent
+// correct` leaves the adjusting entry of the fractions `ledger subcent list`
+// names, for a person to post with `entry post`. They are two leaves because
+// permission never depends on a flag (kernel/risk.ts): the census is the
+// agent's to read, the draft is a person's to ask for.
 // ============================================================
 
 export interface LedgerCommandDeps {
@@ -195,6 +203,55 @@ export function registerLedgerCommand(program: Command, deps: LedgerCommandDeps)
       if (rows.length > 0) {
         note(t('ledger.ledger.stale_draft.found', { count: rows.length, days: dias }));
       }
+    })
+  );
+
+  // ---- ledger subcent list | correct (MNE-001-863) ----------------
+  const subcent = describeCommand(ledger.command('subcent').alias('subcentavo'), 'help.ledger.subcent.description');
+  const subcentList = describeCommand(subcent.command('list').alias('listar'), 'help.ledger.subcent.list.description');
+  withOutput(withSelection(withContext(subcentList)));
+  declareRisk(subcentList, { risk: 'lectura', agent: true });
+  subcentList.addHelpText('after', () => `\n${t('help.ledger.subcent.list.footer')}\n`);
+  subcentList.action((opts: CommonOpts) =>
+    run(async () => {
+      const ctx = await entityOf(opts);
+      const census = await censusSubcentBalances(ctx.entityId);
+      // `stored`, not `balance`: the table prints a column named as money with two decimals, and
+      // these are the four the ledger holds.
+      const rows = census.map(({ account_code, account_name, balance, fraction, unsquared_months }) => ({
+        account_code, account_name, stored: balance, fraction, unsquared_months: unsquared_months.join(', '),
+      }));
+      render(rows, { ...opts, idField: 'account_code' });
+      note(t(rows.length === 0 ? 'ledger.ledger.subcent.none' : 'ledger.ledger.subcent.found', { count: rows.length }));
+    })
+  );
+
+  const subcentCorrect = describeCommand(
+    subcent.command('correct').alias('corregir'),
+    'help.ledger.subcent.correct.description'
+  );
+  withOutput(withContext(subcentCorrect));
+  // Not the agent's: the entry moves posted money, and a person asks for it and posts it.
+  declareRisk(subcentCorrect, { risk: 'escritura', writes: 'one adjusting draft entry, never a posted one' });
+  subcentCorrect.addHelpText('after', () => `\n${t('help.ledger.subcent.correct.footer')}\n`);
+  subcentCorrect.action((opts: CommonOpts & { user?: string }) =>
+    run(async () => {
+      const ctx = await entityOf(opts);
+      const reviewer = await resolveReviewer(ctx.tenantId, opts.user);
+      const { entry, period, date } = await draftSubcentAdjustment({ tenantId: ctx.tenantId, entityId: ctx.entityId }, reviewer.userId);
+      const drafted = {
+        entry_number: entry.entry_number,
+        entry_date: date,
+        period,
+        lines: entry.lines?.length ?? 0,
+      };
+      if (opts.json) {
+        render([drafted], { json: true, idField: 'entry_number' });
+        return;
+      }
+      process.stdout.write(
+        `${t('ledger.ledger.subcent.drafted', { entry: drafted.entry_number, date: drafted.entry_date, period, count: drafted.lines })}\n`
+      );
     })
   );
 

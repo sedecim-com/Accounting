@@ -517,6 +517,17 @@ describe('fx_conversion_cent_difference — the text names its reader and cites 
     expect(s.options.map((o) => o.value)).toEqual(['exchange_difference_line', 'largest_line']);
   });
 
+  it('names subcent-census.ts as its second reader (MNE-001-863), which reads it once and knows the same two values', () => {
+    expect(s.impact).toMatch(/subcent-census\.ts, ledger subcent correct\) reads it too, once/);
+    expect(t('policy.fx_conversion_cent_difference.impact', {}, 'es')).toMatch(/subcent-census\.ts, ledger subcent correct\) también la lee, una vez/);
+    const files = sourcesNamed('subcent-census.ts');
+    expect(files).toHaveLength(1);
+    const reader = fs.readFileSync(files[0], 'utf8');
+    expect(reader).toMatch(/CENT_DIFFERENCE_POLICY = 'fx_conversion_cent_difference'/);
+    expect(reader).toMatch(/CENT_DIFFERENCE_VALUES = \['exchange_difference_line', 'largest_line'\]/);
+    expect(reader.match(/CENT_DIFFERENCE_POLICY, client\)/g)).toHaveLength(1);
+  });
+
   it('cites NIF B-15 as the accounting manual carries it, the same in English and in Spanish', () => {
     const manual = fs.readFileSync(path.join(ROOT, 'src/ai/docs/nif-registro.md'), 'utf8');
     expect(manual).toMatch(/## B-15 — Moneda extranjera\n\n- Reconocimiento inicial: tipo de cambio de la FECHA de la transacción/);
