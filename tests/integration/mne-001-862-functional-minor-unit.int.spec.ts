@@ -6,9 +6,9 @@ import { crearInquilino, type Fixture } from './helpers/tenant-fixture.js';
 import { drainAttestations, postJournalEntry, reverseJournalEntry } from '../../src/services/accounting/posting.js';
 import { createDraftEntry } from '../../src/services/accounting/journal-entry-service.js';
 import { softClosePeriod } from '../../src/services/accounting/period-close.js';
-import { approveBill } from '../../src/services/ap/bill-service.js';
+import { approveBill, createBill } from '../../src/services/ap/bill-service.js';
 import { arReconcile } from '../../src/services/ar/ar-controls.js';
-import { issueInvoice } from '../../src/services/ar/invoice-service.js';
+import { createInvoice, issueInvoice } from '../../src/services/ar/invoice-service.js';
 import { exigirPar, fijarTipo } from '../../src/services/fx/rate-service.js';
 import { resolvePolicy, seedPolicies } from '../../src/services/policy/policy-service.js';
 import { generarBalanza } from '../../src/services/sat/anexo24/balanza-service.js';
@@ -232,5 +232,61 @@ describe('MNE-001-862 · a hand entry with half a cent', () => {
     ).rejects.toThrow(/^Line 1: "0\.005" is finer than the minor unit of MXN \(2 decimals\)/);
     const after = await query<{ n: string }>('SELECT COUNT(*)::text AS n FROM journal_entries WHERE entity_id = $1', [f.entityId]);
     expect(after.rows[0].n).toBe(before.rows[0].n);
+  });
+});
+
+describe('MNE-001-862 part 2f · a document in pesos is posted to the cent', () => {
+  async function party(table: 'customers' | 'vendors'): Promise<string> {
+    const id = uuidv4();
+    const number = table === 'customers' ? 'customer_number' : 'vendor_number';
+    await query(
+      `INSERT INTO ${table} (id, entity_id, ${number}, company_name, tax_id, tax_id_type, currency_code, created_by)
+       VALUES ($1,$2,$3,'Tercero en pesos','AAA010101AAA','rfc','MXN',$4)`,
+      [id, f.entityId, `P-${id.slice(0, 8)}`, f.userId]
+    );
+    return id;
+  }
+  const amounts = (lines: Line[]): Array<string | null> => lines.map((l) => l.debit ?? l.credit);
+
+  it('an invoice of 10.01 at 16 % is born 11.61, not 11.6116, and posts 11.61 = 10.01 + 1.60', async () => {
+    // 10.01 × 16 % = 1.6016 → 1.60, as its CFDI states it
+    const created = await createInvoice({
+      entity_id: f.entityId, customer_id: await party('customers'), invoice_date: MAR, due_date: MAR, currency_code: 'MXN',
+      created_by: f.userId, lines: [{ unit_price: '10.01', quantity: '1', tax_rate: '16', revenue_account_id: f.cuentas['4100'] }],
+    });
+    expect([created.tax_amount, created.total_amount, created.amount_due]).toEqual(['1.6000', '11.6100', '11.6100']);
+    await issueInvoice(created.id, f.userId, { entityId: f.entityId });
+    expect(amounts(await entryLines('invoices', created.id))).toEqual(['11.6100', '10.0100', '1.6000']);
+  });
+
+  it('a bill with concepts of 3.125 and 6.375 posts 3.13 and 6.37: the cent comes off the largest line, and the payable is 10.51', async () => {
+    // 3.125 + 6.375 = 9.50 and 1.01 of tax: 10.51. Rounded, 3.13 + 6.38 = 9.51, so 6.38 − 0.01 = 6.37.
+    const created = await createBill({
+      entity_id: f.entityId, vendor_id: await party('vendors'), created_by: f.userId, bill_date: MAR, due_date: MAR, currency_code: 'MXN',
+      lines: [
+        { account_id: f.cuentas['6100'], unit_price: '3.125', tax_amount: '0.50' },
+        { account_id: f.cuentas['5100'], unit_price: '6.375', tax_amount: '0.51' },
+      ],
+    });
+    await approveBill(created.id, f.userId, { entityId: f.entityId });
+    const lines = await entryLines('bills', created.id);
+    expect(lines.map((l) => [l.code, l.debit, l.credit]).slice(0, 3)).toEqual([
+      [await codeOf(f.roles.cxp), null, '10.5100'],
+      ['6100', '3.1300', null],
+      ['5100', '6.3700', null],
+    ]);
+    expect(amounts(lines)[3]).toBe('1.0100');
+  });
+
+  it('a bill whose tax was typed finer than a cent is refused by name, and nothing is posted', async () => {
+    const created = await createBill({
+      entity_id: f.entityId, vendor_id: await party('vendors'), created_by: f.userId, bill_date: MAR, due_date: MAR, currency_code: 'MXN',
+      lines: [{ account_id: f.cuentas['6100'], unit_price: '10.01', tax_amount: '1.6016' }],
+    });
+    await expect(approveBill(created.id, f.userId, { entityId: f.entityId })).rejects.toThrow(
+      new RegExp(`^${created.bill_number} states 1\\.6016, finer than the minor unit of MXN \\(2 decimals\\)`)
+    );
+    const row = await query<{ journal_entry_id: string | null }>('SELECT journal_entry_id FROM bills WHERE id = $1 AND entity_id = $2', [created.id, f.entityId]);
+    expect(row.rows[0].journal_entry_id).toBeNull();
   });
 });

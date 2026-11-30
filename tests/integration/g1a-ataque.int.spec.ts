@@ -335,21 +335,22 @@ describe('un ejercicio con PÉRDIDA', () => {
 // ============================================================
 
 describe('el residuo más pequeño que se puede firmar', () => {
-  it('un centavo de diezmilésima barre igual que diez mil pesos', async () => {
+  it('un centavo barre igual que diez mil pesos', async () => {
     const f = await crearInquilino('Ataque centavo');
     enterTenant(f.tenantId);
     // 4100 netea a CERO con movimiento en los dos lados: no debe generar
     // línea de cierre, pero tampoco puede quedar fuera del barrido si queda
-    // un residuo. 4200 lleva la diezmilésima.
-    await asiento(f, 12, 'Venta', f.cuentas['1111'], f.cuentas['4100'], '1234.5678');
-    await asiento(f, 12, 'Cancelación', f.cuentas['4100'], f.cuentas['1111'], '1234.5678');
-    await asiento(f, 12, 'Servicio mínimo', f.cuentas['1111'], f.cuentas['4200'], '0.0001');
+    // un residuo. 4200 lleva el centavo, lo más pequeño que el mayor postea
+    // desde MNE-001-862.
+    await asiento(f, 12, 'Venta', f.cuentas['1111'], f.cuentas['4100'], '1234.56');
+    await asiento(f, 12, 'Cancelación', f.cuentas['4100'], f.cuentas['1111'], '1234.56');
+    await asiento(f, 12, 'Servicio mínimo', f.cuentas['1111'], f.cuentas['4200'], '0.01');
     await cerrarEjercicio(f);
 
     expect(await saldoDelEjercicio(f, f.cuentas['4100'])).toBe('0.0000');
     expect(await saldoDelEjercicio(f, f.cuentas['4200'])).toBe('0.0000');
     expect(await saldoDelEjercicio(f, f.cuentas['3900'])).toBe('0.0000');
-    expect(await saldoDelEjercicio(f, f.cuentas['3300'])).toBe('-0.0001');
+    expect(await saldoDelEjercicio(f, f.cuentas['3300'])).toBe('-0.0100');
 
     // La cuenta que neteó a cero no ensucia el asiento con una línea de 0.
     const { rows } = await query<{ n: string }>(
@@ -358,6 +359,34 @@ describe('el residuo más pequeño que se puede firmar', () => {
          JOIN journal_entries je ON je.id = jel.journal_entry_id
         WHERE je.entity_id = $1 AND je.entry_type = 'closing' AND jel.account_id = $2`,
       [f.entityId, f.cuentas['4100']]
+    );
+    expect(rows[0].n).toBe('0');
+  });
+
+  it('MNE-001-862: una fracción de centavo ya posteada no se barre: el cierre se detiene nombrándola, o avisa si el despacho lo eligió', async () => {
+    const f = await crearInquilino('Ataque fracción');
+    enterTenant(f.tenantId);
+    // 4200 guarda 100.0001 de antes: el barrido postea 100.00, cortado hacia
+    // cero, y la diezmilésima se queda en la cuenta para el ajuste de MNE-001-863.
+    await asiento(f, 12, 'Servicio', f.cuentas['1111'], f.cuentas['4200'], '100.0000');
+    await asiento(f, 12, 'Fracción heredada', f.cuentas['1111'], f.cuentas['4200'], '0.0001');
+    await acceptSealOverUnsealedMonths(f);
+    await softClosePeriod(f.periodos[12], f.entityId, f.userId);
+    await expect(hardClosePeriod(f.periodos[12], f.entityId, f.userId)).rejects.toThrow(/4200 [^;]*: -0\.0001/);
+    expect(await saldoDelEjercicio(f, f.cuentas['4200'])).toBe('-100.0001');
+
+    await resolvePolicy({ tenantId: f.tenantId, entityId: f.entityId }, 'severidad_resultado_sin_barrer', 'avisar', f.userId);
+    await hardClosePeriod(f.periodos[12], f.entityId, f.userId);
+    expect(await saldoDelEjercicio(f, f.cuentas['4200'])).toBe('-0.0001');
+    expect(await saldoDelEjercicio(f, f.cuentas['3900'])).toBe('0.0000');
+    expect(await saldoDelEjercicio(f, f.cuentas['3300'])).toBe('-100.0000');
+    const { rows } = await query<{ n: string }>(
+      `SELECT count(*)::text AS n
+         FROM journal_entry_lines jel
+         JOIN journal_entries je ON je.id = jel.journal_entry_id
+        WHERE je.entity_id = $1 AND je.entry_type = 'closing'
+          AND COALESCE(jel.debit_amount, jel.credit_amount) <> round(COALESCE(jel.debit_amount, jel.credit_amount), 2)`,
+      [f.entityId]
     );
     expect(rows[0].n).toBe('0');
   });

@@ -65,7 +65,8 @@ function fakeClient(): pg.PoolClient {
     // The collection's two guarded UPDATEs (invariant 3) find their one row.
     if (/^UPDATE (customer_payments|payment_allocations)/.test(sql.trim())) return { rows: [], rowCount: state.updateRows ?? 1 };
     if (sql.includes('FROM legal_entities')) {
-      return { rows: [{ incorporation_country: state.country, accounting_standard: state.standard }] };
+      // The functional currency too: a document is posted at its minor unit (MNE-001-862).
+      return { rows: [{ incorporation_country: state.country, accounting_standard: state.standard, functional_currency: 'MXN' }] };
     }
     if (sql.includes('FROM xml_documents WHERE cfdi_uuid')) {
       const uuid = String((params ?? [])[0]);
@@ -299,6 +300,36 @@ describe('a US entity', () => {
     expect(lineFor('acct:iva_acreditable')!.debit_amount).toBe('80.0000');
     expect(lineFor('acct:iva_pendiente_acreditar')).toBeUndefined();
     expect(sqlLog.some((s) => s.includes('FROM xml_documents'))).toBe(false);
+  });
+});
+
+// ============================================================
+// MNE-001-862 part 2f · A DOCUMENT IS POSTED AT ITS MINOR UNIT
+// ============================================================
+
+describe('a document in the functional currency posts cents', () => {
+  it('an invoice or a bill whose tax or total is finer than a cent is refused by key, and nothing is posted', async () => {
+    // 10.01 at 16 % kept at four decimals: a tax of 1.6016 and a total of 11.6116
+    const finer = { subtotal: '10.0100', tax_amount: '1.6016', total_amount: '11.6116' };
+    await expect(postInvoiceEntry(fakeClient(), invoice(finer), invoiceLines(), USER)).rejects.toMatchObject({
+      code: 'DOCUMENT_FINER_THAN_MINOR_UNIT',
+      message: expect.stringMatching(/^INV-001 states 1\.6016, finer than the minor unit of MXN \(2 decimals\)/) as string,
+    });
+    await expect(postBillEntry(fakeClient(), bill({ ...finer, tax_amount: '1.6000' }), billLines(), USER)).rejects.toMatchObject({
+      code: 'DOCUMENT_FINER_THAN_MINOR_UNIT',
+      message: expect.stringMatching(/^BILL-001 states 11\.6116/) as string,
+    });
+    expect(mockCreate).not.toHaveBeenCalled();
+  });
+
+  it('bill lines of 3.125 and 6.375 against 9.50 post 3.13 and 6.37, and the payable is the total', async () => {
+    // 3.13 + 6.38 = 9.51: the cent the rounding added comes off the largest line. 9.50 + 1.01 = 10.51.
+    const lines = [
+      { line_number: 1, description: 'A', line_amount: '3.1250', account_id: 'acct:a' },
+      { line_number: 2, description: 'B', line_amount: '6.3750', account_id: 'acct:b' },
+    ] as unknown as BillLine[];
+    await postBillEntry(fakeClient(), bill({ subtotal: '9.5000', tax_amount: '1.0100', total_amount: '10.5100' }), lines, USER);
+    expect([lineFor('acct:cxp')!.credit_amount, lineFor('acct:a')!.debit_amount, lineFor('acct:b')!.debit_amount]).toEqual(['10.5100', '3.1300', '6.3700']);
   });
 });
 

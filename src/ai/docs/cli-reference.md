@@ -13,7 +13,7 @@ Notes for the agent:
   config file (./mnemosine.config.json before ~/.mnemosine/config.json).
 - It is listed only on the root help below, but the long spelling
   `--tenant <uuid>` is taken before AND after any subcommand. The short
-  spelling is `-T` at the root and `-t` on the 267 of 424 subcommands
+  spelling is `-T` at the root and `-t` on the 268 of 425 subcommands
   that declare it; the rest answer `-t` with "unknown option", so prefer the
   long spelling and you never have to check.
 - A tenant that is not a UUID exits 2, whichever of the three sources
@@ -112,7 +112,7 @@ Commands:
   garnishment|embargo                    Court-ordered wage withholding: file an order, see the cascade, stop it
   employee|empleado                      The payroll roll: register an employee, see one record, list the roll
   payslip|recibo                         Paychecks of a pay run: list them, show one with its lines
-  imss                                   IMSS obligations of the employer: the monthly SUA file
+  imss                                   IMSS obligations of the employer: the monthly quota reconciliation sheet
   cashflow|flujo                         Statement of cash flows (NIF B-2 / ASC 230): build it, and tie it to real cash
   audit|auditoria                        Read the audit trail: who changed what, when, and from which value
   subscription|suscripcion               Outbound event subscriptions: who we notify, and what we could not deliver
@@ -7193,23 +7193,15 @@ Usage: mnemosine asset|activo [options] [command]
 Fixed asset register: the ledger of what the company owns and depreciates
 
 Options:
-  -h, --help                        display help for command
+  -h, --help                             display help for command
 
 Commands:
-  create|crear [options] <name>     Register a fixed asset with its class,
-                                    dates, cost and accounts — writes no journal
-                                    entry
-  edit|editar [options] <asset>     Correct an asset that has no depreciation
-                                    posted yet: cost, salvage, life, methods,
-                                    dates and accounts, with an audit row —
-                                    writes no journal entry
-  retire|retirar [options] <asset>  Retire an asset that must not depreciate any
-                                    more: the monthly run stops taking it;
-                                    --undo brings it back — writes no journal
-                                    entry
-  category|categoria                Asset classes: useful life, LISR rate and
-                                    the three default accounts
-  help [command]                    display help for command
+  create|crear [options] <name>          Register a fixed asset with its class, dates, cost and accounts — writes no journal entry
+  edit|editar [options] <asset>          Correct an asset that has no depreciation posted yet: cost, salvage, life, methods, dates and accounts, with an audit row — writes no journal entry
+  retire|retirar [options] <asset>       Retire an asset that must not depreciate any more: the monthly run stops taking it; --undo brings it back — writes no journal entry
+  dispose|dar-de-baja [options] <asset>  Take an asset off the books with no proceeds (scrapped, donated, lost): leaves a draft in mnemosine review that cancels its cost and accumulated depreciation and books the rest as a loss
+  category|categoria                     Asset classes: useful life, LISR rate and the three default accounts
+  help [command]                         display help for command
 ```
 
 ### `mnemosine asset create` (alias: crear)
@@ -7344,13 +7336,49 @@ Options:
   -y, --yes                                skip the confirmation prompt
   -h, --help                               display help for command
 
-Months already posted stand: a retirement never changes or reverses them. To sell or scrap the asset with its gain or loss, `asset dispose` is coming.
+Months already posted stand: a retirement never changes or reverses them. To take it off the books, scrapped or lost, use `asset dispose`; a sale with its proceeds is not recorded yet.
 
 Examples:
   A truck out of service since the 20th; see the effect first, writing nothing:
     mnemosine asset retire AF-2026-00007 --effective 2026-08-20 --reason "Engine seized; kept for parts" --dry-run
   Back in service: the run takes it again, and the months skipped are named, not posted:
     mnemosine asset retire AF-2026-00007 --undo --reason "Engine rebuilt"
+```
+
+### `mnemosine asset dispose` (alias: dar-de-baja)
+
+```
+Usage: mnemosine asset dispose|dar-de-baja [options] <asset>
+
+Take an asset off the books with no proceeds (scrapped, donated, lost): leaves a
+draft in mnemosine review that cancels its cost and accumulated depreciation and
+books the rest as a loss
+
+Arguments:
+  asset                                    the asset: its number in the register, or its id
+
+Options:
+  -e, --entity <idOrName>                  legal entity to operate on (defaults to the active one)
+  -t, --tenant <id>                        tenant (firm) whose data to scope to
+  -u, --user <email>                       acting user, for attribution and permissions
+  --format <table|json|ndjson|csv|tsv|md>  output format (default: "table")
+  --json                                   shorthand for --format json
+  -o, --output <path>                      write to a file instead of stdout
+  --fields [names]                         comma-separated columns; with no value, lists the available ones
+  -q, --quiet                              identifiers only, one per line, for piping
+  --date <date>                            the day the asset left (YYYY-MM-DD): not after today, not before it was acquired; the draft is dated that day
+  --reason <text>                          justification recorded in the audit trail (required)
+  --dry-run                                compute and show the full effect; write nothing and call nothing external
+  -y, --yes                                skip the confirmation prompt
+  -h, --help                               display help for command
+
+Nothing is posted: the draft waits in mnemosine review, and when a person approves it the asset is disposed of and the monthly run stops taking it. Which months are depreciated first is the panel key asset_disposal_month_depreciation. `asset retire` only takes an asset out of use and keeps it on the books; a retired asset can still be disposed of here. A sale with its proceeds is not recorded yet.
+
+Examples:
+  A van written off after an accident; see the draft first, writing nothing:
+    mnemosine asset dispose AF-2026-00007 --date 2026-07-20 --reason "Total loss in an accident; no insurance" --dry-run
+  Then leave it for review:
+    mnemosine asset dispose AF-2026-00007 --date 2026-07-20 --reason "Total loss in an accident; no insurance"
 ```
 
 ### `mnemosine asset category` (alias: categoria)
@@ -10054,13 +10082,15 @@ Examples:
 ```
 Usage: mnemosine imss [options] [command]
 
-IMSS obligations of the employer: the monthly SUA file
+IMSS obligations of the employer: the monthly quota reconciliation sheet
 
 Options:
   -h, --help      display help for command
 
 Commands:
-  sua             The SUA import file of a month
+  sua             The reconciliation sheet of a month's IMSS and INFONAVIT
+                  quotas against the employer liability. The SUA does not import
+                  this file
   help [command]  display help for command
 ```
 
@@ -10069,15 +10099,18 @@ Commands:
 ```
 Usage: mnemosine imss sua [options] [command]
 
-The SUA import file of a month
+The reconciliation sheet of a month's IMSS and INFONAVIT quotas against the
+employer liability. The SUA does not import this file
 
 Options:
   -h, --help                 display help for command
 
 Commands:
-  export|exportar [options]  Build the SUA import file of a month from the
-                             approved paychecks, checked against the employer
-                             liability
+  export|exportar [options]  Build the reconciliation sheet of a month's IMSS
+                             and INFONAVIT quotas from the approved paychecks,
+                             checked against the employer liability. The SUA
+                             does not import this file: its official import
+                             layout is not in this system yet
   help [command]             display help for command
 ```
 
@@ -10086,8 +10119,9 @@ Commands:
 ```
 Usage: mnemosine imss sua export|exportar [options]
 
-Build the SUA import file of a month from the approved paychecks, checked
-against the employer liability
+Build the reconciliation sheet of a month's IMSS and INFONAVIT quotas from the
+approved paychecks, checked against the employer liability. The SUA does not
+import this file: its official import layout is not in this system yet
 
 Options:
   -e, --entity <idOrName>                  legal entity to operate on (defaults to the active one)
@@ -10095,21 +10129,21 @@ Options:
   -u, --user <email>                       acting user, for attribution and permissions
   --format <table|json|ndjson|csv|tsv|md>  output format (default: "table")
   --json                                   shorthand for --format json
-  -o, --output <path>                      write the SUA file to this path (without it, the file goes to stdout)
+  -o, --output <path>                      write the reconciliation sheet to this path (without it, the file goes to stdout)
   --fields [names]                         comma-separated columns; with no value, lists the available ones
   -q, --quiet                              identifiers only, one per line, for piping
-  --period <YYYY-MM>                       month to export (YYYY-MM); the SUA is monthly
+  --period <YYYY-MM>                       month of the sheet (YYYY-MM); the sheet is monthly
   -y, --yes                                overwrite the file named by -o if it already exists
   --dry-run                                build and check the file without writing it or recording the filing
   -h, --help                               display help for command
 
 Examples:
-  # The July file, written where the SUA will import it from.
-  mnemosine imss sua export --period 2026-07 -o SUA_2026-07.txt
+  # The July reconciliation sheet, written to a file. The SUA does not import it.
+  mnemosine imss sua export --period 2026-07 -o cotejo_cuotas_2026-07.txt
   # Without -o the file goes to stdout, byte for byte, so it can be diffed.
-  mnemosine imss sua export --period 2026-07 > SUA_2026-07.txt
+  mnemosine imss sua export --period 2026-07 > cotejo_cuotas_2026-07.txt
   # What was exported, as JSON, for a script.
-  mnemosine imss sua export --period 2026-07 -o SUA_2026-07.txt --json
+  mnemosine imss sua export --period 2026-07 -o cotejo_cuotas_2026-07.txt --json
   # Build and check the month without writing the file or recording it.
   mnemosine imss sua export --period 2026-07 --dry-run
 ```

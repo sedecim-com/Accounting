@@ -89,7 +89,7 @@ export class ValidationError extends AppError {
 }
 
 /**
- * MNE-001-822 · The refusal of a SUA file that contradicts the employer
+ * MNE-001-822 · The refusal of a quota sheet that contradicts the employer
  * liability already recorded (`generateSuaFile`, #92). The frame is
  * `imss.sua.mismatch` and each blocking finding is a key whose figures travel
  * as the cross-check computed them, the difference included: rendered in the

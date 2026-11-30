@@ -201,6 +201,8 @@ export const EN = {
   // ---- MNE-001-862 · a hand entry is stated at the minor unit of the functional currency, journal-entry-service.ts (issue #1066) ----
   'error.VALIDATION_ERROR.entry_line_minor_unit':
     'Line {line}: "{amount}" is finer than the minor unit of {currency} ({decimals} decimals). The ledger books {currency} at its minor unit: write the amount with no more decimals than that.',
+  'error.DOCUMENT_FINER_THAN_MINOR_UNIT':
+    '{document} states {amount}, finer than the minor unit of {currency} ({decimals} decimals), in its tax or its total. Nothing was posted: a document is collected or paid at its minor unit, so correct its amounts and post it again.',
   // ---- end of MNE-001-862 ----
 
   // ---- MNE-001-863 · ledger subcent: the census of balances with a fraction of a cent and its adjusting draft (issue #1066) ----
@@ -733,7 +735,7 @@ export const EN = {
     'There are {count} employer contribution row(s) provisioned AT MONTH END in the months this run touches ({rows}), and this run is also booking them PER RUN because `provision_cuotas_patronales` changed to «por_corrida». The provision is counted twice. The monthly row adds up several runs and this close cannot remove it without taking the liability of the others with it: resolve it by hand before filing.',
   'payroll.finding.pasivo_mensual_y_por_corrida_a_la_vez.row': '{taxType} {amount} of the month starting {monthStart}',
   'payroll.finding.share_in_already_settled_month':
-    'The run crosses the month end: {days} contribution day(s), from {start} to {end}, fall in the month starting {monthStart}, which already has {settled, select, rows {{closedRows} employer IMSS/INFONAVIT row(s) already deposited} sua {its SUA file already generated} other {{closedRows} employer IMSS/INFONAVIT row(s) already deposited and its SUA file already generated}}. That share of the contributions arrives after the month was closed: the SUA already generated declares it short and, if the month\'s row was already deposited, it is not rewritten. File the complementary return for that month.',
+    'The run crosses the month end: {days} contribution day(s), from {start} to {end}, fall in the month starting {monthStart}, which already has {settled, select, rows {{closedRows} employer IMSS/INFONAVIT row(s) already deposited} sua {its quota reconciliation sheet already generated} other {{closedRows} employer IMSS/INFONAVIT row(s) already deposited and its quota reconciliation sheet already generated}}. That share of the contributions arrives after the month was closed: the sheet already generated counts it short and, if the month\'s row was already deposited, it is not rewritten. File the complementary return for that month.',
   'payroll.finding.pasivo_reubicado_de_mes':
     '{count} liability row(s) of this run changed month in this close and the previous entry was removed: the answer of `isn_momento_de_causacion` moves the ISN to the month of accrual or to the month of payment, and leaving both would have doubled the tax. Check the due dates of the month that was emptied and of the one that was filled.',
   'payroll.finding.pasivo_ya_depositado_no_se_toca':
@@ -776,6 +778,12 @@ export const EN = {
   'error.INFONAVIT_CREDIT_NEEDS_PERIOD':
     'An INFONAVIT credit in fixed quota needs the dates of the pay period: it is paid by bimester (Ley del INFONAVIT art. 35), and without the dates the days of its bimester are unknown.',
   // ---- end of MNE-001-925 ----
+  // ---- MNE-001-929 · the month's quota sheet says what it is (issue #92) ----
+  // The first line of the file `imss sua export` delivers. The file keeps the language it is written
+  // in, Spanish, whoever exports it; this is its English twin. `period` is the month, YYYY-MM.
+  'payroll.sua.sheet.first_line':
+    'Reconciliation sheet of the IMSS and INFONAVIT quotas of {period}: the quotas of the approved paychecks of the month, checked against the employer liability. It is NOT the SUA import file: the SUA does not import it.',
+  // ---- end of MNE-001-929 ----
 
   // ---- MNE-001-726 · I9 by folder, part 3: the refusals of src/services/sat/diot (issue #151) ----
   // `error.<CODE>[.<case>]`, codes unchanged. The Spanish twin is the text each site
@@ -923,7 +931,7 @@ export const EN = {
   // ---- MNE-001-880 · asset edit: an asset with no live depreciation row is corrected (issue #1069) ----
   /** `asset edit`: a live row exists. `entries` names up to six of its entries, `more` counts the rest. */
   'error.VALIDATION_ERROR.asset.edit_has_posted_months':
-    '{asset} cannot be edited: it has depreciation posted in {months, plural, one {# month} other {# months}} ({entries}{more, plural, =0 {} other {, and # more}}), computed from the values you want to change. Reverse those entries first (mnemosine entry reverse <number> --reason "..."): a reversed month is owed again, and the next run posts it from the corrected values. To take the asset out of the register instead, `asset dispose` is coming. Nothing was changed.',
+    '{asset} cannot be edited: it has depreciation posted in {months, plural, one {# month} other {# months}} ({entries}{more, plural, =0 {} other {, and # more}}), computed from the values you want to change. Reverse those entries first (mnemosine entry reverse <number> --reason "..."): a reversed month is owed again, and the next run posts it from the corrected values. To take the asset off the books instead: mnemosine asset dispose. Nothing was changed.',
   'error.VALIDATION_ERROR.asset.edit_not_in_register':
     '{asset} is {status}: an asset that left the register is not edited. Nothing was changed.',
   'error.VALIDATION_ERROR.asset.edit_no_change':
@@ -976,13 +984,59 @@ export const EN = {
     'the day it stops being depreciated (YYYY-MM-DD): not after today, not before it was in service; kept in the audit row',
   'help.asset.retire.option.undo': 'bring back an asset this command retired; the months it skipped are not posted',
   'help.asset.retire.footer':
-    'Months already posted stand: a retirement never changes or reverses them. To sell or scrap the asset with its gain or loss, `asset dispose` is coming.\n' +
+    'Months already posted stand: a retirement never changes or reverses them. To take it off the books, scrapped or lost, use `asset dispose`; a sale with its proceeds is not recorded yet.\n' +
     '\nExamples:\n' +
     '  A truck out of service since the 20th; see the effect first, writing nothing:\n' +
     '    mnemosine asset retire AF-2026-00007 --effective 2026-08-20 --reason "Engine seized; kept for parts" --dry-run\n' +
     '  Back in service: the run takes it again, and the months skipped are named, not posted:\n' +
     '    mnemosine asset retire AF-2026-00007 --undo --reason "Engine rebuilt"',
   // ---- end of MNE-001-880, part 2 ----
+  // ---- MNE-001-879, part 1 · asset dispose: an asset leaves the books with no proceeds, as a draft (issue #1069) ----
+  'error.VALIDATION_ERROR.asset.dispose_already_disposed': '{asset} was already disposed of: it is off the books. Nothing was written.',
+  'error.VALIDATION_ERROR.asset.dispose_date_future':
+    '{asset} cannot be disposed of on {date}: today is {today} in the entity\'s time zone. Run this command on that day. Nothing was written.',
+  'error.VALIDATION_ERROR.asset.dispose_date_before_acquisition':
+    '{asset} cannot be disposed of on {date}: it was acquired on {acquired}. Nothing was written.',
+  /** `months` lists each month with the number of its entry in brackets. */
+  'error.VALIDATION_ERROR.asset.dispose_months_after':
+    '{asset} is depreciated after {through}, the last day asset_disposal_month_depreciation allows before this disposal: {months}. Reverse those entries first (mnemosine entry reverse <number> --reason "..."), or date the disposal later. Nothing was written.',
+  'error.VALIDATION_ERROR.asset.dispose_month_unposted':
+    'asset_disposal_month_depreciation says the month of the disposal is depreciated first, and {asset} has no depreciation for {month}. Post it first (mnemosine depreciation post --period <month>), then dispose of it on {date}. Nothing was written.',
+  'error.VALIDATION_ERROR.asset.dispose_draft_open':
+    'A disposal of {asset} is already waiting in mnemosine review (draft {draft}): approve or reject it first. Nothing was written.',
+  'error.VALIDATION_ERROR.asset.dispose_no_loss_account':
+    'No account is mapped to the role {role}, where the book value of {asset} would go as a loss. Seed it with mnemosine account role seed. Nothing was written.',
+  'error.RESOURCE_ALREADY_EXISTS.asset.dispose_draft_stale':
+    'The disposal of {asset} no longer matches the asset: its accumulated depreciation is now {accumulated}, its cost or its date changed, or it was already disposed of. Reject this draft and run asset dispose again. Nothing was posted.',
+  'assets.asset.dispose.done':
+    'The disposal of {asset} waits in mnemosine review (draft {draft}): it cancels {cost} of cost and {accumulated} of accumulated depreciation, depreciated through {through}, and books {book_value} of loss. Nothing is posted, and the asset keeps depreciating, until a person approves it.',
+  'assets.asset.dispose.unposted':
+    '{count, plural, one {# month of its life has} other {# months of its life have}} no depreciation before the disposal: {months}. The loss carries {count, plural, one {it} other {them}}; post {count, plural, one {it} other {them}} first and dispose again if {count, plural, one {it} other {they}} should be depreciation.',
+  'help.asset.dispose.description':
+    'Take an asset off the books with no proceeds (scrapped, donated, lost): leaves a draft in mnemosine review that cancels its cost and accumulated depreciation and books the rest as a loss',
+  'help.asset.dispose.option.date': 'the day the asset left (YYYY-MM-DD): not after today, not before it was acquired; the draft is dated that day',
+  'help.asset.dispose.footer':
+    'Nothing is posted: the draft waits in mnemosine review, and when a person approves it the asset is disposed of and the monthly run stops taking it. Which months are depreciated first is the panel key asset_disposal_month_depreciation. `asset retire` only takes an asset out of use and keeps it on the books; a retired asset can still be disposed of here. A sale with its proceeds is not recorded yet.\n' +
+    '\nExamples:\n' +
+    '  A van written off after an accident; see the draft first, writing nothing:\n' +
+    '    mnemosine asset dispose AF-2026-00007 --date 2026-07-20 --reason "Total loss in an accident; no insurance" --dry-run\n' +
+    '  Then leave it for review:\n' +
+    '    mnemosine asset dispose AF-2026-00007 --date 2026-07-20 --reason "Total loss in an accident; no insurance"',
+  'policy.asset_disposal_month_depreciation.question': 'An asset is disposed of during a month: is that month depreciated first?',
+  'policy.asset_disposal_month_depreciation.impact':
+    'Governs `asset dispose`; asset-dispose.ts reads it once for each disposal. The draft cancels the cost and the accumulated depreciation of the live rows, and books the rest as a loss. With "through_previous_month" the asset is depreciated through the month before the disposal: a month already posted on or after the disposal month is refused, naming its entry. With "through_disposal_month" the month of the disposal must be posted first (depreciation post), and the loss is one month of depreciation lower.',
+  'policy.asset_disposal_month_depreciation.rationale':
+    'NIF C-6 depreciates an asset from the moment it is available for use, as the registry manual of this system carries it, and convencion_primer_mes "mes_completo" charges that first month whole. Leaving out the month the asset leaves is the mirror of that convention: no month is depreciated twice and nothing is depreciated past the day the asset was held, the conservative option of ADR-0006. Either way the result of the disposal is what was received less the book value (IAS 16, as the IFRS manual of this system carries it); depreciating the month of the disposal first is also accepted.',
+  'policy.asset_disposal_month_depreciation.why':
+    'When an asset leaves in the middle of a month, some firms charge that month as depreciation before taking it off the books; others stop at the month before. The total charged to results is the same; the split between depreciation and the loss is not.',
+  'policy.asset_disposal_month_depreciation.what':
+    'With "through_previous_month" I cancel what was depreciated through the month before the disposal. With "through_disposal_month" I ask for that month to be posted first and cancel it too.',
+  'policy.asset_disposal_month_depreciation.if_skipped': 'I depreciate through the month before the disposal.',
+  'policy.asset_disposal_month_depreciation.option.through_previous_month': 'Through the month before the disposal, the mirror of a whole first month',
+  'policy.asset_disposal_month_depreciation.option.through_disposal_month': 'Through the month of the disposal, posted first',
+  'error.ASSET_DISPOSAL_NOT_REVERSIBLE':
+    'Entry {entry} disposed of asset {asset}, and undoing a disposal is not built yet: reversing or voiding it would put the cost back on the books while the asset stays disposed and the monthly run skips it. Nothing was written. Correct it with an entry of your own and tell the accountant.',
+  // ---- end of MNE-001-879, part 1 ----
 
   // ---- MNE-001-417 · the hand door of an issued CFDI, postIssuedCfdiByHand (issue #620) ----
   /** `ValidationError`: a CFDI the hand door does not post to receivables, by `reason`. `applies_advance` is the receivables core's, at both doors (MNE-001-895). */
@@ -2641,7 +2695,7 @@ export const EN = {
   'policy.imss_old_age_band_edge.question':
     'When a worker\'s SBC falls just above the upper edge of a band of the employer cesantía en edad avanzada y vejez quota, which band does it pay?',
   'policy.imss_old_age_band_edge.impact':
-    'It decides the rate of the employer quota for cesantía en edad avanzada y vejez of an SBC that falls between two bands of LSS art. 168 fr. II a), and with it the payslip, the payroll entry, the employer liability and the SUA file. In March 2026 an SBC of 352.00 (3.0006 UMA) pays 6.361 % with "above_upper_edge" (335.86 a quincena) and 6.026 % with "truncated_to_hundredths" (318.17); one of 316.00 (1.003 minimum wages) pays 6.026 % (285.63) or 3.150 % (149.31).',
+    'It decides the rate of the employer quota for cesantía en edad avanzada y vejez of an SBC that falls between two bands of LSS art. 168 fr. II a), and with it the payslip, the payroll entry, the employer liability and the quota reconciliation sheet. In March 2026 an SBC of 352.00 (3.0006 UMA) pays 6.361 % with "above_upper_edge" (335.86 a quincena) and 6.026 % with "truncated_to_hundredths" (318.17); one of 316.00 (1.003 minimum wages) pays 6.026 % (285.63) or 3.150 % (149.31).',
   'policy.imss_old_age_band_edge.rationale':
     'LSS art. 168 fr. II a) charges every SBC but writes its bands to two decimals with no rounding rule; reading «1.51» as «more than 1.50» keeps every upper edge as written and never computes less than the table can require.',
   'policy.imss_old_age_band_edge.why':
@@ -2797,7 +2851,7 @@ export const EN = {
   'policy.employer_contribution_accrual.why':
     'IMSS and INFONAVIT are paid monthly and bimonthly, not per pay run, so there is a genuine choice between matching the cost and matching the payment.',
   'policy.employer_contribution_accrual.what':
-    'I write one employer liability row per pay run or one per month according to this, and the SUA reconciliation reads whichever you chose.',
+    'I write one employer liability row per pay run or one per month according to this, and the quota reconciliation sheet of the month reads whichever you chose.',
   'policy.employer_contribution_accrual.if_skipped':
     'They accrue with each pay run.',
   'policy.employer_contribution_accrual.option.por_corrida':
@@ -7484,12 +7538,13 @@ export const EN = {
     'Show one paycheck: totals from gross to net and every earning, deduction and tax line',
   'help.payslip.show.argument.id': 'paycheck id (from `payslip list --run`)',
   'help.payslip.show.option.redacted': 'hide RFC, CURP and NSS entirely, for a shared screen',
-  'help.imss.description': 'IMSS obligations of the employer: the monthly SUA file',
-  'help.imss.sua.description': 'The SUA import file of a month',
+  'help.imss.description': 'IMSS obligations of the employer: the monthly quota reconciliation sheet',
+  'help.imss.sua.description':
+    'The reconciliation sheet of a month\'s IMSS and INFONAVIT quotas against the employer liability. The SUA does not import this file',
   'help.imss.sua.export.description':
-    'Build the SUA import file of a month from the approved paychecks, checked against the employer liability',
-  'help.imss.sua.export.option.period': 'month to export (YYYY-MM); the SUA is monthly',
-  'help.imss.sua.export.option.output': 'write the SUA file to this path (without it, the file goes to stdout)',
+    'Build the reconciliation sheet of a month\'s IMSS and INFONAVIT quotas from the approved paychecks, checked against the employer liability. The SUA does not import this file: its official import layout is not in this system yet',
+  'help.imss.sua.export.option.period': 'month of the sheet (YYYY-MM); the sheet is monthly',
+  'help.imss.sua.export.option.output': 'write the reconciliation sheet to this path (without it, the file goes to stdout)',
   'help.imss.sua.export.option.yes': 'overwrite the file named by -o if it already exists',
   'help.imss.sua.export.option.dry_run': 'build and check the file without writing it or recording the filing',
   // ==== MNE-001-092 · help by key, the close and control families (issue #314) ====
@@ -9873,15 +9928,16 @@ export const EN = {
   'imss.sua.period_invalid': '--period "{period}": use the month as YYYY-MM, for example 2026-07.',
   'imss.sua.exists': '{path} already exists and is not overwritten without asking: use another path, or --yes.',
   'imss.sua.tty':
-    'The SUA file carries the NSS, RFC and CURP of the whole roll and is not printed to a terminal: name a file with -o, or redirect stdout.',
-  'imss.sua.mismatch': 'The SUA file does not match the employer liability already recorded, so it is not delivered: {findings}',
+    'The quota reconciliation sheet carries the NSS, RFC and CURP of the whole roll and is not printed to a terminal: name a file with -o, or redirect stdout.',
+  'imss.sua.mismatch':
+    'The quota reconciliation sheet does not match the employer liability already recorded, so it is not delivered: {findings}',
   'imss.sua.finding.no_liability':
     'the file declares {file} of {concept} and no employer liability is recorded for the month to check it against: the figure comes from one road only',
   'imss.sua.finding.mismatch': '{concept}: the file declares {file} and the recorded liability says {ledger}',
-  'imss.sua.dry_run': 'Dry run: the SUA file of {count} employee(s) was built and checked; no file was written and nothing was recorded.',
+  'imss.sua.dry_run': 'Dry run: the quota reconciliation sheet of {count} employee(s) was built and checked; no file was written and nothing was recorded.',
   'payslip.status_invalid': '--status {status}: use one of {states}.',
   'imss.sua.not_filed':
-    'SUA file of {count} employee(s) built and recorded as a draft filing. Nothing was sent: load it into the SUA and pay.',
+    'Quota reconciliation sheet of {count} employee(s) built and recorded as a draft filing. Nothing was sent, and the SUA does not import this file: it is for checking the month\'s quotas against the employer liability.',
   // --- e-accounting catalog|balance seal · sellar (EFIRMA-4, #442) --------
   'anexo24.seal.refused_by_policy':
     'Sealing is refused: the policy {policy} is "{value}", and the system seals with the e.firma only ' +

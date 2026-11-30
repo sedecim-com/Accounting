@@ -37,6 +37,7 @@ import {
 import { tenantDe } from '../audit/audit-log.js';
 import { getPolicy } from '../policy/policy-service.js';
 import { queryHeldNoteIvaByCashedReceipt, queryInvoiceEntryNetOnAccount } from '../reporting/report-service.js';
+import { minorUnitDecimals } from '../fx/conversion.js';
 
 // ============================================================
 // AR/AP → GL POSTING
@@ -170,6 +171,38 @@ async function conversionCentLine(
 }
 
 /**
+ * MNE-001-862 · The lines of a document in the functional currency, at its
+ * minor unit. A line may be finer (a CFDI concept carries up to six decimals
+ * and its SubTotal is their rounded sum): each is rounded half-up, and when
+ * the lines added up to `rest` (the document's total less its tax) the cents
+ * the rounding moved go to the largest line. The entry is then the document's
+ * total and tax as stated, and no account but the lines' own takes a cent. A
+ * document that did not foot is left as it rounds, for the engine to refuse.
+ */
+export function documentLinesAtMinorUnit(amounts: string[], rest: Decimal.Value, decimals: number): string[] {
+  const sum = (list: Decimal.Value[]): Decimal => list.reduce<Decimal>((s, a) => s.plus(a), new Decimal(0));
+  const rounded = amounts.map((a) => new Decimal(a).toDecimalPlaces(decimals, Decimal.ROUND_HALF_UP));
+  const moved = new Decimal(rest).minus(sum(rounded));
+  if (!moved.isZero() && sum(amounts).equals(rest)) {
+    const largest = rounded.reduce((at, a, i) => (a.greaterThan(rounded[at]) ? i : at), 0);
+    rounded[largest] = rounded[largest].plus(moved);
+  }
+  return rounded.map((a) => a.toFixed(4));
+}
+
+/** MNE-001-862 · A document's tax and total are its own figures: one finer than its currency's minor unit is refused, never cut. */
+function requireDocumentAtMinorUnit(document: string, currency: string, amounts: Array<string | null | undefined>): void {
+  const decimals = minorUnitDecimals(currency);
+  const finer = amounts.find((a) => new Decimal(a || '0').decimalPlaces() > decimals);
+  if (finer != null) {
+    throw new AccountingError('DOCUMENT_FINER_THAN_MINOR_UNIT', {
+      key: 'error.DOCUMENT_FINER_THAN_MINOR_UNIT',
+      params: { document, amount: String(finer), currency, decimals },
+    });
+  }
+}
+
+/**
  * DR cxc (total) · CR revenue per line · CR the IVA role the MetodoPago
  * selects: iva_trasladado for PUE, iva_trasladado_no_cobrado for PPD.
  */
@@ -200,6 +233,7 @@ export async function postInvoiceEntry(
   // used is written back to the invoice: it is the historical rate the
   // collection will measure its realised difference against.
   const functional = await functionalCurrencyOf(client, invoice.entity_id);
+  requireDocumentAtMinorUnit(invoice.invoice_number, invoice.currency_code || functional, [invoice.tax_amount, invoice.total_amount]);
   let rate: FxRate | null = null;
   if (invoice.currency_code && invoice.currency_code !== functional) {
     rate = await resolverTipoCambio(
@@ -235,10 +269,17 @@ export async function postInvoiceEntry(
   ): Pick<JeLine, 'currency_code' | 'foreign_credit' | 'exchange_rate'> =>
     fx ? { currency_code: invoice.currency_code, foreign_credit: amount, exchange_rate: fx.tasa } : {};
 
-  const credits: JeLine[] = lines.map((line) => ({
+  const lineAmounts = fx
+    ? lines.map((line) => toFunctional(line.line_amount))
+    : documentLinesAtMinorUnit(
+        lines.map((line) => line.line_amount),
+        new Decimal(invoice.total_amount).minus(invoice.tax_amount || '0'),
+        minorUnitDecimals(functional)
+      );
+  const credits: JeLine[] = lines.map((line, i) => ({
     account_id: line.revenue_account_id || requireRole(roles, 'ingreso'),
     debit_amount: null,
-    credit_amount: toFunctional(line.line_amount),
+    credit_amount: lineAmounts[i],
     description: line.description || `Invoice ${invoice.invoice_number} - line ${line.line_number}`,
     cost_center_id: line.cost_center_id || undefined,
     project_id: line.project_id || undefined,
@@ -336,6 +377,7 @@ export async function postBillEntry(
   // cierre (fase 2), nunca un re-valor retroactivo de este asiento.
   const funcional = await functionalCurrencyOf(client, bill.entity_id);
   const enExtranjera = Boolean(bill.currency_code) && bill.currency_code !== funcional;
+  requireDocumentAtMinorUnit(bill.bill_number, bill.currency_code || funcional, [bill.tax_amount, bill.total_amount]);
   if (enExtranjera) {
     const tasa = new Decimal(bill.exchange_rate || '0');
     // El 1.0 exacto es el DEFAULT de la columna, no una tasa capturada:
@@ -369,9 +411,16 @@ export async function postBillEntry(
         }
       : {};
 
-  const cargos: JeLine[] = lines.map((line) => ({
+  const lineAmounts = enExtranjera
+    ? lines.map((line) => conv(line.line_amount))
+    : documentLinesAtMinorUnit(
+        lines.map((line) => line.line_amount),
+        new Decimal(bill.total_amount).minus(bill.tax_amount || '0'),
+        minorUnitDecimals(funcional)
+      );
+  const cargos: JeLine[] = lines.map((line, i) => ({
     account_id: line.account_id || requireRole(roles, 'gasto'),
-    debit_amount: conv(line.line_amount),
+    debit_amount: lineAmounts[i],
     credit_amount: null,
     description: line.description || `Bill ${bill.bill_number} - line ${line.line_number}`,
     cost_center_id: line.cost_center_id || undefined,
