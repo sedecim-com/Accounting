@@ -72,7 +72,7 @@ const MODULE_DESCRIPTIONS: Record<string, string> = {
   'src/services/integrations': 'Adaptadores externos: PAC de timbrado, Contalink y pasarelas de pago; sin almacenamiento desde #370.',
   'src/services/jurisdiction': 'La jurisdicción como dimensión y los parámetros legales con vigencia.',
   'src/services/payments': 'Cobros y pagos: aplicación, anticipos y descuentos.',
-  'src/services/payroll': 'Nómina México y Estados Unidos: cálculo, corridas, asiento, SUA y formularios.',
+  'src/services/payroll': 'Nómina México y Estados Unidos: cálculo, corridas, asiento, cédula de cotejo de cuotas y formularios.',
   'src/services/portfolio': 'Cartera del despacho: una fila por entidad del token dentro de su inquilino (`GET /v1/portfolio`).',
   'src/services/policy': 'Panel de decisiones del despacho: cada bifurcación de criterio contable, con su lector.',
   'src/services/reporting': 'Estados financieros, balanza y flujo de efectivo.',

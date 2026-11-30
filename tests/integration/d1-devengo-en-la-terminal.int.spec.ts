@@ -58,10 +58,10 @@ let correo: string;
 const ANA = { hire: '2021-03-10', annual: '365000.00', numero: 'A-ANA' };
 const BETO = { hire: '2026-02-15', annual: '182500.00', numero: 'A-BETO' };
 
-const MARZO_AGUINALDO = '1910.9589';
-const MARZO_VACACIONES = '2328.7671';
-const MARZO_PRIMA = '582.1918';
-const MARZO_TOTAL = '4821.9178';
+const MARZO_AGUINALDO = '1910.9600';
+const MARZO_VACACIONES = '2328.7700';
+const MARZO_PRIMA = '582.2000';
+const MARZO_TOTAL = '4821.9300';
 
 /** El mes que se teclea, tal como lo escribiría un contador. */
 const PERIODO = '2026-03';

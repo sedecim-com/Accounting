@@ -36,12 +36,15 @@ import { queryAccountBalance } from '../../src/services/reporting/report-service
 // THE FIGURES ARE WORKED BY HAND. One worker, hired 2024-01-01, 1,000.00 a
 // day, sixteen vacation days in 2026 and a premium of 25 %: four days a year.
 //
-//   six closes (181 days)     1,000 × 4 × 181/365 = 1,983.5616
-//   seven closes (212 days)   1,000 × 4 × 212/365 = 2,323.2877
+//   six closes (181 days)     1,000 × 4 × 181/365 = 1,983.5616 → 1,983.56
+//   seven closes (212 days)   1,000 × 4 × 212/365 = 2,323.2877 → 2,323.29
+//
+// A month accrues cents (MNE-001-862, part 2b): what the census reads in
+// 2204 and what it says a correction would move are the same figure.
 // ============================================================
 
-const SIX_CLOSES = '1983.5616';
-const SEVEN_CLOSES = '2323.2877';
+const SIX_CLOSES = '1983.5600';
+const SEVEN_CLOSES = '2323.2900';
 
 interface Company {
   f: Fixture;
@@ -179,13 +182,13 @@ afterAll(async () => {
 
 describe('two runs booked whole to wages while 2204 held the premium', () => {
   it('names each with its month and what a correction would move, the second only for what the first leaves', async () => {
-    // July: 1,500.00 paid, nothing debited, and 2204 holds 1,983.5616.
+    // July: 1,500.00 paid, nothing debited, and 2204 holds 1,983.56.
     expect(await held(past)).toBe(SIX_CLOSES);
     july = await bookedAsBeforeTheRule(past, '07', 1500);
     expect(await held(past)).toBe(SIX_CLOSES);
     // The close of July accrues the month whole: what the run paid was not over a provision that held it.
     await closeMonths(past, 7, 7);
-    // August: 1,000.00 paid, nothing debited. 2204 holds 2,323.2877 at the end of both months.
+    // August: 1,000.00 paid, nothing debited. 2204 holds 2,323.29 at the end of both months.
     august = await bookedAsBeforeTheRule(past, '08', 1000);
 
     const result = await census(past);
@@ -193,7 +196,7 @@ describe('two runs booked whole to wages while 2204 held the premium', () => {
       [july.entryId, july.runId, '2026-07-15'],
       [august.entryId, august.runId, '2026-08-15'],
     ]);
-    // July takes its 1,500.00; August finds 2,323.2877 − 1,500.00 = 823.2877, 823.29 in cents.
+    // July takes its 1,500.00; August finds 2,323.29 − 1,500.00 = 823.29.
     expect(await named(past)).toEqual([
       '2026-07 prima_vacacional 2204 paid 1500.00 debited 0.00 expensed while held 1500.00',
       '2026-08 prima_vacacional 2204 paid 1000.00 debited 0.00 expensed while held 823.29',
@@ -213,13 +216,13 @@ describe('two runs booked whole to wages while 2204 held the premium', () => {
   it('a later run that consumed 2,000.00 leaves 323.29 to correct, on the oldest entry', async () => {
     const run = await runOfThe15th(past, '09', 2000);
     await postPayRunEntry(run, past.f.userId, past.f.tenantId, past.f.entityId);
-    // 2,323.2877 − 2,000.00 = 323.2877 held today. The September run debited
+    // 2,323.29 − 2,000.00 = 323.29 held today. The September run debited
     // what it paid, so the census does not name it.
     expect(await named(past)).toEqual([
       '2026-07 prima_vacacional 2204 paid 1500.00 debited 0.00 expensed while held 323.29',
     ]);
     expect((await census(past)).provisions).toEqual([
-      { benefit: 'prima_vacacional', account: '2204', heldNow: '323.2877', expensedWhileHeld: '323.29' },
+      { benefit: 'prima_vacacional', account: '2204', heldNow: '323.2900', expensedWhileHeld: '323.29' },
     ]);
   }, 120_000);
 
@@ -232,10 +235,10 @@ describe('two runs booked whole to wages while 2204 held the premium', () => {
 });
 
 describe('an entity whose entries all follow the rule', () => {
-  it('a run that paid over its provision is not named: 2,500.00 against 1,983.5616 left nothing held', async () => {
+  it('a run that paid over its provision is not named: 2,500.00 against 1,983.56 left nothing held', async () => {
     const run = await runOfThe15th(clean, '07', 2500);
     const { entry } = await postPayRunEntry(run, clean.f.userId, clean.f.tenantId, clean.f.entityId);
-    // 1,983.56 to 2204 and 516.44 over it: 2204 holds 0.0016.
+    // 1,983.56 to 2204 and 516.44 over it: 2204 holds nothing.
     expect(entry.lines.filter((l) => l.account_id === clean.f.roles.provision_prima_vacacional).map((l) => l.debit_amount))
       .toEqual(['1983.56']);
     expect(await census(clean)).toEqual({ entityId: clean.f.entityId, findings: [], provisions: [] });
@@ -308,7 +311,7 @@ describe('the correcting draft of what the census names', () => {
       .toEqual({ key: 'payroll.benefit_correction.draft_pending', params: { draft: draftId } });
     expect((await refused(planBenefitCorrection(scope()))).messageKey?.key).toBe('payroll.benefit_correction.draft_pending');
     expect(await drafts()).toHaveLength(1);
-    // Nothing is posted by the system: the ledger still holds the 2,323.2877.
+    // Nothing is posted by the system: the ledger still holds the 2,323.29.
     expect(await held(fix)).toBe(SEVEN_CLOSES);
   });
 
@@ -321,8 +324,8 @@ describe('the correcting draft of what the census names', () => {
       [entryId]
     );
     expect(entry.rows[0]).toEqual({ status: 'posted', debits: '2323.2900', credits: '2323.2900' });
-    // 2,323.2877 − 2,323.29: the provision gave what it held, to the nearest cent.
-    expect(await held(fix)).toBe('-0.0023');
+    // 2,323.29 − 2,323.29: a month accrues cents (MNE-001-862), so the provision gave all it held.
+    expect(await held(fix)).toBe('0.0000');
     expect((await census(fix)).findings).toEqual([]);
     expect((await refused(draftBenefitCorrection(scope(), { reason: 'a third time' }))).messageKey).toEqual({
       key: 'payroll.benefit_correction.nothing_left',
@@ -368,8 +371,9 @@ describe('the correcting draft of what the census names', () => {
 // firm accrues them day by day through that year: what was accrued more than
 // eighteen months ago should have been paid. Sixteen days at 1,000.00:
 //
-//   seven closes (212 days)   vacations 16,000 × 212/365 = 9,293.1507   premium 2,323.2877
-//   nine closes (273 days)    vacations 16,000 × 273/365 = 11,967.1233  premium 2,991.7808
+//   seven closes (212 days)   vacations 16,000 × 212/365 = 9,293.15   premium 2,323.29
+//   nine closes (273 days)    vacations 16,000 × 273/365 = 11,967.12  premium 2,991.78
+//   (each cumulative figure to the cent, MNE-001-862)
 // ============================================================
 describe('the notice of a vacation provision no pay run has consumed', () => {
   const scope = () => ({ tenantId: idle.f.tenantId, entityId: idle.f.entityId });
@@ -379,11 +383,11 @@ describe('the notice of a vacation provision no pay run has consumed', () => {
     expect(await unconsumedVacationProvisions(scope(), '2028-01-31')).toEqual([
       {
         benefit: 'vacaciones', account: '2203', termMonths: 18, accruedBy: '2026-07-31',
-        amount: '9293.1507', heldNow: '11967.1233', workersAccrued: 1, workersWithoutPay: 1,
+        amount: '9293.1500', heldNow: '11967.1200', workersAccrued: 1, workersWithoutPay: 1,
       },
       {
         benefit: 'prima_vacacional', account: '2204', termMonths: 18, accruedBy: '2026-07-31',
-        amount: '2323.2877', heldNow: '2991.7808', workersAccrued: 1, workersWithoutPay: 1,
+        amount: '2323.2900', heldNow: '2991.7800', workersAccrued: 1, workersWithoutPay: 1,
       },
     ]);
     // A notice: it reads, and writes nothing.
@@ -395,7 +399,7 @@ describe('the notice of a vacation provision no pay run has consumed', () => {
     expect(await unconsumedVacationProvisions(scope(), '2027-06-30')).toEqual([]);
   });
 
-  it('a run that pays vacation days and their premium consumes the oldest first: 4,293.1507 of vacations stay, the premium is clear', async () => {
+  it('a run that pays vacation days and their premium consumes the oldest first: 4,293.15 of vacations stay, the premium is clear', async () => {
     const periodId = uuidv4();
     await query(
       `INSERT INTO pay_periods (id, tenant_id, pay_schedule_id, period_start, period_end, pay_date, tax_year, status)
@@ -419,12 +423,12 @@ describe('the notice of a vacation provision no pay run has consumed', () => {
     await approvePayRun(runId, idle.f.userId, runScope);
     await postPayRunEntry(runId, idle.f.userId, idle.f.tenantId, idle.f.entityId);
 
-    // Vacations: 9,293.1507 accrued by July, 5,000.00 consumed since. Premium:
-    // 2,323.2877 accrued by July, 2,500.00 consumed since: nothing older is left.
+    // Vacations: 9,293.15 accrued by July, 5,000.00 consumed since. Premium:
+    // 2,323.29 accrued by July, 2,500.00 consumed since: nothing older is left.
     expect(await unconsumedVacationProvisions(scope(), '2028-01-31')).toEqual([
       {
         benefit: 'vacaciones', account: '2203', termMonths: 18, accruedBy: '2026-07-31',
-        amount: '4293.1507', heldNow: '6967.1233', workersAccrued: 1, workersWithoutPay: 0,
+        amount: '4293.1500', heldNow: '6967.1200', workersAccrued: 1, workersWithoutPay: 0,
       },
     ]);
   }, 120_000);

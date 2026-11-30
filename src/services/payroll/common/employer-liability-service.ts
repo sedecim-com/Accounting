@@ -545,7 +545,7 @@ async function acumular(
   // ONE STRETCH PER MONTH THE PERIOD TOUCHES (#231, owner decision
   // MNE-001-131). IMSS and INFONAVIT are split by the contribution days of
   // each month —the law fixes it, so it is not a panel key—, payslip by
-  // payslip, through the same `splitByContributionMonth` the SUA file reads.
+  // payslip, through the same `splitByContributionMonth` the quota sheet reads.
   // Before, the whole period went to the month of its `period_end`, and a
   // week from February 25th to March 3rd was March's in the books and no
   // month's in the file. A period inside one month is a single stretch, the
@@ -662,7 +662,7 @@ async function acumular(
     }
 
     // This run's payslips of this entity, each split by month on its own so
-    // that the rows add up to exactly what the SUA file declares.
+    // that the rows add up to exactly what the quota sheet carries.
     const payslips = await client.query<PayslipAmounts>(
       `SELECT p.imss_employer::text AS imss, p.infonavit_employer::text AS infonavit,
               $4::text AS period_start, $5::text AS period_end
@@ -697,7 +697,7 @@ async function acumular(
   //
   // The split writes into the months BEFORE the one holding `period_end`,
   // which the old whole-period rule never did. When such a month's IMSS or
-  // INFONAVIT is already deposited, or its SUA file already generated, this
+  // INFONAVIT is already deposited, or its quota sheet already generated, this
   // share arrives after the month was settled: in month-end mode the
   // deposited row is left intact and the share stays out of the books, and in
   // either mode a SUA already produced for that month is short by it. Neither
