@@ -3718,7 +3718,7 @@ registerGarnishmentCommand(program, { palette: c, shutdown, reportError });
 // MNE-001-066 (#306): the payroll roll at the terminal, over the same
 // employee service as the API.
 registerEmployeeCommand(program, { palette: c, shutdown, reportError });
-// MNE-001-070 (#306): the paycheck and the month's SUA file, over the same
+// MNE-001-070 (#306): the paycheck and the month's quota sheet, over the same
 // services as GET /paychecks/:id and POST /sua.
 registerPayslipCommand(program, { palette: c, shutdown, reportError });
 registerImssCommand(program, { palette: c, shutdown, reportError });

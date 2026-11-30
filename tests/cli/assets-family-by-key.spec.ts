@@ -440,19 +440,19 @@ describe('MNE-001-880 · asset edit speaks by key', () => {
     );
   });
 
-  it('the refusal of an asset with posted months names the reversal and the disposal to come, in both languages', () => {
+  it('the refusal of an asset with posted months names the reversal and asset dispose, in both languages', () => {
     const key = 'error.VALIDATION_ERROR.asset.edit_has_posted_months';
     expect(t(key, { asset: 'AF-2026-00007', months: 1, entries: 'DEP-0003', more: 0 }, 'en')).toBe(
       'AF-2026-00007 cannot be edited: it has depreciation posted in 1 month (DEP-0003), computed from the values ' +
         'you want to change. Reverse those entries first (mnemosine entry reverse <number> --reason "..."): a reversed ' +
-        'month is owed again, and the next run posts it from the corrected values. To take the asset out of the ' +
-        'register instead, `asset dispose` is coming. Nothing was changed.'
+        'month is owed again, and the next run posts it from the corrected values. To take the asset off the ' +
+        'books instead: mnemosine asset dispose. Nothing was changed.'
     );
     expect(t(key, { asset: 'AF-2026-00007', months: 8, entries: 'DEP-0003, DEP-0009', more: 6 }, 'es')).toBe(
       'AF-2026-00007 no se puede editar: tiene depreciación contabilizada en 8 meses (DEP-0003, DEP-0009 y 6 más), ' +
         'calculada con los valores que quieres cambiar. Reversa primero esas pólizas (mnemosine entry reverse <numero> ' +
         '--reason "..."): un mes reversado vuelve a deberse, y la siguiente corrida lo contabiliza con los valores ' +
-        'corregidos. Para sacar el activo del registro, `asset dispose` está por llegar. No se cambió nada.'
+        'corregidos. Para sacar el activo de los libros: mnemosine asset dispose. No se cambió nada.'
     );
   });
 

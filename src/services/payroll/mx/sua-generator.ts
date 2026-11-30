@@ -1,13 +1,39 @@
 import Decimal from 'decimal.js';
 import { query } from '../../../database/connection.js';
-import { SuaMismatchError, ValidationError, type ErrorMessageKey } from '../../../utils/errors.js';
+import { SuaMismatchError, ValidationError, textIn, type ErrorMessageKey } from '../../../utils/errors.js';
 import { splitByContributionMonth } from '../tax-engine/tax-tables.js';
 
 // ============================================================
-// SUA (Sistema Unico de Autodeterminacion — IMSS self-determination system) — IMSS monthly file
-// Fixed-width TXT layout. Reference: IMSS SUA manual.
-// One record per employee per period.
+// THE MONTH'S QUOTA RECONCILIATION SHEET (MNE-001-929, #92)
+//
+// A fixed-width text with one record of twelve fields per employee: who the
+// worker is, the SBC, the contribution days of the month and the four IMSS
+// and INFONAVIT quotas the approved paychecks add up to, checked against the
+// employer liability. It is NOT the import file of the SUA, the IMSS program
+// an employer settles the quotas with: the official import layout is not
+// versioned in this repository, and the SUA does not import this file. So the
+// file says so in its first line and in its name, and no text calls it the
+// SUA file. The module, the command path and the stored form type keep their
+// names until MNE-001-930 brings the official layout.
 // ============================================================
+
+/** What opens a line that is a note and not a worker's record: a record opens with the NSS. */
+export const SHEET_NOTE_MARK = '# ';
+
+/** The name the sheet is offered under: what it is, the entity and the month. */
+export function sheetFileName(entityId: string, year: number, month: number): string {
+  return `cotejo_cuotas_${entityId.slice(0, 8)}_${year}${String(month).padStart(2, '0')}.txt`;
+}
+
+/**
+ * The first line of the sheet: what the file is, and that the SUA does not
+ * import it. A delivered file keeps the language it is written in, Spanish,
+ * whoever exports it (MNE-001-830's rule), so no reader's language is read.
+ */
+export function sheetFirstLine(year: number, month: number): string {
+  const period = `${year}-${String(month).padStart(2, '0')}`;
+  return SHEET_NOTE_MARK + textIn({ key: 'payroll.sua.sheet.first_line', params: { period } }, 'es');
+}
 
 function pad(value: string | number, len: number, left = false, fill = ' '): string {
   const s = String(value);
@@ -22,11 +48,11 @@ function padN(n: number, len: number): string {
 /**
  * EL COTEJO CONTRA EL PASIVO YA APUNTADO, Y POR QUÉ NO SE CANCELA SOLO (#92).
  *
- * El archivo del SUA suma los recibos al vuelo. `employer_tax_liabilities`
- * lleva lo que el patrón APUNTÓ que debe, escrito por otro camino y en otro
- * momento —al aprobar la corrida, desde `acumularPasivoPatronal`—. Son dos
- * caminos independientes hacia la misma cifra, así que cotejarlos mide de
- * verdad; una ida y vuelta por el mismo código no mediría nada.
+ * The sheet adds up the paychecks on the fly. `employer_tax_liabilities`
+ * carries what the employer RECORDED as owed, written by another road and at
+ * another moment (when the run is approved, by `acumularPasivoPatronal`).
+ * They are two independent roads to the same figure, so checking one against
+ * the other measures something; a round trip through the same code would not.
  *
  * Both paths attribute a period that straddles two months the same way, by the
  * contribution days of each month (`splitByContributionMonth`, #231): before,
@@ -59,7 +85,7 @@ interface CheckedFinding {
 }
 
 /**
- * The blocking findings a refused SUA file carries in its `SuaMismatchError`
+ * The blocking findings a refused sheet carries in its `SuaMismatchError`
  * (a ValidationError: 422, exit 4) `details.findings`, by code and figure, so
  * a caller can render them its own way. The refusal is thrown at the call site
  * on purpose: the E4.1 floor criterion reads that the mismatch is thrown, not
@@ -79,7 +105,7 @@ export type SuaFilingData = Record<'hallazgos', HallazgoSua[]> & {
 };
 
 /**
- * Records the month's SUA file as ONE draft filing per (tenant, entity, year,
+ * Records the month's sheet as ONE draft filing per (tenant, entity, year,
  * month): a re-export refreshes the draft instead of piling up another row
  * (tax_form_filings has no unique key to lean on). The UPDATE is guarded by
  * status and scope and its rowCount decides whether to INSERT; a filing that
@@ -166,15 +192,15 @@ export async function generateSuaFile(
     // HISTORIA ENTERA del empleado, mientras los días —que salen de `pp`, el
     // que sí se anula— sí quedaban acotados al mes. Medido: dos años de
     // antigüedad en quincenal daban 3.500,00 de cuota patronal junto a 31 días
-    // cotizados, en el mismo renglón. Y ese archivo es el que el patrón carga
-    // en el SUA para pagarle al IMSS y al INFONAVIT.
+    // cotizados, en el mismo renglón.
+    // The sheet is what the employer checks the month's quotas with.
     //
     // El arreglo no es mover un `AND`: es que los filtros vivan donde filtran.
     // Los movimientos del mes se arman en una tabla derivada con JOINs
     // INTERNOS —ahí una condición que no se cumple sí elimina la fila— y el
     // empleado se le cuelga por fuera con `LEFT JOIN`, para que la plantilla
     // siga saliendo completa: quien no tuvo movimientos en el mes aparece en
-    // ceros, que es lo que el SUA espera, y no desaparece del archivo.
+    // ceros y no desaparece del archivo.
     //
     // A PERIOD THAT OVERLAPS THE MONTH ENTERS, NOT ONLY ONE INSIDE IT (#231).
     // A week straddling two months used to meet neither bound and was declared
@@ -252,8 +278,8 @@ export async function generateSuaFile(
   const employees = [...byEmployee.values()];
 
   for (const e of employees) {
-    // Simplified SUA layout (real SUA has ~150 fixed positions per record).
-    // This captures the critical positions for integration testing.
+    // Twelve fields, the sheet's own layout: it is not the official import
+    // layout of the SUA, which is not in this repository (MNE-001-930).
     const line =
       pad(e.nss, 11) +                                        // 1-11   NSS
       pad(e.rfc, 13) +                                        // 12-24  RFC
@@ -270,8 +296,8 @@ export async function generateSuaFile(
     records.push(line);
   }
 
-  const content = records.join('\r\n') + '\r\n';
-  const filename = `SUA_${entityId.slice(0, 8)}_${year}${String(month).padStart(2, '0')}.txt`;
+  const content = [sheetFirstLine(year, month), ...records].join('\r\n') + '\r\n';
+  const filename = sheetFileName(entityId, year, month);
 
   const totales = {
     imss_employer: employees.reduce((s, e) => s.plus(e.imss_employer_amount), new Decimal(0)),
@@ -285,7 +311,7 @@ export async function generateSuaFile(
   if (bloqueantes.length > 0) {
     // No se entrega, y NO se persiste la declaración: un `tax_form_filings` en
     // 'draft' con una cifra que no cuadra es exactamente el archivo que alguien
-    // acaba subiendo al SUA sin volver a mirarlo.
+    // acaba dando por bueno sin volver a mirarlo.
     throw new SuaMismatchError(
       bloqueantes.map((c) => c.text),
       { [SUA_MISMATCH_FINDINGS]: bloqueantes.map((c) => c.finding) }

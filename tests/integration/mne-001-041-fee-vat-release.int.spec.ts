@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { v4 as uuidv4 } from 'uuid';
+import Decimal from 'decimal.js';
 import { writeFileSync, mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -143,7 +144,7 @@ describe('MNE-001-041 · bank fee post releases the fee VAT', () => {
     expect(await balance(a.roles.iva_acreditable)).toBe('48.0000');
   });
 
-  it('frees, to the last decimal, the VAT of a fee posted before the release existed', async () => {
+  it('frees, to the cent, the VAT of a fee posted before the release existed, and leaves its fraction parked (MNE-001-862)', async () => {
     // A fee of 116.1234 posted the old way: its VAT parked in 1135, no release.
     const legacy = uuidv4();
     await query(
@@ -172,10 +173,41 @@ describe('MNE-001-041 · bank fee post releases the fee VAT', () => {
       userId: a.userId,
     });
     expect(r.contabilizadas).toEqual([]);
-    expect(r.releases.map((v) => [v.transactionId, v.iva])).toEqual([[legacy, '16.0170']]);
-    expect(await balance(a.roles.iva_pendiente_acreditar)).toBe('0.0000');
-    expect(await balance(a.roles.iva_acreditable)).toBe('64.0170');
+    // 16.0170 parked: 16.01 leaves, cut down to the cent, and 0.0070 stays for MNE-001-863. 48.00 + 16.01 = 64.01.
+    expect(r.releases.map((v) => [v.transactionId, v.iva])).toEqual([[legacy, '16.0100']]);
+    expect(await balance(a.roles.iva_pendiente_acreditar)).toBe('0.0070');
+    expect(await balance(a.roles.iva_acreditable)).toBe('64.0100');
+
+    // What is left is less than a cent: running the month again posts nothing for it.
+    const again = await contabilizarComisiones(a.entityId, account, {
+      periodo: '2026-03',
+      iva: { modo: 'tasa', tasa: '0.16' },
+      userId: a.userId,
+    });
+    expect(again.releases).toEqual([]);
+    expect(await balance(a.roles.iva_pendiente_acreditar)).toBe('0.0070');
   });
+
+  it('a fee of 100.00 at 16 % posts 86.21 and 13.79, and all of its VAT leaves 1135 (MNE-001-862)', async () => {
+    // 100.00 / 1.16 = 86.2068… → 86.21, and the VAT is the rest: 13.79 (it was 86.2069 + 13.7931)
+    const fee = uuidv4();
+    await query(
+      `INSERT INTO bank_transactions (id, bank_account_id, transaction_date, amount, description, transaction_type)
+       VALUES ($1, $2, '2026-03-22', -100, 'COMISION ANUALIDAD', 'fee')`,
+      [fee, account]
+    );
+    const before = await balance(a.roles.iva_acreditable);
+    const r = await contabilizarComisiones(a.entityId, account, {
+      periodo: '2026-03',
+      iva: { modo: 'tasa', tasa: '0.16' },
+      userId: a.userId,
+    });
+    expect(r.contabilizadas.map((c) => [c.total, c.base, c.iva])).toEqual([['100.0000', '86.2100', '13.7900']]);
+    expect(r.releases.map((v) => [v.transactionId, v.iva])).toEqual([[fee, '13.7900']]);
+    expect(await balance(a.roles.iva_pendiente_acreditar)).toBe('0.0070');
+    expect(new Decimal(await balance(a.roles.iva_acreditable)).minus(before).toFixed(4)).toBe('13.7900');
+  });
+
 
   it('does not credit IVA for an entity that does not keep cash-basis VAT', async () => {
     const us = await crearInquilino('MNE-001-041 US', { pais: 'US', norma: 'us_gaap', moneda: 'MXN' });

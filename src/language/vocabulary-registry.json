@@ -1819,6 +1819,13 @@
     {
       "class": "account-role",
       "where": "account_roles.role",
+      "es": "perdida_baja_activo",
+      "en": "asset_disposal_loss",
+      "why": "6330 «Pérdida en Baja de Activo Fijo» (account-roles-seed.ts, MNE-001-879): the book value an asset leaves the books with when nothing is received for it, charged by the draft of `asset dispose`. Spanish-named like its siblings `perdida_cambiaria` and `utilidad_cambiaria`; `asset_disposal_loss` names the line of the income statement, not the act."
+    },
+    {
+      "class": "account-role",
+      "where": "account_roles.role",
       "es": "producto_financiero",
       "en": "interest_income",
       "why": "4310 «Productos Financieros» (account-roles-seed.ts:170 y ROLE_MAP :278): intereses ganados sobre saldos e inversiones. `interest_income` y no `bank_interest` a propósito: `ORIGEN_INTERES = 'bank_interest'` (treasury-posting.ts:76) nombra el MOVIMIENTO bancario que dispara el asiento —y `bank_interest` es además una columna de `reconciliation_sessions` (003:86)—, mientras este rol nombra la CUENTA DE INGRESO que lo recibe. Reusar el mismo nombre para las dos cosas haría creer que el rol es un tipo de movimiento; `interest_income` es además el término del contador para esa línea del estado de resultados."
@@ -6284,6 +6291,30 @@
       "en": null,
       "keptBecause": "identical-in-both",
       "why": "Born in English: the mirror is dated the day of the bill's entry, and a period that is not open follows cfdi_periodo_cerrado."
+    },
+    {
+      "class": "policy-key",
+      "where": "asset_disposal_month_depreciation",
+      "es": "asset_disposal_month_depreciation",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English (MNE-001-879): which months an asset is depreciated through before `asset dispose` takes it off the books."
+    },
+    {
+      "class": "policy-value",
+      "where": "asset_disposal_month_depreciation/through_previous_month",
+      "es": "through_previous_month",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English: depreciated through the month before the disposal, the mirror of a whole first month."
+    },
+    {
+      "class": "policy-value",
+      "where": "asset_disposal_month_depreciation/through_disposal_month",
+      "es": "through_disposal_month",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English: the month of the disposal is posted first and cancelled with the rest."
     },
     {
       "class": "policy-key",

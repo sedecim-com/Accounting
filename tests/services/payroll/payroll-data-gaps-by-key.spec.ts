@@ -116,8 +116,8 @@ const CASES: readonly Case[] = [
 ];
 
 const caseOf = (key: TranslationKey): Case => CASES.find((c) => c[0] === key)!;
-const SUA_FRAME_ES = 'El archivo del SUA no cuadra con el pasivo patronal ya apuntado, así que no se entrega: ';
-const SUA_FRAME_EN = 'The SUA file does not match the employer liability already recorded, so it is not delivered: ';
+const SUA_FRAME_ES = 'La cédula de cotejo de cuotas no cuadra con el pasivo patronal ya apuntado, así que no se entrega: ';
+const SUA_FRAME_EN = 'The quota reconciliation sheet does not match the employer liability already recorded, so it is not delivered: ';
 
 let logged: MockInstance;
 beforeEach(() => {

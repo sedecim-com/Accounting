@@ -328,7 +328,7 @@ export interface MonthShare {
  * The law fixes this, so it is not a panel key: IMSS contributions are caused
  * by elapsed months (LSS art. 39) and INFONAVIT rides on the same contribution
  * days, so a week from February 25th to March 3rd is four days of February and
- * three of March. The SUA file and the employer liability BOTH attribute
+ * three of March. The quota sheet and the employer liability BOTH attribute
  * through this one function: two readers with two rules is how that week ended
  * up declared in no month while the books carried it in March.
  *
