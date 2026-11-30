@@ -14,15 +14,16 @@ export interface PaidDocument {
  * to `receiverRfc` (default: the test entity). Shared by the REP linkage specs.
  * `alsoPays` adds a second related document to the same payment node, also
  * paid in full; the node's Monto is then the sum of both. `form` is the node's
- * FormaDePagoP (default 03); `secondNode` adds another payment node that
- * pays its own document in full under its own form.
+ * FormaDePagoP (default 03); `payerAccount` and `beneficiaryAccount` are its
+ * CtaOrdenante and CtaBeneficiario; `secondNode` adds another payment node
+ * that pays its own document in full under its own form.
  */
 export function repXml(
   doc: PaidDocument,
   repUuid: string,
   o: {
     issuerRfc?: string; issuerName?: string; receiverRfc?: string; date?: Date; alsoPays?: PaidDocument;
-    form?: string; secondNode?: { doc: PaidDocument; form: string };
+    form?: string; payerAccount?: string; beneficiaryAccount?: string; secondNode?: { doc: PaidDocument; form: string };
   } = {}
 ): string {
   const when = (o.date ?? fechaEnPeriodo()).toISOString().slice(0, 19);
@@ -33,10 +34,13 @@ export function repXml(
               TipoFactorDR="Tasa" TasaOCuotaDR="0.160000" ImporteDR="${d.iva.toFixed(2)}"/>
           </pago20:TrasladosDR></pago20:ImpuestosDR>
         </pago20:DoctoRelacionado>`).join('\n        ');
-  const node = (docs: PaidDocument[], form: string) => `<pago20:Pago FechaPago="${when}"
-        FormaDePagoP="${form}" MonedaP="MXN" Monto="${docs.reduce((s, d) => s + Number(d.total), 0).toFixed(2)}" NumOperacion="OP-9">
+  const node = (docs: PaidDocument[], form: string, accounts = '') => `<pago20:Pago FechaPago="${when}"
+        FormaDePagoP="${form}" MonedaP="MXN" Monto="${docs.reduce((s, d) => s + Number(d.total), 0).toFixed(2)}" NumOperacion="OP-9"${accounts}>
         ${related(docs)}
       </pago20:Pago>`;
+  const accounts =
+    (o.payerAccount ? ` CtaOrdenante="${o.payerAccount}"` : '') +
+    (o.beneficiaryAccount ? ` CtaBeneficiario="${o.beneficiaryAccount}"` : '');
   return `<?xml version="1.0" encoding="UTF-8"?>
 <cfdi:Comprobante xmlns:cfdi="http://www.sat.gob.mx/cfd/4"
   xmlns:pago20="http://www.sat.gob.mx/Pagos20" xmlns:tfd="http://www.sat.gob.mx/TimbreFiscalDigital"
@@ -51,7 +55,7 @@ export function repXml(
   </cfdi:Conceptos>
   <cfdi:Complemento>
     <pago20:Pagos Version="2.0">
-      ${node(o.alsoPays ? [doc, o.alsoPays] : [doc], o.form ?? '03')}${o.secondNode ? `
+      ${node(o.alsoPays ? [doc, o.alsoPays] : [doc], o.form ?? '03', accounts)}${o.secondNode ? `
       ${node([o.secondNode.doc], o.secondNode.form)}` : ''}
     </pago20:Pagos>
     <tfd:TimbreFiscalDigital Version="1.1" UUID="${repUuid}"

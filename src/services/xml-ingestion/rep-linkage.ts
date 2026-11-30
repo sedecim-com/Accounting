@@ -1,6 +1,7 @@
 import Decimal from 'decimal.js';
 import { query } from '../../database/connection.js';
 import { AppError, textIn, type ErrorMessageKey } from '../../utils/errors.js';
+import { decrypt } from '../../utils/encryption.js';
 import { getPolicy } from '../policy/policy-service.js';
 import { TERMINAL_INVOICE_STATUSES } from '../ar/invoice-service.js';
 import {
@@ -112,16 +113,48 @@ const CASH_FORM = '01';
 const reason = (key: ErrorMessageKey['key'], params: NonNullable<ErrorMessageKey['params']>): string =>
   textIn({ key, params }, 'es');
 
+/** An account identifier as it compares: its letters and digits, upper case. */
+const bare = (v: string | null | undefined): string => (v ?? '').replace(/[^0-9a-z]/gi, '').toUpperCase();
+
+interface OwnAccountRow {
+  id: string;
+  account_type: string;
+  clabe_encrypted: string | null;
+  account_number_encrypted: string | null;
+  iban: string | null;
+}
+
+/** What identifies an own account, bare. Decrypted to compare and never returned. */
+function identifiersOf(account: OwnAccountRow): string[] {
+  const found = [bare(account.iban)];
+  for (const sealed of [account.clabe_encrypted, account.account_number_encrypted]) {
+    if (!sealed) continue;
+    try {
+      found.push(bare(decrypt(sealed)));
+    } catch {
+      // A number that no longer decrypts identifies nothing: the node waits.
+    }
+  }
+  return found.filter((x) => x !== '');
+}
+
 /**
- * MNE-001-948 (#1079), part 1 · What the payment a node creates moves, or the
- * reason the node waits. LIVA arts. 1-B and 5 fr. III: the VAT follows the
+ * MNE-001-948 (#1079) · The own account the payment a node creates moves, or
+ * the reason the node waits. LIVA arts. 1-B and 5 fr. III: the VAT follows the
  * effective payment, and the payment's entry is what releases it, so a node
- * creates one only when its form moved money.
+ * creates one only when its form moved money and the account is known.
  *
  *   · a form off the allow-list, or none: waits;
  *   · 01: the entity's one active petty-cash account, or waits;
- *   · 02, 03, 04, 28: `null`, the `banco` role as before. Which own account
- *     moved when the entity has several is part 2.
+ *   · 02, 03, 04, 28: with at most one active account where bank money sits,
+ *     `null`, the `banco` role as before; with several, the one the receipt
+ *     names (CtaOrdenante when received, CtaBeneficiario when issued) by its
+ *     whole CLABE, number or IBAN, or waits. Never the last four digits: a
+ *     guess would move the wrong account.
+ *
+ * A credit card is a liability, not an account bank money leaves, so it does
+ * not count among them (paying a vendor by card still credits the bank: #1079,
+ * out of scope). One read of the entity's active accounts, by its index.
  */
 async function ownAccountOf(
   entityId: string,
@@ -139,16 +172,30 @@ async function ownAccountOf(
       }),
     };
   }
-  if (form !== CASH_FORM) return { method, bankAccountId: null };
-  const boxes = await query<{ id: string }>(
-    `SELECT id FROM bank_accounts WHERE entity_id = $1 AND is_active AND account_type = 'petty-cash'`,
+  const command = lado === 'ap' ? 'payment create --bank' : 'receipt record --bank';
+  const active = await query<OwnAccountRow>(
+    `SELECT id, account_type, clabe_encrypted, account_number_encrypted, iban
+       FROM bank_accounts WHERE entity_id = $1 AND is_active`,
     [entityId]
   );
-  if (boxes.rows.length === 1) return { method, bankAccountId: boxes.rows[0].id };
+  if (form === CASH_FORM) {
+    const boxes = active.rows.filter((a) => a.account_type === 'petty-cash');
+    return boxes.length === 1
+      ? { method, bankAccountId: boxes[0].id }
+      : { review: reason('error.CFDI_REQUIERE_DECISION.rep_cash_box', { count: boxes.length, command }) };
+  }
+  const banks = active.rows.filter((a) => a.account_type !== 'petty-cash' && a.account_type !== 'credit-card');
+  if (banks.length <= 1) return { method, bankAccountId: null };
+  const named = bare(lado === 'ap' ? pago.payerAccount : pago.payeeAccount);
+  const matches = named === '' ? [] : banks.filter((a) => identifiersOf(a).includes(named));
+  if (matches.length === 1) return { method, bankAccountId: matches[0].id };
   return {
-    review: reason('error.CFDI_REQUIERE_DECISION.rep_cash_box', {
-      count: boxes.rows.length,
-      command: lado === 'ap' ? 'payment create --bank' : 'receipt record --bank',
+    review: reason('error.CFDI_REQUIERE_DECISION.rep_own_account', {
+      count: banks.length,
+      field: lado === 'ap' ? 'CtaOrdenante' : 'CtaBeneficiario',
+      named: named === '' ? 'no' : 'yes',
+      last4: named.slice(-4),
+      command,
     }),
   };
 }
@@ -431,7 +478,7 @@ export async function ligarPagoREP(opts: {
     };
   }
 
-  // MNE-001-948: the form decides before anything is written.
+  // MNE-001-948: the form and the own account decide before anything is written.
   const own = await ownAccountOf(opts.entityId, lado, opts.pago);
   if ('review' in own) return { accion: 'revision', motivo: own.review, avisos };
 

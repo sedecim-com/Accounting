@@ -1,6 +1,6 @@
 /**
- * MNE-001-948 (#1079), part 1 · A payment receipt (REP) creates a payment only
- * when its form moved money.
+ * MNE-001-948 (#1079) · A payment receipt (REP) creates a payment only when
+ * its form moved money, and on the entity's own account that it names.
  *
  * LIVA arts. 1-B and 5 fr. III (corpus): the VAT follows the effective payment.
  * Until this task a REP with no payment on file created one against the
@@ -11,6 +11,7 @@
  * Figures by hand. Every document is subtotal + 16 %: 10,000.00 + 1,600.00 =
  * 11,600.00; 1,000.00 + 160.00 = 1,160.00; 5,000.00 + 800.00 = 5,800.00;
  * 3,000.00 + 480.00 = 3,480.00. The `banco` role of the fixture is 1111.
+ * Synthetic RFCs, CLABEs and account numbers.
  */
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { v4 as uuidv4 } from 'uuid';
@@ -21,13 +22,22 @@ import { repXml, type PaidDocument } from './helpers/rep-xml.js';
 import { drainAttestations } from '../../src/services/accounting/posting.js';
 import { approveBill } from '../../src/services/ap/bill-service.js';
 import { recordVendorPayment } from '../../src/services/payments/payment-service.js';
+import { digitoVerificadorClabe } from '../../src/services/banking/bank-account-service.js';
 import { ligarPagoREP, type ResultadoREP } from '../../src/services/xml-ingestion/rep-linkage.js';
 import { PreRegistrationService } from '../../src/services/xml-ingestion/pre-registration-service.js';
 import { reprocesarREPsAparcados } from '../../src/services/xml-ingestion/rep-pendientes.js';
+import type { PagoREP } from '../../src/services/xml-ingestion/cfdi-facts.js';
 import xmlIngestionRouter from '../../src/api/rest/routes/xml-ingestion.js';
+import { encrypt } from '../../src/utils/encryption.js';
 
 let f: Fixture;
+let A: string;
 const svc = new PreRegistrationService();
+const clabe = (first17: string) => `${first17}${digitoVerificadorClabe(first17)}`;
+const CLABE_A = clabe('01218000111122223');
+const CLABE_B = clabe('07218000999988887');
+const NOBODYS = clabe('01418000555566667');
+const NUMBER_A = '00111122223';
 
 type Doc = PaidDocument & { id: string };
 
@@ -62,32 +72,40 @@ async function document(side: 'bill' | 'invoice', subtotal: string, iva: string)
   return { id, cfdiUuid, total, iva: Number(iva) };
 }
 
-/** An own account of `type` on ledger account `gl` (created when the chart lacks it), born inactive. */
-async function ownAccount(name: string, gl: string, type: string): Promise<string> {
+/** An own account of `type` on ledger account `gl` (created when the chart lacks it), born inactive, with its sealed identifiers. */
+async function ownAccount(name: string, gl: string, type: string, ids: { clabe?: string; number?: string } = {}): Promise<string> {
   const id = uuidv4();
   if (!f.cuentas[gl]) {
     f.cuentas[gl] = uuidv4();
     await query(
       `INSERT INTO accounts (id, code, name, account_type, fs_category, entity_id, normal_balance, created_by)
-       VALUES ($1,$2,$3,'asset','current_assets',$4,'debit',$5)`, [f.cuentas[gl], gl, name, f.entityId, f.userId]);
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`,
+      [f.cuentas[gl], gl, name, ...(type === 'credit-card' ? ['liability', 'current_liabilities'] : ['asset', 'current_assets']),
+       f.entityId, type === 'credit-card' ? 'credit' : 'debit', f.userId]);
   }
   await query(
-    `INSERT INTO bank_accounts (id, entity_id, account_name, bank_name, gl_account_id, currency_code, account_type, is_active)
-     VALUES ($1,$2,$3,'Banco de prueba',$4,'MXN',$5,false)`, [id, f.entityId, name, f.cuentas[gl], type]);
+    `INSERT INTO bank_accounts (id, entity_id, account_name, bank_name, gl_account_id, currency_code, account_type,
+       clabe_encrypted, clabe_last4, account_number_encrypted, account_number_last4, is_active)
+     VALUES ($1,$2,$3,'Banco de prueba',$4,'MXN',$5,$6,$7,$8,$9,false)`,
+    [id, f.entityId, name, f.cuentas[gl], type, ids.clabe ? encrypt(ids.clabe) : null, ids.clabe?.slice(-4) ?? null,
+     ids.number ? encrypt(ids.number) : null, ids.number?.slice(-4) ?? null]);
   return id;
 }
 /** The entity's active accounts are exactly these. */
 const onlyActive = (...ids: string[]) =>
   query(`UPDATE bank_accounts SET is_active = (id = ANY($2::uuid[])) WHERE entity_id = $1`, [f.entityId, ids]);
 
-/** The payment node of a REP that pays `d` in full under `form`, straight to the linkage. */
-const link = (d: Doc, form: string | undefined, direction: 'recibido' | 'emitido' = 'recibido'): Promise<ResultadoREP> =>
+/** The payment node of a REP that pays `d` in full under `form`, straight to the linkage; `named` are the accounts it states. */
+const link = (
+  d: Doc, form: string | undefined, direction: 'recibido' | 'emitido' = 'recibido', named: Partial<PagoREP> = {}
+): Promise<ResultadoREP> =>
   ligarPagoREP({
     tenantId: f.tenantId, entityId: f.entityId, userId: f.userId, cfdiUuid: uuidv4(), direction, indice: 0,
     fechaCfdi: fechaEnPeriodo(), monedaFuncional: 'MXN',
     pago: {
       fechaPago: fechaEnPeriodo().toISOString(), formaDePagoP: form, monedaP: 'MXN', monto: Number(d.total),
       docsRelacionados: [{ uuid: d.cfdiUuid, impSaldoAnt: Number(d.total), impPagado: Number(d.total), impSaldoInsoluto: 0, monedaDR: 'MXN' }],
+      ...named,
     },
   });
 /** The REP of `d` as a file: uploaded, to be processed by the door under test. */
@@ -104,10 +122,10 @@ const written = async () => (await query<{ payments: string; receipts: string; e
   `SELECT (SELECT count(*) FROM vendor_payments WHERE entity_id = $1)::text AS payments,
           (SELECT count(*) FROM customer_payments WHERE entity_id = $1)::text AS receipts,
           (SELECT count(*) FROM journal_entries WHERE entity_id = $1)::text AS entries`, [f.entityId])).rows[0];
-/** The vendor payment a REP node created: its method, its own account and its entry, one `code debit credit` per line. */
-async function created(paymentId: string | undefined) {
+/** The payment a REP node created: its method, its own account and its entry, one `code debit credit` per line. */
+async function created(paymentId: string | undefined, table: 'vendor_payments' | 'customer_payments' = 'vendor_payments') {
   const p = (await query<{ payment_method: string; bank_account_id: string | null; journal_entry_id: string }>(
-    `SELECT payment_method, bank_account_id, journal_entry_id FROM vendor_payments WHERE id = $1 AND entity_id = $2`, [paymentId, f.entityId])).rows[0];
+    `SELECT payment_method, bank_account_id, journal_entry_id FROM ${table} WHERE id = $1 AND entity_id = $2`, [paymentId, f.entityId])).rows[0];
   const lines = await query<{ line: string }>(
     `SELECT a.code || ' ' || COALESCE(NULLIF(l.debit_amount, 0)::numeric(19,2)::text, '-') || ' ' ||
             COALESCE(NULLIF(l.credit_amount, 0)::numeric(19,2)::text, '-') AS line
@@ -207,7 +225,8 @@ describe('form 01 (efectivo) moves the cash box, when the entity has exactly one
   }, 90_000);
 
   it('with one, the entry credits its ledger account (1105) and not the bank, received and issued', async () => {
-    await onlyActive(box, await ownAccount('Operativa', '1111', 'checking'));
+    A = await ownAccount('Operativa A', '1111', 'checking', { clabe: CLABE_A, number: NUMBER_A });
+    await onlyActive(box, A);
     const bill = await document('bill', '1000.00', '160.00');
     const one = await link(bill, '01');
     expect(one.accion, one.motivo).toBe('creado');
@@ -224,7 +243,7 @@ describe('form 01 (efectivo) moves the cash box, when the entity has exactly one
   }, 90_000);
 });
 
-describe('a form that moves the bank (02, 03, 04, 28) creates the payment against the banco role, as before', () => {
+describe('a form that moves the bank (02, 03, 04, 28), with one active bank account, creates the payment against the banco role, as before', () => {
   it('form 03 by the inbox door: 5,800.00 out of 1111 and 800.00 of VAT released', async () => {
     const bill = await document('bill', '5000.00', '800.00');
     const { preReg } = await upload(bill, { form: '03' });
@@ -252,5 +271,76 @@ describe('a form that moves the bank (02, 03, 04, 28) creates the payment agains
       `SELECT payment_amount::numeric(19,2)::text AS amount, cfdi_pago_indice AS node FROM vendor_payments WHERE entity_id = $1 AND cfdi_uuid = $2`,
       [f.entityId, rep]);
     expect(payments.rows).toEqual([{ amount: '5800.00', node: 0 }]);
+  }, 90_000);
+});
+
+describe('with several active bank accounts, the payment takes the own account the REP names', () => {
+  const ON_A = ['1111 - 5800.00', '1130 800.00 -', '1135 - 800.00', '2110 5800.00 -'];
+  let B: string;
+  let box: string;
+
+  it('a credit card is not a bank account for a REP: with one account and a card, the banco role stands', async () => {
+    box = (await query<{ id: string }>(`SELECT id FROM bank_accounts WHERE entity_id = $1 AND is_active AND account_type = 'petty-cash'`, [f.entityId])).rows[0].id;
+    B = await ownAccount('Operativa B', '1113', 'checking', { clabe: CLABE_B });
+    await onlyActive(A, box, await ownAccount('Tarjeta corporativa', '2190', 'credit-card', { number: '4000123412341234' }));
+    const bill = await document('bill', '5000.00', '800.00');
+    const r = await link(bill, '03');
+    expect(r.accion, r.motivo).toBe('creado');
+    expect(await created(r.paymentId)).toEqual({ method: 'spei', account: null, lines: ON_A });
+  }, 90_000);
+
+  it('CtaOrdenante names B by its CLABE: 5,800.00 out of 1113; names A by its number, separators aside: out of 1111', async () => {
+    await onlyActive(A, B, box);
+    const bill = await document('bill', '5000.00', '800.00');
+    const { preReg } = await upload(bill, { form: '03', payerAccount: CLABE_B });
+    const r = await svc.processToAccounting(preReg, f.userId);
+    expect(await created(r.paymentId)).toEqual({
+      method: 'spei', account: B, lines: ['1113 - 5800.00', '1130 800.00 -', '1135 - 800.00', '2110 5800.00 -'],
+    });
+
+    const second = await document('bill', '5000.00', '800.00');
+    const byNumber = await link(second, '03', 'recibido', { payerAccount: ' 0011-1122223 ' });
+    expect(await created(byNumber.paymentId)).toEqual({ method: 'spei', account: A, lines: ON_A });
+  }, 90_000);
+
+  it('with no own account named, or one of nobody, it waits and names `payment create --bank`; that payment by hand is then linked', async () => {
+    const bill = await document('bill', '5000.00', '800.00');
+    const before = await written();
+    const { preReg, rep } = await upload(bill, { form: '03', payerAccount: NOBODYS });
+    await expect(svc.processToAccounting(preReg, f.userId)).rejects.toMatchObject({ code: 'CFDI_REQUIERE_DECISION' });
+    const reason = (await parked(preReg)).error_message;
+    expect(reason).toContain('2 cuentas bancarias activas');
+    expect(reason).toContain('payment create --bank');
+    expect(reason).toContain(`••••${NOBODYS.slice(-4)}`);
+    expect(reason).not.toContain(NOBODYS);
+    const unnamed = await link(bill, '03');
+    expect(unnamed.accion, unnamed.motivo).toBe('revision');
+    expect(unnamed.motivo).toContain('no nombra ninguna en CtaOrdenante');
+    expect(await written()).toEqual(before);
+
+    const byHand = await recordVendorPayment({
+      entityId: f.entityId, paymentAmount: bill.total, paymentDate: fechaEnPeriodo(), paymentMethod: 'spei', bankAccountId: B,
+      applications: [{ documentId: bill.id, amountApplied: bill.total }],
+    }, f.userId);
+    const after = await written();
+    // Two receipts with a form-17 node stay parked; this one is linked and nothing more is posted.
+    expect(await reprocesarREPsAparcados(f.entityId, f.userId, { service: svc })).toMatchObject({ ligados: 1, siguen_aparcados: 2 });
+    expect((await query<{ id: string }>(`SELECT id FROM vendor_payments WHERE entity_id = $1 AND cfdi_uuid = $2`, [f.entityId, rep])).rows)
+      .toEqual([{ id: byHand.paymentId }]);
+    expect(await written()).toEqual(after);
+  }, 90_000);
+
+  it('an issued REP moves the own account of CtaBeneficiario (3,480.00 into 1113), and without it names `receipt record --bank`', async () => {
+    const invoice = await document('invoice', '3000.00', '480.00');
+    const unnamed = await link(invoice, '03', 'emitido', { payerAccount: CLABE_B });
+    expect(unnamed.accion, unnamed.motivo).toBe('revision');
+    expect(unnamed.motivo).toContain('receipt record --bank');
+
+    const r = await link(invoice, '03', 'emitido', { payeeAccount: CLABE_B, payerAccount: CLABE_A });
+    expect(r.accion, r.motivo).toBe('creado');
+    const receipt = await created(r.paymentId, 'customer_payments');
+    expect(receipt).toMatchObject({ method: 'spei', account: B });
+    expect(receipt.lines).toContain('1113 3480.00 -');
+    expect(receipt.lines.some((l) => l.startsWith('1111 '))).toBe(false);
   }, 90_000);
 });
