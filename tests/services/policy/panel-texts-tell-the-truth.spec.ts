@@ -623,3 +623,32 @@ describe('received_cfdi_exchange_rate — the text names its reader, the default
     expect(norms(t('policy.received_cfdi_exchange_rate.rationale', {}, 'es'))).toEqual(['ADR-0006', 'NIF B-15']);
   });
 });
+
+// MNE-001-879 (#1069). Which months an asset is depreciated through before
+// `asset dispose` takes it off the books. The text names its reader and cites
+// NIF C-6 and IAS 16 only for what the corpus carries of them.
+describe('asset_disposal_month_depreciation — the text names its reader and cites what the corpus carries', () => {
+  const s = spec('asset_disposal_month_depreciation');
+
+  it('names asset-dispose.ts as its reader, which reads it once for each disposal; the default is the previous month', () => {
+    expect(s.impact).toMatch(/asset-dispose\.ts reads it once for each disposal/);
+    const [reader] = sourcesNamed('asset-dispose.ts').map((p) => fs.readFileSync(p, 'utf8'));
+    expect(reader).toMatch(/ASSET_DISPOSAL_MONTH_DEPRECIATION_KEY = 'asset_disposal_month_depreciation'/);
+    expect(reader.match(/ASSET_DISPOSAL_MONTH_DEPRECIATION_KEY, client\)/g)).toHaveLength(1);
+    expect(reader).toMatch(/key !== 'through_disposal_month'/);
+    expect(s.defaultValue).toBe('through_previous_month');
+    expect(s.options.map((o) => o.value)).toEqual(['through_previous_month', 'through_disposal_month']);
+  });
+
+  it('cites NIF C-6 and IAS 16 where the corpus carries them, the same in English and in Spanish', () => {
+    const registry = fs.readFileSync(path.join(ROOT, 'src/ai/docs/nif-registro.md'), 'utf8');
+    expect(registry).toMatch(/## C-6 — Propiedades, planta y equipo[\s\S]*sistemática sobre vida útil, desde que está disponible para\nuso/);
+    const ifrs = fs.readFileSync(path.join(ROOT, 'src/ai/docs/niif-activos.md'), 'utf8');
+    expect(ifrs).toContain('Resultado = contraprestación neta menos valor neto en libros, en resultados');
+    const norms = (text: string): string[] => [...new Set([...text.matchAll(/\b(NIF [A-E]-\d+|IAS \d+|ADR-\d+)\b/g)].map((m) => m[1]))].sort();
+    expect(s.defaultRationale).toBe(t('policy.asset_disposal_month_depreciation.rationale', {}, 'en'));
+    expect(s.impact).toBe(t('policy.asset_disposal_month_depreciation.impact', {}, 'en'));
+    expect(norms(s.defaultRationale)).toEqual(['ADR-0006', 'IAS 16', 'NIF C-6']);
+    expect(norms(t('policy.asset_disposal_month_depreciation.rationale', {}, 'es'))).toEqual(['ADR-0006', 'IAS 16', 'NIF C-6']);
+  });
+});

@@ -152,6 +152,8 @@ export const ES: Record<keyof typeof EN, string> = {
   // ---- MNE-001-862 · a hand entry is stated at the minor unit of the functional currency; see en.ts ----
   'error.VALIDATION_ERROR.entry_line_minor_unit':
     'Renglón {line}: "{amount}" es más fino que la unidad mínima de {currency} ({decimals} decimales). El mayor registra {currency} a su unidad mínima: escribe el importe con no más decimales que ésos.',
+  'error.DOCUMENT_FINER_THAN_MINOR_UNIT':
+    '{document} declara {amount}, más fino que la unidad mínima de {currency} ({decimals} decimales), en su impuesto o en su total. No se contabilizó nada: un documento se cobra o se paga a su unidad mínima, así que corrige sus importes y contabilízalo de nuevo.',
   // ---- end of MNE-001-862 ----
   // ---- MNE-001-480 part 1 · the refusals of src/services/payments; see en.ts ----
   'error.VALIDATION_ERROR.payment.destination_bank_both':
@@ -550,7 +552,7 @@ export const ES: Record<keyof typeof EN, string> = {
     'Hay {count} renglón(es) de cuotas patronales provisionados AL CIERRE DEL MES en los meses que toca esta corrida ({rows}), y esta corrida los está apuntando además POR CORRIDA porque `provision_cuotas_patronales` cambió a «por_corrida». Lo provisionado queda contado dos veces. El renglón mensual agrega varias corridas y este cierre no lo puede retirar sin llevarse el pasivo de las demás: resuélvelo a mano antes de declarar.',
   'payroll.finding.pasivo_mensual_y_por_corrida_a_la_vez.row': '{taxType} {amount} del mes que inicia el {monthStart}',
   'payroll.finding.share_in_already_settled_month':
-    'La corrida cruza el cambio de mes: {days} día(s) cotizados, del {start} al {end}, caen en el mes que inicia el {monthStart}, que ya tiene {settled, select, rows {{closedRows} renglón(es) de IMSS/INFONAVIT patronal ya depositados} sua {su archivo del SUA ya generado} other {{closedRows} renglón(es) de IMSS/INFONAVIT patronal ya depositados y su archivo del SUA ya generado}}. Esa parte de las cuotas llega después de cerrado el mes: el SUA ya generado la declara de menos y, si el renglón del mes ya se depositó, no se reescribe. Presenta la complementaria de ese mes.',
+    'La corrida cruza el cambio de mes: {days} día(s) cotizados, del {start} al {end}, caen en el mes que inicia el {monthStart}, que ya tiene {settled, select, rows {{closedRows} renglón(es) de IMSS/INFONAVIT patronal ya depositados} sua {su cédula de cotejo de cuotas ya generada} other {{closedRows} renglón(es) de IMSS/INFONAVIT patronal ya depositados y su cédula de cotejo de cuotas ya generada}}. Esa parte de las cuotas llega después de cerrado el mes: la cédula ya generada la cuenta de menos y, si el renglón del mes ya se depositó, no se reescribe. Presenta la complementaria de ese mes.',
   'payroll.finding.pasivo_reubicado_de_mes':
     '{count} renglón(es) de pasivo de esta corrida cambiaron de mes en este cierre y el apunte anterior se retiró: la respuesta de `isn_momento_de_causacion` mueve el ISN al mes del devengo o al del pago, y dejar los dos habría duplicado el impuesto. Revisa las fechas límite del mes que se vació y del que se llenó.',
   'payroll.finding.pasivo_ya_depositado_no_se_toca':
@@ -588,6 +590,10 @@ export const ES: Record<keyof typeof EN, string> = {
   'error.INFONAVIT_CREDIT_NEEDS_PERIOD':
     'Un crédito INFONAVIT en cuota fija necesita las fechas del periodo de pago: se paga por bimestre (Ley del INFONAVIT art. 35), y sin las fechas no se conocen los días de su bimestre.',
   // ---- end of MNE-001-925 ----
+  // ---- MNE-001-929 · the month's quota sheet says what it is; see en.ts ----
+  'payroll.sua.sheet.first_line':
+    'Cédula de cotejo de las cuotas del IMSS y del INFONAVIT de {period}: las cuotas de los recibos aprobados del mes, cotejadas contra el pasivo patronal. NO es el archivo de importación del SUA: el SUA no lo importa.',
+  // ---- end of MNE-001-929 ----
   // ---- MNE-001-726 · I9 by folder, part 3: the refusals of src/services/sat/diot; see en.ts ----
   'error.VALIDATION_ERROR.diot.entity_not_mexican':
     'La entidad {name} no es mexicana (país {country}). La DIOT es una obligación de la LIVA: no hay declaración informativa de operaciones con terceros que armar para una entidad que no causa IVA.',
@@ -706,7 +712,7 @@ export const ES: Record<keyof typeof EN, string> = {
   // ---- end of MNE-001-881 ----
   // ---- MNE-001-880 · asset edit; see en.ts ----
   'error.VALIDATION_ERROR.asset.edit_has_posted_months':
-    '{asset} no se puede editar: tiene depreciación contabilizada en {months, plural, one {# mes} other {# meses}} ({entries}{more, plural, =0 {} other { y # más}}), calculada con los valores que quieres cambiar. Reversa primero esas pólizas (mnemosine entry reverse <numero> --reason "..."): un mes reversado vuelve a deberse, y la siguiente corrida lo contabiliza con los valores corregidos. Para sacar el activo del registro, `asset dispose` está por llegar. No se cambió nada.',
+    '{asset} no se puede editar: tiene depreciación contabilizada en {months, plural, one {# mes} other {# meses}} ({entries}{more, plural, =0 {} other { y # más}}), calculada con los valores que quieres cambiar. Reversa primero esas pólizas (mnemosine entry reverse <numero> --reason "..."): un mes reversado vuelve a deberse, y la siguiente corrida lo contabiliza con los valores corregidos. Para sacar el activo de los libros: mnemosine asset dispose. No se cambió nada.',
   'error.VALIDATION_ERROR.asset.edit_not_in_register':
     '{asset} está en estado {status}: un activo que ya salió del registro no se edita. No se cambió nada.',
   'error.VALIDATION_ERROR.asset.edit_no_change':
@@ -756,13 +762,58 @@ export const ES: Record<keyof typeof EN, string> = {
     'el día en que deja de depreciarse (AAAA-MM-DD): no posterior a hoy ni anterior a su entrada en servicio; queda en la fila de auditoría',
   'help.asset.retire.option.undo': 'devuelve al uso un activo que este comando retiró; los meses que se saltó no se contabilizan',
   'help.asset.retire.footer':
-    'Los meses ya contabilizados se quedan: un retiro nunca los cambia ni los reversa. Para vender o desechar el activo con su utilidad o pérdida, `asset dispose` está por llegar.\n' +
+    'Los meses ya contabilizados se quedan: un retiro nunca los cambia ni los reversa. Para sacarlo de los libros, desechado o perdido, usa `asset dispose`; la venta con su precio todavía no se registra.\n' +
     '\nEjemplos:\n' +
     '  Un camión fuera de servicio desde el día 20; ver primero el efecto, sin escribir nada:\n' +
     '    mnemosine asset retire AF-2026-00007 --effective 2026-08-20 --reason "Motor desbielado; se conserva para refacciones" --dry-run\n' +
     '  De vuelta en servicio: la corrida lo toma otra vez, y los meses saltados se nombran, no se contabilizan:\n' +
     '    mnemosine asset retire AF-2026-00007 --undo --reason "Motor reconstruido"',
   // ---- end of MNE-001-880, part 2 ----
+  // ---- MNE-001-879, part 1 · asset dispose: an asset leaves the books with no proceeds, as a draft; see en.ts ----
+  'error.VALIDATION_ERROR.asset.dispose_already_disposed': '{asset} ya se dio de baja: está fuera de los libros. No se escribió nada.',
+  'error.VALIDATION_ERROR.asset.dispose_date_future':
+    '{asset} no se puede dar de baja el {date}: hoy es {today} en la zona horaria de la entidad. Corre este comando ese día. No se escribió nada.',
+  'error.VALIDATION_ERROR.asset.dispose_date_before_acquisition':
+    '{asset} no se puede dar de baja el {date}: se adquirió el {acquired}. No se escribió nada.',
+  'error.VALIDATION_ERROR.asset.dispose_months_after':
+    '{asset} está depreciado después del {through}, el último día que asset_disposal_month_depreciation permite antes de esta baja: {months}. Reversa primero esas pólizas (mnemosine entry reverse <número> --reason "..."), o fecha la baja después. No se escribió nada.',
+  'error.VALIDATION_ERROR.asset.dispose_month_unposted':
+    'asset_disposal_month_depreciation dice que el mes de la baja se deprecia primero, y {asset} no tiene depreciación de {month}. Contabilízala primero (mnemosine depreciation post --period <mes>) y luego dalo de baja el {date}. No se escribió nada.',
+  'error.VALIDATION_ERROR.asset.dispose_draft_open':
+    'Una baja de {asset} ya espera en mnemosine review (borrador {draft}): apruébala o recházala primero. No se escribió nada.',
+  'error.VALIDATION_ERROR.asset.dispose_no_loss_account':
+    'Ninguna cuenta tiene el rol {role}, a donde iría como pérdida el valor en libros de {asset}. Siémbralo con mnemosine account role seed. No se escribió nada.',
+  'error.RESOURCE_ALREADY_EXISTS.asset.dispose_draft_stale':
+    'La baja de {asset} ya no corresponde al activo: su depreciación acumulada ahora es {accumulated}, cambió su costo o su fecha, o ya se dio de baja. Rechaza este borrador y vuelve a correr asset dispose. No se contabilizó nada.',
+  'assets.asset.dispose.done':
+    'La baja de {asset} espera en mnemosine review (borrador {draft}): cancela {cost} de costo y {accumulated} de depreciación acumulada, depreciado hasta el {through}, y lleva {book_value} a pérdida. No se contabiliza nada, y el activo se sigue depreciando, hasta que una persona la apruebe.',
+  'assets.asset.dispose.unposted':
+    '{count, plural, one {# mes de su vida no tiene} other {# meses de su vida no tienen}} depreciación antes de la baja: {months}. La pérdida {count, plural, one {lo} other {los}} absorbe; contabilíza{count, plural, one {lo} other {los}} primero y vuelve a dar de baja si debe{count, plural, one {} other {n}} ser depreciación.',
+  'help.asset.dispose.description':
+    'Da de baja un activo sin recibir nada por él (desecho, donación, pérdida): deja en mnemosine review un borrador que cancela su costo y su depreciación acumulada y lleva el resto a pérdida',
+  'help.asset.dispose.option.date': 'el día en que el activo salió (AAAA-MM-DD): no después de hoy, no antes de su adquisición; el borrador lleva esa fecha',
+  'help.asset.dispose.footer':
+    'No se contabiliza nada: el borrador espera en mnemosine review, y cuando una persona lo aprueba el activo queda dado de baja y la corrida mensual deja de tomarlo. Qué meses se deprecian antes lo decide la clave del panel asset_disposal_month_depreciation. `asset retire` sólo saca un activo de uso y lo deja en los libros; un activo retirado se puede dar de baja aquí. La venta con su precio todavía no se registra.\n' +
+    '\nEjemplos:\n' +
+    '  Una camioneta perdida en un accidente; ve primero el borrador, sin escribir nada:\n' +
+    '    mnemosine asset dispose AF-2026-00007 --date 2026-07-20 --reason "Pérdida total en un accidente; sin seguro" --dry-run\n' +
+    '  Luego déjalo para revisión:\n' +
+    '    mnemosine asset dispose AF-2026-00007 --date 2026-07-20 --reason "Pérdida total en un accidente; sin seguro"',
+  'policy.asset_disposal_month_depreciation.question': 'Un activo se da de baja a mitad de un mes: ¿se deprecia antes ese mes?',
+  'policy.asset_disposal_month_depreciation.impact':
+    'Rige `asset dispose`; asset-dispose.ts la lee una vez por baja. El borrador cancela el costo y la depreciación acumulada de los renglones vivos, y lleva el resto a pérdida. Con "through_previous_month" el activo se deprecia hasta el mes anterior a la baja: un mes ya contabilizado en el mes de la baja o después se rechaza nombrando su póliza. Con "through_disposal_month" el mes de la baja se contabiliza primero (depreciation post), y la pérdida baja un mes de depreciación.',
+  'policy.asset_disposal_month_depreciation.rationale':
+    'La NIF C-6 deprecia un activo desde que está disponible para su uso, como la lleva el manual de registro de este sistema, y convencion_primer_mes "mes_completo" carga ese primer mes entero. Dejar fuera el mes en que el activo sale es el espejo de esa convención: ningún mes se deprecia dos veces y nada se deprecia más allá del día en que se tuvo el activo, la opción conservadora de ADR-0006. En los dos casos el resultado de la baja es lo recibido menos el valor en libros (IAS 16, como la lleva el manual de IFRS de este sistema); depreciar antes el mes de la baja también se acepta.',
+  'policy.asset_disposal_month_depreciation.why':
+    'Cuando un activo sale a mitad de un mes, algunos despachos cargan ese mes como depreciación antes de darlo de baja; otros se detienen en el mes anterior. Lo que llega a resultados es lo mismo; el reparto entre depreciación y pérdida no.',
+  'policy.asset_disposal_month_depreciation.what':
+    'Con "through_previous_month" cancelo lo depreciado hasta el mes anterior a la baja. Con "through_disposal_month" pido que ese mes se contabilice primero y también lo cancelo.',
+  'policy.asset_disposal_month_depreciation.if_skipped': 'Deprecio hasta el mes anterior a la baja.',
+  'policy.asset_disposal_month_depreciation.option.through_previous_month': 'Hasta el mes anterior a la baja, el espejo de un primer mes entero',
+  'policy.asset_disposal_month_depreciation.option.through_disposal_month': 'Hasta el mes de la baja, contabilizado antes',
+  'error.ASSET_DISPOSAL_NOT_REVERSIBLE':
+    'La póliza {entry} dio de baja el activo {asset}, y deshacer una baja todavía no está construido: reversarla o anularla devolvería el costo a los libros mientras el activo sigue dado de baja y la corrida mensual lo salta. No se escribió nada. Corrígela con una póliza propia y díselo al contador.',
+  // ---- end of MNE-001-879, part 1 ----
   // ---- MNE-001-417 · la puerta a mano de un CFDI emitido; see en.ts ----
   'error.ISSUED_CFDI_NOT_SUPPORTED':
     'El CFDI {uuid} no se contabiliza en CxC{reason, select, applies_advance {} other { a mano}}: {reason, select, received {la entidad lo recibió; contabilízalo con: mnemosine bill inbox run {detail}} document_type {es un {detail}, no una factura de venta} currency {está en {detail}, y este camino no convierte monedas} advance {es un anticipo de cliente, un pasivo y no una venta} applies_advance {aplica un anticipo (TipoRelacion 07)} other {su caso es {detail}, no una venta PUE o PPD}}. No se posteó nada.',
@@ -2368,7 +2419,7 @@ export const ES: Record<keyof typeof EN, string> = {
   'policy.imss_old_age_band_edge.question':
     'Cuando el SBC de un trabajador queda apenas arriba del límite superior de un tramo de la cuota patronal de cesantía en edad avanzada y vejez, ¿qué tramo paga?',
   'policy.imss_old_age_band_edge.impact':
-    'Decide la tasa de la cuota patronal de cesantía en edad avanzada y vejez de un SBC que cae entre dos tramos de la LSS art. 168 fr. II a), y con ella el recibo, la póliza de nómina, el pasivo patronal y el archivo del SUA. En marzo de 2026 un SBC de 352.00 (3.0006 UMA) paga 6.361 % con "above_upper_edge" (335.86 por quincena) y 6.026 % con "truncated_to_hundredths" (318.17); uno de 316.00 (1.003 salarios mínimos) paga 6.026 % (285.63) o 3.150 % (149.31).',
+    'Decide la tasa de la cuota patronal de cesantía en edad avanzada y vejez de un SBC que cae entre dos tramos de la LSS art. 168 fr. II a), y con ella el recibo, la póliza de nómina, el pasivo patronal y la cédula de cotejo de cuotas. En marzo de 2026 un SBC de 352.00 (3.0006 UMA) paga 6.361 % con "above_upper_edge" (335.86 por quincena) y 6.026 % con "truncated_to_hundredths" (318.17); uno de 316.00 (1.003 salarios mínimos) paga 6.026 % (285.63) o 3.150 % (149.31).',
   'policy.imss_old_age_band_edge.rationale':
     'La LSS art. 168 fr. II a) cobra todo SBC pero escribe sus tramos a dos decimales sin regla de redondeo; leer «1.51» como «más de 1.50» conserva cada límite superior como está escrito y nunca calcula menos de lo que la tabla puede exigir.',
   'policy.imss_old_age_band_edge.why':
@@ -2524,7 +2575,7 @@ export const ES: Record<keyof typeof EN, string> = {
   'policy.employer_contribution_accrual.why':
     'El IMSS y el INFONAVIT se pagan mensual y bimestralmente, no por corrida de nómina, así que hay una elección genuina entre empatar el costo y empatar el pago.',
   'policy.employer_contribution_accrual.what':
-    'Escribo un renglón de pasivo patronal por corrida de nómina o uno por mes según esto, y la conciliación del SUA lee el que hayas elegido.',
+    'Escribo un renglón de pasivo patronal por corrida de nómina o uno por mes según esto, y la cédula de cotejo de cuotas del mes lee el que hayas elegido.',
   'policy.employer_contribution_accrual.if_skipped':
     'Se devengan con cada corrida de nómina.',
   'policy.employer_contribution_accrual.option.por_corrida':
@@ -6548,12 +6599,13 @@ export const ES: Record<keyof typeof EN, string> = {
     'Muestra un recibo: los totales de bruto a neto y cada percepción, deducción e impuesto',
   'help.payslip.show.argument.id': 'id del recibo (de `payslip list --run`)',
   'help.payslip.show.option.redacted': 'oculta por completo RFC, CURP y NSS, para una pantalla compartida',
-  'help.imss.description': 'Obligaciones del patrón ante el IMSS: el archivo mensual del SUA',
-  'help.imss.sua.description': 'El archivo de importación al SUA de un mes',
+  'help.imss.description': 'Obligaciones del patrón ante el IMSS: la cédula mensual de cotejo de cuotas',
+  'help.imss.sua.description':
+    'La cédula de cotejo de las cuotas del IMSS y del INFONAVIT de un mes contra el pasivo patronal. No se importa al SUA',
   'help.imss.sua.export.description':
-    'Arma el archivo de importación al SUA de un mes con los recibos aprobados, cotejado contra el pasivo patronal',
-  'help.imss.sua.export.option.period': 'mes por exportar (AAAA-MM); el SUA es mensual',
-  'help.imss.sua.export.option.output': 'escribe el archivo del SUA en esta ruta (sin ella, el archivo sale por stdout)',
+    'Arma la cédula de cotejo de las cuotas del IMSS y del INFONAVIT de un mes con los recibos aprobados, cotejada contra el pasivo patronal. No se importa al SUA: su layout oficial de importación aún no está en este sistema',
+  'help.imss.sua.export.option.period': 'mes de la cédula (AAAA-MM); la cédula es mensual',
+  'help.imss.sua.export.option.output': 'escribe la cédula de cotejo en esta ruta (sin ella, el archivo sale por stdout)',
   'help.imss.sua.export.option.yes': 'sobrescribe el archivo de -o si ya existe',
   'help.imss.sua.export.option.dry_run': 'arma y coteja el archivo sin escribirlo ni registrar la declaración',
   // ==== MNE-001-092 · help by key, the close and control families (issue #314) ====
@@ -8930,15 +8982,16 @@ export const ES: Record<keyof typeof EN, string> = {
   'imss.sua.period_invalid': '--period "{period}": usa el mes como AAAA-MM, por ejemplo 2026-07.',
   'imss.sua.exists': '{path} ya existe y no se sobrescribe sin pedirlo: usa otra ruta, o --yes.',
   'imss.sua.tty':
-    'El archivo del SUA lleva el NSS, RFC y CURP de toda la plantilla y no se imprime en una terminal: nombra un archivo con -o, o redirige stdout.',
-  'imss.sua.mismatch': 'El archivo del SUA no cuadra con el pasivo patronal ya apuntado, así que no se entrega: {findings}',
+    'La cédula de cotejo de cuotas lleva el NSS, RFC y CURP de toda la plantilla y no se imprime en una terminal: nombra un archivo con -o, o redirige stdout.',
+  'imss.sua.mismatch':
+    'La cédula de cotejo de cuotas no cuadra con el pasivo patronal ya apuntado, así que no se entrega: {findings}',
   'imss.sua.finding.no_liability':
     'el archivo declara {file} de {concept} y no hay pasivo patronal apuntado en el mes contra el que cotejarlo: la cifra sale de un solo camino',
   'imss.sua.finding.mismatch': '{concept}: el archivo declara {file} y el pasivo apuntado dice {ledger}',
-  'imss.sua.dry_run': 'Simulación: el archivo del SUA de {count} empleado(s) se armó y se cotejó; no se escribió archivo ni se registró nada.',
+  'imss.sua.dry_run': 'Simulación: la cédula de cotejo de cuotas de {count} empleado(s) se armó y se cotejó; no se escribió archivo ni se registró nada.',
   'payslip.status_invalid': '--status {status}: usa uno de {states}.',
   'imss.sua.not_filed':
-    'Archivo del SUA de {count} empleado(s) armado y registrado como declaración en borrador. No se envió nada: cárgalo en el SUA y paga.',
+    'Cédula de cotejo de cuotas de {count} empleado(s) armada y registrada como declaración en borrador. No se envió nada, y este archivo no se importa al SUA: sirve para cotejar las cuotas del mes contra el pasivo patronal.',
   // --- e-accounting catalog|balance seal · sellar (EFIRMA-4, #442) --------
   'anexo24.seal.refused_by_policy':
     'No se sella: la política {policy} está en "{value}" y el sistema sólo sella con la e.firma ' +

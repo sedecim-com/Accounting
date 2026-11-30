@@ -1,0 +1,132 @@
+import type pg from 'pg';
+import Decimal from 'decimal.js';
+import { ConflictError, NotFoundError } from '../../utils/errors.js';
+import { registrarAuditoria } from '../audit/audit-log.js';
+import { LIVE_ROW } from './depreciation.js';
+
+// ============================================================
+// MNE-001-879 (#1069) · AN ASSET LEAVES THE REGISTER WHEN ITS DISPOSAL IS
+// APPROVED, NOT WHEN IT IS PROPOSED.
+//
+// `asset dispose` leaves a draft in `mnemosine review`; the asset stays as it
+// was. When a person approves that draft, `draft-service` posts its entry and
+// calls `closeDisposedAsset` in the same transaction, as it links a pay run's
+// entry (MNE-001-069). This module holds what both sides agree on, so the
+// draft service needs no import of the disposal service that imports it.
+// ============================================================
+
+/** What `ai_drafts.ai_model` says produced a disposal draft. The agent cannot set it. */
+export const ASSET_DISPOSAL_PRODUCER = 'mnemosine/asset-disposal';
+
+/** The reference that ties a disposal draft, and its entry, to its asset. */
+export function disposalReference(assetId: string): string {
+  return `asset-dispose:${assetId}`;
+}
+
+const REFERENCE_RE = /^asset-dispose:([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i;
+
+/** The asset a draft disposes of, or null. The producer AND the reference must say so. */
+export function assetOfDisposalDraft(draft: { ai_model: string; payload: { reference?: string } }): string | null {
+  if (draft.ai_model !== ASSET_DISPOSAL_PRODUCER) return null;
+  return REFERENCE_RE.exec(draft.payload.reference ?? '')?.[1] ?? null;
+}
+
+interface ApprovedDisposal {
+  assetId: string;
+  tenantId: string;
+  entityId: string;
+  userId: string;
+  entryNumber: string;
+  /** The day of the disposal: the entry date of the draft as it was proposed. */
+  proposedDate: string;
+  /** What is about to post. */
+  approved: { entry_date: string; lines: Array<{ account_code: string; debit?: number | null; credit?: number | null }> };
+}
+
+/**
+ * Leaves the asset `disposed` with its date, proceeds, method and loss.
+ *
+ * The draft is checked against the asset as it is NOW, under its lock: the
+ * cost leaves its account whole, and the accumulated depreciation cancelled
+ * is the sum of the live rows. A month posted after the draft was proposed
+ * makes it stale, and the approval rolls back: reject it and dispose again.
+ */
+export async function closeDisposedAsset(client: pg.PoolClient, d: ApprovedDisposal): Promise<void> {
+  const locked = await client.query<{
+    asset_number: string; status: string; cost: string; asset_code: string; accum_code: string; accumulated: string;
+  }>(
+    `SELECT fa.asset_number, fa.status, fa.acquisition_cost::text AS cost,
+            aa.code AS asset_code, ac.code AS accum_code,
+            (SELECT COALESCE(SUM(ds.depreciation_expense), 0)::text FROM depreciation_schedules ds
+              WHERE ds.asset_id = fa.id AND ${LIVE_ROW}) AS accumulated
+       FROM fixed_assets fa
+       JOIN accounts aa ON aa.id = fa.asset_account_id
+       JOIN accounts ac ON ac.id = fa.accumulated_depreciation_account_id
+      WHERE fa.id = $1 AND fa.entity_id = $2
+        FOR UPDATE OF fa`,
+    [d.assetId, d.entityId]
+  );
+  const asset = locked.rows[0];
+  if (!asset) throw new NotFoundError('Asset', d.assetId);
+
+  const sum = (code: string, side: 'debit' | 'credit') =>
+    d.approved.lines.filter((l) => l.account_code === code).reduce((s, l) => s.plus(l[side] ?? 0), new Decimal(0));
+  const accumulated = new Decimal(asset.accumulated);
+  if (
+    asset.status === 'disposed' ||
+    d.approved.entry_date !== d.proposedDate ||
+    !sum(asset.asset_code, 'credit').equals(asset.cost) ||
+    !sum(asset.accum_code, 'debit').equals(accumulated)
+  ) {
+    throw new ConflictError({
+      key: 'error.RESOURCE_ALREADY_EXISTS.asset.dispose_draft_stale',
+      params: { asset: asset.asset_number, accumulated: accumulated.toFixed(2) },
+    });
+  }
+
+  const loss = new Decimal(asset.cost).minus(accumulated).negated().toFixed(4);
+  const updated = await client.query(
+    `UPDATE fixed_assets
+        SET status = 'disposed', disposal_date = $4::date, disposal_amount = 0,
+            disposal_method = 'no_proceeds', gain_loss_amount = $5, updated_at = NOW()
+      WHERE id = $1 AND entity_id = $2 AND status = $3`,
+    [d.assetId, d.entityId, asset.status, d.proposedDate, loss]
+  );
+  if (updated.rowCount !== 1) throw new NotFoundError('Asset', asset.asset_number);
+  await registrarAuditoria(client, {
+    tenantId: d.tenantId,
+    legalEntityId: d.entityId,
+    userId: d.userId,
+    action: 'update',
+    entityType: 'fixed_assets',
+    entityId: d.assetId,
+    oldValues: { status: asset.status },
+    newValues: { status: 'disposed', disposal_date: d.proposedDate, disposal_amount: '0.0000', gain_loss_amount: loss },
+    reason: `asset dispose: entry ${d.entryNumber}`,
+  });
+}
+
+/**
+ * The asset an entry disposed of, when it is the entry of an approved
+ * disposal draft; null for any other entry. Read from the draft the entry's
+ * `source_id` names, by its producer and its STORED reference, never from a
+ * text of the entry.
+ *
+ * TODO(#1069): part 2 builds the undo of a disposal; until then reversing or
+ * voiding that entry is refused (posting.ts), or the asset would stay
+ * `disposed` while the ledger takes its cost back and the run skips it.
+ */
+export async function disposedAssetOfEntry(
+  client: pg.PoolClient,
+  entry: { id: string; entity_id: string; source_type?: string | null; source_id?: string | null }
+): Promise<string | null> {
+  if (entry.source_type !== 'ai_draft' || !entry.source_id) return null;
+  const r = await client.query<{ asset_number: string }>(
+    `SELECT fa.asset_number
+       FROM ai_drafts d
+       JOIN fixed_assets fa ON fa.entity_id = d.entity_id AND d.payload->>'reference' = 'asset-dispose:' || fa.id::text
+      WHERE d.id = $1::uuid AND d.entity_id = $2 AND d.ai_model = $3 AND d.journal_entry_id = $4`,
+    [entry.source_id, entry.entity_id, ASSET_DISPOSAL_PRODUCER, entry.id]
+  );
+  return r.rows[0]?.asset_number ?? null;
+}

@@ -46,6 +46,11 @@ export const VERBS: Readonly<Record<string, string>> = Object.freeze({
   'diff'       : 'comparar',
   'disable'    : 'desactivar',
   'dismiss'    : 'descartar',
+  // Deliberate amendment (2026-11-30, MNE-001-879 · #1069): `asset dispose`
+  // takes an asset off the books with an entry for its gain or loss. `retire`
+  // only takes it out of use and keeps it on the books; `void` and `cancel`
+  // end a document, and `delete` erases. The task's acceptance names the leaf.
+  'dispose'    : 'dar-de-baja',
   'download'   : 'descargar',
   'edit'       : 'editar',
   'enable'     : 'activar',
