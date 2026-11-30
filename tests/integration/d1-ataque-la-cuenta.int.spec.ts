@@ -127,9 +127,10 @@ describe('ATAQUE · los bordes del filtro SQL', () => {
     enterTenant(BAJA1.tenantId);
     // Alta 2021-03-10 (veterana), baja el 1 de MARZO de 2026: trabajó UN día.
     // Su año de servicio 5 (2025-03-10 → 2026-03-09) → art. 76: 20 días.
-    //   aguinaldo:  1000×15×60/365 − 1000×15×59/365 = 2465.7534 − 2424.6575 = 41.0959
-    //   vacaciones: 1000×20×357/365 − 1000×20×356/365 = 19561.6438 − 19506.8493 = 54.7945
-    //   prima:      1000×5×357/365 − 1000×5×356/365   =  4890.4110 −  4876.7123 = 13.6987
+    //   to the cent (MNE-001-862):
+    //   aguinaldo:  1000×15×60/365 − 1000×15×59/365 = 2465.75 − 2424.66 = 41.09
+    //   vacaciones: 1000×20×357/365 − 1000×20×356/365 = 19561.64 − 19506.85 = 54.79
+    //   prima:      1000×5×357/365 − 1000×5×356/365   =  4890.41 −  4876.71 = 13.70
     await alta(BAJA1, {
       hire: '2021-03-10',
       term: '2026-03-01',
@@ -140,10 +141,10 @@ describe('ATAQUE · los bordes del filtro SQL', () => {
     const r = await runMonthlyProvisions(BAJA1.entityId, BAJA1.periodos[3], BAJA1.userId);
     expect(r.errors).toEqual([]);
     expect(r.processed).toBe(1);
-    expect(r.aguinaldo).toBe('41.0959');
-    expect(r.vacaciones).toBe('54.7945');
-    expect(r.prima_vacacional).toBe('13.6987');
-    expect(await saldoAcreedor(BAJA1.entityId, BAJA1.roles.provision_aguinaldo)).toBe('41.0959');
+    expect(r.aguinaldo).toBe('41.0900');
+    expect(r.vacaciones).toBe('54.7900');
+    expect(r.prima_vacacional).toBe('13.7000');
+    expect(await saldoAcreedor(BAJA1.entityId, BAJA1.roles.provision_aguinaldo)).toBe('41.0900');
     const c = await query<{ days_accrued: number }>(
       `SELECT days_accrued FROM benefit_provision_schedules WHERE entity_id=$1 AND fiscal_period_id=$2`,
       [BAJA1.entityId, BAJA1.periodos[3]]
@@ -154,16 +155,16 @@ describe('ATAQUE · los bordes del filtro SQL', () => {
   it('el alta del ÚLTIMO día del periodo devenga ese día — no cero', async () => {
     enterTenant(ALTAULT.tenantId);
     // Alta 2026-03-31: un solo día, año de servicio 1 (12 días de vacaciones).
-    //   aguinaldo:  500×15×1/365 = 20.5479
-    //   vacaciones: 500×12×1/365 = 16.4384
-    //   prima:      500× 3×1/365 =  4.1096
+    //   aguinaldo:  500×15×1/365 = 20.5479 → 20.55
+    //   vacaciones: 500×12×1/365 = 16.4384 → 16.44
+    //   prima:      500× 3×1/365 =  4.1096 →  4.11
     await alta(ALTAULT, { hire: '2026-03-31', annual: '182500.00', numero: 'U1' });
     const r = await runMonthlyProvisions(ALTAULT.entityId, ALTAULT.periodos[3], ALTAULT.userId);
     expect(r.errors).toEqual([]);
     expect(r.processed).toBe(1);
-    expect(r.aguinaldo).toBe('20.5479');
-    expect(r.vacaciones).toBe('16.4384');
-    expect(r.prima_vacacional).toBe('4.1096');
+    expect(r.aguinaldo).toBe('20.5500');
+    expect(r.vacaciones).toBe('16.4400');
+    expect(r.prima_vacacional).toBe('4.1100');
   });
 
   it('un trabajador de nómina EXTRANJERA en la misma entidad no devenga aguinaldo', async () => {
@@ -205,8 +206,8 @@ describe('ATAQUE · la base salarial INTEGRADA de punta a punta', () => {
     );
     expect(meta.rows[0].calculation_metadata.tramos[0].base_diaria).toBe('1200.0000');
     // Junio de 2026, 30 días, año de servicio 6:
-    //   aguinaldo: 1200×15×181/365 − 1200×15×151/365 = 8926.0274 − 7446.5753 = 1479.4521
-    expect(r.aguinaldo).toBe('1479.4521');
+    //   aguinaldo: 1200×15×181/365 − 1200×15×151/365 = 8926.03 − 7446.58 = 1479.45
+    expect(r.aguinaldo).toBe('1479.4500');
   });
 });
 
@@ -228,10 +229,10 @@ describe('ATAQUE · la convención `aniversario` contra el mayor', () => {
     // ── FEBRERO: un mes sin aniversario. Vacaciones y prima en CERO, y el
     //    asiento no puede llevar líneas de importe cero (los CHECK de
     //    journal_entry_lines exigen importes estrictamente positivos).
-    //    aguinaldo: 1000×15×59/365 − 1000×15×31/365 = 2424.6575 − 1273.9726 = 1150.6849
+    //    aguinaldo: 1000×15×59/365 − 1000×15×31/365 = 2424.66 − 1273.97 = 1150.69
     const feb = await runMonthlyProvisions(ANIV.entityId, ANIV.periodos[2], ANIV.userId);
     expect(feb.errors).toEqual([]);
-    expect(feb.aguinaldo).toBe('1150.6849');
+    expect(feb.aguinaldo).toBe('1150.6900');
     expect(feb.vacaciones).toBe('0.0000');
     expect(feb.prima_vacacional).toBe('0.0000');
     const lineasFeb = await query<{ n: string }>(
@@ -243,10 +244,10 @@ describe('ATAQUE · la convención `aniversario` contra el mayor', () => {
     // ── MARZO: el año de servicio 5 se cumple el 9. Se reconoce ENTERO:
     //    vacaciones 1000×20 = 20 000.0000 y prima 1000×5 = 5 000.0000.
     //    El tramo del año 6 (del 10 al 31) aún no cumple: cero.
-    //    aguinaldo: 1000×15×90/365 − 1000×15×59/365 = 3698.6301 − 2424.6575 = 1273.9726
+    //    aguinaldo: 1000×15×90/365 − 1000×15×59/365 = 3698.63 − 2424.66 = 1273.97
     const mar = await runMonthlyProvisions(ANIV.entityId, ANIV.periodos[3], ANIV.userId);
     expect(mar.errors).toEqual([]);
-    expect(mar.aguinaldo).toBe('1273.9726');
+    expect(mar.aguinaldo).toBe('1273.9700');
     expect(mar.vacaciones).toBe('20000.0000');
     expect(mar.prima_vacacional).toBe('5000.0000');
     const lineasMar = await query<{ n: string }>(
@@ -256,7 +257,7 @@ describe('ATAQUE · la convención `aniversario` contra el mayor', () => {
     expect(lineasMar.rows[0].n).toBe('4');
 
     // EL SALDO ACUMULADO EN EL MAYOR, que es el juez.
-    expect(await saldoAcreedor(ANIV.entityId, ANIV.roles.provision_aguinaldo)).toBe('2424.6575');
+    expect(await saldoAcreedor(ANIV.entityId, ANIV.roles.provision_aguinaldo)).toBe('2424.6600');
     expect(await saldoAcreedor(ANIV.entityId, ANIV.roles.provision_vacaciones)).toBe('20000.0000');
     expect(await saldoAcreedor(ANIV.entityId, ANIV.roles.provision_prima_vacacional)).toBe(
       '5000.0000'
