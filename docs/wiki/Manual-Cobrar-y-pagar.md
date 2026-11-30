@@ -360,6 +360,10 @@ La regla en una línea: **el REP sólo hace falta cuando el comprobante es PPD**
 
 Un REP **nunca escribe su propio asiento**, y esa decisión está tomada a propósito ([`rep-linkage.ts`](https://github.com/sedecim-com/Accounting/blob/main/src/services/xml-ingestion/rep-linkage.ts), líneas 11-34). Si lo hiciera y el pago también se capturó por la puerta de pagos, el banco quedaría abonado dos veces y el IVA se traspasaría dos veces; y lo segundo es peor porque el tope de lo aparcado absorbe el exceso sin avisar, así que la póliza cuadra y la declaración sale mal. Lo que hace el REP al llegar es **ligarse** al pago que documenta, y si ese pago no existe, crearlo por la puerta de pagos, que ya libera el IVA por su cuenta.
 
+Ese pago sólo se crea cuando **la forma de pago del complemento movió dinero**: `02`, `03`, `04` o `28` contra el banco, y `01` contra la caja, si la entidad tiene exactamente una cuenta `petty-cash` activa. Con cualquier otra forma (`17` compensación, `12` dación en pago, `15` condonación) o sin forma, el REP queda en `revision` con su motivo y sin póliza: no se movió dinero del banco, así que no hay pago efectivo que libere el IVA (LIVA arts. 1-B y 5 fr. III). Con forma `01` y ninguna caja, o varias, también espera: da de alta la caja (`bank account create --type petty-cash`) o registra el pago a mano en la suya con `payment create --bank` (un cobro, con `receipt record --bank`), con la fecha del pago, y corre `rep reconcile`, que lo liga sin contabilizar nada más.
+
+La compensación misma aún carece de documento propio en mnemosine: su REP espera.
+
 El resultado de esa ligadura es uno de cuatro: `ya_ligado`, `casado`, `creado` o `revision`. Los que caen en `revision` quedan aparcados, esperando una decisión humana, y se reintentan cuando cambia lo que les faltaba:
 
 ```bash

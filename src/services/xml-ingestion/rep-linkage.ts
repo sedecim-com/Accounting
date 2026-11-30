@@ -1,6 +1,6 @@
 import Decimal from 'decimal.js';
 import { query } from '../../database/connection.js';
-import { AppError } from '../../utils/errors.js';
+import { AppError, textIn, type ErrorMessageKey } from '../../utils/errors.js';
 import { getPolicy } from '../policy/policy-service.js';
 import { TERMINAL_INVOICE_STATUSES } from '../ar/invoice-service.js';
 import {
@@ -9,6 +9,7 @@ import {
   type AplicacionPago,
 } from '../payments/payment-service.js';
 import type { PagoREP } from './cfdi-facts.js';
+import { SAT_CATALOGS } from './sat-catalogs.js';
 
 // ============================================================
 // EL REP SE LIGA AL PAGO; NO POSTEA EFECTIVO POR SU CUENTA.
@@ -89,23 +90,67 @@ function fechaDelPago(pago: PagoREP, fechaCfdi: Date): Date {
 }
 
 /**
- * c_FormaPago del SAT → el vocabulario de `payment_method` de las tablas.
+ * c_FormaPago → the `payment_method` vocabulary of the tables, and the
+ * allow-list of MNE-001-948 (#1079): only these forms move money, so only
+ * these create a payment. 02, 03, 04 and 28 move the bank; 01 moves the cash
+ * box. Any other form (17 compensación, 12 dación, 15 condonación…) settles a
+ * document without money, and a node that states one, or none, waits for a
+ * person (`ownAccountOf`).
  *
- * Los dos extremos no admiten los mismos valores (AP no tiene debit_card), así
- * que el mapa tiene que existir de todas formas. Todo lo que no esté cae en
- * 'other': es un dato descriptivo, no decide un peso.
+ * The two sides do not admit the same values (AP has no debit_card).
  */
-const FORMA_PAGO: Record<string, { ap: string; ar: string }> = {
+const FORMA_PAGO: Partial<Record<string, { ap: string; ar: string }>> = {
   '01': { ap: 'cash', ar: 'cash' },
   '02': { ap: 'check', ar: 'check' },
   '03': { ap: 'spei', ar: 'spei' },
   '04': { ap: 'credit_card', ar: 'credit_card' },
   '28': { ap: 'other', ar: 'debit_card' },
 };
+const CASH_FORM = '01';
 
-function metodoDePago(forma: string | undefined, lado: 'ap' | 'ar'): string {
-  const m = forma ? FORMA_PAGO[forma] : undefined;
-  return m ? m[lado] : 'other';
+/** A review reason written by key, in the language the others are stored in. */
+const reason = (key: ErrorMessageKey['key'], params: NonNullable<ErrorMessageKey['params']>): string =>
+  textIn({ key, params }, 'es');
+
+/**
+ * MNE-001-948 (#1079), part 1 · What the payment a node creates moves, or the
+ * reason the node waits. LIVA arts. 1-B and 5 fr. III: the VAT follows the
+ * effective payment, and the payment's entry is what releases it, so a node
+ * creates one only when its form moved money.
+ *
+ *   · a form off the allow-list, or none: waits;
+ *   · 01: the entity's one active petty-cash account, or waits;
+ *   · 02, 03, 04, 28: `null`, the `banco` role as before. Which own account
+ *     moved when the entity has several is part 2.
+ */
+async function ownAccountOf(
+  entityId: string,
+  lado: 'ap' | 'ar',
+  pago: PagoREP
+): Promise<{ method: string; bankAccountId: string | null } | { review: string }> {
+  const form = pago.formaDePagoP ?? '';
+  const method = FORMA_PAGO[form]?.[lado];
+  if (!method) {
+    const name = (SAT_CATALOGS.FORMA_PAGO as Record<string, string | undefined>)[form];
+    return {
+      review: reason('error.CFDI_REQUIERE_DECISION.rep_form_moves_no_bank', {
+        stated: form === '' ? 'no' : 'yes',
+        form: name ? `${form} (${name})` : form,
+      }),
+    };
+  }
+  if (form !== CASH_FORM) return { method, bankAccountId: null };
+  const boxes = await query<{ id: string }>(
+    `SELECT id FROM bank_accounts WHERE entity_id = $1 AND is_active AND account_type = 'petty-cash'`,
+    [entityId]
+  );
+  if (boxes.rows.length === 1) return { method, bankAccountId: boxes.rows[0].id };
+  return {
+    review: reason('error.CFDI_REQUIERE_DECISION.rep_cash_box', {
+      count: boxes.rows.length,
+      command: lado === 'ap' ? 'payment create --bank' : 'receipt record --bank',
+    }),
+  };
 }
 
 /**
@@ -386,6 +431,10 @@ export async function ligarPagoREP(opts: {
     };
   }
 
+  // MNE-001-948: the form decides before anything is written.
+  const own = await ownAccountOf(opts.entityId, lado, opts.pago);
+  if ('review' in own) return { accion: 'revision', motivo: own.review, avisos };
+
   const aplicaciones: AplicacionPago[] = resueltos.map((r) => ({
     documentId: r.documentId,
     amountApplied: new Decimal(r.impPagado).toFixed(2),
@@ -409,7 +458,8 @@ export async function ligarPagoREP(opts: {
     counterpartyId: [...contrapartes][0],
     paymentAmount: total,
     paymentDate: fecha,
-    paymentMethod: metodoDePago(opts.pago.formaDePagoP, lado),
+    paymentMethod: own.method,
+    bankAccountId: own.bankAccountId,
     referenceNumber: opts.pago.numOperacion ?? null,
     memo: `REP ${opts.cfdiUuid}`,
     applications: aplicaciones,

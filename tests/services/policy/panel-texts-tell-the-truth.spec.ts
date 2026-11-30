@@ -471,3 +471,29 @@ describe('fx_conversion_cent_difference — the text names its reader and cites 
     expect(norms(t('policy.fx_conversion_cent_difference.rationale', {}, 'es'))).toEqual(['ADR-0006', 'NIF B-15']);
   });
 });
+
+// MNE-001-948 (#1079). Under `crear_pago` a REP creates a payment only when its
+// form moved money. No new key: the text of the existing one says so, and the
+// forms it names are the reader's allow-list.
+describe('rep_pago_no_registrado — the text names the forms that create a payment, and they are the reader\'s', () => {
+  const s = spec('rep_pago_no_registrado');
+  const reader = fs.readFileSync(path.join(ROOT, 'src/services/xml-ingestion/rep-linkage.ts'), 'utf8');
+
+  it('the forms of FORMA_PAGO are 01, 02, 03, 04 and 28, the ones the text names in both languages; 17 is in neither', () => {
+    const table = /const FORMA_PAGO[^=]*= \{([\s\S]*?)\n\};/.exec(reader);
+    expect([...(table?.[1] ?? '').matchAll(/'(\d\d)':/g)].map((m) => m[1])).toEqual(['01', '02', '03', '04', '28']);
+    const forms = (text: string): string[] => [...text.matchAll(/\b\d\d\b/g)].map((m) => m[0]).sort();
+    expect(s.whatIDo).toBe(t('policy.rep_payment_not_recorded.what', {}, 'en'));
+    expect(forms(s.whatIDo ?? '')).toEqual(['01', '02', '03', '04', '28']);
+    expect(forms(t('policy.rep_payment_not_recorded.what', {}, 'es'))).toEqual(['01', '02', '03', '04', '28']);
+  });
+
+  it('rep-linkage.ts reads the key once, and the form and the own account decide before the payment door is called', () => {
+    expect(reader.match(/getPolicy\(ctx, 'rep_pago_no_registrado'\)/g)).toHaveLength(1);
+    const [policy, own, door] = ["'rep_pago_no_registrado'", 'await ownAccountOf(', 'await recordVendorPayment('].map((x) => reader.indexOf(x));
+    expect(policy).toBeGreaterThan(0);
+    expect(own).toBeGreaterThan(policy);
+    expect(door).toBeGreaterThan(own);
+    expect(s.defaultValue).toBe('crear_pago');
+  });
+});

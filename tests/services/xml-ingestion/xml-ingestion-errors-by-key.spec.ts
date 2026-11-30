@@ -233,7 +233,7 @@ describe('the review reason of a REP is one language', () => {
     const r = await ligarPagoREP({
       tenantId: 'ten-1', entityId: 'ent-1', userId: 'usr-1', cfdiUuid: 'a1b2c3d4-0000-4000-8000-000000000002',
       direction: 'recibido', indice: 0, fechaCfdi: new Date('2026-08-10'), monedaFuncional: 'MXN',
-      pago: { monto: 116, docsRelacionados: [{ uuid: 'a1b2c3d4-0000-4000-8000-000000000003', impPagado: 116 }] } as never,
+      pago: { formaDePagoP: '03', monto: 116, docsRelacionados: [{ uuid: 'a1b2c3d4-0000-4000-8000-000000000003', impPagado: 116 }] } as never,
     });
 
     expect(r.accion).toBe('revision');
@@ -241,6 +241,45 @@ describe('the review reason of a REP is one language', () => {
       'El comprobante no se pudo registrar como pago: ' +
         'Un pago sin aplicar a ningún documento no libera saldo ni acredita IVA: indica a qué se aplica.'
     );
+  });
+
+  // MNE-001-948 (#1079), part 1: the two reasons a node that would create a payment waits for.
+  const NOTHING = 'No se creó pago ni póliza';
+  it.each<[string, Record<string, string>, Array<Record<string, string | null>>, TranslationKey, MessageParams, string, string]>([
+    ['a form that moved no bank', { formaDePagoP: '17' }, [],
+      'error.CFDI_REQUIERE_DECISION.rep_form_moves_no_bank', { stated: 'yes', form: '17 (Compensación)' },
+      'Este nodo de pago trae FormaDePagoP 17 (Compensación). Sólo las formas 02, 03, 04 y 28 crean un pago contra el banco, y la 01 ' +
+        'contra la caja: con cualquier otra no se movió dinero del banco, y un pago abonaría o cargaría el banco y liberaría un IVA que ' +
+        `ningún pago efectivo ampara (LIVA arts. 1-B y 5 fr. III). ${NOTHING}; el comprobante espera a una persona.`,
+      'This payment node states FormaDePagoP 17 (Compensación). Only forms 02, 03, 04 and 28 create a payment against the bank, and 01 ' +
+        'against the cash box: with any other no bank money moved, and a payment would credit or debit the bank and release VAT that no ' +
+        'effective payment supports (LIVA arts. 1-B and 5 fr. III). No payment and no entry were created; the receipt waits for a person.'],
+    ['cash with no cash box', { formaDePagoP: '01' }, [],
+      'error.CFDI_REQUIERE_DECISION.rep_cash_box', { count: 0, command: 'payment create --bank' },
+      'Este nodo de pago se pagó en efectivo (FormaDePagoP 01) y la entidad no tiene ninguna cuenta de caja (petty-cash) activa: un pago en ' +
+        `efectivo sólo se crea cuando hay exactamente una, para que mueva la caja y no el banco. ${NOTHING}. Da de alta la caja con ` +
+        '`mnemosine bank account create --type petty-cash` y corre `mnemosine rep reconcile`.',
+      'This payment node was paid in cash (FormaDePagoP 01) and the entity has no active petty-cash account: a cash payment is created ' +
+        'only when there is exactly one, so that it moves the cash box and not the bank. No payment and no entry were created. Register ' +
+        'the cash box with `mnemosine bank account create --type petty-cash` and run `mnemosine rep reconcile`.'],
+  ])('%s: the reason is Spanish under an English session, and its English is the catalogue source', async (_case, node, accounts, key, params, spanish, english) => {
+    setLanguage('en');
+    mockPolicy.mockImplementation(async (_ctx: unknown, key: string) => ({
+      value: ({ rep_tolerancia_importe: '0.01', rep_ventana_dias: '3', rep_pago_no_registrado: 'crear_pago' } as Record<string, string>)[key] ?? '',
+    }));
+    mockQuery.mockImplementation(async (sql: string) =>
+      /JOIN bills b/.test(sql)
+        ? { rows: [{ id: 'bill-1', vendor_id: 'vendor-1', currency_code: 'MXN', tax_amount: '16.00', total_amount: '116.00' }] }
+        : { rows: /FROM bank_accounts/.test(sql) ? accounts : [] }
+    );
+    const r = await ligarPagoREP({
+      tenantId: 'ten-1', entityId: 'ent-1', userId: 'usr-1', cfdiUuid: 'a1b2c3d4-0000-4000-8000-000000000004',
+      direction: 'recibido', indice: 0, fechaCfdi: new Date('2026-08-10'), monedaFuncional: 'MXN',
+      pago: { ...node, monto: 116, docsRelacionados: [{ uuid: 'a1b2c3d4-0000-4000-8000-000000000003', impPagado: 116 }] } as never,
+    });
+    expect(r).toMatchObject({ accion: 'revision', motivo: spanish });
+    expect(mockRecordVendorPayment).not.toHaveBeenCalled();
+    expect(t(key, params, 'en')).toBe(english);
   });
 });
 
