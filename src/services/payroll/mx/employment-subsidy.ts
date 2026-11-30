@@ -191,7 +191,12 @@ export interface OtherPaychecksInPeriod {
   isr: Decimal;
   /** The subsidy they caused: credited against their ISR plus delivered in cash. */
   subsidy: Decimal;
-  /** The worker's and the employer's IMSS quota they charged. */
+  /**
+   * The worker's and the employer's IMSS quota they charged. A worker's quota
+   * the employer paid (LSS art. 36, MNE-001-924) is stored on the employer's
+   * side and counted here on the worker's: it is the worker's quota of the
+   * period, already charged.
+   */
   imssEmployee: Decimal;
   imssEmployer: Decimal;
   /** The employer's INFONAVIT contribution and the worker's credit discount they charged. */
@@ -207,6 +212,15 @@ export interface OtherPaychecksInPeriod {
  * employer liability reads it. It is persisted: never rename it.
  */
 export const CONTRIBUTIONS_ELSEWHERE_DETAIL = 'contributions_charged_by_other_paychecks_of_period';
+
+/**
+ * The worker's IMSS quota the employer paid (LSS art. 36, MNE-001-924; see
+ * minimum-wage-worker.ts): the `tax_type` of its row of `paycheck_taxes`, on
+ * the employer side, and the key of `paychecks.calculation_details` that
+ * holds its amount, which `otherPaychecksInPeriod` reads. Persisted: never
+ * rename it.
+ */
+export const IMSS_WORKER_QUOTA_ABSORBED = 'imss_worker_quota_absorbed';
 
 /**
  * Reads the employee's paychecks of the other runs of the same pay period.
@@ -228,6 +242,7 @@ export async function otherPaychecksInPeriod(ctx: {
     subsidy: string;
     imss_employee: string;
     imss_employer: string;
+    imss_quota_absorbed: string;
     infonavit_employer: string;
     infonavit_credit: string;
     contribution_base: string;
@@ -238,6 +253,7 @@ export async function otherPaychecksInPeriod(ctx: {
             COALESCE(SUM(p.subsidio_empleo), 0) AS subsidy,
             COALESCE(SUM(p.imss_employee), 0) AS imss_employee,
             COALESCE(SUM(p.imss_employer), 0) AS imss_employer,
+            COALESCE(SUM((p.calculation_details ->> $5)::numeric), 0) AS imss_quota_absorbed,
             COALESCE(SUM(p.infonavit_employer), 0) AS infonavit_employer,
             COALESCE(SUM(p.infonavit_withheld), 0) AS infonavit_credit,
             COALESCE(SUM(p.taxable_wages_imss), 0) AS contribution_base
@@ -248,16 +264,17 @@ export async function otherPaychecksInPeriod(ctx: {
         AND pr.pay_period_id = $3
         AND pr.id <> $4
         AND pr.status IN ('calculated', 'approved', 'paid')`,
-    [ctx.tenantId, ctx.employeeId, ctx.payPeriodId, ctx.payRunId]
+    [ctx.tenantId, ctx.employeeId, ctx.payPeriodId, ctx.payRunId, IMSS_WORKER_QUOTA_ABSORBED]
   );
   const row = r.rows[0];
+  const absorbed = new Decimal(row?.imss_quota_absorbed ?? 0);
   return {
     paychecks: row?.paychecks ?? 0,
     taxableIsr: new Decimal(row?.taxable ?? 0),
     isr: new Decimal(row?.isr ?? 0),
     subsidy: new Decimal(row?.subsidy ?? 0),
-    imssEmployee: new Decimal(row?.imss_employee ?? 0),
-    imssEmployer: new Decimal(row?.imss_employer ?? 0),
+    imssEmployee: absorbed.plus(row?.imss_employee ?? 0),
+    imssEmployer: new Decimal(row?.imss_employer ?? 0).minus(absorbed),
     infonavitEmployer: new Decimal(row?.infonavit_employer ?? 0),
     infonavitCredit: new Decimal(row?.infonavit_credit ?? 0),
     contributionBase: new Decimal(row?.contribution_base ?? 0),
