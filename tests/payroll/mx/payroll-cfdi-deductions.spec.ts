@@ -38,6 +38,9 @@ const ORDINARY = {
 };
 const SAVINGS = { cfdi_clave_sat: null, amount: '50.00', description: 'Fondo de ahorro', deduction_type: 'savings_fund' };
 
+/** A fortnight with nothing deducted: no ISR, no IMSS of the worker, no credit, no stored deduction. */
+const NO_DEDUCTION = { isr_withheld: '0.00', imss_employee: '0.00', infonavit_withheld: '0.00', net_pay: '3000.00' };
+
 async function xmlFor(over: Record<string, string | null>, deductions: unknown[] = [SAVINGS]): Promise<string> {
   mockQuery.mockImplementation(async (sql: string) => {
     if (/FROM paychecks p/.test(sql)) {
@@ -146,6 +149,20 @@ describe('the Deducciones node of the payroll CFDI', () => {
     }
   });
 
+  // MNE-001-924 (#1076). Standard, revision C (read 2026-11-27): the node holds «Deduccion (1,
+  // Ilimitado)», and of TotalDeducciones, «Si no existe el nodo Deducciones, este atributo no debe
+  // existir.» Guide, Descuento: «Se debe registrar cuando en el concepto exista un descuento, en
+  // otro caso, se debe omitir este campo.» It is the receipt of a minimum-wage worker with no
+  // credit: no ISR (LISR art. 96) and no IMSS quota withheld (LSS art. 36).
+  it('a receipt with no deduction at all writes no Deducciones node, no TotalDeducciones and no Descuento', async () => {
+    const xml = await xmlFor(NO_DEDUCTION, []);
+    expect(xml).not.toMatch(/Deduccion|Descuento/);
+    expect(xml).toMatch(/SubTotal="3000\.00"\s+Total="3000\.00"/);
+    expect(xml).toMatch(/Importe="3000\.00" ObjetoImp="01"\/>/);
+    expect(xml).toMatch(/TotalPercepciones="3000\.00" TotalOtrosPagos="0\.00">/);
+    expect(xml).toMatch(/<\/nomina12:Percepciones>\n {6}<nomina12:OtrosPagos>/);
+  });
+
   it('a stored deduction keyed 002 counts as tax withheld, not as another deduction', async () => {
     const xml = await xmlFor({ net_pay: '2478.75' }, [
       { cfdi_clave_sat: '002', amount: '80.00', description: 'ISR de ajuste', deduction_type: 'isr_adjust' },
@@ -205,14 +222,16 @@ describe('the nodes against the SAT nomina12.xsd', () => {
    * generator writes still fails the schema outside these two nodes (#92).
    */
   function minimalComplementWith(xml: string): string {
-    const nodes = /<nomina12:Deducciones[\s\S]*<\/nomina12:OtrosPagos>/.exec(xml);
-    expect(nodes, 'the XML carries no Deducciones followed by OtrosPagos').toBeTruthy();
+    // Everything the generator wrote after Percepciones: Deducciones, when there is one, and OtrosPagos.
+    const nodes = /<\/nomina12:Percepciones>\n([\s\S]*<\/nomina12:OtrosPagos>)/.exec(xml);
+    expect(nodes, 'the XML carries no OtrosPagos after Percepciones').toBeTruthy();
+    const totalDeductions = /\bTotalDeducciones="[0-9.]+"/.exec(xml)?.[0] ?? '';
     return `<nomina12:Nomina xmlns:nomina12="http://www.sat.gob.mx/nomina12" Version="1.2" TipoNomina="O"
   FechaPago="2026-03-15" FechaInicialPago="2026-03-01" FechaFinalPago="2026-03-15" NumDiasPagados="15"
-  TotalDeducciones="${attr(xml, 'TotalDeducciones')}" TotalOtrosPagos="${attr(xml, 'TotalOtrosPagos')}">
+  ${totalDeductions} TotalOtrosPagos="${attr(xml, 'TotalOtrosPagos')}">
   <nomina12:Receptor Curp="AAAA800101HDFBBB09" TipoContrato="01" TipoRegimen="02"
     NumEmpleado="E1" PeriodicidadPago="04" ClaveEntFed="MEX"/>
-  ${nodes![0]}
+  ${nodes![1]}
 </nomina12:Nomina>`;
   }
 
@@ -228,6 +247,19 @@ describe('the nodes against the SAT nomina12.xsd', () => {
     );
     expect(verdict.errors).toEqual([]);
     expect(verdict.valid).toBe(true);
+  }, XSD_TIMEOUT);
+
+  it('a receipt with no deduction passes the schema; the empty Deducciones node it used to write does not', async () => {
+    const complement = minimalComplementWith(await xmlFor(NO_DEDUCTION, []));
+    expect(complement).not.toMatch(/Deduccion/);
+    const verdict = validateAgainstPayrollComplementXsd(complement);
+    expect(verdict.errors).toEqual([]);
+    expect(verdict.valid).toBe(true);
+    const before = complement.replace(
+      '<nomina12:OtrosPagos>',
+      '<nomina12:Deducciones TotalOtrasDeducciones="0.00">\n      </nomina12:Deducciones>\n<nomina12:OtrosPagos>'
+    );
+    expect(validateAgainstPayrollComplementXsd(before).errors.join('\n')).toMatch(/Deducciones.*Missing child element/);
   }, XSD_TIMEOUT);
 
   it('the schema is the one that judges: a key outside c_TipoDeduccion is refused', async () => {

@@ -19,7 +19,9 @@ import {
 import { isrPartsOf, type IsrExemptionContext } from '../mx/isr-exemption.js';
 import {
   MINIMUM_WAGE_ISR_DETAIL,
+  absorbedQuotaNote,
   baseForTariff,
+  minimumWageEarnedOn,
   minimumWageIsr,
   minimumWageIsrDetail,
   minimumWageIsrNote,
@@ -30,6 +32,7 @@ import {
   readEmploymentSubsidySeparateRun,
   otherPaychecksInPeriod,
   CONTRIBUTIONS_ELSEWHERE_DETAIL,
+  IMSS_WORKER_QUOTA_ABSORBED,
   subsidyOfPaycheckInPeriod,
   EMPLOYMENT_SUBSIDY_EXCESS_LAW,
   applyEmploymentSubsidy,
@@ -770,9 +773,21 @@ export async function calculatePaycheck(input: PaycheckInput, tx?: PoolClient): 
       otherRuns.imssEmployee,
       otherRuns.contributionBase
     );
-    breakdown.imss_employee = imssEe.tax_amount;
-    employeeTaxes = employeeTaxes.plus(imssEe.tax_amount);
-    apuntar(imssEe, 'EE', { tax_type: 'imss' });
+    // THE EMPLOYER PAYS THE WORKER'S QUOTA OF WHO EARNS THE MINIMUM WAGE AS
+    // DAILY QUOTA (LSS art. 36 · #1076, MNE-001-924): nothing is withheld, and
+    // the quota goes to the employer's side below. The test is the one the ISR
+    // rule above asks, and both share its one read of the worker's zone. See
+    // ../mx/minimum-wage-worker.ts.
+    const minimumWageEarned = mx && imssEe.tax_amount > 0 ? await minimumWageEarnedOn(mx) : null;
+    const quotaAbsorbed = new Decimal(minimumWageEarned ? imssEe.tax_amount : 0);
+    const quotaWithheld = new Decimal(imssEe.tax_amount).minus(quotaAbsorbed);
+    const absorbedNote = minimumWageEarned ? absorbedQuotaNote(minimumWageEarned, quotaAbsorbed) : null;
+    breakdown.imss_employee = quotaWithheld.toNumber();
+    employeeTaxes = employeeTaxes.plus(quotaWithheld);
+    apuntar(imssEe, 'EE', {
+      tax_type: 'imss',
+      ...(absorbedNote ? { tax_amount: quotaWithheld, notas: `${imssEe.notes ? `${imssEe.notes} · ` : ''}${absorbedNote}` } : {}),
+    });
 
     // IMSS employer
     const imssErCalc = taxRegistry.getRequired('MX', 'imss_employer');
@@ -792,9 +807,15 @@ export async function calculatePaycheck(input: PaycheckInput, tx?: PoolClient): 
     const periodContributionBase = imssErOfPeriod.taxable_wages_used;
     const imssEr = leftInPeriod(imssErOfPeriod, otherRuns.imssEmployer, otherRuns.contributionBase);
     taxableImss = imssEr.taxable_wages_used;
-    breakdown.imss_employer = imssEr.tax_amount;
-    employerTaxes = employerTaxes.plus(imssEr.tax_amount);
+    // The employer's quota of the paycheck is its own plus the worker's it absorbed.
+    const employerQuota = quotaAbsorbed.plus(imssEr.tax_amount);
+    breakdown.imss_employer = employerQuota.toNumber();
+    employerTaxes = employerTaxes.plus(employerQuota);
     apuntar(imssEr, 'ER', { tax_type: 'imss' });
+    if (absorbedNote) {
+      breakdown[IMSS_WORKER_QUOTA_ABSORBED] = quotaAbsorbed.toNumber();
+      apuntar(imssEe, 'ER', { tax_type: IMSS_WORKER_QUOTA_ABSORBED, tax_amount: quotaAbsorbed, notas: absorbedNote });
+    }
 
     // INFONAVIT employer (always)
     const infErCalc = taxRegistry.getRequired('MX', 'infonavit_employer');

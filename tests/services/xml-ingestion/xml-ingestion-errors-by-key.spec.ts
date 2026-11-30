@@ -243,7 +243,7 @@ describe('the review reason of a REP is one language', () => {
     );
   });
 
-  // MNE-001-948 (#1079), part 1: the two reasons a node that would create a payment waits for.
+  // MNE-001-948 (#1079): the three reasons a node that would create a payment waits for.
   const NOTHING = 'No se creó pago ni póliza';
   it.each<[string, Record<string, string>, Array<Record<string, string | null>>, TranslationKey, MessageParams, string, string]>([
     ['a form that moved no bank', { formaDePagoP: '17' }, [],
@@ -254,7 +254,7 @@ describe('the review reason of a REP is one language', () => {
       'This payment node states FormaDePagoP 17 (Compensación). Only forms 02, 03, 04 and 28 create a payment against the bank, and 01 ' +
         'against the cash box: with any other no bank money moved, and a payment would credit or debit the bank and release VAT that no ' +
         'effective payment supports (LIVA arts. 1-B and 5 fr. III). No payment and no entry were created; the receipt waits for a person.'],
-    ['cash with no cash box', { formaDePagoP: '01' }, [],
+    ['cash with no cash box', { formaDePagoP: '01' }, [{ id: 'a', account_type: 'checking' }],
       'error.CFDI_REQUIERE_DECISION.rep_cash_box', { count: 0, command: 'payment create --bank' },
       'Este nodo de pago se pagó en efectivo (FormaDePagoP 01) y la entidad no tiene ninguna cuenta de caja (petty-cash) activa: un pago en ' +
         `efectivo sólo se crea cuando hay exactamente una, para que mueva la caja y no el banco. ${NOTHING}. Da de alta la caja con ` +
@@ -262,6 +262,16 @@ describe('the review reason of a REP is one language', () => {
       'This payment node was paid in cash (FormaDePagoP 01) and the entity has no active petty-cash account: a cash payment is created ' +
         'only when there is exactly one, so that it moves the cash box and not the bank. No payment and no entry were created. Register ' +
         'the cash box with `mnemosine bank account create --type petty-cash` and run `mnemosine rep reconcile`.'],
+    ['two bank accounts and an account that is neither', { formaDePagoP: '03', payerAccount: '0121-8000-1111-2222-34' },
+      [{ id: 'a', account_type: 'checking', iban: null, clabe_encrypted: 'not sealed text' }, { id: 'b', account_type: 'savings', iban: 'MX00 1234' }],
+      'error.CFDI_REQUIERE_DECISION.rep_own_account', { count: 2, field: 'CtaOrdenante', named: 'yes', last4: '2234', command: 'payment create --bank' },
+      'La entidad tiene 2 cuentas bancarias activas y este nodo de pago nombra en CtaOrdenante la cuenta ••••2234, que no identifica a ' +
+        `una sola de ellas: crear el pago movería la cuenta de banco por omisión, sea cual sea la que el dinero dejó o recibió. ${NOTHING}. ` +
+        'Regístralo a mano en su cuenta, con la fecha del pago, con `mnemosine payment create --bank <cuenta>`, y corre `mnemosine rep reconcile`, que lo liga.',
+      'The entity has 2 active bank accounts and this payment node names in CtaOrdenante the account ••••2234, which does not identify ' +
+        'one of them: creating the payment would move the default bank account, whichever the money left or entered. No payment and no ' +
+        'entry were created. Record it by hand on its account, with the date of the payment, using `mnemosine payment create --bank <account>`, ' +
+        'and run `mnemosine rep reconcile`, which links it.'],
   ])('%s: the reason is Spanish under an English session, and its English is the catalogue source', async (_case, node, accounts, key, params, spanish, english) => {
     setLanguage('en');
     mockPolicy.mockImplementation(async (_ctx: unknown, key: string) => ({

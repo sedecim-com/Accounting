@@ -228,7 +228,10 @@ describe('an aguinaldo paid in its own run does not get a second employment subs
     expect(xml).toContain('SubsidioCausado="264.30"');
     expect(xml).toContain('TotalOtrosPagos="0.00"');
     expect(attr(xml, 'Total').toFixed(2)).toBe(new Decimal(paycheck.net_pay).toFixed(2));
-    expect(attr(xml, 'Total').toFixed(2)).toBe(attr(xml, 'SubTotal').minus(attr(xml, 'Descuento')).toFixed(2));
+    // Nothing is deducted (the bonus run already charged the period's IMSS, and the subsidy covers
+    // the ISR): the receipt has no Deducciones node and no Descuento, so Total is SubTotal (MNE-001-924).
+    expect(xml).not.toMatch(/nomina12:Deducciones|Descuento/);
+    expect(attr(xml, 'Total').toFixed(2)).toBe(attr(xml, 'SubTotal').toFixed(2));
 
     // The entry balances and carries no subsidy line.
     const entry = await previewPayRunEntry(runId, f.tenantId, f.entityId);

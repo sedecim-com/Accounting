@@ -191,6 +191,11 @@ describe('R2 · the receipt an issued REP created (rep_pago_no_registrado = crea
        ) VALUES ($1,$2,'INV-570-PPD',$3,8000.00,1280.00,9280.00,9280.00,0,'MXN','2026-10-05','2026-10-05','sent',$4,$5)`,
       [invoiceId, f.entityId, customerId, invoiceUuid, f.userId]
     );
+    // MNE-001-948: with two active bank accounts a REP that names none waits, so a receipt is
+    // born with no account only while the entity has one. The second is closed for the linkage.
+    const second = (active: boolean) =>
+      query(`UPDATE bank_accounts SET is_active = $3 WHERE id = $1 AND entity_id = $2`, [payrollBankId, f.entityId, active]);
+    await second(false);
     const rep = await ligarPagoREP({
       tenantId: f.tenantId, entityId: f.entityId, userId: f.userId, cfdiUuid: uuidv4(), direction: 'emitido', indice: 0,
       pago: {
@@ -199,6 +204,7 @@ describe('R2 · the receipt an issued REP created (rep_pago_no_registrado = crea
       },
       fechaCfdi: new Date('2026-10-20T12:00:00Z'), monedaFuncional: 'MXN',
     });
+    await second(true);
     expect(rep.accion, rep.motivo).toBe('creado');
     const row = (await query<{ payment_number: string; entry: string }>(
       `SELECT cp.payment_number, je.entry_number AS entry FROM customer_payments cp

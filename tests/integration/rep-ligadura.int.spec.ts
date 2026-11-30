@@ -81,7 +81,11 @@ beforeAll(async () => {
   f = await crearInquilino('Ligadura del REP');
   cuentaAcreditable = await cuentaPorCodigo(f.entityId, '1130');
   cuentaPendiente = await cuentaPorCodigo(f.entityId, '1135');
-  cuentaBanco = await cuentaPorCodigo(f.entityId, '1110');
+  // MNE-001-948: the account of the `banco` role, read by role. It was read by
+  // number, 1110, the parent the role does not point at (the seed maps it to
+  // 1111), so «the bank did not move» held whatever the REP did.
+  cuentaBanco = f.roles.banco;
+  expect(cuentaBanco, 'the fixture must map the banco role').toBeTruthy();
 });
 
 afterAll(async () => {
