@@ -704,7 +704,7 @@ export const EN = {
     'There are {count} employer contribution row(s) provisioned AT MONTH END in the months this run touches ({rows}), and this run is also booking them PER RUN because `provision_cuotas_patronales` changed to «por_corrida». The provision is counted twice. The monthly row adds up several runs and this close cannot remove it without taking the liability of the others with it: resolve it by hand before filing.',
   'payroll.finding.pasivo_mensual_y_por_corrida_a_la_vez.row': '{taxType} {amount} of the month starting {monthStart}',
   'payroll.finding.share_in_already_settled_month':
-    'The run crosses the month end: {days} contribution day(s), from {start} to {end}, fall in the month starting {monthStart}, which already has {settled, select, rows {{closedRows} employer IMSS/INFONAVIT row(s) already deposited} sua {its SUA file already generated} other {{closedRows} employer IMSS/INFONAVIT row(s) already deposited and its SUA file already generated}}. That share of the contributions arrives after the month was closed: the SUA already generated declares it short and, if the month\'s row was already deposited, it is not rewritten. File the complementary return for that month.',
+    'The run crosses the month end: {days} contribution day(s), from {start} to {end}, fall in the month starting {monthStart}, which already has {settled, select, rows {{closedRows} employer IMSS/INFONAVIT row(s) already deposited} sua {its quota reconciliation sheet already generated} other {{closedRows} employer IMSS/INFONAVIT row(s) already deposited and its quota reconciliation sheet already generated}}. That share of the contributions arrives after the month was closed: the sheet already generated counts it short and, if the month\'s row was already deposited, it is not rewritten. File the complementary return for that month.',
   'payroll.finding.pasivo_reubicado_de_mes':
     '{count} liability row(s) of this run changed month in this close and the previous entry was removed: the answer of `isn_momento_de_causacion` moves the ISN to the month of accrual or to the month of payment, and leaving both would have doubled the tax. Check the due dates of the month that was emptied and of the one that was filled.',
   'payroll.finding.pasivo_ya_depositado_no_se_toca':
@@ -747,6 +747,12 @@ export const EN = {
   'error.INFONAVIT_CREDIT_NEEDS_PERIOD':
     'An INFONAVIT credit in fixed quota needs the dates of the pay period: it is paid by bimester (Ley del INFONAVIT art. 35), and without the dates the days of its bimester are unknown.',
   // ---- end of MNE-001-925 ----
+  // ---- MNE-001-929 · the month's quota sheet says what it is (issue #92) ----
+  // The first line of the file `imss sua export` delivers. The file keeps the language it is written
+  // in, Spanish, whoever exports it; this is its English twin. `period` is the month, YYYY-MM.
+  'payroll.sua.sheet.first_line':
+    'Reconciliation sheet of the IMSS and INFONAVIT quotas of {period}: the quotas of the approved paychecks of the month, checked against the employer liability. It is NOT the SUA import file: the SUA does not import it.',
+  // ---- end of MNE-001-929 ----
 
   // ---- MNE-001-726 · I9 by folder, part 3: the refusals of src/services/sat/diot (issue #151) ----
   // `error.<CODE>[.<case>]`, codes unchanged. The Spanish twin is the text each site
@@ -2620,7 +2626,7 @@ export const EN = {
   'policy.imss_old_age_band_edge.question':
     'When a worker\'s SBC falls just above the upper edge of a band of the employer cesantía en edad avanzada y vejez quota, which band does it pay?',
   'policy.imss_old_age_band_edge.impact':
-    'It decides the rate of the employer quota for cesantía en edad avanzada y vejez of an SBC that falls between two bands of LSS art. 168 fr. II a), and with it the payslip, the payroll entry, the employer liability and the SUA file. In March 2026 an SBC of 352.00 (3.0006 UMA) pays 6.361 % with "above_upper_edge" (335.86 a quincena) and 6.026 % with "truncated_to_hundredths" (318.17); one of 316.00 (1.003 minimum wages) pays 6.026 % (285.63) or 3.150 % (149.31).',
+    'It decides the rate of the employer quota for cesantía en edad avanzada y vejez of an SBC that falls between two bands of LSS art. 168 fr. II a), and with it the payslip, the payroll entry, the employer liability and the quota reconciliation sheet. In March 2026 an SBC of 352.00 (3.0006 UMA) pays 6.361 % with "above_upper_edge" (335.86 a quincena) and 6.026 % with "truncated_to_hundredths" (318.17); one of 316.00 (1.003 minimum wages) pays 6.026 % (285.63) or 3.150 % (149.31).',
   'policy.imss_old_age_band_edge.rationale':
     'LSS art. 168 fr. II a) charges every SBC but writes its bands to two decimals with no rounding rule; reading «1.51» as «more than 1.50» keeps every upper edge as written and never computes less than the table can require.',
   'policy.imss_old_age_band_edge.why':
@@ -2776,7 +2782,7 @@ export const EN = {
   'policy.employer_contribution_accrual.why':
     'IMSS and INFONAVIT are paid monthly and bimonthly, not per pay run, so there is a genuine choice between matching the cost and matching the payment.',
   'policy.employer_contribution_accrual.what':
-    'I write one employer liability row per pay run or one per month according to this, and the SUA reconciliation reads whichever you chose.',
+    'I write one employer liability row per pay run or one per month according to this, and the quota reconciliation sheet of the month reads whichever you chose.',
   'policy.employer_contribution_accrual.if_skipped':
     'They accrue with each pay run.',
   'policy.employer_contribution_accrual.option.por_corrida':
@@ -7463,12 +7469,13 @@ export const EN = {
     'Show one paycheck: totals from gross to net and every earning, deduction and tax line',
   'help.payslip.show.argument.id': 'paycheck id (from `payslip list --run`)',
   'help.payslip.show.option.redacted': 'hide RFC, CURP and NSS entirely, for a shared screen',
-  'help.imss.description': 'IMSS obligations of the employer: the monthly SUA file',
-  'help.imss.sua.description': 'The SUA import file of a month',
+  'help.imss.description': 'IMSS obligations of the employer: the monthly quota reconciliation sheet',
+  'help.imss.sua.description':
+    'The reconciliation sheet of a month\'s IMSS and INFONAVIT quotas against the employer liability. The SUA does not import this file',
   'help.imss.sua.export.description':
-    'Build the SUA import file of a month from the approved paychecks, checked against the employer liability',
-  'help.imss.sua.export.option.period': 'month to export (YYYY-MM); the SUA is monthly',
-  'help.imss.sua.export.option.output': 'write the SUA file to this path (without it, the file goes to stdout)',
+    'Build the reconciliation sheet of a month\'s IMSS and INFONAVIT quotas from the approved paychecks, checked against the employer liability. The SUA does not import this file: its official import layout is not in this system yet',
+  'help.imss.sua.export.option.period': 'month of the sheet (YYYY-MM); the sheet is monthly',
+  'help.imss.sua.export.option.output': 'write the reconciliation sheet to this path (without it, the file goes to stdout)',
   'help.imss.sua.export.option.yes': 'overwrite the file named by -o if it already exists',
   'help.imss.sua.export.option.dry_run': 'build and check the file without writing it or recording the filing',
   // ==== MNE-001-092 · help by key, the close and control families (issue #314) ====
@@ -9852,15 +9859,16 @@ export const EN = {
   'imss.sua.period_invalid': '--period "{period}": use the month as YYYY-MM, for example 2026-07.',
   'imss.sua.exists': '{path} already exists and is not overwritten without asking: use another path, or --yes.',
   'imss.sua.tty':
-    'The SUA file carries the NSS, RFC and CURP of the whole roll and is not printed to a terminal: name a file with -o, or redirect stdout.',
-  'imss.sua.mismatch': 'The SUA file does not match the employer liability already recorded, so it is not delivered: {findings}',
+    'The quota reconciliation sheet carries the NSS, RFC and CURP of the whole roll and is not printed to a terminal: name a file with -o, or redirect stdout.',
+  'imss.sua.mismatch':
+    'The quota reconciliation sheet does not match the employer liability already recorded, so it is not delivered: {findings}',
   'imss.sua.finding.no_liability':
     'the file declares {file} of {concept} and no employer liability is recorded for the month to check it against: the figure comes from one road only',
   'imss.sua.finding.mismatch': '{concept}: the file declares {file} and the recorded liability says {ledger}',
-  'imss.sua.dry_run': 'Dry run: the SUA file of {count} employee(s) was built and checked; no file was written and nothing was recorded.',
+  'imss.sua.dry_run': 'Dry run: the quota reconciliation sheet of {count} employee(s) was built and checked; no file was written and nothing was recorded.',
   'payslip.status_invalid': '--status {status}: use one of {states}.',
   'imss.sua.not_filed':
-    'SUA file of {count} employee(s) built and recorded as a draft filing. Nothing was sent: load it into the SUA and pay.',
+    'Quota reconciliation sheet of {count} employee(s) built and recorded as a draft filing. Nothing was sent, and the SUA does not import this file: it is for checking the month\'s quotas against the employer liability.',
   // --- e-accounting catalog|balance seal · sellar (EFIRMA-4, #442) --------
   'anexo24.seal.refused_by_policy':
     'Sealing is refused: the policy {policy} is "{value}", and the system seals with the e.firma only ' +

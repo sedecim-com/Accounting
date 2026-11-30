@@ -13,8 +13,10 @@ La puerta de entrada que pide el framework (§8): componentes, flujo de datos y 
                             |          |          +--> proveedores de modelo (propone, nunca postea)
                             |          +-------------> Contalink, PAC, SAT (sólo por la cola revisada)
                             v
-             XML Anexo 24, DIOT, SUA, CFDI de nómina ---> el contribuyente los presenta al SAT y al IMSS
+             XML Anexo 24, DIOT, CFDI de nómina ---> el contribuyente los presenta al SAT
 ```
+
+El archivo del SUA no está entre ellos: `imss sua export` entrega una cédula de cotejo de las cuotas del mes contra el pasivo patronal, que el SUA no importa (MNE-001-929; el layout oficial de importación es la MNE-001-930).
 
 Ningún otro repo de Sedecim llama a este ni es llamado por él (ver [`platform/inventory.md`](platform/inventory.md)). `accounting-manager`, que contabiliza en Contalink las comisiones de Grupo Promessa, convive con este repo: un solo escritor por compañía de Contalink (ADR-0004).
 
