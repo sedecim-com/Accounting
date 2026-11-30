@@ -7,6 +7,7 @@ import type { CfdiFacts } from '../xml-ingestion/cfdi-facts.js';
 import { keepsMexicanBooks } from '../jurisdiction/jurisdiction.js';
 import { VENDOR_CREDIT_NOTE_SOURCE } from '../xml-ingestion/received-credit-note.js';
 import { queryIssuedInvoiceVatTaken } from '../reporting/report-service.js';
+import { convertirImporte } from '../fx/conversion.js';
 
 // ============================================================
 // IVA ON CASH BASIS (LIVA art. 1-B and art. 5 frac. III)
@@ -38,6 +39,8 @@ export type DocumentSide = 'issued' | 'received';
 
 /** Where the MetodoPago came from, most authoritative first. */
 export type MetodoPagoOrigin =
+  /** MNE-001-946 · The opening load said whether the IVA of a migrated invoice is pending (`invoices.opening_iva_pending`). */
+  | 'opening'
   /** A MetodoPago carried by the document row itself. */
   | 'document'
   /** The stamped CFDI behind the document (xml_documents.metodo_pago). */
@@ -367,7 +370,7 @@ export function discountVatShare(input: DiscountVatInput): string {
   const remainder = Decimal.max(new Decimal(input.remainder), 0);
   if (discount.lessThanOrEqualTo(0) || total.lessThanOrEqualTo(0)) return new Decimal(0).toFixed(SCALE);
   let share = discount.times(input.taxAmount).dividedBy(total).toDecimalPlaces(SCALE);
-  if (input.rate !== undefined) share = share.times(input.rate).toDecimalPlaces(SCALE);
+  if (input.rate !== undefined) share = new Decimal(convertirImporte(share.toFixed(SCALE), new Decimal(input.rate).toFixed()));
   if (input.closes && remainder.minus(share).abs().lessThanOrEqualTo(ROUNDING_AT_CLOSE)) {
     return remainder.toFixed(SCALE);
   }
@@ -421,24 +424,45 @@ export async function entityUsesCashBasisIva(
 }
 
 /**
- * metodo_pago of the stamped CFDI behind an issued invoice, if it is ingested.
+ * What decides the method of an issued invoice, read in ONE statement.
  *
- * Scoped to the entity on purpose: one CFDI can be ingested twice inside the
- * same tenant when both parties are entities of the group (the emisor files
- * it as 'emitido', the receptor as 'recibido'), and an unqualified LIMIT 1
- * would read whichever row the planner reached first — another entity's.
+ * `metodo_pago`: of the stamped CFDI behind it, if it is ingested. Scoped to
+ * the entity on purpose: one CFDI can be ingested twice inside the same
+ * tenant when both parties are entities of the group (the emisor files it as
+ * 'emitido', the receptor as 'recibido'), and an unqualified LIMIT 1 would
+ * read whichever row the planner reached first — another entity's. An invoice
+ * with no UUID asks nothing of the mirror.
+ *
+ * `opening` (MNE-001-946, migration 348): what the opening load said of an
+ * invoice it created, `invoices.opening_iva_pending`. Pending collects as a
+ * PPD invoice does: its IVA waits in the pending account of the opening and
+ * is caused when collected (LIVA art. 1-B). Not pending, the previous system
+ * had already caused it, which is what this engine calls PUE. An invoice
+ * loaded before the column was written says nothing: the one that carries
+ * IVA and hangs from a standing opening is read as pending, the default the
+ * file has; every other invoice gets no word here.
  */
-async function cfdiMetodoPagoByUuid(
+async function invoiceMethodFacts(
   client: pg.PoolClient,
-  entityId: string,
-  cfdiUuid: string | null | undefined
-): Promise<string | null> {
-  if (!cfdiUuid) return null;
-  const { rows } = await client.query<{ metodo_pago: string | null }>(
-    'SELECT metodo_pago FROM xml_documents WHERE cfdi_uuid = $1 AND entity_id = $2 LIMIT 1',
-    [cfdiUuid, entityId]
+  invoice: InvoiceMetodoSource
+): Promise<{ cfdi: string | null; opening: MetodoPago | null }> {
+  const cfdi = invoice.cfdi_uuid
+    ? '(SELECT metodo_pago FROM xml_documents WHERE cfdi_uuid = $1 AND entity_id = $2 LIMIT 1)'
+    : '$1::text';
+  const { rows } = await client.query<{ metodo_pago: string | null; opening: MetodoPago | null }>(
+    `SELECT ${cfdi} AS metodo_pago,
+            (SELECT CASE WHEN i.opening_iva_pending THEN 'PPD'
+                         WHEN i.opening_iva_pending IS FALSE THEN 'PUE'
+                         WHEN i.tax_amount > 0 AND EXISTS (
+                                SELECT 1 FROM journal_entries jo
+                                 WHERE jo.id = i.journal_entry_id AND jo.entity_id = i.entity_id
+                                   AND jo.source_type = 'opening_balance'
+                                   AND jo.status = 'posted' AND jo.reversed_by_entry_id IS NULL) THEN 'PPD'
+                    END
+               FROM invoices i WHERE i.id = $3 AND i.entity_id = $2) AS opening`,
+    [invoice.cfdi_uuid ?? null, invoice.entity_id, invoice.id]
   );
-  return rows[0]?.metodo_pago ?? null;
+  return { cfdi: rows[0]?.metodo_pago ?? null, opening: rows[0]?.opening ?? null };
 }
 
 /**
@@ -493,12 +517,18 @@ export async function resolveInvoiceMetodoPago(
   client: pg.PoolClient,
   invoice: InvoiceMetodoSource
 ): Promise<MetodoPagoDecision> {
-  const decision = decideMetodoPago('issued', {
-    documentMetodoPago: (invoice as { cfdi_metodo_pago?: unknown }).cfdi_metodo_pago,
-    cfdiMetodoPago: await cfdiMetodoPagoByUuid(client, invoice.entity_id, invoice.cfdi_uuid),
-    terms: invoice.terms,
-    memo: invoice.memo,
-  });
+  const facts = await invoiceMethodFacts(client, invoice);
+  // The opening's word goes ahead of the CFDI's own MetodoPago: where the
+  // ledger holds the IVA decides, as on the received side (MNE-001-491), and
+  // a CFDI may be ingested after the load.
+  const decision: MetodoPagoDecision = facts.opening !== null
+    ? { metodo: facts.opening, origin: 'opening', assumed: false }
+    : decideMetodoPago('issued', {
+        documentMetodoPago: (invoice as { cfdi_metodo_pago?: unknown }).cfdi_metodo_pago,
+        cfdiMetodoPago: facts.cfdi,
+        terms: invoice.terms,
+        memo: invoice.memo,
+      });
   warnIfAssumed('invoice', invoice.invoice_number ?? invoice.id, decision);
   return decision;
 }
@@ -668,13 +698,17 @@ export async function ivaStillParked(
   // MNE-001-023: a bill migrated with the opening parked its IVA inside the
   // opening entry, which carries the pending-IVA balance as ONE line for all
   // documents; `bills.tax_amount` is its share. Only while that opening stands.
+  // MNE-001-946: the same for an invoice, unless the load said the previous
+  // system had already caused its IVA (`opening_iva_pending` false, migration
+  // 348): that one parked none. NULL is an invoice loaded before the column.
+  const migrated = side === 'received'
+    ? { table: 'bills', pending: '' }
+    : { table: 'invoices', pending: ' AND b.opening_iva_pending IS NOT FALSE' };
   const fromOpening =
-    side === 'received'
-      ? ` + COALESCE((SELECT SUM(b.tax_amount) FROM bills b
-                        JOIN journal_entries jo ON jo.id = b.journal_entry_id AND jo.entity_id = b.entity_id
-                       WHERE b.id = $3 AND b.entity_id = $1 AND jo.source_type = 'opening_balance'
-                         AND jo.status = 'posted' AND jo.reversed_by_entry_id IS NULL), 0)`
-      : '';
+    ` + COALESCE((SELECT SUM(b.tax_amount) FROM ${migrated.table} b
+                    JOIN journal_entries jo ON jo.id = b.journal_entry_id AND jo.entity_id = b.entity_id
+                   WHERE b.id = $3 AND b.entity_id = $1 AND jo.source_type = 'opening_balance'
+                     AND jo.status = 'posted' AND jo.reversed_by_entry_id IS NULL${migrated.pending}), 0)`;
   const { rows } = await client.query<{ parked: string }>(
     `SELECT (COALESCE(SUM(
               CASE WHEN a.normal_balance = 'debit'
@@ -949,9 +983,9 @@ export async function ivaReclassificationsFor(
     // del mayor) ya vive en funcional desde que postBillEntry convierte.
     //
     // Y SE CONVIERTEN LOS ACUMULADOS, NO EL TRAMO: la liberación funcional
-    // del tramo es q4(acumulado_con_este × tasa) − q4(acumulado_previo ×
+    // del tramo es q(acumulado_con_este × tasa) − q(acumulado_previo ×
     // tasa), que TELESCOPA — la suma de todos los tramos reproduce exacto
-    // lo aparcado q4(iva × tasa). Convertir el pro-rata del tramo y
+    // lo aparcado q(iva × tasa). Convertir el pro-rata del tramo y
     // redondearlo por separado sumaba medio diezmilésimo de más por pago y
     // dejaba la 1135 del documento en NEGATIVO, porque el tope de abajo no
     // ve las liberaciones de pagos anteriores (su consulta no alcanza los
@@ -960,16 +994,19 @@ export async function ivaReclassificationsFor(
     let enFuncional: Decimal;
     if (tasa) {
       const acumulado = (aplicado: Decimal): Decimal =>
+        // MNE-001-862: the posting's own conversion, at the minor unit, so the
+        // tranches add up to what the document parked.
         new Decimal(
-          ivaToReclassify({
-            ivaTotal: row.tax_amount,
-            documentTotal: row.total_amount,
-            priorApplied: '0',
-            appliedNow: aplicado.toFixed(SCALE),
-          })
-        )
-          .times(tasa)
-          .toDecimalPlaces(SCALE);
+          convertirImporte(
+            ivaToReclassify({
+              ivaTotal: row.tax_amount,
+              documentTotal: row.total_amount,
+              priorApplied: '0',
+              appliedNow: aplicado.toFixed(SCALE),
+            }),
+            tasa
+          )
+        );
       enFuncional = acumulado(priorApplied.plus(appliedNow)).minus(acumulado(priorApplied));
     } else {
       enFuncional = new Decimal(
@@ -991,14 +1028,14 @@ export async function ivaReclassificationsFor(
       metodo,
       amount: releasable.toFixed(SCALE),
       // Las columnas FX sólo cuando dicen la verdad: si lo liberado ES el
-      // pro-rata del tramo × tasa (half-up, 4 decimales), el origen viaja
+      // pro-rata del tramo × tasa (half-up, al centavo), el origen viaja
       // completo. Cuando el telescopio o el tope lo movieron un
       // diezmilésimo, NINGÚN importe original honesto reproduce la cifra
       // (re-derivarlo dividiendo y redondeando daba un «origen» cuyo
       // producto no casaba, y el motor —con razón— tumbaba el pago entero
       // con FX_CONVERSION_NO_CASA). Esa línea va sin columnas FX: funcional
       // por declaración, y cuadra.
-      ...(tasa && releasable.equals(new Decimal(amount).times(tasa).toDecimalPlaces(SCALE))
+      ...(tasa && releasable.equals(convertirImporte(amount, tasa))
         ? { importeOriginal: amount, tasa }
         : {}),
       ...(tasa && releasable.equals(enFuncional) ? { documentAmount: amount } : {}),

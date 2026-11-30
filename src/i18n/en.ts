@@ -198,6 +198,11 @@ export const EN = {
   // vat-overcredit.ts
   'error.POLICY_VALUE_UNKNOWN': '{policy} = "{value}" is not a value this system knows ({known}); nothing was posted.',
 
+  // ---- MNE-001-862 · a hand entry is stated at the minor unit of the functional currency, journal-entry-service.ts (issue #1066) ----
+  'error.VALIDATION_ERROR.entry_line_minor_unit':
+    'Line {line}: "{amount}" is finer than the minor unit of {currency} ({decimals} decimals). The ledger books {currency} at its minor unit: write the amount with no more decimals than that.',
+  // ---- end of MNE-001-862 ----
+
   // ---- MNE-001-480 part 1 · the refusals of src/services/payments that were Spanish prose (issue #151) ----
   // `error.VALIDATION_ERROR.payment.<case>` for a ValidationError, beside the
   // `schema.*` cases of MNE-001-152; `error.<CODE>[.<case>]` for an
@@ -866,8 +871,37 @@ export const EN = {
     'The {book, select, tax {tax} other {book}} depreciation method cannot be units_of_production yet: nothing captures the production of the period, so the monthly run could not compute a single row for this asset. Choose another method (straight_line when none is given). Nothing was registered.',
   /** `depreciation post`: one line per asset the run skipped because it depreciates by units of production. */
   'assets.depreciation.skipped_units_of_production':
-    '{asset} was skipped and nothing was posted for it: it depreciates by units of production, and the production of {period} cannot be captured yet. Book its charge by hand (mnemosine entry create); the close counts it under `depreciacion_faltante_al_cierre`.',
+    '{asset} was skipped and nothing was posted for it: it depreciates by units of production, and the production of {period} cannot be captured yet. Book its charge by hand (mnemosine entry create), or give it another method (mnemosine asset edit --method); the close counts it under `depreciacion_faltante_al_cierre`.',
   // ---- end of MNE-001-881 ----
+  // ---- MNE-001-880 · asset edit: an asset with no live depreciation row is corrected (issue #1069) ----
+  /** `asset edit`: a live row exists. `entries` names up to six of its entries, `more` counts the rest. */
+  'error.VALIDATION_ERROR.asset.edit_has_posted_months':
+    '{asset} cannot be edited: it has depreciation posted in {months, plural, one {# month} other {# months}} ({entries}{more, plural, =0 {} other {, and # more}}), computed from the values you want to change. Reverse those entries first (mnemosine entry reverse <number> --reason "..."): a reversed month is owed again, and the next run posts it from the corrected values. To take the asset out of the register instead, `asset dispose` is coming. Nothing was changed.',
+  'error.VALIDATION_ERROR.asset.edit_not_in_register':
+    '{asset} is {status}: an asset that left the register is not edited. Nothing was changed.',
+  'error.VALIDATION_ERROR.asset.edit_no_change':
+    'Nothing changes in {asset}: give at least one value different from the one it has (--cost, --salvage, --life-months, --method, --acquired, an account...).',
+  /** `asset edit`, after the table of changes: the start was derived again from a corrected acquisition date. */
+  'assets.asset.edit_start_rederived':
+    'The start of depreciation moved from {before} to {after}: it follows the acquisition date, by `convencion_primer_mes` on the panel, unless --in-service is given.',
+  'help.asset.edit.description':
+    'Correct an asset that has no depreciation posted yet: cost, salvage, life, methods, dates and accounts, with an audit row — writes no journal entry',
+  'help.asset.edit.argument.asset': 'the asset: its number in the register, or its id',
+  'help.asset.edit.option.salvage': 'residual value at the end of its life',
+  'help.asset.edit.option.acquired':
+    'acquisition date (YYYY-MM-DD); the start of depreciation follows it, by the panel convention, unless --in-service is given',
+  'help.asset.edit.option.in_service': 'date depreciation starts (YYYY-MM-DD); never before the acquisition',
+  'help.asset.edit.option.asset_account': 'GL account the cost sits in: its id',
+  'help.asset.edit.option.accum_account': 'accumulated depreciation account: its id',
+  'help.asset.edit.option.expense_account': 'depreciation expense account: its id',
+  'help.asset.edit.footer':
+    'It is refused once a month of depreciation is posted for the asset: reverse those entries, edit, and post those months again. It never changes a posted month.\n' +
+    '\nExamples:\n' +
+    '  A cost typed with one zero too many; see the change first, writing nothing:\n' +
+    '    mnemosine asset edit AF-2026-00007 --cost 489000.00 --reason "Cost mistyped; the invoice says 489,000.00" --dry-run\n' +
+    '  An asset registered by units of production, which the monthly run skips:\n' +
+    '    mnemosine asset edit AF-2025-00003 --method straight_line --reason "No production capture; straight line over its life"',
+  // ---- end of MNE-001-880 ----
 
   // ---- MNE-001-417 · the hand door of an issued CFDI, postIssuedCfdiByHand (issue #620) ----
   /** `ValidationError`: a CFDI the hand door does not post to receivables, by `reason`. `applies_advance` is the receivables core's, at both doors (MNE-001-895). */
@@ -2167,6 +2201,23 @@ export const EN = {
   'policy.fx_revaluation_reversal.option.reverse_on_day_one':
     'Reverse it on day 1 of the next period',
 
+  'policy.fx_conversion_cent_difference.question':
+    'A foreign-currency document is converted line by line and its lines miss its converted total by a cent: where does that cent go?',
+  'policy.fx_conversion_cent_difference.impact':
+    'Governs the entry of a foreign-currency invoice or bill; ar-ap-posting.ts reads it only when there is a cent. Each line, the tax and the total are converted at the document\'s rate and rounded to the cent, and the receivable or payable is always the total, with its amount in the document\'s currency. With "exchange_difference_line" the cent is one more line on the exchange gain or loss account, so no line and no tax changes. With "largest_line" the cent is one more line on the account of the document\'s largest line, and nothing reaches the exchange difference accounts.',
+  'policy.fx_conversion_cent_difference.rationale':
+    'NIF B-15, as the accounting manual of this system carries it, recognises a foreign-currency transaction at the rate of its date and revalues receivables and payables at the close, so the control account must hold the document\'s total in its currency. The cent is a difference of the conversion, not revenue, expense or tax: on its own line it is visible and every other figure is the document\'s figure at its rate, the conservative option of ADR-0006. Carrying it to the largest line is also accepted practice and leaves the exchange difference accounts for differences of rate.',
+  'policy.fx_conversion_cent_difference.why':
+    'Both are accepted practice: some firms show the rounding of a conversion as an exchange difference, others absorb it in the largest line.',
+  'policy.fx_conversion_cent_difference.what':
+    'With "exchange_difference_line" I post the cent on the exchange gain or loss account. With "largest_line" I post it on the account of the document\'s largest line.',
+  'policy.fx_conversion_cent_difference.if_skipped':
+    'I post the cent on the exchange gain or loss account.',
+  'policy.fx_conversion_cent_difference.option.exchange_difference_line':
+    'A line on the exchange gain or loss account',
+  'policy.fx_conversion_cent_difference.option.largest_line':
+    'A line on the account of the document\'s largest line',
+
   'policy.rep_foreign_currency.question':
     'A receipt in a currency other than the functional one: register it, or leave it for review?',
   'policy.rep_foreign_currency.impact':
@@ -2677,13 +2728,13 @@ export const EN = {
   'policy.benefit_payment_against_provision.question':
     'When a pay run pays aguinaldo, vacation days or vacation premium, does the payment settle the provision the close accrued, or is it expense when paid?',
   'policy.benefit_payment_against_provision.impact':
-    'It decides what the entry of `pay-run post` debits for the earning lines of type aguinaldo, pto (vacation days) and prima_vacacional; benefit-payment.ts reads it when a run pays one of them. With "consume_provision" each is debited to its provision (the accounts of the roles provision_aguinaldo, provision_vacaciones and provision_prima_vacacional: 2202, 2203 and 2204 in the seeded chart) up to what the provision holds, only the excess is wages expense, and what is not paid stays in the provision. With "expense_on_payment" the whole gross is wages expense: it is for a firm that does not accrue these benefits, and the entry is refused while the provision of a benefit the run pays carries a balance. Vacation days paid inside the salary line are not seen: itemize them as pto. Entries already posted are not changed.',
+    'It decides what the entry of `pay-run post` debits for the earning lines of type aguinaldo, pto or vacaciones (vacation days) and prima_vacacional; benefit-payment.ts reads it when a run pays one of them. With "consume_provision" each is debited to its provision (the accounts of the roles provision_aguinaldo, provision_vacaciones and provision_prima_vacacional: 2202, 2203 and 2204 in the seeded chart) up to what the provision holds, only the excess is wages expense, in a line of its own that the accrual of that month takes off (`payroll accrue`), and what is not paid stays in the provision. With "expense_on_payment" the whole gross is wages expense: it is for a firm that does not accrue these benefits, and the entry is refused while the provision of a benefit the run pays carries a balance. Vacation days paid inside the salary line are not seen: itemize them as pto or vacaciones. Entries already posted are not changed.',
   'policy.benefit_payment_against_provision.rationale':
     'Under NIF D-3 a short-term benefit is expensed as the worker earns it, against a liability, and paying it settles that liability. A firm that accrues at the close and also expenses the payment counts the benefit twice and keeps a liability it no longer owes; consuming the provision first does neither, the conservative option of ADR-0006. A firm that does not accrue has no provision to consume, and both answers give it the same entry.',
   'policy.benefit_payment_against_provision.why':
     'The monthly close accrues these benefits to expense (`payroll accrue`). When a run pays them I cannot tell on my own whether your firm keeps that accrual: some firms accrue every month, others expense the benefit in the month it is paid.',
   'policy.benefit_payment_against_provision.what':
-    'With "consume_provision" I debit each benefit paid to its provision, up to what it holds on the pay date less what pay-run drafts awaiting review will take, and the rest to wages expense. With "expense_on_payment" I debit the whole gross to wages expense, and I refuse the entry while the provision of a benefit the run pays carries a balance.',
+    'With "consume_provision" I debit each benefit paid to its provision, up to what it holds at the end of the pay date\'s month less what pay-run drafts awaiting review will take, and the rest to wages expense in a line of its own, which the accrual of that month takes off. With "expense_on_payment" I debit the whole gross to wages expense, and I refuse the entry while the provision of a benefit the run pays carries a balance.',
   'policy.benefit_payment_against_provision.if_skipped':
     'The payment consumes the provision first, and only the excess is expense.',
   'policy.benefit_payment_against_provision.option.consume_provision':
@@ -2692,6 +2743,12 @@ export const EN = {
     'Expense when paid: only for a firm that does not accrue these benefits',
   'payroll.benefit_payment.expensed_while_accrued':
     'The policy {key} says a benefit is expense when paid, and this run pays one whose provision (account {account}) carries {balance} accrued: expensing the payment would count the benefit twice. Nothing was written. Answer {key} with consume_provision in mnemosine pending, or reverse the accrual first if the firm does not accrue.',
+  'payroll.accrue.skip_paid_over_provision':
+    'the pay runs of the month already expensed its accrual',
+  'payroll.accrue.paid_over_provision':
+    '{benefit}: the pay runs of the month paid {excess} that their entries did not debit to its provision; {subtracted} is taken off this accrual{hasLeft, select, yes {, and {left} is not: this accrual has no more to give, or the provision still holds a balance those runs did not consume} other {}}.',
+  'payroll.accrue.pay_runs_in_review':
+    '{count, plural, one {# pay run of the month pays} other {# pay runs of the month pay}} an accrued benefit and {count, plural, one {its entry is} other {their entries are}} still a draft in review ({runs}): what {count, plural, one {it pays} other {they pay}} over a provision is not taken off this accrual. Settle the draft in mnemosine review first, or reverse this accrual and run it again afterwards.',
   // ---- end of MNE-001-878 ----
 
   'policy.archived_accounts_in_reports.question':
@@ -2824,6 +2881,21 @@ export const EN = {
   'policy.vendor_undo_iva_month.if_skipped': 'I take it out in the month of the undo.',
   'policy.vendor_undo_iva_month.option.undo_month': 'Take it out in the month of the undo, as the ledger does',
   'policy.vendor_undo_iva_month.option.payment_month': 'Count it in no month, and amend the month of the payment',
+
+  'policy.withheld_vat_credit_month.question':
+    'A vendor\'s bill carries IVA the entity withholds and remits (LIVA art. 1o.-A): in which month does the IVA workpaper credit that withheld IVA?',
+  'policy.withheld_vat_credit_month.impact':
+    'Governs the creditable IVA of the IVA workpaper for a bill whose CFDI withholds IVA; withheld-vat-credit.ts reads it once for each month the paper builds. With "after_remittance" the month of the payment credits only the IVA paid to the vendor, and the withheld part is credited in the paper of the following month, and in no other, when a person states its remittance there (`--withheld-vat-remitted`, the month it was withheld in and the acuse of the return that remitted it); with no statement it is credited in no month, and that paper names it. With "payment_month" the whole IVA of the bill is credited in the month of its payment, as before this key. Under either answer the ledger debits the creditable IVA (1130) on payment, so under "after_remittance" the tie-out names the difference in both months. The DIOT does not read this key.',
+  'policy.withheld_vat_credit_month.rationale':
+    'LIVA art. 5o. fr. IV, as the payables manual of this system carries it from the official text: the IVA withheld and remitted may be credited in the monthly return following the one in which the withholding was remitted. Waiting for the remittance never credits before the law allows, the conservative option of ADR-0006. Crediting it with the payment is what this system did before the key, and stays for the firm that decides it.',
+  'policy.withheld_vat_credit_month.why':
+    'The law credits withheld IVA only after it is remitted, and I keep no record of that remittance: a person states it with its acuse. Before this key I credited it with the payment.',
+  'policy.withheld_vat_credit_month.what':
+    'With "after_remittance" I leave the withheld IVA out of the month of the payment and credit it in the paper of the following month, when you state its remittance there. With "payment_month" I credit the whole IVA of the bill in the month of its payment.',
+  'policy.withheld_vat_credit_month.if_skipped':
+    'I credit it only in the paper of the following month, when its remittance is stated there.',
+  'policy.withheld_vat_credit_month.option.after_remittance': 'Credit it in the return after the one that remitted it',
+  'policy.withheld_vat_credit_month.option.payment_month': 'Credit it with the rest of the bill\'s IVA, in the month of its payment',
 
   'policy.cash_over_limit_outside_ingestion.question':
     'When a bill is settled in cash above the LISR limit outside the CFDI ingestion, what do I do?',
@@ -5523,6 +5595,40 @@ export const EN = {
   'ap.bill.inbox.run.not_schedulable': 'it is completed or rejected: it is no longer scheduled',
 
   // ==== end of I8.8 ====
+  // ==== MNE-001-906 · bill inbox answer: a person answers a held CFDI, per document (issue #1075) ====
+  // Decision ids, option values and commands are parameters or literals, never translated.
+  'help.bill.inbox.answer.description':
+    'Answer, for one held CFDI, a decision its run waits on; `bill inbox run` then posts it',
+  'help.bill.inbox.answer.argument.id': 'one pre-registration, by id',
+  'help.bill.inbox.answer.argument.decision': 'the decision the CFDI is held on, as its refusal names it',
+  'help.bill.inbox.answer.argument.value': 'one of the options the decision offers; the refusal and `cfdi explain` list them',
+  'help.bill.inbox.answer.footer':
+    'Examples:\n' +
+    '  Held for «Requires a decision: efectivo_no_deducible»: the cash payment form of this CFDI is wrong. `bill inbox run` posts it next:\n' +
+    '    mnemosine bill inbox answer 6f2b0d24-9b8a-4c1e-8f4d-2a7c1e5b3d90 efectivo_no_deducible gasto\n' +
+    '  A purchase over the capitalization threshold that is a period expense. `cfdi explain` shows the options and the answer:\n' +
+    '    mnemosine bill inbox answer 6f2b0d24-9b8a-4c1e-8f4d-2a7c1e5b3d90 gasto_vs_activo gasto',
+  'ap.bill.inbox.answer.done': '{ref} {decision} = {answer}: answered for this CFDI alone.',
+  /** `AccountingError('CFDI_ANSWER_NOT_OPEN')`: the pre-registration is posted, rejected or processing. */
+  'error.CFDI_ANSWER_NOT_OPEN':
+    'Pre-registration {id} is "{status}" or already has its bill: a decision is answered while the CFDI waits in the inbox (draft, ready or error, with no bill and no entry). Nothing was written.',
+  /** `AccountingError('CFDI_ANSWER_INVALID')`: `held` lists the decisions a person answers for this CFDI, or `none`. */
+  'error.CFDI_ANSWER_INVALID.not_asked':
+    'The CFDI of pre-registration {id} is not held on the decision "{decision}". {held, select, none {No run has held it on a decision that is answered here: run it first with `mnemosine bill inbox run {id}`} other {It is held on: {held}}}. Nothing was written.',
+  'error.CFDI_ANSWER_INVALID.not_per_document':
+    'The decision "{decision}" is not answered for one CFDI: its options do not say where the CFDI would post, so an answer would only release it. It is decided by the firm in the panel (`mnemosine pending`) or by rejecting the CFDI (`mnemosine bill inbox run <id> --action reject --reason <text>`). Nothing was written.',
+  'error.CFDI_ANSWER_INVALID.unknown_option':
+    '"{value}" is not an option of "{decision}" for this CFDI. The options are: {options}. Nothing was written.',
+  /** The inbox's hold on decisions a person answers per document: `reason` is the classifier's, `options` each decision with its values. */
+  'error.CFDI_REQUIERE_DECISION.answer_per_document':
+    '{reason}. Answer for this CFDI alone with `mnemosine bill inbox answer {id} <decision> <value>` ({options}), then run it again.',
+  'error.CFDI_REQUIERE_DECISION.non_deductible_entry_pending':
+    'The answer {decision} = {answer} is kept and the CFDI stays held: the entry of a non-deductible expense, which takes its IVA to the non-deductible account instead of crediting it, is not built yet. Nothing was posted.',
+  'error.CFDI_REQUIERE_DECISION.answer_not_followed':
+    'The answer {decision} = {answer} is kept and the CFDI stays held: the entry proposed for it has no line on the role {role}, which the answer names, so posting it would ignore the answer. Nothing was posted.',
+  'error.CFDI_REQUIERE_DECISION.answer_entry_not_built':
+    'The answer {decision} = {answer} is kept and the CFDI stays held: the entry that takes its amount to account {account}, the one of the role {role}, is not built yet (a pending task), and its lines are coded to other accounts. Code each line to {account} with `mnemosine bill inbox edit {id} --line <n> --account {account}` and run it again. Nothing was posted.',
+  // ==== end of MNE-001-906 ====
 
   // ==== I8.9 · CLI leaves by key, family ledger (issue #271) ====
   // MNE-001-229: batch. The two aborts are the kernel's no_changes_* keys.
@@ -7012,12 +7118,17 @@ export const EN = {
   'migration.opening.receivable_iva_no_role':
     'The customer invoices carry {tax} of IVA not yet collected and no account has the role "{role}". Each ' +
     'collection would release IVA the ledger never parked. Point the role at the uncollected-IVA account of the ' +
-    'trial balance (mnemosine account role set {role} <account>) or correct the rate of the documents.',
+    'trial balance (mnemosine account role set {role} <account>). A document whose IVA the previous system had ' +
+    'already caused says "ivaPending": false: it keeps its rate, and nothing is parked or released for it.',
   'migration.opening.receivable_iva_not_parked':
     'The customer invoices carry {tax} of IVA not yet collected and the opening only puts {parked} on ' +
     '"{account}", the account with the role "{role}". Each collection would release IVA the ledger never parked. ' +
     'Point the role at the uncollected-IVA account of the trial balance (mnemosine account role set {role} ' +
-    '<account>) or correct the rate of the documents.',
+    '<account>). A document whose IVA the previous system had already caused says "ivaPending": false: it keeps ' +
+    'its rate, and nothing is parked or released for it.',
+  'migration.opening.receivable_iva_settled':
+    '{count} customer document(s) say "ivaPending": false, {tax} of IVA the previous system had already caused: ' +
+    'they keep their rate, the opening parks none of that IVA, and collecting them causes none: {documents}.',
   // ---- end of MNE-001-946 ----
   // ==== MNE-001-093 · help by key, pilot family `period` (issue #314) ====
   //
@@ -7418,7 +7529,9 @@ export const EN = {
     '  The ISR with the PTU paid in the year and the provisional payments already made:\n' +
     '    mnemosine filing workpaper generate --period 2026-05 --form isr --ptu-paid 24000 --prior-provisional 15000.40\n' +
     '  The IVA with a prior balance a person gives instead of the one the filed returns give:\n' +
-    '    mnemosine filing workpaper generate --period 2026-05 --form iva --prior-balance 3000 --prior-balance-reason "return filed before the system"',
+    '    mnemosine filing workpaper generate --period 2026-05 --form iva --prior-balance 3000 --prior-balance-reason "return filed before the system"\n' +
+    '  The IVA of May crediting what was withheld to vendors in April, remitted with the return of that acuse:\n' +
+    '    mnemosine filing workpaper generate --period 2026-05 --form iva --withheld-vat-remitted 2026-04:100200300',
   'filing.workpaper.period_invalid': '--period "{value}" is not a month: use YYYY-MM (for example 2026-05).',
   'filing.workpaper.form_invalid': '--form "{value}" is not known: use iva, isr or all.',
   'filing.workpaper.label_blocks': 'BLOCKS',
@@ -7427,6 +7540,24 @@ export const EN = {
   'filing.workpaper.more_entries': '+{count} more',
   'filing.workpaper.prior_balance_override_incomplete':
     'An override of the prior balance in favour gives the amount and the reason for it, both (--prior-balance and --prior-balance-reason).',
+  // ==== MNE-001-909 · the IVA withheld to a vendor is credited after its remittance (issue #1075) ====
+  'help.filing.workpaper.generate.option.withheld_vat_remitted':
+    'IVA withheld to vendors in the month before, which this return credits (IVA): that month and the acuse of the return that remitted it',
+  'filing.workpaper.withheld_vat.remittance_invalid':
+    '--withheld-vat-remitted "{value}" is not a remittance: give the month the IVA was withheld in and the acuse of the return that remitted it, as YYYY-MM:acuse, with one acuse for the month.',
+  'filing.workpaper.withheld_vat.remittance_other_month':
+    'The IVA withheld in {period} is credited on the paper of {belongs} and on no other: it is remitted with the return of {period} (LIVA art. 1o.-A) and credited in the monthly return that follows it (art. 5o. fr. IV). The paper of {month} takes --withheld-vat-remitted {before}:<acuse> only.',
+  'filing.workpaper.withheld_vat.remittance_not_asked':
+    'Under withheld_vat_credit_month = payment_month the paper credits withheld IVA in the month of its payment and takes no remittance: drop --withheld-vat-remitted, or answer after_remittance in the panel.',
+  'filing.workpaper.withheld_vat.finding_awaiting':
+    'This month\'s payments carry {amount} of IVA withheld to vendors ({bills}). The paper leaves it out of the creditable IVA: it is remitted with this month\'s return (LIVA art. 1o.-A) and credited in the one that follows (art. 5o. fr. IV; withheld_vat_credit_month = after_remittance). Credit it on the paper of {next}, and on no other, with --withheld-vat-remitted {period}:<acuse>.',
+  'filing.workpaper.withheld_vat.finding_not_credited':
+    '{amount} of IVA withheld to vendors in {period} ({bills}) is not credited: no remittance was stated for it. It is credited on this paper, the one of {month}, and on no other (LIVA art. 5o. fr. IV): once it is remitted, generate this paper again with --withheld-vat-remitted {period}:<acuse>. If the return of {month} is already filed, the credit goes in a complementary return of {month} (CFF art. 32).',
+  'filing.workpaper.withheld_vat.finding_credited':
+    '{amount} of IVA withheld to vendors in {period} ({bills}) is credited in this paper, stated as remitted with acuse {acknowledgement} (LIVA art. 5o. fr. IV). The acuse is printed as typed: the system checked neither it nor the amount remitted, so compare {amount} with what was paid.',
+  'filing.workpaper.withheld_vat.finding_nothing_withheld':
+    'No IVA withheld to vendors counts in {period}: --withheld-vat-remitted {period}:{acknowledgement} credits nothing.',
+  // ==== end of MNE-001-909 ====
   // ==== MNE-001-577 · filing record (issue #308, part 3/3) ====
   'help.filing.record.description':
     'Record a monthly IVA return already filed in the SAT portal: its acuse, what it left payable or in favour, its payment and the balances it credited',
