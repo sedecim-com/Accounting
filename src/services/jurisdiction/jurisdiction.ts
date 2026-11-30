@@ -290,6 +290,28 @@ export function sqlKeepsMexicanBooks(alias: string): string {
   );
 }
 
+/**
+ * `jurisdictionOf(e).fiscal`, written in SQL (MNE-001-324, #123).
+ *
+ * The policy panel resolves by the fiscal authority of the entity, and its
+ * reader has the entity only by id. This fragment lets `getPolicy` learn the
+ * jurisdiction inside the query that already reads the row, instead of
+ * paying a second round trip on every policy read.
+ *
+ * Same normalisation as `readCountry`: spaces trimmed and upper case; 'US'
+ * and 'USA' are the United States and everything else, absent or unknown, is
+ * Mexico (rule (b) of `jurisdictionOf`). The integration suite runs both
+ * halves over the same list of countries.
+ *
+ * @param alias alias of `legal_entities` in the query.
+ */
+export function sqlFiscalJurisdiction(alias: string): string {
+  if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(alias)) {
+    throw new Error(`Invalid table alias for the jurisdiction expression: ${JSON.stringify(alias)}`);
+  }
+  return `(CASE WHEN coalesce(upper(btrim(${alias}.incorporation_country)), '') IN ('US', 'USA') THEN 'US' ELSE 'MX' END)`;
+}
+
 // ============================================================
 // PER-JURISDICTION PACKAGE DATA
 //

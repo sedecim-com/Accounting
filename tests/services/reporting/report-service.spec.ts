@@ -399,6 +399,7 @@ const DERIVAR = {
   // que es lo que contesta el catálogo mientras `PolicySpec.jurisdicciones`
   // (J0.3) no exista.
   jurisdiction: null,
+  link: 'universal_default' as const,
 };
 
 describe('queryAccumulatedBalances — la suma del mayor para TODAS las cuentas', () => {
