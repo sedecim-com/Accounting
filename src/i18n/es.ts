@@ -4926,6 +4926,10 @@ export const ES: Record<keyof typeof EN, string> = {
   'diot.finding.vat_not_creditable':
     'Gasto {billNumber}: {iva} de IVA pagado este mes no son acreditables. Su póliza llevó el IVA al gasto no deducible junto con el gasto (LIVA art. 5o. fr. I), así que el mes acredita 0.00 por él, como el mayor. La DIOT declara el valor de sus actos sin IVA acreditable; las casillas de IVA no acreditable todavía no se llenan (tarea pendiente), así que el archivo no declara los {iva}.',
   // ==== end of MNE-001-906 ====
+  // ---- MNE-001-894 · a received CFDI in a currency other than the entity's is not posted, part 1; see en.ts ----
+  'error.CFDI_REQUIERE_DECISION.received_foreign_currency':
+    'Este CFDI recibido viene en {currency} {stated, select, no {y no declara tipo de cambio (TipoCambio),} other {con tipo de cambio {rate}}} y los libros se llevan en {functional}. Contabilizar sus cifras tal cual registraría importes en {currency} como si fueran {functional}, así que no se contabilizó ni se escribió nada: espera en la bandeja. Un CFDI recibido en otra moneda se contabiliza convertido, al tipo de cambio que el despacho elija, y eso todavía no está construido (una tarea pendiente); `mnemosine bill inbox answer` no tiene respuesta para él.',
+  // ---- end of MNE-001-894 ----
 
   // ==== I8.9 · CLI leaves by key, family ledger (issue #271) ====
   // MNE-001-229: batch.

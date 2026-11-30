@@ -28,7 +28,7 @@ mnemosine entity show
 
 `entity show` dice además **por qué** está seleccionada esa entidad: si la nombraste en la línea de comandos, si viene de `MNEMOSINE_ENTITY`, si la fijaste con `entity use`, o si es la única activa. Es la comprobación de treinta segundos que evita capturar el mes de un cliente en los libros de otro.
 
-**2. Que exista un periodo abierto.** Ningún asiento se contabiliza sin él, y el error que da cuando falta no te dice qué hacer: `No open fiscal period found for the entry date` ([`posting.ts`](https://github.com/sedecim-com/Accounting/blob/main/src/services/accounting/posting.ts), líneas 101-105). El remedio:
+**2. Que exista un periodo abierto.** Ningún asiento se contabiliza sin él, y el error que da cuando falta no te dice qué hacer: `No open fiscal period found for the entry date` ([`posting.ts`](https://github.com/sedecim-com/Accounting/blob/main/src/services/accounting/posting.ts), función `createJournalEntry`). El remedio:
 
 ```bash
 mnemosine year create 2026
@@ -139,7 +139,7 @@ Esto sí toca el mayor: cargo a cuentas por cobrar, abono a ingresos por rengló
 - **PUE** (pago en una sola exhibición): el IVA se causa al emitir → rol `iva_trasladado`, la 2120 del catálogo sembrado.
 - **PPD** (pago en parcialidades o diferido): al emitir **no** se causa → rol `iva_trasladado_no_cobrado`, la 2125, y se mueve a la 2120 cuando entra el dinero.
 
-¿De dónde sale el PUE/PPD de una factura capturada a mano? De la primera de estas fuentes que exista ([`iva-cash-basis.ts`](https://github.com/sedecim-com/Accounting/blob/main/src/services/accounting/iva-cash-basis.ts), líneas 131-146):
+¿De dónde sale el PUE/PPD de una factura capturada a mano? De la primera de estas fuentes que exista ([`iva-cash-basis.ts`](https://github.com/sedecim-com/Accounting/blob/main/src/services/accounting/iva-cash-basis.ts), función `decideMetodoPago`):
 
 1. Un `MetodoPago` en el propio documento — la columna todavía no existe.
 2. El `MetodoPago` del CFDI timbrado detrás, cuando lo hay.
@@ -199,9 +199,9 @@ Ojo con el idioma de esta bandera: aquí los valores son ingleses (`issued`, `re
 
 ## La nota de crédito
 
-La nota de crédito **a tu cliente** tiene su familia, `credit-note`. La que **te llega de un proveedor** por CFDI no tiene camino todavía. Conviene decir con precisión hasta dónde llega cada mitad.
+La nota de crédito **a tu cliente** tiene su familia, `credit-note`. La que **te llega de un proveedor** por CFDI entra por la bandeja y baja el gasto que nombra. Conviene decir con precisión hasta dónde llega cada mitad.
 
-**En la ingesta.** Un CFDI tipo `E` se guarda en el espejo como `cfdi_egreso` y se pre-registra como `credit_note`, pero cuando toca contabilizarlo el motor se detiene con `UNSUPPORTED_TYPE`: sólo sabe procesar los tipos `bill` y `payment` ([`pre-registration-service.ts`](https://github.com/sedecim-com/Accounting/blob/main/src/services/xml-ingestion/pre-registration-service.ts), líneas 487-495). El comprobante queda registrado y sin asiento.
+**En la ingesta.** Un CFDI tipo `E` se guarda en el espejo como `cfdi_egreso` y se pre-registra como `credit_note`. Cuando una persona lo contabiliza con `bill inbox run`, `processToAccounting` ([`pre-registration-service.ts`](https://github.com/sedecim-com/Accounting/blob/main/src/services/xml-ingestion/pre-registration-service.ts)) se lo pasa a `postReceivedCreditNote` ([`received-credit-note-posting.ts`](https://github.com/sedecim-com/Accounting/blob/main/src/services/xml-ingestion/received-credit-note-posting.ts)), que baja el saldo del único gasto que la nota nombra y saca su IVA de donde esté el de ese gasto, en una póliza propia. Si la nota no encaja con su gasto (viene en otra moneda, es de otro proveedor, nombra varios gastos o ninguno, o rebasa el saldo), nada se contabiliza y la nota espera en la bandeja con su motivo.
 
 Para encontrarlos:
 

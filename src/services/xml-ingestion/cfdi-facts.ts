@@ -84,6 +84,8 @@ export interface CfdiFacts {
   moneda: string;
   tipoCambio: number;
   esMonedaExtranjera: boolean;
+  /** MNE-001-894: set when the CFDI is in a currency other than MXN and carries no TipoCambio; `tipoCambio` is then a 1 nobody stated. */
+  exchangeRateMissing?: true;
 
   // Amounts
   subtotal: number;
@@ -161,6 +163,14 @@ const impuestoClave = (v: unknown) => clave(v, 3);
 const objetoImpClave = (v: unknown) => clave(v, 2);
 
 /**
+ * MNE-001-894: a CFDI in a currency other than MXN has to state its TipoCambio,
+ * so one that carries none states no rate. It is said so, never read as 1.
+ */
+export function exchangeRateMissing(cfdi: Pick<CFDIParsed, 'moneda' | 'tipoCambio'>): boolean {
+  return cfdi.tipoCambio === undefined && cfdi.moneda !== 'MXN' && cfdi.moneda !== 'XXX';
+}
+
+/**
  * Extracts the facts. `entityRfc` decides the direction: it is the piece
  * missing from today's pipeline, which makes an issued CFDI get recorded
  * as an expense (turning sales into purchases).
@@ -193,6 +203,7 @@ export function extractFacts(cfdi: CFDIParsed, entityRfc: string): CfdiFacts {
     moneda: cfdi.moneda,
     tipoCambio: num(cfdi.tipoCambio) || 1,
     esMonedaExtranjera: cfdi.moneda !== 'MXN' && cfdi.moneda !== 'XXX',
+    ...(exchangeRateMissing(cfdi) ? { exchangeRateMissing: true as const } : {}),
 
     subtotal: num(cfdi.subTotal),
     descuento: num(cfdi.descuento),

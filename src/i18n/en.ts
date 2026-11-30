@@ -5705,6 +5705,12 @@ export const EN = {
     'Bill {billNumber}: {iva} of IVA paid this month is not creditable. Its entry took the IVA to the non-deductible expense with the expense itself (LIVA art. 5o. fr. I), so the month credits 0.00 for it, as the ledger did. The DIOT declares the value of its acts with no creditable IVA; the boxes of non-creditable IVA are not filled yet (a pending task), so the file does not declare the {iva}.',
   // ==== end of MNE-001-906 ====
 
+  // ---- MNE-001-894 · a received CFDI in a currency other than the entity's is not posted, part 1 (issue #1073) ----
+  /** Every door that turns a received CFDI into a bill: `rate` is the CFDI's TipoCambio, `stated` is `no` when it carries none, `functional` the entity's currency. */
+  'error.CFDI_REQUIERE_DECISION.received_foreign_currency':
+    'This received CFDI is in {currency} {stated, select, no {and states no exchange rate (TipoCambio),} other {at an exchange rate of {rate}}} and the books are kept in {functional}. Posting its figures as they stand would record {currency} amounts as {functional}, so nothing was posted and nothing was written: it waits in the inbox. A received CFDI in another currency is posted converted, at the rate the firm chooses, and that is not built yet (a pending task); `mnemosine bill inbox answer` has no answer for it.',
+  // ---- end of MNE-001-894 ----
+
   // ==== I8.9 · CLI leaves by key, family ledger (issue #271) ====
   // MNE-001-229: batch. The two aborts are the kernel's no_changes_* keys.
   /** The heading of every batch screen, and the bold of its receipts. */
