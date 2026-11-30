@@ -206,11 +206,21 @@ function lineRow(line: JournalEntryLineWithAccount): Record<string, unknown> {
     debit: line.debit_amount ?? '',
     credit: line.credit_amount ?? '',
     description: line.description ?? '',
+    // MNE-001-864: the origin of a line in another currency, as the ledger holds it.
+    currency: line.currency_code ?? '',
+    foreign_amount: line.foreign_debit ?? line.foreign_credit ?? '',
+    exchange_rate: line.exchange_rate ?? '',
   };
 }
 
+/** The columns of `lineRow` a table shows: the three of the origin only when some line carries one. */
+function lineColumns(lines: JournalEntryLineWithAccount[]): string[] {
+  const all = ['line', 'account', 'name', 'debit', 'credit', 'description', 'currency', 'foreign_amount', 'exchange_rate'];
+  return lines.some((line) => line.currency_code) ? all : all.slice(0, 6);
+}
+
 const ENTRY_LINE_GRAMMAR: LineGrammar = {
-  known: ['account', 'debit', 'credit', 'description'],
+  known: ['account', 'debit', 'credit', 'description', 'currency', 'foreign-amount', 'exchange-rate'],
   aliases: SIDE_ALIASES,
 };
 
@@ -220,6 +230,9 @@ const entryLineKeysHelp = (): string => lineKeysHelp([
   ['debit', 'amount charged to the account; cargo= is the same key'],
   ['credit', 'amount credited to the account; abono= is the same key'],
   ['description', "the line's own text"],
+  ['currency', t('help.entry.line_keys.currency')],
+  ['foreign-amount', t('help.entry.line_keys.foreign_amount')],
+  ['exchange-rate', t('help.entry.line_keys.exchange_rate')],
 ]) + `Shortcut, still accepted: <account>:<side>:<amount>[:description], where <side> takes the names of the two amount keys above.
 `;
 
@@ -235,7 +248,10 @@ export function parseEntryLine(spec: string): DraftLineInput {
   if ((fields.debit === undefined) === (fields.credit === undefined)) {
     throw usageError({ key: 'ledger.entry.line.one_side', params: { spec } });
   }
-  return { account: fields.account, debit: fields.debit, credit: fields.credit, description: fields.description };
+  return {
+    account: fields.account, debit: fields.debit, credit: fields.credit, description: fields.description,
+    currency: fields.currency, foreign_amount: fields['foreign-amount'], exchange_rate: fields['exchange-rate'],
+  };
 }
 
 // ============================================================
@@ -588,7 +604,7 @@ export function registerEntryCommand(program: Command, deps: EntryCommandDeps): 
         render(detail.lines.map(lineRow), {
           ...opts,
           format: 'table',
-          fields: undefined,
+          fields: lineColumns(detail.lines).join(','),
           numeric: ['debit', 'credit'],
         });
         out.write('\n');

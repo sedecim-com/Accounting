@@ -5517,6 +5517,38 @@
                         "project_id": {
                           "type": "string",
                           "format": "uuid"
+                        },
+                        "currency_code": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "foreign_amount": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "number"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "exchange_rate": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "number"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
                         }
                       },
                       "required": [

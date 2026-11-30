@@ -241,14 +241,17 @@ describe('createDraftEntry — the entry the agent is allowed to write', () => {
     // Las dimensiones viajan SIEMPRE, con `null` explícito cuando la línea no
     // las trae (X1a): entregar `undefined` a pg es un parámetro que falta, no
     // un NULL, y este arreglo existe justamente porque desaparecían en silencio.
+    // The foreign origin travels the same way (MNE-001-864): null when the line is in pesos.
     expect(mockCreate.mock.calls[0][4]).toEqual([
       {
         account_id: 'acc-6100', debit_amount: '1000.00', credit_amount: null, description: 'renta',
         cost_center_id: null, project_id: null,
+        currency_code: null, foreign_debit: null, foreign_credit: null, exchange_rate: null,
       },
       {
         account_id: 'acc-1110', debit_amount: null, credit_amount: '1000.00', description: '',
         cost_center_id: null, project_id: null,
+        currency_code: null, foreign_debit: null, foreign_credit: null, exchange_rate: null,
       },
     ]);
   });
