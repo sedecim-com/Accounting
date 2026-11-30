@@ -86,7 +86,7 @@ vi.mock('../../src/services/accruals/amortization-run.js', async (original) => (
     fin: new Date(2026, 0, 31),
     nombre: 'January 2026',
   })),
-  runMonthlyAmortization: vi.fn(async () => ({ processed: 1, total: '1019.1781', skipped: 0, errors: [] })),
+  runMonthlyAmortization: vi.fn(async () => ({ processed: 1, total: '1019.1800', skipped: 0, errors: [] })),
 }));
 
 import {
@@ -264,7 +264,7 @@ describe('I8.8 · prepaid run speaks by key', () => {
     const s = await run(['run', '--period', '2026-01', '--dry-run']);
     expect(s.code).toBe(0);
     expect(err).toContain(
-      'January 2026 (2026-01-01..2026-01-31) · entries dated 2026-01-31 · 1 schedule enters, 0 skipped, 0 already have a row this month · total 1019.1781\n'
+      'January 2026 (2026-01-01..2026-01-31) · entries dated 2026-01-31 · 1 schedule enters, 0 skipped, 0 already have a row this month · total 1019.1800\n'
     );
     expect(err).toContain('1 two-line adjusting entry, one per schedule — not one for the run. Reversing this run takes 1 reversal.\n');
     expect(err).toContain('Dry run: the ledger was not touched and no row was written.\n');
@@ -276,7 +276,7 @@ describe('I8.8 · prepaid run speaks by key', () => {
     vi.mocked(anticiposActivos).mockResolvedValueOnce([POLICY, { ...POLICY, id: 'p2' }]);
     vi.mocked(revisionDeAmortizacionAlCierre).mockResolvedValueOnce({ pendientes: [{ id: 'p1' }, { id: 'p2' }] } as never);
     await run(['run', '--period', '2026-01', '--dry-run']);
-    expect(err).toContain('· 2 calendarios entran, 0 se omiten, 0 ya tienen renglón de este mes · total 2038.3562\n');
+    expect(err).toContain('· 2 calendarios entran, 0 se omiten, 0 ya tienen renglón de este mes · total 2038.3600\n');
     expect(err).toContain('2 asientos de ajuste de dos líneas, uno por calendario — no uno de la corrida. Reversar esta corrida son 2 reversas.\n');
     expect(err).toContain('Ensayo: el mayor no se tocó y no se escribió ningún renglón.\n');
   });
@@ -314,21 +314,21 @@ describe('I8.8 · prepaid run speaks by key', () => {
 
   it('ap.prepaid.run.done, and both mismatches against the preview', async () => {
     await run(['run', '--period', '2026-01', '-y']);
-    expect(err).toContain('✔ 1 accrual entry posted in January 2026 for 1019.1781.\n');
+    expect(err).toContain('✔ 1 accrual entry posted in January 2026 for 1019.1800.\n');
     err = '';
     vi.mocked(runMonthlyAmortization).mockResolvedValueOnce({ processed: 2, total: '2000.0000', skipped: 0, errors: [] } as never);
     await run(['run', '--period', '2026-01', '-y']);
     expect(err).toContain(
       '⚠ The preview showed 1 entry and the run made 2. The preview and the engine did not agree: review the errors before calling the month closed.\n'
     );
-    expect(err).toContain('⚠ The preview added up to 1019.1781 and the run accrued 2000.0000.\n');
+    expect(err).toContain('⚠ The preview added up to 1019.1800 and the run accrued 2000.0000.\n');
     expect(err).toContain('✔ 2 accrual entries posted in January 2026 for 2000.0000.\n');
     setLanguage('es');
     err = '';
     vi.mocked(runMonthlyAmortization).mockResolvedValueOnce({ processed: 2, total: '2000.0000', skipped: 0, errors: [] } as never);
     await run(['run', '--period', '2026-01', '-y']);
     expect(err).toContain('⚠ La vista previa enseñaba 1 asiento y la corrida hizo 2.');
-    expect(err).toContain('⚠ La vista previa sumaba 1019.1781 y la corrida devengó 2000.0000.\n');
+    expect(err).toContain('⚠ La vista previa sumaba 1019.1800 y la corrida devengó 2000.0000.\n');
     expect(err).toContain('✔ 2 asientos de devengo contabilizados en January 2026 por 2000.0000.\n');
   });
 
@@ -341,7 +341,7 @@ describe('I8.8 · prepaid run speaks by key', () => {
     await run(['run', '--period', '2026-01', '--dry-run']);
     expect(err).toContain('· Old lease skipped: the coverage has already ended\n');
     expect(err).toContain(
-      '⚠ Insurance policy 2026: the theoretical row is 1019.1781 and is capped at 500.0000 against what is left to accrue.\n'
+      '⚠ Insurance policy 2026: the theoretical row is 1019.1800 and is capped at 500.0000 against what is left to accrue.\n'
     );
     setLanguage('es');
     err = '';

@@ -18,6 +18,7 @@ import {
 import { indiceDeCalendario, primerDiaDelMes } from '../services/assets/depreciation-math.js';
 import {
   CONVENCIONES_AMORTIZACION,
+  amountToPost,
   calcularAmortizacion,
   esConvencionDeAmortizacion,
   esImporteCero,
@@ -421,11 +422,13 @@ export function renglonDelPeriodo(a: PrepaidExpenseRow, inicioDelPeriodo: Date):
   if (!fila) return omitido('ended');
   if (esImporteCero(fila.amortization_amount)) return omitido('zero_row');
 
+  // MNE-001-862: the same cut as the run (`amountToPost`): cents, never more than is left.
   const restante = new Decimal(a.remaining_amount);
-  if (restante.lessThanOrEqualTo(0)) return omitido('nothing_left');
+  if (amountToPost(restante, restante).isZero()) return omitido('nothing_left');
 
   const teorico = new Decimal(fila.amortization_amount);
-  const monto = teorico.greaterThan(restante) ? restante : teorico;
+  const monto = amountToPost(teorico, restante);
+  if (monto.isZero()) return omitido('zero_row');
   return {
     estado: 'entra',
     id: a.id,

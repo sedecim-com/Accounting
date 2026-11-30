@@ -95,7 +95,7 @@ vi.mock('../../src/services/accruals/prepaid-service.js', async (original) => ({
   })),
   registrarPagoAnticipado: vi.fn(async () => ({
     anticipo: { ...POLIZA },
-    calendario: [{ amortization_amount: '1019.1781' }],
+    calendario: [{ amortization_amount: '1019.1800' }],
     criterios: { convencion: 'proporcional_dias', convencionDefinida: true, umbral: '5000.0000', umbralDefinido: true },
     avisos: [],
   })),
@@ -136,7 +136,7 @@ vi.mock('../../src/services/accruals/amortization-run.js', async (original) => (
   })),
   runMonthlyAmortization: vi.fn(async () => ({
     processed: 1,
-    total: '1019.1781',
+    total: '1019.1800',
     skipped: 0,
     errors: [],
   })),
@@ -217,7 +217,7 @@ describe('prepaid run', () => {
     expect(r.out).toMatch(/Prepaid expenses - Póliza de seguro 2026/);
     expect(r.out).toMatch(/6100 Gastos Generales/);
     expect(r.out).toMatch(/1160 Pagos Anticipados/);
-    expect(r.out).toMatch(/1019\.1781/);
+    expect(r.out).toMatch(/1019\.1800/);
     expect(r.err).toMatch(/Ensayo: el mayor no se tocó/);
     expect(runMonthlyAmortization).not.toHaveBeenCalled();
   });
@@ -250,7 +250,7 @@ describe('prepaid run', () => {
     const r = await correr(['prepaid', 'run', '--period', '2026-01', '-y']);
     expect(r.code).toBe(ExitCode.OK);
     expect(runMonthlyAmortization).toHaveBeenCalledWith('e1', 'fp-2026-01', 'u1');
-    expect(r.err).toMatch(/✔ 1 asiento de devengo contabilizado en Enero 2026 por 1019\.1781/);
+    expect(r.err).toMatch(/✔ 1 asiento de devengo contabilizado en Enero 2026 por 1019\.1800/);
   });
 
   it('cuenta los calendarios que ya tienen renglón de este mes en vez de esconderlos', async () => {
@@ -275,7 +275,7 @@ describe('prepaid create', () => {
   it('el ensayo imprime los doce renglones y no escribe la cabecera', async () => {
     const r = await correr([...BASE, '--origin', 'manual', '--dry-run']);
     expect(r.code).toBe(ExitCode.OK);
-    expect(r.out).toMatch(/1019\.1781/);
+    expect(r.out).toMatch(/1019\.1800/);
     expect(r.out.trim().split('\n')).toHaveLength(14); // cabecera + separador + 12
     expect(r.err).toMatch(/Ensayo: no se escribió ninguna fila/);
     // Y confiesa lo que el ensayo NO puede comprobar, en vez de fingirlo.
@@ -391,7 +391,7 @@ describe('prepaid show', () => {
   it('enseña la tabla periodo a periodo y dice que no es lo posteado', async () => {
     const r = await correr(['prepaid', 'show', 'seguro']);
     expect(r.code).toBe(ExitCode.OK);
-    expect(r.out).toMatch(/1019\.1781/);
+    expect(r.out).toMatch(/1019\.1800/);
     expect(r.err).toMatch(/devengado 0\.00, queda 12000\.00/);
     expect(r.err).toMatch(/no lo ya posteado/);
   });

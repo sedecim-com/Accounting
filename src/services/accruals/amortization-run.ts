@@ -11,7 +11,9 @@ import { ValidationError } from '../../utils/errors.js';
 import { JournalEntryType } from '../../types/index.js';
 import { indiceDeCalendario, primerDiaDelMes } from '../assets/depreciation-math.js';
 import {
+  amountToPost,
   calcularAmortizacion,
+  SMALLEST_POSTABLE,
   esConvencionDeAmortizacion,
   esImporteCero,
   metadatosDeAmortizacion,
@@ -286,12 +288,15 @@ async function devengarUnAnticipo(a: {
   //     debe.
   const devengado = new Decimal(anticipo.posted_to_date);
   const restante = new Decimal(anticipo.total_amount).minus(devengado);
-  if (restante.lessThanOrEqualTo(0)) {
+  // MNE-001-862: exhausted once not a cent is left to post. A calendar begun
+  // at four decimals can leave a fraction, and no entry posts a fraction.
+  if (amountToPost(restante, restante).isZero()) {
     await marcarAgotado(anticipo.id, entityId);
     return null;
   }
   const teorico = new Decimal(fila.amortization_amount);
-  const monto = teorico.greaterThan(restante) ? restante : teorico;
+  const monto = amountToPost(teorico, restante);
+  if (monto.isZero()) return null;
 
   const metadatos = metadatosDeAmortizacion({
     convencion,
@@ -415,7 +420,8 @@ async function devengarUnAnticipo(a: {
          amortized_to_date = p.devengado,
          last_amortization_date = p.ultima,
          status = CASE
-                    WHEN p.devengado >= pe.total_amount THEN 'fully_amortized'
+                    -- MNE-001-862: not a cent is left to post (a calendar begun at four decimals can leave a fraction)
+                    WHEN pe.total_amount - p.devengado < $3::numeric THEN 'fully_amortized'
                     WHEN pe.status = 'fully_amortized'  THEN 'active'
                     ELSE pe.status
                   END,
@@ -427,7 +433,7 @@ async function devengarUnAnticipo(a: {
           WHERE s.prepaid_expense_id = $1 AND s.entity_id = $2 AND ${RENGLON_VIGENTE}
        ) p
        WHERE pe.id = $1 AND pe.entity_id = $2`,
-      [anticipo.id, entityId]
+      [anticipo.id, entityId, SMALLEST_POSTABLE]
     );
     if (actualizacion.rowCount !== 1) {
       throw new ValidationError(
