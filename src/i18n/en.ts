@@ -2916,6 +2916,21 @@ export const EN = {
   'policy.vendor_undo_iva_month.option.undo_month': 'Take it out in the month of the undo, as the ledger does',
   'policy.vendor_undo_iva_month.option.payment_month': 'Count it in no month, and amend the month of the payment',
 
+  'policy.withheld_vat_credit_month.question':
+    'A vendor\'s bill carries IVA the entity withholds and remits (LIVA art. 1o.-A): in which month does the IVA workpaper credit that withheld IVA?',
+  'policy.withheld_vat_credit_month.impact':
+    'Governs the creditable IVA of the IVA workpaper for a bill whose CFDI withholds IVA; withheld-vat-credit.ts reads it once for each month the paper builds. With "after_remittance" the month of the payment credits only the IVA paid to the vendor, and the withheld part is credited in the paper of the following month, and in no other, when a person states its remittance there (`--withheld-vat-remitted`, the month it was withheld in and the acuse of the return that remitted it); with no statement it is credited in no month, and that paper names it. With "payment_month" the whole IVA of the bill is credited in the month of its payment, as before this key. Under either answer the ledger debits the creditable IVA (1130) on payment, so under "after_remittance" the tie-out names the difference in both months. The DIOT does not read this key.',
+  'policy.withheld_vat_credit_month.rationale':
+    'LIVA art. 5o. fr. IV, as the payables manual of this system carries it from the official text: the IVA withheld and remitted may be credited in the monthly return following the one in which the withholding was remitted. Waiting for the remittance never credits before the law allows, the conservative option of ADR-0006. Crediting it with the payment is what this system did before the key, and stays for the firm that decides it.',
+  'policy.withheld_vat_credit_month.why':
+    'The law credits withheld IVA only after it is remitted, and I keep no record of that remittance: a person states it with its acuse. Before this key I credited it with the payment.',
+  'policy.withheld_vat_credit_month.what':
+    'With "after_remittance" I leave the withheld IVA out of the month of the payment and credit it in the paper of the following month, when you state its remittance there. With "payment_month" I credit the whole IVA of the bill in the month of its payment.',
+  'policy.withheld_vat_credit_month.if_skipped':
+    'I credit it only in the paper of the following month, when its remittance is stated there.',
+  'policy.withheld_vat_credit_month.option.after_remittance': 'Credit it in the return after the one that remitted it',
+  'policy.withheld_vat_credit_month.option.payment_month': 'Credit it with the rest of the bill\'s IVA, in the month of its payment',
+
   'policy.cash_over_limit_outside_ingestion.question':
     'When a bill is settled in cash above the LISR limit outside the CFDI ingestion, what do I do?',
   'policy.cash_over_limit_outside_ingestion.impact':
@@ -5614,6 +5629,40 @@ export const EN = {
   'ap.bill.inbox.run.not_schedulable': 'it is completed or rejected: it is no longer scheduled',
 
   // ==== end of I8.8 ====
+  // ==== MNE-001-906 · bill inbox answer: a person answers a held CFDI, per document (issue #1075) ====
+  // Decision ids, option values and commands are parameters or literals, never translated.
+  'help.bill.inbox.answer.description':
+    'Answer, for one held CFDI, a decision its run waits on; `bill inbox run` then posts it',
+  'help.bill.inbox.answer.argument.id': 'one pre-registration, by id',
+  'help.bill.inbox.answer.argument.decision': 'the decision the CFDI is held on, as its refusal names it',
+  'help.bill.inbox.answer.argument.value': 'one of the options the decision offers; the refusal and `cfdi explain` list them',
+  'help.bill.inbox.answer.footer':
+    'Examples:\n' +
+    '  Held for «Requires a decision: efectivo_no_deducible»: the cash payment form of this CFDI is wrong. `bill inbox run` posts it next:\n' +
+    '    mnemosine bill inbox answer 6f2b0d24-9b8a-4c1e-8f4d-2a7c1e5b3d90 efectivo_no_deducible gasto\n' +
+    '  A purchase over the capitalization threshold that is a period expense. `cfdi explain` shows the options and the answer:\n' +
+    '    mnemosine bill inbox answer 6f2b0d24-9b8a-4c1e-8f4d-2a7c1e5b3d90 gasto_vs_activo gasto',
+  'ap.bill.inbox.answer.done': '{ref} {decision} = {answer}: answered for this CFDI alone.',
+  /** `AccountingError('CFDI_ANSWER_NOT_OPEN')`: the pre-registration is posted, rejected or processing. */
+  'error.CFDI_ANSWER_NOT_OPEN':
+    'Pre-registration {id} is "{status}" or already has its bill: a decision is answered while the CFDI waits in the inbox (draft, ready or error, with no bill and no entry). Nothing was written.',
+  /** `AccountingError('CFDI_ANSWER_INVALID')`: `held` lists the decisions a person answers for this CFDI, or `none`. */
+  'error.CFDI_ANSWER_INVALID.not_asked':
+    'The CFDI of pre-registration {id} is not held on the decision "{decision}". {held, select, none {No run has held it on a decision that is answered here: run it first with `mnemosine bill inbox run {id}`} other {It is held on: {held}}}. Nothing was written.',
+  'error.CFDI_ANSWER_INVALID.not_per_document':
+    'The decision "{decision}" is not answered for one CFDI: its options do not say where the CFDI would post, so an answer would only release it. It is decided by the firm in the panel (`mnemosine pending`) or by rejecting the CFDI (`mnemosine bill inbox run <id> --action reject --reason <text>`). Nothing was written.',
+  'error.CFDI_ANSWER_INVALID.unknown_option':
+    '"{value}" is not an option of "{decision}" for this CFDI. The options are: {options}. Nothing was written.',
+  /** The inbox's hold on decisions a person answers per document: `reason` is the classifier's, `options` each decision with its values. */
+  'error.CFDI_REQUIERE_DECISION.answer_per_document':
+    '{reason}. Answer for this CFDI alone with `mnemosine bill inbox answer {id} <decision> <value>` ({options}), then run it again.',
+  'error.CFDI_REQUIERE_DECISION.non_deductible_entry_pending':
+    'The answer {decision} = {answer} is kept and the CFDI stays held: the entry of a non-deductible expense, which takes its IVA to the non-deductible account instead of crediting it, is not built yet. Nothing was posted.',
+  'error.CFDI_REQUIERE_DECISION.answer_not_followed':
+    'The answer {decision} = {answer} is kept and the CFDI stays held: the entry proposed for it has no line on the role {role}, which the answer names, so posting it would ignore the answer. Nothing was posted.',
+  'error.CFDI_REQUIERE_DECISION.answer_entry_not_built':
+    'The answer {decision} = {answer} is kept and the CFDI stays held: the entry that takes its amount to account {account}, the one of the role {role}, is not built yet (a pending task), and its lines are coded to other accounts. Code each line to {account} with `mnemosine bill inbox edit {id} --line <n> --account {account}` and run it again. Nothing was posted.',
+  // ==== end of MNE-001-906 ====
 
   // ==== I8.9 · CLI leaves by key, family ledger (issue #271) ====
   // MNE-001-229: batch. The two aborts are the kernel's no_changes_* keys.
@@ -7103,12 +7152,17 @@ export const EN = {
   'migration.opening.receivable_iva_no_role':
     'The customer invoices carry {tax} of IVA not yet collected and no account has the role "{role}". Each ' +
     'collection would release IVA the ledger never parked. Point the role at the uncollected-IVA account of the ' +
-    'trial balance (mnemosine account role set {role} <account>) or correct the rate of the documents.',
+    'trial balance (mnemosine account role set {role} <account>). A document whose IVA the previous system had ' +
+    'already caused says "ivaPending": false: it keeps its rate, and nothing is parked or released for it.',
   'migration.opening.receivable_iva_not_parked':
     'The customer invoices carry {tax} of IVA not yet collected and the opening only puts {parked} on ' +
     '"{account}", the account with the role "{role}". Each collection would release IVA the ledger never parked. ' +
     'Point the role at the uncollected-IVA account of the trial balance (mnemosine account role set {role} ' +
-    '<account>) or correct the rate of the documents.',
+    '<account>). A document whose IVA the previous system had already caused says "ivaPending": false: it keeps ' +
+    'its rate, and nothing is parked or released for it.',
+  'migration.opening.receivable_iva_settled':
+    '{count} customer document(s) say "ivaPending": false, {tax} of IVA the previous system had already caused: ' +
+    'they keep their rate, the opening parks none of that IVA, and collecting them causes none: {documents}.',
   // ---- end of MNE-001-946 ----
   // ==== MNE-001-093 · help by key, pilot family `period` (issue #314) ====
   //
@@ -7509,7 +7563,9 @@ export const EN = {
     '  The ISR with the PTU paid in the year and the provisional payments already made:\n' +
     '    mnemosine filing workpaper generate --period 2026-05 --form isr --ptu-paid 24000 --prior-provisional 15000.40\n' +
     '  The IVA with a prior balance a person gives instead of the one the filed returns give:\n' +
-    '    mnemosine filing workpaper generate --period 2026-05 --form iva --prior-balance 3000 --prior-balance-reason "return filed before the system"',
+    '    mnemosine filing workpaper generate --period 2026-05 --form iva --prior-balance 3000 --prior-balance-reason "return filed before the system"\n' +
+    '  The IVA of May crediting what was withheld to vendors in April, remitted with the return of that acuse:\n' +
+    '    mnemosine filing workpaper generate --period 2026-05 --form iva --withheld-vat-remitted 2026-04:100200300',
   'filing.workpaper.period_invalid': '--period "{value}" is not a month: use YYYY-MM (for example 2026-05).',
   'filing.workpaper.form_invalid': '--form "{value}" is not known: use iva, isr or all.',
   'filing.workpaper.label_blocks': 'BLOCKS',
@@ -7518,6 +7574,24 @@ export const EN = {
   'filing.workpaper.more_entries': '+{count} more',
   'filing.workpaper.prior_balance_override_incomplete':
     'An override of the prior balance in favour gives the amount and the reason for it, both (--prior-balance and --prior-balance-reason).',
+  // ==== MNE-001-909 · the IVA withheld to a vendor is credited after its remittance (issue #1075) ====
+  'help.filing.workpaper.generate.option.withheld_vat_remitted':
+    'IVA withheld to vendors in the month before, which this return credits (IVA): that month and the acuse of the return that remitted it',
+  'filing.workpaper.withheld_vat.remittance_invalid':
+    '--withheld-vat-remitted "{value}" is not a remittance: give the month the IVA was withheld in and the acuse of the return that remitted it, as YYYY-MM:acuse, with one acuse for the month.',
+  'filing.workpaper.withheld_vat.remittance_other_month':
+    'The IVA withheld in {period} is credited on the paper of {belongs} and on no other: it is remitted with the return of {period} (LIVA art. 1o.-A) and credited in the monthly return that follows it (art. 5o. fr. IV). The paper of {month} takes --withheld-vat-remitted {before}:<acuse> only.',
+  'filing.workpaper.withheld_vat.remittance_not_asked':
+    'Under withheld_vat_credit_month = payment_month the paper credits withheld IVA in the month of its payment and takes no remittance: drop --withheld-vat-remitted, or answer after_remittance in the panel.',
+  'filing.workpaper.withheld_vat.finding_awaiting':
+    'This month\'s payments carry {amount} of IVA withheld to vendors ({bills}). The paper leaves it out of the creditable IVA: it is remitted with this month\'s return (LIVA art. 1o.-A) and credited in the one that follows (art. 5o. fr. IV; withheld_vat_credit_month = after_remittance). Credit it on the paper of {next}, and on no other, with --withheld-vat-remitted {period}:<acuse>.',
+  'filing.workpaper.withheld_vat.finding_not_credited':
+    '{amount} of IVA withheld to vendors in {period} ({bills}) is not credited: no remittance was stated for it. It is credited on this paper, the one of {month}, and on no other (LIVA art. 5o. fr. IV): once it is remitted, generate this paper again with --withheld-vat-remitted {period}:<acuse>. If the return of {month} is already filed, the credit goes in a complementary return of {month} (CFF art. 32).',
+  'filing.workpaper.withheld_vat.finding_credited':
+    '{amount} of IVA withheld to vendors in {period} ({bills}) is credited in this paper, stated as remitted with acuse {acknowledgement} (LIVA art. 5o. fr. IV). The acuse is printed as typed: the system checked neither it nor the amount remitted, so compare {amount} with what was paid.',
+  'filing.workpaper.withheld_vat.finding_nothing_withheld':
+    'No IVA withheld to vendors counts in {period}: --withheld-vat-remitted {period}:{acknowledgement} credits nothing.',
+  // ==== end of MNE-001-909 ====
   // ==== MNE-001-577 · filing record (issue #308, part 3/3) ====
   'help.filing.record.description':
     'Record a monthly IVA return already filed in the SAT portal: its acuse, what it left payable or in favour, its payment and the balances it credited',
