@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import Decimal from 'decimal.js';
-import { atMinorUnit } from '../../../src/services/fx/conversion.js';
+import { atMinorUnit, finerThanMinorUnit } from '../../../src/services/fx/conversion.js';
 import { ivaToReclassify, ISSUED_RELEASE_DECIMALS } from '../../../src/services/accounting/iva-cash-basis.js';
 import { heldIepsShare } from '../../../src/services/accounting/ieps-cash-basis.js';
 import { shareBy, takeFromAdvance } from '../../../src/services/payments/customer-advance.js';
@@ -20,6 +20,20 @@ describe('atMinorUnit', () => {
   it('the cut is the currency\'s own: a yen has no cents, a Kuwaiti dinar has three decimals', () => {
     expect(atMinorUnit('53.5', 'half-up', 'JPY').toFixed(4)).toBe('54.0000');
     expect(atMinorUnit('53.3338', 'half-up', 'KWD').toFixed(4)).toBe('53.3340');
+  });
+});
+
+describe('finerThanMinorUnit, what a door refuses', () => {
+  it('names the first amount finer than the currency\'s minor unit; zeros after the cent are not finer', () => {
+    expect(finerThanMinorUnit('MXN', ['100.00', '100.005', '0.505'])).toBe('100.005');
+    expect(finerThanMinorUnit('MXN', ['100.0000', '0.5', '1314.94'])).toBeUndefined();
+    expect(finerThanMinorUnit('MXN', ['100.0050'])).toBe('100.0050');
+  });
+
+  it('skips what was not stated, and reads each currency\'s own unit: a yen has no cents', () => {
+    expect(finerThanMinorUnit('MXN', [undefined, null, '5.33'])).toBeUndefined();
+    expect(finerThanMinorUnit('JPY', ['100', '100.5'])).toBe('100.5');
+    expect(finerThanMinorUnit('KWD', ['1.125'])).toBeUndefined();
   });
 });
 
