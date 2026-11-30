@@ -172,6 +172,7 @@ const LATE_ROLE_ORIGIN: Partial<Record<AccountRole, string>> = {
   ieps_trasladado_no_cobrado: 'MNE-001-505 (#699)',
   provision_ptu: 'MNE-001-298 (#111)',
   ptu_gasto: 'MNE-001-298 (#111)',
+  perdida_baja_activo: 'MNE-001-879 (#1069)',
 };
 
 export interface MissingRole {

@@ -7,12 +7,13 @@ import type { AccountingError } from '../../src/utils/errors.js';
 // vi.hoisted eleva estas referencias junto con los vi.mock que las capturan:
 // sin esto haría falta un import dinámico (await de nivel superior), que bajo
 // CommonJS es un error de compilación aunque el runtime lo soporte.
-const { arnes, validateJournalEntry, attest, followNoteReversal, refreshAssetCard } = vi.hoisted(() => ({
+const { arnes, validateJournalEntry, attest, followNoteReversal, refreshAssetCard, disposedAssetOfEntry } = vi.hoisted(() => ({
   arnes: { actual: null as ClienteFalso | null },
   validateJournalEntry: vi.fn(),
   attest: vi.fn(),
   followNoteReversal: vi.fn<(...a: unknown[]) => Promise<JournalEntry[]>>(),
   refreshAssetCard: vi.fn<(...a: unknown[]) => Promise<number>>(),
+  disposedAssetOfEntry: vi.fn<(...a: unknown[]) => Promise<string | null>>(),
 }));
 
 vi.mock('../../src/database/connection.js', () => ({
@@ -46,6 +47,11 @@ vi.mock('../../src/services/accounting/ar-ap-posting.js', () => ({
 // MNE-001-646: the asset card a depreciation entry's reversal refreshes, loaded on demand by posting.ts.
 vi.mock('../../src/services/assets/depreciation.js', () => ({
   refreshAssetCard: (...a: unknown[]) => refreshAssetCard(...a),
+}));
+
+// MNE-001-879: the asset an entry disposed of, loaded on demand by posting.ts.
+vi.mock('../../src/services/assets/asset-disposal-link.js', () => ({
+  disposedAssetOfEntry: (...a: unknown[]) => disposedAssetOfEntry(...a),
 }));
 
 import { postJournalEntry, reverseJournalEntry, voidJournalEntry, voidJournalEntryInTx, drainAttestations } from '../../src/services/accounting/posting.js';
@@ -84,6 +90,8 @@ beforeEach(() => {
   followNoteReversal.mockResolvedValue([]);
   refreshAssetCard.mockReset();
   refreshAssetCard.mockResolvedValue(1);
+  disposedAssetOfEntry.mockReset();
+  disposedAssetOfEntry.mockResolvedValue(null);
 });
 
 describe('postJournalEntry · candados', () => {
@@ -359,6 +367,41 @@ describe('reverseJournalEntry · NIF B-1', () => {
     arnes.actual = reglasReversa(asientoFalso({ status: 'posted', source_type: 'depreciation' } as Partial<JournalEntry>));
     await expect(reverseJournalEntry(ID.asiento, ID.usuario)).rejects.toMatchObject({ code: 'ASSET_CARD_NOT_REFRESHED' });
     expect(refreshAssetCard).not.toHaveBeenCalled();
+  });
+
+  // MNE-001-879 · the entry of an approved asset disposal has no undo yet: the
+  // shared reversal core asks the disposal link, loaded on demand, and refuses.
+  const DRAFT = '66666666-6666-4666-8666-666666666666';
+  const fromDraft = () =>
+    asientoFalso({ status: 'posted', source_type: 'ai_draft', source_id: DRAFT } as Partial<JournalEntry>);
+
+  it('MNE-001-879 · an approved disposal\'s entry is refused by key, naming the asset, and nothing is written', async () => {
+    disposedAssetOfEntry.mockResolvedValue('AF-2026-00007');
+    const cf = (arnes.actual = reglasReversa(fromDraft()));
+    const err = (await reverseJournalEntry(ID.asiento, ID.usuario).catch((e: unknown) => e)) as AccountingError;
+    expect(err).toMatchObject({
+      code: 'ASSET_DISPOSAL_NOT_REVERSIBLE',
+      messageKey: { key: 'error.ASSET_DISPOSAL_NOT_REVERSIBLE', params: { entry: 'JE-2026-00007', asset: 'AF-2026-00007' } },
+    });
+    expect(err.localized('es')).toMatch(/^La póliza JE-2026-00007 dio de baja el activo AF-2026-00007/);
+    const [client, entry] = disposedAssetOfEntry.mock.calls[0] as [unknown, JournalEntry];
+    expect([client, entry.id, entry.source_id]).toEqual([cf.client, ID.asiento, DRAFT]);
+    expect(cf.coincidencias(/SELECT \* FROM journal_entry_lines/)).toHaveLength(0);
+    expect(cf.coincidencias(/INSERT INTO journal_entries|INSERT INTO account_balances|UPDATE journal_entries SET reversed_by_entry_id/)).toHaveLength(0);
+  });
+
+  it('MNE-001-879 · any other approved draft\'s entry still reverses', async () => {
+    disposedAssetOfEntry.mockResolvedValue(null);
+    const cf = (arnes.actual = reglasReversa(fromDraft()));
+    await reverseJournalEntry(ID.asiento, ID.usuario);
+    expect(disposedAssetOfEntry).toHaveBeenCalledTimes(1);
+    expect(cf.coincidencias(/UPDATE journal_entries SET reversed_by_entry_id/)).toHaveLength(1);
+  });
+
+  it('MNE-001-879 · an entry that did not come from a draft never asks the disposal link', async () => {
+    arnes.actual = reglasReversa(asientoFalso({ status: 'posted', source_type: 'customer_payment' } as Partial<JournalEntry>));
+    await reverseJournalEntry(ID.asiento, ID.usuario);
+    expect(disposedAssetOfEntry).not.toHaveBeenCalled();
   });
 });
 
