@@ -17,13 +17,15 @@ describe('the calendar of a deferred revenue (hand figures)', () => {
     convencion: 'proporcional_dias',
   });
 
-  it('by days: thirteen rows, 2026 recognizes 94 356.1643 and the plug lands in March 2027', () => {
+  it('by days: thirteen rows, 2026 recognizes 94 356.15 and the plug lands in March 2027', () => {
     expect(byDays).toHaveLength(13);
-    expect(byDays.map((r) => r.amortization_amount).slice(0, 3)).toEqual(['3945.2055', '9863.0137', '10191.7808']);
-    expect(byDays[9].accumulated_amortization).toBe('94356.1643');
-    expect(byDays[9].remaining_balance).toBe('25643.8357');
-    expect(byDays[11].amortization_amount).toBe('9205.4795');
-    expect(byDays[12].amortization_amount).toBe('6246.5754');
+    expect(byDays.map((r) => r.amortization_amount).slice(0, 3)).toEqual(['3945.2100', '9863.0100', '10191.7800']);
+    // To the cent (MNE-001-862): 3 945.21 + 4 × 9 863.01 + 5 × 10 191.78 = 94 356.15;
+    // January 10 191.78 and February 9 205.48 leave 6 246.59 for the plug.
+    expect(byDays[9].accumulated_amortization).toBe('94356.1500');
+    expect(byDays[9].remaining_balance).toBe('25643.8500');
+    expect(byDays[11].amortization_amount).toBe('9205.4800');
+    expect(byDays[12].amortization_amount).toBe('6246.5900');
     expect(byDays[12].remaining_balance).toBe('0.0000');
   });
 

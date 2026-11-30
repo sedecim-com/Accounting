@@ -9,6 +9,7 @@ import {
   metadatosDeAmortizacion,
   ventanasMensuales,
   type AmortizationResult,
+  amountToPost,
 } from '../../../src/services/accruals/amortization-math.js';
 
 /**
@@ -97,11 +98,12 @@ describe('el arranque a mitad de mes', () => {
   it('por días, el primer mes cobra sólo los doce días que cubre', () => {
     const filas = calcularAmortizacion({ ...alta, convencion: 'proporcional_dias' });
     expect(filas).toHaveLength(13);
-    // 120.000 × 12/365 = 3.945,2054794…
-    expect(filas[0].amortization_amount).toBe('3945.2055');
+    // 120.000 × 12/365 = 3.945,2054794… → 3.945,21 (MNE-001-862: al centavo).
+    expect(filas[0].amortization_amount).toBe('3945.2100');
     expect(filas[0].days_covered).toBe(12);
     // Y un mes entero de por medio: 120.000 × 30/365.
-    expect(filas[1].amortization_amount).toBe('9863.0137');
+    // 9.863,0136986… → 9.863,01
+    expect(filas[1].amortization_amount).toBe('9863.0100');
     expect(suma(filas)).toBe('120000.0000');
   });
 
@@ -138,11 +140,12 @@ describe('un año exacto', () => {
     });
     expect(filas).toHaveLength(12);
     expect(sumaDias(filas)).toBe(365);
-    // Enero tiene 31 de 365 días: 120.000 × 31/365 = 10.191,7808219…
-    expect(filas[0].amortization_amount).toBe('10191.7808');
+    // Enero tiene 31 de 365 días: 120.000 × 31/365 = 10.191,7808219… → 10.191,78
+    expect(filas[0].amortization_amount).toBe('10191.7800');
     // Febrero, 28: menos gasto en febrero que en enero. Es la diferencia
     // entera entre las dos convenciones, vista en dos renglones.
-    expect(filas[1].amortization_amount).toBe('9205.4795');
+    // 120.000 × 28/365 = 9.205,479452… → 9.205,48
+    expect(filas[1].amortization_amount).toBe('9205.4800');
     expect(suma(filas)).toBe('120000.0000');
   });
 
@@ -198,10 +201,10 @@ describe('un periodo de un solo día', () => {
 });
 
 describe('la suma tiene que cuadrar al centavo (el defecto C, aquí antes de que ocurra)', () => {
-  it('mil pesos en tres meses: 333,3333 · 333,3333 · 333,3334', () => {
-    // Sin tapón, tres veces 333,3333 dan 999,9999 y falta una diezmilésima
-    // que no es de nadie. Con tapón, el resto cae en el último renglón, una
-    // sola vez, y se ve.
+  it('mil pesos en tres meses: 333,33 · 333,33 · 333,34', () => {
+    // Sin tapón, tres veces 333,33 dan 999,99 y falta un centavo que no es
+    // de nadie. Con tapón, el resto cae en el último renglón, una sola vez, y
+    // se ve. MNE-001-862: cada renglón al centavo, que es lo que se postea.
     const filas = calcularAmortizacion({
       importe: '1000.0000',
       inicio: dia(2026, 1, 1),
@@ -209,9 +212,9 @@ describe('la suma tiene que cuadrar al centavo (el defecto C, aquí antes de que
       convencion: 'meses_completos',
     });
     expect(filas.map((f) => f.amortization_amount)).toEqual([
-      '333.3333',
-      '333.3333',
-      '333.3334',
+      '333.3300',
+      '333.3300',
+      '333.3400',
     ]);
     expect(suma(filas)).toBe('1000.0000');
   });
@@ -223,7 +226,7 @@ describe('la suma tiene que cuadrar al centavo (el defecto C, aquí antes de que
       fin: dia(2026, 3, 31),
       convencion: 'proporcional_dias',
     });
-    expect(filas.map((f) => f.amortization_amount)).toEqual(['34.4444', '31.1111', '34.4445']);
+    expect(filas.map((f) => f.amortization_amount)).toEqual(['34.4400', '31.1100', '34.4500']); // 31, 28 y 31 de 90 días
     expect(suma(filas)).toBe('100.0000');
   });
 
@@ -397,5 +400,34 @@ describe('el importe que no mueve nada', () => {
     expect(esImporteCero('0.0000')).toBe(true);
     expect(esImporteCero('-0')).toBe(true);
     expect(esImporteCero('0.0001')).toBe(false);
+  });
+});
+
+// MNE-001-862 (#1066), part 2. A month posts cents: its calendar row is in
+// cents, and what the run posts is never finer, whatever the books held before.
+describe('what a month posts is in the minor unit of the currency', () => {
+  it('every row but the plug of an amount with a fraction is in cents', () => {
+    const rows = calcularAmortizacion({
+      importe: '123456.7891', inicio: dia(2026, 2, 14), fin: dia(2026, 8, 13), convencion: 'proporcional_dias',
+    });
+    for (const row of rows.slice(0, -1)) expect(new Decimal(row.amortization_amount).decimalPlaces()).toBeLessThanOrEqual(2);
+    expect(suma(rows)).toBe('123456.7891');
+  });
+
+  it('posts the calendar row when the ledger still holds it', () => {
+    expect(amountToPost('333.3400', '333.3400').toFixed(4)).toBe('333.3400');
+    expect(amountToPost('333.3300', '666.6700').toFixed(4)).toBe('333.3300');
+  });
+
+  it('a schedule begun at four decimals ends with what is left, cut down to the cent', () => {
+    // Two months posted 333.3333 each before this task: 333.3334 is left, and
+    // the plug of the new calendar asks for 333.34. Never more than is left.
+    expect(amountToPost('333.3400', '333.3334').toFixed(4)).toBe('333.3300');
+  });
+
+  it('a row with a fraction posts its cents, and less than a cent posts nothing', () => {
+    expect(amountToPost('20576.1317', '50000').toFixed(4)).toBe('20576.1300');
+    expect(amountToPost('333.3400', '0.0034').isZero()).toBe(true);
+    expect(amountToPost('0.0003', '0.0003').isZero()).toBe(true);
   });
 });
