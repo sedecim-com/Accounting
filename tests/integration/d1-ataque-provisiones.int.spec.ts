@@ -145,15 +145,16 @@ describe('correr el mismo mes tres veces', () => {
     expect(primera.errors).toEqual([]);
     expect(primera.processed).toBe(1);
 
-    // MARZO ENTERO, 31 días. Todo importe es la diferencia de dos acumulados:
+    // MARZO ENTERO, 31 días. Todo importe es la diferencia de dos acumulados,
+    // cada uno redondeado al centavo (MNE-001-862):
     //   ejercicio 2026 = 365 días; del 1-ene al 31-mar son 90 días, al 28-feb 59.
     //   aguinaldo (15 d):  1000×15×90/365 − 1000×15×59/365
-    //                      = 3698.6301 − 2424.6575 = 1273.9726
+    //                      = 3698.63 − 2424.66 = 1273.97
     //   vacaciones (14 d): 1000×14×90/365 − 1000×14×59/365
-    //                      = 3452.0548 − 2263.0137 = 1189.0411
+    //                      = 3452.05 − 2263.01 = 1189.04
     //   prima (3.5 d):     1000×3.5×90/365 − 1000×3.5×59/365
-    //                      =  863.0137 −  565.7534 =  297.2603
-    const MARZO = { aguinaldo: '1273.9726', vacaciones: '1189.0411', prima: '297.2603' };
+    //                      =  863.01 −  565.75 =  297.26
+    const MARZO = { aguinaldo: '1273.9700', vacaciones: '1189.0400', prima: '297.2600' };
     expect(await pasivo(A)).toEqual(MARZO);
     expect(await asientos(A.entityId)).toBe(1);
     expect(await filasDeCedula(A.entityId, A.periodos[3])).toBe(1);
@@ -173,18 +174,18 @@ describe('correr el mismo mes tres veces', () => {
     // Y EL MES SIGUIENTE SÍ TIENE QUE CRECER: un freno que bloqueara abril
     // sería tan defecto como uno que duplicara marzo.
     //   abril, 30 días; del 1-ene al 30-abr son 120 días.
-    //   aguinaldo:  1000×15×120/365 − 1000×15×90/365 = 4931.5068 − 3698.6301 = 1232.8767
-    //   vacaciones: 1000×14×120/365 − 1000×14×90/365 = 4602.7397 − 3452.0548 = 1150.6849
-    //   prima:      1000×3.5×120/365 − 1000×3.5×90/365 = 1150.6849 − 863.0137 = 287.6712
+    //   aguinaldo:  1000×15×120/365 − 1000×15×90/365 = 4931.51 − 3698.63 = 1232.88
+    //   vacaciones: 1000×14×120/365 − 1000×14×90/365 = 4602.74 − 3452.05 = 1150.69
+    //   prima:      1000×3.5×120/365 − 1000×3.5×90/365 = 1150.68 − 863.01 = 287.67
     const abril = await runMonthlyProvisions(A.entityId, A.periodos[4], A.userId);
     expect(abril.processed).toBe(1);
-    expect(abril.aguinaldo).toBe('1232.8767');
-    expect(abril.vacaciones).toBe('1150.6849');
-    expect(abril.prima_vacacional).toBe('287.6712');
+    expect(abril.aguinaldo).toBe('1232.8800');
+    expect(abril.vacaciones).toBe('1150.6900');
+    expect(abril.prima_vacacional).toBe('287.6700');
     expect(await pasivo(A)).toEqual({
-      aguinaldo: '2506.8493', // 1273.9726 + 1232.8767
-      vacaciones: '2339.7260', // 1189.0411 + 1150.6849
-      prima: '584.9315', //  297.2603 +  287.6712
+      aguinaldo: '2506.8500', // 1273.97 + 1232.88
+      vacaciones: '2339.7300', // 1189.04 + 1150.69
+      prima: '584.9300', //  297.26 +  287.67
     });
     expect(await asientos(A.entityId)).toBe(2);
   });
@@ -209,24 +210,24 @@ describe('el trabajador dado de baja', () => {
 
     // MAYO: Marina el mes entero (31 días) y Bruno SÓLO VEINTE.
     //   Del 1-ene al 31-may son 151 días; al 30-abr, 120; al 20-may, 140.
-    //   Marina: ag 1000×15×151/365 − 1000×15×120/365 = 6205.4795 − 4931.5068 = 1273.9727
-    //           va 1000×14×151/365 − 1000×14×120/365 = 5791.7808 − 4602.7397 = 1189.0411
-    //           pr 1000×3.5×151/365 − 1000×3.5×120/365 = 1447.9452 − 1150.6849 =  297.2603
-    //   Bruno:  ag 1000×15×140/365 − 1000×15×120/365 = 5753.4247 − 4931.5068 =  821.9179
-    //           va 1000×14×140/365 − 1000×14×120/365 = 5369.8630 − 4602.7397 =  767.1233
-    //           pr 1000×3.5×140/365 − 1000×3.5×120/365 = 1342.4658 − 1150.6849 =  191.7809
+    //   Marina: ag 1000×15×151/365 − 1000×15×120/365 = 6205.48 − 4931.51 = 1273.97
+    //           va 1000×14×151/365 − 1000×14×120/365 = 5791.78 − 4602.74 = 1189.04
+    //           pr 1000×3.5×151/365 − 1000×3.5×120/365 = 1447.95 − 1150.68 =  297.27
+    //   Bruno:  ag 1000×15×140/365 − 1000×15×120/365 = 5753.42 − 4931.51 =  821.91
+    //           va 1000×14×140/365 − 1000×14×120/365 = 5369.86 − 4602.74 =  767.12
+    //           pr 1000×3.5×140/365 − 1000×3.5×120/365 = 1342.47 − 1150.68 =  191.79
     //
-    // El aguinaldo de Marina en mayo termina en …9727 y en marzo en …9726, con
-    // el mismo salario y los mismos treinta y un días: es la marca de que el
-    // importe se saca de DOS ACUMULADOS y no de una división del mes. El resto
-    // de cada división cae en el mes siguiente en vez de perderse, que es lo
-    // que hace que los doce meses sumen el anual exacto.
+    // La prima de Marina en mayo es 297.27 y en marzo 297.26, con el mismo
+    // salario y los mismos treinta y un días: es la marca de que el importe se
+    // saca de DOS ACUMULADOS y no de una división del mes. El resto de cada
+    // división cae en el mes siguiente en vez de perderse, que es lo que hace
+    // que los doce meses sumen el anual exacto.
     const mayo = await runMonthlyProvisions(A.entityId, A.periodos[5], A.userId);
     expect(mayo.errors).toEqual([]);
     expect(mayo.processed).toBe(2);
-    expect(mayo.aguinaldo).toBe('2095.8906'); // 1273.9727 + 821.9179
-    expect(mayo.vacaciones).toBe('1956.1644'); // 1189.0411 + 767.1233
-    expect(mayo.prima_vacacional).toBe('489.0412'); //  297.2603 + 191.7809
+    expect(mayo.aguinaldo).toBe('2095.8800'); // 1273.97 + 821.91
+    expect(mayo.vacaciones).toBe('1956.1600'); // 1189.04 + 767.12
+    expect(mayo.prima_vacacional).toBe('489.0600'); //  297.27 + 191.79
 
     // LOS VEINTE DÍAS, ESCRITOS EN LA CÉDULA. Es la única manera de ver desde
     // la tabla que no se le cobró el mes entero.
@@ -245,9 +246,9 @@ describe('el trabajador dado de baja', () => {
     // El pasivo creció EXACTAMENTE lo de los dos, medido contra el saldo previo.
     const conMayo = await pasivo(A);
     expect(conMayo).toEqual({
-      aguinaldo: new Decimal(antesDeMayo.aguinaldo).plus('2095.8906').toFixed(4),
-      vacaciones: new Decimal(antesDeMayo.vacaciones).plus('1956.1644').toFixed(4),
-      prima: new Decimal(antesDeMayo.prima).plus('489.0412').toFixed(4),
+      aguinaldo: new Decimal(antesDeMayo.aguinaldo).plus('2095.88').toFixed(4),
+      vacaciones: new Decimal(antesDeMayo.vacaciones).plus('1956.16').toFixed(4),
+      prima: new Decimal(antesDeMayo.prima).plus('489.06').toFixed(4),
     });
 
     // ── JUNIO: BRUNO YA NO ESTÁ ──
@@ -257,14 +258,14 @@ describe('el trabajador dado de baja', () => {
     // balance, pasaría el cierre y sólo se vería el día en que alguien sumara
     // la cédula del año contra el finiquito que ya se pagó.
     //   Junio, 30 días; del 1-ene al 30-jun son 181 días.
-    //   Marina: ag 1000×15×181/365 − 1000×15×151/365 = 7438.3562 − 6205.4795 = 1232.8767
-    //           va 1000×14×181/365 − 1000×14×151/365 = 6942.4658 − 5791.7808 = 1150.6850
-    //           pr 1000×3.5×181/365 − 1000×3.5×151/365 = 1735.6164 − 1447.9452 = 287.6712
+    //   Marina: ag 1000×15×181/365 − 1000×15×151/365 = 7438.36 − 6205.48 = 1232.88
+    //           va 1000×14×181/365 − 1000×14×151/365 = 6942.47 − 5791.78 = 1150.69
+    //           pr 1000×3.5×181/365 − 1000×3.5×151/365 = 1735.62 − 1447.95 = 287.67
     const junio = await runMonthlyProvisions(A.entityId, A.periodos[6], A.userId);
     expect(junio.errors).toEqual([]);
     // UNO, no dos.
     expect(junio.processed).toBe(1);
-    expect(junio.aguinaldo).toBe('1232.8767');
+    expect(junio.aguinaldo).toBe('1232.8800');
 
     const cedulaJunio = await query<{ employee_number: string }>(
       `SELECT e.employee_number
@@ -276,9 +277,9 @@ describe('el trabajador dado de baja', () => {
 
     // Y el pasivo creció EXACTAMENTE lo de Marina, no lo de dos personas.
     expect(await pasivo(A)).toEqual({
-      aguinaldo: new Decimal(conMayo.aguinaldo).plus('1232.8767').toFixed(4),
-      vacaciones: new Decimal(conMayo.vacaciones).plus('1150.6850').toFixed(4),
-      prima: new Decimal(conMayo.prima).plus('287.6712').toFixed(4),
+      aguinaldo: new Decimal(conMayo.aguinaldo).plus('1232.88').toFixed(4),
+      vacaciones: new Decimal(conMayo.vacaciones).plus('1150.69').toFixed(4),
+      prima: new Decimal(conMayo.prima).plus('287.67').toFixed(4),
     });
   });
 
@@ -315,13 +316,13 @@ describe('el trabajador dado de baja', () => {
     expect(filas.rows).toEqual([{ employee_number: 'SE-ABRE', days_accrued: 1 }]);
 
     // UN día del ejercicio: del 1-ene al 1-mar son 60 días, al 28-feb 59.
-    //   aguinaldo:  1000×15×60/365 − 1000×15×59/365   = 2465.7534 − 2424.6575 = 41.0959
-    //   vacaciones: 1000×14×60/365 − 1000×14×59/365   = 2301.3699 − 2263.0137 = 38.3562
-    //   prima:      1000×3.5×60/365 − 1000×3.5×59/365 =  575.3425 −  565.7534 =  9.5891
-    expect(r.aguinaldo).toBe('41.0959');
-    expect(r.vacaciones).toBe('38.3562');
-    expect(r.prima_vacacional).toBe('9.5891');
-    expect(await saldoAcreedor(SECA.entityId, SECA.roles.provision_aguinaldo)).toBe('41.0959');
+    //   aguinaldo:  1000×15×60/365 − 1000×15×59/365   = 2465.75 − 2424.66 = 41.09
+    //   vacaciones: 1000×14×60/365 − 1000×14×59/365   = 2301.37 − 2263.01 = 38.36
+    //   prima:      1000×3.5×60/365 − 1000×3.5×59/365 =  575.34 −  565.75 =  9.59
+    expect(r.aguinaldo).toBe('41.0900');
+    expect(r.vacaciones).toBe('38.3600');
+    expect(r.prima_vacacional).toBe('9.5900');
+    expect(await saldoAcreedor(SECA.entityId, SECA.roles.provision_aguinaldo)).toBe('41.0900');
   });
 });
 
@@ -333,24 +334,24 @@ describe('el trabajador que entra el día 10', () => {
     // Su PRIMER año de servicio: art. 76 → 12 días. Y su ejercicio de aguinaldo
     // arranca el día del alta (LFT 87, «en proporción al tiempo que hubiere
     // trabajado»), así que a la víspera del 10 lleva CERO devengado:
-    //   aguinaldo:  1000×15×22/365 − 0 =  904.1096
-    //   vacaciones: 1000×12×22/365 − 0 =  723.2877
-    //   prima:      1000× 3×22/365 − 0 =  180.8219
-    // Devengarle el mes entero daría 1273.9726 / 1019.1781 / 254.7945: cobrarle
+    //   aguinaldo:  1000×15×22/365 − 0 =  904.1096 → 904.11
+    //   vacaciones: 1000×12×22/365 − 0 =  723.2877 → 723.29
+    //   prima:      1000× 3×22/365 − 0 =  180.8219 → 180.82
+    // Devengarle el mes entero daría 1273.97 / 1019.18 / 254.79: cobrarle
     // al patrón nueve días de servicio que nadie prestó.
     await altaEmpleado(ENTRA, { hire: '2026-03-10', annual: '365000.00', numero: 'EN-NOE' });
 
     const r = await runMonthlyProvisions(ENTRA.entityId, ENTRA.periodos[3], ENTRA.userId);
     expect(r.errors).toEqual([]);
     expect(r.processed).toBe(1);
-    expect(r.aguinaldo).toBe('904.1096');
-    expect(r.vacaciones).toBe('723.2877');
-    expect(r.prima_vacacional).toBe('180.8219');
+    expect(r.aguinaldo).toBe('904.1100');
+    expect(r.vacaciones).toBe('723.2900');
+    expect(r.prima_vacacional).toBe('180.8200');
 
     expect(await pasivo(ENTRA)).toEqual({
-      aguinaldo: '904.1096',
-      vacaciones: '723.2877',
-      prima: '180.8219',
+      aguinaldo: '904.1100',
+      vacaciones: '723.2900',
+      prima: '180.8200',
     });
 
     const fila = await query<{ days_accrued: number }>(
@@ -375,9 +376,9 @@ describe('el trabajador que entra el día 10', () => {
     expect(await filasDeCedula(ENTRA.entityId, ENTRA.periodos[2])).toBe(0);
     // Y el pasivo de marzo, intacto: una corrida vacía no puede mover el mayor.
     expect(await pasivo(ENTRA)).toEqual({
-      aguinaldo: '904.1096',
-      vacaciones: '723.2877',
-      prima: '180.8219',
+      aguinaldo: '904.1100',
+      vacaciones: '723.2900',
+      prima: '180.8200',
     });
   });
 });
@@ -409,14 +410,14 @@ describe('dos entidades del mismo inquilino', () => {
     // Julio de ENTRA: Noé (alta 10-mar, año 1 → 12 días) y el propio (alta
     // 1-ene-2025, año 2 → 14 días). Del gigante, ni un peso.
     //   Del 1-ene al 31-jul son 212 días; al 30-jun, 181.
-    //   Propio: ag 1000×15×212/365 − 1000×15×181/365 = 8712.3288 − 7438.3562 = 1273.9726
+    //   Propio: ag 1000×15×212/365 − 1000×15×181/365 = 8712.33 − 7438.36 = 1273.97
     //   Noé:    su ejercicio arranca el 10-mar; del 10-mar al 31-jul son 144
     //           días y al 30-jun, 113.
-    //           ag 1000×15×144/365 − 1000×15×113/365 = 5917.8082 − 4643.8356 = 1273.9726
+    //           ag 1000×15×144/365 − 1000×15×113/365 = 5917.81 − 4643.84 = 1273.97
     const julio = await runMonthlyProvisions(ENTRA.entityId, ENTRA.periodos[7], ENTRA.userId);
     expect(julio.errors).toEqual([]);
     expect(julio.processed).toBe(2);
-    expect(julio.aguinaldo).toBe('2547.9452'); // 1273.9726 × 2, y nada de 10 000 diarios
+    expect(julio.aguinaldo).toBe('2547.9400'); // 1273.97 × 2, y nada de 10 000 diarios
 
     // LA HERMANA, INTACTA POR LOS TRES LADOS: ni saldo, ni cédula, ni asiento.
     expect(await pasivo(HERMANA)).toEqual(antesHermana);
@@ -437,8 +438,8 @@ describe('dos entidades del mismo inquilino', () => {
     const suyo = await runMonthlyProvisions(HERMANA.entityId, HERMANA.periodos[7], HERMANA.userId);
     expect(suyo.processed).toBe(1);
     // 10 000 diarios × 15 días × (212 − 181) / 365, por diferencia de acumulados:
-    //   10000×15×212/365 − 10000×15×181/365 = 87123.2877 − 74383.5616 = 12739.7261
-    expect(suyo.aguinaldo).toBe('12739.7261');
+    //   10000×15×212/365 − 10000×15×181/365 = 87123.29 − 74383.56 = 12739.73
+    expect(suyo.aguinaldo).toBe('12739.7300');
     expect(await filasDeCedula(HERMANA.entityId)).toBe(1);
   });
 });
@@ -592,6 +593,14 @@ describe('el ejercicio corrido mes a mes', () => {
       vacaciones: '14000.0000',
       prima: '3500.0000',
     });
+
+    // MNE-001-862: and no line of the twelve entries is finer than a cent.
+    const fine = await query<{ n: string }>(
+      `SELECT count(*)::text AS n FROM journal_entry_lines l JOIN journal_entries je ON je.id = l.journal_entry_id
+        WHERE je.entity_id = $1 AND COALESCE(l.debit_amount, l.credit_amount) <> ROUND(COALESCE(l.debit_amount, l.credit_amount), 2)`,
+      [ANIO.entityId]
+    );
+    expect(fine.rows[0].n).toBe('0');
 
     // Y el cargo, la suma exacta de los tres.
     const gasto = await saldoAcreedor(ANIO.entityId, ANIO.roles.provision_prestaciones_gasto);
