@@ -201,6 +201,8 @@ export const EN = {
   // ---- MNE-001-862 · a hand entry is stated at the minor unit of the functional currency, journal-entry-service.ts (issue #1066) ----
   'error.VALIDATION_ERROR.entry_line_minor_unit':
     'Line {line}: "{amount}" is finer than the minor unit of {currency} ({decimals} decimals). The ledger books {currency} at its minor unit: write the amount with no more decimals than that.',
+  'error.DOCUMENT_FINER_THAN_MINOR_UNIT':
+    '{document} states {amount}, finer than the minor unit of {currency} ({decimals} decimals), in its tax or its total. Nothing was posted: a document is collected or paid at its minor unit, so correct its amounts and post it again.',
   // ---- end of MNE-001-862 ----
 
   // ---- MNE-001-480 part 1 · the refusals of src/services/payments that were Spanish prose (issue #151) ----

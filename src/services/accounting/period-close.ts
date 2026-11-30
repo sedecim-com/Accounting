@@ -19,6 +19,8 @@ import {
 } from '../accruals/prepaid-service.js';
 import { LIVE_ROW, assetsOutOfUseNote, metodoDeLaBase, unitsOfProductionNote, type BaseDepreciacion } from '../assets/depreciation.js';
 import { queryAccumulatedBalances } from '../reporting/report-service.js';
+import { DEFAULT_FUNCTIONAL_CURRENCY, minorUnitDecimals } from '../fx/conversion.js';
+import { functionalCurrencyOf } from './moneda-origen.js';
 import { AccountingError, NotFoundError } from '../../utils/errors.js';
 import { logger } from '../../utils/logger.js';
 import { DepreciationMethod, FiscalPeriodStatus } from '../../types/index.js';
@@ -1902,16 +1904,24 @@ function lineaPuente(accountId: string, total: Decimal, description: string): Li
  * viejo `greaterThan(0)` acertaba en ese caso por accidente y se volvía un
  * fallo duro con total NEGATIVO —un ejercicio de sólo devoluciones, o gastos
  * netos acreedores—: omitía la contrapartida y el asiento salía descuadrado.
+ *
+ * MNE-001-862 (#1066): the sweep posts the currency's minor unit. A balance is
+ * cut TOWARDS ZERO to it, so no line takes out more than its account holds;
+ * the fraction an account posted at four decimals before still carries stays
+ * on it. The check after the sweep names it and the firm's policy on unswept
+ * results weighs it, until the adjusting entry of MNE-001-863 takes it out.
+ * A ledger kept in cents sweeps to zero as before.
  */
 export function barrerCuentasDeResultados(
   saldos: ReadonlyArray<SaldoDeResultados>,
-  puente: { account_id: string; descripcionCuenta: string; descripcionPuente: string }
+  puente: { account_id: string; descripcionCuenta: string; descripcionPuente: string },
+  decimals = minorUnitDecimals(DEFAULT_FUNCTIONAL_CURRENCY)
 ): BarridoDeCierre {
   const lineas: LineaDeCierre[] = [];
   let total = new Decimal(0);
 
   for (const saldo of saldos) {
-    const balance = new Decimal(saldo.balance);
+    const balance = new Decimal(saldo.balance).toDecimalPlaces(decimals, Decimal.ROUND_DOWN);
     if (balance.isZero()) continue; // una cuenta sin saldo no se barre ni ensucia el asiento
     lineas.push(lineaQueBarre(saldo.account_id, balance, puente.descripcionCuenta));
     total = total.plus(balance);
@@ -2184,16 +2194,17 @@ async function generateClosingEntries(
     [entityId, periodId]
   );
 
+  const decimals = minorUnitDecimals(await functionalCurrencyOf(client, entityId));
   const barridoIngresos = barrerCuentasDeResultados(revenueAccounts.rows, {
     account_id: incomeSummaryId,
     descripcionCuenta: 'Close revenue to Income Summary',
     descripcionPuente: 'Revenue closed to Income Summary',
-  });
+  }, decimals);
   const barridoGastos = barrerCuentasDeResultados(expenseAccounts.rows, {
     account_id: incomeSummaryId,
     descripcionCuenta: 'Close expense to Income Summary',
     descripcionPuente: 'Expenses closed to Income Summary',
-  });
+  }, decimals);
   const closingLines = [...barridoIngresos.lineas, ...barridoGastos.lineas];
 
   // Create closing journal entry (revenue + expenses). Dated at the END of
@@ -2233,7 +2244,8 @@ async function generateClosingEntries(
         account_id: destinoId,
         descripcionCuenta: 'Close Income Summary',
         descripcionPuente: `Net ${esUtilidad ? 'income' : 'loss'} to ${nombreDestino}`,
-      }
+      },
+      decimals
     );
     const entry = await createJournalEntry(
       entityId,

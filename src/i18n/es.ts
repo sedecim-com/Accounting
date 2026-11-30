@@ -152,6 +152,8 @@ export const ES: Record<keyof typeof EN, string> = {
   // ---- MNE-001-862 · a hand entry is stated at the minor unit of the functional currency; see en.ts ----
   'error.VALIDATION_ERROR.entry_line_minor_unit':
     'Renglón {line}: "{amount}" es más fino que la unidad mínima de {currency} ({decimals} decimales). El mayor registra {currency} a su unidad mínima: escribe el importe con no más decimales que ésos.',
+  'error.DOCUMENT_FINER_THAN_MINOR_UNIT':
+    '{document} declara {amount}, más fino que la unidad mínima de {currency} ({decimals} decimales), en su impuesto o en su total. No se contabilizó nada: un documento se cobra o se paga a su unidad mínima, así que corrige sus importes y contabilízalo de nuevo.',
   // ---- end of MNE-001-862 ----
   // ---- MNE-001-480 part 1 · the refusals of src/services/payments; see en.ts ----
   'error.VALIDATION_ERROR.payment.destination_bank_both':

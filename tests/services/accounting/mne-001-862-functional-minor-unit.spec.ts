@@ -9,6 +9,7 @@ import {
 import { verificarRedondeo, type CuentaDeBalanza } from '../../../src/services/sat/anexo24/balanza-invariantes.js';
 import { bookAmountDueSql } from '../../../src/services/reporting/report-service.js';
 import { discountVatShare } from '../../../src/services/accounting/iva-cash-basis.js';
+import { documentLinesAtMinorUnit } from '../../../src/services/accounting/ar-ap-posting.js';
 
 /**
  * MNE-001-862 (#1066) · A FUNCTIONAL AMOUNT IS BOOKED AT ITS CURRENCY'S MINOR UNIT.
@@ -134,5 +135,30 @@ describe('the book value the reports weigh is rounded as the posting is', () => 
     expect(sql).toContain("WHEN 'KWD' THEN 3");
     expect(sql).not.toContain("'MXN'");
     expect(sql).toMatch(/ ELSE 2 END$/);
+  });
+});
+
+describe('part 2f · the lines of a document in the functional currency are posted at the minor unit', () => {
+  it('two concepts of 3.125 and 6.375 foot to 9.50: the cent the rounding adds comes off the largest', () => {
+    // 3.125 → 3.13 and 6.375 → 6.38 add up to 9.51; the document says 9.50, so 6.38 − 0.01 = 6.37
+    expect(documentLinesAtMinorUnit(['3.1250', '6.3750'], '9.50', 2)).toEqual(['3.1300', '6.3700']);
+  });
+
+  it('three thirds of 100.00 get their cent on the first of the equal lines', () => {
+    // 33.33 × 3 = 99.99; the cent that is missing goes to one line
+    expect(documentLinesAtMinorUnit(['33.3333', '33.3333', '33.3334'], '100', 2)).toEqual(['33.3400', '33.3300', '33.3300']);
+  });
+
+  it('lines already in cents are posted as they are', () => {
+    expect(documentLinesAtMinorUnit(['100.0000', '50.2500'], '150.25', 2)).toEqual(['100.0000', '50.2500']);
+  });
+
+  it('a document that did not foot is not made to: its lines are only rounded, and the engine refuses the entry', () => {
+    expect(documentLinesAtMinorUnit(['3.1250', '6.3750'], '9.60', 2)).toEqual(['3.1300', '6.3800']);
+  });
+
+  it("the unit is the functional currency's", () => {
+    // 100.5 + 99.5 = 200: 101 + 100 = 201, and the largest gives the unit back
+    expect(documentLinesAtMinorUnit(['100.5000', '99.5000'], '200', 0)).toEqual(['100.0000', '100.0000']);
   });
 });
