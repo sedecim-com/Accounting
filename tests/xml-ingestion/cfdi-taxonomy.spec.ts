@@ -524,9 +524,47 @@ describe('integrity', () => {
     expect(c.reason).toMatch(/Missing accounts/);
   });
 
-  it('warns on foreign currency', async () => {
-    const c = await classify({ moneda: 'USD' });
+  // MNE-001-894 (#1073), part 1: USD at 18.50, 1,000.00 + 160.00, whose figures the classifier proposed as pesos.
+  it('holds a received CFDI in another currency on a decision that names it, proposes no entry, and its notice is true', async () => {
+    const c = await classify({ moneda: 'USD', metodoPago: 'PPD' });
     expect(c.facts.esMonedaExtranjera).toBe(true);
-    expect(c.warnings.some((w) => /USD/.test(w))).toBe(true);
+    expect(c).toMatchObject({ verdict: 'needs_input', lines: [], missingRoles: [] });
+    expect(c.decisions).toMatchObject([{ id: 'received_foreign_currency', severity: 'blocking', options: [], basis: 'NIF B-15' }]);
+    expect(c.decisions[0].question).toBe(
+      'CFDI in USD at an exchange rate of 18.5, and the books are kept in MXN. At which exchange rate is it recorded?'
+    );
+    expect(c.warnings).toEqual([
+      'CFDI in USD at an exchange rate of 18.5, and the books are kept in MXN: the amounts of this CFDI are in USD and are NOT converted to MXN.',
+    ]);
+  });
+
+  it('a CFDI in another currency with no TipoCambio states no rate: the hold says so, never «exchange rate of 1»', async () => {
+    const c = await classifyXml(cfdi({ moneda: 'USD' }).replace('TipoCambio="18.50"', ''), {
+      ...ENTITY, roleMap: ROLE_MAP, satStatus: 'vigente', vendorExists: true, periodOpen: true,
+    });
+    expect(c.facts).toMatchObject({ moneda: 'USD', tipoCambio: 1, exchangeRateMissing: true });
+    expect(c.decisions[0].question).toBe(
+      'CFDI in USD that states no exchange rate (TipoCambio), and the books are kept in MXN. At which exchange rate is it recorded?'
+    );
+    expect((await classify()).facts.exchangeRateMissing).toBeUndefined();
+  });
+
+  it('the currency is foreign to the ENTITY: books in USD take a USD CFDI as before and hold one in MXN', async () => {
+    const own = await classify({ moneda: 'USD' }, { functionalCurrency: 'USD' });
+    expect(own.verdict).toBe('ready');
+    expect(roleOf(own, 'cxp')!.credit).toBe(1160);
+    expect(own.warnings.some((w) => /NOT converted/.test(w))).toBe(false);
+    const mexican = await classify({}, { functionalCurrency: 'USD' });
+    expect(mexican.decisions.map((d) => d.id)).toEqual(['received_foreign_currency']);
+  });
+
+  it('an issued CFDI in another currency keeps its proposal, and no longer says its amounts are in the functional currency', async () => {
+    const c = await classify({ moneda: 'USD', emisor: ENTITY.entityRfc, receptor: PROVEEDOR });
+    expect(c.facts.direction).toBe('emitido');
+    expect(c.decisions.map((d) => d.id)).not.toContain('received_foreign_currency');
+    expect(c.lines.length).toBeGreaterThan(0);
+    expect(c.warnings.filter((w) => /USD/.test(w))).toEqual([
+      'CFDI in USD at an exchange rate of 18.5, and the books are kept in MXN: the amounts of this CFDI are in USD and are NOT converted to MXN.',
+    ]);
   });
 });

@@ -148,9 +148,11 @@ export class CFDIParser {
       tipoDeComprobante: comprobante['@_TipoDeComprobante'],
       lugarExpedicion: comprobante['@_LugarExpedicion'],
       moneda: comprobante['@_Moneda'] || 'MXN',
-      tipoCambio: comprobante['@_TipoCambio']
+      // MNE-001-894: absent stays absent. Every reader takes 1 for its arithmetic, and
+      // `exchangeRateMissing` (cfdi-facts.ts) tells when that 1 was never stated.
+      tipoCambio: isDeclared(comprobante['@_TipoCambio'])
         ? parseFloat(comprobante['@_TipoCambio'])
-        : 1,
+        : undefined,
       subTotal: parseFloat(comprobante['@_SubTotal']),
       descuento: isDeclared(comprobante['@_Descuento'])
         ? parseFloat(comprobante['@_Descuento'])
