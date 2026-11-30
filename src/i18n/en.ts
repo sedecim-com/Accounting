@@ -902,6 +902,40 @@ export const EN = {
     '  An asset registered by units of production, which the monthly run skips:\n' +
     '    mnemosine asset edit AF-2025-00003 --method straight_line --reason "No production capture; straight line over its life"',
   // ---- end of MNE-001-880 ----
+  // ---- MNE-001-880, part 2 · asset retire: an asset is left inactive, and --undo brings it back (issue #1069) ----
+  'error.VALIDATION_ERROR.asset.retire_not_active':
+    '{asset} is {status}, not active: there is nothing to retire.{status, select, inactive { To bring it back: mnemosine asset retire {asset} --undo --reason "...".} other {}} Nothing was changed.',
+  /** `today` is the day in the entity's time zone (`zona_horaria`). */
+  'error.VALIDATION_ERROR.asset.retire_effective_future':
+    'The retirement cannot take effect on {effective}: today is {today} in the entity\'s time zone, and a retired asset stops depreciating at once. Run this command on that day. Nothing was changed.',
+  'error.VALIDATION_ERROR.asset.retire_effective_before_service':
+    '{asset} cannot be retired as of {effective}: its depreciation starts on {start}. An asset that was never in service is corrected with `asset edit`. Nothing was changed.',
+  'error.VALIDATION_ERROR.asset.retire_undo_not_retired':
+    '{asset} is {status} and the last change of its state is not an `asset retire`: there is nothing to undo. Nothing was changed.',
+  'assets.asset.retire.effective_or_undo':
+    'Say which: --effective <date> retires the asset, --undo brings back one that was retired. Not both, and not neither.',
+  'assets.asset.retire.done':
+    '{asset} is retired as of {effective}: the monthly run no longer takes it, and its card keeps what was posted. To bring it back: mnemosine asset retire {asset} --undo --reason "...".',
+  /** `months` lists each month with the number of its entry in brackets. */
+  'assets.asset.retire.standing':
+    '{count, plural, one {# month} other {# months}} already posted on or after that date {count, plural, one {stands} other {stand}}: {months}. Nothing already posted is changed: reverse by hand what should not have been posted (mnemosine entry reverse <number> --reason "...").',
+  'assets.asset.retire.undone':
+    '{asset} is in use again (it was retired as of {effective}): the monthly run takes it from the next month it runs. Nothing was posted for the months it skipped.',
+  'assets.asset.retire.unposted':
+    '{count, plural, one {# month has} other {# months have}} no depreciation for it: {months}. Catching them up is yours: run each one (mnemosine depreciation post --period <month>).',
+  'help.asset.retire.description':
+    'Retire an asset that must not depreciate any more: the monthly run stops taking it; --undo brings it back — writes no journal entry',
+  'help.asset.retire.option.effective':
+    'the day it stops being depreciated (YYYY-MM-DD): not after today, not before it was in service; kept in the audit row',
+  'help.asset.retire.option.undo': 'bring back an asset this command retired; the months it skipped are not posted',
+  'help.asset.retire.footer':
+    'Months already posted stand: a retirement never changes or reverses them. To sell or scrap the asset with its gain or loss, `asset dispose` is coming.\n' +
+    '\nExamples:\n' +
+    '  A truck out of service since the 20th; see the effect first, writing nothing:\n' +
+    '    mnemosine asset retire AF-2026-00007 --effective 2026-08-20 --reason "Engine seized; kept for parts" --dry-run\n' +
+    '  Back in service: the run takes it again, and the months skipped are named, not posted:\n' +
+    '    mnemosine asset retire AF-2026-00007 --undo --reason "Engine rebuilt"',
+  // ---- end of MNE-001-880, part 2 ----
 
   // ---- MNE-001-417 · the hand door of an issued CFDI, postIssuedCfdiByHand (issue #620) ----
   /** `ValidationError`: a CFDI the hand door does not post to receivables, by `reason`. `applies_advance` is the receivables core's, at both doors (MNE-001-895). */
@@ -5619,6 +5653,40 @@ export const EN = {
   'ap.bill.inbox.run.not_schedulable': 'it is completed or rejected: it is no longer scheduled',
 
   // ==== end of I8.8 ====
+  // ==== MNE-001-906 · bill inbox answer: a person answers a held CFDI, per document (issue #1075) ====
+  // Decision ids, option values and commands are parameters or literals, never translated.
+  'help.bill.inbox.answer.description':
+    'Answer, for one held CFDI, a decision its run waits on; `bill inbox run` then posts it',
+  'help.bill.inbox.answer.argument.id': 'one pre-registration, by id',
+  'help.bill.inbox.answer.argument.decision': 'the decision the CFDI is held on, as its refusal names it',
+  'help.bill.inbox.answer.argument.value': 'one of the options the decision offers; the refusal and `cfdi explain` list them',
+  'help.bill.inbox.answer.footer':
+    'Examples:\n' +
+    '  Held for «Requires a decision: efectivo_no_deducible»: the cash payment form of this CFDI is wrong. `bill inbox run` posts it next:\n' +
+    '    mnemosine bill inbox answer 6f2b0d24-9b8a-4c1e-8f4d-2a7c1e5b3d90 efectivo_no_deducible gasto\n' +
+    '  A purchase over the capitalization threshold that is a period expense. `cfdi explain` shows the options and the answer:\n' +
+    '    mnemosine bill inbox answer 6f2b0d24-9b8a-4c1e-8f4d-2a7c1e5b3d90 gasto_vs_activo gasto',
+  'ap.bill.inbox.answer.done': '{ref} {decision} = {answer}: answered for this CFDI alone.',
+  /** `AccountingError('CFDI_ANSWER_NOT_OPEN')`: the pre-registration is posted, rejected or processing. */
+  'error.CFDI_ANSWER_NOT_OPEN':
+    'Pre-registration {id} is "{status}" or already has its bill: a decision is answered while the CFDI waits in the inbox (draft, ready or error, with no bill and no entry). Nothing was written.',
+  /** `AccountingError('CFDI_ANSWER_INVALID')`: `held` lists the decisions a person answers for this CFDI, or `none`. */
+  'error.CFDI_ANSWER_INVALID.not_asked':
+    'The CFDI of pre-registration {id} is not held on the decision "{decision}". {held, select, none {No run has held it on a decision that is answered here: run it first with `mnemosine bill inbox run {id}`} other {It is held on: {held}}}. Nothing was written.',
+  'error.CFDI_ANSWER_INVALID.not_per_document':
+    'The decision "{decision}" is not answered for one CFDI: its options do not say where the CFDI would post, so an answer would only release it. It is decided by the firm in the panel (`mnemosine pending`) or by rejecting the CFDI (`mnemosine bill inbox run <id> --action reject --reason <text>`). Nothing was written.',
+  'error.CFDI_ANSWER_INVALID.unknown_option':
+    '"{value}" is not an option of "{decision}" for this CFDI. The options are: {options}. Nothing was written.',
+  /** The inbox's hold on decisions a person answers per document: `reason` is the classifier's, `options` each decision with its values. */
+  'error.CFDI_REQUIERE_DECISION.answer_per_document':
+    '{reason}. Answer for this CFDI alone with `mnemosine bill inbox answer {id} <decision> <value>` ({options}), then run it again.',
+  'error.CFDI_REQUIERE_DECISION.non_deductible_entry_pending':
+    'The answer {decision} = {answer} is kept and the CFDI stays held: the entry of a non-deductible expense, which takes its IVA to the non-deductible account instead of crediting it, is not built yet. Nothing was posted.',
+  'error.CFDI_REQUIERE_DECISION.answer_not_followed':
+    'The answer {decision} = {answer} is kept and the CFDI stays held: the entry proposed for it has no line on the role {role}, which the answer names, so posting it would ignore the answer. Nothing was posted.',
+  'error.CFDI_REQUIERE_DECISION.answer_entry_not_built':
+    'The answer {decision} = {answer} is kept and the CFDI stays held: the entry that takes its amount to account {account}, the one of the role {role}, is not built yet (a pending task), and its lines are coded to other accounts. Code each line to {account} with `mnemosine bill inbox edit {id} --line <n> --account {account}` and run it again. Nothing was posted.',
+  // ==== end of MNE-001-906 ====
 
   // ==== I8.9 · CLI leaves by key, family ledger (issue #271) ====
   // MNE-001-229: batch. The two aborts are the kernel's no_changes_* keys.
@@ -7108,12 +7176,17 @@ export const EN = {
   'migration.opening.receivable_iva_no_role':
     'The customer invoices carry {tax} of IVA not yet collected and no account has the role "{role}". Each ' +
     'collection would release IVA the ledger never parked. Point the role at the uncollected-IVA account of the ' +
-    'trial balance (mnemosine account role set {role} <account>) or correct the rate of the documents.',
+    'trial balance (mnemosine account role set {role} <account>). A document whose IVA the previous system had ' +
+    'already caused says "ivaPending": false: it keeps its rate, and nothing is parked or released for it.',
   'migration.opening.receivable_iva_not_parked':
     'The customer invoices carry {tax} of IVA not yet collected and the opening only puts {parked} on ' +
     '"{account}", the account with the role "{role}". Each collection would release IVA the ledger never parked. ' +
     'Point the role at the uncollected-IVA account of the trial balance (mnemosine account role set {role} ' +
-    '<account>) or correct the rate of the documents.',
+    '<account>). A document whose IVA the previous system had already caused says "ivaPending": false: it keeps ' +
+    'its rate, and nothing is parked or released for it.',
+  'migration.opening.receivable_iva_settled':
+    '{count} customer document(s) say "ivaPending": false, {tax} of IVA the previous system had already caused: ' +
+    'they keep their rate, the opening parks none of that IVA, and collecting them causes none: {documents}.',
   // ---- end of MNE-001-946 ----
   // ==== MNE-001-093 · help by key, pilot family `period` (issue #314) ====
   //

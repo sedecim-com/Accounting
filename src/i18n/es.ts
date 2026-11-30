@@ -717,6 +717,38 @@ export const ES: Record<keyof typeof EN, string> = {
     '  Un activo dado de alta por unidades de producción, que la corrida mensual omite:\n' +
     '    mnemosine asset edit AF-2025-00003 --method straight_line --reason "Sin captura de producción; línea recta sobre su vida"',
   // ---- end of MNE-001-880 ----
+  // ---- MNE-001-880, part 2 · asset retire; see en.ts ----
+  'error.VALIDATION_ERROR.asset.retire_not_active':
+    '{asset} está en estado {status}, no activo: no hay nada que retirar.{status, select, inactive { Para devolverlo al uso: mnemosine asset retire {asset} --undo --reason "...".} other {}} No se cambió nada.',
+  'error.VALIDATION_ERROR.asset.retire_effective_future':
+    'El retiro no puede surtir efecto el {effective}: hoy es {today} en la zona horaria de la entidad, y un activo retirado deja de depreciarse de inmediato. Corre este comando ese día. No se cambió nada.',
+  'error.VALIDATION_ERROR.asset.retire_effective_before_service':
+    '{asset} no se puede retirar con fecha {effective}: su depreciación empieza el {start}. Un activo que nunca estuvo en servicio se corrige con `asset edit`. No se cambió nada.',
+  'error.VALIDATION_ERROR.asset.retire_undo_not_retired':
+    '{asset} está en estado {status} y el último cambio de su estado no es un `asset retire`: no hay nada que deshacer. No se cambió nada.',
+  'assets.asset.retire.effective_or_undo':
+    'Di cuál: --effective <fecha> retira el activo, --undo devuelve al uso uno que fue retirado. No los dos, y no ninguno.',
+  'assets.asset.retire.done':
+    '{asset} queda retirado desde el {effective}: la corrida mensual ya no lo toma, y su ficha conserva lo contabilizado. Para devolverlo al uso: mnemosine asset retire {asset} --undo --reason "...".',
+  'assets.asset.retire.standing':
+    '{count, plural, one {# mes ya contabilizado} other {# meses ya contabilizados}} en esa fecha o después {count, plural, one {se queda} other {se quedan}} como {count, plural, one {está} other {están}}: {months}. Lo ya contabilizado no se cambia: reversa a mano lo que no debió contabilizarse (mnemosine entry reverse <numero> --reason "...").',
+  'assets.asset.retire.undone':
+    '{asset} vuelve al uso (estaba retirado desde el {effective}): la corrida mensual lo toma desde el siguiente mes que corra. No se contabilizó nada por los meses que se saltó.',
+  'assets.asset.retire.unposted':
+    '{count, plural, one {# mes no tiene} other {# meses no tienen}} depreciación de este activo: {months}. Ponerlos al día te toca a ti: corre cada uno (mnemosine depreciation post --period <mes>).',
+  'help.asset.retire.description':
+    'Retira un activo que ya no debe depreciarse: la corrida mensual deja de tomarlo; --undo lo devuelve al uso; no registra ninguna póliza',
+  'help.asset.retire.option.effective':
+    'el día en que deja de depreciarse (AAAA-MM-DD): no posterior a hoy ni anterior a su entrada en servicio; queda en la fila de auditoría',
+  'help.asset.retire.option.undo': 'devuelve al uso un activo que este comando retiró; los meses que se saltó no se contabilizan',
+  'help.asset.retire.footer':
+    'Los meses ya contabilizados se quedan: un retiro nunca los cambia ni los reversa. Para vender o desechar el activo con su utilidad o pérdida, `asset dispose` está por llegar.\n' +
+    '\nEjemplos:\n' +
+    '  Un camión fuera de servicio desde el día 20; ver primero el efecto, sin escribir nada:\n' +
+    '    mnemosine asset retire AF-2026-00007 --effective 2026-08-20 --reason "Motor desbielado; se conserva para refacciones" --dry-run\n' +
+    '  De vuelta en servicio: la corrida lo toma otra vez, y los meses saltados se nombran, no se contabilizan:\n' +
+    '    mnemosine asset retire AF-2026-00007 --undo --reason "Motor reconstruido"',
+  // ---- end of MNE-001-880, part 2 ----
   // ---- MNE-001-417 · la puerta a mano de un CFDI emitido; see en.ts ----
   'error.ISSUED_CFDI_NOT_SUPPORTED':
     'El CFDI {uuid} no se contabiliza en CxC{reason, select, applies_advance {} other { a mano}}: {reason, select, received {la entidad lo recibió; contabilízalo con: mnemosine bill inbox run {detail}} document_type {es un {detail}, no una factura de venta} currency {está en {detail}, y este camino no convierte monedas} advance {es un anticipo de cliente, un pasivo y no una venta} applies_advance {aplica un anticipo (TipoRelacion 07)} other {su caso es {detail}, no una venta PUE o PPD}}. No se posteó nada.',
@@ -4852,6 +4884,36 @@ export const ES: Record<keyof typeof EN, string> = {
   'ap.bill.inbox.run.not_schedulable': 'está completado o rechazado: ya no se programa',
 
   // ==== end of I8.8 ====
+  // ==== MNE-001-906 · bill inbox answer: a person answers a held CFDI, per document; see en.ts ====
+  'help.bill.inbox.answer.description':
+    'Contesta, para un CFDI detenido, una decisión que su corrida espera; `bill inbox run` lo contabiliza después',
+  'help.bill.inbox.answer.argument.id': 'un pre-registro, por su id',
+  'help.bill.inbox.answer.argument.decision': 'la decisión que detiene al CFDI, como la nombra su negativa',
+  'help.bill.inbox.answer.argument.value': 'una de las opciones que ofrece la decisión; las listan la negativa y `cfdi explain`',
+  'help.bill.inbox.answer.footer':
+    'Ejemplos:\n' +
+    '  Detenido por «Requires a decision: efectivo_no_deducible»: la forma de pago en efectivo de este CFDI está mal. `bill inbox run` lo contabiliza después:\n' +
+    '    mnemosine bill inbox answer 6f2b0d24-9b8a-4c1e-8f4d-2a7c1e5b3d90 efectivo_no_deducible gasto\n' +
+    '  Una compra arriba del umbral de capitalización que es gasto del periodo. `cfdi explain` muestra las opciones y la respuesta:\n' +
+    '    mnemosine bill inbox answer 6f2b0d24-9b8a-4c1e-8f4d-2a7c1e5b3d90 gasto_vs_activo gasto',
+  'ap.bill.inbox.answer.done': '{ref} {decision} = {answer}: contestada sólo para este CFDI.',
+  'error.CFDI_ANSWER_NOT_OPEN':
+    'El pre-registro {id} está "{status}" o ya tiene su factura: una decisión se contesta mientras el CFDI espera en la bandeja (draft, ready o error, sin factura y sin póliza). No se escribió nada.',
+  'error.CFDI_ANSWER_INVALID.not_asked':
+    'El CFDI del pre-registro {id} no está detenido por la decisión "{decision}". {held, select, none {Ninguna corrida lo ha detenido por una decisión que se conteste aquí: córrelo primero con `mnemosine bill inbox run {id}`} other {Lo detienen: {held}}}. No se escribió nada.',
+  'error.CFDI_ANSWER_INVALID.not_per_document':
+    'La decisión "{decision}" no se contesta para un solo CFDI: sus opciones no dicen a dónde iría el CFDI, así que una respuesta sólo lo soltaría. La decide el despacho en el panel (`mnemosine pending`) o se rechaza el CFDI (`mnemosine bill inbox run <id> --action reject --reason <texto>`). No se escribió nada.',
+  'error.CFDI_ANSWER_INVALID.unknown_option':
+    '"{value}" no es una opción de "{decision}" para este CFDI. Las opciones son: {options}. No se escribió nada.',
+  'error.CFDI_REQUIERE_DECISION.answer_per_document':
+    '{reason}. Contesta sólo para este CFDI con `mnemosine bill inbox answer {id} <decision> <value>` ({options}) y córrelo de nuevo.',
+  'error.CFDI_REQUIERE_DECISION.non_deductible_entry_pending':
+    'La respuesta {decision} = {answer} queda guardada y el CFDI sigue detenido: la póliza de un gasto no deducible, que lleva su IVA a la cuenta no deducible en vez de acreditarlo, todavía no se construye. No se contabilizó nada.',
+  'error.CFDI_REQUIERE_DECISION.answer_not_followed':
+    'La respuesta {decision} = {answer} queda guardada y el CFDI sigue detenido: la póliza que se le propone no tiene renglón en el rol {role}, que es el que la respuesta nombra, así que contabilizarla la ignoraría. No se contabilizó nada.',
+  'error.CFDI_REQUIERE_DECISION.answer_entry_not_built':
+    'La respuesta {decision} = {answer} queda guardada y el CFDI sigue detenido: la póliza que lleva su importe a la cuenta {account}, la del rol {role}, todavía no se construye (tarea pendiente), y sus renglones están codificados a otras cuentas. Codifica cada renglón a la {account} con `mnemosine bill inbox edit {id} --line <n> --account {account}` y córrelo de nuevo. No se contabilizó nada.',
+  // ==== end of MNE-001-906 ====
 
   // ==== I8.9 · CLI leaves by key, family ledger (issue #271) ====
   // MNE-001-229: batch.
@@ -6194,12 +6256,17 @@ export const ES: Record<keyof typeof EN, string> = {
   'migration.opening.receivable_iva_no_role':
     'Las facturas de clientes traen {tax} de IVA no cobrado y ninguna cuenta tiene el rol «{role}». Cada cobro ' +
     'liberaría IVA que el mayor nunca aparcó. Apunta el rol a la cuenta de IVA trasladado no cobrado de la ' +
-    'balanza (mnemosine account role set {role} <cuenta>) o corrige la tasa de los documentos.',
+    'balanza (mnemosine account role set {role} <cuenta>). Un documento cuyo IVA ya había causado el sistema ' +
+    'anterior dice "ivaPending": false: conserva su tasa, y no se aparca ni se libera nada por él.',
   'migration.opening.receivable_iva_not_parked':
     'Las facturas de clientes traen {tax} de IVA no cobrado y la apertura sólo pone {parked} en «{account}», la ' +
     'cuenta con el rol «{role}». Cada cobro liberaría IVA que el mayor nunca aparcó. Apunta el rol a la cuenta ' +
-    'de IVA trasladado no cobrado de la balanza (mnemosine account role set {role} <cuenta>) o corrige la tasa ' +
-    'de los documentos.',
+    'de IVA trasladado no cobrado de la balanza (mnemosine account role set {role} <cuenta>). Un documento ' +
+    'cuyo IVA ya había causado el sistema anterior dice "ivaPending": false: conserva su tasa, y no se aparca ' +
+    'ni se libera nada por él.',
+  'migration.opening.receivable_iva_settled':
+    '{count} documento(s) de clientes dicen "ivaPending": false, {tax} de IVA que el sistema anterior ya había ' +
+    'causado: conservan su tasa, la apertura no aparca ese IVA, y cobrarlos no causa nada: {documents}.',
   // ---- end of MNE-001-946 ----
   // ==== MNE-001-093 · help by key, pilot family `period` (issue #314) ====
   'help.period.description': 'Periodos contables: cuáles existen, en qué estado está cada uno y cómo abrir uno futuro',
