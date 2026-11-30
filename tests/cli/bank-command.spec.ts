@@ -3373,9 +3373,9 @@ describe('bank fee post · la comisión y su IVA que NO se acredita todavía', (
     );
     expect(r.errs).toEqual([]);
     expect(r.exitCode).toBe(0);
-    // El IVA se DESPEJA del total, no se calcula sobre él: 35 / 1.16 = 30.1724.
-    expect(r.out).toMatch(/comision_bancaria\s+30\.1724/);
-    expect(r.out).toMatch(/iva_pendiente_acreditar\s+4\.8276/);
+    // El IVA se DESPEJA del total, no se calcula sobre él: 35 / 1.16 = 30.1724… → 30.17 al centavo (MNE-001-862).
+    expect(r.out).toMatch(/comision_bancaria\s+30\.1700/);
+    expect(r.out).toMatch(/iva_pendiente_acreditar\s+4\.8300/);
     expect(r.out).toMatch(/BBVA MXN\s+35\.0000/);
     // Los CUATRO decimales de la columna, nunca dos.
     expect(r.out).not.toMatch(/30\.17\b(?!\d)/);
@@ -3434,7 +3434,7 @@ describe('bank fee post · la comisión y su IVA que NO se acredita todavía', (
       mundoDeComisiones({ movimientos: [cargo()] })
     );
     // El asiento se ve entero aunque no vaya a quedarse.
-    expect(r.out).toMatch(/comision_bancaria\s+30\.1724/);
+    expect(r.out).toMatch(/comision_bancaria\s+30\.1700/);
     expect(r.out).toMatch(/entry \(dry run\)/);
     // Y se creó de verdad, una sola vez: el ensayo ES el camino real, deshecho.
     expect(motor.asientos.length, 'sin vista previa aparte: en ensayo hay un solo recorrido')

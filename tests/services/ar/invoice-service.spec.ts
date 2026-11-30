@@ -233,6 +233,33 @@ describe('createInvoice', () => {
     expect(insert[1][7]).toBe('3480.0000'); // amount_due opens equal to the total
   });
 
+  /** The parameters of each statement that begins with `sql`. */
+  const written = (sql: string): string[][] =>
+    client.query.mock.calls.filter((c) => String(c[0]).includes(sql)).map((c) => c[1] as string[]);
+
+  it('MNE-001-862: each concept and its tax are stated at the minor unit of the invoice currency, as its CFDI is', async () => {
+    client.query.mockResolvedValue({ rows: [{ id: 'new' }] });
+    // 10.01 × 16 % = 1.6016 → 1.60 · 3.125 → 3.13, × 16 % = 0.5008 → 0.50 · 6.375 → 6.38, × 8 % = 0.5104 → 0.51
+    await createInvoice({
+      ...base,
+      currency_code: 'MXN',
+      lines: [
+        { unit_price: '10.01', tax_rate: '16', revenue_account_id: 'a' },
+        { unit_price: '3.125', tax_rate: '16', revenue_account_id: 'a' },
+        { unit_price: '6.375', tax_rate: '8', revenue_account_id: 'a' },
+      ],
+    });
+    expect(written('INSERT INTO invoices ')[0].slice(4, 8)).toEqual(['19.5200', '2.6100', '22.1300', '22.1300']);
+    expect(written('INSERT INTO invoice_lines').map((p) => [p[11], p[10]])).toEqual([['10.0100', '1.6000'], ['3.1300', '0.5000'], ['6.3800', '0.5100']]);
+  });
+
+  it('MNE-001-862: an invoice in yen is stated in whole yen', async () => {
+    client.query.mockResolvedValue({ rows: [{ id: 'new' }] });
+    // 100.5 → 101, and 10 % of 101 = 10.1 → 10
+    await createInvoice({ ...base, currency_code: 'JPY', lines: [{ unit_price: '100.5', tax_rate: '10', revenue_account_id: 'a' }] });
+    expect(written('INSERT INTO invoices ')[0].slice(4, 7)).toEqual(['101.0000', '10.0000', '111.0000']);
+  });
+
   it('opens the document as a draft, never posted and never stamped', async () => {
     client.query.mockResolvedValue({ rows: [{ id: 'new' }] });
     await createInvoice(base);

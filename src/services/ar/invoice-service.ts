@@ -5,6 +5,7 @@ import { query, withTransaction } from '../../database/connection.js';
 import { NotFoundError, ValidationError, ConflictError } from '../../utils/errors.js';
 import { nextEntityNumber, formatDocumentNumber } from '../../utils/sequence.js';
 import { postInvoiceEntry } from '../accounting/ar-ap-posting.js';
+import { minorUnitDecimals } from '../fx/conversion.js';
 import { voidJournalEntryInTx } from '../accounting/posting.js';
 import { OPEN_INVOICE_STATUSES, NEVER_RECEIVABLE_STATUSES, amountDueAsOfSql } from './customer-service.js';
 import { InvoiceStatus } from '../../types/index.js';
@@ -286,6 +287,20 @@ export interface InvoiceLineInput {
   cfdi_unit_code?: string | null;
 }
 
+/**
+ * MNE-001-862 (#1066) · A line's amount and its tax, at the minor unit of the
+ * invoice's currency: half-up per concept and the tax on the rounded amount,
+ * the arithmetic its CFDI is built with (`income-cfdi.ts`). Kept at four
+ * decimals, 10.01 at 16 % booked a tax of 1.6016 and a receivable of 11.6116
+ * that no payment of 11.61 settles, and a concept of 3.125 could not be stamped.
+ */
+function lineMoney(line: InvoiceLineInput, quantity: Decimal, currency: string): { lineAmount: Decimal; lineTax: Decimal } {
+  const atMinorUnit = (d: Decimal): Decimal => d.toDecimalPlaces(minorUnitDecimals(currency), Decimal.ROUND_HALF_UP);
+  const lineAmount = atMinorUnit(quantity.times(line.unit_price));
+  const lineTax = line.tax_rate ? atMinorUnit(lineAmount.times(new Decimal(line.tax_rate).dividedBy(100))) : new Decimal(0);
+  return { lineAmount, lineTax };
+}
+
 export interface CreateInvoiceInput {
   entity_id: string;
   customer_id: string;
@@ -316,10 +331,7 @@ export async function createInvoice(input: CreateInvoiceInput): Promise<Invoice>
     const processedLines = input.lines.map((line, i) => {
       const qty = new Decimal((line.quantity as number) || 1);
       const price = new Decimal(line.unit_price);
-      const lineAmount = qty.times(price);
-      const lineTax = line.tax_rate
-        ? lineAmount.times(new Decimal(line.tax_rate).dividedBy(100))
-        : new Decimal(0);
+      const { lineAmount, lineTax } = lineMoney(line, qty, input.currency_code || 'USD');
       const totalAmt = lineAmount.plus(lineTax);
 
       subtotal = subtotal.plus(lineAmount);
@@ -795,10 +807,7 @@ export async function updateDraftInvoice(
       const procesadas = input.lines.map((line, i) => {
         const qty = new Decimal(line.quantity || 1);
         const price = new Decimal(line.unit_price);
-        const lineAmount = qty.times(price);
-        const lineTax = line.tax_rate
-          ? lineAmount.times(new Decimal(line.tax_rate).dividedBy(100))
-          : new Decimal(0);
+        const { lineAmount, lineTax } = lineMoney(line, qty, factura.currency_code);
         subtotal = subtotal.plus(lineAmount);
         taxAmount = taxAmount.plus(lineTax);
         return {
