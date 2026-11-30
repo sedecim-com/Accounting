@@ -7688,7 +7688,7 @@ export const EN = {
   'filing.correct.replaces_required': 'Missing --replaces: give the acuse of the return in force this amended return replaces. The first return of a month is recorded with `mnemosine filing record`. Nothing was written.',
   'filing.correct.recorded': 'Recorded: {acuse} replaces {replaced} and is the {period} return in force. Both are kept. Nothing was sent to the SAT.',
   // ==== MNE-001-457 · annual figure record (issue #622) ====
-  'help.annual.description': 'The annual return of the entity: the figures read off it once it is filed',
+  'help.annual.description': 'The year of the entity for tax: the figures read off its filed annual return, and its income tax proposed at close',
   'help.annual.figure.description': 'Figures of a filed annual return that the provisional payments need',
   'help.annual.figure.record.description': 'Record a figure of a filed annual return, with that return as its source and who captured it',
   'help.annual.figure.record.option.kind': 'which figure it is: {kinds}',
@@ -7749,6 +7749,36 @@ export const EN = {
   'error.VALIDATION_ERROR.ptu.rate_unavailable': 'The PTU percentage ({key}) is not in force on {date} ({gap}): it is seeded with the Comisión Nacional resolution\'s verified date, never assumed. Nothing was written.',
   'error.VALIDATION_ERROR.ptu.other_figures_draft': 'The PTU of {year} is already draft {entry}, with other figures. Void it (`mnemosine entry void {entry}`) and run this again. Nothing was written.',
   'error.VALIDATION_ERROR.ptu.other_figures_posted': 'The PTU of {year} is already posted as {entry}, with other figures. Reverse it (`mnemosine entry reverse {entry}`) and run this again. Nothing was written.',
+  // ==== MNE-001-300 · annual income-tax close (issue #111) ====
+  'help.annual.income_tax.description': 'The income tax of the year (LISR art. 9, NIF D-4)',
+  'help.annual.income_tax.close.description': 'Propose the current income tax of the year as a draft for review, from the fiscal result with its source',
+  'help.annual.income_tax.close.option.year': 'fiscal year whose income tax is proposed (YYYY)',
+  'help.annual.income_tax.close.option.taxable_result': 'resultado fiscal of the year (LISR art. 9); zero when the year ends in a tax loss',
+  'help.annual.income_tax.close.option.provisional_payments': 'provisional payments of the year already made, zero if none',
+  'help.annual.income_tax.close.option.source': 'where the figures were read: the annual computation or return they come from',
+  'help.annual.income_tax.close.footer':
+    'The current tax is the fiscal result at the rate in force on 31 December (LISR art. 9). The draft books it less what the year already charged to the income tax expense, against the tax payable.\n' +
+    'Nothing is posted: a person approves the draft in `mnemosine review`, and its entry lands in the year-end adjustment period (13).\n' +
+    'The deferred tax of the temporary differences (NIF D-4) is not proposed yet.\n' +
+    '\nExamples:\n' +
+    '  See the income tax of 2026 without writing anything:\n' +
+    '    mnemosine annual income-tax close --year 2026 --taxable-result 710000 --provisional-payments 150000 --source "annual computation 2026" --dry-run',
+  'annual.income_tax.year_invalid': '--year "{value}" is not valid: use the four digits of the fiscal year, from {min} to {max}. Nothing was written.',
+  'annual.income_tax.figure_invalid': '{flag} "{value}" is not valid: use zero or more, with up to fifteen digits before the point and four decimals. Nothing was written.',
+  'annual.income_tax.source_required': 'Missing --source: say where the figures were read. Nothing was written.',
+  'annual.income_tax.dry_run': 'Dry run: this is the draft the income tax would leave; nothing was written.',
+  'annual.income_tax.proposed': 'Draft {draft} awaits `mnemosine review`. Nothing was posted: a person reviews it and approves it there.',
+  'annual.income_tax.exists': 'The income tax of {year} with these figures is already draft {draft}, awaiting `mnemosine review`. Nothing was written.',
+  'annual.income_tax.nothing_to_propose': 'The year already charged exactly this income tax: there is nothing to propose. Nothing was written.',
+  'annual.income_tax.finding.regime_undeclared': 'The entity declares no tax regime: the income tax assumes the general regime (601, LISR art. 9).',
+  'annual.income_tax.finding.payable_differs': 'With this draft posted, {account} would hold {held}, and the caused tax less the provisional payments is {expected}: the payments, or a withholding credited against the tax, sit in another account, and a person nets them.',
+  'annual.income_tax.finding.deferred_not_included': 'This draft carries the current tax only: the deferred tax of the temporary differences (NIF D-4) is not proposed yet.',
+  'error.VALIDATION_ERROR.income_tax_provision.regime': 'The entity is in tax regime {regime}: the income tax of LISR art. 9 is the general regime\'s (601). Nothing was written.',
+  'error.VALIDATION_ERROR.income_tax_provision.no_adjustment_period': 'The year {year} has no open year-end adjustment period (13) to hold the income tax. Nothing was written.',
+  'error.VALIDATION_ERROR.income_tax_provision.roles_missing': 'No account is mapped to {roles} in this entity, so the income tax has nowhere to be booked. Add it with: npm run backfill:account-roles -- --aplicar, or map it with `mnemosine account role set`. Nothing was written.',
+  'error.VALIDATION_ERROR.income_tax_provision.rate_unavailable': 'The corporate income tax rate ({key}) is not in force on {date} ({gap}): it is never assumed. Nothing was written.',
+  'error.VALIDATION_ERROR.income_tax_provision.other_figures_pending': 'The income tax of {year} already awaits review as draft {draft}, with other figures. Reject it in `mnemosine review` and run this again. Nothing was written.',
+  // ==== end of MNE-001-300 ====
   'income_tax_input.year_out_of_range': 'The fiscal year of the source return goes from {min} to {max}: {year} is outside.',
   'income_tax_input.filed_on_not_a_day': '"{value}" is not a real day (YYYY-MM-DD): it cannot be the filing date of the return.',
   'income_tax_input.value_too_large': '"{value}" does not fit: a figure has at most fifteen digits before the point.',

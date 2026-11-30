@@ -6760,7 +6760,7 @@ export const ES: Record<keyof typeof EN, string> = {
   'filing.correct.replaces_required': 'Falta --replaces: da el acuse de la declaración vigente que esta complementaria sustituye. La primera declaración de un mes se registra con `mnemosine filing record`. No se escribió nada.',
   'filing.correct.recorded': 'Registrada: {acuse} sustituye a {replaced} y es la declaración vigente de {period}. Las dos se conservan. No se envió nada al SAT.',
   // ==== MNE-001-457 · annual figure record (issue #622) ====
-  'help.annual.description': 'La declaración anual de la entidad: las cifras que se toman de ella ya presentada',
+  'help.annual.description': 'El ejercicio fiscal de la entidad: las cifras que se toman de su declaración anual presentada, y su ISR propuesto al cierre',
   'help.annual.figure.description': 'Cifras de una declaración anual presentada que los pagos provisionales necesitan',
   'help.annual.figure.record.description': 'Registra una cifra de una declaración anual presentada, con esa declaración como fuente y quién la capturó',
   'help.annual.figure.record.option.kind': 'qué cifra es: {kinds}',
@@ -6821,6 +6821,36 @@ export const ES: Record<keyof typeof EN, string> = {
   'error.VALIDATION_ERROR.ptu.rate_unavailable': 'El porcentaje de la PTU ({key}) no está vigente al {date} ({gap}): se siembra con la fecha verificada de la resolución de la Comisión Nacional, nunca se supone. No se escribió nada.',
   'error.VALIDATION_ERROR.ptu.other_figures_draft': 'La PTU de {year} ya es el borrador {entry}, con otras cifras. Anúlalo (`mnemosine entry void {entry}`) y vuelve a correr esto. No se escribió nada.',
   'error.VALIDATION_ERROR.ptu.other_figures_posted': 'La PTU de {year} ya está posteada como {entry}, con otras cifras. Revérsala (`mnemosine entry reverse {entry}`) y vuelve a correr esto. No se escribió nada.',
+  // ==== MNE-001-300 · annual income-tax close (issue #111) ====
+  'help.annual.income_tax.description': 'El impuesto sobre la renta del ejercicio (LISR art. 9, NIF D-4)',
+  'help.annual.income_tax.close.description': 'Propone el ISR causado del ejercicio como borrador para revisión, desde el resultado fiscal con su fuente',
+  'help.annual.income_tax.close.option.year': 'ejercicio cuyo ISR se propone (AAAA)',
+  'help.annual.income_tax.close.option.taxable_result': 'resultado fiscal del ejercicio (LISR art. 9); cero cuando el ejercicio termina en pérdida fiscal',
+  'help.annual.income_tax.close.option.provisional_payments': 'pagos provisionales del ejercicio ya efectuados, cero si no hubo',
+  'help.annual.income_tax.close.option.source': 'de dónde salen las cifras: el cálculo o la declaración anual que las contiene',
+  'help.annual.income_tax.close.footer':
+    'El ISR causado es el resultado fiscal por la tasa vigente al 31 de diciembre (LISR art. 9). El borrador lo registra menos lo que el ejercicio ya cargó al gasto por ISR, contra el ISR por pagar.\n' +
+    'No se postea nada: una persona aprueba el borrador en `mnemosine review`, y su póliza queda en el periodo de ajustes de cierre (13).\n' +
+    'El ISR diferido de las diferencias temporales (NIF D-4) todavía no se propone.\n' +
+    '\nEjemplos:\n' +
+    '  Ver el ISR de 2026 sin escribir nada:\n' +
+    '    mnemosine annual income-tax close --year 2026 --taxable-result 710000 --provisional-payments 150000 --source "cálculo anual 2026" --dry-run',
+  'annual.income_tax.year_invalid': '--year "{value}" no es válido: usa los cuatro dígitos del ejercicio, de {min} a {max}. No se escribió nada.',
+  'annual.income_tax.figure_invalid': '{flag} "{value}" no es válido: usa cero o más, con hasta quince dígitos antes del punto y cuatro decimales. No se escribió nada.',
+  'annual.income_tax.source_required': 'Falta --source: di de dónde salen las cifras. No se escribió nada.',
+  'annual.income_tax.dry_run': 'Ensayo: éste es el borrador que dejaría el ISR; no se escribió nada.',
+  'annual.income_tax.proposed': 'El borrador {draft} espera en `mnemosine review`. No se posteó nada: una persona lo revisa y lo aprueba ahí.',
+  'annual.income_tax.exists': 'El ISR de {year} con estas cifras ya es el borrador {draft}, que espera en `mnemosine review`. No se escribió nada.',
+  'annual.income_tax.nothing_to_propose': 'El ejercicio ya cargó exactamente este ISR: no hay nada que proponer. No se escribió nada.',
+  'annual.income_tax.finding.regime_undeclared': 'La entidad no declara su régimen fiscal: el ISR asume el régimen general (601, LISR art. 9).',
+  'annual.income_tax.finding.payable_differs': 'Con este borrador posteado, la {account} quedaría en {held}, y el ISR causado menos los pagos provisionales es {expected}: los pagos, o una retención acreditada contra el impuesto, están en otra cuenta, y una persona los compensa.',
+  'annual.income_tax.finding.deferred_not_included': 'Este borrador lleva sólo el ISR causado: el ISR diferido de las diferencias temporales (NIF D-4) todavía no se propone.',
+  'error.VALIDATION_ERROR.income_tax_provision.regime': 'La entidad tributa en el régimen {regime}: el ISR del art. 9 LISR es el del régimen general (601). No se escribió nada.',
+  'error.VALIDATION_ERROR.income_tax_provision.no_adjustment_period': 'El ejercicio {year} no tiene abierto el periodo de ajustes de cierre (13) donde va el ISR. No se escribió nada.',
+  'error.VALIDATION_ERROR.income_tax_provision.roles_missing': 'No hay cuenta mapeada a {roles} en esta entidad, así que el ISR no tiene dónde registrarse. Agrégala con: npm run backfill:account-roles -- --aplicar, o mapéala con `mnemosine account role set`. No se escribió nada.',
+  'error.VALIDATION_ERROR.income_tax_provision.rate_unavailable': 'La tasa del ISR de personas morales ({key}) no está vigente al {date} ({gap}): nunca se supone. No se escribió nada.',
+  'error.VALIDATION_ERROR.income_tax_provision.other_figures_pending': 'El ISR de {year} ya espera revisión como el borrador {draft}, con otras cifras. Recházalo en `mnemosine review` y vuelve a correr esto. No se escribió nada.',
+  // ==== end of MNE-001-300 ====
   'income_tax_input.year_out_of_range': 'El ejercicio de la declaración fuente va de {min} a {max}: {year} queda fuera.',
   'income_tax_input.filed_on_not_a_day': '"{value}" no es un día real (AAAA-MM-DD): no puede ser la fecha de presentación de la declaración.',
   'income_tax_input.value_too_large': '"{value}" no cabe: una cifra tiene a lo más quince dígitos antes del punto.',

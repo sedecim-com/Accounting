@@ -13,7 +13,7 @@ Notes for the agent:
   config file (./mnemosine.config.json before ~/.mnemosine/config.json).
 - It is listed only on the root help below, but the long spelling
   `--tenant <uuid>` is taken before AND after any subcommand. The short
-  spelling is `-T` at the root and `-t` on the 265 of 421 subcommands
+  spelling is `-T` at the root and `-t` on the 266 of 423 subcommands
   that declare it; the rest answer `-t` with "unknown option", so prefer the
   long spelling and you never have to check.
 - A tenant that is not a UUID exits 2, whichever of the three sources
@@ -105,7 +105,7 @@ Commands:
   e-accounting|contabilidad-electronica  Mexican e-accounting (Anexo 24): build the XML the SAT expects, and check it
   diot                                   Mexican DIOT: build the month from paid transactions, check it, and export the working paper
   filing|declaracion                     Tax returns of the entity: the working papers behind them, and the record of those filed
-  annual|anual                           The annual return of the entity: the figures read off it once it is filed
+  annual|anual                           The year of the entity for tax: the figures read off its filed annual return, and its income tax proposed at close
   ptu                                    The workers' share in profits (PTU, LFT art. 117-131)
   isn                                    Mexican state payroll tax: capture the state rates with their grounds, and see what a pay run owes
   tax-deposit|entero                     Employer tax liabilities: what is owed, to whom, and by when
@@ -9408,7 +9408,8 @@ Examples:
 ```
 Usage: mnemosine annual|anual [options] [command]
 
-The annual return of the entity: the figures read off it once it is filed
+The year of the entity for tax: the figures read off its filed annual return,
+and its income tax proposed at close
 
 Options:
   -h, --help      display help for command
@@ -9416,6 +9417,7 @@ Options:
 Commands:
   figure|cifra    Figures of a filed annual return that the provisional payments
                   need
+  income-tax|isr  The income tax of the year (LISR art. 9, NIF D-4)
   help [command]  display help for command
 ```
 
@@ -9472,6 +9474,56 @@ Examples:
     mnemosine annual figure record --kind profit_coefficient --value 0.0900 --year 2025 --filed-on 2026-05-02 --source "operation 000222" --json
   The pending tax losses of that return, updated through December 2025; zero is captured too:
     mnemosine annual figure record --kind pending_tax_losses --value 30000.00 --updated-through 2025-12 --year 2025 --filed-on 2026-03-20 --source "operation 000111"
+```
+
+### `mnemosine annual income-tax` (alias: isr)
+
+```
+Usage: mnemosine annual income-tax|isr [options] [command]
+
+The income tax of the year (LISR art. 9, NIF D-4)
+
+Options:
+  -h, --help              display help for command
+
+Commands:
+  close|cerrar [options]  Propose the current income tax of the year as a draft
+                          for review, from the fiscal result with its source
+  help [command]          display help for command
+```
+
+#### `mnemosine annual income-tax close` (alias: cerrar)
+
+```
+Usage: mnemosine annual income-tax close|cerrar [options]
+
+Propose the current income tax of the year as a draft for review, from the
+fiscal result with its source
+
+Options:
+  -e, --entity <idOrName>                  legal entity to operate on (defaults to the active one)
+  -t, --tenant <id>                        tenant (firm) whose data to scope to
+  -u, --user <email>                       acting user, for attribution and permissions
+  --format <table|json|ndjson|csv|tsv|md>  output format (default: "table")
+  --json                                   shorthand for --format json
+  -o, --output <path>                      write to a file instead of stdout
+  --fields [names]                         comma-separated columns; with no value, lists the available ones
+  -q, --quiet                              identifiers only, one per line, for piping
+  --year <yyyy>                            fiscal year whose income tax is proposed (YYYY)
+  --taxable-result <amount>                resultado fiscal of the year (LISR art. 9); zero when the year ends in a tax loss
+  --provisional-payments <amount>          provisional payments of the year already made, zero if none
+  --source <text>                          where the figures were read: the annual computation or return they come from
+  --dry-run                                compute and show the full effect; write nothing and call nothing external
+  -y, --yes                                skip the confirmation prompt
+  -h, --help                               display help for command
+
+The current tax is the fiscal result at the rate in force on 31 December (LISR art. 9). The draft books it less what the year already charged to the income tax expense, against the tax payable.
+Nothing is posted: a person approves the draft in `mnemosine review`, and its entry lands in the year-end adjustment period (13).
+The deferred tax of the temporary differences (NIF D-4) is not proposed yet.
+
+Examples:
+  See the income tax of 2026 without writing anything:
+    mnemosine annual income-tax close --year 2026 --taxable-result 710000 --provisional-payments 150000 --source "annual computation 2026" --dry-run
 ```
 
 ## `mnemosine ptu`

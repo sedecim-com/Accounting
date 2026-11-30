@@ -54,6 +54,8 @@ export type AccountRole =
   | 'provision_aguinaldo' | 'provision_vacaciones' | 'provision_prima_vacacional'
   | 'provision_prestaciones_gasto'
   | 'provision_ptu' | 'ptu_gasto'
+  // The year's current income tax, proposed at close (MNE-001-300).
+  | 'isr_por_pagar' | 'isr_causado_gasto'
   // Exchange differences
   | 'utilidad_cambiaria' | 'perdida_cambiaria'
   // Tesorería (F05d): lo que cuesta mover el dinero y lo que el dinero produce.
