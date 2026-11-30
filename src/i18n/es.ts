@@ -550,7 +550,7 @@ export const ES: Record<keyof typeof EN, string> = {
     'Hay {count} renglón(es) de cuotas patronales provisionados AL CIERRE DEL MES en los meses que toca esta corrida ({rows}), y esta corrida los está apuntando además POR CORRIDA porque `provision_cuotas_patronales` cambió a «por_corrida». Lo provisionado queda contado dos veces. El renglón mensual agrega varias corridas y este cierre no lo puede retirar sin llevarse el pasivo de las demás: resuélvelo a mano antes de declarar.',
   'payroll.finding.pasivo_mensual_y_por_corrida_a_la_vez.row': '{taxType} {amount} del mes que inicia el {monthStart}',
   'payroll.finding.share_in_already_settled_month':
-    'La corrida cruza el cambio de mes: {days} día(s) cotizados, del {start} al {end}, caen en el mes que inicia el {monthStart}, que ya tiene {settled, select, rows {{closedRows} renglón(es) de IMSS/INFONAVIT patronal ya depositados} sua {su archivo del SUA ya generado} other {{closedRows} renglón(es) de IMSS/INFONAVIT patronal ya depositados y su archivo del SUA ya generado}}. Esa parte de las cuotas llega después de cerrado el mes: el SUA ya generado la declara de menos y, si el renglón del mes ya se depositó, no se reescribe. Presenta la complementaria de ese mes.',
+    'La corrida cruza el cambio de mes: {days} día(s) cotizados, del {start} al {end}, caen en el mes que inicia el {monthStart}, que ya tiene {settled, select, rows {{closedRows} renglón(es) de IMSS/INFONAVIT patronal ya depositados} sua {su cédula de cotejo de cuotas ya generada} other {{closedRows} renglón(es) de IMSS/INFONAVIT patronal ya depositados y su cédula de cotejo de cuotas ya generada}}. Esa parte de las cuotas llega después de cerrado el mes: la cédula ya generada la cuenta de menos y, si el renglón del mes ya se depositó, no se reescribe. Presenta la complementaria de ese mes.',
   'payroll.finding.pasivo_reubicado_de_mes':
     '{count} renglón(es) de pasivo de esta corrida cambiaron de mes en este cierre y el apunte anterior se retiró: la respuesta de `isn_momento_de_causacion` mueve el ISN al mes del devengo o al del pago, y dejar los dos habría duplicado el impuesto. Revisa las fechas límite del mes que se vació y del que se llenó.',
   'payroll.finding.pasivo_ya_depositado_no_se_toca':
@@ -588,6 +588,10 @@ export const ES: Record<keyof typeof EN, string> = {
   'error.INFONAVIT_CREDIT_NEEDS_PERIOD':
     'Un crédito INFONAVIT en cuota fija necesita las fechas del periodo de pago: se paga por bimestre (Ley del INFONAVIT art. 35), y sin las fechas no se conocen los días de su bimestre.',
   // ---- end of MNE-001-925 ----
+  // ---- MNE-001-929 · the month's quota sheet says what it is; see en.ts ----
+  'payroll.sua.sheet.first_line':
+    'Cédula de cotejo de las cuotas del IMSS y del INFONAVIT de {period}: las cuotas de los recibos aprobados del mes, cotejadas contra el pasivo patronal. NO es el archivo de importación del SUA: el SUA no lo importa.',
+  // ---- end of MNE-001-929 ----
   // ---- MNE-001-726 · I9 by folder, part 3: the refusals of src/services/sat/diot; see en.ts ----
   'error.VALIDATION_ERROR.diot.entity_not_mexican':
     'La entidad {name} no es mexicana (país {country}). La DIOT es una obligación de la LIVA: no hay declaración informativa de operaciones con terceros que armar para una entidad que no causa IVA.',
@@ -2349,7 +2353,7 @@ export const ES: Record<keyof typeof EN, string> = {
   'policy.imss_old_age_band_edge.question':
     'Cuando el SBC de un trabajador queda apenas arriba del límite superior de un tramo de la cuota patronal de cesantía en edad avanzada y vejez, ¿qué tramo paga?',
   'policy.imss_old_age_band_edge.impact':
-    'Decide la tasa de la cuota patronal de cesantía en edad avanzada y vejez de un SBC que cae entre dos tramos de la LSS art. 168 fr. II a), y con ella el recibo, la póliza de nómina, el pasivo patronal y el archivo del SUA. En marzo de 2026 un SBC de 352.00 (3.0006 UMA) paga 6.361 % con "above_upper_edge" (335.86 por quincena) y 6.026 % con "truncated_to_hundredths" (318.17); uno de 316.00 (1.003 salarios mínimos) paga 6.026 % (285.63) o 3.150 % (149.31).',
+    'Decide la tasa de la cuota patronal de cesantía en edad avanzada y vejez de un SBC que cae entre dos tramos de la LSS art. 168 fr. II a), y con ella el recibo, la póliza de nómina, el pasivo patronal y la cédula de cotejo de cuotas. En marzo de 2026 un SBC de 352.00 (3.0006 UMA) paga 6.361 % con "above_upper_edge" (335.86 por quincena) y 6.026 % con "truncated_to_hundredths" (318.17); uno de 316.00 (1.003 salarios mínimos) paga 6.026 % (285.63) o 3.150 % (149.31).',
   'policy.imss_old_age_band_edge.rationale':
     'La LSS art. 168 fr. II a) cobra todo SBC pero escribe sus tramos a dos decimales sin regla de redondeo; leer «1.51» como «más de 1.50» conserva cada límite superior como está escrito y nunca calcula menos de lo que la tabla puede exigir.',
   'policy.imss_old_age_band_edge.why':
@@ -2505,7 +2509,7 @@ export const ES: Record<keyof typeof EN, string> = {
   'policy.employer_contribution_accrual.why':
     'El IMSS y el INFONAVIT se pagan mensual y bimestralmente, no por corrida de nómina, así que hay una elección genuina entre empatar el costo y empatar el pago.',
   'policy.employer_contribution_accrual.what':
-    'Escribo un renglón de pasivo patronal por corrida de nómina o uno por mes según esto, y la conciliación del SUA lee el que hayas elegido.',
+    'Escribo un renglón de pasivo patronal por corrida de nómina o uno por mes según esto, y la cédula de cotejo de cuotas del mes lee el que hayas elegido.',
   'policy.employer_contribution_accrual.if_skipped':
     'Se devengan con cada corrida de nómina.',
   'policy.employer_contribution_accrual.option.por_corrida':
@@ -6525,12 +6529,13 @@ export const ES: Record<keyof typeof EN, string> = {
     'Muestra un recibo: los totales de bruto a neto y cada percepción, deducción e impuesto',
   'help.payslip.show.argument.id': 'id del recibo (de `payslip list --run`)',
   'help.payslip.show.option.redacted': 'oculta por completo RFC, CURP y NSS, para una pantalla compartida',
-  'help.imss.description': 'Obligaciones del patrón ante el IMSS: el archivo mensual del SUA',
-  'help.imss.sua.description': 'El archivo de importación al SUA de un mes',
+  'help.imss.description': 'Obligaciones del patrón ante el IMSS: la cédula mensual de cotejo de cuotas',
+  'help.imss.sua.description':
+    'La cédula de cotejo de las cuotas del IMSS y del INFONAVIT de un mes contra el pasivo patronal. No se importa al SUA',
   'help.imss.sua.export.description':
-    'Arma el archivo de importación al SUA de un mes con los recibos aprobados, cotejado contra el pasivo patronal',
-  'help.imss.sua.export.option.period': 'mes por exportar (AAAA-MM); el SUA es mensual',
-  'help.imss.sua.export.option.output': 'escribe el archivo del SUA en esta ruta (sin ella, el archivo sale por stdout)',
+    'Arma la cédula de cotejo de las cuotas del IMSS y del INFONAVIT de un mes con los recibos aprobados, cotejada contra el pasivo patronal. No se importa al SUA: su layout oficial de importación aún no está en este sistema',
+  'help.imss.sua.export.option.period': 'mes de la cédula (AAAA-MM); la cédula es mensual',
+  'help.imss.sua.export.option.output': 'escribe la cédula de cotejo en esta ruta (sin ella, el archivo sale por stdout)',
   'help.imss.sua.export.option.yes': 'sobrescribe el archivo de -o si ya existe',
   'help.imss.sua.export.option.dry_run': 'arma y coteja el archivo sin escribirlo ni registrar la declaración',
   // ==== MNE-001-092 · help by key, the close and control families (issue #314) ====
@@ -8907,15 +8912,16 @@ export const ES: Record<keyof typeof EN, string> = {
   'imss.sua.period_invalid': '--period "{period}": usa el mes como AAAA-MM, por ejemplo 2026-07.',
   'imss.sua.exists': '{path} ya existe y no se sobrescribe sin pedirlo: usa otra ruta, o --yes.',
   'imss.sua.tty':
-    'El archivo del SUA lleva el NSS, RFC y CURP de toda la plantilla y no se imprime en una terminal: nombra un archivo con -o, o redirige stdout.',
-  'imss.sua.mismatch': 'El archivo del SUA no cuadra con el pasivo patronal ya apuntado, así que no se entrega: {findings}',
+    'La cédula de cotejo de cuotas lleva el NSS, RFC y CURP de toda la plantilla y no se imprime en una terminal: nombra un archivo con -o, o redirige stdout.',
+  'imss.sua.mismatch':
+    'La cédula de cotejo de cuotas no cuadra con el pasivo patronal ya apuntado, así que no se entrega: {findings}',
   'imss.sua.finding.no_liability':
     'el archivo declara {file} de {concept} y no hay pasivo patronal apuntado en el mes contra el que cotejarlo: la cifra sale de un solo camino',
   'imss.sua.finding.mismatch': '{concept}: el archivo declara {file} y el pasivo apuntado dice {ledger}',
-  'imss.sua.dry_run': 'Simulación: el archivo del SUA de {count} empleado(s) se armó y se cotejó; no se escribió archivo ni se registró nada.',
+  'imss.sua.dry_run': 'Simulación: la cédula de cotejo de cuotas de {count} empleado(s) se armó y se cotejó; no se escribió archivo ni se registró nada.',
   'payslip.status_invalid': '--status {status}: usa uno de {states}.',
   'imss.sua.not_filed':
-    'Archivo del SUA de {count} empleado(s) armado y registrado como declaración en borrador. No se envió nada: cárgalo en el SUA y paga.',
+    'Cédula de cotejo de cuotas de {count} empleado(s) armada y registrada como declaración en borrador. No se envió nada, y este archivo no se importa al SUA: sirve para cotejar las cuotas del mes contra el pasivo patronal.',
   // --- e-accounting catalog|balance seal · sellar (EFIRMA-4, #442) --------
   'anexo24.seal.refused_by_policy':
     'No se sella: la política {policy} está en "{value}" y el sistema sólo sella con la e.firma ' +

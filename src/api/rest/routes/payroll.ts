@@ -346,8 +346,8 @@ router.post('/paychecks/:id/cfdi-nomina', declararRiesgoRuta({ riesgo: 'externo'
   res.json({ data: result, meta: meta(req) });
 }));
 
-// ---------- MX SUA ----------
-router.post('/sua', declararRiesgoRuta({ riesgo: 'escritura', escribe: 'tax_form_filings + el archivo SUA; no transmite' }), requirePermission('payroll:approve'), requireEntityAccess, asyncHandler(async (req: Request, res: Response) => {
+// ---------- MX: the month's quota reconciliation sheet (not the SUA import file; MNE-001-929) ----------
+router.post('/sua', declararRiesgoRuta({ riesgo: 'escritura', escribe: 'tax_form_filings + the quota reconciliation sheet, which the SUA does not import; nothing is sent' }), requirePermission('payroll:approve'), requireEntityAccess, asyncHandler(async (req: Request, res: Response) => {
   const { entity_id, year, month } = req.body;
   if (!year || !month) throw new ValidationError('year, month required');
   const { filing: _filing, ...result } = await generateSuaFile(req.tenantId!, entity_id || req.entityId!, year, month);
