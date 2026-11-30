@@ -28,7 +28,8 @@ import { CFDIParser, CFDIParsed, CFDIConcepto, type CFDIImpuesto } from './cfdi-
 import { money, satKey, sumTax } from './cfdi-amounts.js';
 import { ppdIepsWithoutRole, registerIssuedInvoice } from './issued-invoice-approval.js';
 import { IEPS_UNCOLLECTED_ROLE } from '../accounting/ieps-cash-basis.js';
-import { exchangeRateMissing, extractPagosCompletos } from './cfdi-facts.js';
+import { TIPO_RELACION, exchangeRateMissing, extractPagosCompletos, hasRelation, relatedUuids } from './cfdi-facts.js';
+import type { SubstitutedBill } from './cfdi-classifier.js';
 import { ligarPagoREP, type ResultadoREP } from './rep-linkage.js';
 import { postReceivedCreditNote } from './received-credit-note-posting.js';
 import { SATValidationService } from './sat-validation.js';
@@ -1012,7 +1013,9 @@ export class PreRegistrationService {
     /** Only the hand door of an issued CFDI passes it: the revenue line opens by concept. */
     revenueLines?: OpcionesPlan['revenueLines'],
     /** MNE-001-894: the rate a received CFDI in another currency is converted at; without it the classifier holds it. */
-    fx: ReceivedFx | null = null
+    fx: ReceivedFx | null = null,
+    /** MNE-001-999: the live bill the door found this CFDI substitutes; with it the classifier holds the CFDI. */
+    substitutedBill?: SubstitutedBill
   ): Promise<PlanDeAsiento | null> {
     if (!preReg.xml_document_id) return null;
 
@@ -1113,6 +1116,7 @@ export class PreRegistrationService {
       cashBasisVat: keepsMexicanBooks(entidad.rows[0].incorporation_country, entidad.rows[0].accounting_standard),
       functionalCurrency: entidad.rows[0].functional_currency,
       ...(fx ? { foreignRate: { rate: fx.rate, basis: fx.basis } } : {}),
+      substitutedBill,
       thresholds: {
         capitalizationThreshold: umbralCap,
         restaurantPolicy: polRestaurantes.value,
@@ -1425,12 +1429,22 @@ export class PreRegistrationService {
 
     // MNE-001-894 (#1073): a CFDI in another currency is asked first, before the vendor and the
     // coding. Refused, the classifier's hold is kept in the trail, which is what `cfdi explain` reads.
+    // MNE-001-999: so is one that substitutes a live bill or applies an advance, and before the currency.
     let refusal: unknown;
+    let substituted: SubstitutedBill | undefined;
     const result = await withTransaction(async (client) => {
-      const fx = await receivedFxOf(client, preReg).catch((err: unknown) => {
+      let fx: ReceivedFx | null;
+      try {
+        const related = await receivedRelationRefusal(client, preReg);
+        if (related) {
+          substituted = related.substituted;
+          throw related.error;
+        }
+        fx = await receivedFxOf(client, preReg);
+      } catch (err) {
         refusal = err;
         throw err;
-      });
+      }
       const eligible = await eligibleSuggestions(client, entityId, stored);
       const picked = stored.map((line) => ({
         ...line,
@@ -1523,7 +1537,9 @@ export class PreRegistrationService {
       return { bill: linked.rows[0], journalEntry, tenantId: tenant.rows[0].tenant_id };
     }).catch(async (err: unknown) => {
       if (err === refusal) {
-        const held = await this.planDeAsiento(preReg, stored, typeof preReg.external_reference === 'string' ? preReg.external_reference : '');
+        const held = await this.planDeAsiento(
+          preReg, stored, typeof preReg.external_reference === 'string' ? preReg.external_reference : '', undefined, null, substituted
+        );
         if (held) await this.guardarClasificacion(preReg, held);
       }
       throw err;
@@ -1951,6 +1967,64 @@ async function receivedFxOf(client: pg.PoolClient, preReg: Record<string, unknow
   throw new AccountingError('CFDI_REQUIERE_DECISION', { key: 'error.CFDI_REQUIERE_DECISION.received_foreign_currency', params });
 }
 
+/**
+ * MNE-001-999 (#1073) · Why a received invoice (type I) is not posted for what
+ * its CfdiRelacionados say, or null. Asked first by the two functions that turn
+ * a received CFDI into a bill, before they write:
+ *   · TipoRelacion 04 naming a CFDI whose bill is still live (any status but
+ *     void or cancelled): the substitute would book the purchase a second
+ *     time. It names the bill; a person voids it (`bill void`) and runs the
+ *     CFDI again. A 04 whose CFDI has no live bill is the purchase itself;
+ *   · TipoRelacion 07: the invoice applies an advance already paid, which has
+ *     no door yet (MNE-001-898), so it waits.
+ * Both callers hold a pre-registration of type `bill`, which only a received
+ * type I becomes (`tipoDocumentoDe`), so the type is not asked again. The XML
+ * is read only when it carries a CfdiRelacionados node, and the bills only
+ * under a node 04, by the index on (entity_id, lower(cfdi_uuid)).
+ */
+async function receivedRelationRefusal(
+  db: Queryable,
+  preReg: Record<string, unknown>
+): Promise<{ error: AccountingError; substituted?: SubstitutedBill } | null> {
+  const doc = await db.query<{ xml_content: string; cfdi_uuid: string }>(
+    `SELECT xml_content, cfdi_uuid FROM xml_documents
+      WHERE id = $1 AND entity_id = $2 AND xml_content LIKE '%CfdiRelacionados%'`,
+    [preReg.xml_document_id, preReg.entity_id]
+  );
+  if (doc.rows.length === 0) return null;
+  const cfdi = new CFDIParser().parse(doc.rows[0].xml_content);
+  const uuid = doc.rows[0].cfdi_uuid;
+  const related = { relations: cfdi.cfdiRelacionados };
+
+  const named = relatedUuids(related, TIPO_RELACION.SUSTITUCION);
+  const live = named.length === 0 ? [] : (await db.query<{ bill_number: string; status: string; cfdi_uuid: string }>(
+    `SELECT bill_number, status, cfdi_uuid FROM bills
+      WHERE entity_id = $1 AND cfdi_uuid IS NOT NULL AND lower(cfdi_uuid) = ANY($2::text[])
+        AND status NOT IN ('void', 'cancelled')
+      ORDER BY created_at, bill_number COLLATE "C" LIMIT 1`,
+    [preReg.entity_id, named.map((u) => u.toLowerCase())]
+  )).rows;
+  if (live.length > 0) {
+    const substituted = { uuid: live[0].cfdi_uuid, billNumber: live[0].bill_number, status: live[0].status };
+    return {
+      substituted,
+      error: new AccountingError('CFDI_REQUIERE_DECISION', {
+        key: 'error.CFDI_REQUIERE_DECISION.received_substitutes_live_bill',
+        params: { uuid, substituted: substituted.uuid, bill: substituted.billNumber },
+      }),
+    };
+  }
+  if (hasRelation(related, TIPO_RELACION.APLICACION_ANTICIPO)) {
+    return {
+      error: new AccountingError('CFDI_REQUIERE_DECISION', {
+        key: 'error.CFDI_REQUIERE_DECISION.received_applies_advance',
+        params: { uuid, advances: relatedUuids(related, TIPO_RELACION.APLICACION_ANTICIPO).join(', ') },
+      }),
+    };
+  }
+  return null;
+}
+
 /** A line of an entry built from a CFDI's own figures, before it is converted. */
 interface DocumentCurrencyLine {
   account_id: string;
@@ -2311,6 +2385,9 @@ export async function registrarFacturaDeBorradorAprobado(
   const uuid = String(preReg.x_cfdi_uuid);
   // MNE-001-894: the approval reconciles the entry against the CFDI's own figures, so a CFDI in
   // another currency is asked first: refused, or converted when the approved entry is posted.
+  // MNE-001-999: and one that substitutes a live bill, or applies an advance, would post the purchase twice.
+  const related = await receivedRelationRefusal(client, preReg);
+  if (related) throw related.error;
   const fx = await receivedFxOf(client, preReg);
 
   // Invariant 6: both forks are declared in pending-catalog.ts and read here.

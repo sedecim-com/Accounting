@@ -5057,6 +5057,12 @@ export const ES: Record<keyof typeof EN, string> = {
   'error.CFDI_REQUIERE_DECISION.received_foreign_paid_draft':
     'La póliza aprobada paga el CFDI {uuid} desde el banco, y el CFDI viene en {currency}: un pago mueve el banco al tipo de cambio de su propio día, que el CFDI no declara. No se contabilizó nada. Corrige el borrador para que abone al proveedor, y registra el pago con `mnemosine payment create`, que lo convierte al tipo de cambio del pago.',
   // ---- end of MNE-001-894 ----
+  // ---- MNE-001-999 · a received invoice that substitutes a live bill (TipoRelacion 04) or applies an advance (07) is held; see en.ts ----
+  'error.CFDI_REQUIERE_DECISION.received_substitutes_live_bill':
+    'El CFDI recibido {uuid} sustituye (TipoRelacion 04) al CFDI {substituted}, que es el gasto {bill}, todavía vigente en los libros: contabilizarlo registraría dos veces la misma compra. No se contabilizó ni se escribió nada: espera en la bandeja. Anula el gasto que sustituye con `mnemosine bill void {bill} --reason <texto>` y corre este CFDI de nuevo; si el gasto debe quedarse, rechaza este CFDI con `mnemosine bill inbox run <id> --action reject --reason <texto>`.',
+  'error.CFDI_REQUIERE_DECISION.received_applies_advance':
+    'El CFDI recibido {uuid} aplica un anticipo (TipoRelacion 07) del CFDI {advances}: contabilizarlo entero registraría otra vez lo que el anticipo ya pagó, y dejaría el anticipo sin aplicar. No se contabilizó ni se escribió nada: espera en la bandeja. La aplicación de un anticipo a proveedor todavía no se construye (tarea pendiente): mientras tanto, este CFDI espera aquí.',
+  // ---- end of MNE-001-999 ----
 
   // ==== I8.9 · CLI leaves by key, family ledger (issue #271) ====
   // MNE-001-229: batch.
