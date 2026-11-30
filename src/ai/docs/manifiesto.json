@@ -125,7 +125,7 @@
     "src/services/accounting/posting.ts": "1992dba6a8e3d3a584c58c19732873df20cebc65",
     "src/services/accounting/validation.ts": "e4208d85f2037fdca382e25db68be452c03fac18",
     "src/services/accounting/fiscal-calendar-service.ts": "e17bb5cebbdf654a07eeebf5541efc327b60bc73",
-    "src/cli/entry-command.ts": "05e1b569a2839d15035a13c5c4892920b8672f56",
+    "src/cli/entry-command.ts": "52e85e6f2119128a7befa01b19dcf26528db61d5",
     "src/services/accounting/iva-cash-basis.ts": "35f0ce55d4a44f704af9a469cd60e046d4a51cf9",
     "src/services/xml-ingestion/cfdi-taxonomy.ts": "1e2b7d1b60327e2b88f832d737dcf163eacebb89",
     "src/services/integrations/mexico/pac/pac-router.ts": "e51f69e09c6cd2906d8174e81291114019f2d27e",

@@ -204,6 +204,24 @@ export const EN = {
   'error.DOCUMENT_FINER_THAN_MINOR_UNIT':
     '{document} states {amount}, finer than the minor unit of {currency} ({decimals} decimals), in its tax or its total. Nothing was posted: a document is collected or paid at its minor unit, so correct its amounts and post it again.',
   // ---- end of MNE-001-862 ----
+  // ---- MNE-001-864 · a hand entry keeps its foreign origin, journal-entry-service.ts and entry-command.ts (issue #1066) ----
+  'error.VALIDATION_ERROR.entry_line_origin_incomplete':
+    'Line {line}: a line in another currency states its currency, its amount in that currency and its exchange rate together; {missing} is missing. Give the three, or none for a line in the currency of the books.',
+  'error.VALIDATION_ERROR.entry_line_origin_currency':
+    'Line {line}: "{currency}" is not a currency code. Write the three capital letters of ISO 4217, e.g. USD or EUR.',
+  'error.VALIDATION_ERROR.entry_line_origin_functional':
+    'Line {line}: {currency} is the currency of the books, so the line has no foreign origin. Leave out the currency, the foreign amount and the exchange rate.',
+  'error.VALIDATION_ERROR.entry_line_origin_amount':
+    'Line {line}: "{amount}" is not an amount of {currency}. Write a positive number with at most {decimals} decimals and no thousands separator.',
+  'error.VALIDATION_ERROR.entry_line_origin_rate':
+    'Line {line}: "{rate}" is not an exchange rate. Write a positive number with at most 10 decimals, e.g. 18.50.',
+  'error.VALIDATION_ERROR.entry_line_origin_mismatch':
+    'Line {line}: {foreign} {currency} at {rate} is {expected} {functional}, rounded half-up to the minor unit, but the line states {stated}. The amount in the books is the foreign amount times its rate: correct one of the three.',
+  /** The three origin keys of an entry `--line`, in the key block of `entry create --help`. */
+  'help.entry.line_keys.currency': 'ISO 4217 code of the currency the operation was in (USD); only for a line in another currency',
+  'help.entry.line_keys.foreign_amount': 'amount in that currency; debit= or credit= stays the amount in the books',
+  'help.entry.line_keys.exchange_rate': 'rate of the date of the operation; foreign amount times rate must give the amount in the books to the minor unit',
+  // ---- end of MNE-001-864 ----
 
   // ---- MNE-001-480 part 1 · the refusals of src/services/payments that were Spanish prose (issue #151) ----
   // `error.VALIDATION_ERROR.payment.<case>` for a ValidationError, beside the

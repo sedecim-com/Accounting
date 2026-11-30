@@ -2723,10 +2723,13 @@ Options:
   -h, --help               display help for command
 
 Keys accepted in --line (key=value pairs separated by ";"; "_" and "-" are the same):
-  account       chart account CODE the line is posted to (required)
-  debit         amount charged to the account; cargo= is the same key
-  credit        amount credited to the account; abono= is the same key
-  description   the line's own text
+  account          chart account CODE the line is posted to (required)
+  debit            amount charged to the account; cargo= is the same key
+  credit           amount credited to the account; abono= is the same key
+  description      the line's own text
+  currency         ISO 4217 code of the currency the operation was in (USD); only for a line in another currency
+  foreign-amount   amount in that currency; debit= or credit= stays the amount in the books
+  exchange-rate    rate of the date of the operation; foreign amount times rate must give the amount in the books to the minor unit
 Shortcut, still accepted: <account>:<side>:<amount>[:description], where <side> takes the names of the two amount keys above.
 
 

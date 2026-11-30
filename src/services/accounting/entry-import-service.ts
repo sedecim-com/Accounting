@@ -9,7 +9,8 @@ import { ValidationError } from '../../utils/errors.js';
 //   ndjson — una póliza por línea, la MISMA forma que `entry create
 //            --file` (date, description?, reference?, lines[]).
 //   csv    — una LÍNEA de póliza por renglón, agrupadas por clave:
-//            entry_key,entry_date,description,account_code,debit,credit[,line_description]
+//            entry_key,entry_date,description,account_code,debit,credit[,line_description
+//            [,currency,foreign_amount,exchange_rate]] (MNE-001-864: the line's foreign origin)
 //
 // Los layouts propietarios (contpaqi, aspel, iif, sat-polizas) se
 // RECHAZAN con mensaje: un parser de formato propietario sin fixtures
@@ -79,7 +80,7 @@ export function parseNdjson(contenido: string): LoteParseado {
 }
 
 export function parseCsvEntradas(contenido: string): LoteParseado {
-  // entry_key,entry_date,description,account_code,debit,credit[,line_description]
+  // entry_key,entry_date,description,account_code,debit,credit[,line_description[,currency,foreign_amount,exchange_rate]]
   const lineas = contenido.replace(/^﻿/, '').split(/\r?\n/).filter((l) => l.trim() !== '');
   const grupos = new Map<string, { date: string; description: string; lines: Record<string, unknown>[]; errores: string[] }>();
   const orden: string[] = [];
@@ -88,7 +89,7 @@ export function parseCsvEntradas(contenido: string): LoteParseado {
     const celdas = cruda.split(',').map((c) => c.trim().replace(/^"(.*)"$/, '$1'));
     if (idx === 0 && /^entry_key/i.test(celdas[0])) continue;
     if (celdas.length < 6) continue;
-    const [key, fecha, descripcion, cuenta, debit, credit, lineDesc] = celdas;
+    const [key, fecha, descripcion, cuenta, debit, credit, lineDesc, currency, foreignAmount, exchangeRate] = celdas;
     if (!grupos.has(key)) {
       grupos.set(key, { date: fecha, description: descripcion, lines: [], errores: [] });
       orden.push(key);
@@ -100,6 +101,10 @@ export function parseCsvEntradas(contenido: string): LoteParseado {
       debit: debit === '' ? null : debit,
       credit: credit === '' ? null : credit,
       description: lineDesc ?? '',
+      // An empty cell is no origin: the line is in the currency of the books.
+      currency: currency || null,
+      foreign_amount: foreignAmount || null,
+      exchange_rate: exchangeRate || null,
     });
   }
 
