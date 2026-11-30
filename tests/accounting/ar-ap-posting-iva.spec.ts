@@ -373,12 +373,12 @@ describe('customer payment applied to a PPD invoice', () => {
 
   it('releases the exact remainder on the closing collection', async () => {
     state.cfdiMetodo = { 'UUID-PPD': 'PPD' };
-    // 333.33 was collected before; this payment settles the rest.
+    // 333.33 was collected before and released 160 × 333.33 / 1,160 = 45.98 (MNE-001-862: cents); this payment settles the rest.
     state.applied = [appliedInvoice({ applied_now: '826.6700', applied_total: '1160.0000' })];
 
     await postCustomerPaymentEntry(fakeClient(), payment({ payment_amount: '826.6700' }), USER);
 
-    expect(lineFor('acct:iva_trasladado_no_cobrado')!.debit_amount).toBe('114.0234');
+    expect(lineFor('acct:iva_trasladado_no_cobrado')!.debit_amount).toBe('114.0200');
   });
 
   it('fails loudly when no live allocation is there to record the IVA it released (invariant 3)', async () => {

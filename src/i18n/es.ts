@@ -237,6 +237,10 @@ export const ES: Record<keyof typeof EN, string> = {
     'Cerrar un gasto pagando de menos borra un pasivo que sí se debía: di por qué con --short-pay-reason. Sin motivo escrito, el auditor sólo ve un saldo que desapareció.',
   'error.VALIDATION_ERROR.payment.short_pay_forbidden':
     'La política `pago_corto_residual` de este despacho está en "prohibir": ningún gasto se cierra pagando de menos. Pide al proveedor la nota de crédito y aplícala, o cambia la política con `mnemosine pending reopen pago_corto_residual` (si ya estaba definida) y luego `mnemosine pending define pago_corto_residual`.',
+  // ---- MNE-001-862 part 2e · an amount of the customer side is stated at the minor unit of its currency; see en.ts ----
+  'error.VALIDATION_ERROR.customer_amount_minor_unit':
+    '{amount} es más fino que la unidad mínima de {currency} ({decimals} decimales). Un cobro, lo que aplica o retiene, un traspaso de saldo y una nota de crédito se escriben a la unidad mínima y no se redondean para que quepan: corrige el importe.',
+  // ---- end of MNE-001-862 part 2e ----
   // ---- MNE-001-725 · I9 by folder, part 2: the refusals of the bank match in src/services/banking; see en.ts ----
   'error.VALIDATION_ERROR.bank_match.write_off_on_zero':
     'El grupo cuadra exacto (residual 0.0000): no hay nada que cancelar, así que --residual write-off sobra. Usa keep o quita la bandera.',

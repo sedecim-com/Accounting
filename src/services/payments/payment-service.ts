@@ -27,10 +27,11 @@ import {
   type DiferenciaCambiaria,
 } from '../accounting/moneda-origen.js';
 import {
-  ivaToReclassify, entityUsesCashBasisIva, resolveInvoiceMetodoPago, issuedVatStillParked, issuedVatOfOpenBalance,
+  ivaToReclassify, ISSUED_RELEASE_DECIMALS, entityUsesCashBasisIva, resolveInvoiceMetodoPago, issuedVatStillParked, issuedVatOfOpenBalance,
   reclassRoles, DISCOUNT_VAT_CORRECTION_SOURCE,
 } from '../accounting/iva-cash-basis.js';
 import { iepsKeptOnAccount, iepsMovedForInvoice, iepsTakenByRows } from '../accounting/ieps-cash-basis.js';
+import { atMinorUnit, finerThanMinorUnit, minorUnitDecimals } from '../fx/conversion.js';
 import {
   ADVANCE_TREATMENTS, advanceBackOnAccount, advanceSourceNote, backAsAdvance, cancelsUncausedIva, isAdvanceTreatment, capKept, keptIvaOf, iepsBackOf, iepsTakeOf,
   restitutedByRow, restitutedCash, restitutedOf, heldKeptByRow,
@@ -449,6 +450,22 @@ function assertAplicaciones(entrada: EntradaPago, lado: 'cliente' | 'proveedor')
     throw new ValidationError({
       key: 'error.VALIDATION_ERROR.payment.applications_mismatch',
       params: { total: total.toFixed(2), amount: new Decimal(entrada.paymentAmount).toFixed(2), side: lado },
+    });
+  }
+}
+
+/**
+ * MNE-001-862 part 2e · A receipt is money, and money is stated at the minor
+ * unit of its currency. An amount finer than that is refused, never cut: the
+ * collection, its applications, its withholdings and a credit transfer would
+ * each post a line the ledger does not hold.
+ */
+function assertReceiptMinorUnit(currency: string, amounts: readonly (string | undefined)[]): void {
+  const finer = finerThanMinorUnit(currency.trim(), amounts);
+  if (finer !== undefined) {
+    throw new ValidationError({
+      key: 'error.VALIDATION_ERROR.customer_amount_minor_unit',
+      params: { amount: finer, currency: currency.trim(), decimals: minorUnitDecimals(currency.trim()) },
     });
   }
 }
@@ -965,6 +982,10 @@ export async function recordCustomerPayment(
       }
     }
 
+    assertReceiptMinorUnit(advanceCurrency ?? currencyOf(documentos), [
+      entrada.paymentAmount,
+      ...entrada.applications.flatMap((a) => [a.amountApplied, a.withholdingIsr, a.withholdingIva]),
+    ]);
     const advance = await advanceSplitOf(client, entrada, documentos);
     const advanceInvoices = advance ? await openAdvanceInvoices(client, entrada.entityId, customerId) : [];
 
@@ -1630,6 +1651,7 @@ export async function applyCustomerPayment(
 
   const correr = async (client: pg.PoolClient): Promise<CustomerApplicationResult> => {
     const pago = await cobroParaEscribir(client, entityId, paymentId);
+    assertReceiptMinorUnit(pago.currency_code, aplicaciones.flatMap((a) => [a.amountApplied, a.withholdingIsr, a.withholdingIva]));
     const date = await receiptEventDate(client, entityId, pago, opts.date, 'apply');
     const remanente = await remanenteDe(client, entityId, paymentId);
     const advance = await advanceLeft(client, entityId, pago, remanente);
@@ -2025,7 +2047,7 @@ async function heldShareKept(
     documentTotal: invoice.total_amount,
     priorApplied: Decimal.max(new Decimal(live.rows[0]?.total ?? '0').minus(now), 0).toFixed(4),
     appliedNow: now.toFixed(4),
-  })).minus(rows.reduce((s, r) => s.plus(r.iva_reclass_amount as string), new Decimal(0)));
+  }, ISSUED_RELEASE_DECIMALS)).minus(rows.reduce((s, r) => s.plus(r.iva_reclass_amount as string), new Decimal(0)));
   return heldKeptByRow(share, rows.map((r) => ({ amount: r.amount_applied, plain: r.plain })));
 }
 
@@ -2050,7 +2072,7 @@ async function keptAfterNotes(
   const open = await issuedVatOfOpenBalance(client, entityId, invoiceId, { ending });
   if (!open.hasNote) return none;
   const parked = new Decimal((await issuedVatStillParked(client, entityId, invoiceId)).parked);
-  const back = Decimal.min(released, Decimal.max(new Decimal(open.target).minus(parked), 0));
+  const back = atMinorUnit(Decimal.min(released, Decimal.max(new Decimal(open.target).minus(parked), 0)), 'down');
   return { amount: released.minus(back), notes: open.noteNumbers, carries: open.target };
 }
 
@@ -2153,6 +2175,13 @@ export async function unapplyCustomerPayment(
         FOR UPDATE`,
       [paymentId, args.invoiceId]
     );
+    // MNE-001-862 part 2e: a row written before stored its release and its advance IVA at four decimals. The
+    // unapply posts cents, so they are read at the cent; what the application posted beyond it stays on its
+    // account for MNE-001-863.
+    for (const r of vivas.rows) {
+      if (r.iva_reclass_amount !== null) r.iva_reclass_amount = atMinorUnit(r.iva_reclass_amount).toFixed(4);
+      r.advance_iva = atMinorUnit(r.advance_iva).toFixed(4);
+    }
     if (vivas.rows.length === 0) {
       throw new ValidationError({
         key: 'error.VALIDATION_ERROR.payment.nothing_to_unapply',
@@ -2214,7 +2243,7 @@ export async function unapplyCustomerPayment(
             documentTotal: factura.total_amount,
             priorApplied: '0',
             appliedNow: montoSinIva.toFixed(4),
-          })
+          }, ISSUED_RELEASE_DECIMALS)
         )
       : new Decimal(0);
     const estimado = sinIva.length > 0 && ivaEstimadoParte.greaterThan(0);
@@ -2256,14 +2285,14 @@ export async function unapplyCustomerPayment(
     // MNE-001-574: on a receipt with no treatment it stays caused with the IVA, whether the rows kept it or
     // took it from cash already back on account (LIEPS art. 5o.-C).
     const iepsStays = treatment === null && stillCaused.greaterThan(0);
-    const iepsMoved = iepsStays ? new Decimal(0) : await iepsMovedForInvoice(client, entityId, factura.id, paymentId);
+    const iepsMoved = iepsStays ? new Decimal(0) : atMinorUnit(await iepsMovedForInvoice(client, entityId, factura.id, paymentId), 'down');
     // MNE-001-590: what stays caused goes back to 2181 all the same, because the invoice is owed again, and the
     // cash back on account carries it (LIEPS art. 10), so a later application nets it instead of causing it again.
-    const iepsKept = iepsStays ? await iepsMovedForInvoice(client, entityId, factura.id, paymentId) : new Decimal(0);
+    const iepsKept = iepsStays ? atMinorUnit(await iepsMovedForInvoice(client, entityId, factura.id, paymentId), 'down') : new Decimal(0);
     // MNE-001-604: what the rows took from the cash on account goes back with it, net of the share released on that
     // cash, read by row from the ledger (`iepsTakenByRows`); a row written before reads as before.
     const iepsRead = iepsStays ? await iepsTakenByRows(client, entityId, vivas.rows.map((r) => r.id)) : new Map<string, never>();
-    const iepsBack = new Decimal(iepsBackOf(vivas.rows.map((r) => ({ amount: r.amount_applied, plain: r.plain, read: iepsRead.get(r.id) }))));
+    const iepsBack = atMinorUnit(iepsBackOf(vivas.rows.map((r) => ({ amount: r.amount_applied, plain: r.plain, read: iepsRead.get(r.id) }))));
     const iepsOnAccount = iepsKept.plus(iepsBack);
 
     // Invariant 3: the live rows read above, of a receipt of this entity, and
@@ -2861,7 +2890,7 @@ export async function reverseCustomerPayment(
     if (kept.amount.greaterThan('0.005')) {
       const correction = await postReceiptReversalVatEntry(
         client, { id: paymentId, entity_id: entityId, payment_number: pago.payment_number },
-        kept.amount.toFixed(4), kept.notes, userId
+        atMinorUnit(kept.amount).toFixed(4), kept.notes, userId
       );
       attestations.push({ entityId, entryId: correction.id });
     }
@@ -3294,6 +3323,7 @@ export async function transferCustomerCredit(
       const params = { receipt, currency: source.currency_code.trim(), functional };
       throw new ValidationError({ key: 'receipt.transfer.not_functional_currency', params });
     }
+    assertReceiptMinorUnit(functional, [amount]);
     if (source.payment_method === BALANCE_TRANSFER_METHOD) {
       throw new ValidationError({ key: 'receipt.transfer.source_is_transfer', params: { receipt } });
     }

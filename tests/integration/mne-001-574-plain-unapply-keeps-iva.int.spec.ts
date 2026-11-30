@@ -249,19 +249,19 @@ describe('the default: the unapply keeps the IVA caused, and the cash on account
 
   // Fees of 10,000.00 + 1,600.00. The customer transfers 9,533.33 and later
   // states the withholdings, ISR 1,000.00 and IVA 1,066.67 (MNE-001-459).
-  it('E · the withheld net: the unapply keeps 1,314.9421, and the application causes only the 285.0579 left', async () => {
+  it('E · the withheld net: the unapply keeps 1,314.94, and the application causes only the 285.06 left', async () => {
     const before = await balances();
     const inv = await invoice({ price: '10000.00' });
     const pmt = (await record(inv.number, '9533.33')).row.payment_number;
-    // 1,600 × 9,533.33 / 11,600 = 1,314.9421
+    // 1,600 × 9,533.33 / 11,600 = 1,314.9421 → 1,314.94 (MNE-001-862 part 2e: cents); 2150 gets 9,533.33 − 1,314.94.
     const undone = await unapply(pmt, inv.number);
-    expect(undone.row).toMatchObject({ iva_reparked: '0.0000', iva_kept_caused: '1314.9421' });
-    expect(await linesOf(undone.row.entry_number)).toEqual({ '1120': dr('9533.33'), '2150': cr('8218.3879'), '2125': cr('1314.9421') });
+    expect(undone.row).toMatchObject({ iva_reparked: '0.0000', iva_kept_caused: '1314.9400' });
+    expect(await linesOf(undone.row.entry_number)).toEqual({ '1120': dr('9533.33'), '2150': cr('8218.39'), '2125': cr('1314.94') });
 
     const applied = await apply(pmt, `${inv.number}:9533.33`, '2026-05-25', ['--withholding', 'isr:1000.00', '--withholding', 'iva:1066.67']);
     expect(await linesOf(applied.row.journal_entry)).toEqual({
-      '2150': dr('8218.3879'), '1145': dr('1000'), '1146': dr('1066.67'), '2125': dr('1600'),
-      '1120': cr('11600'), '2120': cr('285.0579'),
+      '2150': dr('8218.39'), '1145': dr('1000'), '1146': dr('1066.67'), '2125': dr('1600'),
+      '1120': cr('11600'), '2120': cr('285.06'),
     });
     expect(await since(before)).toMatchObject({ '2120': '1600.0000', '2125': '0.0000', '2150': '0.0000' });
   }, 120_000);

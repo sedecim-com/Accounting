@@ -94,6 +94,27 @@ export function minorUnitDecimals(currency: string): number {
   return decimals;
 }
 
+/**
+ * MNE-001-862 part 2e · A figure an engine derives (a share, a pro rata) at
+ * the minor unit of the functional currency. Half-up for a part of a whole;
+ * `down` for what is taken from a balance that may hold a fraction posted
+ * before: never more than the ledger holds, and the fraction stays where it
+ * is for MNE-001-863.
+ */
+export function atMinorUnit(
+  amount: Decimal.Value,
+  cut: 'half-up' | 'down' = 'half-up',
+  currency: string = DEFAULT_FUNCTIONAL_CURRENCY
+): Decimal {
+  return new Decimal(amount).toDecimalPlaces(minorUnitDecimals(currency), cut === 'down' ? Decimal.ROUND_DOWN : Decimal.ROUND_HALF_UP);
+}
+
+/** The first of `amounts` finer than the minor unit of `currency`: what a door refuses by key, never cuts. */
+export function finerThanMinorUnit(currency: string, amounts: readonly (string | null | undefined)[]): string | undefined {
+  const decimals = minorUnitDecimals(currency);
+  return amounts.find((a): a is string => a != null && new Decimal(a).decimalPlaces() > decimals);
+}
+
 let whenNotTwo: string | undefined;
 
 /** `minorUnitDecimals` as SQL over a currency expression, built once from the same table. */
