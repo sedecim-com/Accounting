@@ -13,7 +13,10 @@ import {
 import { seedPayrollAccountMapping } from '../../src/services/payroll/common/payroll-account-mapping-seed.js';
 import { createPayRun, calculatePayRun, approvePayRun } from '../../src/services/payroll/common/pay-run-service.js';
 import { draftPayRunEntry, postPayRunEntry } from '../../src/services/payroll/common/gl-posting-service.js';
-import { censusBenefitPayments } from '../../src/services/payroll/common/benefit-payment-census.js';
+import {
+  censusBenefitPayments,
+  unconsumedVacationProvisions,
+} from '../../src/services/payroll/common/benefit-payment-census.js';
 import { runMonthlyProvisions } from '../../src/services/accruals/provisions-run.js';
 import { drainAttestations, reverseJournalEntry } from '../../src/services/accounting/posting.js';
 import { approveDraft, canonicalDraftHash, getDraft, resolveReviewer } from '../../src/ai/draft-service.js';
@@ -153,6 +156,7 @@ async function written(c: Company): Promise<string> {
 let past: Company;
 let clean: Company;
 let fix: Company;
+let idle: Company;
 let july: { runId: string; entryId: string };
 let august: { runId: string; entryId: string };
 
@@ -164,6 +168,8 @@ beforeAll(async () => {
   await closeMonths(past, 1, 6);
   await closeMonths(clean, 1, 6);
   await closeMonths(fix, 1, 6);
+  idle = await company(await crearEntidadHermana(root, 'MNE-001-878 · vacations never consumed'));
+  await closeMonths(idle, 1, 9);
 }, 300_000);
 
 afterAll(async () => {
@@ -354,4 +360,72 @@ describe('the correcting draft of what the census names', () => {
       params: { closedYears: 2, hasPosted: 'yes', entry: entryId },
     });
   });
+});
+
+// ============================================================
+// PART 5 · THE NOTICE OF A VACATION PROVISION NEVER CONSUMED. Vacations are
+// granted within six months of the year of service (LFT art. 81), and this
+// firm accrues them day by day through that year: what was accrued more than
+// eighteen months ago should have been paid. Sixteen days at 1,000.00:
+//
+//   seven closes (212 days)   vacations 16,000 × 212/365 = 9,293.1507   premium 2,323.2877
+//   nine closes (273 days)    vacations 16,000 × 273/365 = 11,967.1233  premium 2,991.7808
+// ============================================================
+describe('the notice of a vacation provision no pay run has consumed', () => {
+  const scope = () => ({ tenantId: idle.f.tenantId, entityId: idle.f.entityId });
+
+  it('eighteen months after July 2026, what was accrued by then and never consumed is named, with the worker it can count', async () => {
+    const before = await written(idle);
+    expect(await unconsumedVacationProvisions(scope(), '2028-01-31')).toEqual([
+      {
+        benefit: 'vacaciones', account: '2203', termMonths: 18, accruedBy: '2026-07-31',
+        amount: '9293.1507', heldNow: '11967.1233', workersAccrued: 1, workersWithoutPay: 1,
+      },
+      {
+        benefit: 'prima_vacacional', account: '2204', termMonths: 18, accruedBy: '2026-07-31',
+        amount: '2323.2877', heldNow: '2991.7808', workersAccrued: 1, workersWithoutPay: 1,
+      },
+    ]);
+    // A notice: it reads, and writes nothing.
+    expect(await written(idle)).toBe(before);
+  });
+
+  it('before the term has run for anything accrued, there is no notice', async () => {
+    // Eighteen months before 30 June 2027 is 31 December 2025: nothing was accrued by then.
+    expect(await unconsumedVacationProvisions(scope(), '2027-06-30')).toEqual([]);
+  });
+
+  it('a run that pays vacation days and their premium consumes the oldest first: 4,293.1507 of vacations stay, the premium is clear', async () => {
+    const periodId = uuidv4();
+    await query(
+      `INSERT INTO pay_periods (id, tenant_id, pay_schedule_id, period_start, period_end, pay_date, tax_year, status)
+       VALUES ($1, $2, $3, '2026-09-01', '2026-09-15', '2026-09-15', 2026, 'draft')`,
+      [periodId, idle.f.tenantId, idle.scheduleId]
+    );
+    const input = {
+      tenant_id: idle.f.tenantId, pay_period_id: periodId, run_type: 'regular' as const, created_by: idle.f.userId,
+      employee_inputs: [{
+        employee_id: idle.employeeId,
+        earnings: [
+          { earning_type: 'salary', amount: 15000, cfdi_clave_sat: '001' },
+          { earning_type: 'vacaciones', amount: 5000, cfdi_clave_sat: '001' },
+          { earning_type: 'prima_vacacional', amount: 2500, cfdi_clave_sat: '021' },
+        ],
+      }],
+    };
+    const runScope = entityScope(idle.f.tenantId, idle.f.entityId);
+    const runId = await createPayRun(input, runScope);
+    await calculatePayRun(runId, input, runScope);
+    await approvePayRun(runId, idle.f.userId, runScope);
+    await postPayRunEntry(runId, idle.f.userId, idle.f.tenantId, idle.f.entityId);
+
+    // Vacations: 9,293.1507 accrued by July, 5,000.00 consumed since. Premium:
+    // 2,323.2877 accrued by July, 2,500.00 consumed since: nothing older is left.
+    expect(await unconsumedVacationProvisions(scope(), '2028-01-31')).toEqual([
+      {
+        benefit: 'vacaciones', account: '2203', termMonths: 18, accruedBy: '2026-07-31',
+        amount: '4293.1507', heldNow: '6967.1233', workersAccrued: 1, workersWithoutPay: 0,
+      },
+    ]);
+  }, 120_000);
 });
