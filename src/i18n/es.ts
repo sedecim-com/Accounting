@@ -1949,6 +1949,14 @@ export const ES: Record<keyof typeof EN, string> = {
     'Cerrar a «Resultado del Ejercicio» (3300); una reclasificación posterior y auditada lo pasa a «Resultado de Ejercicios Anteriores» (3200)',
   'policy.year_result_destination.option.directo_a_acumulados':
     'Cerrar directo a «Resultado de Ejercicios Anteriores» (3200)',
+  // ---- MNE-001-324: the texts a United States entity reads for this key ----
+  'policy.year_result_destination.us.rationale':
+    'Una entidad de Estados Unidos cierra la utilidad neta directo a «Resultado de Ejercicios Anteriores» (3200): su balance no lleva un renglón aparte para el resultado del año, y la regla mexicana que lo mantiene separado hasta la asamblea no la rige. La cuenta 3300 se queda en el catálogo, en cero.',
+  'policy.year_result_destination.us.what':
+    'Cierro el ejercicio directo en «Resultado de Ejercicios Anteriores» (3200).',
+  'policy.year_result_destination.us.if_skipped':
+    'Cierro el ejercicio directo en «Resultado de Ejercicios Anteriores» (3200).',
+  // ---- end of MNE-001-324 ----
 
   'policy.reclose_of_reopened_period.question':
     'Si un periodo de fin de año que ya emitió su póliza de cierre se reabre y se vuelve a cerrar, ¿qué pasa con la primera?',

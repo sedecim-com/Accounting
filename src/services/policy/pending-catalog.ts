@@ -6,6 +6,8 @@
 // undefined, so the system never stops waiting for a definition.
 // ============================================================
 
+import type { JurisdictionCode } from '../jurisdiction/jurisdiction.js';
+
 export interface PolicyOption {
   value: string;
   label: string;
@@ -89,6 +91,51 @@ export interface PolicySpec {
   whatIDo?: string;
   /** What happens if they skip it (beyond "the default is used"). */
   ifSkipped?: string;
+
+  /**
+   * What differs for the entities of one fiscal authority (MNE-001-324, #123;
+   * design in docs/jurisdicciones.md §3.3). Without it the key is universal.
+   * The jurisdiction is the entity's `jurisdictionOf(...).fiscal`.
+   */
+  jurisdictions?: Partial<Record<JurisdictionCode, PolicyKeyOverride>>;
+}
+
+/**
+ * One key, as one jurisdiction sees it. Every field is optional: what is not
+ * declared is the universal spec's.
+ */
+export interface PolicyKeyOverride {
+  /** false = the key does not exist for this jurisdiction. Read by `policyAppliesIn`. */
+  applies?: boolean;
+  /**
+   * The value in use while nobody answered, for this jurisdiction. It wins
+   * over the universal default AND over the copy of it that the seed left on
+   * the row; an answer of the firm, at any scope, wins over it.
+   */
+  defaultValue?: string;
+  // The texts live in the i18n catalog under `policy.<textKey>.<mx|us>.<field>`.
+  defaultRationale?: string;
+  question?: string;
+  impact?: string;
+  whyAsking?: string;
+  whatIDo?: string;
+  ifSkipped?: string;
+}
+
+/** Whether a key exists for a jurisdiction. Without a jurisdiction (a tenant read) every key does. */
+export function policyAppliesIn(spec: PolicySpec, jurisdiction: JurisdictionCode | null | undefined): boolean {
+  return (jurisdiction ? spec.jurisdictions?.[jurisdiction]?.applies : undefined) ?? true;
+}
+
+/**
+ * The spec as one jurisdiction reads it: the universal one with that
+ * jurisdiction's override on top. The same object when nothing is overridden.
+ */
+export function specIn(spec: PolicySpec, jurisdiction: string | null | undefined): PolicySpec {
+  const override = jurisdiction ? spec.jurisdictions?.[jurisdiction as JurisdictionCode] : undefined;
+  if (!override) return spec;
+  const { applies: _applies, ...fields } = override;
+  return { ...spec, ...fields };
 }
 
 /**
@@ -1787,6 +1834,21 @@ export const POLICY_CATALOG: PolicySpec[] = [
     whatIDo: 'I close the year into 3300 and leave the move to 3200 as a separate, audited act.',
     ifSkipped: 'I use the two-step route through «Result of the Period».',
     priority: 25,
+    // MNE-001-324: the first key with a default by jurisdiction. A corporation
+    // of the United States has no asamblea to wait for and no «Result of the
+    // Period» line on its balance sheet: net income closes to Retained
+    // Earnings. A firm that answered the key keeps its answer.
+    jurisdictions: {
+      US: {
+        defaultValue: 'directo_a_acumulados',
+        defaultRationale:
+          'A United States entity closes net income straight to Retained Earnings: its balance sheet ' +
+          'has no separate line for the result of the year, and the Mexican rule that keeps it apart ' +
+          'until the shareholders meet does not govern it. Account 3300 stays in the chart, at zero.',
+        whatIDo: 'I close the year straight into Retained Earnings (3200).',
+        ifSkipped: 'I close the year straight into Retained Earnings (3200).',
+      },
+    },
   },
   {
     key: 'cierre_recierre_de_periodo_reabierto',

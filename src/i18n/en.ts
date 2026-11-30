@@ -2216,6 +2216,14 @@ export const EN = {
     'Close to «Result of the Period» (3300); a later audited reclassification moves it to Retained Earnings (3200)',
   'policy.year_result_destination.option.directo_a_acumulados':
     'Close straight to Retained Earnings (3200)',
+  // ---- MNE-001-324: the texts a United States entity reads for this key ----
+  'policy.year_result_destination.us.rationale':
+    'A United States entity closes net income straight to Retained Earnings: its balance sheet has no separate line for the result of the year, and the Mexican rule that keeps it apart until the shareholders meet does not govern it. Account 3300 stays in the chart, at zero.',
+  'policy.year_result_destination.us.what':
+    'I close the year straight into Retained Earnings (3200).',
+  'policy.year_result_destination.us.if_skipped':
+    'I close the year straight into Retained Earnings (3200).',
+  // ---- end of MNE-001-324 ----
 
   'policy.reclose_of_reopened_period.question':
     'If a year-end period that already emitted its closing entry is reopened and closed again, what happens to the first one?',
