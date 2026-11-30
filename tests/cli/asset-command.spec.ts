@@ -58,7 +58,7 @@ let violations: ReturnType<typeof auditProgram>;
  */
 const risks = new Map<string, ReturnType<typeof riskOf>>();
 
-const LEAVES = ['asset create', 'asset edit', 'asset retire', 'asset category seed', 'depreciation run', 'depreciation post'];
+const LEAVES = ['asset create', 'asset edit', 'asset retire', 'asset dispose', 'asset category seed', 'depreciation run', 'depreciation post'];
 
 beforeAll(() => {
   program = new Command('mnemosine');
@@ -91,7 +91,7 @@ describe('the rulebook', () => {
     expect(violations).toEqual([]);
   });
 
-  it('ships exactly the declared leaves (three of phase 1, category seed of #322, asset edit and asset retire of MNE-001-880) and no invented surface', () => {
+  it('ships exactly the declared leaves (three of phase 1, category seed of #322, asset edit and asset retire of MNE-001-880, asset dispose of MNE-001-879) and no invented surface', () => {
     const hojas: string[] = [];
     const walk = (cmd: Command, prefix: string[]) => {
       const path = [...prefix, cmd.name()];
@@ -249,6 +249,14 @@ describe('the flags the catalog names', () => {
     expect(risks.get('asset retire')?.writes).toBe(
       'fixed_assets.status (active ↔ inactive) + audit_log (close / reopen, with the effective date); no journal entry'
     );
+  });
+
+  it('`dispose` joined the closed verb list on purpose (MNE-001-879): a draft for review, human-only', () => {
+    expect(VERBS.dispose).toBe('dar-de-baja');
+    expect(find('asset dispose').aliases()).toEqual(['dar-de-baja']);
+    expect(longs('asset dispose')).toEqual(expect.arrayContaining(['--date', '--reason', '--dry-run']));
+    expect(risks.get('asset dispose')).toMatchObject({ risk: 'escritura', agentAllowed: false });
+    expect(risks.get('asset dispose')?.writes).toMatch(/^ai_drafts .*fixed_assets\.status → disposed only when a person approves it$/);
   });
 
   it('never claims -m for the asset model: that letter is the AI model', () => {

@@ -280,6 +280,16 @@ export const REQUIRED_ACCOUNTS: AccountSpec[] = [
       'cierre. No va dentro de 6300 «Gastos Financieros»: el costo de pedir dinero y el efecto ' +
       'de que la moneda se moviera son preguntas distintas del mismo estado de resultados.',
   },
+  {
+    // MNE-001-879 (#1069). What an asset still carried when it leaves the
+    // books: `asset dispose` charges it here. Another expense, never the
+    // monthly depreciation of 6140.
+    code: '6330', name: 'Pérdida en Baja de Activo Fijo', account_type: 'expense',
+    normal_balance: 'debit', fs_category: 'other_expenses', parent: '6000',
+    description:
+      'El valor en libros de un activo fijo que se da de baja sin recibir nada por él: ' +
+      'desecho, donación o siniestro. La carga el borrador de `asset dispose`.',
+  },
 ];
 
 /**
@@ -354,6 +364,7 @@ export const ROLE_MAP: Record<AccountRole, string> = {
   producto_financiero: '4310',
   utilidad_cambiaria: '4320',
   perdida_cambiaria: '6320',
+  perdida_baja_activo: '6330',
 };
 
 /**

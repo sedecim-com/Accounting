@@ -706,7 +706,7 @@ export const ES: Record<keyof typeof EN, string> = {
   // ---- end of MNE-001-881 ----
   // ---- MNE-001-880 · asset edit; see en.ts ----
   'error.VALIDATION_ERROR.asset.edit_has_posted_months':
-    '{asset} no se puede editar: tiene depreciación contabilizada en {months, plural, one {# mes} other {# meses}} ({entries}{more, plural, =0 {} other { y # más}}), calculada con los valores que quieres cambiar. Reversa primero esas pólizas (mnemosine entry reverse <numero> --reason "..."): un mes reversado vuelve a deberse, y la siguiente corrida lo contabiliza con los valores corregidos. Para sacar el activo del registro, `asset dispose` está por llegar. No se cambió nada.',
+    '{asset} no se puede editar: tiene depreciación contabilizada en {months, plural, one {# mes} other {# meses}} ({entries}{more, plural, =0 {} other { y # más}}), calculada con los valores que quieres cambiar. Reversa primero esas pólizas (mnemosine entry reverse <numero> --reason "..."): un mes reversado vuelve a deberse, y la siguiente corrida lo contabiliza con los valores corregidos. Para sacar el activo de los libros: mnemosine asset dispose. No se cambió nada.',
   'error.VALIDATION_ERROR.asset.edit_not_in_register':
     '{asset} está en estado {status}: un activo que ya salió del registro no se edita. No se cambió nada.',
   'error.VALIDATION_ERROR.asset.edit_no_change':
@@ -756,13 +756,58 @@ export const ES: Record<keyof typeof EN, string> = {
     'el día en que deja de depreciarse (AAAA-MM-DD): no posterior a hoy ni anterior a su entrada en servicio; queda en la fila de auditoría',
   'help.asset.retire.option.undo': 'devuelve al uso un activo que este comando retiró; los meses que se saltó no se contabilizan',
   'help.asset.retire.footer':
-    'Los meses ya contabilizados se quedan: un retiro nunca los cambia ni los reversa. Para vender o desechar el activo con su utilidad o pérdida, `asset dispose` está por llegar.\n' +
+    'Los meses ya contabilizados se quedan: un retiro nunca los cambia ni los reversa. Para sacarlo de los libros, desechado o perdido, usa `asset dispose`; la venta con su precio todavía no se registra.\n' +
     '\nEjemplos:\n' +
     '  Un camión fuera de servicio desde el día 20; ver primero el efecto, sin escribir nada:\n' +
     '    mnemosine asset retire AF-2026-00007 --effective 2026-08-20 --reason "Motor desbielado; se conserva para refacciones" --dry-run\n' +
     '  De vuelta en servicio: la corrida lo toma otra vez, y los meses saltados se nombran, no se contabilizan:\n' +
     '    mnemosine asset retire AF-2026-00007 --undo --reason "Motor reconstruido"',
   // ---- end of MNE-001-880, part 2 ----
+  // ---- MNE-001-879, part 1 · asset dispose: an asset leaves the books with no proceeds, as a draft; see en.ts ----
+  'error.VALIDATION_ERROR.asset.dispose_already_disposed': '{asset} ya se dio de baja: está fuera de los libros. No se escribió nada.',
+  'error.VALIDATION_ERROR.asset.dispose_date_future':
+    '{asset} no se puede dar de baja el {date}: hoy es {today} en la zona horaria de la entidad. Corre este comando ese día. No se escribió nada.',
+  'error.VALIDATION_ERROR.asset.dispose_date_before_acquisition':
+    '{asset} no se puede dar de baja el {date}: se adquirió el {acquired}. No se escribió nada.',
+  'error.VALIDATION_ERROR.asset.dispose_months_after':
+    '{asset} está depreciado después del {through}, el último día que asset_disposal_month_depreciation permite antes de esta baja: {months}. Reversa primero esas pólizas (mnemosine entry reverse <número> --reason "..."), o fecha la baja después. No se escribió nada.',
+  'error.VALIDATION_ERROR.asset.dispose_month_unposted':
+    'asset_disposal_month_depreciation dice que el mes de la baja se deprecia primero, y {asset} no tiene depreciación de {month}. Contabilízala primero (mnemosine depreciation post --period <mes>) y luego dalo de baja el {date}. No se escribió nada.',
+  'error.VALIDATION_ERROR.asset.dispose_draft_open':
+    'Una baja de {asset} ya espera en mnemosine review (borrador {draft}): apruébala o recházala primero. No se escribió nada.',
+  'error.VALIDATION_ERROR.asset.dispose_no_loss_account':
+    'Ninguna cuenta tiene el rol {role}, a donde iría como pérdida el valor en libros de {asset}. Siémbralo con mnemosine account role seed. No se escribió nada.',
+  'error.RESOURCE_ALREADY_EXISTS.asset.dispose_draft_stale':
+    'La baja de {asset} ya no corresponde al activo: su depreciación acumulada ahora es {accumulated}, cambió su costo o su fecha, o ya se dio de baja. Rechaza este borrador y vuelve a correr asset dispose. No se contabilizó nada.',
+  'assets.asset.dispose.done':
+    'La baja de {asset} espera en mnemosine review (borrador {draft}): cancela {cost} de costo y {accumulated} de depreciación acumulada, depreciado hasta el {through}, y lleva {book_value} a pérdida. No se contabiliza nada, y el activo se sigue depreciando, hasta que una persona la apruebe.',
+  'assets.asset.dispose.unposted':
+    '{count, plural, one {# mes de su vida no tiene} other {# meses de su vida no tienen}} depreciación antes de la baja: {months}. La pérdida {count, plural, one {lo} other {los}} absorbe; contabilíza{count, plural, one {lo} other {los}} primero y vuelve a dar de baja si debe{count, plural, one {} other {n}} ser depreciación.',
+  'help.asset.dispose.description':
+    'Da de baja un activo sin recibir nada por él (desecho, donación, pérdida): deja en mnemosine review un borrador que cancela su costo y su depreciación acumulada y lleva el resto a pérdida',
+  'help.asset.dispose.option.date': 'el día en que el activo salió (AAAA-MM-DD): no después de hoy, no antes de su adquisición; el borrador lleva esa fecha',
+  'help.asset.dispose.footer':
+    'No se contabiliza nada: el borrador espera en mnemosine review, y cuando una persona lo aprueba el activo queda dado de baja y la corrida mensual deja de tomarlo. Qué meses se deprecian antes lo decide la clave del panel asset_disposal_month_depreciation. `asset retire` sólo saca un activo de uso y lo deja en los libros; un activo retirado se puede dar de baja aquí. La venta con su precio todavía no se registra.\n' +
+    '\nEjemplos:\n' +
+    '  Una camioneta perdida en un accidente; ve primero el borrador, sin escribir nada:\n' +
+    '    mnemosine asset dispose AF-2026-00007 --date 2026-07-20 --reason "Pérdida total en un accidente; sin seguro" --dry-run\n' +
+    '  Luego déjalo para revisión:\n' +
+    '    mnemosine asset dispose AF-2026-00007 --date 2026-07-20 --reason "Pérdida total en un accidente; sin seguro"',
+  'policy.asset_disposal_month_depreciation.question': 'Un activo se da de baja a mitad de un mes: ¿se deprecia antes ese mes?',
+  'policy.asset_disposal_month_depreciation.impact':
+    'Rige `asset dispose`; asset-dispose.ts la lee una vez por baja. El borrador cancela el costo y la depreciación acumulada de los renglones vivos, y lleva el resto a pérdida. Con "through_previous_month" el activo se deprecia hasta el mes anterior a la baja: un mes ya contabilizado en el mes de la baja o después se rechaza nombrando su póliza. Con "through_disposal_month" el mes de la baja se contabiliza primero (depreciation post), y la pérdida baja un mes de depreciación.',
+  'policy.asset_disposal_month_depreciation.rationale':
+    'La NIF C-6 deprecia un activo desde que está disponible para su uso, como la lleva el manual de registro de este sistema, y convencion_primer_mes "mes_completo" carga ese primer mes entero. Dejar fuera el mes en que el activo sale es el espejo de esa convención: ningún mes se deprecia dos veces y nada se deprecia más allá del día en que se tuvo el activo, la opción conservadora de ADR-0006. En los dos casos el resultado de la baja es lo recibido menos el valor en libros (IAS 16, como la lleva el manual de IFRS de este sistema); depreciar antes el mes de la baja también se acepta.',
+  'policy.asset_disposal_month_depreciation.why':
+    'Cuando un activo sale a mitad de un mes, algunos despachos cargan ese mes como depreciación antes de darlo de baja; otros se detienen en el mes anterior. Lo que llega a resultados es lo mismo; el reparto entre depreciación y pérdida no.',
+  'policy.asset_disposal_month_depreciation.what':
+    'Con "through_previous_month" cancelo lo depreciado hasta el mes anterior a la baja. Con "through_disposal_month" pido que ese mes se contabilice primero y también lo cancelo.',
+  'policy.asset_disposal_month_depreciation.if_skipped': 'Deprecio hasta el mes anterior a la baja.',
+  'policy.asset_disposal_month_depreciation.option.through_previous_month': 'Hasta el mes anterior a la baja, el espejo de un primer mes entero',
+  'policy.asset_disposal_month_depreciation.option.through_disposal_month': 'Hasta el mes de la baja, contabilizado antes',
+  'error.ASSET_DISPOSAL_NOT_REVERSIBLE':
+    'La póliza {entry} dio de baja el activo {asset}, y deshacer una baja todavía no está construido: reversarla o anularla devolvería el costo a los libros mientras el activo sigue dado de baja y la corrida mensual lo salta. No se escribió nada. Corrígela con una póliza propia y díselo al contador.',
+  // ---- end of MNE-001-879, part 1 ----
   // ---- MNE-001-417 · la puerta a mano de un CFDI emitido; see en.ts ----
   'error.ISSUED_CFDI_NOT_SUPPORTED':
     'El CFDI {uuid} no se contabiliza en CxC{reason, select, applies_advance {} other { a mano}}: {reason, select, received {la entidad lo recibió; contabilízalo con: mnemosine bill inbox run {detail}} document_type {es un {detail}, no una factura de venta} currency {está en {detail}, y este camino no convierte monedas} advance {es un anticipo de cliente, un pasivo y no una venta} applies_advance {aplica un anticipo (TipoRelacion 07)} other {su caso es {detail}, no una venta PUE o PPD}}. No se posteó nada.',
