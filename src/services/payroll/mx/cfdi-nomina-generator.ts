@@ -255,6 +255,8 @@ async function stampHoldingThePaycheck(
     stored: deductions.rows,
   });
   const totalDeducciones = deductionsNode.total;
+  // A receipt with no deduction states none of the three (MNE-001-924): see `payrollDeductionsNode`.
+  const discount = deductionsNode.xml === '' ? null : totalDeducciones.toFixed(2);
 
   // The worker's regime as the complement states it below: it decides the subsidy node.
   const regime = r.tipo_regimen_sat || '02';
@@ -290,20 +292,21 @@ async function stampHoldingThePaycheck(
 <cfdi:Comprobante xmlns:cfdi="http://www.sat.gob.mx/cfd/4" xmlns:nomina12="http://www.sat.gob.mx/nomina12"
   Version="4.0" TipoDeComprobante="N" Folio="NOM-${r.emp_number}-${payDate}"
   Fecha="${payDate}T10:00:00" FormaPago="99" SubTotal="${totalPercepciones.toFixed(2)}"
-  Descuento="${totalDeducciones.toFixed(2)}" Total="${parseFloat(r.net_pay).toFixed(2)}"
+  ${discount === null ? '' : `Descuento="${discount}" `}Total="${parseFloat(r.net_pay).toFixed(2)}"
   Moneda="MXN" LugarExpedicion="00000" Exportacion="01" MetodoPago="PUE">
   <cfdi:Emisor Rfc="${r.entity_tax_id || 'XAXX010101000'}" Nombre="${escapeXml(r.entity_name)}" RegimenFiscal="601"/>
   <cfdi:Receptor Rfc="${r.emp_rfc || 'XAXX010101000'}" Nombre="${escapeXml(r.emp_first + ' ' + r.emp_last)}"
     DomicilioFiscalReceptor="00000" RegimenFiscalReceptor="605" UsoCFDI="CN01"/>
   <cfdi:Conceptos>
     <cfdi:Concepto ClaveProdServ="84111505" Cantidad="1" ClaveUnidad="ACT" Descripcion="Pago de nómina"
-      ValorUnitario="${totalPercepciones.toFixed(2)}" Importe="${totalPercepciones.toFixed(2)}" Descuento="${totalDeducciones.toFixed(2)}" ObjetoImp="01"/>
+      ValorUnitario="${totalPercepciones.toFixed(2)}" Importe="${totalPercepciones.toFixed(2)}"${discount === null ? '' : ` Descuento="${discount}"`} ObjetoImp="01"/>
   </cfdi:Conceptos>
   <cfdi:Complemento>
     <nomina12:Nomina Version="1.2" TipoNomina="${payrollType}"
       FechaPago="${payDate}" FechaInicialPago="${periodStart}" FechaFinalPago="${periodEnd}"
-      NumDiasPagados="${days}" TotalPercepciones="${totalPercepciones.toFixed(2)}"
-      TotalDeducciones="${totalDeducciones.toFixed(2)}"${subsidyOtherPayment ? ` TotalOtrosPagos="${subsidyOtherPayment.total}"` : ''}>
+      NumDiasPagados="${days}" TotalPercepciones="${totalPercepciones.toFixed(2)}"${
+        discount === null ? '' : `\n      TotalDeducciones="${discount}"`
+      }${subsidyOtherPayment ? ` TotalOtrosPagos="${subsidyOtherPayment.total}"` : ''}>
       <nomina12:Emisor RegistroPatronal="B0000000000"/>
       <nomina12:Receptor Curp="${r.emp_curp || 'XAXX010101HDFNNN00'}" NumSeguridadSocial="${r.emp_nss || ''}"
         FechaInicioRelLaboral="${hireDate}" Antiguedad="${seniority}"
@@ -460,9 +463,14 @@ export function employmentSubsidyOtherPayment(p: {
  * receipt of every worker with no ISR withheld: the one whose subsidy covers
  * it and the one who only earns the minimum wage (LISR art. 96, first paragraph).
  *
- * NOTE: the node is still written when it has no child, which the schema
- * refuses: it belongs to the task that takes the whole complement to the
- * SAT's schema (#92).
+ * CONTRACT: with no deduction at all there is no node (#1076, MNE-001-924),
+ * and the caller writes neither the total of deductions of the complement nor
+ * the discount of the voucher and of its concept. The standard defines the node
+ * with at least one child and says the total of deductions must not exist
+ * without the node; the filling guide says the same of that total and that the
+ * discount is omitted when there is none. All three are quoted in
+ * src/ai/docs/payroll.md. It is the receipt of a minimum-wage worker with no
+ * credit: no ISR (LISR art. 96) and no quota withheld (LSS art. 36).
  */
 export function payrollDeductionsNode(p: {
   /** paychecks.imss_employee: the worker's IMSS contribution. */
@@ -488,6 +496,7 @@ export function payrollDeductionsNode(p: {
     .filter((line) => line.amount.greaterThan(0));
   const sumOf = (isTax: boolean): Decimal =>
     Decimal.sum(0, ...lines.filter((line) => (line.type === '002') === isTax).map((line) => line.amount));
+  if (lines.length === 0) return { xml: '', total: new Decimal(0) };
   const taxesWithheld = sumOf(true);
   const otherDeductions = sumOf(false);
   const taxesWithheldAttribute = lines.some((line) => line.type === '002')

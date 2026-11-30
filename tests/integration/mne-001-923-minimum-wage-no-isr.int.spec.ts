@@ -36,7 +36,8 @@ import { minimumWageIsrText } from '../../src/cli/payslip-command.js';
 //     (no subsidy); by the law, 0.00.
 //   16 to 31 July, paid by the day: 16 × 315.04 = 5 040.64 → 0.00; one cent
 //     more, 207.75 + 1 503.49 × 0.1088 = 371.33, less 264.30 = 107.03.
-//   IMSS of the worker, SBC 330.57 × 15 × 2.375 % = 117.77 (not this task's).
+//   IMSS of the worker, SBC 330.57 × 15 × 2.375 % = 117.77: paid by the employer since
+//     MNE-001-924 (LSS art. 36), so the net pay of this worker is the gross less the ISR.
 // ============================================================
 
 interface Paycheck {
@@ -153,7 +154,7 @@ describe('who only earns the minimum wage of their area suffers no ISR withholdi
   it('ACCEPTANCE: 4 725.60 in 1–15 November, general zone: 0.00 withheld, and the receipt says why', async () => {
     const p = await paid(await worker('315.04'), [salary(4725.6)]);
     // develop: isr 337.05 and net 4 535.08 (72.75 withheld).
-    expect({ isr: p.isr, subsidy: p.subsidy, net: p.net }).toEqual({ isr: '0.00', subsidy: '264.30', net: '4607.83' });
+    expect({ isr: p.isr, subsidy: p.subsidy, net: p.net }).toEqual({ isr: '0.00', subsidy: '264.30', net: '4725.60' });
     expect(p.details.minimum_wage_isr_exemption).toEqual({
       treatment: 'not_withheld', policy: null, zone: 'general', zone_declared_by: null, daily_minimum: '315.04',
       days: 15, minimum_of_period: '4725.60', taxable_of_period: '4725.60', tariff_isr_not_withheld: '337.05',
@@ -178,20 +179,22 @@ describe('who only earns the minimum wage of their area suffers no ISR withholdi
     const xml = await stampedXml(p.id);
     expect(xml).not.toContain('TipoDeduccion="002"');
     expect(xml).not.toContain('TotalImpuestosRetenidos');
-    expect(xml).toContain('<nomina12:Deducciones TotalOtrasDeducciones="117.77">');
+    // Nor any other deduction, since MNE-001-924: the receipt has no Deducciones node.
+    expect(xml).not.toContain('nomina12:Deducciones');
     expect(xml).toMatch(/TipoOtroPago="002"[^>]*Importe="0\.00">\s*<nomina12:SubsidioAlEmpleo SubsidioCausado="264\.30"/);
-    expect(xml).toContain('Total="4607.83"');
+    expect(xml).toContain(' Total="4725.60"');
 
-    // The entry of the run balances and owes no ISR: the wages are the net pay plus the worker's IMSS.
+    // The entry of the run balances and owes no ISR: the worker is paid the whole wage.
     const entry = await previewPayRunEntry(p.runId, f.tenantId, f.entityId);
     expect(entry.totalDebits).toBe(entry.totalCredits);
     expect(entry.lines.filter((l) => /ISR/.test(l.description))).toEqual([]);
-    expect(entry.lines.some((l) => l.credit_amount !== null && Number(l.credit_amount) === 4607.83)).toBe(true);
+    expect(entry.lines.some((l) => l.credit_amount !== null && Number(l.credit_amount) === 4725.6)).toBe(true);
   });
 
   it('ACCEPTANCE: one cent more, 4 725.61, is withheld by the tariff: 337.05 less 264.30', async () => {
     const p = await paid(await worker('315.04'), [salary(4725.61)]);
-    expect({ isr: p.isr, subsidy: p.subsidy, net: p.net }).toEqual({ isr: '337.05', subsidy: '264.30', net: '4535.09' });
+    // 4 725.61 − 72.75; the worker's IMSS quota is the employer's whatever the ISR (LSS art. 36).
+    expect({ isr: p.isr, subsidy: p.subsidy, net: p.net }).toEqual({ isr: '337.05', subsidy: '264.30', net: '4652.86' });
     expect(p.details.minimum_wage_isr_exemption).toMatchObject({
       treatment: 'tariff_on_whole_base', policy: 'only_minimum_wage_paid', minimum_of_period: '4725.60',
     });

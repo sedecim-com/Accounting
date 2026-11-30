@@ -68,8 +68,10 @@ const attr = (xml: string, name: string): Decimal => {
   return new Decimal(m![1]);
 };
 
+/** Total = SubTotal − Descuento + TotalOtrosPagos; a receipt with no deduction writes no Descuento (MNE-001-924). */
 function expectTotalIdentity(xml: string): void {
-  const sum = attr(xml, 'SubTotal').minus(attr(xml, 'Descuento')).plus(attr(xml, 'TotalOtrosPagos'));
+  const discount = /\bDescuento="/.test(xml) ? attr(xml, 'Descuento') : new Decimal(0);
+  const sum = attr(xml, 'SubTotal').minus(discount).plus(attr(xml, 'TotalOtrosPagos'));
   expect(attr(xml, 'Total').toFixed(2)).toBe(sum.toFixed(2));
 }
 
@@ -79,8 +81,8 @@ function expectTotalIdentity(xml: string): void {
  * yet for four reasons outside the subsidy node, all of them for #92
  * (MNE-001-278, MNE-001-279): the attribute is written `Antiguedad` and the
  * schema names it `Antigüedad`; `NumSeguridadSocial=""` when the worker has no
- * NSS; the fallback `RiesgoPuesto="01"` is not in c_RiesgoPuesto (1 to 5, 99);
- * and `Deducciones` has no `Deduccion` child when nothing is deducted.
+ * NSS; and the fallback `RiesgoPuesto="01"` is not in c_RiesgoPuesto (1 to 5,
+ * 99). The fourth, a `Deducciones` with no child, went with MNE-001-924.
  */
 function minimalComplementWith(xml: string): string {
   const node = /<nomina12:OtrosPagos>[\s\S]*<\/nomina12:OtrosPagos>/.exec(xml);
@@ -110,8 +112,9 @@ describe('the employment subsidy node of the payroll CFDI', () => {
     expect(xml).toContain('<nomina12:SubsidioAlEmpleo SubsidioCausado="100.00"/>');
     expect(xml).toContain('TotalOtrosPagos="0.00"');
     expect(xml).not.toMatch(/TipoDeduccion="002"/);
-    // With no Deduccion 002 the attribute must not exist (standard, revision C; MNE-001-923).
-    expect(xml).not.toContain('TotalImpuestosRetenidos');
+    // With no Deduccion 002 the attribute must not exist (standard, revision C; MNE-001-923),
+    // and with no deduction at all neither do the node nor the discount (MNE-001-924).
+    expect(xml).not.toMatch(/TotalImpuestosRetenidos|Deducciones|Descuento/);
     expectTotalIdentity(xml);
   });
 

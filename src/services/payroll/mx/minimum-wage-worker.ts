@@ -14,9 +14,10 @@ import { dailyMinimumWageFor, minimumWageZoneOf, type MinimumWageZone, type Zone
 // (#196, MNE-001-633 · #1076, MNE-001-923)
 //
 // ONE TEST, SEVERAL READERS. Who earns the minimum wage is asked by the
-// overtime exemption (LISR art. 93 fr. I, isr-exemption.ts) and by the ISR
-// withholding below; the worker's IMSS quota (LSS art. 36, MNE-001-924) asks
-// it next. They share `earnsTheMinimumWage`, so they cannot disagree.
+// overtime exemption (LISR art. 93 fr. I, isr-exemption.ts), by the ISR
+// withholding below and by the worker's IMSS quota at the end of this file
+// (LSS art. 36, MNE-001-924). They share `earnsTheMinimumWage`, so they
+// cannot disagree.
 //
 // LISR ART. 96, FIRST PARAGRAPH: no withholding is made from the persons who
 // in the month earn only one general minimum wage of their geographic area.
@@ -114,6 +115,15 @@ async function minimumWageEarnedBy(
 }
 
 /**
+ * `earnsTheMinimumWage` on the payment date of the context, whose parameters
+ * are read here (cached by date). With no annual salary nothing is read.
+ */
+export async function minimumWageEarnedOn(who: MinimumWageContext): Promise<MinimumWageEarned | null> {
+  if (!who.annualSalary) return null;
+  return earnsTheMinimumWage(who, await getTaxParameters('MX', Number(who.payDate.slice(0, 4)), who.payDate));
+}
+
+/**
  * The minimum wage of a pay period: the daily minimum × the calendar days of
  * the period, never fewer than the days of the tariff applied to it. To the
  * cent, down: a cent over the product is over the minimum.
@@ -167,9 +177,8 @@ export async function minimumWageIsr(args: {
   client?: pg.PoolClient;
 }): Promise<MinimumWageIsr | null> {
   const { who, taxableOfPeriod } = args;
-  if (!who.annualSalary || !taxableOfPeriod.greaterThan(0)) return null;
-  const params = await getTaxParameters('MX', Number(who.payDate.slice(0, 4)), who.payDate);
-  const earned = await earnsTheMinimumWage(who, params);
+  if (!taxableOfPeriod.greaterThan(0)) return null;
+  const earned = await minimumWageEarnedOn(who);
   if (!earned) return null;
   const { days, amount: minimum } = minimumWageOfPeriod(earned.daily, args.frequency, who.periodDays);
   const measure = { earned, days, minimum, taxableOfPeriod };
@@ -228,4 +237,33 @@ export function minimumWageIsrNote(m: MinimumWageIsr, tariffIsr: Decimal.Value):
       ? 'the minimum wage of the worker is not taxed and the tariff applies to the excess'
       : 'the worker earns the minimum wage and another taxed earning, so the tariff applies to the whole base';
   return `LISR art. 96, first paragraph: ${reading} · ${measure} [${m.policy}]`;
+}
+
+// ============================================================
+// LSS ART. 36 · THE EMPLOYER PAYS THE WORKER'S IMSS QUOTA (#1076, MNE-001-924)
+//
+// The employer pays in full the quota set for the workers who earn the
+// minimum wage as their daily quota. Text read on 2026-11-27 in the LSS
+// published by the Chamber of Deputies (last reform DOF 15-01-2026); the
+// manual src/ai/docs/payroll.md carries the article verbatim. The quota was
+// withheld from every worker: 117.77 a fortnight for an SBC of 330.57.
+//
+// THE DAILY QUOTA IS THE DAILY WAGE, NOT THE SBC. Art. 27 of the same law
+// lists it as one of the payments the SBC is made of, next to bonuses, premiums
+// and benefits: a worker at the minimum wage has an SBC above it and is still
+// covered. So the test is `earnsTheMinimumWage`, the contractual daily wage,
+// with no panel key: the law settles it (ADR-0006).
+//
+// The paycheck (calculatePaycheck) moves the worker's quota of the period to
+// the employer's side: nothing is deducted, the employer's quota grows by it,
+// and the IMSS is owed the same total. Each unknown answers no, and no is the
+// quota withheld as before.
+// ============================================================
+
+/** The note of the two rows the absorbed quota leaves: a stored value, in English. */
+export function absorbedQuotaNote(earned: MinimumWageEarned, quota: Decimal.Value): string {
+  return (
+    `worker's quota ${new Decimal(quota).toFixed(2)} paid in full by the employer, LSS art. 36: the worker earns ` +
+    `the minimum wage as daily quota (zone ${earned.zone}, ${new Decimal(earned.daily).toFixed(2)} a day)`
+  );
 }

@@ -816,16 +816,18 @@ describe('the ISR of a paycheck that shares its period follows separate_payment_
 // withheld, and what the subsidy (406.62) does under each rule of the excess,
 // the one before May 2024 included, which no migrated parameter reaches.
 describe('a worker who only earns the minimum wage has no ISR withheld (MNE-001-923)', () => {
-  beforeEach(() => {
-    // 440.87 a day by contract, in an entity of the border zone: 3 000.00 is within 15 × 440.87.
-    prepararLecturas({ ...EMPLEADO_MX, annual_salary: '160917.55' });
+  /** The worker with this annual salary, and the minimum wages of the year. */
+  const workerPaid = (annualSalary: string): void => {
+    prepararLecturas({ ...EMPLEADO_MX, annual_salary: annualSalary });
     const reads = mockQuery.getMockImplementation() as (sql: string) => Promise<unknown>;
     mockQuery.mockImplementation(async (sql: string) =>
       /FROM tax_parameters/.test(sql)
         ? { rows: [{ params: { salario_minimo_general_diario: 315.04, salario_minimo_frontera_diario: 440.87 } }] }
         : reads(sql)
     );
-  });
+  };
+  // 440.87 a day by contract, in an entity of the border zone: 3 000.00 is within 15 × 440.87.
+  beforeEach(() => workerPaid('160917.55'));
   const written = (): { isr: unknown; net: unknown; cash: unknown; details: Record<string, unknown> } => {
     const { params } = insercionDelRecibo();
     return {
@@ -839,8 +841,9 @@ describe('a worker who only earns the minimum wage has no ISR withheld (MNE-001-
   it('from May 2024: nothing withheld, nothing credited, nothing handed over, and the note names the article', async () => {
     await calculatePaycheck(ENTRADA);
     const w = written();
-    // 3 000.00 − 75.50 of IMSS − 60.00 of the INFONAVIT credit; the 158.57 are not withheld.
-    expect({ isr: w.isr, net: w.net, cash: w.cash }).toEqual({ isr: 0, net: 2864.5, cash: '0.0000' });
+    // 3 000.00 − 60.00 of the INFONAVIT credit; the 158.57 are not withheld, nor the 75.50 of
+    // the worker's IMSS quota, which the employer pays (LSS art. 36, MNE-001-924).
+    expect({ isr: w.isr, net: w.net, cash: w.cash }).toEqual({ isr: 0, net: 2940, cash: '0.0000' });
     expect(w.details.minimum_wage_isr_exemption).toMatchObject({
       treatment: 'not_withheld', zone: 'northern_border', zone_declared_by: 'entity', minimum_of_period: '6613.05',
       taxable_of_period: '3000.00', tariff_isr_not_withheld: '158.57',
@@ -856,11 +859,37 @@ describe('a worker who only earns the minimum wage has no ISR withheld (MNE-001-
     paidShare = 1;
     await calculatePaycheck(ENTRADA);
     const w = written();
-    expect({ isr: w.isr, net: w.net, cash: w.cash }).toEqual({ isr: 0, net: 3112.55, cash: '248.0500' });
+    expect({ isr: w.isr, net: w.net, cash: w.cash }).toEqual({ isr: 0, net: 3188.05, cash: '248.0500' });
     // What the tariff would have absorbed is neither paid nor credited.
     expect(w.details.employment_subsidy_excess_not_paid).toBe('158.5700');
     expect({ credited: amountOf('subsidio_empleo'), cash: amountOf('subsidio_entregado_efectivo') }).toEqual({
       credited: '0.0000', cash: '248.0500',
     });
+  });
+
+  // MNE-001-924 (#1076) · LSS art. 36. The worker's quota (75.50) moves to the employer's side
+  // (300.00 of its own): nothing is withheld and the IMSS is owed the same 375.50.
+  it('the employer pays the worker\'s IMSS quota: the worker row at 0, and the quota on the employer side with its note', async () => {
+    const result = await calculatePaycheck(ENTRADA);
+    const { params } = insercionDelRecibo();
+    // imss_employee, imss_employer.
+    expect([params[25], params[27]]).toEqual([0, 375.5]);
+    expect(written().details.imss_worker_quota_absorbed).toBe(75.5);
+    expect(result.employer_taxes).toBe(525.5);
+    const imss = renglonesEscritos().filter((r) => r.tax_type.startsWith('imss'));
+    expect(imss.map((r) => `${r.lado} ${r.tax_type} ${r.tax_amount}`)).toEqual([
+      'EE imss 0.0000', 'ER imss 300.0000', 'ER imss_worker_quota_absorbed 75.5000',
+    ]);
+    const note = "worker's quota 75.50 paid in full by the employer, LSS art. 36: the worker earns the minimum wage as daily quota (zone northern_border, 440.87 a day)";
+    expect(imss[0].notas).toBe(`SBC 500 × 15 · ${note}`);
+    expect(imss[2].notas).toBe(note);
+  });
+
+  it('a worker above the minimum absorbs nothing: the quota is withheld as before', async () => {
+    // 500.00 a day by contract: above both minimums.
+    workerPaid('182500.00');
+    await calculatePaycheck(ENTRADA);
+    expect([insercionDelRecibo().params[25], insercionDelRecibo().params[27]]).toEqual([75.5, 300]);
+    expect(renglonesEscritos().map((r) => r.tax_type)).not.toContain('imss_worker_quota_absorbed');
   });
 });

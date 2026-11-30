@@ -299,7 +299,22 @@ describe('the subsidy of a later paycheck of the same period', () => {
     expect(sql).toMatch(/p\.tenant_id = \$1/);
     expect(sql).toMatch(/pr\.id <> \$4/);
     expect(sql).toMatch(/pr\.status IN \('calculated', 'approved', 'paid'\)/);
-    expect(args).toEqual(['t', 'emp', 'per', 'run']);
+    expect(args).toEqual(['t', 'emp', 'per', 'run', 'imss_worker_quota_absorbed']);
+  });
+
+  // MNE-001-924 (LSS art. 36). The worker's quota an earlier paycheck's employer paid is stored on
+  // the employer's side (1 007.03 + 117.77 = 1 124.80): it counts as the worker's quota already charged.
+  it('counts a worker\'s quota the employer absorbed on the worker\'s side, read from the paycheck\'s own details', async () => {
+    mockQuery.mockResolvedValueOnce({
+      rows: [{
+        paychecks: 1, taxable: '4725.60', subsidy: '264.30', imss_employee: '0.00', imss_employer: '1124.80',
+        imss_quota_absorbed: '117.77', infonavit_employer: '247.93', infonavit_credit: '0', contribution_base: '4958.55',
+      }],
+    });
+    const r = await otherPaychecksInPeriod({ tenantId: 't', employeeId: 'emp', payRunId: 'run', payPeriodId: 'per' });
+    expect([r.imssEmployee.toFixed(2), r.imssEmployer.toFixed(2)]).toEqual(['117.77', '1007.03']);
+    const [sql] = mockQuery.mock.calls.at(-1) as [string, unknown[]];
+    expect(sql).toMatch(/SUM\(\(p\.calculation_details ->> \$5\)::numeric\)/);
   });
 });
 

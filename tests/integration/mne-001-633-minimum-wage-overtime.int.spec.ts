@@ -159,6 +159,8 @@ describe('the overtime of a worker who earns the minimum wage of their zone is e
     // also reads the employment subsidy). The minimum-wage worker adds one
     // statement, the zone by primary key, which `query` sends in four round
     // trips (BEGIN, the tenant, the read, COMMIT). The other adds none.
-    expect({ rich, poor }).toEqual({ rich: 95, poor: 107 });
+    // MNE-001-924 adds one to the minimum-wage worker: the row of `paycheck_taxes`
+    // with the IMSS quota the employer pays for them (LSS art. 36).
+    expect({ rich, poor }).toEqual({ rich: 95, poor: 108 });
   });
 });

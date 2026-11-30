@@ -18,8 +18,10 @@ vi.mock('../../../src/services/policy/policy-service.js', () => ({ getPolicy: vi
 
 import {
   MINIMUM_WAGE_ISR_POLICY,
+  absorbedQuotaNote,
   baseForTariff,
   earnsTheMinimumWage,
+  minimumWageEarnedOn,
   minimumWageIsr,
   minimumWageIsrDetail,
   minimumWageIsrNote,
@@ -208,5 +210,32 @@ describe('what the paycheck does with the answer', () => {
     expect(minimumWageIsrDetail(excess, 51.68)).not.toHaveProperty('tariff_isr_not_withheld');
     expect(minimumWageIsrNote(excess, 51.68)).toContain('the tariff applies to the excess');
     expect(minimumWageIsrNote(excess, 51.68)).toContain('[minimum_wage_part_never_taxed]');
+  });
+});
+
+// MNE-001-924 (#1076) · LSS art. 36: «Corresponde al patrón pagar íntegramente la cuota señalada
+// para los trabajadores, en los casos en que éstos perciban como cuota diaria el salario mínimo.»
+// The daily quota is the daily wage (art. 27 lists it among the payments the SBC is made of), so
+// the IMSS quota asks the same test as the ISR rule and the overtime exemption.
+describe('minimumWageEarnedOn: the test on the payment date, for the reader that has no parameters in hand', () => {
+  it('answers what earnsTheMinimumWage answers, with the parameters of the payment date', async () => {
+    expect(await minimumWageEarnedOn(worker('315.04'))).toEqual({ zone: 'general', declaredBy: null, daily: '315.04' });
+    expect(await minimumWageEarnedOn(worker('315.05'))).toBeNull();
+  });
+
+  it('with no annual salary nothing is read; the two readers of one paycheck share one zone read', async () => {
+    expect(await minimumWageEarnedOn(worker(null, { payDate: '2026-11-13' }))).toBeNull();
+    expect(mockQuery).not.toHaveBeenCalled();
+    const paycheck = worker('315.04');
+    await minimumWageIsr({ who: paycheck, frequency: 'quincenal', taxableOfPeriod: new Decimal('4725.60') });
+    await minimumWageEarnedOn(paycheck);
+    expect(zoneReads()).toBe(1);
+  });
+
+  it('the note of the absorbed quota names the article, the amount and the minimum it was measured with', () => {
+    expect(absorbedQuotaNote({ zone: 'general', declaredBy: null, daily: '315.04' }, 117.77)).toBe(
+      "worker's quota 117.77 paid in full by the employer, LSS art. 36: the worker earns the minimum wage as " +
+        'daily quota (zone general, 315.04 a day)'
+    );
   });
 });
