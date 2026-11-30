@@ -71,28 +71,28 @@ const BETO = { hire: '2026-02-15', annual: '182500.00', diario: 500 };
 // pagaría de menos justo el año en que sube de escalón.
 //
 // AGUINALDO (LFT 87, 15 días, prorrateados sobre el ejercicio de 365 días).
-// Todo importe es la DIFERENCIA DE DOS ACUMULADOS redondeados, que es lo que
-// hace que doce meses sumen el anual exacto:
-//   tramo 1: 1000×15×68/365 − 1000×15×59/365 = 2794.5205 − 2424.6575 =  369.8630
-//   tramo 2: 1000×15×90/365 − 1000×15×68/365 = 3698.6301 − 2794.5205 =  904.1096
-//                                                                     ─────────
-//                                                                      1273.9726
-const ANA_AGUINALDO = '1273.9726';
+// Todo importe es la DIFERENCIA DE DOS ACUMULADOS redondeados AL CENTAVO
+// (MNE-001-862), que es lo que hace que doce meses sumen el anual exacto:
+//   tramo 1: 1000×15×68/365 − 1000×15×59/365 = 2794.52 − 2424.66 =  369.86
+//   tramo 2: 1000×15×90/365 − 1000×15×68/365 = 3698.63 − 2794.52 =  904.11
+//                                                                 ───────
+//                                                                  1273.97
+const ANA_AGUINALDO = '1273.9700';
 // VACACIONES (LFT 76). El periodo es el AÑO DE SERVICIO, de aniversario a
 // aniversario, no el año calendario:
 //   tramo 1 (año 2025-03-10 → 2026-03-09, 365 días, 20 días de vacaciones):
-//       1000×20×365/365 − 1000×20×356/365 = 20000.0000 − 19506.8493 =  493.1507
+//       1000×20×365/365 − 1000×20×356/365 = 20000.00 − 19506.85 =  493.15
 //   tramo 2 (año 2026-03-10 → 2027-03-09, 365 días, 22 días):
-//       1000×22×22/365 − 0                =  1326.0274 − 0          = 1326.0274
-//                                                                     ─────────
-//                                                                      1819.1781
-const ANA_VACACIONES = '1819.1781';
+//       1000×22×22/365 − 0                =  1326.03 − 0        = 1326.03
+//                                                                 ───────
+//                                                                  1819.18
+const ANA_VACACIONES = '1819.1800';
 // PRIMA VACACIONAL (LFT 80, 25 % de los días de vacaciones):
-//   tramo 1 (5 días):   1000×5×365/365 − 1000×5×356/365   = 5000.0000 − 4876.7123 = 123.2877
-//   tramo 2 (5.5 días): 1000×5.5×22/365 − 0               =  331.5068             = 331.5068
-//                                                                                  ─────────
-//                                                                                   454.7945
-const ANA_PRIMA = '454.7945';
+//   tramo 1 (5 días):   1000×5×365/365 − 1000×5×356/365   = 5000.00 − 4876.71 = 123.29
+//   tramo 2 (5.5 días): 1000×5.5×22/365 − 0               =  331.51           = 331.51
+//                                                                              ──────
+//                                                                              454.80
+const ANA_PRIMA = '454.8000';
 
 // ── BETO · marzo de 2026, alta del 15 de febrero de 2026 ────────────────
 //
@@ -100,18 +100,18 @@ const ANA_PRIMA = '454.7945';
 // El aguinaldo se prorratea sobre el ejercicio pero SU ejercicio arranca el día
 // del alta (LFT 87: «en proporción al tiempo que hubiere trabajado»), así que
 // del 15 de febrero al 31 de marzo son 45 días y a la víspera del mes, 14:
-//   aguinaldo:  500×15×45/365 − 500×15×14/365 = 924.6575 − 287.6712 = 636.9863
-//   vacaciones: 500×12×45/365 − 500×12×14/365 = 739.7260 − 230.1370 = 509.5890
-//   prima:      500× 3×45/365 − 500× 3×14/365 = 184.9315 −  57.5342 = 127.3973
-const BETO_AGUINALDO = '636.9863';
-const BETO_VACACIONES = '509.5890';
-const BETO_PRIMA = '127.3973';
+//   aguinaldo:  500×15×45/365 − 500×15×14/365 = 924.66 − 287.67 = 636.99
+//   vacaciones: 500×12×45/365 − 500×12×14/365 = 739.73 − 230.14 = 509.59
+//   prima:      500× 3×45/365 − 500× 3×14/365 = 184.93 −  57.53 = 127.40
+const BETO_AGUINALDO = '636.9900';
+const BETO_VACACIONES = '509.5900';
+const BETO_PRIMA = '127.4000';
 
 // La corrida entera de marzo: la suma de los dos, concepto a concepto.
-const MARZO_AGUINALDO = '1910.9589'; // 1273.9726 + 636.9863
-const MARZO_VACACIONES = '2328.7671'; // 1819.1781 + 509.5890
-const MARZO_PRIMA = '582.1918'; //  454.7945 + 127.3973
-const MARZO_TOTAL = '4821.9178'; // 1910.9589 + 2328.7671 + 582.1918
+const MARZO_AGUINALDO = '1910.9600'; // 1273.97 + 636.99
+const MARZO_VACACIONES = '2328.7700'; // 1819.18 + 509.59
+const MARZO_PRIMA = '582.2000'; //  454.80 + 127.40
+const MARZO_TOTAL = '4821.9300'; // 1910.96 + 2328.77 + 582.20
 
 /** Un trabajador mexicano mínimo, con el sueldo anual capturado. */
 async function altaEmpleado(
@@ -280,7 +280,7 @@ describe('marzo de 2026 con dos antigüedades y un aniversario a mitad de mes', 
     expect(new Decimal(filaAna.vacaciones_amount).toFixed(4)).toBe(ANA_VACACIONES);
     expect(new Decimal(filaAna.prima_vacacional_amount).toFixed(4)).toBe(ANA_PRIMA);
     // El total es GENERADO por el esquema: no hay dos números que discrepen.
-    expect(new Decimal(filaAna.total_amount).toFixed(4)).toBe('3547.9452');
+    expect(new Decimal(filaAna.total_amount).toFixed(4)).toBe('3547.9500'); // 1273.97 + 1819.18 + 454.80
     expect(filaAna.days_accrued).toBe(31);
     // Las dos filas del mes comparten asiento — un asiento por corrida.
     expect(filaAna.journal_entry_id).toBe(r.journalEntryId);
@@ -295,7 +295,7 @@ describe('marzo de 2026 con dos antigüedades y un aniversario a mitad de mes', 
 
     // EL MES PARTIDO EN DOS, ESCRITO EN LA CÉDULA. Es lo que permite a un
     // auditor reconstruir el renglón sin volver a correr el motor: sin los
-    // tramos, «1273.9726» es un número sin defensa.
+    // tramos, «1273.97» es un número sin defensa.
     const meta = filaAna.calculation_metadata as {
       tramos: Array<{ dias: number; anio_de_servicio: number; dias_vacaciones_del_anio: number }>;
       base_salarial: string;
@@ -360,23 +360,23 @@ describe('marzo de 2026 con dos antigüedades y un aniversario a mitad de mes', 
 
     // ABRIL, 30 DÍAS, sin aniversarios: un tramo por cabeza.
     //   Ana  (año de servicio 6, 22 días de vacaciones; año 2026-03-10→2027-03-09):
-    //     aguinaldo:  1000×15×120/365 − 1000×15×90/365 = 4931.5068 − 3698.6301 = 1232.8767
-    //     vacaciones: 1000×22×52/365  − 1000×22×22/365 = 3134.2466 − 1326.0274 = 1808.2192
-    //     prima:      1000×5.5×52/365 − 1000×5.5×22/365 =  783.5616 −  331.5068 =  452.0548
+    //     aguinaldo:  1000×15×120/365 − 1000×15×90/365 = 4931.51 − 3698.63 = 1232.88
+    //     vacaciones: 1000×22×52/365  − 1000×22×22/365 = 3134.25 − 1326.03 = 1808.22
+    //     prima:      1000×5.5×52/365 − 1000×5.5×22/365 =  783.56 −  331.51 =  452.05
     //   Beto (año 1, 12 días; año 2026-02-15→2027-02-14):
-    //     aguinaldo:  500×15×75/365 − 500×15×45/365 = 1541.0959 −  924.6575 = 616.4384
-    //     vacaciones: 500×12×75/365 − 500×12×45/365 = 1232.8767 −  739.7260 = 493.1507
-    //     prima:      500× 3×75/365 − 500× 3×45/365 =  308.2192 −  184.9315 = 123.2877
-    expect(abril.aguinaldo).toBe('1849.3151'); // 1232.8767 + 616.4384
-    expect(abril.vacaciones).toBe('2301.3699'); // 1808.2192 + 493.1507
-    expect(abril.prima_vacacional).toBe('575.3425'); //  452.0548 + 123.2877
-    expect(abril.total).toBe('4726.0275');
+    //     aguinaldo:  500×15×75/365 − 500×15×45/365 = 1541.10 −  924.66 = 616.44
+    //     vacaciones: 500×12×75/365 − 500×12×45/365 = 1232.88 −  739.73 = 493.15
+    //     prima:      500× 3×75/365 − 500× 3×45/365 =  308.22 −  184.93 = 123.29
+    expect(abril.aguinaldo).toBe('1849.3200'); // 1232.88 + 616.44
+    expect(abril.vacaciones).toBe('2301.3700'); // 1808.22 + 493.15
+    expect(abril.prima_vacacional).toBe('575.3400'); //  452.05 + 123.29
+    expect(abril.total).toBe('4726.0300');
 
     // El pasivo acumulado son los dos meses, y el mayor lo dice sin ayuda.
-    expect(await saldoAcreedor(A.entityId, A.roles.provision_aguinaldo)).toBe('3760.2740');
-    expect(await saldoAcreedor(A.entityId, A.roles.provision_vacaciones)).toBe('4630.1370');
-    expect(await saldoAcreedor(A.entityId, A.roles.provision_prima_vacacional)).toBe('1157.5343');
-    expect(await saldoDeudor(A.entityId, A.roles.provision_prestaciones_gasto)).toBe('9547.9453');
+    expect(await saldoAcreedor(A.entityId, A.roles.provision_aguinaldo)).toBe('3760.2800'); // 1910.96 + 1849.32
+    expect(await saldoAcreedor(A.entityId, A.roles.provision_vacaciones)).toBe('4630.1400'); // 2328.77 + 2301.37
+    expect(await saldoAcreedor(A.entityId, A.roles.provision_prima_vacacional)).toBe('1157.5400'); //  582.20 +  575.34
+    expect(await saldoDeudor(A.entityId, A.roles.provision_prestaciones_gasto)).toBe('9547.9600'); // 4821.93 + 4726.03
   });
 });
 
