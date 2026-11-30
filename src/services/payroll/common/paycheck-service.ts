@@ -817,6 +817,7 @@ export async function calculatePaycheck(input: PaycheckInput, tx?: PoolClient): 
           // @ts-expect-error — extended input for infonavit
           credit_type: emp.infonavit_credit_type,
           credit_value: parseFloat(emp.infonavit_credit_value),
+          employee_id: emp.id,
         }),
         otherRuns.infonavitCredit,
         otherRuns.contributionBase

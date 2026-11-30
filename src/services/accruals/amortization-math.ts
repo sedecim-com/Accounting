@@ -6,6 +6,7 @@ import {
   ultimoDiaDelMes,
 } from '../assets/depreciation-math.js';
 
+import { DEFAULT_FUNCTIONAL_CURRENCY, minorUnitDecimals } from '../fx/conversion.js';
 // ============================================================
 // LA ARITMÉTICA DEL DEVENGO, SIN POSTGRES (D1a)
 //
@@ -50,8 +51,16 @@ import {
 // aquí entera.
 // ============================================================
 
-/** Los decimales que guarda `DECIMAL(19,4)`. No se recorta a dos. */
+/** Los decimales que guarda `DECIMAL(19,4)`: the text form of every figure here. */
 const DECIMALES = 4;
+
+/**
+ * MNE-001-862 (#1066) · What a month posts is in the minor unit of the books'
+ * currency: MXN has cents and the Anexo 24 declares two decimals, so a row of
+ * 333.3333 left a trial balance that did not add up once rounded. MXN's two
+ * decimals where no currency is at hand, as `convertirAFuncional` does.
+ */
+const MINOR_UNIT = minorUnitDecimals(DEFAULT_FUNCTIONAL_CURRENCY);
 
 /**
  * Las dos convenciones de la política `amortizacion_anticipados_convencion`.
@@ -276,9 +285,9 @@ export function calcularAmortizacion(input: AmortizationInput): AmortizationResu
       // EL TAPÓN. No se vuelve a dividir: lo que queda es lo que queda.
       monto = restante;
     } else if (convencion === 'proporcional_dias') {
-      monto = importe.times(v.dias).dividedBy(diasTotales).toDecimalPlaces(DECIMALES);
+      monto = importe.times(v.dias).dividedBy(diasTotales).toDecimalPlaces(MINOR_UNIT);
     } else {
-      monto = importe.dividedBy(n).toDecimalPlaces(DECIMALES);
+      monto = importe.dividedBy(n).toDecimalPlaces(MINOR_UNIT);
     }
 
     // Dos topes que sólo muerden en lo absurdo —un anticipo de 0,0005 pesos
@@ -304,6 +313,21 @@ export function calcularAmortizacion(input: AmortizationInput): AmortizationResu
   }
 
   return filas;
+}
+
+/** The smallest amount a month can post: one minor unit, 0.01 on MXN books. */
+export const SMALLEST_POSTABLE = new Decimal(10).pow(-MINOR_UNIT).toFixed(DECIMALES);
+
+/**
+ * MNE-001-862 · What one month posts: its calendar row, never more than the
+ * ledger still holds, cut DOWN to the minor unit. A calendar begun before this
+ * task posted rows at four decimals, so what is left can carry a fraction (two
+ * months of 333.3333 leave 333.3334): the month posts 333.33 and the fraction
+ * stays on the account for the adjusting entry of MNE-001-863. Down, not half
+ * up, because the run never posts more than is left. Zero posts nothing.
+ */
+export function amountToPost(scheduled: Decimal.Value, left: Decimal.Value): Decimal {
+  return Decimal.max(Decimal.min(scheduled, left), 0).toDecimalPlaces(MINOR_UNIT, Decimal.ROUND_DOWN);
 }
 
 /** Un importe de la corrida que no mueve nada. Con Decimal, no con `=== 0`. */

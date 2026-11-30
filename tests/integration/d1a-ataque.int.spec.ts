@@ -194,20 +194,21 @@ describe('la póliza del 20 de marzo, a caballo entre dos ejercicios', () => {
     expect(cal).toHaveLength(13);
     expect(cal.reduce((s, f) => s + f.days_covered, 0)).toBe(365);
 
-    // A MANO. 120.000 × 12/365 = 3.945,205479… → 3.945,2055
-    expect(cal[0].amortization_amount).toBe('3945.2055');
-    // 120.000 × 30/365 = 9.863,013698… → 9.863,0137
-    expect(cal[1].amortization_amount).toBe('9863.0137');
-    // 120.000 × 31/365 = 10.191,780821… → 10.191,7808
-    expect(cal[2].amortization_amount).toBe('10191.7808');
-    // 120.000 × 28/365 = 9.205,479452… → 9.205,4795
-    expect(cal[11].amortization_amount).toBe('9205.4795');
+    // A MANO, AL CENTAVO (MNE-001-862). 120.000 × 12/365 = 3.945,205479… → 3.945,21
+    expect(cal[0].amortization_amount).toBe('3945.2100');
+    // 120.000 × 30/365 = 9.863,013698… → 9.863,01
+    expect(cal[1].amortization_amount).toBe('9863.0100');
+    // 120.000 × 31/365 = 10.191,780821… → 10.191,78
+    expect(cal[2].amortization_amount).toBe('10191.7800');
+    // 120.000 × 28/365 = 9.205,479452… → 9.205,48
+    expect(cal[11].amortization_amount).toBe('9205.4800');
 
-    // EL ÚLTIMO RENGLÓN NO ES 120.000 × 19/365 = 6.246,5753. Es la RESTA
-    // contra el importe: 120.000 − 113.753,4246 = 6.246,5754. La diezmilésima
+    // EL ÚLTIMO RENGLÓN NO ES 120.000 × 19/365 = 6.246,575342… → 6.246,58.
+    // Es la RESTA contra el importe: 3.945,21 + 4 × 9.863,01 + 6 × 10.191,78
+    // + 9.205,48 = 113.753,41, y 120.000 − 113.753,41 = 6.246,59. El centavo
     // de deriva cae ahí, una sola vez, y por eso la suma es exacta.
-    expect(cal[12].amortization_amount).toBe('6246.5754');
-    expect(cal[12].amortization_amount).not.toBe('6246.5753');
+    expect(cal[12].amortization_amount).toBe('6246.5900');
+    expect(cal[12].amortization_amount).not.toBe('6246.5800');
 
     const suma = cal.reduce((s, f) => s.plus(f.amortization_amount), new Decimal(0));
     expect(suma.toFixed(4)).toBe('120000.0000');
@@ -249,9 +250,9 @@ describe('la póliza del 20 de marzo, a caballo entre dos ejercicios', () => {
 
     const renglones = await renglonesDe(anticipoId);
     expect(renglones).toHaveLength(13);
-    expect(renglones[0].amortization_amount).toBe('3945.2055');
+    expect(renglones[0].amortization_amount).toBe('3945.2100');
     // EL ÚLTIMO RENGLÓN, comprobado en la base y no sólo en memoria.
-    expect(renglones[12].amortization_amount).toBe('6246.5754');
+    expect(renglones[12].amortization_amount).toBe('6246.5900');
     expect(renglones.map((r) => r.period_index)).toEqual([...Array(13).keys()]);
 
     const ficha = await fichaDe(anticipoId);
@@ -509,9 +510,9 @@ describe('correr los meses fuera de orden', () => {
       createdBy: C.userId,
     });
 
-    // Abril: 12.000 × 30/183 = 1.967,2131…
+    // Abril: 12.000 × 30/183 = 1.967,2131… → 1.967,21
     const abril = await runMonthlyAmortization(C.entityId, C.periodos[4], C.userId);
-    expect(abril.total).toBe('1967.2131');
+    expect(abril.total).toBe('1967.2100');
 
     await resolvePolicy(
       { tenantId: C.tenantId, entityId: C.entityId },
@@ -520,10 +521,10 @@ describe('correr los meses fuera de orden', () => {
       C.userId
     );
 
-    // Mayo sigue por DÍAS: 12.000 × 31/183 = 2.032,7869. Con meses completos
+    // Mayo sigue por DÍAS: 12.000 × 31/183 = 2.032,7869 → 2.032,79. Con meses completos
     // serían 2.000 clavados, y el total dejaría de cuadrar contra el cargo.
     const mayo = await runMonthlyAmortization(C.entityId, C.periodos[5], C.userId);
-    expect(mayo.total).toBe('2032.7869');
+    expect(mayo.total).toBe('2032.7900');
 
     // Pero el renglón deja escrito que el panel dice hoy otra cosa.
     const meta = await query<{ m: { politicas: Record<string, { coincide: boolean; valor_del_panel: string }> } }>(
@@ -824,6 +825,71 @@ describe('la frontera de entidad', () => {
 const ANUAL_500 = '182500.00';
 /** El MISMO sueldo, ya integrado (FI con 15 días y 12 de vacaciones al 25 %). */
 const SBC_INTEGRADO = '524.6575';
+
+// ════════════════════════════════════════════════════════════════════════
+// MNE-001-862, part 2 · A MONTH POSTS CENTS, WHATEVER THE BOOKS HELD BEFORE
+// ════════════════════════════════════════════════════════════════════════
+describe('MNE-001-862 · a month posts cents', () => {
+  let L: Fixture;
+  const posted = async (prepaidId: string): Promise<string[]> =>
+    (await renglonesDe(prepaidId)).map((r) => r.amortization_amount);
+
+  beforeAll(async () => {
+    L = await crearEntidadHermana(A, 'D1a ataque · cents');
+    await seedPolicies({ tenantId: L.tenantId, entityId: L.entityId });
+  }, 120_000);
+
+  it('10 000 over a quarter by days posts 3 444.44, 3 111.11 and 3 444.45, and the 1160 ends at zero', async () => {
+    enterTenant(L.tenantId);
+    const charge = await cargarAnticipado(L, '10000.0000', '2026-01-01');
+    const prepaid = (await registrarPagoAnticipado({
+      entityId: L.entityId, descripcion: 'Licencia trimestral', importe: '10000.0000',
+      inicio: '2026-01-01', fin: '2026-03-31', origen: 'cfdi', sourceJournalEntryId: charge, createdBy: L.userId,
+    })).anticipo;
+    for (let m = 1; m <= 3; m++) await runMonthlyAmortization(L.entityId, L.periodos[m], L.userId);
+    // 31, 28 and 31 of 90 days: 3 444.4444… → 3 444.44, 3 111.1111… → 3 111.11, and the plug 10 000 − 6 555.55.
+    expect(await posted(prepaid.id)).toEqual(['3444.4400', '3111.1100', '3444.4500']);
+    expect(await saldoDe(L.entityId, L.roles.gasto_anticipado)).toBe('0.0000');
+  });
+
+  it('a calendar begun at four decimals ends in cents: the fraction stays, and the schedule is exhausted', async () => {
+    enterTenant(L.tenantId);
+    const before = await saldoDe(L.entityId, L.roles.gasto_anticipado);
+    const charge = await cargarAnticipado(L, '10000.0000', '2026-04-01');
+    const prepaid = (await registrarPagoAnticipado({
+      entityId: L.entityId, descripcion: 'Licencia de antes', importe: '10000.0000',
+      inicio: '2026-04-01', fin: '2026-06-30', origen: 'cfdi', sourceJournalEntryId: charge, createdBy: L.userId,
+    })).anticipo;
+    // April and May as this system posted them before: 30 and 31 of 91 days at
+    // four decimals, 3 296.7033 and 3 406.5934, each with its row.
+    for (const [month, amount] of [[4, '3296.7033'], [5, '3406.5934']] as const) {
+      const entry = await createJournalEntry(
+        L.entityId, new Date(2026, month - 1, 28), JournalEntryType.ADJUSTING, 'Prepaid amortization, as posted before',
+        [
+          { account_id: L.roles.gasto, debit_amount: amount, credit_amount: null, description: 'Accrued expense' },
+          { account_id: L.roles.gasto_anticipado, debit_amount: null, credit_amount: amount, description: 'Prepaid expenses' },
+        ],
+        L.userId,
+        { autoPost: true, sourceType: 'prepaid_amortization', sourceId: prepaid.id }
+      );
+      await query(
+        `INSERT INTO prepaid_amortization_schedules (id, entity_id, prepaid_expense_id, fiscal_period_id, amortization_date,
+           period_index, days_covered, amortization_amount, accumulated_amortization, remaining_balance, is_posted, journal_entry_id)
+         VALUES ($1, $2, $3, $4, $5::date, $6, 30, $7, $7, 0, true, $8)`,
+        [uuidv4(), L.entityId, prepaid.id, L.periodos[month], `2026-0${month}-28`, month - 4, amount, entry.id]
+      );
+    }
+    // 10 000 − 6 703.2967 = 3 296.7033 is left; June's plug asks for 10 000 − 3 296.70 − 3 406.59 = 3 296.71.
+    const june = await runMonthlyAmortization(L.entityId, L.periodos[6], L.userId);
+    expect(june).toMatchObject({ processed: 1, total: '3296.7000', errors: [] });
+    expect((await posted(prepaid.id))[2]).toBe('3296.7000');
+    // 0.0033 stays on the 1160 for the adjusting entry of MNE-001-863, and no later run posts it.
+    expect(new Decimal(await saldoDe(L.entityId, L.roles.gasto_anticipado)).minus(before).toFixed(4)).toBe('0.0033');
+    expect((await fichaDe(prepaid.id)).status).toBe('fully_amortized');
+    const july = await runMonthlyAmortization(L.entityId, L.periodos[7], L.userId);
+    expect(july.processed).toBe(0);
+  });
+});
 
 describe('LFT art. 76 — la tabla que pagaba dos días de menos', () => {
   it('la tabla pura: 11 a 15 años de servicio son VEINTICUATRO días', () => {

@@ -36,6 +36,7 @@
     "correct:discount-vat": "tsx scripts/correct-discount-vat.ts",
     "census:benefit-payments": "tsx scripts/benefit-payment-census.ts",
     "correct:benefit-payments": "tsx scripts/correct-benefit-payments.ts",
+    "census:class-iv-risk-premium": "tsx scripts/class-iv-risk-premium-census.ts",
     "backfill:account-roles": "tsx scripts/rellenar-roles-de-cuenta.ts",
     "backfill:straddling-liabilities": "tsx scripts/resplit-straddling-liabilities.ts",
     "corpus:estado": "tsx scripts/corpus-manifiesto.ts",
