@@ -6194,6 +6194,21 @@ export const EN = {
     'Received CFDI {uuid} was substituted (TipoRelacion 04) by CFDI {substitute}, of the same vendor: the substitute is the purchase, and posting this one too would record it twice. Nothing was posted and nothing was written: it waits in the inbox. A substituted CFDI is cancelled at the SAT; reject this one with `mnemosine bill inbox run {id} --action reject --reason <text>`. If it is the substitute that should not stand, reject the substitute instead and run this CFDI again.',
   // ---- end of MNE-001-1027 ----
 
+  // ---- MNE-001-1032 · a substituted CFDI is held along a chain A ← B ← C (TipoRelacion 04) and on the issued side (issue #1073) ----
+  /** The received doors: this CFDI names `through` under its node 04, which substitutes, in turn, `substituted`, the CFDI of the live `bill`. */
+  'error.CFDI_REQUIERE_DECISION.received_substitutes_live_bill_through':
+    'Received CFDI {uuid} substitutes (TipoRelacion 04), through CFDI {through}, CFDI {substituted}, which is bill {bill}, still live in the books: each one substitutes the one before it, so posting this CFDI would record the same purchase twice. Nothing was posted and nothing was written: it waits in the inbox. Void that bill with `mnemosine bill void {bill} --reason <text>` and run this CFDI again; if the bill should stay, reject this CFDI with `mnemosine bill inbox run <id> --action reject --reason <text>`.',
+  /** The received doors: `substitute` substitutes `through`, rejected by a person, which substituted this CFDI. */
+  'error.CFDI_REQUIERE_DECISION.received_substituted_through':
+    'Received CFDI {uuid} was substituted (TipoRelacion 04) by CFDI {through}, which a person rejected, and that one by CFDI {substitute}, of the same vendor: the last one is the purchase, and posting this one too would record it twice. Nothing was posted and nothing was written: it waits in the inbox. Reject this one with `mnemosine bill inbox run {id} --action reject --reason <text>`; if CFDI {substitute} should not stand either, reject it and run this CFDI again.',
+  /** The issued core, at `cfdi post` and the approval of a draft: like `error.ISSUED_CFDI_SUBSTITUTES_INVOICE`, through the CFDIs `through`. */
+  'error.ISSUED_CFDI_SUBSTITUTES_INVOICE.through':
+    'CFDI {uuid} substitutes (TipoRelacion 04), through CFDI {through}, CFDI {substituted}, which is still customer invoice {invoice} ({status}): void that invoice first. Nothing was posted.',
+  /** The issued core: a later CFDI of the entity, `substitute`, names this one under its node 04, directly or through the rejected `through`. */
+  'error.CFDI_REQUIERE_DECISION.issued_substituted_by':
+    'CFDI {uuid} was substituted (TipoRelacion 04) by CFDI {substitute}{through, select, none {} other {, through CFDI {through}, which a person rejected}}, issued by this entity too: the substitute is the sale, and posting this one would record it twice. Nothing was posted. A substituted CFDI is cancelled at the SAT; reject this one with `mnemosine bill inbox run {id} --action reject --reason <text>`. If it is the substitute that should not stand, reject the substitute instead and post this CFDI again.',
+  // ---- end of MNE-001-1032 ----
+
   // ==== I8.9 · CLI leaves by key, family ledger (issue #271) ====
   // MNE-001-229: batch. The two aborts are the kernel's no_changes_* keys.
   /** The heading of every batch screen, and the bold of its receipts. */

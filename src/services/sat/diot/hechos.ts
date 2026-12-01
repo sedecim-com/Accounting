@@ -2,8 +2,11 @@ import Decimal from 'decimal.js';
 import type pg from 'pg';
 import {
   ivaStillParked,
+  ivaToReclassify,
+  RELEASE_DECIMALS,
   reclassRoles,
   resolveBillMetodoPago,
+  vatNotCredited,
   type MetodoPagoDecision,
 } from '../../accounting/iva-cash-basis.js';
 import {
@@ -153,9 +156,11 @@ import { getPolicy, type PolicyContext } from '../../policy/policy-service.js';
 //
 // MNE-001-908 · A restaurant meal split by LISR art. 28 fr. XX debits both the
 // non-deductible expense and 1135: only the deductible share of its IVA was
-// parked. Its payments credit what the ledger releases, capped by that share as
-// any bill's, and the rest of the month's share of its header IVA is named the
-// same way, as `nonCreditableVat`, instead of as a cap nobody explains.
+// parked. Its payments credit what the ledger releases, and the rest of the
+// month's share of its header IVA is named the same way, as `nonCreditableVat`,
+// instead of as a cap nobody explains. MNE-001-1031: what they release is each
+// payment's pro rata of that share, not the header's capped by it, so a half
+// paid credits half of it (LIVA art. 5o. fr. I and III; art. 17).
 //
 // ============================================================
 
@@ -501,38 +506,6 @@ async function checksToFlag(
   return rows;
 }
 
-/**
- * MNE-001-906 · The bills, among `billIds`, whose own entry debits the account
- * of the non-deductible role and whose header carries IVA: with no account of a
- * received-IVA role (`whole`), the ledger credited none of it; with one
- * (`part`, MNE-001-908), only what it parked. One statement, bounded by the
- * entity and by the month's own bills.
- */
-async function vatNotCredited(
-  client: pg.PoolClient,
-  entityId: string,
-  billIds: readonly string[]
-): Promise<{ whole: Set<string>; part: Set<string> }> {
-  if (billIds.length === 0) return { whole: new Set(), part: new Set() };
-  const vat = reclassRoles('received');
-  const { rows } = await client.query<{ id: string; part: boolean }>(
-    `SELECT b.id, bool_or(ar.role = ANY($3::text[])) AS part
-       FROM bills b
-       JOIN journal_entries je ON je.id = b.journal_entry_id AND je.entity_id = b.entity_id
-                              AND je.source_type = 'bill' AND je.source_id = b.id AND je.status = 'posted'
-       JOIN journal_entry_lines jel ON jel.journal_entry_id = je.id AND jel.debit_amount > 0
-       JOIN account_roles ar ON ar.account_id = jel.account_id AND ar.entity_id = b.entity_id AND ar.qualifier IS NULL
-      WHERE b.entity_id = $1 AND b.id = ANY($2::uuid[]) AND b.tax_amount > 0
-      GROUP BY b.id
-     HAVING bool_or(ar.role = 'gasto_no_deducible')`,
-    [entityId, billIds, [vat.from, vat.to]]
-  );
-  return {
-    whole: new Set(rows.filter((r) => !r.part).map((r) => r.id)),
-    part: new Set(rows.filter((r) => r.part).map((r) => r.id)),
-  };
-}
-
 interface FilaRenglon {
   bill_id: string;
   tipo_factor: string;
@@ -875,8 +848,13 @@ export async function hechosDelMes(
 
     // Se topan los ACUMULADOS y se restan después, no al revés: topar el
     // tramo dejaría que la suma de los meses superase lo aparcado.
+    // MNE-001-1031: a split meal's are the pro rata of the share it parked, in
+    // cents, as its payments released them (`ivaReclassificationsFor`).
+    const share = partlyCreditable.get(g.id);
     const capped = (applied: string): Decimal =>
-      Decimal.min(new Decimal(acumuladoDelDocumento(g.tax_amount, applied, g.total_amount, g.exchange_rate)), aparcado);
+      Decimal.min(new Decimal(share
+        ? ivaToReclassify({ ivaTotal: share, documentTotal: g.total_amount, priorApplied: '0', appliedNow: applied }, RELEASE_DECIMALS)
+        : acumuladoDelDocumento(g.tax_amount, applied, g.total_amount, g.exchange_rate)), aparcado);
     const ivaPagado = capped(hastaFin).minus(capped(hastaInicio));
 
     const sinTope = new Decimal(porcionDelDocumento(g.tax_amount, porcion));

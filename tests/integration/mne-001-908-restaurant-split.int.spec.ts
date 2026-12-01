@@ -24,10 +24,9 @@ import { textIn } from '../../src/utils/errors.js';
 // Hand figures: 2,000.00 × 0.085 = 170.00 deductible, 1,830.00 not; 320.00 ×
 // 0.085 = 27.20 creditable, 292.80 not; 6900 = 1,830.00 + 292.80 = 2,122.80.
 // The meal is dated 2026-08-10 and paid whole by card on 2026-09-05. A second
-// one is paid in halves of 1,160.00 (2026-09-10, 2026-10-03): the release of the
-// payments is the pro rata of the header IVA (160.00 each) capped by what the
-// bill parked, so September credits the 27.20 and names 160.00 − 27.20 = 132.80,
-// and October credits 0.00 and names 160.00; 132.80 + 160.00 = 292.80.
+// one is paid in halves of 1,160.00 (2026-09-10, 2026-10-03): since MNE-001-1031
+// each payment releases its pro rata of the parked 27.20, so each month credits
+// 13.60 and names 160.00 − 13.60 = 146.40; 146.40 + 146.40 = 292.80.
 // ============================================================
 
 const service = new PreRegistrationService();
@@ -144,9 +143,9 @@ describe('the payment credits the deductible share of the IVA, and only that', (
     expect((await linesOf(payment)).filter((l) => /^113[05] /.test(l))).toEqual(['1130 27.20/0.00', '1135 0.00/27.20']);
   });
 
-  it('the IVA paper of September credits 27.20 for each meal, ties to 1130 and names the 292.80 as not creditable', () => {
-    expect(sep.paper.figures.creditable.tasa16.iva).toBe('54.4000');
-    expect(sep.paper.ledger.iva_acreditable).toBe('54.4000');
+  it('the IVA paper of September credits 27.20 for the meal and 13.60 for the half, ties to 1130 and names the 292.80 as not creditable', () => {
+    expect(sep.paper.figures.creditable.tasa16.iva).toBe('40.8000');
+    expect(sep.paper.ledger.iva_acreditable).toBe('40.8000');
     const codes = sep.paper.findings.filter((h) => h.documentId === bill.id).map((h) => h.codigo);
     expect(codes).toEqual([NOT_CREDITABLE]);
     expect(sep.paper.findings.map((h) => h.codigo)).not.toContain('IVA-WP-CREDITABLE-VS-LEDGER');
@@ -165,10 +164,10 @@ describe('the payment credits the deductible share of the IVA, and only that', (
 });
 
 describe('paid in halves, the months add up to the meal', () => {
-  it('September credits the parked 27.20 and names 132.80; October credits 0.00 and names 160.00', () => {
+  it('each month credits 13.60 and names 146.40 (MNE-001-1031)', () => {
     const docOf = (m: typeof oct) => m.renglones.flatMap((r) => r.documentos).find((d) => d.billId === halves.id)!;
-    expect(docOf(sep.diot)).toMatchObject({ ivaPagado: '27.2000', nonCreditableVat: '132.8000' });
-    expect(docOf(oct)).toMatchObject({ ivaPagado: '0.0000', nonCreditableVat: '160.0000' });
+    expect(docOf(sep.diot)).toMatchObject({ ivaPagado: '13.6000', nonCreditableVat: '146.4000' });
+    expect(docOf(oct)).toMatchObject({ ivaPagado: '13.6000', nonCreditableVat: '146.4000' });
     expect(oct.hallazgos.filter((h) => h.documentId === halves.id).map((h) => h.codigo)).toEqual([NOT_CREDITABLE]);
   });
 });
