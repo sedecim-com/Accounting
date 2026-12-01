@@ -318,11 +318,11 @@ export const LEGAL_PARAMETERS_SEED: readonly LegalParameterSeedRow[] = [
 
   // ── The separation exemption (MNE-001-375 · #194) ──────────────────────
   //
-  // Seeded here and not migrated, by the coordinator's decision on #194: an
-  // install without the law seed computes its settlements without the
-  // exemption, and the settlement says which row is missing
-  // (separation-isr.ts). The value is in UMA, not pesos: the peso figure moves
-  // every February with the UMA, and is computed at the termination date.
+  // Seeded here first, by the coordinator's decision on #194; migration 357
+  // (MNE-001-328) loads the same row, so that a base that ran only the
+  // migrations passes doctor's legal-parameters-in-force-today. The value is
+  // in UMA, not pesos: the peso figure moves every February with the UMA, and
+  // is computed at the termination date.
   {
     jurisdiction: 'MX',
     key: 'income_tax.exempt_cap.separation_uma_per_year_of_service',

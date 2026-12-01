@@ -32,6 +32,7 @@ const CALL_SITES: Record<string, readonly string[]> = {
   'src/services/payroll/mx/isr-exemption.ts': ['src/services/payroll/mx/isr-exemption.ts'],
   'src/services/payroll/mx/separation-isr.ts': ['src/services/payroll/mx/separation-isr.ts'],
   'src/services/payroll/usa/federal/fica-calculator.ts': ['src/services/payroll/usa/federal/fica-calculator.ts'],
+  'src/services/payroll/usa/federal/futa-calculator.ts': ['src/services/payroll/usa/federal/futa-calculator.ts'],
   'src/services/policy/policy-preview.ts': ['src/services/xml-ingestion/cfdi-decisions.ts'],
   'src/services/policy/policy-service.ts': ['src/services/policy/pending-catalog.ts'],
   'src/services/xml-ingestion/cfdi-classifier.ts': [
@@ -53,8 +54,9 @@ describe('LEGAL_PARAMETER_READERS', () => {
     const ids = LEGAL_PARAMETER_READERS.map((r) => `${r.jurisdiction}|${r.key}`);
     expect(new Set(ids).size).toBe(ids.length);
     // Counted by hand from the readers: 2 floors, 6 depreciation rates, 5 art. 93 figures, the separation cap,
-    // 4 of the subsidy, 8 old-age bands, 5 withholdings, 2 of LISR 27-III/28-XX, the corporate rate, the PTU, 3 US.
-    expect(ids.length).toBe(38);
+    // 4 of the subsidy, 8 old-age bands, 5 withholdings, 2 of LISR 27-III/28-XX, the corporate rate, the PTU,
+    // 6 US (the Social Security wage base, two of the 1099-NEC, three of FUTA).
+    expect(ids.length).toBe(41);
   });
 
   it('every key is spelled in the file that reads it (whole, or as a quoted prefix and its last segment)', () => {

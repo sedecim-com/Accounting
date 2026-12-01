@@ -140,6 +140,9 @@ describe('legal-parameter import and list', () => {
 describe('doctor and the law in force today', () => {
   it('fails naming a key with a reader once its row is gone, and the synthetic key is not one', async () => {
     const before = await checkLegalParametersInForce('2026-12-01');
+    // A base that ran only the migrations has every key with a reader in force (migration 357
+    // loads the separation cap, which the law seed alone used to carry).
+    expect(before.level, before.detail).toBe('ok');
     expect(before.detail).not.toContain('aguinaldo.minimum_days');
     expect(before.detail).not.toContain(KEY);
 
