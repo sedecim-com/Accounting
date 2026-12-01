@@ -164,8 +164,14 @@ describe('policy-preview.ts: wording by key, figures by the formatter', () => {
     expect(en[1]).toContain('I would ask you 3 times (75%)');
   });
 
+  // MNE-001-326: the rate and the deductible share come from legal_parameters, row by row, on each
+  // CFDI's date (one query); the preview no longer holds 8.5 % of its own.
+  const restaurants = (r: Partial<Record<'unrated' | 'first_unrated', string>>) => ({
+    rows: [{ n: '1', total: '2000', deductible: '170.0000', min_rate: '0.0850', max_rate: '0.0850', unrated: '0', first_unrated: null, ...r }],
+  });
+
   it('restaurants preview uses the formatter for every amount, in both languages', async () => {
-    mockQuery.mockResolvedValue({ rows: [{ n: '1', total: '2000' }] });
+    mockQuery.mockResolvedValue(restaurants({}));
     setLanguage('es');
     const es = await PREVIEWS.politica_restaurantes(ctx());
     expect(es).toEqual([
@@ -175,6 +181,31 @@ describe('policy-preview.ts: wording by key, figures by the formatter', () => {
     ]);
     setLanguage('en');
     expect((await PREVIEWS.politica_restaurantes(ctx()))[0]).toBe('1 restaurant invoice for MXN 2,000:');
+    const [sql, params] = mockQuery.mock.calls[0] as [string, unknown[]];
+    expect(sql).toMatch(/legal_parameters/);
+    expect(params).toEqual(['e', 'income_tax.restaurant_deductible_rate']);
+  });
+
+  it('restaurants preview: two rates in the history are both shown; a CFDI with no rate in force refuses by key', async () => {
+    // 2,000.00 at 8.5 % + 1,000.00 at 4 % (a synthetic reform): 170.00 + 40.00 = 210.00 deductible, 2,790.00 not.
+    mockQuery.mockResolvedValue({
+      rows: [{ n: '2', total: '3000', deductible: '210.0000', min_rate: '0.0400', max_rate: '0.0850', unrated: '0', first_unrated: null }],
+    });
+    setLanguage('en');
+    expect(await PREVIEWS.politica_restaurantes(ctx())).toEqual([
+      '2 restaurant invoices for MXN 3,000:',
+      '  · deductible (4%–8.5%): MXN 210',
+      '  · non-deductible: MXN 2,790',
+    ]);
+    // The aggregate, then the reader asked why: no row on that date, and none at all.
+    mockQuery
+      .mockResolvedValueOnce(restaurants({ unrated: '1', first_unrated: '2013-06-01' }))
+      .mockResolvedValueOnce({ rows: [] })
+      .mockResolvedValueOnce({ rows: [{ effectiveFrom: null }] });
+    await expect(PREVIEWS.politica_restaurantes(ctx())).rejects.toMatchObject({
+      code: 'LEGAL_PARAMETER_NOT_IN_FORCE',
+      messageKey: { params: { key: 'income_tax.restaurant_deductible_rate', date: '2013-06-01', gap: 'never_loaded' } },
+    });
   });
 
   it('the shadow line reads the floors from the code constants, in both languages', async () => {

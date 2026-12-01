@@ -692,9 +692,11 @@ export async function reverseWithinTransaction(
       { key: 'error.ALREADY_REVERSED', params: { entry: entry.entry_number } }
     );
   }
-  // MNE-001-879: the entry of an approved asset disposal has no undo yet
-  // (part 2 of #1069). Every door that reverses or voids an entry comes
-  // through here. Loaded on demand: assets/ imports this module.
+  // MNE-001-879: the entry of an approved asset disposal is not reversed
+  // while its asset is `disposed`. Every door that reverses or voids an entry
+  // comes through here; `asset restore` gives the asset back its state first,
+  // in the same transaction, and only then reverses it. Loaded on demand:
+  // assets/ imports this module.
   if (entry.source_type === 'ai_draft') {
     const { disposedAssetOfEntry } = await import('../assets/asset-disposal-link.js');
     const asset = await disposedAssetOfEntry(client, entry);

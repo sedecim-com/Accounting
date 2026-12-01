@@ -675,6 +675,12 @@ export const EN = {
     'The entity has {count} active bank accounts and this payment node {named, select, yes {names in {field} the account ••••{last4}, which does not identify one of them} other {names none in {field}}}: creating the payment would move the default bank account, whichever the money left or entered. No payment and no entry were created. Record it by hand on its account, with the date of the payment, using `mnemosine {command} <account>`, and run `mnemosine rep reconcile`, which links it.',
   // ---- end of MNE-001-948 ----
 
+  // ---- MNE-001-326 · a figure of the law with no row in force on the date of the fact (issue #123) ----
+  // `gap` is the reader's (legal-parameters.ts); the key, the date and the command are parameters, never translated.
+  'error.LEGAL_PARAMETER_NOT_IN_FORCE':
+    'The legal parameter {key} of {jurisdiction} has no figure in force on {date}, the date of the fact: {gap, select, never_loaded {no row of it was ever loaded} not_yet_in_force {the row loaded starts later} repealed {it is repealed with no replacement} other {its row does not hold a figure}}. No figure is assumed. Load the law with `{command}`; a row loaded by hand is corrected from its official source. Nothing was written.',
+  // ---- end of MNE-001-326 ----
+
   // ---- MNE-001-729 · I9 by folder, part 6: the messages of src/api/rest that reached the caller in Spanish prose (issue #151) ----
   // `error.<CODE>[.<case>]` for an error, codes unchanged; `api.<router>.<case>` for
   // a text a route writes into a response body. The Spanish twin is the text each
@@ -1132,7 +1138,7 @@ export const EN = {
     'Take an asset off the books with no proceeds (scrapped, donated, lost): leaves a draft in mnemosine review that cancels its cost and accumulated depreciation and books the rest as a loss',
   'help.asset.dispose.option.date': 'the day the asset left (YYYY-MM-DD): not after today, not before it was acquired; the draft is dated that day',
   'help.asset.dispose.footer':
-    'Nothing is posted: the draft waits in mnemosine review, and when a person approves it the asset is disposed of and the monthly run stops taking it. Which months are depreciated first is the panel key asset_disposal_month_depreciation. `asset retire` only takes an asset out of use and keeps it on the books; a retired asset can still be disposed of here. A sale with its proceeds is not recorded yet.\n' +
+    'Nothing is posted: the draft waits in mnemosine review, and when a person approves it the asset is disposed of and the monthly run stops taking it. Which months are depreciated first is the panel key asset_disposal_month_depreciation. `asset retire` only takes an asset out of use and keeps it on the books; a retired asset can still be disposed of here; an approved disposal is undone with `asset restore`. A sale with its proceeds is not recorded yet.\n' +
     '\nExamples:\n' +
     '  A van written off after an accident; see the draft first, writing nothing:\n' +
     '    mnemosine asset dispose AF-2026-00007 --date 2026-07-20 --reason "Total loss in an accident; no insurance" --dry-run\n' +
@@ -1151,8 +1157,37 @@ export const EN = {
   'policy.asset_disposal_month_depreciation.option.through_previous_month': 'Through the month before the disposal, the mirror of a whole first month',
   'policy.asset_disposal_month_depreciation.option.through_disposal_month': 'Through the month of the disposal, posted first',
   'error.ASSET_DISPOSAL_NOT_REVERSIBLE':
-    'Entry {entry} disposed of asset {asset}, and undoing a disposal is not built yet: reversing or voiding it would put the cost back on the books while the asset stays disposed and the monthly run skips it. Nothing was written. Correct it with an entry of your own and tell the accountant.',
+    'Entry {entry} disposed of asset {asset}: reversing or voiding it alone would put the cost back on the books while the asset stays disposed and the monthly run skips it. Undo the disposal with mnemosine asset restore {asset} --reason "...": it reverses this entry and gives the asset back its state in one step. Nothing was written.',
   // ---- end of MNE-001-879, part 1 ----
+  // ---- MNE-001-879, part 2 · asset restore: an approved disposal is undone, the entry and the asset together (issue #1069) ----
+  'error.VALIDATION_ERROR.asset.restore_not_disposed':
+    '{asset} is {status}: no approved disposal of it stands, so there is nothing to undo. Nothing was written.',
+  'error.VALIDATION_ERROR.asset.restore_date':
+    "The disposal of {asset} cannot be undone on {date}: the reversal is dated between the disposal, {disposed}, and today, {today}, in the entity's time zone. Nothing was written.",
+  /** `periods` lists each closed month with its state in brackets. */
+  'error.VALIDATION_ERROR.asset.restore_period_closed':
+    'The disposal of {asset} cannot be undone: {periods} is closed, and the reversal posts there or the monthly run would have to depreciate the asset there again. Reopen it first, or date the undo in an open month. Nothing was written.',
+  'assets.asset.restore.question':
+    'Undo the disposal of {asset} in {entity}: entry {entry} is reversed on {date} and the asset goes back to {status}?',
+  'assets.asset.restore.done':
+    'The disposal of {asset} is undone: entry {entry} is reversed by {reversal} on {date}, its cost and its accumulated depreciation are back on the books, and it is {status} again.',
+  /** `months` lists the months the run owes, by name. */
+  'assets.asset.restore.owed':
+    '{count, plural, one {# month of its life has} other {# months of its life have}} no depreciation since the disposal: {months}. The monthly run takes {count, plural, one {it} other {them}} again: run each one (mnemosine depreciation post --period <month>).',
+  'assets.asset.restore.key_unneeded':
+    '--idempotency-key was not needed: an asset whose disposal was undone is not disposed of, so a retry is refused and writes nothing.',
+  'help.asset.restore.description':
+    'Undo an approved disposal: reverses its entry and gives the asset back the state it had, cost and accumulated depreciation included, in one step',
+  'help.asset.restore.option.date':
+    'the day the reversal is dated (YYYY-MM-DD): not before the disposal, not after today; today when omitted',
+  'help.asset.restore.footer':
+    'The entry of an approved disposal is not reversed alone (entry reverse refuses it): here the asset goes back to the state it had before the disposal, and the entry is reversed, together. The months of its life since the disposal that have no depreciation are named; the monthly run takes them again. A closed month among them, or the reversal\'s own, is refused, named.\n' +
+    '\nExamples:\n' +
+    '  See the reversal first, writing nothing:\n' +
+    '    mnemosine asset restore AF-2026-00007 --date 2026-07-10 --reason "The insurer paid the repair" --dry-run\n' +
+    '  Then undo it:\n' +
+    '    mnemosine asset restore AF-2026-00007 --date 2026-07-10 --reason "The insurer paid the repair"',
+  // ---- end of MNE-001-879, part 2 ----
 
   // ---- MNE-001-417 · the hand door of an issued CFDI, postIssuedCfdiByHand (issue #620) ----
   /** `ValidationError`: a CFDI the hand door does not post to receivables, by `reason`. `applies_advance` is the receivables core's, at both doors (MNE-001-895). */
@@ -2261,7 +2296,7 @@ export const EN = {
   'policy.opening_fx_rate.question':
     'When the opening loads a balance in another currency, at what rate does it book its origin?',
   'policy.opening_fx_rate.impact':
-    'A bank (or another account) that the previous system kept in dollars enters the opening with its pesos and, from --foreign-balances, its dollars, so the closing revaluation sees the whole balance. With "implied_by_book_value" the rate is the pesos of the trial balance divided by the dollars, and the opening equals the trial balance the client presented to the cent. With "closing_rate_at_cutoff" the rate is the one closing_exchange_rate_source gives for the cut day, and a balance whose pesos are not dollars × that rate stops the load and names the gap.',
+    'A bank (or another account) that the previous system kept in dollars enters the opening with its pesos and, from --foreign-balances, its dollars, so the closing revaluation sees the whole balance. With "implied_by_book_value" the rate is the pesos of the trial balance divided by the dollars, and the opening equals the trial balance the client presented to the cent. With "closing_rate_at_cutoff" the rate is the one closing_exchange_rate_source gives for the cut day, and a balance whose pesos are not dollars × that rate stops the load and names the gap. An open customer or vendor document of --subledger in dollars says its dollars too (currency and foreignAmount), and the same rate applies to it.',
   'policy.opening_fx_rate.rationale':
     'NIF B-15 revalues a monetary item at the closing rate, so the trial balance of the cut already holds the balance at the rate of that close; the opening carries the books of the previous system as they were filed (CFF art. 28), and a rate implied by its own pesos reproduces them to the cent without a plug. Reading the published rate instead is a check on the source, and stops the load when it fails.',
   'policy.opening_fx_rate.why':
@@ -7544,6 +7579,10 @@ export const EN = {
     'revalued the balance at its close (NIF B-15). Revalue it at the source and export the trial balance again, ' +
     'or answer implied_by_book_value to load it at the rate its own figures imply. Nothing is posted to make up ' +
     'the difference.',
+  'migration.opening.fx_document_without_amount':
+    '"{document}" is in {currency} and says only its {book} in the functional currency. Add its balance in ' +
+    '{currency} (foreignAmount), positive: the invoice or the bill is born in {currency}, and the closing ' +
+    'revaluation needs that amount to see it.',
   'help.opening_balance.import.option.foreign_balances':
     'JSON file of the balances in another currency, one per account: account, currency and foreignAmount; the ' +
     'rate follows the policy opening_fx_rate',

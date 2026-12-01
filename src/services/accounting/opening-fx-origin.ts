@@ -3,7 +3,7 @@ import { withTransaction } from '../../database/connection.js';
 import type { MessageParams, TranslationKey } from '../../i18n/index.js';
 import { convertirImporte, minorUnitDecimals } from '../fx/conversion.js';
 import { closingRate } from './fx-revaluation.js';
-import type { OpeningFinding, OpeningLine, OpeningPlan } from './opening-balance.js';
+import type { OpeningDocument, OpeningFinding, OpeningLine, OpeningPlan } from './opening-balance.js';
 
 // ============================================================
 // MNE-001-865 · #1078 · THE OPENING KEEPS THE ORIGIN OF A FOREIGN BALANCE
@@ -29,7 +29,12 @@ import type { OpeningFinding, OpeningLine, OpeningPlan } from './opening-balance
 //     because the opening posts no plug (see opening-balance.ts, rule 3).
 //
 // The origin of a receivable or a payable goes on each of its documents, not
-// on the control account (part 2 of MNE-001-865).
+// on the control account (part 2): an open document of `--subledger` says
+// `currency` and `foreignAmount` beside its book value, its line takes
+// the origin at the same key's rate (`applyDocumentOrigins`), and the invoice
+// or the bill is born in that currency at that rate (ar/opening-invoices.ts,
+// ap/opening-bills.ts), so `ar reconcile` and `ap reconcile` weigh it at the
+// book value of its line and the revaluation sees its foreign balance.
 // ============================================================
 
 /** One account's balance in another currency, as `--foreign-balances` states it. */
@@ -89,8 +94,8 @@ function isoCode(value: unknown): string | null {
   return /^[A-Z]{3}$/.test(code) ? code : null;
 }
 
-/** The currencies whose closing rate the plan will need. */
-export function originCurrencies(origins: readonly OpeningAccountOrigin[], functional: string): string[] {
+/** The currencies whose closing rate the plan will need: of the accounts' origins and of the documents. */
+export function originCurrencies(origins: readonly { currency?: unknown }[], functional: string): string[] {
   const codes = origins.map((o) => isoCode(o.currency)).filter((c): c is string => c !== null && c !== functional);
   return [...new Set(codes)];
 }
@@ -143,8 +148,6 @@ export function applyAccountOrigins(
   const ownLine = new Map(plan.lines.filter((l) => l.documento === undefined).map((l) => [l.code, l]));
   const originOf = new Map<string, LineOrigin>();
   const seen = new Set<string>();
-  const functionalDecimals = minorUnitDecimals(ctx.functionalCurrency);
-
   for (const o of origins) {
     const account = String(o.account ?? '');
     if (seen.has(account)) {
@@ -161,72 +164,9 @@ export function applyAccountOrigins(
       findings.push(keyed('APE-FX-NO-BALANCE', account, 'migration.opening.fx_no_balance', { account }));
       continue;
     }
-    const currency = isoCode(o.currency);
-    if (currency === null || currency === ctx.functionalCurrency) {
-      findings.push(
-        keyed('APE-FX-CURRENCY', account, 'migration.opening.fx_currency', {
-          account,
-          currency: String(o.currency ?? ''),
-          functional: ctx.functionalCurrency,
-        })
-      );
-      continue;
-    }
-    const decimals = minorUnitDecimals(currency);
-    const foreign = parsePositive(o.foreignAmount);
-    if (foreign === null || foreign.decimalPlaces() > decimals) {
-      findings.push(
-        keyed('APE-FX-AMOUNT', account, 'migration.opening.fx_amount', {
-          account,
-          amount: String(o.foreignAmount ?? ''),
-          currency,
-          decimals,
-        })
-      );
-      continue;
-    }
-    const book = new Decimal(line.debit ?? line.credit ?? '0');
-    if (ctx.policy === 'closing_rate_at_cutoff') {
-      const rate = ctx.cutoffRates.get(currency);
-      // `readCutoffRates` reads every currency of `originCurrencies`, or throws.
-      if (rate === undefined) throw new Error(`No cutoff rate was read for ${currency}.`);
-      const expected = new Decimal(convertirImporte(foreign.toString(), rate.rate, ctx.functionalCurrency));
-      if (!expected.equals(book)) {
-        findings.push(
-          keyed('APE-FX-NOT-AT-CLOSING-RATE', account, 'migration.opening.fx_not_at_closing_rate', {
-            account,
-            foreign: foreign.toFixed(decimals),
-            currency,
-            rate: rate.rate,
-            source: rate.source,
-            date: rate.date,
-            expected: expected.toFixed(functionalDecimals),
-            book: book.toFixed(functionalDecimals),
-            gap: book.minus(expected).abs().toFixed(functionalDecimals),
-          })
-        );
-        continue;
-      }
-      originOf.set(account, { currency, foreignAmount: foreign.toFixed(4), exchangeRate: rate.rate });
-      continue;
-    }
-    const implied = book.dividedBy(foreign).toDecimalPlaces(RATE_DECIMALS, Decimal.ROUND_HALF_UP);
-    if (
-      implied.isZero() ||
-      implied.gte(RATE_CEILING) ||
-      !new Decimal(convertirImporte(foreign.toString(), implied.toString(), ctx.functionalCurrency)).equals(book)
-    ) {
-      findings.push(
-        keyed('APE-FX-RATE', account, 'migration.opening.fx_rate', {
-          account,
-          book: book.toFixed(functionalDecimals),
-          foreign: foreign.toFixed(decimals),
-          currency,
-        })
-      );
-      continue;
-    }
-    originOf.set(account, { currency, foreignAmount: foreign.toFixed(4), exchangeRate: implied.toString() });
+    const r = resolveOrigin(account, account, o.currency, o.foreignAmount, bookOf(line), ctx);
+    if ('finding' in r) findings.push(r.finding);
+    else originOf.set(account, r.origin);
   }
 
   const lines = plan.lines.map((l) => {
@@ -234,6 +174,129 @@ export function applyAccountOrigins(
     return origin === undefined ? l : { ...l, origin };
   });
   return { lines, findings };
+}
+
+/**
+ * Pure: puts the origin a receivable or payable document states on its own
+ * line of the opening, at the rate of the same key. A document in the
+ * functional currency, or that states none, keeps its line as it is. A
+ * document in another currency that does not say its amount in it stops the
+ * load: its book value alone would be a foreign balance without an origin, the one
+ * the closing revaluation cannot see.
+ */
+export function applyDocumentOrigins(
+  lines: readonly OpeningLine[],
+  ctx: OriginContext
+): { lines: OpeningLine[]; findings: OpeningFinding[] } {
+  const findings: OpeningFinding[] = [];
+  const out = lines.map((l) => {
+    const d = l.documento;
+    if (d === undefined || !statesOrigin(d, ctx.functionalCurrency)) return l;
+    const label = `${l.code} · ${d.documento}`;
+    const currency = isoCode(d.currency);
+    if (currency !== null && (d.foreignAmount === undefined || String(d.foreignAmount).trim() === '')) {
+      findings.push(
+        keyed('APE-FX-AMOUNT', l.code, 'migration.opening.fx_document_without_amount', {
+          document: label,
+          currency,
+          book: bookOf(l).toFixed(minorUnitDecimals(ctx.functionalCurrency)),
+        })
+      );
+      return l;
+    }
+    const r = resolveOrigin(l.code, label, d.currency, d.foreignAmount, bookOf(l), ctx);
+    if ('finding' in r) {
+      findings.push(r.finding);
+      return l;
+    }
+    return { ...l, origin: r.origin };
+  });
+  return { lines: out, findings };
+}
+
+/** A document states an origin when it names a currency other than the functional one, or a foreign amount. */
+export function statesOrigin(d: OpeningDocument, functional: string): boolean {
+  const currency = typeof d.currency === 'string' ? d.currency.trim().toUpperCase() : '';
+  return (currency !== '' && currency !== functional) || d.foreignAmount !== undefined;
+}
+
+/** The book value of a line, whatever its side. */
+const bookOf = (l: OpeningLine): Decimal => new Decimal(l.debit ?? l.credit ?? '0');
+
+/**
+ * One stated origin, checked against the book value of its line at the rate the
+ * key says: the origin the line carries, or the refusal that stops the load.
+ * `label` names it: the account, or the account and its document.
+ */
+function resolveOrigin(
+  account: string,
+  label: string,
+  currencyStated: string | undefined,
+  amountStated: string | undefined,
+  book: Decimal,
+  ctx: OriginContext
+): { origin: LineOrigin } | { finding: OpeningFinding } {
+  const functionalDecimals = minorUnitDecimals(ctx.functionalCurrency);
+  const currency = isoCode(currencyStated);
+  if (currency === null || currency === ctx.functionalCurrency) {
+    return {
+      finding: keyed('APE-FX-CURRENCY', account, 'migration.opening.fx_currency', {
+        account: label,
+        currency: String(currencyStated ?? ''),
+        functional: ctx.functionalCurrency,
+      }),
+    };
+  }
+  const decimals = minorUnitDecimals(currency);
+  const foreign = parsePositive(amountStated);
+  if (foreign === null || foreign.decimalPlaces() > decimals) {
+    return {
+      finding: keyed('APE-FX-AMOUNT', account, 'migration.opening.fx_amount', {
+        account: label,
+        amount: String(amountStated ?? ''),
+        currency,
+        decimals,
+      }),
+    };
+  }
+  if (ctx.policy === 'closing_rate_at_cutoff') {
+    const rate = ctx.cutoffRates.get(currency);
+    // `readCutoffRates` reads every currency of `originCurrencies`, or throws.
+    if (rate === undefined) throw new Error(`No cutoff rate was read for ${currency}.`);
+    const expected = new Decimal(convertirImporte(foreign.toString(), rate.rate, ctx.functionalCurrency));
+    if (!expected.equals(book)) {
+      return {
+        finding: keyed('APE-FX-NOT-AT-CLOSING-RATE', account, 'migration.opening.fx_not_at_closing_rate', {
+          account: label,
+          foreign: foreign.toFixed(decimals),
+          currency,
+          rate: rate.rate,
+          source: rate.source,
+          date: rate.date,
+          expected: expected.toFixed(functionalDecimals),
+          book: book.toFixed(functionalDecimals),
+          gap: book.minus(expected).abs().toFixed(functionalDecimals),
+        }),
+      };
+    }
+    return { origin: { currency, foreignAmount: foreign.toFixed(4), exchangeRate: rate.rate } };
+  }
+  const implied = book.dividedBy(foreign).toDecimalPlaces(RATE_DECIMALS, Decimal.ROUND_HALF_UP);
+  if (
+    implied.isZero() ||
+    implied.gte(RATE_CEILING) ||
+    !new Decimal(convertirImporte(foreign.toString(), implied.toString(), ctx.functionalCurrency)).equals(book)
+  ) {
+    return {
+      finding: keyed('APE-FX-RATE', account, 'migration.opening.fx_rate', {
+        account: label,
+        book: book.toFixed(functionalDecimals),
+        foreign: foreign.toFixed(decimals),
+        currency,
+      }),
+    };
+  }
+  return { origin: { currency, foreignAmount: foreign.toFixed(4), exchangeRate: implied.toString() } };
 }
 
 function parsePositive(value: unknown): Decimal | null {

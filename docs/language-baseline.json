@@ -1337,7 +1337,7 @@
       "src/services/integrations/mexico/pac/sovos-reachcore-adapter.ts": 83,
       "src/services/integrations/mexico/pac/sw-sapien-adapter.ts": 4,
       "src/services/jurisdiction/jurisdiction.ts": 176,
-      "src/services/jurisdiction/legal-parameters-seed.ts": 103,
+      "src/services/jurisdiction/legal-parameters-seed.ts": 102,
       "src/services/jurisdiction/legal-parameters.ts": 139,
       "src/services/payments/customer-advance.ts": 18,
       "src/services/payments/payment-service.ts": 311,

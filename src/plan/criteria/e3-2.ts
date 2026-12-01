@@ -401,7 +401,8 @@ export const E3_2: Criterio[] = [
       const update = u >= 0 && u < takeover ? write.slice(u, write.indexOf('`', u)) : '';
       const kase = /cfdi_cancellation_noted_at = CASE WHEN lower\(cfdi_uuid\) IS NOT DISTINCT FROM lower\(\$12::text\)\s+THEN cfdi_cancellation_noted_at END,/.exec(update)?.[0];
       return /cfdi_uuid = \$6,/.test(update) && kase !== undefined && !/\bELSE\b/.test(kase) &&
-        /\[\.\.\.values, d\.replacesId, d\.cfdiUuid\]/.test(write.slice(u, takeover))
+        // $11 and $12 as the CASE reads them; MNE-001-865 appends the bill's rate after them.
+        /\[\.\.\.values, d\.replacesId, d\.cfdiUuid[\],]/.test(write.slice(u, takeover))
         ? ok('el bill que nace de un CFDI que su entidad ya sabe cancelado lleva la marca en su alta desde la bandeja, el borrador aprobado y la apertura, y la toma de un bill de apertura suelta la marca de un UUID que ya no lleva')
         : falla('la toma de un bill de apertura reescribe cfdi_uuid y conserva la marca de un UUID distinto');
     },
