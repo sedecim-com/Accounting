@@ -210,7 +210,7 @@ describe('each entity reads the three amounts in its own legal currency', () => 
 describe('the auto-post cap', () => {
   it('Mexico keeps the code’s 10,000; the United States reads 0 USD: every invoice goes to review', async () => {
     const m = await resolverUmbralesConPanel({}, ctxOf(mx), NO_FILE);
-    expect([m.maxAmount, m.maxAmountCurrency]).toEqual([10000, undefined]);
+    expect([m.maxAmount, m.maxAmountCurrency]).toEqual([10000, 'MXN']);
     const u = await resolverUmbralesConPanel({ maxAmount: 5000 }, ctxOf(us), NO_FILE);
     expect([u.maxAmount, u.maxAmountCurrency]).toEqual([0, 'USD']);
   });

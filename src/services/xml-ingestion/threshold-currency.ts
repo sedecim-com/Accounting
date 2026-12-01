@@ -18,8 +18,10 @@ import { tipoParaConversion } from '../fx/rate-service.js';
 // classifier asks the person instead of deciding, and `missingRate` lets the
 // caller say why.
 //
-// An MXN threshold keeps comparing the figure the CFDI states, in any
-// currency, as it always did: a Mexican entity's answers do not move here.
+// MNE-001-1058: an MXN threshold too. A Mexican entity that keeps its books
+// in dollars meets a USD CFDI with its 20,000 MXN line in dollars, at the same
+// rate; it no longer compares 1,500 dollars with 20,000 as if both were MXN.
+// A CFDI in XXX states no currency, so there is nothing to convert it to.
 // ============================================================
 
 /** The converted threshold, and the rate it took when it took one. */
@@ -35,8 +37,7 @@ const NO_RATE = new Set(['FX_SIN_TIPO_DE_LA_FUENTE', 'FX_POLITICA_DESCONOCIDA'])
 
 /**
  * `threshold` in the currency of a document of `document.date`. One policy
- * read and one or two rate reads, and only when the currencies differ and the
- * threshold is not in MXN.
+ * read and one or two rate reads, and only when the currencies differ.
  */
 export async function thresholdInDocumentCurrency(
   ctx: { tenantId: string; entityId: string },
@@ -74,7 +75,7 @@ export async function thresholdsInDocumentCurrency(
   return Promise.all(
     thresholds.map(async (threshold): Promise<DocumentThreshold> => {
       // Zero is zero in any currency: no rate to read, nothing to report missing.
-      if (threshold.currency === 'MXN' || threshold.currency === document.currency || threshold.amount === 0) {
+      if (threshold.currency === document.currency || document.currency === 'XXX' || threshold.amount === 0) {
         return { amount: threshold.amount, rate: null };
       }
       const rate = await rateOf(threshold.currency);

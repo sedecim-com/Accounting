@@ -13,6 +13,7 @@ import '../tax-engine/register-all.js';
 import { getEmployeeYtd, getEmployeeSutaYtd } from '../tax-engine/ytd-service.js';
 import { calculateGarnishments } from '../usa/garnishments/garnishment-engine.js';
 import { socialSecurityWageBase } from '../usa/federal/fica-calculator.js';
+import { futaFigures, type UsFutaFigures } from '../usa/federal/futa-calculator.js';
 import {
   leerRegistroDelSubsidio,
   notaDelSubsidioEntregado,
@@ -117,6 +118,8 @@ export interface RunReadings {
   riskPremiums?: EmployerRiskPremiums;
   /** The Social Security wage base on the run's pay date (MNE-001-275). */
   ssWageBase?: number;
+  /** The FUTA wage base and net rate on the run's pay date (MNE-001-327). */
+  futa?: UsFutaFigures;
 }
 
 export interface CalculatedPaycheck {
@@ -580,9 +583,10 @@ export async function calculatePaycheck(
     employeeTaxes = employeeTaxes.plus(addl.tax_amount);
     apuntar(addl, 'EE');
 
-    // FUTA
+    // FUTA, on the figures of the pay date: one read per run (MNE-001-327).
+    run.futa ??= await futaFigures(toCalendarDate(period.pay_date));
     const futaCalc = taxRegistry.getRequired('US-FEDERAL', 'futa');
-    const futa = await futaCalc.calculate({ ...baseTaxInput, taxable_wages: taxableFuta, ytd_wages: ytd.futa_taxable_wages });
+    const futa = await futaCalc.calculate({ ...baseTaxInput, taxable_wages: taxableFuta, ytd_wages: ytd.futa_taxable_wages, futa: run.futa });
     breakdown.futa = futa.tax_amount;
     employerTaxes = employerTaxes.plus(futa.tax_amount);
     apuntar(futa, 'ER');

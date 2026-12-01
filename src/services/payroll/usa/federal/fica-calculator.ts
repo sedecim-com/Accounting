@@ -1,5 +1,5 @@
 import type { ITaxCalculator, TaxInput, TaxOutput } from '../../tax-engine/tax-engine.interface.js';
-import { getTaxParameters } from '../../tax-engine/tax-tables.js';
+import { getTaxParameters, paymentYear, payDateOrYearEnd } from '../../tax-engine/tax-tables.js';
 import { cappedTaxableWages } from '../../tax-engine/ytd-service.js';
 import { legalParameterAt, LegalParameterUnavailableError, notInForce } from '../../../jurisdiction/legal-parameters.js';
 import { toCalendarDate } from '../../../../utils/calendar-date.js';
@@ -30,7 +30,14 @@ export async function socialSecurityWageBase(onDate: string): Promise<number> {
 /** The cap applies to the wages PAID in a calendar year: the pay date, else the tax year's last day. */
 async function wageBaseOf(input: TaxInput): Promise<number> {
   if (input.ss_wage_base !== undefined) return input.ss_wage_base;
-  return socialSecurityWageBase(input.pay_date ? toCalendarDate(input.pay_date) : `${input.tax_year}-12-31`);
+  return socialSecurityWageBase(payDateOrYearEnd(input));
+}
+
+/** The rates of the tax_parameters row in force on the pay date (MNE-001-327); the tax year's without one. */
+function federalRates(input: TaxInput): Promise<Record<string, unknown>> {
+  return input.pay_date
+    ? getTaxParameters('US-FEDERAL', paymentYear(input), toCalendarDate(input.pay_date))
+    : getTaxParameters('US-FEDERAL', input.tax_year);
 }
 
 export class UsFicaSocialSecurityCalculator implements ITaxCalculator {
@@ -38,8 +45,8 @@ export class UsFicaSocialSecurityCalculator implements ITaxCalculator {
   taxType = 'fica_ss';
 
   async calculate(input: TaxInput): Promise<TaxOutput> {
-    const { taxable_wages, tax_year, ytd_wages = 0 } = input;
-    const params = await getTaxParameters('US-FEDERAL', tax_year);
+    const { taxable_wages, ytd_wages = 0 } = input;
+    const params = await federalRates(input);
     const wageBase = await wageBaseOf(input);
     const rate = parseFloat(String(params.ss_rate_employee || 0.062));
 
@@ -62,8 +69,8 @@ export class UsFicaMedicareCalculator implements ITaxCalculator {
   taxType = 'fica_medicare';
 
   async calculate(input: TaxInput): Promise<TaxOutput> {
-    const { taxable_wages, tax_year } = input;
-    const params = await getTaxParameters('US-FEDERAL', tax_year);
+    const { taxable_wages } = input;
+    const params = await federalRates(input);
     const rate = parseFloat(String(params.medicare_rate_employee || 0.0145));
     const tax = taxable_wages * rate;
 
@@ -83,8 +90,8 @@ export class UsAdditionalMedicareCalculator implements ITaxCalculator {
   taxType = 'additional_medicare';
 
   async calculate(input: TaxInput): Promise<TaxOutput> {
-    const { taxable_wages, tax_year, ytd_wages = 0, filing_status, w4_data } = input;
-    const params = await getTaxParameters('US-FEDERAL', tax_year);
+    const { taxable_wages, ytd_wages = 0, filing_status, w4_data } = input;
+    const params = await federalRates(input);
     const rate = parseFloat(String(params.additional_medicare_rate || 0.009));
     // Employer uses $200k threshold regardless of filing status (IRS rule)
     const threshold = parseFloat(String(params.additional_medicare_threshold_single || 200000));
@@ -119,8 +126,8 @@ export class UsFicaSocialSecurityEmployerCalculator implements ITaxCalculator {
   taxType = 'fica_ss_employer';
 
   async calculate(input: TaxInput): Promise<TaxOutput> {
-    const { taxable_wages, tax_year, ytd_wages = 0 } = input;
-    const params = await getTaxParameters('US-FEDERAL', tax_year);
+    const { taxable_wages, ytd_wages = 0 } = input;
+    const params = await federalRates(input);
     const wageBase = await wageBaseOf(input);
     const rate = parseFloat(String(params.ss_rate_employer || 0.062));
     const taxablePortion = cappedTaxableWages(ytd_wages, taxable_wages, wageBase);
@@ -139,8 +146,8 @@ export class UsFicaMedicareEmployerCalculator implements ITaxCalculator {
   taxType = 'fica_medicare_employer';
 
   async calculate(input: TaxInput): Promise<TaxOutput> {
-    const { taxable_wages, tax_year } = input;
-    const params = await getTaxParameters('US-FEDERAL', tax_year);
+    const { taxable_wages } = input;
+    const params = await federalRates(input);
     const rate = parseFloat(String(params.medicare_rate_employer || 0.0145));
     return {
       jurisdiction: this.jurisdiction,

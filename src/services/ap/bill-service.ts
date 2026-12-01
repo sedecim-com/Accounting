@@ -604,6 +604,8 @@ export async function approveBill(
             billNumber: approved.bill_number,
             amount: approved.total_amount,
             currency: approved.currency_code,
+            // MNE-001-1053: the rate the bill's entry is booked at, to measure the limit in MXN.
+            rate: approved.exchange_rate ?? null,
             onDate: toCalendarDate(approved.bill_date),
             source: 'bill_approve',
             billIds: [approved.id],

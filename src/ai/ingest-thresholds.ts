@@ -166,7 +166,8 @@ export async function resolverUmbralesConPanel(
     encendidoIgnorado,
     minConfidence: Math.min(1, Math.max(0, minConfidence)),
     maxAmount: Math.max(0, maxAmount),
-    ...(polMax.currency && polMax.currency !== 'MXN' ? { maxAmountCurrency: polMax.currency } : {}),
+    // MNE-001-1058: an MXN cap says so too, so books in USD do not measure a USD CFDI against it as MXN.
+    ...(polMax.currency ? { maxAmountCurrency: polMax.currency } : {}),
     fuentes: { autoPost: fuenteAuto, minConfidence: fuenteConf, maxAmount: fuenteMax },
   };
 }
