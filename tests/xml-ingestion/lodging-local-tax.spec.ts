@@ -30,7 +30,7 @@ const SEEDED = new Map(Object.entries(ROLE_MAP).map(([role, code]) => [role, { c
 const classify = (entityRfc: string, roleMap = SEEDED) =>
   classifyXml(XML, {
     entityId: 'e1', entityRfc, roleMap, satStatus: 'vigente', vendorExists: true, periodOpen: true,
-    // MNE-001-326: lodging (c_ClaveProdServ 9011…) is asked as a meal, whose question reads the seed's rate.
+    // Any figure of the law comes from the seed's rows, never a database. Since MNE-001-908 lodging (9011…) is not a meal.
     readLegalParameter: seedLawReader,
   });
 

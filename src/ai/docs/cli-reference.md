@@ -7269,7 +7269,7 @@ Commands:
   create|crear [options] <name>          Register a fixed asset with its class, dates, cost and accounts — writes no journal entry
   edit|editar [options] <asset>          Correct an asset that has no depreciation posted yet: cost, salvage, life, methods, dates and accounts, with an audit row — writes no journal entry
   retire|retirar [options] <asset>       Retire an asset that must not depreciate any more: the monthly run stops taking it; --undo brings it back — writes no journal entry
-  dispose|dar-de-baja [options] <asset>  Take an asset off the books with no proceeds (scrapped, donated, lost): leaves a draft in mnemosine review that cancels its cost and accumulated depreciation and books the rest as a loss
+  dispose|dar-de-baja [options] <asset>  Take an asset off the books, scrapped, donated, lost or sold: leaves a draft in mnemosine review that cancels its cost and accumulated depreciation and books the result, a loss with no proceeds, a gain or a loss on a sale
   restore|restaurar [options] <asset>    Undo an approved disposal: reverses its entry and gives the asset back the state it had, cost and accumulated depreciation included, in one step
   category|categoria                     Asset classes: useful life, LISR rate and the three default accounts
   help [command]                         display help for command
@@ -7407,7 +7407,7 @@ Options:
   -y, --yes                                skip the confirmation prompt
   -h, --help                               display help for command
 
-Months already posted stand: a retirement never changes or reverses them. To take it off the books, scrapped or lost, use `asset dispose`; a sale with its proceeds is not recorded yet.
+Months already posted stand: a retirement never changes or reverses them. To take it off the books, scrapped, lost or sold, use `asset dispose`.
 
 Examples:
   A truck out of service since the 20th; see the effect first, writing nothing:
@@ -7421,9 +7421,9 @@ Examples:
 ```
 Usage: mnemosine asset dispose|dar-de-baja [options] <asset>
 
-Take an asset off the books with no proceeds (scrapped, donated, lost): leaves a
-draft in mnemosine review that cancels its cost and accumulated depreciation and
-books the rest as a loss
+Take an asset off the books, scrapped, donated, lost or sold: leaves a draft in
+mnemosine review that cancels its cost and accumulated depreciation and books
+the result, a loss with no proceeds, a gain or a loss on a sale
 
 Arguments:
   asset                                    the asset: its number in the register, or its id
@@ -7439,17 +7439,21 @@ Options:
   -q, --quiet                              identifiers only, one per line, for piping
   --date <date>                            the day the asset left (YYYY-MM-DD): not after today, not before it was acquired; the draft is dated that day
   --reason <text>                          justification recorded in the audit trail (required)
+  --proceeds <amount>                      a sale: what was received for it, without VAT, at the cent; goes with --proceeds-account
+  --proceeds-account <code>                the account code the proceeds are charged to: the bank they were paid into, or a receivable other than the receivables control
   --dry-run                                compute and show the full effect; write nothing and call nothing external
   -y, --yes                                skip the confirmation prompt
   -h, --help                               display help for command
 
-Nothing is posted: the draft waits in mnemosine review, and when a person approves it the asset is disposed of and the monthly run stops taking it. Which months are depreciated first is the panel key asset_disposal_month_depreciation. `asset retire` only takes an asset out of use and keeps it on the books; a retired asset can still be disposed of here; an approved disposal is undone with `asset restore`. A sale with its proceeds is not recorded yet.
+Nothing is posted: the draft waits in mnemosine review, and when a person approves it the asset is disposed of and the monthly run stops taking it. Which months are depreciated first is the panel key asset_disposal_month_depreciation. `asset retire` only takes an asset out of use and keeps it on the books; a retired asset can still be disposed of here; an approved disposal is undone with `asset restore`, a sale included. A sale charges its proceeds, without VAT, to the account given, and books what they exceed or fall short of the book value as a gain (utilidad_venta_activo) or a loss (perdida_baja_activo). The VAT of the sale, its CFDI and its fiscal gain are not in this entry: record them on their own.
 
 Examples:
   A van written off after an accident; see the draft first, writing nothing:
     mnemosine asset dispose AF-2026-00007 --date 2026-07-20 --reason "Total loss in an accident; no insurance" --dry-run
   Then leave it for review:
     mnemosine asset dispose AF-2026-00007 --date 2026-07-20 --reason "Total loss in an accident; no insurance"
+  A van sold for 400,000.00 before VAT, paid into the bank account 1111:
+    mnemosine asset dispose AF-2026-00007 --date 2026-07-20 --proceeds 400000.00 --proceeds-account 1111 --reason "Sold to a dealer"
 ```
 
 ### `mnemosine asset restore` (alias: restaurar)

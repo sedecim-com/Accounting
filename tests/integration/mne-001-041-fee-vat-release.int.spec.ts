@@ -12,7 +12,7 @@ import {
   type LeerExtracto,
 } from '../../src/services/banking/bank-statement-service.js';
 import { leerExtracto } from '../../src/services/banking/parsers/index.js';
-import { createJournalEntry } from '../../src/services/accounting/posting.js';
+import { insertLegacyPostedEntry } from './helpers/legacy-entry.js';
 import { JournalEntryType } from '../../src/types/index.js';
 import {
   contabilizarComisiones,
@@ -152,19 +152,20 @@ describe('MNE-001-041 · bank fee post releases the fee VAT', () => {
        VALUES ($1, $2, '2026-03-15', -116.1234, 'COMISION SPEI', 'fee')`,
       [legacy, account]
     );
-    await createJournalEntry(
-      a.entityId,
-      new Date('2026-03-15T00:00:00'),
-      JournalEntryType.AUTO_RECONCILIATION,
-      'Bank fee 2026-03-15 - COMISION SPEI',
-      [
+    // Written as it was posted then: the engine refuses these lines now (MNE-001-862 part 2g).
+    await insertLegacyPostedEntry({
+      entityId: a.entityId,
+      date: '2026-03-15',
+      entryType: JournalEntryType.AUTO_RECONCILIATION,
+      description: 'Bank fee 2026-03-15 - COMISION SPEI',
+      lines: [
         { account_id: a.roles.comision_bancaria, debit_amount: '100.1064', credit_amount: null, description: 'fee' },
         { account_id: a.roles.iva_pendiente_acreditar, debit_amount: '16.0170', credit_amount: null, description: 'vat' },
         { account_id: a.roles.banco ?? Object.values(a.cuentas)[0], debit_amount: null, credit_amount: '116.1234', description: 'bank' },
       ],
-      a.userId,
-      { autoPost: true, sourceType: ORIGEN_COMISION, sourceId: legacy, reference: '2026-03-15' }
-    );
+      userId: a.userId,
+      sourceType: ORIGEN_COMISION, sourceId: legacy, reference: '2026-03-15',
+    });
     expect(await balance(a.roles.iva_pendiente_acreditar)).toBe('16.0170');
 
     const r = await contabilizarComisiones(a.entityId, account, {

@@ -151,6 +151,12 @@ import { getPolicy, type PolicyContext } from '../../policy/policy-service.js';
 // month paid as `nonCreditableVat`. `DIOT-IVA-NOT-CREDITABLE` names it: the
 // boxes of non-creditable IVA of the file are MNE-001-918's.
 //
+// MNE-001-908 · A restaurant meal split by LISR art. 28 fr. XX debits both the
+// non-deductible expense and 1135: only the deductible share of its IVA was
+// parked. Its payments credit what the ledger releases, capped by that share as
+// any bill's, and the rest of the month's share of its header IVA is named the
+// same way, as `nonCreditableVat`, instead of as a cap nobody explains.
+//
 // ============================================================
 
 /** Un documento y el tramo suyo que este mes declaró como pagado. */
@@ -172,7 +178,8 @@ export interface HechoPagado {
   ivaRetenido: string;
   /**
    * MNE-001-906 · The IVA of the month's share that is not creditable, in the
-   * functional currency: the bill's entry took it to the non-deductible expense.
+   * functional currency: the bill's entry took it to the non-deductible expense,
+   * whole or, for a split meal (MNE-001-908), but for the share it parked.
    * '0.0000' for every other bill. Never part of `ivaPagado`.
    */
   nonCreditableVat: string;
@@ -496,19 +503,20 @@ async function checksToFlag(
 
 /**
  * MNE-001-906 · The bills, among `billIds`, whose own entry debits the account
- * of the non-deductible role and no account of a received-IVA role, and whose
- * header carries IVA: the ledger did not credit it. One statement, bounded by
- * the entity and by the month's own bills.
+ * of the non-deductible role and whose header carries IVA: with no account of a
+ * received-IVA role (`whole`), the ledger credited none of it; with one
+ * (`part`, MNE-001-908), only what it parked. One statement, bounded by the
+ * entity and by the month's own bills.
  */
 async function vatNotCredited(
   client: pg.PoolClient,
   entityId: string,
   billIds: readonly string[]
-): Promise<Set<string>> {
-  if (billIds.length === 0) return new Set();
+): Promise<{ whole: Set<string>; part: Set<string> }> {
+  if (billIds.length === 0) return { whole: new Set(), part: new Set() };
   const vat = reclassRoles('received');
-  const { rows } = await client.query<{ id: string }>(
-    `SELECT b.id
+  const { rows } = await client.query<{ id: string; part: boolean }>(
+    `SELECT b.id, bool_or(ar.role = ANY($3::text[])) AS part
        FROM bills b
        JOIN journal_entries je ON je.id = b.journal_entry_id AND je.entity_id = b.entity_id
                               AND je.source_type = 'bill' AND je.source_id = b.id AND je.status = 'posted'
@@ -516,10 +524,13 @@ async function vatNotCredited(
        JOIN account_roles ar ON ar.account_id = jel.account_id AND ar.entity_id = b.entity_id AND ar.qualifier IS NULL
       WHERE b.entity_id = $1 AND b.id = ANY($2::uuid[]) AND b.tax_amount > 0
       GROUP BY b.id
-     HAVING bool_or(ar.role = 'gasto_no_deducible') AND NOT bool_or(ar.role = ANY($3::text[]))`,
+     HAVING bool_or(ar.role = 'gasto_no_deducible')`,
     [entityId, billIds, [vat.from, vat.to]]
   );
-  return new Set(rows.map((r) => r.id));
+  return {
+    whole: new Set(rows.filter((r) => !r.part).map((r) => r.id)),
+    part: new Set(rows.filter((r) => r.part).map((r) => r.id)),
+  };
 }
 
 interface FilaRenglon {
@@ -687,7 +698,7 @@ export async function hechosDelMes(
   const paidInMonth = await gastosPagadosEnElMes(client, entityId, rango, amend, withheldOnly);
   const checks = withheldOnly ? [] : await checksToFlag(client, entityId, rango);
   // MNE-001-906: the month's bills whose IVA the ledger did not credit.
-  const notCreditable = await vatNotCredited(
+  const { whole: notCreditable, part: partlyCreditable } = await vatNotCredited(
     client, entityId, [...new Set([...datedInMonth, ...paidInMonth, ...checks].map((g) => g.id))]
   );
 
@@ -881,7 +892,21 @@ export async function hechosDelMes(
         mensaje: { key: 'diot.finding.vat_not_creditable', params: { billNumber: g.bill_number, iva: q(sinTope) } },
       });
     }
-    if (!marked && sinTope.greaterThan(ivaPagado)) {
+    // MNE-001-908: the part of the month's share a split meal parked nothing for is not creditable either.
+    const notParked = partlyCreditable.has(g.id) ? Decimal.max(sinTope.minus(ivaPagado), 0) : null;
+    if (notParked && !notParked.isZero()) {
+      hallazgos.push({
+        codigo: 'DIOT-IVA-NOT-CREDITABLE',
+        severidad: 'aviso',
+        documentId: g.id,
+        documentNumber: g.bill_number,
+        mensaje: {
+          key: 'diot.finding.vat_partly_not_creditable',
+          params: { billNumber: g.bill_number, iva: q(notParked), credited: q(ivaPagado) },
+        },
+      });
+    }
+    if (!marked && !notParked && sinTope.greaterThan(ivaPagado)) {
       hallazgos.push({
         codigo: 'DIOT-TOPE-APARCADO',
         severidad: 'aviso',
@@ -898,7 +923,7 @@ export async function hechosDelMes(
     // MNE-001-754 · Under payment_month a bill kept only because the ledger
     // moved declares nothing: no zero row in the DIOT, no zero contribution.
     if (!new Decimal(hastaFin).equals(hastaInicio)) {
-      hechos.push(arma(g, 'payment', porcion, q(ivaPagado), marked ? q(sinTope) : undefined));
+      hechos.push(arma(g, 'payment', porcion, q(ivaPagado), marked ? q(sinTope) : notParked ? q(notParked) : undefined));
     }
 
     const undone = new Decimal(g.undone_from_before ?? '0');

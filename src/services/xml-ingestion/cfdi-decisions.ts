@@ -132,7 +132,7 @@ export type LawFigures = Partial<Record<LawFigureName, LawFigure>>;
  * The figure a question needs. Absent, the classifier did not read it, which is a
  * defect of the caller and not an answer: it throws instead of judging without it.
  */
-function lawFigure(law: LawFigures | undefined, name: LawFigureName): LawFigure {
+export function lawFigure(law: LawFigures | undefined, name: LawFigureName): LawFigure {
   const figure = law?.[name];
   if (!figure) throw new Error(`The legal parameter ${LAW_KEYS[name]} was not read for this CFDI: the decision cannot be judged without it.`);
   return figure;
@@ -150,12 +150,23 @@ const isRestaurantMeal = (f: CfdiFacts): boolean =>
     // Matches Spanish wording in real invoice descriptions — do not translate.
     /\b(restaurante|consumo de alimentos|comida)\b/i.test(f.conceptosDescripcion));
 
+/** The answer that splits the meal, of the meal question and of its panel key (MNE-001-908). */
+export const RESTAURANT_SPLIT = 'split_85';
+
+/**
+ * MNE-001-908 · The deductible share of an amount at the rate of LISR art. 28
+ * fr. XX, at the cent (half up). The rest is the non-deductible share, so the two
+ * add up to the amount exactly; the question and the entry take the same figure.
+ */
+export const restaurantShare = (amount: Decimal.Value, rate: string): Decimal =>
+  new Decimal(amount).times(rate).toDecimalPlaces(2);
+
 /**
  * Which figures a CFDI needs, given the decisions its case can ask and the answers
  * already given. The cash limit decides whether the cash question applies, so
- * every received cash CFDI reads it; the restaurant rate is only shown in the
- * question, so a meal the firm already answered reads nothing (MNE-001-908 adds the
- * split that will need it under `split_85`).
+ * every received cash CFDI reads it; the restaurant rate is shown in the question
+ * and splits the meal under `split_85` (MNE-001-908), so only a meal answered
+ * otherwise reads nothing.
  */
 export function lawFiguresNeeded(
   f: CfdiFacts,
@@ -166,7 +177,8 @@ export function lawFiguresNeeded(
   if (decisionIds.includes('efectivo_no_deducible') && f.direction === 'recibido' && f.pagadoEnEfectivo) {
     needed.push('cashLimit');
   }
-  if (decisionIds.includes('consumo_restaurante') && !('consumo_restaurante' in answers) && isRestaurantMeal(f)) {
+  const meal = answers.consumo_restaurante;
+  if (decisionIds.includes('consumo_restaurante') && (meal === undefined || meal === RESTAURANT_SPLIT) && isRestaurantMeal(f)) {
     needed.push('restaurantRate');
   }
   return needed;
@@ -174,8 +186,13 @@ export function lawFiguresNeeded(
 
 /** c_ClaveProdServ keys that usually indicate a fixed asset (SAT chapters). */
 const ACTIVO_FIJO_PREFIXES = ['4321', '5611', '5612', '2411', '2513', '4610', '3910'];
-/** Food/restaurant keys. */
-const RESTAURANTE_PREFIXES = ['9011', '9012', '5010'];
+/**
+ * Food/restaurant keys: the class 9010 of c_ClaveProdServ, places to eat and drink,
+ * banquets, cafeterias and take-away (SAT catalogue catCFDI_V_4_20261120.xls, read
+ * 2026-12-01). MNE-001-908: the list named 9011 (hotels), 9012 (travel agents) and
+ * 5010 (dried fruit), which the split of a meal would have cut to 8.5 %.
+ */
+const RESTAURANTE_PREFIXES = ['9010'];
 /** Fuel keys. */
 const COMBUSTIBLE_PREFIXES = ['1510'];
 
@@ -310,7 +327,7 @@ export const DECISIONS: DecisionPoint[] = [
     question: 'Restaurant meal: only a share of it is deductible (LISR art. 28 fr. XX). How should I record it?',
     context: (f, _t, law) => {
       const rate = lawFigure(law, 'restaurantRate');
-      const deductible = new Decimal(f.subtotal).times(rate.value).toDecimalPlaces(2);
+      const deductible = restaurantShare(f.subtotal, rate.value);
       return (
         `${f.emisorNombre} · ${money(f.subtotal, f.moneda)}\n` +
         `Deductible (${new Decimal(rate.value).times(100).toString()}%): ${money(deductible.toNumber(), f.moneda)} · ` +

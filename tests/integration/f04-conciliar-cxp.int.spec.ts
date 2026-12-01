@@ -13,6 +13,7 @@ import {
   createJournalEntry,
   reverseJournalEntry,
 } from '../../src/services/accounting/posting.js';
+import { insertLegacyPostedEntry } from './helpers/legacy-entry.js';
 import { JournalEntryType } from '../../src/types/index.js';
 import { approveBill } from '../../src/services/ap/bill-service.js';
 import { recordVendorPayment } from '../../src/services/payments/payment-service.js';
@@ -450,19 +451,16 @@ describe('el medio centavo, que decide un código de salida', () => {
     const e = await escenario('medio centavo');
     // Un crédito de medio centavo al control con `source_type` de CxP: ninguna
     // sonda lo reclama, así que es residuo puro… por debajo de la tolerancia.
-    await withTransaction(async (client) => {
-      await createJournalEntry(
-        e.f.entityId,
-        fechaEnPeriodo(),
-        JournalEntryType.STANDARD,
-        'medio centavo al control',
-        [
-          { account_id: e.cuentaCxp, debit_amount: null, credit_amount: '0.0050', description: 'x' },
-          { account_id: e.cuentaGasto, debit_amount: '0.0050', credit_amount: null, description: 'x' },
-        ],
-        e.f.userId,
-        { autoPost: true, client, sourceType: 'bill', sourceId: uuidv4() }
-      );
+    // Un asiento de antes de la regla del centavo, que el motor ya niega
+    // (MNE-001-862 parte 2g): se escribe como se posteó entonces.
+    await insertLegacyPostedEntry({
+      entityId: e.f.entityId, date: '2026-08-15', entryType: JournalEntryType.STANDARD,
+      description: 'medio centavo al control',
+      lines: [
+        { account_id: e.cuentaCxp, debit_amount: null, credit_amount: '0.0050', description: 'x' },
+        { account_id: e.cuentaGasto, debit_amount: '0.0050', credit_amount: null, description: 'x' },
+      ],
+      userId: e.f.userId, sourceType: 'bill', sourceId: uuidv4(),
     });
     const r = await apReconcile(e.f.entityId);
 

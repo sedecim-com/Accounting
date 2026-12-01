@@ -1908,6 +1908,13 @@
       "why": "4320 (account-roles-seed.ts:209 y ROLE_MAP :279), cuenta propia que R4 sacó de «otros ingresos» porque NIF B-15 exige identificar la fluctuación (el comentario está en account-roles-seed.ts:201-208). `fx` es la abreviatura que el árbol ya adoptó para el concepto (`src/services/fx`, `exchange_rates`), y `gain`/`loss` son los dos literales que el propio código usa para el signo del efecto cambiario."
     },
     {
+      "class": "account-role",
+      "where": "account_roles.role",
+      "es": "utilidad_venta_activo",
+      "en": "asset_disposal_gain",
+      "why": "4330 «Utilidad en Venta de Activo Fijo» (account-roles-seed.ts, MNE-001-879 part 3): what the sale of an asset brings above its book value, credited by the draft of `asset dispose --proceeds`. The mirror of `perdida_baja_activo` → `asset_disposal_loss`; Spanish-named like its siblings."
+    },
+    {
       "class": "as-const",
       "where": "src/ai/doctor-service.ts:IVA_ROLES",
       "es": "iva_acreditable",
