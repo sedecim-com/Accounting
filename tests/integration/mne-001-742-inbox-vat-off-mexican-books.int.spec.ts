@@ -4,6 +4,7 @@ import path from 'node:path';
 import { v4 as uuidv4 } from 'uuid';
 import { query, closeDatabase, enterTenant } from '../../src/database/connection.js';
 import { crearInquilino, type Fixture } from './helpers/tenant-fixture.js';
+import { apartarCatalogos } from './helpers/catalogos-globales.js';
 import { drainAttestations } from '../../src/services/accounting/posting.js';
 import { PreRegistrationService } from '../../src/services/xml-ingestion/pre-registration-service.js';
 import { resolvePolicy, seedPolicies } from '../../src/services/policy/policy-service.js';
@@ -22,6 +23,11 @@ import { recordVendorPayment } from '../../src/services/payments/payment-service
 // seeded off Mexican books: its neutral chart has 1136 for the tax of a
 // purchase and no role for a parked one.
 // ============================================================
+
+// MNE-001-325: an entity off Mexican books reads its capitalization line in
+// dollars (2,500 USD), so judging this peso bill takes the DOF's USD/MXN rate
+// of its day; without it the inbox asks. `exchange_rates` is global: set aside.
+apartarCatalogos('exchange_rates');
 
 const BILL = fs.readFileSync(path.join(__dirname, '..', 'fixtures', 'cfdi', 'factura-consultoria-2001.xml'), 'utf8');
 const VENDOR_RFC = 'SIN060101AB1';
@@ -106,6 +112,11 @@ beforeAll(async () => {
   moved = await books('MNE-001-742 moved off Mexican books');
   await declare(moved, 'US', 'us_gaap');
   born = await books('MNE-001-742 born off Mexican books', { pais: 'US', moneda: 'MXN' });
+  await query(
+    `INSERT INTO exchange_rates (id, from_currency, to_currency, rate, effective_date, source, rate_type, created_by)
+     VALUES ($1, 'USD', 'MXN', 17.5, '2026-08-20', 'dof', 'spot', $2) ON CONFLICT DO NOTHING`,
+    [uuidv4(), born.f.userId]
+  );
   // NOTE: the fixture gives a US entity an EIN; a CFDI names its receiver by RFC, and the inbox refuses one
   // the entity is not a party to.
   await query(`UPDATE legal_entities SET tax_id = 'XAXX010101000', tax_id_type = 'rfc' WHERE id = $1 AND tenant_id = $2`, [born.f.entityId, born.f.tenantId]);
