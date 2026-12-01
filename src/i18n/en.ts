@@ -1478,13 +1478,25 @@ export const EN = {
   'policy.capitalization_threshold_mxn.what':
     'Above that amount I stop and ask you case by case instead of deciding alone. Below it, I book it as an expense without interrupting you.',
   'policy.capitalization_threshold_mxn.if_skipped':
-    'I keep asking at $20,000, which may interrupt you more (or less) than you want.',
+    'I keep asking at 20,000 MXN, which may interrupt you more (or less) than you want.',
   'policy.capitalization_threshold_mxn.option.5000':
-    '$5,000 — conservative, capitalizes almost all equipment',
+    '5,000 MXN — conservative, capitalizes almost all equipment',
   'policy.capitalization_threshold_mxn.option.20000':
-    '$20,000 — common in Mexican SMEs',
+    '20,000 MXN — common in Mexican SMEs',
   'policy.capitalization_threshold_mxn.option.50000':
-    '$50,000 — only significant investments',
+    '50,000 MXN — only significant investments',
+  // ---- MNE-001-325 part 2a: the texts a United States entity reads for this key ----
+  'policy.capitalization_threshold_mxn.us.rationale':
+    'The de minimis safe harbor of Treas. Reg. 1.263(a)-1(f)(1)(ii)(D), raised by IRS Notice 2015-82 for taxable years beginning on or after 1 January 2016: a taxpayer without an applicable financial statement may expense up to 2,500 USD per invoice or item. The 5,000 USD line of (f)(1)(i)(D) needs an applicable financial statement, which I cannot see, so the lower line is the default.',
+  'policy.capitalization_threshold_mxn.us.why':
+    'When an equipment invoice arrives I must decide whether it is an expense or an asset that depreciates. Federal law lets you expense small purchases under an annual de minimis election: up to 2,500 USD per invoice, or 5,000 USD with an applicable financial statement. Where your line sits is your policy.',
+  'policy.capitalization_threshold_mxn.us.if_skipped':
+    'I keep asking at 2,500 USD, the line for a taxpayer without an applicable financial statement.',
+  'policy.capitalization_threshold_mxn.us.option.2500':
+    '2,500 USD — the de minimis line without an applicable financial statement',
+  'policy.capitalization_threshold_mxn.us.option.5000':
+    '5,000 USD — the de minimis line with an applicable financial statement',
+  // ---- end of MNE-001-325 part 2a ----
 
   'policy.restaurant_meal_treatment.question':
     'Restaurant meals (8.5% deductible): how are they recorded?',
@@ -8238,7 +8250,6 @@ export const EN = {
   'error.VALIDATION_ERROR.ptu.regime': 'The entity is in tax regime {regime}: the PTU base of LISR art. 9 is the general regime\'s (601). Nothing was written.',
   'error.VALIDATION_ERROR.ptu.no_adjustment_period': 'The year {year} has no open year-end adjustment period (13) to hold the draft. Nothing was written.',
   'error.VALIDATION_ERROR.ptu.roles_missing': 'No account is mapped to {roles} in this entity, so the PTU has nowhere to be booked. Add it with: npm run backfill:account-roles -- --aplicar, or map it with `mnemosine account role set`. Nothing was written.',
-  'error.VALIDATION_ERROR.ptu.rate_unavailable': 'The PTU percentage ({key}) is not in force on {date} ({gap}): it is seeded with the Comisión Nacional resolution\'s verified date, never assumed. Nothing was written.',
   'error.VALIDATION_ERROR.ptu.other_figures_draft': 'The PTU of {year} is already draft {entry}, with other figures. Void it (`mnemosine entry void {entry}`) and run this again. Nothing was written.',
   'error.VALIDATION_ERROR.ptu.other_figures_posted': 'The PTU of {year} is already posted as {entry}, with other figures. Reverse it (`mnemosine entry reverse {entry}`) and run this again. Nothing was written.',
   // ==== MNE-001-300 · annual income-tax close (issue #111) ====

@@ -51,7 +51,7 @@ export const E1_3: Criterio[] = [
       // Primero lo exacto: consumir una política es pasar su clave a un LECTOR.
       // Si nadie llama a un lector, ninguna clave se lee, y contarlas una por
       // una sólo puede producir falsos verdes.
-      const lectores = dondeAparece(/\bgetPolicy(Number)?\s*\(/, ['src'], true).filter(ajeno);
+      const lectores = dondeAparece(/\bgetPolicy(Number|Amount)?\s*\(/, ['src'], true).filter(ajeno);
       if (lectores.length === 0) {
         return falla(
           `ninguna de las ${claves.length} políticas se lee: nadie llama a getPolicy ` +
@@ -84,13 +84,13 @@ export const E1_3: Criterio[] = [
             const fuente = codigoDe(f);
             const decl = new RegExp(`const\\s+([A-Za-z0-9_$]+)\\s*=\\s*['\`"]${k}['\`"]`).exec(fuente);
             if (decl === null) return false;
-            return new RegExp(`getPolicy(Number)?\\s*\\([\\s\\S]{0,120}?\\b${decl[1]}\\b`).test(fuente);
+            return new RegExp(`getPolicy(Number|Amount)?\\s*\\([\\s\\S]{0,120}?\\b${decl[1]}\\b`).test(fuente);
           });
 
       const huerfanas = claves.filter(
         (k) =>
           dondeAparece(
-            new RegExp(`getPolicy(Number)?\\s*\\([\\s\\S]{0,120}?['\`"]${k}['\`"]`),
+            new RegExp(`getPolicy(Number|Amount)?\\s*\\([\\s\\S]{0,120}?['\`"]${k}['\`"]`),
             ['src'],
             true
           ).filter(ajeno).length === 0 && !leePorConstante(k)
@@ -615,7 +615,8 @@ export const E1_3: Criterio[] = [
         }
         const optionValues = [...chunk.matchAll(/(?<![A-Za-z])value: '([^']+)'/g)].map((v) => v[1]);
         if (optionValues.length === 0) problems.push(`${key} has no option values the criterion can read`);
-        for (const c of optionSegmentCollisions(optionValues)) problems.push(`${key}: options share a key (${c})`);
+        // A value a jurisdiction offers again (MNE-001-325) is the same value, not a collision.
+        for (const c of optionSegmentCollisions([...new Set(optionValues)])) problems.push(`${key}: options share a key (${c})`);
         for (const v of optionValues) {
           if (!values.has(`${key}\u0000${v}`)) problems.push(`${key}/${v} has no policy-value entry in the registry`);
         }

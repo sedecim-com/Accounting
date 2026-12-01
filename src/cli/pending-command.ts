@@ -342,6 +342,7 @@ export async function renderAll(
                 tenantId: ctx.tenantId,
                 currency: ctx.currency,
                 text: previewText(),
+                jurisdiction: p.asked_jurisdiction,
               }),
             ] as const
         )
@@ -452,7 +453,7 @@ export function registerPendingCommands(program: Command, deps: PendingCommandDe
           // listing gives — and the preview against this entity's own data,
           // which is the whole reason `previewFor` exists. Built from the
           // same `panelScope` the write below uses.
-          const preview = await previewFor(key, { ...panelScope(ctx), currency: ctx.currency, text: previewText() });
+          const preview = await previewFor(key, { ...panelScope(ctx), currency: ctx.currency, text: previewText(), jurisdiction: p.asked_jurisdiction });
           for (const l of renderExplanation(key, c, preview, '')) console.log(l);
           options.forEach((o, i) => {
             const head = `  ${i + 1}) `;

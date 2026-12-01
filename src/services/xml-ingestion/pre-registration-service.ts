@@ -9,7 +9,9 @@ import {
   planearAsiento, planContabilizable, singleExpenseRole, type OpcionesPlan, type PlanDeAsiento,
 } from './cfdi-posting-plan.js';
 import { answerablePending, answerWithoutEntry, documentAnswers, optionsText } from './decision-answers.js';
-import { getPolicy, getPolicyNumber } from '../policy/policy-service.js';
+import { getPolicy, getPolicyAmount, getPolicyNumber } from '../policy/policy-service.js';
+import { thresholdInDocumentCurrency } from './threshold-currency.js';
+import { toCalendarDate } from '../../utils/calendar-date.js';
 import { getPolicySpec } from '../policy/pending-catalog.js';
 import { keepsMexicanBooks } from '../jurisdiction/jurisdiction.js';
 import {
@@ -1020,8 +1022,8 @@ export class PreRegistrationService {
     if (!preReg.xml_document_id) return null;
 
     // MNE-001-906: the answers a person gave for this CFDI ride on the read of its XML, from its trail.
-    const doc = await query<{ xml_content: string; sat_validation_status: string | null; decisions: unknown }>(
-      `SELECT x.xml_content, x.sat_validation_status, cc.decisions
+    const doc = await query<{ xml_content: string; sat_validation_status: string | null; decisions: unknown; moneda: string }>(
+      `SELECT x.xml_content, x.sat_validation_status, cc.decisions, x.moneda
          FROM xml_documents x
          LEFT JOIN cfdi_classifications cc ON cc.entity_id = x.entity_id AND cc.cfdi_uuid = x.cfdi_uuid
         WHERE x.id = $1`,
@@ -1063,9 +1065,9 @@ export class PreRegistrationService {
     // service reads the same policy when a schedule is created
     // (prepaid-service.ts), so the question and its answer now agree.
     const [
-      umbralCap, polRestaurantes, polIeps, polInventarios, prepaidThreshold, unwithheldFees, withholdingMismatch,
+      capitalizationLine, polRestaurantes, polIeps, polInventarios, prepaidThreshold, unwithheldFees, withholdingMismatch,
     ] = await Promise.all([
-      getPolicyNumber(ctx, 'umbral_capitalizacion_mxn'),
+      getPolicyAmount(ctx, 'umbral_capitalizacion_mxn'),
       getPolicy(ctx, 'politica_restaurantes'),
       getPolicy(ctx, 'tratamiento_ieps'),
       getPolicy(ctx, 'lleva_inventarios'),
@@ -1075,6 +1077,12 @@ export class PreRegistrationService {
       // MNE-001-057: any other declared withholding that differs from the law's.
       getPolicy(ctx, 'withholding_mismatch'),
     ]);
+    // MNE-001-325: the threshold is in the entity's legal currency; a USD
+    // line meets an MXN CFDI at the rate of its day, or asks without one.
+    const capitalization = await thresholdInDocumentCurrency(ctx, capitalizationLine, {
+      currency: doc.rows[0].moneda,
+      date: toCalendarDate(preReg.document_date as Date | string),
+    });
     const answeredHere = documentAnswers(doc.rows[0].decisions);
     const answers: Record<string, string> = { ...answeredHere };
     if (polRestaurantes.defined) answers.consumo_restaurante = polRestaurantes.value;
@@ -1118,7 +1126,7 @@ export class PreRegistrationService {
       ...(fx ? { foreignRate: { rate: fx.rate, basis: fx.basis } } : {}),
       ...related,
       thresholds: {
-        capitalizationThreshold: umbralCap,
+        capitalizationThreshold: capitalization.amount,
         restaurantPolicy: polRestaurantes.value,
         iepsTreatment: polIeps.value,
         inventoryPolicy: polInventarios.value,
@@ -1127,6 +1135,17 @@ export class PreRegistrationService {
       },
     });
     plan.documentAnswers = answeredHere;
+    if (capitalization.missingRate) {
+      // Said where the person reads the question: the refusal carries the reason.
+      const why =
+        `umbral_capitalizacion_mxn is ${capitalizationLine.amount} ${capitalizationLine.currency} and the entity's exchange-rate source ` +
+        `has no ${capitalizationLine.currency}/${doc.rows[0].moneda} rate for this CFDI's date, so I ask instead of comparing: ` +
+        'load it with `mnemosine fx rate set`.';
+      plan.avisos.push(why);
+      if (plan.clasificacion.decisions.some((d) => d.id === 'gasto_vs_activo')) {
+        plan.clasificacion.reason = `${plan.clasificacion.reason} (${why})`;
+      }
+    }
     if (fechaContableHoy) {
       plan.fechaContableHoy = true;
       plan.avisos.push(

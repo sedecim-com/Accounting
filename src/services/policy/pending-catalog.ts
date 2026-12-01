@@ -98,6 +98,15 @@ export interface PolicySpec {
    * The jurisdiction is the entity's `jurisdictionOf(...).fiscal`.
    */
   jurisdictions?: Partial<Record<JurisdictionCode, PolicyKeyOverride>>;
+
+  /**
+   * 'legal_currency': the value is an amount in the legal currency of the
+   * entity's fiscal jurisdiction (`JURISDICTIONS[j].legalCurrency`), whatever
+   * the key's name says (MNE-001-325, docs/jurisdicciones.md §3.3). `getPolicy`
+   * returns that currency with the value; a reader that compares it with an
+   * amount in another currency converts one of the two first.
+   */
+  denomination?: 'legal_currency';
 }
 
 /**
@@ -120,6 +129,11 @@ export interface PolicyKeyOverride {
   whyAsking?: string;
   whatIDo?: string;
   ifSkipped?: string;
+  /**
+   * The options offered instead of the universal ones (MNE-001-325). Their
+   * labels live under `policy.<textKey>.<mx|us>.option.<value>`.
+   */
+  options?: PolicyOption[];
 }
 
 /** Whether a key exists for a jurisdiction. Without a jurisdiction (a tenant read) every key does. */
@@ -318,15 +332,18 @@ export const POLICY_CATALOG: PolicySpec[] = [
   {
     key: 'umbral_capitalizacion_mxn',
     textKey: 'capitalization_threshold_mxn',
+    // MNE-001-325: an amount in the entity's legal currency; `_mxn` is a
+    // persisted name and stays (docs/jurisdicciones.md §3.3).
+    denomination: 'legal_currency',
     category: 'contable',
     question: 'From what amount is an item capitalized as a fixed asset instead of expensed?',
     impact:
       'Determines when the system asks "expense or fixed asset" when loading a CFDI. A low threshold ' +
       'interrupts often; a high one capitalizes less than it should. Also affects future depreciation.',
     options: [
-      { value: '5000', label: '$5,000 — conservative, capitalizes almost all equipment' },
-      { value: '20000', label: '$20,000 — common in Mexican SMEs' },
-      { value: '50000', label: '$50,000 — only significant investments' },
+      { value: '5000', label: '5,000 MXN — conservative, capitalizes almost all equipment' },
+      { value: '20000', label: '20,000 MXN — common in Mexican SMEs' },
+      { value: '50000', label: '50,000 MXN — only significant investments' },
     ],
     defaultValue: '20000',
     defaultRationale: 'Most common threshold in Mexican practice. Not a legal rule: it is internal policy.',
@@ -335,8 +352,29 @@ export const POLICY_CATALOG: PolicySpec[] = [
     whatIDo:
       'Above that amount I stop and ask you case by case instead of deciding alone. Below it, I book it as an expense without interrupting you.',
     ifSkipped:
-      'I keep asking at $20,000, which may interrupt you more (or less) than you want.',
+      'I keep asking at 20,000 MXN, which may interrupt you more (or less) than you want.',
     priority: 10,
+    // MNE-001-325: the line federal law draws, in dollars. The two figures are
+    // quoted with their sources in src/ai/docs/mnemosine.md.
+    jurisdictions: {
+      US: {
+        defaultValue: '2500',
+        defaultRationale:
+          'The de minimis safe harbor of Treas. Reg. 1.263(a)-1(f)(1)(ii)(D), raised by IRS Notice 2015-82 ' +
+          'for taxable years beginning on or after 1 January 2016: a taxpayer without an applicable financial ' +
+          'statement may expense up to 2,500 USD per invoice or item. The 5,000 USD line of (f)(1)(i)(D) needs ' +
+          'an applicable financial statement, which I cannot see, so the lower line is the default.',
+        whyAsking:
+          'When an equipment invoice arrives I must decide whether it is an expense or an asset that depreciates. ' +
+          'Federal law lets you expense small purchases under an annual de minimis election: up to 2,500 USD per ' +
+          'invoice, or 5,000 USD with an applicable financial statement. Where your line sits is your policy.',
+        ifSkipped: 'I keep asking at 2,500 USD, the line for a taxpayer without an applicable financial statement.',
+        options: [
+          { value: '2500', label: '2,500 USD — the de minimis line without an applicable financial statement' },
+          { value: '5000', label: '5,000 USD — the de minimis line with an applicable financial statement' },
+        ],
+      },
+    },
   },
   {
     key: 'politica_restaurantes',
