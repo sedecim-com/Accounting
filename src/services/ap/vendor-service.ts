@@ -203,11 +203,21 @@ const BANK_SECRET_COLUMNS = [
  * path that does not exist yet.
  */
 export function redactBankSecrets(row: Record<string, unknown>): Record<string, unknown> {
-  const out = { ...row };
+  const out = withoutTin(row);
   const onFile = BANK_SECRET_COLUMNS.some((c) => out[c] !== null && out[c] !== undefined);
   for (const c of BANK_SECRET_COLUMNS) delete out[c];
   out.bank_details_on_file = onFile;
   return out;
+}
+
+/**
+ * MNE-001-991 · An individual's SSN or ITIN (`tin_encrypted`, migration 354)
+ * leaves no reader, not even the REST one that asks for the bank blobs:
+ * `tin_last4` is what is shown (#96).
+ */
+export function withoutTin(row: Record<string, unknown>): Record<string, unknown> {
+  const { tin_encrypted: _dropped, ...rest } = row;
+  return rest;
 }
 
 export interface VendorReadOptions {
@@ -262,7 +272,7 @@ export async function listVendors(
     params.push(filters.is1099);
   }
   if (filters.missingTaxId) {
-    where.push(`(tax_id IS NULL OR tax_id = '')`);
+    where.push(`(tax_id IS NULL OR tax_id = '') AND tin_encrypted IS NULL`);
   }
   const whereClause = `WHERE ${where.join(' AND ')}`;
 
@@ -281,7 +291,7 @@ export async function listVendors(
 
   const rows = result.rows as unknown as Record<string, unknown>[];
   return {
-    rows: filters.includeBankSecrets ? rows : rows.map(redactBankSecrets),
+    rows: rows.map(filters.includeBankSecrets ? withoutTin : redactBankSecrets),
     total,
   };
 }
@@ -302,7 +312,7 @@ export async function getVendorById(
   if (!fila) return null;
 
   const raw = fila as unknown as Record<string, unknown>;
-  const vendor = opts.includeBankSecrets ? { ...raw } : redactBankSecrets(raw);
+  const vendor = opts.includeBankSecrets ? withoutTin(raw) : redactBankSecrets(raw);
 
   if (opts.includeActivity) {
     vendor.activity = await vendorActivity(id, String(raw.entity_id));
@@ -589,7 +599,7 @@ export async function createVendor(
     return creado;
   });
 
-  return opts.includeBankSecrets ? row : redactBankSecrets(row);
+  return opts.includeBankSecrets ? withoutTin(row) : redactBankSecrets(row);
 }
 
 /**
@@ -668,7 +678,7 @@ export async function updateVendor(
     return updated.rows[0] as unknown as Record<string, unknown>;
   });
 
-  return opts.includeBankSecrets ? row : redactBankSecrets(row);
+  return opts.includeBankSecrets ? withoutTin(row) : redactBankSecrets(row);
 }
 
 /**
@@ -818,7 +828,8 @@ export async function setVendorTaxId(
 
     // Invariants 3 and 4: entity, tenant and the state read under the lock, in the statement itself.
     const updated = await client.query<Vendor>(
-      `UPDATE vendors SET tax_id = $4, tax_id_type = $5, updated_at = NOW()
+      // An SSN or ITIN on file (MNE-001-991) gives way to the new id: never left behind.
+      `UPDATE vendors SET tax_id = $4, tax_id_type = $5, tin_encrypted = NULL, tin_last4 = NULL, updated_at = NOW()
         WHERE id = $1 AND entity_id = $2
           AND entity_id IN (SELECT id FROM legal_entities WHERE tenant_id = $3)
           AND tax_id IS NOT DISTINCT FROM $6 AND tax_id_type IS NOT DISTINCT FROM $7

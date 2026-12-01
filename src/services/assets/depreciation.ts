@@ -3,7 +3,7 @@ import { v4 as uuidv4 } from 'uuid';
 import { query, withTransaction, currentTenant } from '../../database/connection.js';
 import { createJournalEntry, attestEntryAsync } from '../accounting/posting.js';
 import { getPolicy } from '../policy/policy-service.js';
-import { ValidationError } from '../../utils/errors.js';
+import { NotFoundError, ValidationError } from '../../utils/errors.js';
 import type { FixedAsset } from '../../types/index.js';
 import { DepreciationMethod, JournalEntryType } from '../../types/index.js';
 import {
@@ -133,6 +133,24 @@ export async function periodoDeLaEntidad(
   fiscalPeriodId: string
 ): Promise<PeriodoDeCorrida> {
   return periodoDeLaCorrida(entityId, fiscalPeriodId, 'depreciación');
+}
+
+/**
+ * MNE-001-989 · The month (1..12) the entity's tax year starts in, read from
+ * the fiscal year of the period run: a MACRS percentage belongs to a tax year
+ * (IRS Pub. 946, Table A-1), and a United States entity picks its own (IRC
+ * §441). One query per run, by primary key, scoped by entity in the SQL.
+ */
+export async function taxYearStartMonth(entityId: string, fiscalPeriodId: string): Promise<number> {
+  const r = await query<{ month: number }>(
+    `SELECT EXTRACT(MONTH FROM fy.start_date)::int AS month
+       FROM fiscal_periods fp
+       JOIN fiscal_years fy ON fy.id = fp.fiscal_year_id AND fy.entity_id = fp.entity_id
+      WHERE fp.id = $1 AND fp.entity_id = $2`,
+    [fiscalPeriodId, entityId]
+  );
+  if (r.rows.length !== 1) throw new NotFoundError('Fiscal period', fiscalPeriodId);
+  return r.rows[0].month;
 }
 
 /**
@@ -521,6 +539,7 @@ export async function runMonthlyDepreciation(
   const tenantId = await inquilinoDeLaEntidad(entityId);
   const criterios = await criteriosDeLaCorrida(tenantId, entityId);
   const tipoDeCalendario = TIPO_DE_CALENDARIO[criterios.base];
+  const taxYearStart = await taxYearStartMonth(entityId, periodo.id);
   const posted = await postedRows(entityId);
   const startedBases = await taxBasesStarted(entityId);
 
@@ -597,6 +616,7 @@ export async function runMonthlyDepreciation(
         depreciation_start_date: inicioServicio,
         method: metodo,
         macrs_class: asset.macrs_class ?? undefined,
+        tax_year_start_month: taxYearStart,
         convencion: criterios.convencion,
         annual_rate: taxRateForBasis(asset, criterios.base),
         investment_base: investmentBaseFor(criterios.base, startedBases.get(asset.id)),

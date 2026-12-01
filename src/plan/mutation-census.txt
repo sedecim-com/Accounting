@@ -184,6 +184,9 @@ mirror	memory	E1.1 single-jurisdiction-switch	src/services/jurisdiction/jurisdic
 mirror	memory	E1.1 fiscal-year-start-has-reader	src/services/accounting/fiscal-calendar-service.ts	the calendar stops reading the column: a US entity whose year starts in July gets January to December
 mirror	memory	E1.1 fiscal-year-start-has-reader	src/services/entity/entity-service.ts	the door accepts --fiscal-year-start 7 and writes January: the month is lost when the entity is born
 mirror	memory	E1.1 fiscal-year-start-has-reader	src/services/jurisdiction/jurisdiction.ts	Mexico stops fixing January: a Mexican entity starting in July is created against CFF art. 11
+mirror	memory	E1.1 us-fiscal-stratum-seeded	src/services/accounting/chart-seed.ts	a US entity is seeded neutral again: no account for its federal or state income tax
+mirror	memory	E1.1 us-fiscal-stratum-seeded	src/services/accounting/chart-seed.ts	the income tax is shown as an operating expense: no statement can show the result before tax
+mirror	memory	E1.1 us-fiscal-stratum-seeded	src/services/accounting/entity-accounting.ts	the door stops passing the jurisdiction: a US entity is born with IVA, ISR and a peso bank account
 mirror	memory	E1.1 jurisdiction-module-born-english	src/services/jurisdiction/jurisdiction.ts	el revert del renombrado: vuelve el nombre que la issue nombra, y con él los otros seis por el mismo camino
 mirror	memory	E1.1 jurisdiction-module-born-english	docs/language-baseline.json	el módulo entra a la línea base de un carril EXIGIDO: sigue en inglés y ya no es gratis renombrarlo
 mirror	memory	E1.1 iva-accounts-seeded-mexican-entities	src/services/xml-ingestion/account-roles-seed.ts	el IVA de una factura PPD se queda sin cuenta donde esperar al pago; el mutante renumera en vez de borrar porque borrar el renglón entero también movería otras anclas, y un espejo debe fallar por la razón que dice
@@ -992,6 +995,9 @@ anchor	src/plan/criteria/e1-1.ts	de: 'books: AccountingStandard;',
 anchor	src/plan/criteria/e1-1.ts	de: 'fiscalYearStartMonth(fiscal, entity.fiscal_year_start_month)',
 anchor	src/plan/criteria/e1-1.ts	de: 'minimumWageZone, fiscalYearStart, taxRegime, taxPostalCode,',
 anchor	src/plan/criteria/e1-1.ts	de: "fixedStart: Object.freeze({ month: 1, law: 'CFF art. 11' })",
+anchor	src/plan/criteria/e1-1.ts	de: "case 'US': return [...CATALOGO_UNIVERSAL, ...US_FISCAL_STRATUM, ...US_PURCHASE_TAX_UNTIL_988];",
+anchor	src/plan/criteria/e1-1.ts	de: "name: 'Income Tax Expense', type: 'expense', sub: 'other_expense', fs: 'tax'",
+anchor	src/plan/criteria/e1-1.ts	de: 'ensureBaseChart(client, entityId, createdBy, jurisdiction)',
 anchor	src/plan/criteria/e1-1.ts	de: 'export function keepsMexicanBooks(',
 anchor	src/plan/criteria/e1-1.ts	de: '"src/ai/agent-events.ts": 4',
 anchor	src/plan/criteria/e1-1.ts	de: "code: '1135', name: 'IVA Pendiente de Acreditar'",

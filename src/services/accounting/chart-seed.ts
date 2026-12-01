@@ -1,5 +1,6 @@
 import type pg from 'pg';
 import { v4 as uuidv4 } from 'uuid';
+import { fiscalStratumOf, type EntityWithJurisdiction } from '../jurisdiction/jurisdiction.js';
 
 /**
  * Catálogo de cuentas base para una entidad mexicana.
@@ -206,6 +207,7 @@ export const ESTRATO_FISCAL_MX: ChartAccountSpec[] = [
 
 /**
  * El mínimo fiscal de una entidad NO mexicana.
+ * MNE-001-329: nor of the United States, which gets US_FISCAL_STRATUM below.
  *
  * No es un plan de cuentas estadounidense: el plan de cierre declara el carril
  * de EE. UU. «deliberadamente somero», y un catálogo US GAAP completo es
@@ -233,6 +235,33 @@ export const ESTRATO_FISCAL_NEUTRO: ChartAccountSpec[] = [
 ];
 
 /**
+ * The fiscal stratum of an entity of the United States (MNE-001-329, J0.5).
+ *
+ * The bank and the sales tax payable of the neutral stratum, shared and not
+ * redeclared (one code, one name), plus the current income tax: one expense,
+ * in the `tax` category so a statement shows the result before and after tax
+ * (as 6410 does in Mexico), and a payable for the federal tax and another for
+ * the state ones, which MNE-001-334 credits at the close. Their roles come
+ * with that reader: the Mexican `isr_*` roles would let the LISR art. 9
+ * provision draft a Mexican tax for this entity. Descriptive names, in the
+ * statutory language of the US package (en-US), as the US payroll accounts;
+ * no published chart is followed and no figure of law is involved.
+ *
+ * No creditable purchase tax: MNE-001-988 makes the sales tax of a purchase
+ * part of its cost. Until that lands, `catalogoBasePara` still gives a US
+ * entity 1136, which develop's `postBillEntry` posts to.
+ */
+export const US_FISCAL_STRATUM: ChartAccountSpec[] = [
+    ...ESTRATO_FISCAL_NEUTRO.filter((c) => c.code !== '1136'),
+    { code: '2131', name: 'Federal Income Tax Payable', type: 'liability', sub: 'current_liability', fs: 'current_liabilities', balance: 'credit', parent: '2100' },
+    { code: '2132', name: 'State Income Tax Payable', type: 'liability', sub: 'current_liability', fs: 'current_liabilities', balance: 'credit', parent: '2100' },
+    { code: '6420', name: 'Income Tax Expense', type: 'expense', sub: 'other_expense', fs: 'tax', balance: 'debit', parent: '6000' },
+];
+
+/** Until MNE-001-988 (#1148): the account a US bill's tax still posts to. That task removes this line. */
+const US_PURCHASE_TAX_UNTIL_988 = ESTRATO_FISCAL_NEUTRO.filter((c) => c.code === '1136');
+
+/**
  * El catálogo mexicano completo, que es lo que este nombre significó siempre.
  * Se conserva porque hay código y pruebas que lo nombran, y porque una entidad
  * mexicana tiene que recibir EXACTAMENTE lo mismo que antes de partir la lista.
@@ -243,11 +272,17 @@ export const ESTRATO_FISCAL_NEUTRO: ChartAccountSpec[] = [
  */
 export const BASE_CHART_MX: ChartAccountSpec[] = [...CATALOGO_UNIVERSAL, ...ESTRATO_FISCAL_MX];
 
-/** El catálogo que le toca a una entidad según lleve o no libros mexicanos. */
-export function catalogoBasePara(esMexicana: boolean): ChartAccountSpec[] {
-  return esMexicana
-    ? BASE_CHART_MX
-    : [...CATALOGO_UNIVERSAL, ...ESTRATO_FISCAL_NEUTRO];
+/**
+ * The chart an entity gets, by its jurisdiction (`fiscalStratumOf`). Mexican
+ * books get the very same array as before; an entity that says nothing is
+ * Mexican, the house rule.
+ */
+export function catalogoBasePara(jurisdiction: EntityWithJurisdiction): ChartAccountSpec[] {
+  switch (fiscalStratumOf(jurisdiction)) {
+    case 'MX': return BASE_CHART_MX;
+    case 'US': return [...CATALOGO_UNIVERSAL, ...US_FISCAL_STRATUM, ...US_PURCHASE_TAX_UNTIL_988];
+    case 'neutral': return [...CATALOGO_UNIVERSAL, ...ESTRATO_FISCAL_NEUTRO];
+  }
 }
 
 /**
@@ -256,11 +291,11 @@ export function catalogoBasePara(esMexicana: boolean): ChartAccountSpec[] {
  * realmente creó. El arreglo está ordenado topológicamente (el padre siempre
  * precede al hijo), así que parent_id se resuelve leyendo lo ya insertado.
  *
- * `esMexicana` decide QUÉ catálogo se siembra, no si se siembra: una entidad
- * no mexicana recibe el mismo andamiaje de partida doble y, en lugar del
- * estrato fiscal mexicano, el neutro. Por omisión true, que es la regla de la
- * casa ante la duda (ver services/jurisdiction/jurisdiction.ts) y deja intacto a todo llamador que
- * no se entere de este parámetro.
+ * `jurisdiction` decides WHICH chart is seeded, not whether: every entity
+ * gets the same double-entry frame and, on top, the fiscal stratum of its
+ * jurisdiction (`catalogoBasePara`). Empty by default, which is Mexican by
+ * the house rule (services/jurisdiction/jurisdiction.ts), so a caller that
+ * does not know of this parameter is left as it was.
  *
  * No abre transacción propia: trabaja sobre el cliente que recibe.
  */
@@ -268,7 +303,7 @@ export async function ensureBaseChart(
   client: pg.PoolClient,
   entityId: string,
   createdBy: string,
-  esMexicana = true
+  jurisdiction: EntityWithJurisdiction = {}
 ): Promise<string[]> {
   const existentes = await client.query<{ code: string; id: string }>(
     'SELECT code, id FROM accounts WHERE entity_id = $1',
@@ -277,7 +312,7 @@ export async function ensureBaseChart(
   const porCodigo = new Map(existentes.rows.map((r) => [r.code, r.id]));
   const creadas: string[] = [];
 
-  for (const c of catalogoBasePara(esMexicana)) {
+  for (const c of catalogoBasePara(jurisdiction)) {
     if (porCodigo.has(c.code)) continue;
     const parentId = c.parent ? porCodigo.get(c.parent) ?? null : null;
     const id = uuidv4();

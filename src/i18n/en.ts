@@ -1251,6 +1251,17 @@ export const EN = {
   'help.asset.dispose.option.proceeds_account':
     'the account code the proceeds are charged to: the bank they were paid into, or a receivable other than the receivables control',
   // ---- end of MNE-001-879, part 3 ----
+  // ---- MNE-001-989 · MACRS by tax year, with the asset's class written (issue #124) ----
+  /** `classes` lists the classes of IRS Pub. 946 Table A-1, in order. Registration, `asset edit` and the monthly run. */
+  'error.VALIDATION_ERROR.asset.macrs_class_missing':
+    'MACRS depreciation needs the asset\'s recovery class, and none is written: name one of {classes} with --macrs-class (IRS Pub. 946, Table A-1). No class is assumed, and nothing was written for this asset.',
+  'error.VALIDATION_ERROR.asset.macrs_class_unknown':
+    '"{value}" is not a MACRS class of IRS Pub. 946, Table A-1. The classes are {classes}. Nothing was written.',
+  'error.VALIDATION_ERROR.asset.macrs_class_without_macrs':
+    '--macrs-class {value} was given, but neither depreciation method of the asset is macrs: a class only means something to MACRS. Give --method macrs or --tax-method macrs with it, or leave it out. Nothing was written.',
+  'help.asset.create.option.macrs_class':
+    'MACRS recovery class, required when either method is macrs: {classes} (IRS Pub. 946, Table A-1)',
+  // ---- end of MNE-001-989 ----
   // ---- MNE-001-1028, part 1 · asset dispose --cfdi-uuid: the sale of an asset takes its price and VAT from its CFDI, once (issue #1069) ----
   'error.VALIDATION_ERROR.asset.dispose_cfdi_with_proceeds':
     'The sale of {asset} takes its price from CFDI {cfdi}: give --cfdi-uuid or --proceeds, not both. Nothing was written.',
@@ -9423,6 +9434,20 @@ export const EN = {
   'ap.vendor.tax.set.posted':
     'This vendor has {bills, plural, one {# posted bill} other {# posted bills}} and {payments, plural, one {# posted payment} other {# posted payments}}: none was rewritten. What is generated from now on (the DIOT, the Anexo 24 vouchers file) reads the new tax id; a file already generated keeps the one it was generated with.',
   // ==== end of MNE-001-664 ====
+  // ==== MNE-001-991 · the Form W-9 of a vendor and an individual's TIN (issue #124) ====
+  'error.VALIDATION_ERROR.vendor.w9_tin_type_unknown':
+    'A Form W-9 gives an SSN, an ITIN or an EIN; "{value}" is none of them. Accepted: {types}. Nothing was written.',
+  'error.VALIDATION_ERROR.vendor.w9_tin_malformed':
+    'The {type} is not nine digits in the IRS format (XXX-XX-XXXX for an SSN or ITIN, XX-XXXXXXX for an EIN). The number is not repeated here. Nothing was written.',
+  'error.VALIDATION_ERROR.vendor.w9_classification_unknown':
+    '"{value}" is not a federal tax classification of Form W-9 line 3a. Accepted: {classes}. Nothing was written.',
+  'error.VALIDATION_ERROR.vendor.w9_exempt_payee_code':
+    'The exempt payee code of Form W-9 line 4 is a whole number from 1 to 13; {value} is not. Leave it empty when the payee entered none. Nothing was written.',
+  'error.VALIDATION_ERROR.vendor.w9_received_on':
+    'The date the W-9 was received must be a real date in YYYY-MM-DD, not after today ({today}); "{value}" is not. Nothing was written.',
+  'error.VALIDATION_ERROR.vendor.w9_entity_not_us':
+    'A Form W-9 is collected by a United States payer, and this entity is governed by {jurisdiction} law. Nothing was written.',
+  // ==== end of MNE-001-991 ====
   // ==== MNE-001-239 · help by key, payment, prepaid and tax-deposit (issue #314) ====
   //
   // The second payables task: the three families whole, roots included,

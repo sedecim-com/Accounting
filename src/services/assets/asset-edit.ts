@@ -8,6 +8,7 @@ import {
   accountsOfThisEntity,
   exigirFecha,
   inicioDeDepreciacion,
+  macrsClassOf,
   montosDelAlta,
   refuseUnitsOfProduction,
   startNotBeforeAcquisition,
@@ -42,6 +43,8 @@ export interface AssetChanges {
   useful_life_months?: number;
   book_depreciation_method?: DepreciationMethod;
   tax_depreciation_method?: DepreciationMethod;
+  /** MNE-001-989 · The MACRS class: required once either method is MACRS. */
+  macrs_class?: string;
   acquisition_date?: string;
   depreciation_start_date?: string;
   asset_account_id?: string;
@@ -51,7 +54,7 @@ export interface AssetChanges {
 
 const EDITABLE = [
   'acquisition_cost', 'salvage_value', 'useful_life_years', 'useful_life_months',
-  'depreciation_method', 'book_depreciation_method', 'tax_depreciation_method',
+  'depreciation_method', 'book_depreciation_method', 'tax_depreciation_method', 'macrs_class',
   'acquisition_date', 'depreciation_start_date',
   'asset_account_id', 'accumulated_depreciation_account_id', 'depreciation_expense_account_id',
 ] as const;
@@ -104,7 +107,7 @@ export async function editAsset(
     const locked = await client.query<AssetRow>(
       `SELECT id, asset_number, asset_name, status,
               acquisition_cost, salvage_value, useful_life_years, useful_life_months,
-              depreciation_method, book_depreciation_method, tax_depreciation_method,
+              depreciation_method, book_depreciation_method, tax_depreciation_method, macrs_class,
               acquisition_date::text, depreciation_start_date::text,
               asset_account_id, accumulated_depreciation_account_id, depreciation_expense_account_id
          FROM fixed_assets
@@ -162,6 +165,12 @@ export async function editAsset(
     refuseUnitsOfProduction(c.book_depreciation_method, c.tax_depreciation_method);
     const book = c.book_depreciation_method ?? current.book_depreciation_method;
     const tax = c.tax_depreciation_method ?? current.tax_depreciation_method;
+    const macrsClass = macrsClassOf(
+      book as DepreciationMethod | null,
+      tax as DepreciationMethod | null,
+      c.macrs_class,
+      current.macrs_class as string | null
+    );
     let governing = current.depreciation_method;
     if (c.book_depreciation_method !== undefined || c.tax_depreciation_method !== undefined) {
       const base = await getPolicy({ tenantId, entityId }, 'base_depreciacion', client);
@@ -197,6 +206,7 @@ export async function editAsset(
       depreciation_method: governing,
       book_depreciation_method: book,
       tax_depreciation_method: tax,
+      macrs_class: macrsClass,
       acquisition_date: acquired,
       depreciation_start_date: start,
       asset_account_id: c.asset_account_id ?? current.asset_account_id,
