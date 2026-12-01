@@ -130,6 +130,12 @@ export interface CfdiFacts {
    * against. Set by the classifier; absent, no rate to MXN is known.
    */
   totalInMxn?: { amount: string; rate: string; basis: string };
+  /**
+   * MNE-001-1058: the subtotal of a received CFDI in another currency, in the books'
+   * currency at the rate its door converts it at, which the panel's thresholds are
+   * measured against. Set by the classifier; absent, the subtotal is measured as stated.
+   */
+  subtotalInBooks?: { amount: string; currency: string; rate: string; basis: string };
 
   // Complements and relations
   complementos: string[];

@@ -130,7 +130,8 @@ describe('the auto-post cap (src/ai/ingest-thresholds.ts)', () => {
     const r = await resolverUmbralesConPanel({}, ctx, NO_FILE);
     expect(r.maxAmount).toBe(10000);
     expect(r.fuentes?.maxAmount).toBe('omision');
-    expect(r).not.toHaveProperty('maxAmountCurrency');
+    // MNE-001-1058: the cap says it is in pesos, so a CFDI in another currency is not measured as pesos.
+    expect(r.maxAmountCurrency).toBe('MXN');
   });
 
   it('a United States entity with no answer reads its jurisdiction’s 0: nothing posts without review', async () => {
@@ -165,6 +166,12 @@ describe('the auto-post cap (src/ai/ingest-thresholds.ts)', () => {
   it('a CFDI in the currency of a dollar cap is compared with it; an MXN cap compares any CFDI as before', () => {
     expect(gate('USD', 'USD', { maxAmountCurrency: 'USD' }).procede).toBe(true);
     expect(gate('MXN', 'MXN', {}).procede).toBe(true);
+  });
+
+  it('MNE-001-1058: books in USD, a USD CFDI of 1,200.00 against a 3,000 peso cap goes to review, not posted as if 1,200 were pesos', () => {
+    const v = gate('USD', 'USD', { maxAmountCurrency: 'MXN' });
+    expect(v).toMatchObject({ procede: false, integridad: false, motivo: 'the cap is in MXN and the CFDI in USD; manual review' });
+    expect(gate('MXN', 'MXN', { maxAmountCurrency: 'MXN' }).procede).toBe(true);
   });
 
   it('a CFDI in another currency than a dollar cap goes to review, and says why', () => {

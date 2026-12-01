@@ -47,11 +47,14 @@ let inbox: Fixture; // a US entity that keeps its books in pesos and receives CF
 
 const ctxOf = (f: Fixture) => ({ tenantId: f.tenantId, entityId: f.entityId });
 
-/** Publishes a USD/MXN rate of the DOF for a day, as `fx rate set` would. */
+/**
+ * A USD/MXN rate a person set by hand for a day, as `fx rate set --source manual`
+ * would: the source a US entity reads until the firm picks one (MNE-001-325 part 2c).
+ */
 const rate = (day: string, value: string) =>
   query(
     `INSERT INTO exchange_rates (id, from_currency, to_currency, rate, effective_date, source, rate_type, created_by)
-     VALUES ($1, 'USD', 'MXN', $2::numeric, $3::date, 'dof', 'spot', $4)`,
+     VALUES ($1, 'USD', 'MXN', $2::numeric, $3::date, 'manual', 'spot', $4)`,
     [uuidv4(), value, day, inbox.userId]
   );
 
@@ -210,7 +213,7 @@ describe('each entity reads the three amounts in its own legal currency', () => 
 describe('the auto-post cap', () => {
   it('Mexico keeps the code’s 10,000; the United States reads 0 USD: every invoice goes to review', async () => {
     const m = await resolverUmbralesConPanel({}, ctxOf(mx), NO_FILE);
-    expect([m.maxAmount, m.maxAmountCurrency]).toEqual([10000, undefined]);
+    expect([m.maxAmount, m.maxAmountCurrency]).toEqual([10000, 'MXN']);
     const u = await resolverUmbralesConPanel({ maxAmount: 5000 }, ctxOf(us), NO_FILE);
     expect([u.maxAmount, u.maxAmountCurrency]).toEqual([0, 'USD']);
   });

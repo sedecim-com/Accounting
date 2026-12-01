@@ -1572,15 +1572,24 @@ export async function postVendorApplicationEntry(
     for (const app of aplicaciones) {
       // MNE-001-491: no method test. What the bill still has parked decides:
       // a bill whose IVA went to the creditable account has a cap of zero.
+      const ivaTotal = split.get(app.invoiceId) ?? app.taxAmount;
       const bruto = await receivedReleaseAtSettlement(client, payment.entity_id, app.invoiceId, ivaToReclassify({
-        ivaTotal: split.get(app.invoiceId) ?? app.taxAmount,
+        ivaTotal,
         documentTotal: app.totalAmount,
         priorApplied: app.priorApplied,
         appliedNow: app.amount,
       }, RELEASE_DECIMALS));
       // MNE-001-862 part 2d: cents, and never more than the cents parked; a
       // fraction a bill parked before stays in 1135 for MNE-001-863.
-      const parked = atMinorUnit(await ivaStillParked(client, 'received', payment.entity_id, app.invoiceId), 'down').toFixed(4);
+      // MNE-001-1055: less the cumulative target of the earlier applications,
+      // as on a payment (`ivaReclassificationsFor`): what is left for this
+      // event's release and for the VAT of its written-off balance.
+      const before = ivaToReclassify({
+        ivaTotal, documentTotal: app.totalAmount, priorApplied: '0', appliedNow: app.priorApplied,
+      }, RELEASE_DECIMALS);
+      const parked = Decimal.max(
+        atMinorUnit(await ivaStillParked(client, 'received', payment.entity_id, app.invoiceId), 'down').minus(before), 0
+      ).toFixed(4);
       // A held cheque credits nothing here; the written-off share below still
       // leaves 1135, because it was never going to be paid.
       const liberable = payment.holdsIvaUntilCashed

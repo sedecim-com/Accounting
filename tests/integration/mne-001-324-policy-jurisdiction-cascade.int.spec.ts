@@ -122,12 +122,14 @@ describe('the SQL twin of jurisdictionOf(...).fiscal answers what the TypeScript
 describe('no resolved value moves for an existing entity, over every registered key', () => {
   // What the United States declares, in catalog order: the capitalization line
   // of the de minimis safe harbor (MNE-001-325), the three amounts with no
-  // official US figure, which ask a person (MNE-001-325 part 2b), and the
-  // destination of the result.
+  // official US figure, which ask a person (MNE-001-325 part 2b), the
+  // destination of the result, and the rate source, which the IRS leaves to
+  // the firm, so a person sets the rate (MNE-001-325 part 2c).
   const US_MOVES = [
     'umbral_capitalizacion_mxn: 20000 -> 2500',
     'umbral_anticipado_mxn: 5000 -> 0',
     `${KEY}: dos_pasos_hasta_asamblea -> directo_a_acumulados`,
+    'fuente_tipo_cambio: dof -> manual',
     'ingest_auto_post_max_monto: 10000 -> 0',
     'cotejo_monto_maximo_auto: 50000 -> preguntar',
   ];

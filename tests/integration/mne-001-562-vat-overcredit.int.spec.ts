@@ -4,8 +4,12 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { query, getClient, closeDatabase, enterTenant, withTenant, withTransaction } from '../../src/database/connection.js';
 import { crearInquilino, type Fixture } from './helpers/tenant-fixture.js';
-import { drainAttestations, reverseJournalEntry } from '../../src/services/accounting/posting.js';
-import { receivedVatStillParked } from '../../src/services/accounting/iva-cash-basis.js';
+import Decimal from 'decimal.js';
+import { createJournalEntry, drainAttestations, reverseJournalEntry } from '../../src/services/accounting/posting.js';
+import {
+  ivaStillParked, ivaToReclassify, receivedVatStillParked, RELEASE_DECIMALS,
+} from '../../src/services/accounting/iva-cash-basis.js';
+import { JournalEntryType } from '../../src/types/index.js';
 import { approveBill } from '../../src/services/ap/bill-service.js';
 import {
   recordVendorPayment, applyVendorPayment, unapplyVendorPayment, reverseVendorPayment,
@@ -94,6 +98,52 @@ async function oldBill(c: Ctx, xml: string, oldHeader: string | null = '252.80')
   return billId;
 }
 
+/**
+ * MNE-001-1055: the engine this census looks back on capped each payment's
+ * release by what the bill parked WITHOUT netting the earlier payments, so on
+ * the old header the second half released 126.40 again; today's nets them and
+ * releases 46.40. That history is replayed after each payment: what the old
+ * cap released less what today's did posts from the payment (DR 1130 / CR
+ * 1135, on its day) and joins the application's stored release, as the old
+ * engine left both. On a header that is the CFDI's VAT the two agree and
+ * nothing posts; a held cheque released nothing then either.
+ */
+async function asTheOldCapLeftIt(c: Ctx, paymentId: string): Promise<void> {
+  const { rows } = await query<{
+    id: string; bill_id: string; applied: string; stored: string; on_day: string; tax: string; total: string; prior: string; held: boolean;
+  }>(
+    `SELECT pa.id, pa.bill_id, pa.amount_applied::text AS applied, pa.iva_reclass_amount::text AS stored,
+            COALESCE(pa.applied_on, vp.payment_date)::text AS on_day, b.tax_amount::text AS tax, b.total_amount::text AS total,
+            (SELECT COALESCE(SUM(o.amount_applied), 0) FROM payment_applications o
+              WHERE o.bill_id = pa.bill_id AND o.unapplied_at IS NULL AND o.id <> pa.id)::text AS prior,
+            (vp.payment_method = 'check' AND vp.check_cleared_tx_id IS NULL) AS held
+       FROM payment_applications pa
+       JOIN vendor_payments vp ON vp.id = pa.payment_id AND vp.entity_id = $2
+       JOIN bills b ON b.id = pa.bill_id
+      WHERE pa.payment_id = $1 AND pa.unapplied_at IS NULL AND pa.iva_reclass_amount IS NOT NULL
+      ORDER BY pa.created_at DESC, pa.id DESC LIMIT 1`,
+    [paymentId, c.f.entityId]
+  );
+  const row = rows[0];
+  if (!row || row.held) return;
+  const tranche = ivaToReclassify(
+    { ivaTotal: row.tax, documentTotal: row.total, priorApplied: row.prior, appliedNow: row.applied }, RELEASE_DECIMALS
+  );
+  const parked = new Decimal(await withTransaction((client) => ivaStillParked(client, 'received', c.f.entityId, row.bill_id)));
+  const gap = Decimal.min(tranche, parked.toDecimalPlaces(2, Decimal.ROUND_DOWN)).minus(row.stored);
+  if (gap.lessThanOrEqualTo(0)) return;
+  await createJournalEntry(
+    c.f.entityId, new Date(`${row.on_day}T00:00:00`), JournalEntryType.STANDARD, 'Released by the cap before MNE-001-1055',
+    [
+      { account_id: c.f.cuentas['1130'], debit_amount: gap.toFixed(4), credit_amount: null, description: 'Old cap' },
+      { account_id: c.f.cuentas['1135'], debit_amount: null, credit_amount: gap.toFixed(4), description: 'Old cap' },
+    ],
+    c.f.userId,
+    { sourceType: 'vendor_application', sourceId: paymentId, autoPost: true }
+  );
+  await query(`UPDATE payment_applications SET iva_reclass_amount = iva_reclass_amount + $2 WHERE id = $1`, [row.id, gap.toFixed(4)]);
+}
+
 async function pay(c: Ctx, billId: string, amount: string, month: number, method = 'spei'): Promise<string> {
   const r = await recordVendorPayment(
     {
@@ -108,6 +158,7 @@ async function pay(c: Ctx, billId: string, amount: string, month: number, method
     },
     c.f.userId
   );
+  await asTheOldCapLeftIt(c, r.paymentId);
   return r.paymentId;
 }
 
@@ -313,6 +364,7 @@ describe('the census of the VAT released above the CFDI', () => {
     const onAccount = await pay(a, '', '1252.80', 3);
     for (const date of ['2026-04-10', '2026-05-10']) {
       await applyVendorPayment(a.f.entityId, onAccount, [{ documentId: billId, amountApplied: '626.40' }], a.f.userId, { date });
+      await asTheOldCapLeftIt(a, onAccount);
     }
 
     // Each half released 252.80 × 626.40 / 1,252.80 = 126.40 and owed 172.80 / 2 = 86.40: 40.00 over, where the ledger credited it.

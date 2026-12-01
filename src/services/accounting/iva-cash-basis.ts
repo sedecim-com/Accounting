@@ -987,7 +987,8 @@ export async function vatNotCredited(
  *
  * Received: where the IVA sits decides, not the method (MNE-001-491). A bill
  * that parked IVA in the pending account releases it in proportion, capped by
- * `ivaStillParked`; one whose IVA went to the creditable account has a cap of
+ * `ivaStillParked` less what the earlier payments released (MNE-001-1055);
+ * one whose IVA went to the creditable account has a cap of
  * zero and moves nothing, whether it says PUE or PPD. Issued: only PPD
  * invoices appear. Documents whose share rounds to zero are dropped so the
  * entry stays readable.
@@ -1076,6 +1077,9 @@ export async function ivaReclassificationsFor(
     // ve las liberaciones de pagos anteriores (su consulta no alcanza los
     // asientos de vendor_payment — ver el informe R4).
     let enFuncional: Decimal;
+    // MNE-001-1055: the cumulative target of the payments before this one, in
+    // the functional currency, which the cap below nets.
+    let before: Decimal;
     if (tasa) {
       const acumulado = (aplicado: Decimal): Decimal =>
         // MNE-001-862: the posting's own conversion, at the minor unit, so the
@@ -1091,19 +1095,37 @@ export async function ivaReclassificationsFor(
             tasa
           )
         );
-      enFuncional = acumulado(priorApplied.plus(appliedNow)).minus(acumulado(priorApplied));
+      before = acumulado(priorApplied);
+      enFuncional = acumulado(priorApplied.plus(appliedNow)).minus(before);
     } else {
       enFuncional = new Decimal(
         side === 'received' ? await receivedReleaseAtSettlement(client, entityId, row.document_id, amount) : amount
       );
+      before = new Decimal(ivaToReclassify({
+        ivaTotal: share ?? row.tax_amount,
+        documentTotal: row.total_amount,
+        priorApplied: '0',
+        appliedNow: priorApplied.toFixed(SCALE),
+      }, RELEASE_DECIMALS));
     }
     if (enFuncional.lessThanOrEqualTo(0)) continue;
 
     // Never release more than this document actually parked. A bill posted
     // before cash-basis IVA existed parked nothing, so its cap is zero and
     // the payment correctly moves no IVA at all.
-    const parked = await ivaStillParked(client, side, entityId, row.document_id);
-    const capped = Decimal.min(enFuncional, new Decimal(parked));
+    //
+    // MNE-001-1055: a bill's cap nets what the payments before this one
+    // released, read as their cumulative target, because `ivaStillParked`
+    // does not see their entries: the cap is on the cumulative, not on the
+    // tranche, as the DIOT facts cap it. Capping the tranche alone let a bill
+    // that parked less than its header (a draft approved within the panel's
+    // tolerance per figure) release on its second half what the first already
+    // took out of 1135. The target, not the stored releases: a
+    // release over the target written before (MNE-001-554) stays in sight for
+    // the correction of MNE-001-562 instead of being netted here.
+    const parked = new Decimal(await ivaStillParked(client, side, entityId, row.document_id));
+    const left = side === 'received' ? Decimal.max(parked.minus(before), 0) : parked;
+    const capped = Decimal.min(enFuncional, left);
     const releasable = inMinorUnit ? atMinorUnit(capped, 'down') : capped;
     if (releasable.lessThanOrEqualTo(0)) continue;
 

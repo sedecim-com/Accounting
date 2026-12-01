@@ -161,6 +161,20 @@ const cashAmountText = (f: CfdiFacts): string =>
       `(received_cfdi_exchange_rate = ${f.totalInMxn.basis})`
     : money(f.total, f.moneda);
 
+/**
+ * MNE-001-1058 · The subtotal the panel's thresholds are measured against: in the
+ * books' currency at the rate the door converts the CFDI at (`subtotalInBooks`), as
+ * the CFDI states it otherwise. The door passes the thresholds in that same currency.
+ */
+const thresholdSubtotal = (f: CfdiFacts): number => (f.subtotalInBooks ? Number(f.subtotalInBooks.amount) : f.subtotal);
+
+/** «1,500.00 USD = 27,750.00 MXN at 18.5 (received_cfdi_exchange_rate = document_rate)», or the CFDI's own subtotal. */
+const subtotalText = (f: CfdiFacts): string =>
+  f.subtotalInBooks
+    ? `${money(f.subtotal, f.moneda)} = ${money(Number(f.subtotalInBooks.amount), f.subtotalInBooks.currency)} ` +
+      `at ${f.subtotalInBooks.rate} (received_cfdi_exchange_rate = ${f.subtotalInBooks.basis})`
+    : money(f.subtotal, f.moneda);
+
 /** A received meal: by its product key or its description. */
 const isRestaurantMeal = (f: CfdiFacts): boolean =>
   f.direction === 'recibido' &&
@@ -222,7 +236,7 @@ export const DECISIONS: DecisionPoint[] = [
     severity: 'blocking',
     question: 'Is this disbursement capitalized as a fixed asset or recorded as a period expense?',
     context: (f) =>
-      `${f.emisorNombre} · ${money(f.subtotal, f.moneda)} · "${f.conceptosDescripcion.slice(0, 160)}"\n` +
+      `${f.emisorNombre} · ${subtotalText(f)} · "${f.conceptosDescripcion.slice(0, 160)}"\n` +
       `The amount exceeds the effective capitalization threshold ` +
       `or the product key suggests a fixed-asset good.\n` +
       `Note: capitalizing books the amount to the fixed-asset account. To depreciate it, ` +
@@ -249,7 +263,7 @@ export const DECISIONS: DecisionPoint[] = [
     applies: (f, t = DEFAULT_THRESHOLDS) =>
       f.direction === 'recibido' &&
       f.tipo === 'I' &&
-      (f.subtotal >= t.capitalizationThreshold ||
+      (thresholdSubtotal(f) >= t.capitalizationThreshold ||
         f.clavesProdServ.some((c) => ACTIVO_FIJO_PREFIXES.some((p) => c.startsWith(p)))),
     basis:
       'LISR arts. 31-38 (investments and depreciation). The threshold is company policy. ' +
@@ -261,10 +275,10 @@ export const DECISIONS: DecisionPoint[] = [
     severity: 'advisory',
     question: 'Does the expense cover several periods? Is it accrued, or recorded in full this month?',
     context: (f, t = DEFAULT_THRESHOLDS) =>
-      `${f.emisorNombre} · ${money(f.subtotal, f.moneda)} · "${f.conceptosDescripcion.slice(0, 160)}"\n` +
+      `${f.emisorNombre} · ${subtotalText(f)} · "${f.conceptosDescripcion.slice(0, 160)}"\n` +
       `The description suggests a service with annual or multi-year coverage (insurance, subscription, prepaid rent), ` +
       `and the amount reaches the effective deferral floor of ` +
-      `${money(t.prepaidThreshold ?? PREPAID_THRESHOLD_MXN)}.\n` +
+      `${money(t.prepaidThreshold ?? PREPAID_THRESHOLD_MXN, f.subtotalInBooks?.currency ?? f.moneda)}.\n` +
       `Note: deferring books the amount to the prepaid-expenses account (1160) and nothing takes it ` +
       `out of there on its own. To accrue it, register the schedule afterwards ` +
       `(mnemosine prepaid create --origin cfdi --source-entry <id> --start <date> --end <date>) and ` +
@@ -305,7 +319,7 @@ export const DECISIONS: DecisionPoint[] = [
     applies: (f, t = DEFAULT_THRESHOLDS) =>
       f.direction === 'recibido' &&
       f.tipo === 'I' &&
-      f.subtotal >= (t.prepaidThreshold ?? PREPAID_THRESHOLD_MXN) &&
+      thresholdSubtotal(f) >= (t.prepaidThreshold ?? PREPAID_THRESHOLD_MXN) &&
       // Matches Spanish wording in real invoice descriptions — do not translate.
       /\b(seguro|p[oó]liza|anual|suscripci[oó]n|licencia|mantenimiento anual|renta anticipada|prima)\b/i.test(
         f.conceptosDescripcion

@@ -1190,6 +1190,18 @@ export const ES: Record<keyof typeof EN, string> = {
     'Contable: la vida útil que le asignaste al activo (NIF C-6)',
   'policy.depreciation_basis.option.tasa_lisr':
     'Fiscal: la tasa de la LISR guardada en el activo, como máximo la de su clase, para que libros y deducción coincidan',
+  // ---- MNE-001-325 part 2c: the texts a United States entity reads for this key ----
+  'policy.depreciation_basis.us.question':
+    '¿Qué depreciación rige el gasto que se contabiliza: la vida útil contable o el método fiscal del activo (MACRS)?',
+  'policy.depreciation_basis.us.impact':
+    'Gobierna `depreciation run`. Con "vida_util_nif" el gasto mensual sigue la vida útil y el método contable que fijas en cada activo. Con "tasa_lisr" sigue el método fiscal guardado en el activo: un activo MACRS corre la tabla A-1 de la Pub. 946 del IRS por ejercicio fiscal, sobre todo su costo, con su clase escrita. Los valores conservan sus nombres guardados. Sólo se calcula y contabiliza UN calendario: el otro no se lleva en paralelo. Un activo que ya contabilizó renglones nunca cambia de base: si cambias esta respuesta, la corrida rechaza ese activo con la razón.',
+  'policy.depreciation_basis.us.rationale':
+    'Los estados financieros muestran la vida útil que estimas para cada activo; MACRS (Pub. 946 del IRS) es el calendario de la declaración, y los dos difieren. Contabilizar el calendario fiscal mantiene juntos libros y declaración, una simplificación legítima que hay que elegir, así que la vida contable es la omisión.',
+  'policy.depreciation_basis.us.option.vida_util_nif':
+    'Contable: la vida útil y el método contable que asignaste al activo',
+  'policy.depreciation_basis.us.option.tasa_lisr':
+    'Fiscal: el método fiscal del activo, MACRS por ejercicio con su clase escrita (Pub. 946 del IRS)',
+  // ---- end of MNE-001-325 part 2c ----
 
   'policy.first_month_convention.question':
     'Un activo comprado a mediados de mes: ¿se deprecia el mes completo o sólo los días que se tuvo?',
@@ -1207,6 +1219,18 @@ export const ES: Record<keyof typeof EN, string> = {
     'Mes completo desde el mes en que empezó a usarse (la LISR cuenta meses completos)',
   'policy.first_month_convention.option.proporcional_dias':
     'En proporción a los días que se tuvo en el primer y el último mes',
+  // ---- MNE-001-325 part 2c: the texts a United States entity reads for this key ----
+  'policy.first_month_convention.us.impact':
+    'Gobierna el primer y el último importe de cada activo con calendario contable. "mes_completo" carga el mes completo de la fecha de puesta en servicio; "proporcional_dias" carga sólo los días que se tuvo y pasa el resto al último mes. En la vida del activo el total es idéntico. Un activo MACRS no lee esta clave: la convención de medio año de la Pub. 946 del IRS es su propia regla del primer mes.',
+  'policy.first_month_convention.us.rationale':
+    'Ninguna regla de EE. UU. que pueda citar fija el primer mes de un calendario contable, y MACRS conserva su propia convención de medio año (Pub. 946 del IRS), que esta clave no cambia. El mes completo se reproduce sólo con el mes de puesta en servicio, sin el día exacto de compra, así que es la omisión.',
+  'policy.first_month_convention.us.if_skipped':
+    'Cargo el mes completo en los calendarios contables; un activo MACRS conserva su convención de medio año.',
+  'policy.first_month_convention.us.option.mes_completo':
+    'Mes completo desde el mes en que entró en servicio (MACRS conserva su convención de medio año)',
+  'policy.first_month_convention.us.option.proporcional_dias':
+    'En proporción a los días que se tuvo en el primer y el último mes (MACRS conserva su convención de medio año)',
+  // ---- end of MNE-001-325 part 2c ----
 
   'policy.depreciation_missing_at_close.question':
     'Cerrar un mes con activos cuya depreciación nunca se corrió: ¿avisar o rechazar?',
@@ -2319,6 +2343,18 @@ export const ES: Record<keyof typeof EN, string> = {
     'FIX de Banxico (el tipo de referencia, publicado como banco_mexico)',
   'policy.exchange_rate_source.option.manual':
     'Tipos que fijo a mano con `fx rate set`',
+  // ---- MNE-001-325 part 2c: the texts a United States entity reads for this key ----
+  'policy.exchange_rate_source.us.rationale':
+    'El IRS no nombra una sola fuente: pide usar el tipo vigente cuando se recibe, paga o devenga la partida y, si hay más de uno, el que refleje mejor el ingreso. Qué fuente es tu criterio, así que mientras no elijas una convierto sólo con los tipos que una persona fijó a mano, y me detengo cuando el día no tiene uno.',
+  'policy.exchange_rate_source.us.why':
+    'Varios publicadores imprimen un tipo distinto para el mismo día, y el IRS pide el que refleje mejor tu ingreso. Cuál usan tus libros es tu criterio, no algo que yo pueda consultar.',
+  'policy.exchange_rate_source.us.if_skipped':
+    'Uso sólo los tipos que una persona fijó a mano con `fx rate set --source manual`, y me detengo cuando el día no tiene uno.',
+  'policy.exchange_rate_source.us.option.manual':
+    'Tipos que una persona fija a mano con `fx rate set`, del banco o el publicador que uses',
+  'policy.exchange_rate_source.us.option.fed':
+    'Reserva Federal (guardado como fed), una fuente de gobierno que el IRS lista; se fija con `fx rate set --source fed`',
+  // ---- end of MNE-001-325 part 2c ----
 
   'policy.closing_exchange_rate_source.question':
     'Al cierre, ¿con qué tipo publicado se revalúan los saldos vivos en moneda extranjera?',
@@ -3162,6 +3198,15 @@ export const ES: Record<keyof typeof EN, string> = {
     '{bill}: pagado en efectivo el {date}, pero ninguna vigencia del límite de la LISR art. 27 fr. III cubre esa fecha, así que no se pudo juzgar. Siembra el parámetro legal y revísalo.',
   'cash_limit.finding.draft_proposed': 'Se dejó un borrador de reclasificación en la cola de revisión ({count}).',
   'cash_limit.finding.draft_failed': 'No se pudo proponer el borrador de reclasificación: {reason}.',
+
+  // ---- MNE-001-1053 · the LISR art. 27 fr. III cash limit measured in MXN outside the ingestion (issue #123) ----
+  'cash_limit.finding.at_approve_converted':
+    '{bill}: el CFDI declara pago en efectivo por {original} {currency}, {amount} MXN a {rate} (el tipo con que se contabiliza la factura), con fecha {date}, por encima del límite de {limit} de la LISR art. 27 fr. III: la deducción y el acreditamiento del IVA (LIVA art. 5 fr. I) están en riesgo si de verdad se pagó en efectivo. No se reclasificó nada.',
+  'cash_limit.finding.at_payment_converted':
+    '{bill}: {original} {currency} pagados en efectivo el {date}, {amount} MXN a {rate} (el tipo con que se contabiliza el pago), superan el límite de {limit} de la LISR art. 27 fr. III: la deducción y el acreditamiento del IVA (LIVA art. 5 fr. I) están en riesgo. No se reclasificó nada.',
+  'cash_limit.finding.no_peso_rate':
+    '{bill}: {amount} {currency} en efectivo con fecha {date}, pero no se conoce un tipo de cambio de {currency} a MXN para ese importe (los libros se llevan en {functional}), así que no se pudo medir contra el límite de la LISR art. 27 fr. III, que está en pesos. Revísalo.',
+  // ---- end of MNE-001-1053 ----
 
   'policy.time_zone.question':
     '¿En qué zona horaria cae el «hoy» de estos libros?',
@@ -5419,6 +5464,24 @@ export const ES: Record<keyof typeof EN, string> = {
   'diot.finding.vat_partly_not_creditable':
     'Gasto {billNumber}: {iva} de IVA pagado este mes no son acreditables. Su póliza partió el consumo por la LISR art. 28 fr. XX y sólo aparcó el IVA de la parte deducible (LIVA art. 5o. fr. I), así que el mes acredita {credited} por él, como el mayor; el resto fue al gasto no deducible. Las casillas de IVA no acreditable de la DIOT todavía no se llenan (tarea pendiente), así que el archivo no declara los {iva}.',
   // ==== end of MNE-001-908 ====
+  // ---- MNE-001-1054 · a split meal paid in parts before MNE-001-1031; see en.ts ----
+  'ap.split_meal_correction.draft_pending':
+    'Ya espera revisión una corrección del IVA que los consumos partidos acreditaron dos veces en esta entidad: el borrador {draft}. Apruébalo o recházalo en mnemosine review; un segundo corregiría dos veces los mismos pagos. No se escribió nada.',
+  'ap.split_meal_correction.nothing_left':
+    'No queda nada por corregir: el censo no nombra ningún consumo partido cuyos pagos hayan acreditado su IVA dos veces{hasPosted, select, yes { (la corrección vigente: {entries})} other {}}{named, plural, =0 {} one {; # consumo se nombra con la razón por la que aquí no se corrige} other {; # consumos se nombran con la razón por la que aquí no se corrigen}}. No se escribió nada.',
+  'ap.split_meal_correction.over_corrected':
+    'Las correcciones vigentes ({entries}) devolvieron {corrected} a la 1135 y el censo encuentra {excess} acreditado dos veces: se deshizo un pago después de ellas. Revérsalas (entry reverse) y vuelve a correr esto. No se escribió nada.',
+  'ap.split_meal_correction.month_unreadable':
+    'El mes "{value}" no es un mes: dalo como AAAA-MM (--month). No se escribió nada.',
+  'ap.split_meal_correction.month_before_excess':
+    'La corrección no puede fecharse en {month}: los pagos que corrige acreditaron IVA dos veces hasta {last}. Nombra {last} o un mes posterior. No se escribió nada.',
+  'ap.split_meal_correction.period_not_open':
+    'La corrección quedaría fechada el {date}, y ese día no está en un periodo abierto (periodo {period}, estado {status}). No se escribió nada: esto nunca escribe en un periodo cerrado ni reabre ninguno. Nombra otro mes, o abre antes el periodo.',
+  'ap.split_meal_correction.reason_required':
+    'Una corrección necesita su razón: di por qué se pide (--reason). No se escribió nada.',
+  'ap.split_meal_correction.entity_unknown':
+    'La entidad no existe en este inquilino. No se escribió nada.',
+  // ---- end of MNE-001-1054 ----
   // ---- MNE-001-894 · a received CFDI in a currency other than the entity's: held, or converted; see en.ts ----
   'error.CFDI_REQUIERE_DECISION.received_foreign_currency':
     'Este CFDI recibido viene en {currency} {stated, select, no {y no declara tipo de cambio (TipoCambio),} other {con tipo de cambio {rate}}} y los libros se llevan en {functional}. Contabilizar sus cifras tal cual registraría importes en {currency} como si fueran {functional}, así que no se contabilizó ni se escribió nada: espera en la bandeja. El despacho elige a qué tipo de cambio se registra un CFDI así con `mnemosine pending define received_cfdi_exchange_rate document_rate` (el TipoCambio del propio CFDI) o `published_rate` (el tipo de fuente_tipo_cambio para la fecha del CFDI); mientras la respuesta sea `hold`, la de omisión, ninguno se contabiliza.',
