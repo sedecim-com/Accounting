@@ -3376,6 +3376,58 @@ export const EN = {
   'pending.jurisdiction.scope':
     '  This is the tenant answer for {code}: every {code} entity without an answer of its own reads it.',
   // ---- end of MNE-001-324 part 2 ----
+  // ---- MNE-001-325: a key that does not apply, and pending explain ----
+  'pending.jurisdiction.not_applicable':
+    '"{key}" does not apply to the entities of {code}: it is not asked there. Nothing was written.',
+  'pending.explain.not_found':
+    'There is no policy with key "{key}". List them with: mnemosine pending --all',
+  'pending.explain.heading':
+    '{key} · {scope}',
+  'pending.explain.scope.entity':
+    'entity {entity}, fiscal jurisdiction {code}',
+  'pending.explain.scope.jurisdiction':
+    'the tenant answer for {code}',
+  'pending.explain.link.entity':
+    'Entity',
+  'pending.explain.link.tenant_jurisdiction':
+    'Tenant × {code}',
+  'pending.explain.link.tenant':
+    'Tenant, every jurisdiction',
+  'pending.explain.link.jurisdiction_default':
+    'Default of {code}',
+  'pending.explain.link.universal_default':
+    'Universal default',
+  'pending.explain.state.out_of_scope':
+    'not in this scope',
+  'pending.explain.state.absent':
+    'no row',
+  'pending.explain.state.pending':
+    'row pending, no answer',
+  'pending.explain.state.dismissed':
+    'row dismissed, no answer',
+  'pending.explain.state.resolved':
+    'answered: {value}',
+  'pending.explain.state.declared':
+    'declared: {value}',
+  'pending.explain.state.none':
+    'none declared',
+  'pending.explain.value':
+    'Value in use: {value} (link {n}).',
+  'pending.explain.why.entity':
+    'The firm answered this key for this entity, the most specific link.',
+  'pending.explain.why.tenant_jurisdiction':
+    'The firm answered this key for every {code} entity, and this scope has no row of its own in front of it.',
+  'pending.explain.why.tenant':
+    'The firm answered this key for the whole tenant, and no more specific link has a row in front of it.',
+  'pending.explain.why.jurisdiction_default':
+    'No answer of the firm governs this scope, and the catalog declares a default for {code}.',
+  'pending.explain.why.universal_default':
+    'No answer of the firm governs this scope, and {code} declares no default of its own: the universal default answers.',
+  'pending.explain.shadowed':
+    'The row of "{by}" comes first and holds no answer, so the answer of "{answer}" below it does not count. Define or reopen the key in that scope to change it.',
+  'pending.explain.not_applicable':
+    'This key does not apply to the entities of {code}: it is not seeded, listed or asked there, and a reader that still asks gets the value above.',
+  // ---- end of MNE-001-325 ----
   'policy_preview.threshold.intro':
     'Of your {count, plural, one {# received invoice} other {# received invoices}}:',
   'policy_preview.threshold.line':
@@ -9487,6 +9539,38 @@ export const EN = {
   'help.pending.reopen.option.jurisdiction':
     'Reopen the tenant answer of this fiscal jurisdiction (MX or US); --entity must be one of its entities',
   // ---- end of MNE-001-324 part 2 ----
+  // ---- MNE-001-325: pending --jurisdiction and pending explain ----
+  'help.pending.option.jurisdiction':
+    'List the tenant answers of this fiscal jurisdiction (MX or US), only the keys that apply there; --entity must be one of its entities',
+  'help.pending.explain.description':
+    'Explains where the value of a decision comes from: the five links, what each holds, and which one answers',
+  'help.pending.explain.argument.key': 'Decision key (see: mnemosine pending --all)',
+  'help.pending.explain.option.entity': 'Legal entity',
+  'help.pending.explain.option.jurisdiction':
+    'Explain the tenant answer of this fiscal jurisdiction (MX or US); --entity must be one of its entities',
+  'help.pending.define.footer':
+    'Examples:\n' +
+    '  Answer a key for one entity:\n' +
+    '    mnemosine pending define zona_horaria America/Mexico_City --entity "Acme SA"\n' +
+    '  Answer it for every United States entity of the tenant without an answer of its own:\n' +
+    '    mnemosine pending define destino_del_resultado_del_ejercicio directo_a_acumulados --jurisdiction US --entity "Delaware Inc"',
+  'help.pending.dismiss.footer':
+    'Examples:\n' +
+    '  A question that does not apply to one entity:\n' +
+    '    mnemosine pending dismiss lleva_inventarios --entity "Acme SA" --note "Services only"',
+  'help.pending.reopen.footer':
+    'Examples:\n' +
+    '  The policy changed: ask the key again for one entity:\n' +
+    '    mnemosine pending reopen zona_horaria --entity "Acme SA"',
+  'help.pending.explain.footer':
+    'Examples:\n' +
+    '  Where the value of a key comes from, for one entity:\n' +
+    '    mnemosine pending explain destino_del_resultado_del_ejercicio --entity "Delaware Inc"\n' +
+    '  The same key, for the tenant answer of the United States:\n' +
+    '    mnemosine pending explain destino_del_resultado_del_ejercicio --jurisdiction US --entity "Delaware Inc"\n' +
+    '  The five links as JSON, for a script:\n' +
+    '    mnemosine pending explain zona_horaria --json',
+  // ---- end of MNE-001-325 ----
   'help.skills.description': 'Firm skills: list, review staged changes, view content',
   'help.skills.list.description': 'Visible skills and how many staged changes await review',
   'help.skills.list.option.entity': 'Legal entity (id, RFC or name fragment)',

@@ -44,7 +44,7 @@ export interface RefColumnas {
 /** Catálogos del sistema y construcciones que no son tablas del esquema. */
 const IGNORAR = new Set([
   'select', 'lateral', 'unnest', 'generate_series', 'jsonb_array_elements',
-  'json_array_elements', 'jsonb_each', 'values', 'only', 'dual',
+  'json_array_elements', 'jsonb_each', 'jsonb_to_recordset', 'json_to_recordset', 'values', 'only', 'dual',
   'pg_class', 'pg_namespace', 'pg_attribute', 'pg_roles', 'pg_tables',
   'pg_policies', 'pg_constraint', 'pg_proc', 'pg_trigger', 'pg_indexes',
   'pg_stat_activity', 'pg_matviews', 'pg_settings', 'pg_type',
