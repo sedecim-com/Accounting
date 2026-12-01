@@ -63,6 +63,11 @@
       "src/ai/tools/question-tools.ts",
       "src/ai/memory-service.ts"
     ],
+    "us-tax.md": [
+      "src/services/assets/depreciation-math.ts",
+      "src/services/assets/asset-service.ts",
+      "src/services/policy/pending-catalog.ts"
+    ],
     "playbooks.md": [
       "src/ai/doctor-service.ts",
       "src/ai/onboarding-service.ts"
@@ -179,9 +184,11 @@
     "src/services/accruals/amortization-run.ts": "469fb339f91c0c2a6b7890c3931b762837a3c9ad",
     "src/services/accruals/prepaid-service.ts": "a9acd81ca1f1a85dd78fa62641745830dbd74cbd",
     "src/services/assets/depreciation.ts": "d66b46a694d076f0b77d1643647d1f65b4af39f4",
-    "src/services/assets/asset-service.ts": "e3fd71c843dc04a129f91767e795b54da0b11c10",
+    "src/services/assets/asset-service.ts": "b8db8b2bc12076b2a81487877507e077ec4887ae",
     "src/services/accounting/closing-conductor.ts": "9d11b30a00ddfdb02f805e8f1b1ad272ff9b8fe7",
     "src/services/payroll/common/gl-posting-service.ts": "1ed668061f7b7c8a5fc4de5aeea2f1e8bdb90dac",
-    "src/services/payroll/common/benefit-payment.ts": "655d8e81680ea06d9e8869efdf0741d3ff6781dc"
+    "src/services/payroll/common/benefit-payment.ts": "655d8e81680ea06d9e8869efdf0741d3ff6781dc",
+    "src/services/assets/depreciation-math.ts": "edebf07cd43cd047190f46a6a03b31706d304dbc",
+    "src/services/policy/pending-catalog.ts": "839c3948cdecc7fec6a92904a7d69a002afdbcac"
   }
 }

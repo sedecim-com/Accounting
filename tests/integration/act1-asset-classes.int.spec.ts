@@ -103,9 +103,10 @@ describe('a Mexican entity is born with its asset classes', () => {
     });
   });
 
-  it('a foreign entity gets none: those rates are not its law', async () => {
+  it('a United States entity gets none of these: those rates are not its law (its own: MNE-001-990)', async () => {
     const U = await crearInquilino('ACT-1 delaware', { pais: 'US' });
-    expect(await classesOf(U.entityId)).toEqual([]);
+    const c = await classesOf(U.entityId);
+    expect(c.filter((x) => x.max_tax_rate !== null || /LISR/.test(x.legal_basis))).toEqual([]);
   });
 });
 

@@ -272,7 +272,7 @@ export const POLICY_CATALOG: PolicySpec[] = [
     priority: 25,
     // MNE-001-325 part 2c: the same two answers, worded for a United States
     // entity, whose tax method is MACRS (IRS Pub. 946, quoted in
-    // src/ai/docs/mnemosine.md). The values are persisted names and stay.
+    // src/ai/docs/us-tax.md). The values are persisted names and stay.
     jurisdictions: {
       US: {
         question: 'Which depreciation drives the expense you post: the book useful life or the asset\'s tax method (MACRS)?',
@@ -398,7 +398,7 @@ export const POLICY_CATALOG: PolicySpec[] = [
       'I keep asking at 20,000 MXN, which may interrupt you more (or less) than you want.',
     priority: 10,
     // MNE-001-325: the line federal law draws, in dollars. The two figures are
-    // quoted with their sources in src/ai/docs/mnemosine.md.
+    // quoted with their sources in src/ai/docs/us-tax.md.
     jurisdictions: {
       US: {
         defaultValue: '2500',
@@ -2151,7 +2151,7 @@ export const POLICY_CATALOG: PolicySpec[] = [
     ifSkipped: 'I use the DOF rate.',
     priority: 55,
     // MNE-001-325 part 2c: the IRS names no single source (quoted in
-    // src/ai/docs/mnemosine.md), so until the firm picks one a United States
+    // src/ai/docs/us-tax.md), so until the firm picks one a United States
     // entity converts only with the rates a person set by hand (ADR-0006).
     jurisdictions: {
       US: {

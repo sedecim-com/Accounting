@@ -1262,6 +1262,12 @@ export const EN = {
   'help.asset.create.option.macrs_class':
     'MACRS recovery class, required when either method is macrs: {classes} (IRS Pub. 946, Table A-1)',
   // ---- end of MNE-001-989 ----
+  // ---- MNE-001-990 · a United States entity is born with its asset classes; the LISR seed refuses (issue #124) ----
+  /** `country` is the entity's declared country. `asset category seed` on an entity of neither Mexican books nor the United States. */
+  'error.VALIDATION_ERROR.asset.category_seed_no_law':
+    'This entity\'s country ({country}) has no asset classes here: only Mexican books (LISR arts. 34/35) and the United States (IRS Pub. 946, Table B-1) do, and a class of another country\'s law is not seeded. Nothing was written.',
+  'platform.entity.create.assets_macrs': '{count} asset class(es) with their MACRS class (IRS Pub. 946, Table B-1)',
+  // ---- end of MNE-001-990 ----
   // ---- MNE-001-1028, part 1 · asset dispose --cfdi-uuid: the sale of an asset takes its price and VAT from its CFDI, once (issue #1069) ----
   'error.VALIDATION_ERROR.asset.dispose_cfdi_with_proceeds':
     'The sale of {asset} takes its price from CFDI {cfdi}: give --cfdi-uuid or --proceeds, not both. Nothing was written.',
@@ -9760,7 +9766,7 @@ export const EN = {
   'help.asset.create.option.dry_run': 'run the real path and undo it: shows the asset that would be created',
   'help.asset.category.description': 'Asset classes: useful life, LISR rate and the three default accounts',
   'help.asset.category.seed.description':
-    'Create the missing Mexican asset classes, with their LISR art. 34/35 maximum rate',
+    'Create the missing asset classes of the entity\'s law: LISR art. 34/35 maximum rates for Mexican books, MACRS classes of IRS Pub. 946 Table B-1 for a United States entity',
   // ==== MNE-001-242 · help by key, approvals, memory, pending, skills, ingest and question (issue #314) ====
   //
   // The first agent task: the six families whole, English as shown (the roots
