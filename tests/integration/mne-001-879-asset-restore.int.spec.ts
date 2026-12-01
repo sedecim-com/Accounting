@@ -33,6 +33,14 @@ import type { AppError } from '../../src/utils/errors.js';
  *     1230 = 300,000.00 · 1290 = −150,000.00 (credit) · 6330 = 0.00
  *   June and July are owed: July's run posts 30,000.00 (1290 −180,000.00),
  *   June's another 30,000.00, and the card holds 210,000.00.
+ *
+ * AT THE CENT (MNE-001-862 part 2c, which this branch carries). A press of
+ * 10,000.00 at 3 months: the accumulated rounds half-up to the cent and the
+ * month is the difference, 3,333.33 · 3,333.34 · 3,333.33. January posted,
+ * disposed of on 2026-02-15: DR 1290 3,333.33 · DR 6330 6,666.67 ·
+ * CR 1230 10,000.00. Undone on 2026-03-10; February posts 3,333.34, and
+ * March, the last month, reads the ledger: 10,000.00 − 6,666.67 = 3,333.33.
+ * The life adds up to 10,000.00.
  */
 
 const REASON = 'Total loss in a road accident; no insurance';
@@ -46,7 +54,7 @@ let vanEntry = '';
 let trailer: { id: string; asset_number: string };
 let trailerEntry = '';
 
-async function register(name: string) {
+async function register(name: string, cost = '300000.00', months = 10) {
   const transport = await query<{ id: string }>(
     `SELECT id FROM asset_categories WHERE entity_id = $1 AND name = 'Equipo de Transporte'`,
     [f.entityId]
@@ -55,15 +63,15 @@ async function register(name: string) {
     f.entityId,
     {
       asset_name: name, category_id: transport.rows[0].id, acquisition_date: '2026-01-08',
-      acquisition_cost: '300000.00', useful_life_months: 10, contabilizacion: 'ya_contabilizado',
+      acquisition_cost: cost, useful_life_months: months, contabilizacion: 'ya_contabilizado',
     },
     f.userId
   );
 }
 
 /** Disposes of it on 2026-06-15 and a person approves the draft; returns the entry. */
-async function disposed(asset: { asset_number: string }): Promise<{ id: string; entry_number: string }> {
-  const d = await disposeAsset(f.entityId, asset.asset_number, '2026-06-15', REASON, f.userId);
+async function disposed(asset: { asset_number: string }, on = '2026-06-15'): Promise<{ id: string; entry_number: string }> {
+  const d = await disposeAsset(f.entityId, asset.asset_number, on, REASON, f.userId);
   const posted = await approveDraft(ctx, d.draft_id, reviewer);
   return (await query<{ id: string; entry_number: string }>(
     'SELECT id, entry_number FROM journal_entries WHERE id = $1 AND entity_id = $2',
@@ -179,6 +187,22 @@ describe('asset restore undoes an approved disposal', () => {
     // And it can be disposed of again, from what is posted now: January to July.
     const again = await disposeAsset(f.entityId, van.asset_number, '2026-08-05', REASON, f.userId);
     expect(again).toMatchObject({ accumulated: '210000.00', book_value: '90000.00' });
+  }, 120_000);
+
+  it('at the cent: the retaken run closes the life against the ledger, 3,333.34 in February and 3,333.33 in March', async () => {
+    const press = await register('Synthetic press', '10000.00', 3);
+    expect((await runMonth(1)).processed).toBe(1);
+    expect(await row(press.id, 1)).toEqual(['3333.3300']);
+    const draft = await disposeAsset(f.entityId, press.asset_number, '2026-02-15', REASON, f.userId);
+    expect(draft).toMatchObject({ cost: '10000.00', accumulated: '3333.33', book_value: '6666.67' });
+    const posted = await approveDraft(ctx, draft.draft_id, reviewer);
+    const r = await restoreDisposedAsset(f.entityId, press.asset_number, UNDO, f.userId, { date: '2026-03-10' });
+    expect(r).toMatchObject({ status: 'active', owed: ['Periodo 2/2026', 'Periodo 3/2026'] });
+    expect(await mirrors(posted.entryId)).toBe(1);
+    await runMonth(2);
+    await runMonth(3);
+    expect([await row(press.id, 2), await row(press.id, 3)]).toEqual([['3333.3400'], ['3333.3300']]);
+    expect((await card(press.id)).accumulated).toBe('10000.0000');
   }, 120_000);
 
   it('a closed month the run would take again is refused, named with its state; nothing is written', async () => {
