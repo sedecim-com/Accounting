@@ -649,6 +649,27 @@ export const ES: Record<keyof typeof EN, string> = {
   'payroll.sua.sheet.first_line':
     'Cédula de cotejo de las cuotas del IMSS y del INFONAVIT de {period}: las cuotas de los recibos aprobados del mes, cotejadas contra el pasivo patronal. NO es el archivo de importación del SUA: el SUA no lo importa.',
   // ---- end of MNE-001-929 ----
+  // ---- MNE-001-278 · the payroll CFDI's issuer and receiver from their own records; see en.ts ----
+  'error.VALIDATION_ERROR.payroll.cfdi_parties_missing':
+    'El recibo {id} no se timbró: su CFDI de nómina necesita datos que no están registrados, y en su lugar no se ' +
+    'escriben ceros ni datos de relleno. Falta: {missing}. No se envió nada al PAC ni se escribió nada.',
+  'payroll.cfdi.party.entity_tax_regime':
+    'el régimen fiscal de {entity} (el RegimenFiscal del emisor), que se fija con `mnemosine entity edit {entity} --tax-regime <clave>`',
+  'payroll.cfdi.party.entity_postal_code':
+    'el código postal fiscal de {entity} (el LugarExpedicion), que se fija con `mnemosine entity edit {entity} --tax-postal-code <cp>`',
+  'payroll.entity.imss_registration_missing':
+    'el registro patronal del IMSS de {entity}, que se fija con `mnemosine entity edit {entity} --imss-registration <número>`',
+  'payroll.cfdi.party.employee_postal_code':
+    'el código postal del domicilio fiscal del empleado {employee}, el de su constancia de situación fiscal (el ' +
+    'DomicilioFiscalReceptor), que se fija con `mnemosine employee edit {employee} --postal-code <cp>`',
+  'payroll.cfdi.party.employee_postal_code_invalid':
+    'el código postal del empleado {employee} es «{value}», que no son 5 dígitos (el DomicilioFiscalReceptor), ' +
+    'que se corrige con `mnemosine employee edit {employee} --postal-code <cp>`',
+  'error.VALIDATION_ERROR.entity.imss_registration_invalid':
+    'El registro patronal del IMSS «{value}» no son 11 letras y dígitos (se quitan los espacios y los guiones). No se escribió nada.',
+  'error.VALIDATION_ERROR.employee.postal_code_invalid':
+    'El código postal «{value}» no son 5 dígitos. No se escribió nada.',
+  // ---- end of MNE-001-278 ----
   // ---- MNE-001-726 · I9 by folder, part 3: the refusals of src/services/sat/diot; see en.ts ----
   'error.VALIDATION_ERROR.diot.entity_not_mexican':
     'La entidad {name} no es mexicana (país {country}). La DIOT es una obligación de la LIVA: no hay declaración informativa de operaciones con terceros que armar para una entidad que no causa IVA.',
@@ -848,7 +869,7 @@ export const ES: Record<keyof typeof EN, string> = {
     'Da de baja un activo sin recibir nada por él (desecho, donación, pérdida): deja en mnemosine review un borrador que cancela su costo y su depreciación acumulada y lleva el resto a pérdida',
   'help.asset.dispose.option.date': 'el día en que el activo salió (AAAA-MM-DD): no después de hoy, no antes de su adquisición; el borrador lleva esa fecha',
   'help.asset.dispose.footer':
-    'No se contabiliza nada: el borrador espera en mnemosine review, y cuando una persona lo aprueba el activo queda dado de baja y la corrida mensual deja de tomarlo. Qué meses se deprecian antes lo decide la clave del panel asset_disposal_month_depreciation. `asset retire` sólo saca un activo de uso y lo deja en los libros; un activo retirado se puede dar de baja aquí. La venta con su precio todavía no se registra.\n' +
+    'No se contabiliza nada: el borrador espera en mnemosine review, y cuando una persona lo aprueba el activo queda dado de baja y la corrida mensual deja de tomarlo. Qué meses se deprecian antes lo decide la clave del panel asset_disposal_month_depreciation. `asset retire` sólo saca un activo de uso y lo deja en los libros; un activo retirado se puede dar de baja aquí; una baja aprobada se deshace con `asset restore`. La venta con su precio todavía no se registra.\n' +
     '\nEjemplos:\n' +
     '  Una camioneta perdida en un accidente; ve primero el borrador, sin escribir nada:\n' +
     '    mnemosine asset dispose AF-2026-00007 --date 2026-07-20 --reason "Pérdida total en un accidente; sin seguro" --dry-run\n' +
@@ -867,8 +888,35 @@ export const ES: Record<keyof typeof EN, string> = {
   'policy.asset_disposal_month_depreciation.option.through_previous_month': 'Hasta el mes anterior a la baja, el espejo de un primer mes entero',
   'policy.asset_disposal_month_depreciation.option.through_disposal_month': 'Hasta el mes de la baja, contabilizado antes',
   'error.ASSET_DISPOSAL_NOT_REVERSIBLE':
-    'La póliza {entry} dio de baja el activo {asset}, y deshacer una baja todavía no está construido: reversarla o anularla devolvería el costo a los libros mientras el activo sigue dado de baja y la corrida mensual lo salta. No se escribió nada. Corrígela con una póliza propia y díselo al contador.',
+    'La póliza {entry} dio de baja el activo {asset}: reversarla o anularla sola devolvería el costo a los libros con el activo dado de baja y la corrida mensual saltándolo. Deshaz la baja con mnemosine asset restore {asset} --reason "...": reversa esta póliza y le devuelve al activo su estado en un solo paso. No se escribió nada.',
   // ---- end of MNE-001-879, part 1 ----
+  // ---- MNE-001-879, part 2 · asset restore: an approved disposal is undone, the entry and the asset together; see en.ts ----
+  'error.VALIDATION_ERROR.asset.restore_not_disposed':
+    '{asset} está en estado {status}: no hay una baja aprobada que siga en pie, así que no hay nada que deshacer. No se escribió nada.',
+  'error.VALIDATION_ERROR.asset.restore_date':
+    'La baja de {asset} no se puede deshacer el {date}: la reversa se fecha entre la baja, el {disposed}, y hoy, {today}, en la zona horaria de la entidad. No se escribió nada.',
+  'error.VALIDATION_ERROR.asset.restore_period_closed':
+    'La baja de {asset} no se puede deshacer: {periods} está cerrado, y ahí se contabiliza la reversa o la corrida mensual tendría que volver a depreciar el activo. Reábrelo primero, o fecha el deshacer en un mes abierto. No se escribió nada.',
+  'assets.asset.restore.question':
+    '¿Deshacer la baja de {asset} en {entity}? La póliza {entry} se reversa el {date} y el activo vuelve al estado {status}.',
+  'assets.asset.restore.done':
+    'Se deshizo la baja de {asset}: la póliza {entry} queda reversada por {reversal} el {date}, su costo y su depreciación acumulada vuelven a los libros, y vuelve a estar en estado {status}.',
+  'assets.asset.restore.owed':
+    '{count, plural, one {# mes de su vida no tiene} other {# meses de su vida no tienen}} depreciación desde la baja: {months}. La corrida mensual {count, plural, one {lo} other {los}} vuelve a tomar: corre cada uno (mnemosine depreciation post --period <mes>).',
+  'assets.asset.restore.key_unneeded':
+    '--idempotency-key no hacía falta: un activo cuya baja se deshizo ya no está dado de baja, así que un reintento se rechaza y no escribe nada.',
+  'help.asset.restore.description':
+    'Deshace una baja aprobada: reversa su póliza y le devuelve al activo el estado que tenía, con su costo y su depreciación acumulada, en un solo paso',
+  'help.asset.restore.option.date':
+    'el día de la reversa (AAAA-MM-DD): no antes de la baja, no después de hoy; hoy si se omite',
+  'help.asset.restore.footer':
+    'La póliza de una baja aprobada no se reversa sola (entry reverse la rechaza): aquí el activo vuelve al estado que tenía antes de la baja y la póliza se reversa, juntos. Se nombran los meses de su vida desde la baja que no tienen depreciación; la corrida mensual los vuelve a tomar. Un mes cerrado entre ellos, o el de la reversa, se rechaza y se nombra.\n' +
+    '\nEjemplos:\n' +
+    '  Ve primero la reversa, sin escribir nada:\n' +
+    '    mnemosine asset restore AF-2026-00007 --date 2026-07-10 --reason "La aseguradora pagó la reparación" --dry-run\n' +
+    '  Luego deshazla:\n' +
+    '    mnemosine asset restore AF-2026-00007 --date 2026-07-10 --reason "La aseguradora pagó la reparación"',
+  // ---- end of MNE-001-879, part 2 ----
   // ---- MNE-001-417 · la puerta a mano de un CFDI emitido; see en.ts ----
   'error.ISSUED_CFDI_NOT_SUPPORTED':
     'El CFDI {uuid} no se contabiliza en CxC{reason, select, applies_advance {} other { a mano}}: {reason, select, received {la entidad lo recibió; contabilízalo con: mnemosine bill inbox run {detail}} document_type {es un {detail}, no una factura de venta} currency {está en {detail}, y este camino no convierte monedas} advance {es un anticipo de cliente, un pasivo y no una venta} applies_advance {aplica un anticipo (TipoRelacion 07)} other {su caso es {detail}, no una venta PUE o PPD}}. No se posteó nada.',
@@ -5131,6 +5179,10 @@ export const ES: Record<keyof typeof EN, string> = {
   'error.CFDI_REQUIERE_DECISION.received_applies_advance':
     'El CFDI recibido {uuid} aplica un anticipo (TipoRelacion 07) del CFDI {advances}: contabilizarlo entero registraría otra vez lo que el anticipo ya pagó, y dejaría el anticipo sin aplicar. No se contabilizó ni se escribió nada: espera en la bandeja. La aplicación de un anticipo a proveedor todavía no se construye (tarea pendiente): mientras tanto, este CFDI espera aquí.',
   // ---- end of MNE-001-999 ----
+  // ---- MNE-001-1027 · a received invoice that a later one substitutes (TipoRelacion 04) is held while unposted; see en.ts ----
+  'error.CFDI_REQUIERE_DECISION.received_substituted_by':
+    'El CFDI recibido {uuid} fue sustituido (TipoRelacion 04) por el CFDI {substitute}, del mismo proveedor: la compra es la del CFDI que lo sustituye, y contabilizar también éste la registraría dos veces. No se contabilizó ni se escribió nada: espera en la bandeja. Un CFDI sustituido queda cancelado ante el SAT; recházalo con `mnemosine bill inbox run {id} --action reject --reason <texto>`. Si el que no debe quedarse es el que lo sustituye, recházalo a él y corre este CFDI de nuevo.',
+  // ---- end of MNE-001-1027 ----
 
   // ==== I8.9 · CLI leaves by key, family ledger (issue #271) ====
   // MNE-001-229: batch.
@@ -7256,7 +7308,8 @@ export const ES: Record<keyof typeof EN, string> = {
   'help.ledger.balance.show.option.dim':
     'desglose por dimensión (no disponible: la familia dimension todavía no existe)',
   // ==== MNE-001-241 · help by key, employee, garnishment, isn and payroll (issue #314) ====
-  'help.employee.description': 'El padrón de nómina: dar de alta a un empleado, ver un expediente, listar el padrón',
+  'help.employee.description':
+    'El padrón de nómina: dar de alta a un empleado, ver un expediente, listar el padrón, corregir un código postal',
   'help.employee.create.description':
     'Da de alta a un empleado desde un archivo JSON, con sus identificadores fiscales',
   'help.employee.create.option.file': 'objeto JSON con el expediente del empleado (obligatorio)',
@@ -7335,6 +7388,19 @@ export const ES: Record<keyof typeof EN, string> = {
   'help.payroll.accrue.description':
     'Registra el devengo mensual de prestaciones -- aguinaldo, vacaciones y prima vacacional, un asiento de ajuste, irreversible',
   'help.payroll.accrue.option.period': 'periodo a devengar: 2026-03, o cualquier parte inequívoca de su nombre',
+  // ---- MNE-001-278 · the writers of the payroll CFDI's party data; see en.ts ----
+  'help.employee.edit.description': 'Corrige el código postal fiscal de un empleado, el domicilio del receptor en su CFDI de nómina',
+  'help.employee.edit.argument.employee': 'número de empleado o id',
+  'help.employee.edit.option.postal_code': 'código postal del domicilio fiscal, el de la constancia de situación fiscal (5 dígitos, obligatorio)',
+  'help.employee.edit.option.reason': 'justificación que queda en el rastro de auditoría',
+  'help.employee.edit.footer':
+    'Ejemplos:\n' +
+    '  El código postal de la constancia de situación fiscal del empleado:\n' +
+    '    mnemosine employee edit E-0042 --postal-code 76028 --reason "Constancia de situación fiscal de noviembre"',
+  'help.entity.edit.option.imss_registration': 'registro patronal del IMSS, 11 caracteres; lo declara el CFDI de nómina',
+  'payroll.employee.edit.postal_code_missing': 'Falta --postal-code: es el único dato que este comando fija.',
+  'platform.entity.edit.imss_registration_updated': 'Registro patronal del IMSS de {name}: {registration}',
+  // ---- end of MNE-001-278 ----
   // ==== MNE-001-231 · help by key, bank account, statement and transaction (issue #314) ====
   'help.bank.description': 'Cuentas bancarias y estados de cuenta: los datos maestros y los estados importados',
   'help.bank.account.description':
@@ -8625,7 +8691,7 @@ export const ES: Record<keyof typeof EN, string> = {
   'help.entity.create.option.tax_postal_code': 'código postal del domicilio fiscal (5 dígitos)',
   'help.entity.create.option.json': 'salida en JSON',
   'help.entity.edit.description':
-    'Fija el régimen fiscal, el código postal fiscal o la zona de salario mínimo de una entidad',
+    'Fija el régimen fiscal, el código postal fiscal, el registro patronal del IMSS o la zona de salario mínimo de una entidad',
   'help.entity.edit.argument.id_or_name': 'id de la entidad, su RFC o una parte del nombre',
   'help.entity.edit.option.tax_regime': 'clave de c_RegimenFiscal: 601, 612, 626…',
   'help.entity.edit.option.tax_postal_code': 'código postal del domicilio fiscal (5 dígitos)',

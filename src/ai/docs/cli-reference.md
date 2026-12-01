@@ -13,7 +13,7 @@ Notes for the agent:
   config file (./mnemosine.config.json before ~/.mnemosine/config.json).
 - It is listed only on the root help below, but the long spelling
   `--tenant <uuid>` is taken before AND after any subcommand. The short
-  spelling is `-T` at the root and `-t` on the 269 of 427 subcommands
+  spelling is `-T` at the root and `-t` on the 271 of 429 subcommands
   that declare it; the rest answer `-t` with "unknown option", so prefer the
   long spelling and you never have to check.
 - A tenant that is not a UUID exits 2, whichever of the three sources
@@ -110,7 +110,7 @@ Commands:
   isn                                    Mexican state payroll tax: capture the state rates with their grounds, and see what a pay run owes
   tax-deposit|entero                     Employer tax liabilities: what is owed, to whom, and by when
   garnishment|embargo                    Court-ordered wage withholding: file an order, see the cascade, stop it
-  employee|empleado                      The payroll roll: register an employee, see one record, list the roll
+  employee|empleado                      The payroll roll: register an employee, see one record, list the roll, correct a postal code
   payslip|recibo                         Paychecks of a pay run: list them, show one with its lines
   imss                                   IMSS obligations of the employer: the monthly quota reconciliation sheet
   cashflow|flujo                         Statement of cash flows (NIF B-2 / ASC 230): build it, and tie it to real cash
@@ -1321,7 +1321,7 @@ Commands:
   show|ver [options] [idOrName]          Show one entity — with no argument, the one commands would use, and why
   use|usar [options] <idOrName>          Pin the entity that later commands operate on
   create|crear [options] <name>          Create a legal entity with its chart of accounts, roles and payroll mapping
-  edit|editar [options] <idOrName>       Set the tax regime, fiscal postal code or minimum-wage zone of an entity
+  edit|editar [options] <idOrName>       Set the tax regime, fiscal postal code, IMSS employer registration or minimum-wage zone of an entity
   archive|archivar [options] <idOrName>  Archive an entity (never deletes: its ledger has to survive)
   unset|limpiar [options]                Clear the pinned entity; commands go back to requiring --entity
   help [command]                         display help for command
@@ -1446,31 +1446,36 @@ Examples:
 ```
 Usage: mnemosine entity edit|editar [options] <idOrName>
 
-Set the tax regime, fiscal postal code or minimum-wage zone of an entity
+Set the tax regime, fiscal postal code, IMSS employer registration or
+minimum-wage zone of an entity
 
 Arguments:
-  idOrName                    entity id, tax id, or a fragment of the name
+  idOrName                      entity id, tax id, or a fragment of the name
 
 Options:
-  -e, --entity <idOrName>     legal entity to operate on (defaults to the active
-                              one)
-  -t, --tenant <id>           tenant (firm) whose data to scope to
-  -u, --user <email>          acting user, for attribution and permissions
-  --tax-regime <code>         c_RegimenFiscal code: 601, 612, 626…
-  --tax-postal-code <cp>      fiscal address postal code (5 digits)
-  --minimum-wage-zone <zone>  general | northern_border: minimum-wage area of
-                              the workplace, which caps the seniority premium
-                              (LFT art. 486)
-  --reason <text>             justification recorded in the audit trail
-  --json                      JSON output
-  -y, --yes                   skip the confirmation prompt
-  -h, --help                  display help for command
+  -e, --entity <idOrName>       legal entity to operate on (defaults to the
+                                active one)
+  -t, --tenant <id>             tenant (firm) whose data to scope to
+  -u, --user <email>            acting user, for attribution and permissions
+  --tax-regime <code>           c_RegimenFiscal code: 601, 612, 626…
+  --tax-postal-code <cp>        fiscal address postal code (5 digits)
+  --imss-registration <number>  IMSS employer registration (registro patronal),
+                                11 characters; the payroll CFDI states it
+  --minimum-wage-zone <zone>    general | northern_border: minimum-wage area of
+                                the workplace, which caps the seniority premium
+                                (LFT art. 486)
+  --reason <text>               justification recorded in the audit trail
+  --json                        JSON output
+  -y, --yes                     skip the confirmation prompt
+  -h, --help                    display help for command
 
 Examples:
   # Declare the regime of an entity created without it.
   mnemosine entity edit GAL150623QK8 --tax-regime 626 --reason "Tax status certificate 2026"
   # Correct the fiscal postal code only.
   mnemosine entity edit GAL150623QK8 --tax-postal-code 64000
+  # The IMSS employer registration the payroll CFDI states.
+  mnemosine entity edit GAL150623QK8 --imss-registration Y5412345108
 ```
 
 ### `mnemosine entity archive` (alias: archivar)
@@ -7213,6 +7218,7 @@ Commands:
   edit|editar [options] <asset>          Correct an asset that has no depreciation posted yet: cost, salvage, life, methods, dates and accounts, with an audit row — writes no journal entry
   retire|retirar [options] <asset>       Retire an asset that must not depreciate any more: the monthly run stops taking it; --undo brings it back — writes no journal entry
   dispose|dar-de-baja [options] <asset>  Take an asset off the books with no proceeds (scrapped, donated, lost): leaves a draft in mnemosine review that cancels its cost and accumulated depreciation and books the rest as a loss
+  restore|restaurar [options] <asset>    Undo an approved disposal: reverses its entry and gives the asset back the state it had, cost and accumulated depreciation included, in one step
   category|categoria                     Asset classes: useful life, LISR rate and the three default accounts
   help [command]                         display help for command
 ```
@@ -7385,13 +7391,49 @@ Options:
   -y, --yes                                skip the confirmation prompt
   -h, --help                               display help for command
 
-Nothing is posted: the draft waits in mnemosine review, and when a person approves it the asset is disposed of and the monthly run stops taking it. Which months are depreciated first is the panel key asset_disposal_month_depreciation. `asset retire` only takes an asset out of use and keeps it on the books; a retired asset can still be disposed of here. A sale with its proceeds is not recorded yet.
+Nothing is posted: the draft waits in mnemosine review, and when a person approves it the asset is disposed of and the monthly run stops taking it. Which months are depreciated first is the panel key asset_disposal_month_depreciation. `asset retire` only takes an asset out of use and keeps it on the books; a retired asset can still be disposed of here; an approved disposal is undone with `asset restore`. A sale with its proceeds is not recorded yet.
 
 Examples:
   A van written off after an accident; see the draft first, writing nothing:
     mnemosine asset dispose AF-2026-00007 --date 2026-07-20 --reason "Total loss in an accident; no insurance" --dry-run
   Then leave it for review:
     mnemosine asset dispose AF-2026-00007 --date 2026-07-20 --reason "Total loss in an accident; no insurance"
+```
+
+### `mnemosine asset restore` (alias: restaurar)
+
+```
+Usage: mnemosine asset restore|restaurar [options] <asset>
+
+Undo an approved disposal: reverses its entry and gives the asset back the state
+it had, cost and accumulated depreciation included, in one step
+
+Arguments:
+  asset                                    the asset: its number in the register, or its id
+
+Options:
+  -e, --entity <idOrName>                  legal entity to operate on (defaults to the active one)
+  -t, --tenant <id>                        tenant (firm) whose data to scope to
+  -u, --user <email>                       acting user, for attribution and permissions
+  --format <table|json|ndjson|csv|tsv|md>  output format (default: "table")
+  --json                                   shorthand for --format json
+  -o, --output <path>                      write to a file instead of stdout
+  --fields [names]                         comma-separated columns; with no value, lists the available ones
+  -q, --quiet                              identifiers only, one per line, for piping
+  --date <date>                            the day the reversal is dated (YYYY-MM-DD): not before the disposal, not after today; today when omitted
+  --reason <text>                          justification recorded in the audit trail (required)
+  -y, --yes                                skip the confirmation prompt
+  --dry-run                                compute and show the full effect; write nothing and call nothing external
+  --idempotency-key <key>                  not needed: this command already deduplicates on the state it writes; accepted and ignored
+  -h, --help                               display help for command
+
+The entry of an approved disposal is not reversed alone (entry reverse refuses it): here the asset goes back to the state it had before the disposal, and the entry is reversed, together. The months of its life since the disposal that have no depreciation are named; the monthly run takes them again. A closed month among them, or the reversal's own, is refused, named.
+
+Examples:
+  See the reversal first, writing nothing:
+    mnemosine asset restore AF-2026-00007 --date 2026-07-10 --reason "The insurer paid the repair" --dry-run
+  Then undo it:
+    mnemosine asset restore AF-2026-00007 --date 2026-07-10 --reason "The insurer paid the repair"
 ```
 
 ### `mnemosine asset category` (alias: categoria)
@@ -9947,19 +9989,22 @@ Examples:
 ```
 Usage: mnemosine employee|empleado [options] [command]
 
-The payroll roll: register an employee, see one record, list the roll
+The payroll roll: register an employee, see one record, list the roll, correct a
+postal code
 
 Options:
-  -h, --help                     display help for command
+  -h, --help                        display help for command
 
 Commands:
-  create|crear [options]         Register one employee from a JSON file with
-                                 their tax identifiers
-  show|ver [options] <employee>  Show one employee record with tax identifiers
-                                 masked
-  list|listar [options]          List the employees of the entity, active by
-                                 default, with no tax identifiers
-  help [command]                 display help for command
+  create|crear [options]            Register one employee from a JSON file with
+                                    their tax identifiers
+  show|ver [options] <employee>     Show one employee record with tax
+                                    identifiers masked
+  list|listar [options]             List the employees of the entity, active by
+                                    default, with no tax identifiers
+  edit|editar [options] <employee>  Correct one employee's fiscal postal code,
+                                    the receiver's address on their payroll CFDI
+  help [command]                    display help for command
 ```
 
 ### `mnemosine employee create` (alias: crear)
@@ -10060,6 +10105,36 @@ Examples:
   mnemosine employee list --all --json
   # Only the Mexican roll, numbers only, to pipe into employee show.
   mnemosine employee list --country MX -q
+```
+
+### `mnemosine employee edit` (alias: editar)
+
+```
+Usage: mnemosine employee edit|editar [options] <employee>
+
+Correct one employee's fiscal postal code, the receiver's address on their
+payroll CFDI
+
+Arguments:
+  employee                                 employee number or id
+
+Options:
+  -e, --entity <idOrName>                  legal entity to operate on (defaults to the active one)
+  -t, --tenant <id>                        tenant (firm) whose data to scope to
+  -u, --user <email>                       acting user, for attribution and permissions
+  --format <table|json|ndjson|csv|tsv|md>  output format (default: "table")
+  --json                                   shorthand for --format json
+  -o, --output <path>                      write to a file instead of stdout
+  --fields [names]                         comma-separated columns; with no value, lists the available ones
+  -q, --quiet                              identifiers only, one per line, for piping
+  --postal-code <cp>                       postal code of the fiscal address, as on the tax status certificate (5 digits, required)
+  --reason <text>                          justification recorded in the audit trail
+  -y, --yes                                skip the confirmation prompt
+  -h, --help                               display help for command
+
+Examples:
+  The postal code on the employee's tax status certificate:
+    mnemosine employee edit E-0042 --postal-code 76028 --reason "Tax status certificate of November"
 ```
 
 ## `mnemosine payslip` (alias: recibo)

@@ -3,7 +3,7 @@ import type { PoolClient } from 'pg';
 import { withTransaction } from '../../../database/connection.js';
 import { daysBetween, toCalendarDate } from '../../../utils/calendar-date.js';
 import type { Scope } from '../../../database/scope.js';
-import { AppError, ConflictError, NotFoundError, ValidationError } from '../../../utils/errors.js';
+import { AppError, ConflictError, NotFoundError, ValidationError, type KeyedText } from '../../../utils/errors.js';
 import { logger } from '../../../utils/logger.js';
 import { pacRouter } from '../../integrations/mexico/pac/pac-router.js';
 import { estadoParaPersistir } from '../../integrations/mexico/pac/simulacion.js';
@@ -144,8 +144,12 @@ async function stampHoldingThePaycheck(
     riesgo_puesto: string | null;
     puesto: string | null;
     hire_date: Date;
+    emp_postal_code: string | null;
     entity_tax_id: string;
     entity_name: string;
+    entity_tax_regime: string | null;
+    entity_postal_code: string | null;
+    entity_imss_registration: string | null;
     run_id: string;
     run_status: PayRunStatus;
     run_type: PayRunType;
@@ -161,8 +165,10 @@ async function stampHoldingThePaycheck(
             e.rfc AS emp_rfc, e.curp AS emp_curp, e.nss AS emp_nss,
             e.employee_number AS emp_number,
             e.tipo_regimen_sat, e.tipo_contrato_sat, e.tipo_jornada_sat,
-            e.riesgo_puesto, e.puesto, e.hire_date,
+            e.riesgo_puesto, e.puesto, e.hire_date, e.postal_code AS emp_postal_code,
             ent.tax_id AS entity_tax_id, ent.name AS entity_name,
+            ent.tax_regime AS entity_tax_regime, ent.tax_postal_code AS entity_postal_code,
+            ent.imss_registro_patronal AS entity_imss_registration,
             pr.id AS run_id, pr.status AS run_status, pr.run_type, ps.frequency AS pay_frequency
      FROM paychecks p
      JOIN pay_runs pr ON pr.id = p.pay_run_id
@@ -210,6 +216,10 @@ async function stampHoldingThePaycheck(
       },
     });
   }
+
+  // THE PARTIES' OWN DATA, OR NO STAMP (MNE-001-278, #92). After the two
+  // refusals above and before anything else is read: see `payrollCfdiParties`.
+  const parties = payrollCfdiParties(r);
 
   // THE FOUR DATES, AS THE CALENDAR DAYS THE COLUMNS STORE (MNE-001-735, #601).
   // The driver builds a `Date` at local midnight from a DATE column, and a
@@ -293,10 +303,10 @@ async function stampHoldingThePaycheck(
   Version="4.0" TipoDeComprobante="N" Folio="NOM-${r.emp_number}-${payDate}"
   Fecha="${payDate}T10:00:00" FormaPago="99" SubTotal="${totalPercepciones.toFixed(2)}"
   ${discount === null ? '' : `Descuento="${discount}" `}Total="${parseFloat(r.net_pay).toFixed(2)}"
-  Moneda="MXN" LugarExpedicion="00000" Exportacion="01" MetodoPago="PUE">
-  <cfdi:Emisor Rfc="${r.entity_tax_id || 'XAXX010101000'}" Nombre="${escapeXml(r.entity_name)}" RegimenFiscal="601"/>
+  Moneda="MXN" LugarExpedicion="${parties.placeOfIssue}" Exportacion="01" MetodoPago="PUE">
+  <cfdi:Emisor Rfc="${r.entity_tax_id || 'XAXX010101000'}" Nombre="${escapeXml(r.entity_name)}" RegimenFiscal="${parties.issuerRegime}"/>
   <cfdi:Receptor Rfc="${r.emp_rfc || 'XAXX010101000'}" Nombre="${escapeXml(r.emp_first + ' ' + r.emp_last)}"
-    DomicilioFiscalReceptor="00000" RegimenFiscalReceptor="605" UsoCFDI="CN01"/>
+    DomicilioFiscalReceptor="${parties.receiverPostalCode}" RegimenFiscalReceptor="605" UsoCFDI="CN01"/>
   <cfdi:Conceptos>
     <cfdi:Concepto ClaveProdServ="84111505" Cantidad="1" ClaveUnidad="ACT" Descripcion="Pago de nómina"
       ValorUnitario="${totalPercepciones.toFixed(2)}" Importe="${totalPercepciones.toFixed(2)}"${discount === null ? '' : ` Descuento="${discount}"`} ObjetoImp="01"/>
@@ -307,7 +317,7 @@ async function stampHoldingThePaycheck(
       NumDiasPagados="${days}" TotalPercepciones="${totalPercepciones.toFixed(2)}"${
         discount === null ? '' : `\n      TotalDeducciones="${discount}"`
       }${subsidyOtherPayment ? ` TotalOtrosPagos="${subsidyOtherPayment.total}"` : ''}>
-      <nomina12:Emisor RegistroPatronal="B0000000000"/>
+      <nomina12:Emisor RegistroPatronal="${escapeXml(parties.employerRegistration)}"/>
       <nomina12:Receptor Curp="${r.emp_curp || 'XAXX010101HDFNNN00'}" NumSeguridadSocial="${r.emp_nss || ''}"
         FechaInicioRelLaboral="${hireDate}" Antiguedad="${seniority}"
         TipoContrato="${r.tipo_contrato_sat || '01'}" TipoJornada="${r.tipo_jornada_sat || '01'}"
@@ -514,6 +524,74 @@ export function payrollDeductionsNode(p: {
 }
 
 type PayRunType = (typeof PAY_RUN_TYPES)[number];
+
+/**
+ * CONTRACT: the parties of the payroll CFDI carry their own data (#92,
+ * MNE-001-278). The issuer's regime and the place of issue are the entity's
+ * `tax_regime` and `tax_postal_code` (migration 120), the employer
+ * registration of the complement is the entity's IMSS registration (the
+ * column of migration 032 the IDSE batch reads too), and the receiver's
+ * fiscal address is the employee's `postal_code`.
+ *
+ * What the schemas say: cfdv40.xsd requires LugarExpedicion (c_CodigoPostal),
+ * the issuer's RegimenFiscal and DomicilioFiscalReceptor (five digits).
+ * The schema of the complement annotates the employer registration as
+ * conditional: it is entered when the employer has one, or must have one
+ * under rules other than tax law, and
+ * an employer of wage earners must register with the IMSS (LSS art. 15 fr. I).
+ * The law fixes all four; no firm chooses them, so
+ * there is no key of the panel. RegimenFiscalReceptor 605 and UsoCFDI CN01 stay
+ * literals: the filling guide fixes them for every payroll receipt.
+ *
+ * They were zeros and a placeholder registration, which the PAC rejects or the
+ * SAT records as the employer's word. A missing datum is refused, never
+ * replaced: ONE refusal names every missing datum and the command that fills
+ * it, before anything is sent. The item of the registration is its own key so
+ * the run that needs the same registration (MNE-001-927) names it the same way.
+ */
+export function payrollCfdiParties(r: {
+  entity_tax_id: string;
+  entity_tax_regime: string | null;
+  entity_postal_code: string | null;
+  entity_imss_registration: string | null;
+  emp_number: string;
+  emp_postal_code: string | null;
+  paycheck_id: string;
+}): { issuerRegime: string; placeOfIssue: string; employerRegistration: string; receiverPostalCode: string } {
+  const present = (v: string | null): string => (v ?? '').trim();
+  const parties = {
+    issuerRegime: present(r.entity_tax_regime),
+    placeOfIssue: present(r.entity_postal_code),
+    employerRegistration: present(r.entity_imss_registration),
+    receiverPostalCode: present(r.emp_postal_code),
+  };
+  const entity = { entity: r.entity_tax_id };
+  const employee = { employee: r.emp_number };
+  const missing: KeyedText[] = [];
+  if (parties.issuerRegime === '') missing.push({ key: 'payroll.cfdi.party.entity_tax_regime', params: entity });
+  if (parties.placeOfIssue === '') missing.push({ key: 'payroll.cfdi.party.entity_postal_code', params: entity });
+  if (parties.employerRegistration === '') missing.push({ key: 'payroll.entity.imss_registration_missing', params: entity });
+  if (parties.receiverPostalCode === '') {
+    missing.push({ key: 'payroll.cfdi.party.employee_postal_code', params: employee });
+  } else if (!/^\d{5}$/.test(parties.receiverPostalCode)) {
+    missing.push({
+      key: 'payroll.cfdi.party.employee_postal_code_invalid',
+      params: { ...employee, value: parties.receiverPostalCode },
+    });
+  }
+  if (missing.length > 0) {
+    throw new ValidationError(
+      {
+        key: 'error.VALIDATION_ERROR.payroll.cfdi_parties_missing',
+        params: { id: r.paycheck_id },
+        lists: { missing: { join: '; ', items: missing } },
+      },
+      undefined,
+      { missing: missing.map((m) => m.key) }
+    );
+  }
+  return parties;
+}
 
 /**
  * TipoNomina comes from the run, not from the employee's surname. SAT payroll

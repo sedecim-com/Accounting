@@ -353,6 +353,12 @@ external:
     # (tdCFDI:t_Fecha): the calendar days pay_periods and employees store, whatever the
     # zone of the process (src/services/payroll/mx/cfdi-nomina-generator.ts, MNE-001-735,
     # #601). The hour of Fecha is still the literal 10:00:00, not the local time of issue.
+    # CONTRACT: the payroll CFDI's parties carry their own data (#92, MNE-001-278):
+    # LugarExpedicion and the issuer's RegimenFiscal are legal_entities.tax_postal_code and
+    # tax_regime, RegistroPatronal is legal_entities.imss_registro_patronal, and
+    # DomicilioFiscalReceptor is employees.postal_code (five digits). A missing one answers
+    # 422 error.VALIDATION_ERROR.payroll.cfdi_parties_missing naming every missing datum and
+    # its command, before the PAC is called; no zero or placeholder is written.
     # CONTRACT: POST /v1/payroll/paychecks/:id/cfdi-nomina stamps a paycheck once (MNE-001-736,
     # #601). It holds the paycheck's row from its read to its write, in one transaction that
     # stays open while the PAC answers. A paycheck whose cfdi_status is `stamped` (or a value

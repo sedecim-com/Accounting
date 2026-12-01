@@ -9,7 +9,7 @@ import { todayFor } from '../policy/today.js';
 import { assetKey } from './asset-edit.js';
 import { exigirFecha } from './asset-service.js';
 import { LIVE_ROW } from './depreciation.js';
-import { ASSET_DISPOSAL_PRODUCER, disposalReference } from './asset-disposal-link.js';
+import { ASSET_DISPOSAL_PRODUCER, disposalFigures, disposalReference } from './asset-disposal-link.js';
 
 // ============================================================
 // MNE-001-879 (#1069), part 1 · `asset dispose`: AN ASSET LEAVES THE BOOKS
@@ -27,7 +27,8 @@ import { ASSET_DISPOSAL_PRODUCER, disposalReference } from './asset-disposal-lin
 // transaction as its entry (asset-disposal-link.ts), and the run then skips it.
 //
 // WHICH MONTHS ARE DEPRECIATED FIRST is the panel key below. The accumulated
-// depreciation cancelled is the sum of the live rows: the ledger's figure.
+// depreciation cancelled is the sum of the live rows: the ledger's figure,
+// read at the cent (MNE-001-862 part 2c, `disposalFigures`).
 // A live month after the last one the key allows is refused, naming its entry;
 // under `through_disposal_month` the month of the disposal must be posted
 // first. Earlier months with no row are named, not refused: they may lie in
@@ -149,8 +150,10 @@ export async function disposeAsset(
     );
     if (open.rows[0]) refuse('dispose_draft_open', { draft: open.rows[0].id });
 
-    const accumulated = live.rows.reduce((s, r) => s.plus(r.expense), new Decimal(0));
-    const bookValue = new Decimal(fa.cost).minus(accumulated);
+    const { cost, accumulated, bookValue } = disposalFigures(
+      fa.cost,
+      live.rows.reduce((s, r) => s.plus(r.expense), new Decimal(0))
+    );
     const loss = await client.query<{ code: string }>(
       `SELECT a.code FROM account_roles r JOIN accounts a ON a.id = r.account_id AND a.entity_id = r.entity_id
         WHERE r.entity_id = $1 AND r.role = $2 AND r.qualifier IS NULL`,
@@ -159,7 +162,7 @@ export async function disposeAsset(
     if (bookValue.greaterThan(0) && !loss.rows[0]) refuse('dispose_no_loss_account', { role: LOSS_ROLE });
 
     const lines = [
-      { account_code: fa.asset_code, credit: Number(fa.cost), description: 'Disposal: the cost leaves the books' },
+      { account_code: fa.asset_code, credit: cost.toNumber(), description: 'Disposal: the cost leaves the books' },
       ...(accumulated.greaterThan(0)
         ? [{ account_code: fa.accum_code, debit: accumulated.toNumber(), description: 'Disposal: its accumulated depreciation' }]
         : []),
@@ -186,7 +189,7 @@ export async function disposeAsset(
       asset_name: fa.asset_name,
       date: day,
       through,
-      cost: new Decimal(fa.cost).toFixed(2),
+      cost: cost.toFixed(2),
       accumulated: accumulated.toFixed(2),
       book_value: bookValue.toFixed(2),
       unposted: unposted.map((p) => p.period_name),

@@ -10,6 +10,7 @@ import {
   type ExitCodeValue,
 } from './kernel/index.js';
 import { registerEmployeeCreate } from './employee-create-command.js';
+import { registerEmployeeEdit } from './employee-edit-command.js';
 import { registerEmployeeList } from './employee-list-command.js';
 import { registerEmployeeShow } from './employee-show-command.js';
 
@@ -21,6 +22,7 @@ import { registerEmployeeShow } from './employee-show-command.js';
 //   employee create  · empleado crear   — employee-create-command.ts
 //   employee show    · empleado ver     — employee-show-command.ts
 //   employee list    · empleado listar  — employee-list-command.ts
+//   employee edit                       — employee-edit-command.ts (MNE-001-278)
 //
 // ONE FILE PER LEAF. The four parts of #306 all land in the payroll family
 // and would otherwise collide in one file; this one only builds the family
@@ -93,4 +95,5 @@ export function registerEmployeeCommand(program: Command, deps: EmployeeCommandD
   registerEmployeeCreate(employee, kit);
   registerEmployeeShow(employee, kit);
   registerEmployeeList(employee, kit);
+  registerEmployeeEdit(employee, kit);
 }

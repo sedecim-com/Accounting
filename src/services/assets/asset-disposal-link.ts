@@ -2,6 +2,7 @@ import type pg from 'pg';
 import Decimal from 'decimal.js';
 import { ConflictError, NotFoundError } from '../../utils/errors.js';
 import { registrarAuditoria } from '../audit/audit-log.js';
+import { atMinorUnit } from '../fx/conversion.js';
 import { LIVE_ROW } from './depreciation.js';
 
 // ============================================================
@@ -29,6 +30,22 @@ const REFERENCE_RE = /^asset-dispose:([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-
 export function assetOfDisposalDraft(draft: { ai_model: string; payload: { reference?: string } }): string | null {
   if (draft.ai_model !== ASSET_DISPOSAL_PRODUCER) return null;
   return REFERENCE_RE.exec(draft.payload.reference ?? '')?.[1] ?? null;
+}
+
+/**
+ * MNE-001-862 (#1066), part 2c · The figures a disposal posts, at the minor
+ * unit. The cost and the sum of the live rows are read at the cent, half-up:
+ * three months posted before at 333.3333 hold 999.9999, so 1,000.00 is
+ * cancelled and the account keeps −0.0001 for the adjusting entry of
+ * MNE-001-863, the nearest a line in cents can get. The draft and its approval
+ * read them here, so the two cannot disagree.
+ */
+export function disposalFigures(
+  cost: Decimal.Value,
+  liveRows: Decimal.Value
+): { cost: Decimal; accumulated: Decimal; bookValue: Decimal } {
+  const atCent = { cost: atMinorUnit(cost), accumulated: atMinorUnit(liveRows) };
+  return { ...atCent, bookValue: atCent.cost.minus(atCent.accumulated) };
 }
 
 interface ApprovedDisposal {
@@ -71,11 +88,11 @@ export async function closeDisposedAsset(client: pg.PoolClient, d: ApprovedDispo
 
   const sum = (code: string, side: 'debit' | 'credit') =>
     d.approved.lines.filter((l) => l.account_code === code).reduce((s, l) => s.plus(l[side] ?? 0), new Decimal(0));
-  const accumulated = new Decimal(asset.accumulated);
+  const { cost, accumulated, bookValue } = disposalFigures(asset.cost, asset.accumulated);
   if (
     asset.status === 'disposed' ||
     d.approved.entry_date !== d.proposedDate ||
-    !sum(asset.asset_code, 'credit').equals(asset.cost) ||
+    !sum(asset.asset_code, 'credit').equals(cost) ||
     !sum(asset.accum_code, 'debit').equals(accumulated)
   ) {
     throw new ConflictError({
@@ -84,7 +101,7 @@ export async function closeDisposedAsset(client: pg.PoolClient, d: ApprovedDispo
     });
   }
 
-  const loss = new Decimal(asset.cost).minus(accumulated).negated().toFixed(4);
+  const loss = bookValue.negated().toFixed(4);
   const updated = await client.query(
     `UPDATE fixed_assets
         SET status = 'disposed', disposal_date = $4::date, disposal_amount = 0,
@@ -108,13 +125,14 @@ export async function closeDisposedAsset(client: pg.PoolClient, d: ApprovedDispo
 
 /**
  * The asset an entry disposed of, when it is the entry of an approved
- * disposal draft; null for any other entry. Read from the draft the entry's
- * `source_id` names, by its producer and its STORED reference, never from a
- * text of the entry.
+ * disposal draft and that asset is still `disposed`; null for any other
+ * entry. Read from the draft the entry's `source_id` names, by its producer
+ * and its STORED reference, never from a text of the entry.
  *
- * TODO(#1069): part 2 builds the undo of a disposal; until then reversing or
- * voiding that entry is refused (posting.ts), or the asset would stay
- * `disposed` while the ledger takes its cost back and the run skips it.
+ * While it is disposed, reversing or voiding that entry alone is refused
+ * (posting.ts): the asset would stay `disposed` while the ledger takes its
+ * cost back and the run skips it. `asset restore` (asset-restore.ts) gives the
+ * asset back its state first, in the same transaction, and then reverses it.
  */
 export async function disposedAssetOfEntry(
   client: pg.PoolClient,
@@ -125,7 +143,8 @@ export async function disposedAssetOfEntry(
     `SELECT fa.asset_number
        FROM ai_drafts d
        JOIN fixed_assets fa ON fa.entity_id = d.entity_id AND d.payload->>'reference' = 'asset-dispose:' || fa.id::text
-      WHERE d.id = $1::uuid AND d.entity_id = $2 AND d.ai_model = $3 AND d.journal_entry_id = $4`,
+      WHERE d.id = $1::uuid AND d.entity_id = $2 AND d.ai_model = $3 AND d.journal_entry_id = $4
+        AND fa.status = 'disposed'`,
     [entry.source_id, entry.entity_id, ASSET_DISPOSAL_PRODUCER, entry.id]
   );
   return r.rows[0]?.asset_number ?? null;

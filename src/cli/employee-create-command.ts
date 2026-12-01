@@ -45,7 +45,7 @@ const FILE_FIELDS = new Set<string>([
   'hire_date', 'country_code', 'salary_type', 'annual_salary', 'hourly_rate',
   'currency_code', 'pay_schedule_id',
   'rfc', 'curp', 'nss', 'sbc', 'tipo_regimen_sat', 'tipo_contrato_sat', 'tipo_jornada_sat',
-  'riesgo_puesto', 'infonavit_credit_number', 'infonavit_credit_type', 'infonavit_credit_value',
+  'riesgo_puesto', 'infonavit_credit_number', 'infonavit_credit_type', 'infonavit_credit_value', 'postal_code',
   'ssn', 'w4_data', 'work_state', 'residence_state', 'work_city',
   'bank_account', 'bank_name',
 ]);

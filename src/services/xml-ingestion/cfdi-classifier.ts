@@ -121,11 +121,18 @@ export interface ClassifyOptions {
   foreignRate?: { rate: string; basis: string };
   /** MNE-001-999: the live bill a received invoice substitutes (TipoRelacion 04), as the door found it. Absent, none. */
   substitutedBill?: SubstitutedBill;
+  /** MNE-001-1027: the UUID of a received invoice that substitutes this one (its node 04 names it), as the door found it. */
+  substitutedBy?: string;
 }
+
+/** What the door read of a received invoice's substitutions, for the classifier's hold. */
+export type ReceivedRelation = Pick<ClassifyOptions, 'substitutedBill' | 'substitutedBy'>;
 
 /** MNE-001-999: the ids of the two holds on a received invoice for what its CfdiRelacionados say. */
 export const RECEIVED_SUBSTITUTES_LIVE_BILL = 'received_substitutes_live_bill';
 export const RECEIVED_APPLIES_ADVANCE = 'received_applies_advance';
+/** MNE-001-1027: the id of the hold on a received invoice that a later one substitutes. */
+export const RECEIVED_SUBSTITUTED_BY = 'received_substituted_by';
 
 /** A bill still live in the books whose CFDI a received invoice says it substitutes. */
 export interface SubstitutedBill {
@@ -142,8 +149,12 @@ export interface SubstitutedBill {
  * neither is answered for one CFDI. The first is released by voiding the bill
  * it substitutes; the second waits for the door that applies a vendor advance
  * (MNE-001-898). Whether a bill is live is the door's read, so it comes in.
+ * MNE-001-1027: an invoice that a later one of the same issuer substitutes is
+ * cancelled at the SAT, and its substitute is the purchase: held too, after
+ * the 04 of its own and before the 07, naming the substitute. Released by
+ * rejecting one of the two; which CFDI names it is also the door's read.
  */
-function receivedRelationHold(f: CfdiFacts, substituted?: SubstitutedBill): PendingDecision | null {
+function receivedRelationHold(f: CfdiFacts, { substitutedBill: substituted, substitutedBy }: ReceivedRelation): PendingDecision | null {
   if (f.tipo !== 'I' || f.direction !== 'recibido') return null;
   const hold = { severity: 'blocking' as const, context: `${f.emisorNombre} · ${f.total.toFixed(2)} ${f.moneda}`, options: [] };
   if (substituted) {
@@ -155,6 +166,17 @@ function receivedRelationHold(f: CfdiFacts, substituted?: SubstitutedBill): Pend
         `still ${substituted.status}: posting it would record the purchase twice. Void that bill first ` +
         `(\`mnemosine bill void ${substituted.billNumber} --reason <text>\`) and run this CFDI again.`,
       topic: `${RECEIVED_SUBSTITUTES_LIVE_BILL}:${substituted.uuid}`,
+      basis: 'CFF art. 29-A; Anexo 20, c_TipoRelacion 04',
+    };
+  }
+  if (substitutedBy) {
+    return {
+      ...hold,
+      id: RECEIVED_SUBSTITUTED_BY,
+      question:
+        `This invoice was substituted (TipoRelacion 04) by CFDI ${substitutedBy}, of the same issuer: the substitute is the ` +
+        'purchase, and posting this one too would record it twice. Reject this CFDI, or reject its substitute and run this one again.',
+      topic: `${RECEIVED_SUBSTITUTED_BY}:${substitutedBy}`,
       basis: 'CFF art. 29-A; Anexo 20, c_TipoRelacion 04',
     };
   }
@@ -267,7 +289,7 @@ export async function classifyParsed(
   }
 
   // ── MNE-001-999: a received invoice that substitutes a live bill, or applies an advance, is proposed no entry.
-  const related = receivedRelationHold(facts, opts.substitutedBill);
+  const related = receivedRelationHold(facts, opts);
   if (related) {
     return { ...blocked(facts, matched, related.question), verdict: 'needs_input', decisions: [related] };
   }

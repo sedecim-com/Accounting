@@ -29,7 +29,7 @@ import { money, satKey, sumTax } from './cfdi-amounts.js';
 import { ppdIepsWithoutRole, registerIssuedInvoice } from './issued-invoice-approval.js';
 import { IEPS_UNCOLLECTED_ROLE } from '../accounting/ieps-cash-basis.js';
 import { TIPO_RELACION, exchangeRateMissing, extractPagosCompletos, hasRelation, relatedUuids } from './cfdi-facts.js';
-import type { SubstitutedBill } from './cfdi-classifier.js';
+import type { ReceivedRelation } from './cfdi-classifier.js';
 import { ligarPagoREP, type ResultadoREP } from './rep-linkage.js';
 import { postReceivedCreditNote } from './received-credit-note-posting.js';
 import { SATValidationService } from './sat-validation.js';
@@ -51,7 +51,7 @@ function tipoDocumentoDe(tipo: string | undefined, direction: CfdiDirection): st
   return 'credit_note';
 }
 import { RulesEngine, autoRuleRequiring, Rule, RuleActions, RuleEvaluationResult } from './rules-engine.js';
-import { AccountingError, AppError, NotFoundError, ValidationError } from '../../utils/errors.js';
+import { AccountingError, AppError, NotFoundError, ValidationError, type ErrorMessageKey } from '../../utils/errors.js';
 import { nextEntityNumber, nextVendorNumber, type Queryable } from '../../utils/sequence.js';
 
 /**
@@ -1014,8 +1014,8 @@ export class PreRegistrationService {
     revenueLines?: OpcionesPlan['revenueLines'],
     /** MNE-001-894: the rate a received CFDI in another currency is converted at; without it the classifier holds it. */
     fx: ReceivedFx | null = null,
-    /** MNE-001-999: the live bill the door found this CFDI substitutes; with it the classifier holds the CFDI. */
-    substitutedBill?: SubstitutedBill
+    /** MNE-001-999 and 1027: the live bill this CFDI substitutes, or the CFDI that substitutes it, as the door found them. */
+    related: ReceivedRelation = {}
   ): Promise<PlanDeAsiento | null> {
     if (!preReg.xml_document_id) return null;
 
@@ -1116,7 +1116,7 @@ export class PreRegistrationService {
       cashBasisVat: keepsMexicanBooks(entidad.rows[0].incorporation_country, entidad.rows[0].accounting_standard),
       functionalCurrency: entidad.rows[0].functional_currency,
       ...(fx ? { foreignRate: { rate: fx.rate, basis: fx.basis } } : {}),
-      substitutedBill,
+      ...related,
       thresholds: {
         capitalizationThreshold: umbralCap,
         restaurantPolicy: polRestaurantes.value,
@@ -1430,14 +1430,15 @@ export class PreRegistrationService {
     // MNE-001-894 (#1073): a CFDI in another currency is asked first, before the vendor and the
     // coding. Refused, the classifier's hold is kept in the trail, which is what `cfdi explain` reads.
     // MNE-001-999: so is one that substitutes a live bill or applies an advance, and before the currency.
+    // MNE-001-1027: and one that a later CFDI of its issuer substitutes.
     let refusal: unknown;
-    let substituted: SubstitutedBill | undefined;
+    let relation: ReceivedRelation = {};
     const result = await withTransaction(async (client) => {
       let fx: ReceivedFx | null;
       try {
         const related = await receivedRelationRefusal(client, preReg);
         if (related) {
-          substituted = related.substituted;
+          relation = related.relation;
           throw related.error;
         }
         fx = await receivedFxOf(client, preReg);
@@ -1538,7 +1539,7 @@ export class PreRegistrationService {
     }).catch(async (err: unknown) => {
       if (err === refusal) {
         const held = await this.planDeAsiento(
-          preReg, stored, typeof preReg.external_reference === 'string' ? preReg.external_reference : '', undefined, null, substituted
+          preReg, stored, typeof preReg.external_reference === 'string' ? preReg.external_reference : '', undefined, null, relation
         );
         if (held) await this.guardarClasificacion(preReg, held);
       }
@@ -1975,26 +1976,32 @@ async function receivedFxOf(client: pg.PoolClient, preReg: Record<string, unknow
  *     void or cancelled): the substitute would book the purchase a second
  *     time. It names the bill; a person voids it (`bill void`) and runs the
  *     CFDI again. A 04 whose CFDI has no live bill is the purchase itself;
+ *   · MNE-001-1027: a later received type I of the same issuer whose node 04
+ *     names this CFDI, and whose pre-registration nobody rejected: this one is
+ *     cancelled at the SAT and its substitute is the purchase, posted or not.
+ *     It names the substitute; a person rejects one of the two;
  *   · TipoRelacion 07: the invoice applies an advance already paid, which has
  *     no door yet (MNE-001-898), so it waits.
  * Both callers hold a pre-registration of type `bill`, which only a received
  * type I becomes (`tipoDocumentoDe`), so the type is not asked again. The XML
- * is read only when it carries a CfdiRelacionados node, and the bills only
- * under a node 04, by the index on (entity_id, lower(cfdi_uuid)).
+ * is read only when it carries a CfdiRelacionados node, the bills only under a
+ * node 04, by the index on (entity_id, lower(cfdi_uuid)), and the substitutes
+ * among the issuer's own CFDIs of the entity whose relations name this UUID.
  */
 async function receivedRelationRefusal(
   db: Queryable,
   preReg: Record<string, unknown>
-): Promise<{ error: AccountingError; substituted?: SubstitutedBill } | null> {
-  const doc = await db.query<{ xml_content: string; cfdi_uuid: string }>(
-    `SELECT xml_content, cfdi_uuid FROM xml_documents
-      WHERE id = $1 AND entity_id = $2 AND xml_content LIKE '%CfdiRelacionados%'`,
+): Promise<{ error: AccountingError; relation: ReceivedRelation } | null> {
+  const doc = await db.query<{ xml_content: string | null; cfdi_uuid: string; emisor_rfc: string }>(
+    `SELECT CASE WHEN xml_content LIKE '%CfdiRelacionados%' THEN xml_content END AS xml_content, cfdi_uuid, emisor_rfc
+       FROM xml_documents WHERE id = $1 AND entity_id = $2`,
     [preReg.xml_document_id, preReg.entity_id]
   );
   if (doc.rows.length === 0) return null;
-  const cfdi = new CFDIParser().parse(doc.rows[0].xml_content);
-  const uuid = doc.rows[0].cfdi_uuid;
-  const related = { relations: cfdi.cfdiRelacionados };
+  const { xml_content: xml, cfdi_uuid: uuid, emisor_rfc: issuer } = doc.rows[0];
+  const related = { relations: xml ? new CFDIParser().parse(xml).cfdiRelacionados : [] };
+  const refused = (relation: ReceivedRelation, key: ErrorMessageKey['key'], params: Record<string, string>) =>
+    ({ relation, error: new AccountingError('CFDI_REQUIERE_DECISION', { key, params: { uuid, ...params } }) });
 
   const named = relatedUuids(related, TIPO_RELACION.SUSTITUCION);
   const live = named.length === 0 ? [] : (await db.query<{ bill_number: string; status: string; cfdi_uuid: string }>(
@@ -2005,22 +2012,32 @@ async function receivedRelationRefusal(
     [preReg.entity_id, named.map((u) => u.toLowerCase())]
   )).rows;
   if (live.length > 0) {
-    const substituted = { uuid: live[0].cfdi_uuid, billNumber: live[0].bill_number, status: live[0].status };
-    return {
-      substituted,
-      error: new AccountingError('CFDI_REQUIERE_DECISION', {
-        key: 'error.CFDI_REQUIERE_DECISION.received_substitutes_live_bill',
-        params: { uuid, substituted: substituted.uuid, bill: substituted.billNumber },
-      }),
-    };
+    const substitutedBill = { uuid: live[0].cfdi_uuid, billNumber: live[0].bill_number, status: live[0].status };
+    return refused({ substitutedBill }, 'error.CFDI_REQUIERE_DECISION.received_substitutes_live_bill',
+      { substituted: substitutedBill.uuid, bill: substitutedBill.billNumber });
   }
+
+  // MNE-001-1027: the ILIKE only narrows the issuer's documents; the parsed node 04 decides.
+  const candidates = await db.query<{ cfdi_uuid: string; xml_content: string }>(
+    `SELECT x.cfdi_uuid, x.xml_content FROM xml_documents x
+      WHERE x.entity_id = $1 AND x.emisor_rfc = $2 AND x.id <> $3 AND x.document_type = 'cfdi_ingreso'
+        AND x.xml_content ILIKE '%CfdiRelacionados%' || $4 || '%'
+        AND NOT EXISTS (SELECT 1 FROM pre_registrations p
+                         WHERE p.xml_document_id = x.id AND p.entity_id = x.entity_id AND p.status = 'rejected')
+      ORDER BY x.imported_at, x.cfdi_uuid COLLATE "C"`,
+    [preReg.entity_id, issuer, preReg.xml_document_id, uuid]
+  );
+  const substitute = candidates.rows.find((c) =>
+    relatedUuids({ relations: new CFDIParser().parse(c.xml_content).cfdiRelacionados }, TIPO_RELACION.SUSTITUCION)
+      .some((u) => u.toLowerCase() === uuid.toLowerCase()));
+  if (substitute) {
+    return refused({ substitutedBy: substitute.cfdi_uuid }, 'error.CFDI_REQUIERE_DECISION.received_substituted_by',
+      { substitute: substitute.cfdi_uuid, id: String(preReg.id) });
+  }
+
   if (hasRelation(related, TIPO_RELACION.APLICACION_ANTICIPO)) {
-    return {
-      error: new AccountingError('CFDI_REQUIERE_DECISION', {
-        key: 'error.CFDI_REQUIERE_DECISION.received_applies_advance',
-        params: { uuid, advances: relatedUuids(related, TIPO_RELACION.APLICACION_ANTICIPO).join(', ') },
-      }),
-    };
+    return refused({}, 'error.CFDI_REQUIERE_DECISION.received_applies_advance',
+      { advances: relatedUuids(related, TIPO_RELACION.APLICACION_ANTICIPO).join(', ') });
   }
   return null;
 }

@@ -3,6 +3,7 @@ import { v4 as uuidv4 } from 'uuid';
 import { Router } from 'express';
 import { query } from '../../src/database/connection.js';
 import { crearInquilino, type Fixture } from './helpers/tenant-fixture.js';
+import { declarePayrollCfdiParties } from './helpers/payroll-cfdi-parties.js';
 import { levantar, pedir, sesionDe, type Servidor } from './helpers/servidor.js';
 import { seedPolicies } from '../../src/services/policy/policy-service.js';
 import { calculatePayRun, createPayRun } from '../../src/services/payroll/common/pay-run-service.js';
@@ -159,6 +160,7 @@ describe('a paycheck leaves the system only when its run is approved', () => {
       ...sesionDe(f),
       permissions: ['payroll:read', 'payroll:create', 'payroll:approve'],
     });
+    await declarePayrollCfdiParties(f.tenantId, f.entityId);
   }, 180_000);
 
   afterAll(async () => {

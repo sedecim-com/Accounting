@@ -122,7 +122,7 @@
     "niif-pymes-convergencia.md": "describe NORMAS EXTERNAS (IFRS / NIF mexicanas), no este código: su fuente de verdad es el registro normativo y no src/, así que un hash de código no diría nada sobre él"
   },
   "hashes": {
-    "src/services/accounting/posting.ts": "1992dba6a8e3d3a584c58c19732873df20cebc65",
+    "src/services/accounting/posting.ts": "4e4461a981e72065a6ac2a87633cfe36463bda9b",
     "src/services/accounting/validation.ts": "e4208d85f2037fdca382e25db68be452c03fac18",
     "src/services/accounting/fiscal-calendar-service.ts": "e17bb5cebbdf654a07eeebf5541efc327b60bc73",
     "src/cli/entry-command.ts": "52e85e6f2119128a7befa01b19dcf26528db61d5",
@@ -178,7 +178,7 @@
     "src/services/accruals/provisions-run.ts": "d5dd35c7fffbe84ff1668eb43e113b0ecd7ed408",
     "src/services/accruals/amortization-run.ts": "469fb339f91c0c2a6b7890c3931b762837a3c9ad",
     "src/services/accruals/prepaid-service.ts": "8e405f1e13ee5385a16dd1e6ba31261ac8aef422",
-    "src/services/assets/depreciation.ts": "13d12a099b85ea70e2dc83eb89ea63eb43807d3e",
+    "src/services/assets/depreciation.ts": "33c1eb2a7eaab660de34f8520202e0192932f2c6",
     "src/services/assets/asset-service.ts": "9c9711ce875416d6f2b33ed7cb558e496bbf8ac2",
     "src/services/accounting/closing-conductor.ts": "9d11b30a00ddfdb02f805e8f1b1ad272ff9b8fe7",
     "src/services/payroll/common/gl-posting-service.ts": "1ed668061f7b7c8a5fc4de5aeea2f1e8bdb90dac",

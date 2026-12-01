@@ -1,5 +1,6 @@
 import Decimal from 'decimal.js';
 import { DepreciationMethod } from '../../types/index.js';
+import { DEFAULT_FUNCTIONAL_CURRENCY, minorUnitDecimals } from '../fx/conversion.js';
 
 // ============================================================
 // LA ARITMÉTICA DE LA DEPRECIACIÓN, SIN POSTGRES (F06a)
@@ -38,8 +39,16 @@ import { DepreciationMethod } from '../../types/index.js';
 // ser puro por la puerta de atrás.
 // ============================================================
 
-/** Los decimales que guarda `DECIMAL(19,4)`. No se recorta a dos. */
+/** Los decimales que guarda `DECIMAL(19,4)`: el formato de cada cifra. */
 const DECIMALES = 4;
+
+/**
+ * MNE-001-862 (#1066), part 2c · What a month posts is in the minor unit of
+ * the books' currency: 100,000.00 over 36 months posted 2,777.7778 a month and
+ * the Anexo 24 trial balance, which declares two decimals, stopped adding up.
+ * MXN's two decimals where no currency is at hand, as in parts 2a and 2b.
+ */
+const MINOR_UNIT = minorUnitDecimals(DEFAULT_FUNCTIONAL_CURRENCY);
 
 /**
  * Las dos bases de la política `base_depreciacion`.
@@ -221,7 +230,16 @@ function baseDepreciable(input: DepreciationInput): Decimal {
  * define ignora el salvamento y deprecia el costo entero.
  */
 export function baseDeLaVida(input: DepreciationInput): string {
-  return baseDepreciable(input).toFixed(DECIMALES);
+  return cutToMinorUnit(baseDepreciable(input)).toFixed(DECIMALES);
+}
+
+/**
+ * The base the life spreads, cut DOWN to the minor unit: a cost typed finer
+ * than a cent (1,000.005) depreciates 1,000.00, never more than it cost, and
+ * the fraction stays in the book value.
+ */
+function cutToMinorUnit(base: Decimal): Decimal {
+  return base.toDecimalPlaces(MINOR_UNIT, Decimal.ROUND_DOWN);
 }
 
 /** Un importe de la corrida que no mueve nada. Con Decimal, no con `=== 0`. */
@@ -421,6 +439,12 @@ function repartirPrimerMes(
 /**
  * DEFECTO C · EL TAPÓN SE HACE SOBRE LO YA REDONDEADO.
  *
+ * MNE-001-862 part 2c · AND EVERY MONTH IS CENTS. A month is the difference of
+ * two cumulative figures, each half-up to the minor unit, so the fraction of
+ * one month goes into the next one: 10,000.00 over 36 months posts 277.78,
+ * 277.78, 277.77, 277.78… (after three, 833.33) and the last month is the
+ * rest, 277.78. Same telescope as the benefit provisions (part 2b).
+ *
  * El motor redondeaba a cuatro decimales al imprimir la fila pero arrastraba
  * el valor en libros SIN redondear, y cerraba con `bookValue − salvamento`.
  * Con 100.000 a 36 meses eso posteaba 2.777,7778 treinta y seis veces: la suma
@@ -437,16 +461,20 @@ function armarCalendario(input: DepreciationInput, serie: SerieCruda): Depreciat
   const importes = repartirPrimerMes(serie.importes, convencion, input.depreciation_start_date);
   const mesInicial = primerDiaDelMes(input.depreciation_start_date);
 
+  const seriesBase = cutToMinorUnit(serie.base);
+
   const filas: DepreciationResult[] = [];
   let acumulado = new Decimal(0);
+  let raw = new Decimal(0);
 
   for (let i = 0; i < importes.length; i++) {
-    const restante = serie.base.minus(acumulado);
+    const restante = seriesBase.minus(acumulado);
+    raw = raw.plus(importes[i]);
     let gasto: Decimal;
     if (serie.agotaBase && i === importes.length - 1) {
       gasto = restante;
     } else {
-      gasto = importes[i].toDecimalPlaces(DECIMALES);
+      gasto = raw.toDecimalPlaces(MINOR_UNIT).minus(acumulado);
       if (gasto.greaterThan(restante)) gasto = restante;
     }
     if (gasto.isNegative()) gasto = new Decimal(0);
@@ -532,6 +560,72 @@ export function calculateDepreciation(
     default:
       return calculateStraightLine(input);
   }
+}
+
+// ---- What the month posts, read against the ledger -----------------------
+
+/** A month an asset already posted on the book the run uses: its calendar index and its amount. */
+export interface PostedMonth {
+  index: number;
+  expense: string;
+}
+
+/** The figures of the month the run posts and writes on its row. */
+export type RowToPost = Pick<
+  DepreciationResult,
+  'beginning_book_value' | 'depreciation_expense' | 'accumulated_depreciation' | 'ending_book_value'
+>;
+
+/**
+ * MNE-001-862 part 2c · THE MONTH IS READ AGAINST WHAT WAS POSTED, never more
+ * than the base still holds, cut DOWN to the minor unit.
+ *
+ * A month is its row of the schedule. The LAST month of a schedule that
+ * exhausts the base is the plug, and it reads the ledger: the base, less what
+ * was posted, less the rows of the months never posted (those are not caught
+ * up, as before). So months posted under another figure (four decimals
+ * before this part, or a first month by days before the panel said whole
+ * months) are closed by the plug and the life adds up to its base. A fraction
+ * posted before cannot be posted in cents: it stays on the account for the
+ * adjusting entry of MNE-001-863 (100,000.00 over 36 months with twenty
+ * months at 2,777.7778: the 36th posts 2,777.78 and 0.004 stays).
+ *
+ * The accumulated figure and the book value are what the ledger holds after
+ * this month, not the theoretical row. Null after the life.
+ */
+export function rowToPost(a: {
+  cost: string;
+  /** `baseDeLaVida` of the same input. */
+  base: string;
+  calendar: readonly DepreciationResult[];
+  index: number;
+  posted: readonly PostedMonth[];
+}): RowToPost | null {
+  const scheduledRow = a.calendar[a.index];
+  if (!scheduledRow) return null;
+  const base = new Decimal(a.base);
+  const posted = a.posted.reduce((sum, p) => sum.plus(p.expense), new Decimal(0));
+  const left = base.minus(posted);
+
+  let scheduled = new Decimal(scheduledRow.depreciation_expense);
+  const exhausts = new Decimal(a.calendar[a.calendar.length - 1].accumulated_depreciation).equals(base);
+  if (exhausts && a.index === a.calendar.length - 1) {
+    const postedAt = new Set(a.posted.map((p) => p.index));
+    const neverPosted = a.calendar
+      .slice(0, a.index)
+      .reduce((sum, row, j) => (postedAt.has(j) ? sum : sum.plus(row.depreciation_expense)), new Decimal(0));
+    scheduled = left.minus(neverPosted);
+  }
+
+  const expense = Decimal.max(Decimal.min(scheduled, left), 0).toDecimalPlaces(MINOR_UNIT, Decimal.ROUND_DOWN);
+  const cost = new Decimal(a.cost);
+  const accumulated = posted.plus(expense);
+  return {
+    beginning_book_value: cost.minus(posted).toFixed(DECIMALES),
+    depreciation_expense: expense.toFixed(DECIMALES),
+    accumulated_depreciation: accumulated.toFixed(DECIMALES),
+    ending_book_value: cost.minus(accumulated).toFixed(DECIMALES),
+  };
 }
 
 // ---- Lo que queda escrito de cada renglón -------------------------------
