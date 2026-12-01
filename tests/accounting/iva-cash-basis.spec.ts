@@ -334,7 +334,10 @@ describe('ivaStillParked — you cannot release what was never parked', () => {
     const c = client('1241.3800');
     await ivaStillParked(c as never, 'received', ENTITY, DOC);
     const sql = String(c.query.mock.calls[0][0]).replace(/\s+/g, ' ');
-    expect(sql).toContain("SELECT SUM(b.tax_amount) FROM bills b");
+    // MNE-001-865: in pesos at the bill's rate when it is in another currency, as bookAmountDueSql weighs it.
+    expect(sql).toContain('SELECT SUM(CASE WHEN b.currency_code IS NULL OR b.currency_code = le.functional_currency ' +
+      'THEN b.tax_amount ELSE ROUND(b.tax_amount * b.exchange_rate,');
+    expect(sql).toContain('FROM bills b JOIN legal_entities le ON le.id = b.entity_id');
     expect(sql).toContain("WHERE b.id = $3 AND b.entity_id = $1 AND jo.source_type = 'opening_balance'");
     expect(sql).toContain("jo.status = 'posted' AND jo.reversed_by_entry_id IS NULL");
     // An issued document is never a bill.
@@ -347,7 +350,8 @@ describe('ivaStillParked — you cannot release what was never parked', () => {
     const c = client('16000.0000');
     expect(await ivaStillParked(c as never, 'issued', ENTITY, DOC)).toBe('16000.0000');
     const sql = String(c.query.mock.calls[0][0]).replace(/\s+/g, ' ');
-    expect(sql).toContain('SELECT SUM(b.tax_amount) FROM invoices b');
+    expect(sql).toContain('THEN b.tax_amount ELSE ROUND(b.tax_amount * b.exchange_rate,');
+    expect(sql).toContain('FROM invoices b JOIN legal_entities le ON le.id = b.entity_id');
     expect(sql).toContain("WHERE b.id = $3 AND b.entity_id = $1 AND jo.source_type = 'opening_balance'");
     // false parked none; NULL, an invoice loaded before migration 348, counts like true.
     expect(sql).toContain("jo.status = 'posted' AND jo.reversed_by_entry_id IS NULL AND b.opening_iva_pending IS NOT FALSE");

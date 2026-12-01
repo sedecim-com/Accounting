@@ -56,19 +56,21 @@ vi.mock('../../src/services/assets/asset-service.js', () => ({
 }));
 vi.mock('../../src/services/assets/asset-edit.js', () => ({ editAsset: vi.fn() }));
 vi.mock('../../src/services/assets/asset-retire.js', () => ({ retireAsset: vi.fn(), undoAssetRetirement: vi.fn() }));
+vi.mock('../../src/services/assets/asset-restore.js', () => ({ restoreDisposedAsset: vi.fn() }));
 vi.mock('node:readline/promises', () => ({
   createInterface: vi.fn(() => ({ question: vi.fn(async () => 'quizá'), close: vi.fn() })),
 }));
 
 import { exigirDimension, noClassLabel, registerDepreciationCommand } from '../../src/cli/depreciation-command.js';
 import { registerAssetCommand } from '../../src/cli/asset-command.js';
-import { type CliError } from '../../src/cli/kernel/index.js';
+import { ExitCode, type CliError } from '../../src/cli/kernel/index.js';
 import { riskOf, resetDeclarations } from '../../src/cli/kernel/risk.js';
 import * as planModule from '../../src/services/assets/depreciation-plan.js';
 import * as engine from '../../src/services/assets/depreciation.js';
 import * as store from '../../src/services/idempotency/idempotency-store.js';
 import { editAsset } from '../../src/services/assets/asset-edit.js';
 import { retireAsset, undoAssetRetirement } from '../../src/services/assets/asset-retire.js';
+import { restoreDisposedAsset } from '../../src/services/assets/asset-restore.js';
 import { t } from '../../src/i18n/index.js';
 import { resetLanguage, setLanguage } from '../../src/i18n/index.js';
 import type { PlanDeDepreciacion } from '../../src/services/assets/depreciation-plan.js';
@@ -566,6 +568,119 @@ describe('MNE-001-880 · asset retire speaks by key', () => {
     ).toBe(
       'AF-2026-00007 no se puede retirar con fecha 2025-12-31: su depreciación empieza el 2026-01-01. Un activo que nunca ' +
         'estuvo en servicio se corrige con `asset edit`. No se cambió nada.'
+    );
+  });
+});
+
+describe('MNE-001-879 part 2 · asset restore speaks by key', () => {
+  const RESTORE = ['asset', 'restore', 'AF-2026-00007', '--entity', 'ent-1', '--reason', 'Repaired by the insurer'];
+  const restored = (status: string, owed: string[]) =>
+    ({
+      asset_number: 'AF-2026-00007', asset_name: 'Camioneta', status, disposal_entry: 'JE-000052',
+      reversal_entry: 'JE-000061', reversal_id: 'je-61', date: '2026-07-10', owed,
+    }) as never;
+
+  it('rehearses, asks, then undoes the disposal on the real path, and names the months the run owes, in both languages', async () => {
+    vi.mocked(restoreDisposedAsset).mockResolvedValue(restored('active', ['Periodo 6/2026', 'Periodo 7/2026']));
+    const asked: string[] = [];
+    const r = await cli([...RESTORE, '--date', '2026-07-10'], async (q) => { asked.push(q); return true; });
+    expect(r.errs).toEqual([]);
+    expect(vi.mocked(restoreDisposedAsset).mock.calls.slice(-2)).toEqual([
+      ['ent-1', 'AF-2026-00007', 'Repaired by the insurer', 'u-1', { date: '2026-07-10', client: {} }],
+      ['ent-1', 'AF-2026-00007', 'Repaired by the insurer', 'u-1', { date: '2026-07-10', client: undefined }],
+    ]);
+    expect(asked).toEqual([
+      'Undo the disposal of AF-2026-00007 in Demo Activos SA: entry JE-000052 is reversed on 2026-07-10 and the asset goes back to active?',
+    ]);
+    expect(r.err).toBe(
+      'The disposal of AF-2026-00007 is undone: entry JE-000052 is reversed by JE-000061 on 2026-07-10, its cost and its ' +
+        'accumulated depreciation are back on the books, and it is active again.\n' +
+        '  ⚠ 2 months of its life have no depreciation since the disposal: Periodo 6/2026, Periodo 7/2026. The monthly run ' +
+        'takes them again: run each one (mnemosine depreciation post --period <month>).\n'
+    );
+    setLanguage('es');
+    vi.mocked(restoreDisposedAsset).mockResolvedValue(restored('inactive', []));
+    expect((await cli([...RESTORE, '--yes'])).err).toBe(
+      'Se deshizo la baja de AF-2026-00007: la póliza JE-000052 queda reversada por JE-000061 el 2026-07-10, su costo y ' +
+        'su depreciación acumulada vuelven a los libros, y vuelve a estar en estado inactive.\n'
+    );
+    expect(vi.mocked(restoreDisposedAsset).mock.calls.at(-1)).toEqual([
+      'ent-1', 'AF-2026-00007', 'Repaired by the insurer', 'u-1', { date: undefined, client: undefined },
+    ]);
+  });
+
+  it('--dry-run is the rehearsal alone; a «no» writes nothing; with no terminal it needs --yes', async () => {
+    vi.mocked(restoreDisposedAsset).mockResolvedValue(restored('active', []));
+    const before = vi.mocked(restoreDisposedAsset).mock.calls.length;
+    const dry = await cli([...RESTORE, '--dry-run']);
+    expect(dry.errs).toEqual([]);
+    expect(dry.err).toContain('Dry run: it really was written, and then rolled back.');
+    expect(vi.mocked(restoreDisposedAsset).mock.calls.length - before).toBe(1);
+    expect(vi.mocked(restoreDisposedAsset).mock.calls.at(-1)?.[4]).toEqual({ date: undefined, client: {} });
+
+    const no = await cli(RESTORE, async () => false);
+    expect(no.code).toBe(ExitCode.ABORTED);
+    expect(vi.mocked(restoreDisposedAsset).mock.calls.length - before).toBe(2);
+
+    const stdinTTY = process.stdin.isTTY;
+    Object.defineProperty(process.stdin, 'isTTY', { value: false, configurable: true });
+    try {
+      const blind = await cli(RESTORE);
+      expect(blind.code).toBe(ExitCode.ABORTED);
+      expect((blind.errs[0] as CliError).message).toMatch(/there is no terminal to ask on\. Re-run with --yes/);
+    } finally {
+      Object.defineProperty(process.stdin, 'isTTY', { value: stdinTTY, configurable: true });
+    }
+    expect(vi.mocked(restoreDisposedAsset).mock.calls.length - before).toBe(3);
+  });
+
+  it('asks for a real day and a reason before any connection', async () => {
+    const before = vi.mocked(restoreDisposedAsset).mock.calls.length;
+    expect(((await cli([...RESTORE, '--date', '2026-02-30', '--yes'])).errs[0] as CliError).message).toContain('--date');
+    await expect(cli(['asset', 'restore', 'AF-2026-00007', '--entity', 'ent-1', '--yes'])).rejects.toThrow(/--reason <text>/);
+    expect(vi.mocked(restoreDisposedAsset).mock.calls.length).toBe(before);
+  });
+
+  it('the refusals read as written, in both languages', () => {
+    expect(t('error.VALIDATION_ERROR.asset.restore_not_disposed', { asset: 'AF-2026-00007', status: 'active' }, 'en')).toBe(
+      'AF-2026-00007 is active: no approved disposal of it stands, so there is nothing to undo. Nothing was written.'
+    );
+    expect(t('error.VALIDATION_ERROR.asset.restore_not_disposed', { asset: 'AF-2026-00007', status: 'active' }, 'es')).toBe(
+      'AF-2026-00007 está en estado active: no hay una baja aprobada que siga en pie, así que no hay nada que deshacer. No se escribió nada.'
+    );
+    const date = { asset: 'AF-2026-00007', date: '2026-06-14', disposed: '2026-06-15', today: '2026-07-20' };
+    expect(t('error.VALIDATION_ERROR.asset.restore_date', date, 'en')).toBe(
+      'The disposal of AF-2026-00007 cannot be undone on 2026-06-14: the reversal is dated between the disposal, ' +
+        "2026-06-15, and today, 2026-07-20, in the entity's time zone. Nothing was written."
+    );
+    expect(t('error.VALIDATION_ERROR.asset.restore_date', date, 'es')).toBe(
+      'La baja de AF-2026-00007 no se puede deshacer el 2026-06-14: la reversa se fecha entre la baja, el 2026-06-15, y ' +
+        'hoy, 2026-07-20, en la zona horaria de la entidad. No se escribió nada.'
+    );
+    const closed = { asset: 'AF-2026-00007', periods: 'Periodo 6/2026 (hard_close)' };
+    expect(t('error.VALIDATION_ERROR.asset.restore_period_closed', closed, 'en')).toBe(
+      'The disposal of AF-2026-00007 cannot be undone: Periodo 6/2026 (hard_close) is closed, and the reversal posts there or ' +
+        'the monthly run would have to depreciate the asset there again. Reopen it first, or date the undo in an open ' +
+        'month. Nothing was written.'
+    );
+    expect(t('error.VALIDATION_ERROR.asset.restore_period_closed', closed, 'es')).toBe(
+      'La baja de AF-2026-00007 no se puede deshacer: Periodo 6/2026 (hard_close) está cerrado, y ahí se contabiliza la ' +
+        'reversa o la corrida mensual tendría que volver a depreciar el activo. Reábrelo primero, o fecha el deshacer en ' +
+        'un mes abierto. No se escribió nada.'
+    );
+  });
+
+  it('the refusal of a plain reversal now names the door that undoes a disposal, in both languages', () => {
+    const p = { entry: 'JE-000052', asset: 'AF-2026-00007' };
+    expect(t('error.ASSET_DISPOSAL_NOT_REVERSIBLE', p, 'en')).toBe(
+      'Entry JE-000052 disposed of asset AF-2026-00007: reversing or voiding it alone would put the cost back on the books ' +
+        'while the asset stays disposed and the monthly run skips it. Undo the disposal with mnemosine asset restore ' +
+        'AF-2026-00007 --reason "...": it reverses this entry and gives the asset back its state in one step. Nothing was written.'
+    );
+    expect(t('error.ASSET_DISPOSAL_NOT_REVERSIBLE', p, 'es')).toBe(
+      'La póliza JE-000052 dio de baja el activo AF-2026-00007: reversarla o anularla sola devolvería el costo a los ' +
+        'libros con el activo dado de baja y la corrida mensual saltándolo. Deshaz la baja con mnemosine asset restore ' +
+        'AF-2026-00007 --reason "...": reversa esta póliza y le devuelve al activo su estado en un solo paso. No se escribió nada.'
     );
   });
 });

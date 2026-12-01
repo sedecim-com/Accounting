@@ -13,7 +13,7 @@ import * as path from 'node:path';
 //
 // Test data: the SAT's published test RFCs (EKU9003173C9, XOJI740919U48) and
 // synthetic postal codes, CURP, NSS and registration. The receiver's surnames
-// sit in `emp_last` because the second surname is MNE-001-928's.
+// sit in `emp_last`; MNE-001-928's spec splits them and adds the work state.
 // ============================================================
 
 vi.mock('../../../src/database/connection.js', () => {
@@ -38,6 +38,7 @@ const PARTIES = {
   entity_tax_regime: '601', entity_postal_code: '42501', entity_imss_registration: 'B5510768108',
   emp_first: 'INGRID', emp_last: 'XODAR JIMENEZ', emp_second_last: null,
   emp_rfc: 'XOJI740919U48', emp_curp: 'XOJI740919MQTDMN01', emp_nss: '12345678901', emp_postal_code: '76028',
+  emp_work_state: 'QUE',
 };
 
 async function stamp(over: Record<string, string | null>): Promise<string> {

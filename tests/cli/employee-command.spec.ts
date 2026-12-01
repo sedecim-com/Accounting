@@ -25,13 +25,13 @@ import { ExitCode } from '../../src/cli/kernel/exit.js';
 const getEmployee = vi.fn();
 const listEmployees = vi.fn();
 const createEmployee = vi.fn();
-const setEmployeePostalCode = vi.fn();
+const setEmployeeFiscalData = vi.fn();
 
 vi.mock('../../src/services/payroll/common/employee-service.js', () => ({
   getEmployee: (...a: unknown[]) => getEmployee(...a) as unknown,
   listEmployees: (...a: unknown[]) => listEmployees(...a) as unknown,
   createEmployee: (...a: unknown[]) => createEmployee(...a) as unknown,
-  setEmployeePostalCode: (...a: unknown[]) => setEmployeePostalCode(...a) as unknown,
+  setEmployeeFiscalData: (...a: unknown[]) => setEmployeeFiscalData(...a) as unknown,
 }));
 
 let rolledBack = false;
@@ -127,7 +127,7 @@ beforeEach(() => {
   getEmployee.mockReset();
   listEmployees.mockReset();
   createEmployee.mockReset();
-  setEmployeePostalCode.mockReset();
+  setEmployeeFiscalData.mockReset();
   rolledBack = false;
   tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'employee-cli-'));
   vi.spyOn(process.stdout, 'write').mockImplementation((chunk: string | Uint8Array) => {
@@ -283,22 +283,51 @@ describe('employee create', () => {
   });
 });
 
-// MNE-001-278 (#92): the postal code the payroll CFDI's refusal names a command for.
-describe('employee edit --postal-code', () => {
+// MNE-001-278 and MNE-001-928 (#92): the data the payroll CFDI's refusal names a command for.
+describe('employee edit', () => {
   it('hands the reference, the code, the entity scope, the user and the reason to the writer', async () => {
-    setEmployeePostalCode.mockResolvedValue({ id: RECORD.id, employee_number: 'E-0042', postal_code: '76028' });
+    setEmployeeFiscalData.mockResolvedValue({ id: RECORD.id, employee_number: 'E-0042', values: { postal_code: '76028' } });
     await run(['employee', 'edit', 'E-0042', '--postal-code', '76028', '--reason', 'constancia', '--json']);
     expect(errors).toEqual([]);
     expect(exitCode).toBe(ExitCode.OK);
-    expect(setEmployeePostalCode).toHaveBeenCalledWith('E-0042', '76028', SCOPE, { userId: 'U1', reason: 'constancia' });
+    expect(setEmployeeFiscalData).toHaveBeenCalledWith('E-0042', { postal_code: '76028' }, SCOPE, { userId: 'U1', reason: 'constancia' });
     expect(rowsOf()).toEqual([{ number: 'E-0042', postal_code: '76028', id: RECORD.id }]);
   });
 
-  it('without --postal-code it refuses by key before touching the database', async () => {
+  it('with nothing to set it refuses by key before touching the database', async () => {
     await run(['employee', 'edit', 'E-0042']);
     expect((errors[0] as CliError).exitCode).toBe(ExitCode.USAGE);
-    expect((errors[0] as CliError).message).toMatch(/Missing --postal-code/);
-    expect(setEmployeePostalCode).not.toHaveBeenCalled();
+    expect((errors[0] as CliError).message).toMatch(/^Nothing to set: pass --postal-code, --risk-class, --work-state or --file/);
+    expect(setEmployeeFiscalData).not.toHaveBeenCalled();
+  });
+
+  it('takes RFC, CURP and NSS from --file and the class and the state from flags, and prints what the writer masked', async () => {
+    const file = path.join(tmp, 'ids.json');
+    fs.writeFileSync(file, JSON.stringify({ rfc: RECORD.rfc, curp: RECORD.curp, nss: 12345678901 }));
+    setEmployeeFiscalData.mockResolvedValue({
+      id: RECORD.id, employee_number: 'E-0042',
+      values: { rfc: '••••AB1', curp: '••••N09', nss: '••••901', riesgo_puesto: '02', work_state: 'QUE' },
+    });
+    await run(['employee', 'edit', 'E-0042', '--file', file, '--risk-class', '2', '--work-state', 'QUE', '--json']);
+    expect(errors).toEqual([]);
+    expect(setEmployeeFiscalData).toHaveBeenCalledWith(
+      'E-0042',
+      { rfc: RECORD.rfc, curp: RECORD.curp, nss: '12345678901', riesgo_puesto: '2', work_state: 'QUE' },
+      SCOPE, { userId: 'U1', reason: undefined }
+    );
+    for (const whole of [RECORD.rfc, RECORD.curp, RECORD.nss]) expect(out).not.toContain(whole);
+    expect(rowsOf()).toEqual([
+      { number: 'E-0042', rfc: '••••AB1', curp: '••••N09', nss: '••••901', riesgo_puesto: '02', work_state: 'QUE', id: RECORD.id },
+    ]);
+  });
+
+  it('--file carries the identifiers only: any other field is refused before the database', async () => {
+    const file = path.join(tmp, 'more.json');
+    fs.writeFileSync(file, JSON.stringify({ rfc: RECORD.rfc, postal_code: '76028' }));
+    await run(['employee', 'edit', 'E-0042', '--file', file]);
+    expect((errors[0] as CliError).exitCode).toBe(ExitCode.USAGE);
+    expect((errors[0] as CliError).message).toBe('--file has unknown fields: postal_code.');
+    expect(setEmployeeFiscalData).not.toHaveBeenCalled();
   });
 
   it('the help is the catalogue text, in English and in Spanish', async () => {

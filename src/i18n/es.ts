@@ -545,6 +545,11 @@ export const ES: Record<keyof typeof EN, string> = {
   'error.CFDI_REQUIERE_DECISION.rep_own_account':
     'La entidad tiene {count} cuentas bancarias activas y este nodo de pago {named, select, yes {nombra en {field} la cuenta ••••{last4}, que no identifica a una sola de ellas} other {no nombra ninguna en {field}}}: crear el pago movería la cuenta de banco por omisión, sea cual sea la que el dinero dejó o recibió. No se creó pago ni póliza. Regístralo a mano en su cuenta, con la fecha del pago, con `mnemosine {command} <cuenta>`, y corre `mnemosine rep reconcile`, que lo liga.',
   // ---- end of MNE-001-948 ----
+
+  // ---- MNE-001-326 · a figure of the law with no row in force on the date of the fact (issue #123) ----
+  'error.LEGAL_PARAMETER_NOT_IN_FORCE':
+    'El parámetro legal {key} de {jurisdiction} no tiene cifra vigente al {date}, la fecha del hecho: {gap, select, never_loaded {nunca se cargó ninguna fila} not_yet_in_force {la fila cargada empieza después} repealed {está derogado y sin sustituto} other {su fila no guarda una cifra}}. No se supone ninguna cifra. Carga la ley con `{command}`; una fila cargada a mano se corrige con su fuente oficial. No se escribió nada.',
+  // ---- end of MNE-001-326 ----
   // ---- MNE-001-729 · I9 by folder, part 6: the messages of src/api/rest; see en.ts ----
   'error.FORBIDDEN.entity_header_repeated': 'x-entity-id viene repetida: la petición actúa sobre una sola entidad',
   'error.VALIDATION_ERROR.entity.several_named':
@@ -673,6 +678,31 @@ export const ES: Record<keyof typeof EN, string> = {
   'error.VALIDATION_ERROR.employee.postal_code_invalid':
     'El código postal «{value}» no son 5 dígitos. No se escribió nada.',
   // ---- end of MNE-001-278 ----
+  // ---- MNE-001-928 · the payroll CFDI's receiver from the employee's own record; see en.ts ----
+  'payroll.cfdi.party.employee_rfc':
+    'el RFC del empleado {employee} (el Rfc del receptor, los 13 caracteres de una persona física)' +
+    '{state, select, invalid {, registrado como «{value}»} other {}}, que se fija con `mnemosine employee edit {employee} --file <archivo>`, un objeto JSON con "rfc"',
+  'payroll.cfdi.party.employee_curp':
+    'la CURP del empleado {employee} (la Curp del receptor del complemento, 18 caracteres)' +
+    '{state, select, invalid {, registrada como «{value}»} other {}}, que se fija con `mnemosine employee edit {employee} --file <archivo>`, un objeto JSON con "curp"',
+  'payroll.cfdi.party.employee_nss':
+    'el número de seguridad social del empleado {employee} (NumSeguridadSocial, 11 dígitos, que acompaña al registro ' +
+    'patronal de un contrato 01 a 08){state, select, invalid {, registrado como «{value}»} other {}}, que se fija con ' +
+    '`mnemosine employee edit {employee} --file <archivo>`, un objeto JSON con "nss"',
+  'payroll.cfdi.party.employee_risk_class':
+    'la clase de riesgo de trabajo del empleado {employee} (RiesgoPuesto, de 1 a 5 o 99, que acompaña al registro ' +
+    'patronal de un contrato 01 a 08){state, select, invalid {, registrada como «{value}»} other {}}, que se fija con ' +
+    '`mnemosine employee edit {employee} --risk-class <clase>`',
+  'payroll.cfdi.party.employee_work_state':
+    'el estado donde trabaja el empleado {employee} (ClaveEntFed, una clave del SAT como JAL o CMX)' +
+    '{state, select, invalid {, registrado como «{value}»} other {}}, que se fija con `mnemosine employee edit {employee} --work-state <clave>`',
+  'error.VALIDATION_ERROR.employee.fiscal_datum_invalid':
+    '{field, select, rfc {El RFC «{value}» no son los 13 caracteres del RFC de una persona física} ' +
+    'curp {La CURP «{value}» no es una CURP de 18 caracteres} ' +
+    'nss {El número de seguridad social «{value}» no son 11 dígitos} ' +
+    'riesgo_puesto {La clase de riesgo de trabajo «{value}» no es de 1 a 5 ni 99} ' +
+    'other {El estado de trabajo «{value}» no es la clave de un estado de México en el catálogo del SAT (JAL, CMX…)}}. No se escribió nada.',
+  // ---- end of MNE-001-928 ----
   // ---- MNE-001-726 · I9 by folder, part 3: the refusals of src/services/sat/diot; see en.ts ----
   'error.VALIDATION_ERROR.diot.entity_not_mexican':
     'La entidad {name} no es mexicana (país {country}). La DIOT es una obligación de la LIVA: no hay declaración informativa de operaciones con terceros que armar para una entidad que no causa IVA.',
@@ -872,7 +902,7 @@ export const ES: Record<keyof typeof EN, string> = {
     'Da de baja un activo sin recibir nada por él (desecho, donación, pérdida): deja en mnemosine review un borrador que cancela su costo y su depreciación acumulada y lleva el resto a pérdida',
   'help.asset.dispose.option.date': 'el día en que el activo salió (AAAA-MM-DD): no después de hoy, no antes de su adquisición; el borrador lleva esa fecha',
   'help.asset.dispose.footer':
-    'No se contabiliza nada: el borrador espera en mnemosine review, y cuando una persona lo aprueba el activo queda dado de baja y la corrida mensual deja de tomarlo. Qué meses se deprecian antes lo decide la clave del panel asset_disposal_month_depreciation. `asset retire` sólo saca un activo de uso y lo deja en los libros; un activo retirado se puede dar de baja aquí. La venta con su precio todavía no se registra.\n' +
+    'No se contabiliza nada: el borrador espera en mnemosine review, y cuando una persona lo aprueba el activo queda dado de baja y la corrida mensual deja de tomarlo. Qué meses se deprecian antes lo decide la clave del panel asset_disposal_month_depreciation. `asset retire` sólo saca un activo de uso y lo deja en los libros; un activo retirado se puede dar de baja aquí; una baja aprobada se deshace con `asset restore`. La venta con su precio todavía no se registra.\n' +
     '\nEjemplos:\n' +
     '  Una camioneta perdida en un accidente; ve primero el borrador, sin escribir nada:\n' +
     '    mnemosine asset dispose AF-2026-00007 --date 2026-07-20 --reason "Pérdida total en un accidente; sin seguro" --dry-run\n' +
@@ -891,8 +921,35 @@ export const ES: Record<keyof typeof EN, string> = {
   'policy.asset_disposal_month_depreciation.option.through_previous_month': 'Hasta el mes anterior a la baja, el espejo de un primer mes entero',
   'policy.asset_disposal_month_depreciation.option.through_disposal_month': 'Hasta el mes de la baja, contabilizado antes',
   'error.ASSET_DISPOSAL_NOT_REVERSIBLE':
-    'La póliza {entry} dio de baja el activo {asset}, y deshacer una baja todavía no está construido: reversarla o anularla devolvería el costo a los libros mientras el activo sigue dado de baja y la corrida mensual lo salta. No se escribió nada. Corrígela con una póliza propia y díselo al contador.',
+    'La póliza {entry} dio de baja el activo {asset}: reversarla o anularla sola devolvería el costo a los libros con el activo dado de baja y la corrida mensual saltándolo. Deshaz la baja con mnemosine asset restore {asset} --reason "...": reversa esta póliza y le devuelve al activo su estado en un solo paso. No se escribió nada.',
   // ---- end of MNE-001-879, part 1 ----
+  // ---- MNE-001-879, part 2 · asset restore: an approved disposal is undone, the entry and the asset together; see en.ts ----
+  'error.VALIDATION_ERROR.asset.restore_not_disposed':
+    '{asset} está en estado {status}: no hay una baja aprobada que siga en pie, así que no hay nada que deshacer. No se escribió nada.',
+  'error.VALIDATION_ERROR.asset.restore_date':
+    'La baja de {asset} no se puede deshacer el {date}: la reversa se fecha entre la baja, el {disposed}, y hoy, {today}, en la zona horaria de la entidad. No se escribió nada.',
+  'error.VALIDATION_ERROR.asset.restore_period_closed':
+    'La baja de {asset} no se puede deshacer: {periods} está cerrado, y ahí se contabiliza la reversa o la corrida mensual tendría que volver a depreciar el activo. Reábrelo primero, o fecha el deshacer en un mes abierto. No se escribió nada.',
+  'assets.asset.restore.question':
+    '¿Deshacer la baja de {asset} en {entity}? La póliza {entry} se reversa el {date} y el activo vuelve al estado {status}.',
+  'assets.asset.restore.done':
+    'Se deshizo la baja de {asset}: la póliza {entry} queda reversada por {reversal} el {date}, su costo y su depreciación acumulada vuelven a los libros, y vuelve a estar en estado {status}.',
+  'assets.asset.restore.owed':
+    '{count, plural, one {# mes de su vida no tiene} other {# meses de su vida no tienen}} depreciación desde la baja: {months}. La corrida mensual {count, plural, one {lo} other {los}} vuelve a tomar: corre cada uno (mnemosine depreciation post --period <mes>).',
+  'assets.asset.restore.key_unneeded':
+    '--idempotency-key no hacía falta: un activo cuya baja se deshizo ya no está dado de baja, así que un reintento se rechaza y no escribe nada.',
+  'help.asset.restore.description':
+    'Deshace una baja aprobada: reversa su póliza y le devuelve al activo el estado que tenía, con su costo y su depreciación acumulada, en un solo paso',
+  'help.asset.restore.option.date':
+    'el día de la reversa (AAAA-MM-DD): no antes de la baja, no después de hoy; hoy si se omite',
+  'help.asset.restore.footer':
+    'La póliza de una baja aprobada no se reversa sola (entry reverse la rechaza): aquí el activo vuelve al estado que tenía antes de la baja y la póliza se reversa, juntos. Se nombran los meses de su vida desde la baja que no tienen depreciación; la corrida mensual los vuelve a tomar. Un mes cerrado entre ellos, o el de la reversa, se rechaza y se nombra.\n' +
+    '\nEjemplos:\n' +
+    '  Ve primero la reversa, sin escribir nada:\n' +
+    '    mnemosine asset restore AF-2026-00007 --date 2026-07-10 --reason "La aseguradora pagó la reparación" --dry-run\n' +
+    '  Luego deshazla:\n' +
+    '    mnemosine asset restore AF-2026-00007 --date 2026-07-10 --reason "La aseguradora pagó la reparación"',
+  // ---- end of MNE-001-879, part 2 ----
   // ---- MNE-001-417 · la puerta a mano de un CFDI emitido; see en.ts ----
   'error.ISSUED_CFDI_NOT_SUPPORTED':
     'El CFDI {uuid} no se contabiliza en CxC{reason, select, applies_advance {} other { a mano}}: {reason, select, received {la entidad lo recibió; contabilízalo con: mnemosine bill inbox run {detail}} document_type {es un {detail}, no una factura de venta} currency {está en {detail}, y este camino no convierte monedas} advance {es un anticipo de cliente, un pasivo y no una venta} applies_advance {aplica un anticipo (TipoRelacion 07)} other {su caso es {detail}, no una venta PUE o PPD}}. No se posteó nada.',
@@ -1928,7 +1985,7 @@ export const ES: Record<keyof typeof EN, string> = {
   'policy.opening_fx_rate.question':
     'Cuando la apertura carga un saldo en otra moneda, ¿a qué tipo de cambio registra su origen?',
   'policy.opening_fx_rate.impact':
-    'Un banco (u otra cuenta) que el sistema anterior llevaba en dólares entra a la apertura con sus pesos y, desde --foreign-balances, con sus dólares, para que la revaluación del cierre vea el saldo completo. Con "implied_by_book_value" el tipo es los pesos de la balanza entre los dólares, y la apertura es idéntica al centavo a la balanza que presentó el cliente. Con "closing_rate_at_cutoff" el tipo es el que closing_exchange_rate_source da para el día del corte, y un saldo cuyos pesos no sean dólares × ese tipo detiene la carga y dice la diferencia.',
+    'Un banco (u otra cuenta) que el sistema anterior llevaba en dólares entra a la apertura con sus pesos y, desde --foreign-balances, con sus dólares, para que la revaluación del cierre vea el saldo completo. Con "implied_by_book_value" el tipo es los pesos de la balanza entre los dólares, y la apertura es idéntica al centavo a la balanza que presentó el cliente. Con "closing_rate_at_cutoff" el tipo es el que closing_exchange_rate_source da para el día del corte, y un saldo cuyos pesos no sean dólares × ese tipo detiene la carga y dice la diferencia. Un documento abierto de clientes o proveedores en dólares de --subledger dice también sus dólares (currency y foreignAmount), y le aplica el mismo tipo.',
   'policy.opening_fx_rate.rationale':
     'La NIF B-15 revalúa una partida monetaria al tipo de cierre, así que la balanza del corte ya trae el saldo al tipo de ese cierre; la apertura lleva los libros del sistema anterior tal como se presentaron (CFF art. 28), y un tipo que sale de sus propios pesos los reproduce al centavo sin cuenta puente. Leer el tipo publicado es, en cambio, una revisión del origen, y detiene la carga cuando no cuadra.',
   'policy.opening_fx_rate.why':
@@ -6539,6 +6596,10 @@ export const ES: Record<keyof typeof EN, string> = {
     'ese saldo en su cierre (NIF B-15). Revalúalo en el origen y vuelve a exportar la balanza, o responde ' +
     'implied_by_book_value para cargarlo al tipo que implican sus propias cifras. No se postea nada para cubrir ' +
     'la diferencia.',
+  'migration.opening.fx_document_without_amount':
+    '"{document}" está en {currency} y sólo dice sus {book} en la moneda funcional. Agrega su saldo en ' +
+    '{currency} (foreignAmount), positivo: la factura nace en {currency}, y la revaluación del cierre necesita ' +
+    'ese importe para verla.',
   'help.opening_balance.import.option.foreign_balances':
     'archivo JSON con los saldos en otra moneda, uno por cuenta: account, currency y foreignAmount; el tipo de ' +
     'cambio sigue la política opening_fx_rate',
@@ -7361,18 +7422,28 @@ export const ES: Record<keyof typeof EN, string> = {
     'Registra el devengo mensual de prestaciones -- aguinaldo, vacaciones y prima vacacional, un asiento de ajuste, irreversible',
   'help.payroll.accrue.option.period': 'periodo a devengar: 2026-03, o cualquier parte inequívoca de su nombre',
   // ---- MNE-001-278 · the writers of the payroll CFDI's party data; see en.ts ----
-  'help.employee.edit.description': 'Corrige el código postal fiscal de un empleado, el domicilio del receptor en su CFDI de nómina',
+  'help.employee.edit.description': 'Corrige lo que el CFDI de nómina declara de un empleado: código postal fiscal, clase de riesgo, estado, RFC, CURP, NSS',
   'help.employee.edit.argument.employee': 'número de empleado o id',
-  'help.employee.edit.option.postal_code': 'código postal del domicilio fiscal, el de la constancia de situación fiscal (5 dígitos, obligatorio)',
+  'help.employee.edit.option.postal_code': 'código postal del domicilio fiscal, el de la constancia de situación fiscal (5 dígitos)',
   'help.employee.edit.option.reason': 'justificación que queda en el rastro de auditoría',
   'help.employee.edit.footer':
     'Ejemplos:\n' +
     '  El código postal de la constancia de situación fiscal del empleado:\n' +
-    '    mnemosine employee edit E-0042 --postal-code 76028 --reason "Constancia de situación fiscal de noviembre"',
+    '    mnemosine employee edit E-0042 --postal-code 76028 --reason "Constancia de situación fiscal de noviembre"\n' +
+    '  La clase de riesgo y el estado donde trabaja el empleado:\n' +
+    '    mnemosine employee edit E-0042 --risk-class 2 --work-state QUE\n' +
+    '  RFC, CURP y NSS desde un archivo, un objeto JSON con "rfc", "curp" y "nss", para que nunca queden en el historial:\n' +
+    '    mnemosine employee edit E-0042 --file ana-ids.json',
   'help.entity.edit.option.imss_registration': 'registro patronal del IMSS, 11 caracteres; lo declara el CFDI de nómina',
-  'payroll.employee.edit.postal_code_missing': 'Falta --postal-code: es el único dato que este comando fija.',
   'platform.entity.edit.imss_registration_updated': 'Registro patronal del IMSS de {name}: {registration}',
   // ---- end of MNE-001-278 ----
+  // ---- MNE-001-928 · employee edit sets the payroll CFDI's receiver data; see en.ts ----
+  'help.employee.edit.option.file': 'objeto JSON con "rfc", "curp" y/o "nss": los identificadores nunca van en la línea de comandos',
+  'help.employee.edit.option.risk_class': 'clase de riesgo de trabajo, de 1 a 5 (99 si no aplica)',
+  'help.employee.edit.option.work_state': 'clave del SAT del estado donde trabaja el empleado: JAL, CMX, NLE…',
+  'payroll.employee.edit.nothing_to_set':
+    'Nada que fijar: pasa --postal-code, --risk-class, --work-state o --file (RFC, CURP, NSS).',
+  // ---- end of MNE-001-928 ----
   // ==== MNE-001-231 · help by key, bank account, statement and transaction (issue #314) ====
   'help.bank.description': 'Cuentas bancarias y estados de cuenta: los datos maestros y los estados importados',
   'help.bank.account.description':
