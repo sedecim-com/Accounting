@@ -288,6 +288,32 @@ describe('error.CFDI_REQUIERE_DECISION.received_foreign_currency names the curre
   });
 });
 
+// MNE-001-1016 (#1073): the approval of a draft bound to an issued CFDI in another currency, refused by the receivables core.
+describe('error.ISSUED_CFDI_FOREIGN_CURRENCY names the sale\'s currency, its rate or its absence, and the books', () => {
+  const key = 'error.ISSUED_CFDI_FOREIGN_CURRENCY' as const;
+  const params = { uuid: 'AAAAAAAA-0000-4000-8000-000000001016', currency: 'USD', rate: '18.5', functional: 'MXN', stated: 'yes' };
+
+  it('in en and in es', () => {
+    expect(t(key, params, 'en')).toBe(
+      'CFDI AAAAAAAA-0000-4000-8000-000000001016 is a sale in USD at an exchange rate of 18.5, and the books are kept in MXN. ' +
+        'Posting its figures as they stand would record USD amounts as MXN, and posting a sale converted is not built yet ' +
+        '(a pending task): nothing was posted, and the CFDI stays open until it is.'
+    );
+    expect(t(key, params, 'es')).toBe(
+      'El CFDI AAAAAAAA-0000-4000-8000-000000001016 es una venta en USD con tipo de cambio 18.5, y los libros se llevan en MXN. ' +
+        'Contabilizar sus cifras tal cual registraría importes en USD como si fueran MXN, y contabilizar convertida una venta ' +
+        'todavía no se construye (tarea pendiente): no se contabilizó nada, y el CFDI sigue abierto hasta entonces.'
+    );
+  });
+
+  it('a CFDI that carries no TipoCambio is told so, never «18.5» nor «1», in both languages', () => {
+    const none = { ...params, rate: '1', stated: 'no' };
+    expect(t(key, none, 'en')).toMatch(/^CFDI \S+ is a sale in USD that states no exchange rate \(TipoCambio\), and the books are kept in MXN\. Posting/);
+    expect(t(key, none, 'es')).toMatch(/^El CFDI \S+ es una venta en USD que no declara tipo de cambio \(TipoCambio\), y los libros se llevan en MXN\. Contabilizar/);
+    expect(t(key, none, 'en') + t(key, none, 'es')).not.toMatch(/exchange rate of|con tipo de cambio/);
+  });
+});
+
 describe('the review reason of a REP is one language', () => {
   it('a keyed payment refusal inside it is Spanish under an English session', async () => {
     setLanguage('en');

@@ -1,7 +1,7 @@
 import Decimal from 'decimal.js';
 import type pg from 'pg';
 import { AccountingError } from '../../utils/errors.js';
-import { ivaToReclassify, ISSUED_RELEASE_DECIMALS } from './iva-cash-basis.js';
+import { ivaToReclassify, RELEASE_DECIMALS } from './iva-cash-basis.js';
 import { atMinorUnit } from '../fx/conversion.js';
 import {
   queryIepsKeptOnAccount,
@@ -226,7 +226,7 @@ export async function iepsCausedBy(
       documentTotal: doc.totalAmount,
       priorApplied: doc.priorApplied,
       appliedNow: doc.appliedNow,
-    }, ISSUED_RELEASE_DECIMALS)
+    }, RELEASE_DECIMALS)
   );
   const still = parked.minus(await iepsMovedForInvoice(client, entityId, doc.invoiceId));
   return atMinorUnit(Decimal.max(Decimal.min(share, still), 0), 'down').toFixed(SCALE);

@@ -192,10 +192,12 @@ describe('the census of the VAT released above the CFDI', () => {
     for (const [amount, month] of [['300.00', 3], ['400.00', 4], ['552.80', 5]] as const) await pay(a, billId, amount, month);
 
     const x = await findingOf(a, billId);
+    // MNE-001-862 part 2d, in cents. On 252.80: 252.8 × 300 / 1,252.8 = 60.5364 → 60.54; × 700 = 141.2516 → 141.25,
+    // so 80.71; the rest 111.55. Owed on 172.80: 41.3793 → 41.38; 96.5517 → 96.55, so 55.17; the rest 76.25.
     expect(x?.payments.map((p) => [p.stored, p.should, p.excess])).toEqual([
-      ['60.5364', '41.3793', '19.1571'],
-      ['80.7152', '55.1724', '25.5428'],
-      ['111.5484', '76.2483', '35.3001'],
+      ['60.5400', '41.3800', '19.1600'],
+      ['80.7100', '55.1700', '25.5400'],
+      ['111.5500', '76.2500', '35.3000'],
     ]);
     expect(x?.excess).toBe('80.0000');
   }, 120_000);
@@ -205,12 +207,14 @@ describe('the census of the VAT released above the CFDI', () => {
     for (const [amount, month] of [['1000.00', 3], ['200.00', 4], ['52.80', 5]] as const) await pay(a, billId, amount, month);
 
     const x = await findingOf(a, billId);
+    // In cents: 252.8 × 1,000 / 1,252.8 = 201.7880 → 201.79, capped at the 172.80 parked; × 1,200 = 242.1456 → 242.15,
+    // so 40.36; the rest 10.65. Owed on 172.80: 137.9310 → 137.93; 165.5172 → 165.52, so 27.59; the rest 7.28.
     expect(x?.payments.map((p) => [p.stored, p.should, p.excess, p.capped])).toEqual([
-      ['172.8000', '137.9310', '34.8690', true],
-      ['40.3576', '27.5862', '12.7714', false],
-      ['10.6544', '7.2828', '3.3716', false],
+      ['172.8000', '137.9300', '34.8700', true],
+      ['40.3600', '27.5900', '12.7700', false],
+      ['10.6500', '7.2800', '3.3700', false],
     ]);
-    expect(x?.excess).toBe('51.0120');
+    expect(x?.excess).toBe('51.0100');
   }, 120_000);
 
   it('C5 · guards: what is never listed, and what is listed but not corrected automatically, with the reason', async () => {
@@ -257,7 +261,8 @@ describe('the census of the VAT released above the CFDI', () => {
     const of = (id: string) => census.find((x) => x.billId === id);
     expect([of(vatOnly), of(manual), of(heldCheck)]).toEqual([undefined, undefined, undefined]);
 
-    expect(of(short)?.excess).toBe('13.7931');
+    // 172.80 released against 172.8 × 1,152.8 / 1,252.8 = 159.0069 → 159.01 owed.
+    expect(of(short)?.excess).toBe('13.7900');
     expect(of(short)?.reasons.map((r) => r.code)).toEqual(['closed_short']);
     expect(of(short)?.reasons[0].detail).toContain('100.00');
     expect(of(unstored)?.reasons.map((r) => r.code)).toEqual(['release_not_stored']);

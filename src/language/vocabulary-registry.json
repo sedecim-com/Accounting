@@ -2427,6 +2427,14 @@
     },
     {
       "class": "policy-key",
+      "where": "opening_fx_rate",
+      "es": "opening_fx_rate",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English (MNE-001-865): `opening` as in `opening_balance`, `fx` as in `fx_revaluation`. Read by `importOpeningBalance` and applied by `applyAccountOrigins` (accounting/opening-fx-origin.ts)."
+    },
+    {
+      "class": "policy-key",
       "where": "vat_overcredit_correction_period",
       "es": "vat_overcredit_correction_period",
       "en": null,
@@ -3116,6 +3124,22 @@
       "en": null,
       "keptBecause": "identical-in-both",
       "why": "Born in English (MNE-001-946): the literal `openingReceivableIvaPolicy` (ar/opening-invoices.ts) compares; a customer document without a rate loads at 0 % with a warning."
+    },
+    {
+      "class": "policy-value",
+      "where": "opening_fx_rate/implied_by_book_value",
+      "es": "implied_by_book_value",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English (MNE-001-865): what `openingFxRatePolicy` (accounting/opening-fx-origin.ts) falls to; the rate is the book value over the foreign amount."
+    },
+    {
+      "class": "policy-value",
+      "where": "opening_fx_rate/closing_rate_at_cutoff",
+      "es": "closing_rate_at_cutoff",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English (MNE-001-865): the literal `openingFxRatePolicy` (accounting/opening-fx-origin.ts) compares; the rate of closing_exchange_rate_source for the cut day."
     },
     {
       "class": "policy-value",
