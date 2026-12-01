@@ -10093,8 +10093,8 @@ Options:
   -h, --help                               display help for command
 
 Examples:
-  # The postal code on the employee's tax status certificate.
-  mnemosine employee edit E-0042 --postal-code 76028 --reason "Tax status certificate of November"
+  The postal code on the employee's tax status certificate:
+    mnemosine employee edit E-0042 --postal-code 76028 --reason "Tax status certificate of November"
 ```
 
 ## `mnemosine payslip` (alias: recibo)

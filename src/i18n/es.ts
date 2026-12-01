@@ -7308,8 +7308,8 @@ export const ES: Record<keyof typeof EN, string> = {
   'help.employee.edit.option.reason': 'justificación que queda en el rastro de auditoría',
   'help.employee.edit.footer':
     'Ejemplos:\n' +
-    '  # El código postal de la constancia de situación fiscal del empleado.\n' +
-    '  mnemosine employee edit E-0042 --postal-code 76028 --reason "Constancia de situación fiscal de noviembre"',
+    '  El código postal de la constancia de situación fiscal del empleado:\n' +
+    '    mnemosine employee edit E-0042 --postal-code 76028 --reason "Constancia de situación fiscal de noviembre"',
   'help.entity.edit.option.imss_registration': 'registro patronal del IMSS, 11 caracteres; lo declara el CFDI de nómina',
   'payroll.employee.edit.postal_code_missing': 'Falta --postal-code: es el único dato que este comando fija.',
   'platform.entity.edit.imss_registration_updated': 'Registro patronal del IMSS de {name}: {registration}',

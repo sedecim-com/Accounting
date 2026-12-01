@@ -8253,8 +8253,8 @@ export const EN = {
   'help.employee.edit.option.reason': 'justification recorded in the audit trail',
   'help.employee.edit.footer':
     'Examples:\n' +
-    "  # The postal code on the employee's tax status certificate.\n" +
-    '  mnemosine employee edit E-0042 --postal-code 76028 --reason "Tax status certificate of November"',
+    "  The postal code on the employee's tax status certificate:\n" +
+    '    mnemosine employee edit E-0042 --postal-code 76028 --reason "Tax status certificate of November"',
   'help.entity.edit.option.imss_registration': 'IMSS employer registration (registro patronal), 11 characters; the payroll CFDI states it',
   'payroll.employee.edit.postal_code_missing': 'Missing --postal-code: it is the one datum this command sets.',
   'platform.entity.edit.imss_registration_updated': '{name} IMSS employer registration: {registration}',
