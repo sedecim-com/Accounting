@@ -278,6 +278,11 @@ export interface CriteriosDeAnticipo {
   convencionDefinida: boolean;
   umbral: string;
   umbralDefinido: boolean;
+  /**
+   * The currency of the threshold: the legal currency of the entity's fiscal
+   * jurisdiction (MNE-001-325 part 2b), USD for a United States entity.
+   */
+  thresholdCurrency: 'MXN' | 'USD';
 }
 
 /**
@@ -310,7 +315,7 @@ export async function criteriosDeAnticipo(
           `Correct it with ${changePolicyHint(key)} before creating the schedule.`
       );
     }
-    return { convencion: c.value, convencionDefinida: c.defined, umbral: '0.0000', umbralDefinido: false };
+    return { convencion: c.value, convencionDefinida: c.defined, umbral: '0.0000', umbralDefinido: false, thresholdCurrency: 'MXN' };
   }
   const convencion = await getPolicy({ tenantId, entityId }, 'amortizacion_anticipados_convencion');
   const umbral = await getPolicy({ tenantId, entityId }, 'umbral_anticipado_mxn');
@@ -346,6 +351,7 @@ export async function criteriosDeAnticipo(
     convencionDefinida: convencion.defined,
     umbral: umbralDecimal.toFixed(4),
     umbralDefinido: umbral.defined,
+    thresholdCurrency: umbral.currency ?? 'MXN',
   };
 }
 
@@ -424,7 +430,7 @@ export async function registrarPagoAnticipado(alta: AltaDeAnticipo): Promise<Ant
   const bajoUmbral = importe.lessThan(umbral);
   if (bajoUmbral && !alta.forzarBajoUmbral) {
     throw new ValidationError(
-      `El importe ${importe.toFixed(2)} queda por debajo del umbral de ${umbral.toFixed(2)} MXN ` +
+      `El importe ${importe.toFixed(2)} queda por debajo del umbral de ${umbral.toFixed(2)} ${criterios.thresholdCurrency} ` +
         `que fija la política \`umbral_anticipado_mxn\`${criterios.umbralDefinido ? '' : ' (por defecto)'}: ` +
         'por materialidad (NIF A-4) este gasto se reconoce completo en el mes en que se pagó, no ' +
         'se parte. Si aun así quiere devengarse, dese de alta con --forzar y quedará anotado.'
@@ -432,7 +438,7 @@ export async function registrarPagoAnticipado(alta: AltaDeAnticipo): Promise<Ant
   }
   if (bajoUmbral) {
     avisos.push(
-      `Alta forzada por debajo del umbral de ${umbral.toFixed(2)} MXN (\`umbral_anticipado_mxn\`).`
+      `Alta forzada por debajo del umbral de ${umbral.toFixed(2)} ${criterios.thresholdCurrency} (\`umbral_anticipado_mxn\`).`
     );
   }
 

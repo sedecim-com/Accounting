@@ -92,11 +92,12 @@ vi.mock('../../src/services/accruals/prepaid-service.js', async (original) => ({
     convencionDefinida: true,
     umbral: '5000.0000',
     umbralDefinido: true,
+    thresholdCurrency: 'MXN',
   })),
   registrarPagoAnticipado: vi.fn(async () => ({
     anticipo: { ...POLIZA },
     calendario: [{ amortization_amount: '1019.1800' }],
-    criterios: { convencion: 'proporcional_dias', convencionDefinida: true, umbral: '5000.0000', umbralDefinido: true },
+    criterios: { convencion: 'proporcional_dias', convencionDefinida: true, umbral: '5000.0000', umbralDefinido: true, thresholdCurrency: 'MXN' },
     avisos: [],
   })),
   anticiposActivos: vi.fn(async () => [POLIZA]),

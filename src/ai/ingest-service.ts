@@ -629,6 +629,14 @@ export function evaluarAutoPost(opts: {
       motivo: `confidence ${draft.confidence.toFixed(2)} < ${thresholds.minConfidence}`,
     };
   }
+  // MNE-001-325 part 2b: a cap in dollars cannot measure a CFDI in another
+  // currency without a rate, and nobody is in the loop to ask: review.
+  if (thresholds.maxAmountCurrency && thresholds.maxAmountCurrency !== currency) {
+    return {
+      procede: false, integridad: false,
+      motivo: `the cap is in ${thresholds.maxAmountCurrency} and the CFDI in ${currency}; manual review`,
+    };
+  }
   const maxAmount = floorMaxAutoAmount(thresholds.maxAmount);
   // Forma negada: un total no finito falla CERRADO (comparar NaN da false).
   if (!(total <= maxAmount)) {

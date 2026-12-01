@@ -892,8 +892,17 @@ export const EN = {
     'curp {The CURP "{value}" is not a CURP of 18 characters} ' +
     'nss {The social security number "{value}" is not 11 digits} ' +
     'riesgo_puesto {The work risk class "{value}" is not 1 to 5 or 99} ' +
+    'sbc {The integrated daily wage "{value}" is not an amount above zero with up to four decimals (no thousands separator or currency sign)} ' +
     'other {The work state "{value}" is not a key of a Mexican state in the SAT\'s catalogue (JAL, CMX…)}}. Nothing was written.',
   // ---- end of MNE-001-928 ----
+  // ---- MNE-001-1029 · the payroll CFDI states SalarioDiarioIntegrado (issue #92) ----
+  // An item of `error.VALIDATION_ERROR.payroll.cfdi_parties_missing`, as MNE-001-928's: `state` is `missing` or
+  // `invalid`, and `value` is what is recorded. The command, the flag and the XML attribute are literals.
+  'payroll.cfdi.party.employee_sbc':
+    'the integrated daily wage of employee {employee} (SalarioDiarioIntegrado, the SBC the IMSS quotas are computed on, ' +
+    'which goes with the employer registration of a contract 01 to 08){state, select, invalid {, recorded as "{value}"} other {}}, ' +
+    'set with `mnemosine employee edit {employee} --sbc <amount>`',
+  // ---- end of MNE-001-1029 ----
   // ---- MNE-001-927 · the work-risk premium of the employer registration (issue #1076) ----
   // The pay run's refusals when a contribution day has no premium of the registration, and the refusals of
   // `entity risk-premium add`. `entity` is the entity's tax id, which the entity commands take; commands,
@@ -1836,6 +1845,18 @@ export const EN = {
     '5,000 MXN',
   'policy.prepaid_threshold_mxn.option.20000':
     '20,000 MXN',
+  // ---- MNE-001-325 part 2b: the texts a United States entity reads for this key ----
+  'policy.prepaid_threshold_mxn.us.rationale':
+    'Materiality is the firm\'s judgment, and I have no official US figure for this line, so I do not invent one: until you type yours in USD, I offer the deferral on every multi-period expense and you decide it.',
+  'policy.prepaid_threshold_mxn.us.impact':
+    'Below the threshold the whole amount hits the month it was paid; above it, a schedule is created and the expense spreads. `prepaid create` reads your answer and stops below it unless you pass --force with a reason. At ingestion, the CFDI classifier offers the deferral on amounts at or above it, turning a USD line into the CFDI\'s currency at the rate of its day (on every amount until you answer).',
+  'policy.prepaid_threshold_mxn.us.what':
+    'I offer to defer multi-period expenses at or above your threshold (on all of them until you answer) and expense the rest as they come.',
+  'policy.prepaid_threshold_mxn.us.if_skipped':
+    'I offer the deferral on every multi-period expense, whatever its amount.',
+  'policy.prepaid_threshold_mxn.us.option.0':
+    'No threshold yet: offer the deferral on every multi-period expense (type your own line in USD)',
+  // ---- end of MNE-001-325 part 2b ----
 
   'policy.benefit_accrual_wage_base.question':
     'Which daily wage does the monthly benefit provision use as its base?',
@@ -2724,13 +2745,21 @@ export const EN = {
   'policy.ingest_auto_post_max_amount.what':
     'It is a hard cap: above that amount an invoice always goes to review, no matter how confident the classification is.',
   'policy.ingest_auto_post_max_amount.if_skipped':
-    'The cap stays at $10,000.',
+    'The cap stays at 10,000 MXN.',
   'policy.ingest_auto_post_max_amount.option.5000':
-    '$5,000 — minor expenses only',
+    '5,000 MXN — minor expenses only',
   'policy.ingest_auto_post_max_amount.option.10000':
-    '$10,000',
+    '10,000 MXN',
   'policy.ingest_auto_post_max_amount.option.50000':
-    '$50,000',
+    '50,000 MXN',
+  // ---- MNE-001-325 part 2b: the texts a United States entity reads for this key ----
+  'policy.ingest_auto_post_max_amount.us.rationale':
+    'I have no official US figure for how much may post without a person, so I do not invent one: until you type your cap in USD, every invoice goes to review, which is the conservative option.',
+  'policy.ingest_auto_post_max_amount.us.if_skipped':
+    'The cap stays at 0 USD: every invoice goes to review.',
+  'policy.ingest_auto_post_max_amount.us.option.0':
+    '0 USD — every invoice goes to review until you type your cap in USD',
+  // ---- end of MNE-001-325 part 2b ----
 
   'policy.rep_missing_received.question':
     'At close, a supplier payment on a PPD bill has no REP yet, though its VAT was already credited. Block the close, just warn, or not watch it at close?',
@@ -2872,13 +2901,23 @@ export const EN = {
   'policy.match_max_auto_amount.what':
     'Over this amount I stop and show you the candidate instead of pairing it, no matter how sure I am. Under it, the confidence threshold decides.',
   'policy.match_max_auto_amount.if_skipped':
-    'I stop at $50,000, the same ceiling that governs automatic posting.',
+    'I stop at 50,000 MXN, the same ceiling that governs automatic posting.',
   'policy.match_max_auto_amount.option.10000':
-    '$10,000 — a person sees every material movement',
+    '10,000 MXN — a person sees every material movement',
   'policy.match_max_auto_amount.option.50000':
-    '$50,000 — same ceiling the auto-posting floor uses',
+    '50,000 MXN — same ceiling the auto-posting floor uses',
   'policy.match_max_auto_amount.option.0':
     'No amount gate: confidence alone decides',
+  // ---- MNE-001-325 part 2b: the texts a United States entity reads for this key ----
+  'policy.match_max_auto_amount.us.rationale':
+    'I have no official US figure for how much I may pair without a person, so I do not invent one: until you type your ceiling in USD, a person confirms every match.',
+  'policy.match_max_auto_amount.us.if_skipped':
+    'A person confirms every match until you type a ceiling in USD.',
+  'policy.match_max_auto_amount.us.option.preguntar':
+    'Ask: a person confirms every match until you type a ceiling in USD',
+  'policy.match_max_auto_amount.us.option.0':
+    'No amount gate: confidence alone decides',
+  // ---- end of MNE-001-325 part 2b ----
 
   'policy.short_payment_residual.question':
     'When a bill is closed paying less than it owed, where does the shortfall go?',
@@ -8565,7 +8604,8 @@ export const EN = {
     'Post the month benefit accrual -- aguinaldo, vacation and vacation premium, one adjusting entry, irreversible',
   'help.payroll.accrue.option.period': 'period to accrue: 2026-03, or any unambiguous part of its name',
   // ---- MNE-001-278 · the writers of the payroll CFDI's party data: employee edit and entity edit --imss-registration (issue #92) ----
-  'help.employee.edit.description': 'Correct what the payroll CFDI states of one employee: fiscal postal code, risk class, work state, RFC, CURP, NSS',
+  'help.employee.edit.description':
+    'Correct what the payroll CFDI states of one employee: fiscal postal code, risk class, work state, integrated daily wage, RFC, CURP, NSS',
   'help.employee.edit.argument.employee': 'employee number or id',
   'help.employee.edit.option.postal_code': 'postal code of the fiscal address, as on the tax status certificate (5 digits)',
   'help.employee.edit.option.reason': 'justification recorded in the audit trail',
@@ -8585,8 +8625,12 @@ export const EN = {
   'help.employee.edit.option.risk_class': 'work risk class, 1 to 5 (99 if it does not apply)',
   'help.employee.edit.option.work_state': "the SAT's key of the state where the employee works: JAL, CMX, NLE…",
   'payroll.employee.edit.nothing_to_set':
-    'Nothing to set: pass --postal-code, --risk-class, --work-state or --file (RFC, CURP, NSS).',
+    'Nothing to set: pass --postal-code, --risk-class, --work-state, --sbc or --file (RFC, CURP, NSS).',
   // ---- end of MNE-001-928 ----
+  // ---- MNE-001-1029 · employee edit --sbc (issue #92) ----
+  'help.employee.edit.option.sbc':
+    'integrated daily wage (SBC), such as 524.66: the base of the IMSS quotas and the SalarioDiarioIntegrado of the payroll CFDI',
+  // ---- end of MNE-001-1029 ----
   // ---- MNE-001-927 · entity risk-premium add | list (issue #1076) ----
   'help.entity.risk_premium.description': "The work-risk premium of the entity's IMSS employer registration, with its window",
   'help.entity.risk_premium.argument.id_or_name': 'entity id, tax id, or a fragment of the name',

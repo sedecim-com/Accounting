@@ -770,7 +770,7 @@ export function registerPrepaidCommand(program: Command, deps: PrepaidCommandDep
           convention: criterios.convencion,
           convention_source: criterios.convencionDefinida ? 'answered' : 'default',
           threshold: new Decimal(criterios.umbral).toFixed(2),
-          currency: PREPAID_CURRENCY,
+          currency: criterios.thresholdCurrency,
           threshold_source: criterios.umbralDefinido ? 'answered' : 'default',
         })}\n`
       )
@@ -908,7 +908,7 @@ export function registerPrepaidCommand(program: Command, deps: PrepaidCommandDep
               `  ⚠ ${t('ap.prepaid.create.below_threshold', {
                 amount: new Decimal(importe).toFixed(2),
                 threshold: new Decimal(criterios.umbral).toFixed(2),
-                currency: PREPAID_CURRENCY,
+                currency: criterios.thresholdCurrency,
               })}\n`
             )
           );
