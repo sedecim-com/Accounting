@@ -174,6 +174,61 @@ export const E1_1: Criterio[] = [
   },
   {
     paquete: 'E1.1',
+    id: 'fiscal-year-start-has-reader',
+    enunciado:
+      "An entity's fiscal year starts in the month it declares, and a Mexican entity is held to January (CFF art. 11) at the door and in the calendar (J0.6, #123, MNE-001-330)",
+    evaluar: () => {
+      // WHY IT EXISTS (J0.6, docs/jurisdicciones.md §3.6). The column
+      // `legal_entities.fiscal_year_start_month` existed since 001 with no
+      // writer and no reader: every year was January to December, whatever
+      // the entity was. A US entity may keep a fiscal year (IRC §441); a
+      // Mexican one may not (CFF art. 11). Three places carry that: the
+      // calendar reads the month, the door writes it, and the package of each
+      // fiscal authority says whether the month is the law's.
+      const calendar = codigoDe('src/services/accounting/fiscal-calendar-service.ts');
+      const door = codigoDe('src/services/entity/entity-service.ts');
+      const pkg = codigoDe('src/services/jurisdiction/jurisdiction.ts');
+      if (
+        !/le\.fiscal_year_start_month/.test(calendar) ||
+        !/fiscalYearStartMonth\(fiscal, entity\.fiscal_year_start_month\)/.test(calendar)
+      ) {
+        return falla(
+          'ensureFiscalYear does not read fiscal_year_start_month: every year is January to December again, ' +
+            'and a US entity whose year starts in July gets a calendar year'
+        );
+      }
+      if (!/fiscal_year_start_month, tax_regime/.test(door) || !/minimumWageZone, fiscalYearStart, taxRegime/.test(door)) {
+        return falla('the entity door does not write the month it was given: the column keeps its default of January');
+      }
+      if (!/fixedStart: Object\.freeze\(\{ month: 1, law: 'CFF art\. 11' \}\)/.test(pkg)) {
+        return falla('the Mexican package does not fix January: a Mexican entity starting in July is accepted against CFF art. 11');
+      }
+      return ok('the calendar reads the month, the door writes it, and the Mexican package fixes January (CFF art. 11)');
+    },
+    mutantes: [
+      {
+        archivo: 'src/services/accounting/fiscal-calendar-service.ts',
+        de: 'fiscalYearStartMonth(fiscal, entity.fiscal_year_start_month)',
+        a: 'fiscalYearStartMonth(fiscal, 1)',
+        porque:
+          'the calendar stops reading the column: a US entity whose year starts in July gets January to December',
+      },
+      {
+        archivo: 'src/services/entity/entity-service.ts',
+        de: 'minimumWageZone, fiscalYearStart, taxRegime, taxPostalCode,',
+        a: 'minimumWageZone, 1, taxRegime, taxPostalCode,',
+        porque: 'the door accepts --fiscal-year-start 7 and writes January: the month is lost when the entity is born',
+      },
+      {
+        archivo: 'src/services/jurisdiction/jurisdiction.ts',
+        de: "fixedStart: Object.freeze({ month: 1, law: 'CFF art. 11' })",
+        a: 'fixedStart: null',
+        porque: 'Mexico stops fixing January: a Mexican entity starting in July is created against CFF art. 11',
+      },
+    ],
+  },
+  {
+    paquete: 'E1.1',
     id: 'jurisdiction-module-born-english',
     // I5 (issue #147). J0.1 se renombró al inglés EN SU PROPIA RAMA antes de
     // fusionar, a petición del revisor (WIT-140-01), y ése fue el punto: el

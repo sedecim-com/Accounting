@@ -251,6 +251,11 @@ export const EN = {
     'No regular period from {month} on admits entries, so the adjustment has nowhere to go. Nothing was written and no period was reopened: open the next period (period open) and ask again.',
   'ledger.ledger.subcent.entity_unknown': 'This entity is not in this firm: nothing was written.',
   // ---- end of MNE-001-863 ----
+  // ---- MNE-001-330 · the first month of the fiscal year, judged by the entity's fiscal authority, jurisdiction.ts (issue #123) ----
+  'error.FISCAL_YEAR_START_FIXED_BY_LAW':
+    'The fiscal year of an entity of {jurisdiction} starts in month {fixed}, fixed by law ({law}); it cannot start in month {month}.',
+  'error.FISCAL_YEAR_START_INVALID': 'The first month of a fiscal year is a whole number from 1 to 12; "{month}" is not.',
+  // ---- end of MNE-001-330 ----
 
   // ---- MNE-001-480 part 1 · the refusals of src/services/payments that were Spanish prose (issue #151) ----
   // `error.VALIDATION_ERROR.payment.<case>` for a ValidationError, beside the
@@ -6335,7 +6340,7 @@ export const EN = {
     'Fiscal year {year} already exists for {entity} with {count, plural, one {# period} other {# periods}}. Nothing would be created.',
   'ledger.period.year.would_create': 'Would create fiscal year {year}',
   'ledger.period.year.would_create_detail':
-    'with 12 monthly periods (calendar year) and the year-end adjustment period (13); months already past and the current one open, the rest future',
+    "with 12 monthly periods from the month the entity's fiscal year starts in, and the year-end adjustment period (13); months already past and the current one open, the rest future",
   /** `year` arrives in bold. */
   'ledger.period.year.created': 'Fiscal year {year} created',
   'ledger.period.year.created_detail': 'with 12 monthly periods and the year-end adjustment period (13)',
@@ -7829,7 +7834,7 @@ export const EN = {
   'help.year.show.argument.year': 'four-digit year, e.g. 2026',
   'help.year.create.description':
     'Create a fiscal year: its twelve monthly periods and the year-end adjustment period (13)',
-  'help.year.create.argument.year': 'four-digit year, e.g. 2027',
+  'help.year.create.argument.year': 'four-digit year, e.g. 2027; a year that does not start in January is named by the year it ends in',
   'help.year.create.option.dry_run': 'show the calendar that would be created; write nothing',
   'help.year.create.option.json': 'JSON output',
   // MNE-001-645 (#594): the carry for a year that was created without opening balances.
@@ -9738,6 +9743,10 @@ export const EN = {
   'help.usage.option.since': 'Window: Nd (e.g. 7d, 30d) or YYYY-MM-DD',
   'help.usage.option.by': 'Group by: {choices}',
   'help.usage.option.json': 'JSON output',
+  // ---- MNE-001-330 · entity create --fiscal-year-start (issue #123) ----
+  'help.entity.create.option.fiscal_year_start':
+    'first month of the fiscal year, 1 to 12 (default 1); a Mexican entity starts in January (CFF art. 11)',
+  // ---- end of MNE-001-330 ----
   // ==== MNE-001-244 · help by key, jobs, webhooks and outbox (issue #314) ====
   //
   // Operations 1/2: the three families whole, English as shown. `jobs adopt`,

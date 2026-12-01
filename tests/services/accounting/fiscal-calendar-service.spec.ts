@@ -217,6 +217,21 @@ describe('fiscal years', () => {
   });
 });
 
+/**
+ * The first read of ensureFiscalYear: the entity, with the year when it has
+ * it (MNE-001-330). A Mexican entity that starts in January by default.
+ */
+function noYear(entity: { month?: number; country?: string; standard?: string } = {}) {
+  return {
+    rows: [{
+      id: null, n: '0',
+      fiscal_year_start_month: entity.month ?? 1,
+      incorporation_country: entity.country ?? 'MX',
+      accounting_standard: entity.standard ?? 'mx_nif',
+    }],
+  };
+}
+
 describe('ensureFiscalYear — the calendar, extracted from the wizard', () => {
   it('is idempotent: an existing year is reported, never duplicated', async () => {
     mockQuery.mockResolvedValueOnce({ rows: [{ id: 'fy1', n: '12' }] });
@@ -226,14 +241,14 @@ describe('ensureFiscalYear — the calendar, extracted from the wizard', () => {
   });
 
   it('creates the year, its twelve monthly periods and the year-end adjustment period', async () => {
-    mockQuery.mockResolvedValueOnce({ rows: [] });
+    mockQuery.mockResolvedValueOnce(noYear());
     client.query.mockResolvedValue({ rows: [{ id: 'fy1' }] });
 
     const result = await ensureFiscalYear(ENTITY, 2026, new Date('2026-08-25T12:00:00Z'));
 
     expect(result).toMatchObject({ created: true, fiscalYearId: 'fy1', yearNumber: 2026, periods: 13 });
     expect(txSql(0)).toMatch(/INSERT INTO fiscal_years/);
-    expect(txParams(0)).toEqual([ENTITY, 2026, '2026-01-01', '2026-12-31']);
+    expect(txParams(0)).toEqual([ENTITY, 2026, '2026-01-01', '2026-12-31', true]);
     // The year, its thirteen periods, and the look at the period before it (#594).
     expect(client.query).toHaveBeenCalledTimes(15);
     // Period 3 of 2026: March, named in English, with its real month end.
@@ -241,7 +256,7 @@ describe('ensureFiscalYear — the calendar, extracted from the wizard', () => {
   });
 
   it('period 13 is the adjustment period on the last day of the year, where the closing balance looks for it', async () => {
-    mockQuery.mockResolvedValueOnce({ rows: [] });
+    mockQuery.mockResolvedValueOnce(noYear());
     client.query.mockResolvedValue({ rows: [{ id: 'fy1' }] });
 
     await ensureFiscalYear(ENTITY, 2026, new Date('2026-08-25T12:00:00Z'));
@@ -255,7 +270,7 @@ describe('ensureFiscalYear — the calendar, extracted from the wizard', () => {
   });
 
   it('opens the months already lived and leaves the rest future', async () => {
-    mockQuery.mockResolvedValueOnce({ rows: [] });
+    mockQuery.mockResolvedValueOnce(noYear());
     client.query.mockResolvedValue({ rows: [{ id: 'fy1' }] });
 
     await ensureFiscalYear(ENTITY, 2026, new Date('2026-08-25T12:00:00Z'));
@@ -270,7 +285,7 @@ describe('ensureFiscalYear — the calendar, extracted from the wizard', () => {
   });
 
   it('does not open a random month of a future year (the wizard’s bug, fixed by extraction)', async () => {
-    mockQuery.mockResolvedValueOnce({ rows: [] });
+    mockQuery.mockResolvedValueOnce(noYear());
     client.query.mockResolvedValue({ rows: [{ id: 'fy2' }] });
 
     await ensureFiscalYear(ENTITY, 2027, new Date('2026-08-25T12:00:00Z'));
@@ -280,7 +295,7 @@ describe('ensureFiscalYear — the calendar, extracted from the wizard', () => {
   });
 
   it('opens every month of a year that is already over', async () => {
-    mockQuery.mockResolvedValueOnce({ rows: [] });
+    mockQuery.mockResolvedValueOnce(noYear());
     client.query.mockResolvedValue({ rows: [{ id: 'fy0' }] });
 
     await ensureFiscalYear(ENTITY, 2025, new Date('2026-08-25T12:00:00Z'));
@@ -293,7 +308,7 @@ describe('ensureFiscalYear — the calendar, extracted from the wizard', () => {
 describe('ensureFiscalYear — a year born after its predecessor was sealed opens with its balances (#594)', () => {
   /** The thirteen-period calendar, then whatever the period before the year answers. */
   function born(previous: Array<{ id: string; period_name: string; status: string }>) {
-    mockQuery.mockResolvedValueOnce({ rows: [] });
+    mockQuery.mockResolvedValueOnce(noYear());
     client.query.mockImplementation(async (text: string) => {
       if (/FOR SHARE OF fp/.test(text)) return { rows: previous };
       if (/INSERT INTO account_balances/.test(text)) return { rows: [], rowCount: 3 };

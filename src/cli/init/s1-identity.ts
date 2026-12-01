@@ -2,7 +2,7 @@ import { query, enterTenant, currentTenant } from '../../database/connection.js'
 import { checkEntities } from '../../ai/doctor-service.js';
 import { ensureEntityAccounting } from '../../services/accounting/entity-accounting.js';
 import { createEntity as createEntityService } from '../../services/entity/entity-service.js';
-import { ensureFiscalYear } from '../../services/accounting/fiscal-calendar-service.js';
+import { currentFiscalYearNumber, ensureFiscalYear } from '../../services/accounting/fiscal-calendar-service.js';
 import type { CheckIdentity, CheckResult } from '../../ai/doctor-service.js';
 import { t } from '../../i18n/index.js';
 import { resolveEnvTarget, upsertEnvVar } from './s0-infra.js';
@@ -208,12 +208,14 @@ export class IdentidadSection implements SetupSection {
 
   /**
    * Current fiscal year with 12 monthly periods: without this nothing posts.
+   * «Current» is the entity's: a year starting in July is named by the year
+   * it ends in, so in December 2026 it is 2027 (MNE-001-330).
    * The calendar itself now lives in services/accounting/fiscal-calendar-service.ts,
    * so `mnemosine year create` builds exactly the same one for any other year
    * instead of the wizard being the only way to get a calendar.
    */
   private async ensureFiscalYear(entityId: string, ctx: SectionContext): Promise<void> {
-    const year = new Date().getFullYear();
+    const year = await currentFiscalYearNumber(entityId);
     const result = await ensureFiscalYear(entityId, year);
     if (result.created) {
       ctx.print(`  ✔ ${t('init.identity.year_created', { year })}`);
