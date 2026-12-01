@@ -53,6 +53,7 @@ export {
   listEntryLines,
   resolveJournalEntry,
   createDraftEntry,
+  resolveLineOrigins,
   checkExistingEntry,
   checkDraftDocument,
   parseEntryDocument,

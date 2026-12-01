@@ -155,6 +155,53 @@ export const ES: Record<keyof typeof EN, string> = {
   'error.DOCUMENT_FINER_THAN_MINOR_UNIT':
     '{document} declara {amount}, más fino que la unidad mínima de {currency} ({decimals} decimales), en su impuesto o en su total. No se contabilizó nada: un documento se cobra o se paga a su unidad mínima, así que corrige sus importes y contabilízalo de nuevo.',
   // ---- end of MNE-001-862 ----
+
+  // ---- MNE-001-864 · a hand entry keeps its foreign origin; see en.ts ----
+  'error.VALIDATION_ERROR.entry_line_origin_incomplete':
+    'Renglón {line}: un renglón en otra moneda dice juntos su moneda, su importe en esa moneda y su tipo de cambio; falta {missing}. Da los tres, o ninguno si el renglón está en la moneda de los libros.',
+  'error.VALIDATION_ERROR.entry_line_origin_currency':
+    'Renglón {line}: "{currency}" no es una clave de moneda. Escribe las tres letras mayúsculas de ISO 4217, por ejemplo USD o EUR.',
+  'error.VALIDATION_ERROR.entry_line_origin_functional':
+    'Renglón {line}: {currency} es la moneda de los libros, así que el renglón no tiene origen en otra moneda. Quita la moneda, el importe de origen y el tipo de cambio.',
+  'error.VALIDATION_ERROR.entry_line_origin_amount':
+    'Renglón {line}: "{amount}" no es un importe en {currency}. Escribe un número positivo con {decimals} decimales como máximo y sin separador de miles.',
+  'error.VALIDATION_ERROR.entry_line_origin_rate':
+    'Renglón {line}: "{rate}" no es un tipo de cambio. Escribe un número positivo con 10 decimales como máximo, por ejemplo 18.50.',
+  'error.VALIDATION_ERROR.entry_line_origin_mismatch':
+    'Renglón {line}: {foreign} {currency} a {rate} son {expected} {functional}, con redondeo al alza desde la mitad a la unidad mínima, pero el renglón dice {stated}. El importe en libros es el importe de origen por su tipo de cambio: corrige uno de los tres.',
+  'help.entry.line_keys.currency': 'clave ISO 4217 de la moneda en que fue la operación (USD); sólo en un renglón en otra moneda',
+  'help.entry.line_keys.foreign_amount': 'importe en esa moneda; debit= o credit= sigue siendo el importe en libros',
+  'help.entry.line_keys.exchange_rate': 'tipo de cambio de la fecha de la operación; importe de origen por tipo debe dar el importe en libros a la unidad mínima',
+  // ---- end of MNE-001-864 ----
+
+  // ---- MNE-001-863 · ledger subcent: the census of balances with a fraction of a cent and its adjusting draft; see en.ts ----
+  'help.ledger.subcent.description': 'Saldos registrados con fracción de centavo: el censo y el borrador de ajuste',
+  'help.ledger.subcent.list.description':
+    'Cada cuenta cuyo saldo guarda una fracción de centavo, con la fracción y los meses cuya balanza redondeada no cuadra; sólo lee',
+  'help.ledger.subcent.correct.description':
+    'Deja UN borrador de ajuste, un renglón por cuenta, en el primer periodo que aún admite pólizas; lo aplica una persona con entry post',
+  'help.ledger.subcent.list.footer':
+    'Ejemplos:\n' +
+    '  Cada cuenta cuyo saldo guarda una fracción de centavo, y los meses que ya no cuadran:\n' +
+    '    mnemosine ledger subcent list\n' +
+    '  El mismo censo para un script:\n' +
+    '    mnemosine ledger subcent list --json',
+  'help.ledger.subcent.correct.footer':
+    'Ejemplos:\n' +
+    '  Un borrador de ajuste por lo que el censo nombra; luego una persona lo revisa y lo aplica con entry post:\n' +
+    '    mnemosine ledger subcent correct',
+  'ledger.ledger.subcent.none': 'Ninguna cuenta guarda una fracción de centavo.',
+  'ledger.ledger.subcent.found':
+    '{count, plural, one {# cuenta guarda} other {# cuentas guardan}} una fracción de centavo. No se escribió nada: ledger subcent correct deja el borrador de ajuste.',
+  'ledger.ledger.subcent.drafted':
+    'Borrador {entry} con fecha {date} ({period}): {count, plural, one {# renglón} other {# renglones}}. No se aplicó nada: revísalo y aplícalo con entry post {entry}.',
+  'ledger.ledger.subcent.draft_pending':
+    'El ajuste de fracciones de centavo {entry} sigue en borrador: aplícalo con entry post {entry}, o anúlalo, antes de pedir otro.',
+  'ledger.ledger.subcent.nothing_to_adjust': 'Ninguna cuenta guarda una fracción de centavo: no hay nada que ajustar.',
+  'ledger.ledger.subcent.no_open_period':
+    'Ningún periodo regular de {month} en adelante admite pólizas, así que el ajuste no tiene dónde quedar. No se escribió nada y no se reabrió ningún periodo: abre el periodo siguiente (period open) y pide el ajuste otra vez.',
+  'ledger.ledger.subcent.entity_unknown': 'Esta entidad no es de este despacho: no se escribió nada.',
+  // ---- end of MNE-001-863 ----
   // ---- MNE-001-480 part 1 · the refusals of src/services/payments; see en.ts ----
   'error.VALIDATION_ERROR.payment.destination_bank_both':
     'El pago declara banco destino nacional («{national}») y extranjero («{foreign}») a la vez. El Anexo 24 pide la CLAVE del catálogo para el nacional y el NOMBRE para el extranjero: declarar los dos afirma dos cosas incompatibles sobre el mismo movimiento, y el archivo las lleva tal cual a la autoridad.{foreignCode, select, yes { Un banco extranjero se da sólo con su nombre: la póliza le pone la clave {code} al escribirlo.} other {}}',
@@ -1936,6 +1983,14 @@ export const ES: Record<keyof typeof EN, string> = {
     'Cerrar a «Resultado del Ejercicio» (3300); una reclasificación posterior y auditada lo pasa a «Resultado de Ejercicios Anteriores» (3200)',
   'policy.year_result_destination.option.directo_a_acumulados':
     'Cerrar directo a «Resultado de Ejercicios Anteriores» (3200)',
+  // ---- MNE-001-324: the texts a United States entity reads for this key ----
+  'policy.year_result_destination.us.rationale':
+    'Una entidad de Estados Unidos cierra la utilidad neta directo a «Resultado de Ejercicios Anteriores» (3200): su balance no lleva un renglón aparte para el resultado del año, y la regla mexicana que lo mantiene separado hasta la asamblea no la rige. La cuenta 3300 se queda en el catálogo, en cero.',
+  'policy.year_result_destination.us.what':
+    'Cierro el ejercicio directo en «Resultado de Ejercicios Anteriores» (3200).',
+  'policy.year_result_destination.us.if_skipped':
+    'Cierro el ejercicio directo en «Resultado de Ejercicios Anteriores» (3200).',
+  // ---- end of MNE-001-324 ----
 
   'policy.reclose_of_reopened_period.question':
     'Si un periodo de fin de año que ya emitió su póliza de cierre se reabre y se vuelve a cerrar, ¿qué pasa con la primera?',
@@ -2048,7 +2103,7 @@ export const ES: Record<keyof typeof EN, string> = {
   'policy.fx_conversion_cent_difference.question':
     'Un documento en moneda extranjera se convierte renglón por renglón y sus renglones no suman su total convertido por un centavo: ¿a dónde va ese centavo?',
   'policy.fx_conversion_cent_difference.impact':
-    'Gobierna la póliza de una factura o un gasto en moneda extranjera; ar-ap-posting.ts la lee sólo cuando hay un centavo. Cada renglón, el impuesto y el total se convierten al tipo de cambio del documento y se redondean al centavo, y la cuenta por cobrar o por pagar es siempre el total, con su importe en la moneda del documento. Con "exchange_difference_line" el centavo es un renglón más en la cuenta de utilidad o pérdida cambiaria, así que ningún renglón ni impuesto cambia. Con "largest_line" el centavo es un renglón más en la cuenta del renglón más grande del documento, y nada llega a las cuentas de diferencia cambiaria.',
+    'Gobierna la póliza de una factura o un gasto en moneda extranjera; ar-ap-posting.ts la lee sólo cuando hay un centavo. Cada renglón, el impuesto y el total se convierten al tipo de cambio del documento y se redondean al centavo, y la cuenta por cobrar o por pagar es siempre el total, con su importe en la moneda del documento. Con "exchange_difference_line" el centavo es un renglón más en la cuenta de utilidad o pérdida cambiaria, así que ningún renglón ni impuesto cambia. Con "largest_line" el centavo es un renglón más en la cuenta del renglón más grande del documento, y nada llega a las cuentas de diferencia cambiaria. El ajuste de fracciones de centavo (subcent-census.ts, ledger subcent correct) también la lee, una vez, cuando las fracciones que saca del mayor dejan centavos enteros: en la cuenta de utilidad o pérdida cambiaria, o en la cuenta de la fracción más grande.',
   'policy.fx_conversion_cent_difference.rationale':
     'La NIF B-15, como la trae el manual contable de este sistema, reconoce una operación en moneda extranjera al tipo de cambio de su fecha y revalúa las cuentas por cobrar y por pagar al cierre, así que la cuenta de control debe guardar el total del documento en su moneda. El centavo es una diferencia de la conversión, no ingreso, gasto ni impuesto: en su propio renglón se ve y cada otra cifra es la del documento a su tipo de cambio, la opción conservadora del ADR-0006. Llevarlo al renglón más grande también es práctica aceptada y deja las cuentas de diferencia cambiaria para las diferencias de tipo de cambio.',
   'policy.fx_conversion_cent_difference.why':
@@ -2061,6 +2116,25 @@ export const ES: Record<keyof typeof EN, string> = {
     'Un renglón en la cuenta de utilidad o pérdida cambiaria',
   'policy.fx_conversion_cent_difference.option.largest_line':
     'Un renglón en la cuenta del renglón más grande del documento',
+
+  'policy.received_cfdi_exchange_rate.question':
+    'Llega el CFDI de un proveedor en una moneda distinta de aquella en que se llevan los libros: ¿a qué tipo de cambio se registra?',
+  'policy.received_cfdi_exchange_rate.impact':
+    'Gobierna todo CFDI recibido en otra moneda que se vuelve un gasto: `bill inbox run`, las rutas REST que procesan la bandeja, una regla del despacho en modo automático y la aprobación de un borrador; pre-registration-service.ts la lee una vez por cada CFDI así. Con «hold» ninguno se contabiliza: el CFDI espera en la bandeja nombrando su moneda y su tipo de cambio. Con «document_rate» la póliza y el gasto toman el TipoCambio del propio CFDI; un CFDI que no declara ninguno, o declara 1, espera. Con «published_rate» toman el tipo que la fuente de fuente_tipo_cambio publicó para la fecha del CFDI; sin tipo para ese día el CFDI espera y nombra `mnemosine fx rate set`. Cada renglón de la póliza conserva su importe en la moneda del CFDI y el tipo de cambio, y el pago realiza la diferencia con el tipo de su propio día.',
+  'policy.received_cfdi_exchange_rate.rationale':
+    'La NIF B-15, como la lleva el manual contable de este sistema, reconoce una operación en moneda extranjera al tipo de cambio de su fecha. Qué cifra representa ese tipo, la que el proveedor escribió en el CFDI o la publicada, es una elección de práctica aceptada, y el tipo del CFDI es la cifra del proveedor. Esperar no contabiliza nada a un tipo de cambio que el despacho no eligió: la opción conservadora del ADR-0006.',
+  'policy.received_cfdi_exchange_rate.why':
+    'Los despachos difieren: unos registran el CFDI de un proveedor al tipo de cambio que el proveedor le escribió, otros al tipo publicado de su día. Mientras no elijas, no contabilizo ninguno: antes de esta clave un CFDI así entraba al mayor con sus dólares leídos como pesos.',
+  'policy.received_cfdi_exchange_rate.what':
+    'Con «hold» dejo el CFDI en la bandeja. Con «document_rate» lo convierto al tipo de cambio que el CFDI declara. Con «published_rate» lo convierto al tipo publicado de su fecha, y espero cuando no hay.',
+  'policy.received_cfdi_exchange_rate.if_skipped':
+    'Dejo en espera todo CFDI de proveedor en otra moneda: ninguno se contabiliza.',
+  'policy.received_cfdi_exchange_rate.option.hold':
+    'Esperar: no contabilizar ninguno hasta que el despacho elija un tipo de cambio',
+  'policy.received_cfdi_exchange_rate.option.document_rate':
+    'El TipoCambio del propio CFDI',
+  'policy.received_cfdi_exchange_rate.option.published_rate':
+    'El tipo publicado de fuente_tipo_cambio para la fecha del CFDI',
 
   'policy.rep_foreign_currency.question':
     'Un complemento en una moneda distinta de la funcional: ¿registrarlo o dejarlo en revisión?',
@@ -5009,9 +5083,13 @@ export const ES: Record<keyof typeof EN, string> = {
   'diot.finding.vat_not_creditable':
     'Gasto {billNumber}: {iva} de IVA pagado este mes no son acreditables. Su póliza llevó el IVA al gasto no deducible junto con el gasto (LIVA art. 5o. fr. I), así que el mes acredita 0.00 por él, como el mayor. La DIOT declara el valor de sus actos sin IVA acreditable; las casillas de IVA no acreditable todavía no se llenan (tarea pendiente), así que el archivo no declara los {iva}.',
   // ==== end of MNE-001-906 ====
-  // ---- MNE-001-894 · a received CFDI in a currency other than the entity's is not posted, part 1; see en.ts ----
+  // ---- MNE-001-894 · a received CFDI in a currency other than the entity's: held, or converted; see en.ts ----
   'error.CFDI_REQUIERE_DECISION.received_foreign_currency':
-    'Este CFDI recibido viene en {currency} {stated, select, no {y no declara tipo de cambio (TipoCambio),} other {con tipo de cambio {rate}}} y los libros se llevan en {functional}. Contabilizar sus cifras tal cual registraría importes en {currency} como si fueran {functional}, así que no se contabilizó ni se escribió nada: espera en la bandeja. Un CFDI recibido en otra moneda se contabiliza convertido, al tipo de cambio que el despacho elija, y eso todavía no está construido (una tarea pendiente); `mnemosine bill inbox answer` no tiene respuesta para él.',
+    'Este CFDI recibido viene en {currency} {stated, select, no {y no declara tipo de cambio (TipoCambio),} other {con tipo de cambio {rate}}} y los libros se llevan en {functional}. Contabilizar sus cifras tal cual registraría importes en {currency} como si fueran {functional}, así que no se contabilizó ni se escribió nada: espera en la bandeja. El despacho elige a qué tipo de cambio se registra un CFDI así con `mnemosine pending define received_cfdi_exchange_rate document_rate` (el TipoCambio del propio CFDI) o `published_rate` (el tipo de fuente_tipo_cambio para la fecha del CFDI); mientras la respuesta sea `hold`, la de omisión, ninguno se contabiliza.',
+  'error.CFDI_REQUIERE_DECISION.received_rate_not_stated':
+    'El despacho registra un CFDI recibido en otra moneda al tipo de cambio del propio CFDI (received_cfdi_exchange_rate = document_rate), y éste, en {currency}, {stated, select, no {no declara tipo de cambio (TipoCambio)} other {declara un tipo de cambio de {rate}}}: no hay tipo con el cual convertirlo a {functional}. No se contabilizó ni se escribió nada. Pide al proveedor un CFDI que declare su tipo de cambio, o rechaza éste con `mnemosine bill inbox run <id> --action reject --reason <texto>`.',
+  'error.CFDI_REQUIERE_DECISION.received_foreign_paid_draft':
+    'La póliza aprobada paga el CFDI {uuid} desde el banco, y el CFDI viene en {currency}: un pago mueve el banco al tipo de cambio de su propio día, que el CFDI no declara. No se contabilizó nada. Corrige el borrador para que abone al proveedor, y registra el pago con `mnemosine payment create`, que lo convierte al tipo de cambio del pago.',
   // ---- end of MNE-001-894 ----
 
   // ==== I8.9 · CLI leaves by key, family ledger (issue #271) ====
@@ -6846,7 +6924,7 @@ export const ES: Record<keyof typeof EN, string> = {
   'filing.correct.replaces_required': 'Falta --replaces: da el acuse de la declaración vigente que esta complementaria sustituye. La primera declaración de un mes se registra con `mnemosine filing record`. No se escribió nada.',
   'filing.correct.recorded': 'Registrada: {acuse} sustituye a {replaced} y es la declaración vigente de {period}. Las dos se conservan. No se envió nada al SAT.',
   // ==== MNE-001-457 · annual figure record (issue #622) ====
-  'help.annual.description': 'La declaración anual de la entidad: las cifras que se toman de ella ya presentada',
+  'help.annual.description': 'El ejercicio fiscal de la entidad: las cifras que se toman de su declaración anual presentada, y su ISR propuesto al cierre',
   'help.annual.figure.description': 'Cifras de una declaración anual presentada que los pagos provisionales necesitan',
   'help.annual.figure.record.description': 'Registra una cifra de una declaración anual presentada, con esa declaración como fuente y quién la capturó',
   'help.annual.figure.record.option.kind': 'qué cifra es: {kinds}',
@@ -6907,6 +6985,36 @@ export const ES: Record<keyof typeof EN, string> = {
   'error.VALIDATION_ERROR.ptu.rate_unavailable': 'El porcentaje de la PTU ({key}) no está vigente al {date} ({gap}): se siembra con la fecha verificada de la resolución de la Comisión Nacional, nunca se supone. No se escribió nada.',
   'error.VALIDATION_ERROR.ptu.other_figures_draft': 'La PTU de {year} ya es el borrador {entry}, con otras cifras. Anúlalo (`mnemosine entry void {entry}`) y vuelve a correr esto. No se escribió nada.',
   'error.VALIDATION_ERROR.ptu.other_figures_posted': 'La PTU de {year} ya está posteada como {entry}, con otras cifras. Revérsala (`mnemosine entry reverse {entry}`) y vuelve a correr esto. No se escribió nada.',
+  // ==== MNE-001-300 · annual income-tax close (issue #111) ====
+  'help.annual.income_tax.description': 'El impuesto sobre la renta del ejercicio (LISR art. 9, NIF D-4)',
+  'help.annual.income_tax.close.description': 'Propone el ISR causado del ejercicio como borrador para revisión, desde el resultado fiscal con su fuente',
+  'help.annual.income_tax.close.option.year': 'ejercicio cuyo ISR se propone (AAAA)',
+  'help.annual.income_tax.close.option.taxable_result': 'resultado fiscal del ejercicio (LISR art. 9); cero cuando el ejercicio termina en pérdida fiscal',
+  'help.annual.income_tax.close.option.provisional_payments': 'pagos provisionales del ejercicio ya efectuados, cero si no hubo',
+  'help.annual.income_tax.close.option.source': 'de dónde salen las cifras: el cálculo o la declaración anual que las contiene',
+  'help.annual.income_tax.close.footer':
+    'El ISR causado es el resultado fiscal por la tasa vigente al 31 de diciembre (LISR art. 9). El borrador lo registra menos lo que el ejercicio ya cargó al gasto por ISR, contra el ISR por pagar.\n' +
+    'No se postea nada: una persona aprueba el borrador en `mnemosine review`, y su póliza queda en el periodo de ajustes de cierre (13).\n' +
+    'El ISR diferido de las diferencias temporales (NIF D-4) todavía no se propone.\n' +
+    '\nEjemplos:\n' +
+    '  Ver el ISR de 2026 sin escribir nada:\n' +
+    '    mnemosine annual income-tax close --year 2026 --taxable-result 710000 --provisional-payments 150000 --source "cálculo anual 2026" --dry-run',
+  'annual.income_tax.year_invalid': '--year "{value}" no es válido: usa los cuatro dígitos del ejercicio, de {min} a {max}. No se escribió nada.',
+  'annual.income_tax.figure_invalid': '{flag} "{value}" no es válido: usa cero o más, con hasta quince dígitos antes del punto y cuatro decimales. No se escribió nada.',
+  'annual.income_tax.source_required': 'Falta --source: di de dónde salen las cifras. No se escribió nada.',
+  'annual.income_tax.dry_run': 'Ensayo: éste es el borrador que dejaría el ISR; no se escribió nada.',
+  'annual.income_tax.proposed': 'El borrador {draft} espera en `mnemosine review`. No se posteó nada: una persona lo revisa y lo aprueba ahí.',
+  'annual.income_tax.exists': 'El ISR de {year} con estas cifras ya es el borrador {draft}, que espera en `mnemosine review`. No se escribió nada.',
+  'annual.income_tax.nothing_to_propose': 'El ejercicio ya cargó exactamente este ISR: no hay nada que proponer. No se escribió nada.',
+  'annual.income_tax.finding.regime_undeclared': 'La entidad no declara su régimen fiscal: el ISR asume el régimen general (601, LISR art. 9).',
+  'annual.income_tax.finding.payable_differs': 'Con este borrador posteado, la {account} quedaría en {held}, y el ISR causado menos los pagos provisionales es {expected}: los pagos, o una retención acreditada contra el impuesto, están en otra cuenta, y una persona los compensa.',
+  'annual.income_tax.finding.deferred_not_included': 'Este borrador lleva sólo el ISR causado: el ISR diferido de las diferencias temporales (NIF D-4) todavía no se propone.',
+  'error.VALIDATION_ERROR.income_tax_provision.regime': 'La entidad tributa en el régimen {regime}: el ISR del art. 9 LISR es el del régimen general (601). No se escribió nada.',
+  'error.VALIDATION_ERROR.income_tax_provision.no_adjustment_period': 'El ejercicio {year} no tiene abierto el periodo de ajustes de cierre (13) donde va el ISR. No se escribió nada.',
+  'error.VALIDATION_ERROR.income_tax_provision.roles_missing': 'No hay cuenta mapeada a {roles} en esta entidad, así que el ISR no tiene dónde registrarse. Agrégala con: npm run backfill:account-roles -- --aplicar, o mapéala con `mnemosine account role set`. No se escribió nada.',
+  'error.VALIDATION_ERROR.income_tax_provision.rate_unavailable': 'La tasa del ISR de personas morales ({key}) no está vigente al {date} ({gap}): nunca se supone. No se escribió nada.',
+  'error.VALIDATION_ERROR.income_tax_provision.other_figures_pending': 'El ISR de {year} ya espera revisión como el borrador {draft}, con otras cifras. Recházalo en `mnemosine review` y vuelve a correr esto. No se escribió nada.',
+  // ==== end of MNE-001-300 ====
   'income_tax_input.year_out_of_range': 'El ejercicio de la declaración fuente va de {min} a {max}: {year} queda fuera.',
   'income_tax_input.filed_on_not_a_day': '"{value}" no es un día real (AAAA-MM-DD): no puede ser la fecha de presentación de la declaración.',
   'income_tax_input.value_too_large': '"{value}" no cabe: una cifra tiene a lo más quince dígitos antes del punto.',

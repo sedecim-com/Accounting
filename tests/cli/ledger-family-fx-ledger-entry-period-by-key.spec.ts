@@ -39,6 +39,11 @@ vi.mock('../../src/services/accounting/ledger-checks.js', async (original) => ({
   runLedgerChecks: vi.fn(async () => []),
   listStaleDrafts: vi.fn(async () => []),
 }));
+vi.mock('../../src/services/accounting/subcent-census.js', async (original) => ({
+  ...(await original<Record<string, unknown>>()),
+  censusSubcentBalances: vi.fn(async () => []),
+  draftSubcentAdjustment: vi.fn(),
+}));
 vi.mock('../../src/services/reporting/report-service.js', async (original) => ({
   ...(await original<Record<string, unknown>>()),
   getAuxiliaryView: vi.fn(),
@@ -96,10 +101,11 @@ import { registerEntryCommand } from '../../src/cli/entry-command.js';
 import { registerPeriodCommand, registerYearCommand, reopenRemedy } from '../../src/cli/period-command.js';
 import { resetDeclarations } from '../../src/cli/kernel/risk.js';
 import { resetLanguage, setLanguage } from '../../src/i18n/index.js';
-import { AccountingError } from '../../src/utils/errors.js';
 import { getPolicy } from '../../src/services/policy/policy-service.js';
 import { verTipo } from '../../src/services/fx/rate-service.js';
 import { listStaleDrafts, runLedgerChecks } from '../../src/services/accounting/ledger-checks.js';
+import { censusSubcentBalances, draftSubcentAdjustment } from '../../src/services/accounting/subcent-census.js';
+import { AccountingError, ConflictError } from '../../src/utils/errors.js';
 import { getAuxiliaryView } from '../../src/services/reporting/report-service.js';
 import { getAccountBalanceByPeriod } from '../../src/services/accounting/account-service.js';
 import { listEntriesWithLines, previewEntryPosting } from '../../src/services/accounting/journal-entry-service.js';
@@ -165,6 +171,24 @@ const drafts = (count: number) => () => {
   vi.mocked(listStaleDrafts).mockResolvedValue(
     Array.from({ length: count }, (_, i) => ({ entry_number: `JE-00${i}` })) as never
   );
+};
+/** MNE-001-863: the accounts `ledger subcent list` names, and what `ledger subcent correct` answers. */
+const subcent = (count: number) => () => {
+  vi.mocked(censusSubcentBalances).mockResolvedValue(
+    Array.from({ length: count }, (_, i) => ({
+      account_id: `A${i}`, account_code: `112${i}`, account_name: 'Clientes', balance: '670.7610', fraction: '0.0010',
+      unsquared_months: ['2026-02', '2026-03'], last_fine_month: '2026-02',
+    }))
+  );
+};
+const subcentDrafted = (lines: number) => () => {
+  vi.mocked(draftSubcentAdjustment).mockResolvedValue({
+    entry: { entry_number: 'JE-2026-00042', lines: Array.from({ length: lines }, () => ({})) },
+    findings: [], period: 'February 2026', date: '2026-02-28',
+  } as never);
+};
+const subcentRefused = (key: string, params?: Record<string, unknown>) => () => {
+  vi.mocked(draftSubcentAdjustment).mockRejectedValue(new ConflictError({ key, params } as never));
 };
 const auxiliary = (over: Record<string, unknown> = {}) => () => {
   vi.mocked(getAuxiliaryView).mockResolvedValue({
@@ -246,6 +270,7 @@ async function run(c: Pick<Case, 'argv' | 'setup' | 'tty' | 'noEntity'>, lang: '
   vi.mocked(getPolicy).mockResolvedValue({ value: 'dof' } as never);
   vi.mocked(runLedgerChecks).mockResolvedValue([]);
   vi.mocked(listStaleDrafts).mockResolvedValue([]);
+  vi.mocked(censusSubcentBalances).mockResolvedValue([]);
   vi.mocked(getAccountBalanceByPeriod).mockResolvedValue([]);
   vi.mocked(listEntriesWithLines).mockResolvedValue([]);
   vi.mocked(listFiscalYears).mockResolvedValue([]);
@@ -381,6 +406,35 @@ const CASES: Case[] = [
     en: '1 draft older than 1 day. Post them with entry post, or withdraw them.\n', es: '1 borrador con más de 1 día. Se aplican con entry post, o se retiran.\n' },
   { key: 'ledger.ledger.stale_draft.found', argv: ['ledger', 'stale-draft', 'list'], where: 'err', setup: drafts(2),
     en: '2 drafts older than 30 days.', es: '2 borradores con más de 30 días.' },
+
+  // ---- ledger subcent list | correct (MNE-001-863) ----
+  { key: 'ledger.ledger.subcent.none', argv: ['ledger', 'subcent', 'list'], where: 'err',
+    en: 'No account holds a fraction of a cent.\n', es: 'Ninguna cuenta guarda una fracción de centavo.\n' },
+  { key: 'ledger.ledger.subcent.found', argv: ['ledger', 'subcent', 'list'], where: 'err', setup: subcent(1),
+    en: '1 account holds a fraction of a cent. Nothing was written: ledger subcent correct leaves the adjusting draft.\n',
+    es: '1 cuenta guarda una fracción de centavo. No se escribió nada: ledger subcent correct deja el borrador de ajuste.\n' },
+  { key: 'ledger.ledger.subcent.found', argv: ['ledger', 'subcent', 'list'], where: 'err', setup: subcent(2),
+    en: '2 accounts hold a fraction of a cent.', es: '2 cuentas guardan una fracción de centavo.' },
+  { key: 'ledger.ledger.subcent.drafted', argv: ['ledger', 'subcent', 'correct'], where: 'out', setup: subcentDrafted(2),
+    en: 'Draft JE-2026-00042 dated 2026-02-28 (February 2026): 2 lines. Nothing was posted: review it and post it with entry post JE-2026-00042.\n',
+    es: 'Borrador JE-2026-00042 con fecha 2026-02-28 (February 2026): 2 renglones. No se aplicó nada: revísalo y aplícalo con entry post JE-2026-00042.\n' },
+  { key: 'ledger.ledger.subcent.drafted', argv: ['ledger', 'subcent', 'correct'], where: 'out', setup: subcentDrafted(1),
+    en: '(February 2026): 1 line. Nothing', es: '(February 2026): 1 renglón. No' },
+  { key: 'ledger.ledger.subcent.draft_pending', argv: ['ledger', 'subcent', 'correct'], where: 'error',
+    setup: subcentRefused('ledger.ledger.subcent.draft_pending', { entry: 'JE-2026-00042' }),
+    en: 'The sub-cent adjustment JE-2026-00042 is still a draft: post it with entry post JE-2026-00042, or void it, before asking for another.',
+    es: 'El ajuste de fracciones de centavo JE-2026-00042 sigue en borrador: aplícalo con entry post JE-2026-00042, o anúlalo, antes de pedir otro.' },
+  { key: 'ledger.ledger.subcent.nothing_to_adjust', argv: ['ledger', 'subcent', 'correct'], where: 'error',
+    setup: subcentRefused('ledger.ledger.subcent.nothing_to_adjust'),
+    en: 'No account holds a fraction of a cent: there is nothing to adjust.',
+    es: 'Ninguna cuenta guarda una fracción de centavo: no hay nada que ajustar.' },
+  { key: 'ledger.ledger.subcent.no_open_period', argv: ['ledger', 'subcent', 'correct'], where: 'error',
+    setup: subcentRefused('ledger.ledger.subcent.no_open_period', { month: '2026-03' }),
+    en: 'No regular period from 2026-03 on admits entries, so the adjustment has nowhere to go. Nothing was written and no period was reopened: open the next period (period open) and ask again.',
+    es: 'Ningún periodo regular de 2026-03 en adelante admite pólizas, así que el ajuste no tiene dónde quedar. No se escribió nada y no se reabrió ningún periodo: abre el periodo siguiente (period open) y pide el ajuste otra vez.' },
+  { key: 'ledger.ledger.subcent.entity_unknown', argv: ['ledger', 'subcent', 'correct'], where: 'error',
+    setup: subcentRefused('ledger.ledger.subcent.entity_unknown'),
+    en: 'This entity is not in this firm: nothing was written.', es: 'Esta entidad no es de este despacho: no se escribió nada.' },
 
   // ---- ledger auxiliary show ----
   { key: 'ledger.ledger.auxiliary.heading', argv: ['ledger', 'auxiliary', 'show', '--account', '1120', '--period', '2026-07'], where: 'err', setup: auxiliary(),
@@ -627,6 +681,35 @@ describe('I8.9 · fx, ledger, entry, period and year speak by key', () => {
     resetLanguage();
     expect(await detailOf('es')).toEqual(en);
     expect(en).toEqual({ fuente: 'fed', editor: 'Federal Reserve H.10' });
+  });
+
+  describe('ledger subcent (MNE-001-863, #1066)', () => {
+    it('list prints each account with its balance, its fraction and its months, and writes nothing', async () => {
+      const seen = await run({ argv: ['ledger', 'subcent', 'list'], setup: subcent(1) }, 'en');
+      expect(seen.code).toBe(0);
+      expect(seen.out).toMatch(/1120\s+Clientes\s+670\.7610\s+0\.0010\s+2026-02, 2026-03/);
+      expect(censusSubcentBalances).toHaveBeenCalledWith('E1');
+      expect(draftSubcentAdjustment).not.toHaveBeenCalled();
+    });
+
+    it('correct asks for the draft as the reviewer, and --json names the entry', async () => {
+      const seen = await run({ argv: ['ledger', 'subcent', 'correct', '--json'], setup: subcentDrafted(3) }, 'en');
+      expect(draftSubcentAdjustment).toHaveBeenCalledWith({ tenantId: 'T1', entityId: 'E1' }, 'U1');
+      expect((JSON.parse(seen.out) as { rows: unknown[] }).rows).toEqual([
+        { entry_number: 'JE-2026-00042', entry_date: '2026-02-28', period: 'February 2026', lines: 3 },
+      ]);
+    });
+
+    it('the census is the agent\'s to read; the draft is not the agent\'s to ask for', async () => {
+      const { riskOf } = await import('../../src/cli/kernel/risk.js');
+      const cli = new Command('mnemosine');
+      resetDeclarations();
+      registerLedgerCommand(cli, { palette, shutdown: () => undefined, reportError: () => undefined });
+      const leaf = (name: string) =>
+        cli.commands.find((c) => c.name() === 'ledger')!.commands.find((c) => c.name() === 'subcent')!.commands.find((c) => c.name() === name)!;
+      expect(riskOf(leaf('list'))).toMatchObject({ risk: 'lectura', agentAllowed: true });
+      expect(riskOf(leaf('correct'))).toMatchObject({ risk: 'escritura', agentAllowed: false });
+    });
   });
 
   describe('year carry-forward run (MNE-001-645, #594)', () => {

@@ -114,31 +114,40 @@ export interface ClassifyOptions {
   readLegalParameter?: LegalParameterReader;
   /** MNE-001-894: the currency the entity keeps its books in. Absent, MXN. */
   functionalCurrency?: string;
+  /**
+   * MNE-001-894, part 2: the rate the door converts a received CFDI in another currency at, and the
+   * answer of `received_cfdi_exchange_rate` that chose it. Absent, such a CFDI is held.
+   */
+  foreignRate?: { rate: string; basis: string };
 }
 
 /** MNE-001-894: the id of the hold on a received CFDI whose currency is not the entity's. */
 export const RECEIVED_FOREIGN_CURRENCY = 'received_foreign_currency';
 
 /**
- * MNE-001-894 (#1073), part 1 · What a CFDI in another currency is told: its
- * figures are its own currency's, and nothing here converts them (NIF B-15).
- * A received one is held on a decision with no options: the rate it is born
- * at is the firm's choice, which part 2 puts in the panel.
+ * MNE-001-894 (#1073) · What a CFDI in another currency is told: its figures
+ * are its own currency's, and the classifier converts none (NIF B-15). A
+ * received one is held on a decision the firm answers in the panel
+ * (`received_cfdi_exchange_rate`), not per document: its options name the two
+ * rates the door can convert it at.
  */
-function foreignCurrencyHold(f: CfdiFacts, functional: string): { notice: string; decision: PendingDecision } {
+function foreignCurrencyHold(f: CfdiFacts, functional: string): { stated: string; decision: PendingDecision } {
   const rate = f.exchangeRateMissing ? 'that states no exchange rate (TipoCambio)' : `at an exchange rate of ${new Decimal(f.tipoCambio).toString()}`;
   const stated = `CFDI in ${f.moneda} ${rate}, and the books are kept in ${functional}`;
   return {
-    notice: `${stated}: the amounts of this CFDI are in ${f.moneda} and are NOT converted to ${functional}.`,
+    stated,
     decision: {
       id: RECEIVED_FOREIGN_CURRENCY,
       severity: 'blocking',
-      question: `${stated}. At which exchange rate is it recorded?`,
+      question: `${stated}. At which exchange rate is it recorded? The firm answers received_cfdi_exchange_rate in the panel.`,
       context:
         `${f.emisorNombre} · ${f.total.toFixed(2)} ${f.moneda}. Posting its figures as they stand would record ` +
         `${f.moneda} as ${functional}, so it is not posted until the firm chooses the rate.`,
-      options: [],
-      topic: RECEIVED_FOREIGN_CURRENCY,
+      options: [
+        { value: 'document_rate', label: "The CFDI's own TipoCambio" },
+        { value: 'published_rate', label: "The published rate of fuente_tipo_cambio for the CFDI's date" },
+      ],
+      topic: 'received_cfdi_exchange_rate',
       basis: 'NIF B-15',
     },
   };
@@ -211,10 +220,11 @@ export async function classifyParsed(
   // proposed no entry; an issued one keeps its proposal with a notice that is true.
   const functional = opts.functionalCurrency ?? 'MXN';
   const foreign = facts.moneda !== 'XXX' && facts.moneda !== functional ? foreignCurrencyHold(facts, functional) : null;
-  if (foreign && facts.direction === 'recibido') {
+  const notConverted = foreign && `${foreign.stated}: the amounts of this CFDI are in ${facts.moneda} and are NOT converted to ${functional}.`;
+  if (foreign && notConverted && facts.direction === 'recibido' && !opts.foreignRate) {
     return {
       ...blocked(facts, matched, foreign.decision.context), verdict: 'needs_input',
-      decisions: [foreign.decision], warnings: [foreign.notice],
+      decisions: [foreign.decision], warnings: [notConverted],
     };
   }
 
@@ -390,7 +400,14 @@ export async function classifyParsed(
       `The proposed entry does not balance: debits ${debits.toFixed(2)} vs credits ${credits.toFixed(2)}.`
     );
   }
-  if (foreign) warnings.push(foreign.notice);
+  if (foreign && notConverted) {
+    warnings.push(
+      facts.direction === 'recibido' && opts.foreignRate
+        ? `${foreign.stated}: its entry is posted converted to ${functional} at ${opts.foreignRate.rate} ` +
+          `(received_cfdi_exchange_rate = ${opts.foreignRate.basis}), each line with its amount in ${facts.moneda}.`
+        : notConverted
+    );
+  }
   // Capitalizar sin depreciar sobrevalúa el activo y deja sin tomar una
   // deducción, mes a mes. Mientras el motor de depreciación no tenga puerta,
   // el aviso viaja con el documento para que la falta sea visible en la

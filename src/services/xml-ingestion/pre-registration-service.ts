@@ -3,6 +3,8 @@ import Decimal from 'decimal.js';
 import pg from 'pg';
 import { query, getClient, withTransaction } from '../../database/connection.js';
 import { createJournalEntry, attestEntryAsync } from '../accounting/posting.js';
+import { conversionCentLine } from '../accounting/ar-ap-posting.js';
+import { convertirAFuncional, resolverTipoCambio } from '../accounting/moneda-origen.js';
 import {
   planearAsiento, planContabilizable, singleExpenseRole, type OpcionesPlan, type PlanDeAsiento,
 } from './cfdi-posting-plan.js';
@@ -864,13 +866,14 @@ export class PreRegistrationService {
   private async lineasDelAsiento(
     preReg: Record<string, unknown>,
     lines: LineWithSuggestion[],
-    billNumber: string
+    billNumber: string,
+    fx: ReceivedFx | null = null
   ): Promise<{
-    lineas: Array<{ account_id: string; debit_amount: string | null; credit_amount: string | null; description: string }>;
+    lineas: Array<{ account_id: string; debit_amount: string | null; credit_amount: string | null; description: string; expense?: true }>;
     /** F02: true cuando la política cfdi_periodo_cerrado manda la póliza al periodo abierto. */
     fechaContableHoy: boolean;
   }> {
-    const plan = await this.planDeAsiento(preReg, lines, billNumber);
+    const plan = await this.planDeAsiento(preReg, lines, billNumber, undefined, fx);
 
     if (!plan) {
       return { lineas: await this.lineasSinCfdi(preReg, lines, billNumber), fechaContableHoy: false };
@@ -939,6 +942,7 @@ export class PreRegistrationService {
         debit_amount: l.debit_amount,
         credit_amount: l.credit_amount,
         description: l.description,
+        ...(l.expense ? { expense: l.expense } : {}),
       })),
       fechaContableHoy: plan.fechaContableHoy === true,
     };
@@ -1006,7 +1010,9 @@ export class PreRegistrationService {
     lines: LineWithSuggestion[],
     billNumber: string,
     /** Only the hand door of an issued CFDI passes it: the revenue line opens by concept. */
-    revenueLines?: OpcionesPlan['revenueLines']
+    revenueLines?: OpcionesPlan['revenueLines'],
+    /** MNE-001-894: the rate a received CFDI in another currency is converted at; without it the classifier holds it. */
+    fx: ReceivedFx | null = null
   ): Promise<PlanDeAsiento | null> {
     if (!preReg.xml_document_id) return null;
 
@@ -1106,6 +1112,7 @@ export class PreRegistrationService {
       answers,
       cashBasisVat: keepsMexicanBooks(entidad.rows[0].incorporation_country, entidad.rows[0].accounting_standard),
       functionalCurrency: entidad.rows[0].functional_currency,
+      ...(fx ? { foreignRate: { rate: fx.rate, basis: fx.basis } } : {}),
       thresholds: {
         capitalizationThreshold: umbralCap,
         restaurantPolicy: polRestaurantes.value,
@@ -1353,7 +1360,8 @@ export class PreRegistrationService {
   private async accountForUncodedLines(
     client: pg.PoolClient,
     preReg: Record<string, unknown>,
-    lines: LineWithSuggestion[]
+    lines: LineWithSuggestion[],
+    fx: ReceivedFx | null = null
   ): Promise<{ accountId?: string; why?: string }> {
     const entityId = preReg.entity_id as string;
     const entity = await client.query<{ tenant_id: string }>(`SELECT tenant_id FROM legal_entities WHERE id = $1`, [entityId]);
@@ -1369,7 +1377,7 @@ export class PreRegistrationService {
     }
     const refused = (why: string) => ({ why: `received_line_without_account = role_generic_account: ${why}` });
     // The reference only words the plan's descriptions, which this read discards.
-    const plan = await this.planDeAsiento(preReg, lines, String(preReg.external_reference ?? ''));
+    const plan = await this.planDeAsiento(preReg, lines, String(preReg.external_reference ?? ''), undefined, fx);
     if (!plan) return refused('the document has no CFDI to classify');
     const role = singleExpenseRole(plan.clasificacion.lines);
     if ('why' in role) return refused(role.why);
@@ -1415,27 +1423,26 @@ export class PreRegistrationService {
     const stored = preReg.lines as LineWithSuggestion[];
     const entityId = preReg.entity_id as string;
 
-    // MNE-001-894 (#1073), part 1: before the vendor, the coding and the transaction. The
-    // classifier's hold is kept in the trail first, which is what `cfdi explain` reads.
-    const foreign = await foreignCurrencyRefusal({ query }, preReg);
-    if (foreign) {
-      const held = await this.planDeAsiento(preReg, stored, typeof preReg.external_reference === 'string' ? preReg.external_reference : '');
-      if (held) await this.guardarClasificacion(preReg, held);
-      throw foreign;
-    }
-
+    // MNE-001-894 (#1073): a CFDI in another currency is asked first, before the vendor and the
+    // coding. Refused, the classifier's hold is kept in the trail, which is what `cfdi explain` reads.
+    let refusal: unknown;
     const result = await withTransaction(async (client) => {
+      const fx = await receivedFxOf(client, preReg).catch((err: unknown) => {
+        refusal = err;
+        throw err;
+      });
       const eligible = await eligibleSuggestions(client, entityId, stored);
       const picked = stored.map((line) => ({
         ...line,
         account_id: pickLineAccount(line, preReg.default_account_id as string | null, eligible),
       }));
       // Invariant 6: a line left with no account is a fork the panel answers, read only when one exists.
-      const generic = picked.every((line) => line.account_id) ? {} : await this.accountForUncodedLines(client, preReg, picked);
+      const generic = picked.every((line) => line.account_id) ? {} : await this.accountForUncodedLines(client, preReg, picked, fx);
       const lines = picked.map((line) => ({ ...line, account_id: line.account_id ?? generic.accountId }));
       const { billId, billNumber } = await insertarFacturaDePreRegistro(
         client,
-        preReg,
+        // The bill keeps the CFDI's currency and amounts, at the rate its entry is converted with.
+        fx ? { ...preReg, exchange_rate: fx.rate } : preReg,
         userId,
         opciones,
         {
@@ -1476,8 +1483,10 @@ export class PreRegistrationService {
       // Acreditable», sin mirar el método de pago. Bajo PPD el IVA no es
       // acreditable hasta que se paga la factura y llega el REP: cada
       // factura a crédito adelantaba un acreditamiento inexistente.
-      const plan = await this.lineasDelAsiento(preReg, lines, billNumber);
-      const jeLines = plan.lineas;
+      const plan = await this.lineasDelAsiento(preReg, lines, billNumber, fx);
+      const jeLines = fx
+        ? await convertedEntry(client, entityId, plan.lineas, plan.lineas.filter((l) => l.expense), fx, `Bill ${billNumber}`)
+        : plan.lineas;
       // F02 · cfdi_periodo_cerrado='periodo_actual': la PÓLIZA va al periodo
       // abierto (fecha contable = hoy); la factura conserva su fecha fiscal.
       const fechaContable = plan.fechaContableHoy
@@ -1512,6 +1521,12 @@ export class PreRegistrationService {
       );
 
       return { bill: linked.rows[0], journalEntry, tenantId: tenant.rows[0].tenant_id };
+    }).catch(async (err: unknown) => {
+      if (err === refusal) {
+        const held = await this.planDeAsiento(preReg, stored, typeof preReg.external_reference === 'string' ? preReg.external_reference : '');
+        if (held) await this.guardarClasificacion(preReg, held);
+      }
+      throw err;
     });
 
     // The caller owns the transaction, so it owns the attestation too: the
@@ -1862,38 +1877,116 @@ interface BillHeader {
  * `buildLines` is a thunk so the inbox path keeps its old order of failures:
  * the vendor is resolved (or refused) before a line without an account is.
  */
+/** MNE-001-894: the panel key that says at which rate a received CFDI in another currency is born. */
+export const RECEIVED_CFDI_RATE_KEY = 'received_cfdi_exchange_rate';
+
+/** The rate a received CFDI in another currency is converted at, and which answer of the key chose it. */
+export interface ReceivedFx {
+  currency: string;
+  functional: string;
+  /** As posted on each line and kept on the bill: the CFDI's TipoCambio, or the published rate of its day. */
+  rate: string;
+  basis: 'document_rate' | 'published_rate';
+}
+
 /**
- * MNE-001-894 (#1073), part 1 · The refusal of a received document whose
- * currency is not the one the entity keeps its books in, or null when it is.
+ * MNE-001-894 (#1073) · How a received document in a currency other than the
+ * entity's is born: null when the currency is the entity's own; the rate to
+ * convert it at when the firm chose one; a refusal, thrown, otherwise.
  *
- * Both doors that turn a received CFDI into a bill ask it before they write:
- * `createBillFromPreReg` (the inbox, the REST routes, the upload's auto mode,
- * its retry) and the approval of a draft bound to the CFDI. Until a firm can
- * choose the rate (part 2), posting the CFDI's figures as they stand recorded
- * USD 1,160.00 as MXN 1,160.00, where the books owe 21,460.00 (NIF B-15). The
- * comparison is with the entity's own currency, not with MXN.
+ * Both functions that turn a received CFDI into a bill ask it before they
+ * write: `createBillFromPreReg` (the inbox, the REST routes, the upload's auto
+ * mode, its retry) and the approval of a draft bound to the CFDI. The firm
+ * answers `received_cfdi_exchange_rate` (invariant 6; NIF B-15):
+ *   · `hold`, the default, or any value this reader does not know: refused.
+ *     Nothing is posted at a rate the firm did not choose, and posting the
+ *     figures as they stand recorded USD 1,160.00 as MXN 1,160.00;
+ *   · `document_rate`: the CFDI's TipoCambio, as `bill create` takes the
+ *     document's; one that states none, or 1, is refused;
+ *   · `published_rate`: the rate published for the CFDI's date by the source
+ *     the firm chose in the panel; with none it fails closed naming
+ *     `fx rate set`, and the CFDI waits.
+ * The comparison is with the entity's own currency, not with MXN.
  */
-async function foreignCurrencyRefusal(db: Queryable, preReg: Record<string, unknown>): Promise<AccountingError | null> {
-  const entity = await db.query<{ functional_currency: string }>(
-    `SELECT functional_currency FROM legal_entities WHERE id = $1`,
+async function receivedFxOf(client: pg.PoolClient, preReg: Record<string, unknown>): Promise<ReceivedFx | null> {
+  const entity = await client.query<{ functional_currency: string; tenant_id: string }>(
+    `SELECT functional_currency, tenant_id FROM legal_entities WHERE id = $1`,
     [preReg.entity_id]
   );
   const functional = entity.rows[0]?.functional_currency?.trim();
   const currency = typeof preReg.currency_code === 'string' ? preReg.currency_code.trim() : '';
   if (!functional || currency === '' || currency === functional) return null;
-  // Only on the refusal: the pre-registration stores 1 for a TipoCambio the CFDI never stated, so
-  // whether it stated one is read from the XML itself.
-  const doc = await db.query<{ xml_content: string | null }>(
+
+  // Only for a CFDI in another currency: the pre-registration stores 1 for a TipoCambio the
+  // CFDI never stated, so whether it stated one is read from the XML itself.
+  const doc = await client.query<{ xml_content: string | null }>(
     `SELECT xml_content FROM xml_documents WHERE id = $1 AND entity_id = $2`,
     [preReg.xml_document_id, preReg.entity_id]
   );
   const xml = doc.rows[0]?.xml_content;
-  const stated = preReg.exchange_rate;
-  const rate = new Decimal(typeof stated === 'string' || typeof stated === 'number' ? stated : 1).toString();
-  return new AccountingError('CFDI_REQUIERE_DECISION', {
-    key: 'error.CFDI_REQUIERE_DECISION.received_foreign_currency',
-    params: { currency, rate, functional, stated: xml && exchangeRateMissing(new CFDIParser().parse(xml)) ? 'no' : 'yes' },
-  });
+  const stored = preReg.exchange_rate;
+  const stated = new Decimal(typeof stored === 'string' || typeof stored === 'number' ? stored : 1);
+  const params = {
+    currency, functional, rate: stated.toString(),
+    stated: xml && exchangeRateMissing(new CFDIParser().parse(xml)) ? 'no' : 'yes',
+  };
+  const ctx = { tenantId: entity.rows[0].tenant_id, entityId: preReg.entity_id as string };
+  const answer = (await getPolicy(ctx, RECEIVED_CFDI_RATE_KEY, client)).value;
+  if (answer === 'document_rate') {
+    if (params.stated === 'no' || !stated.greaterThan(0) || stated.equals(1)) {
+      throw new AccountingError('CFDI_REQUIERE_DECISION', { key: 'error.CFDI_REQUIERE_DECISION.received_rate_not_stated', params });
+    }
+    return { currency, functional, rate: stated.toString(), basis: answer };
+  }
+  if (answer === 'published_rate') {
+    const published = await resolverTipoCambio(client, ctx, { de: currency, a: functional, fecha: preReg.document_date as Date | string })
+      // No published rate is the CFDI waiting for a person, not a failure of the system: same key, held.
+      .catch((err: unknown) => {
+        throw err instanceof AccountingError && err.code === 'FX_RATE_MISSING' && err.messageKey
+          ? new AccountingError('CFDI_REQUIERE_DECISION', err.messageKey)
+          : err;
+      });
+    return { currency, functional, rate: new Decimal(published.tasa).toString(), basis: answer };
+  }
+  throw new AccountingError('CFDI_REQUIERE_DECISION', { key: 'error.CFDI_REQUIERE_DECISION.received_foreign_currency', params });
+}
+
+/** A line of an entry built from a CFDI's own figures, before it is converted. */
+interface DocumentCurrencyLine {
+  account_id: string;
+  debit_amount: string | null;
+  credit_amount: string | null;
+  description: string;
+}
+
+/**
+ * MNE-001-894, part 2 · An entry built from a CFDI's own figures, converted to
+ * the entity's currency: each line is its amount × the rate at the minor unit,
+ * with its four FX columns (NIF B-15; the engine verifies each one), and the
+ * cent the rounded lines may leave is the one of MNE-001-862, on the account
+ * `fx_conversion_cent_difference` names. `document` are the lines of the
+ * document itself, which is where `largest_line` looks.
+ */
+export async function convertedEntry<L extends DocumentCurrencyLine>(
+  client: pg.PoolClient,
+  entityId: string,
+  lines: L[],
+  document: L[],
+  fx: ReceivedFx,
+  label: string
+): Promise<DocumentCurrencyLine[]> {
+  const converted = lines.map((l) => ({
+    ...l,
+    debit_amount: l.debit_amount === null ? null : convertirAFuncional(l.debit_amount, fx.rate, fx.functional),
+    credit_amount: l.credit_amount === null ? null : convertirAFuncional(l.credit_amount, fx.rate, fx.functional),
+    currency_code: fx.currency,
+    exchange_rate: fx.rate,
+    ...(l.debit_amount === null ? { foreign_credit: l.credit_amount ?? undefined } : { foreign_debit: l.debit_amount }),
+  }));
+  const own = converted.filter((_, i) => document.includes(lines[i]));
+  const rest = converted.filter((_, i) => !document.includes(lines[i]));
+  const cent = await conversionCentLine(client, entityId, [...rest.slice(0, 1), ...own, ...rest.slice(1)], own.length, label);
+  return cent ? [...converted, cent] : converted;
 }
 
 async function insertarFacturaDePreRegistro(
@@ -2033,6 +2126,11 @@ export interface ApprovedLine {
 export interface ApprovedDraftBill {
   billId: string;
   billNumber: string;
+  /**
+   * MNE-001-894: set when the CFDI is in another currency. The approved lines carry the CFDI's own
+   * figures, as the reconciliation demands; this converts them, with their FX columns, to be posted.
+   */
+  convert?(lines: DocumentCurrencyLine[]): Promise<DocumentCurrencyLine[]>;
   /**
    * Second half of the act, called once the approved entry is posted with
    * `sourceType: 'bill'`: links the entry to the bill and closes the
@@ -2211,10 +2309,9 @@ export async function registrarFacturaDeBorradorAprobado(
     );
   }
   const uuid = String(preReg.x_cfdi_uuid);
-  // MNE-001-894: the approval reconciles the entry against the CFDI's own figures, so a
-  // CFDI in another currency would post them as the entity's. Refused before anything is read.
-  const foreign = await foreignCurrencyRefusal(client, preReg);
-  if (foreign) throw foreign;
+  // MNE-001-894: the approval reconciles the entry against the CFDI's own figures, so a CFDI in
+  // another currency is asked first: refused, or converted when the approved entry is posted.
+  const fx = await receivedFxOf(client, preReg);
 
   // Invariant 6: both forks are declared in pending-catalog.ts and read here.
   const policyCtx = { tenantId: opts.tenantId, entityId };
@@ -2349,11 +2446,20 @@ export async function registrarFacturaDeBorradorAprobado(
       }))
     : linesPerConcept(uuid, preReg.lines as LineWithSuggestion[], expenses);
 
+  // A payment moves the bank at its own day's rate, which no CFDI states: in another currency the
+  // approved entry credits the vendor, and `payment create` records the payment.
+  if (fx && paid) {
+    throw new AccountingError('CFDI_REQUIERE_DECISION', {
+      key: 'error.CFDI_REQUIERE_DECISION.received_foreign_paid_draft',
+      params: { uuid, currency: fx.currency },
+    });
+  }
+
   let bill: { billId: string; billNumber: string };
   try {
     bill = await insertarFacturaDePreRegistro(
       client,
-      preReg,
+      fx ? { ...preReg, exchange_rate: fx.rate } : preReg,
       userId,
       // The vendor is created only when the firm chose 'preguntar' and a
       // person said yes to THIS issuer, compared under the pre-registration
@@ -2391,6 +2497,12 @@ export async function registrarFacturaDeBorradorAprobado(
 
   return {
     ...bill,
+    ...(fx
+      ? {
+          convert: (posted: DocumentCurrencyLine[]) =>
+            convertedEntry(client, entityId, posted, posted.filter((l) => l.debit_amount !== null && !withRole.has(l.account_id)), fx, `Bill ${bill.billNumber}`),
+        }
+      : {}),
     async close(journalEntryId: string): Promise<void> {
       const linked = await client.query(
         `UPDATE bills SET journal_entry_id = $1, updated_at = NOW()

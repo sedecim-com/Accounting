@@ -217,23 +217,25 @@ describe('reasonText: what a service stores or passes on keeps the language it h
   });
 });
 
-// MNE-001-894 (#1073), part 1: the refusal of a received CFDI in another currency, at every door that posts one.
+// MNE-001-894 (#1073): the refusal of a received CFDI in another currency, at every door that posts one. Since part 2 it
+// names the panel key whose answer posts it converted.
 describe('error.CFDI_REQUIERE_DECISION.received_foreign_currency names the currency, the rate or its absence, and the books', () => {
   const key = 'error.CFDI_REQUIERE_DECISION.received_foreign_currency' as const;
   const params = { currency: 'USD', rate: '18.5', functional: 'MXN', stated: 'yes' };
   const english =
     'This received CFDI is in USD at an exchange rate of 18.5 and the books are kept in MXN. Posting its figures as they stand would ' +
-    'record USD amounts as MXN, so nothing was posted and nothing was written: it waits in the inbox. A received CFDI in another ' +
-    'currency is posted converted, at the rate the firm chooses, and that is not built yet (a pending task); `mnemosine bill inbox ' +
-    'answer` has no answer for it.';
+    'record USD amounts as MXN, so nothing was posted and nothing was written: it waits in the inbox. The firm chooses the rate such ' +
+    'a CFDI is recorded at with `mnemosine pending define received_cfdi_exchange_rate document_rate` (the CFDI\'s own TipoCambio) ' +
+    'or `published_rate` (the rate of fuente_tipo_cambio for the CFDI\'s date); while the answer is `hold`, the default, none is posted.';
 
   it('in en and in es, and the inbox stores the English like the other reasons born with a key', () => {
     expect(t(key, params, 'en')).toBe(english);
     expect(t(key, params, 'es')).toBe(
       'Este CFDI recibido viene en USD con tipo de cambio 18.5 y los libros se llevan en MXN. Contabilizar sus cifras tal cual ' +
-        'registraría importes en USD como si fueran MXN, así que no se contabilizó ni se escribió nada: espera en la bandeja. Un CFDI ' +
-        'recibido en otra moneda se contabiliza convertido, al tipo de cambio que el despacho elija, y eso todavía no está construido ' +
-        '(una tarea pendiente); `mnemosine bill inbox answer` no tiene respuesta para él.'
+        'registraría importes en USD como si fueran MXN, así que no se contabilizó ni se escribió nada: espera en la bandeja. El despacho ' +
+        'elige a qué tipo de cambio se registra un CFDI así con `mnemosine pending define received_cfdi_exchange_rate document_rate` ' +
+        '(el TipoCambio del propio CFDI) o `published_rate` (el tipo de fuente_tipo_cambio para la fecha del CFDI); mientras la ' +
+        'respuesta sea `hold`, la de omisión, ninguno se contabiliza.'
     );
     expect(reasonText(new AccountingError('CFDI_REQUIERE_DECISION', { key, params }))).toBe(english);
   });
@@ -243,6 +245,21 @@ describe('error.CFDI_REQUIERE_DECISION.received_foreign_currency names the curre
     expect(t(key, none, 'en')).toMatch(/^This received CFDI is in USD and states no exchange rate \(TipoCambio\), and the books are kept in MXN\. Posting/);
     expect(t(key, none, 'es')).toMatch(/^Este CFDI recibido viene en USD y no declara tipo de cambio \(TipoCambio\), y los libros se llevan en MXN\. Contabilizar/);
     expect(t(key, none, 'en') + t(key, none, 'es')).not.toMatch(/exchange rate of|con tipo de cambio/);
+  });
+
+  it('under document_rate, a CFDI with no rate of its own (absent, or 1) is told which of the two, in both languages', () => {
+    const k = 'error.CFDI_REQUIERE_DECISION.received_rate_not_stated' as const;
+    expect(t(k, { ...params, rate: '1', stated: 'no' }, 'en')).toMatch(/this one, in USD, states no exchange rate \(TipoCambio\): there is no rate to convert it to MXN with\. Nothing was posted/);
+    expect(t(k, { ...params, rate: '1' }, 'en')).toMatch(/this one, in USD, states an exchange rate of 1: there is no rate/);
+    expect(t(k, { ...params, rate: '1', stated: 'no' }, 'es')).toMatch(/éste, en USD, no declara tipo de cambio \(TipoCambio\): no hay tipo con el cual convertirlo a MXN/);
+    expect(t(k, { ...params, rate: '1' }, 'es')).toMatch(/éste, en USD, declara un tipo de cambio de 1: no hay tipo/);
+  });
+
+  it('a draft that pays a CFDI in another currency from the bank is sent to `payment create`, in both languages', () => {
+    const k = 'error.CFDI_REQUIERE_DECISION.received_foreign_paid_draft' as const;
+    const p = { uuid: 'AAAAAAAA-0000-4000-8000-000000000894', currency: 'USD' };
+    expect(t(k, p, 'en')).toMatch(/^The approved entry pays CFDI AAAAAAAA-0000-4000-8000-000000000894 from the bank, and the CFDI is in USD: .*Nothing was posted\. .*`mnemosine payment create`/);
+    expect(t(k, p, 'es')).toMatch(/^La póliza aprobada paga el CFDI AAAAAAAA-0000-4000-8000-000000000894 desde el banco, y el CFDI viene en USD: .*No se contabilizó nada\. .*`mnemosine payment create`/);
   });
 });
 
