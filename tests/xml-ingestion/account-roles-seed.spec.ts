@@ -42,10 +42,12 @@ describe('the cash role (BAN-1, #324)', () => {
   // wherever `banco` posts has to sit inside that tree, or a bank's money
   // would leave the statement the day `banco` moves.
   it.each([
-    ['a Mexican entity', true],
-    ['a non-Mexican entity', false],
-  ])('anchors cash on 1110 and keeps the bank account inside its tree for %s', (_label, mexican) => {
-    const chart = catalogoBasePara(mexican);
+    ['a Mexican entity', 'MX'],
+    ['a US entity', 'US'],
+    ['an entity of another country', 'CA'],
+  ])('anchors cash on 1110 and keeps the bank account inside its tree for %s', (_label, country) => {
+    const mexican = country === 'MX';
+    const chart = catalogoBasePara({ incorporation_country: country });
     const parentOf = new Map(chart.map((a) => [a.code, a.parent]));
     const roles = rolesPara(mexican);
     expect(roles.efectivo).toBe('1110');
@@ -71,10 +73,12 @@ describe('the bank role (BAN-1, #324)', () => {
   // accounts, so the role that every collection and payment posts to cannot
   // live there.
   it.each([
-    ['a Mexican entity', true, '1111'],
-    ['a non-Mexican entity', false, '1115'],
-  ])('lands on a leaf of the chart seeded for %s', (_label, mexican, leaf) => {
-    const chart = catalogoBasePara(mexican);
+    ['a Mexican entity', 'MX', '1111'],
+    ['a US entity', 'US', '1115'],
+    ['an entity of another country', 'CA', '1115'],
+  ])('lands on a leaf of the chart seeded for %s', (_label, country, leaf) => {
+    const mexican = country === 'MX';
+    const chart = catalogoBasePara({ incorporation_country: country });
     const parents = new Set(chart.map((a) => a.parent).filter(Boolean));
     const bank = rolesPara(mexican).banco;
     expect(bank).toBe(leaf);
