@@ -3537,6 +3537,7 @@
         {"name":"country","flags":"--country <code>","type":"string","required":false,"default":"MX"},
         {"name":"currency","flags":"--currency <code>","type":"string","required":false},
         {"name":"entity","flags":"-e, --entity <idOrName>","type":"string","required":false},
+        {"name":"fiscalYearStart","flags":"--fiscal-year-start <month>","type":"string","required":false},
         {"name":"json","flags":"--json","type":"boolean","required":false},
         {"name":"minimumWageZone","flags":"--minimum-wage-zone <zone>","type":"string","required":false},
         {"name":"taxId","flags":"--tax-id <id>","type":"string","required":true},

@@ -32,6 +32,7 @@
 // ============================================================
 
 import type { Locale } from '../../i18n/locale.js';
+import { AccountingError } from '../../utils/errors.js';
 
 /** Autoridad fiscal que gobierna a la entidad. El producto arranca con dos. */
 export type JurisdictionCode = 'MX' | 'US';
@@ -329,14 +330,62 @@ export function sqlFiscalJurisdiction(alias: string): string {
 /** A statutory language is one of the product's locales (owner decision D12). */
 export type StatutoryLanguage = Locale;
 
-/** Partial J0 package: only what MNE-001-177 declares so far. */
+/**
+ * MNE-001-330 (J0.6, #123, docs/jurisdicciones.md §3.6). The calendar a fiscal
+ * authority allows. Read by `ensureFiscalYear` and by the entity door.
+ */
+export interface FiscalYearRule {
+  /** The first month the law fixes, with the article that fixes it; null when the entity chooses. */
+  readonly fixedStart: Readonly<{ month: number; law: string }> | null;
+  /** Whether a year has the year-end adjustment period 13 after its twelve months. */
+  readonly adjustmentPeriod: boolean;
+}
+
+/** Partial J0 package: what MNE-001-177 and MNE-001-330 declare so far. */
 export interface JurisdictionPackage {
   /** Language the statutory names of this fiscal authority are written in. */
   readonly statutoryLanguage: StatutoryLanguage;
+  readonly fiscalYear: FiscalYearRule;
 }
 
 /** One package per fiscal authority; exhaustive over `JurisdictionCode`. */
 export const JURISDICTIONS: Readonly<Record<JurisdictionCode, JurisdictionPackage>> = Object.freeze({
-  MX: Object.freeze({ statutoryLanguage: 'es-MX' }),
-  US: Object.freeze({ statutoryLanguage: 'en-US' }),
+  MX: Object.freeze({
+    statutoryLanguage: 'es-MX',
+    // CFF art. 11: the fiscal year is the calendar year. Period 13 is what
+    // the closing trial balance of the electronic accounting files as month 13.
+    fiscalYear: Object.freeze({ fixedStart: Object.freeze({ month: 1, law: 'CFF art. 11' }), adjustmentPeriod: true }),
+  }),
+  US: Object.freeze({
+    statutoryLanguage: 'en-US',
+    // IRC §441: a calendar year, or a fiscal year ending on the last day of any
+    // month. Period 13 stays: the year-end close sweeps the result into the
+    // year's last period, and the US close needs it as much as the Mexican one.
+    fiscalYear: Object.freeze({ fixedStart: null, adjustmentPeriod: true }),
+  }),
 });
+
+/**
+ * The first month of an entity's fiscal year, judged by its fiscal authority.
+ * Absent: the month the law fixes, or January. Refused, by key: what is not a
+ * whole month 1..12, and a month other than the one the law fixes (a Mexican
+ * entity in July). The entity door and the calendar both ask here, so a row
+ * written by hand is refused where the door would have refused it.
+ */
+export function fiscalYearStartMonth(fiscal: JurisdictionCode, month?: number | null): number {
+  const fixed = JURISDICTIONS[fiscal].fiscalYear.fixedStart;
+  if (month === undefined || month === null) return fixed?.month ?? 1;
+  if (!Number.isInteger(month) || month < 1 || month > 12) {
+    throw new AccountingError('FISCAL_YEAR_START_INVALID', {
+      key: 'error.FISCAL_YEAR_START_INVALID',
+      params: { month: String(month) },
+    });
+  }
+  if (fixed && month !== fixed.month) {
+    throw new AccountingError('FISCAL_YEAR_START_FIXED_BY_LAW', {
+      key: 'error.FISCAL_YEAR_START_FIXED_BY_LAW',
+      params: { jurisdiction: fiscal, month, fixed: fixed.month, law: fixed.law },
+    });
+  }
+  return month;
+}

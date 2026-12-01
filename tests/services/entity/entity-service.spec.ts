@@ -352,6 +352,50 @@ describe('createEntity — minimum-wage zone (MNE-001-377)', () => {
   });
 });
 
+describe('createEntity — the first month of the fiscal year (MNE-001-330)', () => {
+  const insert = (): [string, unknown[]] => {
+    const calls = mockClient.query.mock.calls as Array<[string, unknown[]]>;
+    return calls.find((c) => /INSERT INTO legal_entities/.test(c[0]))!;
+  };
+
+  it('a US entity starting in July stores 7 in fiscal_year_start_month and says so', async () => {
+    db();
+    const r = await createEntity({
+      name: 'Acme Inc', taxId: '12-3456789', country: 'USA', tenantId: TENANT, createdBy: USER, fiscalYearStartMonth: 7,
+    });
+    expect(insert()[0]).toMatch(/fiscal_year_start_month/);
+    expect(insert()[1][10]).toBe(7);
+    expect(r.fiscalYearStartMonth).toBe(7);
+  });
+
+  it('without one, January for both countries', async () => {
+    db();
+    const mx = await createEntity({ name: 'Acme SA', taxId: 'AAA010101AAA', country: 'MX', tenantId: TENANT, createdBy: USER });
+    expect(insert()[1][10]).toBe(1);
+    expect(mx.fiscalYearStartMonth).toBe(1);
+    mockClient.query.mockReset();
+    db();
+    await createEntity({ name: 'Acme Inc', taxId: '12-3456789', country: 'USA', tenantId: TENANT, createdBy: USER });
+    expect(insert()[1][10]).toBe(1);
+  });
+
+  it('a Mexican entity starting in July is refused by CFF art. 11 before touching the database', async () => {
+    db();
+    await expect(
+      createEntity({ name: 'Acme SA', taxId: 'AAA010101AAA', country: 'MX', tenantId: TENANT, createdBy: USER, fiscalYearStartMonth: 7 })
+    ).rejects.toThrow(expect.objectContaining({ code: 'FISCAL_YEAR_START_FIXED_BY_LAW' }));
+    expect(mockClient.query).not.toHaveBeenCalled();
+  });
+
+  it('a month that is not 1 to 12 is refused before touching the database', async () => {
+    db();
+    await expect(
+      createEntity({ name: 'Acme Inc', taxId: '12-3456789', country: 'USA', tenantId: TENANT, createdBy: USER, fiscalYearStartMonth: 13 })
+    ).rejects.toThrow(expect.objectContaining({ code: 'FISCAL_YEAR_START_INVALID' }));
+    expect(mockClient.query).not.toHaveBeenCalled();
+  });
+});
+
 describe('getEntityTaxProfile', () => {
   it('reads both columns inside the tenant and names the regime', async () => {
     (query as unknown as Mock).mockResolvedValue({ rows: [{ tax_regime: '626', tax_postal_code: '64000' }] });

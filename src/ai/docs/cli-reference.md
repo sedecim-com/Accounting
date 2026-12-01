@@ -1413,32 +1413,37 @@ Usage: mnemosine entity create|crear [options] <name>
 Create a legal entity with its chart of accounts, roles and payroll mapping
 
 Arguments:
-  name                        legal name of the company
+  name                         legal name of the company
 
 Options:
-  -e, --entity <idOrName>     legal entity to operate on (defaults to the active
-                              one)
-  -t, --tenant <id>           tenant (firm) whose data to scope to
-  -u, --user <email>          acting user, for attribution and permissions
-  --tax-id <id>               RFC (Mexico) or EIN (USA)
-  --country <code>            MX or USA (default: "MX")
-  --currency <code>           functional currency (defaults to the country's)
-  --chart <strategy>          auto | siempre | nunca — whether to seed the base
-                              chart (default: "auto")
-  --tax-regime <code>         c_RegimenFiscal code: 601, 612, 626…
-  --tax-postal-code <cp>      fiscal address postal code (5 digits)
-  --minimum-wage-zone <zone>  general | northern_border: minimum-wage area of
-                              the workplace, which caps the seniority premium
-                              (LFT art. 486)
-  --json                      JSON output
-  -y, --yes                   skip the confirmation prompt
-  -h, --help                  display help for command
+  -e, --entity <idOrName>      legal entity to operate on (defaults to the
+                               active one)
+  -t, --tenant <id>            tenant (firm) whose data to scope to
+  -u, --user <email>           acting user, for attribution and permissions
+  --tax-id <id>                RFC (Mexico) or EIN (USA)
+  --country <code>             MX or USA (default: "MX")
+  --currency <code>            functional currency (defaults to the country's)
+  --chart <strategy>           auto | siempre | nunca — whether to seed the base
+                               chart (default: "auto")
+  --tax-regime <code>          c_RegimenFiscal code: 601, 612, 626…
+  --tax-postal-code <cp>       fiscal address postal code (5 digits)
+  --minimum-wage-zone <zone>   general | northern_border: minimum-wage area of
+                               the workplace, which caps the seniority premium
+                               (LFT art. 486)
+  --fiscal-year-start <month>  first month of the fiscal year, 1 to 12 (default
+                               1); a Mexican entity starts in January (CFF art.
+                               11)
+  --json                       JSON output
+  -y, --yes                    skip the confirmation prompt
+  -h, --help                   display help for command
 
 Examples:
   # A Mexican company with its c_RegimenFiscal and fiscal postal code.
   mnemosine entity create "Grupo Alameda SA de CV" --tax-id GAL150623QK8 --tax-regime 601 --tax-postal-code 01000
   # A US company: the EIN, and the functional currency follows the country.
   mnemosine entity create "Alameda Holdings Inc" --tax-id 12-3456789 --country USA
+  # A US company whose fiscal year runs July to June (year create 2027: July 2026 to June 2027).
+  mnemosine entity create "Alameda Holdings Inc" --tax-id 12-3456789 --country USA --fiscal-year-start 7
 ```
 
 ### `mnemosine entity edit` (alias: editar)
@@ -3295,7 +3300,8 @@ Create a fiscal year: its twelve monthly periods and the year-end adjustment
 period (13)
 
 Arguments:
-  year                     four-digit year, e.g. 2027
+  year                     four-digit year, e.g. 2027; a year that does not
+                           start in January is named by the year it ends in
 
 Options:
   -e, --entity <idOrName>  legal entity to operate on (defaults to the active

@@ -202,6 +202,11 @@ export const ES: Record<keyof typeof EN, string> = {
     'Ningún periodo regular de {month} en adelante admite pólizas, así que el ajuste no tiene dónde quedar. No se escribió nada y no se reabrió ningún periodo: abre el periodo siguiente (period open) y pide el ajuste otra vez.',
   'ledger.ledger.subcent.entity_unknown': 'Esta entidad no es de este despacho: no se escribió nada.',
   // ---- end of MNE-001-863 ----
+  // ---- MNE-001-330 · the first month of the fiscal year; see en.ts ----
+  'error.FISCAL_YEAR_START_FIXED_BY_LAW':
+    'El ejercicio de una entidad de {jurisdiction} empieza en el mes {fixed}, fijado por ley ({law}); no puede empezar en el mes {month}.',
+  'error.FISCAL_YEAR_START_INVALID': 'El primer mes de un ejercicio es un número entero del 1 al 12; «{month}» no lo es.',
+  // ---- end of MNE-001-330 ----
   // ---- MNE-001-480 part 1 · the refusals of src/services/payments; see en.ts ----
   'error.VALIDATION_ERROR.payment.destination_bank_both':
     'El pago declara banco destino nacional («{national}») y extranjero («{foreign}») a la vez. El Anexo 24 pide la CLAVE del catálogo para el nacional y el NOMBRE para el extranjero: declarar los dos afirma dos cosas incompatibles sobre el mismo movimiento, y el archivo las lleva tal cual a la autoridad.{foreignCode, select, yes { Un banco extranjero se da sólo con su nombre: la póliza le pone la clave {code} al escribirlo.} other {}}',
@@ -5423,7 +5428,7 @@ export const ES: Record<keyof typeof EN, string> = {
     'El ejercicio {year} ya existe para {entity} con {count, plural, one {# periodo} other {# periodos}}. No se crearía nada.',
   'ledger.period.year.would_create': 'Crearía el ejercicio {year}',
   'ledger.period.year.would_create_detail':
-    'con 12 periodos mensuales (año calendario) y el periodo de ajuste de fin de ejercicio (13); los meses ya pasados y el corriente abiertos, el resto future',
+    'con 12 periodos mensuales desde el mes en que empieza el ejercicio de la entidad, y el periodo de ajuste de fin de ejercicio (13); los meses ya pasados y el corriente abiertos, el resto future',
   'ledger.period.year.created': 'Ejercicio {year} creado',
   'ledger.period.year.created_detail': 'con 12 periodos mensuales y el periodo de ajuste de fin de ejercicio (13)',
   'ledger.period.year.carried':
@@ -6811,7 +6816,7 @@ export const ES: Record<keyof typeof EN, string> = {
   'help.year.show.argument.year': 'año de cuatro dígitos, p. ej. 2026',
   'help.year.create.description':
     'Crea un ejercicio fiscal: sus doce periodos mensuales y el periodo de ajustes de cierre (13)',
-  'help.year.create.argument.year': 'año de cuatro dígitos, p. ej. 2027',
+  'help.year.create.argument.year': 'año de cuatro dígitos, p. ej. 2027; un ejercicio que no empieza en enero se nombra por el año en que termina',
   'help.year.create.option.dry_run': 'muestra el calendario que se crearía; no escribe nada',
   'help.year.create.option.json': 'salida JSON',
   // MNE-001-645 (#594): the carry for a year that was created without opening balances.
@@ -8736,6 +8741,10 @@ export const ES: Record<keyof typeof EN, string> = {
   'help.usage.option.since': 'Ventana: Nd (p. ej., 7d, 30d) o AAAA-MM-DD',
   'help.usage.option.by': 'Agrupa por: {choices}',
   'help.usage.option.json': 'salida en JSON',
+  // ---- MNE-001-330 · entity create --fiscal-year-start; see en.ts ----
+  'help.entity.create.option.fiscal_year_start':
+    'primer mes del ejercicio, del 1 al 12 (por omisión 1); una entidad mexicana empieza en enero (CFF art. 11)',
+  // ---- end of MNE-001-330 ----
   // ==== MNE-001-244 · help by key, jobs, webhooks and outbox (issue #314) ====
   'help.jobs.description':
     'Tareas programadas y guardadas del agente (todo lo que producen son borradores para revisar, nunca escrituras directas)',
