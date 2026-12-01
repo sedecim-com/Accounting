@@ -221,7 +221,8 @@ async function foreignBalances(
   return queryForeignBalancesByAccount(entityId, closingDate, functional, client);
 }
 
-async function closingRate(
+/** The rate of `closing_exchange_rate_source` for a day: the close's, and the opening's cut day (MNE-001-865). */
+export async function closingRate(
   client: pg.PoolClient,
   ctx: { tenantId: string; entityId: string },
   currency: string,

@@ -2560,6 +2560,7 @@ Options:
   -u, --user <email>                       acting user, for attribution and permissions
   --subledger <file>                       JSON array with the open documents of the receivable and payable control accounts
   --chart <file>                           the CatalogoCuentas XML of the same migration: its memorandum accounts (8xx) are left out of the entry and named with the source figure
+  --foreign-balances <file>                JSON file of the balances in another currency, one per account: account, currency and foreignAmount; the rate follows the policy opening_fx_rate
   --reason <text>                          why the opening is loaded; goes to the audit log
   --format <table|json|ndjson|csv|tsv|md>  output format (default: "table")
   --json                                   shorthand for --format json
@@ -2577,6 +2578,8 @@ Examples:
   mnemosine opening-balance import ./migration/balanza-2025-12.xml --subledger ./migration/open-docs.json --yes
   # With the migration's catalog, its memorandum accounts (8xx) get no line in the entry, each one named.
   mnemosine opening-balance import ./migration/balanza-2025-12.xml --chart ./migration/catalogo.xml --dry-run
+  # A dollar bank enters with its dollars too, so the closing revaluation sees the whole balance.
+  mnemosine opening-balance import ./migration/balanza-2025-12.xml --foreign-balances ./migration/dollars.json --dry-run
 ```
 
 ### `mnemosine opening-balance check` (alias: verificar)
