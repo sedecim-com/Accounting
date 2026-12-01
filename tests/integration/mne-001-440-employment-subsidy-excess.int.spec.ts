@@ -62,18 +62,24 @@ describe('the employment subsidy in excess of the ISR follows the law of the pay
     return id;
   }
 
-  /** A worker with no SBC: no IMSS, so net pay is gross, ISR and subsidy alone. */
+  /**
+   * A worker with no SBC: no IMSS, so net pay is gross, ISR and subsidy alone.
+   * Since MNE-001-1052 a run refuses a worker with the employer registration
+   * (a contract 01 to 08, or none recorded) and no SBC, so this one is recorded
+   * with contract 09, outside the registration. The engine grants the subsidy
+   * by the income, not by the contract; what this spec pins is its excess.
+   */
   async function newEmployee(sbc: string | null = null): Promise<string> {
     const id = uuidv4();
     employeeNumber += 1;
     await query(
       `INSERT INTO employees (id, tenant_id, entity_id, employee_number, first_name, last_name,
          hire_date, status, country_code, rfc, curp, nss, sbc, riesgo_puesto,
-         tipo_regimen_sat, pay_schedule_id, salary_type, currency_code)
+         tipo_regimen_sat, tipo_contrato_sat, pay_schedule_id, salary_type, currency_code)
        VALUES ($1, $2, $3, $4, 'Worker', 'Synthetic',
          '2024-01-01', 'active', 'MX', 'XAXX010101000', 'XAXX010101HDFXXX01', '12345678901',
-         $5, '01', '02', $6, 'salary', 'MXN')`,
-      [id, f.tenantId, f.entityId, `MX-440-${employeeNumber}`, sbc, scheduleId]
+         $5, '01', '02', $6, $7, 'salary', 'MXN')`,
+      [id, f.tenantId, f.entityId, `MX-440-${employeeNumber}`, sbc, sbc === null ? '09' : null, scheduleId]
     );
     return id;
   }

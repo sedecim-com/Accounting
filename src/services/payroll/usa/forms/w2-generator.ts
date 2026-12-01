@@ -1,6 +1,7 @@
 import { query } from '../../../../database/connection.js';
 import { decrypt } from '../../../../utils/encryption.js';
 import { requireByIdInScope, type Scope } from '../../../../database/scope.js';
+import { socialSecurityWageBase } from '../federal/fica-calculator.js';
 
 // ============================================================
 // W-2 Wage and Tax Statement — annual form per employee
@@ -75,6 +76,11 @@ export async function generateW2(
       'ssn_encrypted, first_name, last_name, address_line1, city, state_province, postal_code, entity_id, work_state, work_city',
   });
 
+  // Box 3 cannot exceed the year's SS wage base: the row FICA read, on the
+  // year's last day (MNE-001-275). Read before anything is summed or filed, so
+  // a year with no row in force refuses by key and files nothing.
+  const ssCap = await socialSecurityWageBase(`${taxYear}-12-31`);
+
   const entResult = await query<{ tax_id: string; name: string; address_line1: string | null; city: string | null; state_province: string | null; postal_code: string | null }>(
     `SELECT tax_id, name, address_line1, city, state_province, postal_code FROM legal_entities WHERE id = $1`,
     [e.entity_id]
@@ -115,9 +121,7 @@ export async function generateW2(
   );
   const t = totals.rows[0];
 
-  // SS wage base cap (Box 3 cannot exceed the year's wage base; Medicare/Box 5 is uncapped)
-  const ssCapByYear: Record<number, number> = { 2024: 168600, 2025: 176100, 2026: 183600 };
-  const ssCap = ssCapByYear[taxYear] ?? 168600;
+  // Medicare (box 5) is uncapped.
   const box3Capped = Math.min(parseFloat(t.box3), ssCap);
 
   const box12: Array<{ code: string; amount: number }> = [];

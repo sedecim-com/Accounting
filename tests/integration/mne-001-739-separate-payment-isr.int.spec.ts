@@ -203,7 +203,9 @@ describe('the ISR of a payment made apart follows the panel key separate_payment
       // paychecks: the check of the yearly parameters on the pay date.
       // MNE-001-927 adds four per run, whatever its paychecks: the work-risk
       // premium of the registration, one statement through `query`.
-      expect({ ordinary, apart }).toEqual({ ordinary: 87, apart: 104 });
+      // MNE-001-1052 adds one per run, whatever its paychecks: the check that
+      // every worker with the employer registration has an SBC.
+      expect({ ordinary, apart }).toEqual({ ordinary: 88, apart: 105 });
     });
   });
 
