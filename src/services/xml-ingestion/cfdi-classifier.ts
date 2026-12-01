@@ -424,6 +424,13 @@ export async function classifyParsed(
     };
   }
 
+  // ── MNE-001-1058: the panel's thresholds meet a received CFDI the door converts in the
+  // books' currency, at that same rate; the door passes them in that currency.
+  if (foreign && opts.foreignRate && facts.direction === 'recibido') {
+    const { rate, basis } = opts.foreignRate;
+    facts.subtotalInBooks = { amount: convertirImporte(new Decimal(facts.subtotal).toString(), rate, functional), currency: functional, rate, basis };
+  }
+
   // ── Decisions applicable given the facts + those from external context
   const effectiveThresholds = opts.thresholds ?? DEFAULT_THRESHOLDS;
   const caseDecisions = matched.decisions ?? [];

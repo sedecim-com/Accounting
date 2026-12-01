@@ -4,6 +4,7 @@ vi.mock('../../src/database/connection.js', () => ({ query: vi.fn() }));
 
 import { classifyXml, type ClassifyOptions } from '../../src/services/xml-ingestion/cfdi-classifier.js';
 import type { LegalParameterInForce } from '../../src/services/jurisdiction/legal-parameters.js';
+import { DEFAULT_THRESHOLDS } from '../../src/services/xml-ingestion/cfdi-decisions.js';
 
 // ============================================================
 // MNE-001-1030 (#123) · THE CASH LIMIT OF LISR ART. 27 FR. III IS MEASURED IN PESOS.
@@ -97,7 +98,10 @@ describe('a received CFDI in another currency, paid in cash, is measured in peso
   });
 
   it('answered «no_deducible», the expense and its IVA go to the non-deductible account, in the CFDI\'s currency for the door to convert', async () => {
-    const c = await classify(usd1500(), { ...atDocumentRate('18.5'), answers: { efectivo_no_deducible: 'no_deducible' } });
+    // MNE-001-1058: its subtotal is 1,293.10 × 18.50 = 23,922.35 pesos, above the default 20,000.00
+    // capitalization threshold, so the asset question is asked too; this firm's line is 50,000.00.
+    const thresholds = { ...DEFAULT_THRESHOLDS, capitalizationThreshold: 50000 };
+    const c = await classify(usd1500(), { ...atDocumentRate('18.5'), thresholds, answers: { efectivo_no_deducible: 'no_deducible' } });
     expect(c.lines.map((l) => `${l.role} ${l.debit ?? 0}/${l.credit ?? 0}`)).toEqual(['gasto_no_deducible 1500/0', 'cxp 0/1500']);
     expect(c.verdict).toBe('ready');
   });
