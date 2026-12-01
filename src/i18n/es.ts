@@ -2083,6 +2083,25 @@ export const ES: Record<keyof typeof EN, string> = {
   'policy.fx_conversion_cent_difference.option.largest_line':
     'Un renglón en la cuenta del renglón más grande del documento',
 
+  'policy.received_cfdi_exchange_rate.question':
+    'Llega el CFDI de un proveedor en una moneda distinta de aquella en que se llevan los libros: ¿a qué tipo de cambio se registra?',
+  'policy.received_cfdi_exchange_rate.impact':
+    'Gobierna todo CFDI recibido en otra moneda que se vuelve un gasto: `bill inbox run`, las rutas REST que procesan la bandeja, una regla del despacho en modo automático y la aprobación de un borrador; pre-registration-service.ts la lee una vez por cada CFDI así. Con «hold» ninguno se contabiliza: el CFDI espera en la bandeja nombrando su moneda y su tipo de cambio. Con «document_rate» la póliza y el gasto toman el TipoCambio del propio CFDI; un CFDI que no declara ninguno, o declara 1, espera. Con «published_rate» toman el tipo que la fuente de fuente_tipo_cambio publicó para la fecha del CFDI; sin tipo para ese día el CFDI espera y nombra `mnemosine fx rate set`. Cada renglón de la póliza conserva su importe en la moneda del CFDI y el tipo de cambio, y el pago realiza la diferencia con el tipo de su propio día.',
+  'policy.received_cfdi_exchange_rate.rationale':
+    'La NIF B-15, como la lleva el manual contable de este sistema, reconoce una operación en moneda extranjera al tipo de cambio de su fecha. Qué cifra representa ese tipo, la que el proveedor escribió en el CFDI o la publicada, es una elección de práctica aceptada, y el tipo del CFDI es la cifra del proveedor. Esperar no contabiliza nada a un tipo de cambio que el despacho no eligió: la opción conservadora del ADR-0006.',
+  'policy.received_cfdi_exchange_rate.why':
+    'Los despachos difieren: unos registran el CFDI de un proveedor al tipo de cambio que el proveedor le escribió, otros al tipo publicado de su día. Mientras no elijas, no contabilizo ninguno: antes de esta clave un CFDI así entraba al mayor con sus dólares leídos como pesos.',
+  'policy.received_cfdi_exchange_rate.what':
+    'Con «hold» dejo el CFDI en la bandeja. Con «document_rate» lo convierto al tipo de cambio que el CFDI declara. Con «published_rate» lo convierto al tipo publicado de su fecha, y espero cuando no hay.',
+  'policy.received_cfdi_exchange_rate.if_skipped':
+    'Dejo en espera todo CFDI de proveedor en otra moneda: ninguno se contabiliza.',
+  'policy.received_cfdi_exchange_rate.option.hold':
+    'Esperar: no contabilizar ninguno hasta que el despacho elija un tipo de cambio',
+  'policy.received_cfdi_exchange_rate.option.document_rate':
+    'El TipoCambio del propio CFDI',
+  'policy.received_cfdi_exchange_rate.option.published_rate':
+    'El tipo publicado de fuente_tipo_cambio para la fecha del CFDI',
+
   'policy.rep_foreign_currency.question':
     'Un complemento en una moneda distinta de la funcional: ¿registrarlo o dejarlo en revisión?',
   'policy.rep_foreign_currency.impact':
@@ -5030,9 +5049,13 @@ export const ES: Record<keyof typeof EN, string> = {
   'diot.finding.vat_not_creditable':
     'Gasto {billNumber}: {iva} de IVA pagado este mes no son acreditables. Su póliza llevó el IVA al gasto no deducible junto con el gasto (LIVA art. 5o. fr. I), así que el mes acredita 0.00 por él, como el mayor. La DIOT declara el valor de sus actos sin IVA acreditable; las casillas de IVA no acreditable todavía no se llenan (tarea pendiente), así que el archivo no declara los {iva}.',
   // ==== end of MNE-001-906 ====
-  // ---- MNE-001-894 · a received CFDI in a currency other than the entity's is not posted, part 1; see en.ts ----
+  // ---- MNE-001-894 · a received CFDI in a currency other than the entity's: held, or converted; see en.ts ----
   'error.CFDI_REQUIERE_DECISION.received_foreign_currency':
-    'Este CFDI recibido viene en {currency} {stated, select, no {y no declara tipo de cambio (TipoCambio),} other {con tipo de cambio {rate}}} y los libros se llevan en {functional}. Contabilizar sus cifras tal cual registraría importes en {currency} como si fueran {functional}, así que no se contabilizó ni se escribió nada: espera en la bandeja. Un CFDI recibido en otra moneda se contabiliza convertido, al tipo de cambio que el despacho elija, y eso todavía no está construido (una tarea pendiente); `mnemosine bill inbox answer` no tiene respuesta para él.',
+    'Este CFDI recibido viene en {currency} {stated, select, no {y no declara tipo de cambio (TipoCambio),} other {con tipo de cambio {rate}}} y los libros se llevan en {functional}. Contabilizar sus cifras tal cual registraría importes en {currency} como si fueran {functional}, así que no se contabilizó ni se escribió nada: espera en la bandeja. El despacho elige a qué tipo de cambio se registra un CFDI así con `mnemosine pending define received_cfdi_exchange_rate document_rate` (el TipoCambio del propio CFDI) o `published_rate` (el tipo de fuente_tipo_cambio para la fecha del CFDI); mientras la respuesta sea `hold`, la de omisión, ninguno se contabiliza.',
+  'error.CFDI_REQUIERE_DECISION.received_rate_not_stated':
+    'El despacho registra un CFDI recibido en otra moneda al tipo de cambio del propio CFDI (received_cfdi_exchange_rate = document_rate), y éste, en {currency}, {stated, select, no {no declara tipo de cambio (TipoCambio)} other {declara un tipo de cambio de {rate}}}: no hay tipo con el cual convertirlo a {functional}. No se contabilizó ni se escribió nada. Pide al proveedor un CFDI que declare su tipo de cambio, o rechaza éste con `mnemosine bill inbox run <id> --action reject --reason <texto>`.',
+  'error.CFDI_REQUIERE_DECISION.received_foreign_paid_draft':
+    'La póliza aprobada paga el CFDI {uuid} desde el banco, y el CFDI viene en {currency}: un pago mueve el banco al tipo de cambio de su propio día, que el CFDI no declara. No se contabilizó nada. Corrige el borrador para que abone al proveedor, y registra el pago con `mnemosine payment create`, que lo convierte al tipo de cambio del pago.',
   // ---- end of MNE-001-894 ----
 
   // ==== I8.9 · CLI leaves by key, family ledger (issue #271) ====

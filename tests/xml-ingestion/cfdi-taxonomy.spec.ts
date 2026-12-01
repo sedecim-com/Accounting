@@ -529,9 +529,13 @@ describe('integrity', () => {
     const c = await classify({ moneda: 'USD', metodoPago: 'PPD' });
     expect(c.facts.esMonedaExtranjera).toBe(true);
     expect(c).toMatchObject({ verdict: 'needs_input', lines: [], missingRoles: [] });
-    expect(c.decisions).toMatchObject([{ id: 'received_foreign_currency', severity: 'blocking', options: [], basis: 'NIF B-15' }]);
+    expect(c.decisions).toMatchObject([{
+      id: 'received_foreign_currency', severity: 'blocking', basis: 'NIF B-15', topic: 'received_cfdi_exchange_rate',
+      options: [{ value: 'document_rate' }, { value: 'published_rate' }],
+    }]);
     expect(c.decisions[0].question).toBe(
-      'CFDI in USD at an exchange rate of 18.5, and the books are kept in MXN. At which exchange rate is it recorded?'
+      'CFDI in USD at an exchange rate of 18.5, and the books are kept in MXN. At which exchange rate is it recorded? ' +
+        'The firm answers received_cfdi_exchange_rate in the panel.'
     );
     expect(c.warnings).toEqual([
       'CFDI in USD at an exchange rate of 18.5, and the books are kept in MXN: the amounts of this CFDI are in USD and are NOT converted to MXN.',
@@ -544,9 +548,27 @@ describe('integrity', () => {
     });
     expect(c.facts).toMatchObject({ moneda: 'USD', tipoCambio: 1, exchangeRateMissing: true });
     expect(c.decisions[0].question).toBe(
-      'CFDI in USD that states no exchange rate (TipoCambio), and the books are kept in MXN. At which exchange rate is it recorded?'
+      'CFDI in USD that states no exchange rate (TipoCambio), and the books are kept in MXN. At which exchange rate is it recorded? ' +
+        'The firm answers received_cfdi_exchange_rate in the panel.'
     );
     expect((await classify()).facts.exchangeRateMissing).toBeUndefined();
+  });
+
+  // Part 2: once the door has the firm's rate, the classifier proposes the CFDI's own figures and says how they are posted.
+  it('with the rate the firm chose it proposes the entry in the CFDI\'s currency and its notice names the rate and the answer', async () => {
+    const c = await classify({ moneda: 'USD', metodoPago: 'PPD' }, { foreignRate: { rate: '18.4', basis: 'published_rate' } });
+    expect(c).toMatchObject({ verdict: 'ready', decisions: [] });
+    expect([roleOf(c, 'gasto')!.debit, roleOf(c, 'iva_pendiente_acreditar')!.debit, roleOf(c, 'cxp')!.credit]).toEqual([1000, 160, 1160]);
+    expect(c.warnings).toEqual([
+      'CFDI in USD at an exchange rate of 18.5, and the books are kept in MXN: its entry is posted converted to MXN at 18.4 ' +
+        '(received_cfdi_exchange_rate = published_rate), each line with its amount in USD.',
+    ]);
+    // An issued CFDI is not this door's: its notice stays the one that says nothing is converted.
+    const issued = await classify({ moneda: 'USD', emisor: ENTITY.entityRfc, receptor: PROVEEDOR }, { foreignRate: { rate: '18.4', basis: 'published_rate' } });
+    expect(issued.facts.direction).toBe('emitido');
+    expect(issued.warnings.filter((w) => /CFDI in USD/.test(w))).toEqual([
+      'CFDI in USD at an exchange rate of 18.5, and the books are kept in MXN: the amounts of this CFDI are in USD and are NOT converted to MXN.',
+    ]);
   });
 
   it('the currency is foreign to the ENTITY: books in USD take a USD CFDI as before and hold one in MXN', async () => {

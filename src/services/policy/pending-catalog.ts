@@ -2043,6 +2043,32 @@ export const POLICY_CATALOG: PolicySpec[] = [
     priority: 57,
   },
   {
+    // MNE-001-894 (#1073) · The rate a received CFDI in another currency is born at. Reader:
+    // `receivedFxOf` (pre-registration-service.ts), once for each such CFDI, at both doors that
+    // turn one into a bill; any value it does not know holds the CFDI, as `hold` does.
+    key: 'received_cfdi_exchange_rate',
+    textKey: 'received_cfdi_exchange_rate',
+    category: 'contable',
+    question:
+      'A vendor\'s CFDI arrives in a currency other than the one the books are kept in: at which exchange rate is it recorded?',
+    impact:
+      'Governs every received CFDI in another currency that becomes a vendor bill: `bill inbox run`, the REST routes that process the inbox, a firm rule in auto mode and the approval of a draft; pre-registration-service.ts reads it once for each such CFDI. With "hold" none is posted: the CFDI waits in the inbox naming its currency and its rate. With "document_rate" the entry and the bill take the CFDI\'s own TipoCambio; a CFDI that states none, or 1, waits. With "published_rate" they take the rate the source of fuente_tipo_cambio published for the CFDI\'s date; with no rate for that day the CFDI waits and names `mnemosine fx rate set`. Each line of the entry keeps its amount in the CFDI\'s currency and the rate, and the payment realises the difference with the rate of its own day.',
+    options: [
+      { value: 'hold', label: 'Hold it: post none until the firm chooses a rate' },
+      { value: 'document_rate', label: 'The CFDI\'s own TipoCambio' },
+      { value: 'published_rate', label: 'The published rate of fuente_tipo_cambio for the CFDI\'s date' },
+    ],
+    defaultValue: 'hold',
+    defaultRationale:
+      'NIF B-15, as the accounting manual of this system carries it, recognises a foreign-currency transaction at the exchange rate of its date. Which figure stands for that rate, the one the vendor wrote on the CFDI or the published one, is a choice of accepted practice, and the CFDI\'s rate is the vendor\'s figure. Holding posts nothing at a rate the firm did not choose: the conservative option of ADR-0006.',
+    whyAsking:
+      'Firms differ: some book a vendor\'s CFDI at the rate the vendor wrote on it, others at the published rate of its day. Until you choose, I post none: before this key such a CFDI went to the ledger with its dollars read as pesos.',
+    whatIDo:
+      'With "hold" I leave the CFDI in the inbox. With "document_rate" I convert it at the rate the CFDI states. With "published_rate" I convert it at the published rate of its date, and wait when there is none.',
+    ifSkipped: 'I hold every vendor CFDI in another currency: none is posted.',
+    priority: 64,
+  },
+  {
     key: 'rep_moneda_extranjera',
     textKey: 'rep_foreign_currency',
     category: 'contable',

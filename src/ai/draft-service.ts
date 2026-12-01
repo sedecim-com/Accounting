@@ -823,7 +823,8 @@ async function approveDraftInternal(
       new Date(`${approvedPayload.entry_date}T00:00:00`),
       payRunId ? JournalEntryType.PAYROLL : yearEndPeriodId ? JournalEntryType.ADJUSTING : JournalEntryType.STANDARD,
       approvedPayload.description,
-      lines,
+      // MNE-001-894: the approved lines of a CFDI in another currency are its own figures; posted converted.
+      bill?.convert ? await bill.convert(lines) : lines,
       reviewer.userId,
       {
         sourceType: invoice ? 'invoice' : bill ? 'bill' : payRunId ? 'pay_run' : 'ai_draft',

@@ -6517,6 +6517,38 @@
       "why": "Born in English: the cent is a line on the account of the document's largest line."
     },
     {
+      "class": "policy-key",
+      "where": "received_cfdi_exchange_rate",
+      "es": "received_cfdi_exchange_rate",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English (MNE-001-894): at which exchange rate a received CFDI in a currency other than the entity's is recorded."
+    },
+    {
+      "class": "policy-value",
+      "where": "received_cfdi_exchange_rate/hold",
+      "es": "hold",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English: none is posted until the firm chooses a rate; the CFDI waits in the inbox."
+    },
+    {
+      "class": "policy-value",
+      "where": "received_cfdi_exchange_rate/document_rate",
+      "es": "document_rate",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English: the CFDI's own TipoCambio, as bill create takes the document's rate."
+    },
+    {
+      "class": "policy-value",
+      "where": "received_cfdi_exchange_rate/published_rate",
+      "es": "published_rate",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English: the rate fuente_tipo_cambio published for the CFDI's date; with none, the CFDI waits."
+    },
+    {
       "class": "policy-value",
       "where": "withholding_accounts_existing/warn",
       "es": "warn",

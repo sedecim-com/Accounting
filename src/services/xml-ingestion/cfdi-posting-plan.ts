@@ -93,6 +93,8 @@ export interface LineaAsiento {
   credit_amount: string | null;
   description: string;
   cost_center_id?: string;
+  /** MNE-001-894: a line of the document itself (an expense role), which the cent of a conversion may fall on. */
+  expense?: true;
 }
 
 export interface PlanDeAsiento {
@@ -153,6 +155,8 @@ export interface OpcionesPlan {
   cashBasisVat?: boolean;
   /** MNE-001-894: the entity's functional currency; see `ClassifyOptions.functionalCurrency`. */
   functionalCurrency?: string;
+  /** MNE-001-894: the rate the door converts a received CFDI in another currency at; see `ClassifyOptions.foreignRate`. */
+  foreignRate?: { rate: string; basis: string };
   /**
    * Opens the revenue line of an issued sale by concept. Each credit goes to
    * the first account that exists: the line's `account_id`, `callerAccountId`,
@@ -186,6 +190,7 @@ export async function planearAsiento(opts: OpcionesPlan): Promise<PlanDeAsiento>
     thresholds: opts.thresholds,
     cashBasisVat: opts.cashBasisVat,
     functionalCurrency: opts.functionalCurrency,
+    foreignRate: opts.foreignRate,
   });
 
   const avisos = [...clasificacion.warnings];
@@ -307,6 +312,7 @@ export async function planearAsiento(opts: OpcionesPlan): Promise<PlanDeAsiento>
           credit_amount: null,
           description: r.descripcion,
           ...(r.cost_center_id ? { cost_center_id: r.cost_center_id } : {}),
+          expense: true,
         });
       }
       continue;
@@ -337,6 +343,7 @@ function aLineaDeAsiento(
     debit_amount: propuesta.debit === null ? null : new Decimal(propuesta.debit).toFixed(4),
     credit_amount: propuesta.credit === null ? null : new Decimal(propuesta.credit).toFixed(4),
     description: `${propuesta.description} — ${referencia}`,
+    ...(ROLES_DE_GASTO.has(propuesta.role) ? { expense: true as const } : {}),
   };
 }
 
