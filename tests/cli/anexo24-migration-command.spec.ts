@@ -102,7 +102,7 @@ describe('the declarations', () => {
     const c = leaf('opening-balance', 'import');
     expect(riskOf(c)).toMatchObject({ risk: 'irreversible', agentAllowed: false });
     const longs = c.options.map((o) => o.long);
-    expect(longs).toEqual(expect.arrayContaining(['--dry-run', '--yes', '--subledger', '--chart']));
+    expect(longs).toEqual(expect.arrayContaining(['--dry-run', '--yes', '--subledger', '--chart', '--foreign-balances']));
   });
 
   it('chart import writes with the agent closed; check is a read', () => {
@@ -154,6 +154,28 @@ describe('the gesture: --dry-run, then --yes', () => {
     m.importOpeningBalance.mockResolvedValue(opening(false));
     await build().run('opening-balance', 'import', FILE, '--dry-run');
     expect(m.importOpeningBalance.mock.calls[0][1]).not.toHaveProperty('chartXml');
+  });
+
+  // MNE-001-865 · #1078: the balances in another currency, per account.
+  it('--foreign-balances reaches the preview and the apply as the same array; a file that is not one exits 2', async () => {
+    const dollars = path.join(path.dirname(FILE), 'dollars.json');
+    const origins = [{ account: '102-002', currency: 'USD', foreignAmount: '10000.00' }];
+    writeFileSync(dollars, JSON.stringify(origins));
+    m.importOpeningBalance.mockResolvedValueOnce(opening(false)).mockResolvedValueOnce(opening(true));
+    expect(await build().run('opening-balance', 'import', FILE, '--foreign-balances', dollars, '--yes')).toBe(0);
+    expect(m.importOpeningBalance.mock.calls.map((c) => (c[1] as { foreignBalances?: unknown }).foreignBalances)).toEqual([
+      origins,
+      origins,
+    ]);
+    m.importOpeningBalance.mockReset();
+    m.importOpeningBalance.mockResolvedValue(opening(false));
+    await build().run('opening-balance', 'import', FILE, '--dry-run');
+    expect(m.importOpeningBalance.mock.calls[0][1]).not.toHaveProperty('foreignBalances');
+
+    m.importOpeningBalance.mockReset();
+    writeFileSync(dollars, JSON.stringify(origins[0]));
+    expect(await build().run('opening-balance', 'import', FILE, '--foreign-balances', dollars, '--dry-run')).toBe(2);
+    expect(m.importOpeningBalance).not.toHaveBeenCalled();
   });
 
   it('an unreadable --chart exits 2 and the load is never called', async () => {

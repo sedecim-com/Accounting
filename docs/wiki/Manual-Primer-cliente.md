@@ -352,6 +352,18 @@ Un RFC genérico (`XAXX010101000`, `XEXX010101000`) no identifica a nadie: esos 
 
 **Si no cuadra, no carga.** Los documentos de cada cuenta de control tienen que sumar, al peso, lo que la balanza declara para ella. Si no, la carga se detiene sin escribir nada y dice la diferencia por cuenta («suman 13000.00 y la balanza declara 14000.00 para esa cuenta: faltan 1000.00»). No se postea ningún ajuste para hacerlo cuadrar: la diferencia se corrige en el origen. También se detiene si un documento viene con saldo contrario (un anticipo, una nota de crédito: nétalo en el origen), en otra moneda, o si la factura (por folio del mismo proveedor, o por UUID) ya está registrada aquí. Después de cargar, `ar reconcile` y `ap reconcile` dan diferencia 0.
 
+**Saldos en otra moneda.** La balanza sólo trae pesos. Si el cliente tiene una cuenta de bancos en dólares (u otro saldo en otra moneda), dale a la carga sus dólares con `--foreign-balances`: así la apertura guarda el origen y la revaluación del cierre ve el saldo completo, no sólo lo que entró después del corte. Ejemplo: un banco con USD 10,000.00 en libros a 185,000.00, un depósito de USD 1,000.00 a 18.80 en enero y el cierre de enero a 19.00 revalúa 11,000.00 × 19.00 − 203,800.00 = 5,200.00 de utilidad cambiaria; sin el origen, sólo 200.00.
+
+```json
+[ { "account": "102-002", "currency": "USD", "foreignAmount": "10000.00" } ]
+```
+
+```bash
+npm run mnemosine -- opening-balance import ./migracion/balanza-2025-12.xml --foreign-balances ./migracion/dolares.json --dry-run
+```
+
+`foreignAmount` es el saldo en esa moneda, positivo, del lado que tenga la cuenta. El tipo de cambio lo decide la política `opening_fx_rate`: por omisión (`implied_by_book_value`) es pesos ÷ dólares (185,000.00 ÷ 10,000.00 = 18.5), y la apertura queda idéntica a la balanza; con `closing_rate_at_cutoff` es el tipo de cierre del día del corte (el de `closing_exchange_rate_source`), y si los pesos no son dólares × ese tipo la carga se detiene y dice la diferencia (`APE-FX-NOT-AT-CLOSING-RATE`): el origen no revaluó en su cierre. También se detiene si la cuenta no lleva saldo propio en la balanza, viene dos veces, es de clientes o de proveedores (su origen va en sus documentos) o está en pesos. Los documentos de clientes y proveedores en otra moneda todavía detienen la carga: es la segunda parte de MNE-001-865.
+
 Cuando la balanza trae filas 8xx (cuentas de orden), la carga necesita `--chart` con el catálogo de la misma migración: las deja fuera del asiento y nombra cada una con el saldo del origen. Sin `--chart` se niega con `APE-CUENTA-DESCONOCIDA` en cada una de esas filas. `opening-balance check` coteja la balanza de origen contra el mayor al día de la apertura, cuenta por cuenta, y sale con 4 si algo no cuadra al peso. Con `--chart` y el catálogo de la misma migración deja fuera del cuadre las cuentas de orden (8xx: CUFIN, CUCA, UFIN), y nombra cada una con el saldo que declara el origen: guarda esa salida con los papeles de la migración. Si el día siguiente al corte de la balanza no es el primer día de un ejercicio dado de alta (Paso 3), la carga se niega y te dice qué archivo hace falta.
 
 **Recomendación:** si el cliente viene de CONTPAQi o Aspel, el camino D; si no, el B sigue siendo el más corto. El C es para cuando el histórico tiene que vivir aquí.

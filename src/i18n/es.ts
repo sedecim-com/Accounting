@@ -891,6 +891,10 @@ export const ES: Record<keyof typeof EN, string> = {
     'Los conceptos del CFDI {uuid} suman {lines} netos de sus descuentos, y su SubTotal − Descuento es {revenue}: el ingreso no se puede repartir por concepto. No se posteó nada.',
   'error.ISSUED_CFDI_REVENUE_ACCOUNT':
     'La cuenta {account} ({type}, saldo {balance}){line, select, none {} other {, codificada en el renglón {line},}} no puede recibir el ingreso del CFDI {uuid}: una venta abona una cuenta de ingresos activa y afectable, de saldo acreedor. No se posteó nada.',
+  // ---- MNE-001-1016 · the approval of a draft bound to an issued CFDI in another currency is refused; see en.ts ----
+  'error.ISSUED_CFDI_FOREIGN_CURRENCY':
+    'El CFDI {uuid} es una venta en {currency} {stated, select, no {que no declara tipo de cambio (TipoCambio)} other {con tipo de cambio {rate}}}, y los libros se llevan en {functional}. Contabilizar sus cifras tal cual registraría importes en {currency} como si fueran {functional}, y contabilizar convertida una venta todavía no se construye (tarea pendiente): no se contabilizó nada, y el CFDI sigue abierto hasta entonces.',
+  // ---- end of MNE-001-1016 ----
   // ---- MNE-001-152 · el 422 de validateBody y validateQuery, una clave por issue de Zod; see en.ts ----
   'error.VALIDATION_ERROR.body': 'Cuerpo de la petición inválido: {issues}',
   'error.VALIDATION_ERROR.query': 'Parámetro de consulta inválido: {name}: {issues}',
@@ -1901,6 +1905,24 @@ export const ES: Record<keyof typeof EN, string> = {
   'policy.opening_receivable_iva.option.assume_zero_rate':
     'Cargarlos al 0 % y avisar: no llevan IVA que causar cuando se cobren',
   // ---- end of MNE-001-946 ----
+  // ---- MNE-001-865 (#1078): the rate of an opening balance in another currency ----
+  'policy.opening_fx_rate.question':
+    'Cuando la apertura carga un saldo en otra moneda, ¿a qué tipo de cambio registra su origen?',
+  'policy.opening_fx_rate.impact':
+    'Un banco (u otra cuenta) que el sistema anterior llevaba en dólares entra a la apertura con sus pesos y, desde --foreign-balances, con sus dólares, para que la revaluación del cierre vea el saldo completo. Con "implied_by_book_value" el tipo es los pesos de la balanza entre los dólares, y la apertura es idéntica al centavo a la balanza que presentó el cliente. Con "closing_rate_at_cutoff" el tipo es el que closing_exchange_rate_source da para el día del corte, y un saldo cuyos pesos no sean dólares × ese tipo detiene la carga y dice la diferencia.',
+  'policy.opening_fx_rate.rationale':
+    'La NIF B-15 revalúa una partida monetaria al tipo de cierre, así que la balanza del corte ya trae el saldo al tipo de ese cierre; la apertura lleva los libros del sistema anterior tal como se presentaron (CFF art. 28), y un tipo que sale de sus propios pesos los reproduce al centavo sin cuenta puente. Leer el tipo publicado es, en cambio, una revisión del origen, y detiene la carga cuando no cuadra.',
+  'policy.opening_fx_rate.why':
+    'La balanza anterior me da los pesos de una cuenta en dólares, y tu archivo me da sus dólares. O tomo el tipo que esas dos cifras implican, o las reviso contra el tipo publicado para el día del corte.',
+  'policy.opening_fx_rate.what':
+    'Por omisión registro el tipo que implican los pesos y los dólares, y la apertura es idéntica a la balanza. Con "closing_rate_at_cutoff" registro el tipo de cierre del día del corte, y me detengo si los pesos no son dólares × ese tipo.',
+  'policy.opening_fx_rate.if_skipped':
+    'Registro el tipo que implican los pesos y los dólares de cada saldo.',
+  'policy.opening_fx_rate.option.implied_by_book_value':
+    'El tipo que implican los pesos y el importe en la otra moneda: la apertura es idéntica a la balanza al centavo',
+  'policy.opening_fx_rate.option.closing_rate_at_cutoff':
+    'El tipo de cierre publicado del día del corte: un saldo que no cuadre con él detiene la carga',
+  // ---- end of MNE-001-865 ----
 
   'policy.received_line_without_account.question':
     'Cuando un renglón de un CFDI de proveedor llega a contabilizarse sin cuenta de gasto, ¿qué hago con él?',
@@ -6468,6 +6490,36 @@ export const ES: Record<keyof typeof EN, string> = {
     '{count} documento(s) de clientes dicen "ivaPending": false, {tax} de IVA que el sistema anterior ya había ' +
     'causado: conservan su tasa, la apertura no aparca ese IVA, y cobrarlos no causa nada: {documents}.',
   // ---- end of MNE-001-946 ----
+  // ---- MNE-001-865 (#1078): the origin of a balance in another currency, --foreign-balances ----
+  'migration.foreign_balances_not_array':
+    '--foreign-balances espera un arreglo JSON: un objeto por cuenta, con account, currency y foreignAmount.',
+  'migration.opening.fx_origin_header': 'Saldos en otra moneda, con su origen (moneda × tipo = pesos):',
+  'migration.opening.fx_twice': '"{account}" viene dos veces en --foreign-balances. Un saldo tiene un solo origen: corrige el archivo.',
+  'migration.opening.fx_control_account':
+    '"{account}" es una cuenta de control de clientes o de proveedores: su origen va en cada uno de sus ' +
+    'documentos abiertos (--subledger), no en la cuenta.',
+  'migration.opening.fx_no_balance':
+    '--foreign-balances da un origen para "{account}", y la balanza no le da a esa cuenta saldo propio: no la ' +
+    'declara, o su importe entero está en sus subcuentas. El origen va en la cuenta que lleva el saldo.',
+  'migration.opening.fx_currency':
+    '"{account}" dice que su saldo está en "{currency}". Se espera un código ISO 4217 distinto de la moneda ' +
+    'funcional ({functional}), como USD o EUR: un saldo en {functional} no lleva origen.',
+  'migration.opening.fx_amount':
+    '"{account}" trae foreignAmount "{amount}". Se espera un importe positivo de {currency} con {decimals} ' +
+    'decimales a lo más: el saldo en esa moneda, sea cual sea la naturaleza de la cuenta.',
+  'migration.opening.fx_rate':
+    'Ningún tipo de diez decimales convierte {foreign} {currency} en los {book} que trae "{account}", al ' +
+    'centavo. Revisa el importe en la otra moneda contra el origen.',
+  'migration.opening.fx_not_at_closing_rate':
+    '"{account}" trae {book} por {foreign} {currency}, y al tipo del día del corte ({rate}, {source}, {date}) ' +
+    'son {expected}: {gap} de diferencia. Con opening_fx_rate = closing_rate_at_cutoff el origen debió revaluar ' +
+    'ese saldo en su cierre (NIF B-15). Revalúalo en el origen y vuelve a exportar la balanza, o responde ' +
+    'implied_by_book_value para cargarlo al tipo que implican sus propias cifras. No se postea nada para cubrir ' +
+    'la diferencia.',
+  'help.opening_balance.import.option.foreign_balances':
+    'archivo JSON con los saldos en otra moneda, uno por cuenta: account, currency y foreignAmount; el tipo de ' +
+    'cambio sigue la política opening_fx_rate',
+  // ---- end of MNE-001-865 ----
   // ==== MNE-001-093 · help by key, pilot family `period` (issue #314) ====
   'help.period.description': 'Periodos contables: cuáles existen, en qué estado está cada uno y cómo abrir uno futuro',
   'help.period.list.description': 'Lista todos los periodos con su estado, sus fechas y la marca de vencido',
