@@ -184,13 +184,10 @@ describe('no resolved value moves for an existing entity, over every registered 
 
 describe('the middle link: an answer of the tenant for one jurisdiction', () => {
   it('governs the entities of that jurisdiction, over the tenant answer, and no other', async () => {
-    // Migration 017's `uq_policy_tenant_scope` still refuses a tenant row with
-    // a jurisdiction beside the universal one (the known gap that
-    // j02-legal-parameters.int.spec.ts pins), so the pair is mounted with the
-    // index lifted and put back, as that spec does. The suite runs in series.
+    // A tenant row with a jurisdiction beside the universal one: what
+    // migration 350 lets a tenant store.
     const key = 'fuente_tipo_cambio';
     const universal = (await getPolicy({ tenantId: mx.tenantId, entityId: mx.entityId }, key)).value;
-    await query('DROP INDEX uq_policy_tenant_scope');
     try {
       await query(
         `INSERT INTO policy_decisions
@@ -214,10 +211,6 @@ describe('the middle link: an answer of the tenant for one jurisdiction', () => 
         mx.tenantId,
         key,
       ]);
-      await query(
-        `CREATE UNIQUE INDEX uq_policy_tenant_scope
-           ON policy_decisions (tenant_id, key) WHERE entity_id IS NULL`
-      );
     }
   });
 });
