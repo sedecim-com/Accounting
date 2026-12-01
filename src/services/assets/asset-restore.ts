@@ -9,7 +9,7 @@ import { todayFor } from '../policy/today.js';
 import { assetKey } from './asset-edit.js';
 import { exigirFecha } from './asset-service.js';
 import { LIVE_ROW } from './depreciation.js';
-import { ASSET_DISPOSAL_PRODUCER, disposalReference } from './asset-disposal-link.js';
+import { ASSET_DISPOSAL_PRODUCER, ASSET_DISPOSAL_RESULT, disposalReference } from './asset-disposal-link.js';
 
 // ============================================================
 // MNE-001-879 (#1069), part 2 · `asset restore`: AN APPROVED DISPOSAL IS
@@ -32,6 +32,11 @@ import { ASSET_DISPOSAL_PRODUCER, disposalReference } from './asset-disposal-lin
 // is a closed month for the reversal's own date. A retired asset comes back
 // retired and owes nothing.
 //
+// MNE-001-1028 · A SALE LINKED TO ITS CFDI gives the CFDI back: the reversal
+// takes its VAT out with the rest, and the CFDI's pre-registration is open
+// again, for the next disposal to take. `cfdi post` still refuses it: the
+// approved draft names it, and it is the sale of an asset, not revenue.
+//
 // Locks in the order every reversal takes: the entry first, the asset after.
 // ============================================================
 
@@ -49,6 +54,8 @@ export interface AssetRestoration {
   owed: string[];
   /** What a sale received, taken back with the rest of its entry; 0.00 with no proceeds. */
   proceeds: string;
+  /** The UUID of the sale's CFDI, open again; null when the disposal had none. */
+  cfdi: string | null;
 }
 
 interface Options {
@@ -160,6 +167,18 @@ export async function restoreDisposedAsset(
       `Reversal of ${entry.entry_number}: the disposal of ${fa.asset_number} is undone: ${reason.trim()}`,
       day
     );
+    const reopened = await client.query<{ cfdi_uuid: string }>(
+      `WITH reopened AS (
+         UPDATE pre_registrations
+            SET status = 'draft', result_type = NULL, result_id = NULL, journal_entry_id = NULL,
+                processed_at = NULL, processed_by = NULL, updated_at = NOW()
+          WHERE entity_id = $1 AND status = 'completed' AND result_type = $2 AND result_id = $3 AND journal_entry_id = $4
+         RETURNING xml_document_id)
+       UPDATE xml_documents x SET processing_status = 'pending'
+         FROM reopened WHERE x.id = reopened.xml_document_id AND x.entity_id = $1
+       RETURNING x.cfdi_uuid`,
+      [entityId, ASSET_DISPOSAL_RESULT, id, entry.id]
+    );
     await registrarAuditoria(client, {
       tenantId,
       legalEntityId: entityId,
@@ -186,6 +205,7 @@ export async function restoreDisposedAsset(
       date: day,
       owed: owed.map((m) => m.period_name),
       proceeds: new Decimal(fa.disposal_amount ?? 0).toFixed(2),
+      cfdi: reopened.rows[0]?.cfdi_uuid ?? null,
     };
   };
 

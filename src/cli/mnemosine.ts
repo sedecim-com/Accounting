@@ -152,6 +152,7 @@ import { registerArCommand } from './ar-command.js';
 import { registerApCommand } from './ap-command.js';
 import { registerBankCommand } from './bank-command.js';
 import { registerAssetCommand } from './asset-command.js';
+import { assetOfDisposalDraft } from '../services/assets/asset-disposal-link.js';
 import { registerDepreciationCommand } from './depreciation-command.js';
 import { registerBatchCommand } from './batch-command.js';
 import { registerClosingCommand } from './closing-command.js';
@@ -1816,7 +1817,13 @@ function renderDraft(draft: DraftRow, index: number, total: number): void {
   console.log(`${c.dim(t('root.review.card.description'))} ${p.description}`);
   if (p.reference) console.log(`${c.dim(t('root.review.card.reference'))} ${p.reference}`);
   const o = draft.origin;
-  if (o?.document_type === 'invoice') {
+  // MNE-001-1028: the sale of an asset linked to its CFDI births no customer invoice.
+  if (o && assetOfDisposalDraft(draft)) {
+    console.log(c.bold(t('review.draft.asset_sale_cfdi', {
+      uuid: o.cfdi_uuid ?? '?', customer: o.receiver_name ?? '?', rfc: o.receiver_rfc ?? '?',
+      method: o.payment_method ?? '?', total: o.total ? formatMoney(o.total) : '?',
+    })));
+  } else if (o?.document_type === 'invoice') {
     console.log(c.bold(t('review.draft.invoice_to_be_born', {
       uuid: o.cfdi_uuid ?? '?', customer: o.receiver_name ?? '?', rfc: o.receiver_rfc ?? '?',
       method: o.payment_method ?? '?', total: o.total ? formatMoney(o.total) : '?',
