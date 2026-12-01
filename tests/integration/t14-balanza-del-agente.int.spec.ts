@@ -2,6 +2,7 @@ import { describe, it, expect, beforeAll } from 'vitest';
 import { query } from '../../src/database/connection.js';
 import { crearInquilino, type Fixture } from './helpers/tenant-fixture.js';
 import { createJournalEntry, drainAttestations } from '../../src/services/accounting/posting.js';
+import { insertLegacyPostedEntry } from './helpers/legacy-entry.js';
 import { buildReportTools } from '../../src/ai/tools/report-tools.js';
 import { getBalanceSheet } from '../../src/services/reporting/report-service.js';
 import { JournalEntryType } from '../../src/types/index.js';
@@ -88,6 +89,18 @@ async function asiento(fecha: string, cargo: string, abono: string, monto: strin
     { autoPost: true }
   );
   await drainAttestations();
+}
+
+/** The same entry finer than a cent, as the ledger kept it before the engine refused one (MNE-001-862 part 2g). */
+async function legacyEntry(date: string, debit: string, credit: string, amount: string, description: string) {
+  await insertLegacyPostedEntry({
+    entityId: f.entityId, date, entryType: JournalEntryType.STANDARD, description,
+    lines: [
+      { account_id: f.cuentas[debit], debit_amount: amount, credit_amount: null, description: 'cargo' },
+      { account_id: f.cuentas[credit], debit_amount: null, credit_amount: amount, description: 'abono' },
+    ],
+    userId: f.userId,
+  });
 }
 
 /** Todo número publicado, con su ruta, para poder afirmar sobre TODOS. */
@@ -178,8 +191,8 @@ describe('el estado de resultados suma el libro, no sus propios redondeos', () =
     // Con 0.0250 cada una: en crudo suman 0.05, y redondeadas una a una antes
     // de sumar dan 0.03 + 0.03 = 0.06, que es lo que publicaba.
     const [gastoA, gastoB] = await dosCuentasDeGasto();
-    await asiento('2026-03-01', gastoA, '1110', '0.0250', 'medio centavo A');
-    await asiento('2026-03-02', gastoB, '1110', '0.0250', 'medio centavo B');
+    await legacyEntry('2026-03-01', gastoA, '1110', '0.0250', 'medio centavo A');
+    await legacyEntry('2026-03-02', gastoB, '1110', '0.0250', 'medio centavo B');
 
     const is = await llamar('get_income_statement', { start_date: '2026-03-01', end_date: '2026-03-31' });
     expect((is.expenses as Record<string, string>).total).toBe('0.05');
