@@ -217,6 +217,13 @@ export const MX_STATE_KEYS: readonly string[] = [
   'MOR', 'NAY', 'NLE', 'OAX', 'PUE', 'QUE', 'ROO', 'SLP', 'SIN', 'SON', 'TAB', 'TAM', 'TLA', 'VER', 'YUC', 'ZAC',
 ];
 
+/**
+ * c_TipoContrato 01 to 08: a subordinate work relationship, which states the
+ * employer registration on the payroll CFDI and contributes to the IMSS on the
+ * SBC (LSS art. 12 fr. I). An employee with no contract recorded is taken as 01.
+ */
+export const SUBORDINATE_CONTRACTS = /^0[1-8]$/;
+
 /** The work risk class as the payroll columns keep it, 01 to 05 or 99; null if it is none. */
 export function riskClassOf(value: string): string | null {
   const v = value.trim();

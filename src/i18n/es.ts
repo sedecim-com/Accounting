@@ -728,6 +728,12 @@ export const ES: Record<keyof typeof EN, string> = {
     'que acompaña al registro patronal de un contrato 01 a 08){state, select, invalid {, registrado como «{value}»} other {}}, ' +
     'que se fija con `mnemosine employee edit {employee} --sbc <importe>`',
   // ---- end of MNE-001-1029 ----
+  // ---- MNE-001-1052 · the run refuses a worker with the registration and no SBC; see en.ts ----
+  'error.VALIDATION_ERROR.payroll.imss_base_missing':
+    'La corrida {run} no se calculó: las cuotas del IMSS de un trabajador con registro patronal (un contrato 01 a 08, ' +
+    'o ninguno registrado) se calculan sobre el salario diario integrado, y sin él saldrían en 0.00, debajo del ' +
+    'límite inferior del salario mínimo del área (LSS art. 28). Falta: {missing}. No se escribió ningún recibo.',
+  // ---- end of MNE-001-1052 ----
   // ---- MNE-001-927 · the work-risk premium of the employer registration; see en.ts ----
   'error.VALIDATION_ERROR.payroll.risk_premium_missing':
     'La corrida {run} no se calculó: no está registrada la prima de riesgo de trabajo del registro patronal {registration} ' +
@@ -3150,6 +3156,15 @@ export const ES: Record<keyof typeof EN, string> = {
     '{bill}: pagado en efectivo el {date}, pero ninguna vigencia del límite de la LISR art. 27 fr. III cubre esa fecha, así que no se pudo juzgar. Siembra el parámetro legal y revísalo.',
   'cash_limit.finding.draft_proposed': 'Se dejó un borrador de reclasificación en la cola de revisión ({count}).',
   'cash_limit.finding.draft_failed': 'No se pudo proponer el borrador de reclasificación: {reason}.',
+
+  // ---- MNE-001-1053 · the LISR art. 27 fr. III cash limit measured in MXN outside the ingestion (issue #123) ----
+  'cash_limit.finding.at_approve_converted':
+    '{bill}: el CFDI declara pago en efectivo por {original} {currency}, {amount} MXN a {rate} (el tipo con que se contabiliza la factura), con fecha {date}, por encima del límite de {limit} de la LISR art. 27 fr. III: la deducción y el acreditamiento del IVA (LIVA art. 5 fr. I) están en riesgo si de verdad se pagó en efectivo. No se reclasificó nada.',
+  'cash_limit.finding.at_payment_converted':
+    '{bill}: {original} {currency} pagados en efectivo el {date}, {amount} MXN a {rate} (el tipo con que se contabiliza el pago), superan el límite de {limit} de la LISR art. 27 fr. III: la deducción y el acreditamiento del IVA (LIVA art. 5 fr. I) están en riesgo. No se reclasificó nada.',
+  'cash_limit.finding.no_peso_rate':
+    '{bill}: {amount} {currency} en efectivo con fecha {date}, pero no se conoce un tipo de cambio de {currency} a MXN para ese importe (los libros se llevan en {functional}), así que no se pudo medir contra el límite de la LISR art. 27 fr. III, que está en pesos. Revísalo.',
+  // ---- end of MNE-001-1053 ----
 
   'policy.time_zone.question':
     '¿En qué zona horaria cae el «hoy» de estos libros?',

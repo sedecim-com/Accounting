@@ -3,7 +3,8 @@ import { daysBetween, toCalendarDate } from '../../../utils/calendar-date.js';
 import Decimal from 'decimal.js';
 import type { PoolClient } from 'pg';
 import { query, withTransaction } from '../../../database/connection.js';
-import { NotFoundError } from '../../../utils/errors.js';
+import { NotFoundError, ValidationError, type KeyedText } from '../../../utils/errors.js';
+import { SUBORDINATE_CONTRACTS } from './employee-service.js';
 import { taxRegistry } from '../tax-engine/tax-registry.js';
 // This module is what reads the registry, so it owns filling it: every entry
 // point that calculates (the CLI, REST, a spec) gets the calculators without
@@ -11,6 +12,7 @@ import { taxRegistry } from '../tax-engine/tax-registry.js';
 import '../tax-engine/register-all.js';
 import { getEmployeeYtd, getEmployeeSutaYtd } from '../tax-engine/ytd-service.js';
 import { calculateGarnishments } from '../usa/garnishments/garnishment-engine.js';
+import { socialSecurityWageBase } from '../usa/federal/fica-calculator.js';
 import {
   leerRegistroDelSubsidio,
   notaDelSubsidioEntregado,
@@ -113,6 +115,8 @@ export interface PaycheckInput {
 /** What the paychecks of one run share, filled by the first paycheck that reads it. */
 export interface RunReadings {
   riskPremiums?: EmployerRiskPremiums;
+  /** The Social Security wage base on the run's pay date (MNE-001-275). */
+  ssWageBase?: number;
 }
 
 export interface CalculatedPaycheck {
@@ -351,6 +355,56 @@ export async function checkUsTaxTables(input: PaycheckInput): Promise<string[]> 
 }
 
 /**
+ * Refuses a run whose Mexican workers with the employer registration have no
+ * SBC above zero, WITHOUT writing anything (#92, MNE-001-1052).
+ *
+ * The IMSS calculators answer 0 for a missing base, which is right for a
+ * contract 09 or above (no registration, no quota) and silently wrong for a
+ * contract 01 to 08, or none recorded: LSS art. 28 sets the floor of the base
+ * at the minimum wage of the area. ONE query for the whole run, bounded by the
+ * tenant and the run's entity; ONE refusal naming each worker with the item the
+ * payroll CFDI names (`employee edit <n> --sbc <amount>`), so both speak alike.
+ */
+export async function checkContributionBases(
+  client: PoolClient,
+  tenantId: string,
+  payRunId: string,
+  employeeIds: readonly string[]
+): Promise<void> {
+  const { rows } = await client.query<{ employee_number: string; sbc: string | null }>(
+    `SELECT e.employee_number, e.sbc::text AS sbc
+       FROM employees e
+      WHERE e.tenant_id = $1 AND e.id = ANY($3::uuid[]) AND e.country_code = 'MX'
+        AND e.entity_id = (SELECT ps.entity_id FROM pay_runs r
+                             JOIN pay_periods pp ON pp.id = r.pay_period_id
+                             JOIN pay_schedules ps ON ps.id = pp.pay_schedule_id
+                            WHERE r.id = $2 AND r.tenant_id = $1)
+        AND (e.sbc IS NULL OR e.sbc <= 0)
+        AND COALESCE(NULLIF(btrim(e.tipo_contrato_sat), ''), '01') ~ $4
+      ORDER BY e.employee_number COLLATE "C"`,
+    [tenantId, payRunId, employeeIds, SUBORDINATE_CONTRACTS.source]
+  );
+  if (rows.length === 0) return;
+  throw new ValidationError(
+    {
+      key: 'error.VALIDATION_ERROR.payroll.imss_base_missing',
+      params: { run: payRunId },
+      lists: {
+        missing: {
+          join: '; ',
+          items: rows.map((r): KeyedText => ({
+            key: 'payroll.cfdi.party.employee_sbc',
+            params: { employee: r.employee_number, state: r.sbc === null ? 'missing' : 'invalid', value: r.sbc ?? '' },
+          })),
+        },
+      },
+    },
+    'employee_inputs',
+    { employees: rows.map((r) => r.employee_number) }
+  );
+}
+
+/**
  * Calculates one paycheck and writes it with its earnings, deductions and taxes.
  *
  * `tx` is the transaction of the run being calculated (MNE-001-657): the
@@ -492,15 +546,16 @@ export async function calculatePaycheck(
     employeeTaxes = employeeTaxes.plus(fit.tax_amount);
     apuntar(fit, 'EE', { taxable_wages: taxableFit });
 
-    // FICA SS
+    // FICA SS, capped at the wage base of the pay date: one read per run (MNE-001-275).
+    run.ssWageBase ??= await socialSecurityWageBase(toCalendarDate(period.pay_date));
     const ssCalc = taxRegistry.getRequired('US-FEDERAL', 'fica_ss');
-    const ss = await ssCalc.calculate({ ...baseTaxInput, taxable_wages: taxableFica, ytd_wages: ytd.ss_taxable_wages });
+    const ss = await ssCalc.calculate({ ...baseTaxInput, taxable_wages: taxableFica, ytd_wages: ytd.ss_taxable_wages, ss_wage_base: run.ssWageBase });
     breakdown.fica_ss = ss.tax_amount;
     employeeTaxes = employeeTaxes.plus(ss.tax_amount);
     apuntar(ss, 'EE');
 
     const ssErCalc = taxRegistry.getRequired('US-FEDERAL', 'fica_ss_employer');
-    const ssEr = await ssErCalc.calculate({ ...baseTaxInput, taxable_wages: taxableFica, ytd_wages: ytd.ss_taxable_wages });
+    const ssEr = await ssErCalc.calculate({ ...baseTaxInput, taxable_wages: taxableFica, ytd_wages: ytd.ss_taxable_wages, ss_wage_base: run.ssWageBase });
     breakdown.fica_ss_employer = ssEr.tax_amount;
     employerTaxes = employerTaxes.plus(ssEr.tax_amount);
     apuntar(ssEr, 'ER', { tax_type: 'fica_ss' });

@@ -903,6 +903,13 @@ export const EN = {
     'which goes with the employer registration of a contract 01 to 08){state, select, invalid {, recorded as "{value}"} other {}}, ' +
     'set with `mnemosine employee edit {employee} --sbc <amount>`',
   // ---- end of MNE-001-1029 ----
+  // ---- MNE-001-1052 · the run refuses a worker with the registration and no SBC (issue #92) ----
+  // `missing` is a list of MNE-001-1029's `payroll.cfdi.party.employee_sbc`, so the run and the payroll CFDI name it alike.
+  'error.VALIDATION_ERROR.payroll.imss_base_missing':
+    'Pay run {run} was not calculated: the IMSS quotas of a worker with the employer registration (a contract 01 to 08, ' +
+    'or none recorded) are computed on the integrated daily wage, and without it they would come out at 0.00, below the ' +
+    'floor of the minimum wage of the area (LSS art. 28). Missing: {missing}. No paycheck was written.',
+  // ---- end of MNE-001-1052 ----
   // ---- MNE-001-927 · the work-risk premium of the employer registration (issue #1076) ----
   // The pay run's refusals when a contribution day has no premium of the registration, and the refusals of
   // `entity risk-premium add`. `entity` is the entity's tax id, which the entity commands take; commands,
@@ -3443,6 +3450,15 @@ export const EN = {
     '{bill}: paid in cash on {date}, but no vigencia of the LISR art. 27 fr. III limit covers that date, so it could not be judged. Seed the legal parameter and review it.',
   'cash_limit.finding.draft_proposed': 'A reclassification draft was left in the review queue ({count}).',
   'cash_limit.finding.draft_failed': 'The reclassification draft could not be proposed: {reason}.',
+
+  // ---- MNE-001-1053 · the LISR art. 27 fr. III cash limit measured in MXN outside the ingestion (issue #123) ----
+  'cash_limit.finding.at_approve_converted':
+    '{bill}: the CFDI declares payment in cash for {original} {currency}, {amount} MXN at {rate} (the rate the bill is booked at), dated {date}, above the {limit} limit of LISR art. 27 fr. III: the deduction and the IVA credit (LIVA art. 5 fr. I) are at risk if it was really paid in cash. Nothing was reclassified.',
+  'cash_limit.finding.at_payment_converted':
+    '{bill}: {original} {currency} paid in cash on {date}, {amount} MXN at {rate} (the rate the payment is booked at), exceeds the {limit} limit of LISR art. 27 fr. III: the deduction and the IVA credit (LIVA art. 5 fr. I) are at risk. Nothing was reclassified.',
+  'cash_limit.finding.no_peso_rate':
+    '{bill}: {amount} {currency} in cash dated {date}, but no exchange rate from {currency} to MXN is known for it (the books are kept in {functional}), so it could not be measured against the LISR art. 27 fr. III limit, which is in pesos. Review it.',
+  // ---- end of MNE-001-1053 ----
 
   'policy.time_zone.question':
     'In which time zone does "today" fall for these books?',
