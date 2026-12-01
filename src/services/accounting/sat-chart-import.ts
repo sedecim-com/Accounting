@@ -3,6 +3,7 @@ import { query, withTransaction } from '../../database/connection.js';
 import { ValidationError } from '../../utils/errors.js';
 import { registrarAuditoria, tenantDe } from '../audit/audit-log.js';
 import type { PolicyContext } from '../policy/policy-service.js';
+import { assertSatTaxpayer } from '../jurisdiction/jurisdiction.js';
 import {
   readCtaCatalogo,
   type CatalogFileRead,
@@ -755,8 +756,8 @@ export async function importSatChart(
   // La entidad y el inquilino, en el mismo SQL: el inquilino ACOTA, no
   // ordena. Un id de entidad de otro inquilino no devuelve fila y no hay
   // rama del código donde eso se confunda con «no existe».
-  const entidad = await query<{ tax_id: string; tax_id_type: string; name: string }>(
-    `SELECT tax_id, tax_id_type, name
+  const entidad = await query<{ tax_id: string; tax_id_type: string; name: string; incorporation_country: string }>(
+    `SELECT tax_id, tax_id_type, name, incorporation_country
        FROM legal_entities
       WHERE id = $1 AND tenant_id = $2`,
     [opts.entityId, ctx.tenantId]
@@ -765,12 +766,7 @@ export async function importSatChart(
   if (fila === undefined) {
     throw new ValidationError(`La entidad ${opts.entityId} no existe en este inquilino.`);
   }
-  if (fila.tax_id_type !== 'rfc') {
-    throw new ValidationError(
-      `"${fila.name}" está identificada con ${fila.tax_id_type.toUpperCase()} y no con RFC: el ` +
-        `CtaCatalogo del Anexo 24 es un archivo mexicano y sólo se puede cotejar contra un RFC.`
-    );
-  }
+  assertSatTaxpayer(fila, 'catalogo');
   const rfc = fila.tax_id.trim().toUpperCase();
 
   const lectura = readCtaCatalogo(opts.xml);

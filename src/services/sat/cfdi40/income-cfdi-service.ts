@@ -1,6 +1,7 @@
 import { query } from '../../../database/connection.js';
 import { NotFoundError, ValidationError } from '../../../utils/errors.js';
 import type { Queryable } from '../../../utils/sequence.js';
+import { assertSatTaxpayer } from '../../jurisdiction/jurisdiction.js';
 import { buildValidatedIncomeCfdi, type IncomeCfdiInput } from './income-cfdi.js';
 
 // ============================================================
@@ -33,6 +34,7 @@ interface InvoiceRow {
   e_regime: string | null;
   e_postal: string | null;
   e_id_type: string;
+  e_country: string;
   c_rfc: string | null;
   c_id_type: string | null;
   c_name: string | null;
@@ -50,7 +52,7 @@ export async function loadIncomeCfdiInput(
   const { rows } = await db.query<InvoiceRow>(
     `SELECT i.invoice_number, i.currency_code, i.exchange_rate::text, i.subtotal::text, i.total_amount::text,
             e.tax_id AS e_rfc, e.name AS e_name, e.tax_regime AS e_regime, e.tax_postal_code AS e_postal,
-            e.tax_id_type AS e_id_type,
+            e.tax_id_type AS e_id_type, e.incorporation_country AS e_country,
             c.tax_id AS c_rfc, c.tax_id_type AS c_id_type,
             COALESCE(NULLIF(c.company_name, ''), NULLIF(TRIM(COALESCE(c.first_name, '') || ' ' || COALESCE(c.last_name, '')), '')) AS c_name,
             c.tax_regime AS c_regime, c.tax_postal_code AS c_postal, c.uso_cfdi AS c_uso
@@ -62,7 +64,7 @@ export async function loadIncomeCfdiInput(
   );
   const r = rows[0];
   if (!r) throw new NotFoundError('Invoice', invoiceId);
-  if (r.e_id_type !== 'rfc') throw new ValidationError('A CFDI is issued by an entity with an RFC');
+  assertSatTaxpayer({ name: r.e_name, incorporation_country: r.e_country, tax_id_type: r.e_id_type }, 'cfdi');
   if (r.c_id_type !== null && r.c_id_type !== 'rfc') {
     throw new ValidationError('A CFDI for a customer without an RFC (foreign receiver) is not supported yet');
   }

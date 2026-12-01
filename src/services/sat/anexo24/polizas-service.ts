@@ -3,6 +3,7 @@ import { query, currentTenant } from '../../../database/connection.js';
 import { NotFoundError, ValidationError } from '../../../utils/errors.js';
 import { decrypt } from '../../../utils/encryption.js';
 import { getPolicy } from '../../policy/policy-service.js';
+import { assertSatTaxpayer } from '../../jurisdiction/jurisdiction.js';
 import { getTrialBalance } from '../../reporting/report-service.js';
 import { formatearImporte, naturDe } from './balanza-invariantes.js';
 import { resolverPeriodoDeBalanza, type PeriodoDeBalanza } from './balanza-service.js';
@@ -100,6 +101,7 @@ interface Contribuyente {
   tenant_id: string;
   rfc: string;
   tax_id_type: string;
+  incorporation_country: string;
   name: string;
 }
 
@@ -120,19 +122,14 @@ interface Contribuyente {
 async function contribuyente(entityId: string): Promise<Contribuyente> {
   const inquilino = currentTenant() ?? null;
   const r = await query<Contribuyente>(
-    `SELECT tenant_id, tax_id AS rfc, tax_id_type, name
+    `SELECT tenant_id, tax_id AS rfc, tax_id_type, incorporation_country, name
        FROM legal_entities
       WHERE id = $1 AND ($2::uuid IS NULL OR tenant_id = $2::uuid)`,
     [entityId, inquilino]
   );
   const e = r.rows[0];
   if (!e) throw new NotFoundError('Legal entity', entityId);
-  if (e.tax_id_type !== 'rfc') {
-    throw new ValidationError(
-      `${e.name} se identifica con «${e.tax_id_type}», no con RFC. Las pólizas del Anexo 24 las ` +
-        `entrega un contribuyente mexicano ante el SAT.`
-    );
-  }
+  assertSatTaxpayer(e, 'polizas');
   return { ...e, rfc: e.rfc.trim().toUpperCase() };
 }
 
@@ -1138,7 +1135,7 @@ function soporteDe(f: FilaDePoliza, L: Lectura, sanear: Saneador = SANEADOR_MUDO
  * `voucher generate` will judge its voucher: the same row, the same bank
  * account read live, the same `rastroDePago`. `side` is the payment's
  * table. Null when the payment is not this entity's, or when the entity
- * files no Anexo 24 (it is identified by no RFC). The causes come back
+ * files no Anexo 24 (it is not a SAT taxpayer: `assertSatTaxpayer`). The causes come back
  * already in the invariant's shape (`remedyCause`), so the finding can be
  * written from them as the generator writes it.
  */
@@ -1147,7 +1144,7 @@ export async function traceOfOnePayment(
   side: 'vendor' | 'customer',
   paymentId: string
 ): Promise<{ voucher: string; paymentNumber: string; traced: boolean; motive: string; causes: RemedyCause } | null> {
-  // Only the gate: an entity that files no Anexo 24 (no RFC) has no voucher
+  // Only the gate: an entity that files no Anexo 24 (not Mexican, or no RFC) has no voucher
   // to warn about. The payee is the counterparty, never the entity (#856).
   try {
     await contribuyente(entityId);

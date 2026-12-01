@@ -609,9 +609,12 @@ describe('los errores de uso, dichos en el idioma del que los comete', () => {
     const usa = await crearInquilino('F07d entidad de EEUU', { pais: 'US' });
     enterTenant(usa.tenantId);
     try {
+      // MNE-001-331: refused by its jurisdiction first, by key.
       await expect(
         generarPolizas(usa.entityId, { periodo: '2026-08', solicitud: SOLICITUD })
-      ).rejects.toThrow(/no con RFC/);
+      ).rejects.toMatchObject({
+        messageKey: { key: 'error.VALIDATION_ERROR.sat_taxpayer.not_mexican', params: { jurisdiction: 'US', document: 'polizas' } },
+      });
     } finally {
       enterTenant(f.tenantId);
     }

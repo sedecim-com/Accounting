@@ -5,6 +5,7 @@ import type { MessageParams, TranslationKey } from '../../i18n/index.js';
 import { registrarAuditoria, tenantDe } from '../audit/audit-log.js';
 import { JournalEntryType } from '../../types/index.js';
 import { getPolicy, type PolicyContext } from '../policy/policy-service.js';
+import { assertSatTaxpayer } from '../jurisdiction/jurisdiction.js';
 import { createJournalEntry, attestEntryAsync } from './posting.js';
 import { rubroDe } from './sat-agrupadores-catalogo.js';
 import { MEMORANDUM_DOCTRINE, readAgrupador } from './sat-agrupador-account-type.js';
@@ -1204,8 +1205,10 @@ export async function importOpeningBalance(
   // EL INQUILINO ACOTA DENTRO DEL SQL, no ordena. Un id de entidad de otro
   // inquilino no devuelve fila, y no hay rama donde eso se confunda con «no
   // existe».
-  const entidad = await query<{ tax_id: string; tax_id_type: string; name: string; functional_currency?: string }>(
-    `SELECT tax_id, tax_id_type, name, functional_currency
+  const entidad = await query<{
+    tax_id: string; tax_id_type: string; name: string; incorporation_country: string; functional_currency?: string;
+  }>(
+    `SELECT tax_id, tax_id_type, name, incorporation_country, functional_currency
        FROM legal_entities
       WHERE id = $1 AND tenant_id = $2`,
     [opts.entityId, ctx.tenantId]
@@ -1214,12 +1217,7 @@ export async function importOpeningBalance(
   if (fila === undefined) {
     throw new ValidationError(`La entidad ${opts.entityId} no existe en este inquilino.`);
   }
-  if (fila.tax_id_type !== 'rfc') {
-    throw new ValidationError(
-      `"${fila.name}" está identificada con ${fila.tax_id_type.toUpperCase()} y no con RFC: la ` +
-        `BalanzaComprobacion del Anexo 24 es un archivo mexicano y sólo se puede cotejar contra un RFC.`
-    );
-  }
+  assertSatTaxpayer(fila, 'balanza');
   const rfc = fila.tax_id.trim().toUpperCase();
 
   const lectura = readBalanzaComprobacion(opts.xml);
