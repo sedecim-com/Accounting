@@ -184,7 +184,7 @@ export function jurisdictionOf(e: EntityWithJurisdiction): Jurisdiction {
   return {
     fiscal,
     books,
-    legalCurrency: fiscal === 'MX' ? 'MXN' : 'USD',
+    legalCurrency: JURISDICTIONS[fiscal].legalCurrency,
   };
 }
 
@@ -408,10 +408,12 @@ export interface FiscalYearRule {
   readonly adjustmentPeriod: boolean;
 }
 
-/** Partial J0 package: what MNE-001-177 and MNE-001-330 declare so far. */
+/** Partial J0 package: what MNE-001-177, MNE-001-330 and MNE-001-325 declare so far. */
 export interface JurisdictionPackage {
   /** Language the statutory names of this fiscal authority are written in. */
   readonly statutoryLanguage: StatutoryLanguage;
+  /** The currency its law and the panel's amounts are stated in (MNE-001-325). */
+  readonly legalCurrency: Jurisdiction['legalCurrency'];
   readonly fiscalYear: FiscalYearRule;
 }
 
@@ -419,12 +421,14 @@ export interface JurisdictionPackage {
 export const JURISDICTIONS: Readonly<Record<JurisdictionCode, JurisdictionPackage>> = Object.freeze({
   MX: Object.freeze({
     statutoryLanguage: 'es-MX',
+    legalCurrency: 'MXN',
     // CFF art. 11: the fiscal year is the calendar year. Period 13 is what
     // the closing trial balance of the electronic accounting files as month 13.
     fiscalYear: Object.freeze({ fixedStart: Object.freeze({ month: 1, law: 'CFF art. 11' }), adjustmentPeriod: true }),
   }),
   US: Object.freeze({
     statutoryLanguage: 'en-US',
+    legalCurrency: 'USD',
     // IRC §441: a calendar year, or a fiscal year ending on the last day of any
     // month. Period 13 stays: the year-end close sweeps the result into the
     // year's last period, and the US close needs it as much as the Mexican one.

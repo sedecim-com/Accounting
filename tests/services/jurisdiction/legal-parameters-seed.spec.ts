@@ -1,4 +1,6 @@
 import { describe, it, expect, vi, beforeEach, type Mock } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 
 vi.mock('../../../src/database/connection.js', () => ({
   query: vi.fn(),
@@ -92,6 +94,26 @@ describe('la tabla de la semilla: pocas filas, todas fundamentadas', () => {
     expect(row?.sourceUrl).toBe('https://www.diputados.gob.mx/LeyesBiblio/pdf/LISR.pdf');
     expect(row?.sourceNote).toMatch(/art\. 93 fr\. XIII/);
     expect(row?.sourceNote).toMatch(/DOF 27-01-2016/);
+  });
+
+  // MNE-001-854 (#111): both resolutions read on dof.gob.mx on 2026-12-01.
+  it('the PTU is 10 % since 2009-02-04 (Fifth Comisión Nacional resolution), kept by the Sixth (DOF 18-09-2020)', () => {
+    const row = LEGAL_PARAMETERS_SEED.find((p) => p.key === 'ptu.rate');
+    expect(row).toMatchObject({
+      jurisdiction: 'MX', value: '0.1000', unit: 'rate', effectiveFrom: '2009-02-04',
+      sourceUrl: 'https://dof.gob.mx/nota_detalle.php?codigo=5600763&fecha=18/09/2020',
+    });
+    expect(row?.sourceNote).toMatch(/LFT art\. 117/);
+    expect(row?.sourceNote).toContain('https://dof.gob.mx/nota_detalle.php?codigo=5079190&fecha=03/02/2009');
+  });
+
+  it('migration 353 loads the same ptu.rate row as the seed, so a migrated base and a seeded one agree', () => {
+    const row = LEGAL_PARAMETERS_SEED.find((p) => p.key === 'ptu.rate');
+    const sql = readFileSync(join(process.cwd(), 'src/database/migrations/353_the_ptu_rate_comes_from_the_commission_resolutions.sql'), 'utf8');
+    const quoted = [row?.jurisdiction, row?.key, row?.effectiveFrom, row?.value, row?.unit, row?.sourceUrl, row?.sourceNote]
+      .map((v) => `'${String(v).replace(/'/g, "''")}'`);
+    expect(sql.replace(/\s+/g, ' ')).toContain(`(${quoted.join(', ')})`);
+    expect(sql).toContain('ON CONFLICT (jurisdiction, key, effective_from) DO NOTHING');
   });
 
   it('sólo México: sembrar media jurisdicción haría creer que la tabla ya contesta por las dos', () => {
