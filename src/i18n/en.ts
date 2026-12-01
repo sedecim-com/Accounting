@@ -5878,6 +5878,15 @@ export const EN = {
     'The approved entry pays CFDI {uuid} from the bank, and the CFDI is in {currency}: a payment moves the bank at the rate of its own day, which the CFDI does not state. Nothing was posted. Correct the draft so that it credits the vendor, and record the payment with `mnemosine payment create`, which converts it at the payment\'s rate.',
   // ---- end of MNE-001-894 ----
 
+  // ---- MNE-001-999 · a received invoice that substitutes a live bill (TipoRelacion 04) or applies an advance (07) is held (issue #1073) ----
+  /** Every door that turns a received CFDI into a bill: `substituted` is the CFDI under the node 04, `bill` the live bill that carries it. */
+  'error.CFDI_REQUIERE_DECISION.received_substitutes_live_bill':
+    'Received CFDI {uuid} substitutes (TipoRelacion 04) CFDI {substituted}, which is bill {bill}, still live in the books: posting it would record the same purchase twice. Nothing was posted and nothing was written: it waits in the inbox. Void the bill it substitutes with `mnemosine bill void {bill} --reason <text>` and run this CFDI again; if the bill should stay, reject this CFDI with `mnemosine bill inbox run <id> --action reject --reason <text>`.',
+  /** The same doors: `advances` are the CFDIs under the node 07, separated by commas. */
+  'error.CFDI_REQUIERE_DECISION.received_applies_advance':
+    'Received CFDI {uuid} applies an advance (TipoRelacion 07) of CFDI {advances}: posting it whole would record again what the advance already paid, and leave the advance unapplied. Nothing was posted and nothing was written: it waits in the inbox. The application of a vendor advance is not built yet (a pending task): until it is, this CFDI waits here.',
+  // ---- end of MNE-001-999 ----
+
   // ==== I8.9 · CLI leaves by key, family ledger (issue #271) ====
   // MNE-001-229: batch. The two aborts are the kernel's no_changes_* keys.
   /** The heading of every batch screen, and the bold of its receipts. */

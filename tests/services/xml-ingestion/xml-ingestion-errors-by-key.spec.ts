@@ -261,6 +261,22 @@ describe('error.CFDI_REQUIERE_DECISION.received_foreign_currency names the curre
     expect(t(k, p, 'en')).toMatch(/^The approved entry pays CFDI AAAAAAAA-0000-4000-8000-000000000894 from the bank, and the CFDI is in USD: .*Nothing was posted\. .*`mnemosine payment create`/);
     expect(t(k, p, 'es')).toMatch(/^La póliza aprobada paga el CFDI AAAAAAAA-0000-4000-8000-000000000894 desde el banco, y el CFDI viene en USD: .*No se contabilizó nada\. .*`mnemosine payment create`/);
   });
+
+  // MNE-001-999 (#1073): a received invoice that substitutes a live bill, or applies an advance.
+  it('a substitute of a live bill names both CFDIs, the bill and `bill void`, in both languages', () => {
+    const k = 'error.CFDI_REQUIERE_DECISION.received_substitutes_live_bill' as const;
+    const p = { uuid: 'AAAAAAAA-0000-4000-8000-000000000999', substituted: 'BBBBBBBB-0000-4000-8000-000000000999', bill: 'BILL-000007' };
+    expect(t(k, p, 'en')).toMatch(/^Received CFDI AAAAAAAA-0000-4000-8000-000000000999 substitutes \(TipoRelacion 04\) CFDI BBBBBBBB-0000-4000-8000-000000000999, which is bill BILL-000007, still live in the books: .*Nothing was posted and nothing was written.*`mnemosine bill void BILL-000007 --reason <text>`/);
+    expect(t(k, p, 'es')).toMatch(/^El CFDI recibido AAAAAAAA-0000-4000-8000-000000000999 sustituye \(TipoRelacion 04\) al CFDI BBBBBBBB-0000-4000-8000-000000000999, que es el gasto BILL-000007, todavía vigente en los libros: .*No se contabilizó ni se escribió nada.*`mnemosine bill void BILL-000007 --reason <texto>`/);
+    expect(reasonText(new AccountingError('CFDI_REQUIERE_DECISION', { key: k, params: p }))).toBe(t(k, p, 'en'));
+  });
+
+  it('an invoice that applies an advance names it and says the door is not built, in both languages', () => {
+    const k = 'error.CFDI_REQUIERE_DECISION.received_applies_advance' as const;
+    const p = { uuid: 'AAAAAAAA-0000-4000-8000-000000000999', advances: 'CCCCCCCC-0000-4000-8000-000000000999' };
+    expect(t(k, p, 'en')).toMatch(/^Received CFDI AAAAAAAA-0000-4000-8000-000000000999 applies an advance \(TipoRelacion 07\) of CFDI CCCCCCCC-0000-4000-8000-000000000999: .*Nothing was posted and nothing was written.*is not built yet \(a pending task\)/);
+    expect(t(k, p, 'es')).toMatch(/^El CFDI recibido AAAAAAAA-0000-4000-8000-000000000999 aplica un anticipo \(TipoRelacion 07\) del CFDI CCCCCCCC-0000-4000-8000-000000000999: .*No se contabilizó ni se escribió nada.*todavía no se construye \(tarea pendiente\)/);
+  });
 });
 
 describe('the review reason of a REP is one language', () => {
