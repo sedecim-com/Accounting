@@ -649,6 +649,27 @@ export const ES: Record<keyof typeof EN, string> = {
   'payroll.sua.sheet.first_line':
     'Cédula de cotejo de las cuotas del IMSS y del INFONAVIT de {period}: las cuotas de los recibos aprobados del mes, cotejadas contra el pasivo patronal. NO es el archivo de importación del SUA: el SUA no lo importa.',
   // ---- end of MNE-001-929 ----
+  // ---- MNE-001-278 · the payroll CFDI's issuer and receiver from their own records; see en.ts ----
+  'error.VALIDATION_ERROR.payroll.cfdi_parties_missing':
+    'El recibo {id} no se timbró: su CFDI de nómina necesita datos que no están registrados, y en su lugar no se ' +
+    'escriben ceros ni datos de relleno. Falta: {missing}. No se envió nada al PAC ni se escribió nada.',
+  'payroll.cfdi.party.entity_tax_regime':
+    'el régimen fiscal de {entity} (el RegimenFiscal del emisor), que se fija con `mnemosine entity edit {entity} --tax-regime <clave>`',
+  'payroll.cfdi.party.entity_postal_code':
+    'el código postal fiscal de {entity} (el LugarExpedicion), que se fija con `mnemosine entity edit {entity} --tax-postal-code <cp>`',
+  'payroll.entity.imss_registration_missing':
+    'el registro patronal del IMSS de {entity}, que se fija con `mnemosine entity edit {entity} --imss-registration <número>`',
+  'payroll.cfdi.party.employee_postal_code':
+    'el código postal del domicilio fiscal del empleado {employee}, el de su constancia de situación fiscal (el ' +
+    'DomicilioFiscalReceptor), que se fija con `mnemosine employee edit {employee} --postal-code <cp>`',
+  'payroll.cfdi.party.employee_postal_code_invalid':
+    'el código postal del empleado {employee} es «{value}», que no son 5 dígitos (el DomicilioFiscalReceptor), ' +
+    'que se corrige con `mnemosine employee edit {employee} --postal-code <cp>`',
+  'error.VALIDATION_ERROR.entity.imss_registration_invalid':
+    'El registro patronal del IMSS «{value}» no son 11 letras y dígitos (se quitan los espacios y los guiones). No se escribió nada.',
+  'error.VALIDATION_ERROR.employee.postal_code_invalid':
+    'El código postal «{value}» no son 5 dígitos. No se escribió nada.',
+  // ---- end of MNE-001-278 ----
   // ---- MNE-001-726 · I9 by folder, part 3: the refusals of src/services/sat/diot; see en.ts ----
   'error.VALIDATION_ERROR.diot.entity_not_mexican':
     'La entidad {name} no es mexicana (país {country}). La DIOT es una obligación de la LIVA: no hay declaración informativa de operaciones con terceros que armar para una entidad que no causa IVA.',
@@ -7252,7 +7273,8 @@ export const ES: Record<keyof typeof EN, string> = {
   'help.ledger.balance.show.option.dim':
     'desglose por dimensión (no disponible: la familia dimension todavía no existe)',
   // ==== MNE-001-241 · help by key, employee, garnishment, isn and payroll (issue #314) ====
-  'help.employee.description': 'El padrón de nómina: dar de alta a un empleado, ver un expediente, listar el padrón',
+  'help.employee.description':
+    'El padrón de nómina: dar de alta a un empleado, ver un expediente, listar el padrón, corregir un código postal',
   'help.employee.create.description':
     'Da de alta a un empleado desde un archivo JSON, con sus identificadores fiscales',
   'help.employee.create.option.file': 'objeto JSON con el expediente del empleado (obligatorio)',
@@ -7331,6 +7353,19 @@ export const ES: Record<keyof typeof EN, string> = {
   'help.payroll.accrue.description':
     'Registra el devengo mensual de prestaciones -- aguinaldo, vacaciones y prima vacacional, un asiento de ajuste, irreversible',
   'help.payroll.accrue.option.period': 'periodo a devengar: 2026-03, o cualquier parte inequívoca de su nombre',
+  // ---- MNE-001-278 · the writers of the payroll CFDI's party data; see en.ts ----
+  'help.employee.edit.description': 'Corrige el código postal fiscal de un empleado, el domicilio del receptor en su CFDI de nómina',
+  'help.employee.edit.argument.employee': 'número de empleado o id',
+  'help.employee.edit.option.postal_code': 'código postal del domicilio fiscal, el de la constancia de situación fiscal (5 dígitos, obligatorio)',
+  'help.employee.edit.option.reason': 'justificación que queda en el rastro de auditoría',
+  'help.employee.edit.footer':
+    'Ejemplos:\n' +
+    '  El código postal de la constancia de situación fiscal del empleado:\n' +
+    '    mnemosine employee edit E-0042 --postal-code 76028 --reason "Constancia de situación fiscal de noviembre"',
+  'help.entity.edit.option.imss_registration': 'registro patronal del IMSS, 11 caracteres; lo declara el CFDI de nómina',
+  'payroll.employee.edit.postal_code_missing': 'Falta --postal-code: es el único dato que este comando fija.',
+  'platform.entity.edit.imss_registration_updated': 'Registro patronal del IMSS de {name}: {registration}',
+  // ---- end of MNE-001-278 ----
   // ==== MNE-001-231 · help by key, bank account, statement and transaction (issue #314) ====
   'help.bank.description': 'Cuentas bancarias y estados de cuenta: los datos maestros y los estados importados',
   'help.bank.account.description':
@@ -8621,7 +8656,7 @@ export const ES: Record<keyof typeof EN, string> = {
   'help.entity.create.option.tax_postal_code': 'código postal del domicilio fiscal (5 dígitos)',
   'help.entity.create.option.json': 'salida en JSON',
   'help.entity.edit.description':
-    'Fija el régimen fiscal, el código postal fiscal o la zona de salario mínimo de una entidad',
+    'Fija el régimen fiscal, el código postal fiscal, el registro patronal del IMSS o la zona de salario mínimo de una entidad',
   'help.entity.edit.argument.id_or_name': 'id de la entidad, su RFC o una parte del nombre',
   'help.entity.edit.option.tax_regime': 'clave de c_RegimenFiscal: 601, 612, 626…',
   'help.entity.edit.option.tax_postal_code': 'código postal del domicilio fiscal (5 dígitos)',

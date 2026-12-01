@@ -4,6 +4,7 @@ import Decimal from 'decimal.js';
 import { query } from '../../src/database/connection.js';
 import { entityScope } from '../../src/database/scope.js';
 import { crearInquilino, type Fixture } from './helpers/tenant-fixture.js';
+import { declarePayrollCfdiParties } from './helpers/payroll-cfdi-parties.js';
 import { seedPolicies, resolvePolicy } from '../../src/services/policy/policy-service.js';
 import { createPayRun, calculatePayRun } from '../../src/services/payroll/common/pay-run-service.js';
 import { previewPayRunEntry } from '../../src/services/payroll/common/gl-posting-service.js';
@@ -108,6 +109,7 @@ describe('an aguinaldo paid in its own run does not get a second employment subs
       provider_used: 'test', simulado: true,
     });
     try {
+      await declarePayrollCfdiParties(f.tenantId, f.entityId);
       const r = await cfdi.generateAndStampCfdiNomina(
         paycheckId, { tenantId: f.tenantId, userId: f.userId }, entityScope(f.tenantId, f.entityId)
       );

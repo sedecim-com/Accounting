@@ -812,6 +812,31 @@ export const EN = {
   'payroll.sua.sheet.first_line':
     'Reconciliation sheet of the IMSS and INFONAVIT quotas of {period}: the quotas of the approved paychecks of the month, checked against the employer liability. It is NOT the SUA import file: the SUA does not import it.',
   // ---- end of MNE-001-929 ----
+  // ---- MNE-001-278 · the payroll CFDI's issuer and receiver from their own records (issue #92) ----
+  // The refusal of a stamp with a party datum missing, its items, and the refusals of the two writers that
+  // fill them. Commands, flags and the XML attributes are literals. `entity` is the entity's tax id, which
+  // `entity edit` takes; `employee` is the employee number, which `employee edit` takes.
+  'error.VALIDATION_ERROR.payroll.cfdi_parties_missing':
+    'Paycheck {id} was not stamped: its payroll CFDI needs data that are not recorded, and no zeros or placeholder ' +
+    'are written in their place. Missing: {missing}. Nothing was sent to the PAC and nothing was written.',
+  'payroll.cfdi.party.entity_tax_regime':
+    'the tax regime of {entity} (the issuer\'s RegimenFiscal), set with `mnemosine entity edit {entity} --tax-regime <code>`',
+  'payroll.cfdi.party.entity_postal_code':
+    'the fiscal postal code of {entity} (the LugarExpedicion), set with `mnemosine entity edit {entity} --tax-postal-code <cp>`',
+  // Shared by every refusal that needs the entity's registration: the payroll CFDI here, the run's risk premium later.
+  'payroll.entity.imss_registration_missing':
+    'the IMSS employer registration (registro patronal) of {entity}, set with `mnemosine entity edit {entity} --imss-registration <number>`',
+  'payroll.cfdi.party.employee_postal_code':
+    'the postal code of the fiscal address of employee {employee}, as on their tax status certificate (the ' +
+    'DomicilioFiscalReceptor), set with `mnemosine employee edit {employee} --postal-code <cp>`',
+  'payroll.cfdi.party.employee_postal_code_invalid':
+    'the postal code of employee {employee} is "{value}", which is not 5 digits (the DomicilioFiscalReceptor), ' +
+    'corrected with `mnemosine employee edit {employee} --postal-code <cp>`',
+  'error.VALIDATION_ERROR.entity.imss_registration_invalid':
+    'The IMSS employer registration "{value}" is not 11 letters and digits (spaces and hyphens are dropped). Nothing was written.',
+  'error.VALIDATION_ERROR.employee.postal_code_invalid':
+    'The postal code "{value}" is not 5 digits. Nothing was written.',
+  // ---- end of MNE-001-278 ----
 
   // ---- MNE-001-726 · I9 by folder, part 3: the refusals of src/services/sat/diot (issue #151) ----
   // `error.<CODE>[.<case>]`, codes unchanged. The Spanish twin is the text each site
@@ -8202,7 +8227,7 @@ export const EN = {
   // --dry-run say what each rehearsal shows, `isn rate set` declares its -y
   // before declareRisk, and `isn rate list` declares -n, --offset and -a by
   // hand, with its own parser, instead of withSelection.
-  'help.employee.description': 'The payroll roll: register an employee, see one record, list the roll',
+  'help.employee.description': 'The payroll roll: register an employee, see one record, list the roll, correct a postal code',
   'help.employee.create.description': 'Register one employee from a JSON file with their tax identifiers',
   'help.employee.create.option.file': 'JSON object with the employee record (required)',
   'help.employee.create.option.country': 'the country whose payroll applies; overrides the file',
@@ -8275,6 +8300,19 @@ export const EN = {
   'help.payroll.accrue.description':
     'Post the month benefit accrual -- aguinaldo, vacation and vacation premium, one adjusting entry, irreversible',
   'help.payroll.accrue.option.period': 'period to accrue: 2026-03, or any unambiguous part of its name',
+  // ---- MNE-001-278 · the writers of the payroll CFDI's party data: employee edit and entity edit --imss-registration (issue #92) ----
+  'help.employee.edit.description': "Correct one employee's fiscal postal code, the receiver's address on their payroll CFDI",
+  'help.employee.edit.argument.employee': 'employee number or id',
+  'help.employee.edit.option.postal_code': 'postal code of the fiscal address, as on the tax status certificate (5 digits, required)',
+  'help.employee.edit.option.reason': 'justification recorded in the audit trail',
+  'help.employee.edit.footer':
+    'Examples:\n' +
+    "  The postal code on the employee's tax status certificate:\n" +
+    '    mnemosine employee edit E-0042 --postal-code 76028 --reason "Tax status certificate of November"',
+  'help.entity.edit.option.imss_registration': 'IMSS employer registration (registro patronal), 11 characters; the payroll CFDI states it',
+  'payroll.employee.edit.postal_code_missing': 'Missing --postal-code: it is the one datum this command sets.',
+  'platform.entity.edit.imss_registration_updated': '{name} IMSS employer registration: {registration}',
+  // ---- end of MNE-001-278 ----
   // ==== MNE-001-231 · help by key, bank account, statement and transaction (issue #314) ====
   //
   // Same format as `period`. The bank family is keyed by subcommand group in
@@ -9545,7 +9583,8 @@ export const EN = {
   'help.entity.create.option.tax_regime': 'c_RegimenFiscal code: 601, 612, 626…',
   'help.entity.create.option.tax_postal_code': 'fiscal address postal code (5 digits)',
   'help.entity.create.option.json': 'JSON output',
-  'help.entity.edit.description': 'Set the tax regime, fiscal postal code or minimum-wage zone of an entity',
+  'help.entity.edit.description':
+    'Set the tax regime, fiscal postal code, IMSS employer registration or minimum-wage zone of an entity',
   'help.entity.edit.argument.id_or_name': 'entity id, tax id, or a fragment of the name',
   'help.entity.edit.option.tax_regime': 'c_RegimenFiscal code: 601, 612, 626…',
   'help.entity.edit.option.tax_postal_code': 'fiscal address postal code (5 digits)',

@@ -3,6 +3,7 @@ import type pg from 'pg';
 import { query, withTransaction } from '../../../database/connection.js';
 import { encrypt } from '../../../utils/encryption.js';
 import { NotFoundError, ValidationError } from '../../../utils/errors.js';
+import { registrarAuditoria } from '../../audit/audit-log.js';
 import {
   condicionDeAlcance,
   entityScope,
@@ -44,6 +45,8 @@ export interface EmployeeInput {
   infonavit_credit_number?: string;
   infonavit_credit_type?: 'factor' | 'vsm' | 'pesos';
   infonavit_credit_value?: number;
+  /** The fiscal address's postal code: the DomicilioFiscalReceptor of the payroll CFDI (MNE-001-278). */
+  postal_code?: string;
 
   // US
   ssn?: string;
@@ -110,7 +113,7 @@ async function insertEmployee(client: pg.PoolClient, input: EmployeeInput): Prom
       infonavit_credit_number, infonavit_credit_type, infonavit_credit_value,
       ssn_encrypted, w4_data, work_state, residence_state, work_city,
       salary_type, annual_salary, hourly_rate, currency_code, pay_schedule_id,
-      bank_account_encrypted, bank_name, created_by, minimum_wage_zone
+      bank_account_encrypted, bank_name, created_by, minimum_wage_zone, postal_code
     ) VALUES (
       $1, $2, $3, $4,
       $5, $6, $7, $8, $9,
@@ -119,7 +122,7 @@ async function insertEmployee(client: pg.PoolClient, input: EmployeeInput): Prom
       $20, $21, $22,
       $23, $24::jsonb, $25, $26, $27,
       $28, $29, $30, $31, $32,
-      $33, $34, $35, $36
+      $33, $34, $35, $36, $37
     )`,
     [
       id, input.tenant_id, input.entity_id, input.employee_number,
@@ -132,6 +135,7 @@ async function insertEmployee(client: pg.PoolClient, input: EmployeeInput): Prom
       input.salary_type || 'salary', input.annual_salary || null, input.hourly_rate || null,
       input.currency_code || (input.country_code === 'MX' ? 'MXN' : 'USD'), input.pay_schedule_id || null,
       bankEncrypted, input.bank_name || null, input.created_by, input.minimum_wage_zone ?? null,
+      input.postal_code === undefined ? null : parseEmployeePostalCode(input.postal_code),
     ]
   );
 
@@ -178,6 +182,60 @@ export async function getEmployee(id: string, scope: Scope): Promise<Record<stri
 }
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** Five digits, as the CFDI's DomicilioFiscalReceptor; anything else is refused by key, never padded. */
+export function parseEmployeePostalCode(value: string): string {
+  const postalCode = String(value).trim();
+  if (!/^\d{5}$/.test(postalCode)) {
+    throw new ValidationError(
+      { key: 'error.VALIDATION_ERROR.employee.postal_code_invalid', params: { value: String(value) } },
+      'postal_code'
+    );
+  }
+  return postalCode;
+}
+
+/**
+ * The postal code of an employee's fiscal address (#92, MNE-001-278): the
+ * DomicilioFiscalReceptor of their payroll CFDI, which refuses to stamp
+ * without it. Read and locked through the scope, so an employee of the sister
+ * company is a 404; written by id inside the same scope, guarded by the row
+ * count, and audited with the value it replaced.
+ */
+export async function setEmployeePostalCode(
+  ref: string,
+  value: string,
+  scope: Scope,
+  audit: { userId: string; reason?: string }
+): Promise<{ id: string; employee_number: string; postal_code: string }> {
+  const postalCode = parseEmployeePostalCode(value);
+  return withTransaction(async (client) => {
+    const before = await requireByIdInScope<{ id: string; employee_number: string; entity_id: string; postal_code: string | null }>(
+      'employees',
+      ref,
+      scope,
+      { client, idColumn: UUID_RE.test(ref) ? 'id' : 'employee_number', columns: 'id, employee_number, entity_id, postal_code', forUpdate: true }
+    );
+    const updated = await client.query(
+      `UPDATE employees SET postal_code = $1, updated_at = NOW()
+        WHERE id = $2 AND tenant_id = $3 AND entity_id = $4`,
+      [postalCode, before.id, scope.tenantId, before.entity_id]
+    );
+    if (updated.rowCount !== 1) throw new NotFoundError('Employee', ref);
+    await registrarAuditoria(client, {
+      tenantId: scope.tenantId,
+      legalEntityId: before.entity_id,
+      userId: audit.userId,
+      action: 'update',
+      entityType: 'employees',
+      entityId: before.id,
+      oldValues: { postal_code: before.postal_code },
+      newValues: { postal_code: postalCode },
+      reason: audit.reason,
+    });
+    return { id: before.id, employee_number: before.employee_number, postal_code: postalCode };
+  });
+}
 
 export async function listEmployees(
   tenantId: string,

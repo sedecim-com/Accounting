@@ -52,6 +52,8 @@ async function xmlFor(over: Record<string, string | null>, deductions: unknown[]
           emp_nss: null, emp_number: 'E1', tipo_regimen_sat: '02', tipo_contrato_sat: '01',
           tipo_jornada_sat: '01', riesgo_puesto: '1', puesto: null, hire_date: '2026-01-05',
           entity_tax_id: 'AAA010101AAA', entity_name: 'Empresa',
+          // The parties' own data (MNE-001-278): without them the stamp is refused.
+          entity_tax_regime: '601', entity_postal_code: '06600', entity_imss_registration: 'A1234567890', emp_postal_code: '06600',
           run_id: 'run-1', run_status: 'approved', run_type: 'regular', pay_frequency: 'quincenal',
           ...ORDINARY, ...over,
         }],
