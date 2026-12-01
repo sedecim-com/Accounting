@@ -59,7 +59,7 @@
 | 38 | SAT: calendario para empresas | https://www.sat.gob.mx/empresas/calendario | SAT | Calendario de obligaciones | MX | **false** (respondió vacío) |
 | 39 | SAT: cambios en las guías de llenado | https://www.sat.gob.mx/noticias/70404/conoce-los-cambios-en-las-guias-de-llenado | SAT | Fechas de revisión de guías | MX | **false** (504) |
 | 40 | STPS: todo lo que necesitas saber del reparto de utilidades | https://www.gob.mx/stps/articulos/todo-lo-que-necesitas-saber-del-reparto-de-utilidades | STPS | PTU 10 %; PM a más tardar 30 de mayo, PF 29 de junio; excluidos | MX | true |
-| 41 | Resolución de la Comisión Nacional de PTU (DOF 18-09-2020) | (no localizada en dof.gob.mx en esta sesión) | Comisión Nacional PTU / DOF | Fija el 10 % de la renta gravable | MX | **false** (no abierta; el 10 % se sostiene con la fuente 40) |
+| 41 | Resolución de la Sexta Comisión Nacional de PTU (DOF 18-09-2020) | https://dof.gob.mx/nota_detalle.php?codigo=5600763&fecha=18/09/2020 | Comisión Nacional PTU / DOF | Mantiene el 10 % de la renta gravable y no fija fecha; el 10 % vigente es el de la Quinta (DOF 03-02-2009, https://dof.gob.mx/nota_detalle.php?codigo=5079190&fecha=03/02/2009), en vigor desde el 04-02-2009 por su primer transitorio | MX | true (las dos abiertas el 2026-12-01, MNE-001-854) |
 | 42 | Decreto de desindexación del salario mínimo (DOF 27-01-2016) | https://dof.gob.mx/nota_detalle.php?codigo=5423663&fecha=27/01/2016 | DOF | Las referencias a «salario mínimo» como unidad se leen como UMA | MX | **false** (apareció en la búsqueda, no se abrió) |
 | 43 | IDC: actualización del subsidio al empleo para 2026 | https://idconline.mx/fiscal-contable/2026/01/02/actualizacion-del-subsidio-al-empleo-para-2026 | IDC (secundaria) | Confirma porcentajes y prorrateo del decreto | MX | true |
 | 44 | Manuel Nevárez y Asociados: tabla CEAV patronal 2026 | https://www.manuelnevarez.com.mx/es/journal/tabla-para-el-calculo-de-las-cuotas-patronales-de-cesantia-en-edad-avanzada-y-vejez-aplicable-en-2026/ | Despacho (secundaria) | Renglones 2026 de la tabla gradual (la LSS la publica como imagen) | MX | true |
@@ -243,7 +243,7 @@ Formato: clave propuesta (compatible con la tabla `parametros_legales` de `docs/
 | `calendario.inhabiles` | lista CFF 12 | CFF 12 | CFF | Ausente |
 | `lft.aguinaldo_min_dias` / `lft.prima_vacacional_min` / `lft.vacaciones_tabla` / `lft.prima_antiguedad_dias` / `lft.indemnizacion` | 15 / 0.25 / art. 76 / 12 / 3 meses + 20 días/año | LFT 87, 80, 76, 162, 50 | LFT | Mínimos como defaults del panel (`pending-catalog.ts:474-510`); tabla 76 en `finiquito-math.ts:80-88`; resto ausente |
 | `lft.jornada_semanal_max` / `lft.horas_extra_max` | 48 / 9 (2026) → 46/9 (2027) → 44/10 (2028) → 42/11 (2029) → 40/12 (2030) | Cada 1-ene | LFT 59 y transitorios (DOF 01-05-2026) | Ausente |
-| `ptu.pct` / `ptu.tope` / `ptu.fecha_pm` / `ptu.fecha_pf` | 0.10 / 3 meses o promedio 3 años / 30-may / 29-jun | LFT 117-127; STPS | LFT, STPS | Ausente |
+| `ptu.pct` / `ptu.tope` / `ptu.fecha_pm` / `ptu.fecha_pf` | 0.10 / 3 meses o promedio 3 años / 30-may / 29-jun | LFT 117-127; STPS; fuente 41 | LFT, STPS, DOF | El 10 % es `ptu.rate`, desde el 2009-02-04 (migración 353, MNE-001-854); el resto, ausente |
 | `cff.conservacion_anios` | 5 (y «toda la vida» para actas, capital, dividendos, declaraciones) | CFF 30 | CFF | Ausente |
 | `isn.tasa` (**por estado**) | CDMX 4 % (desde 2025); rango nacional 2.4-5 % | Anual, por congreso local | Fuente 45 (secundaria) | Ausente (`Motores-contables.md:27`) |
 

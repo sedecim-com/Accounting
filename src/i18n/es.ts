@@ -1207,13 +1207,25 @@ export const ES: Record<keyof typeof EN, string> = {
   'policy.capitalization_threshold_mxn.what':
     'Por encima de ese importe me detengo y te pregunto caso por caso en vez de decidir solo. Por debajo, lo registro como gasto sin interrumpirte.',
   'policy.capitalization_threshold_mxn.if_skipped':
-    'Sigo preguntando a partir de $20,000, lo que puede interrumpirte más (o menos) de lo que quieres.',
+    'Sigo preguntando a partir de 20,000 MXN, lo que puede interrumpirte más (o menos) de lo que quieres.',
   'policy.capitalization_threshold_mxn.option.5000':
-    '$5,000 — conservador, capitaliza casi todo el equipo',
+    '5,000 MXN — conservador, capitaliza casi todo el equipo',
   'policy.capitalization_threshold_mxn.option.20000':
-    '$20,000 — común en las pymes mexicanas',
+    '20,000 MXN — común en las pymes mexicanas',
   'policy.capitalization_threshold_mxn.option.50000':
-    '$50,000 — sólo inversiones significativas',
+    '50,000 MXN — sólo inversiones significativas',
+  // ---- MNE-001-325 part 2a: the texts a United States entity reads for this key ----
+  'policy.capitalization_threshold_mxn.us.rationale':
+    'El de minimis safe harbor del Treas. Reg. 1.263(a)-1(f)(1)(ii)(D), elevado por la Notice 2015-82 del IRS para los ejercicios que empiezan el 1 de enero de 2016 o después: un contribuyente sin estados financieros aplicables (applicable financial statement) puede llevar a gasto hasta 2,500 USD por factura o artículo. El límite de 5,000 USD del (f)(1)(i)(D) exige estados financieros aplicables, que yo no puedo ver; por eso el límite menor es el valor por omisión.',
+  'policy.capitalization_threshold_mxn.us.why':
+    'Cuando llega una factura de equipo tengo que decidir si es gasto o un activo que se deprecia. La ley federal permite llevar a gasto las compras pequeñas con una elección anual de minimis: hasta 2,500 USD por factura, o 5,000 USD con estados financieros aplicables. Dónde pones tu línea es política tuya.',
+  'policy.capitalization_threshold_mxn.us.if_skipped':
+    'Sigo preguntando a partir de 2,500 USD, el límite de quien no tiene estados financieros aplicables.',
+  'policy.capitalization_threshold_mxn.us.option.2500':
+    '2,500 USD — el límite de minimis sin estados financieros aplicables',
+  'policy.capitalization_threshold_mxn.us.option.5000':
+    '5,000 USD — el límite de minimis con estados financieros aplicables',
+  // ---- end of MNE-001-325 part 2a ----
 
   'policy.restaurant_meal_treatment.question':
     'Consumos en restaurantes (deducibles al 8.5%): ¿cómo se registran?',
@@ -7291,7 +7303,6 @@ export const ES: Record<keyof typeof EN, string> = {
   'error.VALIDATION_ERROR.ptu.regime': 'La entidad tributa en el régimen {regime}: la base de la PTU del art. 9 LISR es la del régimen general (601). No se escribió nada.',
   'error.VALIDATION_ERROR.ptu.no_adjustment_period': 'El ejercicio {year} no tiene abierto el periodo de ajustes de cierre (13) donde va el borrador. No se escribió nada.',
   'error.VALIDATION_ERROR.ptu.roles_missing': 'No hay cuenta mapeada a {roles} en esta entidad, así que la PTU no tiene dónde registrarse. Agrégala con: npm run backfill:account-roles -- --aplicar, o mapéala con `mnemosine account role set`. No se escribió nada.',
-  'error.VALIDATION_ERROR.ptu.rate_unavailable': 'El porcentaje de la PTU ({key}) no está vigente al {date} ({gap}): se siembra con la fecha verificada de la resolución de la Comisión Nacional, nunca se supone. No se escribió nada.',
   'error.VALIDATION_ERROR.ptu.other_figures_draft': 'La PTU de {year} ya es el borrador {entry}, con otras cifras. Anúlalo (`mnemosine entry void {entry}`) y vuelve a correr esto. No se escribió nada.',
   'error.VALIDATION_ERROR.ptu.other_figures_posted': 'La PTU de {year} ya está posteada como {entry}, con otras cifras. Revérsala (`mnemosine entry reverse {entry}`) y vuelve a correr esto. No se escribió nada.',
   // ==== MNE-001-300 · annual income-tax close (issue #111) ====

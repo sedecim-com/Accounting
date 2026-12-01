@@ -50,10 +50,10 @@ function sourcesNamed(base: string): string[] {
   return found;
 }
 
-/** The source passes this key to a policy reader (getPolicy / getPolicyNumber). */
+/** The source passes this key to a policy reader (getPolicy / getPolicyNumber / getPolicyAmount). */
 function readsKey(file: string, key: string): boolean {
   const src = fs.readFileSync(file, 'utf8');
-  return new RegExp(`getPolicy(Number)?\\s*\\([^)]{0,80}?['"\`]${key}['"\`]`).test(src);
+  return new RegExp(`getPolicy(Number|Amount)?\\s*\\([^)]{0,80}?['"\`]${key}['"\`]`).test(src);
 }
 
 describe('dias_aguinaldo — the text names who reads it, and they do', () => {

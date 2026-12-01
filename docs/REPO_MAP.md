@@ -118,6 +118,7 @@ Fuera de `src/`: `tests/` (unitarias por módulo, `tests/integration/` contra Po
 - `src/services/payroll/common/garnishment-service.ts`
 - `src/services/payroll/common/paycheck-service.ts`
 - `src/services/policy/pending-catalog.ts`
+- `src/services/policy/policy-service.ts`
 - `src/services/reporting/cash-flow-service.ts`
 - `src/services/reporting/report-service.ts`
 - `src/services/sat/anexo24/polizas-service.ts`
