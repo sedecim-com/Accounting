@@ -7,9 +7,11 @@ import { DepreciationMethod } from '../../types/index.js';
 import type { FixedAsset } from '../../types/index.js';
 import {
   TIPO_DE_CALENDARIO,
+  baseDeLaVida,
   calculateDepreciation,
   esImporteCero,
   indiceDeCalendario,
+  rowToPost,
   type BaseDepreciacion,
   type ConvencionPrimerMes,
   type DepreciationInput,
@@ -17,9 +19,11 @@ import {
 import {
   DEAD_ROW,
   basisLock,
+  booksOf,
   criteriosDeLaCorrida,
   fechaDelAsiento,
-  postedBooks,
+  postedMonthsOf,
+  postedRows,
   investmentBaseFor,
   taxBasesStarted,
   taxRateForBasis,
@@ -61,7 +65,7 @@ import {
 // y no por la foránea, que acepta la cuenta de cualquiera.
 // ============================================================
 
-/** Los decimales que guarda `DECIMAL(19,4)`. No se recorta a dos. */
+/** The format of `DECIMAL(19,4)`; the figures are cents since MNE-001-862 part 2c. */
 const DECIMALES = 4;
 
 export const MOTIVOS_DE_OMISION = [
@@ -231,7 +235,7 @@ export async function planDeDepreciacion(
   // plan y no en cada hoja para que `run` y `post` no puedan contestarla
   // distinto.
   const faltante = await getPolicy({ tenantId, entityId }, 'depreciacion_faltante_al_cierre');
-  const posted = await postedBooks(entityId);
+  const posted = await postedRows(entityId);
   const startedBases = await taxBasesStarted(entityId);
 
   const assets = await query<FilaDeActivo>(
@@ -305,7 +309,7 @@ export async function planDeDepreciacion(
       omitir(asset, 'ya_corrido', yaHecho);
       continue;
     }
-    const lock = basisLock(posted.get(asset.id), tipoDeCalendario);
+    const lock = basisLock(booksOf(posted.get(asset.id)), tipoDeCalendario);
     if (lock !== null) {
       omitir(asset, 'base_bloqueada', lock);
       continue;
@@ -352,7 +356,14 @@ export async function planDeDepreciacion(
       );
       continue;
     }
-    const fila = calendario[indice];
+    // MNE-001-862 part 2c · the same reading of the ledger as the run.
+    const fila = rowToPost({
+      cost: asset.acquisition_cost,
+      base: baseDeLaVida(entrada),
+      calendar: calendario,
+      index: indice,
+      posted: postedMonthsOf(posted.get(asset.id), tipoDeCalendario, inicioServicio),
+    });
     if (!fila) {
       omitir(
         asset,

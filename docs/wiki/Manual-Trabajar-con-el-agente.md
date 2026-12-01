@@ -136,6 +136,8 @@ Si el catálogo de cuentas cambió desde que se creó el borrador y ya no valida
 
 **Si el CFDI sustituye a otro o aplica un anticipo** (MNE-001-999), la aprobación también se detiene, igual que `bill inbox run`, las rutas REST de la bandeja y una regla en modo automático. Una factura recibida con relación `04` cuyo CFDI sustituido sigue como gasto vivo en los libros sería la misma compra dos veces: con un gasto de 1,160.00 ya registrado, quedarían 2,320.00 por pagar. El mensaje nombra los dos CFDI y el gasto; se anula con `mnemosine bill void <gasto> --reason "..."` y se aprueba de nuevo. Si el CFDI sustituido nunca entró a los libros, o su gasto ya está anulado, se contabiliza normal. Una factura con relación `07` aplica un anticipo ya pagado y espera en la bandeja: aplicar un anticipo a proveedor todavía no tiene puerta.
 
+**Si el CFDI fue sustituido por otro** (MNE-001-1027), también se detiene mientras siga en la bandeja sin contabilizar: cuando ya llegó del mismo proveedor una factura con relación `04` que lo nombra, la compra es la del sustituto, contabilizado o no, y el original queda cancelado ante el SAT. Con las dos de 1,160.00 en la bandeja, antes quedaban 2,320.00 por pagar; ahora el original espera y el mensaje nombra el UUID que lo sustituye. Se rechaza con `mnemosine bill inbox run <id> --action reject --reason "..."`. Si el que sobra es el sustituto, se rechaza ése y el original se corre de nuevo.
+
 ### Lo que conviene mirar antes de aprobar
 
 La pantalla de revisión no trae el CFDI al lado —eso está pendiente—, así que para un borrador que no te cuadre, la referencia trae el UUID y con él, en otra terminal:

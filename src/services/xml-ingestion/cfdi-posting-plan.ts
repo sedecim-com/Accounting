@@ -159,6 +159,8 @@ export interface OpcionesPlan {
   foreignRate?: { rate: string; basis: string };
   /** MNE-001-999: the live bill a received invoice substitutes; see `ClassifyOptions.substitutedBill`. */
   substitutedBill?: SubstitutedBill;
+  /** MNE-001-1027: the received invoice that substitutes this one; see `ClassifyOptions.substitutedBy`. */
+  substitutedBy?: string;
   /**
    * Opens the revenue line of an issued sale by concept. Each credit goes to
    * the first account that exists: the line's `account_id`, `callerAccountId`,
@@ -194,6 +196,7 @@ export async function planearAsiento(opts: OpcionesPlan): Promise<PlanDeAsiento>
     functionalCurrency: opts.functionalCurrency,
     foreignRate: opts.foreignRate,
     substitutedBill: opts.substitutedBill,
+    substitutedBy: opts.substitutedBy,
   });
 
   const avisos = [...clasificacion.warnings];
