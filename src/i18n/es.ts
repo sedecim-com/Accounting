@@ -886,6 +886,10 @@ export const ES: Record<keyof typeof EN, string> = {
     'Los conceptos del CFDI {uuid} suman {lines} netos de sus descuentos, y su SubTotal − Descuento es {revenue}: el ingreso no se puede repartir por concepto. No se posteó nada.',
   'error.ISSUED_CFDI_REVENUE_ACCOUNT':
     'La cuenta {account} ({type}, saldo {balance}){line, select, none {} other {, codificada en el renglón {line},}} no puede recibir el ingreso del CFDI {uuid}: una venta abona una cuenta de ingresos activa y afectable, de saldo acreedor. No se posteó nada.',
+  // ---- MNE-001-1016 · the approval of a draft bound to an issued CFDI in another currency is refused; see en.ts ----
+  'error.ISSUED_CFDI_FOREIGN_CURRENCY':
+    'El CFDI {uuid} es una venta en {currency} {stated, select, no {que no declara tipo de cambio (TipoCambio)} other {con tipo de cambio {rate}}}, y los libros se llevan en {functional}. Contabilizar sus cifras tal cual registraría importes en {currency} como si fueran {functional}, y contabilizar convertida una venta todavía no se construye (tarea pendiente): no se contabilizó nada, y el CFDI sigue abierto hasta entonces.',
+  // ---- end of MNE-001-1016 ----
   // ---- MNE-001-152 · el 422 de validateBody y validateQuery, una clave por issue de Zod; see en.ts ----
   'error.VALIDATION_ERROR.body': 'Cuerpo de la petición inválido: {issues}',
   'error.VALIDATION_ERROR.query': 'Parámetro de consulta inválido: {name}: {issues}',

@@ -1091,6 +1091,11 @@ export const EN = {
   /** `ValidationError`: a revenue line coded to an account that is not a postable revenue account with a credit balance. */
   'error.ISSUED_CFDI_REVENUE_ACCOUNT':
     'Account {account} ({type}, {balance} balance){line, select, none {} other {, coded on line {line},}} cannot take the revenue of CFDI {uuid}: a sale credits an active, postable revenue account with a credit balance. Nothing was posted.',
+  // ---- MNE-001-1016 · the approval of a draft bound to an issued CFDI in another currency is refused (issue #1073) ----
+  /** `AccountingError('ISSUED_CFDI_FOREIGN_CURRENCY')` of the receivables core: `rate` is the CFDI's TipoCambio, `stated` is `no` when it carries none, `functional` the entity's currency. */
+  'error.ISSUED_CFDI_FOREIGN_CURRENCY':
+    'CFDI {uuid} is a sale in {currency} {stated, select, no {that states no exchange rate (TipoCambio)} other {at an exchange rate of {rate}}}, and the books are kept in {functional}. Posting its figures as they stand would record {currency} amounts as {functional}, and posting a sale converted is not built yet (a pending task): nothing was posted, and the CFDI stays open until it is.',
+  // ---- end of MNE-001-1016 ----
 
   // ---- MNE-001-152 · the 422 of validateBody and validateQuery, one key per Zod issue (issue #151) ----
   // The English is the zod 3.25.76 wording the 422 has always had, byte for
