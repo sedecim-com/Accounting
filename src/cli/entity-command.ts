@@ -329,7 +329,8 @@ export function registerEntityCommand(program: Command, deps: EntityCommandDeps)
           seeded: accounting.cuentasBaseCreadas.length, roles: accounting.accountsCreated.length, buckets: accounting.nomina.bucketsMapped.length,
         })}\n`));
         if (accounting.assetClasses) {
-          process.stderr.write(p.dim(`  ${label('platform.label.assets')}${t('platform.entity.create.assets', { count: accounting.assetClasses.creadas.length })}\n`));
+          const key = accounting.assetClasses.law === 'MACRS' ? 'platform.entity.create.assets_macrs' : 'platform.entity.create.assets';
+          process.stderr.write(p.dim(`  ${label('platform.label.assets')}${t(key, { count: accounting.assetClasses.creadas.length })}\n`));
         }
         for (const u of accounting.nomina.bucketsUnmappable) {
           process.stderr.write(p.yellow(`  ! ${t('platform.entity.create.bucket_unmappable', { bucket: u.bucket, code: u.code })}\n`));

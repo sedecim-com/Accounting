@@ -7597,8 +7597,10 @@ Options:
   -h, --help              display help for command
 
 Commands:
-  seed|sembrar [options]  Create the missing Mexican asset classes, with their
-                          LISR art. 34/35 maximum rate
+  seed|sembrar [options]  Create the missing asset classes of the entity's law:
+                          LISR art. 34/35 maximum rates for Mexican books, MACRS
+                          classes of IRS Pub. 946 Table B-1 for a United States
+                          entity
   help [command]          display help for command
 ```
 
@@ -7607,8 +7609,9 @@ Commands:
 ```
 Usage: mnemosine asset category seed|sembrar [options]
 
-Create the missing Mexican asset classes, with their LISR art. 34/35 maximum
-rate
+Create the missing asset classes of the entity's law: LISR art. 34/35 maximum
+rates for Mexican books, MACRS classes of IRS Pub. 946 Table B-1 for a United
+States entity
 
 Options:
   -e, --entity <idOrName>                  legal entity to operate on (defaults to the active one)

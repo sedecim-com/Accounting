@@ -9,6 +9,7 @@ vi.mock('../../../src/database/connection.js', () => ({
 import { withTransaction } from '../../../src/database/connection.js';
 import {
   CATALOGO_LISR,
+  US_ASSET_CLASSES,
   crearActivo,
   inicioDeDepreciacion,
   montosDelAlta,
@@ -18,6 +19,7 @@ import {
   type DatosDeAlta,
 } from '../../../src/services/assets/asset-service.js';
 import { ConflictError, NotFoundError, ValidationError } from '../../../src/utils/errors.js';
+import { MACRS_CLASSES } from '../../../src/services/assets/depreciation-math.js';
 import { clienteFalso, type ReglaConsulta } from '../../helpers/fake-pg.js';
 
 const mockTx = withTransaction as unknown as Mock;
@@ -428,8 +430,12 @@ describe('crearActivo · los dos criterios que se leen del panel', () => {
 
 // ============================================================
 describe('sembrarCategoriasDeActivo', () => {
-  function arnesDeSiembra(existentes: string[], codigos: string[]) {
+  function arnesDeSiembra(existentes: string[], codigos: string[], country = 'MX', standard = 'mx_nif') {
     const f = clienteFalso([
+      {
+        cuando: /SELECT incorporation_country, accounting_standard FROM legal_entities WHERE id = \$1/,
+        responde: { rows: [{ incorporation_country: country, accounting_standard: standard }] },
+      },
       {
         cuando: /SELECT name FROM asset_categories WHERE entity_id = \$1/,
         responde: { rows: existentes.map((name) => ({ name })) },
@@ -508,8 +514,9 @@ describe('sembrarCategoriasDeActivo', () => {
   it('lee lo existente acotado por entidad', async () => {
     const f = arnesDeSiembra([], ['1210', '1220', '1230', '1290', '6140']);
     await sembrarCategoriasDeActivo(ENTIDAD);
-    expect(f.consultas[0].sql).toMatch(/FROM asset_categories WHERE entity_id = \$1/);
-    expect(f.consultas[0].params).toEqual([ENTIDAD]);
+    const [read] = f.coincidencias(/FROM asset_categories WHERE entity_id = \$1/);
+    expect(read.params).toEqual([ENTIDAD]);
+    expect(f.coincidencias(/FROM legal_entities WHERE id = \$1/)[0].params).toEqual([ENTIDAD]);
   });
 
   it('gives every class its asset account when the chart is the current base one', async () => {
@@ -531,6 +538,52 @@ describe('sembrarCategoriasDeActivo', () => {
     arnesDeSiembra([], ['1210', '1220', '1230']);
     const r = await sembrarCategoriasDeActivo(ENTIDAD);
     expect(r.cuentasFaltantes).toEqual(['1290', '6140']);
+  });
+
+  // MNE-001-990 (#124): the classes follow the entity's law.
+  it('a United States entity gets the six Table B-1 classes: MACRS class in the basis, GDS life, no LISR rate', async () => {
+    const f = arnesDeSiembra([], ALL_CODES, 'US', 'us_gaap');
+    const r = await sembrarCategoriasDeActivo(ENTIDAD);
+    expect(r.law).toBe('MACRS');
+    expect(f.coincidencias(/FROM legal_parameters/)).toEqual([]);
+    const inserts = f.coincidencias(/INSERT INTO asset_categories/);
+    expect(inserts).toHaveLength(US_ASSET_CLASSES.length);
+    const furniture = inserts.find((c) => c.params[1] === 'Office Furniture, Fixtures, and Equipment');
+    // [entity, name, years, months, max_tax_rate, legal_basis, asset, accumulated, expense]
+    expect(furniture?.params).toEqual([
+      ENTIDAD, 'Office Furniture, Fixtures, and Equipment', 7, 84, null,
+      'IRS Pub. 946 (2025), Table B-1, asset class 00.11: GDS recovery period 7 years (MACRS 7-year property)',
+      'id-1210', 'id-1290', 'id-6140',
+    ]);
+    expect(inserts.map((c) => c.params[3])).toEqual([84, 60, 60, 60, 60, 60]);
+    expect(r.creadas.some((c) => /LISR/.test(c))).toBe(false);
+  });
+
+  it('every Table B-1 class names a MACRS class the engine has a table for (MNE-001-989)', () => {
+    for (const c of US_ASSET_CLASSES) expect(MACRS_CLASSES, c.name).toContain(`${c.gdsYears}-year`);
+  });
+
+  it('a Mexican entity reads its LISR rates, as before', async () => {
+    const f = arnesDeSiembra([], ALL_CODES);
+    const r = await sembrarCategoriasDeActivo(ENTIDAD);
+    expect(r.law).toBe('LISR');
+    expect(f.coincidencias(/INSERT INTO asset_categories/)).toHaveLength(CATALOGO_LISR.length);
+  });
+
+  it('an entity of neither law is refused by key before anything is read or written', async () => {
+    const f = arnesDeSiembra([], ALL_CODES, 'CA', 'ifrs');
+    const e = await sembrarCategoriasDeActivo(ENTIDAD).catch((x: unknown) => x);
+    expect(e).toBeInstanceOf(ValidationError);
+    expect((e as ValidationError).messageKey?.key).toBe('error.VALIDATION_ERROR.asset.category_seed_no_law');
+    expect((e as ValidationError).localized('es')).toContain('CA');
+    expect(f.consultas).toHaveLength(1);
+  });
+
+  it('the caller that already knows the stratum saves the read', async () => {
+    const f = arnesDeSiembra([], ALL_CODES);
+    await sembrarCategoriasDeActivo(ENTIDAD, { stratum: 'US' });
+    expect(f.coincidencias(/FROM legal_entities/)).toEqual([]);
+    expect(f.coincidencias(/INSERT INTO asset_categories/)).toHaveLength(US_ASSET_CLASSES.length);
   });
 
   it('nunca apunta una categoría a una cuenta de encabezado', async () => {
