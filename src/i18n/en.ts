@@ -1037,7 +1037,7 @@ export const EN = {
     'the day it stops being depreciated (YYYY-MM-DD): not after today, not before it was in service; kept in the audit row',
   'help.asset.retire.option.undo': 'bring back an asset this command retired; the months it skipped are not posted',
   'help.asset.retire.footer':
-    'Months already posted stand: a retirement never changes or reverses them. To take it off the books, scrapped or lost, use `asset dispose`; a sale with its proceeds is not recorded yet.\n' +
+    'Months already posted stand: a retirement never changes or reverses them. To take it off the books, scrapped, lost or sold, use `asset dispose`.\n' +
     '\nExamples:\n' +
     '  A truck out of service since the 20th; see the effect first, writing nothing:\n' +
     '    mnemosine asset retire AF-2026-00007 --effective 2026-08-20 --reason "Engine seized; kept for parts" --dry-run\n' +
@@ -1066,18 +1066,20 @@ export const EN = {
   'assets.asset.dispose.unposted':
     '{count, plural, one {# month of its life has} other {# months of its life have}} no depreciation before the disposal: {months}. The loss carries {count, plural, one {it} other {them}}; post {count, plural, one {it} other {them}} first and dispose again if {count, plural, one {it} other {they}} should be depreciation.',
   'help.asset.dispose.description':
-    'Take an asset off the books with no proceeds (scrapped, donated, lost): leaves a draft in mnemosine review that cancels its cost and accumulated depreciation and books the rest as a loss',
+    'Take an asset off the books, scrapped, donated, lost or sold: leaves a draft in mnemosine review that cancels its cost and accumulated depreciation and books the result, a loss with no proceeds, a gain or a loss on a sale',
   'help.asset.dispose.option.date': 'the day the asset left (YYYY-MM-DD): not after today, not before it was acquired; the draft is dated that day',
   'help.asset.dispose.footer':
-    'Nothing is posted: the draft waits in mnemosine review, and when a person approves it the asset is disposed of and the monthly run stops taking it. Which months are depreciated first is the panel key asset_disposal_month_depreciation. `asset retire` only takes an asset out of use and keeps it on the books; a retired asset can still be disposed of here; an approved disposal is undone with `asset restore`. A sale with its proceeds is not recorded yet.\n' +
+    'Nothing is posted: the draft waits in mnemosine review, and when a person approves it the asset is disposed of and the monthly run stops taking it. Which months are depreciated first is the panel key asset_disposal_month_depreciation. `asset retire` only takes an asset out of use and keeps it on the books; a retired asset can still be disposed of here; an approved disposal is undone with `asset restore`, a sale included. A sale charges its proceeds, without VAT, to the account given, and books what they exceed or fall short of the book value as a gain (utilidad_venta_activo) or a loss (perdida_baja_activo). The VAT of the sale, its CFDI and its fiscal gain are not in this entry: record them on their own.\n' +
     '\nExamples:\n' +
     '  A van written off after an accident; see the draft first, writing nothing:\n' +
     '    mnemosine asset dispose AF-2026-00007 --date 2026-07-20 --reason "Total loss in an accident; no insurance" --dry-run\n' +
     '  Then leave it for review:\n' +
-    '    mnemosine asset dispose AF-2026-00007 --date 2026-07-20 --reason "Total loss in an accident; no insurance"',
+    '    mnemosine asset dispose AF-2026-00007 --date 2026-07-20 --reason "Total loss in an accident; no insurance"\n' +
+    '  A van sold for 400,000.00 before VAT, paid into the bank account 1111:\n' +
+    '    mnemosine asset dispose AF-2026-00007 --date 2026-07-20 --proceeds 400000.00 --proceeds-account 1111 --reason "Sold to a dealer"',
   'policy.asset_disposal_month_depreciation.question': 'An asset is disposed of during a month: is that month depreciated first?',
   'policy.asset_disposal_month_depreciation.impact':
-    'Governs `asset dispose`; asset-dispose.ts reads it once for each disposal. The draft cancels the cost and the accumulated depreciation of the live rows, and books the rest as a loss. With "through_previous_month" the asset is depreciated through the month before the disposal: a month already posted on or after the disposal month is refused, naming its entry. With "through_disposal_month" the month of the disposal must be posted first (depreciation post), and the loss is one month of depreciation lower.',
+    'Governs `asset dispose`; asset-dispose.ts reads it once for each disposal. The draft cancels the cost and the accumulated depreciation of the live rows, and books the rest, less any proceeds of a sale, as a loss or a gain. With "through_previous_month" the asset is depreciated through the month before the disposal: a month already posted on or after the disposal month is refused, naming its entry. With "through_disposal_month" the month of the disposal must be posted first (depreciation post), and the loss is one month of depreciation lower.',
   'policy.asset_disposal_month_depreciation.rationale':
     'NIF C-6 depreciates an asset from the moment it is available for use, as the registry manual of this system carries it, and convencion_primer_mes "mes_completo" charges that first month whole. Leaving out the month the asset leaves is the mirror of that convention: no month is depreciated twice and nothing is depreciated past the day the asset was held, the conservative option of ADR-0006. Either way the result of the disposal is what was received less the book value (IAS 16, as the IFRS manual of this system carries it); depreciating the month of the disposal first is also accepted.',
   'policy.asset_disposal_month_depreciation.why':
@@ -1119,6 +1121,27 @@ export const EN = {
     '  Then undo it:\n' +
     '    mnemosine asset restore AF-2026-00007 --date 2026-07-10 --reason "The insurer paid the repair"',
   // ---- end of MNE-001-879, part 2 ----
+  // ---- MNE-001-879, part 3 · asset dispose --proceeds: the sale of an asset, with its gain or loss (issue #1069) ----
+  'error.VALIDATION_ERROR.asset.dispose_proceeds_invalid':
+    'The proceeds of {asset} must be more than zero and at the cent; got {proceeds}. Nothing was written.',
+  'error.VALIDATION_ERROR.asset.dispose_proceeds_account_invalid':
+    'The proceeds of {asset} cannot be charged to {account}: it must be an active detail asset account of this entity that takes manual entries, a bank or a receivable, and not the asset\'s own account. Nothing was written.',
+  'error.VALIDATION_ERROR.asset.dispose_proceeds_account_receivables':
+    'The proceeds of {asset} cannot be charged to {account}: it is the receivables control account, whose balance must match the open invoices, and a line there with no invoice would stop the close. Charge them to the bank they were paid into, or to another receivable. Nothing was written.',
+  'error.VALIDATION_ERROR.asset.dispose_no_gain_account':
+    'No account is mapped to the role {role}, where the gain on the sale of {asset} would go. Seed it with mnemosine account role seed. Nothing was written.',
+  'error.VALIDATION_ERROR.asset.dispose_proceeds_changed':
+    'The approved lines of the sale of {asset} do not charge its proceeds, {proceeds}, to {account}: a correction may move the gain or the loss, not what was received. Approve it as proposed, or reject it and run asset dispose again. Nothing was posted.',
+  /** `kind` is gain, loss or even; `result` is the gain or the loss, unsigned. */
+  'assets.asset.dispose.sold':
+    'The sale of {asset} waits in mnemosine review (draft {draft}): it cancels {cost} of cost and {accumulated} of accumulated depreciation, depreciated through {through}, charges the {proceeds} received to {account}, {kind, select, gain {and books {result} of gain} loss {and books {result} of loss} other {with neither gain nor loss}}. The VAT of the sale is not in it. Nothing is posted, and the asset keeps depreciating, until a person approves it.',
+  'assets.asset.restore.sale':
+    'It was a sale: the reversal also takes back the {proceeds} charged for it and its gain or loss.',
+  'help.asset.dispose.option.proceeds':
+    'a sale: what was received for it, without VAT, at the cent; goes with --proceeds-account',
+  'help.asset.dispose.option.proceeds_account':
+    'the account code the proceeds are charged to: the bank they were paid into, or a receivable other than the receivables control',
+  // ---- end of MNE-001-879, part 3 ----
 
   // ---- MNE-001-417 · the hand door of an issued CFDI, postIssuedCfdiByHand (issue #620) ----
   /** `ValidationError`: a CFDI the hand door does not post to receivables, by `reason`. `applies_advance` is the receivables core's, at both doors (MNE-001-895). */

@@ -13,7 +13,13 @@ import { ASSET_DISPOSAL_PRODUCER, disposalFigures, disposalReference } from './a
 
 // ============================================================
 // MNE-001-879 (#1069), part 1 · `asset dispose`: AN ASSET LEAVES THE BOOKS
-// WITH NO PROCEEDS (scrapped, donated, lost), AS A DRAFT.
+// WITH NO PROCEEDS (scrapped, donated, lost), AS A DRAFT. Part 3 · OR IS
+// SOLD: with `proceeds` and the account they are charged to, the same draft
+// charges what was received and books the difference with the book value as
+// a gain or a loss, on GAIN_ROLE or LOSS_ROLE below, at the cent. The proceeds are the price WITHOUT its VAT: the VAT of the sale, its
+// CFDI and its fiscal gain are not in this entry (the acceptance leaves them
+// out). The receivables control account is refused as the account of the
+// proceeds: a line there with no invoice opens the close's AR-subledger delta.
 //
 // RETIRE AND DISPOSE ARE TWO ACTS. `asset retire` takes an asset out of use:
 // it stays on the books and posts nothing. Disposing derecognises it: the
@@ -37,6 +43,9 @@ import { ASSET_DISPOSAL_PRODUCER, disposalFigures, disposalReference } from './a
 
 export const ASSET_DISPOSAL_MONTH_DEPRECIATION_KEY = 'asset_disposal_month_depreciation';
 const LOSS_ROLE = 'perdida_baja_activo';
+const GAIN_ROLE = 'utilidad_venta_activo';
+const RECEIVABLES_ROLE = 'cxc';
+const PROCEEDS_RE = /^\d+(\.\d+)?$/;
 
 export interface AssetDisposal {
   draft_id: string;
@@ -48,6 +57,12 @@ export interface AssetDisposal {
   cost: string;
   accumulated: string;
   book_value: string;
+  /** What was received, without VAT; 0.00 with no proceeds. */
+  proceeds: string;
+  /** The account the proceeds are charged to; null with no proceeds. */
+  proceeds_account: string | null;
+  /** Proceeds less book value: a gain when positive, a loss when negative. */
+  gain_loss: string;
   /** Months of its life up to `through` with no live row; the loss carries them. */
   unposted: string[];
 }
@@ -57,11 +72,17 @@ interface Options {
   client?: pg.PoolClient;
   /** The instant «today» is read from; exists for tests. */
   now?: Date;
+  /** A sale: what was received for it, without VAT, at the cent. Goes with `proceedsAccount`. */
+  proceeds?: string;
+  /** The account code the proceeds are charged to: a bank, or a receivable other than the control. */
+  proceedsAccount?: string;
 }
 
 type Refusal =
   | 'dispose_already_disposed' | 'dispose_date_future' | 'dispose_date_before_acquisition'
-  | 'dispose_months_after' | 'dispose_month_unposted' | 'dispose_draft_open' | 'dispose_no_loss_account';
+  | 'dispose_months_after' | 'dispose_month_unposted' | 'dispose_draft_open' | 'dispose_no_loss_account'
+  | 'dispose_proceeds_invalid' | 'dispose_proceeds_account_invalid' | 'dispose_proceeds_account_receivables'
+  | 'dispose_no_gain_account';
 
 /** The last day of `day`'s month, or of the month before it. */
 function monthEnd(day: string, before: boolean): string {
@@ -80,6 +101,9 @@ export async function disposeAsset(
   if (reason.trim() === '') throw new ValidationError('An asset is not disposed of without a reason.', 'reason');
   const day = exigirFecha(date, 'date');
   const ref = asset.trim();
+  if ((opts.proceeds === undefined) !== (opts.proceedsAccount === undefined)) {
+    throw new ValidationError('The proceeds of a sale and the account they are charged to go together.', 'proceeds');
+  }
 
   const run = async (client: pg.PoolClient): Promise<AssetDisposal> => {
     const locked = await client.query<{
@@ -101,6 +125,11 @@ export async function disposeAsset(
       throw new ValidationError({ key: `error.VALIDATION_ERROR.asset.${key}`, params: { asset: fa.asset_number, ...params } }, field);
     };
     if (fa.status === 'disposed') refuse('dispose_already_disposed', {});
+    const given = opts.proceeds?.trim();
+    const sale = given === undefined ? null : PROCEEDS_RE.test(given) ? new Decimal(given) : null;
+    if (given !== undefined && (!sale || sale.lessThanOrEqualTo(0) || !sale.equals(sale.toDecimalPlaces(2)))) {
+      refuse('dispose_proceeds_invalid', { proceeds: given }, 'proceeds');
+    }
 
     const tenantId = await tenantDe(client, entityId);
     const today = await todayFor({ tenantId, entityId }, { client, now: opts.now });
@@ -154,30 +183,66 @@ export async function disposeAsset(
       fa.cost,
       live.rows.reduce((s, r) => s.plus(r.expense), new Decimal(0))
     );
-    const loss = await client.query<{ code: string }>(
-      `SELECT a.code FROM account_roles r JOIN accounts a ON a.id = r.account_id AND a.entity_id = r.entity_id
-        WHERE r.entity_id = $1 AND r.role = $2 AND r.qualifier IS NULL`,
-      [entityId, LOSS_ROLE]
-    );
-    if (bookValue.greaterThan(0) && !loss.rows[0]) refuse('dispose_no_loss_account', { role: LOSS_ROLE });
+    // The result: what was received less the book value (IAS 16, as the IFRS
+    // manual of the corpus carries it); with no proceeds, the whole book value.
+    const result = (sale ?? new Decimal(0)).minus(bookValue);
+    const roles = new Map((await client.query<{ role: string; code: string }>(
+      `SELECT r.role, a.code FROM account_roles r JOIN accounts a ON a.id = r.account_id AND a.entity_id = r.entity_id
+        WHERE r.entity_id = $1 AND r.role = ANY($2::text[]) AND r.qualifier IS NULL`,
+      [entityId, [LOSS_ROLE, GAIN_ROLE, RECEIVABLES_ROLE]]
+    )).rows.map((r) => [r.role, r.code]));
+    if (result.lessThan(0) && !roles.has(LOSS_ROLE)) refuse('dispose_no_loss_account', { role: LOSS_ROLE });
+    if (result.greaterThan(0) && !roles.has(GAIN_ROLE)) refuse('dispose_no_gain_account', { role: GAIN_ROLE });
+
+    let proceedsCode: string | null = null;
+    if (sale) {
+      const account = opts.proceedsAccount!.trim();
+      const found = await client.query<{ code: string }>(
+        `SELECT code FROM accounts
+          WHERE entity_id = $1 AND code = $2 AND account_type = 'asset'
+            AND is_active AND NOT is_header AND allow_manual_entries`,
+        [entityId, account]
+      );
+      if (!found.rows[0] || account === fa.asset_code) refuse('dispose_proceeds_account_invalid', { account }, 'proceedsAccount');
+      if (account === roles.get(RECEIVABLES_ROLE)) refuse('dispose_proceeds_account_receivables', { account }, 'proceedsAccount');
+      proceedsCode = account;
+    }
 
     const lines = [
       { account_code: fa.asset_code, credit: cost.toNumber(), description: 'Disposal: the cost leaves the books' },
       ...(accumulated.greaterThan(0)
         ? [{ account_code: fa.accum_code, debit: accumulated.toNumber(), description: 'Disposal: its accumulated depreciation' }]
         : []),
-      ...(bookValue.greaterThan(0)
-        ? [{ account_code: loss.rows[0].code, debit: bookValue.toNumber(), description: 'Disposal with no proceeds: the book value is a loss' }]
+      ...(sale ? [{ account_code: proceedsCode!, debit: sale.toNumber(), description: 'Sale: what was received for it, without VAT' }] : []),
+      ...(result.lessThan(0)
+        ? [{
+            account_code: roles.get(LOSS_ROLE)!, debit: result.negated().toNumber(),
+            description: sale ? 'Sale below the book value: the difference is a loss' : 'Disposal with no proceeds: the book value is a loss',
+          }]
+        : []),
+      ...(result.greaterThan(0)
+        ? [{ account_code: roles.get(GAIN_ROLE)!, credit: result.toNumber(), description: 'Sale above the book value: the difference is a gain' }]
         : []),
     ];
     const draft = await createDraft(
       { tenantId, entityId },
       {
-        payload: { entry_date: day, description: `Disposal of ${fa.asset_number} ${fa.asset_name}: ${reason.trim()}`, reference, lines },
+        payload: {
+          entry_date: day,
+          description: `${sale ? 'Sale' : 'Disposal'} of ${fa.asset_number} ${fa.asset_name}: ${reason.trim()}`,
+          reference,
+          lines,
+          ...(sale ? { sale: { proceeds: sale.toFixed(2), account_code: proceedsCode! } } : {}),
+        },
         confidence: 1,
         reasoning:
-          'The asset leaves the books with no proceeds: its cost and its accumulated depreciation are cancelled and the ' +
-          `book value is a loss (derecognition, IAS 16 as niif-activos.md carries it). Depreciated through ${through} (${key}).`,
+          (sale
+            ? `The asset is sold for ${sale.toFixed(2)} without VAT: its cost and its accumulated depreciation are cancelled, ` +
+              `the proceeds are charged to ${proceedsCode} and the difference with the book value is a ` +
+              `${result.greaterThanOrEqualTo(0) ? 'gain' : 'loss'}`
+            : 'The asset leaves the books with no proceeds: its cost and its accumulated depreciation are cancelled and the ' +
+              'book value is a loss') +
+          ` (derecognition, IAS 16 as niif-activos.md carries it). Depreciated through ${through} (${key}).`,
         model: ASSET_DISPOSAL_PRODUCER,
         userRequest: reason.trim(),
       },
@@ -192,6 +257,9 @@ export async function disposeAsset(
       cost: cost.toFixed(2),
       accumulated: accumulated.toFixed(2),
       book_value: bookValue.toFixed(2),
+      proceeds: (sale ?? new Decimal(0)).toFixed(2),
+      proceeds_account: proceedsCode,
+      gain_loss: result.toFixed(2),
       unposted: unposted.map((p) => p.period_name),
     };
   };

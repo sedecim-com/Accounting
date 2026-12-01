@@ -704,6 +704,8 @@
         {"name":"format","flags":"--format <table|json|ndjson|csv|tsv|md>","type":"string","required":false,"choices":["table","json","ndjson","csv","tsv","md"],"default":"table"},
         {"name":"json","flags":"--json","type":"boolean","required":false},
         {"name":"output","flags":"-o, --output <path>","type":"string","required":false},
+        {"name":"proceeds","flags":"--proceeds <amount>","type":"string","required":false},
+        {"name":"proceedsAccount","flags":"--proceeds-account <code>","type":"string","required":false},
         {"name":"quiet","flags":"-q, --quiet","type":"boolean","required":false},
         {"name":"reason","flags":"--reason <text>","type":"string","required":true},
         {"name":"tenant","flags":"-t, --tenant <id>","type":"string","required":false},
