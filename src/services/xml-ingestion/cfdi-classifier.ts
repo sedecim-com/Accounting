@@ -4,7 +4,7 @@ import { CFDIParser, type CFDIParsed } from './cfdi-parser.js';
 import { TIPO_RELACION, extractFacts, hasRelation, relatedUuids, type CfdiFacts } from './cfdi-facts.js';
 import { matchCase, type AccountRole, type CfdiCase } from './cfdi-taxonomy.js';
 import {
-  decisionsFor, getDecision, lawFiguresNeeded, DEFAULT_THRESHOLDS, LAW_KEYS,
+  decisionsFor, getDecision, lawFigure, lawFiguresNeeded, restaurantShare, DEFAULT_THRESHOLDS, LAW_KEYS, RESTAURANT_SPLIT,
   type DecisionPoint, type LawFigureName, type LawFigures, type PolicyThresholds,
 } from './cfdi-decisions.js';
 import { legalParameterAt, LegalParameterUnavailableError, notInForce } from '../jurisdiction/legal-parameters.js';
@@ -32,6 +32,12 @@ export interface ProposedLine {
   debit: number | null;
   credit: number | null;
   description: string;
+  /**
+   * MNE-001-908: the share of the document's concepts this expense line carries,
+   * a rate (the deductible share of a restaurant meal). The posting plan opens
+   * the line by concept at that share. Absent, the line carries them whole.
+   */
+  shareOfConcepts?: string;
 }
 
 export interface PendingDecision {
@@ -470,13 +476,35 @@ export async function classifyParsed(
       ? matched.posting.filter(isReceivedVat).reduce((sum, t) => sum.plus(t.amount(facts)), new Decimal(0))
       : null;
 
+  // MNE-001-908 · A restaurant meal under split_85 (the firm's answer, or the
+  // panel's default while unanswered) keeps on the expense and on the IVA only the
+  // deductible share of LISR art. 28 fr. XX, the row of the CFDI's date; the rest
+  // of both goes to the non-deductible expense in one debit, since the IVA of the
+  // non-deductible share is not creditable (LIVA art. 5o. fr. I: IVA is creditable
+  // in the proportion in which the expense is deductible). Each share is cut at the
+  // cent and the rest is the difference, so the parts add up to the CFDI exactly.
+  // Another answer that moves the expense wins: no split.
+  const mealRate =
+    points.some((d) => d.id === 'consumo_restaurante') &&
+    (answers.consumo_restaurante ?? effectiveThresholds.restaurantPolicy) === RESTAURANT_SPLIT &&
+    (roleOverride === null || roleOverride === 'gasto')
+      ? lawFigure(lisr, 'restaurantRate').value
+      : null;
+  let mealNotDeductible = new Decimal(0);
+
   const lines: ProposedLine[] = [];
   const missingRoles: AccountRole[] = [];
   const unparked = opts.cashBasisVat === false ? offCashBasis() : null;
   for (const t of matched.posting) {
     if (vatWithExpense && isReceivedVat(t)) continue;
     const withItsVat = vatWithExpense !== null && t.role === 'gasto';
-    const amount = withItsVat ? vatWithExpense.plus(t.amount(facts)).toNumber() : t.amount(facts);
+    let amount = withItsVat ? vatWithExpense.plus(t.amount(facts)).toNumber() : t.amount(facts);
+    const split = mealRate !== null && (t.role === 'gasto' || isReceivedVat(t));
+    if (split) {
+      const share = restaurantShare(amount, mealRate);
+      mealNotDeductible = mealNotDeductible.plus(new Decimal(amount).minus(share));
+      amount = share.toNumber();
+    }
     if (t.omitIfZero && Math.abs(amount) < 0.005) continue;
     const released = unparked?.get(t.role);
     const role = t.role === 'gasto' && roleOverride ? roleOverride : released ? released.role : t.role;
@@ -494,7 +522,23 @@ export async function classifyParsed(
       credit: t.side === 'credit' ? round2(amount) : null,
       description: withItsVat
         ? 'Non-deductible expense with its VAT, which is not creditable (LIVA art. 5-I)'
-        : released ? released.description : t.description,
+        : split && t.role === 'gasto'
+          ? `Deductible share of the meal, ${mealRate} (LISR art. 28 fr. XX)`
+          : released ? released.description : t.description,
+      ...(split && t.role === 'gasto' ? { shareOfConcepts: mealRate } : {}),
+    });
+  }
+  if (mealRate !== null && mealNotDeductible.greaterThan(0)) {
+    const acct = roleMap.get('gasto_no_deducible');
+    if (!acct) missingRoles.push('gasto_no_deducible');
+    const firstCredit = lines.findIndex((l) => l.credit !== null);
+    lines.splice(firstCredit < 0 ? lines.length : firstCredit, 0, {
+      role: 'gasto_no_deducible',
+      accountCode: acct?.code ?? null,
+      accountName: acct?.name ?? null,
+      debit: round2(mealNotDeductible.toNumber()),
+      credit: null,
+      description: 'Non-deductible share of the meal with its VAT, which is not creditable (LISR art. 28 fr. XX; LIVA art. 5o. fr. I)',
     });
   }
 
