@@ -1,7 +1,7 @@
 import Decimal from 'decimal.js';
 import { query } from '../../database/connection.js';
 import { CFDIParser, type CFDIParsed } from './cfdi-parser.js';
-import { extractFacts, relatedUuids, type CfdiFacts } from './cfdi-facts.js';
+import { TIPO_RELACION, extractFacts, hasRelation, relatedUuids, type CfdiFacts } from './cfdi-facts.js';
 import { matchCase, type AccountRole, type CfdiCase } from './cfdi-taxonomy.js';
 import {
   decisionsFor, getDecision, DEFAULT_THRESHOLDS,
@@ -119,6 +119,56 @@ export interface ClassifyOptions {
    * answer of `received_cfdi_exchange_rate` that chose it. Absent, such a CFDI is held.
    */
   foreignRate?: { rate: string; basis: string };
+  /** MNE-001-999: the live bill a received invoice substitutes (TipoRelacion 04), as the door found it. Absent, none. */
+  substitutedBill?: SubstitutedBill;
+}
+
+/** MNE-001-999: the ids of the two holds on a received invoice for what its CfdiRelacionados say. */
+export const RECEIVED_SUBSTITUTES_LIVE_BILL = 'received_substitutes_live_bill';
+export const RECEIVED_APPLIES_ADVANCE = 'received_applies_advance';
+
+/** A bill still live in the books whose CFDI a received invoice says it substitutes. */
+export interface SubstitutedBill {
+  uuid: string;
+  billNumber: string;
+  status: string;
+}
+
+/**
+ * MNE-001-999 (#1073) · A received invoice (type I) is the purchase again when
+ * it substitutes a CFDI whose bill is still live (TipoRelacion 04), and is not
+ * the whole purchase when it applies an advance already paid (07): posting
+ * either as it stands books the purchase twice. Both are held with no option:
+ * neither is answered for one CFDI. The first is released by voiding the bill
+ * it substitutes; the second waits for the door that applies a vendor advance
+ * (MNE-001-898). Whether a bill is live is the door's read, so it comes in.
+ */
+function receivedRelationHold(f: CfdiFacts, substituted?: SubstitutedBill): PendingDecision | null {
+  if (f.tipo !== 'I' || f.direction !== 'recibido') return null;
+  const hold = { severity: 'blocking' as const, context: `${f.emisorNombre} · ${f.total.toFixed(2)} ${f.moneda}`, options: [] };
+  if (substituted) {
+    return {
+      ...hold,
+      id: RECEIVED_SUBSTITUTES_LIVE_BILL,
+      question:
+        `This invoice substitutes (TipoRelacion 04) CFDI ${substituted.uuid}, which is bill ${substituted.billNumber}, ` +
+        `still ${substituted.status}: posting it would record the purchase twice. Void that bill first ` +
+        `(\`mnemosine bill void ${substituted.billNumber} --reason <text>\`) and run this CFDI again.`,
+      topic: `${RECEIVED_SUBSTITUTES_LIVE_BILL}:${substituted.uuid}`,
+      basis: 'CFF art. 29-A; Anexo 20, c_TipoRelacion 04',
+    };
+  }
+  if (!hasRelation(f, TIPO_RELACION.APLICACION_ANTICIPO)) return null;
+  const advances = relatedUuids(f, TIPO_RELACION.APLICACION_ANTICIPO);
+  return {
+    ...hold,
+    id: RECEIVED_APPLIES_ADVANCE,
+    question:
+      `This invoice applies an advance (TipoRelacion 07) of CFDI ${advances.join(', ')}: posting it whole would record ` +
+      'again what the advance already paid. The application of a vendor advance has no door yet (a pending task), so it waits.',
+    topic: `${RECEIVED_APPLIES_ADVANCE}:${f.emisorRfc}`,
+    basis: 'Anexo 20, c_TipoRelacion 07',
+  };
 }
 
 /** MNE-001-894: the id of the hold on a received CFDI whose currency is not the entity's. */
@@ -214,6 +264,12 @@ export async function classifyParsed(
       reason: matched.notes,
       lines: [], decisions: [], missingRoles: [], linkage: [], warnings,
     };
+  }
+
+  // ── MNE-001-999: a received invoice that substitutes a live bill, or applies an advance, is proposed no entry.
+  const related = receivedRelationHold(facts, opts.substitutedBill);
+  if (related) {
+    return { ...blocked(facts, matched, related.question), verdict: 'needs_input', decisions: [related] };
   }
 
   // ── MNE-001-894: a received CFDI in a currency other than the entity's is

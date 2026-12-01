@@ -580,6 +580,39 @@ describe('integrity', () => {
     expect(mexican.decisions.map((d) => d.id)).toEqual(['received_foreign_currency']);
   });
 
+  // MNE-001-999 (#1073): a received invoice of 1,000.00 + 160.00 whose CfdiRelacionados make it the purchase a second time.
+  it('holds a received invoice that applies an advance (07), in any node, with no option and no entry', async () => {
+    const advance = '0A0A0A0A-0000-4000-8000-000000000999';
+    for (const o of [{ relacion: { tipo: '07', uuid: advance } }, { relacion: { tipo: '02', uuid: 'X' }, moreRelations: [{ tipo: '07', uuid: advance }] }]) {
+      const c = await classify(o);
+      expect(c).toMatchObject({ verdict: 'needs_input', lines: [], case: { id: 'ingreso_recibido_pue' } });
+      expect(c.decisions).toMatchObject([{ id: 'received_applies_advance', severity: 'blocking', options: [] }]);
+      expect(c.decisions[0].question).toMatch(/^This invoice applies an advance \(TipoRelacion 07\) of CFDI 0A0A0A0A-0000-4000-8000-000000000999: /);
+    }
+  });
+
+  it('holds a received invoice that substitutes (04) a bill the door found live, naming it; with none found it is the purchase', async () => {
+    const node = { tipo: '04', uuid: '0B0B0B0B-0000-4000-8000-000000000999' };
+    const c = await classify({ relacion: node }, { substitutedBill: { uuid: node.uuid, billNumber: 'BILL-000007', status: 'posted' } });
+    expect(c).toMatchObject({ verdict: 'needs_input', lines: [] });
+    expect(c.decisions).toMatchObject([{ id: 'received_substitutes_live_bill', severity: 'blocking', options: [] }]);
+    expect(c.decisions[0].question).toBe(
+      'This invoice substitutes (TipoRelacion 04) CFDI 0B0B0B0B-0000-4000-8000-000000000999, which is bill BILL-000007, still posted: ' +
+        'posting it would record the purchase twice. Void that bill first (`mnemosine bill void BILL-000007 --reason <text>`) and run this CFDI again.'
+    );
+    const free = await classify({ relacion: node });
+    expect(free).toMatchObject({ verdict: 'ready', decisions: [] });
+    expect([roleOf(free, 'gasto')!.debit, roleOf(free, 'cxp')!.credit]).toEqual([1000, 1160]);
+  });
+
+  it('the two holds are a received invoice\'s alone: an issued one, and a received egreso, keep their own cases', async () => {
+    const issued = await classify({ emisor: ENTITY.entityRfc, receptor: PROVEEDOR, relacion: { tipo: '07', uuid: 'X' } });
+    expect(issued.decisions.map((d) => d.id)).not.toContain('received_applies_advance');
+    const egreso = await classify({ tipo: 'E', relacion: { tipo: '07', uuid: 'X' } });
+    expect(egreso.case!.id).toBe('egreso_recibido_aplicacion_anticipo');
+    expect(egreso.decisions.map((d) => d.id)).not.toContain('received_applies_advance');
+  });
+
   it('an issued CFDI in another currency keeps its proposal, and no longer says its amounts are in the functional currency', async () => {
     const c = await classify({ moneda: 'USD', emisor: ENTITY.entityRfc, receptor: PROVEEDOR });
     expect(c.facts.direction).toBe('emitido');

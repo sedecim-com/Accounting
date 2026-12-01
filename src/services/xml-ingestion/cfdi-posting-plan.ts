@@ -1,7 +1,7 @@
 import type { PolicyThresholds } from './cfdi-decisions.js';
 import Decimal from 'decimal.js';
 import { query } from '../../database/connection.js';
-import { classifyXml, type Classification, type ProposedLine } from './cfdi-classifier.js';
+import { classifyXml, type Classification, type ProposedLine, type SubstitutedBill } from './cfdi-classifier.js';
 import type { AccountRole } from './cfdi-taxonomy.js';
 import { NO_ELIGIBLE_SUGGESTION, pickLineAccount } from './expense-line-account.js';
 import type { ErrorMessageKey } from '../../utils/errors.js';
@@ -157,6 +157,8 @@ export interface OpcionesPlan {
   functionalCurrency?: string;
   /** MNE-001-894: the rate the door converts a received CFDI in another currency at; see `ClassifyOptions.foreignRate`. */
   foreignRate?: { rate: string; basis: string };
+  /** MNE-001-999: the live bill a received invoice substitutes; see `ClassifyOptions.substitutedBill`. */
+  substitutedBill?: SubstitutedBill;
   /**
    * Opens the revenue line of an issued sale by concept. Each credit goes to
    * the first account that exists: the line's `account_id`, `callerAccountId`,
@@ -191,6 +193,7 @@ export async function planearAsiento(opts: OpcionesPlan): Promise<PlanDeAsiento>
     cashBasisVat: opts.cashBasisVat,
     functionalCurrency: opts.functionalCurrency,
     foreignRate: opts.foreignRate,
+    substitutedBill: opts.substitutedBill,
   });
 
   const avisos = [...clasificacion.warnings];
