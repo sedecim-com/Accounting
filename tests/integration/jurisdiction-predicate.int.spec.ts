@@ -5,8 +5,12 @@ import { entityUsesCashBasisIva } from '../../src/services/accounting/iva-cash-b
 import { crearInquilino } from './helpers/tenant-fixture.js';
 import {
   keepsMexicanBooks,
+  satTaxpayerGap,
   sqlKeepsMexicanBooks,
+  sqlSatTaxpayer,
 } from '../../src/services/jurisdiction/jurisdiction.js';
+import { getEntityStatus } from '../../src/ai/tools/status-tools.js';
+import { generarCatalogoCuentas } from '../../src/services/sat/anexo24/catalogo-cuentas.js';
 import { censarIvaPpd } from '../../src/services/accounting/iva-ppd-reclass.js';
 import { checkAccountRoles } from '../../src/ai/doctor-service.js';
 
@@ -181,5 +185,68 @@ describe('entityUsesCashBasisIva lee la fila, y sin fila no hay régimen', () =>
     } finally {
       client.release();
     }
+  });
+});
+
+/**
+ * MNE-001-331: «may this entity act before the SAT?» also has two halves. The
+ * Anexo 24 sites, the CFDI and the Contalink key ask `satTaxpayerGap`; the
+ * status tool counts the keys with `sqlSatTaxpayer`. They run here over the
+ * same pairs, with the column types of `legal_entities`.
+ */
+describe('the SAT taxpayer predicate says the same in SQL as in TypeScript (MNE-001-331)', () => {
+  const TYPES = ['rfc', 'ein', 'vat', null] as const;
+
+  it('agrees row by row over every country edge and every tax id type', async () => {
+    const rows = PAIRS.flatMap((p) => TYPES.map((type) => ({ ...p, type })));
+    const values = rows
+      .map((_, i) => `($${i * 3 + 1}::char(2), $${i * 3 + 2}::varchar(20), $${i * 3 + 3}::varchar(10))`)
+      .join(', ');
+    const r = await query<{ sat: boolean }>(
+      `SELECT ${sqlSatTaxpayer('v')} AS sat
+         FROM (VALUES ${values}) AS v(incorporation_country, accounting_standard, tax_id_type)`,
+      rows.flatMap((p) => [p.country, p.standard, p.type])
+    );
+    expect(r.rows).toHaveLength(rows.length);
+    r.rows.forEach((row, i) => {
+      const p = rows[i];
+      const inTypeScript =
+        satTaxpayerGap({ incorporation_country: p.country, accounting_standard: p.standard, tax_id_type: p.type }) === null;
+      expect(row.sat, `(country=${JSON.stringify(p.country)}, standard=${String(p.standard)}, type=${String(p.type)})`).toBe(
+        inTypeScript
+      );
+    });
+  });
+
+  it('counts a Contalink key only for a Mexican entity: a US entity holding an RFC is not configured', async () => {
+    const mx = await crearInquilino('331 · Mexican entity with a key');
+    const us = await crearInquilino('331 · US entity written with an RFC', { pais: 'US' });
+    // The pair the entity door never writes; only a hand-written row has it.
+    await query(
+      `UPDATE legal_entities SET tax_id = 'XAXX010101000', tax_id_type = 'rfc' WHERE id = $1 AND tenant_id = $2`,
+      [us.entityId, us.tenantId]
+    );
+    for (const f of [mx, us]) {
+      await query(
+        `INSERT INTO external_system_credentials (tenant_id, entity_id, provider, rfc, vault_backend, vault_ref, registered_by)
+         VALUES ($1, $2, 'contalink', 'XAXX010101000', 'test', 'ref-331', 'test')`,
+        [f.tenantId, f.entityId]
+      );
+    }
+    const status = (f: typeof mx, country: string) =>
+      getEntityStatus({
+        entityId: f.entityId, entityName: 'x', tenantId: f.tenantId, currency: 'MXN', country,
+        accountingStandard: 'mx_nif', taxId: 'XAXX010101000',
+      });
+    expect((await status(mx, 'MX')).external_accounting_configured).toBe(true);
+    expect((await status(us, 'US')).external_accounting_configured).toBe(false);
+
+    // And the Anexo 24 refuses it by its jurisdiction, against the real row.
+    await expect(
+      generarCatalogoCuentas(
+        { tenantId: us.tenantId, entityId: us.entityId },
+        { entityId: us.entityId, anio: 2026, mes: 1, userId: us.userId, dryRun: true }
+      )
+    ).rejects.toMatchObject({ messageKey: { key: 'error.VALIDATION_ERROR.sat_taxpayer.not_mexican' } });
   });
 });

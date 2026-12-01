@@ -259,6 +259,20 @@ export const EN = {
     'The fiscal year of an entity of {jurisdiction} starts in month {fixed}, fixed by law ({law}); it cannot start in month {month}.',
   'error.FISCAL_YEAR_START_INVALID': 'The first month of a fiscal year is a whole number from 1 to 12; "{month}" is not.',
   // ---- end of MNE-001-330 ----
+  // ---- MNE-001-331 · who may act before the SAT: the fiscal axis, then the RFC, jurisdiction.ts (issue #123) ----
+  // `document` names the refused act; its values are the arms of the select below.
+  'error.VALIDATION_ERROR.sat_taxpayer.not_mexican':
+    '"{name}" answers to the tax authority of {jurisdiction} (country "{country}"), not to the SAT. What was asked for ' +
+    '({document, select, catalogo {the chart of accounts of Anexo 24} balanza {the trial balance of Anexo 24} ' +
+    'polizas {the journal vouchers of Anexo 24} other {a CFDI}}) is filed before the SAT and checked against the RFC of a Mexican taxpayer.',
+  'error.VALIDATION_ERROR.sat_taxpayer.without_rfc':
+    '"{name}" is identified by {type}, not by an RFC. What was asked for ' +
+    '({document, select, catalogo {the chart of accounts of Anexo 24} balanza {the trial balance of Anexo 24} ' +
+    'polizas {the journal vouchers of Anexo 24} other {a CFDI}}) is filed before the SAT and checked against the RFC of a Mexican taxpayer.',
+  'error.EXTERNAL_CREDENTIAL_UNUSABLE.entity_not_mexican':
+    'The entity answers to the tax authority of {jurisdiction} (country "{country}"), not to the SAT, so no external accounting company (Contalink, bound by RFC) can be bound to it',
+  'error.EXTERNAL_CREDENTIAL_UNUSABLE.entity_without_rfc': 'The entity has no RFC, so no external accounting company can be bound to it',
+  // ---- end of MNE-001-331 ----
 
   // ---- MNE-001-480 part 1 · the refusals of src/services/payments that were Spanish prose (issue #151) ----
   // `error.VALIDATION_ERROR.payment.<case>` for a ValidationError, beside the

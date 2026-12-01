@@ -952,7 +952,10 @@ describe('importOpeningBalance · lo que LANZA', () => {
 
   it('una entidad sin RFC no puede presentar el Anexo 24', async () => {
     conBase({ entidad: [{ tax_id: '12-3456789', tax_id_type: 'ein', name: 'Acme Inc' }] });
-    await expect(importOpeningBalance(CTX, OPTS)).rejects.toThrow(/EIN y no con RFC/);
+    // MNE-001-331: by key; the Spanish render still says «EIN y no con RFC».
+    await expect(importOpeningBalance(CTX, OPTS)).rejects.toMatchObject({
+      messageKey: { key: 'error.VALIDATION_ERROR.sat_taxpayer.without_rfc', params: { type: 'EIN', document: 'balanza' } },
+    });
   });
 
   it('la balanza de OTRO contribuyente se rechaza nombrando los dos RFC', async () => {

@@ -32,7 +32,7 @@
 // ============================================================
 
 import type { Locale } from '../../i18n/locale.js';
-import { AccountingError } from '../../utils/errors.js';
+import { AccountingError, ValidationError } from '../../utils/errors.js';
 
 /** Autoridad fiscal que gobierna a la entidad. El producto arranca con dos. */
 export type JurisdictionCode = 'MX' | 'US';
@@ -311,6 +311,73 @@ export function sqlFiscalJurisdiction(alias: string): string {
     throw new Error(`Invalid table alias for the jurisdiction expression: ${JSON.stringify(alias)}`);
   }
   return `(CASE WHEN coalesce(upper(btrim(${alias}.incorporation_country)), '') IN ('US', 'USA') THEN 'US' ELSE 'MX' END)`;
+}
+
+// ============================================================
+// WHO MAY ACT BEFORE THE SAT (MNE-001-331, #123)
+//
+// An Anexo 24 file, a CFDI and a Contalink key are acts before the SAT, made
+// with the RFC of a Mexican taxpayer. Eight sites used to decide it from
+// `tax_id_type` alone; they now ask the fiscal axis first, as the panel (324)
+// and the calendar (330) do, and the RFC second. Not `keepsMexicanBooks`: the
+// books an entity keeps do not make the SAT its authority, and a Delaware
+// company keeping NIF books still files with the IRS.
+//
+// The pairs the entity door writes (MX + rfc, US + ein) answer as before. The
+// one pair that changes is a US entity identified by an RFC, which only a
+// hand-written row has: accepted before, refused now by its jurisdiction.
+// ============================================================
+
+/** What the SAT predicate reads of the entity: its jurisdiction and its identifier. */
+export interface EntityWithTaxId extends EntityWithJurisdiction {
+  tax_id_type?: string | null;
+}
+
+/** Why an entity cannot act before the SAT. */
+export type SatTaxpayerGap = 'not_mexican' | 'without_rfc';
+
+/** Null when the entity is a SAT taxpayer: Mexican by its fiscal axis and identified by an RFC. */
+export function satTaxpayerGap(e: EntityWithTaxId): SatTaxpayerGap | null {
+  if (jurisdictionOf(e).fiscal !== 'MX') return 'not_mexican';
+  if (e.tax_id_type !== 'rfc') return 'without_rfc';
+  return null;
+}
+
+/** The SAT document a refusal names; the catalogue renders each in the reader's language. */
+export type SatDocument = 'catalogo' | 'balanza' | 'polizas' | 'cfdi';
+
+/** Refuses, by key, an entity that cannot file `document` before the SAT. */
+export function assertSatTaxpayer(e: EntityWithTaxId & { name: string }, document: SatDocument): void {
+  const gap = satTaxpayerGap(e);
+  if (gap === 'not_mexican') {
+    // Only a declared US/USA reaches here (rule (b)), so the country is a string.
+    throw new ValidationError(
+      {
+        key: 'error.VALIDATION_ERROR.sat_taxpayer.not_mexican',
+        params: { name: e.name, jurisdiction: jurisdictionOf(e).fiscal, country: String(e.incorporation_country).trim(), document },
+      },
+      'entity_id'
+    );
+  }
+  if (gap === 'without_rfc') {
+    throw new ValidationError(
+      {
+        key: 'error.VALIDATION_ERROR.sat_taxpayer.without_rfc',
+        params: { name: e.name, type: (e.tax_id_type ?? '—').toUpperCase(), document },
+      },
+      'tax_id_type'
+    );
+  }
+}
+
+/**
+ * `satTaxpayerGap(e) === null`, written in SQL, for a query that scopes inside
+ * its WHERE. A boolean, never NULL: `coalesce` keeps a NULL `tax_id_type` false.
+ *
+ * @param alias alias of `legal_entities` in the query.
+ */
+export function sqlSatTaxpayer(alias: string): string {
+  return `(${sqlFiscalJurisdiction(alias)} = 'MX' AND coalesce(${alias}.tax_id_type, '') = 'rfc')`;
 }
 
 // ============================================================

@@ -602,7 +602,10 @@ describe('importSatChart · la frontera de entidad y de inquilino', () => {
     conBase([], { tax_id: '12-3456789', tax_id_type: 'ein', name: 'Norte LLC' });
     await expect(
       importSatChart({ tenantId: 't1' }, { entityId: 'e1', xml: archivo([{ numCta: '100' }]), userId: 'u1' })
-    ).rejects.toThrowError(/EIN y no con RFC/);
+    ).rejects.toMatchObject({
+      // MNE-001-331: by key; the Spanish render still says «EIN y no con RFC».
+      messageKey: { key: 'error.VALIDATION_ERROR.sat_taxpayer.without_rfc', params: { type: 'EIN', document: 'catalogo' } },
+    });
   });
 
   it('el catálogo de OTRO contribuyente se rehúsa: es la equivocación cara de una migración', async () => {

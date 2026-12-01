@@ -5,6 +5,7 @@ import type { PolicyContext } from '../../policy/policy-service.js';
 import { serializar, type NodoXml } from './xml.js';
 import { officialEnumeration } from './official-enumerations.js';
 import { officialXsdRefusal } from './official-xsd.js';
+import { assertSatTaxpayer } from '../../jurisdiction/jurisdiction.js';
 import {
   validarCatalogo,
   bloquean,
@@ -561,8 +562,8 @@ export async function generarCatalogoCuentas(
 
   // El RFC y la frontera de entidad, en el mismo SQL: el inquilino ACOTA, no
   // ordena. Un id de entidad de otro inquilino no devuelve fila.
-  const entidad = await query<{ tax_id: string; tax_id_type: string; name: string }>(
-    `SELECT tax_id, tax_id_type, name
+  const entidad = await query<{ tax_id: string; tax_id_type: string; name: string; incorporation_country: string }>(
+    `SELECT tax_id, tax_id_type, name, incorporation_country
        FROM legal_entities
       WHERE id = $1 AND tenant_id = $2`,
     [opts.entityId, ctx.tenantId]
@@ -571,12 +572,7 @@ export async function generarCatalogoCuentas(
   if (fila === undefined) {
     throw new ValidationError(`La entidad ${opts.entityId} no existe en este inquilino.`);
   }
-  if (fila.tax_id_type !== 'rfc') {
-    throw new ValidationError(
-      `"${fila.name}" está identificada con ${fila.tax_id_type.toUpperCase()} y no con RFC: ` +
-        `la contabilidad electrónica del Anexo 24 es una obligación mexicana y el archivo exige RFC.`
-    );
-  }
+  assertSatTaxpayer(fila, 'catalogo');
   const rfc = fila.tax_id.trim().toUpperCase();
 
   const [niveles, sinAgrupador, sellado] = await Promise.all([
