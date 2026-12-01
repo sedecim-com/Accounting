@@ -4,6 +4,7 @@ import Decimal from 'decimal.js';
 import { query, closeDatabase } from '../../src/database/connection.js';
 import { entityScope } from '../../src/database/scope.js';
 import { crearInquilino, crearEntidadHermana, type Fixture } from './helpers/tenant-fixture.js';
+import { loadClassOneRiskPremium } from './helpers/risk-premium.js';
 import { seedPolicies } from '../../src/services/policy/policy-service.js';
 import { seedPayrollAccountMapping } from '../../src/services/payroll/common/payroll-account-mapping-seed.js';
 import { createPayRun, calculatePayRun, approvePayRun } from '../../src/services/payroll/common/pay-run-service.js';
@@ -67,6 +68,7 @@ interface Company {
 async function company(f: Fixture, annualSalary = '365000.00'): Promise<Company> {
   await seedPolicies({ tenantId: f.tenantId, entityId: f.entityId });
   await seedPayrollAccountMapping(f.entityId, f.tenantId, 'MX', f.userId);
+  await loadClassOneRiskPremium(f.tenantId, f.entityId); // MNE-001-927
   const scheduleId = uuidv4();
   await query(
     `INSERT INTO pay_schedules (id, tenant_id, entity_id, name, frequency, country_code, first_period_start, is_active)

@@ -132,6 +132,7 @@ describe('IMSS and INFONAVIT go by the contribution days of each month', () => {
     const out = await new MexicoImssEmployerCalculator().calculate({
       ...straddling,
       imss_old_age_band_edge: 'above_upper_edge', imss_minimum_wage_area: { zone: 'general', rule: 'general_zone', declared: true },
+      imss_risk_premiums: { registration: 'A1234567890', windows: [{ seq: 1, kind: 'class_mean', riskClass: 1, premiumPercent: '0.50000', from: '2020-01-01', to: '2030-02-28', source: 'synthetic' }] },
     });
     expect(out.taxable_wages_used).toBeCloseTo(CAPPED_DAYS, 6);
     expect(out.breakdown?.prestaciones_dinero).toBeCloseTo(CAPPED_DAYS * RATE, 6);

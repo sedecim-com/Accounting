@@ -1,5 +1,6 @@
 import type { EmploymentSubsidyRounding } from '../mx/employment-subsidy.js';
 import type { OldAgeBandEdge, OldAgeMinimumWageArea } from '../mx/old-age-band.js';
+import type { EmployerRiskPremiums } from '../mx/risk-premium.js';
 
 // ============================================================
 // TAX ENGINE INTERFACES
@@ -47,7 +48,7 @@ export interface TaxInput {
   // MX-specific
   sbc_daily?: number;                   // SBC (Salario Base de Cotizacion — contribution base salary), daily amount
   days_in_period?: number;
-  riesgo_puesto?: string;               // IMSS work risk class 01-05
+  riesgo_puesto?: string;               // IMSS work risk class 01-05 (the CFDI's RiesgoPuesto; no quota reads it)
   // How the employment subsidy is rounded: a policy of the entity, read by
   // the caller (`readEmploymentSubsidyRounding`), never chosen by the engine.
   employment_subsidy_rounding?: EmploymentSubsidyRounding;
@@ -57,6 +58,9 @@ export interface TaxInput {
   // Which minimum wage measures the «1.00 SM» band: the area of the employer
   // registration or the general zone, read by the caller (`readOldAgeMinimumWageArea`).
   imss_minimum_wage_area?: OldAgeMinimumWageArea;
+  // The work-risk premium of the employer registration, by window (MNE-001-927):
+  // read once per run by the caller (`readEmployerRiskPremiums`).
+  imss_risk_premiums?: EmployerRiskPremiums;
 
   // Employer experience rate overrides (SUTA etc.)
   experience_rate?: number;

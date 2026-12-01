@@ -3,6 +3,7 @@ import { v4 as uuidv4 } from 'uuid';
 import { query } from '../../src/database/connection.js';
 import { entityScope } from '../../src/database/scope.js';
 import { crearInquilino, type Fixture } from './helpers/tenant-fixture.js';
+import { loadClassOneRiskPremium } from './helpers/risk-premium.js';
 import { declarePayrollCfdiParties } from './helpers/payroll-cfdi-parties.js';
 import { seedPolicies } from '../../src/services/policy/policy-service.js';
 import { calculatePayRun, createPayRun } from '../../src/services/payroll/common/pay-run-service.js';
@@ -51,6 +52,7 @@ describe('the payroll CFDI of a paycheck read from Postgres', () => {
 
   beforeAll(async () => {
     f = await crearInquilino('MNE-001-735 · payroll CFDI dates');
+    await loadClassOneRiskPremium(f.tenantId, f.entityId); // MNE-001-927
     const scope = entityScope(f.tenantId, f.entityId);
     await seedPolicies({ tenantId: f.tenantId, entityId: f.entityId });
     const scheduleId = uuidv4();

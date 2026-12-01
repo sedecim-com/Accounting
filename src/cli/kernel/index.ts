@@ -40,6 +40,7 @@ export {
   withContext,
   withOutput,
   withSelection,
+  withLimit,
   withTime,
   withStrict,
   withForce,

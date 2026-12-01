@@ -4,6 +4,7 @@ import Decimal from 'decimal.js';
 import { v4 as uuidv4 } from 'uuid';
 import { query } from '../../src/database/connection.js';
 import { crearInquilino, type Fixture } from './helpers/tenant-fixture.js';
+import { loadClassOneRiskPremium } from './helpers/risk-premium.js';
 import { seedPolicies } from '../../src/services/policy/policy-service.js';
 import { calculatePaycheck } from '../../src/services/payroll/common/paycheck-service.js';
 import { setEntityMinimumWageZone } from '../../src/services/payroll/mx/minimum-wage-zone.js';
@@ -110,6 +111,7 @@ describe('the overtime of a worker who earns the minimum wage of their zone is e
 
   beforeAll(async () => {
     f = await crearInquilino('MNE-001-633 · minimum-wage overtime');
+    await loadClassOneRiskPremium(f.tenantId, f.entityId); // MNE-001-927
     await seedPolicies({ tenantId: f.tenantId, entityId: f.entityId });
     scheduleId = uuidv4();
     await query(
@@ -161,6 +163,9 @@ describe('the overtime of a worker who earns the minimum wage of their zone is e
     // trips (BEGIN, the tenant, the read, COMMIT). The other adds none.
     // MNE-001-924 adds one to the minimum-wage worker: the row of `paycheck_taxes`
     // with the IMSS quota the employer pays for them (LSS art. 36).
-    expect({ rich, poor }).toEqual({ rich: 95, poor: 108 });
+    // MNE-001-927 adds four round trips to each: the work-risk premium of the
+    // registration, one statement through `query`; a run reads it once for all
+    // its paychecks, these paychecks are calculated one by one.
+    expect({ rich, poor }).toEqual({ rich: 99, poor: 112 });
   });
 });

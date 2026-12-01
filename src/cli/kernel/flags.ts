@@ -674,6 +674,12 @@ export function withSelection(cmd: Command): Command {
   return cmd;
 }
 
+/** Only `-n, --limit` of the selection: for a short list with no status to filter and no paging. */
+export function withLimit(cmd: Command): Command {
+  optionByKey(cmd, '-n, --limit <n>', 'cli.flag.limit', { parser: parsePositiveInt('--limit') });
+  return cmd;
+}
+
 /**
  * Which dates the filters mean. `--date-basis` exists because document
  * date, posting date and value date are three different things, and one

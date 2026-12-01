@@ -7,6 +7,7 @@ import { v4 as uuidv4 } from 'uuid';
 import { query } from '../../src/database/connection.js';
 import { entityScope } from '../../src/database/scope.js';
 import { crearInquilino, type Fixture } from './helpers/tenant-fixture.js';
+import { loadClassOneRiskPremium } from './helpers/risk-premium.js';
 import { seedPolicies } from '../../src/services/policy/policy-service.js';
 import { calculatePaycheck } from '../../src/services/payroll/common/paycheck-service.js';
 import { setEmployeePostalCode } from '../../src/services/payroll/common/employee-service.js';
@@ -103,11 +104,14 @@ describe('MNE-001-278 · the payroll CFDI reads its parties from the entity and 
        VALUES ($1, $2, $3, 'regular', 'calculating', 2026, $4)`,
       [runId, f.tenantId, periodId, f.userId]
     );
+    await loadClassOneRiskPremium(f.tenantId, f.entityId);
     paycheckId = (await calculatePaycheck({
       tenant_id: f.tenantId, pay_run_id: runId, employee_id: employeeId,
       earnings: [{ earning_type: 'salary', amount: 6000, cfdi_clave_sat: '001' }],
     })).paycheck_id;
     await query(`UPDATE pay_runs SET status = 'approved' WHERE id = $1 AND tenant_id = $2`, [runId, f.tenantId]);
+    // The paycheck needed the registration's work-risk premium (MNE-001-927); the stamp starts without the registration.
+    await query(`UPDATE legal_entities SET imss_registro_patronal = NULL WHERE id = $1 AND tenant_id = $2`, [f.entityId, f.tenantId]);
     pac.mockResolvedValue({
       uuid: uuidv4(), xml_timbrado: '', cadena_original: '', fecha_timbrado: new Date(),
       no_certificado_sat: '0000', sello_sat: '', provider_used: 'prueba', simulado: true,

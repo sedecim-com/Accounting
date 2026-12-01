@@ -2,6 +2,7 @@ import { describe, it, expect, beforeAll } from 'vitest';
 import { v4 as uuidv4 } from 'uuid';
 import { query } from '../../src/database/connection.js';
 import { crearInquilino, type Fixture } from './helpers/tenant-fixture.js';
+import { loadClassOneRiskPremium } from './helpers/risk-premium.js';
 import { seedPolicies, resolvePolicy } from '../../src/services/policy/policy-service.js';
 import { calculatePaycheck } from '../../src/services/payroll/common/paycheck-service.js';
 
@@ -65,6 +66,7 @@ describe('la nómina mexicana escribe su desglose y entrega el subsidio', () => 
 
   beforeAll(async () => {
     f = await crearInquilino('F08a · subsidio entregado y desglose');
+    await loadClassOneRiskPremium(f.tenantId, f.entityId); // MNE-001-927
     await seedPolicies({ tenantId: f.tenantId, entityId: f.entityId });
 
     const scheduleId = uuidv4();
@@ -238,6 +240,7 @@ describe('la nómina mexicana escribe su desglose y entrega el subsidio', () => 
 
   it('un recibo de otro inquilino no se calcula: la frontera va en el SQL', async () => {
     const ajeno = await crearInquilino('F08a · inquilino ajeno');
+    await loadClassOneRiskPremium(ajeno.tenantId, ajeno.entityId); // MNE-001-927
     await expect(
       calculatePaycheck({
         tenant_id: ajeno.tenantId, pay_run_id: payRunId,

@@ -837,6 +837,40 @@ export const EN = {
   'error.VALIDATION_ERROR.employee.postal_code_invalid':
     'The postal code "{value}" is not 5 digits. Nothing was written.',
   // ---- end of MNE-001-278 ----
+  // ---- MNE-001-927 · the work-risk premium of the employer registration (issue #1076) ----
+  // The pay run's refusals when a contribution day has no premium of the registration, and the refusals of
+  // `entity risk-premium add`. `entity` is the entity's tax id, which the entity commands take; commands,
+  // flags and the kind values are literals. The missing registration is MNE-001-278's item, so the run and
+  // the payroll CFDI name it alike.
+  'error.VALIDATION_ERROR.payroll.risk_premium_missing':
+    'Pay run {run} was not calculated: no work-risk premium of IMSS employer registration {registration} of {entity} on {date} ' +
+    'is recorded, and no class mean is charged in its place (LSS arts. 72 to 74). Load the premium in force that day with ' +
+    '`mnemosine entity risk-premium add {entity} --kind <kind> --since <date> --premium <percent> --source <document>`. ' +
+    'No paycheck was written.',
+  'error.VALIDATION_ERROR.payroll.risk_premium_registration_missing':
+    'The work-risk premium of {entity} hangs on its IMSS employer registration, which is not recorded. Missing: {missing}. ' +
+    'Nothing was written.',
+  'error.VALIDATION_ERROR.payroll.risk_premium.kind_invalid':
+    'The kind "{value}" is not one of {kinds}. Nothing was written.',
+  'error.VALIDATION_ERROR.payroll.risk_premium.source_missing':
+    'The premium needs --source: the document it comes from (the annual determination filed, or the IMSS resolution ' +
+    'and its folio). Nothing was written.',
+  'error.VALIDATION_ERROR.payroll.risk_premium.date_invalid':
+    'The date "{value}" is not a calendar date YYYY-MM-DD. Nothing was written.',
+  'error.VALIDATION_ERROR.payroll.risk_premium.premium_or_class':
+    'A class mean takes --class (I to V) and no --premium: its premium is the table of LSS art. 73. A determination or ' +
+    'a rectification takes --premium and no --class. The kind given is {kind}. Nothing was written.',
+  'error.VALIDATION_ERROR.payroll.risk_premium.class_mean_window':
+    'A class mean needs --until, the last day of a February on or after {from} (given: {to}): it lasts until the premium of ' +
+    'the first full calendar year applies (RACERF art. 32 fr. IV), or a year for a firm that keeps it (LSS art. 72). ' +
+    'Nothing was written.',
+  'error.VALIDATION_ERROR.payroll.risk_premium.premium_invalid':
+    'The premium "{value}" is not a per cent between 0.5 and 15 with at most five decimals (LSS art. 74), such as 1.50000. ' +
+    'Nothing was written.',
+  'error.VALIDATION_ERROR.payroll.risk_premium.yearly_window':
+    'A {kind} premium is in force from a 1 March to the last day of the next February (RACERF art. 32 fr. III and VI): ' +
+    '{from} is not a 1 March, or --until is not that last day. Nothing was written.',
+  // ---- end of MNE-001-927 ----
 
   // ---- MNE-001-726 · I9 by folder, part 3: the refusals of src/services/sat/diot (issue #151) ----
   // `error.<CODE>[.<case>]`, codes unchanged. The Spanish twin is the text each site
@@ -8259,6 +8293,35 @@ export const EN = {
   'payroll.employee.edit.postal_code_missing': 'Missing --postal-code: it is the one datum this command sets.',
   'platform.entity.edit.imss_registration_updated': '{name} IMSS employer registration: {registration}',
   // ---- end of MNE-001-278 ----
+  // ---- MNE-001-927 · entity risk-premium add | list (issue #1076) ----
+  'help.entity.risk_premium.description': "The work-risk premium of the entity's IMSS employer registration, with its window",
+  'help.entity.risk_premium.argument.id_or_name': 'entity id, tax id, or a fragment of the name',
+  'help.entity.risk_premium.add.description':
+    'Load one work-risk premium of the registration: each contribution day of its window pays it',
+  'help.entity.risk_premium.add.option.kind': 'what the premium is: {kinds}',
+  'help.entity.risk_premium.add.option.since': 'first day in force (YYYY-MM-DD); a 1 March for a determination or a rectification',
+  'help.entity.risk_premium.add.option.premium': 'the premium in per cent, up to five decimals (1.50000); not for a class mean',
+  'help.entity.risk_premium.add.option.class': 'the class of a class mean, I to V; its premium is the table of LSS art. 73',
+  'help.entity.risk_premium.add.option.until': 'last day in force, a last day of February; required for a class mean',
+  'help.entity.risk_premium.add.option.source':
+    'the document it comes from: the determination filed, or the IMSS resolution and its folio',
+  'help.entity.risk_premium.add.option.reason': 'justification recorded in the audit trail',
+  'help.entity.risk_premium.add.option.json': 'JSON output',
+  'help.entity.risk_premium.add.footer':
+    'Examples:\n' +
+    '  The premium of the annual determination filed in February 2026, in force March 2026 to February 2027:\n' +
+    '    mnemosine entity risk-premium add EKU9003173C9 --kind annual_determination --premium 1.50000 --since 2026-03-01 --source "Annual determination, February 2026"\n' +
+    '  The class mean of a new registration, until the February after its first full calendar year:\n' +
+    '    mnemosine entity risk-premium add EKU9003173C9 --kind class_mean --class II --since 2026-11-10 --until 2028-02-29 --source "Employer registration notice"',
+  'help.entity.risk_premium.list.description':
+    "List the work-risk premiums loaded for the entity's registration, newest window first",
+  'help.entity.risk_premium.list.footer':
+    'Examples:\n' +
+    '  The premiums of the company and the window of each, as JSON:\n' +
+    '    mnemosine entity risk-premium list EKU9003173C9 --json',
+  'platform.entity.risk_premium.added': '{name}: work-risk premium {premium} % of registration {registration} ({kind}), in force {from} to {to}',
+  'platform.entity.risk_premium.none': 'No work-risk premium is loaded for {name}.',
+  // ---- end of MNE-001-927 ----
   // ==== MNE-001-231 · help by key, bank account, statement and transaction (issue #314) ====
   //
   // Same format as `period`. The bank family is keyed by subcommand group in

@@ -3,6 +3,7 @@ import { v4 as uuidv4 } from 'uuid';
 import { Router } from 'express';
 import { getClient, query } from '../../src/database/connection.js';
 import { crearInquilino, type Fixture } from './helpers/tenant-fixture.js';
+import { loadClassOneRiskPremium } from './helpers/risk-premium.js';
 import { declarePayrollCfdiParties } from './helpers/payroll-cfdi-parties.js';
 import { levantar, pedir, sesionDe, type Servidor } from './helpers/servidor.js';
 import { seedPolicies } from '../../src/services/policy/policy-service.js';
@@ -110,6 +111,7 @@ describe('a paycheck with a stamped payroll CFDI is not stamped again', () => {
 
   beforeAll(async () => {
     f = await crearInquilino('MNE-001-736 · a paycheck is stamped once');
+    await loadClassOneRiskPremium(f.tenantId, f.entityId); // MNE-001-927
     await seedPolicies({ tenantId: f.tenantId, entityId: f.entityId });
     schedule = uuidv4();
     await query(

@@ -15,6 +15,7 @@ import {
   setEntityMinimumWageZone,
 } from '../services/payroll/mx/minimum-wage-zone.js';
 import { MINIMUM_WAGE_ZONES } from '../database/enums.js';
+import { registerEntityRiskPremium } from './entity-risk-premium-command.js';
 import type { Palette } from './palette.js';
 import {
   declareRisk,
@@ -391,6 +392,9 @@ export function registerEntityCommand(program: Command, deps: EntityCommandDeps)
       }
     })
   );
+
+  // ---- entity risk-premium add | list (MNE-001-927) -----------------
+  registerEntityRiskPremium(entity, { run, palette: deps.palette, home: deps.home });
 
   // ---- entity archive ----------------------------------------------
   const archive = describeCommand(entity.command('archive').alias('archivar'), 'help.entity.archive.description');
