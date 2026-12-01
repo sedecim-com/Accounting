@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import Decimal from 'decimal.js';
 import { atMinorUnit, finerThanMinorUnit } from '../../../src/services/fx/conversion.js';
-import { ivaToReclassify, ISSUED_RELEASE_DECIMALS } from '../../../src/services/accounting/iva-cash-basis.js';
+import { ivaToReclassify, RELEASE_DECIMALS } from '../../../src/services/accounting/iva-cash-basis.js';
 import { heldIepsShare } from '../../../src/services/accounting/ieps-cash-basis.js';
 import { shareBy, takeFromAdvance } from '../../../src/services/payments/customer-advance.js';
 
@@ -47,15 +47,15 @@ describe('the IVA a collection releases, in cents', () => {
   ];
 
   it('the issued side cuts at the peso\'s two decimals', () => {
-    expect(ISSUED_RELEASE_DECIMALS).toBe(2);
+    expect(RELEASE_DECIMALS).toBe(2);
   });
 
   it('160 × 386.67 / 1,160 = 53.3338 → 53.33; 160 × 773.34 / 1,160 = 106.6676 → 106.67; the parts are 53.33, 53.34, 53.33', () => {
-    expect(parts(ISSUED_RELEASE_DECIMALS)).toEqual(['53.3300', '53.3400', '53.3300']);
-    expect(sum(parts(ISSUED_RELEASE_DECIMALS))).toBe('160.0000');
+    expect(parts(RELEASE_DECIMALS)).toEqual(['53.3300', '53.3400', '53.3300']);
+    expect(sum(parts(RELEASE_DECIMALS))).toBe('160.0000');
   });
 
-  it('with no decimals given it is as before: the received side (part 2d) still releases 53.3338, 53.3338, 53.3324', () => {
+  it('with no decimals given it is as before, at four decimals: 53.3338, 53.3338, 53.3324', () => {
     expect(parts()).toEqual(['53.3338', '53.3338', '53.3324']);
   });
 

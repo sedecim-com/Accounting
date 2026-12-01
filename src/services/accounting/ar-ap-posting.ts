@@ -11,7 +11,7 @@ import {
   ivaReclassificationsFor,
   ivaRoleFor,
   ivaToReclassify,
-  ISSUED_RELEASE_DECIMALS,
+  RELEASE_DECIMALS,
   ivaStillParked,
   issuedVatStillParked,
   receivedReleaseAtSettlement,
@@ -1362,7 +1362,7 @@ export async function postReceiptApplicationEntry(
         documentTotal: app.totalAmount,
         priorApplied: app.priorApplied,
         appliedNow: new Decimal(app.amount).plus(app.withholdingIsr ?? '0').plus(app.withholdingIva ?? '0').toFixed(4),
-      }, ISSUED_RELEASE_DECIMALS);
+      }, RELEASE_DECIMALS);
       const parked = await ivaStillParked(client, 'issued', payment.entity_id, app.invoiceId);
       // MNE-001-862 part 2e: cents, and never more than the cents still parked.
       const liberable = atMinorUnit(Decimal.min(new Decimal(bruto), new Decimal(parked)), 'down');
@@ -1574,13 +1574,15 @@ export async function postVendorApplicationEntry(
         documentTotal: app.totalAmount,
         priorApplied: app.priorApplied,
         appliedNow: app.amount,
-      }));
-      const parked = await ivaStillParked(client, 'received', payment.entity_id, app.invoiceId);
+      }, RELEASE_DECIMALS));
+      // MNE-001-862 part 2d: cents, and never more than the cents parked; a
+      // fraction a bill parked before stays in 1135 for MNE-001-863.
+      const parked = atMinorUnit(await ivaStillParked(client, 'received', payment.entity_id, app.invoiceId), 'down');
       // A held cheque credits nothing here; the written-off share below still
       // leaves 1135, because it was never going to be paid.
       const liberable = payment.holdsIvaUntilCashed
         ? new Decimal(0)
-        : Decimal.min(new Decimal(bruto), new Decimal(parked));
+        : Decimal.min(new Decimal(bruto), parked);
 
       // ── EL IVA DEL SALDO CONDONADO ──────────────────────────────────
       //
@@ -1602,10 +1604,9 @@ export async function postVendorApplicationEntry(
       const condonadoAqui = new Decimal(app.writeOff ?? '0');
       let ivaCondonado = new Decimal(0);
       if (condonadoAqui.greaterThan(0) && new Decimal(app.totalAmount).greaterThan(0)) {
-        const proporcional = condonadoAqui
-          .times(app.taxAmount)
-          .dividedBy(app.totalAmount);
-        const restaAparcado = new Decimal(parked).minus(liberable);
+        // MNE-001-862 part 2d: half up to the cent, like the release it completes.
+        const proporcional = atMinorUnit(condonadoAqui.times(app.taxAmount).dividedBy(app.totalAmount));
+        const restaAparcado = parked.minus(liberable);
         ivaCondonado = Decimal.max(
           0,
           Decimal.min(proporcional, restaAparcado)

@@ -1,7 +1,7 @@
 import Decimal from 'decimal.js';
 import type pg from 'pg';
 import { withTransaction } from '../../database/connection.js';
-import { ivaToReclassify, reclassRoles, VAT_OVERCREDIT_CORRECTION_SOURCE } from './iva-cash-basis.js';
+import { ivaToReclassify, RELEASE_DECIMALS, reclassRoles, VAT_OVERCREDIT_CORRECTION_SOURCE } from './iva-cash-basis.js';
 import { createJournalEntry, attestEntryAsync } from './posting.js';
 import { reopenClosedPeriod, restorePeriodStatus } from './fiscal-calendar-service.js';
 import { JournalEntryType } from '../../types/index.js';
@@ -68,8 +68,8 @@ export interface Split {
 
 /**
  * What each live application should have released, as the payment computes it
- * (`ivaToReclassify`, cumulative targets in the order the rows were written)
- * but on the CFDI's VAT. A held cheque owes nothing yet, and its cash still
+ * (`ivaToReclassify`, cumulative targets in the order the rows were written,
+ * in cents since MNE-001-862 part 2d) but on the CFDI's VAT. A held cheque owes nothing yet, and its cash still
  * counts as prior, as `billsAppliedBy` counts it for the release that follows.
  */
 export function splitOvercredit(input: {
@@ -85,7 +85,7 @@ export function splitOvercredit(input: {
   const rows: SplitRow[] = [];
   for (const r of input.rows) {
     const step = { documentTotal: input.total, priorApplied: cum.toFixed(SCALE), appliedNow: r.applied };
-    const owed = r.held ? new Decimal(0) : new Decimal(ivaToReclassify({ ivaTotal: input.vat, ...step }));
+    const owed = r.held ? new Decimal(0) : new Decimal(ivaToReclassify({ ivaTotal: input.vat, ...step }, RELEASE_DECIMALS));
     cum = cum.plus(r.applied);
     if (r.stored === null) {
       rows.push({ should: owed.toFixed(SCALE), excess: null, capped: false });
@@ -93,7 +93,7 @@ export function splitOvercredit(input: {
     }
     const stored = new Decimal(r.stored);
     const excess = stored.minus(owed);
-    const oldProRata = input.oldVat && !r.held ? new Decimal(ivaToReclassify({ ivaTotal: input.oldVat, ...step })) : null;
+    const oldProRata = input.oldVat && !r.held ? new Decimal(ivaToReclassify({ ivaTotal: input.oldVat, ...step }, RELEASE_DECIMALS)) : null;
     released = released.plus(stored);
     should = should.plus(owed);
     rows.push({

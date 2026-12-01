@@ -485,9 +485,10 @@ describe('issuedVatStillParked reads what its collections and notes took through
 describe('discountVatShare: the discount\'s VAT, never creditable, capped by what is parked', () => {
   const bill = { taxAmount: '160.0000', totalAmount: '1160.0000' };
 
-  it('is the discount times the VAT over the total, at four decimals', () => {
+  it('is the discount times the VAT over the total, at the minor unit (MNE-001-862 part 2d)', () => {
     expect(discountVatShare({ ...bill, discount: '58.00', remainder: '8.0000', closes: true })).toBe('8.0000');
-    expect(discountVatShare({ ...bill, discount: '20.00', remainder: '160.0000', closes: false })).toBe('2.7586');
+    // 20 × 160 / 1,160 = 2.7586 → 2.76.
+    expect(discountVatShare({ ...bill, discount: '20.00', remainder: '160.0000', closes: false })).toBe('2.7600');
   });
 
   it('never takes more than the bill still has parked', () => {
@@ -496,12 +497,12 @@ describe('discountVatShare: the discount\'s VAT, never creditable, capped by wha
   });
 
   it('at closing it takes a rounding remainder of a cent or less, and only the share when more is parked', () => {
-    expect(discountVatShare({ ...bill, discount: '58.00', remainder: '8.0001', closes: true })).toBe('8.0001');
-    expect(discountVatShare({ ...bill, discount: '58.00', remainder: '7.9950', closes: true })).toBe('7.9950');
+    expect(discountVatShare({ ...bill, discount: '58.00', remainder: '8.01', closes: true })).toBe('8.0100');
+    expect(discountVatShare({ ...bill, discount: '58.00', remainder: '7.99', closes: true })).toBe('7.9900');
     // A held cheque's cash share is still parked: 160 is not a rounding gap.
     expect(discountVatShare({ ...bill, discount: '58.00', remainder: '160.0000', closes: true })).toBe('8.0000');
     // Without closing, a remainder close to the share is not swept either.
-    expect(discountVatShare({ ...bill, discount: '58.00', remainder: '8.0001', closes: false })).toBe('8.0000');
+    expect(discountVatShare({ ...bill, discount: '58.00', remainder: '8.01', closes: false })).toBe('8.0000');
   });
 
   it('in another currency the share is converted at the bill\'s rate', () => {

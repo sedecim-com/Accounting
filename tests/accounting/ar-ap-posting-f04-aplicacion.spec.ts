@@ -353,14 +353,14 @@ describe('el descuento por pronto pago extingue pasivo sin efectivo detrás', ()
 
     expect(lineaDe('acct:cxp').debit_amount).toBe('1000.0000');
     expect(lineaDe('acct:anticipo_proveedores').credit_amount).toBe('980.0000');
-    // MNE-001-597: 20 × 160 / 1160 = 2.7586 is VAT, never creditable; 5200
-    // takes only the cost part, 17.2414.
-    expect(lineaDe('acct:devolucion_compras').credit_amount).toBe('17.2414');
-    // 160 × 980 / 1160: sólo se acredita el IVA de lo que este evento paga.
-    expect(lineaDe('acct:iva_acreditable').debit_amount).toBe('135.1724');
-    expect(lineasDe('acct:iva_pendiente_acreditar').map((l) => l.credit_amount)).toEqual(['2.7586', '135.1724']);
-    expect(ivaPorGasto.get('bill-1')).toBe('135.1724');
-    expect(discountVatByBill.get('bill-1')).toBe('2.7586');
+    // MNE-001-597: 20 × 160 / 1160 = 2.7586 → 2.76 (MNE-001-862 part 2d) is
+    // VAT, never creditable; 5200 takes only the cost part, 17.24.
+    expect(lineaDe('acct:devolucion_compras').credit_amount).toBe('17.2400');
+    // 160 × 980 / 1160 = 135.1724 → 135.17: sólo se acredita el IVA de lo que este evento paga.
+    expect(lineaDe('acct:iva_acreditable').debit_amount).toBe('135.1700');
+    expect(lineasDe('acct:iva_pendiente_acreditar').map((l) => l.credit_amount)).toEqual(['2.7600', '135.1700']);
+    expect(ivaPorGasto.get('bill-1')).toBe('135.1700');
+    expect(discountVatByBill.get('bill-1')).toBe('2.7600');
     cuadra();
   });
 
@@ -503,18 +503,19 @@ describe('el pago corto cierra el gasto y no deja residuo en 1135', () => {
 
     expect(lineaDe('acct:cxp').debit_amount).toBe('1160.0000');
     expect(lineaDe('acct:anticipo_proveedores').credit_amount).toBe('1000.0000');
-    // Sólo la parte de COSTO: 160 condonados menos los 22.0690 de IVA que ya
-    // salieron por su cuenta. Abonarlos aquí también los contaría dos veces.
-    expect(lineaDe('acct:devolucion_compras').credit_amount).toBe('137.9310');
-    expect(lineaDe('acct:iva_acreditable').debit_amount).toBe('137.9310');
+    // Sólo la parte de COSTO: 160 condonados menos los 22.07 de IVA
+    // (160 × 160 / 1160 = 22.0690, al centavo) que ya salieron por su cuenta.
+    // Abonarlos aquí también los contaría dos veces.
+    expect(lineaDe('acct:devolucion_compras').credit_amount).toBe('137.9300');
+    expect(lineaDe('acct:iva_acreditable').debit_amount).toBe('137.9300');
     // 1135 queda en cero para este gasto: ni un peso varado.
     expect(lineasDe('acct:iva_pendiente_acreditar').map((l) => l.credit_amount)).toEqual([
-      '22.0690',
-      '137.9310',
+      '22.0700',
+      '137.9300',
     ]);
     expect(sumaDe('acct:iva_pendiente_acreditar', 'credit_amount')).toBe('160.0000');
-    expect(ivaNoAcreditablePorGasto.get('bill-1')).toBe('22.0690');
-    expect(ivaPorGasto.get('bill-1')).toBe('137.9310');
+    expect(ivaNoAcreditablePorGasto.get('bill-1')).toBe('22.0700');
+    expect(ivaPorGasto.get('bill-1')).toBe('137.9300');
     cuadra();
   });
 
@@ -529,7 +530,7 @@ describe('el pago corto cierra el gasto y no deja residuo en 1135', () => {
       'otros_ingresos'
     );
 
-    expect(lineaDe('acct:otros_ingresos').credit_amount).toBe('137.9310');
+    expect(lineaDe('acct:otros_ingresos').credit_amount).toBe('137.9300');
     // No hubo descuento: la cuenta de devoluciones no aparece por ningún lado.
     expect(lineasDe('acct:devolucion_compras')).toHaveLength(0);
     expect(lineaDe('acct:cxp').debit_amount).toBe('1160.0000');
@@ -551,20 +552,21 @@ describe('el pago corto cierra el gasto y no deja residuo en 1135', () => {
     // 900 aplicados + 20 de descuento + 240 condonados: el gasto queda saldado.
     expect(lineaDe('acct:cxp').debit_amount).toBe('1160.0000');
     expect(lineaDe('acct:anticipo_proveedores').credit_amount).toBe('900.0000');
-    // MNE-001-597: the discount's 2.7586 of VAT leaves 1135 too, so 1135 is
-    // emptied: 124.1379 + 33.1034 + 2.7586 = 159.9999, and the closing takes
-    // the 0.0001 of rounding left (2.7587).
-    expect(lineaDe('acct:devolucion_compras').credit_amount).toBe('17.2413');
-    expect(lineaDe('acct:otros_ingresos').credit_amount).toBe('206.8966');
-    expect(lineaDe('acct:iva_acreditable').debit_amount).toBe('124.1379');
+    // MNE-001-597: the discount's VAT leaves 1135 too, so 1135 is emptied.
+    // MNE-001-862 part 2d, in cents: 160 × 900 / 1160 = 124.1379 → 124.14,
+    // 240 × 160 / 1160 = 33.1034 → 33.10 and 20 × 160 / 1160 = 2.7586 → 2.76:
+    // 124.14 + 33.10 + 2.76 = 160.00, no rounding left.
+    expect(lineaDe('acct:devolucion_compras').credit_amount).toBe('17.2400');
+    expect(lineaDe('acct:otros_ingresos').credit_amount).toBe('206.9000');
+    expect(lineaDe('acct:iva_acreditable').debit_amount).toBe('124.1400');
     expect(sumaDe('acct:iva_pendiente_acreditar', 'credit_amount')).toBe('160.0000');
-    expect(ivaNoAcreditablePorGasto.get('bill-1')).toBe('33.1034');
+    expect(ivaNoAcreditablePorGasto.get('bill-1')).toBe('33.1000');
     cuadra();
   });
 
   it('de 1135 no puede salir más de lo que hay: el IVA condonado se topa con lo aparcado', async () => {
-    // El gasto aparcó 150, no 160: la liberación se lleva 137.9310 y sólo
-    // quedan 12.0690 para el condonado, menos que su parte proporcional.
+    // El gasto aparcó 150, no 160: la liberación se lleva 137.93 y sólo
+    // quedan 12.07 para el condonado, menos que su parte proporcional.
     state.parked = { 'bill-1': '150.0000' };
 
     const { ivaNoAcreditablePorGasto } = await postVendorApplicationEntry(
@@ -575,10 +577,10 @@ describe('el pago corto cierra el gasto y no deja residuo en 1135', () => {
       'devolucion_compras'
     );
 
-    expect(lineaDe('acct:iva_acreditable').debit_amount).toBe('137.9310');
-    expect(ivaNoAcreditablePorGasto.get('bill-1')).toBe('12.0690');
+    expect(lineaDe('acct:iva_acreditable').debit_amount).toBe('137.9300');
+    expect(ivaNoAcreditablePorGasto.get('bill-1')).toBe('12.0700');
     expect(sumaDe('acct:iva_pendiente_acreditar', 'credit_amount')).toBe('150.0000');
-    expect(lineaDe('acct:devolucion_compras').credit_amount).toBe('147.9310');
+    expect(lineaDe('acct:devolucion_compras').credit_amount).toBe('147.9300');
     expect(lineaDe('acct:cxp').debit_amount).toBe('1160.0000');
     expect(lineaDe('acct:anticipo_proveedores').credit_amount).toBe('1000.0000');
     cuadra();
