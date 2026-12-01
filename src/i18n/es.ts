@@ -104,7 +104,6 @@ export const ES: Record<keyof typeof EN, string> = {
     '{reference}: la política de segregación de funciones exige que quien aplica no sea quien lo preparó. Que otro usuario lo aplique, o ajusta la política segregacion_de_funciones en mnemosine pending.',
   'error.SOD_QUIEN_CREA_NO_POSTEA.post':
     '{entry}: la política de segregación de funciones exige que quien postea no sea quien creó el borrador. Que otro usuario corra entry post, o ajusta la política segregacion_de_funciones en mnemosine pending.',
-  'error.ENTITY_NOT_FOUND.posting': 'La entidad {entity} no existe o no es visible.',
   'error.TENANT_NO_RESUELTO.entry':
     'No se pudo determinar el inquilino de la entidad {entity}: el asiento no se escribe sin rastro de auditoría.',
   // part 2 (MNE-001-627); see en.ts
@@ -155,6 +154,10 @@ export const ES: Record<keyof typeof EN, string> = {
   'error.DOCUMENT_FINER_THAN_MINOR_UNIT':
     '{document} declara {amount}, más fino que la unidad mínima de {currency} ({decimals} decimales), en su impuesto o en su total. No se contabilizó nada: un documento se cobra o se paga a su unidad mínima, así que corrige sus importes y contabilízalo de nuevo.',
   // ---- end of MNE-001-862 ----
+  // ---- MNE-001-862 part 2g · the engine refuses a line finer than the minor unit of the functional currency, posting.ts (issue #1066) ----
+  'error.LINE_FINER_THAN_MINOR_UNIT':
+    'El renglón {line} de «{description}» declara {amount}, más fino que la unidad mínima de {currency} ({decimals} decimales). No se registró nada: el mayor lleva {currency} a su unidad mínima, así que quien preparó esta póliza debe declarar cada importe a esa unidad.',
+  // ---- end of MNE-001-862 part 2g ----
 
   // ---- MNE-001-864 · a hand entry keeps its foreign origin; see en.ts ----
   'error.VALIDATION_ERROR.entry_line_origin_incomplete':
