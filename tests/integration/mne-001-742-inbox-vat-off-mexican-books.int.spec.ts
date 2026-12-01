@@ -25,8 +25,9 @@ import { recordVendorPayment } from '../../src/services/payments/payment-service
 // ============================================================
 
 // MNE-001-325: an entity off Mexican books reads its capitalization line in
-// dollars (2,500 USD), so judging this peso bill takes the DOF's USD/MXN rate
-// of its day; without it the inbox asks. `exchange_rates` is global: set aside.
+// dollars (2,500 USD), so judging this peso bill takes a USD/MXN rate of its
+// day from the entity's source: a rate set by hand, the US default (part 2c);
+// without it the inbox asks. `exchange_rates` is global: set aside.
 apartarCatalogos('exchange_rates');
 
 const BILL = fs.readFileSync(path.join(__dirname, '..', 'fixtures', 'cfdi', 'factura-consultoria-2001.xml'), 'utf8');
@@ -114,7 +115,7 @@ beforeAll(async () => {
   born = await books('MNE-001-742 born off Mexican books', { pais: 'US', moneda: 'MXN' });
   await query(
     `INSERT INTO exchange_rates (id, from_currency, to_currency, rate, effective_date, source, rate_type, created_by)
-     VALUES ($1, 'USD', 'MXN', 17.5, '2026-08-20', 'dof', 'spot', $2) ON CONFLICT DO NOTHING`,
+     VALUES ($1, 'USD', 'MXN', 17.5, '2026-08-20', 'manual', 'spot', $2) ON CONFLICT DO NOTHING`,
     [uuidv4(), born.f.userId]
   );
   // NOTE: the fixture gives a US entity an EIN; a CFDI names its receiver by RFC, and the inbox refuses one

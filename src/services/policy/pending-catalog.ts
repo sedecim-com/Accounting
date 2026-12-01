@@ -270,6 +270,28 @@ export const POLICY_CATALOG: PolicySpec[] = [
     ifSkipped:
       'I use the book useful life. Your deduction may then differ from your booked expense, which is normal but means a reconciliation at year end.',
     priority: 25,
+    // MNE-001-325 part 2c: the same two answers, worded for a United States
+    // entity, whose tax method is MACRS (IRS Pub. 946, quoted in
+    // src/ai/docs/mnemosine.md). The values are persisted names and stay.
+    jurisdictions: {
+      US: {
+        question: 'Which depreciation drives the expense you post: the book useful life or the asset\'s tax method (MACRS)?',
+        impact:
+          'Governs `depreciation run`. With "vida_util_nif" the monthly expense follows the useful life and the book ' +
+          'method you set per asset. With "tasa_lisr" it follows the tax method stored on the asset: a MACRS asset runs ' +
+          'Table A-1 of IRS Pub. 946 by tax year, on its whole cost, with its class written. The values keep their ' +
+          'persisted names. Only ONE schedule is computed and posted: the other is not kept in parallel. An asset that ' +
+          'already posted rows never switches basis: if you change this answer, the run refuses that asset with the reason.',
+        defaultRationale:
+          'The financial statements show the useful life you estimate for each asset; MACRS (IRS Pub. 946) is the ' +
+          'schedule of the tax return, and the two differ. Booking the tax schedule keeps books and return together, a ' +
+          'legitimate simplification that has to be chosen, so the book life is the default.',
+        options: [
+          { value: 'vida_util_nif', label: 'Book: the useful life and book method you assigned to the asset' },
+          { value: 'tasa_lisr', label: 'Tax: the asset\'s tax method, MACRS by tax year with its class written (IRS Pub. 946)' },
+        ],
+      },
+    },
   },
   {
     // F06a · El primer y el último mes de cada activo. El motor no tenía
@@ -298,6 +320,27 @@ export const POLICY_CATALOG: PolicySpec[] = [
     ifSkipped:
       'I charge the whole month, which matches how the tax law counts and is the easier of the two to defend.',
     priority: 26,
+    // MNE-001-325 part 2c: a MACRS asset keeps its own half-year convention
+    // (IRS Pub. 946; MNE-001-989), so for a United States entity this key
+    // decides the book schedules only, and no LISR rule backs the default.
+    jurisdictions: {
+      US: {
+        impact:
+          'Governs the first and last amount of every asset on a book schedule. "mes_completo" charges the full month of ' +
+          'the in-service date; "proporcional_dias" charges only the days owned and pushes the remainder to the final ' +
+          'month. Over the life of the asset the total is identical. A MACRS asset ignores this key: the half-year ' +
+          'convention of IRS Pub. 946 is its own first-month rule.',
+        defaultRationale:
+          'No US rule I can cite sets the first month of a book schedule, and MACRS keeps its own half-year convention ' +
+          '(IRS Pub. 946), which this key does not change. The whole month can be reproduced from the in-service month ' +
+          'alone, without the exact purchase day, so it is the default.',
+        ifSkipped: 'I charge the whole month on book schedules; a MACRS asset keeps its half-year convention.',
+        options: [
+          { value: 'mes_completo', label: 'Whole month from the month it entered service (MACRS keeps its half-year convention)' },
+          { value: 'proporcional_dias', label: 'Pro rata by days owned in the first and last month (MACRS keeps its half-year convention)' },
+        ],
+      },
+    },
   },
   {
     // F06a · ¿La casilla del cierre bloquea? Precedente exacto en este mismo
@@ -2107,6 +2150,27 @@ export const POLICY_CATALOG: PolicySpec[] = [
     whatIDo: 'I convert with the rate of the chosen source for the operation date, and stop if it is missing.',
     ifSkipped: 'I use the DOF rate.',
     priority: 55,
+    // MNE-001-325 part 2c: the IRS names no single source (quoted in
+    // src/ai/docs/mnemosine.md), so until the firm picks one a United States
+    // entity converts only with the rates a person set by hand (ADR-0006).
+    jurisdictions: {
+      US: {
+        defaultValue: 'manual',
+        defaultRationale:
+          'The IRS names no single source: «Use the exchange rate prevailing when you receive, pay, or accrue the item. ' +
+          'If there is more than one exchange rate, use the one that most properly reflects your income.» Which source ' +
+          'is your criterion, so until you pick one I convert only with the rates a person set by hand, and stop when ' +
+          'the day has none.',
+        whyAsking:
+          'Several publishers print a different rate for the same day, and the IRS asks for the one that most properly ' +
+          'reflects your income. Which one your books use is your criterion, not something I can look up.',
+        ifSkipped: 'I use only the rates a person set by hand with `fx rate set --source manual`, and stop when the day has none.',
+        options: [
+          { value: 'manual', label: 'Rates a person sets by hand with `fx rate set`, from the bank or publisher you use' },
+          { value: 'fed', label: 'Federal Reserve (stored as fed), a government source the IRS lists; set with `fx rate set --source fed`' },
+        ],
+      },
+    },
   },
   {
     // MNE-001-083 · #305: the owner's decision of 2026-09-26 (MNE-001-006).

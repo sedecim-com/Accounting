@@ -1496,6 +1496,18 @@ export const EN = {
     'Book: the useful life you assigned to the asset (NIF C-6)',
   'policy.depreciation_basis.option.tasa_lisr':
     'Tax: the LISR rate stored on the asset, at most its class maximum, so books and deduction agree',
+  // ---- MNE-001-325 part 2c: the texts a United States entity reads for this key ----
+  'policy.depreciation_basis.us.question':
+    'Which depreciation drives the expense you post: the book useful life or the asset\'s tax method (MACRS)?',
+  'policy.depreciation_basis.us.impact':
+    'Governs `depreciation run`. With "vida_util_nif" the monthly expense follows the useful life and the book method you set per asset. With "tasa_lisr" it follows the tax method stored on the asset: a MACRS asset runs Table A-1 of IRS Pub. 946 by tax year, on its whole cost, with its class written. The values keep their persisted names. Only ONE schedule is computed and posted: the other is not kept in parallel. An asset that already posted rows never switches basis: if you change this answer, the run refuses that asset with the reason.',
+  'policy.depreciation_basis.us.rationale':
+    'The financial statements show the useful life you estimate for each asset; MACRS (IRS Pub. 946) is the schedule of the tax return, and the two differ. Booking the tax schedule keeps books and return together, a legitimate simplification that has to be chosen, so the book life is the default.',
+  'policy.depreciation_basis.us.option.vida_util_nif':
+    'Book: the useful life and book method you assigned to the asset',
+  'policy.depreciation_basis.us.option.tasa_lisr':
+    'Tax: the asset\'s tax method, MACRS by tax year with its class written (IRS Pub. 946)',
+  // ---- end of MNE-001-325 part 2c ----
 
   'policy.first_month_convention.question':
     'An asset bought mid-month: does it depreciate that whole month, or only the days it was owned?',
@@ -1513,6 +1525,18 @@ export const EN = {
     'Whole month from the month it entered service (LISR counts whole months)',
   'policy.first_month_convention.option.proporcional_dias':
     'Pro rata by days owned in the first and last month',
+  // ---- MNE-001-325 part 2c: the texts a United States entity reads for this key ----
+  'policy.first_month_convention.us.impact':
+    'Governs the first and last amount of every asset on a book schedule. "mes_completo" charges the full month of the in-service date; "proporcional_dias" charges only the days owned and pushes the remainder to the final month. Over the life of the asset the total is identical. A MACRS asset ignores this key: the half-year convention of IRS Pub. 946 is its own first-month rule.',
+  'policy.first_month_convention.us.rationale':
+    'No US rule I can cite sets the first month of a book schedule, and MACRS keeps its own half-year convention (IRS Pub. 946), which this key does not change. The whole month can be reproduced from the in-service month alone, without the exact purchase day, so it is the default.',
+  'policy.first_month_convention.us.if_skipped':
+    'I charge the whole month on book schedules; a MACRS asset keeps its half-year convention.',
+  'policy.first_month_convention.us.option.mes_completo':
+    'Whole month from the month it entered service (MACRS keeps its half-year convention)',
+  'policy.first_month_convention.us.option.proporcional_dias':
+    'Pro rata by days owned in the first and last month (MACRS keeps its half-year convention)',
+  // ---- end of MNE-001-325 part 2c ----
 
   'policy.depreciation_missing_at_close.question':
     'Closing a month with assets whose depreciation was never run: warn, or refuse?',
@@ -2625,6 +2649,18 @@ export const EN = {
     'Banxico FIX (the reference rate, published as banco_mexico)',
   'policy.exchange_rate_source.option.manual':
     'Rates I set by hand with `fx rate set`',
+  // ---- MNE-001-325 part 2c: the texts a United States entity reads for this key ----
+  'policy.exchange_rate_source.us.rationale':
+    'The IRS names no single source: «Use the exchange rate prevailing when you receive, pay, or accrue the item. If there is more than one exchange rate, use the one that most properly reflects your income.» Which source is your criterion, so until you pick one I convert only with the rates a person set by hand, and stop when the day has none.',
+  'policy.exchange_rate_source.us.why':
+    'Several publishers print a different rate for the same day, and the IRS asks for the one that most properly reflects your income. Which one your books use is your criterion, not something I can look up.',
+  'policy.exchange_rate_source.us.if_skipped':
+    'I use only the rates a person set by hand with `fx rate set --source manual`, and stop when the day has none.',
+  'policy.exchange_rate_source.us.option.manual':
+    'Rates a person sets by hand with `fx rate set`, from the bank or publisher you use',
+  'policy.exchange_rate_source.us.option.fed':
+    'Federal Reserve (stored as fed), a government source the IRS lists; set with `fx rate set --source fed`',
+  // ---- end of MNE-001-325 part 2c ----
 
   'policy.closing_exchange_rate_source.question':
     'At the close, which published rate revalues the open foreign-currency balances?',
@@ -6250,6 +6286,24 @@ export const EN = {
   'diot.finding.vat_partly_not_creditable':
     'Bill {billNumber}: {iva} of IVA paid this month is not creditable. Its entry split the meal by LISR art. 28 fr. XX and parked only the IVA of the deductible share (LIVA art. 5o. fr. I), so the month credits {credited} for it, as the ledger did; the rest went to the non-deductible expense. The boxes of non-creditable IVA of the DIOT are not filled yet (a pending task), so the file does not declare the {iva}.',
   // ==== end of MNE-001-908 ====
+  // ---- MNE-001-1054 · a split meal paid in parts before MNE-001-1031: census and correcting draft (issue #1075) ----
+  'ap.split_meal_correction.draft_pending':
+    'A correction of the VAT split meals credited twice already awaits review for this entity: draft {draft}. Approve or reject it in mnemosine review; a second one would correct the same payments twice. Nothing was written.',
+  'ap.split_meal_correction.nothing_left':
+    'Nothing is left to correct: the census names no split meal whose payments credited its VAT twice{hasPosted, select, yes { (the correction that stands: {entries})} other {}}{named, plural, =0 {} one {; # meal is named with the reason it is not corrected here} other {; # meals are named with the reason they are not corrected here}}. Nothing was written.',
+  'ap.split_meal_correction.over_corrected':
+    'The corrections that stand ({entries}) put back {corrected} into 1135 and the census finds {excess} credited twice: a payment was undone after them. Reverse them (entry reverse) and run this again. Nothing was written.',
+  'ap.split_meal_correction.month_unreadable':
+    'The month "{value}" is not a month: give it as YYYY-MM (--month). Nothing was written.',
+  'ap.split_meal_correction.month_before_excess':
+    'The correction cannot be dated in {month}: the payments it corrects credited VAT twice as late as {last}. Name {last} or a later month. Nothing was written.',
+  'ap.split_meal_correction.period_not_open':
+    'The correction would be dated {date}, and that day is not in an open period (period {period}, status {status}). Nothing was written: this never writes into a closed period and reopens none. Name another month, or open the period first.',
+  'ap.split_meal_correction.reason_required':
+    'A correction needs its reason: say why it is asked for (--reason). Nothing was written.',
+  'ap.split_meal_correction.entity_unknown':
+    'The entity does not exist in this tenant. Nothing was written.',
+  // ---- end of MNE-001-1054 ----
 
   // ---- MNE-001-894 · a received CFDI in a currency other than the entity's: held, or converted at the rate the firm chose (issue #1073) ----
   /** Every door that turns a received CFDI into a bill: `rate` is the CFDI's TipoCambio, `stated` is `no` when it carries none, `functional` the entity's currency. */
