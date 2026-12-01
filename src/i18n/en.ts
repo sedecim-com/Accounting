@@ -892,8 +892,17 @@ export const EN = {
     'curp {The CURP "{value}" is not a CURP of 18 characters} ' +
     'nss {The social security number "{value}" is not 11 digits} ' +
     'riesgo_puesto {The work risk class "{value}" is not 1 to 5 or 99} ' +
+    'sbc {The integrated daily wage "{value}" is not an amount above zero with up to four decimals (no thousands separator or currency sign)} ' +
     'other {The work state "{value}" is not a key of a Mexican state in the SAT\'s catalogue (JAL, CMX…)}}. Nothing was written.',
   // ---- end of MNE-001-928 ----
+  // ---- MNE-001-1029 · the payroll CFDI states SalarioDiarioIntegrado (issue #92) ----
+  // An item of `error.VALIDATION_ERROR.payroll.cfdi_parties_missing`, as MNE-001-928's: `state` is `missing` or
+  // `invalid`, and `value` is what is recorded. The command, the flag and the XML attribute are literals.
+  'payroll.cfdi.party.employee_sbc':
+    'the integrated daily wage of employee {employee} (SalarioDiarioIntegrado, the SBC the IMSS quotas are computed on, ' +
+    'which goes with the employer registration of a contract 01 to 08){state, select, invalid {, recorded as "{value}"} other {}}, ' +
+    'set with `mnemosine employee edit {employee} --sbc <amount>`',
+  // ---- end of MNE-001-1029 ----
   // ---- MNE-001-927 · the work-risk premium of the employer registration (issue #1076) ----
   // The pay run's refusals when a contribution day has no premium of the registration, and the refusals of
   // `entity risk-premium add`. `entity` is the entity's tax id, which the entity commands take; commands,
@@ -8511,7 +8520,8 @@ export const EN = {
     'Post the month benefit accrual -- aguinaldo, vacation and vacation premium, one adjusting entry, irreversible',
   'help.payroll.accrue.option.period': 'period to accrue: 2026-03, or any unambiguous part of its name',
   // ---- MNE-001-278 · the writers of the payroll CFDI's party data: employee edit and entity edit --imss-registration (issue #92) ----
-  'help.employee.edit.description': 'Correct what the payroll CFDI states of one employee: fiscal postal code, risk class, work state, RFC, CURP, NSS',
+  'help.employee.edit.description':
+    'Correct what the payroll CFDI states of one employee: fiscal postal code, risk class, work state, integrated daily wage, RFC, CURP, NSS',
   'help.employee.edit.argument.employee': 'employee number or id',
   'help.employee.edit.option.postal_code': 'postal code of the fiscal address, as on the tax status certificate (5 digits)',
   'help.employee.edit.option.reason': 'justification recorded in the audit trail',
@@ -8531,8 +8541,12 @@ export const EN = {
   'help.employee.edit.option.risk_class': 'work risk class, 1 to 5 (99 if it does not apply)',
   'help.employee.edit.option.work_state': "the SAT's key of the state where the employee works: JAL, CMX, NLE…",
   'payroll.employee.edit.nothing_to_set':
-    'Nothing to set: pass --postal-code, --risk-class, --work-state or --file (RFC, CURP, NSS).',
+    'Nothing to set: pass --postal-code, --risk-class, --work-state, --sbc or --file (RFC, CURP, NSS).',
   // ---- end of MNE-001-928 ----
+  // ---- MNE-001-1029 · employee edit --sbc (issue #92) ----
+  'help.employee.edit.option.sbc':
+    'integrated daily wage (SBC), such as 524.66: the base of the IMSS quotas and the SalarioDiarioIntegrado of the payroll CFDI',
+  // ---- end of MNE-001-1029 ----
   // ---- MNE-001-927 · entity risk-premium add | list (issue #1076) ----
   'help.entity.risk_premium.description': "The work-risk premium of the entity's IMSS employer registration, with its window",
   'help.entity.risk_premium.argument.id_or_name': 'entity id, tax id, or a fragment of the name',

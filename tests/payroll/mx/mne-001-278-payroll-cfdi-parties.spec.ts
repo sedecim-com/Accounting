@@ -37,7 +37,7 @@ const PARTIES = {
   entity_tax_id: 'EKU9003173C9', entity_name: 'ESCUELA KEMPER URGATE',
   entity_tax_regime: '601', entity_postal_code: '42501', entity_imss_registration: 'B5510768108',
   emp_first: 'INGRID', emp_last: 'XODAR JIMENEZ', emp_second_last: null,
-  emp_rfc: 'XOJI740919U48', emp_curp: 'XOJI740919MQTDMN01', emp_nss: '12345678901', emp_postal_code: '76028',
+  emp_rfc: 'XOJI740919U48', emp_curp: 'XOJI740919MQTDMN01', emp_nss: '12345678901', emp_sbc: '400.0000', emp_postal_code: '76028',
   emp_work_state: 'QUE',
 };
 
