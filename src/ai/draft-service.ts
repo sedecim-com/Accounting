@@ -786,7 +786,10 @@ async function approveDraftInternal(
     // against the XML runs inside and a mismatch rolls everything back.
     // ING-3 (#320): one the entity issued turns into its customer invoice the
     // same way, and the entry posts with `sourceType: 'invoice'`.
-    const invoice = origin?.document_type === 'invoice'
+    // MNE-001-1028: unless it is the sale of an asset linked to its CFDI; then
+    // no document is born, and the approval of the disposal closes the CFDI.
+    const disposedAssetId = assetOfDisposalDraft(draft);
+    const invoice = origin?.document_type === 'invoice' && !disposedAssetId
       ? await registerInvoiceFromApprovedDraft(client, {
           tenantId: ctx.tenantId,
           entityId: ctx.entityId,
@@ -797,7 +800,7 @@ async function approveDraftInternal(
           userId: reviewer.userId,
         })
       : null;
-    const bill = origin && !invoice
+    const bill = origin && !invoice && !disposedAssetId
       ? await registrarFacturaDeBorradorAprobado(client, {
           tenantId: ctx.tenantId,
           entityId: ctx.entityId,
@@ -848,11 +851,11 @@ async function approveDraftInternal(
     }
     // MNE-001-879: a disposal draft (read from the STORED payload, as the pay
     // run's) leaves its asset `disposed` in this same transaction.
-    const disposedAssetId = assetOfDisposalDraft(draft);
     if (disposedAssetId) {
       await closeDisposedAsset(client, {
         assetId: disposedAssetId, tenantId: ctx.tenantId, entityId: ctx.entityId, userId: reviewer.userId,
-        entryNumber: entry.entry_number, proposedDate: draft.payload.entry_date, sale: draft.payload.sale ?? null,
+        entryId: entry.id, entryNumber: entry.entry_number, preRegistrationId: origin?.pre_registration_id ?? null,
+        proposedDate: draft.payload.entry_date, sale: draft.payload.sale ?? null,
         approved: approvedPayload,
       });
     }

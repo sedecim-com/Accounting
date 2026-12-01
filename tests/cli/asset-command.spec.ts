@@ -261,7 +261,7 @@ describe('the flags the catalog names', () => {
   it('`dispose` joined the closed verb list on purpose (MNE-001-879): a draft for review, human-only', () => {
     expect(VERBS.dispose).toBe('dar-de-baja');
     expect(find('asset dispose').aliases()).toEqual(['dar-de-baja']);
-    expect(longs('asset dispose')).toEqual(expect.arrayContaining(['--date', '--reason', '--proceeds', '--proceeds-account', '--dry-run']));
+    expect(longs('asset dispose')).toEqual(expect.arrayContaining(['--date', '--reason', '--proceeds', '--proceeds-account', '--cfdi-uuid', '--dry-run']));
     expect(risks.get('asset dispose')).toMatchObject({ risk: 'escritura', agentAllowed: false });
     expect(risks.get('asset dispose')?.writes).toMatch(/^ai_drafts .*fixed_assets\.status → disposed only when a person approves it$/);
   });

@@ -142,6 +142,25 @@ export function lawFigure(law: LawFigures | undefined, name: LawFigureName): Law
 const quoted = (figure: LawFigure, text: string): string =>
   `${text} (${figure.key}, in force since ${figure.effectiveFrom}: ${figure.sourceUrl})`;
 
+/**
+ * MNE-001-1030 · The total the cash limit of LISR 27-III is measured against, which
+ * is in MXN (CFF art. 20: contributions are computed in national currency). A CFDI
+ * in MXN as it states it (and one in XXX, whose total Anexo 20 sets at zero); one in
+ * another currency at the rate its door converts it at (`totalInMxn`); null when no
+ * rate to MXN is known, and then the question is asked rather than skipped.
+ */
+function cashTotalInMxn(f: CfdiFacts): Decimal | null {
+  if (f.moneda === 'MXN' || f.moneda === 'XXX') return new Decimal(f.total);
+  return f.totalInMxn ? new Decimal(f.totalInMxn.amount) : null;
+}
+
+/** «1,500.00 USD = 27,750.00 MXN at 18.5 (received_cfdi_exchange_rate = document_rate)», or the CFDI's own total. */
+const cashAmountText = (f: CfdiFacts): string =>
+  f.totalInMxn
+    ? `${money(f.total, f.moneda)} = ${money(Number(f.totalInMxn.amount))} at ${f.totalInMxn.rate} ` +
+      `(received_cfdi_exchange_rate = ${f.totalInMxn.basis})`
+    : money(f.total, f.moneda);
+
 /** A received meal: by its product key or its description. */
 const isRestaurantMeal = (f: CfdiFacts): boolean =>
   f.direction === 'recibido' &&
@@ -306,7 +325,10 @@ export const DECISIONS: DecisionPoint[] = [
     question:
       'The payment was made in cash above the limit of LISR art. 27 fr. III. How should the expense be recorded?',
     context: (f, _t, law) =>
-      `${f.emisorNombre} · ${money(f.total, f.moneda)} · payment method 01 (cash)\n` +
+      `${f.emisorNombre} · ${cashAmountText(f)} · payment method 01 (cash)\n` +
+      (cashTotalInMxn(f) === null
+        ? `No exchange rate from ${f.moneda} to MXN is known for this CFDI, so its total cannot be measured against the limit in pesos. `
+        : '') +
       `The LISR does not allow deducting cash payments exceeding ` +
       `${quoted(lawFigure(law, 'cashLimit'), money(Number(lawFigure(law, 'cashLimit').value)))}. ` +
       `The VAT would not be creditable either.`,
@@ -315,10 +337,12 @@ export const DECISIONS: DecisionPoint[] = [
       { value: 'gasto', label: 'Deductible — the CFDI payment method is wrong and will be corrected', role: 'gasto' },
     ],
     topic: (f) => `efectivo_no_deducible:${f.emisorRfc}`,
-    applies: (f, _t, law) =>
-      f.direction === 'recibido' &&
-      f.pagadoEnEfectivo &&
-      new Decimal(f.total).greaterThan(lawFigure(law, 'cashLimit').value),
+    // MNE-001-1030: measured in MXN; a total with no rate to MXN is asked, never judged as if it were MXN.
+    applies: (f, _t, law) => {
+      if (f.direction !== 'recibido' || !f.pagadoEnEfectivo) return false;
+      const inMxn = cashTotalInMxn(f);
+      return inMxn === null || inMxn.greaterThan(lawFigure(law, 'cashLimit').value);
+    },
     basis: 'LISR art. 27 sec. III; LIVA art. 5 sec. I.',
   },
   {

@@ -163,6 +163,7 @@ interface DisposeOpts extends CommonOpts {
   reason: string;
   proceeds?: string;
   proceedsAccount?: string;
+  cfdiUuid?: string;
   dryRun?: boolean;
 }
 
@@ -625,11 +626,11 @@ export function registerAssetCommand(program: Command, deps: AssetCommandDeps): 
     })
   );
 
-  // ---- asset dispose (MNE-001-879, parts 1 and 3) ------------------------
+  // ---- asset dispose (MNE-001-879, parts 1 and 3; MNE-001-1028) ---------
   // Leaves a draft in `mnemosine review` that takes the asset off the books,
-  // with no proceeds or sold (`--proceeds` with `--proceeds-account`); the
-  // approval leaves it `disposed`. Posts nothing. Human-only, as the rest of
-  // the register.
+  // with no proceeds or sold (`--proceeds`, or `--cfdi-uuid` with its VAT, with
+  // `--proceeds-account`); the approval leaves it `disposed`. Posts nothing.
+  // Human-only, as the rest of the register.
   const dispose = describeCommand(asset.command('dispose').alias('dar-de-baja'), 'help.asset.dispose.description');
   argumentByKey(dispose, '<asset>', 'help.asset.edit.argument.asset');
   withContext(dispose);
@@ -638,6 +639,7 @@ export function registerAssetCommand(program: Command, deps: AssetCommandDeps): 
   optionByKey(dispose, '--reason <text>', 'cli.flag.reason', { mandatory: true });
   optionByKey(dispose, '--proceeds <amount>', 'help.asset.dispose.option.proceeds');
   optionByKey(dispose, '--proceeds-account <code>', 'help.asset.dispose.option.proceeds_account');
+  optionByKey(dispose, '--cfdi-uuid <uuid>', 'help.asset.dispose.option.cfdi_uuid');
   optionByKey(dispose, '--dry-run', 'cli.flag.dry_run');
   declareRisk(dispose, {
     risk: 'escritura',
@@ -652,29 +654,38 @@ export function registerAssetCommand(program: Command, deps: AssetCommandDeps): 
         throw usageError({ key: 'cli.error.missing_mandatory_option', params: { flags: '--reason <text>' } });
       }
       const date = exigirFecha('--date', opts.date);
-      if ((opts.proceeds === undefined) !== (opts.proceedsAccount === undefined)) {
-        const flags = opts.proceeds === undefined ? '--proceeds <amount>' : '--proceeds-account <code>';
+      // The account goes with a price: --proceeds, or the CFDI's (MNE-001-1028). Both at once is the service's refusal.
+      const priced = opts.proceeds !== undefined || opts.cfdiUuid !== undefined;
+      if (priced !== (opts.proceedsAccount !== undefined)) {
+        const flags = priced ? '--proceeds-account <code>' : '--proceeds <amount>';
         throw usageError({ key: 'cli.error.missing_mandatory_option', params: { flags } });
       }
-      const sale = opts.proceeds === undefined
-        ? {}
-        : { proceeds: exigirImporte('--proceeds', opts.proceeds), proceedsAccount: opts.proceedsAccount };
+      const sale = {
+        ...(opts.proceeds === undefined ? {} : { proceeds: exigirImporte('--proceeds', opts.proceeds) }),
+        ...(opts.cfdiUuid === undefined ? {} : { cfdi: opts.cfdiUuid }),
+        ...(opts.proceedsAccount === undefined ? {} : { proceedsAccount: opts.proceedsAccount }),
+      };
       const ctx = await entityForWrite(opts);
       const reviewer = await resolveReviewer(ctx.tenantId, opts.user);
       const act = (client?: PoolClient) => disposeAsset(ctx.entityId, reference, date, opts.reason, reviewer.userId, { client, ...sale });
       const r = dryRun ? await rehearse(act) : await act();
 
-      const { unposted, proceeds_account: account, ...shown } = r;
-      render([{ ...shown, proceeds_account: account ?? '', unposted: unposted.join(', ') }], { ...opts });
+      const { unposted, proceeds_account: account, vat_account: vatAccount, cfdi, ...shown } = r;
+      render([{ ...shown, proceeds_account: account ?? '', vat_account: vatAccount ?? '', cfdi: cfdi ?? '', unposted: unposted.join(', ') }], { ...opts });
       const err = process.stderr;
       const said = { ...shown, asset: r.asset_number, draft: r.draft_id };
       const result = new Decimal(r.gain_loss);
+      const sold = {
+        ...said, account: account ?? '', result: result.abs().toFixed(2),
+        kind: result.greaterThan(0) ? 'gain' : result.lessThan(0) ? 'loss' : 'even',
+      };
       err.write(`${account === null
         ? t('assets.asset.dispose.done', said)
-        : t('assets.asset.dispose.sold', {
-          ...said, account, result: result.abs().toFixed(2),
-          kind: result.greaterThan(0) ? 'gain' : result.lessThan(0) ? 'loss' : 'even',
-        })}\n`);
+        : cfdi === null
+          ? t('assets.asset.dispose.sold', sold)
+          : t('assets.asset.dispose.sold_cfdi', {
+            ...sold, cfdi, vat_account: vatAccount ?? '', total: new Decimal(r.proceeds).plus(r.vat).toFixed(2),
+          })}\n`);
       if (unposted.length > 0) {
         err.write(deps.palette.yellow(`  ⚠ ${t('assets.asset.dispose.unposted', { count: unposted.length, months: unposted.join(', ') })}\n`));
       }
@@ -732,6 +743,7 @@ export function registerAssetCommand(program: Command, deps: AssetCommandDeps): 
         err.write(deps.palette.yellow(`  ⚠ ${t('assets.asset.restore.owed', { count: r.owed.length, months: r.owed.join(', ') })}\n`));
       }
       if (new Decimal(r.proceeds).greaterThan(0)) err.write(`  ${t('assets.asset.restore.sale', { proceeds: r.proceeds })}\n`);
+      if (r.cfdi) err.write(`  ${t('assets.asset.restore.cfdi', { cfdi: r.cfdi })}\n`);
       if (dryRun) err.write(deps.palette.dim(`${t('dry_run_rolled_back')}\n`));
       if (opts.idempotencyKey) err.write(deps.palette.dim(`  ${t('assets.asset.restore.key_unneeded')}\n`));
       return ExitCode.OK;

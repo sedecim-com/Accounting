@@ -1160,14 +1160,16 @@ export const EN = {
     'Take an asset off the books, scrapped, donated, lost or sold: leaves a draft in mnemosine review that cancels its cost and accumulated depreciation and books the result, a loss with no proceeds, a gain or a loss on a sale',
   'help.asset.dispose.option.date': 'the day the asset left (YYYY-MM-DD): not after today, not before it was acquired; the draft is dated that day',
   'help.asset.dispose.footer':
-    'Nothing is posted: the draft waits in mnemosine review, and when a person approves it the asset is disposed of and the monthly run stops taking it. Which months are depreciated first is the panel key asset_disposal_month_depreciation. `asset retire` only takes an asset out of use and keeps it on the books; a retired asset can still be disposed of here; an approved disposal is undone with `asset restore`, a sale included. A sale charges its proceeds, without VAT, to the account given, and books what they exceed or fall short of the book value as a gain (utilidad_venta_activo) or a loss (perdida_baja_activo). The VAT of the sale, its CFDI and its fiscal gain are not in this entry: record them on their own.\n' +
+    'Nothing is posted: the draft waits in mnemosine review, and when a person approves it the asset is disposed of and the monthly run stops taking it. Which months are depreciated first is the panel key asset_disposal_month_depreciation. `asset retire` only takes an asset out of use and keeps it on the books; a retired asset can still be disposed of here; an approved disposal is undone with `asset restore`, a sale included. A sale charges its proceeds, without VAT, to the account given, and books what they exceed or fall short of the book value as a gain (utilidad_venta_activo) or a loss (perdida_baja_activo). With --cfdi-uuid the price and the VAT come from the CFDI the entity issued for the sale: the draft charges the total received, credits the VAT to iva_trasladado and takes the CFDI, so cfdi post will not book it as a second sale. With --proceeds the VAT is not in the entry. The fiscal gain is in neither.\n' +
     '\nExamples:\n' +
     '  A van written off after an accident; see the draft first, writing nothing:\n' +
     '    mnemosine asset dispose AF-2026-00007 --date 2026-07-20 --reason "Total loss in an accident; no insurance" --dry-run\n' +
     '  Then leave it for review:\n' +
     '    mnemosine asset dispose AF-2026-00007 --date 2026-07-20 --reason "Total loss in an accident; no insurance"\n' +
     '  A van sold for 400,000.00 before VAT, paid into the bank account 1111:\n' +
-    '    mnemosine asset dispose AF-2026-00007 --date 2026-07-20 --proceeds 400000.00 --proceeds-account 1111 --reason "Sold to a dealer"',
+    '    mnemosine asset dispose AF-2026-00007 --date 2026-07-20 --proceeds 400000.00 --proceeds-account 1111 --reason "Sold to a dealer"\n' +
+    '  The same sale with the CFDI the entity issued for it, which brings its VAT:\n' +
+    '    mnemosine asset dispose AF-2026-00007 --date 2026-07-20 --cfdi-uuid <uuid> --proceeds-account 1111 --reason "Sold to a dealer"',
   'policy.asset_disposal_month_depreciation.question': 'An asset is disposed of during a month: is that month depreciated first?',
   'policy.asset_disposal_month_depreciation.impact':
     'Governs `asset dispose`; asset-dispose.ts reads it once for each disposal. The draft cancels the cost and the accumulated depreciation of the live rows, and books the rest, less any proceeds of a sale, as a loss or a gain. With "through_previous_month" the asset is depreciated through the month before the disposal: a month already posted on or after the disposal month is refused, naming its entry. With "through_disposal_month" the month of the disposal must be posted first (depreciation post), and the loss is one month of depreciation lower.',
@@ -1244,6 +1246,32 @@ export const EN = {
   'help.asset.create.option.macrs_class':
     'MACRS recovery class, required when either method is macrs: {classes} (IRS Pub. 946, Table A-1)',
   // ---- end of MNE-001-989 ----
+  // ---- MNE-001-1028, part 1 · asset dispose --cfdi-uuid: the sale of an asset takes its price and VAT from its CFDI, once (issue #1069) ----
+  'error.VALIDATION_ERROR.asset.dispose_cfdi_with_proceeds':
+    'The sale of {asset} takes its price from CFDI {cfdi}: give --cfdi-uuid or --proceeds, not both. Nothing was written.',
+  'error.VALIDATION_ERROR.asset.dispose_cfdi_not_issued':
+    'CFDI {cfdi} is not a sale invoice (Ingreso) issued by this entity, so it cannot be the sale of {asset}. Nothing was written.',
+  /** `draft` is the pending draft that already takes the CFDI, or none. */
+  'error.VALIDATION_ERROR.asset.dispose_cfdi_not_open':
+    'CFDI {cfdi} cannot be the sale of {asset}: {draft, select, none {its pre-registration is {status}, already posted as a customer invoice or as the sale of an asset} other {draft {draft} already takes it; approve or reject it with: mnemosine review}}. Nothing was written.',
+  /** `reason` is ppd, currency or taxes; `detail` is the MetodoPago, the currency of the CFDI or its total. */
+  'error.VALIDATION_ERROR.asset.dispose_cfdi_unsupported':
+    'CFDI {cfdi} cannot be the sale of {asset} yet: {reason, select, ppd {it is {detail}, and its VAT is owed only when it is collected (LIVA art. 1o.-B); a disposal has no invoice whose collection would release it} currency {it is in {detail}, not in the currency of the books, and a sale is not converted here} other {its total, {detail}, is not its price plus its VAT: it carries withholdings, IEPS or local taxes, which this entry does not book}}. Nothing was written.',
+  'error.VALIDATION_ERROR.asset.dispose_no_vat_account':
+    'No account is mapped to the role {role}, where the VAT of the sale of {asset} would go. Seed it with mnemosine account role seed. Nothing was written.',
+  'error.VALIDATION_ERROR.asset.dispose_vat_changed':
+    'The approved lines of the sale of {asset} do not credit the VAT of its CFDI, {vat}, to {account}: a correction may move the gain or the loss, not the VAT the CFDI transferred. Approve it as proposed, or reject it and run asset dispose again. Nothing was posted.',
+  /** As assets.asset.dispose.sold, with its CFDI: `total` is what was received, VAT included; `proceeds` the price. */
+  'assets.asset.dispose.sold_cfdi':
+    'The sale of {asset} with CFDI {cfdi} waits in mnemosine review (draft {draft}): it cancels {cost} of cost and {accumulated} of accumulated depreciation, depreciated through {through}, charges the {total} received to {account}, credits its {vat} of VAT to {vat_account}, {kind, select, gain {and books {result} of gain} loss {and books {result} of loss} other {with neither gain nor loss}} on the price of {proceeds}. The CFDI is linked to the draft, so cfdi post will not book it as a second sale. Nothing is posted, and the asset keeps depreciating, until a person approves it.',
+  'assets.asset.restore.cfdi':
+    'Its CFDI {cfdi} is open again: link it to the next disposal with asset dispose --cfdi-uuid.',
+  'help.asset.dispose.option.cfdi_uuid':
+    'a sale with its CFDI: the UUID of the sale invoice this entity issued, whose price and VAT the draft takes; goes with --proceeds-account, instead of --proceeds',
+  /** `src/cli/mnemosine.ts` renderDraft: a disposal draft linked to the CFDI of its sale. */
+  'review.draft.asset_sale_cfdi':
+    'Approving creates no customer invoice: issued CFDI {uuid} is the sale of an asset, and closes as this sale · customer {customer} ({rfc}) · method {method} · total {total}',
+  // ---- end of MNE-001-1028, part 1 ----
 
   // ---- MNE-001-417 · the hand door of an issued CFDI, postIssuedCfdiByHand (issue #620) ----
   /** `ValidationError`: a CFDI the hand door does not post to receivables, by `reason`. `applies_advance` is the receivables core's, at both doors (MNE-001-895). */
