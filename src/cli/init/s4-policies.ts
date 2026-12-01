@@ -121,6 +121,7 @@ export class PoliciesSection implements SetupSection {
           tenantId: entity.tenantId,
           currency: entity.currency,
           text: previewText(),
+          jurisdiction: row.asked_jurisdiction,
         }),
       }))
     );

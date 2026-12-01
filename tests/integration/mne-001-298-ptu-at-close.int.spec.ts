@@ -6,6 +6,8 @@ import { registerPtuCommand } from '../../src/cli/ptu-command.js';
 import { createJournalEntry } from '../../src/services/accounting/posting.js';
 import { seedPolicies } from '../../src/services/policy/policy-service.js';
 import { JournalEntryType } from '../../src/types/index.js';
+import { LegalParameterUnavailableError, legalParameterAt } from '../../src/services/jurisdiction/legal-parameters.js';
+import { apartarCatalogos } from './helpers/catalogos-globales.js';
 import { crearEntidadHermana, crearInquilino, type Fixture } from './helpers/tenant-fixture.js';
 
 // ============================================================
@@ -16,15 +18,19 @@ import { crearEntidadHermana, crearInquilino, type Fixture } from './helpers/ten
 // the true-up is 14,600.00, after 120,000.00 it reverses 9,400.00. The draft
 // sits in period 13 against 6117 / 2205 with the three figures and their
 // source in `calculation_metadata`; nothing is posted. The entity and the
-// figures are invented, and so is the `ptu.rate` row: the real one is seeded
-// only once the Comisión Nacional resolution's date is verified, so this spec
-// adds a synthetic row and removes it at the end.
+// figures are invented. The `ptu.rate` row is not: it is the one migration 353
+// loads (MNE-001-854), 10 % since 2009-02-04 by the Fifth Comisión Nacional
+// resolution, kept by the Sixth (DOF 18-09-2020). The last case deletes it to
+// see the refusal, and `apartarCatalogos` gives the table back as it was.
 // ============================================================
+
+apartarCatalogos('legal_parameters');
 
 let f: Fixture;
 const same = (x: string): string => x;
 const plain = { dim: same, bold: same, cyan: same, red: same, green: same, yellow: same };
-const SYNTHETIC_RATE_FROM = '2026-01-01';
+const RATE_FROM = '2009-02-04';
+const SIXTH_RESOLUTION = 'https://dof.gob.mx/nota_detalle.php?codigo=5600763&fecha=18/09/2020';
 
 interface CliResult { exitCode?: number; out: string; err: string }
 
@@ -100,8 +106,25 @@ beforeAll(async () => {
 }, 180_000);
 
 afterAll(async () => {
-  await query(`DELETE FROM legal_parameters WHERE jurisdiction = 'MX' AND key = 'ptu.rate' AND effective_from = $1`, [SYNTHETIC_RATE_FROM]);
   await closeDatabase();
+});
+
+describe('the ptu.rate row of a migrated base (MNE-001-854)', () => {
+  it('holds 0.1000 from 2009-02-04, with the Sixth resolution as its source', async () => {
+    const rows = (await query<{ effective_from: string; value: string; unit: string; source_url: string; source_note: string }>(
+      `SELECT to_char(effective_from, 'YYYY-MM-DD') AS effective_from, value, unit, source_url, source_note
+         FROM legal_parameters WHERE jurisdiction = 'MX' AND key = 'ptu.rate'`)).rows;
+    expect(rows.map((r) => [r.effective_from, r.value, r.unit, r.source_url])).toEqual(
+      [[RATE_FROM, '0.1000', 'rate', SIXTH_RESOLUTION]]);
+    expect(rows[0].source_note).toContain('codigo=5079190&fecha=03/02/2009');
+  });
+
+  it('is not in force the day before the Fifth resolution took effect, and is on that day', async () => {
+    const before = await legalParameterAt('MX', 'ptu.rate', '2009-02-03').catch((e: unknown) => e);
+    expect(before).toBeInstanceOf(LegalParameterUnavailableError);
+    expect((before as LegalParameterUnavailableError).gap).toBe('not_yet_in_force');
+    expect(await legalParameterAt('MX', 'ptu.rate', RATE_FROM)).toMatchObject({ value: '0.1000', effectiveFrom: RATE_FROM });
+  });
 });
 
 describe('ptu close', () => {
@@ -110,20 +133,12 @@ describe('ptu close', () => {
     expect(f.roles.ptu_gasto).toBe(f.cuentas['6117']);
   });
 
-  it('refuses without period 13 and without the rate row, and writes nothing', async () => {
+  it('refuses without period 13, and writes nothing', async () => {
     const noPeriod = await cli(close(), f);
     expect(noPeriod.exitCode).toBe(4);
     expect(noPeriod.err).toContain('year-end adjustment period (13)');
-    await withPeriod13(f);
-    const noRate = await cli(close(), f);
-    expect(noRate.exitCode).toBe(4);
-    expect(noRate.err).toContain('The PTU percentage (ptu.rate) is not in force on 2026-12-31');
     expect(await ptuEntries(f)).toEqual([]);
-    await query(
-      `INSERT INTO legal_parameters (jurisdiction, key, effective_from, value, unit, source_url, source_note)
-       VALUES ('MX', 'ptu.rate', $1, '0.1000', 'rate', 'https://example.test/synthetic-ptu-rate', 'Synthetic row of MNE-001-298 spec')`,
-      [SYNTHETIC_RATE_FROM]
-    );
+    await withPeriod13(f);
   }, 120_000);
 
   it('the dry run shows 1,106,000.00 and 110,600.00 and writes nothing', async () => {
@@ -149,7 +164,7 @@ describe('ptu close', () => {
       year: 2026, base: '1106000.0000', ptu: '110600.00', provisioned: '0.0000', provision_cap: 'gross',
       figures: { accumulable_income: '5000000.0000', authorized_deductions: '3800000.0000',
         non_deductible_exempt_pay: '94000.0000', source: FIGURES.source },
-      rate: { key: 'ptu.rate', value: '0.1000', effective_from: SYNTHETIC_RATE_FROM },
+      rate: { key: 'ptu.rate', value: '0.1000', effective_from: RATE_FROM, source_url: SIXTH_RESOLUTION },
     });
   }, 60_000);
 
@@ -193,5 +208,18 @@ describe('ptu close', () => {
     expect(r.exitCode).toBe(4);
     expect(r.err).toContain('tax regime 626');
     expect(await ptuEntries(resico)).toEqual([]);
+  }, 120_000);
+
+  // Last, because it deletes the migrated row; `apartarCatalogos` restores it.
+  it('mutant · without the ptu.rate row the close refuses by key, naming the loader, and writes nothing', async () => {
+    const bare = await crearEntidadHermana(f, 'MNE-001-854 · no rate row');
+    await withPeriod13(bare);
+    await query(`DELETE FROM legal_parameters WHERE jurisdiction = 'MX' AND key = 'ptu.rate'`);
+    const r = await cli(close(), bare);
+    expect(r.exitCode).toBe(4);
+    expect(r.err).toContain('The legal parameter ptu.rate of MX has no figure in force on 2026-12-31');
+    expect(r.err).toContain('no row of it was ever loaded');
+    expect(r.err).toContain('Load the law with `npm run migrate`');
+    expect(await ptuEntries(bare)).toEqual([]);
   }, 120_000);
 });

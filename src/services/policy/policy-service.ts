@@ -406,6 +406,12 @@ export interface EffectivePolicy {
   jurisdiction: string | null;
   /** Which of the five links decided the value. */
   link: PolicyLink;
+  /**
+   * MNE-001-325: for a key denominated in the legal currency, the currency the
+   * value is read in, the asked jurisdiction's (MXN without one). Absent on
+   * every other key.
+   */
+  currency?: 'MXN' | 'USD';
 }
 
 /**
@@ -441,6 +447,21 @@ export async function getPolicy(
    */
   client?: pg.PoolClient
 ): Promise<EffectivePolicy> {
+  return (await readPolicy(ctx, key, client)).effective;
+}
+
+/** The currency an amount key is read in for a jurisdiction; nothing for any other key (MNE-001-325). */
+function currencyIn(spec: PolicySpec | undefined, asked: string | null): Pick<EffectivePolicy, 'currency'> {
+  if (spec?.denomination !== 'legal_currency') return {};
+  return { currency: JURISDICTIONS[(asked ?? 'MX') as JurisdictionCode]?.legalCurrency ?? 'MXN' };
+}
+
+/** `getPolicy`, with the jurisdiction the read was for beside it. */
+async function readPolicy(
+  ctx: PolicyContext,
+  key: string,
+  client?: pg.PoolClient
+): Promise<{ effective: EffectivePolicy; asked: string | null }> {
   const ejecutar = client
     ? <T extends pg.QueryResultRow>(sql: string, params: unknown[]) => client.query<T>(sql, params)
     : query;
@@ -505,7 +526,7 @@ export async function getPolicy(
 
   if (row?.status === 'resolved' && row.resolved_value !== null) {
     validarDominio(spec, row.resolved_value);
-    return {
+    return { asked, effective: {
       key, value: row.resolved_value, defined: true,
       question: policyWording(row).question,
       // The reviewer's note is STATE — what someone wrote when resolving — so
@@ -513,7 +534,8 @@ export async function getPolicy(
       rationale: row.resolution_notes,
       jurisdiction: row.jurisdiction,
       link: row.entity_id !== null ? 'entity' : row.jurisdiction !== null ? 'tenant_jurisdiction' : 'tenant',
-    };
+      ...currencyIn(spec, asked),
+    } };
   }
   // Nobody answered. A default the catalog declares for the jurisdiction wins
   // over the row's `default_value`, which is the universal default as it was
@@ -530,7 +552,7 @@ export async function getPolicy(
   const wording = policyWording(
     row ?? { key, question: key, impact: '', options: [], default_rationale: null, asked_jurisdiction: asked }
   );
-  return {
+  return { asked, effective: {
     key, value: fallback, defined: false,
     question: wording.question,
     rationale: wording.defaultRationale,
@@ -538,7 +560,8 @@ export async function getPolicy(
     // answered, else the row's (NULL for a universal row and for the catalog).
     jurisdiction: ofJurisdiction !== undefined ? asked : (row?.jurisdiction ?? null),
     link: ofJurisdiction !== undefined ? 'jurisdiction_default' : 'universal_default',
-  };
+    ...currencyIn(spec, asked),
+  } };
 }
 
 /** What one link of the cascade holds for a key, in one scope (MNE-001-325). */
@@ -737,16 +760,32 @@ export async function exigirPisoLegal(key: string, valor: string, enFecha: strin
 
 /** Numeric shortcut for policies that are amounts or quantities. */
 export async function getPolicyNumber(ctx: PolicyContext, key: string): Promise<number> {
-  const p = await getPolicy(ctx, key);
+  return (await getPolicyAmount(ctx, key)).amount;
+}
+
+/**
+ * MNE-001-325: `getPolicyNumber` with the currency the amount is read in, the
+ * legal currency of the entity's fiscal jurisdiction (MXN for a key that is
+ * not denominated). Still one query.
+ */
+export async function getPolicyAmount(
+  ctx: PolicyContext,
+  key: string
+): Promise<{ amount: number; currency: 'MXN' | 'USD' }> {
+  const { effective: p, asked } = await readPolicy(ctx, key);
+  return { amount: numberOrDefault(p.value, key, asked), currency: p.currency ?? 'MXN' };
+}
+
+function numberOrDefault(value: string | null | undefined, key: string, asked: string | null): number {
   // `Number('')`, `Number('  ')` y `Number(null)` valen 0, y `Number.isFinite(0)`
   // es true: sin este recorte, un valor en blanco se leía como CERO en vez de
   // caer al default declarado. La escritura ya no admite blancos, pero una
   // fila anterior a esa guarda sigue en la base, así que el cinturón se queda.
-  const crudo = (p.value ?? '').trim();
+  const crudo = (value ?? '').trim();
   const n = crudo === '' ? Number.NaN : Number(crudo);
   if (!Number.isFinite(n)) {
-    const spec = getPolicySpec(key);
-    return Number(spec?.defaultValue ?? 0);
+    // MNE-001-325: the default of the jurisdiction the read was for.
+    return Number(defaultIn(key, null, asked) ?? 0);
   }
   return n;
 }

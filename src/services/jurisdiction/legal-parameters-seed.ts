@@ -16,7 +16,8 @@ import type { JurisdictionCode } from './jurisdiction.js';
 //
 // It was born with six rows; the LFT minimums (T6 · #93) and the five rows of
 // the 2026 employment subsidy (#298) and the two of its excess over the ISR
-// (#600) have joined since, each with its source.
+// (#600) have joined since, each with its source, and the PTU's 10 %
+// (MNE-001-854), which migration 353 also loads.
 // The rule below still holds: a row enters when its figure is verified.
 //
 // El grueso de la ley lo carga J0.4 —UMA de cada año, tarifas del art. 96,
@@ -336,6 +337,32 @@ export const LEGAL_PARAMETERS_SEED: readonly LegalParameterSeedRow[] = [
       'año completo»; the excess is taxed. Text of the LISR in force since 2014-01-01 (DOF 11-12-2013). ' +
       'In UMA since the desindexation decree (DOF 27-01-2016, third transitory article), in force the ' +
       'next day, as the other art. 93 caps (migrations 094, 106, 164).',
+  },
+
+  // ── The PTU (MNE-001-854 · #111) ───────────────────────────────────────
+  //
+  // Both resolutions of the National Commission were read on dof.gob.mx on 2026-12-01.
+  // The Sixth (DOF 18-09-2020) revised nothing: it kept the 10 % and has no
+  // transitory article, so it dates nothing. The date is the Fifth's (DOF
+  // 03-02-2009), in force the day after its publication. A row dated 2020
+  // would say a new figure began then, and the Sixth says the opposite.
+  // Migration 353 loads this same row; a unit test holds the two together.
+  {
+    jurisdiction: 'MX',
+    key: 'ptu.rate',
+    effectiveFrom: '2009-02-04',
+    value: '0.1000',
+    unit: 'rate',
+    sourceUrl: 'https://dof.gob.mx/nota_detalle.php?codigo=5600763&fecha=18/09/2020',
+    sourceNote:
+      'LFT art. 117: the workers share in the profits by the percentage the Comisión Nacional sets. ' +
+      'Resolution of the Sixth Comisión Nacional para la Participación de los Trabajadores en las ' +
+      'Utilidades de las Empresas, signed 09-09-2020, DOF 18-09-2020: the share «deberá mantenerse en el ' +
+      '10% aplicable sobre la renta gravable», and the determinations in force subsist; it sets no date. ' +
+      'The 10 % in force is the Fifth Comisión Nacional resolution (DOF 03-02-2009, ' +
+      'https://dof.gob.mx/nota_detalle.php?codigo=5079190&fecha=03/02/2009): «será del diez por ciento ' +
+      'aplicable sobre la renta gravable», in force the day after its publication (its first transitory ' +
+      'article), 04-02-2009. Both texts read on dof.gob.mx on 2026-12-01.',
   },
 
   // ── Salarios mínimos ───────────────────────────────────────────────────
