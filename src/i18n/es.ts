@@ -202,6 +202,11 @@ export const ES: Record<keyof typeof EN, string> = {
     'Ningún periodo regular de {month} en adelante admite pólizas, así que el ajuste no tiene dónde quedar. No se escribió nada y no se reabrió ningún periodo: abre el periodo siguiente (period open) y pide el ajuste otra vez.',
   'ledger.ledger.subcent.entity_unknown': 'Esta entidad no es de este despacho: no se escribió nada.',
   // ---- end of MNE-001-863 ----
+  // ---- MNE-001-330 · the first month of the fiscal year; see en.ts ----
+  'error.FISCAL_YEAR_START_FIXED_BY_LAW':
+    'El ejercicio de una entidad de {jurisdiction} empieza en el mes {fixed}, fijado por ley ({law}); no puede empezar en el mes {month}.',
+  'error.FISCAL_YEAR_START_INVALID': 'El primer mes de un ejercicio es un número entero del 1 al 12; «{month}» no lo es.',
+  // ---- end of MNE-001-330 ----
   // ---- MNE-001-480 part 1 · the refusals of src/services/payments; see en.ts ----
   'error.VALIDATION_ERROR.payment.destination_bank_both':
     'El pago declara banco destino nacional («{national}») y extranjero («{foreign}») a la vez. El Anexo 24 pide la CLAVE del catálogo para el nacional y el NOMBRE para el extranjero: declarar los dos afirma dos cosas incompatibles sobre el mismo movimiento, y el archivo las lleva tal cual a la autoridad.{foreignCode, select, yes { Un banco extranjero se da sólo con su nombre: la póliza le pone la clave {code} al escribirlo.} other {}}',
@@ -3121,6 +3126,58 @@ export const ES: Record<keyof typeof EN, string> = {
   'pending.jurisdiction.scope':
     '  Es la respuesta del despacho para {code}: la lee toda entidad de {code} que no tenga respuesta propia.',
   // ---- end of MNE-001-324 part 2 ----
+  // ---- MNE-001-325: a key that does not apply, and pending explain ----
+  'pending.jurisdiction.not_applicable':
+    '"{key}" no aplica a las entidades de {code}: ahí no se pregunta. No se escribió nada.',
+  'pending.explain.not_found':
+    'No hay ninguna política con la clave "{key}". Lístalas con: mnemosine pending --all',
+  'pending.explain.heading':
+    '{key} · {scope}',
+  'pending.explain.scope.entity':
+    'entidad {entity}, jurisdicción fiscal {code}',
+  'pending.explain.scope.jurisdiction':
+    'la respuesta del despacho para {code}',
+  'pending.explain.link.entity':
+    'Entidad',
+  'pending.explain.link.tenant_jurisdiction':
+    'Despacho × {code}',
+  'pending.explain.link.tenant':
+    'Despacho, toda jurisdicción',
+  'pending.explain.link.jurisdiction_default':
+    'Valor por omisión de {code}',
+  'pending.explain.link.universal_default':
+    'Valor por omisión universal',
+  'pending.explain.state.out_of_scope':
+    'no está en este alcance',
+  'pending.explain.state.absent':
+    'sin fila',
+  'pending.explain.state.pending':
+    'fila pendiente, sin respuesta',
+  'pending.explain.state.dismissed':
+    'fila descartada, sin respuesta',
+  'pending.explain.state.resolved':
+    'contestada: {value}',
+  'pending.explain.state.declared':
+    'declarado: {value}',
+  'pending.explain.state.none':
+    'no declara ninguno',
+  'pending.explain.value':
+    'Valor en uso: {value} (eslabón {n}).',
+  'pending.explain.why.entity':
+    'El despacho contestó esta clave para esta entidad, el eslabón más específico.',
+  'pending.explain.why.tenant_jurisdiction':
+    'El despacho contestó esta clave para toda entidad de {code}, y este alcance no tiene una fila propia delante.',
+  'pending.explain.why.tenant':
+    'El despacho contestó esta clave para todo el despacho, y ningún eslabón más específico tiene una fila delante.',
+  'pending.explain.why.jurisdiction_default':
+    'Ninguna respuesta del despacho rige este alcance, y el catálogo declara un valor por omisión para {code}.',
+  'pending.explain.why.universal_default':
+    'Ninguna respuesta del despacho rige este alcance, y {code} no declara un valor por omisión propio: contesta el universal.',
+  'pending.explain.shadowed':
+    'La fila de «{by}» va primero y no tiene respuesta, así que la respuesta de «{answer}», debajo, no cuenta. Para cambiarlo, define o reabre la clave en ese alcance.',
+  'pending.explain.not_applicable':
+    'Esta clave no aplica a las entidades de {code}: ahí no se siembra, no se lista ni se pregunta, y un lector que aún la consulte recibe el valor de arriba.',
+  // ---- end of MNE-001-325 ----
   'policy_preview.threshold.intro':
     'De {count, plural, one {tu # factura recibida} other {tus # facturas recibidas}}:',
   'policy_preview.threshold.line':
@@ -5510,7 +5567,7 @@ export const ES: Record<keyof typeof EN, string> = {
     'El ejercicio {year} ya existe para {entity} con {count, plural, one {# periodo} other {# periodos}}. No se crearía nada.',
   'ledger.period.year.would_create': 'Crearía el ejercicio {year}',
   'ledger.period.year.would_create_detail':
-    'con 12 periodos mensuales (año calendario) y el periodo de ajuste de fin de ejercicio (13); los meses ya pasados y el corriente abiertos, el resto future',
+    'con 12 periodos mensuales desde el mes en que empieza el ejercicio de la entidad, y el periodo de ajuste de fin de ejercicio (13); los meses ya pasados y el corriente abiertos, el resto future',
   'ledger.period.year.created': 'Ejercicio {year} creado',
   'ledger.period.year.created_detail': 'con 12 periodos mensuales y el periodo de ajuste de fin de ejercicio (13)',
   'ledger.period.year.carried':
@@ -6902,7 +6959,7 @@ export const ES: Record<keyof typeof EN, string> = {
   'help.year.show.argument.year': 'año de cuatro dígitos, p. ej. 2026',
   'help.year.create.description':
     'Crea un ejercicio fiscal: sus doce periodos mensuales y el periodo de ajustes de cierre (13)',
-  'help.year.create.argument.year': 'año de cuatro dígitos, p. ej. 2027',
+  'help.year.create.argument.year': 'año de cuatro dígitos, p. ej. 2027; un ejercicio que no empieza en enero se nombra por el año en que termina',
   'help.year.create.option.dry_run': 'muestra el calendario que se crearía; no escribe nada',
   'help.year.create.option.json': 'salida JSON',
   // MNE-001-645 (#594): the carry for a year that was created without opening balances.
@@ -8602,6 +8659,38 @@ export const ES: Record<keyof typeof EN, string> = {
   'help.pending.reopen.option.jurisdiction':
     'Reabre la respuesta del despacho para esta jurisdicción fiscal (MX o US); --entity debe ser una de sus entidades',
   // ---- end of MNE-001-324 part 2 ----
+  // ---- MNE-001-325: pending --jurisdiction and pending explain ----
+  'help.pending.option.jurisdiction':
+    'Lista las respuestas del despacho para esta jurisdicción fiscal (MX o US), sólo las claves que ahí aplican; --entity debe ser una de sus entidades',
+  'help.pending.explain.description':
+    'Explica de dónde sale el valor de una decisión: los cinco eslabones, qué guarda cada uno y cuál contesta',
+  'help.pending.explain.argument.key': 'Clave de la decisión (ver: mnemosine pending --all)',
+  'help.pending.explain.option.entity': 'Entidad legal',
+  'help.pending.explain.option.jurisdiction':
+    'Explica la respuesta del despacho para esta jurisdicción fiscal (MX o US); --entity debe ser una de sus entidades',
+  'help.pending.define.footer':
+    'Ejemplos:\n' +
+    '  Contestar una clave para una entidad:\n' +
+    '    mnemosine pending define zona_horaria America/Mexico_City --entity "Acme SA"\n' +
+    '  Contestarla para toda entidad de Estados Unidos del despacho que no tenga respuesta propia:\n' +
+    '    mnemosine pending define destino_del_resultado_del_ejercicio directo_a_acumulados --jurisdiction US --entity "Delaware Inc"',
+  'help.pending.dismiss.footer':
+    'Ejemplos:\n' +
+    '  Una pregunta que no aplica a una entidad:\n' +
+    '    mnemosine pending dismiss lleva_inventarios --entity "Acme SA" --note "Sólo servicios"',
+  'help.pending.reopen.footer':
+    'Ejemplos:\n' +
+    '  La política cambió: volver a preguntar la clave para una entidad:\n' +
+    '    mnemosine pending reopen zona_horaria --entity "Acme SA"',
+  'help.pending.explain.footer':
+    'Ejemplos:\n' +
+    '  De dónde sale el valor de una clave, para una entidad:\n' +
+    '    mnemosine pending explain destino_del_resultado_del_ejercicio --entity "Delaware Inc"\n' +
+    '  La misma clave, para la respuesta del despacho en Estados Unidos:\n' +
+    '    mnemosine pending explain destino_del_resultado_del_ejercicio --jurisdiction US --entity "Delaware Inc"\n' +
+    '  Los cinco eslabones en JSON, para un guion:\n' +
+    '    mnemosine pending explain zona_horaria --json',
+  // ---- end of MNE-001-325 ----
   'help.skills.description': 'Habilidades del despacho: listar, revisar los cambios en espera y ver su contenido',
   'help.skills.list.description': 'Las habilidades visibles y cuántos cambios en espera aguardan revisión',
   'help.skills.list.option.entity': 'Entidad legal (id, RFC o parte del nombre)',
@@ -8866,6 +8955,10 @@ export const ES: Record<keyof typeof EN, string> = {
   'help.usage.option.since': 'Ventana: Nd (p. ej., 7d, 30d) o AAAA-MM-DD',
   'help.usage.option.by': 'Agrupa por: {choices}',
   'help.usage.option.json': 'salida en JSON',
+  // ---- MNE-001-330 · entity create --fiscal-year-start; see en.ts ----
+  'help.entity.create.option.fiscal_year_start':
+    'primer mes del ejercicio, del 1 al 12 (por omisión 1); una entidad mexicana empieza en enero (CFF art. 11)',
+  // ---- end of MNE-001-330 ----
   // ==== MNE-001-244 · help by key, jobs, webhooks and outbox (issue #314) ====
   'help.jobs.description':
     'Tareas programadas y guardadas del agente (todo lo que producen son borradores para revisar, nunca escrituras directas)',

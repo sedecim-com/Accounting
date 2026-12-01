@@ -251,6 +251,11 @@ export const EN = {
     'No regular period from {month} on admits entries, so the adjustment has nowhere to go. Nothing was written and no period was reopened: open the next period (period open) and ask again.',
   'ledger.ledger.subcent.entity_unknown': 'This entity is not in this firm: nothing was written.',
   // ---- end of MNE-001-863 ----
+  // ---- MNE-001-330 · the first month of the fiscal year, judged by the entity's fiscal authority, jurisdiction.ts (issue #123) ----
+  'error.FISCAL_YEAR_START_FIXED_BY_LAW':
+    'The fiscal year of an entity of {jurisdiction} starts in month {fixed}, fixed by law ({law}); it cannot start in month {month}.',
+  'error.FISCAL_YEAR_START_INVALID': 'The first month of a fiscal year is a whole number from 1 to 12; "{month}" is not.',
+  // ---- end of MNE-001-330 ----
 
   // ---- MNE-001-480 part 1 · the refusals of src/services/payments that were Spanish prose (issue #151) ----
   // `error.VALIDATION_ERROR.payment.<case>` for a ValidationError, beside the
@@ -3405,6 +3410,58 @@ export const EN = {
   'pending.jurisdiction.scope':
     '  This is the tenant answer for {code}: every {code} entity without an answer of its own reads it.',
   // ---- end of MNE-001-324 part 2 ----
+  // ---- MNE-001-325: a key that does not apply, and pending explain ----
+  'pending.jurisdiction.not_applicable':
+    '"{key}" does not apply to the entities of {code}: it is not asked there. Nothing was written.',
+  'pending.explain.not_found':
+    'There is no policy with key "{key}". List them with: mnemosine pending --all',
+  'pending.explain.heading':
+    '{key} · {scope}',
+  'pending.explain.scope.entity':
+    'entity {entity}, fiscal jurisdiction {code}',
+  'pending.explain.scope.jurisdiction':
+    'the tenant answer for {code}',
+  'pending.explain.link.entity':
+    'Entity',
+  'pending.explain.link.tenant_jurisdiction':
+    'Tenant × {code}',
+  'pending.explain.link.tenant':
+    'Tenant, every jurisdiction',
+  'pending.explain.link.jurisdiction_default':
+    'Default of {code}',
+  'pending.explain.link.universal_default':
+    'Universal default',
+  'pending.explain.state.out_of_scope':
+    'not in this scope',
+  'pending.explain.state.absent':
+    'no row',
+  'pending.explain.state.pending':
+    'row pending, no answer',
+  'pending.explain.state.dismissed':
+    'row dismissed, no answer',
+  'pending.explain.state.resolved':
+    'answered: {value}',
+  'pending.explain.state.declared':
+    'declared: {value}',
+  'pending.explain.state.none':
+    'none declared',
+  'pending.explain.value':
+    'Value in use: {value} (link {n}).',
+  'pending.explain.why.entity':
+    'The firm answered this key for this entity, the most specific link.',
+  'pending.explain.why.tenant_jurisdiction':
+    'The firm answered this key for every {code} entity, and this scope has no row of its own in front of it.',
+  'pending.explain.why.tenant':
+    'The firm answered this key for the whole tenant, and no more specific link has a row in front of it.',
+  'pending.explain.why.jurisdiction_default':
+    'No answer of the firm governs this scope, and the catalog declares a default for {code}.',
+  'pending.explain.why.universal_default':
+    'No answer of the firm governs this scope, and {code} declares no default of its own: the universal default answers.',
+  'pending.explain.shadowed':
+    'The row of "{by}" comes first and holds no answer, so the answer of "{answer}" below it does not count. Define or reopen the key in that scope to change it.',
+  'pending.explain.not_applicable':
+    'This key does not apply to the entities of {code}: it is not seeded, listed or asked there, and a reader that still asks gets the value above.',
+  // ---- end of MNE-001-325 ----
   'policy_preview.threshold.intro':
     'Of your {count, plural, one {# received invoice} other {# received invoices}}:',
   'policy_preview.threshold.line':
@@ -6369,7 +6426,7 @@ export const EN = {
     'Fiscal year {year} already exists for {entity} with {count, plural, one {# period} other {# periods}}. Nothing would be created.',
   'ledger.period.year.would_create': 'Would create fiscal year {year}',
   'ledger.period.year.would_create_detail':
-    'with 12 monthly periods (calendar year) and the year-end adjustment period (13); months already past and the current one open, the rest future',
+    "with 12 monthly periods from the month the entity's fiscal year starts in, and the year-end adjustment period (13); months already past and the current one open, the rest future",
   /** `year` arrives in bold. */
   'ledger.period.year.created': 'Fiscal year {year} created',
   'ledger.period.year.created_detail': 'with 12 monthly periods and the year-end adjustment period (13)',
@@ -7863,7 +7920,7 @@ export const EN = {
   'help.year.show.argument.year': 'four-digit year, e.g. 2026',
   'help.year.create.description':
     'Create a fiscal year: its twelve monthly periods and the year-end adjustment period (13)',
-  'help.year.create.argument.year': 'four-digit year, e.g. 2027',
+  'help.year.create.argument.year': 'four-digit year, e.g. 2027; a year that does not start in January is named by the year it ends in',
   'help.year.create.option.dry_run': 'show the calendar that would be created; write nothing',
   'help.year.create.option.json': 'JSON output',
   // MNE-001-645 (#594): the carry for a year that was created without opening balances.
@@ -9545,6 +9602,38 @@ export const EN = {
   'help.pending.reopen.option.jurisdiction':
     'Reopen the tenant answer of this fiscal jurisdiction (MX or US); --entity must be one of its entities',
   // ---- end of MNE-001-324 part 2 ----
+  // ---- MNE-001-325: pending --jurisdiction and pending explain ----
+  'help.pending.option.jurisdiction':
+    'List the tenant answers of this fiscal jurisdiction (MX or US), only the keys that apply there; --entity must be one of its entities',
+  'help.pending.explain.description':
+    'Explains where the value of a decision comes from: the five links, what each holds, and which one answers',
+  'help.pending.explain.argument.key': 'Decision key (see: mnemosine pending --all)',
+  'help.pending.explain.option.entity': 'Legal entity',
+  'help.pending.explain.option.jurisdiction':
+    'Explain the tenant answer of this fiscal jurisdiction (MX or US); --entity must be one of its entities',
+  'help.pending.define.footer':
+    'Examples:\n' +
+    '  Answer a key for one entity:\n' +
+    '    mnemosine pending define zona_horaria America/Mexico_City --entity "Acme SA"\n' +
+    '  Answer it for every United States entity of the tenant without an answer of its own:\n' +
+    '    mnemosine pending define destino_del_resultado_del_ejercicio directo_a_acumulados --jurisdiction US --entity "Delaware Inc"',
+  'help.pending.dismiss.footer':
+    'Examples:\n' +
+    '  A question that does not apply to one entity:\n' +
+    '    mnemosine pending dismiss lleva_inventarios --entity "Acme SA" --note "Services only"',
+  'help.pending.reopen.footer':
+    'Examples:\n' +
+    '  The policy changed: ask the key again for one entity:\n' +
+    '    mnemosine pending reopen zona_horaria --entity "Acme SA"',
+  'help.pending.explain.footer':
+    'Examples:\n' +
+    '  Where the value of a key comes from, for one entity:\n' +
+    '    mnemosine pending explain destino_del_resultado_del_ejercicio --entity "Delaware Inc"\n' +
+    '  The same key, for the tenant answer of the United States:\n' +
+    '    mnemosine pending explain destino_del_resultado_del_ejercicio --jurisdiction US --entity "Delaware Inc"\n' +
+    '  The five links as JSON, for a script:\n' +
+    '    mnemosine pending explain zona_horaria --json',
+  // ---- end of MNE-001-325 ----
   'help.skills.description': 'Firm skills: list, review staged changes, view content',
   'help.skills.list.description': 'Visible skills and how many staged changes await review',
   'help.skills.list.option.entity': 'Legal entity (id, RFC or name fragment)',
@@ -9801,6 +9890,10 @@ export const EN = {
   'help.usage.option.since': 'Window: Nd (e.g. 7d, 30d) or YYYY-MM-DD',
   'help.usage.option.by': 'Group by: {choices}',
   'help.usage.option.json': 'JSON output',
+  // ---- MNE-001-330 · entity create --fiscal-year-start (issue #123) ----
+  'help.entity.create.option.fiscal_year_start':
+    'first month of the fiscal year, 1 to 12 (default 1); a Mexican entity starts in January (CFF art. 11)',
+  // ---- end of MNE-001-330 ----
   // ==== MNE-001-244 · help by key, jobs, webhooks and outbox (issue #314) ====
   //
   // Operations 1/2: the three families whole, English as shown. `jobs adopt`,

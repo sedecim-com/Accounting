@@ -83,6 +83,8 @@ Examples:
   mnemosine entity create "Grupo Alameda SA de CV" --tax-id GAL150623QK8 --tax-regime 601 --tax-postal-code 01000
   # A US company: the EIN, and the functional currency follows the country.
   mnemosine entity create "Alameda Holdings Inc" --tax-id 12-3456789 --country USA
+  # A US company whose fiscal year runs July to June (year create 2027: July 2026 to June 2027).
+  mnemosine entity create "Alameda Holdings Inc" --tax-id 12-3456789 --country USA --fiscal-year-start 7
 `,
   edit: `
 Examples:
@@ -242,6 +244,7 @@ export function registerEntityCommand(program: Command, deps: EntityCommandDeps)
   optionByKey(create, '--tax-regime <code>', 'help.entity.create.option.tax_regime');
   optionByKey(create, '--tax-postal-code <cp>', 'help.entity.create.option.tax_postal_code');
   optionByKey(create, '--minimum-wage-zone <zone>', 'help.entity.option.minimum_wage_zone', ZONE_PARAMS);
+  optionByKey(create, '--fiscal-year-start <month>', 'help.entity.create.option.fiscal_year_start');
   optionByKey(create, '--json', 'help.entity.create.option.json');
   // Creates rows but touches no ledger, and it is not the agent's to do:
   // bringing a company into existence is a decision with legal consequences.
@@ -259,7 +262,7 @@ export function registerEntityCommand(program: Command, deps: EntityCommandDeps)
         // opts.tenant is undefined. See globalsOf() in the kernel.
         const opts = globalsOf<ListOpts & {
           taxId: string; country?: string; currency?: string; chart?: string;
-          taxRegime?: string; taxPostalCode?: string; minimumWageZone?: string;
+          taxRegime?: string; taxPostalCode?: string; minimumWageZone?: string; fiscalYearStart?: string;
         }>(command);
         bootstrapTenant(opts.tenant);
         const country = (opts.country ?? 'MX').toUpperCase();
@@ -270,6 +273,12 @@ export function registerEntityCommand(program: Command, deps: EntityCommandDeps)
         if (!['auto', 'siempre', 'nunca'].includes(chart)) {
           throw usageError({ key: 'platform.entity.create.chart_unknown', params: { chart } });
         }
+        // Whether the month is allowed is the service's (CFF art. 11 for MX); here only whether it is one.
+        const rawMonth = opts.fiscalYearStart?.trim();
+        if (rawMonth !== undefined && !/^\d{1,2}$/.test(rawMonth)) {
+          throw usageError({ key: 'error.FISCAL_YEAR_START_INVALID', params: { month: rawMonth } });
+        }
+        const fiscalYearStartMonth = rawMonth === undefined ? undefined : Number(rawMonth);
 
         // Attribution: a real user when one is reachable, and the tenant's
         // system account otherwise — never the entity's own id, which is what
@@ -294,6 +303,7 @@ export function registerEntityCommand(program: Command, deps: EntityCommandDeps)
           taxRegime: opts.taxRegime,
           taxPostalCode: opts.taxPostalCode,
           minimumWageZone: opts.minimumWageZone,
+          fiscalYearStartMonth,
         });
 
         // Warnings go to stderr in both modes: a --json consumer still gets
