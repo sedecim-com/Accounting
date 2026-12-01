@@ -44,27 +44,31 @@ describe('splitOvercredit', () => {
     expect(r.excess).toBe('40.0000');
   });
 
-  it('H3 · three unequal payments split the same 80.0000 by their cumulative targets', () => {
+  it('H3 · three unequal payments split the same 80.0000 by their cumulative targets, in cents (MNE-001-862 part 2d)', () => {
+    // Released on 252.80: 252.8 × 300 / 1,252.8 = 60.5364 → 60.54; × 700 = 141.2516 → 141.25, so 80.71; the rest
+    // 111.55. Owed on 172.80: 41.3793 → 41.38; 96.5517 → 96.55, so 55.17; the rest 76.25.
     const r = splitOvercredit({
       vat: VAT, total: TOTAL, oldVat: OLD,
-      rows: [row('300.00', '60.5364'), row('400.00', '80.7152'), row('552.80', '111.5484')],
+      rows: [row('300.00', '60.5400'), row('400.00', '80.7100'), row('552.80', '111.5500')],
     });
-    expect(r.rows.map((x) => x.should)).toEqual(['41.3793', '55.1724', '76.2483']);
-    expect(r.rows.map((x) => x.excess)).toEqual(['19.1571', '25.5428', '35.3001']);
+    expect(r.rows.map((x) => x.should)).toEqual(['41.3800', '55.1700', '76.2500']);
+    expect(r.rows.map((x) => x.excess)).toEqual(['19.1600', '25.5400', '35.3000']);
     expect(r.excess).toBe('80.0000');
   });
 
   it('H4 · a release the parked cap trimmed is marked capped, and its excess is what the ledger moved', () => {
     const r = splitOvercredit({
       vat: VAT, total: TOTAL, oldVat: OLD,
-      rows: [row('1000.00', '172.8000'), row('200.00', '40.3576'), row('52.80', '10.6544')],
+      // On 252.80: 201.7880 → 201.79 capped at the 172.80 parked; 242.1456 → 242.15, so 40.36; the rest 10.65.
+      // Owed on 172.80: 137.9310 → 137.93; 165.5172 → 165.52, so 27.59; the rest 7.28.
+      rows: [row('1000.00', '172.8000'), row('200.00', '40.3600'), row('52.80', '10.6500')],
     });
     expect(r.rows.map((x) => [x.should, x.excess, x.capped])).toEqual([
-      ['137.9310', '34.8690', true],
-      ['27.5862', '12.7714', false],
-      ['7.2828', '3.3716', false],
+      ['137.9300', '34.8700', true],
+      ['27.5900', '12.7700', false],
+      ['7.2800', '3.3700', false],
     ]);
-    expect(r.excess).toBe('51.0120');
+    expect(r.excess).toBe('51.0100');
   });
 
   it('a cheque that still holds its VAT owes nothing, and its cash still counts before the next payment', () => {

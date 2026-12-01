@@ -290,6 +290,10 @@ export const ES: Record<keyof typeof EN, string> = {
   'error.VALIDATION_ERROR.customer_amount_minor_unit':
     '{amount} es más fino que la unidad mínima de {currency} ({decimals} decimales). Un cobro, lo que aplica o retiene, un traspaso de saldo y una nota de crédito se escriben a la unidad mínima y no se redondean para que quepan: corrige el importe.',
   // ---- end of MNE-001-862 part 2e ----
+  // ---- MNE-001-862 part 2d · an amount of the vendor side is stated at the minor unit of its currency; see en.ts ----
+  'error.VALIDATION_ERROR.vendor_amount_minor_unit':
+    '{amount} es más fino que la unidad mínima de {currency} ({decimals} decimales). Un pago a proveedor, lo que aplica y el descuento que toma se escriben a la unidad mínima y no se redondean para que quepan: corrige el importe.',
+  // ---- end of MNE-001-862 part 2d ----
   // ---- MNE-001-725 · I9 by folder, part 2: the refusals of the bank match in src/services/banking; see en.ts ----
   'error.VALIDATION_ERROR.bank_match.write_off_on_zero':
     'El grupo cuadra exacto (residual 0.0000): no hay nada que cancelar, así que --residual write-off sobra. Usa keep o quita la bandera.',
@@ -3006,6 +3010,14 @@ export const ES: Record<keyof typeof EN, string> = {
     '✘ {key} descartada.',
   'pending.reopen.done':
     '↻ {key} vuelve a estar pendiente.',
+  // ---- MNE-001-324 part 2: a pending writer acts on the tenant answer of one jurisdiction ----
+  'pending.jurisdiction.invalid':
+    '--jurisdiction acepta MX o US, y "{value}" no es ninguna de las dos.',
+  'pending.jurisdiction.other_entity':
+    '--jurisdiction {code} contesta por las entidades de {code}, y {entity} es de {fiscal}: nombra una de {code} con --entity, o quita --jurisdiction.',
+  'pending.jurisdiction.scope':
+    '  Es la respuesta del despacho para {code}: la lee toda entidad de {code} que no tenga respuesta propia.',
+  // ---- end of MNE-001-324 part 2 ----
   'policy_preview.threshold.intro':
     'De {count, plural, one {tu # factura recibida} other {tus # facturas recibidas}}:',
   'policy_preview.threshold.line':
@@ -8388,6 +8400,14 @@ export const ES: Record<keyof typeof EN, string> = {
   'help.pending.dismiss.option.note': 'Por qué no aplica',
   'help.pending.reopen.description': 'Reabre una definición ya resuelta (la política cambió)',
   'help.pending.reopen.option.entity': 'Entidad legal',
+  // ---- MNE-001-324 part 2: --jurisdiction on the pending writers ----
+  'help.pending.define.option.jurisdiction':
+    'Contesta por toda entidad de esta jurisdicción fiscal (MX o US) que no tenga respuesta propia; --entity debe ser una de ellas',
+  'help.pending.dismiss.option.jurisdiction':
+    'Descarta la respuesta del despacho para esta jurisdicción fiscal (MX o US); --entity debe ser una de sus entidades',
+  'help.pending.reopen.option.jurisdiction':
+    'Reabre la respuesta del despacho para esta jurisdicción fiscal (MX o US); --entity debe ser una de sus entidades',
+  // ---- end of MNE-001-324 part 2 ----
   'help.skills.description': 'Habilidades del despacho: listar, revisar los cambios en espera y ver su contenido',
   'help.skills.list.description': 'Las habilidades visibles y cuántos cambios en espera aguardan revisión',
   'help.skills.list.option.entity': 'Entidad legal (id, RFC o parte del nombre)',

@@ -163,8 +163,9 @@ describe('the inbox door', () => {
       { modo: 'residual', shortPayReason: 'Breakage accepted by the vendor' }
     );
     expect(r.ivaNoAcreditable).toBe('13.79');
-    expect(await moved('1130', billId, paymentId)).toBe('159.0069');
-    // 172.8000 parked, 159.0069 credited and 13.7931 written off with the forgiven balance.
+    // MNE-001-862 part 2d, in cents: 172.80 × 1,152.80 / 1,252.80 = 159.0069 → 159.01 credited, and
+    // 100 × 172.80 / 1,252.80 = 13.7931 → 13.79 written off with the forgiven balance: 172.80 in all.
+    expect(await moved('1130', billId, paymentId)).toBe('159.0100');
     expect(await moved('1135', billId, paymentId)).toBe('-172.8000');
     expect(await moved('1135', billId)).toBe('0.0000');
   }, 90_000);

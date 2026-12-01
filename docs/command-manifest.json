@@ -5513,6 +5513,7 @@
       ],
       "options": [
         {"name":"entity","flags":"-e, --entity <idOrName>","type":"string","required":false},
+        {"name":"jurisdiction","flags":"--jurisdiction <code>","type":"string","required":false},
         {"name":"note","flags":"-n, --note <text>","type":"string","required":false},
         {"name":"user","flags":"-u, --user <email>","type":"string","required":false},
         {"name":"yes","flags":"-y, --yes","type":"boolean","required":false}
@@ -5531,6 +5532,7 @@
       ],
       "options": [
         {"name":"entity","flags":"-e, --entity <idOrName>","type":"string","required":false},
+        {"name":"jurisdiction","flags":"--jurisdiction <code>","type":"string","required":false},
         {"name":"note","flags":"-n, --note <text>","type":"string","required":false},
         {"name":"user","flags":"-u, --user <email>","type":"string","required":false},
         {"name":"yes","flags":"-y, --yes","type":"boolean","required":false}
@@ -5549,6 +5551,7 @@
       ],
       "options": [
         {"name":"entity","flags":"-e, --entity <idOrName>","type":"string","required":false},
+        {"name":"jurisdiction","flags":"--jurisdiction <code>","type":"string","required":false},
         {"name":"reason","flags":"--reason <text>","type":"string","required":false},
         {"name":"yes","flags":"-y, --yes","type":"boolean","required":false}
       ],

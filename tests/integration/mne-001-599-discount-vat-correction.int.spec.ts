@@ -192,7 +192,7 @@ describe('the census writes nothing and names the discount VAT left in 1135', ()
     expect(x?.byMonth).toEqual([{ month: '2026-03', share: '8.0000' }]);
   }, 120_000);
 
-  it('980 + 20 before 341, then 160 after: 2.7586 is left, the 20\'s share', async () => {
+  it('980 + 20 before 341, then 160 after: 2.76 is left, the 20\'s share', async () => {
     const { billId, vendorId } = await approvedBill('1000.00', '160.00');
     await paidBefore341(billId, vendorId, '980.00', '20.00');
     await recordVendorPayment(
@@ -200,8 +200,8 @@ describe('the census writes nothing and names the discount VAT left in 1135', ()
         paymentMethod: 'spei', applications: [{ documentId: billId, amountApplied: '160.00' }] },
       f.userId
     );
-    // 160 − 135.1724 − 22.0690.
-    expect((await findingOf(billId))?.share).toBe('2.7586');
+    // In cents (MNE-001-862 part 2d): 160 − 135.17 − 22.07.
+    expect((await findingOf(billId))?.share).toBe('2.7600');
   }, 120_000);
 
   it('an advance applied later with the discount: the month is the application\'s, not the payment\'s', async () => {

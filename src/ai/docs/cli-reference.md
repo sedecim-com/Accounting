@@ -1006,6 +1006,9 @@ Options:
   -e, --entity <idOrName>  Legal entity
   -u, --user <email>       Who defines it
   -n, --note <text>        Note or rationale
+  --jurisdiction <code>    Answer for every entity of this fiscal jurisdiction
+                           (MX or US) that has no answer of its own; --entity
+                           must be one of them
   -y, --yes                skip the confirmation prompt
   -h, --help               display help for command
 ```
@@ -1021,6 +1024,8 @@ Options:
   -e, --entity <idOrName>  Legal entity
   -u, --user <email>       Who dismisses it
   -n, --note <text>        Why it does not apply
+  --jurisdiction <code>    Dismiss the tenant answer of this fiscal jurisdiction
+                           (MX or US); --entity must be one of its entities
   -y, --yes                skip the confirmation prompt
   -h, --help               display help for command
 ```
@@ -1034,6 +1039,8 @@ Reopens an already resolved definition (the policy changed)
 
 Options:
   -e, --entity <idOrName>  Legal entity
+  --jurisdiction <code>    Reopen the tenant answer of this fiscal jurisdiction
+                           (MX or US); --entity must be one of its entities
   -y, --yes                skip the confirmation prompt
   --reason <text>          justification recorded in the audit trail (required)
   -h, --help               display help for command

@@ -55,6 +55,10 @@ export const FLAG_DICTIONARY: Record<string, string | null> = {
   '--reason': null, '--note': null, '--idempotency-key': null, '--live': null,
   '--strict': null, '--no-input': null, '--watch': null,
   '--provider': '-p', '--model': '-m',
+  // MNE-001-324: a fiscal jurisdiction by its code (MX, US), one meaning
+  // everywhere (docs/jurisdicciones.md §3.3). `pending define|dismiss|reopen`
+  // take it to write the tenant answer of that jurisdiction.
+  '--jurisdiction': null,
   // S3: el destino de un respaldo (directorio) o de una restauración (base).
   // Lo nombra el catálogo en las filas de `backup` desde antes de existir.
   '--target': null,

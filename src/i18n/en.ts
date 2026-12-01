@@ -350,6 +350,11 @@ export const EN = {
     '{amount} is finer than the minor unit of {currency} ({decimals} decimals). A collection, what it applies or withholds, a credit transfer and a credit note are stated at the minor unit and are not rounded to fit: correct the amount.',
   // ---- end of MNE-001-862 part 2e ----
 
+  // ---- MNE-001-862 part 2d · an amount of the vendor side is stated at the minor unit of its currency, payment-service.ts (issue #1066) ----
+  'error.VALIDATION_ERROR.vendor_amount_minor_unit':
+    '{amount} is finer than the minor unit of {currency} ({decimals} decimals). A payment to a vendor, what it applies and the discount it takes are stated at the minor unit and are not rounded to fit: correct the amount.',
+  // ---- end of MNE-001-862 part 2d ----
+
   // ---- MNE-001-725 · I9 by folder, part 2: the refusals of the bank match in src/services/banking that were Spanish prose (issue #151) ----
   // `error.<CODE>.<area>.<case>`, codes unchanged: VALIDATION_ERROR for a
   // ValidationError, RESOURCE_ALREADY_EXISTS for a ConflictError. The Spanish
@@ -3275,6 +3280,14 @@ export const EN = {
     '✘ {key} dismissed.',
   'pending.reopen.done':
     '↻ {key} is pending again.',
+  // ---- MNE-001-324 part 2: a pending writer acts on the tenant answer of one jurisdiction ----
+  'pending.jurisdiction.invalid':
+    '--jurisdiction takes MX or US, and "{value}" is neither.',
+  'pending.jurisdiction.other_entity':
+    '--jurisdiction {code} answers for the entities of {code}, and {entity} is of {fiscal}: name one of {code} with --entity, or leave --jurisdiction out.',
+  'pending.jurisdiction.scope':
+    '  This is the tenant answer for {code}: every {code} entity without an answer of its own reads it.',
+  // ---- end of MNE-001-324 part 2 ----
   'policy_preview.threshold.intro':
     'Of your {count, plural, one {# received invoice} other {# received invoices}}:',
   'policy_preview.threshold.line':
@@ -9314,6 +9327,14 @@ export const EN = {
   'help.pending.dismiss.option.note': 'Why it does not apply',
   'help.pending.reopen.description': 'Reopens an already resolved definition (the policy changed)',
   'help.pending.reopen.option.entity': 'Legal entity',
+  // ---- MNE-001-324 part 2: --jurisdiction on the pending writers ----
+  'help.pending.define.option.jurisdiction':
+    'Answer for every entity of this fiscal jurisdiction (MX or US) that has no answer of its own; --entity must be one of them',
+  'help.pending.dismiss.option.jurisdiction':
+    'Dismiss the tenant answer of this fiscal jurisdiction (MX or US); --entity must be one of its entities',
+  'help.pending.reopen.option.jurisdiction':
+    'Reopen the tenant answer of this fiscal jurisdiction (MX or US); --entity must be one of its entities',
+  // ---- end of MNE-001-324 part 2 ----
   'help.skills.description': 'Firm skills: list, review staged changes, view content',
   'help.skills.list.description': 'Visible skills and how many staged changes await review',
   'help.skills.list.option.entity': 'Legal entity (id, RFC or name fragment)',

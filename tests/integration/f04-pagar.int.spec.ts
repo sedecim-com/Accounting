@@ -248,10 +248,10 @@ describe('el descuento por pronto pago, que se rechazaba por una cuenta que sí 
     expect(r.documentos[0].estado).toBe('paid');
     const lineas = await lineasDelAsiento(r.journalEntry!.id);
     // 5200 es contra-costo: se ABONA para reducir la compra. MNE-001-597:
-    // sólo por la parte de costo; 60 × 160 / 1160 = 8.2759 es IVA que nunca
-    // será acreditable y sale de 1135 en el mismo asiento.
-    expect(lineas.get(cuentaDescuento)?.credito).toBe('51.7241');
-    expect(lineas.get(cuentaPendiente)?.credito, '151.7241 liberados + 8.2759 del descuento').toBe('160.0000');
+    // sólo por la parte de costo; 60 × 160 / 1160 = 8.2759 → 8.28 (MNE-001-862)
+    // es IVA que nunca será acreditable y sale de 1135 en el mismo asiento.
+    expect(lineas.get(cuentaDescuento)?.credito).toBe('51.7200');
+    expect(lineas.get(cuentaPendiente)?.credito, '151.72 liberados + 8.28 del descuento').toBe('160.0000');
     expect(
       lineas.get(cuentaCxp)?.debito,
       'el pasivo se extingue por los 1160 completos, no sólo por el efectivo'
@@ -340,7 +340,7 @@ describe('el pago corto: cerrar un gasto pagando de menos', () => {
     // De los 160 condonados, la parte de IVA (160 × 160/1160 = 22.07) sale de
     // 1135 SIN acreditarse; sólo el resto (137.93) es costo y va al 5200.
     expect(r.ivaNoAcreditable).toBe('22.07');
-    expect(lineas.get(cuentaDescuento)?.credito).toBe('137.9310');
+    expect(lineas.get(cuentaDescuento)?.credito).toBe('137.9300');
   });
 
   it('EL RESIDUO: 1135 queda en cero para un gasto cerrado corto', async () => {
@@ -637,7 +637,7 @@ describe('la cuenta del pago corto la decide el PANEL, no el código', () => {
     expect(r.cuentaCondonacion).toBe('otros_ingresos');
     expect(r.politicaDefinida, 'ahora sí la decidió alguien').toBe(true);
     const lineas = await lineasDelAsiento(r.journalEntry!.id);
-    expect(lineas.get(cuentaOtrosIngresos)?.credito).toBe('137.9310');
+    expect(lineas.get(cuentaOtrosIngresos)?.credito).toBe('137.9300');
     expect(lineas.get(cuentaDescuento), 'el contra-costo ya no participa').toBeUndefined();
     const nombre = await query<{ name: string }>(
       'SELECT name FROM accounts WHERE id = $1', [cuentaOtrosIngresos]
