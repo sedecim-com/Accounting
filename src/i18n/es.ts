@@ -8467,6 +8467,20 @@ export const ES: Record<keyof typeof EN, string> = {
   'ap.vendor.tax.set.posted':
     'Este proveedor tiene {bills, plural, one {# factura contabilizada} other {# facturas contabilizadas}} y {payments, plural, one {# pago contabilizado} other {# pagos contabilizados}}: ninguno se reescribió. Lo que se genere de ahora en adelante (la DIOT, el archivo de pólizas del Anexo 24) lee el identificador nuevo; un archivo ya generado conserva el que tenía cuando se generó.',
   // ==== end of MNE-001-664 ====
+  // ==== MNE-001-991 · the Form W-9 of a vendor and an individual's TIN (issue #124) ====
+  'error.VALIDATION_ERROR.vendor.w9_tin_type_unknown':
+    'Un formulario W-9 da un SSN, un ITIN o un EIN; "{value}" no es ninguno. Se aceptan: {types}. No se escribió nada.',
+  'error.VALIDATION_ERROR.vendor.w9_tin_malformed':
+    'El {type} no tiene nueve dígitos en el formato del IRS (XXX-XX-XXXX para un SSN o ITIN, XX-XXXXXXX para un EIN). El número no se repite aquí. No se escribió nada.',
+  'error.VALIDATION_ERROR.vendor.w9_classification_unknown':
+    '"{value}" no es una clasificación fiscal federal de la línea 3a del W-9. Se aceptan: {classes}. No se escribió nada.',
+  'error.VALIDATION_ERROR.vendor.w9_exempt_payee_code':
+    'El código de beneficiario exento de la línea 4 del W-9 es un número entero del 1 al 13; {value} no lo es. Déjalo vacío si el beneficiario no anotó ninguno. No se escribió nada.',
+  'error.VALIDATION_ERROR.vendor.w9_received_on':
+    'La fecha en que se recibió el W-9 debe ser una fecha real en AAAA-MM-DD, no posterior a hoy ({today}); "{value}" no lo es. No se escribió nada.',
+  'error.VALIDATION_ERROR.vendor.w9_entity_not_us':
+    'El formulario W-9 lo recaba un pagador de Estados Unidos, y esta entidad se rige por la ley de {jurisdiction}. No se escribió nada.',
+  // ==== end of MNE-001-991 ====
   // ==== MNE-001-239 · help by key, payment, prepaid and tax-deposit (issue #314) ====
   'help.payment.description':
     'Pagos a proveedores: registra el dinero que ya salió del banco y liquida la factura que paga',
