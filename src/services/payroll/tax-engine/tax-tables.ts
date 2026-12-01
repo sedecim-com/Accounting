@@ -269,6 +269,16 @@ export function paymentYear(input: Pick<TaxInput, 'tax_year' | 'pay_date'>): num
   return input.pay_date ? Number(toCalendarDate(input.pay_date).slice(0, 4)) : input.tax_year;
 }
 
+/**
+ * The day a US federal figure is read on (MNE-001-275, MNE-001-327): the PAY
+ * date, because the wage bases cap the wages paid in a calendar year and the
+ * rates are those of the year the wages are paid. Without one, the last day of
+ * the tax year, never today.
+ */
+export function payDateOrYearEnd(input: Pick<TaxInput, 'tax_year' | 'pay_date'>): string {
+  return input.pay_date ? toCalendarDate(input.pay_date) : `${input.tax_year}-12-31`;
+}
+
 export interface ContributionMonth {
   tax_year: number;
   /** First contribution day of the stretch: the date of the act for its parameters. */
