@@ -286,6 +286,31 @@ describe('error.CFDI_REQUIERE_DECISION.received_foreign_currency names the curre
     expect(t(k, p, 'es')).toMatch(/^El CFDI recibido AAAAAAAA-0000-4000-8000-000000001027 fue sustituido \(TipoRelacion 04\) por el CFDI BBBBBBBB-0000-4000-8000-000000001027, del mismo proveedor: .*No se contabilizó ni se escribió nada.*`mnemosine bill inbox run pre-1027 --action reject --reason <texto>`/);
     expect(reasonText(new AccountingError('CFDI_REQUIERE_DECISION', { key: k, params: p }))).toBe(t(k, p, 'en'));
   });
+
+  // MNE-001-1032 (#1073): the chain A ← B ← C, and the issued side.
+  it('along a chain, each refusal names the CFDIs it goes through, in both languages', () => {
+    const [a, b, c] = ['A', 'B', 'C'].map((x) => `${x.repeat(8)}-0000-4000-8000-000000001032`);
+    const bill = 'error.CFDI_REQUIERE_DECISION.received_substitutes_live_bill_through' as const;
+    const billParams = { uuid: c, through: b, substituted: a, bill: 'BILL-000032' };
+    expect(t(bill, billParams, 'en')).toMatch(new RegExp(`^Received CFDI ${c} substitutes \\(TipoRelacion 04\\), through CFDI ${b}, CFDI ${a}, which is bill BILL-000032, still live.*\`mnemosine bill void BILL-000032 --reason <text>\``));
+    expect(t(bill, billParams, 'es')).toMatch(new RegExp(`^El CFDI recibido ${c} sustituye \\(TipoRelacion 04\\), a través del CFDI ${b}, al CFDI ${a}, que es el gasto BILL-000032.*\`mnemosine bill void BILL-000032 --reason <texto>\``));
+
+    const by = 'error.CFDI_REQUIERE_DECISION.received_substituted_through' as const;
+    const byParams = { uuid: a, through: b, substitute: c, id: 'pre-1032' };
+    expect(t(by, byParams, 'en')).toMatch(new RegExp(`^Received CFDI ${a} was substituted \\(TipoRelacion 04\\) by CFDI ${b}, which a person rejected, and that one by CFDI ${c}, .*\`mnemosine bill inbox run pre-1032 --action reject --reason <text>\``));
+    expect(t(by, byParams, 'es')).toMatch(new RegExp(`^El CFDI recibido ${a} fue sustituido \\(TipoRelacion 04\\) por el CFDI ${b}, que una persona rechazó, y ése por el CFDI ${c}, `));
+
+    const invoice = 'error.ISSUED_CFDI_SUBSTITUTES_INVOICE.through' as const;
+    const invoiceParams = { uuid: c, through: b, substituted: a, invoice: 'INV-000032', status: 'sent' };
+    expect(t(invoice, invoiceParams, 'en')).toBe(`CFDI ${c} substitutes (TipoRelacion 04), through CFDI ${b}, CFDI ${a}, which is still customer invoice INV-000032 (sent): void that invoice first. Nothing was posted.`);
+    expect(t(invoice, invoiceParams, 'es')).toBe(`El CFDI ${c} sustituye (TipoRelacion 04), a través del CFDI ${b}, al CFDI ${a}, que sigue siendo la factura de cliente INV-000032 (sent): anula primero esa factura. No se posteó nada.`);
+
+    const issued = 'error.CFDI_REQUIERE_DECISION.issued_substituted_by' as const;
+    const direct = { uuid: a, substitute: b, through: 'none', id: 'pre-1032' };
+    expect(t(issued, direct, 'en')).toMatch(new RegExp(`^CFDI ${a} was substituted \\(TipoRelacion 04\\) by CFDI ${b}, issued by this entity too: .*Nothing was posted\\. .*\`mnemosine bill inbox run pre-1032 --action reject --reason <text>\``));
+    expect(t(issued, { ...direct, substitute: c, through: b }, 'en')).toMatch(new RegExp(`^CFDI ${a} was substituted \\(TipoRelacion 04\\) by CFDI ${c}, through CFDI ${b}, which a person rejected, issued by this entity too: `));
+    expect(t(issued, direct, 'es')).toMatch(new RegExp(`^El CFDI ${a} fue sustituido \\(TipoRelacion 04\\) por el CFDI ${b}, emitido también por esta entidad: .*No se contabilizó nada\\. .*\`mnemosine bill inbox run pre-1032 --action reject --reason <texto>\``));
+  });
 });
 
 // MNE-001-1016 (#1073): the approval of a draft bound to an issued CFDI in another currency, refused by the receivables core.

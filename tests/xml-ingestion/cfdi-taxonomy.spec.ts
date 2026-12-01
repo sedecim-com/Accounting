@@ -610,6 +610,17 @@ describe('integrity', () => {
     expect([roleOf(free, 'gasto')!.debit, roleOf(free, 'cxp')!.credit]).toEqual([1000, 1160]);
   });
 
+  // MNE-001-1032 (#1073): the live bill is reached through another CFDI of the chain A ← B ← C.
+  it('names the CFDIs between the invoice and the live bill it substitutes along a chain', async () => {
+    const node = { tipo: '04', uuid: '0B0B0B0B-0000-4000-8000-000000001032' };
+    const bill = { uuid: '0A0A0A0A-0000-4000-8000-000000001032', billNumber: 'BILL-000032', status: 'posted', through: [node.uuid] };
+    const c = await classify({ relacion: node }, { substitutedBill: bill });
+    expect(c.decisions).toMatchObject([{ id: 'received_substitutes_live_bill', severity: 'blocking', options: [] }]);
+    expect(c.decisions[0].question).toMatch(
+      /^This invoice substitutes \(TipoRelacion 04\), through CFDI 0B0B0B0B-0000-4000-8000-000000001032, CFDI 0A0A0A0A-0000-4000-8000-000000001032, which is bill BILL-000032, still posted: /
+    );
+  });
+
   // MNE-001-1027 (#1073): the original of 1,000.00 + 160.00 that a later received invoice substitutes.
   it('holds a received invoice the door found substituted, naming its substitute, ahead of its own 07; an issued one is not', async () => {
     const substitute = '0C0C0C0C-0000-4000-8000-000000001027';

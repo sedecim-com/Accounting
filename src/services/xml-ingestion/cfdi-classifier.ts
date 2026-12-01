@@ -169,6 +169,8 @@ export interface SubstitutedBill {
   uuid: string;
   billNumber: string;
   status: string;
+  /** MNE-001-1032: the CFDIs between this invoice and the bill's, along the chain of nodes 04; empty when it names it. */
+  through?: string[];
 }
 
 /**
@@ -192,7 +194,8 @@ function receivedRelationHold(f: CfdiFacts, { substitutedBill: substituted, subs
       ...hold,
       id: RECEIVED_SUBSTITUTES_LIVE_BILL,
       question:
-        `This invoice substitutes (TipoRelacion 04) CFDI ${substituted.uuid}, which is bill ${substituted.billNumber}, ` +
+        `This invoice substitutes (TipoRelacion 04)${substituted.through?.length ? `, through CFDI ${substituted.through.join(', ')},` : ''} ` +
+        `CFDI ${substituted.uuid}, which is bill ${substituted.billNumber}, ` +
         `still ${substituted.status}: posting it would record the purchase twice. Void that bill first ` +
         `(\`mnemosine bill void ${substituted.billNumber} --reason <text>\`) and run this CFDI again.`,
       topic: `${RECEIVED_SUBSTITUTES_LIVE_BILL}:${substituted.uuid}`,
