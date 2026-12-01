@@ -1522,6 +1522,18 @@ export const ES: Record<keyof typeof EN, string> = {
     '5,000 MXN',
   'policy.prepaid_threshold_mxn.option.20000':
     '20,000 MXN',
+  // ---- MNE-001-325 part 2b: the texts a United States entity reads for this key ----
+  'policy.prepaid_threshold_mxn.us.rationale':
+    'La materialidad es criterio del despacho y no tengo una cifra oficial de EE. UU. para esta línea, así que no invento una: hasta que escribas la tuya en USD, te ofrezco diferir cada gasto de varios periodos y tú decides.',
+  'policy.prepaid_threshold_mxn.us.impact':
+    'Por debajo del umbral el importe completo va al mes en que se pagó; por encima, se crea un calendario y el gasto se reparte. `prepaid create` lee tu respuesta y se detiene por debajo de ella salvo que pases --force con un motivo. En la ingesta, el clasificador de CFDI ofrece el diferimiento en importes iguales o mayores, convirtiendo una línea en USD a la moneda del CFDI con el tipo de cambio de su día (en todo importe mientras no contestes).',
+  'policy.prepaid_threshold_mxn.us.what':
+    'Ofrezco diferir los gastos de varios periodos iguales o mayores a tu umbral (todos, mientras no contestes) y llevo a gasto el resto conforme llegan.',
+  'policy.prepaid_threshold_mxn.us.if_skipped':
+    'Ofrezco el diferimiento en cada gasto de varios periodos, sea cual sea su importe.',
+  'policy.prepaid_threshold_mxn.us.option.0':
+    'Aún sin umbral: ofrecer el diferimiento en cada gasto de varios periodos (escribe tu propia línea en USD)',
+  // ---- end of MNE-001-325 part 2b ----
 
   'policy.benefit_accrual_wage_base.question':
     '¿Qué salario diario usa como base la provisión mensual de prestaciones?',
@@ -2410,13 +2422,21 @@ export const ES: Record<keyof typeof EN, string> = {
   'policy.ingest_auto_post_max_amount.what':
     'Es un tope duro: por encima de ese importe una factura siempre va a revisión, sin importar qué tan segura sea la clasificación.',
   'policy.ingest_auto_post_max_amount.if_skipped':
-    'El tope se queda en $10,000.',
+    'El tope se queda en 10,000 MXN.',
   'policy.ingest_auto_post_max_amount.option.5000':
-    '$5,000 — sólo gastos menores',
+    '5,000 MXN — sólo gastos menores',
   'policy.ingest_auto_post_max_amount.option.10000':
-    '$10,000',
+    '10,000 MXN',
   'policy.ingest_auto_post_max_amount.option.50000':
-    '$50,000',
+    '50,000 MXN',
+  // ---- MNE-001-325 part 2b: the texts a United States entity reads for this key ----
+  'policy.ingest_auto_post_max_amount.us.rationale':
+    'No tengo una cifra oficial de EE. UU. de cuánto puede contabilizarse sin una persona, así que no invento una: hasta que escribas tu tope en USD, cada factura pasa a revisión, que es la opción conservadora.',
+  'policy.ingest_auto_post_max_amount.us.if_skipped':
+    'El tope se queda en 0 USD: cada factura pasa a revisión.',
+  'policy.ingest_auto_post_max_amount.us.option.0':
+    '0 USD — cada factura pasa a revisión hasta que escribas tu tope en USD',
+  // ---- end of MNE-001-325 part 2b ----
 
   'policy.rep_missing_received.question':
     'Al cierre, un pago a proveedor de una factura PPD todavía no tiene REP, aunque su IVA ya se acreditó. ¿Bloquear el cierre, sólo avisar o no vigilarlo al cierre?',
@@ -2558,13 +2578,23 @@ export const ES: Record<keyof typeof EN, string> = {
   'policy.match_max_auto_amount.what':
     'Por encima de este importe me detengo y te muestro el candidato en vez de emparejarlo, sin importar qué tan seguro esté. Por debajo, decide el umbral de confianza.',
   'policy.match_max_auto_amount.if_skipped':
-    'Me detengo en $50,000, el mismo techo que gobierna la contabilización automática.',
+    'Me detengo en 50,000 MXN, el mismo techo que gobierna la contabilización automática.',
   'policy.match_max_auto_amount.option.10000':
-    '$10,000 — una persona ve cada movimiento importante',
+    '10,000 MXN — una persona ve cada movimiento importante',
   'policy.match_max_auto_amount.option.50000':
-    '$50,000 — el mismo techo que usa el piso de contabilización automática',
+    '50,000 MXN — el mismo techo que usa el piso de contabilización automática',
   'policy.match_max_auto_amount.option.0':
     'Sin compuerta de importe: decide sólo la confianza',
+  // ---- MNE-001-325 part 2b: the texts a United States entity reads for this key ----
+  'policy.match_max_auto_amount.us.rationale':
+    'No tengo una cifra oficial de EE. UU. de cuánto puedo conciliar sin una persona, así que no invento una: hasta que escribas tu techo en USD, una persona confirma cada cotejo.',
+  'policy.match_max_auto_amount.us.if_skipped':
+    'Una persona confirma cada cotejo hasta que escribas un techo en USD.',
+  'policy.match_max_auto_amount.us.option.preguntar':
+    'Preguntar: una persona confirma cada cotejo hasta que escribas un techo en USD',
+  'policy.match_max_auto_amount.us.option.0':
+    'Sin compuerta de importe: decide sólo la confianza',
+  // ---- end of MNE-001-325 part 2b ----
 
   'policy.short_payment_residual.question':
     'Cuando una cuenta por pagar se cierra pagando menos de lo que se debía, ¿a dónde va el faltante?',

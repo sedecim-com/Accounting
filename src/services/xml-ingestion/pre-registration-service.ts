@@ -9,8 +9,8 @@ import {
   planearAsiento, planContabilizable, singleExpenseRole, type OpcionesPlan, type PlanDeAsiento,
 } from './cfdi-posting-plan.js';
 import { answerablePending, answerWithoutEntry, documentAnswers, optionsText } from './decision-answers.js';
-import { getPolicy, getPolicyAmount, getPolicyNumber } from '../policy/policy-service.js';
-import { thresholdInDocumentCurrency } from './threshold-currency.js';
+import { getPolicy, getPolicyAmount } from '../policy/policy-service.js';
+import { thresholdsInDocumentCurrency } from './threshold-currency.js';
 import { toCalendarDate } from '../../utils/calendar-date.js';
 import { getPolicySpec } from '../policy/pending-catalog.js';
 import { keepsMexicanBooks } from '../jurisdiction/jurisdiction.js';
@@ -1065,21 +1065,22 @@ export class PreRegistrationService {
     // service reads the same policy when a schedule is created
     // (prepaid-service.ts), so the question and its answer now agree.
     const [
-      capitalizationLine, polRestaurantes, polIeps, polInventarios, prepaidThreshold, unwithheldFees, withholdingMismatch,
+      capitalizationLine, polRestaurantes, polIeps, polInventarios, prepaidLine, unwithheldFees, withholdingMismatch,
     ] = await Promise.all([
       getPolicyAmount(ctx, 'umbral_capitalizacion_mxn'),
       getPolicy(ctx, 'politica_restaurantes'),
       getPolicy(ctx, 'tratamiento_ieps'),
       getPolicy(ctx, 'lleva_inventarios'),
-      getPolicyNumber(ctx, 'umbral_anticipado_mxn'),
+      getPolicyAmount(ctx, 'umbral_anticipado_mxn'),
       // MNE-001-148: professional fees that declare no ISR withheld.
       getPolicy(ctx, 'fees_without_withholding'),
       // MNE-001-057: any other declared withholding that differs from the law's.
       getPolicy(ctx, 'withholding_mismatch'),
     ]);
-    // MNE-001-325: the threshold is in the entity's legal currency; a USD
-    // line meets an MXN CFDI at the rate of its day, or asks without one.
-    const capitalization = await thresholdInDocumentCurrency(ctx, capitalizationLine, {
+    // MNE-001-325: the thresholds are in the entity's legal currency; a USD
+    // line meets an MXN CFDI at the rate of its day, read once for both, or
+    // asks without one.
+    const [capitalization, prepaid] = await thresholdsInDocumentCurrency(ctx, [capitalizationLine, prepaidLine], {
       currency: doc.rows[0].moneda,
       date: toCalendarDate(preReg.document_date as Date | string),
     });
@@ -1130,19 +1131,24 @@ export class PreRegistrationService {
         restaurantPolicy: polRestaurantes.value,
         iepsTreatment: polIeps.value,
         inventoryPolicy: polInventarios.value,
-        prepaidThreshold,
+        prepaidThreshold: prepaid.amount,
         unwithheldFees: unwithheldFees.value,
       },
     });
     plan.documentAnswers = answeredHere;
-    if (capitalization.missingRate) {
+    const unconverted = [
+      ['umbral_capitalizacion_mxn', capitalizationLine, capitalization, 'gasto_vs_activo'],
+      ['umbral_anticipado_mxn', prepaidLine, prepaid, 'gasto_vs_anticipado'],
+    ] as const;
+    for (const [key, line, threshold, decision] of unconverted) {
+      if (!threshold.missingRate) continue;
       // Said where the person reads the question: the refusal carries the reason.
       const why =
-        `umbral_capitalizacion_mxn is ${capitalizationLine.amount} ${capitalizationLine.currency} and the entity's exchange-rate source ` +
-        `has no ${capitalizationLine.currency}/${doc.rows[0].moneda} rate for this CFDI's date, so I ask instead of comparing: ` +
+        `${key} is ${line.amount} ${line.currency} and the entity's exchange-rate source ` +
+        `has no ${line.currency}/${doc.rows[0].moneda} rate for this CFDI's date, so I ask instead of comparing: ` +
         'load it with `mnemosine fx rate set`.';
       plan.avisos.push(why);
-      if (plan.clasificacion.decisions.some((d) => d.id === 'gasto_vs_activo')) {
+      if (plan.clasificacion.decisions.some((d) => d.id === decision)) {
         plan.clasificacion.reason = `${plan.clasificacion.reason} (${why})`;
       }
     }

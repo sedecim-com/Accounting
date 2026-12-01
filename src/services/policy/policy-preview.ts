@@ -159,21 +159,24 @@ export const PREVIEWS: Record<string, PreviewFn> = {
 
   /** Amount distribution, so the cap is not picked blindly. */
   async ingest_auto_post_max_monto(ctx) {
-    const invoices = await receivedInvoices(ctx);
+    // MNE-001-325 part 2b: a cap in dollars is measured against the CFDIs in dollars.
+    const legal = foreignLegalCurrency('ingest_auto_post_max_monto', ctx.jurisdiction);
+    const inCurrency = (amount: number) => (legal ? ctx.text.money(amount, legal) : money(ctx, amount));
+    const invoices = await receivedInvoices(ctx, legal);
     if (invoices.length === 0) return [];
     const totals = invoices.map((i) => i.total).sort((a, b) => a - b);
     const at = (p: number) => totals[Math.min(totals.length - 1, Math.floor(totals.length * p))];
     const lines = [ctx.text.t('policy_preview.amounts.intro')];
-    lines.push(ctx.text.t('policy_preview.amounts.half', { amount: money(ctx, at(0.5)) }));
-    lines.push(ctx.text.t('policy_preview.amounts.nine_of_ten', { amount: money(ctx, at(0.9)) }));
+    lines.push(ctx.text.t('policy_preview.amounts.half', { amount: inCurrency(at(0.5)) }));
+    lines.push(ctx.text.t('policy_preview.amounts.nine_of_ten', { amount: inCurrency(at(0.9)) }));
     lines.push(
-      ctx.text.t('policy_preview.amounts.largest', { amount: money(ctx, totals[totals.length - 1]) })
+      ctx.text.t('policy_preview.amounts.largest', { amount: inCurrency(totals[totals.length - 1]) })
     );
-    for (const cap of optionAmounts('ingest_auto_post_max_monto')) {
+    for (const cap of optionAmounts('ingest_auto_post_max_monto', ctx.jurisdiction)) {
       const covered = totals.filter((total) => total <= cap).length;
       lines.push(
         ctx.text.t('policy_preview.amounts.cap', {
-          cap: money(ctx, cap),
+          cap: inCurrency(cap),
           pct: pct(ctx, covered, totals.length),
         })
       );
