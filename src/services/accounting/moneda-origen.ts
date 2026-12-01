@@ -3,6 +3,9 @@ import type pg from 'pg';
 import { getPolicy } from '../policy/policy-service.js';
 import { AccountingError } from '../../utils/errors.js';
 import { convertirImporte } from '../fx/conversion.js';
+// Which `source` each value of `fuente_tipo_cambio` reads: one map for both
+// resolvers (MNE-001-325 part 2c).
+import { FUENTE_DE_LA_POLITICA } from '../fx/rate-service.js';
 
 // ============================================================
 // R4 · LA MONEDA EXTRANJERA, CONVERTIDA EN EL ORIGEN (NIF B-15)
@@ -238,13 +241,6 @@ export async function functionalCurrencyOf(
   return r.rows[0].functional_currency;
 }
 
-/** Qué valor de la política `fuente_tipo_cambio` corresponde a qué `source`. */
-const FUENTE_POR_POLITICA: Record<string, string> = {
-  dof: 'dof',
-  fix_banxico: 'banco_mexico',
-  manual: 'manual',
-};
-
 export interface TipoCambioResuelto {
   tasa: string;
   fuente: string;
@@ -286,7 +282,7 @@ export async function resolverTipoCambio(
   const politica = args.source
     ? null
     : await getPolicy({ tenantId: ctx.tenantId, entityId: ctx.entityId }, 'fuente_tipo_cambio', client);
-  const fuente = args.source ?? FUENTE_POR_POLITICA[politica?.value ?? ''];
+  const fuente = args.source ?? FUENTE_DE_LA_POLITICA[politica?.value ?? ''];
   if (!fuente) {
     // Cerrado al declarar: un valor de política que este lector no conoce
     // no se adivina — se acusa, igual que una fuente sin tipo.
@@ -294,7 +290,7 @@ export async function resolverTipoCambio(
       'FX_POLITICA_DESCONOCIDA',
       {
         key: 'error.FX_POLITICA_DESCONOCIDA.rate_source',
-        params: { value: String(politica?.value), known: Object.keys(FUENTE_POR_POLITICA).join(', ') },
+        params: { value: String(politica?.value), known: Object.keys(FUENTE_DE_LA_POLITICA).join(', ') },
       }
     );
   }
