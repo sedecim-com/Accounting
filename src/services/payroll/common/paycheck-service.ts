@@ -17,6 +17,7 @@ import {
   type RegistroSubsidioLeido,
 } from '../mx/subsidio-entregado.js';
 import { isrPartsOf, type IsrExemptionContext } from '../mx/isr-exemption.js';
+import { readEmployerRiskPremiums, type EmployerRiskPremiums } from '../mx/risk-premium.js';
 import {
   MINIMUM_WAGE_ISR_DETAIL,
   absorbedQuotaNote,
@@ -107,6 +108,11 @@ export interface PaycheckInput {
   earnings: EarningLine[];
   deductions?: DeductionLine[];
   hours_worked?: number;
+}
+
+/** What the paychecks of one run share, filled by the first paycheck that reads it. */
+export interface RunReadings {
+  riskPremiums?: EmployerRiskPremiums;
 }
 
 export interface CalculatedPaycheck {
@@ -352,8 +358,16 @@ export async function checkUsTaxTables(input: PaycheckInput): Promise<string[]> 
  * it the paycheck commits on its own, as a single paycheck always did. The
  * reads stay on the pool either way: none of them counts a paycheck of this
  * same run, so they need not see what the transaction has not committed.
+ *
+ * `run` carries what every paycheck of one run reads alike, read by the first
+ * that needs it: the work-risk premium of the registration (MNE-001-927), so
+ * a run of any size reads it once.
  */
-export async function calculatePaycheck(input: PaycheckInput, tx?: PoolClient): Promise<CalculatedPaycheck> {
+export async function calculatePaycheck(
+  input: PaycheckInput,
+  tx?: PoolClient,
+  run: RunReadings = {}
+): Promise<CalculatedPaycheck> {
   const scope = await paycheckScope(input);
   const { emp, period, daysInPeriod } = scope;
 
@@ -796,11 +810,21 @@ export async function calculatePaycheck(input: PaycheckInput, tx?: PoolClient): 
     const oldAgeBandEdge = await readOldAgeBandEdge({ tenantId: input.tenant_id, entityId: period.entity_id });
     // And which minimum measures its «1.00 SM» band: the registration's area (#196, MNE-001-578).
     const minimumWageArea = await readOldAgeMinimumWageArea({ tenantId: input.tenant_id, entityId: period.entity_id });
+    // And the work-risk premium of the registration, for each day of the period
+    // (MNE-001-927): refused by key when a day has none.
+    run.riskPremiums ??= await readEmployerRiskPremiums({
+      tenantId: input.tenant_id,
+      entityId: period.entity_id,
+      payRunId: input.pay_run_id,
+      from: toCalendarDate(period.period_start),
+      to: toCalendarDate(period.period_end),
+    });
     const imssErOfPeriod = await imssErCalc.calculate({
       ...baseTaxInput,
       taxable_wages: 0,
       imss_old_age_band_edge: oldAgeBandEdge,
       imss_minimum_wage_area: minimumWageArea,
+      imss_risk_premiums: run.riskPremiums,
     });
     // The base the engines are handed is the period's; the one this paycheck
     // stores is the part of it no other paycheck of the period contributed on.

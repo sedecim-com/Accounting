@@ -12,6 +12,7 @@ import { seedPolicies } from '../../src/services/policy/policy-service.js';
 import { registerPayRunCommand } from '../../src/cli/pay-run-command.js';
 import { registerPayCalendarCommand } from '../../src/cli/pay-schedule-command.js';
 import { crearEntidadHermana, crearInquilino, type Fixture } from './helpers/tenant-fixture.js';
+import { loadClassOneRiskPremium } from './helpers/risk-premium.js';
 import { apartarCatalogos } from './helpers/catalogos-globales.js';
 
 // ============================================================
@@ -113,6 +114,7 @@ const liabilities = async (id: string) =>
 
 beforeAll(async () => {
   f = await crearInquilino('MNE-001-068 · pay run from the terminal');
+  await loadClassOneRiskPremium(f.tenantId, f.entityId); // MNE-001-927
   sibling = await crearEntidadHermana(f, 'MNE-001-068 · sibling');
   await seedPolicies({ tenantId: f.tenantId, entityId: f.entityId });
   email = (await query<{ email: string }>('SELECT email FROM users WHERE id = $1', [f.userId])).rows[0].email;

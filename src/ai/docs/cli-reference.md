@@ -13,7 +13,7 @@ Notes for the agent:
   config file (./mnemosine.config.json before ~/.mnemosine/config.json).
 - It is listed only on the root help below, but the long spelling
   `--tenant <uuid>` is taken before AND after any subcommand. The short
-  spelling is `-T` at the root and `-t` on the 271 of 430 subcommands
+  spelling is `-T` at the root and `-t` on the 273 of 433 subcommands
   that declare it; the rest answer `-t` with "unknown option", so prefer the
   long spelling and you never have to check.
 - A tenant that is not a UUID exits 2, whichever of the three sources
@@ -1368,6 +1368,7 @@ Commands:
   use|usar [options] <idOrName>          Pin the entity that later commands operate on
   create|crear [options] <name>          Create a legal entity with its chart of accounts, roles and payroll mapping
   edit|editar [options] <idOrName>       Set the tax regime, fiscal postal code, IMSS employer registration or minimum-wage zone of an entity
+  risk-premium|prima-riesgo              The work-risk premium of the entity's IMSS employer registration, with its window
   archive|archivar [options] <idOrName>  Archive an entity (never deletes: its ledger has to survive)
   unset|limpiar [options]                Clear the pinned entity; commands go back to requiring --entity
   help [command]                         display help for command
@@ -1527,6 +1528,94 @@ Examples:
   mnemosine entity edit GAL150623QK8 --tax-postal-code 64000
   # The IMSS employer registration the payroll CFDI states.
   mnemosine entity edit GAL150623QK8 --imss-registration Y5412345108
+```
+
+### `mnemosine entity risk-premium` (alias: prima-riesgo)
+
+```
+Usage: mnemosine entity risk-premium|prima-riesgo [options] [command]
+
+The work-risk premium of the entity's IMSS employer registration, with its
+window
+
+Options:
+  -h, --help                        display help for command
+
+Commands:
+  add|agregar [options] <idOrName>  Load one work-risk premium of the
+                                    registration: each contribution day of its
+                                    window pays it
+  list|listar [options] <idOrName>  List the work-risk premiums loaded for the
+                                    entity's registration, newest window first
+  help [command]                    display help for command
+```
+
+#### `mnemosine entity risk-premium add` (alias: agregar)
+
+```
+Usage: mnemosine entity risk-premium add|agregar [options] <idOrName>
+
+Load one work-risk premium of the registration: each contribution day of its
+window pays it
+
+Arguments:
+  idOrName                 entity id, tax id, or a fragment of the name
+
+Options:
+  -e, --entity <idOrName>  legal entity to operate on (defaults to the active
+                           one)
+  -t, --tenant <id>        tenant (firm) whose data to scope to
+  -u, --user <email>       acting user, for attribution and permissions
+  --kind <kind>            what the premium is: class_mean |
+                           annual_determination | imss_rectification
+  --since <date>           first day in force (YYYY-MM-DD); a 1 March for a
+                           determination or a rectification
+  --premium <percent>      the premium in per cent, up to five decimals
+                           (1.50000); not for a class mean
+  --class <class>          the class of a class mean, I to V; its premium is the
+                           table of LSS art. 73
+  --until <date>           last day in force, a last day of February; required
+                           for a class mean
+  --source <text>          the document it comes from: the determination filed,
+                           or the IMSS resolution and its folio
+  --reason <text>          justification recorded in the audit trail
+  --json                   JSON output
+  -y, --yes                skip the confirmation prompt
+  -h, --help               display help for command
+
+Examples:
+  The premium of the annual determination filed in February 2026, in force March 2026 to February 2027:
+    mnemosine entity risk-premium add EKU9003173C9 --kind annual_determination --premium 1.50000 --since 2026-03-01 --source "Annual determination, February 2026"
+  The class mean of a new registration, until the February after its first full calendar year:
+    mnemosine entity risk-premium add EKU9003173C9 --kind class_mean --class II --since 2026-11-10 --until 2028-02-29 --source "Employer registration notice"
+```
+
+#### `mnemosine entity risk-premium list` (alias: listar)
+
+```
+Usage: mnemosine entity risk-premium list|listar [options] <idOrName>
+
+List the work-risk premiums loaded for the entity's registration, newest window
+first
+
+Arguments:
+  idOrName                                 entity id, tax id, or a fragment of the name
+
+Options:
+  -e, --entity <idOrName>                  legal entity to operate on (defaults to the active one)
+  -t, --tenant <id>                        tenant (firm) whose data to scope to
+  -u, --user <email>                       acting user, for attribution and permissions
+  -n, --limit <n>                          maximum rows to return
+  --format <table|json|ndjson|csv|tsv|md>  output format (default: "table")
+  --json                                   shorthand for --format json
+  -o, --output <path>                      write to a file instead of stdout
+  --fields [names]                         comma-separated columns; with no value, lists the available ones
+  -q, --quiet                              identifiers only, one per line, for piping
+  -h, --help                               display help for command
+
+Examples:
+  The premiums of the company and the window of each, as JSON:
+    mnemosine entity risk-premium list EKU9003173C9 --json
 ```
 
 ### `mnemosine entity archive` (alias: archivar)

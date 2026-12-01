@@ -47,6 +47,7 @@ vi.mock('../../src/services/payroll/tax-engine/tax-tables.js', async (original) 
 }));
 
 import { MexicoImssEmployerCalculator } from '../../src/services/payroll/mx/imss-calculator.js';
+import { classMeanPercent } from '../../src/services/payroll/mx/risk-premium.js';
 import {
   CORRECTION_FILE_SUFFIX,
   SEEDED_CLASS_IV_PREMIUM,
@@ -98,13 +99,22 @@ const recorded = async (): Promise<number> =>
     'SELECT count(*)::text AS n FROM public.migrations WHERE filename = $1', [CORRECTION[0]]
   )).rows[0].n);
 
-/** The work-risk branch of the employer quota for an SBC of 874.42 in class IV, 1 to 15 November 2026. */
+/**
+ * The work-risk branch of the employer quota for an SBC of 874.42, 1 to 15 November 2026, of a registration
+ * on the class IV mean. Since MNE-001-927 the premium is the registration's: a class-mean row carries the
+ * value of the table on its first day, the one `entity risk-premium add --class IV` reads (`classMeanPercent`).
+ */
 async function riskOfTheFortnight(): Promise<string> {
+  const premiumPercent = await classMeanPercent(4, '2026-11-01');
   const out = await new MexicoImssEmployerCalculator().calculate({
     taxable_wages: 0, pay_frequency: 'quincenal', tax_year: 2026, sbc_daily: 874.42, riesgo_puesto: '04',
     days_in_period: 15, period_start: '2026-11-01', period_end: '2026-11-15', pay_date: '2026-11-15',
     imss_old_age_band_edge: 'above_upper_edge',
     imss_minimum_wage_area: { zone: 'general', rule: 'general_zone', declared: false },
+    imss_risk_premiums: {
+      registration: 'A1234567890',
+      windows: [{ seq: 1, kind: 'class_mean', riskClass: 4, premiumPercent, from: '2026-11-01', to: '2027-02-28', source: 'class IV mean' }],
+    },
   });
   return new Decimal(out.breakdown?.riesgo_trabajo ?? 0).toFixed(2);
 }

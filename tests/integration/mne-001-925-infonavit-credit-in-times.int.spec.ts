@@ -3,6 +3,7 @@ import { v4 as uuidv4 } from 'uuid';
 import { query } from '../../src/database/connection.js';
 import { entityScope } from '../../src/database/scope.js';
 import { crearInquilino, type Fixture } from './helpers/tenant-fixture.js';
+import { loadClassOneRiskPremium } from './helpers/risk-premium.js';
 import { seedPolicies } from '../../src/services/policy/policy-service.js';
 import { createPayRun, calculatePayRun } from '../../src/services/payroll/common/pay-run-service.js';
 import { AppError } from '../../src/utils/errors.js';
@@ -25,6 +26,7 @@ describe('a credit in «veces» stops the pay run by key (MNE-001-925)', () => {
 
   beforeAll(async () => {
     f = await crearInquilino('MNE-001-925 · INFONAVIT credit in times');
+    await loadClassOneRiskPremium(f.tenantId, f.entityId); // MNE-001-927
     await seedPolicies({ tenantId: f.tenantId, entityId: f.entityId });
     const scheduleId = uuidv4();
     await query(

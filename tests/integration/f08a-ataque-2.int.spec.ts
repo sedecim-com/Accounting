@@ -4,6 +4,7 @@ import { v4 as uuidv4 } from 'uuid';
 import { Command } from 'commander';
 import { query } from '../../src/database/connection.js';
 import { crearInquilino, type Fixture } from './helpers/tenant-fixture.js';
+import { loadClassOneRiskPremium } from './helpers/risk-premium.js';
 import { seedPolicies, resolvePolicy } from '../../src/services/policy/policy-service.js';
 import { calculatePaycheck } from '../../src/services/payroll/common/paycheck-service.js';
 import { acumularPasivoPatronal } from '../../src/services/payroll/common/employer-liability-service.js';
@@ -46,6 +47,7 @@ async function montar(
   } = {}
 ): Promise<Escenario> {
   const f = await crearInquilino(nombre);
+  await loadClassOneRiskPremium(f.tenantId, f.entityId); // MNE-001-927
   await seedPolicies({ tenantId: f.tenantId, entityId: f.entityId });
 
   const scheduleId = uuidv4();

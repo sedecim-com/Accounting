@@ -4,6 +4,7 @@ import { query } from '../../src/database/connection.js';
 import { entityScope } from '../../src/database/scope.js';
 import { apartarCatalogos } from './helpers/catalogos-globales.js';
 import { crearInquilino, type Fixture } from './helpers/tenant-fixture.js';
+import { loadClassOneRiskPremium } from './helpers/risk-premium.js';
 import { seedPolicies, resolvePolicy } from '../../src/services/policy/policy-service.js';
 import { createPayRun, calculatePayRun } from '../../src/services/payroll/common/pay-run-service.js';
 import { previewPayRunEntry } from '../../src/services/payroll/common/gl-posting-service.js';
@@ -125,6 +126,7 @@ describe('the employment subsidy in excess of the ISR follows the law of the pay
 
   beforeAll(async () => {
     f = await crearInquilino('MNE-001-440 · subsidy excess by payment date');
+    await loadClassOneRiskPremium(f.tenantId, f.entityId); // MNE-001-927
     await seedPolicies({ tenantId: f.tenantId, entityId: f.entityId });
     await seedPayrollAccountMapping(f.entityId, f.tenantId, 'MX', f.userId);
     const mapping = await query<{ bucket: string; code: string }>(

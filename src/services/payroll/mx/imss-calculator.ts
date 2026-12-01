@@ -10,6 +10,7 @@ import {
 } from './old-age-band.js';
 import { MINIMUM_WAGE_PARAMETER_OF } from './minimum-wage-zone.js';
 import { contributionMonths, getTaxParameters, requiredParameter, requiredRates } from '../tax-engine/tax-tables.js';
+import { riskPremiumStretches } from './risk-premium.js';
 
 // ============================================================
 // MX — IMSS employer/employee contributions (cuotas obrero-patronales)
@@ -24,6 +25,13 @@ import { contributionMonths, getTaxParameters, requiredParameter, requiredRates 
 // its date (migration 330); the band is placed by `old-age-band.ts`. The flat
 // `imss_employer.cesantia_vejez` of `tax_parameters` is the 2022 rate and has
 // no reader. The employee's 1.125 % is one rate and stays in its block.
+//
+// The WORK-RISK premium is the employer registration's, not the class mean of
+// the employee (#1076, MNE-001-927; LSS arts. 72-74, RACERF art. 32): each
+// contribution day pays the premium in force that day, read by the caller
+// (`readEmployerRiskPremiums`) and passed in the input. Without it the quota
+// is not calculated: no class, and no class I, stands in for it. The five
+// class means of `tax_parameters` stay for `entity risk-premium add --class`.
 // ============================================================
 
 interface ImssEmployerRates {
@@ -33,23 +41,7 @@ interface ImssEmployerRates {
   gastos_medicos_pensionados: number;
   invalidez_vida: number;
   guarderias: number;
-  riesgo_trabajo_clase_1: number;
-  riesgo_trabajo_clase_2: number;
-  riesgo_trabajo_clase_3: number;
-  riesgo_trabajo_clase_4: number;
-  riesgo_trabajo_clase_5: number;
   retiro: number;
-}
-
-function riesgoRate(rates: Record<string, number>, clase: string | undefined): number {
-  switch (clase) {
-    case '01': return rates.riesgo_trabajo_clase_1;
-    case '02': return rates.riesgo_trabajo_clase_2;
-    case '03': return rates.riesgo_trabajo_clase_3;
-    case '04': return rates.riesgo_trabajo_clase_4;
-    case '05': return rates.riesgo_trabajo_clase_5;
-    default:   return rates.riesgo_trabajo_clase_1;
-  }
 }
 
 // ============================================================
@@ -128,8 +120,8 @@ export class MexicoImssEmployeeCalculator implements ITaxCalculator {
 // ============================================================
 
 /**
- * Every employer rate the calculation reads, all five work-risk classes
- * included: `riesgoRate` picks one of them per employee (#296).
+ * Every employer rate the calculation reads (#296). The work-risk premium is
+ * not one of them: it is the registration's (MNE-001-927).
  */
 const EMPLOYER_RATE_KEYS = [
   'enfermedades_maternidad_fija',
@@ -138,11 +130,6 @@ const EMPLOYER_RATE_KEYS = [
   'gastos_medicos_pensionados',
   'invalidez_vida',
   'guarderias',
-  'riesgo_trabajo_clase_1',
-  'riesgo_trabajo_clase_2',
-  'riesgo_trabajo_clase_3',
-  'riesgo_trabajo_clase_4',
-  'riesgo_trabajo_clase_5',
   'retiro',
 ] as const satisfies readonly (keyof ImssEmployerRates)[];
 
@@ -151,15 +138,21 @@ export class MexicoImssEmployerCalculator implements ITaxCalculator {
   taxType = 'imss_employer';
 
   async calculate(input: TaxInput): Promise<TaxOutput> {
-    const { sbc_daily = 0, riesgo_puesto } = input;
+    const { sbc_daily = 0, imss_risk_premiums: riskPremiums } = input;
     if (sbc_daily <= 0) {
       return { jurisdiction: 'MX', tax_type: this.taxType, tax_amount: 0, taxable_wages_used: 0 };
+    }
+    if (!riskPremiums) {
+      throw new Error(
+        'The employer quota needs the work-risk premium of the employer registration (LSS arts. 72-74), ' +
+          'not a class mean: read it with readEmployerRiskPremiums and pass it in the input.'
+      );
     }
 
     const breakdown: Record<string, number> = {};
     const add = (k: string, v: number): void => { breakdown[k] = (breakdown[k] ?? 0) + v; };
     let taxableUsed = 0;
-    const notes = [`Work risk class ${riesgo_puesto || '01'}`];
+    const notes: string[] = [];
 
     // Each month's days with that month's UMA (#242): see `contributionMonths`.
     for (const { tax_year, date, days } of contributionMonths(input, 15)) {
@@ -185,8 +178,6 @@ export class MexicoImssEmployerCalculator implements ITaxCalculator {
       add('invalidez_vida', sbcCapped * er.invalidez_vida * days);
       // Daycare and social benefits (guarderias y prestaciones sociales)
       add('guarderias', sbcCapped * er.guarderias * days);
-      // Work risk (riesgo de trabajo)
-      add('riesgo_trabajo', sbcCapped * riesgoRate(er, riesgo_puesto) * days);
       // Severance and old age (cesantia y vejez): the rate of the SBC band, on
       // the date of the stretch (#661). Nothing here falls back to a figure: a
       // missing rule, date, minimum wage or table row is named.
@@ -202,6 +193,15 @@ export class MexicoImssEmployerCalculator implements ITaxCalculator {
         throw new Error(
           'The employer old-age quota needs period_start and period_end: its rate depends on the SBC band ' +
             'and on the year of each contribution day (LSS art. 168 fr. II a), and the year cannot be taken from today.'
+        );
+      }
+      // Work risk (riesgo de trabajo): each day at the registration's premium in force that day.
+      for (const piece of riskPremiumStretches(riskPremiums, date, days)) {
+        const w = piece.window;
+        add('riesgo_trabajo', new Decimal(sbcCapped).times(w.premiumPercent).div(100).times(piece.days).toNumber());
+        notes.push(
+          `Work risk premium ${w.premiumPercent} % of registration ${riskPremiums.registration} ` +
+            `(${w.kind} in force ${w.from} to ${w.to}), ${piece.days} days`
         );
       }
       const area = input.imss_minimum_wage_area;

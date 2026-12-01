@@ -708,6 +708,36 @@ export const ES: Record<keyof typeof EN, string> = {
     'riesgo_puesto {La clase de riesgo de trabajo «{value}» no es de 1 a 5 ni 99} ' +
     'other {El estado de trabajo «{value}» no es la clave de un estado de México en el catálogo del SAT (JAL, CMX…)}}. No se escribió nada.',
   // ---- end of MNE-001-928 ----
+  // ---- MNE-001-927 · the work-risk premium of the employer registration; see en.ts ----
+  'error.VALIDATION_ERROR.payroll.risk_premium_missing':
+    'La corrida {run} no se calculó: no está registrada la prima de riesgo de trabajo del registro patronal {registration} ' +
+    'de {entity} el {date}, y en su lugar no se cobra una prima media de clase (LSS arts. 72 a 74). Carga la prima vigente ' +
+    'ese día con `mnemosine entity risk-premium add {entity} --kind <tipo> --since <fecha> --premium <porcentaje> --source <documento>`. ' +
+    'No se escribió ningún recibo.',
+  'error.VALIDATION_ERROR.payroll.risk_premium_registration_missing':
+    'La prima de riesgo de trabajo de {entity} cuelga de su registro patronal del IMSS, que no está registrado. Falta: {missing}. ' +
+    'No se escribió nada.',
+  'error.VALIDATION_ERROR.payroll.risk_premium.kind_invalid':
+    'El tipo «{value}» no es uno de {kinds}. No se escribió nada.',
+  'error.VALIDATION_ERROR.payroll.risk_premium.source_missing':
+    'La prima necesita --source: el documento del que sale (la determinación anual presentada, o la resolución del IMSS ' +
+    'y su folio). No se escribió nada.',
+  'error.VALIDATION_ERROR.payroll.risk_premium.date_invalid':
+    'La fecha «{value}» no es una fecha de calendario AAAA-MM-DD. No se escribió nada.',
+  'error.VALIDATION_ERROR.payroll.risk_premium.premium_or_class':
+    'Una prima media lleva --class (I a V) y no --premium: su prima es la tabla del art. 73 de la LSS. Una determinación ' +
+    'o una rectificación lleva --premium y no --class. El tipo dado es {kind}. No se escribió nada.',
+  'error.VALIDATION_ERROR.payroll.risk_premium.class_mean_window':
+    'Una prima media necesita --until, el último día de un febrero igual o posterior a {from} (dado: {to}): dura hasta que ' +
+    'rige la prima del primer año calendario completo (RACERF art. 32 fr. IV), o un año para la empresa que la conserva ' +
+    '(LSS art. 72). No se escribió nada.',
+  'error.VALIDATION_ERROR.payroll.risk_premium.premium_invalid':
+    'La prima «{value}» no es un porcentaje entre 0.5 y 15 con a lo más cinco decimales (LSS art. 74), como 1.50000. ' +
+    'No se escribió nada.',
+  'error.VALIDATION_ERROR.payroll.risk_premium.yearly_window':
+    'Una prima {kind} rige del 1 de marzo al último día del febrero siguiente (RACERF art. 32 fr. III y VI): {from} no ' +
+    'es un 1 de marzo, o --until no es ese último día. No se escribió nada.',
+  // ---- end of MNE-001-927 ----
   // ---- MNE-001-726 · I9 by folder, part 3: the refusals of src/services/sat/diot; see en.ts ----
   'error.VALIDATION_ERROR.diot.entity_not_mexican':
     'La entidad {name} no es mexicana (país {country}). La DIOT es una obligación de la LIVA: no hay declaración informativa de operaciones con terceros que armar para una entidad que no causa IVA.',
@@ -7527,6 +7557,35 @@ export const ES: Record<keyof typeof EN, string> = {
   'payroll.employee.edit.nothing_to_set':
     'Nada que fijar: pasa --postal-code, --risk-class, --work-state o --file (RFC, CURP, NSS).',
   // ---- end of MNE-001-928 ----
+  // ---- MNE-001-927 · entity risk-premium add | list; see en.ts ----
+  'help.entity.risk_premium.description': 'La prima de riesgo de trabajo del registro patronal del IMSS de la entidad, con su vigencia',
+  'help.entity.risk_premium.argument.id_or_name': 'id de la entidad, RFC o un fragmento del nombre',
+  'help.entity.risk_premium.add.description':
+    'Carga una prima de riesgo de trabajo del registro: la paga cada día cotizado de su vigencia',
+  'help.entity.risk_premium.add.option.kind': 'qué prima es: {kinds}',
+  'help.entity.risk_premium.add.option.since': 'primer día de vigencia (AAAA-MM-DD); un 1 de marzo para una determinación o una rectificación',
+  'help.entity.risk_premium.add.option.premium': 'la prima en porcentaje, hasta cinco decimales (1.50000); no para una prima media',
+  'help.entity.risk_premium.add.option.class': 'la clase de una prima media, I a V; su prima es la tabla del art. 73 de la LSS',
+  'help.entity.risk_premium.add.option.until': 'último día de vigencia, un último día de febrero; obligatorio para una prima media',
+  'help.entity.risk_premium.add.option.source':
+    'el documento del que sale: la determinación presentada, o la resolución del IMSS y su folio',
+  'help.entity.risk_premium.add.option.reason': 'justificación que queda en el rastro de auditoría',
+  'help.entity.risk_premium.add.option.json': 'salida JSON',
+  'help.entity.risk_premium.add.footer':
+    'Ejemplos:\n' +
+    '  La prima de la determinación anual presentada en febrero de 2026, vigente de marzo de 2026 a febrero de 2027:\n' +
+    '    mnemosine entity risk-premium add EKU9003173C9 --kind annual_determination --premium 1.50000 --since 2026-03-01 --source "Determinación anual, febrero de 2026"\n' +
+    '  La prima media de un registro nuevo, hasta el febrero posterior a su primer año calendario completo:\n' +
+    '    mnemosine entity risk-premium add EKU9003173C9 --kind class_mean --class II --since 2026-11-10 --until 2028-02-29 --source "Aviso de inscripción patronal"',
+  'help.entity.risk_premium.list.description':
+    'Lista las primas de riesgo de trabajo cargadas para el registro de la entidad, la vigencia más reciente primero',
+  'help.entity.risk_premium.list.footer':
+    'Ejemplos:\n' +
+    '  Las primas de la empresa y la vigencia de cada una, en JSON:\n' +
+    '    mnemosine entity risk-premium list EKU9003173C9 --json',
+  'platform.entity.risk_premium.added': '{name}: prima de riesgo de trabajo {premium} % del registro {registration} ({kind}), vigente del {from} al {to}',
+  'platform.entity.risk_premium.none': 'No hay prima de riesgo de trabajo cargada para {name}.',
+  // ---- end of MNE-001-927 ----
   // ==== MNE-001-231 · help by key, bank account, statement and transaction (issue #314) ====
   'help.bank.description': 'Cuentas bancarias y estados de cuenta: los datos maestros y los estados importados',
   'help.bank.account.description':
