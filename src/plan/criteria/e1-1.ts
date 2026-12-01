@@ -229,6 +229,57 @@ export const E1_1: Criterio[] = [
   },
   {
     paquete: 'E1.1',
+    id: 'us-fiscal-stratum-seeded',
+    enunciado:
+      'A US entity is seeded with its own fiscal stratum (sales tax payable, federal and state income tax payable, the income-tax expense in `tax`, no IVA), and a Mexican one with the Mexican chart unchanged (J0.5, #123, MNE-001-329)',
+    evaluar: () => {
+      // WHY IT EXISTS (J0.5, docs/jurisdicciones.md §3.5). Every non-Mexican
+      // entity was seeded with the same neutral stratum: a US company had no
+      // account for its income tax. Three places carry the fix: the chart
+      // chooses by jurisdiction, the US stratum holds the accounts, and the
+      // door hands the chart the entity's jurisdiction instead of a boolean.
+      const chart = codigoDe('src/services/accounting/chart-seed.ts');
+      const door = codigoDe('src/services/accounting/entity-accounting.ts');
+      const stratum = /export const US_FISCAL_STRATUM\b[^=]*=\s*\[([\s\S]*?)\n\];/.exec(chart)?.[1] ?? '';
+      if (!/case 'MX': return BASE_CHART_MX;/.test(chart) || !/case 'US': return \[[^\]]*\bUS_FISCAL_STRATUM\b/.test(chart)) {
+        return falla('catalogoBasePara does not give each jurisdiction its stratum: a US entity is seeded neutral, or a Mexican one loses its chart');
+      }
+      const missing = [
+        /code: '2131', name: '[^']+', type: 'liability'/,
+        /code: '2132', name: '[^']+', type: 'liability'/,
+        /code: '6420', name: '[^']+', type: 'expense', sub: '[^']+', fs: 'tax'/,
+      ].filter((re) => !re.test(stratum));
+      if (missing.length > 0 || /IVA/.test(stratum)) {
+        return falla('US_FISCAL_STRATUM lacks the income-tax payables or the `tax` expense, or names an IVA account');
+      }
+      if (!/ensureBaseChart\(client, entityId, createdBy, jurisdiction\)/.test(door)) {
+        return falla('ensureEntityAccounting does not hand the chart the jurisdiction: every entity is seeded Mexican');
+      }
+      return ok('the chart chooses by jurisdiction, the US stratum has 2131, 2132 and 6420 (`tax`), and the door passes the jurisdiction');
+    },
+    mutantes: [
+      {
+        archivo: 'src/services/accounting/chart-seed.ts',
+        de: "case 'US': return [...CATALOGO_UNIVERSAL, ...US_FISCAL_STRATUM, ...US_PURCHASE_TAX_UNTIL_988];",
+        a: "case 'US': return [...CATALOGO_UNIVERSAL, ...ESTRATO_FISCAL_NEUTRO];",
+        porque: 'a US entity is seeded neutral again: no account for its federal or state income tax',
+      },
+      {
+        archivo: 'src/services/accounting/chart-seed.ts',
+        de: "name: 'Income Tax Expense', type: 'expense', sub: 'other_expense', fs: 'tax'",
+        a: "name: 'Income Tax Expense', type: 'expense', sub: 'other_expense', fs: 'operating_expenses'",
+        porque: 'the income tax is shown as an operating expense: no statement can show the result before tax',
+      },
+      {
+        archivo: 'src/services/accounting/entity-accounting.ts',
+        de: 'ensureBaseChart(client, entityId, createdBy, jurisdiction)',
+        a: 'ensureBaseChart(client, entityId, createdBy)',
+        porque: 'the door stops passing the jurisdiction: a US entity is born with IVA, ISR and a peso bank account',
+      },
+    ],
+  },
+  {
+    paquete: 'E1.1',
     id: 'jurisdiction-module-born-english',
     // I5 (issue #147). J0.1 se renombró al inglés EN SU PROPIA RAMA antes de
     // fusionar, a petición del revisor (WIT-140-01), y ése fue el punto: el

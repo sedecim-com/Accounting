@@ -31,6 +31,7 @@ import {
   medianocheLocal,
   metodoDeLaBase,
   periodoDeLaEntidad,
+  taxYearStartMonth,
 } from './depreciation.js';
 
 // ============================================================
@@ -235,6 +236,7 @@ export async function planDeDepreciacion(
   // plan y no en cada hoja para que `run` y `post` no puedan contestarla
   // distinto.
   const faltante = await getPolicy({ tenantId, entityId }, 'depreciacion_faltante_al_cierre');
+  const taxYearStart = await taxYearStartMonth(entityId, periodo.id);
   const posted = await postedRows(entityId);
   const startedBases = await taxBasesStarted(entityId);
 
@@ -334,6 +336,7 @@ export async function planDeDepreciacion(
       depreciation_start_date: inicioServicio,
       method: metodo,
       macrs_class: asset.macrs_class ?? undefined,
+      tax_year_start_month: taxYearStart,
       convencion: criterios.convencion,
       annual_rate: taxRateForBasis(asset, criterios.base),
       investment_base: investmentBaseFor(criterios.base, startedBases.get(asset.id)),

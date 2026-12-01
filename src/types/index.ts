@@ -407,7 +407,7 @@ export interface Vendor {
   company_name: string;
   contact_name: string | null;
   tax_id: string | null;
-  tax_id_type: 'rfc' | 'ein' | 'vat' | null;
+  tax_id_type: 'rfc' | 'ein' | 'vat' | 'ssn' | 'itin' | null;
   is_1099_vendor: boolean;
   email: string | null;
   phone: string | null;

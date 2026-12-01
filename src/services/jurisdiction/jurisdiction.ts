@@ -242,6 +242,21 @@ export function keepsMexicanBooks(
   return country === 'ABSENT' || country === 'MX';
 }
 
+/** The fiscal stratum of the chart an entity is seeded with (MNE-001-329, J0.5). */
+export type FiscalStratum = 'MX' | 'US' | 'neutral';
+
+/**
+ * Mexican books keep the Mexican stratum, whatever the country, as they
+ * always did; of the rest, an entity whose fiscal authority is the United
+ * States gets the US stratum, and any other country the neutral one. Not
+ * `jurisdictionOf(e).fiscal` alone, for the two reasons written above
+ * `keepsMexicanBooks`: a Delaware company on NIF books, and a Canadian one.
+ */
+export function fiscalStratumOf(e: EntityWithJurisdiction): FiscalStratum {
+  if (keepsMexicanBooks(e.incorporation_country, e.accounting_standard)) return 'MX';
+  return jurisdictionOf(e).fiscal === 'US' ? 'US' : 'neutral';
+}
+
 /**
  * El MISMO predicado, escrito en SQL, para las consultas que tienen que
  * acotar dentro del `WHERE`.
