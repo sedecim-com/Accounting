@@ -2019,15 +2019,17 @@ export const POLICY_CATALOG: PolicySpec[] = [
   },
   {
     // MNE-001-862 (#1066) · The cent between a foreign document's converted
-    // lines and its converted total. Reader: `conversionCentLine`
-    // (ar-ap-posting.ts), only when there is a cent; any other value fails closed.
+    // lines and its converted total. Readers: `conversionCentLine`
+    // (ar-ap-posting.ts), only when there is a cent; and, for what the fractions of
+    // the sub-cent adjustment leave (MNE-001-863), `counterAccount`
+    // (subcent-census.ts). Any other value fails closed.
     key: 'fx_conversion_cent_difference',
     textKey: 'fx_conversion_cent_difference',
     category: 'contable',
     question:
       'A foreign-currency document is converted line by line and its lines miss its converted total by a cent: where does that cent go?',
     impact:
-      'Governs the entry of a foreign-currency invoice or bill; ar-ap-posting.ts reads it only when there is a cent. Each line, the tax and the total are converted at the document\'s rate and rounded to the cent, and the receivable or payable is always the total, with its amount in the document\'s currency. With "exchange_difference_line" the cent is one more line on the exchange gain or loss account, so no line and no tax changes. With "largest_line" the cent is one more line on the account of the document\'s largest line, and nothing reaches the exchange difference accounts.',
+      'Governs the entry of a foreign-currency invoice or bill; ar-ap-posting.ts reads it only when there is a cent. Each line, the tax and the total are converted at the document\'s rate and rounded to the cent, and the receivable or payable is always the total, with its amount in the document\'s currency. With "exchange_difference_line" the cent is one more line on the exchange gain or loss account, so no line and no tax changes. With "largest_line" the cent is one more line on the account of the document\'s largest line, and nothing reaches the exchange difference accounts. The sub-cent adjustment (subcent-census.ts, ledger subcent correct) reads it too, once, when the fractions it takes out of the ledger leave whole cents: on the exchange gain or loss account, or on the account of the largest fraction.',
     options: [
       { value: 'exchange_difference_line', label: 'A line on the exchange gain or loss account' },
       { value: 'largest_line', label: 'A line on the account of the document\'s largest line' },

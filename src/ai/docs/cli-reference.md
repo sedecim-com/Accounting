@@ -13,7 +13,7 @@ Notes for the agent:
   config file (./mnemosine.config.json before ~/.mnemosine/config.json).
 - It is listed only on the root help below, but the long spelling
   `--tenant <uuid>` is taken before AND after any subcommand. The short
-  spelling is `-T` at the root and `-t` on the 267 of 424 subcommands
+  spelling is `-T` at the root and `-t` on the 269 of 427 subcommands
   that declare it; the rest answer `-t` with "unknown option", so prefer the
   long spelling and you never have to check.
 - A tenant that is not a UUID exits 2, whichever of the three sources
@@ -10994,6 +10994,8 @@ Commands:
                               blocking ones and exits 4 on findings
   stale-draft|borrador-viejo  Draft journal entries that have sat unposted too
                               long
+  subcent|subcentavo          Balances posted with a fraction of a cent: the
+                              census, and the adjusting draft
   auxiliary|auxiliar          Account auxiliary: beginning balance, movements,
                               ending — the SAT XC shape
   balance|saldo               One account balance decomposed by period, with the
@@ -11077,6 +11079,81 @@ Examples:
   mnemosine ledger stale-draft list
   # Older than a week and dated into one period, as CSV.
   mnemosine ledger stale-draft list --days 7 --period 2026-07 --format csv
+```
+
+### `mnemosine ledger subcent` (alias: subcentavo)
+
+```
+Usage: mnemosine ledger subcent|subcentavo [options] [command]
+
+Balances posted with a fraction of a cent: the census, and the adjusting draft
+
+Options:
+  -h, --help                  display help for command
+
+Commands:
+  list|listar [options]       Each account whose balance holds a fraction of a
+                              cent, with the fraction and the months whose
+                              rounded trial balance does not square; reads only
+  correct|corregir [options]  Leaves ONE adjusting draft, a line per account, in
+                              the first period that still admits entries; a
+                              person posts it with entry post
+  help [command]              display help for command
+```
+
+#### `mnemosine ledger subcent list` (alias: listar)
+
+```
+Usage: mnemosine ledger subcent list|listar [options]
+
+Each account whose balance holds a fraction of a cent, with the fraction and the
+months whose rounded trial balance does not square; reads only
+
+Options:
+  -e, --entity <idOrName>                  legal entity to operate on (defaults to the active one)
+  -t, --tenant <id>                        tenant (firm) whose data to scope to
+  -u, --user <email>                       acting user, for attribution and permissions
+  -n, --limit <n>                          maximum rows to return
+  --offset <n>                             skip this many rows
+  -s, --status <state...>                  filter by lifecycle state (repeatable)
+  -a, --all                                no default limit; include archived and closed
+  --format <table|json|ndjson|csv|tsv|md>  output format (default: "table")
+  --json                                   shorthand for --format json
+  -o, --output <path>                      write to a file instead of stdout
+  --fields [names]                         comma-separated columns; with no value, lists the available ones
+  -q, --quiet                              identifiers only, one per line, for piping
+  -h, --help                               display help for command
+
+Examples:
+  Every account whose balance holds a fraction of a cent, and the months that no longer square:
+    mnemosine ledger subcent list
+  The same census for a script:
+    mnemosine ledger subcent list --json
+```
+
+#### `mnemosine ledger subcent correct` (alias: corregir)
+
+```
+Usage: mnemosine ledger subcent correct|corregir [options]
+
+Leaves ONE adjusting draft, a line per account, in the first period that still
+admits entries; a person posts it with entry post
+
+Options:
+  -e, --entity <idOrName>                  legal entity to operate on (defaults to the active one)
+  -t, --tenant <id>                        tenant (firm) whose data to scope to
+  -u, --user <email>                       acting user, for attribution and permissions
+  --format <table|json|ndjson|csv|tsv|md>  output format (default: "table")
+  --json                                   shorthand for --format json
+  -o, --output <path>                      write to a file instead of stdout
+  --fields [names]                         comma-separated columns; with no value, lists the available ones
+  -q, --quiet                              identifiers only, one per line, for piping
+  -y, --yes                                skip the confirmation prompt
+  -h, --help                               display help for command
+
+Examples:
+  One adjusting draft for what the census names; a person then reviews it and posts it with entry post:
+    mnemosine ledger subcent correct
 ```
 
 ### `mnemosine ledger auxiliary` (alias: auxiliar)

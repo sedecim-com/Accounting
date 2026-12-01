@@ -155,6 +155,7 @@ export const ES: Record<keyof typeof EN, string> = {
   'error.DOCUMENT_FINER_THAN_MINOR_UNIT':
     '{document} declara {amount}, más fino que la unidad mínima de {currency} ({decimals} decimales), en su impuesto o en su total. No se contabilizó nada: un documento se cobra o se paga a su unidad mínima, así que corrige sus importes y contabilízalo de nuevo.',
   // ---- end of MNE-001-862 ----
+
   // ---- MNE-001-864 · a hand entry keeps its foreign origin; see en.ts ----
   'error.VALIDATION_ERROR.entry_line_origin_incomplete':
     'Renglón {line}: un renglón en otra moneda dice juntos su moneda, su importe en esa moneda y su tipo de cambio; falta {missing}. Da los tres, o ninguno si el renglón está en la moneda de los libros.',
@@ -172,6 +173,35 @@ export const ES: Record<keyof typeof EN, string> = {
   'help.entry.line_keys.foreign_amount': 'importe en esa moneda; debit= o credit= sigue siendo el importe en libros',
   'help.entry.line_keys.exchange_rate': 'tipo de cambio de la fecha de la operación; importe de origen por tipo debe dar el importe en libros a la unidad mínima',
   // ---- end of MNE-001-864 ----
+
+  // ---- MNE-001-863 · ledger subcent: the census of balances with a fraction of a cent and its adjusting draft; see en.ts ----
+  'help.ledger.subcent.description': 'Saldos registrados con fracción de centavo: el censo y el borrador de ajuste',
+  'help.ledger.subcent.list.description':
+    'Cada cuenta cuyo saldo guarda una fracción de centavo, con la fracción y los meses cuya balanza redondeada no cuadra; sólo lee',
+  'help.ledger.subcent.correct.description':
+    'Deja UN borrador de ajuste, un renglón por cuenta, en el primer periodo que aún admite pólizas; lo aplica una persona con entry post',
+  'help.ledger.subcent.list.footer':
+    'Ejemplos:\n' +
+    '  Cada cuenta cuyo saldo guarda una fracción de centavo, y los meses que ya no cuadran:\n' +
+    '    mnemosine ledger subcent list\n' +
+    '  El mismo censo para un script:\n' +
+    '    mnemosine ledger subcent list --json',
+  'help.ledger.subcent.correct.footer':
+    'Ejemplos:\n' +
+    '  Un borrador de ajuste por lo que el censo nombra; luego una persona lo revisa y lo aplica con entry post:\n' +
+    '    mnemosine ledger subcent correct',
+  'ledger.ledger.subcent.none': 'Ninguna cuenta guarda una fracción de centavo.',
+  'ledger.ledger.subcent.found':
+    '{count, plural, one {# cuenta guarda} other {# cuentas guardan}} una fracción de centavo. No se escribió nada: ledger subcent correct deja el borrador de ajuste.',
+  'ledger.ledger.subcent.drafted':
+    'Borrador {entry} con fecha {date} ({period}): {count, plural, one {# renglón} other {# renglones}}. No se aplicó nada: revísalo y aplícalo con entry post {entry}.',
+  'ledger.ledger.subcent.draft_pending':
+    'El ajuste de fracciones de centavo {entry} sigue en borrador: aplícalo con entry post {entry}, o anúlalo, antes de pedir otro.',
+  'ledger.ledger.subcent.nothing_to_adjust': 'Ninguna cuenta guarda una fracción de centavo: no hay nada que ajustar.',
+  'ledger.ledger.subcent.no_open_period':
+    'Ningún periodo regular de {month} en adelante admite pólizas, así que el ajuste no tiene dónde quedar. No se escribió nada y no se reabrió ningún periodo: abre el periodo siguiente (period open) y pide el ajuste otra vez.',
+  'ledger.ledger.subcent.entity_unknown': 'Esta entidad no es de este despacho: no se escribió nada.',
+  // ---- end of MNE-001-863 ----
   // ---- MNE-001-480 part 1 · the refusals of src/services/payments; see en.ts ----
   'error.VALIDATION_ERROR.payment.destination_bank_both':
     'El pago declara banco destino nacional («{national}») y extranjero («{foreign}») a la vez. El Anexo 24 pide la CLAVE del catálogo para el nacional y el NOMBRE para el extranjero: declarar los dos afirma dos cosas incompatibles sobre el mismo movimiento, y el archivo las lleva tal cual a la autoridad.{foreignCode, select, yes { Un banco extranjero se da sólo con su nombre: la póliza le pone la clave {code} al escribirlo.} other {}}',
@@ -2069,7 +2099,7 @@ export const ES: Record<keyof typeof EN, string> = {
   'policy.fx_conversion_cent_difference.question':
     'Un documento en moneda extranjera se convierte renglón por renglón y sus renglones no suman su total convertido por un centavo: ¿a dónde va ese centavo?',
   'policy.fx_conversion_cent_difference.impact':
-    'Gobierna la póliza de una factura o un gasto en moneda extranjera; ar-ap-posting.ts la lee sólo cuando hay un centavo. Cada renglón, el impuesto y el total se convierten al tipo de cambio del documento y se redondean al centavo, y la cuenta por cobrar o por pagar es siempre el total, con su importe en la moneda del documento. Con "exchange_difference_line" el centavo es un renglón más en la cuenta de utilidad o pérdida cambiaria, así que ningún renglón ni impuesto cambia. Con "largest_line" el centavo es un renglón más en la cuenta del renglón más grande del documento, y nada llega a las cuentas de diferencia cambiaria.',
+    'Gobierna la póliza de una factura o un gasto en moneda extranjera; ar-ap-posting.ts la lee sólo cuando hay un centavo. Cada renglón, el impuesto y el total se convierten al tipo de cambio del documento y se redondean al centavo, y la cuenta por cobrar o por pagar es siempre el total, con su importe en la moneda del documento. Con "exchange_difference_line" el centavo es un renglón más en la cuenta de utilidad o pérdida cambiaria, así que ningún renglón ni impuesto cambia. Con "largest_line" el centavo es un renglón más en la cuenta del renglón más grande del documento, y nada llega a las cuentas de diferencia cambiaria. El ajuste de fracciones de centavo (subcent-census.ts, ledger subcent correct) también la lee, una vez, cuando las fracciones que saca del mayor dejan centavos enteros: en la cuenta de utilidad o pérdida cambiaria, o en la cuenta de la fracción más grande.',
   'policy.fx_conversion_cent_difference.rationale':
     'La NIF B-15, como la trae el manual contable de este sistema, reconoce una operación en moneda extranjera al tipo de cambio de su fecha y revalúa las cuentas por cobrar y por pagar al cierre, así que la cuenta de control debe guardar el total del documento en su moneda. El centavo es una diferencia de la conversión, no ingreso, gasto ni impuesto: en su propio renglón se ve y cada otra cifra es la del documento a su tipo de cambio, la opción conservadora del ADR-0006. Llevarlo al renglón más grande también es práctica aceptada y deja las cuentas de diferencia cambiaria para las diferencias de tipo de cambio.',
   'policy.fx_conversion_cent_difference.why':
