@@ -107,10 +107,12 @@ describe('el tapón del último mes (defecto C)', () => {
     expect(sumaDeGastos(calendario)).toBe('100000.0000');
     expect(calendario[35].accumulated_depreciation).toBe('100000.0000');
     expect(calendario[35].ending_book_value).toBe('0.0000');
-    // 100000/36 no cabe en cuatro decimales: treinta y cinco renglones de
-    // 2.777,7778 y el último absorbe las ocho diezmilésimas que sobraban.
-    expect(calendario[0].depreciation_expense).toBe('2777.7778');
-    expect(calendario[35].depreciation_expense).toBe('2777.7770');
+    // 100000/36 no cabe en centavos (MNE-001-862 part 2c): cada mes es la
+    // diferencia de dos acumulados al centavo (2,777.78; 5,555.56; 8,333.33),
+    // y el último es el resto: 100,000.00 − 97,222.22 = 2,777.78.
+    expect(calendario[0].depreciation_expense).toBe('2777.7800');
+    expect(calendario[2].depreciation_expense).toBe('2777.7700');
+    expect(calendario[35].depreciation_expense).toBe('2777.7800');
   });
 
   it('el acumulado de cada renglón es la suma de lo REALMENTE posteado', () => {
@@ -134,12 +136,14 @@ describe('el tapón del último mes (defecto C)', () => {
     expect(calendario[23].ending_book_value).toBe('5000.0000');
   });
 
-  it('guarda los CUATRO decimales de la columna, no dos', () => {
+  it('postea centavos, escritos con los cuatro decimales de la columna (MNE-001-862)', () => {
     const calendario = calculateStraightLine(
       activo({ acquisition_cost: '1000.0000', useful_life_months: 3 })
     );
-    expect(calendario[0].depreciation_expense).toBe('333.3333');
-    expect(calendario[2].depreciation_expense).toBe('333.3334');
+    // Acumulados 333.33, 666.67 y 1,000.00.
+    expect(calendario[0].depreciation_expense).toBe('333.3300');
+    expect(calendario[1].depreciation_expense).toBe('333.3400');
+    expect(calendario[2].depreciation_expense).toBe('333.3300');
     expect(sumaDeGastos(calendario)).toBe('1000.0000');
   });
 });
@@ -169,9 +173,8 @@ describe('la convención del primer mes', () => {
 
     // Del 20 al 31 de enero son DOCE días poseídos de 31.
     expect(fraccionDelPrimerMes(enero(20)).toFixed(6)).toBe(new Decimal(12).dividedBy(31).toFixed(6));
-    expect(calendario[0].depreciation_expense).toBe(
-      new Decimal(1000).times(12).dividedBy(31).toDecimalPlaces(4).toFixed(4)
-    );
+    // 1,000 × 12 / 31 = 387.0967… → 387.10 (MNE-001-862: al centavo).
+    expect(calendario[0].depreciation_expense).toBe('387.1000');
     expect(calendario[1].depreciation_expense).toBe('1000.0000');
     expect(calendario).toHaveLength(13);
     expect(sumaDeGastos(calendario)).toBe('12000.0000');
@@ -259,9 +262,8 @@ describe('los seis calculadores', () => {
   it('suma de dígitos pesa el primer año más que el último y cierra exacto', () => {
     const calendario = calculateSumOfYearsDigits(activo({ useful_life_months: 24 }));
     // Dos años: 2/3 el primero, 1/3 el segundo.
-    expect(calendario[0].depreciation_expense).toBe(
-      new Decimal(100000).times(2).dividedBy(3).dividedBy(12).toDecimalPlaces(4).toFixed(4)
-    );
+    // 100,000 × 2/3 / 12 = 5,555.5555… → 5,555.56 (MNE-001-862: al centavo).
+    expect(calendario[0].depreciation_expense).toBe('5555.5600');
     expect(new Decimal(calendario[0].depreciation_expense).dividedBy(calendario[12].depreciation_expense).toFixed(4))
       .toBe('2.0000');
     expect(sumaDeGastos(calendario)).toBe('100000.0000');
@@ -398,7 +400,8 @@ describe('the LISR rate drives the tax schedule (#322)', () => {
 
   it('without a rate the life still rules, so a pre-088 asset keeps its speed', () => {
     const rows = calculateStraightLine(activo({ acquisition_cost: '120000.0000', useful_life_months: 35 }));
-    expect(rows[0].depreciation_expense).toBe('3428.5714');
+    // 120,000 / 35 = 3,428.5714… → 3,428.57.
+    expect(rows[0].depreciation_expense).toBe('3428.5700');
   });
 });
 
@@ -414,10 +417,10 @@ describe('under tasa_lisr the rate applies to the original investment (art. 31 L
   const example = (over: Partial<DepreciationInput> = {}): DepreciationInput =>
     activo({ salvage_value: '10000.0000', annual_rate: '0.2500', ...over });
 
-  it('100000 with 10000 of salvage at 25 % posts 2083.3333 a month and stops at 100000', () => {
+  it('100000 with 10000 of salvage at 25 % posts 2083.33 a month and stops at 100000', () => {
     const rows = calculateStraightLine(example({ investment_base: 'original_investment' }));
     expect(rows).toHaveLength(48);
-    expect(rows[0].depreciation_expense).toBe('2083.3333');
+    expect(rows[0].depreciation_expense).toBe('2083.3300');
     expect(rows[47].accumulated_depreciation).toBe('100000.0000');
     expect(rows[47].ending_book_value).toBe('0.0000');
     expect(sumaDeGastos(rows)).toBe('100000.0000');

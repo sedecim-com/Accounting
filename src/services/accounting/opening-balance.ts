@@ -37,6 +37,17 @@ import {
   prepareOpeningBills,
   writeOpeningBills,
 } from '../ap/opening-bills.js';
+import { DEFAULT_FUNCTIONAL_CURRENCY } from '../fx/conversion.js';
+import {
+  applyAccountOrigins,
+  cutoffDay,
+  openingFxRatePolicy,
+  originCurrencies,
+  readCutoffRates,
+  type CutoffRate,
+  type LineOrigin,
+  type OpeningAccountOrigin,
+} from './opening-fx-origin.js';
 
 // ============================================================
 // O1 · LA BALANZA DE APERTURA — LA SEGUNDA CAPA DEL ONBOARDING
@@ -228,6 +239,8 @@ export interface OpeningLine {
   description: string;
   /** El documento que la origina, cuando la línea viene del auxiliar. */
   documento?: OpeningDocument;
+  /** MNE-001-865: its balance in another currency (`--foreign-balances`), for the FX columns. */
+  origin?: LineOrigin;
 }
 
 /** Qué se encontró para una cuenta de control, y si alcanza. */
@@ -1094,6 +1107,8 @@ export interface ImportOpeningBalanceOptions {
   userId: string;
   /** El auxiliar abierto de las cuentas de control, documento a documento. */
   documentos?: readonly OpeningDocument[];
+  /** MNE-001-865: the balances in another currency, per account (`--foreign-balances`). */
+  foreignBalances?: readonly OpeningAccountOrigin[];
   /**
    * The CatalogoCuentas XML of the same migration (`--chart`): its memorandum
    * accounts (8xx) get no line in the entry and are named with the source figure.
@@ -1132,6 +1147,13 @@ export const OPENING_PAYABLE_IVA_POLICY_KEY = 'opening_payable_iva';
  * `openingReceivableIvaPolicy` (ar/opening-invoices.ts) reads its answer.
  */
 export const OPENING_RECEIVABLE_IVA_POLICY_KEY = 'opening_receivable_iva';
+
+/**
+ * The rate of a balance of `--foreign-balances` (MNE-001-865);
+ * `openingFxRatePolicy` (accounting/opening-fx-origin.ts) reads its answer.
+ * Declared here, beside its reader's call.
+ */
+export const OPENING_FX_RATE_POLICY_KEY = 'opening_fx_rate';
 
 /** `post` unless the key says exactly `borrador`: an unknown value falls to the default. */
 export type OpeningLoadMode = 'post' | 'draft';
@@ -1177,8 +1199,8 @@ export async function importOpeningBalance(
   // EL INQUILINO ACOTA DENTRO DEL SQL, no ordena. Un id de entidad de otro
   // inquilino no devuelve fila, y no hay rama donde eso se confunda con «no
   // existe».
-  const entidad = await query<{ tax_id: string; tax_id_type: string; name: string }>(
-    `SELECT tax_id, tax_id_type, name
+  const entidad = await query<{ tax_id: string; tax_id_type: string; name: string; functional_currency?: string }>(
+    `SELECT tax_id, tax_id_type, name, functional_currency
        FROM legal_entities
       WHERE id = $1 AND tenant_id = $2`,
     [opts.entityId, ctx.tenantId]
@@ -1224,13 +1246,35 @@ export async function importOpeningBalance(
     [opts.entityId]
   );
 
-  const plan = planOpeningBalance(
+  const planned = planOpeningBalance(
     lectura,
     cuentas.rows,
     opts.documentos ?? [],
     ejercicio,
     chart
   );
+
+  // MNE-001-865: the origin of each balance in another currency, at the rate
+  // `opening_fx_rate` says. Neither the key nor a rate is read without one.
+  const origins = opts.foreignBalances ?? [];
+  const functionalCurrency = fila.functional_currency ?? DEFAULT_FUNCTIONAL_CURRENCY;
+  const fxPolicy =
+    origins.length === 0
+      ? 'implied_by_book_value'
+      : openingFxRatePolicy(
+          (await getPolicy({ tenantId: ctx.tenantId, entityId: opts.entityId }, OPENING_FX_RATE_POLICY_KEY)).value
+        );
+  const cutoffRates: ReadonlyMap<string, CutoffRate> =
+    fxPolicy === 'closing_rate_at_cutoff'
+      ? await readCutoffRates(
+          { tenantId: ctx.tenantId, entityId: opts.entityId },
+          originCurrencies(origins, functionalCurrency),
+          functionalCurrency,
+          cutoffDay(lectura.header.anio, lectura.header.mes)
+        )
+      : new Map();
+  const fx = applyAccountOrigins(planned, origins, { functionalCurrency, policy: fxPolicy, cutoffRates });
+  const plan: OpeningPlan = { ...planned, lines: fx.lines };
 
   // LA IDEMPOTENCIA VA POR EL ASIENTO QUE YA EXISTE, no por una bandera: dos
   // corridas de la apertura duplicarían todos los saldos de golpe, que es el
@@ -1277,7 +1321,7 @@ export async function importOpeningBalance(
           )
         )
       : payablesSkippedUnderDraftMode(plan);
-  const subledgerFindings = [...arInvoicePlan.findings, ...apBillPlan.findings];
+  const subledgerFindings = [...fx.findings, ...arInvoicePlan.findings, ...apBillPlan.findings];
   const findings: OpeningFinding[] = [...plan.findings, ...subledgerFindings];
   let puedeCargarse = plan.puedeCargarse && subledgerFindings.every((x) => x.severidad !== 'bloquea');
   const anterior = yaCargada.rows[0];
@@ -1349,6 +1393,15 @@ export async function importOpeningBalance(
         debit_amount: l.debit,
         credit_amount: l.credit,
         description: l.description,
+        // MNE-001-865: the engine checks foreign × rate against the line, to the cent.
+        ...(l.origin === undefined
+          ? {}
+          : {
+              currency_code: l.origin.currency,
+              foreign_debit: l.debit === null ? null : l.origin.foreignAmount,
+              foreign_credit: l.credit === null ? null : l.origin.foreignAmount,
+              exchange_rate: l.origin.exchangeRate,
+            }),
       })),
       opts.userId,
       {
@@ -1388,6 +1441,9 @@ export async function importOpeningBalance(
         load_mode: loadMode === 'draft' ? 'borrador' : 'contabilizar',
         // An exclusion that is not written down is a difference someone hid.
         memorandum_excluded: plan.excluded,
+        // MNE-001-865: each origin and the rate `opening_fx_rate` gave it.
+        foreign_balances: plan.lines.flatMap((l) => (l.origin === undefined ? [] : [{ code: l.code, ...l.origin }])),
+        ...(origins.length === 0 ? {} : { opening_fx_rate: fxPolicy }),
       },
       reason: opts.reason ?? null,
     });
@@ -1724,6 +1780,13 @@ export function renderOpeningBalanceReport(r: OpeningBalanceReport, translate: T
   if (r.excluded.length > 0) {
     l.push(`  ${translate('migration.opening.memorandum_excluded_header', { doctrine: MEMORANDUM_DOCTRINE })}`);
     for (const x of r.excluded) l.push(`    ${x.code} ${x.amount}`);
+  }
+  const withOrigin = r.lines.filter((x) => x.origin !== undefined);
+  if (withOrigin.length > 0) {
+    l.push(`  ${translate('migration.opening.fx_origin_header', {})}`);
+    for (const x of withOrigin) {
+      l.push(`    ${x.code} · ${x.origin?.currency} ${x.origin?.foreignAmount} × ${x.origin?.exchangeRate} = ${x.debit ?? x.credit}`);
+    }
   }
   const conDocumento = r.lines.filter((x) => x.documento !== undefined).length;
   if (conDocumento > 0) {
