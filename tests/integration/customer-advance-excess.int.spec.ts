@@ -306,7 +306,7 @@ describe('the excess a collection leaves on account causes its IVA when collecte
 });
 
 describe('in a mixed balance the cash an unapply puts back is a taxed advance (no re-park, 17 Nov 2026)', () => {
-  it('the excess plus the 1,160.00 back: applying 1,160.00 then the last 340.00 cancels 160.0027 and 46.8973, and 2150 ends at 0', async () => {
+  it('the excess plus the 1,160.00 back: applying 1,160.00 then the last 340.00 cancels 160.00 and 46.90, and 2150 ends at 0', async () => {
     const before = await liabilities();
     const a = await sale();
     const b = await sale();
@@ -318,11 +318,11 @@ describe('in a mixed balance the cash an unapply puts back is a taxed advance (n
     expect(undone).toMatchObject({ advance_iva_restored: '160.00', iva_reparked: '0.0000' });
     expect(await linesOf(undone.entry_number)).toEqual({ '1120': [1160, 0], '2150': [0, 1000], '2120': [0, 160] });
 
-    // One advance of 1,500.00 with 206.90 of IVA: 206.90 × 1,160 / 1,500 = 160.0027; the last part takes the rest.
+    // One advance of 1,500.00 with 206.90 of IVA: 206.90 × 1,160 / 1,500 = 160.0027 → 160.00 (MNE-001-862: cents); the last part takes the rest, 46.90.
     const first = await row(['apply', pmt, '--invoice', `${b.number}:1160.00`, '--date', '2026-08-12']);
-    expect(await linesOf(first.journal_entry)).toEqual({ '2150': [999.9973, 0], '2120': [160.0027, 0], '1120': [0, 1160] });
+    expect(await linesOf(first.journal_entry)).toEqual({ '2150': [1000, 0], '2120': [160, 0], '1120': [0, 1160] });
     const last = await row(['apply', pmt, '--invoice', `${a.number}:340.00`, '--date', '2026-08-12']);
-    expect(await linesOf(last.journal_entry)).toEqual({ '2150': [293.1027, 0], '2120': [46.8973, 0], '1120': [0, 340] });
+    expect(await linesOf(last.journal_entry)).toEqual({ '2150': [293.1, 0], '2120': [46.9, 0], '1120': [0, 340] });
 
     // 2120 holds the two invoices' own IVA, and nothing is left of the advance.
     expect(moved(before, await liabilities())).toEqual({ '2150': '0.0000', '2120': '320.0000', '2125': '0.0000' });

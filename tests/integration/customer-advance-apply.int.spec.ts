@@ -166,7 +166,7 @@ describe('an advance applied to a PUE invoice cancels the IVA it caused instead 
     expect(moved(before, await liabilities())).toEqual({ '2150': '0.0000', '2120': '800.0000', '2125': '0.0000' });
   }, 120_000);
 
-  it('in three parts of 386.67, 386.67 and 386.66 it cancels 53.3338, 53.3338 and 53.3324: 160.0000, with no cent left', async () => {
+  it('in three parts of 386.67, 386.67 and 386.66 it cancels 53.33, 53.34 and 53.33: 160.00, with no cent left', async () => {
     const before = await liabilities();
     const pmt = (await advance('1160.00', '2026-08-10')).payment_number;
     const inv = await invoice('5000.00', '2026-08-20');
@@ -174,9 +174,10 @@ describe('an advance applied to a PUE invoice cancels the IVA it caused instead 
     for (const part of ['386.67', '386.67', '386.66']) {
       await row(['apply', pmt, '--invoice', `${inv.number}:${part}`, '--date', '2026-08-21']);
     }
-    // 160 × 386.67 / 1,160 = 53.3338; 160 × 773.34 / 1,160 = 106.6676, less 53.3338; the last takes the rest.
+    // MNE-001-862 part 2e · cents: 160 × 386.67 / 1,160 = 53.3338 → 53.33; 160 × 773.34 / 1,160 = 106.6676 → 106.67,
+    // less 53.33; the last takes the rest, 160 − 106.67.
     expect(await taken(pmt)).toEqual([
-      ['333.3362', '53.3338', true], ['333.3362', '53.3338', true], ['333.3276', '53.3324', true],
+      ['333.3400', '53.3300', true], ['333.3300', '53.3400', true], ['333.3300', '53.3300', true],
     ]);
     expect(moved(before, await liabilities())).toEqual({ '2150': '0.0000', '2120': '800.0000', '2125': '0.0000' });
   }, 120_000);
@@ -289,7 +290,7 @@ describe('an advance applied to a PPD invoice nets its IVA against the share the
     expect(moved(before, await liabilities())).toEqual({ '2150': '0.0000', '2120': '800.0000', '2125': '0.0000' });
   }, 120_000);
 
-  it('in three parts of 386.67, 386.67 and 386.66 it nets 53.3338, 53.3338 and 53.3324 with no cent left', async () => {
+  it('in three parts of 386.67, 386.67 and 386.66 it nets 53.33, 53.34 and 53.33 with no cent left', async () => {
     const before = await liabilities();
     const pmt = (await advance('1160.00', '2026-09-10')).payment_number;
     const inv = await invoice('5000.00', '2026-09-20', { terms: 'PPD' });
@@ -299,9 +300,9 @@ describe('an advance applied to a PPD invoice nets its IVA against the share the
       entries.push((await row(['apply', pmt, '--invoice', `${inv.number}:${part}`, '--date', '2026-09-21'])).journal_entry);
     }
     expect(await taken(pmt)).toEqual([
-      ['333.3362', '53.3338', true], ['333.3362', '53.3338', true], ['333.3276', '53.3324', true],
+      ['333.3400', '53.3300', true], ['333.3300', '53.3400', true], ['333.3300', '53.3300', true],
     ]);
-    // The share each part settles is the same 53.3338, 53.3338 and 53.3324: no 2120 line in any.
+    // The share each part settles is the same 53.33, 53.34 and 53.33: no 2120 line in any.
     for (const e of entries) expect(Object.keys(await linesOf(e)).sort()).toEqual(['1120', '2125', '2150']);
     await collect(inv, '4640.00', '2026-09-25');
     expect(moved(before, await liabilities())).toEqual({ '2150': '0.0000', '2120': '800.0000', '2125': '0.0000' });

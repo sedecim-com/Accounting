@@ -345,6 +345,11 @@ export const EN = {
   'error.VALIDATION_ERROR.payment.short_pay_forbidden':
     'The policy `pago_corto_residual` of this firm is set to "prohibir": no bill is closed by paying less. Ask the vendor for the credit note and apply it, or change the policy with `mnemosine pending reopen pago_corto_residual` (if it was already defined) and then `mnemosine pending define pago_corto_residual`.',
 
+  // ---- MNE-001-862 part 2e · an amount of the customer side is stated at the minor unit of its currency, payment-service.ts and credit-note-service.ts (issue #1066) ----
+  'error.VALIDATION_ERROR.customer_amount_minor_unit':
+    '{amount} is finer than the minor unit of {currency} ({decimals} decimals). A collection, what it applies or withholds, a credit transfer and a credit note are stated at the minor unit and are not rounded to fit: correct the amount.',
+  // ---- end of MNE-001-862 part 2e ----
+
   // ---- MNE-001-725 · I9 by folder, part 2: the refusals of the bank match in src/services/banking that were Spanish prose (issue #151) ----
   // `error.<CODE>.<area>.<case>`, codes unchanged: VALIDATION_ERROR for a
   // ValidationError, RESOURCE_ALREADY_EXISTS for a ConflictError. The Spanish

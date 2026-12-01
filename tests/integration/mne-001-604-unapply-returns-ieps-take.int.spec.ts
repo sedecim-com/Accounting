@@ -140,22 +140,22 @@ async function poolOnAccount(): Promise<{ a: { id: string; number: string }; p: 
 }
 
 describe('U1 · the acceptance case: 590\'s P3, its application to C unapplied', () => {
-  it('the unapply gives the 74.0741 C took back to 2180, and the pool carries 80.00 again', async () => {
+  it('the unapply gives the 74.07 C took back to 2180, and the pool carries 80.00 again', async () => {
     const before = await balances();
     const { a, p } = await poolOnAccount();
     const c = await invoice({ ieps: false, date: '2026-05-22' });
 
-    // c = 172.80 × 1,160 / 1,252.80 = 160.0000 and e = 80 × 1,160 / 1,252.80 = 74.0741; C releases g 160 and r 0.
+    // c = 172.80 × 1,160 / 1,252.80 = 160.0000 and e = 80 × 1,160 / 1,252.80 = 74.0741 → 74.07 (MNE-001-862 part 2e: cents); C releases g 160 and r 0.
     const toC = await apply(p, `${c.number}:1160.00`, '2026-05-25');
     expect(await linesOf(toC.journal_entry)).toEqual({
-      '2150': dr('925.9259'), '2125': dr('160'), '2180': dr('74.0741'), '1120': cr('1160'),
+      '2150': dr('925.93'), '2125': dr('160'), '2180': dr('74.07'), '1120': cr('1160'),
     });
-    expect(await since(before)).toMatchObject({ '2180': '5.9259', '2150': '74.0741' });
+    expect(await since(before)).toMatchObject({ '2180': '5.9300', '2150': '74.0700' });
 
-    // The cash goes back with the 74.0741 it carried: 2150 gets only 1,160.00 − 160.00 − 74.0741.
+    // The cash goes back with the 74.07 it carried: 2150 gets only 1,160.00 − 160.00 − 74.07.
     const undone = await unapply(p, c.number, '2026-05-26');
     expect(await linesOf(undone.entry_number)).toEqual({
-      '1120': dr('1160'), '2150': cr('925.9259'), '2125': cr('160'), '2180': cr('74.0741'),
+      '1120': dr('1160'), '2150': cr('925.93'), '2125': cr('160'), '2180': cr('74.07'),
     });
     expect(await since(before)).toMatchObject({
       '2120': '172.8000', '2125': '332.8000', '2150': '1000.0000', '2180': '80.0000', '2181': '80.0000',
@@ -179,17 +179,17 @@ describe('U2 · an invoice with less IEPS than the cash carries (r ≠ e)', () =
     const d = await invoice({ iepsAmount: '40.00', date: '2026-05-22' });
     expect(await since(before)).toMatchObject({ '2181': '120.0000', '2125': '339.2000' });
 
-    // c = 172.80 × 1,206.40 / 1,252.80 = 166.40 and e = 80 × 1,206.40 / 1,252.80 = 77.0370; D releases 166.40 and 40.00.
+    // c = 172.80 × 1,206.40 / 1,252.80 = 166.40 and e = 80 × 1,206.40 / 1,252.80 = 77.0370 → 77.04; D releases 166.40 and 40.00.
     const toD = await apply(p, `${d.number}:1206.40`, '2026-05-25');
     expect(await linesOf(toD.journal_entry)).toEqual({
-      '2150': dr('962.9630'), '2125': dr('166.40'), '2181': dr('40'), '2180': dr('37.0370'), '1120': cr('1206.40'),
+      '2150': dr('962.96'), '2125': dr('166.40'), '2181': dr('40'), '2180': dr('37.04'), '1120': cr('1206.40'),
     });
-    expect(await since(before)).toMatchObject({ '2180': '42.9630', '2181': '80.0000', '2150': '37.0370' });
+    expect(await since(before)).toMatchObject({ '2180': '42.9600', '2181': '80.0000', '2150': '37.0400' });
 
-    // back = 77.0370 − 40.00 = 37.0370 to 2180; D's 40.00 back to 2181; 2150 gets 1,206.40 − 166.40 − 77.0370.
+    // back = 77.04 − 40.00 = 37.04 to 2180; D's 40.00 back to 2181; 2150 gets 1,206.40 − 166.40 − 77.04.
     const undone = await unapply(p, d.number, '2026-05-26');
     expect(await linesOf(undone.entry_number)).toEqual({
-      '1120': dr('1206.40'), '2150': cr('962.9630'), '2125': cr('166.40'), '2181': cr('40'), '2180': cr('37.0370'),
+      '1120': dr('1206.40'), '2150': cr('962.96'), '2125': cr('166.40'), '2181': cr('40'), '2180': cr('37.04'),
     });
     expect(await since(before)).toMatchObject({
       '2120': '172.8000', '2125': '339.2000', '2150': '1000.0000', '2180': '80.0000', '2181': '120.0000',

@@ -340,7 +340,7 @@ describe('S5 · a 16 % advance of 1,160.00 (base 1,000.00, IVA 160.00): 580.00 m
 });
 
 describe('S5 · the telescope closes across the transfer', () => {
-  it('of a 16 % advance of 100.00 (IVA 13.79), 0.50 takes 0.0690 (13.79 × 0.5 / 100 = 0.06895, half up) and A\'s 99.50 the rest, 13.7210', async () => {
+  it('of a 16 % advance of 100.00 (IVA 13.79), 0.50 takes 0.07 (13.79 × 0.5 / 100 = 0.06895, half up to the cent) and A\'s 99.50 the rest, 13.72', async () => {
     const advance = await recordCustomerPayment(
       {
         entityId: f.entityId, counterpartyId: customerA, paymentAmount: '100.00', paymentDate: '2026-05-20',
@@ -352,15 +352,16 @@ describe('S5 · the telescope closes across the transfer', () => {
     const stored = (await query<{ base: string; iva: string }>(
       `SELECT advance_base_amount::text AS base, advance_iva_amount::text AS iva FROM customer_payments WHERE id = $1`, [t.transferId]
     )).rows[0];
-    expect(stored).toEqual({ base: '0.4310', iva: '0.0690' });
+    // MNE-001-862 part 2e · cents: 0.50 − 0.07 = 0.43 moves in 2150.
+    expect(stored).toEqual({ base: '0.4300', iva: '0.0700' });
     const invoiceA = await invoice(f, customerA, '2026-06-01', 'PPD');
     await apply(f, advance.paymentId, invoiceA.id, '99.50', '2026-06-20');
-    // Read alone, 13.79 × 99.5 / 100 = 13.72105 would round to 13.7211, and the two would cancel 13.7901.
+    // Read alone, 13.79 × 99.5 / 100 = 13.72105 would round to 13.72 too; the telescope gives 13.79 − 0.07.
     const taken = (await query<{ iva: string }>(
       `SELECT advance_iva_amount::text AS iva FROM payment_allocations WHERE payment_id = $1 AND unapplied_at IS NULL`,
       [advance.paymentId]
     )).rows.map((x) => x.iva);
-    expect(taken).toEqual(['13.7210']);
+    expect(taken).toEqual(['13.7200']);
   }, 180_000);
 });
 

@@ -125,9 +125,9 @@ describe('heldIepsShare', () => {
     expect(heldIepsShare({ parked: '80', marked: '172.80', tax: '172.80' })).toBe('80.0000');
   });
 
-  it('half the marker is half the IEPS, and an odd share rounds half up: 80 × 57.60 / 172.80 = 26.6667', () => {
+  it('half the marker is half the IEPS, and an odd share rounds half up to the cent: 80 × 57.60 / 172.80 = 26.6667 → 26.67', () => {
     expect(heldIepsShare({ parked: '80', marked: '86.40', tax: '172.80' })).toBe('40.0000');
-    expect(heldIepsShare({ parked: '80', marked: '57.60', tax: '172.80' })).toBe('26.6667');
+    expect(heldIepsShare({ parked: '80', marked: '57.60', tax: '172.80' })).toBe('26.6700');
   });
 
   it('never more than parked, and nothing with no IVA, no marker or nothing parked', () => {

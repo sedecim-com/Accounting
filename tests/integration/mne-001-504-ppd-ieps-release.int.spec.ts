@@ -227,13 +227,13 @@ describe('each collection moves its share of the parked IEPS on the entry that m
     expect(delta(before, await taxes())).toEqual({ '2120': '172.8000', '2125': '0.0000', '2180': '80.0000', '2181': '0.0000' });
   }, 120_000);
 
-  it('400.00 then 852.80 move 25.5428 and then the exact remainder, 54.4572', async () => {
+  it('400.00 then 852.80 move 25.54 and then the exact remainder, 54.46', async () => {
     const before = await taxes();
     const inv = await iepsInvoice();
     const a = await collect(inv.id, '400.00');
-    expect((await taxLinesOf({ id: a.entryId }))['2181']).toEqual(['25.5428', '0.0000']);
+    expect((await taxLinesOf({ id: a.entryId }))['2181']).toEqual(['25.5400', '0.0000']);
     const b = await collect(inv.id, '852.80');
-    expect((await taxLinesOf({ id: b.entryId }))['2181']).toEqual(['54.4572', '0.0000']);
+    expect((await taxLinesOf({ id: b.entryId }))['2181']).toEqual(['54.4600', '0.0000']);
     expect(delta(before, await taxes())['2181']).toBe('0.0000');
     expect(delta(before, await taxes())['2180']).toBe('80.0000');
   }, 120_000);
@@ -274,32 +274,33 @@ describe('each collection moves its share of the parked IEPS on the entry that m
 describe('an unapply keeps the IEPS that receipt moved caused, and a reversal unwinds both pairs', () => {
   // MNE-001-574 (#792): the unapply moves no money, so the IEPS that receipt moved stays caused with its
   // IVA (LIEPS art. 5o.-C). MNE-001-590: the invoice is owed again, so that share goes back to 2181 with no
-  // 2180 line, and applying the cash again releases it against the 19.1571 the cash carries.
-  // The cash is the pool's only cash, so it takes the remainder: 2181 Dr 19.1571 and no 2180 line.
-  it('of three receipts the middle one is unapplied, applied again and unapplied again: its 19.1571 stays caused each time', async () => {
+  // 2180 line, and applying the cash again releases it against the 19.16 the cash carries.
+  // The cash is the pool's only cash, so it takes the remainder: 2181 Dr 19.16 and no 2180 line.
+  it('of three receipts the middle one is unapplied, applied again and unapplied again: its 19.16 stays caused each time', async () => {
     const before = await taxes();
     const inv = await iepsInvoice();
     const a = await collect(inv.id, '400.00');
     const b = await receipt(['record', inv.number, '--amount', '300.00', '--date', DAY]);
     const c = await collect(inv.id, '552.80');
-    // q4(80 × 400 / 1,252.80) = 25.5428; q4(80 × 700 / 1,252.80) = 44.6999; 80.
-    expect((await taxLinesOf({ id: a.entryId }))['2181']).toEqual(['25.5428', '0.0000']);
-    expect((await taxLinesOf({ number: b.journal_entry }))['2181']).toEqual(['19.1571', '0.0000']);
-    expect((await taxLinesOf({ id: c.entryId }))['2181']).toEqual(['35.3001', '0.0000']);
+    // MNE-001-862 part 2e · cents: 80 × 400 / 1,252.80 = 25.5428 → 25.54; 80 × 700 / 1,252.80 = 44.6999 → 44.70; 80.
+    // So the three move 25.54, 44.70 − 25.54 = 19.16 and 80 − 44.70 = 35.30.
+    expect((await taxLinesOf({ id: a.entryId }))['2181']).toEqual(['25.5400', '0.0000']);
+    expect((await taxLinesOf({ number: b.journal_entry }))['2181']).toEqual(['19.1600', '0.0000']);
+    expect((await taxLinesOf({ id: c.entryId }))['2181']).toEqual(['35.3000', '0.0000']);
 
-    // b released q4(172.80 × 700 / 1,252.80) − q4(172.80 × 400 / 1,252.80) = 96.5517 − 55.1724 = 41.3793.
+    // b released 172.80 × 700 / 1,252.80 = 96.5517 → 96.55, less 172.80 × 400 / 1,252.80 = 55.1724 → 55.17: 41.38.
     const undone = await receipt(['unapply', b.payment_number, '--invoice', inv.number, '--reason', 'applied to the wrong sale']);
-    expect(await taxLinesOf({ number: undone.entry_number })).toEqual({ '2125': ['0.0000', '41.3793'], '2181': ['0.0000', '19.1571'] });
-    expect(delta(before, await taxes())).toMatchObject({ '2180': '80.0000', '2181': '19.1571' });
+    expect(await taxLinesOf({ number: undone.entry_number })).toEqual({ '2125': ['0.0000', '41.3800'], '2181': ['0.0000', '19.1600'] });
+    expect(delta(before, await taxes())).toMatchObject({ '2180': '80.0000', '2181': '19.1600' });
 
-    // The cash takes its 41.3793 and 19.1571 back from what it carries, against the same shares released:
+    // The cash takes its 41.38 and 19.16 back from what it carries, against the same shares released:
     // 2120 and 2180 do not move.
     const again = await receipt(['apply', b.payment_number, '--invoice', `${inv.number}:300.00`]);
-    expect(await taxLinesOf({ number: again.journal_entry })).toEqual({ '2125': ['41.3793', '0.0000'], '2181': ['19.1571', '0.0000'] });
+    expect(await taxLinesOf({ number: again.journal_entry })).toEqual({ '2125': ['41.3800', '0.0000'], '2181': ['19.1600', '0.0000'] });
 
     const twice = await receipt(['unapply', b.payment_number, '--invoice', inv.number, '--reason', 'wrong again']);
-    expect(await taxLinesOf({ number: twice.entry_number })).toEqual({ '2125': ['0.0000', '41.3793'], '2181': ['0.0000', '19.1571'] });
-    expect(delta(before, await taxes())).toMatchObject({ '2120': '172.8000', '2180': '80.0000', '2181': '19.1571' });
+    expect(await taxLinesOf({ number: twice.entry_number })).toEqual({ '2125': ['0.0000', '41.3800'], '2181': ['0.0000', '19.1600'] });
+    expect(delta(before, await taxes())).toMatchObject({ '2120': '172.8000', '2180': '80.0000', '2181': '19.1600' });
   }, 180_000);
 
   it('a receipt that moved nothing gives nothing back, and its unapply reads no IEPS role', async () => {

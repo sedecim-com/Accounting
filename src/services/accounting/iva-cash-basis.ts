@@ -7,7 +7,7 @@ import type { CfdiFacts } from '../xml-ingestion/cfdi-facts.js';
 import { keepsMexicanBooks } from '../jurisdiction/jurisdiction.js';
 import { VENDOR_CREDIT_NOTE_SOURCE } from '../xml-ingestion/received-credit-note.js';
 import { queryIssuedInvoiceVatTaken } from '../reporting/report-service.js';
-import { convertirImporte } from '../fx/conversion.js';
+import { atMinorUnit, convertirImporte, DEFAULT_FUNCTIONAL_CURRENCY, minorUnitDecimals } from '../fx/conversion.js';
 
 // ============================================================
 // IVA ON CASH BASIS (LIVA art. 1-B and art. 5 frac. III)
@@ -308,13 +308,27 @@ export interface ReclassInput {
 const SCALE = 4;
 
 /**
+ * MNE-001-862 part 2e · The decimals the issued side releases at: the minor
+ * unit of the functional currency (the default one's two decimals where no
+ * currency is at hand, as in part 1). The received side still passes none
+ * (part 2d).
+ */
+export const ISSUED_RELEASE_DECIMALS = minorUnitDecimals(DEFAULT_FUNCTIONAL_CURRENCY);
+
+/**
  * IVA released by one payment, as the difference between two cumulative
  * targets rather than a per-payment rounding. Two consequences that matter:
  * partial payments never drift, and the last one always releases the exact
  * remainder — when the document is fully applied the ratio is exactly 1, so
  * the target is ivaTotal itself and nothing is left stranded in 2125/1135.
+ *
+ * MNE-001-862 part 2e · `decimals` is where each cumulative target is cut:
+ * the column's four by default, the currency's minor unit for the issued
+ * side. The targets still telescope, so the parts add up to the IVA; an IVA
+ * parked finer than that (a document posted before) is cut down, and its
+ * fraction stays parked for MNE-001-863.
  */
-export function ivaToReclassify(input: ReclassInput): string {
+export function ivaToReclassify(input: ReclassInput, decimals: number = SCALE): string {
   const iva = new Decimal(input.ivaTotal || '0');
   const total = new Decimal(input.documentTotal || '0');
   const prior = new Decimal(input.priorApplied || '0');
@@ -326,8 +340,8 @@ export function ivaToReclassify(input: ReclassInput): string {
 
   const target = (applied: Decimal): Decimal => {
     if (applied.lessThanOrEqualTo(0)) return new Decimal(0);
-    if (applied.greaterThanOrEqualTo(total)) return iva;
-    return iva.times(applied).dividedBy(total).toDecimalPlaces(SCALE);
+    if (applied.greaterThanOrEqualTo(total)) return iva.toDecimalPlaces(decimals, Decimal.ROUND_DOWN);
+    return iva.times(applied).dividedBy(total).toDecimalPlaces(decimals);
   };
 
   const released = target(prior.plus(now)).minus(target(prior));
@@ -817,7 +831,7 @@ export async function issuedVatStillParked(
   if (!taken) return { parked: new Decimal(0).toFixed(SCALE), estimated: false };
   const estimate = new Decimal(ivaToReclassify({
     ivaTotal: taken.tax, documentTotal: taken.total, priorApplied: '0', appliedNow: taken.unknown,
-  }));
+  }, ISSUED_RELEASE_DECIMALS));
   const left = Decimal.max(parked.minus(taken.released).minus(estimate).minus(taken.notes), 0);
   // MNE-001-581: after a note, an unapply or a reversal may keep part of an
   // ended allocation's release in 2120, which the sum above reads as parked
@@ -825,7 +839,8 @@ export async function issuedVatStillParked(
   // is exact and stays as it was.
   const open = await issuedVatOfOpenBalance(client, entityId, invoiceId);
   const capped = open.hasNote && open.hasEnded ? Decimal.min(left, open.target) : left;
-  return { parked: capped.toFixed(SCALE), estimated: estimate.greaterThan(0) };
+  // MNE-001-862 part 2e: what a note or an unapply may take is cents; a fraction parked before stays for MNE-001-863.
+  return { parked: atMinorUnit(capped, 'down').toFixed(SCALE), estimated: estimate.greaterThan(0) };
 }
 
 /**
@@ -879,7 +894,7 @@ export async function issuedVatOfOpenBalance(
   const open = Decimal.max(new Decimal(doc.total).minus(doc.notes).minus(doc.collected), 0);
   const target = ivaToReclassify({
     ivaTotal: doc.tax, documentTotal: doc.total, priorApplied: doc.collected, appliedNow: open.toFixed(SCALE),
-  });
+  }, ISSUED_RELEASE_DECIMALS);
   return { target, hasNote: doc.note_count > 0, hasEnded: doc.ended, noteNumbers: doc.note_numbers ?? '' };
 }
 
@@ -970,12 +985,16 @@ export async function ivaReclassificationsFor(
       new Decimal(row.applied_total || '0').minus(appliedNow),
       new Decimal(0)
     );
+    const tasa = tasasPorDocumento?.get(row.document_id);
+    // MNE-001-862 part 2e: a collection in the functional currency releases
+    // cents. With a rate the conversion below already lands on the minor unit.
+    const inMinorUnit = side === 'issued' && !tasa;
     const amount = ivaToReclassify({
       ivaTotal: row.tax_amount,
       documentTotal: row.total_amount,
       priorApplied: priorApplied.toFixed(SCALE),
       appliedNow: appliedNow.toFixed(SCALE),
-    });
+    }, inMinorUnit ? ISSUED_RELEASE_DECIMALS : SCALE);
     if (new Decimal(amount).lessThanOrEqualTo(0)) continue;
 
     // R4: el pro-rata está en la moneda del documento; si hay tasa, pasa a
@@ -990,7 +1009,6 @@ export async function ivaReclassificationsFor(
     // dejaba la 1135 del documento en NEGATIVO, porque el tope de abajo no
     // ve las liberaciones de pagos anteriores (su consulta no alcanza los
     // asientos de vendor_payment — ver el informe R4).
-    const tasa = tasasPorDocumento?.get(row.document_id);
     let enFuncional: Decimal;
     if (tasa) {
       const acumulado = (aplicado: Decimal): Decimal =>
@@ -1019,7 +1037,8 @@ export async function ivaReclassificationsFor(
     // before cash-basis IVA existed parked nothing, so its cap is zero and
     // the payment correctly moves no IVA at all.
     const parked = await ivaStillParked(client, side, entityId, row.document_id);
-    const releasable = Decimal.min(enFuncional, new Decimal(parked));
+    const capped = Decimal.min(enFuncional, new Decimal(parked));
+    const releasable = inMinorUnit ? atMinorUnit(capped, 'down') : capped;
     if (releasable.lessThanOrEqualTo(0)) continue;
 
     items.push({

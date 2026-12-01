@@ -7,6 +7,7 @@ import { postCreditNoteEntry } from '../accounting/ar-ap-posting.js';
 import { resolveInvoiceMetodoPago, entityUsesCashBasisIva } from '../accounting/iva-cash-basis.js';
 import { AccountingError, NotFoundError, ValidationError } from '../../utils/errors.js';
 import { functionalCurrencyOf } from '../accounting/moneda-origen.js';
+import { finerThanMinorUnit, minorUnitDecimals } from '../fx/conversion.js';
 import { registrarAuditoria, tenantDe } from '../audit/audit-log.js';
 import type { JournalEntry } from '../../types/index.js';
 import { CREDIT_NOTE_TYPES } from '../../database/enums.js';
@@ -152,6 +153,15 @@ export async function createCreditNote(
     );
     if (cliente.rows.length === 0) throw new NotFoundError('Customer', customerId);
     currency = currency ?? cliente.rows[0].currency_code;
+    // MNE-001-862 part 2e: a note's subtotal and IVA are its own figures and its entry posts them as they are;
+    // one finer than its currency's minor unit is refused, never cut.
+    const finer = finerThanMinorUnit(currency.trim(), [input.subtotal, input.tax_amount]);
+    if (finer !== undefined) {
+      throw new ValidationError({
+        key: 'error.VALIDATION_ERROR.customer_amount_minor_unit',
+        params: { amount: finer, currency: currency.trim(), decimals: minorUnitDecimals(currency.trim()) },
+      });
+    }
 
     // #242: without --date the note is dated on the entity's day, in the zone
     // of `zona_horaria` — not the UTC day, which at 20:00 in Mexico City is

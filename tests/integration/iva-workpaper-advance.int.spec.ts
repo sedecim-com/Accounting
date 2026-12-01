@@ -311,8 +311,8 @@ describe('MNE-001-462 · the excess of a collection is an advance in the paper t
     await apply(b, receipt.paymentId, inv, '1160.00', day(7, 6));
     const july = await paper(b, 7);
     console.log('DBG', JSON.stringify(july.figures.charged.tasa16), JSON.stringify(july.contributions.charged.map((c) => [c.documentKind, c.breakdown.tasa16])), july.ledger.iva_trasladado, JSON.stringify(july.findings.map((f) => f.codigo)));
-    // The application takes 1,160.00 of the 1,500.00 advance pro rata (1,293.10 / 206.90): 999.9973 /
-    // 160.0027, as the allocation stores it and 2120 moves it, so July nets to 0 at the cent.
+    // The application takes 1,160.00 of the 1,500.00 advance pro rata (1,293.10 / 206.90): 1,000.00 /
+    // 160.00 (206.90 × 1,160 / 1,500 = 160.0027, to the cent), as the allocation stores it and 2120 moves it, so July nets to 0 at the cent.
     expect(Math.abs(Number(july.figures.charged.tasa16.iva))).toBeLessThan(0.01);
     expect(Math.abs(Number(july.figures.charged.tasa16.base))).toBeLessThan(0.01);
     const taken = july.contributions.charged.find((x) => x.documentId === receipt.paymentId)?.breakdown.tasa16;

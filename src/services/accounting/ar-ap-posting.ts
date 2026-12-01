@@ -11,6 +11,7 @@ import {
   ivaReclassificationsFor,
   ivaRoleFor,
   ivaToReclassify,
+  ISSUED_RELEASE_DECIMALS,
   ivaStillParked,
   issuedVatStillParked,
   receivedReleaseAtSettlement,
@@ -24,6 +25,7 @@ import {
 import { iepsCausedBy, iepsCausedByReceipt, iepsMoveLines, type IepsMove } from './ieps-cash-basis.js';
 import { splitNoteVat } from '../xml-ingestion/received-credit-note.js';
 import { capKept, HELD_RESTITUTION_TAG, issuedVatKeptOnAccount, KEPT_RESTITUTION_TAG } from '../payments/customer-advance.js';
+import { atMinorUnit } from '../fx/conversion.js';
 import {
   convertirAFuncional,
   desgloseCambiarioDelPago,
@@ -1360,9 +1362,10 @@ export async function postReceiptApplicationEntry(
         documentTotal: app.totalAmount,
         priorApplied: app.priorApplied,
         appliedNow: new Decimal(app.amount).plus(app.withholdingIsr ?? '0').plus(app.withholdingIva ?? '0').toFixed(4),
-      });
+      }, ISSUED_RELEASE_DECIMALS);
       const parked = await ivaStillParked(client, 'issued', payment.entity_id, app.invoiceId);
-      const liberable = Decimal.min(new Decimal(bruto), new Decimal(parked));
+      // MNE-001-862 part 2e: cents, and never more than the cents still parked.
+      const liberable = atMinorUnit(Decimal.min(new Decimal(bruto), new Decimal(parked)), 'down');
       if (liberable.lessThanOrEqualTo(0)) continue;
       ivaPorFactura.set(app.invoiceId, liberable.toFixed(4));
     }

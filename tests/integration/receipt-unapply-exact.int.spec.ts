@@ -259,18 +259,18 @@ describe('the withheld net goes by its invoice: record, unapply, apply with --wi
     expect(r.end).toEqual({ caused: '0.0000', parked: '0.0000' });
   }, 120_000);
 
-  it('PPD: the record releases 1,314.9421, the unapply keeps it caused, and the application causes only the rest', async () => {
+  it('PPD: the record releases 1,314.94, the unapply keeps it caused, and the application causes only the rest', async () => {
     const r = await route('PPD');
 
-    // 1,600 × 9,533.33 / 11,600 = 1,314.9421, kept caused on the cash back on account (MNE-001-574).
-    expect(r.storedAtRecord).toEqual(['1314.9421']);
-    expect(r.undone).toMatchObject({ iva_reparked: '0.0000', iva_kept_caused: '1314.9421' });
-    expect(r.unapplyLines).toEqual({ '1120': [9533.33, 0], '2150': [0, 8218.3879], '2125': [0, 1314.9421] });
-    expect(r.afterUnapply).toEqual({ caused: '1314.9421', parked: '0.0000' });
-    // 1,600.0000 released, net of the 1,314.9421 the cash carried: 285.0579.
+    // 1,600 × 9,533.33 / 11,600 = 1,314.9421 → 1,314.94 (MNE-001-862 part 2e: cents), kept caused on the cash back on account (MNE-001-574).
+    expect(r.storedAtRecord).toEqual(['1314.9400']);
+    expect(r.undone).toMatchObject({ iva_reparked: '0.0000', iva_kept_caused: '1314.9400' });
+    expect(r.unapplyLines).toEqual({ '1120': [9533.33, 0], '2150': [0, 8218.39], '2125': [0, 1314.94] });
+    expect(r.afterUnapply).toEqual({ caused: '1314.9400', parked: '0.0000' });
+    // 1,600.0000 released, net of the 1,314.94 the cash carried: 285.06.
     expect(r.applyLines).toEqual({
-      '2150': [8218.3879, 0], '1145': [1000, 0], '1146': [1066.67, 0], '1120': [0, 11600],
-      '2125': [1600, 0], '2120': [0, 285.0579],
+      '2150': [8218.39, 0], '1145': [1000, 0], '1146': [1066.67, 0], '1120': [0, 11600],
+      '2125': [1600, 0], '2120': [0, 285.06],
     });
     expect(r.storedAtApply).toEqual(['1600.0000']);
     // 2120 ends at the invoice's 1,600.00 and 2125, which held them, at 0.
