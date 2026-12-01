@@ -359,6 +359,13 @@ external:
     # DomicilioFiscalReceptor is employees.postal_code (five digits). A missing one answers
     # 422 error.VALIDATION_ERROR.payroll.cfdi_parties_missing naming every missing datum and
     # its command, before the PAC is called; no zero or placeholder is written.
+    # CONTRACT: the whole payroll CFDI passes cfdv40.xsd and nomina12.xsd (#92, MNE-001-928).
+    # The receiver is the employee's record: full name, RFC (natural person), CURP,
+    # NumSeguridadSocial and RiesgoPuesto (1-5, 99) for a TipoContrato 01-08, and ClaveEntFed
+    # from employees.work_state; a missing or malformed one is an item of the same 422.
+    # TipoContrato 09 and above writes no RegistroPatronal. SubTotal, ValorUnitario and
+    # Importe are TotalPercepciones + TotalOtrosPagos; Total = SubTotal - Descuento.
+    # The attribute is spelled Antigüedad, as the schema does.
     # CONTRACT: the work-risk premium of the employer quota is the registration's (#1076,
     # MNE-001-927): table imss_risk_premiums (migration 352), written by `entity risk-premium
     # add`. POST /v1/payroll/pay-runs/:id/calculate of a Mexican run answers 422

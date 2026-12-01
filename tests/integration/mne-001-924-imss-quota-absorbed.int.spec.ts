@@ -235,7 +235,15 @@ describe('the employer pays the IMSS quota of the worker who earns the minimum w
       expect(xml).not.toMatch(/Deduccion|TotalDeducciones|Descuento|TotalImpuestosRetenidos/);
       expect(xml).toMatch(/SubTotal="4725\.60"\s+Total="4725\.60"/);
       expect(xml).toMatch(/TipoOtroPago="002"[^>]*Importe="0\.00">\s*<nomina12:SubsidioAlEmpleo SubsidioCausado="264\.30"/);
-    });
+      // MNE-001-928: the whole receipt with no deduction passes the SAT's schemas, the voucher
+      // without its Complemento (cfdv40.xsd's wildcard is strict) and the complement alone.
+      const { validateUnsealedCfdi } = await import('../../src/services/sat/cfdi40/income-cfdi.js');
+      const { validateAgainstPayrollComplementXsd } = await import('../../src/services/sat/cfdi40/official-xsd.js');
+      expect(validateUnsealedCfdi(xml.replace(/\s*<cfdi:Complemento>[\s\S]*<\/cfdi:Complemento>/, '')).errors).toEqual([]);
+      const complement = /<nomina12:Nomina [\s\S]*<\/nomina12:Nomina>/.exec(xml)![0]
+        .replace('<nomina12:Nomina ', '<nomina12:Nomina xmlns:nomina12="http://www.sat.gob.mx/nomina12" ');
+      expect(validateAgainstPayrollComplementXsd(complement).errors).toEqual([]);
+    }, 120_000);
   });
 
   it('one cent above the minimum, or with no annual salary loaded, the quota is withheld as before: 117.77', async () => {

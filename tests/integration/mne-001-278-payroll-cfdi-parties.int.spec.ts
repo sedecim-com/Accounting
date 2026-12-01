@@ -10,7 +10,7 @@ import { crearInquilino, type Fixture } from './helpers/tenant-fixture.js';
 import { loadClassOneRiskPremium } from './helpers/risk-premium.js';
 import { seedPolicies } from '../../src/services/policy/policy-service.js';
 import { calculatePaycheck } from '../../src/services/payroll/common/paycheck-service.js';
-import { setEmployeePostalCode } from '../../src/services/payroll/common/employee-service.js';
+import { setEmployeeFiscalData } from '../../src/services/payroll/common/employee-service.js';
 import { pacRouter } from '../../src/services/integrations/mexico/pac/pac-router.js';
 import { generateAndStampCfdiNomina } from '../../src/services/payroll/mx/cfdi-nomina-generator.js';
 import { registerEntityCommand } from '../../src/cli/entity-command.js';
@@ -87,9 +87,9 @@ describe('MNE-001-278 · the payroll CFDI reads its parties from the entity and 
     await query(
       `INSERT INTO employees (id, tenant_id, entity_id, employee_number, first_name, last_name,
          hire_date, status, country_code, rfc, curp, nss, sbc, riesgo_puesto,
-         tipo_regimen_sat, pay_schedule_id, salary_type, currency_code)
+         tipo_regimen_sat, pay_schedule_id, salary_type, currency_code, work_state)
        VALUES ($1, $2, $3, 'E-278', 'INGRID', 'XODAR JIMENEZ', '2025-01-06', 'active', 'MX',
-         'XOJI740919U48', 'XOJI740919MQTDMN01', '12345678901', '400.0000', '1', '02', $4, 'salary', 'MXN')`,
+         'XOJI740919U48', 'XOJI740919MQTDMN01', '12345678901', '400.0000', '1', '02', $4, 'salary', 'MXN', 'QUE')`,
       [employeeId, f.tenantId, f.entityId, scheduleId]
     );
     const periodId = uuidv4();
@@ -174,7 +174,7 @@ describe('MNE-001-278 · the payroll CFDI reads its parties from the entity and 
 
   it('employee edit --postal-code writes in its own entity only, audited; another tenant gets a 404', async () => {
     await expect(
-      setEmployeePostalCode('E-278', '76028', entityScope(sister.tenantId, sister.entityId), { userId: sister.userId })
+      setEmployeeFiscalData('E-278', { postal_code: '76028' }, entityScope(sister.tenantId, sister.entityId), { userId: sister.userId })
     ).rejects.toThrow(/not found/i);
     const bad = await cli('employee', ['employee', 'edit', 'E-278', '--postal-code', '7602', '-e', f.entityId]);
     expect(bad.exitCode).not.toBe(0);

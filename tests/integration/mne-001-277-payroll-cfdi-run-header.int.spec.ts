@@ -91,7 +91,7 @@ describe('payroll CFDI header reads pay_runs.run_type and pay_schedules.frequenc
     expect(xml).toContain('TipoNomina="O"');
     expect(xml).toContain('PeriodicidadPago="02"');
     // 2024-01-01 .. 2026-07-12 inclusive = 924 days = 132 weeks
-    expect(xml).toContain('Antiguedad="P132W"');
+    expect(xml).toContain('Antigüedad="P132W"');
   });
 
   it('an off-cycle run on the same schedule stamps E / 99', async () => {

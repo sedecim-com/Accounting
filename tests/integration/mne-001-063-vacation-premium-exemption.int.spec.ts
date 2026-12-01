@@ -102,7 +102,8 @@ describe('the vacation premium is taxed only above 15 UMA a year, and the CFDI s
         { tenantId: f.tenantId, userId: f.userId },
         entityScope(f.tenantId, f.entityId)
       );
-      expect(xml).toMatch(/Clave="prima_vacacional"[^>]*ImporteGravado="1240\.35" ImporteExento="1759\.65"/);
+      // The Clave is the stored type cut to the schema's 15 characters (MNE-001-928); the Concepto keeps it whole.
+      expect(xml).toMatch(/Clave="prima_vacaciona" Concepto="prima_vacacional"[^>]*ImporteGravado="1240\.35" ImporteExento="1759\.65"/);
       expect(xml).toMatch(/TotalGravado="7240\.35" TotalExento="1759\.65"/);
     } finally {
       spy.mockRestore();

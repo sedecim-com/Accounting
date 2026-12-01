@@ -837,6 +837,35 @@ export const EN = {
   'error.VALIDATION_ERROR.employee.postal_code_invalid':
     'The postal code "{value}" is not 5 digits. Nothing was written.',
   // ---- end of MNE-001-278 ----
+  // ---- MNE-001-928 · the payroll CFDI's receiver from the employee's own record (issue #92) ----
+  // Items of `error.VALIDATION_ERROR.payroll.cfdi_parties_missing`: `state` is `missing` or `invalid`, and
+  // `value` is what is recorded when it is invalid. Commands, flags, file fields and the XML attributes are literals.
+  // RFC, CURP and NSS are set through a file: identifiers never go on the command line.
+  'payroll.cfdi.party.employee_rfc':
+    'the RFC of employee {employee} (the receiver\'s Rfc, the 13 characters of a natural person)' +
+    '{state, select, invalid {, recorded as "{value}"} other {}}, set with `mnemosine employee edit {employee} --file <file>`, a JSON object with "rfc"',
+  'payroll.cfdi.party.employee_curp':
+    'the CURP of employee {employee} (the Curp of the complement\'s receiver, 18 characters)' +
+    '{state, select, invalid {, recorded as "{value}"} other {}}, set with `mnemosine employee edit {employee} --file <file>`, a JSON object with "curp"',
+  'payroll.cfdi.party.employee_nss':
+    'the social security number of employee {employee} (NumSeguridadSocial, 11 digits, which goes with the employer ' +
+    'registration of a contract 01 to 08){state, select, invalid {, recorded as "{value}"} other {}}, set with ' +
+    '`mnemosine employee edit {employee} --file <file>`, a JSON object with "nss"',
+  'payroll.cfdi.party.employee_risk_class':
+    'the work risk class of employee {employee} (RiesgoPuesto, 1 to 5 or 99, which goes with the employer registration ' +
+    'of a contract 01 to 08){state, select, invalid {, recorded as "{value}"} other {}}, set with ' +
+    '`mnemosine employee edit {employee} --risk-class <class>`',
+  'payroll.cfdi.party.employee_work_state':
+    'the state where employee {employee} works (ClaveEntFed, a key of the SAT such as JAL or CMX)' +
+    '{state, select, invalid {, recorded as "{value}"} other {}}, set with `mnemosine employee edit {employee} --work-state <key>`',
+  // The refusal of `employee edit` for a datum the payroll CFDI's schemas would not take. `field` is the column.
+  'error.VALIDATION_ERROR.employee.fiscal_datum_invalid':
+    '{field, select, rfc {The RFC "{value}" is not the 13 characters of a natural person\'s RFC} ' +
+    'curp {The CURP "{value}" is not a CURP of 18 characters} ' +
+    'nss {The social security number "{value}" is not 11 digits} ' +
+    'riesgo_puesto {The work risk class "{value}" is not 1 to 5 or 99} ' +
+    'other {The work state "{value}" is not a key of a Mexican state in the SAT\'s catalogue (JAL, CMX…)}}. Nothing was written.',
+  // ---- end of MNE-001-928 ----
   // ---- MNE-001-927 · the work-risk premium of the employer registration (issue #1076) ----
   // The pay run's refusals when a contribution day has no premium of the registration, and the refusals of
   // `entity risk-premium add`. `entity` is the entity's tax id, which the entity commands take; commands,
@@ -8341,18 +8370,28 @@ export const EN = {
     'Post the month benefit accrual -- aguinaldo, vacation and vacation premium, one adjusting entry, irreversible',
   'help.payroll.accrue.option.period': 'period to accrue: 2026-03, or any unambiguous part of its name',
   // ---- MNE-001-278 · the writers of the payroll CFDI's party data: employee edit and entity edit --imss-registration (issue #92) ----
-  'help.employee.edit.description': "Correct one employee's fiscal postal code, the receiver's address on their payroll CFDI",
+  'help.employee.edit.description': 'Correct what the payroll CFDI states of one employee: fiscal postal code, risk class, work state, RFC, CURP, NSS',
   'help.employee.edit.argument.employee': 'employee number or id',
-  'help.employee.edit.option.postal_code': 'postal code of the fiscal address, as on the tax status certificate (5 digits, required)',
+  'help.employee.edit.option.postal_code': 'postal code of the fiscal address, as on the tax status certificate (5 digits)',
   'help.employee.edit.option.reason': 'justification recorded in the audit trail',
   'help.employee.edit.footer':
     'Examples:\n' +
     "  The postal code on the employee's tax status certificate:\n" +
-    '    mnemosine employee edit E-0042 --postal-code 76028 --reason "Tax status certificate of November"',
+    '    mnemosine employee edit E-0042 --postal-code 76028 --reason "Tax status certificate of November"\n' +
+    '  The risk class and the state where the employee works:\n' +
+    '    mnemosine employee edit E-0042 --risk-class 2 --work-state QUE\n' +
+    '  RFC, CURP and NSS from a file, a JSON object with "rfc", "curp" and "nss", so they never reach shell history:\n' +
+    '    mnemosine employee edit E-0042 --file ana-ids.json',
   'help.entity.edit.option.imss_registration': 'IMSS employer registration (registro patronal), 11 characters; the payroll CFDI states it',
-  'payroll.employee.edit.postal_code_missing': 'Missing --postal-code: it is the one datum this command sets.',
   'platform.entity.edit.imss_registration_updated': '{name} IMSS employer registration: {registration}',
   // ---- end of MNE-001-278 ----
+  // ---- MNE-001-928 · employee edit sets the payroll CFDI's receiver data (issue #92) ----
+  'help.employee.edit.option.file': 'JSON object with "rfc", "curp" and/or "nss": identifiers never go on the command line',
+  'help.employee.edit.option.risk_class': 'work risk class, 1 to 5 (99 if it does not apply)',
+  'help.employee.edit.option.work_state': "the SAT's key of the state where the employee works: JAL, CMX, NLE…",
+  'payroll.employee.edit.nothing_to_set':
+    'Nothing to set: pass --postal-code, --risk-class, --work-state or --file (RFC, CURP, NSS).',
+  // ---- end of MNE-001-928 ----
   // ---- MNE-001-927 · entity risk-premium add | list (issue #1076) ----
   'help.entity.risk_premium.description': "The work-risk premium of the entity's IMSS employer registration, with its window",
   'help.entity.risk_premium.argument.id_or_name': 'entity id, tax id, or a fragment of the name',
