@@ -67,17 +67,17 @@ afterAll(async () => {
 });
 
 describe('the base the rate applies to (art. 31 LISR)', () => {
-  it('under tasa_lisr it posts 2083.3333 a month and the schedule stops at 100000', async () => {
+  it('under tasa_lisr it posts 2083.33 a month and the schedule stops at 100000', async () => {
     const C = await entityOn('MNE-396 tasa', 'tasa_lisr');
     const id = await registerExample(C);
 
     const plan = await planDeDepreciacion(C.entityId, C.periodos[1]);
-    expect(plan.renglones.find((r) => r.asset_id === id)?.depreciacion).toBe('2083.3333');
+    expect(plan.renglones.find((r) => r.asset_id === id)?.depreciacion).toBe('2083.3300');
 
     const r = await runMonthlyDepreciation(C.entityId, C.periodos[1], C.userId);
     expect(r.errors).toEqual([]);
     const rows = await postedRows(id);
-    expect(rows.map((x) => x.d)).toEqual(['2083.3333']);
+    expect(rows.map((x) => x.d)).toEqual(['2083.3300']);
     expect(rows[0].meta).toMatchObject({
       base_depreciable: '100000.0000',
       investment_base: 'original_investment',

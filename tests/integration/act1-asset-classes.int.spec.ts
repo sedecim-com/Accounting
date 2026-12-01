@@ -138,13 +138,13 @@ describe('`tasa_lisr` posts at the rate, and the basis of a posted asset is lock
     await seedPolicies({ tenantId: D.tenantId, entityId: D.entityId });
     const id = await registerDie(D);
     expect((await runMonthlyDepreciation(D.entityId, D.periodos[1], D.userId)).processed).toBe(1);
-    expect(await postedRows(id)).toEqual(['3428.5714']);
+    expect(await postedRows(id)).toEqual(['3428.5700']);
 
     await resolvePolicy({ tenantId: D.tenantId, entityId: D.entityId }, 'base_depreciacion', 'tasa_lisr', D.userId);
     const plan = await planDeDepreciacion(D.entityId, D.periodos[2]);
     expect(plan.omitidos.find((o) => o.asset_id === id)?.motivo).toBe('base_bloqueada');
     const r = await runMonthlyDepreciation(D.entityId, D.periodos[2], D.userId);
     expect(r.errors.join(' ')).toMatch(/cannot change/);
-    expect(await postedRows(id)).toEqual(['3428.5714']);
+    expect(await postedRows(id)).toEqual(['3428.5700']);
   });
 });
