@@ -318,6 +318,8 @@ export const FLAG_DICTIONARY: Record<string, string | null> = {
   // and the account it is charged to; the two go together.
   '--proceeds': null,
   '--proceeds-account': null,
+  // MNE-001-1028 · a sale with its CFDI names it with `--cfdi-uuid`, the
+  // spelling fixed below for a CFDI's UUID, instead of `--proceeds`.
 
   // ── F06c · la familia `batch` ─────────────────────────────────────────
   //

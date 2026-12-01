@@ -694,7 +694,7 @@ describe('MNE-001-879 part 3 · asset dispose --proceeds speaks by key', () => {
     ({
       draft_id: 'dr-9', asset_number: 'AF-2026-00007', asset_name: 'Camioneta', date: '2026-07-20', through: '2026-06-30',
       cost: '489000.00', accumulated: '61125.00', book_value: '427875.00', proceeds, proceeds_account: account,
-      gain_loss: gainLoss, unposted: [],
+      vat: '0.00', vat_account: null, cfdi: null, gain_loss: gainLoss, unposted: [],
     }) as never;
 
   it('passes the sale to the service at the cent, and says the loss, in both languages', async () => {
@@ -796,6 +796,108 @@ describe('MNE-001-879 part 3 · asset dispose --proceeds speaks by key', () => {
       'Los renglones aprobados de la venta de AF-2026-00007 no cargan su importe, 400000.00, a 1111: una corrección ' +
         'puede mover la utilidad o la pérdida, no lo recibido. Apruébala como se propuso, o recházala y vuelve a correr ' +
         'asset dispose. No se contabilizó nada.'
+    );
+  });
+});
+
+describe('MNE-001-1028 part 1 · asset dispose --cfdi-uuid speaks by key', () => {
+  const UUID = '0B6C9F2E-1D3A-4E5F-8A7B-9C0D1E2F3A4B';
+  const DISPOSE = ['asset', 'dispose', 'AF-2026-00007', '--entity', 'ent-1', '--date', '2026-06-15', '--reason', 'Sold to a dealer'];
+  const SALE = [...DISPOSE, '--cfdi-uuid', UUID, '--proceeds-account', '1111'];
+  const draft = {
+    draft_id: 'dr-9', asset_number: 'AF-2026-00007', asset_name: 'Camioneta', date: '2026-06-15', through: '2026-05-31',
+    cost: '300000.00', accumulated: '150000.00', book_value: '150000.00', proceeds: '180000.00', proceeds_account: '1111',
+    vat: '28800.00', vat_account: '2120', cfdi: UUID, gain_loss: '30000.00', unposted: [],
+  } as never;
+
+  it('passes the CFDI to the service, and says the total, the VAT and the gain, in both languages', async () => {
+    vi.mocked(disposeAsset).mockResolvedValue(draft);
+    const r = await cli(SALE);
+    expect(r.errs).toEqual([]);
+    expect(vi.mocked(disposeAsset).mock.calls.at(-1)).toEqual([
+      'ent-1', 'AF-2026-00007', '2026-06-15', 'Sold to a dealer', 'u-1', { client: undefined, cfdi: UUID, proceedsAccount: '1111' },
+    ]);
+    expect(r.err).toBe(
+      `The sale of AF-2026-00007 with CFDI ${UUID} waits in mnemosine review (draft dr-9): it cancels 300000.00 of cost and ` +
+        '150000.00 of accumulated depreciation, depreciated through 2026-05-31, charges the 208800.00 received to 1111, ' +
+        'credits its 28800.00 of VAT to 2120, and books 30000.00 of gain on the price of 180000.00. The CFDI is linked to ' +
+        'the draft, so cfdi post will not book it as a second sale. Nothing is posted, and the asset keeps depreciating, ' +
+        'until a person approves it.\n'
+    );
+    setLanguage('es');
+    expect((await cli(SALE)).err).toBe(
+      `La venta de AF-2026-00007 con el CFDI ${UUID} espera en mnemosine review (borrador dr-9): cancela 300000.00 de ` +
+        'costo y 150000.00 de depreciación acumulada, depreciado hasta el 2026-05-31, carga los 208800.00 recibidos a 1111, ' +
+        'abona sus 28800.00 de IVA a 2120, y lleva 30000.00 a utilidad sobre el precio de 180000.00. El CFDI queda ligado ' +
+        'al borrador, así que cfdi post no lo registrará como una segunda venta. No se contabiliza nada, y el activo se ' +
+        'sigue depreciando, hasta que una persona la apruebe.\n'
+    );
+  });
+
+  it('asks for the account of the proceeds before any connection, and lists the flag', async () => {
+    const before = vi.mocked(disposeAsset).mock.calls.length;
+    expect(((await cli([...DISPOSE, '--cfdi-uuid', UUID])).errs[0] as CliError).message).toContain('--proceeds-account <code>');
+    expect(vi.mocked(disposeAsset).mock.calls.length).toBe(before);
+    expect(t('help.asset.dispose.option.cfdi_uuid', {}, 'en')).toBe(
+      'a sale with its CFDI: the UUID of the sale invoice this entity issued, whose price and VAT the draft takes; goes ' +
+        'with --proceeds-account, instead of --proceeds'
+    );
+  });
+
+  it('asset restore says the CFDI is open again', async () => {
+    vi.mocked(restoreDisposedAsset).mockResolvedValue({
+      asset_number: 'AF-2026-00007', asset_name: 'Camioneta', status: 'active', disposal_entry: 'JE-000052',
+      reversal_entry: 'JE-000061', reversal_id: 'je-61', date: '2026-07-10', owed: [], proceeds: '180000.00', cfdi: UUID,
+    } as never);
+    const r = await cli(['asset', 'restore', 'AF-2026-00007', '--entity', 'ent-1', '--reason', 'Backed out', '--yes']);
+    expect(r.err).toContain(`  Its CFDI ${UUID} is open again: link it to the next disposal with asset dispose --cfdi-uuid.\n`);
+    expect(t('assets.asset.restore.cfdi', { cfdi: UUID }, 'es')).toBe(
+      `Su CFDI ${UUID} vuelve a estar abierto: lígalo a la siguiente baja con asset dispose --cfdi-uuid.`
+    );
+  });
+
+  it('the refusals and the review line read as written, in both languages', () => {
+    const p = { asset: 'AF-2026-00007', cfdi: UUID };
+    expect(t('error.VALIDATION_ERROR.asset.dispose_cfdi_with_proceeds', p, 'en')).toBe(
+      `The sale of AF-2026-00007 takes its price from CFDI ${UUID}: give --cfdi-uuid or --proceeds, not both. Nothing was written.`
+    );
+    expect(t('error.VALIDATION_ERROR.asset.dispose_cfdi_not_issued', p, 'es')).toBe(
+      `El CFDI ${UUID} no es una factura de venta (Ingreso) emitida por esta entidad, así que no puede ser la venta de ` +
+        'AF-2026-00007. No se escribió nada.'
+    );
+    expect(t('error.VALIDATION_ERROR.asset.dispose_cfdi_not_open', { ...p, status: 'completed', draft: 'none' }, 'en')).toBe(
+      `CFDI ${UUID} cannot be the sale of AF-2026-00007: its pre-registration is completed, already posted as a customer ` +
+        'invoice or as the sale of an asset. Nothing was written.'
+    );
+    expect(t('error.VALIDATION_ERROR.asset.dispose_cfdi_not_open', { ...p, status: 'draft', draft: 'dr-9' }, 'es')).toBe(
+      `El CFDI ${UUID} no puede ser la venta de AF-2026-00007: el borrador dr-9 ya lo toma; apruébalo o recházalo con: ` +
+        'mnemosine review. No se escribió nada.'
+    );
+    expect(t('error.VALIDATION_ERROR.asset.dispose_cfdi_unsupported', { ...p, reason: 'ppd', detail: 'PPD' }, 'en')).toBe(
+      `CFDI ${UUID} cannot be the sale of AF-2026-00007 yet: it is PPD, and its VAT is owed only when it is collected ` +
+        '(LIVA art. 1o.-B); a disposal has no invoice whose collection would release it. Nothing was written.'
+    );
+    expect(t('error.VALIDATION_ERROR.asset.dispose_cfdi_unsupported', { ...p, reason: 'taxes', detail: '189600.00' }, 'es')).toBe(
+      `El CFDI ${UUID} todavía no puede ser la venta de AF-2026-00007: su total, 189600.00, no es su precio más su IVA: ` +
+        'trae retenciones, IEPS o impuestos locales, que esta póliza no registra. No se escribió nada.'
+    );
+    expect(t('error.VALIDATION_ERROR.asset.dispose_cfdi_unsupported', { ...p, reason: 'currency', detail: 'USD' }, 'en')).toBe(
+      `CFDI ${UUID} cannot be the sale of AF-2026-00007 yet: it is in USD, not in the currency of the books, and a sale ` +
+        'is not converted here. Nothing was written.'
+    );
+    expect(t('error.VALIDATION_ERROR.asset.dispose_no_vat_account', { asset: 'AF-2026-00007', role: 'iva_trasladado' }, 'es')).toBe(
+      'Ninguna cuenta tiene el rol iva_trasladado, a donde iría el IVA de la venta de AF-2026-00007. Siémbralo con ' +
+        'mnemosine account role seed. No se escribió nada.'
+    );
+    expect(t('error.VALIDATION_ERROR.asset.dispose_vat_changed', { asset: 'AF-2026-00007', vat: '28800.00', account: '2120' }, 'en')).toBe(
+      'The approved lines of the sale of AF-2026-00007 do not credit the VAT of its CFDI, 28800.00, to 2120: a correction ' +
+        'may move the gain or the loss, not the VAT the CFDI transferred. Approve it as proposed, or reject it and run ' +
+        'asset dispose again. Nothing was posted.'
+    );
+    const card = { uuid: UUID, customer: 'Synthetic buyer SA', rfc: 'SIN060101AB1', method: 'PUE', total: '208,800.00' };
+    expect(t('review.draft.asset_sale_cfdi', card, 'en')).toBe(
+      `Approving creates no customer invoice: issued CFDI ${UUID} is the sale of an asset, and closes as this sale · ` +
+        'customer Synthetic buyer SA (SIN060101AB1) · method PUE · total 208,800.00'
     );
   });
 });

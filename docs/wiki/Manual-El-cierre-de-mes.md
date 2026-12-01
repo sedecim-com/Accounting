@@ -165,10 +165,11 @@ mnemosine asset dispose AF-2026-00007 --date 2026-07-20 --reason "Pérdida total
 
 Un mes ya contabilizado después del que permite la política se niega y se nombra su póliza: la reversas tú y vuelves a dar de baja.
 
-Si lo vendiste, la misma orden lleva el precio sin IVA (`--proceeds`) y la cuenta a la que se carga (`--proceeds-account`: el banco donde se cobró, o una cuenta por cobrar que no sea la de clientes). El borrador carga ese importe y lleva la diferencia contra el valor en libros a 4330 «Utilidad en Venta de Activo Fijo» o a 6330. El IVA trasladado de la venta y su CFDI no van en esta póliza: regístralos aparte.
+Si lo vendiste, la misma orden lleva el precio sin IVA (`--proceeds`) y la cuenta a la que se carga (`--proceeds-account`: el banco donde se cobró, o una cuenta por cobrar que no sea la de clientes). El borrador carga ese importe y lleva la diferencia contra el valor en libros a 4330 «Utilidad en Venta de Activo Fijo» o a 6330. Así el IVA de la venta no va en la póliza. Si ya tienes el CFDI que emitiste por la venta, da su UUID con `--cfdi-uuid` en lugar de `--proceeds`: el precio y el IVA salen del CFDI, el borrador carga el total cobrado, abona el IVA a 2120 «IVA Trasladado» y queda ligado al CFDI, así que `cfdi post` ya no lo registra como una segunda venta en 4100. Se niega un CFDI PPD (su IVA se causa al cobrarse y la baja no tiene factura cuyo cobro lo libere), uno en otra moneda y uno con retenciones, IEPS o impuestos locales. Una venta aprobada sin su CFDI se corrige con `asset restore` y otra baja con `--cfdi-uuid`; al deshacerla, el CFDI vuelve a quedar abierto.
 
 ```bash
 mnemosine asset dispose AF-2026-00007 --date 2026-07-20 --proceeds 400000.00 --proceeds-account 1111 --reason "Vendida a una agencia" --dry-run
+mnemosine asset dispose AF-2026-00007 --date 2026-07-20 --cfdi-uuid <uuid> --proceeds-account 1111 --reason "Vendida a una agencia" --dry-run
 ```
 
  La póliza de una baja aprobada no se reversa ni se anula sola: `entry reverse` y `entry void` la rechazan nombrando el activo. Si la baja estuvo mal, se deshace con `asset restore`: reversa la póliza en un mes abierto y devuelve el activo al estado que tenía, con su costo y su depreciación acumulada, en un solo paso; si fue una venta, también deshace su importe y su utilidad o pérdida. Nombra los meses que quedaron sin depreciación desde la baja, para que los corras con `depreciation post`; si uno de ellos ya está cerrado, se niega y lo nombra.
