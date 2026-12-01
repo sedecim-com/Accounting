@@ -55,6 +55,7 @@ import {
   parsePaymentTerms,
   dueDateFrom,
   redactBankSecrets,
+  withoutTin,
   VENDOR_UPDATABLE_FIELDS,
 } from '../../../src/services/ap/vendor-service.js';
 import { query, withTransaction } from '../../../src/database/connection.js';
@@ -218,6 +219,12 @@ describe('redactBankSecrets', () => {
 
   it('says so when nothing is on file', () => {
     expect(redactBankSecrets({ id: 'v1', clabe_encrypted: null }).bank_details_on_file).toBe(false);
+  });
+
+  it('drops an individual TIN too, on both paths, and keeps its last four digits (MNE-001-991)', () => {
+    const row = { id: 'v1', tin_encrypted: 'ENC', tin_last4: '4321', clabe_encrypted: 'C' };
+    expect(redactBankSecrets(row)).not.toHaveProperty('tin_encrypted');
+    expect(withoutTin(row)).toEqual({ id: 'v1', tin_last4: '4321', clabe_encrypted: 'C' });
   });
 });
 
@@ -568,7 +575,7 @@ describe('setVendorTaxId', () => {
     expect(sql(0)).toMatch(/pg_advisory_xact_lock/);
     expect(params(0)).toEqual(['vendor-tax-id:e-1:TST010101AA1']);
     expect(sql(1)).toMatch(/SELECT \* FROM vendors WHERE id = \$1 AND entity_id = \$2/);
-    expect(sql(3)).toMatch(/UPDATE vendors SET tax_id = \$4, tax_id_type = \$5, updated_at = NOW\(\)/);
+    expect(sql(3)).toMatch(/UPDATE vendors SET tax_id = \$4, tax_id_type = \$5, tin_encrypted = NULL, tin_last4 = NULL, updated_at = NOW\(\)/);
     expect(sql(3)).toMatch(/WHERE id = \$1 AND entity_id = \$2 AND entity_id IN \(SELECT id FROM legal_entities WHERE tenant_id = \$3\)/);
     expect(sql(3)).toMatch(/tax_id IS NOT DISTINCT FROM \$6 AND tax_id_type IS NOT DISTINCT FROM \$7/);
     expect(params(3)).toEqual(['v1', 'e-1', 't-1', 'TST010101AA1', 'rfc', 'tst 0101', 'rfc']);

@@ -1029,6 +1029,16 @@ export const ES: Record<keyof typeof EN, string> = {
   'help.asset.dispose.option.proceeds_account':
     'el código de la cuenta a la que se carga el importe: el banco donde se cobró, o una cuenta por cobrar distinta de la de control de clientes',
   // ---- end of MNE-001-879, part 3 ----
+  // ---- MNE-001-989 · MACRS by tax year, with the asset's class written; see en.ts ----
+  'error.VALIDATION_ERROR.asset.macrs_class_missing':
+    'La depreciación MACRS necesita la clase de recuperación del activo, y no hay ninguna escrita: nombra una de {classes} con --macrs-class (IRS Pub. 946, tabla A-1). No se supone ninguna clase, y no se escribió nada de este activo.',
+  'error.VALIDATION_ERROR.asset.macrs_class_unknown':
+    '"{value}" no es una clase MACRS de la IRS Pub. 946, tabla A-1. Las clases son {classes}. No se escribió nada.',
+  'error.VALIDATION_ERROR.asset.macrs_class_without_macrs':
+    'Se dio --macrs-class {value}, pero ningún método de depreciación del activo es macrs: la clase sólo significa algo para MACRS. Da --method macrs o --tax-method macrs con ella, o quítala. No se escribió nada.',
+  'help.asset.create.option.macrs_class':
+    'clase de recuperación MACRS, obligatoria cuando algún método es macrs: {classes} (IRS Pub. 946, tabla A-1)',
+  // ---- end of MNE-001-989 ----
   // ---- MNE-001-1028, part 1 · asset dispose --cfdi-uuid: the sale of an asset takes its price and VAT from its CFDI, once; see en.ts ----
   'error.VALIDATION_ERROR.asset.dispose_cfdi_with_proceeds':
     'La venta de {asset} toma su precio del CFDI {cfdi}: da --cfdi-uuid o --proceeds, no los dos. No se escribió nada.',
@@ -8467,6 +8477,20 @@ export const ES: Record<keyof typeof EN, string> = {
   'ap.vendor.tax.set.posted':
     'Este proveedor tiene {bills, plural, one {# factura contabilizada} other {# facturas contabilizadas}} y {payments, plural, one {# pago contabilizado} other {# pagos contabilizados}}: ninguno se reescribió. Lo que se genere de ahora en adelante (la DIOT, el archivo de pólizas del Anexo 24) lee el identificador nuevo; un archivo ya generado conserva el que tenía cuando se generó.',
   // ==== end of MNE-001-664 ====
+  // ==== MNE-001-991 · the Form W-9 of a vendor and an individual's TIN (issue #124) ====
+  'error.VALIDATION_ERROR.vendor.w9_tin_type_unknown':
+    'Un formulario W-9 da un SSN, un ITIN o un EIN; "{value}" no es ninguno. Se aceptan: {types}. No se escribió nada.',
+  'error.VALIDATION_ERROR.vendor.w9_tin_malformed':
+    'El {type} no tiene nueve dígitos en el formato del IRS (XXX-XX-XXXX para un SSN o ITIN, XX-XXXXXXX para un EIN). El número no se repite aquí. No se escribió nada.',
+  'error.VALIDATION_ERROR.vendor.w9_classification_unknown':
+    '"{value}" no es una clasificación fiscal federal de la línea 3a del W-9. Se aceptan: {classes}. No se escribió nada.',
+  'error.VALIDATION_ERROR.vendor.w9_exempt_payee_code':
+    'El código de beneficiario exento de la línea 4 del W-9 es un número entero del 1 al 13; {value} no lo es. Déjalo vacío si el beneficiario no anotó ninguno. No se escribió nada.',
+  'error.VALIDATION_ERROR.vendor.w9_received_on':
+    'La fecha en que se recibió el W-9 debe ser una fecha real en AAAA-MM-DD, no posterior a hoy ({today}); "{value}" no lo es. No se escribió nada.',
+  'error.VALIDATION_ERROR.vendor.w9_entity_not_us':
+    'El formulario W-9 lo recaba un pagador de Estados Unidos, y esta entidad se rige por la ley de {jurisdiction}. No se escribió nada.',
+  // ==== end of MNE-001-991 ====
   // ==== MNE-001-239 · help by key, payment, prepaid and tax-deposit (issue #314) ====
   'help.payment.description':
     'Pagos a proveedores: registra el dinero que ya salió del banco y liquida la factura que paga',
