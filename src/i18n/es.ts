@@ -7345,7 +7345,7 @@ export const ES: Record<keyof typeof EN, string> = {
   // ---- MNE-001-928 · employee edit sets the payroll CFDI's receiver data; see en.ts ----
   'help.employee.edit.option.file': 'objeto JSON con "rfc", "curp" y/o "nss": los identificadores nunca van en la línea de comandos',
   'help.employee.edit.option.risk_class': 'clase de riesgo de trabajo, de 1 a 5 (99 si no aplica)',
-  'help.employee.edit.option.work_state': 'clave del SAT del estado donde trabaja el empleado: JAL, CMX, QUE…',
+  'help.employee.edit.option.work_state': 'clave del SAT del estado donde trabaja el empleado: JAL, CMX, NLE…',
   'payroll.employee.edit.nothing_to_set':
     'Nada que fijar: pasa --postal-code, --risk-class, --work-state o --file (RFC, CURP, NSS).',
   // ---- end of MNE-001-928 ----

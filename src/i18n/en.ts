@@ -8294,7 +8294,7 @@ export const EN = {
   // ---- MNE-001-928 · employee edit sets the payroll CFDI's receiver data (issue #92) ----
   'help.employee.edit.option.file': 'JSON object with "rfc", "curp" and/or "nss": identifiers never go on the command line',
   'help.employee.edit.option.risk_class': 'work risk class, 1 to 5 (99 if it does not apply)',
-  'help.employee.edit.option.work_state': "the SAT's key of the state where the employee works: JAL, CMX, QUE…",
+  'help.employee.edit.option.work_state': "the SAT's key of the state where the employee works: JAL, CMX, NLE…",
   'payroll.employee.edit.nothing_to_set':
     'Nothing to set: pass --postal-code, --risk-class, --work-state or --file (RFC, CURP, NSS).',
   // ---- end of MNE-001-928 ----

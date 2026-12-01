@@ -10090,7 +10090,7 @@ Options:
   -q, --quiet                              identifiers only, one per line, for piping
   --postal-code <cp>                       postal code of the fiscal address, as on the tax status certificate (5 digits)
   --risk-class <class>                     work risk class, 1 to 5 (99 if it does not apply)
-  --work-state <key>                       the SAT's key of the state where the employee works: JAL, CMX, QUE…
+  --work-state <key>                       the SAT's key of the state where the employee works: JAL, CMX, NLE…
   --file <path>                            JSON object with "rfc", "curp" and/or "nss": identifiers never go on the command line
   --reason <text>                          justification recorded in the audit trail
   -y, --yes                                skip the confirmation prompt
