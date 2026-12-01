@@ -1,5 +1,5 @@
 import type { ITaxCalculator, TaxInput, TaxOutput, FilingStatus } from '../../tax-engine/tax-engine.interface.js';
-import { getBrackets, applyBrackets, periodsPerYear, requireBrackets } from '../../tax-engine/tax-tables.js';
+import { getBrackets, applyBrackets, periodsPerYear, requireBrackets, paymentYear } from '../../tax-engine/tax-tables.js';
 
 // ============================================================
 // US Federal Income Tax — IRS Publication 15-T
@@ -35,7 +35,7 @@ export class UsFederalFitCalculator implements ITaxCalculator {
   taxType = 'fit';
 
   async calculate(input: TaxInput): Promise<TaxOutput> {
-    const { taxable_wages, pay_frequency, tax_year, w4_data, is_supplemental } = input;
+    const { taxable_wages, pay_frequency, w4_data, is_supplemental } = input;
     if (taxable_wages <= 0) {
       return { jurisdiction: this.jurisdiction, tax_type: this.taxType, tax_amount: 0, taxable_wages_used: 0 };
     }
@@ -78,9 +78,12 @@ export class UsFederalFitCalculator implements ITaxCalculator {
     annualWages = annualWages + otherIncome - deductions;
     if (annualWages < 0) annualWages = 0;
 
+    // The table of the year the wages are PAID (MNE-001-327): a period that
+    // closes on 31 December and is paid on 5 January withholds by the new one.
+    const year = paymentYear(input);
     const brackets = requireBrackets(
-      await getBrackets(this.jurisdiction, 'fit', tax_year, filingStatus, 'annual'),
-      this.jurisdiction, 'fit', tax_year, filingStatus
+      await getBrackets(this.jurisdiction, 'fit', year, filingStatus, 'annual'),
+      this.jurisdiction, 'fit', year, filingStatus
     );
     const { tax: annualTax, rate } = applyBrackets(brackets, annualWages);
 

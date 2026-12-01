@@ -244,13 +244,14 @@ Lo que se mueve primero de código a tabla, con la fuente que el informe normati
 | MX | `lisr.tasas_depreciacion` | `CATALOGO_LISR`, `asset-service.ts:100-153` | LISR 31-35 |
 | MX | `retencion.honorarios_isr`, `retencion.iva_dos_tercios` | no existe el **cálculo** ni el entero; el asiento con el importe que trae el CFDI sí se postea (`cfdi-taxonomy.ts:151-152,171-172`) | LISR 106, LIVA 1-A y 3 |
 | US | `ss.wage_base` (184 500 en 2026), `medicare.rate`, `medicare.additional` | `ss.wage_base`: `legal_parameters`, la única fuente de FICA y de la casilla 3 del W-2, que se niegan sin fila (MNE-001-275); la migración 355 carga 2024, 2025 y 2026 desde la Publicación 15 del IRS de cada año. Las tasas: `tax_parameters` | SSA, 1 de enero |
-| US | `futa.rate`, `futa.wage_base` | `tax_parameters` (`009:23-25`) | 1 de enero |
-| US | `futa.credit_reduction_states` | no existe (ni tabla, ni código, ni panel) | DOL publica los estados en noviembre |
-| US | `flsa.min_wage` (7.25) | `garnishment-engine.ts:36` | FLSA §6; los estatales, por estado |
-| US | `ccpa.limites` | `garnishment-engine.ts:48-49,94-95` | 15 U.S.C. §1673 |
+| US | `futa.wage_base` (7 000), `futa.rate` (6.0 %), `futa.max_credit_rate` (5.4 %) | `legal_parameters`: el FUTA las lee en la fecha de pago, una vez por corrida, y se niega sin fila (MNE-001-327); la migración 356 carga 2024, 2025 y 2026 desde la sección 14 de la Publicación 15 de cada año. Las `futa_*` de `009` quedan sin lector | 1 de enero |
+| US | `futa.credit_reduction_rate.<estado>` (p. ej. `.CA`) | `legal_parameters`, una fila por estado y año, desde el 1 de enero, con el Schedule A (Form 940) del año como fuente; su lector es la 940 (MNE-001-981) | DOL publica los estados en noviembre |
+| US | `fit.w4_line_1g.married_jointly`, `fit.w4_line_1g.other` (12 900 / 8 600 en 2026) | `legal_parameters`, una fila por año, con la hoja 1A de la Pub 15-T; las tarifas FIT siguen en `tax_tables`, que el FIT lee por el año del pago (MNE-001-327). Carga y lector: MNE-001-976 | 1 de enero |
+| US | `minimum_wage.federal_hourly` (7.25) | `garnishment-engine.ts:39`, hasta la parte 2 de MNE-001-327, que la lee en la fecha de pago | FLSA §6; los estatales, por estado |
+| US | `ccpa.creditor_share`, `ccpa.weekly_minimum_wage_multiple`, `ccpa.support_share.*` | `garnishment-engine.ts:41,54-57,260`, hasta la parte 2 de MNE-001-327 | 15 U.S.C. §1673 |
 | US | `irc.de_minimis` (2 500 / 5 000) | no existe | Treas. Reg. §1.263(a)-1(f) |
 | US | `macrs.tablas`, `sec179.limite`, `bonus.pct` | `MACRS_TABLES` en código; §179 y bonus ausentes | Pub 946; el bonus cambia por año de puesta en servicio |
-| US | `retirement.401k_limit` (24 500 en 2026), `fsa.limit` | `tax_parameters` / benefits | IRS Notice anual |
+| US | `retirement.401k_elective_deferral_limit` (24 500 en 2026), `hsa.contribution_limit.self_only`, `hsa.contribution_limit.family`, `fsa.health_salary_reduction_limit` | `tax_parameters` / benefits; van a `legal_parameters`, una fila por año desde el 1 de enero, con su lector (MNE-001-987) | IRS Notice anual |
 
 Puerta: `mnemosine parametros list --jurisdiction MX [--vigentes-al 2026-02-01]` (lectura) y `parametros import <archivo.json> --fuente <url> --reason "…"` (escritura, por `gateMutation`, y **la fuente es obligatoria**: un parámetro legal sin URL oficial no entra). `doctor` marca `fail` —no `warn`— cuando una entidad con actividad pertenece a una jurisdicción cuyos parámetros obligatorios no tienen vigencia que cubra la fecha de hoy: es la misma severidad que ya tiene «la nómina de EE. UU. reporta ceros al IRS».
 
