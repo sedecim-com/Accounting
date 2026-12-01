@@ -160,7 +160,7 @@ export const CATALOGO_LISR: readonly EspecieDeActivo[] = [
 // (IRS Pub. 946). These are the rows of Table B-1 of Pub. 946 (2025),
 // «Specific depreciable assets used in all business activities», whose GDS
 // recovery period does not depend on the activity (read 2026-12-01 at
-// https://www.irs.gov/pub/irs-pdf/p946.pdf; quoted in mnemosine.md).
+// https://www.irs.gov/pub/irs-pdf/p946.pdf; quoted in us-tax.md).
 //
 // The class stores no maximum rate (MACRS has none) and its legal basis is
 // the table row. Its default BOOK life is the GDS period, by the acceptance
