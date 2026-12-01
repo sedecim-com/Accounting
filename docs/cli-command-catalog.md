@@ -49,7 +49,7 @@ deja de escribirse es el RECUENTO. La pregunta distinta
 
 ### Cuánto de este catálogo existe ya
 
-El binario ejecuta hoy **308 comandos** repartidos en **81 familias** de primer nivel. De las **1657** filas del catálogo, **292** (17.6 %) ya se pueden invocar.
+El binario ejecuta hoy **309 comandos** repartidos en **81 familias** de primer nivel. De las **1657** filas del catálogo, **293** (17.7 %) ya se pueden invocar.
 
 Del motor que cada comando necesita, **326** filas lo declaran completo, **378** a medias y **953** inexistente.
 
