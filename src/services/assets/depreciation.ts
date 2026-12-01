@@ -16,10 +16,12 @@ import {
   esImporteCero,
   indiceDeCalendario,
   metadatosDeCalculo,
+  rowToPost,
   type BaseDepreciacion,
   type ConvencionPrimerMes,
   type DepreciationInput,
   type InvestmentBase,
+  type PostedMonth,
 } from './depreciation-math.js';
 import {
   periodoDeLaCorrida,
@@ -351,24 +353,50 @@ export async function taxBasesStarted(entityId: string): Promise<Map<string, Inv
   );
 }
 
+/** A LIVE posted row of an asset: its book, the first day of its period and its amount. */
+export interface PostedRow {
+  book: string;
+  start: string;
+  expense: string;
+}
+
 /**
- * The books each asset of the entity has LIVE posted rows under, any month.
+ * The LIVE posted rows of each asset of the entity, any month and any book.
  *
- * Read once per run (and once per plan, which must say what the run does).
+ * Read once per run (and once per plan, which must say what the run does), in
+ * ONE statement scoped by entity: the books give the lock (`booksOf`), and
+ * the amounts are what the month is read against (`postedMonthsOf`,
+ * MNE-001-862 part 2c).
  */
-export async function postedBooks(entityId: string): Promise<Map<string, Set<string>>> {
-  const r = await query<{ asset_id: string; schedule_type: string }>(
-    `SELECT DISTINCT ds.asset_id, ds.schedule_type
+export async function postedRows(entityId: string): Promise<Map<string, PostedRow[]>> {
+  const r = await query<{ asset_id: string; book: string; start: string; expense: string }>(
+    `SELECT ds.asset_id, ds.schedule_type AS book, fp.start_date::text AS start,
+            ds.depreciation_expense::text AS expense
        FROM depreciation_schedules ds
        JOIN fixed_assets fa ON fa.id = ds.asset_id
+       JOIN fiscal_periods fp ON fp.id = ds.fiscal_period_id AND fp.entity_id = fa.entity_id
       WHERE fa.entity_id = $1 AND ${LIVE_ROW}`,
     [entityId]
   );
-  const byAsset = new Map<string, Set<string>>();
-  for (const row of r.rows) {
-    byAsset.set(row.asset_id, (byAsset.get(row.asset_id) ?? new Set()).add(row.schedule_type));
-  }
+  const byAsset = new Map<string, PostedRow[]>();
+  for (const { asset_id, ...row } of r.rows) byAsset.set(asset_id, [...(byAsset.get(asset_id) ?? []), row]);
   return byAsset;
+}
+
+/** The books an asset has live rows under. */
+export function booksOf(rows: readonly PostedRow[] | undefined): Set<string> {
+  return new Set((rows ?? []).map((r) => r.book));
+}
+
+/** The months an asset posted on `book`, by their calendar index from its start of service. */
+export function postedMonthsOf(
+  rows: readonly PostedRow[] | undefined,
+  book: string,
+  serviceStart: Date
+): PostedMonth[] {
+  return (rows ?? [])
+    .filter((r) => r.book === book)
+    .map((r) => ({ index: indiceDeCalendario(serviceStart, medianocheLocal(r.start)), expense: r.expense }));
 }
 
 /**
@@ -493,7 +521,7 @@ export async function runMonthlyDepreciation(
   const tenantId = await inquilinoDeLaEntidad(entityId);
   const criterios = await criteriosDeLaCorrida(tenantId, entityId);
   const tipoDeCalendario = TIPO_DE_CALENDARIO[criterios.base];
-  const posted = await postedBooks(entityId);
+  const posted = await postedRows(entityId);
   const startedBases = await taxBasesStarted(entityId);
 
   const assets = await query<FixedAsset>(
@@ -539,7 +567,7 @@ export async function runMonthlyDepreciation(
       if (existente.rows.some((r) => r.stands)) continue;
       const hasDeadRow = existente.rows.length > 0;
 
-      const lock = basisLock(posted.get(asset.id), tipoDeCalendario);
+      const lock = basisLock(booksOf(posted.get(asset.id)), tipoDeCalendario);
       if (lock !== null) {
         errors.push(`Activo ${asset.asset_number}: ${lock}.`);
         continue;
@@ -582,7 +610,14 @@ export async function runMonthlyDepreciation(
       // distinguía porque el índice derivaba.
       const indice = indiceDeCalendario(inicioServicio, periodo.inicio);
       if (indice < 0) continue;
-      const fila = calendario[indice];
+      // MNE-001-862 part 2c · what the month posts is read against the ledger.
+      const fila = rowToPost({
+        cost: asset.acquisition_cost,
+        base: baseDeLaVida(entrada),
+        calendar: calendario,
+        index: indice,
+        posted: postedMonthsOf(posted.get(asset.id), tipoDeCalendario, inicioServicio),
+      });
       if (!fila) continue;
 
       // Un renglón de cero no se postea: un asiento de importe nulo no dice

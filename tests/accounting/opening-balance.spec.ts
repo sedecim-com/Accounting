@@ -24,6 +24,11 @@ vi.mock('../../src/services/ap/opening-bills.js', () => ({
   payablesSkippedUnderDraftMode: vi.fn(),
   writeOpeningBills: vi.fn(),
 }));
+// MNE-001-865: the cut day's closing rate, read under opening_fx_rate = closing_rate_at_cutoff.
+vi.mock('../../src/services/accounting/fx-revaluation.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../src/services/accounting/fx-revaluation.js')>()),
+  closingRate: vi.fn(),
+}));
 vi.mock('../../src/services/policy/policy-service.js', () => ({
   getPolicy: vi.fn(),
 }));
@@ -67,6 +72,7 @@ import {
 } from '../../src/services/ap/opening-bills.js';
 import { getPolicy } from '../../src/services/policy/policy-service.js';
 import { queryLedgerNetsWithoutReversalPairs } from '../../src/services/reporting/report-service.js';
+import { closingRate } from '../../src/services/accounting/fx-revaluation.js';
 
 const mockQuery = query as unknown as Mock;
 const ledgerReader = queryLedgerNetsWithoutReversalPairs as unknown as Mock;
@@ -1706,5 +1712,73 @@ describe('importOpeningBalance · the AP bills of the opening (MNE-001-023)', ()
     expect(r.findings).toContainEqual(warning);
     expect(r.apBills).toBe(0);
     expect(renderOpeningBalanceReport(r)).not.toContain('factura(s) de proveedores');
+  });
+});
+
+// ------------------------------------------------------------
+// MNE-001-865 · #1078 · a balance in another currency keeps its origin
+// ------------------------------------------------------------
+
+describe('importOpeningBalance · --foreign-balances (MNE-001-865)', () => {
+  const DOLLARS = [{ account: '1110', currency: 'USD', foreignAmount: '50.00' }];
+  type Line = Record<string, string | null | undefined>;
+  const linesHanded = () => (mockCrear.mock.calls[0] as unknown[])[4] as Line[];
+  const keysRead = () => mockPolicy.mock.calls.map((c) => c[1] as string);
+
+  it('hands the origin to the engine on the line\'s side, at the rate 1,000.00 ÷ USD 50.00 = 20, and says so in the audit row', async () => {
+    const r = await importOpeningBalance(CTX, { ...OPTS, foreignBalances: DOLLARS });
+    expect(r.escrito).toBe(true);
+    expect(keysRead()).toContain('opening_fx_rate');
+    expect(linesHanded()).toEqual([
+      expect.objectContaining({
+        account_id: 'id-1110', debit_amount: '1000.0000', credit_amount: null,
+        currency_code: 'USD', foreign_debit: '50.0000', foreign_credit: null, exchange_rate: '20',
+      }),
+      expect.objectContaining({ account_id: 'id-3100', credit_amount: '1000.0000' }),
+    ]);
+    expect('currency_code' in linesHanded()[1]).toBe(false);
+    expect((mockAudit.mock.calls[0][1] as { newValues: Record<string, unknown> }).newValues).toMatchObject({
+      foreign_balances: [{ code: '1110', currency: 'USD', foreignAmount: '50.0000', exchangeRate: '20' }],
+      opening_fx_rate: 'implied_by_book_value',
+    });
+    const text = renderOpeningBalanceReport(localizeOpeningReport(r, t), t);
+    expect(text).toContain('1110 · USD 50.0000 × 20 = 1000.0000');
+  });
+
+  it('without --foreign-balances the key is not read and no line carries a currency', async () => {
+    await importOpeningBalance(CTX, OPTS);
+    expect(keysRead()).not.toContain('opening_fx_rate');
+    expect(linesHanded().every((l) => !('currency_code' in l))).toBe(true);
+  });
+
+  it('closing_rate_at_cutoff reads the cut day\'s rate once per currency; a credit balance takes its origin on the credit side', async () => {
+    mockPolicy.mockImplementation(async (_ctx: unknown, key: string) => ({
+      key, value: key === 'opening_fx_rate' ? 'closing_rate_at_cutoff' : 'contabilizar', defined: true,
+    }));
+    const mockRate = closingRate as unknown as Mock;
+    mockRate.mockResolvedValue({ tasa: '20.0000000000', fuente: 'dof', fecha: '2025-12-31' });
+    conBase({
+      cuentas: [cuenta({ code: '1110' }), cuenta({ code: '2500', normal_balance: 'credit', account_type: 'liability' })],
+    });
+    const xml = archivo([{ numCta: '1110', saldoFin: '1000.00' }, { numCta: '2500', saldoFin: '1000.00' }]);
+    const r = await importOpeningBalance(CTX, {
+      ...OPTS, xml, foreignBalances: [{ account: '2500', currency: 'USD', foreignAmount: '50.00' }],
+    });
+    expect(r.escrito).toBe(true);
+    expect(mockRate).toHaveBeenCalledTimes(1);
+    expect(mockRate).toHaveBeenCalledWith({}, CTX, 'USD', 'MXN', '2025-12-31');
+    expect(linesHanded()[1]).toMatchObject({
+      account_id: 'id-2500', credit_amount: '1000.0000', currency_code: 'USD',
+      foreign_debit: null, foreign_credit: '50.0000', exchange_rate: '20.0000000000',
+    });
+    expect(renderOpeningBalanceReport(r, t)).toContain('2500 · USD 50.0000 × 20.0000000000 = 1000.0000');
+  });
+
+  it('a refused origin stops the whole load: nothing is posted', async () => {
+    const r = await importOpeningBalance(CTX, { ...OPTS, foreignBalances: [{ account: '1110', currency: 'MXN', foreignAmount: '50.00' }] });
+    expect(r.puedeCargarse).toBe(false);
+    expect(r.escrito).toBe(false);
+    expect(r.findings).toContainEqual(expect.objectContaining({ regla: 'APE-FX-CURRENCY', severidad: 'bloquea', numCta: '1110' }));
+    expect(mockCrear).not.toHaveBeenCalled();
   });
 });

@@ -3,6 +3,7 @@ import { v4 as uuidv4 } from 'uuid';
 import { query } from '../../src/database/connection.js';
 import { entityScope } from '../../src/database/scope.js';
 import { crearInquilino, type Fixture } from './helpers/tenant-fixture.js';
+import { declarePayrollCfdiParties } from './helpers/payroll-cfdi-parties.js';
 import { seedPolicies } from '../../src/services/policy/policy-service.js';
 import { calculatePaycheck } from '../../src/services/payroll/common/paycheck-service.js';
 import { legalParameterAt } from '../../src/services/jurisdiction/legal-parameters.js';
@@ -93,6 +94,7 @@ describe('the vacation premium is taxed only above 15 UMA a year, and the CFDI s
       provider_used: 'prueba', simulado: true,
     });
     try {
+      await declarePayrollCfdiParties(f.tenantId, f.entityId);
       const { xml } = await generateAndStampCfdiNomina(
         r.paycheck_id,
         { tenantId: f.tenantId, userId: f.userId },

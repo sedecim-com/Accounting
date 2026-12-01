@@ -15,6 +15,7 @@ import {
   renderOpeningBalanceReport,
   type OpeningDocument,
 } from '../services/accounting/opening-balance.js';
+import type { OpeningAccountOrigin } from '../services/accounting/opening-fx-origin.js';
 import { renderBalanceComparison } from '../services/accounting/opening-balance-check.js';
 import { t } from '../i18n/index.js';
 import { confirmarConReintento, noEntendi, yesNoPrompt } from './kernel/confirmacion.js';
@@ -65,6 +66,8 @@ Examples:
   mnemosine opening-balance import ./migration/balanza-2025-12.xml --subledger ./migration/open-docs.json --yes
   # With the migration's catalog, its memorandum accounts (8xx) get no line in the entry, each one named.
   mnemosine opening-balance import ./migration/balanza-2025-12.xml --chart ./migration/catalogo.xml --dry-run
+  # A dollar bank enters with its dollars too, so the closing revaluation sees the whole balance.
+  mnemosine opening-balance import ./migration/balanza-2025-12.xml --foreign-balances ./migration/dollars.json --dry-run
 `,
   openingCheck: `
 Examples:
@@ -96,6 +99,7 @@ interface Opts {
   partial?: boolean;
   subledger?: string;
   chart?: string;
+  foreignBalances?: string;
 }
 
 export function registerAnexo24MigrationCommands(program: Command, deps: Anexo24MigrationDeps): void {
@@ -241,6 +245,7 @@ export function registerAnexo24MigrationCommands(program: Command, deps: Anexo24
   withContext(openingImport);
   optionByKey(openingImport, '--subledger <file>', 'help.opening_balance.import.option.subledger');
   optionByKey(openingImport, '--chart <file>', 'help.opening_balance.import.option.chart');
+  optionByKey(openingImport, '--foreign-balances <file>', 'help.opening_balance.import.option.foreign_balances');
   optionByKey(openingImport, '--reason <text>', 'help.opening_balance.import.option.reason');
   withOutput(openingImport);
   openingImport.addHelpText('after', EXAMPLES.openingImport);
@@ -274,11 +279,20 @@ export function registerAnexo24MigrationCommands(program: Command, deps: Anexo24
         }
         openDocuments = parsed as OpeningDocument[];
       }
+      let foreignBalances: OpeningAccountOrigin[] | undefined;
+      if (opts.foreignBalances !== undefined) {
+        const parsed: unknown = JSON.parse(readFile(opts.foreignBalances));
+        if (!Array.isArray(parsed)) {
+          throw usageError({ key: 'migration.foreign_balances_not_array' });
+        }
+        foreignBalances = parsed as OpeningAccountOrigin[];
+      }
       const base = {
         entityId: ctx.entityId,
         xml: readFile(file),
         userId: reviewer.userId,
         documentos: openDocuments,
+        ...(foreignBalances === undefined ? {} : { foreignBalances }),
         // Read once: the preview and the apply classify with the same text.
         ...(opts.chart === undefined ? {} : { chartXml: readFile(opts.chart) }),
         reason: opts.reason ?? null,

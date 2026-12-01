@@ -4,6 +4,7 @@ import { v4 as uuidv4 } from 'uuid';
 import Decimal from 'decimal.js';
 import { query } from '../../src/database/connection.js';
 import { crearInquilino, type Fixture } from './helpers/tenant-fixture.js';
+import { declarePayrollCfdiParties } from './helpers/payroll-cfdi-parties.js';
 import { seedPolicies, resolvePolicy } from '../../src/services/policy/policy-service.js';
 import { calculatePaycheck } from '../../src/services/payroll/common/paycheck-service.js';
 import { acumularPasivoPatronal } from '../../src/services/payroll/common/employer-liability-service.js';
@@ -449,6 +450,7 @@ describe('D · el CFDI de nómina cuadra consigo mismo', () => {
       provider_used: 'prueba', simulado: true,
     });
     try {
+      await declarePayrollCfdiParties(f.tenantId, f.entityId);
       const r = await generateAndStampCfdiNomina(
         recibo,
         { tenantId: f.tenantId, userId: f.userId },

@@ -812,6 +812,31 @@ export const EN = {
   'payroll.sua.sheet.first_line':
     'Reconciliation sheet of the IMSS and INFONAVIT quotas of {period}: the quotas of the approved paychecks of the month, checked against the employer liability. It is NOT the SUA import file: the SUA does not import it.',
   // ---- end of MNE-001-929 ----
+  // ---- MNE-001-278 · the payroll CFDI's issuer and receiver from their own records (issue #92) ----
+  // The refusal of a stamp with a party datum missing, its items, and the refusals of the two writers that
+  // fill them. Commands, flags and the XML attributes are literals. `entity` is the entity's tax id, which
+  // `entity edit` takes; `employee` is the employee number, which `employee edit` takes.
+  'error.VALIDATION_ERROR.payroll.cfdi_parties_missing':
+    'Paycheck {id} was not stamped: its payroll CFDI needs data that are not recorded, and no zeros or placeholder ' +
+    'are written in their place. Missing: {missing}. Nothing was sent to the PAC and nothing was written.',
+  'payroll.cfdi.party.entity_tax_regime':
+    'the tax regime of {entity} (the issuer\'s RegimenFiscal), set with `mnemosine entity edit {entity} --tax-regime <code>`',
+  'payroll.cfdi.party.entity_postal_code':
+    'the fiscal postal code of {entity} (the LugarExpedicion), set with `mnemosine entity edit {entity} --tax-postal-code <cp>`',
+  // Shared by every refusal that needs the entity's registration: the payroll CFDI here, the run's risk premium later.
+  'payroll.entity.imss_registration_missing':
+    'the IMSS employer registration (registro patronal) of {entity}, set with `mnemosine entity edit {entity} --imss-registration <number>`',
+  'payroll.cfdi.party.employee_postal_code':
+    'the postal code of the fiscal address of employee {employee}, as on their tax status certificate (the ' +
+    'DomicilioFiscalReceptor), set with `mnemosine employee edit {employee} --postal-code <cp>`',
+  'payroll.cfdi.party.employee_postal_code_invalid':
+    'the postal code of employee {employee} is "{value}", which is not 5 digits (the DomicilioFiscalReceptor), ' +
+    'corrected with `mnemosine employee edit {employee} --postal-code <cp>`',
+  'error.VALIDATION_ERROR.entity.imss_registration_invalid':
+    'The IMSS employer registration "{value}" is not 11 letters and digits (spaces and hyphens are dropped). Nothing was written.',
+  'error.VALIDATION_ERROR.employee.postal_code_invalid':
+    'The postal code "{value}" is not 5 digits. Nothing was written.',
+  // ---- end of MNE-001-278 ----
 
   // ---- MNE-001-726 · I9 by folder, part 3: the refusals of src/services/sat/diot (issue #151) ----
   // `error.<CODE>[.<case>]`, codes unchanged. The Spanish twin is the text each site
@@ -1091,6 +1116,11 @@ export const EN = {
   /** `ValidationError`: a revenue line coded to an account that is not a postable revenue account with a credit balance. */
   'error.ISSUED_CFDI_REVENUE_ACCOUNT':
     'Account {account} ({type}, {balance} balance){line, select, none {} other {, coded on line {line},}} cannot take the revenue of CFDI {uuid}: a sale credits an active, postable revenue account with a credit balance. Nothing was posted.',
+  // ---- MNE-001-1016 · the approval of a draft bound to an issued CFDI in another currency is refused (issue #1073) ----
+  /** `AccountingError('ISSUED_CFDI_FOREIGN_CURRENCY')` of the receivables core: `rate` is the CFDI's TipoCambio, `stated` is `no` when it carries none, `functional` the entity's currency. */
+  'error.ISSUED_CFDI_FOREIGN_CURRENCY':
+    'CFDI {uuid} is a sale in {currency} {stated, select, no {that states no exchange rate (TipoCambio)} other {at an exchange rate of {rate}}}, and the books are kept in {functional}. Posting its figures as they stand would record {currency} amounts as {functional}, and posting a sale converted is not built yet (a pending task): nothing was posted, and the CFDI stays open until it is.',
+  // ---- end of MNE-001-1016 ----
 
   // ---- MNE-001-152 · the 422 of validateBody and validateQuery, one key per Zod issue (issue #151) ----
   // The English is the zod 3.25.76 wording the 422 has always had, byte for
@@ -2164,6 +2194,24 @@ export const EN = {
   'policy.opening_receivable_iva.option.assume_zero_rate':
     'Load them at 0 % and warn: they carry no IVA to cause when they are collected',
   // ---- end of MNE-001-946 ----
+  // ---- MNE-001-865 (#1078): the rate of an opening balance in another currency ----
+  'policy.opening_fx_rate.question':
+    'When the opening loads a balance in another currency, at what rate does it book its origin?',
+  'policy.opening_fx_rate.impact':
+    'A bank (or another account) that the previous system kept in dollars enters the opening with its pesos and, from --foreign-balances, its dollars, so the closing revaluation sees the whole balance. With "implied_by_book_value" the rate is the pesos of the trial balance divided by the dollars, and the opening equals the trial balance the client presented to the cent. With "closing_rate_at_cutoff" the rate is the one closing_exchange_rate_source gives for the cut day, and a balance whose pesos are not dollars × that rate stops the load and names the gap.',
+  'policy.opening_fx_rate.rationale':
+    'NIF B-15 revalues a monetary item at the closing rate, so the trial balance of the cut already holds the balance at the rate of that close; the opening carries the books of the previous system as they were filed (CFF art. 28), and a rate implied by its own pesos reproduces them to the cent without a plug. Reading the published rate instead is a check on the source, and stops the load when it fails.',
+  'policy.opening_fx_rate.why':
+    'The old trial balance gives me the pesos of a dollar account, and your file gives me its dollars. I either take the rate those two figures imply, or check them against the rate published for the cut day.',
+  'policy.opening_fx_rate.what':
+    'By default I book the rate the pesos and the dollars imply, so the opening equals the trial balance. With "closing_rate_at_cutoff" I book the cut day\'s closing rate, and stop if the pesos are not dollars × that rate.',
+  'policy.opening_fx_rate.if_skipped':
+    'I book the rate the pesos and the dollars of each balance imply.',
+  'policy.opening_fx_rate.option.implied_by_book_value':
+    'The rate the pesos and the foreign amount imply: the opening equals the trial balance to the cent',
+  'policy.opening_fx_rate.option.closing_rate_at_cutoff':
+    'The published closing rate of the cut day: a balance that does not match it stops the load',
+  // ---- end of MNE-001-865 ----
 
   'policy.received_line_without_account.question':
     'When a line of a vendor CFDI reaches posting with no expense account, what do I do with it?',
@@ -5952,6 +6000,12 @@ export const EN = {
     'Received CFDI {uuid} applies an advance (TipoRelacion 07) of CFDI {advances}: posting it whole would record again what the advance already paid, and leave the advance unapplied. Nothing was posted and nothing was written: it waits in the inbox. The application of a vendor advance is not built yet (a pending task): until it is, this CFDI waits here.',
   // ---- end of MNE-001-999 ----
 
+  // ---- MNE-001-1027 · a received invoice that a later one substitutes (TipoRelacion 04) is held while unposted (issue #1073) ----
+  /** The same doors: `substitute` is the received CFDI of the same issuer whose node 04 names this one, `id` this CFDI's pre-registration. */
+  'error.CFDI_REQUIERE_DECISION.received_substituted_by':
+    'Received CFDI {uuid} was substituted (TipoRelacion 04) by CFDI {substitute}, of the same vendor: the substitute is the purchase, and posting this one too would record it twice. Nothing was posted and nothing was written: it waits in the inbox. A substituted CFDI is cancelled at the SAT; reject this one with `mnemosine bill inbox run {id} --action reject --reason <text>`. If it is the substitute that should not stand, reject the substitute instead and run this CFDI again.',
+  // ---- end of MNE-001-1027 ----
+
   // ==== I8.9 · CLI leaves by key, family ledger (issue #271) ====
   // MNE-001-229: batch. The two aborts are the kernel's no_changes_* keys.
   /** The heading of every batch screen, and the bold of its receipts. */
@@ -7452,6 +7506,37 @@ export const EN = {
     '{count} customer document(s) say "ivaPending": false, {tax} of IVA the previous system had already caused: ' +
     'they keep their rate, the opening parks none of that IVA, and collecting them causes none: {documents}.',
   // ---- end of MNE-001-946 ----
+  // ---- MNE-001-865 (#1078): the origin of a balance in another currency, --foreign-balances ----
+  'migration.foreign_balances_not_array':
+    '--foreign-balances expects a JSON array: one object per account, with account, currency and foreignAmount.',
+  'migration.opening.fx_origin_header': 'Balances in another currency, with their origin (foreign × rate = book):',
+  'migration.opening.fx_twice': '"{account}" comes twice in --foreign-balances. One balance has one origin: fix the file.',
+  'migration.opening.fx_control_account':
+    '"{account}" is a receivable or payable control account: its origin goes on each of its open documents ' +
+    '(--subledger), not on the account.',
+  'migration.opening.fx_no_balance':
+    '--foreign-balances gives an origin for "{account}", and the trial balance gives that account no balance of ' +
+    'its own: it is not declared, or its whole figure is in its subaccounts. The origin goes on the account that ' +
+    'holds the balance.',
+  'migration.opening.fx_currency':
+    '"{account}" says its balance is in "{currency}". An ISO 4217 code other than the functional currency ' +
+    '({functional}) is expected, such as USD or EUR: a balance in {functional} carries no origin.',
+  'migration.opening.fx_amount':
+    '"{account}" carries foreignAmount "{amount}". A positive amount of {currency} with at most {decimals} ' +
+    'decimals is expected: the balance in that currency, whatever side the account is on.',
+  'migration.opening.fx_rate':
+    'No rate of ten decimals turns {foreign} {currency} into the {book} that "{account}" holds, to the cent. ' +
+    'Check the foreign amount against the source.',
+  'migration.opening.fx_not_at_closing_rate':
+    '"{account}" holds {book} for {foreign} {currency}, and at the rate of the cut day ({rate}, {source}, ' +
+    '{date}) that is {expected}: {gap} apart. Under opening_fx_rate = closing_rate_at_cutoff the source must have ' +
+    'revalued the balance at its close (NIF B-15). Revalue it at the source and export the trial balance again, ' +
+    'or answer implied_by_book_value to load it at the rate its own figures imply. Nothing is posted to make up ' +
+    'the difference.',
+  'help.opening_balance.import.option.foreign_balances':
+    'JSON file of the balances in another currency, one per account: account, currency and foreignAmount; the ' +
+    'rate follows the policy opening_fx_rate',
+  // ---- end of MNE-001-865 ----
   // ==== MNE-001-093 · help by key, pilot family `period` (issue #314) ====
   //
   // Key format decided on 2026-09-26 (#152): help.<cmd>[.<sub>…].description,
@@ -8200,7 +8285,7 @@ export const EN = {
   // --dry-run say what each rehearsal shows, `isn rate set` declares its -y
   // before declareRisk, and `isn rate list` declares -n, --offset and -a by
   // hand, with its own parser, instead of withSelection.
-  'help.employee.description': 'The payroll roll: register an employee, see one record, list the roll',
+  'help.employee.description': 'The payroll roll: register an employee, see one record, list the roll, correct a postal code',
   'help.employee.create.description': 'Register one employee from a JSON file with their tax identifiers',
   'help.employee.create.option.file': 'JSON object with the employee record (required)',
   'help.employee.create.option.country': 'the country whose payroll applies; overrides the file',
@@ -8273,6 +8358,19 @@ export const EN = {
   'help.payroll.accrue.description':
     'Post the month benefit accrual -- aguinaldo, vacation and vacation premium, one adjusting entry, irreversible',
   'help.payroll.accrue.option.period': 'period to accrue: 2026-03, or any unambiguous part of its name',
+  // ---- MNE-001-278 · the writers of the payroll CFDI's party data: employee edit and entity edit --imss-registration (issue #92) ----
+  'help.employee.edit.description': "Correct one employee's fiscal postal code, the receiver's address on their payroll CFDI",
+  'help.employee.edit.argument.employee': 'employee number or id',
+  'help.employee.edit.option.postal_code': 'postal code of the fiscal address, as on the tax status certificate (5 digits, required)',
+  'help.employee.edit.option.reason': 'justification recorded in the audit trail',
+  'help.employee.edit.footer':
+    'Examples:\n' +
+    "  The postal code on the employee's tax status certificate:\n" +
+    '    mnemosine employee edit E-0042 --postal-code 76028 --reason "Tax status certificate of November"',
+  'help.entity.edit.option.imss_registration': 'IMSS employer registration (registro patronal), 11 characters; the payroll CFDI states it',
+  'payroll.employee.edit.postal_code_missing': 'Missing --postal-code: it is the one datum this command sets.',
+  'platform.entity.edit.imss_registration_updated': '{name} IMSS employer registration: {registration}',
+  // ---- end of MNE-001-278 ----
   // ==== MNE-001-231 · help by key, bank account, statement and transaction (issue #314) ====
   //
   // Same format as `period`. The bank family is keyed by subcommand group in
@@ -9575,7 +9673,8 @@ export const EN = {
   'help.entity.create.option.tax_regime': 'c_RegimenFiscal code: 601, 612, 626…',
   'help.entity.create.option.tax_postal_code': 'fiscal address postal code (5 digits)',
   'help.entity.create.option.json': 'JSON output',
-  'help.entity.edit.description': 'Set the tax regime, fiscal postal code or minimum-wage zone of an entity',
+  'help.entity.edit.description':
+    'Set the tax regime, fiscal postal code, IMSS employer registration or minimum-wage zone of an entity',
   'help.entity.edit.argument.id_or_name': 'entity id, tax id, or a fragment of the name',
   'help.entity.edit.option.tax_regime': 'c_RegimenFiscal code: 601, 612, 626…',
   'help.entity.edit.option.tax_postal_code': 'fiscal address postal code (5 digits)',

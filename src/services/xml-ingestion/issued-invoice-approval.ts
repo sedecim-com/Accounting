@@ -149,6 +149,10 @@ const WORDING: Record<IssuedInvoiceDoor, {
  *     cfdv40.xsd:39): one that applies an advance (TipoRelacion 07) is refused,
  *     and so is a substitute (04) of a CFDI that is still a live invoice of
  *     the entity (MNE-001-895);
+ *   - the CFDI is in the currency the entity keeps its books in: one in
+ *     another is refused naming its currency, its TipoCambio (or that it
+ *     states none) and the books', until a sale is posted converted
+ *     (MNE-001-1016; the received side converts since MNE-001-894);
  *   - the entry matches the CFDI figure by figure within
  *     `cfdi_tolerancia_cuadre`. The VAT must sit in the role the MetodoPago
  *     selects: a PPD parks it in iva_trasladado_no_cobrado, which is the
@@ -192,7 +196,8 @@ export async function registerIssuedInvoice(
     `SELECT p.*, x.cfdi_uuid AS x_cfdi_uuid, x.subtotal AS x_subtotal, COALESCE(x.descuento, 0) AS x_descuento,
             x.total AS x_total, x.metodo_pago AS x_metodo_pago, x.receptor_rfc AS x_receptor_rfc,
             x.receptor_nombre AS x_receptor_nombre, x.xml_content AS x_xml_content,
-            le.incorporation_country AS x_entity_country, le.accounting_standard AS x_entity_standard
+            le.incorporation_country AS x_entity_country, le.accounting_standard AS x_entity_standard,
+            le.functional_currency AS x_functional_currency
        FROM pre_registrations p
        JOIN xml_documents x ON x.id = p.xml_document_id AND x.entity_id = p.entity_id
        JOIN legal_entities le ON le.id = p.entity_id AND UPPER(TRIM(le.tax_id)) = UPPER(TRIM(x.emisor_rfc))
@@ -229,6 +234,20 @@ export async function registerIssuedInvoice(
     throw new AccountingError('ISSUED_CFDI_SUBSTITUTES_INVOICE', {
       key: 'error.ISSUED_CFDI_SUBSTITUTES_INVOICE',
       params: { uuid, invoice: replaced[0].invoice_number, status: replaced[0].status },
+    });
+  }
+  // MNE-001-1016 · A sale in a currency other than the books' would post its figures as they stand (USD 1,160.00
+  // as MXN 1,160.00), and converting a sale is not built yet. `cfdi post` refuses it before; the draft door, here.
+  const currency = typeof preReg.currency_code === 'string' ? preReg.currency_code.trim() : '';
+  const functional = typeof preReg.x_functional_currency === 'string' ? preReg.x_functional_currency.trim() : '';
+  if (currency !== '' && functional !== '' && currency !== functional) {
+    throw new AccountingError('ISSUED_CFDI_FOREIGN_CURRENCY', {
+      key: 'error.ISSUED_CFDI_FOREIGN_CURRENCY',
+      params: {
+        uuid, currency, functional,
+        rate: new Decimal(cfdi.tipoCambio ?? 1).toString(),
+        stated: cfdi.tipoCambio === undefined ? 'no' : 'yes',
+      },
     });
   }
 

@@ -649,6 +649,27 @@ export const ES: Record<keyof typeof EN, string> = {
   'payroll.sua.sheet.first_line':
     'Cédula de cotejo de las cuotas del IMSS y del INFONAVIT de {period}: las cuotas de los recibos aprobados del mes, cotejadas contra el pasivo patronal. NO es el archivo de importación del SUA: el SUA no lo importa.',
   // ---- end of MNE-001-929 ----
+  // ---- MNE-001-278 · the payroll CFDI's issuer and receiver from their own records; see en.ts ----
+  'error.VALIDATION_ERROR.payroll.cfdi_parties_missing':
+    'El recibo {id} no se timbró: su CFDI de nómina necesita datos que no están registrados, y en su lugar no se ' +
+    'escriben ceros ni datos de relleno. Falta: {missing}. No se envió nada al PAC ni se escribió nada.',
+  'payroll.cfdi.party.entity_tax_regime':
+    'el régimen fiscal de {entity} (el RegimenFiscal del emisor), que se fija con `mnemosine entity edit {entity} --tax-regime <clave>`',
+  'payroll.cfdi.party.entity_postal_code':
+    'el código postal fiscal de {entity} (el LugarExpedicion), que se fija con `mnemosine entity edit {entity} --tax-postal-code <cp>`',
+  'payroll.entity.imss_registration_missing':
+    'el registro patronal del IMSS de {entity}, que se fija con `mnemosine entity edit {entity} --imss-registration <número>`',
+  'payroll.cfdi.party.employee_postal_code':
+    'el código postal del domicilio fiscal del empleado {employee}, el de su constancia de situación fiscal (el ' +
+    'DomicilioFiscalReceptor), que se fija con `mnemosine employee edit {employee} --postal-code <cp>`',
+  'payroll.cfdi.party.employee_postal_code_invalid':
+    'el código postal del empleado {employee} es «{value}», que no son 5 dígitos (el DomicilioFiscalReceptor), ' +
+    'que se corrige con `mnemosine employee edit {employee} --postal-code <cp>`',
+  'error.VALIDATION_ERROR.entity.imss_registration_invalid':
+    'El registro patronal del IMSS «{value}» no son 11 letras y dígitos (se quitan los espacios y los guiones). No se escribió nada.',
+  'error.VALIDATION_ERROR.employee.postal_code_invalid':
+    'El código postal «{value}» no son 5 dígitos. No se escribió nada.',
+  // ---- end of MNE-001-278 ----
   // ---- MNE-001-726 · I9 by folder, part 3: the refusals of src/services/sat/diot; see en.ts ----
   'error.VALIDATION_ERROR.diot.entity_not_mexican':
     'La entidad {name} no es mexicana (país {country}). La DIOT es una obligación de la LIVA: no hay declaración informativa de operaciones con terceros que armar para una entidad que no causa IVA.',
@@ -886,6 +907,10 @@ export const ES: Record<keyof typeof EN, string> = {
     'Los conceptos del CFDI {uuid} suman {lines} netos de sus descuentos, y su SubTotal − Descuento es {revenue}: el ingreso no se puede repartir por concepto. No se posteó nada.',
   'error.ISSUED_CFDI_REVENUE_ACCOUNT':
     'La cuenta {account} ({type}, saldo {balance}){line, select, none {} other {, codificada en el renglón {line},}} no puede recibir el ingreso del CFDI {uuid}: una venta abona una cuenta de ingresos activa y afectable, de saldo acreedor. No se posteó nada.',
+  // ---- MNE-001-1016 · the approval of a draft bound to an issued CFDI in another currency is refused; see en.ts ----
+  'error.ISSUED_CFDI_FOREIGN_CURRENCY':
+    'El CFDI {uuid} es una venta en {currency} {stated, select, no {que no declara tipo de cambio (TipoCambio)} other {con tipo de cambio {rate}}}, y los libros se llevan en {functional}. Contabilizar sus cifras tal cual registraría importes en {currency} como si fueran {functional}, y contabilizar convertida una venta todavía no se construye (tarea pendiente): no se contabilizó nada, y el CFDI sigue abierto hasta entonces.',
+  // ---- end of MNE-001-1016 ----
   // ---- MNE-001-152 · el 422 de validateBody y validateQuery, una clave por issue de Zod; see en.ts ----
   'error.VALIDATION_ERROR.body': 'Cuerpo de la petición inválido: {issues}',
   'error.VALIDATION_ERROR.query': 'Parámetro de consulta inválido: {name}: {issues}',
@@ -1896,6 +1921,24 @@ export const ES: Record<keyof typeof EN, string> = {
   'policy.opening_receivable_iva.option.assume_zero_rate':
     'Cargarlos al 0 % y avisar: no llevan IVA que causar cuando se cobren',
   // ---- end of MNE-001-946 ----
+  // ---- MNE-001-865 (#1078): the rate of an opening balance in another currency ----
+  'policy.opening_fx_rate.question':
+    'Cuando la apertura carga un saldo en otra moneda, ¿a qué tipo de cambio registra su origen?',
+  'policy.opening_fx_rate.impact':
+    'Un banco (u otra cuenta) que el sistema anterior llevaba en dólares entra a la apertura con sus pesos y, desde --foreign-balances, con sus dólares, para que la revaluación del cierre vea el saldo completo. Con "implied_by_book_value" el tipo es los pesos de la balanza entre los dólares, y la apertura es idéntica al centavo a la balanza que presentó el cliente. Con "closing_rate_at_cutoff" el tipo es el que closing_exchange_rate_source da para el día del corte, y un saldo cuyos pesos no sean dólares × ese tipo detiene la carga y dice la diferencia.',
+  'policy.opening_fx_rate.rationale':
+    'La NIF B-15 revalúa una partida monetaria al tipo de cierre, así que la balanza del corte ya trae el saldo al tipo de ese cierre; la apertura lleva los libros del sistema anterior tal como se presentaron (CFF art. 28), y un tipo que sale de sus propios pesos los reproduce al centavo sin cuenta puente. Leer el tipo publicado es, en cambio, una revisión del origen, y detiene la carga cuando no cuadra.',
+  'policy.opening_fx_rate.why':
+    'La balanza anterior me da los pesos de una cuenta en dólares, y tu archivo me da sus dólares. O tomo el tipo que esas dos cifras implican, o las reviso contra el tipo publicado para el día del corte.',
+  'policy.opening_fx_rate.what':
+    'Por omisión registro el tipo que implican los pesos y los dólares, y la apertura es idéntica a la balanza. Con "closing_rate_at_cutoff" registro el tipo de cierre del día del corte, y me detengo si los pesos no son dólares × ese tipo.',
+  'policy.opening_fx_rate.if_skipped':
+    'Registro el tipo que implican los pesos y los dólares de cada saldo.',
+  'policy.opening_fx_rate.option.implied_by_book_value':
+    'El tipo que implican los pesos y el importe en la otra moneda: la apertura es idéntica a la balanza al centavo',
+  'policy.opening_fx_rate.option.closing_rate_at_cutoff':
+    'El tipo de cierre publicado del día del corte: un saldo que no cuadre con él detiene la carga',
+  // ---- end of MNE-001-865 ----
 
   'policy.received_line_without_account.question':
     'Cuando un renglón de un CFDI de proveedor llega a contabilizarse sin cuenta de gasto, ¿qué hago con él?',
@@ -5161,6 +5204,10 @@ export const ES: Record<keyof typeof EN, string> = {
   'error.CFDI_REQUIERE_DECISION.received_applies_advance':
     'El CFDI recibido {uuid} aplica un anticipo (TipoRelacion 07) del CFDI {advances}: contabilizarlo entero registraría otra vez lo que el anticipo ya pagó, y dejaría el anticipo sin aplicar. No se contabilizó ni se escribió nada: espera en la bandeja. La aplicación de un anticipo a proveedor todavía no se construye (tarea pendiente): mientras tanto, este CFDI espera aquí.',
   // ---- end of MNE-001-999 ----
+  // ---- MNE-001-1027 · a received invoice that a later one substitutes (TipoRelacion 04) is held while unposted; see en.ts ----
+  'error.CFDI_REQUIERE_DECISION.received_substituted_by':
+    'El CFDI recibido {uuid} fue sustituido (TipoRelacion 04) por el CFDI {substitute}, del mismo proveedor: la compra es la del CFDI que lo sustituye, y contabilizar también éste la registraría dos veces. No se contabilizó ni se escribió nada: espera en la bandeja. Un CFDI sustituido queda cancelado ante el SAT; recházalo con `mnemosine bill inbox run {id} --action reject --reason <texto>`. Si el que no debe quedarse es el que lo sustituye, recházalo a él y corre este CFDI de nuevo.',
+  // ---- end of MNE-001-1027 ----
 
   // ==== I8.9 · CLI leaves by key, family ledger (issue #271) ====
   // MNE-001-229: batch.
@@ -6515,6 +6562,36 @@ export const ES: Record<keyof typeof EN, string> = {
     '{count} documento(s) de clientes dicen "ivaPending": false, {tax} de IVA que el sistema anterior ya había ' +
     'causado: conservan su tasa, la apertura no aparca ese IVA, y cobrarlos no causa nada: {documents}.',
   // ---- end of MNE-001-946 ----
+  // ---- MNE-001-865 (#1078): the origin of a balance in another currency, --foreign-balances ----
+  'migration.foreign_balances_not_array':
+    '--foreign-balances espera un arreglo JSON: un objeto por cuenta, con account, currency y foreignAmount.',
+  'migration.opening.fx_origin_header': 'Saldos en otra moneda, con su origen (moneda × tipo = pesos):',
+  'migration.opening.fx_twice': '"{account}" viene dos veces en --foreign-balances. Un saldo tiene un solo origen: corrige el archivo.',
+  'migration.opening.fx_control_account':
+    '"{account}" es una cuenta de control de clientes o de proveedores: su origen va en cada uno de sus ' +
+    'documentos abiertos (--subledger), no en la cuenta.',
+  'migration.opening.fx_no_balance':
+    '--foreign-balances da un origen para "{account}", y la balanza no le da a esa cuenta saldo propio: no la ' +
+    'declara, o su importe entero está en sus subcuentas. El origen va en la cuenta que lleva el saldo.',
+  'migration.opening.fx_currency':
+    '"{account}" dice que su saldo está en "{currency}". Se espera un código ISO 4217 distinto de la moneda ' +
+    'funcional ({functional}), como USD o EUR: un saldo en {functional} no lleva origen.',
+  'migration.opening.fx_amount':
+    '"{account}" trae foreignAmount "{amount}". Se espera un importe positivo de {currency} con {decimals} ' +
+    'decimales a lo más: el saldo en esa moneda, sea cual sea la naturaleza de la cuenta.',
+  'migration.opening.fx_rate':
+    'Ningún tipo de diez decimales convierte {foreign} {currency} en los {book} que trae "{account}", al ' +
+    'centavo. Revisa el importe en la otra moneda contra el origen.',
+  'migration.opening.fx_not_at_closing_rate':
+    '"{account}" trae {book} por {foreign} {currency}, y al tipo del día del corte ({rate}, {source}, {date}) ' +
+    'son {expected}: {gap} de diferencia. Con opening_fx_rate = closing_rate_at_cutoff el origen debió revaluar ' +
+    'ese saldo en su cierre (NIF B-15). Revalúalo en el origen y vuelve a exportar la balanza, o responde ' +
+    'implied_by_book_value para cargarlo al tipo que implican sus propias cifras. No se postea nada para cubrir ' +
+    'la diferencia.',
+  'help.opening_balance.import.option.foreign_balances':
+    'archivo JSON con los saldos en otra moneda, uno por cuenta: account, currency y foreignAmount; el tipo de ' +
+    'cambio sigue la política opening_fx_rate',
+  // ---- end of MNE-001-865 ----
   // ==== MNE-001-093 · help by key, pilot family `period` (issue #314) ====
   'help.period.description': 'Periodos contables: cuáles existen, en qué estado está cada uno y cómo abrir uno futuro',
   'help.period.list.description': 'Lista todos los periodos con su estado, sus fechas y la marca de vencido',
@@ -7252,7 +7329,8 @@ export const ES: Record<keyof typeof EN, string> = {
   'help.ledger.balance.show.option.dim':
     'desglose por dimensión (no disponible: la familia dimension todavía no existe)',
   // ==== MNE-001-241 · help by key, employee, garnishment, isn and payroll (issue #314) ====
-  'help.employee.description': 'El padrón de nómina: dar de alta a un empleado, ver un expediente, listar el padrón',
+  'help.employee.description':
+    'El padrón de nómina: dar de alta a un empleado, ver un expediente, listar el padrón, corregir un código postal',
   'help.employee.create.description':
     'Da de alta a un empleado desde un archivo JSON, con sus identificadores fiscales',
   'help.employee.create.option.file': 'objeto JSON con el expediente del empleado (obligatorio)',
@@ -7331,6 +7409,19 @@ export const ES: Record<keyof typeof EN, string> = {
   'help.payroll.accrue.description':
     'Registra el devengo mensual de prestaciones -- aguinaldo, vacaciones y prima vacacional, un asiento de ajuste, irreversible',
   'help.payroll.accrue.option.period': 'periodo a devengar: 2026-03, o cualquier parte inequívoca de su nombre',
+  // ---- MNE-001-278 · the writers of the payroll CFDI's party data; see en.ts ----
+  'help.employee.edit.description': 'Corrige el código postal fiscal de un empleado, el domicilio del receptor en su CFDI de nómina',
+  'help.employee.edit.argument.employee': 'número de empleado o id',
+  'help.employee.edit.option.postal_code': 'código postal del domicilio fiscal, el de la constancia de situación fiscal (5 dígitos, obligatorio)',
+  'help.employee.edit.option.reason': 'justificación que queda en el rastro de auditoría',
+  'help.employee.edit.footer':
+    'Ejemplos:\n' +
+    '  El código postal de la constancia de situación fiscal del empleado:\n' +
+    '    mnemosine employee edit E-0042 --postal-code 76028 --reason "Constancia de situación fiscal de noviembre"',
+  'help.entity.edit.option.imss_registration': 'registro patronal del IMSS, 11 caracteres; lo declara el CFDI de nómina',
+  'payroll.employee.edit.postal_code_missing': 'Falta --postal-code: es el único dato que este comando fija.',
+  'platform.entity.edit.imss_registration_updated': 'Registro patronal del IMSS de {name}: {registration}',
+  // ---- end of MNE-001-278 ----
   // ==== MNE-001-231 · help by key, bank account, statement and transaction (issue #314) ====
   'help.bank.description': 'Cuentas bancarias y estados de cuenta: los datos maestros y los estados importados',
   'help.bank.account.description':
@@ -8653,7 +8744,7 @@ export const ES: Record<keyof typeof EN, string> = {
   'help.entity.create.option.tax_postal_code': 'código postal del domicilio fiscal (5 dígitos)',
   'help.entity.create.option.json': 'salida en JSON',
   'help.entity.edit.description':
-    'Fija el régimen fiscal, el código postal fiscal o la zona de salario mínimo de una entidad',
+    'Fija el régimen fiscal, el código postal fiscal, el registro patronal del IMSS o la zona de salario mínimo de una entidad',
   'help.entity.edit.argument.id_or_name': 'id de la entidad, su RFC o una parte del nombre',
   'help.entity.edit.option.tax_regime': 'clave de c_RegimenFiscal: 601, 612, 626…',
   'help.entity.edit.option.tax_postal_code': 'código postal del domicilio fiscal (5 dígitos)',

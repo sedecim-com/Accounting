@@ -3,6 +3,7 @@ import { v4 as uuidv4 } from 'uuid';
 import { query } from '../../src/database/connection.js';
 import { entityScope } from '../../src/database/scope.js';
 import { crearInquilino, type Fixture } from './helpers/tenant-fixture.js';
+import { declarePayrollCfdiParties } from './helpers/payroll-cfdi-parties.js';
 import { seedPolicies } from '../../src/services/policy/policy-service.js';
 import { calculatePayRun, createPayRun } from '../../src/services/payroll/common/pay-run-service.js';
 import { pacRouter } from '../../src/services/integrations/mexico/pac/pac-router.js';
@@ -102,6 +103,7 @@ describe('the payroll CFDI of a paycheck read from Postgres', () => {
       fecha_timbrado: new Date(), no_certificado_sat: '0000', sello_sat: '',
       provider_used: 'test', simulado: true,
     });
+    await declarePayrollCfdiParties(f.tenantId, f.entityId);
     const stamped = await generateAndStampCfdiNomina(
       paycheck.rows[0].id,
       { tenantId: f.tenantId, userId: f.userId },

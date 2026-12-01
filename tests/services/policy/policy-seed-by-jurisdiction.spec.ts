@@ -58,15 +58,15 @@ describe('the reclassification of the catalog', () => {
     }
   });
 
-  it('65 keys are Mexican only, 46 universal, and none is of the United States only', () => {
-    expect(POLICY_CATALOG).toHaveLength(111);
+  it('65 keys are Mexican only, 47 universal, and none is of the United States only', () => {
+    expect(POLICY_CATALOG).toHaveLength(112);
     expect(mexicoOnly()).toHaveLength(65);
     expect(POLICY_CATALOG.filter((s) => !policyAppliesIn(s, 'MX'))).toHaveLength(0);
   });
 
   it('docs/jurisdicciones.md §3.3 classifies the same keys the catalog does, each once', () => {
     const doc = fs.readFileSync(path.join(process.cwd(), 'docs/jurisdicciones.md'), 'utf8');
-    const from = doc.indexOf('**Reclasificación de las 111 claves.**');
+    const from = doc.indexOf('**Reclasificación de las 112 claves.**');
     expect(from).toBeGreaterThan(0);
     const table = doc.slice(from, doc.indexOf('\n\n', doc.indexOf('\n|', from)));
     const groups = new Map<string, string[]>();
@@ -86,10 +86,10 @@ describe('the reclassification of the catalog', () => {
 
 describe('seedPolicies: the keys of the seed jurisdictions, in one statement', () => {
   it('one INSERT over the catalog, filtered by the jurisdictions read in the same statement', async () => {
-    mockQuery.mockResolvedValue({ rows: [], rowCount: 46 });
+    mockQuery.mockResolvedValue({ rows: [], rowCount: 47 });
     const r = await seedPolicies({ tenantId: 't1' });
     expect(mockQuery).toHaveBeenCalledTimes(1);
-    expect(r.inserted).toBe(46);
+    expect(r.inserted).toBe(47);
     const s = sqlOf(0);
     expect(s).toContain('jsonb_to_recordset($3::jsonb)');
     expect(s).toContain('FROM legal_entities');
@@ -97,7 +97,7 @@ describe('seedPolicies: the keys of the seed jurisdictions, in one statement', (
     const [tenant, entity, catalog, jurisdiction] = mockQuery.mock.calls[0][1] as [string, null, string, null];
     expect([tenant, entity, jurisdiction]).toEqual(['t1', null, null]);
     const rows = JSON.parse(catalog) as Array<{ key: string; not_in: string[]; default_value: string }>;
-    expect(rows).toHaveLength(111);
+    expect(rows).toHaveLength(112);
     expect(rows.find((x) => x.key === 'rep_ventana_dias')?.not_in).toEqual(['US']);
     expect(rows.find((x) => x.key === 'zona_horaria')?.not_in).toEqual([]);
     expect(rows.find((x) => x.key === 'zona_horaria')?.default_value).toBe('America/Mexico_City');

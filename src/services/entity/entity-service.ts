@@ -132,6 +132,8 @@ export interface CreateEntityResult {
 export interface EntityTaxProfilePatch {
   taxRegime?: string;
   taxPostalCode?: string;
+  /** The IMSS employer registration, the payroll CFDI's RegistroPatronal (#92, MNE-001-278). */
+  imssRegistration?: string;
 }
 
 export interface EntityTaxProfile {
@@ -145,8 +147,8 @@ const REGIMES = SAT_CATALOGS.REGIMEN_FISCAL as Record<string, string>;
 /** The columns to write, validated. An omitted field is left out, not cleared. */
 export function validateEntityTaxProfile(
   patch: EntityTaxProfilePatch
-): { tax_regime?: string; tax_postal_code?: string } {
-  const out: { tax_regime?: string; tax_postal_code?: string } = {};
+): { tax_regime?: string; tax_postal_code?: string; imss_registro_patronal?: string } {
+  const out: { tax_regime?: string; tax_postal_code?: string; imss_registro_patronal?: string } = {};
   if (patch.taxRegime !== undefined) {
     const regime = patch.taxRegime.trim();
     if (!REGIMES[regime]) {
@@ -162,6 +164,18 @@ export function validateEntityTaxProfile(
       throw new ValidationError(`The postal code '${patch.taxPostalCode}' is not 5 digits.`);
     }
     out.tax_postal_code = cp;
+  }
+  if (patch.imssRegistration !== undefined) {
+    // NOTE: an IMSS registration is 11 characters, the width the IDSE batch
+    // writes it in (imss-idse-adapter.ts); its printed form carries hyphens.
+    const registration = patch.imssRegistration.toUpperCase().replace(/[\s-]/g, '');
+    if (!/^[A-Z0-9]{11}$/.test(registration)) {
+      throw new ValidationError(
+        { key: 'error.VALIDATION_ERROR.entity.imss_registration_invalid', params: { value: patch.imssRegistration } },
+        'imss_registro_patronal'
+      );
+    }
+    out.imss_registro_patronal = registration;
   }
   return out;
 }
@@ -193,11 +207,11 @@ export async function updateEntityTaxProfile(
   tenantId: string,
   patch: EntityTaxProfilePatch,
   audit: { userId: string; tenantId: string; reason?: string }
-): Promise<EntityTaxProfile> {
+): Promise<EntityTaxProfile & { imss_registro_patronal?: string }> {
   const changes = validateEntityTaxProfile(patch);
   const columns = Object.keys(changes) as Array<keyof typeof changes>;
   if (columns.length === 0) {
-    throw new ValidationError('Nothing to set: pass --tax-regime or --tax-postal-code.');
+    throw new ValidationError('Nothing to set: pass --tax-regime, --tax-postal-code or --imss-registration.');
   }
 
   return withTransaction(async (client) => {
@@ -230,7 +244,8 @@ export async function updateEntityTaxProfile(
       reason: audit.reason,
     });
 
-    return profileOf({ ...before.rows[0], ...changes });
+    const registration = changes.imss_registro_patronal;
+    return { ...profileOf({ ...before.rows[0], ...changes }), ...(registration ? { imss_registro_patronal: registration } : {}) };
   });
 }
 
