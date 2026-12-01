@@ -355,6 +355,11 @@ export const EN = {
     '{amount} is finer than the minor unit of {currency} ({decimals} decimals). A payment to a vendor, what it applies and the discount it takes are stated at the minor unit and are not rounded to fit: correct the amount.',
   // ---- end of MNE-001-862 part 2d ----
 
+  // ---- MNE-001-988 · sales tax paid on a purchase is cost of the bill's lines, purchase-tax-cost.ts (issue #124) ----
+  'error.PURCHASE_TAX_WITHOUT_BASE':
+    '{document} carries {tax} of tax and its lines add up to zero or less. Nothing was posted: the sales tax of a purchase is part of the cost of its lines, split by their amounts, so give the bill the lines it pays for.',
+  // ---- end of MNE-001-988 ----
+
   // ---- MNE-001-725 · I9 by folder, part 2: the refusals of the bank match in src/services/banking that were Spanish prose (issue #151) ----
   // `error.<CODE>.<area>.<case>`, codes unchanged: VALIDATION_ERROR for a
   // ValidationError, RESOURCE_ALREADY_EXISTS for a ConflictError. The Spanish

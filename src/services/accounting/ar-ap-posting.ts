@@ -40,6 +40,7 @@ import { tenantDe } from '../audit/audit-log.js';
 import { getPolicy } from '../policy/policy-service.js';
 import { queryHeldNoteIvaByCashedReceipt, queryInvoiceEntryNetOnAccount } from '../reporting/report-service.js';
 import { minorUnitDecimals } from '../fx/conversion.js';
+import { purchaseTaxPostureOf, spreadTaxOverLines } from './purchase-tax-cost.js';
 
 // ============================================================
 // AR/AP → GL POSTING
@@ -354,6 +355,11 @@ export async function postInvoiceEntry(
  * CR cxp (total) · DR expense per line · DR the IVA role the taxonomy
  * gives a received document: iva_pendiente_acreditar, PUE or PPD, until
  * the vendor payment releases it (MNE-001-492).
+ *
+ * MNE-001-988: on an entity of the United States the tax is no IVA and is not
+ * recovered: it is cost of the lines (IRS Pub. 334, «Sales tax»), split by
+ * their amounts with the cent on the largest (`spreadTaxOverLines`), and no
+ * tax line is posted.
  */
 export async function postBillEntry(
   client: pg.PoolClient,
@@ -364,11 +370,12 @@ export async function postBillEntry(
   if (bill.journal_entry_id) return null;
   if (!new Decimal(bill.total_amount).greaterThan(0)) return null;
 
-  const cashBasis = await entityUsesCashBasisIva(client, bill.entity_id);
+  const { cashBasis, taxIsCost } = await purchaseTaxPostureOf(client, bill.entity_id);
   const metodo = cashBasis ? await resolveBillMetodoPago(client, bill) : null;
   const ivaRole = metodo ? ivaRoleFor('received', metodo.metodo) : 'iva_acreditable';
+  const hasTax = new Decimal(bill.tax_amount || '0').greaterThan(0);
 
-  const roles = await roleAccounts(client, bill.entity_id, ['cxp', ivaRole, 'gasto']);
+  const roles = await roleAccounts(client, bill.entity_id, ['cxp', 'gasto', ...(taxIsCost ? [] : [ivaRole])]);
 
   // ── R4 · B-15: EL GASTO EN MONEDA EXTRANJERA SE CONVIERTE AL NACER ────
   //
@@ -413,23 +420,29 @@ export async function postBillEntry(
         }
       : {};
 
-  const lineAmounts = enExtranjera
-    ? lines.map((line) => conv(line.line_amount))
+  // In the document's own currency: what each line cost, its share of the tax included.
+  const documentAmounts = enExtranjera
+    ? lines.map((line) => line.line_amount)
     : documentLinesAtMinorUnit(
         lines.map((line) => line.line_amount),
         new Decimal(bill.total_amount).minus(bill.tax_amount || '0'),
         minorUnitDecimals(funcional)
       );
+  const costs = taxIsCost && hasTax
+    ? spreadTaxOverLines(
+        documentAmounts, bill.tax_amount, minorUnitDecimals(bill.currency_code || funcional), bill.bill_number
+      ).map((share, i) => new Decimal(documentAmounts[i]).plus(share).toFixed(4))
+    : documentAmounts;
   const cargos: JeLine[] = lines.map((line, i) => ({
     account_id: line.account_id || requireRole(roles, 'gasto'),
-    debit_amount: lineAmounts[i],
+    debit_amount: enExtranjera ? conv(costs[i]) : costs[i],
     credit_amount: null,
     description: line.description || `Bill ${bill.bill_number} - line ${line.line_number}`,
     cost_center_id: line.cost_center_id || undefined,
     project_id: line.project_id || undefined,
-    ...fxCargo(line.line_amount),
+    ...fxCargo(costs[i]),
   }));
-  if (new Decimal(bill.tax_amount || '0').greaterThan(0)) {
+  if (hasTax && !taxIsCost) {
     cargos.push({
       account_id: requireRole(roles, ivaRole),
       debit_amount: conv(bill.tax_amount),
@@ -465,7 +478,9 @@ export async function postBillEntry(
     bill.entity_id,
     bill.bill_date,
     JournalEntryType.AUTO_BILL,
-    withAssumptionNote(`Bill ${bill.bill_number}`, metodo),
+    taxIsCost && hasTax
+      ? `Bill ${bill.bill_number} · sales tax ${new Decimal(bill.tax_amount).toFixed(minorUnitDecimals(bill.currency_code || funcional))} in the cost of its lines`
+      : withAssumptionNote(`Bill ${bill.bill_number}`, metodo),
     jeLines,
     userId,
     { autoPost: true, client, sourceType: 'bill', sourceId: bill.id, reference: bill.bill_number }

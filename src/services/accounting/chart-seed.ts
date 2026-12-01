@@ -207,6 +207,11 @@ export const ESTRATO_FISCAL_MX: ChartAccountSpec[] = [
 /**
  * El mínimo fiscal de una entidad NO mexicana.
  *
+ * MNE-001-988: an entity of the United States gets no 1136. The sales tax it
+ * pays on a purchase is not recovered: it is cost of what it bought (IRS Pub.
+ * 334, «Sales tax»), and `postBillEntry` no longer splits it out. Every other
+ * non-Mexican entity keeps the three accounts.
+ *
  * No es un plan de cuentas estadounidense: el plan de cierre declara el carril
  * de EE. UU. «deliberadamente somero», y un catálogo US GAAP completo es
  * justamente lo que corta del alcance. Son las tres cuentas sin las cuales el
@@ -215,7 +220,7 @@ export const ESTRATO_FISCAL_MX: ChartAccountSpec[] = [
  *   · el banco, porque el rol `banco` y el bucket `cash_payroll` lo exigen;
  *   · las dos de impuesto, porque postInvoiceEntry y postBillEntry piden los
  *     roles iva_trasladado / iva_acreditable en cuanto `tax_amount > 0`
- *     (ar-ap-posting.ts). Una factura estadounidense CON impuesto sobre ventas
+ *     (ar-ap-posting.ts); postBillEntry, not on a United States entity. Una factura estadounidense CON impuesto sobre ventas
  *     reventaría con MISSING_ROLE_ACCOUNT si no hubiera dónde ponerlo.
  *
  * Los nombres son genéricos a propósito: «Impuesto sobre Ventas» sirve para el
@@ -243,11 +248,14 @@ export const ESTRATO_FISCAL_NEUTRO: ChartAccountSpec[] = [
  */
 export const BASE_CHART_MX: ChartAccountSpec[] = [...CATALOGO_UNIVERSAL, ...ESTRATO_FISCAL_MX];
 
-/** El catálogo que le toca a una entidad según lleve o no libros mexicanos. */
-export function catalogoBasePara(esMexicana: boolean): ChartAccountSpec[] {
-  return esMexicana
-    ? BASE_CHART_MX
-    : [...CATALOGO_UNIVERSAL, ...ESTRATO_FISCAL_NEUTRO];
+/**
+ * El catálogo que le toca a una entidad según lleve o no libros mexicanos;
+ * without 1136 when the tax of its purchases is cost (`purchaseTaxIsCost`).
+ */
+export function catalogoBasePara(esMexicana: boolean, purchaseTaxIsCost = false): ChartAccountSpec[] {
+  if (esMexicana) return BASE_CHART_MX;
+  const neutral = purchaseTaxIsCost ? ESTRATO_FISCAL_NEUTRO.filter((c) => c.code !== '1136') : ESTRATO_FISCAL_NEUTRO;
+  return [...CATALOGO_UNIVERSAL, ...neutral];
 }
 
 /**
@@ -268,7 +276,8 @@ export async function ensureBaseChart(
   client: pg.PoolClient,
   entityId: string,
   createdBy: string,
-  esMexicana = true
+  esMexicana = true,
+  purchaseTaxIsCost = false
 ): Promise<string[]> {
   const existentes = await client.query<{ code: string; id: string }>(
     'SELECT code, id FROM accounts WHERE entity_id = $1',
@@ -277,7 +286,7 @@ export async function ensureBaseChart(
   const porCodigo = new Map(existentes.rows.map((r) => [r.code, r.id]));
   const creadas: string[] = [];
 
-  for (const c of catalogoBasePara(esMexicana)) {
+  for (const c of catalogoBasePara(esMexicana, purchaseTaxIsCost)) {
     if (porCodigo.has(c.code)) continue;
     const parentId = c.parent ? porCodigo.get(c.parent) ?? null : null;
     const id = uuidv4();
