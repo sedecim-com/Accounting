@@ -434,8 +434,9 @@ describe('la ayuda enseña invocaciones que se pueden teclear', () => {
     // contentar a esta prueba enseñaría exactamente el error que F05d arregló.
     const catalogo = new Set(
       [
-        ...catalogoBasePara(true),
-        ...catalogoBasePara(false),
+        ...catalogoBasePara({ incorporation_country: 'MX' }),
+        ...catalogoBasePara({ incorporation_country: 'US' }),
+        ...catalogoBasePara({ incorporation_country: 'CA' }),
         ...cuentasRequeridasPara(true),
         ...cuentasRequeridasPara(false),
       ].map((c) => c.code)
