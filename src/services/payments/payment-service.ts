@@ -27,7 +27,7 @@ import {
   type DiferenciaCambiaria,
 } from '../accounting/moneda-origen.js';
 import {
-  ivaToReclassify, ISSUED_RELEASE_DECIMALS, entityUsesCashBasisIva, resolveInvoiceMetodoPago, issuedVatStillParked, issuedVatOfOpenBalance,
+  ivaToReclassify, RELEASE_DECIMALS, entityUsesCashBasisIva, resolveInvoiceMetodoPago, issuedVatStillParked, issuedVatOfOpenBalance,
   reclassRoles, DISCOUNT_VAT_CORRECTION_SOURCE,
 } from '../accounting/iva-cash-basis.js';
 import { iepsKeptOnAccount, iepsMovedForInvoice, iepsTakenByRows } from '../accounting/ieps-cash-basis.js';
@@ -455,16 +455,19 @@ function assertAplicaciones(entrada: EntradaPago, lado: 'cliente' | 'proveedor')
 }
 
 /**
- * MNE-001-862 part 2e · A receipt is money, and money is stated at the minor
- * unit of its currency. An amount finer than that is refused, never cut: the
- * collection, its applications, its withholdings and a credit transfer would
- * each post a line the ledger does not hold.
+ * MNE-001-862 parts 2e and 2d · A receipt or a payment is money, and money is
+ * stated at the minor unit of its currency. An amount finer than that is
+ * refused, never cut: the cash, its applications, its withholdings or
+ * discounts and a credit transfer would each post a line the ledger does not
+ * hold.
  */
-function assertReceiptMinorUnit(currency: string, amounts: readonly (string | undefined)[]): void {
+function assertAtMinorUnit(side: 'cliente' | 'proveedor', currency: string, amounts: readonly (string | undefined)[]): void {
   const finer = finerThanMinorUnit(currency.trim(), amounts);
   if (finer !== undefined) {
     throw new ValidationError({
-      key: 'error.VALIDATION_ERROR.customer_amount_minor_unit',
+      key: side === 'cliente'
+        ? 'error.VALIDATION_ERROR.customer_amount_minor_unit'
+        : 'error.VALIDATION_ERROR.vendor_amount_minor_unit',
       params: { amount: finer, currency: currency.trim(), decimals: minorUnitDecimals(currency.trim()) },
     });
   }
@@ -682,6 +685,10 @@ export async function recordVendorPayment(
       }
     }
 
+    assertAtMinorUnit('proveedor', vendorAdvanceCurrency ?? currencyOf(documentos), [
+      entrada.paymentAmount,
+      ...entrada.applications.flatMap((a) => [a.amountApplied, a.discountAmount]),
+    ]);
     const paymentNumber = await nextEntityNumber(client, entrada.entityId, 'vendor_payment', 'VPMT', entrada.paymentDate);
     const paymentId = uuidv4();
 
@@ -982,7 +989,7 @@ export async function recordCustomerPayment(
       }
     }
 
-    assertReceiptMinorUnit(advanceCurrency ?? currencyOf(documentos), [
+    assertAtMinorUnit('cliente', advanceCurrency ?? currencyOf(documentos), [
       entrada.paymentAmount,
       ...entrada.applications.flatMap((a) => [a.amountApplied, a.withholdingIsr, a.withholdingIva]),
     ]);
@@ -1651,7 +1658,7 @@ export async function applyCustomerPayment(
 
   const correr = async (client: pg.PoolClient): Promise<CustomerApplicationResult> => {
     const pago = await cobroParaEscribir(client, entityId, paymentId);
-    assertReceiptMinorUnit(pago.currency_code, aplicaciones.flatMap((a) => [a.amountApplied, a.withholdingIsr, a.withholdingIva]));
+    assertAtMinorUnit('cliente', pago.currency_code, aplicaciones.flatMap((a) => [a.amountApplied, a.withholdingIsr, a.withholdingIva]));
     const date = await receiptEventDate(client, entityId, pago, opts.date, 'apply');
     const remanente = await remanenteDe(client, entityId, paymentId);
     const advance = await advanceLeft(client, entityId, pago, remanente);
@@ -2047,7 +2054,7 @@ async function heldShareKept(
     documentTotal: invoice.total_amount,
     priorApplied: Decimal.max(new Decimal(live.rows[0]?.total ?? '0').minus(now), 0).toFixed(4),
     appliedNow: now.toFixed(4),
-  }, ISSUED_RELEASE_DECIMALS)).minus(rows.reduce((s, r) => s.plus(r.iva_reclass_amount as string), new Decimal(0)));
+  }, RELEASE_DECIMALS)).minus(rows.reduce((s, r) => s.plus(r.iva_reclass_amount as string), new Decimal(0)));
   return heldKeptByRow(share, rows.map((r) => ({ amount: r.amount_applied, plain: r.plain })));
 }
 
@@ -2243,7 +2250,7 @@ export async function unapplyCustomerPayment(
             documentTotal: factura.total_amount,
             priorApplied: '0',
             appliedNow: montoSinIva.toFixed(4),
-          }, ISSUED_RELEASE_DECIMALS)
+          }, RELEASE_DECIMALS)
         )
       : new Decimal(0);
     const estimado = sinIva.length > 0 && ivaEstimadoParte.greaterThan(0);
@@ -3323,7 +3330,7 @@ export async function transferCustomerCredit(
       const params = { receipt, currency: source.currency_code.trim(), functional };
       throw new ValidationError({ key: 'receipt.transfer.not_functional_currency', params });
     }
-    assertReceiptMinorUnit(functional, [amount]);
+    assertAtMinorUnit('cliente', functional, [amount]);
     if (source.payment_method === BALANCE_TRANSFER_METHOD) {
       throw new ValidationError({ key: 'receipt.transfer.source_is_transfer', params: { receipt } });
     }
@@ -3603,6 +3610,7 @@ export async function applyVendorPayment(
 
   const correr = async (client: pg.PoolClient): Promise<ResultadoAplicacionProveedor> => {
     const pago = await pagoProveedorParaEscribir(client, entityId, paymentId);
+    assertAtMinorUnit('proveedor', pago.currency_code, aplicaciones.flatMap((a) => [a.amountApplied, a.discountAmount]));
     const tenantId = await tenantDe(client, entityId);
     const { date, today } = await vendorEventDay(client, { tenantId, entityId }, opts.date);
     const dated = { payment: pago.payment_number, date };
@@ -4065,6 +4073,12 @@ export async function unapplyVendorPayment(
       );
     }
 
+    // MNE-001-862 part 2d: a row written before stored its release and its discount's VAT at four decimals. The
+    // unapply posts cents, so they are read at the cent; what the payment posted beyond it stays for MNE-001-863.
+    for (const r of live.rows) {
+      if (r.iva_reclass_amount !== null) r.iva_reclass_amount = atMinorUnit(r.iva_reclass_amount).toFixed(4);
+      r.discount_iva_amount = atMinorUnit(r.discount_iva_amount).toFixed(4);
+    }
     const amount = live.rows.reduce((s, r) => s.plus(r.amount_applied), new Decimal(0));
     const discount = live.rows.reduce((s, r) => s.plus(r.discount_amount), new Decimal(0));
     // NOTE: MNE-001-582 (#814). The whole stored release goes back, with no

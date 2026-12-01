@@ -350,6 +350,11 @@ export const EN = {
     '{amount} is finer than the minor unit of {currency} ({decimals} decimals). A collection, what it applies or withholds, a credit transfer and a credit note are stated at the minor unit and are not rounded to fit: correct the amount.',
   // ---- end of MNE-001-862 part 2e ----
 
+  // ---- MNE-001-862 part 2d · an amount of the vendor side is stated at the minor unit of its currency, payment-service.ts (issue #1066) ----
+  'error.VALIDATION_ERROR.vendor_amount_minor_unit':
+    '{amount} is finer than the minor unit of {currency} ({decimals} decimals). A payment to a vendor, what it applies and the discount it takes are stated at the minor unit and are not rounded to fit: correct the amount.',
+  // ---- end of MNE-001-862 part 2d ----
+
   // ---- MNE-001-725 · I9 by folder, part 2: the refusals of the bank match in src/services/banking that were Spanish prose (issue #151) ----
   // `error.<CODE>.<area>.<case>`, codes unchanged: VALIDATION_ERROR for a
   // ValidationError, RESOURCE_ALREADY_EXISTS for a ConflictError. The Spanish
