@@ -28,17 +28,20 @@ import { normalizeTaxId } from './vendor-service.js';
 //
 // The TIN has three states, and they are not the same signal:
 //   - `valid`: an EIN that passes `normalizeTaxId` (the one rule of the vendor
-//     service, hyphen optional) under `tax_id_type = 'ein'` -> row `ready`.
+//     service, hyphen optional) under `tax_id_type = 'ein'`, or an SSN or ITIN
+//     recorded from the payee's W-9 (`tin_encrypted`, shape checked when it was
+//     recorded, MNE-001-991) -> row `ready`.
 //   - `missing`: no tax id on file -> `draft` with backup withholding exposure
 //     (IRC 3406, 24 %) and the amount that should have been withheld.
 //   - `unverifiable`: a tax id is on file but of a kind the model cannot check
-//     (`vendors.tax_id_type` has no SSN or ITIN, and an RFC or VAT is not a US
-//     TIN) or malformed -> `draft`, flagged for review, and NO backup
+//     (an RFC or VAT is not a US TIN) or malformed -> `draft`, flagged for
+//     review, and NO backup
 //     withholding amount: the payee may well have furnished a TIN, and telling
 //     the firm to withhold from them would be a confident wrong signal.
 //
-// DATA MINIMISATION: the row keeps the last four digits of the TIN and the
-// vendor id, not the TIN; the vendor row is the single home of the number.
+// DATA MINIMISATION: the row keeps the last four digits of the TIN, its type
+// and the vendor id, not the TIN; the vendor row is the single home of the
+// number, and an individual's is encrypted there (#96). Nothing here decrypts.
 //
 // IDEMPOTENT: regenerating updates `draft`/`ready` rows and never touches one
 // already `filed`, `accepted`, `rejected` or `amended`; those are reported as
@@ -59,13 +62,15 @@ import { normalizeTaxId } from './vendor-service.js';
 //
 // CONTRACT: the `data` JSON stored in `tax_form_filings` (form_type
 // '1099_nec') is what the later IRS e-file generator reads: keys `tax_year`,
-// `recipient{vendor_id,name,tin_last4}`, `box_1_nonemployee_compensation`,
+// `recipient{vendor_id,name,tin_last4,tin_type}`, `box_1_nonemployee_compensation`,
 // `threshold`, `tin_status`, `tin_missing`, `backup_withholding`.
 // ============================================================
 
 export type TinStatus = 'valid' | 'missing' | 'unverifiable';
 
-function tinStatusOf(taxId: string | null, taxIdType: string | null): TinStatus {
+function tinStatusOf(taxId: string | null, taxIdType: string | null, individualTinOnFile: boolean): TinStatus {
+  // The database pairs an ssn/itin type with its encrypted number (migration 354).
+  if (individualTinOnFile) return 'valid';
   if (taxId === null || taxId.trim() === '') return 'missing';
   if (taxIdType !== 'ein') return 'unverifiable';
   try {
@@ -131,9 +136,10 @@ export async function generate1099Nec(
     company_name: string;
     tax_id: string | null;
     tax_id_type: string | null;
+    tin_last4: string | null;
     total: string;
   }>(
-    `SELECT v.id AS vendor_id, v.company_name, v.tax_id, v.tax_id_type,
+    `SELECT v.id AS vendor_id, v.company_name, v.tax_id, v.tax_id_type, v.tin_last4,
             SUM(p.payment_amount)::text AS total
        FROM vendor_payments p
        JOIN vendors v ON v.id = p.vendor_id AND v.entity_id = p.entity_id
@@ -145,7 +151,7 @@ export async function generate1099Nec(
         AND p.payment_method <> 'credit_card'
         AND p.payment_date >= make_date($3, 1, 1)
         AND p.payment_date < make_date($3 + 1, 1, 1)
-      GROUP BY v.id, v.company_name, v.tax_id, v.tax_id_type
+      GROUP BY v.id, v.company_name, v.tax_id, v.tax_id_type, v.tin_last4
       ORDER BY v.company_name, v.id`,
     [tenantId, entityId, taxYear]
   );
@@ -160,7 +166,7 @@ export async function generate1099Nec(
     if (total.lt(threshold)) continue;
     qualifying.push(r.vendor_id);
 
-    const tinStatus = tinStatusOf(r.tax_id, r.tax_id_type);
+    const tinStatus = tinStatusOf(r.tax_id, r.tax_id_type, r.tin_last4 !== null);
     const hasTin = tinStatus === 'valid';
     const status = hasTin ? 'ready' : 'draft';
     const backupWithholding =
@@ -169,7 +175,12 @@ export async function generate1099Nec(
         : null;
     const data = {
       tax_year: taxYear,
-      recipient: { vendor_id: r.vendor_id, name: r.company_name, tin_last4: hasTin ? r.tax_id!.slice(-4) : null },
+      recipient: {
+        vendor_id: r.vendor_id,
+        name: r.company_name,
+        tin_last4: hasTin ? (r.tin_last4 ?? r.tax_id!.slice(-4)) : null,
+        tin_type: hasTin ? r.tax_id_type : null,
+      },
       box_1_nonemployee_compensation: total.toFixed(4),
       threshold: threshold.toFixed(4),
       tin_status: tinStatus,
