@@ -903,6 +903,13 @@ export const EN = {
     'which goes with the employer registration of a contract 01 to 08){state, select, invalid {, recorded as "{value}"} other {}}, ' +
     'set with `mnemosine employee edit {employee} --sbc <amount>`',
   // ---- end of MNE-001-1029 ----
+  // ---- MNE-001-1052 · the run refuses a worker with the registration and no SBC (issue #92) ----
+  // `missing` is a list of MNE-001-1029's `payroll.cfdi.party.employee_sbc`, so the run and the payroll CFDI name it alike.
+  'error.VALIDATION_ERROR.payroll.imss_base_missing':
+    'Pay run {run} was not calculated: the IMSS quotas of a worker with the employer registration (a contract 01 to 08, ' +
+    'or none recorded) are computed on the integrated daily wage, and without it they would come out at 0.00, below the ' +
+    'floor of the minimum wage of the area (LSS art. 28). Missing: {missing}. No paycheck was written.',
+  // ---- end of MNE-001-1052 ----
   // ---- MNE-001-927 · the work-risk premium of the employer registration (issue #1076) ----
   // The pay run's refusals when a contribution day has no premium of the registration, and the refusals of
   // `entity risk-premium add`. `entity` is the entity's tax id, which the entity commands take; commands,
