@@ -15,6 +15,8 @@ import { entityScope } from '../../src/database/scope.js';
 import { encrypt } from '../../src/utils/encryption.js';
 import payrollRouter from '../../src/api/rest/routes/payroll.js';
 import { negotiateLocale } from '../../src/api/rest/middleware/locale.js';
+import { apartarCatalogos } from './helpers/catalogos-globales.js';
+import { syntheticWageBase } from './helpers/us-wage-base.js';
 
 // ============================================================
 // NOTHING LEAVES THE SYSTEM FOR A PAY RUN NOBODY APPROVED (MNE-001-720 · #601)
@@ -27,6 +29,9 @@ import { negotiateLocale } from '../../src/api/rest/middleware/locale.js';
 // Each run gets a period of its own: a fortnight for the Mexican schedule, a
 // month for the US one.
 // ============================================================
+
+// MNE-001-275: the synthetic ss.wage_base row goes, and the table is given back.
+apartarCatalogos('legal_parameters');
 
 describe('a paycheck leaves the system only when its run is approved', () => {
   let f: Fixture;
@@ -123,6 +128,7 @@ describe('a paycheck leaves the system only when its run is approved', () => {
   beforeAll(async () => {
     f = await crearInquilino('MNE-001-720 · nothing leaves unapproved');
     await loadClassOneRiskPremium(f.tenantId, f.entityId); // MNE-001-927
+    await syntheticWageBase('2026-01-01', '184500.0000'); // MNE-001-275: FICA refuses without it
     await seedPolicies({ tenantId: f.tenantId, entityId: f.entityId });
     mxSchedule = uuidv4();
     usSchedule = uuidv4();

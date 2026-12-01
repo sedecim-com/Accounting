@@ -11,6 +11,7 @@ import { taxRegistry } from '../tax-engine/tax-registry.js';
 import '../tax-engine/register-all.js';
 import { getEmployeeYtd, getEmployeeSutaYtd } from '../tax-engine/ytd-service.js';
 import { calculateGarnishments } from '../usa/garnishments/garnishment-engine.js';
+import { socialSecurityWageBase } from '../usa/federal/fica-calculator.js';
 import {
   leerRegistroDelSubsidio,
   notaDelSubsidioEntregado,
@@ -113,6 +114,8 @@ export interface PaycheckInput {
 /** What the paychecks of one run share, filled by the first paycheck that reads it. */
 export interface RunReadings {
   riskPremiums?: EmployerRiskPremiums;
+  /** The Social Security wage base on the run's pay date (MNE-001-275). */
+  ssWageBase?: number;
 }
 
 export interface CalculatedPaycheck {
@@ -492,15 +495,16 @@ export async function calculatePaycheck(
     employeeTaxes = employeeTaxes.plus(fit.tax_amount);
     apuntar(fit, 'EE', { taxable_wages: taxableFit });
 
-    // FICA SS
+    // FICA SS, capped at the wage base of the pay date: one read per run (MNE-001-275).
+    run.ssWageBase ??= await socialSecurityWageBase(toCalendarDate(period.pay_date));
     const ssCalc = taxRegistry.getRequired('US-FEDERAL', 'fica_ss');
-    const ss = await ssCalc.calculate({ ...baseTaxInput, taxable_wages: taxableFica, ytd_wages: ytd.ss_taxable_wages });
+    const ss = await ssCalc.calculate({ ...baseTaxInput, taxable_wages: taxableFica, ytd_wages: ytd.ss_taxable_wages, ss_wage_base: run.ssWageBase });
     breakdown.fica_ss = ss.tax_amount;
     employeeTaxes = employeeTaxes.plus(ss.tax_amount);
     apuntar(ss, 'EE');
 
     const ssErCalc = taxRegistry.getRequired('US-FEDERAL', 'fica_ss_employer');
-    const ssEr = await ssErCalc.calculate({ ...baseTaxInput, taxable_wages: taxableFica, ytd_wages: ytd.ss_taxable_wages });
+    const ssEr = await ssErCalc.calculate({ ...baseTaxInput, taxable_wages: taxableFica, ytd_wages: ytd.ss_taxable_wages, ss_wage_base: run.ssWageBase });
     breakdown.fica_ss_employer = ssEr.tax_amount;
     employerTaxes = employerTaxes.plus(ssEr.tax_amount);
     apuntar(ssEr, 'ER', { tax_type: 'fica_ss' });

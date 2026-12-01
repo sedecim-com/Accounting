@@ -243,7 +243,7 @@ Lo que se mueve primero de código a tabla, con la fuente que el informe normati
 | MX | `lisr.restaurantes_deducible` (8.5 %) | `cfdi-decisions.ts:96` **y** `policy-preview.ts:143-144` (quemado dos veces) | LISR 28-XX |
 | MX | `lisr.tasas_depreciacion` | `CATALOGO_LISR`, `asset-service.ts:100-153` | LISR 31-35 |
 | MX | `retencion.honorarios_isr`, `retencion.iva_dos_tercios` | no existe el **cálculo** ni el entero; el asiento con el importe que trae el CFDI sí se postea (`cfdi-taxonomy.ts:151-152,171-172`) | LISR 106, LIVA 1-A y 3 |
-| US | `ss.wage_base` (184 500 en 2026), `medicare.rate`, `medicare.additional` | `tax_parameters` | SSA, 1 de enero |
+| US | `ss.wage_base` (184 500 en 2026), `medicare.rate`, `medicare.additional` | `ss.wage_base`: `legal_parameters`, la única fuente de FICA y de la casilla 3 del W-2, que se niegan sin fila (MNE-001-275); sin fila cargada hasta leer la publicación de la SSA. Las tasas: `tax_parameters` | SSA, 1 de enero |
 | US | `futa.rate`, `futa.wage_base` | `tax_parameters` (`009:23-25`) | 1 de enero |
 | US | `futa.credit_reduction_states` | no existe (ni tabla, ni código, ni panel) | DOL publica los estados en noviembre |
 | US | `flsa.min_wage` (7.25) | `garnishment-engine.ts:36` | FLSA §6; los estatales, por estado |
