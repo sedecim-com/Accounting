@@ -946,6 +946,43 @@ export async function receivedReleaseAtSettlement(
 }
 
 /**
+ * MNE-001-906 · The bills, among `billIds`, whose own entry debits the account
+ * of the non-deductible role and whose header carries IVA: with no account of a
+ * received-IVA role (`whole`), the ledger credited none of it; with one
+ * (`part`, MNE-001-908), only what it parked, which `part` maps to (what the
+ * entry debited to the pending account, functional currency). One statement,
+ * bounded by the entity and by the bills asked about.
+ *
+ * MNE-001-1031: that parked share is what a split meal's payments release,
+ * each its pro rata (`ivaReclassificationsFor`), and what the DIOT credits.
+ */
+export async function vatNotCredited(
+  client: pg.PoolClient,
+  entityId: string,
+  billIds: readonly string[]
+): Promise<{ whole: Set<string>; part: Map<string, string> }> {
+  if (billIds.length === 0) return { whole: new Set(), part: new Map() };
+  const vat = reclassRoles('received');
+  const { rows } = await client.query<{ id: string; part: boolean; parked: string }>(
+    `SELECT b.id, bool_or(ar.role = ANY($3::text[])) AS part,
+            COALESCE(SUM(jel.debit_amount) FILTER (WHERE ar.role = $4), 0)::text AS parked
+       FROM bills b
+       JOIN journal_entries je ON je.id = b.journal_entry_id AND je.entity_id = b.entity_id
+                              AND je.source_type = 'bill' AND je.source_id = b.id AND je.status = 'posted'
+       JOIN journal_entry_lines jel ON jel.journal_entry_id = je.id AND jel.debit_amount > 0
+       JOIN account_roles ar ON ar.account_id = jel.account_id AND ar.entity_id = b.entity_id AND ar.qualifier IS NULL
+      WHERE b.entity_id = $1 AND b.id = ANY($2::uuid[]) AND b.tax_amount > 0
+      GROUP BY b.id
+     HAVING bool_or(ar.role = 'gasto_no_deducible')`,
+    [entityId, billIds, [vat.from, vat.to], vat.from]
+  );
+  return {
+    whole: new Set(rows.filter((r) => !r.part).map((r) => r.id)),
+    part: new Map(rows.filter((r) => r.part).map((r) => [r.id, new Decimal(r.parked).toFixed(SCALE)])),
+  };
+}
+
+/**
  * What a payment releases from the pending-IVA account, per document.
  *
  * Received: where the IVA sits decides, not the method (MNE-001-491). A bill
@@ -974,6 +1011,9 @@ export async function ivaReclassificationsFor(
     side === 'issued'
       ? await invoicesAppliedBy(client, entityId, paymentId)
       : await billsAppliedBy(client, entityId, paymentId);
+  const split = side === 'received' && rows.length > 0
+    ? (await vatNotCredited(client, entityId, rows.map((r) => r.document_id))).part
+    : new Map<string, string>();
 
   const items: ReclassItem[] = [];
   for (const row of rows) {
@@ -1005,13 +1045,18 @@ export async function ivaReclassificationsFor(
       new Decimal(row.applied_total || '0').minus(appliedNow),
       new Decimal(0)
     );
-    const tasa = tasasPorDocumento?.get(row.document_id);
+    // MNE-001-1031: a split meal (MNE-001-908) parked only its creditable share,
+    // in the functional currency. Each payment releases its pro rata of that
+    // share and the last the rest (LIVA art. 5o. fr. I and III; art. 17), not
+    // the header's pro rata capped by it, which credited the share first.
+    const share = split.get(row.document_id);
+    const tasa = share ? undefined : tasasPorDocumento?.get(row.document_id);
     // MNE-001-862 parts 2e and 2d: a collection or a payment in the functional
     // currency releases cents. With a rate the conversion below already lands
     // on the minor unit.
     const inMinorUnit = !tasa;
     const amount = ivaToReclassify({
-      ivaTotal: row.tax_amount,
+      ivaTotal: share ?? row.tax_amount,
       documentTotal: row.total_amount,
       priorApplied: priorApplied.toFixed(SCALE),
       appliedNow: appliedNow.toFixed(SCALE),

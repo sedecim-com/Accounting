@@ -20,6 +20,7 @@ import {
   reclassRoles,
   describeMetodo,
   ivaTreatmentNote,
+  vatNotCredited,
   type MetodoPagoDecision,
 } from './iva-cash-basis.js';
 import { iepsCausedBy, iepsCausedByReceipt, iepsMoveLines, type IepsMove } from './ieps-cash-basis.js';
@@ -1566,11 +1567,13 @@ export async function postVendorApplicationEntry(
   if (cashBasis) {
     const { from, to } = reclassRoles('received');
     const ivaRoles = await roleAccounts(client, payment.entity_id, [from, to]);
+    // MNE-001-1031: a split meal releases its pro rata of the share it parked, as on a payment.
+    const split = (await vatNotCredited(client, payment.entity_id, aplicaciones.map((a) => a.invoiceId))).part;
     for (const app of aplicaciones) {
       // MNE-001-491: no method test. What the bill still has parked decides:
       // a bill whose IVA went to the creditable account has a cap of zero.
       const bruto = await receivedReleaseAtSettlement(client, payment.entity_id, app.invoiceId, ivaToReclassify({
-        ivaTotal: app.taxAmount,
+        ivaTotal: split.get(app.invoiceId) ?? app.taxAmount,
         documentTotal: app.totalAmount,
         priorApplied: app.priorApplied,
         appliedNow: app.amount,
