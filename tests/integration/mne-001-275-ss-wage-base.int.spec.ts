@@ -3,7 +3,7 @@ import { v4 as uuidv4 } from 'uuid';
 import { query, closeDatabase } from '../../src/database/connection.js';
 import { crearInquilino, type Fixture } from './helpers/tenant-fixture.js';
 import { apartarCatalogos } from './helpers/catalogos-globales.js';
-import { syntheticWageBase, noWageBase } from './helpers/us-wage-base.js';
+import { legalParameterAt } from '../../src/services/jurisdiction/legal-parameters.js';
 import { calculatePayRun } from '../../src/services/payroll/common/pay-run-service.js';
 import { generateW2 } from '../../src/services/payroll/usa/forms/w2-generator.js';
 import { entityScope } from '../../src/database/scope.js';
@@ -15,8 +15,9 @@ import { encrypt } from '../../src/utils/encryption.js';
 // FICA (employee and employer) and box 3 of the W-2 read `ss.wage_base` from
 // legal_parameters on the pay date and the W-2 year, and refuse by key
 // without it. On develop FICA fell back to 168,600 and the W-2 carried its own
-// table, {2026: 183600}. The row here is synthetic: the figure of the
-// acceptance (184,500 for 2026), not loaded law.
+// table, {2026: 183600}. Migration 355 loads 2024, 2025 and 2026 from the IRS
+// Publication 15 of each year; the refusals delete them, and
+// `apartarCatalogos` gives the table back.
 //
 // Hand figures: one monthly paycheck of 200,000.00 paid 2026-07-31.
 // SS taxable = min(200,000, 184,500) = 184,500.00; 184,500 × 6.2 % = 11,439.00,
@@ -25,6 +26,8 @@ import { encrypt } from '../../src/utils/encryption.js';
 // ============================================================
 
 apartarCatalogos('legal_parameters');
+
+const noWageBase = () => query(`DELETE FROM legal_parameters WHERE jurisdiction = 'US' AND key = 'ss.wage_base'`);
 
 let f: Fixture;
 let scheduleId: string;
@@ -85,25 +88,27 @@ afterAll(async () => {
   await closeDatabase();
 });
 
-describe('a US run with no wage base in force', () => {
-  it('refuses by key, naming ss.wage_base and the pay date, and writes no paycheck', async () => {
-    await noWageBase();
-    const employeeId = await usEmployee('US-275-A');
-    const runId = await newRun();
-    await expect(run(runId, employeeId)).rejects.toMatchObject({
-      code: 'LEGAL_PARAMETER_NOT_IN_FORCE',
-      messageKey: { params: { key: 'ss.wage_base', jurisdiction: 'US', date: '2026-07-31', gap: 'never_loaded' } },
-    });
-    const written = await query(`SELECT 1 FROM paychecks WHERE pay_run_id = $1`, [runId]);
-    expect(written.rows).toHaveLength(0);
+describe('migration 355', () => {
+  it.each([
+    ['2024-12-31', '168600.0000'],
+    ['2025-01-01', '176100.0000'],
+    ['2025-12-31', '176100.0000'],
+    ['2026-07-31', '184500.0000'],
+  ])('a migrated base has the wage base in force on %s: %s', async (day, value) => {
+    const row = await legalParameterAt('US', 'ss.wage_base', day);
+    expect(row.value).toBe(value);
+    expect(row.sourceUrl).toMatch(/^https:\/\/www\.irs\.gov\/pub\/irs-prior\/p15--20\d\d\.pdf$/);
+  });
+
+  it('a pay date before 2024 has none: the law that ruled then is not loaded', async () => {
+    await expect(legalParameterAt('US', 'ss.wage_base', '2023-12-29')).rejects.toMatchObject({ gap: 'not_yet_in_force' });
   });
 });
 
-describe('a US run and its W-2 with the wage base in force', () => {
+describe('a US run and its W-2 with the migrated wage base', () => {
   let employeeId: string;
 
   beforeAll(async () => {
-    await syntheticWageBase('2026-01-01', '184500.0000');
     employeeId = await usEmployee('US-275-B');
     const runId = await newRun();
     await run(runId, employeeId);
@@ -137,5 +142,19 @@ describe('a US run and its W-2 with the wage base in force', () => {
     });
     const filed = await query(`SELECT 1 FROM tax_form_filings WHERE employee_id = $1`, [employeeId]);
     expect(filed.rows).toHaveLength(0);
+  });
+});
+
+describe('a US run with no wage base in force', () => {
+  it('refuses by key, naming ss.wage_base and the pay date, and writes no paycheck', async () => {
+    await noWageBase();
+    const employeeId = await usEmployee('US-275-A');
+    const runId = await newRun();
+    await expect(run(runId, employeeId)).rejects.toMatchObject({
+      code: 'LEGAL_PARAMETER_NOT_IN_FORCE',
+      messageKey: { params: { key: 'ss.wage_base', jurisdiction: 'US', date: '2026-07-31', gap: 'never_loaded' } },
+    });
+    const written = await query(`SELECT 1 FROM paychecks WHERE pay_run_id = $1`, [runId]);
+    expect(written.rows).toHaveLength(0);
   });
 });

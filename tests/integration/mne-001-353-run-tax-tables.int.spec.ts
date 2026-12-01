@@ -4,8 +4,6 @@ import { query } from '../../src/database/connection.js';
 import { crearInquilino, type Fixture } from './helpers/tenant-fixture.js';
 import { calculatePayRun } from '../../src/services/payroll/common/pay-run-service.js';
 import { entityScope } from '../../src/database/scope.js';
-import { apartarCatalogos } from './helpers/catalogos-globales.js';
-import { syntheticWageBase } from './helpers/us-wage-base.js';
 
 // ============================================================
 // A MISSING BRACKET TABLE STOPS THE RUN BEFORE ITS FIRST PAYCHECK
@@ -14,9 +12,6 @@ import { syntheticWageBase } from './helpers/us-wage-base.js';
 // Migration 009 seeds 2026 FIT for single, married_jointly and
 // head_of_household only: married_separately has no table.
 // ============================================================
-
-// MNE-001-275: the synthetic ss.wage_base row goes, and the table is given back.
-apartarCatalogos('legal_parameters');
 
 describe('a US run with an employee whose tax table is missing', () => {
   let f: Fixture;
@@ -61,7 +56,6 @@ describe('a US run with an employee whose tax table is missing', () => {
 
   beforeAll(async () => {
     f = await crearInquilino('MNE-001-353 · run tax tables');
-    await syntheticWageBase('2026-01-01', '184500.0000'); // MNE-001-275: FICA refuses without it
     scheduleId = uuidv4();
     await query(
       `INSERT INTO pay_schedules (id, tenant_id, entity_id, name, frequency, country_code,
