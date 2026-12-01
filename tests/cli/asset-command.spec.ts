@@ -58,7 +58,7 @@ let violations: ReturnType<typeof auditProgram>;
  */
 const risks = new Map<string, ReturnType<typeof riskOf>>();
 
-const LEAVES = ['asset create', 'asset edit', 'asset retire', 'asset dispose', 'asset category seed', 'depreciation run', 'depreciation post'];
+const LEAVES = ['asset create', 'asset edit', 'asset retire', 'asset dispose', 'asset restore', 'asset category seed', 'depreciation run', 'depreciation post'];
 
 beforeAll(() => {
   program = new Command('mnemosine');
@@ -91,7 +91,7 @@ describe('the rulebook', () => {
     expect(violations).toEqual([]);
   });
 
-  it('ships exactly the declared leaves (three of phase 1, category seed of #322, asset edit and asset retire of MNE-001-880, asset dispose of MNE-001-879) and no invented surface', () => {
+  it('ships exactly the declared leaves (three of phase 1, category seed of #322, asset edit and asset retire of MNE-001-880, asset dispose and asset restore of MNE-001-879) and no invented surface', () => {
     const hojas: string[] = [];
     const walk = (cmd: Command, prefix: string[]) => {
       const path = [...prefix, cmd.name()];
@@ -257,6 +257,19 @@ describe('the flags the catalog names', () => {
     expect(longs('asset dispose')).toEqual(expect.arrayContaining(['--date', '--reason', '--dry-run']));
     expect(risks.get('asset dispose')).toMatchObject({ risk: 'escritura', agentAllowed: false });
     expect(risks.get('asset dispose')?.writes).toMatch(/^ai_drafts .*fixed_assets\.status → disposed only when a person approves it$/);
+  });
+
+  it('`asset restore` undoes an approved disposal: it posts a reversal, so it is irreversible and human-only (MNE-001-879 part 2)', () => {
+    expect(VERBS.restore).toBe('restaurar');
+    expect(find('asset restore').aliases()).toEqual(['restaurar']);
+    expect(longs('asset restore')).toEqual(
+      expect.arrayContaining(['--date', '--reason', '--dry-run', '--yes', '--idempotency-key'])
+    );
+    expect(risks.get('asset restore')).toMatchObject({ risk: 'irreversible', agentAllowed: false });
+    expect(risks.get('asset restore')?.llave).toHaveProperty('innecesaria');
+    expect(risks.get('asset restore')?.writes).toBe(
+      'a reversing journal_entry of the disposal, posted + account_balances; fixed_assets back to the state it had before the disposal; audit_log'
+    );
   });
 
   it('never claims -m for the asset model: that letter is the AI model', () => {

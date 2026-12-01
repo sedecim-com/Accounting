@@ -844,7 +844,7 @@ export const ES: Record<keyof typeof EN, string> = {
     'Da de baja un activo sin recibir nada por él (desecho, donación, pérdida): deja en mnemosine review un borrador que cancela su costo y su depreciación acumulada y lleva el resto a pérdida',
   'help.asset.dispose.option.date': 'el día en que el activo salió (AAAA-MM-DD): no después de hoy, no antes de su adquisición; el borrador lleva esa fecha',
   'help.asset.dispose.footer':
-    'No se contabiliza nada: el borrador espera en mnemosine review, y cuando una persona lo aprueba el activo queda dado de baja y la corrida mensual deja de tomarlo. Qué meses se deprecian antes lo decide la clave del panel asset_disposal_month_depreciation. `asset retire` sólo saca un activo de uso y lo deja en los libros; un activo retirado se puede dar de baja aquí. La venta con su precio todavía no se registra.\n' +
+    'No se contabiliza nada: el borrador espera en mnemosine review, y cuando una persona lo aprueba el activo queda dado de baja y la corrida mensual deja de tomarlo. Qué meses se deprecian antes lo decide la clave del panel asset_disposal_month_depreciation. `asset retire` sólo saca un activo de uso y lo deja en los libros; un activo retirado se puede dar de baja aquí; una baja aprobada se deshace con `asset restore`. La venta con su precio todavía no se registra.\n' +
     '\nEjemplos:\n' +
     '  Una camioneta perdida en un accidente; ve primero el borrador, sin escribir nada:\n' +
     '    mnemosine asset dispose AF-2026-00007 --date 2026-07-20 --reason "Pérdida total en un accidente; sin seguro" --dry-run\n' +
@@ -863,8 +863,35 @@ export const ES: Record<keyof typeof EN, string> = {
   'policy.asset_disposal_month_depreciation.option.through_previous_month': 'Hasta el mes anterior a la baja, el espejo de un primer mes entero',
   'policy.asset_disposal_month_depreciation.option.through_disposal_month': 'Hasta el mes de la baja, contabilizado antes',
   'error.ASSET_DISPOSAL_NOT_REVERSIBLE':
-    'La póliza {entry} dio de baja el activo {asset}, y deshacer una baja todavía no está construido: reversarla o anularla devolvería el costo a los libros mientras el activo sigue dado de baja y la corrida mensual lo salta. No se escribió nada. Corrígela con una póliza propia y díselo al contador.',
+    'La póliza {entry} dio de baja el activo {asset}: reversarla o anularla sola devolvería el costo a los libros con el activo dado de baja y la corrida mensual saltándolo. Deshaz la baja con mnemosine asset restore {asset} --reason "...": reversa esta póliza y le devuelve al activo su estado en un solo paso. No se escribió nada.',
   // ---- end of MNE-001-879, part 1 ----
+  // ---- MNE-001-879, part 2 · asset restore: an approved disposal is undone, the entry and the asset together; see en.ts ----
+  'error.VALIDATION_ERROR.asset.restore_not_disposed':
+    '{asset} está en estado {status}: no hay una baja aprobada que siga en pie, así que no hay nada que deshacer. No se escribió nada.',
+  'error.VALIDATION_ERROR.asset.restore_date':
+    'La baja de {asset} no se puede deshacer el {date}: la reversa se fecha entre la baja, el {disposed}, y hoy, {today}, en la zona horaria de la entidad. No se escribió nada.',
+  'error.VALIDATION_ERROR.asset.restore_period_closed':
+    'La baja de {asset} no se puede deshacer: {periods} está cerrado, y ahí se contabiliza la reversa o la corrida mensual tendría que volver a depreciar el activo. Reábrelo primero, o fecha el deshacer en un mes abierto. No se escribió nada.',
+  'assets.asset.restore.question':
+    '¿Deshacer la baja de {asset} en {entity}? La póliza {entry} se reversa el {date} y el activo vuelve al estado {status}.',
+  'assets.asset.restore.done':
+    'Se deshizo la baja de {asset}: la póliza {entry} queda reversada por {reversal} el {date}, su costo y su depreciación acumulada vuelven a los libros, y vuelve a estar en estado {status}.',
+  'assets.asset.restore.owed':
+    '{count, plural, one {# mes de su vida no tiene} other {# meses de su vida no tienen}} depreciación desde la baja: {months}. La corrida mensual {count, plural, one {lo} other {los}} vuelve a tomar: corre cada uno (mnemosine depreciation post --period <mes>).',
+  'assets.asset.restore.key_unneeded':
+    '--idempotency-key no hacía falta: un activo cuya baja se deshizo ya no está dado de baja, así que un reintento se rechaza y no escribe nada.',
+  'help.asset.restore.description':
+    'Deshace una baja aprobada: reversa su póliza y le devuelve al activo el estado que tenía, con su costo y su depreciación acumulada, en un solo paso',
+  'help.asset.restore.option.date':
+    'el día de la reversa (AAAA-MM-DD): no antes de la baja, no después de hoy; hoy si se omite',
+  'help.asset.restore.footer':
+    'La póliza de una baja aprobada no se reversa sola (entry reverse la rechaza): aquí el activo vuelve al estado que tenía antes de la baja y la póliza se reversa, juntos. Se nombran los meses de su vida desde la baja que no tienen depreciación; la corrida mensual los vuelve a tomar. Un mes cerrado entre ellos, o el de la reversa, se rechaza y se nombra.\n' +
+    '\nEjemplos:\n' +
+    '  Ve primero la reversa, sin escribir nada:\n' +
+    '    mnemosine asset restore AF-2026-00007 --date 2026-07-10 --reason "La aseguradora pagó la reparación" --dry-run\n' +
+    '  Luego deshazla:\n' +
+    '    mnemosine asset restore AF-2026-00007 --date 2026-07-10 --reason "La aseguradora pagó la reparación"',
+  // ---- end of MNE-001-879, part 2 ----
   // ---- MNE-001-417 · la puerta a mano de un CFDI emitido; see en.ts ----
   'error.ISSUED_CFDI_NOT_SUPPORTED':
     'El CFDI {uuid} no se contabiliza en CxC{reason, select, applies_advance {} other { a mano}}: {reason, select, received {la entidad lo recibió; contabilízalo con: mnemosine bill inbox run {detail}} document_type {es un {detail}, no una factura de venta} currency {está en {detail}, y este camino no convierte monedas} advance {es un anticipo de cliente, un pasivo y no una venta} applies_advance {aplica un anticipo (TipoRelacion 07)} other {su caso es {detail}, no una venta PUE o PPD}}. No se posteó nada.',
