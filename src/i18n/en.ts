@@ -6268,6 +6268,24 @@ export const EN = {
   'diot.finding.vat_partly_not_creditable':
     'Bill {billNumber}: {iva} of IVA paid this month is not creditable. Its entry split the meal by LISR art. 28 fr. XX and parked only the IVA of the deductible share (LIVA art. 5o. fr. I), so the month credits {credited} for it, as the ledger did; the rest went to the non-deductible expense. The boxes of non-creditable IVA of the DIOT are not filled yet (a pending task), so the file does not declare the {iva}.',
   // ==== end of MNE-001-908 ====
+  // ---- MNE-001-1054 · a split meal paid in parts before MNE-001-1031: census and correcting draft (issue #1075) ----
+  'ap.split_meal_correction.draft_pending':
+    'A correction of the VAT split meals credited twice already awaits review for this entity: draft {draft}. Approve or reject it in mnemosine review; a second one would correct the same payments twice. Nothing was written.',
+  'ap.split_meal_correction.nothing_left':
+    'Nothing is left to correct: the census names no split meal whose payments credited its VAT twice{hasPosted, select, yes { (the correction that stands: {entries})} other {}}{named, plural, =0 {} one {; # meal is named with the reason it is not corrected here} other {; # meals are named with the reason they are not corrected here}}. Nothing was written.',
+  'ap.split_meal_correction.over_corrected':
+    'The corrections that stand ({entries}) put back {corrected} into 1135 and the census finds {excess} credited twice: a payment was undone after them. Reverse them (entry reverse) and run this again. Nothing was written.',
+  'ap.split_meal_correction.month_unreadable':
+    'The month "{value}" is not a month: give it as YYYY-MM (--month). Nothing was written.',
+  'ap.split_meal_correction.month_before_excess':
+    'The correction cannot be dated in {month}: the payments it corrects credited VAT twice as late as {last}. Name {last} or a later month. Nothing was written.',
+  'ap.split_meal_correction.period_not_open':
+    'The correction would be dated {date}, and that day is not in an open period (period {period}, status {status}). Nothing was written: this never writes into a closed period and reopens none. Name another month, or open the period first.',
+  'ap.split_meal_correction.reason_required':
+    'A correction needs its reason: say why it is asked for (--reason). Nothing was written.',
+  'ap.split_meal_correction.entity_unknown':
+    'The entity does not exist in this tenant. Nothing was written.',
+  // ---- end of MNE-001-1054 ----
 
   // ---- MNE-001-894 · a received CFDI in a currency other than the entity's: held, or converted at the rate the firm chose (issue #1073) ----
   /** Every door that turns a received CFDI into a bill: `rate` is the CFDI's TipoCambio, `stated` is `no` when it carries none, `functional` the entity's currency. */
