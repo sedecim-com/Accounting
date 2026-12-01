@@ -139,7 +139,6 @@ export const EN = {
     '{reference}: the segregation-of-duties policy requires that whoever applies it is not whoever prepared it. Have another user apply it, or adjust the policy segregacion_de_funciones with mnemosine pending.',
   'error.SOD_QUIEN_CREA_NO_POSTEA.post':
     '{entry}: the segregation-of-duties policy requires that whoever posts is not whoever created the draft. Have another user run entry post, or adjust the policy segregacion_de_funciones with mnemosine pending.',
-  'error.ENTITY_NOT_FOUND.posting': 'Entity {entity} does not exist or is not visible.',
   'error.TENANT_NO_RESUELTO.entry':
     'The tenant of entity {entity} could not be determined: the entry is not written without an audit trail.',
 
@@ -204,6 +203,10 @@ export const EN = {
   'error.DOCUMENT_FINER_THAN_MINOR_UNIT':
     '{document} states {amount}, finer than the minor unit of {currency} ({decimals} decimals), in its tax or its total. Nothing was posted: a document is collected or paid at its minor unit, so correct its amounts and post it again.',
   // ---- end of MNE-001-862 ----
+  // ---- MNE-001-862 part 2g · the engine refuses a line finer than the minor unit of the functional currency, posting.ts (issue #1066) ----
+  'error.LINE_FINER_THAN_MINOR_UNIT':
+    'Line {line} of "{description}" states {amount}, finer than the minor unit of {currency} ({decimals} decimals). Nothing was posted: the ledger books {currency} at its minor unit, so whatever prepared this entry must state each amount at that unit.',
+  // ---- end of MNE-001-862 part 2g ----
   // ---- MNE-001-864 · a hand entry keeps its foreign origin, journal-entry-service.ts and entry-command.ts (issue #1066) ----
   'error.VALIDATION_ERROR.entry_line_origin_incomplete':
     'Line {line}: a line in another currency states its currency, its amount in that currency and its exchange rate together; {missing} is missing. Give the three, or none for a line in the currency of the books.',

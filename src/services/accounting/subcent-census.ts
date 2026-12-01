@@ -7,7 +7,7 @@ import type { JournalEntry } from '../../types/index.js';
 import { minorUnitDecimalsSql } from '../fx/conversion.js';
 import { getPolicy } from '../policy/policy-service.js';
 import { importesDeclarados, naturDe, recalculoDelSat } from '../sat/anexo24/balanza-invariantes.js';
-import { createJournalEntry } from './posting.js';
+import { createJournalEntry, SUBCENT_ADJUSTMENT_PRODUCER, subcentAdjustmentReference } from './posting.js';
 
 // ============================================================
 // MNE-001-863 (#1066) · WHAT WAS POSTED WITH A FRACTION OF A CENT
@@ -46,15 +46,12 @@ import { createJournalEntry } from './posting.js';
 // ============================================================
 
 /**
- * Who writes this entry and how it is named: both persisted, never rename
- * them. The producer is on each line's `tags`, which no hand door and no REST
- * route writes; the reference is on the entry. No `source_type`: a person
- * prepared this entry, and segregation of duties weighs it as a hand entry.
- * The refusal of lines finer than the minor unit (MNE-001-862 part 2g) names
- * this entry as its exception by BOTH: the reference alone is free text.
+ * Who writes this entry and how it is named: the engine declares both, as the
+ * one exception of its refusal of lines finer than the minor unit
+ * (MNE-001-862 part 2g). No `source_type`: a person prepared this entry, and
+ * segregation of duties weighs it as a hand entry.
  */
-export const SUBCENT_ADJUSTMENT_PRODUCER = 'mnemosine/subcent-adjustment';
-export const subcentAdjustmentReference = (entityId: string): string => `subcent-adjust:${entityId}`;
+export { SUBCENT_ADJUSTMENT_PRODUCER, subcentAdjustmentReference };
 
 const CENT_DIFFERENCE_POLICY = 'fx_conversion_cent_difference';
 const CENT_DIFFERENCE_VALUES = ['exchange_difference_line', 'largest_line'];

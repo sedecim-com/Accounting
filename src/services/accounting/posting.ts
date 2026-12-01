@@ -4,7 +4,7 @@ import { registrarAuditoria } from '../audit/audit-log.js';
 import { getPolicy } from '../policy/policy-service.js';
 import type pg from 'pg';
 import { withTransaction, currentTenant } from '../../database/connection.js';
-import { traeCamposFx, verificarOrigenFx } from '../fx/conversion.js';
+import { traeCamposFx, verificarOrigenFx, finerThanMinorUnit, minorUnitDecimals } from '../fx/conversion.js';
 import { validateJournalEntry } from './validation.js';
 import { nextEntityNumber } from '../../utils/sequence.js';
 import { AccountingError, ErrorCodes } from '../../utils/errors.js';
@@ -47,6 +47,48 @@ interface JournalEntryLineInput {
   // which is how an unapply reads back what that receipt moved
   // (ieps-cash-basis.ts). A reversal does not copy it.
   tags?: Record<string, unknown> | null;
+}
+
+/**
+ * MNE-001-862 part 2g · The adjusting entry of `ledger subcent correct`
+ * (MNE-001-863), named by BOTH marks it carries: the producer on each line's
+ * `tags`, which no hand door, REST route or AI approval writes, and the
+ * reference on the entry, which alone is free text. Persisted: never rename
+ * them.
+ */
+export const SUBCENT_ADJUSTMENT_PRODUCER = 'mnemosine/subcent-adjustment';
+export const subcentAdjustmentReference = (entityId: string): string => `subcent-adjust:${entityId}`;
+
+/**
+ * MNE-001-862 part 2g · THE LEDGER BOOKS THE FUNCTIONAL CURRENCY AT ITS MINOR
+ * UNIT. Half a cent on an account leaves an Anexo 24 trial balance that does
+ * not add up once rounded, so a line finer than the unit is refused, naming
+ * it; never cut, which would move money its producer did not state.
+ *
+ * Two writers are exempt, both by marks only the engine sets:
+ *   - the mirror of a posted entry (`isReversal`, set by
+ *     `reverseWithinTransaction` alone): it cancels what was posted before at
+ *     four decimals exactly as it was posted;
+ *   - a line of the subcent adjustment: its job is to take those fractions
+ *     out. A line, not the entry: each finer line carries the producer.
+ */
+function refuseFinerThanMinorUnit(
+  entityId: string,
+  description: string,
+  lines: readonly JournalEntryLineInput[],
+  functionalCurrency: string,
+  options?: { isReversal?: boolean; reference?: string }
+): void {
+  if (options?.isReversal) return;
+  const adjustment = options?.reference === subcentAdjustmentReference(entityId);
+  lines.forEach((line, i) => {
+    const amount = finerThanMinorUnit(functionalCurrency, [line.debit_amount, line.credit_amount]);
+    if (amount === undefined || (adjustment && line.tags?.producer === SUBCENT_ADJUSTMENT_PRODUCER)) return;
+    throw new AccountingError('LINE_FINER_THAN_MINOR_UNIT', {
+      key: 'error.LINE_FINER_THAN_MINOR_UNIT',
+      params: { line: i + 1, amount, currency: functionalCurrency, decimals: minorUnitDecimals(functionalCurrency), description },
+    });
+  });
 }
 
 // Attestations are fire-and-forget but must survive process shutdown: the
@@ -235,14 +277,16 @@ export async function createJournalEntry(
     // disagree with each other, whatever the process clock is.
     const entryDay = toCalendarDate(entryDate);
 
-    // Find the fiscal period for the entry date
-    const periodResult = await client.query<{ id: string }>(
-      `SELECT id FROM fiscal_periods
-       WHERE entity_id = $1
-       AND start_date <= $2::date AND end_date >= $2::date
-       AND status NOT IN ('hard_close', 'locked')
-       AND ($3::uuid IS NULL OR id = $3::uuid)
-       ORDER BY period_number ASC LIMIT 1`,
+    // Find the fiscal period for the entry date. The same statement brings the
+    // entity's functional currency, which every line is judged by (MNE-001-862).
+    const periodResult = await client.query<{ id: string; functional_currency: string }>(
+      `SELECT fp.id, le.functional_currency FROM fiscal_periods fp
+       JOIN legal_entities le ON le.id = fp.entity_id
+       WHERE fp.entity_id = $1
+       AND fp.start_date <= $2::date AND fp.end_date >= $2::date
+       AND fp.status NOT IN ('hard_close', 'locked')
+       AND ($3::uuid IS NULL OR fp.id = $3::uuid)
+       ORDER BY fp.period_number ASC LIMIT 1`,
       [entityId, entryDay, options?.fiscalPeriodId ?? null]
     );
 
@@ -254,6 +298,7 @@ export async function createJournalEntry(
     }
 
     const fiscalPeriodId = periodResult.rows[0].id;
+    const monedaFuncional = periodResult.rows[0].functional_currency;
 
     // R4 · LA MONEDA EXTRANJERA, CONVERTIDA EN EL ORIGEN (NIF B-15).
     //
@@ -264,20 +309,12 @@ export async function createJournalEntry(
     // que digan la verdad: el importe funcional debe SER foreign × rate
     // redondeado half-up al centavo (MNE-001-862), y una moneda declarada sin su origen
     // completo se rechaza aquí con un error legible en vez de dejar salir el
-    // error crudo del CHECK. La moneda funcional se lee una sola vez y solo
-    // si alguna línea trae campos FX: el asiento 100% en moneda funcional no
-    // paga la consulta.
+    // error crudo del CHECK. La moneda funcional llega con el periodo: ningún
+    // asiento paga una consulta por ella.
     if (lines.some(traeCamposFx)) {
-      const monedaR = await client.query<{ functional_currency: string }>(
-        'SELECT functional_currency FROM legal_entities WHERE id = $1',
-        [entityId]
-      );
-      if (monedaR.rows.length === 0) {
-        throw new AccountingError('ENTITY_NOT_FOUND', { key: 'error.ENTITY_NOT_FOUND.posting', params: { entity: entityId } });
-      }
-      const monedaFuncional = monedaR.rows[0].functional_currency;
       lines.forEach((line, i) => verificarOrigenFx(line, monedaFuncional, i + 1, options?.isReversal));
     }
+    refuseFinerThanMinorUnit(entityId, description, lines, monedaFuncional, options);
 
     // Generate entry number (atomic per-entity counter; the row lock it
     // takes lives until this transaction commits, so concurrent posts can
