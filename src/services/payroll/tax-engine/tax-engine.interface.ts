@@ -62,6 +62,10 @@ export interface TaxInput {
   // read once per run by the caller (`readEmployerRiskPremiums`).
   imss_risk_premiums?: EmployerRiskPremiums;
 
+  // US-specific: the Social Security wage base in force on the pay date, read
+  // once per run by the caller (MNE-001-275); a calculator reads it without.
+  ss_wage_base?: number;
+
   // Employer experience rate overrides (SUTA etc.)
   experience_rate?: number;
 }

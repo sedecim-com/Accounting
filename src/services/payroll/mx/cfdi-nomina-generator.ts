@@ -12,7 +12,7 @@ import { PAY_RUN_TYPES } from '../../../database/enums.js';
 import type { PayFrequency } from '../tax-engine/tax-engine.interface.js';
 import { storedIsrParts } from './isr-exemption.js';
 import { runIsReleased, type PayRunStatus } from '../common/pay-run-release.js';
-import { EMPLOYEE_FISCAL_PATTERNS, MX_STATE_KEYS, riskClassOf } from '../common/employee-service.js';
+import { EMPLOYEE_FISCAL_PATTERNS, MX_STATE_KEYS, SUBORDINATE_CONTRACTS, riskClassOf } from '../common/employee-service.js';
 import type { TranslationKey } from '../../../i18n/index.js';
 
 // ============================================================
@@ -692,9 +692,6 @@ export function payrollCfdiParties(r: {
 function positiveAmount(value: string): boolean {
   return /^\d+(\.\d+)?$/.test(value) && new Decimal(value).greaterThan(0);
 }
-
-/** c_TipoContrato 01 to 08: a subordinate work relationship, which states the employer registration. */
-const SUBORDINATE_CONTRACTS = /^0[1-8]$/;
 
 /**
  * The control key of a perception or a deduction is the employer's own, of
