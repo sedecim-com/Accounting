@@ -1705,6 +1705,45 @@ export const POLICY_CATALOG: PolicySpec[] = [
     priority: 41,
   },
   {
+    // MNE-001-865 · #1078: the reader is `importOpeningBalance`
+    // (opening-balance.ts), and `applyAccountOrigins`
+    // (accounting/opening-fx-origin.ts) applies it to each balance of
+    // `--foreign-balances`. Read only when the load states an origin.
+    key: 'opening_fx_rate',
+    textKey: 'opening_fx_rate',
+    category: 'contable',
+    question: 'When the opening loads a balance in another currency, at what rate does it book its origin?',
+    impact:
+      'A bank (or another account) that the previous system kept in dollars enters the opening with its pesos ' +
+      'and, from --foreign-balances, its dollars, so the closing revaluation sees the whole balance. With ' +
+      '"implied_by_book_value" the rate is the pesos of the trial balance divided by the dollars, and the opening ' +
+      'equals the trial balance the client presented to the cent. With "closing_rate_at_cutoff" the rate is the ' +
+      'one closing_exchange_rate_source gives for the cut day, and a balance whose pesos are not dollars × that ' +
+      'rate stops the load and names the gap.',
+    options: [
+      {
+        value: 'implied_by_book_value',
+        label: 'The rate the pesos and the foreign amount imply: the opening equals the trial balance to the cent',
+      },
+      {
+        value: 'closing_rate_at_cutoff',
+        label: 'The published closing rate of the cut day: a balance that does not match it stops the load',
+      },
+    ],
+    defaultValue: 'implied_by_book_value',
+    defaultRationale:
+      'NIF B-15 revalues a monetary item at the closing rate, so the trial balance of the cut already holds the ' +
+      'balance at the rate of that close; the opening carries the books of the previous system as they were ' +
+      'filed (CFF art. 28), and a rate implied by its own pesos reproduces them to the cent without a plug. ' +
+      'Reading the published rate instead is a check on the source, and stops the load when it fails.',
+    whyAsking:
+      'The old trial balance gives me the pesos of a dollar account, and your file gives me its dollars. I either take the rate those two figures imply, or check them against the rate published for the cut day.',
+    whatIDo:
+      'By default I book the rate the pesos and the dollars imply, so the opening equals the trial balance. With "closing_rate_at_cutoff" I book the cut day\'s closing rate, and stop if the pesos are not dollars × that rate.',
+    ifSkipped: 'I book the rate the pesos and the dollars of each balance imply.',
+    priority: 42,
+  },
+  {
     // MNE-001-553 · #684: read by `createBillFromPreReg`
     // (xml-ingestion/pre-registration-service.ts), only when a line is left
     // with no account of its own, none for the document and no eligible suggestion.
