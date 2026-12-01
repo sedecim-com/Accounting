@@ -3257,6 +3257,14 @@ export const EN = {
     '✘ {key} dismissed.',
   'pending.reopen.done':
     '↻ {key} is pending again.',
+  // ---- MNE-001-324 part 2: a pending writer acts on the tenant answer of one jurisdiction ----
+  'pending.jurisdiction.invalid':
+    '--jurisdiction takes MX or US, and "{value}" is neither.',
+  'pending.jurisdiction.other_entity':
+    '--jurisdiction {code} answers for the entities of {code}, and {entity} is of {fiscal}: name one of {code} with --entity, or leave --jurisdiction out.',
+  'pending.jurisdiction.scope':
+    '  This is the tenant answer for {code}: every {code} entity without an answer of its own reads it.',
+  // ---- end of MNE-001-324 part 2 ----
   'policy_preview.threshold.intro':
     'Of your {count, plural, one {# received invoice} other {# received invoices}}:',
   'policy_preview.threshold.line':
@@ -9296,6 +9304,14 @@ export const EN = {
   'help.pending.dismiss.option.note': 'Why it does not apply',
   'help.pending.reopen.description': 'Reopens an already resolved definition (the policy changed)',
   'help.pending.reopen.option.entity': 'Legal entity',
+  // ---- MNE-001-324 part 2: --jurisdiction on the pending writers ----
+  'help.pending.define.option.jurisdiction':
+    'Answer for every entity of this fiscal jurisdiction (MX or US) that has no answer of its own; --entity must be one of them',
+  'help.pending.dismiss.option.jurisdiction':
+    'Dismiss the tenant answer of this fiscal jurisdiction (MX or US); --entity must be one of its entities',
+  'help.pending.reopen.option.jurisdiction':
+    'Reopen the tenant answer of this fiscal jurisdiction (MX or US); --entity must be one of its entities',
+  // ---- end of MNE-001-324 part 2 ----
   'help.skills.description': 'Firm skills: list, review staged changes, view content',
   'help.skills.list.description': 'Visible skills and how many staged changes await review',
   'help.skills.list.option.entity': 'Legal entity (id, RFC or name fragment)',
