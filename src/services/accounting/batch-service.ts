@@ -181,6 +181,10 @@ export function normalizarPayload(
       debit: importeComoCadena(l.debit, 'debit', n),
       credit: importeComoCadena(l.credit, 'credit', n),
       description: textoOpcional(l.description, 'description', n) ?? '',
+      // MNE-001-864: the foreign origin of the line, under the keys of `entry create --file`.
+      currency: textoOpcional(l.currency ?? l.currency_code, 'currency', n),
+      foreign_amount: importeComoCadena(l.foreign_amount, 'foreign_amount', n),
+      exchange_rate: importeComoCadena(l.exchange_rate, 'exchange_rate', n),
     };
   });
 

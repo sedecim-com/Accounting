@@ -199,8 +199,9 @@ export const E1_2: Criterio[] = [
     mutantes: [
       {
         archivo: 'src/services/accounting/journal-entry-service.ts',
-        de: '            cost_center_id, project_id\n          ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)',
-        a: '            project_id\n          ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)',
+        // MNE-001-864: the INSERT also names the line's foreign origin, so the anchor spans it.
+        de: '            cost_center_id, project_id,\n            currency_code, foreign_debit, foreign_credit, exchange_rate\n          ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)',
+        a: '            project_id,\n            currency_code, foreign_debit, foreign_credit, exchange_rate\n          ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)',
         porque: 'el INSERT de la edición vuelve a dejarse el centro de costo fuera: corregir el texto de una línea borra la dimensión de todas',
       },
       {

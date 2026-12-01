@@ -305,8 +305,10 @@ const SUBCOMMANDS: Record<string, Record<string, string>> = {
   // MNE-001-070: nested one level down, `imss sua`; the path is split on spaces.
   'imss sua': { export: 'exportar' },
   // MNE-001-457: `annual figure record`, nested the same way.
-  annual: { figure: 'cifra' },
+  // MNE-001-300: `annual income-tax close`, beside it.
+  annual: { figure: 'cifra', 'income-tax': 'isr' },
   'annual figure': { record: 'registrar' },
+  'annual income-tax': { close: 'cerrar' },
   // MNE-001-298: `ptu close`, the PTU of the year proposed at close.
   ptu: { close: 'cerrar' },
   // MNE-001-577: `filing record`, beside the workpaper group of MNE-001-060; MNE-001-629: `filing correct`.
@@ -419,7 +421,7 @@ describe('Spanish surface is complete', () => {
 
   // Every accounting family added on the kernel: one assertion, so a new family
   // only has to appear in SUBCOMMANDS to be held to the bilingual policy.
-  it.each(['entry', 'period', 'year', 'vendor', 'bill', 'customer', 'invoice', 'report', 'outbox', 'question', 'receipt', 'receipt cause', 'credit-note', 'ar', 'backup', 'bank', 'prepaid', 'deferred-revenue', 'payroll', 'pay-run', 'pay-schedule', 'pay-period', 'garnishment', 'employee', 'payslip', 'imss sua', 'annual', 'annual figure', 'ptu', 'filing', 'web', 'tenant', 'user'])(
+  it.each(['entry', 'period', 'year', 'vendor', 'bill', 'customer', 'invoice', 'report', 'outbox', 'question', 'receipt', 'receipt cause', 'credit-note', 'ar', 'backup', 'bank', 'prepaid', 'deferred-revenue', 'payroll', 'pay-run', 'pay-schedule', 'pay-period', 'garnishment', 'employee', 'payslip', 'imss sua', 'annual', 'annual figure', 'annual income-tax', 'ptu', 'filing', 'web', 'tenant', 'user'])(
     '%s subcommands are bilingual',
     (family) => {
       const text = help(...family.split(' '));
