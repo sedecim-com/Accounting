@@ -83,6 +83,9 @@ const entries = async () =>
 beforeAll(async () => {
   f = await crearInquilino('MNE-001-1030 cash limit in pesos');
   await seedPolicies({ tenantId: f.tenantId, entityId: f.entityId });
+  // MNE-001-1058: 1,293.10 × 18.50 = 23,922.35 pesos is above the default 20,000.00 capitalization
+  // threshold, so the asset question would be asked too; this firm's line is 50,000.00.
+  await resolvePolicy({ tenantId: f.tenantId, entityId: f.entityId }, 'umbral_capitalizacion_mxn', '50000', 'mne-1030@example.invalid', 'MNE-001-1058');
   await query(
     `INSERT INTO vendors (id, entity_id, vendor_number, company_name, tax_id, tax_id_type, currency_code, created_by)
      VALUES ($1, $2, 'V-1030', 'Limpieza Corporativa del Centro SA de CV', 'LIM040404LM8', 'rfc', 'MXN', $3)`,
