@@ -10,7 +10,7 @@ import {
 } from './cfdi-posting-plan.js';
 import { answerablePending, answerWithoutEntry, documentAnswers, optionsText } from './decision-answers.js';
 import { getPolicy, getPolicyAmount } from '../policy/policy-service.js';
-import { thresholdsInDocumentCurrency } from './threshold-currency.js';
+import { thresholdsInDocumentCurrency, type DocumentThreshold } from './threshold-currency.js';
 import { toCalendarDate } from '../../utils/calendar-date.js';
 import { getPolicySpec } from '../policy/pending-catalog.js';
 import { keepsMexicanBooks } from '../jurisdiction/jurisdiction.js';
@@ -1080,11 +1080,19 @@ export class PreRegistrationService {
     ]);
     // MNE-001-325: the thresholds are in the entity's legal currency; a USD
     // line meets an MXN CFDI at the rate of its day, read once for both, or
-    // asks without one.
-    const [capitalization, prepaid] = await thresholdsInDocumentCurrency(ctx, [capitalizationLine, prepaidLine], {
-      currency: doc.rows[0].moneda,
-      date: toCalendarDate(preReg.document_date as Date | string),
-    });
+    // asks without one. MNE-001-1058: they meet the CFDI in the currency it is
+    // measured in: the books' when this door converts it (the classifier
+    // measures its subtotal at `fx.rate`, no read here), its own otherwise. One
+    // the classifier holds on its currency is not measured at all.
+    const cfdiCurrency = doc.rows[0].moneda;
+    const measuredIn = fx ? fx.functional : cfdiCurrency;
+    const heldOnCurrency = !fx && cfdiCurrency !== 'XXX' && cfdiCurrency !== entidad.rows[0].functional_currency;
+    const [capitalization, prepaid]: DocumentThreshold[] = heldOnCurrency
+      ? [{ amount: capitalizationLine.amount, rate: null }, { amount: prepaidLine.amount, rate: null }]
+      : await thresholdsInDocumentCurrency(ctx, [capitalizationLine, prepaidLine], {
+          currency: measuredIn,
+          date: toCalendarDate(preReg.document_date as Date | string),
+        });
     const answeredHere = documentAnswers(doc.rows[0].decisions);
     const answers: Record<string, string> = { ...answeredHere };
     if (polRestaurantes.defined) answers.consumo_restaurante = polRestaurantes.value;
@@ -1146,7 +1154,7 @@ export class PreRegistrationService {
       // Said where the person reads the question: the refusal carries the reason.
       const why =
         `${key} is ${line.amount} ${line.currency} and the entity's exchange-rate source ` +
-        `has no ${line.currency}/${doc.rows[0].moneda} rate for this CFDI's date, so I ask instead of comparing: ` +
+        `has no ${line.currency}/${measuredIn} rate for this CFDI's date, so I ask instead of comparing: ` +
         'load it with `mnemosine fx rate set`.';
       plan.avisos.push(why);
       if (plan.clasificacion.decisions.some((d) => d.id === decision)) {

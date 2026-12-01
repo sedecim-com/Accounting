@@ -1686,9 +1686,9 @@ export interface IngestThresholds {
   /** Maximum amount (entity currency) eligible for auto-post. */
   maxAmount: number;
   /**
-   * MNE-001-325 part 2b: the currency of a panel cap that is not in MXN
-   * (USD for a United States entity). A CFDI in another currency goes to
-   * review; absent, the cap compares the CFDI's figure as it always did.
+   * MNE-001-325 part 2b: the currency of the panel cap (USD for a United States
+   * entity; MXN for a Mexican one since MNE-001-1058). A CFDI in another
+   * currency goes to review; absent, the cap compares the CFDI's figure as is.
    */
   maxAmountCurrency?: string;
   /**

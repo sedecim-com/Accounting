@@ -269,11 +269,11 @@ describe('bill approve', () => {
     expect(r.deductibilityFindings).toEqual([]);
   });
 
-  it('does not judge a foreign-currency amount in a Mexican entity', async () => {
+  it('a foreign-currency amount with no rate is not judged as pesos, and says so (MNE-001-1053)', async () => {
     const out = await withTransaction((client) =>
       cashLimitFinding(client, { entityId: f.entityId, billNumber: 'B-USD', amount: '5000.00', currency: 'USD', onDate: DAY, source: 'bill_approve' })
     );
-    expect(out).toEqual([]);
+    expect(out).toEqual([expect.objectContaining({ code: 'cash_limit_no_peso_rate', amount: null, limit: null })]);
   });
 
   it('does not read a cash CFDI of ANOTHER entity with the same UUID', async () => {

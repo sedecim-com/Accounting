@@ -795,6 +795,8 @@ export async function recordVendorPayment(
           billNumber: documentos.length === 0 ? paymentNumber : judged.map((d) => d.numero).join(', '),
           amount: entrada.paymentAmount,
           currency: vendorAdvanceCurrency ?? currencyOf(documentos),
+          // MNE-001-1053: the rate the payment is booked at (null in the functional currency).
+          rate: fx?.tasaPago ?? null,
           onDate: toCalendarDate(entrada.paymentDate),
           source: 'vendor_payment',
           billIds: judged.map((d) => d.id),
