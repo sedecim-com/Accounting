@@ -3,6 +3,7 @@ import { withTransaction } from '../../database/connection.js';
 import { ensureBaseChart } from './chart-seed.js';
 import { seedAccountRoles, type SeedResult } from '../xml-ingestion/account-roles-seed.js';
 import { keepsMexicanBooks } from '../jurisdiction/jurisdiction.js';
+import { purchaseTaxIsCost } from './purchase-tax-cost.js';
 import { applyWithholdingLayout, censusWithholdingLayout, hasWork } from './withholding-accounts.js';
 import { getPolicy } from '../policy/policy-service.js';
 import {
@@ -81,6 +82,8 @@ export async function ensureEntityAccounting(
     );
     const pais = datos[0]?.incorporation_country ?? 'MX';
     const esMexicana = keepsMexicanBooks(pais, datos[0]?.accounting_standard);
+    // MNE-001-988: born without 1136 and its creditable-tax role, which its bills no longer post to.
+    const taxIsCost = purchaseTaxIsCost({ incorporation_country: pais, accounting_standard: datos[0]?.accounting_standard });
 
     // QUÉ recibe una entidad no mexicana es criterio del despacho, no del
     // código: puede querer el catálogo de la casa para que postee desde el
@@ -120,7 +123,7 @@ export async function ensureEntityAccounting(
       (estrategia === 'siempre' || (estrategia === 'auto' && !teniaCatalogo));
 
     const cuentasBaseCreadas = crearBase
-      ? await ensureBaseChart(client, entityId, createdBy, esMexicana)
+      ? await ensureBaseChart(client, entityId, createdBy, esMexicana, taxIsCost)
       : [];
 
     // Los roles se siembran SIEMPRE: es lo que traduce semántica a códigos, y
@@ -133,7 +136,7 @@ export async function ensureEntityAccounting(
       'SELECT COUNT(*)::text AS n FROM account_roles WHERE entity_id = $1',
       [entityId]
     );
-    const roles = await seedAccountRoles(entityId, tenantId, createdBy, { client, esMexicana });
+    const roles = await seedAccountRoles(entityId, tenantId, createdBy, { client, esMexicana, purchaseTaxIsCost: taxIsCost });
 
     // MNE-001-147 (#309): an entity seeded right now is born with the
     // withholding layout the panel chose. Only then: with no roles before this

@@ -107,8 +107,9 @@ describe('la entidad extranjera no recibe nada mexicano', () => {
   it('recibe el estrato neutro que le permite operar', async () => {
     const cat = await catalogoDe(usa.entityId);
     expect(cat['1115']).toBe('Cuenta Bancaria Operativa');
-    expect(cat['1136']).toBe('Impuesto Acreditable sobre Compras');
     expect(cat['2135']).toBe('Impuesto sobre Ventas por Pagar');
+    // MNE-001-988: the sales tax it pays on a purchase is cost of the bill's lines, never a creditable account.
+    expect(cat['1136']).toBeUndefined();
   });
 
   it('conserva el andamiaje universal de partida doble', async () => {
@@ -132,11 +133,11 @@ describe('la entidad extranjera no recibe nada mexicano', () => {
   });
 
   it('mapea los roles que AR/AP exige, y ninguno mexicano', () => {
-    for (const rol of ['cxc', 'cxp', 'banco', 'ingreso', 'gasto', 'iva_trasladado', 'iva_acreditable']) {
+    for (const rol of ['cxc', 'cxp', 'banco', 'ingreso', 'gasto', 'iva_trasladado']) {
       expect(usa.roles[rol], `falta el rol ${rol}`).toBeTruthy();
     }
     for (const rol of [
-      'iva_trasladado_no_cobrado', 'iva_pendiente_acreditar', 'ieps_acreditable',
+      'iva_acreditable', 'iva_trasladado_no_cobrado', 'iva_pendiente_acreditar', 'ieps_acreditable',
       'ieps_por_pagar', 'imss_por_pagar', 'isr_retenido_por_pagar',
       'impuestos_locales_por_pagar', 'isr_nomina_por_pagar',
     ]) {
@@ -154,7 +155,6 @@ describe('la entidad extranjera no recibe nada mexicano', () => {
       [usa.entityId]
     );
     expect(rows).toEqual([
-      { role: 'iva_acreditable', code: '1136', name: 'Impuesto Acreditable sobre Compras' },
       { role: 'iva_trasladado', code: '2135', name: 'Impuesto sobre Ventas por Pagar' },
     ]);
   });
