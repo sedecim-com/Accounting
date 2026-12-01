@@ -3,7 +3,8 @@ import { v4 as uuidv4 } from 'uuid';
 import { query, closeDatabase, enterTenant } from '../../src/database/connection.js';
 import { crearInquilino, type Fixture } from './helpers/tenant-fixture.js';
 import { drainAttestations } from '../../src/services/accounting/posting.js';
-import { approveBill, createBill } from '../../src/services/ap/bill-service.js';
+import { approveBill, createBill, voidBill } from '../../src/services/ap/bill-service.js';
+import { censusPurchaseTaxHeld } from '../../src/services/accounting/purchase-tax-cost.js';
 
 // ============================================================
 // MNE-001-988 (#124) · SALES TAX PAID ON A PURCHASE IS COST OF THE LINE
@@ -12,7 +13,10 @@ import { approveBill, createBill } from '../../src/services/ap/bill-service.js';
 // DR 6100 1,082.50 · CR 2110 1,082.50, nothing on 1136 (IRS Pub. 334,
 // «Sales tax»). One of 2,000.00 to 1220 and 500.00 to 6100 + 206.25: DR 1220
 // 2,165.00 · DR 6100 541.25 · CR 2110 2,706.25. A Mexican bill of 500.00 +
-// 80.00 still parks 80.00 in 1135. Every party is synthetic.
+// 80.00 still parks 80.00 in 1135. An entity that posted to 1136 before it
+// was declared of the United States: bills of 82.50 and 10.00 there, a third
+// voided; the census lists 82.50 and 10.00, writes nothing, and drafts
+// DR 6100 92.50 · CR 1136 92.50. Every party is synthetic.
 // ============================================================
 
 type Row = Record<string, unknown>;
@@ -20,6 +24,7 @@ const rows = async <T extends Row = Row>(sql: string, params: unknown[]) => (awa
 
 let us: Fixture;
 let mx: Fixture;
+let legacy: Fixture;
 
 async function vendorOf(f: Fixture): Promise<string> {
   const id = uuidv4();
@@ -57,6 +62,8 @@ async function approved(
 beforeAll(async () => {
   us = await crearInquilino('MNE-001-988 United States', { pais: 'US' });
   mx = await crearInquilino('MNE-001-988 Mexico');
+  // Born off Mexican books before this task: the neutral chart, 1136 and its role.
+  legacy = await crearInquilino('MNE-001-988 declared later', { pais: 'CA', moneda: 'USD', norma: 'us_gaap' });
 }, 240_000);
 
 afterAll(async () => {
@@ -87,4 +94,32 @@ describe('a Mexican entity comes out identical', () => {
     const b = await approved(mx, [{ code: '6100', amount: '500.00', tax: '80.00' }], 'MXN');
     expect(b.entry).toEqual(['1135 80.0000/0', '2110 0/580.0000', '6100 500.0000/0']);
   }, 60_000);
+});
+
+describe('the census of what bills left on 1136', () => {
+  it('lists each live bill, writes nothing, and drafts one reclassification into the cost of the lines', async () => {
+    const first = await approved(legacy, [{ code: '6100', amount: '1000.00', tax: '82.50' }], 'USD');
+    const second = await approved(legacy, [{ code: '6100', amount: '100.00', tax: '10.00' }], 'USD');
+    const voided = await approved(legacy, [{ code: '6100', amount: '50.00', tax: '4.13' }], 'USD');
+    expect(first.entry).toEqual(['1136 82.5000/0', '2110 0/1082.5000', '6100 1000.0000/0']);
+    await voidBill(voided.id, legacy.userId, { entityId: legacy.entityId, reason: 'Entered twice' });
+
+    const ctx = { tenantId: legacy.tenantId, entityId: legacy.entityId };
+    expect((await censusPurchaseTaxHeld(ctx)).applies).toBe(false);
+    await query(`UPDATE legal_entities SET incorporation_country = 'US' WHERE id = $1 AND tenant_id = $2`, [legacy.entityId, legacy.tenantId]);
+
+    const count = async () => (await rows<{ n: string }>(`SELECT count(*)::text AS n FROM journal_entries WHERE entity_id = $1`, [legacy.entityId]))[0].n;
+    const before = await count();
+    const census = await censusPurchaseTaxHeld(ctx);
+    expect(census.bills).toEqual([
+      { billNumber: first.number, billDate: '2026-11-10', account: '1136', held: '82.50' },
+      { billNumber: second.number, billDate: '2026-11-10', account: '1136', held: '10.00' },
+    ]);
+    expect(census.balances).toEqual([{ account: '1136', balance: '92.50', fromBills: '92.50' }]);
+    expect(census.draft).toEqual([
+      { account: '6100', name: 'Gastos de Administración', debit: '92.50', credit: null },
+      { account: '1136', name: 'Impuesto Acreditable sobre Compras', debit: null, credit: '92.50' },
+    ]);
+    expect(await count()).toBe(before);
+  }, 120_000);
 });
