@@ -326,7 +326,7 @@ export function serieSumaDeDigitos(input: DepreciationInput): SerieCruda {
  * IRS Pub. 946 (2025), Appendix A, Table A-1: «3-, 5-, 7-, 10-, 15-, and
  * 20-Year Property, Half-Year Convention», read on 1 Dec 2026 at
  * https://www.irs.gov/pub/irs-pdf/p946.pdf (page 71) and quoted in the agent's
- * manual (`mnemosine.md`). Chart 1 of the same appendix sends every month
+ * manual (`us-tax.md`). Chart 1 of the same appendix sends every month
  * placed in service to this one table («Month or Quarter Placed in Service:
  * Any»): each percentage is a TAX YEAR's.
  *

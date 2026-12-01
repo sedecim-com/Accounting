@@ -1061,6 +1061,12 @@ export const ES: Record<keyof typeof EN, string> = {
   'help.asset.create.option.macrs_class':
     'clase de recuperación MACRS, obligatoria cuando algún método es macrs: {classes} (IRS Pub. 946, tabla A-1)',
   // ---- end of MNE-001-989 ----
+  // ---- MNE-001-990 · a United States entity is born with its asset classes; the LISR seed refuses; see en.ts ----
+  'error.VALIDATION_ERROR.asset.category_seed_no_law':
+    'El país de esta entidad ({country}) no tiene clases de activo aquí: sólo los libros mexicanos (arts. 34 y 35 de la LISR) y Estados Unidos (IRS Pub. 946, tabla B-1) las tienen, y no se siembra una clase de la ley de otro país. No se escribió nada.',
+  'platform.entity.create.assets_macrs':
+    '{count, plural, one {# clase de activo} other {# clases de activo}} con su clase MACRS (IRS Pub. 946, tabla B-1)',
+  // ---- end of MNE-001-990 ----
   // ---- MNE-001-1028, part 1 · asset dispose --cfdi-uuid: the sale of an asset takes its price and VAT from its CFDI, once; see en.ts ----
   'error.VALIDATION_ERROR.asset.dispose_cfdi_with_proceeds':
     'La venta de {asset} toma su precio del CFDI {cfdi}: da --cfdi-uuid o --proceeds, no los dos. No se escribió nada.',
@@ -8857,7 +8863,7 @@ export const ES: Record<keyof typeof EN, string> = {
   'help.asset.create.option.dry_run': 'recorre el camino real y lo deshace: muestra el activo que se daría de alta',
   'help.asset.category.description': 'Clases de activo: vida útil, tasa de la LISR y las tres cuentas por omisión',
   'help.asset.category.seed.description':
-    'Crea las clases de activo mexicanas que falten, con su tasa máxima de los arts. 34 y 35 de la LISR',
+    'Crea las clases de activo que falten según la ley de la entidad: tasas máximas de los arts. 34 y 35 de la LISR para libros mexicanos, clases MACRS de la tabla B-1 de la IRS Pub. 946 para una entidad de Estados Unidos',
   // ==== MNE-001-242 · help by key, approvals, memory, pending, skills, ingest and question (issue #314) ====
   'help.approvals.description':
     'Políticas de aprobación graduadas para las escrituras en espera (once / session / always)',
