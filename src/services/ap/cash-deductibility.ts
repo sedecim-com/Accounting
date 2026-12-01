@@ -5,9 +5,10 @@ import { jurisdictionOf } from '../jurisdiction/jurisdiction.js';
 import { getPolicy } from '../policy/policy-service.js';
 import { tenantDe } from '../audit/audit-log.js';
 import { createDraft, DraftValidationError, type DraftLine } from '../../ai/draft-service.js';
+import { LAW_KEYS } from '../xml-ingestion/cfdi-decisions.js';
 
-/** LISR art. 27 fr. III, read by the date of the payment and never hard-coded. */
-export const CASH_LIMIT_KEY = 'income_tax.cash_payment_deduction_limit';
+/** LISR art. 27 fr. III, read by the date of the payment and never hard-coded; the key the ingestion reads too. */
+export const CASH_LIMIT_KEY = LAW_KEYS.cashLimit;
 
 /**
  * The panel key that decides what happens with cash above the limit OUTSIDE the

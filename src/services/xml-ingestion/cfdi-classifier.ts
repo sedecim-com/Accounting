@@ -4,10 +4,11 @@ import { CFDIParser, type CFDIParsed } from './cfdi-parser.js';
 import { TIPO_RELACION, extractFacts, hasRelation, relatedUuids, type CfdiFacts } from './cfdi-facts.js';
 import { matchCase, type AccountRole, type CfdiCase } from './cfdi-taxonomy.js';
 import {
-  decisionsFor, getDecision, DEFAULT_THRESHOLDS,
-  type DecisionPoint, type PolicyThresholds,
+  decisionsFor, getDecision, lawFiguresNeeded, DEFAULT_THRESHOLDS, LAW_KEYS,
+  type DecisionPoint, type LawFigureName, type LawFigures, type PolicyThresholds,
 } from './cfdi-decisions.js';
-import { legalParameterAt } from '../jurisdiction/legal-parameters.js';
+import { legalParameterAt, LegalParameterUnavailableError, notInForce } from '../jurisdiction/legal-parameters.js';
+import { toCalendarDate } from '../../utils/calendar-date.js';
 import { reclassRoles } from '../accounting/iva-cash-basis.js';
 import { IEPS_DUE_ROLE, IEPS_UNCOLLECTED_ROLE } from '../accounting/ieps-cash-basis.js';
 import {
@@ -85,6 +86,29 @@ async function loadRoleMap(entityId: string): Promise<Map<string, { code: string
     x.qualifier == null ? x.role : qualifiedRole(x.role, x.qualifier),
     { code: x.code, name: x.name },
   ]));
+}
+
+/**
+ * MNE-001-326 · The figures of the LISR this CFDI's questions need, read on its date
+ * (one read per figure, none when no question needs one). A figure with no row in
+ * force refuses the CFDI by key, naming the parameter and the command that loads it:
+ * the question is never asked, or skipped, against a number nobody loaded.
+ */
+async function readLawFigures(
+  names: readonly LawFigureName[],
+  onDate: string,
+  read: LegalParameterReader
+): Promise<LawFigures> {
+  const law: LawFigures = {};
+  for (const name of names) {
+    try {
+      const row = await read(LAW_KEYS[name], onDate);
+      law[name] = { value: row.value, key: row.key, effectiveFrom: row.effectiveFrom, sourceUrl: row.sourceUrl };
+    } catch (err) {
+      throw err instanceof LegalParameterUnavailableError ? notInForce(err) : err;
+    }
+  }
+  return law;
 }
 
 export interface ClassifyOptions {
@@ -381,9 +405,13 @@ export async function classifyParsed(
 
   // ── Decisions applicable given the facts + those from external context
   const effectiveThresholds = opts.thresholds ?? DEFAULT_THRESHOLDS;
-  const points: DecisionPoint[] = decisionsFor(facts, effectiveThresholds).filter(
-    (d) => matched.decisions?.includes(d.id) ?? false
+  const caseDecisions = matched.decisions ?? [];
+  const lisr = await readLawFigures(
+    lawFiguresNeeded(facts, caseDecisions, answers),
+    toCalendarDate(facts.fecha),
+    opts.readLegalParameter ?? ((key, onDate) => legalParameterAt('MX', key, onDate))
   );
+  const points: DecisionPoint[] = decisionsFor(facts, effectiveThresholds, lisr, caseDecisions);
   if (opts.vendorExists === false && facts.direction === 'recibido') {
     const d = getDecision('proveedor_nuevo');
     if (d) points.push(d);
@@ -408,7 +436,7 @@ export async function classifyParsed(
       question: d.question,
       // Los umbrales efectivos viajan al contexto y no sólo a `applies`: la
       // cifra que decide si la pregunta se hace es parte de la pregunta.
-      context: d.context(facts, effectiveThresholds),
+      context: d.context(facts, effectiveThresholds, lisr),
       // F02 · lleva_inventarios (E1.3): solo el literal 'perpetuos' habilita
       // la opción de inventario — un despacho a costo directo no puede
       // acabar con compras capitalizadas en 1140 por un click distraído.

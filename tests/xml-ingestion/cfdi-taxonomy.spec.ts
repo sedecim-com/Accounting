@@ -4,6 +4,7 @@ vi.mock('../../src/database/connection.js', () => ({ query: vi.fn() }));
 
 import { classifyXml } from '../../src/services/xml-ingestion/cfdi-classifier.js';
 import type { AccountRole } from '../../src/services/xml-ingestion/cfdi-taxonomy.js';
+import { seedLawReader } from '../helpers/seed-law-reader.js';
 
 const ENTITY = { entityId: 'e1', entityRfc: 'XAXX010101000' };
 const PROVEEDOR = 'SIN060101AB1';
@@ -107,8 +108,12 @@ function cfdi(o: CfdiOpts = {}): string {
 </cfdi:Comprobante>`;
 }
 
+// MNE-001-326: the cash limit and the restaurant rate are the seed's rows, read on the CFDI date.
 const classify = (o: CfdiOpts = {}, extra: Record<string, unknown> = {}) =>
-  classifyXml(cfdi(o), { ...ENTITY, roleMap: ROLE_MAP, satStatus: 'vigente', vendorExists: true, periodOpen: true, ...extra });
+  classifyXml(cfdi(o), {
+    ...ENTITY, roleMap: ROLE_MAP, satStatus: 'vigente', vendorExists: true, periodOpen: true,
+    readLegalParameter: seedLawReader, ...extra,
+  });
 
 /** Sums debits and credits of the proposed entry. */
 function totals(lines: Array<{ debit: number | null; credit: number | null }>) {

@@ -1,6 +1,6 @@
 import type pg from 'pg';
 import { query } from '../../database/connection.js';
-import { ValidationError } from '../../utils/errors.js';
+import { AppError, ValidationError } from '../../utils/errors.js';
 import type { JurisdictionCode } from './jurisdiction.js';
 
 // ============================================================
@@ -138,6 +138,27 @@ export class LegalParameterUnavailableError extends Error {
     super(message);
     this.name = 'LegalParameterUnavailableError';
   }
+}
+
+/**
+ * MNE-001-326 · The command that loads the rows the readers need on an install:
+ * they come with the migrations. (`npm run seed` also writes them, but it is the
+ * demo data's runner, never something to tell a firm to run.)
+ */
+export const LEGAL_PARAMETERS_LOADER = 'npm run migrate';
+
+/**
+ * `LEGAL_PARAMETER_NOT_IN_FORCE`, the refusal of a door whose figure has no row in
+ * force on the date of the fact: by key, naming the parameter, the jurisdiction,
+ * the date, why (`gap`) and the command that loads it. It is the code the J0
+ * design names in Spanish (§3.4 of the jurisdictions document), with the English
+ * name the language epic gives it: a code is born in English.
+ */
+export function notInForce(err: LegalParameterUnavailableError): AppError {
+  return new AppError(422, 'LEGAL_PARAMETER_NOT_IN_FORCE', {
+    key: 'error.LEGAL_PARAMETER_NOT_IN_FORCE',
+    params: { key: err.key, jurisdiction: err.jurisdiction, date: err.onDate, gap: err.gap, command: LEGAL_PARAMETERS_LOADER },
+  });
 }
 
 /** Lo único que `$n::date` acepta sin que Postgres adivine. */
