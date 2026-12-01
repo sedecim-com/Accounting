@@ -1,3 +1,4 @@
+import * as readline from 'node:readline/promises';
 import Decimal from 'decimal.js';
 import { InvalidArgumentError, type Command } from 'commander';
 import type { PoolClient } from 'pg';
@@ -15,6 +16,7 @@ import {
 import { editAsset, type AssetChanges } from '../services/assets/asset-edit.js';
 import { retireAsset, undoAssetRetirement } from '../services/assets/asset-retire.js';
 import { disposeAsset } from '../services/assets/asset-dispose.js';
+import { restoreDisposedAsset } from '../services/assets/asset-restore.js';
 import {
   exigirLibroDelPanel,
   libroQueRige,
@@ -23,6 +25,7 @@ import {
 import type { Palette } from './palette.js';
 import {
   ExitCode,
+  abortedByUser,
   argumentByKey,
   declareRisk,
   describeCommand,
@@ -38,6 +41,7 @@ import {
   type ExitCodeValue,
   type Row,
 } from './kernel/index.js';
+import { confirmarConReintento, yesNoPrompt } from './kernel/confirmacion.js';
 import { isRealCalendarDate } from '../utils/calendar-date.js';
 import { t } from '../i18n/index.js';
 
@@ -49,8 +53,9 @@ import { t } from '../i18n/index.js';
 // is the second leaf, for entities born before `entity create` seeded the
 // classes. `asset edit` (MNE-001-880) corrects an asset that has no live
 // depreciation row, and `asset retire` stops one that must not depreciate
-// any more. The rest of the family —`list`, `show`, the other
-// `category` verbs, `disposal`— is phase 2 and is not registered here:
+// any more. `asset dispose` (MNE-001-879) takes one off the books as a
+// draft, and `asset restore` undoes an approved disposal. The rest of the
+// family —`list`, `show`, the other `category` verbs— is phase 2 and is not registered here:
 // surface the catalog puts in another phase is worse than none.
 //
 // CUATRO DECISIONES QUE NO SON DE ESTILO.
@@ -94,6 +99,8 @@ export interface AssetCommandDeps {
   shutdown: (code: number) => Promise<void> | void;
   reportError: (err: unknown) => void;
   home?: string;
+  /** Answers the question of an irreversible leaf; tests inject it. */
+  confirm?: (question: string) => Promise<boolean>;
 }
 
 interface CommonOpts {
@@ -152,6 +159,14 @@ interface DisposeOpts extends CommonOpts {
   date: string;
   reason: string;
   dryRun?: boolean;
+}
+
+interface RestoreOpts extends CommonOpts {
+  date?: string;
+  reason: string;
+  dryRun?: boolean;
+  yes?: boolean;
+  idempotencyKey?: string;
 }
 
 interface RetireOpts extends CommonOpts {
@@ -316,6 +331,22 @@ export function registerAssetCommand(program: Command, deps: AssetCommandDeps): 
     // un --tenant aplicado después no resuelve nada.
     bootstrapTenant(opts.tenant);
     return requireExplicitEntity({ entity: opts.entity }, { home: deps.home });
+  };
+
+  /** The question of an irreversible leaf; with no terminal to ask on, --yes says it. */
+  const confirmOrAbort = async (question: string): Promise<void> => {
+    if (deps.confirm) {
+      if (await deps.confirm(question)) return;
+      throw abortedByUser();
+    }
+    if (!process.stdin.isTTY) throw abortedByUser({ key: 'ap.payment.confirm.no_terminal', params: { question } });
+    const rl = readline.createInterface({ input: process.stdin, output: process.stderr });
+    try {
+      const said = await confirmarConReintento((p) => rl.question(p).catch(() => null), yesNoPrompt(question));
+      if (!said.si) throw abortedByUser();
+    } finally {
+      rl.close();
+    }
   };
 
   // ---- asset create --------------------------------------------------
@@ -619,6 +650,60 @@ export function registerAssetCommand(program: Command, deps: AssetCommandDeps): 
         err.write(deps.palette.yellow(`  ⚠ ${t('assets.asset.dispose.unposted', { count: unposted.length, months: unposted.join(', ') })}\n`));
       }
       if (dryRun) err.write(deps.palette.dim(`${t('dry_run_rolled_back')}\n`));
+      return ExitCode.OK;
+    })
+  );
+
+  // ---- asset restore (MNE-001-879, part 2) -------------------------------
+  // Undoes an approved disposal: reverses its entry and gives the asset back
+  // the state it had, in one transaction. It posts, so it is irreversible
+  // and human-only; the rehearsal runs first, so a refusal comes before the
+  // question. A retry finds the asset no longer disposed: the key adds nothing.
+  const restore = describeCommand(asset.command('restore').alias('restaurar'), 'help.asset.restore.description');
+  argumentByKey(restore, '<asset>', 'help.asset.edit.argument.asset');
+  withContext(restore);
+  withOutput(restore);
+  optionByKey(restore, '--date <date>', 'help.asset.restore.option.date');
+  optionByKey(restore, '--reason <text>', 'cli.flag.reason', { mandatory: true });
+  declareRisk(restore, {
+    risk: 'irreversible',
+    agent: false,
+    llave: { innecesaria: t('assets.asset.restore.key_unneeded') },
+    writes: 'a reversing journal_entry of the disposal, posted + account_balances; fixed_assets back to the state it had before the disposal; audit_log',
+  });
+  restore.addHelpText('after', () => `\n${t('help.asset.restore.footer')}\n`);
+  restore.action((reference: string, opts: RestoreOpts, cmd: Command) =>
+    run(async () => {
+      const { dryRun } = gateMutation(cmd, opts as unknown as Record<string, unknown>);
+      if (opts.reason.trim() === '') {
+        throw usageError({ key: 'cli.error.missing_mandatory_option', params: { flags: '--reason <text>' } });
+      }
+      const date = opts.date === undefined ? undefined : exigirFecha('--date', opts.date);
+      const ctx = await entityForWrite(opts);
+      const reviewer = await resolveReviewer(ctx.tenantId, opts.user);
+      const act = (client?: PoolClient) => restoreDisposedAsset(ctx.entityId, reference, opts.reason, reviewer.userId, { date, client });
+      const preview = dryRun || !opts.yes ? await rehearse(act) : undefined;
+      if (!dryRun && preview) {
+        await confirmOrAbort(t('assets.asset.restore.question', {
+          asset: preview.asset_number, entity: ctx.entityName, entry: preview.disposal_entry, date: preview.date, status: preview.status,
+        }));
+      }
+      const r = dryRun && preview ? preview : await act();
+
+      render(
+        [{ asset_number: r.asset_number, asset_name: r.asset_name, status: r.status, disposal_entry: r.disposal_entry,
+          reversal_entry: r.reversal_entry, date: r.date, owed: r.owed.join(', ') }],
+        { ...opts }
+      );
+      const err = process.stderr;
+      err.write(`${t('assets.asset.restore.done', {
+        asset: r.asset_number, entry: r.disposal_entry, reversal: r.reversal_entry, date: r.date, status: r.status,
+      })}\n`);
+      if (r.owed.length > 0) {
+        err.write(deps.palette.yellow(`  ⚠ ${t('assets.asset.restore.owed', { count: r.owed.length, months: r.owed.join(', ') })}\n`));
+      }
+      if (dryRun) err.write(deps.palette.dim(`${t('dry_run_rolled_back')}\n`));
+      if (opts.idempotencyKey) err.write(deps.palette.dim(`  ${t('assets.asset.restore.key_unneeded')}\n`));
       return ExitCode.OK;
     })
   );
