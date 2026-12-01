@@ -605,6 +605,20 @@ describe('integrity', () => {
     expect([roleOf(free, 'gasto')!.debit, roleOf(free, 'cxp')!.credit]).toEqual([1000, 1160]);
   });
 
+  // MNE-001-1027 (#1073): the original of 1,000.00 + 160.00 that a later received invoice substitutes.
+  it('holds a received invoice the door found substituted, naming its substitute, ahead of its own 07; an issued one is not', async () => {
+    const substitute = '0C0C0C0C-0000-4000-8000-000000001027';
+    const c = await classify({ relacion: { tipo: '07', uuid: 'X' } }, { substitutedBy: substitute });
+    expect(c).toMatchObject({ verdict: 'needs_input', lines: [] });
+    expect(c.decisions).toMatchObject([{ id: 'received_substituted_by', severity: 'blocking', options: [] }]);
+    expect(c.decisions[0].question).toBe(
+      'This invoice was substituted (TipoRelacion 04) by CFDI 0C0C0C0C-0000-4000-8000-000000001027, of the same issuer: the substitute is the ' +
+        'purchase, and posting this one too would record it twice. Reject this CFDI, or reject its substitute and run this one again.'
+    );
+    const issued = await classify({ emisor: ENTITY.entityRfc, receptor: PROVEEDOR }, { substitutedBy: substitute });
+    expect(issued.decisions.map((d) => d.id)).not.toContain('received_substituted_by');
+  });
+
   it('the two holds are a received invoice\'s alone: an issued one, and a received egreso, keep their own cases', async () => {
     const issued = await classify({ emisor: ENTITY.entityRfc, receptor: PROVEEDOR, relacion: { tipo: '07', uuid: 'X' } });
     expect(issued.decisions.map((d) => d.id)).not.toContain('received_applies_advance');

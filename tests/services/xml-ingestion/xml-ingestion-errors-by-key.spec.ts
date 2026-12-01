@@ -277,6 +277,15 @@ describe('error.CFDI_REQUIERE_DECISION.received_foreign_currency names the curre
     expect(t(k, p, 'en')).toMatch(/^Received CFDI AAAAAAAA-0000-4000-8000-000000000999 applies an advance \(TipoRelacion 07\) of CFDI CCCCCCCC-0000-4000-8000-000000000999: .*Nothing was posted and nothing was written.*is not built yet \(a pending task\)/);
     expect(t(k, p, 'es')).toMatch(/^El CFDI recibido AAAAAAAA-0000-4000-8000-000000000999 aplica un anticipo \(TipoRelacion 07\) del CFDI CCCCCCCC-0000-4000-8000-000000000999: .*No se contabilizó ni se escribió nada.*todavía no se construye \(tarea pendiente\)/);
   });
+
+  // MNE-001-1027 (#1073): a received invoice that a later one substitutes, still unposted.
+  it('a substituted invoice names its substitute and the reject of its own row, in both languages', () => {
+    const k = 'error.CFDI_REQUIERE_DECISION.received_substituted_by' as const;
+    const p = { uuid: 'AAAAAAAA-0000-4000-8000-000000001027', substitute: 'BBBBBBBB-0000-4000-8000-000000001027', id: 'pre-1027' };
+    expect(t(k, p, 'en')).toMatch(/^Received CFDI AAAAAAAA-0000-4000-8000-000000001027 was substituted \(TipoRelacion 04\) by CFDI BBBBBBBB-0000-4000-8000-000000001027, of the same vendor: .*Nothing was posted and nothing was written.*`mnemosine bill inbox run pre-1027 --action reject --reason <text>`/);
+    expect(t(k, p, 'es')).toMatch(/^El CFDI recibido AAAAAAAA-0000-4000-8000-000000001027 fue sustituido \(TipoRelacion 04\) por el CFDI BBBBBBBB-0000-4000-8000-000000001027, del mismo proveedor: .*No se contabilizó ni se escribió nada.*`mnemosine bill inbox run pre-1027 --action reject --reason <texto>`/);
+    expect(reasonText(new AccountingError('CFDI_REQUIERE_DECISION', { key: k, params: p }))).toBe(t(k, p, 'en'));
+  });
 });
 
 describe('the review reason of a REP is one language', () => {

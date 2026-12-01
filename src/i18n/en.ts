@@ -5887,6 +5887,12 @@ export const EN = {
     'Received CFDI {uuid} applies an advance (TipoRelacion 07) of CFDI {advances}: posting it whole would record again what the advance already paid, and leave the advance unapplied. Nothing was posted and nothing was written: it waits in the inbox. The application of a vendor advance is not built yet (a pending task): until it is, this CFDI waits here.',
   // ---- end of MNE-001-999 ----
 
+  // ---- MNE-001-1027 · a received invoice that a later one substitutes (TipoRelacion 04) is held while unposted (issue #1073) ----
+  /** The same doors: `substitute` is the received CFDI of the same issuer whose node 04 names this one, `id` this CFDI's pre-registration. */
+  'error.CFDI_REQUIERE_DECISION.received_substituted_by':
+    'Received CFDI {uuid} was substituted (TipoRelacion 04) by CFDI {substitute}, of the same vendor: the substitute is the purchase, and posting this one too would record it twice. Nothing was posted and nothing was written: it waits in the inbox. A substituted CFDI is cancelled at the SAT; reject this one with `mnemosine bill inbox run {id} --action reject --reason <text>`. If it is the substitute that should not stand, reject the substitute instead and run this CFDI again.',
+  // ---- end of MNE-001-1027 ----
+
   // ==== I8.9 · CLI leaves by key, family ledger (issue #271) ====
   // MNE-001-229: batch. The two aborts are the kernel's no_changes_* keys.
   /** The heading of every batch screen, and the bold of its receipts. */
