@@ -80,7 +80,7 @@ describe('PolicySpec.jurisdictions: the catalog declares what differs by country
       for (const [code, override] of Object.entries(spec.jurisdictions ?? {})) {
         if (override.defaultValue === undefined || spec.dominio) continue;
         expect(
-          spec.options.map((o) => o.value),
+          specIn(spec, code).options.map((o) => o.value),
           `${spec.key} in ${code} defaults to a value it does not offer`,
         ).toContain(override.defaultValue);
       }
@@ -227,7 +227,7 @@ describe('the listing shows the default the books run on', () => {
     expect(defaultIn(KEY, 'dos_pasos_hasta_asamblea', 'MX')).toBe('dos_pasos_hasta_asamblea');
     expect(defaultIn(KEY, 'dos_pasos_hasta_asamblea', null)).toBe('dos_pasos_hasta_asamblea');
     // A seeded default from an older catalog keeps governing a key with no override.
-    expect(defaultIn('umbral_capitalizacion_mxn', '12345', 'US')).toBe('12345');
+    expect(defaultIn('umbral_anticipado_mxn', '12345', 'US')).toBe('12345');
     expect(defaultIn('retired_key', null, 'US')).toBeNull();
   });
 

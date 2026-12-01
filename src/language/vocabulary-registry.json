@@ -4298,6 +4298,14 @@
     },
     {
       "class": "policy-value",
+      "where": "umbral_capitalizacion_mxn/2500",
+      "es": "2500",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "A number, not vocabulary: the United States option and default of the threshold (MNE-001-325), 2,500 USD, the de minimis line of Treas. Reg. 1.263(a)-1(f)(1)(ii)(D) as Notice 2015-82 raised it. Translating it means nothing, and changing the string would change the datum, not the language."
+    },
+    {
+      "class": "policy-value",
       "where": "umbral_capitalizacion_mxn/5000",
       "es": "5000",
       "en": null,
