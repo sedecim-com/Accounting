@@ -4,7 +4,7 @@ vi.mock('../../../src/services/fx/rate-service.js', () => ({
   tipoParaConversion: vi.fn(),
 }));
 
-import { thresholdInDocumentCurrency } from '../../../src/services/xml-ingestion/threshold-currency.js';
+import { thresholdInDocumentCurrency, thresholdsInDocumentCurrency } from '../../../src/services/xml-ingestion/threshold-currency.js';
 import { tipoParaConversion } from '../../../src/services/fx/rate-service.js';
 import { AccountingError } from '../../../src/utils/errors.js';
 
@@ -49,6 +49,44 @@ describe('the classifier compares the threshold in the CFDI’s own currency', (
     mockRate.mockRejectedValueOnce(new AccountingError('FX_SIN_TIPO_DE_LA_FUENTE', 'no rate', { fuente: 'dof' }));
     expect(await thresholdInDocumentCurrency(ctx, { amount: 2500, currency: 'USD' }, { currency: 'MXN', date: '2026-08-10' }))
       .toEqual({ amount: 0, rate: null, missingRate: true });
+  });
+
+  it('two dollar thresholds on one MXN CFDI take one rate read (MNE-001-325 part 2b)', async () => {
+    mockRate.mockResolvedValueOnce({ tasa: '18.2500000000', fuente: 'dof', politica: 'dof', invertida: false });
+    // 2,500 × 18.25 = 45,625.00 and 1,000 × 18.25 = 18,250.00 pesos.
+    expect(
+      await thresholdsInDocumentCurrency(
+        ctx,
+        [{ amount: 2500, currency: 'USD' }, { amount: 1000, currency: 'USD' }],
+        { currency: 'MXN', date: '2026-08-10' },
+      ),
+    ).toEqual([
+      { amount: 45625, rate: { rate: '18.2500000000', source: 'dof' } },
+      { amount: 18250, rate: { rate: '18.2500000000', source: 'dof' } },
+    ]);
+    expect(mockRate).toHaveBeenCalledTimes(1);
+  });
+
+  it('without the rate both are zero and both say so, after one read', async () => {
+    mockRate.mockRejectedValueOnce(new AccountingError('FX_SIN_TIPO_DE_LA_FUENTE', 'no rate', { fuente: 'dof' }));
+    expect(
+      await thresholdsInDocumentCurrency(
+        ctx,
+        [{ amount: 2500, currency: 'USD' }, { amount: 1000, currency: 'USD' }],
+        { currency: 'MXN', date: '2026-08-10' },
+      ),
+    ).toEqual([
+      { amount: 0, rate: null, missingRate: true },
+      { amount: 0, rate: null, missingRate: true },
+    ]);
+    expect(mockRate).toHaveBeenCalledTimes(1);
+  });
+
+  it('a zero dollar threshold needs no rate: zero is zero in any currency', async () => {
+    expect(
+      await thresholdsInDocumentCurrency(ctx, [{ amount: 0, currency: 'USD' }], { currency: 'MXN', date: '2026-08-10' }),
+    ).toEqual([{ amount: 0, rate: null }]);
+    expect(mockRate).not.toHaveBeenCalled();
   });
 
   it('any other failure is not swallowed', async () => {

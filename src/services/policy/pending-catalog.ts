@@ -923,6 +923,8 @@ export const POLICY_CATALOG: PolicySpec[] = [
   {
     key: 'umbral_anticipado_mxn',
     textKey: 'prepaid_threshold_mxn',
+    // MNE-001-325 part 2b: an amount in the entity's legal currency.
+    denomination: 'legal_currency',
     category: 'contable',
     question: 'Above what amount is a multi-period expense deferred to prepayments instead of expensed at once?',
     impact:
@@ -944,6 +946,25 @@ export const POLICY_CATALOG: PolicySpec[] = [
     whatIDo: 'I offer to defer multi-period expenses at or above your threshold (5,000 MXN by default) and expense the rest as they come.',
     ifSkipped: 'I use 5,000 MXN.',
     priority: 40,
+    // MNE-001-325 part 2b: no US rule states this line, so no dollar figure
+    // is offered: until the firm types one, the deferral is offered on every
+    // multi-period expense and a person decides it (ADR-0006).
+    jurisdictions: {
+      US: {
+        defaultValue: '0',
+        defaultRationale:
+          'Materiality is the firm\'s judgment, and I have no official US figure for this line, so I do not invent ' +
+          'one: until you type yours in USD, I offer the deferral on every multi-period expense and you decide it.',
+        impact:
+          'Below the threshold the whole amount hits the month it was paid; above it, a schedule is created ' +
+          'and the expense spreads. `prepaid create` reads your answer and stops below it unless you pass ' +
+          '--force with a reason. At ingestion, the CFDI classifier offers the deferral on amounts at or above ' +
+          'it, turning a USD line into the CFDI\'s currency at the rate of its day (on every amount until you answer).',
+        whatIDo: 'I offer to defer multi-period expenses at or above your threshold (on all of them until you answer) and expense the rest as they come.',
+        ifSkipped: 'I offer the deferral on every multi-period expense, whatever its amount.',
+        options: [{ value: '0', label: 'No threshold yet: offer the deferral on every multi-period expense (type your own line in USD)' }],
+      },
+    },
   },
   {
     // MNE-001-299 (#111). The revenue twin of the prepaid convention key:
@@ -2313,13 +2334,15 @@ export const POLICY_CATALOG: PolicySpec[] = [
   {
     key: 'ingest_auto_post_max_monto',
     textKey: 'ingest_auto_post_max_amount',
+    // MNE-001-325 part 2b: an amount in the entity's legal currency.
+    denomination: 'legal_currency',
     category: 'operativa',
     question: 'What is the maximum amount the AI can post without human review?',
     impact: 'Hard cap for auto-posting. Above this amount it always goes through review.',
     options: [
-      { value: '5000', label: '$5,000 — minor expenses only' },
-      { value: '10000', label: '$10,000' },
-      { value: '50000', label: '$50,000' },
+      { value: '5000', label: '5,000 MXN — minor expenses only' },
+      { value: '10000', label: '10,000 MXN' },
+      { value: '50000', label: '50,000 MXN' },
     ],
     defaultValue: '10000',
     defaultRationale: 'Bounds the exposure while a track record is built.',
@@ -2328,8 +2351,20 @@ export const POLICY_CATALOG: PolicySpec[] = [
     whatIDo:
       'It is a hard cap: above that amount an invoice always goes to review, no matter how confident the classification is.',
     ifSkipped:
-      'The cap stays at $10,000.',
+      'The cap stays at 10,000 MXN.',
     priority: 13,
+    // MNE-001-325 part 2b: no US rule states this cap; the conservative
+    // option is that nothing posts without review until the firm sets one.
+    jurisdictions: {
+      US: {
+        defaultValue: '0',
+        defaultRationale:
+          'I have no official US figure for how much may post without a person, so I do not invent one: until you ' +
+          'type your cap in USD, every invoice goes to review, which is the conservative option.',
+        ifSkipped: 'The cap stays at 0 USD: every invoice goes to review.',
+        options: [{ value: '0', label: '0 USD — every invoice goes to review until you type your cap in USD' }],
+      },
+    },
   },
 
   // ── Business ──
@@ -2562,6 +2597,8 @@ export const POLICY_CATALOG: PolicySpec[] = [
     // existente y no inventar una compuerta paralela.
     key: 'cotejo_monto_maximo_auto',
     textKey: 'match_max_auto_amount',
+    // MNE-001-325 part 2b: an amount in the entity's legal currency.
+    denomination: 'legal_currency',
     category: 'operativa',
     question: 'Above what amount must a human confirm a match, however sure the engine is?',
     impact:
@@ -2569,8 +2606,8 @@ export const POLICY_CATALOG: PolicySpec[] = [
       'left for a person even at 0.99. Combined with the unbreakable floor by Math.min, so the ' +
       'stricter of the two always wins and no setting here can raise it.',
     options: [
-      { value: '10000', label: '$10,000 — a person sees every material movement' },
-      { value: '50000', label: '$50,000 — same ceiling the auto-posting floor uses' },
+      { value: '10000', label: '10,000 MXN — a person sees every material movement' },
+      { value: '50000', label: '50,000 MXN — same ceiling the auto-posting floor uses' },
       { value: '0', label: 'No amount gate: confidence alone decides' },
     ],
     defaultValue: '50000',
@@ -2582,8 +2619,24 @@ export const POLICY_CATALOG: PolicySpec[] = [
     whatIDo:
       'Over this amount I stop and show you the candidate instead of pairing it, no matter how sure I am. Under it, the confidence threshold decides.',
     ifSkipped:
-      'I stop at $50,000, the same ceiling that governs automatic posting.',
+      'I stop at 50,000 MXN, the same ceiling that governs automatic posting.',
     priority: 41,
+    // MNE-001-325 part 2b: no US rule states this ceiling, and '0' already
+    // means no amount gate; the ask value (ASK_EVERY_MATCH) leaves every line
+    // for a person until the firm types its ceiling in USD (ADR-0006).
+    jurisdictions: {
+      US: {
+        defaultValue: 'preguntar',
+        defaultRationale:
+          'I have no official US figure for how much I may pair without a person, so I do not invent one: until ' +
+          'you type your ceiling in USD, a person confirms every match.',
+        ifSkipped: 'A person confirms every match until you type a ceiling in USD.',
+        options: [
+          { value: 'preguntar', label: 'Ask: a person confirms every match until you type a ceiling in USD' },
+          { value: '0', label: 'No amount gate: confidence alone decides' },
+        ],
+      },
+    },
   },
   {
     // F04 · El pago corto. `payment apply --mode residual` cierra un gasto

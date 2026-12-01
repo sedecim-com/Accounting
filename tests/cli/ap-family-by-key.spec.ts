@@ -68,6 +68,7 @@ vi.mock('../../src/services/accruals/prepaid-service.js', async (original) => ({
     convencionDefinida: true,
     umbral: '5000.0000',
     umbralDefinido: true,
+    thresholdCurrency: 'MXN',
   })),
   registrarPagoAnticipado: vi.fn(async () => ({
     anticipo: { ...POLICY },
@@ -414,7 +415,7 @@ describe('I8.8 · prepaid create speaks by key', () => {
 
   it('the criteria header says which key rules by default, in both languages', async () => {
     vi.mocked(criteriosDeAnticipo).mockResolvedValueOnce({
-      convencion: 'proporcional_dias', convencionDefinida: false, umbral: '5000.0000', umbralDefinido: false,
+      convencion: 'proporcional_dias', convencionDefinida: false, umbral: '5000.0000', umbralDefinido: false, thresholdCurrency: 'MXN',
     } as never);
     await run([...BASE, '--origin', 'manual', '--dry-run']);
     expect(err).toContain('convention proporcional_dias (default) · threshold 5000.00 MXN (default)\n');
@@ -422,7 +423,7 @@ describe('I8.8 · prepaid create speaks by key', () => {
     setLanguage('es');
     err = '';
     vi.mocked(criteriosDeAnticipo).mockResolvedValueOnce({
-      convencion: 'proporcional_dias', convencionDefinida: true, umbral: '5000.0000', umbralDefinido: false,
+      convencion: 'proporcional_dias', convencionDefinida: true, umbral: '5000.0000', umbralDefinido: false, thresholdCurrency: 'MXN',
     } as never);
     await run([...BASE, '--origin', 'manual', '--dry-run']);
     expect(err).toContain('convención proporcional_dias · umbral 5000.00 MXN (defecto)\n');
