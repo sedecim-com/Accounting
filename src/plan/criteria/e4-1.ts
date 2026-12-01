@@ -2298,7 +2298,7 @@ export const E4_1: Criterio[] = [
     mutantes: [
       {
         archivo: 'src/cli/pending-command.ts',
-        de: 'await resolvePolicy(panelScope(ctx), key',
+        de: 'await resolvePolicy(scope, key',
         a: 'await resolvePolicy({ tenantId: ctx.tenantId }, key',
         porque:
           "the preview shows the entity and the write lands on the tenant: the accountant is shown one company's evidence and the gate opens on all of them",
@@ -2308,6 +2308,18 @@ export const E4_1: Criterio[] = [
         de: 'return { tenantId: ctx.tenantId, entityId: ctx.entityId };',
         a: 'return { tenantId: ctx.tenantId } as { tenantId: string; entityId: string };',
         porque: 'every pending verb falls back to the tenant scope, which governs every entity',
+      },
+      {
+        archivo: 'src/cli/pending-command.ts',
+        de: 'if (given === undefined) return panelScope(ctx);',
+        a: 'if (given === undefined) return { tenantId: ctx.tenantId };',
+        porque: 'without --jurisdiction the writers fall back to the universal tenant row, which governs every entity (MNE-001-324)',
+      },
+      {
+        archivo: 'src/cli/pending-command.ts',
+        de: 'if (fiscal !== code) {',
+        a: 'if (false) {',
+        porque: 'a write for the tenant answer of the United States is previewed on a Mexican company (MNE-001-324)',
       },
       {
         archivo: 'src/ai/shadow-verdicts.ts',
@@ -2347,10 +2359,27 @@ export const E4_1: Criterio[] = [
       if (!/function panelScope\(ctx: AgentContext\): \{ tenantId: string; entityId: string \} \{\s*return \{ tenantId: ctx\.tenantId, entityId: ctx\.entityId \};/.test(c)) {
         return falla('panelScope lost the entity: every pending verb falls back to the tenant scope, which governs them all');
       }
+      // MNE-001-324: a writer may act on `scope`, which is `writeScope`: the
+      // same `panelScope` without --jurisdiction, and the tenant answer of
+      // that jurisdiction only for an entity of it.
+      const ws = c.slice(c.indexOf('function writeScope('), c.indexOf('\n}\n', c.indexOf('function writeScope(')));
+      if (!ws.startsWith('function writeScope(') || !ws.includes('if (given === undefined) return panelScope(ctx);')) {
+        return falla('writeScope no longer falls back to panelScope: without --jurisdiction a pending verb acts on the tenant row');
+      }
+      if (!/if \(fiscal !== code\) \{\s*throw usageError/.test(ws)) {
+        return falla('writeScope no longer refuses an entity of another jurisdiction: a write for one country is previewed on another');
+      }
+      const scopes = [...c.matchAll(/const scope = ([^;]+);/g)].map((m) => m[1]);
+      if (scopes.some((x) => x !== "writeScope(ctx, optOf<string>(opts, command, 'jurisdiction'))")) {
+        return falla('a pending verb builds its scope without writeScope: it can act without the entity it resolved');
+      }
       for (const verb of ['resolvePolicy', 'dismissPolicy', 'reopenPolicy', 'listPending', 'listPolicies']) {
         const calls = [...c.matchAll(new RegExp(`\\b${verb}\\(`, 'g'))];
         if (calls.length === 0) return falla(`pending no longer calls ${verb}`);
-        const loose = calls.find((m) => !c.startsWith('panelScope(ctx)', (m.index ?? 0) + m[0].length));
+        const at = (m: RegExpMatchArray) => (m.index ?? 0) + m[0].length;
+        const loose = calls.find(
+          (m) => !c.startsWith('panelScope(ctx)', at(m)) && !(scopes.length > 0 && /^scope[,)]/.test(c.slice(at(m))))
+        );
         if (loose) {
           const arg = c.slice((loose.index ?? 0) + loose[0].length).split(/[,\n]/)[0];
           return falla(`pending calls ${verb}(${arg}) instead of panelScope(ctx): that surface acts without the entity it resolved`);
