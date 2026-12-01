@@ -9,6 +9,7 @@ import {
 } from './cfdi-decisions.js';
 import { legalParameterAt, LegalParameterUnavailableError, notInForce } from '../jurisdiction/legal-parameters.js';
 import { toCalendarDate } from '../../utils/calendar-date.js';
+import { convertirImporte } from '../fx/conversion.js';
 import { reclassRoles } from '../accounting/iva-cash-basis.js';
 import { IEPS_DUE_ROLE, IEPS_UNCOLLECTED_ROLE } from '../accounting/ieps-cash-basis.js';
 import {
@@ -407,6 +408,17 @@ export async function classifyParsed(
         'policy fees_without_withholding=record_as_issued: the expense may not be deductible (LISR 27-V) ' +
         'and the close checklist lists it.'
     );
+  }
+
+  // ── MNE-001-1030: the cash limit of LISR 27-III is in MXN. A received cash CFDI in another
+  // currency is measured at the rate its door converts it at, when that rate is to MXN;
+  // with none, the cash question is asked rather than judged on a total in another currency.
+  if (foreign && opts.foreignRate && functional === 'MXN' && facts.direction === 'recibido' && facts.pagadoEnEfectivo) {
+    facts.totalInMxn = {
+      amount: convertirImporte(new Decimal(facts.total).toString(), opts.foreignRate.rate, 'MXN'),
+      rate: opts.foreignRate.rate,
+      basis: opts.foreignRate.basis,
+    };
   }
 
   // ── Decisions applicable given the facts + those from external context
