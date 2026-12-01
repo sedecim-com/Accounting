@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterEach, type Mock } from 'vite
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { createHash } from 'node:crypto';
 
 vi.mock('../../src/database/connection.js', () => ({
   query: vi.fn(),
@@ -308,5 +309,88 @@ describe('response language', () => {
       expect(stable.text).toContain('Always respond in English');
       expect(stable.text).toContain(MEXICAN_BOOKS_LINE);
     });
+  });
+});
+
+// ============================================================
+// MNE-001-993 · #131 (report 09, G07). An entity whose books are US GAAP
+// was told to ground every treatment in the NIF docs and cite «NIF D-1»,
+// while read_docs has no document of the ASC Codification. Until the corpus
+// exists (MNE-001-355 to 360, and 360 retires this notice) the stable block
+// says so for that entity, and the prompt of every other entity stays as it
+// was: the hashes below are of develop 839a928b, taken before the change.
+// ============================================================
+describe('books under US GAAP while no ASC corpus is loaded (MNE-001-993)', () => {
+  const saved = process.env.MNEMOSINE_LOCALE;
+  beforeEach(() => {
+    mockQuery.mockReset();
+    mockQuery.mockResolvedValueOnce({ rows: COA_ROWS }); // chart of accounts
+    mockQuery.mockResolvedValueOnce({ rows: [] });       // memory digest
+    process.env.MNEMOSINE_LOCALE = 'es-MX';
+  });
+  afterEach(() => {
+    if (saved === undefined) delete process.env.MNEMOSINE_LOCALE;
+    else process.env.MNEMOSINE_LOCALE = saved;
+  });
+
+  const NOTICE = 'NO US GAAP CORPUS IS LOADED';
+  const DELAWARE: AgentContext = {
+    ...CTX, entityName: 'Delaware Widgets Inc', country: 'US', currency: 'USD',
+    accountingStandard: 'us_gaap', taxId: '00-0000000',
+  };
+  /** The rules of the stable block: everything before the firm memory. */
+  const roleOf = (text: string) => text.slice(0, text.indexOf('Firm memory ('));
+  const sha256 = (text: string) => createHash('sha256').update(text).digest('hex');
+
+  it('a US GAAP entity is told no ASC corpus is loaded, in the cached block', async () => {
+    const [stable, volatile_] = await buildSystemBlocks(DELAWARE);
+    expect(stable.cache_control).toEqual({ type: 'ephemeral' });
+    expect(stable.text).toContain(NOTICE);
+    expect(stable.text).toMatch(/no document of the FASB Accounting Standards Codification \(ASC\)/);
+    expect(volatile_.text).not.toContain(NOTICE);
+    expect(stable.text).not.toContain('__NORMATIVE_GROUNDING__');
+  });
+
+  it('forbids a NIF as its ground, and asks for confidence below 0.8 and ask_user on any treatment', async () => {
+    const [stable] = await buildSystemBlocks(DELAWARE);
+    const role = roleOf(stable.text);
+    expect(role).toMatch(/Never cite a NIF as the ground for this entity/);
+    // The NIF grounding rule is gone for this entity, not merely contradicted.
+    expect(role).not.toContain('is grounded in the NIF docs');
+    expect(role).not.toContain('Cite the specific standard ("NIF D-1")');
+    expect(role).toMatch(/report confidence below 0\.8 on every accounting-treatment decision/);
+    expect(role).toMatch(/ask with ask_user before drafting/);
+  });
+
+  it('a declared us_gaap wins over the country, and a US entity without a standard is US GAAP', async () => {
+    const [blank] = await buildSystemBlocks({ ...DELAWARE, country: '' });
+    expect(blank.text).toContain(NOTICE);
+    mockQuery.mockResolvedValueOnce({ rows: COA_ROWS });
+    mockQuery.mockResolvedValueOnce({ rows: [] });
+    const [undeclared] = await buildSystemBlocks({ ...DELAWARE, accountingStandard: '' });
+    expect(undeclared.text).toContain(NOTICE);
+  });
+
+  // Hashes of the rules section (the chart, docs and skills indexes do not
+  // depend on the books), taken on develop 839a928b before this change.
+  const BEFORE = {
+    es: '64f1a63b0abe1c65f36ab4e0722a25afe0276850d664442f47462cb3bccf12fe',
+    en: '7caa465b8658753641210f7c26985dce8d1755e2ac5c1fd6850efc3b0532b738',
+  };
+
+  it.each([
+    { name: 'Acme MX (MX, mx_nif), Spanish', country: 'MX', accountingStandard: 'mx_nif', locale: 'es-MX', hash: BEFORE.es },
+    { name: 'Acme MX (MX, mx_nif), English', country: 'MX', accountingStandard: 'mx_nif', locale: 'en-US', hash: BEFORE.en },
+    { name: 'a US entity keeping NIF books', country: 'US', accountingStandard: 'mx_nif', locale: 'es-MX', hash: BEFORE.es },
+    { name: 'a Mexican entity reporting IFRS', country: 'MX', accountingStandard: 'ifrs', locale: 'es-MX', hash: BEFORE.es },
+  ])('$name: the prompt is byte for byte the one before', async ({ country, accountingStandard, locale, hash }) => {
+    process.env.MNEMOSINE_LOCALE = locale;
+    const [stable, volatile_] = await buildSystemBlocks({ ...CTX, country, accountingStandard });
+    expect(stable.text).not.toContain(NOTICE);
+    expect(sha256(roleOf(stable.text))).toBe(hash);
+    expect(volatile_.text).toBe(
+      `Active entity: Acme MX (AME010101AAA) — country ${country}, functional currency MXN, ` +
+        `accounting standard ${accountingStandard}.\nToday's date: 2026-10-31.`
+    );
   });
 });

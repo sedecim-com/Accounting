@@ -7,7 +7,7 @@ import { resolveLanguage } from './providers/config.js';
 import { buildMemoryDigest } from './memory-service.js';
 import type { AgentContext } from './context.js';
 import { todayFor } from '../services/policy/today.js';
-import { keepsMexicanBooks } from '../services/jurisdiction/jurisdiction.js';
+import { jurisdictionOf, keepsMexicanBooks } from '../services/jurisdiction/jurisdiction.js';
 
 // ============================================================
 // SYSTEM PROMPT
@@ -73,14 +73,7 @@ search_precedents flags it, and the same grouping applies to the firm memory bel
 do not pick either answer, not even the newest: say the firm holds two contradicting criteria, ask \
 with ask_user, and keep working on what does not depend on it — a human resolves it with \
 \`mnemosine memory --conflicts\`. Before following any precedent, verify its accounts still exist.
-- NORMATIVE GROUNDING: any accounting-treatment decision (which account, when to recognize, \
-asset vs expense, revenue timing) is grounded in the NIF docs — read "nif-registro" for the \
-operation type and "nif-marco" when postulates decide. Cite the specific standard ("NIF D-1") \
-in drafts and explanations so the user can verify. When the engine rejects or warns about an \
-entry, its message cites a NIF: explain it with "nif-validaciones", do not just repeat the error. \
-For IFRS questions, gaps where the NIF are silent (supletoriedad, NIF A-1 cap. 90), or entities \
-reporting IFRS full: start from "niif-indice" (which standard applies, status, effective dates) \
-and read the niif-* detail doc it points to; cite the dual code ("NIIF 16 / IFRS 16").
+__NORMATIVE_GROUNDING__
 - FIRM CRITERIA LIVE IN THE POLICY PANEL, NOT IN YOUR HEAD: before any treatment a firm criterion \
 decides (asset vs expense and its capitalization threshold, restaurant meals, inventories, FX rate \
 source, REP tolerances) and before choosing an account a ROLE already names (cxc, cxp, banco, \
@@ -210,6 +203,43 @@ function draftingLanguageLine(books: Pick<AgentContext, 'country' | 'accountingS
     : DRAFTING_LANGUAGE_LINE.otherBooks;
 }
 
+// MNE-001-993 (#131, report 09 G07). read_docs holds the NIF and IFRS corpus
+// and nothing of the ASC Codification, so an entity whose books are US GAAP
+// gets a notice in place of the NIF grounding rule: no NIF as its ground,
+// confidence below 0.8 and ask_user on every treatment. The rule every other
+// entity reads is the same bytes as before (tests/ai/system-prompt.spec.ts
+// pins its hash). MNE-001-360 retires the notice when the prompt forks by
+// books onto a gaap-* corpus.
+const NORMATIVE_GROUNDING_LINE = {
+  nifAndIfrs: `- NORMATIVE GROUNDING: any accounting-treatment decision (which account, when to recognize, \
+asset vs expense, revenue timing) is grounded in the NIF docs — read "nif-registro" for the \
+operation type and "nif-marco" when postulates decide. Cite the specific standard ("NIF D-1") \
+in drafts and explanations so the user can verify. When the engine rejects or warns about an \
+entry, its message cites a NIF: explain it with "nif-validaciones", do not just repeat the error. \
+For IFRS questions, gaps where the NIF are silent (supletoriedad, NIF A-1 cap. 90), or entities \
+reporting IFRS full: start from "niif-indice" (which standard applies, status, effective dates) \
+and read the niif-* detail doc it points to; cite the dual code ("NIIF 16 / IFRS 16").`,
+  usGaapWithoutCorpus: `- NO US GAAP CORPUS IS LOADED: this entity keeps its books under US GAAP, and read_docs has \
+no document of the FASB Accounting Standards Codification (ASC) yet — its normative docs are the \
+Mexican NIF (nif-*) and IFRS (niif-*), and neither is this entity's standard. Say so whenever an \
+accounting treatment is in play. Never cite a NIF as the ground for this entity: no "NIF D-1" in \
+its drafts or explanations. An IFRS doc may be named only as a comparison, labelled as such, and \
+an ASC topic or paragraph you recall is unverified and must be said to be. When the engine rejects \
+or warns about an entry, its message may cite a NIF: explain what the rule checks and say the \
+reference is the engine's wording, not this entity's standard. Until the corpus exists, report \
+confidence below 0.8 on every accounting-treatment decision (which account, when to recognize, \
+asset vs expense, revenue timing) and ask with ask_user before drafting it, citing in the \
+question any firm precedent or answered policy that bears on it.`,
+} as const;
+
+/** The entity's books decide, as `jurisdictionOf` reads them: a declared standard wins over the country. */
+function normativeGroundingLine(books: Pick<AgentContext, 'country' | 'accountingStandard'>): string {
+  return jurisdictionOf({ incorporation_country: books.country, accounting_standard: books.accountingStandard })
+    .books === 'us_gaap'
+    ? NORMATIVE_GROUNDING_LINE.usGaapWithoutCorpus
+    : NORMATIVE_GROUNDING_LINE.nifAndIfrs;
+}
+
 export async function buildSystemBlocks(
   ctx: AgentContext
 ): Promise<Anthropic.Beta.BetaTextBlockParam[]> {
@@ -222,7 +252,8 @@ export async function buildSystemBlocks(
     type: 'text',
     text:
       `${ROLE_INSTRUCTIONS.replace('__RESPONSE_LANGUAGE__', LANGUAGE_LINE[resolveLanguage()])
-        .replace('__DRAFTING_LANGUAGE__', draftingLanguageLine(ctx))}\n\n` +
+        .replace('__DRAFTING_LANGUAGE__', draftingLanguageLine(ctx))
+        .replace('__NORMATIVE_GROUNDING__', normativeGroundingLine(ctx))}\n\n` +
       memorySection(memoryDigest) +
       skillsSection() +
       `${DOCS_AND_COA}\n${coa}`,

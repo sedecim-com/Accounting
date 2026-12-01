@@ -719,8 +719,15 @@ export const ES: Record<keyof typeof EN, string> = {
     'curp {La CURP «{value}» no es una CURP de 18 caracteres} ' +
     'nss {El número de seguridad social «{value}» no son 11 dígitos} ' +
     'riesgo_puesto {La clase de riesgo de trabajo «{value}» no es de 1 a 5 ni 99} ' +
+    'sbc {El salario diario integrado «{value}» no es un importe mayor que cero con hasta cuatro decimales (sin separador de miles ni signo de moneda)} ' +
     'other {El estado de trabajo «{value}» no es la clave de un estado de México en el catálogo del SAT (JAL, CMX…)}}. No se escribió nada.',
   // ---- end of MNE-001-928 ----
+  // ---- MNE-001-1029 · the payroll CFDI states SalarioDiarioIntegrado; see en.ts ----
+  'payroll.cfdi.party.employee_sbc':
+    'el salario diario integrado del empleado {employee} (SalarioDiarioIntegrado, el SBC con el que se calculan las cuotas del IMSS, ' +
+    'que acompaña al registro patronal de un contrato 01 a 08){state, select, invalid {, registrado como «{value}»} other {}}, ' +
+    'que se fija con `mnemosine employee edit {employee} --sbc <importe>`',
+  // ---- end of MNE-001-1029 ----
   // ---- MNE-001-927 · the work-risk premium of the employer registration; see en.ts ----
   'error.VALIDATION_ERROR.payroll.risk_premium_missing':
     'La corrida {run} no se calculó: no está registrada la prima de riesgo de trabajo del registro patronal {registration} ' +
@@ -950,14 +957,16 @@ export const ES: Record<keyof typeof EN, string> = {
     'Da de baja un activo, desechado, donado, perdido o vendido: deja en mnemosine review un borrador que cancela su costo y su depreciación acumulada y registra el resultado, pérdida sin importe, utilidad o pérdida en una venta',
   'help.asset.dispose.option.date': 'el día en que el activo salió (AAAA-MM-DD): no después de hoy, no antes de su adquisición; el borrador lleva esa fecha',
   'help.asset.dispose.footer':
-    'No se contabiliza nada: el borrador espera en mnemosine review, y cuando una persona lo aprueba el activo queda dado de baja y la corrida mensual deja de tomarlo. Qué meses se deprecian antes lo decide la clave del panel asset_disposal_month_depreciation. `asset retire` sólo saca un activo de uso y lo deja en los libros; un activo retirado se puede dar de baja aquí; una baja aprobada se deshace con `asset restore`, también una venta. Una venta carga su importe, sin IVA, a la cuenta indicada, y lleva lo que excede o le falta al valor en libros a utilidad (utilidad_venta_activo) o a pérdida (perdida_baja_activo). El IVA de la venta, su CFDI y su ganancia fiscal no van en esta póliza: regístralos aparte.\n' +
+    'No se contabiliza nada: el borrador espera en mnemosine review, y cuando una persona lo aprueba el activo queda dado de baja y la corrida mensual deja de tomarlo. Qué meses se deprecian antes lo decide la clave del panel asset_disposal_month_depreciation. `asset retire` sólo saca un activo de uso y lo deja en los libros; un activo retirado se puede dar de baja aquí; una baja aprobada se deshace con `asset restore`, también una venta. Una venta carga su importe, sin IVA, a la cuenta indicada, y lleva lo que excede o le falta al valor en libros a utilidad (utilidad_venta_activo) o a pérdida (perdida_baja_activo). Con --cfdi-uuid el precio y el IVA salen del CFDI que la entidad emitió por la venta: el borrador carga el total recibido, abona el IVA a iva_trasladado y toma el CFDI, así que cfdi post no lo registrará como una segunda venta. Con --proceeds el IVA no va en la póliza. La ganancia fiscal no va en ninguna.\n' +
     '\nEjemplos:\n' +
     '  Una camioneta perdida en un accidente; ve primero el borrador, sin escribir nada:\n' +
     '    mnemosine asset dispose AF-2026-00007 --date 2026-07-20 --reason "Pérdida total en un accidente; sin seguro" --dry-run\n' +
     '  Luego déjalo para revisión:\n' +
     '    mnemosine asset dispose AF-2026-00007 --date 2026-07-20 --reason "Pérdida total en un accidente; sin seguro"\n' +
     '  Una camioneta vendida en 400,000.00 antes de IVA, pagada a la cuenta de banco 1111:\n' +
-    '    mnemosine asset dispose AF-2026-00007 --date 2026-07-20 --proceeds 400000.00 --proceeds-account 1111 --reason "Vendida a una agencia"',
+    '    mnemosine asset dispose AF-2026-00007 --date 2026-07-20 --proceeds 400000.00 --proceeds-account 1111 --reason "Vendida a una agencia"\n' +
+    '  La misma venta con el CFDI que la entidad emitió por ella, que trae su IVA:\n' +
+    '    mnemosine asset dispose AF-2026-00007 --date 2026-07-20 --cfdi-uuid <uuid> --proceeds-account 1111 --reason "Vendida a una agencia"',
   'policy.asset_disposal_month_depreciation.question': 'Un activo se da de baja a mitad de un mes: ¿se deprecia antes ese mes?',
   'policy.asset_disposal_month_depreciation.impact':
     'Rige `asset dispose`; asset-dispose.ts la lee una vez por baja. El borrador cancela el costo y la depreciación acumulada de los renglones vivos, y lleva el resto, menos lo recibido en una venta, a pérdida o a utilidad. Con "through_previous_month" el activo se deprecia hasta el mes anterior a la baja: un mes ya contabilizado en el mes de la baja o después se rechaza nombrando su póliza. Con "through_disposal_month" el mes de la baja se contabiliza primero (depreciation post), y la pérdida baja un mes de depreciación.',
@@ -1020,6 +1029,28 @@ export const ES: Record<keyof typeof EN, string> = {
   'help.asset.dispose.option.proceeds_account':
     'el código de la cuenta a la que se carga el importe: el banco donde se cobró, o una cuenta por cobrar distinta de la de control de clientes',
   // ---- end of MNE-001-879, part 3 ----
+  // ---- MNE-001-1028, part 1 · asset dispose --cfdi-uuid: the sale of an asset takes its price and VAT from its CFDI, once; see en.ts ----
+  'error.VALIDATION_ERROR.asset.dispose_cfdi_with_proceeds':
+    'La venta de {asset} toma su precio del CFDI {cfdi}: da --cfdi-uuid o --proceeds, no los dos. No se escribió nada.',
+  'error.VALIDATION_ERROR.asset.dispose_cfdi_not_issued':
+    'El CFDI {cfdi} no es una factura de venta (Ingreso) emitida por esta entidad, así que no puede ser la venta de {asset}. No se escribió nada.',
+  'error.VALIDATION_ERROR.asset.dispose_cfdi_not_open':
+    'El CFDI {cfdi} no puede ser la venta de {asset}: {draft, select, none {su pre-registro está en {status}, ya contabilizado como factura de cliente o como la venta de un activo} other {el borrador {draft} ya lo toma; apruébalo o recházalo con: mnemosine review}}. No se escribió nada.',
+  'error.VALIDATION_ERROR.asset.dispose_cfdi_unsupported':
+    'El CFDI {cfdi} todavía no puede ser la venta de {asset}: {reason, select, ppd {es {detail}, y su IVA se causa sólo al cobrarse (LIVA art. 1o.-B); una baja no tiene factura cuyo cobro lo libere} currency {está en {detail}, no en la moneda de los libros, y aquí una venta no se convierte} other {su total, {detail}, no es su precio más su IVA: trae retenciones, IEPS o impuestos locales, que esta póliza no registra}}. No se escribió nada.',
+  'error.VALIDATION_ERROR.asset.dispose_no_vat_account':
+    'Ninguna cuenta tiene el rol {role}, a donde iría el IVA de la venta de {asset}. Siémbralo con mnemosine account role seed. No se escribió nada.',
+  'error.VALIDATION_ERROR.asset.dispose_vat_changed':
+    'Los renglones aprobados de la venta de {asset} no abonan el IVA de su CFDI, {vat}, a {account}: una corrección puede mover la utilidad o la pérdida, no el IVA que trasladó el CFDI. Apruébala como se propuso, o recházala y vuelve a correr asset dispose. No se contabilizó nada.',
+  'assets.asset.dispose.sold_cfdi':
+    'La venta de {asset} con el CFDI {cfdi} espera en mnemosine review (borrador {draft}): cancela {cost} de costo y {accumulated} de depreciación acumulada, depreciado hasta el {through}, carga los {total} recibidos a {account}, abona sus {vat} de IVA a {vat_account}, {kind, select, gain {y lleva {result} a utilidad} loss {y lleva {result} a pérdida} other {sin utilidad ni pérdida}} sobre el precio de {proceeds}. El CFDI queda ligado al borrador, así que cfdi post no lo registrará como una segunda venta. No se contabiliza nada, y el activo se sigue depreciando, hasta que una persona la apruebe.',
+  'assets.asset.restore.cfdi':
+    'Su CFDI {cfdi} vuelve a estar abierto: lígalo a la siguiente baja con asset dispose --cfdi-uuid.',
+  'help.asset.dispose.option.cfdi_uuid':
+    'una venta con su CFDI: el UUID de la factura de venta que emitió esta entidad, de la que el borrador toma el precio y el IVA; va con --proceeds-account, en lugar de --proceeds',
+  'review.draft.asset_sale_cfdi':
+    'Aprobar no crea factura al cliente: el CFDI emitido {uuid} es la venta de un activo, y se cierra como esta venta · cliente {customer} ({rfc}) · método {method} · total {total}',
+  // ---- end of MNE-001-1028, part 1 ----
   // ---- MNE-001-417 · la puerta a mano de un CFDI emitido; see en.ts ----
   'error.ISSUED_CFDI_NOT_SUPPORTED':
     'El CFDI {uuid} no se contabiliza en CxC{reason, select, applies_advance {} other { a mano}}: {reason, select, received {la entidad lo recibió; contabilízalo con: mnemosine bill inbox run {detail}} document_type {es un {detail}, no una factura de venta} currency {está en {detail}, y este camino no convierte monedas} advance {es un anticipo de cliente, un pasivo y no una venta} applies_advance {aplica un anticipo (TipoRelacion 07)} other {su caso es {detail}, no una venta PUE o PPD}}. No se posteó nada.',
@@ -1522,6 +1553,18 @@ export const ES: Record<keyof typeof EN, string> = {
     '5,000 MXN',
   'policy.prepaid_threshold_mxn.option.20000':
     '20,000 MXN',
+  // ---- MNE-001-325 part 2b: the texts a United States entity reads for this key ----
+  'policy.prepaid_threshold_mxn.us.rationale':
+    'La materialidad es criterio del despacho y no tengo una cifra oficial de EE. UU. para esta línea, así que no invento una: hasta que escribas la tuya en USD, te ofrezco diferir cada gasto de varios periodos y tú decides.',
+  'policy.prepaid_threshold_mxn.us.impact':
+    'Por debajo del umbral el importe completo va al mes en que se pagó; por encima, se crea un calendario y el gasto se reparte. `prepaid create` lee tu respuesta y se detiene por debajo de ella salvo que pases --force con un motivo. En la ingesta, el clasificador de CFDI ofrece el diferimiento en importes iguales o mayores, convirtiendo una línea en USD a la moneda del CFDI con el tipo de cambio de su día (en todo importe mientras no contestes).',
+  'policy.prepaid_threshold_mxn.us.what':
+    'Ofrezco diferir los gastos de varios periodos iguales o mayores a tu umbral (todos, mientras no contestes) y llevo a gasto el resto conforme llegan.',
+  'policy.prepaid_threshold_mxn.us.if_skipped':
+    'Ofrezco el diferimiento en cada gasto de varios periodos, sea cual sea su importe.',
+  'policy.prepaid_threshold_mxn.us.option.0':
+    'Aún sin umbral: ofrecer el diferimiento en cada gasto de varios periodos (escribe tu propia línea en USD)',
+  // ---- end of MNE-001-325 part 2b ----
 
   'policy.benefit_accrual_wage_base.question':
     '¿Qué salario diario usa como base la provisión mensual de prestaciones?',
@@ -2410,13 +2453,21 @@ export const ES: Record<keyof typeof EN, string> = {
   'policy.ingest_auto_post_max_amount.what':
     'Es un tope duro: por encima de ese importe una factura siempre va a revisión, sin importar qué tan segura sea la clasificación.',
   'policy.ingest_auto_post_max_amount.if_skipped':
-    'El tope se queda en $10,000.',
+    'El tope se queda en 10,000 MXN.',
   'policy.ingest_auto_post_max_amount.option.5000':
-    '$5,000 — sólo gastos menores',
+    '5,000 MXN — sólo gastos menores',
   'policy.ingest_auto_post_max_amount.option.10000':
-    '$10,000',
+    '10,000 MXN',
   'policy.ingest_auto_post_max_amount.option.50000':
-    '$50,000',
+    '50,000 MXN',
+  // ---- MNE-001-325 part 2b: the texts a United States entity reads for this key ----
+  'policy.ingest_auto_post_max_amount.us.rationale':
+    'No tengo una cifra oficial de EE. UU. de cuánto puede contabilizarse sin una persona, así que no invento una: hasta que escribas tu tope en USD, cada factura pasa a revisión, que es la opción conservadora.',
+  'policy.ingest_auto_post_max_amount.us.if_skipped':
+    'El tope se queda en 0 USD: cada factura pasa a revisión.',
+  'policy.ingest_auto_post_max_amount.us.option.0':
+    '0 USD — cada factura pasa a revisión hasta que escribas tu tope en USD',
+  // ---- end of MNE-001-325 part 2b ----
 
   'policy.rep_missing_received.question':
     'Al cierre, un pago a proveedor de una factura PPD todavía no tiene REP, aunque su IVA ya se acreditó. ¿Bloquear el cierre, sólo avisar o no vigilarlo al cierre?',
@@ -2558,13 +2609,23 @@ export const ES: Record<keyof typeof EN, string> = {
   'policy.match_max_auto_amount.what':
     'Por encima de este importe me detengo y te muestro el candidato en vez de emparejarlo, sin importar qué tan seguro esté. Por debajo, decide el umbral de confianza.',
   'policy.match_max_auto_amount.if_skipped':
-    'Me detengo en $50,000, el mismo techo que gobierna la contabilización automática.',
+    'Me detengo en 50,000 MXN, el mismo techo que gobierna la contabilización automática.',
   'policy.match_max_auto_amount.option.10000':
-    '$10,000 — una persona ve cada movimiento importante',
+    '10,000 MXN — una persona ve cada movimiento importante',
   'policy.match_max_auto_amount.option.50000':
-    '$50,000 — el mismo techo que usa el piso de contabilización automática',
+    '50,000 MXN — el mismo techo que usa el piso de contabilización automática',
   'policy.match_max_auto_amount.option.0':
     'Sin compuerta de importe: decide sólo la confianza',
+  // ---- MNE-001-325 part 2b: the texts a United States entity reads for this key ----
+  'policy.match_max_auto_amount.us.rationale':
+    'No tengo una cifra oficial de EE. UU. de cuánto puedo conciliar sin una persona, así que no invento una: hasta que escribas tu techo en USD, una persona confirma cada cotejo.',
+  'policy.match_max_auto_amount.us.if_skipped':
+    'Una persona confirma cada cotejo hasta que escribas un techo en USD.',
+  'policy.match_max_auto_amount.us.option.preguntar':
+    'Preguntar: una persona confirma cada cotejo hasta que escribas un techo en USD',
+  'policy.match_max_auto_amount.us.option.0':
+    'Sin compuerta de importe: decide sólo la confianza',
+  // ---- end of MNE-001-325 part 2b ----
 
   'policy.short_payment_residual.question':
     'Cuando una cuenta por pagar se cierra pagando menos de lo que se debía, ¿a dónde va el faltante?',
@@ -7569,7 +7630,8 @@ export const ES: Record<keyof typeof EN, string> = {
     'Registra el devengo mensual de prestaciones -- aguinaldo, vacaciones y prima vacacional, un asiento de ajuste, irreversible',
   'help.payroll.accrue.option.period': 'periodo a devengar: 2026-03, o cualquier parte inequívoca de su nombre',
   // ---- MNE-001-278 · the writers of the payroll CFDI's party data; see en.ts ----
-  'help.employee.edit.description': 'Corrige lo que el CFDI de nómina declara de un empleado: código postal fiscal, clase de riesgo, estado, RFC, CURP, NSS',
+  'help.employee.edit.description':
+    'Corrige lo que el CFDI de nómina declara de un empleado: código postal fiscal, clase de riesgo, estado, salario diario integrado, RFC, CURP, NSS',
   'help.employee.edit.argument.employee': 'número de empleado o id',
   'help.employee.edit.option.postal_code': 'código postal del domicilio fiscal, el de la constancia de situación fiscal (5 dígitos)',
   'help.employee.edit.option.reason': 'justificación que queda en el rastro de auditoría',
@@ -7589,8 +7651,12 @@ export const ES: Record<keyof typeof EN, string> = {
   'help.employee.edit.option.risk_class': 'clase de riesgo de trabajo, de 1 a 5 (99 si no aplica)',
   'help.employee.edit.option.work_state': 'clave del SAT del estado donde trabaja el empleado: JAL, CMX, NLE…',
   'payroll.employee.edit.nothing_to_set':
-    'Nada que fijar: pasa --postal-code, --risk-class, --work-state o --file (RFC, CURP, NSS).',
+    'Nada que fijar: pasa --postal-code, --risk-class, --work-state, --sbc o --file (RFC, CURP, NSS).',
   // ---- end of MNE-001-928 ----
+  // ---- MNE-001-1029 · employee edit --sbc; see en.ts ----
+  'help.employee.edit.option.sbc':
+    'salario diario integrado (SBC), como 524.66: la base de las cuotas del IMSS y el SalarioDiarioIntegrado del CFDI de nómina',
+  // ---- end of MNE-001-1029 ----
   // ---- MNE-001-927 · entity risk-premium add | list; see en.ts ----
   'help.entity.risk_premium.description': 'La prima de riesgo de trabajo del registro patronal del IMSS de la entidad, con su vigencia',
   'help.entity.risk_premium.argument.id_or_name': 'id de la entidad, RFC o un fragmento del nombre',

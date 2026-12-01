@@ -89,8 +89,8 @@ describe('the key is an amount in the legal currency of the jurisdiction', () =>
     expect(jurisdictionOf({}).legalCurrency).toBe('MXN');
   });
 
-  it('only the capitalization threshold is denominated in this part', () => {
-    expect(POLICY_CATALOG.filter((s) => s.denomination).map((s) => s.key)).toEqual([KEY]);
+  it('the capitalization threshold is denominated (the other three since part 2b: policy-amount-keys-by-jurisdiction)', () => {
+    expect(POLICY_CATALOG.filter((s) => s.denomination).map((s) => s.key)).toContain(KEY);
   });
 
   it('the United States default is 2500, the de minimis line without an applicable financial statement', () => {

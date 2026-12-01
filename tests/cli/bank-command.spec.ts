@@ -1765,7 +1765,8 @@ const lectorCotejo =
     }
     if (/SELECT entity_id FROM bank_accounts/.test(text)) return filas([{ entity_id: 'E1' }]);
     if (/SELECT bt\.\*, ba\.entity_id/.test(text)) return filas([bancoTx]);
-    if (/SELECT bt\.\*\s+FROM bank_transactions/.test(text)) return filas([bancoTx]);
+    // MNE-001-325 part 2b: the listing also reads the account's currency.
+    if (/SELECT bt\.\*(, ba\.currency_code AS account_currency)?\s+FROM bank_transactions/.test(text)) return filas([bancoTx]);
     if (/FOR UPDATE OF bt/.test(text)) return filas([bancoTx]);
     if (/FROM invoices/.test(text) || /FROM bills/.test(text)) return filas([]);
     if (/'journal_entry_line' as type/.test(text)) {

@@ -297,8 +297,18 @@ describe('employee edit', () => {
   it('with nothing to set it refuses by key before touching the database', async () => {
     await run(['employee', 'edit', 'E-0042']);
     expect((errors[0] as CliError).exitCode).toBe(ExitCode.USAGE);
-    expect((errors[0] as CliError).message).toMatch(/^Nothing to set: pass --postal-code, --risk-class, --work-state or --file/);
+    expect((errors[0] as CliError).message).toMatch(/^Nothing to set: pass --postal-code, --risk-class, --work-state, --sbc or --file/);
     expect(setEmployeeFiscalData).not.toHaveBeenCalled();
+  });
+
+  // MNE-001-1029: the integrated daily wage the payroll CFDI states and the IMSS quotas are computed on.
+  it('--sbc hands the integrated daily wage to the writer as typed', async () => {
+    setEmployeeFiscalData.mockResolvedValue({ id: RECORD.id, employee_number: 'E-0042', values: { sbc: '524.6575' } });
+    await run(['employee', 'edit', 'E-0042', '--sbc', '524.6575', '--json']);
+    expect(errors).toEqual([]);
+    expect(setEmployeeFiscalData).toHaveBeenCalledWith('E-0042', { sbc: '524.6575' }, SCOPE, { userId: 'U1', reason: undefined });
+    expect(rowsOf()).toEqual([{ number: 'E-0042', sbc: '524.6575', id: RECORD.id }]);
+    expect(leaf('edit').helpInformation()).toContain('--sbc <amount>');
   });
 
   it('takes RFC, CURP and NSS from --file and the class and the state from flags, and prints what the writer masked', async () => {

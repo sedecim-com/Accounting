@@ -892,8 +892,17 @@ export const EN = {
     'curp {The CURP "{value}" is not a CURP of 18 characters} ' +
     'nss {The social security number "{value}" is not 11 digits} ' +
     'riesgo_puesto {The work risk class "{value}" is not 1 to 5 or 99} ' +
+    'sbc {The integrated daily wage "{value}" is not an amount above zero with up to four decimals (no thousands separator or currency sign)} ' +
     'other {The work state "{value}" is not a key of a Mexican state in the SAT\'s catalogue (JAL, CMX…)}}. Nothing was written.',
   // ---- end of MNE-001-928 ----
+  // ---- MNE-001-1029 · the payroll CFDI states SalarioDiarioIntegrado (issue #92) ----
+  // An item of `error.VALIDATION_ERROR.payroll.cfdi_parties_missing`, as MNE-001-928's: `state` is `missing` or
+  // `invalid`, and `value` is what is recorded. The command, the flag and the XML attribute are literals.
+  'payroll.cfdi.party.employee_sbc':
+    'the integrated daily wage of employee {employee} (SalarioDiarioIntegrado, the SBC the IMSS quotas are computed on, ' +
+    'which goes with the employer registration of a contract 01 to 08){state, select, invalid {, recorded as "{value}"} other {}}, ' +
+    'set with `mnemosine employee edit {employee} --sbc <amount>`',
+  // ---- end of MNE-001-1029 ----
   // ---- MNE-001-927 · the work-risk premium of the employer registration (issue #1076) ----
   // The pay run's refusals when a contribution day has no premium of the registration, and the refusals of
   // `entity risk-premium add`. `entity` is the entity's tax id, which the entity commands take; commands,
@@ -1160,14 +1169,16 @@ export const EN = {
     'Take an asset off the books, scrapped, donated, lost or sold: leaves a draft in mnemosine review that cancels its cost and accumulated depreciation and books the result, a loss with no proceeds, a gain or a loss on a sale',
   'help.asset.dispose.option.date': 'the day the asset left (YYYY-MM-DD): not after today, not before it was acquired; the draft is dated that day',
   'help.asset.dispose.footer':
-    'Nothing is posted: the draft waits in mnemosine review, and when a person approves it the asset is disposed of and the monthly run stops taking it. Which months are depreciated first is the panel key asset_disposal_month_depreciation. `asset retire` only takes an asset out of use and keeps it on the books; a retired asset can still be disposed of here; an approved disposal is undone with `asset restore`, a sale included. A sale charges its proceeds, without VAT, to the account given, and books what they exceed or fall short of the book value as a gain (utilidad_venta_activo) or a loss (perdida_baja_activo). The VAT of the sale, its CFDI and its fiscal gain are not in this entry: record them on their own.\n' +
+    'Nothing is posted: the draft waits in mnemosine review, and when a person approves it the asset is disposed of and the monthly run stops taking it. Which months are depreciated first is the panel key asset_disposal_month_depreciation. `asset retire` only takes an asset out of use and keeps it on the books; a retired asset can still be disposed of here; an approved disposal is undone with `asset restore`, a sale included. A sale charges its proceeds, without VAT, to the account given, and books what they exceed or fall short of the book value as a gain (utilidad_venta_activo) or a loss (perdida_baja_activo). With --cfdi-uuid the price and the VAT come from the CFDI the entity issued for the sale: the draft charges the total received, credits the VAT to iva_trasladado and takes the CFDI, so cfdi post will not book it as a second sale. With --proceeds the VAT is not in the entry. The fiscal gain is in neither.\n' +
     '\nExamples:\n' +
     '  A van written off after an accident; see the draft first, writing nothing:\n' +
     '    mnemosine asset dispose AF-2026-00007 --date 2026-07-20 --reason "Total loss in an accident; no insurance" --dry-run\n' +
     '  Then leave it for review:\n' +
     '    mnemosine asset dispose AF-2026-00007 --date 2026-07-20 --reason "Total loss in an accident; no insurance"\n' +
     '  A van sold for 400,000.00 before VAT, paid into the bank account 1111:\n' +
-    '    mnemosine asset dispose AF-2026-00007 --date 2026-07-20 --proceeds 400000.00 --proceeds-account 1111 --reason "Sold to a dealer"',
+    '    mnemosine asset dispose AF-2026-00007 --date 2026-07-20 --proceeds 400000.00 --proceeds-account 1111 --reason "Sold to a dealer"\n' +
+    '  The same sale with the CFDI the entity issued for it, which brings its VAT:\n' +
+    '    mnemosine asset dispose AF-2026-00007 --date 2026-07-20 --cfdi-uuid <uuid> --proceeds-account 1111 --reason "Sold to a dealer"',
   'policy.asset_disposal_month_depreciation.question': 'An asset is disposed of during a month: is that month depreciated first?',
   'policy.asset_disposal_month_depreciation.impact':
     'Governs `asset dispose`; asset-dispose.ts reads it once for each disposal. The draft cancels the cost and the accumulated depreciation of the live rows, and books the rest, less any proceeds of a sale, as a loss or a gain. With "through_previous_month" the asset is depreciated through the month before the disposal: a month already posted on or after the disposal month is refused, naming its entry. With "through_disposal_month" the month of the disposal must be posted first (depreciation post), and the loss is one month of depreciation lower.',
@@ -1233,6 +1244,32 @@ export const EN = {
   'help.asset.dispose.option.proceeds_account':
     'the account code the proceeds are charged to: the bank they were paid into, or a receivable other than the receivables control',
   // ---- end of MNE-001-879, part 3 ----
+  // ---- MNE-001-1028, part 1 · asset dispose --cfdi-uuid: the sale of an asset takes its price and VAT from its CFDI, once (issue #1069) ----
+  'error.VALIDATION_ERROR.asset.dispose_cfdi_with_proceeds':
+    'The sale of {asset} takes its price from CFDI {cfdi}: give --cfdi-uuid or --proceeds, not both. Nothing was written.',
+  'error.VALIDATION_ERROR.asset.dispose_cfdi_not_issued':
+    'CFDI {cfdi} is not a sale invoice (Ingreso) issued by this entity, so it cannot be the sale of {asset}. Nothing was written.',
+  /** `draft` is the pending draft that already takes the CFDI, or none. */
+  'error.VALIDATION_ERROR.asset.dispose_cfdi_not_open':
+    'CFDI {cfdi} cannot be the sale of {asset}: {draft, select, none {its pre-registration is {status}, already posted as a customer invoice or as the sale of an asset} other {draft {draft} already takes it; approve or reject it with: mnemosine review}}. Nothing was written.',
+  /** `reason` is ppd, currency or taxes; `detail` is the MetodoPago, the currency of the CFDI or its total. */
+  'error.VALIDATION_ERROR.asset.dispose_cfdi_unsupported':
+    'CFDI {cfdi} cannot be the sale of {asset} yet: {reason, select, ppd {it is {detail}, and its VAT is owed only when it is collected (LIVA art. 1o.-B); a disposal has no invoice whose collection would release it} currency {it is in {detail}, not in the currency of the books, and a sale is not converted here} other {its total, {detail}, is not its price plus its VAT: it carries withholdings, IEPS or local taxes, which this entry does not book}}. Nothing was written.',
+  'error.VALIDATION_ERROR.asset.dispose_no_vat_account':
+    'No account is mapped to the role {role}, where the VAT of the sale of {asset} would go. Seed it with mnemosine account role seed. Nothing was written.',
+  'error.VALIDATION_ERROR.asset.dispose_vat_changed':
+    'The approved lines of the sale of {asset} do not credit the VAT of its CFDI, {vat}, to {account}: a correction may move the gain or the loss, not the VAT the CFDI transferred. Approve it as proposed, or reject it and run asset dispose again. Nothing was posted.',
+  /** As assets.asset.dispose.sold, with its CFDI: `total` is what was received, VAT included; `proceeds` the price. */
+  'assets.asset.dispose.sold_cfdi':
+    'The sale of {asset} with CFDI {cfdi} waits in mnemosine review (draft {draft}): it cancels {cost} of cost and {accumulated} of accumulated depreciation, depreciated through {through}, charges the {total} received to {account}, credits its {vat} of VAT to {vat_account}, {kind, select, gain {and books {result} of gain} loss {and books {result} of loss} other {with neither gain nor loss}} on the price of {proceeds}. The CFDI is linked to the draft, so cfdi post will not book it as a second sale. Nothing is posted, and the asset keeps depreciating, until a person approves it.',
+  'assets.asset.restore.cfdi':
+    'Its CFDI {cfdi} is open again: link it to the next disposal with asset dispose --cfdi-uuid.',
+  'help.asset.dispose.option.cfdi_uuid':
+    'a sale with its CFDI: the UUID of the sale invoice this entity issued, whose price and VAT the draft takes; goes with --proceeds-account, instead of --proceeds',
+  /** `src/cli/mnemosine.ts` renderDraft: a disposal draft linked to the CFDI of its sale. */
+  'review.draft.asset_sale_cfdi':
+    'Approving creates no customer invoice: issued CFDI {uuid} is the sale of an asset, and closes as this sale · customer {customer} ({rfc}) · method {method} · total {total}',
+  // ---- end of MNE-001-1028, part 1 ----
 
   // ---- MNE-001-417 · the hand door of an issued CFDI, postIssuedCfdiByHand (issue #620) ----
   /** `ValidationError`: a CFDI the hand door does not post to receivables, by `reason`. `applies_advance` is the receivables core's, at both doors (MNE-001-895). */
@@ -1808,6 +1845,18 @@ export const EN = {
     '5,000 MXN',
   'policy.prepaid_threshold_mxn.option.20000':
     '20,000 MXN',
+  // ---- MNE-001-325 part 2b: the texts a United States entity reads for this key ----
+  'policy.prepaid_threshold_mxn.us.rationale':
+    'Materiality is the firm\'s judgment, and I have no official US figure for this line, so I do not invent one: until you type yours in USD, I offer the deferral on every multi-period expense and you decide it.',
+  'policy.prepaid_threshold_mxn.us.impact':
+    'Below the threshold the whole amount hits the month it was paid; above it, a schedule is created and the expense spreads. `prepaid create` reads your answer and stops below it unless you pass --force with a reason. At ingestion, the CFDI classifier offers the deferral on amounts at or above it, turning a USD line into the CFDI\'s currency at the rate of its day (on every amount until you answer).',
+  'policy.prepaid_threshold_mxn.us.what':
+    'I offer to defer multi-period expenses at or above your threshold (on all of them until you answer) and expense the rest as they come.',
+  'policy.prepaid_threshold_mxn.us.if_skipped':
+    'I offer the deferral on every multi-period expense, whatever its amount.',
+  'policy.prepaid_threshold_mxn.us.option.0':
+    'No threshold yet: offer the deferral on every multi-period expense (type your own line in USD)',
+  // ---- end of MNE-001-325 part 2b ----
 
   'policy.benefit_accrual_wage_base.question':
     'Which daily wage does the monthly benefit provision use as its base?',
@@ -2696,13 +2745,21 @@ export const EN = {
   'policy.ingest_auto_post_max_amount.what':
     'It is a hard cap: above that amount an invoice always goes to review, no matter how confident the classification is.',
   'policy.ingest_auto_post_max_amount.if_skipped':
-    'The cap stays at $10,000.',
+    'The cap stays at 10,000 MXN.',
   'policy.ingest_auto_post_max_amount.option.5000':
-    '$5,000 — minor expenses only',
+    '5,000 MXN — minor expenses only',
   'policy.ingest_auto_post_max_amount.option.10000':
-    '$10,000',
+    '10,000 MXN',
   'policy.ingest_auto_post_max_amount.option.50000':
-    '$50,000',
+    '50,000 MXN',
+  // ---- MNE-001-325 part 2b: the texts a United States entity reads for this key ----
+  'policy.ingest_auto_post_max_amount.us.rationale':
+    'I have no official US figure for how much may post without a person, so I do not invent one: until you type your cap in USD, every invoice goes to review, which is the conservative option.',
+  'policy.ingest_auto_post_max_amount.us.if_skipped':
+    'The cap stays at 0 USD: every invoice goes to review.',
+  'policy.ingest_auto_post_max_amount.us.option.0':
+    '0 USD — every invoice goes to review until you type your cap in USD',
+  // ---- end of MNE-001-325 part 2b ----
 
   'policy.rep_missing_received.question':
     'At close, a supplier payment on a PPD bill has no REP yet, though its VAT was already credited. Block the close, just warn, or not watch it at close?',
@@ -2844,13 +2901,23 @@ export const EN = {
   'policy.match_max_auto_amount.what':
     'Over this amount I stop and show you the candidate instead of pairing it, no matter how sure I am. Under it, the confidence threshold decides.',
   'policy.match_max_auto_amount.if_skipped':
-    'I stop at $50,000, the same ceiling that governs automatic posting.',
+    'I stop at 50,000 MXN, the same ceiling that governs automatic posting.',
   'policy.match_max_auto_amount.option.10000':
-    '$10,000 — a person sees every material movement',
+    '10,000 MXN — a person sees every material movement',
   'policy.match_max_auto_amount.option.50000':
-    '$50,000 — same ceiling the auto-posting floor uses',
+    '50,000 MXN — same ceiling the auto-posting floor uses',
   'policy.match_max_auto_amount.option.0':
     'No amount gate: confidence alone decides',
+  // ---- MNE-001-325 part 2b: the texts a United States entity reads for this key ----
+  'policy.match_max_auto_amount.us.rationale':
+    'I have no official US figure for how much I may pair without a person, so I do not invent one: until you type your ceiling in USD, a person confirms every match.',
+  'policy.match_max_auto_amount.us.if_skipped':
+    'A person confirms every match until you type a ceiling in USD.',
+  'policy.match_max_auto_amount.us.option.preguntar':
+    'Ask: a person confirms every match until you type a ceiling in USD',
+  'policy.match_max_auto_amount.us.option.0':
+    'No amount gate: confidence alone decides',
+  // ---- end of MNE-001-325 part 2b ----
 
   'policy.short_payment_residual.question':
     'When a bill is closed paying less than it owed, where does the shortfall go?',
@@ -8537,7 +8604,8 @@ export const EN = {
     'Post the month benefit accrual -- aguinaldo, vacation and vacation premium, one adjusting entry, irreversible',
   'help.payroll.accrue.option.period': 'period to accrue: 2026-03, or any unambiguous part of its name',
   // ---- MNE-001-278 · the writers of the payroll CFDI's party data: employee edit and entity edit --imss-registration (issue #92) ----
-  'help.employee.edit.description': 'Correct what the payroll CFDI states of one employee: fiscal postal code, risk class, work state, RFC, CURP, NSS',
+  'help.employee.edit.description':
+    'Correct what the payroll CFDI states of one employee: fiscal postal code, risk class, work state, integrated daily wage, RFC, CURP, NSS',
   'help.employee.edit.argument.employee': 'employee number or id',
   'help.employee.edit.option.postal_code': 'postal code of the fiscal address, as on the tax status certificate (5 digits)',
   'help.employee.edit.option.reason': 'justification recorded in the audit trail',
@@ -8557,8 +8625,12 @@ export const EN = {
   'help.employee.edit.option.risk_class': 'work risk class, 1 to 5 (99 if it does not apply)',
   'help.employee.edit.option.work_state': "the SAT's key of the state where the employee works: JAL, CMX, NLE…",
   'payroll.employee.edit.nothing_to_set':
-    'Nothing to set: pass --postal-code, --risk-class, --work-state or --file (RFC, CURP, NSS).',
+    'Nothing to set: pass --postal-code, --risk-class, --work-state, --sbc or --file (RFC, CURP, NSS).',
   // ---- end of MNE-001-928 ----
+  // ---- MNE-001-1029 · employee edit --sbc (issue #92) ----
+  'help.employee.edit.option.sbc':
+    'integrated daily wage (SBC), such as 524.66: the base of the IMSS quotas and the SalarioDiarioIntegrado of the payroll CFDI',
+  // ---- end of MNE-001-1029 ----
   // ---- MNE-001-927 · entity risk-premium add | list (issue #1076) ----
   'help.entity.risk_premium.description': "The work-risk premium of the entity's IMSS employer registration, with its window",
   'help.entity.risk_premium.argument.id_or_name': 'entity id, tax id, or a fragment of the name',

@@ -22,7 +22,7 @@ El núcleo: partida doble y posteo por una sola puerta, las siete reglas de vali
 
 ## Lo que está ausente
 
-**En ambas jurisdicciones:** pasivos devengados, ingreso diferido calendarizado, diferencia cambiaria no realizada, estimación de incobrables (NIF C-16 / ASC 326), inventarios, intangibles, deterioro, venta de activos (la baja sin importe y la venta con su importe ya dejan su póliza borrador con `asset dispose`, MNE-001-879; falta el IVA y el CFDI de la venta), arrendamientos (que además quedaron fuera del propio censo), provisión de impuesto a la utilidad (NIF D-4 / ASC 740), calendario de obligaciones, retención de registros, reexpresión retrospectiva.
+**En ambas jurisdicciones:** pasivos devengados, ingreso diferido calendarizado, diferencia cambiaria no realizada, estimación de incobrables (NIF C-16 / ASC 326), inventarios, intangibles, deterioro, venta de activos (la baja sin importe y la venta con su importe ya dejan su póliza borrador con `asset dispose`, MNE-001-879; con `--cfdi-uuid` la venta toma el precio y el IVA de su CFDI y ese CFDI ya no entra como segunda venta, MNE-001-1028; el papel de trabajo del IVA lo cuenta en el mes de la póliza, MNE-001-1028 parte 2), arrendamientos (que además quedaron fuera del propio censo), provisión de impuesto a la utilidad (NIF D-4 / ASC 740), calendario de obligaciones, retención de registros, reexpresión retrospectiva.
 
 **Sólo México:** contabilidad electrónica del Anexo 24, DIOT, retenciones al registrar o emitir (honorarios, arrendamiento, IVA 2/3), acreditamiento proporcional, determinación mensual del IVA y pagos provisionales, PTU, ISN, exentos del art. 93, ajuste anual del art. 97, descarga masiva del SAT, cancelación con acuse, sellado propio del CFDI, actualización por INPC.
 

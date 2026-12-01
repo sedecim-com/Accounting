@@ -218,6 +218,18 @@ describe('the proration of LIVA art. 5 fr. V (MNE-001-385)', () => {
     expect(acts.notTaxed.toFixed(4)).toBe('100.0000');
   });
 
+  it('MNE-001-1028: the sales of fixed assets are left out (LIVA art. 5o.-C fr. II), taxed, exempt and no objeto', () => {
+    const charged = desgloseCero();
+    charged.tasa16 = { base: '260000.0000', iva: '41600.0000' };
+    charged.exento = { base: '20000.0000', iva: '0.0000' };
+    const assets = desgloseCero();
+    assets.tasa16 = { base: '180000.0000', iva: '28800.0000' };
+    assets.exento = { base: '5000.0000', iva: '0.0000' };
+    const acts = actsOf(charged, '700.0000', { breakdown: assets, notSubject: '300.0000' });
+    expect(acts.taxed.toFixed(4)).toBe('80000.0000');
+    expect(acts.notTaxed.toFixed(4)).toBe('15400.0000');
+  });
+
   it('no exempt or no objeto act: nothing to prorate', () => {
     expect(prorate('monthly', MAY, { taxed: new Decimal(100), notTaxed: new Decimal(0) }, '16')).toBeNull();
   });
