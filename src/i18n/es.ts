@@ -1020,6 +1020,16 @@ export const ES: Record<keyof typeof EN, string> = {
   'help.asset.dispose.option.proceeds_account':
     'el código de la cuenta a la que se carga el importe: el banco donde se cobró, o una cuenta por cobrar distinta de la de control de clientes',
   // ---- end of MNE-001-879, part 3 ----
+  // ---- MNE-001-989 · MACRS by tax year, with the asset's class written; see en.ts ----
+  'error.VALIDATION_ERROR.asset.macrs_class_missing':
+    'La depreciación MACRS necesita la clase de recuperación del activo, y no hay ninguna escrita: nombra una de {classes} con --macrs-class (IRS Pub. 946, tabla A-1). No se supone ninguna clase, y no se escribió nada de este activo.',
+  'error.VALIDATION_ERROR.asset.macrs_class_unknown':
+    '"{value}" no es una clase MACRS de la IRS Pub. 946, tabla A-1. Las clases son {classes}. No se escribió nada.',
+  'error.VALIDATION_ERROR.asset.macrs_class_without_macrs':
+    'Se dio --macrs-class {value}, pero ningún método de depreciación del activo es macrs: la clase sólo significa algo para MACRS. Da --method macrs o --tax-method macrs con ella, o quítala. No se escribió nada.',
+  'help.asset.create.option.macrs_class':
+    'clase de recuperación MACRS, obligatoria cuando algún método es macrs: {classes} (IRS Pub. 946, tabla A-1)',
+  // ---- end of MNE-001-989 ----
   // ---- MNE-001-417 · la puerta a mano de un CFDI emitido; see en.ts ----
   'error.ISSUED_CFDI_NOT_SUPPORTED':
     'El CFDI {uuid} no se contabiliza en CxC{reason, select, applies_advance {} other { a mano}}: {reason, select, received {la entidad lo recibió; contabilízalo con: mnemosine bill inbox run {detail}} document_type {es un {detail}, no una factura de venta} currency {está en {detail}, y este camino no convierte monedas} advance {es un anticipo de cliente, un pasivo y no una venta} applies_advance {aplica un anticipo (TipoRelacion 07)} other {su caso es {detail}, no una venta PUE o PPD}}. No se posteó nada.',

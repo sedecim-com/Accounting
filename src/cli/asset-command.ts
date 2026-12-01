@@ -6,6 +6,7 @@ import { bootstrapTenant } from '../ai/context.js';
 import { resolveReviewer } from '../ai/draft-service.js';
 import { withTransaction } from '../database/connection.js';
 import { DepreciationMethod } from '../types/index.js';
+import { MACRS_CLASSES } from '../services/assets/depreciation-math.js';
 import {
   crearActivo,
   sembrarCategoriasDeActivo,
@@ -127,6 +128,7 @@ interface CreateOpts extends CommonOpts {
   lifeMonths?: number;
   method?: string;
   taxMethod?: string;
+  macrsClass?: string;
   assetAccount?: string;
   accumAccount?: string;
   expenseAccount?: string;
@@ -146,6 +148,7 @@ interface EditOpts extends CommonOpts {
   lifeMonths?: number;
   method?: string;
   taxMethod?: string;
+  macrsClass?: string;
   acquired?: string;
   inService?: string;
   assetAccount?: string;
@@ -363,6 +366,8 @@ export function registerAssetCommand(program: Command, deps: AssetCommandDeps): 
   const methods = {
     methods: METODOS.filter((m) => m !== DepreciationMethod.UNITS_OF_PRODUCTION).join(', '),
   };
+  // MNE-001-989: the classes of IRS Pub. 946 Table A-1; the service refuses the rest by key.
+  const macrsClasses = { classes: MACRS_CLASSES.join(', ') };
   optionByKey(create, '--category <idOrName>', 'help.asset.create.option.category');
   optionByKey(create, '--cost <amount>', 'help.asset.create.option.cost');
   optionByKey(create, '--acquired <date>', 'help.asset.create.option.acquired');
@@ -375,6 +380,7 @@ export function registerAssetCommand(program: Command, deps: AssetCommandDeps): 
   optionByKey(create, '--life-months <n>', 'help.asset.create.option.life_months', { parser: enteroPositivo('--life-months') });
   optionByKey(create, '--method <method>', 'help.asset.create.option.method', { params: methods });
   optionByKey(create, '--tax-method <method>', 'help.asset.create.option.tax_method', { params: methods });
+  optionByKey(create, '--macrs-class <class>', 'help.asset.create.option.macrs_class', { params: macrsClasses });
   optionByKey(create, '--asset-account <id>', 'help.asset.create.option.asset_account');
   optionByKey(create, '--accum-account <id>', 'help.asset.create.option.accum_account');
   optionByKey(create, '--expense-account <id>', 'help.asset.create.option.expense_account');
@@ -447,6 +453,7 @@ export function registerAssetCommand(program: Command, deps: AssetCommandDeps): 
         depreciation_start_date: enServicio,
         book_depreciation_method: metodoContable,
         tax_depreciation_method: metodoFiscal,
+        macrs_class: opts.macrsClass,
         asset_account_id: opts.assetAccount,
         accumulated_depreciation_account_id: opts.accumAccount,
         depreciation_expense_account_id: opts.expenseAccount,
@@ -470,6 +477,7 @@ export function registerAssetCommand(program: Command, deps: AssetCommandDeps): 
         current_book_value: alta.current_book_value,
         useful_life_months: alta.useful_life_months,
         metodo: alta.depreciation_method,
+        ...(alta.macrs_class === null ? {} : { macrs_class: alta.macrs_class }),
         libro,
         depreciation_start_date: alta.depreciation_start_date,
         base_depreciacion: alta.politicas.base_depreciacion,
@@ -507,6 +515,7 @@ export function registerAssetCommand(program: Command, deps: AssetCommandDeps): 
   optionByKey(edit, '--life-months <n>', 'help.asset.create.option.life_months', { parser: enteroPositivo('--life-months') });
   optionByKey(edit, '--method <method>', 'help.asset.create.option.method', { params: methods });
   optionByKey(edit, '--tax-method <method>', 'help.asset.create.option.tax_method', { params: methods });
+  optionByKey(edit, '--macrs-class <class>', 'help.asset.create.option.macrs_class', { params: macrsClasses });
   optionByKey(edit, '--acquired <date>', 'help.asset.edit.option.acquired');
   optionByKey(edit, '--in-service <date>', 'help.asset.edit.option.in_service');
   optionByKey(edit, '--asset-account <id>', 'help.asset.edit.option.asset_account');
@@ -536,6 +545,7 @@ export function registerAssetCommand(program: Command, deps: AssetCommandDeps): 
         useful_life_months: opts.lifeMonths,
         book_depreciation_method: given(opts.method, (v) => exigirMetodo('--method', v)),
         tax_depreciation_method: given(opts.taxMethod, (v) => exigirMetodo('--tax-method', v)),
+        macrs_class: opts.macrsClass,
         acquisition_date: given(opts.acquired, (v) => exigirFecha('--acquired', v)),
         depreciation_start_date: given(opts.inService, (v) => exigirFecha('--in-service', v)),
         asset_account_id: opts.assetAccount,

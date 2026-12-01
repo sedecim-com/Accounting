@@ -7397,6 +7397,7 @@ Options:
   --life-months <n>                        useful life in months; years are the ceiling of months over twelve
   --method <method>                        BOOK depreciation method: straight_line, declining_balance_150, declining_balance_200, sum_of_years_digits, macrs
   --tax-method <method>                    TAX depreciation method: straight_line, declining_balance_150, declining_balance_200, sum_of_years_digits, macrs
+  --macrs-class <class>                    MACRS recovery class, required when either method is macrs: 3-year, 5-year, 7-year, 10-year, 15-year, 20-year (IRS Pub. 946, Table A-1)
   --asset-account <id>                     GL account the cost sits in (defaults from the class)
   --accum-account <id>                     accumulated depreciation account (defaults from the class)
   --expense-account <id>                   depreciation expense account (defaults from the class)
@@ -7450,6 +7451,7 @@ Options:
   --life-months <n>                        useful life in months; years are the ceiling of months over twelve
   --method <method>                        BOOK depreciation method: straight_line, declining_balance_150, declining_balance_200, sum_of_years_digits, macrs
   --tax-method <method>                    TAX depreciation method: straight_line, declining_balance_150, declining_balance_200, sum_of_years_digits, macrs
+  --macrs-class <class>                    MACRS recovery class, required when either method is macrs: 3-year, 5-year, 7-year, 10-year, 15-year, 20-year (IRS Pub. 946, Table A-1)
   --acquired <date>                        acquisition date (YYYY-MM-DD); the start of depreciation follows it, by the panel convention, unless --in-service is given
   --in-service <date>                      date depreciation starts (YYYY-MM-DD); never before the acquisition
   --asset-account <id>                     GL account the cost sits in: its id
