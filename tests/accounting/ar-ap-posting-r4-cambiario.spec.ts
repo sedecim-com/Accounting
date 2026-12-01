@@ -78,7 +78,8 @@ function fakeClient(
     sqlLog.push({ sql, params: p });
     // La moneda funcional VA ANTES que la rama genérica de legal_entities:
     // las dos consultan la misma tabla y se distinguen por la columna.
-    if (sql.includes('functional_currency')) {
+    // MNE-001-865: the parked cap reads the functional currency too, for an opening document's rate.
+    if (sql.includes('functional_currency') && !sql.includes('AS parked')) {
       return { rows: [{ functional_currency: 'MXN' }] };
     }
     if (sql.includes('SELECT tenant_id FROM legal_entities')) {

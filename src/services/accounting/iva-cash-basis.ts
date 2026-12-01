@@ -7,7 +7,13 @@ import type { CfdiFacts } from '../xml-ingestion/cfdi-facts.js';
 import { keepsMexicanBooks } from '../jurisdiction/jurisdiction.js';
 import { VENDOR_CREDIT_NOTE_SOURCE } from '../xml-ingestion/received-credit-note.js';
 import { queryIssuedInvoiceVatTaken } from '../reporting/report-service.js';
-import { atMinorUnit, convertirImporte, DEFAULT_FUNCTIONAL_CURRENCY, minorUnitDecimals } from '../fx/conversion.js';
+import {
+  atMinorUnit,
+  convertirImporte,
+  DEFAULT_FUNCTIONAL_CURRENCY,
+  minorUnitDecimals,
+  minorUnitDecimalsSql,
+} from '../fx/conversion.js';
 
 // ============================================================
 // IVA ON CASH BASIS (LIVA art. 1-B and art. 5 frac. III)
@@ -718,11 +724,18 @@ export async function ivaStillParked(
   // MNE-001-946: the same for an invoice, unless the load said the previous
   // system had already caused its IVA (`opening_iva_pending` false, migration
   // 348): that one parked none. NULL is an invoice loaded before the column.
+  // MNE-001-865: a document in another currency parked its IVA in the
+  // functional currency at its rate, rounded as the posting is (the same
+  // weighing as bookAmountDueSql, joined here instead of a subquery).
   const migrated = side === 'received'
     ? { table: 'bills', pending: '' }
     : { table: 'invoices', pending: ' AND b.opening_iva_pending IS NOT FALSE' };
   const fromOpening =
-    ` + COALESCE((SELECT SUM(b.tax_amount) FROM ${migrated.table} b
+    ` + COALESCE((SELECT SUM(CASE WHEN b.currency_code IS NULL OR b.currency_code = le.functional_currency THEN b.tax_amount
+                                  ELSE ROUND(b.tax_amount * b.exchange_rate,
+                                             ${minorUnitDecimalsSql('le.functional_currency')}) END)
+                    FROM ${migrated.table} b
+                    JOIN legal_entities le ON le.id = b.entity_id
                     JOIN journal_entries jo ON jo.id = b.journal_entry_id AND jo.entity_id = b.entity_id
                    WHERE b.id = $3 AND b.entity_id = $1 AND jo.source_type = 'opening_balance'
                      AND jo.status = 'posted' AND jo.reversed_by_entry_id IS NULL${migrated.pending}), 0)`;

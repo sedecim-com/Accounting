@@ -1774,6 +1774,56 @@ describe('importOpeningBalance · --foreign-balances (MNE-001-865)', () => {
     expect(renderOpeningBalanceReport(r, t)).toContain('2500 · USD 50.0000 × 20.0000000000 = 1000.0000');
   });
 
+  it('part 2: a customer document in dollars reads the key without --foreign-balances, and its line carries USD 50.00 at 20', async () => {
+    conBase({
+      cuentas: [
+        cuenta({ code: '1110', codigo_agrupador_sat: '105.01' }),
+        cuenta({ code: '3100', normal_balance: 'credit', account_type: 'equity' }),
+      ],
+    });
+    const r = await importOpeningBalance(CTX, {
+      ...OPTS,
+      documentos: [
+        { cuenta: '1110', documento: 'A-1', contraparte: 'X', fecha: '2025-10-01', vencimiento: '2025-11-01', importe: '1000.00',
+          currency: 'USD', foreignAmount: '50.00' },
+      ],
+    });
+    expect(r.escrito).toBe(true);
+    expect(keysRead()).toContain('opening_fx_rate');
+    expect(linesHanded()[0]).toMatchObject({
+      account_id: 'id-1110', debit_amount: '1000.0000', currency_code: 'USD', foreign_debit: '50.0000', exchange_rate: '20',
+    });
+    // The invoices plan sees the origin on the document's line.
+    const handed = (mockPrepareInvoices.mock.calls[0] as unknown[])[1] as { lines: { origin?: { exchangeRate: string } }[] };
+    expect(handed.lines[0].origin?.exchangeRate).toBe('20');
+    expect((mockAudit.mock.calls[0][1] as { newValues: Record<string, unknown> }).newValues).toMatchObject({
+      foreign_balances: [{ code: '1110', document: 'A-1', currency: 'USD', foreignAmount: '50.0000', exchangeRate: '20' }],
+      opening_fx_rate: 'implied_by_book_value',
+    });
+    expect(renderOpeningBalanceReport(r, t)).toContain('1110 A-1 · USD 50.0000 × 20 = 1000.0000');
+  });
+
+  it('part 2: a document in dollars without its dollars stops the load by key, and nothing is posted', async () => {
+    conBase({
+      cuentas: [
+        cuenta({ code: '1110', codigo_agrupador_sat: '105.01' }),
+        cuenta({ code: '3100', normal_balance: 'credit', account_type: 'equity' }),
+      ],
+    });
+    const r = await importOpeningBalance(CTX, {
+      ...OPTS,
+      documentos: [
+        { cuenta: '1110', documento: 'A-1', contraparte: 'X', fecha: '2025-10-01', vencimiento: '2025-11-01', importe: '1000.00', currency: 'USD' },
+      ],
+    });
+    expect(r.escrito).toBe(false);
+    expect(r.findings).toContainEqual(expect.objectContaining({
+      regla: 'APE-FX-AMOUNT', numCta: '1110',
+      messageKey: { key: 'migration.opening.fx_document_without_amount', params: { document: '1110 · A-1', currency: 'USD', book: '1000.00' } },
+    }));
+    expect(mockCrear).not.toHaveBeenCalled();
+  });
+
   it('a refused origin stops the whole load: nothing is posted', async () => {
     const r = await importOpeningBalance(CTX, { ...OPTS, foreignBalances: [{ account: '1110', currency: 'MXN', foreignAmount: '50.00' }] });
     expect(r.puedeCargarse).toBe(false);

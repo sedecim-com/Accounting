@@ -1904,7 +1904,7 @@ export const ES: Record<keyof typeof EN, string> = {
   'policy.opening_fx_rate.question':
     'Cuando la apertura carga un saldo en otra moneda, ¿a qué tipo de cambio registra su origen?',
   'policy.opening_fx_rate.impact':
-    'Un banco (u otra cuenta) que el sistema anterior llevaba en dólares entra a la apertura con sus pesos y, desde --foreign-balances, con sus dólares, para que la revaluación del cierre vea el saldo completo. Con "implied_by_book_value" el tipo es los pesos de la balanza entre los dólares, y la apertura es idéntica al centavo a la balanza que presentó el cliente. Con "closing_rate_at_cutoff" el tipo es el que closing_exchange_rate_source da para el día del corte, y un saldo cuyos pesos no sean dólares × ese tipo detiene la carga y dice la diferencia.',
+    'Un banco (u otra cuenta) que el sistema anterior llevaba en dólares entra a la apertura con sus pesos y, desde --foreign-balances, con sus dólares, para que la revaluación del cierre vea el saldo completo. Con "implied_by_book_value" el tipo es los pesos de la balanza entre los dólares, y la apertura es idéntica al centavo a la balanza que presentó el cliente. Con "closing_rate_at_cutoff" el tipo es el que closing_exchange_rate_source da para el día del corte, y un saldo cuyos pesos no sean dólares × ese tipo detiene la carga y dice la diferencia. Un documento abierto de clientes o proveedores en dólares de --subledger dice también sus dólares (currency y foreignAmount), y le aplica el mismo tipo.',
   'policy.opening_fx_rate.rationale':
     'La NIF B-15 revalúa una partida monetaria al tipo de cierre, así que la balanza del corte ya trae el saldo al tipo de ese cierre; la apertura lleva los libros del sistema anterior tal como se presentaron (CFF art. 28), y un tipo que sale de sus propios pesos los reproduce al centavo sin cuenta puente. Leer el tipo publicado es, en cambio, una revisión del origen, y detiene la carga cuando no cuadra.',
   'policy.opening_fx_rate.why':
@@ -6511,6 +6511,10 @@ export const ES: Record<keyof typeof EN, string> = {
     'ese saldo en su cierre (NIF B-15). Revalúalo en el origen y vuelve a exportar la balanza, o responde ' +
     'implied_by_book_value para cargarlo al tipo que implican sus propias cifras. No se postea nada para cubrir ' +
     'la diferencia.',
+  'migration.opening.fx_document_without_amount':
+    '"{document}" está en {currency} y sólo dice sus {book} en la moneda funcional. Agrega su saldo en ' +
+    '{currency} (foreignAmount), positivo: la factura nace en {currency}, y la revaluación del cierre necesita ' +
+    'ese importe para verla.',
   'help.opening_balance.import.option.foreign_balances':
     'archivo JSON con los saldos en otra moneda, uno por cuenta: account, currency y foreignAmount; el tipo de ' +
     'cambio sigue la política opening_fx_rate',

@@ -54,6 +54,12 @@ const CTX: OpeningInvoicesContext = {
 /** What a 4,000.00 balance at 0 % carries: all base, no IVA. */
 const ZERO_RATE = { subtotal: '4000.0000', tax: '0.0000', taxRatePct: '0.00', factorType: 'tasa' };
 const rules = (r: OpeningInvoicesPlan) => r.findings.map((f) => f.regla);
+/** MNE-001-865: USD 10,000.00 at 17.2345 = 172,345.00, on the first document's line. */
+const USD_10000 = { currency: 'USD', foreignAmount: '10000.0000', exchangeRate: '17.2345' };
+const withOrigin = (p: Pick<OpeningPlan, 'lines' | 'control'>, origin: typeof USD_10000) => ({
+  ...p,
+  lines: p.lines.map((l, i) => (i === 1 ? { ...l, origin } : l)),
+});
 
 describe('planOpeningInvoices', () => {
   it('each receivable document becomes one collectable invoice; payables and plain lines do not', () => {
@@ -73,7 +79,7 @@ describe('planOpeningInvoices', () => {
       {
         accountCode: '105-001', accountId: 'id-105-001', number: 'A-123', customerName: 'Aceros del Norte SA',
         customerRfc: 'ANO010101AAA', date: '2025-11-02', dueDate: '2025-12-02', amount: '4000.0000', iva: ZERO_RATE,
-        ivaPending: true, currency: 'MXN', cfdiUuid: 'U-1', replacesId: null,
+        ivaPending: true, currency: 'MXN', exchangeRate: null, cfdiUuid: 'U-1', replacesId: null,
       },
       // Without a due date the document date stands in: `due_date` is NOT NULL.
       expect.objectContaining({ number: 'A-456', customerRfc: null, dueDate: '2025-11-02', cfdiUuid: null }),
@@ -110,10 +116,23 @@ describe('planOpeningInvoices', () => {
     expect(r.drafts).toEqual([]);
   });
 
-  it('a foreign currency is refused, never converted', () => {
+  it('MNE-001-865: a document whose line carries its origin is born in that currency, at that rate', () => {
+    // USD 10,000.00 × 17.2345 = 172,345.00, the pesos of its line.
+    const usd = withOrigin(plan([doc({ documento: 'C-1', importe: '172345.00', currency: 'USD', foreignAmount: '10000.00' })]), USD_10000);
+    const r = planOpeningInvoices(usd, CTX);
+    expect(r.findings).toEqual([]);
+    expect(r.drafts).toEqual([
+      expect.objectContaining({
+        number: 'C-1', amount: '10000.0000', currency: 'USD', exchangeRate: '17.2345',
+        iva: { subtotal: '10000.0000', tax: '0.0000', taxRatePct: '0.00', factorType: 'tasa' },
+      }),
+    ]);
+  });
+
+  it('MNE-001-865: a foreign document without an origin writes no invoice; the origin step named it and stops the load', () => {
     const r = planOpeningInvoices(plan([doc({ documento: 'A-1', currency: 'usd' })]), CTX);
-    expect(rules(r)).toEqual(['APE-CXC-MONEDA']);
-    expect(r.findings[0].mensaje).toContain('USD');
+    expect(r.findings).toEqual([]);
+    expect(r.drafts).toEqual([]);
   });
 
   it('a folio repeated across accounts, or already taken by a live invoice, blocks', () => {
@@ -216,7 +235,7 @@ describe('writeOpeningInvoices', () => {
   const draft = (p: Partial<OpeningInvoiceDraft>): OpeningInvoiceDraft => ({
     accountCode: '105-001', accountId: 'acc-105', number: 'A-1', customerName: 'Aceros del Norte SA', customerRfc: null,
     date: '2025-11-02', dueDate: '2025-12-02', amount: '4000.0000', iva: ZERO_RATE as OpeningInvoiceDraft['iva'],
-    ivaPending: true, currency: 'MXN', cfdiUuid: null, replacesId: null,
+    ivaPending: true, currency: 'MXN', exchangeRate: null, cfdiUuid: null, replacesId: null,
     ...p,
   });
   const client = { query: vi.fn() };
@@ -263,7 +282,7 @@ describe('writeOpeningInvoices', () => {
     expect(invoices).toHaveLength(2);
     expect(invoices[0][0]).toMatch(/'sent'/);
     expect(invoices[0][1]).toEqual(['cust-1', '4000.0000', 'MXN', '2025-11-02', '2025-12-02', null, 'je-1', 'ent-1',
-      '4000.0000', '0.0000', true, 'A-1', 'Open at the opening balance · 105-001', 'user-1']);
+      '4000.0000', '0.0000', true, 'A-1', 'Open at the opening balance · 105-001', 'user-1', '1']);
   });
 
   it('an existing customer is found by name when there is no RFC', async () => {
@@ -282,10 +301,11 @@ describe('writeOpeningInvoices', () => {
     expect(update).toMatch(/^UPDATE invoices/);
     expect(update).toContain('subtotal = $9, tax_amount = $10, total_amount = $2, amount_due = $2');
     expect(update).toContain("opening_iva_pending = $11, updated_at = NOW() WHERE id = $12 AND entity_id = $8 AND status = 'sent' AND amount_paid = 0");
+    expect(update).toContain('currency_code = $3, exchange_rate = $13,');
     // The payment terms of the invoice are not the load's to write.
     expect(update).not.toContain('terms');
     expect(client.query.mock.calls[1][1]).toEqual(['cust-9', '4000.0000', 'MXN', '2025-11-02', '2025-12-02', null, 'je-2', 'ent-1',
-      '4000.0000', '0.0000', true, 'inv-1']);
+      '4000.0000', '0.0000', true, 'inv-1', '1']);
     // MNE-001-946: the line it had goes, scoped to the entity, before the new one is written.
     expect(sqls()[2]).toMatch(/^DELETE FROM invoice_lines il USING invoices i WHERE i\.id = il\.invoice_id AND i\.entity_id = \$1/);
     expect(client.query.mock.calls[2][1]).toEqual(['ent-1', ['inv-1']]);
@@ -313,7 +333,7 @@ describe('writeOpeningInvoices', () => {
       draft({ number: 'A-789', iva: null }),
     ]);
     const invoices = calls(/INSERT INTO invoices/);
-    expect(String(invoices[0][0]).replace(/\s+/g, ' ')).toContain("VALUES ($1, $9, $10, $2, $2, $3, $4, $5, $6, $7, $8, $11, $12, 'sent', $13, $14) RETURNING id");
+    expect(String(invoices[0][0]).replace(/\s+/g, ' ')).toContain("VALUES ($1, $9, $10, $2, $2, $3, $4, $5, $6, $7, $8, $11, $12, 'sent', $13, $14, $15) RETURNING id");
     expect(String(invoices[0][0]).replace(/\s+/g, ' ')).toContain('entity_id, opening_iva_pending, invoice_number');
     expect(invoices.map((c) => (c[1] as unknown[]).slice(8, 11))).toEqual([
       ['100000.0000', '16000.0000', true], ['4000.0000', '0.0000', false], ['4000.0000', '0.0000', null],
@@ -388,6 +408,27 @@ describe('planOpeningInvoices · the IVA of each receivable document (MNE-001-94
         number: 'A-123', accountId: 'id-105-001', amount: '116000.0000',
         iva: { subtotal: '100000.0000', tax: '16000.0000', taxRatePct: '16.00', factorType: 'tasa' },
       }),
+    ]);
+  });
+
+  it('MNE-001-865: the IVA of a document in dollars is held in pesos: USD 1,379.31 × 17.2345 = 23,771.72', () => {
+    // USD 10,000.00 at 16 %: base 10,000.00 ÷ 1.16 = 8,620.69, IVA 1,379.31.
+    const inUsd = (credit: string, ivaPending = true) => {
+      return withOrigin(withPending([doc({
+        documento: 'C-1', importe: '172345.00', ivaRate: '0.16', currency: 'USD', foreignAmount: '10000.00', ivaPending,
+      })], credit), USD_10000);
+    };
+    const held = planOpeningInvoices(inUsd('23771.7200'), CTX);
+    expect(held.findings).toEqual([]);
+    expect(held.drafts[0].iva).toEqual({ subtotal: '8620.6900', tax: '1379.3100', taxRatePct: '16.00', factorType: 'tasa' });
+    // The dollars read as pesos would pass; the pesos at the rate do not.
+    const short = planOpeningInvoices(inUsd('1379.3100'), CTX);
+    expect(short.findings.map((f) => [f.regla, f.messageKey?.params])).toEqual([
+      ['APE-CXC-IVA-SIN-SALDO', expect.objectContaining({ tax: '23771.72', parked: '1379.31' })],
+    ]);
+    // Caused before the opening, it is named in pesos too.
+    expect(planOpeningInvoices(inUsd('0', false), CTX).findings.map((f) => [f.regla, f.messageKey?.params?.tax])).toEqual([
+      ['APE-CXC-IVA-YA-CAUSADO', '23771.72'],
     ]);
   });
 
