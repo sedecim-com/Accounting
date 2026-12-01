@@ -2,7 +2,7 @@ import { v4 as uuidv4 } from 'uuid';
 import Decimal from 'decimal.js';
 import type { PoolClient } from 'pg';
 import { query, withTransaction } from '../../../database/connection.js';
-import { calculatePaycheck, checkOvertimeLines, checkUsTaxTables, type EarningLine, type DeductionLine } from './paycheck-service.js';
+import { calculatePaycheck, checkOvertimeLines, checkUsTaxTables, type EarningLine, type DeductionLine, type RunReadings } from './paycheck-service.js';
 import {
   acumularPasivoPatronal,
   hallazgosQueBloquean,
@@ -259,6 +259,8 @@ async function calculateRunOn(
     });
   }
 
+  // What every paycheck of the run reads alike is read once (MNE-001-927).
+  const readings: RunReadings = {};
   for (const emp of input.employee_inputs) {
     const result = await calculatePaycheck(
       {
@@ -269,7 +271,8 @@ async function calculateRunOn(
         deductions: emp.deductions,
         hours_worked: emp.hours_worked,
       },
-      client
+      client,
+      readings
     );
     totalGross = totalGross.plus(result.gross_earnings);
     totalPreTax = totalPreTax.plus(result.pre_tax_deductions);

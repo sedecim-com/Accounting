@@ -366,6 +366,12 @@ external:
     # TipoContrato 09 and above writes no RegistroPatronal. SubTotal, ValorUnitario and
     # Importe are TotalPercepciones + TotalOtrosPagos; Total = SubTotal - Descuento.
     # The attribute is spelled Antigüedad, as the schema does.
+    # CONTRACT: the work-risk premium of the employer quota is the registration's (#1076,
+    # MNE-001-927): table imss_risk_premiums (migration 352), written by `entity risk-premium
+    # add`. POST /v1/payroll/pay-runs/:id/calculate of a Mexican run answers 422
+    # error.VALIDATION_ERROR.payroll.risk_premium_missing (details: registration, date) when a
+    # contribution day has no premium, and ...risk_premium_registration_missing (details:
+    # missing) without a registration; no paycheck is written and no class mean is charged.
     # CONTRACT: POST /v1/payroll/paychecks/:id/cfdi-nomina stamps a paycheck once (MNE-001-736,
     # #601). It holds the paycheck's row from its read to its write, in one transaction that
     # stays open while the PAC answers. A paycheck whose cfdi_status is `stamped` (or a value

@@ -4,6 +4,7 @@ import Decimal from 'decimal.js';
 import { query, closeDatabase } from '../../src/database/connection.js';
 import { entityScope } from '../../src/database/scope.js';
 import { crearInquilino, crearEntidadHermana, type Fixture } from './helpers/tenant-fixture.js';
+import { loadClassOneRiskPremium } from './helpers/risk-premium.js';
 import { seedPolicies } from '../../src/services/policy/policy-service.js';
 import { seedPayrollAccountMapping } from '../../src/services/payroll/common/payroll-account-mapping-seed.js';
 import { createPayRun, calculatePayRun, approvePayRun } from '../../src/services/payroll/common/pay-run-service.js';
@@ -17,7 +18,8 @@ import { resolveEntity } from '../../src/ai/context.js';
 import type { ClosablePeriod } from '../../src/ai/close-service.js';
 import { conductClose } from '../../src/services/accounting/closing-conductor.js';
 import { planMonthlyProvisions, runMonthlyProvisions } from '../../src/services/accruals/provisions-run.js';
-import { createJournalEntry, drainAttestations, reverseJournalEntry } from '../../src/services/accounting/posting.js';
+import { drainAttestations, reverseJournalEntry } from '../../src/services/accounting/posting.js';
+import { insertLegacyPostedEntry } from './helpers/legacy-entry.js';
 
 // ============================================================
 // MNE-001-878 (#111), part 2 · THE MONTH'S ACCRUAL KNOWS WHAT THE RUN PAID
@@ -67,6 +69,7 @@ interface Company {
 async function company(f: Fixture, annualSalary = '365000.00'): Promise<Company> {
   await seedPolicies({ tenantId: f.tenantId, entityId: f.entityId });
   await seedPayrollAccountMapping(f.entityId, f.tenantId, 'MX', f.userId);
+  await loadClassOneRiskPremium(f.tenantId, f.entityId); // MNE-001-927
   const scheduleId = uuidv4();
   await query(
     `INSERT INTO pay_schedules (id, tenant_id, entity_id, name, frequency, country_code, first_period_start, is_active)
@@ -353,20 +356,20 @@ describe('paid over the provision by more than the month accrues', () => {
 // before the rule left 13,726.0274 in 2202, and the new accrual posts cents.
 describe('a provision begun at four decimals, before a month accrued cents', () => {
   it('the run takes it to its nearest cent, December posts no line finer than a cent, and the fraction waits in 2202', async () => {
-    // A hand entry takes 0.0026 out of the 13,726.03 the closes left today:
-    // what those closes left in 2202 before.
-    await createJournalEntry(
-      legacy.f.entityId,
-      new Date('2026-11-30'),
-      'standard' as never,
-      'MNE-001-862 spec: a balance at four decimals',
-      [
+    // An entry of before the rule takes 0.0026 out of the 13,726.03 the closes
+    // left today: what those closes left in 2202 before. The engine refuses
+    // such a line now (part 2g), so it is written as it was posted then.
+    await insertLegacyPostedEntry({
+      entityId: legacy.f.entityId,
+      date: '2026-11-30',
+      entryType: 'standard' as never,
+      description: 'MNE-001-862 spec: a balance at four decimals',
+      lines: [
         { account_id: legacy.f.roles.provision_aguinaldo, debit_amount: '0.0026', credit_amount: null, description: 'fraction' },
         { account_id: legacy.f.roles.provision_prestaciones_gasto, debit_amount: null, credit_amount: '0.0026', description: 'fraction' },
-      ] as never,
-      legacy.f.userId,
-      { autoPost: true }
-    );
+      ],
+      userId: legacy.f.userId,
+    });
     expect(await owed(legacy, 'provision_aguinaldo')).toBe('13726.0274');
     const { entry } = await payOnThe15th(legacy, 15000);
     expect(debitsTo(legacy, entry, 'provision_aguinaldo')).toEqual({ 'Aguinaldo paid against its provision': '13726.03' });

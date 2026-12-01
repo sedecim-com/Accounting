@@ -13,7 +13,7 @@ Notes for the agent:
   config file (./mnemosine.config.json before ~/.mnemosine/config.json).
 - It is listed only on the root help below, but the long spelling
   `--tenant <uuid>` is taken before AND after any subcommand. The short
-  spelling is `-T` at the root and `-t` on the 271 of 429 subcommands
+  spelling is `-T` at the root and `-t` on the 273 of 433 subcommands
   that declare it; the rest answer `-t` with "unknown option", so prefer the
   long spelling and you never have to check.
 - A tenant that is not a UUID exits 2, whichever of the three sources
@@ -983,12 +983,14 @@ Options:
   -e, --entity <idOrName>                 Legal entity
   -v, --verbose                           Explain each decision: why I ask, what I do, what skipping costs, and what your own data says
   -a, --all                               Include definitions already resolved and dismissed
+  --jurisdiction <code>                   List the tenant answers of this fiscal jurisdiction (MX or US), only the keys that apply there; --entity must be one of its entities
   -h, --help                              display help for command
 
 Commands:
   define|definir [options] <key> [value]  Defines a pending decision (the value takes effect immediately)
   dismiss|descartar [options] <key>       Marks a definition as not applicable (leaves the agenda)
   reopen|reabrir [options] <key>          Reopens an already resolved definition (the policy changed)
+  explain|explicar [options] <key>        Explains where the value of a decision comes from: the five links, what each holds, and which one answers
 ```
 
 ### `mnemosine pending define` (alias: definir)
@@ -1011,6 +1013,12 @@ Options:
                            must be one of them
   -y, --yes                skip the confirmation prompt
   -h, --help               display help for command
+
+Examples:
+  Answer a key for one entity:
+    mnemosine pending define zona_horaria America/Mexico_City --entity "Acme SA"
+  Answer it for every United States entity of the tenant without an answer of its own:
+    mnemosine pending define destino_del_resultado_del_ejercicio directo_a_acumulados --jurisdiction US --entity "Delaware Inc"
 ```
 
 ### `mnemosine pending dismiss` (alias: descartar)
@@ -1028,6 +1036,10 @@ Options:
                            (MX or US); --entity must be one of its entities
   -y, --yes                skip the confirmation prompt
   -h, --help               display help for command
+
+Examples:
+  A question that does not apply to one entity:
+    mnemosine pending dismiss lleva_inventarios --entity "Acme SA" --note "Services only"
 ```
 
 ### `mnemosine pending reopen` (alias: reabrir)
@@ -1044,6 +1056,40 @@ Options:
   -y, --yes                skip the confirmation prompt
   --reason <text>          justification recorded in the audit trail (required)
   -h, --help               display help for command
+
+Examples:
+  The policy changed: ask the key again for one entity:
+    mnemosine pending reopen zona_horaria --entity "Acme SA"
+```
+
+### `mnemosine pending explain` (alias: explicar)
+
+```
+Usage: mnemosine pending explain|explicar [options] <key>
+
+Explains where the value of a decision comes from: the five links, what each
+holds, and which one answers
+
+Arguments:
+  key                                      Decision key (see: mnemosine pending --all)
+
+Options:
+  -e, --entity <idOrName>                  Legal entity
+  --jurisdiction <code>                    Explain the tenant answer of this fiscal jurisdiction (MX or US); --entity must be one of its entities
+  --format <table|json|ndjson|csv|tsv|md>  output format (default: "table")
+  --json                                   shorthand for --format json
+  -o, --output <path>                      write to a file instead of stdout
+  --fields [names]                         comma-separated columns; with no value, lists the available ones
+  -q, --quiet                              identifiers only, one per line, for piping
+  -h, --help                               display help for command
+
+Examples:
+  Where the value of a key comes from, for one entity:
+    mnemosine pending explain destino_del_resultado_del_ejercicio --entity "Delaware Inc"
+  The same key, for the tenant answer of the United States:
+    mnemosine pending explain destino_del_resultado_del_ejercicio --jurisdiction US --entity "Delaware Inc"
+  The five links as JSON, for a script:
+    mnemosine pending explain zona_horaria --json
 ```
 
 ## `mnemosine login` (alias: entrar)
@@ -1322,6 +1368,7 @@ Commands:
   use|usar [options] <idOrName>          Pin the entity that later commands operate on
   create|crear [options] <name>          Create a legal entity with its chart of accounts, roles and payroll mapping
   edit|editar [options] <idOrName>       Set the tax regime, fiscal postal code, IMSS employer registration or minimum-wage zone of an entity
+  risk-premium|prima-riesgo              The work-risk premium of the entity's IMSS employer registration, with its window
   archive|archivar [options] <idOrName>  Archive an entity (never deletes: its ledger has to survive)
   unset|limpiar [options]                Clear the pinned entity; commands go back to requiring --entity
   help [command]                         display help for command
@@ -1413,32 +1460,37 @@ Usage: mnemosine entity create|crear [options] <name>
 Create a legal entity with its chart of accounts, roles and payroll mapping
 
 Arguments:
-  name                        legal name of the company
+  name                         legal name of the company
 
 Options:
-  -e, --entity <idOrName>     legal entity to operate on (defaults to the active
-                              one)
-  -t, --tenant <id>           tenant (firm) whose data to scope to
-  -u, --user <email>          acting user, for attribution and permissions
-  --tax-id <id>               RFC (Mexico) or EIN (USA)
-  --country <code>            MX or USA (default: "MX")
-  --currency <code>           functional currency (defaults to the country's)
-  --chart <strategy>          auto | siempre | nunca — whether to seed the base
-                              chart (default: "auto")
-  --tax-regime <code>         c_RegimenFiscal code: 601, 612, 626…
-  --tax-postal-code <cp>      fiscal address postal code (5 digits)
-  --minimum-wage-zone <zone>  general | northern_border: minimum-wage area of
-                              the workplace, which caps the seniority premium
-                              (LFT art. 486)
-  --json                      JSON output
-  -y, --yes                   skip the confirmation prompt
-  -h, --help                  display help for command
+  -e, --entity <idOrName>      legal entity to operate on (defaults to the
+                               active one)
+  -t, --tenant <id>            tenant (firm) whose data to scope to
+  -u, --user <email>           acting user, for attribution and permissions
+  --tax-id <id>                RFC (Mexico) or EIN (USA)
+  --country <code>             MX or USA (default: "MX")
+  --currency <code>            functional currency (defaults to the country's)
+  --chart <strategy>           auto | siempre | nunca — whether to seed the base
+                               chart (default: "auto")
+  --tax-regime <code>          c_RegimenFiscal code: 601, 612, 626…
+  --tax-postal-code <cp>       fiscal address postal code (5 digits)
+  --minimum-wage-zone <zone>   general | northern_border: minimum-wage area of
+                               the workplace, which caps the seniority premium
+                               (LFT art. 486)
+  --fiscal-year-start <month>  first month of the fiscal year, 1 to 12 (default
+                               1); a Mexican entity starts in January (CFF art.
+                               11)
+  --json                       JSON output
+  -y, --yes                    skip the confirmation prompt
+  -h, --help                   display help for command
 
 Examples:
   # A Mexican company with its c_RegimenFiscal and fiscal postal code.
   mnemosine entity create "Grupo Alameda SA de CV" --tax-id GAL150623QK8 --tax-regime 601 --tax-postal-code 01000
   # A US company: the EIN, and the functional currency follows the country.
   mnemosine entity create "Alameda Holdings Inc" --tax-id 12-3456789 --country USA
+  # A US company whose fiscal year runs July to June (year create 2027: July 2026 to June 2027).
+  mnemosine entity create "Alameda Holdings Inc" --tax-id 12-3456789 --country USA --fiscal-year-start 7
 ```
 
 ### `mnemosine entity edit` (alias: editar)
@@ -1476,6 +1528,94 @@ Examples:
   mnemosine entity edit GAL150623QK8 --tax-postal-code 64000
   # The IMSS employer registration the payroll CFDI states.
   mnemosine entity edit GAL150623QK8 --imss-registration Y5412345108
+```
+
+### `mnemosine entity risk-premium` (alias: prima-riesgo)
+
+```
+Usage: mnemosine entity risk-premium|prima-riesgo [options] [command]
+
+The work-risk premium of the entity's IMSS employer registration, with its
+window
+
+Options:
+  -h, --help                        display help for command
+
+Commands:
+  add|agregar [options] <idOrName>  Load one work-risk premium of the
+                                    registration: each contribution day of its
+                                    window pays it
+  list|listar [options] <idOrName>  List the work-risk premiums loaded for the
+                                    entity's registration, newest window first
+  help [command]                    display help for command
+```
+
+#### `mnemosine entity risk-premium add` (alias: agregar)
+
+```
+Usage: mnemosine entity risk-premium add|agregar [options] <idOrName>
+
+Load one work-risk premium of the registration: each contribution day of its
+window pays it
+
+Arguments:
+  idOrName                 entity id, tax id, or a fragment of the name
+
+Options:
+  -e, --entity <idOrName>  legal entity to operate on (defaults to the active
+                           one)
+  -t, --tenant <id>        tenant (firm) whose data to scope to
+  -u, --user <email>       acting user, for attribution and permissions
+  --kind <kind>            what the premium is: class_mean |
+                           annual_determination | imss_rectification
+  --since <date>           first day in force (YYYY-MM-DD); a 1 March for a
+                           determination or a rectification
+  --premium <percent>      the premium in per cent, up to five decimals
+                           (1.50000); not for a class mean
+  --class <class>          the class of a class mean, I to V; its premium is the
+                           table of LSS art. 73
+  --until <date>           last day in force, a last day of February; required
+                           for a class mean
+  --source <text>          the document it comes from: the determination filed,
+                           or the IMSS resolution and its folio
+  --reason <text>          justification recorded in the audit trail
+  --json                   JSON output
+  -y, --yes                skip the confirmation prompt
+  -h, --help               display help for command
+
+Examples:
+  The premium of the annual determination filed in February 2026, in force March 2026 to February 2027:
+    mnemosine entity risk-premium add EKU9003173C9 --kind annual_determination --premium 1.50000 --since 2026-03-01 --source "Annual determination, February 2026"
+  The class mean of a new registration, until the February after its first full calendar year:
+    mnemosine entity risk-premium add EKU9003173C9 --kind class_mean --class II --since 2026-11-10 --until 2028-02-29 --source "Employer registration notice"
+```
+
+#### `mnemosine entity risk-premium list` (alias: listar)
+
+```
+Usage: mnemosine entity risk-premium list|listar [options] <idOrName>
+
+List the work-risk premiums loaded for the entity's registration, newest window
+first
+
+Arguments:
+  idOrName                                 entity id, tax id, or a fragment of the name
+
+Options:
+  -e, --entity <idOrName>                  legal entity to operate on (defaults to the active one)
+  -t, --tenant <id>                        tenant (firm) whose data to scope to
+  -u, --user <email>                       acting user, for attribution and permissions
+  -n, --limit <n>                          maximum rows to return
+  --format <table|json|ndjson|csv|tsv|md>  output format (default: "table")
+  --json                                   shorthand for --format json
+  -o, --output <path>                      write to a file instead of stdout
+  --fields [names]                         comma-separated columns; with no value, lists the available ones
+  -q, --quiet                              identifiers only, one per line, for piping
+  -h, --help                               display help for command
+
+Examples:
+  The premiums of the company and the window of each, as JSON:
+    mnemosine entity risk-premium list EKU9003173C9 --json
 ```
 
 ### `mnemosine entity archive` (alias: archivar)
@@ -3295,7 +3435,8 @@ Create a fiscal year: its twelve monthly periods and the year-end adjustment
 period (13)
 
 Arguments:
-  year                     four-digit year, e.g. 2027
+  year                     four-digit year, e.g. 2027; a year that does not
+                           start in January is named by the year it ends in
 
 Options:
   -e, --entity <idOrName>  legal entity to operate on (defaults to the active
@@ -7217,7 +7358,7 @@ Commands:
   create|crear [options] <name>          Register a fixed asset with its class, dates, cost and accounts — writes no journal entry
   edit|editar [options] <asset>          Correct an asset that has no depreciation posted yet: cost, salvage, life, methods, dates and accounts, with an audit row — writes no journal entry
   retire|retirar [options] <asset>       Retire an asset that must not depreciate any more: the monthly run stops taking it; --undo brings it back — writes no journal entry
-  dispose|dar-de-baja [options] <asset>  Take an asset off the books with no proceeds (scrapped, donated, lost): leaves a draft in mnemosine review that cancels its cost and accumulated depreciation and books the rest as a loss
+  dispose|dar-de-baja [options] <asset>  Take an asset off the books, scrapped, donated, lost or sold: leaves a draft in mnemosine review that cancels its cost and accumulated depreciation and books the result, a loss with no proceeds, a gain or a loss on a sale
   restore|restaurar [options] <asset>    Undo an approved disposal: reverses its entry and gives the asset back the state it had, cost and accumulated depreciation included, in one step
   category|categoria                     Asset classes: useful life, LISR rate and the three default accounts
   help [command]                         display help for command
@@ -7355,7 +7496,7 @@ Options:
   -y, --yes                                skip the confirmation prompt
   -h, --help                               display help for command
 
-Months already posted stand: a retirement never changes or reverses them. To take it off the books, scrapped or lost, use `asset dispose`; a sale with its proceeds is not recorded yet.
+Months already posted stand: a retirement never changes or reverses them. To take it off the books, scrapped, lost or sold, use `asset dispose`.
 
 Examples:
   A truck out of service since the 20th; see the effect first, writing nothing:
@@ -7369,9 +7510,9 @@ Examples:
 ```
 Usage: mnemosine asset dispose|dar-de-baja [options] <asset>
 
-Take an asset off the books with no proceeds (scrapped, donated, lost): leaves a
-draft in mnemosine review that cancels its cost and accumulated depreciation and
-books the rest as a loss
+Take an asset off the books, scrapped, donated, lost or sold: leaves a draft in
+mnemosine review that cancels its cost and accumulated depreciation and books
+the result, a loss with no proceeds, a gain or a loss on a sale
 
 Arguments:
   asset                                    the asset: its number in the register, or its id
@@ -7387,17 +7528,21 @@ Options:
   -q, --quiet                              identifiers only, one per line, for piping
   --date <date>                            the day the asset left (YYYY-MM-DD): not after today, not before it was acquired; the draft is dated that day
   --reason <text>                          justification recorded in the audit trail (required)
+  --proceeds <amount>                      a sale: what was received for it, without VAT, at the cent; goes with --proceeds-account
+  --proceeds-account <code>                the account code the proceeds are charged to: the bank they were paid into, or a receivable other than the receivables control
   --dry-run                                compute and show the full effect; write nothing and call nothing external
   -y, --yes                                skip the confirmation prompt
   -h, --help                               display help for command
 
-Nothing is posted: the draft waits in mnemosine review, and when a person approves it the asset is disposed of and the monthly run stops taking it. Which months are depreciated first is the panel key asset_disposal_month_depreciation. `asset retire` only takes an asset out of use and keeps it on the books; a retired asset can still be disposed of here; an approved disposal is undone with `asset restore`. A sale with its proceeds is not recorded yet.
+Nothing is posted: the draft waits in mnemosine review, and when a person approves it the asset is disposed of and the monthly run stops taking it. Which months are depreciated first is the panel key asset_disposal_month_depreciation. `asset retire` only takes an asset out of use and keeps it on the books; a retired asset can still be disposed of here; an approved disposal is undone with `asset restore`, a sale included. A sale charges its proceeds, without VAT, to the account given, and books what they exceed or fall short of the book value as a gain (utilidad_venta_activo) or a loss (perdida_baja_activo). The VAT of the sale, its CFDI and its fiscal gain are not in this entry: record them on their own.
 
 Examples:
   A van written off after an accident; see the draft first, writing nothing:
     mnemosine asset dispose AF-2026-00007 --date 2026-07-20 --reason "Total loss in an accident; no insurance" --dry-run
   Then leave it for review:
     mnemosine asset dispose AF-2026-00007 --date 2026-07-20 --reason "Total loss in an accident; no insurance"
+  A van sold for 400,000.00 before VAT, paid into the bank account 1111:
+    mnemosine asset dispose AF-2026-00007 --date 2026-07-20 --proceeds 400000.00 --proceeds-account 1111 --reason "Sold to a dealer"
 ```
 
 ### `mnemosine asset restore` (alias: restaurar)

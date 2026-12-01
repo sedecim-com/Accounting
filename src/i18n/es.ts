@@ -104,7 +104,6 @@ export const ES: Record<keyof typeof EN, string> = {
     '{reference}: la política de segregación de funciones exige que quien aplica no sea quien lo preparó. Que otro usuario lo aplique, o ajusta la política segregacion_de_funciones en mnemosine pending.',
   'error.SOD_QUIEN_CREA_NO_POSTEA.post':
     '{entry}: la política de segregación de funciones exige que quien postea no sea quien creó el borrador. Que otro usuario corra entry post, o ajusta la política segregacion_de_funciones en mnemosine pending.',
-  'error.ENTITY_NOT_FOUND.posting': 'La entidad {entity} no existe o no es visible.',
   'error.TENANT_NO_RESUELTO.entry':
     'No se pudo determinar el inquilino de la entidad {entity}: el asiento no se escribe sin rastro de auditoría.',
   // part 2 (MNE-001-627); see en.ts
@@ -155,6 +154,10 @@ export const ES: Record<keyof typeof EN, string> = {
   'error.DOCUMENT_FINER_THAN_MINOR_UNIT':
     '{document} declara {amount}, más fino que la unidad mínima de {currency} ({decimals} decimales), en su impuesto o en su total. No se contabilizó nada: un documento se cobra o se paga a su unidad mínima, así que corrige sus importes y contabilízalo de nuevo.',
   // ---- end of MNE-001-862 ----
+  // ---- MNE-001-862 part 2g · the engine refuses a line finer than the minor unit of the functional currency, posting.ts (issue #1066) ----
+  'error.LINE_FINER_THAN_MINOR_UNIT':
+    'El renglón {line} de «{description}» declara {amount}, más fino que la unidad mínima de {currency} ({decimals} decimales). No se registró nada: el mayor lleva {currency} a su unidad mínima, así que quien preparó esta póliza debe declarar cada importe a esa unidad.',
+  // ---- end of MNE-001-862 part 2g ----
 
   // ---- MNE-001-864 · a hand entry keeps its foreign origin; see en.ts ----
   'error.VALIDATION_ERROR.entry_line_origin_incomplete':
@@ -202,6 +205,24 @@ export const ES: Record<keyof typeof EN, string> = {
     'Ningún periodo regular de {month} en adelante admite pólizas, así que el ajuste no tiene dónde quedar. No se escribió nada y no se reabrió ningún periodo: abre el periodo siguiente (period open) y pide el ajuste otra vez.',
   'ledger.ledger.subcent.entity_unknown': 'Esta entidad no es de este despacho: no se escribió nada.',
   // ---- end of MNE-001-863 ----
+  // ---- MNE-001-330 · the first month of the fiscal year; see en.ts ----
+  'error.FISCAL_YEAR_START_FIXED_BY_LAW':
+    'El ejercicio de una entidad de {jurisdiction} empieza en el mes {fixed}, fijado por ley ({law}); no puede empezar en el mes {month}.',
+  'error.FISCAL_YEAR_START_INVALID': 'El primer mes de un ejercicio es un número entero del 1 al 12; «{month}» no lo es.',
+  // ---- end of MNE-001-330 ----
+  // ---- MNE-001-331 · who may act before the SAT; see en.ts ----
+  'error.VALIDATION_ERROR.sat_taxpayer.not_mexican':
+    '«{name}» responde ante la autoridad fiscal de {jurisdiction} (país «{country}»), no ante el SAT. Lo que se pide ' +
+    '—{document, select, catalogo {el catálogo de cuentas del Anexo 24} balanza {la balanza de comprobación del Anexo 24} ' +
+    'polizas {las pólizas del Anexo 24} other {un CFDI}}— se presenta ante el SAT y se coteja contra el RFC de un contribuyente mexicano.',
+  'error.VALIDATION_ERROR.sat_taxpayer.without_rfc':
+    '«{name}» está identificada con {type} y no con RFC. Lo que se pide ' +
+    '—{document, select, catalogo {el catálogo de cuentas del Anexo 24} balanza {la balanza de comprobación del Anexo 24} ' +
+    'polizas {las pólizas del Anexo 24} other {un CFDI}}— se presenta ante el SAT y se coteja contra el RFC de un contribuyente mexicano.',
+  'error.EXTERNAL_CREDENTIAL_UNUSABLE.entity_not_mexican':
+    'La entidad responde ante la autoridad fiscal de {jurisdiction} (país «{country}»), no ante el SAT, así que no se le puede atar ninguna empresa de contabilidad externa (Contalink, que se ata por RFC)',
+  'error.EXTERNAL_CREDENTIAL_UNUSABLE.entity_without_rfc': 'La entidad no tiene RFC, así que no se le puede atar ninguna empresa de contabilidad externa',
+  // ---- end of MNE-001-331 ----
   // ---- MNE-001-480 part 1 · the refusals of src/services/payments; see en.ts ----
   'error.VALIDATION_ERROR.payment.destination_bank_both':
     'El pago declara banco destino nacional («{national}») y extranjero («{foreign}») a la vez. El Anexo 24 pide la CLAVE del catálogo para el nacional y el NOMBRE para el extranjero: declarar los dos afirma dos cosas incompatibles sobre el mismo movimiento, y el archivo las lleva tal cual a la autoridad.{foreignCode, select, yes { Un banco extranjero se da sólo con su nombre: la póliza le pone la clave {code} al escribirlo.} other {}}',
@@ -700,6 +721,36 @@ export const ES: Record<keyof typeof EN, string> = {
     'riesgo_puesto {La clase de riesgo de trabajo «{value}» no es de 1 a 5 ni 99} ' +
     'other {El estado de trabajo «{value}» no es la clave de un estado de México en el catálogo del SAT (JAL, CMX…)}}. No se escribió nada.',
   // ---- end of MNE-001-928 ----
+  // ---- MNE-001-927 · the work-risk premium of the employer registration; see en.ts ----
+  'error.VALIDATION_ERROR.payroll.risk_premium_missing':
+    'La corrida {run} no se calculó: no está registrada la prima de riesgo de trabajo del registro patronal {registration} ' +
+    'de {entity} el {date}, y en su lugar no se cobra una prima media de clase (LSS arts. 72 a 74). Carga la prima vigente ' +
+    'ese día con `mnemosine entity risk-premium add {entity} --kind <tipo> --since <fecha> --premium <porcentaje> --source <documento>`. ' +
+    'No se escribió ningún recibo.',
+  'error.VALIDATION_ERROR.payroll.risk_premium_registration_missing':
+    'La prima de riesgo de trabajo de {entity} cuelga de su registro patronal del IMSS, que no está registrado. Falta: {missing}. ' +
+    'No se escribió nada.',
+  'error.VALIDATION_ERROR.payroll.risk_premium.kind_invalid':
+    'El tipo «{value}» no es uno de {kinds}. No se escribió nada.',
+  'error.VALIDATION_ERROR.payroll.risk_premium.source_missing':
+    'La prima necesita --source: el documento del que sale (la determinación anual presentada, o la resolución del IMSS ' +
+    'y su folio). No se escribió nada.',
+  'error.VALIDATION_ERROR.payroll.risk_premium.date_invalid':
+    'La fecha «{value}» no es una fecha de calendario AAAA-MM-DD. No se escribió nada.',
+  'error.VALIDATION_ERROR.payroll.risk_premium.premium_or_class':
+    'Una prima media lleva --class (I a V) y no --premium: su prima es la tabla del art. 73 de la LSS. Una determinación ' +
+    'o una rectificación lleva --premium y no --class. El tipo dado es {kind}. No se escribió nada.',
+  'error.VALIDATION_ERROR.payroll.risk_premium.class_mean_window':
+    'Una prima media necesita --until, el último día de un febrero igual o posterior a {from} (dado: {to}): dura hasta que ' +
+    'rige la prima del primer año calendario completo (RACERF art. 32 fr. IV), o un año para la empresa que la conserva ' +
+    '(LSS art. 72). No se escribió nada.',
+  'error.VALIDATION_ERROR.payroll.risk_premium.premium_invalid':
+    'La prima «{value}» no es un porcentaje entre 0.5 y 15 con a lo más cinco decimales (LSS art. 74), como 1.50000. ' +
+    'No se escribió nada.',
+  'error.VALIDATION_ERROR.payroll.risk_premium.yearly_window':
+    'Una prima {kind} rige del 1 de marzo al último día del febrero siguiente (RACERF art. 32 fr. III y VI): {from} no ' +
+    'es un 1 de marzo, o --until no es ese último día. No se escribió nada.',
+  // ---- end of MNE-001-927 ----
   // ---- MNE-001-726 · I9 by folder, part 3: the refusals of src/services/sat/diot; see en.ts ----
   'error.VALIDATION_ERROR.diot.entity_not_mexican':
     'La entidad {name} no es mexicana (país {country}). La DIOT es una obligación de la LIVA: no hay declaración informativa de operaciones con terceros que armar para una entidad que no causa IVA.',
@@ -868,7 +919,7 @@ export const ES: Record<keyof typeof EN, string> = {
     'el día en que deja de depreciarse (AAAA-MM-DD): no posterior a hoy ni anterior a su entrada en servicio; queda en la fila de auditoría',
   'help.asset.retire.option.undo': 'devuelve al uso un activo que este comando retiró; los meses que se saltó no se contabilizan',
   'help.asset.retire.footer':
-    'Los meses ya contabilizados se quedan: un retiro nunca los cambia ni los reversa. Para sacarlo de los libros, desechado o perdido, usa `asset dispose`; la venta con su precio todavía no se registra.\n' +
+    'Los meses ya contabilizados se quedan: un retiro nunca los cambia ni los reversa. Para sacarlo de los libros, desechado, perdido o vendido, usa `asset dispose`.\n' +
     '\nEjemplos:\n' +
     '  Un camión fuera de servicio desde el día 20; ver primero el efecto, sin escribir nada:\n' +
     '    mnemosine asset retire AF-2026-00007 --effective 2026-08-20 --reason "Motor desbielado; se conserva para refacciones" --dry-run\n' +
@@ -896,18 +947,20 @@ export const ES: Record<keyof typeof EN, string> = {
   'assets.asset.dispose.unposted':
     '{count, plural, one {# mes de su vida no tiene} other {# meses de su vida no tienen}} depreciación antes de la baja: {months}. La pérdida {count, plural, one {lo} other {los}} absorbe; contabilíza{count, plural, one {lo} other {los}} primero y vuelve a dar de baja si debe{count, plural, one {} other {n}} ser depreciación.',
   'help.asset.dispose.description':
-    'Da de baja un activo sin recibir nada por él (desecho, donación, pérdida): deja en mnemosine review un borrador que cancela su costo y su depreciación acumulada y lleva el resto a pérdida',
+    'Da de baja un activo, desechado, donado, perdido o vendido: deja en mnemosine review un borrador que cancela su costo y su depreciación acumulada y registra el resultado, pérdida sin importe, utilidad o pérdida en una venta',
   'help.asset.dispose.option.date': 'el día en que el activo salió (AAAA-MM-DD): no después de hoy, no antes de su adquisición; el borrador lleva esa fecha',
   'help.asset.dispose.footer':
-    'No se contabiliza nada: el borrador espera en mnemosine review, y cuando una persona lo aprueba el activo queda dado de baja y la corrida mensual deja de tomarlo. Qué meses se deprecian antes lo decide la clave del panel asset_disposal_month_depreciation. `asset retire` sólo saca un activo de uso y lo deja en los libros; un activo retirado se puede dar de baja aquí; una baja aprobada se deshace con `asset restore`. La venta con su precio todavía no se registra.\n' +
+    'No se contabiliza nada: el borrador espera en mnemosine review, y cuando una persona lo aprueba el activo queda dado de baja y la corrida mensual deja de tomarlo. Qué meses se deprecian antes lo decide la clave del panel asset_disposal_month_depreciation. `asset retire` sólo saca un activo de uso y lo deja en los libros; un activo retirado se puede dar de baja aquí; una baja aprobada se deshace con `asset restore`, también una venta. Una venta carga su importe, sin IVA, a la cuenta indicada, y lleva lo que excede o le falta al valor en libros a utilidad (utilidad_venta_activo) o a pérdida (perdida_baja_activo). El IVA de la venta, su CFDI y su ganancia fiscal no van en esta póliza: regístralos aparte.\n' +
     '\nEjemplos:\n' +
     '  Una camioneta perdida en un accidente; ve primero el borrador, sin escribir nada:\n' +
     '    mnemosine asset dispose AF-2026-00007 --date 2026-07-20 --reason "Pérdida total en un accidente; sin seguro" --dry-run\n' +
     '  Luego déjalo para revisión:\n' +
-    '    mnemosine asset dispose AF-2026-00007 --date 2026-07-20 --reason "Pérdida total en un accidente; sin seguro"',
+    '    mnemosine asset dispose AF-2026-00007 --date 2026-07-20 --reason "Pérdida total en un accidente; sin seguro"\n' +
+    '  Una camioneta vendida en 400,000.00 antes de IVA, pagada a la cuenta de banco 1111:\n' +
+    '    mnemosine asset dispose AF-2026-00007 --date 2026-07-20 --proceeds 400000.00 --proceeds-account 1111 --reason "Vendida a una agencia"',
   'policy.asset_disposal_month_depreciation.question': 'Un activo se da de baja a mitad de un mes: ¿se deprecia antes ese mes?',
   'policy.asset_disposal_month_depreciation.impact':
-    'Rige `asset dispose`; asset-dispose.ts la lee una vez por baja. El borrador cancela el costo y la depreciación acumulada de los renglones vivos, y lleva el resto a pérdida. Con "through_previous_month" el activo se deprecia hasta el mes anterior a la baja: un mes ya contabilizado en el mes de la baja o después se rechaza nombrando su póliza. Con "through_disposal_month" el mes de la baja se contabiliza primero (depreciation post), y la pérdida baja un mes de depreciación.',
+    'Rige `asset dispose`; asset-dispose.ts la lee una vez por baja. El borrador cancela el costo y la depreciación acumulada de los renglones vivos, y lleva el resto, menos lo recibido en una venta, a pérdida o a utilidad. Con "through_previous_month" el activo se deprecia hasta el mes anterior a la baja: un mes ya contabilizado en el mes de la baja o después se rechaza nombrando su póliza. Con "through_disposal_month" el mes de la baja se contabiliza primero (depreciation post), y la pérdida baja un mes de depreciación.',
   'policy.asset_disposal_month_depreciation.rationale':
     'La NIF C-6 deprecia un activo desde que está disponible para su uso, como la lleva el manual de registro de este sistema, y convencion_primer_mes "mes_completo" carga ese primer mes entero. Dejar fuera el mes en que el activo sale es el espejo de esa convención: ningún mes se deprecia dos veces y nada se deprecia más allá del día en que se tuvo el activo, la opción conservadora de ADR-0006. En los dos casos el resultado de la baja es lo recibido menos el valor en libros (IAS 16, como la lleva el manual de IFRS de este sistema); depreciar antes el mes de la baja también se acepta.',
   'policy.asset_disposal_month_depreciation.why':
@@ -947,6 +1000,26 @@ export const ES: Record<keyof typeof EN, string> = {
     '  Luego deshazla:\n' +
     '    mnemosine asset restore AF-2026-00007 --date 2026-07-10 --reason "La aseguradora pagó la reparación"',
   // ---- end of MNE-001-879, part 2 ----
+  // ---- MNE-001-879, part 3 · asset dispose --proceeds: the sale of an asset, with its gain or loss; see en.ts ----
+  'error.VALIDATION_ERROR.asset.dispose_proceeds_invalid':
+    'El importe de la venta de {asset} debe ser mayor que cero y al centavo; se recibió {proceeds}. No se escribió nada.',
+  'error.VALIDATION_ERROR.asset.dispose_proceeds_account_invalid':
+    'El importe de la venta de {asset} no se puede cargar a {account}: debe ser una cuenta de activo de detalle, activa, de esta entidad y que acepte pólizas manuales, un banco o una cuenta por cobrar, y no la cuenta del propio activo. No se escribió nada.',
+  'error.VALIDATION_ERROR.asset.dispose_proceeds_account_receivables':
+    'El importe de la venta de {asset} no se puede cargar a {account}: es la cuenta de control de clientes, cuyo saldo debe casar con las facturas abiertas, y un renglón ahí sin factura detendría el cierre. Cárgalo al banco donde se cobró, o a otra cuenta por cobrar. No se escribió nada.',
+  'error.VALIDATION_ERROR.asset.dispose_no_gain_account':
+    'Ninguna cuenta tiene el rol {role}, a donde iría la utilidad en la venta de {asset}. Siémbralo con mnemosine account role seed. No se escribió nada.',
+  'error.VALIDATION_ERROR.asset.dispose_proceeds_changed':
+    'Los renglones aprobados de la venta de {asset} no cargan su importe, {proceeds}, a {account}: una corrección puede mover la utilidad o la pérdida, no lo recibido. Apruébala como se propuso, o recházala y vuelve a correr asset dispose. No se contabilizó nada.',
+  'assets.asset.dispose.sold':
+    'La venta de {asset} espera en mnemosine review (borrador {draft}): cancela {cost} de costo y {accumulated} de depreciación acumulada, depreciado hasta el {through}, carga los {proceeds} recibidos a {account}, {kind, select, gain {y lleva {result} a utilidad} loss {y lleva {result} a pérdida} other {sin utilidad ni pérdida}}. El IVA de la venta no va en ella. No se contabiliza nada, y el activo se sigue depreciando, hasta que una persona la apruebe.',
+  'assets.asset.restore.sale':
+    'Fue una venta: la reversa también deshace los {proceeds} cargados por ella y su utilidad o pérdida.',
+  'help.asset.dispose.option.proceeds':
+    'una venta: lo recibido por el activo, sin IVA, al centavo; va con --proceeds-account',
+  'help.asset.dispose.option.proceeds_account':
+    'el código de la cuenta a la que se carga el importe: el banco donde se cobró, o una cuenta por cobrar distinta de la de control de clientes',
+  // ---- end of MNE-001-879, part 3 ----
   // ---- MNE-001-417 · la puerta a mano de un CFDI emitido; see en.ts ----
   'error.ISSUED_CFDI_NOT_SUPPORTED':
     'El CFDI {uuid} no se contabiliza en CxC{reason, select, applies_advance {} other { a mano}}: {reason, select, received {la entidad lo recibió; contabilízalo con: mnemosine bill inbox run {detail}} document_type {es un {detail}, no una factura de venta} currency {está en {detail}, y este camino no convierte monedas} advance {es un anticipo de cliente, un pasivo y no una venta} applies_advance {aplica un anticipo (TipoRelacion 07)} other {su caso es {detail}, no una venta PUE o PPD}}. No se posteó nada.',
@@ -3091,6 +3164,58 @@ export const ES: Record<keyof typeof EN, string> = {
   'pending.jurisdiction.scope':
     '  Es la respuesta del despacho para {code}: la lee toda entidad de {code} que no tenga respuesta propia.',
   // ---- end of MNE-001-324 part 2 ----
+  // ---- MNE-001-325: a key that does not apply, and pending explain ----
+  'pending.jurisdiction.not_applicable':
+    '"{key}" no aplica a las entidades de {code}: ahí no se pregunta. No se escribió nada.',
+  'pending.explain.not_found':
+    'No hay ninguna política con la clave "{key}". Lístalas con: mnemosine pending --all',
+  'pending.explain.heading':
+    '{key} · {scope}',
+  'pending.explain.scope.entity':
+    'entidad {entity}, jurisdicción fiscal {code}',
+  'pending.explain.scope.jurisdiction':
+    'la respuesta del despacho para {code}',
+  'pending.explain.link.entity':
+    'Entidad',
+  'pending.explain.link.tenant_jurisdiction':
+    'Despacho × {code}',
+  'pending.explain.link.tenant':
+    'Despacho, toda jurisdicción',
+  'pending.explain.link.jurisdiction_default':
+    'Valor por omisión de {code}',
+  'pending.explain.link.universal_default':
+    'Valor por omisión universal',
+  'pending.explain.state.out_of_scope':
+    'no está en este alcance',
+  'pending.explain.state.absent':
+    'sin fila',
+  'pending.explain.state.pending':
+    'fila pendiente, sin respuesta',
+  'pending.explain.state.dismissed':
+    'fila descartada, sin respuesta',
+  'pending.explain.state.resolved':
+    'contestada: {value}',
+  'pending.explain.state.declared':
+    'declarado: {value}',
+  'pending.explain.state.none':
+    'no declara ninguno',
+  'pending.explain.value':
+    'Valor en uso: {value} (eslabón {n}).',
+  'pending.explain.why.entity':
+    'El despacho contestó esta clave para esta entidad, el eslabón más específico.',
+  'pending.explain.why.tenant_jurisdiction':
+    'El despacho contestó esta clave para toda entidad de {code}, y este alcance no tiene una fila propia delante.',
+  'pending.explain.why.tenant':
+    'El despacho contestó esta clave para todo el despacho, y ningún eslabón más específico tiene una fila delante.',
+  'pending.explain.why.jurisdiction_default':
+    'Ninguna respuesta del despacho rige este alcance, y el catálogo declara un valor por omisión para {code}.',
+  'pending.explain.why.universal_default':
+    'Ninguna respuesta del despacho rige este alcance, y {code} no declara un valor por omisión propio: contesta el universal.',
+  'pending.explain.shadowed':
+    'La fila de «{by}» va primero y no tiene respuesta, así que la respuesta de «{answer}», debajo, no cuenta. Para cambiarlo, define o reabre la clave en ese alcance.',
+  'pending.explain.not_applicable':
+    'Esta clave no aplica a las entidades de {code}: ahí no se siembra, no se lista ni se pregunta, y un lector que aún la consulte recibe el valor de arriba.',
+  // ---- end of MNE-001-325 ----
   'policy_preview.threshold.intro':
     'De {count, plural, one {tu # factura recibida} other {tus # facturas recibidas}}:',
   'policy_preview.threshold.line':
@@ -5195,6 +5320,10 @@ export const ES: Record<keyof typeof EN, string> = {
   'diot.finding.vat_not_creditable':
     'Gasto {billNumber}: {iva} de IVA pagado este mes no son acreditables. Su póliza llevó el IVA al gasto no deducible junto con el gasto (LIVA art. 5o. fr. I), así que el mes acredita 0.00 por él, como el mayor. La DIOT declara el valor de sus actos sin IVA acreditable; las casillas de IVA no acreditable todavía no se llenan (tarea pendiente), así que el archivo no declara los {iva}.',
   // ==== end of MNE-001-906 ====
+  // ==== MNE-001-908 · a restaurant meal split by LISR art. 28 fr. XX; see en.ts ====
+  'diot.finding.vat_partly_not_creditable':
+    'Gasto {billNumber}: {iva} de IVA pagado este mes no son acreditables. Su póliza partió el consumo por la LISR art. 28 fr. XX y sólo aparcó el IVA de la parte deducible (LIVA art. 5o. fr. I), así que el mes acredita {credited} por él, como el mayor; el resto fue al gasto no deducible. Las casillas de IVA no acreditable de la DIOT todavía no se llenan (tarea pendiente), así que el archivo no declara los {iva}.',
+  // ==== end of MNE-001-908 ====
   // ---- MNE-001-894 · a received CFDI in a currency other than the entity's: held, or converted; see en.ts ----
   'error.CFDI_REQUIERE_DECISION.received_foreign_currency':
     'Este CFDI recibido viene en {currency} {stated, select, no {y no declara tipo de cambio (TipoCambio),} other {con tipo de cambio {rate}}} y los libros se llevan en {functional}. Contabilizar sus cifras tal cual registraría importes en {currency} como si fueran {functional}, así que no se contabilizó ni se escribió nada: espera en la bandeja. El despacho elige a qué tipo de cambio se registra un CFDI así con `mnemosine pending define received_cfdi_exchange_rate document_rate` (el TipoCambio del propio CFDI) o `published_rate` (el tipo de fuente_tipo_cambio para la fecha del CFDI); mientras la respuesta sea `hold`, la de omisión, ninguno se contabiliza.',
@@ -5480,7 +5609,7 @@ export const ES: Record<keyof typeof EN, string> = {
     'El ejercicio {year} ya existe para {entity} con {count, plural, one {# periodo} other {# periodos}}. No se crearía nada.',
   'ledger.period.year.would_create': 'Crearía el ejercicio {year}',
   'ledger.period.year.would_create_detail':
-    'con 12 periodos mensuales (año calendario) y el periodo de ajuste de fin de ejercicio (13); los meses ya pasados y el corriente abiertos, el resto future',
+    'con 12 periodos mensuales desde el mes en que empieza el ejercicio de la entidad, y el periodo de ajuste de fin de ejercicio (13); los meses ya pasados y el corriente abiertos, el resto future',
   'ledger.period.year.created': 'Ejercicio {year} creado',
   'ledger.period.year.created_detail': 'con 12 periodos mensuales y el periodo de ajuste de fin de ejercicio (13)',
   'ledger.period.year.carried':
@@ -6872,7 +7001,7 @@ export const ES: Record<keyof typeof EN, string> = {
   'help.year.show.argument.year': 'año de cuatro dígitos, p. ej. 2026',
   'help.year.create.description':
     'Crea un ejercicio fiscal: sus doce periodos mensuales y el periodo de ajustes de cierre (13)',
-  'help.year.create.argument.year': 'año de cuatro dígitos, p. ej. 2027',
+  'help.year.create.argument.year': 'año de cuatro dígitos, p. ej. 2027; un ejercicio que no empieza en enero se nombra por el año en que termina',
   'help.year.create.option.dry_run': 'muestra el calendario que se crearía; no escribe nada',
   'help.year.create.option.json': 'salida JSON',
   // MNE-001-645 (#594): the carry for a year that was created without opening balances.
@@ -7440,6 +7569,35 @@ export const ES: Record<keyof typeof EN, string> = {
   'payroll.employee.edit.nothing_to_set':
     'Nada que fijar: pasa --postal-code, --risk-class, --work-state o --file (RFC, CURP, NSS).',
   // ---- end of MNE-001-928 ----
+  // ---- MNE-001-927 · entity risk-premium add | list; see en.ts ----
+  'help.entity.risk_premium.description': 'La prima de riesgo de trabajo del registro patronal del IMSS de la entidad, con su vigencia',
+  'help.entity.risk_premium.argument.id_or_name': 'id de la entidad, RFC o un fragmento del nombre',
+  'help.entity.risk_premium.add.description':
+    'Carga una prima de riesgo de trabajo del registro: la paga cada día cotizado de su vigencia',
+  'help.entity.risk_premium.add.option.kind': 'qué prima es: {kinds}',
+  'help.entity.risk_premium.add.option.since': 'primer día de vigencia (AAAA-MM-DD); un 1 de marzo para una determinación o una rectificación',
+  'help.entity.risk_premium.add.option.premium': 'la prima en porcentaje, hasta cinco decimales (1.50000); no para una prima media',
+  'help.entity.risk_premium.add.option.class': 'la clase de una prima media, I a V; su prima es la tabla del art. 73 de la LSS',
+  'help.entity.risk_premium.add.option.until': 'último día de vigencia, un último día de febrero; obligatorio para una prima media',
+  'help.entity.risk_premium.add.option.source':
+    'el documento del que sale: la determinación presentada, o la resolución del IMSS y su folio',
+  'help.entity.risk_premium.add.option.reason': 'justificación que queda en el rastro de auditoría',
+  'help.entity.risk_premium.add.option.json': 'salida JSON',
+  'help.entity.risk_premium.add.footer':
+    'Ejemplos:\n' +
+    '  La prima de la determinación anual presentada en febrero de 2026, vigente de marzo de 2026 a febrero de 2027:\n' +
+    '    mnemosine entity risk-premium add EKU9003173C9 --kind annual_determination --premium 1.50000 --since 2026-03-01 --source "Determinación anual, febrero de 2026"\n' +
+    '  La prima media de un registro nuevo, hasta el febrero posterior a su primer año calendario completo:\n' +
+    '    mnemosine entity risk-premium add EKU9003173C9 --kind class_mean --class II --since 2026-11-10 --until 2028-02-29 --source "Aviso de inscripción patronal"',
+  'help.entity.risk_premium.list.description':
+    'Lista las primas de riesgo de trabajo cargadas para el registro de la entidad, la vigencia más reciente primero',
+  'help.entity.risk_premium.list.footer':
+    'Ejemplos:\n' +
+    '  Las primas de la empresa y la vigencia de cada una, en JSON:\n' +
+    '    mnemosine entity risk-premium list EKU9003173C9 --json',
+  'platform.entity.risk_premium.added': '{name}: prima de riesgo de trabajo {premium} % del registro {registration} ({kind}), vigente del {from} al {to}',
+  'platform.entity.risk_premium.none': 'No hay prima de riesgo de trabajo cargada para {name}.',
+  // ---- end of MNE-001-927 ----
   // ==== MNE-001-231 · help by key, bank account, statement and transaction (issue #314) ====
   'help.bank.description': 'Cuentas bancarias y estados de cuenta: los datos maestros y los estados importados',
   'help.bank.account.description':
@@ -8542,6 +8700,38 @@ export const ES: Record<keyof typeof EN, string> = {
   'help.pending.reopen.option.jurisdiction':
     'Reabre la respuesta del despacho para esta jurisdicción fiscal (MX o US); --entity debe ser una de sus entidades',
   // ---- end of MNE-001-324 part 2 ----
+  // ---- MNE-001-325: pending --jurisdiction and pending explain ----
+  'help.pending.option.jurisdiction':
+    'Lista las respuestas del despacho para esta jurisdicción fiscal (MX o US), sólo las claves que ahí aplican; --entity debe ser una de sus entidades',
+  'help.pending.explain.description':
+    'Explica de dónde sale el valor de una decisión: los cinco eslabones, qué guarda cada uno y cuál contesta',
+  'help.pending.explain.argument.key': 'Clave de la decisión (ver: mnemosine pending --all)',
+  'help.pending.explain.option.entity': 'Entidad legal',
+  'help.pending.explain.option.jurisdiction':
+    'Explica la respuesta del despacho para esta jurisdicción fiscal (MX o US); --entity debe ser una de sus entidades',
+  'help.pending.define.footer':
+    'Ejemplos:\n' +
+    '  Contestar una clave para una entidad:\n' +
+    '    mnemosine pending define zona_horaria America/Mexico_City --entity "Acme SA"\n' +
+    '  Contestarla para toda entidad de Estados Unidos del despacho que no tenga respuesta propia:\n' +
+    '    mnemosine pending define destino_del_resultado_del_ejercicio directo_a_acumulados --jurisdiction US --entity "Delaware Inc"',
+  'help.pending.dismiss.footer':
+    'Ejemplos:\n' +
+    '  Una pregunta que no aplica a una entidad:\n' +
+    '    mnemosine pending dismiss lleva_inventarios --entity "Acme SA" --note "Sólo servicios"',
+  'help.pending.reopen.footer':
+    'Ejemplos:\n' +
+    '  La política cambió: volver a preguntar la clave para una entidad:\n' +
+    '    mnemosine pending reopen zona_horaria --entity "Acme SA"',
+  'help.pending.explain.footer':
+    'Ejemplos:\n' +
+    '  De dónde sale el valor de una clave, para una entidad:\n' +
+    '    mnemosine pending explain destino_del_resultado_del_ejercicio --entity "Delaware Inc"\n' +
+    '  La misma clave, para la respuesta del despacho en Estados Unidos:\n' +
+    '    mnemosine pending explain destino_del_resultado_del_ejercicio --jurisdiction US --entity "Delaware Inc"\n' +
+    '  Los cinco eslabones en JSON, para un guion:\n' +
+    '    mnemosine pending explain zona_horaria --json',
+  // ---- end of MNE-001-325 ----
   'help.skills.description': 'Habilidades del despacho: listar, revisar los cambios en espera y ver su contenido',
   'help.skills.list.description': 'Las habilidades visibles y cuántos cambios en espera aguardan revisión',
   'help.skills.list.option.entity': 'Entidad legal (id, RFC o parte del nombre)',
@@ -8806,6 +8996,10 @@ export const ES: Record<keyof typeof EN, string> = {
   'help.usage.option.since': 'Ventana: Nd (p. ej., 7d, 30d) o AAAA-MM-DD',
   'help.usage.option.by': 'Agrupa por: {choices}',
   'help.usage.option.json': 'salida en JSON',
+  // ---- MNE-001-330 · entity create --fiscal-year-start; see en.ts ----
+  'help.entity.create.option.fiscal_year_start':
+    'primer mes del ejercicio, del 1 al 12 (por omisión 1); una entidad mexicana empieza en enero (CFF art. 11)',
+  // ---- end of MNE-001-330 ----
   // ==== MNE-001-244 · help by key, jobs, webhooks and outbox (issue #314) ====
   'help.jobs.description':
     'Tareas programadas y guardadas del agente (todo lo que producen son borradores para revisar, nunca escrituras directas)',

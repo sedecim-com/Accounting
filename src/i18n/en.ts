@@ -139,7 +139,6 @@ export const EN = {
     '{reference}: the segregation-of-duties policy requires that whoever applies it is not whoever prepared it. Have another user apply it, or adjust the policy segregacion_de_funciones with mnemosine pending.',
   'error.SOD_QUIEN_CREA_NO_POSTEA.post':
     '{entry}: the segregation-of-duties policy requires that whoever posts is not whoever created the draft. Have another user run entry post, or adjust the policy segregacion_de_funciones with mnemosine pending.',
-  'error.ENTITY_NOT_FOUND.posting': 'Entity {entity} does not exist or is not visible.',
   'error.TENANT_NO_RESUELTO.entry':
     'The tenant of entity {entity} could not be determined: the entry is not written without an audit trail.',
 
@@ -204,6 +203,10 @@ export const EN = {
   'error.DOCUMENT_FINER_THAN_MINOR_UNIT':
     '{document} states {amount}, finer than the minor unit of {currency} ({decimals} decimals), in its tax or its total. Nothing was posted: a document is collected or paid at its minor unit, so correct its amounts and post it again.',
   // ---- end of MNE-001-862 ----
+  // ---- MNE-001-862 part 2g · the engine refuses a line finer than the minor unit of the functional currency, posting.ts (issue #1066) ----
+  'error.LINE_FINER_THAN_MINOR_UNIT':
+    'Line {line} of "{description}" states {amount}, finer than the minor unit of {currency} ({decimals} decimals). Nothing was posted: the ledger books {currency} at its minor unit, so whatever prepared this entry must state each amount at that unit.',
+  // ---- end of MNE-001-862 part 2g ----
   // ---- MNE-001-864 · a hand entry keeps its foreign origin, journal-entry-service.ts and entry-command.ts (issue #1066) ----
   'error.VALIDATION_ERROR.entry_line_origin_incomplete':
     'Line {line}: a line in another currency states its currency, its amount in that currency and its exchange rate together; {missing} is missing. Give the three, or none for a line in the currency of the books.',
@@ -251,6 +254,25 @@ export const EN = {
     'No regular period from {month} on admits entries, so the adjustment has nowhere to go. Nothing was written and no period was reopened: open the next period (period open) and ask again.',
   'ledger.ledger.subcent.entity_unknown': 'This entity is not in this firm: nothing was written.',
   // ---- end of MNE-001-863 ----
+  // ---- MNE-001-330 · the first month of the fiscal year, judged by the entity's fiscal authority, jurisdiction.ts (issue #123) ----
+  'error.FISCAL_YEAR_START_FIXED_BY_LAW':
+    'The fiscal year of an entity of {jurisdiction} starts in month {fixed}, fixed by law ({law}); it cannot start in month {month}.',
+  'error.FISCAL_YEAR_START_INVALID': 'The first month of a fiscal year is a whole number from 1 to 12; "{month}" is not.',
+  // ---- end of MNE-001-330 ----
+  // ---- MNE-001-331 · who may act before the SAT: the fiscal axis, then the RFC, jurisdiction.ts (issue #123) ----
+  // `document` names the refused act; its values are the arms of the select below.
+  'error.VALIDATION_ERROR.sat_taxpayer.not_mexican':
+    '"{name}" answers to the tax authority of {jurisdiction} (country "{country}"), not to the SAT. What was asked for ' +
+    '({document, select, catalogo {the chart of accounts of Anexo 24} balanza {the trial balance of Anexo 24} ' +
+    'polizas {the journal vouchers of Anexo 24} other {a CFDI}}) is filed before the SAT and checked against the RFC of a Mexican taxpayer.',
+  'error.VALIDATION_ERROR.sat_taxpayer.without_rfc':
+    '"{name}" is identified by {type}, not by an RFC. What was asked for ' +
+    '({document, select, catalogo {the chart of accounts of Anexo 24} balanza {the trial balance of Anexo 24} ' +
+    'polizas {the journal vouchers of Anexo 24} other {a CFDI}}) is filed before the SAT and checked against the RFC of a Mexican taxpayer.',
+  'error.EXTERNAL_CREDENTIAL_UNUSABLE.entity_not_mexican':
+    'The entity answers to the tax authority of {jurisdiction} (country "{country}"), not to the SAT, so no external accounting company (Contalink, bound by RFC) can be bound to it',
+  'error.EXTERNAL_CREDENTIAL_UNUSABLE.entity_without_rfc': 'The entity has no RFC, so no external accounting company can be bound to it',
+  // ---- end of MNE-001-331 ----
 
   // ---- MNE-001-480 part 1 · the refusals of src/services/payments that were Spanish prose (issue #151) ----
   // `error.VALIDATION_ERROR.payment.<case>` for a ValidationError, beside the
@@ -872,6 +894,40 @@ export const EN = {
     'riesgo_puesto {The work risk class "{value}" is not 1 to 5 or 99} ' +
     'other {The work state "{value}" is not a key of a Mexican state in the SAT\'s catalogue (JAL, CMX…)}}. Nothing was written.',
   // ---- end of MNE-001-928 ----
+  // ---- MNE-001-927 · the work-risk premium of the employer registration (issue #1076) ----
+  // The pay run's refusals when a contribution day has no premium of the registration, and the refusals of
+  // `entity risk-premium add`. `entity` is the entity's tax id, which the entity commands take; commands,
+  // flags and the kind values are literals. The missing registration is MNE-001-278's item, so the run and
+  // the payroll CFDI name it alike.
+  'error.VALIDATION_ERROR.payroll.risk_premium_missing':
+    'Pay run {run} was not calculated: no work-risk premium of IMSS employer registration {registration} of {entity} on {date} ' +
+    'is recorded, and no class mean is charged in its place (LSS arts. 72 to 74). Load the premium in force that day with ' +
+    '`mnemosine entity risk-premium add {entity} --kind <kind> --since <date> --premium <percent> --source <document>`. ' +
+    'No paycheck was written.',
+  'error.VALIDATION_ERROR.payroll.risk_premium_registration_missing':
+    'The work-risk premium of {entity} hangs on its IMSS employer registration, which is not recorded. Missing: {missing}. ' +
+    'Nothing was written.',
+  'error.VALIDATION_ERROR.payroll.risk_premium.kind_invalid':
+    'The kind "{value}" is not one of {kinds}. Nothing was written.',
+  'error.VALIDATION_ERROR.payroll.risk_premium.source_missing':
+    'The premium needs --source: the document it comes from (the annual determination filed, or the IMSS resolution ' +
+    'and its folio). Nothing was written.',
+  'error.VALIDATION_ERROR.payroll.risk_premium.date_invalid':
+    'The date "{value}" is not a calendar date YYYY-MM-DD. Nothing was written.',
+  'error.VALIDATION_ERROR.payroll.risk_premium.premium_or_class':
+    'A class mean takes --class (I to V) and no --premium: its premium is the table of LSS art. 73. A determination or ' +
+    'a rectification takes --premium and no --class. The kind given is {kind}. Nothing was written.',
+  'error.VALIDATION_ERROR.payroll.risk_premium.class_mean_window':
+    'A class mean needs --until, the last day of a February on or after {from} (given: {to}): it lasts until the premium of ' +
+    'the first full calendar year applies (RACERF art. 32 fr. IV), or a year for a firm that keeps it (LSS art. 72). ' +
+    'Nothing was written.',
+  'error.VALIDATION_ERROR.payroll.risk_premium.premium_invalid':
+    'The premium "{value}" is not a per cent between 0.5 and 15 with at most five decimals (LSS art. 74), such as 1.50000. ' +
+    'Nothing was written.',
+  'error.VALIDATION_ERROR.payroll.risk_premium.yearly_window':
+    'A {kind} premium is in force from a 1 March to the last day of the next February (RACERF art. 32 fr. III and VI): ' +
+    '{from} is not a 1 March, or --until is not that last day. Nothing was written.',
+  // ---- end of MNE-001-927 ----
 
   // ---- MNE-001-726 · I9 by folder, part 3: the refusals of src/services/sat/diot (issue #151) ----
   // `error.<CODE>[.<case>]`, codes unchanged. The Spanish twin is the text each site
@@ -1072,7 +1128,7 @@ export const EN = {
     'the day it stops being depreciated (YYYY-MM-DD): not after today, not before it was in service; kept in the audit row',
   'help.asset.retire.option.undo': 'bring back an asset this command retired; the months it skipped are not posted',
   'help.asset.retire.footer':
-    'Months already posted stand: a retirement never changes or reverses them. To take it off the books, scrapped or lost, use `asset dispose`; a sale with its proceeds is not recorded yet.\n' +
+    'Months already posted stand: a retirement never changes or reverses them. To take it off the books, scrapped, lost or sold, use `asset dispose`.\n' +
     '\nExamples:\n' +
     '  A truck out of service since the 20th; see the effect first, writing nothing:\n' +
     '    mnemosine asset retire AF-2026-00007 --effective 2026-08-20 --reason "Engine seized; kept for parts" --dry-run\n' +
@@ -1101,18 +1157,20 @@ export const EN = {
   'assets.asset.dispose.unposted':
     '{count, plural, one {# month of its life has} other {# months of its life have}} no depreciation before the disposal: {months}. The loss carries {count, plural, one {it} other {them}}; post {count, plural, one {it} other {them}} first and dispose again if {count, plural, one {it} other {they}} should be depreciation.',
   'help.asset.dispose.description':
-    'Take an asset off the books with no proceeds (scrapped, donated, lost): leaves a draft in mnemosine review that cancels its cost and accumulated depreciation and books the rest as a loss',
+    'Take an asset off the books, scrapped, donated, lost or sold: leaves a draft in mnemosine review that cancels its cost and accumulated depreciation and books the result, a loss with no proceeds, a gain or a loss on a sale',
   'help.asset.dispose.option.date': 'the day the asset left (YYYY-MM-DD): not after today, not before it was acquired; the draft is dated that day',
   'help.asset.dispose.footer':
-    'Nothing is posted: the draft waits in mnemosine review, and when a person approves it the asset is disposed of and the monthly run stops taking it. Which months are depreciated first is the panel key asset_disposal_month_depreciation. `asset retire` only takes an asset out of use and keeps it on the books; a retired asset can still be disposed of here; an approved disposal is undone with `asset restore`. A sale with its proceeds is not recorded yet.\n' +
+    'Nothing is posted: the draft waits in mnemosine review, and when a person approves it the asset is disposed of and the monthly run stops taking it. Which months are depreciated first is the panel key asset_disposal_month_depreciation. `asset retire` only takes an asset out of use and keeps it on the books; a retired asset can still be disposed of here; an approved disposal is undone with `asset restore`, a sale included. A sale charges its proceeds, without VAT, to the account given, and books what they exceed or fall short of the book value as a gain (utilidad_venta_activo) or a loss (perdida_baja_activo). The VAT of the sale, its CFDI and its fiscal gain are not in this entry: record them on their own.\n' +
     '\nExamples:\n' +
     '  A van written off after an accident; see the draft first, writing nothing:\n' +
     '    mnemosine asset dispose AF-2026-00007 --date 2026-07-20 --reason "Total loss in an accident; no insurance" --dry-run\n' +
     '  Then leave it for review:\n' +
-    '    mnemosine asset dispose AF-2026-00007 --date 2026-07-20 --reason "Total loss in an accident; no insurance"',
+    '    mnemosine asset dispose AF-2026-00007 --date 2026-07-20 --reason "Total loss in an accident; no insurance"\n' +
+    '  A van sold for 400,000.00 before VAT, paid into the bank account 1111:\n' +
+    '    mnemosine asset dispose AF-2026-00007 --date 2026-07-20 --proceeds 400000.00 --proceeds-account 1111 --reason "Sold to a dealer"',
   'policy.asset_disposal_month_depreciation.question': 'An asset is disposed of during a month: is that month depreciated first?',
   'policy.asset_disposal_month_depreciation.impact':
-    'Governs `asset dispose`; asset-dispose.ts reads it once for each disposal. The draft cancels the cost and the accumulated depreciation of the live rows, and books the rest as a loss. With "through_previous_month" the asset is depreciated through the month before the disposal: a month already posted on or after the disposal month is refused, naming its entry. With "through_disposal_month" the month of the disposal must be posted first (depreciation post), and the loss is one month of depreciation lower.',
+    'Governs `asset dispose`; asset-dispose.ts reads it once for each disposal. The draft cancels the cost and the accumulated depreciation of the live rows, and books the rest, less any proceeds of a sale, as a loss or a gain. With "through_previous_month" the asset is depreciated through the month before the disposal: a month already posted on or after the disposal month is refused, naming its entry. With "through_disposal_month" the month of the disposal must be posted first (depreciation post), and the loss is one month of depreciation lower.',
   'policy.asset_disposal_month_depreciation.rationale':
     'NIF C-6 depreciates an asset from the moment it is available for use, as the registry manual of this system carries it, and convencion_primer_mes "mes_completo" charges that first month whole. Leaving out the month the asset leaves is the mirror of that convention: no month is depreciated twice and nothing is depreciated past the day the asset was held, the conservative option of ADR-0006. Either way the result of the disposal is what was received less the book value (IAS 16, as the IFRS manual of this system carries it); depreciating the month of the disposal first is also accepted.',
   'policy.asset_disposal_month_depreciation.why':
@@ -1154,6 +1212,27 @@ export const EN = {
     '  Then undo it:\n' +
     '    mnemosine asset restore AF-2026-00007 --date 2026-07-10 --reason "The insurer paid the repair"',
   // ---- end of MNE-001-879, part 2 ----
+  // ---- MNE-001-879, part 3 · asset dispose --proceeds: the sale of an asset, with its gain or loss (issue #1069) ----
+  'error.VALIDATION_ERROR.asset.dispose_proceeds_invalid':
+    'The proceeds of {asset} must be more than zero and at the cent; got {proceeds}. Nothing was written.',
+  'error.VALIDATION_ERROR.asset.dispose_proceeds_account_invalid':
+    'The proceeds of {asset} cannot be charged to {account}: it must be an active detail asset account of this entity that takes manual entries, a bank or a receivable, and not the asset\'s own account. Nothing was written.',
+  'error.VALIDATION_ERROR.asset.dispose_proceeds_account_receivables':
+    'The proceeds of {asset} cannot be charged to {account}: it is the receivables control account, whose balance must match the open invoices, and a line there with no invoice would stop the close. Charge them to the bank they were paid into, or to another receivable. Nothing was written.',
+  'error.VALIDATION_ERROR.asset.dispose_no_gain_account':
+    'No account is mapped to the role {role}, where the gain on the sale of {asset} would go. Seed it with mnemosine account role seed. Nothing was written.',
+  'error.VALIDATION_ERROR.asset.dispose_proceeds_changed':
+    'The approved lines of the sale of {asset} do not charge its proceeds, {proceeds}, to {account}: a correction may move the gain or the loss, not what was received. Approve it as proposed, or reject it and run asset dispose again. Nothing was posted.',
+  /** `kind` is gain, loss or even; `result` is the gain or the loss, unsigned. */
+  'assets.asset.dispose.sold':
+    'The sale of {asset} waits in mnemosine review (draft {draft}): it cancels {cost} of cost and {accumulated} of accumulated depreciation, depreciated through {through}, charges the {proceeds} received to {account}, {kind, select, gain {and books {result} of gain} loss {and books {result} of loss} other {with neither gain nor loss}}. The VAT of the sale is not in it. Nothing is posted, and the asset keeps depreciating, until a person approves it.',
+  'assets.asset.restore.sale':
+    'It was a sale: the reversal also takes back the {proceeds} charged for it and its gain or loss.',
+  'help.asset.dispose.option.proceeds':
+    'a sale: what was received for it, without VAT, at the cent; goes with --proceeds-account',
+  'help.asset.dispose.option.proceeds_account':
+    'the account code the proceeds are charged to: the bank they were paid into, or a receivable other than the receivables control',
+  // ---- end of MNE-001-879, part 3 ----
 
   // ---- MNE-001-417 · the hand door of an issued CFDI, postIssuedCfdiByHand (issue #620) ----
   /** `ValidationError`: a CFDI the hand door does not post to receivables, by `reason`. `applies_advance` is the receivables core's, at both doors (MNE-001-895). */
@@ -3371,6 +3450,58 @@ export const EN = {
   'pending.jurisdiction.scope':
     '  This is the tenant answer for {code}: every {code} entity without an answer of its own reads it.',
   // ---- end of MNE-001-324 part 2 ----
+  // ---- MNE-001-325: a key that does not apply, and pending explain ----
+  'pending.jurisdiction.not_applicable':
+    '"{key}" does not apply to the entities of {code}: it is not asked there. Nothing was written.',
+  'pending.explain.not_found':
+    'There is no policy with key "{key}". List them with: mnemosine pending --all',
+  'pending.explain.heading':
+    '{key} · {scope}',
+  'pending.explain.scope.entity':
+    'entity {entity}, fiscal jurisdiction {code}',
+  'pending.explain.scope.jurisdiction':
+    'the tenant answer for {code}',
+  'pending.explain.link.entity':
+    'Entity',
+  'pending.explain.link.tenant_jurisdiction':
+    'Tenant × {code}',
+  'pending.explain.link.tenant':
+    'Tenant, every jurisdiction',
+  'pending.explain.link.jurisdiction_default':
+    'Default of {code}',
+  'pending.explain.link.universal_default':
+    'Universal default',
+  'pending.explain.state.out_of_scope':
+    'not in this scope',
+  'pending.explain.state.absent':
+    'no row',
+  'pending.explain.state.pending':
+    'row pending, no answer',
+  'pending.explain.state.dismissed':
+    'row dismissed, no answer',
+  'pending.explain.state.resolved':
+    'answered: {value}',
+  'pending.explain.state.declared':
+    'declared: {value}',
+  'pending.explain.state.none':
+    'none declared',
+  'pending.explain.value':
+    'Value in use: {value} (link {n}).',
+  'pending.explain.why.entity':
+    'The firm answered this key for this entity, the most specific link.',
+  'pending.explain.why.tenant_jurisdiction':
+    'The firm answered this key for every {code} entity, and this scope has no row of its own in front of it.',
+  'pending.explain.why.tenant':
+    'The firm answered this key for the whole tenant, and no more specific link has a row in front of it.',
+  'pending.explain.why.jurisdiction_default':
+    'No answer of the firm governs this scope, and the catalog declares a default for {code}.',
+  'pending.explain.why.universal_default':
+    'No answer of the firm governs this scope, and {code} declares no default of its own: the universal default answers.',
+  'pending.explain.shadowed':
+    'The row of "{by}" comes first and holds no answer, so the answer of "{answer}" below it does not count. Define or reopen the key in that scope to change it.',
+  'pending.explain.not_applicable':
+    'This key does not apply to the entities of {code}: it is not seeded, listed or asked there, and a reader that still asks gets the value above.',
+  // ---- end of MNE-001-325 ----
   'policy_preview.threshold.intro':
     'Of your {count, plural, one {# received invoice} other {# received invoices}}:',
   'policy_preview.threshold.line':
@@ -5990,6 +6121,11 @@ export const EN = {
   'diot.finding.vat_not_creditable':
     'Bill {billNumber}: {iva} of IVA paid this month is not creditable. Its entry took the IVA to the non-deductible expense with the expense itself (LIVA art. 5o. fr. I), so the month credits 0.00 for it, as the ledger did. The DIOT declares the value of its acts with no creditable IVA; the boxes of non-creditable IVA are not filled yet (a pending task), so the file does not declare the {iva}.',
   // ==== end of MNE-001-906 ====
+  // ==== MNE-001-908 · a restaurant meal split by LISR art. 28 fr. XX (issue #1075) ====
+  /** `DIOT-IVA-NOT-CREDITABLE` on a split meal: `iva` is the month's share the entry did not park, `credited` what the month credits; four decimals. */
+  'diot.finding.vat_partly_not_creditable':
+    'Bill {billNumber}: {iva} of IVA paid this month is not creditable. Its entry split the meal by LISR art. 28 fr. XX and parked only the IVA of the deductible share (LIVA art. 5o. fr. I), so the month credits {credited} for it, as the ledger did; the rest went to the non-deductible expense. The boxes of non-creditable IVA of the DIOT are not filled yet (a pending task), so the file does not declare the {iva}.',
+  // ==== end of MNE-001-908 ====
 
   // ---- MNE-001-894 · a received CFDI in a currency other than the entity's: held, or converted at the rate the firm chose (issue #1073) ----
   /** Every door that turns a received CFDI into a bill: `rate` is the CFDI's TipoCambio, `stated` is `no` when it carries none, `functional` the entity's currency. */
@@ -6335,7 +6471,7 @@ export const EN = {
     'Fiscal year {year} already exists for {entity} with {count, plural, one {# period} other {# periods}}. Nothing would be created.',
   'ledger.period.year.would_create': 'Would create fiscal year {year}',
   'ledger.period.year.would_create_detail':
-    'with 12 monthly periods (calendar year) and the year-end adjustment period (13); months already past and the current one open, the rest future',
+    "with 12 monthly periods from the month the entity's fiscal year starts in, and the year-end adjustment period (13); months already past and the current one open, the rest future",
   /** `year` arrives in bold. */
   'ledger.period.year.created': 'Fiscal year {year} created',
   'ledger.period.year.created_detail': 'with 12 monthly periods and the year-end adjustment period (13)',
@@ -7829,7 +7965,7 @@ export const EN = {
   'help.year.show.argument.year': 'four-digit year, e.g. 2026',
   'help.year.create.description':
     'Create a fiscal year: its twelve monthly periods and the year-end adjustment period (13)',
-  'help.year.create.argument.year': 'four-digit year, e.g. 2027',
+  'help.year.create.argument.year': 'four-digit year, e.g. 2027; a year that does not start in January is named by the year it ends in',
   'help.year.create.option.dry_run': 'show the calendar that would be created; write nothing',
   'help.year.create.option.json': 'JSON output',
   // MNE-001-645 (#594): the carry for a year that was created without opening balances.
@@ -8396,6 +8532,35 @@ export const EN = {
   'payroll.employee.edit.nothing_to_set':
     'Nothing to set: pass --postal-code, --risk-class, --work-state or --file (RFC, CURP, NSS).',
   // ---- end of MNE-001-928 ----
+  // ---- MNE-001-927 · entity risk-premium add | list (issue #1076) ----
+  'help.entity.risk_premium.description': "The work-risk premium of the entity's IMSS employer registration, with its window",
+  'help.entity.risk_premium.argument.id_or_name': 'entity id, tax id, or a fragment of the name',
+  'help.entity.risk_premium.add.description':
+    'Load one work-risk premium of the registration: each contribution day of its window pays it',
+  'help.entity.risk_premium.add.option.kind': 'what the premium is: {kinds}',
+  'help.entity.risk_premium.add.option.since': 'first day in force (YYYY-MM-DD); a 1 March for a determination or a rectification',
+  'help.entity.risk_premium.add.option.premium': 'the premium in per cent, up to five decimals (1.50000); not for a class mean',
+  'help.entity.risk_premium.add.option.class': 'the class of a class mean, I to V; its premium is the table of LSS art. 73',
+  'help.entity.risk_premium.add.option.until': 'last day in force, a last day of February; required for a class mean',
+  'help.entity.risk_premium.add.option.source':
+    'the document it comes from: the determination filed, or the IMSS resolution and its folio',
+  'help.entity.risk_premium.add.option.reason': 'justification recorded in the audit trail',
+  'help.entity.risk_premium.add.option.json': 'JSON output',
+  'help.entity.risk_premium.add.footer':
+    'Examples:\n' +
+    '  The premium of the annual determination filed in February 2026, in force March 2026 to February 2027:\n' +
+    '    mnemosine entity risk-premium add EKU9003173C9 --kind annual_determination --premium 1.50000 --since 2026-03-01 --source "Annual determination, February 2026"\n' +
+    '  The class mean of a new registration, until the February after its first full calendar year:\n' +
+    '    mnemosine entity risk-premium add EKU9003173C9 --kind class_mean --class II --since 2026-11-10 --until 2028-02-29 --source "Employer registration notice"',
+  'help.entity.risk_premium.list.description':
+    "List the work-risk premiums loaded for the entity's registration, newest window first",
+  'help.entity.risk_premium.list.footer':
+    'Examples:\n' +
+    '  The premiums of the company and the window of each, as JSON:\n' +
+    '    mnemosine entity risk-premium list EKU9003173C9 --json',
+  'platform.entity.risk_premium.added': '{name}: work-risk premium {premium} % of registration {registration} ({kind}), in force {from} to {to}',
+  'platform.entity.risk_premium.none': 'No work-risk premium is loaded for {name}.',
+  // ---- end of MNE-001-927 ----
   // ==== MNE-001-231 · help by key, bank account, statement and transaction (issue #314) ====
   //
   // Same format as `period`. The bank family is keyed by subcommand group in
@@ -9481,6 +9646,38 @@ export const EN = {
   'help.pending.reopen.option.jurisdiction':
     'Reopen the tenant answer of this fiscal jurisdiction (MX or US); --entity must be one of its entities',
   // ---- end of MNE-001-324 part 2 ----
+  // ---- MNE-001-325: pending --jurisdiction and pending explain ----
+  'help.pending.option.jurisdiction':
+    'List the tenant answers of this fiscal jurisdiction (MX or US), only the keys that apply there; --entity must be one of its entities',
+  'help.pending.explain.description':
+    'Explains where the value of a decision comes from: the five links, what each holds, and which one answers',
+  'help.pending.explain.argument.key': 'Decision key (see: mnemosine pending --all)',
+  'help.pending.explain.option.entity': 'Legal entity',
+  'help.pending.explain.option.jurisdiction':
+    'Explain the tenant answer of this fiscal jurisdiction (MX or US); --entity must be one of its entities',
+  'help.pending.define.footer':
+    'Examples:\n' +
+    '  Answer a key for one entity:\n' +
+    '    mnemosine pending define zona_horaria America/Mexico_City --entity "Acme SA"\n' +
+    '  Answer it for every United States entity of the tenant without an answer of its own:\n' +
+    '    mnemosine pending define destino_del_resultado_del_ejercicio directo_a_acumulados --jurisdiction US --entity "Delaware Inc"',
+  'help.pending.dismiss.footer':
+    'Examples:\n' +
+    '  A question that does not apply to one entity:\n' +
+    '    mnemosine pending dismiss lleva_inventarios --entity "Acme SA" --note "Services only"',
+  'help.pending.reopen.footer':
+    'Examples:\n' +
+    '  The policy changed: ask the key again for one entity:\n' +
+    '    mnemosine pending reopen zona_horaria --entity "Acme SA"',
+  'help.pending.explain.footer':
+    'Examples:\n' +
+    '  Where the value of a key comes from, for one entity:\n' +
+    '    mnemosine pending explain destino_del_resultado_del_ejercicio --entity "Delaware Inc"\n' +
+    '  The same key, for the tenant answer of the United States:\n' +
+    '    mnemosine pending explain destino_del_resultado_del_ejercicio --jurisdiction US --entity "Delaware Inc"\n' +
+    '  The five links as JSON, for a script:\n' +
+    '    mnemosine pending explain zona_horaria --json',
+  // ---- end of MNE-001-325 ----
   'help.skills.description': 'Firm skills: list, review staged changes, view content',
   'help.skills.list.description': 'Visible skills and how many staged changes await review',
   'help.skills.list.option.entity': 'Legal entity (id, RFC or name fragment)',
@@ -9737,6 +9934,10 @@ export const EN = {
   'help.usage.option.since': 'Window: Nd (e.g. 7d, 30d) or YYYY-MM-DD',
   'help.usage.option.by': 'Group by: {choices}',
   'help.usage.option.json': 'JSON output',
+  // ---- MNE-001-330 · entity create --fiscal-year-start (issue #123) ----
+  'help.entity.create.option.fiscal_year_start':
+    'first month of the fiscal year, 1 to 12 (default 1); a Mexican entity starts in January (CFF art. 11)',
+  // ---- end of MNE-001-330 ----
   // ==== MNE-001-244 · help by key, jobs, webhooks and outbox (issue #314) ====
   //
   // Operations 1/2: the three families whole, English as shown. `jobs adopt`,

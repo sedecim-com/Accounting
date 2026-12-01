@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 
 import { query, closeDatabase } from '../../src/database/connection.js';
 import { crearInquilino, crearEntidadHermana, type Fixture } from './helpers/tenant-fixture.js';
+import { loadClassOneRiskPremium } from './helpers/risk-premium.js';
 import { levantar, pedir, sesionDe, type Servidor } from './helpers/servidor.js';
 import { seedPolicies } from '../../src/services/policy/policy-service.js';
 import payrollRouter from '../../src/api/rest/routes/payroll.js';
@@ -76,7 +77,9 @@ let siblingSetup: PayrollSetup;
 
 beforeAll(async () => {
   own = await crearInquilino('TEN-12 own');
+  await loadClassOneRiskPremium(own.tenantId, own.entityId); // MNE-001-927
   sibling = await crearEntidadHermana(own, 'TEN-12 sibling');
+  await loadClassOneRiskPremium(sibling.tenantId, sibling.entityId); // MNE-001-927
   // Different period lengths ON PURPOSE: the IMSS quota depends on the days in
   // the period, so it tells which period decided the paycheck.
   ownSetup = await payrollSetup(own, 'OWN', '2026-01-01', '2026-01-15');

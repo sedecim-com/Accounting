@@ -1,4 +1,5 @@
 import type pg from 'pg';
+import Decimal from 'decimal.js';
 import { withTransaction } from '../../database/connection.js';
 import { NotFoundError, ValidationError } from '../../utils/errors.js';
 import type { JournalEntry } from '../../types/index.js';
@@ -46,6 +47,8 @@ export interface AssetRestoration {
   date: string;
   /** Months of its life since the disposal with no live row: the run takes them again. */
   owed: string[];
+  /** What a sale received, taken back with the rest of its entry; 0.00 with no proceeds. */
+  proceeds: string;
 }
 
 interface Options {
@@ -182,6 +185,7 @@ export async function restoreDisposedAsset(
       reversal_id: mirror.id,
       date: day,
       owed: owed.map((m) => m.period_name),
+      proceeds: new Decimal(fa.disposal_amount ?? 0).toFixed(2),
     };
   };
 

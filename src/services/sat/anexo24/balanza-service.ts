@@ -4,6 +4,7 @@ import { query, currentTenant } from '../../../database/connection.js';
 import { ValidationError, NotFoundError } from '../../../utils/errors.js';
 import { createXmlReader, normalizeAttributes } from '../../../utils/xml-reader.js';
 import { getPolicy } from '../../policy/policy-service.js';
+import { assertSatTaxpayer } from '../../jurisdiction/jurisdiction.js';
 import {
   getTrialBalance,
   resolvePeriodRange,
@@ -71,6 +72,7 @@ interface Contribuyente {
   tenant_id: string;
   rfc: string;
   tax_id_type: string;
+  incorporation_country: string;
   name: string;
 }
 
@@ -127,19 +129,14 @@ async function contribuyente(entityId: string): Promise<Contribuyente> {
   // aplica dos funciones más abajo.
   const inquilino = currentTenant() ?? null;
   const r = await query<Contribuyente>(
-    `SELECT tenant_id, tax_id AS rfc, tax_id_type, name
+    `SELECT tenant_id, tax_id AS rfc, tax_id_type, incorporation_country, name
        FROM legal_entities
       WHERE id = $1 AND ($2::uuid IS NULL OR tenant_id = $2::uuid)`,
     [entityId, inquilino]
   );
   const e = r.rows[0];
   if (!e) throw new NotFoundError('Legal entity', entityId);
-  if (e.tax_id_type !== 'rfc') {
-    throw new ValidationError(
-      `${e.name} se identifica con «${e.tax_id_type}», no con RFC. La contabilidad electrónica ` +
-        `del Anexo 24 la presentan contribuyentes mexicanos ante el SAT.`
-    );
-  }
+  assertSatTaxpayer(e, 'balanza');
   // EL RFC SE NORMALIZA AQUÍ, con el mismo criterio que el catálogo
   // (catalogo-cuentas.ts). `legal_entities.tax_id` no tiene CHECK ni
   // normalización de escritura, así que un RFC guardado con espacios o en

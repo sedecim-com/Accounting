@@ -7,6 +7,7 @@ import { v4 as uuidv4 } from 'uuid';
 import { query } from '../../src/database/connection.js';
 import { entityScope } from '../../src/database/scope.js';
 import { crearInquilino, type Fixture } from './helpers/tenant-fixture.js';
+import { loadClassOneRiskPremium } from './helpers/risk-premium.js';
 import { seedPolicies } from '../../src/services/policy/policy-service.js';
 import { calculatePaycheck } from '../../src/services/payroll/common/paycheck-service.js';
 import { setEmployeeFiscalData } from '../../src/services/payroll/common/employee-service.js';
@@ -121,6 +122,7 @@ describe('MNE-001-928 · the payroll CFDI of a paycheck in Postgres passes the S
         WHERE id = $1 AND tenant_id = $2`,
       [f.entityId, f.tenantId]
     );
+    await loadClassOneRiskPremium(f.tenantId, f.entityId); // MNE-001-927: the paychecks need the registration's premium
     const scheduleId = uuidv4();
     await query(
       `INSERT INTO pay_schedules (id, tenant_id, entity_id, name, frequency, country_code, first_period_start, is_active)

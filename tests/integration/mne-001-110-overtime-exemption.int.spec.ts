@@ -2,6 +2,7 @@ import { describe, it, expect, beforeAll } from 'vitest';
 import { v4 as uuidv4 } from 'uuid';
 import { query } from '../../src/database/connection.js';
 import { crearInquilino, type Fixture } from './helpers/tenant-fixture.js';
+import { loadClassOneRiskPremium } from './helpers/risk-premium.js';
 import { seedPolicies, resolvePolicy } from '../../src/services/policy/policy-service.js';
 import { calculatePaycheck } from '../../src/services/payroll/common/paycheck-service.js';
 import { calculatePayRun } from '../../src/services/payroll/common/pay-run-service.js';
@@ -89,6 +90,7 @@ describe('overtime is exempt by half up to 5 UMA a week, as the panel says', () 
 
   beforeAll(async () => {
     f = await crearInquilino('MNE-001-110 · overtime exemption');
+    await loadClassOneRiskPremium(f.tenantId, f.entityId); // MNE-001-927
     await seedPolicies({ tenantId: f.tenantId, entityId: f.entityId });
     scheduleId = uuidv4();
     await query(

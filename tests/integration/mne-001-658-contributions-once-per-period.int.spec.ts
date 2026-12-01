@@ -4,6 +4,7 @@ import Decimal from 'decimal.js';
 import { query } from '../../src/database/connection.js';
 import { entityScope } from '../../src/database/scope.js';
 import { crearInquilino, type Fixture } from './helpers/tenant-fixture.js';
+import { loadClassOneRiskPremium } from './helpers/risk-premium.js';
 import { seedPolicies } from '../../src/services/policy/policy-service.js';
 import { createPayRun, calculatePayRun } from '../../src/services/payroll/common/pay-run-service.js';
 import { acumularPasivoPatronal } from '../../src/services/payroll/common/employer-liability-service.js';
@@ -137,6 +138,7 @@ describe('the days of a period contribute to IMSS and INFONAVIT once, whatever t
 
   beforeAll(async () => {
     f = await crearInquilino('MNE-001-658 · contributions once per period');
+    await loadClassOneRiskPremium(f.tenantId, f.entityId); // MNE-001-927
     await seedPolicies({ tenantId: f.tenantId, entityId: f.entityId });
     scheduleId = uuidv4();
     await query(

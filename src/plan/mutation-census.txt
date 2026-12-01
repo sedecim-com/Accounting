@@ -181,6 +181,9 @@ mirror	memory	E1.1 law-is-read-by-date-and-fails-closed	src/services/jurisdictio
 mirror	memory	E1.1 single-jurisdiction-switch	src/services/accounting/iva-ppd-reclass.ts	la copia inline renace dentro del SQL del censo, con el borde al revés: el mes de una entidad con el país en minúsculas deja de reclasificarse y nadie lo dice
 mirror	memory	E1.1 single-jurisdiction-switch	src/ai/doctor-service.ts	el doctor vuelve a preguntar por el país a secas y deja de revisar los roles de IVA que el sembrador sí creó: el diagnóstico deja de comprobar lo que la semilla hizo
 mirror	memory	E1.1 single-jurisdiction-switch	src/services/jurisdiction/jurisdiction.ts	el conmutador vuelve a ser un booleano con otro nombre: sin `books` no hay forma de decir que una filial de Delaware lleva libros en NIF, que es la mitad que el booleano colapsaba
+mirror	memory	E1.1 fiscal-year-start-has-reader	src/services/accounting/fiscal-calendar-service.ts	the calendar stops reading the column: a US entity whose year starts in July gets January to December
+mirror	memory	E1.1 fiscal-year-start-has-reader	src/services/entity/entity-service.ts	the door accepts --fiscal-year-start 7 and writes January: the month is lost when the entity is born
+mirror	memory	E1.1 fiscal-year-start-has-reader	src/services/jurisdiction/jurisdiction.ts	Mexico stops fixing January: a Mexican entity starting in July is created against CFF art. 11
 mirror	memory	E1.1 jurisdiction-module-born-english	src/services/jurisdiction/jurisdiction.ts	el revert del renombrado: vuelve el nombre que la issue nombra, y con él los otros seis por el mismo camino
 mirror	memory	E1.1 jurisdiction-module-born-english	docs/language-baseline.json	el módulo entra a la línea base de un carril EXIGIDO: sigue en inglés y ya no es gratis renombrarlo
 mirror	memory	E1.1 iva-accounts-seeded-mexican-entities	src/services/xml-ingestion/account-roles-seed.ts	el IVA de una factura PPD se queda sin cuenta donde esperar al pago; el mutante renumera en vez de borrar porque borrar el renglón entero también movería otras anclas, y un espejo debe fallar por la razón que dice
@@ -986,6 +989,9 @@ anchor	src/plan/criteria/e1-1.ts	de: 'AND effective_from <= $3::date',
 anchor	src/plan/criteria/e1-1.ts	de: "${sqlKeepsMexicanBooks('le')}",
 anchor	src/plan/criteria/e1-1.ts	de: "${sqlKeepsMexicanBooks('e')}",
 anchor	src/plan/criteria/e1-1.ts	de: 'books: AccountingStandard;',
+anchor	src/plan/criteria/e1-1.ts	de: 'fiscalYearStartMonth(fiscal, entity.fiscal_year_start_month)',
+anchor	src/plan/criteria/e1-1.ts	de: 'minimumWageZone, fiscalYearStart, taxRegime, taxPostalCode,',
+anchor	src/plan/criteria/e1-1.ts	de: "fixedStart: Object.freeze({ month: 1, law: 'CFF art. 11' })",
 anchor	src/plan/criteria/e1-1.ts	de: 'export function keepsMexicanBooks(',
 anchor	src/plan/criteria/e1-1.ts	de: '"src/ai/agent-events.ts": 4',
 anchor	src/plan/criteria/e1-1.ts	de: "code: '1135', name: 'IVA Pendiente de Acreditar'",

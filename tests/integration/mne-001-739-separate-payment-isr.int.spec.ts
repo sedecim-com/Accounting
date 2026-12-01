@@ -4,6 +4,7 @@ import pg from 'pg';
 import { query } from '../../src/database/connection.js';
 import { entityScope } from '../../src/database/scope.js';
 import { crearInquilino, type Fixture } from './helpers/tenant-fixture.js';
+import { loadClassOneRiskPremium } from './helpers/risk-premium.js';
 import { seedPolicies, resolvePolicy } from '../../src/services/policy/policy-service.js';
 import { createPayRun, calculatePayRun } from '../../src/services/payroll/common/pay-run-service.js';
 
@@ -55,6 +56,7 @@ describe('the ISR of a payment made apart follows the panel key separate_payment
   /** One company of its own: the key is answered per entity. */
   async function company(name: string): Promise<{ f: Fixture; scheduleId: string }> {
     const f = await crearInquilino(name);
+    await loadClassOneRiskPremium(f.tenantId, f.entityId); // MNE-001-927
     await seedPolicies({ tenantId: f.tenantId, entityId: f.entityId });
     const scheduleId = uuidv4();
     await query(
@@ -199,7 +201,9 @@ describe('the ISR of a payment made apart follows the panel key separate_payment
       // key adds one read to the paycheck that shares its period; the
       // ordinary one is untouched. MNE-001-636 adds two per run, whatever its
       // paychecks: the check of the yearly parameters on the pay date.
-      expect({ ordinary, apart }).toEqual({ ordinary: 83, apart: 100 });
+      // MNE-001-927 adds four per run, whatever its paychecks: the work-risk
+      // premium of the registration, one statement through `query`.
+      expect({ ordinary, apart }).toEqual({ ordinary: 87, apart: 104 });
     });
   });
 

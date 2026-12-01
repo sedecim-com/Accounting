@@ -67,7 +67,6 @@ const SPANISH_AS_BEFORE: ReadonlyArray<readonly [TranslationKey, MessageParams, 
     'R-1: la política de segregación de funciones exige que quien aplica no sea quien lo preparó. Que otro usuario lo aplique, o ajusta la política segregacion_de_funciones en mnemosine pending.'],
   ['error.SOD_QUIEN_CREA_NO_POSTEA.post', { entry: 'PD-4' },
     'PD-4: la política de segregación de funciones exige que quien postea no sea quien creó el borrador. Que otro usuario corra entry post, o ajusta la política segregacion_de_funciones en mnemosine pending.'],
-  ['error.ENTITY_NOT_FOUND.posting', { entity: 'e-1' }, 'La entidad e-1 no existe o no es visible.'],
   ['error.TENANT_NO_RESUELTO.entry', { entity: 'e-1' },
     'No se pudo determinar el inquilino de la entidad e-1: el asiento no se escribe sin rastro de auditoría.'],
 ];
@@ -77,8 +76,10 @@ describe('MNE-001-154 · the Spanish twin prints what each site printed before',
     expect(t(key, params, 'es')).toBe(spanish);
   });
 
-  it('covers the 30 keys of the part, once each beyond the select case', () => {
-    expect(new Set(SPANISH_AS_BEFORE.map(([key]) => key)).size).toBe(30);
+  // 29 since MNE-001-862 part 2g: the period statement of `createJournalEntry` brings the
+  // functional currency, so ENTITY_NOT_FOUND.posting has no site left and left the catalogue.
+  it('covers the 29 keys of the part, once each beyond the select case', () => {
+    expect(new Set(SPANISH_AS_BEFORE.map(([key]) => key)).size).toBe(29);
   });
 });
 

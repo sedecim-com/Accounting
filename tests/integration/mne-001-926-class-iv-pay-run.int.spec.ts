@@ -5,15 +5,25 @@ import { entityScope } from '../../src/database/scope.js';
 import { crearInquilino, type Fixture } from './helpers/tenant-fixture.js';
 import { seedPolicies } from '../../src/services/policy/policy-service.js';
 import { createPayRun, calculatePayRun } from '../../src/services/payroll/common/pay-run-service.js';
+import { updateEntityTaxProfile } from '../../src/services/entity/entity-service.js';
+import { addRiskPremium } from '../../src/services/payroll/mx/risk-premium.js';
 
 // ============================================================
-// MNE-001-926 (#1076) · A CLASS IV WORKER'S EMPLOYER QUOTA, BY THE REAL ROAD
+// MNE-001-926 (#1076) · A CLASS IV EMPLOYER'S QUOTA, BY THE REAL ROAD
 //
 // The database of this suite is migrated by the real runner, so the mean
 // premium of class IV is the one the correction leaves: 4.65325 % (LSS
 // art. 73), not the 4.6325 % migration 009 seeded. What the correction does to
 // a database that carried the seeded value, and the census of the receipts
 // calculated with it, are in mne-001-926-class-iv-risk-premium.int.spec.ts.
+//
+// REWRITTEN BY MNE-001-927 as the law requires. The mean premium is the class
+// of the FIRM (its registration, LSS art. 73), not of the worker: this spec
+// first took it from each employee's `riesgo_puesto`. Now the registration
+// loads it with `entity risk-premium add --kind class_mean --class IV`, which
+// reads the corrected table, and every worker of the registration pays it,
+// whatever their RiesgoPuesto. A later row of class I, recorded after, is the
+// one in force, and both pay class I's mean.
 //
 // THE FIGURES ARE WORKED BY HAND. Fortnight 1 to 15 November 2026, UMA 117.31,
 // SBC 874.42: base 13 116.30, excess over 3 UMA 522.49 a day.
@@ -27,10 +37,10 @@ import { createPayRun, calculatePayRun } from '../../src/services/payroll/common
 //   work risk, class I:  13 116.30 × 0.0054355 =  71.2936  → quota 2 354.46
 // ============================================================
 
-describe('the employer quota of a class IV worker pays the mean premium of LSS art. 73', () => {
+describe('a registration on the class IV mean pays the premium of LSS art. 73', () => {
   let f: Fixture;
 
-  /** One fortnight of November 2026 for a worker of this class, through `pay-run create` and `calculate`. */
+  /** One fortnight of November 2026 for a worker with this RiesgoPuesto, through `pay-run create` and `calculate`. */
   async function employerQuota(riskClass: string, number: string): Promise<string> {
     const [employeeId, scheduleId, periodId] = [uuidv4(), uuidv4(), uuidv4()];
     await query(
@@ -68,14 +78,27 @@ describe('the employer quota of a class IV worker pays the mean premium of LSS a
   beforeAll(async () => {
     f = await crearInquilino('MNE-001-926 · class IV risk premium');
     await seedPolicies({ tenantId: f.tenantId, entityId: f.entityId });
+    await updateEntityTaxProfile(f.entityId, f.tenantId, { imssRegistration: 'A1234567890' }, { userId: f.userId, tenantId: f.tenantId });
   });
 
-  it('ACCEPTANCE: SBC 874.42 for 15 days in class IV: 610.33 of work risk, an employer quota of 2 893.50', async () => {
-    // develop: 2890.78, the 607.61 of the seeded premium.
+  const classMean = (riskClass: string) =>
+    addRiskPremium(
+      { tenantId: f.tenantId, entityId: f.entityId },
+      { kind: 'class_mean', riskClass, from: '2026-11-01', to: '2027-02-28', source: `Prima media, clase ${riskClass} (sintética)` },
+      { userId: f.userId }
+    );
+
+  it('ACCEPTANCE: a class IV registration, SBC 874.42 for 15 days: 610.33 of work risk, an employer quota of 2 893.50', async () => {
+    const row = await classMean('IV');
+    expect(row.premium_percent).toBe('4.65325'); // the corrected table, never 4.63250
+    // develop before 926: 2890.78, the 607.61 of the seeded premium. The worker's class does not choose it.
     expect(await employerQuota('04', 'MX-926-IV')).toBe('2893.50');
+    expect(await employerQuota('01', 'MX-926-IV-1')).toBe('2893.50');
   });
 
-  it('class I is what it was: 71.29 of work risk, 2 354.46', async () => {
+  it('the same registration on class I\'s mean, recorded after: 71.29 of work risk, 2 354.46 for every worker', async () => {
+    expect((await classMean('I')).premium_percent).toBe('0.54355');
     expect(await employerQuota('01', 'MX-926-I')).toBe('2354.46');
+    expect(await employerQuota('04', 'MX-926-I-4')).toBe('2354.46');
   });
 });

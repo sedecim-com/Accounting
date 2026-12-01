@@ -4,6 +4,7 @@ import Decimal from 'decimal.js';
 import { query } from '../../src/database/connection.js';
 import { entityScope } from '../../src/database/scope.js';
 import { crearInquilino, type Fixture } from './helpers/tenant-fixture.js';
+import { loadClassOneRiskPremium } from './helpers/risk-premium.js';
 import { declarePayrollCfdiParties } from './helpers/payroll-cfdi-parties.js';
 import { seedPolicies, resolvePolicy } from '../../src/services/policy/policy-service.js';
 import { createPayRun, calculatePayRun } from '../../src/services/payroll/common/pay-run-service.js';
@@ -123,6 +124,7 @@ describe('an aguinaldo paid in its own run does not get a second employment subs
 
   beforeAll(async () => {
     f = await crearInquilino('MNE-001-398 · subsidy once per period');
+    await loadClassOneRiskPremium(f.tenantId, f.entityId); // MNE-001-927
     await seedPolicies({ tenantId: f.tenantId, entityId: f.entityId });
     await seedPayrollAccountMapping(f.entityId, f.tenantId, 'MX', f.userId);
     scheduleId = uuidv4();

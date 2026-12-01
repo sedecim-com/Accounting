@@ -5,6 +5,7 @@ import Decimal from 'decimal.js';
 import { query } from '../../src/database/connection.js';
 import { entityScope } from '../../src/database/scope.js';
 import { crearInquilino, type Fixture } from './helpers/tenant-fixture.js';
+import { loadClassOneRiskPremium } from './helpers/risk-premium.js';
 import { declarePayrollCfdiParties } from './helpers/payroll-cfdi-parties.js';
 import { seedPolicies, resolvePolicy } from '../../src/services/policy/policy-service.js';
 import { createPayRun, calculatePayRun } from '../../src/services/payroll/common/pay-run-service.js';
@@ -61,6 +62,7 @@ describe('who only earns the minimum wage of their area suffers no ISR withholdi
 
   async function company(name: string): Promise<Fixture> {
     const fx = await crearInquilino(name);
+    await loadClassOneRiskPremium(fx.tenantId, fx.entityId); // MNE-001-927
     await seedPolicies({ tenantId: fx.tenantId, entityId: fx.entityId });
     return fx;
   }

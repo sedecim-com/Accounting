@@ -1970,6 +1970,12 @@ describe('MVP month end to end: December 2025 of a synthetic SME, through the CL
       const inputsFile = path.join(workDir, 'fortnight-2026-01-1.json');
       fs.writeFileSync(inputsFile, JSON.stringify({ employee_inputs: inputs }));
 
+      // The work-risk premium is the registration's (MNE-001-927): without it the run is refused. This
+      // firm is new, so it pays the mean of its class, class I (LSS art. 73), until February 2027.
+      ok(['entity', 'edit', entityId, '--imss-registration', 'A1234567890']);
+      ok(['entity', 'risk-premium', 'add', entityId, '--kind', 'class_mean', '--class', 'I', '--since', '2026-01-01',
+        '--until', '2027-02-28', '--source', 'Employer registration notice (synthetic)']);
+
       const [created] = rowsOf<{ id: string; status: string; tax_year: number }>(
         ok(['pay-run', 'create', '--period', period.id, '--json'])
       );

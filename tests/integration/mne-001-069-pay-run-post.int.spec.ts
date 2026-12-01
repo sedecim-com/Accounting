@@ -14,6 +14,7 @@ import { approveDraft, resolveReviewer } from '../../src/ai/draft-service.js';
 import { resolveEntity } from '../../src/ai/context.js';
 import { registerPayRunCommand } from '../../src/cli/pay-run-command.js';
 import { crearEntidadHermana, crearInquilino, type Fixture } from './helpers/tenant-fixture.js';
+import { loadClassOneRiskPremium } from './helpers/risk-premium.js';
 import { apartarCatalogos } from './helpers/catalogos-globales.js';
 
 // ============================================================
@@ -137,6 +138,7 @@ const linkOf = async (runId: string): Promise<string | null> =>
 
 beforeAll(async () => {
   f = await crearInquilino('MNE-001-069 · pay run entry from the terminal');
+  await loadClassOneRiskPremium(f.tenantId, f.entityId); // MNE-001-927
   sibling = await crearEntidadHermana(f, 'MNE-001-069 · sibling');
   await seedPolicies({ tenantId: f.tenantId, entityId: f.entityId });
   await seedPayrollAccountMapping(f.entityId, f.tenantId, 'MX', f.userId);

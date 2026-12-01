@@ -21,6 +21,7 @@ import {
   AccountingError,
 } from '../../utils/errors.js';
 import { FiscalPeriodStatus } from '../../types/index.js';
+import { JURISDICTIONS, fiscalYearStartMonth, jurisdictionOf } from '../jurisdiction/jurisdiction.js';
 import type { FiscalPeriod, FiscalYear } from '../../types/index.js';
 
 // ============================================================
@@ -114,8 +115,9 @@ export async function listFiscalPeriods(
  * ambiguous match instead of picking the first, which is how `close -p` can
  * silently close a different month than the one that was meant.
  *
- * `YYYY-MM` names the regular month by default. December also starts the
- * year-end adjustments period (period 13, which starts on YYYY-12-31), so a
+ * `YYYY-MM` names the regular month by default. The year's last month
+ * (December in a calendar year) also starts the year-end adjustments period
+ * (period 13, which starts on the year's last day), so a
  * caller that must not guess — the close leaves, where hard-closing period 12
  * instead of 13 skips the annual closing entries — passes
  * `refuseSharedMonth` and gets the same refusal an ambiguous name gets.
@@ -516,7 +518,37 @@ export interface EnsureFiscalYearResult {
 }
 
 /**
- * The calendar year and its twelve monthly periods, idempotent.
+ * The first and last day of fiscal year `yearNumber` for an entity whose year
+ * starts in `startMonth` (MNE-001-330). A year is named by the year it ends
+ * in: starting in July, fiscal year 2027 runs 2026-07-01 to 2027-06-30.
+ */
+export function fiscalYearBounds(yearNumber: number, startMonth: number): { start: string; end: string } {
+  const startYear = startMonth === 1 ? yearNumber : yearNumber - 1;
+  return {
+    start: isoDay(new Date(Date.UTC(startYear, startMonth - 1, 1))),
+    end: isoDay(new Date(Date.UTC(startYear, startMonth + 11, 0))),
+  };
+}
+
+/** The fiscal year `day` falls in, named by the year it ends in. Local time, as the calendar's current month. */
+export function fiscalYearNumberOn(day: Date, startMonth: number): number {
+  return startMonth === 1 || day.getMonth() + 1 < startMonth ? day.getFullYear() : day.getFullYear() + 1;
+}
+
+/** The fiscal year an entity is living in today: the one the setup wizard builds. One query. */
+export async function currentFiscalYearNumber(entityId: string, now: Date = new Date()): Promise<number> {
+  const r = await query<{ fiscal_year_start_month: number }>(
+    'SELECT fiscal_year_start_month FROM legal_entities WHERE id = $1',
+    [entityId]
+  );
+  if (r.rows.length === 0) throw new NotFoundError('Legal entity', entityId);
+  return fiscalYearNumberOn(now, r.rows[0].fiscal_year_start_month);
+}
+
+const isoDay = (d: Date): string => d.toISOString().split('T')[0];
+
+/**
+ * The fiscal year and its twelve monthly periods, idempotent.
  *
  * Extracted verbatim from the onboarding wizard (s1-identity.ts:154) with one
  * generalisation: the wizard could only ever build the CURRENT year, so it
@@ -524,17 +556,22 @@ export interface EnsureFiscalYearResult {
  * other year that test opens a random month, so it is now qualified by the
  * year. For the current year the result is identical to the wizard's.
  *
- * `is_calendar_year` is true and there are twelve regular periods: a 52-53
+ * The twelve months start in the entity's `fiscal_year_start_month`
+ * (MNE-001-330, J0.6): its fiscal authority's package says whether the month
+ * is the entity's (US, IRC §441) or the law's (MX, CFF art. 11, January), and
+ * a Mexican row stored with another month is refused here, as the entity door
+ * refuses it. The entity is read in the query that looks for the year.
+ * `is_calendar_year` is true only for a year starting in January. A 52-53
  * week or 4-4-5 calendar is a different shape with its own rules and is not
  * invented here.
  *
- * And a thirteenth, the year-end ADJUSTMENT period (#304). It is where the
- * annual close posts its entries and what `e-accounting balance generate
- * --closing` declares as month 13; without it that balance could not be
- * generated for any entity. It spans only the last day of the year, so an
- * entry dated December 31 still lands in December while December is open
- * (every date lookup orders by period_number), and its status follows
- * December's.
+ * And a thirteenth, the year-end ADJUSTMENT period (#304), when the package
+ * keeps it (both do). It is where the annual close posts its entries and what
+ * `e-accounting balance generate --closing` declares as month 13; without it
+ * that balance could not be generated for any entity. It spans only the last
+ * day of the year, so an entry dated that day still lands in the last month
+ * while that month is open (every date lookup orders by period_number), and
+ * its status follows the last month's.
  *
  * And its beginning balances, when the period before it is already sealed
  * (#594): that seal found no next period to carry into, so the year is born
@@ -545,37 +582,50 @@ export async function ensureFiscalYear(
   yearNumber: number,
   now: Date = new Date()
 ): Promise<EnsureFiscalYearResult> {
-  const existing = await query<{ id: string; n: string }>(
-    `SELECT fy.id, count(fp.id)::text AS n
-     FROM fiscal_years fy
+  const existing = await query<{
+    id: string | null; n: string; fiscal_year_start_month: number;
+    incorporation_country: string | null; accounting_standard: string | null;
+  }>(
+    `SELECT fy.id, count(fp.id)::text AS n,
+            le.fiscal_year_start_month, le.incorporation_country, le.accounting_standard
+     FROM legal_entities le
+     LEFT JOIN fiscal_years fy ON fy.entity_id = le.id AND fy.year_number = $2
      LEFT JOIN fiscal_periods fp ON fp.fiscal_year_id = fy.id
-     WHERE fy.entity_id = $1 AND fy.year_number = $2
-     GROUP BY fy.id`,
+     WHERE le.id = $1
+     GROUP BY le.id, fy.id`,
     [entityId, yearNumber]
   );
-  if (existing.rows.length > 0) {
+  const entity = existing.rows[0];
+  if (!entity) throw new NotFoundError('Legal entity', entityId);
+  if (entity.id !== null) {
     return {
       created: false,
-      fiscalYearId: existing.rows[0].id,
+      fiscalYearId: entity.id,
       yearNumber,
-      periods: parseInt(existing.rows[0].n, 10),
+      periods: parseInt(entity.n, 10),
     };
   }
+
+  const fiscal = jurisdictionOf(entity).fiscal;
+  const startMonth = fiscalYearStartMonth(fiscal, entity.fiscal_year_start_month);
+  const { adjustmentPeriod } = JURISDICTIONS[fiscal].fiscalYear;
+  const bounds = fiscalYearBounds(yearNumber, startMonth);
+  const startYear = startMonth === 1 ? yearNumber : yearNumber - 1;
 
   const born = await withTransaction(async (client) => {
     const fy = await client.query<{ id: string }>(
       `INSERT INTO fiscal_years (entity_id, year_number, start_date, end_date, is_calendar_year, status)
-       VALUES ($1, $2, $3, $4, true, 'open') RETURNING id`,
-      [entityId, yearNumber, `${yearNumber}-01-01`, `${yearNumber}-12-31`]
+       VALUES ($1, $2, $3, $4, $5, 'open') RETURNING id`,
+      [entityId, yearNumber, bounds.start, bounds.end, startMonth === 1]
     );
 
     let status = 'future';
     for (let m = 1; m <= 12; m++) {
-      const start = new Date(Date.UTC(yearNumber, m - 1, 1));
-      const end = new Date(Date.UTC(yearNumber, m, 0));
+      const start = new Date(Date.UTC(startYear, startMonth + m - 2, 1));
+      const end = new Date(Date.UTC(startYear, startMonth + m - 1, 0));
       // Months already over, and the month we are living in, start open; the
       // rest start 'future' and are opened deliberately with `period open`.
-      const isCurrentMonth = yearNumber === now.getFullYear() && m - 1 === now.getMonth();
+      const isCurrentMonth = start.getUTCFullYear() === now.getFullYear() && start.getUTCMonth() === now.getMonth();
       status = end < now || isCurrentMonth ? 'open' : 'future';
       await client.query(
         `INSERT INTO fiscal_periods (
@@ -586,30 +636,32 @@ export async function ensureFiscalYear(
           entityId, fy.rows[0].id, m,
           // Period names are stored, not translated at render time; the CLI UI
           // is English, so they are minted in English.
-          start.toLocaleString('en-US', { month: 'long', timeZone: 'UTC' }) + ` ${yearNumber}`,
-          start.toISOString().split('T')[0], end.toISOString().split('T')[0], status,
+          start.toLocaleString('en-US', { month: 'long', timeZone: 'UTC' }) + ` ${start.getUTCFullYear()}`,
+          isoDay(start), isoDay(end), status,
         ]
       );
     }
-    // CONTRACT: period 13 of type 'adjustment' is what the Anexo 24 closing
-    // balance (balanza-service.ts, periodoDeCierre) reads as Mes 13.
-    await client.query(
-      `INSERT INTO fiscal_periods (
-         entity_id, fiscal_year_id, period_number, period_name,
-         start_date, end_date, period_type, status
-       ) VALUES ($1,$2,$3,$4,$5,$6,'adjustment',$7)`,
-      [
-        entityId, fy.rows[0].id, YEAR_END_PERIOD_NUMBER, `Year-end adjustments ${yearNumber}`,
-        `${yearNumber}-12-31`, `${yearNumber}-12-31`, status,
-      ]
-    );
+    if (adjustmentPeriod) {
+      // CONTRACT: period 13 of type 'adjustment' is what the Anexo 24 closing
+      // balance (balanza-service.ts, periodoDeCierre) reads as Mes 13.
+      await client.query(
+        `INSERT INTO fiscal_periods (
+           entity_id, fiscal_year_id, period_number, period_name,
+           start_date, end_date, period_type, status
+         ) VALUES ($1,$2,$3,$4,$5,$6,'adjustment',$7)`,
+        [
+          entityId, fy.rows[0].id, YEAR_END_PERIOD_NUMBER, `Year-end adjustments ${yearNumber}`,
+          bounds.end, bounds.end, status,
+        ]
+      );
+    }
     // Same transaction as the calendar: a year whose predecessor is already
     // sealed exists with its beginning balances, or does not exist (#594).
     const opening = await openFiscalYearOnSealedBooks(client, entityId, fy.rows[0].id);
     return { fiscalYearId: fy.rows[0].id, opening };
   });
 
-  return { created: true, yearNumber, periods: YEAR_END_PERIOD_NUMBER, ...born };
+  return { created: true, yearNumber, periods: adjustmentPeriod ? YEAR_END_PERIOD_NUMBER : 12, ...born };
 }
 
 /**

@@ -314,6 +314,10 @@ export const FLAG_DICTIONARY: Record<string, string | null> = {
   // the way back for one this command retired.
   '--effective': null,
   '--undo': null,
+  // MNE-001-879 part 3 · `asset dispose`: what a sale received, without VAT,
+  // and the account it is charged to; the two go together.
+  '--proceeds': null,
+  '--proceeds-account': null,
 
   // ── F06c · la familia `batch` ─────────────────────────────────────────
   //
@@ -671,6 +675,12 @@ export function withSelection(cmd: Command): Command {
   optionByKey(cmd, '--offset <n>', 'cli.flag.offset', { parser: parsePositiveInt('--offset') });
   optionByKey(cmd, '-s, --status <state...>', 'cli.flag.status');
   optionByKey(cmd, '-a, --all', 'cli.flag.all');
+  return cmd;
+}
+
+/** Only `-n, --limit` of the selection: for a short list with no status to filter and no paging. */
+export function withLimit(cmd: Command): Command {
+  optionByKey(cmd, '-n, --limit <n>', 'cli.flag.limit', { parser: parsePositiveInt('--limit') });
   return cmd;
 }
 

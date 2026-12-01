@@ -367,7 +367,8 @@ describe('las trampas del detector', () => {
 
   it('y en el árbol real, las dos hojas que se colaban cuentan', () => {
     const sinEjemplo = new Set(censar(program).casos['hojas-sin-ejemplo'].map((c) => c.sujeto));
-    for (const ruta of ['pending define', 'backup create']) {
+    // MNE-001-325 wrote a real example for `pending define`, so only `backup create` stays.
+    for (const ruta of ['backup create']) {
       expect(
         sinEjemplo.has(ruta),
         `«${ruta}» dejó de contar como hoja sin ejemplo. Si es porque alguien le ESCRIBIÓ ` +
