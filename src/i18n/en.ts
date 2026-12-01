@@ -3433,6 +3433,15 @@ export const EN = {
   'cash_limit.finding.draft_proposed': 'A reclassification draft was left in the review queue ({count}).',
   'cash_limit.finding.draft_failed': 'The reclassification draft could not be proposed: {reason}.',
 
+  // ---- MNE-001-1053 · the LISR art. 27 fr. III cash limit measured in MXN outside the ingestion (issue #123) ----
+  'cash_limit.finding.at_approve_converted':
+    '{bill}: the CFDI declares payment in cash for {original} {currency}, {amount} MXN at {rate} (the rate the bill is booked at), dated {date}, above the {limit} limit of LISR art. 27 fr. III: the deduction and the IVA credit (LIVA art. 5 fr. I) are at risk if it was really paid in cash. Nothing was reclassified.',
+  'cash_limit.finding.at_payment_converted':
+    '{bill}: {original} {currency} paid in cash on {date}, {amount} MXN at {rate} (the rate the payment is booked at), exceeds the {limit} limit of LISR art. 27 fr. III: the deduction and the IVA credit (LIVA art. 5 fr. I) are at risk. Nothing was reclassified.',
+  'cash_limit.finding.no_peso_rate':
+    '{bill}: {amount} {currency} in cash dated {date}, but no exchange rate from {currency} to MXN is known for it (the books are kept in {functional}), so it could not be measured against the LISR art. 27 fr. III limit, which is in pesos. Review it.',
+  // ---- end of MNE-001-1053 ----
+
   'policy.time_zone.question':
     'In which time zone does "today" fall for these books?',
   'policy.time_zone.impact':
