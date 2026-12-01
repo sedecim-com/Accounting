@@ -204,6 +204,53 @@ export const EN = {
   'error.DOCUMENT_FINER_THAN_MINOR_UNIT':
     '{document} states {amount}, finer than the minor unit of {currency} ({decimals} decimals), in its tax or its total. Nothing was posted: a document is collected or paid at its minor unit, so correct its amounts and post it again.',
   // ---- end of MNE-001-862 ----
+  // ---- MNE-001-864 · a hand entry keeps its foreign origin, journal-entry-service.ts and entry-command.ts (issue #1066) ----
+  'error.VALIDATION_ERROR.entry_line_origin_incomplete':
+    'Line {line}: a line in another currency states its currency, its amount in that currency and its exchange rate together; {missing} is missing. Give the three, or none for a line in the currency of the books.',
+  'error.VALIDATION_ERROR.entry_line_origin_currency':
+    'Line {line}: "{currency}" is not a currency code. Write the three capital letters of ISO 4217, e.g. USD or EUR.',
+  'error.VALIDATION_ERROR.entry_line_origin_functional':
+    'Line {line}: {currency} is the currency of the books, so the line has no foreign origin. Leave out the currency, the foreign amount and the exchange rate.',
+  'error.VALIDATION_ERROR.entry_line_origin_amount':
+    'Line {line}: "{amount}" is not an amount of {currency}. Write a positive number with at most {decimals} decimals and no thousands separator.',
+  'error.VALIDATION_ERROR.entry_line_origin_rate':
+    'Line {line}: "{rate}" is not an exchange rate. Write a positive number with at most 10 decimals, e.g. 18.50.',
+  'error.VALIDATION_ERROR.entry_line_origin_mismatch':
+    'Line {line}: {foreign} {currency} at {rate} is {expected} {functional}, rounded half-up to the minor unit, but the line states {stated}. The amount in the books is the foreign amount times its rate: correct one of the three.',
+  /** The three origin keys of an entry `--line`, in the key block of `entry create --help`. */
+  'help.entry.line_keys.currency': 'ISO 4217 code of the currency the operation was in (USD); only for a line in another currency',
+  'help.entry.line_keys.foreign_amount': 'amount in that currency; debit= or credit= stays the amount in the books',
+  'help.entry.line_keys.exchange_rate': 'rate of the date of the operation; foreign amount times rate must give the amount in the books to the minor unit',
+  // ---- end of MNE-001-864 ----
+
+  // ---- MNE-001-863 · ledger subcent: the census of balances with a fraction of a cent and its adjusting draft (issue #1066) ----
+  'help.ledger.subcent.description': 'Balances posted with a fraction of a cent: the census, and the adjusting draft',
+  'help.ledger.subcent.list.description':
+    'Each account whose balance holds a fraction of a cent, with the fraction and the months whose rounded trial balance does not square; reads only',
+  'help.ledger.subcent.correct.description':
+    'Leaves ONE adjusting draft, a line per account, in the first period that still admits entries; a person posts it with entry post',
+  'help.ledger.subcent.list.footer':
+    'Examples:\n' +
+    '  Every account whose balance holds a fraction of a cent, and the months that no longer square:\n' +
+    '    mnemosine ledger subcent list\n' +
+    '  The same census for a script:\n' +
+    '    mnemosine ledger subcent list --json',
+  'help.ledger.subcent.correct.footer':
+    'Examples:\n' +
+    '  One adjusting draft for what the census names; a person then reviews it and posts it with entry post:\n' +
+    '    mnemosine ledger subcent correct',
+  'ledger.ledger.subcent.none': 'No account holds a fraction of a cent.',
+  'ledger.ledger.subcent.found':
+    '{count, plural, one {# account holds} other {# accounts hold}} a fraction of a cent. Nothing was written: ledger subcent correct leaves the adjusting draft.',
+  'ledger.ledger.subcent.drafted':
+    'Draft {entry} dated {date} ({period}): {count, plural, one {# line} other {# lines}}. Nothing was posted: review it and post it with entry post {entry}.',
+  'ledger.ledger.subcent.draft_pending':
+    'The sub-cent adjustment {entry} is still a draft: post it with entry post {entry}, or void it, before asking for another.',
+  'ledger.ledger.subcent.nothing_to_adjust': 'No account holds a fraction of a cent: there is nothing to adjust.',
+  'ledger.ledger.subcent.no_open_period':
+    'No regular period from {month} on admits entries, so the adjustment has nowhere to go. Nothing was written and no period was reopened: open the next period (period open) and ask again.',
+  'ledger.ledger.subcent.entity_unknown': 'This entity is not in this firm: nothing was written.',
+  // ---- end of MNE-001-863 ----
 
   // ---- MNE-001-480 part 1 · the refusals of src/services/payments that were Spanish prose (issue #151) ----
   // `error.VALIDATION_ERROR.payment.<case>` for a ValidationError, beside the
@@ -2198,6 +2245,14 @@ export const EN = {
     'Close to «Result of the Period» (3300); a later audited reclassification moves it to Retained Earnings (3200)',
   'policy.year_result_destination.option.directo_a_acumulados':
     'Close straight to Retained Earnings (3200)',
+  // ---- MNE-001-324: the texts a United States entity reads for this key ----
+  'policy.year_result_destination.us.rationale':
+    'A United States entity closes net income straight to Retained Earnings: its balance sheet has no separate line for the result of the year, and the Mexican rule that keeps it apart until the shareholders meet does not govern it. Account 3300 stays in the chart, at zero.',
+  'policy.year_result_destination.us.what':
+    'I close the year straight into Retained Earnings (3200).',
+  'policy.year_result_destination.us.if_skipped':
+    'I close the year straight into Retained Earnings (3200).',
+  // ---- end of MNE-001-324 ----
 
   'policy.reclose_of_reopened_period.question':
     'If a year-end period that already emitted its closing entry is reopened and closed again, what happens to the first one?',
@@ -2310,7 +2365,7 @@ export const EN = {
   'policy.fx_conversion_cent_difference.question':
     'A foreign-currency document is converted line by line and its lines miss its converted total by a cent: where does that cent go?',
   'policy.fx_conversion_cent_difference.impact':
-    'Governs the entry of a foreign-currency invoice or bill; ar-ap-posting.ts reads it only when there is a cent. Each line, the tax and the total are converted at the document\'s rate and rounded to the cent, and the receivable or payable is always the total, with its amount in the document\'s currency. With "exchange_difference_line" the cent is one more line on the exchange gain or loss account, so no line and no tax changes. With "largest_line" the cent is one more line on the account of the document\'s largest line, and nothing reaches the exchange difference accounts.',
+    'Governs the entry of a foreign-currency invoice or bill; ar-ap-posting.ts reads it only when there is a cent. Each line, the tax and the total are converted at the document\'s rate and rounded to the cent, and the receivable or payable is always the total, with its amount in the document\'s currency. With "exchange_difference_line" the cent is one more line on the exchange gain or loss account, so no line and no tax changes. With "largest_line" the cent is one more line on the account of the document\'s largest line, and nothing reaches the exchange difference accounts. The sub-cent adjustment (subcent-census.ts, ledger subcent correct) reads it too, once, when the fractions it takes out of the ledger leave whole cents: on the exchange gain or loss account, or on the account of the largest fraction.',
   'policy.fx_conversion_cent_difference.rationale':
     'NIF B-15, as the accounting manual of this system carries it, recognises a foreign-currency transaction at the rate of its date and revalues receivables and payables at the close, so the control account must hold the document\'s total in its currency. The cent is a difference of the conversion, not revenue, expense or tax: on its own line it is visible and every other figure is the document\'s figure at its rate, the conservative option of ADR-0006. Carrying it to the largest line is also accepted practice and leaves the exchange difference accounts for differences of rate.',
   'policy.fx_conversion_cent_difference.why':
@@ -2323,6 +2378,25 @@ export const EN = {
     'A line on the exchange gain or loss account',
   'policy.fx_conversion_cent_difference.option.largest_line':
     'A line on the account of the document\'s largest line',
+
+  'policy.received_cfdi_exchange_rate.question':
+    'A vendor\'s CFDI arrives in a currency other than the one the books are kept in: at which exchange rate is it recorded?',
+  'policy.received_cfdi_exchange_rate.impact':
+    'Governs every received CFDI in another currency that becomes a vendor bill: `bill inbox run`, the REST routes that process the inbox, a firm rule in auto mode and the approval of a draft; pre-registration-service.ts reads it once for each such CFDI. With "hold" none is posted: the CFDI waits in the inbox naming its currency and its rate. With "document_rate" the entry and the bill take the CFDI\'s own TipoCambio; a CFDI that states none, or 1, waits. With "published_rate" they take the rate the source of fuente_tipo_cambio published for the CFDI\'s date; with no rate for that day the CFDI waits and names `mnemosine fx rate set`. Each line of the entry keeps its amount in the CFDI\'s currency and the rate, and the payment realises the difference with the rate of its own day.',
+  'policy.received_cfdi_exchange_rate.rationale':
+    'NIF B-15, as the accounting manual of this system carries it, recognises a foreign-currency transaction at the exchange rate of its date. Which figure stands for that rate, the one the vendor wrote on the CFDI or the published one, is a choice of accepted practice, and the CFDI\'s rate is the vendor\'s figure. Holding posts nothing at a rate the firm did not choose: the conservative option of ADR-0006.',
+  'policy.received_cfdi_exchange_rate.why':
+    'Firms differ: some book a vendor\'s CFDI at the rate the vendor wrote on it, others at the published rate of its day. Until you choose, I post none: before this key such a CFDI went to the ledger with its dollars read as pesos.',
+  'policy.received_cfdi_exchange_rate.what':
+    'With "hold" I leave the CFDI in the inbox. With "document_rate" I convert it at the rate the CFDI states. With "published_rate" I convert it at the published rate of its date, and wait when there is none.',
+  'policy.received_cfdi_exchange_rate.if_skipped':
+    'I hold every vendor CFDI in another currency: none is posted.',
+  'policy.received_cfdi_exchange_rate.option.hold':
+    'Hold it: post none until the firm chooses a rate',
+  'policy.received_cfdi_exchange_rate.option.document_rate':
+    'The CFDI\'s own TipoCambio',
+  'policy.received_cfdi_exchange_rate.option.published_rate':
+    'The published rate of fuente_tipo_cambio for the CFDI\'s date',
 
   'policy.rep_foreign_currency.question':
     'A receipt in a currency other than the functional one: register it, or leave it for review?',
@@ -5787,10 +5861,16 @@ export const EN = {
     'Bill {billNumber}: {iva} of IVA paid this month is not creditable. Its entry took the IVA to the non-deductible expense with the expense itself (LIVA art. 5o. fr. I), so the month credits 0.00 for it, as the ledger did. The DIOT declares the value of its acts with no creditable IVA; the boxes of non-creditable IVA are not filled yet (a pending task), so the file does not declare the {iva}.',
   // ==== end of MNE-001-906 ====
 
-  // ---- MNE-001-894 · a received CFDI in a currency other than the entity's is not posted, part 1 (issue #1073) ----
+  // ---- MNE-001-894 · a received CFDI in a currency other than the entity's: held, or converted at the rate the firm chose (issue #1073) ----
   /** Every door that turns a received CFDI into a bill: `rate` is the CFDI's TipoCambio, `stated` is `no` when it carries none, `functional` the entity's currency. */
   'error.CFDI_REQUIERE_DECISION.received_foreign_currency':
-    'This received CFDI is in {currency} {stated, select, no {and states no exchange rate (TipoCambio),} other {at an exchange rate of {rate}}} and the books are kept in {functional}. Posting its figures as they stand would record {currency} amounts as {functional}, so nothing was posted and nothing was written: it waits in the inbox. A received CFDI in another currency is posted converted, at the rate the firm chooses, and that is not built yet (a pending task); `mnemosine bill inbox answer` has no answer for it.',
+    'This received CFDI is in {currency} {stated, select, no {and states no exchange rate (TipoCambio),} other {at an exchange rate of {rate}}} and the books are kept in {functional}. Posting its figures as they stand would record {currency} amounts as {functional}, so nothing was posted and nothing was written: it waits in the inbox. The firm chooses the rate such a CFDI is recorded at with `mnemosine pending define received_cfdi_exchange_rate document_rate` (the CFDI\'s own TipoCambio) or `published_rate` (the rate of fuente_tipo_cambio for the CFDI\'s date); while the answer is `hold`, the default, none is posted.',
+  /** `received_cfdi_exchange_rate = document_rate` and a CFDI with no usable TipoCambio: `stated` is `no` when it carries none. */
+  'error.CFDI_REQUIERE_DECISION.received_rate_not_stated':
+    'The firm records a received CFDI in another currency at the CFDI\'s own rate (received_cfdi_exchange_rate = document_rate), and this one, in {currency}, {stated, select, no {states no exchange rate (TipoCambio)} other {states an exchange rate of {rate}}}: there is no rate to convert it to {functional} with. Nothing was posted and nothing was written. Ask the vendor for a CFDI that states its rate, or reject this one with `mnemosine bill inbox run <id> --action reject --reason <text>`.',
+  /** The approval of a draft that pays a CFDI in another currency from the bank. */
+  'error.CFDI_REQUIERE_DECISION.received_foreign_paid_draft':
+    'The approved entry pays CFDI {uuid} from the bank, and the CFDI is in {currency}: a payment moves the bank at the rate of its own day, which the CFDI does not state. Nothing was posted. Correct the draft so that it credits the vendor, and record the payment with `mnemosine payment create`, which converts it at the payment\'s rate.',
   // ---- end of MNE-001-894 ----
 
   // ==== I8.9 · CLI leaves by key, family ledger (issue #271) ====

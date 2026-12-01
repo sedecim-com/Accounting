@@ -87,6 +87,9 @@ describe('the ledger families, help by key (#314, MNE-001-234)', () => {
     ['ledger stale-draft list', 'help.ledger.stale_draft.list.option.days'],
     ['ledger auxiliary show', 'help.ledger.auxiliary.show.option.period'],
     ['ledger balance show', 'help.ledger.balance.show.option.dim'],
+    ['ledger subcent', 'help.ledger.subcent.list.description'],
+    ['ledger subcent list', 'help.ledger.subcent.list.description'],
+    ['ledger subcent correct', 'help.ledger.subcent.correct.description'],
   ])('`%s --help` in es-MX shows %s in Spanish', (path, key) => {
     expectSpanishHelp(path, key);
   });

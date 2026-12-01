@@ -517,6 +517,17 @@ describe('fx_conversion_cent_difference — the text names its reader and cites 
     expect(s.options.map((o) => o.value)).toEqual(['exchange_difference_line', 'largest_line']);
   });
 
+  it('names subcent-census.ts as its second reader (MNE-001-863), which reads it once and knows the same two values', () => {
+    expect(s.impact).toMatch(/subcent-census\.ts, ledger subcent correct\) reads it too, once/);
+    expect(t('policy.fx_conversion_cent_difference.impact', {}, 'es')).toMatch(/subcent-census\.ts, ledger subcent correct\) también la lee, una vez/);
+    const files = sourcesNamed('subcent-census.ts');
+    expect(files).toHaveLength(1);
+    const reader = fs.readFileSync(files[0], 'utf8');
+    expect(reader).toMatch(/CENT_DIFFERENCE_POLICY = 'fx_conversion_cent_difference'/);
+    expect(reader).toMatch(/CENT_DIFFERENCE_VALUES = \['exchange_difference_line', 'largest_line'\]/);
+    expect(reader.match(/CENT_DIFFERENCE_POLICY, client\)/g)).toHaveLength(1);
+  });
+
   it('cites NIF B-15 as the accounting manual carries it, the same in English and in Spanish', () => {
     const manual = fs.readFileSync(path.join(ROOT, 'src/ai/docs/nif-registro.md'), 'utf8');
     expect(manual).toMatch(/## B-15 — Moneda extranjera\n\n- Reconocimiento inicial: tipo de cambio de la FECHA de la transacción/);
@@ -590,6 +601,37 @@ describe('rep_pago_no_registrado — the text names the forms that create a paym
     expect(own).toBeGreaterThan(policy);
     expect(door).toBeGreaterThan(own);
     expect(s.defaultValue).toBe('crear_pago');
+  });
+});
+
+// MNE-001-894 (#1073), part 2. The rate a received CFDI in another currency is
+// recorded at. The text names its reader, which reads the key once for both
+// doors; the default posts nothing, and the norm is the one the corpus carries.
+describe('received_cfdi_exchange_rate — the text names its reader, the default holds, and it cites what the corpus carries', () => {
+  const s = spec('received_cfdi_exchange_rate');
+
+  it('pre-registration-service.ts reads the key once and knows its two converting answers; the default is hold', () => {
+    expect(s.impact).toMatch(/pre-registration-service\.ts reads it once for each such CFDI/);
+    const files = sourcesNamed('pre-registration-service.ts');
+    expect(files).toHaveLength(1);
+    const reader = fs.readFileSync(files[0], 'utf8');
+    expect(reader).toMatch(/RECEIVED_CFDI_RATE_KEY = 'received_cfdi_exchange_rate'/);
+    expect(reader.match(/getPolicy\(ctx, RECEIVED_CFDI_RATE_KEY, client\)/g)).toHaveLength(1);
+    expect(reader.match(/await receivedFxOf\(client, preReg\)/g)).toHaveLength(2);
+    for (const value of ['document_rate', 'published_rate']) expect(reader).toContain(`answer === '${value}'`);
+    expect(reader).not.toMatch(/answer === 'hold'/);
+    expect(s.defaultValue).toBe('hold');
+    expect(s.options.map((o) => o.value)).toEqual(['hold', 'document_rate', 'published_rate']);
+    expect(s.ifSkipped).toMatch(/none is posted/);
+  });
+
+  it('cites NIF B-15 as the accounting manual carries it, the same in English and in Spanish', () => {
+    const manual = fs.readFileSync(path.join(ROOT, 'src/ai/docs/nif-registro.md'), 'utf8');
+    expect(manual).toMatch(/## B-15 — Moneda extranjera\n\n- Reconocimiento inicial: tipo de cambio de la FECHA de la transacción/);
+    const norms = (text: string): string[] => [...new Set([...text.matchAll(/\b(NIF [A-E]-\d+|ADR-\d+)\b/g)].map((m) => m[1]))].sort();
+    expect(s.defaultRationale).toBe(t('policy.received_cfdi_exchange_rate.rationale', {}, 'en'));
+    expect(norms(s.defaultRationale)).toEqual(['ADR-0006', 'NIF B-15']);
+    expect(norms(t('policy.received_cfdi_exchange_rate.rationale', {}, 'es'))).toEqual(['ADR-0006', 'NIF B-15']);
   });
 });
 

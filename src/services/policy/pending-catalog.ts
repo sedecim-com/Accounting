@@ -6,6 +6,8 @@
 // undefined, so the system never stops waiting for a definition.
 // ============================================================
 
+import type { JurisdictionCode } from '../jurisdiction/jurisdiction.js';
+
 export interface PolicyOption {
   value: string;
   label: string;
@@ -89,6 +91,51 @@ export interface PolicySpec {
   whatIDo?: string;
   /** What happens if they skip it (beyond "the default is used"). */
   ifSkipped?: string;
+
+  /**
+   * What differs for the entities of one fiscal authority (MNE-001-324, #123;
+   * design in docs/jurisdicciones.md §3.3). Without it the key is universal.
+   * The jurisdiction is the entity's `jurisdictionOf(...).fiscal`.
+   */
+  jurisdictions?: Partial<Record<JurisdictionCode, PolicyKeyOverride>>;
+}
+
+/**
+ * One key, as one jurisdiction sees it. Every field is optional: what is not
+ * declared is the universal spec's.
+ */
+export interface PolicyKeyOverride {
+  /** false = the key does not exist for this jurisdiction. Read by `policyAppliesIn`. */
+  applies?: boolean;
+  /**
+   * The value in use while nobody answered, for this jurisdiction. It wins
+   * over the universal default AND over the copy of it that the seed left on
+   * the row; an answer of the firm, at any scope, wins over it.
+   */
+  defaultValue?: string;
+  // The texts live in the i18n catalog under `policy.<textKey>.<mx|us>.<field>`.
+  defaultRationale?: string;
+  question?: string;
+  impact?: string;
+  whyAsking?: string;
+  whatIDo?: string;
+  ifSkipped?: string;
+}
+
+/** Whether a key exists for a jurisdiction. Without a jurisdiction (a tenant read) every key does. */
+export function policyAppliesIn(spec: PolicySpec, jurisdiction: JurisdictionCode | null | undefined): boolean {
+  return (jurisdiction ? spec.jurisdictions?.[jurisdiction]?.applies : undefined) ?? true;
+}
+
+/**
+ * The spec as one jurisdiction reads it: the universal one with that
+ * jurisdiction's override on top. The same object when nothing is overridden.
+ */
+export function specIn(spec: PolicySpec, jurisdiction: string | null | undefined): PolicySpec {
+  const override = jurisdiction ? spec.jurisdictions?.[jurisdiction as JurisdictionCode] : undefined;
+  if (!override) return spec;
+  const { applies: _applies, ...fields } = override;
+  return { ...spec, ...fields };
 }
 
 /**
@@ -1787,6 +1834,21 @@ export const POLICY_CATALOG: PolicySpec[] = [
     whatIDo: 'I close the year into 3300 and leave the move to 3200 as a separate, audited act.',
     ifSkipped: 'I use the two-step route through «Result of the Period».',
     priority: 25,
+    // MNE-001-324: the first key with a default by jurisdiction. A corporation
+    // of the United States has no asamblea to wait for and no «Result of the
+    // Period» line on its balance sheet: net income closes to Retained
+    // Earnings. A firm that answered the key keeps its answer.
+    jurisdictions: {
+      US: {
+        defaultValue: 'directo_a_acumulados',
+        defaultRationale:
+          'A United States entity closes net income straight to Retained Earnings: its balance sheet ' +
+          'has no separate line for the result of the year, and the Mexican rule that keeps it apart ' +
+          'until the shareholders meet does not govern it. Account 3300 stays in the chart, at zero.',
+        whatIDo: 'I close the year straight into Retained Earnings (3200).',
+        ifSkipped: 'I close the year straight into Retained Earnings (3200).',
+      },
+    },
   },
   {
     key: 'cierre_recierre_de_periodo_reabierto',
@@ -1957,15 +2019,17 @@ export const POLICY_CATALOG: PolicySpec[] = [
   },
   {
     // MNE-001-862 (#1066) · The cent between a foreign document's converted
-    // lines and its converted total. Reader: `conversionCentLine`
-    // (ar-ap-posting.ts), only when there is a cent; any other value fails closed.
+    // lines and its converted total. Readers: `conversionCentLine`
+    // (ar-ap-posting.ts), only when there is a cent; and, for what the fractions of
+    // the sub-cent adjustment leave (MNE-001-863), `counterAccount`
+    // (subcent-census.ts). Any other value fails closed.
     key: 'fx_conversion_cent_difference',
     textKey: 'fx_conversion_cent_difference',
     category: 'contable',
     question:
       'A foreign-currency document is converted line by line and its lines miss its converted total by a cent: where does that cent go?',
     impact:
-      'Governs the entry of a foreign-currency invoice or bill; ar-ap-posting.ts reads it only when there is a cent. Each line, the tax and the total are converted at the document\'s rate and rounded to the cent, and the receivable or payable is always the total, with its amount in the document\'s currency. With "exchange_difference_line" the cent is one more line on the exchange gain or loss account, so no line and no tax changes. With "largest_line" the cent is one more line on the account of the document\'s largest line, and nothing reaches the exchange difference accounts.',
+      'Governs the entry of a foreign-currency invoice or bill; ar-ap-posting.ts reads it only when there is a cent. Each line, the tax and the total are converted at the document\'s rate and rounded to the cent, and the receivable or payable is always the total, with its amount in the document\'s currency. With "exchange_difference_line" the cent is one more line on the exchange gain or loss account, so no line and no tax changes. With "largest_line" the cent is one more line on the account of the document\'s largest line, and nothing reaches the exchange difference accounts. The sub-cent adjustment (subcent-census.ts, ledger subcent correct) reads it too, once, when the fractions it takes out of the ledger leave whole cents: on the exchange gain or loss account, or on the account of the largest fraction.',
     options: [
       { value: 'exchange_difference_line', label: 'A line on the exchange gain or loss account' },
       { value: 'largest_line', label: 'A line on the account of the document\'s largest line' },
@@ -1979,6 +2043,32 @@ export const POLICY_CATALOG: PolicySpec[] = [
       'With "exchange_difference_line" I post the cent on the exchange gain or loss account. With "largest_line" I post it on the account of the document\'s largest line.',
     ifSkipped: 'I post the cent on the exchange gain or loss account.',
     priority: 57,
+  },
+  {
+    // MNE-001-894 (#1073) · The rate a received CFDI in another currency is born at. Reader:
+    // `receivedFxOf` (pre-registration-service.ts), once for each such CFDI, at both doors that
+    // turn one into a bill; any value it does not know holds the CFDI, as `hold` does.
+    key: 'received_cfdi_exchange_rate',
+    textKey: 'received_cfdi_exchange_rate',
+    category: 'contable',
+    question:
+      'A vendor\'s CFDI arrives in a currency other than the one the books are kept in: at which exchange rate is it recorded?',
+    impact:
+      'Governs every received CFDI in another currency that becomes a vendor bill: `bill inbox run`, the REST routes that process the inbox, a firm rule in auto mode and the approval of a draft; pre-registration-service.ts reads it once for each such CFDI. With "hold" none is posted: the CFDI waits in the inbox naming its currency and its rate. With "document_rate" the entry and the bill take the CFDI\'s own TipoCambio; a CFDI that states none, or 1, waits. With "published_rate" they take the rate the source of fuente_tipo_cambio published for the CFDI\'s date; with no rate for that day the CFDI waits and names `mnemosine fx rate set`. Each line of the entry keeps its amount in the CFDI\'s currency and the rate, and the payment realises the difference with the rate of its own day.',
+    options: [
+      { value: 'hold', label: 'Hold it: post none until the firm chooses a rate' },
+      { value: 'document_rate', label: 'The CFDI\'s own TipoCambio' },
+      { value: 'published_rate', label: 'The published rate of fuente_tipo_cambio for the CFDI\'s date' },
+    ],
+    defaultValue: 'hold',
+    defaultRationale:
+      'NIF B-15, as the accounting manual of this system carries it, recognises a foreign-currency transaction at the exchange rate of its date. Which figure stands for that rate, the one the vendor wrote on the CFDI or the published one, is a choice of accepted practice, and the CFDI\'s rate is the vendor\'s figure. Holding posts nothing at a rate the firm did not choose: the conservative option of ADR-0006.',
+    whyAsking:
+      'Firms differ: some book a vendor\'s CFDI at the rate the vendor wrote on it, others at the published rate of its day. Until you choose, I post none: before this key such a CFDI went to the ledger with its dollars read as pesos.',
+    whatIDo:
+      'With "hold" I leave the CFDI in the inbox. With "document_rate" I convert it at the rate the CFDI states. With "published_rate" I convert it at the published rate of its date, and wait when there is none.',
+    ifSkipped: 'I hold every vendor CFDI in another currency: none is posted.',
+    priority: 64,
   },
   {
     key: 'rep_moneda_extranjera',

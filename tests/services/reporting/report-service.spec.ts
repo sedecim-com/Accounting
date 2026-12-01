@@ -395,10 +395,10 @@ const DERIVAR = {
   defined: false,
   question: '',
   rationale: null,
-  // J0.2: la respuesta dice ahora de qué jurisdicción es. Nula = universal,
-  // que es lo que contesta el catálogo mientras `PolicySpec.jurisdicciones`
-  // (J0.3) no exista.
+  // J0.2: la respuesta dice ahora de qué jurisdicción es. Null = universal:
+  // this key declares no default by jurisdiction (MNE-001-324).
   jurisdiction: null,
+  link: 'universal_default' as const,
 };
 
 describe('queryAccumulatedBalances — la suma del mayor para TODAS las cuentas', () => {
