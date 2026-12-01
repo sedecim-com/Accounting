@@ -359,6 +359,13 @@ external:
     # DomicilioFiscalReceptor is employees.postal_code (five digits). A missing one answers
     # 422 error.VALIDATION_ERROR.payroll.cfdi_parties_missing naming every missing datum and
     # its command, before the PAC is called; no zero or placeholder is written.
+    # CONTRACT: the whole payroll CFDI passes cfdv40.xsd and nomina12.xsd (#92, MNE-001-928).
+    # The receiver is the employee's record: full name, RFC (natural person), CURP,
+    # NumSeguridadSocial and RiesgoPuesto (1-5, 99) for a TipoContrato 01-08, and ClaveEntFed
+    # from employees.work_state; a missing or malformed one is an item of the same 422.
+    # TipoContrato 09 and above writes no RegistroPatronal. SubTotal, ValorUnitario and
+    # Importe are TotalPercepciones + TotalOtrosPagos; Total = SubTotal - Descuento.
+    # The attribute is spelled Antigüedad, as the schema does.
     # CONTRACT: POST /v1/payroll/paychecks/:id/cfdi-nomina stamps a paycheck once (MNE-001-736,
     # #601). It holds the paycheck's row from its read to its write, in one transaction that
     # stays open while the PAC answers. A paycheck whose cfdi_status is `stamped` (or a value

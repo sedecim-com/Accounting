@@ -44,8 +44,8 @@ function paycheckWith(earnings: EarningRow[]): void {
           isr_withheld: '0', subsidio_empleo: '0', subsidio_entregado_efectivo: '0',
           imss_employee: '0', infonavit_withheld: '0',
           period_start: '2026-12-01', period_end: '2026-12-15', pay_date: '2026-12-15', tax_year: 2026,
-          emp_first: 'Ana', emp_last: 'Prueba', emp_second_last: null, emp_rfc: null, emp_curp: null,
-          emp_nss: null, emp_number: 'E1', tipo_regimen_sat: '02', tipo_contrato_sat: '01',
+          emp_first: 'Ana', emp_last: 'Prueba', emp_second_last: null, emp_rfc: 'XOJI740919U48', emp_curp: 'XOJI740919MQTDMN01',
+          emp_nss: '12345678901', emp_work_state: 'QUE', emp_number: 'E1', tipo_regimen_sat: '02', tipo_contrato_sat: '01',
           tipo_jornada_sat: '01', riesgo_puesto: '01', puesto: null, hire_date: '2024-01-01',
           entity_tax_id: 'AAA010101AAA', entity_name: 'Empresa',
           // The parties' own data (MNE-001-278): without them the stamp is refused.

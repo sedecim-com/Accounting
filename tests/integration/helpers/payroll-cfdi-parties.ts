@@ -1,10 +1,13 @@
 import { query } from '../../../src/database/connection.js';
+import { MX_STATE_KEYS } from '../../../src/services/payroll/common/employee-service.js';
 
 /**
  * MNE-001-278 (#92): the payroll CFDI refuses to stamp without the entity's
  * regime, fiscal postal code and IMSS registration and the employee's postal
- * code. A spec that stamps for another reason declares them here, synthetic,
- * for the entity and for every employee of it that has none yet.
+ * code. MNE-001-928 adds the state where the employee works (ClaveEntFed), a
+ * key of the SAT's c_Estado: the fixtures that wrote none, or 'JA', get 'JAL'.
+ * A spec that stamps for another reason declares them here, synthetic, for the
+ * entity and for every employee of it that has none yet.
  */
 export async function declarePayrollCfdiParties(tenantId: string, entityId: string): Promise<void> {
   await query(
@@ -15,5 +18,11 @@ export async function declarePayrollCfdiParties(tenantId: string, entityId: stri
   await query(
     `UPDATE employees SET postal_code = '06600' WHERE entity_id = $1 AND tenant_id = $2 AND postal_code IS NULL`,
     [entityId, tenantId]
+  );
+  await query(
+    `UPDATE employees SET work_state = 'JAL'
+      WHERE entity_id = $1 AND tenant_id = $2 AND country_code = 'MX'
+        AND (work_state IS NULL OR NOT work_state = ANY($3::text[]))`,
+    [entityId, tenantId, MX_STATE_KEYS]
   );
 }
