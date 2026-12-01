@@ -1,0 +1,96 @@
+import { describe, it, expect } from 'vitest';
+import fs from 'node:fs';
+import path from 'node:path';
+import { LEGAL_PARAMETER_READERS } from '../../../src/services/jurisdiction/legal-parameter-readers.js';
+
+// ============================================================
+// MNE-001-328 (#123) · THE KEYS WITH A READER, AND THE GUARD THAT KEEPS THE LIST TRUE
+//
+// `doctor` fails when a key with a reader has no row in force today. It can only
+// know which keys have a reader from a list, and a list written by hand goes
+// stale the day someone adds a reader. Three tripwires:
+//   1. every key of the list is spelled in the file the list says reads it;
+//   2. every file that calls the reader is a known call site, whose keys live in
+//      a file the list names: a new call site turns this red until it registers;
+//   3. every key a migration loads has a reader in the list.
+// ============================================================
+
+const ROOT = path.resolve(__dirname, '..', '..', '..');
+const read = (file: string): string => fs.readFileSync(path.join(ROOT, file), 'utf8');
+
+/** Each file that calls `legalParameterAt`/`findLegalParameterAt`, and the files that spell the keys it reads. */
+const CALL_SITES: Record<string, readonly string[]> = {
+  'src/services/accruals/ptu.ts': ['src/services/accruals/ptu.ts'],
+  'src/services/ap/cash-deductibility.ts': ['src/services/xml-ingestion/cfdi-decisions.ts'],
+  'src/services/ap/form-1099-nec.ts': ['src/services/ap/form-1099-nec.ts'],
+  'src/services/assets/asset-service.ts': ['src/services/assets/asset-service.ts'],
+  'src/services/fiscal/provisional-income-tax-inputs.ts': ['src/services/fiscal/provisional-income-tax-inputs.ts'],
+  'src/services/payroll/mx/annual-parameters.ts': ['src/services/payroll/mx/isr-calculator.ts'],
+  'src/services/payroll/mx/employment-subsidy.ts': ['src/services/payroll/mx/employment-subsidy.ts'],
+  'src/services/payroll/mx/imss-calculator.ts': ['src/services/payroll/mx/old-age-band.ts'],
+  'src/services/payroll/mx/isr-calculator.ts': ['src/services/payroll/mx/isr-calculator.ts'],
+  'src/services/payroll/mx/isr-exemption.ts': ['src/services/payroll/mx/isr-exemption.ts'],
+  'src/services/payroll/mx/separation-isr.ts': ['src/services/payroll/mx/separation-isr.ts'],
+  'src/services/payroll/usa/federal/fica-calculator.ts': ['src/services/payroll/usa/federal/fica-calculator.ts'],
+  'src/services/policy/policy-preview.ts': ['src/services/xml-ingestion/cfdi-decisions.ts'],
+  'src/services/policy/policy-service.ts': ['src/services/policy/pending-catalog.ts'],
+  'src/services/xml-ingestion/cfdi-classifier.ts': [
+    'src/services/xml-ingestion/cfdi-decisions.ts',
+    'src/services/xml-ingestion/withholding-law.ts',
+  ],
+};
+
+function tsFilesUnder(dir: string): string[] {
+  return fs.readdirSync(path.join(ROOT, dir), { withFileTypes: true }).flatMap((d) => {
+    const rel = `${dir}/${d.name}`;
+    if (d.isDirectory()) return tsFilesUnder(rel);
+    return d.name.endsWith('.ts') ? [rel] : [];
+  });
+}
+
+describe('LEGAL_PARAMETER_READERS', () => {
+  it('lists each (jurisdiction, key) once', () => {
+    const ids = LEGAL_PARAMETER_READERS.map((r) => `${r.jurisdiction}|${r.key}`);
+    expect(new Set(ids).size).toBe(ids.length);
+    // Counted by hand from the readers: 2 floors, 6 depreciation rates, 5 art. 93 figures, the separation cap,
+    // 4 of the subsidy, 8 old-age bands, 5 withholdings, 2 of LISR 27-III/28-XX, the corporate rate, the PTU, 3 US.
+    expect(ids.length).toBe(38);
+  });
+
+  it('every key is spelled in the file that reads it (whole, or as a quoted prefix and its last segment)', () => {
+    for (const r of LEGAL_PARAMETER_READERS) {
+      const text = read(r.readBy);
+      const cut = r.key.lastIndexOf('.');
+      const whole = text.includes(`'${r.key}'`);
+      const split = text.includes(`'${r.key.slice(0, cut + 1)}'`) && text.includes(`'${r.key.slice(cut + 1)}'`);
+      expect(whole || split, `${r.key} is not spelled in ${r.readBy}`).toBe(true);
+    }
+  });
+
+  it('every file that calls the reader is a known call site whose keys the list names', () => {
+    const callers = tsFilesUnder('src')
+      .filter((f) => !f.startsWith('src/plan/') && f !== 'src/services/jurisdiction/legal-parameters.ts')
+      .filter((f) => /\b(legalParameterAt|findLegalParameterAt)\(/.test(read(f)))
+      .sort();
+    expect(callers, 'a new reader of legal_parameters: add its keys to LEGAL_PARAMETER_READERS and its file here').toEqual(
+      Object.keys(CALL_SITES).sort()
+    );
+    const named = new Set(LEGAL_PARAMETER_READERS.map((r) => r.readBy));
+    for (const [site, files] of Object.entries(CALL_SITES)) {
+      for (const f of files) expect(named.has(f), `${site} reads keys spelled in ${f}, which the list never names`).toBe(true);
+    }
+  });
+
+  it('every key a migration loads has a reader in the list', () => {
+    const dir = 'src/database/migrations';
+    const loaded = new Set<string>();
+    for (const f of fs.readdirSync(path.join(ROOT, dir)).filter((n) => n.endsWith('.sql'))) {
+      const sql = read(`${dir}/${f}`);
+      if (!/INSERT INTO legal_parameters/i.test(sql)) continue;
+      for (const m of sql.matchAll(/\('(MX|US)',\s*'([a-z0-9_.]+)',\s*'\d{4}-\d{2}-\d{2}'/g)) loaded.add(`${m[1]}|${m[2]}`);
+    }
+    expect(loaded.size).toBeGreaterThan(25);
+    const listed = new Set(LEGAL_PARAMETER_READERS.map((r) => `${r.jurisdiction}|${r.key}`));
+    expect([...loaded].filter((k) => !listed.has(k))).toEqual([]);
+  });
+});

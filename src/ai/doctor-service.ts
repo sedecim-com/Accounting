@@ -3,7 +3,10 @@ import path from 'node:path';
 import { checkSoDViolations } from '../api/rest/middleware/auth.js';
 import { query, withTenant } from '../database/connection.js';
 import { REQUIRED_BUCKETS } from '../services/payroll/common/payroll-account-mapping-seed.js';
-import { sqlKeepsMexicanBooks } from '../services/jurisdiction/jurisdiction.js';
+import { sqlFiscalJurisdiction, sqlKeepsMexicanBooks } from '../services/jurisdiction/jurisdiction.js';
+import { LEGAL_PARAMETER_READERS } from '../services/jurisdiction/legal-parameter-readers.js';
+import { isLegalFigure } from '../services/jurisdiction/legal-parameters.js';
+import { toCalendarDate } from '../utils/calendar-date.js';
 import { xmllintVersion } from '../services/sat/anexo24/official-xsd.js';
 import {
   censusWithholdingLayout,
@@ -114,6 +117,7 @@ export const CHECK_IDENTITIES = {
   memoryVisibility: { id: 'precedents-outside-digest', name: 'Memory in the prompt' },
   memoryVsPolicies: { id: 'precedent-contradicts-policy', name: 'Memory vs policy panel' },
   xsdValidator: { id: 'anexo24-xsd-validator-on-path', name: 'xmllint' },
+  legalParameters: { id: 'legal-parameters-in-force-today', name: 'Legal parameters' },
 } as const satisfies Record<string, CheckIdentity>;
 
 export interface DoctorReport {
@@ -147,6 +151,7 @@ export async function runDoctor(deps: DoctorDeps = {}): Promise<DoctorReport> {
     checks.push(await checkAccountRoles());
     checks.push(await checkWithholdingAccounts());
     checks.push(...(await checkLookupTables()));
+    checks.push(await checkLegalParametersInForce(toCalendarDate(deps.now ?? new Date())));
     checks.push(checkOrphanedCapability(deps));
     checks.push(checkConnectionTransport());
     checks.push(deps.cliConsistency ?? (await checkConsistenciaCli()));
@@ -442,6 +447,67 @@ export const LOOKUP_TABLES: LookupTableSpec[] = [
     fix: 'the pay run must write the employer side of each tax as it posts; until it does, do not file 940/941',
   },
 ];
+
+/**
+ * MNE-001-328 (#123) · A KEY OF THE LAW WITH A READER AND NO FIGURE TODAY IS A FAILURE.
+ *
+ * `fail`, not `warn` (docs/jurisdicciones.md §3.4): the readers fail closed, so
+ * the gap surfaces only when a pay run, a CFDI or a close needs the figure.
+ * Here it surfaces first. One query over `LEGAL_PARAMETER_READERS`, bounded to
+ * the fiscal jurisdictions of the active entities, on the index of 080; the gap
+ * is judged as `legalParameterAt` judges it.
+ *
+ * @param today 'YYYY-MM-DD', the calendar date where doctor runs.
+ */
+export async function checkLegalParametersInForce(today: string): Promise<CheckResult> {
+  const r = await query<{ jurisdiction: string; key: string; value: string | null; since: string | null; first_from: string | null }>(
+    `SELECT w.jurisdiction, w.key, cur.value, to_char(cur.effective_from, 'YYYY-MM-DD') AS since,
+            to_char(first.effective_from, 'YYYY-MM-DD') AS first_from
+       FROM unnest($1::char(2)[], $2::varchar[]) WITH ORDINALITY AS w(jurisdiction, key, n)
+       LEFT JOIN LATERAL (
+             SELECT p.value, p.effective_from FROM legal_parameters p
+              WHERE p.jurisdiction = w.jurisdiction AND p.key = w.key AND p.effective_from <= $3::date
+              ORDER BY p.effective_from DESC
+              LIMIT 1) cur ON true
+       LEFT JOIN LATERAL (
+             SELECT min(p.effective_from) AS effective_from FROM legal_parameters p
+              WHERE p.jurisdiction = w.jurisdiction AND p.key = w.key) first ON true
+      WHERE w.jurisdiction IN (SELECT ${sqlFiscalJurisdiction('e')} FROM legal_entities e
+                                WHERE e.is_active = true)
+      ORDER BY w.n`,
+    [LEGAL_PARAMETER_READERS.map((p) => p.jurisdiction), LEGAL_PARAMETER_READERS.map((p) => p.key), today]
+  );
+  if (r.rows.length === 0) {
+    return { ...CHECK_IDENTITIES.legalParameters, level: 'ok', detail: t('doctor.legal_parameters.no_entity') };
+  }
+  const gaps = r.rows.flatMap((row) => {
+    const gap =
+      row.since === null
+        ? row.first_from === null ? 'never_loaded' : 'not_yet_in_force'
+        : row.value === null ? 'repealed' : isLegalFigure(row.value) ? null : 'malformed';
+    return gap === null
+      ? []
+      : [t('doctor.legal_parameters.gap', {
+          jurisdiction: row.jurisdiction, key: row.key, gap, first: row.first_from ?? '', since: row.since ?? '',
+        })];
+  });
+  if (gaps.length === 0) {
+    const jurisdictions = [...new Set(r.rows.map((row) => row.jurisdiction))].join(', ');
+    return {
+      ...CHECK_IDENTITIES.legalParameters,
+      level: 'ok',
+      detail: t('doctor.legal_parameters.ok', { count: r.rows.length, date: today, jurisdictions }),
+    };
+  }
+  return {
+    ...CHECK_IDENTITIES.legalParameters,
+    level: 'fail',
+    detail: t('doctor.legal_parameters.missing', {
+      count: gaps.length, date: today, list: gaps.slice(0, 3).join('; '), more: Math.max(0, gaps.length - 3),
+    }),
+    fix: t('doctor.legal_parameters.fix'),
+  };
+}
 
 export async function checkLookupTables(): Promise<CheckResult[]> {
   const results: CheckResult[] = [];
