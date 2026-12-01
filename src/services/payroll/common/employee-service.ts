@@ -232,7 +232,12 @@ export interface EmployeeFiscalPatch {
   nss?: string;
   riesgo_puesto?: string;
   work_state?: string;
+  /** The integrated daily wage: the IMSS quotas' base and the CFDI's SalarioDiarioIntegrado (MNE-001-1029). */
+  sbc?: string;
 }
+
+/** A plain amount for `employees.sbc`, NUMERIC(14,4): no sign, separator or symbol, up to four decimals. */
+const SBC_AMOUNT = /^\d{1,10}(\.\d{1,4})?$/;
 
 /**
  * Each datum given, normalized, or a refusal by key that names it and its
@@ -259,11 +264,15 @@ export function parseEmployeeFiscalPatch(patch: EmployeeFiscalPatch, country: st
     const known = country === 'MX' ? MX_STATE_KEYS.includes(v) : /^[A-Z]{2}$/.test(v);
     out.work_state = known ? v : refuse('work_state', patch.work_state);
   }
+  if (patch.sbc !== undefined) {
+    const v = patch.sbc.trim();
+    out.sbc = SBC_AMOUNT.test(v) && /[1-9]/.test(v) ? v : refuse('sbc', patch.sbc);
+  }
   return out;
 }
 
 /** The columns `setEmployeeFiscalData` reads before it writes, one per field of `EmployeeFiscalPatch`. */
-const FISCAL_COLUMNS = ['postal_code', 'rfc', 'curp', 'nss', 'riesgo_puesto', 'work_state'];
+const FISCAL_COLUMNS = ['postal_code', 'rfc', 'curp', 'nss', 'riesgo_puesto', 'work_state', 'sbc'];
 
 /** An identifier keeps its last three characters in the audit trail and on the screen, as `employee show` does. */
 const MASKED: ReadonlySet<string> = new Set(['rfc', 'curp', 'nss']);
@@ -271,9 +280,11 @@ const shown = (field: string, value: string | null): string | null =>
   value === null || !MASKED.has(field) ? value : `••••${value.slice(-3)}`;
 
 /**
- * The data of an employee's payroll CFDI (#92, MNE-001-278 and MNE-001-928):
- * the postal code of the fiscal address, RFC, CURP, NSS, work risk class and
- * work state, which the stamp refuses to write as zeros or a placeholder. Read
+ * The data of an employee's payroll CFDI (#92, MNE-001-278, MNE-001-928 and
+ * MNE-001-1029): the postal code of the fiscal address, RFC, CURP, NSS, work
+ * risk class, work state and the integrated daily wage (`sbc`, which the next
+ * run also takes for the IMSS quotas), which the stamp refuses to write as
+ * zeros or a placeholder. Read
  * and locked through the scope, so an employee of the sister company is a 404;
  * written by id inside the same scope, guarded by the row count, and audited
  * with the values it replaced. SECURITY: RFC, CURP and NSS are masked in the

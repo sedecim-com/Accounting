@@ -719,8 +719,15 @@ export const ES: Record<keyof typeof EN, string> = {
     'curp {La CURP «{value}» no es una CURP de 18 caracteres} ' +
     'nss {El número de seguridad social «{value}» no son 11 dígitos} ' +
     'riesgo_puesto {La clase de riesgo de trabajo «{value}» no es de 1 a 5 ni 99} ' +
+    'sbc {El salario diario integrado «{value}» no es un importe mayor que cero con hasta cuatro decimales (sin separador de miles ni signo de moneda)} ' +
     'other {El estado de trabajo «{value}» no es la clave de un estado de México en el catálogo del SAT (JAL, CMX…)}}. No se escribió nada.',
   // ---- end of MNE-001-928 ----
+  // ---- MNE-001-1029 · the payroll CFDI states SalarioDiarioIntegrado; see en.ts ----
+  'payroll.cfdi.party.employee_sbc':
+    'el salario diario integrado del empleado {employee} (SalarioDiarioIntegrado, el SBC con el que se calculan las cuotas del IMSS, ' +
+    'que acompaña al registro patronal de un contrato 01 a 08){state, select, invalid {, registrado como «{value}»} other {}}, ' +
+    'que se fija con `mnemosine employee edit {employee} --sbc <importe>`',
+  // ---- end of MNE-001-1029 ----
   // ---- MNE-001-927 · the work-risk premium of the employer registration; see en.ts ----
   'error.VALIDATION_ERROR.payroll.risk_premium_missing':
     'La corrida {run} no se calculó: no está registrada la prima de riesgo de trabajo del registro patronal {registration} ' +
@@ -7593,7 +7600,8 @@ export const ES: Record<keyof typeof EN, string> = {
     'Registra el devengo mensual de prestaciones -- aguinaldo, vacaciones y prima vacacional, un asiento de ajuste, irreversible',
   'help.payroll.accrue.option.period': 'periodo a devengar: 2026-03, o cualquier parte inequívoca de su nombre',
   // ---- MNE-001-278 · the writers of the payroll CFDI's party data; see en.ts ----
-  'help.employee.edit.description': 'Corrige lo que el CFDI de nómina declara de un empleado: código postal fiscal, clase de riesgo, estado, RFC, CURP, NSS',
+  'help.employee.edit.description':
+    'Corrige lo que el CFDI de nómina declara de un empleado: código postal fiscal, clase de riesgo, estado, salario diario integrado, RFC, CURP, NSS',
   'help.employee.edit.argument.employee': 'número de empleado o id',
   'help.employee.edit.option.postal_code': 'código postal del domicilio fiscal, el de la constancia de situación fiscal (5 dígitos)',
   'help.employee.edit.option.reason': 'justificación que queda en el rastro de auditoría',
@@ -7613,8 +7621,12 @@ export const ES: Record<keyof typeof EN, string> = {
   'help.employee.edit.option.risk_class': 'clase de riesgo de trabajo, de 1 a 5 (99 si no aplica)',
   'help.employee.edit.option.work_state': 'clave del SAT del estado donde trabaja el empleado: JAL, CMX, NLE…',
   'payroll.employee.edit.nothing_to_set':
-    'Nada que fijar: pasa --postal-code, --risk-class, --work-state o --file (RFC, CURP, NSS).',
+    'Nada que fijar: pasa --postal-code, --risk-class, --work-state, --sbc o --file (RFC, CURP, NSS).',
   // ---- end of MNE-001-928 ----
+  // ---- MNE-001-1029 · employee edit --sbc; see en.ts ----
+  'help.employee.edit.option.sbc':
+    'salario diario integrado (SBC), como 524.66: la base de las cuotas del IMSS y el SalarioDiarioIntegrado del CFDI de nómina',
+  // ---- end of MNE-001-1029 ----
   // ---- MNE-001-927 · entity risk-premium add | list; see en.ts ----
   'help.entity.risk_premium.description': 'La prima de riesgo de trabajo del registro patronal del IMSS de la entidad, con su vigencia',
   'help.entity.risk_premium.argument.id_or_name': 'id de la entidad, RFC o un fragmento del nombre',

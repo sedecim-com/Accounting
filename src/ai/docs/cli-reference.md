@@ -10152,7 +10152,8 @@ Commands:
                                     default, with no tax identifiers
   edit|editar [options] <employee>  Correct what the payroll CFDI states of one
                                     employee: fiscal postal code, risk class,
-                                    work state, RFC, CURP, NSS
+                                    work state, integrated daily wage, RFC,
+                                    CURP, NSS
   help [command]                    display help for command
 ```
 
@@ -10262,7 +10263,7 @@ Examples:
 Usage: mnemosine employee edit|editar [options] <employee>
 
 Correct what the payroll CFDI states of one employee: fiscal postal code, risk
-class, work state, RFC, CURP, NSS
+class, work state, integrated daily wage, RFC, CURP, NSS
 
 Arguments:
   employee                                 employee number or id
@@ -10279,6 +10280,7 @@ Options:
   --postal-code <cp>                       postal code of the fiscal address, as on the tax status certificate (5 digits)
   --risk-class <class>                     work risk class, 1 to 5 (99 if it does not apply)
   --work-state <key>                       the SAT's key of the state where the employee works: JAL, CMX, NLE…
+  --sbc <amount>                           integrated daily wage (SBC), such as 524.66: the base of the IMSS quotas and the SalarioDiarioIntegrado of the payroll CFDI
   --file <path>                            JSON object with "rfc", "curp" and/or "nss": identifiers never go on the command line
   --reason <text>                          justification recorded in the audit trail
   -y, --yes                                skip the confirmation prompt
