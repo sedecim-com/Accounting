@@ -10,7 +10,8 @@ import {
   entityUsesCashBasisIva, ivaReclassificationsFor, reclassRoles, resolveInvoiceMetodoPago,
 } from '../accounting/iva-cash-basis.js';
 import { saleSources, type SaleSource } from './sale-sources.js';
-import { issuedCreditNotesOfRange, type NoteGapCause } from './issued-credit-notes.js';
+import { issuedCreditNotesOfRange, negated, type NoteGapCause } from './issued-credit-notes.js';
+import { assetSalesOfRange } from './asset-sales.js';
 import { receivedCreditNotesOfRange } from './received-credit-notes.js';
 import { bankFeesOfRange } from './bank-fee-iva.js';
 import { balancesInFavorBefore } from './filed-returns.js';
@@ -56,7 +57,10 @@ import {
 //                  below); and, subtracted, each issued credit note in the
 //                  month its own entry moved 2120 (LIVA art. 7; MNE-001-565,
 //                  `issued-credit-notes.ts`): an `anticipo` one too, which
-//                  cancels an advance already caused.
+//                  cancels an advance already caused; and the sale of a fixed
+//                  asset linked to its PUE CFDI, in the month its entry moved
+//                  2120 (MNE-001-1028, `asset-sales.ts`), which the proportion
+//                  of art. 5o. fr. V leaves out (art. 5o.-C fr. II).
 //
 // A CUSTOMER ADVANCE causes its IVA the day it is collected (LIVA art. 1-B,
 // first paragraph): the month of its receipt counts its base and IVA in the
@@ -327,8 +331,16 @@ export function coversReferenceYear(ledgerStart: string | null, referenceYear: n
   return ledgerStart !== null && ledgerStart <= `${referenceYear}-01-31`;
 }
 
-/** The value of the acts collected: taxed at any rate, and exempt or no objeto. */
-export function actsOf(charged: Desglose, notSubject: string): { taxed: Decimal; notTaxed: Decimal } {
+/**
+ * The value of the acts collected: taxed at any rate, and exempt or no objeto;
+ * less `leftOut`, the sales of fixed assets, which the proportion does not
+ * include (LIVA art. 5o.-C fr. II; MNE-001-1028).
+ */
+export function actsOf(
+  all: Desglose, allNotSubject: string, leftOut?: { breakdown: Desglose; notSubject: string }
+): { taxed: Decimal; notTaxed: Decimal } {
+  const charged = leftOut ? sumarDesgloses(all, negated(leftOut.breakdown)) : all;
+  const notSubject = new Decimal(allNotSubject).minus(leftOut?.notSubject ?? 0);
   const taxed = [charged.tasa16, charged.tasa8, charged.tasa0, ...charged.otras]
     .reduce((acc, box) => acc.plus(box.base), new Decimal(0));
   return { taxed, notTaxed: new Decimal(charged.exento.base).plus(notSubject) };
@@ -2117,8 +2129,9 @@ export interface DocumentContribution {
    * 'credit_note': a credit note, subtracted: issued on the charged side (MNE-001-565),
    * received on the creditable side (MNE-001-760; the id is its CFDI's row).
    * 'bank_fee': a bank fee's IVA, creditable at its charge (MNE-001-566); the id is its movement or its adjustment.
+   * 'asset_sale': the sale of a fixed asset linked to its CFDI, or its restore (MNE-001-1028); the id is the asset's.
    */
-  documentKind: 'invoice' | 'bill' | 'receipt' | 'credit_note' | 'bank_fee';
+  documentKind: 'invoice' | 'bill' | 'receipt' | 'credit_note' | 'bank_fee' | 'asset_sale';
   /** The invoice's own entry for a PUE; the customer or vendor payments' entries of the month for a PPD or an advance. */
   entryIds: string[];
   breakdown: Desglose;
@@ -2144,6 +2157,8 @@ interface ChargedOfMonth {
   noteCauses: NoteGapCause[];
   /** MNE-001-583 · what each note restituted from a receipt reversed as never collected, any month. */
   uncaused: Map<string, UncausedRestitution[]>;
+  /** MNE-001-1028 · the sales of fixed assets counted above, which the proportion leaves out (art. 5o.-C fr. II). */
+  fixedAssetSales: { breakdown: Desglose; notSubject: string };
 }
 
 async function chargedOfMonth(
@@ -2323,6 +2338,12 @@ async function chargedOfMonth(
   manualZeroRate = manualZeroRate.plus(notes.manualZeroRate);
   findings.push(...notes.findings);
   contributions.push(...notes.contributions);
+  // MNE-001-1028 · the sale of a fixed asset with its CFDI, in the month its entry (or its restore's mirror) moved 2120.
+  const assets = await assetSalesOfRange(client, entityId, range);
+  breakdown = sumarDesgloses(breakdown, assets.breakdown);
+  notSubject = notSubject.plus(assets.notSubject);
+  findings.push(...assets.findings);
+  contributions.push(...assets.contributions);
   const ivaByReceipt = await sharesIvaByReceipt(client, entityId, range);
   const addIva = (id: string, iva: Decimal.Value) => ivaByReceipt.set(id, (ivaByReceipt.get(id) ?? new Decimal(0)).plus(iva));
   for (const a of advances) addIva(a.id, a.iva);
@@ -2350,6 +2371,7 @@ async function chargedOfMonth(
     cashOnAccount: new Map(cashOnAccount.map((c) => [c.paymentId, { back: c.back, taken: c.taken, neverReleased: c.neverReleased }])),
     noteCauses: notes.causes,
     uncaused,
+    fixedAssetSales: { breakdown: assets.breakdown, notSubject: q4(assets.notSubject) },
   };
 }
 
@@ -2715,7 +2737,7 @@ export async function buildIvaWorkpaper(opts: IvaWorkpaperOptions): Promise<IvaW
     const method = await readCreditableProration(ctx, client);
     const reference = method === 'monthly' ? range : { desde: `${year - 1}-01-01`, hasta: `${year - 1}-12-31` };
     const referenceSales = method === 'monthly' ? charged : await chargedOfMonth(client, entityId, reference);
-    const acts = actsOf(referenceSales.breakdown, referenceSales.notSubject);
+    const acts = actsOf(referenceSales.breakdown, referenceSales.notSubject, referenceSales.fixedAssetSales);
     if (method === 'annual') {
       findings.push(...referenceFindings(referenceSales.findings, year - 1));
       if (acts.taxed.plus(acts.notTaxed).isZero()) {
@@ -2765,7 +2787,7 @@ export async function buildIvaWorkpaper(opts: IvaWorkpaperOptions): Promise<IvaW
           `mayor no distingue los gastos exclusivos de actos gravados (acreditables completos, art. 5 ` +
           `fr. V inc. a) ni de exentos (no acreditables, inc. b): el acreditable queda sobrestimado por ` +
           `un gasto sólo de actos exentos y subestimado por uno sólo de gravados. Tampoco quita los ` +
-          `valores que excluye el art. 5-C. Revísalo antes de declarar; la parte no acreditable sigue ` +
+          `valores que excluye el art. 5-C, salvo las ventas de activo fijo (fr. II). Revísalo antes de declarar; la parte no acreditable sigue ` +
           `en iva_acreditable.`,
       });
       // NOTE: two follow-ups proposed in PR #537 (open points 6 and 7), with no
