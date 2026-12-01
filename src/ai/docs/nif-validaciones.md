@@ -61,8 +61,8 @@ estimación o política que él debe confirmar.
 Dos provisiones NO están en esa lista, porque tienen motor. **Aguinaldo,
 vacaciones y prima vacacional** se devengan cada mes (`payroll accrue`, o
 `closing run`). La **PTU** del ejercicio tiene motor al cierre (`ptu close`):
-parte de tres cifras que captura el contador, deja un borrador y hoy se niega
-porque falta el porcentaje en `legal_parameters`. Qué hace cada motor, y qué
+parte de tres cifras que captura el contador y del 10 % de `legal_parameters`
+(`ptu.rate`, migración 353), y deja un borrador. Qué hace cada motor, y qué
 normas no tienen ninguno, está en la tabla «Lo que este sistema devenga, y lo
 que declara no devengar» de `nif-registro`: léela antes de decirle al usuario
 que el sistema calcula algo.
