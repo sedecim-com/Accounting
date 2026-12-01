@@ -10,7 +10,7 @@ import { registrarFacturaDeBorradorAprobado } from '../services/xml-ingestion/pr
 import { registerInvoiceFromApprovedDraft } from '../services/xml-ingestion/issued-invoice-approval.js';
 import { linkPayRunEntry, payRunOfDraft } from '../services/payroll/common/pay-run-entry-link.js';
 import { yearEndPeriodOfDraft } from '../services/accruals/income-tax-provision-link.js';
-import { assetOfDisposalDraft, closeDisposedAsset } from '../services/assets/asset-disposal-link.js';
+import { assetOfDisposalDraft, closeDisposedAsset, type DisposalSale } from '../services/assets/asset-disposal-link.js';
 import {
   sujetoAutenticado,
   decidirSujeto,
@@ -41,6 +41,8 @@ export interface DraftPayload {
   description: string;
   reference?: string;
   lines: DraftLine[];
+  /** A sale's proceeds and their account; written only by `asset dispose` (MNE-001-879 part 3). */
+  sale?: DisposalSale;
 }
 
 export interface DraftRow {
@@ -850,7 +852,8 @@ async function approveDraftInternal(
     if (disposedAssetId) {
       await closeDisposedAsset(client, {
         assetId: disposedAssetId, tenantId: ctx.tenantId, entityId: ctx.entityId, userId: reviewer.userId,
-        entryNumber: entry.entry_number, proposedDate: draft.payload.entry_date, approved: approvedPayload,
+        entryNumber: entry.entry_number, proposedDate: draft.payload.entry_date, sale: draft.payload.sale ?? null,
+        approved: approvedPayload,
       });
     }
 

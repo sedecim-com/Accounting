@@ -57,6 +57,7 @@ vi.mock('../../src/services/assets/asset-service.js', () => ({
 vi.mock('../../src/services/assets/asset-edit.js', () => ({ editAsset: vi.fn() }));
 vi.mock('../../src/services/assets/asset-retire.js', () => ({ retireAsset: vi.fn(), undoAssetRetirement: vi.fn() }));
 vi.mock('../../src/services/assets/asset-restore.js', () => ({ restoreDisposedAsset: vi.fn() }));
+vi.mock('../../src/services/assets/asset-dispose.js', () => ({ disposeAsset: vi.fn() }));
 vi.mock('node:readline/promises', () => ({
   createInterface: vi.fn(() => ({ question: vi.fn(async () => 'quizá'), close: vi.fn() })),
 }));
@@ -71,6 +72,7 @@ import * as store from '../../src/services/idempotency/idempotency-store.js';
 import { editAsset } from '../../src/services/assets/asset-edit.js';
 import { retireAsset, undoAssetRetirement } from '../../src/services/assets/asset-retire.js';
 import { restoreDisposedAsset } from '../../src/services/assets/asset-restore.js';
+import { disposeAsset } from '../../src/services/assets/asset-dispose.js';
 import { t } from '../../src/i18n/index.js';
 import { resetLanguage, setLanguage } from '../../src/i18n/index.js';
 import type { PlanDeDepreciacion } from '../../src/services/assets/depreciation-plan.js';
@@ -577,7 +579,7 @@ describe('MNE-001-879 part 2 · asset restore speaks by key', () => {
   const restored = (status: string, owed: string[]) =>
     ({
       asset_number: 'AF-2026-00007', asset_name: 'Camioneta', status, disposal_entry: 'JE-000052',
-      reversal_entry: 'JE-000061', reversal_id: 'je-61', date: '2026-07-10', owed,
+      reversal_entry: 'JE-000061', reversal_id: 'je-61', date: '2026-07-10', owed, proceeds: '0.00',
     }) as never;
 
   it('rehearses, asks, then undoes the disposal on the real path, and names the months the run owes, in both languages', async () => {
@@ -681,6 +683,119 @@ describe('MNE-001-879 part 2 · asset restore speaks by key', () => {
       'La póliza JE-000052 dio de baja el activo AF-2026-00007: reversarla o anularla sola devolvería el costo a los ' +
         'libros con el activo dado de baja y la corrida mensual saltándolo. Deshaz la baja con mnemosine asset restore ' +
         'AF-2026-00007 --reason "...": reversa esta póliza y le devuelve al activo su estado en un solo paso. No se escribió nada.'
+    );
+  });
+});
+
+describe('MNE-001-879 part 3 · asset dispose --proceeds speaks by key', () => {
+  const DISPOSE = ['asset', 'dispose', 'AF-2026-00007', '--entity', 'ent-1', '--date', '2026-07-20', '--reason', 'Sold to a dealer'];
+  const SALE = [...DISPOSE, '--proceeds', '400,000.00', '--proceeds-account', '1111'];
+  const draft = (proceeds: string, account: string | null, gainLoss: string) =>
+    ({
+      draft_id: 'dr-9', asset_number: 'AF-2026-00007', asset_name: 'Camioneta', date: '2026-07-20', through: '2026-06-30',
+      cost: '489000.00', accumulated: '61125.00', book_value: '427875.00', proceeds, proceeds_account: account,
+      gain_loss: gainLoss, unposted: [],
+    }) as never;
+
+  it('passes the sale to the service at the cent, and says the loss, in both languages', async () => {
+    vi.mocked(disposeAsset).mockResolvedValue(draft('400000.00', '1111', '-27875.00'));
+    const r = await cli(SALE);
+    expect(r.errs).toEqual([]);
+    expect(vi.mocked(disposeAsset).mock.calls.at(-1)).toEqual([
+      'ent-1', 'AF-2026-00007', '2026-07-20', 'Sold to a dealer', 'u-1',
+      { client: undefined, proceeds: '400000.0000', proceedsAccount: '1111' },
+    ]);
+    expect(r.err).toBe(
+      'The sale of AF-2026-00007 waits in mnemosine review (draft dr-9): it cancels 489000.00 of cost and 61125.00 of ' +
+        'accumulated depreciation, depreciated through 2026-06-30, charges the 400000.00 received to 1111, and books ' +
+        '27875.00 of loss. The VAT of the sale is not in it. Nothing is posted, and the asset keeps depreciating, until a ' +
+        'person approves it.\n'
+    );
+    setLanguage('es');
+    vi.mocked(disposeAsset).mockResolvedValue(draft('457875.00', '1111', '30000.00'));
+    expect((await cli(SALE)).err).toBe(
+      'La venta de AF-2026-00007 espera en mnemosine review (borrador dr-9): cancela 489000.00 de costo y 61125.00 de ' +
+        'depreciación acumulada, depreciado hasta el 2026-06-30, carga los 457875.00 recibidos a 1111, y lleva 30000.00 a ' +
+        'utilidad. El IVA de la venta no va en ella. No se contabiliza nada, y el activo se sigue depreciando, hasta que ' +
+        'una persona la apruebe.\n'
+    );
+  });
+
+  it('with no proceeds it is the disposal of part 1, and the service gets no sale', async () => {
+    vi.mocked(disposeAsset).mockResolvedValue(draft('0.00', null, '-427875.00'));
+    const r = await cli(DISPOSE);
+    expect(vi.mocked(disposeAsset).mock.calls.at(-1)?.[5]).toEqual({ client: undefined });
+    expect(r.err).toMatch(/^The disposal of AF-2026-00007 waits in mnemosine review \(draft dr-9\)/);
+  });
+
+  it('asks for both flags, and for an amount, before any connection', async () => {
+    const before = vi.mocked(disposeAsset).mock.calls.length;
+    expect(((await cli([...DISPOSE, '--proceeds', '400000'])).errs[0] as CliError).message).toContain('--proceeds-account <code>');
+    expect(((await cli([...DISPOSE, '--proceeds-account', '1111'])).errs[0] as CliError).message).toContain('--proceeds <amount>');
+    expect(((await cli([...DISPOSE, '--proceeds', 'cuatro', '--proceeds-account', '1111'])).errs[0] as CliError).message).toContain('--proceeds');
+    expect(vi.mocked(disposeAsset).mock.calls.length).toBe(before);
+  });
+
+  it('asset restore says a sale was taken back whole', async () => {
+    vi.mocked(restoreDisposedAsset).mockResolvedValue({
+      asset_number: 'AF-2026-00007', asset_name: 'Camioneta', status: 'active', disposal_entry: 'JE-000052',
+      reversal_entry: 'JE-000061', reversal_id: 'je-61', date: '2026-07-10', owed: [], proceeds: '180000.00',
+    } as never);
+    const r = await cli(['asset', 'restore', 'AF-2026-00007', '--entity', 'ent-1', '--reason', 'Backed out', '--yes']);
+    expect(r.err).toContain('  It was a sale: the reversal also takes back the 180000.00 charged for it and its gain or loss.\n');
+    expect(t('assets.asset.restore.sale', { proceeds: '180000.00' }, 'es')).toBe(
+      'Fue una venta: la reversa también deshace los 180000.00 cargados por ella y su utilidad o pérdida.'
+    );
+  });
+
+  it('the refusals read as written, in both languages', () => {
+    const p = { asset: 'AF-2026-00007', account: '1120' };
+    expect(t('error.VALIDATION_ERROR.asset.dispose_proceeds_account_receivables', p, 'en')).toBe(
+      'The proceeds of AF-2026-00007 cannot be charged to 1120: it is the receivables control account, whose balance ' +
+        'must match the open invoices, and a line there with no invoice would stop the close. Charge them to the bank ' +
+        'they were paid into, or to another receivable. Nothing was written.'
+    );
+    expect(t('error.VALIDATION_ERROR.asset.dispose_proceeds_account_receivables', p, 'es')).toBe(
+      'El importe de la venta de AF-2026-00007 no se puede cargar a 1120: es la cuenta de control de clientes, cuyo ' +
+        'saldo debe casar con las facturas abiertas, y un renglón ahí sin factura detendría el cierre. Cárgalo al banco ' +
+        'donde se cobró, o a otra cuenta por cobrar. No se escribió nada.'
+    );
+    const invalid = { asset: 'AF-2026-00007', account: '1230' };
+    expect(t('error.VALIDATION_ERROR.asset.dispose_proceeds_account_invalid', invalid, 'en')).toBe(
+      'The proceeds of AF-2026-00007 cannot be charged to 1230: it must be an active detail asset account of this ' +
+        "entity that takes manual entries, a bank or a receivable, and not the asset's own account. Nothing was written."
+    );
+    expect(t('error.VALIDATION_ERROR.asset.dispose_proceeds_account_invalid', invalid, 'es')).toBe(
+      'El importe de la venta de AF-2026-00007 no se puede cargar a 1230: debe ser una cuenta de activo de detalle, ' +
+        'activa, de esta entidad y que acepte pólizas manuales, un banco o una cuenta por cobrar, y no la cuenta del ' +
+        'propio activo. No se escribió nada.'
+    );
+    const amount = { asset: 'AF-2026-00007', proceeds: '100000.005' };
+    expect(t('error.VALIDATION_ERROR.asset.dispose_proceeds_invalid', amount, 'en')).toBe(
+      'The proceeds of AF-2026-00007 must be more than zero and at the cent; got 100000.005. Nothing was written.'
+    );
+    expect(t('error.VALIDATION_ERROR.asset.dispose_proceeds_invalid', amount, 'es')).toBe(
+      'El importe de la venta de AF-2026-00007 debe ser mayor que cero y al centavo; se recibió 100000.005. No se escribió nada.'
+    );
+    const role = { asset: 'AF-2026-00007', role: 'utilidad_venta_activo' };
+    expect(t('error.VALIDATION_ERROR.asset.dispose_no_gain_account', role, 'en')).toBe(
+      'No account is mapped to the role utilidad_venta_activo, where the gain on the sale of AF-2026-00007 would go. ' +
+        'Seed it with mnemosine account role seed. Nothing was written.'
+    );
+    expect(t('error.VALIDATION_ERROR.asset.dispose_no_gain_account', role, 'es')).toBe(
+      'Ninguna cuenta tiene el rol utilidad_venta_activo, a donde iría la utilidad en la venta de AF-2026-00007. ' +
+        'Siémbralo con mnemosine account role seed. No se escribió nada.'
+    );
+    const changed = { asset: 'AF-2026-00007', proceeds: '400000.00', account: '1111' };
+    expect(t('error.VALIDATION_ERROR.asset.dispose_proceeds_changed', changed, 'en')).toBe(
+      'The approved lines of the sale of AF-2026-00007 do not charge its proceeds, 400000.00, to 1111: a correction ' +
+        'may move the gain or the loss, not what was received. Approve it as proposed, or reject it and run asset ' +
+        'dispose again. Nothing was posted.'
+    );
+    expect(t('error.VALIDATION_ERROR.asset.dispose_proceeds_changed', changed, 'es')).toBe(
+      'Los renglones aprobados de la venta de AF-2026-00007 no cargan su importe, 400000.00, a 1111: una corrección ' +
+        'puede mover la utilidad o la pérdida, no lo recibido. Apruébala como se propuso, o recházala y vuelve a correr ' +
+        'asset dispose. No se contabilizó nada.'
     );
   });
 });

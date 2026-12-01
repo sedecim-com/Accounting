@@ -158,6 +158,8 @@ interface EditOpts extends CommonOpts {
 interface DisposeOpts extends CommonOpts {
   date: string;
   reason: string;
+  proceeds?: string;
+  proceedsAccount?: string;
   dryRun?: boolean;
 }
 
@@ -613,16 +615,19 @@ export function registerAssetCommand(program: Command, deps: AssetCommandDeps): 
     })
   );
 
-  // ---- asset dispose (MNE-001-879, part 1) -------------------------------
-  // Leaves a draft in `mnemosine review` that takes the asset off the books
-  // with no proceeds; the approval leaves it `disposed`. Posts nothing.
-  // Human-only, as the rest of the register.
+  // ---- asset dispose (MNE-001-879, parts 1 and 3) ------------------------
+  // Leaves a draft in `mnemosine review` that takes the asset off the books,
+  // with no proceeds or sold (`--proceeds` with `--proceeds-account`); the
+  // approval leaves it `disposed`. Posts nothing. Human-only, as the rest of
+  // the register.
   const dispose = describeCommand(asset.command('dispose').alias('dar-de-baja'), 'help.asset.dispose.description');
   argumentByKey(dispose, '<asset>', 'help.asset.edit.argument.asset');
   withContext(dispose);
   withOutput(dispose);
   optionByKey(dispose, '--date <date>', 'help.asset.dispose.option.date', { mandatory: true });
   optionByKey(dispose, '--reason <text>', 'cli.flag.reason', { mandatory: true });
+  optionByKey(dispose, '--proceeds <amount>', 'help.asset.dispose.option.proceeds');
+  optionByKey(dispose, '--proceeds-account <code>', 'help.asset.dispose.option.proceeds_account');
   optionByKey(dispose, '--dry-run', 'cli.flag.dry_run');
   declareRisk(dispose, {
     risk: 'escritura',
@@ -637,15 +642,29 @@ export function registerAssetCommand(program: Command, deps: AssetCommandDeps): 
         throw usageError({ key: 'cli.error.missing_mandatory_option', params: { flags: '--reason <text>' } });
       }
       const date = exigirFecha('--date', opts.date);
+      if ((opts.proceeds === undefined) !== (opts.proceedsAccount === undefined)) {
+        const flags = opts.proceeds === undefined ? '--proceeds <amount>' : '--proceeds-account <code>';
+        throw usageError({ key: 'cli.error.missing_mandatory_option', params: { flags } });
+      }
+      const sale = opts.proceeds === undefined
+        ? {}
+        : { proceeds: exigirImporte('--proceeds', opts.proceeds), proceedsAccount: opts.proceedsAccount };
       const ctx = await entityForWrite(opts);
       const reviewer = await resolveReviewer(ctx.tenantId, opts.user);
-      const act = (client?: PoolClient) => disposeAsset(ctx.entityId, reference, date, opts.reason, reviewer.userId, { client });
+      const act = (client?: PoolClient) => disposeAsset(ctx.entityId, reference, date, opts.reason, reviewer.userId, { client, ...sale });
       const r = dryRun ? await rehearse(act) : await act();
 
-      const { unposted, ...shown } = r;
-      render([{ ...shown, unposted: unposted.join(', ') }], { ...opts });
+      const { unposted, proceeds_account: account, ...shown } = r;
+      render([{ ...shown, proceeds_account: account ?? '', unposted: unposted.join(', ') }], { ...opts });
       const err = process.stderr;
-      err.write(`${t('assets.asset.dispose.done', { ...shown, asset: r.asset_number, draft: r.draft_id })}\n`);
+      const said = { ...shown, asset: r.asset_number, draft: r.draft_id };
+      const result = new Decimal(r.gain_loss);
+      err.write(`${account === null
+        ? t('assets.asset.dispose.done', said)
+        : t('assets.asset.dispose.sold', {
+          ...said, account, result: result.abs().toFixed(2),
+          kind: result.greaterThan(0) ? 'gain' : result.lessThan(0) ? 'loss' : 'even',
+        })}\n`);
       if (unposted.length > 0) {
         err.write(deps.palette.yellow(`  ⚠ ${t('assets.asset.dispose.unposted', { count: unposted.length, months: unposted.join(', ') })}\n`));
       }
@@ -702,6 +721,7 @@ export function registerAssetCommand(program: Command, deps: AssetCommandDeps): 
       if (r.owed.length > 0) {
         err.write(deps.palette.yellow(`  ⚠ ${t('assets.asset.restore.owed', { count: r.owed.length, months: r.owed.join(', ') })}\n`));
       }
+      if (new Decimal(r.proceeds).greaterThan(0)) err.write(`  ${t('assets.asset.restore.sale', { proceeds: r.proceeds })}\n`);
       if (dryRun) err.write(deps.palette.dim(`${t('dry_run_rolled_back')}\n`));
       if (opts.idempotencyKey) err.write(deps.palette.dim(`  ${t('assets.asset.restore.key_unneeded')}\n`));
       return ExitCode.OK;

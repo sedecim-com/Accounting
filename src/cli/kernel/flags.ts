@@ -314,6 +314,10 @@ export const FLAG_DICTIONARY: Record<string, string | null> = {
   // the way back for one this command retired.
   '--effective': null,
   '--undo': null,
+  // MNE-001-879 part 3 · `asset dispose`: what a sale received, without VAT,
+  // and the account it is charged to; the two go together.
+  '--proceeds': null,
+  '--proceeds-account': null,
 
   // ── F06c · la familia `batch` ─────────────────────────────────────────
   //

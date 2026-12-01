@@ -193,9 +193,8 @@ describe('reverseJournalEntry · NIF B-1', () => {
       { cuando: /SELECT \* FROM journal_entries WHERE id = \$1 FOR UPDATE/, responde: { rows: [original] } },
       { cuando: /SELECT \* FROM journal_entry_lines WHERE journal_entry_id/, responde: { rows: lineas } },
       // R4: si el original trae líneas FX, el espejo pasa por la
-      // verificación de origen y necesita la moneda funcional.
-      { cuando: /SELECT functional_currency FROM legal_entities/, responde: { rows: [{ functional_currency: 'MXN' }] } },
-      { cuando: /FROM fiscal_periods/, responde: { rows: [{ id: ID.periodo }] } },
+      // verificación de origen y necesita la moneda funcional, que llega con el periodo.
+      { cuando: /FROM fiscal_periods/, responde: { rows: [{ id: ID.periodo, functional_currency: 'MXN' }] } },
       { cuando: /INSERT INTO entity_sequences/, responde: { rows: [{ value: '8' }] } },
       { cuando: /INSERT INTO journal_entries/, responde: {} },
       { cuando: /INSERT INTO journal_entry_lines/, responde: {} },
@@ -427,7 +426,7 @@ describe('voidJournalEntry · el estado void es solo para borradores', () => {
       AUDITORIA,
       { cuando: /FOR UPDATE/, responde: { rows: [posted] } },
       { cuando: /SELECT \* FROM journal_entry_lines WHERE journal_entry_id/, responde: { rows: LINEAS_BD } },
-      { cuando: /FROM fiscal_periods/, responde: { rows: [{ id: ID.periodo }] } },
+      { cuando: /FROM fiscal_periods/, responde: { rows: [{ id: ID.periodo, functional_currency: 'MXN' }] } },
       { cuando: /INSERT INTO entity_sequences/, responde: { rows: [{ value: '9' }] } },
       { cuando: /INSERT INTO journal_entries/, responde: {} },
       { cuando: /INSERT INTO journal_entry_lines/, responde: {} },
@@ -456,7 +455,7 @@ describe('voidJournalEntry · el estado void es solo para borradores', () => {
       AUDITORIA,
       { cuando: /FOR UPDATE/, responde: { rows: [note] } },
       { cuando: /SELECT \* FROM journal_entry_lines WHERE journal_entry_id/, responde: { rows: LINEAS_BD } },
-      { cuando: /FROM fiscal_periods/, responde: { rows: [{ id: ID.periodo }] } },
+      { cuando: /FROM fiscal_periods/, responde: { rows: [{ id: ID.periodo, functional_currency: 'MXN' }] } },
       { cuando: /INSERT INTO entity_sequences/, responde: { rows: [{ value: '11' }] } },
       { cuando: /INSERT INTO journal_entries/, responde: {} },
       { cuando: /INSERT INTO journal_entry_lines/, responde: {} },
@@ -494,7 +493,7 @@ describe('voidJournalEntry · el estado void es solo para borradores', () => {
       AUDITORIA,
       { cuando: /FOR UPDATE/, responde: { rows: [posted] } },
       { cuando: /SELECT \* FROM journal_entry_lines WHERE journal_entry_id/, responde: { rows: LINEAS_BD } },
-      { cuando: /FROM fiscal_periods/, responde: { rows: [{ id: ID.periodo }] } },
+      { cuando: /FROM fiscal_periods/, responde: { rows: [{ id: ID.periodo, functional_currency: 'MXN' }] } },
       { cuando: /INSERT INTO entity_sequences/, responde: { rows: [{ value: '10' }] } },
       { cuando: /INSERT INTO journal_entries/, responde: {} },
       { cuando: /INSERT INTO journal_entry_lines/, responde: {} },

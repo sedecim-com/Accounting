@@ -220,7 +220,18 @@ export async function planearAsiento(opts: OpcionesPlan): Promise<PlanDeAsiento>
     (s, l) => s.plus(l.debit ?? 0).minus(l.credit ?? 0),
     new Decimal(0)
   );
-  const sumaRenglones = opts.renglones.reduce((s, r) => s.plus(r.importe), new Decimal(0));
+  // MNE-001-908: a line that carries a share of the concepts (the deductible share of a meal) opens
+  // each concept at that share. The cut is cumulative, at the cent, so the parts add up to the share
+  // of the concepts' sum, which is the line's own amount when the concepts add up to the CFDI.
+  const share = lineasGasto.length === 1 ? lineasGasto[0].shareOfConcepts : undefined;
+  let running = new Decimal(0);
+  const lineAmounts = opts.renglones.map((r) => {
+    if (!share) return new Decimal(r.importe);
+    const before = running.times(share).toDecimalPlaces(2);
+    running = running.plus(r.importe);
+    return running.times(share).toDecimalPlaces(2).minus(before);
+  });
+  const sumaRenglones = lineAmounts.reduce((s, i) => s.plus(i), new Decimal(0));
 
   // The caller resolves an eligible suggestion into `account_id` before it asks (MNE-001-552): the
   // plan reads no accounts' eligibility, so a suggestion alone opens nothing here.
@@ -311,10 +322,10 @@ export async function planearAsiento(opts: OpcionesPlan): Promise<PlanDeAsiento>
       if (propuesta.accountCode && opts.renglones.some((r) => cuentaDe(r) !== roleAccount)) {
         openedOffRoleAccount[propuesta.role] = propuesta.accountCode;
       }
-      for (const r of opts.renglones) {
+      for (const [i, r] of opts.renglones.entries()) {
         lineas.push({
           account_id: cuentaDe(r) as string,
-          debit_amount: new Decimal(r.importe).toFixed(4),
+          debit_amount: lineAmounts[i].toFixed(4),
           credit_amount: null,
           description: r.descripcion,
           ...(r.cost_center_id ? { cost_center_id: r.cost_center_id } : {}),
