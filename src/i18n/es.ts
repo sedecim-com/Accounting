@@ -5384,6 +5384,16 @@ export const ES: Record<keyof typeof EN, string> = {
   'error.CFDI_REQUIERE_DECISION.received_substituted_by':
     'El CFDI recibido {uuid} fue sustituido (TipoRelacion 04) por el CFDI {substitute}, del mismo proveedor: la compra es la del CFDI que lo sustituye, y contabilizar también éste la registraría dos veces. No se contabilizó ni se escribió nada: espera en la bandeja. Un CFDI sustituido queda cancelado ante el SAT; recházalo con `mnemosine bill inbox run {id} --action reject --reason <texto>`. Si el que no debe quedarse es el que lo sustituye, recházalo a él y corre este CFDI de nuevo.',
   // ---- end of MNE-001-1027 ----
+  // ---- MNE-001-1032 · a substituted CFDI is held along a chain A ← B ← C (TipoRelacion 04) and on the issued side; see en.ts ----
+  'error.CFDI_REQUIERE_DECISION.received_substitutes_live_bill_through':
+    'El CFDI recibido {uuid} sustituye (TipoRelacion 04), a través del CFDI {through}, al CFDI {substituted}, que es el gasto {bill}, todavía vigente en los libros: cada uno sustituye al anterior, así que contabilizar este CFDI registraría dos veces la misma compra. No se contabilizó ni se escribió nada: espera en la bandeja. Anula ese gasto con `mnemosine bill void {bill} --reason <texto>` y corre este CFDI de nuevo; si el gasto debe quedarse, rechaza este CFDI con `mnemosine bill inbox run <id> --action reject --reason <texto>`.',
+  'error.CFDI_REQUIERE_DECISION.received_substituted_through':
+    'El CFDI recibido {uuid} fue sustituido (TipoRelacion 04) por el CFDI {through}, que una persona rechazó, y ése por el CFDI {substitute}, del mismo proveedor: la compra es la del último, y contabilizar también éste la registraría dos veces. No se contabilizó ni se escribió nada: espera en la bandeja. Recházalo con `mnemosine bill inbox run {id} --action reject --reason <texto>`; si el CFDI {substitute} tampoco debe quedarse, recházalo y corre este CFDI de nuevo.',
+  'error.ISSUED_CFDI_SUBSTITUTES_INVOICE.through':
+    'El CFDI {uuid} sustituye (TipoRelacion 04), a través del CFDI {through}, al CFDI {substituted}, que sigue siendo la factura de cliente {invoice} ({status}): anula primero esa factura. No se posteó nada.',
+  'error.CFDI_REQUIERE_DECISION.issued_substituted_by':
+    'El CFDI {uuid} fue sustituido (TipoRelacion 04) por el CFDI {substitute}{through, select, none {} other {, a través del CFDI {through}, que una persona rechazó}}, emitido también por esta entidad: la venta es la del CFDI que lo sustituye, y contabilizar éste la registraría dos veces. No se contabilizó nada. Un CFDI sustituido queda cancelado ante el SAT; recházalo con `mnemosine bill inbox run {id} --action reject --reason <texto>`. Si el que no debe quedarse es el que lo sustituye, recházalo a él y vuelve a contabilizar este CFDI.',
+  // ---- end of MNE-001-1032 ----
 
   // ==== I8.9 · CLI leaves by key, family ledger (issue #271) ====
   // MNE-001-229: batch.

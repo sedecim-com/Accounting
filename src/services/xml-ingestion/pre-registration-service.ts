@@ -34,6 +34,7 @@ import { TIPO_RELACION, exchangeRateMissing, extractPagosCompletos, hasRelation,
 import type { ReceivedRelation } from './cfdi-classifier.js';
 import { ligarPagoREP, type ResultadoREP } from './rep-linkage.js';
 import { postReceivedCreditNote } from './received-credit-note-posting.js';
+import { standingSubstitute, substitutedChain, substitutionLinks } from './substitution-chain.js';
 import { SATValidationService } from './sat-validation.js';
 import { noteBillCfdiAlreadyCancelled } from '../ap/bill-cfdi-cancellation.js';
 
@@ -2005,13 +2006,17 @@ async function receivedFxOf(client: pg.PoolClient, preReg: Record<string, unknow
  *     names this CFDI, and whose pre-registration nobody rejected: this one is
  *     cancelled at the SAT and its substitute is the purchase, posted or not.
  *     It names the substitute; a person rejects one of the two;
+ *   · MNE-001-1032: both reads follow the chain of the issuer's nodes 04. In
+ *     A ← B ← C, C is held on A's live bill through B, and A on C through a
+ *     rejected B: a rejected link does not release what the next one
+ *     substitutes (substitution-chain.ts);
  *   · TipoRelacion 07: the invoice applies an advance already paid, which has
  *     no door yet (MNE-001-898), so it waits.
  * Both callers hold a pre-registration of type `bill`, which only a received
  * type I becomes (`tipoDocumentoDe`), so the type is not asked again. The XML
- * is read only when it carries a CfdiRelacionados node, the bills only under a
- * node 04, by the index on (entity_id, lower(cfdi_uuid)), and the substitutes
- * among the issuer's own CFDIs of the entity whose relations name this UUID.
+ * is read only when it carries a CfdiRelacionados node; the issuer's CFDIs of
+ * the entity that carry a node 04 once, for both walks; the bills only when
+ * the chain names one, by the index on (entity_id, lower(cfdi_uuid)).
  */
 async function receivedRelationRefusal(
   db: Queryable,
@@ -2028,36 +2033,33 @@ async function receivedRelationRefusal(
   const refused = (relation: ReceivedRelation, key: ErrorMessageKey['key'], params: Record<string, string>) =>
     ({ relation, error: new AccountingError('CFDI_REQUIERE_DECISION', { key, params: { uuid, ...params } }) });
 
-  const named = relatedUuids(related, TIPO_RELACION.SUSTITUCION);
-  const live = named.length === 0 ? [] : (await db.query<{ bill_number: string; status: string; cfdi_uuid: string }>(
+  // MNE-001-1032: one read of the issuer's nodes 04 serves both walks, back to a live bill and forward to a substitute.
+  const links = await substitutionLinks(db, String(preReg.entity_id), issuer, String(preReg.xml_document_id));
+  const chain = substitutedChain(uuid, relatedUuids(related, TIPO_RELACION.SUSTITUCION), links);
+  const live = chain.length === 0 ? [] : (await db.query<{ bill_number: string; status: string; cfdi_uuid: string }>(
     `SELECT bill_number, status, cfdi_uuid FROM bills
       WHERE entity_id = $1 AND cfdi_uuid IS NOT NULL AND lower(cfdi_uuid) = ANY($2::text[])
         AND status NOT IN ('void', 'cancelled')
-      ORDER BY created_at, bill_number COLLATE "C" LIMIT 1`,
-    [preReg.entity_id, named.map((u) => u.toLowerCase())]
+      ORDER BY array_position($2::text[], lower(cfdi_uuid)), created_at, bill_number COLLATE "C" LIMIT 1`,
+    [preReg.entity_id, chain.map((hop) => hop.uuid)]
   )).rows;
   if (live.length > 0) {
-    const substitutedBill = { uuid: live[0].cfdi_uuid, billNumber: live[0].bill_number, status: live[0].status };
-    return refused({ substitutedBill }, 'error.CFDI_REQUIERE_DECISION.received_substitutes_live_bill',
-      { substituted: substitutedBill.uuid, bill: substitutedBill.billNumber });
+    const through = chain.find((hop) => hop.uuid === live[0].cfdi_uuid.toLowerCase())?.through ?? [];
+    const substitutedBill = { uuid: live[0].cfdi_uuid, billNumber: live[0].bill_number, status: live[0].status, through };
+    const params = { substituted: substitutedBill.uuid, bill: substitutedBill.billNumber };
+    return through.length === 0
+      ? refused({ substitutedBill }, 'error.CFDI_REQUIERE_DECISION.received_substitutes_live_bill', params)
+      : refused({ substitutedBill }, 'error.CFDI_REQUIERE_DECISION.received_substitutes_live_bill_through',
+        { ...params, through: through.join(', ') });
   }
 
-  // MNE-001-1027: the ILIKE only narrows the issuer's documents; the parsed node 04 decides.
-  const candidates = await db.query<{ cfdi_uuid: string; xml_content: string }>(
-    `SELECT x.cfdi_uuid, x.xml_content FROM xml_documents x
-      WHERE x.entity_id = $1 AND x.emisor_rfc = $2 AND x.id <> $3 AND x.document_type = 'cfdi_ingreso'
-        AND x.xml_content ILIKE '%CfdiRelacionados%' || $4 || '%'
-        AND NOT EXISTS (SELECT 1 FROM pre_registrations p
-                         WHERE p.xml_document_id = x.id AND p.entity_id = x.entity_id AND p.status = 'rejected')
-      ORDER BY x.imported_at, x.cfdi_uuid COLLATE "C"`,
-    [preReg.entity_id, issuer, preReg.xml_document_id, uuid]
-  );
-  const substitute = candidates.rows.find((c) =>
-    relatedUuids({ relations: new CFDIParser().parse(c.xml_content).cfdiRelacionados }, TIPO_RELACION.SUSTITUCION)
-      .some((u) => u.toLowerCase() === uuid.toLowerCase()));
+  const substitute = standingSubstitute(uuid, links);
   if (substitute) {
-    return refused({ substitutedBy: substitute.cfdi_uuid }, 'error.CFDI_REQUIERE_DECISION.received_substituted_by',
-      { substitute: substitute.cfdi_uuid, id: String(preReg.id) });
+    const params = { substitute: substitute.uuid, id: String(preReg.id) };
+    return substitute.through.length === 0
+      ? refused({ substitutedBy: substitute.uuid }, 'error.CFDI_REQUIERE_DECISION.received_substituted_by', params)
+      : refused({ substitutedBy: substitute.uuid }, 'error.CFDI_REQUIERE_DECISION.received_substituted_through',
+        { ...params, through: substitute.through.join(', ') });
   }
 
   if (hasRelation(related, TIPO_RELACION.APLICACION_ANTICIPO)) {

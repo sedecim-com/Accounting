@@ -11,6 +11,7 @@ import { identityRfc } from '../ar/opening-invoices.js';
 import { CFDIParser, type CFDIParsed } from './cfdi-parser.js';
 import { TIPO_RELACION, extractImpuestosLocales, hasRelation, relatedUuids } from './cfdi-facts.js';
 import { money, sumTax } from './cfdi-amounts.js';
+import { standingSubstitute, substitutedChain, substitutionLinks } from './substitution-chain.js';
 import type { ApprovedLine } from './pre-registration-service.js';
 
 /** What approveDraftInternal needs back: the document the entry posts as, and how to close it. */
@@ -148,7 +149,10 @@ const WORDING: Record<IssuedInvoiceDoor, {
  *     CfdiRelacionados node of the stored XML (CFDI 4.0 admits several,
  *     cfdv40.xsd:39): one that applies an advance (TipoRelacion 07) is refused,
  *     and so is a substitute (04) of a CFDI that is still a live invoice of
- *     the entity (MNE-001-895);
+ *     the entity (MNE-001-895), directly or through the entity's other nodes
+ *     04 (A ← B ← C); and an original that another CFDI of the entity
+ *     substitutes, unless a person rejected every one that does, which waits
+ *     naming it (MNE-001-1032, substitution-chain.ts);
  *   - the CFDI is in the currency the entity keeps its books in: one in
  *     another is refused naming its currency, its TipoCambio (or that it
  *     states none) and the books', until a sale is posted converted
@@ -195,7 +199,7 @@ export async function registerIssuedInvoice(
   const locked = await client.query<Record<string, unknown>>(
     `SELECT p.*, x.cfdi_uuid AS x_cfdi_uuid, x.subtotal AS x_subtotal, COALESCE(x.descuento, 0) AS x_descuento,
             x.total AS x_total, x.metodo_pago AS x_metodo_pago, x.receptor_rfc AS x_receptor_rfc,
-            x.receptor_nombre AS x_receptor_nombre, x.xml_content AS x_xml_content,
+            x.receptor_nombre AS x_receptor_nombre, x.xml_content AS x_xml_content, x.emisor_rfc AS x_emisor_rfc,
             le.incorporation_country AS x_entity_country, le.accounting_standard AS x_entity_standard,
             le.functional_currency AS x_functional_currency
        FROM pre_registrations p
@@ -222,18 +226,29 @@ export async function registerIssuedInvoice(
   if (hasRelation(related, TIPO_RELACION.APLICACION_ANTICIPO)) {
     throw new ValidationError({ key: 'error.ISSUED_CFDI_NOT_SUPPORTED', params: { uuid, reason: 'applies_advance', detail: '' } });
   }
-  // A substitute (TipoRelacion 04) of a CFDI that is still a live invoice would book the sale twice.
-  const substituted = relatedUuids(related, TIPO_RELACION.SUSTITUCION).map((u) => u.toLowerCase());
-  const replaced = substituted.length === 0 ? [] : (await client.query<{ invoice_number: string; status: string }>(
-    `SELECT invoice_number, status FROM invoices
+  // A substitute (TipoRelacion 04) of a CFDI that is still a live invoice would book the sale twice. MNE-001-1032:
+  // so would one that names it through others of the entity's (A ← B ← C), and the original, unposted, after its
+  // substitute. One read of the entity's nodes 04 serves both walks.
+  const links = await substitutionLinks(client, entityId, String(preReg.x_emisor_rfc), String(preReg.xml_document_id));
+  const chain = substitutedChain(uuid, relatedUuids(related, TIPO_RELACION.SUSTITUCION), links);
+  const replaced = chain.length === 0 ? [] : (await client.query<{ invoice_number: string; status: string; cfdi_uuid: string }>(
+    `SELECT invoice_number, status, cfdi_uuid FROM invoices
       WHERE entity_id = $1 AND lower(cfdi_uuid) = ANY($2::text[]) AND status NOT IN ('void', 'cancelled')
-      ORDER BY created_at LIMIT 1`,
-    [entityId, substituted]
+      ORDER BY array_position($2::text[], lower(cfdi_uuid)), created_at LIMIT 1`,
+    [entityId, chain.map((hop) => hop.uuid)]
   )).rows;
   if (replaced.length > 0) {
-    throw new AccountingError('ISSUED_CFDI_SUBSTITUTES_INVOICE', {
-      key: 'error.ISSUED_CFDI_SUBSTITUTES_INVOICE',
-      params: { uuid, invoice: replaced[0].invoice_number, status: replaced[0].status },
+    const through = chain.find((hop) => hop.uuid === replaced[0].cfdi_uuid.toLowerCase())?.through ?? [];
+    const params = { uuid, invoice: replaced[0].invoice_number, status: replaced[0].status };
+    throw new AccountingError('ISSUED_CFDI_SUBSTITUTES_INVOICE', through.length === 0
+      ? { key: 'error.ISSUED_CFDI_SUBSTITUTES_INVOICE', params }
+      : { key: 'error.ISSUED_CFDI_SUBSTITUTES_INVOICE.through', params: { ...params, substituted: replaced[0].cfdi_uuid, through: through.join(', ') } });
+  }
+  const substitute = standingSubstitute(uuid, links);
+  if (substitute) {
+    throw new AccountingError('CFDI_REQUIERE_DECISION', {
+      key: 'error.CFDI_REQUIERE_DECISION.issued_substituted_by',
+      params: { uuid, substitute: substitute.uuid, through: substitute.through.join(', ') || 'none', id: preRegistrationId },
     });
   }
   // MNE-001-1016 · A sale in a currency other than the books' would post its figures as they stand (USD 1,160.00
