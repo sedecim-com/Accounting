@@ -1,6 +1,6 @@
 import type pg from 'pg';
 import Decimal from 'decimal.js';
-import { ConflictError, NotFoundError } from '../../utils/errors.js';
+import { ConflictError, NotFoundError, ValidationError } from '../../utils/errors.js';
 import { registrarAuditoria } from '../audit/audit-log.js';
 import { atMinorUnit } from '../fx/conversion.js';
 import { LIVE_ROW } from './depreciation.js';
@@ -48,6 +48,16 @@ export function disposalFigures(
   return { ...atCent, bookValue: atCent.cost.minus(atCent.accumulated) };
 }
 
+/**
+ * MNE-001-879 part 3 · What a sale received and the account it was charged
+ * to, written by `asset dispose` into the STORED payload of its draft. The
+ * approval reads it from there, never from a correction.
+ */
+export interface DisposalSale {
+  proceeds: string;
+  account_code: string;
+}
+
 interface ApprovedDisposal {
   assetId: string;
   tenantId: string;
@@ -56,17 +66,22 @@ interface ApprovedDisposal {
   entryNumber: string;
   /** The day of the disposal: the entry date of the draft as it was proposed. */
   proposedDate: string;
+  /** The sale the draft was proposed with, from its stored payload; null with no proceeds. */
+  sale: DisposalSale | null;
   /** What is about to post. */
   approved: { entry_date: string; lines: Array<{ account_code: string; debit?: number | null; credit?: number | null }> };
 }
 
 /**
- * Leaves the asset `disposed` with its date, proceeds, method and loss.
+ * Leaves the asset `disposed` with its date, proceeds, method and its gain
+ * or loss: what was received less the book value, at the cent.
  *
  * The draft is checked against the asset as it is NOW, under its lock: the
  * cost leaves its account whole, and the accumulated depreciation cancelled
  * is the sum of the live rows. A month posted after the draft was proposed
  * makes it stale, and the approval rolls back: reject it and dispose again.
+ * A correction may move the gain or the loss, not the proceeds: what was
+ * received, on the account it was charged to, is a fact of the sale.
  */
 export async function closeDisposedAsset(client: pg.PoolClient, d: ApprovedDisposal): Promise<void> {
   const locked = await client.query<{
@@ -101,13 +116,26 @@ export async function closeDisposedAsset(client: pg.PoolClient, d: ApprovedDispo
     });
   }
 
-  const loss = bookValue.negated().toFixed(4);
+  const proceeds = atMinorUnit(d.sale?.proceeds ?? 0);
+  if (d.sale) {
+    const charged = sum(d.sale.account_code, 'debit').minus(sum(d.sale.account_code, 'credit'));
+    if (!charged.equals(proceeds)) {
+      throw new ValidationError({
+        key: 'error.VALIDATION_ERROR.asset.dispose_proceeds_changed',
+        params: { asset: asset.asset_number, proceeds: proceeds.toFixed(2), account: d.sale.account_code },
+      }, 'lines');
+    }
+  }
+
+  const amount = proceeds.toFixed(4);
+  const method = d.sale ? 'sale' : 'no_proceeds';
+  const gainLoss = proceeds.minus(bookValue).toFixed(4);
   const updated = await client.query(
     `UPDATE fixed_assets
-        SET status = 'disposed', disposal_date = $4::date, disposal_amount = 0,
-            disposal_method = 'no_proceeds', gain_loss_amount = $5, updated_at = NOW()
+        SET status = 'disposed', disposal_date = $4::date, disposal_amount = $5,
+            disposal_method = $6, gain_loss_amount = $7, updated_at = NOW()
       WHERE id = $1 AND entity_id = $2 AND status = $3`,
-    [d.assetId, d.entityId, asset.status, d.proposedDate, loss]
+    [d.assetId, d.entityId, asset.status, d.proposedDate, amount, method, gainLoss]
   );
   if (updated.rowCount !== 1) throw new NotFoundError('Asset', asset.asset_number);
   await registrarAuditoria(client, {
@@ -118,7 +146,9 @@ export async function closeDisposedAsset(client: pg.PoolClient, d: ApprovedDispo
     entityType: 'fixed_assets',
     entityId: d.assetId,
     oldValues: { status: asset.status },
-    newValues: { status: 'disposed', disposal_date: d.proposedDate, disposal_amount: '0.0000', gain_loss_amount: loss },
+    newValues: {
+      status: 'disposed', disposal_date: d.proposedDate, disposal_amount: amount, disposal_method: method, gain_loss_amount: gainLoss,
+    },
     reason: `asset dispose: entry ${d.entryNumber}`,
   });
 }
