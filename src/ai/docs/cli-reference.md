@@ -110,7 +110,7 @@ Commands:
   isn                                    Mexican state payroll tax: capture the state rates with their grounds, and see what a pay run owes
   tax-deposit|entero                     Employer tax liabilities: what is owed, to whom, and by when
   garnishment|embargo                    Court-ordered wage withholding: file an order, see the cascade, stop it
-  employee|empleado                      The payroll roll: register an employee, see one record, list the roll
+  employee|empleado                      The payroll roll: register an employee, see one record, list the roll, correct a postal code
   payslip|recibo                         Paychecks of a pay run: list them, show one with its lines
   imss                                   IMSS obligations of the employer: the monthly quota reconciliation sheet
   cashflow|flujo                         Statement of cash flows (NIF B-2 / ASC 230): build it, and tie it to real cash
@@ -1321,7 +1321,7 @@ Commands:
   show|ver [options] [idOrName]          Show one entity — with no argument, the one commands would use, and why
   use|usar [options] <idOrName>          Pin the entity that later commands operate on
   create|crear [options] <name>          Create a legal entity with its chart of accounts, roles and payroll mapping
-  edit|editar [options] <idOrName>       Set the tax regime, fiscal postal code or minimum-wage zone of an entity
+  edit|editar [options] <idOrName>       Set the tax regime, fiscal postal code, IMSS employer registration or minimum-wage zone of an entity
   archive|archivar [options] <idOrName>  Archive an entity (never deletes: its ledger has to survive)
   unset|limpiar [options]                Clear the pinned entity; commands go back to requiring --entity
   help [command]                         display help for command
@@ -1446,31 +1446,36 @@ Examples:
 ```
 Usage: mnemosine entity edit|editar [options] <idOrName>
 
-Set the tax regime, fiscal postal code or minimum-wage zone of an entity
+Set the tax regime, fiscal postal code, IMSS employer registration or
+minimum-wage zone of an entity
 
 Arguments:
-  idOrName                    entity id, tax id, or a fragment of the name
+  idOrName                      entity id, tax id, or a fragment of the name
 
 Options:
-  -e, --entity <idOrName>     legal entity to operate on (defaults to the active
-                              one)
-  -t, --tenant <id>           tenant (firm) whose data to scope to
-  -u, --user <email>          acting user, for attribution and permissions
-  --tax-regime <code>         c_RegimenFiscal code: 601, 612, 626…
-  --tax-postal-code <cp>      fiscal address postal code (5 digits)
-  --minimum-wage-zone <zone>  general | northern_border: minimum-wage area of
-                              the workplace, which caps the seniority premium
-                              (LFT art. 486)
-  --reason <text>             justification recorded in the audit trail
-  --json                      JSON output
-  -y, --yes                   skip the confirmation prompt
-  -h, --help                  display help for command
+  -e, --entity <idOrName>       legal entity to operate on (defaults to the
+                                active one)
+  -t, --tenant <id>             tenant (firm) whose data to scope to
+  -u, --user <email>            acting user, for attribution and permissions
+  --tax-regime <code>           c_RegimenFiscal code: 601, 612, 626…
+  --tax-postal-code <cp>        fiscal address postal code (5 digits)
+  --imss-registration <number>  IMSS employer registration (registro patronal),
+                                11 characters; the payroll CFDI states it
+  --minimum-wage-zone <zone>    general | northern_border: minimum-wage area of
+                                the workplace, which caps the seniority premium
+                                (LFT art. 486)
+  --reason <text>               justification recorded in the audit trail
+  --json                        JSON output
+  -y, --yes                     skip the confirmation prompt
+  -h, --help                    display help for command
 
 Examples:
   # Declare the regime of an entity created without it.
   mnemosine entity edit GAL150623QK8 --tax-regime 626 --reason "Tax status certificate 2026"
   # Correct the fiscal postal code only.
   mnemosine entity edit GAL150623QK8 --tax-postal-code 64000
+  # The IMSS employer registration the payroll CFDI states.
+  mnemosine entity edit GAL150623QK8 --imss-registration Y5412345108
 ```
 
 ### `mnemosine entity archive` (alias: archivar)
@@ -2560,6 +2565,7 @@ Options:
   -u, --user <email>                       acting user, for attribution and permissions
   --subledger <file>                       JSON array with the open documents of the receivable and payable control accounts
   --chart <file>                           the CatalogoCuentas XML of the same migration: its memorandum accounts (8xx) are left out of the entry and named with the source figure
+  --foreign-balances <file>                JSON file of the balances in another currency, one per account: account, currency and foreignAmount; the rate follows the policy opening_fx_rate
   --reason <text>                          why the opening is loaded; goes to the audit log
   --format <table|json|ndjson|csv|tsv|md>  output format (default: "table")
   --json                                   shorthand for --format json
@@ -2577,6 +2583,8 @@ Examples:
   mnemosine opening-balance import ./migration/balanza-2025-12.xml --subledger ./migration/open-docs.json --yes
   # With the migration's catalog, its memorandum accounts (8xx) get no line in the entry, each one named.
   mnemosine opening-balance import ./migration/balanza-2025-12.xml --chart ./migration/catalogo.xml --dry-run
+  # A dollar bank enters with its dollars too, so the closing revaluation sees the whole balance.
+  mnemosine opening-balance import ./migration/balanza-2025-12.xml --foreign-balances ./migration/dollars.json --dry-run
 ```
 
 ### `mnemosine opening-balance check` (alias: verificar)
@@ -9981,19 +9989,22 @@ Examples:
 ```
 Usage: mnemosine employee|empleado [options] [command]
 
-The payroll roll: register an employee, see one record, list the roll
+The payroll roll: register an employee, see one record, list the roll, correct a
+postal code
 
 Options:
-  -h, --help                     display help for command
+  -h, --help                        display help for command
 
 Commands:
-  create|crear [options]         Register one employee from a JSON file with
-                                 their tax identifiers
-  show|ver [options] <employee>  Show one employee record with tax identifiers
-                                 masked
-  list|listar [options]          List the employees of the entity, active by
-                                 default, with no tax identifiers
-  help [command]                 display help for command
+  create|crear [options]            Register one employee from a JSON file with
+                                    their tax identifiers
+  show|ver [options] <employee>     Show one employee record with tax
+                                    identifiers masked
+  list|listar [options]             List the employees of the entity, active by
+                                    default, with no tax identifiers
+  edit|editar [options] <employee>  Correct one employee's fiscal postal code,
+                                    the receiver's address on their payroll CFDI
+  help [command]                    display help for command
 ```
 
 ### `mnemosine employee create` (alias: crear)
@@ -10094,6 +10105,36 @@ Examples:
   mnemosine employee list --all --json
   # Only the Mexican roll, numbers only, to pipe into employee show.
   mnemosine employee list --country MX -q
+```
+
+### `mnemosine employee edit` (alias: editar)
+
+```
+Usage: mnemosine employee edit|editar [options] <employee>
+
+Correct one employee's fiscal postal code, the receiver's address on their
+payroll CFDI
+
+Arguments:
+  employee                                 employee number or id
+
+Options:
+  -e, --entity <idOrName>                  legal entity to operate on (defaults to the active one)
+  -t, --tenant <id>                        tenant (firm) whose data to scope to
+  -u, --user <email>                       acting user, for attribution and permissions
+  --format <table|json|ndjson|csv|tsv|md>  output format (default: "table")
+  --json                                   shorthand for --format json
+  -o, --output <path>                      write to a file instead of stdout
+  --fields [names]                         comma-separated columns; with no value, lists the available ones
+  -q, --quiet                              identifiers only, one per line, for piping
+  --postal-code <cp>                       postal code of the fiscal address, as on the tax status certificate (5 digits, required)
+  --reason <text>                          justification recorded in the audit trail
+  -y, --yes                                skip the confirmation prompt
+  -h, --help                               display help for command
+
+Examples:
+  The postal code on the employee's tax status certificate:
+    mnemosine employee edit E-0042 --postal-code 76028 --reason "Tax status certificate of November"
 ```
 
 ## `mnemosine payslip` (alias: recibo)
