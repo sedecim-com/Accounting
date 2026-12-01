@@ -341,7 +341,7 @@ export const LEGAL_PARAMETERS_SEED: readonly LegalParameterSeedRow[] = [
 
   // ── The PTU (MNE-001-854 · #111) ───────────────────────────────────────
   //
-  // Both Comisión Nacional resolutions were read on dof.gob.mx on 2026-12-01.
+  // Both resolutions of the National Commission were read on dof.gob.mx on 2026-12-01.
   // The Sixth (DOF 18-09-2020) revised nothing: it kept the 10 % and has no
   // transitory article, so it dates nothing. The date is the Fifth's (DOF
   // 03-02-2009), in force the day after its publication. A row dated 2020

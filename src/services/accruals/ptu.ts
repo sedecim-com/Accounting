@@ -7,7 +7,7 @@ import { JournalEntryType } from '../../types/index.js';
 import { NotFoundError, ValidationError, type KeyedText } from '../../utils/errors.js';
 import { YEAR_END_PERIOD_NUMBER } from '../accounting/fiscal-calendar-service.js';
 import { createJournalEntry } from '../accounting/posting.js';
-import { LegalParameterUnavailableError, legalParameterAt } from '../jurisdiction/legal-parameters.js';
+import { LegalParameterUnavailableError, legalParameterAt, notInForce } from '../jurisdiction/legal-parameters.js';
 import { queryTrialBalanceRows } from '../reporting/report-service.js';
 
 // ============================================================
@@ -18,7 +18,8 @@ import { queryTrialBalanceRows } from '../reporting/report-service.js';
 // base: neither the PTU paid in the year nor the pending tax losses are
 // subtracted, and the non-deductible part of exempt pay (art. 28 fr. XXX) is
 // taken off. The share is the National Commission's percentage (LFT art. 117),
-// read from `legal_parameters` at 31 December; without that row this refuses.
+// read from `legal_parameters` at 31 December (the row of migration 353,
+// MNE-001-854); without that row this refuses with LEGAL_PARAMETER_NOT_IN_FORCE.
 //
 // The three figures are the accountant's, each with its source, until the
 // annual ISR working paper exists (MNE-001-850) and they are read from it
@@ -167,7 +168,7 @@ export async function proposePtuAtClose(
     try {
       rate = await legalParameterAt('MX', PTU_RATE_KEY, yearEnd, client);
     } catch (e) {
-      if (e instanceof LegalParameterUnavailableError) throw refuse('error.VALIDATION_ERROR.ptu.rate_unavailable', { key: PTU_RATE_KEY, date: yearEnd, gap: e.gap });
+      if (e instanceof LegalParameterUnavailableError) throw notInForce(e);
       throw e;
     }
 

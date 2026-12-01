@@ -8093,7 +8093,6 @@ export const EN = {
   'error.VALIDATION_ERROR.ptu.regime': 'The entity is in tax regime {regime}: the PTU base of LISR art. 9 is the general regime\'s (601). Nothing was written.',
   'error.VALIDATION_ERROR.ptu.no_adjustment_period': 'The year {year} has no open year-end adjustment period (13) to hold the draft. Nothing was written.',
   'error.VALIDATION_ERROR.ptu.roles_missing': 'No account is mapped to {roles} in this entity, so the PTU has nowhere to be booked. Add it with: npm run backfill:account-roles -- --aplicar, or map it with `mnemosine account role set`. Nothing was written.',
-  'error.VALIDATION_ERROR.ptu.rate_unavailable': 'The PTU percentage ({key}) is not in force on {date} ({gap}): it is seeded with the Comisión Nacional resolution\'s verified date, never assumed. Nothing was written.',
   'error.VALIDATION_ERROR.ptu.other_figures_draft': 'The PTU of {year} is already draft {entry}, with other figures. Void it (`mnemosine entry void {entry}`) and run this again. Nothing was written.',
   'error.VALIDATION_ERROR.ptu.other_figures_posted': 'The PTU of {year} is already posted as {entry}, with other figures. Reverse it (`mnemosine entry reverse {entry}`) and run this again. Nothing was written.',
   // ==== MNE-001-300 · annual income-tax close (issue #111) ====

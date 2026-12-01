@@ -1,30 +1,19 @@
 -- ============================================================
--- 353 · THE PTU RATE COMES WITH THE SCHEMA, FROM THE COMISIÓN NACIONAL'S RESOLUTIONS (#111, MNE-001-854)
+-- 353 · THE PTU RATE COMES WITH THE SCHEMA (#111, MNE-001-854)
 --
--- `ptu close` (MNE-001-298) reads the PTU share, ptu.rate, from legal_parameters at
--- 31 December of the year, and refuses by key (error.VALIDATION_ERROR.ptu.rate_unavailable)
--- on a date with no row in force. Until this migration no migration and no seed loaded the
--- row, so it refused on every install.
+-- `ptu close` reads ptu.rate from legal_parameters at 31 December and refuses by key
+-- (error.LEGAL_PARAMETER_NOT_IN_FORCE) on a date with no row in force. No migration and no
+-- seed loaded it, so it refused on every install.
 --
--- Figure, date and source, read on dof.gob.mx on 2026-12-01:
---   · The Sixth Comisión Nacional resolution (DOF 18-09-2020, SIDOF 5600763) found the
---     grounds to revise the share insufficient: it «deberá mantenerse en el 10% aplicable
---     sobre la renta gravable», and the determinations in force subsist. It has no
---     transitory article and dates nothing.
---   · The determination it keeps is the Fifth's (DOF 03-02-2009, SIDOF 5079190): «será del
---     diez por ciento aplicable sobre la renta gravable», in force the day after its
---     publication by its first transitory article: 2009-02-04, the effective_from below.
--- One row, then, and not a second one at 2020-09-18: that row would say a new figure began
--- when the Sixth says the old one subsists. The source_url is the Sixth, the latest act; the
--- note quotes both and gives the Fifth's address. A year that ends before 2009-02-04 still
--- refuses (not_yet_in_force): the Fourth resolution was not read, so it is not loaded.
+-- Read on dof.gob.mx on 2026-12-01: the Sixth Comisión Nacional resolution (DOF 18-09-2020)
+-- keeps the share «en el 10% aplicable sobre la renta gravable» and dates nothing; the
+-- determination it keeps is the Fifth's (DOF 03-02-2009), in force the day after its
+-- publication (first transitory article): 2009-02-04, the effective_from. One row, not a
+-- second at 2020-09-18, which would say a new figure began then. source_url is the Sixth;
+-- the note quotes both. The same row is in LEGAL_PARAMETERS_SEED, held equal by a test.
 --
--- The same row is in LEGAL_PARAMETERS_SEED (legal-parameters-seed.ts); a unit test holds the
--- two equal.
---
--- No backfill and no NULL to reason about: one whole row. A base that already holds a
--- ptu.rate row on 2009-02-04 keeps it untouched (the unique key of 080 and DO NOTHING);
--- nothing else is read or written, and no posted entry changes.
+-- No backfill and no NULL: one whole row. A base that already holds ptu.rate on 2009-02-04
+-- keeps it (the unique key of 080 and DO NOTHING); nothing else is read or written.
 --
 -- CONTRACT: schema data, compatible. Additive: one row of a global reference table. No
 -- row-level-security change: legal_parameters has no tenant by design (080).

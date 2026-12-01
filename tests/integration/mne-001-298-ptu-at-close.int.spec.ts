@@ -217,8 +217,9 @@ describe('ptu close', () => {
     await query(`DELETE FROM legal_parameters WHERE jurisdiction = 'MX' AND key = 'ptu.rate'`);
     const r = await cli(close(), bare);
     expect(r.exitCode).toBe(4);
-    expect(r.err).toContain('The PTU percentage (ptu.rate) is not in force on 2026-12-31 (never_loaded)');
-    expect(r.err).toContain('npm run migrate');
+    expect(r.err).toContain('The legal parameter ptu.rate of MX has no figure in force on 2026-12-31');
+    expect(r.err).toContain('no row of it was ever loaded');
+    expect(r.err).toContain('Load the law with `npm run migrate`');
     expect(await ptuEntries(bare)).toEqual([]);
   }, 120_000);
 });
