@@ -2233,7 +2233,7 @@ export const EN = {
   'policy.opening_fx_rate.question':
     'When the opening loads a balance in another currency, at what rate does it book its origin?',
   'policy.opening_fx_rate.impact':
-    'A bank (or another account) that the previous system kept in dollars enters the opening with its pesos and, from --foreign-balances, its dollars, so the closing revaluation sees the whole balance. With "implied_by_book_value" the rate is the pesos of the trial balance divided by the dollars, and the opening equals the trial balance the client presented to the cent. With "closing_rate_at_cutoff" the rate is the one closing_exchange_rate_source gives for the cut day, and a balance whose pesos are not dollars × that rate stops the load and names the gap.',
+    'A bank (or another account) that the previous system kept in dollars enters the opening with its pesos and, from --foreign-balances, its dollars, so the closing revaluation sees the whole balance. With "implied_by_book_value" the rate is the pesos of the trial balance divided by the dollars, and the opening equals the trial balance the client presented to the cent. With "closing_rate_at_cutoff" the rate is the one closing_exchange_rate_source gives for the cut day, and a balance whose pesos are not dollars × that rate stops the load and names the gap. An open customer or vendor document of --subledger in dollars says its dollars too (currency and foreignAmount), and the same rate applies to it.',
   'policy.opening_fx_rate.rationale':
     'NIF B-15 revalues a monetary item at the closing rate, so the trial balance of the cut already holds the balance at the rate of that close; the opening carries the books of the previous system as they were filed (CFF art. 28), and a rate implied by its own pesos reproduces them to the cent without a plug. Reading the published rate instead is a check on the source, and stops the load when it fails.',
   'policy.opening_fx_rate.why':
@@ -7516,6 +7516,10 @@ export const EN = {
     'revalued the balance at its close (NIF B-15). Revalue it at the source and export the trial balance again, ' +
     'or answer implied_by_book_value to load it at the rate its own figures imply. Nothing is posted to make up ' +
     'the difference.',
+  'migration.opening.fx_document_without_amount':
+    '"{document}" is in {currency} and says only its {book} in the functional currency. Add its balance in ' +
+    '{currency} (foreignAmount), positive: the invoice or the bill is born in {currency}, and the closing ' +
+    'revaluation needs that amount to see it.',
   'help.opening_balance.import.option.foreign_balances':
     'JSON file of the balances in another currency, one per account: account, currency and foreignAmount; the ' +
     'rate follows the policy opening_fx_rate',
