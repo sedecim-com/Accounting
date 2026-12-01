@@ -145,6 +145,21 @@ export function specIn(spec: PolicySpec, jurisdiction: string | null | undefined
  */
 export const TIME_ZONE_POLICY_KEY = 'zona_horaria';
 
+/**
+ * A key of Mexican law or of a Mexican document (payment receipts, the
+ * DIOT, the SAT e-accounting files, VAT, IEPS, income tax, social security,
+ * payroll tax, profit sharing, labour-law benefits, the SAT signing key): it is not
+ * seeded, listed or asked for an entity of the United
+ * States (MNE-001-325, docs/jurisdicciones.md §3.3). Its readers still get its
+ * default there: `applies` hides a question, it decides no value.
+ *
+ * When in doubt a key stays universal: a question hidden from an entity that
+ * needs it costs more than one it can dismiss. The keys of how a received
+ * CFDI is booked stay universal for that reason: an entity off Mexican books
+ * still gets CFDIs from its Mexican vendors (MNE-001-742).
+ */
+const MEXICO_ONLY: PolicySpec['jurisdictions'] = { US: { applies: false } };
+
 export const POLICY_CATALOG: PolicySpec[] = [
   // ── Accounting ──
   {
@@ -326,6 +341,7 @@ export const POLICY_CATALOG: PolicySpec[] = [
   {
     key: 'politica_restaurantes',
     textKey: 'restaurant_meal_treatment',
+    jurisdictions: MEXICO_ONLY,
     category: 'fiscal',
     question: 'Restaurant meals (8.5% deductible): how are they recorded?',
     impact:
@@ -348,6 +364,7 @@ export const POLICY_CATALOG: PolicySpec[] = [
   {
     key: 'tratamiento_ieps',
     textKey: 'ieps_treatment',
+    jurisdictions: MEXICO_ONLY,
     category: 'fiscal',
     question: 'Is the company an IEPS taxpayer that passes it on?',
     impact:
@@ -374,6 +391,7 @@ export const POLICY_CATALOG: PolicySpec[] = [
     // lists what was recorded as issued (period-close.ts).
     key: 'fees_without_withholding',
     textKey: 'fees_without_withholding',
+    jurisdictions: MEXICO_ONLY,
     category: 'fiscal',
     question:
       'An individual (regime 612) bills your company for professional services and the CFDI declares no ISR withheld. What happens?',
@@ -415,6 +433,7 @@ export const POLICY_CATALOG: PolicySpec[] = [
     // what was recorded as issued (period-close.ts).
     key: 'withholding_mismatch',
     textKey: 'withholding_mismatch',
+    jurisdictions: MEXICO_ONLY,
     category: 'fiscal',
     question:
       "A received CFDI declares a withholding (ISR or VAT) other than the one the law requires of your company as payer. What happens?",
@@ -488,6 +507,7 @@ export const POLICY_CATALOG: PolicySpec[] = [
     // load prints and MNE-001-119 reconciles with.
     key: 'census_cfdi_types',
     textKey: 'census_cfdi_types',
+    jurisdictions: MEXICO_ONLY,
     category: 'contable',
     question: 'Which CFDI types in the SAT census count toward completeness at close?',
     impact:
@@ -522,6 +542,7 @@ export const POLICY_CATALOG: PolicySpec[] = [
     // (src/services/sat-census/reconcile.ts) for the `sat-census-missing` box.
     key: 'census_missing_at_close',
     textKey: 'census_missing_at_close',
+    jurisdictions: MEXICO_ONLY,
     category: 'contable',
     question: 'A CFDI the SAT lists is missing from the books at close: which direction stops the close?',
     impact:
@@ -668,6 +689,7 @@ export const POLICY_CATALOG: PolicySpec[] = [
   {
     key: 'rep_pago_no_registrado',
     textKey: 'rep_payment_not_recorded',
+    jurisdictions: MEXICO_ONLY,
     category: 'contable',
     question: 'A payment receipt (REP) arrives and no matching payment is on file: what happens?',
     impact:
@@ -697,6 +719,7 @@ export const POLICY_CATALOG: PolicySpec[] = [
   {
     key: 'rep_tolerancia_importe',
     textKey: 'rep_amount_tolerance',
+    jurisdictions: MEXICO_ONLY,
     category: 'contable',
     question: 'How much difference between the receipt and the recorded payment still counts as rounding?',
     impact:
@@ -723,6 +746,7 @@ export const POLICY_CATALOG: PolicySpec[] = [
   {
     key: 'rep_documento_desconocido',
     textKey: 'rep_unknown_document',
+    jurisdictions: MEXICO_ONLY,
     category: 'fiscal',
     question: 'The receipt names an invoice the system does not have: what happens to that VAT?',
     impact:
@@ -763,6 +787,7 @@ export const POLICY_CATALOG: PolicySpec[] = [
     // the fork is the node that also pays a live one. Reader: ligarPagoREP, issued side only.
     key: 'rep_voided_document',
     textKey: 'rep_voided_document',
+    jurisdictions: MEXICO_ONLY,
     category: 'fiscal',
     question: 'A payment in a receipt (REP) covers a live invoice and one the books annulled: what happens?',
     impact:
@@ -784,6 +809,7 @@ export const POLICY_CATALOG: PolicySpec[] = [
   {
     key: 'rep_ventana_dias',
     textKey: 'rep_match_window_days',
+    jurisdictions: MEXICO_ONLY,
     category: 'operativa',
     question: 'How many days apart can the receipt date and the recorded payment be and still be the same event?',
     impact:
@@ -920,6 +946,7 @@ export const POLICY_CATALOG: PolicySpec[] = [
   {
     key: 'provision_base_salarial',
     textKey: 'benefit_accrual_wage_base',
+    jurisdictions: MEXICO_ONLY,
     category: 'contable',
     question: 'Which daily wage does the monthly benefit provision use as its base?',
     impact:
@@ -970,6 +997,7 @@ export const POLICY_CATALOG: PolicySpec[] = [
   {
     key: 'provision_ptu_mensual',
     textKey: 'monthly_ptu_accrual',
+    jurisdictions: MEXICO_ONLY,
     category: 'contable',
     question: 'Does the firm provision PTU monthly, or only at year end?',
     impact:
@@ -994,6 +1022,7 @@ export const POLICY_CATALOG: PolicySpec[] = [
   {
     key: 'dias_aguinaldo',
     textKey: 'aguinaldo_days_per_year',
+    jurisdictions: MEXICO_ONLY,
     category: 'contable',
     question: 'How many days of aguinaldo does the firm grant per year of service?',
     impact:
@@ -1025,6 +1054,7 @@ export const POLICY_CATALOG: PolicySpec[] = [
   {
     key: 'prima_vacacional_pct',
     textKey: 'vacation_premium_pct',
+    jurisdictions: MEXICO_ONLY,
     category: 'contable',
     question: 'What vacation premium does the firm pay over the vacation days earned?',
     impact: 'Applies to the settlement and to the monthly vacation provision alike.',
@@ -1062,6 +1092,7 @@ export const POLICY_CATALOG: PolicySpec[] = [
     // decided by the owner in MNE-001-373. The separation ISR withholds with it (MNE-001-579).
     key: 'usmo_isr_subsidy',
     textKey: 'usmo_isr_subsidy',
+    jurisdictions: MEXICO_ONLY,
     category: 'fiscal',
     question:
       'For the separation ISR, is the ISR of the last ordinary monthly salary (USMO) taken gross of the tariff, or net of the employment subsidy?',
@@ -1086,6 +1117,7 @@ export const POLICY_CATALOG: PolicySpec[] = [
     // decided by the owner in MNE-001-373. The separation ISR withholds with it (MNE-001-579).
     key: 'usmo_days_per_month',
     textKey: 'usmo_days_per_month',
+    jurisdictions: MEXICO_ONLY,
     category: 'fiscal',
     question:
       'How many days make the last ordinary monthly salary (USMO) of a settlement: 30 or 30.4?',
@@ -1111,6 +1143,7 @@ export const POLICY_CATALOG: PolicySpec[] = [
     // approved on #194 (comment 7023856765).
     key: 'separation_isr_usmo_comparison',
     textKey: 'separation_isr_usmo_comparison',
+    jurisdictions: MEXICO_ONLY,
     category: 'fiscal',
     question:
       'For the separation ISR, what is compared with the last ordinary monthly salary (USMO) to choose between the monthly tariff and the USMO rate: the total paid for separation, or only its taxable part?',
@@ -1215,6 +1248,7 @@ export const POLICY_CATALOG: PolicySpec[] = [
   {
     key: 'diot_tipo_operacion_por_omision',
     textKey: 'diot_default_operation_type',
+    jurisdictions: MEXICO_ONLY,
     category: 'contable',
     question: 'A national supplier with no operation type declared: which one does the DIOT report?',
     impact:
@@ -1250,6 +1284,7 @@ export const POLICY_CATALOG: PolicySpec[] = [
   {
     key: 'diot_default_operation_type_foreign',
     textKey: 'diot_default_operation_type_foreign',
+    jurisdictions: MEXICO_ONLY,
     category: 'contable',
     question: 'A foreign supplier with no operation type declared: which one does the DIOT report?',
     impact:
@@ -1279,6 +1314,7 @@ export const POLICY_CATALOG: PolicySpec[] = [
   {
     key: 'diot_tercero_sin_rfc',
     textKey: 'diot_third_party_without_rfc',
+    jurisdictions: MEXICO_ONLY,
     category: 'contable',
     question: 'A supplier with a missing, invalid or generic RFC when the DIOT is built: refuse, or report it as global?',
     impact:
@@ -1305,6 +1341,7 @@ export const POLICY_CATALOG: PolicySpec[] = [
   {
     key: 'diot_iva_exento_y_base',
     textKey: 'diot_exempt_vat_and_base',
+    jurisdictions: MEXICO_ONLY,
     category: 'contable',
     question: 'How is exempt activity reported when the source document did not carry its base?',
     impact:
@@ -1335,6 +1372,7 @@ export const POLICY_CATALOG: PolicySpec[] = [
   {
     key: 'diot_creditable_iva_proportion',
     textKey: 'diot_creditable_iva_proportion',
+    jurisdictions: MEXICO_ONLY,
     category: 'contable',
     question: 'Does this entity credit its IVA through the LIVA art. 5 frac. V proportion?',
     impact:
@@ -1365,6 +1403,7 @@ export const POLICY_CATALOG: PolicySpec[] = [
   {
     key: 'efirma_sellado_contabilidad_electronica',
     textKey: 'efirma_sealing_e_accounting',
+    jurisdictions: MEXICO_ONLY,
     category: 'contable',
     question: 'Does the system seal the Anexo 24 files with your e.firma, or do you seal them yourself?',
     impact:
@@ -1397,6 +1436,7 @@ export const POLICY_CATALOG: PolicySpec[] = [
   {
     key: 'anexo24_cuenta_sin_agrupador',
     textKey: 'anexo24_account_without_grouping_code',
+    jurisdictions: MEXICO_ONLY,
     category: 'contable',
     question: 'Generating the Anexo 24 catalogue with accounts that have no grouping code: refuse, or emit them?',
     impact:
@@ -1457,6 +1497,7 @@ export const POLICY_CATALOG: PolicySpec[] = [
     // payment behind it; a payment that exists and lacks data always blocks.
     key: 'anexo24_voucher_money_without_trace',
     textKey: 'anexo24_voucher_money_without_trace',
+    jurisdictions: MEXICO_ONLY,
     category: 'contable',
     question:
       'A voucher moves bank money with no registered payment behind it (a bank fee, interest, a pay run, a transfer between own accounts): what do the Anexo 24 vouchers do?',
@@ -1488,6 +1529,7 @@ export const POLICY_CATALOG: PolicySpec[] = [
   {
     key: 'anexo24_niveles_a_presentar',
     textKey: 'anexo24_levels_to_report',
+    jurisdictions: MEXICO_ONLY,
     category: 'contable',
     question: 'Which levels of the chart go into the Anexo 24 catalogue?',
     impact:
@@ -1513,6 +1555,7 @@ export const POLICY_CATALOG: PolicySpec[] = [
   {
     key: 'agrupador_alcance_de_la_compuerta',
     textKey: 'grouping_code_gate_scope',
+    jurisdictions: MEXICO_ONLY,
     category: 'contable',
     question: 'Which accounts must carry a SAT grouping code before the books can be filed?',
     impact:
@@ -1538,6 +1581,7 @@ export const POLICY_CATALOG: PolicySpec[] = [
   {
     key: 'agrupador_faltante_al_cierre',
     textKey: 'grouping_code_missing_at_close',
+    jurisdictions: MEXICO_ONLY,
     category: 'contable',
     question: 'Closing a month with accounts that moved and have no SAT grouping code: warn, or refuse?',
     impact:
@@ -1561,6 +1605,7 @@ export const POLICY_CATALOG: PolicySpec[] = [
   {
     key: 'agrupador_valor_fuera_de_catalogo',
     textKey: 'grouping_code_outside_catalog',
+    jurisdictions: MEXICO_ONLY,
     category: 'contable',
     question: 'A grouping code that is not in the official SAT catalogue for that year: accept or reject?',
     impact:
@@ -1584,6 +1629,7 @@ export const POLICY_CATALOG: PolicySpec[] = [
   {
     key: 'anexo24_balanza_saldo_inicial',
     textKey: 'anexo24_trial_balance_opening_balance',
+    jurisdictions: MEXICO_ONLY,
     category: 'contable',
     question: 'Where does the opening balance of the Anexo 24 trial balance come from?',
     impact:
@@ -1646,6 +1692,7 @@ export const POLICY_CATALOG: PolicySpec[] = [
     // applies it to each payable document that does not carry `ivaRate`.
     key: 'opening_payable_iva',
     textKey: 'opening_payable_iva',
+    jurisdictions: MEXICO_ONLY,
     category: 'fiscal',
     question:
       'When a migrated vendor invoice does not say the IVA rate inside its open balance, what does the opening load do?',
@@ -1679,6 +1726,7 @@ export const POLICY_CATALOG: PolicySpec[] = [
     // does not carry `ivaRate`.
     key: 'opening_receivable_iva',
     textKey: 'opening_receivable_iva',
+    jurisdictions: MEXICO_ONLY,
     category: 'fiscal',
     question:
       'When a migrated customer invoice does not say the IVA rate inside its open balance, what does the opening load do?',
@@ -1733,6 +1781,7 @@ export const POLICY_CATALOG: PolicySpec[] = [
     // (accounting/vat-overcredit.ts), once per entity, before anything posts.
     key: 'vat_overcredit_correction_period',
     textKey: 'vat_overcredit_correction_period',
+    jurisdictions: MEXICO_ONLY,
     category: 'contable',
     question: 'Payments that released a CFDI\'s IEPS from 1135 to 1130 as VAT: in which period does the correction go?',
     impact:
@@ -1757,6 +1806,7 @@ export const POLICY_CATALOG: PolicySpec[] = [
     // (accounting/discount-vat-correction.ts), once per entity, before anything posts.
     key: 'discount_vat_correction_period',
     textKey: 'discount_vat_correction_period',
+    jurisdictions: MEXICO_ONLY,
     category: 'contable',
     question: 'Early-payment discounts posted before migration 341, whose VAT stayed in 1135: in which period does the correction go?',
     impact:
@@ -2073,6 +2123,7 @@ export const POLICY_CATALOG: PolicySpec[] = [
   {
     key: 'rep_moneda_extranjera',
     textKey: 'rep_foreign_currency',
+    jurisdictions: MEXICO_ONLY,
     category: 'contable',
     question: 'A receipt in a currency other than the functional one: register it, or leave it for review?',
     impact:
@@ -2108,6 +2159,7 @@ export const POLICY_CATALOG: PolicySpec[] = [
   {
     key: 'efirma_max_accesos_diarios',
     textKey: 'efirma_max_daily_accesses',
+    jurisdictions: MEXICO_ONLY,
     category: 'seguridad',
     question: 'How many e.firma decryptions per day are normal?',
     impact:
@@ -2131,6 +2183,7 @@ export const POLICY_CATALOG: PolicySpec[] = [
   {
     key: 'efirma_accion_anomalia',
     textKey: 'efirma_anomaly_action',
+    jurisdictions: MEXICO_ONLY,
     category: 'seguridad',
     question: 'When an anomalous e.firma access pattern is detected, block or only alert?',
     impact:
@@ -2216,6 +2269,7 @@ export const POLICY_CATALOG: PolicySpec[] = [
     // firm's call, not the system's.
     key: 'rep_faltante_recibido',
     textKey: 'rep_missing_received',
+    jurisdictions: MEXICO_ONLY,
     category: 'fiscal',
     question: 'At close, a supplier payment on a PPD bill has no REP yet, though its VAT was already credited. Block the close, just warn, or not watch it at close?',
     impact:
@@ -2245,6 +2299,7 @@ export const POLICY_CATALOG: PolicySpec[] = [
     // REP de un cobro nuestro lo debemos EMITIR nosotros, con plazo del SAT.
     key: 'rep_faltante_emitido',
     textKey: 'rep_missing_issued',
+    jurisdictions: MEXICO_ONLY,
     category: 'fiscal',
     question: 'At close, a customer collection has no REP issued by us. Block the close or just warn?',
     impact:
@@ -2522,6 +2577,7 @@ export const POLICY_CATALOG: PolicySpec[] = [
   {
     key: 'subsidio_al_empleo_entregado_registro',
     textKey: 'employment_subsidy_paid_treatment',
+    jurisdictions: MEXICO_ONLY,
     category: 'contable',
     question:
       'The employment subsidy over the ISR that was handed to the worker in cash (the rule before 1 May 2024): a receivable from the tax authority or an expense of the firm?',
@@ -2557,6 +2613,7 @@ export const POLICY_CATALOG: PolicySpec[] = [
   {
     key: 'subsidio_al_empleo_redondeo',
     textKey: 'employment_subsidy_rounding',
+    jurisdictions: MEXICO_ONLY,
     category: 'fiscal',
     question:
       'How do you round the employment subsidy of a pay period shorter than a month: once, on the period amount, or first on the daily amount?',
@@ -2594,6 +2651,7 @@ export const POLICY_CATALOG: PolicySpec[] = [
   {
     key: 'employment_subsidy_separate_run',
     textKey: 'employment_subsidy_separate_run',
+    jurisdictions: MEXICO_ONLY,
     category: 'fiscal',
     question:
       'When a worker gets a second paycheck in the same pay period (an aguinaldo paid in its own run, for example), how much employment subsidy does it carry?',
@@ -2639,6 +2697,7 @@ export const POLICY_CATALOG: PolicySpec[] = [
   {
     key: 'separate_payment_isr',
     textKey: 'separate_payment_isr',
+    jurisdictions: MEXICO_ONLY,
     category: 'fiscal',
     question:
       'When a worker gets a second paycheck in the same pay period (an aguinaldo paid in its own run, for example), on what base is its ISR withheld?',
@@ -2669,6 +2728,7 @@ export const POLICY_CATALOG: PolicySpec[] = [
   {
     key: 'minimum_wage_isr_exemption',
     textKey: 'minimum_wage_isr_exemption',
+    jurisdictions: MEXICO_ONLY,
     category: 'fiscal',
     question:
       'When a worker who earns the minimum wage of their area also gets another taxed earning in the pay period, is ISR withheld on the whole base or only on the excess over the minimum wage?',
@@ -2695,6 +2755,7 @@ export const POLICY_CATALOG: PolicySpec[] = [
   {
     key: 'imss_old_age_band_edge',
     textKey: 'imss_old_age_band_edge',
+    jurisdictions: MEXICO_ONLY,
     category: 'fiscal',
     question:
       'When a worker\'s SBC falls just above the upper edge of a band of the employer cesantía en edad avanzada y vejez quota, which band does it pay?',
@@ -2722,6 +2783,7 @@ export const POLICY_CATALOG: PolicySpec[] = [
   {
     key: 'imss_old_age_minimum_wage_area',
     textKey: 'imss_old_age_minimum_wage_area',
+    jurisdictions: MEXICO_ONLY,
     category: 'fiscal',
     question:
       'Which minimum wage measures the «1.00 SM» band of the employer cesantía en edad avanzada y vejez quota: the one of your employer registration\'s area, or the general zone\'s for every worker?',
@@ -2747,6 +2809,7 @@ export const POLICY_CATALOG: PolicySpec[] = [
   {
     key: 'declaracion_redondeo_a_pesos',
     textKey: 'filing_rounding_to_pesos',
+    jurisdictions: MEXICO_ONLY,
     category: 'fiscal',
     question:
       'In the monthly tax workpaper, which figures do you adjust to whole pesos: every line you capture, or only the amount payable?',
@@ -2783,6 +2846,7 @@ export const POLICY_CATALOG: PolicySpec[] = [
   {
     key: 'iva_creditable_proration',
     textKey: 'iva_creditable_proration',
+    jurisdictions: MEXICO_ONLY,
     category: 'fiscal',
     question:
       'When the entity collects exempt or non-taxed acts next to taxed ones, which proportion credits the IVA it paid: the month\'s, or the prior year\'s?',
@@ -2824,6 +2888,7 @@ export const POLICY_CATALOG: PolicySpec[] = [
   {
     key: 'provisional_isr_sales_returns',
     textKey: 'provisional_isr_sales_returns',
+    jurisdictions: MEXICO_ONLY,
     category: 'fiscal',
     question:
       'In the provisional ISR, do sales returns, discounts and allowances lower the nominal income, or are they left to the annual return as a deduction?',
@@ -2863,6 +2928,7 @@ export const POLICY_CATALOG: PolicySpec[] = [
   {
     key: 'overtime_isr_exemption',
     textKey: 'overtime_isr_exemption',
+    jurisdictions: MEXICO_ONLY,
     category: 'fiscal',
     question: 'Do you apply the ISR exemption of LISR art. 93 fr. I to the overtime you pay?',
     impact:
@@ -2897,6 +2963,7 @@ export const POLICY_CATALOG: PolicySpec[] = [
   {
     key: 'overtime_exempt_weeks',
     textKey: 'overtime_exempt_weeks',
+    jurisdictions: MEXICO_ONLY,
     category: 'fiscal',
     question: 'How many weeks of service does a pay period count for the overtime cap of LISR art. 93 fr. I (5 UMA per week)?',
     impact:
@@ -2918,6 +2985,7 @@ export const POLICY_CATALOG: PolicySpec[] = [
   {
     key: 'isn_estado_que_causa',
     textKey: 'isn_taxing_state',
+    jurisdictions: MEXICO_ONLY,
     category: 'fiscal',
     question:
       'For the state payroll tax (ISN), which state does a worker belong to: the one where the work is performed, or the one of the firm\'s tax domicile?',
@@ -2950,6 +3018,7 @@ export const POLICY_CATALOG: PolicySpec[] = [
   {
     key: 'isn_momento_de_causacion',
     textKey: 'isn_recognition_basis',
+    jurisdictions: MEXICO_ONLY,
     category: 'contable',
     question:
       'Do you accrue the ISN when the payroll is earned, or when it is paid?',
@@ -2974,6 +3043,7 @@ export const POLICY_CATALOG: PolicySpec[] = [
   {
     key: 'provision_cuotas_patronales',
     textKey: 'employer_contribution_accrual',
+    jurisdictions: MEXICO_ONLY,
     category: 'contable',
     question:
       'Do you accrue the employer IMSS and INFONAVIT contributions with every pay run, or once a month when they are paid?',
@@ -3005,6 +3075,7 @@ export const POLICY_CATALOG: PolicySpec[] = [
     // entry of `pay-run post`.
     key: 'benefit_payment_against_provision',
     textKey: 'benefit_payment_against_provision',
+    jurisdictions: MEXICO_ONLY,
     category: 'contable',
     question:
       'When a pay run pays aguinaldo, vacation days or vacation premium, does the payment settle the provision the close accrued, or is it expense when paid?',
@@ -3030,6 +3101,7 @@ export const POLICY_CATALOG: PolicySpec[] = [
     // `readBenefitCorrectionPeriod` (payroll/common/benefit-payment-correction.ts).
     key: 'benefit_payment_correction_period',
     textKey: 'benefit_payment_correction_period',
+    jurisdictions: MEXICO_ONLY,
     category: 'contable',
     question:
       'The correction of benefits a pay run paid to wages while their provision held them: in which period is its entry dated?',
@@ -3146,6 +3218,7 @@ export const POLICY_CATALOG: PolicySpec[] = [
     // doctor and the close checklist go through.
     key: 'withholding_accounts_layout',
     textKey: 'withholding_accounts_layout',
+    jurisdictions: MEXICO_ONLY,
     category: 'contable',
     question: 'On which accounts does the ISR and VAT this entity withholds from its suppliers accumulate?',
     impact:
@@ -3186,6 +3259,7 @@ export const POLICY_CATALOG: PolicySpec[] = [
     // both on 2140, with payroll ISR. Read by withholding-accounts.ts.
     key: 'withholding_accounts_existing',
     textKey: 'withholding_accounts_existing',
+    jurisdictions: MEXICO_ONLY,
     category: 'contable',
     question: 'When an existing entity\'s withholding roles do not follow the layout, what do I do?',
     impact:
@@ -3220,6 +3294,7 @@ export const POLICY_CATALOG: PolicySpec[] = [
     // vendor payment recorded with --method cash. Reader: cash-deductibility.ts.
     key: 'cash_over_limit_outside_ingestion',
     textKey: 'cash_over_limit_outside_ingestion',
+    jurisdictions: MEXICO_ONLY,
     category: 'fiscal',
     question: 'When a bill is settled in cash above the LISR limit outside the CFDI ingestion, what do I do?',
     impact:
@@ -3256,6 +3331,7 @@ export const POLICY_CATALOG: PolicySpec[] = [
     // of 19 Nov 2026 on #789: «Rechazar + clave para diferir».
     key: 'cheque_advance_before_cashing',
     textKey: 'cheque_advance_before_cashing',
+    jurisdictions: MEXICO_ONLY,
     category: 'fiscal',
     question:
       'An advance received by cheque is applied to an invoice before the bank cashes the cheque, where it would cancel IVA not caused yet: what do I do?',
@@ -3287,6 +3363,7 @@ export const POLICY_CATALOG: PolicySpec[] = [
     // 2026 on #623 (comment 7013109077): «Mantener causado + clave».
     key: 'plain_receipt_unapply_iva',
     textKey: 'plain_receipt_unapply_iva',
+    jurisdictions: MEXICO_ONLY,
     category: 'fiscal',
     question:
       'A receipt with no advance treatment is unapplied from a PPD invoice: does the IVA its collection caused stay caused, or go back to uncollected?',
@@ -3321,6 +3398,7 @@ export const POLICY_CATALOG: PolicySpec[] = [
     // `reversedAfterCashing` in iva-workpaper.ts.
     key: 'note_reversal_after_cashing_iva',
     textKey: 'note_reversal_after_cashing_iva',
+    jurisdictions: MEXICO_ONLY,
     category: 'fiscal',
     question:
       'A credit note issued while a customer cheque was held is reversed after the bank cashed the cheque: in which month does the IVA paper count the IVA the note no longer restitutes?',
@@ -3351,6 +3429,7 @@ export const POLICY_CATALOG: PolicySpec[] = [
     // which the DIOT and the IVA workpaper call once for each month they build.
     key: 'vendor_undo_iva_month',
     textKey: 'vendor_undo_iva_month',
+    jurisdictions: MEXICO_ONLY,
     category: 'fiscal',
     question:
       'A vendor payment that released a bill\'s IVA is unapplied or reversed in a later month: in which month do the DIOT and the IVA workpaper take that IVA out?',
@@ -3444,6 +3523,7 @@ export const POLICY_CATALOG: PolicySpec[] = [
     // (fiscal/withheld-vat-credit.ts), once for each month the paper builds.
     key: 'withheld_vat_credit_month',
     textKey: 'withheld_vat_credit_month',
+    jurisdictions: MEXICO_ONLY,
     category: 'fiscal',
     question:
       'A vendor\'s bill carries IVA the entity withholds and remits (LIVA art. 1o.-A): in which month does the IVA workpaper credit that withheld IVA?',

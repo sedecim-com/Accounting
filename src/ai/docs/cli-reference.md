@@ -13,7 +13,7 @@ Notes for the agent:
   config file (./mnemosine.config.json before ~/.mnemosine/config.json).
 - It is listed only on the root help below, but the long spelling
   `--tenant <uuid>` is taken before AND after any subcommand. The short
-  spelling is `-T` at the root and `-t` on the 269 of 427 subcommands
+  spelling is `-T` at the root and `-t` on the 269 of 428 subcommands
   that declare it; the rest answer `-t` with "unknown option", so prefer the
   long spelling and you never have to check.
 - A tenant that is not a UUID exits 2, whichever of the three sources
@@ -983,12 +983,14 @@ Options:
   -e, --entity <idOrName>                 Legal entity
   -v, --verbose                           Explain each decision: why I ask, what I do, what skipping costs, and what your own data says
   -a, --all                               Include definitions already resolved and dismissed
+  --jurisdiction <code>                   List the tenant answers of this fiscal jurisdiction (MX or US), only the keys that apply there; --entity must be one of its entities
   -h, --help                              display help for command
 
 Commands:
   define|definir [options] <key> [value]  Defines a pending decision (the value takes effect immediately)
   dismiss|descartar [options] <key>       Marks a definition as not applicable (leaves the agenda)
   reopen|reabrir [options] <key>          Reopens an already resolved definition (the policy changed)
+  explain|explicar [options] <key>        Explains where the value of a decision comes from: the five links, what each holds, and which one answers
 ```
 
 ### `mnemosine pending define` (alias: definir)
@@ -1011,6 +1013,12 @@ Options:
                            must be one of them
   -y, --yes                skip the confirmation prompt
   -h, --help               display help for command
+
+Examples:
+  Answer a key for one entity:
+    mnemosine pending define zona_horaria America/Mexico_City --entity "Acme SA"
+  Answer it for every United States entity of the tenant without an answer of its own:
+    mnemosine pending define destino_del_resultado_del_ejercicio directo_a_acumulados --jurisdiction US --entity "Delaware Inc"
 ```
 
 ### `mnemosine pending dismiss` (alias: descartar)
@@ -1028,6 +1036,10 @@ Options:
                            (MX or US); --entity must be one of its entities
   -y, --yes                skip the confirmation prompt
   -h, --help               display help for command
+
+Examples:
+  A question that does not apply to one entity:
+    mnemosine pending dismiss lleva_inventarios --entity "Acme SA" --note "Services only"
 ```
 
 ### `mnemosine pending reopen` (alias: reabrir)
@@ -1044,6 +1056,40 @@ Options:
   -y, --yes                skip the confirmation prompt
   --reason <text>          justification recorded in the audit trail (required)
   -h, --help               display help for command
+
+Examples:
+  The policy changed: ask the key again for one entity:
+    mnemosine pending reopen zona_horaria --entity "Acme SA"
+```
+
+### `mnemosine pending explain` (alias: explicar)
+
+```
+Usage: mnemosine pending explain|explicar [options] <key>
+
+Explains where the value of a decision comes from: the five links, what each
+holds, and which one answers
+
+Arguments:
+  key                                      Decision key (see: mnemosine pending --all)
+
+Options:
+  -e, --entity <idOrName>                  Legal entity
+  --jurisdiction <code>                    Explain the tenant answer of this fiscal jurisdiction (MX or US); --entity must be one of its entities
+  --format <table|json|ndjson|csv|tsv|md>  output format (default: "table")
+  --json                                   shorthand for --format json
+  -o, --output <path>                      write to a file instead of stdout
+  --fields [names]                         comma-separated columns; with no value, lists the available ones
+  -q, --quiet                              identifiers only, one per line, for piping
+  -h, --help                               display help for command
+
+Examples:
+  Where the value of a key comes from, for one entity:
+    mnemosine pending explain destino_del_resultado_del_ejercicio --entity "Delaware Inc"
+  The same key, for the tenant answer of the United States:
+    mnemosine pending explain destino_del_resultado_del_ejercicio --jurisdiction US --entity "Delaware Inc"
+  The five links as JSON, for a script:
+    mnemosine pending explain zona_horaria --json
 ```
 
 ## `mnemosine login` (alias: entrar)
