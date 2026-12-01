@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach, type Mock } from 'vitest';
 import { types } from 'pg';
 
-// MNE-001-277 · TipoNomina, PeriodicidadPago and Antiguedad come from the run,
+// MNE-001-277 · TipoNomina, PeriodicidadPago and Antigüedad come from the run,
 // the pay schedule and the hire date, not from literals or the surname.
 
 // The generator runs on one transaction since MNE-001-736: its client is this same double.
@@ -40,8 +40,8 @@ async function xmlFor(over: Record<string, string | Date | null>): Promise<strin
           isr_withheld: '0', subsidio_empleo: '0', subsidio_entregado_efectivo: '0',
           imss_employee: '0', infonavit_withheld: '0',
           period_start: '2026-03-02', period_end: '2026-03-08', pay_date: '2026-03-08', tax_year: 2026,
-          emp_first: 'Ana', emp_last: 'Prueba', emp_second_last: null, emp_rfc: null, emp_curp: null,
-          emp_nss: null, emp_number: 'E1', tipo_regimen_sat: '02', tipo_contrato_sat: '01',
+          emp_first: 'Ana', emp_last: 'Prueba', emp_second_last: null, emp_rfc: 'XOJI740919U48', emp_curp: 'XOJI740919MQTDMN01',
+          emp_nss: '12345678901', emp_work_state: 'QUE', emp_number: 'E1', tipo_regimen_sat: '02', tipo_contrato_sat: '01',
           tipo_jornada_sat: '01', riesgo_puesto: '01', puesto: null, hire_date: '2026-01-05',
           entity_tax_id: 'AAA010101AAA', entity_name: 'Empresa',
           // The parties' own data (MNE-001-278): without them the stamp is refused.
@@ -74,7 +74,7 @@ describe('payroll CFDI header attributes', () => {
     expect(doc).toContain('TipoNomina="O"');
     expect(doc).toContain('PeriodicidadPago="02"');
     // 2026-01-05 .. 2026-03-08 inclusive = 63 days = 9 weeks
-    expect(doc).toContain('Antiguedad="P9W"');
+    expect(doc).toContain('Antigüedad="P9W"');
   });
 
   it('an off-cycle run is E / 99 whatever the employee surname says', async () => {
@@ -243,7 +243,7 @@ describe('the dates of a row as the driver reads it', () => {
     expect(doc).toContain(' FechaPago="2026-08-14" FechaInicialPago="2026-08-01" FechaFinalPago="2026-08-15"');
     expect(doc).toContain(' FechaInicioRelLaboral="2025-03-09"');
     expect(doc).toContain(' NumDiasPagados="15"');
-    expect(doc).toContain(' Antiguedad="P75W"');
+    expect(doc).toContain(' Antigüedad="P75W"');
     expect(mockStamp.mock.calls[0][0]).toBe(doc);
   });
 

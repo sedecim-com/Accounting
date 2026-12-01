@@ -10002,8 +10002,9 @@ Commands:
                                     identifiers masked
   list|listar [options]             List the employees of the entity, active by
                                     default, with no tax identifiers
-  edit|editar [options] <employee>  Correct one employee's fiscal postal code,
-                                    the receiver's address on their payroll CFDI
+  edit|editar [options] <employee>  Correct what the payroll CFDI states of one
+                                    employee: fiscal postal code, risk class,
+                                    work state, RFC, CURP, NSS
   help [command]                    display help for command
 ```
 
@@ -10112,8 +10113,8 @@ Examples:
 ```
 Usage: mnemosine employee edit|editar [options] <employee>
 
-Correct one employee's fiscal postal code, the receiver's address on their
-payroll CFDI
+Correct what the payroll CFDI states of one employee: fiscal postal code, risk
+class, work state, RFC, CURP, NSS
 
 Arguments:
   employee                                 employee number or id
@@ -10127,7 +10128,10 @@ Options:
   -o, --output <path>                      write to a file instead of stdout
   --fields [names]                         comma-separated columns; with no value, lists the available ones
   -q, --quiet                              identifiers only, one per line, for piping
-  --postal-code <cp>                       postal code of the fiscal address, as on the tax status certificate (5 digits, required)
+  --postal-code <cp>                       postal code of the fiscal address, as on the tax status certificate (5 digits)
+  --risk-class <class>                     work risk class, 1 to 5 (99 if it does not apply)
+  --work-state <key>                       the SAT's key of the state where the employee works: JAL, CMX, NLE…
+  --file <path>                            JSON object with "rfc", "curp" and/or "nss": identifiers never go on the command line
   --reason <text>                          justification recorded in the audit trail
   -y, --yes                                skip the confirmation prompt
   -h, --help                               display help for command
@@ -10135,6 +10139,10 @@ Options:
 Examples:
   The postal code on the employee's tax status certificate:
     mnemosine employee edit E-0042 --postal-code 76028 --reason "Tax status certificate of November"
+  The risk class and the state where the employee works:
+    mnemosine employee edit E-0042 --risk-class 2 --work-state QUE
+  RFC, CURP and NSS from a file, a JSON object with "rfc", "curp" and "nss", so they never reach shell history:
+    mnemosine employee edit E-0042 --file ana-ids.json
 ```
 
 ## `mnemosine payslip` (alias: recibo)

@@ -37,8 +37,8 @@ async function xmlFor(over: Record<string, string>): Promise<string> {
           isr_withheld: '10.00', subsidio_empleo: '100.00', subsidio_entregado_efectivo: '0',
           imss_employee: '0', infonavit_withheld: '0',
           period_start: '2026-03-01', period_end: '2026-03-15', pay_date: '2026-03-15', tax_year: 2026,
-          emp_first: 'Ana', emp_last: 'Prueba', emp_second_last: null, emp_rfc: null, emp_curp: null,
-          emp_nss: null, emp_number: 'E1', tipo_regimen_sat: '02', tipo_contrato_sat: '01',
+          emp_first: 'Ana', emp_last: 'Prueba', emp_second_last: null, emp_rfc: 'XOJI740919U48', emp_curp: 'XOJI740919MQTDMN01',
+          emp_nss: '12345678901', emp_work_state: 'QUE', emp_number: 'E1', tipo_regimen_sat: '02', tipo_contrato_sat: '01',
           tipo_jornada_sat: '01', riesgo_puesto: '1', puesto: null, hire_date: '2026-01-05',
           entity_tax_id: 'AAA010101AAA', entity_name: 'Empresa',
           // The parties' own data (MNE-001-278): without them the stamp is refused.
@@ -70,21 +70,20 @@ const attr = (xml: string, name: string): Decimal => {
   return new Decimal(m![1]);
 };
 
-/** Total = SubTotal − Descuento + TotalOtrosPagos; a receipt with no deduction writes no Descuento (MNE-001-924). */
+/**
+ * SubTotal = TotalPercepciones + TotalOtrosPagos and Total = SubTotal − Descuento (MNE-001-928,
+ * the standard's NOM20 and NOM21); a receipt with no deduction writes no Descuento (MNE-001-924).
+ */
 function expectTotalIdentity(xml: string): void {
   const discount = /\bDescuento="/.test(xml) ? attr(xml, 'Descuento') : new Decimal(0);
-  const sum = attr(xml, 'SubTotal').minus(discount).plus(attr(xml, 'TotalOtrosPagos'));
-  expect(attr(xml, 'Total').toFixed(2)).toBe(sum.toFixed(2));
+  expect(attr(xml, 'SubTotal').toFixed(2)).toBe(attr(xml, 'TotalPercepciones').plus(attr(xml, 'TotalOtrosPagos')).toFixed(2));
+  expect(attr(xml, 'Total').toFixed(2)).toBe(attr(xml, 'SubTotal').minus(discount).toFixed(2));
 }
 
 /**
  * The generated OtrosPagos inside a minimal hand-written Nomina, as the plan
- * of #600 allows. The whole generated complement does not pass nomina12.xsd
- * yet for four reasons outside the subsidy node, all of them for #92
- * (MNE-001-278, MNE-001-279): the attribute is written `Antiguedad` and the
- * schema names it `Antigüedad`; `NumSeguridadSocial=""` when the worker has no
- * NSS; and the fallback `RiesgoPuesto="01"` is not in c_RiesgoPuesto (1 to 5,
- * 99). The fourth, a `Deducciones` with no child, went with MNE-001-924.
+ * of #600 allows. The whole generated complement passes nomina12.xsd since
+ * MNE-001-928, whose spec judges it (mne-001-928-payroll-cfdi-xsd.spec.ts).
  */
 function minimalComplementWith(xml: string): string {
   const node = /<nomina12:OtrosPagos>[\s\S]*<\/nomina12:OtrosPagos>/.exec(xml);
