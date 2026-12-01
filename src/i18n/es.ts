@@ -5195,6 +5195,10 @@ export const ES: Record<keyof typeof EN, string> = {
   'diot.finding.vat_not_creditable':
     'Gasto {billNumber}: {iva} de IVA pagado este mes no son acreditables. Su póliza llevó el IVA al gasto no deducible junto con el gasto (LIVA art. 5o. fr. I), así que el mes acredita 0.00 por él, como el mayor. La DIOT declara el valor de sus actos sin IVA acreditable; las casillas de IVA no acreditable todavía no se llenan (tarea pendiente), así que el archivo no declara los {iva}.',
   // ==== end of MNE-001-906 ====
+  // ==== MNE-001-908 · a restaurant meal split by LISR art. 28 fr. XX; see en.ts ====
+  'diot.finding.vat_partly_not_creditable':
+    'Gasto {billNumber}: {iva} de IVA pagado este mes no son acreditables. Su póliza partió el consumo por la LISR art. 28 fr. XX y sólo aparcó el IVA de la parte deducible (LIVA art. 5o. fr. I), así que el mes acredita {credited} por él, como el mayor; el resto fue al gasto no deducible. Las casillas de IVA no acreditable de la DIOT todavía no se llenan (tarea pendiente), así que el archivo no declara los {iva}.',
+  // ==== end of MNE-001-908 ====
   // ---- MNE-001-894 · a received CFDI in a currency other than the entity's: held, or converted; see en.ts ----
   'error.CFDI_REQUIERE_DECISION.received_foreign_currency':
     'Este CFDI recibido viene en {currency} {stated, select, no {y no declara tipo de cambio (TipoCambio),} other {con tipo de cambio {rate}}} y los libros se llevan en {functional}. Contabilizar sus cifras tal cual registraría importes en {currency} como si fueran {functional}, así que no se contabilizó ni se escribió nada: espera en la bandeja. El despacho elige a qué tipo de cambio se registra un CFDI así con `mnemosine pending define received_cfdi_exchange_rate document_rate` (el TipoCambio del propio CFDI) o `published_rate` (el tipo de fuente_tipo_cambio para la fecha del CFDI); mientras la respuesta sea `hold`, la de omisión, ninguno se contabiliza.',
