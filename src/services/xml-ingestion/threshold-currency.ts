@@ -43,20 +43,43 @@ export async function thresholdInDocumentCurrency(
   threshold: { amount: number; currency: string },
   document: { currency: string; date: string }
 ): Promise<DocumentThreshold> {
-  if (threshold.currency === 'MXN' || threshold.currency === document.currency) {
-    return { amount: threshold.amount, rate: null };
-  }
-  try {
-    const r = await tipoParaConversion(ctx.tenantId, ctx.entityId, document.date, {
-      de: threshold.currency,
-      a: document.currency,
-    });
-    return {
-      amount: new Decimal(threshold.amount).times(r.tasa).toDecimalPlaces(2).toNumber(),
-      rate: { rate: r.tasa, source: r.fuente },
-    };
-  } catch (e) {
-    if (NO_RATE.has((e as { code?: string }).code ?? '')) return { amount: 0, rate: null, missingRate: true };
-    throw e;
-  }
+  return (await thresholdsInDocumentCurrency(ctx, [threshold], document))[0];
+}
+
+/**
+ * Several panel amounts against one document (MNE-001-325 part 2b): the rate
+ * of each foreign currency is read once, so the capitalization and prepaid
+ * thresholds of a United States entity cost one conversion between them.
+ */
+export async function thresholdsInDocumentCurrency(
+  ctx: { tenantId: string; entityId: string },
+  thresholds: ReadonlyArray<{ amount: number; currency: string }>,
+  document: { currency: string; date: string }
+): Promise<DocumentThreshold[]> {
+  const rates = new Map<string, Promise<{ rate: string; source: string } | null>>();
+  const rateOf = (currency: string) => {
+    let r = rates.get(currency);
+    if (!r) {
+      r = tipoParaConversion(ctx.tenantId, ctx.entityId, document.date, { de: currency, a: document.currency }).then(
+        (t) => ({ rate: t.tasa, source: t.fuente }),
+        (e: unknown) => {
+          if (NO_RATE.has((e as { code?: string }).code ?? '')) return null;
+          throw e;
+        }
+      );
+      rates.set(currency, r);
+    }
+    return r;
+  };
+  return Promise.all(
+    thresholds.map(async (threshold): Promise<DocumentThreshold> => {
+      // Zero is zero in any currency: no rate to read, nothing to report missing.
+      if (threshold.currency === 'MXN' || threshold.currency === document.currency || threshold.amount === 0) {
+        return { amount: threshold.amount, rate: null };
+      }
+      const rate = await rateOf(threshold.currency);
+      if (!rate) return { amount: 0, rate: null, missingRate: true };
+      return { amount: new Decimal(threshold.amount).times(rate.rate).toDecimalPlaces(2).toNumber(), rate };
+    })
+  );
 }

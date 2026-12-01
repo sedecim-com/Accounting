@@ -140,6 +140,7 @@ async function stampHoldingThePaycheck(
     emp_rfc: string | null;
     emp_curp: string | null;
     emp_nss: string | null;
+    emp_sbc: string | null;
     emp_number: string;
     tipo_regimen_sat: string | null;
     tipo_contrato_sat: string | null;
@@ -167,7 +168,7 @@ async function stampHoldingThePaycheck(
             pp.period_start, pp.period_end, pp.pay_date, pp.tax_year,
             e.first_name AS emp_first, e.middle_name AS emp_middle, e.last_name AS emp_last,
             e.second_last_name AS emp_second_last, e.work_state AS emp_work_state,
-            e.rfc AS emp_rfc, e.curp AS emp_curp, e.nss AS emp_nss,
+            e.rfc AS emp_rfc, e.curp AS emp_curp, e.nss AS emp_nss, e.sbc AS emp_sbc,
             e.employee_number AS emp_number,
             e.tipo_regimen_sat, e.tipo_contrato_sat, e.tipo_jornada_sat,
             e.riesgo_puesto, e.puesto, e.hire_date, e.postal_code AS emp_postal_code,
@@ -222,7 +223,7 @@ async function stampHoldingThePaycheck(
     });
   }
 
-  // THE PARTIES' OWN DATA, OR NO STAMP (MNE-001-278 and MNE-001-928, #92).
+  // THE PARTIES' OWN DATA, OR NO STAMP (MNE-001-278, MNE-001-928 and MNE-001-1029, #92).
   // After the two refusals above and before anything else is read: see
   // `payrollCfdiParties`.
   const parties = payrollCfdiParties(r);
@@ -337,7 +338,7 @@ async function stampHoldingThePaycheck(
 ${parties.employerRegistration === null ? '' : `      <nomina12:Emisor${optionalAttribute('RegistroPatronal', parties.employerRegistration)}/>\n`}      <nomina12:Receptor Curp="${parties.receiverCurp}"${optionalAttribute('NumSeguridadSocial', parties.socialSecurityNumber)}
         FechaInicioRelLaboral="${hireDate}" Antigüedad="${seniority}"
         TipoContrato="${parties.contract}" TipoJornada="${r.tipo_jornada_sat || '01'}"
-        TipoRegimen="${regime}" NumEmpleado="${escapeXml(r.emp_number)}"${optionalAttribute('Puesto', r.puesto?.trim() || null)}${optionalAttribute('RiesgoPuesto', parties.riskClass)}
+        TipoRegimen="${regime}" NumEmpleado="${escapeXml(r.emp_number)}"${optionalAttribute('Puesto', r.puesto?.trim() || null)}${optionalAttribute('RiesgoPuesto', parties.riskClass)}${optionalAttribute('SalarioDiarioIntegrado', parties.integratedWage)}
         PeriodicidadPago="${paymentPeriodicity}" ClaveEntFed="${parties.workState}"/>
       <nomina12:Percepciones TotalGravado="${totalTaxable.toFixed(2)}" TotalExento="${totalExempt.toFixed(2)}" TotalSueldos="${totalPercepciones.toFixed(2)}">
 ${percepcionesXml}
@@ -575,8 +576,12 @@ type PayRunType = (typeof PAY_RUN_TYPES)[number];
  * the receiver must state the NSS, the start date, the seniority, the risk
  * class and the integrated daily wage; the state is a Mexican key of the
  * SAT's catalogue. So a contract 09 or above (asimilados) states no
- * registration, and its NSS and class only if recorded. The integrated daily
- * wage is not written: no column holds it (see payroll.md).
+ * registration, and its NSS and class only if recorded.
+ *
+ * CONTRACT: with the registration the receiver states SalarioDiarioIntegrado
+ * (#92, MNE-001-1029): `employees.sbc`, the integrated daily wage the run takes
+ * for the IMSS quotas, to two decimals rounded half up, or an item of the
+ * refusal naming `employee edit --sbc`. A contract 09 or above states none.
  */
 export function payrollCfdiParties(r: {
   entity_tax_id: string;
@@ -588,6 +593,7 @@ export function payrollCfdiParties(r: {
   emp_rfc: string | null;
   emp_curp: string | null;
   emp_nss: string | null;
+  emp_sbc: string | null;
   riesgo_puesto: string | null;
   emp_work_state: string | null;
   tipo_contrato_sat: string | null;
@@ -601,6 +607,8 @@ export function payrollCfdiParties(r: {
   receiverCurp: string;
   socialSecurityNumber: string | null;
   riskClass: string | null;
+  /** SalarioDiarioIntegrado to two decimals; only with the employer registration. */
+  integratedWage: string | null;
   workState: string;
   contract: string;
 } {
@@ -654,6 +662,12 @@ export function payrollCfdiParties(r: {
     subordinate
   );
   receiver('payroll.cfdi.party.employee_risk_class', parties.riskClass, riskClass !== null, subordinate);
+  // SalarioDiarioIntegrado (MNE-001-1029): the standard asks for it with the registration, as the NSS and
+  // the class. It is `employees.sbc`, the integrated daily wage the run takes for the IMSS quotas (LSS
+  // art. 27 builds it from the payments of LFT art. 84 and excludes nine items; the 25-UMA cap of art. 28
+  // is the calculators', not the column's). A contract 09 or above, with no registration, states none.
+  const wage = subordinate ? present(r.emp_sbc) : '';
+  if (subordinate) receiver('payroll.cfdi.party.employee_sbc', wage, positiveAmount(wage));
   receiver('payroll.cfdi.party.employee_work_state', parties.workState, MX_STATE_KEYS.includes(parties.workState));
   if (missing.length > 0) {
     throw new ValidationError(
@@ -667,7 +681,16 @@ export function payrollCfdiParties(r: {
     );
   }
   // c_RiesgoPuesto is 1 to 5 and 99; the payroll columns keep the class as 01 to 05.
-  return { ...parties, riskClass: riskClass === null || riskClass === '99' ? riskClass : riskClass.slice(1) };
+  return {
+    ...parties,
+    riskClass: riskClass === null || riskClass === '99' ? riskClass : riskClass.slice(1),
+    integratedWage: wage === '' ? null : new Decimal(wage).toFixed(2, Decimal.ROUND_HALF_UP),
+  };
+}
+
+/** A stored amount above zero; anything else is an item of the refusal, never a zero on the receipt. */
+function positiveAmount(value: string): boolean {
+  return /^\d+(\.\d+)?$/.test(value) && new Decimal(value).greaterThan(0);
 }
 
 /** c_TipoContrato 01 to 08: a subordinate work relationship, which states the employer registration. */

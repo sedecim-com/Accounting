@@ -17,13 +17,14 @@ import { t } from '../i18n/index.js';
 import type { EmployeeCommonOpts, EmployeeLeafKit } from './employee-command.js';
 
 // ============================================================
-// employee edit (MNE-001-278 and MNE-001-928, #92)
+// employee edit (MNE-001-278, MNE-001-928 and MNE-001-1029, #92)
 //
 // Sets what one employee's payroll CFDI states of them and the stamp refuses
 // to replace: the postal code of the fiscal address (DomicilioFiscalReceptor),
 // the work risk class (RiesgoPuesto), the state where they work (ClaveEntFed),
-// and RFC, CURP and NSS. The other columns of the catalogue row keep waiting
-// for a task of their own.
+// the integrated daily wage (SalarioDiarioIntegrado, `employees.sbc`, which the
+// next run also takes for the IMSS quotas), and RFC, CURP and NSS. The other
+// columns of the catalogue row keep waiting for a task of their own.
 //
 // SECURITY: RFC, CURP AND NSS COME FROM A FILE, NEVER FROM THE COMMAND LINE,
 // as in `employee create`: a flag would leave them in shell history and in
@@ -39,6 +40,7 @@ interface EditOpts extends EmployeeCommonOpts {
   postalCode?: string;
   riskClass?: string;
   workState?: string;
+  sbc?: string;
   file?: string;
   reason?: string;
 }
@@ -71,9 +73,10 @@ export function registerEmployeeEdit(family: Command, kit: EmployeeLeafKit): voi
   optionByKey(edit, '--postal-code <cp>', 'help.employee.edit.option.postal_code');
   optionByKey(edit, '--risk-class <class>', 'help.employee.edit.option.risk_class');
   optionByKey(edit, '--work-state <key>', 'help.employee.edit.option.work_state');
+  optionByKey(edit, '--sbc <amount>', 'help.employee.edit.option.sbc');
   optionByKey(edit, '--file <path>', 'help.employee.edit.option.file');
   optionByKey(edit, '--reason <text>', 'help.employee.edit.option.reason');
-  declareRisk(edit, { risk: 'escritura', agent: false, writes: 'employees: postal code, risk class, work state, RFC, CURP, NSS; no journal entry' });
+  declareRisk(edit, { risk: 'escritura', agent: false, writes: 'employees: postal code, risk class, work state, SBC, RFC, CURP, NSS; no journal entry' });
   edit.addHelpText('after', () => `\n${t('help.employee.edit.footer')}\n`);
   edit.action((ref: string, opts: EditOpts) =>
     kit.run(async () => {
@@ -82,6 +85,7 @@ export function registerEmployeeEdit(family: Command, kit: EmployeeLeafKit): voi
         ...(opts.postalCode === undefined ? {} : { postal_code: opts.postalCode }),
         ...(opts.riskClass === undefined ? {} : { riesgo_puesto: opts.riskClass }),
         ...(opts.workState === undefined ? {} : { work_state: opts.workState }),
+        ...(opts.sbc === undefined ? {} : { sbc: opts.sbc }),
       };
       if (Object.keys(patch).length === 0) throw usageError({ key: 'payroll.employee.edit.nothing_to_set' });
       const scope = await kit.scopeForWrite(opts);

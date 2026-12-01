@@ -227,7 +227,7 @@ describe('the listing shows the default the books run on', () => {
     expect(defaultIn(KEY, 'dos_pasos_hasta_asamblea', 'MX')).toBe('dos_pasos_hasta_asamblea');
     expect(defaultIn(KEY, 'dos_pasos_hasta_asamblea', null)).toBe('dos_pasos_hasta_asamblea');
     // A seeded default from an older catalog keeps governing a key with no override.
-    expect(defaultIn('umbral_anticipado_mxn', '12345', 'US')).toBe('12345');
+    expect(defaultIn('cotejo_umbral_confianza', '12345', 'US')).toBe('12345');
     expect(defaultIn('retired_key', null, 'US')).toBeNull();
   });
 

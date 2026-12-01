@@ -3398,6 +3398,13 @@
     },
     {
       "class": "policy-value",
+      "where": "cotejo_monto_maximo_auto/preguntar",
+      "es": "preguntar",
+      "en": "ask",
+      "why": "`ask` is this house's verb for «hand the decision back to a person», as in `cfdi_periodo_cerrado/preguntar`. Here it is the United States default of the ceiling (MNE-001-325 part 2b): a person confirms every match until the firm types a ceiling in USD; `techoDeMontoAuto` reads it as 0."
+    },
+    {
+      "class": "policy-value",
       "where": "cotejo_umbral_confianza/0.75",
       "es": "0.75",
       "en": null,
@@ -3771,6 +3778,14 @@
       "en": null,
       "keptBecause": "identical-in-both",
       "why": "Ya es inglés y es el literal exacto que el motor lee: `ingest-thresholds.ts:71` hace `polAuto.value === 'shadow'` y el comentario de :28 lo cita por nombre. Traducirlo apagaría el modo sombra en silencio, porque la comparación es contra la cadena y no contra un enum."
+    },
+    {
+      "class": "policy-value",
+      "where": "ingest_auto_post_max_monto/0",
+      "es": "0",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "A number, not vocabulary: the United States option and default of the cap (MNE-001-325 part 2b), 0 USD, so every invoice goes to review until the firm types its cap. Translating it means nothing, and changing the string would change the datum, not the language."
     },
     {
       "class": "policy-value",
