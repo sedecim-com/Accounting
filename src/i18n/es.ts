@@ -542,6 +542,11 @@ export const ES: Record<keyof typeof EN, string> = {
   'error.CFDI_REQUIERE_DECISION.rep_own_account':
     'La entidad tiene {count} cuentas bancarias activas y este nodo de pago {named, select, yes {nombra en {field} la cuenta ••••{last4}, que no identifica a una sola de ellas} other {no nombra ninguna en {field}}}: crear el pago movería la cuenta de banco por omisión, sea cual sea la que el dinero dejó o recibió. No se creó pago ni póliza. Regístralo a mano en su cuenta, con la fecha del pago, con `mnemosine {command} <cuenta>`, y corre `mnemosine rep reconcile`, que lo liga.',
   // ---- end of MNE-001-948 ----
+
+  // ---- MNE-001-326 · a figure of the law with no row in force on the date of the fact (issue #123) ----
+  'error.LEGAL_PARAMETER_NOT_IN_FORCE':
+    'El parámetro legal {key} de {jurisdiction} no tiene cifra vigente al {date}, la fecha del hecho: {gap, select, never_loaded {nunca se cargó ninguna fila} not_yet_in_force {la fila cargada empieza después} repealed {está derogado y sin sustituto} other {su fila no guarda una cifra}}. No se supone ninguna cifra. Carga la ley con `{command}`; una fila cargada a mano se corrige con su fuente oficial. No se escribió nada.',
+  // ---- end of MNE-001-326 ----
   // ---- MNE-001-729 · I9 by folder, part 6: the messages of src/api/rest; see en.ts ----
   'error.FORBIDDEN.entity_header_repeated': 'x-entity-id viene repetida: la petición actúa sobre una sola entidad',
   'error.VALIDATION_ERROR.entity.several_named':

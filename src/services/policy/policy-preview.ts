@@ -2,6 +2,8 @@ import { query } from '../../database/connection.js';
 import { concordanciaSombra } from '../../ai/shadow-verdicts.js';
 import { getPolicySpec } from './pending-catalog.js';
 import { FLOOR_SOMBRA_ACUERDO, FLOOR_SOMBRA_DIAS, FLOOR_SOMBRA_VEREDICTOS } from '../../ai/floor.js';
+import { legalParameterAt, LegalParameterUnavailableError, notInForce } from '../jurisdiction/legal-parameters.js';
+import { LAW_KEYS } from '../xml-ingestion/cfdi-decisions.js';
 
 // ============================================================
 // POLICY IMPACT PREVIEW
@@ -50,12 +52,6 @@ export type PreviewFn = (ctx: PreviewContext) => Promise<string[]>;
 const money = (ctx: PreviewContext, n: number): string => ctx.text.money(n, ctx.currency);
 const pct = (ctx: PreviewContext, part: number, whole: number): string =>
   ctx.text.percent(Math.round((part / whole) * 100) / 100);
-
-/**
- * Restaurant spend is deductible at 8.5 % (LISR art. 28 fr. XX). Still wired
- * here: serving it from `legal_parameters` is a separate change.
- */
-const RESTAURANT_DEDUCTIBLE_RATE = 0.085;
 
 /**
  * The figures a preview probes are the catalog's own options, read from it:
@@ -180,28 +176,54 @@ export const PREVIEWS: Record<string, PreviewFn> = {
       : [ctx.text.t('policy_preview.inventory.none')];
   },
 
-  /** Whether restaurant invoices are frequent enough to matter. */
+  /**
+   * Whether restaurant invoices are frequent enough to matter. MNE-001-326: the
+   * deductible share of LISR art. 28 fr. XX is the `legal_parameters` row in force
+   * on EACH CFDI's date, joined in the same query (the unique key of 080 serves the
+   * lookup); a CFDI with no rate in force refuses by key instead of being priced at
+   * a rate nobody loaded, and `previewFor` turns that into silence.
+   */
   async politica_restaurantes(ctx) {
-    const r = await query<{ n: string; total: string }>(
-      `SELECT count(*)::text n, COALESCE(SUM(subtotal),0)::text total
-       FROM xml_documents
-       WHERE entity_id = $1
-         AND (emisor_nombre ILIKE '%restaurant%' OR emisor_nombre ILIKE '%cafe%'
-              OR emisor_nombre ILIKE '%comedor%')`,
-      [ctx.entityId]
+    const r = await query<{
+      n: string; total: string; deductible: string; min_rate: string | null; max_rate: string | null;
+      unrated: string; first_unrated: string | null;
+    }>(
+      `SELECT count(*)::text n, COALESCE(SUM(x.subtotal),0)::text total,
+              COALESCE(SUM(x.subtotal * lp.value::numeric),0)::text deductible,
+              MIN(lp.value::numeric)::text min_rate, MAX(lp.value::numeric)::text max_rate,
+              count(*) FILTER (WHERE lp.value IS NULL)::text unrated,
+              to_char(MIN(x.cfdi_fecha::date) FILTER (WHERE lp.value IS NULL), 'YYYY-MM-DD') first_unrated
+       FROM xml_documents x
+       LEFT JOIN LATERAL (
+         SELECT value FROM legal_parameters
+          WHERE jurisdiction = 'MX' AND key = $2 AND effective_from <= x.cfdi_fecha::date
+          ORDER BY effective_from DESC LIMIT 1
+       ) lp ON true
+       WHERE x.entity_id = $1
+         AND (x.emisor_nombre ILIKE '%restaurant%' OR x.emisor_nombre ILIKE '%cafe%'
+              OR x.emisor_nombre ILIKE '%comedor%')`,
+      [ctx.entityId, LAW_KEYS.restaurantRate]
     );
-    const n = Number(r.rows[0]?.n ?? 0);
+    const row = r.rows[0];
+    const n = Number(row?.n ?? 0);
     if (n === 0) return [ctx.text.t('policy_preview.restaurants.none')];
-    const total = Number(r.rows[0].total);
+    if (Number(row.unrated) > 0) {
+      // The reader names why (never loaded, not yet in force, repealed); it always throws here.
+      const day = row.first_unrated ?? '';
+      const err: unknown = await legalParameterAt('MX', LAW_KEYS.restaurantRate, day).then(() => null, (e: unknown) => e);
+      if (err instanceof LegalParameterUnavailableError) throw notInForce(err);
+      throw err instanceof Error ? err : new Error(`No ${LAW_KEYS.restaurantRate} was in force on ${day} for a restaurant CFDI.`);
+    }
+    const total = Number(row.total);
+    const deductible = Number(row.deductible);
+    const pctOf = (rate: string | null) => ctx.text.percent(Number(rate), { maximumFractionDigits: 1 });
     return [
       ctx.text.t('policy_preview.restaurants.intro', { count: n, total: money(ctx, total) }),
       ctx.text.t('policy_preview.restaurants.deductible', {
-        rate: ctx.text.percent(RESTAURANT_DEDUCTIBLE_RATE, { maximumFractionDigits: 1 }),
-        amount: money(ctx, total * RESTAURANT_DEDUCTIBLE_RATE),
+        rate: row.min_rate === row.max_rate ? pctOf(row.min_rate) : `${pctOf(row.min_rate)}–${pctOf(row.max_rate)}`,
+        amount: money(ctx, deductible),
       }),
-      ctx.text.t('policy_preview.restaurants.non_deductible', {
-        amount: money(ctx, total * (1 - RESTAURANT_DEDUCTIBLE_RATE)),
-      }),
+      ctx.text.t('policy_preview.restaurants.non_deductible', { amount: money(ctx, total - deductible) }),
     ];
   },
 

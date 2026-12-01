@@ -158,7 +158,7 @@ export const LEGAL_PARAMETERS_SEED: readonly LegalParameterSeedRow[] = [
       'decree, with a list of municipalities, and it comes with J0.4.',
   },
 
-  // ── ISR: los dos umbrales que hoy están quemados en la ingesta ─────────
+  // ── ISR: the two figures the CFDI ingestion reads on the CFDI date (MNE-001-326) ──
   {
     jurisdiction: 'MX',
     key: 'income_tax.cash_payment_deduction_limit',
@@ -174,8 +174,7 @@ export const LEGAL_PARAMETERS_SEED: readonly LegalParameterSeedRow[] = [
       'LISR art. 27 fr. III: payments over $2,000.00 are deductible only by transfer, nominative ' +
       'cheque, card or e-wallet. Law published in the DOF on 11-12-2013, in force since 1 January ' +
       '2014. The fuel exception —which applies even below that amount— is a RULE, not a parameter, ' +
-      'and does not fit in this table. Today the figure is hard-coded in ' +
-      'src/services/xml-ingestion/cfdi-decisions.ts (CASH_DEDUCTION_LIMIT_MXN).',
+      'and does not fit in this table.',
   },
   {
     jurisdiction: 'MX',
@@ -187,8 +186,7 @@ export const LEGAL_PARAMETERS_SEED: readonly LegalParameterSeedRow[] = [
     sourceNote:
       'LISR art. 28 fr. XX: 91.5 % of restaurant consumption is not deductible, so the deductible ' +
       'share is 8.5 %, and only when paid by card, nominative cheque or e-wallet. Law in force since ' +
-      '1 January 2014. Today the rate is hard-coded TWICE: cfdi-decisions.ts ' +
-      '(RESTAURANT_DEDUCTIBLE_RATE) and policy-preview.ts.',
+      '1 January 2014.',
   },
 
   // ── UMA: la fila que justifica el tramo entero ─────────────────────────

@@ -675,6 +675,12 @@ export const EN = {
     'The entity has {count} active bank accounts and this payment node {named, select, yes {names in {field} the account ••••{last4}, which does not identify one of them} other {names none in {field}}}: creating the payment would move the default bank account, whichever the money left or entered. No payment and no entry were created. Record it by hand on its account, with the date of the payment, using `mnemosine {command} <account>`, and run `mnemosine rep reconcile`, which links it.',
   // ---- end of MNE-001-948 ----
 
+  // ---- MNE-001-326 · a figure of the law with no row in force on the date of the fact (issue #123) ----
+  // `gap` is the reader's (legal-parameters.ts); the key, the date and the command are parameters, never translated.
+  'error.LEGAL_PARAMETER_NOT_IN_FORCE':
+    'The legal parameter {key} of {jurisdiction} has no figure in force on {date}, the date of the fact: {gap, select, never_loaded {no row of it was ever loaded} not_yet_in_force {the row loaded starts later} repealed {it is repealed with no replacement} other {its row does not hold a figure}}. No figure is assumed. Load the law with `{command}`; a row loaded by hand is corrected from its official source. Nothing was written.',
+  // ---- end of MNE-001-326 ----
+
   // ---- MNE-001-729 · I9 by folder, part 6: the messages of src/api/rest that reached the caller in Spanish prose (issue #151) ----
   // `error.<CODE>[.<case>]` for an error, codes unchanged; `api.<router>.<case>` for
   // a text a route writes into a response body. The Spanish twin is the text each
