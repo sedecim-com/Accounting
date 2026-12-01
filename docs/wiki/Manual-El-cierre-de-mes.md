@@ -163,7 +163,11 @@ Un activo que sale de la empresa sin que recibas nada por él (desecho, donació
 mnemosine asset dispose AF-2026-00007 --date 2026-07-20 --reason "Pérdida total en un accidente; sin seguro" --dry-run
 ```
 
-Un mes ya contabilizado después del que permite la política se niega y se nombra su póliza: la reversas tú y vuelves a dar de baja. La venta con su precio y su utilidad todavía no se registra con este comando. La póliza de una baja aprobada tampoco se reversa ni se anula todavía: `entry reverse` y `entry void` la rechazan nombrando el activo; si la baja estuvo mal, corrígela con una póliza propia.
+Un mes ya contabilizado después del que permite la política se niega y se nombra su póliza: la reversas tú y vuelves a dar de baja. La venta con su precio y su utilidad todavía no se registra con este comando. La póliza de una baja aprobada no se reversa ni se anula sola: `entry reverse` y `entry void` la rechazan nombrando el activo. Si la baja estuvo mal, se deshace con `asset restore`: reversa la póliza en un mes abierto y devuelve el activo al estado que tenía, con su costo y su depreciación acumulada, en un solo paso. Nombra los meses que quedaron sin depreciación desde la baja, para que los corras con `depreciation post`; si uno de ellos ya está cerrado, se niega y lo nombra.
+
+```bash
+mnemosine asset restore AF-2026-00007 --date 2026-07-10 --reason "La aseguradora pagó la reparación" --dry-run
+```
 
 Un aviso que todavía no se entera: cuando la ingesta capitaliza un CFDI como activo fijo, el aviso que viaja con el documento dice que el sistema no registra el activo ni calcula su depreciación. La segunda mitad ya no es cierta —el camino es `asset create` y `depreciation post`, arriba—; la primera sí: la ingesta no da de alta el activo en el registro, eso lo haces tú.
 
