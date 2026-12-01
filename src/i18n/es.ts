@@ -1029,6 +1029,16 @@ export const ES: Record<keyof typeof EN, string> = {
   'help.asset.dispose.option.proceeds_account':
     'el código de la cuenta a la que se carga el importe: el banco donde se cobró, o una cuenta por cobrar distinta de la de control de clientes',
   // ---- end of MNE-001-879, part 3 ----
+  // ---- MNE-001-989 · MACRS by tax year, with the asset's class written; see en.ts ----
+  'error.VALIDATION_ERROR.asset.macrs_class_missing':
+    'La depreciación MACRS necesita la clase de recuperación del activo, y no hay ninguna escrita: nombra una de {classes} con --macrs-class (IRS Pub. 946, tabla A-1). No se supone ninguna clase, y no se escribió nada de este activo.',
+  'error.VALIDATION_ERROR.asset.macrs_class_unknown':
+    '"{value}" no es una clase MACRS de la IRS Pub. 946, tabla A-1. Las clases son {classes}. No se escribió nada.',
+  'error.VALIDATION_ERROR.asset.macrs_class_without_macrs':
+    'Se dio --macrs-class {value}, pero ningún método de depreciación del activo es macrs: la clase sólo significa algo para MACRS. Da --method macrs o --tax-method macrs con ella, o quítala. No se escribió nada.',
+  'help.asset.create.option.macrs_class':
+    'clase de recuperación MACRS, obligatoria cuando algún método es macrs: {classes} (IRS Pub. 946, tabla A-1)',
+  // ---- end of MNE-001-989 ----
   // ---- MNE-001-1028, part 1 · asset dispose --cfdi-uuid: the sale of an asset takes its price and VAT from its CFDI, once; see en.ts ----
   'error.VALIDATION_ERROR.asset.dispose_cfdi_with_proceeds':
     'La venta de {asset} toma su precio del CFDI {cfdi}: da --cfdi-uuid o --proceeds, no los dos. No se escribió nada.',

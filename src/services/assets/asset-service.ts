@@ -7,6 +7,7 @@ import { registrarAuditoria, tenantDe } from '../audit/audit-log.js';
 import { getPolicy } from '../policy/policy-service.js';
 import { legalParameterAt } from '../jurisdiction/legal-parameters.js';
 import { DepreciationMethod } from '../../types/index.js';
+import { MACRS_CLASSES, macrsTableOf } from './depreciation-math.js';
 
 // ============================================================
 // EL ALTA DE ACTIVO (F06a · 056)
@@ -310,6 +311,8 @@ export interface DatosDeAlta {
   depreciation_start_date?: string;
   book_depreciation_method?: DepreciationMethod;
   tax_depreciation_method?: DepreciationMethod;
+  /** MNE-001-989 · The MACRS recovery class ('7-year'); required when either method is MACRS. */
+  macrs_class?: string;
   asset_account_id?: string;
   accumulated_depreciation_account_id?: string;
   depreciation_expense_account_id?: string;
@@ -332,6 +335,8 @@ export interface ResultadoDeAlta {
   useful_life_years: number;
   useful_life_months: number;
   depreciation_method: DepreciationMethod;
+  /** MNE-001-989 · Null unless a method is MACRS. */
+  macrs_class: string | null;
   tax_rate: string | null;
   depreciation_start_date: string;
   /** Qué decidió el panel, para que la respuesta lo pueda decir. */
@@ -530,6 +535,37 @@ export function refuseUnitsOfProduction(book?: DepreciationMethod, tax?: Depreci
 }
 
 /**
+ * MNE-001-989 · THE MACRS CLASS IS WRITTEN ON THE ASSET, never assumed.
+ *
+ * Either method MACRS needs a class of Table A-1 (IRS Pub. 946): typed, or
+ * the one the asset already has (`asset edit`); with none it is refused by
+ * key, naming the classes. A class typed for an asset with no MACRS method is
+ * refused too: it would sit on the card meaning nothing. Registration and
+ * `asset edit` both ask here.
+ */
+export function macrsClassOf(
+  book: DepreciationMethod | null | undefined,
+  tax: DepreciationMethod | null | undefined,
+  typed: string | undefined,
+  current: string | null = null
+): string | null {
+  const usesMacrs = book === DepreciationMethod.MACRS || tax === DepreciationMethod.MACRS;
+  if (typed === undefined) {
+    if (usesMacrs) macrsTableOf(current);
+    return current;
+  }
+  const written = typed.trim();
+  macrsTableOf(written);
+  if (!usesMacrs) {
+    throw new ValidationError(
+      { key: 'error.VALIDATION_ERROR.asset.macrs_class_without_macrs', params: { value: written, classes: MACRS_CLASSES.join(', ') } },
+      'macrs_class'
+    );
+  }
+  return written;
+}
+
+/**
  * A TYPED start of depreciation never precedes the acquisition. The derived
  * one may (20 March becomes 1 March under the full-month convention): that is
  * the convention, not an error. Registration and `asset edit` both ask here.
@@ -644,6 +680,7 @@ export async function crearActivo(
     // sigue siendo parametrizable porque el esquema es multipaís.
     const metodoFiscal = datos.tax_depreciation_method ?? DepreciationMethod.STRAIGHT_LINE;
     refuseUnitsOfProduction(metodoContable, metodoFiscal);
+    const macrsClass = macrsClassOf(metodoContable, metodoFiscal, datos.macrs_class);
     const metodoQueRige = base.value === 'tasa_lisr' ? metodoFiscal : metodoContable;
 
     // La convención decide desde qué día corre la primera cuota; ver
@@ -731,7 +768,7 @@ export async function crearActivo(
            asset_account_id, accumulated_depreciation_account_id,
            depreciation_expense_account_id,
            serial_number, manufacturer, model, location, notes, tags,
-           status, created_by
+           status, created_by, macrs_class
          ) VALUES (
            $1, $2, $3, $4, $5,
            $6, $7, $8, $9,
@@ -741,7 +778,7 @@ export async function crearActivo(
            $17, $18,
            $19,
            $20, $21, $22, $23, $24, $25,
-           'active', $26
+           'active', $26, $28
          )
          RETURNING id, asset_number`,
         [
@@ -774,6 +811,7 @@ export async function crearActivo(
           JSON.stringify(tags),
           userId,
           taxRate,
+          macrsClass,
         ]
       );
       creado = ins.rows[0];
@@ -801,6 +839,7 @@ export async function crearActivo(
         asset_name: nombre,
         acquisition_cost: costo,
         depreciation_method: metodoQueRige,
+        macrs_class: macrsClass,
         useful_life_months: vida.meses,
         contabilizacion: datos.contabilizacion,
       },
@@ -837,6 +876,7 @@ export async function crearActivo(
       useful_life_years: vida.anios,
       useful_life_months: vida.meses,
       depreciation_method: metodoQueRige,
+      macrs_class: macrsClass,
       tax_rate: taxRate,
       depreciation_start_date: inicio,
       politicas: { base_depreciacion: base.value, convencion_primer_mes: convencion.value },

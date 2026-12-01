@@ -212,6 +212,13 @@ describe('the flags the catalog names', () => {
     );
   });
 
+  it('gives `asset create` and `asset edit` --macrs-class, its help naming the classes of Table A-1 (MNE-001-989)', () => {
+    for (const leaf of ['asset create', 'asset edit']) {
+      const option = find(leaf).options.find((o) => o.long === '--macrs-class');
+      expect(option?.description, leaf).toContain('3-year, 5-year, 7-year, 10-year, 15-year, 20-year');
+    }
+  });
+
   it('gives `depreciation run` --period, --book, --by, --output and --format', () => {
     expect(longs('depreciation run')).toEqual(
       expect.arrayContaining(['--period', '--book', '--by', '--output', '--format'])
@@ -234,7 +241,7 @@ describe('the flags the catalog names', () => {
       '--in-service', '--cost', '--salvage', '--life-years', '--life-months',
       '--asset-account', '--accum-account', '--expense-account', '--capitalized',
       '--source-entry', '--number', '--serial', '--location', '--description',
-      '--effective', '--undo', '--proceeds', '--proceeds-account',
+      '--effective', '--undo', '--proceeds', '--proceeds-account', '--macrs-class',
     ]) {
       expect(Object.prototype.hasOwnProperty.call(FLAG_DICTIONARY, flag), flag).toBe(true);
       expect(FLAG_DICTIONARY[flag], flag).toBeNull();
