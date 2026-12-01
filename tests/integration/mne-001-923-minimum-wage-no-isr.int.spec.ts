@@ -5,6 +5,7 @@ import Decimal from 'decimal.js';
 import { query } from '../../src/database/connection.js';
 import { entityScope } from '../../src/database/scope.js';
 import { crearInquilino, type Fixture } from './helpers/tenant-fixture.js';
+import { declarePayrollCfdiParties } from './helpers/payroll-cfdi-parties.js';
 import { seedPolicies, resolvePolicy } from '../../src/services/policy/policy-service.js';
 import { createPayRun, calculatePayRun } from '../../src/services/payroll/common/pay-run-service.js';
 import { getPaycheck } from '../../src/services/payroll/common/paycheck-read-service.js';
@@ -138,6 +139,7 @@ describe('who only earns the minimum wage of their area suffers no ISR withholdi
       uuid: uuidv4(), xml_timbrado: '', cadena_original: '', fecha_timbrado: new Date(),
       no_certificado_sat: '0000', sello_sat: '', provider_used: 'test', simulado: true,
     });
+    await declarePayrollCfdiParties(f.tenantId, f.entityId);
     const r = await cfdi.generateAndStampCfdiNomina(
       paycheckId, { tenantId: f.tenantId, userId: f.userId }, entityScope(f.tenantId, f.entityId)
     );

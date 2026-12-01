@@ -89,6 +89,8 @@ Examples:
   mnemosine entity edit GAL150623QK8 --tax-regime 626 --reason "Tax status certificate 2026"
   # Correct the fiscal postal code only.
   mnemosine entity edit GAL150623QK8 --tax-postal-code 64000
+  # The IMSS employer registration the payroll CFDI states.
+  mnemosine entity edit GAL150623QK8 --imss-registration Y5412345108
 `,
   archive: `
 Examples:
@@ -338,15 +340,16 @@ export function registerEntityCommand(program: Command, deps: EntityCommandDeps)
   withContext(edit);
   optionByKey(edit, '--tax-regime <code>', 'help.entity.edit.option.tax_regime');
   optionByKey(edit, '--tax-postal-code <cp>', 'help.entity.edit.option.tax_postal_code');
+  optionByKey(edit, '--imss-registration <number>', 'help.entity.edit.option.imss_registration');
   optionByKey(edit, '--minimum-wage-zone <zone>', 'help.entity.option.minimum_wage_zone', ZONE_PARAMS);
   optionByKey(edit, '--reason <text>', 'help.entity.edit.option.reason');
   optionByKey(edit, '--json', 'help.entity.edit.option.json');
-  declareRisk(edit, { risk: 'escritura', agent: false, writes: 'legal_entities.tax_regime/tax_postal_code/minimum_wage_zone' });
+  declareRisk(edit, { risk: 'escritura', agent: false, writes: 'legal_entities.tax_regime/tax_postal_code/imss_registro_patronal/minimum_wage_zone' });
   edit.addHelpText('after', EXAMPLES.edit);
   edit.action((idOrName: string, _opts: ListOpts, command: Command) =>
     run(async () => {
       const opts = globalsOf<ListOpts & {
-        taxRegime?: string; taxPostalCode?: string; minimumWageZone?: string; reason?: string; json?: boolean;
+        taxRegime?: string; taxPostalCode?: string; imssRegistration?: string; minimumWageZone?: string; reason?: string; json?: boolean;
       }>(command);
       bootstrapTenant(opts.tenant);
       if (opts.minimumWageZone !== undefined) parseMinimumWageZone(opts.minimumWageZone);
@@ -356,13 +359,14 @@ export function registerEntityCommand(program: Command, deps: EntityCommandDeps)
       // The zone is a payroll datum with its own writer. The fiscal profile is
       // written first, and only when one of its flags is given (or to say that
       // nothing was), so a refused regime leaves the zone untouched too.
-      const zoneOnly = opts.minimumWageZone !== undefined && opts.taxRegime === undefined && opts.taxPostalCode === undefined;
+      const zoneOnly = opts.minimumWageZone !== undefined && opts.taxRegime === undefined &&
+        opts.taxPostalCode === undefined && opts.imssRegistration === undefined;
       const profile = zoneOnly
         ? undefined
         : await updateEntityTaxProfile(
           ctx.entityId,
           ctx.tenantId,
-          { taxRegime: opts.taxRegime, taxPostalCode: opts.taxPostalCode },
+          { taxRegime: opts.taxRegime, taxPostalCode: opts.taxPostalCode, imssRegistration: opts.imssRegistration },
           audit
         );
       const zone = opts.minimumWageZone === undefined
@@ -378,6 +382,9 @@ export function registerEntityCommand(program: Command, deps: EntityCommandDeps)
           `${p.green('✔')} ${t('platform.entity.edit.profile_updated', { name: p.bold(ctx.entityName) })} ` +
             p.dim(`${t('platform.entity.edit.profile_detail', { regime: profile.tax_regime ?? '—', postalCode: profile.tax_postal_code ?? '—' })}\n`)
         );
+      }
+      if (profile?.imss_registro_patronal) {
+        process.stdout.write(`${p.green('✔')} ${t('platform.entity.edit.imss_registration_updated', { name: p.bold(ctx.entityName), registration: profile.imss_registro_patronal })}\n`);
       }
       if (zone) {
         process.stdout.write(`${p.green('✔')} ${t('platform.entity.edit.zone_updated', { name: p.bold(ctx.entityName), zone: zone.minimum_wage_zone })}\n`);

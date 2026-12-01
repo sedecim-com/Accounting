@@ -25,11 +25,13 @@ import { ExitCode } from '../../src/cli/kernel/exit.js';
 const getEmployee = vi.fn();
 const listEmployees = vi.fn();
 const createEmployee = vi.fn();
+const setEmployeePostalCode = vi.fn();
 
 vi.mock('../../src/services/payroll/common/employee-service.js', () => ({
   getEmployee: (...a: unknown[]) => getEmployee(...a) as unknown,
   listEmployees: (...a: unknown[]) => listEmployees(...a) as unknown,
   createEmployee: (...a: unknown[]) => createEmployee(...a) as unknown,
+  setEmployeePostalCode: (...a: unknown[]) => setEmployeePostalCode(...a) as unknown,
 }));
 
 let rolledBack = false;
@@ -125,6 +127,7 @@ beforeEach(() => {
   getEmployee.mockReset();
   listEmployees.mockReset();
   createEmployee.mockReset();
+  setEmployeePostalCode.mockReset();
   rolledBack = false;
   tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'employee-cli-'));
   vi.spyOn(process.stdout, 'write').mockImplementation((chunk: string | Uint8Array) => {
@@ -141,7 +144,7 @@ afterEach(() => {
 });
 
 describe('the employee family obeys the rulebook', () => {
-  it('has create, show and list with their Spanish aliases and no audit violation', () => {
+  it('has create, show, list and edit with their Spanish aliases and no audit violation', () => {
     const program = build();
     const family = program.commands.find((c) => c.name() === 'employee')!;
     expect(family.aliases()).toEqual(['empleado']);
@@ -149,6 +152,7 @@ describe('the employee family obeys the rulebook', () => {
       ['create', 'crear'],
       ['show', 'ver'],
       ['list', 'listar'],
+      ['edit', 'editar'],
     ]);
     expect(auditProgram(program)).toEqual([]);
   });
@@ -157,10 +161,11 @@ describe('the employee family obeys the rulebook', () => {
     expect(riskOf(leaf('create'))).toMatchObject({ risk: 'escritura', agent: false });
     expect(riskOf(leaf('show'))).toMatchObject({ risk: 'lectura', agent: true });
     expect(riskOf(leaf('list'))).toMatchObject({ risk: 'lectura', agent: true });
+    expect(riskOf(leaf('edit'))).toMatchObject({ risk: 'escritura', agent: false });
   });
 
   it('no leaf takes a tax identifier as a flag', () => {
-    for (const name of ['create', 'show', 'list']) {
+    for (const name of ['create', 'show', 'list', 'edit']) {
       const longs = leaf(name).options.map((o) => o.long);
       for (const pii of ['--rfc', '--curp', '--nss', '--ssn', '--clabe']) expect(longs).not.toContain(pii);
     }
@@ -275,5 +280,32 @@ describe('employee create', () => {
     expect(() => readEmployeeDraft('[]', {})).toThrow(/ONE employee/);
     expect(() => readEmployeeDraft('{', {})).toThrow(/not valid JSON/);
     expect(readEmployeeDraft(JSON.stringify(ok), { paySchedule: 'PS1' })).toMatchObject({ pay_schedule_id: 'PS1' });
+  });
+});
+
+// MNE-001-278 (#92): the postal code the payroll CFDI's refusal names a command for.
+describe('employee edit --postal-code', () => {
+  it('hands the reference, the code, the entity scope, the user and the reason to the writer', async () => {
+    setEmployeePostalCode.mockResolvedValue({ id: RECORD.id, employee_number: 'E-0042', postal_code: '76028' });
+    await run(['employee', 'edit', 'E-0042', '--postal-code', '76028', '--reason', 'constancia', '--json']);
+    expect(errors).toEqual([]);
+    expect(exitCode).toBe(ExitCode.OK);
+    expect(setEmployeePostalCode).toHaveBeenCalledWith('E-0042', '76028', SCOPE, { userId: 'U1', reason: 'constancia' });
+    expect(rowsOf()).toEqual([{ number: 'E-0042', postal_code: '76028', id: RECORD.id }]);
+  });
+
+  it('without --postal-code it refuses by key before touching the database', async () => {
+    await run(['employee', 'edit', 'E-0042']);
+    expect((errors[0] as CliError).exitCode).toBe(ExitCode.USAGE);
+    expect((errors[0] as CliError).message).toMatch(/Missing --postal-code/);
+    expect(setEmployeePostalCode).not.toHaveBeenCalled();
+  });
+
+  it('the help is the catalogue text, in English and in Spanish', async () => {
+    const { t } = await import('../../src/i18n/index.js');
+    const help = leaf('edit').helpInformation();
+    expect(help).toContain(t('help.employee.edit.option.postal_code', {}, 'en'));
+    expect(t('help.employee.edit.option.postal_code', {}, 'es')).toMatch(/constancia de situación fiscal/);
+    expect(t('help.employee.edit.description', {}, 'es')).toMatch(/CFDI de nómina/);
   });
 });
