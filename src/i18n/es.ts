@@ -156,6 +156,24 @@ export const ES: Record<keyof typeof EN, string> = {
     '{document} declara {amount}, más fino que la unidad mínima de {currency} ({decimals} decimales), en su impuesto o en su total. No se contabilizó nada: un documento se cobra o se paga a su unidad mínima, así que corrige sus importes y contabilízalo de nuevo.',
   // ---- end of MNE-001-862 ----
 
+  // ---- MNE-001-864 · a hand entry keeps its foreign origin; see en.ts ----
+  'error.VALIDATION_ERROR.entry_line_origin_incomplete':
+    'Renglón {line}: un renglón en otra moneda dice juntos su moneda, su importe en esa moneda y su tipo de cambio; falta {missing}. Da los tres, o ninguno si el renglón está en la moneda de los libros.',
+  'error.VALIDATION_ERROR.entry_line_origin_currency':
+    'Renglón {line}: "{currency}" no es una clave de moneda. Escribe las tres letras mayúsculas de ISO 4217, por ejemplo USD o EUR.',
+  'error.VALIDATION_ERROR.entry_line_origin_functional':
+    'Renglón {line}: {currency} es la moneda de los libros, así que el renglón no tiene origen en otra moneda. Quita la moneda, el importe de origen y el tipo de cambio.',
+  'error.VALIDATION_ERROR.entry_line_origin_amount':
+    'Renglón {line}: "{amount}" no es un importe en {currency}. Escribe un número positivo con {decimals} decimales como máximo y sin separador de miles.',
+  'error.VALIDATION_ERROR.entry_line_origin_rate':
+    'Renglón {line}: "{rate}" no es un tipo de cambio. Escribe un número positivo con 10 decimales como máximo, por ejemplo 18.50.',
+  'error.VALIDATION_ERROR.entry_line_origin_mismatch':
+    'Renglón {line}: {foreign} {currency} a {rate} son {expected} {functional}, con redondeo al alza desde la mitad a la unidad mínima, pero el renglón dice {stated}. El importe en libros es el importe de origen por su tipo de cambio: corrige uno de los tres.',
+  'help.entry.line_keys.currency': 'clave ISO 4217 de la moneda en que fue la operación (USD); sólo en un renglón en otra moneda',
+  'help.entry.line_keys.foreign_amount': 'importe en esa moneda; debit= o credit= sigue siendo el importe en libros',
+  'help.entry.line_keys.exchange_rate': 'tipo de cambio de la fecha de la operación; importe de origen por tipo debe dar el importe en libros a la unidad mínima',
+  // ---- end of MNE-001-864 ----
+
   // ---- MNE-001-863 · ledger subcent: the census of balances with a fraction of a cent and its adjusting draft; see en.ts ----
   'help.ledger.subcent.description': 'Saldos registrados con fracción de centavo: el censo y el borrador de ajuste',
   'help.ledger.subcent.list.description':
@@ -184,23 +202,6 @@ export const ES: Record<keyof typeof EN, string> = {
     'Ningún periodo regular de {month} en adelante admite pólizas, así que el ajuste no tiene dónde quedar. No se escribió nada y no se reabrió ningún periodo: abre el periodo siguiente (period open) y pide el ajuste otra vez.',
   'ledger.ledger.subcent.entity_unknown': 'Esta entidad no es de este despacho: no se escribió nada.',
   // ---- end of MNE-001-863 ----
-  // ---- MNE-001-864 · a hand entry keeps its foreign origin; see en.ts ----
-  'error.VALIDATION_ERROR.entry_line_origin_incomplete':
-    'Renglón {line}: un renglón en otra moneda dice juntos su moneda, su importe en esa moneda y su tipo de cambio; falta {missing}. Da los tres, o ninguno si el renglón está en la moneda de los libros.',
-  'error.VALIDATION_ERROR.entry_line_origin_currency':
-    'Renglón {line}: "{currency}" no es una clave de moneda. Escribe las tres letras mayúsculas de ISO 4217, por ejemplo USD o EUR.',
-  'error.VALIDATION_ERROR.entry_line_origin_functional':
-    'Renglón {line}: {currency} es la moneda de los libros, así que el renglón no tiene origen en otra moneda. Quita la moneda, el importe de origen y el tipo de cambio.',
-  'error.VALIDATION_ERROR.entry_line_origin_amount':
-    'Renglón {line}: "{amount}" no es un importe en {currency}. Escribe un número positivo con {decimals} decimales como máximo y sin separador de miles.',
-  'error.VALIDATION_ERROR.entry_line_origin_rate':
-    'Renglón {line}: "{rate}" no es un tipo de cambio. Escribe un número positivo con 10 decimales como máximo, por ejemplo 18.50.',
-  'error.VALIDATION_ERROR.entry_line_origin_mismatch':
-    'Renglón {line}: {foreign} {currency} a {rate} son {expected} {functional}, con redondeo al alza desde la mitad a la unidad mínima, pero el renglón dice {stated}. El importe en libros es el importe de origen por su tipo de cambio: corrige uno de los tres.',
-  'help.entry.line_keys.currency': 'clave ISO 4217 de la moneda en que fue la operación (USD); sólo en un renglón en otra moneda',
-  'help.entry.line_keys.foreign_amount': 'importe en esa moneda; debit= o credit= sigue siendo el importe en libros',
-  'help.entry.line_keys.exchange_rate': 'tipo de cambio de la fecha de la operación; importe de origen por tipo debe dar el importe en libros a la unidad mínima',
-  // ---- end of MNE-001-864 ----
   // ---- MNE-001-480 part 1 · the refusals of src/services/payments; see en.ts ----
   'error.VALIDATION_ERROR.payment.destination_bank_both':
     'El pago declara banco destino nacional («{national}») y extranjero («{foreign}») a la vez. El Anexo 24 pide la CLAVE del catálogo para el nacional y el NOMBRE para el extranjero: declarar los dos afirma dos cosas incompatibles sobre el mismo movimiento, y el archivo las lleva tal cual a la autoridad.{foreignCode, select, yes { Un banco extranjero se da sólo con su nombre: la póliza le pone la clave {code} al escribirlo.} other {}}',
