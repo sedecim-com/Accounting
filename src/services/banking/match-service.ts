@@ -9,7 +9,7 @@ import { registrarAuditoria, tenantDe } from '../audit/audit-log.js';
 import { floorMaxAutoAmount } from '../../ai/floor.js';
 import { MATCHED_ENTITY_TYPES } from '../../database/enums.js';
 import { getPolicy } from '../policy/policy-service.js';
-import { descriptionSimilarity, findBestMatch, techoDeMontoAuto } from './matching.js';
+import { ASK_EVERY_MATCH, ceilingMeasures, descriptionSimilarity, findBestMatch, techoDeMontoAuto } from './matching.js';
 import type { BankTransaction } from '../../types/index.js';
 
 // ============================================================
@@ -808,8 +808,10 @@ function panelNumber(raw: string): number {
  * infinite threshold or a zero ceiling leaves every line for a person.
  */
 export function combineMatchGates(
-  panel: { threshold: string; ceiling: string },
-  flags: { minConfianza?: number; maxMonto?: string }
+  panel: { threshold: string; ceiling: string; ceilingCurrency?: string },
+  flags: { minConfianza?: number; maxMonto?: string },
+  /** The currency of the bank account the line is on (MNE-001-325 part 2b). */
+  accountCurrency?: string
 ): MatchGates {
   const threshold = panelNumber(panel.threshold);
   const panelConfidence = Number.isFinite(threshold) ? threshold : Number.POSITIVE_INFINITY;
@@ -818,7 +820,12 @@ export function combineMatchGates(
       ? flags.minConfianza
       : panelConfidence;
 
-  const panelCeiling = techoDeMontoAuto(panelNumber(panel.ceiling));
+  // MNE-001-325 part 2b: ASK_EVERY_MATCH and a dollar ceiling over a line in
+  // another currency leave the line for a person (`techoDeMontoAuto`,
+  // `ceilingMeasures`).
+  const panelCeiling = !ceilingMeasures(panel.ceilingCurrency, accountCurrency)
+    ? 0
+    : techoDeMontoAuto(panel.ceiling.trim() === ASK_EVERY_MATCH ? ASK_EVERY_MATCH : panelNumber(panel.ceiling));
   const maxAmount =
     flags.maxMonto === undefined
       ? panelCeiling
@@ -835,21 +842,21 @@ export function combineMatchGates(
 function matchGatesReader(
   scope: Scope,
   flags: { minConfianza?: number; maxMonto?: string }
-): (entityId: string) => Promise<MatchGates> {
-  const cache = new Map<string, Promise<MatchGates>>();
-  return (entityId) => {
-    let gates = cache.get(entityId);
-    if (!gates) {
+): (entityId: string, accountCurrency?: string) => Promise<MatchGates> {
+  const cache = new Map<string, Promise<Array<Awaited<ReturnType<typeof getPolicy>>>>>();
+  return async (entityId, accountCurrency) => {
+    let panel = cache.get(entityId);
+    if (!panel) {
       const ctx = { tenantId: scope.tenantId, entityId };
-      gates = Promise.all([
-        getPolicy(ctx, 'cotejo_umbral_confianza'),
-        getPolicy(ctx, 'cotejo_monto_maximo_auto'),
-      ]).then(([threshold, ceiling]) =>
-        combineMatchGates({ threshold: threshold.value, ceiling: ceiling.value }, flags)
-      );
-      cache.set(entityId, gates);
+      panel = Promise.all([getPolicy(ctx, 'cotejo_umbral_confianza'), getPolicy(ctx, 'cotejo_monto_maximo_auto')]);
+      cache.set(entityId, panel);
     }
-    return gates;
+    const [threshold, ceiling] = await panel;
+    return combineMatchGates(
+      { threshold: threshold.value, ceiling: ceiling.value, ceilingCurrency: ceiling.currency },
+      flags,
+      accountCurrency
+    );
   };
 }
 
@@ -925,7 +932,7 @@ export async function previsualizarCotejo(
   for (const { entityId, tx } of movimientos) {
     previstos.push(
       await preverMovimiento(scope, entityId, tx, {
-        gates: await gatesFor(entityId),
+        gates: await gatesFor(entityId, tx.account_currency),
         soloReglas: opts.soloReglas,
       })
     );
@@ -936,7 +943,8 @@ export async function previsualizarCotejo(
 interface MovimientoConEntidad {
   entityId: string;
   cuentaId: string;
-  tx: FilaMovimiento & BankTransaction;
+  /** `account_currency`: the bank account's, read in the same query (MNE-001-325 part 2b). */
+  tx: FilaMovimiento & BankTransaction & { account_currency: string };
 }
 
 /** Los movimientos a proponer: uno concreto, o los no cotejados de una cuenta. */
@@ -955,8 +963,8 @@ async function movimientosParaProponer(
           sql: 'ba.entity_id IN (SELECT id FROM legal_entities WHERE tenant_id = $2)',
           valor: scope.tenantId,
         };
-    const r = await query<FilaMovimiento & BankTransaction & { entity_id: string }>(
-      `SELECT bt.*, ba.entity_id
+    const r = await query<FilaMovimiento & BankTransaction & { entity_id: string; account_currency: string }>(
+      `SELECT bt.*, ba.entity_id, ba.currency_code AS account_currency
          FROM bank_transactions bt
          JOIN bank_accounts ba ON ba.id = bt.bank_account_id
         WHERE bt.id = $1 AND ${alcance.sql}`,
@@ -971,8 +979,8 @@ async function movimientosParaProponer(
     throw new ValidationError({ key: 'error.VALIDATION_ERROR.bank_match.preview_needs_target' });
   }
   const entityId = await entidadDeLaCuenta(scope, opts.cuentaId);
-  const r = await query<FilaMovimiento & BankTransaction>(
-    `SELECT bt.*
+  const r = await query<FilaMovimiento & BankTransaction & { account_currency: string }>(
+    `SELECT bt.*, ba.currency_code AS account_currency
        FROM bank_transactions bt
        JOIN bank_accounts ba ON ba.id = bt.bank_account_id
       WHERE bt.bank_account_id = $1 AND ba.entity_id = $2
@@ -1243,7 +1251,7 @@ export async function aplicarCotejos(
     }
     previstos.push(
       await preverMovimiento(scope, mov.entityId, mov.tx, {
-        gates: await gatesFor(mov.entityId),
+        gates: await gatesFor(mov.entityId, mov.tx.account_currency),
         soloReglas: false,
       })
     );
