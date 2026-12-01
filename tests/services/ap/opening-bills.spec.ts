@@ -72,7 +72,8 @@ describe('planOpeningBills', () => {
       {
         accountCode: '201-001', accountId: 'id-201-001', vendorInvoiceNumber: 'F-77', vendorName: 'Papelera del Centro',
         vendorRfc: 'PCE010101AAA', date: '2025-12-01', dueDate: '2026-01-15', amount: '9000.0000', subtotal: '9000.0000',
-        tax: '0.0000', taxRatePct: '0.00', factorType: 'tasa', currency: 'MXN', cfdiUuid: 'U-1', replacesId: null,
+        tax: '0.0000', taxRatePct: '0.00', factorType: 'tasa', currency: 'MXN', exchangeRate: null, cfdiUuid: 'U-1',
+        replacesId: null,
       },
       // Without a due date the document date stands in: `due_date` is NOT NULL.
       expect.objectContaining({ vendorInvoiceNumber: 'F-88', vendorName: 'Tornillos', vendorRfc: null, dueDate: '2025-12-01', cfdiUuid: null }),
@@ -242,10 +243,37 @@ describe('planOpeningBills', () => {
     expect(r.drafts).toEqual([]);
   });
 
-  it('a foreign currency is refused, never converted', () => {
+  it('MNE-001-865: a bill in dollars is born in USD 10,000.00 at 17.2345, and its IVA is held in pesos', () => {
+    // USD 11,600.00 at 16 %: base 10,000.00, IVA 1,600.00, which is 1,600.00 × 17.2345 = 27,575.20 in pesos.
+    const inUsd = (debit: string) => {
+      const p = plan([doc({ documento: 'F-1', importe: '199920.20', ivaRate: '0.16', currency: 'USD', foreignAmount: '11600.00' })]);
+      const origin = { currency: 'USD', foreignAmount: '11600.0000', exchangeRate: '17.2345' };
+      return {
+        ...p,
+        lines: [
+          ...p.lines.map((l, i) => (i === 1 ? { ...l, origin } : l)),
+          { code: '118-001', accountId: 'id-118', debit, credit: null, description: 'iva' },
+        ],
+      };
+    };
+    const ctx = { ...CTX, pendingIvaCode: '118-001' };
+    const r = planOpeningBills(inUsd('27575.2000'), ctx);
+    expect(r.findings).toEqual([]);
+    expect(r.drafts).toEqual([
+      expect.objectContaining({
+        vendorInvoiceNumber: 'F-1', amount: '11600.0000', subtotal: '10000.0000', tax: '1600.0000',
+        currency: 'USD', exchangeRate: '17.2345',
+      }),
+    ]);
+    const short = planOpeningBills(inUsd('1600.0000'), ctx);
+    expect(rules(short)).toEqual(['APE-CXP-IVA-SIN-SALDO']);
+    expect(short.findings[0].mensaje).toContain('27575.20');
+  });
+
+  it('MNE-001-865: a foreign document without an origin writes no bill; the origin step named it and stops the load', () => {
     const r = planOpeningBills(plan([doc({ documento: 'F-1', currency: 'usd' })]), CTX);
-    expect(rules(r)).toEqual(['APE-CXP-MONEDA']);
-    expect(r.findings[0].mensaje).toContain('USD');
+    expect(r.findings).toEqual([]);
+    expect(r.drafts).toEqual([]);
   });
 
   it('the same folio of two DIFFERENT vendors is two bills; of the same vendor, twice, it blocks', () => {
@@ -345,7 +373,8 @@ describe('writeOpeningBills', () => {
   const draft = (p: Partial<OpeningBillDraft>): OpeningBillDraft => ({
     accountCode: '201-001', accountId: 'id-201-001', vendorInvoiceNumber: 'F-77', vendorName: 'Papelera del Centro',
     vendorRfc: null, date: '2025-12-01', dueDate: '2026-01-15', amount: '9000.0000', subtotal: '9000.0000',
-    tax: '0.0000', taxRatePct: '0.00', factorType: 'tasa', currency: 'MXN', cfdiUuid: null, replacesId: null,
+    tax: '0.0000', taxRatePct: '0.00', factorType: 'tasa', currency: 'MXN', exchangeRate: null, cfdiUuid: null,
+    replacesId: null,
     ...p,
   });
   const client = { query: vi.fn() };
@@ -386,7 +415,7 @@ describe('writeOpeningBills', () => {
     expect(bills).toHaveLength(2);
     expect(bills[0][0]).toMatch(/'approved', \$13, NOW\(\)/);
     expect(bills[1][1]).toEqual(['ven-1', '11600.0000', 'MXN', '2025-12-01', '2026-01-15', 'U-1', 'je-1', 'ent-1',
-      '10000.0000', '1600.0000', 'BILL-2025-00007', 'F-78', 'user-1', 'Open at the opening balance · 201-001']);
+      '10000.0000', '1600.0000', 'BILL-2025-00007', 'F-78', 'user-1', 'Open at the opening balance · 201-001', '1']);
     // One line per bill, with the rate the DIOT breaks the paid IVA down by.
     const lines = calls(/INSERT INTO bill_lines/);
     expect(lines).toHaveLength(2);
@@ -436,7 +465,8 @@ describe('writeOpeningBills', () => {
     expect(update).toMatch(/^UPDATE bills/);
     expect(update).toContain("WHERE id = $11 AND entity_id = $8 AND status = 'approved' AND amount_paid = 0");
     expect(client.query.mock.calls[1][1]).toEqual(['ven-9', '9000.0000', 'MXN', '2025-12-01', '2026-01-15', null, 'je-2', 'ent-1',
-      '9000.0000', '0.0000', 'bill-1', null]);
+      '9000.0000', '0.0000', 'bill-1', null, '1']);
+    expect(update).toContain('currency_code = $3, exchange_rate = $13,');
     // MNE-001-601: the mark stays only for the same UUID, and the bill is measured again.
     expect(update).toContain('cfdi_cancellation_noted_at = CASE WHEN lower(cfdi_uuid) IS NOT DISTINCT FROM lower($12::text)');
     expect(calls(/SET cfdi_cancellation_noted_at = NOW\(\)/).map((c) => c[1] as unknown)).toEqual([['ent-1', 'bill-1']]);

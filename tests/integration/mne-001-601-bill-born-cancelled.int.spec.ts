@@ -102,7 +102,7 @@ const draft = (u: string | null, replacesId: string | null = null): OpeningBillD
   accountCode: '2110', accountId: a.cuentas['2110'], vendorInvoiceNumber: `F-601-${uuidv4().slice(0, 6)}`,
   vendorName: 'Servicios Integrales SA', vendorRfc: 'SIN060101AB1', date: '2026-01-01', dueDate: '2026-01-31',
   amount: '1160.00', subtotal: '1000.00', tax: '160.00', taxRatePct: '16.00', factorType: 'tasa', currency: 'MXN',
-  cfdiUuid: u, replacesId,
+  exchangeRate: null, cfdiUuid: u, replacesId,
 });
 const writeOpening = (drafts: OpeningBillDraft[]) =>
   withTransaction((client) => writeOpeningBills(client, a.entityId, a.userId, openingEntry, { drafts, voids: [] }));

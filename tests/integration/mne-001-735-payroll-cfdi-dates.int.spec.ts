@@ -133,7 +133,7 @@ describe('the payroll CFDI of a paycheck read from Postgres', () => {
 
   it('counts the days paid and the seniority on those same calendar dates', () => {
     expect(attribute('NumDiasPagados')).toBe('15');
-    expect(attribute('Antiguedad')).toBe('P75W');
+    expect(attribute('Antigüedad')).toBe('P75W');
   });
 
   it('cfdv40.xsd has nothing to say about Fecha or Folio', () => {

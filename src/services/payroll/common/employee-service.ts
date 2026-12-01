@@ -196,32 +196,119 @@ export function parseEmployeePostalCode(value: string): string {
 }
 
 /**
- * The postal code of an employee's fiscal address (#92, MNE-001-278): the
- * DomicilioFiscalReceptor of their payroll CFDI, which refuses to stamp
- * without it. Read and locked through the scope, so an employee of the sister
- * company is a 404; written by id inside the same scope, guarded by the row
- * count, and audited with the value it replaced.
+ * What the payroll CFDI takes of an employee (#92, MNE-001-928), as the SAT's
+ * schemas write it: the receiver's RFC is a natural person's and the CURP has
+ * the shape the type schema (tdCFDI.xsd) gives both; the NSS is the IMSS's
+ * 11 digits (the complement takes 1 to 15; `employees.nss` holds 11).
  */
-export async function setEmployeePostalCode(
+export const EMPLOYEE_FISCAL_PATTERNS = {
+  rfc: /^[A-Z&Ñ]{4}[0-9]{2}(0[1-9]|1[012])(0[1-9]|[12][0-9]|3[01])[A-Z0-9]{2}[0-9A]$/,
+  curp: /^[A-Z][AEIOUX][A-Z]{2}[0-9]{2}(0[1-9]|1[012])(0[1-9]|[12][0-9]|3[01])[MHX]([ABCMTZ]S|[BCJMOT]C|[CNPST]L|[GNQ]T|[GQS]R|C[MH]|[MY]N|[DH]G|NE|VZ|DF|SP)[BCDFGHJ-NP-TV-Z]{3}[0-9A-Z][0-9]$/,
+  nss: /^[0-9]{11}$/,
+} as const;
+
+/**
+ * The Mexican states of the SAT's catalogue of states (catCFDI.xsd), the keys
+ * the complement takes for the state where the work is done: the standard asks
+ * for a Mexican one. CMX is Mexico City; DIF is its old key and is left out.
+ */
+export const MX_STATE_KEYS: readonly string[] = [
+  'AGU', 'BCN', 'BCS', 'CAM', 'CHP', 'CHH', 'COA', 'COL', 'CMX', 'DUR', 'GUA', 'GRO', 'HID', 'JAL', 'MEX', 'MIC',
+  'MOR', 'NAY', 'NLE', 'OAX', 'PUE', 'QUE', 'ROO', 'SLP', 'SIN', 'SON', 'TAB', 'TAM', 'TLA', 'VER', 'YUC', 'ZAC',
+];
+
+/** The work risk class as the payroll columns keep it, 01 to 05 or 99; null if it is none. */
+export function riskClassOf(value: string): string | null {
+  const v = value.trim();
+  if (/^0?[1-5]$/.test(v)) return `0${v.slice(-1)}`;
+  return v === '99' ? '99' : null;
+}
+
+/** The data `employee edit` sets: the payroll CFDI's receiver. */
+export interface EmployeeFiscalPatch {
+  postal_code?: string;
+  rfc?: string;
+  curp?: string;
+  nss?: string;
+  riesgo_puesto?: string;
+  work_state?: string;
+}
+
+/**
+ * Each datum given, normalized, or a refusal by key that names it and its
+ * value; nothing is padded or guessed. A US employee's work state is two
+ * letters (the US forms read it); a Mexican one, a key of `MX_STATE_KEYS`.
+ */
+export function parseEmployeeFiscalPatch(patch: EmployeeFiscalPatch, country: string): EmployeeFiscalPatch {
+  const out: EmployeeFiscalPatch = {};
+  const refuse = (field: string, value: string): never => {
+    throw new ValidationError({ key: 'error.VALIDATION_ERROR.employee.fiscal_datum_invalid', params: { field, value } }, field);
+  };
+  if (patch.postal_code !== undefined) out.postal_code = parseEmployeePostalCode(patch.postal_code);
+  for (const field of ['rfc', 'curp', 'nss'] as const) {
+    const value = patch[field];
+    if (value === undefined) continue;
+    const v = value.trim().toUpperCase();
+    out[field] = EMPLOYEE_FISCAL_PATTERNS[field].test(v) ? v : refuse(field, value);
+  }
+  if (patch.riesgo_puesto !== undefined) {
+    out.riesgo_puesto = riskClassOf(patch.riesgo_puesto) ?? refuse('riesgo_puesto', patch.riesgo_puesto);
+  }
+  if (patch.work_state !== undefined) {
+    const v = patch.work_state.trim().toUpperCase();
+    const known = country === 'MX' ? MX_STATE_KEYS.includes(v) : /^[A-Z]{2}$/.test(v);
+    out.work_state = known ? v : refuse('work_state', patch.work_state);
+  }
+  return out;
+}
+
+/** The columns `setEmployeeFiscalData` reads before it writes, one per field of `EmployeeFiscalPatch`. */
+const FISCAL_COLUMNS = ['postal_code', 'rfc', 'curp', 'nss', 'riesgo_puesto', 'work_state'];
+
+/** An identifier keeps its last three characters in the audit trail and on the screen, as `employee show` does. */
+const MASKED: ReadonlySet<string> = new Set(['rfc', 'curp', 'nss']);
+const shown = (field: string, value: string | null): string | null =>
+  value === null || !MASKED.has(field) ? value : `••••${value.slice(-3)}`;
+
+/**
+ * The data of an employee's payroll CFDI (#92, MNE-001-278 and MNE-001-928):
+ * the postal code of the fiscal address, RFC, CURP, NSS, work risk class and
+ * work state, which the stamp refuses to write as zeros or a placeholder. Read
+ * and locked through the scope, so an employee of the sister company is a 404;
+ * written by id inside the same scope, guarded by the row count, and audited
+ * with the values it replaced. SECURITY: RFC, CURP and NSS are masked in the
+ * audit trail and in the answer.
+ */
+export async function setEmployeeFiscalData(
   ref: string,
-  value: string,
+  patch: EmployeeFiscalPatch,
   scope: Scope,
   audit: { userId: string; reason?: string }
-): Promise<{ id: string; employee_number: string; postal_code: string }> {
-  const postalCode = parseEmployeePostalCode(value);
+): Promise<{ id: string; employee_number: string; values: Record<string, string | null> }> {
   return withTransaction(async (client) => {
-    const before = await requireByIdInScope<{ id: string; employee_number: string; entity_id: string; postal_code: string | null }>(
+    const before = await requireByIdInScope<Record<string, string | null> & { id: string; employee_number: string; entity_id: string; country_code: string }>(
       'employees',
       ref,
       scope,
-      { client, idColumn: UUID_RE.test(ref) ? 'id' : 'employee_number', columns: 'id, employee_number, entity_id, postal_code', forUpdate: true }
+      {
+        client,
+        idColumn: UUID_RE.test(ref) ? 'id' : 'employee_number',
+        columns: ['id', 'employee_number', 'entity_id', 'country_code', ...FISCAL_COLUMNS].join(', '),
+        forUpdate: true,
+      }
     );
+    const changes = parseEmployeeFiscalPatch(patch, before.country_code) as Record<string, string>;
+    // The column names come from the parsed patch's own keys, never from the caller.
+    const columns = Object.keys(changes);
+    if (columns.length === 0) throw new ValidationError({ key: 'payroll.employee.edit.nothing_to_set' });
     const updated = await client.query(
-      `UPDATE employees SET postal_code = $1, updated_at = NOW()
-        WHERE id = $2 AND tenant_id = $3 AND entity_id = $4`,
-      [postalCode, before.id, scope.tenantId, before.entity_id]
+      `UPDATE employees SET ${columns.map((c, i) => `${c} = $${i + 1}`).join(', ')}, updated_at = NOW()
+        WHERE id = $${columns.length + 1} AND tenant_id = $${columns.length + 2} AND entity_id = $${columns.length + 3}`,
+      [...columns.map((c) => changes[c]), before.id, scope.tenantId, before.entity_id]
     );
     if (updated.rowCount !== 1) throw new NotFoundError('Employee', ref);
+    const masked = (values: Record<string, string | null>): Record<string, string | null> =>
+      Object.fromEntries(columns.map((c) => [c, shown(c, values[c] ?? null)]));
     await registrarAuditoria(client, {
       tenantId: scope.tenantId,
       legalEntityId: before.entity_id,
@@ -229,11 +316,11 @@ export async function setEmployeePostalCode(
       action: 'update',
       entityType: 'employees',
       entityId: before.id,
-      oldValues: { postal_code: before.postal_code },
-      newValues: { postal_code: postalCode },
+      oldValues: masked(before),
+      newValues: masked(changes),
       reason: audit.reason,
     });
-    return { id: before.id, employee_number: before.employee_number, postal_code: postalCode };
+    return { id: before.id, employee_number: before.employee_number, values: masked(changes) };
   });
 }
 

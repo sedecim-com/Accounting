@@ -6,6 +6,8 @@ import { generateEntryNumber } from '../../utils/sequence.js';
 import type { MessageParams, TranslationKey } from '../../i18n/index.js';
 import { reclassRoles } from '../accounting/iva-cash-basis.js';
 import { keepsMexicanBooks } from '../jurisdiction/jurisdiction.js';
+import { convertirImporte } from '../fx/conversion.js';
+import type { LineOrigin } from '../accounting/opening-fx-origin.js';
 import { RFC_GENERICO_EXTRANJERO, RFC_GENERICO_NACIONAL } from '../sat/diot/rfc.js';
 import type {
   OpeningDocument,
@@ -36,10 +38,16 @@ import type {
 //     credit that account while the balance sits here;
 //   - a document runs against the account (a credit balance): it is not an
 //     invoice, and leaving it out is exactly the delta this layer closes;
-//   - a document in a currency other than the functional one: the opening
-//     line is in pesos and `ar reconcile` adds `amount_due` as it comes;
 //   - a folio that already names an invoice of this entity.
 // No adjusting entry is ever posted to make it tie.
+//
+// A DOCUMENT IN ANOTHER CURRENCY (MNE-001-865 part 2) comes with its origin
+// on its line (`applyDocumentOrigins`, accounting/opening-fx-origin.ts): the
+// invoice is born in that currency, for the foreign amount, at the line's
+// rate, so `ar reconcile` weighs it at the line's book value to the cent.
+// Its base and IVA are in that currency too; the IVA the opening must hold
+// is their value in the functional currency at the same rate. A foreign
+// document without an origin was refused there, and stops the load.
 //
 // THE IVA INSIDE THE OPEN BALANCE (MNE-001-946 · #1078). Under cash-basis
 // IVA the tax of a credit sale is caused when it is collected (LIVA art.
@@ -133,6 +141,8 @@ export interface OpeningInvoiceDraft {
   /** false when the document says its IVA was caused before the opening (`ivaPending: false`). */
   ivaPending: boolean;
   currency: string;
+  /** MNE-001-865: the rate of a document in another currency; null in the functional one. */
+  exchangeRate: string | null;
   cfdiUuid: string | null;
   /** The invoice of a REVERSED opening that this load takes over (087 reload). */
   replacesId: string | null;
@@ -172,14 +182,35 @@ export interface OpeningInvoicesPlan {
 export function controlDocuments(
   plan: Pick<OpeningPlan, 'lines' | 'control'>,
   kind: SubledgerKind
-): { code: string; accountId: string; doc: OpeningDocument }[] {
+): { code: string; accountId: string; doc: OpeningDocument; origin?: LineOrigin }[] {
   const codes = new Set(plan.control.filter((c) => c.kind === kind).map((c) => c.code));
   return plan.lines.flatMap((l) =>
     l.documento !== undefined && codes.has(l.code)
-      ? [{ code: l.code, accountId: l.accountId, doc: l.documento }]
+      ? [{ code: l.code, accountId: l.accountId, doc: l.documento, ...(l.origin === undefined ? {} : { origin: l.origin }) }]
       : []
   );
 }
+
+/**
+ * The document's amount and rate as its invoice or bill carries them: the
+ * origin's when its line has one, else the book value at no rate. null for a
+ * document in another currency whose origin was refused
+ * (`applyDocumentOrigins` already named it, and the load stops).
+ */
+export function documentAmount(
+  line: { doc: OpeningDocument; origin?: LineOrigin },
+  functional: string
+): { currency: string; amount: Decimal; exchangeRate: string | null } | null {
+  if (line.origin !== undefined) {
+    return { currency: line.origin.currency, amount: new Decimal(line.origin.foreignAmount), exchangeRate: line.origin.exchangeRate };
+  }
+  const currency = (line.doc.currency ?? functional).trim().toUpperCase();
+  return currency === functional ? { currency, amount: new Decimal(line.doc.importe), exchangeRate: null } : null;
+}
+
+/** An amount of a document in the functional currency: at its rate, to the cent, as the posting converts. */
+export const inFunctional = (amount: string, exchangeRate: string | null, functional: string): Decimal =>
+  new Decimal(exchangeRate === null ? amount : convertirImporte(amount, exchangeRate, functional));
 
 /**
  * The RFC that IDENTIFIES a counterparty, or null. The generic RFCs
@@ -271,20 +302,8 @@ export function planOpeningInvoices(
       );
       continue;
     }
-    const currency = (d.currency ?? ctx.functionalCurrency).trim().toUpperCase();
-    if (currency !== ctx.functionalCurrency) {
-      findings.push(
-        block(
-          'APE-CXC-MONEDA',
-          line.code,
-          `"${d.documento}" está en ${currency} y la entidad lleva sus libros en ` +
-            `${ctx.functionalCurrency}. La apertura lo posa en ${ctx.functionalCurrency} y 'ar reconcile' ` +
-            `suma el saldo de la factura tal como viene: no se convierte en silencio. Trae su saldo en ` +
-            `${ctx.functionalCurrency}.`
-        )
-      );
-      continue;
-    }
+    const held = documentAmount(line, ctx.functionalCurrency);
+    if (held === null) continue;
     let rate = ctx.cashBasisIva ? parseIvaRate(d.ivaRate) : null;
     if (rate?.kind === 'invalid') {
       findings.push(
@@ -336,10 +355,11 @@ export function planOpeningInvoices(
       // NOTE: `due_date` is NOT NULL. Without a due date the document date is
       // the honest fallback: the opening already warned (APE-SIN-VENCIMIENTO).
       dueDate: d.vencimiento === undefined || d.vencimiento === '' ? d.fecha : d.vencimiento,
-      amount: amount.toFixed(4),
-      iva: rate === null ? null : ivaInsideOpenBalance(amount, rate),
+      amount: held.amount.toFixed(4),
+      iva: rate === null ? null : ivaInsideOpenBalance(held.amount, rate),
       ivaPending: d.ivaPending !== false,
-      currency,
+      currency: held.currency,
+      exchangeRate: held.exchangeRate,
       cfdiUuid: d.uuid === undefined || d.uuid === '' ? null : d.uuid,
       replacesId: reusable ? taken.id : null,
     });
@@ -354,13 +374,15 @@ export function planOpeningInvoices(
     );
   }
 
+  // The IVA of a document in another currency is held in the functional currency at its rate.
+  const taxOf = (x: OpeningInvoiceDraft) => inFunctional(x.iva?.tax ?? '0', x.exchangeRate, ctx.functionalCurrency);
   // What the file states as caused before the opening is named: no collection will cause it.
   const settled = drafts.filter((x) => !x.ivaPending && x.iva !== null);
   if (settled.length > 0) {
     findings.push(
       keyed('APE-CXC-IVA-YA-CAUSADO', 'aviso', docs[0].code, 'migration.opening.receivable_iva_settled', {
         count: settled.length,
-        tax: settled.reduce((acc, x) => acc.plus(x.iva?.tax ?? 0), new Decimal(0)).toFixed(2),
+        tax: settled.reduce((acc, x) => acc.plus(taxOf(x)), new Decimal(0)).toFixed(2),
         documents: settled.map((x) => x.number).join(', '),
       })
     );
@@ -369,7 +391,7 @@ export function planOpeningInvoices(
   // The IVA the invoices release when collected has to be parked in the
   // opening: otherwise each collection debits the pending-IVA account below zero.
   const role = reclassRoles('issued').from;
-  const tax = drafts.reduce((acc, x) => acc.plus(x.ivaPending ? (x.iva?.tax ?? 0) : 0), new Decimal(0));
+  const tax = drafts.reduce((acc, x) => acc.plus(x.ivaPending ? taxOf(x) : 0), new Decimal(0));
   const parked = plan.lines
     .filter((l) => l.code === ctx.pendingIvaCode)
     .reduce((acc, l) => acc.plus(l.credit ?? 0).minus(l.debit ?? 0), new Decimal(0));
@@ -516,10 +538,10 @@ export async function writeOpeningInvoices(
       const r = await client.query(
         `UPDATE invoices
             SET customer_id = $1, subtotal = $9, tax_amount = $10, total_amount = $2, amount_due = $2,
-                currency_code = $3, invoice_date = $4, due_date = $5, cfdi_uuid = $6,
+                currency_code = $3, exchange_rate = $13, invoice_date = $4, due_date = $5, cfdi_uuid = $6,
                 journal_entry_id = $7, opening_iva_pending = $11, updated_at = NOW()
           WHERE id = $12 AND entity_id = $8 AND status = 'sent' AND amount_paid = 0`,
-        [...values, d.replacesId]
+        [...values, d.replacesId, d.exchangeRate ?? '1']
       );
       if (r.rowCount !== 1) {
         throw new ConflictError(
@@ -531,10 +553,10 @@ export async function writeOpeningInvoices(
       const inserted = await client.query<{ id: string }>(
         `INSERT INTO invoices (customer_id, subtotal, tax_amount, total_amount, amount_due, currency_code,
                                invoice_date, due_date, cfdi_uuid, journal_entry_id, entity_id,
-                               opening_iva_pending, invoice_number, status, description, created_by)
-         VALUES ($1, $9, $10, $2, $2, $3, $4, $5, $6, $7, $8, $11, $12, 'sent', $13, $14)
+                               opening_iva_pending, invoice_number, status, description, created_by, exchange_rate)
+         VALUES ($1, $9, $10, $2, $2, $3, $4, $5, $6, $7, $8, $11, $12, 'sent', $13, $14, $15)
          RETURNING id`,
-        [...values, d.number, `Open at the opening balance · ${d.accountCode}`, userId]
+        [...values, d.number, `Open at the opening balance · ${d.accountCode}`, userId, d.exchangeRate ?? '1']
       );
       invoiceId = inserted.rows[0].id;
     }

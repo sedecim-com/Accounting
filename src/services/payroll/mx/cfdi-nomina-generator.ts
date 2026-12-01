@@ -12,6 +12,8 @@ import { PAY_RUN_TYPES } from '../../../database/enums.js';
 import type { PayFrequency } from '../tax-engine/tax-engine.interface.js';
 import { storedIsrParts } from './isr-exemption.js';
 import { runIsReleased, type PayRunStatus } from '../common/pay-run-release.js';
+import { EMPLOYEE_FISCAL_PATTERNS, MX_STATE_KEYS, riskClassOf } from '../common/employee-service.js';
+import type { TranslationKey } from '../../../i18n/index.js';
 
 // ============================================================
 // CFDI 4.0 PAYROLL — voucher type N (Comprobante Tipo N) + Nomina 1.2 complement
@@ -132,6 +134,7 @@ async function stampHoldingThePaycheck(
     pay_date: Date;
     tax_year: number;
     emp_first: string;
+    emp_middle: string | null;
     emp_last: string;
     emp_second_last: string | null;
     emp_rfc: string | null;
@@ -145,6 +148,7 @@ async function stampHoldingThePaycheck(
     puesto: string | null;
     hire_date: Date;
     emp_postal_code: string | null;
+    emp_work_state: string | null;
     entity_tax_id: string;
     entity_name: string;
     entity_tax_regime: string | null;
@@ -161,7 +165,8 @@ async function stampHoldingThePaycheck(
             p.isr_withheld, p.subsidio_empleo, p.subsidio_entregado_efectivo,
             p.imss_employee, p.infonavit_withheld,
             pp.period_start, pp.period_end, pp.pay_date, pp.tax_year,
-            e.first_name AS emp_first, e.last_name AS emp_last, e.second_last_name AS emp_second_last,
+            e.first_name AS emp_first, e.middle_name AS emp_middle, e.last_name AS emp_last,
+            e.second_last_name AS emp_second_last, e.work_state AS emp_work_state,
             e.rfc AS emp_rfc, e.curp AS emp_curp, e.nss AS emp_nss,
             e.employee_number AS emp_number,
             e.tipo_regimen_sat, e.tipo_contrato_sat, e.tipo_jornada_sat,
@@ -217,8 +222,9 @@ async function stampHoldingThePaycheck(
     });
   }
 
-  // THE PARTIES' OWN DATA, OR NO STAMP (MNE-001-278, #92). After the two
-  // refusals above and before anything else is read: see `payrollCfdiParties`.
+  // THE PARTIES' OWN DATA, OR NO STAMP (MNE-001-278 and MNE-001-928, #92).
+  // After the two refusals above and before anything else is read: see
+  // `payrollCfdiParties`.
   const parties = payrollCfdiParties(r);
 
   // THE FOUR DATES, AS THE CALENDAR DAYS THE COLUMNS STORE (MNE-001-735, #601).
@@ -289,11 +295,22 @@ async function stampHoldingThePaycheck(
   const totalTaxable = Decimal.sum(0, ...isrParts.map((p) => p.taxable));
   const totalExempt = Decimal.sum(0, ...isrParts.map((p) => p.exempt));
 
-  const percepcionesXml = earnings.rows.map((e, i) => `    <nomina12:Percepcion TipoPercepcion="${e.cfdi_clave_sat || '001'}" Clave="${e.earning_type}" Concepto="${escapeXml(e.description || e.earning_type)}" ImporteGravado="${isrParts[i].taxable.toFixed(2)}" ImporteExento="${isrParts[i].exempt.toFixed(2)}"/>`).join('\n');
+  const percepcionesXml = earnings.rows.map((e, i) => `    <nomina12:Percepcion TipoPercepcion="${e.cfdi_clave_sat || '001'}" Clave="${escapeXml(controlKey(e.earning_type))}" Concepto="${escapeXml(e.description || e.earning_type)}" ImporteGravado="${isrParts[i].taxable.toFixed(2)}" ImporteExento="${isrParts[i].exempt.toFixed(2)}"/>`).join('\n');
 
   const payrollType = payrollTypeForRunType(r.run_type);
   const paymentPeriodicity = paymentPeriodicityFor(payrollType, r.pay_frequency);
   const seniority = seniorityWeeks(hireDate, periodEnd);
+
+  // CONTRACT: the voucher's subtotal, and the unit value and amount of its one
+  // concept, are the perceptions plus the other payments, and its total is the
+  // subtotal less the discount (#92, MNE-001-928; the standard of the
+  // complement, rev. C, quoted in payroll.md). The total is the stored net
+  // pay, which adds the subsidy handed over in cash; the subtotal left it out.
+  const subTotal = new Decimal(r.gross_earnings).plus(subsidyOtherPayment?.total ?? 0).toFixed(2);
+  const receiverName = [r.emp_first, r.emp_middle, r.emp_last, r.emp_second_last]
+    .map((part) => (part ?? '').trim())
+    .filter((part) => part !== '')
+    .join(' ');
 
   // Build minimal CFDI 4.0 payroll (Nomina) XML
   // NOTE: the hour of the issue date is a literal, not a clock. cfdv40.xsd:731
@@ -301,15 +318,15 @@ async function stampHoldingThePaycheck(
   const xml = `<?xml version="1.0" encoding="UTF-8"?>
 <cfdi:Comprobante xmlns:cfdi="http://www.sat.gob.mx/cfd/4" xmlns:nomina12="http://www.sat.gob.mx/nomina12"
   Version="4.0" TipoDeComprobante="N" Folio="NOM-${r.emp_number}-${payDate}"
-  Fecha="${payDate}T10:00:00" FormaPago="99" SubTotal="${totalPercepciones.toFixed(2)}"
+  Fecha="${payDate}T10:00:00" FormaPago="99" SubTotal="${subTotal}"
   ${discount === null ? '' : `Descuento="${discount}" `}Total="${parseFloat(r.net_pay).toFixed(2)}"
   Moneda="MXN" LugarExpedicion="${parties.placeOfIssue}" Exportacion="01" MetodoPago="PUE">
-  <cfdi:Emisor Rfc="${r.entity_tax_id || 'XAXX010101000'}" Nombre="${escapeXml(r.entity_name)}" RegimenFiscal="${parties.issuerRegime}"/>
-  <cfdi:Receptor Rfc="${r.emp_rfc || 'XAXX010101000'}" Nombre="${escapeXml(r.emp_first + ' ' + r.emp_last)}"
+  <cfdi:Emisor Rfc="${escapeXml(r.entity_tax_id)}" Nombre="${escapeXml(r.entity_name)}" RegimenFiscal="${parties.issuerRegime}"/>
+  <cfdi:Receptor Rfc="${escapeXml(parties.receiverRfc)}" Nombre="${escapeXml(receiverName)}"
     DomicilioFiscalReceptor="${parties.receiverPostalCode}" RegimenFiscalReceptor="605" UsoCFDI="CN01"/>
   <cfdi:Conceptos>
     <cfdi:Concepto ClaveProdServ="84111505" Cantidad="1" ClaveUnidad="ACT" Descripcion="Pago de nómina"
-      ValorUnitario="${totalPercepciones.toFixed(2)}" Importe="${totalPercepciones.toFixed(2)}"${discount === null ? '' : ` Descuento="${discount}"`} ObjetoImp="01"/>
+      ValorUnitario="${subTotal}" Importe="${subTotal}"${discount === null ? '' : ` Descuento="${discount}"`} ObjetoImp="01"/>
   </cfdi:Conceptos>
   <cfdi:Complemento>
     <nomina12:Nomina Version="1.2" TipoNomina="${payrollType}"
@@ -317,13 +334,11 @@ async function stampHoldingThePaycheck(
       NumDiasPagados="${days}" TotalPercepciones="${totalPercepciones.toFixed(2)}"${
         discount === null ? '' : `\n      TotalDeducciones="${discount}"`
       }${subsidyOtherPayment ? ` TotalOtrosPagos="${subsidyOtherPayment.total}"` : ''}>
-      <nomina12:Emisor RegistroPatronal="${escapeXml(parties.employerRegistration)}"/>
-      <nomina12:Receptor Curp="${r.emp_curp || 'XAXX010101HDFNNN00'}" NumSeguridadSocial="${r.emp_nss || ''}"
-        FechaInicioRelLaboral="${hireDate}" Antiguedad="${seniority}"
-        TipoContrato="${r.tipo_contrato_sat || '01'}" TipoJornada="${r.tipo_jornada_sat || '01'}"
-        TipoRegimen="${regime}" NumEmpleado="${r.emp_number}"
-        Puesto="${escapeXml(r.puesto || 'Empleado')}" RiesgoPuesto="${r.riesgo_puesto || '01'}"
-        PeriodicidadPago="${paymentPeriodicity}" ClaveEntFed="MEX"/>
+${parties.employerRegistration === null ? '' : `      <nomina12:Emisor${optionalAttribute('RegistroPatronal', parties.employerRegistration)}/>\n`}      <nomina12:Receptor Curp="${parties.receiverCurp}"${optionalAttribute('NumSeguridadSocial', parties.socialSecurityNumber)}
+        FechaInicioRelLaboral="${hireDate}" Antigüedad="${seniority}"
+        TipoContrato="${parties.contract}" TipoJornada="${r.tipo_jornada_sat || '01'}"
+        TipoRegimen="${regime}" NumEmpleado="${escapeXml(r.emp_number)}"${optionalAttribute('Puesto', r.puesto?.trim() || null)}${optionalAttribute('RiesgoPuesto', parties.riskClass)}
+        PeriodicidadPago="${paymentPeriodicity}" ClaveEntFed="${parties.workState}"/>
       <nomina12:Percepciones TotalGravado="${totalTaxable.toFixed(2)}" TotalExento="${totalExempt.toFixed(2)}" TotalSueldos="${totalPercepciones.toFixed(2)}">
 ${percepcionesXml}
       </nomina12:Percepciones>
@@ -514,7 +529,7 @@ export function payrollDeductionsNode(p: {
     : '';
   const nodes = lines.map(
     (line) =>
-      `        <nomina12:Deduccion TipoDeduccion="${line.type}" Clave="${line.key}" ` +
+      `        <nomina12:Deduccion TipoDeduccion="${line.type}" Clave="${escapeXml(controlKey(line.key))}" ` +
       `Concepto="${escapeXml(line.concept)}" Importe="${line.amount.toFixed(2)}"/>\n`
   );
   const xml =
@@ -548,6 +563,20 @@ type PayRunType = (typeof PAY_RUN_TYPES)[number];
  * replaced: ONE refusal names every missing datum and the command that fills
  * it, before anything is sent. The item of the registration is its own key so
  * the run that needs the same registration (MNE-001-927) names it the same way.
+ *
+ * CONTRACT: the receiver is the employee's own record too (#92, MNE-001-928):
+ * RFC (the 13 characters of a natural person), CURP, NSS, work risk class and
+ * the state where the work is done (`employees.work_state`, the state key
+ * the ISN reads), each missing or malformed one an item of the same refusal;
+ * there was a generic RFC and CURP, an empty NSS, class "01" and "MEX".
+ * The standard of the complement (revision C, 29 Dec 2021, read 2026-12-01,
+ * quoted in src/ai/docs/payroll.md): the employer registration must exist for
+ * a contract type 01 to 08 and must not exist otherwise, and where it exists
+ * the receiver must state the NSS, the start date, the seniority, the risk
+ * class and the integrated daily wage; the state is a Mexican key of the
+ * SAT's catalogue. So a contract 09 or above (asimilados) states no
+ * registration, and its NSS and class only if recorded. The integrated daily
+ * wage is not written: no column holds it (see payroll.md).
  */
 export function payrollCfdiParties(r: {
   entity_tax_id: string;
@@ -556,21 +585,49 @@ export function payrollCfdiParties(r: {
   entity_imss_registration: string | null;
   emp_number: string;
   emp_postal_code: string | null;
+  emp_rfc: string | null;
+  emp_curp: string | null;
+  emp_nss: string | null;
+  riesgo_puesto: string | null;
+  emp_work_state: string | null;
+  tipo_contrato_sat: string | null;
   paycheck_id: string;
-}): { issuerRegime: string; placeOfIssue: string; employerRegistration: string; receiverPostalCode: string } {
+}): {
+  issuerRegime: string;
+  placeOfIssue: string;
+  employerRegistration: string | null;
+  receiverPostalCode: string;
+  receiverRfc: string;
+  receiverCurp: string;
+  socialSecurityNumber: string | null;
+  riskClass: string | null;
+  workState: string;
+  contract: string;
+} {
   const present = (v: string | null): string => (v ?? '').trim();
+  // The contract the complement states; an employee with none is a wage earner
+  // with an indefinite contract, the case the payroll engine computes.
+  const contract = present(r.tipo_contrato_sat) || '01';
+  const subordinate = SUBORDINATE_CONTRACTS.test(contract);
+  const registration = present(r.entity_imss_registration);
   const parties = {
     issuerRegime: present(r.entity_tax_regime),
     placeOfIssue: present(r.entity_postal_code),
-    employerRegistration: present(r.entity_imss_registration),
+    employerRegistration: subordinate ? registration : null,
     receiverPostalCode: present(r.emp_postal_code),
+    receiverRfc: present(r.emp_rfc).toUpperCase(),
+    receiverCurp: present(r.emp_curp).toUpperCase(),
+    socialSecurityNumber: present(r.emp_nss) || null,
+    riskClass: present(r.riesgo_puesto) || null,
+    workState: present(r.emp_work_state).toUpperCase(),
+    contract,
   };
   const entity = { entity: r.entity_tax_id };
   const employee = { employee: r.emp_number };
   const missing: KeyedText[] = [];
   if (parties.issuerRegime === '') missing.push({ key: 'payroll.cfdi.party.entity_tax_regime', params: entity });
   if (parties.placeOfIssue === '') missing.push({ key: 'payroll.cfdi.party.entity_postal_code', params: entity });
-  if (parties.employerRegistration === '') missing.push({ key: 'payroll.entity.imss_registration_missing', params: entity });
+  if (subordinate && registration === '') missing.push({ key: 'payroll.entity.imss_registration_missing', params: entity });
   if (parties.receiverPostalCode === '') {
     missing.push({ key: 'payroll.cfdi.party.employee_postal_code', params: employee });
   } else if (!/^\d{5}$/.test(parties.receiverPostalCode)) {
@@ -579,6 +636,25 @@ export function payrollCfdiParties(r: {
       params: { ...employee, value: parties.receiverPostalCode },
     });
   }
+  // The receiver (MNE-001-928): each datum missing or not what the schemas take.
+  const receiver = (key: TranslationKey, value: string | null, valid: boolean, required = true): void => {
+    if (value === null || value === '') {
+      if (required) missing.push({ key, params: { ...employee, state: 'missing' } });
+    } else if (!valid) {
+      missing.push({ key, params: { ...employee, state: 'invalid', value } });
+    }
+  };
+  const riskClass = parties.riskClass === null ? null : riskClassOf(parties.riskClass);
+  receiver('payroll.cfdi.party.employee_rfc', parties.receiverRfc, EMPLOYEE_FISCAL_PATTERNS.rfc.test(parties.receiverRfc));
+  receiver('payroll.cfdi.party.employee_curp', parties.receiverCurp, EMPLOYEE_FISCAL_PATTERNS.curp.test(parties.receiverCurp));
+  receiver(
+    'payroll.cfdi.party.employee_nss',
+    parties.socialSecurityNumber,
+    EMPLOYEE_FISCAL_PATTERNS.nss.test(parties.socialSecurityNumber ?? ''),
+    subordinate
+  );
+  receiver('payroll.cfdi.party.employee_risk_class', parties.riskClass, riskClass !== null, subordinate);
+  receiver('payroll.cfdi.party.employee_work_state', parties.workState, MX_STATE_KEYS.includes(parties.workState));
   if (missing.length > 0) {
     throw new ValidationError(
       {
@@ -590,7 +666,25 @@ export function payrollCfdiParties(r: {
       { missing: missing.map((m) => m.key) }
     );
   }
-  return parties;
+  // c_RiesgoPuesto is 1 to 5 and 99; the payroll columns keep the class as 01 to 05.
+  return { ...parties, riskClass: riskClass === null || riskClass === '99' ? riskClass : riskClass.slice(1) };
+}
+
+/** c_TipoContrato 01 to 08: a subordinate work relationship, which states the employer registration. */
+const SUBORDINATE_CONTRACTS = /^0[1-8]$/;
+
+/**
+ * The control key of a perception or a deduction is the employer's own, of
+ * 3 to 15 characters in the complement's schema. It is the stored type, cut to
+ * 15; a type of one or two characters is padded with underscores.
+ */
+function controlKey(storedType: string): string {
+  return storedType.trim().slice(0, 15).padEnd(3, '_');
+}
+
+/** An optional attribute of the complement is written with its value or not at all, never empty. */
+function optionalAttribute(name: string, value: string | null): string {
+  return value === null || value === '' ? '' : ` ${name}="${escapeXml(value)}"`;
 }
 
 /**

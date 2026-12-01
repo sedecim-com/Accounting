@@ -48,8 +48,8 @@ async function xmlFor(over: Record<string, string | null>, deductions: unknown[]
         rows: [{
           cfdi_uuid: null, cfdi_status: null, cfdi_stamped_at: null, paycheck_id: 'pc-1', tenant_id: 't-1',
           period_start: '2026-03-01', period_end: '2026-03-15', pay_date: '2026-03-15', tax_year: 2026,
-          emp_first: 'Ana', emp_last: 'Prueba', emp_second_last: null, emp_rfc: null, emp_curp: null,
-          emp_nss: null, emp_number: 'E1', tipo_regimen_sat: '02', tipo_contrato_sat: '01',
+          emp_first: 'Ana', emp_last: 'Prueba', emp_second_last: null, emp_rfc: 'XOJI740919U48', emp_curp: 'XOJI740919MQTDMN01',
+          emp_nss: '12345678901', emp_work_state: 'QUE', emp_number: 'E1', tipo_regimen_sat: '02', tipo_contrato_sat: '01',
           tipo_jornada_sat: '01', riesgo_puesto: '1', puesto: null, hire_date: '2026-01-05',
           entity_tax_id: 'AAA010101AAA', entity_name: 'Empresa',
           // The parties' own data (MNE-001-278): without them the stamp is refused.
@@ -91,9 +91,14 @@ const deductionNodes = (xml: string): [string, string][] =>
 
 const sumOf = (nodes: [string, string][]): string => Decimal.sum(0, ...nodes.map(([, amount]) => amount)).toFixed(2);
 
+/**
+ * SubTotal = TotalPercepciones + TotalOtrosPagos and Total = SubTotal − Descuento (MNE-001-928;
+ * the standard of the complement, rev. C, ValorUnitario and Importe: «la suma de los atributos
+ * TotalPercepciones más TotalOtrosPagos»). It said Total = SubTotal − Descuento + TotalOtrosPagos.
+ */
 function expectTotalIdentity(xml: string): void {
-  const sum = new Decimal(attr(xml, 'SubTotal')).minus(attr(xml, 'Descuento')).plus(attr(xml, 'TotalOtrosPagos'));
-  expect(attr(xml, 'Total')).toBe(sum.toFixed(2));
+  expect(attr(xml, 'SubTotal')).toBe(new Decimal(attr(xml, 'TotalPercepciones')).plus(attr(xml, 'TotalOtrosPagos')).toFixed(2));
+  expect(attr(xml, 'Total')).toBe(new Decimal(attr(xml, 'SubTotal')).minus(attr(xml, 'Descuento')).toFixed(2));
 }
 
 beforeEach(() => {
@@ -176,23 +181,24 @@ describe('the Deducciones node of the payroll CFDI', () => {
   });
 });
 
-describe('Total = SubTotal − Descuento + TotalOtrosPagos, with the subsidy on both sides of the ISR', () => {
+describe('Total = SubTotal − Descuento, SubTotal with the other payments, the subsidy on both sides of the ISR', () => {
   // The subsidy above the ISR: ISR 120.00, so nothing is retained and the
   // deductions are the 421.25 of the others. Net 3,000.00 − 421.25 = 2,578.75;
-  // under the rule before 1 May 2024 the 60.00 of excess is handed over: 2,638.75.
+  // under the rule before 1 May 2024 the 60.00 of excess is handed over: 2,638.75,
+  // and SubTotal is 3,000.00 + 60.00 = 3,060.00 (MNE-001-928).
   it.each([
-    ['below the ISR', {}, '491.25', '0.00', '2508.75'],
-    ['above the ISR, from 1 May 2024', { isr_withheld: '120.00', net_pay: '2578.75' }, '421.25', '0.00', '2578.75'],
+    ['below the ISR', {}, '3000.00', '491.25', '0.00', '2508.75'],
+    ['above the ISR, from 1 May 2024', { isr_withheld: '120.00', net_pay: '2578.75' }, '3000.00', '421.25', '0.00', '2578.75'],
     [
       'above the ISR, before 1 May 2024',
       { isr_withheld: '120.00', subsidio_entregado_efectivo: '60.0000', net_pay: '2638.75' },
-      '421.25', '60.00', '2638.75',
+      '3060.00', '421.25', '60.00', '2638.75',
     ],
-  ])('subsidy %s', async (_name, over, discount, otherPayments, total) => {
+  ])('subsidy %s', async (_name, over, subTotal, discount, otherPayments, total) => {
     const xml = await xmlFor(over);
     expect(xml).toMatch(new RegExp(`<nomina12:OtroPago TipoOtroPago="002"[^>]* Importe="${otherPayments}">`));
     expect(xml).toContain('<nomina12:SubsidioAlEmpleo SubsidioCausado="180.00"/>');
-    expect(attr(xml, 'SubTotal')).toBe('3000.00');
+    expect(attr(xml, 'SubTotal')).toBe(subTotal);
     expect(attr(xml, 'Descuento')).toBe(discount);
     expect(attr(xml, 'TotalOtrosPagos')).toBe(otherPayments);
     expect(attr(xml, 'Total')).toBe(total);
@@ -220,8 +226,8 @@ describe('the nodes against the SAT nomina12.xsd', () => {
 
   /**
    * The generated Deducciones and OtrosPagos inside a minimal hand-written
-   * Nomina, as payroll-cfdi-subsidy-node.spec.ts does: the Receptor the
-   * generator writes still fails the schema outside these two nodes (#92).
+   * Nomina, as payroll-cfdi-subsidy-node.spec.ts does. The whole complement
+   * is judged by mne-001-928-payroll-cfdi-xsd.spec.ts.
    */
   function minimalComplementWith(xml: string): string {
     // Everything the generator wrote after Percepciones: Deducciones, when there is one, and OtrosPagos.

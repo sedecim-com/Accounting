@@ -1719,7 +1719,8 @@ export const POLICY_CATALOG: PolicySpec[] = [
       '"implied_by_book_value" the rate is the pesos of the trial balance divided by the dollars, and the opening ' +
       'equals the trial balance the client presented to the cent. With "closing_rate_at_cutoff" the rate is the ' +
       'one closing_exchange_rate_source gives for the cut day, and a balance whose pesos are not dollars × that ' +
-      'rate stops the load and names the gap.',
+      'rate stops the load and names the gap. An open customer or vendor document of --subledger in dollars ' +
+      'says its dollars too (currency and foreignAmount), and the same rate applies to it.',
     options: [
       {
         value: 'implied_by_book_value',

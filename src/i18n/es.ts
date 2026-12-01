@@ -542,6 +542,11 @@ export const ES: Record<keyof typeof EN, string> = {
   'error.CFDI_REQUIERE_DECISION.rep_own_account':
     'La entidad tiene {count} cuentas bancarias activas y este nodo de pago {named, select, yes {nombra en {field} la cuenta ••••{last4}, que no identifica a una sola de ellas} other {no nombra ninguna en {field}}}: crear el pago movería la cuenta de banco por omisión, sea cual sea la que el dinero dejó o recibió. No se creó pago ni póliza. Regístralo a mano en su cuenta, con la fecha del pago, con `mnemosine {command} <cuenta>`, y corre `mnemosine rep reconcile`, que lo liga.',
   // ---- end of MNE-001-948 ----
+
+  // ---- MNE-001-326 · a figure of the law with no row in force on the date of the fact (issue #123) ----
+  'error.LEGAL_PARAMETER_NOT_IN_FORCE':
+    'El parámetro legal {key} de {jurisdiction} no tiene cifra vigente al {date}, la fecha del hecho: {gap, select, never_loaded {nunca se cargó ninguna fila} not_yet_in_force {la fila cargada empieza después} repealed {está derogado y sin sustituto} other {su fila no guarda una cifra}}. No se supone ninguna cifra. Carga la ley con `{command}`; una fila cargada a mano se corrige con su fuente oficial. No se escribió nada.',
+  // ---- end of MNE-001-326 ----
   // ---- MNE-001-729 · I9 by folder, part 6: the messages of src/api/rest; see en.ts ----
   'error.FORBIDDEN.entity_header_repeated': 'x-entity-id viene repetida: la petición actúa sobre una sola entidad',
   'error.VALIDATION_ERROR.entity.several_named':
@@ -670,6 +675,31 @@ export const ES: Record<keyof typeof EN, string> = {
   'error.VALIDATION_ERROR.employee.postal_code_invalid':
     'El código postal «{value}» no son 5 dígitos. No se escribió nada.',
   // ---- end of MNE-001-278 ----
+  // ---- MNE-001-928 · the payroll CFDI's receiver from the employee's own record; see en.ts ----
+  'payroll.cfdi.party.employee_rfc':
+    'el RFC del empleado {employee} (el Rfc del receptor, los 13 caracteres de una persona física)' +
+    '{state, select, invalid {, registrado como «{value}»} other {}}, que se fija con `mnemosine employee edit {employee} --file <archivo>`, un objeto JSON con "rfc"',
+  'payroll.cfdi.party.employee_curp':
+    'la CURP del empleado {employee} (la Curp del receptor del complemento, 18 caracteres)' +
+    '{state, select, invalid {, registrada como «{value}»} other {}}, que se fija con `mnemosine employee edit {employee} --file <archivo>`, un objeto JSON con "curp"',
+  'payroll.cfdi.party.employee_nss':
+    'el número de seguridad social del empleado {employee} (NumSeguridadSocial, 11 dígitos, que acompaña al registro ' +
+    'patronal de un contrato 01 a 08){state, select, invalid {, registrado como «{value}»} other {}}, que se fija con ' +
+    '`mnemosine employee edit {employee} --file <archivo>`, un objeto JSON con "nss"',
+  'payroll.cfdi.party.employee_risk_class':
+    'la clase de riesgo de trabajo del empleado {employee} (RiesgoPuesto, de 1 a 5 o 99, que acompaña al registro ' +
+    'patronal de un contrato 01 a 08){state, select, invalid {, registrada como «{value}»} other {}}, que se fija con ' +
+    '`mnemosine employee edit {employee} --risk-class <clase>`',
+  'payroll.cfdi.party.employee_work_state':
+    'el estado donde trabaja el empleado {employee} (ClaveEntFed, una clave del SAT como JAL o CMX)' +
+    '{state, select, invalid {, registrado como «{value}»} other {}}, que se fija con `mnemosine employee edit {employee} --work-state <clave>`',
+  'error.VALIDATION_ERROR.employee.fiscal_datum_invalid':
+    '{field, select, rfc {El RFC «{value}» no son los 13 caracteres del RFC de una persona física} ' +
+    'curp {La CURP «{value}» no es una CURP de 18 caracteres} ' +
+    'nss {El número de seguridad social «{value}» no son 11 dígitos} ' +
+    'riesgo_puesto {La clase de riesgo de trabajo «{value}» no es de 1 a 5 ni 99} ' +
+    'other {El estado de trabajo «{value}» no es la clave de un estado de México en el catálogo del SAT (JAL, CMX…)}}. No se escribió nada.',
+  // ---- end of MNE-001-928 ----
   // ---- MNE-001-726 · I9 by folder, part 3: the refusals of src/services/sat/diot; see en.ts ----
   'error.VALIDATION_ERROR.diot.entity_not_mexican':
     'La entidad {name} no es mexicana (país {country}). La DIOT es una obligación de la LIVA: no hay declaración informativa de operaciones con terceros que armar para una entidad que no causa IVA.',
@@ -1974,7 +2004,7 @@ export const ES: Record<keyof typeof EN, string> = {
   'policy.opening_fx_rate.question':
     'Cuando la apertura carga un saldo en otra moneda, ¿a qué tipo de cambio registra su origen?',
   'policy.opening_fx_rate.impact':
-    'Un banco (u otra cuenta) que el sistema anterior llevaba en dólares entra a la apertura con sus pesos y, desde --foreign-balances, con sus dólares, para que la revaluación del cierre vea el saldo completo. Con "implied_by_book_value" el tipo es los pesos de la balanza entre los dólares, y la apertura es idéntica al centavo a la balanza que presentó el cliente. Con "closing_rate_at_cutoff" el tipo es el que closing_exchange_rate_source da para el día del corte, y un saldo cuyos pesos no sean dólares × ese tipo detiene la carga y dice la diferencia.',
+    'Un banco (u otra cuenta) que el sistema anterior llevaba en dólares entra a la apertura con sus pesos y, desde --foreign-balances, con sus dólares, para que la revaluación del cierre vea el saldo completo. Con "implied_by_book_value" el tipo es los pesos de la balanza entre los dólares, y la apertura es idéntica al centavo a la balanza que presentó el cliente. Con "closing_rate_at_cutoff" el tipo es el que closing_exchange_rate_source da para el día del corte, y un saldo cuyos pesos no sean dólares × ese tipo detiene la carga y dice la diferencia. Un documento abierto de clientes o proveedores en dólares de --subledger dice también sus dólares (currency y foreignAmount), y le aplica el mismo tipo.',
   'policy.opening_fx_rate.rationale':
     'La NIF B-15 revalúa una partida monetaria al tipo de cierre, así que la balanza del corte ya trae el saldo al tipo de ese cierre; la apertura lleva los libros del sistema anterior tal como se presentaron (CFF art. 28), y un tipo que sale de sus propios pesos los reproduce al centavo sin cuenta puente. Leer el tipo publicado es, en cambio, una revisión del origen, y detiene la carga cuando no cuadra.',
   'policy.opening_fx_rate.why':
@@ -6585,6 +6615,10 @@ export const ES: Record<keyof typeof EN, string> = {
     'ese saldo en su cierre (NIF B-15). Revalúalo en el origen y vuelve a exportar la balanza, o responde ' +
     'implied_by_book_value para cargarlo al tipo que implican sus propias cifras. No se postea nada para cubrir ' +
     'la diferencia.',
+  'migration.opening.fx_document_without_amount':
+    '"{document}" está en {currency} y sólo dice sus {book} en la moneda funcional. Agrega su saldo en ' +
+    '{currency} (foreignAmount), positivo: la factura nace en {currency}, y la revaluación del cierre necesita ' +
+    'ese importe para verla.',
   'help.opening_balance.import.option.foreign_balances':
     'archivo JSON con los saldos en otra moneda, uno por cuenta: account, currency y foreignAmount; el tipo de ' +
     'cambio sigue la política opening_fx_rate',
@@ -7407,18 +7441,28 @@ export const ES: Record<keyof typeof EN, string> = {
     'Registra el devengo mensual de prestaciones -- aguinaldo, vacaciones y prima vacacional, un asiento de ajuste, irreversible',
   'help.payroll.accrue.option.period': 'periodo a devengar: 2026-03, o cualquier parte inequívoca de su nombre',
   // ---- MNE-001-278 · the writers of the payroll CFDI's party data; see en.ts ----
-  'help.employee.edit.description': 'Corrige el código postal fiscal de un empleado, el domicilio del receptor en su CFDI de nómina',
+  'help.employee.edit.description': 'Corrige lo que el CFDI de nómina declara de un empleado: código postal fiscal, clase de riesgo, estado, RFC, CURP, NSS',
   'help.employee.edit.argument.employee': 'número de empleado o id',
-  'help.employee.edit.option.postal_code': 'código postal del domicilio fiscal, el de la constancia de situación fiscal (5 dígitos, obligatorio)',
+  'help.employee.edit.option.postal_code': 'código postal del domicilio fiscal, el de la constancia de situación fiscal (5 dígitos)',
   'help.employee.edit.option.reason': 'justificación que queda en el rastro de auditoría',
   'help.employee.edit.footer':
     'Ejemplos:\n' +
     '  El código postal de la constancia de situación fiscal del empleado:\n' +
-    '    mnemosine employee edit E-0042 --postal-code 76028 --reason "Constancia de situación fiscal de noviembre"',
+    '    mnemosine employee edit E-0042 --postal-code 76028 --reason "Constancia de situación fiscal de noviembre"\n' +
+    '  La clase de riesgo y el estado donde trabaja el empleado:\n' +
+    '    mnemosine employee edit E-0042 --risk-class 2 --work-state QUE\n' +
+    '  RFC, CURP y NSS desde un archivo, un objeto JSON con "rfc", "curp" y "nss", para que nunca queden en el historial:\n' +
+    '    mnemosine employee edit E-0042 --file ana-ids.json',
   'help.entity.edit.option.imss_registration': 'registro patronal del IMSS, 11 caracteres; lo declara el CFDI de nómina',
-  'payroll.employee.edit.postal_code_missing': 'Falta --postal-code: es el único dato que este comando fija.',
   'platform.entity.edit.imss_registration_updated': 'Registro patronal del IMSS de {name}: {registration}',
   // ---- end of MNE-001-278 ----
+  // ---- MNE-001-928 · employee edit sets the payroll CFDI's receiver data; see en.ts ----
+  'help.employee.edit.option.file': 'objeto JSON con "rfc", "curp" y/o "nss": los identificadores nunca van en la línea de comandos',
+  'help.employee.edit.option.risk_class': 'clase de riesgo de trabajo, de 1 a 5 (99 si no aplica)',
+  'help.employee.edit.option.work_state': 'clave del SAT del estado donde trabaja el empleado: JAL, CMX, NLE…',
+  'payroll.employee.edit.nothing_to_set':
+    'Nada que fijar: pasa --postal-code, --risk-class, --work-state o --file (RFC, CURP, NSS).',
+  // ---- end of MNE-001-928 ----
   // ==== MNE-001-231 · help by key, bank account, statement and transaction (issue #314) ====
   'help.bank.description': 'Cuentas bancarias y estados de cuenta: los datos maestros y los estados importados',
   'help.bank.account.description':

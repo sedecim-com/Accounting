@@ -1,13 +1,15 @@
 import { describe, it, expect } from 'vitest';
 import {
   applyAccountOrigins,
+  applyDocumentOrigins,
   cutoffDay,
   openingFxRatePolicy,
   originCurrencies,
+  statesOrigin,
   type CutoffRate,
   type OriginContext,
 } from '../../src/services/accounting/opening-fx-origin.js';
-import type { OpeningFinding, OpeningLine, OpeningPlan } from '../../src/services/accounting/opening-balance.js';
+import type { OpeningDocument, OpeningFinding, OpeningLine, OpeningPlan } from '../../src/services/accounting/opening-balance.js';
 import { t } from '../../src/i18n/index.js';
 
 // ============================================================
@@ -184,6 +186,83 @@ describe('what stops an origin, by key, nothing applied', () => {
   });
 });
 
+// ------------------------------------------------------------
+// Part 2: an open document of --subledger in dollars. USD 10,000.00 booked at
+// 172,345.00 implies 172,345.00 ÷ 10,000.00 = 17.2345; at the cut day's FIX of
+// 17.30 it would be 173,000.00, 655.00 more than the source holds.
+// ------------------------------------------------------------
+
+describe('applyDocumentOrigins', () => {
+  const docLine = (p: Partial<OpeningDocument>, debit: string | null = '172345.0000', credit: string | null = null): OpeningLine => {
+    const document: OpeningDocument = {
+      cuenta: '105-001', documento: 'C-1', contraparte: 'Northwind', fecha: '2025-11-20', importe: '172345.00', ...p,
+    };
+    return { ...line(document.cuenta, debit, credit), documento: document };
+  };
+  const C1 = docLine({ currency: 'USD', foreignAmount: '10000.00' });
+
+  it('a customer document of USD 10,000.00 for 172,345.00 carries 17.2345; a document in pesos is the same object', () => {
+    const inMxn = docLine({ documento: 'C-2' });
+    const r = applyDocumentOrigins([C1, inMxn, BANK], IMPLIED);
+    expect(r.findings).toEqual([]);
+    expect(r.lines).toEqual([{ ...C1, origin: { currency: 'USD', foreignAmount: '10000.0000', exchangeRate: '17.2345' } }, inMxn, BANK]);
+    expect(r.lines[1]).toBe(inMxn);
+  });
+
+  it('a vendor document on the credit side takes its origin there', () => {
+    const f1 = docLine({ cuenta: '201-001', documento: 'F-1', currency: 'usd', foreignAmount: '10000.00' }, null, '172345.0000');
+    expect(applyDocumentOrigins([f1], IMPLIED).lines[0].origin).toEqual({
+      currency: 'USD', foreignAmount: '10000.0000', exchangeRate: '17.2345',
+    });
+  });
+
+  it('at the cut day\'s FIX of 17.30 the dollars are 173,000.00: refused, naming the document and the 655.00', () => {
+    const r = applyDocumentOrigins([C1], atCutoff('17.3000000000'));
+    expect(r.lines[0].origin).toBeUndefined();
+    expect(r.findings).toEqual([
+      expect.objectContaining({
+        regla: 'APE-FX-NOT-AT-CLOSING-RATE', severidad: 'bloquea', numCta: '105-001',
+        messageKey: {
+          key: 'migration.opening.fx_not_at_closing_rate',
+          params: {
+            account: '105-001 · C-1', foreign: '10000.00', currency: 'USD', rate: '17.3000000000', source: 'dof',
+            date: '2025-12-31', expected: '173000.00', book: '172345.00', gap: '655.00',
+          },
+        },
+      }),
+    ]);
+  });
+
+  it('a document in dollars without its dollars, dollars without a currency, or pesos with an amount: refused by key', () => {
+    const r = applyDocumentOrigins(
+      [
+        docLine({ documento: 'C-1', currency: 'USD' }),
+        docLine({ documento: 'C-2', foreignAmount: '10000.00' }),
+        docLine({ documento: 'C-3', currency: 'MXN', foreignAmount: '10000.00' }),
+        docLine({ documento: 'C-4', currency: 'US' }),
+      ],
+      IMPLIED
+    );
+    expect(r.findings.map((f) => [f.regla, f.messageKey?.key, f.messageKey?.params])).toEqual([
+      ['APE-FX-AMOUNT', 'migration.opening.fx_document_without_amount', { document: '105-001 · C-1', currency: 'USD', book: '172345.00' }],
+      ['APE-FX-CURRENCY', 'migration.opening.fx_currency', { account: '105-001 · C-2', currency: '', functional: 'MXN' }],
+      ['APE-FX-CURRENCY', 'migration.opening.fx_currency', { account: '105-001 · C-3', currency: 'MXN', functional: 'MXN' }],
+      ['APE-FX-CURRENCY', 'migration.opening.fx_currency', { account: '105-001 · C-4', currency: 'US', functional: 'MXN' }],
+    ]);
+    expect(r.lines.every((l) => l.origin === undefined)).toBe(true);
+    expect(t('migration.opening.fx_document_without_amount', r.findings[0].messageKey?.params ?? {})).toContain(
+      '"105-001 · C-1" is in USD'
+    );
+  });
+
+  it('which documents state an origin: another currency, or a foreign amount', () => {
+    const d = (p: Partial<OpeningDocument>) => ({ cuenta: '105-001', documento: 'A', contraparte: 'X', fecha: '2025-12-01', importe: '1', ...p });
+    expect([d({}), d({ currency: ' mxn ' }), d({ currency: 'usd' }), d({ foreignAmount: '1' })].map((x) => statesOrigin(x, 'MXN'))).toEqual([
+      false, false, true, true,
+    ]);
+  });
+});
+
 describe('the helpers', () => {
   it('the key falls to its default on anything but closing_rate_at_cutoff', () => {
     expect(openingFxRatePolicy('closing_rate_at_cutoff')).toBe('closing_rate_at_cutoff');
@@ -201,5 +280,7 @@ describe('the helpers', () => {
 
   it('the currencies to read are the valid foreign ones, once each', () => {
     expect(originCurrencies([usd('1'), usd('2', 'x'), { account: 'y', currency: 'eur', foreignAmount: '1' }, { account: 'z', currency: 'MXN', foreignAmount: '1' }, { account: 'w', currency: '??', foreignAmount: '1' }], 'MXN')).toEqual(['USD', 'EUR']);
+    // Part 2: a document's currency counts too, and one that states none does not.
+    expect(originCurrencies([{ currency: 'CAD' }, {}, { currency: 'usd' }], 'MXN')).toEqual(['CAD', 'USD']);
   });
 });
