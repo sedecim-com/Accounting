@@ -5407,6 +5407,24 @@ export const ES: Record<keyof typeof EN, string> = {
   'diot.finding.vat_partly_not_creditable':
     'Gasto {billNumber}: {iva} de IVA pagado este mes no son acreditables. Su póliza partió el consumo por la LISR art. 28 fr. XX y sólo aparcó el IVA de la parte deducible (LIVA art. 5o. fr. I), así que el mes acredita {credited} por él, como el mayor; el resto fue al gasto no deducible. Las casillas de IVA no acreditable de la DIOT todavía no se llenan (tarea pendiente), así que el archivo no declara los {iva}.',
   // ==== end of MNE-001-908 ====
+  // ---- MNE-001-1054 · a split meal paid in parts before MNE-001-1031; see en.ts ----
+  'ap.split_meal_correction.draft_pending':
+    'Ya espera revisión una corrección del IVA que los consumos partidos acreditaron dos veces en esta entidad: el borrador {draft}. Apruébalo o recházalo en mnemosine review; un segundo corregiría dos veces los mismos pagos. No se escribió nada.',
+  'ap.split_meal_correction.nothing_left':
+    'No queda nada por corregir: el censo no nombra ningún consumo partido cuyos pagos hayan acreditado su IVA dos veces{hasPosted, select, yes { (la corrección vigente: {entries})} other {}}{named, plural, =0 {} one {; # consumo se nombra con la razón por la que aquí no se corrige} other {; # consumos se nombran con la razón por la que aquí no se corrigen}}. No se escribió nada.',
+  'ap.split_meal_correction.over_corrected':
+    'Las correcciones vigentes ({entries}) devolvieron {corrected} a la 1135 y el censo encuentra {excess} acreditado dos veces: se deshizo un pago después de ellas. Revérsalas (entry reverse) y vuelve a correr esto. No se escribió nada.',
+  'ap.split_meal_correction.month_unreadable':
+    'El mes "{value}" no es un mes: dalo como AAAA-MM (--month). No se escribió nada.',
+  'ap.split_meal_correction.month_before_excess':
+    'La corrección no puede fecharse en {month}: los pagos que corrige acreditaron IVA dos veces hasta {last}. Nombra {last} o un mes posterior. No se escribió nada.',
+  'ap.split_meal_correction.period_not_open':
+    'La corrección quedaría fechada el {date}, y ese día no está en un periodo abierto (periodo {period}, estado {status}). No se escribió nada: esto nunca escribe en un periodo cerrado ni reabre ninguno. Nombra otro mes, o abre antes el periodo.',
+  'ap.split_meal_correction.reason_required':
+    'Una corrección necesita su razón: di por qué se pide (--reason). No se escribió nada.',
+  'ap.split_meal_correction.entity_unknown':
+    'La entidad no existe en este inquilino. No se escribió nada.',
+  // ---- end of MNE-001-1054 ----
   // ---- MNE-001-894 · a received CFDI in a currency other than the entity's: held, or converted; see en.ts ----
   'error.CFDI_REQUIERE_DECISION.received_foreign_currency':
     'Este CFDI recibido viene en {currency} {stated, select, no {y no declara tipo de cambio (TipoCambio),} other {con tipo de cambio {rate}}} y los libros se llevan en {functional}. Contabilizar sus cifras tal cual registraría importes en {currency} como si fueran {functional}, así que no se contabilizó ni se escribió nada: espera en la bandeja. El despacho elige a qué tipo de cambio se registra un CFDI así con `mnemosine pending define received_cfdi_exchange_rate document_rate` (el TipoCambio del propio CFDI) o `published_rate` (el tipo de fuente_tipo_cambio para la fecha del CFDI); mientras la respuesta sea `hold`, la de omisión, ninguno se contabiliza.',
