@@ -4,7 +4,15 @@ vi.mock('../../../src/database/connection.js', () => ({
   query: vi.fn(),
 }));
 
-import { getPolicy, listPolicies, policyWording, defaultIn } from '../../../src/services/policy/policy-service.js';
+import {
+  getPolicy,
+  listPolicies,
+  policyWording,
+  defaultIn,
+  resolvePolicy,
+  dismissPolicy,
+  reopenPolicy,
+} from '../../../src/services/policy/policy-service.js';
 import {
   POLICY_CATALOG,
   getPolicySpec,
@@ -233,5 +241,55 @@ describe('the listing shows the default the books run on', () => {
     expect(sql()).toContain('FROM legal_entities ent');
     expect(rows[0].default_value).toBe('directo_a_acumulados');
     expect(rows[0].asked_jurisdiction).toBe('US');
+  });
+});
+
+// MNE-001-324 part 2: the writers name one scope, the tenant x jurisdiction
+// one included, and a write costs the round trips it cost before.
+describe('the writers by jurisdiction', () => {
+  const sqlOf = (i: number): string => String(mockQuery.mock.calls[i][0]).replace(/\s+/g, ' ');
+  const KEY2 = 'fuente_tipo_cambio';
+
+  it('a tenant x jurisdiction answer: one copy of the universal row, then one guarded UPDATE of that row only', async () => {
+    mockQuery.mockResolvedValue({ rows: [], rowCount: 1 });
+    await resolvePolicy({ tenantId: 't1', jurisdiction: 'US' }, KEY2, 'manual', 'u');
+    expect(mockQuery).toHaveBeenCalledTimes(2);
+    expect(sqlOf(0)).toMatch(/^INSERT INTO policy_decisions .*jurisdiction.* SELECT .* WHERE tenant_id = \$1 AND key = \$2 AND entity_id IS NULL AND jurisdiction IS NULL ON CONFLICT DO NOTHING$/);
+    expect(mockQuery.mock.calls[0][1]).toEqual(['t1', KEY2, 'US']);
+    expect(sqlOf(1)).toContain('AND (entity_id IS NOT NULL OR jurisdiction IS NOT DISTINCT FROM $7)');
+    expect(mockQuery.mock.calls[1][1]).toEqual(['manual', 'u', null, 't1', KEY2, null, 'US']);
+  });
+
+  it('a universal tenant answer copies nothing and leaves every jurisdiction row out of its UPDATE', async () => {
+    mockQuery.mockResolvedValue({ rows: [], rowCount: 1 });
+    await resolvePolicy({ tenantId: 't1' }, KEY2, 'dof', 'u');
+    expect(mockQuery).toHaveBeenCalledTimes(1);
+    expect(sqlOf(0)).toContain('AND (entity_id IS NOT NULL OR jurisdiction IS NOT DISTINCT FROM $7)');
+    expect(mockQuery.mock.calls[0][1]).toEqual(['dof', 'u', null, 't1', KEY2, null, null]);
+  });
+
+  it("an entity answer copies the row the entity reads, its jurisdiction's first, in the same statement", async () => {
+    mockQuery.mockResolvedValue({ rows: [], rowCount: 1 });
+    await resolvePolicy({ tenantId: 't1', entityId: 'e1' }, KEY2, 'dof', 'u');
+    expect(mockQuery).toHaveBeenCalledTimes(2);
+    expect(sqlOf(0)).toContain('FROM legal_entities ent');
+    expect(sqlOf(0)).toContain('ORDER BY jurisdiction IS NULL ASC LIMIT 1');
+    expect(mockQuery.mock.calls[0][1]).toEqual(['t1', KEY2, 'e1', null]);
+  });
+
+  it('dismiss and reopen take the same scope', async () => {
+    mockQuery.mockResolvedValue({ rows: [], rowCount: 1 });
+    await dismissPolicy({ tenantId: 't1', jurisdiction: 'MX' }, KEY2, 'u');
+    expect(sqlOf(1)).toContain('AND (entity_id IS NOT NULL OR jurisdiction IS NOT DISTINCT FROM $6)');
+    expect(mockQuery.mock.calls[1][1]).toEqual(['u', null, 't1', KEY2, null, 'MX']);
+    mockQuery.mockClear();
+    await reopenPolicy({ tenantId: 't1', jurisdiction: 'MX' }, KEY2);
+    expect(sqlOf(1)).toContain('AND (entity_id IS NOT NULL OR jurisdiction IS NOT DISTINCT FROM $4)');
+    expect(mockQuery.mock.calls[1][1]).toEqual(['t1', KEY2, null, 'MX']);
+  });
+
+  it('the refusal names the scope it looked in', async () => {
+    mockQuery.mockResolvedValue({ rows: [], rowCount: 0 });
+    await expect(resolvePolicy({ tenantId: 't1', jurisdiction: 'US' }, KEY2, 'dof', 'u')).rejects.toThrow(/jurisdiction US/);
   });
 });

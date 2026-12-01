@@ -691,15 +691,15 @@ describe('an advance applied to a PPD invoice nets its IVA against the share the
   it('g > c: the rest of the share is caused, CR 2120 g − c', async () => {
     state.cfdiMetodo = { 'UUID-PPD': 'PPD' };
     state.parked = { 'inv-1': '800.0000' };
-    // An advance of 1,080.00 at 8 % on a sale at 16 %: 800 × 1,080 / 5,800 = 148.9655 against 80.00.
+    // An advance of 1,080.00 at 8 % on a sale at 16 %: 800 × 1,080 / 5,800 = 148.9655 → 148.97 (MNE-001-862: cents) against 80.00.
     await postReceiptApplicationEntry(
       fakeClient(), payment(), [ppd({ amount: '1080.0000', advanceIva: '80.0000' })], USER, EVENT_DAY
     );
     expect(shape()).toEqual([
       ['acct:anticipo_clientes', '1000.0000', null],
       ['acct:cxc', null, '1080.0000'],
-      ['acct:iva_trasladado_no_cobrado', '148.9655', null],
-      ['acct:iva_trasladado', null, '68.9655'],
+      ['acct:iva_trasladado_no_cobrado', '148.9700', null],
+      ['acct:iva_trasladado', null, '68.9700'],
     ]);
   });
 

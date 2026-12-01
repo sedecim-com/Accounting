@@ -1,7 +1,8 @@
 import Decimal from 'decimal.js';
 import type pg from 'pg';
 import { AccountingError } from '../../utils/errors.js';
-import { ivaToReclassify } from './iva-cash-basis.js';
+import { ivaToReclassify, RELEASE_DECIMALS } from './iva-cash-basis.js';
+import { atMinorUnit } from '../fx/conversion.js';
 import {
   queryIepsKeptOnAccount,
   queryIepsMovedForInvoice,
@@ -155,13 +156,16 @@ export async function iepsTakenByRows(
  * those rows settled (its telescope), and the cashing would have released the
  * parked IEPS by the same fraction, so the marker is all the row needs to
  * keep. Zero when the invoice has no IVA to read the fraction from.
+ *
+ * MNE-001-862 part 2e · at the minor unit since: half up, and never more than
+ * the cents that are parked.
  */
 export function heldIepsShare(s: { parked: Decimal.Value; marked: Decimal.Value; tax: Decimal.Value }): string {
   const parked = Decimal.max(new Decimal(s.parked), 0);
   const marked = new Decimal(s.marked);
   const tax = new Decimal(s.tax);
   if (!parked.greaterThan(0) || !marked.greaterThan(0) || !tax.greaterThan(0)) return new Decimal(0).toFixed(SCALE);
-  return Decimal.min(parked.times(marked).dividedBy(tax).toDecimalPlaces(SCALE, Decimal.ROUND_HALF_UP), parked).toFixed(SCALE);
+  return atMinorUnit(Decimal.min(atMinorUnit(parked.times(marked).dividedBy(tax)), parked), 'down').toFixed(SCALE);
 }
 
 /**
@@ -205,6 +209,9 @@ export async function iepsHeldForCashing(
  * `priorApplied` and `appliedNow` are in the invoice's currency, the parked
  * base in the functional one: the ratio carries no currency, so the share
  * comes out at the value the IEPS was parked at.
+ *
+ * MNE-001-862 part 2e · each target is cut at the minor unit of the
+ * functional currency, and so is what is still parked when it caps the share.
  */
 export async function iepsCausedBy(
   client: pg.PoolClient,
@@ -219,10 +226,10 @@ export async function iepsCausedBy(
       documentTotal: doc.totalAmount,
       priorApplied: doc.priorApplied,
       appliedNow: doc.appliedNow,
-    })
+    }, RELEASE_DECIMALS)
   );
   const still = parked.minus(await iepsMovedForInvoice(client, entityId, doc.invoiceId));
-  return Decimal.max(Decimal.min(share, still), 0).toFixed(SCALE);
+  return atMinorUnit(Decimal.max(Decimal.min(share, still), 0), 'down').toFixed(SCALE);
 }
 
 /**

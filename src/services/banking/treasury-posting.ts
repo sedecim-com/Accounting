@@ -19,7 +19,7 @@ import { rangoDelPeriodo } from './reconciliation-service.js';
 import { functionalCurrencyOf } from '../accounting/moneda-origen.js';
 import { DEFAULT_FUNCTIONAL_CURRENCY, minorUnitDecimals } from '../fx/conversion.js';
 import { queryFeeVatParked } from '../reporting/report-service.js';
-import { advanceBackOnAccount, heldIepsLeft, keptOnAccount, storedAdvanceTreatment } from '../payments/customer-advance.js';
+import { advanceBackOnAccount, heldIepsLeft, keptOnAccount, shareBy, storedAdvanceTreatment } from '../payments/customer-advance.js';
 
 // ============================================================
 // LOS TRES ASIENTOS DE TESORERÍA (F05d · 055)
@@ -2516,10 +2516,10 @@ function partsByDay(
   };
   const weight = rows.reduce((sum, r) => sum.plus(r.applied), new Decimal(0));
   if (!weight.greaterThan(0)) return [{ date: cashedOn, amount, allocationId: rows.length > 0 ? rows[0].id : '' }];
-  let left = amount;
+  // MNE-001-862 part 2e: each row's part in cents, the last taking the rest (`shareBy`).
+  const shares = shareBy(rows.map((r) => r.applied), amount);
   rows.forEach((r, i) => {
-    const part = i === rows.length - 1 ? left : amount.times(r.applied).dividedBy(weight).toDecimalPlaces(ESCALA);
-    left = left.minus(part);
+    const part = new Decimal(shares[i]);
     const onCashing = nets ? Decimal.min(part, r.advance_iva) : new Decimal(0);
     add(cashedOn, onCashing, r.id);
     add(r.day, part.minus(onCashing), r.id);

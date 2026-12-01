@@ -7,7 +7,7 @@ import type { CfdiFacts } from '../xml-ingestion/cfdi-facts.js';
 import { keepsMexicanBooks } from '../jurisdiction/jurisdiction.js';
 import { VENDOR_CREDIT_NOTE_SOURCE } from '../xml-ingestion/received-credit-note.js';
 import { queryIssuedInvoiceVatTaken } from '../reporting/report-service.js';
-import { convertirImporte } from '../fx/conversion.js';
+import { atMinorUnit, convertirImporte, DEFAULT_FUNCTIONAL_CURRENCY, minorUnitDecimals } from '../fx/conversion.js';
 
 // ============================================================
 // IVA ON CASH BASIS (LIVA art. 1-B and art. 5 frac. III)
@@ -308,13 +308,26 @@ export interface ReclassInput {
 const SCALE = 4;
 
 /**
+ * MNE-001-862 parts 2e and 2d · The decimals a collection or a payment
+ * releases at, on either side: the minor unit of the functional currency (the
+ * default one's two decimals where no currency is at hand, as in part 1).
+ */
+export const RELEASE_DECIMALS = minorUnitDecimals(DEFAULT_FUNCTIONAL_CURRENCY);
+
+/**
  * IVA released by one payment, as the difference between two cumulative
  * targets rather than a per-payment rounding. Two consequences that matter:
  * partial payments never drift, and the last one always releases the exact
  * remainder — when the document is fully applied the ratio is exactly 1, so
  * the target is ivaTotal itself and nothing is left stranded in 2125/1135.
+ *
+ * MNE-001-862 part 2e · `decimals` is where each cumulative target is cut:
+ * the column's four by default, the currency's minor unit for a collection
+ * or a payment (part 2d). The targets still telescope, so the parts add up to the IVA; an IVA
+ * parked finer than that (a document posted before) is cut down, and its
+ * fraction stays parked for MNE-001-863.
  */
-export function ivaToReclassify(input: ReclassInput): string {
+export function ivaToReclassify(input: ReclassInput, decimals: number = SCALE): string {
   const iva = new Decimal(input.ivaTotal || '0');
   const total = new Decimal(input.documentTotal || '0');
   const prior = new Decimal(input.priorApplied || '0');
@@ -326,8 +339,8 @@ export function ivaToReclassify(input: ReclassInput): string {
 
   const target = (applied: Decimal): Decimal => {
     if (applied.lessThanOrEqualTo(0)) return new Decimal(0);
-    if (applied.greaterThanOrEqualTo(total)) return iva;
-    return iva.times(applied).dividedBy(total).toDecimalPlaces(SCALE);
+    if (applied.greaterThanOrEqualTo(total)) return iva.toDecimalPlaces(decimals, Decimal.ROUND_DOWN);
+    return iva.times(applied).dividedBy(total).toDecimalPlaces(decimals);
   };
 
   const released = target(prior.plus(now)).minus(target(prior));
@@ -357,24 +370,28 @@ const ROUNDING_AT_CLOSE = new Decimal('0.01');
  * (LIVA art. 7), and on cash basis only the VAT of what was paid is
  * creditable (art. 5 fr. III), so the discount's share never will be.
  *
- * The share is the discount times the bill's VAT over its total, at four
- * decimals (at the bill's rate when it has one), capped by what is still
- * parked. When the event closes the bill and what is left differs from the
- * share by a cent or less, it takes what is left: that gap is the rounding of
- * the cumulative release. A larger gap means something else is still parked,
- * such as a held cheque's cash share, and then only the share leaves.
+ * The share is the discount times the bill's VAT over its total, at the
+ * minor unit, half up (at the bill's rate when it has one), capped by what is
+ * still parked. When the event closes the bill and what is left differs from
+ * the share by a cent or less, it takes what is left: that gap is the rounding
+ * of the cumulative release. A larger gap means something else is still
+ * parked, such as a held cheque's cash share, and then only the share leaves.
+ * MNE-001-862 part 2d: what leaves is cents, so a fraction parked before is
+ * cut off what is left and stays for MNE-001-863.
  */
 export function discountVatShare(input: DiscountVatInput): string {
   const discount = new Decimal(input.discount);
   const total = new Decimal(input.totalAmount);
   const remainder = Decimal.max(new Decimal(input.remainder), 0);
   if (discount.lessThanOrEqualTo(0) || total.lessThanOrEqualTo(0)) return new Decimal(0).toFixed(SCALE);
-  let share = discount.times(input.taxAmount).dividedBy(total).toDecimalPlaces(SCALE);
-  if (input.rate !== undefined) share = new Decimal(convertirImporte(share.toFixed(SCALE), new Decimal(input.rate).toFixed()));
+  const ratio = discount.times(input.taxAmount).dividedBy(total);
+  const share = input.rate === undefined
+    ? atMinorUnit(ratio)
+    : new Decimal(convertirImporte(ratio.toDecimalPlaces(SCALE).toFixed(SCALE), new Decimal(input.rate).toFixed()));
   if (input.closes && remainder.minus(share).abs().lessThanOrEqualTo(ROUNDING_AT_CLOSE)) {
-    return remainder.toFixed(SCALE);
+    return atMinorUnit(remainder, 'down').toFixed(SCALE);
   }
-  return Decimal.max(Decimal.min(share, remainder), 0).toFixed(SCALE);
+  return atMinorUnit(Decimal.max(Decimal.min(share, remainder), 0), 'down').toFixed(SCALE);
 }
 
 // ============================================================
@@ -775,6 +792,10 @@ export async function ivaStillParked(
  * MNE-001-597: the VAT of an early-payment discount leaves 1135 in the same
  * entry and is stored on its application too, so it is netted the same way.
  * A row written before 341 stores NULL: its discount's VAT is still there.
+ *
+ * MNE-001-862 part 2d: in cents, cut down. What a note, a discount or the
+ * settlement takes from here is never more than the cents parked; a fraction
+ * a payment posted before stays parked for MNE-001-863.
  */
 export async function receivedVatStillParked(
   client: pg.PoolClient,
@@ -791,7 +812,7 @@ export async function receivedVatStillParked(
         AND pa.unapplied_at IS NULL`,
     [entityId, billId]
   );
-  return Decimal.max(cap.minus(rows[0]?.released ?? '0'), new Decimal(0)).toFixed(SCALE);
+  return atMinorUnit(Decimal.max(cap.minus(rows[0]?.released ?? '0'), new Decimal(0)), 'down').toFixed(SCALE);
 }
 
 /**
@@ -817,7 +838,7 @@ export async function issuedVatStillParked(
   if (!taken) return { parked: new Decimal(0).toFixed(SCALE), estimated: false };
   const estimate = new Decimal(ivaToReclassify({
     ivaTotal: taken.tax, documentTotal: taken.total, priorApplied: '0', appliedNow: taken.unknown,
-  }));
+  }, RELEASE_DECIMALS));
   const left = Decimal.max(parked.minus(taken.released).minus(estimate).minus(taken.notes), 0);
   // MNE-001-581: after a note, an unapply or a reversal may keep part of an
   // ended allocation's release in 2120, which the sum above reads as parked
@@ -825,7 +846,8 @@ export async function issuedVatStillParked(
   // is exact and stays as it was.
   const open = await issuedVatOfOpenBalance(client, entityId, invoiceId);
   const capped = open.hasNote && open.hasEnded ? Decimal.min(left, open.target) : left;
-  return { parked: capped.toFixed(SCALE), estimated: estimate.greaterThan(0) };
+  // MNE-001-862 part 2e: what a note or an unapply may take is cents; a fraction parked before stays for MNE-001-863.
+  return { parked: atMinorUnit(capped, 'down').toFixed(SCALE), estimated: estimate.greaterThan(0) };
 }
 
 /**
@@ -879,7 +901,7 @@ export async function issuedVatOfOpenBalance(
   const open = Decimal.max(new Decimal(doc.total).minus(doc.notes).minus(doc.collected), 0);
   const target = ivaToReclassify({
     ivaTotal: doc.tax, documentTotal: doc.total, priorApplied: doc.collected, appliedNow: open.toFixed(SCALE),
-  });
+  }, RELEASE_DECIMALS);
   return { target, hasNote: doc.note_count > 0, hasEnded: doc.ended, noteNumbers: doc.note_numbers ?? '' };
 }
 
@@ -970,12 +992,17 @@ export async function ivaReclassificationsFor(
       new Decimal(row.applied_total || '0').minus(appliedNow),
       new Decimal(0)
     );
+    const tasa = tasasPorDocumento?.get(row.document_id);
+    // MNE-001-862 parts 2e and 2d: a collection or a payment in the functional
+    // currency releases cents. With a rate the conversion below already lands
+    // on the minor unit.
+    const inMinorUnit = !tasa;
     const amount = ivaToReclassify({
       ivaTotal: row.tax_amount,
       documentTotal: row.total_amount,
       priorApplied: priorApplied.toFixed(SCALE),
       appliedNow: appliedNow.toFixed(SCALE),
-    });
+    }, inMinorUnit ? RELEASE_DECIMALS : SCALE);
     if (new Decimal(amount).lessThanOrEqualTo(0)) continue;
 
     // R4: el pro-rata está en la moneda del documento; si hay tasa, pasa a
@@ -990,7 +1017,6 @@ export async function ivaReclassificationsFor(
     // dejaba la 1135 del documento en NEGATIVO, porque el tope de abajo no
     // ve las liberaciones de pagos anteriores (su consulta no alcanza los
     // asientos de vendor_payment — ver el informe R4).
-    const tasa = tasasPorDocumento?.get(row.document_id);
     let enFuncional: Decimal;
     if (tasa) {
       const acumulado = (aplicado: Decimal): Decimal =>
@@ -1019,7 +1045,8 @@ export async function ivaReclassificationsFor(
     // before cash-basis IVA existed parked nothing, so its cap is zero and
     // the payment correctly moves no IVA at all.
     const parked = await ivaStillParked(client, side, entityId, row.document_id);
-    const releasable = Decimal.min(enFuncional, new Decimal(parked));
+    const capped = Decimal.min(enFuncional, new Decimal(parked));
+    const releasable = inMinorUnit ? atMinorUnit(capped, 'down') : capped;
     if (releasable.lessThanOrEqualTo(0)) continue;
 
     items.push({

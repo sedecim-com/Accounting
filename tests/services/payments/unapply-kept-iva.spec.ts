@@ -14,11 +14,11 @@ describe('keptIvaOf', () => {
     ['a half collected keeps its 80.00', { amount: '580.0000', plain: '580.0000', released: '80.0000' }, '80.0000'],
     // 240 × 580 / 1,740 = 80.0000
     ['a row that took 1,160 from the pool keeps its plain part\'s share', { amount: '1740.0000', plain: '580.0000', released: '240.0000' }, '80.0000'],
-    // 137.9310 × 300 / 1,000 = 41.37930 → 41.3793
-    ['the share is at four decimals, half up', { amount: '1000.0000', plain: '300.0000', released: '137.9310' }, '41.3793'],
-    // 100 × 1 / 3 = 33.33333… → 33.3333; 200 × 1 / 3 = 66.66666… → 66.6667
-    ['a third rounds down', { amount: '3.0000', plain: '1.0000', released: '100.0000' }, '33.3333'],
-    ['two thirds round up', { amount: '3.0000', plain: '1.0000', released: '200.0000' }, '66.6667'],
+    // MNE-001-862 part 2e · cents: 137.93 × 300 / 1,000 = 41.379 → 41.38
+    ['the share is at the cent, half up', { amount: '1000.0000', plain: '300.0000', released: '137.9300' }, '41.3800'],
+    // 100 × 1 / 3 = 33.33333… → 33.33; 200 × 1 / 3 = 66.66666… → 66.67
+    ['a third rounds down', { amount: '3.0000', plain: '1.0000', released: '100.0000' }, '33.3300'],
+    ['two thirds round up', { amount: '3.0000', plain: '1.0000', released: '200.0000' }, '66.6700'],
     ['a row written before 049 keeps nothing: it is estimated and re-parked', { amount: '580.0000', plain: '580.0000', released: null }, '0.0000'],
     ['a PUE row, or one off Mexican books, released 0 and keeps 0', { amount: '1160.0000', plain: '1160.0000', released: '0.0000' }, '0.0000'],
     ['a row whose cash was all from the pool keeps nothing of its own', { amount: '300.0000', plain: '0.0000', released: '41.3793' }, '0.0000'],
@@ -51,7 +51,7 @@ describe('capKept', () => {
     // 40 × 50 / 80 = 25; the last row takes 50 − 25
     ['two rows share the cap, the last one takes the remainder', ['40.0000', '40.0000'], '50.0000', ['25.0000', '25.0000']],
     // 10 × 10 / 30 = 3.3333 twice; the last 10 − 6.6666 = 3.3334
-    ['a cap that does not divide: the rows still add up to it', ['10.0000', '10.0000', '10.0000'], '10.0000', ['3.3333', '3.3333', '3.3334']],
+    ['a cap that does not divide: the rows still add up to it', ['10.0000', '10.0000', '10.0000'], '10.0000', ['3.3300', '3.3300', '3.3400']],
     ['a row that kept nothing keeps nothing, and the last that kept takes the rest', ['30.0000', '0.0000'], '20.0000', ['20.0000', '0.0000']],
     ['a negative cap reads as none', ['16.0000'], '-4.0000', ['0.0000']],
   ] as const)('%s', (_case, kept, cap, out) => {
@@ -71,8 +71,8 @@ describe('keptCashOf', () => {
     ['a row that kept nothing is not in the pool', { amount: '1160.0000', plain: '1160.0000', released: '160.0000', kept: null }, '0.0000'],
     // its full share is 160 × 580 / 1,160 = 80, so 580 × 48 / 80 = 348.0000
     ['a row whose plain cash is half its amount scales by its plain part\'s share', { amount: '1160.0000', plain: '580.0000', released: '160.0000', kept: '48.0000' }, '348.0000'],
-    // 1,000 × 0.0002 / 160 = 0.00125 → 0.0013, half up (half even would give 0.0012)
-    ['at four decimals, half up', { amount: '1000.0000', plain: '1000.0000', released: '160.0000', kept: '0.0002' }, '0.0013'],
+    // 1,000 × 0.02 / 160 = 0.125 → 0.13, half up (half even would give 0.12)
+    ['at the cent, half up', { amount: '1000.0000', plain: '1000.0000', released: '160.0000', kept: '0.0200' }, '0.1300'],
   ] as const)('%s', (_case, row, cash) => {
     expect(keptCashOf(row)).toBe(cash);
   });
@@ -100,7 +100,7 @@ describe('restitutedByRow', () => {
     // a treated receipt's record-time cash (backAsAdvance, MNE-001-462) weighs like c: 32 × 16 / 160 = 3.2
     ['a row\'s backAsAdvance IVA weighs with its c', ['144.0000', '16.0000'], '32.0000', ['28.8000', '3.2000']],
     // 10 × 10 / 30 = 3.3333 twice; the last 10 − 6.6666 = 3.3334
-    ['a share that does not divide: the rows still add up to it', ['10.0000', '10.0000', '10.0000'], '10.0000', ['3.3333', '3.3333', '3.3334']],
+    ['a share that does not divide: the rows still add up to it', ['10.0000', '10.0000', '10.0000'], '10.0000', ['3.3300', '3.3300', '3.3400']],
     ['a row that carried no advance IVA stores none', ['16.0000', '0.0000'], '16.0000', ['16.0000', '0.0000']],
     ['nothing restituted, nothing stored', ['16.0000'], '0.0000', ['0.0000']],
   ] as const)('%s', (_case, weights, restituted, out) => {
@@ -115,7 +115,7 @@ describe('restitutedCash, for an unapply after a note', () => {
     ['A1b: 32 restituted on S 1,160 / 160 covers 232', '32.0000', '1160.0000', '160.0000', '232.0000'],
     ['A1: 16 on S 116 / 16 covers the whole 116', '16.0000', '116.0000', '16.0000', '116.0000'],
     // 1 × 1,000 / 137.9310 = 7.2500018…
-    ['at four decimals, half up', '1.0000', '1000.0000', '137.9310', '7.2500'],
+    ['at the cent, half up', '1.0000', '1000.0000', '137.9310', '7.2500'],
     ['an invoice with no IVA covers nothing', '16.0000', '100.0000', '0.0000', '0.0000'],
   ] as const)('%s', (_case, restituted, total, tax, cash) => {
     expect(restitutedCash(restituted, total, tax)).toBe(cash);
@@ -127,8 +127,8 @@ describe('restitutedCash, for an unapply after a note', () => {
 describe('restitutedCash', () => {
   it.each([
     ['U4: 32 restituted covers 32 × 1,160 / 160', '32.0000', '1160.0000', '160.0000', '232.0000'],
-    // 10 × 1,160 / 160 = 72.5; 0.01 × 1,160 / 160 = 0.0725
-    ['four decimals, half up', '0.0100', '1160.0000', '160.0000', '0.0725'],
+    // 0.11 × 1,160 / 160 = 0.7975 → 0.80
+    ['the cent, half up', '0.1100', '1160.0000', '160.0000', '0.8000'],
     ['an invoice with no IVA covers none', '32.0000', '1000.0000', '0.0000', '0.0000'],
   ] as const)('%s', (_case, iva, total, tax, cash) => {
     expect(restitutedCash(iva, total, tax)).toBe(cash);
@@ -175,10 +175,10 @@ describe('heldKeptByRow', () => {
     expect(heldKeptByRow('80.0000', [{ amount: '580.0000', plain: '580.0000' }])).toEqual(['80.0000']);
   });
 
-  it('three rows of 1.00 share 0.1379 as 0.0460, 0.0460 and the remainder 0.0459', () => {
-    // 0.1379 / 3 = 0.045966… → 0.0460 twice, and 0.1379 − 0.0920 = 0.0459 for the last.
+  it('three rows of 1.00 share 0.14 as 0.05, 0.05 and the remainder 0.04', () => {
+    // 0.14 / 3 = 0.0466… → 0.05 twice, and 0.14 − 0.10 = 0.04 for the last.
     const rows = [1, 2, 3].map(() => ({ amount: '1.0000', plain: '1.0000' }));
-    expect(heldKeptByRow('0.1379', rows)).toEqual(['0.0460', '0.0460', '0.0459']);
+    expect(heldKeptByRow('0.1400', rows)).toEqual(['0.0500', '0.0500', '0.0400']);
   });
 
   it('a row that took 1,160.00 of 1,740.00 from the pool keeps only its plain part: 240 × 580 / 1,740 = 80.0000', () => {

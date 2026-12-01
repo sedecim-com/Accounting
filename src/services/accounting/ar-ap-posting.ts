@@ -11,6 +11,7 @@ import {
   ivaReclassificationsFor,
   ivaRoleFor,
   ivaToReclassify,
+  RELEASE_DECIMALS,
   ivaStillParked,
   issuedVatStillParked,
   receivedReleaseAtSettlement,
@@ -24,6 +25,7 @@ import {
 import { iepsCausedBy, iepsCausedByReceipt, iepsMoveLines, type IepsMove } from './ieps-cash-basis.js';
 import { splitNoteVat } from '../xml-ingestion/received-credit-note.js';
 import { capKept, HELD_RESTITUTION_TAG, issuedVatKeptOnAccount, KEPT_RESTITUTION_TAG } from '../payments/customer-advance.js';
+import { atMinorUnit } from '../fx/conversion.js';
 import {
   convertirAFuncional,
   desgloseCambiarioDelPago,
@@ -1360,9 +1362,10 @@ export async function postReceiptApplicationEntry(
         documentTotal: app.totalAmount,
         priorApplied: app.priorApplied,
         appliedNow: new Decimal(app.amount).plus(app.withholdingIsr ?? '0').plus(app.withholdingIva ?? '0').toFixed(4),
-      });
+      }, RELEASE_DECIMALS);
       const parked = await ivaStillParked(client, 'issued', payment.entity_id, app.invoiceId);
-      const liberable = Decimal.min(new Decimal(bruto), new Decimal(parked));
+      // MNE-001-862 part 2e: cents, and never more than the cents still parked.
+      const liberable = atMinorUnit(Decimal.min(new Decimal(bruto), new Decimal(parked)), 'down');
       if (liberable.lessThanOrEqualTo(0)) continue;
       ivaPorFactura.set(app.invoiceId, liberable.toFixed(4));
     }
@@ -1571,8 +1574,10 @@ export async function postVendorApplicationEntry(
         documentTotal: app.totalAmount,
         priorApplied: app.priorApplied,
         appliedNow: app.amount,
-      }));
-      const parked = await ivaStillParked(client, 'received', payment.entity_id, app.invoiceId);
+      }, RELEASE_DECIMALS));
+      // MNE-001-862 part 2d: cents, and never more than the cents parked; a
+      // fraction a bill parked before stays in 1135 for MNE-001-863.
+      const parked = atMinorUnit(await ivaStillParked(client, 'received', payment.entity_id, app.invoiceId), 'down').toFixed(4);
       // A held cheque credits nothing here; the written-off share below still
       // leaves 1135, because it was never going to be paid.
       const liberable = payment.holdsIvaUntilCashed
@@ -1599,9 +1604,8 @@ export async function postVendorApplicationEntry(
       const condonadoAqui = new Decimal(app.writeOff ?? '0');
       let ivaCondonado = new Decimal(0);
       if (condonadoAqui.greaterThan(0) && new Decimal(app.totalAmount).greaterThan(0)) {
-        const proporcional = condonadoAqui
-          .times(app.taxAmount)
-          .dividedBy(app.totalAmount);
+        // MNE-001-862 part 2d: half up to the cent, like the release it completes.
+        const proporcional = atMinorUnit(condonadoAqui.times(app.taxAmount).dividedBy(app.totalAmount));
         const restaAparcado = new Decimal(parked).minus(liberable);
         ivaCondonado = Decimal.max(
           0,

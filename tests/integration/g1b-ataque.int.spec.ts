@@ -123,7 +123,7 @@ async function sembrarPoliticasDeFlujo(f: Fixture, valores: Record<string, strin
        VALUES ($1,$2,$3,$4,'reporting',$5,'G1b',$6::jsonb,$7,
          $8, $9, CASE WHEN $9::text IS NULL THEN NULL ELSE 'ataque-g1b' END,
          CASE WHEN $9::text IS NULL THEN NULL ELSE NOW() END, 50)
-       ON CONFLICT (tenant_id, entity_id, key) WHERE entity_id IS NOT NULL
+       ON CONFLICT (tenant_id, entity_id, key, COALESCE(jurisdiction, '--')) WHERE entity_id IS NOT NULL
        DO UPDATE SET status = EXCLUDED.status, resolved_value = EXCLUDED.resolved_value,
                      resolved_by = EXCLUDED.resolved_by, resolved_at = EXCLUDED.resolved_at`,
       [

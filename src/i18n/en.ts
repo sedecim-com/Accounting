@@ -345,6 +345,16 @@ export const EN = {
   'error.VALIDATION_ERROR.payment.short_pay_forbidden':
     'The policy `pago_corto_residual` of this firm is set to "prohibir": no bill is closed by paying less. Ask the vendor for the credit note and apply it, or change the policy with `mnemosine pending reopen pago_corto_residual` (if it was already defined) and then `mnemosine pending define pago_corto_residual`.',
 
+  // ---- MNE-001-862 part 2e · an amount of the customer side is stated at the minor unit of its currency, payment-service.ts and credit-note-service.ts (issue #1066) ----
+  'error.VALIDATION_ERROR.customer_amount_minor_unit':
+    '{amount} is finer than the minor unit of {currency} ({decimals} decimals). A collection, what it applies or withholds, a credit transfer and a credit note are stated at the minor unit and are not rounded to fit: correct the amount.',
+  // ---- end of MNE-001-862 part 2e ----
+
+  // ---- MNE-001-862 part 2d · an amount of the vendor side is stated at the minor unit of its currency, payment-service.ts (issue #1066) ----
+  'error.VALIDATION_ERROR.vendor_amount_minor_unit':
+    '{amount} is finer than the minor unit of {currency} ({decimals} decimals). A payment to a vendor, what it applies and the discount it takes are stated at the minor unit and are not rounded to fit: correct the amount.',
+  // ---- end of MNE-001-862 part 2d ----
+
   // ---- MNE-001-725 · I9 by folder, part 2: the refusals of the bank match in src/services/banking that were Spanish prose (issue #151) ----
   // `error.<CODE>.<area>.<case>`, codes unchanged: VALIDATION_ERROR for a
   // ValidationError, RESOURCE_ALREADY_EXISTS for a ConflictError. The Spanish
@@ -3259,6 +3269,14 @@ export const EN = {
     '✘ {key} dismissed.',
   'pending.reopen.done':
     '↻ {key} is pending again.',
+  // ---- MNE-001-324 part 2: a pending writer acts on the tenant answer of one jurisdiction ----
+  'pending.jurisdiction.invalid':
+    '--jurisdiction takes MX or US, and "{value}" is neither.',
+  'pending.jurisdiction.other_entity':
+    '--jurisdiction {code} answers for the entities of {code}, and {entity} is of {fiscal}: name one of {code} with --entity, or leave --jurisdiction out.',
+  'pending.jurisdiction.scope':
+    '  This is the tenant answer for {code}: every {code} entity without an answer of its own reads it.',
+  // ---- end of MNE-001-324 part 2 ----
   'policy_preview.threshold.intro':
     'Of your {count, plural, one {# received invoice} other {# received invoices}}:',
   'policy_preview.threshold.line':
@@ -5890,6 +5908,15 @@ export const EN = {
   'error.CFDI_REQUIERE_DECISION.received_foreign_paid_draft':
     'The approved entry pays CFDI {uuid} from the bank, and the CFDI is in {currency}: a payment moves the bank at the rate of its own day, which the CFDI does not state. Nothing was posted. Correct the draft so that it credits the vendor, and record the payment with `mnemosine payment create`, which converts it at the payment\'s rate.',
   // ---- end of MNE-001-894 ----
+
+  // ---- MNE-001-999 · a received invoice that substitutes a live bill (TipoRelacion 04) or applies an advance (07) is held (issue #1073) ----
+  /** Every door that turns a received CFDI into a bill: `substituted` is the CFDI under the node 04, `bill` the live bill that carries it. */
+  'error.CFDI_REQUIERE_DECISION.received_substitutes_live_bill':
+    'Received CFDI {uuid} substitutes (TipoRelacion 04) CFDI {substituted}, which is bill {bill}, still live in the books: posting it would record the same purchase twice. Nothing was posted and nothing was written: it waits in the inbox. Void the bill it substitutes with `mnemosine bill void {bill} --reason <text>` and run this CFDI again; if the bill should stay, reject this CFDI with `mnemosine bill inbox run <id> --action reject --reason <text>`.',
+  /** The same doors: `advances` are the CFDIs under the node 07, separated by commas. */
+  'error.CFDI_REQUIERE_DECISION.received_applies_advance':
+    'Received CFDI {uuid} applies an advance (TipoRelacion 07) of CFDI {advances}: posting it whole would record again what the advance already paid, and leave the advance unapplied. Nothing was posted and nothing was written: it waits in the inbox. The application of a vendor advance is not built yet (a pending task): until it is, this CFDI waits here.',
+  // ---- end of MNE-001-999 ----
 
   // ==== I8.9 · CLI leaves by key, family ledger (issue #271) ====
   // MNE-001-229: batch. The two aborts are the kernel's no_changes_* keys.
@@ -9320,6 +9347,14 @@ export const EN = {
   'help.pending.dismiss.option.note': 'Why it does not apply',
   'help.pending.reopen.description': 'Reopens an already resolved definition (the policy changed)',
   'help.pending.reopen.option.entity': 'Legal entity',
+  // ---- MNE-001-324 part 2: --jurisdiction on the pending writers ----
+  'help.pending.define.option.jurisdiction':
+    'Answer for every entity of this fiscal jurisdiction (MX or US) that has no answer of its own; --entity must be one of them',
+  'help.pending.dismiss.option.jurisdiction':
+    'Dismiss the tenant answer of this fiscal jurisdiction (MX or US); --entity must be one of its entities',
+  'help.pending.reopen.option.jurisdiction':
+    'Reopen the tenant answer of this fiscal jurisdiction (MX or US); --entity must be one of its entities',
+  // ---- end of MNE-001-324 part 2 ----
   'help.skills.description': 'Firm skills: list, review staged changes, view content',
   'help.skills.list.description': 'Visible skills and how many staged changes await review',
   'help.skills.list.option.entity': 'Legal entity (id, RFC or name fragment)',

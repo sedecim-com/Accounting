@@ -286,6 +286,14 @@ export const ES: Record<keyof typeof EN, string> = {
     'Cerrar un gasto pagando de menos borra un pasivo que sí se debía: di por qué con --short-pay-reason. Sin motivo escrito, el auditor sólo ve un saldo que desapareció.',
   'error.VALIDATION_ERROR.payment.short_pay_forbidden':
     'La política `pago_corto_residual` de este despacho está en "prohibir": ningún gasto se cierra pagando de menos. Pide al proveedor la nota de crédito y aplícala, o cambia la política con `mnemosine pending reopen pago_corto_residual` (si ya estaba definida) y luego `mnemosine pending define pago_corto_residual`.',
+  // ---- MNE-001-862 part 2e · an amount of the customer side is stated at the minor unit of its currency; see en.ts ----
+  'error.VALIDATION_ERROR.customer_amount_minor_unit':
+    '{amount} es más fino que la unidad mínima de {currency} ({decimals} decimales). Un cobro, lo que aplica o retiene, un traspaso de saldo y una nota de crédito se escriben a la unidad mínima y no se redondean para que quepan: corrige el importe.',
+  // ---- end of MNE-001-862 part 2e ----
+  // ---- MNE-001-862 part 2d · an amount of the vendor side is stated at the minor unit of its currency; see en.ts ----
+  'error.VALIDATION_ERROR.vendor_amount_minor_unit':
+    '{amount} es más fino que la unidad mínima de {currency} ({decimals} decimales). Un pago a proveedor, lo que aplica y el descuento que toma se escriben a la unidad mínima y no se redondean para que quepan: corrige el importe.',
+  // ---- end of MNE-001-862 part 2d ----
   // ---- MNE-001-725 · I9 by folder, part 2: the refusals of the bank match in src/services/banking; see en.ts ----
   'error.VALIDATION_ERROR.bank_match.write_off_on_zero':
     'El grupo cuadra exacto (residual 0.0000): no hay nada que cancelar, así que --residual write-off sobra. Usa keep o quita la bandera.',
@@ -2993,6 +3001,14 @@ export const ES: Record<keyof typeof EN, string> = {
     '✘ {key} descartada.',
   'pending.reopen.done':
     '↻ {key} vuelve a estar pendiente.',
+  // ---- MNE-001-324 part 2: a pending writer acts on the tenant answer of one jurisdiction ----
+  'pending.jurisdiction.invalid':
+    '--jurisdiction acepta MX o US, y "{value}" no es ninguna de las dos.',
+  'pending.jurisdiction.other_entity':
+    '--jurisdiction {code} contesta por las entidades de {code}, y {entity} es de {fiscal}: nombra una de {code} con --entity, o quita --jurisdiction.',
+  'pending.jurisdiction.scope':
+    '  Es la respuesta del despacho para {code}: la lee toda entidad de {code} que no tenga respuesta propia.',
+  // ---- end of MNE-001-324 part 2 ----
   'policy_preview.threshold.intro':
     'De {count, plural, one {tu # factura recibida} other {tus # facturas recibidas}}:',
   'policy_preview.threshold.line':
@@ -5105,6 +5121,12 @@ export const ES: Record<keyof typeof EN, string> = {
   'error.CFDI_REQUIERE_DECISION.received_foreign_paid_draft':
     'La póliza aprobada paga el CFDI {uuid} desde el banco, y el CFDI viene en {currency}: un pago mueve el banco al tipo de cambio de su propio día, que el CFDI no declara. No se contabilizó nada. Corrige el borrador para que abone al proveedor, y registra el pago con `mnemosine payment create`, que lo convierte al tipo de cambio del pago.',
   // ---- end of MNE-001-894 ----
+  // ---- MNE-001-999 · a received invoice that substitutes a live bill (TipoRelacion 04) or applies an advance (07) is held; see en.ts ----
+  'error.CFDI_REQUIERE_DECISION.received_substitutes_live_bill':
+    'El CFDI recibido {uuid} sustituye (TipoRelacion 04) al CFDI {substituted}, que es el gasto {bill}, todavía vigente en los libros: contabilizarlo registraría dos veces la misma compra. No se contabilizó ni se escribió nada: espera en la bandeja. Anula el gasto que sustituye con `mnemosine bill void {bill} --reason <texto>` y corre este CFDI de nuevo; si el gasto debe quedarse, rechaza este CFDI con `mnemosine bill inbox run <id> --action reject --reason <texto>`.',
+  'error.CFDI_REQUIERE_DECISION.received_applies_advance':
+    'El CFDI recibido {uuid} aplica un anticipo (TipoRelacion 07) del CFDI {advances}: contabilizarlo entero registraría otra vez lo que el anticipo ya pagó, y dejaría el anticipo sin aplicar. No se contabilizó ni se escribió nada: espera en la bandeja. La aplicación de un anticipo a proveedor todavía no se construye (tarea pendiente): mientras tanto, este CFDI espera aquí.',
+  // ---- end of MNE-001-999 ----
 
   // ==== I8.9 · CLI leaves by key, family ledger (issue #271) ====
   // MNE-001-229: batch.
@@ -8399,6 +8421,14 @@ export const ES: Record<keyof typeof EN, string> = {
   'help.pending.dismiss.option.note': 'Por qué no aplica',
   'help.pending.reopen.description': 'Reabre una definición ya resuelta (la política cambió)',
   'help.pending.reopen.option.entity': 'Entidad legal',
+  // ---- MNE-001-324 part 2: --jurisdiction on the pending writers ----
+  'help.pending.define.option.jurisdiction':
+    'Contesta por toda entidad de esta jurisdicción fiscal (MX o US) que no tenga respuesta propia; --entity debe ser una de ellas',
+  'help.pending.dismiss.option.jurisdiction':
+    'Descarta la respuesta del despacho para esta jurisdicción fiscal (MX o US); --entity debe ser una de sus entidades',
+  'help.pending.reopen.option.jurisdiction':
+    'Reabre la respuesta del despacho para esta jurisdicción fiscal (MX o US); --entity debe ser una de sus entidades',
+  // ---- end of MNE-001-324 part 2 ----
   'help.skills.description': 'Habilidades del despacho: listar, revisar los cambios en espera y ver su contenido',
   'help.skills.list.description': 'Las habilidades visibles y cuántos cambios en espera aguardan revisión',
   'help.skills.list.option.entity': 'Entidad legal (id, RFC o parte del nombre)',
