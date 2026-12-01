@@ -1577,12 +1577,12 @@ export async function postVendorApplicationEntry(
       }, RELEASE_DECIMALS));
       // MNE-001-862 part 2d: cents, and never more than the cents parked; a
       // fraction a bill parked before stays in 1135 for MNE-001-863.
-      const parked = atMinorUnit(await ivaStillParked(client, 'received', payment.entity_id, app.invoiceId), 'down');
+      const parked = atMinorUnit(await ivaStillParked(client, 'received', payment.entity_id, app.invoiceId), 'down').toFixed(4);
       // A held cheque credits nothing here; the written-off share below still
       // leaves 1135, because it was never going to be paid.
       const liberable = payment.holdsIvaUntilCashed
         ? new Decimal(0)
-        : Decimal.min(new Decimal(bruto), parked);
+        : Decimal.min(new Decimal(bruto), new Decimal(parked));
 
       // ── EL IVA DEL SALDO CONDONADO ──────────────────────────────────
       //
@@ -1606,7 +1606,7 @@ export async function postVendorApplicationEntry(
       if (condonadoAqui.greaterThan(0) && new Decimal(app.totalAmount).greaterThan(0)) {
         // MNE-001-862 part 2d: half up to the cent, like the release it completes.
         const proporcional = atMinorUnit(condonadoAqui.times(app.taxAmount).dividedBy(app.totalAmount));
-        const restaAparcado = parked.minus(liberable);
+        const restaAparcado = new Decimal(parked).minus(liberable);
         ivaCondonado = Decimal.max(
           0,
           Decimal.min(proporcional, restaAparcado)
