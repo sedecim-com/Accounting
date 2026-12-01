@@ -58,6 +58,9 @@ export const FUENTE_DE_LA_POLITICA: Record<string, FuenteDeTipo> = {
   dof: 'dof',
   fix_banxico: 'banco_mexico',
   manual: 'manual',
+  // MNE-001-325 part 2c: an option of a United States entity. The resolver
+  // that runs inside a transaction reads this same map, so the two agree.
+  fed: 'fed',
 };
 
 export interface ParDeMonedas {
@@ -302,7 +305,7 @@ export interface TipoParaConversion {
   /** La tasa de la fuente que la política eligió, para esa fecha exacta. */
   tasa: string;
   fuente: FuenteDeTipo;
-  /** Valor crudo de la política ('dof' | 'fix_banxico' | 'manual'). */
+  /** The policy's raw value: a key of `FUENTE_DE_LA_POLITICA`. */
   politica: string;
   /** true cuando la tasa salió del par inverso (misma fuente, misma fecha). */
   invertida: boolean;

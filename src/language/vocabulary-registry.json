@@ -3706,6 +3706,14 @@
     },
     {
       "class": "policy-value",
+      "where": "fuente_tipo_cambio/fed",
+      "es": "fed",
+      "en": null,
+      "keptBecause": "official-acronym",
+      "why": "The short name of the Federal Reserve, a proper name, not a word. It is the United States option of this key (MNE-001-325 part 2c) and the literal `exchange_rates.source` already admits (001_core_schema.sql:383, 057:30); `FUENTE_DE_LA_POLITICA` (rate-service.ts) maps it to that source for both resolvers, so changing the string would make them fail closed."
+    },
+    {
+      "class": "policy-value",
       "where": "fuente_tipo_cambio/fix_banxico",
       "es": "fix_banxico",
       "en": null,
