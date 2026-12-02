@@ -1,13 +1,20 @@
+import type pg from 'pg';
+import Decimal from 'decimal.js';
 import { query } from '../../../../database/connection.js';
+import { legalParameterAt, LegalParameterUnavailableError, notInForce } from '../../../jurisdiction/legal-parameters.js';
 
 // ============================================================
 // USA Garnishment Engine (CCPA Title III compliance)
 // Priority: federal tax levy > child support > bankruptcy > creditor.
-// Caps on disposable earnings:
+// Caps on disposable earnings (CCPA §303, 15 U.S.C. 1673):
 //   - Child support: 50% (supporting another family) / 55% (arrears >12wk)
 //                   60% (not supporting) / 65% (arrears >12wk)
 //   - Federal tax levy: exempt amount (IRS Pub 1494 table)
 //   - Creditor: lesser of 25% disposable OR excess over 30×FMW/week
+// Every figure of the law is read from legal_parameters on the pay date
+// (MNE-001-327, #123): «the Federal minimum hourly wage ... in effect at the
+// time the earnings are payable» (§303(a)(2)). No row, no garnishment: it
+// refuses by key (LEGAL_PARAMETER_NOT_IN_FORCE).
 // ============================================================
 
 export interface GarnishmentOrder {
@@ -29,6 +36,10 @@ export interface GarnishmentInput {
   disposable_earnings: number;     // gross - mandatory deductions
   gross_wages: number;
   pay_frequency: 'weekly' | 'biweekly' | 'semimonthly' | 'monthly';
+  /** The pay date, 'YYYY-MM-DD': the law of this day caps the orders. */
+  pay_date: string;
+  /** The law of `pay_date` when the run already holds it; read only if the worker has a live order. */
+  law?: () => Promise<GarnishmentLaw>;
 }
 
 export interface GarnishmentResult {
@@ -36,11 +47,63 @@ export interface GarnishmentResult {
   per_order: Array<{ order_id: string; type: string; amount: number; cap_applied: string | null }>;
 }
 
-const FMW_PER_HOUR = 7.25; // Federal minimum wage
-/** CCPA Title III ordinary-creditor ceiling, as a share of disposable earnings. */
-const CREDITOR_SHARE = 0.25;
-/** Administrative Wage Garnishment ceiling, per student-loan order. */
+/** The legal_parameters keys of the engine (docs/jurisdicciones.md §3.4), read in this order. */
+export const GARNISHMENT_LAW_KEYS = {
+  federalMinimumHourly: 'minimum_wage.federal_hourly',
+  weeklyMinimumWageMultiple: 'ccpa.weekly_minimum_wage_multiple',
+  creditor: 'ccpa.creditor_share',
+  supporting: 'ccpa.support_share.supporting_other_family',
+  notSupporting: 'ccpa.support_share.not_supporting_other_family',
+  supportingArrears: 'ccpa.support_share.supporting_other_family_arrears',
+  notSupportingArrears: 'ccpa.support_share.not_supporting_other_family_arrears',
+} as const;
+
+/** The CCPA shares of disposable earnings: the ordinary creditor's and the four of a support order. */
+export interface CcpaShares {
+  creditor: number;
+  support: { supporting: number; notSupporting: number; supportingArrears: number; notSupportingArrears: number };
+}
+
+/** The shares plus the floor of the ordinary creditor: multiple × federal minimum hourly wage a week. */
+export interface GarnishmentLaw extends CcpaShares {
+  federalMinimumHourly: number;
+  weeklyMinimumWageMultiple: number;
+}
+
+/** Administrative Wage Garnishment ceiling, per student-loan order (DCIA/HEA, not CCPA: out of MNE-001-327). */
 const STUDENT_LOAN_SHARE = 0.15;
+
+async function figure(key: string, onDate: string, client?: pg.PoolClient): Promise<number> {
+  try {
+    return Number((await legalParameterAt('US', key, onDate, client)).value);
+  } catch (err) {
+    throw err instanceof LegalParameterUnavailableError ? notInForce(err) : err;
+  }
+}
+
+/** The five CCPA shares in force on `onDate`; refuses by key without a row. What the writer needs. */
+export async function ccpaShares(onDate: string, client?: pg.PoolClient): Promise<CcpaShares> {
+  const k = GARNISHMENT_LAW_KEYS;
+  return {
+    creditor: await figure(k.creditor, onDate, client),
+    support: {
+      supporting: await figure(k.supporting, onDate, client),
+      notSupporting: await figure(k.notSupporting, onDate, client),
+      supportingArrears: await figure(k.supportingArrears, onDate, client),
+      notSupportingArrears: await figure(k.notSupportingArrears, onDate, client),
+    },
+  };
+}
+
+/**
+ * Every figure the cascade needs on the pay date: seven indexed reads, once per
+ * run (`RunReadings.garnishmentLaw`), and only when a worker has a live order.
+ */
+export async function garnishmentLaw(onDate: string, client?: pg.PoolClient): Promise<GarnishmentLaw> {
+  const federalMinimumHourly = await figure(GARNISHMENT_LAW_KEYS.federalMinimumHourly, onDate, client);
+  const weeklyMinimumWageMultiple = await figure(GARNISHMENT_LAW_KEYS.weeklyMinimumWageMultiple, onDate, client);
+  return { federalMinimumHourly, weeklyMinimumWageMultiple, ...(await ccpaShares(onDate, client)) };
+}
 
 function weeklyEquivalent(disposable: number, freq: GarnishmentInput['pay_frequency']): number {
   switch (freq) {
@@ -51,10 +114,13 @@ function weeklyEquivalent(disposable: number, freq: GarnishmentInput['pay_freque
   }
 }
 
-function ccpaChildSupportCap(supportsSecond: boolean, arrears12: boolean): number {
-  if (supportsSecond) return arrears12 ? 0.55 : 0.50;
-  return arrears12 ? 0.65 : 0.60;
+function ccpaChildSupportCap(shares: CcpaShares, supportsSecond: boolean, arrears12: boolean): number {
+  if (supportsSecond) return arrears12 ? shares.support.supportingArrears : shares.support.supporting;
+  return arrears12 ? shares.support.notSupportingArrears : shares.support.notSupporting;
 }
+
+/** A share as the percentage a cap label prints: 0.55 → 55, never 55.00000000000001. */
+const percent = (share: number): number => new Decimal(share).times(100).toNumber();
 
 
 /**
@@ -110,7 +176,7 @@ function behaviourOf(type: GarnishmentType): 'child_support' | 'tax_levy' | 'cre
  *   each, whatever else is live;
  * - child support shares ONE counter, capped at the highest CCPA ceiling of
  *   the live support orders (:ccpaChildSupportCap);
- * - creditors (and bankruptcy) share ONE counter, capped at CREDITOR_SHARE
+ * - creditors (and bankruptcy) share ONE counter, capped at the creditor share
  *   MINUS everything already withheld outside child support — levies
  *   included — so levies and creditors together never take more than the
  *   larger of the two ceilings;
@@ -118,14 +184,16 @@ function behaviourOf(type: GarnishmentType): 'child_support' | 'tax_levy' | 'cre
  *
  * The families are summed with no joint ceiling, which is what makes a sum
  * over 100 a net pay below zero. This does not decide which order loses — it
- * only tells the writer that the engine would take more than there is.
+ * only tells the writer that the engine would take more than there is. The
+ * shares are the law's (`ccpaShares`), read by the caller on the order's date.
  */
 export function worstCaseShareOfDisposable(
   orders: ReadonlyArray<{
     garnishment_type: GarnishmentType;
     supports_second_family: boolean | null | undefined;
     arrears_over_12_weeks: boolean | null | undefined;
-  }>
+  }>,
+  shares: CcpaShares
 ): number {
   let levies = 0;
   let supportCap = 0;
@@ -139,11 +207,11 @@ export function worstCaseShareOfDisposable(
       case 'child_support':
         supportCap = Math.max(
           supportCap,
-          Math.round(ccpaChildSupportCap(!!o.supports_second_family, !!o.arrears_over_12_weeks) * 100)
+          Math.round(percent(ccpaChildSupportCap(shares, !!o.supports_second_family, !!o.arrears_over_12_weeks)))
         );
         break;
       case 'creditor':
-        creditor = Math.round(CREDITOR_SHARE * 100);
+        creditor = Math.round(percent(shares.creditor));
         break;
       case 'student_loan':
         studentLoans += Math.round(STUDENT_LOAN_SHARE * 100);
@@ -255,16 +323,22 @@ export async function calculateGarnishments(input: GarnishmentInput): Promise<Ga
   // sirven — antes decidían el orden entero, así que un acreedor con
   // `priority = 1` se cobraba antes que una pensión alimenticia con 100.
   orders.sort((a, b) => a.rank - b.rank || a.priority - b.priority);
+  if (orders.length === 0) return { total_withheld: 0, per_order: [] };
+
+  // The law of the pay date, read only now that there is an order to cap.
+  const law = await (input.law ?? (() => garnishmentLaw(input.pay_date)))();
 
   const weekly = weeklyEquivalent(input.disposable_earnings, input.pay_frequency);
-  const fmwThreshold = 30 * FMW_PER_HOUR; // $217.50/week
-  const creditorMaxWeekly = Math.max(0, Math.min(weekly * CREDITOR_SHARE, weekly - fmwThreshold));
+  // 30 × 7.25 = $217.50/week under the rows of migration 358.
+  const fmwThreshold = new Decimal(law.weeklyMinimumWageMultiple).times(law.federalMinimumHourly).toNumber();
+  const creditorMaxWeekly = Math.max(0, Math.min(weekly * law.creditor, weekly - fmwThreshold));
+  const creditorCap = `CCPA ${percent(law.creditor)}% / ${law.weeklyMinimumWageMultiple}×FMW`;
 
   // Overall CCPA ceiling from child-support orders (tracks highest)
   let csCapPct = 0;
   for (const o of orders) {
     if (o.type === 'child_support') {
-      csCapPct = Math.max(csCapPct, ccpaChildSupportCap(!!o.supports_second_family, !!o.arrears_over_12_weeks));
+      csCapPct = Math.max(csCapPct, ccpaChildSupportCap(law, !!o.supports_second_family, !!o.arrears_over_12_weeks));
     }
   }
   const childSupportMax = csCapPct > 0 ? input.disposable_earnings * csCapPct : 0;
@@ -281,7 +355,7 @@ export async function calculateGarnishments(input: GarnishmentInput): Promise<Ga
       const desired = o.desired;
       const remainingCsCap = Math.max(0, childSupportMax - csWithheld);
       amount = Math.min(desired, remainingCsCap);
-      if (amount < desired) cap = `CCPA ${csCapPct * 100}%`;
+      if (amount < desired) cap = `CCPA ${percent(csCapPct)}%`;
       csWithheld += amount;
     } else if (o.type === 'tax_levy') {
       const exempt = o.exempt_amount || 0;
@@ -292,7 +366,7 @@ export async function calculateGarnishments(input: GarnishmentInput): Promise<Ga
       const creditorMaxPeriod = creditorMaxWeekly * (input.disposable_earnings > 0 ? (input.disposable_earnings / weekly) : 0);
       const remainingCreditorCap = Math.max(0, creditorMaxPeriod - (totalWithheld - csWithheld));
       amount = Math.min(desired, remainingCreditorCap);
-      if (amount < desired) cap = 'CCPA 25% / 30×FMW';
+      if (amount < desired) cap = creditorCap;
     } else if (o.type === 'student_loan') {
       // Administrative Wage Garnishment: 15% of disposable
       amount = Math.min(

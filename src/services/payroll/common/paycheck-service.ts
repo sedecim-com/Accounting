@@ -11,7 +11,7 @@ import { taxRegistry } from '../tax-engine/tax-registry.js';
 // remembering a side-effect import of its own (#586).
 import '../tax-engine/register-all.js';
 import { getEmployeeYtd, getEmployeeSutaYtd } from '../tax-engine/ytd-service.js';
-import { calculateGarnishments } from '../usa/garnishments/garnishment-engine.js';
+import { calculateGarnishments, garnishmentLaw, type GarnishmentLaw } from '../usa/garnishments/garnishment-engine.js';
 import { socialSecurityWageBase } from '../usa/federal/fica-calculator.js';
 import { futaFigures, type UsFutaFigures } from '../usa/federal/futa-calculator.js';
 import {
@@ -120,6 +120,8 @@ export interface RunReadings {
   ssWageBase?: number;
   /** The FUTA wage base and net rate on the run's pay date (MNE-001-327). */
   futa?: UsFutaFigures;
+  /** The federal minimum wage and the CCPA limits on the run's pay date, once a worker has an order (MNE-001-327). */
+  garnishmentLaw?: Promise<GarnishmentLaw>;
 }
 
 export interface CalculatedPaycheck {
@@ -966,11 +968,15 @@ export async function calculatePaycheck(
       weekly: 'weekly', biweekly: 'biweekly', semimonthly: 'semimonthly',
       monthly: 'monthly', quincenal: 'semimonthly', annual: 'monthly',
     };
+    const payDate = toCalendarDate(period.pay_date);
     const g = await calculateGarnishments({
       employee_id: input.employee_id,
       disposable_earnings: disposable,
       gross_wages: grossEarnings,
       pay_frequency: freqMap[period.frequency] || 'biweekly',
+      pay_date: payDate,
+      // One read per run, and only for the first worker with a live order.
+      law: () => (run.garnishmentLaw ??= garnishmentLaw(payDate)),
     });
     garnishmentTotal = g.total_withheld;
     breakdown.garnishments = garnishmentTotal;
