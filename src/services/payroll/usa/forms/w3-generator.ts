@@ -1,4 +1,5 @@
 import { query } from '../../../../database/connection.js';
+import { AppError } from '../../../../utils/errors.js';
 
 // ============================================================
 // Form W-3 — Transmittal of Wage and Tax Statements
@@ -106,74 +107,14 @@ export async function generateW3(
 }
 
 /**
- * Generate SSA EFW2 flat file (fixed 512-char records) for BSO upload.
- * Simplified — real EFW2 has many more record types (RA, RE, RS, RT, RF, RW, RO).
+ * MNE-001-983 part 1 (#1084): the EFW2 file is refused while its record layout
+ * is not verified against SSA Pub 42-007 (Specifications for Filing Forms W-2
+ * Electronically). The writer this replaces called itself «Simplified», put
+ * the RW amounts at column 145 (the research places the specification's at
+ * 188, to verify) and wrote no RS record. Part 2 writes RA, RE, RW, RS, RT and RF at their positions from the
+ * text. The caller throws this before reading anything, so no SSN is read.
+ * 422, not 501: the file is pending, not withdrawn (see NotImplementedError).
  */
-export async function generateEfw2File(
-  tenantId: string,
-  entityId: string,
-  taxYear: number,
-  submitterInfo: { ein: string; name: string; address: string; contact_name: string; contact_phone: string; contact_email: string }
-): Promise<{ content: string; record_count: number }> {
-  const pad = (v: string | number, n: number, left = false, fill = ' ') => {
-    const s = String(v);
-    if (s.length > n) return s.slice(0, n);
-    return left ? fill.repeat(n - s.length) + s : s + fill.repeat(n - s.length);
-  };
-  const padN = (n: number, len: number) => pad(Math.round(n * 100).toString(), len, true, '0');
-
-  // RA — Submitter
-  const ra = 'RA' + pad(submitterInfo.ein.replace(/\D/g, ''), 9) + pad('', 4) + pad(submitterInfo.name, 57) +
-    pad(submitterInfo.address, 22) + pad('', 400);
-
-  // RE — Employer
-  const ent = await query<{ tax_id: string; name: string; address_line1: string | null; city: string | null; state_province: string | null; postal_code: string | null }>(
-    `SELECT tax_id, name, address_line1, city, state_province, postal_code FROM legal_entities WHERE id = $1`,
-    [entityId]
-  );
-  const e = ent.rows[0];
-  const re = 'RE' + pad(taxYear.toString(), 4) + pad('', 1) + pad((e?.tax_id || '').replace(/\D/g, ''), 9) +
-    pad(e?.name || '', 57) + pad(e?.address_line1 || '', 22) + pad(e?.city || '', 22) +
-    pad(e?.state_province || '', 2) + pad(e?.postal_code || '', 5) + pad('', 388);
-
-  // RW — Employee wage records (one per employee)
-  const w2s = await query<{ data: W2Envelope }>(
-    `SELECT data FROM tax_form_filings WHERE tenant_id = $1 AND entity_id = $2 AND form_type = 'w2' AND tax_year = $3`,
-    [tenantId, entityId, taxYear]
-  );
-  type W2Envelope = { employee: { ssn: string; first_name: string; last_name: string }; box_1_wages: number; box_2_fit_withheld: number; box_3_ss_wages: number; box_4_ss_withheld: number; box_5_medicare_wages: number; box_6_medicare_withheld: number };
-
-  const rwRecords: string[] = [];
-  let totalWages = 0, totalFit = 0, totalSsWages = 0, totalSsTax = 0, totalMedWages = 0, totalMedTax = 0;
-  for (const row of w2s.rows) {
-    const w = row.data;
-    const rw = 'RW' + pad(w.employee.ssn.replace(/\D/g, ''), 9) +
-      pad(w.employee.first_name, 15) + pad('', 15) + pad(w.employee.last_name, 20) +
-      pad('', 4) + pad('', 22) + pad('', 22) + pad('', 2) + pad('', 5) + pad('', 5) +
-      pad('', 23) +
-      padN(w.box_1_wages, 11) + padN(w.box_2_fit_withheld, 11) +
-      padN(w.box_3_ss_wages, 11) + padN(w.box_4_ss_withheld, 11) +
-      padN(w.box_5_medicare_wages, 11) + padN(w.box_6_medicare_withheld, 11) +
-      pad('', 297);
-    rwRecords.push(rw);
-    totalWages += w.box_1_wages; totalFit += w.box_2_fit_withheld;
-    totalSsWages += w.box_3_ss_wages; totalSsTax += w.box_4_ss_withheld;
-    totalMedWages += w.box_5_medicare_wages; totalMedTax += w.box_6_medicare_withheld;
-  }
-
-  // RT — Total
-  const rt = 'RT' + pad(rwRecords.length.toString(), 7, true, '0') +
-    padN(totalWages, 15) + padN(totalFit, 15) +
-    padN(totalSsWages, 15) + padN(totalSsTax, 15) +
-    padN(totalMedWages, 15) + padN(totalMedTax, 15) +
-    pad('', 400);
-
-  // RF — Final
-  const rf = 'RF' + pad('', 7) + pad(rwRecords.length.toString(), 9, true, '0') + pad('', 494);
-
-  const records = [ra, re, ...rwRecords, rt, rf];
-  // Pad each record to exactly 512 chars
-  const content = records.map((r) => (r.length >= 512 ? r.slice(0, 512) : r + ' '.repeat(512 - r.length))).join('\r\n') + '\r\n';
-
-  return { content, record_count: records.length };
+export function efw2LayoutNotVerified(): AppError {
+  return new AppError(422, 'EFW2_LAYOUT_NOT_VERIFIED', { key: 'error.EFW2_LAYOUT_NOT_VERIFIED' });
 }

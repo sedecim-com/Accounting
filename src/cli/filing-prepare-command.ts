@@ -3,6 +3,7 @@ import { bootstrapTenant } from '../ai/context.js';
 import { getLanguage, t } from '../i18n/index.js';
 import { textIn } from '../utils/errors.js';
 import { generateForm941, type Form941Data } from '../services/payroll/usa/forms/form-941-generator.js';
+import { generateForm940, type Form940Data } from '../services/payroll/usa/forms/form-940-generator.js';
 import type { Palette } from './palette.js';
 import {
   declareRisk,
@@ -25,6 +26,8 @@ import {
 // The Form 941 of a quarter, line by line (1 to 15), from what the entity's
 // approved US runs withheld (form-941-generator.ts). It keeps ONE filing per
 // quarter, refreshed until a person files it; a filed one is refused by key.
+// MNE-001-981, part 1: the Form 940 of a calendar year (`--form 940 --year`),
+// lines 3 to 17 (form-940-generator.ts), one filing per year the same way.
 // Nothing is sent to the IRS. A write a person answers for: not the agent's.
 // ============================================================
 
@@ -38,18 +41,28 @@ export interface FilingPrepareDeps {
 interface Opts {
   entity?: string; tenant?: string; user?: string;
   format?: string; json?: boolean; fields?: string | boolean; quiet?: boolean; output?: string;
-  form?: string; quarter?: string;
+  form?: string; quarter?: string; year?: string;
 }
 
-const FORMS = ['941'] as const;
+const FORMS = ['941', '940'] as const;
 const QUARTER = /^(\d{4})-Q([1-4])$/;
+const YEAR = /^\d{4}$/;
 
-/** `--form 941 --quarter YYYY-QN`, or the refusal of the first flag that fails. No query. */
-export function parseFilingPrepare(opts: Opts): { form: '941'; year: number; quarter: 1 | 2 | 3 | 4 } {
+type Prepared = { form: '941'; year: number; quarter: 1 | 2 | 3 | 4 } | { form: '940'; year: number };
+
+/** `--form 941 --quarter YYYY-QN` or `--form 940 --year YYYY`, or the refusal of the first flag that fails. No query. */
+export function parseFilingPrepare(opts: Opts): Prepared {
   const form = FORMS.find((f) => f === opts.form?.trim());
   if (!form) throw usageError({ key: 'filing.prepare.form_invalid', params: { value: opts.form ?? '', forms: FORMS.join(', ') } });
+  if (form === '940') {
+    const year = opts.year?.trim() ?? '';
+    if (!YEAR.test(year)) throw usageError({ key: 'filing.prepare.year_invalid', params: { value: opts.year ?? '' } });
+    if (opts.quarter !== undefined) throw usageError({ key: 'filing.prepare.quarter_not_for_940' });
+    return { form, year: Number(year) };
+  }
   const m = QUARTER.exec(opts.quarter?.trim().toUpperCase() ?? '');
   if (!m) throw usageError({ key: 'filing.prepare.quarter_invalid', params: { value: opts.quarter ?? '' } });
+  if (opts.year !== undefined) throw usageError({ key: 'filing.prepare.year_not_for_941' });
   return { form, year: Number(m[1]), quarter: Number(m[2]) as 1 | 2 | 3 | 4 };
 }
 
@@ -81,6 +94,39 @@ export function form941Rows(f: Form941Data): Row[] {
   ];
 }
 
+/** The Form 940 as it is printed: line and amount; the boxes of line 4 as X; Part 5 blank at 500.00 or less. */
+export function form940Rows(f: Form940Data): Row[] {
+  const m = (n: number | null | undefined): string => (n === null || n === undefined ? '' : n.toFixed(2));
+  const x = (b: boolean): string => (b ? 'X' : '');
+  const row = (line: string, amount: string): Row => ({ line, amount });
+  const q = f.quarterly_liabilities;
+  return [
+    row('3', m(f.line_3_total_payments)),
+    row('4', m(f.line_4_exempt_payments)),
+    row('4a', x(f.line_4_boxes.a_fringe_benefits)),
+    row('4b', x(f.line_4_boxes.b_group_term_life)),
+    row('4c', x(f.line_4_boxes.c_retirement_pension)),
+    row('4d', x(f.line_4_boxes.d_dependent_care)),
+    row('4e', x(f.line_4_boxes.e_other)),
+    row('5', m(f.line_5_payments_over_7000)),
+    row('6', m(f.line_6_subtotal)),
+    row('7', m(f.line_7_total_taxable_wages)),
+    row('8', m(f.line_8_futa_before_adjustments)),
+    row('9', m(f.line_9_all_wages_excluded_from_state)),
+    row('10', m(f.line_10_some_wages_excluded_or_late)),
+    row('11', m(f.line_11_credit_reduction)),
+    row('12', m(f.line_12_total_futa)),
+    row('13', m(f.line_13_deposits)),
+    row('14', m(f.line_14_balance_due)),
+    row('15', m(f.line_15_overpayment)),
+    row('16a', m(q?.q1)),
+    row('16b', m(q?.q2)),
+    row('16c', m(q?.q3)),
+    row('16d', m(q?.q4)),
+    row('17', m(f.line_17_total_liability)),
+  ];
+}
+
 export function registerFilingPrepareCommand(program: Command, deps: FilingPrepareDeps): void {
   const family =
     program.commands.find((c) => c.name() === 'filing') ??
@@ -90,29 +136,34 @@ export function registerFilingPrepareCommand(program: Command, deps: FilingPrepa
   withOutput(leaf);
   optionByKey(leaf, '--form <form>', 'help.filing.prepare.option.form', { params: { forms: FORMS.join(' | ') } });
   optionByKey(leaf, '--quarter <YYYY-QN>', 'help.filing.prepare.option.quarter');
+  optionByKey(leaf, '--year <YYYY>', 'help.filing.prepare.option.year');
   declareRisk(leaf, {
     risk: 'escritura', agent: false,
-    writes: 'tax_form_filings (one 941 per entity and quarter, refreshed until it is filed)',
+    writes: 'tax_form_filings (one 941 per entity and quarter, one 940 per entity and year, refreshed until filed)',
   });
   leaf.addHelpText('after', () => `\n${t('help.filing.prepare.footer')}\n`);
   leaf.action(async (opts: Opts) => {
     try {
-      const { year, quarter } = parseFilingPrepare(opts);
+      const asked = parseFilingPrepare(opts);
       bootstrapTenant(opts.tenant);
       const ctx = await requireExplicitEntity({ entity: opts.entity }, { home: deps.home });
-      const form = await generateForm941(ctx.tenantId, ctx.entityId, year, quarter);
+      const form: Form941Data | Form940Data = asked.form === '941'
+        ? await generateForm941(ctx.tenantId, ctx.entityId, asked.year, asked.quarter)
+        : await generateForm940(ctx.tenantId, ctx.entityId, asked.year);
       const language = getLanguage();
       if (opts.json || opts.format === 'json') {
         const shown = { ...form, findings: form.findings.map((h) => ({ ...h, mensaje: textIn(h.mensaje, language) })) };
         emit(JSON.stringify(shown, null, 2) + '\n', opts);
       } else {
-        render(form941Rows(form), { ...opts, idField: 'line' });
+        render(asked.form === '941' ? form941Rows(form as Form941Data) : form940Rows(form as Form940Data), { ...opts, idField: 'line' });
       }
       for (const h of form.findings) {
-        process.stderr.write(`${t('filing.workpaper.label_warning')} [941] ${h.codigo}: ${textIn(h.mensaje, language)}\n`);
+        process.stderr.write(`${t('filing.workpaper.label_warning')} [${asked.form}] ${h.codigo}: ${textIn(h.mensaje, language)}\n`);
       }
       if (legible(opts)) {
-        const note = t('filing.prepare.saved', { period: `${year}-Q${quarter}`, action: form.filing.action, id: form.filing.id });
+        const note = asked.form === '941'
+          ? t('filing.prepare.saved', { period: `${asked.year}-Q${asked.quarter}`, action: form.filing.action, id: form.filing.id })
+          : t('filing.prepare.saved_940', { year: String(asked.year), action: form.filing.action, id: form.filing.id });
         process.stderr.write(deps.palette.dim(`  ${note}\n`));
       }
       await deps.shutdown(0);
