@@ -695,6 +695,10 @@ export const ES: Record<keyof typeof EN, string> = {
   'error.FIT_W4_PRE_2020_FIELD':
     'Un Form W-4 de 2019 o anterior no tiene {field}: los pasos 2, 3, 4(a) y 4(b) existen desde el formulario de 2020. Quita el campo, o registra el formulario de 2020 o posterior que entregó el trabajador, con su form_year.',
   // ---- end of MNE-001-976 ----
+  // ---- MNE-001-983 (#1084): the EFW2 file is refused until it follows SSA Pub 42-007, part 1; see en.ts ----
+  'error.EFW2_LAYOUT_NOT_VERIFIED':
+    'El archivo EFW2 no se produce: su formato de registros no se ha verificado contra la Publicación 42-007 de la SSA (Specifications for Filing Forms W-2 Electronically), y el archivo simplificado que este sistema escribía no la sigue, así que la SSA podría rechazarlo. No se leyó ni se escribió nada, y no se leyó ningún SSN. Mientras el formato no se verifique, presenta las W-2 ante la SSA por tus propios medios.',
+  // ---- end of MNE-001-983 ----
   // ---- MNE-001-925 (#1076): the INFONAVIT credit discount comes from the law, parts 1 and 2; see en.ts ----
   'error.INFONAVIT_CREDIT_IN_TIMES_NOT_COMPUTED':
     'La persona trabajadora {employee} tiene un crédito INFONAVIT de {value} veces el salario mínimo, que todavía no se puede calcular: el Instituto lo convierte con la UMI, y su valor no está cargado de una fuente oficial. Antes salía como salario mínimo × factor × días, unas treinta veces la mensualidad. Registra el crédito como cuota fija en pesos con el monto mensual que el Instituto señala para él.',
