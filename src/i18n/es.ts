@@ -7420,6 +7420,31 @@ export const ES: Record<keyof typeof EN, string> = {
     '    mnemosine filing correct --form iva --period 2026-08 --replaces OP-0801 --filed-on 2026-10-02 --acuse OP-0802 --capture-line LC-0802 --payable 5500.00 --paid 500.00 --paid-on 2026-10-02 --credit OP-0701:3000.00 --json',
   'filing.correct.replaces_required': 'Falta --replaces: da el acuse de la declaración vigente que esta complementaria sustituye. La primera declaración de un mes se registra con `mnemosine filing record`. No se escribió nada.',
   'filing.correct.recorded': 'Registrada: {acuse} sustituye a {replaced} y es la declaración vigente de {period}. Las dos se conservan. No se envió nada al SAT.',
+  // ==== MNE-001-980 · filing prepare: the Form 941 line by line (issue #1084) ====
+  'help.filing.prepare.description':
+    'Prepara una declaración trimestral de EE. UU. renglón por renglón con las corridas aprobadas, y la guarda como la única de su trimestre hasta que se presente',
+  'help.filing.prepare.option.form': 'qué declaración: {forms} (la trimestral federal del patrón)',
+  'help.filing.prepare.option.quarter': 'trimestre que cubre, en la forma YYYY-QN (por ejemplo 2026-Q3)',
+  'help.filing.prepare.footer':
+    'Los renglones 1 a 15 de la forma 941 salen de lo que retuvieron las corridas aprobadas y pagadas del trimestre, con las tasas de la ley vigentes el último día del trimestre. El renglón 13 suma los depósitos registrados del trimestre.\n' +
+    'Pedirla otra vez actualiza la misma declaración. Una 941 ya presentada nunca se reescribe: corregirla es una forma 941-X, que aquí no se prepara. El renglón 16 y el Schedule B todavía no se preparan.\n' +
+    'No se envía nada al IRS.\n' +
+    '\nEjemplos:\n' +
+    '  Preparar la 941 del tercer trimestre de 2026:\n' +
+    '    mnemosine filing prepare --form 941 --quarter 2026-Q3\n' +
+    '  Lo mismo, con cada renglón y cada hallazgo en JSON:\n' +
+    '    mnemosine filing prepare --form 941 --quarter 2026-Q3 --json',
+  'filing.prepare.form_invalid': '--form "{value}" no es una declaración que este comando prepare: usa {forms}. No se escribió nada.',
+  'filing.prepare.quarter_invalid': '--quarter "{value}" no es un trimestre: usa YYYY-QN, por ejemplo 2026-Q3. No se escribió nada.',
+  'filing.prepare.saved':
+    'Forma 941 de {period} {action, select, created {preparada} other {actualizada}}: declaración {id}, lista. No está presentada: no se envió nada al IRS.',
+  'payroll.form_941.already_filed':
+    'La forma 941 de {period} ya está en estado {status} (declaración {id}) y no se reescribe. Corregir una declaración presentada es una forma 941-X, que este sistema no prepara.',
+  'payroll.finding.form_941_employer_share_rounding':
+    'Las corridas apuntaron {booked} de seguro social y Medicare patronal; la forma calcula {form} sobre los salarios del trimestre (renglón 5e menos la parte del trabajador). La diferencia de {difference} viene de redondear cada recibo: depositar lo que apuntaron las corridas la deja en el renglón 14 o 15.',
+  'payroll.finding.form_941_line_16_not_prepared':
+    'El renglón 16 de la forma 941 de {period} (el calendario de depósito y el pasivo por mes) y el Schedule B todavía NO se preparan: llénalos con las fechas de pago antes de presentar.',
+  // ==== end of MNE-001-980 ====
   // ==== MNE-001-457 · annual figure record (issue #622) ====
   'help.annual.description': 'El ejercicio fiscal de la entidad: las cifras que se toman de su declaración anual presentada, y su ISR propuesto al cierre',
   'help.annual.figure.description': 'Cifras de una declaración anual presentada que los pagos provisionales necesitan',

@@ -13,7 +13,7 @@ Notes for the agent:
   config file (./mnemosine.config.json before ~/.mnemosine/config.json).
 - It is listed only on the root help below, but the long spelling
   `--tenant <uuid>` is taken before AND after any subcommand. The short
-  spelling is `-T` at the root and `-t` on the 280 of 443 subcommands
+  spelling is `-T` at the root and `-t` on the 281 of 444 subcommands
   that declare it; the rest answer `-t` with "unknown option", so prefer the
   long spelling and you never have to check.
 - A tenant that is not a UUID exits 2, whichever of the three sources
@@ -9675,6 +9675,9 @@ Commands:
                               («complementaria») already filed in the SAT
                               portal, linked to the return it replaces; both are
                               kept
+  prepare|preparar [options]  Prepare a US quarterly return line by line from
+                              the approved pay runs, kept as the one filing of
+                              its quarter until it is filed
   help [command]              display help for command
 ```
 
@@ -9819,6 +9822,39 @@ Examples:
     mnemosine filing correct --form iva --period 2026-07 --replaces OP-0701 --filed-on 2026-09-10 --acuse OP-0702 --in-favor 4200.00 --dry-run
   Amend August: 8,500.00 of IVA less the same 3,000.00 credited from July, 5,500.00 payable, and the 500.00 of difference paid that day:
     mnemosine filing correct --form iva --period 2026-08 --replaces OP-0801 --filed-on 2026-10-02 --acuse OP-0802 --capture-line LC-0802 --payable 5500.00 --paid 500.00 --paid-on 2026-10-02 --credit OP-0701:3000.00 --json
+```
+
+### `mnemosine filing prepare` (alias: preparar)
+
+```
+Usage: mnemosine filing prepare|preparar [options]
+
+Prepare a US quarterly return line by line from the approved pay runs, kept as
+the one filing of its quarter until it is filed
+
+Options:
+  -e, --entity <idOrName>                  legal entity to operate on (defaults to the active one)
+  -t, --tenant <id>                        tenant (firm) whose data to scope to
+  -u, --user <email>                       acting user, for attribution and permissions
+  --format <table|json|ndjson|csv|tsv|md>  output format (default: "table")
+  --json                                   shorthand for --format json
+  -o, --output <path>                      write to a file instead of stdout
+  --fields [names]                         comma-separated columns; with no value, lists the available ones
+  -q, --quiet                              identifiers only, one per line, for piping
+  --form <form>                            which return: 941 (the employer's quarterly federal return)
+  --quarter <YYYY-QN>                      quarter it covers, as YYYY-QN (for example 2026-Q3)
+  -y, --yes                                skip the confirmation prompt
+  -h, --help                               display help for command
+
+Lines 1 to 15 of Form 941 come from what the approved and paid pay runs of the quarter withheld, with the rates of the law in force on the quarter's last day. Line 13 adds the deposits recorded for the quarter.
+Asking again refreshes the same filing. A 941 already filed is never rewritten: correcting it is a Form 941-X, which is not prepared here. Line 16 and Schedule B are not prepared yet.
+Nothing is sent to the IRS.
+
+Examples:
+  Prepare the 941 of the third quarter of 2026:
+    mnemosine filing prepare --form 941 --quarter 2026-Q3
+  The same, with every line and finding as JSON:
+    mnemosine filing prepare --form 941 --quarter 2026-Q3 --json
 ```
 
 ## `mnemosine annual` (alias: anual)
