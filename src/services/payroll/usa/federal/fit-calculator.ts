@@ -112,23 +112,12 @@ export class UsFederalFitCalculator implements ITaxCalculator {
   taxType = 'fit';
 
   async calculate(input: TaxInput): Promise<TaxOutput> {
-    const { taxable_wages, pay_frequency, is_supplemental } = input;
+    // Supplemental wages are not withheld here: Pub 15 §7 needs the worker's history and the
+    // panel's method, and supplemental-wages.ts calls this worksheet for the regular part and
+    // for the aggregate method (MNE-001-977).
+    const { taxable_wages, pay_frequency } = input;
     if (taxable_wages <= 0) {
       return { jurisdiction: this.jurisdiction, tax_type: this.taxType, tax_amount: 0, taxable_wages_used: 0 };
-    }
-
-    // Supplemental wages (bonus paid separately): flat 22% (or 37% over $1M YTD)
-    if (is_supplemental) {
-      const ytdSupp = input.ytd_wages || 0;
-      const rate = ytdSupp + taxable_wages > 1_000_000 ? 0.37 : 0.22;
-      return {
-        jurisdiction: this.jurisdiction,
-        tax_type: this.taxType,
-        tax_amount: Math.round(taxable_wages * rate * 100) / 100,
-        taxable_wages_used: taxable_wages,
-        rate_applied: rate,
-        notes: `Supplemental flat ${rate * 100}%`,
-      };
     }
 
     // EL ESTADO CIVIL SE VALIDA, NO SE PASA TAL CUAL (T20 punto 4 · #127).

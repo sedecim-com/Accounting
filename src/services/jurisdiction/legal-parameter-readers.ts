@@ -95,6 +95,13 @@ export const LEGAL_PARAMETER_READERS: readonly LegalParameterReaderKey[] = Objec
     'fit.w4_line_1g.other',
     'fit.w4_line_1k.allowance',
   ]),
+  // IRS Publication 15 §7: the optional and the mandatory flat rates of supplemental wages and the
+  // threshold of the mandatory one (migration 363, MNE-001-977).
+  ...US('src/services/payroll/usa/federal/supplemental-wages.ts', [
+    'fit.supplemental.optional_flat_rate',
+    'fit.supplemental.mandatory_flat_rate',
+    'fit.supplemental.mandatory_threshold',
+  ]),
   ...US('src/services/ap/form-1099-nec.ts', ['form_1099_nec.threshold', 'backup_withholding.rate']),
   // IRS Publication 15 §11 and §14: the next-day and FUTA deposit thresholds, read when a US run is approved (MNE-001-979).
   ...US('src/services/payroll/usa/us-deposit-schedule.ts', ['federal_deposit.next_day_threshold', 'futa.deposit_threshold']),

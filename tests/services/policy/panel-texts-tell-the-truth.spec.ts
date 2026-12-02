@@ -689,3 +689,37 @@ describe('us_federal_deposit_schedule — the text names its reader and cites wh
     }
   });
 });
+
+describe('us_supplemental_wage_method — the text names its reader and cites what the corpus carries (MNE-001-977)', () => {
+  const s = spec('us_supplemental_wage_method');
+
+  it('names supplemental-wages.ts as its reader, once for each run with supplemental wages; the default is flat_rate', () => {
+    expect(s.impact).toMatch(/supplemental-wages\.ts reads it once for each run with such a paycheck/);
+    const [reader] = sourcesNamed('supplemental-wages.ts').map((p) => fs.readFileSync(p, 'utf8'));
+    expect(reader.match(/getPolicy\(ctx, US_SUPPLEMENTAL_WAGE_METHOD_POLICY, client\)/g)).toHaveLength(1);
+    expect(reader).toContain("export const US_SUPPLEMENTAL_WAGE_METHOD_POLICY = 'us_supplemental_wage_method';");
+    expect(s.defaultValue).toBe('flat_rate');
+    expect(s.options.map((o) => o.value)).toEqual(['flat_rate', 'aggregate']);
+    expect(s.jurisdictions).toEqual({ MX: { applies: false } });
+  });
+
+  it('says the mandatory cases are law, not the answer', () => {
+    expect(s.impact).toMatch(/Under either answer the aggregate method applies when no income tax was withheld/);
+    expect(s.impact).toMatch(/over \$1,000,000 in the calendar year are withheld at the mandatory rate/);
+  });
+
+  it('cites Publication 15 §7 where payroll.md carries it, the same in English and in Spanish', () => {
+    const manual = fs.readFileSync(path.join(ROOT, 'src/ai/docs/payroll.md'), 'utf8');
+    expect(manual).toContain('a. Withhold a flat 22% (no other percentage allowed).');
+    expect(manual).toContain('the excess is subject to withholding at 37%');
+    expect(s.defaultRationale).toBe(t('policy.us_supplemental_wage_method.rationale', {}, 'en'));
+    expect(s.impact).toBe(t('policy.us_supplemental_wage_method.impact', {}, 'en'));
+    for (const lang of ['en', 'es'] as const) {
+      const text = t('policy.us_supplemental_wage_method.rationale', {}, lang);
+      expect(text).toMatch(/ADR-0006/);
+      expect(text).toMatch(/(Publication|Publicación) 15/);
+      expect(text).toMatch(/1,100\.00/);
+      expect(text).toMatch(/1,090\.54/);
+    }
+  });
+});
