@@ -141,7 +141,7 @@ describe('migration 365 masks the rows written before', () => {
     const client = await getClient();
     try {
       await client.query('BEGIN');
-      // One year each: a W-2 is one row per employee and year (364, MNE-001-641).
+      // One year each: a W-2 is one row per employee and year (367, MNE-001-641).
       const legacy = async (ssn: string, year: number): Promise<string> => {
         const id = uuidv4();
         await client.query(

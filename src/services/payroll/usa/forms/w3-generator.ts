@@ -40,7 +40,7 @@ export async function generateW3(
   );
   const ent = entResult.rows[0];
 
-  // One live W-2 per employee and year (MNE-001-641): rows migration 364
+  // One live W-2 per employee and year (MNE-001-641): rows migration 367
   // marked superseded are history and not summed.
   const totals = await query<{
     cnt: string;

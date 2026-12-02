@@ -19,7 +19,7 @@ import payrollRouter from '../../src/api/rest/routes/payroll.js';
 // Generating the W-2 of an employee and year again refreshes the one row; the
 // W-3 total does not change; a filed W-2 is refused by key (correcting it is a
 // Form W-2c: General Instructions for Forms W-2 and W-3 (2026),
-// https://www.irs.gov/pub/irs-pdf/iw2w3.pdf, read on 2026-12-02). Migration 364
+// https://www.irs.gov/pub/irs-pdf/iw2w3.pdf, read on 2026-12-02). Migration 367
 // marks the duplicates already stored and adds the unique index.
 //
 // Hand figures, the scene of MNE-001-282: one monthly paycheck of 200,000.00
@@ -32,7 +32,7 @@ import payrollRouter from '../../src/api/rest/routes/payroll.js';
 
 const SSN = '000-00-0282';
 const OTHER_SSN = '000-00-0000';
-const MIGRATION = path.resolve('src/database/migrations/364_one_w2_per_employee_and_year.sql');
+const MIGRATION = path.resolve('src/database/migrations/367_one_w2_per_employee_and_year.sql');
 
 let f: Fixture;
 let srv: Servidor;
@@ -164,7 +164,7 @@ describe('a row marked superseded is history', () => {
   it('the W-3 and /me/w2 do not read it', async () => {
     const live = await w2Rows();
     expect(live).toHaveLength(1);
-    // A copy with box 3 of 999,999.00, as 364 leaves an older duplicate.
+    // A copy with box 3 of 999,999.00, as 367 leaves an older duplicate.
     await query(
       `INSERT INTO tax_form_filings (tenant_id, entity_id, form_type, tax_year, status, data, employee_id, superseded_by)
        SELECT tenant_id, entity_id, form_type, tax_year, 'ready',
@@ -180,12 +180,12 @@ describe('a row marked superseded is history', () => {
   });
 });
 
-describe('migration 364 marks the duplicates already stored', () => {
+describe('migration 367 marks the duplicates already stored', () => {
   it('keeps the filed row, else the newest; marks the rest; a second run marks nothing', async () => {
     const client: PoolClient = await getClient();
     try {
       await client.query('BEGIN');
-      // The index exists once 364 ran; dropped inside this rolled-back
+      // The index exists once 367 ran; dropped inside this rolled-back
       // transaction to seed the duplicates the old code wrote.
       await client.query('DROP INDEX IF EXISTS uq_tax_filings_w2_employee_year');
       const seed = async (year: number, status: string, createdAt: string): Promise<string> => {

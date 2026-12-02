@@ -26,10 +26,10 @@ export interface OneFiling {
  * sheet found): under a lock of the period, the newest draft or ready row is
  * refreshed, else one is inserted. A return already filed, accepted or amended
  * is refused by key and left as it is: correcting it is a 941-X, an amended 940
- * or a W-2c, which this engine does not make. Rows that migration 364 marked
+ * or a W-2c, which this engine does not make. Rows that migration 367 marked
  * superseded are history and never chosen.
  * MNE-001-980 wrote it for the 941; MNE-001-981 shares it with the 940 and
- * MNE-001-641 with the W-2, whose unique index (364) backs the lock.
+ * MNE-001-641 with the W-2, whose unique index (367) backs the lock.
  */
 export async function saveOneFiling(f: OneFiling): Promise<{ id: string; action: 'created' | 'refreshed' }> {
   return withTransaction(async (c) => {

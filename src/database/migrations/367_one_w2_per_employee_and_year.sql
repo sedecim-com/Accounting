@@ -1,5 +1,5 @@
 -- ============================================================
--- 364 · ONE W-2 PER EMPLOYEE AND YEAR (#591, MNE-001-641)
+-- 367 · ONE W-2 PER EMPLOYEE AND YEAR (#591, MNE-001-641)
 --
 -- generateW2 (w2-generator.ts) inserted a 'ready' row on every call, «ON CONFLICT
 -- DO NOTHING» with no unique key behind it, so each generation added a W-2 and the
@@ -34,7 +34,7 @@
 --
 -- UNDER RLS. tax_form_filings is under FORCE ROW LEVEL SECURITY and migrate.ts sets
 -- the row_security = off floor, so the sanctioned pattern of docs/migraciones.md: the
--- opt-in and a loop that sets the tenant, with the explicit tenant_id as 363 does.
+-- opt-in and a loop that sets the tenant, with the explicit tenant_id as 365 does.
 -- The index is built after the loop and DDL is not subject to RLS: a duplicate the
 -- loop did not see (a tenant_id missing from tenants) fails the migration instead of
 -- passing in silence, the self-check of 017.
@@ -48,7 +48,7 @@ ALTER TABLE tax_form_filings
   ADD COLUMN IF NOT EXISTS superseded_by UUID REFERENCES tax_form_filings(id);
 
 COMMENT ON COLUMN tax_form_filings.superseded_by IS
-  'The row that replaced this one (364: a duplicate W-2 of the same employee and year). NULL for a live row; readers of the W-2 read only those.';
+  'The row that replaced this one (367: a duplicate W-2 of the same employee and year). NULL for a live row; readers of the W-2 read only those.';
 
 SET LOCAL row_security = on;
 DO $one_w2$
