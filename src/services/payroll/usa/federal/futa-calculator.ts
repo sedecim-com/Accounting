@@ -9,7 +9,8 @@ import { legalParameterAt, LegalParameterUnavailableError, notInForce } from '..
 // The rate on the federal wage base, less the credit for state unemployment
 // taxes paid in full and on time (IRS Publication 15, section 14). Every figure
 // comes from legal_parameters on the pay date (MNE-001-327, #123); the credit
-// reduction of a state is the Form 940 Schedule A's (MNE-001-981).
+// reduction of the worker's state is added when the run accrues it
+// (futa-credit-reduction.ts, MNE-001-981).
 // ============================================================
 
 /** The legal_parameters keys of FUTA (docs/jurisdicciones.md §3.4), read in this order. */
@@ -23,6 +24,8 @@ export const FUTA_KEYS = {
 export interface UsFutaFigures {
   wageBase: number;
   netRate: number;
+  /** The credit reduction of the worker's state the run accrues on top (futa-credit-reduction.ts); none when absent. */
+  creditReductionRate?: number;
 }
 
 /**
@@ -51,18 +54,22 @@ export class UsFutaCalculator implements ITaxCalculator {
 
   async calculate(input: TaxInput): Promise<TaxOutput> {
     const { taxable_wages, ytd_wages = 0 } = input;
-    const { wageBase, netRate } = input.futa ?? (await futaFigures(payDateOrYearEnd(input)));
+    const { wageBase, netRate, creditReductionRate = 0 } = input.futa ?? (await futaFigures(payDateOrYearEnd(input)));
 
     const taxablePortion = cappedTaxableWages(ytd_wages, taxable_wages, wageBase);
-    const tax = taxablePortion * netRate;
+    const rate = new Decimal(netRate).plus(creditReductionRate);
+    const tax = rate.times(taxablePortion).toDecimalPlaces(2, Decimal.ROUND_HALF_UP);
+    const reduction = creditReductionRate
+      ? ` plus the state's credit reduction ${new Decimal(creditReductionRate).times(100).toString()}%`
+      : '';
 
     return {
       jurisdiction: this.jurisdiction,
       tax_type: this.taxType,
-      tax_amount: Math.round(tax * 100) / 100,
+      tax_amount: tax.toNumber(),
       taxable_wages_used: taxablePortion,
-      rate_applied: netRate,
-      notes: `FUTA ${new Decimal(netRate).times(100).toString()}% after the maximum credit, on the first $${wageBase} YTD`,
+      rate_applied: rate.toNumber(),
+      notes: `FUTA ${new Decimal(netRate).times(100).toString()}% after the maximum credit${reduction}, on the first $${wageBase} YTD`,
     };
   }
 }

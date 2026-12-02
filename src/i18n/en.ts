@@ -8437,7 +8437,7 @@ export const EN = {
     'Lines 1 to 15 of Form 941 come from what the approved and paid pay runs of the quarter withheld, with the rates of the law in force on the quarter\'s last day. Line 13 adds the deposits recorded for the quarter.\n' +
     'Line 16 checks box 1 when line 12, or line 12 of the prior quarter\'s 941 recorded here as filed, is under $2,500 and no next-day deposit was due in the quarter; otherwise box 2, a monthly depositor, with rows 16 for each month (YYYY-MM) and the quarter, or box 3, a semiweekly depositor, with Schedule B: rows B for each day wages were paid and the quarter. The depositor is the panel\'s us_federal_deposit_schedule, semiweekly after a next-day deposit. The total is line 12.\n' +
     'Asking again refreshes the same filing. A 941 already filed is never rewritten: correcting it is a Form 941-X, which is not prepared here.\n' +
-    'Lines 3 to 8 of Form 940 count the payments of the approved and paid pay runs of the calendar year, what of them is exempt from FUTA, and only the first $7,000 of each worker\'s wages; lines 12 to 17 follow, and line 13 adds the FUTA deposits recorded for the year. Lines 9 to 11 and Schedule A are not prepared yet. A 940 already filed is never rewritten.\n' +
+    'Lines 3 to 8 of Form 940 count the payments of the approved and paid pay runs of the calendar year, what of them is exempt from FUTA, and only the first $7,000 of each worker\'s wages; lines 12 to 17 follow, and line 13 adds the FUTA deposits recorded for the year. Part 1, line 11 and Schedule A follow the state each paycheck bore state unemployment tax in and the year\'s official credit reduction rates; lines 9 and 10 are not prepared yet. A 940 already filed is never rewritten.\n' +
     'Nothing is sent to the IRS.\n' +
     '\nExamples:\n' +
     '  Prepare the 941 of the third quarter of 2026:\n' +
@@ -8465,14 +8465,33 @@ export const EN = {
   'payroll.form_940.already_filed':
     'The Form 940 of {year} is already {status} (filing {id}) and is not rewritten. Correcting a filed return is an amended Form 940 (box a checked, every amount as it should have been), which this system does not prepare.',
   'payroll.finding.form_940_futa_booked_differs':
-    'The pay runs of {year} booked {booked} of FUTA; line 8 is {form}, the first wage base of each worker\'s FUTA wages at the rate after the maximum credit. The {difference} comes from rounding each paycheck or from a run that counted the wage base differently: depositing what the runs booked leaves it on line 14 or 15.',
-  'payroll.finding.form_940_lines_9_to_11_not_prepared':
-    'Lines 9 and 10 (wages excluded from state unemployment tax, or state tax paid late), line 11 with Schedule A (the credit reduction of a state) and Part 1 (the states) of the Form 940 of {year} are NOT prepared yet: fill them in before filing. In a year with a credit reduction state, line 11 raises the tax.',
+    'The pay runs of {year} booked {booked} of FUTA; line 12 is {form}: line 8, the first wage base of each worker\'s FUTA wages at the rate after the maximum credit, plus line 11, the credit reduction. The {difference} comes from rounding each paycheck, from a run that counted the wage base differently, or from a credit reduction the runs did not accrue (the panel key us_futa_credit_reduction_accrual at "at_year_end", or a rate published after the run): book the difference, and deposit what line 12 says.',
   // ==== end of MNE-001-981 ====
   // ==== MNE-001-980 part 2 · Form 941 line 16 and Schedule B (issue #1084) ====
   'payroll.finding.form_941_prior_quarter_not_filed':
     'Line 16 of the Form 941 of {period} does not weigh the prior quarter: no 941 of {prior} is recorded here as filed. If line 12 of that return was under {threshold} and no next-day deposit was due this quarter, the instructions put this quarter in box 1, with no record of the liability unless line 12 is $100,000 or more.',
   // ==== end of MNE-001-980 part 2 ====
+  // ==== MNE-001-981 part 2 · Form 940 line 11, Schedule A and the credit reduction accrual (issue #1084) ====
+  'payroll.finding.form_940_lines_9_and_10_not_prepared':
+    'Lines 9 and 10 of the Form 940 of {year} (wages excluded from state unemployment tax, or state unemployment tax paid late) are NOT prepared: this system does not record either. Check them before filing; if line 9 applies, line 11 must be zero.',
+  'payroll.finding.form_940_wages_without_state':
+    '{amount} of the FUTA taxable wages of {year} were paid with no state: no state unemployment tax was charged and the worker has no work state. They are on line 7 and on no line of Schedule A, so line 11 leaves them out. Record the work state and calculate those runs again.',
+  'error.VALIDATION_ERROR.payroll.policy.us_futa_credit_reduction_accrual':
+    'The policy us_futa_credit_reduction_accrual is set to "{value}" and this engine only understands {known}. None is chosen for you: that answer decides whether a pay run in a credit reduction state books the larger FUTA now or leaves it to the year end. Correct it with `mnemosine pending define us_futa_credit_reduction_accrual <{choices}>`.',
+  'policy.us_futa_credit_reduction_accrual.question':
+    'When does a pay run book the FUTA credit reduction of a state that owes federal advances?',
+  'policy.us_futa_credit_reduction_accrual.impact':
+    'Governs the FUTA a US paycheck charges in a credit reduction state; futa-credit-reduction.ts reads it once for each pay run with a US paycheck in a work state. With "each_run_at_last_known_rate" each paycheck charges the rate after the maximum credit plus the work state\'s credit reduction in legal_parameters on the pay date, the last one known, and the FUTA liability and its entry carry it. With "at_year_end" each paycheck charges the rate after the maximum credit only, and the Form 940 names the credit reduction left to book. Line 11 and Schedule A of the Form 940 always use the year\'s official rate.',
+  'policy.us_futa_credit_reduction_accrual.rationale':
+    'IRC §3302(c)(2) reduces the FUTA credit of an employer paying wages in a state with a balance of federal advances, and the Schedule A (Form 940) of each year prints the rate, which the Department of Labor sets in November. Booking it with each run at the last known rate recognizes the larger liability earlier, the conservative option of ADR-0006; the Instructions for Form 940 let the extra liability be deposited during the year, though it is due with the fourth quarter. A firm that books it when the year\'s rate is published answers "at_year_end".',
+  'policy.us_futa_credit_reduction_accrual.why':
+    'The year\'s credit reduction rate is published in November, after most of the year\'s pay runs: whether each run books it at the last known rate or the year end books it all is the firm\'s choice.',
+  'policy.us_futa_credit_reduction_accrual.what':
+    'With "each_run_at_last_known_rate" I add the work state\'s last known credit reduction to each paycheck\'s FUTA. With "at_year_end" I charge the rate after the maximum credit only, and the Form 940 names what is left to book.',
+  'policy.us_futa_credit_reduction_accrual.if_skipped': 'I add it to each paycheck\'s FUTA at the last known rate, the larger liability first.',
+  'policy.us_futa_credit_reduction_accrual.option.each_run_at_last_known_rate': 'With each pay run, at the last known rate of the work state',
+  'policy.us_futa_credit_reduction_accrual.option.at_year_end': 'At the year end, when the year\'s rate is published',
+  // ==== end of MNE-001-981 part 2 ====
   // ==== MNE-001-457 · annual figure record (issue #622) ====
   'help.annual.description': 'The year of the entity for tax: the figures read off its filed annual return, and its income tax proposed at close',
   'help.annual.figure.description': 'Figures of a filed annual return that the provisional payments need',

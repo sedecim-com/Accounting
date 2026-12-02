@@ -14,6 +14,7 @@ import { getEmployeeYtd, getEmployeeSutaYtd } from '../tax-engine/ytd-service.js
 import { calculateGarnishments, garnishmentLaw, type GarnishmentLaw, type GarnishmentResult } from '../usa/garnishments/garnishment-engine.js';
 import { ficaRates, socialSecurityWageBase, type UsFicaRates } from '../usa/federal/fica-calculator.js';
 import { futaFigures, type UsFutaFigures } from '../usa/federal/futa-calculator.js';
+import { creditReductionRateToAccrue, type FutaCreditReductionReadings } from '../usa/federal/futa-credit-reduction.js';
 import { fitExemptionInEffect, fitWorksheetFigures, type UsFitWorksheetFigures } from '../usa/federal/fit-calculator.js';
 import {
   US_SUPPLEMENTAL_WAGES_DETAIL,
@@ -132,6 +133,8 @@ export interface RunReadings {
   ssWageBase?: number;
   /** The FUTA wage base and net rate on the run's pay date (MNE-001-327). */
   futa?: UsFutaFigures;
+  /** The panel's answer on the FUTA credit reduction and each work state's last known rate (MNE-001-981). */
+  futaCreditReduction?: FutaCreditReductionReadings;
   /** The federal minimum wage and the CCPA limits on the run's pay date, once a worker has an order (MNE-001-327). */
   garnishmentLaw?: Promise<GarnishmentLaw>;
   /** The six FICA rates on the run's pay date (MNE-001-514). */
@@ -655,8 +658,17 @@ export async function calculatePaycheck(
 
     // FUTA, on the figures of the pay date: one read per run (MNE-001-327).
     run.futa ??= await futaFigures(toCalendarDate(period.pay_date));
+    // The work state's credit reduction, unless the panel accrues it at year end (MNE-001-981).
+    const creditReductionRate = await creditReductionRateToAccrue(
+      (run.futaCreditReduction ??= { rates: new Map() }),
+      { tenantId: input.tenant_id, entityId: period.entity_id },
+      emp.work_state,
+      toCalendarDate(period.pay_date)
+    );
     const futaCalc = taxRegistry.getRequired('US-FEDERAL', 'futa');
-    const futa = await futaCalc.calculate({ ...baseTaxInput, taxable_wages: taxableFuta, ytd_wages: ytd.futa_taxable_wages, futa: run.futa });
+    const futa = await futaCalc.calculate({
+      ...baseTaxInput, taxable_wages: taxableFuta, ytd_wages: ytd.futa_taxable_wages, futa: { ...run.futa, creditReductionRate },
+    });
     breakdown.futa = futa.tax_amount;
     employerTaxes = employerTaxes.plus(futa.tax_amount);
     apuntar(futa, 'ER');

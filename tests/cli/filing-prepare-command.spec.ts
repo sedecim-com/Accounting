@@ -132,12 +132,42 @@ describe('form940Rows', () => {
     const form = { ...lines, tax_year: 2026, employer: { ein: '', name: '' }, findings: [], filing: { id: 'x', action: 'created' } } as Form940Data;
     const rows = form940Rows(form);
     expect(rows.map((r) => r.line)).toEqual(
-      ['3', '4', '4a', '4b', '4c', '4d', '4e', '5', '6', '7', '8', '9', '10', '11', '12', '13', '14', '15', '16a', '16b', '16c', '16d', '17']
+      ['1a', '1b', '2', '3', '4', '4a', '4b', '4c', '4d', '4e', '5', '6', '7', '8', '9', '10', '11', '12', '13', '14', '15', '16a', '16b', '16c', '16d', '17']
     );
     const amount = (line: string): unknown => rows.find((r) => r.line === line)?.amount;
     expect([amount('3'), amount('4'), amount('4a'), amount('4c'), amount('5'), amount('7'), amount('8'), amount('14')])
       .toEqual(['44000.00', '2000.00', 'X', '', '35000.00', '7000.00', '42.00', '42.00']);
     expect([amount('16a'), amount('16d'), amount('17')]).toEqual(['', '', '']);
+  });
+});
+
+describe('form940Rows with Schedule A (MNE-001-981, part 2)', () => {
+  it('prints Part 1, then each state box of Schedule A and each credit reduction state’s wages, rate and reduction', () => {
+    // 2024: NY 5,000.00 and CA 2,000.00 of FUTA wages at 0.009, TX at none: 45.00 + 18.00 = 63.00.
+    const NO = { a_fringe_benefits: false, b_group_term_life: false, c_retirement_pension: false, d_dependent_care: false, e_other: false };
+    const lines = form940Lines({
+      rows: [
+        { employee: 'M', quarter: 1, paid_on: '2024-03-15', state: 'NY', payments: '5000.00', exempt: '0' },
+        { employee: 'M', quarter: 2, paid_on: '2024-06-14', state: 'CA', payments: '10000.00', exempt: '0' },
+        { employee: 'T', quarter: 1, paid_on: '2024-02-16', state: 'TX', payments: '3000.00', exempt: '0' },
+      ],
+      boxes: NO, booked: '123.00', deposits: '0', wageBase: 7000, netRate: 0.006, creditReduction: { CA: '0.0090', NY: '0.0090' },
+    });
+    const form = { ...lines, tax_year: 2024, employer: { ein: '', name: '' }, findings: [], filing: { id: 'x', action: 'created' } } as Form940Data;
+    const rows = form940Rows(form);
+    const amount = (line: string): unknown => rows.find((r) => r.line === line)?.amount;
+    expect([amount('1a'), amount('1b'), amount('2'), amount('11'), amount('12')]).toEqual(['', 'X', 'X', '63.00', '123.00']);
+    expect(rows.slice(rows.findIndex((r) => r.line === '17') + 1)).toEqual([
+      { line: 'A CA', amount: 'X' },
+      { line: 'A NY', amount: 'X' },
+      { line: 'A TX', amount: 'X' },
+      { line: 'A CA wages', amount: '2000.00' },
+      { line: 'A CA rate', amount: '0.009' },
+      { line: 'A CA reduction', amount: '18.00' },
+      { line: 'A NY wages', amount: '5000.00' },
+      { line: 'A NY rate', amount: '0.009' },
+      { line: 'A NY reduction', amount: '45.00' },
+    ]);
   });
 });
 

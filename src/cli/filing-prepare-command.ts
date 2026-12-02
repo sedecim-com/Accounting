@@ -28,7 +28,8 @@ import {
 // Schedule B by the day wages were paid. It keeps ONE filing per
 // quarter, refreshed until a person files it; a filed one is refused by key.
 // MNE-001-981, part 1: the Form 940 of a calendar year (`--form 940 --year`),
-// lines 3 to 17 (form-940-generator.ts), one filing per year the same way.
+// lines 3 to 17 (form-940-generator.ts), one filing per year the same way;
+// part 2 adds Part 1 (1a, 1b, 2) and Schedule A after line 17.
 // Nothing is sent to the IRS. A write a person answers for: not the agent's.
 // ============================================================
 
@@ -110,13 +111,20 @@ export function form941Rows(f: Form941Data): Row[] {
   ];
 }
 
-/** The Form 940 as it is printed: line and amount; the boxes of line 4 as X; Part 5 blank at 500.00 or less. */
+/**
+ * The Form 940 as it is printed: line and amount; boxes as X; Part 5 blank at
+ * 500.00 or less; then Schedule A: a box per state (step 1) and, for each credit
+ * reduction state, its wages, rate and reduction (step 2).
+ */
 export function form940Rows(f: Form940Data): Row[] {
   const m = (n: number | null | undefined): string => (n === null || n === undefined ? '' : n.toFixed(2));
   const x = (b: boolean): string => (b ? 'X' : '');
   const row = (line: string, amount: string): Row => ({ line, amount });
   const q = f.quarterly_liabilities;
   return [
+    row('1a', f.line_1a_state ?? ''),
+    row('1b', x(f.line_1b_multi_state)),
+    row('2', x(f.line_2_credit_reduction)),
     row('3', m(f.line_3_total_payments)),
     row('4', m(f.line_4_exempt_payments)),
     row('4a', x(f.line_4_boxes.a_fringe_benefits)),
@@ -140,6 +148,12 @@ export function form940Rows(f: Form940Data): Row[] {
     row('16c', m(q?.q3)),
     row('16d', m(q?.q4)),
     row('17', m(f.line_17_total_liability)),
+    ...f.schedule_a.states.map((state) => row(`A ${state}`, 'X')),
+    ...f.schedule_a.credit_reduction.flatMap((r) => [
+      row(`A ${r.state} wages`, m(r.futa_taxable_wages)),
+      row(`A ${r.state} rate`, r.rate),
+      row(`A ${r.state} reduction`, m(r.credit_reduction)),
+    ]),
   ];
 }
 
