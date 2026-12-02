@@ -12,7 +12,7 @@ import { taxRegistry } from '../tax-engine/tax-registry.js';
 import '../tax-engine/register-all.js';
 import { getEmployeeYtd, getEmployeeSutaYtd } from '../tax-engine/ytd-service.js';
 import { calculateGarnishments, garnishmentLaw, type GarnishmentLaw } from '../usa/garnishments/garnishment-engine.js';
-import { socialSecurityWageBase } from '../usa/federal/fica-calculator.js';
+import { ficaRates, socialSecurityWageBase, type UsFicaRates } from '../usa/federal/fica-calculator.js';
 import { futaFigures, type UsFutaFigures } from '../usa/federal/futa-calculator.js';
 import {
   leerRegistroDelSubsidio,
@@ -122,6 +122,8 @@ export interface RunReadings {
   futa?: UsFutaFigures;
   /** The federal minimum wage and the CCPA limits on the run's pay date, once a worker has an order (MNE-001-327). */
   garnishmentLaw?: Promise<GarnishmentLaw>;
+  /** The six FICA rates on the run's pay date (MNE-001-514). */
+  fica?: UsFicaRates;
 }
 
 export interface CalculatedPaycheck {
@@ -551,36 +553,39 @@ export async function calculatePaycheck(
     employeeTaxes = employeeTaxes.plus(fit.tax_amount);
     apuntar(fit, 'EE', { taxable_wages: taxableFit });
 
-    // FICA SS, capped at the wage base of the pay date: one read per run (MNE-001-275).
+    // FICA SS, capped at the wage base of the pay date; the wage base (MNE-001-275)
+    // and the six FICA rates (MNE-001-514) are read once per run.
     run.ssWageBase ??= await socialSecurityWageBase(toCalendarDate(period.pay_date));
+    run.fica ??= await ficaRates(toCalendarDate(period.pay_date));
+    const fica = run.fica;
     const ssCalc = taxRegistry.getRequired('US-FEDERAL', 'fica_ss');
-    const ss = await ssCalc.calculate({ ...baseTaxInput, taxable_wages: taxableFica, ytd_wages: ytd.ss_taxable_wages, ss_wage_base: run.ssWageBase });
+    const ss = await ssCalc.calculate({ ...baseTaxInput, taxable_wages: taxableFica, ytd_wages: ytd.ss_taxable_wages, ss_wage_base: run.ssWageBase, fica });
     breakdown.fica_ss = ss.tax_amount;
     employeeTaxes = employeeTaxes.plus(ss.tax_amount);
     apuntar(ss, 'EE');
 
     const ssErCalc = taxRegistry.getRequired('US-FEDERAL', 'fica_ss_employer');
-    const ssEr = await ssErCalc.calculate({ ...baseTaxInput, taxable_wages: taxableFica, ytd_wages: ytd.ss_taxable_wages, ss_wage_base: run.ssWageBase });
+    const ssEr = await ssErCalc.calculate({ ...baseTaxInput, taxable_wages: taxableFica, ytd_wages: ytd.ss_taxable_wages, ss_wage_base: run.ssWageBase, fica });
     breakdown.fica_ss_employer = ssEr.tax_amount;
     employerTaxes = employerTaxes.plus(ssEr.tax_amount);
     apuntar(ssEr, 'ER', { tax_type: 'fica_ss' });
 
     // Medicare
     const medCalc = taxRegistry.getRequired('US-FEDERAL', 'fica_medicare');
-    const med = await medCalc.calculate({ ...baseTaxInput, taxable_wages: taxableFica });
+    const med = await medCalc.calculate({ ...baseTaxInput, taxable_wages: taxableFica, fica });
     breakdown.fica_medicare = med.tax_amount;
     employeeTaxes = employeeTaxes.plus(med.tax_amount);
     apuntar(med, 'EE');
 
     const medErCalc = taxRegistry.getRequired('US-FEDERAL', 'fica_medicare_employer');
-    const medEr = await medErCalc.calculate({ ...baseTaxInput, taxable_wages: taxableFica });
+    const medEr = await medErCalc.calculate({ ...baseTaxInput, taxable_wages: taxableFica, fica });
     breakdown.fica_medicare_employer = medEr.tax_amount;
     employerTaxes = employerTaxes.plus(medEr.tax_amount);
     apuntar(medEr, 'ER', { tax_type: 'fica_medicare' });
 
     // Additional Medicare
     const addlCalc = taxRegistry.getRequired('US-FEDERAL', 'additional_medicare');
-    const addl = await addlCalc.calculate({ ...baseTaxInput, taxable_wages: taxableFica, ytd_wages: ytd.medicare_taxable_wages });
+    const addl = await addlCalc.calculate({ ...baseTaxInput, taxable_wages: taxableFica, ytd_wages: ytd.medicare_taxable_wages, fica });
     breakdown.additional_medicare = addl.tax_amount;
     employeeTaxes = employeeTaxes.plus(addl.tax_amount);
     apuntar(addl, 'EE');

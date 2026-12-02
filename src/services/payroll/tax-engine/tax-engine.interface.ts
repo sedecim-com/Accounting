@@ -2,6 +2,7 @@ import type { EmploymentSubsidyRounding } from '../mx/employment-subsidy.js';
 import type { OldAgeBandEdge, OldAgeMinimumWageArea } from '../mx/old-age-band.js';
 import type { EmployerRiskPremiums } from '../mx/risk-premium.js';
 import type { UsFutaFigures } from '../usa/federal/futa-calculator.js';
+import type { UsFicaRates } from '../usa/federal/fica-calculator.js';
 
 // ============================================================
 // TAX ENGINE INTERFACES
@@ -69,6 +70,9 @@ export interface TaxInput {
   // US-specific: the FUTA wage base and net rate in force on the pay date,
   // read once per run by the caller (MNE-001-327); the calculator reads them without.
   futa?: UsFutaFigures;
+  // US-specific: the six FICA rates in force on the pay date, read once per run
+  // by the caller (MNE-001-514); a calculator reads them without.
+  fica?: UsFicaRates;
 
   // Employer experience rate overrides (SUTA etc.)
   experience_rate?: number;
