@@ -8408,7 +8408,8 @@ export const EN = {
   'help.filing.prepare.option.quarter': 'quarter the Form 941 covers, as YYYY-QN (for example 2026-Q3)',
   'help.filing.prepare.footer':
     'Lines 1 to 15 of Form 941 come from what the approved and paid pay runs of the quarter withheld, with the rates of the law in force on the quarter\'s last day. Line 13 adds the deposits recorded for the quarter.\n' +
-    'Asking again refreshes the same filing. A 941 already filed is never rewritten: correcting it is a Form 941-X, which is not prepared here. Line 16 and Schedule B are not prepared yet.\n' +
+    'Line 16 checks box 1 when line 12, or line 12 of the prior quarter\'s 941 recorded here as filed, is under $2,500 and no next-day deposit was due in the quarter; otherwise box 2, a monthly depositor, with rows 16 for each month (YYYY-MM) and the quarter, or box 3, a semiweekly depositor, with Schedule B: rows B for each day wages were paid and the quarter. The depositor is the panel\'s us_federal_deposit_schedule, semiweekly after a next-day deposit. The total is line 12.\n' +
+    'Asking again refreshes the same filing. A 941 already filed is never rewritten: correcting it is a Form 941-X, which is not prepared here.\n' +
     'Lines 3 to 8 of Form 940 count the payments of the approved and paid pay runs of the calendar year, what of them is exempt from FUTA, and only the first $7,000 of each worker\'s wages; lines 12 to 17 follow, and line 13 adds the FUTA deposits recorded for the year. Lines 9 to 11 and Schedule A are not prepared yet. A 940 already filed is never rewritten.\n' +
     'Nothing is sent to the IRS.\n' +
     '\nExamples:\n' +
@@ -8426,8 +8427,6 @@ export const EN = {
     'The Form 941 of {period} is already {status} (filing {id}) and is not rewritten. Correcting a filed return is a Form 941-X, which this system does not prepare.',
   'payroll.finding.form_941_employer_share_rounding':
     'The runs booked {booked} of employer social security and Medicare tax; the form figures {form} on the quarter\'s wages (line 5e less the employee share). The {difference} comes from rounding each paycheck: depositing what the runs booked leaves it on line 14 or 15.',
-  'payroll.finding.form_941_line_16_not_prepared':
-    'Line 16 of the Form 941 of {period} (the deposit schedule and the tax liability by month) and Schedule B are NOT prepared yet: fill them in from the pay dates before filing.',
   // ==== end of MNE-001-980 ====
   // ==== MNE-001-981 · filing prepare: the Form 940 lines 3 to 8 (issue #1084) ====
   'help.filing.prepare.option.year': 'calendar year the Form 940 covers, as YYYY (for example 2026)',
@@ -8443,6 +8442,10 @@ export const EN = {
   'payroll.finding.form_940_lines_9_to_11_not_prepared':
     'Lines 9 and 10 (wages excluded from state unemployment tax, or state tax paid late), line 11 with Schedule A (the credit reduction of a state) and Part 1 (the states) of the Form 940 of {year} are NOT prepared yet: fill them in before filing. In a year with a credit reduction state, line 11 raises the tax.',
   // ==== end of MNE-001-981 ====
+  // ==== MNE-001-980 part 2 · Form 941 line 16 and Schedule B (issue #1084) ====
+  'payroll.finding.form_941_prior_quarter_not_filed':
+    'Line 16 of the Form 941 of {period} does not weigh the prior quarter: no 941 of {prior} is recorded here as filed. If line 12 of that return was under {threshold} and no next-day deposit was due this quarter, the instructions put this quarter in box 1, with no record of the liability unless line 12 is $100,000 or more.',
+  // ==== end of MNE-001-980 part 2 ====
   // ==== MNE-001-457 · annual figure record (issue #622) ====
   'help.annual.description': 'The year of the entity for tax: the figures read off its filed annual return, and its income tax proposed at close',
   'help.annual.figure.description': 'Figures of a filed annual return that the provisional payments need',

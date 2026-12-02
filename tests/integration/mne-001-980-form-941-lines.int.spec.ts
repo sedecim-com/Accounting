@@ -9,7 +9,7 @@ import { encrypt } from '../../src/utils/encryption.js';
 import { AppError } from '../../src/utils/errors.js';
 
 // ============================================================
-// MNE-001-980 (#1084), part 1 · FORM 941 LINES 1 TO 15 FROM WHAT THE RUNS WITHHELD
+// MNE-001-980 (#1084), parts 1 and 2 · FORM 941 LINES 1 TO 16 FROM WHAT THE RUNS WITHHELD
 //
 // Form 941 and its Instructions (Rev. March 2026, https://www.irs.gov/instructions/i941,
 // read 2026-12-02): line 1 counts «the employees on your payroll for the pay
@@ -169,12 +169,40 @@ describe('the fourth quarter of 2024, line by line', () => {
     expect(first.line_14_balance_due).toBe(cents(fit + 4519.48));
   });
 
-  it('names the 0.02 the runs booked over the form’s employer share, and line 16 as not prepared', () => {
+  it('names the 0.02 the runs booked over the form’s employer share, and the third quarter’s 941 as not filed', () => {
     const codes = first.findings.map((h) => h.codigo);
     expect(codes).toContain('form_941_employer_share_rounding');
-    expect(codes).toContain('form_941_line_16_not_prepared');
+    expect(codes).not.toContain('form_941_line_16_not_prepared');
     const rounding = first.findings.find((h) => h.codigo === 'form_941_employer_share_rounding');
     expect(rounding?.mensaje).toMatchObject({ params: { booked: '2223.75', form: '2223.73', difference: '0.02' } });
+    const prior = first.findings.find((h) => h.codigo === 'form_941_prior_quarter_not_filed');
+    expect(prior?.mensaje).toMatchObject({ key: 'payroll.finding.form_941_prior_quarter_not_filed', params: { prior: '2024-Q3' } });
+  });
+
+  // MNE-001-980 part 2. No panel answer: semiweekly, box 3. Schedule B by the
+  // day wages were paid, FIT as the rows carry it plus, by hand, what was
+  // withheld and the employer share by cumulative rounding (A's and B's FICA):
+  //   Oct 4  688.51 + 688.50 = 1,377.01   Oct 18 688.51 + 688.52 = 1,377.03
+  //   Nov 1  229.71 + 229.71 =   459.42   Nov 15 192.51 + 192.50 =   385.01
+  //   Nov 29 192.51 + 192.50 =   385.01   Dec 13 116.00 + 116.00 =   232.00
+  //   Dec 27 188.00 + 116.00 =   304.00   → 4,519.48, and with FIT, line 12.
+  it('line 16, box 3: Schedule B day by day, adding up to line 12', async () => {
+    const fitByDay = await query<{ day: string; fit: string }>(
+      `SELECT pp.pay_date::text AS day, SUM(t.tax_amount)::text AS fit
+         FROM paycheck_taxes t JOIN paychecks p ON p.id = t.paycheck_id
+         JOIN pay_runs pr ON pr.id = p.pay_run_id AND pr.status = 'approved'
+         JOIN pay_periods pp ON pp.id = pr.pay_period_id
+        WHERE p.tenant_id = $1 AND t.tax_type = 'fit' AND t.employee_employer = 'EE'
+          AND pp.pay_date BETWEEN '2024-10-01' AND '2024-12-31'
+        GROUP BY pp.pay_date`,
+      [f.tenantId]
+    );
+    const fitOn = (d: string): number => Number(fitByDay.rows.find((r) => r.day === d)?.fit ?? 0);
+    const fica = [1377.01, 1377.03, 459.42, 385.01, 385.01, 232.0, 304.0];
+    expect(first.line_16.box).toBe(3);
+    expect(first.line_16.months).toBeNull();
+    expect(first.line_16.schedule_b).toEqual(FRIDAYS.map((d, i) => ({ day: d, liability: cents(fitOn(d) + fica[i]) })));
+    expect(first.line_16.total).toBe(first.line_12_total_taxes_after_adjustments);
   });
 
   it('leaves one filing, ready', async () => {

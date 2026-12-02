@@ -7431,7 +7431,8 @@ export const ES: Record<keyof typeof EN, string> = {
   'help.filing.prepare.option.quarter': 'trimestre que cubre la forma 941, en la forma YYYY-QN (por ejemplo 2026-Q3)',
   'help.filing.prepare.footer':
     'Los renglones 1 a 15 de la forma 941 salen de lo que retuvieron las corridas aprobadas y pagadas del trimestre, con las tasas de la ley vigentes el último día del trimestre. El renglón 13 suma los depósitos registrados del trimestre.\n' +
-    'Pedirla otra vez actualiza la misma declaración. Una 941 ya presentada nunca se reescribe: corregirla es una forma 941-X, que aquí no se prepara. El renglón 16 y el Schedule B todavía no se preparan.\n' +
+    'El renglón 16 marca la casilla 1 cuando el renglón 12, o el renglón 12 de la 941 del trimestre anterior registrada aquí como presentada, es menor de 2,500 dólares y no hubo depósito de día siguiente en el trimestre; si no, la casilla 2, depositante mensual, con renglones 16 por mes (YYYY-MM) y del trimestre, o la casilla 3, depositante bisemanal, con el Schedule B: renglones B por cada día en que se pagaron salarios y del trimestre. El calendario es el de la clave del panel us_federal_deposit_schedule, bisemanal después de un depósito de día siguiente. El total es el renglón 12.\n' +
+    'Pedirla otra vez actualiza la misma declaración. Una 941 ya presentada nunca se reescribe: corregirla es una forma 941-X, que aquí no se prepara.\n' +
     'Los renglones 3 a 8 de la forma 940 cuentan los pagos de las corridas aprobadas y pagadas del año calendario, lo exento de FUTA y sólo los primeros 7,000 dólares de salario de cada trabajador; los renglones 12 a 17 los siguen, y el 13 suma los depósitos de FUTA registrados del año. Los renglones 9 a 11 y el Schedule A todavía no se preparan. Una 940 ya presentada nunca se reescribe.\n' +
     'No se envía nada al IRS.\n' +
     '\nEjemplos:\n' +
@@ -7449,8 +7450,6 @@ export const ES: Record<keyof typeof EN, string> = {
     'La forma 941 de {period} ya está en estado {status} (declaración {id}) y no se reescribe. Corregir una declaración presentada es una forma 941-X, que este sistema no prepara.',
   'payroll.finding.form_941_employer_share_rounding':
     'Las corridas apuntaron {booked} de seguro social y Medicare patronal; la forma calcula {form} sobre los salarios del trimestre (renglón 5e menos la parte del trabajador). La diferencia de {difference} viene de redondear cada recibo: depositar lo que apuntaron las corridas la deja en el renglón 14 o 15.',
-  'payroll.finding.form_941_line_16_not_prepared':
-    'El renglón 16 de la forma 941 de {period} (el calendario de depósito y el pasivo por mes) y el Schedule B todavía NO se preparan: llénalos con las fechas de pago antes de presentar.',
   // ==== end of MNE-001-980 ====
   // ==== MNE-001-981 · filing prepare: the Form 940 lines 3 to 8 (issue #1084) ====
   'help.filing.prepare.option.year': 'año calendario que cubre la forma 940, en la forma YYYY (por ejemplo 2026)',
@@ -7466,6 +7465,10 @@ export const ES: Record<keyof typeof EN, string> = {
   'payroll.finding.form_940_lines_9_to_11_not_prepared':
     'Los renglones 9 y 10 (salarios excluidos del impuesto estatal de desempleo, o impuesto estatal pagado tarde), el renglón 11 con el Schedule A (la reducción de crédito de un estado) y la parte 1 (los estados) de la forma 940 de {year} todavía NO se preparan: llénalos antes de presentar. En un año con un estado en reducción de crédito, el renglón 11 sube el impuesto.',
   // ==== end of MNE-001-981 ====
+  // ==== MNE-001-980 part 2 · Form 941 line 16 and Schedule B (issue #1084) ====
+  'payroll.finding.form_941_prior_quarter_not_filed':
+    'El renglón 16 de la forma 941 de {period} no toma en cuenta el trimestre anterior: aquí no hay una 941 de {prior} registrada como presentada. Si el renglón 12 de esa declaración fue menor de {threshold} y no hubo depósito de día siguiente en este trimestre, las instrucciones ponen este trimestre en la casilla 1, sin registro del pasivo salvo que el renglón 12 sea de 100,000 dólares o más.',
+  // ==== end of MNE-001-980 part 2 ====
   // ==== MNE-001-457 · annual figure record (issue #622) ====
   'help.annual.description': 'El ejercicio fiscal de la entidad: las cifras que se toman de su declaración anual presentada, y su ISR propuesto al cierre',
   'help.annual.figure.description': 'Cifras de una declaración anual presentada que los pagos provisionales necesitan',
