@@ -4,6 +4,8 @@ import { query, withTransaction } from '../../../database/connection.js';
 import { encrypt } from '../../../utils/encryption.js';
 import { NotFoundError, ValidationError } from '../../../utils/errors.js';
 import { registrarAuditoria } from '../../audit/audit-log.js';
+import { todayFor } from '../../policy/today.js';
+import { parseW4, type FormW4 } from '../usa/federal/w4.js';
 import {
   condicionDeAlcance,
   entityScope,
@@ -87,12 +89,14 @@ export async function createEmployee(
   if (input.country_code === 'US' && !input.ssn) {
     throw new ValidationError('SSN is required for US employees');
   }
+  // The W-4 as the form holds it, refused by key otherwise, before anything is written (MNE-001-976).
+  const w4 = parseW4(input.w4_data);
   return opts.client
-    ? insertEmployee(opts.client, input)
-    : withTransaction((client) => insertEmployee(client, input));
+    ? insertEmployee(opts.client, input, w4)
+    : withTransaction((client) => insertEmployee(client, input, w4));
 }
 
-async function insertEmployee(client: pg.PoolClient, input: EmployeeInput): Promise<string> {
+async function insertEmployee(client: pg.PoolClient, input: EmployeeInput, w4: FormW4): Promise<string> {
   if (input.pay_schedule_id) {
     await requireByIdInScope('pay_schedules', input.pay_schedule_id, entityScope(input.tenant_id, input.entity_id), {
       client,
@@ -113,7 +117,7 @@ async function insertEmployee(client: pg.PoolClient, input: EmployeeInput): Prom
       infonavit_credit_number, infonavit_credit_type, infonavit_credit_value,
       ssn_encrypted, w4_data, work_state, residence_state, work_city,
       salary_type, annual_salary, hourly_rate, currency_code, pay_schedule_id,
-      bank_account_encrypted, bank_name, created_by, minimum_wage_zone, postal_code
+      bank_account_encrypted, bank_name, created_by, minimum_wage_zone, postal_code, is_exempt_fit
     ) VALUES (
       $1, $2, $3, $4,
       $5, $6, $7, $8, $9,
@@ -122,7 +126,7 @@ async function insertEmployee(client: pg.PoolClient, input: EmployeeInput): Prom
       $20, $21, $22,
       $23, $24::jsonb, $25, $26, $27,
       $28, $29, $30, $31, $32,
-      $33, $34, $35, $36, $37
+      $33, $34, $35, $36, $37, $38
     )`,
     [
       id, input.tenant_id, input.entity_id, input.employee_number,
@@ -131,11 +135,12 @@ async function insertEmployee(client: pg.PoolClient, input: EmployeeInput): Prom
       input.rfc || null, input.curp || null, input.nss || null, input.sbc || null,
       input.tipo_regimen_sat || null, input.tipo_contrato_sat || null, input.tipo_jornada_sat || null, input.riesgo_puesto || null,
       input.infonavit_credit_number || null, input.infonavit_credit_type || null, input.infonavit_credit_value || null,
-      ssnEncrypted, JSON.stringify(input.w4_data || {}), input.work_state || null, input.residence_state || null, input.work_city || null,
+      ssnEncrypted, JSON.stringify(w4), input.work_state || null, input.residence_state || null, input.work_city || null,
       input.salary_type || 'salary', input.annual_salary || null, input.hourly_rate || null,
       input.currency_code || (input.country_code === 'MX' ? 'MXN' : 'USD'), input.pay_schedule_id || null,
       bankEncrypted, input.bank_name || null, input.created_by, input.minimum_wage_zone ?? null,
       input.postal_code === undefined ? null : parseEmployeePostalCode(input.postal_code),
+      w4.exempt === true,
     ]
   );
 
@@ -241,6 +246,8 @@ export interface EmployeeFiscalPatch {
   work_state?: string;
   /** The integrated daily wage: the IMSS quotas' base and the CFDI's SalarioDiarioIntegrado (MNE-001-1029). */
   sbc?: string;
+  /** A US employee's new Form W-4, as furnished: `parseW4` reads it (MNE-001-976). */
+  w4_data?: unknown;
 }
 
 /** A plain amount for `employees.sbc`, NUMERIC(14,4): no sign, separator or symbol, up to four decimals. */
@@ -251,7 +258,7 @@ const SBC_AMOUNT = /^\d{1,10}(\.\d{1,4})?$/;
  * value; nothing is padded or guessed. A US employee's work state is two
  * letters (the US forms read it); a Mexican one, a key of `MX_STATE_KEYS`.
  */
-export function parseEmployeeFiscalPatch(patch: EmployeeFiscalPatch, country: string): EmployeeFiscalPatch {
+export function parseEmployeeFiscalPatch(patch: Omit<EmployeeFiscalPatch, 'w4_data'>, country: string): EmployeeFiscalPatch {
   const out: EmployeeFiscalPatch = {};
   const refuse = (field: string, value: string): never => {
     throw new ValidationError({ key: 'error.VALIDATION_ERROR.employee.fiscal_datum_invalid', params: { field, value } }, field);
@@ -278,20 +285,22 @@ export function parseEmployeeFiscalPatch(patch: EmployeeFiscalPatch, country: st
   return out;
 }
 
-/** The columns `setEmployeeFiscalData` reads before it writes, one per field of `EmployeeFiscalPatch`. */
-const FISCAL_COLUMNS = ['postal_code', 'rfc', 'curp', 'nss', 'riesgo_puesto', 'work_state', 'sbc'];
+/** The columns `setEmployeeFiscalData` reads before it writes: one per field of `EmployeeFiscalPatch`, and the W-4's exemption. */
+const FISCAL_COLUMNS = ['postal_code', 'rfc', 'curp', 'nss', 'riesgo_puesto', 'work_state', 'sbc', 'w4_data', 'is_exempt_fit'];
 
 /** An identifier keeps its last three characters in the audit trail and on the screen, as `employee show` does. */
 const MASKED: ReadonlySet<string> = new Set(['rfc', 'curp', 'nss']);
-const shown = (field: string, value: string | null): string | null =>
-  value === null || !MASKED.has(field) ? value : `••••${value.slice(-3)}`;
+const shown = (field: string, value: unknown): unknown =>
+  typeof value !== 'string' || !MASKED.has(field) ? value : `••••${value.slice(-3)}`;
 
 /**
  * The data of an employee's payroll CFDI (#92, MNE-001-278, MNE-001-928 and
  * MNE-001-1029): the postal code of the fiscal address, RFC, CURP, NSS, work
  * risk class, work state and the integrated daily wage (`sbc`, which the next
  * run also takes for the IMSS quotas), which the stamp refuses to write as
- * zeros or a placeholder. Read
+ * zeros or a placeholder; and a US employee's new Form W-4 (MNE-001-976), which
+ * replaces the one on file with `employees.is_exempt_fit` beside it, from its
+ * `effective_from` (default: the entity's today; Pub 15 §9). Read
  * and locked through the scope, so an employee of the sister company is a 404;
  * written by id inside the same scope, guarded by the row count, and audited
  * with the values it replaced. SECURITY: RFC, CURP and NSS are masked in the
@@ -302,9 +311,12 @@ export async function setEmployeeFiscalData(
   patch: EmployeeFiscalPatch,
   scope: Scope,
   audit: { userId: string; reason?: string }
-): Promise<{ id: string; employee_number: string; values: Record<string, string | null> }> {
+): Promise<{ id: string; employee_number: string; values: Record<string, unknown> }> {
+  const { w4_data: rawW4, ...fiscal } = patch;
+  // The W-4 is read before the database, as the other data are.
+  const w4 = rawW4 === undefined ? undefined : parseW4(rawW4);
   return withTransaction(async (client) => {
-    const before = await requireByIdInScope<Record<string, string | null> & { id: string; employee_number: string; entity_id: string; country_code: string }>(
+    const before = await requireByIdInScope<Record<string, unknown> & { id: string; employee_number: string; entity_id: string; country_code: string }>(
       'employees',
       ref,
       scope,
@@ -315,7 +327,13 @@ export async function setEmployeeFiscalData(
         forUpdate: true,
       }
     );
-    const changes = parseEmployeeFiscalPatch(patch, before.country_code) as Record<string, string>;
+    const changes: Record<string, unknown> = { ...parseEmployeeFiscalPatch(fiscal, before.country_code) };
+    if (w4 !== undefined) {
+      // A new W-4 replaces the one on file; paychecks already calculated keep their figures.
+      w4.effective_from ??= await todayFor({ tenantId: scope.tenantId, entityId: before.entity_id }, { client });
+      changes.w4_data = w4;
+      changes.is_exempt_fit = w4.exempt === true;
+    }
     // The column names come from the parsed patch's own keys, never from the caller.
     const columns = Object.keys(changes);
     if (columns.length === 0) throw new ValidationError({ key: 'payroll.employee.edit.nothing_to_set' });
@@ -325,7 +343,7 @@ export async function setEmployeeFiscalData(
       [...columns.map((c) => changes[c]), before.id, scope.tenantId, before.entity_id]
     );
     if (updated.rowCount !== 1) throw new NotFoundError('Employee', ref);
-    const masked = (values: Record<string, string | null>): Record<string, string | null> =>
+    const masked = (values: Record<string, unknown>): Record<string, unknown> =>
       Object.fromEntries(columns.map((c) => [c, shown(c, values[c] ?? null)]));
     await registrarAuditoria(client, {
       tenantId: scope.tenantId,
