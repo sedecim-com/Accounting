@@ -5992,7 +5992,7 @@
         "x-exige-marcha-seca": false,
         "x-exige-compuerta-en-vivo": false,
         "x-exige-llave-de-idempotencia": false,
-        "x-escribe": "tax_form_filings",
+        "x-escribe": "nothing: refused by key (EFW2_LAYOUT_NOT_VERIFIED) until the record layout follows SSA Pub 42-007",
         "x-permisos-requeridos": [
           "payroll:approve"
         ],

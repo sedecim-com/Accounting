@@ -859,6 +859,10 @@ export const EN = {
   'error.FIT_W4_PRE_2020_FIELD':
     'A Form W-4 of 2019 or earlier has no {field}: Steps 2, 3, 4(a) and 4(b) exist from the 2020 form on. Remove the field, or record the 2020-or-later form the employee furnished, with its form_year.',
   // ---- end of MNE-001-976 ----
+  // ---- MNE-001-983 (#1084): the EFW2 file is refused until it follows SSA Pub 42-007, part 1 ----
+  'error.EFW2_LAYOUT_NOT_VERIFIED':
+    'The EFW2 file is not produced: its record layout has not been verified against SSA Publication 42-007 (Specifications for Filing Forms W-2 Electronically), and the simplified file this system used to write does not follow it, so the SSA could reject it. Nothing was read or written, and no SSN was read. Until the layout is verified, file the W-2s with the SSA by your own means.',
+  // ---- end of MNE-001-983 ----
 
   // ---- MNE-001-925 (#1076): the INFONAVIT credit discount comes from the law, parts 1 and 2 ----
   'error.INFONAVIT_CREDIT_IN_TIMES_NOT_COMPUTED':

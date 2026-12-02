@@ -35,7 +35,7 @@ import { calculateFiniquito } from '../../../services/payroll/mx/finiquito-calcu
 import { generateW2 } from '../../../services/payroll/usa/forms/w2-generator.js';
 import { generateForm941 } from '../../../services/payroll/usa/forms/form-941-generator.js';
 import { generateForm940 } from '../../../services/payroll/usa/forms/form-940-generator.js';
-import { generateW3, generateEfw2File } from '../../../services/payroll/usa/forms/w3-generator.js';
+import { generateW3, efw2LayoutNotVerified } from '../../../services/payroll/usa/forms/w3-generator.js';
 import {
   createBenefitPlan,
   electBenefit,
@@ -428,11 +428,10 @@ router.post('/w3', declararRiesgoRuta({ riesgo: 'escritura', escribe: 'tax_form_
   res.json({ data: result, meta: meta(req) });
 }));
 
-router.post('/efw2', declararRiesgoRuta({ riesgo: 'escritura', escribe: 'tax_form_filings' }), requirePermission('payroll:approve'), requireEntityAccess, asyncHandler(async (req: Request, res: Response) => {
-  const { entity_id, tax_year, submitter } = req.body;
-  if (!tax_year || !submitter) throw new ValidationError('tax_year, submitter required');
-  const result = await generateEfw2File(req.tenantId!, entity_id || req.entityId!, tax_year, submitter);
-  res.json({ data: result, meta: meta(req) });
+// MNE-001-983 part 1 (#1084): refused by key until the layout follows SSA Pub
+// 42-007, before the body is read and before any query: no SSN is read.
+router.post('/efw2', declararRiesgoRuta({ riesgo: 'escritura', escribe: 'nothing: refused by key (EFW2_LAYOUT_NOT_VERIFIED) until the record layout follows SSA Pub 42-007' }), requirePermission('payroll:approve'), requireEntityAccess, asyncHandler(async () => {
+  throw efw2LayoutNotVerified();
 }));
 
 // ---------- Benefits ----------
@@ -537,9 +536,9 @@ router.get('/irs-efile/status/:submission_id', requirePermission('payroll:read')
 // ---------- SSA BSO (W-2 EFW2 bundle) — WITHDRAWN ----------
 router.post('/ssa-bso/submit', declararRiesgoRuta({ riesgo: 'externo', escribe: 'nada: hoy 501. El acto que nombra es subir a la SSA.' }), requirePermission('payroll:approve'), requireEntityAccess, asyncHandler(async () => {
   throw new NotImplementedError(
-    'mnemosine does not upload to the SSA. Produce the EFW2 file with POST /v1/payroll/efw2, run it ' +
-      'through AccuWage, upload it yourself at the SSA Business Services Online portal, and record the ' +
-      'WFID it returns on the filing. Nothing was uploaded by this call.'
+    'mnemosine does not upload to the SSA, and POST /v1/payroll/efw2 does not produce the file until ' +
+      'its layout follows SSA Pub 42-007. File the W-2s yourself through the SSA Business Services ' +
+      'Online portal and record the WFID it returns on the filing. Nothing was uploaded by this call.'
   );
 }));
 
