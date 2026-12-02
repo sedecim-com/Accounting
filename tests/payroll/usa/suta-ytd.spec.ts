@@ -26,6 +26,14 @@ describe('getEmployeeSutaYtd — per-state SUTA wage tracking', () => {
     expect(sql).not.toContain('tax_year');
   });
 
+  it('counts the SUTA wages the paychecks took, the FICA base, not the FUTA one (MNE-001-1118)', async () => {
+    mockQuery.mockResolvedValueOnce({ rows: [{ wages: '3300' }] });
+    await getEmployeeSutaYtd('emp1', 'run1', 'TX');
+    const sql = String(mockQuery.mock.calls[0][0]);
+    expect(sql).toContain('SUM(p.taxable_wages_fica)');
+    expect(sql).not.toContain('taxable_wages_futa');
+  });
+
   it('returns 0 when no paychecks match', async () => {
     mockQuery.mockResolvedValueOnce({ rows: [{ wages: '0' }] });
     expect(await getEmployeeSutaYtd('emp1', 'run1', 'TX')).toBe(0);

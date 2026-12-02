@@ -196,6 +196,35 @@ function sum(arr: number[]): number {
   return arr.reduce((a, b) => new Decimal(a).plus(b).toNumber(), 0);
 }
 
+/** Pre-tax deductions IRS Pub 15 §15 taxes for social security, Medicare and FUTA: «Elective … (401(k))» Taxable, Taxable. */
+const DEFERRALS_TAXED_FOR_FICA_AND_FUTA = new Set(['401k', 'roth_401k']);
+
+/**
+ * The FICA and the FUTA wages of a US paycheck, each on its own base (MNE-001-1118).
+ *
+ * IRS Pub 15 (2026) §15, https://www.irs.gov/publications/p15, read 2026-12-02:
+ * accident and health insurance premiums are Exempt under social security and
+ * Medicare and under FUTA, cafeteria plan benefits are treated «the same as if
+ * the benefit was provided outside the plan», and elective 401(k) deferrals are
+ * Taxable under both. So every pre-tax deduction the payroll records comes off
+ * both bases except those deferrals; each earning counts where its own
+ * is_taxable_fica or is_taxable_futa says.
+ */
+export function ficaAndFutaWages(
+  earnings: readonly EarningLine[],
+  deductions: readonly DeductionLine[]
+): { fica: number; futa: number } {
+  const offBoth = sum(
+    deductions
+      .filter((d) => d.is_pre_tax && !d.is_employer_contribution && !DEFERRALS_TAXED_FOR_FICA_AND_FUTA.has(d.deduction_type))
+      .map((d) => d.amount)
+  );
+  return {
+    fica: sum(earnings.filter((e) => e.is_taxable_fica !== false).map((e) => e.amount)) - offBoth,
+    futa: sum(earnings.filter((e) => e.is_taxable_futa !== false).map((e) => e.amount)) - offBoth,
+  };
+}
+
 /**
  * What a paycheck still owes of one contribution of its period, once the
  * period's other paychecks are counted (MNE-001-658, #601).
@@ -485,11 +514,10 @@ export async function calculatePaycheck(
     Decimal.max(0, taxableFit),
     sum(input.earnings.filter((e, i) => supplementalLines[i] && e.is_taxable_fit !== false).map((e) => e.amount))
   );
-  const taxableFica = sum(
-    input.earnings.filter((e) => e.is_taxable_fica !== false).map((e) => e.amount)
-  ) - sum(deductions.filter((d) => d.is_pre_tax && !d.is_employer_contribution && d.deduction_type !== '401k' && d.deduction_type !== 'roth_401k').map((d) => d.amount));
-  // 401k is pre-tax for FIT but NOT for FICA
-  const taxableFuta = taxableFica;
+  // 401k is pre-tax for FIT but NOT for FICA or FUTA; each earning by its own mark (MNE-001-1118).
+  const { fica: taxableFica, futa: taxableFuta } = ficaAndFutaWages(input.earnings, deductions);
+  // The SUTA keeps the base it always took, the FICA one: no state's text opened from here (MNE-001-1118).
+  const taxableSuta = taxableFica;
   const taxableState = taxableFit;
   // Each earning's ISR parts (#297): the aguinaldo is exempt up to 30 UMA a
   // year (LISR art. 93 fr. XIV), overtime by half up to 5 UMA a week (fr. I),
@@ -687,7 +715,7 @@ export async function calculatePaycheck(
       if (sutaCalc) {
         // Per-state SUTA YTD (each state has its own wage base)
         const sutaYtd = await getEmployeeSutaYtd(input.employee_id, input.pay_run_id, emp.work_state);
-        const suta = await sutaCalc.calculate({ ...baseTaxInput, taxable_wages: taxableFuta, ytd_wages: sutaYtd });
+        const suta = await sutaCalc.calculate({ ...baseTaxInput, taxable_wages: taxableSuta, ytd_wages: sutaYtd });
         breakdown.suta = suta.tax_amount;
         employerTaxes = employerTaxes.plus(suta.tax_amount);
         apuntar(suta, 'ER');

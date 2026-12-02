@@ -28,9 +28,9 @@ import { saveOneFiling } from './one-filing.js';
 // What the payroll records, and so what the form carries: line 3 is the gross
 // of the approved or paid US paychecks paid in the year plus the employer
 // contributions written on them; line 4 is what of it the runs did not count
-// as FUTA wages (paychecks.taxable_wages_futa: earnings outside the FICA base
-// and pre-tax deductions other than the 401(k) deferral) plus those employer
-// contributions. The wage base and the rate after the maximum credit are
+// as FUTA wages (paychecks.taxable_wages_futa: earnings marked outside the FUTA
+// base and pre-tax deductions other than the 401(k) deferral, MNE-001-1118) plus
+// those employer contributions. The wage base and the rate after the maximum credit are
 // legal_parameters' on 31 December (MNE-001-327), refused by key without a row.
 // NOT recorded, so not reported: a predecessor employer's wages, payments made
 // outside payroll, agricultural, household and family exemptions.
@@ -260,7 +260,7 @@ export async function generateForm940(
      UNION ALL
      SELECT 'box_e', NULL, NULL, NULL, NULL, NULL, NULL
       WHERE EXISTS (SELECT 1 FROM paycheck_earnings pe JOIN pc ON pc.id = pe.paycheck_id
-                     WHERE pe.is_taxable_fica = false AND pe.amount <> 0)
+                     WHERE pe.is_taxable_futa = false AND pe.amount <> 0)
      UNION ALL
      SELECT 'deposits', NULL, NULL, NULL, NULL, COALESCE(SUM(amount), 0)::text, NULL
        FROM employer_tax_liabilities

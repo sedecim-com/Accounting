@@ -62,7 +62,7 @@ vi.mock('../../../src/services/payroll/mx/employment-subsidy.js', async (origina
   })),
 }));
 
-import { calculatePaycheck } from '../../../src/services/payroll/common/paycheck-service.js';
+import { calculatePaycheck, ficaAndFutaWages } from '../../../src/services/payroll/common/paycheck-service.js';
 import { query, withTransaction } from '../../../src/database/connection.js';
 import { getPolicy } from '../../../src/services/policy/policy-service.js';
 
@@ -922,5 +922,37 @@ describe('the work-risk premium of the registration is read once per run (MNE-00
       { registration: 'A1234567890', windows: [expect.objectContaining({ premiumPercent: '1.50000', from: '2025-03-01' })] },
       { registration: 'A1234567890', windows: [expect.objectContaining({ premiumPercent: '1.50000', from: '2025-03-01' })] },
     ]);
+  });
+});
+
+// MNE-001-1118: IRS Pub 15 (2026) §15, https://www.irs.gov/publications/p15, read 2026-12-02 —
+// accident and health insurance premiums Exempt under social security and Medicare and under FUTA;
+// elective 401(k) deferrals Taxable under both. Each earning counts where its own mark says.
+describe('a US paycheck counts its FICA and its FUTA wages apart (MNE-001-1118)', () => {
+  it('ACCEPTANCE: 2,000.00 with 500.00 exempt from FUTA only → FICA 2,000.00, FUTA 1,500.00', () => {
+    expect(ficaAndFutaWages([
+      { earning_type: 'salary', amount: 1500 },
+      { earning_type: 'other', amount: 500, is_taxable_futa: false },
+    ], [])).toEqual({ fica: 2000, futa: 1500 });
+  });
+
+  it('an earning exempt from FICA only stays on the FUTA base', () => {
+    expect(ficaAndFutaWages([
+      { earning_type: 'salary', amount: 1500 },
+      { earning_type: 'other', amount: 500, is_taxable_fica: false },
+    ], [])).toEqual({ fica: 1500, futa: 2000 });
+  });
+
+  it('health insurance before tax leaves both bases; the 401(k) deferral and employer money leave neither', () => {
+    expect(ficaAndFutaWages(
+      [{ earning_type: 'salary', amount: 3000 }, { earning_type: 'other', amount: 500, is_taxable_futa: false }],
+      [
+        { deduction_type: 'health_insurance', is_pre_tax: true, amount: 200 },
+        { deduction_type: '401k', is_pre_tax: true, amount: 300 },
+        { deduction_type: 'roth_401k', is_pre_tax: true, amount: 50 },
+        { deduction_type: '401k', is_pre_tax: true, is_employer_contribution: true, amount: 150 },
+        { deduction_type: 'union_dues', is_pre_tax: false, amount: 40 },
+      ]
+    )).toEqual({ fica: 3300, futa: 2800 });
   });
 });
