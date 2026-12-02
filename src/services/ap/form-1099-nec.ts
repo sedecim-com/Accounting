@@ -57,8 +57,9 @@ import { normalizeTaxId } from './vendor-service.js';
 //     is exposure, not a record of what was actually withheld.
 //   - There is no payee type: a corporate payee (generally exempt) is not told
 //     apart from an individual.
-//   - No caller yet: wiring a command or route (risk 'escritura', table
-//     `tax_form_filings`) is the next slice.
+//   - Its caller is `vendor 1099 generate` through form-1099-nec-filings.ts
+//     (MNE-001-991 part 2), which refuses an entity that is not of the US;
+//     there is no REST route yet.
 //
 // CONTRACT: the `data` JSON stored in `tax_form_filings` (form_type
 // '1099_nec') is what the later IRS e-file generator reads: keys `tax_year`,

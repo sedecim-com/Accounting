@@ -8618,6 +8618,99 @@ export const ES: Record<keyof typeof EN, string> = {
   'error.VALIDATION_ERROR.vendor.w9_entity_not_us':
     'El formulario W-9 lo recaba un pagador de Estados Unidos, y esta entidad se rige por la ley de {jurisdiction}. No se escribió nada.',
   // ==== end of MNE-001-991 ====
+  // ==== MNE-001-991 part 2 · vendor w9 record, vendor 1099 generate|list|mark-filed (issue #124) ====
+  'help.vendor.w9.description': 'El formulario W-9 que un beneficiario de EE. UU. entrega a quien le paga',
+  'help.vendor.w9.record.description':
+    'Registra el W-9 de un proveedor de una entidad de EE. UU.: el TIN según su tipo, la fecha de recepción, la clasificación de la línea 3a y el código de exención de la línea 4; un SSN o ITIN se guarda cifrado',
+  'help.vendor.w9.record.argument.vendor': 'número, nombre o id del proveedor',
+  'help.vendor.w9.record.option.tin_type': '{types}, como lo escribió el beneficiario en la Parte I (obligatorio)',
+  'help.vendor.w9.record.option.received_on': 'el día en que se recibió el W-9, AAAA-MM-DD, no posterior a hoy (obligatorio)',
+  'help.vendor.w9.record.option.classification': 'clasificación fiscal federal de la línea 3a: {classes} (obligatorio)',
+  'help.vendor.w9.record.option.exempt_payee_code': 'código de beneficiario exento de la línea 4, del 1 al 13; omítelo si el beneficiario no anotó ninguno',
+  'help.vendor.w9.record.option.reason': 'por qué se registra; queda en la bitácora de auditoría (opcional)',
+  'help.vendor.w9.record.option.json': 'salida en JSON',
+  'help.vendor.w9.record.footer':
+    'No hay opción para el TIN: se lee de una tubería o, en una terminal, de una pregunta que no muestra lo que se teclea. Nunca se imprime; sólo se ven sus últimos cuatro dígitos.\n' +
+    'Un W-9 nuevo reemplaza al anterior; el renglón de auditoría guarda ambos por sus últimos cuatro dígitos. Se rechaza el proveedor de una entidad que no se rige por la ley de EE. UU.\n' +
+    '\nEjemplos:\n' +
+    '  Una contratista independiente que dio su SSN, tecleado en la pregunta oculta:\n' +
+    '    mnemosine vendor w9 record "Contractor D" --tin-type ssn --received-on 2026-11-02 --classification individual_sole_proprietor\n' +
+    '  Desde un script, el TIN por tubería desde una variable, nunca en la línea de comandos:\n' +
+    '    printf \'%s\' "$TIN" | mnemosine vendor w9 record VND-0004 --tin-type ein --received-on 2026-01-10 --classification llc_p --json',
+  'help.vendor.form_1099.description': 'La forma 1099-NEC de un pagador de EE. UU.: genera el año, lo lista y lo marca presentado',
+  'help.vendor.form_1099.generate.description':
+    'Calcula la casilla 1a de cada proveedor 1099 pagado en o por encima del umbral vigente y guarda una forma por proveedor; una forma ya presentada nunca se reescribe',
+  'help.vendor.form_1099.generate.option.year': 'el año calendario pagado, AAAA, no posterior al actual (obligatorio)',
+  'help.vendor.form_1099.generate.footer':
+    'La casilla 1a suma los pagos completados en USD del año por fecha de pago; los pagos con tarjeta quedan fuera (forma 1099-K). Una forma queda lista cuando el proveedor tiene un TIN válido, y en borrador cuando no tiene ninguno (con la exposición de retención de respaldo) o tiene uno que no es un TIN de EE. UU.\n' +
+    'Generar de nuevo actualiza borradores y formas listas, retira las de proveedores que ya no califican y muestra la forma presentada cuyo total cambió. No se envía nada al IRS.\n' +
+    '\nEjemplos:\n' +
+    '  Las formas de 2026:\n' +
+    '    mnemosine vendor 1099 generate --year 2026 --entity "Synthetic Works Inc"\n' +
+    '  Lo mismo, con lo bloqueado, lo retirado y lo que quedó fuera, en JSON:\n' +
+    '    mnemosine vendor 1099 generate --year 2026 --json',
+  'help.vendor.form_1099.list.description': 'Lista las formas 1099-NEC de un año: la casilla 1a, el TIN enmascarado, el estado y cuándo se presentó cada una',
+  'help.vendor.form_1099.list.option.year': 'el año calendario, AAAA (obligatorio)',
+  'help.vendor.form_1099.list.footer':
+    'Cada TIN muestra sólo sus últimos cuatro dígitos. Un borrador no tiene TIN válido; registra el W-9 y genera de nuevo.\n' +
+    '\nEjemplos:\n' +
+    '  Las formas de 2026:\n' +
+    '    mnemosine vendor 1099 list --year 2026\n' +
+    '  Las diez primeras, en JSON:\n' +
+    '    mnemosine vendor 1099 list --year 2026 --limit 10 --json',
+  'help.vendor.form_1099.mark_filed.description':
+    'Registra que una persona presentó ante el IRS la 1099-NEC lista de un proveedor, o de todos los que estén listos: la fecha y el número de acuse; no se transmite nada',
+  'help.vendor.form_1099.mark_filed.argument.vendor': 'número, nombre o id del proveedor; omítelo con --all-ready',
+  'help.vendor.form_1099.mark_filed.option.all_ready': 'todas las formas listas del año; los borradores se quedan como están',
+  'help.vendor.form_1099.mark_filed.option.year': 'el año calendario de las formas, AAAA (obligatorio)',
+  'help.vendor.form_1099.mark_filed.option.filed_on': 'el día en que se presentó, AAAA-MM-DD: después de que termina el año y no posterior a hoy (obligatorio)',
+  'help.vendor.form_1099.mark_filed.option.receipt_id': 'el número de acuse (receipt id) que dio IRIS o FIRE; omítelo para una forma en papel',
+  'help.vendor.form_1099.mark_filed.option.reason': 'una nota para la bitácora de auditoría (opcional)',
+  'help.vendor.form_1099.mark_filed.option.json': 'salida en JSON',
+  'help.vendor.form_1099.mark_filed.footer':
+    'Sólo se marca una forma lista: un borrador no tiene TIN válido. Una forma presentada no se vuelve a generar; si después un pago cambia su total, generate muestra la diferencia para preparar una forma corregida.\n' +
+    '\nEjemplos:\n' +
+    '  Un proveedor, presentado por IRIS:\n' +
+    '    mnemosine vendor 1099 mark-filed "Contractor D" --year 2026 --filed-on 2027-01-20 --receipt-id 1099-SYN-0001\n' +
+    '  Todas las formas listas del año, presentadas en papel:\n' +
+    '    mnemosine vendor 1099 mark-filed --all-ready --year 2026 --filed-on 2027-01-28 --reason "Enviadas por correo al IRS"',
+  'ap.vendor.form_1099.year_not_a_year': '--year recibe un año de cuatro dígitos; "{value}" no lo es.',
+  'ap.vendor.w9.record.tin_terminal':
+    'El TIN se lee de una tubería o de una pregunta que no muestra lo tecleado, y esta terminal no tiene pregunta. Pásalo por tubería: printf \'%s\' "$TIN" | mnemosine vendor w9 record …',
+  'ap.vendor.w9.record.tin_prompt': 'TIN (no se muestra al teclear):',
+  'ap.vendor.w9.record.tin_cancelled': 'No se capturó ningún TIN. No se escribió nada.',
+  'ap.vendor.w9.record.exempt_code_not_a_number': '--exempt-payee-code recibe un número entero del 1 al 13; "{value}" no lo es.',
+  'ap.vendor.w9.record.done': '{vendor}: W-9 del {date} registrado, {type} {tin}, clasificación {classification}.',
+  'ap.vendor.form_1099.generate.summary':
+    '1099-NEC {year}, umbral USD {threshold}: {ready, plural, one {# forma lista} other {# formas listas}} y {draft, plural, one {# borrador} other {# borradores}} por revisar.',
+  'ap.vendor.form_1099.generate.locked_changed':
+    '{count, plural, one {# forma ya presentada difiere} other {# formas ya presentadas difieren}} de lo pagado: corresponde una forma corregida (--json muestra ambos totales).',
+  'ap.vendor.form_1099.generate.withdrawn':
+    '{count, plural, one {Se retiró # forma: su proveedor ya no llega} other {Se retiraron # formas: sus proveedores ya no llegan}} al umbral.',
+  'ap.vendor.form_1099.generate.excluded':
+    '{count, plural, one {# pago en otra moneda quedó} other {# pagos en otras monedas quedaron}} fuera de la casilla 1a (--json los lista).',
+  'ap.vendor.form_1099.mark_filed.one_or_all': 'Nombra un proveedor o usa --all-ready, no ambos ni ninguno.',
+  'ap.vendor.form_1099.mark_filed.done':
+    '{count, plural, one {# forma 1099-NEC} other {# formas 1099-NEC}} de {year} marcadas como presentadas el {date}.',
+  'ap.vendor.form_1099.mark_filed.left_draft':
+    '{count, plural, one {# borrador de {year} se quedó} other {# borradores de {year} se quedaron}} como estaban: registra el W-9 y genera de nuevo.',
+  'error.VALIDATION_ERROR.vendor.form_1099_entity_not_us':
+    'La forma 1099-NEC es una declaración informativa de Estados Unidos, y esta entidad se rige por la ley de {jurisdiction}. No se escribió nada.',
+  'error.VALIDATION_ERROR.vendor.form_1099_year':
+    'El año fiscal debe ser un año entero no posterior al actual ({current}); "{value}" no lo es. No se escribió nada.',
+  'error.VALIDATION_ERROR.vendor.form_1099_filed_on':
+    'Una 1099-NEC de {year} se presenta después de que termina ese año y no después de hoy ({today}); "{value}" no es una fecha así. No se escribió nada.',
+  'error.VALIDATION_ERROR.vendor.form_1099_receipt_id':
+    'El número de acuse admite a lo más 100 caracteres; éste tiene {length}. No se escribió nada.',
+  'error.RESOURCE_NOT_FOUND.vendor.form_1099_none':
+    'Este proveedor no tiene forma 1099-NEC de {year}: genera primero el año, o al proveedor no se le pagó el umbral.',
+  'error.VALIDATION_ERROR.vendor.form_1099_not_ready':
+    'La 1099-NEC de {year} de este proveedor es un borrador: no tiene TIN válido. Registra su W-9 y genera de nuevo. No se escribió nada.',
+  'error.VALIDATION_ERROR.vendor.form_1099_already_filed':
+    'La 1099-NEC de {year} de este proveedor ya está en estado {status}. No se escribió nada.',
+  'error.VALIDATION_ERROR.vendor.form_1099_nothing_ready':
+    'No hay ninguna forma 1099-NEC lista de {year}: genera el año y registra el W-9 de cada borrador. No se escribió nada.',
+  // ==== end of MNE-001-991 part 2 ====
   // ==== MNE-001-239 · help by key, payment, prepaid and tax-deposit (issue #314) ====
   'help.payment.description':
     'Pagos a proveedores: registra el dinero que ya salió del banco y liquida la factura que paga',
