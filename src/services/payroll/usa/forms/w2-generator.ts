@@ -39,6 +39,31 @@ export interface W2Data {
 }
 
 /**
+ * The SSN as the stored W-2 keeps it (MNE-001-282, #96): the truncated form the
+ * IRS allows on employee copies. General Instructions for Forms W-2 and W-3
+ * (2026), https://www.irs.gov/pub/irs-pdf/iw2w3.pdf, read on 2026-12-02: «To
+ * truncate where allowed, replace the first five digits of the nine-digit
+ * number with asterisks (*) or Xs (for example, an SSN xxx-xx-1234 would appear
+ * on the employee copies as ***-**-1234 or XXX-XX-1234).» Fewer than four
+ * digits keep nothing. Migration 365 applies the same rule to the rows written
+ * before.
+ */
+export function maskSsn(ssn: string): string {
+  const digits = ssn.replace(/\D/g, '');
+  return digits.length >= 4 ? `XXX-XX-${digits.slice(-4)}` : '';
+}
+
+/**
+ * A stored W-2 with the employee's full SSN, decrypted from
+ * `employees.ssn_encrypted` at the moment it is served. The same text forbids
+ * truncation on Copy A, so whatever files with the SSA reads the SSN here, not
+ * from `tax_form_filings.data`.
+ */
+export function withEmployeeSsn(stored: W2Data, ssnEncrypted: string | null): W2Data {
+  return { ...stored, employee: { ...stored.employee, ssn: ssnEncrypted ? decrypt(ssnEncrypted) : '' } };
+}
+
+/**
  * La W-2 de un empleado, si el alcance lo alcanza (T9b · #96).
  *
  * Esta función leía `FROM employees WHERE id = $1` sin acotar, devolvía
@@ -61,7 +86,7 @@ export async function generateW2(
   scope: Scope
 ): Promise<W2Data> {
   const e = await requireByIdInScope<{
-    ssn_encrypted: string;
+    ssn_encrypted: string | null;
     first_name: string;
     last_name: string;
     address_line1: string | null;
@@ -140,7 +165,7 @@ export async function generateW2(
       address: [ent?.address_line1, ent?.city, ent?.state_province, ent?.postal_code].filter(Boolean).join(', '),
     },
     employee: {
-      ssn: e.ssn_encrypted ? decrypt(e.ssn_encrypted) : '',
+      ssn: '',
       first_name: e.first_name,
       last_name: e.last_name,
       address: [e.address_line1, e.city, e.state_province, e.postal_code].filter(Boolean).join(', '),
@@ -161,6 +186,10 @@ export async function generateW2(
     box_20_locality: e.work_city || '',
   };
 
+  // The row keeps the truncated SSN; the caller gets the full one.
+  const served = withEmployeeSsn(w2, e.ssn_encrypted);
+  const stored: W2Data = { ...w2, employee: { ...w2.employee, ssn: maskSsn(served.employee.ssn) } };
+
   // La declaración se archiva en la entidad del ALCANCE, no en la de la fila:
   // tomarla de la fila es lo que dejaba una declaración fiscal en la sociedad
   // hermana. El empleado ya está comprobado dentro del alcance más arriba, así
@@ -169,8 +198,8 @@ export async function generateW2(
     `INSERT INTO tax_form_filings (tenant_id, entity_id, form_type, tax_year, status, data, employee_id)
      VALUES ($1, $2, 'w2', $3, 'ready', $4::jsonb, $5)
      ON CONFLICT DO NOTHING`,
-    [scope.tenantId, e.entity_id, taxYear, JSON.stringify(w2), employeeId]
+    [scope.tenantId, e.entity_id, taxYear, JSON.stringify(stored), employeeId]
   );
 
-  return w2;
+  return served;
 }
