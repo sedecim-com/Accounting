@@ -9808,6 +9808,46 @@ export const EN = {
   'help.tax_deposit.list.option.period': 'only liabilities whose period touches this month',
   'help.tax_deposit.list.option.until': 'only what falls due on or before this date (YYYY-MM-DD), and every row with no due date',
   'help.tax_deposit.list.option.all_entities': 'every entity of the tenant, not just the active one',
+  // ==== MNE-001-979 part 2 · tax-deposit record (issue #1084) ====
+  'help.tax_deposit.record.description':
+    'Record that a US employer tax row was deposited: mark it deposited with its trace and day, and post Dr its payroll payable, Cr the payroll bank',
+  'help.tax_deposit.record.argument.id': 'the liability row id, as `tax-deposit list` shows it',
+  'help.tax_deposit.record.option.reference': 'the EFT trace number or the state confirmation, at most 100 characters (required)',
+  'help.tax_deposit.record.option.date': 'the day the deposit was made, YYYY-MM-DD: not before the pay date and not after today (required)',
+  'help.tax_deposit.record.footer':
+    'The entry debits the payable the pay run credited (FIT and FICA for the 941 row, FUTA, SUTA, or state and local tax) and credits the cash_payroll bank, on the deposit day. Lines 13 of Form 941 and Form 940 count the row once it is deposited. A row already deposited is refused, and so is a Mexican one.\n' +
+    '\nExamples:\n' +
+    '  The 941 deposit of a payday, made through EFTPS on 5 August:\n' +
+    '    mnemosine tax-deposit record 5f1c8e3a-0000-4000-8000-000000000979 --reference 270805-SYN-0001 --date 2026-08-05\n' +
+    '  See the entry first, without writing anything:\n' +
+    '    mnemosine tax-deposit record 5f1c8e3a-0000-4000-8000-000000000979 --reference 270805-SYN-0001 --date 2026-08-05 --dry-run',
+  'payroll.tax_deposit.record.key_unneeded':
+    'a row is deposited once: recording it again is refused, so a retry cannot post twice',
+  'payroll.tax_deposit.record.id_invalid': '"{value}" is not the id of a liability row. Copy it from `mnemosine tax-deposit list`.',
+  'payroll.tax_deposit.record.reference_missing':
+    '--reference is the trace of the deposit (the EFT trace number or the state confirmation) and is required: a deposit with no trace cannot be matched to the bank or to the IRS notice.',
+  'payroll.tax_deposit.record.reference_too_long': '--reference holds at most {max} characters; this one has {length}.',
+  'payroll.tax_deposit.record.summary': '{taxType} {jurisdiction} of the payday {payDate}: {amount} deposited on {date}, trace {reference}.',
+  'payroll.tax_deposit.record.confirm': 'Record the deposit of {amount} of {taxType} {jurisdiction} on {date} and post its entry?',
+  'payroll.tax_deposit.record.aborted': 'Nothing recorded.',
+  'payroll.tax_deposit.record.aborted_no_terminal':
+    'Nothing recorded: no terminal to confirm on. Add -y to record without asking, or --dry-run to see the entry.',
+  'payroll.tax_deposit.record.dry_run': 'Dry run: nothing was written.',
+  'payroll.tax_deposit.record.recorded': 'Recorded: the row is deposited and entry {entry} is posted.',
+  'error.RESOURCE_NOT_FOUND.tax_deposit.liability':
+    'This entity has no liability row {id}. A row of another entity is not visible from here; list them with `mnemosine tax-deposit list --all`.',
+  'error.RESOURCE_ALREADY_EXISTS.tax_deposit.already_deposited':
+    'This row is already deposited (on {date}, trace {reference}). A deposit is recorded once; if that one was wrong, reverse its entry. Nothing was written.',
+  'error.VALIDATION_ERROR.tax_deposit.waived': 'The {taxType} {jurisdiction} row is waived: nothing is owed on it. Nothing was written.',
+  'error.VALIDATION_ERROR.tax_deposit.not_us':
+    'The {taxType} {jurisdiction} row is not a United States tax: this leaf records US deposits only. Nothing was written.',
+  'error.VALIDATION_ERROR.tax_deposit.before_pay_date':
+    'A deposit on {date} is before the payday {payDate} whose tax it pays. Nothing was written.',
+  'error.VALIDATION_ERROR.tax_deposit.in_future':
+    'A deposit on {date} is after today ({today}): record a deposit once it is made. Nothing was written.',
+  'error.PAYROLL_ACCOUNT_MAPPING_MISSING.tax_deposit':
+    'The payroll mapping of this entity has no account for {bucket}, which the {taxType} deposit needs. Map it as the pay run does (payroll_account_mapping). Nothing was written.',
+  // ==== end of MNE-001-979 part 2 ====
   // ==== MNE-001-240 · help by key, cfdi, e-accounting and sat (issue #314) ====
   //
   // Fiscal 1/2: the three families whole, roots included, English as shown
