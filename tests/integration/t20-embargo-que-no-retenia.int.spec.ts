@@ -41,6 +41,7 @@ const ENTRADA = {
   disposable_earnings: 2000,
   gross_wages: 2500,
   pay_frequency: 'biweekly' as const,
+  pay_date: '2026-07-31',
 };
 
 /**
