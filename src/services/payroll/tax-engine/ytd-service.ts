@@ -92,7 +92,7 @@ export async function getEmployeeYtd(employeeId: string, payRunId: string): Prom
     subsidio: string;
     cnt: string;
   }>(
-    `SELECT EXTRACT(YEAR FROM t.pay_date)::int AS year, s.*
+    `SELECT date_part('year', t.pay_date)::int AS year, s.*
        ${THIS_RUN.trim()}
       CROSS JOIN LATERAL (
      SELECT
