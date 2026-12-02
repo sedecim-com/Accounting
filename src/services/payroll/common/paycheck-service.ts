@@ -253,13 +253,14 @@ async function paycheckScope(input: Pick<PaycheckInput, 'tenant_id' | 'pay_run_i
     infonavit_credit_type: string | null;
     infonavit_credit_value: string | null;
     w4_data: Record<string, unknown>;
+    is_exempt_fit: boolean | null;
     work_state: string | null;
     residence_state: string | null;
     work_city: string | null;
   }>(
     `SELECT id, country_code, sbc, annual_salary, tipo_regimen_sat, riesgo_puesto,
             infonavit_credit_type, infonavit_credit_value,
-            w4_data, work_state, residence_state, work_city
+            w4_data, is_exempt_fit, work_state, residence_state, work_city
      FROM employees WHERE id = $1 AND tenant_id = $2 AND entity_id = $3`,
     [input.employee_id, input.tenant_id, run.entity_id]
   );
@@ -350,7 +351,8 @@ export async function checkUsTaxTables(input: PaycheckInput, run: RunReadings = 
     pay_frequency: period.frequency,
     tax_year: period.tax_year,
     pay_date: toCalendarDate(period.pay_date),
-    w4_data: emp.w4_data as TaxInput['w4_data'],
+    w4_data: emp.w4_data,
+    fit_exempt: emp.is_exempt_fit === true,
     state: emp.work_state || undefined,
     fit_w4: run.fitW4,
   };
@@ -526,7 +528,8 @@ export async function calculatePaycheck(
     pay_date: toCalendarDate(period.pay_date),
     period_start: toCalendarDate(period.period_start),
     period_end: toCalendarDate(period.period_end),
-    w4_data: emp.w4_data as TaxInput['w4_data'],
+    w4_data: emp.w4_data,
+    fit_exempt: emp.is_exempt_fit === true,
     sbc_daily: emp.sbc ? parseFloat(emp.sbc) : undefined,
     days_in_period: Math.floor(daysInPeriod),
     riesgo_puesto: emp.riesgo_puesto || undefined,
