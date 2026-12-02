@@ -13,7 +13,7 @@ Notes for the agent:
   config file (./mnemosine.config.json before ~/.mnemosine/config.json).
 - It is listed only on the root help below, but the long spelling
   `--tenant <uuid>` is taken before AND after any subcommand. The short
-  spelling is `-T` at the root and `-t` on the 280 of 443 subcommands
+  spelling is `-T` at the root and `-t` on the 281 of 444 subcommands
   that declare it; the rest answer `-t` with "unknown option", so prefer the
   long spelling and you never have to check.
 - A tenant that is not a UUID exits 2, whichever of the three sources
@@ -10261,12 +10261,16 @@ Usage: mnemosine tax-deposit|entero [options] [command]
 Employer tax liabilities: what is owed, to whom, and by when
 
 Options:
-  -h, --help             display help for command
+  -h, --help                       display help for command
 
 Commands:
-  list|listar [options]  Accrued employer liabilities with their due date and
-                         status, soonest due first
-  help [command]         display help for command
+  list|listar [options]            Accrued employer liabilities with their due
+                                   date and status, soonest due first
+  record|registrar [options] <id>  Record that a US employer tax row was
+                                   deposited: mark it deposited with its trace
+                                   and day, and post Dr its payroll payable, Cr
+                                   the payroll bank
+  help [command]                   display help for command
 ```
 
 ### `mnemosine tax-deposit list` (alias: listar)
@@ -10301,6 +10305,42 @@ Examples:
   mnemosine tax-deposit list --period 2026-07 --all
   # Anything falling due before the 17th, as JSON for a reminder job.
   mnemosine tax-deposit list --until 2026-08-17 --json
+```
+
+### `mnemosine tax-deposit record` (alias: registrar)
+
+```
+Usage: mnemosine tax-deposit record|registrar [options] <id>
+
+Record that a US employer tax row was deposited: mark it deposited with its
+trace and day, and post Dr its payroll payable, Cr the payroll bank
+
+Arguments:
+  id                                       the liability row id, as `tax-deposit list` shows it
+
+Options:
+  -e, --entity <idOrName>                  legal entity to operate on (defaults to the active one)
+  -t, --tenant <id>                        tenant (firm) whose data to scope to
+  -u, --user <email>                       acting user, for attribution and permissions
+  --format <table|json|ndjson|csv|tsv|md>  output format (default: "table")
+  --json                                   shorthand for --format json
+  -o, --output <path>                      write to a file instead of stdout
+  --fields [names]                         comma-separated columns; with no value, lists the available ones
+  -q, --quiet                              identifiers only, one per line, for piping
+  --reference <text>                       the EFT trace number or the state confirmation, at most 100 characters (required)
+  --date <date>                            the day the deposit was made, YYYY-MM-DD: not before the pay date and not after today (required)
+  -y, --yes                                skip the confirmation prompt
+  --dry-run                                compute and show the full effect; write nothing and call nothing external
+  --idempotency-key <key>                  not needed: this command already deduplicates on the state it writes; accepted and ignored
+  -h, --help                               display help for command
+
+The entry debits the payable the pay run credited (FIT and FICA for the 941 row, FUTA, SUTA, or state and local tax) and credits the cash_payroll bank, on the deposit day. Lines 13 of Form 941 and Form 940 count the row once it is deposited. A row already deposited is refused, and so is a Mexican one.
+
+Examples:
+  The 941 deposit of a payday, made through EFTPS on 5 August:
+    mnemosine tax-deposit record 5f1c8e3a-0000-4000-8000-000000000979 --reference 270805-SYN-0001 --date 2026-08-05
+  See the entry first, without writing anything:
+    mnemosine tax-deposit record 5f1c8e3a-0000-4000-8000-000000000979 --reference 270805-SYN-0001 --date 2026-08-05 --dry-run
 ```
 
 ## `mnemosine garnishment` (alias: embargo)

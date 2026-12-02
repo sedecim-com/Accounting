@@ -687,6 +687,14 @@ export const ES: Record<keyof typeof EN, string> = {
     'Falta el bloque de tasas «{block}» de MX para {taxYear}: sin él la cuota saldría en cero con los días cotizados correctos, que es un recibo creíble y falso.',
   'error.TAX_RATES_MISSING.rates':
     'Faltan tasas en «{block}» de MX para {taxYear}: {missing}. Una tasa ausente no es una tasa de cero.',
+  // ---- MNE-001-976 (#91): the FIT follows Pub 15-T Worksheet 1A, part 1; see en.ts ----
+  'error.FIT_W4_FIELD_INVALID':
+    'El campo {field} del Form W-4 guarda {value}, y la hoja 1A de la Pub 15-T no lo puede leer: form_year es el año impreso en el formulario, un número entero; allowances, un entero desde 0, sólo existe en un formulario de 2019 o anterior; multiple_jobs_box, la casilla del paso 2(c), es true o false. Corrige el W-4 del trabajador; no se calculó nada.',
+  'error.FIT_W4_PRE_2020_FILING_STATUS':
+    'Un Form W-4 de 2019 o anterior dice Single o Married en la línea 3, y la Pub 15-T manda no usar con él la tabla de cabeza de familia; el trabajador tiene {status}. Registra el estado de la línea 3 (single o married_jointly), o el formulario de 2020 o posterior que entregó el trabajador, con su form_year.',
+  'error.FIT_W4_PRE_2020_FIELD':
+    'Un Form W-4 de 2019 o anterior no tiene {field}: los pasos 2, 3, 4(a) y 4(b) existen desde el formulario de 2020. Quita el campo, o registra el formulario de 2020 o posterior que entregó el trabajador, con su form_year.',
+  // ---- end of MNE-001-976 ----
   // ---- MNE-001-925 (#1076): the INFONAVIT credit discount comes from the law, parts 1 and 2; see en.ts ----
   'error.INFONAVIT_CREDIT_IN_TIMES_NOT_COMPUTED':
     'La persona trabajadora {employee} tiene un crédito INFONAVIT de {value} veces el salario mínimo, que todavía no se puede calcular: el Instituto lo convierte con la UMI, y su valor no está cargado de una fuente oficial. Antes salía como salario mínimo × factor × días, unas treinta veces la mensualidad. Registra el crédito como cuota fija en pesos con el monto mensual que el Instituto señala para él.',
@@ -8875,6 +8883,46 @@ export const ES: Record<keyof typeof EN, string> = {
   'help.tax_deposit.list.option.period': 'sólo los pasivos cuyo periodo toca este mes',
   'help.tax_deposit.list.option.until': 'sólo lo que vence en esta fecha o antes (AAAA-MM-DD), y todo renglón sin fecha límite',
   'help.tax_deposit.list.option.all_entities': 'todas las entidades del inquilino, no sólo la activa',
+  // ==== MNE-001-979 part 2 · tax-deposit record (issue #1084) ====
+  'help.tax_deposit.record.description':
+    'Registra que un renglón de impuesto patronal de EE. UU. se depositó: lo marca depositado con su referencia y su día, y contabiliza el cargo a su pasivo de nómina y el abono al banco de nómina',
+  'help.tax_deposit.record.argument.id': 'el id del renglón de pasivo, como lo muestra `tax-deposit list`',
+  'help.tax_deposit.record.option.reference': 'el número de rastreo de la transferencia o el folio del estado, hasta 100 caracteres (obligatoria)',
+  'help.tax_deposit.record.option.date': 'el día en que se hizo el depósito, AAAA-MM-DD: no antes del día de pago ni después de hoy (obligatoria)',
+  'help.tax_deposit.record.footer':
+    'La póliza carga el pasivo que abonó la corrida (FIT y FICA en el renglón de la 941, FUTA, SUTA, o impuesto estatal y local) y abona el banco de cash_payroll, el día del depósito. Las líneas 13 de la forma 941 y de la 940 cuentan el renglón en cuanto queda depositado. Se niega un renglón ya depositado, y también uno mexicano.\n' +
+    '\nEjemplos:\n' +
+    '  El depósito de la 941 de un día de pago, hecho por EFTPS el 5 de agosto:\n' +
+    '    mnemosine tax-deposit record 5f1c8e3a-0000-4000-8000-000000000979 --reference 270805-SYN-0001 --date 2026-08-05\n' +
+    '  Ver antes la póliza, sin escribir nada:\n' +
+    '    mnemosine tax-deposit record 5f1c8e3a-0000-4000-8000-000000000979 --reference 270805-SYN-0001 --date 2026-08-05 --dry-run',
+  'payroll.tax_deposit.record.key_unneeded':
+    'un renglón se deposita una sola vez: registrarlo de nuevo se niega, así que un reintento no puede contabilizar dos veces',
+  'payroll.tax_deposit.record.id_invalid': '"{value}" no es el id de un renglón de pasivo. Cópialo de `mnemosine tax-deposit list`.',
+  'payroll.tax_deposit.record.reference_missing':
+    '--reference es el rastro del depósito (el número de rastreo de la transferencia o el folio del estado) y es obligatoria: un depósito sin rastro no se puede amarrar al banco ni al aviso del IRS.',
+  'payroll.tax_deposit.record.reference_too_long': '--reference admite hasta {max} caracteres; ésta tiene {length}.',
+  'payroll.tax_deposit.record.summary': '{taxType} {jurisdiction} del día de pago {payDate}: {amount} depositado el {date}, referencia {reference}.',
+  'payroll.tax_deposit.record.confirm': '¿Registrar el depósito de {amount} de {taxType} {jurisdiction} el {date} y contabilizar su póliza?',
+  'payroll.tax_deposit.record.aborted': 'No se registró nada.',
+  'payroll.tax_deposit.record.aborted_no_terminal':
+    'No se registró nada: no hay terminal donde confirmar. Agrega -y para registrar sin preguntar, o --dry-run para ver la póliza.',
+  'payroll.tax_deposit.record.dry_run': 'Ensayo: no se escribió nada.',
+  'payroll.tax_deposit.record.recorded': 'Registrado: el renglón quedó depositado y la póliza {entry} está contabilizada.',
+  'error.RESOURCE_NOT_FOUND.tax_deposit.liability':
+    'Esta entidad no tiene el renglón de pasivo {id}. Un renglón de otra entidad no se ve desde aquí; lístalos con `mnemosine tax-deposit list --all`.',
+  'error.RESOURCE_ALREADY_EXISTS.tax_deposit.already_deposited':
+    'Este renglón ya está depositado (el {date}, referencia {reference}). Un depósito se registra una vez; si ése estaba mal, reversa su póliza. No se escribió nada.',
+  'error.VALIDATION_ERROR.tax_deposit.waived': 'El renglón {taxType} {jurisdiction} está dispensado: no se debe nada en él. No se escribió nada.',
+  'error.VALIDATION_ERROR.tax_deposit.not_us':
+    'El renglón {taxType} {jurisdiction} no es un impuesto de Estados Unidos: esta hoja registra sólo depósitos de EE. UU. No se escribió nada.',
+  'error.VALIDATION_ERROR.tax_deposit.before_pay_date':
+    'Un depósito del {date} es anterior al día de pago {payDate} cuyo impuesto paga. No se escribió nada.',
+  'error.VALIDATION_ERROR.tax_deposit.in_future':
+    'Un depósito del {date} es posterior a hoy ({today}): registra un depósito cuando ya se hizo. No se escribió nada.',
+  'error.PAYROLL_ACCOUNT_MAPPING_MISSING.tax_deposit':
+    'El mapeo de nómina de esta entidad no tiene cuenta para {bucket}, que el depósito de {taxType} necesita. Mapéala como lo hace la corrida (payroll_account_mapping). No se escribió nada.',
+  // ==== end of MNE-001-979 part 2 ====
   // ==== MNE-001-240 · help by key, cfdi, e-accounting and sat (issue #314) ====
   'help.cfdi.description':
     'El espejo de CFDI: listar, inspeccionar, estatus en el SAT, el rastro del clasificador y contabilizar un CFDI emitido',

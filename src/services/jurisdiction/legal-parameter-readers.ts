@@ -89,6 +89,12 @@ export const LEGAL_PARAMETER_READERS: readonly LegalParameterReaderKey[] = Objec
     'medicare.additional_withholding_threshold',
   ]),
   ...US('src/services/payroll/usa/federal/futa-calculator.ts', ['futa.wage_base', 'futa.rate', 'futa.max_credit_rate']),
+  // Pub 15-T Worksheet 1A: the line 1g amounts and the line 1k amount per allowance (migration 362).
+  ...US('src/services/payroll/usa/federal/fit-calculator.ts', [
+    'fit.w4_line_1g.married_jointly',
+    'fit.w4_line_1g.other',
+    'fit.w4_line_1k.allowance',
+  ]),
   ...US('src/services/ap/form-1099-nec.ts', ['form_1099_nec.threshold', 'backup_withholding.rate']),
   // IRS Publication 15 §11 and §14: the next-day and FUTA deposit thresholds, read when a US run is approved (MNE-001-979).
   ...US('src/services/payroll/usa/us-deposit-schedule.ts', ['federal_deposit.next_day_threshold', 'futa.deposit_threshold']),

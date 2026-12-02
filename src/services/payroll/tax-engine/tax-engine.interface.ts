@@ -3,6 +3,7 @@ import type { OldAgeBandEdge, OldAgeMinimumWageArea } from '../mx/old-age-band.j
 import type { EmployerRiskPremiums } from '../mx/risk-premium.js';
 import type { UsFutaFigures } from '../usa/federal/futa-calculator.js';
 import type { UsFicaRates } from '../usa/federal/fica-calculator.js';
+import type { UsFitWorksheetFigures } from '../usa/federal/fit-calculator.js';
 
 // ============================================================
 // TAX ENGINE INTERFACES
@@ -34,6 +35,8 @@ export interface TaxInput {
   filing_status?: FilingStatus;
   w4_data?: {
     filing_status: FilingStatus;
+    form_year?: number;                 // The year printed on the form; absent = 2020 or later (MNE-001-976)
+    allowances?: number;                // Line 5 of a form of 2019 or earlier (Worksheet 1A, line 1j)
     multiple_jobs_box?: boolean;        // Box 2c
     dependents_amount?: number;         // Box 3 annual amount
     other_income?: number;              // Box 4a annual
@@ -73,6 +76,9 @@ export interface TaxInput {
   // US-specific: the six FICA rates in force on the pay date, read once per run
   // by the caller (MNE-001-514); a calculator reads them without.
   fica?: UsFicaRates;
+  // US-specific: the Worksheet 1A amounts of lines 1g and 1k in force on the pay
+  // date, read once per run by the caller (MNE-001-976); the FIT reads them without.
+  fit_w4?: UsFitWorksheetFigures;
 
   // Employer experience rate overrides (SUTA etc.)
   experience_rate?: number;

@@ -18,15 +18,18 @@ import { encrypt } from '../../src/utils/encryption.js';
 // `apartarCatalogos` gives the table back.
 //
 // Hand figures, Pub 15-T Worksheet 1A for a Form W-4 from 2019 or earlier with
-// no allowances (line 1l = line 1c; a 2020-or-later form also subtracts line 1g,
-// which is MNE-001-976's), monthly (line 1b = 12), STANDARD schedules:
+// no allowances (line 1l = line 1c; the employees declare `form_year: 2019`, since
+// MNE-001-976 a 2020-or-later form also subtracts line 1g), monthly (line 1b = 12),
+// STANDARD schedules:
 //   2026 single, 5,000.00: 1c 60,000; row 57,900-113,200: 5,800.00 + 22 % ×
 //     2,100 = 6,262.00; ÷ 12 = 521.833 → 521.83 (009's table: 52,350-103,350,
 //     5,304 + 22 % × 7,650 = 6,987.00 ÷ 12 = 582.25).
 //   2026 married filing jointly, 10,000.00: 1c 120,000; row 44,100-120,100:
 //     2,480.00 + 12 % × 75,900 = 11,588.00; ÷ 12 = 965.666 → 965.67.
-//   2026 head of household, 6,000.00: 1c 72,000; row 33,250-83,000: 1,770.00 +
-//     12 % × 38,750 = 6,420.00; ÷ 12 = 535.00.
+//   2026 head of household, 6,000.00, on a 2020-or-later form (Pub 15-T: «Don't use
+//     the Head of Household table if the Form W-4 is from 2019 or earlier»): 1c 72,000
+//     less line 1g 8,600 = 63,400; row 33,250-83,000: 1,770.00 + 12 % × 30,150 =
+//     5,388.00; ÷ 12 = 449.00 (535.00 before MNE-001-976, without line 1g).
 //   2025 single, 5,000.00 paid 2025-07-31: row 54,875-109,750: 5,578.50 + 22 % ×
 //     5,125 = 6,706.00; ÷ 12 = 558.833 → 558.83 (no 2025 table before: refused).
 // FICA on 5,000.00 (Pub 15, section 9): SS 6.2 % = 310.00, Medicare 1.45 % = 72.50,
@@ -38,15 +41,15 @@ apartarCatalogos('legal_parameters');
 let f: Fixture;
 let scheduleId: string;
 
-async function usEmployee(number: string, filingStatus: string): Promise<string> {
+async function usEmployee(number: string, filingStatus: string, formYear = 2019): Promise<string> {
   const id = uuidv4();
   await query(
     `INSERT INTO employees (id, tenant_id, entity_id, employee_number, first_name, last_name,
        hire_date, status, country_code, ssn_encrypted, pay_schedule_id, salary_type,
        currency_code, w4_data, work_state)
      VALUES ($1, $2, $3, $4, 'Worker', $4, '2024-01-01', 'active', 'US', $5, $6,
-       'salary', 'USD', jsonb_build_object('filing_status', $7::text), NULL)`,
-    [id, f.tenantId, f.entityId, number, encrypt('000-00-0514'), scheduleId, filingStatus]
+       'salary', 'USD', jsonb_build_object('filing_status', $7::text, 'form_year', $8::int), NULL)`,
+    [id, f.tenantId, f.entityId, number, encrypt('000-00-0514'), scheduleId, filingStatus, formYear]
   );
   return id;
 }
@@ -162,16 +165,16 @@ describe('migration 359', () => {
 });
 
 describe('US paychecks with the migrated tables (hand figures above)', () => {
-  it('2026: single 521.83, married filing jointly 965.67, head of household 535.00; FICA 310.00 and 72.50', async () => {
+  it('2026: single 521.83, married filing jointly 965.67, head of household 449.00; FICA 310.00 and 72.50', async () => {
     const single = await usEmployee('US-514-S', 'single');
     const joint = await usEmployee('US-514-J', 'married_jointly');
-    const head = await usEmployee('US-514-H', 'head_of_household');
+    const head = await usEmployee('US-514-H', 'head_of_household', 2024);
     await runOf(await period('2026-07-31'), 2026, [[single, 5000], [joint, 10000], [head, 6000]]);
     expect(await paycheckOf(single)).toEqual({
       fit: '521.83', fica_ss: '310.00', fica_medicare: '72.50', fica_ss_employer: '310.00', fica_medicare_employer: '72.50',
     });
     expect((await paycheckOf(joint)).fit).toBe('965.67');
-    expect((await paycheckOf(head)).fit).toBe('535.00');
+    expect((await paycheckOf(head)).fit).toBe('449.00');
   });
 
   it('2025: a single 5,000.00 paycheck paid 2025-07-31 withholds 558.83 by the 2025 table', async () => {
