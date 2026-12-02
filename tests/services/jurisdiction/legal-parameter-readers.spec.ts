@@ -56,9 +56,9 @@ describe('LEGAL_PARAMETER_READERS', () => {
     expect(new Set(ids).size).toBe(ids.length);
     // Counted by hand from the readers: 2 floors, 6 depreciation rates, 5 art. 93 figures, the separation cap,
     // 4 of the subsidy, 8 old-age bands, 5 withholdings, 2 of LISR 27-III/28-XX, the corporate rate, the PTU,
-    // 13 US (the Social Security wage base, two of the 1099-NEC, three of FUTA, the federal minimum wage
-    // and six of CCPA Title III: the creditor share, the multiple, four support shares).
-    expect(ids.length).toBe(48);
+    // 19 US (the Social Security wage base, the six FICA rates of MNE-001-514, two of the 1099-NEC, three of FUTA,
+    // the federal minimum wage and six of CCPA Title III: the creditor share, the multiple, four support shares).
+    expect(ids.length).toBe(54);
   });
 
   it('every key is spelled in the file that reads it (whole, or as a quoted prefix and its last segment)', () => {

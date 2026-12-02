@@ -73,7 +73,15 @@ export const LEGAL_PARAMETER_READERS: readonly LegalParameterReaderKey[] = Objec
   ]),
   ...MX('src/services/fiscal/provisional-income-tax-inputs.ts', ['income_tax.corporate_rate']),
   ...MX('src/services/accruals/ptu.ts', ['ptu.rate']),
-  ...US('src/services/payroll/usa/federal/fica-calculator.ts', ['ss.wage_base']),
+  ...US('src/services/payroll/usa/federal/fica-calculator.ts', [
+    'ss.wage_base',
+    'ss.rate_employee',
+    'ss.rate_employer',
+    'medicare.rate_employee',
+    'medicare.rate_employer',
+    'medicare.additional_rate',
+    'medicare.additional_withholding_threshold',
+  ]),
   ...US('src/services/payroll/usa/federal/futa-calculator.ts', ['futa.wage_base', 'futa.rate', 'futa.max_credit_rate']),
   ...US('src/services/ap/form-1099-nec.ts', ['form_1099_nec.threshold', 'backup_withholding.rate']),
   // FLSA §6 and CCPA Title III (15 U.S.C. 1673), read by the garnishment cascade on the pay date.

@@ -8,8 +8,8 @@ import { join } from 'node:path';
 // FUTA reads futa.wage_base, futa.rate and futa.max_credit_rate from
 // legal_parameters on the pay date and refuses by key without a row in force;
 // the 7,000 and 0.6 % fallbacks of tax_parameters are gone. FIT takes the
-// brackets of the payment year and FICA its rates from the row in force on the
-// pay date.
+// brackets of the payment year; FICA reads its six rates from legal_parameters on
+// the pay date (MNE-001-514).
 //
 // Hand figures (Pub 15, section 14: 6.0 % on the first 7,000, credit up to 5.4 %):
 //   net rate 0.060 − 0.054 = 0.006
@@ -71,6 +71,15 @@ const LAW: Record<string, string> = {
   'futa.rate': '0.0600',
   'futa.max_credit_rate': '0.0540',
 };
+/** The six FICA figures of Pub 15 (2026), section 9 (MNE-001-514). */
+const FICA: Record<string, string> = {
+  'ss.rate_employee': '0.0620',
+  'ss.rate_employer': '0.0620',
+  'medicare.rate_employee': '0.0145',
+  'medicare.rate_employer': '0.0145',
+  'medicare.additional_rate': '0.0090',
+  'medicare.additional_withholding_threshold': '200000.0000',
+};
 const row = (key: string, value: string) => ({
   jurisdiction: 'US', key, value, unit: key === 'futa.wage_base' ? 'USD' : 'rate', effectiveFrom: '2026-01-01',
   sourceUrl: 'test://mne-001-327', sourceNote: null,
@@ -82,7 +91,7 @@ beforeEach(() => {
   mockLaw.mockReset();
   mockLaw.mockImplementation(async (_j: string, key: string) => {
     if (key === 'ss.wage_base') return row(key, '184500.0000');
-    return row(key, LAW[key]);
+    return row(key, LAW[key] ?? FICA[key]);
   });
   mockBrackets.mockClear();
   mockParams.mockClear();
@@ -170,12 +179,13 @@ describe('FIT and FICA read the law of the pay date', () => {
     expect(mockBrackets).toHaveBeenCalledWith('US-FEDERAL', 'fit', 2026, 'single', 'annual');
   });
 
-  it('FICA reads its rates from the row in force on the pay date', async () => {
+  it('FICA reads its rates from legal_parameters on the pay date, not from tax_parameters (MNE-001-514)', async () => {
     await new UsFicaMedicareCalculator().calculate({ ...baseInput, taxable_wages: 1000 });
-    expect(mockParams).toHaveBeenLastCalledWith('US-FEDERAL', 2026, '2026-07-15');
+    expect(mockLaw).toHaveBeenCalledWith('US', 'medicare.rate_employee', '2026-07-15');
     await new UsFicaSocialSecurityCalculator().calculate({
       taxable_wages: 1000, pay_frequency: 'biweekly', tax_year: 2025, pay_date: '2026-01-05', ss_wage_base: 184500,
     });
-    expect(mockParams).toHaveBeenLastCalledWith('US-FEDERAL', 2026, '2026-01-05');
+    expect(mockLaw).toHaveBeenCalledWith('US', 'ss.rate_employee', '2026-01-05');
+    expect(mockParams).not.toHaveBeenCalled();
   });
 });
