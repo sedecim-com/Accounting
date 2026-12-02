@@ -55,11 +55,14 @@ import {
 // Four columns get no flag on purpose, and the reason is not the same for all
 // four — the first draft of this comment said it was, and it was wrong.
 //
-//   · `max_withholding_pct`, `total_owed` and `payee_bank_account_encrypted`
-//     have NO reader anywhere in `src/` (measured: the only hits are
-//     008_payroll.sql's own column list). Publishing a cap that does not cap
-//     or a ceiling nothing consults is decorative surface — the exact shape of
-//     lie 075 closed on the columns next door.
+//   · `max_withholding_pct` and `payee_bank_account_encrypted` have NO reader
+//     anywhere in `src/` (measured: the only hits are 008_payroll.sql's own
+//     column list). Publishing a cap that does not cap or a ceiling nothing
+//     consults is decorative surface — the exact shape of lie 075 closed on
+//     the columns next door.
+//   · `total_owed` HAS a reader since MNE-001-984: the engine stops an order
+//     at it, less what `paycheck_deductions` already withheld. A flag to file
+//     it here is the next step, not this one; until then it is written by hand.
 //   · `end_date` is different, and this tranche is what made it different. It
 //     has no reader that DECIDES money: no query in `src/` filters, gates or
 //     computes on it, and the engine's WHERE looks only at `is_active`. What
