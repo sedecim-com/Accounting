@@ -464,7 +464,8 @@ export async function calculatePaycheck(
   let taxableImss = 0;
 
   // --- YTD ---
-  const ytd = await getEmployeeYtd(input.employee_id, period.tax_year, new Date(period.pay_date));
+  // Everything paid in the pay date's year before this run, the other run of that day included (MNE-001-978).
+  const ytd = await getEmployeeYtd(input.employee_id, input.pay_run_id);
 
   const breakdown: Record<string, number> = {};
 
@@ -606,9 +607,7 @@ export async function calculatePaycheck(
       const sutaCalc = taxRegistry.get(juris, 'suta');
       if (sutaCalc) {
         // Per-state SUTA YTD (each state has its own wage base)
-        const sutaYtd = await getEmployeeSutaYtd(
-          input.employee_id, period.tax_year, emp.work_state, new Date(period.pay_date)
-        );
+        const sutaYtd = await getEmployeeSutaYtd(input.employee_id, input.pay_run_id, emp.work_state);
         const suta = await sutaCalc.calculate({ ...baseTaxInput, taxable_wages: taxableFuta, ytd_wages: sutaYtd });
         breakdown.suta = suta.tax_amount;
         employerTaxes = employerTaxes.plus(suta.tax_amount);
