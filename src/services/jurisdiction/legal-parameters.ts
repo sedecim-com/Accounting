@@ -177,6 +177,11 @@ const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
  */
 const DECIMAL_RE = /^-?\d+(\.\d+)?$/;
 
+/** MNE-001-328 · Whether a stored value is a figure of the law, as this reader judges it: `doctor` and the import ask the same. */
+export function isLegalFigure(value: string): boolean {
+  return DECIMAL_RE.test(value);
+}
+
 /**
  * La proyección, con las fechas ya en 'YYYY-MM-DD'.
  *

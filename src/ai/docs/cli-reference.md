@@ -13,7 +13,7 @@ Notes for the agent:
   config file (./mnemosine.config.json before ~/.mnemosine/config.json).
 - It is listed only on the root help below, but the long spelling
   `--tenant <uuid>` is taken before AND after any subcommand. The short
-  spelling is `-T` at the root and `-t` on the 273 of 433 subcommands
+  spelling is `-T` at the root and `-t` on the 275 of 436 subcommands
   that declare it; the rest answer `-t` with "unknown option", so prefer the
   long spelling and you never have to check.
 - A tenant that is not a UUID exits 2, whichever of the three sources
@@ -107,6 +107,7 @@ Commands:
   filing|declaracion                     Tax returns of the entity: the working papers behind them, and the record of those filed
   annual|anual                           The year of the entity for tax: the figures read off its filed annual return, and its income tax proposed at close
   ptu                                    The workers' share in profits (PTU, LFT art. 117-131)
+  legal-parameter|parametro-legal        The figures of the law, each with the date it starts to rule and its official source
   isn                                    Mexican state payroll tax: capture the state rates with their grounds, and see what a pay run owes
   tax-deposit|entero                     Employer tax liabilities: what is owed, to whom, and by when
   garnishment|embargo                    Court-ordered wage withholding: file an order, see the cascade, stop it
@@ -9811,6 +9812,92 @@ The draft books the PTU less what the year already credited to the PTU provision
 Examples:
   See the PTU of 2026 without writing anything:
     mnemosine ptu close --year 2026 --accumulable-income 5000000 --authorized-deductions 3800000 --non-deductible-exempt-pay 94000 --source "annual computation 2026" --dry-run
+```
+
+## `mnemosine legal-parameter` (alias: parametro-legal)
+
+```
+Usage: mnemosine legal-parameter|parametro-legal [options] [command]
+
+The figures of the law, each with the date it starts to rule and its official
+source
+
+Options:
+  -h, --help                        display help for command
+
+Commands:
+  list|listar [options]             List the figures of the law with their
+                                    validity and their source
+  import|importar [options] <file>  Load figures of the law from a JSON file,
+                                    with the official source they come from
+  help [command]                    display help for command
+```
+
+### `mnemosine legal-parameter list` (alias: listar)
+
+```
+Usage: mnemosine legal-parameter list|listar [options]
+
+List the figures of the law with their validity and their source
+
+Options:
+  -e, --entity <idOrName>                  legal entity to operate on (defaults to the active one)
+  -t, --tenant <id>                        tenant (firm) whose data to scope to
+  -u, --user <email>                       acting user, for attribution and permissions
+  -n, --limit <n>                          maximum rows to return
+  --format <table|json|ndjson|csv|tsv|md>  output format (default: "table")
+  --json                                   shorthand for --format json
+  -o, --output <path>                      write to a file instead of stdout
+  --fields [names]                         comma-separated columns; with no value, lists the available ones
+  -q, --quiet                              identifiers only, one per line, for piping
+  --jurisdiction <MX|US>                   only this jurisdiction: MX or US
+  --key <key>                              only this key, or a family of keys (income_tax lists every income_tax.*)
+  --as-of <date>                           only the figure of each key in force on this day (YYYY-MM-DD)
+  -h, --help                               display help for command
+
+A figure rules from its effective_from until the day before the next row of its key; effective_until is empty while no later row replaces it.
+
+Examples:
+  The Mexican figures in force today:
+    mnemosine legal-parameter list --jurisdiction MX --as-of 2026-12-01
+  The whole history of the Social Security wage base, as JSON:
+    mnemosine legal-parameter list --jurisdiction US --key ss.wage_base --json
+```
+
+### `mnemosine legal-parameter import` (alias: importar)
+
+```
+Usage: mnemosine legal-parameter import|importar [options] <file>
+
+Load figures of the law from a JSON file, with the official source they come
+from
+
+Arguments:
+  file                                     JSON file: an array of rows with jurisdiction, key, effective_from, value, unit and an optional source_note
+
+Options:
+  -e, --entity <idOrName>                  legal entity to operate on (defaults to the active one)
+  -t, --tenant <id>                        tenant (firm) whose data to scope to
+  -u, --user <email>                       acting user, for attribution and permissions
+  --format <table|json|ndjson|csv|tsv|md>  output format (default: "table")
+  --json                                   shorthand for --format json
+  -o, --output <path>                      write to a file instead of stdout
+  --fields [names]                         comma-separated columns; with no value, lists the available ones
+  -q, --quiet                              identifiers only, one per line, for piping
+  --source <url>                           URL of the official text every row of the file comes from (DOF, SAT, IRS, SSA…); required
+  --dry-run                                compute and show the full effect; write nothing and call nothing external
+  -y, --yes                                skip the confirmation prompt
+  -h, --help                               display help for command
+
+Each row is a new validity: it rules from effective_from until a later row of its key replaces it. value is a string ("0.1600") or null for a repeal.
+A row that is already loaded is skipped. A row with another figure on a loaded date, or between two loaded rows of its key, is an overlap: the whole file is refused and nothing is written.
+Each row: jurisdiction (MX or US), key, effective_from (YYYY-MM-DD), value, unit (rate, MXN, USD, UMA, days…) and, optionally, source_note with the article and the decree.
+
+Examples:
+  Check a file without writing anything:
+    mnemosine legal-parameter import law-2027.json --source https://www.dof.gob.mx/nota_detalle.php?codigo=0000000 --dry-run
+  Load it:
+    mnemosine legal-parameter import law-2027.json --source https://www.dof.gob.mx/nota_detalle.php?codigo=0000000
 ```
 
 ## `mnemosine isn`

@@ -703,6 +703,24 @@ export const EN = {
     'The legal parameter {key} of {jurisdiction} has no figure in force on {date}, the date of the fact: {gap, select, never_loaded {no row of it was ever loaded} not_yet_in_force {the row loaded starts later} repealed {it is repealed with no replacement} other {its row does not hold a figure}}. No figure is assumed. Load the law with `{command}`; a row loaded by hand is corrected from its official source. Nothing was written.',
   // ---- end of MNE-001-326 ----
 
+  // ---- MNE-001-328 · legal-parameter import: a row of the file, its source, and an overlap with the law loaded (issue #123) ----
+  // `row` counts from 1. Keys, dates, units and field names are data, never translated.
+  'error.VALIDATION_ERROR.legal_parameter.file_not_list': 'The file is not a list: write a JSON array of rows, each with jurisdiction, key, effective_from, value and unit. Nothing was written.',
+  'error.VALIDATION_ERROR.legal_parameter.file_empty': 'The file has no rows: there is nothing to import. Nothing was written.',
+  'error.VALIDATION_ERROR.legal_parameter.row_not_object': 'Row {row} of the file is not an object with jurisdiction, key, effective_from, value and unit. Nothing was written.',
+  'error.VALIDATION_ERROR.legal_parameter.unknown_field': 'Row {row} of the file has the field "{field}", which a row of the law does not take: use jurisdiction, key, effective_from, value, unit and source_note (the source is --source, one for the whole file). Nothing was written.',
+  'error.VALIDATION_ERROR.legal_parameter.jurisdiction': 'Row {row}: the jurisdiction "{value}" is not MX or US. Nothing was written.',
+  'error.VALIDATION_ERROR.legal_parameter.key': 'Row {row}: the key "{value}" is not valid: use lower case words joined by dots, at most 80 characters (for example vat.withholding.freight_rate). Nothing was written.',
+  'error.VALIDATION_ERROR.legal_parameter.effective_from': 'Row {row}: effective_from "{value}" is not a real day: use YYYY-MM-DD, the day the law starts to rule. Nothing was written.',
+  'error.VALIDATION_ERROR.legal_parameter.value': 'Row {row}: the value {value} is not a figure: write it as a string of digits with an optional point (for example "0.1600"), or null for a repeal. Nothing was written.',
+  'error.VALIDATION_ERROR.legal_parameter.unit': 'Row {row}: the unit "{value}" is not valid: one word of at most 24 letters, digits or underscores (rate, MXN, USD, UMA, days). Nothing was written.',
+  'error.VALIDATION_ERROR.legal_parameter.source_note': 'Row {row}: source_note must be text: the article and the decree the figure comes from. Nothing was written.',
+  'error.VALIDATION_ERROR.legal_parameter.source': '--source "{value}" is not a URL: give the http(s) address of the official text the figures come from (DOF, SAT, IRS, SSA…). Nothing was written.',
+  /** `overlap` is the judge's (legal-parameter-book.ts); `loaded` is the value and unit already loaded on that date. */
+  'error.LEGAL_PARAMETER_OVERLAP':
+    'Row {row} overlaps the law: {jurisdiction} {key} from {date} {overlap, select, same_date {already has the figure {loaded} on that date, and the file gives another} inside {falls inside the validity that runs from {from} and was closed by the row of {until}} other {repeats the date of row {first} of the same file}}. A figure of the law is corrected from its source, not overwritten. Nothing was written.',
+  // ---- end of MNE-001-328 ----
+
   // ---- MNE-001-729 · I9 by folder, part 6: the messages of src/api/rest that reached the caller in Spanish prose (issue #151) ----
   // `error.<CODE>[.<case>]` for an error, codes unchanged; `api.<router>.<case>` for
   // a text a route writes into a response body. The Spanish twin is the text each
@@ -8442,6 +8460,42 @@ export const EN = {
   'error.VALIDATION_ERROR.income_tax_provision.rate_unavailable': 'The corporate income tax rate ({key}) is not in force on {date} ({gap}): it is never assumed. Nothing was written.',
   'error.VALIDATION_ERROR.income_tax_provision.other_figures_pending': 'The income tax of {year} already awaits review as draft {draft}, with other figures. Reject it in `mnemosine review` and run this again. Nothing was written.',
   // ==== end of MNE-001-300 ====
+  // ==== MNE-001-328 · legal-parameter list and import (issue #123) ====
+  'help.legal_parameter.description': 'The figures of the law, each with the date it starts to rule and its official source',
+  'help.legal_parameter.list.description': 'List the figures of the law with their validity and their source',
+  'help.legal_parameter.list.option.jurisdiction': 'only this jurisdiction: MX or US',
+  'help.legal_parameter.list.option.key': 'only this key, or a family of keys (income_tax lists every income_tax.*)',
+  'help.legal_parameter.list.option.as_of': 'only the figure of each key in force on this day (YYYY-MM-DD)',
+  'help.legal_parameter.list.footer':
+    'A figure rules from its effective_from until the day before the next row of its key; effective_until is empty while no later row replaces it.\n' +
+    '\nExamples:\n' +
+    '  The Mexican figures in force today:\n' +
+    '    mnemosine legal-parameter list --jurisdiction MX --as-of 2026-12-01\n' +
+    '  The whole history of the Social Security wage base, as JSON:\n' +
+    '    mnemosine legal-parameter list --jurisdiction US --key ss.wage_base --json',
+  'help.legal_parameter.import.description': 'Load figures of the law from a JSON file, with the official source they come from',
+  'help.legal_parameter.import.argument.file': 'JSON file: an array of rows with jurisdiction, key, effective_from, value, unit and an optional source_note',
+  'help.legal_parameter.import.option.source': 'URL of the official text every row of the file comes from (DOF, SAT, IRS, SSA…); required',
+  'help.legal_parameter.import.footer':
+    'Each row is a new validity: it rules from effective_from until a later row of its key replaces it. value is a string ("0.1600") or null for a repeal.\n' +
+    'A row that is already loaded is skipped. A row with another figure on a loaded date, or between two loaded rows of its key, is an overlap: the whole file is refused and nothing is written.\n' +
+    'Each row: jurisdiction (MX or US), key, effective_from (YYYY-MM-DD), value, unit (rate, MXN, USD, UMA, days…) and, optionally, source_note with the article and the decree.\n' +
+    '\nExamples:\n' +
+    '  Check a file without writing anything:\n' +
+    '    mnemosine legal-parameter import law-2027.json --source https://www.dof.gob.mx/nota_detalle.php?codigo=0000000 --dry-run\n' +
+    '  Load it:\n' +
+    '    mnemosine legal-parameter import law-2027.json --source https://www.dof.gob.mx/nota_detalle.php?codigo=0000000',
+  'legal_parameter.list.jurisdiction_invalid': '--jurisdiction "{value}" is not valid: use MX or US.',
+  'legal_parameter.list.as_of_invalid': '--as-of "{value}" is not a real day: use YYYY-MM-DD (for example 2026-12-01).',
+  'legal_parameter.list.empty': 'No figure of the law matches. Load one with `mnemosine legal-parameter import <file.json> --source <URL>`.',
+  'legal_parameter.import.source_required': 'Missing --source: give the URL of the official text the figures come from. A figure of the law does not enter without its source. Nothing was written.',
+  'legal_parameter.import.file_unreadable': 'The file {file} cannot be read: check the path. Nothing was written.',
+  'legal_parameter.import.file_not_json': 'The file {file} is not JSON: write an array of rows. Nothing was written.',
+  'legal_parameter.import.dry_run':
+    'Dry run: {inserted, plural, one {# row would be loaded} other {# rows would be loaded}} and {loaded, plural, one {# is} other {# are}} already loaded, with the source {source}; nothing was written.',
+  'legal_parameter.import.done':
+    '{inserted, plural, one {# row loaded} other {# rows loaded}}, {loaded} already loaded, with the source {source}. See them with `mnemosine legal-parameter list`.',
+  // ==== end of MNE-001-328 ====
   'income_tax_input.year_out_of_range': 'The fiscal year of the source return goes from {min} to {max}: {year} is outside.',
   'income_tax_input.filed_on_not_a_day': '"{value}" is not a real day (YYYY-MM-DD): it cannot be the filing date of the return.',
   'income_tax_input.value_too_large': '"{value}" does not fit: a figure has at most fifteen digits before the point.',
@@ -10409,6 +10463,19 @@ export const EN = {
   /** `note` is empty, or «; » and the text of `doctor.auditor_role.global_tables`. */
   'doctor.auditor_role.ok': 'read-only on {count} isolated tables, NOLOGIN and subject to RLS{note}',
   // ==== end of I11 · doctor by key ====
+  // ---- MNE-001-328 · doctor fails on a key of the law with a reader and no figure today (issue #123) ----
+  // Keys, jurisdictions, dates and the command are data, never translated. `gap` is the reader's (legal-parameters.ts).
+  'doctor.legal_parameters.no_entity': 'no active entity: no key of the law to check',
+  'doctor.legal_parameters.ok':
+    '{count, plural, one {# key with a reader has} other {# keys with a reader have}} a figure in force on {date} ({jurisdictions})',
+  'doctor.legal_parameters.gap':
+    '{jurisdiction} {key} ({gap, select, never_loaded {never loaded} not_yet_in_force {its first row starts on {first}} repealed {repealed since {since}} other {its row in force does not hold a figure}})',
+  /** `list` is up to three `doctor.legal_parameters.gap` joined by «; »; `more` counts the rest. */
+  'doctor.legal_parameters.missing':
+    '{count, plural, one {# key with a reader has} other {# keys with a reader have}} no figure in force on {date}: {list}{more, plural, =0 {} other { and # more}} — what reads them refuses or leaves the figure uncalculated',
+  'doctor.legal_parameters.fix':
+    'mnemosine legal-parameter import <file.json> --source <official URL>  (each row with its date of entry; see what is loaded with mnemosine legal-parameter list)',
+  // ---- end of MNE-001-328 ----
   // ==== NVIDIA's hosted trial (MNE-001-448, #644 P8) ====
   // The terms init, chat and ask print before a session on the hosted catalog,
   // and the refusals of src/ai/providers/trial-endpoint.ts.

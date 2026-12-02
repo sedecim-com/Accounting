@@ -95,11 +95,13 @@ answer you · `outbox` external writes · `close` month end · `pending` to-do b
 `account create` one more account · `account role seed` map unmapped roles ·
 `account role sync` withholding roles to the panel's layout (doctor names it) ·
 `year create` another fiscal year · `sat cred add|status|audit|revoke` e.firma ·
-`doctor` system health. The exact surface (every flag, every alias) is the
+`legal-parameter list|import` the law's figures with their validity and source
+(import needs `--source <official URL>`; doctor fails when a figure the system
+reads has no row in force today) · `doctor` system health. The exact surface (every flag, every alias) is the
 `cli-reference` doc — read it before quoting a flag you are unsure of.
 Spanish aliases: configurar (init), alta (onboard), ingesta (ingest), revisar
 (review), duda/dudas (the command is `question`, singular; `questions` is
 another alias of it), envio/envios (outbox), cierre (close), pendientes
-(pending), cuenta (account), ejercicio (year). `doctor` has no alias; `sat` and
+(pending), cuenta (account), ejercicio (year), parametro-legal (legal-parameter). `doctor` has no alias; `sat` and
 `cred` have none either, but their leaves do: agregar, estado, auditoria,
 revocar.

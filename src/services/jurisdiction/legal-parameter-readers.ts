@@ -1,0 +1,79 @@
+import type { JurisdictionCode } from './jurisdiction.js';
+
+// ============================================================
+// MNE-001-328 (#123) · THE KEYS OF THE LAW THAT SOMETHING READS
+//
+// `doctor` fails when a key with a reader has no figure in force today
+// (docs/jurisdicciones.md §3.4). Which keys have a reader is this list: written
+// as literals, so `doctor` does not load the payroll, the CFDI classifier or the
+// asset engine to learn their keys. tests/services/jurisdiction/
+// legal-parameter-readers.spec.ts keeps it true: every key is spelled in the
+// file named here, every file that calls `legalParameterAt` is a known call
+// site, and every key a migration loads is listed.
+// ============================================================
+
+/** One key of `legal_parameters` that the code reads, and where it is spelled. */
+export interface LegalParameterReaderKey {
+  jurisdiction: JurisdictionCode;
+  key: string;
+  /** The file under src/ that spells the key for its reader. */
+  readBy: string;
+}
+
+const MX = (readBy: string, keys: readonly string[]): LegalParameterReaderKey[] =>
+  keys.map((key) => ({ jurisdiction: 'MX', key, readBy }));
+const US = (readBy: string, keys: readonly string[]): LegalParameterReaderKey[] =>
+  keys.map((key) => ({ jurisdiction: 'US', key, readBy }));
+
+const OLD_AGE_BANDS = ['sm_1_00', 'uma_1_50', 'uma_2_00', 'uma_2_50', 'uma_3_00', 'uma_3_50', 'uma_4_00', 'uma_above_4_00'];
+
+export const LEGAL_PARAMETER_READERS: readonly LegalParameterReaderKey[] = Object.freeze([
+  // The legal floors of two panel keys (LFT arts. 80 and 87).
+  ...MX('src/services/policy/pending-catalog.ts', ['aguinaldo.minimum_days', 'vacation_premium.minimum_rate']),
+  // LISR arts. 34-35, read when an asset class is seeded.
+  ...MX(
+    'src/services/assets/asset-service.ts',
+    ['buildings', 'office_furniture', 'computers', 'vehicles', 'machinery_other', 'dies_and_tools'].map(
+      (c) => `income_tax.depreciation_max_rate.${c}`
+    )
+  ),
+  // LISR art. 93: exempt caps and the overtime share; LFT art. 66.
+  ...MX('src/services/payroll/mx/isr-exemption.ts', [
+    'income_tax.exempt_cap.aguinaldo_uma',
+    'income_tax.exempt_cap.vacation_premium_uma',
+    'income_tax.exempt_share.overtime',
+    'income_tax.exempt_cap.overtime_uma_per_week',
+    'labor.overtime.double_hours_per_week',
+  ]),
+  ...MX('src/services/payroll/mx/separation-isr.ts', ['income_tax.exempt_cap.separation_uma_per_year_of_service']),
+  // The employment subsidy of the 2026 decree and its excess over the ISR.
+  ...MX('src/services/payroll/mx/isr-calculator.ts', [
+    'employment_subsidy.monthly_income_cap',
+    'uma.monthly',
+    'employment_subsidy.uma_monthly_rate',
+  ]),
+  ...MX('src/services/payroll/mx/employment-subsidy.ts', ['employment_subsidy.excess_over_isr_paid_share']),
+  // LSS: the employer old-age quota by SBC band (migration 330).
+  ...MX(
+    'src/services/payroll/mx/old-age-band.ts',
+    OLD_AGE_BANDS.map((band) => `imss.old_age.employer_rate.${band}`)
+  ),
+  // LISR and LIVA withholdings on a received CFDI.
+  ...MX('src/services/xml-ingestion/withholding-law.ts', [
+    'income_tax.withholding.professional_fees_rate',
+    'income_tax.withholding.lease_rate',
+    'vat.withholding.individual_thirds',
+    'vat.withholding.freight_rate',
+    'income_tax.withholding.resico_rate',
+  ]),
+  // LISR 27-III and 28-XX.
+  ...MX('src/services/xml-ingestion/cfdi-decisions.ts', [
+    'income_tax.cash_payment_deduction_limit',
+    'income_tax.restaurant_deductible_rate',
+  ]),
+  ...MX('src/services/fiscal/provisional-income-tax-inputs.ts', ['income_tax.corporate_rate']),
+  ...MX('src/services/accruals/ptu.ts', ['ptu.rate']),
+  ...US('src/services/payroll/usa/federal/fica-calculator.ts', ['ss.wage_base']),
+  ...US('src/services/payroll/usa/federal/futa-calculator.ts', ['futa.wage_base', 'futa.rate', 'futa.max_credit_rate']),
+  ...US('src/services/ap/form-1099-nec.ts', ['form_1099_nec.threshold', 'backup_withholding.rate']),
+]);
