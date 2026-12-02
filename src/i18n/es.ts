@@ -621,6 +621,8 @@ export const ES: Record<keyof typeof EN, string> = {
     'La política isn_estado_que_causa vale "{value}" y este motor sólo entiende {known}. No se elige uno por ti: de esa respuesta depende a qué estado se le declara el ISN, y aplicar la omisión como si fuera tu criterio es cómo se le acaba debiendo a un estado durante años. Corrígela con `mnemosine pending define isn_estado_que_causa <{choices}>`.',
   'error.VALIDATION_ERROR.payroll.policy.us_federal_deposit_schedule':
     'La política us_federal_deposit_schedule vale "{value}" y este motor sólo entiende {known}. No se elige uno por ti: de esa respuesta depende si los impuestos de la forma 941 de un día de pago vencen en la semana o el 15 del mes siguiente, y un depósito fechado por el calendario equivocado llega tarde. Corrígela con `mnemosine pending define us_federal_deposit_schedule <{choices}>`.',
+  'error.VALIDATION_ERROR.payroll.policy.us_supplemental_wage_method':
+    'La política us_supplemental_wage_method vale "{value}" y este motor sólo entiende {known}. No se elige uno por ti: de esa respuesta depende cuánto impuesto federal retiene un bono o una comisión, y una cifra por el método equivocado es una que ven el trabajador y el IRS. Corrígela con `mnemosine pending define us_supplemental_wage_method <{choices}>`.',
   'error.VALIDATION_ERROR.payroll.date_unreadable':
     'Se esperaba una fecha \'YYYY-MM-DD\' y llegó "{date}": una fecha ilegible aquí produciría una fecha límite plausible y falsa.',
   'error.VALIDATION_ERROR.payroll.pay_run_not_found': 'No existe la corrida de nómina {payRunId} en este inquilino.',
@@ -3232,6 +3234,18 @@ export const ES: Record<keyof typeof EN, string> = {
   'policy.us_federal_deposit_schedule.if_skipped': 'Lo fecho como depositante bisemanal, la fecha más temprana.',
   'policy.us_federal_deposit_schedule.option.semiweekly': 'Bisemanal: más de 50,000 dólares de impuestos de la forma 941 en el periodo de referencia',
   'policy.us_federal_deposit_schedule.option.monthly': 'Mensual: 50,000 dólares o menos en el periodo de referencia',
+  'policy.us_supplemental_wage_method.question': '¿Cómo retiene la entidad el impuesto federal sobre los salarios suplementarios, como un bono o una comisión?',
+  'policy.us_supplemental_wage_method.impact':
+    'Gobierna el impuesto federal de un recibo de EE. UU. con salarios suplementarios: un renglón marcado is_supplemental, o cualquier renglón de una corrida de bono; supplemental-wages.ts la lee una vez por cada corrida con un recibo así. Con "flat_rate" los salarios suplementarios retienen la tasa fija opcional de la Publicación 15 del IRS, sección 7 (22 % en 2024, 2025 y 2026), y el sueldo ordinario del mismo recibo, por la hoja 1A. Con "aggregate" se suman al sueldo ordinario pagado con ellos o, pagados aparte, al último sueldo ordinario y a los suplementarios pagados desde entonces; el impuesto se calcula sobre el total y se resta lo que esos pagos ya retuvieron. Con cualquiera de las dos, se usa la suma cuando al trabajador no se le retuvo impuesto de su sueldo ordinario este año ni el anterior, y lo que pase de 1,000,000 de dólares de salarios suplementarios del año calendario retiene la tasa obligatoria (37 %). El impuesto estatal no lee esta clave.',
+  'policy.us_supplemental_wage_method.rationale':
+    'Publicación 15 del IRS, sección 7, como la cita payroll.md de este sistema: un pago suplementario identificado aparte puede retener una tasa fija de 22 % («no se permite otro porcentaje») o sumarse al sueldo ordinario (método 1b), y sólo por el método 1b cuando no se retuvo impuesto del sueldo ordinario en el año calendario en curso ni en el anterior. Este sistema revisa esa condición por sí mismo y aplica el método 1b donde la ley lo exige, así que "flat_rate" sólo se usa donde la Publicación 15 lo permite. Entre los dos, la tasa fija no retiene menos en el caso común: la suma calcula el impuesto como si el bono se pagara cada periodo, así que para un trabajador cuyo sueldo y bono no pasan del tramo de 22 % retiene menos (un soltero con 2,000.00 catorcenales en 2026: un bono de 5,000.00 retiene 1,100.00 con la tasa fija contra 1,090.54 sumado, y uno de 1,000.00, 220.00 contra 164.23). Es la opción conservadora del ADR-0006. Un despacho cuyos trabajadores ganan por encima del tramo de 24 %, donde la suma retiene más, contesta "aggregate".',
+  'policy.us_supplemental_wage_method.why':
+    'La Publicación 15 deja al patrón elegir cómo retener sobre un bono pagado aparte, y los dos métodos retienen importes distintos.',
+  'policy.us_supplemental_wage_method.what':
+    'Con "flat_rate" el recibo retiene el 22 % de los salarios suplementarios. Con "aggregate" los sumo al sueldo ordinario, calculo el impuesto sobre el total y resto lo ya retenido.',
+  'policy.us_supplemental_wage_method.if_skipped': 'El recibo retiene el 22 % fijo, o por la suma donde la ley lo exige.',
+  'policy.us_supplemental_wage_method.option.flat_rate': 'Tasa fija opcional: 22 % de los salarios suplementarios (Publicación 15, sección 7, método 1a)',
+  'policy.us_supplemental_wage_method.option.aggregate': 'Suma: se agregan al sueldo ordinario, menos el impuesto ya retenido (método 1b)',
 
   'policy.cash_over_limit_outside_ingestion.question':
     'Cuando una factura se liquida en efectivo por encima del límite de la LISR fuera de la ingesta de CFDI, ¿qué hago?',

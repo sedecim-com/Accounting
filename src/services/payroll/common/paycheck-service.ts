@@ -14,7 +14,18 @@ import { getEmployeeYtd, getEmployeeSutaYtd } from '../tax-engine/ytd-service.js
 import { calculateGarnishments, garnishmentLaw, type GarnishmentLaw, type GarnishmentResult } from '../usa/garnishments/garnishment-engine.js';
 import { ficaRates, socialSecurityWageBase, type UsFicaRates } from '../usa/federal/fica-calculator.js';
 import { futaFigures, type UsFutaFigures } from '../usa/federal/futa-calculator.js';
-import { fitWorksheetFigures, type UsFitWorksheetFigures } from '../usa/federal/fit-calculator.js';
+import { fitExemptionInEffect, fitWorksheetFigures, type UsFitWorksheetFigures } from '../usa/federal/fit-calculator.js';
+import {
+  US_SUPPLEMENTAL_WAGES_DETAIL,
+  isSupplementalLine,
+  readUsSupplementalWageMethod,
+  supplementalFigures,
+  supplementalFit,
+  supplementalHistory,
+  type SupplementalWagesDetail,
+  type UsSupplementalFigures,
+  type UsSupplementalWageMethodPolicy,
+} from '../usa/federal/supplemental-wages.js';
 import {
   leerRegistroDelSubsidio,
   notaDelSubsidioEntregado,
@@ -127,6 +138,10 @@ export interface RunReadings {
   fica?: UsFicaRates;
   /** The Worksheet 1A amounts of lines 1g and 1k on the run's pay date (MNE-001-976). */
   fitW4?: UsFitWorksheetFigures;
+  /** The Pub 15 §7 rates and threshold on the run's pay date, once a paycheck has supplemental wages (MNE-001-977). */
+  supplemental?: UsSupplementalFigures;
+  /** The panel's us_supplemental_wage_method, read for the first paycheck with supplemental wages (MNE-001-977). */
+  supplementalMethod?: UsSupplementalWageMethodPolicy;
 }
 
 export interface CalculatedPaycheck {
@@ -341,11 +356,16 @@ export async function checkOvertimeLines(input: PaycheckInput): Promise<void> {
  * cannot disagree about which table is read.
  */
 export async function checkUsTaxTables(input: PaycheckInput, run: RunReadings = {}): Promise<string[]> {
-  const { emp, period } = await paycheckScope(input);
+  const scope = await paycheckScope(input);
+  const { emp, period } = scope;
   if (emp.country_code !== 'US') return [];
   // The Worksheet 1A amounts are law, not a table: a gap refuses by key (MNE-001-976),
   // once per run, before the first paycheck, and the paychecks reuse the reading.
   run.fitW4 ??= await fitWorksheetFigures(toCalendarDate(period.pay_date));
+  // So are the rates of supplemental wages (MNE-001-977), read only for a run that pays them.
+  if (input.earnings.some((e) => isSupplementalLine(scope.run.run_type, e))) {
+    run.supplemental ??= await supplementalFigures(toCalendarDate(period.pay_date));
+  }
   const probe: TaxInput = {
     taxable_wages: 1,
     pay_frequency: period.frequency,
@@ -455,6 +475,13 @@ export async function calculatePaycheck(
   const taxableFit = sum(
     input.earnings.filter((e) => e.is_taxable_fit !== false).map((e) => e.amount)
   ) - preTaxDeductions;
+  // A US line is supplemental when it says so, or when it is paid in a bonus run (MNE-001-977):
+  // its FIT follows Pub 15 §7. The pre-tax deductions come off the regular wages first.
+  const supplementalLines = input.earnings.map((e) => emp.country_code === 'US' && isSupplementalLine(scope.run.run_type, e));
+  const supplementalFitWages = Decimal.min(
+    Decimal.max(0, taxableFit),
+    sum(input.earnings.filter((e, i) => supplementalLines[i] && e.is_taxable_fit !== false).map((e) => e.amount))
+  );
   const taxableFica = sum(
     input.earnings.filter((e) => e.is_taxable_fica !== false).map((e) => e.amount)
   ) - sum(deductions.filter((d) => d.is_pre_tax && !d.is_employer_contribution && d.deduction_type !== '401k' && d.deduction_type !== 'roth_401k').map((d) => d.amount));
@@ -555,12 +582,36 @@ export async function calculatePaycheck(
   let separatePaymentIsr: Record<string, string | number | boolean> | null = null;
   // How LISR art. 96, first paragraph, was read for a minimum-wage worker (MNE-001-923).
   let minimumWageIsrRecord: Record<string, string | number | null> | null = null;
+  // How the FIT of supplemental wages was withheld, and why (MNE-001-977).
+  let supplementalWagesRecord: SupplementalWagesDetail | null = null;
 
   if (emp.country_code === 'US') {
     // FIT, by Pub 15-T Worksheet 1A with the amounts of lines 1g and 1k of the pay date: one read per run (MNE-001-976).
     run.fitW4 ??= await fitWorksheetFigures(toCalendarDate(period.pay_date));
     const fitCalc = taxRegistry.getRequired('US-FEDERAL', 'fit');
-    const fit = await fitCalc.calculate({ ...baseTaxInput, taxable_wages: taxableFit, ytd_wages: ytd.gross_wages, fit_w4: run.fitW4 });
+    const fitW4 = run.fitW4;
+    const worksheet = (wages: Decimal.Value): Promise<TaxOutput> =>
+      fitCalc.calculate({ ...baseTaxInput, taxable_wages: new Decimal(wages).toNumber(), fit_w4: fitW4 });
+    let fit: TaxOutput;
+    if (supplementalFitWages.greaterThan(0)) {
+      // Supplemental wages, by IRS Pub 15 §7: the panel's method where the law leaves the
+      // choice, the mandatory ones where it does not (MNE-001-977).
+      run.supplemental ??= await supplementalFigures(toCalendarDate(period.pay_date));
+      run.supplementalMethod ??= await readUsSupplementalWageMethod({ tenantId: input.tenant_id, entityId: period.entity_id }, tx);
+      const supplemental = await supplementalFit({
+        method: run.supplementalMethod,
+        figures: run.supplemental,
+        history: await supplementalHistory({ tenantId: input.tenant_id, employeeId: input.employee_id, payRunId: input.pay_run_id }),
+        regularWages: new Decimal(taxableFit).minus(supplementalFitWages),
+        supplementalWages: supplementalFitWages,
+        worksheet,
+        exempt: fitExemptionInEffect(baseTaxInput),
+      });
+      fit = supplemental.output;
+      supplementalWagesRecord = supplemental.detail;
+    } else {
+      fit = await worksheet(taxableFit);
+    }
     breakdown.fit = fit.tax_amount;
     employeeTaxes = employeeTaxes.plus(fit.tax_amount);
     apuntar(fit, 'EE', { taxable_wages: taxableFit });
@@ -1060,6 +1111,7 @@ export async function calculatePaycheck(
     ...(contributionsElsewhere ? { [CONTRIBUTIONS_ELSEWHERE_DETAIL]: contributionsElsewhere } : {}),
     ...(separatePaymentIsr ? { [SEPARATE_PAYMENT_ISR_DETAIL]: separatePaymentIsr } : {}),
     ...(minimumWageIsrRecord ? { [MINIMUM_WAGE_ISR_DETAIL]: minimumWageIsrRecord } : {}),
+    ...(supplementalWagesRecord ? { [US_SUPPLEMENTAL_WAGES_DETAIL]: supplementalWagesRecord } : {}),
     ...(garnishmentOrders ? { garnishment_orders: garnishmentOrders } : {}),
   };
 
@@ -1120,7 +1172,7 @@ export async function calculatePaycheck(
         [
           paycheckId, e.earning_type, e.hours || null, e.rate || null, e.amount,
           e.is_taxable_fit !== false, e.is_taxable_state !== false, e.is_taxable_fica !== false, e.is_taxable_futa !== false,
-          e.is_taxable_isr !== false, e.is_taxable_imss !== false, e.is_supplemental || false,
+          e.is_taxable_isr !== false, e.is_taxable_imss !== false, supplementalLines[i] || e.is_supplemental || false,
           e.cfdi_clave_sat || null, e.description || null,
           isrParts[i].exempt.toString(), isrParts[i].taxable.toString(),
         ]

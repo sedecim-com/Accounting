@@ -52,7 +52,6 @@ export interface TaxInput {
   state?: string;
   residence_state?: string;
   work_city?: string;
-  is_supplemental?: boolean;            // Bonus/commission paid separately
 
   // MX-specific
   sbc_daily?: number;                   // SBC (Salario Base de Cotizacion — contribution base salary), daily amount

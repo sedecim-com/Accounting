@@ -87,28 +87,31 @@ function rowOf(brackets: TaxBracket[], annual: Decimal): TaxBracket {
   return row;
 }
 
+/**
+ * Whether the Form W-4 claims exemption from withholding and the claim is in force on the pay date:
+ * the same reading as `calculate` (the W-4's `exempt` or employees.is_exempt_fit; Pub 15 §9: the
+ * claim holds through February 15 of the year after the form's). Supplemental wages need it
+ * (MNE-001-1123).
+ */
+export function fitExemptionInEffect(input: Omit<TaxInput, 'taxable_wages'>): boolean {
+  const w4 = (input.w4_data ?? {}) as Record<string, unknown>;
+  if (input.fit_exempt !== true && w4.exempt !== true) return false;
+  const status = validFilingStatus((w4.filing_status as string | undefined) ?? input.filing_status);
+  const form = readW4(w4, status, true);
+  return payDateOrYearEnd(input) <= `${form.formYear! + 1}-02-15`;
+}
+
 export class UsFederalFitCalculator implements ITaxCalculator {
   jurisdiction = 'US-FEDERAL';
   taxType = 'fit';
 
   async calculate(input: TaxInput): Promise<TaxOutput> {
-    const { taxable_wages, pay_frequency, is_supplemental } = input;
+    // Supplemental wages are not withheld here: Pub 15 §7 needs the worker's history and the
+    // panel's method, and supplemental-wages.ts calls this worksheet for the regular part and
+    // for the aggregate method (MNE-001-977).
+    const { taxable_wages, pay_frequency } = input;
     if (taxable_wages <= 0) {
       return { jurisdiction: this.jurisdiction, tax_type: this.taxType, tax_amount: 0, taxable_wages_used: 0 };
-    }
-
-    // Supplemental wages (bonus paid separately): flat 22% (or 37% over $1M YTD)
-    if (is_supplemental) {
-      const ytdSupp = input.ytd_wages || 0;
-      const rate = ytdSupp + taxable_wages > 1_000_000 ? 0.37 : 0.22;
-      return {
-        jurisdiction: this.jurisdiction,
-        tax_type: this.taxType,
-        tax_amount: Math.round(taxable_wages * rate * 100) / 100,
-        taxable_wages_used: taxable_wages,
-        rate_applied: rate,
-        notes: `Supplemental flat ${rate * 100}%`,
-      };
     }
 
     // EL ESTADO CIVIL SE VALIDA, NO SE PASA TAL CUAL (T20 punto 4 · #127).

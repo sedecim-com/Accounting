@@ -775,6 +775,8 @@ export const EN = {
     'The policy isn_estado_que_causa is set to "{value}" and this engine only understands {known}. None is chosen for you: that answer decides which state the ISN is declared to, and applying the default as if it were your criterion is how a firm ends up owing a state for years. Correct it with `mnemosine pending define isn_estado_que_causa <{choices}>`.',
   'error.VALIDATION_ERROR.payroll.policy.us_federal_deposit_schedule':
     'The policy us_federal_deposit_schedule is set to "{value}" and this engine only understands {known}. None is chosen for you: that answer decides whether the Form 941 taxes of a payday are due within the week or by the 15th of the following month, and a deposit dated by the wrong schedule is late. Correct it with `mnemosine pending define us_federal_deposit_schedule <{choices}>`.',
+  'error.VALIDATION_ERROR.payroll.policy.us_supplemental_wage_method':
+    'The policy us_supplemental_wage_method is set to "{value}" and this engine only understands {known}. None is chosen for you: that answer decides how much federal income tax a bonus or a commission withholds, and a figure by the wrong method is one the worker and the IRS see. Correct it with `mnemosine pending define us_supplemental_wage_method <{choices}>`.',
   // the employer liability
   'error.VALIDATION_ERROR.payroll.date_unreadable':
     'Expected a date \'YYYY-MM-DD\' and got "{date}": an unreadable date here would produce a plausible and false due date.',
@@ -3528,6 +3530,18 @@ export const EN = {
   'policy.us_federal_deposit_schedule.if_skipped': 'I date it as a semiweekly depositor, the earlier date.',
   'policy.us_federal_deposit_schedule.option.semiweekly': 'Semiweekly: more than $50,000 of Form 941 taxes in the lookback period',
   'policy.us_federal_deposit_schedule.option.monthly': 'Monthly: $50,000 or less in the lookback period',
+  'policy.us_supplemental_wage_method.question': 'How does the entity withhold federal income tax on supplemental wages, such as a bonus or a commission?',
+  'policy.us_supplemental_wage_method.impact':
+    'Governs the federal income tax of a US paycheck with supplemental wages: a line marked is_supplemental, or any line of a bonus run; supplemental-wages.ts reads it once for each run with such a paycheck. With "flat_rate" the supplemental wages are withheld at the optional flat rate of IRS Publication 15, section 7 (22 % in 2024, 2025 and 2026), and the regular wages of the same paycheck by Worksheet 1A. With "aggregate" they are added to the regular wages paid with them or, paid apart, to the last regular wages and the supplemental wages paid since; the tax is figured on the total and what those wages already withheld is subtracted. Under either answer the aggregate method applies when no income tax was withheld from the worker\'s regular wages this year or last, and the supplemental wages over $1,000,000 in the calendar year are withheld at the mandatory rate (37 %). The state income tax does not read this key.',
+  'policy.us_supplemental_wage_method.rationale':
+    'IRS Publication 15, section 7, as payroll.md of this system quotes it: a supplemental payment identified separately may be withheld at a flat 22 % («no other percentage allowed») or by adding it to the regular wages (method 1b), and only by method 1b when no income tax was withheld from the regular wages in the current or preceding calendar year. This system checks that condition itself and applies method 1b where the law requires it, so "flat_rate" is used only where Publication 15 allows it. Between the two, the flat rate withholds no less in the common case: the aggregate method figures the tax as if the bonus were paid every period, so for a worker whose wages and bonus stay within the 22 % bracket it withholds less (a single worker paid 2,000.00 biweekly in 2026: a 5,000.00 bonus withholds 1,100.00 flat against 1,090.54 aggregated, and a 1,000.00 bonus 220.00 against 164.23). That is the conservative option of ADR-0006. A firm whose workers earn above the 24 % bracket, where the aggregate method withholds more, answers "aggregate".',
+  'policy.us_supplemental_wage_method.why':
+    'Publication 15 lets the employer choose how to withhold on a bonus paid separately, and the two methods withhold different amounts.',
+  'policy.us_supplemental_wage_method.what':
+    'With "flat_rate" the paycheck withholds 22 % of the supplemental wages. With "aggregate" I add them to the regular wages, figure the tax on the total and subtract what was already withheld.',
+  'policy.us_supplemental_wage_method.if_skipped': 'The paycheck withholds the flat 22 %, or by the aggregate method where the law requires it.',
+  'policy.us_supplemental_wage_method.option.flat_rate': 'Optional flat rate: 22 % of the supplemental wages (Publication 15, section 7, method 1a)',
+  'policy.us_supplemental_wage_method.option.aggregate': 'Aggregate: added to the regular wages, less the tax already withheld (method 1b)',
 
   'policy.cash_over_limit_outside_ingestion.question':
     'When a bill is settled in cash above the LISR limit outside the CFDI ingestion, what do I do?',
