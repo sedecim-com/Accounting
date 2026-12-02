@@ -13,7 +13,7 @@ Notes for the agent:
   config file (./mnemosine.config.json before ~/.mnemosine/config.json).
 - It is listed only on the root help below, but the long spelling
   `--tenant <uuid>` is taken before AND after any subcommand. The short
-  spelling is `-T` at the root and `-t` on the 275 of 436 subcommands
+  spelling is `-T` at the root and `-t` on the 279 of 442 subcommands
   that declare it; the rest answer `-t` with "unknown option", so prefer the
   long spelling and you never have to check.
 - A tenant that is not a UUID exits 2, whichever of the three sources
@@ -3526,6 +3526,9 @@ Commands:
                                   a vendor, leaving an audit row
   terms|terminos                  Payment terms
   tax|fiscal                      The tax id a vendor is identified by
+  w9                              The Form W-9 a US payee gives its payer
+  1099                            The Form 1099-NEC of a US payer: generate the
+                                  year, list it, mark it filed
   help [command]                  display help for command
 ```
 
@@ -3758,6 +3761,184 @@ Examples:
     mnemosine vendor tax set "Papeleria del Centro" --tax-id PCE180412TF4 --reason "Tax status certificate of July"
   A US vendor of a Mexican entity, saying which rule applies, as JSON:
     mnemosine vendor tax set "Northwind Supplies LLC" --tax-id 47-1234567 --tax-id-type ein --reason "W-9 received" --json
+```
+
+### `mnemosine vendor w9`
+
+```
+Usage: mnemosine vendor w9 [options] [command]
+
+The Form W-9 a US payee gives its payer
+
+Options:
+  -h, --help                           display help for command
+
+Commands:
+  record|registrar [options] <vendor>  Record the W-9 of a vendor of a US
+                                       entity: the TIN by its type, the date
+                                       received, the line 3a classification and
+                                       the line 4 exempt payee code; an SSN or
+                                       ITIN is kept encrypted
+  help [command]                       display help for command
+```
+
+#### `mnemosine vendor w9 record` (alias: registrar)
+
+```
+Usage: mnemosine vendor w9 record|registrar [options] <vendor>
+
+Record the W-9 of a vendor of a US entity: the TIN by its type, the date
+received, the line 3a classification and the line 4 exempt payee code; an SSN or
+ITIN is kept encrypted
+
+Arguments:
+  vendor                    vendor number, name or id
+
+Options:
+  -e, --entity <idOrName>   legal entity to operate on (defaults to the active
+                            one)
+  -t, --tenant <id>         tenant (firm) whose data to scope to
+  -u, --user <email>        acting user, for attribution and permissions
+  --tin-type <type>         ssn | itin | ein, as the payee wrote it on Part I
+                            (required)
+  --received-on <date>      the day the W-9 was received, YYYY-MM-DD, not after
+                            today (required)
+  --classification <class>  line 3a federal tax classification:
+                            individual_sole_proprietor, c_corporation,
+                            s_corporation, partnership, trust_estate, llc_c,
+                            llc_s, llc_p, other (required)
+  --exempt-payee-code <n>   line 4 exempt payee code, 1 to 13; leave it out when
+                            the payee entered none
+  --reason <text>           why it is recorded; written to the audit trail
+                            (optional)
+  --json                    JSON output
+  -y, --yes                 skip the confirmation prompt
+  -h, --help                display help for command
+
+There is no flag for the TIN: it is read from a pipe or, on a terminal, from a prompt that does not echo. It is never printed; only its last four digits are shown.
+A new W-9 replaces the previous one; the audit row keeps both by their last four digits. A vendor of an entity that is not governed by US law is refused.
+
+Examples:
+  An independent contractor who gave her SSN, typed at the hidden prompt:
+    mnemosine vendor w9 record "Contractor D" --tin-type ssn --received-on 2026-11-02 --classification individual_sole_proprietor
+  From a script, the TIN piped from a variable, never from argv:
+    printf '%s' "$TIN" | mnemosine vendor w9 record VND-0004 --tin-type ein --received-on 2026-01-10 --classification llc_p --json
+```
+
+### `mnemosine vendor 1099`
+
+```
+Usage: mnemosine vendor 1099 [options] [command]
+
+The Form 1099-NEC of a US payer: generate the year, list it, mark it filed
+
+Options:
+  -h, --help                                       display help for command
+
+Commands:
+  generate|generar [options]                       Compute box 1a of every 1099 vendor paid at or above the threshold in force and keep one form per vendor; a form already filed is never rewritten
+  list|listar [options]                            List the 1099-NEC forms of a year: box 1a, the masked TIN, the status, and when each was filed
+  mark-filed|marcar-presentado [options] [vendor]  Record that a person filed the ready 1099-NEC of a vendor, or of every ready vendor, with the IRS: the date and the receipt id; nothing is transmitted
+  help [command]                                   display help for command
+```
+
+#### `mnemosine vendor 1099 generate` (alias: generar)
+
+```
+Usage: mnemosine vendor 1099 generate|generar [options]
+
+Compute box 1a of every 1099 vendor paid at or above the threshold in force and
+keep one form per vendor; a form already filed is never rewritten
+
+Options:
+  -e, --entity <idOrName>                  legal entity to operate on (defaults to the active one)
+  -t, --tenant <id>                        tenant (firm) whose data to scope to
+  -u, --user <email>                       acting user, for attribution and permissions
+  --format <table|json|ndjson|csv|tsv|md>  output format (default: "table")
+  --json                                   shorthand for --format json
+  -o, --output <path>                      write to a file instead of stdout
+  --fields [names]                         comma-separated columns; with no value, lists the available ones
+  -q, --quiet                              identifiers only, one per line, for piping
+  --year <yyyy>                            the calendar year paid, YYYY, not after the current one (required)
+  -y, --yes                                skip the confirmation prompt
+  -h, --help                               display help for command
+
+Box 1a sums the completed USD payments of the year by payment date; card payments are left out (Form 1099-K). A form is ready when the vendor has a valid TIN, a draft when it has none (with the backup withholding exposure) or one that is not a US TIN.
+Generating again updates drafts and ready forms, removes those of vendors that no longer qualify, and shows a filed form whose total changed. Nothing is sent to the IRS.
+
+Examples:
+  The forms of 2026:
+    mnemosine vendor 1099 generate --year 2026 --entity "Synthetic Works Inc"
+  The same, with what was locked, withdrawn and left out, as JSON:
+    mnemosine vendor 1099 generate --year 2026 --json
+```
+
+#### `mnemosine vendor 1099 list` (alias: listar)
+
+```
+Usage: mnemosine vendor 1099 list|listar [options]
+
+List the 1099-NEC forms of a year: box 1a, the masked TIN, the status, and when
+each was filed
+
+Options:
+  -e, --entity <idOrName>                  legal entity to operate on (defaults to the active one)
+  -t, --tenant <id>                        tenant (firm) whose data to scope to
+  -u, --user <email>                       acting user, for attribution and permissions
+  -n, --limit <n>                          maximum rows to return
+  --format <table|json|ndjson|csv|tsv|md>  output format (default: "table")
+  --json                                   shorthand for --format json
+  -o, --output <path>                      write to a file instead of stdout
+  --fields [names]                         comma-separated columns; with no value, lists the available ones
+  -q, --quiet                              identifiers only, one per line, for piping
+  --year <yyyy>                            the calendar year, YYYY (required)
+  -h, --help                               display help for command
+
+Each TIN shows only its last four digits. A draft lacks a valid TIN; record the W-9 and generate again.
+
+Examples:
+  The forms of 2026:
+    mnemosine vendor 1099 list --year 2026
+  The first ten, as JSON:
+    mnemosine vendor 1099 list --year 2026 --limit 10 --json
+```
+
+#### `mnemosine vendor 1099 mark-filed` (alias: marcar-presentado)
+
+```
+Usage: mnemosine vendor 1099 mark-filed|marcar-presentado [options] [vendor]
+
+Record that a person filed the ready 1099-NEC of a vendor, or of every ready
+vendor, with the IRS: the date and the receipt id; nothing is transmitted
+
+Arguments:
+  vendor                   vendor number, name or id; leave it out with
+                           --all-ready
+
+Options:
+  -e, --entity <idOrName>  legal entity to operate on (defaults to the active
+                           one)
+  -t, --tenant <id>        tenant (firm) whose data to scope to
+  -u, --user <email>       acting user, for attribution and permissions
+  --all-ready              every ready form of the year; drafts are left as they
+                           are
+  --year <yyyy>            the calendar year of the forms, YYYY (required)
+  --filed-on <date>        the day it was filed, YYYY-MM-DD: after the year ends
+                           and not after today (required)
+  --receipt-id <id>        the receipt id IRIS or FIRE gave; leave it out for a
+                           paper return
+  --reason <text>          a note for the audit trail (optional)
+  --json                   JSON output
+  -y, --yes                skip the confirmation prompt
+  -h, --help               display help for command
+
+Only a ready form is marked: a draft has no valid TIN. A filed form is not generated again; if a payment changes its total afterwards, generate shows the difference so a corrected return can be prepared.
+
+Examples:
+  One vendor, filed through IRIS:
+    mnemosine vendor 1099 mark-filed "Contractor D" --year 2026 --filed-on 2027-01-20 --receipt-id 1099-SYN-0001
+  Every ready form of the year, filed on paper:
+    mnemosine vendor 1099 mark-filed --all-ready --year 2026 --filed-on 2027-01-28 --reason "Mailed to the IRS"
 ```
 
 ## `mnemosine bill` (alias: factura-proveedor)

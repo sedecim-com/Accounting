@@ -9571,6 +9571,99 @@ export const EN = {
   'error.VALIDATION_ERROR.vendor.w9_entity_not_us':
     'A Form W-9 is collected by a United States payer, and this entity is governed by {jurisdiction} law. Nothing was written.',
   // ==== end of MNE-001-991 ====
+  // ==== MNE-001-991 part 2 · vendor w9 record, vendor 1099 generate|list|mark-filed (issue #124) ====
+  'help.vendor.w9.description': 'The Form W-9 a US payee gives its payer',
+  'help.vendor.w9.record.description':
+    'Record the W-9 of a vendor of a US entity: the TIN by its type, the date received, the line 3a classification and the line 4 exempt payee code; an SSN or ITIN is kept encrypted',
+  'help.vendor.w9.record.argument.vendor': 'vendor number, name or id',
+  'help.vendor.w9.record.option.tin_type': '{types}, as the payee wrote it on Part I (required)',
+  'help.vendor.w9.record.option.received_on': 'the day the W-9 was received, YYYY-MM-DD, not after today (required)',
+  'help.vendor.w9.record.option.classification': 'line 3a federal tax classification: {classes} (required)',
+  'help.vendor.w9.record.option.exempt_payee_code': 'line 4 exempt payee code, 1 to 13; leave it out when the payee entered none',
+  'help.vendor.w9.record.option.reason': 'why it is recorded; written to the audit trail (optional)',
+  'help.vendor.w9.record.option.json': 'JSON output',
+  'help.vendor.w9.record.footer':
+    'There is no flag for the TIN: it is read from a pipe or, on a terminal, from a prompt that does not echo. It is never printed; only its last four digits are shown.\n' +
+    'A new W-9 replaces the previous one; the audit row keeps both by their last four digits. A vendor of an entity that is not governed by US law is refused.\n' +
+    '\nExamples:\n' +
+    '  An independent contractor who gave her SSN, typed at the hidden prompt:\n' +
+    '    mnemosine vendor w9 record "Contractor D" --tin-type ssn --received-on 2026-11-02 --classification individual_sole_proprietor\n' +
+    '  From a script, the TIN piped from a variable, never from argv:\n' +
+    '    printf \'%s\' "$TIN" | mnemosine vendor w9 record VND-0004 --tin-type ein --received-on 2026-01-10 --classification llc_p --json',
+  'help.vendor.form_1099.description': 'The Form 1099-NEC of a US payer: generate the year, list it, mark it filed',
+  'help.vendor.form_1099.generate.description':
+    'Compute box 1a of every 1099 vendor paid at or above the threshold in force and keep one form per vendor; a form already filed is never rewritten',
+  'help.vendor.form_1099.generate.option.year': 'the calendar year paid, YYYY, not after the current one (required)',
+  'help.vendor.form_1099.generate.footer':
+    'Box 1a sums the completed USD payments of the year by payment date; card payments are left out (Form 1099-K). A form is ready when the vendor has a valid TIN, a draft when it has none (with the backup withholding exposure) or one that is not a US TIN.\n' +
+    'Generating again updates drafts and ready forms, removes those of vendors that no longer qualify, and shows a filed form whose total changed. Nothing is sent to the IRS.\n' +
+    '\nExamples:\n' +
+    '  The forms of 2026:\n' +
+    '    mnemosine vendor 1099 generate --year 2026 --entity "Synthetic Works Inc"\n' +
+    '  The same, with what was locked, withdrawn and left out, as JSON:\n' +
+    '    mnemosine vendor 1099 generate --year 2026 --json',
+  'help.vendor.form_1099.list.description': 'List the 1099-NEC forms of a year: box 1a, the masked TIN, the status, and when each was filed',
+  'help.vendor.form_1099.list.option.year': 'the calendar year, YYYY (required)',
+  'help.vendor.form_1099.list.footer':
+    'Each TIN shows only its last four digits. A draft lacks a valid TIN; record the W-9 and generate again.\n' +
+    '\nExamples:\n' +
+    '  The forms of 2026:\n' +
+    '    mnemosine vendor 1099 list --year 2026\n' +
+    '  The first ten, as JSON:\n' +
+    '    mnemosine vendor 1099 list --year 2026 --limit 10 --json',
+  'help.vendor.form_1099.mark_filed.description':
+    'Record that a person filed the ready 1099-NEC of a vendor, or of every ready vendor, with the IRS: the date and the receipt id; nothing is transmitted',
+  'help.vendor.form_1099.mark_filed.argument.vendor': 'vendor number, name or id; leave it out with --all-ready',
+  'help.vendor.form_1099.mark_filed.option.all_ready': 'every ready form of the year; drafts are left as they are',
+  'help.vendor.form_1099.mark_filed.option.year': 'the calendar year of the forms, YYYY (required)',
+  'help.vendor.form_1099.mark_filed.option.filed_on': 'the day it was filed, YYYY-MM-DD: after the year ends and not after today (required)',
+  'help.vendor.form_1099.mark_filed.option.receipt_id': 'the receipt id IRIS or FIRE gave; leave it out for a paper return',
+  'help.vendor.form_1099.mark_filed.option.reason': 'a note for the audit trail (optional)',
+  'help.vendor.form_1099.mark_filed.option.json': 'JSON output',
+  'help.vendor.form_1099.mark_filed.footer':
+    'Only a ready form is marked: a draft has no valid TIN. A filed form is not generated again; if a payment changes its total afterwards, generate shows the difference so a corrected return can be prepared.\n' +
+    '\nExamples:\n' +
+    '  One vendor, filed through IRIS:\n' +
+    '    mnemosine vendor 1099 mark-filed "Contractor D" --year 2026 --filed-on 2027-01-20 --receipt-id 1099-SYN-0001\n' +
+    '  Every ready form of the year, filed on paper:\n' +
+    '    mnemosine vendor 1099 mark-filed --all-ready --year 2026 --filed-on 2027-01-28 --reason "Mailed to the IRS"',
+  'ap.vendor.form_1099.year_not_a_year': '--year takes a four-digit year; "{value}" is not one.',
+  'ap.vendor.w9.record.tin_terminal':
+    'The TIN is read from a pipe or from a prompt that does not echo, and this terminal has no prompt. Pipe it: printf \'%s\' "$TIN" | mnemosine vendor w9 record …',
+  'ap.vendor.w9.record.tin_prompt': 'TIN (it is not shown as you type):',
+  'ap.vendor.w9.record.tin_cancelled': 'No TIN was entered. Nothing was written.',
+  'ap.vendor.w9.record.exempt_code_not_a_number': '--exempt-payee-code takes a whole number from 1 to 13; "{value}" is not one.',
+  'ap.vendor.w9.record.done': '{vendor}: W-9 of {date} recorded, {type} {tin}, classification {classification}.',
+  'ap.vendor.form_1099.generate.summary':
+    '1099-NEC {year}, threshold USD {threshold}: {ready, plural, one {# ready form} other {# ready forms}} and {draft, plural, one {# draft} other {# drafts}} for review.',
+  'ap.vendor.form_1099.generate.locked_changed':
+    '{count, plural, one {# form already filed differs} other {# forms already filed differ}} from what was paid: a corrected return is due (--json shows both totals).',
+  'ap.vendor.form_1099.generate.withdrawn':
+    '{count, plural, one {# form was withdrawn: its vendor} other {# forms were withdrawn: their vendors}} no longer reach the threshold.',
+  'ap.vendor.form_1099.generate.excluded':
+    '{count, plural, one {# payment in another currency was} other {# payments in other currencies were}} left out of box 1a (--json lists them).',
+  'ap.vendor.form_1099.mark_filed.one_or_all': 'Name one vendor or pass --all-ready, not both and not neither.',
+  'ap.vendor.form_1099.mark_filed.done':
+    '{count, plural, one {# 1099-NEC form} other {# 1099-NEC forms}} of {year} marked filed on {date}.',
+  'ap.vendor.form_1099.mark_filed.left_draft':
+    '{count, plural, one {# draft of {year} was} other {# drafts of {year} were}} left as they were: record the W-9 and generate again.',
+  'error.VALIDATION_ERROR.vendor.form_1099_entity_not_us':
+    'Form 1099-NEC is a United States information return, and this entity is governed by {jurisdiction} law. Nothing was written.',
+  'error.VALIDATION_ERROR.vendor.form_1099_year':
+    'The tax year must be a whole year not after the current one ({current}); "{value}" is not. Nothing was written.',
+  'error.VALIDATION_ERROR.vendor.form_1099_filed_on':
+    'A 1099-NEC of {year} is filed after that year ends and not after today ({today}); "{value}" is not such a date. Nothing was written.',
+  'error.VALIDATION_ERROR.vendor.form_1099_receipt_id':
+    'The receipt id holds at most 100 characters; this one has {length}. Nothing was written.',
+  'error.RESOURCE_NOT_FOUND.vendor.form_1099_none':
+    'This vendor has no 1099-NEC form for {year}: generate the year first, or the vendor was not paid at the threshold.',
+  'error.VALIDATION_ERROR.vendor.form_1099_not_ready':
+    'The 1099-NEC of {year} of this vendor is a draft: it has no valid TIN. Record its W-9 and generate again. Nothing was written.',
+  'error.VALIDATION_ERROR.vendor.form_1099_already_filed':
+    'The 1099-NEC of {year} of this vendor is already {status}. Nothing was written.',
+  'error.VALIDATION_ERROR.vendor.form_1099_nothing_ready':
+    'There is no ready 1099-NEC form for {year}: generate the year, and record the W-9 of each draft. Nothing was written.',
+  // ==== end of MNE-001-991 part 2 ====
   // ==== MNE-001-239 · help by key, payment, prepaid and tax-deposit (issue #314) ====
   //
   // The second payables task: the three families whole, roots included,
