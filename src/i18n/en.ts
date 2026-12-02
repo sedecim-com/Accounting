@@ -773,6 +773,8 @@ export const EN = {
     'The policy isn_momento_de_causacion is set to "{value}" and this engine only understands {known}. None is chosen for you: that answer decides which MONTH the ISN of a payroll that crosses the month end belongs to, and with it its due date: a liability booked a month earlier than decided cannot be told from a correct one until the authority\'s demand arrives. Correct it with `mnemosine pending define isn_momento_de_causacion <{choices}>`.',
   'error.VALIDATION_ERROR.payroll.policy.isn_estado_que_causa':
     'The policy isn_estado_que_causa is set to "{value}" and this engine only understands {known}. None is chosen for you: that answer decides which state the ISN is declared to, and applying the default as if it were your criterion is how a firm ends up owing a state for years. Correct it with `mnemosine pending define isn_estado_que_causa <{choices}>`.',
+  'error.VALIDATION_ERROR.payroll.policy.us_federal_deposit_schedule':
+    'The policy us_federal_deposit_schedule is set to "{value}" and this engine only understands {known}. None is chosen for you: that answer decides whether the Form 941 taxes of a payday are due within the week or by the 15th of the following month, and a deposit dated by the wrong schedule is late. Correct it with `mnemosine pending define us_federal_deposit_schedule <{choices}>`.',
   // the employer liability
   'error.VALIDATION_ERROR.payroll.date_unreadable':
     'Expected a date \'YYYY-MM-DD\' and got "{date}": an unreadable date here would produce a plausible and false due date.',
@@ -814,6 +816,10 @@ export const EN = {
     '{count} liability row(s) of this run changed month in this close and the previous entry was removed: the answer of `isn_momento_de_causacion` moves the ISN to the month of accrual or to the month of payment, and leaving both would have doubled the tax. Check the due dates of the month that was emptied and of the one that was filled.',
   'payroll.finding.pasivo_ya_depositado_no_se_toca':
     '{count} liability row(s) are no longer in \'pending\' —deposited, waived or marked late— and were NOT rewritten: {rows}. Changing their amount would erase the evidence of what was paid.',
+  'payroll.finding.us_state_deposit_date_not_computed':
+    '{count} state liability row(s) of this run carry NO deposit date: {jurisdictions}. Each state sets its own deposit schedule, its official site could not be opened from here, and a date from memory would look certain. Check the state\'s calendar before you deposit.',
+  'payroll.finding.us_deposit_date_moved':
+    'This run moved the deposit date of {count} earlier pending row(s): {rows}. A pay date that takes a deposit period to the next-day threshold, or a quarter whose FUTA goes over the deposit threshold, makes earlier liabilities due with it. Check the deposits you scheduled.',
   'payroll.finiquito.seniority_premium.not_owed':
     'not earned: a resignation pays a seniority premium only after fifteen full years of service (LFT art. 162 fr. III)',
   'payroll.finiquito.seniority_premium.not_calculated':
@@ -3492,6 +3498,19 @@ export const EN = {
     'I credit it only in the paper of the following month, when its remittance is stated there.',
   'policy.withheld_vat_credit_month.option.after_remittance': 'Credit it in the return after the one that remitted it',
   'policy.withheld_vat_credit_month.option.payment_month': 'Credit it with the rest of the bill\'s IVA, in the month of its payment',
+
+  'policy.us_federal_deposit_schedule.question': 'Is the entity a monthly or a semiweekly depositor of its Form 941 taxes this year?',
+  'policy.us_federal_deposit_schedule.impact':
+    'Governs the due date of the 941_federal row an approved US run books in employer_tax_liabilities; us-employer-liability.ts reads it once for each approved run with US paychecks. With "semiweekly" the taxes of a Wednesday, Thursday or Friday payday are due the following Wednesday, and those of a Saturday to Tuesday payday the following Friday. With "monthly" the taxes of every payday of a month are due the 15th of the following month. Under either answer $100,000 accumulated on a day of a deposit period is due the next business day, and a monthly depositor that reaches it is treated as semiweekly through the end of the following year. FUTA and the state taxes do not read this key.',
+  'policy.us_federal_deposit_schedule.rationale':
+    'IRS Publication 15, section 11, as payroll.md of this system quotes it: the schedule is decided before each year by the Form 941 taxes of the lookback period, July 1 to June 30, monthly for $50,000 or less and semiweekly for more. This system does not compute the lookback yet, and the semiweekly date is never later than the monthly one for the same payday, so a deposit made by it is never late: the conservative option of ADR-0006. A firm whose lookback was $50,000 or less, or a new employer in its first year, answers "monthly".',
+  'policy.us_federal_deposit_schedule.why':
+    'Whether a payday\'s taxes are due within days or by the 15th of next month depends on what the entity reported in its lookback period, which I do not compute yet.',
+  'policy.us_federal_deposit_schedule.what':
+    'With "semiweekly" I date the 941 deposit of each payday the following Wednesday or Friday. With "monthly" I date it the 15th of the following month.',
+  'policy.us_federal_deposit_schedule.if_skipped': 'I date it as a semiweekly depositor, the earlier date.',
+  'policy.us_federal_deposit_schedule.option.semiweekly': 'Semiweekly: more than $50,000 of Form 941 taxes in the lookback period',
+  'policy.us_federal_deposit_schedule.option.monthly': 'Monthly: $50,000 or less in the lookback period',
 
   'policy.cash_over_limit_outside_ingestion.question':
     'When a bill is settled in cash above the LISR limit outside the CFDI ingestion, what do I do?',
@@ -7318,6 +7337,7 @@ export const EN = {
   'payroll.tax_deposit.summary': '{shown} of {total} row(s) · {amount} MXN shown · status {statuses}{scope, select, all { · all entities} other {}}',
   'payroll.tax_deposit.overdue': '{count} row(s) are past their due date and still open. Overdue employer tax accrues surcharges and updating by law; the date is the date.',
   'payroll.tax_deposit.due_date_rule': 'Due dates here follow the general rule (the 17th of the following month) and are NOT adjusted to a business day: article 12 of the CFF needs a holiday calendar this system does not have, and several states publish their own ISN calendar. Check the state calendar before you rely on an ISN date.',
+  'payroll.tax_deposit.not_computed': '{count} row(s) have no deposit date: {jurisdictions}. A US state sets its own deposit schedule and this system does not compute it yet; they are listed under --until whatever the date, so that none is left out.',
   'payroll.employee.create.file_missing': 'Missing --file: identifiers are read from a file, never from flags.',
   'payroll.employee.create.file_not_json': '--file is not valid JSON.',
   'payroll.employee.create.file_not_object': '--file must hold ONE employee as a JSON object; bulk loading is `{command}`.',
@@ -9786,7 +9806,7 @@ export const EN = {
   'help.tax_deposit.list.option.status': 'filter by liability status ({states}); repeatable',
   'help.tax_deposit.list.option.all': 'include what is already settled: deposited and waived rows too',
   'help.tax_deposit.list.option.period': 'only liabilities whose period touches this month',
-  'help.tax_deposit.list.option.until': 'only what falls due on or before this date (YYYY-MM-DD)',
+  'help.tax_deposit.list.option.until': 'only what falls due on or before this date (YYYY-MM-DD), and every row with no due date',
   'help.tax_deposit.list.option.all_entities': 'every entity of the tenant, not just the active one',
   // ==== MNE-001-240 · help by key, cfdi, e-accounting and sat (issue #314) ====
   //

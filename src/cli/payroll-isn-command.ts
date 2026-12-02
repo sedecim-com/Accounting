@@ -417,7 +417,8 @@ export interface FilaPasivoPatronal {
   period_start: string;
   period_end: string;
   amount: string;
-  due_date: string;
+  /** null: a US state row whose deposit date is not computed (MNE-001-979). */
+  due_date: string | null;
   deposit_frequency: string | null;
   status: string;
   deposited_at: Date | null;
@@ -434,7 +435,9 @@ export interface FilaPasivoPatronal {
  * aunque nadie lo haya marcado, y ése es justo el que hay que ver primero.
  */
 export function filaDePasivo(f: FilaPasivoPatronal, hoy: string): Row {
-  const dias = diasEntre(hoy, f.due_date);
+  // A row with no due date has no days left and is never overdue: it is
+  // listed, and the summary names it, rather than dated by a guess.
+  const dias = f.due_date === null ? '' : diasEntre(hoy, f.due_date);
   const abierto = f.status === 'pending' || f.status === 'late';
   return {
     id: f.id,
@@ -443,10 +446,10 @@ export function filaDePasivo(f: FilaPasivoPatronal, hoy: string): Row {
     jurisdiccion: f.jurisdiction,
     periodo: `${f.period_start}..${f.period_end}`,
     importe: f.amount,
-    fecha_limite: f.due_date,
+    fecha_limite: f.due_date ?? '',
     dias: dias,
-    vencido: abierto && dias < 0,
-    frecuencia: f.deposit_frequency ?? '',
+    vencido: abierto && typeof dias === 'number' && dias < 0,
+    frecuencia: f.deposit_frequency ?? (f.due_date === null ? 'not_computed' : ''),
     status: f.status,
     depositado_el: f.deposited_at === null ? '' : f.deposited_at.toISOString(),
     referencia: f.deposit_reference ?? '',
@@ -1232,7 +1235,7 @@ export function registerTaxDepositCommand(program: Command, deps: PayrollIsnComm
              AND ($2::uuid IS NULL OR l.entity_id = $2::uuid)
              AND ($3::date IS NULL OR l.period_end >= $3::date)
              AND ($4::date IS NULL OR l.period_start <= $4::date)
-             AND ($5::date IS NULL OR l.due_date <= $5::date)
+             AND ($5::date IS NULL OR l.due_date IS NULL OR l.due_date <= $5::date)
              AND l.status = ANY($6::text[])`;
         const params = [
           ctx.tenantId,
@@ -1300,6 +1303,11 @@ export function registerTaxDepositCommand(program: Command, deps: PayrollIsnComm
         err.write(c.dim(`  ${t('payroll.tax_deposit.summary', summary)}\n`));
         if (vencidos.length > 0) {
           err.write(c.red(`  ${t('payroll.tax_deposit.overdue', { count: vencidos.length })}\n`));
+        }
+        const undated = pintadas.filter((p) => p.fecha_limite === '');
+        if (undated.length > 0) {
+          const jurisdictions = [...new Set(undated.map((p) => String(p.jurisdiccion)))].sort().join(', ');
+          err.write(c.yellow(`  ${t('payroll.tax_deposit.not_computed', { count: undated.length, jurisdictions })}\n`));
         }
         err.write(c.dim(`  ${t('payroll.tax_deposit.due_date_rule')}\n`));
         return ExitCode.OK;
