@@ -34,7 +34,7 @@ export interface TaxInput {
   // Employee profile
   filing_status?: FilingStatus;
   w4_data?: {
-    filing_status: FilingStatus;
+    filing_status?: FilingStatus;        // Step 1(c); absent = Single (Pub 15-T, a W-4 with no entries)
     form_year?: number;                 // The year printed on the form; absent = 2020 or later (MNE-001-976)
     allowances?: number;                // Line 5 of a form of 2019 or earlier (Worksheet 1A, line 1j)
     multiple_jobs_box?: boolean;        // Box 2c
@@ -42,13 +42,16 @@ export interface TaxInput {
     other_income?: number;              // Box 4a annual
     deductions?: number;                // Box 4b annual
     extra_withholding?: number;         // Box 4c per-paycheck
+    exempt?: boolean;                   // «Exempt from withholding», below Step 4(c) (MNE-001-976 part 2)
+    effective_from?: string;            // The day the employer put the form into effect (Pub 15 §9)
   };
+  // US-specific: employees.is_exempt_fit, the exemption claim of the W-4 on file (MNE-001-976 part 2).
+  fit_exempt?: boolean;
 
   // Jurisdiction-specific extras
   state?: string;
   residence_state?: string;
   work_city?: string;
-  is_supplemental?: boolean;            // Bonus/commission paid separately
 
   // MX-specific
   sbc_daily?: number;                   // SBC (Salario Base de Cotizacion — contribution base salary), daily amount
