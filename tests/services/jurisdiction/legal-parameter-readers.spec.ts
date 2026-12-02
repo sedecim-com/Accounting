@@ -33,6 +33,7 @@ const CALL_SITES: Record<string, readonly string[]> = {
   'src/services/payroll/mx/isr-exemption.ts': ['src/services/payroll/mx/isr-exemption.ts'],
   'src/services/payroll/mx/separation-isr.ts': ['src/services/payroll/mx/separation-isr.ts'],
   'src/services/payroll/usa/federal/fica-calculator.ts': ['src/services/payroll/usa/federal/fica-calculator.ts'],
+  'src/services/payroll/usa/federal/fit-calculator.ts': ['src/services/payroll/usa/federal/fit-calculator.ts'],
   'src/services/payroll/usa/federal/futa-calculator.ts': ['src/services/payroll/usa/federal/futa-calculator.ts'],
   'src/services/payroll/usa/garnishments/garnishment-engine.ts': ['src/services/payroll/usa/garnishments/garnishment-engine.ts'],
   'src/services/payroll/usa/us-deposit-schedule.ts': ['src/services/payroll/usa/us-deposit-schedule.ts'],
@@ -59,10 +60,10 @@ describe('LEGAL_PARAMETER_READERS', () => {
     // Counted by hand from the readers: 2 floors, 6 depreciation rates, 5 art. 93 figures, the separation cap,
     // 4 of the subsidy, 8 old-age bands, 5 withholdings, 2 of LISR 27-III/28-XX, the corporate rate, the PTU,
     // 2 of the INFONAVIT credit (the damage insurance, the minimum-wage ceiling),
-    // 21 US (the Social Security wage base, the six FICA rates of MNE-001-514, two of the 1099-NEC, three of FUTA,
+    // 24 US (the Social Security wage base, the six FICA rates of MNE-001-514, two of the 1099-NEC, three of FUTA,
     // the federal minimum wage and six of CCPA Title III: the creditor share, the multiple, four support shares;
-    // the two deposit thresholds of MNE-001-979).
-    expect(ids.length).toBe(58);
+    // the two deposit thresholds of MNE-001-979; the three Worksheet 1A amounts of the FIT, lines 1g and 1k, of MNE-001-976).
+    expect(ids.length).toBe(61);
   });
 
   it('every key is spelled in the file that reads it (whole, or as a quoted prefix and its last segment)', () => {

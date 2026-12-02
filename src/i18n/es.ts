@@ -687,6 +687,14 @@ export const ES: Record<keyof typeof EN, string> = {
     'Falta el bloque de tasas «{block}» de MX para {taxYear}: sin él la cuota saldría en cero con los días cotizados correctos, que es un recibo creíble y falso.',
   'error.TAX_RATES_MISSING.rates':
     'Faltan tasas en «{block}» de MX para {taxYear}: {missing}. Una tasa ausente no es una tasa de cero.',
+  // ---- MNE-001-976 (#91): the FIT follows Pub 15-T Worksheet 1A, part 1; see en.ts ----
+  'error.FIT_W4_FIELD_INVALID':
+    'El campo {field} del Form W-4 guarda {value}, y la hoja 1A de la Pub 15-T no lo puede leer: form_year es el año impreso en el formulario, un número entero; allowances, un entero desde 0, sólo existe en un formulario de 2019 o anterior; multiple_jobs_box, la casilla del paso 2(c), es true o false. Corrige el W-4 del trabajador; no se calculó nada.',
+  'error.FIT_W4_PRE_2020_FILING_STATUS':
+    'Un Form W-4 de 2019 o anterior dice Single o Married en la línea 3, y la Pub 15-T manda no usar con él la tabla de cabeza de familia; el trabajador tiene {status}. Registra el estado de la línea 3 (single o married_jointly), o el formulario de 2020 o posterior que entregó el trabajador, con su form_year.',
+  'error.FIT_W4_PRE_2020_FIELD':
+    'Un Form W-4 de 2019 o anterior no tiene {field}: los pasos 2, 3, 4(a) y 4(b) existen desde el formulario de 2020. Quita el campo, o registra el formulario de 2020 o posterior que entregó el trabajador, con su form_year.',
+  // ---- end of MNE-001-976 ----
   // ---- MNE-001-925 (#1076): the INFONAVIT credit discount comes from the law, parts 1 and 2; see en.ts ----
   'error.INFONAVIT_CREDIT_IN_TIMES_NOT_COMPUTED':
     'La persona trabajadora {employee} tiene un crédito INFONAVIT de {value} veces el salario mínimo, que todavía no se puede calcular: el Instituto lo convierte con la UMI, y su valor no está cargado de una fuente oficial. Antes salía como salario mínimo × factor × días, unas treinta veces la mensualidad. Registra el crédito como cuota fija en pesos con el monto mensual que el Instituto señala para él.',

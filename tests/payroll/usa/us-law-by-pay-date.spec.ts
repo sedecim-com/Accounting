@@ -80,6 +80,12 @@ const FICA: Record<string, string> = {
   'medicare.additional_rate': '0.0090',
   'medicare.additional_withholding_threshold': '200000.0000',
 };
+/** The Worksheet 1A amounts of Pub 15-T (2026), lines 1g and 1k (MNE-001-976). */
+const FIT_W4: Record<string, string> = {
+  'fit.w4_line_1g.married_jointly': '12900.0000',
+  'fit.w4_line_1g.other': '8600.0000',
+  'fit.w4_line_1k.allowance': '4300.0000',
+};
 const row = (key: string, value: string) => ({
   jurisdiction: 'US', key, value, unit: key === 'futa.wage_base' ? 'USD' : 'rate', effectiveFrom: '2026-01-01',
   sourceUrl: 'test://mne-001-327', sourceNote: null,
@@ -91,7 +97,7 @@ beforeEach(() => {
   mockLaw.mockReset();
   mockLaw.mockImplementation(async (_j: string, key: string) => {
     if (key === 'ss.wage_base') return row(key, '184500.0000');
-    return row(key, LAW[key] ?? FICA[key]);
+    return row(key, LAW[key] ?? FICA[key] ?? FIT_W4[key]);
   });
   mockBrackets.mockClear();
   mockParams.mockClear();

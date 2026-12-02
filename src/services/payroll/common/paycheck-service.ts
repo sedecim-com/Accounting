@@ -14,6 +14,7 @@ import { getEmployeeYtd, getEmployeeSutaYtd } from '../tax-engine/ytd-service.js
 import { calculateGarnishments, garnishmentLaw, type GarnishmentLaw, type GarnishmentResult } from '../usa/garnishments/garnishment-engine.js';
 import { ficaRates, socialSecurityWageBase, type UsFicaRates } from '../usa/federal/fica-calculator.js';
 import { futaFigures, type UsFutaFigures } from '../usa/federal/futa-calculator.js';
+import { fitWorksheetFigures, type UsFitWorksheetFigures } from '../usa/federal/fit-calculator.js';
 import {
   leerRegistroDelSubsidio,
   notaDelSubsidioEntregado,
@@ -124,6 +125,8 @@ export interface RunReadings {
   garnishmentLaw?: Promise<GarnishmentLaw>;
   /** The six FICA rates on the run's pay date (MNE-001-514). */
   fica?: UsFicaRates;
+  /** The Worksheet 1A amounts of lines 1g and 1k on the run's pay date (MNE-001-976). */
+  fitW4?: UsFitWorksheetFigures;
 }
 
 export interface CalculatedPaycheck {
@@ -336,9 +339,12 @@ export async function checkOvertimeLines(input: PaycheckInput): Promise<void> {
  * the same calculators on a nominal wage, so this check and the calculation
  * cannot disagree about which table is read.
  */
-export async function checkUsTaxTables(input: PaycheckInput): Promise<string[]> {
+export async function checkUsTaxTables(input: PaycheckInput, run: RunReadings = {}): Promise<string[]> {
   const { emp, period } = await paycheckScope(input);
   if (emp.country_code !== 'US') return [];
+  // The Worksheet 1A amounts are law, not a table: a gap refuses by key (MNE-001-976),
+  // once per run, before the first paycheck, and the paychecks reuse the reading.
+  run.fitW4 ??= await fitWorksheetFigures(toCalendarDate(period.pay_date));
   const probe: TaxInput = {
     taxable_wages: 1,
     pay_frequency: period.frequency,
@@ -346,6 +352,7 @@ export async function checkUsTaxTables(input: PaycheckInput): Promise<string[]> 
     pay_date: toCalendarDate(period.pay_date),
     w4_data: emp.w4_data as TaxInput['w4_data'],
     state: emp.work_state || undefined,
+    fit_w4: run.fitW4,
   };
   const calculators = [taxRegistry.getRequired('US-FEDERAL', 'fit')];
   const sit = emp.work_state ? taxRegistry.get(`US-${emp.work_state}`, 'sit') : undefined;
@@ -547,9 +554,10 @@ export async function calculatePaycheck(
   let minimumWageIsrRecord: Record<string, string | number | null> | null = null;
 
   if (emp.country_code === 'US') {
-    // FIT
+    // FIT, by Pub 15-T Worksheet 1A with the amounts of lines 1g and 1k of the pay date: one read per run (MNE-001-976).
+    run.fitW4 ??= await fitWorksheetFigures(toCalendarDate(period.pay_date));
     const fitCalc = taxRegistry.getRequired('US-FEDERAL', 'fit');
-    const fit = await fitCalc.calculate({ ...baseTaxInput, taxable_wages: taxableFit, ytd_wages: ytd.gross_wages });
+    const fit = await fitCalc.calculate({ ...baseTaxInput, taxable_wages: taxableFit, ytd_wages: ytd.gross_wages, fit_w4: run.fitW4 });
     breakdown.fit = fit.tax_amount;
     employeeTaxes = employeeTaxes.plus(fit.tax_amount);
     apuntar(fit, 'EE', { taxable_wages: taxableFit });

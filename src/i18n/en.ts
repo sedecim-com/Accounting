@@ -851,6 +851,14 @@ export const EN = {
     'The rate block "{block}" of MX for {taxYear} is missing: without it the contribution would come out as zero with the right contribution days, which is a payslip that is credible and false.',
   'error.TAX_RATES_MISSING.rates':
     'Rates are missing in "{block}" of MX for {taxYear}: {missing}. A missing rate is not a zero rate.',
+  // ---- MNE-001-976 (#91): the FIT follows Pub 15-T Worksheet 1A, part 1 ----
+  'error.FIT_W4_FIELD_INVALID':
+    'The Form W-4 field {field} holds {value}, which Worksheet 1A of Pub 15-T cannot read: form_year is the year printed on the form, a whole number; allowances, a whole number from 0, exists only on a form of 2019 or earlier; multiple_jobs_box, the box of Step 2(c), is true or false. Correct the employee\'s W-4; nothing was calculated.',
+  'error.FIT_W4_PRE_2020_FILING_STATUS':
+    'A Form W-4 of 2019 or earlier states Single or Married on line 3, and Pub 15-T says not to use the head of household table for it; the employee has {status}. Record the status of line 3 (single or married_jointly), or the 2020-or-later form the employee furnished, with its form_year.',
+  'error.FIT_W4_PRE_2020_FIELD':
+    'A Form W-4 of 2019 or earlier has no {field}: Steps 2, 3, 4(a) and 4(b) exist from the 2020 form on. Remove the field, or record the 2020-or-later form the employee furnished, with its form_year.',
+  // ---- end of MNE-001-976 ----
 
   // ---- MNE-001-925 (#1076): the INFONAVIT credit discount comes from the law, parts 1 and 2 ----
   'error.INFONAVIT_CREDIT_IN_TIMES_NOT_COMPUTED':
