@@ -1,5 +1,5 @@
 -- ============================================================
--- 363 · THE FUTA CREDIT REDUCTION STATES OF EACH YEAR COME FROM SCHEDULE A
+-- 366 · THE FUTA CREDIT REDUCTION STATES OF EACH YEAR COME FROM SCHEDULE A
 --       (#1084, MNE-001-981, part 2 of 2)
 --
 -- A state that has not repaid the advances to its unemployment account reduces the

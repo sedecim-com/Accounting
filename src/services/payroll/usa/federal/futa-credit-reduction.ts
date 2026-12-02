@@ -18,7 +18,7 @@ import { getPolicy, type PolicyContext } from '../../../policy/policy-service.js
 // to its law «shall be reduced … by 5 percent of the tax imposed by section 3301
 // with respect to the wages paid by such taxpayer during such taxable year which
 // are attributable to such State», 5 more each following year. The rates of each
-// year are the Schedule A (Form 940)'s (migration 363 quotes them):
+// year are the Schedule A (Form 940)'s (migration 366 quotes them):
 //  · `futa.credit_reduction.<state>` — the rate of a state on the year's list;
 //  · `futa.credit_reduction.list` — the year's list was loaded.
 //
@@ -37,7 +37,7 @@ export const FUTA_CREDIT_REDUCTION_KEYS = {
   list: 'futa.credit_reduction.list',
 } as const;
 
-/** The states migration 363 loads (Schedule A (Form 940) of 2024, 2025 and 2026); any other is read the same way. */
+/** The states migration 366 loads (Schedule A (Form 940) of 2024, 2025 and 2026); any other is read the same way. */
 export const FUTA_CREDIT_REDUCTION_STATES_LOADED = ['CA', 'NY', 'VI'] as const;
 
 const stateKey = (state: string): string => `${FUTA_CREDIT_REDUCTION_KEYS.statePrefix}${state}`;

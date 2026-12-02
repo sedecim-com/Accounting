@@ -7,7 +7,7 @@ import { describe, it, expect, vi, beforeEach, type Mock } from 'vitest';
 // their rates (https://www.irs.gov/pub/irs-prior/f940sa--2025.pdf, read
 // 2026-12-02: «Credit reduction states for 2025. The credit reduction rate for
 // California is 0.012 (1.2%). The credit reduction rate for the U.S. Virgin
-// Islands is 0.045 (4.5%).»). Migration 363 loads each year's list as rows of
+// Islands is 0.045 (4.5%).»). Migration 366 loads each year's list as rows of
 // legal_parameters from 1 January: `futa.credit_reduction.<state>` and
 // `futa.credit_reduction.list`.
 //  · The form reads the YEAR's list: a state with no row of that year is not on
@@ -40,7 +40,7 @@ import { AppError, ValidationError } from '../../../src/utils/errors.js';
 const mockFind = findLegalParameterAt as unknown as Mock;
 const mockPolicy = getPolicy as unknown as Mock;
 
-/** The rows a base holds: key → [effective_from, value][], as migration 363 would load them. */
+/** The rows a base holds: key → [effective_from, value][], as migration 366 would load them. */
 const LOADED: Record<string, Array<[string, string | null]>> = {
   'futa.credit_reduction.list': [['2024-01-01', '3'], ['2025-01-01', '2'], ['2026-01-01', '1']],
   'futa.credit_reduction.CA': [['2024-01-01', '0.0090'], ['2025-01-01', '0.0120'], ['2026-01-01', '0.0150']],

@@ -3,7 +3,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 // ============================================================
-// MNE-001-981 (#1084), part 2 · Migration 363 loads the FUTA credit reduction
+// MNE-001-981 (#1084), part 2 · Migration 366 loads the FUTA credit reduction
 // states of 2024, 2025 and 2026 from the Schedule A (Form 940) of each year,
 // quoting it. Hand figures, from the three schedules read on irs.gov on
 // 2026-12-02: 2024 CA 0.009, NY 0.009, VI 0.042 (three states); 2025 CA 0.012,
@@ -11,8 +11,8 @@ import { join } from 'node:path';
 // ============================================================
 
 const dir = join(process.cwd(), 'src/database/migrations');
-const file = readdirSync(dir).find((n) => n.startsWith('363_'));
-const sql = (): string => readFileSync(join(dir, file ?? 'missing-363.sql'), 'utf8');
+const file = readdirSync(dir).find((n) => n.startsWith('366_'));
+const sql = (): string => readFileSync(join(dir, file ?? 'missing-366.sql'), 'utf8');
 
 const ROWS: Array<[string, string, string, string]> = [
   ['list', '2024', '3', 'states'],
@@ -28,7 +28,7 @@ const ROWS: Array<[string, string, string, string]> = [
   ['VI', '2026', '0.0000', 'rate'],
 ];
 
-describe('migration 363 · the FUTA credit reduction states by year', () => {
+describe('migration 366 · the FUTA credit reduction states by year', () => {
   it('exists', () => expect(file).toBeDefined());
 
   it.each(ROWS)('loads futa.credit_reduction.%s of %s = %s from that year’s Schedule A', (state, year, value, unit) => {

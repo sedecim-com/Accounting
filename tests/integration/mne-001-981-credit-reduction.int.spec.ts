@@ -11,7 +11,7 @@ import { AppError } from '../../src/utils/errors.js';
 
 // ============================================================
 // MNE-001-981 (#1084), part 2 · LINE 11, SCHEDULE A AND THE ACCRUAL OF THE
-// CREDIT REDUCTION, AGAINST THE ROWS MIGRATION 363 LOADS
+// CREDIT REDUCTION, AGAINST THE ROWS MIGRATION 366 LOADS
 //
 // IRC §3302(c)(2)(A), https://uscode.house.gov/us/usc/t26/s3302/, read
 // 2026-12-02: the credit is reduced «by 5 percent of the tax imposed by section
