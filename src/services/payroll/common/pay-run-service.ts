@@ -208,7 +208,9 @@ async function calculateRunOn(
   }
 
   // The same for the US bracket tables (MNE-001-353): every employee and every
-  // missing table is named in ONE error, before any paycheck exists.
+  // missing table is named in ONE error, before any paycheck exists. What every
+  // paycheck of the run reads alike is read once (MNE-001-927), from here on.
+  const readings: RunReadings = {};
   const missingTables: string[] = [];
   for (const emp of input.employee_inputs) {
     missingTables.push(...await checkUsTaxTables({
@@ -216,7 +218,7 @@ async function calculateRunOn(
       pay_run_id: payRunId,
       employee_id: emp.employee_id,
       earnings: emp.earnings,
-    }));
+    }, readings));
   }
   if (missingTables.length > 0) {
     throw new ValidationError(
@@ -263,8 +265,6 @@ async function calculateRunOn(
     });
   }
 
-  // What every paycheck of the run reads alike is read once (MNE-001-927).
-  const readings: RunReadings = {};
   for (const emp of input.employee_inputs) {
     const result = await calculatePaycheck(
       {

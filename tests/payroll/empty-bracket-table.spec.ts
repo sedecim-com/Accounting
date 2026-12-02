@@ -20,6 +20,8 @@ import { requireBrackets, getBrackets } from '../../src/services/payroll/tax-eng
  */
 const input = (tax_year: number, filing_status: 'single' | 'married_separately') => ({
   taxable_wages: 3000, pay_frequency: 'monthly' as const, tax_year, filing_status,
+  // The Worksheet 1A amounts the run reads once (MNE-001-976); the SIT ignores them.
+  fit_w4: { line1gMarriedJointly: 12900, line1gOther: 8600, allowance: 4300 },
 });
 
 beforeEach(() => { db.rows = []; });
