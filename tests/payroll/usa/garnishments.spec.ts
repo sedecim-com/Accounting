@@ -5,10 +5,18 @@ vi.mock('../../../src/database/connection.js', () => ({
   query: vi.fn(),
 }));
 
-import { calculateGarnishments } from '../../../src/services/payroll/usa/garnishments/garnishment-engine.js';
+import { calculateGarnishments, type GarnishmentLaw } from '../../../src/services/payroll/usa/garnishments/garnishment-engine.js';
 import { query } from '../../../src/database/connection.js';
 
 const mockQuery = query as unknown as Mock;
+
+/** The rows of migration 358 (MNE-001-327), as the run hands them over: this spec reads no law. */
+const law = async (): Promise<GarnishmentLaw> => ({
+  federalMinimumHourly: 7.25,
+  weeklyMinimumWageMultiple: 30,
+  creditor: 0.25,
+  support: { supporting: 0.5, notSupporting: 0.6, supportingArrears: 0.55, notSupportingArrears: 0.65 },
+});
 
 function ordersResponse(rows: Array<Record<string, unknown>>) {
   mockQuery.mockResolvedValueOnce({ rows });
@@ -20,7 +28,7 @@ describe('Garnishment engine — CCPA caps', () => {
   it('returns 0 with no active orders', async () => {
     ordersResponse([]);
     const r = await calculateGarnishments({
-      employee_id: 'e1', disposable_earnings: 1000, gross_wages: 1200, pay_frequency: 'biweekly',
+      employee_id: 'e1', disposable_earnings: 1000, gross_wages: 1200, pay_frequency: 'biweekly', pay_date: '2026-07-31', law,
     });
     expect(r.total_withheld).toBe(0);
     expect(r.per_order).toEqual([]);
@@ -34,7 +42,7 @@ describe('Garnishment engine — CCPA caps', () => {
       },
     ]);
     const r = await calculateGarnishments({
-      employee_id: 'e1', disposable_earnings: 1000, gross_wages: 1200, pay_frequency: 'biweekly',
+      employee_id: 'e1', disposable_earnings: 1000, gross_wages: 1200, pay_frequency: 'biweekly', pay_date: '2026-07-31', law,
     });
     // Cap 50% of $1000 = $500 (desired $600)
     expect(r.total_withheld).toBe(500);
@@ -49,7 +57,7 @@ describe('Garnishment engine — CCPA caps', () => {
       },
     ]);
     const r = await calculateGarnishments({
-      employee_id: 'e1', disposable_earnings: 1000, gross_wages: 1200, pay_frequency: 'biweekly',
+      employee_id: 'e1', disposable_earnings: 1000, gross_wages: 1200, pay_frequency: 'biweekly', pay_date: '2026-07-31', law,
     });
     expect(r.total_withheld).toBe(650);
   });
@@ -62,7 +70,7 @@ describe('Garnishment engine — CCPA caps', () => {
       },
     ]);
     const r = await calculateGarnishments({
-      employee_id: 'e1', disposable_earnings: 1000, gross_wages: 1200, pay_frequency: 'biweekly',
+      employee_id: 'e1', disposable_earnings: 1000, gross_wages: 1200, pay_frequency: 'biweekly', pay_date: '2026-07-31', law,
     });
     expect(r.total_withheld).toBe(300);
     expect(r.per_order[0].cap_applied).toBeNull();
@@ -76,7 +84,7 @@ describe('Garnishment engine — CCPA caps', () => {
       },
     ]);
     const r = await calculateGarnishments({
-      employee_id: 'e1', disposable_earnings: 1000, gross_wages: 1200, pay_frequency: 'weekly',
+      employee_id: 'e1', disposable_earnings: 1000, gross_wages: 1200, pay_frequency: 'weekly', pay_date: '2026-07-31', law,
     });
     // 25% of $1000 = $250
     expect(r.total_withheld).toBeLessThanOrEqual(250.01);
@@ -91,7 +99,7 @@ describe('Garnishment engine — CCPA caps', () => {
       },
     ]);
     const r = await calculateGarnishments({
-      employee_id: 'e1', disposable_earnings: 200, gross_wages: 250, pay_frequency: 'weekly',
+      employee_id: 'e1', disposable_earnings: 200, gross_wages: 250, pay_frequency: 'weekly', pay_date: '2026-07-31', law,
     });
     // min(25% × 200=50, 200 − 217.50 = −17.50→0) → 0
     expect(r.total_withheld).toBe(0);
@@ -105,7 +113,7 @@ describe('Garnishment engine — CCPA caps', () => {
       },
     ]);
     const r = await calculateGarnishments({
-      employee_id: 'e1', disposable_earnings: 1000, gross_wages: 1200, pay_frequency: 'biweekly',
+      employee_id: 'e1', disposable_earnings: 1000, gross_wages: 1200, pay_frequency: 'biweekly', pay_date: '2026-07-31', law,
     });
     expect(r.total_withheld).toBe(700);
   });
@@ -118,7 +126,7 @@ describe('Garnishment engine — CCPA caps', () => {
       },
     ]);
     const r = await calculateGarnishments({
-      employee_id: 'e1', disposable_earnings: 1000, gross_wages: 1200, pay_frequency: 'biweekly',
+      employee_id: 'e1', disposable_earnings: 1000, gross_wages: 1200, pay_frequency: 'biweekly', pay_date: '2026-07-31', law,
     });
     expect(r.total_withheld).toBe(150);
     expect(r.per_order[0].cap_applied).toBe('AWG 15%');
