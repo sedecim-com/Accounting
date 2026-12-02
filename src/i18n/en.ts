@@ -855,12 +855,29 @@ export const EN = {
     'Rates are missing in "{block}" of MX for {taxYear}: {missing}. A missing rate is not a zero rate.',
   // ---- MNE-001-976 (#91): the FIT follows Pub 15-T Worksheet 1A, part 1 ----
   'error.FIT_W4_FIELD_INVALID':
-    'The Form W-4 field {field} holds {value}, which Worksheet 1A of Pub 15-T cannot read: form_year is the year printed on the form, a whole number; allowances, a whole number from 0, exists only on a form of 2019 or earlier; multiple_jobs_box, the box of Step 2(c), is true or false. Correct the employee\'s W-4; nothing was calculated.',
+    'The Form W-4 field {field} holds {value}, which is not what the form holds. A W-4 is a JSON object: form_year is the year printed on the form, a whole number from 1900; filing_status (Step 1(c)) is single, married_jointly, head_of_household or married_separately; multiple_jobs_box (Step 2(c)) and exempt are true or false; dependents_amount, other_income, deductions and extra_withholding (Steps 3, 4(a), 4(b) and 4(c)) are dollar amounts from 0, to the cent; allowances, a whole number from 0, exist only on a form of 2019 or earlier; effective_from is a date, YYYY-MM-DD. Correct the employee\'s W-4.',
   'error.FIT_W4_PRE_2020_FILING_STATUS':
     'A Form W-4 of 2019 or earlier states Single or Married on line 3, and Pub 15-T says not to use the head of household table for it; the employee has {status}. Record the status of line 3 (single or married_jointly), or the 2020-or-later form the employee furnished, with its form_year.',
   'error.FIT_W4_PRE_2020_FIELD':
     'A Form W-4 of 2019 or earlier has no {field}: Steps 2, 3, 4(a) and 4(b) exist from the 2020 form on. Remove the field, or record the 2020-or-later form the employee furnished, with its form_year.',
   // ---- end of MNE-001-976 ----
+  // ---- MNE-001-976 (#91): the W-4 validated when captured, edited with its effective date, and the exemption claim, part 2 ----
+  'error.FIT_W4_UNKNOWN_FIELD':
+    'A Form W-4 has no field {fields}. Its fields are form_year, filing_status, multiple_jobs_box, dependents_amount, other_income, deductions, extra_withholding, allowances, exempt and effective_from; a field the form does not have is refused, never dropped. Nothing was saved.',
+  'error.FIT_W4_EXEMPT_WITH_STEPS':
+    'A Form W-4 that claims exemption from withholding cannot also carry {field}: the form says to complete only Steps 1(a), 1(b) and 5, and Pub 15 lets the employer treat such a form as invalid. Ask the employee for a valid form.',
+  'error.FIT_W4_EXEMPT_NEEDS_YEAR':
+    'A Form W-4 that claims exemption from withholding must state its year (form_year): the claim holds only for the year printed on the form, and Pub 15 says to begin withholding when no new form arrives by 15 February of the next one.',
+  'error.FIT_W4_NOT_YET_IN_EFFECT':
+    'The Form W-4 on file takes effect on {effective}, and this paycheck is paid on {payDate}: Pub 15 says not to adjust withholding for pay periods before the effective date of a new form. Pay on or after {effective}, or record the form in force on that day again with its effective_from (the audit trail keeps the one it replaced). Nothing was calculated.',
+  'help.employee.edit.option.w4':
+    'JSON file with the Form W-4 the employee furnished; it replaces the one on file from its effective_from (default: today), and the audit trail keeps the old one',
+  'payroll.employee.edit.w4_not_json': '--w4 is not valid JSON: write the Form W-4 as one JSON object. Nothing was saved.',
+  // ---- end of MNE-001-976 part 2 ----
+  // ---- MNE-001-983 (#1084): the EFW2 file is refused until it follows SSA Pub 42-007, part 1 ----
+  'error.EFW2_LAYOUT_NOT_VERIFIED':
+    'The EFW2 file is not produced: its record layout has not been verified against SSA Publication 42-007 (Specifications for Filing Forms W-2 Electronically), and the simplified file this system used to write does not follow it, so the SSA could reject it. Nothing was read or written, and no SSN was read. Until the layout is verified, file the W-2s with the SSA by your own means.',
+  // ---- end of MNE-001-983 ----
 
   // ---- MNE-001-925 (#1076): the INFONAVIT credit discount comes from the law, parts 1 and 2 ----
   'error.INFONAVIT_CREDIT_IN_TIMES_NOT_COMPUTED':
@@ -8411,6 +8428,48 @@ export const EN = {
     '    mnemosine filing correct --form iva --period 2026-08 --replaces OP-0801 --filed-on 2026-10-02 --acuse OP-0802 --capture-line LC-0802 --payable 5500.00 --paid 500.00 --paid-on 2026-10-02 --credit OP-0701:3000.00 --json',
   'filing.correct.replaces_required': 'Missing --replaces: give the acuse of the return in force this amended return replaces. The first return of a month is recorded with `mnemosine filing record`. Nothing was written.',
   'filing.correct.recorded': 'Recorded: {acuse} replaces {replaced} and is the {period} return in force. Both are kept. Nothing was sent to the SAT.',
+  // ==== MNE-001-980 · filing prepare: the Form 941 line by line (issue #1084) ====
+  'help.filing.prepare.description':
+    'Prepare a US employer return line by line from the approved pay runs, kept as the one filing of its quarter or year until it is filed',
+  'help.filing.prepare.option.form': 'which return: {forms} (941 the employer\'s quarterly federal return, 940 the annual FUTA return)',
+  'help.filing.prepare.option.quarter': 'quarter the Form 941 covers, as YYYY-QN (for example 2026-Q3)',
+  'help.filing.prepare.footer':
+    'Lines 1 to 15 of Form 941 come from what the approved and paid pay runs of the quarter withheld, with the rates of the law in force on the quarter\'s last day. Line 13 adds the deposits recorded for the quarter.\n' +
+    'Asking again refreshes the same filing. A 941 already filed is never rewritten: correcting it is a Form 941-X, which is not prepared here. Line 16 and Schedule B are not prepared yet.\n' +
+    'Lines 3 to 8 of Form 940 count the payments of the approved and paid pay runs of the calendar year, what of them is exempt from FUTA, and only the first $7,000 of each worker\'s wages; lines 12 to 17 follow, and line 13 adds the FUTA deposits recorded for the year. Lines 9 to 11 and Schedule A are not prepared yet. A 940 already filed is never rewritten.\n' +
+    'Nothing is sent to the IRS.\n' +
+    '\nExamples:\n' +
+    '  Prepare the 941 of the third quarter of 2026:\n' +
+    '    mnemosine filing prepare --form 941 --quarter 2026-Q3\n' +
+    '  The same, with every line and finding as JSON:\n' +
+    '    mnemosine filing prepare --form 941 --quarter 2026-Q3 --json\n' +
+    '  Prepare the 940 of 2026:\n' +
+    '    mnemosine filing prepare --form 940 --year 2026',
+  'filing.prepare.form_invalid': '--form "{value}" is not a return this command prepares: use {forms}. Nothing was written.',
+  'filing.prepare.quarter_invalid': '--quarter "{value}" is not a quarter: use YYYY-QN, for example 2026-Q3. Nothing was written.',
+  'filing.prepare.saved':
+    'Form 941 of {period} {action, select, created {prepared} other {refreshed}}: filing {id}, ready. It is not filed: nothing was sent to the IRS.',
+  'payroll.form_941.already_filed':
+    'The Form 941 of {period} is already {status} (filing {id}) and is not rewritten. Correcting a filed return is a Form 941-X, which this system does not prepare.',
+  'payroll.finding.form_941_employer_share_rounding':
+    'The runs booked {booked} of employer social security and Medicare tax; the form figures {form} on the quarter\'s wages (line 5e less the employee share). The {difference} comes from rounding each paycheck: depositing what the runs booked leaves it on line 14 or 15.',
+  'payroll.finding.form_941_line_16_not_prepared':
+    'Line 16 of the Form 941 of {period} (the deposit schedule and the tax liability by month) and Schedule B are NOT prepared yet: fill them in from the pay dates before filing.',
+  // ==== end of MNE-001-980 ====
+  // ==== MNE-001-981 · filing prepare: the Form 940 lines 3 to 8 (issue #1084) ====
+  'help.filing.prepare.option.year': 'calendar year the Form 940 covers, as YYYY (for example 2026)',
+  'filing.prepare.year_invalid': '--year "{value}" is not a year: the Form 940 covers a calendar year, give it as YYYY, for example 2026. Nothing was written.',
+  'filing.prepare.quarter_not_for_940': '--quarter does not apply to the Form 940, which covers a calendar year: use --year YYYY. Nothing was written.',
+  'filing.prepare.year_not_for_941': '--year does not apply to the Form 941, which covers a quarter: use --quarter YYYY-QN. Nothing was written.',
+  'filing.prepare.saved_940':
+    'Form 940 of {year} {action, select, created {prepared} other {refreshed}}: filing {id}, ready. It is not filed: nothing was sent to the IRS.',
+  'payroll.form_940.already_filed':
+    'The Form 940 of {year} is already {status} (filing {id}) and is not rewritten. Correcting a filed return is an amended Form 940 (box a checked, every amount as it should have been), which this system does not prepare.',
+  'payroll.finding.form_940_futa_booked_differs':
+    'The pay runs of {year} booked {booked} of FUTA; line 8 is {form}, the first wage base of each worker\'s FUTA wages at the rate after the maximum credit. The {difference} comes from rounding each paycheck or from a run that counted the wage base differently: depositing what the runs booked leaves it on line 14 or 15.',
+  'payroll.finding.form_940_lines_9_to_11_not_prepared':
+    'Lines 9 and 10 (wages excluded from state unemployment tax, or state tax paid late), line 11 with Schedule A (the credit reduction of a state) and Part 1 (the states) of the Form 940 of {year} are NOT prepared yet: fill them in before filing. In a year with a credit reduction state, line 11 raises the tax.',
+  // ==== end of MNE-001-981 ====
   // ==== MNE-001-457 · annual figure record (issue #622) ====
   'help.annual.description': 'The year of the entity for tax: the figures read off its filed annual return, and its income tax proposed at close',
   'help.annual.figure.description': 'Figures of a filed annual return that the provisional payments need',
@@ -8788,7 +8847,7 @@ export const EN = {
   'help.payroll.accrue.option.period': 'period to accrue: 2026-03, or any unambiguous part of its name',
   // ---- MNE-001-278 · the writers of the payroll CFDI's party data: employee edit and entity edit --imss-registration (issue #92) ----
   'help.employee.edit.description':
-    'Correct what the payroll CFDI states of one employee: fiscal postal code, risk class, work state, integrated daily wage, RFC, CURP, NSS',
+    'Correct what the payroll CFDI states of one employee: fiscal postal code, risk class, work state, integrated daily wage, RFC, CURP, NSS; or record a US employee\'s new Form W-4',
   'help.employee.edit.argument.employee': 'employee number or id',
   'help.employee.edit.option.postal_code': 'postal code of the fiscal address, as on the tax status certificate (5 digits)',
   'help.employee.edit.option.reason': 'justification recorded in the audit trail',
@@ -8799,7 +8858,9 @@ export const EN = {
     '  The risk class and the state where the employee works:\n' +
     '    mnemosine employee edit E-0042 --risk-class 2 --work-state QUE\n' +
     '  RFC, CURP and NSS from a file, a JSON object with "rfc", "curp" and "nss", so they never reach shell history:\n' +
-    '    mnemosine employee edit E-0042 --file ana-ids.json',
+    '    mnemosine employee edit E-0042 --file ana-ids.json\n' +
+    '  A US employee\'s new Form W-4, a JSON object with its fields, such as "form_year" and "filing_status":\n' +
+    '    mnemosine employee edit US-0007 --w4 w4-2026.json --reason "New W-4 furnished on 1 August"',
   'help.entity.edit.option.imss_registration': 'IMSS employer registration (registro patronal), 11 characters; the payroll CFDI states it',
   'platform.entity.edit.imss_registration_updated': '{name} IMSS employer registration: {registration}',
   // ---- end of MNE-001-278 ----
@@ -8808,7 +8869,7 @@ export const EN = {
   'help.employee.edit.option.risk_class': 'work risk class, 1 to 5 (99 if it does not apply)',
   'help.employee.edit.option.work_state': "the SAT's key of the state where the employee works: JAL, CMX, NLE…",
   'payroll.employee.edit.nothing_to_set':
-    'Nothing to set: pass --postal-code, --risk-class, --work-state, --sbc or --file (RFC, CURP, NSS).',
+    'Nothing to set: pass --postal-code, --risk-class, --work-state, --sbc or --file (RFC, CURP, NSS), or --w4 (the Form W-4).',
   // ---- end of MNE-001-928 ----
   // ---- MNE-001-1029 · employee edit --sbc (issue #92) ----
   'help.employee.edit.option.sbc':
@@ -9822,6 +9883,46 @@ export const EN = {
   'help.tax_deposit.list.option.period': 'only liabilities whose period touches this month',
   'help.tax_deposit.list.option.until': 'only what falls due on or before this date (YYYY-MM-DD), and every row with no due date',
   'help.tax_deposit.list.option.all_entities': 'every entity of the tenant, not just the active one',
+  // ==== MNE-001-979 part 2 · tax-deposit record (issue #1084) ====
+  'help.tax_deposit.record.description':
+    'Record that a US employer tax row was deposited: mark it deposited with its trace and day, and post Dr its payroll payable, Cr the payroll bank',
+  'help.tax_deposit.record.argument.id': 'the liability row id, as `tax-deposit list` shows it',
+  'help.tax_deposit.record.option.reference': 'the EFT trace number or the state confirmation, at most 100 characters (required)',
+  'help.tax_deposit.record.option.date': 'the day the deposit was made, YYYY-MM-DD: not before the pay date and not after today (required)',
+  'help.tax_deposit.record.footer':
+    'The entry debits the payable the pay run credited (FIT and FICA for the 941 row, FUTA, SUTA, or state and local tax) and credits the cash_payroll bank, on the deposit day. Lines 13 of Form 941 and Form 940 count the row once it is deposited. A row already deposited is refused, and so is a Mexican one.\n' +
+    '\nExamples:\n' +
+    '  The 941 deposit of a payday, made through EFTPS on 5 August:\n' +
+    '    mnemosine tax-deposit record 5f1c8e3a-0000-4000-8000-000000000979 --reference 270805-SYN-0001 --date 2026-08-05\n' +
+    '  See the entry first, without writing anything:\n' +
+    '    mnemosine tax-deposit record 5f1c8e3a-0000-4000-8000-000000000979 --reference 270805-SYN-0001 --date 2026-08-05 --dry-run',
+  'payroll.tax_deposit.record.key_unneeded':
+    'a row is deposited once: recording it again is refused, so a retry cannot post twice',
+  'payroll.tax_deposit.record.id_invalid': '"{value}" is not the id of a liability row. Copy it from `mnemosine tax-deposit list`.',
+  'payroll.tax_deposit.record.reference_missing':
+    '--reference is the trace of the deposit (the EFT trace number or the state confirmation) and is required: a deposit with no trace cannot be matched to the bank or to the IRS notice.',
+  'payroll.tax_deposit.record.reference_too_long': '--reference holds at most {max} characters; this one has {length}.',
+  'payroll.tax_deposit.record.summary': '{taxType} {jurisdiction} of the payday {payDate}: {amount} deposited on {date}, trace {reference}.',
+  'payroll.tax_deposit.record.confirm': 'Record the deposit of {amount} of {taxType} {jurisdiction} on {date} and post its entry?',
+  'payroll.tax_deposit.record.aborted': 'Nothing recorded.',
+  'payroll.tax_deposit.record.aborted_no_terminal':
+    'Nothing recorded: no terminal to confirm on. Add -y to record without asking, or --dry-run to see the entry.',
+  'payroll.tax_deposit.record.dry_run': 'Dry run: nothing was written.',
+  'payroll.tax_deposit.record.recorded': 'Recorded: the row is deposited and entry {entry} is posted.',
+  'error.RESOURCE_NOT_FOUND.tax_deposit.liability':
+    'This entity has no liability row {id}. A row of another entity is not visible from here; list them with `mnemosine tax-deposit list --all`.',
+  'error.RESOURCE_ALREADY_EXISTS.tax_deposit.already_deposited':
+    'This row is already deposited (on {date}, trace {reference}). A deposit is recorded once; if that one was wrong, reverse its entry. Nothing was written.',
+  'error.VALIDATION_ERROR.tax_deposit.waived': 'The {taxType} {jurisdiction} row is waived: nothing is owed on it. Nothing was written.',
+  'error.VALIDATION_ERROR.tax_deposit.not_us':
+    'The {taxType} {jurisdiction} row is not a United States tax: this leaf records US deposits only. Nothing was written.',
+  'error.VALIDATION_ERROR.tax_deposit.before_pay_date':
+    'A deposit on {date} is before the payday {payDate} whose tax it pays. Nothing was written.',
+  'error.VALIDATION_ERROR.tax_deposit.in_future':
+    'A deposit on {date} is after today ({today}): record a deposit once it is made. Nothing was written.',
+  'error.PAYROLL_ACCOUNT_MAPPING_MISSING.tax_deposit':
+    'The payroll mapping of this entity has no account for {bucket}, which the {taxType} deposit needs. Map it as the pay run does (payroll_account_mapping). Nothing was written.',
+  // ==== end of MNE-001-979 part 2 ====
   // ==== MNE-001-240 · help by key, cfdi, e-accounting and sat (issue #314) ====
   //
   // Fiscal 1/2: the three families whole, roots included, English as shown

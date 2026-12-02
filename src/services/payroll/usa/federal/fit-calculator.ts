@@ -10,6 +10,7 @@ import {
 } from '../../tax-engine/tax-tables.js';
 import { legalParameterAt, LegalParameterUnavailableError, notInForce } from '../../../jurisdiction/legal-parameters.js';
 import { AppError } from '../../../../utils/errors.js';
+import { readW4 } from './w4.js';
 
 // ============================================================
 // US Federal Income Tax — IRS Publication 15-T, Worksheet 1A
@@ -76,29 +77,8 @@ export function validFilingStatus(declarado: string | undefined | null): FilingS
   );
 }
 
-/** The W-4 field a worksheet line reads is refused by key when it is not what the form holds. */
-function invalidField(field: string, value: unknown): AppError {
-  return new AppError(422, 'FIT_W4_FIELD_INVALID', {
-    key: 'error.FIT_W4_FIELD_INVALID',
-    params: { field, value: JSON.stringify(value) },
-  });
-}
-
-/** A whole number of at least `min`, or absent. */
-function wholeNumber(w4: Record<string, unknown>, field: string, min: number): number | undefined {
-  const value = w4[field];
-  if (value === undefined || value === null) return undefined;
-  if (typeof value !== 'number' || !Number.isInteger(value) || value < min) {
-    throw invalidField(field, value);
-  }
-  return value;
-}
-
 /** An amount of the form (Steps 3, 4(a), 4(b), 4(c), line 6), as a Decimal; zero when absent. */
 const amount = (w4: Record<string, unknown>, field: string): Decimal => new Decimal(Number(w4[field] ?? 0) || 0);
-
-/** The fields a 2019-or-earlier form does not have: Step 2, Step 3, 4(a) and 4(b) of the 2020 form. */
-const FIELDS_OF_THE_2020_FORM = ['multiple_jobs_box', 'dependents_amount', 'other_income', 'deductions'] as const;
 
 /** Worksheet 2b: the row in which the amount «is at least the amount in column A but less than the amount in column B». */
 function rowOf(brackets: TaxBracket[], annual: Decimal): TaxBracket {
@@ -127,38 +107,52 @@ export class UsFederalFitCalculator implements ITaxCalculator {
     // un `filing_status` fuera de catálogo tenía FIT = $0.00 todo el año, con
     // el patrón como retenedor omiso ante el IRS. El defecto no es que el
     // valor sea raro: es que el cero no se distinga de una retención legítima.
-    const w4 = (input.w4_data ?? {}) as Record<string, unknown>;
-    const declaredStatus = (w4.filing_status as string | undefined) ?? input.filing_status;
-    const filingStatus = validFilingStatus(declaredStatus);
-    const undeclaredNote = declaredStatus == null ? '; filing_status undeclared, defaulted to single' : '';
+    let w4 = (input.w4_data ?? {}) as Record<string, unknown>;
+    let declaredStatus = (w4.filing_status as string | undefined) ?? input.filing_status;
+    let filingStatus = validFilingStatus(declaredStatus);
 
-    // Which form: the year printed on it. Without one, a form of 2020 or later: Pub 15-T
-    // treats a new employee who furnishes none as Single with no entries in Steps 2-4.
-    const formYear = wholeNumber(w4, 'form_year', 1900);
-    const pre2020 = formYear !== undefined && formYear <= 2019;
-    const allowances = wholeNumber(w4, 'allowances', 0);
-    const box = w4.multiple_jobs_box;
-    if (box !== undefined && box !== null && typeof box !== 'boolean') throw invalidField('multiple_jobs_box', box);
-    if (pre2020) {
-      // «Don't use the Head of Household table if the Form W-4 is from 2019 or earlier»:
-      // line 3 of that form is Single or Married.
-      if (filingStatus !== 'single' && filingStatus !== 'married_jointly') {
-        throw new AppError(422, 'FIT_W4_PRE_2020_FILING_STATUS', {
-          key: 'error.FIT_W4_PRE_2020_FILING_STATUS',
-          params: { status: filingStatus },
-        });
-      }
-      const foreign = FIELDS_OF_THE_2020_FORM.find((f) => ![undefined, null, false, 0].includes(w4[f] as never));
-      if (foreign) throw new AppError(422, 'FIT_W4_PRE_2020_FIELD', { key: 'error.FIT_W4_PRE_2020_FIELD', params: { field: foreign } });
-    } else if (allowances !== undefined) {
-      throw invalidField('allowances', allowances);
+    // Which form, from when, and whether it claims exemption (`exempt`, or employees.is_exempt_fit).
+    // Without a form_year, a form of 2020 or later: Pub 15-T treats a new employee who furnishes
+    // none as Single with no entries in Steps 2-4. The rules are those of the capture (w4.ts).
+    const exempt = input.fit_exempt === true || w4.exempt === true;
+    let form = readW4(w4, filingStatus, exempt);
+    const payDay = payDateOrYearEnd(input);
+    // «Don't adjust withholding for pay periods before the effective date of the new form» (Pub 15 §9).
+    if (form.inEffectFrom !== undefined && payDay < form.inEffectFrom) {
+      throw new AppError(422, 'FIT_W4_NOT_YET_IN_EFFECT', {
+        key: 'error.FIT_W4_NOT_YET_IN_EFFECT',
+        params: { effective: form.inEffectFrom, payDate: payDay },
+      });
     }
-    const checked = !pre2020 && box === true;
+    let exemptionNote = '';
+    if (exempt) {
+      // Pub 15-T: «shall have no federal income tax withheld»; Pub 15 §9: the claim holds for the
+      // year of the form, and without a new form by February 15 of the next year, «begin
+      // withholding as if they had checked the box for Single or Married filing separately in
+      // Step 1(c) and made no entries in Step 2, Step 3, or Step 4».
+      const lastDay = `${form.formYear! + 1}-02-15`;
+      if (payDay <= lastDay) {
+        return {
+          jurisdiction: this.jurisdiction,
+          tax_type: this.taxType,
+          tax_amount: 0,
+          taxable_wages_used: taxable_wages,
+          notes: `Form W-4 of ${form.formYear} claims exemption from withholding (Pub 15-T): no FIT withheld through ${lastDay}`,
+        };
+      }
+      exemptionNote = `; the exemption of the Form W-4 of ${form.formYear} expired on ${form.formYear! + 1}-02-16 (Pub 15 §9): withheld as single with no entries in Steps 2 to 4`;
+      w4 = {};
+      declaredStatus = 'single';
+      filingStatus = 'single';
+      form = readW4(w4, filingStatus, false);
+    }
+    const undeclaredNote = declaredStatus == null ? '; filing_status undeclared, defaulted to single' : '';
+    const { pre2020, allowances, checked } = form;
 
     // The table and the amounts of the year the wages are PAID (MNE-001-327): a period that
     // closes on 31 December and is paid on 5 January withholds by the new ones.
     const year = paymentYear(input);
-    const figures = input.fit_w4 ?? (await fitWorksheetFigures(payDateOrYearEnd(input)));
+    const figures = input.fit_w4 ?? (await fitWorksheetFigures(payDay));
     const brackets = await this.schedule(year, filingStatus, checked);
 
     // Step 1. 1a × 1b = 1c.
@@ -196,7 +190,7 @@ export class UsFederalFitCalculator implements ITaxCalculator {
       tax_amount: total.toDecimalPlaces(2, Decimal.ROUND_HALF_UP).toNumber(),
       taxable_wages_used: taxable_wages,
       rate_applied: row.rate,
-      notes: `Pub 15-T Worksheet 1A ${year}, ${filingStatus}: ${lineNote}; adjusted annual ${adjusted.toFixed(2)}${undeclaredNote}`,
+      notes: `Pub 15-T Worksheet 1A ${year}, ${filingStatus}: ${lineNote}; adjusted annual ${adjusted.toFixed(2)}${undeclaredNote}${exemptionNote}`,
     };
   }
 

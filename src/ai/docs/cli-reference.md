@@ -13,7 +13,7 @@ Notes for the agent:
   config file (./mnemosine.config.json before ~/.mnemosine/config.json).
 - It is listed only on the root help below, but the long spelling
   `--tenant <uuid>` is taken before AND after any subcommand. The short
-  spelling is `-T` at the root and `-t` on the 279 of 442 subcommands
+  spelling is `-T` at the root and `-t` on the 281 of 444 subcommands
   that declare it; the rest answer `-t` with "unknown option", so prefer the
   long spelling and you never have to check.
 - A tenant that is not a UUID exits 2, whichever of the three sources
@@ -9675,6 +9675,9 @@ Commands:
                               («complementaria») already filed in the SAT
                               portal, linked to the return it replaces; both are
                               kept
+  prepare|preparar [options]  Prepare a US employer return line by line from the
+                              approved pay runs, kept as the one filing of its
+                              quarter or year until it is filed
   help [command]              display help for command
 ```
 
@@ -9819,6 +9822,43 @@ Examples:
     mnemosine filing correct --form iva --period 2026-07 --replaces OP-0701 --filed-on 2026-09-10 --acuse OP-0702 --in-favor 4200.00 --dry-run
   Amend August: 8,500.00 of IVA less the same 3,000.00 credited from July, 5,500.00 payable, and the 500.00 of difference paid that day:
     mnemosine filing correct --form iva --period 2026-08 --replaces OP-0801 --filed-on 2026-10-02 --acuse OP-0802 --capture-line LC-0802 --payable 5500.00 --paid 500.00 --paid-on 2026-10-02 --credit OP-0701:3000.00 --json
+```
+
+### `mnemosine filing prepare` (alias: preparar)
+
+```
+Usage: mnemosine filing prepare|preparar [options]
+
+Prepare a US employer return line by line from the approved pay runs, kept as
+the one filing of its quarter or year until it is filed
+
+Options:
+  -e, --entity <idOrName>                  legal entity to operate on (defaults to the active one)
+  -t, --tenant <id>                        tenant (firm) whose data to scope to
+  -u, --user <email>                       acting user, for attribution and permissions
+  --format <table|json|ndjson|csv|tsv|md>  output format (default: "table")
+  --json                                   shorthand for --format json
+  -o, --output <path>                      write to a file instead of stdout
+  --fields [names]                         comma-separated columns; with no value, lists the available ones
+  -q, --quiet                              identifiers only, one per line, for piping
+  --form <form>                            which return: 941 | 940 (941 the employer's quarterly federal return, 940 the annual FUTA return)
+  --quarter <YYYY-QN>                      quarter the Form 941 covers, as YYYY-QN (for example 2026-Q3)
+  --year <YYYY>                            calendar year the Form 940 covers, as YYYY (for example 2026)
+  -y, --yes                                skip the confirmation prompt
+  -h, --help                               display help for command
+
+Lines 1 to 15 of Form 941 come from what the approved and paid pay runs of the quarter withheld, with the rates of the law in force on the quarter's last day. Line 13 adds the deposits recorded for the quarter.
+Asking again refreshes the same filing. A 941 already filed is never rewritten: correcting it is a Form 941-X, which is not prepared here. Line 16 and Schedule B are not prepared yet.
+Lines 3 to 8 of Form 940 count the payments of the approved and paid pay runs of the calendar year, what of them is exempt from FUTA, and only the first $7,000 of each worker's wages; lines 12 to 17 follow, and line 13 adds the FUTA deposits recorded for the year. Lines 9 to 11 and Schedule A are not prepared yet. A 940 already filed is never rewritten.
+Nothing is sent to the IRS.
+
+Examples:
+  Prepare the 941 of the third quarter of 2026:
+    mnemosine filing prepare --form 941 --quarter 2026-Q3
+  The same, with every line and finding as JSON:
+    mnemosine filing prepare --form 941 --quarter 2026-Q3 --json
+  Prepare the 940 of 2026:
+    mnemosine filing prepare --form 940 --year 2026
 ```
 
 ## `mnemosine annual` (alias: anual)
@@ -10225,12 +10265,16 @@ Usage: mnemosine tax-deposit|entero [options] [command]
 Employer tax liabilities: what is owed, to whom, and by when
 
 Options:
-  -h, --help             display help for command
+  -h, --help                       display help for command
 
 Commands:
-  list|listar [options]  Accrued employer liabilities with their due date and
-                         status, soonest due first
-  help [command]         display help for command
+  list|listar [options]            Accrued employer liabilities with their due
+                                   date and status, soonest due first
+  record|registrar [options] <id>  Record that a US employer tax row was
+                                   deposited: mark it deposited with its trace
+                                   and day, and post Dr its payroll payable, Cr
+                                   the payroll bank
+  help [command]                   display help for command
 ```
 
 ### `mnemosine tax-deposit list` (alias: listar)
@@ -10265,6 +10309,42 @@ Examples:
   mnemosine tax-deposit list --period 2026-07 --all
   # Anything falling due before the 17th, as JSON for a reminder job.
   mnemosine tax-deposit list --until 2026-08-17 --json
+```
+
+### `mnemosine tax-deposit record` (alias: registrar)
+
+```
+Usage: mnemosine tax-deposit record|registrar [options] <id>
+
+Record that a US employer tax row was deposited: mark it deposited with its
+trace and day, and post Dr its payroll payable, Cr the payroll bank
+
+Arguments:
+  id                                       the liability row id, as `tax-deposit list` shows it
+
+Options:
+  -e, --entity <idOrName>                  legal entity to operate on (defaults to the active one)
+  -t, --tenant <id>                        tenant (firm) whose data to scope to
+  -u, --user <email>                       acting user, for attribution and permissions
+  --format <table|json|ndjson|csv|tsv|md>  output format (default: "table")
+  --json                                   shorthand for --format json
+  -o, --output <path>                      write to a file instead of stdout
+  --fields [names]                         comma-separated columns; with no value, lists the available ones
+  -q, --quiet                              identifiers only, one per line, for piping
+  --reference <text>                       the EFT trace number or the state confirmation, at most 100 characters (required)
+  --date <date>                            the day the deposit was made, YYYY-MM-DD: not before the pay date and not after today (required)
+  -y, --yes                                skip the confirmation prompt
+  --dry-run                                compute and show the full effect; write nothing and call nothing external
+  --idempotency-key <key>                  not needed: this command already deduplicates on the state it writes; accepted and ignored
+  -h, --help                               display help for command
+
+The entry debits the payable the pay run credited (FIT and FICA for the 941 row, FUTA, SUTA, or state and local tax) and credits the cash_payroll bank, on the deposit day. Lines 13 of Form 941 and Form 940 count the row once it is deposited. A row already deposited is refused, and so is a Mexican one.
+
+Examples:
+  The 941 deposit of a payday, made through EFTPS on 5 August:
+    mnemosine tax-deposit record 5f1c8e3a-0000-4000-8000-000000000979 --reference 270805-SYN-0001 --date 2026-08-05
+  See the entry first, without writing anything:
+    mnemosine tax-deposit record 5f1c8e3a-0000-4000-8000-000000000979 --reference 270805-SYN-0001 --date 2026-08-05 --dry-run
 ```
 
 ## `mnemosine garnishment` (alias: embargo)
@@ -10426,7 +10506,8 @@ Commands:
   edit|editar [options] <employee>  Correct what the payroll CFDI states of one
                                     employee: fiscal postal code, risk class,
                                     work state, integrated daily wage, RFC,
-                                    CURP, NSS
+                                    CURP, NSS; or record a US employee's new
+                                    Form W-4
   help [command]                    display help for command
 ```
 
@@ -10536,7 +10617,8 @@ Examples:
 Usage: mnemosine employee edit|editar [options] <employee>
 
 Correct what the payroll CFDI states of one employee: fiscal postal code, risk
-class, work state, integrated daily wage, RFC, CURP, NSS
+class, work state, integrated daily wage, RFC, CURP, NSS; or record a US
+employee's new Form W-4
 
 Arguments:
   employee                                 employee number or id
@@ -10555,6 +10637,7 @@ Options:
   --work-state <key>                       the SAT's key of the state where the employee works: JAL, CMX, NLE…
   --sbc <amount>                           integrated daily wage (SBC), such as 524.66: the base of the IMSS quotas and the SalarioDiarioIntegrado of the payroll CFDI
   --file <path>                            JSON object with "rfc", "curp" and/or "nss": identifiers never go on the command line
+  --w4 <path>                              JSON file with the Form W-4 the employee furnished; it replaces the one on file from its effective_from (default: today), and the audit trail keeps the old one
   --reason <text>                          justification recorded in the audit trail
   -y, --yes                                skip the confirmation prompt
   -h, --help                               display help for command
@@ -10566,6 +10649,8 @@ Examples:
     mnemosine employee edit E-0042 --risk-class 2 --work-state QUE
   RFC, CURP and NSS from a file, a JSON object with "rfc", "curp" and "nss", so they never reach shell history:
     mnemosine employee edit E-0042 --file ana-ids.json
+  A US employee's new Form W-4, a JSON object with its fields, such as "form_year" and "filing_status":
+    mnemosine employee edit US-0007 --w4 w4-2026.json --reason "New W-4 furnished on 1 August"
 ```
 
 ## `mnemosine payslip` (alias: recibo)

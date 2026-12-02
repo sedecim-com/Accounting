@@ -691,12 +691,29 @@ export const ES: Record<keyof typeof EN, string> = {
     'Faltan tasas en «{block}» de MX para {taxYear}: {missing}. Una tasa ausente no es una tasa de cero.',
   // ---- MNE-001-976 (#91): the FIT follows Pub 15-T Worksheet 1A, part 1; see en.ts ----
   'error.FIT_W4_FIELD_INVALID':
-    'El campo {field} del Form W-4 guarda {value}, y la hoja 1A de la Pub 15-T no lo puede leer: form_year es el año impreso en el formulario, un número entero; allowances, un entero desde 0, sólo existe en un formulario de 2019 o anterior; multiple_jobs_box, la casilla del paso 2(c), es true o false. Corrige el W-4 del trabajador; no se calculó nada.',
+    'El campo {field} del Form W-4 guarda {value}, que no es lo que el formulario lleva ahí. Un W-4 es un objeto JSON: form_year es el año impreso en el formulario, un entero desde 1900; filing_status (paso 1(c)) es single, married_jointly, head_of_household o married_separately; multiple_jobs_box (paso 2(c)) y exempt son true o false; dependents_amount, other_income, deductions y extra_withholding (pasos 3, 4(a), 4(b) y 4(c)) son importes en dólares desde 0, al centavo; allowances, un entero desde 0, sólo existe en un formulario de 2019 o anterior; effective_from es una fecha, AAAA-MM-DD. Corrige el W-4 del trabajador.',
   'error.FIT_W4_PRE_2020_FILING_STATUS':
     'Un Form W-4 de 2019 o anterior dice Single o Married en la línea 3, y la Pub 15-T manda no usar con él la tabla de cabeza de familia; el trabajador tiene {status}. Registra el estado de la línea 3 (single o married_jointly), o el formulario de 2020 o posterior que entregó el trabajador, con su form_year.',
   'error.FIT_W4_PRE_2020_FIELD':
     'Un Form W-4 de 2019 o anterior no tiene {field}: los pasos 2, 3, 4(a) y 4(b) existen desde el formulario de 2020. Quita el campo, o registra el formulario de 2020 o posterior que entregó el trabajador, con su form_year.',
   // ---- end of MNE-001-976 ----
+  // ---- MNE-001-976 (#91): the W-4 validated when captured, edited with its effective date, and the exemption claim, part 2; see en.ts ----
+  'error.FIT_W4_UNKNOWN_FIELD':
+    'Un Form W-4 no tiene el campo {fields}. Sus campos son form_year, filing_status, multiple_jobs_box, dependents_amount, other_income, deductions, extra_withholding, allowances, exempt y effective_from; un campo que el formulario no tiene se rechaza, nunca se descarta. No se guardó nada.',
+  'error.FIT_W4_EXEMPT_WITH_STEPS':
+    'Un Form W-4 que reclama la exención de retención no puede llevar también {field}: el formulario manda llenar sólo los pasos 1(a), 1(b) y 5, y la Pub 15 permite al patrón tratar un formulario así como inválido. Pide al trabajador un formulario válido.',
+  'error.FIT_W4_EXEMPT_NEEDS_YEAR':
+    'Un Form W-4 que reclama la exención de retención debe decir su año (form_year): la exención vale sólo para el año impreso en el formulario, y la Pub 15 manda empezar a retener si no llega uno nuevo a más tardar el 15 de febrero del año siguiente.',
+  'error.FIT_W4_NOT_YET_IN_EFFECT':
+    'El Form W-4 registrado surte efecto el {effective}, y este recibo se paga el {payDate}: la Pub 15 manda no ajustar la retención de periodos de pago anteriores a la fecha de efecto de un formulario nuevo. Paga el {effective} o después, o vuelve a registrar el formulario vigente ese día con su effective_from (el rastro de auditoría guarda el que se reemplazó). No se calculó nada.',
+  'help.employee.edit.option.w4':
+    'archivo JSON con el Form W-4 que entregó el trabajador; reemplaza al registrado desde su effective_from (por omisión, hoy), y el rastro de auditoría guarda el anterior',
+  'payroll.employee.edit.w4_not_json': '--w4 no es JSON válido: escribe el Form W-4 como un objeto JSON. No se guardó nada.',
+  // ---- end of MNE-001-976 part 2 ----
+  // ---- MNE-001-983 (#1084): the EFW2 file is refused until it follows SSA Pub 42-007, part 1; see en.ts ----
+  'error.EFW2_LAYOUT_NOT_VERIFIED':
+    'El archivo EFW2 no se produce: su formato de registros no se ha verificado contra la Publicación 42-007 de la SSA (Specifications for Filing Forms W-2 Electronically), y el archivo simplificado que este sistema escribía no la sigue, así que la SSA podría rechazarlo. No se leyó ni se escribió nada, y no se leyó ningún SSN. Mientras el formato no se verifique, presenta las W-2 ante la SSA por tus propios medios.',
+  // ---- end of MNE-001-983 ----
   // ---- MNE-001-925 (#1076): the INFONAVIT credit discount comes from the law, parts 1 and 2; see en.ts ----
   'error.INFONAVIT_CREDIT_IN_TIMES_NOT_COMPUTED':
     'La persona trabajadora {employee} tiene un crédito INFONAVIT de {value} veces el salario mínimo, que todavía no se puede calcular: el Instituto lo convierte con la UMI, y su valor no está cargado de una fuente oficial. Antes salía como salario mínimo × factor × días, unas treinta veces la mensualidad. Registra el crédito como cuota fija en pesos con el monto mensual que el Instituto señala para él.',
@@ -7434,6 +7451,48 @@ export const ES: Record<keyof typeof EN, string> = {
     '    mnemosine filing correct --form iva --period 2026-08 --replaces OP-0801 --filed-on 2026-10-02 --acuse OP-0802 --capture-line LC-0802 --payable 5500.00 --paid 500.00 --paid-on 2026-10-02 --credit OP-0701:3000.00 --json',
   'filing.correct.replaces_required': 'Falta --replaces: da el acuse de la declaración vigente que esta complementaria sustituye. La primera declaración de un mes se registra con `mnemosine filing record`. No se escribió nada.',
   'filing.correct.recorded': 'Registrada: {acuse} sustituye a {replaced} y es la declaración vigente de {period}. Las dos se conservan. No se envió nada al SAT.',
+  // ==== MNE-001-980 · filing prepare: the Form 941 line by line (issue #1084) ====
+  'help.filing.prepare.description':
+    'Prepara una declaración patronal de EE. UU. renglón por renglón con las corridas aprobadas, y la guarda como la única de su trimestre o su año hasta que se presente',
+  'help.filing.prepare.option.form': 'qué declaración: {forms} (941 la trimestral federal del patrón, 940 la anual del FUTA)',
+  'help.filing.prepare.option.quarter': 'trimestre que cubre la forma 941, en la forma YYYY-QN (por ejemplo 2026-Q3)',
+  'help.filing.prepare.footer':
+    'Los renglones 1 a 15 de la forma 941 salen de lo que retuvieron las corridas aprobadas y pagadas del trimestre, con las tasas de la ley vigentes el último día del trimestre. El renglón 13 suma los depósitos registrados del trimestre.\n' +
+    'Pedirla otra vez actualiza la misma declaración. Una 941 ya presentada nunca se reescribe: corregirla es una forma 941-X, que aquí no se prepara. El renglón 16 y el Schedule B todavía no se preparan.\n' +
+    'Los renglones 3 a 8 de la forma 940 cuentan los pagos de las corridas aprobadas y pagadas del año calendario, lo exento de FUTA y sólo los primeros 7,000 dólares de salario de cada trabajador; los renglones 12 a 17 los siguen, y el 13 suma los depósitos de FUTA registrados del año. Los renglones 9 a 11 y el Schedule A todavía no se preparan. Una 940 ya presentada nunca se reescribe.\n' +
+    'No se envía nada al IRS.\n' +
+    '\nEjemplos:\n' +
+    '  Preparar la 941 del tercer trimestre de 2026:\n' +
+    '    mnemosine filing prepare --form 941 --quarter 2026-Q3\n' +
+    '  Lo mismo, con cada renglón y cada hallazgo en JSON:\n' +
+    '    mnemosine filing prepare --form 941 --quarter 2026-Q3 --json\n' +
+    '  Preparar la 940 de 2026:\n' +
+    '    mnemosine filing prepare --form 940 --year 2026',
+  'filing.prepare.form_invalid': '--form "{value}" no es una declaración que este comando prepare: usa {forms}. No se escribió nada.',
+  'filing.prepare.quarter_invalid': '--quarter "{value}" no es un trimestre: usa YYYY-QN, por ejemplo 2026-Q3. No se escribió nada.',
+  'filing.prepare.saved':
+    'Forma 941 de {period} {action, select, created {preparada} other {actualizada}}: declaración {id}, lista. No está presentada: no se envió nada al IRS.',
+  'payroll.form_941.already_filed':
+    'La forma 941 de {period} ya está en estado {status} (declaración {id}) y no se reescribe. Corregir una declaración presentada es una forma 941-X, que este sistema no prepara.',
+  'payroll.finding.form_941_employer_share_rounding':
+    'Las corridas apuntaron {booked} de seguro social y Medicare patronal; la forma calcula {form} sobre los salarios del trimestre (renglón 5e menos la parte del trabajador). La diferencia de {difference} viene de redondear cada recibo: depositar lo que apuntaron las corridas la deja en el renglón 14 o 15.',
+  'payroll.finding.form_941_line_16_not_prepared':
+    'El renglón 16 de la forma 941 de {period} (el calendario de depósito y el pasivo por mes) y el Schedule B todavía NO se preparan: llénalos con las fechas de pago antes de presentar.',
+  // ==== end of MNE-001-980 ====
+  // ==== MNE-001-981 · filing prepare: the Form 940 lines 3 to 8 (issue #1084) ====
+  'help.filing.prepare.option.year': 'año calendario que cubre la forma 940, en la forma YYYY (por ejemplo 2026)',
+  'filing.prepare.year_invalid': '--year "{value}" no es un año: la forma 940 cubre un año calendario, dalo como YYYY, por ejemplo 2026. No se escribió nada.',
+  'filing.prepare.quarter_not_for_940': '--quarter no aplica a la forma 940, que cubre un año calendario: usa --year YYYY. No se escribió nada.',
+  'filing.prepare.year_not_for_941': '--year no aplica a la forma 941, que cubre un trimestre: usa --quarter YYYY-QN. No se escribió nada.',
+  'filing.prepare.saved_940':
+    'Forma 940 de {year} {action, select, created {preparada} other {actualizada}}: declaración {id}, lista. No está presentada: no se envió nada al IRS.',
+  'payroll.form_940.already_filed':
+    'La forma 940 de {year} ya está en estado {status} (declaración {id}) y no se reescribe. Corregir una declaración presentada es una forma 940 enmendada (casilla a marcada, cada importe como debió ser), que este sistema no prepara.',
+  'payroll.finding.form_940_futa_booked_differs':
+    'Las corridas de {year} apuntaron {booked} de FUTA; el renglón 8 dice {form}, la primera base salarial de cada trabajador a la tasa después del crédito máximo. La diferencia de {difference} viene de redondear cada recibo o de una corrida que contó la base de otra manera: depositar lo que apuntaron las corridas la deja en el renglón 14 o 15.',
+  'payroll.finding.form_940_lines_9_to_11_not_prepared':
+    'Los renglones 9 y 10 (salarios excluidos del impuesto estatal de desempleo, o impuesto estatal pagado tarde), el renglón 11 con el Schedule A (la reducción de crédito de un estado) y la parte 1 (los estados) de la forma 940 de {year} todavía NO se preparan: llénalos antes de presentar. En un año con un estado en reducción de crédito, el renglón 11 sube el impuesto.',
+  // ==== end of MNE-001-981 ====
   // ==== MNE-001-457 · annual figure record (issue #622) ====
   'help.annual.description': 'El ejercicio fiscal de la entidad: las cifras que se toman de su declaración anual presentada, y su ISR propuesto al cierre',
   'help.annual.figure.description': 'Cifras de una declaración anual presentada que los pagos provisionales necesitan',
@@ -7810,7 +7869,7 @@ export const ES: Record<keyof typeof EN, string> = {
   'help.payroll.accrue.option.period': 'periodo a devengar: 2026-03, o cualquier parte inequívoca de su nombre',
   // ---- MNE-001-278 · the writers of the payroll CFDI's party data; see en.ts ----
   'help.employee.edit.description':
-    'Corrige lo que el CFDI de nómina declara de un empleado: código postal fiscal, clase de riesgo, estado, salario diario integrado, RFC, CURP, NSS',
+    'Corrige lo que el CFDI de nómina declara de un empleado: código postal fiscal, clase de riesgo, estado, salario diario integrado, RFC, CURP, NSS; o registra el nuevo Form W-4 de un empleado de EE. UU.',
   'help.employee.edit.argument.employee': 'número de empleado o id',
   'help.employee.edit.option.postal_code': 'código postal del domicilio fiscal, el de la constancia de situación fiscal (5 dígitos)',
   'help.employee.edit.option.reason': 'justificación que queda en el rastro de auditoría',
@@ -7821,7 +7880,9 @@ export const ES: Record<keyof typeof EN, string> = {
     '  La clase de riesgo y el estado donde trabaja el empleado:\n' +
     '    mnemosine employee edit E-0042 --risk-class 2 --work-state QUE\n' +
     '  RFC, CURP y NSS desde un archivo, un objeto JSON con "rfc", "curp" y "nss", para que nunca queden en el historial:\n' +
-    '    mnemosine employee edit E-0042 --file ana-ids.json',
+    '    mnemosine employee edit E-0042 --file ana-ids.json\n' +
+    '  El nuevo Form W-4 de un empleado de EE. UU., un objeto JSON con sus campos, como "form_year" y "filing_status":\n' +
+    '    mnemosine employee edit US-0007 --w4 w4-2026.json --reason "W-4 nuevo entregado el 1 de agosto"',
   'help.entity.edit.option.imss_registration': 'registro patronal del IMSS, 11 caracteres; lo declara el CFDI de nómina',
   'platform.entity.edit.imss_registration_updated': 'Registro patronal del IMSS de {name}: {registration}',
   // ---- end of MNE-001-278 ----
@@ -7830,7 +7891,7 @@ export const ES: Record<keyof typeof EN, string> = {
   'help.employee.edit.option.risk_class': 'clase de riesgo de trabajo, de 1 a 5 (99 si no aplica)',
   'help.employee.edit.option.work_state': 'clave del SAT del estado donde trabaja el empleado: JAL, CMX, NLE…',
   'payroll.employee.edit.nothing_to_set':
-    'Nada que fijar: pasa --postal-code, --risk-class, --work-state, --sbc o --file (RFC, CURP, NSS).',
+    'Nada que fijar: pasa --postal-code, --risk-class, --work-state, --sbc o --file (RFC, CURP, NSS), o --w4 (el Form W-4).',
   // ---- end of MNE-001-928 ----
   // ---- MNE-001-1029 · employee edit --sbc; see en.ts ----
   'help.employee.edit.option.sbc':
@@ -8872,6 +8933,46 @@ export const ES: Record<keyof typeof EN, string> = {
   'help.tax_deposit.list.option.period': 'sólo los pasivos cuyo periodo toca este mes',
   'help.tax_deposit.list.option.until': 'sólo lo que vence en esta fecha o antes (AAAA-MM-DD), y todo renglón sin fecha límite',
   'help.tax_deposit.list.option.all_entities': 'todas las entidades del inquilino, no sólo la activa',
+  // ==== MNE-001-979 part 2 · tax-deposit record (issue #1084) ====
+  'help.tax_deposit.record.description':
+    'Registra que un renglón de impuesto patronal de EE. UU. se depositó: lo marca depositado con su referencia y su día, y contabiliza el cargo a su pasivo de nómina y el abono al banco de nómina',
+  'help.tax_deposit.record.argument.id': 'el id del renglón de pasivo, como lo muestra `tax-deposit list`',
+  'help.tax_deposit.record.option.reference': 'el número de rastreo de la transferencia o el folio del estado, hasta 100 caracteres (obligatoria)',
+  'help.tax_deposit.record.option.date': 'el día en que se hizo el depósito, AAAA-MM-DD: no antes del día de pago ni después de hoy (obligatoria)',
+  'help.tax_deposit.record.footer':
+    'La póliza carga el pasivo que abonó la corrida (FIT y FICA en el renglón de la 941, FUTA, SUTA, o impuesto estatal y local) y abona el banco de cash_payroll, el día del depósito. Las líneas 13 de la forma 941 y de la 940 cuentan el renglón en cuanto queda depositado. Se niega un renglón ya depositado, y también uno mexicano.\n' +
+    '\nEjemplos:\n' +
+    '  El depósito de la 941 de un día de pago, hecho por EFTPS el 5 de agosto:\n' +
+    '    mnemosine tax-deposit record 5f1c8e3a-0000-4000-8000-000000000979 --reference 270805-SYN-0001 --date 2026-08-05\n' +
+    '  Ver antes la póliza, sin escribir nada:\n' +
+    '    mnemosine tax-deposit record 5f1c8e3a-0000-4000-8000-000000000979 --reference 270805-SYN-0001 --date 2026-08-05 --dry-run',
+  'payroll.tax_deposit.record.key_unneeded':
+    'un renglón se deposita una sola vez: registrarlo de nuevo se niega, así que un reintento no puede contabilizar dos veces',
+  'payroll.tax_deposit.record.id_invalid': '"{value}" no es el id de un renglón de pasivo. Cópialo de `mnemosine tax-deposit list`.',
+  'payroll.tax_deposit.record.reference_missing':
+    '--reference es el rastro del depósito (el número de rastreo de la transferencia o el folio del estado) y es obligatoria: un depósito sin rastro no se puede amarrar al banco ni al aviso del IRS.',
+  'payroll.tax_deposit.record.reference_too_long': '--reference admite hasta {max} caracteres; ésta tiene {length}.',
+  'payroll.tax_deposit.record.summary': '{taxType} {jurisdiction} del día de pago {payDate}: {amount} depositado el {date}, referencia {reference}.',
+  'payroll.tax_deposit.record.confirm': '¿Registrar el depósito de {amount} de {taxType} {jurisdiction} el {date} y contabilizar su póliza?',
+  'payroll.tax_deposit.record.aborted': 'No se registró nada.',
+  'payroll.tax_deposit.record.aborted_no_terminal':
+    'No se registró nada: no hay terminal donde confirmar. Agrega -y para registrar sin preguntar, o --dry-run para ver la póliza.',
+  'payroll.tax_deposit.record.dry_run': 'Ensayo: no se escribió nada.',
+  'payroll.tax_deposit.record.recorded': 'Registrado: el renglón quedó depositado y la póliza {entry} está contabilizada.',
+  'error.RESOURCE_NOT_FOUND.tax_deposit.liability':
+    'Esta entidad no tiene el renglón de pasivo {id}. Un renglón de otra entidad no se ve desde aquí; lístalos con `mnemosine tax-deposit list --all`.',
+  'error.RESOURCE_ALREADY_EXISTS.tax_deposit.already_deposited':
+    'Este renglón ya está depositado (el {date}, referencia {reference}). Un depósito se registra una vez; si ése estaba mal, reversa su póliza. No se escribió nada.',
+  'error.VALIDATION_ERROR.tax_deposit.waived': 'El renglón {taxType} {jurisdiction} está dispensado: no se debe nada en él. No se escribió nada.',
+  'error.VALIDATION_ERROR.tax_deposit.not_us':
+    'El renglón {taxType} {jurisdiction} no es un impuesto de Estados Unidos: esta hoja registra sólo depósitos de EE. UU. No se escribió nada.',
+  'error.VALIDATION_ERROR.tax_deposit.before_pay_date':
+    'Un depósito del {date} es anterior al día de pago {payDate} cuyo impuesto paga. No se escribió nada.',
+  'error.VALIDATION_ERROR.tax_deposit.in_future':
+    'Un depósito del {date} es posterior a hoy ({today}): registra un depósito cuando ya se hizo. No se escribió nada.',
+  'error.PAYROLL_ACCOUNT_MAPPING_MISSING.tax_deposit':
+    'El mapeo de nómina de esta entidad no tiene cuenta para {bucket}, que el depósito de {taxType} necesita. Mapéala como lo hace la corrida (payroll_account_mapping). No se escribió nada.',
+  // ==== end of MNE-001-979 part 2 ====
   // ==== MNE-001-240 · help by key, cfdi, e-accounting and sat (issue #314) ====
   'help.cfdi.description':
     'El espejo de CFDI: listar, inspeccionar, estatus en el SAT, el rastro del clasificador y contabilizar un CFDI emitido',
