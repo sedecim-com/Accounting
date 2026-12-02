@@ -51,7 +51,7 @@ deja de escribirse es el RECUENTO. La pregunta distinta
 
 El binario ejecuta hoy **320 comandos** repartidos en **82 familias** de primer nivel. De las **1666** filas del catálogo, **303** (18.2 %) ya se pueden invocar.
 
-Del motor que cada comando necesita, **336** filas lo declaran completo, **377** a medias y **953** inexistente.
+Del motor que cada comando necesita, **337** filas lo declaran completo, **376** a medias y **953** inexistente.
 
 **Fase 1** —«sin esto no se puede llevar una contabilidad completa desde el CLI»— son **401** filas, de las que **230** ya se teclean.
 
@@ -78,7 +78,7 @@ Contadas por COMANDO, las 1666 filas son **1644 rutas únicas**: **17 rutas** es
 | `asset` | 67 | 6 |
 | `period` | 15 | 6 |
 
-**1 de 607** citas `archivo:línea` ya no resuelven — 1 a archivos que se borraron (src/services/integrations/email/sendgrid-adapter.ts).
+**1 de 606** citas `archivo:línea` ya no resuelven — 1 a archivos que se borraron (src/services/integrations/email/sendgrid-adapter.ts).
 
 _Que una cita resuelva no prueba que siga apuntando a lo mismo: sólo que el archivo existe y tiene esa línea. El juicio ✅/🟡/❌ de cada fila es humano y se revisa a mano._
 
@@ -1854,7 +1854,7 @@ El agente puede leer, simular, auditar, explicar y **preparar borradores**; nunc
 | `mnemosine payroll accrual show` · `nomina devengo ver` | Muestra la provisión vigente por concepto y su movimiento contra el periodo anterior | `--period`, `--json` | ❌ | lectura | ✓ | 2 |
 | `mnemosine tax-deposit create` · `entero crear` | Crea las obligaciones de entero de la corrida con su fecha límite por autoridad y calendario de depósito | `--run`, `--dry-run`, `--idempotency-key` | 🟡 `employer_tax_liabilities` (src/database/migrations/008_payroll.sql:329) sólo se **lee** en 940 y 941; **nada la escribe**, por eso ambas formas reportan cero depósitos | escritura | ✓ | 2 |
 | `mnemosine tax-deposit list` · `entero listar` | Lista lo que se debe y cuándo, por autoridad y por entity, con lo vencido primero | `--until`, `--within <duracion>`, `--status` (`pending \| deposited \| late \| waived`), `--all-entities`, `--json` | ✅ **hecha en F08a**: `acumularPasivoPatronal` escribe IMSS patronal, INFONAVIT y un renglón de ISN POR ESTADO al aprobar la corrida, y `tax-deposit list --until` los muestra con lo que vence primero arriba; `--within <duracion>` sigue sin construirse. MNE-001-979 (parte 1): una corrida de EE. UU. aprobada apunta `941_federal`, `futa` y `sit`/`sdi`/`suta`/`local` por estado con su fecha de depósito de la Pub 15; los renglones estatales van sin fecha (`not_computed`), `--until` los incluye siempre y el resumen nombra los estados | lectura | ✓ | 2 |
-| `mnemosine tax-deposit record <id>` · `entero registrar` | Registra el pago ya hecho por EFTPS, SIPARE o portal estatal con su folio como evidencia | `--reference`, `--as-of`, `--amount`, `--file` | 🟡 `deposited_at` y `deposit_reference` existen (src/database/migrations/008_payroll.sql:341-342) y no tienen escritor | escritura | ✗ | 2 |
+| `mnemosine tax-deposit record <id>` · `entero registrar` | Registra el pago ya hecho por EFTPS, SIPARE o portal estatal con su folio como evidencia | `--reference`, `--date`, `-y/--yes`, `--dry-run`, `--idempotency-key` (no hace falta: un renglón se deposita una vez) | ✅ **MNE-001-979 (parte 2)**, sólo renglones de EE. UU.: marca el renglón `deposited` con `deposited_at` y `deposit_reference` y contabiliza el pago (cargo al pasivo de nómina que abonó la corrida —FIT y FICA para `941_federal`, FUTA, SUTA o estatal y local—, abono al banco de `cash_payroll`), en una transacción, con auditoría; las líneas 13 de la 941 y la 940 lo leen. Se niega lo ya depositado, lo dispensado, un renglón mexicano, una fecha anterior al día de pago o posterior a hoy y un pasivo sin mapeo; `--as-of`, `--amount` y `--file` no se construyeron (un depósito parcial no existe aún) | irreversible | ✗ | 2 |
 | `mnemosine tax-deposit remit <id>` · `entero enterar` | Entera el impuesto retenido ante la autoridad y captura el acuse electrónico | `--live`, `-y/--yes`, `--profile`, `--dry-run`, `--idempotency-key` | ❌ sin canal EFTPS ni SIPARE | irreversible | ✗ | 3 |
 | `mnemosine tax-deposit reconcile` · `entero conciliar` | Concilia enterado contra retenido por autoridad y detecta pasivos que llevan meses sin pagarse | `--period`, `--authority`, `--json` | ❌ | lectura | ✓ | 2 |
 | `mnemosine tax-table import` · `tabla-fiscal importar` | Importa el juego de parámetros y tarifas de un ejercicio desde archivo, con fechas efectivas separadas para salario mínimo (enero) y UMA (febrero) | `--year`, `--jurisdiction`, `--file`, `--dry-run` | 🟡 `tax_tables` y `tax_parameters` existen y se siembran **por migración SQL** (src/database/migrations/009_tax_tables_2026.sql); no hay cargador, ni fecha efectiva usable (`effective_from` existe pero las consultas van por `tax_year`, src/services/payroll/tax-engine/tax-tables.ts:25) | escritura | ✗ | 2 |
