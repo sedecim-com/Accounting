@@ -8399,18 +8399,21 @@ export const EN = {
   'filing.correct.recorded': 'Recorded: {acuse} replaces {replaced} and is the {period} return in force. Both are kept. Nothing was sent to the SAT.',
   // ==== MNE-001-980 · filing prepare: the Form 941 line by line (issue #1084) ====
   'help.filing.prepare.description':
-    'Prepare a US quarterly return line by line from the approved pay runs, kept as the one filing of its quarter until it is filed',
-  'help.filing.prepare.option.form': 'which return: {forms} (the employer\'s quarterly federal return)',
-  'help.filing.prepare.option.quarter': 'quarter it covers, as YYYY-QN (for example 2026-Q3)',
+    'Prepare a US employer return line by line from the approved pay runs, kept as the one filing of its quarter or year until it is filed',
+  'help.filing.prepare.option.form': 'which return: {forms} (941 the employer\'s quarterly federal return, 940 the annual FUTA return)',
+  'help.filing.prepare.option.quarter': 'quarter the Form 941 covers, as YYYY-QN (for example 2026-Q3)',
   'help.filing.prepare.footer':
     'Lines 1 to 15 of Form 941 come from what the approved and paid pay runs of the quarter withheld, with the rates of the law in force on the quarter\'s last day. Line 13 adds the deposits recorded for the quarter.\n' +
     'Asking again refreshes the same filing. A 941 already filed is never rewritten: correcting it is a Form 941-X, which is not prepared here. Line 16 and Schedule B are not prepared yet.\n' +
+    'Lines 3 to 8 of Form 940 count the payments of the approved and paid pay runs of the calendar year, what of them is exempt from FUTA, and only the first $7,000 of each worker\'s wages; lines 12 to 17 follow, and line 13 adds the FUTA deposits recorded for the year. Lines 9 to 11 and Schedule A are not prepared yet. A 940 already filed is never rewritten.\n' +
     'Nothing is sent to the IRS.\n' +
     '\nExamples:\n' +
     '  Prepare the 941 of the third quarter of 2026:\n' +
     '    mnemosine filing prepare --form 941 --quarter 2026-Q3\n' +
     '  The same, with every line and finding as JSON:\n' +
-    '    mnemosine filing prepare --form 941 --quarter 2026-Q3 --json',
+    '    mnemosine filing prepare --form 941 --quarter 2026-Q3 --json\n' +
+    '  Prepare the 940 of 2026:\n' +
+    '    mnemosine filing prepare --form 940 --year 2026',
   'filing.prepare.form_invalid': '--form "{value}" is not a return this command prepares: use {forms}. Nothing was written.',
   'filing.prepare.quarter_invalid': '--quarter "{value}" is not a quarter: use YYYY-QN, for example 2026-Q3. Nothing was written.',
   'filing.prepare.saved':
@@ -8422,6 +8425,20 @@ export const EN = {
   'payroll.finding.form_941_line_16_not_prepared':
     'Line 16 of the Form 941 of {period} (the deposit schedule and the tax liability by month) and Schedule B are NOT prepared yet: fill them in from the pay dates before filing.',
   // ==== end of MNE-001-980 ====
+  // ==== MNE-001-981 · filing prepare: the Form 940 lines 3 to 8 (issue #1084) ====
+  'help.filing.prepare.option.year': 'calendar year the Form 940 covers, as YYYY (for example 2026)',
+  'filing.prepare.year_invalid': '--year "{value}" is not a year: the Form 940 covers a calendar year, give it as YYYY, for example 2026. Nothing was written.',
+  'filing.prepare.quarter_not_for_940': '--quarter does not apply to the Form 940, which covers a calendar year: use --year YYYY. Nothing was written.',
+  'filing.prepare.year_not_for_941': '--year does not apply to the Form 941, which covers a quarter: use --quarter YYYY-QN. Nothing was written.',
+  'filing.prepare.saved_940':
+    'Form 940 of {year} {action, select, created {prepared} other {refreshed}}: filing {id}, ready. It is not filed: nothing was sent to the IRS.',
+  'payroll.form_940.already_filed':
+    'The Form 940 of {year} is already {status} (filing {id}) and is not rewritten. Correcting a filed return is an amended Form 940 (box a checked, every amount as it should have been), which this system does not prepare.',
+  'payroll.finding.form_940_futa_booked_differs':
+    'The pay runs of {year} booked {booked} of FUTA; line 8 is {form}, the first wage base of each worker\'s FUTA wages at the rate after the maximum credit. The {difference} comes from rounding each paycheck or from a run that counted the wage base differently: depositing what the runs booked leaves it on line 14 or 15.',
+  'payroll.finding.form_940_lines_9_to_11_not_prepared':
+    'Lines 9 and 10 (wages excluded from state unemployment tax, or state tax paid late), line 11 with Schedule A (the credit reduction of a state) and Part 1 (the states) of the Form 940 of {year} are NOT prepared yet: fill them in before filing. In a year with a credit reduction state, line 11 raises the tax.',
+  // ==== end of MNE-001-981 ====
   // ==== MNE-001-457 · annual figure record (issue #622) ====
   'help.annual.description': 'The year of the entity for tax: the figures read off its filed annual return, and its income tax proposed at close',
   'help.annual.figure.description': 'Figures of a filed annual return that the provisional payments need',

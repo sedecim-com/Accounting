@@ -7422,18 +7422,21 @@ export const ES: Record<keyof typeof EN, string> = {
   'filing.correct.recorded': 'Registrada: {acuse} sustituye a {replaced} y es la declaración vigente de {period}. Las dos se conservan. No se envió nada al SAT.',
   // ==== MNE-001-980 · filing prepare: the Form 941 line by line (issue #1084) ====
   'help.filing.prepare.description':
-    'Prepara una declaración trimestral de EE. UU. renglón por renglón con las corridas aprobadas, y la guarda como la única de su trimestre hasta que se presente',
-  'help.filing.prepare.option.form': 'qué declaración: {forms} (la trimestral federal del patrón)',
-  'help.filing.prepare.option.quarter': 'trimestre que cubre, en la forma YYYY-QN (por ejemplo 2026-Q3)',
+    'Prepara una declaración patronal de EE. UU. renglón por renglón con las corridas aprobadas, y la guarda como la única de su trimestre o su año hasta que se presente',
+  'help.filing.prepare.option.form': 'qué declaración: {forms} (941 la trimestral federal del patrón, 940 la anual del FUTA)',
+  'help.filing.prepare.option.quarter': 'trimestre que cubre la forma 941, en la forma YYYY-QN (por ejemplo 2026-Q3)',
   'help.filing.prepare.footer':
     'Los renglones 1 a 15 de la forma 941 salen de lo que retuvieron las corridas aprobadas y pagadas del trimestre, con las tasas de la ley vigentes el último día del trimestre. El renglón 13 suma los depósitos registrados del trimestre.\n' +
     'Pedirla otra vez actualiza la misma declaración. Una 941 ya presentada nunca se reescribe: corregirla es una forma 941-X, que aquí no se prepara. El renglón 16 y el Schedule B todavía no se preparan.\n' +
+    'Los renglones 3 a 8 de la forma 940 cuentan los pagos de las corridas aprobadas y pagadas del año calendario, lo exento de FUTA y sólo los primeros 7,000 dólares de salario de cada trabajador; los renglones 12 a 17 los siguen, y el 13 suma los depósitos de FUTA registrados del año. Los renglones 9 a 11 y el Schedule A todavía no se preparan. Una 940 ya presentada nunca se reescribe.\n' +
     'No se envía nada al IRS.\n' +
     '\nEjemplos:\n' +
     '  Preparar la 941 del tercer trimestre de 2026:\n' +
     '    mnemosine filing prepare --form 941 --quarter 2026-Q3\n' +
     '  Lo mismo, con cada renglón y cada hallazgo en JSON:\n' +
-    '    mnemosine filing prepare --form 941 --quarter 2026-Q3 --json',
+    '    mnemosine filing prepare --form 941 --quarter 2026-Q3 --json\n' +
+    '  Preparar la 940 de 2026:\n' +
+    '    mnemosine filing prepare --form 940 --year 2026',
   'filing.prepare.form_invalid': '--form "{value}" no es una declaración que este comando prepare: usa {forms}. No se escribió nada.',
   'filing.prepare.quarter_invalid': '--quarter "{value}" no es un trimestre: usa YYYY-QN, por ejemplo 2026-Q3. No se escribió nada.',
   'filing.prepare.saved':
@@ -7445,6 +7448,20 @@ export const ES: Record<keyof typeof EN, string> = {
   'payroll.finding.form_941_line_16_not_prepared':
     'El renglón 16 de la forma 941 de {period} (el calendario de depósito y el pasivo por mes) y el Schedule B todavía NO se preparan: llénalos con las fechas de pago antes de presentar.',
   // ==== end of MNE-001-980 ====
+  // ==== MNE-001-981 · filing prepare: the Form 940 lines 3 to 8 (issue #1084) ====
+  'help.filing.prepare.option.year': 'año calendario que cubre la forma 940, en la forma YYYY (por ejemplo 2026)',
+  'filing.prepare.year_invalid': '--year "{value}" no es un año: la forma 940 cubre un año calendario, dalo como YYYY, por ejemplo 2026. No se escribió nada.',
+  'filing.prepare.quarter_not_for_940': '--quarter no aplica a la forma 940, que cubre un año calendario: usa --year YYYY. No se escribió nada.',
+  'filing.prepare.year_not_for_941': '--year no aplica a la forma 941, que cubre un trimestre: usa --quarter YYYY-QN. No se escribió nada.',
+  'filing.prepare.saved_940':
+    'Forma 940 de {year} {action, select, created {preparada} other {actualizada}}: declaración {id}, lista. No está presentada: no se envió nada al IRS.',
+  'payroll.form_940.already_filed':
+    'La forma 940 de {year} ya está en estado {status} (declaración {id}) y no se reescribe. Corregir una declaración presentada es una forma 940 enmendada (casilla a marcada, cada importe como debió ser), que este sistema no prepara.',
+  'payroll.finding.form_940_futa_booked_differs':
+    'Las corridas de {year} apuntaron {booked} de FUTA; el renglón 8 dice {form}, la primera base salarial de cada trabajador a la tasa después del crédito máximo. La diferencia de {difference} viene de redondear cada recibo o de una corrida que contó la base de otra manera: depositar lo que apuntaron las corridas la deja en el renglón 14 o 15.',
+  'payroll.finding.form_940_lines_9_to_11_not_prepared':
+    'Los renglones 9 y 10 (salarios excluidos del impuesto estatal de desempleo, o impuesto estatal pagado tarde), el renglón 11 con el Schedule A (la reducción de crédito de un estado) y la parte 1 (los estados) de la forma 940 de {year} todavía NO se preparan: llénalos antes de presentar. En un año con un estado en reducción de crédito, el renglón 11 sube el impuesto.',
+  // ==== end of MNE-001-981 ====
   // ==== MNE-001-457 · annual figure record (issue #622) ====
   'help.annual.description': 'El ejercicio fiscal de la entidad: las cifras que se toman de su declaración anual presentada, y su ISR propuesto al cierre',
   'help.annual.figure.description': 'Cifras de una declaración anual presentada que los pagos provisionales necesitan',

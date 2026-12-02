@@ -1,8 +1,8 @@
 import Decimal from 'decimal.js';
-import { query, withTransaction } from '../../../../database/connection.js';
-import { ConflictError } from '../../../../utils/errors.js';
+import { query } from '../../../../database/connection.js';
 import type { HallazgoNomina } from '../../mx/isn-calculator.js';
 import { ficaRates, type UsFicaRates } from '../federal/fica-calculator.js';
+import { saveOneFiling } from './one-filing.js';
 
 // ============================================================
 // Form 941 — Employer's QUARTERLY Federal Tax Return, lines 1 to 15
@@ -150,10 +150,6 @@ export function quarterOf(year: number, q: 1 | 2 | 3 | 4): { start: string; end:
 
 const FEDERAL_941 = ['fit', 'fica_ss', 'fica_medicare', 'additional_medicare'];
 
-/** Statuses of a filing this engine may still rewrite; any other one is a return a person answers for. */
-const OPEN = ['draft', 'ready'];
-const CLOSED = ['filed', 'accepted', 'amended'];
-
 export async function generateForm941(
   tenantId: string,
   entityId: string,
@@ -253,50 +249,9 @@ export async function generateForm941(
     ...lines,
     findings,
   };
-  const filing = await saveForm941(tenantId, entityId, taxYear, quarter, form);
-  return { ...form, filing };
-}
-
-/**
- * ONE filing per entity and quarter (tax_form_filings has no unique key to
- * lean on, as SUA's sheet found): under a lock of the quarter, the newest draft
- * or ready row is refreshed, else one is inserted. A return already filed,
- * accepted or amended is refused by key and left as it is: correcting it is a
- * Form 941-X, which this engine does not make.
- */
-async function saveForm941(
-  tenantId: string,
-  entityId: string,
-  taxYear: number,
-  quarter: number,
-  data: Omit<Form941Data, 'filing'>
-): Promise<Form941Data['filing']> {
-  const period = `Q${quarter}`;
-  return withTransaction(async (c) => {
-    await c.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))', [`form_941:${entityId}:${taxYear}:${period}`]);
-    const rows = await c.query<{ id: string; status: string }>(
-      `SELECT id, status FROM tax_form_filings
-        WHERE tenant_id = $1 AND entity_id = $2 AND form_type = '941' AND tax_year = $3 AND period = $4
-        ORDER BY created_at DESC, id`,
-      [tenantId, entityId, taxYear, period]
-    );
-    const closed = rows.rows.find((r) => CLOSED.includes(r.status));
-    if (closed) {
-      throw new ConflictError({
-        key: 'payroll.form_941.already_filed',
-        params: { period: `${taxYear}-${period}`, status: closed.status, id: closed.id },
-      });
-    }
-    const open = rows.rows.find((r) => OPEN.includes(r.status));
-    if (open) {
-      await c.query(`UPDATE tax_form_filings SET data = $2::jsonb, status = 'ready' WHERE id = $1`, [open.id, JSON.stringify(data)]);
-      return { id: open.id, action: 'refreshed' as const };
-    }
-    const created = await c.query<{ id: string }>(
-      `INSERT INTO tax_form_filings (tenant_id, entity_id, form_type, tax_year, period, status, data)
-       VALUES ($1, $2, '941', $3, $4, 'ready', $5::jsonb) RETURNING id`,
-      [tenantId, entityId, taxYear, period, JSON.stringify(data)]
-    );
-    return { id: created.rows[0].id, action: 'created' as const };
+  const filing = await saveOneFiling({
+    tenantId, entityId, formType: '941', taxYear, period: `Q${quarter}`, data: form,
+    alreadyFiled: { key: 'payroll.form_941.already_filed', params: { period: `${taxYear}-Q${quarter}` } },
   });
+  return { ...form, filing };
 }
