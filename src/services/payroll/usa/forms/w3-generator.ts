@@ -40,6 +40,8 @@ export async function generateW3(
   );
   const ent = entResult.rows[0];
 
+  // One live W-2 per employee and year (MNE-001-641): rows migration 364
+  // marked superseded are history and not summed.
   const totals = await query<{
     cnt: string;
     box1: string; box2: string;
@@ -65,7 +67,7 @@ export async function generateW3(
        COALESCE(SUM((data->>'box_18_local_wages')::numeric), 0) AS box18,
        COALESCE(SUM((data->>'box_19_local_tax')::numeric), 0) AS box19
      FROM tax_form_filings
-     WHERE tenant_id = $1 AND entity_id = $2 AND form_type = 'w2' AND tax_year = $3`,
+     WHERE tenant_id = $1 AND entity_id = $2 AND form_type = 'w2' AND tax_year = $3 AND superseded_by IS NULL`,
     [tenantId, entityId, taxYear]
   );
   const t = totals.rows[0];

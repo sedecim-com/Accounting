@@ -573,7 +573,7 @@ router.get('/me/w2/:tax_year', asyncHandler(async (req: Request, res: Response) 
   if (empResult.rows.length === 0) throw new NotFoundError('Employee', req.user!.user_id);
   const w2 = await query<{ data: W2Data }>(
     `SELECT data FROM tax_form_filings
-     WHERE employee_id = $1 AND form_type = 'w2' AND tax_year = $2`,
+     WHERE employee_id = $1 AND form_type = 'w2' AND tax_year = $2 AND superseded_by IS NULL`,
     [empResult.rows[0].id, parseInt(req.params.tax_year, 10)]
   );
   if (w2.rows.length === 0) throw new NotFoundError('W-2', req.params.tax_year);

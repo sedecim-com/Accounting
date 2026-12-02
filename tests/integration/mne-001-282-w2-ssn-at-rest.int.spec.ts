@@ -141,18 +141,19 @@ describe('migration 363 masks the rows written before', () => {
     const client = await getClient();
     try {
       await client.query('BEGIN');
-      const legacy = async (ssn: string): Promise<string> => {
+      // One year each: a W-2 is one row per employee and year (364, MNE-001-641).
+      const legacy = async (ssn: string, year: number): Promise<string> => {
         const id = uuidv4();
         await client.query(
           `INSERT INTO tax_form_filings (id, tenant_id, entity_id, form_type, tax_year, status, data, employee_id)
-           VALUES ($1, $2, $3, 'w2', 2025, 'ready', $4::jsonb, $5)`,
+           VALUES ($1, $2, $3, 'w2', $6, 'ready', $4::jsonb, $5)`,
           [id, f.tenantId, f.entityId,
-            JSON.stringify({ tax_year: 2025, employee: { ssn, first_name: 'Worker', last_name: 'Sample', address: '' }, box_1_wages: 1234.56 }),
-            employeeId]
+            JSON.stringify({ tax_year: year, employee: { ssn, first_name: 'Worker', last_name: 'Sample', address: '' }, box_1_wages: 1234.56 }),
+            employeeId, year]
         );
         return id;
       };
-      const ids = { dashed: await legacy('000-00-1282'), bare: await legacy('000001283'), masked: await legacy('XXX-XX-1284') };
+      const ids = { dashed: await legacy('000-00-1282', 2023), bare: await legacy('000001283', 2024), masked: await legacy('XXX-XX-1284', 2025) };
       const read = async (id: string) =>
         (await client.query<{ ssn: string; box1: string; ctid: string }>(
           `SELECT data->'employee'->>'ssn' AS ssn, data->>'box_1_wages' AS box1, ctid::text AS ctid

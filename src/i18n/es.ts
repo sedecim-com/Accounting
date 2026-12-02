@@ -7466,6 +7466,10 @@ export const ES: Record<keyof typeof EN, string> = {
   'payroll.finding.form_940_lines_9_to_11_not_prepared':
     'Los renglones 9 y 10 (salarios excluidos del impuesto estatal de desempleo, o impuesto estatal pagado tarde), el renglón 11 con el Schedule A (la reducción de crédito de un estado) y la parte 1 (los estados) de la forma 940 de {year} todavía NO se preparan: llénalos antes de presentar. En un año con un estado en reducción de crédito, el renglón 11 sube el impuesto.',
   // ==== end of MNE-001-981 ====
+  // ==== MNE-001-641 · one W-2 per employee and year (issue #591) ====
+  'payroll.w2.already_filed':
+    'El W-2 de {employee} de {year} ya está en estado {status} (declaración {id}) y no se reescribe. Corregir un W-2 presentado es una forma W-2c, que este sistema no prepara.',
+  // ==== end of MNE-001-641 ====
   // ==== MNE-001-457 · annual figure record (issue #622) ====
   'help.annual.description': 'El ejercicio fiscal de la entidad: las cifras que se toman de su declaración anual presentada, y su ISR propuesto al cierre',
   'help.annual.figure.description': 'Cifras de una declaración anual presentada que los pagos provisionales necesitan',

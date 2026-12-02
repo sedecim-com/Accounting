@@ -8443,6 +8443,10 @@ export const EN = {
   'payroll.finding.form_940_lines_9_to_11_not_prepared':
     'Lines 9 and 10 (wages excluded from state unemployment tax, or state tax paid late), line 11 with Schedule A (the credit reduction of a state) and Part 1 (the states) of the Form 940 of {year} are NOT prepared yet: fill them in before filing. In a year with a credit reduction state, line 11 raises the tax.',
   // ==== end of MNE-001-981 ====
+  // ==== MNE-001-641 · one W-2 per employee and year (issue #591) ====
+  'payroll.w2.already_filed':
+    'The W-2 of {employee} for {year} is already {status} (filing {id}) and is not rewritten. Correcting a filed W-2 is a Form W-2c, which this system does not prepare.',
+  // ==== end of MNE-001-641 ====
   // ==== MNE-001-457 · annual figure record (issue #622) ====
   'help.annual.description': 'The year of the entity for tax: the figures read off its filed annual return, and its income tax proposed at close',
   'help.annual.figure.description': 'Figures of a filed annual return that the provisional payments need',

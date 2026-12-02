@@ -8,7 +8,12 @@ import { describe, it, expect, vi, beforeEach, type Mock } from 'vitest';
 // Fake test numbers only.
 // ============================================================
 
-vi.mock('../../../src/database/connection.js', () => ({ query: vi.fn() }));
+// The W-2 is saved through saveOneFiling (MNE-001-641), whose transaction
+// client runs on the same mocked query.
+vi.mock('../../../src/database/connection.js', () => {
+  const query = vi.fn();
+  return { query, withTransaction: vi.fn((fn: (c: { query: typeof query }) => unknown) => fn({ query })) };
+});
 vi.mock('../../../src/database/scope.js', () => ({ requireByIdInScope: vi.fn() }));
 vi.mock('../../../src/utils/encryption.js', () => ({ decrypt: vi.fn((c: string) => (c === 'enc-0282' ? '000-00-0282' : '000-00-9999')) }));
 vi.mock('../../../src/services/jurisdiction/legal-parameters.js', async () => {
@@ -43,6 +48,7 @@ beforeEach(() => {
       box1: '1000.00', box2: '100.00', box3: '1000.00', box4: '62.00', box5: '1000.00', box6: '14.50',
       pretax_401k: '0', employer_hsa: '0', employer_health: '0', box16: '0', box17: '0', box18: '0', box19: '0', sdi: '0',
     }] };
+    if (sql.includes('RETURNING id')) return { rows: [{ id: 'filing-1' }], rowCount: 1 };
     return { rows: [], rowCount: 1 };
   });
 });
@@ -67,7 +73,7 @@ describe('generateW2 stores the truncated SSN and answers the full one', () => {
 
     const insert = mockQuery.mock.calls.find((c) => String(c[0]).includes('INSERT INTO tax_form_filings'));
     expect(insert, 'no W-2 row was written').toBeDefined();
-    const stored = JSON.parse(String((insert![1] as unknown[])[3])) as W2Data;
+    const stored = JSON.parse(String((insert![1] as unknown[])[5])) as W2Data;
     expect(stored.employee.ssn).toBe('XXX-XX-0282');
     expect(JSON.stringify(stored)).not.toMatch(/\d{3}-?\d{2}-?\d{4}/);
     // Everything else is the W-2 the caller got.
@@ -82,7 +88,7 @@ describe('generateW2 stores the truncated SSN and answers the full one', () => {
     const w2 = await generateW2('emp-1', 2026, scope);
     expect(w2.employee.ssn).toBe('');
     const insert = mockQuery.mock.calls.find((c) => String(c[0]).includes('INSERT INTO tax_form_filings'));
-    expect((JSON.parse(String((insert![1] as unknown[])[3])) as W2Data).employee.ssn).toBe('');
+    expect((JSON.parse(String((insert![1] as unknown[])[5])) as W2Data).employee.ssn).toBe('');
   });
 });
 
