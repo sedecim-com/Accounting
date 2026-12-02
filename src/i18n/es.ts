@@ -568,6 +568,22 @@ export const ES: Record<keyof typeof EN, string> = {
   'error.LEGAL_PARAMETER_NOT_IN_FORCE':
     'El parámetro legal {key} de {jurisdiction} no tiene cifra vigente al {date}, la fecha del hecho: {gap, select, never_loaded {nunca se cargó ninguna fila} not_yet_in_force {la fila cargada empieza después} repealed {está derogado y sin sustituto} other {su fila no guarda una cifra}}. No se supone ninguna cifra. Carga la ley con `{command}`; una fila cargada a mano se corrige con su fuente oficial. No se escribió nada.',
   // ---- end of MNE-001-326 ----
+
+  // ---- MNE-001-328 · legal-parameter import: a row of the file, its source, and an overlap with the law loaded (issue #123) ----
+  'error.VALIDATION_ERROR.legal_parameter.file_not_list': 'El archivo no es una lista: escribe un arreglo JSON de filas, cada una con jurisdiction, key, effective_from, value y unit. No se escribió nada.',
+  'error.VALIDATION_ERROR.legal_parameter.file_empty': 'El archivo no tiene filas: no hay nada que importar. No se escribió nada.',
+  'error.VALIDATION_ERROR.legal_parameter.row_not_object': 'La fila {row} del archivo no es un objeto con jurisdiction, key, effective_from, value y unit. No se escribió nada.',
+  'error.VALIDATION_ERROR.legal_parameter.unknown_field': 'La fila {row} del archivo trae el campo «{field}», que una fila de la ley no lleva: usa jurisdiction, key, effective_from, value, unit y source_note (la fuente es --source, una para todo el archivo). No se escribió nada.',
+  'error.VALIDATION_ERROR.legal_parameter.jurisdiction': 'Fila {row}: la jurisdicción «{value}» no es MX ni US. No se escribió nada.',
+  'error.VALIDATION_ERROR.legal_parameter.key': 'Fila {row}: la clave «{value}» no es válida: usa palabras en minúsculas unidas por puntos, de 80 caracteres como máximo (por ejemplo vat.withholding.freight_rate). No se escribió nada.',
+  'error.VALIDATION_ERROR.legal_parameter.effective_from': 'Fila {row}: effective_from «{value}» no es un día real: usa AAAA-MM-DD, el día en que la ley empieza a regir. No se escribió nada.',
+  'error.VALIDATION_ERROR.legal_parameter.value': 'Fila {row}: el valor {value} no es una cifra: escríbelo como texto de dígitos con punto opcional (por ejemplo "0.1600"), o null si la ley se derogó. No se escribió nada.',
+  'error.VALIDATION_ERROR.legal_parameter.unit': 'Fila {row}: la unidad «{value}» no es válida: una palabra de hasta 24 letras, dígitos o guiones bajos (rate, MXN, USD, UMA, days). No se escribió nada.',
+  'error.VALIDATION_ERROR.legal_parameter.source_note': 'Fila {row}: source_note debe ser texto: el artículo y el decreto de donde sale la cifra. No se escribió nada.',
+  'error.VALIDATION_ERROR.legal_parameter.source': '--source «{value}» no es una URL: da la dirección http(s) del texto oficial de donde salen las cifras (DOF, SAT, IRS, SSA…). No se escribió nada.',
+  'error.LEGAL_PARAMETER_OVERLAP':
+    'La fila {row} se traslapa con la ley: {jurisdiction} {key} desde {date} {overlap, select, same_date {ya tiene la cifra {loaded} en esa fecha, y el archivo trae otra} inside {cae dentro de la vigencia que corre desde {from} y que cerró la fila del {until}} other {repite la fecha de la fila {first} del mismo archivo}}. Una cifra de la ley se corrige desde su fuente, no se sobrescribe. No se escribió nada.',
+  // ---- end of MNE-001-328 ----
   // ---- MNE-001-729 · I9 by folder, part 6: the messages of src/api/rest; see en.ts ----
   'error.FORBIDDEN.entity_header_repeated': 'x-entity-id viene repetida: la petición actúa sobre una sola entidad',
   'error.VALIDATION_ERROR.entity.several_named':
@@ -7467,6 +7483,42 @@ export const ES: Record<keyof typeof EN, string> = {
   'error.VALIDATION_ERROR.income_tax_provision.rate_unavailable': 'La tasa del ISR de personas morales ({key}) no está vigente al {date} ({gap}): nunca se supone. No se escribió nada.',
   'error.VALIDATION_ERROR.income_tax_provision.other_figures_pending': 'El ISR de {year} ya espera revisión como el borrador {draft}, con otras cifras. Recházalo en `mnemosine review` y vuelve a correr esto. No se escribió nada.',
   // ==== end of MNE-001-300 ====
+  // ==== MNE-001-328 · legal-parameter list and import (issue #123) ====
+  'help.legal_parameter.description': 'Las cifras de la ley, cada una con la fecha en que empieza a regir y su fuente oficial',
+  'help.legal_parameter.list.description': 'Lista las cifras de la ley con su vigencia y su fuente',
+  'help.legal_parameter.list.option.jurisdiction': 'sólo esta jurisdicción: MX o US',
+  'help.legal_parameter.list.option.key': 'sólo esta clave, o una familia de claves (income_tax lista todas las income_tax.*)',
+  'help.legal_parameter.list.option.as_of': 'sólo la cifra de cada clave vigente ese día (AAAA-MM-DD)',
+  'help.legal_parameter.list.footer':
+    'Una cifra rige desde su effective_from hasta el día anterior a la siguiente fila de su clave; effective_until queda vacío mientras ninguna fila posterior la sustituya.\n' +
+    '\nEjemplos:\n' +
+    '  Las cifras mexicanas vigentes hoy:\n' +
+    '    mnemosine legal-parameter list --jurisdiction MX --as-of 2026-12-01\n' +
+    '  Toda la historia del tope salarial del Seguro Social, en JSON:\n' +
+    '    mnemosine legal-parameter list --jurisdiction US --key ss.wage_base --json',
+  'help.legal_parameter.import.description': 'Carga cifras de la ley desde un archivo JSON, con la fuente oficial de donde salen',
+  'help.legal_parameter.import.argument.file': 'archivo JSON: un arreglo de filas con jurisdiction, key, effective_from, value, unit y una source_note opcional',
+  'help.legal_parameter.import.option.source': 'URL del texto oficial del que sale cada fila del archivo (DOF, SAT, IRS, SSA…); obligatoria',
+  'help.legal_parameter.import.footer':
+    'Cada fila es una vigencia nueva: rige desde effective_from hasta que otra fila posterior de su clave la sustituya. value es texto ("0.1600") o null si la ley se derogó.\n' +
+    'Una fila que ya está cargada se omite. Una fila con otra cifra en una fecha cargada, o entre dos filas cargadas de su clave, es un traslape: se rechaza el archivo entero y no se escribe nada.\n' +
+    'Cada fila: jurisdiction (MX o US), key, effective_from (AAAA-MM-DD), value, unit (rate, MXN, USD, UMA, days…) y, si se quiere, source_note con el artículo y el decreto.\n' +
+    '\nEjemplos:\n' +
+    '  Revisa un archivo sin escribir nada:\n' +
+    '    mnemosine legal-parameter import law-2027.json --source https://www.dof.gob.mx/nota_detalle.php?codigo=0000000 --dry-run\n' +
+    '  Cárgalo:\n' +
+    '    mnemosine legal-parameter import law-2027.json --source https://www.dof.gob.mx/nota_detalle.php?codigo=0000000',
+  'legal_parameter.list.jurisdiction_invalid': '--jurisdiction «{value}» no es válida: usa MX o US.',
+  'legal_parameter.list.as_of_invalid': '--as-of «{value}» no es un día real: usa AAAA-MM-DD (por ejemplo 2026-12-01).',
+  'legal_parameter.list.empty': 'Ninguna cifra de la ley coincide. Carga una con `mnemosine legal-parameter import <archivo.json> --source <URL>`.',
+  'legal_parameter.import.source_required': 'Falta --source: da la URL del texto oficial de donde salen las cifras. Una cifra de la ley no entra sin su fuente. No se escribió nada.',
+  'legal_parameter.import.file_unreadable': 'No se puede leer el archivo {file}: revisa la ruta. No se escribió nada.',
+  'legal_parameter.import.file_not_json': 'El archivo {file} no es JSON: escribe un arreglo de filas. No se escribió nada.',
+  'legal_parameter.import.dry_run':
+    'Ensayo: {inserted, plural, one {se cargaría # fila} other {se cargarían # filas}} y {loaded, plural, one {# ya está cargada} other {# ya están cargadas}}, con la fuente {source}; no se escribió nada.',
+  'legal_parameter.import.done':
+    '{inserted, plural, one {# fila cargada} other {# filas cargadas}}, {loaded} ya cargadas, con la fuente {source}. Míralas con `mnemosine legal-parameter list`.',
+  // ==== end of MNE-001-328 ====
   'income_tax_input.year_out_of_range': 'El ejercicio de la declaración fuente va de {min} a {max}: {year} queda fuera.',
   'income_tax_input.filed_on_not_a_day': '"{value}" no es un día real (AAAA-MM-DD): no puede ser la fecha de presentación de la declaración.',
   'income_tax_input.value_too_large': '"{value}" no cabe: una cifra tiene a lo más quince dígitos antes del punto.',
@@ -9436,6 +9488,17 @@ export const ES: Record<keyof typeof EN, string> = {
     'además {count, plural, one {# sin inquilino, que debe ser sólo referencia global} other {# sin inquilino, que deben ser sólo referencia global}} ({tables})',
   'doctor.auditor_role.ok': 'sólo lectura sobre {count} tablas aisladas, NOLOGIN y sujeto a la RLS{note}',
   // ==== end of I11 · doctor by key ====
+  // ---- MNE-001-328 · doctor fails on a key of the law with a reader and no figure today (issue #123) ----
+  'doctor.legal_parameters.no_entity': 'ninguna entidad activa: no hay clave de la ley que revisar',
+  'doctor.legal_parameters.ok':
+    '{count, plural, one {# clave con lector tiene} other {# claves con lector tienen}} cifra vigente al {date} ({jurisdictions})',
+  'doctor.legal_parameters.gap':
+    '{jurisdiction} {key} ({gap, select, never_loaded {nunca se cargó} not_yet_in_force {su primera fila empieza el {first}} repealed {derogada desde el {since}} other {su fila vigente no guarda una cifra}})',
+  'doctor.legal_parameters.missing':
+    '{count, plural, one {# clave con lector no tiene} other {# claves con lector no tienen}} cifra vigente al {date}: {list}{more, plural, =0 {} other { y # más}} — lo que las lee se niega o deja la cifra sin calcular',
+  'doctor.legal_parameters.fix':
+    'mnemosine legal-parameter import <archivo.json> --source <URL oficial>  (cada fila con su fecha de entrada; lo cargado se ve con mnemosine legal-parameter list)',
+  // ---- end of MNE-001-328 ----
   // ==== el periodo de prueba alojado de NVIDIA (MNE-001-448, #644 P8) ====
   'providers.trial.terms.what':
     '{profile} usa el catálogo de API alojado de NVIDIA ({host}), una prueba para desarrollo y evaluación.',

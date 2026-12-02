@@ -197,6 +197,8 @@ const TOP_LEVEL: Record<string, string> = {
   annual: 'anual',
   // MNE-001-298: PTU is the abbreviation in both languages (registry R2), as isn.
   ptu: '',
+  // MNE-001-328: the figures of the law with their validity and source.
+  'legal-parameter': 'parametro-legal',
   // F08a: el ISN tampoco — es la sigla del impuesto, igual en los dos idiomas.
   isn: '',
   'tax-deposit': 'entero',
@@ -311,6 +313,8 @@ const SUBCOMMANDS: Record<string, Record<string, string>> = {
   'annual income-tax': { close: 'cerrar' },
   // MNE-001-298: `ptu close`, the PTU of the year proposed at close.
   ptu: { close: 'cerrar' },
+  // MNE-001-328: `legal-parameter list|import`.
+  'legal-parameter': { list: 'listar', import: 'importar' },
   // MNE-001-577: `filing record`, beside the workpaper group of MNE-001-060; MNE-001-629: `filing correct`.
   filing: { workpaper: 'papel-trabajo', record: 'registrar', correct: 'corregir' },
   // G1b: las dos hojas de fase 1 del catálogo.

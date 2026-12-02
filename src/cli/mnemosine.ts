@@ -168,6 +168,7 @@ import { registerDiotCommand } from './diot-command.js';
 import { registerFilingWorkpaperCommand } from './filing-workpaper-command.js';
 import { registerFilingRecordCommand } from './filing-record-command.js';
 import { registerAnnualFigureCommand } from './annual-figure-command.js';
+import { registerLegalParameterCommand } from './legal-parameter-command.js';
 import { registerPtuCommand } from './ptu-command.js';
 import { registerIncomeTaxProvisionCommand } from './income-tax-provision-command.js';
 import { registerPayrollIsnCommands } from './payroll-isn-command.js';
@@ -3713,6 +3714,9 @@ registerPtuCommand(program, { palette: c, shutdown, reportError });
 // MNE-001-300 (#111): the year's current income tax, proposed at close as a
 // draft for review from the fiscal result the accountant captures.
 registerIncomeTaxProvisionCommand(program, { palette: c, shutdown, reportError });
+// MNE-001-328 (#123): the figures of the law with their validity and source, and
+// the import that loads them with their official source and refuses an overlap.
+registerLegalParameterCommand(program, { palette: c, shutdown, reportError });
 // F08a. Registra DOS familias: `isn` (las tasas estatales y su cálculo) y
 // `tax-deposit` (el pasivo patronal, que lleva IMSS e INFONAVIT además del
 // ISN — colgarlo de `isn` habría sido mentira).
