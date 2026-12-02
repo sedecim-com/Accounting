@@ -466,7 +466,8 @@ export async function calculatePaycheck(
   let taxableImss = 0;
 
   // --- YTD ---
-  const ytd = await getEmployeeYtd(input.employee_id, period.tax_year, new Date(period.pay_date));
+  // Everything paid in the pay date's year before this run, the other run of that day included (MNE-001-978).
+  const ytd = await getEmployeeYtd(input.employee_id, input.pay_run_id);
 
   const breakdown: Record<string, number> = {};
 
@@ -611,9 +612,7 @@ export async function calculatePaycheck(
       const sutaCalc = taxRegistry.get(juris, 'suta');
       if (sutaCalc) {
         // Per-state SUTA YTD (each state has its own wage base)
-        const sutaYtd = await getEmployeeSutaYtd(
-          input.employee_id, period.tax_year, emp.work_state, new Date(period.pay_date)
-        );
+        const sutaYtd = await getEmployeeSutaYtd(input.employee_id, input.pay_run_id, emp.work_state);
         const suta = await sutaCalc.calculate({ ...baseTaxInput, taxable_wages: taxableFuta, ytd_wages: sutaYtd });
         breakdown.suta = suta.tax_amount;
         employerTaxes = employerTaxes.plus(suta.tax_amount);
@@ -921,6 +920,10 @@ export async function calculatePaycheck(
     // INFONAVIT credit discount (only if employee has active credit)
     if (emp.infonavit_credit_type && emp.infonavit_credit_value) {
       const infCrCalc = taxRegistry.getRequired('MX', 'infonavit_credit');
+      // Who earns the minimum wage of their zone is discounted at most 20 % of it
+      // (RIPAED art. 47, MNE-001-925): the same test, and the same one read of
+      // the zone, as the ISR and IMSS rules above. Null for everyone else.
+      const minimumWageOfCredit = mx ? await minimumWageEarnedOn(mx) : null;
       const infCr = leftInPeriod(
         await infCrCalc.calculate({
           ...baseTaxInput,
@@ -929,6 +932,7 @@ export async function calculatePaycheck(
           credit_type: emp.infonavit_credit_type,
           credit_value: parseFloat(emp.infonavit_credit_value),
           employee_id: emp.id,
+          minimum_wage_daily: minimumWageOfCredit?.daily,
         }),
         otherRuns.infonavitCredit,
         otherRuns.contributionBase

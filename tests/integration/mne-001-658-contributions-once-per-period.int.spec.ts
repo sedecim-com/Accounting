@@ -47,11 +47,12 @@ import { generateSuaFile } from '../../src/services/payroll/mx/sua-generator.js'
 //   base and the cap of the LSS):         5 % × 4 950.00            =   247.50
 //   The worker's housing credit, a fixed 1 200.00 a month the employer
 //   discounts and pays in (art. 29 fr. III) by bimester (art. 35, Transitorio
-//   Sexto), two installments over the 61 days of November and December
-//   (MNE-001-925):                     1 200.00 × 2 × 15 / 61 =   590.16
+//   Sexto), two installments and the damage insurance of 15.00 a bimester
+//   over the 61 days of November and December (MNE-001-925, parts 1 and 2;
+//   migration 360):                     (2 400.00 + 15.00) × 15 / 61 =   593.85
 // ============================================================
 
-const FORTNIGHT = { worker: '117.56', employer: '1005.91', housing: '247.50', credit: '590.16', base: '4950.00' };
+const FORTNIGHT = { worker: '117.56', employer: '1005.91', housing: '247.50', credit: '593.85', base: '4950.00' };
 const NOTHING = { worker: '0.00', employer: '0.00', housing: '0.00', credit: '0.00', base: '0.00' };
 
 interface Contributions {
@@ -194,7 +195,7 @@ describe('the days of a period contribute to IMSS and INFONAVIT once, whatever t
       expect(noteOf('imss EE')).toMatch(/already charged 117\.56/);
       expect(noteOf('imss ER')).toMatch(/already charged 1005\.91/);
       expect(noteOf('infonavit ER')).toMatch(/already charged 247\.50/);
-      expect(noteOf('infonavit_credit EE')).toMatch(/already charged 590\.16/);
+      expect(noteOf('infonavit_credit EE')).toMatch(/already charged 593\.85/);
     });
 
     it('the aguinaldo is paid less its ISR and nothing else', async () => {
@@ -216,12 +217,12 @@ describe('the days of a period contribute to IMSS and INFONAVIT once, whatever t
     it('the next fortnight charges its own sixteen days in full, and the SUA file counts each day once', async () => {
       // 16 to 31 December: 330.00 × 16 = 5 280.00. Worker 2.375 % = 125.40;
       // employer 1 005.911325 × 16 / 15 = 1 072.97208 → 1 072.97; INFONAVIT 5 % =
-      // 264.00; the credit 1 200.00 × 2 × 16 / 61 = 629.508 → 629.51 (MNE-001-925).
+      // 264.00; the credit (2 400.00 + 15.00) × 16 / 61 = 633.443 → 633.44 (MNE-001-925).
       const second = await newPeriod('2026-12-16', '2026-12-31');
       const next = await calculatedRun(second, 'regular', employee, [salary(5280)]);
       await approve(next);
       expect(await ofPeriod(second, employee)).toEqual({
-        worker: '125.40', employer: '1072.97', housing: '264.00', credit: '629.51', base: '5280.00',
+        worker: '125.40', employer: '1072.97', housing: '264.00', credit: '633.44', base: '5280.00',
       });
       // The file is checked against the liability the approved runs recorded.
       for (const payRunId of [regular, next]) await acumularPasivoPatronal({ tenantId: f.tenantId, payRunId });
