@@ -681,11 +681,11 @@ export const ES: Record<keyof typeof EN, string> = {
     'Falta el bloque de tasas «{block}» de MX para {taxYear}: sin él la cuota saldría en cero con los días cotizados correctos, que es un recibo creíble y falso.',
   'error.TAX_RATES_MISSING.rates':
     'Faltan tasas en «{block}» de MX para {taxYear}: {missing}. Una tasa ausente no es una tasa de cero.',
-  // ---- MNE-001-925 (#1076): the INFONAVIT credit discount comes from the law, part 1; see en.ts ----
+  // ---- MNE-001-925 (#1076): the INFONAVIT credit discount comes from the law, parts 1 and 2; see en.ts ----
   'error.INFONAVIT_CREDIT_IN_TIMES_NOT_COMPUTED':
     'La persona trabajadora {employee} tiene un crédito INFONAVIT de {value} veces el salario mínimo, que todavía no se puede calcular: el Instituto lo convierte con la UMI, y su valor no está cargado de una fuente oficial. Antes salía como salario mínimo × factor × días, unas treinta veces la mensualidad. Registra el crédito como cuota fija en pesos con el monto mensual que el Instituto señala para él.',
   'error.INFONAVIT_CREDIT_NEEDS_PERIOD':
-    'Un crédito INFONAVIT en cuota fija necesita las fechas del periodo de pago: se paga por bimestre (Ley del INFONAVIT art. 35), y sin las fechas no se conocen los días de su bimestre.',
+    'Un crédito INFONAVIT necesita las fechas del periodo de pago: la cuota fija y el seguro de daños se pagan por bimestre (Ley del INFONAVIT art. 35), y sin las fechas no se conocen los días de su bimestre.',
   // ---- end of MNE-001-925 ----
   // ---- MNE-001-929 · the month's quota sheet says what it is; see en.ts ----
   'payroll.sua.sheet.first_line':

@@ -921,6 +921,10 @@ export async function calculatePaycheck(
     // INFONAVIT credit discount (only if employee has active credit)
     if (emp.infonavit_credit_type && emp.infonavit_credit_value) {
       const infCrCalc = taxRegistry.getRequired('MX', 'infonavit_credit');
+      // Who earns the minimum wage of their zone is discounted at most 20 % of it
+      // (RIPAED art. 47, MNE-001-925): the same test, and the same one read of
+      // the zone, as the ISR and IMSS rules above. Null for everyone else.
+      const minimumWageOfCredit = mx ? await minimumWageEarnedOn(mx) : null;
       const infCr = leftInPeriod(
         await infCrCalc.calculate({
           ...baseTaxInput,
@@ -929,6 +933,7 @@ export async function calculatePaycheck(
           credit_type: emp.infonavit_credit_type,
           credit_value: parseFloat(emp.infonavit_credit_value),
           employee_id: emp.id,
+          minimum_wage_daily: minimumWageOfCredit?.daily,
         }),
         otherRuns.infonavitCredit,
         otherRuns.contributionBase

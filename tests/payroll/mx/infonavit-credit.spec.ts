@@ -1,14 +1,23 @@
 import { describe, it, expect, vi, beforeEach, type Mock } from 'vitest';
 
 // ============================================================
-// THE INFONAVIT CREDIT DISCOUNT COMES FROM THE LAW (#1076, MNE-001-925, part 1)
+// THE INFONAVIT CREDIT DISCOUNT COMES FROM THE LAW (#1076, MNE-001-925)
 //
-// Ley del INFONAVIT art. 35 and its Transitorio Sexto (DOF 06-01-1997): the
-// discounts are paid by BIMESTER; Transitorio Décimo Primero (DOF 21-02-2025)
-// speaks of the credit's «mensualidad». A fixed quota is a monthly amount, so
-// a bimester owes two of them, spread over its days. A credit in «veces» needs
-// the UMI, which could not be read from the Institute: it is refused by key,
-// never deducted with the minimum wage × factor × days (71,829.12 a fortnight).
+// Part 1. Ley del INFONAVIT art. 35 and its Transitorio Sexto (DOF 06-01-1997):
+// the discounts are paid by BIMESTER; Transitorio Décimo Primero (DOF
+// 21-02-2025) speaks of the credit's «mensualidad». A fixed quota is a monthly
+// amount, so a bimester owes two of them, spread over its days. A credit in
+// «veces» needs the UMI, which could not be read from an official source: it
+// is refused by key, never deducted with the minimum wage × factor × days.
+//
+// Part 2, read on 2026-12-02:
+//   · the damage insurance, a fixed amount a bimester the SUA adds to every
+//     amortization (IMSS, SUA manual «Pago Global» p. 15; SUA FAQ: $15.00),
+//     withheld «por la parte proporcional» of each payment: 15 × days / days
+//     of its bimester, a row of legal_parameters (migration 361);
+//   · a percentage is on the SBC «sin límite superior salarial» (RIPAED art. 42);
+//   · who earns one general minimum wage of the zone is discounted at most
+//     «veinte por ciento del mismo» (RIPAED art. 47; LFT art. 97 fr. III).
 // Figures worked by hand; the tax_parameters row is the seeded 2026 one.
 // ============================================================
 
@@ -22,8 +31,20 @@ import { AppError } from '../../../src/utils/errors.js';
 const mockQuery = query as unknown as Mock;
 const calc = new MexicoInfonavitCreditCalculator();
 
-/** The credit of one employee over a period: SBC 500.00 a day, the 2026 row. */
-function credit(credit_type: 'factor' | 'vsm' | 'pesos', credit_value: number, period_start?: string, period_end?: string) {
+const INSURANCE = 'infonavit.damage_insurance_per_bimester';
+const CEILING = 'infonavit.minimum_wage_discount_ceiling';
+
+/** The rows migration 361 loads, by key. */
+let law: Record<string, { value: string; unit: string; effectiveFrom: string } | undefined>;
+
+/** The credit of one employee over a period: SBC 500.00 a day unless said, the 2026 row. */
+function credit(
+  credit_type: 'factor' | 'vsm' | 'pesos',
+  credit_value: number,
+  period_start?: string,
+  period_end?: string,
+  extra: { sbc_daily?: number; minimum_wage_daily?: string } = {}
+) {
   return calc.calculate({
     taxable_wages: 7500,
     pay_frequency: 'quincenal',
@@ -31,42 +52,74 @@ function credit(credit_type: 'factor' | 'vsm' | 'pesos', credit_value: number, p
     period_start,
     period_end,
     days_in_period: 15,
-    sbc_daily: 500,
+    sbc_daily: extra.sbc_daily ?? 500,
     credit_type,
     credit_value,
     employee_id: 'emp-925',
+    minimum_wage_daily: extra.minimum_wage_daily,
   } as Parameters<typeof calc.calculate>[0]);
 }
 
 beforeEach(() => {
+  law = {
+    [INSURANCE]: { value: '15.0000', unit: 'MXN', effectiveFrom: '2006-01-01' },
+    [CEILING]: { value: '0.2000', unit: 'rate', effectiveFrom: '2012-02-11' },
+  };
   mockQuery.mockReset();
-  mockQuery.mockImplementation(async (sql: string) => {
+  mockQuery.mockImplementation(async (sql: string, params: unknown[]) => {
     if (/FROM tax_parameters/.test(sql)) {
       return { rows: [{ params: { uma_daily: 117.31, salario_minimo_general_diario: 315.04 } }] };
+    }
+    if (/FROM legal_parameters/.test(sql)) {
+      const [jurisdiction, key, onDate] = params as string[];
+      const row = law[key];
+      // The second probe of a refusal (the earliest row of the key) asks with two parameters.
+      if (!row || jurisdiction !== 'MX' || (onDate !== undefined && row.effectiveFrom > onDate)) return { rows: [] };
+      return {
+        rows: [{
+          jurisdiction, key, value: row.value, unit: row.unit, effectiveFrom: row.effectiveFrom,
+          sourceUrl: 'https://www.imss.gob.mx/', sourceNote: 'test',
+        }],
+      };
     }
     throw new Error(`unexpected query: ${sql}`);
   });
 });
 
-describe('a fixed quota (pesos) is two monthly installments spread over the days of the bimester', () => {
-  it('ACCEPTANCE: 1,650.00 a month, 1–15 Nov 2026 (bimester Nov–Dec, 61 days): 3,300 × 15 / 61 = 811.48', async () => {
+describe('a fixed quota (pesos) is two monthly installments and the damage insurance, spread over the days of the bimester', () => {
+  it('ACCEPTANCE: 1,650.00 a month, 1–15 Nov 2026 (bimester Nov–Dec, 61 days): (3,300 + 15) × 15 / 61 = 815.16', async () => {
     const out = await credit('pesos', 1650, '2026-11-01', '2026-11-15');
-    expect(out.tax_amount).toBe(811.48);
+    // Part 1 gave 811.48: the quota alone.
+    expect(out.tax_amount).toBe(815.16);
+    expect(out.notes).toMatch(/damage insurance 3\.69/);
   });
 
-  it('16–31 Dec 2026 is sixteen days of the same bimester: 3,300 × 16 / 61 = 865.57', async () => {
-    expect((await credit('pesos', 1650, '2026-12-16', '2026-12-31')).tax_amount).toBe(865.57);
+  it('16–31 Dec 2026 is sixteen days of the same bimester: 3,315 × 16 / 61 = 869.51', async () => {
+    expect((await credit('pesos', 1650, '2026-12-16', '2026-12-31')).tax_amount).toBe(869.51);
   });
 
-  it('a week across two bimesters, 25 Feb–3 Mar 2026: 3,300 × (4/59 + 3/61) = 386.02', async () => {
-    expect((await credit('pesos', 1650, '2026-02-25', '2026-03-03')).tax_amount).toBe(386.02);
+  it('a week across two bimesters, 25 Feb–3 Mar 2026: 3,315 × (4/59 + 3/61) = 387.78', async () => {
+    expect((await credit('pesos', 1650, '2026-02-25', '2026-03-03')).tax_amount).toBe(387.78);
   });
 
   it('without the dates of the period the bimester is unknown: refused by key, nothing invented', async () => {
-    const err = await credit('pesos', 1650).catch((e: unknown) => e);
-    expect(err).toBeInstanceOf(AppError);
-    expect((err as AppError).code).toBe('INFONAVIT_CREDIT_NEEDS_PERIOD');
-    expect((err as AppError).messageKey?.key).toBe('error.INFONAVIT_CREDIT_NEEDS_PERIOD');
+    for (const type of ['pesos', 'factor'] as const) {
+      const err = await credit(type, type === 'pesos' ? 1650 : 0.2).catch((e: unknown) => e);
+      expect(err).toBeInstanceOf(AppError);
+      expect((err as AppError).code).toBe('INFONAVIT_CREDIT_NEEDS_PERIOD');
+      expect((err as AppError).messageKey?.key).toBe('error.INFONAVIT_CREDIT_NEEDS_PERIOD');
+    }
+  });
+});
+
+describe('a percentage (factor) is the SBC with no upper limit × rate × days, plus the insurance', () => {
+  it('ACCEPTANCE: 20 % of an SBC of 500.00 for fifteen days is 1,500.00 + 15 × 15 / 61 = 1,503.69', async () => {
+    expect((await credit('factor', 0.2, '2026-11-01', '2026-11-15')).tax_amount).toBe(1503.69);
+  });
+
+  it('an SBC of 3,500.00 is over 25 UMA (2,932.75) and is not capped: 3,500 × 0.25 × 15 + 3.6885 = 13,128.69', async () => {
+    // Develop capped it: 2,932.75 × 0.25 × 15 = 10,997.81 (RIPAED art. 42: «sin límite superior salarial»).
+    expect((await credit('factor', 0.25, '2026-11-01', '2026-11-15', { sbc_daily: 3500 })).tax_amount).toBe(13128.69);
   });
 });
 
@@ -84,8 +137,45 @@ describe('a credit in «veces» is refused until the UMI is a dated row', () => 
   });
 });
 
-describe('a percentage (factor) stays the SBC of art. 29 fr. II × rate × days', () => {
-  it('20 % of an SBC of 500.00 for fifteen days is 1,500.00', async () => {
-    expect((await credit('factor', 0.2, '2026-11-01', '2026-11-15')).tax_amount).toBe(1500);
+describe('who earns the minimum wage is discounted at most 20 % of it (RIPAED art. 47, LFT art. 97 fr. III)', () => {
+  it('ACCEPTANCE: 2,500.00 a month is 5,015 × 15 / 61 = 1,233.20, capped at 0.20 × 315.04 × 15 = 945.12', async () => {
+    const out = await credit('pesos', 2500, '2026-11-01', '2026-11-15', { sbc_daily: 330.57, minimum_wage_daily: '315.04' });
+    expect(out.tax_amount).toBe(945.12);
+    expect(out.notes).toMatch(/capped at 945\.12/);
+    expect(out.notes).toMatch(/1233\.20/);
+  });
+
+  it('under the ceiling nothing changes: 1,650.00 a month is 815.16, below 945.12', async () => {
+    const out = await credit('pesos', 1650, '2026-11-01', '2026-11-15', { sbc_daily: 330.57, minimum_wage_daily: '315.04' });
+    expect(out.tax_amount).toBe(815.16);
+    expect(out.notes).not.toMatch(/capped/);
+  });
+
+  it('someone above the minimum is never capped: 2,500.00 a month is 1,233.20', async () => {
+    expect((await credit('pesos', 2500, '2026-11-01', '2026-11-15')).tax_amount).toBe(1233.2);
+  });
+});
+
+describe('the two figures are rows of the law: without them the paycheck refuses by key, with no constant behind', () => {
+  it('no damage insurance in force on the day → LEGAL_PARAMETER_NOT_IN_FORCE naming the key', async () => {
+    law[INSURANCE] = undefined;
+    const err = await credit('pesos', 1650, '2026-11-01', '2026-11-15').catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(AppError);
+    expect((err as AppError).code).toBe('LEGAL_PARAMETER_NOT_IN_FORCE');
+    expect((err as AppError).messageKey?.params).toMatchObject({ key: INSURANCE, jurisdiction: 'MX', date: '2026-11-01' });
+  });
+
+  it('no ceiling in force for a minimum-wage worker → LEGAL_PARAMETER_NOT_IN_FORCE; above the minimum it is not read', async () => {
+    law[CEILING] = undefined;
+    const err = await credit('pesos', 2500, '2026-11-01', '2026-11-15', { minimum_wage_daily: '315.04' }).catch((e: unknown) => e);
+    expect((err as AppError).code).toBe('LEGAL_PARAMETER_NOT_IN_FORCE');
+    expect((err as AppError).messageKey?.params).toMatchObject({ key: CEILING });
+    expect((await credit('pesos', 2500, '2026-11-01', '2026-11-15')).tax_amount).toBe(1233.2);
+  });
+
+  it('the insurance follows its row: a later value is read on the days it rules', async () => {
+    law[INSURANCE] = { value: '30.0000', unit: 'MXN', effectiveFrom: '2006-01-01' };
+    // (3,300 + 30) × 15 / 61 = 818.85
+    expect((await credit('pesos', 1650, '2026-11-01', '2026-11-15')).tax_amount).toBe(818.85);
   });
 });
