@@ -84,6 +84,8 @@ export const LEGAL_PARAMETER_READERS: readonly LegalParameterReaderKey[] = Objec
   ]),
   ...US('src/services/payroll/usa/federal/futa-calculator.ts', ['futa.wage_base', 'futa.rate', 'futa.max_credit_rate']),
   ...US('src/services/ap/form-1099-nec.ts', ['form_1099_nec.threshold', 'backup_withholding.rate']),
+  // IRS Publication 15 §11 and §14: the next-day and FUTA deposit thresholds, read when a US run is approved (MNE-001-979).
+  ...US('src/services/payroll/usa/us-deposit-schedule.ts', ['federal_deposit.next_day_threshold', 'futa.deposit_threshold']),
   // FLSA §6 and CCPA Title III (15 U.S.C. 1673), read by the garnishment cascade on the pay date.
   ...US('src/services/payroll/usa/garnishments/garnishment-engine.ts', [
     'minimum_wage.federal_hourly',

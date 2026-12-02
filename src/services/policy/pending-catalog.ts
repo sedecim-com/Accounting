@@ -174,6 +174,9 @@ export const TIME_ZONE_POLICY_KEY = 'zona_horaria';
  */
 const MEXICO_ONLY: PolicySpec['jurisdictions'] = { US: { applies: false } };
 
+/** A key of United States law: it is not seeded, listed or asked for a Mexican entity (MNE-001-979). */
+const UNITED_STATES_ONLY: PolicySpec['jurisdictions'] = { MX: { applies: false } };
+
 export const POLICY_CATALOG: PolicySpec[] = [
   // ── Accounting ──
   {
@@ -3743,6 +3746,40 @@ export const POLICY_CATALOG: PolicySpec[] = [
       'With "after_remittance" I leave the withheld IVA out of the month of the payment and credit it in the paper of the following month, when you state its remittance there. With "payment_month" I credit the whole IVA of the bill in the month of its payment.',
     ifSkipped: 'I credit it only in the paper of the following month, when its remittance is stated there.',
     priority: 63,
+  },
+  {
+    // MNE-001-979 (#1084, the norms review of 27 Nov 2026, finding G39). An
+    // approved US run books its Form 941 tax with a deposit date, and that date
+    // depends on the entity's deposit schedule. The law decides the schedule by
+    // a lookback this system does not compute yet (MNE-001-338), so the firm
+    // states it. Reader: `accrueUsLiabilities` (payroll/usa/us-employer-liability.ts),
+    // once for each approved run with US paychecks.
+    key: 'us_federal_deposit_schedule',
+    textKey: 'us_federal_deposit_schedule',
+    jurisdictions: UNITED_STATES_ONLY,
+    category: 'fiscal',
+    question: 'Is the entity a monthly or a semiweekly depositor of its Form 941 taxes this year?',
+    impact:
+      'Governs the due date of the 941_federal row an approved US run books in employer_tax_liabilities; us-employer-liability.ts reads it once for each approved run with US paychecks. ' +
+      'With "semiweekly" the taxes of a Wednesday, Thursday or Friday payday are due the following Wednesday, and those of a Saturday to Tuesday payday the following Friday. ' +
+      'With "monthly" the taxes of every payday of a month are due the 15th of the following month. ' +
+      'Under either answer $100,000 accumulated on a day of a deposit period is due the next business day, and a monthly depositor that reaches it is treated as semiweekly through the end of the following year. ' +
+      'FUTA and the state taxes do not read this key.',
+    options: [
+      { value: 'semiweekly', label: 'Semiweekly: more than $50,000 of Form 941 taxes in the lookback period' },
+      { value: 'monthly', label: 'Monthly: $50,000 or less in the lookback period' },
+    ],
+    defaultValue: 'semiweekly',
+    defaultRationale:
+      'IRS Publication 15, section 11, as payroll.md of this system quotes it: the schedule is decided before each year by the Form 941 taxes of the lookback period, July 1 to June 30, monthly for $50,000 or less and semiweekly for more. ' +
+      'This system does not compute the lookback yet, and the semiweekly date is never later than the monthly one for the same payday, so a deposit made by it is never late: the conservative option of ADR-0006. ' +
+      'A firm whose lookback was $50,000 or less, or a new employer in its first year, answers "monthly".',
+    whyAsking:
+      'Whether a payday\'s taxes are due within days or by the 15th of next month depends on what the entity reported in its lookback period, which I do not compute yet.',
+    whatIDo:
+      'With "semiweekly" I date the 941 deposit of each payday the following Wednesday or Friday. With "monthly" I date it the 15th of the following month.',
+    ifSkipped: 'I date it as a semiweekly depositor, the earlier date.',
+    priority: 64,
   },
   {
     // #242. "Today" was the UTC day: from 18:00 to midnight in Mexico City it

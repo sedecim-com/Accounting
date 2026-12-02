@@ -822,6 +822,15 @@ describe('filaDePasivo', () => {
     expect(filaDePasivo(base, '2026-08-18').dias).toBe(-1);
   });
 
+  it('a US state row with no deposit date (MNE-001-979) shows it as not computed, with no days and never overdue', () => {
+    const state = { ...base, tax_type: 'sit', jurisdiction: 'US-CA', due_date: null, deposit_frequency: null };
+    const f = filaDePasivo(state, '2027-01-01');
+    expect(f.fecha_limite).toBe('');
+    expect(f.dias).toBe('');
+    expect(f.vencido).toBe(false);
+    expect(f.frecuencia).toBe('not_computed');
+  });
+
   it('never calls a settled row overdue, however old it is', () => {
     for (const status of ['deposited', 'waived']) {
       expect(filaDePasivo({ ...base, status }, '2027-01-01').vencido, status).toBe(false);

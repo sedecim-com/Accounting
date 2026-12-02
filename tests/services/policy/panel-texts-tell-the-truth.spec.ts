@@ -663,3 +663,29 @@ describe('asset_disposal_month_depreciation — the text names its reader and ci
     expect(norms(t('policy.asset_disposal_month_depreciation.rationale', {}, 'es'))).toEqual(['ADR-0006', 'IAS 16', 'NIF C-6']);
   });
 });
+
+describe('us_federal_deposit_schedule — the text names its reader and cites what the corpus carries (MNE-001-979)', () => {
+  const s = spec('us_federal_deposit_schedule');
+
+  it('names us-employer-liability.ts as its reader, once for each approved run; the default is semiweekly', () => {
+    expect(s.impact).toMatch(/us-employer-liability\.ts reads it once for each approved run with US paychecks/);
+    const [reader] = sourcesNamed('us-employer-liability.ts').map((p) => fs.readFileSync(p, 'utf8'));
+    expect(reader.match(/getPolicy\(\{ tenantId, entityId \}, US_DEPOSIT_SCHEDULE_KEY, client\)/g)).toHaveLength(1);
+    expect(s.defaultValue).toBe('semiweekly');
+    expect(s.options.map((o) => o.value)).toEqual(['semiweekly', 'monthly']);
+    expect(s.jurisdictions).toEqual({ MX: { applies: false } });
+  });
+
+  it('cites Publication 15 §11 where payroll.md carries it, the same in English and in Spanish', () => {
+    const manual = fs.readFileSync(path.join(ROOT, 'src/ai/docs/payroll.md'), 'utf8');
+    expect(manual).toContain('if you reported more than $50,000, you’re a semiweekly schedule depositor.');
+    expect(manual).toContain('by the 15th day of the following month.');
+    expect(s.defaultRationale).toBe(t('policy.us_federal_deposit_schedule.rationale', {}, 'en'));
+    expect(s.impact).toBe(t('policy.us_federal_deposit_schedule.impact', {}, 'en'));
+    for (const lang of ['en', 'es'] as const) {
+      const text = t('policy.us_federal_deposit_schedule.rationale', {}, lang);
+      expect(text).toMatch(/ADR-0006/);
+      expect(text).toMatch(/(Publication|Publicación) 15/);
+    }
+  });
+});

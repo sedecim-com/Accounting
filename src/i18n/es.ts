@@ -619,6 +619,8 @@ export const ES: Record<keyof typeof EN, string> = {
     'La política isn_momento_de_causacion vale "{value}" y este motor sólo entiende {known}. No se elige uno por ti: de esa respuesta depende a qué MES pertenece el ISN de una nómina que cruza el fin de mes, y con él su fecha límite: un pasivo apuntado un mes antes de lo decidido no se distingue de uno correcto hasta que llega el requerimiento. Corrígela con `mnemosine pending define isn_momento_de_causacion <{choices}>`.',
   'error.VALIDATION_ERROR.payroll.policy.isn_estado_que_causa':
     'La política isn_estado_que_causa vale "{value}" y este motor sólo entiende {known}. No se elige uno por ti: de esa respuesta depende a qué estado se le declara el ISN, y aplicar la omisión como si fuera tu criterio es cómo se le acaba debiendo a un estado durante años. Corrígela con `mnemosine pending define isn_estado_que_causa <{choices}>`.',
+  'error.VALIDATION_ERROR.payroll.policy.us_federal_deposit_schedule':
+    'La política us_federal_deposit_schedule vale "{value}" y este motor sólo entiende {known}. No se elige uno por ti: de esa respuesta depende si los impuestos de la forma 941 de un día de pago vencen en la semana o el 15 del mes siguiente, y un depósito fechado por el calendario equivocado llega tarde. Corrígela con `mnemosine pending define us_federal_deposit_schedule <{choices}>`.',
   'error.VALIDATION_ERROR.payroll.date_unreadable':
     'Se esperaba una fecha \'YYYY-MM-DD\' y llegó "{date}": una fecha ilegible aquí produciría una fecha límite plausible y falsa.',
   'error.VALIDATION_ERROR.payroll.pay_run_not_found': 'No existe la corrida de nómina {payRunId} en este inquilino.',
@@ -654,6 +656,10 @@ export const ES: Record<keyof typeof EN, string> = {
     '{count} renglón(es) de pasivo de esta corrida cambiaron de mes en este cierre y el apunte anterior se retiró: la respuesta de `isn_momento_de_causacion` mueve el ISN al mes del devengo o al del pago, y dejar los dos habría duplicado el impuesto. Revisa las fechas límite del mes que se vació y del que se llenó.',
   'payroll.finding.pasivo_ya_depositado_no_se_toca':
     '{count} renglón(es) de pasivo ya no están en \'pending\' —depositados, dispensados o marcados como tardíos— y NO se reescribieron: {rows}. Cambiarles el importe borraría la evidencia de lo que se pagó.',
+  'payroll.finding.us_state_deposit_date_not_computed':
+    '{count} renglón(es) de pasivo estatal de esta corrida NO llevan fecha de depósito: {jurisdictions}. Cada estado fija su propio calendario de depósito, su sitio oficial no se pudo abrir desde aquí, y una fecha de memoria parecería cierta. Revisa el calendario del estado antes de depositar.',
+  'payroll.finding.us_deposit_date_moved':
+    'Esta corrida movió la fecha de depósito de {count} renglón(es) anteriores todavía pendientes: {rows}. Un día de pago que lleva el periodo de depósito al umbral del día hábil siguiente, o un trimestre cuyo FUTA pasa del umbral de depósito, hace vencer con él los pasivos anteriores. Revisa los depósitos que tenías programados.',
   'payroll.finiquito.seniority_premium.not_owed':
     'no se devenga: la renuncia paga prima de antigüedad sólo con quince años cumplidos (LFT art. 162 fr. III)',
   'payroll.finiquito.seniority_premium.not_calculated':
@@ -3188,6 +3194,19 @@ export const ES: Record<keyof typeof EN, string> = {
     'Lo acredito sólo en el papel del mes siguiente, cuando ahí se declara su entero.',
   'policy.withheld_vat_credit_month.option.after_remittance': 'Acreditarlo en la declaración siguiente a la que lo enteró',
   'policy.withheld_vat_credit_month.option.payment_month': 'Acreditarlo con el resto del IVA de la factura, en el mes de su pago',
+
+  'policy.us_federal_deposit_schedule.question': '¿La entidad deposita este año los impuestos de su forma 941 con calendario mensual o bisemanal?',
+  'policy.us_federal_deposit_schedule.impact':
+    'Gobierna la fecha de depósito del renglón 941_federal que una corrida de EE. UU. aprobada apunta en employer_tax_liabilities; us-employer-liability.ts la lee una vez por cada corrida aprobada con recibos de EE. UU. Con "semiweekly" los impuestos de un día de pago en miércoles, jueves o viernes vencen el miércoles siguiente, y los de un día de pago de sábado a martes, el viernes siguiente. Con "monthly" los impuestos de todos los días de pago de un mes vencen el 15 del mes siguiente. Con cualquiera de las dos, 100,000 dólares acumulados en un día de un periodo de depósito vencen el día hábil siguiente, y un depositante mensual que los alcanza se trata como bisemanal hasta el fin del año siguiente. El FUTA y los impuestos estatales no leen esta clave.',
+  'policy.us_federal_deposit_schedule.rationale':
+    'Publicación 15 del IRS, sección 11, como la cita payroll.md de este sistema: el calendario se decide antes de cada año por los impuestos de la forma 941 del periodo de referencia (lookback), del 1 de julio al 30 de junio: mensual con 50,000 dólares o menos y bisemanal con más. Este sistema todavía no calcula el periodo de referencia, y la fecha bisemanal nunca es posterior a la mensual para el mismo día de pago, así que un depósito hecho en ella nunca llega tarde: la opción conservadora del ADR-0006. Un despacho cuyo periodo de referencia sumó 50,000 dólares o menos, o un patrón nuevo en su primer año, contesta "monthly".',
+  'policy.us_federal_deposit_schedule.why':
+    'Que los impuestos de un día de pago venzan en días o el 15 del mes siguiente depende de lo que la entidad declaró en su periodo de referencia, que todavía no calculo.',
+  'policy.us_federal_deposit_schedule.what':
+    'Con "semiweekly" fecho el depósito de la 941 de cada día de pago el miércoles o el viernes siguiente. Con "monthly" lo fecho el 15 del mes siguiente.',
+  'policy.us_federal_deposit_schedule.if_skipped': 'Lo fecho como depositante bisemanal, la fecha más temprana.',
+  'policy.us_federal_deposit_schedule.option.semiweekly': 'Bisemanal: más de 50,000 dólares de impuestos de la forma 941 en el periodo de referencia',
+  'policy.us_federal_deposit_schedule.option.monthly': 'Mensual: 50,000 dólares o menos en el periodo de referencia',
 
   'policy.cash_over_limit_outside_ingestion.question':
     'Cuando una factura se liquida en efectivo por encima del límite de la LISR fuera de la ingesta de CFDI, ¿qué hago?',
@@ -6392,6 +6411,7 @@ export const ES: Record<keyof typeof EN, string> = {
   'payroll.tax_deposit.summary': '{shown} de {total, plural, one {# renglón} other {# renglones}} · {amount} MXN a la vista · estado {statuses}{scope, select, all { · todas las entidades} other {}}',
   'payroll.tax_deposit.overdue': '{count, plural, one {# renglón ya pasó su fecha límite y sigue abierto} other {# renglones ya pasaron su fecha límite y siguen abiertos}}. El impuesto patronal vencido causa recargos y actualización por ley; la fecha es la fecha.',
   'payroll.tax_deposit.due_date_rule': 'Aquí las fechas límite siguen la regla general (el día 17 del mes siguiente) y NO se recorren al día hábil: el artículo 12 del CFF necesita un calendario de días inhábiles que este sistema no tiene, y varios estados publican su propio calendario de ISN. Revisa el calendario del estado antes de fiarte de una fecha de ISN.',
+  'payroll.tax_deposit.not_computed': '{count} renglón(es) no tienen fecha de depósito: {jurisdictions}. Un estado de EE. UU. fija su propio calendario de depósito y este sistema todavía no lo calcula; se listan con --until cualquiera que sea la fecha, para que ninguno quede fuera.',
   'payroll.employee.create.file_missing': 'Falta --file: los identificadores se leen de un archivo, nunca de banderas.',
   'payroll.employee.create.file_not_json': '--file no es JSON válido.',
   'payroll.employee.create.file_not_object': '--file tiene que traer UN empleado como objeto JSON; la carga masiva es `{command}`.',
@@ -8828,7 +8848,7 @@ export const ES: Record<keyof typeof EN, string> = {
   'help.tax_deposit.list.option.all':
     'incluye lo que ya está saldado: también los renglones depositados y dispensados',
   'help.tax_deposit.list.option.period': 'sólo los pasivos cuyo periodo toca este mes',
-  'help.tax_deposit.list.option.until': 'sólo lo que vence en esta fecha o antes (AAAA-MM-DD)',
+  'help.tax_deposit.list.option.until': 'sólo lo que vence en esta fecha o antes (AAAA-MM-DD), y todo renglón sin fecha límite',
   'help.tax_deposit.list.option.all_entities': 'todas las entidades del inquilino, no sólo la activa',
   // ==== MNE-001-240 · help by key, cfdi, e-accounting and sat (issue #314) ====
   'help.cfdi.description':

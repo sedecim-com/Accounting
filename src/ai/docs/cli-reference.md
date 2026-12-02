@@ -10254,7 +10254,7 @@ Options:
   -s, --status <state...>                  filter by liability status (pending|deposited|late|waived); repeatable
   -a, --all                                include what is already settled: deposited and waived rows too
   --period <YYYY-MM>                       only liabilities whose period touches this month
-  --until <date>                           only what falls due on or before this date (YYYY-MM-DD)
+  --until <date>                           only what falls due on or before this date (YYYY-MM-DD), and every row with no due date
   --all-entities                           every entity of the tenant, not just the active one
   -h, --help                               display help for command
 
