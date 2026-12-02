@@ -34,6 +34,7 @@ import {
   optionByKey,
   argumentByKey,
 } from './kernel/index.js';
+import { registerVendorTaxFormLeaves, type VendorTaxFormIo } from './vendor-1099-command.js';
 
 // ============================================================
 // mnemosine vendor
@@ -55,6 +56,10 @@ import {
 // `vendor tax set` (MNE-001-664, #607), which demands a reason
 // and keeps the old and the new value in the audit row.
 //
+// A US payee's W-9 and the 1099-NEC live in vendor-1099-command.ts
+// (`vendor w9 record`, `vendor 1099 generate|list|mark-filed`,
+// MNE-001-991): the TIN of an individual never travels in argv.
+//
 // There is no bank flag anywhere in this family. Changing a
 // vendor's bank details is one of the three gates a human never
 // delegates, and it needs a pending state, out-of-band
@@ -62,7 +67,7 @@ import {
 // A `--clabe` here would look like that gate and be none of it.
 // ============================================================
 
-export interface VendorCommandDeps {
+export interface VendorCommandDeps extends VendorTaxFormIo {
   palette: Palette;
   shutdown: (code: number) => Promise<void> | void;
   reportError: (err: unknown) => void;
@@ -505,4 +510,7 @@ export function registerVendorCommand(program: Command, deps: VendorCommandDeps)
         process.stderr.write(deps.palette.dim(`  ${t('ap.vendor.create.tax_id_accepted', { taxId, rule })}\n`));
       })
   );
+
+  // ---- vendor w9 record · vendor 1099 generate|list|mark-filed (MNE-001-991 part 2)
+  registerVendorTaxFormLeaves(vendor, deps, run, entityOf);
 }

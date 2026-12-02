@@ -41,6 +41,8 @@ const risks = new Map<string, ReturnType<typeof riskOf>>();
 
 const LEAVES = [
   'vendor list', 'vendor show', 'vendor create', 'vendor edit', 'vendor terms set', 'vendor tax set',
+  // MNE-001-991 part 2 (#124): the W-9 and the doors of the 1099-NEC.
+  'vendor w9 record', 'vendor 1099 generate', 'vendor 1099 list', 'vendor 1099 mark-filed',
   'bill list', 'bill show', 'bill create', 'bill line set', 'bill approve', 'bill void',
   // F04: la bandeja de CFDI —por donde entra el mes— y el cuadre del subdiario
   // contra la cuenta de control, que es con lo que se cierra CxP.
@@ -116,6 +118,10 @@ describe('the bilingual surface', () => {
     'vendor terms set': 'fijar',
     'vendor tax': 'fiscal',
     'vendor tax set': 'fijar',
+    'vendor w9 record': 'registrar',
+    'vendor 1099 generate': 'generar',
+    'vendor 1099 list': 'listar',
+    'vendor 1099 mark-filed': 'marcar-presentado',
     bill: 'factura-proveedor',
     'bill list': 'listar',
     'bill show': 'ver',
@@ -161,7 +167,7 @@ describe('the bilingual surface', () => {
 describe('safety declarations', () => {
   it('lets the agent read and nothing else', () => {
     const agentAllowed = [
-      'vendor list', 'vendor show', 'bill list', 'bill show',
+      'vendor list', 'vendor show', 'bill list', 'bill show', 'vendor 1099 list',
       // La bandeja se LEE sin riesgo; ejecutarla crea pasivos y contrapartes.
       'bill inbox list', 'ap reconcile', 'ap check',
     ];
@@ -171,6 +177,7 @@ describe('safety declarations', () => {
     }
     for (const path of [
       'vendor create', 'vendor edit', 'vendor terms set', 'vendor tax set',
+      'vendor w9 record', 'vendor 1099 generate', 'vendor 1099 mark-filed',
       'bill create', 'bill line set', 'bill approve', 'bill void',
       // `bill inbox run` contabiliza y puede dar de alta al emisor del CFDI:
       // es la fila que el catálogo marca IA ✗ por el hueco de control.
@@ -230,7 +237,7 @@ describe('safety declarations', () => {
     // a second approver. Until those exist, a flag that looks like the gate is
     // worse than no flag at all.
     const banky = /clabe|routing|bank/i;
-    for (const cmd of [find('vendor create'), find('vendor edit'), find('vendor terms set'), find('vendor tax set')]) {
+    for (const cmd of [find('vendor create'), find('vendor edit'), find('vendor terms set'), find('vendor tax set'), find('vendor w9 record')]) {
       expect(cmd.options.filter((o) => banky.test(o.long ?? '')), cmd.name()).toEqual([]);
     }
   });
