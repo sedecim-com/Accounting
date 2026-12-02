@@ -9,7 +9,6 @@ import {
   futaDepositDates,
   usDepositScheduleOf,
   usDepositThresholds,
-  US_DEPOSIT_SCHEDULE_KEY,
   type DepositDate,
   type UsDepositSchedule,
 } from './us-deposit-schedule.js';
@@ -37,6 +36,9 @@ import {
 // 'pending' are rewritten and named in a finding; a deposited one is evidence
 // and is never touched.
 // ============================================================
+
+/** The panel key of the deposit schedule (MNE-001-979), read below. */
+export const US_DEPOSIT_SCHEDULE_KEY = 'us_federal_deposit_schedule';
 
 const FEDERAL_941 = ['fit', 'fica_ss', 'fica_medicare', 'additional_medicare'] as const;
 const STATE_TAXES = ['sit', 'sdi', 'suta', 'local'] as const;

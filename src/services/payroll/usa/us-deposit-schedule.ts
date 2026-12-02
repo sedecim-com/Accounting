@@ -50,8 +50,6 @@ export const US_DEPOSIT_KEYS = {
 /** The answers of the panel key `us_federal_deposit_schedule`. */
 export type UsDepositSchedule = 'semiweekly' | 'monthly';
 
-export const US_DEPOSIT_SCHEDULE_KEY = 'us_federal_deposit_schedule';
-
 const SCHEDULES: Record<string, UsDepositSchedule> = { semiweekly: 'semiweekly', monthly: 'monthly' };
 
 /** The panel's answer, read closed: an answer this engine does not know is refused, never read as the default. */
@@ -64,7 +62,7 @@ export function usDepositScheduleOf(value: string): UsDepositSchedule {
         key: 'error.VALIDATION_ERROR.payroll.policy.us_federal_deposit_schedule',
         params: { value, known: known.join(', '), choices: known.join('|') },
       },
-      US_DEPOSIT_SCHEDULE_KEY
+      'us_federal_deposit_schedule'
     );
   }
   return schedule;
