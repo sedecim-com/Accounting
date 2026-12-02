@@ -63,7 +63,7 @@ import { saveOneFiling } from './one-filing.js';
 //    wages paid through the day, less the same through the day before, so the
 //    days add up to line 12 to the cent and line 7 is never spread.
 // The two thresholds come from legal_parameters on the quarter's last day
-// (migration 363). The depositor is the panel's `us_federal_deposit_schedule`
+// (migration 364). The depositor is the panel's `us_federal_deposit_schedule`
 // (MNE-001-979; semiweekly by default), made semiweekly by a `941_federal`
 // liability that MNE-001-979 marked next_day from 1 January of last year on
 // (Pub 15 §11). The prior quarter counts only through a 941 FILED here: a draft's

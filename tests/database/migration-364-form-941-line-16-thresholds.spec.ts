@@ -3,17 +3,17 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 // ============================================================
-// MNE-001-980 (#1084), part 2 · Migration 363 loads form_941.de_minimis_threshold
+// MNE-001-980 (#1084), part 2 · Migration 364 loads form_941.de_minimis_threshold
 // and form_941.de_minimis_record_threshold for 2024, 2025 and 2026, each quoted
 // from the Instructions for Form 941 of its year (Rev. March, line 16, De minimis
 // exception). Hand figures: 2,500 and 100,000, the same in the three editions.
 // ============================================================
 
 const dir = join(process.cwd(), 'src/database/migrations');
-const file = readdirSync(dir).find((n) => n.startsWith('363_'));
-const sql = (): string => readFileSync(join(dir, file ?? 'missing-363.sql'), 'utf8');
+const file = readdirSync(dir).find((n) => n.startsWith('364_'));
+const sql = (): string => readFileSync(join(dir, file ?? 'missing-364.sql'), 'utf8');
 
-describe('migration 363 · the Form 941 de minimis thresholds', () => {
+describe('migration 364 · the Form 941 de minimis thresholds', () => {
   it('exists', () => expect(file).toBeDefined());
 
   it.each(['2024', '2025', '2026'])('loads %s from its own edition, quoting it', (year) => {
