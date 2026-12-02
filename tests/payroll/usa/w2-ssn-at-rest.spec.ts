@@ -39,14 +39,14 @@ beforeEach(() => {
     effectiveFrom: '2026-01-01', sourceUrl: 'test://mne-001-282', sourceNote: null,
   });
   (requireByIdInScope as unknown as Mock).mockResolvedValue({
-    ssn_encrypted: 'enc-0282', first_name: 'Ana', last_name: 'Sample', address_line1: null, city: null,
+    id: 'emp-1', ssn_encrypted: 'enc-0282', first_name: 'Ana', last_name: 'Sample', address_line1: null, city: null,
     state_province: null, postal_code: null, entity_id: 'e-1', work_state: 'TX', work_city: null,
   });
   mockQuery.mockImplementation(async (sql: string) => {
     if (sql.includes('FROM legal_entities')) return { rows: [{ tax_id: '00-0000000', name: 'Sample Co', address_line1: null, city: null, state_province: null, postal_code: null }] };
     if (sql.includes('FROM paychecks')) return { rows: [{
       box1: '1000.00', box2: '100.00', box3: '1000.00', box4: '62.00', box5: '1000.00', box6: '14.50',
-      pretax_401k: '0', employer_hsa: '0', employer_health: '0', box16: '0', box17: '0', box18: '0', box19: '0', sdi: '0',
+      code_d: '0', code_w: '0', code_aa: '0', code_dd: '0', retirement_plan: false, box16: '0', box17: '0', box18: '0', box19: '0', sdi: '0',
     }] };
     if (sql.includes('RETURNING id')) return { rows: [{ id: 'filing-1' }], rowCount: 1 };
     return { rows: [], rowCount: 1 };
@@ -76,13 +76,15 @@ describe('generateW2 stores the truncated SSN and answers the full one', () => {
     const stored = JSON.parse(String((insert![1] as unknown[])[5])) as W2Data;
     expect(stored.employee.ssn).toBe('XXX-XX-0282');
     expect(JSON.stringify(stored)).not.toMatch(/\d{3}-?\d{2}-?\d{4}/);
-    // Everything else is the W-2 the caller got.
-    expect({ ...stored, employee: { ...stored.employee, ssn: w2.employee.ssn } }).toEqual(w2);
+    // Everything else is the W-2 the caller got, which also names its filing (MNE-001-982).
+    const { filing, ...served } = w2;
+    expect(filing).toEqual({ id: 'filing-1', action: 'created' });
+    expect({ ...stored, employee: { ...stored.employee, ssn: w2.employee.ssn } }).toEqual(served);
   });
 
   it('an employee with no SSN on file stores and answers an empty SSN', async () => {
     (requireByIdInScope as unknown as Mock).mockResolvedValueOnce({
-      ssn_encrypted: null, first_name: 'Ana', last_name: 'Sample', address_line1: null, city: null,
+      id: 'emp-1', ssn_encrypted: null, first_name: 'Ana', last_name: 'Sample', address_line1: null, city: null,
       state_province: null, postal_code: null, entity_id: 'e-1', work_state: 'TX', work_city: null,
     });
     const w2 = await generateW2('emp-1', 2026, scope);
