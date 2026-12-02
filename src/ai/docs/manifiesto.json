@@ -66,7 +66,8 @@
     "us-tax.md": [
       "src/services/assets/depreciation-math.ts",
       "src/services/assets/asset-service.ts",
-      "src/services/policy/pending-catalog.ts"
+      "src/services/policy/pending-catalog.ts",
+      "src/services/payroll/usa/garnishments/garnishment-engine.ts"
     ],
     "playbooks.md": [
       "src/ai/doctor-service.ts",
@@ -189,6 +190,7 @@
     "src/services/payroll/common/gl-posting-service.ts": "1ed668061f7b7c8a5fc4de5aeea2f1e8bdb90dac",
     "src/services/payroll/common/benefit-payment.ts": "655d8e81680ea06d9e8869efdf0741d3ff6781dc",
     "src/services/assets/depreciation-math.ts": "edebf07cd43cd047190f46a6a03b31706d304dbc",
-    "src/services/policy/pending-catalog.ts": "839c3948cdecc7fec6a92904a7d69a002afdbcac"
+    "src/services/policy/pending-catalog.ts": "839c3948cdecc7fec6a92904a7d69a002afdbcac",
+    "src/services/payroll/usa/garnishments/garnishment-engine.ts": "5b9caac7cee198f743658331c289c6ca116e003d"
   }
 }

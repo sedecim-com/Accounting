@@ -10,7 +10,11 @@ import { legalParameterAt, LegalParameterUnavailableError, notInForce } from '..
 //   - Child support: 50% (supporting another family) / 55% (arrears >12wk)
 //                   60% (not supporting) / 65% (arrears >12wk)
 //   - Federal tax levy: exempt amount (IRS Pub 1494 table)
-//   - Creditor: lesser of 25% disposable OR excess over 30×FMW/week
+//   - Creditor: lesser of 25% disposable OR excess over 30×FMW/week, less
+//     EVERYTHING already garnished on the paycheck, support included; student
+//     loans (DCIA/HEA, 15 % each) take from the same counter (MNE-001-984).
+//   - Every order stops at its balance: total_owed less what paycheck_deductions
+//     already withheld for it (MNE-001-984).
 // Every figure of the law is read from legal_parameters on the pay date
 // (MNE-001-327, #123): «the Federal minimum hourly wage ... in effect at the
 // time the earnings are payable» (§303(a)(2)). No row, no garnishment: it
@@ -29,6 +33,8 @@ export interface GarnishmentOrder {
   supports_second_family?: boolean;
   arrears_over_12_weeks?: boolean;
   exempt_amount?: number; // IRS Pub 1494 for tax levy
+  /** total_owed less what earlier paychecks withheld for it; null when the order states no total. */
+  owed_remaining: number | null;
 }
 
 export interface GarnishmentInput {
@@ -38,13 +44,26 @@ export interface GarnishmentInput {
   pay_frequency: 'weekly' | 'biweekly' | 'semimonthly' | 'monthly';
   /** The pay date, 'YYYY-MM-DD': the law of this day caps the orders. */
   pay_date: string;
+  /**
+   * The run being calculated: its own paychecks are not payments toward a
+   * balance. The engine reads on the pool, outside the run's transaction, so the
+   * lines that transaction is replacing are still visible to it.
+   */
+  pay_run_id?: string;
   /** The law of `pay_date` when the run already holds it; read only if the worker has a live order. */
   law?: () => Promise<GarnishmentLaw>;
 }
 
 export interface GarnishmentResult {
   total_withheld: number;
-  per_order: Array<{ order_id: string; type: string; amount: number; cap_applied: string | null }>;
+  per_order: Array<{
+    order_id: string;
+    type: string;
+    amount: number;
+    cap_applied: string | null;
+    /** What was left to pay before this paycheck; null when the order states no total owed. */
+    owed_remaining: number | null;
+  }>;
 }
 
 /** The legal_parameters keys of the engine (docs/jurisdicciones.md §3.4), read in this order. */
@@ -70,7 +89,12 @@ export interface GarnishmentLaw extends CcpaShares {
   weeklyMinimumWageMultiple: number;
 }
 
-/** Administrative Wage Garnishment ceiling, per student-loan order (DCIA/HEA, not CCPA: out of MNE-001-327). */
+/**
+ * Administrative Wage Garnishment ceiling, per student-loan order: «up to 15% of
+ * disposable earnings» under the DCIA and the HEA (Fact Sheet No. 30). Not CCPA,
+ * so not a §3.4 key; the statute and 31/34 CFR do not open from here, so it stays
+ * a constant (MNE-001-984). The CCPA ceiling the loans share is below.
+ */
 const STUDENT_LOAN_SHARE = 0.15;
 
 async function figure(key: string, onDate: string, client?: pg.PoolClient): Promise<number> {
@@ -177,13 +201,16 @@ function behaviourOf(type: GarnishmentType): 'child_support' | 'tax_levy' | 'cre
  * - child support shares ONE counter, capped at the highest CCPA ceiling of
  *   the live support orders (:ccpaChildSupportCap);
  * - creditors (and bankruptcy) share ONE counter, capped at the creditor share
- *   MINUS everything already withheld outside child support — levies
- *   included — so levies and creditors together never take more than the
- *   larger of the two ceilings;
+ *   MINUS everything already withheld — levies included;
  * - each student loan is capped at STUDENT_LOAN_SHARE on its own.
  *
  * The families are summed with no joint ceiling, which is what makes a sum
- * over 100 a net pay below zero. This does not decide which order loses — it
+ * over 100 a net pay below zero. AN UPPER BOUND SINCE MNE-001-984: the engine's
+ * ordinary counter now also subtracts support and holds the student loans, so
+ * the cascade takes at most `max(levies + support, creditor share)`; this sum
+ * still adds the old ceilings and refuses some sets the cascade would pay
+ * lawfully (support 65 % + creditor + loan: 105 here, 65 in the engine). It
+ * over-refuses, never under; relaxing it is a writer decision, not this one. This does not decide which order loses — it
  * only tells the writer that the engine would take more than there is. The
  * shares are the law's (`ccpaShares`), read by the caller on the order's date.
  */
@@ -277,6 +304,8 @@ export async function calculateGarnishments(input: GarnishmentInput): Promise<Ga
     supports_second_family: boolean | null;
     arrears_over_12_weeks: boolean | null;
     exempt_amount: string | null;
+    total_owed: string | null;
+    withheld_to_date: string | null;
   }>(
     // El esquema modela el importe como (amount_type, amount_value) y guarda
     // los detalles específicos del embargo estadounidense en `metadata`: los
@@ -290,11 +319,22 @@ export async function calculateGarnishments(input: GarnishmentInput): Promise<Ga
             priority,
             (metadata ->> 'supports_second_family')::boolean AS supports_second_family,
             (metadata ->> 'arrears_over_12_weeks')::boolean  AS arrears_over_12_weeks,
-            (metadata ->> 'exempt_amount')                    AS exempt_amount
+            (metadata ->> 'exempt_amount')                    AS exempt_amount,
+            total_owed,
+            -- WHAT IS ALREADY PAID (MNE-001-984): every line withheld for the
+            -- order, from runs not voided and not the run being calculated.
+            -- total_paid has no writer and stays derived (garnishment-service.ts).
+            (SELECT COALESCE(SUM(pd.amount), 0)
+               FROM paycheck_deductions pd
+               JOIN paychecks pc ON pc.id = pd.paycheck_id
+               JOIN pay_runs pr ON pr.id = pc.pay_run_id
+              WHERE pd.garnishment_id = garnishments.id
+                AND pr.status <> 'voided'
+                AND pc.pay_run_id IS DISTINCT FROM $2::uuid)  AS withheld_to_date
      FROM garnishments
      WHERE employee_id = $1 AND is_active = true
      ORDER BY priority ASC, start_date ASC`,
-    [input.employee_id]
+    [input.employee_id, input.pay_run_id ?? null]
   );
 
   const orders: GarnishmentOrder[] = ordersResult.rows.map((r) => ({
@@ -315,6 +355,10 @@ export async function calculateGarnishments(input: GarnishmentInput): Promise<Ga
     arrears_over_12_weeks: r.arrears_over_12_weeks || false,
     exempt_amount: r.exempt_amount ? parseFloat(r.exempt_amount) : undefined,
     rank: RANK[r.type],
+    owed_remaining:
+      r.total_owed === null || r.total_owed === undefined
+        ? null
+        : Decimal.max(0, new Decimal(r.total_owed).minus(r.withheld_to_date ?? 0)).toNumber(),
   }));
 
   // LA PRELACIÓN QUE LA CABECERA PROMETE, y que `ORDER BY priority` no daba:
@@ -333,6 +377,21 @@ export async function calculateGarnishments(input: GarnishmentInput): Promise<Ga
   const fmwThreshold = new Decimal(law.weeklyMinimumWageMultiple).times(law.federalMinimumHourly).toNumber();
   const creditorMaxWeekly = Math.max(0, Math.min(weekly * law.creditor, weekly - fmwThreshold));
   const creditorCap = `CCPA ${percent(law.creditor)}% / ${law.weeklyMinimumWageMultiple}×FMW`;
+  // THE ORDINARY CEILING OF THE PAYCHECK, shared by every order the CCPA caps at
+  // 25 % / 30 × FMW: creditors, bankruptcy and student loans (MNE-001-984).
+  const ordinaryMaxPeriod = creditorMaxWeekly * (input.disposable_earnings > 0 ? (input.disposable_earnings / weekly) : 0);
+  /**
+   * What the ordinary ceiling leaves after EVERYTHING already garnished on this
+   * paycheck, support and levies included: §303(a) caps «the maximum part of the
+   * aggregate disposable earnings … which is subjected to garnishment», and Fact
+   * Sheet No. 30's last example leaves the consumer creditor nothing once 140.00
+   * of support passes 25 % of 370.00. It used to subtract only what was withheld
+   * OUTSIDE support, and left that creditor 92.50.
+   */
+  const ordinaryRoom = (garnished: number): { room: number; label: string } => ({
+    room: Math.max(0, ordinaryMaxPeriod - garnished),
+    label: garnished > 0 ? `${creditorCap} less ${new Decimal(garnished).toFixed(2)} already garnished` : creditorCap,
+  });
 
   // Overall CCPA ceiling from child-support orders (tracks highest)
   let csCapPct = 0;
@@ -356,25 +415,37 @@ export async function calculateGarnishments(input: GarnishmentInput): Promise<Ga
       const remainingCsCap = Math.max(0, childSupportMax - csWithheld);
       amount = Math.min(desired, remainingCsCap);
       if (amount < desired) cap = `CCPA ${percent(csCapPct)}%`;
-      csWithheld += amount;
     } else if (o.type === 'tax_levy') {
       const exempt = o.exempt_amount || 0;
       amount = Math.max(0, input.disposable_earnings - exempt);
       cap = exempt > 0 ? 'Pub 1494 exempt' : null;
     } else if (o.type === 'creditor') {
       const desired = o.desired;
-      const creditorMaxPeriod = creditorMaxWeekly * (input.disposable_earnings > 0 ? (input.disposable_earnings / weekly) : 0);
-      const remainingCreditorCap = Math.max(0, creditorMaxPeriod - (totalWithheld - csWithheld));
-      amount = Math.min(desired, remainingCreditorCap);
-      if (amount < desired) cap = creditorCap;
+      const ordinary = ordinaryRoom(totalWithheld);
+      amount = Math.min(desired, ordinary.room);
+      if (amount < desired) cap = ordinary.label;
     } else if (o.type === 'student_loan') {
-      // Administrative Wage Garnishment: 15% of disposable
-      amount = Math.min(
-        o.desired || input.disposable_earnings * STUDENT_LOAN_SHARE,
-        input.disposable_earnings * STUDENT_LOAN_SHARE
-      );
+      // Administrative Wage Garnishment: 15% of disposable, and «also subject
+      // to the wage garnishment provisions of the CCPA» (Fact Sheet No. 30):
+      // inside the ordinary ceiling, so its 30 × FMW floor and one cap for
+      // every loan and creditor of the paycheck.
+      const awg = input.disposable_earnings * STUDENT_LOAN_SHARE;
+      const ordinary = ordinaryRoom(totalWithheld);
+      amount = Math.min(o.desired || awg, awg);
       cap = 'AWG 15%';
+      if (ordinary.room < amount) {
+        amount = ordinary.room;
+        cap = ordinary.label;
+      }
     }
+
+    // AN ORDER STOPS AT WHAT IS OWED (MNE-001-984): never past its balance,
+    // whatever its ceiling. Paid in full, it withholds nothing.
+    if (o.owed_remaining !== null && o.owed_remaining < amount) {
+      amount = o.owed_remaining;
+      cap = `Balance owed ${new Decimal(o.owed_remaining).toFixed(2)}`;
+    }
+    if (o.type === 'child_support') csWithheld += amount;
 
     // ROUNDED DOWN TO THE CENT, never to the nearest (Witness WIT-02, #272).
     // Every ceiling above is a MAXIMUM, and half-up rounding can take half a
@@ -384,9 +455,11 @@ export async function calculateGarnishments(input: GarnishmentInput): Promise<Ga
     // writer admits. Truncating each line keeps every line under its own cap
     // and their sum under the sum of the caps. The epsilon absorbs the binary
     // representation of amounts already in cents (150.01 × 100 = 15000.999…).
+    // (Since MNE-001-984 those three loans share the ordinary ceiling and take
+    // nothing after 55 % of support; the truncation stays for every line.)
     amount = Math.floor(amount * 100 + 1e-6) / 100;
     totalWithheld += amount;
-    perOrder.push({ order_id: o.id, type: o.type, amount, cap_applied: cap });
+    perOrder.push({ order_id: o.id, type: o.type, amount, cap_applied: cap, owed_remaining: o.owed_remaining });
   }
 
   return {
