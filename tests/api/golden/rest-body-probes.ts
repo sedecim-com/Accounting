@@ -349,6 +349,11 @@ function withField(key: string): SampleFixup {
     mode === 'minimal' && isNode(body) && isNode(full) && key in full ? { ...body, [key]: full[key] } : body;
 }
 
+/** A W-4 that `parseW4` accepts, where the sample put a record of its own (MNE-001-976). */
+function validW4(body: unknown): unknown {
+  return isNode(body) && isNode(body.w4_data) ? { ...body, w4_data: { filing_status: 'single' } } : body;
+}
+
 /**
  * Valid samples that a refinement needs and JSON Schema cannot express (the
  * nodes published with `x-validacion-adicional`), keyed by route. Without
@@ -371,6 +376,9 @@ const SAMPLE_FIXUPS: Readonly<Record<string, SampleFixup>> = {
     isNode(body) ? { ...body, matched_amount: '1.00' } : body,
   // "xml_content or xml_contents array is required".
   'POST /v1/upload': withField('xml_content'),
+  // A Form W-4 holds only the form's fields (MNE-001-976): the record sample's own key is not one.
+  'POST /v1/payroll/employees': validW4,
+  'PUT /v1/payroll/employees/:id/w4': validW4,
   // The three PAC slots only accept a registered provider (MNE-001-309).
   'PUT /v1/admin/integrations/pac/preferences/all': (body) =>
     isNode(body)
