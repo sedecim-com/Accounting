@@ -1,10 +1,11 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { riskOf } from '../../src/cli/kernel/risk.js';
-import { form941Rows, parseFilingPrepare } from '../../src/cli/filing-prepare-command.js';
+import { form940Rows, form941Rows, parseFilingPrepare } from '../../src/cli/filing-prepare-command.js';
 import { CliError } from '../../src/cli/kernel/cli-error.js';
 import { resetLanguage } from '../../src/i18n/index.js';
 import { form941Lines } from '../../src/services/payroll/usa/forms/form-941-generator.js';
 import type { Form941Data } from '../../src/services/payroll/usa/forms/form-941-generator.js';
+import { form940Lines, type Form940Data } from '../../src/services/payroll/usa/forms/form-940-generator.js';
 import { describedIn, expectEveryKeyInFormat, expectSpanishHelp, node, unkeyedInFamilies } from './helpers/help-by-key.js';
 
 // ============================================================
@@ -35,12 +36,21 @@ describe('parseFilingPrepare', () => {
     expect(parseFilingPrepare({ form: ' 941 ', quarter: '2024-q4' })).toEqual({ form: '941', year: 2024, quarter: 4 });
   });
 
+  it('turns --form 940 --year 2026 into the calendar year (MNE-001-981)', () => {
+    expect(parseFilingPrepare({ form: '940', year: '2026' })).toEqual({ form: '940', year: 2026 });
+    expect(parseFilingPrepare({ form: '940', year: ' 2025 ' })).toEqual({ form: '940', year: 2025 });
+  });
+
   it.each<[string, Record<string, unknown>, string]>([
     ['no --form', { quarter: '2026-Q3' }, 'filing.prepare.form_invalid'],
-    ['the 940', { form: '940', quarter: '2026-Q3' }, 'filing.prepare.form_invalid'],
+    ['the 944', { form: '944', quarter: '2026-Q3' }, 'filing.prepare.form_invalid'],
     ['no --quarter', { form: '941' }, 'filing.prepare.quarter_invalid'],
     ['a fifth quarter', { form: '941', quarter: '2026-Q5' }, 'filing.prepare.quarter_invalid'],
     ['a month', { form: '941', quarter: '2026-07' }, 'filing.prepare.quarter_invalid'],
+    ['a 941 with --year', { form: '941', quarter: '2026-Q3', year: '2026' }, 'filing.prepare.year_not_for_941'],
+    ['a 940 without --year', { form: '940' }, 'filing.prepare.year_invalid'],
+    ['a 940 of a two-digit year', { form: '940', year: '26' }, 'filing.prepare.year_invalid'],
+    ['a 940 with --quarter', { form: '940', year: '2026', quarter: '2026-Q4' }, 'filing.prepare.quarter_not_for_940'],
   ])('refuses %s with exit 2 by key', (_, opts, key) => {
     expect(refusal(opts)).toEqual({ exit: 2, key });
   });
@@ -70,6 +80,25 @@ describe('form941Rows', () => {
   });
 });
 
+describe('form940Rows', () => {
+  it('prints lines 3 to 17 in the form’s order, the boxes of line 4 as X, Part 5 blank at 500.00 or less', () => {
+    const NO = { a_fringe_benefits: false, b_group_term_life: false, c_retirement_pension: false, d_dependent_care: false, e_other: false };
+    const lines = form940Lines({
+      rows: [{ employee: 'Joan', quarter: 2, payments: '44000.00', exempt: '2000.00' }],
+      boxes: { ...NO, a_fringe_benefits: true }, booked: '42.00', deposits: '0', wageBase: 7000, netRate: 0.006,
+    });
+    const form = { ...lines, tax_year: 2026, employer: { ein: '', name: '' }, findings: [], filing: { id: 'x', action: 'created' } } as Form940Data;
+    const rows = form940Rows(form);
+    expect(rows.map((r) => r.line)).toEqual(
+      ['3', '4', '4a', '4b', '4c', '4d', '4e', '5', '6', '7', '8', '9', '10', '11', '12', '13', '14', '15', '16a', '16b', '16c', '16d', '17']
+    );
+    const amount = (line: string): unknown => rows.find((r) => r.line === line)?.amount;
+    expect([amount('3'), amount('4'), amount('4a'), amount('4c'), amount('5'), amount('7'), amount('8'), amount('14')])
+      .toEqual(['44000.00', '2000.00', 'X', '', '35000.00', '7000.00', '42.00', '42.00']);
+    expect([amount('16a'), amount('16d'), amount('17')]).toEqual(['', '', '']);
+  });
+});
+
 describe('mnemosine filing prepare, help by key', () => {
   it('the lane finds no description without key in the family', () => {
     expect(unkeyedInFamilies(['filing'])).toEqual([]);
@@ -80,15 +109,16 @@ describe('mnemosine filing prepare, help by key', () => {
     expectEveryKeyInFormat(describedIn(leaf), 'filing');
     expectSpanishHelp('filing prepare', 'help.filing.prepare.description');
     expectSpanishHelp('filing prepare', 'help.filing.prepare.option.quarter');
+    expectSpanishHelp('filing prepare', 'help.filing.prepare.option.year');
     resetLanguage();
     expect(leaf.aliases()).toEqual(['preparar']);
   });
 
-  it('is a write the agent cannot call, with --form, --quarter and --json and no idempotency key', () => {
+  it('is a write the agent cannot call, with --form, --quarter, --year and --json and no idempotency key', () => {
     const leaf = node('filing prepare');
     expect(riskOf(leaf)).toMatchObject({ risk: 'escritura', agentAllowed: false });
     const longs = leaf.options.map((o) => o.long);
-    expect(longs).toEqual(expect.arrayContaining(['--form', '--quarter', '--json', '--entity']));
+    expect(longs).toEqual(expect.arrayContaining(['--form', '--quarter', '--year', '--json', '--entity']));
     expect(longs).not.toContain('--idempotency-key');
   });
 });
