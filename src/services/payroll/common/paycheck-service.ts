@@ -11,7 +11,7 @@ import { taxRegistry } from '../tax-engine/tax-registry.js';
 // remembering a side-effect import of its own (#586).
 import '../tax-engine/register-all.js';
 import { getEmployeeYtd, getEmployeeSutaYtd } from '../tax-engine/ytd-service.js';
-import { calculateGarnishments, garnishmentLaw, type GarnishmentLaw } from '../usa/garnishments/garnishment-engine.js';
+import { calculateGarnishments, garnishmentLaw, type GarnishmentLaw, type GarnishmentResult } from '../usa/garnishments/garnishment-engine.js';
 import { ficaRates, socialSecurityWageBase, type UsFicaRates } from '../usa/federal/fica-calculator.js';
 import { futaFigures, type UsFutaFigures } from '../usa/federal/futa-calculator.js';
 import {
@@ -967,6 +967,7 @@ export async function calculatePaycheck(
   // Disposable earnings = gross − mandatory (tax) withholdings
   let garnishmentTotal = 0;
   const garnishmentDeductions: DeductionLine[] = [];
+  let garnishmentOrders: GarnishmentResult['per_order'] | null = null;
   if (emp.country_code === 'US') {
     const disposable = new Decimal(grossEarnings).minus(employeeTaxes).toNumber();
     const freqMap: Record<PayFrequency, 'weekly' | 'biweekly' | 'semimonthly' | 'monthly'> = {
@@ -980,11 +981,16 @@ export async function calculatePaycheck(
       gross_wages: grossEarnings,
       pay_frequency: freqMap[period.frequency] || 'biweekly',
       pay_date: payDate,
+      // Its own earlier lines are not payments toward an order's balance (MNE-001-984).
+      pay_run_id: input.pay_run_id,
       // One read per run, and only for the first worker with a live order.
       law: () => (run.garnishmentLaw ??= garnishmentLaw(payDate)),
     });
     garnishmentTotal = g.total_withheld;
     breakdown.garnishments = garnishmentTotal;
+    // Every order, zeros included: a creditor the ceiling left at 0.00 writes no
+    // deduction line, and the paycheck still names the cap (MNE-001-984).
+    if (g.per_order.length > 0) garnishmentOrders = g.per_order;
     for (const po of g.per_order) {
       if (po.amount > 0) {
         garnishmentDeductions.push({
@@ -1039,6 +1045,7 @@ export async function calculatePaycheck(
     ...(contributionsElsewhere ? { [CONTRIBUTIONS_ELSEWHERE_DETAIL]: contributionsElsewhere } : {}),
     ...(separatePaymentIsr ? { [SEPARATE_PAYMENT_ISR_DETAIL]: separatePaymentIsr } : {}),
     ...(minimumWageIsrRecord ? { [MINIMUM_WAGE_ISR_DETAIL]: minimumWageIsrRecord } : {}),
+    ...(garnishmentOrders ? { garnishment_orders: garnishmentOrders } : {}),
   };
 
   // --- Persist ---
