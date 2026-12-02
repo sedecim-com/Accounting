@@ -70,7 +70,7 @@ export interface UserCommandDeps {
 }
 
 /** Everything piped in, minus the one line ending `echo` or a heredoc adds. */
-async function readAll(stream: NodeJS.ReadableStream): Promise<string> {
+export async function readAll(stream: NodeJS.ReadableStream): Promise<string> {
   const chunks: Buffer[] = [];
   for await (const chunk of stream) chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(String(chunk)));
   return Buffer.concat(chunks).toString('utf-8').replace(/\r?\n$/, '');

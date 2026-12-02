@@ -66,6 +66,12 @@ export const VERBS: Readonly<Record<string, string>> = Object.freeze({
   'list'       : 'listar',
   'lock'       : 'bloquear',
   'match'      : 'cotejar',
+  // Deliberate amendment (2026-12-02, MNE-001-991 part 2 · #124): `vendor 1099
+  // mark-filed` records that a person filed a ready 1099-NEC elsewhere (IRIS,
+  // FIRE, paper). `file` is the act of transmitting, which this binary does not
+  // do; `record` writes a document the person brings. The task's acceptance
+  // names the leaf.
+  'mark-filed' : 'marcar-presentado',
   // Deliberate amendment (2026-08-25): three commands — account/customer/vendor
   // merge — fold one record's history into another and emit a source→target
   // journal so the fold can be undone by hand. No verb in the original list

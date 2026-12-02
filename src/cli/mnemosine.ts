@@ -3670,7 +3670,7 @@ registerAnexo24MigrationCommands(program, { palette: c, shutdown, reportError })
 registerEntryCommand(program, { palette: c, shutdown, reportError });
 registerPeriodCommand(program, { palette: c, shutdown, reportError });
 registerYearCommand(program, { palette: c, shutdown, reportError });
-registerVendorCommand(program, { palette: c, shutdown, reportError });
+registerVendorCommand(program, { palette: c, shutdown, reportError, readSecret: (p) => readSecretFromTty(p, stderr) });
 registerBillCommand(program, { palette: c, shutdown, reportError });
 registerCustomerCommand(program, { palette: c, shutdown, reportError });
 registerInvoiceCommand(program, { palette: c, shutdown, reportError });
