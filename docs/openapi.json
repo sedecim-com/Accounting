@@ -6145,7 +6145,8 @@
                   },
                   "w4_data": {
                     "type": "object",
-                    "additionalProperties": {}
+                    "additionalProperties": {},
+                    "x-validacion-adicional": true
                   },
                   "salary_type": {
                     "type": "string",
@@ -6531,6 +6532,80 @@
           },
           "403": {
             "$ref": "#/components/responses/SinPermiso"
+          },
+          "500": {
+            "$ref": "#/components/responses/ErrorInterno"
+          }
+        }
+      }
+    },
+    "/v1/payroll/employees/{id}/w4": {
+      "put": {
+        "operationId": "put_v1_payroll_employees_id_w4",
+        "tags": [
+          "payroll"
+        ],
+        "summary": "Mutating route declared \"escritura\".",
+        "x-riesgo": "escritura",
+        "x-agente-permitido": false,
+        "x-exige-marcha-seca": false,
+        "x-exige-compuerta-en-vivo": false,
+        "x-exige-llave-de-idempotencia": false,
+        "x-escribe": "employees.w4_data, employees.is_exempt_fit; audit_log",
+        "x-permisos-requeridos": [
+          "payroll:update"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/EntidadActiva"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "w4_data": {
+                    "type": "object",
+                    "additionalProperties": {},
+                    "x-validacion-adicional": true
+                  },
+                  "reason": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "w4_data"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "401": {
+            "$ref": "#/components/responses/NoAutenticado"
+          },
+          "403": {
+            "$ref": "#/components/responses/SinPermiso"
+          },
+          "422": {
+            "$ref": "#/components/responses/CuerpoInvalido"
           },
           "500": {
             "$ref": "#/components/responses/ErrorInterno"
