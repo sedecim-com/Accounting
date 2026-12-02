@@ -9848,7 +9848,8 @@ Options:
   -h, --help                               display help for command
 
 Lines 1 to 15 of Form 941 come from what the approved and paid pay runs of the quarter withheld, with the rates of the law in force on the quarter's last day. Line 13 adds the deposits recorded for the quarter.
-Asking again refreshes the same filing. A 941 already filed is never rewritten: correcting it is a Form 941-X, which is not prepared here. Line 16 and Schedule B are not prepared yet.
+Line 16 checks box 1 when line 12, or line 12 of the prior quarter's 941 recorded here as filed, is under $2,500 and no next-day deposit was due in the quarter; otherwise box 2, a monthly depositor, with rows 16 for each month (YYYY-MM) and the quarter, or box 3, a semiweekly depositor, with Schedule B: rows B for each day wages were paid and the quarter. The depositor is the panel's us_federal_deposit_schedule, semiweekly after a next-day deposit. The total is line 12.
+Asking again refreshes the same filing. A 941 already filed is never rewritten: correcting it is a Form 941-X, which is not prepared here.
 Lines 3 to 8 of Form 940 count the payments of the approved and paid pay runs of the calendar year, what of them is exempt from FUTA, and only the first $7,000 of each worker's wages; lines 12 to 17 follow, and line 13 adds the FUTA deposits recorded for the year. Lines 9 to 11 and Schedule A are not prepared yet. A 940 already filed is never rewritten.
 Nothing is sent to the IRS.
 
