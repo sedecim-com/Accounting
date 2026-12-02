@@ -35,6 +35,9 @@ const CALL_SITES: Record<string, readonly string[]> = {
   'src/services/payroll/usa/federal/fica-calculator.ts': ['src/services/payroll/usa/federal/fica-calculator.ts'],
   'src/services/payroll/usa/federal/fit-calculator.ts': ['src/services/payroll/usa/federal/fit-calculator.ts'],
   'src/services/payroll/usa/federal/futa-calculator.ts': ['src/services/payroll/usa/federal/futa-calculator.ts'],
+  'src/services/payroll/usa/federal/futa-credit-reduction.ts': ['src/services/payroll/usa/federal/futa-credit-reduction.ts'],
+  'src/services/payroll/usa/federal/supplemental-wages.ts': ['src/services/payroll/usa/federal/supplemental-wages.ts'],
+  'src/services/payroll/usa/forms/form-941-generator.ts': ['src/services/payroll/usa/forms/form-941-generator.ts'],
   'src/services/payroll/usa/garnishments/garnishment-engine.ts': ['src/services/payroll/usa/garnishments/garnishment-engine.ts'],
   'src/services/payroll/usa/us-deposit-schedule.ts': ['src/services/payroll/usa/us-deposit-schedule.ts'],
   'src/services/policy/policy-preview.ts': ['src/services/xml-ingestion/cfdi-decisions.ts'],
@@ -60,10 +63,13 @@ describe('LEGAL_PARAMETER_READERS', () => {
     // Counted by hand from the readers: 2 floors, 6 depreciation rates, 5 art. 93 figures, the separation cap,
     // 4 of the subsidy, 8 old-age bands, 5 withholdings, 2 of LISR 27-III/28-XX, the corporate rate, the PTU,
     // 2 of the INFONAVIT credit (the damage insurance, the minimum-wage ceiling),
-    // 24 US (the Social Security wage base, the six FICA rates of MNE-001-514, two of the 1099-NEC, three of FUTA,
+    // 33 US (the Social Security wage base, the six FICA rates of MNE-001-514, two of the 1099-NEC, three of FUTA,
     // the federal minimum wage and six of CCPA Title III: the creditor share, the multiple, four support shares;
-    // the two deposit thresholds of MNE-001-979; the three Worksheet 1A amounts of the FIT, lines 1g and 1k, of MNE-001-976).
-    expect(ids.length).toBe(61);
+    // the two deposit thresholds of MNE-001-979; the three Worksheet 1A amounts of the FIT, lines 1g and 1k, of MNE-001-976;
+    // the two flat rates of supplemental wages and the threshold of the mandatory one, of MNE-001-977;
+    // the two de minimis figures of Form 941 line 16, MNE-001-980;
+    // the four of the FUTA credit reduction of MNE-001-981: the year's list and the rates of CA, NY and VI).
+    expect(ids.length).toBe(70);
   });
 
   it('every key is spelled in the file that reads it (whole, or as a quoted prefix and its last segment)', () => {
@@ -96,7 +102,7 @@ describe('LEGAL_PARAMETER_READERS', () => {
     for (const f of fs.readdirSync(path.join(ROOT, dir)).filter((n) => n.endsWith('.sql'))) {
       const sql = read(`${dir}/${f}`);
       if (!/INSERT INTO legal_parameters/i.test(sql)) continue;
-      for (const m of sql.matchAll(/\('(MX|US)',\s*'([a-z0-9_.]+)',\s*'\d{4}-\d{2}-\d{2}'/g)) loaded.add(`${m[1]}|${m[2]}`);
+      for (const m of sql.matchAll(/\('(MX|US)',\s*'([A-Za-z0-9_.]+)',\s*'\d{4}-\d{2}-\d{2}'/g)) loaded.add(`${m[1]}|${m[2]}`);
     }
     expect(loaded.size).toBeGreaterThan(25);
     const listed = new Set(LEGAL_PARAMETER_READERS.map((r) => `${r.jurisdiction}|${r.key}`));

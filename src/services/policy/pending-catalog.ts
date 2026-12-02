@@ -3782,6 +3782,76 @@ export const POLICY_CATALOG: PolicySpec[] = [
     priority: 64,
   },
   {
+    // MNE-001-977 (#91, the norms review of 27 Nov 2026, finding G05). A US bonus
+    // or commission withholds its federal income tax by IRS Publication 15, section
+    // 7: a flat 22 % or the aggregate method is the employer's choice; the
+    // mandatory cases (no income tax withheld from regular wages, the excess over
+    // $1,000,000) are law and not asked. Reader: `readUsSupplementalWageMethod`
+    // (payroll/usa/federal/supplemental-wages.ts), once for each run with a US
+    // paycheck that has supplemental wages.
+    key: 'us_supplemental_wage_method',
+    textKey: 'us_supplemental_wage_method',
+    jurisdictions: UNITED_STATES_ONLY,
+    category: 'fiscal',
+    question: 'How does the entity withhold federal income tax on supplemental wages, such as a bonus or a commission?',
+    impact:
+      'Governs the federal income tax of a US paycheck with supplemental wages: a line marked is_supplemental, or any line of a bonus run; supplemental-wages.ts reads it once for each run with such a paycheck. ' +
+      'With "flat_rate" the supplemental wages are withheld at the optional flat rate of IRS Publication 15, section 7 (22 % in 2024, 2025 and 2026), and the regular wages of the same paycheck by Worksheet 1A. ' +
+      'With "aggregate" they are added to the regular wages paid with them or, paid apart, to the last regular wages and the supplemental wages paid since; the tax is figured on the total and what those wages already withheld is subtracted. ' +
+      'Under either answer the aggregate method applies when no income tax was withheld from the worker\'s regular wages this year or last, and the supplemental wages over $1,000,000 in the calendar year are withheld at the mandatory rate (37 %). ' +
+      'The state income tax does not read this key.',
+    options: [
+      { value: 'flat_rate', label: 'Optional flat rate: 22 % of the supplemental wages (Publication 15, section 7, method 1a)' },
+      { value: 'aggregate', label: 'Aggregate: added to the regular wages, less the tax already withheld (method 1b)' },
+    ],
+    defaultValue: 'flat_rate',
+    defaultRationale:
+      'IRS Publication 15, section 7, as payroll.md of this system quotes it: a supplemental payment identified separately may be withheld at a flat 22 % («no other percentage allowed») or by adding it to the regular wages (method 1b), and only by method 1b when no income tax was withheld from the regular wages in the current or preceding calendar year. ' +
+      'This system checks that condition itself and applies method 1b where the law requires it, so "flat_rate" is used only where Publication 15 allows it. ' +
+      'Between the two, the flat rate withholds no less in the common case: the aggregate method figures the tax as if the bonus were paid every period, so for a worker whose wages and bonus stay within the 22 % bracket it withholds less (a single worker paid 2,000.00 biweekly in 2026: a 5,000.00 bonus withholds 1,100.00 flat against 1,090.54 aggregated, and a 1,000.00 bonus 220.00 against 164.23). ' +
+      'That is the conservative option of ADR-0006. ' +
+      'A firm whose workers earn above the 24 % bracket, where the aggregate method withholds more, answers "aggregate".',
+    whyAsking:
+      'Publication 15 lets the employer choose how to withhold on a bonus paid separately, and the two methods withhold different amounts.',
+    whatIDo:
+      'With "flat_rate" the paycheck withholds 22 % of the supplemental wages. With "aggregate" I add them to the regular wages, figure the tax on the total and subtract what was already withheld.',
+    ifSkipped: 'The paycheck withholds the flat 22 %, or by the aggregate method where the law requires it.',
+    priority: 65,
+  },
+  {
+    // MNE-001-981 (#1084, part 2; the norms review of 27 Nov 2026, findings
+    // G16 and G17). A state with a balance of federal advances reduces the FUTA
+    // credit (IRC §3302(c)(2)); the year's rate comes out in November. Whether
+    // each run books it at the last known rate or the year end books it is the
+    // firm's. Reader: `creditReductionRateToAccrue`
+    // (payroll/usa/federal/futa-credit-reduction.ts), once for each pay run.
+    key: 'us_futa_credit_reduction_accrual',
+    textKey: 'us_futa_credit_reduction_accrual',
+    jurisdictions: UNITED_STATES_ONLY,
+    category: 'fiscal',
+    question: 'When does a pay run book the FUTA credit reduction of a state that owes federal advances?',
+    impact:
+      'Governs the FUTA a US paycheck charges in a credit reduction state; futa-credit-reduction.ts reads it once for each pay run with a US paycheck in a work state. ' +
+      'With "each_run_at_last_known_rate" each paycheck charges the rate after the maximum credit plus the work state\'s credit reduction in legal_parameters on the pay date, the last one known, and the FUTA liability and its entry carry it. ' +
+      'With "at_year_end" each paycheck charges the rate after the maximum credit only, and the Form 940 names the credit reduction left to book. ' +
+      'Line 11 and Schedule A of the Form 940 always use the year\'s official rate.',
+    options: [
+      { value: 'each_run_at_last_known_rate', label: 'With each pay run, at the last known rate of the work state' },
+      { value: 'at_year_end', label: 'At the year end, when the year\'s rate is published' },
+    ],
+    defaultValue: 'each_run_at_last_known_rate',
+    defaultRationale:
+      'IRC §3302(c)(2) reduces the FUTA credit of an employer paying wages in a state with a balance of federal advances, and the Schedule A (Form 940) of each year prints the rate, which the Department of Labor sets in November. ' +
+      'Booking it with each run at the last known rate recognizes the larger liability earlier, the conservative option of ADR-0006; the Instructions for Form 940 let the extra liability be deposited during the year, though it is due with the fourth quarter. ' +
+      'A firm that books it when the year\'s rate is published answers "at_year_end".',
+    whyAsking:
+      'The year\'s credit reduction rate is published in November, after most of the year\'s pay runs: whether each run books it at the last known rate or the year end books it all is the firm\'s choice.',
+    whatIDo:
+      'With "each_run_at_last_known_rate" I add the work state\'s last known credit reduction to each paycheck\'s FUTA. With "at_year_end" I charge the rate after the maximum credit only, and the Form 940 names what is left to book.',
+    ifSkipped: 'I add it to each paycheck\'s FUTA at the last known rate, the larger liability first.',
+    priority: 64,
+  },
+  {
     // #242. "Today" was the UTC day: from 18:00 to midnight in Mexico City it
     // is already tomorrow, and a credit note without --date was persisted with
     // the next day's date, folio series and period. Which zone the books live

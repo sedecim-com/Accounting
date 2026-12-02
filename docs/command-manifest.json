@@ -3475,6 +3475,7 @@
         {"name":"sbc","flags":"--sbc <amount>","type":"string","required":false},
         {"name":"tenant","flags":"-t, --tenant <id>","type":"string","required":false},
         {"name":"user","flags":"-u, --user <email>","type":"string","required":false},
+        {"name":"w4","flags":"--w4 <path>","type":"string","required":false},
         {"name":"workState","flags":"--work-state <key>","type":"string","required":false},
         {"name":"yes","flags":"-y, --yes","type":"boolean","required":false}
       ],

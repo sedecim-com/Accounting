@@ -621,6 +621,8 @@ export const ES: Record<keyof typeof EN, string> = {
     'La política isn_estado_que_causa vale "{value}" y este motor sólo entiende {known}. No se elige uno por ti: de esa respuesta depende a qué estado se le declara el ISN, y aplicar la omisión como si fuera tu criterio es cómo se le acaba debiendo a un estado durante años. Corrígela con `mnemosine pending define isn_estado_que_causa <{choices}>`.',
   'error.VALIDATION_ERROR.payroll.policy.us_federal_deposit_schedule':
     'La política us_federal_deposit_schedule vale "{value}" y este motor sólo entiende {known}. No se elige uno por ti: de esa respuesta depende si los impuestos de la forma 941 de un día de pago vencen en la semana o el 15 del mes siguiente, y un depósito fechado por el calendario equivocado llega tarde. Corrígela con `mnemosine pending define us_federal_deposit_schedule <{choices}>`.',
+  'error.VALIDATION_ERROR.payroll.policy.us_supplemental_wage_method':
+    'La política us_supplemental_wage_method vale "{value}" y este motor sólo entiende {known}. No se elige uno por ti: de esa respuesta depende cuánto impuesto federal retiene un bono o una comisión, y una cifra por el método equivocado es una que ven el trabajador y el IRS. Corrígela con `mnemosine pending define us_supplemental_wage_method <{choices}>`.',
   'error.VALIDATION_ERROR.payroll.date_unreadable':
     'Se esperaba una fecha \'YYYY-MM-DD\' y llegó "{date}": una fecha ilegible aquí produciría una fecha límite plausible y falsa.',
   'error.VALIDATION_ERROR.payroll.pay_run_not_found': 'No existe la corrida de nómina {payRunId} en este inquilino.',
@@ -689,12 +691,25 @@ export const ES: Record<keyof typeof EN, string> = {
     'Faltan tasas en «{block}» de MX para {taxYear}: {missing}. Una tasa ausente no es una tasa de cero.',
   // ---- MNE-001-976 (#91): the FIT follows Pub 15-T Worksheet 1A, part 1; see en.ts ----
   'error.FIT_W4_FIELD_INVALID':
-    'El campo {field} del Form W-4 guarda {value}, y la hoja 1A de la Pub 15-T no lo puede leer: form_year es el año impreso en el formulario, un número entero; allowances, un entero desde 0, sólo existe en un formulario de 2019 o anterior; multiple_jobs_box, la casilla del paso 2(c), es true o false. Corrige el W-4 del trabajador; no se calculó nada.',
+    'El campo {field} del Form W-4 guarda {value}, que no es lo que el formulario lleva ahí. Un W-4 es un objeto JSON: form_year es el año impreso en el formulario, un entero desde 1900; filing_status (paso 1(c)) es single, married_jointly, head_of_household o married_separately; multiple_jobs_box (paso 2(c)) y exempt son true o false; dependents_amount, other_income, deductions y extra_withholding (pasos 3, 4(a), 4(b) y 4(c)) son importes en dólares desde 0, al centavo; allowances, un entero desde 0, sólo existe en un formulario de 2019 o anterior; effective_from es una fecha, AAAA-MM-DD. Corrige el W-4 del trabajador.',
   'error.FIT_W4_PRE_2020_FILING_STATUS':
     'Un Form W-4 de 2019 o anterior dice Single o Married en la línea 3, y la Pub 15-T manda no usar con él la tabla de cabeza de familia; el trabajador tiene {status}. Registra el estado de la línea 3 (single o married_jointly), o el formulario de 2020 o posterior que entregó el trabajador, con su form_year.',
   'error.FIT_W4_PRE_2020_FIELD':
     'Un Form W-4 de 2019 o anterior no tiene {field}: los pasos 2, 3, 4(a) y 4(b) existen desde el formulario de 2020. Quita el campo, o registra el formulario de 2020 o posterior que entregó el trabajador, con su form_year.',
   // ---- end of MNE-001-976 ----
+  // ---- MNE-001-976 (#91): the W-4 validated when captured, edited with its effective date, and the exemption claim, part 2; see en.ts ----
+  'error.FIT_W4_UNKNOWN_FIELD':
+    'Un Form W-4 no tiene el campo {fields}. Sus campos son form_year, filing_status, multiple_jobs_box, dependents_amount, other_income, deductions, extra_withholding, allowances, exempt y effective_from; un campo que el formulario no tiene se rechaza, nunca se descarta. No se guardó nada.',
+  'error.FIT_W4_EXEMPT_WITH_STEPS':
+    'Un Form W-4 que reclama la exención de retención no puede llevar también {field}: el formulario manda llenar sólo los pasos 1(a), 1(b) y 5, y la Pub 15 permite al patrón tratar un formulario así como inválido. Pide al trabajador un formulario válido.',
+  'error.FIT_W4_EXEMPT_NEEDS_YEAR':
+    'Un Form W-4 que reclama la exención de retención debe decir su año (form_year): la exención vale sólo para el año impreso en el formulario, y la Pub 15 manda empezar a retener si no llega uno nuevo a más tardar el 15 de febrero del año siguiente.',
+  'error.FIT_W4_NOT_YET_IN_EFFECT':
+    'El Form W-4 registrado surte efecto el {effective}, y este recibo se paga el {payDate}: la Pub 15 manda no ajustar la retención de periodos de pago anteriores a la fecha de efecto de un formulario nuevo. Paga el {effective} o después, o vuelve a registrar el formulario vigente ese día con su effective_from (el rastro de auditoría guarda el que se reemplazó). No se calculó nada.',
+  'help.employee.edit.option.w4':
+    'archivo JSON con el Form W-4 que entregó el trabajador; reemplaza al registrado desde su effective_from (por omisión, hoy), y el rastro de auditoría guarda el anterior',
+  'payroll.employee.edit.w4_not_json': '--w4 no es JSON válido: escribe el Form W-4 como un objeto JSON. No se guardó nada.',
+  // ---- end of MNE-001-976 part 2 ----
   // ---- MNE-001-983 (#1084): the EFW2 file is refused until it follows SSA Pub 42-007, part 1; see en.ts ----
   'error.EFW2_LAYOUT_NOT_VERIFIED':
     'El archivo EFW2 no se produce: su formato de registros no se ha verificado contra la Publicación 42-007 de la SSA (Specifications for Filing Forms W-2 Electronically), y el archivo simplificado que este sistema escribía no la sigue, así que la SSA podría rechazarlo. No se leyó ni se escribió nada, y no se leyó ningún SSN. Mientras el formato no se verifique, presenta las W-2 ante la SSA por tus propios medios.',
@@ -3219,6 +3234,18 @@ export const ES: Record<keyof typeof EN, string> = {
   'policy.us_federal_deposit_schedule.if_skipped': 'Lo fecho como depositante bisemanal, la fecha más temprana.',
   'policy.us_federal_deposit_schedule.option.semiweekly': 'Bisemanal: más de 50,000 dólares de impuestos de la forma 941 en el periodo de referencia',
   'policy.us_federal_deposit_schedule.option.monthly': 'Mensual: 50,000 dólares o menos en el periodo de referencia',
+  'policy.us_supplemental_wage_method.question': '¿Cómo retiene la entidad el impuesto federal sobre los salarios suplementarios, como un bono o una comisión?',
+  'policy.us_supplemental_wage_method.impact':
+    'Gobierna el impuesto federal de un recibo de EE. UU. con salarios suplementarios: un renglón marcado is_supplemental, o cualquier renglón de una corrida de bono; supplemental-wages.ts la lee una vez por cada corrida con un recibo así. Con "flat_rate" los salarios suplementarios retienen la tasa fija opcional de la Publicación 15 del IRS, sección 7 (22 % en 2024, 2025 y 2026), y el sueldo ordinario del mismo recibo, por la hoja 1A. Con "aggregate" se suman al sueldo ordinario pagado con ellos o, pagados aparte, al último sueldo ordinario y a los suplementarios pagados desde entonces; el impuesto se calcula sobre el total y se resta lo que esos pagos ya retuvieron. Con cualquiera de las dos, se usa la suma cuando al trabajador no se le retuvo impuesto de su sueldo ordinario este año ni el anterior, y lo que pase de 1,000,000 de dólares de salarios suplementarios del año calendario retiene la tasa obligatoria (37 %). El impuesto estatal no lee esta clave.',
+  'policy.us_supplemental_wage_method.rationale':
+    'Publicación 15 del IRS, sección 7, como la cita payroll.md de este sistema: un pago suplementario identificado aparte puede retener una tasa fija de 22 % («no se permite otro porcentaje») o sumarse al sueldo ordinario (método 1b), y sólo por el método 1b cuando no se retuvo impuesto del sueldo ordinario en el año calendario en curso ni en el anterior. Este sistema revisa esa condición por sí mismo y aplica el método 1b donde la ley lo exige, así que "flat_rate" sólo se usa donde la Publicación 15 lo permite. Entre los dos, la tasa fija no retiene menos en el caso común: la suma calcula el impuesto como si el bono se pagara cada periodo, así que para un trabajador cuyo sueldo y bono no pasan del tramo de 22 % retiene menos (un soltero con 2,000.00 catorcenales en 2026: un bono de 5,000.00 retiene 1,100.00 con la tasa fija contra 1,090.54 sumado, y uno de 1,000.00, 220.00 contra 164.23). Es la opción conservadora del ADR-0006. Un despacho cuyos trabajadores ganan por encima del tramo de 24 %, donde la suma retiene más, contesta "aggregate".',
+  'policy.us_supplemental_wage_method.why':
+    'La Publicación 15 deja al patrón elegir cómo retener sobre un bono pagado aparte, y los dos métodos retienen importes distintos.',
+  'policy.us_supplemental_wage_method.what':
+    'Con "flat_rate" el recibo retiene el 22 % de los salarios suplementarios. Con "aggregate" los sumo al sueldo ordinario, calculo el impuesto sobre el total y resto lo ya retenido.',
+  'policy.us_supplemental_wage_method.if_skipped': 'El recibo retiene el 22 % fijo, o por la suma donde la ley lo exige.',
+  'policy.us_supplemental_wage_method.option.flat_rate': 'Tasa fija opcional: 22 % de los salarios suplementarios (Publicación 15, sección 7, método 1a)',
+  'policy.us_supplemental_wage_method.option.aggregate': 'Suma: se agregan al sueldo ordinario, menos el impuesto ya retenido (método 1b)',
 
   'policy.cash_over_limit_outside_ingestion.question':
     'Cuando una factura se liquida en efectivo por encima del límite de la LISR fuera de la ingesta de CFDI, ¿qué hago?',
@@ -7431,8 +7458,9 @@ export const ES: Record<keyof typeof EN, string> = {
   'help.filing.prepare.option.quarter': 'trimestre que cubre la forma 941, en la forma YYYY-QN (por ejemplo 2026-Q3)',
   'help.filing.prepare.footer':
     'Los renglones 1 a 15 de la forma 941 salen de lo que retuvieron las corridas aprobadas y pagadas del trimestre, con las tasas de la ley vigentes el último día del trimestre. El renglón 13 suma los depósitos registrados del trimestre.\n' +
-    'Pedirla otra vez actualiza la misma declaración. Una 941 ya presentada nunca se reescribe: corregirla es una forma 941-X, que aquí no se prepara. El renglón 16 y el Schedule B todavía no se preparan.\n' +
-    'Los renglones 3 a 8 de la forma 940 cuentan los pagos de las corridas aprobadas y pagadas del año calendario, lo exento de FUTA y sólo los primeros 7,000 dólares de salario de cada trabajador; los renglones 12 a 17 los siguen, y el 13 suma los depósitos de FUTA registrados del año. Los renglones 9 a 11 y el Schedule A todavía no se preparan. Una 940 ya presentada nunca se reescribe.\n' +
+    'El renglón 16 marca la casilla 1 cuando el renglón 12, o el renglón 12 de la 941 del trimestre anterior registrada aquí como presentada, es menor de 2,500 dólares y no hubo depósito de día siguiente en el trimestre; si no, la casilla 2, depositante mensual, con renglones 16 por mes (YYYY-MM) y del trimestre, o la casilla 3, depositante bisemanal, con el Schedule B: renglones B por cada día en que se pagaron salarios y del trimestre. El calendario es el de la clave del panel us_federal_deposit_schedule, bisemanal después de un depósito de día siguiente. El total es el renglón 12.\n' +
+    'Pedirla otra vez actualiza la misma declaración. Una 941 ya presentada nunca se reescribe: corregirla es una forma 941-X, que aquí no se prepara.\n' +
+    'Los renglones 3 a 8 de la forma 940 cuentan los pagos de las corridas aprobadas y pagadas del año calendario, lo exento de FUTA y sólo los primeros 7,000 dólares de salario de cada trabajador; los renglones 12 a 17 los siguen, y el 13 suma los depósitos de FUTA registrados del año. La parte 1, el renglón 11 y el Schedule A siguen el estado en que cada recibo pagó el impuesto estatal de desempleo y las tasas oficiales de reducción de crédito del año; los renglones 9 y 10 todavía no se preparan. Una 940 ya presentada nunca se reescribe.\n' +
     'No se envía nada al IRS.\n' +
     '\nEjemplos:\n' +
     '  Preparar la 941 del tercer trimestre de 2026:\n' +
@@ -7449,8 +7477,6 @@ export const ES: Record<keyof typeof EN, string> = {
     'La forma 941 de {period} ya está en estado {status} (declaración {id}) y no se reescribe. Corregir una declaración presentada es una forma 941-X, que este sistema no prepara.',
   'payroll.finding.form_941_employer_share_rounding':
     'Las corridas apuntaron {booked} de seguro social y Medicare patronal; la forma calcula {form} sobre los salarios del trimestre (renglón 5e menos la parte del trabajador). La diferencia de {difference} viene de redondear cada recibo: depositar lo que apuntaron las corridas la deja en el renglón 14 o 15.',
-  'payroll.finding.form_941_line_16_not_prepared':
-    'El renglón 16 de la forma 941 de {period} (el calendario de depósito y el pasivo por mes) y el Schedule B todavía NO se preparan: llénalos con las fechas de pago antes de presentar.',
   // ==== end of MNE-001-980 ====
   // ==== MNE-001-981 · filing prepare: the Form 940 lines 3 to 8 (issue #1084) ====
   'help.filing.prepare.option.year': 'año calendario que cubre la forma 940, en la forma YYYY (por ejemplo 2026)',
@@ -7462,10 +7488,33 @@ export const ES: Record<keyof typeof EN, string> = {
   'payroll.form_940.already_filed':
     'La forma 940 de {year} ya está en estado {status} (declaración {id}) y no se reescribe. Corregir una declaración presentada es una forma 940 enmendada (casilla a marcada, cada importe como debió ser), que este sistema no prepara.',
   'payroll.finding.form_940_futa_booked_differs':
-    'Las corridas de {year} apuntaron {booked} de FUTA; el renglón 8 dice {form}, la primera base salarial de cada trabajador a la tasa después del crédito máximo. La diferencia de {difference} viene de redondear cada recibo o de una corrida que contó la base de otra manera: depositar lo que apuntaron las corridas la deja en el renglón 14 o 15.',
-  'payroll.finding.form_940_lines_9_to_11_not_prepared':
-    'Los renglones 9 y 10 (salarios excluidos del impuesto estatal de desempleo, o impuesto estatal pagado tarde), el renglón 11 con el Schedule A (la reducción de crédito de un estado) y la parte 1 (los estados) de la forma 940 de {year} todavía NO se preparan: llénalos antes de presentar. En un año con un estado en reducción de crédito, el renglón 11 sube el impuesto.',
+    'Las corridas de {year} apuntaron {booked} de FUTA; el renglón 12 dice {form}: el renglón 8, la primera base salarial de cada trabajador a la tasa después del crédito máximo, más el renglón 11, la reducción de crédito. La diferencia de {difference} viene de redondear cada recibo, de una corrida que contó la base de otra manera o de una reducción de crédito que las corridas no reconocieron (la clave del panel us_futa_credit_reduction_accrual en "at_year_end", o una tasa publicada después de la corrida): apunta la diferencia y deposita lo que dice el renglón 12.',
   // ==== end of MNE-001-981 ====
+  // ==== MNE-001-980 part 2 · Form 941 line 16 and Schedule B (issue #1084) ====
+  'payroll.finding.form_941_prior_quarter_not_filed':
+    'El renglón 16 de la forma 941 de {period} no toma en cuenta el trimestre anterior: aquí no hay una 941 de {prior} registrada como presentada. Si el renglón 12 de esa declaración fue menor de {threshold} y no hubo depósito de día siguiente en este trimestre, las instrucciones ponen este trimestre en la casilla 1, sin registro del pasivo salvo que el renglón 12 sea de 100,000 dólares o más.',
+  // ==== end of MNE-001-980 part 2 ====
+  // ==== MNE-001-981 part 2 · Form 940 line 11, Schedule A and the credit reduction accrual (issue #1084) ====
+  'payroll.finding.form_940_lines_9_and_10_not_prepared':
+    'Los renglones 9 y 10 de la forma 940 de {year} (salarios excluidos del impuesto estatal de desempleo, o impuesto estatal de desempleo pagado tarde) NO se preparan: este sistema no registra ninguno de los dos. Revísalos antes de presentar; si aplica el renglón 9, el renglón 11 debe ser cero.',
+  'payroll.finding.form_940_wages_without_state':
+    '{amount} de los salarios sujetos a FUTA de {year} se pagaron sin estado: no se cobró impuesto estatal de desempleo y el trabajador no tiene estado de trabajo. Están en el renglón 7 y en ningún renglón del Schedule A, así que el renglón 11 los deja fuera. Registra el estado de trabajo y vuelve a calcular esas corridas.',
+  'error.VALIDATION_ERROR.payroll.policy.us_futa_credit_reduction_accrual':
+    'La política us_futa_credit_reduction_accrual vale "{value}" y este motor sólo entiende {known}. No se elige una por ti: de esa respuesta depende si una corrida en un estado con reducción de crédito apunta ya el FUTA mayor o lo deja para el cierre del año. Corrígela con `mnemosine pending define us_futa_credit_reduction_accrual <{choices}>`.',
+  'policy.us_futa_credit_reduction_accrual.question':
+    '¿Cuándo apunta una corrida la reducción del crédito del FUTA de un estado que debe préstamos federales?',
+  'policy.us_futa_credit_reduction_accrual.impact':
+    'Gobierna el FUTA que cobra un recibo de Estados Unidos en un estado con reducción de crédito; futa-credit-reduction.ts la lee una vez por cada corrida con un recibo de Estados Unidos con estado de trabajo. Con "each_run_at_last_known_rate" cada recibo cobra la tasa después del crédito máximo más la reducción de crédito del estado de trabajo en legal_parameters a la fecha de pago, la última conocida, y el pasivo del FUTA y su póliza la llevan. Con "at_year_end" cada recibo cobra sólo la tasa después del crédito máximo, y la forma 940 nombra la reducción que falta apuntar. El renglón 11 y el Schedule A de la forma 940 usan siempre la tasa oficial del año.',
+  'policy.us_futa_credit_reduction_accrual.rationale':
+    'El IRC §3302(c)(2) reduce el crédito del FUTA del patrón que paga salarios en un estado con saldo de préstamos federales, y el Schedule A (Form 940) de cada año imprime la tasa, que el Departamento del Trabajo fija en noviembre. Apuntarla con cada corrida a la última tasa conocida reconoce antes el pasivo mayor, la opción conservadora del ADR-0006; las instrucciones de la Form 940 permiten depositar ese pasivo adicional durante el año, aunque vence con el cuarto trimestre. El despacho que la apunta cuando se publica la tasa del año contesta "at_year_end".',
+  'policy.us_futa_credit_reduction_accrual.why':
+    'La tasa de reducción de crédito del año se publica en noviembre, después de casi todas las corridas del año: si cada corrida la apunta a la última tasa conocida o el cierre del año la apunta toda es decisión del despacho.',
+  'policy.us_futa_credit_reduction_accrual.what':
+    'Con "each_run_at_last_known_rate" sumo al FUTA de cada recibo la última reducción de crédito conocida del estado de trabajo. Con "at_year_end" cobro sólo la tasa después del crédito máximo, y la forma 940 nombra lo que falta apuntar.',
+  'policy.us_futa_credit_reduction_accrual.if_skipped': 'La sumo al FUTA de cada recibo a la última tasa conocida, el pasivo mayor primero.',
+  'policy.us_futa_credit_reduction_accrual.option.each_run_at_last_known_rate': 'Con cada corrida, a la última tasa conocida del estado de trabajo',
+  'policy.us_futa_credit_reduction_accrual.option.at_year_end': 'Al cierre del año, cuando se publica la tasa del año',
+  // ==== end of MNE-001-981 part 2 ====
   // ==== MNE-001-641 · one W-2 per employee and year (issue #591) ====
   'payroll.w2.already_filed':
     'El W-2 de {employee} de {year} ya está en estado {status} (declaración {id}) y no se reescribe. Corregir un W-2 presentado es una forma W-2c, que este sistema no prepara.',
@@ -7846,7 +7895,7 @@ export const ES: Record<keyof typeof EN, string> = {
   'help.payroll.accrue.option.period': 'periodo a devengar: 2026-03, o cualquier parte inequívoca de su nombre',
   // ---- MNE-001-278 · the writers of the payroll CFDI's party data; see en.ts ----
   'help.employee.edit.description':
-    'Corrige lo que el CFDI de nómina declara de un empleado: código postal fiscal, clase de riesgo, estado, salario diario integrado, RFC, CURP, NSS',
+    'Corrige lo que el CFDI de nómina declara de un empleado: código postal fiscal, clase de riesgo, estado, salario diario integrado, RFC, CURP, NSS; o registra el nuevo Form W-4 de un empleado de EE. UU.',
   'help.employee.edit.argument.employee': 'número de empleado o id',
   'help.employee.edit.option.postal_code': 'código postal del domicilio fiscal, el de la constancia de situación fiscal (5 dígitos)',
   'help.employee.edit.option.reason': 'justificación que queda en el rastro de auditoría',
@@ -7857,7 +7906,9 @@ export const ES: Record<keyof typeof EN, string> = {
     '  La clase de riesgo y el estado donde trabaja el empleado:\n' +
     '    mnemosine employee edit E-0042 --risk-class 2 --work-state QUE\n' +
     '  RFC, CURP y NSS desde un archivo, un objeto JSON con "rfc", "curp" y "nss", para que nunca queden en el historial:\n' +
-    '    mnemosine employee edit E-0042 --file ana-ids.json',
+    '    mnemosine employee edit E-0042 --file ana-ids.json\n' +
+    '  El nuevo Form W-4 de un empleado de EE. UU., un objeto JSON con sus campos, como "form_year" y "filing_status":\n' +
+    '    mnemosine employee edit US-0007 --w4 w4-2026.json --reason "W-4 nuevo entregado el 1 de agosto"',
   'help.entity.edit.option.imss_registration': 'registro patronal del IMSS, 11 caracteres; lo declara el CFDI de nómina',
   'platform.entity.edit.imss_registration_updated': 'Registro patronal del IMSS de {name}: {registration}',
   // ---- end of MNE-001-278 ----
@@ -7866,7 +7917,7 @@ export const ES: Record<keyof typeof EN, string> = {
   'help.employee.edit.option.risk_class': 'clase de riesgo de trabajo, de 1 a 5 (99 si no aplica)',
   'help.employee.edit.option.work_state': 'clave del SAT del estado donde trabaja el empleado: JAL, CMX, NLE…',
   'payroll.employee.edit.nothing_to_set':
-    'Nada que fijar: pasa --postal-code, --risk-class, --work-state, --sbc o --file (RFC, CURP, NSS).',
+    'Nada que fijar: pasa --postal-code, --risk-class, --work-state, --sbc o --file (RFC, CURP, NSS), o --w4 (el Form W-4).',
   // ---- end of MNE-001-928 ----
   // ---- MNE-001-1029 · employee edit --sbc; see en.ts ----
   'help.employee.edit.option.sbc':

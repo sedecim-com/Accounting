@@ -127,8 +127,9 @@ describe('A · one worker paid 208,000.00 in 2026', () => {
     expect(first.line_14_balance_due).toBe(42);
     expect(first.quarterly_liabilities).toBeNull();
     expect(first.futa_booked).toBe(42);
+    // The worker has no work state (part 2 names those wages; Schedule A cannot place them).
     const codes = first.findings.map((h) => h.codigo);
-    expect(codes).toEqual(['form_940_lines_9_to_11_not_prepared']);
+    expect(codes).toEqual(['form_940_wages_without_state', 'form_940_lines_9_and_10_not_prepared']);
   });
 
   it('leaves one filing of the year, ready', async () => {
@@ -246,7 +247,7 @@ describe('B · exempt payments: health insurance before tax and an employer 401(
     expect([printed.line_3_total_payments, printed.line_4_exempt_payments, printed.line_5_payments_over_7000, printed.line_7_total_taxable_wages])
       .toEqual([12300, 1300, 4000, 7000]);
     expect(printed.filing).toEqual({ id: form.filing.id, action: 'refreshed' });
-    expect(printed.findings.map((h) => h.mensaje)).toEqual([expect.stringMatching(/^Lines 9 and 10 /)]);
+    expect(printed.findings.map((h) => h.mensaje)).toEqual([expect.stringMatching(/^7000\.00 of the FUTA taxable wages /), expect.stringMatching(/^Lines 9 and 10 /)]);
     expect(await filings(b.f)).toEqual([{ id: form.filing.id, status: 'ready', line_7: '7000' }]);
   });
 });

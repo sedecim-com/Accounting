@@ -340,6 +340,23 @@ describe('employee edit', () => {
     expect(setEmployeeFiscalData).not.toHaveBeenCalled();
   });
 
+  // MNE-001-976 (#91): a US employee's new Form W-4, read by the writer's parseW4.
+  it('--w4 hands the form as written to the writer, and a file that is not JSON is refused by key first', async () => {
+    const w4 = { form_year: 2026, filing_status: 'single', multiple_jobs_box: true, effective_from: '2026-08-01' };
+    setEmployeeFiscalData.mockResolvedValue({ id: RECORD.id, employee_number: 'US-0007', values: { w4_data: w4, is_exempt_fit: false } });
+    await run(['employee', 'edit', 'US-0007', '--w4', file(w4), '--reason', 'W-4 of August', '--json']);
+    expect(errors).toEqual([]);
+    expect(setEmployeeFiscalData).toHaveBeenCalledWith('US-0007', { w4_data: w4 }, SCOPE, { userId: 'U1', reason: 'W-4 of August' });
+    expect(rowsOf()).toEqual([{ number: 'US-0007', w4_data: w4, is_exempt_fit: false, id: RECORD.id }]);
+
+    setEmployeeFiscalData.mockClear();
+    await run(['employee', 'edit', 'US-0007', '--w4', file('{"form_year": 2026,')]);
+    expect((errors[0] as CliError).exitCode).toBe(ExitCode.USAGE);
+    expect((errors[0] as CliError).message).toBe('--w4 is not valid JSON: write the Form W-4 as one JSON object. Nothing was saved.');
+    expect(setEmployeeFiscalData).not.toHaveBeenCalled();
+    expect(leaf('edit').helpInformation()).toContain('--w4 <path>');
+  });
+
   it('the help is the catalogue text, in English and in Spanish', async () => {
     const { t } = await import('../../src/i18n/index.js');
     const help = leaf('edit').helpInformation();

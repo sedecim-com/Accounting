@@ -6428,6 +6428,54 @@
     },
     {
       "class": "policy-key",
+      "where": "us_supplemental_wage_method",
+      "es": "us_supplemental_wage_method",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English (MNE-001-977): how a US employer withholds federal income tax on supplemental wages, IRS Publication 15 section 7."
+    },
+    {
+      "class": "policy-value",
+      "where": "us_supplemental_wage_method/flat_rate",
+      "es": "flat_rate",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English: the IRS's optional flat rate, method 1a of Publication 15 section 7."
+    },
+    {
+      "class": "policy-value",
+      "where": "us_supplemental_wage_method/aggregate",
+      "es": "aggregate",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English: the IRS's aggregate procedure, method 1b of Publication 15 section 7."
+    },
+    {
+      "class": "policy-key",
+      "where": "us_futa_credit_reduction_accrual",
+      "es": "us_futa_credit_reduction_accrual",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English (MNE-001-981): when a US pay run books the FUTA credit reduction of a state with a balance of federal advances (IRC §3302(c)(2), Schedule A of Form 940)."
+    },
+    {
+      "class": "policy-value",
+      "where": "us_futa_credit_reduction_accrual/each_run_at_last_known_rate",
+      "es": "each_run_at_last_known_rate",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English: each paycheck adds the work state's last known credit reduction rate to its FUTA."
+    },
+    {
+      "class": "policy-value",
+      "where": "us_futa_credit_reduction_accrual/at_year_end",
+      "es": "at_year_end",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English: the paychecks charge the rate after the maximum credit only, and the Form 940 names the credit reduction left to book."
+    },
+    {
+      "class": "policy-key",
       "where": "year_seal_with_unsealed_months",
       "es": "year_seal_with_unsealed_months",
       "en": null,
