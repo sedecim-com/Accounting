@@ -87,6 +87,20 @@ function rowOf(brackets: TaxBracket[], annual: Decimal): TaxBracket {
   return row;
 }
 
+/**
+ * Whether the Form W-4 claims exemption from withholding and the claim is in force on the pay date:
+ * the same reading as `calculate` (the W-4's `exempt` or employees.is_exempt_fit; Pub 15 §9: the
+ * claim holds through February 15 of the year after the form's). Supplemental wages need it
+ * (MNE-001-1123).
+ */
+export function fitExemptionInEffect(input: Omit<TaxInput, 'taxable_wages'>): boolean {
+  const w4 = (input.w4_data ?? {}) as Record<string, unknown>;
+  if (input.fit_exempt !== true && w4.exempt !== true) return false;
+  const status = validFilingStatus((w4.filing_status as string | undefined) ?? input.filing_status);
+  const form = readW4(w4, status, true);
+  return payDateOrYearEnd(input) <= `${form.formYear! + 1}-02-15`;
+}
+
 export class UsFederalFitCalculator implements ITaxCalculator {
   jurisdiction = 'US-FEDERAL';
   taxType = 'fit';

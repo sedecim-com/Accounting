@@ -102,9 +102,11 @@ async function fit(args: {
   history?: SupplementalHistory;
   regular?: number;
   supplemental: number;
+  exempt?: boolean;
 }) {
   return supplementalFit({
     method: args.method,
+    exempt: args.exempt,
     figures: FIGURES,
     history: args.history ?? history(),
     regularWages: new Decimal(args.regular ?? 0),
@@ -296,5 +298,24 @@ describe('the three figures of the law, read by key on the pay date', () => {
     const err = (await supplementalFigures('2023-07-17').catch((e: unknown) => e)) as AppError;
     expect(err.code).toBe('LEGAL_PARAMETER_NOT_IN_FORCE');
     expect(err.messageKey).toMatchObject({ params: { key: 'fit.supplemental.optional_flat_rate', date: '2023-07-17', gap: 'not_yet_in_force' } });
+  });
+});
+
+describe('G · a Form W-4 that claims exemption (MNE-001-1123)', () => {
+  // Pub 15-T (2026): an employee who claims exemption «shall have no federal income tax withheld
+  // from their paychecks except in the case of certain supplemental wages» — the mandatory 37 %.
+  it('5,000 by the flat rate withholds 0.00, and says why', async () => {
+    const r = await fit({ method: flat, supplemental: 5000, exempt: true });
+    expect(r.output.tax_amount).toBe(0);
+    expect(r.detail).toMatchObject({ exempt: true, optional_withheld: '0.00', reason: 'form_w4_claims_exemption' });
+    expect(r.output.notes).toMatch(/claims exemption/);
+  });
+  it('the aggregate method withholds 0.00 too', async () => {
+    const r = await fit({ method: aggregate, supplemental: 5000, exempt: true });
+    expect(r.output.tax_amount).toBe(0);
+  });
+  it('the mandatory 37 % still applies over 1,000,000: 1,000,000 before, 5,000 now → 1,850.00', async () => {
+    const r = await fit({ method: flat, supplemental: 5000, exempt: true, history: history({ supplementalYtd: new Decimal(1000000) }) });
+    expect(r.output.tax_amount).toBe(1850);
   });
 });

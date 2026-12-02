@@ -14,7 +14,7 @@ import { getEmployeeYtd, getEmployeeSutaYtd } from '../tax-engine/ytd-service.js
 import { calculateGarnishments, garnishmentLaw, type GarnishmentLaw, type GarnishmentResult } from '../usa/garnishments/garnishment-engine.js';
 import { ficaRates, socialSecurityWageBase, type UsFicaRates } from '../usa/federal/fica-calculator.js';
 import { futaFigures, type UsFutaFigures } from '../usa/federal/futa-calculator.js';
-import { fitWorksheetFigures, type UsFitWorksheetFigures } from '../usa/federal/fit-calculator.js';
+import { fitExemptionInEffect, fitWorksheetFigures, type UsFitWorksheetFigures } from '../usa/federal/fit-calculator.js';
 import {
   US_SUPPLEMENTAL_WAGES_DETAIL,
   isSupplementalLine,
@@ -605,6 +605,7 @@ export async function calculatePaycheck(
         regularWages: new Decimal(taxableFit).minus(supplementalFitWages),
         supplementalWages: supplementalFitWages,
         worksheet,
+        exempt: fitExemptionInEffect(baseTaxInput),
       });
       fit = supplemental.output;
       supplementalWagesRecord = supplemental.detail;

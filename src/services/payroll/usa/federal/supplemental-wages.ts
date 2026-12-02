@@ -203,6 +203,10 @@ export type SupplementalWagesDetail = Record<string, string | boolean | null | R
  * @param regularWages the paycheck's own FIT-taxable regular wages (zero for a payment made apart).
  * @param supplementalWages its FIT-taxable supplemental wages, above zero.
  * @param worksheet Pub 15-T Worksheet 1A on an amount of the period: the FIT of regular wages.
+ * @param exempt the Form W-4 claims exemption and the claim is in force on the pay date: Pub 15-T
+ *   (2026) says such an employee «shall have no federal income tax withheld from their paychecks
+ *   except in the case of certain supplemental wages», which are those over the year's threshold
+ *   at the mandatory flat rate (MNE-001-1123).
  */
 export async function supplementalFit(args: {
   method: UsSupplementalWageMethodPolicy;
@@ -211,6 +215,7 @@ export async function supplementalFit(args: {
   regularWages: Decimal;
   supplementalWages: Decimal;
   worksheet: (wages: Decimal) => Promise<TaxOutput>;
+  exempt?: boolean;
 }): Promise<{ output: TaxOutput; detail: SupplementalWagesDetail }> {
   const { figures, history, regularWages: regular, supplementalWages: supplemental, worksheet } = args;
   const threshold = new Decimal(figures.mandatoryThreshold);
@@ -226,14 +231,18 @@ export async function supplementalFit(args: {
   // year or last, the paycheck's own regular wages counted.
   const ownRegular = regular.greaterThan(0) ? await worksheet(regular) : null;
   const withheldFromRegular = history.withheldFromRegularWages || (ownRegular?.tax_amount ?? 0) > 0;
-  const forced = args.method.method === 'flat_rate' && !withheldFromRegular && optionalWages.greaterThan(0);
+  const exempt = args.exempt === true;
+  const forced = !exempt && args.method.method === 'flat_rate' && !withheldFromRegular && optionalWages.greaterThan(0);
   const applied: UsSupplementalWageMethod = forced ? 'aggregate' : args.method.method;
 
   const regularWithheld = new Decimal(ownRegular?.tax_amount ?? 0);
   let optionalWithheld = new Decimal(0);
   let aggregatedWith: Record<string, unknown> | null = null;
   let rate: number | undefined;
-  if (optionalWages.isZero()) {
+  if (exempt) {
+    // No optional withholding, by either method; only the mandatory flat rate below.
+    rate = regular.isZero() && mandatoryWages.greaterThan(0) && optionalWages.isZero() ? Number(figures.mandatoryFlatRate) : undefined;
+  } else if (optionalWages.isZero()) {
     rate = regular.isZero() ? Number(figures.mandatoryFlatRate) : undefined;
   } else if (applied === 'flat_rate') {
     optionalWithheld = cents(optionalWages.times(figures.optionalFlatRate));
@@ -263,7 +272,9 @@ export async function supplementalFit(args: {
   const parts = [
     regular.greaterThan(0) ? `regular wages ${money(regular)} by Worksheet 1A` : null,
     optionalWages.greaterThan(0)
-      ? applied === 'flat_rate'
+      ? exempt
+        ? `supplemental wages ${money(optionalWages)} not withheld: the Form W-4 claims exemption (Pub 15-T)`
+        : applied === 'flat_rate'
         ? `supplemental wages ${money(optionalWages)} at the optional flat rate ${rateText(figures.optionalFlatRate)}`
         : `supplemental wages ${money(optionalWages)} by the aggregate method${forced ? ' (mandatory: no income tax withheld from regular wages this year or last)' : ''}`
       : null,
@@ -287,13 +298,14 @@ export async function supplementalFit(args: {
       method_chosen: args.method.method,
       answered_by_firm: args.method.answeredByFirm,
       method_applied: applied,
-      reason: forced ? 'no_income_tax_withheld_from_regular_wages' : null,
+      reason: exempt ? 'form_w4_claims_exemption' : forced ? 'no_income_tax_withheld_from_regular_wages' : null,
+      exempt,
       regular_wages: money(regular),
       regular_withheld: money(regularWithheld),
       supplemental_wages: money(supplemental),
       supplemental_ytd_before: money(before),
       optional_wages: money(optionalWages),
-      optional_rate: applied === 'flat_rate' ? figures.optionalFlatRate : null,
+      optional_rate: !exempt && applied === 'flat_rate' ? figures.optionalFlatRate : null,
       optional_withheld: money(optionalWithheld),
       mandatory_threshold: money(threshold),
       mandatory_wages: money(mandatoryWages),
