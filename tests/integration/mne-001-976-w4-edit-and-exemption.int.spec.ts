@@ -148,8 +148,9 @@ afterAll(async () => {
 describe('a W-4 is validated when it is captured: a field the form does not have is refused, not dropped', () => {
   it('REST POST /employees answers 422 by key, in English and in Spanish, and writes nothing', async () => {
     const body = {
-      first_name: 'Worker', last_name: 'Strict', country_code: 'US', hire_date: '2026-01-05',
-      ssn_encrypted: 'x', w4_data: { filing_status: 'single', two_jobs_box: true },
+      // employee_number and ssn as published since MNE-001-1122, so the W-4 is the only refusal.
+      employee_number: 'US-976-S', first_name: 'Worker', last_name: 'Strict', country_code: 'US', hire_date: '2026-01-05',
+      ssn: '000-00-0977', w4_data: { filing_status: 'single', two_jobs_box: true },
     };
     const en = await pedir(srv, 'POST', '/v1/payroll/employees', body, { 'accept-language': 'en' });
     expect(en.status, JSON.stringify(en.body)).toBe(422);

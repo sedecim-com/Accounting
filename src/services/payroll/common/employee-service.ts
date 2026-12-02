@@ -6,6 +6,7 @@ import { NotFoundError, ValidationError } from '../../../utils/errors.js';
 import { registrarAuditoria } from '../../audit/audit-log.js';
 import { todayFor } from '../../policy/today.js';
 import { parseW4, type FormW4 } from '../usa/federal/w4.js';
+import { individualTin } from '../../ap/vendor-w9.js';
 import {
   condicionDeAlcance,
   entityScope,
@@ -87,16 +88,36 @@ export async function createEmployee(
     throw new ValidationError('RFC is required for MX employees');
   }
   if (input.country_code === 'US' && !input.ssn) {
-    throw new ValidationError('SSN is required for US employees');
+    throw new ValidationError({ key: 'error.VALIDATION_ERROR.employee.ssn_required' }, 'ssn');
   }
+  const ssn = input.ssn ? parseEmployeeSsn(input.ssn) : null;
   // The W-4 as the form holds it, refused by key otherwise, before anything is written (MNE-001-976).
   const w4 = parseW4(input.w4_data);
   return opts.client
-    ? insertEmployee(opts.client, input, w4)
-    : withTransaction((client) => insertEmployee(client, input, w4));
+    ? insertEmployee(opts.client, input, w4, ssn)
+    : withTransaction((client) => insertEmployee(client, input, w4, ssn));
 }
 
-async function insertEmployee(client: pg.PoolClient, input: EmployeeInput, w4: FormW4): Promise<string> {
+/**
+ * A US employee's SSN as Form W-2 box a takes it (MNE-001-1122, #91). General
+ * Instructions for Forms W-2 and W-3 (2026), https://www.irs.gov/pub/irs-pdf/iw2w3.pdf,
+ * read 2026-12-02: «Employees use a social security number (SSN) (XXX-XX-XXXX)»;
+ * «Do not accept an IRS individual taxpayer identification number (ITIN) in
+ * place of an SSN for employee identification», an ITIN being «beginning with
+ * the number "9" and with a number in one of the following ranges in the fourth
+ * and fifth digits: 50–65, 70–88, 90–92 and 94–99». Shape only: whether the SSA
+ * issued the number is its verification service's. No refusal echoes it.
+ */
+export function parseEmployeeSsn(value: string): string {
+  const ssn = individualTin(String(value));
+  if (ssn === null) throw new ValidationError({ key: 'error.VALIDATION_ERROR.employee.ssn_malformed' }, 'ssn');
+  const group = Number(ssn.slice(4, 6));
+  const itin = ssn.startsWith('9') && ((group >= 50 && group <= 65) || (group >= 70 && group <= 88) || (group >= 90 && group <= 92) || group >= 94);
+  if (itin) throw new ValidationError({ key: 'error.VALIDATION_ERROR.employee.ssn_is_itin' }, 'ssn');
+  return ssn;
+}
+
+async function insertEmployee(client: pg.PoolClient, input: EmployeeInput, w4: FormW4, ssn: string | null): Promise<string> {
   if (input.pay_schedule_id) {
     await requireByIdInScope('pay_schedules', input.pay_schedule_id, entityScope(input.tenant_id, input.entity_id), {
       client,
@@ -105,7 +126,8 @@ async function insertEmployee(client: pg.PoolClient, input: EmployeeInput, w4: F
   }
 
   const id = uuidv4();
-  const ssnEncrypted = input.ssn ? encrypt(input.ssn) : null;
+  // SECURITY: the SSN is stored encrypted only; no answer, log or audit row of this writer carries it.
+  const ssnEncrypted = ssn === null ? null : encrypt(ssn);
   const bankEncrypted = input.bank_account ? encrypt(JSON.stringify(input.bank_account)) : null;
 
   await client.query(

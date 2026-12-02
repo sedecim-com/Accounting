@@ -6062,7 +6062,7 @@
         "x-exige-marcha-seca": false,
         "x-exige-compuerta-en-vivo": false,
         "x-exige-llave-de-idempotencia": false,
-        "x-escribe": "employees",
+        "x-escribe": "employees (the SSN is stored encrypted and never returned)",
         "x-permisos-requeridos": [
           "payroll:create"
         ],
@@ -6086,6 +6086,11 @@
                   "entity_id": {
                     "type": "string",
                     "format": "uuid"
+                  },
+                  "employee_number": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 30
                   },
                   "first_name": {
                     "type": "string",
@@ -6131,8 +6136,9 @@
                       }
                     ]
                   },
-                  "ssn_encrypted": {
-                    "type": "string"
+                  "ssn": {
+                    "type": "string",
+                    "pattern": "^(\\d{3})-?(\\d{2})-?(\\d{4})$"
                   },
                   "work_state": {
                     "type": "string"
@@ -6184,6 +6190,7 @@
                   }
                 },
                 "required": [
+                  "employee_number",
                   "first_name",
                   "last_name",
                   "country_code",
