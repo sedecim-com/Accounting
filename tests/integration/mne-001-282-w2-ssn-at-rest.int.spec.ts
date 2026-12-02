@@ -17,7 +17,7 @@ import payrollRouter from '../../src/api/rest/routes/payroll.js';
 // truncated form the IRS allows on employee copies (General Instructions for
 // Forms W-2 and W-3 (2026), https://www.irs.gov/pub/irs-pdf/iw2w3.pdf, read on
 // 2026-12-02). /me/w2 decrypts employees.ssn_encrypted when it serves; the W-3
-// sums the boxes only. Migration 363 masks the rows written before.
+// sums the boxes only. Migration 365 masks the rows written before.
 //
 // Hand figures: SSN 000-00-0282 is stored as XXX-XX-0282. One monthly paycheck
 // of 200,000.00 paid 2026-07-31 (the scene of MNE-001-275): box 3 =
@@ -28,7 +28,7 @@ import payrollRouter from '../../src/api/rest/routes/payroll.js';
 // ============================================================
 
 const SSN = '000-00-0282';
-const MIGRATION = path.resolve('src/database/migrations/363_the_stored_w2_keeps_the_ssn_truncated.sql');
+const MIGRATION = path.resolve('src/database/migrations/365_the_stored_w2_keeps_the_ssn_truncated.sql');
 const CLEAR_SSN = String.raw`\d{3}-?\d{2}-?\d{4}`;
 
 let f: Fixture;
@@ -136,7 +136,7 @@ describe('the W-2 row keeps the SSN truncated', () => {
   });
 });
 
-describe('migration 363 masks the rows written before', () => {
+describe('migration 365 masks the rows written before', () => {
   it('a clear SSN becomes XXX-XX-dddd, the boxes stay, and a second run writes nothing', async () => {
     const client = await getClient();
     try {

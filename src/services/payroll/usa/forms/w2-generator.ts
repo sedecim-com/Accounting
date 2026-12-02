@@ -45,7 +45,7 @@ export interface W2Data {
  * truncate where allowed, replace the first five digits of the nine-digit
  * number with asterisks (*) or Xs (for example, an SSN xxx-xx-1234 would appear
  * on the employee copies as ***-**-1234 or XXX-XX-1234).» Fewer than four
- * digits keep nothing. Migration 363 applies the same rule to the rows written
+ * digits keep nothing. Migration 365 applies the same rule to the rows written
  * before.
  */
 export function maskSsn(ssn: string): string {

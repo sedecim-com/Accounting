@@ -1,5 +1,5 @@
 -- ============================================================
--- 363 · THE STORED W-2 KEEPS THE SSN TRUNCATED (#96, MNE-001-282)
+-- 365 · THE STORED W-2 KEEPS THE SSN TRUNCATED (#96, MNE-001-282)
 --
 -- generateW2 (w2-generator.ts) used to store the employee's decrypted SSN in
 -- tax_form_filings.data. From this change it stores the truncated form, and the
