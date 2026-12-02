@@ -26,6 +26,7 @@ const mockQuery = query as unknown as Mock;
 
 const sqlOf = (i: number): string => String(mockQuery.mock.calls[i][0]).replace(/\s+/g, ' ');
 const mexicoOnly = (): string[] => POLICY_CATALOG.filter((s) => !policyAppliesIn(s, 'US')).map((s) => s.key);
+const unitedStatesOnly = (): string[] => POLICY_CATALOG.filter((s) => !policyAppliesIn(s, 'MX')).map((s) => s.key);
 
 beforeEach(() => {
   mockQuery.mockReset();
@@ -58,15 +59,15 @@ describe('the reclassification of the catalog', () => {
     }
   });
 
-  it('65 keys are Mexican only, 47 universal, and none is of the United States only', () => {
-    expect(POLICY_CATALOG).toHaveLength(112);
+  it('65 keys are Mexican only, 47 universal, and one is of the United States only (MNE-001-979)', () => {
+    expect(POLICY_CATALOG).toHaveLength(113);
     expect(mexicoOnly()).toHaveLength(65);
-    expect(POLICY_CATALOG.filter((s) => !policyAppliesIn(s, 'MX'))).toHaveLength(0);
+    expect(unitedStatesOnly()).toEqual(['us_federal_deposit_schedule']);
   });
 
   it('docs/jurisdicciones.md §3.3 classifies the same keys the catalog does, each once', () => {
     const doc = fs.readFileSync(path.join(process.cwd(), 'docs/jurisdicciones.md'), 'utf8');
-    const from = doc.indexOf('**Reclasificación de las 112 claves.**');
+    const from = doc.indexOf('**Reclasificación de las 113 claves.**');
     expect(from).toBeGreaterThan(0);
     const table = doc.slice(from, doc.indexOf('\n\n', doc.indexOf('\n|', from)));
     const groups = new Map<string, string[]>();
@@ -76,9 +77,11 @@ describe('the reclassification of the catalog', () => {
       groups.set(name, [...(groups.get(name) ?? []), ...[...keys.matchAll(/`([a-z0-9_]+)`/g)].map((m) => m[1])]);
     }
     const mx = groups.get('Sólo México') ?? [];
+    const us = groups.get('Sólo Estados Unidos') ?? [];
     const universal = [...groups.entries()].filter(([g]) => g.startsWith('Universal')).flatMap(([, ks]) => ks);
     expect([...mx].sort()).toEqual(mexicoOnly().sort());
-    const all = [...mx, ...universal];
+    expect([...us].sort()).toEqual(unitedStatesOnly().sort());
+    const all = [...mx, ...us, ...universal];
     expect(new Set(all).size).toBe(all.length);
     expect([...all].sort()).toEqual(POLICY_CATALOG.map((s) => s.key).sort());
   });
@@ -97,7 +100,8 @@ describe('seedPolicies: the keys of the seed jurisdictions, in one statement', (
     const [tenant, entity, catalog, jurisdiction] = mockQuery.mock.calls[0][1] as [string, null, string, null];
     expect([tenant, entity, jurisdiction]).toEqual(['t1', null, null]);
     const rows = JSON.parse(catalog) as Array<{ key: string; not_in: string[]; default_value: string }>;
-    expect(rows).toHaveLength(112);
+    expect(rows).toHaveLength(113);
+    expect(rows.find((x) => x.key === 'us_federal_deposit_schedule')?.not_in).toEqual(['MX']);
     expect(rows.find((x) => x.key === 'rep_ventana_dias')?.not_in).toEqual(['US']);
     expect(rows.find((x) => x.key === 'zona_horaria')?.not_in).toEqual([]);
     expect(rows.find((x) => x.key === 'zona_horaria')?.default_value).toBe('America/Mexico_City');

@@ -6404,6 +6404,30 @@
     },
     {
       "class": "policy-key",
+      "where": "us_federal_deposit_schedule",
+      "es": "us_federal_deposit_schedule",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English (MNE-001-979): whether a US entity deposits its Form 941 taxes on the monthly or the semiweekly schedule of IRS Publication 15."
+    },
+    {
+      "class": "policy-value",
+      "where": "us_federal_deposit_schedule/semiweekly",
+      "es": "semiweekly",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English: the IRS's own word; Wednesday to Friday paydays by the following Wednesday, Saturday to Tuesday by the following Friday."
+    },
+    {
+      "class": "policy-value",
+      "where": "us_federal_deposit_schedule/monthly",
+      "es": "monthly",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English: the IRS's own word; every payday of a month by the 15th of the following month."
+    },
+    {
+      "class": "policy-key",
       "where": "year_seal_with_unsealed_months",
       "es": "year_seal_with_unsealed_months",
       "en": null,
