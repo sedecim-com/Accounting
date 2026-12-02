@@ -13,7 +13,7 @@ import { createPayRun, calculatePayRun } from '../../src/services/payroll/common
 // INSURANCE, A PERCENTAGE IS ON THE WHOLE SBC, AND WHO EARNS THE MINIMUM WAGE
 // IS DISCOUNTED AT MOST 20 % OF IT
 //
-// Read on 2026-12-02 and loaded by migration 361:
+// Read on 2026-12-02 and loaded by migration 360:
 //   · IMSS, SUA manual «Pago Global» p. 15: the damage insurance is «un importe
 //     fijo bimestral», added to every amortization, and the employer withholds
 //     «por la parte proporcional que le corresponda a ese pago»; SUA FAQ: «un

@@ -14,7 +14,7 @@ import { describe, it, expect, vi, beforeEach, type Mock } from 'vitest';
 //   · the damage insurance, a fixed amount a bimester the SUA adds to every
 //     amortization (IMSS, SUA manual «Pago Global» p. 15; SUA FAQ: $15.00),
 //     withheld «por la parte proporcional» of each payment: 15 × days / days
-//     of its bimester, a row of legal_parameters (migration 361);
+//     of its bimester, a row of legal_parameters (migration 360);
 //   · a percentage is on the SBC «sin límite superior salarial» (RIPAED art. 42);
 //   · who earns one general minimum wage of the zone is discounted at most
 //     «veinte por ciento del mismo» (RIPAED art. 47; LFT art. 97 fr. III).
@@ -34,7 +34,7 @@ const calc = new MexicoInfonavitCreditCalculator();
 const INSURANCE = 'infonavit.damage_insurance_per_bimester';
 const CEILING = 'infonavit.minimum_wage_discount_ceiling';
 
-/** The rows migration 361 loads, by key. */
+/** The rows migration 360 loads, by key. */
 let law: Record<string, { value: string; unit: string; effectiveFrom: string } | undefined>;
 
 /** The credit of one employee over a period: SBC 500.00 a day unless said, the 2026 row. */

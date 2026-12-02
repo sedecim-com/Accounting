@@ -49,7 +49,7 @@ import { generateSuaFile } from '../../src/services/payroll/mx/sua-generator.js'
 //   discounts and pays in (art. 29 fr. III) by bimester (art. 35, Transitorio
 //   Sexto), two installments and the damage insurance of 15.00 a bimester
 //   over the 61 days of November and December (MNE-001-925, parts 1 and 2;
-//   migration 361):                     (2 400.00 + 15.00) × 15 / 61 =   593.85
+//   migration 360):                     (2 400.00 + 15.00) × 15 / 61 =   593.85
 // ============================================================
 
 const FORTNIGHT = { worker: '117.56', employer: '1005.91', housing: '247.50', credit: '593.85', base: '4950.00' };

@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 // ============================================================
-// MNE-001-925 part 2 · Migration 361 loads the INFONAVIT damage insurance and
+// MNE-001-925 part 2 · Migration 360 loads the INFONAVIT damage insurance and
 // the 20 % ceiling of the minimum-wage worker's discount, each quoted from its
 // official text, INSERT only.
 // Hand figures: 15.00 a bimester since the 1st bimester of 2006 (IMSS, SUA
@@ -11,12 +11,12 @@ import { join } from 'node:path';
 // DOF 10-02-2012, in force the next day; LFT art. 97 fr. III).
 // ============================================================
 
-const FILE = 'src/database/migrations/361_the_infonavit_damage_insurance_and_the_minimum_wage_ceiling_come_from_the_law.sql';
+const FILE = 'src/database/migrations/360_the_infonavit_damage_insurance_and_the_minimum_wage_ceiling_come_from_the_law.sql';
 const sql = (): string => readFileSync(join(process.cwd(), FILE), 'utf8');
 const SUA_MANUAL = 'https://www.imss.gob.mx/sites/all/statics/sua/pdf/19_pago_global.pdf';
 const RIPAED = 'https://dof.gob.mx/nota_detalle.php?codigo=5233352&fecha=10/02/2012';
 
-describe('migration 361 · INFONAVIT damage insurance and minimum-wage ceiling', () => {
+describe('migration 360 · INFONAVIT damage insurance and minimum-wage ceiling', () => {
   it.each([
     ['infonavit.damage_insurance_per_bimester', '2006-01-01', '15.0000', 'MXN', SUA_MANUAL],
     ['infonavit.minimum_wage_discount_ceiling', '2012-02-11', '0.2000', 'rate', RIPAED],

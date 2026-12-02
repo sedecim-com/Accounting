@@ -24,14 +24,14 @@ import { legalParameterAt, LegalParameterUnavailableError, notInForce } from '..
 //                  2026-12-02). No figure is assumed for it.
 //      Every credit computed carries the DAMAGE INSURANCE, a fixed amount a
 //      bimester (legal_parameters infonavit.damage_insurance_per_bimester,
-//      migration 361), withheld in proportion: amount × days / days of its
+//      migration 360), withheld in proportion: amount × days / days of its
 //      bimester. And a worker who earns the minimum wage of their zone is
 //      discounted at most 20 % of it (infonavit.minimum_wage_discount_ceiling;
 //      RIPAED art. 47, LFT art. 97 fr. III): rate × daily minimum × days.
-// The texts, quoted: src/ai/docs/payroll.md and migration 361.
+// The texts, quoted: src/ai/docs/payroll.md and migration 360.
 // ============================================================
 
-/** The two keys of the law the credit reads (migration 361). */
+/** The two keys of the law the credit reads (migration 360). */
 export const INFONAVIT_CREDIT_LAW_KEYS = {
   damageInsurance: 'infonavit.damage_insurance_per_bimester',
   minimumWageCeiling: 'infonavit.minimum_wage_discount_ceiling',

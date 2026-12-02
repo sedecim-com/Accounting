@@ -1,5 +1,5 @@
 -- ============================================================
--- 361 · THE INFONAVIT DAMAGE INSURANCE AND THE MINIMUM-WAGE CEILING COME WITH THE SCHEMA (#1076, MNE-001-925)
+-- 360 · THE INFONAVIT DAMAGE INSURANCE AND THE MINIMUM-WAGE CEILING COME WITH THE SCHEMA (#1076, MNE-001-925)
 --
 -- The INFONAVIT credit discount (mx/infonavit-calculator.ts) reads two keys of
 -- legal_parameters on each month of the contribution days of the period:
