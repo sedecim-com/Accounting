@@ -26,6 +26,12 @@ import type { EmployeeCommonOpts, EmployeeLeafKit } from './employee-command.js'
 // next run also takes for the IMSS quotas), and RFC, CURP and NSS. The other
 // columns of the catalogue row keep waiting for a task of their own.
 //
+// `--w4 <path>` records a US employee's new Form W-4 (MNE-001-976, #91): a JSON
+// object of the form's fields, refused by key if it carries one the form does
+// not have; it replaces the one on file from its `effective_from` (default: the
+// entity's today), sets `is_exempt_fit` from its exemption claim, and the audit
+// trail keeps the one it replaced. Paychecks already calculated keep theirs.
+//
 // SECURITY: RFC, CURP AND NSS COME FROM A FILE, NEVER FROM THE COMMAND LINE,
 // as in `employee create`: a flag would leave them in shell history and in
 // `ps` output. They come back masked, as `employee show` prints them.
@@ -42,6 +48,7 @@ interface EditOpts extends EmployeeCommonOpts {
   workState?: string;
   sbc?: string;
   file?: string;
+  w4?: string;
   reason?: string;
 }
 
@@ -66,6 +73,15 @@ export function readEmployeeIdentifiers(raw: string): Pick<EmployeeFiscalPatch, 
   return Object.fromEntries(Object.entries(parsed).map(([k, v]) => [k, String(v)]));
 }
 
+/** The W-4 file as JSON; its fields are read by `parseW4`, in the writer, before the database. */
+function readW4File(raw: string): unknown {
+  try {
+    return JSON.parse(raw) as unknown;
+  } catch {
+    throw usageError({ key: 'payroll.employee.edit.w4_not_json' });
+  }
+}
+
 export function registerEmployeeEdit(family: Command, kit: EmployeeLeafKit): void {
   const edit = describeCommand(family.command('edit').alias('editar'), 'help.employee.edit.description');
   argumentByKey(edit, '<employee>', 'help.employee.edit.argument.employee');
@@ -75,8 +91,9 @@ export function registerEmployeeEdit(family: Command, kit: EmployeeLeafKit): voi
   optionByKey(edit, '--work-state <key>', 'help.employee.edit.option.work_state');
   optionByKey(edit, '--sbc <amount>', 'help.employee.edit.option.sbc');
   optionByKey(edit, '--file <path>', 'help.employee.edit.option.file');
+  optionByKey(edit, '--w4 <path>', 'help.employee.edit.option.w4');
   optionByKey(edit, '--reason <text>', 'help.employee.edit.option.reason');
-  declareRisk(edit, { risk: 'escritura', agent: false, writes: 'employees: postal code, risk class, work state, SBC, RFC, CURP, NSS; no journal entry' });
+  declareRisk(edit, { risk: 'escritura', agent: false, writes: 'employees: postal code, risk class, work state, SBC, RFC, CURP, NSS, W-4 (w4_data, is_exempt_fit); no journal entry' });
   edit.addHelpText('after', () => `\n${t('help.employee.edit.footer')}\n`);
   edit.action((ref: string, opts: EditOpts) =>
     kit.run(async () => {
@@ -86,6 +103,7 @@ export function registerEmployeeEdit(family: Command, kit: EmployeeLeafKit): voi
         ...(opts.riskClass === undefined ? {} : { riesgo_puesto: opts.riskClass }),
         ...(opts.workState === undefined ? {} : { work_state: opts.workState }),
         ...(opts.sbc === undefined ? {} : { sbc: opts.sbc }),
+        ...(opts.w4 === undefined ? {} : { w4_data: readW4File(fs.readFileSync(opts.w4, 'utf8')) }),
       };
       if (Object.keys(patch).length === 0) throw usageError({ key: 'payroll.employee.edit.nothing_to_set' });
       const scope = await kit.scopeForWrite(opts);

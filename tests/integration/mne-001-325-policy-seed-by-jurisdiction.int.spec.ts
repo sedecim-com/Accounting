@@ -100,10 +100,10 @@ afterAll(async () => {
 });
 
 describe('the seed takes only the keys that apply in the tenant’s jurisdictions', () => {
-  it('a tenant whose only entity is of the United States gets the 47 universal keys and the two of the United States (MNE-001-979, MNE-001-981), and no rep_*', async () => {
-    expect(US_KEYS).toHaveLength(49);
+  it('a tenant whose only entity is of the United States gets the 47 universal keys and the three of the United States (MNE-001-979, MNE-001-977, MNE-001-981), and no rep_*', async () => {
+    expect(US_KEYS).toHaveLength(50);
     const r = await seedPolicies({ tenantId: usOnly.tenantId });
-    expect(r.inserted).toBe(49);
+    expect(r.inserted).toBe(50);
     const keys = await keysOf(usOnly.tenantId, null);
     expect([...keys].sort()).toEqual(US_KEYS);
     expect(keys.filter((k) => k.startsWith('rep_'))).toEqual([]);
@@ -113,13 +113,13 @@ describe('the seed takes only the keys that apply in the tenant’s jurisdiction
 
   it('a tenant with a Mexican entity gets the whole catalog, its US sister notwithstanding', async () => {
     const r = await seedPolicies({ tenantId: mx.tenantId });
-    expect(r.inserted).toBe(114);
+    expect(r.inserted).toBe(115);
     expect([...(await keysOf(mx.tenantId, null))].sort()).toEqual(ALL_KEYS);
   });
 
   it('an entity seed takes that entity’s jurisdiction, and a given jurisdiction is believed', async () => {
     const t4 = await crearInquilino('MNE-001-325 · entity and jurisdiction seeds', { pais: 'US' });
-    expect((await seedPolicies({ tenantId: t4.tenantId, entityId: t4.entityId })).inserted).toBe(49);
+    expect((await seedPolicies({ tenantId: t4.tenantId, entityId: t4.entityId })).inserted).toBe(50);
     expect([...(await keysOf(t4.tenantId, t4.entityId))].sort()).toEqual(US_KEYS);
     expect(await keysOf(t4.tenantId, null)).toEqual([]);
     expect((await seedPolicies({ tenantId: t4.tenantId, jurisdiction: 'MX' })).inserted).toBe(112);
@@ -151,12 +151,12 @@ describe('the seed takes only the keys that apply in the tenant’s jurisdiction
 });
 
 describe('pending lists what applies, and --jurisdiction lists one country’s tenant answers', () => {
-  it('the US entity is listed only the keys that apply in the United States; the Mexican one, all but the two of the United States', async () => {
+  it('the US entity is listed only the keys that apply in the United States; the Mexican one, all but the three of the United States', async () => {
     const u = await pending(['--entity', us.entityId]);
     expect(u.err).toBe('');
     expect(listed(u.out)).toEqual(US_KEYS);
     const m = await pending(['--entity', mx.entityId]);
-    expect(listed(m.out)).toEqual(ALL_KEYS.filter((k) => k !== 'us_federal_deposit_schedule' && k !== 'us_futa_credit_reduction_accrual'));
+    expect(listed(m.out)).toEqual(ALL_KEYS.filter((k) => k !== 'us_federal_deposit_schedule' && k !== 'us_supplemental_wage_method' && k !== 'us_futa_credit_reduction_accrual'));
   });
 
   it('--jurisdiction US lists the tenant answers for the United States, and a Mexican --entity is refused', async () => {

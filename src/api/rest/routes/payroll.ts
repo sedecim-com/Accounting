@@ -1,13 +1,14 @@
 import { Router, Response } from 'express';
 import { z } from 'zod';
 import { boundedString, emailString, integerNumber, uuidString } from '../../../utils/zod-compat.js';
-import { schemaMessage } from '../../../utils/zod-client-errors.js';
+import { keyedIssueParams, schemaMessage } from '../../../utils/zod-client-errors.js';
+import { parseW4 } from '../../../services/payroll/usa/federal/w4.js';
 import { query } from '../../../database/connection.js';
 import { requirePermission, requireEntityAccess } from '../middleware/auth.js';
 import { responseLanguage } from '../middleware/locale.js';
 import { t } from '../../../i18n/index.js';
 import { asyncHandler, validateBody, type RouteRequest as Request } from '../middleware/async-handler.js';
-import { NotFoundError, NotImplementedError, ValidationError } from '../../../utils/errors.js';
+import { AppError, NotFoundError, NotImplementedError, ValidationError } from '../../../utils/errors.js';
 import { entityScope } from '../../../database/scope.js';
 import { corridaEnEntidad, periodoEnEntidad } from '../../../services/payroll/common/alcance-nomina.js';
 import {
@@ -16,6 +17,7 @@ import {
   listEmployees,
   updateSalary,
   terminateEmployee,
+  setEmployeeFiscalData,
 } from '../../../services/payroll/common/employee-service.js';
 import {
   createPaySchedule,
@@ -32,7 +34,7 @@ import { generateAndStampCfdiNomina } from '../../../services/payroll/mx/cfdi-no
 import { generateSuaFile } from '../../../services/payroll/mx/sua-generator.js';
 import { getPaycheck } from '../../../services/payroll/common/paycheck-read-service.js';
 import { calculateFiniquito } from '../../../services/payroll/mx/finiquito-calculator.js';
-import { generateW2 } from '../../../services/payroll/usa/forms/w2-generator.js';
+import { generateW2, withEmployeeSsn, type W2Data } from '../../../services/payroll/usa/forms/w2-generator.js';
 import { generateForm941 } from '../../../services/payroll/usa/forms/form-941-generator.js';
 import { generateForm940 } from '../../../services/payroll/usa/forms/form-940-generator.js';
 import { generateW3, efw2LayoutNotVerified } from '../../../services/payroll/usa/forms/w3-generator.js';
@@ -79,6 +81,22 @@ const finiquitoSchema = z
   })
   .strict();
 
+/**
+ * A Form W-4 as the form holds it (MNE-001-976, #91): the reading of `parseW4`,
+ * so a field the form does not have, or one that is not what the form holds,
+ * is a 422 by key that names it, never a field dropped in silence.
+ */
+const w4Schema = z.record(z.string(), z.unknown()).superRefine((value, ctx) => {
+  try {
+    parseW4(value);
+  } catch (err) {
+    if (!(err instanceof AppError) || err.messageKey === undefined) throw err;
+    ctx.addIssue({ code: 'custom', ...keyedIssueParams(err.messageKey) });
+  }
+});
+
+const setW4Schema = z.object({ w4_data: w4Schema, reason: z.string().optional() }).strict();
+
 const createEmployeeSchema = z.object({
   entity_id: uuidString().optional(),
   first_name: boundedString({ min: 1, max: 100 }),
@@ -95,7 +113,7 @@ const createEmployeeSchema = z.object({
   work_state: z.string().optional(),
   residence_state: z.string().optional(),
   work_city: z.string().optional(),
-  w4_data: z.record(z.string(), z.unknown()).optional(),
+  w4_data: w4Schema.optional(),
   salary_type: z.enum(['salary', 'hourly']).optional(),
   annual_salary: z.union([z.string(), z.number()]).optional(),
   hourly_rate: z.union([z.string(), z.number()]).optional(),
@@ -188,6 +206,23 @@ router.post(
       req.user!.user_id
     );
     res.json({ data: { ok: true }, meta: meta(req) });
+  })
+);
+
+// A US employee's new Form W-4 (MNE-001-976): `employee edit --w4` over HTTP, the same writer.
+router.put(
+  '/employees/:id/w4',
+  declararRiesgoRuta({ riesgo: 'escritura', escribe: 'employees.w4_data, employees.is_exempt_fit; audit_log' }),
+  requirePermission('payroll:update'),
+  requireEntityAccess,
+  validateBody(setW4Schema),
+  asyncHandler(async (req: Request, res: Response) => {
+    const { w4_data, reason } = req.body as z.infer<typeof setW4Schema>;
+    const written = await setEmployeeFiscalData(req.params.id, { w4_data }, entityScope(req.tenantId!, req.entityId!), {
+      userId: req.user!.user_id,
+      reason,
+    });
+    res.json({ data: written, meta: meta(req) });
   })
 );
 
@@ -566,18 +601,19 @@ router.get('/me/paychecks', asyncHandler(async (req: Request, res: Response) => 
 router.get('/me/w2/:tax_year', asyncHandler(async (req: Request, res: Response) => {
   const userResult = await query<{ email: string }>(`SELECT email FROM users WHERE id = $1`, [req.user!.user_id]);
   if (userResult.rows.length === 0) throw new NotFoundError('User', req.user!.user_id);
-  const empResult = await query<{ id: string }>(
-    `SELECT id FROM employees WHERE email = $1 AND tenant_id = $2 LIMIT 1`,
+  const empResult = await query<{ id: string; ssn_encrypted: string | null }>(
+    `SELECT id, ssn_encrypted FROM employees WHERE email = $1 AND tenant_id = $2 LIMIT 1`,
     [userResult.rows[0].email, req.tenantId!]
   );
   if (empResult.rows.length === 0) throw new NotFoundError('Employee', req.user!.user_id);
-  const w2 = await query(
+  const w2 = await query<{ data: W2Data }>(
     `SELECT data FROM tax_form_filings
      WHERE employee_id = $1 AND form_type = 'w2' AND tax_year = $2`,
     [empResult.rows[0].id, parseInt(req.params.tax_year, 10)]
   );
   if (w2.rows.length === 0) throw new NotFoundError('W-2', req.params.tax_year);
-  res.json({ data: w2.rows[0], meta: meta(req) });
+  // MNE-001-282: the row keeps the SSN truncated; the full one is decrypted here, as it is served.
+  res.json({ data: { data: withEmployeeSsn(w2.rows[0].data, empResult.rows[0].ssn_encrypted) }, meta: meta(req) });
 }));
 
 // ---------- Paychecks & filings ----------

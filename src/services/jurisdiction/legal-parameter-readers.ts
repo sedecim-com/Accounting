@@ -102,9 +102,21 @@ export const LEGAL_PARAMETER_READERS: readonly LegalParameterReaderKey[] = Objec
     'fit.w4_line_1g.other',
     'fit.w4_line_1k.allowance',
   ]),
+  // IRS Publication 15 §7: the optional and the mandatory flat rates of supplemental wages and the
+  // threshold of the mandatory one (migration 363, MNE-001-977).
+  ...US('src/services/payroll/usa/federal/supplemental-wages.ts', [
+    'fit.supplemental.optional_flat_rate',
+    'fit.supplemental.mandatory_flat_rate',
+    'fit.supplemental.mandatory_threshold',
+  ]),
   ...US('src/services/ap/form-1099-nec.ts', ['form_1099_nec.threshold', 'backup_withholding.rate']),
   // IRS Publication 15 §11 and §14: the next-day and FUTA deposit thresholds, read when a US run is approved (MNE-001-979).
   ...US('src/services/payroll/usa/us-deposit-schedule.ts', ['federal_deposit.next_day_threshold', 'futa.deposit_threshold']),
+  // The instructions of Form 941, line 16: box 1 under 2,500, and the record that a quarter of 100,000 still owes (MNE-001-980, migration 364).
+  ...US('src/services/payroll/usa/forms/form-941-generator.ts', [
+    'form_941.de_minimis_threshold',
+    'form_941.de_minimis_record_threshold',
+  ]),
   // FLSA §6 and CCPA Title III (15 U.S.C. 1673), read by the garnishment cascade on the pay date.
   ...US('src/services/payroll/usa/garnishments/garnishment-engine.ts', [
     'minimum_wage.federal_hourly',

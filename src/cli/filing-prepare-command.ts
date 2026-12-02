@@ -24,7 +24,8 @@ import {
 // mnemosine filing prepare — MNE-001-980 (#1084), part 1
 //
 // The Form 941 of a quarter, line by line (1 to 15), from what the entity's
-// approved US runs withheld (form-941-generator.ts). It keeps ONE filing per
+// approved US runs withheld (form-941-generator.ts); part 2, line 16 and
+// Schedule B by the day wages were paid. It keeps ONE filing per
 // quarter, refreshed until a person files it; a filed one is refused by key.
 // MNE-001-981, part 1: the Form 940 of a calendar year (`--form 940 --year`),
 // lines 3 to 17 (form-940-generator.ts), one filing per year the same way;
@@ -67,10 +68,23 @@ export function parseFilingPrepare(opts: Opts): Prepared {
   return { form, year: Number(m[1]), quarter: Number(m[2]) as 1 | 2 | 3 | 4 };
 }
 
-/** The form as it is printed: line, column 1 (the wages a rate applies to), column 2 (the amount). */
+/**
+ * The form as it is printed: line, column 1 (the wages a rate applies to), column 2 (the amount).
+ * Line 16 (part 2): the box checked, then the record when the form asks for it: rows 16 by
+ * month (YYYY-MM) for a monthly depositor, rows B (Schedule B) by the day wages were paid for
+ * a semiweekly one, and the quarter's total (YYYY-QN), which is line 12.
+ */
 export function form941Rows(f: Form941Data): Row[] {
   const m = (n: number): string => n.toFixed(2);
   const row = (line: string, column2: string, column1 = ''): Row => ({ line, column_1: column1, column_2: column2 });
+  const l16 = f.line_16;
+  const quarter = `${f.tax_year}-Q${f.quarter}`;
+  const month = (i: number): string => `${f.tax_year}-${String((f.quarter - 1) * 3 + i + 1).padStart(2, '0')}`;
+  const record: Row[] = l16.total === null ? [] : [
+    ...(l16.months ?? []).map((amount, i) => row('16', m(amount), month(i))),
+    ...(l16.schedule_b ?? []).map((d) => row('B', m(d.liability), d.day)),
+    row(l16.months ? '16' : 'B', m(l16.total), quarter),
+  ];
   return [
     row('1', String(f.line_1_num_employees)),
     row('2', m(f.line_2_wages_tips)),
@@ -92,6 +106,8 @@ export function form941Rows(f: Form941Data): Row[] {
     row('13', m(f.line_13_total_deposits)),
     row('14', m(f.line_14_balance_due)),
     row('15', m(f.line_15_overpayment)),
+    row('16', String(l16.box)),
+    ...record,
   ];
 }
 

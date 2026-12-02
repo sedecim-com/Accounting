@@ -6428,6 +6428,30 @@
     },
     {
       "class": "policy-key",
+      "where": "us_supplemental_wage_method",
+      "es": "us_supplemental_wage_method",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English (MNE-001-977): how a US employer withholds federal income tax on supplemental wages, IRS Publication 15 section 7."
+    },
+    {
+      "class": "policy-value",
+      "where": "us_supplemental_wage_method/flat_rate",
+      "es": "flat_rate",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English: the IRS's optional flat rate, method 1a of Publication 15 section 7."
+    },
+    {
+      "class": "policy-value",
+      "where": "us_supplemental_wage_method/aggregate",
+      "es": "aggregate",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English: the IRS's aggregate procedure, method 1b of Publication 15 section 7."
+    },
+    {
+      "class": "policy-key",
       "where": "us_futa_credit_reduction_accrual",
       "es": "us_futa_credit_reduction_accrual",
       "en": null,

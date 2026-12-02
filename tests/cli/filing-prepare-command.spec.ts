@@ -56,8 +56,20 @@ describe('parseFilingPrepare', () => {
   });
 });
 
+const sample = (): ReturnType<typeof form941Lines> =>
+  form941Lines({
+    employees: 1, wages: '20000.00', fit: '2400.00',
+    ss: { wages: '20000.00', employee: '1240.00', employer: '1240.00' },
+    medicare: { wages: '20000.00', employee: '290.00', employer: '290.00' },
+    additionalMedicare: { wages: '0', employee: '0' }, deposits: '5000.00',
+    rates: {
+      ssRateEmployee: 0.062, ssRateEmployer: 0.062, medicareRateEmployee: 0.0145, medicareRateEmployer: 0.0145,
+      additionalMedicareRate: 0.009, additionalMedicareThreshold: 200000,
+    },
+  });
+
 describe('form941Rows', () => {
-  it('prints lines 1 to 15 in the form’s order, column 1 only where a rate applies', () => {
+  it('prints lines 1 to 16 in the form’s order, column 1 only where a rate applies', () => {
     const lines = form941Lines({
       employees: 1, wages: '20000.00', fit: '2400.00',
       ss: { wages: '20000.00', employee: '1240.00', employer: '1240.00' },
@@ -68,15 +80,45 @@ describe('form941Rows', () => {
         additionalMedicareRate: 0.009, additionalMedicareThreshold: 200000,
       },
     });
-    const form = { ...lines, tax_year: 2026, quarter: 1, employer: { ein: '', name: '' }, findings: [], filing: { id: 'x', action: 'created' } } as Form941Data;
+    const line16 = { box: 2 as const, months: [2730, 2730, 0] as [number, number, number], schedule_b: null, total: 5460 };
+    const form = { ...lines, line_16: line16, tax_year: 2026, quarter: 1, employer: { ein: '', name: '' }, findings: [], filing: { id: 'x', action: 'created' } } as Form941Data;
     const rows = form941Rows(form);
     expect(rows.map((r) => r.line)).toEqual(
-      ['1', '2', '3', '4', '5a', '5b', '5c', '5d', '5e', '5f', '6', '7', '8', '9', '10', '11', '12', '13', '14', '15']
+      ['1', '2', '3', '4', '5a', '5b', '5c', '5d', '5e', '5f', '6', '7', '8', '9', '10', '11', '12', '13', '14', '15',
+        '16', '16', '16', '16', '16']
     );
     expect(rows.find((r) => r.line === '5a')).toEqual({ line: '5a', column_1: '20000.00', column_2: '2480.00' });
     expect(rows.find((r) => r.line === '12')).toEqual({ line: '12', column_1: '', column_2: '5460.00' });
     expect(rows.find((r) => r.line === '14')).toEqual({ line: '14', column_1: '', column_2: '460.00' });
     expect(rows.find((r) => r.line === '4')?.column_2).toBe('');
+    // MNE-001-980 part 2: the box checked, then each month of the quarter and its total.
+    expect(rows.slice(20)).toEqual([
+      { line: '16', column_1: '', column_2: '2' },
+      { line: '16', column_1: '2026-01', column_2: '2730.00' },
+      { line: '16', column_1: '2026-02', column_2: '2730.00' },
+      { line: '16', column_1: '2026-03', column_2: '0.00' },
+      { line: '16', column_1: '2026-Q1', column_2: '5460.00' },
+    ]);
+  });
+
+  it('box 3 prints Schedule B: one row B per day wages were paid, then the quarter’s total (MNE-001-980 part 2)', () => {
+    const line16 = {
+      box: 3 as const, months: null, total: 105460,
+      schedule_b: [{ day: '2026-01-30', liability: 2730 }, { day: '2026-02-27', liability: 2730 }, { day: '2026-03-13', liability: 100000 }],
+    };
+    const rows = form941Rows({ ...sample(), line_16: line16, tax_year: 2026, quarter: 1 } as Form941Data);
+    expect(rows.slice(20)).toEqual([
+      { line: '16', column_1: '', column_2: '3' },
+      { line: 'B', column_1: '2026-01-30', column_2: '2730.00' },
+      { line: 'B', column_1: '2026-02-27', column_2: '2730.00' },
+      { line: 'B', column_1: '2026-03-13', column_2: '100000.00' },
+      { line: 'B', column_1: '2026-Q1', column_2: '105460.00' },
+    ]);
+  });
+
+  it('box 1 without a record prints only the box', () => {
+    const rows = form941Rows({ ...sample(), line_16: { box: 1, months: null, schedule_b: null, total: null }, tax_year: 2026, quarter: 4 } as Form941Data);
+    expect(rows.slice(20)).toEqual([{ line: '16', column_1: '', column_2: '1' }]);
   });
 });
 
