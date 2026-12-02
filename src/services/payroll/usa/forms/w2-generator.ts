@@ -2,6 +2,7 @@ import { query } from '../../../../database/connection.js';
 import { decrypt } from '../../../../utils/encryption.js';
 import { requireByIdInScope, type Scope } from '../../../../database/scope.js';
 import { socialSecurityWageBase } from '../federal/fica-calculator.js';
+import { saveOneFiling } from './one-filing.js';
 
 // ============================================================
 // W-2 Wage and Tax Statement — annual form per employee
@@ -194,12 +195,13 @@ export async function generateW2(
   // tomarla de la fila es lo que dejaba una declaración fiscal en la sociedad
   // hermana. El empleado ya está comprobado dentro del alcance más arriba, así
   // que las dos coinciden por construcción.
-  await query(
-    `INSERT INTO tax_form_filings (tenant_id, entity_id, form_type, tax_year, status, data, employee_id)
-     VALUES ($1, $2, 'w2', $3, 'ready', $4::jsonb, $5)
-     ON CONFLICT DO NOTHING`,
-    [scope.tenantId, e.entity_id, taxYear, JSON.stringify(stored), employeeId]
-  );
+  // One W-2 per employee and year (MNE-001-641): generating it again refreshes
+  // the open row; a filed one is refused by key, since correcting it is a Form
+  // W-2c (General Instructions for Forms W-2 and W-3 (2026), read 2026-12-02).
+  await saveOneFiling({
+    tenantId: scope.tenantId, entityId: e.entity_id, formType: 'w2', taxYear, period: null, employeeId, data: stored,
+    alreadyFiled: { key: 'payroll.w2.already_filed', params: { year: String(taxYear), employee: `${e.first_name} ${e.last_name}` } },
+  });
 
   return served;
 }

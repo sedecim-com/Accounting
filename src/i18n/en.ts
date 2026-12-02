@@ -8492,6 +8492,10 @@ export const EN = {
   'policy.us_futa_credit_reduction_accrual.option.each_run_at_last_known_rate': 'With each pay run, at the last known rate of the work state',
   'policy.us_futa_credit_reduction_accrual.option.at_year_end': 'At the year end, when the year\'s rate is published',
   // ==== end of MNE-001-981 part 2 ====
+  // ==== MNE-001-641 · one W-2 per employee and year (issue #591) ====
+  'payroll.w2.already_filed':
+    'The W-2 of {employee} for {year} is already {status} (filing {id}) and is not rewritten. Correcting a filed W-2 is a Form W-2c, which this system does not prepare.',
+  // ==== end of MNE-001-641 ====
   // ==== MNE-001-457 · annual figure record (issue #622) ====
   'help.annual.description': 'The year of the entity for tax: the figures read off its filed annual return, and its income tax proposed at close',
   'help.annual.figure.description': 'Figures of a filed annual return that the provisional payments need',

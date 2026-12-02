@@ -5,7 +5,12 @@ import { describe, it, expect, vi, beforeEach, type Mock } from 'vitest';
 // legal_parameters, the same row FICA reads, and refuses by key without it.
 // ============================================================
 
-vi.mock('../../../src/database/connection.js', () => ({ query: vi.fn() }));
+// The W-2 is saved through saveOneFiling (MNE-001-641), whose transaction
+// client runs on the same mocked query.
+vi.mock('../../../src/database/connection.js', () => {
+  const query = vi.fn();
+  return { query, withTransaction: vi.fn((fn: (c: { query: typeof query }) => unknown) => fn({ query })) };
+});
 vi.mock('../../../src/database/scope.js', () => ({ requireByIdInScope: vi.fn() }));
 vi.mock('../../../src/utils/encryption.js', () => ({ decrypt: vi.fn(() => '000-00-0000') }));
 vi.mock('../../../src/services/jurisdiction/legal-parameters.js', async () => {
@@ -45,6 +50,7 @@ beforeEach(() => {
   mockQuery.mockImplementation(async (sql: string) => {
     if (sql.includes('FROM legal_entities')) return { rows: [{ tax_id: '00-0000000', name: 'Sample Co', address_line1: null, city: null, state_province: null, postal_code: null }] };
     if (sql.includes('FROM paychecks')) return { rows: [totals] };
+    if (sql.includes('RETURNING id')) return { rows: [{ id: 'filing-1' }], rowCount: 1 };
     return { rows: [], rowCount: 1 };
   });
 });

@@ -7515,6 +7515,10 @@ export const ES: Record<keyof typeof EN, string> = {
   'policy.us_futa_credit_reduction_accrual.option.each_run_at_last_known_rate': 'Con cada corrida, a la última tasa conocida del estado de trabajo',
   'policy.us_futa_credit_reduction_accrual.option.at_year_end': 'Al cierre del año, cuando se publica la tasa del año',
   // ==== end of MNE-001-981 part 2 ====
+  // ==== MNE-001-641 · one W-2 per employee and year (issue #591) ====
+  'payroll.w2.already_filed':
+    'El W-2 de {employee} de {year} ya está en estado {status} (declaración {id}) y no se reescribe. Corregir un W-2 presentado es una forma W-2c, que este sistema no prepara.',
+  // ==== end of MNE-001-641 ====
   // ==== MNE-001-457 · annual figure record (issue #622) ====
   'help.annual.description': 'El ejercicio fiscal de la entidad: las cifras que se toman de su declaración anual presentada, y su ISR propuesto al cierre',
   'help.annual.figure.description': 'Cifras de una declaración anual presentada que los pagos provisionales necesitan',
