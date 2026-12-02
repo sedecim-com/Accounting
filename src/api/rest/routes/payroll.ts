@@ -32,7 +32,7 @@ import { generateAndStampCfdiNomina } from '../../../services/payroll/mx/cfdi-no
 import { generateSuaFile } from '../../../services/payroll/mx/sua-generator.js';
 import { getPaycheck } from '../../../services/payroll/common/paycheck-read-service.js';
 import { calculateFiniquito } from '../../../services/payroll/mx/finiquito-calculator.js';
-import { generateW2 } from '../../../services/payroll/usa/forms/w2-generator.js';
+import { generateW2, withEmployeeSsn, type W2Data } from '../../../services/payroll/usa/forms/w2-generator.js';
 import { generateForm941 } from '../../../services/payroll/usa/forms/form-941-generator.js';
 import { generateForm940 } from '../../../services/payroll/usa/forms/form-940-generator.js';
 import { generateW3, efw2LayoutNotVerified } from '../../../services/payroll/usa/forms/w3-generator.js';
@@ -566,18 +566,19 @@ router.get('/me/paychecks', asyncHandler(async (req: Request, res: Response) => 
 router.get('/me/w2/:tax_year', asyncHandler(async (req: Request, res: Response) => {
   const userResult = await query<{ email: string }>(`SELECT email FROM users WHERE id = $1`, [req.user!.user_id]);
   if (userResult.rows.length === 0) throw new NotFoundError('User', req.user!.user_id);
-  const empResult = await query<{ id: string }>(
-    `SELECT id FROM employees WHERE email = $1 AND tenant_id = $2 LIMIT 1`,
+  const empResult = await query<{ id: string; ssn_encrypted: string | null }>(
+    `SELECT id, ssn_encrypted FROM employees WHERE email = $1 AND tenant_id = $2 LIMIT 1`,
     [userResult.rows[0].email, req.tenantId!]
   );
   if (empResult.rows.length === 0) throw new NotFoundError('Employee', req.user!.user_id);
-  const w2 = await query(
+  const w2 = await query<{ data: W2Data }>(
     `SELECT data FROM tax_form_filings
      WHERE employee_id = $1 AND form_type = 'w2' AND tax_year = $2`,
     [empResult.rows[0].id, parseInt(req.params.tax_year, 10)]
   );
   if (w2.rows.length === 0) throw new NotFoundError('W-2', req.params.tax_year);
-  res.json({ data: w2.rows[0], meta: meta(req) });
+  // MNE-001-282: the row keeps the SSN truncated; the full one is decrypted here, as it is served.
+  res.json({ data: { data: withEmployeeSsn(w2.rows[0].data, empResult.rows[0].ssn_encrypted) }, meta: meta(req) });
 }));
 
 // ---------- Paychecks & filings ----------

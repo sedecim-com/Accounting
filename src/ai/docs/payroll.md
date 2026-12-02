@@ -27,6 +27,7 @@ draft → calculating → calculated → approved → paid (also voided). Each t
 
 ## Self-service (authenticated employee)
 GET /me/paychecks, GET /me/w2/:tax_year.
+- The stored W-2 (`tax_form_filings.data`) keeps the SSN truncated, `XXX-XX-` and the last four digits, as the IRS allows on employee copies (MNE-001-282). GET /me/w2 and POST /w2 answer the full SSN, decrypted from the employee record when they serve; never read an SSN from a filing row.
 
 ## What YOU do
 - NEVER tell a human that mnemosine has filed, transmitted or submitted anything to the IRS, the SSA or IMSS. It cannot, and the endpoints that once implied otherwise now refuse.
