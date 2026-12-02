@@ -127,7 +127,7 @@ export async function getEmployeeYtd(employeeId: string, payRunId: string): Prom
     ss_taxable_wages: parseFloat(r.ss_wages),
     medicare_taxable_wages: parseFloat(r.med_wages),
     futa_taxable_wages: parseFloat(r.futa_wages),
-    suta_taxable_wages: parseFloat(r.futa_wages), // Aggregate fallback; use getEmployeeSutaYtd(state) for per-state cap
+    suta_taxable_wages: parseFloat(r.ss_wages), // The SUTA's base is the FICA one (MNE-001-1118); use getEmployeeSutaYtd(state) for per-state cap
     sit_taxable_wages: parseFloat(r.sit_wages),
     isr_taxable_wages: parseFloat(r.isr_wages),
     imss_taxable_wages: parseFloat(r.imss_wages),
@@ -152,7 +152,9 @@ export async function getEmployeeYtd(employeeId: string, payRunId: string): Prom
  * state. We track wages where the employee's recorded work_state matches the
  * requested state. Multi-state employees in a single year are handled by
  * computing this separately per state. What counts is what getEmployeeYtd
- * counts: the runs before `payRunId` in the year of its pay date.
+ * counts: the runs before `payRunId` in the year of its pay date. The wages are
+ * the SUTA's own base, the FICA one, not the FUTA one (MNE-001-1118); every
+ * paycheck stored before that task holds the same figure in both columns.
  */
 export async function getEmployeeSutaYtd(
   employeeId: string,
@@ -163,7 +165,7 @@ export async function getEmployeeSutaYtd(
     `SELECT s.wages
        ${THIS_RUN.trim()}
       CROSS JOIN LATERAL (
-     SELECT COALESCE(SUM(p.taxable_wages_futa), 0) AS wages
+     SELECT COALESCE(SUM(p.taxable_wages_fica), 0) AS wages
      ${COUNTED_BEFORE_THIS_RUN.trim()}
         AND EXISTS (SELECT 1 FROM employees e WHERE e.id = p.employee_id AND e.work_state = $3)
       ) s`,
