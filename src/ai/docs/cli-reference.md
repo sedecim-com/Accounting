@@ -9849,7 +9849,7 @@ Options:
 
 Lines 1 to 15 of Form 941 come from what the approved and paid pay runs of the quarter withheld, with the rates of the law in force on the quarter's last day. Line 13 adds the deposits recorded for the quarter.
 Asking again refreshes the same filing. A 941 already filed is never rewritten: correcting it is a Form 941-X, which is not prepared here. Line 16 and Schedule B are not prepared yet.
-Lines 3 to 8 of Form 940 count the payments of the approved and paid pay runs of the calendar year, what of them is exempt from FUTA, and only the first $7,000 of each worker's wages; lines 12 to 17 follow, and line 13 adds the FUTA deposits recorded for the year. Lines 9 to 11 and Schedule A are not prepared yet. A 940 already filed is never rewritten.
+Lines 3 to 8 of Form 940 count the payments of the approved and paid pay runs of the calendar year, what of them is exempt from FUTA, and only the first $7,000 of each worker's wages; lines 12 to 17 follow, and line 13 adds the FUTA deposits recorded for the year. Part 1, line 11 and Schedule A follow the state each paycheck bore state unemployment tax in and the year's official credit reduction rates; lines 9 and 10 are not prepared yet. A 940 already filed is never rewritten.
 Nothing is sent to the IRS.
 
 Examples:

@@ -2,6 +2,7 @@ import Decimal from 'decimal.js';
 import { query } from '../../../../database/connection.js';
 import type { HallazgoNomina } from '../../mx/isn-calculator.js';
 import { futaFigures } from '../federal/futa-calculator.js';
+import { creditReductionRatesOf } from '../federal/futa-credit-reduction.js';
 import { saveOneFiling } from './one-filing.js';
 
 // ============================================================
@@ -32,9 +33,24 @@ import { saveOneFiling } from './one-filing.js';
 // contributions. The wage base and the rate after the maximum credit are
 // legal_parameters' on 31 December (MNE-001-327), refused by key without a row.
 // NOT recorded, so not reported: a predecessor employer's wages, payments made
-// outside payroll, agricultural, household and family exemptions. Lines 9, 10
-// and 11 (with Schedule A) are zero here and a finding says so: the credit
-// reduction is part 2.
+// outside payroll, agricultural, household and family exemptions.
+//
+// Part 2: Part 1, line 11 and Schedule A. IRC §3302(c)(2)(A),
+// https://uscode.house.gov/us/usc/t26/s3302/, read 2026-12-02: the credit is
+// reduced «by 5 percent of the tax imposed by section 3301 with respect to the
+// wages paid … which are attributable to such State». Schedule A (Form 940) of
+// each year, https://www.irs.gov/pub/irs-prior/f940sa--YYYY.pdf, read
+// 2026-12-02: step 1 «Place an “X” in the box of every state … in which you had
+// to pay state unemployment taxes this year, even if the state’s credit
+// reduction rate is zero»; step 2 the FUTA taxable wages paid in each credit
+// reduction state times its rate; its example gives the first $7,000 to the
+// state where they were paid first. Instructions for Form 940 (2026), line 16:
+// the credit reduction liability «should be recorded as being incurred in the
+// fourth quarter», so it lands on 16d. A paycheck's state is the one its SUTA
+// was charged in, else the worker's work state. The rates are the year's
+// official ones (futa-credit-reduction.ts); a year with no list is refused by
+// key. Lines 9 and 10 (wages excluded from state unemployment tax, state tax
+// paid late) are not recorded: zero, and a finding says so.
 // ============================================================
 
 export interface Form940ExemptBoxes {
@@ -45,7 +61,20 @@ export interface Form940ExemptBoxes {
   e_other: boolean;
 }
 
+export interface Form940ScheduleA {
+  /** Step 1: every state where state unemployment tax was paid, credit reduction or not. */
+  states: string[];
+  /** Step 2: each credit reduction state, its FUTA taxable wages × its rate. */
+  credit_reduction: Array<{ state: string; futa_taxable_wages: number; rate: string; credit_reduction: number }>;
+}
+
 export interface Form940Lines {
+  /** Part 1: the state's abbreviation when state unemployment tax was paid in one state only. */
+  line_1a_state: string | null;
+  /** Part 1: paid in more than one state (a multi-state employer). */
+  line_1b_multi_state: boolean;
+  /** Part 1: paid wages in a credit reduction state. */
+  line_2_credit_reduction: boolean;
   line_3_total_payments: number;
   line_4_exempt_payments: number;
   line_4_boxes: Form940ExemptBoxes;
@@ -64,8 +93,11 @@ export interface Form940Lines {
   /** Part 5, 16a to 16d: null (left blank) when line 12 is 500.00 or less. */
   quarterly_liabilities: { q1: number; q2: number; q3: number; q4: number } | null;
   line_17_total_liability: number | null;
-  /** The FUTA the runs booked on their paychecks, to set against line 8. */
+  /** The FUTA the runs booked on their paychecks, to set against line 12. */
   futa_booked: number;
+  schedule_a: Form940ScheduleA;
+  /** FUTA taxable wages of paychecks with no state: on line 7, and on no line of Schedule A. */
+  futa_wages_without_state: number;
 }
 
 export interface Form940Data extends Form940Lines {
@@ -78,12 +110,20 @@ export interface Form940Data extends Form940Lines {
 
 /** What the year's paychecks carry, as decimal strings: each worker's payments of each quarter and their exempt part. */
 export interface Form940Inputs {
-  rows: Array<{ employee: string; quarter: 1 | 2 | 3 | 4; payments: string; exempt: string }>;
+  rows: Array<{
+    employee: string; quarter: 1 | 2 | 3 | 4; payments: string; exempt: string;
+    /** The pay date: a worker's wages count in the order they were paid. */
+    paid_on?: string;
+    /** The state whose unemployment tax the payment bore; null when none is known. */
+    state?: string | null;
+  }>;
   boxes: Form940ExemptBoxes;
   booked: string;
   deposits: string;
   wageBase: number;
   netRate: number;
+  /** The year's credit reduction rate of each state on the list (futa-credit-reduction.ts). */
+  creditReduction?: Record<string, string>;
 }
 
 const cents = (d: Decimal.Value): Decimal => new Decimal(d).toDecimalPlaces(2, Decimal.ROUND_HALF_UP);
@@ -95,22 +135,37 @@ export function form940Lines(i: Form940Inputs): Form940Lines {
   const capped = (d: Decimal): Decimal => Decimal.min(Decimal.max(d, 0), base);
   const counted = new Map<string, Decimal>();
   const taxableIn = [new Decimal(0), new Decimal(0), new Decimal(0), new Decimal(0)];
+  const taxableInState = new Map<string, Decimal>();
+  let withoutState = new Decimal(0);
   let payments = new Decimal(0);
   let exempt = new Decimal(0);
-  for (const r of [...i.rows].sort((x, y) => x.quarter - y.quarter)) {
+  const order = (x: Form940Inputs['rows'][number]): string => x.paid_on ?? String(x.quarter);
+  for (const r of [...i.rows].sort((x, y) => x.quarter - y.quarter || order(x).localeCompare(order(y)))) {
     payments = payments.plus(r.payments);
     exempt = exempt.plus(r.exempt);
     const before = counted.get(r.employee) ?? new Decimal(0);
     const after = before.plus(r.payments).minus(r.exempt);
     counted.set(r.employee, after);
-    taxableIn[r.quarter - 1] = taxableIn[r.quarter - 1].plus(capped(after).minus(capped(before)));
+    const taxable = capped(after).minus(capped(before));
+    taxableIn[r.quarter - 1] = taxableIn[r.quarter - 1].plus(taxable);
+    if (r.state) taxableInState.set(r.state, (taxableInState.get(r.state) ?? new Decimal(0)).plus(taxable));
+    else withoutState = withoutState.plus(taxable);
   }
   const line3 = cents(payments);
   const line4 = cents(exempt);
   const line7 = cents(taxableIn.reduce((a, b) => a.plus(b), new Decimal(0)));
   const line5 = line3.minus(line4).minus(line7);
   const line8 = cents(line7.times(i.netRate));
-  const line12 = line8; // + lines 9, 10 and 11, zero in part 1
+  const states = [...taxableInState.keys()].sort();
+  const reductions = states
+    .filter((st) => i.creditReduction?.[st] !== undefined)
+    .map((st) => {
+      const rate = new Decimal(i.creditReduction?.[st] ?? 0);
+      const wages = cents(taxableInState.get(st) ?? 0);
+      return { state: st, wages, rate, reduction: cents(wages.times(rate)) };
+    });
+  const line11 = reductions.reduce((a, r) => a.plus(r.reduction), new Decimal(0));
+  const line12 = line8.plus(line11); // + lines 9 and 10, not recorded
   const deposits = cents(i.deposits);
   const n = (d: Decimal): number => d.toNumber();
   let quarterly: Form940Lines['quarterly_liabilities'] = null;
@@ -119,6 +174,9 @@ export function form940Lines(i: Form940Inputs): Form940Lines {
     quarterly = { q1: n(q1), q2: n(q2), q3: n(q3), q4: n(line12.minus(q1).minus(q2).minus(q3)) };
   }
   return {
+    line_1a_state: states.length === 1 ? states[0] : null,
+    line_1b_multi_state: states.length > 1,
+    line_2_credit_reduction: reductions.length > 0,
     line_3_total_payments: n(line3),
     line_4_exempt_payments: n(line4),
     line_4_boxes: i.boxes,
@@ -128,7 +186,7 @@ export function form940Lines(i: Form940Inputs): Form940Lines {
     line_8_futa_before_adjustments: n(line8),
     line_9_all_wages_excluded_from_state: 0,
     line_10_some_wages_excluded_or_late: 0,
-    line_11_credit_reduction: 0,
+    line_11_credit_reduction: n(line11),
     line_12_total_futa: n(line12),
     line_13_deposits: n(deposits),
     line_14_balance_due: n(Decimal.max(0, line12.minus(deposits))),
@@ -136,6 +194,13 @@ export function form940Lines(i: Form940Inputs): Form940Lines {
     quarterly_liabilities: quarterly,
     line_17_total_liability: quarterly ? n(line12) : null,
     futa_booked: n(cents(i.booked)),
+    schedule_a: {
+      states,
+      credit_reduction: reductions.map((r) => ({
+        state: r.state, futa_taxable_wages: n(r.wages), rate: r.rate.toString(), credit_reduction: n(r.reduction),
+      })),
+    },
+    futa_wages_without_state: n(cents(withoutState)),
   };
 }
 
@@ -157,12 +222,19 @@ export async function generateForm940(
   const futa = await futaFigures(end);
 
   // ONE read: the entity's US paychecks of approved or paid runs paid in the
-  // year; from them each worker's payments and exempt part by quarter, the FUTA
-  // booked, the boxes of line 4, and line 13 (deposited FUTA rows, MNE-001-979).
-  const read = await query<{ item: string; employee: string | null; quarter: number | null; payments: string | null; exempt: string | null }>(
+  // year; from them each worker's payments and exempt part by pay date and state
+  // (the paycheck's SUTA jurisdiction, else the work state), the FUTA booked,
+  // the boxes of line 4, and line 13 (deposited FUTA rows, MNE-001-979).
+  const read = await query<{
+    item: string; employee: string | null; quarter: number | null; paid_on: string | null; state: string | null;
+    payments: string | null; exempt: string | null;
+  }>(
     `WITH pc AS (
        SELECT p.id, p.employee_id, p.gross_earnings, p.taxable_wages_futa, p.futa,
-              EXTRACT(QUARTER FROM pp.pay_date)::int AS quarter
+              EXTRACT(QUARTER FROM pp.pay_date)::int AS quarter, pp.pay_date,
+              COALESCE((SELECT substring(pt.jurisdiction FROM 4) FROM paycheck_taxes pt
+                         WHERE pt.paycheck_id = p.id AND pt.tax_type = 'suta' AND pt.jurisdiction LIKE 'US-%'
+                         ORDER BY pt.jurisdiction COLLATE "C" LIMIT 1), NULLIF(e.work_state, '')) AS state
          FROM paychecks p
          JOIN pay_runs pr ON pr.id = p.pay_run_id AND pr.status IN ('approved', 'paid')
          JOIN pay_periods pp ON pp.id = pr.pay_period_id
@@ -176,21 +248,21 @@ export async function generateForm940(
      ), employer AS (
        SELECT paycheck_id, SUM(amount) AS amount FROM exempt_deduction WHERE is_employer_contribution GROUP BY paycheck_id
      )
-     SELECT 'worker' AS item, pc.employee_id::text AS employee, pc.quarter,
+     SELECT 'worker' AS item, pc.employee_id::text AS employee, pc.quarter, pc.pay_date::text AS paid_on, pc.state,
             SUM(pc.gross_earnings + COALESCE(employer.amount, 0))::text AS payments,
             SUM(pc.gross_earnings - pc.taxable_wages_futa + COALESCE(employer.amount, 0))::text AS exempt
        FROM pc LEFT JOIN employer ON employer.paycheck_id = pc.id
-      GROUP BY pc.employee_id, pc.quarter
+      GROUP BY pc.employee_id, pc.quarter, pc.pay_date, pc.state
      UNION ALL
-     SELECT 'booked', NULL, NULL, COALESCE(SUM(futa), 0)::text, NULL FROM pc
+     SELECT 'booked', NULL, NULL, NULL, NULL, COALESCE(SUM(futa), 0)::text, NULL FROM pc
      UNION ALL
-     SELECT DISTINCT 'box_' || box, NULL, NULL::int, NULL, NULL FROM exempt_deduction
+     SELECT DISTINCT 'box_' || box, NULL, NULL::int, NULL, NULL, NULL, NULL FROM exempt_deduction
      UNION ALL
-     SELECT 'box_e', NULL, NULL, NULL, NULL
+     SELECT 'box_e', NULL, NULL, NULL, NULL, NULL, NULL
       WHERE EXISTS (SELECT 1 FROM paycheck_earnings pe JOIN pc ON pc.id = pe.paycheck_id
                      WHERE pe.is_taxable_fica = false AND pe.amount <> 0)
      UNION ALL
-     SELECT 'deposits', NULL, NULL, COALESCE(SUM(amount), 0)::text, NULL
+     SELECT 'deposits', NULL, NULL, NULL, NULL, COALESCE(SUM(amount), 0)::text, NULL
        FROM employer_tax_liabilities
       WHERE tenant_id = $1 AND entity_id = $2 AND tax_type = 'futa' AND jurisdiction = 'US-FEDERAL'
         AND deposited_at IS NOT NULL AND period_start BETWEEN $3::date AND $4::date`,
@@ -198,11 +270,15 @@ export async function generateForm940(
   );
   const items = new Set(read.rows.map((r) => r.item));
   const one = (item: string): string => read.rows.find((r) => r.item === item)?.payments ?? '0';
+  const workers = read.rows.filter((r) => r.item === 'worker');
+  // The year's official list (Schedule A): refused by key when it was not loaded.
+  const creditReduction = await creditReductionRatesOf(taxYear, workers.flatMap((r) => (r.state ? [r.state] : [])));
 
   const lines = form940Lines({
-    rows: read.rows
-      .filter((r) => r.item === 'worker')
-      .map((r) => ({ employee: r.employee ?? '', quarter: r.quarter as 1 | 2 | 3 | 4, payments: r.payments ?? '0', exempt: r.exempt ?? '0' })),
+    rows: workers.map((r) => ({
+      employee: r.employee ?? '', quarter: r.quarter as 1 | 2 | 3 | 4, paid_on: r.paid_on ?? undefined, state: r.state,
+      payments: r.payments ?? '0', exempt: r.exempt ?? '0',
+    })),
     boxes: {
       a_fringe_benefits: items.has('box_a'),
       b_group_term_life: items.has('box_b'),
@@ -214,11 +290,12 @@ export async function generateForm940(
     deposits: one('deposits'),
     wageBase: futa.wageBase,
     netRate: futa.netRate,
+    creditReduction,
   });
 
   const span = `${start} a ${end}`;
   const findings: HallazgoNomina[] = [];
-  const difference = new Decimal(lines.futa_booked).minus(lines.line_8_futa_before_adjustments);
+  const difference = new Decimal(lines.futa_booked).minus(lines.line_12_total_futa);
   if (!difference.isZero()) {
     findings.push({
       codigo: 'form_940_futa_booked_differs',
@@ -229,17 +306,28 @@ export async function generateForm940(
         params: {
           year: String(taxYear),
           booked: lines.futa_booked.toFixed(2),
-          form: lines.line_8_futa_before_adjustments.toFixed(2),
+          form: lines.line_12_total_futa.toFixed(2),
           difference: difference.toFixed(2),
         },
       },
     });
   }
+  if (lines.futa_wages_without_state > 0) {
+    findings.push({
+      codigo: 'form_940_wages_without_state',
+      severidad: 'aviso',
+      periodo: span,
+      mensaje: {
+        key: 'payroll.finding.form_940_wages_without_state',
+        params: { year: String(taxYear), amount: lines.futa_wages_without_state.toFixed(2) },
+      },
+    });
+  }
   findings.push({
-    codigo: 'form_940_lines_9_to_11_not_prepared',
+    codigo: 'form_940_lines_9_and_10_not_prepared',
     severidad: 'aviso',
     periodo: span,
-    mensaje: { key: 'payroll.finding.form_940_lines_9_to_11_not_prepared', params: { year: String(taxYear) } },
+    mensaje: { key: 'payroll.finding.form_940_lines_9_and_10_not_prepared', params: { year: String(taxYear) } },
   });
 
   const entity = await query<{ tax_id: string; name: string }>(

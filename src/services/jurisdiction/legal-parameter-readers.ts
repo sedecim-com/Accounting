@@ -89,6 +89,13 @@ export const LEGAL_PARAMETER_READERS: readonly LegalParameterReaderKey[] = Objec
     'medicare.additional_withholding_threshold',
   ]),
   ...US('src/services/payroll/usa/federal/futa-calculator.ts', ['futa.wage_base', 'futa.rate', 'futa.max_credit_rate']),
+  // Schedule A (Form 940): the year's list of credit reduction states and each listed state's rate (migration 363, MNE-001-981).
+  ...US('src/services/payroll/usa/federal/futa-credit-reduction.ts', [
+    'futa.credit_reduction.list',
+    'futa.credit_reduction.CA',
+    'futa.credit_reduction.NY',
+    'futa.credit_reduction.VI',
+  ]),
   // Pub 15-T Worksheet 1A: the line 1g amounts and the line 1k amount per allowance (migration 362).
   ...US('src/services/payroll/usa/federal/fit-calculator.ts', [
     'fit.w4_line_1g.married_jointly',

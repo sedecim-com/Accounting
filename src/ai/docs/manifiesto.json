@@ -109,9 +109,7 @@
       "src/services/accruals/prepaid-service.ts"
     ]
   },
-  "sin_revisar": [
-    "payroll.md"
-  ],
+  "sin_revisar": [],
   "_exentos": "Manuales sin fuente en src/ cuyo hash signifique algo, con su razón. Hasta T2 esta lista vivía en la prosa de MANIFIESTO.md, que ningún programa lee: un .md nuevo no declarado quedaba invisible para siempre. `--check` compara el directorio, DOC_TOPICS y estas dos listas.",
   "exentos": {
     "cli-reference.md": "se GENERA del binario (scripts/generate-cli-reference.ts) y ya tiene una prueba más fuerte que un hash: tests/docs/generador-de-referencia.spec.ts compara contra el `program` real",
@@ -190,7 +188,10 @@
     "src/services/payroll/common/gl-posting-service.ts": "1ed668061f7b7c8a5fc4de5aeea2f1e8bdb90dac",
     "src/services/payroll/common/benefit-payment.ts": "655d8e81680ea06d9e8869efdf0741d3ff6781dc",
     "src/services/assets/depreciation-math.ts": "edebf07cd43cd047190f46a6a03b31706d304dbc",
-    "src/services/policy/pending-catalog.ts": "7c30566b8a1ed03a08fc535307e99006502b624f",
-    "src/services/payroll/usa/garnishments/garnishment-engine.ts": "5b9caac7cee198f743658331c289c6ca116e003d"
+    "src/services/policy/pending-catalog.ts": "ce008a3eb30bf73c996fca3f7e1b20eb18667748",
+    "src/services/payroll/usa/garnishments/garnishment-engine.ts": "5b9caac7cee198f743658331c289c6ca116e003d",
+    "src/services/payroll/common/pay-run-service.ts": "6bd407580010ef448d277ee701fec9fdcdc35f64",
+    "src/services/payroll/common/paycheck-service.ts": "843325285dce27e5df929cca707d4b748f8c9463",
+    "src/services/payroll/mx/cfdi-nomina-generator.ts": "8f30a2b4266799b8348fbaeede8e41c9fb45c05b"
   }
 }

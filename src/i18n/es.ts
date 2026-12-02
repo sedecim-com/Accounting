@@ -7432,7 +7432,7 @@ export const ES: Record<keyof typeof EN, string> = {
   'help.filing.prepare.footer':
     'Los renglones 1 a 15 de la forma 941 salen de lo que retuvieron las corridas aprobadas y pagadas del trimestre, con las tasas de la ley vigentes el último día del trimestre. El renglón 13 suma los depósitos registrados del trimestre.\n' +
     'Pedirla otra vez actualiza la misma declaración. Una 941 ya presentada nunca se reescribe: corregirla es una forma 941-X, que aquí no se prepara. El renglón 16 y el Schedule B todavía no se preparan.\n' +
-    'Los renglones 3 a 8 de la forma 940 cuentan los pagos de las corridas aprobadas y pagadas del año calendario, lo exento de FUTA y sólo los primeros 7,000 dólares de salario de cada trabajador; los renglones 12 a 17 los siguen, y el 13 suma los depósitos de FUTA registrados del año. Los renglones 9 a 11 y el Schedule A todavía no se preparan. Una 940 ya presentada nunca se reescribe.\n' +
+    'Los renglones 3 a 8 de la forma 940 cuentan los pagos de las corridas aprobadas y pagadas del año calendario, lo exento de FUTA y sólo los primeros 7,000 dólares de salario de cada trabajador; los renglones 12 a 17 los siguen, y el 13 suma los depósitos de FUTA registrados del año. La parte 1, el renglón 11 y el Schedule A siguen el estado en que cada recibo pagó el impuesto estatal de desempleo y las tasas oficiales de reducción de crédito del año; los renglones 9 y 10 todavía no se preparan. Una 940 ya presentada nunca se reescribe.\n' +
     'No se envía nada al IRS.\n' +
     '\nEjemplos:\n' +
     '  Preparar la 941 del tercer trimestre de 2026:\n' +
@@ -7462,10 +7462,29 @@ export const ES: Record<keyof typeof EN, string> = {
   'payroll.form_940.already_filed':
     'La forma 940 de {year} ya está en estado {status} (declaración {id}) y no se reescribe. Corregir una declaración presentada es una forma 940 enmendada (casilla a marcada, cada importe como debió ser), que este sistema no prepara.',
   'payroll.finding.form_940_futa_booked_differs':
-    'Las corridas de {year} apuntaron {booked} de FUTA; el renglón 8 dice {form}, la primera base salarial de cada trabajador a la tasa después del crédito máximo. La diferencia de {difference} viene de redondear cada recibo o de una corrida que contó la base de otra manera: depositar lo que apuntaron las corridas la deja en el renglón 14 o 15.',
-  'payroll.finding.form_940_lines_9_to_11_not_prepared':
-    'Los renglones 9 y 10 (salarios excluidos del impuesto estatal de desempleo, o impuesto estatal pagado tarde), el renglón 11 con el Schedule A (la reducción de crédito de un estado) y la parte 1 (los estados) de la forma 940 de {year} todavía NO se preparan: llénalos antes de presentar. En un año con un estado en reducción de crédito, el renglón 11 sube el impuesto.',
+    'Las corridas de {year} apuntaron {booked} de FUTA; el renglón 12 dice {form}: el renglón 8, la primera base salarial de cada trabajador a la tasa después del crédito máximo, más el renglón 11, la reducción de crédito. La diferencia de {difference} viene de redondear cada recibo, de una corrida que contó la base de otra manera o de una reducción de crédito que las corridas no reconocieron (la clave del panel us_futa_credit_reduction_accrual en "at_year_end", o una tasa publicada después de la corrida): apunta la diferencia y deposita lo que dice el renglón 12.',
   // ==== end of MNE-001-981 ====
+  // ==== MNE-001-981 part 2 · Form 940 line 11, Schedule A and the credit reduction accrual (issue #1084) ====
+  'payroll.finding.form_940_lines_9_and_10_not_prepared':
+    'Los renglones 9 y 10 de la forma 940 de {year} (salarios excluidos del impuesto estatal de desempleo, o impuesto estatal de desempleo pagado tarde) NO se preparan: este sistema no registra ninguno de los dos. Revísalos antes de presentar; si aplica el renglón 9, el renglón 11 debe ser cero.',
+  'payroll.finding.form_940_wages_without_state':
+    '{amount} de los salarios sujetos a FUTA de {year} se pagaron sin estado: no se cobró impuesto estatal de desempleo y el trabajador no tiene estado de trabajo. Están en el renglón 7 y en ningún renglón del Schedule A, así que el renglón 11 los deja fuera. Registra el estado de trabajo y vuelve a calcular esas corridas.',
+  'error.VALIDATION_ERROR.payroll.policy.us_futa_credit_reduction_accrual':
+    'La política us_futa_credit_reduction_accrual vale "{value}" y este motor sólo entiende {known}. No se elige una por ti: de esa respuesta depende si una corrida en un estado con reducción de crédito apunta ya el FUTA mayor o lo deja para el cierre del año. Corrígela con `mnemosine pending define us_futa_credit_reduction_accrual <{choices}>`.',
+  'policy.us_futa_credit_reduction_accrual.question':
+    '¿Cuándo apunta una corrida la reducción del crédito del FUTA de un estado que debe préstamos federales?',
+  'policy.us_futa_credit_reduction_accrual.impact':
+    'Gobierna el FUTA que cobra un recibo de Estados Unidos en un estado con reducción de crédito; futa-credit-reduction.ts la lee una vez por cada corrida con un recibo de Estados Unidos con estado de trabajo. Con "each_run_at_last_known_rate" cada recibo cobra la tasa después del crédito máximo más la reducción de crédito del estado de trabajo en legal_parameters a la fecha de pago, la última conocida, y el pasivo del FUTA y su póliza la llevan. Con "at_year_end" cada recibo cobra sólo la tasa después del crédito máximo, y la forma 940 nombra la reducción que falta apuntar. El renglón 11 y el Schedule A de la forma 940 usan siempre la tasa oficial del año.',
+  'policy.us_futa_credit_reduction_accrual.rationale':
+    'El IRC §3302(c)(2) reduce el crédito del FUTA del patrón que paga salarios en un estado con saldo de préstamos federales, y el Schedule A (Form 940) de cada año imprime la tasa, que el Departamento del Trabajo fija en noviembre. Apuntarla con cada corrida a la última tasa conocida reconoce antes el pasivo mayor, la opción conservadora del ADR-0006; las instrucciones de la Form 940 permiten depositar ese pasivo adicional durante el año, aunque vence con el cuarto trimestre. El despacho que la apunta cuando se publica la tasa del año contesta "at_year_end".',
+  'policy.us_futa_credit_reduction_accrual.why':
+    'La tasa de reducción de crédito del año se publica en noviembre, después de casi todas las corridas del año: si cada corrida la apunta a la última tasa conocida o el cierre del año la apunta toda es decisión del despacho.',
+  'policy.us_futa_credit_reduction_accrual.what':
+    'Con "each_run_at_last_known_rate" sumo al FUTA de cada recibo la última reducción de crédito conocida del estado de trabajo. Con "at_year_end" cobro sólo la tasa después del crédito máximo, y la forma 940 nombra lo que falta apuntar.',
+  'policy.us_futa_credit_reduction_accrual.if_skipped': 'La sumo al FUTA de cada recibo a la última tasa conocida, el pasivo mayor primero.',
+  'policy.us_futa_credit_reduction_accrual.option.each_run_at_last_known_rate': 'Con cada corrida, a la última tasa conocida del estado de trabajo',
+  'policy.us_futa_credit_reduction_accrual.option.at_year_end': 'Al cierre del año, cuando se publica la tasa del año',
+  // ==== end of MNE-001-981 part 2 ====
   // ==== MNE-001-457 · annual figure record (issue #622) ====
   'help.annual.description': 'El ejercicio fiscal de la entidad: las cifras que se toman de su declaración anual presentada, y su ISR propuesto al cierre',
   'help.annual.figure.description': 'Cifras de una declaración anual presentada que los pagos provisionales necesitan',

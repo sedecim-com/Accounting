@@ -689,3 +689,30 @@ describe('us_federal_deposit_schedule — the text names its reader and cites wh
     }
   });
 });
+
+describe('us_futa_credit_reduction_accrual — the text names its reader and cites what the corpus carries (MNE-001-981)', () => {
+  const s = spec('us_futa_credit_reduction_accrual');
+
+  it('names futa-credit-reduction.ts as its reader, once for each pay run; the default is each run at the last known rate', () => {
+    expect(s.impact).toMatch(/futa-credit-reduction\.ts reads it once for each pay run with a US paycheck in a work state/);
+    const [reader] = sourcesNamed('futa-credit-reduction.ts').map((p) => fs.readFileSync(p, 'utf8'));
+    expect(reader.match(/getPolicy\(ctx, US_FUTA_CREDIT_REDUCTION_ACCRUAL_KEY\)/g)).toHaveLength(1);
+    expect(s.defaultValue).toBe('each_run_at_last_known_rate');
+    expect(s.options.map((o) => o.value)).toEqual(['each_run_at_last_known_rate', 'at_year_end']);
+    expect(s.jurisdictions).toEqual({ MX: { applies: false } });
+  });
+
+  it('cites IRC §3302(c)(2) and Schedule A where payroll.md carries them, the same in English and in Spanish', () => {
+    const manual = fs.readFileSync(path.join(ROOT, 'src/ai/docs/payroll.md'), 'utf8');
+    expect(manual).toContain('by 5 percent of the tax imposed by section 3301 with respect to the wages paid by such taxpayer');
+    expect(manual).toContain('Credit reduction state for 2026. The credit reduction rate for California is 0.015 (1.5%).');
+    expect(s.defaultRationale).toBe(t('policy.us_futa_credit_reduction_accrual.rationale', {}, 'en'));
+    expect(s.impact).toBe(t('policy.us_futa_credit_reduction_accrual.impact', {}, 'en'));
+    for (const lang of ['en', 'es'] as const) {
+      const text = t('policy.us_futa_credit_reduction_accrual.rationale', {}, lang);
+      expect(text).toMatch(/ADR-0006/);
+      expect(text).toMatch(/IRC §3302\(c\)\(2\)/);
+      expect(text).toMatch(/Schedule A \(Form 940\)/);
+    }
+  });
+});
