@@ -9675,9 +9675,9 @@ Commands:
                               («complementaria») already filed in the SAT
                               portal, linked to the return it replaces; both are
                               kept
-  prepare|preparar [options]  Prepare a US quarterly return line by line from
-                              the approved pay runs, kept as the one filing of
-                              its quarter until it is filed
+  prepare|preparar [options]  Prepare a US employer return line by line from the
+                              approved pay runs, kept as the one filing of its
+                              quarter or year until it is filed
   help [command]              display help for command
 ```
 
@@ -9829,8 +9829,8 @@ Examples:
 ```
 Usage: mnemosine filing prepare|preparar [options]
 
-Prepare a US quarterly return line by line from the approved pay runs, kept as
-the one filing of its quarter until it is filed
+Prepare a US employer return line by line from the approved pay runs, kept as
+the one filing of its quarter or year until it is filed
 
 Options:
   -e, --entity <idOrName>                  legal entity to operate on (defaults to the active one)
@@ -9841,13 +9841,15 @@ Options:
   -o, --output <path>                      write to a file instead of stdout
   --fields [names]                         comma-separated columns; with no value, lists the available ones
   -q, --quiet                              identifiers only, one per line, for piping
-  --form <form>                            which return: 941 (the employer's quarterly federal return)
-  --quarter <YYYY-QN>                      quarter it covers, as YYYY-QN (for example 2026-Q3)
+  --form <form>                            which return: 941 | 940 (941 the employer's quarterly federal return, 940 the annual FUTA return)
+  --quarter <YYYY-QN>                      quarter the Form 941 covers, as YYYY-QN (for example 2026-Q3)
+  --year <YYYY>                            calendar year the Form 940 covers, as YYYY (for example 2026)
   -y, --yes                                skip the confirmation prompt
   -h, --help                               display help for command
 
 Lines 1 to 15 of Form 941 come from what the approved and paid pay runs of the quarter withheld, with the rates of the law in force on the quarter's last day. Line 13 adds the deposits recorded for the quarter.
 Asking again refreshes the same filing. A 941 already filed is never rewritten: correcting it is a Form 941-X, which is not prepared here. Line 16 and Schedule B are not prepared yet.
+Lines 3 to 8 of Form 940 count the payments of the approved and paid pay runs of the calendar year, what of them is exempt from FUTA, and only the first $7,000 of each worker's wages; lines 12 to 17 follow, and line 13 adds the FUTA deposits recorded for the year. Lines 9 to 11 and Schedule A are not prepared yet. A 940 already filed is never rewritten.
 Nothing is sent to the IRS.
 
 Examples:
@@ -9855,6 +9857,8 @@ Examples:
     mnemosine filing prepare --form 941 --quarter 2026-Q3
   The same, with every line and finding as JSON:
     mnemosine filing prepare --form 941 --quarter 2026-Q3 --json
+  Prepare the 940 of 2026:
+    mnemosine filing prepare --form 940 --year 2026
 ```
 
 ## `mnemosine annual` (alias: anual)
