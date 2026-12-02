@@ -846,11 +846,11 @@ export const EN = {
   'error.TAX_RATES_MISSING.rates':
     'Rates are missing in "{block}" of MX for {taxYear}: {missing}. A missing rate is not a zero rate.',
 
-  // ---- MNE-001-925 (#1076): the INFONAVIT credit discount comes from the law, part 1 ----
+  // ---- MNE-001-925 (#1076): the INFONAVIT credit discount comes from the law, parts 1 and 2 ----
   'error.INFONAVIT_CREDIT_IN_TIMES_NOT_COMPUTED':
     'Employee {employee} has an INFONAVIT credit of {value} times the minimum wage, which cannot be computed yet: the Institute converts it with the UMI, and its value is not loaded from an official source. It used to be minimum wage × factor × days, about thirty times the installment. Register the credit as a fixed quota in pesos with the monthly amount the Institute states for it.',
   'error.INFONAVIT_CREDIT_NEEDS_PERIOD':
-    'An INFONAVIT credit in fixed quota needs the dates of the pay period: it is paid by bimester (Ley del INFONAVIT art. 35), and without the dates the days of its bimester are unknown.',
+    'An INFONAVIT credit needs the dates of the pay period: the fixed quota and the damage insurance are paid by bimester (Ley del INFONAVIT art. 35), and without the dates the days of its bimester are unknown.',
   // ---- end of MNE-001-925 ----
   // ---- MNE-001-929 · the month's quota sheet says what it is (issue #92) ----
   // The first line of the file `imss sua export` delivers. The file keeps the language it is written
