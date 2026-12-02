@@ -15,6 +15,12 @@ import {
   type RegimenIsn,
   type TasaIsn,
 } from '../services/payroll/mx/isn-calculator.js';
+import {
+  previewUsTaxDeposit,
+  recordUsTaxDeposit,
+  type TaxDepositPlan,
+  type TaxDepositRequest,
+} from '../services/payroll/usa/us-tax-deposit.js';
 import { confirmarConReintento, noEntendi, yesNoPrompt } from './kernel/confirmacion.js';
 import { renderHallazgos } from './e-accounting-command.js';
 import type { Palette } from './palette.js';
@@ -1169,7 +1175,7 @@ export function registerIsnCommand(program: Command, deps: PayrollIsnCommandDeps
 // ============================================================
 
 export function registerTaxDepositCommand(program: Command, deps: PayrollIsnCommandDeps): void {
-  const { run, entidad, legible } = utilidades(deps);
+  const { run, entidad, entidadParaEscribir: writableEntity, legible, ask } = utilidades(deps);
   const c = deps.palette;
 
   const familia = describeCommand(program.command('tax-deposit').alias('entero'), 'help.tax_deposit.description');
@@ -1313,6 +1319,105 @@ export function registerTaxDepositCommand(program: Command, deps: PayrollIsnComm
         return ExitCode.OK;
       })
   );
+
+  // ---- tax-deposit record (MNE-001-979 part 2) ------------------------
+  // It POSTS to the ledger, so the agent may not call it: a deposit is a fact
+  // a person brings (the EFT trace), and its entry moves the bank.
+  const recordLeaf = describeCommand(familia.command('record').alias('registrar'), 'help.tax_deposit.record.description');
+  argumentByKey(recordLeaf, '<id>', 'help.tax_deposit.record.argument.id');
+  withContext(recordLeaf);
+  withOutput(recordLeaf);
+  optionByKey(recordLeaf, '--reference <text>', 'help.tax_deposit.record.option.reference');
+  optionByKey(recordLeaf, '--date <date>', 'help.tax_deposit.record.option.date');
+  declareRisk(recordLeaf, {
+    risk: 'irreversible',
+    agent: false,
+    writes:
+      'employer_tax_liabilities (status, deposited_at, deposit_reference of one row), ' +
+      'journal_entries + journal_entry_lines (Dr the payroll payable, Cr the payroll bank), audit_log',
+    llave: { innecesaria: t('payroll.tax_deposit.record.key_unneeded') },
+  });
+  recordLeaf.addHelpText('after', () => `\n${t('help.tax_deposit.record.footer')}\n`);
+  recordLeaf.action((idArg: string, opts: CommonOpts & { reference?: string; date?: string; yes?: boolean }) =>
+    run(async () => {
+      const { dryRun } = gateMutation(recordLeaf, opts as unknown as Record<string, unknown>);
+      const liabilityId = requireLiabilityId(idArg);
+      const reference = requireDepositReference(opts.reference);
+      const date = exigirFechaIsn('--date', opts.date);
+
+      const ctx = await writableEntity(opts);
+      const reviewer = await resolveReviewer(ctx.tenantId, opts.user);
+      const req: TaxDepositRequest = {
+        tenantId: ctx.tenantId,
+        entityId: ctx.entityId,
+        liabilityId,
+        reference,
+        date,
+        userId: reviewer.userId,
+        today: hoyLocal(),
+      };
+      const err = process.stderr;
+      const table = { idField: 'account', numeric: ['debit', 'credit'] };
+      const summary = (p: TaxDepositPlan): string =>
+        t('payroll.tax_deposit.record.summary', { taxType: p.taxType, jurisdiction: p.jurisdiction, payDate: p.payDate, amount: p.amount, date, reference });
+
+      const plan = await previewUsTaxDeposit(req);
+      if (dryRun) {
+        render(depositLines(plan), { ...opts, ...table });
+        err.write(c.dim(`${summary(plan)}\n${t('payroll.tax_deposit.record.dry_run')}\n`));
+        return ExitCode.OK;
+      }
+      if (opts.yes !== true) {
+        render(depositLines(plan), { ...table, stdout: err });
+        err.write(c.dim(`${summary(plan)}\n`));
+        const yes = await ask(
+          t('payroll.tax_deposit.record.confirm', { amount: plan.amount, taxType: plan.taxType, jurisdiction: plan.jurisdiction, date })
+        );
+        if (!yes) {
+          throw abortedByUser({ key: stdin.isTTY ? 'payroll.tax_deposit.record.aborted' : 'payroll.tax_deposit.record.aborted_no_terminal' });
+        }
+      }
+      const done = await recordUsTaxDeposit(req);
+      render(depositLines(done, done.entry.number), { ...opts, ...table });
+      if (legible(opts)) {
+        err.write(c.green(`${summary(done)}\n${t('payroll.tax_deposit.record.recorded', { entry: done.entry.number })}\n`));
+      }
+      return ExitCode.OK;
+    })
+  );
+}
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+/** `deposit_reference VARCHAR(100)` of migration 008. */
+const REFERENCE_MAX = 100;
+
+/** The row id, refused before any connection when it cannot be one. */
+export function requireLiabilityId(value: string): string {
+  const id = value.trim();
+  if (!UUID_RE.test(id)) throw usageError({ key: 'payroll.tax_deposit.record.id_invalid', params: { value: value } });
+  return id.toLowerCase();
+}
+
+/** The deposit's trace: required, and no longer than the column keeps. */
+export function requireDepositReference(value: string | undefined): string {
+  const ref = (value ?? '').trim();
+  if (ref === '') throw usageError({ key: 'payroll.tax_deposit.record.reference_missing' });
+  if (ref.length > REFERENCE_MAX) {
+    throw usageError({ key: 'payroll.tax_deposit.record.reference_too_long', params: { max: REFERENCE_MAX, length: ref.length } });
+  }
+  return ref;
+}
+
+/** The entry of a deposit, one row per line; `entry` once it is posted. */
+export function depositLines(p: TaxDepositPlan, entry?: string): Row[] {
+  return p.lines.map((l) => ({
+    ...(entry === undefined ? {} : { entry }),
+    liability: p.liabilityId,
+    account: l.accountCode,
+    debit: l.debit,
+    credit: l.credit,
+    description: l.description,
+  }));
 }
 
 // ------------------------------------------------------------
