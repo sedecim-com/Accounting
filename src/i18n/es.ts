@@ -710,6 +710,14 @@ export const ES: Record<keyof typeof EN, string> = {
     'archivo JSON con el Form W-4 que entregó el trabajador; reemplaza al registrado desde su effective_from (por omisión, hoy), y el rastro de auditoría guarda el anterior',
   'payroll.employee.edit.w4_not_json': '--w4 no es JSON válido: escribe el Form W-4 como un objeto JSON. No se guardó nada.',
   // ---- end of MNE-001-976 part 2 ----
+  // ---- MNE-001-1122 (#91): POST /employees takes a US employee's SSN as `employee create` does; see en.ts ----
+  'error.VALIDATION_ERROR.employee.ssn_required':
+    'Un trabajador de Estados Unidos se da de alta con su número de Seguro Social en "ssn" (XXX-XX-XXXX), como dice su tarjeta; el servidor lo cifra y nunca lo devuelve. No se escribió nada.',
+  'error.VALIDATION_ERROR.employee.ssn_malformed':
+    'Un número de Seguro Social (SSN) son nueve dígitos escritos XXX-XX-XXXX (los guiones pueden omitirse), y el que se dio no lo es. El número no se repite aquí. No se escribió nada.',
+  'error.VALIDATION_ERROR.employee.ssn_is_itin':
+    'El número que se dio es un ITIN (empieza con 9 y sus dígitos cuarto y quinto van de 50 a 65, de 70 a 88, de 90 a 92 o de 94 a 99), no un número de Seguro Social: las instrucciones del Form W-2 mandan no aceptar un ITIN en lugar del SSN de un trabajador. El número no se repite aquí. No se escribió nada.',
+  // ---- end of MNE-001-1122 ----
   // ---- MNE-001-983 (#1084): the EFW2 file is refused until it follows SSA Pub 42-007, part 1; see en.ts ----
   'error.EFW2_LAYOUT_NOT_VERIFIED':
     'El archivo EFW2 no se produce: su formato de registros no se ha verificado contra la Publicación 42-007 de la SSA (Specifications for Filing Forms W-2 Electronically), y el archivo simplificado que este sistema escribía no la sigue, así que la SSA podría rechazarlo. No se leyó ni se escribió nada, y no se leyó ningún SSN. Mientras el formato no se verifique, presenta las W-2 ante la SSA por tus propios medios.',

@@ -874,6 +874,14 @@ export const EN = {
     'JSON file with the Form W-4 the employee furnished; it replaces the one on file from its effective_from (default: today), and the audit trail keeps the old one',
   'payroll.employee.edit.w4_not_json': '--w4 is not valid JSON: write the Form W-4 as one JSON object. Nothing was saved.',
   // ---- end of MNE-001-976 part 2 ----
+  // ---- MNE-001-1122 (#91): POST /employees takes a US employee's SSN as `employee create` does; the number is never echoed ----
+  'error.VALIDATION_ERROR.employee.ssn_required':
+    'A United States employee is registered with their Social Security number in "ssn" (XXX-XX-XXXX), as it reads on their card; the server encrypts it and never returns it. Nothing was written.',
+  'error.VALIDATION_ERROR.employee.ssn_malformed':
+    'A Social Security number is nine digits written XXX-XX-XXXX (the hyphens may be left out), and the one given is not. The number is not repeated here. Nothing was written.',
+  'error.VALIDATION_ERROR.employee.ssn_is_itin':
+    "The number given is an ITIN (it begins with 9 and its fourth and fifth digits are 50 to 65, 70 to 88, 90 to 92 or 94 to 99), not a Social Security number: the Form W-2 instructions say not to accept an ITIN in place of an employee's SSN. The number is not repeated here. Nothing was written.",
+  // ---- end of MNE-001-1122 ----
   // ---- MNE-001-983 (#1084): the EFW2 file is refused until it follows SSA Pub 42-007, part 1 ----
   'error.EFW2_LAYOUT_NOT_VERIFIED':
     'The EFW2 file is not produced: its record layout has not been verified against SSA Publication 42-007 (Specifications for Filing Forms W-2 Electronically), and the simplified file this system used to write does not follow it, so the SSA could reject it. Nothing was read or written, and no SSN was read. Until the layout is verified, file the W-2s with the SSA by your own means.',

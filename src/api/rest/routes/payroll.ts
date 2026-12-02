@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { boundedString, emailString, integerNumber, uuidString } from '../../../utils/zod-compat.js';
 import { keyedIssueParams, schemaMessage } from '../../../utils/zod-client-errors.js';
 import { parseW4 } from '../../../services/payroll/usa/federal/w4.js';
+import { INDIVIDUAL_TIN_RE } from '../../../services/ap/vendor-w9.js';
 import { query } from '../../../database/connection.js';
 import { requirePermission, requireEntityAccess } from '../middleware/auth.js';
 import { responseLanguage } from '../middleware/locale.js';
@@ -99,6 +100,8 @@ const setW4Schema = z.object({ w4_data: w4Schema, reason: z.string().optional() 
 
 const createEmployeeSchema = z.object({
   entity_id: uuidString().optional(),
+  // NOT NULL in `employees` and required by `employee create`: unpublished, a body that followed the contract was a 500 (MNE-001-1122).
+  employee_number: boundedString({ min: 1, max: 30 }),
   first_name: boundedString({ min: 1, max: 100 }),
   last_name: boundedString({ min: 1, max: 100 }),
   email: emailString().optional(),
@@ -109,7 +112,9 @@ const createEmployeeSchema = z.object({
   curp: z.string().optional(),
   nss: z.string().optional(),
   sbc: z.union([z.string(), z.number()]).optional(),
-  ssn_encrypted: z.string().optional(),
+  // A US employee's SSN in clear, as `employee create --file` takes it; the service encrypts it, and no
+  // answer, log or audit row carries it (MNE-001-1122). It used to publish `ssn_encrypted`, which nothing read.
+  ssn: z.string().regex(INDIVIDUAL_TIN_RE, schemaMessage('error.VALIDATION_ERROR.employee.ssn_malformed')).optional(),
   work_state: z.string().optional(),
   residence_state: z.string().optional(),
   work_city: z.string().optional(),
@@ -174,7 +179,7 @@ router.get('/employees/:id', requirePermission('payroll:read'), requireEntityAcc
 
 router.post(
   '/employees',
-  declararRiesgoRuta({ riesgo: 'escritura', escribe: 'employees' }),
+  declararRiesgoRuta({ riesgo: 'escritura', escribe: 'employees (the SSN is stored encrypted and never returned)' }),
   requirePermission('payroll:create'),
   requireEntityAccess,
   validateBody(createEmployeeSchema),

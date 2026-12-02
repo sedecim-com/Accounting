@@ -208,7 +208,8 @@ describe('G2 · targeted rows on real routes', () => {
     [
       'lengths count UTF-16 units',
       'POST /v1/payroll/employees',
-      { first_name: '\u{1F600}'.repeat(51), last_name: 'l', country_code: 'MX', hire_date: '2024-01-15' },
+      // employee_number is required since MNE-001-1122.
+      { employee_number: 'E-1', first_name: '\u{1F600}'.repeat(51), last_name: 'l', country_code: 'MX', hire_date: '2024-01-15' },
       `422 VALIDATION_ERROR ${INVALID}first_name: String must contain at most 100 character(s)`,
     ],
   ];

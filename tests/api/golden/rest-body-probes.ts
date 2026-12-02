@@ -88,6 +88,8 @@ export const EMAIL_EDGES = [
 /** A valid value per published `pattern`; an unknown pattern is a new case to add here. */
 const PATTERN_SAMPLES: Readonly<Record<string, string>> = {
   '^\\d{4}-\\d{2}-\\d{2}': '2024-01-15',
+  // An SSN (MNE-001-1122): the suite's synthetic one.
+  '^(\\d{3})-?(\\d{2})-?(\\d{4})$': '000-00-0977',
 };
 
 function isNode(value: unknown): value is JsonNode {
