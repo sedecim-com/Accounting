@@ -8389,6 +8389,31 @@ export const EN = {
     '    mnemosine filing correct --form iva --period 2026-08 --replaces OP-0801 --filed-on 2026-10-02 --acuse OP-0802 --capture-line LC-0802 --payable 5500.00 --paid 500.00 --paid-on 2026-10-02 --credit OP-0701:3000.00 --json',
   'filing.correct.replaces_required': 'Missing --replaces: give the acuse of the return in force this amended return replaces. The first return of a month is recorded with `mnemosine filing record`. Nothing was written.',
   'filing.correct.recorded': 'Recorded: {acuse} replaces {replaced} and is the {period} return in force. Both are kept. Nothing was sent to the SAT.',
+  // ==== MNE-001-980 · filing prepare: the Form 941 line by line (issue #1084) ====
+  'help.filing.prepare.description':
+    'Prepare a US quarterly return line by line from the approved pay runs, kept as the one filing of its quarter until it is filed',
+  'help.filing.prepare.option.form': 'which return: {forms} (the employer\'s quarterly federal return)',
+  'help.filing.prepare.option.quarter': 'quarter it covers, as YYYY-QN (for example 2026-Q3)',
+  'help.filing.prepare.footer':
+    'Lines 1 to 15 of Form 941 come from what the approved and paid pay runs of the quarter withheld, with the rates of the law in force on the quarter\'s last day. Line 13 adds the deposits recorded for the quarter.\n' +
+    'Asking again refreshes the same filing. A 941 already filed is never rewritten: correcting it is a Form 941-X, which is not prepared here. Line 16 and Schedule B are not prepared yet.\n' +
+    'Nothing is sent to the IRS.\n' +
+    '\nExamples:\n' +
+    '  Prepare the 941 of the third quarter of 2026:\n' +
+    '    mnemosine filing prepare --form 941 --quarter 2026-Q3\n' +
+    '  The same, with every line and finding as JSON:\n' +
+    '    mnemosine filing prepare --form 941 --quarter 2026-Q3 --json',
+  'filing.prepare.form_invalid': '--form "{value}" is not a return this command prepares: use {forms}. Nothing was written.',
+  'filing.prepare.quarter_invalid': '--quarter "{value}" is not a quarter: use YYYY-QN, for example 2026-Q3. Nothing was written.',
+  'filing.prepare.saved':
+    'Form 941 of {period} {action, select, created {prepared} other {refreshed}}: filing {id}, ready. It is not filed: nothing was sent to the IRS.',
+  'payroll.form_941.already_filed':
+    'The Form 941 of {period} is already {status} (filing {id}) and is not rewritten. Correcting a filed return is a Form 941-X, which this system does not prepare.',
+  'payroll.finding.form_941_employer_share_rounding':
+    'The runs booked {booked} of employer social security and Medicare tax; the form figures {form} on the quarter\'s wages (line 5e less the employee share). The {difference} comes from rounding each paycheck: depositing what the runs booked leaves it on line 14 or 15.',
+  'payroll.finding.form_941_line_16_not_prepared':
+    'Line 16 of the Form 941 of {period} (the deposit schedule and the tax liability by month) and Schedule B are NOT prepared yet: fill them in from the pay dates before filing.',
+  // ==== end of MNE-001-980 ====
   // ==== MNE-001-457 · annual figure record (issue #622) ====
   'help.annual.description': 'The year of the entity for tax: the figures read off its filed annual return, and its income tax proposed at close',
   'help.annual.figure.description': 'Figures of a filed annual return that the provisional payments need',
