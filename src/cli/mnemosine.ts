@@ -2126,7 +2126,7 @@ review.action(async (opts: { entity?: string; user?: string; yes?: boolean; idem
       const pending = await listDrafts(ctx, 'pending_review');
 
       if (pending.length === 0) {
-        console.log('No drafts pending review.');
+        console.log(t('root.review.none_pending'));
         await shutdown(0);
       }
 
@@ -2134,26 +2134,23 @@ review.action(async (opts: { entity?: string; user?: string; yes?: boolean; idem
         // La marcha seca muestra la cola completa sin abrir el prompt: lo que
         // se vería, sin poder aprobar nada.
         pending.forEach((d, i) => renderDraft(d, i, pending.length));
-        console.log(c.dim(`\n(dry-run: ${pending.length} draft(s) pending; nothing was approved or rejected)`));
+        console.log(c.dim(`\n${t('root.review.dry_run', { count: pending.length })}`));
         await shutdown(0);
       }
       if (opts.idempotencyKey) {
-        stderr.write(
-          '  --idempotency-key does not apply to the interactive queue: each approval is bound to the ' +
-            'exact reviewed content (hash) and a repeat is refused by the draft status.\n'
-        );
+        stderr.write(`  ${t('root.review.idempotency_ignored')}\n`);
       }
 
       const reviewer = await resolveReviewer(ctx.tenantId, opts.user);
 
       console.log(
         c.bold('\nmnemosine review') +
-          c.dim(` · ${ctx.entityName} · ${pending.length} pending · reviewer: ${reviewer.email}`)
+          c.dim(` · ${t('root.review.header', { entity: ctx.entityName, count: pending.length, email: reviewer.email })}`)
       );
 
       rl = readline.createInterface({ input: stdin, output: stdout });
       rl.on('SIGINT', () => {
-        stdout.write(c.dim('\nInterrupted.\n'));
+        stdout.write(c.dim(`\n${t('root.chat.interrupted')}\n`));
         rl?.close();
         void shutdown(130);
       });
@@ -2171,11 +2168,11 @@ review.action(async (opts: { entity?: string; user?: string; yes?: boolean; idem
         if (choice.kind === 'quit') break;
         if (choice.kind === 'unclear') {
           // Antes esto no imprimía NADA: el borrador se saltaba en silencio.
-          console.log(c.dim('Nothing was done to this draft; moving on to the next one.'));
+          console.log(c.dim(t('root.review.unclear_next')));
           continue;
         }
         if (choice.kind === 'next') {
-          console.log(c.dim('Skipped: the draft stays pending.'));
+          console.log(c.dim(t('root.review.skipped')));
           continue;
         }
 
@@ -2190,9 +2187,9 @@ review.action(async (opts: { entity?: string; user?: string; yes?: boolean; idem
             if (edit.abort) break; // EOF a media corrección: no se aprueba nada
             const diff = diffDraftPayloads(pending[i].payload, edit.payload);
             if (diff.length === 0) {
-              console.log(c.dim('Nothing changed: it would post exactly as the model proposed.'));
+              console.log(c.dim(t('root.review.edit.unchanged')));
             } else {
-              console.log(c.bold('\nModel → you:'));
+              console.log(c.bold(`\n${t('root.review.edit.diff')}`));
               for (const d of diff) console.log(`  ${d}`);
               // El servicio recalcula approved_content_hash sobre ESTA
               // versión: la columna tiene que decir lo que el humano aprobó.
@@ -2202,10 +2199,10 @@ review.action(async (opts: { entity?: string; user?: string; yes?: boolean; idem
             // aparte, con la gramática única de confirmación del kernel.
             const veredicto = await confirmarConReintento(
               preguntar,
-              c.cyan(yesNoPrompt('Approve and post THIS version?'))
+              c.cyan(yesNoPrompt(t('root.review.edit.approve')))
             );
             if (!veredicto.si) {
-              console.log(c.dim('Not approved: the correction is discarded and the draft stays pending.'));
+              console.log(c.dim(t('root.review.edit.not_approved')));
               continue;
             }
           }
@@ -2233,12 +2230,12 @@ review.action(async (opts: { entity?: string; user?: string; yes?: boolean; idem
             }
             approved++;
             if (correction) corrected++;
-            console.log(`✔ Journal entry ${c.bold(posted.entryNumber)} created and posted.`);
+            console.log(`✔ ${t('root.review.posted', { entry: c.bold(posted.entryNumber) })}`);
           } catch (err) {
             if (err instanceof DraftValidationError) {
-              console.log(ce.red('The draft no longer passes validation (the chart of accounts may have changed):'));
+              console.log(ce.red(t('root.review.invalid')));
               for (const e of err.errors) console.log(ce.red(`  - ${e}`));
-              console.log(c.dim('It stays pending; reject it if it no longer applies.'));
+              console.log(c.dim(t('root.review.invalid_stays')));
             } else {
               reportError(err);
             }
@@ -2246,18 +2243,18 @@ review.action(async (opts: { entity?: string; user?: string; yes?: boolean; idem
           continue;
         }
 
-        const decision = rejectionReasonFrom(await preguntar(c.cyan('Rejection reason: ')));
+        const decision = rejectionReasonFrom(await preguntar(c.cyan(`${t('root.review.reject.reason')} `)));
         // EOF at the reason prompt aborts the rejection: leave the draft
         // pending and stop the queue cleanly, never confirm silently.
         if (decision.abort) break;
         try {
           await rejectDraft(ctx, pending[i].id, reviewer, decision.reason);
           rejected++;
-          console.log('✘ Draft rejected.');
+          console.log(`✘ ${t('root.review.reject.done')}`);
         } catch (err) {
           // e.g. another session already reviewed it — keep the queue going
           reportError(err);
-          console.log(c.dim('The draft is left as-is; continuing with the next one.'));
+          console.log(c.dim(t('root.review.reject.failed')));
           continue;
         }
         // Un rechazo con motivo escrito y nadie que lo lea era el agente que
@@ -2268,12 +2265,7 @@ review.action(async (opts: { entity?: string; user?: string; yes?: boolean; idem
       }
 
       rl.close();
-      console.log(
-        c.dim(
-          `\nDone: ${approved} approved (${corrected} corrected first), ` +
-            `${rejected} rejected, ${seeded} criteria seeded.`
-        )
-      );
+      console.log(c.dim(`\n${t('root.review.done', { approved, corrected, rejected, seeded })}`));
       await shutdown(0);
     } catch (err) {
       rl?.close();
@@ -2370,7 +2362,7 @@ ingest.action(async (files: string[], opts: {
         const icon: Record<string, string> = {
           would_process: '·', duplicate: '↩', invalid: '✘', error: '✘',
         };
-        console.log(c.bold('\nmnemosine ingest --dry-run') + c.dim(` · ${ctx.entityName} · ${files.length} file(s)`));
+        console.log(c.bold('\nmnemosine ingest --dry-run') + c.dim(` · ${ctx.entityName} · ${t('root.ingest.files', { count: files.length })}`));
         for (const r of preview) {
           console.log(
             `${icon[r.verdict] ?? '·'} ${r.file}  ${c.dim(
@@ -2379,17 +2371,12 @@ ingest.action(async (files: string[], opts: {
             )}`
           );
         }
-        console.log(c.dim(
-          '\n(dry-run: nothing was written and nothing external was called. Firm rules, AI ' +
-            'classification and the journal-entry plan are decided on the real run.)'
-        ));
+        console.log(c.dim(`\n${t('root.ingest.dry_run')}`));
         const broken = preview.filter((r) => r.verdict === 'invalid' || r.verdict === 'error').length;
         await shutdown(broken + censusInvalid > 0 ? 1 : 0);
       }
       if (opts.idempotencyKey) {
-        stderr.write(
-          '  --idempotency-key does not apply to the batch: each CFDI deduplicates on its own UUID/hash.\n'
-        );
+        stderr.write(`  ${t('root.ingest.idempotency_ignored')}\n`);
       }
       const reviewer = censusReviewer ?? await resolveReviewer(ctx.tenantId, opts.user);
 
@@ -2438,7 +2425,7 @@ ingest.action(async (files: string[], opts: {
       // A failing helper is not «no provider»: resolveIngestProfile throws it.
       const { profile, warning } = resolveIngestProfile(() => resolveProfile(opts.provider, opts.model));
       if (warning) {
-        console.error(c.yellow(`Warning: ${warning}`) + c.dim('\n  Only the deterministic layer runs.'));
+        console.error(c.yellow(t('root.ingest.warning', { warning })) + c.dim(`\n  ${t('root.ingest.deterministic_only')}`));
       }
       // Batch pipeline with auto-post thresholds: the grounding corrective
       // turn is harness-initiated and must never be able to add drafts to
@@ -2461,10 +2448,10 @@ ingest.action(async (files: string[], opts: {
       console.log(
         c.bold('\nmnemosine ingest') +
           c.dim(
-            ` · ${ctx.entityName} · ${files.length} file(s) · ${session?.label ?? 'no model provider'} · ` +
+            ` · ${ctx.entityName} · ${t('root.ingest.files', { count: files.length })} · ${session?.label ?? t('root.ingest.no_provider')} · ` +
               (thresholds.autoPost
-                ? `auto-post ≥${thresholds.minConfidence} up to ${thresholds.maxAmount}`
-                : 'no auto-post (everything to draft)')
+                ? t('root.ingest.auto_post', { minConfidence: thresholds.minConfidence, maxAmount: thresholds.maxAmount })
+                : t('root.ingest.no_auto_post'))
           )
       );
 
@@ -2548,14 +2535,16 @@ ingest.action(async (files: string[], opts: {
       }
       const cnt = report.counts;
       console.log(
-        c.bold('\nSummary: ') +
-          `${cnt.auto_post} auto-posted, ${cnt.rules} by rules, ${cnt.draft} draft(s), ` +
-          `${cnt.blocked} blocked, ${cnt.duplicate} duplicate(s), ${cnt.invalid + cnt.error} with errors`
+        c.bold(`\n${t('root.ingest.summary_label')} `) +
+          t('root.ingest.summary', {
+            autoPosted: cnt.auto_post, rules: cnt.rules, drafts: cnt.draft,
+            blocked: cnt.blocked, duplicates: cnt.duplicate, errors: cnt.invalid + cnt.error,
+          })
       );
-      if (cnt.draft > 0) console.log(c.dim('Review the drafts with: mnemosine review'));
+      if (cnt.draft > 0) console.log(c.dim(t('root.ingest.review_hint')));
       const leftToCode = leftToCodeSummary(report);
       if (leftToCode) console.log(leftToCode);
-      if (cnt.blocked > report.toCode + report.toInbox) console.log(c.dim('Answer the questions with: mnemosine questions'));
+      if (cnt.blocked > report.toCode + report.toInbox) console.log(c.dim(t('root.ingest.questions_hint')));
       // El registro es best-effort y NO cambia el código de salida — los CFDI
       // clasificados son verdad aunque la anotación falle. Pero el operador se
       // entera aquí, donde mira, y no sólo cuando pasó hace veinte minutos.

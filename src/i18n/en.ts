@@ -7130,6 +7130,45 @@ export const EN = {
   'root.review.seed.done': 'Criterion seeded by {email}; review it with: mnemosine memory',
   'root.review.seed.failed': 'The rejection stands; the criterion was not seeded.',
   // ==== end of I8b · root, part 2 ====
+  // ==== I8b · run-time strings by key, family root, part 3 (MNE-001-801, issue #150) ====
+  // `review` and `ingest`. The English is byte for byte ("draft(s)", "file(s)", "duplicate(s)" and "criteria seeded"
+  // with one included). The code adds the leading line breaks, the indents, the "✔"/"✘" marks and the colours.
+  'root.review.none_pending': 'No drafts pending review.',
+  'root.review.dry_run': '(dry-run: {count} draft(s) pending; nothing was approved or rejected)',
+  'root.review.idempotency_ignored':
+    '--idempotency-key does not apply to the interactive queue: each approval is bound to the exact reviewed content (hash) and a repeat is refused by the draft status.',
+  /** After `mnemosine review · `. */
+  'root.review.header': '{entity} · {count} pending · reviewer: {email}',
+  'root.review.unclear_next': 'Nothing was done to this draft; moving on to the next one.',
+  'root.review.skipped': 'Skipped: the draft stays pending.',
+  'root.review.edit.unchanged': 'Nothing changed: it would post exactly as the model proposed.',
+  'root.review.edit.diff': 'Model → you:',
+  'root.review.edit.approve': 'Approve and post THIS version?',
+  'root.review.edit.not_approved': 'Not approved: the correction is discarded and the draft stays pending.',
+  'root.review.posted': 'Journal entry {entry} created and posted.',
+  'root.review.invalid': 'The draft no longer passes validation (the chart of accounts may have changed):',
+  'root.review.invalid_stays': 'It stays pending; reject it if it no longer applies.',
+  /** The code adds the space after the colon, where the answer is typed. */
+  'root.review.reject.reason': 'Rejection reason:',
+  'root.review.reject.done': 'Draft rejected.',
+  'root.review.reject.failed': 'The draft is left as-is; continuing with the next one.',
+  'root.review.done': 'Done: {approved} approved ({corrected} corrected first), {rejected} rejected, {seeded} criteria seeded.',
+  /** After `mnemosine ingest · {entity} · ` and `mnemosine ingest --dry-run · {entity} · `. */
+  'root.ingest.files': '{count} file(s)',
+  'root.ingest.dry_run':
+    '(dry-run: nothing was written and nothing external was called. Firm rules, AI classification and the journal-entry plan are decided on the real run.)',
+  'root.ingest.idempotency_ignored': '--idempotency-key does not apply to the batch: each CFDI deduplicates on its own UUID/hash.',
+  'root.ingest.warning': 'Warning: {warning}',
+  'root.ingest.deterministic_only': 'Only the deterministic layer runs.',
+  /** The provider slot of the header when no profile has a credential. */
+  'root.ingest.no_provider': 'no model provider',
+  'root.ingest.auto_post': 'auto-post ≥{minConfidence} up to {maxAmount}',
+  'root.ingest.no_auto_post': 'no auto-post (everything to draft)',
+  'root.ingest.summary_label': 'Summary:',
+  'root.ingest.summary': '{autoPosted} auto-posted, {rules} by rules, {drafts} draft(s), {blocked} blocked, {duplicates} duplicate(s), {errors} with errors',
+  'root.ingest.review_hint': 'Review the drafts with: mnemosine review',
+  'root.ingest.questions_hint': 'Answer the questions with: mnemosine questions',
+  // ==== end of I8b · root, part 3 ====
   // ==== I8b · run-time strings by key, family ar, part 1 (MNE-001-802, issue #150) ====
   // `src/cli/invoice-command.ts` and `src/cli/ar-command.ts`. The English is
   // what those files printed, byte for byte ("gap(s)" and "warning(s)"
