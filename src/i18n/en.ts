@@ -436,6 +436,18 @@ export const EN = {
     'The reconciliation seal reached {sealed} of {count} book item(s). The missing ones were already sealed, belong to an unposted entry, or are not of the same entity as group {group}. Nothing is sealed halfway: check the list with `bank book-item list` and build the group again.',
   'error.VALIDATION_ERROR.bank_book_item.partial_release':
     'Released {released} of {count} book item(s). The missing ones were not sealed, or their seal was set by something other than a bank match group of this entity (the account certification uses the same column) and it is not lifted from here.',
+  // ---- MNE-001-340 · the OFX/QFX reader of src/services/banking/parsers/ofx.ts (#124, J1·13) ----
+  'error.VALIDATION_ERROR.bank_ofx.empty': 'The file is empty: there is no statement to read.',
+  'error.VALIDATION_ERROR.bank_ofx.not_ofx':
+    'The file is not OFX: it has no <OFX> element. Check --format, or leave it out and the format is recognised from the content.',
+  'error.VALIDATION_ERROR.bank_ofx.malformed':
+    'The OFX file is malformed: line {line} closes <{tag}>, which is not open. Nothing was read.',
+  'error.VALIDATION_ERROR.bank_ofx.truncated':
+    'The OFX file is cut off: it ends with <{tag}> still open. Part of a statement would enter with the whole balance of the bank and only some of its movements, so nothing was read: download it again.',
+  'error.VALIDATION_ERROR.bank_ofx.credit_card':
+    'The file is a credit card statement (<CCSTMTRS>). Only bank account statements (<STMTRS>) are read from OFX for now.',
+  'error.VALIDATION_ERROR.bank_ofx.no_statement':
+    'The file is OFX but carries no bank account statement (<STMTRS>){code, select, none {.} other {: the bank answered status {code}{message, select, none {} other { ({message})}}.}}',
 
   // ---- MNE-001-824 · I9 by folder, part 2b, part 1: the identifier and field checks of a bank account and the refusals of bank transaction reclassify in src/services/banking (issue #151) ----
   // `error.<CODE>.<area>.<case>`, codes and fields unchanged: VALIDATION_ERROR
@@ -4718,6 +4730,20 @@ export const EN = {
   'bank.import.dry_run': 'Dry run: it was parsed, it was checked, and the write was rolled back.',
   'bank.import.staging_note':
     'Bank staging: none of this is in the ledger until it is matched and reconciled.',
+  // MNE-001-340 · what the OFX/QFX reader ignored, guessed or could not use (#124)
+  'bank.ofx.several_statements':
+    'The file carries {count} statements (<STMTRS>); the first was read and the rest ignored. Split them into separate files to import them all.',
+  'bank.ofx.line_skipped': 'Line {line}: the movement was skipped, its {field} cannot be read: «{value}».',
+  'bank.ofx.missing_fitid':
+    'Line {line}: the movement has no FITID, so a new download cannot recognise it by the id of the bank; it is told apart by its content only.',
+  'bank.ofx.repeated_fitid':
+    'FITID {fitid} appears {count} times in the file: it is not unique, so those movements enter without it and are told apart by their content only.',
+  'bank.ofx.correction':
+    'Line {line}: the bank marks this movement as a correction ({action} of {target}); it entered as a line of its own: review it by hand.',
+  'bank.ofx.no_ledger_balance':
+    'The file carries no readable ledger balance (<LEDGERBAL>): the closing balance is derived from the lines, or asserted with --closing-balance.',
+  'bank.ofx.balance_date':
+    'The ledger balance is as of {asOf} and the statement ends on {end}: the balance chain may not close.',
   'bank.statement.list.status_not_applicable':
     '-s/--status does not apply to a bank statement: it has no lifecycle state. Its verdict is ' +
     'computed as it is read (the `chain` column), and what judges it is `bank statement check`, ' +

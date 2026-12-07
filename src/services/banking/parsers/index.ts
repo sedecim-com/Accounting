@@ -2,6 +2,7 @@ import { ValidationError } from '../../../utils/errors.js';
 import { leerCamt053, type OpcionesCamt053 } from './camt053.js';
 import { leerCsv, type OpcionesCsv } from './csv.js';
 import { leerMt940, type OpcionesMt940 } from './mt940.js';
+import { readOfx } from './ofx.js';
 import { decodificar, enLineas } from './texto.js';
 import type { ExtractoLeido, FormatoLeible } from './tipos.js';
 
@@ -9,20 +10,21 @@ import type { ExtractoLeido, FormatoLeible } from './tipos.js';
 // LA PUERTA DE LOS LECTORES DE EXTRACTO (F05a)
 //
 // El catálogo promete nueve formatos en `bank statement import --format`. Este
-// módulo lee TRES, y la tabla de abajo lo dice en voz alta en vez de dejar que
+// módulo lee CINCO, y la tabla de abajo lo dice en voz alta en vez de dejar que
 // se descubra con un error raro seis pantallas más adentro.
 //
-// Los tres elegidos no son arbitrarios: CSV es lo que de verdad entrega un
+// Los tres primeros no son arbitrarios: CSV es lo que de verdad entrega un
 // banco mexicano, y camt.053 y MT940 son los dos únicos formatos normados que
 // traen SALDO DE APERTURA Y DE CIERRE, que es el dato sin el cual
 // `bank_statements` no se puede escribir y la conciliación se queda comparando
 // contra el cero de su DEFAULT.
 //
-// Los seis que faltan (ofx, qfx, mt942, camt054, bai2, xlsx) no están
-// empezados. `formatoDeclarado` los reconoce como nombres válidos del catálogo
-// y responde que no hay lector, para que el mensaje sea «este formato todavía
-// no» y no «formato desconocido»: son promesas pendientes, no errores del
-// usuario.
+// Los cuatro que faltan (mt942, camt054, bai2, xlsx) no están empezados.
+// `formatoDeclarado` los reconoce como nombres válidos del catálogo y responde
+// que no hay lector, para que el mensaje sea «este formato todavía no» y no
+// «formato desconocido»: son promesas pendientes, no errores del usuario.
+//
+// OFX and QFX (MNE-001-340) are what a US bank exports; see ofx.ts.
 // ============================================================
 
 export type EstadoDeFormato = 'disponible' | 'pendiente';
@@ -52,13 +54,13 @@ export const FORMATOS_DEL_CATALOGO: readonly FormatoDelCatalogo[] = Object.freez
   },
   {
     nombre: 'ofx',
-    estado: 'pendiente',
-    nota: 'SGML/XML de Quicken. Sin lector: no se ha escrito.',
+    estado: 'disponible',
+    nota: 'OFX 1.x (SGML) y 2.x (XML). Trae el saldo contable al cierre y el FITID de cada movimiento.',
   },
   {
     nombre: 'qfx',
-    estado: 'pendiente',
-    nota: 'Variante propietaria de OFX. Sin lector: no se ha escrito.',
+    estado: 'disponible',
+    nota: 'OFX con los elementos INTU.* de Intuit; se lee con el mismo lector que OFX.',
   },
   {
     nombre: 'mt942',
@@ -82,7 +84,7 @@ export const FORMATOS_DEL_CATALOGO: readonly FormatoDelCatalogo[] = Object.freez
   },
 ]);
 
-const LEIBLES = new Set<string>(['csv', 'camt053', 'mt940']);
+const LEIBLES = new Set<string>(['csv', 'camt053', 'mt940', 'ofx', 'qfx']);
 
 export interface OpcionesLectura extends OpcionesCsv, OpcionesCamt053, OpcionesMt940 {
   formato?: string;
@@ -92,7 +94,7 @@ export interface OpcionesLectura extends OpcionesCsv, OpcionesCamt053, OpcionesM
  * Lee un extracto en el formato que se le diga, o en el que reconozca.
  *
  * Cuando el formato no se declara se OLFATEA, pero el olfato sólo decide entre
- * los tres que sabemos leer y no adivina el perfil de CSV: eso lo decide
+ * los cinco que sabemos leer y no adivina el perfil de CSV: eso lo decide
  * `detectarPerfilCsv`, con el encabezado delante.
  */
 export function leerExtracto(
@@ -116,6 +118,13 @@ export function leerExtracto(
       return leerCamt053(entrada, opciones);
     case 'mt940':
       return leerMt940(entrada, opciones);
+    case 'ofx':
+    case 'qfx':
+      return readOfx(entrada, {
+        format: formato,
+        ...(opciones.codificacion === undefined ? {} : { encoding: opciones.codificacion }),
+        ...(opciones.maxAvisos === undefined ? {} : { maxWarnings: opciones.maxAvisos }),
+      });
   }
 }
 
@@ -166,6 +175,8 @@ export function olfatear(entrada: string | Buffer): FormatoLeible | null {
     typeof entrada === 'string' ? entrada.slice(0, 8192) : entrada.subarray(0, 8192)
   ).texto;
 
+  // An OFX 2.x file starts with `<?xml` too, so OFX is asked first.
+  if (/OFXHEADER\s*[:=]|<OFX>/i.test(muestra)) return /<INTU\./i.test(muestra) ? 'qfx' : 'ofx';
   if (/^\s*<\?xml|^\s*<[A-Za-z_][\w.-]*:?Document\b/.test(muestra)) return 'camt053';
   if (enLineas(muestra).some((l) => /^:(20|25|28C?|60[FM]|61):/.test(l.trim()))) return 'mt940';
   if (muestra.trim() !== '') return 'csv';
@@ -175,6 +186,7 @@ export function olfatear(entrada: string | Buffer): FormatoLeible | null {
 export { leerCsv, detectarPerfilCsv, type OpcionesCsv, type PerfilDetectado } from './csv.js';
 export { leerCamt053, type OpcionesCamt053 } from './camt053.js';
 export { leerMt940, type OpcionesMt940 } from './mt940.js';
+export { readOfx, type OfxOptions } from './ofx.js';
 export { PERFILES_CSV, perfilPorNombre } from './perfiles-csv.js';
 export { analizarImporte, combinarCargoAbono, type OpcionesImporte } from './importe.js';
 export { analizarFecha, fechaDeOperacionMt940 } from './fecha.js';
