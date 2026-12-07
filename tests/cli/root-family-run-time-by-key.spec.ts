@@ -2,35 +2,49 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
 
-// I8b · the root speaks by key, slice 4 (part 1 MNE-001-800, part 2 MNE-001-859, #150). Under es-MX the provider
-// failures, the agent's question, the repair, broken-startup and rescue lines, the tenant of the invocation, `entities`,
-// `chat`, `sessions`, `drafts`, the review helpers above `review` (part 2), the banner, `web start` and the trace's
-// dry-run note are Spanish from the catalogue, written here by hand before the code. Commands, flags, variables, ids
-// and counts pass through untranslated. The English was compared by a dump, before and after.
+// I8b · the root speaks by key, slices 4 (part 1 MNE-001-800, part 2 MNE-001-859) and 5 (MNE-001-801), #150. Under
+// es-MX the provider failures, the agent's question, the repair, broken-startup and rescue lines, the tenant of the
+// invocation, `entities`, `chat`, `sessions`, `drafts`, the review helpers above `review` (part 2), `review` and
+// `ingest` (slice 5), the banner, `web start` and the trace's dry-run note are Spanish from the catalogue, written here
+// by hand before the code. Commands, flags, variables, ids and counts pass through untranslated. The English was
+// compared by a dump, before and after.
 
 const world = vi.hoisted(() => ({ answers: [] as Array<string | null>, currentTenant: undefined as string | undefined, estado: 'activo',
-  sessionFails: 0, setup: { state: 'fresh', reasons: [] as string[] }, resumed: null as unknown, messages: [] as unknown[], compact: [] as unknown[], drafts: [] as unknown[] }));
+  sessionFails: 0, setup: { state: 'fresh', reasons: [] as string[] }, resumed: null as unknown, messages: [] as unknown[], compact: [] as unknown[], drafts: [] as unknown[],
+  verdicts: [] as string[], sigint: undefined as undefined | (() => void), thresholds: { autoPost: false, minConfidence: 0.9, maxAmount: 5000 } as Record<string, unknown>,
+  noProvider: false, report: null as unknown }));
 vi.mock('../../src/database/connection.js', async (o) => ({ ...(await o<Record<string, unknown>>()), initDatabase: vi.fn(async () => ({ tunneled: true })),
   closeDatabase: vi.fn(async () => undefined), currentTenant: () => world.currentTenant }));
 vi.mock('../../src/ai/context.js', async (o) => ({ ...(await o<Record<string, unknown>>()), listEntities: vi.fn(async () => []), estadoDelInquilino: vi.fn(async () => world.estado),
   resolveEntity: vi.fn(async () => ({ tenantId: 't1', entityId: 'e1', entityName: 'Entidad Sintetica SA', taxId: 'ESI010101AA1', currency: 'MXN' })) }));
 const session = { label: 'anthropic · m1', runTurn: vi.fn(async () => ''), reset: vi.fn(), compact: vi.fn(async () => world.compact.shift() ?? null) };
 vi.mock('../../src/ai/providers/index.js', async (o) => ({ ...(await o<Record<string, unknown>>()),
-  createLlmSessionWithFailover: vi.fn(async () => { if (world.sessionFails-- > 0) throw new Error('startup failed'); return session; }),
+  createLlmSessionWithFailover: vi.fn(async () => { if (world.sessionFails-- > 0) throw new Error('startup failed'); return session; }), createLlmSession: vi.fn(async () => session),
   resolveProfile: () => ({ name: 'anthropic', model: 'm1' }), listProfiles: () => ({ profiles: { anthropic: {}, hermes: {} }, defaultName: 'anthropic' }) }));
 vi.mock('../../src/ai/providers/trial-endpoint.js', () => ({ acceptTrialTermsFor: vi.fn(async () => undefined) }));
 vi.mock('../../src/ai/session-store.js', async (o) => ({ ...(await o<Record<string, unknown>>()), createSession: vi.fn(async () => 's-new'), getSession: vi.fn(async () => world.resumed),
   getSessionMessages: vi.fn(async () => world.messages), recordTurn: vi.fn(async () => undefined), updateSessionProvider: vi.fn(async () => undefined),
   listSessions: vi.fn(async () => [{ id: 's1', title: null, provider: 'hermes', model: 'h', message_count: 1, last_active_at: '2026-11-21' }]) }));
-vi.mock('../../src/ai/draft-service.js', async (o) => ({ ...(await o<Record<string, unknown>>()), listDrafts: vi.fn(async () => world.drafts),
-  resolveReviewer: vi.fn(async () => ({ id: 'u1', email: 'revisor@example.test' })), rejectDraft: vi.fn(async () => undefined) }));
+vi.mock('../../src/ai/draft-service.js', async (o) => {
+  const real = await o<Record<string, unknown>>();
+  const Invalid = real.DraftValidationError as new (errors: string[]) => Error;
+  /** `world.verdicts` decides each approval and rejection in turn: 'invalid' and 'fails' refuse, anything else goes through. */
+  const next = () => { const v = world.verdicts.shift(); if (v === 'invalid') throw new Invalid(['account 9999 does not exist']); if (v === 'fails') throw new Error('already reviewed'); };
+  return { ...real, listDrafts: vi.fn(async () => world.drafts), resolveReviewer: vi.fn(async () => ({ id: 'u1', email: 'revisor@example.test' })),
+    rejectDraft: vi.fn(async () => next()), approveDraft: vi.fn(async () => { next(); return { entryNumber: 'PD-7' }; }) };
+});
+vi.mock('../../src/ai/ingest-thresholds.js', async (o) => ({ ...(await o<Record<string, unknown>>()), resolverUmbralesConPanel: vi.fn(async () => world.thresholds) }));
+vi.mock('../../src/ai/ingest-service.js', async (o) => ({ ...(await o<Record<string, unknown>>()), ingestCfdiFiles: vi.fn(async () => world.report),
+  previewCfdiFiles: vi.fn(async () => [{ file: 'a.xml', verdict: 'would_process' }]),
+  resolveIngestProfile: (f: () => unknown) => (world.noProvider ? { profile: null, warning: 'no credential for anthropic' } : { profile: f() }) }));
+vi.mock('../../src/ai/ingest-runs.js', () => ({ conCorridaRegistrada: vi.fn(async (o: Record<string, unknown>) => (o.cuerpo as (id: string) => unknown)('run-1')) }));
 vi.mock('../../src/ai/memory-service.js', () => ({ teachMemory: vi.fn(async () => 'q-1') }));
 vi.mock('../../src/services/policy/today.js', async (o) => ({ ...(await o<Record<string, unknown>>()), zoneFor: vi.fn(async () => 'America/Mexico_City') }));
 vi.mock('../../src/cli/first-run.js', async (o) => ({ ...(await o<Record<string, unknown>>()), detectSetupState: vi.fn(async () => world.setup) }));
 vi.mock('../../src/cli/rls-bypass-notice.js', () => ({ noticeRlsBypassOnce: vi.fn(async () => undefined) }));
 vi.mock('node:readline/promises', async (o) => ({ ...(await o<Record<string, unknown>>()), createInterface: () => ({
   question: async (p: string) => { process.stdout.write(p); return world.answers.length ? world.answers.shift()! : null; },
-  once: () => undefined, removeListener: () => undefined, on: () => undefined, close: () => undefined }) }));
+  once: () => undefined, removeListener: () => undefined, on: (ev: string, f: () => void) => { if (ev === 'SIGINT') world.sigint = f; }, close: () => undefined }) }));
 
 import OpenAI from 'openai';
 import Anthropic from '@anthropic-ai/sdk';
@@ -194,6 +208,60 @@ describe('under es-MX, sessions, drafts and the review helpers speak Spanish', (
   });
 });
 
+describe('under es-MX, review and ingest speak Spanish (MNE-001-801)', () => {
+  const payload = { entry_date: '2026-11-03', description: 'Renta', lines: [{ account_code: '6100', debit: 100 }, { account_code: '1020', credit: 100 }] };
+  const drafts = (n: number) => Array.from({ length: n }, (_, i) => ({ id: `d${i + 1}`, status: 'pending_review', ai_confidence: 0.8, ai_reasoning: 'renta', origin: null, payload }));
+
+  it('review: the empty queue and the dry run', async () => {
+    world.drafts = [];
+    expect(await es(run('review', '--yes'))).toContain('No hay borradores pendientes de revisión.\n[exit 0]');
+    world.drafts = drafts(2);
+    expect(await es(run('review', '--dry-run'))).toContain('\n(ensayo: 2 borradores pendientes; no se aprobó ni se rechazó nada)\n[exit 0]');
+  });
+
+  it('review: the queue, from its header to its closing count', async () => {
+    world.drafts = drafts(8);
+    world.verdicts = ['ok', 'invalid', 'ok', 'fails'];
+    world.answers = ['x', 'x', '', 'e', '', 'n', 'e', 'd', 'Renta nov', '', 'n', 'a', 'a', 'r', 'otra cuenta', 'n', 'r', 'x', null];
+    const out = await es(run('review', '--yes', '--idempotency-key', 'k1'));
+    expect(out).toContain('  --idempotency-key no aplica a la cola interactiva: cada aprobación queda atada al contenido exacto que se revisó (hash), y el estado del borrador niega una repetición.\n');
+    expect(out).toContain('\nmnemosine review · Entidad Sintetica SA · 8 pendientes · revisor: revisor@example.test\n');
+    expect(out).toContain('No entendí «x»; las teclas están arriba.\nNo se hizo nada con este borrador; se pasa al siguiente.\n');
+    expect(out).toContain('Se saltó: el borrador sigue pendiente.\n');
+    expect(out).toContain('No cambió nada: se contabilizaría tal como lo propuso el modelo.\n¿Apruebo y contabilizo ESTA versión? [s/N] ');
+    expect(out).toContain('\nModelo → tú:\n  description: "Renta" → "Renta nov"\n');
+    expect(out).toContain('No se aprobó: la corrección se descarta y el borrador sigue pendiente.\n');
+    expect(out).toContain('✔ Asiento PD-7 creado y contabilizado.\n');
+    expect(out).toContain('El borrador ya no pasa la validación (puede que el catálogo de cuentas haya cambiado):\n  - account 9999 does not exist\nSigue pendiente; recházalo si ya no aplica.\n');
+    expect(out).toContain('Motivo del rechazo: ✘ Borrador rechazado.\n');
+    expect(out).toContain('El borrador se queda como está; se sigue con el siguiente.\n');
+    expect(out).toContain('\nListo: 1 aprobado (0 corregidos antes), 1 rechazado, 0 criterios sembrados.\n');
+  });
+
+  it('review: an interrupted queue', async () => {
+    world.drafts = drafts(1);
+    world.sigint = undefined;
+    const out = await es(async () => { await run('review', '--yes')(); world.sigint?.(); await new Promise((r) => setTimeout(r, 5)); });
+    expect(out).toContain('\nInterrumpido.\n');
+  });
+
+  it('ingest: the dry run, a run without a provider, and one with auto-post', async () => {
+    const dry = await es(run('ingest', '--dry-run', 'a.xml', 'b.xml'));
+    expect(dry).toContain('\nmnemosine ingest --dry-run · Entidad Sintetica SA · 2 archivos\n');
+    expect(dry).toContain('\n(ensayo: no se escribió nada ni se llamó a nada externo. Las reglas del despacho, la clasificación de la IA y el plan del asiento se deciden en la corrida real.)\n');
+    world.noProvider = true;
+    world.report = { results: [], counts: { auto_post: 1, rules: 0, draft: 1, blocked: 2, duplicate: 1, invalid: 0, error: 1 }, toCode: 0, issuedToCode: 0, toInbox: 0 };
+    const out = await es(run('ingest', '--yes', '--idempotency-key', 'k', 'a.xml'));
+    expect(out).toContain('  --idempotency-key no aplica al lote: cada CFDI se deduplica por su propio UUID/hash.\n');
+    expect(out).toContain('Aviso: no credential for anthropic\n  Sólo corre la capa determinista.\n');
+    expect(out).toContain('\nmnemosine ingest · Entidad Sintetica SA · 1 archivo · sin proveedor de modelo · sin auto-posteo (todo a borrador)\n');
+    expect(out).toContain('\nResumen: 1 auto-posteado, 0 por reglas, 1 borrador, 2 bloqueados, 1 duplicado, 1 con errores\nRevisa los borradores con: mnemosine review\nContesta las preguntas con: mnemosine questions\n');
+    world.noProvider = false;
+    world.thresholds = { autoPost: true, minConfidence: 0.9, maxAmount: 5000 };
+    expect(await es(run('ingest', '--yes', 'a.xml', 'b.xml'))).toContain(' · 2 archivos · anthropic · m1 · auto-posteo ≥0.9 hasta 5000\n');
+  });
+});
+
 describe('under es-MX, the banner, web start and the trace speak Spanish', () => {
   it('the banner: tagline, hint, labels padded to the longest plus one, plural counts', () => {
     setLanguage('es');
@@ -231,11 +299,16 @@ describe('under es-MX, the banner, web start and the trace speak Spanish', () =>
 
 describe('the lane', () => {
   const lane = (rel: string) => englishUserStrings(fs.readFileSync(path.resolve(rel), 'utf8'), rel);
-  it('counts nothing in banner, web and trace, and above `review` only the stored reason of a rejection', () => {
+  it('counts nothing in banner, web and trace, and above `onboard` only what no screen prints', () => {
     for (const f of ['banner', 'web-command', 'trace-completion-output']) expect(lane(`src/cli/${f}.ts`), f).toEqual([]);
     const code = fs.readFileSync(path.resolve('src/cli/mnemosine.ts'), 'utf8');
-    const review = code.slice(0, code.indexOf("program.command('review')")).split('\n').length;
-    // `rejectionReasonFrom` stores 'No reason' in ai_drafts.review_notes: data, not a message. Part 14 rules on it.
-    expect(lane('src/cli/mnemosine.ts').filter((s) => s.line < review).map((s) => s.text)).toEqual(['No reason']);
+    const onboard = code.slice(0, code.indexOf("program.command('onboard')")).split('\n').length;
+    // `rejectionReasonFrom` stores 'No reason' in ai_drafts.review_notes: data, not a message. The two others are the
+    // `llave: { innecesaria }` reasons of review and ingest, which no screen prints. Part 14 (MNE-001-810) rules on them.
+    expect(lane('src/cli/mnemosine.ts').filter((s) => s.line < onboard).map((s) => s.text)).toEqual([
+      'No reason',
+      'each approval is bound to the reviewed content (its hash), and the state of the draft refuses a repeat',
+      'each CFDI deduplicates by its own UUID and hash',
+    ]);
   });
 });

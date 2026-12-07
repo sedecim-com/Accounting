@@ -6270,6 +6270,42 @@ export const ES: Record<keyof typeof EN, string> = {
   'root.review.seed.done': 'Criterio sembrado por {email}; revísalo con: mnemosine memory',
   'root.review.seed.failed': 'El rechazo se mantiene; el criterio no se sembró.',
   // ==== end of I8b · root, part 2 ====
+  // ==== I8b · run-time strings by key, family root, part 3 (MNE-001-801, issue #150) ====
+  'root.review.none_pending': 'No hay borradores pendientes de revisión.',
+  'root.review.dry_run':
+    '(ensayo: {count, plural, one {# borrador pendiente} other {# borradores pendientes}}; no se aprobó ni se rechazó nada)',
+  'root.review.idempotency_ignored':
+    '--idempotency-key no aplica a la cola interactiva: cada aprobación queda atada al contenido exacto que se revisó (hash), y el estado del borrador niega una repetición.',
+  'root.review.header': '{entity} · {count, plural, one {# pendiente} other {# pendientes}} · revisor: {email}',
+  'root.review.unclear_next': 'No se hizo nada con este borrador; se pasa al siguiente.',
+  'root.review.skipped': 'Se saltó: el borrador sigue pendiente.',
+  'root.review.edit.unchanged': 'No cambió nada: se contabilizaría tal como lo propuso el modelo.',
+  'root.review.edit.diff': 'Modelo → tú:',
+  'root.review.edit.approve': '¿Apruebo y contabilizo ESTA versión?',
+  'root.review.edit.not_approved': 'No se aprobó: la corrección se descarta y el borrador sigue pendiente.',
+  'root.review.posted': 'Asiento {entry} creado y contabilizado.',
+  'root.review.invalid': 'El borrador ya no pasa la validación (puede que el catálogo de cuentas haya cambiado):',
+  'root.review.invalid_stays': 'Sigue pendiente; recházalo si ya no aplica.',
+  'root.review.reject.reason': 'Motivo del rechazo:',
+  'root.review.reject.done': 'Borrador rechazado.',
+  'root.review.reject.failed': 'El borrador se queda como está; se sigue con el siguiente.',
+  'root.review.done':
+    'Listo: {approved, plural, one {# aprobado} other {# aprobados}} ({corrected, plural, one {# corregido} other {# corregidos}} antes), {rejected, plural, one {# rechazado} other {# rechazados}}, {seeded, plural, one {# criterio sembrado} other {# criterios sembrados}}.',
+  'root.ingest.files': '{count, plural, one {# archivo} other {# archivos}}',
+  'root.ingest.dry_run':
+    '(ensayo: no se escribió nada ni se llamó a nada externo. Las reglas del despacho, la clasificación de la IA y el plan del asiento se deciden en la corrida real.)',
+  'root.ingest.idempotency_ignored': '--idempotency-key no aplica al lote: cada CFDI se deduplica por su propio UUID/hash.',
+  'root.ingest.warning': 'Aviso: {warning}',
+  'root.ingest.deterministic_only': 'Sólo corre la capa determinista.',
+  'root.ingest.no_provider': 'sin proveedor de modelo',
+  'root.ingest.auto_post': 'auto-posteo ≥{minConfidence} hasta {maxAmount}',
+  'root.ingest.no_auto_post': 'sin auto-posteo (todo a borrador)',
+  'root.ingest.summary_label': 'Resumen:',
+  'root.ingest.summary':
+    '{autoPosted, plural, one {# auto-posteado} other {# auto-posteados}}, {rules} por reglas, {drafts, plural, one {# borrador} other {# borradores}}, {blocked, plural, one {# bloqueado} other {# bloqueados}}, {duplicates, plural, one {# duplicado} other {# duplicados}}, {errors} con errores',
+  'root.ingest.review_hint': 'Revisa los borradores con: mnemosine review',
+  'root.ingest.questions_hint': 'Contesta las preguntas con: mnemosine questions',
+  // ==== end of I8b · root, part 3 ====
   // ==== I8b · run-time strings by key, family ar, part 1 (MNE-001-802, issue #150) ====
   'ar.confirm.aborted': 'Cancelado — {reason}.',
   'ar.invoice.line.legacy_tax_key': 'En una línea de factura, tax= es la TASA en porcentaje; escribe tax-rate= para que no se lea como un importe. tax= deja de funcionar en {version}.',

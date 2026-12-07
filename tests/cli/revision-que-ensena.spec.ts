@@ -363,7 +363,7 @@ describe('un rechazo ofrece sembrar el precedente, y sólo el humano lo siembra'
     expect(siembra(13)[1].criterion).toBe('motivo 14');
     expect(siembra(13)[1].rule).toContain('Factura Telmex 14');
     expect(rechazo(13)[1]).toBe('draft-14');
-    expect(salida).toContain('14 rejected, 14 criteria seeded.');
+    expect(salida).toContain('14 rechazados, 14 criterios sembrados.');
   });
 
   it('el precedente que se propone es el que se siembra: lo que se imprime y lo que viaja coinciden', async () => {
@@ -413,7 +413,7 @@ describe('el menú no interpreta un «sí» ni decide por una tecla que no enten
 
     const { salida, prompts } = await correrRevision(['fjdk', 'lolo', 'a']);
 
-    expect(salida).toContain('Nothing was done to this draft');
+    expect(salida).toContain('No se hizo nada con este borrador');
     // Dos menús para el primero + uno para el segundo.
     expect(prompsDeMenu(prompts)).toHaveLength(3);
     // Y el que se aprobó es el SEGUNDO: el primero quedó intacto.
@@ -426,7 +426,7 @@ describe('el menú no interpreta un «sí» ni decide por una tecla que no enten
 
     const { salida } = await correrRevision(['', 'r', 'motivo', 'n']);
 
-    expect(salida).toContain('Skipped: the draft stays pending.');
+    expect(salida).toContain('Se saltó: el borrador sigue pendiente.');
     expect(mockApprove).not.toHaveBeenCalled();
     expect(rechazo()[1]).toBe('draft-2');
   });
@@ -451,7 +451,7 @@ describe('el menú no interpreta un «sí» ni decide por una tecla que no enten
     expect(aprobacion()[1]).toBe('draft-1');
     expect(mockReject).toHaveBeenCalledTimes(1);
     expect(rechazo()[1]).toBe('draft-3');
-    expect(salida).toContain('1 approved (0 corrected first), 1 rejected, 0 criteria seeded.');
+    expect(salida).toContain('1 aprobado (0 corregidos antes), 1 rechazado, 0 criterios sembrados.');
   });
 });
 
@@ -487,7 +487,7 @@ describe('corregir-y-aprobar: el diff viaja y el hash se ata a lo que el humano 
     expect(d.payload.lines[0].account_code).toBe('5201');
 
     expect(salida).toContain('line 1 account_code: "5201" → "6130"');
-    expect(salida).toContain('1 approved (1 corrected first)');
+    expect(salida).toContain('1 aprobado (1 corregido antes)');
   });
 
   it('el importe también se corrige, y el diff lo nombra', async () => {
@@ -520,8 +520,8 @@ describe('corregir-y-aprobar: el diff viaja y el hash se ata a lo que el humano 
 
     expect(mockApprove).toHaveBeenCalledTimes(1);
     expect(aprobacion()[5]).toBeUndefined();
-    expect(salida).toContain('Nothing changed');
-    expect(salida).toContain('1 approved (0 corrected first)');
+    expect(salida).toContain('No cambió nada');
+    expect(salida).toContain('1 aprobado (0 corregidos antes)');
   });
 
   it('corregir NO aprueba: un «no» en la confirmación descarta la edición y deja el borrador pendiente', async () => {
@@ -531,7 +531,7 @@ describe('corregir-y-aprobar: el diff viaja y el hash se ata a lo que el humano 
 
     expect(mockApprove).not.toHaveBeenCalled();
     expect(mockReject).not.toHaveBeenCalled();
-    expect(salida).toContain('the correction is discarded and the draft stays pending');
+    expect(salida).toContain('la corrección se descarta y el borrador sigue pendiente');
   });
 
   it('un EOF a media corrección ni aprueba ni llega a PREGUNTAR si aprueba', async () => {
@@ -545,7 +545,7 @@ describe('corregir-y-aprobar: el diff viaja y el hash se ata a lo que el humano 
     const { prompts } = await correrRevision(['e', '1', null]);
 
     expect(mockApprove).not.toHaveBeenCalled();
-    expect(prompts.filter((p) => p.includes('Approve and post THIS version'))).toHaveLength(0);
+    expect(prompts.filter((p) => p.includes('Apruebo y contabilizo ESTA versión'))).toHaveLength(0);
     // Y la cola se detiene ahí: el segundo borrador ni se muestra.
     expect(prompsDeMenu(prompts)).toHaveLength(1);
   });
