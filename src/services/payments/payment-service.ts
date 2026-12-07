@@ -111,6 +111,13 @@ export interface EntradaPago {
    * DECIMAL(19,10) como string, igual que todo tipo de cambio del sistema.
    */
   exchangeRate?: string;
+  /**
+   * MNE-001-955 · vendor side: what the bank moved, in the functional currency,
+   * when a foreign-currency payment goes through a bank account kept in it and
+   * the firm answers `bank_amount` to fx_payment_through_other_currency_account.
+   * The posting decides whether it applies (`declaredBankAmount`).
+   */
+  bankAmount?: string;
   /** Moneda del pago. Si se omite, se toma la del documento y se exige que
    *  todos coincidan. */
   currencyCode?: string;
@@ -473,6 +480,23 @@ function assertAtMinorUnit(side: 'cliente' | 'proveedor', currency: string, amou
   }
 }
 
+/**
+ * MNE-001-955 · What the bank moved is money in the functional currency: more
+ * than zero, at its minor unit. Refused by key, never cut.
+ */
+function assertBankAmount(amount: string, functional: string): void {
+  let positive = false;
+  try {
+    positive = new Decimal(amount).greaterThan(0);
+  } catch {
+    // Not a number: refused below like zero.
+  }
+  if (!positive) {
+    throw new ValidationError({ key: 'error.VALIDATION_ERROR.payment.bank_amount_not_positive', params: { amount } });
+  }
+  assertAtMinorUnit('proveedor', functional, [amount]);
+}
+
 /** La moneda del documento tiene que ser la del pago. */
 function assertMoneda(numero: string, delDocumento: string, delPago: string | undefined): void {
   const pago = delPago ?? delDocumento;
@@ -651,6 +675,7 @@ export async function recordVendorPayment(
     }
 
     const fx = await foreignCurrencyContext(client, entrada, documentos, fxApps, 'pagarlo');
+    if (entrada.bankAmount !== undefined && fx) assertBankAmount(entrada.bankAmount, fx.monedaFuncional);
 
     const vendorId = entrada.counterpartyId
       ?? (await client.query<{ vendor_id: string }>(
@@ -765,6 +790,7 @@ export async function recordVendorPayment(
         payment_date: entrada.paymentDate,
         bank_account_id: entrada.bankAccountId ?? null,
         journal_entry_id: null,
+        bank_amount: entrada.bankAmount ?? null,
         // MNE-001-508: `fx` is null in the functional currency; a foreign
         // cheque keeps crediting on its payment day.
         holdsIvaUntilCashed: entrada.paymentMethod === 'check' && !fx,
