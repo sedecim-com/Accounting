@@ -29,6 +29,21 @@ describe('olfatear', () => {
   });
 });
 
+// MNE-001-340 (#124): an OFX 2.x file starts with `<?xml` too, so OFX is
+// recognised before the camt rule; Intuit's `INTU.` elements make it a QFX.
+const OFX1 = 'OFXHEADER:100\nDATA:OFXSGML\nVERSION:102\n\n<OFX>\n<SIGNONMSGSRSV1>\n';
+const OFX2 = '<?xml version="1.0"?>\n<?OFX OFXHEADER="200" VERSION="220"?>\n<OFX>\n';
+const QFX = `${OFX1}<SONRS>\n<INTU.BID>99901\n`;
+
+describe('olfatear · OFX and QFX (MNE-001-340)', () => {
+  it('recognises OFX 1.x SGML, OFX 2.x XML and QFX before the camt rule', () => {
+    expect(olfatear(OFX1)).toBe('ofx');
+    expect(olfatear(OFX2)).toBe('ofx');
+    expect(olfatear(QFX)).toBe('qfx');
+    expect(olfatear(CAMT)).toBe('camt053');
+  });
+});
+
 describe('leerExtracto', () => {
   it('despacha a cada lector por el formato pedido', () => {
     expect(leerExtracto(CSV, { formato: 'csv' }).formato).toBe('csv');
@@ -42,6 +57,10 @@ describe('leerExtracto', () => {
   });
 
   it('olfatea cuando no se declara el formato', () => {
+    const statement = `${OFX2}<BANKMSGSRSV1><STMTTRNRS><STMTRS><CURDEF>USD</CURDEF><BANKTRANLIST>` +
+      '<DTSTART>20261001</DTSTART><DTEND>20261031</DTEND></BANKTRANLIST></STMTRS></STMTTRNRS></BANKMSGSRSV1></OFX>';
+    expect(leerExtracto(statement).formato).toBe('ofx');
+    expect(leerExtracto(statement, { formato: 'QFX' }).formato).toBe('qfx');
     expect(leerExtracto(CAMT).formato).toBe('camt053');
     expect(leerExtracto(MT940).formato).toBe('mt940');
   });
@@ -51,7 +70,7 @@ describe('leerExtracto', () => {
     // quien conoce la lista del catálogo.
     let pendiente: unknown;
     try {
-      leerExtracto(CSV, { formato: 'ofx' });
+      leerExtracto(CSV, { formato: 'bai2' });
     } catch (e) {
       pendiente = e;
     }
@@ -73,7 +92,7 @@ describe('FORMATOS_DEL_CATALOGO', () => {
       'csv', 'camt053', 'mt940', 'ofx', 'qfx', 'mt942', 'camt054', 'bai2', 'xlsx',
     ]);
     const disponibles = FORMATOS_DEL_CATALOGO.filter((f) => f.estado === 'disponible');
-    expect(disponibles.map((f) => f.nombre)).toEqual(['csv', 'camt053', 'mt940']);
+    expect(disponibles.map((f) => f.nombre)).toEqual(['csv', 'camt053', 'mt940', 'ofx', 'qfx']);
     // Ningún formato se queda sin explicación de por qué está o por qué falta.
     expect(FORMATOS_DEL_CATALOGO.every((f) => f.nota.length > 20)).toBe(true);
   });

@@ -173,7 +173,7 @@ describe('a retired asset', () => {
     expect(done.months).toEqual([`Periodo 1/2026 (${january.number})`]);
     expect(await rows(van.id)).toEqual([january]);
     expect(await card(van.id)).toEqual({ status: 'inactive', accumulated: '2000.0000', book_value: '94000.0000' });
-    expect(await runMonthlyDepreciation(f.entityId, f.periodos[2], f.userId)).toEqual({ processed: 0, errors: [], skipped: [] });
+    expect(await runMonthlyDepreciation(f.entityId, f.periodos[2], f.userId)).toMatchObject({ processed: 0, errors: [], skipped: [] });
     expect(await box(f, 2)).toMatchObject({ is_complete: true });
   }, 120_000);
 });
@@ -259,7 +259,7 @@ describe('the close box, case by case', () => {
 
   it('(b) every asset retired: complete, named, and the run posts nothing', async () => {
     await retireAsset(sister.entityId, crane.id, '2026-01-20', REASON, sister.userId, mid('02'));
-    expect(await runMonthlyDepreciation(sister.entityId, sister.periodos[1], sister.userId)).toEqual({
+    expect(await runMonthlyDepreciation(sister.entityId, sister.periodos[1], sister.userId)).toMatchObject({
       processed: 0, errors: [], skipped: [],
     });
     const { box: retired, st } = await januaryOf();

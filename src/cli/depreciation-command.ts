@@ -679,6 +679,19 @@ export function registerDepreciationCommand(
           )
         );
       }
+      // MNE-001-885 · The other base's rows: written, never posted. `?.`: a
+      // result recorded under an idempotency key before this field existed.
+      const otherBook = plan.tipo_calendario === 'book' ? 'tax' : 'book';
+      if ((resultado.unposted?.written ?? 0) > 0) {
+        err.write(
+          deps.palette.dim(
+            `  ${t('assets.depreciation.unposted_written', { count: resultado.unposted.written, book: otherBook })}\n`
+          )
+        );
+      }
+      for (const e of resultado.unposted?.errors ?? []) {
+        err.write(deps.palette.yellow(`  ⚠ ${t('assets.depreciation.unposted_failed', { book: otherBook, detail: e })}\n`));
+      }
       err.write(
         deps.palette.green(
           `✔ ${t('assets.depreciation.done', {

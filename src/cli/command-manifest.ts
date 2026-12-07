@@ -1,7 +1,7 @@
 import type { Argument, Command, Option } from 'commander';
 import { ExitCode } from './kernel/exit.js';
 import { hojasDe } from './kernel/riesgos-retrofit.js';
-import { allDeclarations, type ResolvedRisk, type Risk } from './kernel/risk.js';
+import { allDeclarations, localityOf, type Remote, type ResolvedRisk, type Risk } from './kernel/risk.js';
 
 // ============================================================
 // THE COMMAND MANIFEST (MNE-001-693, #952 stage 1, PRD-003 RF-41)
@@ -10,8 +10,9 @@ import { allDeclarations, type ResolvedRisk, type Risk } from './kernel/risk.js'
 // from the two places that already decide it: the Commander tree (path,
 // aliases, arguments, options) and the risk registry (`allDeclarations`: the
 // class, whether the agent may call it, what it does with the idempotency
-// key). Nothing here is written by hand per command, and nothing is prose:
-// descriptions stay in the help, which is translated; this is the contract.
+// key, and since MNE-001-694 where it can run). Nothing here is written by
+// hand per command, and nothing is prose: descriptions stay in the help,
+// which is translated; this is the contract.
 //
 // It is pure: it takes a tree and returns data. `scripts/command-manifest.ts`
 // writes `docs/command-manifest.json` and checks it.
@@ -55,6 +56,15 @@ export type KeyBehaviour =
   | { behaviour: 'honoured'; scope: string }
   | { behaviour: 'unneeded' | 'refused' | 'not-offered' | 'undeclared' };
 
+/** `file_inputs` and `file_outputs` hold the `name` of an argument or option of the same leaf. */
+export interface ManifestLocality {
+  remote: Remote;
+  file_inputs: string[];
+  file_outputs: string[];
+  interactive: boolean;
+  long_running: boolean;
+}
+
 export interface ManifestCommand {
   path: string;
   aliases: string[];
@@ -62,6 +72,8 @@ export interface ManifestCommand {
   agent: boolean;
   draft_only: boolean;
   idempotency_key: KeyBehaviour;
+  /** Where it can run (MNE-001-694); `null` while the leaf has not declared it. */
+  locality: ManifestLocality | null;
   arguments: ManifestArgument[];
   options: ManifestOption[];
   /** `formats` is empty when the leaf has no machine-readable output. */
@@ -79,7 +91,7 @@ export interface CommandManifest {
 /** Why the manifest cannot be built. The caller words it; `subjects` says where. */
 export class CommandManifestError extends Error {
   constructor(
-    readonly code: 'undeclared-leaf' | 'declared-group' | 'unserialisable-default',
+    readonly code: 'undeclared-leaf' | 'declared-group' | 'unserialisable-default' | 'unknown-file-parameter',
     readonly subjects: string[]
   ) {
     super(`${code}: ${subjects.join(', ')}`);
@@ -165,6 +177,31 @@ function outputOf(options: readonly ManifestOption[]): ManifestCommand['output']
   return { formats, file: has('output') };
 }
 
+/**
+ * The locality as published. A file parameter must be an argument or an option
+ * of the leaf, or a gateway would have nothing to rewrite; the misses are
+ * collected as `<path> <name>` so one run names them all.
+ */
+function localityEntryOf(
+  risk: ResolvedRisk,
+  path: string,
+  parameters: ReadonlySet<string>,
+  misses: string[]
+): ManifestLocality | null {
+  const locality = localityOf(risk);
+  if (!locality) return null;
+  for (const name of [...locality.fileInputs, ...locality.fileOutputs]) {
+    if (!parameters.has(name)) misses.push(`${path} ${name}`);
+  }
+  return {
+    remote: locality.remote,
+    file_inputs: [...locality.fileInputs],
+    file_outputs: [...locality.fileOutputs],
+    interactive: locality.interactive,
+    long_running: locality.longRunning,
+  };
+}
+
 function rootOf(cmd: Command): Command {
   let top = cmd;
   while (top.parent) top = top.parent;
@@ -176,8 +213,8 @@ function rootOf(cmd: Command): Command {
  *
  * Fails instead of publishing less than the tree: a leaf without a
  * declaration, a declaration on a node that is not a leaf (the manifest would
- * drop it and the two counts would stop matching), or a default that is not
- * plain JSON.
+ * drop it and the two counts would stop matching), a default that is not
+ * plain JSON, or a declared file parameter the leaf does not have.
  */
 export function buildCommandManifest(program: Command): CommandManifest {
   const declared = new Map(
@@ -196,11 +233,14 @@ export function buildCommandManifest(program: Command): CommandManifest {
     throw new CommandManifestError('declared-group', groups.sort(byText));
   }
 
+  const unknownFiles: string[] = [];
   const commands = leaves
     .map((leaf): ManifestCommand => {
       const { cmd } = leaf;
       const risk = declared.get(cmd)!;
       const options = optionsOf(cmd, leaf.ruta);
+      const args = cmd.registeredArguments.map((a) => argumentOf(a, leaf.ruta));
+      const parameters = new Set([...args, ...options].map((p) => p.name));
       return {
         path: leaf.ruta,
         aliases: [...cmd.aliases()],
@@ -208,12 +248,14 @@ export function buildCommandManifest(program: Command): CommandManifest {
         agent: risk.agentAllowed,
         draft_only: risk.draftOnly === true,
         idempotency_key: keyBehaviourOf(risk),
-        arguments: cmd.registeredArguments.map((a) => argumentOf(a, leaf.ruta)),
+        locality: localityEntryOf(risk, leaf.ruta, parameters, unknownFiles),
+        arguments: args,
         options,
         output: outputOf(options),
       };
     })
     .sort((a, b) => byText(a.path, b.path));
+  if (unknownFiles.length > 0) throw new CommandManifestError('unknown-file-parameter', unknownFiles.sort(byText));
 
   return {
     schema: MANIFEST_SCHEMA,

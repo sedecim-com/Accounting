@@ -108,6 +108,18 @@ describe('fee and interest classification per format', () => {
       'PMNT/ICDT/ESCT',
     ]);
   });
+
+  it('OFX (MNE-001-340): SRVCHG and FEE classify as fee, INT as interest, a POS stays a debit', () => {
+    const ofx = (trnType: string, amount: string): string =>
+      `<STMTTRN><TRNTYPE>${trnType}</TRNTYPE><DTPOSTED>20261031</DTPOSTED><TRNAMT>${amount}</TRNAMT>` +
+      `<FITID>${trnType}</FITID><NAME>LINE</NAME></STMTTRN>`;
+    const statement =
+      '<OFX><BANKMSGSRSV1><STMTTRNRS><STMTRS><CURDEF>USD</CURDEF><BANKTRANLIST>' +
+      '<DTSTART>20261001</DTSTART><DTEND>20261031</DTEND>' +
+      ofx('SRVCHG', '-12.00') + ofx('FEE', '-3.00') + ofx('INT', '0.87') + ofx('POS', '-20.00') +
+      '</BANKTRANLIST></STMTRS></STMTTRNRS></BANKMSGSRSV1></OFX>';
+    expect(typesOf(statement, 'ofx')).toEqual(['fee', 'fee', 'interest', 'debit']);
+  });
 });
 
 describe('classifyBankLine', () => {

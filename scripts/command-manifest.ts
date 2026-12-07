@@ -7,7 +7,8 @@
  *
  * The manifest says, per leaf of the shipped tree, what a program other than
  * this binary needs in order to call it: path, aliases, risk class, whether
- * the agent may use it, what it does with `--idempotency-key`, its arguments
+ * the agent may use it, what it does with `--idempotency-key`, where it can run
+ * and which parameters name a file (MNE-001-694), its arguments
  * and options, and its output formats; and once, the exit codes of the binary
  * (MNE-001-693, #952 stage 1, PRD-003 RF-41). It is built by
  * `src/cli/command-manifest.ts` from the Commander tree and `allDeclarations()`,
@@ -32,6 +33,7 @@ const REFUSALS: Record<CommandManifestError['code'], string> = {
   'undeclared-leaf': 'these leaves have no declareRisk, so the manifest cannot say what they are',
   'declared-group': 'these groups carry a declaration that no leaf would publish',
   'unserialisable-default': 'these defaults are not plain JSON and would differ between machines',
+  'unknown-file-parameter': 'these leaves declare a file input or output that is not one of their arguments or options',
 };
 
 export function main(args: readonly string[]): number {

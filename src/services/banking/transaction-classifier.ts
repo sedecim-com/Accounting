@@ -37,9 +37,11 @@ export type BankLineKind = 'fee' | 'interest';
  * plus three characters; the three characters are the SWIFT code (CHG =
  * charges, COM = commission, INT = interest). camt.053 carries the ISO 20022
  * bank transaction code as `Domain/Family/SubFamily`; the sub-family is what
- * names the charge (CHRG, COMM, FEES) or the interest (INTR).
+ * names the charge (CHRG, COMM, FEES) or the interest (INTR). OFX carries its
+ * TRNTYPE whole: SRVCHG is the service charge (MNE-001-340); FEE is already a
+ * type of our own and INT already an interest code.
  */
-const FEE_CODES = new Set(['CHG', 'COM', 'CHRG', 'COMM', 'FEES']);
+const FEE_CODES = new Set(['CHG', 'COM', 'CHRG', 'COMM', 'FEES', 'SRVCHG']);
 const INTEREST_CODES = new Set(['INT', 'INTR']);
 
 /** Words, already normalized by `normalizarEncabezado` (lower case, no accents). */

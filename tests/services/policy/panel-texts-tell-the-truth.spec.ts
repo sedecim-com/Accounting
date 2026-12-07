@@ -92,13 +92,15 @@ describe('dias_aguinaldo — the text names who reads it, and they do', () => {
   });
 });
 
-describe('base_depreciacion — the text promises one schedule and the lock the run enforces', () => {
+describe('base_depreciacion — the text promises one posted schedule and the lock the run enforces', () => {
   const s = spec('base_depreciacion');
   const asset = (over: Partial<FixedAsset>): FixedAsset => ({ tax_rate: null, ...over }) as FixedAsset;
 
-  it('does not promise both schedules', () => {
-    expect(s.impact).not.toMatch(/both schedules/i);
-    expect(s.impact).toMatch(/only one schedule/i);
+  // MNE-001-885: the run writes the other basis's row unposted; only one is posted.
+  it('says one schedule is posted and the other is written without reaching the ledger', () => {
+    expect(s.impact).toMatch(/only this schedule is posted/i);
+    expect(s.impact).toMatch(/row of the other basis for the month without posting it \(it never reaches the ledger\)/);
+    expect(s.jurisdictions?.US?.impact).toMatch(/only this schedule is posted/i);
   });
 
   it('says an asset with posted rows is refused on the other basis, which is what basisLock does', () => {

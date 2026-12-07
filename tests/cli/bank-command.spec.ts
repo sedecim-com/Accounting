@@ -1275,7 +1275,7 @@ describe('bank statement import', () => {
 
   it('un formato del catálogo sin lector dice «espera», no «corrige»', async () => {
     const r = await run(
-      ['bank', 'statement', 'import', archivo, '--account', ACC, '--format', 'ofx'],
+      ['bank', 'statement', 'import', archivo, '--account', ACC, '--format', 'bai2'],
       respImport
     );
     expect((r.errs[0] as Error).message).toMatch(/está en el catálogo pero todavía no tiene lector/);

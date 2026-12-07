@@ -108,7 +108,7 @@ const runMonth = (m: number) => runMonthlyDepreciation(f.entityId, f.periodos[m]
 const row = async (assetId: string, m: number) =>
   (await query<{ expense: string }>(
     `SELECT ds.depreciation_expense::text AS expense FROM depreciation_schedules ds JOIN fixed_assets fa ON fa.id = ds.asset_id
-      WHERE ds.asset_id = $1 AND fa.entity_id = $2 AND ds.fiscal_period_id = $3`,
+      WHERE ds.asset_id = $1 AND fa.entity_id = $2 AND ds.fiscal_period_id = $3 AND ds.is_posted`,
     [assetId, f.entityId, f.periodos[m]]
   )).rows.map((r) => r.expense);
 

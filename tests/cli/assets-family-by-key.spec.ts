@@ -150,7 +150,7 @@ const POST = ['depreciation', 'post', '--entity', 'ent-1', '--period', '2026-08'
 beforeEach(() => {
   vi.mocked(planModule.planDeDepreciacion).mockResolvedValue(testPlan());
   vi.mocked(planModule.diferenciasContraPlan).mockReturnValue([]);
-  vi.mocked(engine.runMonthlyDepreciation).mockResolvedValue({ processed: 1, errors: [], skipped: [] });
+  vi.mocked(engine.runMonthlyDepreciation).mockResolvedValue({ processed: 1, errors: [], skipped: [], unposted: { written: 0, errors: [] } });
 });
 afterEach(() => resetLanguage());
 
@@ -329,7 +329,7 @@ describe('I8.5 · depreciation post speaks by key', () => {
   });
 
   it('a run that differs from its plan says so, and the done line counts the entries', async () => {
-    vi.mocked(engine.runMonthlyDepreciation).mockResolvedValue({ processed: 3, errors: [], skipped: [] });
+    vi.mocked(engine.runMonthlyDepreciation).mockResolvedValue({ processed: 3, errors: [], skipped: [], unposted: { written: 0, errors: [] } });
     const r = await cli([...POST, '--yes']);
     expect(r.err).toContain('  ⚠ The plan showed 1 entry and the run made 3. The plan and the engine did not agree');
     expect(r.err).toContain('✔ 3 entries posted in Periodo 8/2026 (book book).\n');
@@ -348,7 +348,7 @@ describe('I8.5 · depreciation post speaks by key', () => {
   // run, never in silence, and it is not an error: the leaf exits 0.
   it('an asset the run skipped by units of production is named, in both languages', async () => {
     const skipped = [{ asset_number: 'AF-2026-00009', asset_name: 'Torno', reason: 'unidades_de_produccion' as const }];
-    vi.mocked(engine.runMonthlyDepreciation).mockResolvedValue({ processed: 1, errors: [], skipped });
+    vi.mocked(engine.runMonthlyDepreciation).mockResolvedValue({ processed: 1, errors: [], skipped, unposted: { written: 0, errors: [] } });
     const r = await cli([...POST, '--yes']);
     expect(r.err).toContain(
       '  ⚠ AF-2026-00009 Torno was skipped and nothing was posted for it: it depreciates by units of production, ' +
@@ -364,6 +364,32 @@ describe('I8.5 · depreciation post speaks by key', () => {
         'y la producción de Periodo 8/2026 todavía no se puede capturar. Registra su cargo a mano (mnemosine ' +
         'entry create), o dale otro método (mnemosine asset edit --method); el cierre lo cuenta según ' +
         '`depreciacion_faltante_al_cierre`.\n'
+    );
+  });
+
+  // MNE-001-885 (#1069): the other base's rows are written and never posted,
+  // and the leaf says so; one it could not compute is named and fails nothing.
+  it('the rows of the other book are counted, and one not written is named, in both languages', async () => {
+    vi.mocked(engine.runMonthlyDepreciation).mockResolvedValue({
+      processed: 1,
+      errors: [],
+      skipped: [],
+      unposted: { written: 4, errors: ['Activo AF-2026-00003: no MACRS class'] },
+    });
+    const r = await cli([...POST, '--yes']);
+    expect(r.err).toContain(
+      '  4 rows of the tax book written without posting: the base the panel did not choose, kept beside the ' +
+        'posted one. It never reaches the ledger.\n'
+    );
+    expect(r.err).toContain(
+      '  ⚠ The tax book was not written for Activo AF-2026-00003: no MACRS class. Nothing posted depends on it.\n'
+    );
+    expect(r.code).toBe(0);
+    setLanguage('es');
+    const spanish = await cli([...POST, '--yes']);
+    expect(spanish.err).toContain(
+      '  4 renglones del libro tax escritos sin contabilizar: la base que el panel no eligió, guardada junto a la ' +
+        'contabilizada. Nunca llega al mayor.\n'
     );
   });
 
