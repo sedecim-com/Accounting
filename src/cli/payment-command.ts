@@ -99,6 +99,8 @@ interface MontoOpts extends CommonOpts {
   toAccount?: string;
   toBank?: string;
   toForeignBank?: string;
+  /** MNE-001-955 · what the bank took, through an account in another currency. */
+  bankAmount?: string;
 }
 
 interface AplicarOpts extends CommonOpts {
@@ -250,6 +252,8 @@ export function registerPaymentCommands(program: Command, deps: PaymentCommandDe
   rastroFlags(montoFlags(create));
   optionByKey(create, '--discount <amount>', 'help.payment.create.option.discount');
   optionByKey(create, '--memo <text>', 'help.payment.create.option.memo');
+  // MNE-001-955: what the bank took, for a payment through an account in another currency.
+  optionByKey(create, '--bank-amount <amount>', 'help.payment.create.option.bank_amount');
   withContext(create);
   // Mueve saldo y postea al mayor: el núcleo añade --dry-run, --yes e
   // --idempotency-key, y se niega a que la IA lo invoque.
@@ -296,6 +300,7 @@ export function registerPaymentCommands(program: Command, deps: PaymentCommandDe
         paymentDate: opts.date ?? (await hoy(ctx)),
         paymentMethod: opts.method,
         bankAccountId: bank?.id ?? null,
+        ...(opts.bankAmount === undefined ? {} : { bankAmount: opts.bankAmount }),
         memo: opts.memo ?? null,
         checkNumber: opts.checkNumber ?? null,
         cuentaDestino: opts.toAccount ?? null,

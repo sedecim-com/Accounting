@@ -5496,6 +5496,7 @@
       "options": [
         {"name":"amount","flags":"--amount <amount>","type":"string","required":true},
         {"name":"bank","flags":"--bank <account>","type":"string","required":false},
+        {"name":"bankAmount","flags":"--bank-amount <amount>","type":"string","required":false},
         {"name":"checkNumber","flags":"--check-number <number>","type":"string","required":false},
         {"name":"date","flags":"--date <date>","type":"string","required":false},
         {"name":"discount","flags":"--discount <amount>","type":"string","required":false},

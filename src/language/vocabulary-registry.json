@@ -6652,6 +6652,30 @@
     },
     {
       "class": "policy-key",
+      "where": "fx_payment_through_other_currency_account",
+      "es": "fx_payment_through_other_currency_account",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English (MNE-001-955): how a foreign-currency payment through a bank account kept in another currency is booked."
+    },
+    {
+      "class": "policy-value",
+      "where": "fx_payment_through_other_currency_account/refuse",
+      "es": "refuse",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English: the payment is refused, as before the key."
+    },
+    {
+      "class": "policy-value",
+      "where": "fx_payment_through_other_currency_account/bank_amount",
+      "es": "bank_amount",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English: the bank line is what the bank took, stated with --bank-amount; the gap is realized FX."
+    },
+    {
+      "class": "policy-key",
       "where": "received_cfdi_exchange_rate",
       "es": "received_cfdi_exchange_rate",
       "en": null,

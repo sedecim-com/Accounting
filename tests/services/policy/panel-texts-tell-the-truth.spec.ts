@@ -539,6 +539,37 @@ describe('fx_conversion_cent_difference — the text names its reader and cites 
   });
 });
 
+// MNE-001-955 (#1066), part 1. A foreign-currency payment through a bank
+// account kept in another currency. The text names its reader and says when it
+// reads; the default refuses, as before the key; the norm is the corpus's.
+describe('fx_payment_through_other_currency_account — the text names its reader, the default refuses, and it cites what the corpus carries', () => {
+  const s = spec('fx_payment_through_other_currency_account');
+
+  it('ar-ap-posting.ts reads it once, only on a mismatch, and knows its two values; the default is refuse', () => {
+    expect(s.impact).toMatch(/ar-ap-posting\.ts reads it only when the bank account is kept in a currency other than the payment's/);
+    expect(s.impact).toMatch(/A customer receipt deposited into such an account is still refused/);
+    const files = sourcesNamed('ar-ap-posting.ts');
+    expect(files).toHaveLength(1);
+    const reader = fs.readFileSync(files[0], 'utf8');
+    expect(reader).toMatch(/OTHER_CURRENCY_BANK_POLICY = 'fx_payment_through_other_currency_account'/);
+    expect(reader).toMatch(/OTHER_CURRENCY_BANK_VALUES = \['refuse', 'bank_amount'\]/);
+    expect(reader.match(/OTHER_CURRENCY_BANK_POLICY, client\)/g)).toHaveLength(1);
+    expect(reader.match(/await declaredBankAmount\(/g)).toHaveLength(1);
+    expect(s.defaultValue).toBe('refuse');
+    expect(s.options.map((o) => o.value)).toEqual(['refuse', 'bank_amount']);
+    expect(s.ifSkipped).toMatch(/I refuse/);
+  });
+
+  it('cites NIF B-15 as the accounting manual carries it, the same in English and in Spanish', () => {
+    const manual = fs.readFileSync(path.join(ROOT, 'src/ai/docs/nif-registro.md'), 'utf8');
+    expect(manual).toMatch(/- Al cobrar\/pagar: la diferencia entre el histórico y el tipo del día es\n {2}fluctuación realizada\./);
+    const norms = (text: string): string[] => [...new Set([...text.matchAll(/\b(NIF [A-E]-\d+|ADR-\d+|CFF|LISR|LIVA)\b/g)].map((m) => m[1]))].sort();
+    expect(s.defaultRationale).toBe(t('policy.fx_payment_through_other_currency_account.rationale', {}, 'en'));
+    expect(norms(s.defaultRationale)).toEqual(['ADR-0006', 'NIF B-15']);
+    expect(norms(t('policy.fx_payment_through_other_currency_account.rationale', {}, 'es'))).toEqual(['ADR-0006', 'NIF B-15']);
+  });
+});
+
 // MNE-001-878 (#111), part 4. In which period the correction of benefits paid
 // to wages while provisioned is dated. The text names its reader and its
 // door, and cites NIF B-1 only as the corpus carries it.

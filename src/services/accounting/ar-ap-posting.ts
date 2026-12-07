@@ -717,8 +717,9 @@ export async function bankAccountOf(
  * account were converted by the bank at the rate it actually bought or sold
  * them at (art. 20 CFF, 3rd para.), not the DOF, and tagging that account
  * with a foreign balance would make the closing revaluation revalue a peso
- * account. Until a panel key decides how that conversion is booked, the
- * payment is refused and the mismatch named.
+ * account. A customer receipt is refused and the mismatch named, and so is
+ * linking such an account afterwards (`payment trace record --bank`); a vendor
+ * payment asks the panel key first (`declaredBankAmount`, MNE-001-955).
  */
 export function assertBankCurrency(
   bank: { currency: string | null },
@@ -736,6 +737,64 @@ export function assertBankCurrency(
   }
 }
 
+/** fx_payment_through_other_currency_account: a foreign-currency payment through an account in another currency. */
+const OTHER_CURRENCY_BANK_POLICY = 'fx_payment_through_other_currency_account';
+const OTHER_CURRENCY_BANK_VALUES = ['refuse', 'bank_amount'];
+
+/**
+ * MNE-001-955 · What the bank moved for a vendor payment, or null when its
+ * bank line is the payment's own amount at the payment's rate: a payment in
+ * the functional currency, or one through an account kept in the payment's
+ * currency (or through none). A bank amount given there means nothing, and is
+ * refused rather than ignored.
+ *
+ * Through an account kept in another currency the bank converted the money at
+ * the rate it sold it at (CFF art. 20, third paragraph: the rate at which
+ * the foreign currency was acquired; read in the official text, last reform
+ * DOF 09-04-2026, of which the corpus carries only the first paragraph), and
+ * the panel key says what happens, read only then: "refuse" (the default)
+ * refuses naming the key; "bank_amount" takes the amount the person declared,
+ * in the functional currency the account must be kept in. Any other value
+ * fails closed.
+ */
+async function declaredBankAmount(
+  client: pg.PoolClient,
+  payment: PaymentRow,
+  bank: { currency: string | null },
+  fx: ContextoCambiario | undefined
+): Promise<string | null> {
+  const declared = payment.bank_amount ?? null;
+  if (!fx || !bank.currency || bank.currency === fx.moneda) {
+    if (declared === null) return null;
+    const reason = !fx ? 'functional' : !bank.currency ? 'no_account' : 'same_currency';
+    throw new AccountingError('FX_BANK_AMOUNT_NOT_APPLICABLE', {
+      key: 'error.FX_BANK_AMOUNT_NOT_APPLICABLE',
+      params: { payment: payment.payment_number, amount: declared, reason },
+    });
+  }
+  const params = { payment: payment.payment_number, currency: fx.moneda, bankCurrency: bank.currency };
+  const scope = { tenantId: await tenantDe(client, payment.entity_id), entityId: payment.entity_id };
+  const policy = await getPolicy(scope, OTHER_CURRENCY_BANK_POLICY, client);
+  if (policy.value === 'refuse') {
+    throw new AccountingError('FX_BANK_CURRENCY_MISMATCH', { key: 'error.FX_BANK_CURRENCY_MISMATCH.refused', params });
+  }
+  if (policy.value !== 'bank_amount') {
+    throw new AccountingError('FX_POLITICA_DESCONOCIDA', {
+      key: 'error.FX_POLITICA_DESCONOCIDA.policy',
+      params: { policy: OTHER_CURRENCY_BANK_POLICY, value: policy.value, known: OTHER_CURRENCY_BANK_VALUES.join(', ') },
+    });
+  }
+  if (bank.currency !== fx.monedaFuncional) {
+    throw new AccountingError('FX_BANK_CURRENCY_MISMATCH', {
+      key: 'error.FX_BANK_CURRENCY_MISMATCH.third_currency', params: { ...params, functional: fx.monedaFuncional },
+    });
+  }
+  if (declared === null) {
+    throw new AccountingError('FX_BANK_CURRENCY_MISMATCH', { key: 'error.FX_BANK_CURRENCY_MISMATCH.bank_amount_missing', params });
+  }
+  return new Decimal(declared).toFixed(4);
+}
+
 /**
  * The realised exchange difference of a foreign-currency payment, as the
  * line that makes its entry foot. Every other line is already at its own
@@ -749,7 +808,9 @@ async function realisedDifferenceLine(
   entityId: string,
   lines: JeLine[],
   paymentNumber: string,
-  fx: ContextoCambiario
+  fx: ContextoCambiario,
+  /** What the rate of the cash was, when it is not `fx.tasaPago`: the amount the bank moved (MNE-001-955). */
+  basis = `${fx.moneda} @ ${fx.tasaPago}`
 ): Promise<{ line: JeLine | null; difference: DiferenciaCambiaria }> {
   const net = lines.reduce(
     (s, l) => s.plus(l.debit_amount ?? '0').minus(l.credit_amount ?? '0'),
@@ -765,7 +826,7 @@ async function realisedDifferenceLine(
       account_id: requireRole(roles, role),
       debit_amount: gain ? null : amount,
       credit_amount: gain ? amount : null,
-      description: `Realized FX ${gain ? 'gain' : 'loss'} ${paymentNumber} (${fx.moneda} @ ${fx.tasaPago})`,
+      description: `Realized FX ${gain ? 'gain' : 'loss'} ${paymentNumber} (${basis})`,
     },
     difference: { tipo: gain ? 'utilidad' : 'perdida', montoFuncional: amount },
   };
@@ -782,6 +843,12 @@ interface PaymentRow {
   payment_date: Date | string;
   bank_account_id: string | null;
   journal_entry_id: string | null;
+  /**
+   * MNE-001-955 · vendor side: what the bank moved, in the functional currency,
+   * for a foreign-currency payment through an account kept in it
+   * (`declaredBankAmount`). Not stored: the entry's bank line carries it.
+   */
+  bank_amount?: string | null;
   /** MNE-001-458 · the base and IVA an advance's cash on account splits into; absent: credited whole. */
   advance_base_amount?: string | null;
   advance_iva_amount?: string | null;
@@ -2246,6 +2313,7 @@ export async function postVendorPaymentEntry(
 
   const bank = await bankAccountOf(client, payment.entity_id, payment.bank_account_id);
   const bankId = bank.glAccountId;
+  const bankAmount = await declaredBankAmount(client, payment, bank, fx);
   const iva = payment.holdsIvaUntilCashed
     ? { lines: [], documents: [], items: [] }
     : await ivaReclassLines(client, 'received', payment, fx ? ivaFxOf(fx) : undefined);
@@ -2270,7 +2338,6 @@ export async function postVendorPaymentEntry(
   const pendingRole = reclassRoles('received').from;
 
   if (fx) {
-    assertBankCurrency(bank, fx.moneda, payment.payment_number);
     const desglose = desgloseCambiarioDelPago(payment.payment_amount, fx);
     const hayAnticipo = new Decimal(desglose.anticipoFuncional).greaterThan(0);
     const rolesPedidos = [
@@ -2319,15 +2386,25 @@ export async function postVendorPaymentEntry(
         exchange_rate: fx.tasaPago,
       });
     }
-    jeLines.push({
-      account_id: bankId,
-      debit_amount: null,
-      credit_amount: desglose.bancoFuncional,
-      description: `Payment made ${payment.payment_number}`,
-      currency_code: fx.moneda,
-      foreign_credit: new Decimal(payment.payment_amount).toFixed(4),
-      exchange_rate: fx.tasaPago,
-    });
+    // Through an account in another currency (MNE-001-955) the bank line is
+    // what the bank moved, with no FX columns: the account holds no dollars.
+    jeLines.push(bankAmount === null
+      ? {
+        account_id: bankId,
+        debit_amount: null,
+        credit_amount: desglose.bancoFuncional,
+        description: `Payment made ${payment.payment_number}`,
+        currency_code: fx.moneda,
+        foreign_credit: new Decimal(payment.payment_amount).toFixed(4),
+        exchange_rate: fx.tasaPago,
+      }
+      : {
+        account_id: bankId,
+        debit_amount: null,
+        credit_amount: bankAmount,
+        description: `Payment made ${payment.payment_number}: ${new Decimal(bankAmount).toFixed(2)} ${fx.monedaFuncional} ` +
+          `the bank took for ${new Decimal(payment.payment_amount).toFixed(2)} ${fx.moneda}`,
+      });
     for (const desc of desglose.descuentos) {
       jeLines.push({
         account_id: requireRole(roles, 'devolucion_compras'),
@@ -2364,7 +2441,8 @@ export async function postVendorPaymentEntry(
       payment.entity_id,
       jeLines,
       payment.payment_number,
-      fx
+      fx,
+      bankAmount === null ? undefined : `bank ${new Decimal(bankAmount).toFixed(2)} ${fx.monedaFuncional}`
     );
     if (difLine) jeLines.push(difLine);
 
