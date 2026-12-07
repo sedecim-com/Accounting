@@ -3322,7 +3322,7 @@
         "x-exige-marcha-seca": false,
         "x-exige-compuerta-en-vivo": false,
         "x-exige-llave-de-idempotencia": false,
-        "x-escribe": "reconciliation_sessions (apertura de la sesion)",
+        "x-escribe": "reconciliation_sessions (in_progress, from the imported statement, by the service of bank reconciliation open); NEVER journal_entries",
         "x-permisos-requeridos": [
           "journal_entries:create"
         ],
@@ -3353,11 +3353,11 @@
                 "properties": {
                   "start_date": {
                     "type": "string",
-                    "pattern": "^\\d{4}-\\d{2}-\\d{2}"
+                    "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
                   },
                   "end_date": {
                     "type": "string",
-                    "pattern": "^\\d{4}-\\d{2}-\\d{2}"
+                    "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
                   },
                   "ending_balance_per_bank": {
                     "anyOf": [
@@ -3367,7 +3367,12 @@
                       {
                         "type": "number"
                       }
-                    ]
+                    ],
+                    "x-validacion-adicional": true
+                  },
+                  "statement_id": {
+                    "type": "string",
+                    "format": "uuid"
                   }
                 },
                 "required": [

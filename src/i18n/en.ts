@@ -1472,6 +1472,9 @@ export const EN = {
   /** `.refine` of `matched_amount`: not a plain positive decimal that fits DECIMAL(19,4). */
   'error.VALIDATION_ERROR.schema.matched_amount_scale':
     'matched_amount must be a positive decimal with at most 4 fractional digits',
+  /** `.refine` of `ending_balance_per_bank` when opening a reconciliation: not a plain decimal that fits DECIMAL(19,4) (MNE-001-286). */
+  'error.VALIDATION_ERROR.schema.ending_balance_per_bank_decimal':
+    'ending_balance_per_bank must be a decimal with at most 4 fractional digits',
   /** The array minimum of an invoice's `lines`. */
   'error.VALIDATION_ERROR.schema.invoice_min_lines': 'At least 1 line required',
   /** The array minimum of a journal entry's `lines`. */
