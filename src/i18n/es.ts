@@ -937,6 +937,12 @@ export const ES: Record<keyof typeof EN, string> = {
   'assets.depreciation.skipped_units_of_production':
     '{asset} se omitió y no se contabilizó nada por él: se deprecia por unidades de producción, y la producción de {period} todavía no se puede capturar. Registra su cargo a mano (mnemosine entry create), o dale otro método (mnemosine asset edit --method); el cierre lo cuenta según `depreciacion_faltante_al_cierre`.',
   // ---- end of MNE-001-881 ----
+  // ---- MNE-001-885 · the base the panel did not choose; see en.ts ----
+  'assets.depreciation.unposted_written':
+    '{count, plural, one {# renglón} other {# renglones}} del libro {book} escritos sin contabilizar: la base que el panel no eligió, guardada junto a la contabilizada. Nunca llega al mayor.',
+  'assets.depreciation.unposted_failed':
+    'No se escribió el libro {book} de {detail}. Nada de lo contabilizado depende de él.',
+  // ---- end of MNE-001-885 ----
   // ---- MNE-001-880 · asset edit; see en.ts ----
   'error.VALIDATION_ERROR.asset.edit_has_posted_months':
     '{asset} no se puede editar: tiene depreciación contabilizada en {months, plural, one {# mes} other {# meses}} ({entries}{more, plural, =0 {} other { y # más}}), calculada con los valores que quieres cambiar. Reversa primero esas pólizas (mnemosine entry reverse <numero> --reason "..."): un mes reversado vuelve a deberse, y la siguiente corrida lo contabiliza con los valores corregidos. Para sacar el activo de los libros: mnemosine asset dispose. No se cambió nada.',
@@ -1234,7 +1240,7 @@ export const ES: Record<keyof typeof EN, string> = {
   'policy.depreciation_basis.question':
     '¿Qué depreciación mueve el gasto que contabilizas: la vida útil contable o la tasa fiscal?',
   'policy.depreciation_basis.impact':
-    'Gobierna `depreciation run`. Con «vida_util_nif» el gasto mensual sigue la vida útil que fijas para cada activo (NIF C-6). Con «tasa_lisr» sigue la tasa fiscal guardada en cada activo, como máximo la de su clase (arts. 34-35 LISR), aplicada al monto original de la inversión sin restar el valor de desecho (art. 31 LISR), que es lo que registran la mayoría de las pymes mexicanas para que la contabilidad y la deducción no se separen; «vida_util_nif» reparte el costo menos el valor de desecho. Se calcula y se contabiliza UN solo calendario: la otra base no se lleva en paralelo. Un activo sin tasa fiscal guardada (dado de alta antes de que existieran las tasas) sigue corriendo con su vida útil, sobre el costo menos el valor de desecho, con cualquiera de las dos respuestas. Un activo que ya contabilizó renglones nunca cambia de base: si cambias esta respuesta, la corrida rechaza ese activo y dice por qué, en vez de depreciarlo con la otra base.',
+    'Gobierna `depreciation run`. Con «vida_util_nif» el gasto mensual sigue la vida útil que fijas para cada activo (NIF C-6). Con «tasa_lisr» sigue la tasa fiscal guardada en cada activo, como máximo la de su clase (arts. 34-35 LISR), aplicada al monto original de la inversión sin restar el valor de desecho (art. 31 LISR), que es lo que registran la mayoría de las pymes mexicanas para que la contabilidad y la deducción no se separen; «vida_util_nif» reparte el costo menos el valor de desecho. Sólo este calendario se contabiliza; cada corrida escribe además el renglón del mes de la otra base sin contabilizarlo (nunca llega al mayor), para poder compararlas. Un activo sin tasa fiscal guardada (dado de alta antes de que existieran las tasas) sigue corriendo con su vida útil, sobre el costo menos el valor de desecho, con cualquiera de las dos respuestas. Un activo que ya contabilizó renglones nunca cambia de base: si cambias esta respuesta, la corrida rechaza ese activo y dice por qué, en vez de depreciarlo con la otra base.',
   'policy.depreciation_basis.rationale':
     'Es lo que se supone que muestran los estados financieros, y es la columna que el motor ya usaba. Elegir la tasa fiscal es una simplificación legítima, pero hay que elegirla.',
   'policy.depreciation_basis.why':
@@ -1251,7 +1257,7 @@ export const ES: Record<keyof typeof EN, string> = {
   'policy.depreciation_basis.us.question':
     '¿Qué depreciación rige el gasto que se contabiliza: la vida útil contable o el método fiscal del activo (MACRS)?',
   'policy.depreciation_basis.us.impact':
-    'Gobierna `depreciation run`. Con "vida_util_nif" el gasto mensual sigue la vida útil y el método contable que fijas en cada activo. Con "tasa_lisr" sigue el método fiscal guardado en el activo: un activo MACRS corre la tabla A-1 de la Pub. 946 del IRS por ejercicio fiscal, sobre todo su costo, con su clase escrita. Los valores conservan sus nombres guardados. Sólo se calcula y contabiliza UN calendario: el otro no se lleva en paralelo. Un activo que ya contabilizó renglones nunca cambia de base: si cambias esta respuesta, la corrida rechaza ese activo con la razón.',
+    'Gobierna `depreciation run`. Con "vida_util_nif" el gasto mensual sigue la vida útil y el método contable que fijas en cada activo. Con "tasa_lisr" sigue el método fiscal guardado en el activo: un activo MACRS corre la tabla A-1 de la Pub. 946 del IRS por ejercicio fiscal, sobre todo su costo, con su clase escrita. Los valores conservan sus nombres guardados. Sólo este calendario se contabiliza; cada corrida escribe además el renglón del mes de la otra base sin contabilizarlo (nunca llega al mayor), para poder compararlas. Un activo que ya contabilizó renglones nunca cambia de base: si cambias esta respuesta, la corrida rechaza ese activo con la razón.',
   'policy.depreciation_basis.us.rationale':
     'Los estados financieros muestran la vida útil que estimas para cada activo; MACRS (Pub. 946 del IRS) es el calendario de la declaración, y los dos difieren. Contabilizar el calendario fiscal mantiene juntos libros y declaración, una simplificación legítima que hay que elegir, así que la vida contable es la omisión.',
   'policy.depreciation_basis.us.option.vida_util_nif':

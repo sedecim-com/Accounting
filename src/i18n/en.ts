@@ -1147,6 +1147,14 @@ export const EN = {
   'assets.depreciation.skipped_units_of_production':
     '{asset} was skipped and nothing was posted for it: it depreciates by units of production, and the production of {period} cannot be captured yet. Book its charge by hand (mnemosine entry create), or give it another method (mnemosine asset edit --method); the close counts it under `depreciacion_faltante_al_cierre`.',
   // ---- end of MNE-001-881 ----
+  // ---- MNE-001-885 · the base the panel did not choose: written, never posted (issue #1069) ----
+  /** `depreciation post`: rows of the other book this run wrote or rewrote with `is_posted = false`. */
+  'assets.depreciation.unposted_written':
+    '{count, plural, one {# row} other {# rows}} of the {book} book written without posting: the base the panel did not choose, kept beside the posted one. It never reaches the ledger.',
+  /** `depreciation post`: an asset whose other schedule could not be computed; `detail` names it and why. */
+  'assets.depreciation.unposted_failed':
+    'The {book} book was not written for {detail}. Nothing posted depends on it.',
+  // ---- end of MNE-001-885 ----
   // ---- MNE-001-880 · asset edit: an asset with no live depreciation row is corrected (issue #1069) ----
   /** `asset edit`: a live row exists. `entries` names up to six of its entries, `more` counts the rest. */
   'error.VALIDATION_ERROR.asset.edit_has_posted_months':
@@ -1530,7 +1538,7 @@ export const EN = {
   'policy.depreciation_basis.question':
     'Which depreciation drives the expense you post: book life or the tax rate?',
   'policy.depreciation_basis.impact':
-    'Governs `depreciation run`. With "vida_util_nif" the monthly expense follows the useful life you set per asset (NIF C-6). With "tasa_lisr" it follows the tax rate stored on each asset, at most the maximum of its class (arts. 34-35 LISR), applied to the original investment with no salvage value subtracted (art. 31 LISR), which is what most Mexican SMEs book so that the accounting and the deduction do not diverge; "vida_util_nif" spreads the cost less the salvage value. Only ONE schedule is computed and posted: the other basis is not kept in parallel. An asset without a stored tax rate (registered before the rates existed) keeps running on its useful life, on cost less the salvage value, under either answer. An asset that already posted rows never switches basis: if you change this answer, the run refuses that asset with the reason instead of depreciating it on the other basis.',
+    'Governs `depreciation run`. With "vida_util_nif" the monthly expense follows the useful life you set per asset (NIF C-6). With "tasa_lisr" it follows the tax rate stored on each asset, at most the maximum of its class (arts. 34-35 LISR), applied to the original investment with no salvage value subtracted (art. 31 LISR), which is what most Mexican SMEs book so that the accounting and the deduction do not diverge; "vida_util_nif" spreads the cost less the salvage value. Only this schedule is posted; each run also writes the row of the other basis for the month without posting it (it never reaches the ledger), so the two can be compared. An asset without a stored tax rate (registered before the rates existed) keeps running on its useful life, on cost less the salvage value, under either answer. An asset that already posted rows never switches basis: if you change this answer, the run refuses that asset with the reason instead of depreciating it on the other basis.',
   'policy.depreciation_basis.rationale':
     'It is what the financial statements are supposed to show, and it is the column the engine already used. Choosing the tax rate is a legitimate simplification, but it has to be chosen.',
   'policy.depreciation_basis.why':
@@ -1547,7 +1555,7 @@ export const EN = {
   'policy.depreciation_basis.us.question':
     'Which depreciation drives the expense you post: the book useful life or the asset\'s tax method (MACRS)?',
   'policy.depreciation_basis.us.impact':
-    'Governs `depreciation run`. With "vida_util_nif" the monthly expense follows the useful life and the book method you set per asset. With "tasa_lisr" it follows the tax method stored on the asset: a MACRS asset runs Table A-1 of IRS Pub. 946 by tax year, on its whole cost, with its class written. The values keep their persisted names. Only ONE schedule is computed and posted: the other is not kept in parallel. An asset that already posted rows never switches basis: if you change this answer, the run refuses that asset with the reason.',
+    'Governs `depreciation run`. With "vida_util_nif" the monthly expense follows the useful life and the book method you set per asset. With "tasa_lisr" it follows the tax method stored on the asset: a MACRS asset runs Table A-1 of IRS Pub. 946 by tax year, on its whole cost, with its class written. The values keep their persisted names. Only this schedule is posted; each run also writes the row of the other basis for the month without posting it (it never reaches the ledger), so the two can be compared. An asset that already posted rows never switches basis: if you change this answer, the run refuses that asset with the reason.',
   'policy.depreciation_basis.us.rationale':
     'The financial statements show the useful life you estimate for each asset; MACRS (IRS Pub. 946) is the schedule of the tax return, and the two differ. Booking the tax schedule keeps books and return together, a legitimate simplification that has to be chosen, so the book life is the default.',
   'policy.depreciation_basis.us.option.vida_util_nif':
