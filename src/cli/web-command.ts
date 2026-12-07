@@ -242,7 +242,8 @@ export function registerWebCommand(program: Command, deps: WebCommandDeps): void
   optionByKey(start, '--public-origin <url>', 'help.web.start.public_origin', { parser: parseOrigin('--public-origin') });
   withOutput(start);
   start.addHelpText('after', EXAMPLES);
-  declareRisk(start, { risk: 'lectura', agent: false });
+  // Local by nature, and it runs until stopped: it listens on this machine.
+  declareRisk(start, { risk: 'lectura', agent: false, remote: 'local-only', fileOutputs: ['output'], longRunning: true });
 
   start.action(async (opts: WebStartOptions) => {
     try {

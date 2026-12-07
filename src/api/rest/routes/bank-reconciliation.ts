@@ -9,6 +9,7 @@ import { requirePermission, requireEntityAccess } from '../middleware/auth.js';
 import { asyncHandler, validateBody, type RouteRequest as Request } from '../middleware/async-handler.js';
 import { ConflictError, NotFoundError, NotImplementedError, ValidationError } from '../../../utils/errors.js';
 import { autoMatchUnreconciled } from '../../../services/banking/matching.js';
+import { abrirSesion } from '../../../services/banking/reconciliation-service.js';
 import { entityScope } from '../../../database/scope.js';
 import type { BankTransaction, ReconciliationSession } from '../../../types/index.js';
 import { MATCHED_ENTITY_TYPES } from '../../../database/enums.js';
@@ -69,10 +70,20 @@ const matchTransactionSchema = z.object({
   ),
 });
 
+// CONTRACT (MNE-001-286): the session is opened by `abrirSesion`, the service of
+// `bank reconciliation open`. `ending_balance_per_bank` is the closing balance the
+// caller asserts, as the statement publishes it: it is compared to the statement's
+// (422 when they differ) and no longer stored as given. A plain signed decimal
+// that fits DECIMAL(19,4). The dates are the exact day the service takes, and
+// `statement_id` names the statement when the range has more than one.
 const createReconciliationSchema = z.object({
-  start_date: z.string().regex(/^\d{4}-\d{2}-\d{2}/),
-  end_date: z.string().regex(/^\d{4}-\d{2}-\d{2}/),
-  ending_balance_per_bank: z.union([z.string(), z.number()]),
+  start_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  end_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  ending_balance_per_bank: z.union([z.string(), z.number()]).refine(
+    (v) => /^-?\d{1,15}(\.\d{1,4})?$/.test(String(v)),
+    schemaMessage('error.VALIDATION_ERROR.schema.ending_balance_per_bank_decimal')
+  ),
+  statement_id: uuidString().optional(),
 });
 
 
@@ -311,27 +322,38 @@ router.post('/transactions/:id/match', declararRiesgoRuta({ riesgo: 'escritura',
 }));
 
 // POST /v1/bank-accounts/:account_id/reconciliations
-router.post('/:account_id/reconciliations', declararRiesgoRuta({ riesgo: 'escritura', escribe: 'reconciliation_sessions (apertura de la sesion)' }), requirePermission('journal_entries:create'), requireEntityAccess, validateBody(createReconciliationSchema), asyncHandler(async (req: Request, res: Response) => {
-  const { start_date, end_date, ending_balance_per_bank } = req.body;
+//
+// MNE-001-286 (#97): this route used to insert its own row, with
+// beginning_balance 0, no statement_id and no overlap guard. That session could
+// not close (its bank balance was never observed), could not be deleted and held
+// the range, so `bank reconciliation open` then refused the month. It now delegates to the
+// same service, in the same transaction: balances from the imported statement,
+// statement_id, overlap, gap and opening-drift guards, and the audit row. With
+// no statement for the range it refuses (422) instead of opening at zero.
+router.post('/:account_id/reconciliations', declararRiesgoRuta({ riesgo: 'escritura', escribe: 'reconciliation_sessions (in_progress, from the imported statement, by the service of bank reconciliation open); NEVER journal_entries' }), requirePermission('journal_entries:create'), requireEntityAccess, validateBody(createReconciliationSchema), asyncHandler(async (req: Request, res: Response) => {
+  const { start_date, end_date, ending_balance_per_bank, statement_id } = req.body as z.infer<typeof createReconciliationSchema>;
 
   const cuenta = await cuentaDelLlamador(req, req.params.account_id);
 
-  const sessionId = uuidv4();
-  await query(
-    `INSERT INTO reconciliation_sessions (
-      id, bank_account_id, entity_id, start_date, end_date,
-      beginning_balance, ending_balance_per_bank
-    ) VALUES ($1, $2, $3, $4, $5, 0, $6)`,
-    [sessionId, req.params.account_id, cuenta.entity_id, start_date, end_date, ending_balance_per_bank]
+  const opened = await abrirSesion(
+    entityScope(req.tenantId!, req.entityId!),
+    {
+      cuenta: cuenta.id,
+      desde: start_date,
+      hasta: end_date,
+      saldoFinalDeclarado: String(ending_balance_per_bank),
+      statementId: statement_id,
+    },
+    { userId: req.user!.user_id }
   );
 
   const session = await query<ReconciliationSession>(
-    'SELECT * FROM reconciliation_sessions WHERE id = $1',
-    [sessionId]
+    'SELECT * FROM reconciliation_sessions WHERE id = $1 AND entity_id = $2',
+    [opened.sesionId, req.entityId]
   );
 
   res.status(201).json({
-    data: session.rows[0],
+    data: { ...session.rows[0], warnings: opened.avisos },
     meta: { request_id: req.headers['x-request-id'], timestamp: new Date().toISOString(), version: 'v1' },
   });
 }));
@@ -361,10 +383,11 @@ router.get('/reconciliations/:id', requirePermission('journal_entries:read'), re
   );
 
   // CAUTION for whoever renders this: `variance`, `ending_balance_per_books`,
-  // `outstanding_checks` and `deposits_in_transit` come straight off the row
-  // and are still their DEFAULT 0 — nothing in mnemosine computes them. A
-  // zero here means "not calculated", not "agrees with the bank". The honest
-  // numbers on this response are matched_count and unmatched_count.
+  // `outstanding_checks` and `deposits_in_transit` come straight off the row.
+  // Until `bank reconciliation close` computes them (arithmetic_computed_at is
+  // set) they are their DEFAULT 0: a zero then means "not calculated", not
+  // "agrees with the bank". After close they are the arithmetic frozen at close;
+  // `bank reconciliation status` recomputes it live.
   res.json({
     data: {
       ...session.rows[0],
@@ -418,23 +441,24 @@ router.post('/:account_id/auto-match', declararRiesgoRuta({ riesgo: 'escritura',
 // balance had been verified against the bank. That is the difference
 // between an unfinished feature and a false attestation.
 //
-// Everything else in this file is real and stays: importing statements,
-// suggesting matches, matching, auto-matching. What does not exist is
-// the arithmetic that turns a pile of matches into a reconciliation,
-// and the posting of the adjustments it uncovers. Until that exists, a
-// session cannot reach 'balanced' from here — and the close checklist
-// will keep saying the account is not reconciled, which is true.
+// What changed since (F05c, F05d, MNE-001-286): the arithmetic exists, in the
+// CLI. `bank reconciliation close <session>` computes the book balance and the
+// variance and reaches 'balanced' only at zero (or the firm's tolerance), with
+// a CHECK in the database; `approve` signs it and `post` posts the adjustments.
+// The route that OPENS a session here now goes through that same service. This
+// one still refuses: closing is an attestation a person makes (IA ✗ and
+// irreversible in the CLI), and the REST does not offer it. The refusal names
+// the command that does.
 // Declarada aunque hoy conteste 501: la clase describe el ACTO, no el
 // estado de la implementacion. Si alguien la vuelve a cablear, la
 // declaracion ya dice que es un cierre y no una anotacion mas.
 router.post('/reconciliations/:id/complete', declararRiesgoRuta({ riesgo: 'irreversible', escribe: 'reconciliation_sessions.status — el cierre que la lista de cierre de periodo lee como evidencia de que la cuenta cuadra. Hoy 501.' }), requirePermission('journal_entries:create'), asyncHandler(async () => {
   throw new NotImplementedError(
-    'mnemosine cannot complete a bank reconciliation: it does not compute the book balance, the ' +
-      'variance, outstanding checks or deposits in transit, and it does not post the bank fees, ' +
-      'interest and returns a reconciliation uncovers. Marking the session "balanced" would have ' +
-      'told the period-close checklist that this account was verified against the bank when nothing ' +
-      'had been verified. Reconcile the account outside mnemosine, post the adjustments you find as ' +
-      'journal entries, and leave the period-close warning standing until you have.'
+    'The REST API cannot complete a bank reconciliation. Close the session with ' +
+      '`mnemosine bank reconciliation close <session>`, which computes the book balance and the ' +
+      'variance and marks it balanced only when they agree; `approve` signs it and `post` posts ' +
+      'the adjustments it found. Marking the session balanced here, without that arithmetic, ' +
+      'would tell the period-close checklist that this account was verified against the bank.'
   );
 }));
 

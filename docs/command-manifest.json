@@ -29,6 +29,7 @@
       "agent": false,
       "draft_only": false,
       "idempotency_key": {"behaviour":"not-offered"},
+      "locality": null,
       "arguments": [
         {"name":"code","type":"string","required":true}
       ],
@@ -50,6 +51,7 @@
       "agent": true,
       "draft_only": false,
       "idempotency_key": {"behaviour":"not-offered"},
+      "locality": null,
       "arguments": [
         {"name":"code","type":"string","required":true}
       ],
@@ -74,6 +76,7 @@
       "agent": false,
       "draft_only": false,
       "idempotency_key": {"behaviour":"not-offered"},
+      "locality": null,
       "arguments": [
         {"name":"code","type":"string","required":true},
         {"name":"name","type":"string","required":true}
@@ -102,6 +105,7 @@
       "agent": false,
       "draft_only": false,
       "idempotency_key": {"behaviour":"not-offered"},
+      "locality": null,
       "arguments": [
         {"name":"code","type":"string","required":true}
       ],
@@ -124,6 +128,7 @@
       "agent": true,
       "draft_only": false,
       "idempotency_key": {"behaviour":"not-offered"},
+      "locality": null,
       "arguments": [
         {"name":"search","type":"string","required":false}
       ],
@@ -153,6 +158,7 @@
       "agent": true,
       "draft_only": false,
       "idempotency_key": {"behaviour":"not-offered"},
+      "locality": null,
       "arguments": [],
       "options": [
         {"name":"check","flags":"--check <names>","type":"string","required":false,"default":"coverage"},
@@ -177,6 +183,7 @@
       "agent": false,
       "draft_only": false,
       "idempotency_key": {"behaviour":"honoured","scope":"account map import"},
+      "locality": null,
       "arguments": [
         {"name":"file","type":"string","required":true}
       ],
@@ -198,6 +205,7 @@
       "agent": true,
       "draft_only": false,
       "idempotency_key": {"behaviour":"not-offered"},
+      "locality": null,
       "arguments": [],
       "options": [
         {"name":"all","flags":"-a, --all","type":"boolean","required":false},
@@ -223,6 +231,7 @@
       "agent": false,
       "draft_only": false,
       "idempotency_key": {"behaviour":"not-offered"},
+      "locality": null,
       "arguments": [
         {"name":"code","type":"string","required":true}
       ],
@@ -245,6 +254,7 @@
       "agent": false,
       "draft_only": false,
       "idempotency_key": {"behaviour":"not-offered"},
+      "locality": null,
       "arguments": [
         {"name":"code","type":"string","required":true}
       ],
@@ -264,6 +274,7 @@
       "agent": true,
       "draft_only": false,
       "idempotency_key": {"behaviour":"not-offered"},
+      "locality": null,
       "arguments": [],
       "options": [
         {"name":"all","flags":"-a, --all","type":"boolean","required":false},
@@ -290,6 +301,7 @@
       "agent": false,
       "draft_only": false,
       "idempotency_key": {"behaviour":"not-offered"},
+      "locality": null,
       "arguments": [],
       "options": [
         {"name":"entity","flags":"-e, --entity <idOrName>","type":"string","required":false},
@@ -306,6 +318,7 @@
       "agent": false,
       "draft_only": false,
       "idempotency_key": {"behaviour":"not-offered"},
+      "locality": null,
       "arguments": [
         {"name":"role","type":"string","required":true},
         {"name":"code","type":"string","required":true}
@@ -328,6 +341,7 @@
       "agent": false,
       "draft_only": false,
       "idempotency_key": {"behaviour":"not-offered"},
+      "locality": null,
       "arguments": [],
       "options": [
         {"name":"dryRun","flags":"--dry-run","type":"boolean","required":false},
@@ -345,6 +359,7 @@
       "agent": false,
       "draft_only": false,
       "idempotency_key": {"behaviour":"not-offered"},
+      "locality": null,
       "arguments": [
         {"name":"code","type":"string","required":true},
         {"name":"pairs","type":"string[]","required":true}
@@ -366,6 +381,7 @@
       "agent": true,
       "draft_only": false,
       "idempotency_key": {"behaviour":"not-offered"},
+      "locality": null,
       "arguments": [
         {"name":"code","type":"string","required":true}
       ],
@@ -389,6 +405,7 @@
       "agent": true,
       "draft_only": false,
       "idempotency_key": {"behaviour":"not-offered"},
+      "locality": null,
       "arguments": [],
       "options": [
         {"name":"entity","flags":"-e, --entity <idOrName>","type":"string","required":false},
@@ -409,6 +426,7 @@
       "agent": false,
       "draft_only": false,
       "idempotency_key": {"behaviour":"not-offered"},
+      "locality": null,
       "arguments": [],
       "options": [
         {"name":"dryRun","flags":"--dry-run","type":"boolean","required":false},
@@ -437,6 +455,7 @@
       "agent": false,
       "draft_only": false,
       "idempotency_key": {"behaviour":"not-offered"},
+      "locality": null,
       "arguments": [],
       "options": [
         {"name":"dryRun","flags":"--dry-run","type":"boolean","required":false},
@@ -463,6 +482,7 @@
       "agent": true,
       "draft_only": false,
       "idempotency_key": {"behaviour":"not-offered"},
+      "locality": null,
       "arguments": [],
       "options": [
         {"name":"check","flags":"--check [names]","type":"boolean|string","required":false},
@@ -485,6 +505,7 @@
       "agent": true,
       "draft_only": false,
       "idempotency_key": {"behaviour":"not-offered"},
+      "locality": null,
       "arguments": [],
       "options": [
         {"name":"asOf","flags":"--as-of <date>","type":"string","required":false},
@@ -508,6 +529,7 @@
       "agent": false,
       "draft_only": false,
       "idempotency_key": {"behaviour":"not-offered"},
+      "locality": null,
       "arguments": [],
       "options": [
         {"name":"entity","flags":"-e, --entity <idOrName>","type":"string","required":false},
@@ -531,6 +553,7 @@
       "agent": true,
       "draft_only": false,
       "idempotency_key": {"behaviour":"not-offered"},
+      "locality": null,
       "arguments": [],
       "options": [
         {"name":"all","flags":"--all","type":"boolean","required":false},
@@ -548,6 +571,7 @@
       "agent": false,
       "draft_only": false,
       "idempotency_key": {"behaviour":"not-offered"},
+      "locality": null,
       "arguments": [
         {"name":"id","type":"string","required":true}
       ],
@@ -566,6 +590,7 @@
       "agent": true,
       "draft_only": false,
       "idempotency_key": {"behaviour":"not-offered"},
+      "locality": null,
       "arguments": [],
       "options": [
         {"name":"check","flags":"--check [names]","type":"boolean|string","required":false},
@@ -588,6 +613,7 @@
       "agent": true,
       "draft_only": false,
       "idempotency_key": {"behaviour":"not-offered"},
+      "locality": null,
       "arguments": [],
       "options": [
         {"name":"entity","flags":"-e, --entity <idOrName>","type":"string","required":false},
@@ -609,6 +635,7 @@
       "agent": false,
       "draft_only": false,
       "idempotency_key": {"behaviour":"not-offered"},
+      "locality": {"remote":"local-only","file_inputs":[],"file_outputs":[],"interactive":false,"long_running":false},
       "arguments": [
         {"name":"question","type":"string[]","required":true}
       ],
@@ -627,6 +654,7 @@
       "agent": false,
       "draft_only": false,
       "idempotency_key": {"behaviour":"not-offered"},
+      "locality": null,
       "arguments": [],
       "options": [
         {"name":"entity","flags":"-e, --entity <idOrName>","type":"string","required":false},
@@ -648,6 +676,7 @@
       "agent": false,
       "draft_only": false,
       "idempotency_key": {"behaviour":"not-offered"},
+      "locality": null,
       "arguments": [
         {"name":"name","type":"string","required":true}
       ],
@@ -694,6 +723,7 @@
       "agent": false,
       "draft_only": false,
       "idempotency_key": {"behaviour":"not-offered"},
+      "locality": null,
       "arguments": [
         {"name":"asset","type":"string","required":true}
       ],
@@ -723,6 +753,7 @@
       "agent": false,
       "draft_only": false,
       "idempotency_key": {"behaviour":"not-offered"},
+      "locality": null,
       "arguments": [
         {"name":"asset","type":"string","required":true}
       ],
@@ -760,6 +791,7 @@
       "agent": false,
       "draft_only": false,
       "idempotency_key": {"behaviour":"unneeded"},
+      "locality": null,
       "arguments": [
         {"name":"asset","type":"string","required":true}
       ],
@@ -787,6 +819,7 @@
       "agent": false,
       "draft_only": false,
       "idempotency_key": {"behaviour":"not-offered"},
+      "locality": null,
       "arguments": [
         {"name":"asset","type":"string","required":true}
       ],
@@ -814,6 +847,7 @@
       "agent": true,
       "draft_only": false,
       "idempotency_key": {"behaviour":"not-offered"},
+      "locality": null,
       "arguments": [],
       "options": [
         {"name":"action","flags":"--action <name>","type":"string","required":false},
@@ -842,6 +876,7 @@
       "agent": true,
       "draft_only": false,
       "idempotency_key": {"behaviour":"not-offered"},
+      "locality": null,
       "arguments": [
         {"name":"id","type":"string","required":true}
       ],
@@ -864,6 +899,7 @@
       "agent": false,
       "draft_only": false,
       "idempotency_key": {"behaviour":"not-offered"},
+      "locality": null,
       "arguments": [],
       "options": [
         {"name":"entity","flags":"-e, --entity <idOrName>","type":"string","required":false},
@@ -880,6 +916,7 @@
       "agent": false,
       "draft_only": false,
       "idempotency_key": {"behaviour":"not-offered"},
+      "locality": null,
       "arguments": [],
       "options": [
         {"name":"entity","flags":"-e, --entity <idOrName>","type":"string","required":false},
@@ -896,6 +933,7 @@
       "agent": true,
       "draft_only": false,
       "idempotency_key": {"behaviour":"not-offered"},
+      "locality": null,
       "arguments": [],
       "options": [
         {"name":"all","flags":"-a, --all","type":"boolean","required":false},
@@ -921,6 +959,7 @@
       "agent": false,
       "draft_only": false,
       "idempotency_key": {"behaviour":"refused"},
+      "locality": null,
       "arguments": [
         {"name":"file","type":"string","required":true}
       ],
@@ -943,6 +982,7 @@
       "agent": true,
       "draft_only": false,
       "idempotency_key": {"behaviour":"not-offered"},
+      "locality": null,
       "arguments": [
         {"name":"file","type":"string","required":true}
       ],
@@ -967,6 +1007,7 @@
       "agent": false,
       "draft_only": false,
       "idempotency_key": {"behaviour":"not-offered"},
+      "locality": null,
       "arguments": [
         {"name":"name","type":"string","required":true}
       ],
@@ -1001,6 +1042,7 @@
       "agent": false,
       "draft_only": false,
       "idempotency_key": {"behaviour":"not-offered"},
+      "locality": null,
       "arguments": [
         {"name":"account","type":"string","required":true}
       ],
@@ -1036,6 +1078,7 @@
       "agent": true,
       "draft_only": false,
       "idempotency_key": {"behaviour":"not-offered"},
+      "locality": null,
       "arguments": [
         {"name":"query","type":"string","required":false}
       ],
@@ -1065,6 +1108,7 @@
       "agent": false,
       "draft_only": false,
       "idempotency_key": {"behaviour":"not-offered"},
+      "locality": null,
       "arguments": [
         {"name":"account","type":"string","required":true}
       ],
@@ -1088,6 +1132,7 @@
       "agent": true,
       "draft_only": false,
       "idempotency_key": {"behaviour":"not-offered"},
+      "locality": null,
       "arguments": [
         {"name":"account","type":"string","required":true}
       ],
@@ -1111,6 +1156,7 @@
       "agent": true,
       "draft_only": true,
       "idempotency_key": {"behaviour":"not-offered"},
+      "locality": null,
       "arguments": [
         {"name":"session","type":"string","required":true}
       ],
@@ -1135,6 +1181,7 @@
       "agent": true,
       "draft_only": false,
       "idempotency_key": {"behaviour":"not-offered"},
+      "locality": null,
       "arguments": [
         {"name":"account","type":"string","required":true}
       ],
@@ -1164,6 +1211,7 @@
       "agent": false,
       "draft_only": false,
       "idempotency_key": {"behaviour":"honoured","scope":"bank check reconcile"},
+      "locality": null,
       "arguments": [
         {"name":"id","type":"string","required":false}
       ],
@@ -1188,6 +1236,7 @@
       "agent": false,
       "draft_only": false,
       "idempotency_key": {"behaviour":"honoured","scope":"bank fee post"},
+      "locality": null,
       "arguments": [
         {"name":"account","type":"string","required":true}
       ],
@@ -1212,6 +1261,7 @@
       "agent": false,
       "draft_only": false,
       "idempotency_key": {"behaviour":"honoured","scope":"bank interest post"},
+      "locality": null,
       "arguments": [
         {"name":"account","type":"string","required":true}
       ],
@@ -1235,6 +1285,7 @@
       "agent": false,
       "draft_only": false,
       "idempotency_key": {"behaviour":"not-offered"},
+      "locality": null,
       "arguments": [
         {"name":"id","type":"string[]","required":false}
       ],
@@ -1257,6 +1308,7 @@
       "agent": false,
       "draft_only": false,
       "idempotency_key": {"behaviour":"not-offered"},
+      "locality": null,
       "arguments": [],
       "options": [
         {"name":"account","flags":"--account <ref>","type":"string","required":true},
@@ -1282,6 +1334,7 @@
       "agent": true,
       "draft_only": false,
       "idempotency_key": {"behaviour":"not-offered"},
+      "locality": null,
       "arguments": [
         {"name":"tx-id","type":"string","required":false}
       ],
@@ -1311,6 +1364,7 @@
       "agent": false,
       "draft_only": false,
       "idempotency_key": {"behaviour":"not-offered"},
+      "locality": null,
       "arguments": [],
       "options": [
         {"name":"account","flags":"--account <ref>","type":"string","required":true},
@@ -1337,6 +1391,7 @@
       "agent": false,
       "draft_only": false,
       "idempotency_key": {"behaviour":"not-offered"},
+      "locality": null,
       "arguments": [
         {"name":"match-id","type":"string","required":true}
       ],
@@ -1358,6 +1413,7 @@
       "agent": false,
       "draft_only": false,
       "idempotency_key": {"behaviour":"honoured","scope":"bank reconciliation approve"},
+      "locality": null,
       "arguments": [
         {"name":"session","type":"string","required":true}
       ],
@@ -1380,6 +1436,7 @@
       "agent": false,
       "draft_only": false,
       "idempotency_key": {"behaviour":"not-offered"},
+      "locality": null,
       "arguments": [
         {"name":"session","type":"string","required":true}
       ],
@@ -1402,6 +1459,7 @@
       "agent": true,
       "draft_only": false,
       "idempotency_key": {"behaviour":"not-offered"},
+      "locality": null,
       "arguments": [
         {"name":"session","type":"string","required":true}
       ],
@@ -1424,6 +1482,7 @@
       "agent": true,
       "draft_only": false,
       "idempotency_key": {"behaviour":"not-offered"},
+      "locality": null,
       "arguments": [],
       "options": [
         {"name":"account","flags":"--account <ref>","type":"string","required":false},
@@ -1453,6 +1512,7 @@
       "agent": true,
       "draft_only": true,
       "idempotency_key": {"behaviour":"not-offered"},
+      "locality": null,
       "arguments": [
         {"name":"account","type":"string","required":true}
       ],
@@ -1481,6 +1541,7 @@
       "agent": false,
       "draft_only": false,
       "idempotency_key": {"behaviour":"honoured","scope":"bank reconciliation post"},
+      "locality": null,
       "arguments": [
         {"name":"session","type":"string","required":true}
       ],
@@ -1503,6 +1564,7 @@
       "agent": false,
       "draft_only": false,
       "idempotency_key": {"behaviour":"honoured","scope":"bank reconciliation reopen"},
+      "locality": null,
       "arguments": [
         {"name":"session","type":"string","required":true}
       ],
@@ -1525,6 +1587,7 @@
       "agent": false,
       "draft_only": false,
       "idempotency_key": {"behaviour":"not-offered"},
+      "locality": null,
       "arguments": [
         {"name":"account","type":"string","required":true}
       ],
@@ -1556,6 +1619,7 @@
       "agent": true,
       "draft_only": false,
       "idempotency_key": {"behaviour":"not-offered"},
+      "locality": null,
       "arguments": [
         {"name":"session","type":"string","required":false}
       ],
@@ -1580,6 +1644,7 @@
       "agent": false,
       "draft_only": false,
       "idempotency_key": {"behaviour":"not-offered"},
+      "locality": null,
       "arguments": [
         {"name":"session","type":"string","required":true},
         {"name":"item","type":"string","required":true}
@@ -1605,6 +1670,7 @@
       "agent": false,
       "draft_only": false,
       "idempotency_key": {"behaviour":"not-offered"},
+      "locality": null,
       "arguments": [
         {"name":"session","type":"string","required":true},
         {"name":"item","type":"string","required":true}
@@ -1627,6 +1693,7 @@
       "agent": true,
       "draft_only": false,
       "idempotency_key": {"behaviour":"not-offered"},
+      "locality": null,
       "arguments": [
         {"name":"session","type":"string","required":true}
       ],
@@ -1655,6 +1722,7 @@
       "agent": true,
       "draft_only": false,
       "idempotency_key": {"behaviour":"not-offered"},
+      "locality": null,
       "arguments": [
         {"name":"id","type":"string","required":false}
       ],
@@ -1682,6 +1750,7 @@
       "agent": true,
       "draft_only": true,
       "idempotency_key": {"behaviour":"not-offered"},
+      "locality": null,
       "arguments": [
         {"name":"file","type":"string[]","required":true}
       ],
@@ -1707,6 +1776,7 @@
       "agent": true,
       "draft_only": false,
       "idempotency_key": {"behaviour":"not-offered"},
+      "locality": null,
       "arguments": [],
       "options": [
         {"name":"account","flags":"--account <ref>","type":"string","required":false},
@@ -1734,6 +1804,7 @@
       "agent": true,
       "draft_only": false,
       "idempotency_key": {"behaviour":"not-offered"},
+      "locality": null,
       "arguments": [
         {"name":"id","type":"string","required":true}
       ],
@@ -1758,6 +1829,7 @@
       "agent": true,
       "draft_only": false,
       "idempotency_key": {"behaviour":"not-offered"},
+      "locality": null,
       "arguments": [
         {"name":"query","type":"string","required":false}
       ],
@@ -1790,6 +1862,7 @@
       "agent": false,
       "draft_only": false,
       "idempotency_key": {"behaviour":"not-offered"},
+      "locality": null,
       "arguments": [
         {"name":"id","type":"string","required":true}
       ],
@@ -1812,6 +1885,7 @@
       "agent": true,
       "draft_only": false,
       "idempotency_key": {"behaviour":"not-offered"},
+      "locality": null,
       "arguments": [
         {"name":"id","type":"string","required":true}
       ],
@@ -1835,6 +1909,7 @@
       "agent": true,
       "draft_only": false,
       "idempotency_key": {"behaviour":"not-offered"},
+      "locality": null,
       "arguments": [
         {"name":"id","type":"string","required":true}
       ],
@@ -1859,6 +1934,7 @@
       "agent": true,
       "draft_only": false,
       "idempotency_key": {"behaviour":"not-offered"},
+      "locality": null,
       "arguments": [],
       "options": [
         {"name":"all","flags":"-a, --all","type":"boolean","required":false},
@@ -1889,6 +1965,7 @@
       "agent": false,
       "draft_only": false,
       "idempotency_key": {"behaviour":"honoured","scope":"batch post"},
+      "locality": null,
       "arguments": [
         {"name":"id","type":"string","required":true}
       ],
@@ -1911,6 +1988,7 @@
       "agent": false,
       "draft_only": false,
       "idempotency_key": {"behaviour":"honoured","scope":"batch reverse"},
+      "locality": null,
       "arguments": [
         {"name":"id","type":"string","required":true}
       ],
@@ -1934,6 +2012,7 @@
       "agent": true,
       "draft_only": false,
       "idempotency_key": {"behaviour":"not-offered"},
+      "locality": null,
       "arguments": [
         {"name":"id","type":"string","required":true}
       ],
@@ -1957,6 +2036,7 @@
       "agent": false,
       "draft_only": false,
       "idempotency_key": {"behaviour":"unneeded"},
+      "locality": null,
       "arguments": [
         {"name":"bill","type":"string","required":true}
       ],
@@ -1978,6 +2058,7 @@
       "agent": false,
       "draft_only": false,
       "idempotency_key": {"behaviour":"not-offered"},
+      "locality": null,
       "arguments": [
         {"name":"vendor","type":"string","required":false}
       ],
@@ -2006,6 +2087,7 @@
       "agent": false,
       "draft_only": false,
       "idempotency_key": {"behaviour":"not-offered"},
+      "locality": null,
       "arguments": [
         {"name":"id","type":"string","required":true},
         {"name":"decision","type":"string","required":true},
@@ -2026,6 +2108,7 @@
       "agent": false,
       "draft_only": false,
       "idempotency_key": {"behaviour":"not-offered"},
+      "locality": null,
       "arguments": [
         {"name":"id","type":"string","required":true}
       ],
@@ -2047,6 +2130,7 @@
       "agent": true,
       "draft_only": false,
       "idempotency_key": {"behaviour":"not-offered"},
+      "locality": null,
       "arguments": [],
       "options": [
         {"name":"all","flags":"-a, --all","type":"boolean","required":false},
@@ -2074,6 +2158,7 @@
       "agent": false,
       "draft_only": false,
       "idempotency_key": {"behaviour":"honoured","scope":"bill inbox run"},
+      "locality": null,
       "arguments": [
         {"name":"id","type":"string","required":false}
       ],
@@ -2102,6 +2187,7 @@
       "agent": false,
       "draft_only": false,
       "idempotency_key": {"behaviour":"not-offered"},
+      "locality": null,
       "arguments": [
         {"name":"bill","type":"string","required":true}
       ],
@@ -2125,6 +2211,7 @@
       "agent": true,
       "draft_only": false,
       "idempotency_key": {"behaviour":"not-offered"},
+      "locality": null,
       "arguments": [
         {"name":"search","type":"string","required":false}
       ],
@@ -2159,6 +2246,7 @@
       "agent": false,
       "draft_only": false,
       "idempotency_key": {"behaviour":"not-offered"},
+      "locality": null,
       "arguments": [],
       "options": [
         {"name":"description","flags":"--description <text>","type":"string","required":false},
@@ -2183,6 +2271,7 @@
       "agent": true,
       "draft_only": false,
       "idempotency_key": {"behaviour":"not-offered"},
+      "locality": null,
       "arguments": [],
       "options": [
         {"name":"all","flags":"-a, --all","type":"boolean","required":false},
@@ -2208,6 +2297,7 @@
       "agent": true,
       "draft_only": false,
       "idempotency_key": {"behaviour":"not-offered"},
+      "locality": null,
       "arguments": [
         {"name":"bill","type":"string","required":true}
       ],
@@ -2233,6 +2323,7 @@
       "agent": false,
       "draft_only": false,
       "idempotency_key": {"behaviour":"unneeded"},
+      "locality": null,
       "arguments": [
         {"name":"bill","type":"string","required":true}
       ],
@@ -2255,6 +2346,7 @@
       "agent": true,
       "draft_only": false,
       "idempotency_key": {"behaviour":"not-offered"},
+      "locality": null,
       "arguments": [],
       "options": [
         {"name":"asOf","flags":"--as-of <date>","type":"string","required":false},
@@ -2282,6 +2374,7 @@
       "agent": true,
       "draft_only": false,
       "idempotency_key": {"behaviour":"not-offered"},
+      "locality": null,
       "arguments": [],
       "options": [
         {"name":"asOf","flags":"--as-of <date>","type":"string","required":false},
@@ -2309,6 +2402,7 @@
       "agent": true,
       "draft_only": false,
       "idempotency_key": {"behaviour":"not-offered"},
+      "locality": null,
       "arguments": [
         {"name":"uuid","type":"string","required":true}
       ],
@@ -2331,6 +2425,7 @@
       "agent": true,
       "draft_only": false,
       "idempotency_key": {"behaviour":"not-offered"},
+      "locality": null,
       "arguments": [],
       "options": [
         {"name":"all","flags":"-a, --all","type":"boolean","required":false},
@@ -2362,6 +2457,7 @@
       "agent": false,
       "draft_only": false,
       "idempotency_key": {"behaviour":"unneeded"},
+      "locality": null,
       "arguments": [
         {"name":"uuid","type":"string","required":true}
       ],
@@ -2384,6 +2480,7 @@
       "agent": true,
       "draft_only": false,
       "idempotency_key": {"behaviour":"not-offered"},
+      "locality": null,
       "arguments": [
         {"name":"uuid","type":"string","required":true}
       ],
@@ -2406,6 +2503,7 @@
       "agent": true,
       "draft_only": false,
       "idempotency_key": {"behaviour":"not-offered"},
+      "locality": null,
       "arguments": [
         {"name":"uuid","type":"string","required":true}
       ],
@@ -2429,6 +2527,7 @@
       "agent": false,
       "draft_only": false,
       "idempotency_key": {"behaviour":"refused"},
+      "locality": null,
       "arguments": [],
       "options": [
         {"name":"dryRun","flags":"--dry-run","type":"boolean","required":false},
@@ -2450,6 +2549,7 @@
       "agent": false,
       "draft_only": false,
       "idempotency_key": {"behaviour":"not-offered"},
+      "locality": null,
       "arguments": [
         {"name":"file","type":"string","required":true}
       ],
@@ -2476,6 +2576,7 @@
       "agent": false,
       "draft_only": false,
       "idempotency_key": {"behaviour":"not-offered"},
+      "locality": {"remote":"local-only","file_inputs":[],"file_outputs":[],"interactive":true,"long_running":false},
       "arguments": [],
       "options": [
         {"name":"banner","flags":"--no-banner","type":"boolean","required":false},
@@ -2495,6 +2596,7 @@
       "agent": false,
       "draft_only": false,
       "idempotency_key": {"behaviour":"honoured","scope":"close"},
+      "locality": null,
       "arguments": [],
       "options": [
         {"name":"check","flags":"--check","type":"boolean","required":false},
@@ -2519,6 +2621,7 @@
       "agent": true,
       "draft_only": false,
       "idempotency_key": {"behaviour":"not-offered"},
+      "locality": null,
       "arguments": [],
       "options": [
         {"name":"check","flags":"--check [codes]","type":"boolean|string","required":false},
@@ -2542,6 +2645,7 @@
       "agent": true,
       "draft_only": false,
       "idempotency_key": {"behaviour":"not-offered"},
+      "locality": null,
       "arguments": [
         {"name":"code","type":"string","required":true}
       ],
@@ -2566,6 +2670,7 @@
       "agent": false,
       "draft_only": false,
       "idempotency_key": {"behaviour":"unneeded"},
+      "locality": null,
       "arguments": [
         {"name":"period","type":"string","required":true}
       ],
@@ -2591,6 +2696,7 @@
       "agent": false,
       "draft_only": false,
       "idempotency_key": {"behaviour":"not-offered"},
+      "locality": null,
       "arguments": [
         {"name":"period","type":"string","required":false}
       ],
@@ -2614,6 +2720,7 @@
       "agent": true,
       "draft_only": false,
       "idempotency_key": {"behaviour":"not-offered"},
+      "locality": null,
       "arguments": [
         {"name":"file","type":"string","required":true}
       ],
@@ -2637,6 +2744,7 @@
       "agent": true,
       "draft_only": false,
       "idempotency_key": {"behaviour":"not-offered"},
+      "locality": null,
       "arguments": [
         {"name":"period","type":"string","required":false}
       ],
@@ -2660,6 +2768,7 @@
       "agent": false,
       "draft_only": false,
       "idempotency_key": {"behaviour":"unneeded"},
+      "locality": null,
       "arguments": [
         {"name":"period","type":"string","required":false}
       ],
@@ -2687,6 +2796,7 @@
       "agent": true,
       "draft_only": false,
       "idempotency_key": {"behaviour":"not-offered"},
+      "locality": null,
       "arguments": [],
       "options": [
         {"name":"entity","flags":"-e, --entity <idOrName>","type":"string","required":false},
@@ -2704,6 +2814,7 @@
       "agent": true,
       "draft_only": false,
       "idempotency_key": {"behaviour":"not-offered"},
+      "locality": {"remote":"local-only","file_inputs":[],"file_outputs":[],"interactive":false,"long_running":false},
       "arguments": [
         {"name":"shell","type":"string","required":false}
       ],
@@ -2717,6 +2828,7 @@
       "agent": false,
       "draft_only": false,
       "idempotency_key": {"behaviour":"not-offered"},
+      "locality": null,
       "arguments": [
         {"name":"ref","type":"string","required":true}
       ],
@@ -2739,6 +2851,7 @@
       "agent": false,
       "draft_only": false,
       "idempotency_key": {"behaviour":"not-offered"},
+      "locality": null,
       "arguments": [],
       "options": [
         {"name":"amount","flags":"--amount <amount>","type":"string","required":true},
@@ -2764,6 +2877,7 @@
       "agent": false,
       "draft_only": false,
       "idempotency_key": {"behaviour":"refused"},
+      "locality": null,
       "arguments": [
         {"name":"ref","type":"string","required":true}
       ],
@@ -2785,6 +2899,7 @@
       "agent": true,
       "draft_only": false,
       "idempotency_key": {"behaviour":"not-offered"},
+      "locality": null,
       "arguments": [],
       "options": [
         {"name":"all","flags":"-a, --all","type":"boolean","required":false},
@@ -2817,6 +2932,7 @@
       "agent": true,
       "draft_only": false,
       "idempotency_key": {"behaviour":"not-offered"},
+      "locality": null,
       "arguments": [
         {"name":"ref","type":"string","required":true}
       ],
@@ -2839,6 +2955,7 @@
       "agent": false,
       "draft_only": false,
       "idempotency_key": {"behaviour":"not-offered"},
+      "locality": null,
       "arguments": [
         {"name":"ref","type":"string","required":true}
       ],
@@ -2859,6 +2976,7 @@
       "agent": false,
       "draft_only": false,
       "idempotency_key": {"behaviour":"not-offered"},
+      "locality": null,
       "arguments": [],
       "options": [
         {"name":"currency","flags":"--currency <code>","type":"string","required":false},
@@ -2885,6 +3003,7 @@
       "agent": false,
       "draft_only": false,
       "idempotency_key": {"behaviour":"not-offered"},
+      "locality": null,
       "arguments": [
         {"name":"ref","type":"string","required":true}
       ],
@@ -2911,6 +3030,7 @@
       "agent": true,
       "draft_only": false,
       "idempotency_key": {"behaviour":"not-offered"},
+      "locality": null,
       "arguments": [
         {"name":"query","type":"string","required":false}
       ],
@@ -2940,6 +3060,7 @@
       "agent": false,
       "draft_only": false,
       "idempotency_key": {"behaviour":"not-offered"},
+      "locality": null,
       "arguments": [
         {"name":"ref","type":"string","required":true}
       ],
@@ -2959,6 +3080,7 @@
       "agent": true,
       "draft_only": false,
       "idempotency_key": {"behaviour":"not-offered"},
+      "locality": null,
       "arguments": [
         {"name":"ref","type":"string","required":true}
       ],
@@ -2986,6 +3108,7 @@
       "agent": true,
       "draft_only": false,
       "idempotency_key": {"behaviour":"not-offered"},
+      "locality": null,
       "arguments": [],
       "options": [
         {"name":"all","flags":"-a, --all","type":"boolean","required":false},
@@ -3011,6 +3134,7 @@
       "agent": false,
       "draft_only": false,
       "idempotency_key": {"behaviour":"not-offered"},
+      "locality": null,
       "arguments": [
         {"name":"ref","type":"string","required":true}
       ],
@@ -3035,6 +3159,7 @@
       "agent": true,
       "draft_only": false,
       "idempotency_key": {"behaviour":"not-offered"},
+      "locality": null,
       "arguments": [
         {"name":"ref","type":"string","required":true}
       ],
@@ -3057,6 +3182,7 @@
       "agent": false,
       "draft_only": false,
       "idempotency_key": {"behaviour":"not-offered"},
+      "locality": null,
       "arguments": [
         {"name":"description","type":"string","required":true}
       ],
@@ -3087,6 +3213,7 @@
       "agent": false,
       "draft_only": false,
       "idempotency_key": {"behaviour":"unneeded"},
+      "locality": null,
       "arguments": [],
       "options": [
         {"name":"dryRun","flags":"--dry-run","type":"boolean","required":false},
@@ -3111,6 +3238,7 @@
       "agent": false,
       "draft_only": false,
       "idempotency_key": {"behaviour":"honoured","scope":"depreciation post"},
+      "locality": null,
       "arguments": [],
       "options": [
         {"name":"book","flags":"--book <book|tax>","type":"string","required":false,"choices":["book","tax"]},
@@ -3137,6 +3265,7 @@
       "agent": true,
       "draft_only": false,
       "idempotency_key": {"behaviour":"not-offered"},
+      "locality": null,
       "arguments": [],
       "options": [
         {"name":"book","flags":"--book <book|tax>","type":"string","required":false,"choices":["book","tax"]},
@@ -3161,6 +3290,7 @@
       "agent": true,
       "draft_only": false,
       "idempotency_key": {"behaviour":"not-offered"},
+      "locality": null,
       "arguments": [],
       "options": [
         {"name":"check","flags":"--check [names]","type":"boolean|string","required":false},
@@ -3184,6 +3314,7 @@
       "agent": true,
       "draft_only": false,
       "idempotency_key": {"behaviour":"not-offered"},
+      "locality": null,
       "arguments": [],
       "options": [
         {"name":"entity","flags":"-e, --entity <idOrName>","type":"string","required":false},
@@ -3207,6 +3338,7 @@
       "agent": true,
       "draft_only": false,
       "idempotency_key": {"behaviour":"not-offered"},
+      "locality": null,
       "arguments": [],
       "options": [
         {"name":"entity","flags":"-e, --entity <idOrName>","type":"string","required":false},
@@ -3228,6 +3360,7 @@
       "agent": true,
       "draft_only": false,
       "idempotency_key": {"behaviour":"not-offered"},
+      "locality": null,
       "arguments": [],
       "options": [
         {"name":"json","flags":"--json","type":"boolean","required":false}
@@ -3241,6 +3374,7 @@
       "agent": true,
       "draft_only": false,
       "idempotency_key": {"behaviour":"not-offered"},
+      "locality": null,
       "arguments": [],
       "options": [
         {"name":"entity","flags":"-e, --entity <idOrName>","type":"string","required":false},
@@ -3255,6 +3389,7 @@
       "agent": true,
       "draft_only": false,
       "idempotency_key": {"behaviour":"not-offered"},
+      "locality": null,
       "arguments": [],
       "options": [
         {"name":"check","flags":"--check [names]","type":"boolean|string","required":false},
@@ -3281,6 +3416,7 @@
       "agent": true,
       "draft_only": true,
       "idempotency_key": {"behaviour":"not-offered"},
+      "locality": null,
       "arguments": [],
       "options": [
         {"name":"closing","flags":"--closing","type":"boolean","required":false},
@@ -3307,6 +3443,7 @@
       "agent": false,
       "draft_only": false,
       "idempotency_key": {"behaviour":"not-offered"},
+      "locality": null,
       "arguments": [],
       "options": [
         {"name":"closing","flags":"--closing","type":"boolean","required":false},
@@ -3331,6 +3468,7 @@
       "agent": true,
       "draft_only": true,
       "idempotency_key": {"behaviour":"not-offered"},
+      "locality": null,
       "arguments": [],
       "options": [
         {"name":"dryRun","flags":"--dry-run","type":"boolean","required":false},
@@ -3354,6 +3492,7 @@
       "agent": false,
       "draft_only": false,
       "idempotency_key": {"behaviour":"not-offered"},
+      "locality": null,
       "arguments": [],
       "options": [
         {"name":"entity","flags":"-e, --entity <idOrName>","type":"string","required":false},
@@ -3376,6 +3515,7 @@
       "agent": true,
       "draft_only": true,
       "idempotency_key": {"behaviour":"not-offered"},
+      "locality": null,
       "arguments": [],
       "options": [
         {"name":"closing","flags":"--closing","type":"boolean","required":false},
@@ -3404,6 +3544,7 @@
       "agent": true,
       "draft_only": true,
       "idempotency_key": {"behaviour":"not-offered"},
+      "locality": null,
       "arguments": [],
       "options": [
         {"name":"closing","flags":"--closing","type":"boolean","required":false},
@@ -3432,6 +3573,7 @@
       "agent": false,
       "draft_only": false,
       "idempotency_key": {"behaviour":"not-offered"},
+      "locality": null,
       "arguments": [],
       "options": [
         {"name":"country","flags":"--country <MX|US>","type":"string","required":false,"choices":["MX","US"]},
@@ -3458,6 +3600,7 @@
       "agent": false,
       "draft_only": false,
       "idempotency_key": {"behaviour":"not-offered"},
+      "locality": null,
       "arguments": [
         {"name":"employee","type":"string","required":true}
       ],
@@ -3488,6 +3631,7 @@
       "agent": true,
       "draft_only": false,
       "idempotency_key": {"behaviour":"not-offered"},
+      "locality": null,
       "arguments": [],
       "options": [
         {"name":"all","flags":"-a, --all","type":"boolean","required":false},
@@ -3513,6 +3657,7 @@
       "agent": true,
       "draft_only": false,
       "idempotency_key": {"behaviour":"not-offered"},
+      "locality": null,
       "arguments": [
         {"name":"employee","type":"string","required":true}
       ],
@@ -3536,6 +3681,7 @@
       "agent": true,
       "draft_only": false,
       "idempotency_key": {"behaviour":"not-offered"},
+      "locality": null,
       "arguments": [],
       "options": [],
       "output": {"formats":[],"file":false}
@@ -3547,6 +3693,7 @@
       "agent": false,
       "draft_only": false,
       "idempotency_key": {"behaviour":"not-offered"},
+      "locality": null,
       "arguments": [
         {"name":"idOrName","type":"string","required":true}
       ],
@@ -3566,6 +3713,7 @@
       "agent": false,
       "draft_only": false,
       "idempotency_key": {"behaviour":"not-offered"},
+      "locality": null,
       "arguments": [
         {"name":"name","type":"string","required":true}
       ],
@@ -3593,6 +3741,7 @@
       "agent": false,
       "draft_only": false,
       "idempotency_key": {"behaviour":"not-offered"},
+      "locality": null,
       "arguments": [
         {"name":"idOrName","type":"string","required":true}
       ],
@@ -3617,6 +3766,7 @@
       "agent": true,
       "draft_only": false,
       "idempotency_key": {"behaviour":"not-offered"},
+      "locality": null,
       "arguments": [],
       "options": [
         {"name":"all","flags":"-a, --all","type":"boolean","required":false},
@@ -3641,6 +3791,7 @@
       "agent": false,
       "draft_only": false,
       "idempotency_key": {"behaviour":"not-offered"},
+      "locality": null,
       "arguments": [
         {"name":"idOrName","type":"string","required":true}
       ],
@@ -3667,6 +3818,7 @@
       "agent": true,
       "draft_only": false,
       "idempotency_key": {"behaviour":"not-offered"},
+      "locality": null,
       "arguments": [
         {"name":"idOrName","type":"string","required":true}
       ],
@@ -3690,6 +3842,7 @@
       "agent": true,
       "draft_only": false,
       "idempotency_key": {"behaviour":"not-offered"},
+      "locality": null,
       "arguments": [
         {"name":"idOrName","type":"string","required":false}
       ],
@@ -3712,6 +3865,7 @@
       "agent": false,
       "draft_only": false,
       "idempotency_key": {"behaviour":"not-offered"},
+      "locality": null,
       "arguments": [],
       "options": [
         {"name":"yes","flags":"-y, --yes","type":"boolean","required":false}
@@ -3725,6 +3879,7 @@
       "agent": false,
       "draft_only": false,
       "idempotency_key": {"behaviour":"not-offered"},
+      "locality": null,
       "arguments": [
         {"name":"idOrName","type":"string","required":true}
       ],
@@ -3743,6 +3898,7 @@
       "agent": true,
       "draft_only": false,
       "idempotency_key": {"behaviour":"not-offered"},
+      "locality": null,
       "arguments": [],
       "options": [
         {"name":"entity","flags":"-e, --entity <idOrName>","type":"string","required":false},
@@ -3766,6 +3922,7 @@
       "agent": true,
       "draft_only": true,
       "idempotency_key": {"behaviour":"not-offered"},
+      "locality": null,
       "arguments": [],
       "options": [
         {"name":"date","flags":"--date <date>","type":"string","required":false},
@@ -3790,6 +3947,7 @@
       "agent": true,
       "draft_only": true,
       "idempotency_key": {"behaviour":"not-offered"},
+      "locality": null,
       "arguments": [
         {"name":"number","type":"string","required":true}
       ],
@@ -3814,6 +3972,7 @@
       "agent": true,
       "draft_only": false,
       "idempotency_key": {"behaviour":"not-offered"},
+      "locality": null,
       "arguments": [],
       "options": [
         {"name":"asOf","flags":"--as-of <date>","type":"string","required":false},
@@ -3839,6 +3998,7 @@
       "agent": true,
       "draft_only": true,
       "idempotency_key": {"behaviour":"honoured","scope":"entry import"},
+      "locality": null,
       "arguments": [
         {"name":"file","type":"string","required":true}
       ],
@@ -3860,6 +4020,7 @@
       "agent": true,
       "draft_only": false,
       "idempotency_key": {"behaviour":"not-offered"},
+      "locality": null,
       "arguments": [
         {"name":"code","type":"string","required":true}
       ],
@@ -3891,6 +4052,7 @@
       "agent": true,
       "draft_only": false,
       "idempotency_key": {"behaviour":"not-offered"},
+      "locality": null,
       "arguments": [
         {"name":"search","type":"string","required":false}
       ],
@@ -3927,6 +4089,7 @@
       "agent": false,
       "draft_only": false,
       "idempotency_key": {"behaviour":"honoured","scope":"entry post"},
+      "locality": null,
       "arguments": [
         {"name":"number","type":"string","required":true}
       ],
@@ -3948,6 +4111,7 @@
       "agent": true,
       "draft_only": false,
       "idempotency_key": {"behaviour":"not-offered"},
+      "locality": null,
       "arguments": [
         {"name":"number","type":"string","required":true}
       ],
@@ -3970,6 +4134,7 @@
       "agent": false,
       "draft_only": false,
       "idempotency_key": {"behaviour":"honoured","scope":"entry reverse"},
+      "locality": null,
       "arguments": [
         {"name":"number","type":"string","required":true}
       ],
@@ -3992,6 +4157,7 @@
       "agent": true,
       "draft_only": false,
       "idempotency_key": {"behaviour":"not-offered"},
+      "locality": null,
       "arguments": [
         {"name":"number","type":"string","required":true}
       ],
@@ -4015,6 +4181,7 @@
       "agent": false,
       "draft_only": false,
       "idempotency_key": {"behaviour":"honoured","scope":"entry void"},
+      "locality": null,
       "arguments": [
         {"name":"number","type":"string","required":true}
       ],
@@ -4036,6 +4203,7 @@
       "agent": false,
       "draft_only": false,
       "idempotency_key": {"behaviour":"not-offered"},
+      "locality": null,
       "arguments": [],
       "options": [
         {"name":"acuse","flags":"--acuse <number>","type":"string","required":false},
@@ -4069,6 +4237,7 @@
       "agent": false,
       "draft_only": false,
       "idempotency_key": {"behaviour":"not-offered"},
+      "locality": null,
       "arguments": [],
       "options": [
         {"name":"entity","flags":"-e, --entity <idOrName>","type":"string","required":false},
@@ -4093,6 +4262,7 @@
       "agent": false,
       "draft_only": false,
       "idempotency_key": {"behaviour":"not-offered"},
+      "locality": null,
       "arguments": [],
       "options": [
         {"name":"acuse","flags":"--acuse <number>","type":"string","required":false},
@@ -4125,6 +4295,7 @@
       "agent": true,
       "draft_only": false,
       "idempotency_key": {"behaviour":"not-offered"},
+      "locality": null,
       "arguments": [],
       "options": [
         {"name":"entity","flags":"-e, --entity <idOrName>","type":"string","required":false},
@@ -4152,6 +4323,7 @@
       "agent": false,
       "draft_only": false,
       "idempotency_key": {"behaviour":"refused"},
+      "locality": null,
       "arguments": [],
       "options": [
         {"name":"asOf","flags":"--as-of <date>","type":"string","required":false},
@@ -4175,6 +4347,7 @@
       "agent": true,
       "draft_only": false,
       "idempotency_key": {"behaviour":"not-offered"},
+      "locality": null,
       "arguments": [],
       "options": [
         {"name":"all","flags":"-a, --all","type":"boolean","required":false},
@@ -4204,6 +4377,7 @@
       "agent": false,
       "draft_only": false,
       "idempotency_key": {"behaviour":"not-offered"},
+      "locality": null,
       "arguments": [
         {"name":"pair","type":"string","required":true},
         {"name":"date","type":"string","required":true},
@@ -4228,6 +4402,7 @@
       "agent": true,
       "draft_only": false,
       "idempotency_key": {"behaviour":"not-offered"},
+      "locality": null,
       "arguments": [
         {"name":"pair","type":"string","required":true},
         {"name":"date","type":"string","required":true}
@@ -4253,6 +4428,7 @@
       "agent": false,
       "draft_only": false,
       "idempotency_key": {"behaviour":"not-offered"},
+      "locality": null,
       "arguments": [
         {"name":"id","type":"string","required":true}
       ],
@@ -4278,6 +4454,7 @@
       "agent": true,
       "draft_only": false,
       "idempotency_key": {"behaviour":"not-offered"},
+      "locality": null,
       "arguments": [
         {"name":"employee","type":"string","required":false}
       ],
@@ -4305,6 +4482,7 @@
       "agent": false,
       "draft_only": false,
       "idempotency_key": {"behaviour":"not-offered"},
+      "locality": null,
       "arguments": [
         {"name":"employee","type":"string","required":true}
       ],
@@ -4342,6 +4520,7 @@
       "agent": false,
       "draft_only": false,
       "idempotency_key": {"behaviour":"not-offered"},
+      "locality": null,
       "arguments": [],
       "options": [
         {"name":"dryRun","flags":"--dry-run","type":"boolean","required":false},
@@ -4365,6 +4544,7 @@
       "agent": false,
       "draft_only": false,
       "idempotency_key": {"behaviour":"unneeded"},
+      "locality": null,
       "arguments": [
         {"name":"files","type":"string[]","required":true}
       ],
@@ -4392,6 +4572,7 @@
       "agent": false,
       "draft_only": false,
       "idempotency_key": {"behaviour":"not-offered"},
+      "locality": {"remote":"local-only","file_inputs":[],"file_outputs":[],"interactive":true,"long_running":false},
       "arguments": [],
       "options": [
         {"name":"country","flags":"--country <country>","type":"string","required":false},
@@ -4415,6 +4596,7 @@
       "agent": false,
       "draft_only": false,
       "idempotency_key": {"behaviour":"not-offered"},
+      "locality": null,
       "arguments": [],
       "options": [
         {"name":"currency","flags":"--currency <code>","type":"string","required":false},
@@ -4441,6 +4623,7 @@
       "agent": false,
       "draft_only": false,
       "idempotency_key": {"behaviour":"refused"},
+      "locality": null,
       "arguments": [
         {"name":"ref","type":"string","required":true}
       ],
@@ -4463,6 +4646,7 @@
       "agent": false,
       "draft_only": false,
       "idempotency_key": {"behaviour":"not-offered"},
+      "locality": null,
       "arguments": [
         {"name":"ref","type":"string","required":true}
       ],
@@ -4488,6 +4672,7 @@
       "agent": false,
       "draft_only": false,
       "idempotency_key": {"behaviour":"refused"},
+      "locality": null,
       "arguments": [
         {"name":"ref","type":"string","required":true}
       ],
@@ -4509,6 +4694,7 @@
       "agent": true,
       "draft_only": false,
       "idempotency_key": {"behaviour":"not-offered"},
+      "locality": null,
       "arguments": [
         {"name":"search","type":"string","required":false}
       ],
@@ -4542,6 +4728,7 @@
       "agent": true,
       "draft_only": false,
       "idempotency_key": {"behaviour":"not-offered"},
+      "locality": null,
       "arguments": [],
       "options": [
         {"name":"entity","flags":"-e, --entity <idOrName>","type":"string","required":false},
@@ -4564,6 +4751,7 @@
       "agent": true,
       "draft_only": false,
       "idempotency_key": {"behaviour":"not-offered"},
+      "locality": null,
       "arguments": [],
       "options": [
         {"name":"all","flags":"-a, --all","type":"boolean","required":false},
@@ -4588,6 +4776,7 @@
       "agent": true,
       "draft_only": false,
       "idempotency_key": {"behaviour":"not-offered"},
+      "locality": null,
       "arguments": [
         {"name":"ref","type":"string","required":true}
       ],
@@ -4610,6 +4799,7 @@
       "agent": false,
       "draft_only": false,
       "idempotency_key": {"behaviour":"refused"},
+      "locality": null,
       "arguments": [
         {"name":"ref","type":"string","required":true}
       ],
@@ -4632,6 +4822,7 @@
       "agent": true,
       "draft_only": false,
       "idempotency_key": {"behaviour":"not-offered"},
+      "locality": null,
       "arguments": [],
       "options": [
         {"name":"entity","flags":"-e, --entity <idOrName>","type":"string","required":false},
@@ -4655,6 +4846,7 @@
       "agent": true,
       "draft_only": false,
       "idempotency_key": {"behaviour":"not-offered"},
+      "locality": null,
       "arguments": [],
       "options": [
         {"name":"all","flags":"-a, --all","type":"boolean","required":false},
@@ -4680,6 +4872,7 @@
       "agent": false,
       "draft_only": false,
       "idempotency_key": {"behaviour":"not-offered"},
+      "locality": null,
       "arguments": [
         {"name":"state","type":"string","required":true},
         {"name":"rate","type":"string","required":true}
@@ -4710,6 +4903,7 @@
       "agent": false,
       "draft_only": false,
       "idempotency_key": {"behaviour":"not-offered"},
+      "locality": null,
       "arguments": [
         {"name":"jobId","type":"string","required":false}
       ],
@@ -4728,6 +4922,7 @@
       "agent": false,
       "draft_only": false,
       "idempotency_key": {"behaviour":"not-offered"},
+      "locality": null,
       "arguments": [],
       "options": [
         {"name":"entity","flags":"-e, --entity <idOrName>","type":"string","required":false},
@@ -4748,6 +4943,7 @@
       "agent": false,
       "draft_only": false,
       "idempotency_key": {"behaviour":"not-offered"},
+      "locality": null,
       "arguments": [
         {"name":"jobId","type":"string","required":true}
       ],
@@ -4765,6 +4961,7 @@
       "agent": false,
       "draft_only": false,
       "idempotency_key": {"behaviour":"not-offered"},
+      "locality": null,
       "arguments": [
         {"name":"jobId","type":"string","required":true}
       ],
@@ -4782,6 +4979,7 @@
       "agent": true,
       "draft_only": false,
       "idempotency_key": {"behaviour":"not-offered"},
+      "locality": null,
       "arguments": [],
       "options": [
         {"name":"entity","flags":"-e, --entity <idOrName>","type":"string","required":false},
@@ -4798,6 +4996,7 @@
       "agent": true,
       "draft_only": false,
       "idempotency_key": {"behaviour":"not-offered"},
+      "locality": null,
       "arguments": [],
       "options": [
         {"name":"entity","flags":"-e, --entity <idOrName>","type":"string","required":false},
@@ -4812,6 +5011,7 @@
       "agent": false,
       "draft_only": false,
       "idempotency_key": {"behaviour":"refused"},
+      "locality": null,
       "arguments": [],
       "options": [
         {"name":"dryRun","flags":"--dry-run","type":"boolean","required":false},
@@ -4830,6 +5030,7 @@
       "agent": false,
       "draft_only": false,
       "idempotency_key": {"behaviour":"not-offered"},
+      "locality": null,
       "arguments": [
         {"name":"jobId","type":"string","required":true}
       ],
@@ -4847,6 +5048,7 @@
       "agent": false,
       "draft_only": false,
       "idempotency_key": {"behaviour":"not-offered"},
+      "locality": {"remote":"local-only","file_inputs":[],"file_outputs":[],"interactive":false,"long_running":false},
       "arguments": [
         {"name":"language","type":"string","required":false}
       ],
@@ -4863,6 +5065,7 @@
       "agent": true,
       "draft_only": false,
       "idempotency_key": {"behaviour":"not-offered"},
+      "locality": null,
       "arguments": [],
       "options": [
         {"name":"account","flags":"--account <code>","type":"string","required":true},
@@ -4889,6 +5092,7 @@
       "agent": true,
       "draft_only": false,
       "idempotency_key": {"behaviour":"not-offered"},
+      "locality": null,
       "arguments": [],
       "options": [
         {"name":"account","flags":"--account <code>","type":"string","required":true},
@@ -4913,6 +5117,7 @@
       "agent": true,
       "draft_only": false,
       "idempotency_key": {"behaviour":"not-offered"},
+      "locality": null,
       "arguments": [],
       "options": [
         {"name":"account","flags":"--account <code>","type":"string","required":false},
@@ -4937,6 +5142,7 @@
       "agent": true,
       "draft_only": false,
       "idempotency_key": {"behaviour":"not-offered"},
+      "locality": null,
       "arguments": [],
       "options": [
         {"name":"all","flags":"-a, --all","type":"boolean","required":false},
@@ -4963,6 +5169,7 @@
       "agent": false,
       "draft_only": false,
       "idempotency_key": {"behaviour":"not-offered"},
+      "locality": null,
       "arguments": [],
       "options": [
         {"name":"entity","flags":"-e, --entity <idOrName>","type":"string","required":false},
@@ -4984,6 +5191,7 @@
       "agent": true,
       "draft_only": false,
       "idempotency_key": {"behaviour":"not-offered"},
+      "locality": null,
       "arguments": [],
       "options": [
         {"name":"all","flags":"-a, --all","type":"boolean","required":false},
@@ -5008,6 +5216,7 @@
       "agent": false,
       "draft_only": false,
       "idempotency_key": {"behaviour":"not-offered"},
+      "locality": null,
       "arguments": [
         {"name":"file","type":"string","required":true}
       ],
@@ -5033,6 +5242,7 @@
       "agent": true,
       "draft_only": false,
       "idempotency_key": {"behaviour":"not-offered"},
+      "locality": null,
       "arguments": [],
       "options": [
         {"name":"asOf","flags":"--as-of <date>","type":"string","required":false},
@@ -5057,6 +5267,7 @@
       "agent": false,
       "draft_only": false,
       "idempotency_key": {"behaviour":"not-offered"},
+      "locality": {"remote":"local-only","file_inputs":[],"file_outputs":[],"interactive":true,"long_running":false},
       "arguments": [],
       "options": [
         {"name":"device","flags":"--device","type":"boolean","required":false},
@@ -5071,6 +5282,7 @@
       "agent": false,
       "draft_only": false,
       "idempotency_key": {"behaviour":"not-offered"},
+      "locality": {"remote":"local-only","file_inputs":[],"file_outputs":[],"interactive":false,"long_running":false},
       "arguments": [],
       "options": [
         {"name":"yes","flags":"-y, --yes","type":"boolean","required":false}
@@ -5084,6 +5296,7 @@
       "agent": false,
       "draft_only": false,
       "idempotency_key": {"behaviour":"not-offered"},
+      "locality": null,
       "arguments": [
         {"name":"id","type":"string","required":true},
         {"name":"answer","type":"string","required":true}
@@ -5101,6 +5314,7 @@
       "agent": false,
       "draft_only": false,
       "idempotency_key": {"behaviour":"not-offered"},
+      "locality": null,
       "arguments": [
         {"name":"id","type":"string","required":true}
       ],
@@ -5116,6 +5330,7 @@
       "agent": false,
       "draft_only": false,
       "idempotency_key": {"behaviour":"not-offered"},
+      "locality": null,
       "arguments": [
         {"name":"id","type":"string","required":true}
       ],
@@ -5133,6 +5348,7 @@
       "agent": false,
       "draft_only": false,
       "idempotency_key": {"behaviour":"not-offered"},
+      "locality": null,
       "arguments": [
         {"name":"rule","type":"string","required":true},
         {"name":"criterion","type":"string","required":true}
@@ -5151,6 +5367,7 @@
       "agent": false,
       "draft_only": false,
       "idempotency_key": {"behaviour":"honoured","scope":"onboard"},
+      "locality": null,
       "arguments": [],
       "options": [
         {"name":"balanceAccount","flags":"--balance-account <code>","type":"string","required":false},
@@ -5173,6 +5390,7 @@
       "agent": true,
       "draft_only": false,
       "idempotency_key": {"behaviour":"not-offered"},
+      "locality": null,
       "arguments": [
         {"name":"file","type":"string","required":true}
       ],
@@ -5196,6 +5414,7 @@
       "agent": false,
       "draft_only": false,
       "idempotency_key": {"behaviour":"unneeded"},
+      "locality": null,
       "arguments": [
         {"name":"file","type":"string","required":true}
       ],
@@ -5225,6 +5444,7 @@
       "agent": true,
       "draft_only": false,
       "idempotency_key": {"behaviour":"not-offered"},
+      "locality": null,
       "arguments": [],
       "options": [
         {"name":"all","flags":"-a, --all","type":"boolean","required":false},
@@ -5249,6 +5469,7 @@
       "agent": false,
       "draft_only": false,
       "idempotency_key": {"behaviour":"unneeded"},
+      "locality": null,
       "arguments": [
         {"name":"id","type":"string[]","required":false}
       ],
@@ -5269,6 +5490,7 @@
       "agent": false,
       "draft_only": false,
       "idempotency_key": {"behaviour":"not-offered"},
+      "locality": null,
       "arguments": [],
       "options": [
         {"name":"count","flags":"--count <n>","type":"string","required":false},
@@ -5293,6 +5515,7 @@
       "agent": true,
       "draft_only": false,
       "idempotency_key": {"behaviour":"not-offered"},
+      "locality": null,
       "arguments": [],
       "options": [
         {"name":"entity","flags":"-e, --entity <idOrName>","type":"string","required":false},
@@ -5316,6 +5539,7 @@
       "agent": false,
       "draft_only": false,
       "idempotency_key": {"behaviour":"honoured","scope":"pay-run approve"},
+      "locality": null,
       "arguments": [
         {"name":"id","type":"string","required":true}
       ],
@@ -5341,6 +5565,7 @@
       "agent": false,
       "draft_only": false,
       "idempotency_key": {"behaviour":"not-offered"},
+      "locality": null,
       "arguments": [
         {"name":"id","type":"string","required":true}
       ],
@@ -5365,6 +5590,7 @@
       "agent": false,
       "draft_only": false,
       "idempotency_key": {"behaviour":"not-offered"},
+      "locality": null,
       "arguments": [],
       "options": [
         {"name":"entity","flags":"-e, --entity <idOrName>","type":"string","required":false},
@@ -5388,6 +5614,7 @@
       "agent": false,
       "draft_only": false,
       "idempotency_key": {"behaviour":"honoured","scope":"pay-run post"},
+      "locality": null,
       "arguments": [
         {"name":"id","type":"string","required":true}
       ],
@@ -5414,6 +5641,7 @@
       "agent": false,
       "draft_only": false,
       "idempotency_key": {"behaviour":"not-offered"},
+      "locality": null,
       "arguments": [],
       "options": [
         {"name":"country","flags":"--country <MX|US>","type":"string","required":false,"choices":["MX","US"]},
@@ -5441,6 +5669,7 @@
       "agent": true,
       "draft_only": false,
       "idempotency_key": {"behaviour":"not-offered"},
+      "locality": null,
       "arguments": [],
       "options": [
         {"name":"all","flags":"-a, --all","type":"boolean","required":false},
@@ -5463,6 +5692,7 @@
       "agent": false,
       "draft_only": false,
       "idempotency_key": {"behaviour":"refused"},
+      "locality": null,
       "arguments": [
         {"name":"payment","type":"string","required":true}
       ],
@@ -5490,6 +5720,7 @@
       "agent": false,
       "draft_only": false,
       "idempotency_key": {"behaviour":"honoured","scope":"payment create"},
+      "locality": null,
       "arguments": [
         {"name":"bill","type":"string","required":true}
       ],
@@ -5521,6 +5752,7 @@
       "agent": false,
       "draft_only": false,
       "idempotency_key": {"behaviour":"honoured","scope":"payment reverse"},
+      "locality": null,
       "arguments": [
         {"name":"payment","type":"string","required":true}
       ],
@@ -5544,6 +5776,7 @@
       "agent": false,
       "draft_only": false,
       "idempotency_key": {"behaviour":"unneeded"},
+      "locality": null,
       "arguments": [
         {"name":"payment","type":"string","required":true}
       ],
@@ -5571,6 +5804,7 @@
       "agent": false,
       "draft_only": false,
       "idempotency_key": {"behaviour":"honoured","scope":"payment unapply"},
+      "locality": null,
       "arguments": [
         {"name":"payment","type":"string","required":true}
       ],
@@ -5595,6 +5829,7 @@
       "agent": false,
       "draft_only": false,
       "idempotency_key": {"behaviour":"honoured","scope":"payroll accrue"},
+      "locality": null,
       "arguments": [],
       "options": [
         {"name":"dryRun","flags":"--dry-run","type":"boolean","required":false},
@@ -5619,6 +5854,7 @@
       "agent": true,
       "draft_only": false,
       "idempotency_key": {"behaviour":"not-offered"},
+      "locality": null,
       "arguments": [],
       "options": [
         {"name":"all","flags":"-a, --all","type":"boolean","required":false},
@@ -5644,6 +5880,7 @@
       "agent": true,
       "draft_only": false,
       "idempotency_key": {"behaviour":"not-offered"},
+      "locality": null,
       "arguments": [
         {"name":"id","type":"string","required":true}
       ],
@@ -5667,6 +5904,7 @@
       "agent": false,
       "draft_only": false,
       "idempotency_key": {"behaviour":"not-offered"},
+      "locality": null,
       "arguments": [
         {"name":"key","type":"string","required":true},
         {"name":"value","type":"string","required":false}
@@ -5687,6 +5925,7 @@
       "agent": false,
       "draft_only": false,
       "idempotency_key": {"behaviour":"not-offered"},
+      "locality": null,
       "arguments": [
         {"name":"key","type":"string","required":true}
       ],
@@ -5706,6 +5945,7 @@
       "agent": true,
       "draft_only": false,
       "idempotency_key": {"behaviour":"not-offered"},
+      "locality": null,
       "arguments": [
         {"name":"key","type":"string","required":true}
       ],
@@ -5727,6 +5967,7 @@
       "agent": false,
       "draft_only": false,
       "idempotency_key": {"behaviour":"not-offered"},
+      "locality": null,
       "arguments": [
         {"name":"key","type":"string","required":true}
       ],
@@ -5745,6 +5986,7 @@
       "agent": true,
       "draft_only": false,
       "idempotency_key": {"behaviour":"not-offered"},
+      "locality": null,
       "arguments": [],
       "options": [
         {"name":"all","flags":"-a, --all","type":"boolean","required":false},
@@ -5770,6 +6012,7 @@
       "agent": false,
       "draft_only": false,
       "idempotency_key": {"behaviour":"not-offered"},
+      "locality": null,
       "arguments": [
         {"name":"name","type":"string","required":true}
       ],
@@ -5790,6 +6033,7 @@
       "agent": false,
       "draft_only": false,
       "idempotency_key": {"behaviour":"honoured","scope":"period-reopen"},
+      "locality": null,
       "arguments": [
         {"name":"name","type":"string","required":true}
       ],
@@ -5812,6 +6056,7 @@
       "agent": true,
       "draft_only": false,
       "idempotency_key": {"behaviour":"not-offered"},
+      "locality": null,
       "arguments": [
         {"name":"name","type":"string","required":true}
       ],
@@ -5834,6 +6079,7 @@
       "agent": false,
       "draft_only": false,
       "idempotency_key": {"behaviour":"not-offered"},
+      "locality": null,
       "arguments": [
         {"name":"description","type":"string","required":true}
       ],
@@ -5872,6 +6118,7 @@
       "agent": true,
       "draft_only": false,
       "idempotency_key": {"behaviour":"not-offered"},
+      "locality": null,
       "arguments": [],
       "options": [
         {"name":"all","flags":"-a, --all","type":"boolean","required":false},
@@ -5896,6 +6143,7 @@
       "agent": false,
       "draft_only": false,
       "idempotency_key": {"behaviour":"honoured","scope":"prepaid run"},
+      "locality": null,
       "arguments": [],
       "options": [
         {"name":"dryRun","flags":"--dry-run","type":"boolean","required":false},
@@ -5920,6 +6168,7 @@
       "agent": true,
       "draft_only": false,
       "idempotency_key": {"behaviour":"not-offered"},
+      "locality": null,
       "arguments": [
         {"name":"idOrDescription","type":"string","required":true}
       ],
@@ -5942,6 +6191,7 @@
       "agent": true,
       "draft_only": false,
       "idempotency_key": {"behaviour":"not-offered"},
+      "locality": null,
       "arguments": [],
       "options": [
         {"name":"entity","flags":"-e, --entity <idOrName>","type":"string","required":false},
@@ -5957,6 +6207,7 @@
       "agent": false,
       "draft_only": false,
       "idempotency_key": {"behaviour":"not-offered"},
+      "locality": null,
       "arguments": [
         {"name":"profile","type":"string","required":true}
       ],
@@ -5972,6 +6223,7 @@
       "agent": false,
       "draft_only": false,
       "idempotency_key": {"behaviour":"not-offered"},
+      "locality": null,
       "arguments": [],
       "options": [
         {"name":"accumulableIncome","flags":"--accumulable-income <amount>","type":"string","required":false},
@@ -5999,6 +6251,7 @@
       "agent": false,
       "draft_only": false,
       "idempotency_key": {"behaviour":"not-offered"},
+      "locality": null,
       "arguments": [
         {"name":"id","type":"string","required":false},
         {"name":"answer","type":"string[]","required":false}
@@ -6017,6 +6270,7 @@
       "agent": true,
       "draft_only": false,
       "idempotency_key": {"behaviour":"not-offered"},
+      "locality": null,
       "arguments": [],
       "options": [
         {"name":"all","flags":"-a, --all","type":"boolean","required":false},
@@ -6041,6 +6295,7 @@
       "agent": false,
       "draft_only": false,
       "idempotency_key": {"behaviour":"unneeded"},
+      "locality": null,
       "arguments": [
         {"name":"ref","type":"string","required":true}
       ],
@@ -6064,6 +6319,7 @@
       "agent": false,
       "draft_only": false,
       "idempotency_key": {"behaviour":"refused"},
+      "locality": null,
       "arguments": [
         {"name":"ref","type":"string","required":true}
       ],
@@ -6089,6 +6345,7 @@
       "agent": false,
       "draft_only": false,
       "idempotency_key": {"behaviour":"unneeded"},
+      "locality": null,
       "arguments": [
         {"name":"ref","type":"string","required":true}
       ],
@@ -6112,6 +6369,7 @@
       "agent": true,
       "draft_only": false,
       "idempotency_key": {"behaviour":"not-offered"},
+      "locality": null,
       "arguments": [],
       "options": [
         {"name":"all","flags":"-a, --all","type":"boolean","required":false},
@@ -6144,6 +6402,7 @@
       "agent": false,
       "draft_only": false,
       "idempotency_key": {"behaviour":"honoured","scope":"receipt record"},
+      "locality": null,
       "arguments": [
         {"name":"invoice","type":"string","required":false}
       ],
@@ -6177,6 +6436,7 @@
       "agent": false,
       "draft_only": false,
       "idempotency_key": {"behaviour":"refused"},
+      "locality": null,
       "arguments": [
         {"name":"ref","type":"string","required":true}
       ],
@@ -6201,6 +6461,7 @@
       "agent": true,
       "draft_only": false,
       "idempotency_key": {"behaviour":"not-offered"},
+      "locality": null,
       "arguments": [
         {"name":"ref","type":"string","required":true}
       ],
@@ -6223,6 +6484,7 @@
       "agent": false,
       "draft_only": false,
       "idempotency_key": {"behaviour":"unneeded"},
+      "locality": null,
       "arguments": [
         {"name":"receipt","type":"string","required":true}
       ],
@@ -6250,6 +6512,7 @@
       "agent": false,
       "draft_only": false,
       "idempotency_key": {"behaviour":"honoured","scope":"receipt transfer record"},
+      "locality": null,
       "arguments": [
         {"name":"ref","type":"string","required":true}
       ],
@@ -6275,6 +6538,7 @@
       "agent": false,
       "draft_only": false,
       "idempotency_key": {"behaviour":"refused"},
+      "locality": null,
       "arguments": [
         {"name":"ref","type":"string","required":true}
       ],
@@ -6299,6 +6563,7 @@
       "agent": true,
       "draft_only": false,
       "idempotency_key": {"behaviour":"not-offered"},
+      "locality": null,
       "arguments": [],
       "options": [
         {"name":"all","flags":"-a, --all","type":"boolean","required":false},
@@ -6325,6 +6590,7 @@
       "agent": false,
       "draft_only": false,
       "idempotency_key": {"behaviour":"not-offered"},
+      "locality": null,
       "arguments": [],
       "options": [
         {"name":"dryRun","flags":"--dry-run","type":"boolean","required":false},
@@ -6343,6 +6609,7 @@
       "agent": true,
       "draft_only": false,
       "idempotency_key": {"behaviour":"not-offered"},
+      "locality": null,
       "arguments": [],
       "options": [
         {"name":"all","flags":"-a, --all","type":"boolean","required":false},
@@ -6372,6 +6639,7 @@
       "agent": true,
       "draft_only": false,
       "idempotency_key": {"behaviour":"not-offered"},
+      "locality": null,
       "arguments": [],
       "options": [
         {"name":"all","flags":"-a, --all","type":"boolean","required":false},
@@ -6401,6 +6669,7 @@
       "agent": true,
       "draft_only": false,
       "idempotency_key": {"behaviour":"not-offered"},
+      "locality": null,
       "arguments": [],
       "options": [
         {"name":"all","flags":"-a, --all","type":"boolean","required":false},
@@ -6430,6 +6699,7 @@
       "agent": true,
       "draft_only": false,
       "idempotency_key": {"behaviour":"not-offered"},
+      "locality": null,
       "arguments": [],
       "options": [
         {"name":"account","flags":"--account <code>","type":"string","required":false},
@@ -6460,6 +6730,7 @@
       "agent": true,
       "draft_only": false,
       "idempotency_key": {"behaviour":"not-offered"},
+      "locality": null,
       "arguments": [],
       "options": [
         {"name":"all","flags":"-a, --all","type":"boolean","required":false},
@@ -6489,6 +6760,7 @@
       "agent": true,
       "draft_only": false,
       "idempotency_key": {"behaviour":"not-offered"},
+      "locality": null,
       "arguments": [],
       "options": [
         {"name":"all","flags":"-a, --all","type":"boolean","required":false},
@@ -6520,6 +6792,7 @@
       "agent": true,
       "draft_only": false,
       "idempotency_key": {"behaviour":"not-offered"},
+      "locality": null,
       "arguments": [],
       "options": [
         {"name":"all","flags":"-a, --all","type":"boolean","required":false},
@@ -6544,6 +6817,7 @@
       "agent": false,
       "draft_only": false,
       "idempotency_key": {"behaviour":"not-offered"},
+      "locality": null,
       "arguments": [],
       "options": [
         {"name":"concurrently","flags":"--no-concurrently","type":"boolean","required":false},
@@ -6567,6 +6841,7 @@
       "agent": false,
       "draft_only": false,
       "idempotency_key": {"behaviour":"unneeded"},
+      "locality": null,
       "arguments": [],
       "options": [
         {"name":"dryRun","flags":"--dry-run","type":"boolean","required":false},
@@ -6584,6 +6859,7 @@
       "agent": false,
       "draft_only": false,
       "idempotency_key": {"behaviour":"unneeded"},
+      "locality": null,
       "arguments": [],
       "options": [
         {"name":"cer","flags":"--cer <file>","type":"string","required":true},
@@ -6606,6 +6882,7 @@
       "agent": true,
       "draft_only": false,
       "idempotency_key": {"behaviour":"not-offered"},
+      "locality": null,
       "arguments": [],
       "options": [
         {"name":"entity","flags":"-e, --entity <idOrName>","type":"string","required":false},
@@ -6620,6 +6897,7 @@
       "agent": false,
       "draft_only": false,
       "idempotency_key": {"behaviour":"unneeded"},
+      "locality": null,
       "arguments": [],
       "options": [
         {"name":"dryRun","flags":"--dry-run","type":"boolean","required":false},
@@ -6638,6 +6916,7 @@
       "agent": true,
       "draft_only": false,
       "idempotency_key": {"behaviour":"not-offered"},
+      "locality": null,
       "arguments": [],
       "options": [
         {"name":"entity","flags":"-e, --entity <idOrName>","type":"string","required":false}
@@ -6651,6 +6930,7 @@
       "agent": false,
       "draft_only": false,
       "idempotency_key": {"behaviour":"unneeded"},
+      "locality": null,
       "arguments": [
         {"name":"id","type":"string","required":true}
       ],
@@ -6676,6 +6956,7 @@
       "agent": false,
       "draft_only": false,
       "idempotency_key": {"behaviour":"honoured","scope":"sat download create"},
+      "locality": null,
       "arguments": [],
       "options": [
         {"name":"direction","flags":"--direction <direction>","type":"string","required":true},
@@ -6698,6 +6979,7 @@
       "agent": true,
       "draft_only": false,
       "idempotency_key": {"behaviour":"not-offered"},
+      "locality": null,
       "arguments": [],
       "options": [
         {"name":"entity","flags":"-e, --entity <idOrName>","type":"string","required":false},
@@ -6716,6 +6998,7 @@
       "agent": true,
       "draft_only": false,
       "idempotency_key": {"behaviour":"not-offered"},
+      "locality": null,
       "arguments": [],
       "options": [
         {"name":"entity","flags":"-e, --entity <idOrName>","type":"string","required":false},
@@ -6737,6 +7020,7 @@
       "agent": true,
       "draft_only": false,
       "idempotency_key": {"behaviour":"not-offered"},
+      "locality": null,
       "arguments": [
         {"name":"id","type":"string","required":true}
       ],
@@ -6754,6 +7038,7 @@
       "agent": false,
       "draft_only": false,
       "idempotency_key": {"behaviour":"unneeded"},
+      "locality": null,
       "arguments": [
         {"name":"id","type":"string","required":true}
       ],
@@ -6777,6 +7062,7 @@
       "agent": true,
       "draft_only": false,
       "idempotency_key": {"behaviour":"not-offered"},
+      "locality": null,
       "arguments": [],
       "options": [
         {"name":"entity","flags":"-e, --entity <idOrName>","type":"string","required":false},
@@ -6794,6 +7080,7 @@
       "agent": true,
       "draft_only": false,
       "idempotency_key": {"behaviour":"not-offered"},
+      "locality": null,
       "arguments": [],
       "options": [
         {"name":"entity","flags":"-e, --entity <idOrName>","type":"string","required":false},
@@ -6808,6 +7095,7 @@
       "agent": false,
       "draft_only": false,
       "idempotency_key": {"behaviour":"not-offered"},
+      "locality": null,
       "arguments": [],
       "options": [
         {"name":"acceptRisk","flags":"--accept-risk","type":"boolean","required":false},
@@ -6827,6 +7115,7 @@
       "agent": true,
       "draft_only": false,
       "idempotency_key": {"behaviour":"not-offered"},
+      "locality": null,
       "arguments": [],
       "options": [
         {"name":"entity","flags":"-e, --entity <idOrName>","type":"string","required":false},
@@ -6842,6 +7131,7 @@
       "agent": true,
       "draft_only": false,
       "idempotency_key": {"behaviour":"not-offered"},
+      "locality": null,
       "arguments": [
         {"name":"name","type":"string","required":true}
       ],
@@ -6855,6 +7145,7 @@
       "agent": true,
       "draft_only": false,
       "idempotency_key": {"behaviour":"not-offered"},
+      "locality": null,
       "arguments": [],
       "options": [
         {"name":"all","flags":"--all","type":"boolean","required":false},
@@ -6871,6 +7162,7 @@
       "agent": false,
       "draft_only": false,
       "idempotency_key": {"behaviour":"unneeded"},
+      "locality": null,
       "arguments": [],
       "options": [
         {"name":"allTenants","flags":"--all-tenants","type":"boolean","required":false},
@@ -6891,6 +7183,7 @@
       "agent": true,
       "draft_only": false,
       "idempotency_key": {"behaviour":"not-offered"},
+      "locality": null,
       "arguments": [],
       "options": [
         {"name":"all","flags":"-a, --all","type":"boolean","required":false},
@@ -6918,6 +7211,7 @@
       "agent": false,
       "draft_only": false,
       "idempotency_key": {"behaviour":"unneeded"},
+      "locality": null,
       "arguments": [
         {"name":"id","type":"string","required":true}
       ],
@@ -6945,6 +7239,7 @@
       "agent": false,
       "draft_only": false,
       "idempotency_key": {"behaviour":"not-offered"},
+      "locality": null,
       "arguments": [
         {"name":"name","type":"string","required":true}
       ],
@@ -6962,6 +7257,7 @@
       "agent": false,
       "draft_only": false,
       "idempotency_key": {"behaviour":"not-offered"},
+      "locality": null,
       "arguments": [],
       "options": [
         {"name":"all","flags":"-a, --all","type":"boolean","required":false},
@@ -6983,6 +7279,7 @@
       "agent": true,
       "draft_only": false,
       "idempotency_key": {"behaviour":"not-offered"},
+      "locality": null,
       "arguments": [],
       "options": [
         {"name":"by","flags":"--by <dimension>","type":"string","required":false,"default":"model"},
@@ -7000,6 +7297,7 @@
       "agent": false,
       "draft_only": false,
       "idempotency_key": {"behaviour":"not-offered"},
+      "locality": null,
       "arguments": [
         {"name":"email","type":"string","required":true}
       ],
@@ -7017,6 +7315,7 @@
       "agent": false,
       "draft_only": false,
       "idempotency_key": {"behaviour":"not-offered"},
+      "locality": null,
       "arguments": [],
       "options": [
         {"name":"email","flags":"--email <address>","type":"string","required":false},
@@ -7035,6 +7334,7 @@
       "agent": false,
       "draft_only": false,
       "idempotency_key": {"behaviour":"not-offered"},
+      "locality": null,
       "arguments": [],
       "options": [
         {"name":"all","flags":"-a, --all","type":"boolean","required":false},
@@ -7057,6 +7357,7 @@
       "agent": false,
       "draft_only": false,
       "idempotency_key": {"behaviour":"not-offered"},
+      "locality": null,
       "arguments": [],
       "options": [
         {"name":"entity","flags":"-e, --entity <idOrName>","type":"string","required":false},
@@ -7079,6 +7380,7 @@
       "agent": true,
       "draft_only": false,
       "idempotency_key": {"behaviour":"not-offered"},
+      "locality": null,
       "arguments": [],
       "options": [
         {"name":"entity","flags":"-e, --entity <idOrName>","type":"string","required":false},
@@ -7101,6 +7403,7 @@
       "agent": false,
       "draft_only": false,
       "idempotency_key": {"behaviour":"not-offered"},
+      "locality": null,
       "arguments": [
         {"name":"vendor","type":"string","required":false}
       ],
@@ -7125,6 +7428,7 @@
       "agent": false,
       "draft_only": false,
       "idempotency_key": {"behaviour":"not-offered"},
+      "locality": null,
       "arguments": [
         {"name":"name","type":"string","required":true}
       ],
@@ -7153,6 +7457,7 @@
       "agent": false,
       "draft_only": false,
       "idempotency_key": {"behaviour":"not-offered"},
+      "locality": null,
       "arguments": [
         {"name":"vendor","type":"string","required":true}
       ],
@@ -7177,6 +7482,7 @@
       "agent": true,
       "draft_only": false,
       "idempotency_key": {"behaviour":"not-offered"},
+      "locality": null,
       "arguments": [
         {"name":"search","type":"string","required":false}
       ],
@@ -7206,6 +7512,7 @@
       "agent": true,
       "draft_only": false,
       "idempotency_key": {"behaviour":"not-offered"},
+      "locality": null,
       "arguments": [
         {"name":"vendor","type":"string","required":true}
       ],
@@ -7229,6 +7536,7 @@
       "agent": false,
       "draft_only": false,
       "idempotency_key": {"behaviour":"not-offered"},
+      "locality": null,
       "arguments": [
         {"name":"vendor","type":"string","required":true}
       ],
@@ -7251,6 +7559,7 @@
       "agent": false,
       "draft_only": false,
       "idempotency_key": {"behaviour":"not-offered"},
+      "locality": null,
       "arguments": [
         {"name":"vendor","type":"string","required":true}
       ],
@@ -7272,6 +7581,7 @@
       "agent": false,
       "draft_only": false,
       "idempotency_key": {"behaviour":"not-offered"},
+      "locality": null,
       "arguments": [
         {"name":"vendor","type":"string","required":true}
       ],
@@ -7296,6 +7606,7 @@
       "agent": false,
       "draft_only": false,
       "idempotency_key": {"behaviour":"not-offered"},
+      "locality": null,
       "arguments": [],
       "options": [
         {"name":"employee","flags":"--employee <employee>","type":"string","required":false},
@@ -7319,6 +7630,7 @@
       "agent": true,
       "draft_only": false,
       "idempotency_key": {"behaviour":"not-offered"},
+      "locality": null,
       "arguments": [],
       "options": [
         {"name":"entity","flags":"-e, --entity <idOrName>","type":"string","required":false},
@@ -7340,6 +7652,7 @@
       "agent": false,
       "draft_only": false,
       "idempotency_key": {"behaviour":"not-offered"},
+      "locality": {"remote":"local-only","file_inputs":[],"file_outputs":["output"],"interactive":false,"long_running":true},
       "arguments": [],
       "options": [
         {"name":"apiUrl","flags":"--api-url <url>","type":"string","required":false},
@@ -7361,6 +7674,7 @@
       "agent": false,
       "draft_only": false,
       "idempotency_key": {"behaviour":"not-offered"},
+      "locality": null,
       "arguments": [
         {"name":"name","type":"string","required":true}
       ],
@@ -7379,6 +7693,7 @@
       "agent": true,
       "draft_only": false,
       "idempotency_key": {"behaviour":"not-offered"},
+      "locality": null,
       "arguments": [],
       "options": [
         {"name":"entity","flags":"-e, --entity <idOrName>","type":"string","required":false},
@@ -7395,6 +7710,7 @@
       "agent": false,
       "draft_only": false,
       "idempotency_key": {"behaviour":"not-offered"},
+      "locality": null,
       "arguments": [
         {"name":"name","type":"string","required":true}
       ],
@@ -7412,6 +7728,7 @@
       "agent": true,
       "draft_only": false,
       "idempotency_key": {"behaviour":"not-offered"},
+      "locality": null,
       "arguments": [],
       "options": [
         {"name":"entity","flags":"-e, --entity <idOrName>","type":"string","required":false},
@@ -7427,6 +7744,7 @@
       "agent": true,
       "draft_only": false,
       "idempotency_key": {"behaviour":"not-offered"},
+      "locality": null,
       "arguments": [],
       "options": [],
       "output": {"formats":[],"file":false}
@@ -7438,6 +7756,7 @@
       "agent": false,
       "draft_only": false,
       "idempotency_key": {"behaviour":"not-offered"},
+      "locality": null,
       "arguments": [
         {"name":"year","type":"string","required":true}
       ],
@@ -7458,6 +7777,7 @@
       "agent": false,
       "draft_only": false,
       "idempotency_key": {"behaviour":"not-offered"},
+      "locality": null,
       "arguments": [
         {"name":"year","type":"string","required":true}
       ],
@@ -7478,6 +7798,7 @@
       "agent": true,
       "draft_only": false,
       "idempotency_key": {"behaviour":"not-offered"},
+      "locality": null,
       "arguments": [],
       "options": [
         {"name":"all","flags":"-a, --all","type":"boolean","required":false},
@@ -7502,6 +7823,7 @@
       "agent": true,
       "draft_only": false,
       "idempotency_key": {"behaviour":"not-offered"},
+      "locality": null,
       "arguments": [
         {"name":"year","type":"string","required":true}
       ],

@@ -436,6 +436,18 @@ export const EN = {
     'The reconciliation seal reached {sealed} of {count} book item(s). The missing ones were already sealed, belong to an unposted entry, or are not of the same entity as group {group}. Nothing is sealed halfway: check the list with `bank book-item list` and build the group again.',
   'error.VALIDATION_ERROR.bank_book_item.partial_release':
     'Released {released} of {count} book item(s). The missing ones were not sealed, or their seal was set by something other than a bank match group of this entity (the account certification uses the same column) and it is not lifted from here.',
+  // ---- MNE-001-340 · the OFX/QFX reader of src/services/banking/parsers/ofx.ts (#124, J1·13) ----
+  'error.VALIDATION_ERROR.bank_ofx.empty': 'The file is empty: there is no statement to read.',
+  'error.VALIDATION_ERROR.bank_ofx.not_ofx':
+    'The file is not OFX: it has no <OFX> element. Check --format, or leave it out and the format is recognised from the content.',
+  'error.VALIDATION_ERROR.bank_ofx.malformed':
+    'The OFX file is malformed: line {line} closes <{tag}>, which is not open. Nothing was read.',
+  'error.VALIDATION_ERROR.bank_ofx.truncated':
+    'The OFX file is cut off: it ends with <{tag}> still open. Part of a statement would enter with the whole balance of the bank and only some of its movements, so nothing was read: download it again.',
+  'error.VALIDATION_ERROR.bank_ofx.credit_card':
+    'The file is a credit card statement (<CCSTMTRS>). Only bank account statements (<STMTRS>) are read from OFX for now.',
+  'error.VALIDATION_ERROR.bank_ofx.no_statement':
+    'The file is OFX but carries no bank account statement (<STMTRS>){code, select, none {.} other {: the bank answered status {code}{message, select, none {} other { ({message})}}.}}',
 
   // ---- MNE-001-824 · I9 by folder, part 2b, part 1: the identifier and field checks of a bank account and the refusals of bank transaction reclassify in src/services/banking (issue #151) ----
   // `error.<CODE>.<area>.<case>`, codes and fields unchanged: VALIDATION_ERROR
@@ -1147,6 +1159,14 @@ export const EN = {
   'assets.depreciation.skipped_units_of_production':
     '{asset} was skipped and nothing was posted for it: it depreciates by units of production, and the production of {period} cannot be captured yet. Book its charge by hand (mnemosine entry create), or give it another method (mnemosine asset edit --method); the close counts it under `depreciacion_faltante_al_cierre`.',
   // ---- end of MNE-001-881 ----
+  // ---- MNE-001-885 · the base the panel did not choose: written, never posted (issue #1069) ----
+  /** `depreciation post`: rows of the other book this run wrote or rewrote with `is_posted = false`. */
+  'assets.depreciation.unposted_written':
+    '{count, plural, one {# row} other {# rows}} of the {book} book written without posting: the base the panel did not choose, kept beside the posted one. It never reaches the ledger.',
+  /** `depreciation post`: an asset whose other schedule could not be computed; `detail` names it and why. */
+  'assets.depreciation.unposted_failed':
+    'The {book} book was not written for {detail}. Nothing posted depends on it.',
+  // ---- end of MNE-001-885 ----
   // ---- MNE-001-880 · asset edit: an asset with no live depreciation row is corrected (issue #1069) ----
   /** `asset edit`: a live row exists. `entries` names up to six of its entries, `more` counts the rest. */
   'error.VALIDATION_ERROR.asset.edit_has_posted_months':
@@ -1460,6 +1480,9 @@ export const EN = {
   /** `.refine` of `matched_amount`: not a plain positive decimal that fits DECIMAL(19,4). */
   'error.VALIDATION_ERROR.schema.matched_amount_scale':
     'matched_amount must be a positive decimal with at most 4 fractional digits',
+  /** `.refine` of `ending_balance_per_bank` when opening a reconciliation: not a plain decimal that fits DECIMAL(19,4) (MNE-001-286). */
+  'error.VALIDATION_ERROR.schema.ending_balance_per_bank_decimal':
+    'ending_balance_per_bank must be a decimal with at most 4 fractional digits',
   /** The array minimum of an invoice's `lines`. */
   'error.VALIDATION_ERROR.schema.invoice_min_lines': 'At least 1 line required',
   /** The array minimum of a journal entry's `lines`. */
@@ -1530,7 +1553,7 @@ export const EN = {
   'policy.depreciation_basis.question':
     'Which depreciation drives the expense you post: book life or the tax rate?',
   'policy.depreciation_basis.impact':
-    'Governs `depreciation run`. With "vida_util_nif" the monthly expense follows the useful life you set per asset (NIF C-6). With "tasa_lisr" it follows the tax rate stored on each asset, at most the maximum of its class (arts. 34-35 LISR), applied to the original investment with no salvage value subtracted (art. 31 LISR), which is what most Mexican SMEs book so that the accounting and the deduction do not diverge; "vida_util_nif" spreads the cost less the salvage value. Only ONE schedule is computed and posted: the other basis is not kept in parallel. An asset without a stored tax rate (registered before the rates existed) keeps running on its useful life, on cost less the salvage value, under either answer. An asset that already posted rows never switches basis: if you change this answer, the run refuses that asset with the reason instead of depreciating it on the other basis.',
+    'Governs `depreciation run`. With "vida_util_nif" the monthly expense follows the useful life you set per asset (NIF C-6). With "tasa_lisr" it follows the tax rate stored on each asset, at most the maximum of its class (arts. 34-35 LISR), applied to the original investment with no salvage value subtracted (art. 31 LISR), which is what most Mexican SMEs book so that the accounting and the deduction do not diverge; "vida_util_nif" spreads the cost less the salvage value. Only this schedule is posted; each run also writes the row of the other basis for the month without posting it (it never reaches the ledger), so the two can be compared. An asset without a stored tax rate (registered before the rates existed) keeps running on its useful life, on cost less the salvage value, under either answer. An asset that already posted rows never switches basis: if you change this answer, the run refuses that asset with the reason instead of depreciating it on the other basis.',
   'policy.depreciation_basis.rationale':
     'It is what the financial statements are supposed to show, and it is the column the engine already used. Choosing the tax rate is a legitimate simplification, but it has to be chosen.',
   'policy.depreciation_basis.why':
@@ -1547,7 +1570,7 @@ export const EN = {
   'policy.depreciation_basis.us.question':
     'Which depreciation drives the expense you post: the book useful life or the asset\'s tax method (MACRS)?',
   'policy.depreciation_basis.us.impact':
-    'Governs `depreciation run`. With "vida_util_nif" the monthly expense follows the useful life and the book method you set per asset. With "tasa_lisr" it follows the tax method stored on the asset: a MACRS asset runs Table A-1 of IRS Pub. 946 by tax year, on its whole cost, with its class written. The values keep their persisted names. Only ONE schedule is computed and posted: the other is not kept in parallel. An asset that already posted rows never switches basis: if you change this answer, the run refuses that asset with the reason.',
+    'Governs `depreciation run`. With "vida_util_nif" the monthly expense follows the useful life and the book method you set per asset. With "tasa_lisr" it follows the tax method stored on the asset: a MACRS asset runs Table A-1 of IRS Pub. 946 by tax year, on its whole cost, with its class written. The values keep their persisted names. Only this schedule is posted; each run also writes the row of the other basis for the month without posting it (it never reaches the ledger), so the two can be compared. An asset that already posted rows never switches basis: if you change this answer, the run refuses that asset with the reason.',
   'policy.depreciation_basis.us.rationale':
     'The financial statements show the useful life you estimate for each asset; MACRS (IRS Pub. 946) is the schedule of the tax return, and the two differ. Booking the tax schedule keeps books and return together, a legitimate simplification that has to be chosen, so the book life is the default.',
   'policy.depreciation_basis.us.option.vida_util_nif':
@@ -4718,6 +4741,20 @@ export const EN = {
   'bank.import.dry_run': 'Dry run: it was parsed, it was checked, and the write was rolled back.',
   'bank.import.staging_note':
     'Bank staging: none of this is in the ledger until it is matched and reconciled.',
+  // MNE-001-340 · what the OFX/QFX reader ignored, guessed or could not use (#124)
+  'bank.ofx.several_statements':
+    'The file carries {count} statements (<STMTRS>); the first was read and the rest ignored. Split them into separate files to import them all.',
+  'bank.ofx.line_skipped': 'Line {line}: the movement was skipped, its {field} cannot be read: «{value}».',
+  'bank.ofx.missing_fitid':
+    'Line {line}: the movement has no FITID, so a new download cannot recognise it by the id of the bank; it is told apart by its content only.',
+  'bank.ofx.repeated_fitid':
+    'FITID {fitid} appears {count} times in the file: it is not unique, so those movements enter without it and are told apart by their content only.',
+  'bank.ofx.correction':
+    'Line {line}: the bank marks this movement as a correction ({action} of {target}); it entered as a line of its own: review it by hand.',
+  'bank.ofx.no_ledger_balance':
+    'The file carries no readable ledger balance (<LEDGERBAL>): the closing balance is derived from the lines, or asserted with --closing-balance.',
+  'bank.ofx.balance_date':
+    'The ledger balance is as of {asOf} and the statement ends on {end}: the balance chain may not close.',
   'bank.statement.list.status_not_applicable':
     '-s/--status does not apply to a bank statement: it has no lifecycle state. Its verdict is ' +
     'computed as it is read (the `chain` column), and what judges it is `bank statement check`, ' +
