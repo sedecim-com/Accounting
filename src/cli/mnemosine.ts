@@ -3784,7 +3784,8 @@ registerCompletionCommand(program, { palette: c, shutdown, reportError });
 // no devuelve el comando y ese archivo lo escribe otra mano; migrarla es mover
 // la declaración y borrar la búsqueda.
 const completionCmd = (program.commands as Command[]).find((cmd) => cmd.name() === 'completion');
-if (completionCmd) declareRisk(completionCmd, { risk: 'lectura', agent: true });
+// Local by nature: the script is for the shell of the machine that asks for it.
+if (completionCmd) declareRisk(completionCmd, { risk: 'lectura', agent: true, remote: 'local-only' });
 
 // Las declaraciones de riesgo que faltaban, sobre el árbol ya completo.
 //
