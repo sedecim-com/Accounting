@@ -88,6 +88,8 @@ export const EMAIL_EDGES = [
 /** A valid value per published `pattern`; an unknown pattern is a new case to add here. */
 const PATTERN_SAMPLES: Readonly<Record<string, string>> = {
   '^\\d{4}-\\d{2}-\\d{2}': '2024-01-15',
+  // The same calendar day, anchored at the end (MNE-001-286).
+  '^\\d{4}-\\d{2}-\\d{2}$': '2024-01-15',
   // An SSN (MNE-001-1122): the suite's synthetic one.
   '^(\\d{3})-?(\\d{2})-?(\\d{4})$': '000-00-0977',
 };
@@ -376,6 +378,9 @@ const SAMPLE_FIXUPS: Readonly<Record<string, SampleFixup>> = {
   // refinement that JSON Schema cannot sample): every sample carries one.
   'POST /v1/bank-accounts/transactions/:id/match': (body) =>
     isNode(body) ? { ...body, matched_amount: '1.00' } : body,
+  // Opening a reconciliation asserts the statement's closing balance, a decimal (MNE-001-286).
+  'POST /v1/bank-accounts/:account_id/reconciliations': (body) =>
+    isNode(body) ? { ...body, ending_balance_per_bank: '1.00' } : body,
   // "xml_content or xml_contents array is required".
   'POST /v1/upload': withField('xml_content'),
   // A Form W-4 holds only the form's fields (MNE-001-976): the record sample's own key is not one.

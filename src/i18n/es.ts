@@ -1191,6 +1191,8 @@ export const ES: Record<keyof typeof EN, string> = {
   'error.VALIDATION_ERROR.schema.matched_amount_positive': 'matched_amount debe ser un decimal positivo',
   'error.VALIDATION_ERROR.schema.matched_amount_scale':
     'matched_amount debe ser un decimal positivo con 4 decimales como máximo',
+  'error.VALIDATION_ERROR.schema.ending_balance_per_bank_decimal':
+    'ending_balance_per_bank debe ser un decimal con 4 decimales como máximo',
   'error.VALIDATION_ERROR.schema.invoice_min_lines': 'Hace falta al menos 1 renglón',
   'error.VALIDATION_ERROR.schema.entry_min_lines': 'Hacen falta al menos 2 renglones',
   'error.VALIDATION_ERROR.schema.void_reason_required': 'Para anular hace falta un motivo',
