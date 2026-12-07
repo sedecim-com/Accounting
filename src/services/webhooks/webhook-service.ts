@@ -2,6 +2,7 @@ import { v4 as uuidv4 } from 'uuid';
 import { query } from '../../database/connection.js';
 import { assertUrlDeWebhook, assertDestinoPublico } from './url-guard.js';
 import { hashWebhookSignature } from '../../utils/encryption.js';
+import { safeErrorLog } from '../../utils/safe-error-log.js';
 import { politicaDe, veredicto, razonDeMuerte, retryConfigInicial } from './politica-reintento.js';
 import type { WebhookSubscription, WebhookDelivery } from '../../types/index.js';
 
@@ -100,7 +101,7 @@ export async function dispatchEvent(
 
     // Fire and forget - in production use BullMQ
     deliverWebhook(deliveryId, sub, payload).catch((err) => {
-      console.error(`Webhook delivery failed for ${deliveryId}:`, err);
+      console.error(`Webhook delivery failed for ${deliveryId}:`, safeErrorLog(err));
     });
   }
 }

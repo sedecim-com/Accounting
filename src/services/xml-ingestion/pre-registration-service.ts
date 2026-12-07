@@ -56,6 +56,7 @@ function tipoDocumentoDe(tipo: string | undefined, direction: CfdiDirection): st
 import { RulesEngine, autoRuleRequiring, Rule, RuleActions, RuleEvaluationResult } from './rules-engine.js';
 import { AccountingError, AppError, NotFoundError, ValidationError, type ErrorMessageKey } from '../../utils/errors.js';
 import { nextEntityNumber, nextVendorNumber, type Queryable } from '../../utils/sequence.js';
+import { safeErrorLog } from '../../utils/safe-error-log.js';
 
 /**
  * Which side of the operation the entity is on (ING-3 · #320). The RFC of the
@@ -336,7 +337,7 @@ export class PreRegistrationService {
 
     // Async SAT validation (non-blocking)
     this.satValidator.validateAndUpdate(xmlDocId).catch((err) =>
-      console.error('SAT validation error:', err)
+      console.error('SAT validation error:', safeErrorLog(err))
     );
 
     // Create pre-registration
@@ -455,7 +456,7 @@ export class PreRegistrationService {
         bill = result.bill;
         journalEntry = result.journalEntry ?? undefined;
       } catch (err) {
-        console.error('Auto-processing failed:', err);
+        console.error('Auto-processing failed:', safeErrorLog(err));
       }
     }
 
