@@ -1,6 +1,7 @@
 import { Request, Response, NextFunction } from 'express';
 import { v4 as uuidv4 } from 'uuid';
 import { query } from '../../../database/connection.js';
+import { safeErrorLog } from '../../../utils/safe-error-log.js';
 
 // ============================================================
 // LA BITÁCORA NO GUARDA EN CLARO LO QUE LAS TABLAS CIFRAN (S1).
@@ -127,7 +128,7 @@ export function auditLogMiddleware(req: Request, res: Response, next: NextFuncti
             req.get('user-agent'),
             requestId,
           ]
-        ).catch((err) => console.error('Audit log error:', err));
+        ).catch((err) => console.error('Audit log error:', { request_id: requestId, ...safeErrorLog(err) }));
       }
     }
 
