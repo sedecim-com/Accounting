@@ -148,6 +148,16 @@ export const EN = {
   'error.CREDIT_NOTE_ALREADY_POSTED': "{note} already has an entry or is not this entity's: no second one is linked.",
   'error.FX_BANK_CURRENCY_MISMATCH':
     '{payment} is in {currency} but its bank account is kept in {bankCurrency}. The bank converted the money at its own rate, which this payment does not carry: record it against a {currency} bank account, or record the conversion separately.',
+  // MNE-001-955 · a foreign-currency payment through a bank account kept in another currency, under
+  // fx_payment_through_other_currency_account. `reason` is functional, same_currency or no_account.
+  'error.FX_BANK_CURRENCY_MISMATCH.refused':
+    '{payment} is in {currency} but its bank account is kept in {bankCurrency}. The bank converted the money at its own rate, which this payment does not carry, and the firm answers refuse to fx_payment_through_other_currency_account. Nothing was recorded. Record it against a {currency} bank account or, to book what the bank moved, answer `mnemosine pending define fx_payment_through_other_currency_account bank_amount` and give the amount with --bank-amount.',
+  'error.FX_BANK_CURRENCY_MISMATCH.bank_amount_missing':
+    '{payment} is in {currency} and its bank account is kept in {bankCurrency}. The firm books such a payment at what the bank moved (fx_payment_through_other_currency_account = bank_amount), and none was given: state the {bankCurrency} the bank took or paid with --bank-amount. Nothing was recorded.',
+  'error.FX_BANK_CURRENCY_MISMATCH.third_currency':
+    "{payment} is in {currency} and its bank account is kept in {bankCurrency}, which is neither the payment's currency nor the books' ({functional}). --bank-amount takes the amount in {functional} only: an amount in {bankCurrency} would need a rate of its own. Nothing was recorded. Record it against a {currency} or an {functional} bank account.",
+  'error.FX_BANK_AMOUNT_NOT_APPLICABLE':
+    "{payment}: --bank-amount {amount} was given, but {reason, select, functional {the payment is in the currency the books are kept in} same_currency {its bank account is kept in the payment's own currency} other {it names no bank account}}, so there is no conversion by the bank to book. Nothing was recorded; leave --bank-amount out.",
   'error.PAYMENT_ALLOCATION_NOT_FOUND.no_live_allocation':
     '{payment}: no live allocation to invoice {invoice} is waiting for its released IVA, so the amount an unapply would re-park cannot be recorded.',
   'error.PAYMENT_ALLOCATION_NOT_FOUND.release_not_recorded':
@@ -324,6 +334,8 @@ export const EN = {
   'error.VALIDATION_ERROR.payment.document_rate_missing':
     '{document} is in {currency} but its exchange_rate is {rate} (the capture default): it was posted unconverted. Correct the document before {settle, select, cobrarlo {collecting it} other {paying it}}: the exchange difference is measured against the rate the document was born with (NIF B-15).',
   'error.VALIDATION_ERROR.payment.rate_not_positive': "The payment's exchange rate ({rate}) has to be greater than zero.",
+  'error.VALIDATION_ERROR.payment.bank_amount_not_positive':
+    'The amount the bank moved (--bank-amount) has to be greater than zero; "{amount}" is not. Nothing was recorded.',
   'error.VALIDATION_ERROR.payment.bank_account_inactive':
     'The bank account "{account}" is inactive: it records no new movements. Choose an active account from `bank account list`.',
   'error.VALIDATION_ERROR.payment.advance_other_currency':
@@ -2782,6 +2794,23 @@ export const EN = {
     'A line on the exchange gain or loss account',
   'policy.fx_conversion_cent_difference.option.largest_line':
     'A line on the account of the document\'s largest line',
+
+  'policy.fx_payment_through_other_currency_account.question':
+    'A foreign-currency payment goes out of a bank account kept in another currency, and the bank converted it at its own rate: is it recorded, and at what figure?',
+  'policy.fx_payment_through_other_currency_account.impact':
+    'Governs `payment create` for a vendor bill in a foreign currency paid from a bank account kept in another currency; ar-ap-posting.ts reads it only when the bank account is kept in a currency other than the payment\'s. With "refuse" the payment is not recorded and the message says why. With "bank_amount" the person states with --bank-amount what the bank took, in the currency the books are kept in: the bank line is that amount, with no amount in the foreign currency, so the closing revaluation does not revalue that account; each bill is settled at its own rate, and the gap is realized exchange gain or loss. An account kept in a third currency is refused under both. A customer receipt deposited into such an account is still refused, and so is linking such an account afterwards with `payment trace record --bank`.',
+  'policy.fx_payment_through_other_currency_account.rationale':
+    'NIF B-15, as the accounting manual of this system carries it, makes the difference between a document\'s historical rate and the rate at which it is paid a realized exchange difference. When the money goes through an account in another currency that rate is the bank\'s, and only the person holding the bank statement knows it. Refusing records nothing at a figure the firm did not state: the conservative option of ADR-0006, and what the system did before this key.',
+  'policy.fx_payment_through_other_currency_account.why':
+    'Firms differ: some pay foreign bills only from an account in that currency, others pay them from their peso account and book what the bank charged. Until you choose, I refuse such a payment, as before this key.',
+  'policy.fx_payment_through_other_currency_account.what':
+    'With "refuse" I refuse the payment and name the account. With "bank_amount" I book the amount the bank took, and the realized difference against each bill\'s rate.',
+  'policy.fx_payment_through_other_currency_account.if_skipped':
+    'I refuse a foreign-currency payment through a bank account kept in another currency.',
+  'policy.fx_payment_through_other_currency_account.option.refuse':
+    'Refuse the payment: it goes through an account in its own currency',
+  'policy.fx_payment_through_other_currency_account.option.bank_amount':
+    'Record what the bank took, stated with --bank-amount; the gap is realized exchange difference',
 
   'policy.received_cfdi_exchange_rate.question':
     'A vendor\'s CFDI arrives in a currency other than the one the books are kept in: at which exchange rate is it recorded?',
@@ -7170,6 +7199,45 @@ export const EN = {
   'root.review.seed.done': 'Criterion seeded by {email}; review it with: mnemosine memory',
   'root.review.seed.failed': 'The rejection stands; the criterion was not seeded.',
   // ==== end of I8b · root, part 2 ====
+  // ==== I8b · run-time strings by key, family root, part 3 (MNE-001-801, issue #150) ====
+  // `review` and `ingest`. The English is byte for byte ("draft(s)", "file(s)", "duplicate(s)" and "criteria seeded"
+  // with one included). The code adds the leading line breaks, the indents, the "✔"/"✘" marks and the colours.
+  'root.review.none_pending': 'No drafts pending review.',
+  'root.review.dry_run': '(dry-run: {count} draft(s) pending; nothing was approved or rejected)',
+  'root.review.idempotency_ignored':
+    '--idempotency-key does not apply to the interactive queue: each approval is bound to the exact reviewed content (hash) and a repeat is refused by the draft status.',
+  /** After `mnemosine review · `. */
+  'root.review.header': '{entity} · {count} pending · reviewer: {email}',
+  'root.review.unclear_next': 'Nothing was done to this draft; moving on to the next one.',
+  'root.review.skipped': 'Skipped: the draft stays pending.',
+  'root.review.edit.unchanged': 'Nothing changed: it would post exactly as the model proposed.',
+  'root.review.edit.diff': 'Model → you:',
+  'root.review.edit.approve': 'Approve and post THIS version?',
+  'root.review.edit.not_approved': 'Not approved: the correction is discarded and the draft stays pending.',
+  'root.review.posted': 'Journal entry {entry} created and posted.',
+  'root.review.invalid': 'The draft no longer passes validation (the chart of accounts may have changed):',
+  'root.review.invalid_stays': 'It stays pending; reject it if it no longer applies.',
+  /** The code adds the space after the colon, where the answer is typed. */
+  'root.review.reject.reason': 'Rejection reason:',
+  'root.review.reject.done': 'Draft rejected.',
+  'root.review.reject.failed': 'The draft is left as-is; continuing with the next one.',
+  'root.review.done': 'Done: {approved} approved ({corrected} corrected first), {rejected} rejected, {seeded} criteria seeded.',
+  /** After `mnemosine ingest · {entity} · ` and `mnemosine ingest --dry-run · {entity} · `. */
+  'root.ingest.files': '{count} file(s)',
+  'root.ingest.dry_run':
+    '(dry-run: nothing was written and nothing external was called. Firm rules, AI classification and the journal-entry plan are decided on the real run.)',
+  'root.ingest.idempotency_ignored': '--idempotency-key does not apply to the batch: each CFDI deduplicates on its own UUID/hash.',
+  'root.ingest.warning': 'Warning: {warning}',
+  'root.ingest.deterministic_only': 'Only the deterministic layer runs.',
+  /** The provider slot of the header when no profile has a credential. */
+  'root.ingest.no_provider': 'no model provider',
+  'root.ingest.auto_post': 'auto-post ≥{minConfidence} up to {maxAmount}',
+  'root.ingest.no_auto_post': 'no auto-post (everything to draft)',
+  'root.ingest.summary_label': 'Summary:',
+  'root.ingest.summary': '{autoPosted} auto-posted, {rules} by rules, {drafts} draft(s), {blocked} blocked, {duplicates} duplicate(s), {errors} with errors',
+  'root.ingest.review_hint': 'Review the drafts with: mnemosine review',
+  'root.ingest.questions_hint': 'Answer the questions with: mnemosine questions',
+  // ==== end of I8b · root, part 3 ====
   // ==== I8b · run-time strings by key, family ar, part 1 (MNE-001-802, issue #150) ====
   // `src/cli/invoice-command.ts` and `src/cli/ar-command.ts`. The English is
   // what those files printed, byte for byte ("gap(s)" and "warning(s)"
@@ -9911,6 +9979,8 @@ export const EN = {
   'help.payment.create.option.to_foreign_bank': 'destination bank name when it is a foreign one',
   'help.payment.create.option.discount': 'early-payment discount taken',
   'help.payment.create.option.memo': 'note stored with the payment',
+  'help.payment.create.option.bank_amount':
+    "what the bank took, in the currency of the bank account, when that is not the payment's: the gap against the bill's rate is realized FX (fx_payment_through_other_currency_account = bank_amount)",
   'help.payment.apply.description':
     'Apply an existing payment to specific bills: partial, with discount, or short-paid',
   'help.payment.apply.argument.payment': 'payment number or id whose on-account balance is to be applied',

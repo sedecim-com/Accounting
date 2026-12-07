@@ -1863,6 +1863,11 @@ Options:
   --to-foreign-bank <name>  destination bank name when it is a foreign one
   --discount <amount>       early-payment discount taken
   --memo <text>             note stored with the payment
+  --bank-amount <amount>    what the bank took, in the currency of the bank
+                            account, when that is not the payment's: the gap
+                            against the bill's rate is realized FX
+                            (fx_payment_through_other_currency_account =
+                            bank_amount)
   -e, --entity <idOrName>   legal entity to operate on (defaults to the active
                             one)
   -t, --tenant <id>         tenant (firm) whose data to scope to

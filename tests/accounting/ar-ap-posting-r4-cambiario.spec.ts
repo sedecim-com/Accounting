@@ -67,6 +67,8 @@ function fakeClient(
     released?: string;
     /** MNE-001-862 · the firm's answer to fx_conversion_cent_difference (none: the catalogue default). */
     centPolicy?: string;
+    /** MNE-001-955 · the firm's answer to fx_payment_through_other_currency_account (none: the catalogue default). */
+    bankPolicy?: string;
   } = {}
 ): pg.PoolClient {
   const query = async (
@@ -90,7 +92,9 @@ function fakeClient(
       return {
         rows: opts.centPolicy && p[1] === 'fx_conversion_cent_difference'
           ? [{ key: p[1], status: 'resolved', resolved_value: opts.centPolicy, question: '', resolution_notes: null, jurisdiction: null }]
-          : [],
+          : opts.bankPolicy && p[1] === 'fx_payment_through_other_currency_account'
+            ? [{ key: p[1], status: 'resolved', resolved_value: opts.bankPolicy, question: '', resolution_notes: null, jurisdiction: null }]
+            : [],
       };
     }
     if (sql.includes('FROM exchange_rates')) {
@@ -361,6 +365,57 @@ describe('postVendorPaymentEntry · the bank account currency (review of #500)',
     await expect(
       postVendorPaymentEntry(fakeClient({ bankCurrency: 'MXN' }), pago(), USER, contexto())
     ).rejects.toThrow(/USD but its bank account is kept in MXN/);
+    expect(mockCreate).not.toHaveBeenCalled();
+  });
+
+  // MNE-001-955 · fx_payment_through_other_currency_account = bank_amount.
+  const bornAt18 = () => contexto({
+    aplicaciones: [{ billId: 'b1', numero: 'B-1', aplicado: '1000.00', descuento: '0', tasaHistorica: '18.0000000000' }],
+  });
+
+  it('under bank_amount the bank line is what the bank took and the gap is realised loss: 18,400.00 against 18,000.00 → 6320 400.00', async () => {
+    await postVendorPaymentEntry(
+      fakeClient({ bankCurrency: 'MXN', bankPolicy: 'bank_amount' }), pago({ bank_amount: '18400.00' }), USER, bornAt18()
+    );
+    const bankLine = de('acct:banco-gl');
+    expect(Number(bankLine?.credit_amount)).toBe(18400);
+    expect(bankLine?.foreign_credit ?? null).toBeNull();
+    expect(Number(de('acct:perdida_cambiaria')?.debit_amount)).toBe(400);
+    cuadre();
+  });
+
+  it('a value of the key this reader does not know fails closed', async () => {
+    await expect(postVendorPaymentEntry(
+      fakeClient({ bankCurrency: 'MXN', bankPolicy: 'somewhere' }), pago({ bank_amount: '18400.00' }), USER, bornAt18()
+    )).rejects.toThrow(/fx_payment_through_other_currency_account.*somewhere/);
+    expect(mockCreate).not.toHaveBeenCalled();
+  });
+
+  it('an account kept in a third currency is refused under bank_amount: the amount is taken in the books\' currency only', async () => {
+    await expect(postVendorPaymentEntry(
+      fakeClient({ bankCurrency: 'EUR', bankPolicy: 'bank_amount' }), pago({ bank_amount: '18400.00' }), USER, bornAt18()
+    )).rejects.toThrow(/kept in EUR/);
+    expect(mockCreate).not.toHaveBeenCalled();
+  });
+
+  it('under bank_amount a payment with no bank amount is refused, naming --bank-amount', async () => {
+    await expect(postVendorPaymentEntry(
+      fakeClient({ bankCurrency: 'MXN', bankPolicy: 'bank_amount' }), pago(), USER, bornAt18()
+    )).rejects.toThrow(/--bank-amount/);
+    expect(mockCreate).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['in the functional currency', undefined, undefined, /currency the books are kept in/],
+    ['through a USD account', 'USD', contexto(), /payment's own currency/],
+    ['through no account', undefined, contexto(), /names no bank account/],
+  ] as const)('a bank amount given for a payment %s is refused, not ignored', async (_name, bankCurrency, fx, message) => {
+    await expect(postVendorPaymentEntry(
+      fakeClient({ bankCurrency, bankPolicy: 'bank_amount' }),
+      pago({ bank_amount: '18400.00', ...(bankCurrency === undefined && fx ? { bank_account_id: null } : {}) }),
+      USER,
+      fx
+    )).rejects.toThrow(message);
     expect(mockCreate).not.toHaveBeenCalled();
   });
 });
