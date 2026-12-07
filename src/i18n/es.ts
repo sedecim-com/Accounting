@@ -366,6 +366,18 @@ export const ES: Record<keyof typeof EN, string> = {
     'El sello de conciliación alcanzó {sealed} de {count} partida(s). Las que faltan ya estaban selladas, pertenecen a un asiento no contabilizado, o no son de la misma entidad que el grupo {group}. No se sella nada a medias: revisa la lista con `bank book-item list` y vuelve a armar el grupo.',
   'error.VALIDATION_ERROR.bank_book_item.partial_release':
     'Se liberaron {released} de {count} partida(s). Las que faltan no estaban selladas, o su sello lo puso algo que no es un grupo de cotejo bancario de esta entidad —la certificación de cuentas usa la misma columna— y no se levanta desde aquí.',
+  // ---- MNE-001-340 · the OFX/QFX reader; see en.ts ----
+  'error.VALIDATION_ERROR.bank_ofx.empty': 'El archivo está vacío: no hay estado de cuenta que leer.',
+  'error.VALIDATION_ERROR.bank_ofx.not_ofx':
+    'El archivo no es OFX: no tiene elemento <OFX>. Revisa --format, u omítelo y el formato se reconoce por el contenido.',
+  'error.VALIDATION_ERROR.bank_ofx.malformed':
+    'El archivo OFX está mal formado: la línea {line} cierra <{tag}>, que no está abierto. No se leyó nada.',
+  'error.VALIDATION_ERROR.bank_ofx.truncated':
+    'El archivo OFX está cortado: termina con <{tag}> todavía abierto. Un pedazo de estado de cuenta entraría con el saldo completo del banco y sólo parte de sus movimientos, así que no se leyó nada: descárgalo otra vez.',
+  'error.VALIDATION_ERROR.bank_ofx.credit_card':
+    'El archivo es un estado de tarjeta de crédito (<CCSTMTRS>). Por ahora de OFX sólo se leen estados de cuenta bancaria (<STMTRS>).',
+  'error.VALIDATION_ERROR.bank_ofx.no_statement':
+    'El archivo es OFX pero no trae estado de cuenta bancaria (<STMTRS>){code, select, none {.} other {: el banco respondió con el estado {code}{message, select, none {} other { ({message})}}.}}',
   // ---- MNE-001-824 · I9 by folder, part 2b, part 1: the checks of a bank account and bank transaction reclassify; see en.ts ----
   'error.VALIDATION_ERROR.bank_account.needs_entity':
     '{act, select, create {Dar de alta una cuenta bancaria} edit {Editar una cuenta bancaria} other {Fijar el mapeo contable de una cuenta bancaria}} necesita una entidad concreta: un alcance de inquilino no dice en cuál de sus entidades vive la cuenta.',
@@ -4322,6 +4334,20 @@ export const ES: Record<keyof typeof EN, string> = {
   'bank.import.dry_run': 'Ensayo: se parseó, se verificó y la escritura se deshizo.',
   'bank.import.staging_note':
     'Staging bancario: nada de esto está en el mayor hasta que se cotee y se concilie.',
+  // MNE-001-340 · what the OFX/QFX reader ignored, guessed or could not use; see en.ts
+  'bank.ofx.several_statements':
+    'El archivo trae {count} estados de cuenta (<STMTRS>); se leyó el primero y se ignoraron los demás. Sepáralos en archivos distintos para importarlos todos.',
+  'bank.ofx.line_skipped': 'Línea {line}: se omitió el movimiento, su {field} no se puede leer: «{value}».',
+  'bank.ofx.missing_fitid':
+    'Línea {line}: el movimiento no trae FITID, así que una descarga nueva no lo reconoce por el id del banco; sólo se distingue por su contenido.',
+  'bank.ofx.repeated_fitid':
+    'El FITID {fitid} aparece {count} veces en el archivo: no es único, así que esos movimientos entran sin él y sólo se distinguen por su contenido.',
+  'bank.ofx.correction':
+    'Línea {line}: el banco marca este movimiento como corrección ({action} de {target}); entró como una línea más: revísalo a mano.',
+  'bank.ofx.no_ledger_balance':
+    'El archivo no trae un saldo contable legible (<LEDGERBAL>): el saldo final se deriva de las líneas, o se afirma con --closing-balance.',
+  'bank.ofx.balance_date':
+    'El saldo contable es al {asOf} y el estado termina el {end}: la cadena de saldos puede no cerrar.',
   'bank.statement.list.status_not_applicable':
     '-s/--status no aplica a un estado de cuenta: no tiene estado de ciclo de vida. Su veredicto ' +
     'se calcula al leerlo (columna `chain`), y quien lo juzga es `bank statement check`, que sale 4.',

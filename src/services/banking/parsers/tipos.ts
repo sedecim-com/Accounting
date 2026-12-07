@@ -23,8 +23,8 @@
 // devolver un cero silencioso.
 // ============================================================
 
-/** Los tres formatos que este módulo sabe leer hoy. Ver FORMATOS en index.ts. */
-export type FormatoLeible = 'csv' | 'camt053' | 'mt940';
+/** Los cinco formatos que este módulo sabe leer hoy. Ver FORMATOS en index.ts. */
+export type FormatoLeible = 'csv' | 'camt053' | 'mt940' | 'ofx' | 'qfx';
 
 /**
  * Una línea del extracto, ya normalizada.

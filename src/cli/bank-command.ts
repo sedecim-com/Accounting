@@ -1615,7 +1615,7 @@ function leerEntradaEstandar(): Promise<string> {
 // no aplica un cotejo por alto que puntúe.
 //
 // LA TERCERA · NINGÚN EJEMPLO ENSEÑA ALGO QUE NO EXISTE. Los formatos de
-// archivo con parser son csv, camt053 y mt940 —los otros seis nombres que
+// archivo con parser son csv, camt053, mt940, ofx y qfx —los otros cuatro que
 // `--format` acepta no tienen lector todavía—, `generate` no hace pdf ni xlsx
 // y lo dice en su bloque, y la ruta REST que «completaba» una conciliación
 // responde 501 desde F05c: aquí el equivalente honesto son close → approve →
