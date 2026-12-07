@@ -28,6 +28,11 @@ import {
 import { readBalanzaComprobacion } from '../../src/services/sat/anexo24/balance-reader.js';
 import { generarBalanza } from '../../src/services/sat/anexo24/balanza-service.js';
 import { construirDiot } from '../../src/services/sat/diot/diot-service.js';
+import {
+  actoresPorInquilino,
+  censusRootRoleAccounts,
+  rehangRootRoleAccounts,
+} from '../../src/services/accounting/account-roles-backfill.js';
 
 // ============================================================
 // O1 · LA BALANZA DE APERTURA, MEDIDA CONTRA POSTGRES
@@ -1202,5 +1207,56 @@ describe('MNE-001-023: open payables come in as bills with the opening', () => {
     ]);
     const ap = await apReconcile(own.entityId);
     expect([ap.mayor, ap.subdiario, ap.diferencia]).toEqual(['14000.00', '14000.00', '0.00']);
+  });
+});
+
+// ============================================================
+// MNE-001-673 (#778) · AN ENTITY SEEDED BEFORE #717, AFTER THE BACKFILL.
+//
+// Its 1135 and 2125 sit at the root, as the old seed left them. A file that
+// nests 1135 (320.00) under 1100 then leaves 1100 with a balance of its own
+// and the load refuses the header; after the backfill re-hangs them, the
+// same file loads. The file is the one of MNE-001-482's spec, at 2025-12-31
+// (1,000 + 320 = 480 + 840).
+// ============================================================
+
+describe('MNE-001-673: the opening after the root backfill', () => {
+  const SOURCE: ReadonlyArray<readonly [string, string]> = [
+    ['1000', '1320.00'], ['1100', '1320.00'], ['1110', '1000.00'], ['1111', '1000.00'], ['1135', '320.00'],
+    ['2000', '480.00'], ['2100', '480.00'], ['2125', '480.00'],
+    ['3000', '840.00'], ['3100', '840.00'],
+  ];
+  const xml =
+    `<?xml version="1.0" encoding="UTF-8"?><BCE:Balanza xmlns:BCE="${NS_BAL}" ` +
+    `Version="1.3" RFC="${RFC}" Mes="12" Anio="2025" TipoEnvio="N">` +
+    SOURCE.map(([code, balance]) =>
+      `<BCE:Ctas NumCta="${code}" SaldoIni="${balance}" Debe="0.00" Haber="0.00" SaldoFin="${balance}"/>`).join('') +
+    '</BCE:Balanza>';
+  let old: Fixture;
+
+  beforeAll(async () => {
+    old = await crearInquilino('MNE-001-673 opening after the backfill');
+    const detached = await query(
+      `UPDATE accounts SET parent_id = NULL WHERE entity_id = $1 AND code IN ('1135', '2125')`,
+      [old.entityId]
+    );
+    expect(detached.rowCount).toBe(2);
+  });
+
+  it('refuses the file on 1100 before the pass, and loads it with nothing on the header after', async () => {
+    const ctx = { tenantId: old.tenantId, entityId: old.entityId };
+    const before = await importOpeningBalance(ctx, { entityId: old.entityId, xml, userId: old.userId, reason: 'MNE-001-673' });
+    expect(before.escrito).toBe(false);
+    expect(before.findings.filter((x) => x.regla === 'APE-CUENTA-NO-POSTEABLE').map((x) => x.numCta)).toContain('1100');
+
+    const census = await censusRootRoleAccounts(old.tenantId);
+    expect(census.fixable.map((r) => `${r.code} → ${r.parentCode}`).sort()).toEqual(['1135 → 1100', '2125 → 2100']);
+    const r = await rehangRootRoleAccounts(census.fixable, await actoresPorInquilino([old.tenantId]));
+    expect(r).toEqual({ rehung: 2, failures: [] });
+
+    const after = await importOpeningBalance(ctx, { entityId: old.entityId, xml, userId: old.userId, reason: 'MNE-001-673' });
+    expect(after.findings.map((x) => x.regla)).not.toContain('APE-CUENTA-NO-POSTEABLE');
+    expect(after.findings.filter((x) => x.severidad === 'bloquea')).toEqual([]);
+    expect(after.escrito).toBe(true);
   });
 });
