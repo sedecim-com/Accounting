@@ -7549,6 +7549,32 @@ export const ES: Record<keyof typeof EN, string> = {
   'w2.prepare.box_13.retirement_plan': 'plan de retiro',
   'w2.prepare.box_13.third_party_sick_pay': 'pago por enfermedad de terceros',
   // ==== end of MNE-001-982 ====
+  // ==== MNE-001-982 part 2 · the W-3 names the worker without a W-2; w2 reconcile (issue #1084) ====
+  'payroll.w3.missing_w2':
+    'El W-3 de {year} no se prepara: {count, plural, one {# trabajador pagado en una corrida aprobada no tiene} other {# trabajadores pagados en corridas aprobadas no tienen}} W-2: {workers}{more, plural, =0 {} other { y # más}}. Prepara antes cada W-2 (`mnemosine w2 preparar --employee <número> --year {year}`); el W-3 debe ser el total de todos los W-2. No se escribió nada.',
+  'help.w2.reconcile.description':
+    'Concilia el W-3 de un año, el total de sus W-2, contra las cuatro formas 941 preparadas de ese año, renglón por renglón; sólo lee',
+  'help.w2.reconcile.option.year': 'año calendario a conciliar, como AAAA (por ejemplo 2026)',
+  'help.w2.reconcile.footer':
+    'Cada renglón pone una casilla del W-3 junto a las cuatro formas 941 del año e imprime la diferencia: la casilla 1 contra la línea 2, la 2 contra la línea 3, la 3 contra la 5a, la 5 contra la 5c, la 7 contra la 5b, y las casillas 4 y 6 juntas contra la parte del trabajador de las líneas 5a a 5d más la línea 7. Las formas 941 son las preparadas con `filing prepare --form 941`; un trimestre sin ella se nombra. El W-3 se niega, nombrando al trabajador, mientras un trabajador pagado en una corrida aprobada del año no tenga W-2. Sale con 4 cuando algún renglón no cuadra o falta un trimestre. No se escribe nada.\n' +
+    '\nEjemplos:\n' +
+    '  Conciliar el W-3 de 2026 con las cuatro formas 941 de 2026:\n' +
+    '    mnemosine w2 conciliar --year 2026\n' +
+    '  Lo mismo, en JSON:\n' +
+    '    mnemosine w2 conciliar --year 2026 --json',
+  'w2.reconcile.year_invalid': '--year "{value}" no es un año: da el año calendario como AAAA, por ejemplo 2026. No se leyó nada.',
+  'w2.reconcile.item.wages': 'sueldos, propinas y otras compensaciones',
+  'w2.reconcile.item.fit': 'impuesto federal sobre la renta retenido',
+  'w2.reconcile.item.ss_wages': 'sueldos del Seguro Social',
+  'w2.reconcile.item.medicare_wages': 'sueldos y propinas de Medicare',
+  'w2.reconcile.item.ss_tips': 'propinas del Seguro Social',
+  'w2.reconcile.item.withheld': 'Seguro Social y Medicare retenidos',
+  'w2.reconcile.foots': 'El W-3 de {year} cuadra con sus cuatro formas 941, renglón por renglón.',
+  'w2.reconcile.does_not_foot':
+    'El W-3 de {year} no cuadra con sus formas 941 en {count, plural, one {# renglón} other {# renglones}}: averigua por qué antes de presentarlo, y guarda la conciliación.',
+  'w2.reconcile.missing_quarters':
+    'No hay forma 941 preparada para {quarters} de {year}: prepárala con `mnemosine filing prepare --form 941 --quarter {year}-QN`.',
+  // ==== end of MNE-001-982 part 2 ====
   // ==== MNE-001-457 · annual figure record (issue #622) ====
   'help.annual.description': 'El ejercicio fiscal de la entidad: las cifras que se toman de su declaración anual presentada, y su ISR propuesto al cierre',
   'help.annual.figure.description': 'Cifras de una declaración anual presentada que los pagos provisionales necesitan',
