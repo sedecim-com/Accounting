@@ -13,7 +13,7 @@ Notes for the agent:
   config file (./mnemosine.config.json before ~/.mnemosine/config.json).
 - It is listed only on the root help below, but the long spelling
   `--tenant <uuid>` is taken before AND after any subcommand. The short
-  spelling is `-T` at the root and `-t` on the 282 of 446 subcommands
+  spelling is `-T` at the root and `-t` on the 283 of 447 subcommands
   that declare it; the rest answer `-t` with "unknown option", so prefer the
   long spelling and you never have to check.
 - A tenant that is not a UUID exits 2, whichever of the three sources
@@ -9872,13 +9872,16 @@ The W-2 of each US worker: the annual wage and tax statement, prepared here and
 filed by a person
 
 Options:
-  -h, --help                  display help for command
+  -h, --help                     display help for command
 
 Commands:
-  prepare|preparar [options]  Prepare one worker's W-2 of a year box by box from
-                              the approved pay runs, kept as the one W-2 of that
-                              worker and year until it is filed
-  help [command]              display help for command
+  prepare|preparar [options]     Prepare one worker's W-2 of a year box by box
+                                 from the approved pay runs, kept as the one W-2
+                                 of that worker and year until it is filed
+  reconcile|conciliar [options]  Reconcile the W-3 of a year, the total of its
+                                 W-2s, against the four Forms 941 prepared for
+                                 that year, line by line; read only
+  help [command]                 display help for command
 ```
 
 ### `mnemosine w2 prepare` (alias: preparar)
@@ -9911,6 +9914,35 @@ Examples:
     mnemosine w2 prepare --employee E-0042 --year 2026
   The same, with every box as JSON:
     mnemosine w2 prepare --employee E-0042 --year 2026 --json
+```
+
+### `mnemosine w2 reconcile` (alias: conciliar)
+
+```
+Usage: mnemosine w2 reconcile|conciliar [options]
+
+Reconcile the W-3 of a year, the total of its W-2s, against the four Forms 941
+prepared for that year, line by line; read only
+
+Options:
+  -e, --entity <idOrName>                  legal entity to operate on (defaults to the active one)
+  -t, --tenant <id>                        tenant (firm) whose data to scope to
+  -u, --user <email>                       acting user, for attribution and permissions
+  --format <table|json|ndjson|csv|tsv|md>  output format (default: "table")
+  --json                                   shorthand for --format json
+  -o, --output <path>                      write to a file instead of stdout
+  --fields [names]                         comma-separated columns; with no value, lists the available ones
+  -q, --quiet                              identifiers only, one per line, for piping
+  --year <YYYY>                            calendar year to reconcile, as YYYY (for example 2026)
+  -h, --help                               display help for command
+
+Each line puts a W-3 box beside the four Forms 941 of the year and prints the difference: box 1 against line 2, box 2 against line 3, box 3 against 5a, box 5 against 5c, box 7 against 5b, and boxes 4 and 6 together against the employee share of 5a to 5d plus line 7. The Forms 941 are the ones prepared with `filing prepare --form 941`; a quarter with none is named. The W-3 is refused, naming the worker, while a worker paid by an approved run of the year has no W-2. It exits 4 when any line does not agree or a quarter is missing. Nothing is written.
+
+Examples:
+  Reconcile the 2026 W-3 with the four Forms 941 of 2026:
+    mnemosine w2 reconcile --year 2026
+  The same, as JSON:
+    mnemosine w2 reconcile --year 2026 --json
 ```
 
 ## `mnemosine annual` (alias: anual)

@@ -319,8 +319,8 @@ const SUBCOMMANDS: Record<string, Record<string, string>> = {
   'legal-parameter': { list: 'listar', import: 'importar' },
   // MNE-001-577: `filing record`, beside the workpaper group of MNE-001-060; MNE-001-629: `filing correct`.
   filing: { workpaper: 'papel-trabajo', record: 'registrar', correct: 'corregir' },
-  // MNE-001-982: one worker's W-2, box by box.
-  w2: { prepare: 'preparar' },
+  // MNE-001-982: one worker's W-2, box by box; part 2, the W-3 against the four 941s.
+  w2: { prepare: 'preparar', reconcile: 'conciliar' },
   // G1b: las dos hojas de fase 1 del catálogo.
   cashflow: { generate: 'generar', reconcile: 'conciliar' },
   subscription: { delivery: 'entrega' },

@@ -8526,6 +8526,32 @@ export const EN = {
   'w2.prepare.box_13.retirement_plan': 'retirement plan',
   'w2.prepare.box_13.third_party_sick_pay': 'third-party sick pay',
   // ==== end of MNE-001-982 ====
+  // ==== MNE-001-982 part 2 · the W-3 names the worker without a W-2; w2 reconcile (issue #1084) ====
+  'payroll.w3.missing_w2':
+    'The W-3 of {year} is not prepared: {count, plural, one {# worker paid by an approved run has} other {# workers paid by approved runs have}} no W-2: {workers}{more, plural, =0 {} other { and # more}}. Prepare each W-2 first (`mnemosine w2 prepare --employee <number> --year {year}`); the W-3 must be the total of every W-2. Nothing was written.',
+  'help.w2.reconcile.description':
+    'Reconcile the W-3 of a year, the total of its W-2s, against the four Forms 941 prepared for that year, line by line; read only',
+  'help.w2.reconcile.option.year': 'calendar year to reconcile, as YYYY (for example 2026)',
+  'help.w2.reconcile.footer':
+    'Each line puts a W-3 box beside the four Forms 941 of the year and prints the difference: box 1 against line 2, box 2 against line 3, box 3 against 5a, box 5 against 5c, box 7 against 5b, and boxes 4 and 6 together against the employee share of 5a to 5d plus line 7. The Forms 941 are the ones prepared with `filing prepare --form 941`; a quarter with none is named. The W-3 is refused, naming the worker, while a worker paid by an approved run of the year has no W-2. It exits 4 when any line does not agree or a quarter is missing. Nothing is written.\n' +
+    '\nExamples:\n' +
+    '  Reconcile the 2026 W-3 with the four Forms 941 of 2026:\n' +
+    '    mnemosine w2 reconcile --year 2026\n' +
+    '  The same, as JSON:\n' +
+    '    mnemosine w2 reconcile --year 2026 --json',
+  'w2.reconcile.year_invalid': '--year "{value}" is not a year: give the calendar year as YYYY, for example 2026. Nothing was read.',
+  'w2.reconcile.item.wages': 'wages, tips, other compensation',
+  'w2.reconcile.item.fit': 'federal income tax withheld',
+  'w2.reconcile.item.ss_wages': 'social security wages',
+  'w2.reconcile.item.medicare_wages': 'Medicare wages and tips',
+  'w2.reconcile.item.ss_tips': 'social security tips',
+  'w2.reconcile.item.withheld': 'social security and Medicare tax withheld',
+  'w2.reconcile.foots': 'The W-3 of {year} agrees with its four Forms 941, line by line.',
+  'w2.reconcile.does_not_foot':
+    'The W-3 of {year} does not agree with its Forms 941 on {count, plural, one {# line} other {# lines}}: find why before filing, and keep the reconciliation.',
+  'w2.reconcile.missing_quarters':
+    'No Form 941 is prepared for {quarters} of {year}: prepare it with `mnemosine filing prepare --form 941 --quarter {year}-QN`.',
+  // ==== end of MNE-001-982 part 2 ====
   // ==== MNE-001-457 · annual figure record (issue #622) ====
   'help.annual.description': 'The year of the entity for tax: the figures read off its filed annual return, and its income tax proposed at close',
   'help.annual.figure.description': 'Figures of a filed annual return that the provisional payments need',
