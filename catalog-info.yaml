@@ -104,6 +104,16 @@ provides:
     # A `default_account_id` set by that PATCH now posts every line with no account of its
     # own, ahead of the line's suggestion, which used to win; and a suggestion stored before
     # #684 that is a control account no longer posts. The way back is coding the line.
+    # CONTRACT (MNE-001-286, #97): POST /v1/bank-accounts/{account_id}/reconciliations opens
+    # the session with the service of `bank reconciliation open`. It answers 422 when the
+    # range has no imported statement (it used to open at beginning_balance 0 with no
+    # statement_id) and when `ending_balance_per_bank` is not the statement's closing
+    # balance as published, or not a plain decimal; 409 when the range overlaps another
+    # session of the account, leaves a gap after the previous one, or opens at another
+    # balance than the previous close. `start_date`/`end_date` must be exactly YYYY-MM-DD.
+    # `statement_id` (uuid) is optional. The 201 row carries statement_id and the
+    # statement's balances, plus `data.warnings`. The 501 of .../complete names
+    # `bank reconciliation close`. Rollback: revert the commit; nothing is migrated.
   - cli: mnemosine               # superficie medida por `npm run catalogo:estado`
     # CONTRACT: mnemosine.config.json accepts an optional `models` map, profile name to
     # model id (MNE-001-441, #644); a name that is no built-in and no profile of the same
