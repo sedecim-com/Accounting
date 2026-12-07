@@ -59,6 +59,7 @@ const filaCruda = (over: Record<string, unknown> = {}) => ({
   importe: '-15400.0000',
   fecha: '2026-03-01',
   antiguedad_dias: 92,
+  age_at_statement_end_days: 30,
   responsable: null,
   fecha_esperada: null,
   escalamiento: 'ninguno',
@@ -273,6 +274,22 @@ describe('listarPartidas', () => {
     // días no se pueden medir con dos relojes distintos.
     expect(sql).toContain("to_char(CURRENT_DATE, 'YYYY-MM-DD')");
     expect(partidas[0].antiguedadDias).toBe(92);
+  });
+
+  it('mide también la antigüedad a la fecha final de la sesión, sin tocar la viva — MNE-001-672', async () => {
+    mockQuery.mockResolvedValue({ rows: [filaCruda()], rowCount: 1 });
+    const [p] = await listarPartidas('ent-1', 'ses-1');
+
+    expect(mockQuery.mock.calls[0][0] as string).toContain('(s.end_date - ri.fecha)::int');
+    expect(p.ageAtStatementEndDays).toBe(30);
+    expect(p.antiguedadDias).toBe(92);
+  });
+
+  it('ordena por fecha y después por el id de la partida, que no empata — MNE-001-672', async () => {
+    await listarPartidas('ent-1', 'ses-1');
+    // `created_at` empata entre las partidas de una misma pasada: se levantan
+    // en una transacción y `now()` es el mismo para todas.
+    expect(mockQuery.mock.calls[0][0] as string).toMatch(/ORDER BY ri\.fecha ASC, ri\.id ASC\s*$/);
   });
 
   it('acota por la entidad de la partida Y por la de su sesión', async () => {

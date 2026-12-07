@@ -4902,6 +4902,9 @@ export const EN = {
   'bank.reconciliation.status.no_statement':
     'no statement attached: the bank balance CANNOT be observed',
   'bank.reconciliation.status.items_title': 'ITEMS',
+  'bank.reconciliation.items.age_at_statement_end':
+    '(age as of {date}, the end date of the session\'s statement; --json also gives the age as of today)',
+  'bank.reconciliation.items.age_today': '(age as of today)',
   'bank.reconciliation.status.adjustments_title': 'ADJUSTMENTS',
   'bank.reconciliation.status.adjustments_caption': '(drafts: nothing posted itself)',
 
