@@ -45,13 +45,12 @@ export interface ResultadoREP {
   paymentId?: string;
   /** Por qué se hizo lo que se hizo. Se guarda con el documento. */
   motivo: string;
-  avisos: string[];
   /**
-   * Set when the node was posted past an annulled invoice (`rep_voided_document`).
-   * The caller saves it on the pre-registration: a posted node answers
-   * `ya_ligado` on the next run and would never say it again.
+   * The node's warnings. The caller saves those of a posted node on the
+   * pre-registration: it answers `ya_ligado` on the next run and would never
+   * say them again.
    */
-  annulledWarning?: string;
+  avisos: string[];
 }
 
 /** An invoice the lookup found by UUID, as a review reason names it. */
@@ -300,7 +299,6 @@ export async function ligarPagoREP(opts: {
   // contradict each other for it. This runs before the unknown-document check
   // and before the search for a captured payment: the reason names the invoice
   // under every policy, and a collection still applied to it is never linked.
-  let annulledWarning: string | undefined;
   if (annulled.length > 0) {
     const invoices = namesOf(annulled);
     if (resueltos.length === 0) {
@@ -324,11 +322,11 @@ export async function ligarPagoREP(opts: {
         avisos,
       };
     }
-    annulledWarning =
+    avisos.push(
       `El complemento paga además ${invoices}, que los libros anularon. No se aplicó nada a lo anulado y su parte ` +
-      'del movimiento de banco no está registrada: sólo se cobraron las facturas vivas (política ' +
-      'rep_voided_document = post_live_documents).';
-    avisos.push(annulledWarning);
+        'del movimiento de banco no está registrada: sólo se cobraron las facturas vivas (política ' +
+        'rep_voided_document = post_live_documents).'
+    );
   }
 
   if (desconocidos.length > 0) {
@@ -347,7 +345,8 @@ export async function ligarPagoREP(opts: {
       };
     }
     avisos.push(
-      `Se ignoran ${desconocidos.length} documento(s) que el sistema no tiene: su IVA no se traspasa.`
+      `Se ignoran ${desconocidos.length} documento(s) que el sistema no tiene (${desconocidos.join(', ')}): ` +
+        'su IVA no se traspasa.'
     );
   }
 
@@ -462,7 +461,6 @@ export async function ligarPagoREP(opts: {
         `El comprobante corresponde al pago ${candidato.numero}, ya registrado. Se anota la ` +
         'ligadura y no se postea nada: el asiento de ese pago ya movió el banco y ya liberó su IVA.',
       avisos,
-      annulledWarning,
     };
   }
 
@@ -547,7 +545,6 @@ export async function ligarPagoREP(opts: {
       'que relaciona. Al escribirlo por la puerta de pagos, el IVA aparcado se libera en la misma ' +
       'póliza, sin una línea de impuesto escrita a mano.',
     avisos,
-    annulledWarning,
   };
 }
 
