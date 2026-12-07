@@ -9,6 +9,8 @@ import {
   addMissingRoles,
   censusRolesOnParentAccounts,
   repointRolesToLeaves,
+  censusRootRoleAccounts,
+  rehangRootRoleAccounts,
 } from '../src/services/accounting/account-roles-backfill.js';
 import type { AccountRole } from '../src/services/xml-ingestion/cfdi-taxonomy.js';
 
@@ -18,7 +20,7 @@ import type { AccountRole } from '../src/services/xml-ingestion/cfdi-taxonomy.js
 //
 // Por omisión NO escribe: censa y lo imprime.
 //
-// Four passes, all idempotent: entities with no roles at all get the whole
+// Five passes, all idempotent: entities with no roles at all get the whole
 // seed; seeded entities get each role the seed gained after they were seeded,
 // `efectivo` (BAN-1, #324) and, on Mexican books, `ieps_trasladado_no_cobrado`
 // with its account 2181, created where the chart lacks it (#699); and default
@@ -27,6 +29,13 @@ import type { AccountRole } from '../src/services/xml-ingestion/cfdi-taxonomy.js
 // 1110 before `banco` leaves it, or the cash-flow statement of an entity would
 // shrink to 1111 in between. A role already mapped, by hand or by the seed, is
 // never moved by the late-role passes.
+//
+// A fifth pass, last so every role already sits on its leaf (MNE-001-673,
+// #778): each role account a seed older than MNE-001-482 left at the root
+// hangs from the header the seed now gives it (1135 → 1100, 2125 → 2100),
+// with an audit row. One that is no longer the seed's own row, or whose
+// header is missing or takes entries, is reported and left. Only the tree
+// changes, so the Anexo 24 chart is sent again afterwards.
 //
 //   npx tsx scripts/rellenar-roles-de-cuenta.ts [--tenant <uuid>]
 //   npx tsx scripts/rellenar-roles-de-cuenta.ts [--tenant <uuid>] --aplicar
@@ -46,6 +55,35 @@ async function main(): Promise<void> {
   await addLateRole('efectivo', tenantId, aplicar);
   await addLateRole('ieps_trasladado_no_cobrado', tenantId, aplicar);
   await repointParentRoles(tenantId, aplicar);
+  await rehangRootAccounts(tenantId, aplicar);
+}
+
+async function rehangRootAccounts(tenantId: string | undefined, apply: boolean): Promise<void> {
+  const census = await censusRootRoleAccounts(tenantId);
+  console.log(`\nCuentas de rol que una siembra anterior dejó en la raíz\n${'─'.repeat(64)}`);
+  for (const r of census.fixable) {
+    console.log(`  ${r.entityName.padEnd(34)} ${r.code} → ${r.parentCode}`);
+  }
+  if (census.leftAlone.length > 0) {
+    console.log(`  ${census.leftAlone.length} más que se quedan en la raíz (revísalas a mano):`);
+    for (const u of census.leftAlone.slice(0, 20)) {
+      console.log(`    ${u.entityName}: ${u.code} (${u.why})`);
+    }
+  }
+  if (census.fixable.length === 0) {
+    console.log('  Ninguna cuenta que colgar.');
+    return;
+  }
+  if (!apply) {
+    console.log('Censo, sin escribir nada. Para colgarlas de su cabecera: --aplicar');
+    return;
+  }
+  const actors = await actoresPorInquilino([...new Set(census.fixable.map((r) => r.tenantId))]);
+  const r = await rehangRootRoleAccounts(census.fixable, actors);
+  console.log(`${r.rehung} cuentas colgadas de su cabecera`);
+  if (r.rehung > 0) console.log('Cambió el padre y el nivel de esas cuentas: vuelve a enviar el catálogo del Anexo 24.');
+  for (const f of r.failures) console.log(`  ✗ ${f}`);
+  if (r.failures.length > 0) process.exitCode = 1;
 }
 
 async function repointParentRoles(tenantId: string | undefined, apply: boolean): Promise<void> {
