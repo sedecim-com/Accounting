@@ -36,7 +36,7 @@ const scope = { tenantId: 't-1', entityIds: ['e-1'] } as unknown as Scope;
 /** Twenty paychecks of 10,000.00 in 2026 at 6.2 % up to 184,500: 11,439.00 withheld. */
 const totals = {
   box1: '200000.00', box2: '30000.00', box3: '200000.00', box4: '11439.00',
-  box5: '200000.00', box6: '2900.00', pretax_401k: '0', employer_hsa: '0', employer_health: '0',
+  box5: '200000.00', box6: '2900.00', code_d: '0', code_w: '0', code_aa: '0', code_dd: '0', retirement_plan: false,
   box16: '0', box17: '0', box18: '0', box19: '0', sdi: '0',
 };
 
@@ -44,7 +44,7 @@ beforeEach(() => {
   mockQuery.mockReset();
   mockLaw.mockReset();
   (requireByIdInScope as unknown as Mock).mockResolvedValue({
-    ssn_encrypted: 'x', first_name: 'Ana', last_name: 'Sample', address_line1: null, city: null,
+    id: 'emp-1', ssn_encrypted: 'x', first_name: 'Ana', last_name: 'Sample', address_line1: null, city: null,
     state_province: null, postal_code: null, entity_id: 'e-1', work_state: 'TX', work_city: null,
   });
   mockQuery.mockImplementation(async (sql: string) => {

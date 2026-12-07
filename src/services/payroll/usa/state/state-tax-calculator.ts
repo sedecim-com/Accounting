@@ -12,6 +12,11 @@ import { getBrackets, applyBrackets, getTaxParameters, periodsPerYear, requireBr
 
 const NO_INCOME_TAX_STATES = new Set(['AK', 'FL', 'NH', 'NV', 'SD', 'TN', 'TX', 'WA', 'WY']);
 
+/** Whether the state taxes wages: the W-2 fills boxes 15 to 17 only for one that does (MNE-001-982). */
+export function hasStateIncomeTax(stateCode: string): boolean {
+  return !NO_INCOME_TAX_STATES.has(stateCode.toUpperCase());
+}
+
 export class UsStateSitCalculator implements ITaxCalculator {
   jurisdiction: string;
   taxType = 'sit';

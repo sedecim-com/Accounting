@@ -8504,6 +8504,28 @@ export const EN = {
   'payroll.w2.already_filed':
     'The W-2 of {employee} for {year} is already {status} (filing {id}) and is not rewritten. Correcting a filed W-2 is a Form W-2c, which this system does not prepare.',
   // ==== end of MNE-001-641 ====
+  // ==== MNE-001-982 · w2 prepare: boxes 12, 13 and 15 to 20 of the W-2 (issue #1084) ====
+  'help.w2.description': 'The W-2 of each US worker: the annual wage and tax statement, prepared here and filed by a person',
+  'help.w2.prepare.description':
+    'Prepare one worker\'s W-2 of a year box by box from the approved pay runs, kept as the one W-2 of that worker and year until it is filed',
+  'help.w2.prepare.option.employee': 'the worker: their id or the employee number on the payslip',
+  'help.w2.prepare.option.year': 'calendar year the W-2 covers, as YYYY (for example 2026)',
+  'help.w2.prepare.footer':
+    'Boxes 1 to 6 come from the approved and paid US pay runs of the year, box 3 capped at the year\'s Social Security wage base. Box 12 takes code D for 401(k) deferrals, W for the HSA contributions of the employer and of the employee before tax, AA for Roth 401(k) contributions and DD for the whole cost of health coverage, the employer\'s share and the employee\'s. Box 13 checks statutory employee from the worker\'s record and retirement plan when a 401(k) contribution was made in the year. Boxes 15 to 17 appear only for a work state that taxes wages, and 18 to 20 only when local tax was withheld.\n' +
+    'Box a prints the SSN masked, as XXX-XX and its last four digits, in --json too. Asking again refreshes the same W-2. A W-2 already filed is never rewritten: correcting it is a Form W-2c, which is not prepared here. Nothing is sent to the SSA.\n' +
+    '\nExamples:\n' +
+    '  Prepare the 2026 W-2 of the worker numbered E-0042:\n' +
+    '    mnemosine w2 prepare --employee E-0042 --year 2026\n' +
+    '  The same, with every box as JSON:\n' +
+    '    mnemosine w2 prepare --employee E-0042 --year 2026 --json',
+  'w2.prepare.employee_required': 'Missing --employee: give the worker\'s id or the employee number on the payslip. Nothing was written.',
+  'w2.prepare.year_invalid': '--year "{value}" is not a year: the W-2 covers a calendar year, give it as YYYY, for example 2026. Nothing was written.',
+  'w2.prepare.saved':
+    'W-2 of {employee} for {year} {action, select, created {prepared} other {refreshed}}: filing {id}, ready. It is not filed: nothing was sent to the SSA.',
+  'w2.prepare.box_13.statutory_employee': 'statutory employee',
+  'w2.prepare.box_13.retirement_plan': 'retirement plan',
+  'w2.prepare.box_13.third_party_sick_pay': 'third-party sick pay',
+  // ==== end of MNE-001-982 ====
   // ==== MNE-001-457 · annual figure record (issue #622) ====
   'help.annual.description': 'The year of the entity for tax: the figures read off its filed annual return, and its income tax proposed at close',
   'help.annual.figure.description': 'Figures of a filed annual return that the provisional payments need',

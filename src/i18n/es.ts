@@ -7527,6 +7527,28 @@ export const ES: Record<keyof typeof EN, string> = {
   'payroll.w2.already_filed':
     'El W-2 de {employee} de {year} ya está en estado {status} (declaración {id}) y no se reescribe. Corregir un W-2 presentado es una forma W-2c, que este sistema no prepara.',
   // ==== end of MNE-001-641 ====
+  // ==== MNE-001-982 · w2 prepare: boxes 12, 13 and 15 to 20 of the W-2 (issue #1084) ====
+  'help.w2.description': 'El W-2 de cada trabajador de EE. UU.: la constancia anual de sueldos e impuestos, preparada aquí y presentada por una persona',
+  'help.w2.prepare.description':
+    'Prepara el W-2 de un trabajador de un año casilla por casilla con las corridas aprobadas, y lo guarda como el único W-2 de ese trabajador y año hasta que se presenta',
+  'help.w2.prepare.option.employee': 'el trabajador: su id o el número de empleado del recibo',
+  'help.w2.prepare.option.year': 'año calendario que cubre el W-2, como AAAA (por ejemplo 2026)',
+  'help.w2.prepare.footer':
+    'Las casillas 1 a 6 salen de las corridas de EE. UU. aprobadas y pagadas del año, la 3 con el tope de salarios del Seguro Social del año. La casilla 12 lleva el código D para lo diferido al 401(k), W para lo que el patrón y el trabajador antes de impuestos aportaron a la HSA, AA para lo aportado al Roth 401(k) y DD para el costo total de la cobertura médica, la parte del patrón y la del trabajador. La casilla 13 marca empleado estatutario según el expediente del trabajador y plan de retiro cuando hubo una aportación al 401(k) en el año. Las casillas 15 a 17 sólo aparecen para un estado de trabajo que grava los sueldos, y las 18 a 20 sólo cuando se retuvo impuesto local.\n' +
+    'La casilla a imprime el SSN enmascarado, como XXX-XX y sus últimos cuatro dígitos, también en --json. Pedirlo otra vez actualiza el mismo W-2. Un W-2 ya presentado nunca se reescribe: corregirlo es una forma W-2c, que aquí no se prepara. No se envía nada a la SSA.\n' +
+    '\nEjemplos:\n' +
+    '  Preparar el W-2 de 2026 del trabajador con número E-0042:\n' +
+    '    mnemosine w2 preparar --employee E-0042 --year 2026\n' +
+    '  Lo mismo, con todas las casillas en JSON:\n' +
+    '    mnemosine w2 preparar --employee E-0042 --year 2026 --json',
+  'w2.prepare.employee_required': 'Falta --employee: da el id del trabajador o el número de empleado del recibo. No se escribió nada.',
+  'w2.prepare.year_invalid': '--year "{value}" no es un año: el W-2 cubre un año calendario, dalo como AAAA, por ejemplo 2026. No se escribió nada.',
+  'w2.prepare.saved':
+    'W-2 de {employee} de {year} {action, select, created {preparado} other {actualizado}}: declaración {id}, lista. No está presentado: no se envió nada a la SSA.',
+  'w2.prepare.box_13.statutory_employee': 'empleado estatutario',
+  'w2.prepare.box_13.retirement_plan': 'plan de retiro',
+  'w2.prepare.box_13.third_party_sick_pay': 'pago por enfermedad de terceros',
+  // ==== end of MNE-001-982 ====
   // ==== MNE-001-457 · annual figure record (issue #622) ====
   'help.annual.description': 'El ejercicio fiscal de la entidad: las cifras que se toman de su declaración anual presentada, y su ISR propuesto al cierre',
   'help.annual.figure.description': 'Cifras de una declaración anual presentada que los pagos provisionales necesitan',

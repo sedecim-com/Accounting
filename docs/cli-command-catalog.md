@@ -49,9 +49,9 @@ deja de escribirse es el RECUENTO. La pregunta distinta
 
 ### Cuánto de este catálogo existe ya
 
-El binario ejecuta hoy **320 comandos** repartidos en **82 familias** de primer nivel. De las **1666** filas del catálogo, **303** (18.2 %) ya se pueden invocar.
+El binario ejecuta hoy **321 comandos** repartidos en **83 familias** de primer nivel. De las **1666** filas del catálogo, **304** (18.2 %) ya se pueden invocar.
 
-Del motor que cada comando necesita, **337** filas lo declaran completo, **375** a medias y **954** inexistente.
+Del motor que cada comando necesita, **338** filas lo declaran completo, **374** a medias y **954** inexistente.
 
 **Fase 1** —«sin esto no se puede llevar una contabilidad completa desde el CLI»— son **401** filas, de las que **230** ya se teclean.
 
@@ -78,7 +78,7 @@ Contadas por COMANDO, las 1666 filas son **1644 rutas únicas**: **17 rutas** es
 | `asset` | 67 | 6 |
 | `period` | 15 | 6 |
 
-**1 de 605** citas `archivo:línea` ya no resuelven — 1 a archivos que se borraron (src/services/integrations/email/sendgrid-adapter.ts).
+**1 de 604** citas `archivo:línea` ya no resuelven — 1 a archivos que se borraron (src/services/integrations/email/sendgrid-adapter.ts).
 
 _Que una cita resuelva no prueba que siga apuntando a lo mismo: sólo que el archivo existe y tiene esa línea. El juicio ✅/🟡/❌ de cada fila es humano y se revisa a mano._
 
@@ -1824,7 +1824,7 @@ El agente puede leer, simular, auditar, explicar y **preparar borradores**; nunc
 
 | Comando | Qué hace | Flags clave | Backend | Riesgo | IA | Fase |
 |---|---|---|---|---|---|---|
-| `mnemosine w2 prepare` · `w2 preparar` | Genera los W-2 del ejercicio con cajas 1/3/5, código 12 y caja 14 por empleado | `--year`, `--employee`, `--dry-run` | 🟡 la agregación desde `paychecks` está bien (src/services/payroll/usa/forms/w2-generator.ts:69) pero consulta **`FROM entities`** (:64) pidiendo además `address_line1/city/state_province/postal_code`, que `legal_entities` tampoco tiene. Falla en tiempo de ejecución | escritura | ✗ (materializa SSN de toda la plantilla) | 2 |
+| `mnemosine w2 prepare` · `w2 preparar` | Prepara el W-2 de un trabajador y año casilla por casilla (a a f, 1 a 6, 12 con su código, 13, 14a y 15 a 20 sólo donde hay impuesto estatal o local) y lo guarda como el único W-2 de ese trabajador y año hasta que una persona lo presenta | `--employee <id\|número>`, `--year`, `--json`, `-o/--output` | ✅ **invocable desde MNE-001-982** (parte 1): src/services/payroll/usa/forms/w2-generator.ts lee en una consulta los recibos aprobados o pagados del año y sus deducciones: código W la HSA del patrón y la del trabajador antes de impuestos, AA el Roth 401(k), DD el costo total del seguro médico (patrón y trabajador); casilla 13 empleado estatutario y plan de retiro; 15 a 17 sólo si el estado grava sueldos (TX y FL no), 18 a 20 sólo con impuesto local retenido. La casilla a sale enmascarada (`XXX-XX-dddd`), también en `--json`. Uno por trabajador; sin `--employee` no prepara la plantilla entera, y sin `--dry-run`. El W-3 que se niega y `w2 reconcile` son la parte 2 | escritura | ✗ (materializa el SSN de la plantilla si se prepara entera) | 2 |
 | `mnemosine w2 reconcile` · `w2 conciliar` | Cuadra la suma de los W-2 contra los cuatro 941 del año; es la compuerta previa al envío, y el lector que sí puede correr el agente | `--year`, `--vs <ref>`, `--tolerance`, `--strict`, `--json` | ❌ el control anual más importante no existe, y no puede existir hasta que 941 y W-2 corran | lectura | ✓ | 2 |
 | `mnemosine w2 check` · `w2 verificar` | Corre la validación tipo AccuWage sobre el archivo EFW2 antes de subirlo al SSA BSO; sale 4 si hay bloqueantes | `--year`, `--check <nombre,…>`, `--strict`, `--json` | ❌ no hay validación tipo AccuWage en ningún lado: ssa-bso-adapter.ts fue borrado en 02aaeea. Tampoco hay archivo EFW2 que validar: `POST /v1/payroll/efw2` se niega por clave (`EFW2_LAYOUT_NOT_VERIFIED`, src/services/payroll/usa/forms/w3-generator.ts:118) mientras su layout no siga SSA Pub 42-007 (MNE-001-983) | lectura | ✓ | 2 |
 | `mnemosine w2 file` · `w2 presentar` | Presenta el paquete W-2 ante el SSA por BSO y guarda el acuse | `--year`, `--live`, `-y/--yes`, `--profile`, `--dry-run`, `--idempotency-key` | ❌ mnemosine no sube nada al SSA y ya lo dice: `POST /v1/payroll/ssa-bso/submit` responde 501 remitiendo al portal BSO (src/api/rest/routes/payroll.ts:414) y el adaptador se borró en 02aaeea. `POST /v1/payroll/efw2` ya no produce el archivo: se niega por clave (MNE-001-983). El adaptador borrado llamaba a `generateEfw2File` y luego insertaba `provider`, `submission_id` y `submitted_at`, columnas inexistentes (:49), con `status = 'submitted'` fuera del CHECK | externo | ✗ | 2 |

@@ -13,7 +13,7 @@ Notes for the agent:
   config file (./mnemosine.config.json before ~/.mnemosine/config.json).
 - It is listed only on the root help below, but the long spelling
   `--tenant <uuid>` is taken before AND after any subcommand. The short
-  spelling is `-T` at the root and `-t` on the 281 of 444 subcommands
+  spelling is `-T` at the root and `-t` on the 282 of 446 subcommands
   that declare it; the rest answer `-t` with "unknown option", so prefer the
   long spelling and you never have to check.
 - A tenant that is not a UUID exits 2, whichever of the three sources
@@ -105,6 +105,7 @@ Commands:
   e-accounting|contabilidad-electronica  Mexican e-accounting (Anexo 24): build the XML the SAT expects, and check it
   diot                                   Mexican DIOT: build the month from paid transactions, check it, and export the working paper
   filing|declaracion                     Tax returns of the entity: the working papers behind them, and the record of those filed
+  w2                                     The W-2 of each US worker: the annual wage and tax statement, prepared here and filed by a person
   annual|anual                           The year of the entity for tax: the figures read off its filed annual return, and its income tax proposed at close
   ptu                                    The workers' share in profits (PTU, LFT art. 117-131)
   legal-parameter|parametro-legal        The figures of the law, each with the date it starts to rule and its official source
@@ -9860,6 +9861,56 @@ Examples:
     mnemosine filing prepare --form 941 --quarter 2026-Q3 --json
   Prepare the 940 of 2026:
     mnemosine filing prepare --form 940 --year 2026
+```
+
+## `mnemosine w2`
+
+```
+Usage: mnemosine w2 [options] [command]
+
+The W-2 of each US worker: the annual wage and tax statement, prepared here and
+filed by a person
+
+Options:
+  -h, --help                  display help for command
+
+Commands:
+  prepare|preparar [options]  Prepare one worker's W-2 of a year box by box from
+                              the approved pay runs, kept as the one W-2 of that
+                              worker and year until it is filed
+  help [command]              display help for command
+```
+
+### `mnemosine w2 prepare` (alias: preparar)
+
+```
+Usage: mnemosine w2 prepare|preparar [options]
+
+Prepare one worker's W-2 of a year box by box from the approved pay runs, kept
+as the one W-2 of that worker and year until it is filed
+
+Options:
+  -e, --entity <idOrName>                  legal entity to operate on (defaults to the active one)
+  -t, --tenant <id>                        tenant (firm) whose data to scope to
+  -u, --user <email>                       acting user, for attribution and permissions
+  --format <table|json|ndjson|csv|tsv|md>  output format (default: "table")
+  --json                                   shorthand for --format json
+  -o, --output <path>                      write to a file instead of stdout
+  --fields [names]                         comma-separated columns; with no value, lists the available ones
+  -q, --quiet                              identifiers only, one per line, for piping
+  --employee <employee>                    the worker: their id or the employee number on the payslip
+  --year <YYYY>                            calendar year the W-2 covers, as YYYY (for example 2026)
+  -y, --yes                                skip the confirmation prompt
+  -h, --help                               display help for command
+
+Boxes 1 to 6 come from the approved and paid US pay runs of the year, box 3 capped at the year's Social Security wage base. Box 12 takes code D for 401(k) deferrals, W for the HSA contributions of the employer and of the employee before tax, AA for Roth 401(k) contributions and DD for the whole cost of health coverage, the employer's share and the employee's. Box 13 checks statutory employee from the worker's record and retirement plan when a 401(k) contribution was made in the year. Boxes 15 to 17 appear only for a work state that taxes wages, and 18 to 20 only when local tax was withheld.
+Box a prints the SSN masked, as XXX-XX and its last four digits, in --json too. Asking again refreshes the same W-2. A W-2 already filed is never rewritten: correcting it is a Form W-2c, which is not prepared here. Nothing is sent to the SSA.
+
+Examples:
+  Prepare the 2026 W-2 of the worker numbered E-0042:
+    mnemosine w2 prepare --employee E-0042 --year 2026
+  The same, with every box as JSON:
+    mnemosine w2 prepare --employee E-0042 --year 2026 --json
 ```
 
 ## `mnemosine annual` (alias: anual)

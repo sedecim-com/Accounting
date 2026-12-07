@@ -168,6 +168,7 @@ import { registerDiotCommand } from './diot-command.js';
 import { registerFilingWorkpaperCommand } from './filing-workpaper-command.js';
 import { registerFilingRecordCommand } from './filing-record-command.js';
 import { registerFilingPrepareCommand } from './filing-prepare-command.js';
+import { registerW2PrepareCommand } from './w2-prepare-command.js';
 import { registerAnnualFigureCommand } from './annual-figure-command.js';
 import { registerLegalParameterCommand } from './legal-parameter-command.js';
 import { registerPtuCommand } from './ptu-command.js';
@@ -3708,6 +3709,8 @@ registerFilingWorkpaperCommand(program, { palette: c, shutdown, reportError });
 registerFilingRecordCommand(program, { palette: c, shutdown, reportError });
 // MNE-001-980 (#1084): the US Form 941 of a quarter, line by line, kept as one filing until it is filed.
 registerFilingPrepareCommand(program, { palette: c, shutdown, reportError });
+// MNE-001-982 (#1084): one worker's W-2 of a year, box by box, the SSN masked.
+registerW2PrepareCommand(program, { palette: c, shutdown, reportError });
 // MNE-001-457 (#622): the profit coefficient of a filed annual return, which
 // the ISR of the workpaper above cannot settle without.
 registerAnnualFigureCommand(program, { palette: c, shutdown, reportError });
