@@ -10,8 +10,10 @@ import {
 } from '../../src/services/accounting/period-close.js';
 import {
   createFiscalYear,
+  ensureFiscalYear,
   type EnsureFiscalYearResult,
 } from '../../src/services/accounting/fiscal-calendar-service.js';
+import { SYSTEM_USER_EMAIL } from '../../src/services/entity/entity-service.js';
 import { runLedgerChecks } from '../../src/services/accounting/ledger-checks.js';
 import { JournalEntryType } from '../../src/types/index.js';
 
@@ -120,6 +122,31 @@ async function sealedBooks(f: Fixture): Promise<unknown> {
   return { periods: periods.rows, balances: balances.rows, entries: entries.rows[0].n };
 }
 
+/**
+ * The audit rows that record a year's opening balances (MNE-001-750): the
+ * shape MNE-001-645 gave the repair's, found the same way.
+ */
+async function openingAudits(f: Fixture): Promise<unknown[]> {
+  const r = await query(
+    `SELECT user_id, action, entity_type, entity_id, old_values, new_values FROM audit_log
+      WHERE legal_entity_id = $1 AND entity_type = 'fiscal_period'
+        AND new_values ? 'beginning_balances'
+      ORDER BY timestamp`,
+    [f.entityId]
+  );
+  return r.rows;
+}
+
+/** What a dry run must leave as it found it: years, balances and the audit trail. */
+async function everythingOf(f: Fixture): Promise<unknown> {
+  const years = await query('SELECT id, year_number FROM fiscal_years WHERE entity_id = $1 ORDER BY year_number', [f.entityId]);
+  const balances = await query<{ n: string }>('SELECT count(*)::text AS n FROM account_balances WHERE entity_id = $1', [f.entityId]);
+  const audits = await query<{ n: string }>('SELECT count(*)::text AS n FROM audit_log WHERE legal_entity_id = $1', [f.entityId]);
+  return { books: await sealedBooks(f), years: years.rows, balances: balances.rows[0].n, audits: audits.rows[0].n };
+}
+
+const CARRIED_FROM = `Year-end adjustments ${SEALED}`;
+
 afterAll(async () => {
   await drainAttestations(3000);
   await closeDatabase();
@@ -143,7 +170,7 @@ describe('seal the year, then create the next one', () => {
     await sealTheYear(sealedFirst, await periodsOf(sealedFirst, SEALED));
     before = await sealedBooks(sealedFirst);
 
-    created = await createFiscalYear(sealedFirst.entityId, NEXT, NOW);
+    created = await createFiscalYear(sealedFirst.entityId, NEXT, NOW, { actor: async () => sealedFirst.userId });
     next = await periodsOf(sealedFirst, NEXT);
     januaryOfSealedFirst = await openings(sealedFirst, next.get(1)!);
   }, 300_000);
@@ -157,6 +184,18 @@ describe('seal the year, then create the next one', () => {
       previous: { period_name: `Year-end adjustments ${SEALED}`, status: 'hard_close' },
       carry: { carried: 3, periods: [`January ${NEXT}`], stopped_at_locked: null },
     });
+  });
+
+  it('the creation leaves one audit row, in the repair\'s shape: from where, which year, each account\'s opening (MNE-001-750)', async () => {
+    enterTenant(sealedFirst.tenantId);
+    expect(await openingAudits(sealedFirst)).toEqual([{
+      user_id: sealedFirst.userId,
+      action: 'create',
+      entity_type: 'fiscal_period',
+      entity_id: next.get(1),
+      old_values: null,
+      new_values: { beginning_balances: OPENINGS, carried_from: CARRIED_FROM, fiscal_year: NEXT },
+    }]);
   });
 
   it('the carry wrote opening balances only: no entry was created and nothing of the sealed year changed', async () => {
@@ -205,6 +244,65 @@ describe('create the next year, then seal: the order that already worked', () =>
 
   it('January opens with the same figures as today', () => {
     expect(januaryOfCreatedFirst).toEqual(OPENINGS);
+  });
+
+  it('a creation that carries nothing writes no audit row of a carry (MNE-001-750)', async () => {
+    enterTenant(createdFirst.tenantId);
+    expect(await openingAudits(createdFirst)).toEqual([]);
+  });
+});
+
+describe('year create --dry-run on sealed books (MNE-001-750)', () => {
+  let f: Fixture;
+  let untouched: unknown;
+  let rehearsal: EnsureFiscalYearResult;
+
+  beforeAll(async () => {
+    f = await crearInquilino('750 dry run');
+    enterTenant(f.tenantId);
+    await createFiscalYear(f.entityId, SEALED, NOW);
+    await bookTheYear(f);
+    await sealTheYear(f, await periodsOf(f, SEALED));
+    untouched = await everythingOf(f);
+  }, 300_000);
+
+  it('an author that cannot be resolved leaves no year behind: the row is in the creation\'s transaction', async () => {
+    enterTenant(f.tenantId);
+    await expect(
+      createFiscalYear(f.entityId, NEXT, NOW, { actor: () => Promise.reject(new Error('no author')) })
+    ).rejects.toThrow('no author');
+    expect(await everythingOf(f)).toEqual(untouched);
+  });
+
+  it('announces the carry the real run would make, from where and how many accounts, and writes nothing', async () => {
+    enterTenant(f.tenantId);
+    rehearsal = await createFiscalYear(f.entityId, NEXT, NOW, { dryRun: true, actor: async () => f.userId });
+    expect(rehearsal).toMatchObject({ created: true, dryRun: true, yearNumber: NEXT, periods: 13 });
+    expect(rehearsal.opening).toEqual({
+      previous: { period_name: CARRIED_FROM, status: 'hard_close' },
+      carry: { carried: 3, periods: [`January ${NEXT}`], stopped_at_locked: null },
+    });
+    expect(await everythingOf(f)).toEqual(untouched);
+  });
+
+  it('the wizard\'s call, with no user, carries what the rehearsal announced and leaves the same row, by the system account', async () => {
+    enterTenant(f.tenantId);
+    const born = await ensureFiscalYear(f.entityId, NEXT, NOW);
+    expect(born.opening).toEqual(rehearsal.opening);
+    const january = (await periodsOf(f, NEXT)).get(1)!;
+    expect(await openings(f, january)).toEqual(OPENINGS);
+    const system = await query<{ id: string }>(
+      'SELECT id FROM users WHERE tenant_id = $1 AND email = $2',
+      [f.tenantId, SYSTEM_USER_EMAIL]
+    );
+    expect(await openingAudits(f)).toEqual([{
+      user_id: system.rows[0].id,
+      action: 'create',
+      entity_type: 'fiscal_period',
+      entity_id: january,
+      old_values: null,
+      new_values: { beginning_balances: OPENINGS, carried_from: CARRIED_FROM, fiscal_year: NEXT },
+    }]);
   });
 });
 

@@ -3445,8 +3445,8 @@ Options:
                            one)
   -t, --tenant <id>        tenant (firm) whose data to scope to
   -u, --user <email>       acting user, for attribution and permissions
-  --dry-run                show the calendar that would be created; write
-                           nothing
+  --dry-run                show the calendar that would be created and the
+                           opening balances it would carry; write nothing
   --json                   JSON output
   -y, --yes                skip the confirmation prompt
   -h, --help               display help for command
