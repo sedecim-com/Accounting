@@ -252,8 +252,9 @@ export const POLICY_CATALOG: PolicySpec[] = [
       'asset, at most the maximum of its class (arts. 34-35 LISR), applied to the original investment ' +
       'with no salvage value subtracted (art. 31 LISR), which is what most Mexican SMEs ' +
       'book so that the accounting and the deduction do not diverge; "vida_util_nif" spreads the ' +
-      'cost less the salvage value. Only ONE schedule is computed ' +
-      'and posted: the other basis is not kept in parallel. An asset without a stored ' +
+      'cost less the salvage value. Only this schedule is posted; each run also writes the row of the ' +
+      'other basis for the month without posting it (it never reaches the ledger), so the two can be ' +
+      'compared. An asset without a stored ' +
       'tax rate (registered before the rates existed) keeps running on its useful life, on cost less the ' +
       'salvage value, under either ' +
       'answer. An asset that already posted rows never switches basis: if you change this answer, ' +
@@ -283,7 +284,8 @@ export const POLICY_CATALOG: PolicySpec[] = [
           'Governs `depreciation run`. With "vida_util_nif" the monthly expense follows the useful life and the book ' +
           'method you set per asset. With "tasa_lisr" it follows the tax method stored on the asset: a MACRS asset runs ' +
           'Table A-1 of IRS Pub. 946 by tax year, on its whole cost, with its class written. The values keep their ' +
-          'persisted names. Only ONE schedule is computed and posted: the other is not kept in parallel. An asset that ' +
+          'persisted names. Only this schedule is posted; each run also writes the row of the other basis for the month ' +
+          'without posting it (it never reaches the ledger), so the two can be compared. An asset that ' +
           'already posted rows never switches basis: if you change this answer, the run refuses that asset with the reason.',
         defaultRationale:
           'The financial statements show the useful life you estimate for each asset; MACRS (IRS Pub. 946) is the ' +

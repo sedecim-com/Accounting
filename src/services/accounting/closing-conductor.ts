@@ -939,7 +939,11 @@ async function takeStep(
           (r.errors.length > 0
             ? `${r.errors.length} asset(s) could not be depreciated: ${r.errors.join('; ')}`
             : `${r.processed} asset(s) depreciated`) +
-          (r.skipped.length > 0 ? `; ${unitsOfProductionNote(r.skipped)}` : ''),
+          (r.skipped.length > 0 ? `; ${unitsOfProductionNote(r.skipped)}` : '') +
+          // MNE-001-885: the unposted book is reported, and fails nothing.
+          (r.unposted.errors.length > 0
+            ? `; the unposted book was not written for: ${r.unposted.errors.join('; ')}`
+            : ''),
       };
     }
     case 'revalue-fx': {

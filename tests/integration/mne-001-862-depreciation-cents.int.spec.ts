@@ -158,7 +158,7 @@ describe('the monthly run posts cents', () => {
     const row = await query<{ accumulated: string; book_value: string }>(
       `SELECT ds.accumulated_depreciation::text AS accumulated, ds.book_value::text AS book_value
          FROM depreciation_schedules ds JOIN fixed_assets fa ON fa.id = ds.asset_id AND fa.entity_id = $2
-        WHERE ds.asset_id = $1 AND ds.fiscal_period_id = $3`,
+        WHERE ds.asset_id = $1 AND ds.fiscal_period_id = $3 AND ds.is_posted`,
       [A, f.entityId, f.periodos[3]]
     );
     expect(row.rows).toEqual([{ accumulated: '833.3300', book_value: '9166.6700' }]);
