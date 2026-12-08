@@ -370,6 +370,14 @@ describe('ivaStillParked — you cannot release what was never parked', () => {
     expect(params?.[0]).toBe(ENTITY);
   });
 
+  it('leaves out a reversed overcredit correction and a reversed VAT reclass, whose mirrors carry no source (MNE-001-1160)', async () => {
+    const c = client('0');
+    await ivaStillParked(c as never, 'received', ENTITY, DOC);
+    const [sql, params] = c.query.mock.calls[0];
+    expect(String(sql)).toContain('AND (je.source_type <> ALL($5::text[]) OR je.reversed_by_entry_id IS NULL)');
+    expect(params?.[4]).toEqual(['vat_overcredit_correction', 'iva_reclass']);
+  });
+
   it('counts a received credit note among the entries of a bill, and only on the received side', async () => {
     // MNE-001-489: the note's entry carries the bill as source_id, so the cap nets what it took out of 1135.
     const c = client('0');
