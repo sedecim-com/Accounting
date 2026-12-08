@@ -395,6 +395,10 @@ export const EN = {
     '{amount} is finer than the minor unit of {currency} ({decimals} decimals). A collection, what it applies or withholds, a credit transfer and a credit note are stated at the minor unit and are not rounded to fit: correct the amount.',
   // ---- end of MNE-001-862 part 2e ----
 
+  // ---- MNE-001-1021 · a document line that rounds to nothing at the minor unit of its currency, conversion.ts (issue #1066) ----
+  'error.VALIDATION_ERROR.document_line_rounds_to_zero':
+    'A line of {amount} {currency} is less than half of {unit}, the minor unit of {currency}: rounded half-up it is worth {zero}, and a line of {zero} is not posted. Nothing was written: correct the quantity or the price of that line, or remove it.',
+
   // ---- MNE-001-862 part 2d · an amount of the vendor side is stated at the minor unit of its currency, payment-service.ts (issue #1066) ----
   'error.VALIDATION_ERROR.vendor_amount_minor_unit':
     '{amount} is finer than the minor unit of {currency} ({decimals} decimals). A payment to a vendor, what it applies and the discount it takes are stated at the minor unit and are not rounded to fit: correct the amount.',

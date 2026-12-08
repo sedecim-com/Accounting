@@ -331,6 +331,9 @@ export const ES: Record<keyof typeof EN, string> = {
   'error.VALIDATION_ERROR.customer_amount_minor_unit':
     '{amount} es más fino que la unidad mínima de {currency} ({decimals} decimales). Un cobro, lo que aplica o retiene, un traspaso de saldo y una nota de crédito se escriben a la unidad mínima y no se redondean para que quepan: corrige el importe.',
   // ---- end of MNE-001-862 part 2e ----
+  // ---- MNE-001-1021 · a document line that rounds to nothing at the minor unit of its currency; see en.ts ----
+  'error.VALIDATION_ERROR.document_line_rounds_to_zero':
+    'Un renglón de {amount} {currency} vale menos de la mitad de {unit}, la unidad mínima de {currency}: redondeado medio hacia arriba vale {zero}, y un renglón de {zero} no se contabiliza. No se escribió nada: corrige la cantidad o el precio de ese renglón, o quítalo.',
   // ---- MNE-001-862 part 2d · an amount of the vendor side is stated at the minor unit of its currency; see en.ts ----
   'error.VALIDATION_ERROR.vendor_amount_minor_unit':
     '{amount} es más fino que la unidad mínima de {currency} ({decimals} decimales). Un pago a proveedor, lo que aplica y el descuento que toma se escriben a la unidad mínima y no se redondean para que quepan: corrige el importe.',

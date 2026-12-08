@@ -12,6 +12,7 @@ import { InvoiceStatus } from '../../types/index.js';
 import type { Invoice, InvoiceLine, JournalEntry } from '../../types/index.js';
 import { registrarAuditoria, tenantDe } from '../audit/audit-log.js';
 import { todayForEntity } from '../policy/today.js';
+import { documentLineAtMinorUnit } from '../fx/conversion.js';
 
 // ============================================================
 // CUSTOMER INVOICES — domain service
@@ -293,10 +294,12 @@ export interface InvoiceLineInput {
  * the arithmetic its CFDI is built with (`income-cfdi.ts`). Kept at four
  * decimals, 10.01 at 16 % booked a tax of 1.6016 and a receivable of 11.6116
  * that no payment of 11.61 settles, and a concept of 3.125 could not be stamped.
+ * A line that rounds to 0.00 is refused by key (MNE-001-1021), inside the
+ * caller's transaction: nothing is written and no number is drawn.
  */
 function lineMoney(line: InvoiceLineInput, quantity: Decimal, currency: string): { lineAmount: Decimal; lineTax: Decimal } {
   const atMinorUnit = (d: Decimal): Decimal => d.toDecimalPlaces(minorUnitDecimals(currency), Decimal.ROUND_HALF_UP);
-  const lineAmount = atMinorUnit(quantity.times(line.unit_price));
+  const lineAmount = documentLineAtMinorUnit(quantity.times(line.unit_price), currency);
   const lineTax = line.tax_rate ? atMinorUnit(lineAmount.times(new Decimal(line.tax_rate).dividedBy(100))) : new Decimal(0);
   return { lineAmount, lineTax };
 }
