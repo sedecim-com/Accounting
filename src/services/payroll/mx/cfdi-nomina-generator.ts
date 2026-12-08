@@ -70,13 +70,36 @@ export async function generateAndStampCfdiNomina(
   // clear; the price is one pooled connection and one row for as long as the
   // PAC takes. The other stamp waits for it, bounded by the pool's
   // `lock_timeout`, and then reads the row as the first one left it.
+  //
+  // THE CONNECTION IS LISTENED TO FOR AS LONG AS THE TRANSACTION HOLDS IT. The
+  // transaction is open and idle while the PAC works. `pg` hands the loss of a
+  // connection somebody holds to its `error` event, and with nobody listening
+  // Node ends the process: the listener is what lets the write fail and say
+  // which UUID it could not record. It goes on with the transaction and comes
+  // off once the connection is back in the pool, never earlier: `pg` may learn
+  // of the loss after the PAC answered, and then it rejects the statement in
+  // flight (the UPDATE, or the COMMIT) with the server's FATAL BEFORE it emits
+  // the event, which comes with the ROLLBACK (measured, pg 8.23.1, and seen
+  // unhandled on develop's CI). A lost connection keeps it, because the driver
+  // reports the loss twice and is then dropped by the pool.
   const issued: Issued = {};
+  const held: { tx?: PoolClient } = {};
+  let lost = false;
+  const connectionLost = (): void => {
+    lost = true;
+  };
   try {
-    return await withTransaction((tx) => stampHoldingThePaycheck(tx, paycheckId, context, scope, issued));
+    return await withTransaction((tx) => {
+      held.tx = tx;
+      tx.on('error', connectionLost);
+      return stampHoldingThePaycheck(tx, paycheckId, context, scope, issued);
+    });
   } catch (error) {
     // Nothing reached the PAC, or the refusal is already the one below.
     if (!issued.cfdi || (error instanceof AppError && error.code === 'PAYROLL_CFDI_NOT_RECORDED')) throw error;
     throw stampNotRecorded(paycheckId, issued.cfdi, error);
+  } finally {
+    if (!lost) held.tx?.off('error', connectionLost);
   }
 }
 
@@ -347,23 +370,10 @@ ${deductionsNode.xml}${subsidyOtherPayment?.xml ?? ''}    </nomina12:Nomina>
   </cfdi:Complemento>
 </cfdi:Comprobante>`;
 
-  // Stamp via multi-PAC router (reuses existing integration — failover Finkok → SW Sapien → Edicom)
-  //
-  // The transaction is open and idle while the PAC works. `pg` hands the loss
-  // of a connection somebody holds to its `error` event, and with nobody
-  // listening Node ends the process: the listener is what lets the write below
-  // fail and say which UUID it could not record. A lost connection keeps it,
-  // because the driver reports the loss twice and is then dropped by the pool.
-  let lost = false;
-  const connectionLost = (): void => {
-    lost = true;
-  };
-  tx.on('error', connectionLost);
-  const stamp = await pacRouter
-    .stamp(xml, { tenantId: context.tenantId, userId: context.userId })
-    .finally(() => {
-      if (!lost) tx.off('error', connectionLost);
-    });
+  // Stamp via multi-PAC router (reuses existing integration — failover Finkok → SW Sapien → Edicom).
+  // The transaction stays open and idle meanwhile; its connection is listened
+  // to by generateAndStampCfdiNomina.
+  const stamp = await pacRouter.stamp(xml, { tenantId: context.tenantId, userId: context.userId });
   issued.cfdi = { uuid: stamp.uuid, provider: stamp.provider_used };
 
   // Un folio simulado no se guarda como timbrado: ver el cerrojo en
