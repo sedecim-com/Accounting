@@ -151,7 +151,7 @@
     "src/services/banking/reconciliation-service.ts": "3a399527edd93cc406b8b2e3157e6056f45790b9",
     "src/services/banking/reconciling-items.ts": "ea30b4e469624416a57345fc43a2a230283ee22a",
     "src/services/banking/reconciliation-adjustments.ts": "df4f46a4a129e9d993e3cd48f3bf68a034cf1905",
-    "src/cli/bank-command.ts": "feaca74ef3d77a85bd9ecee519efcb1cb91f12f6",
+    "src/cli/bank-command.ts": "01f5ef548c6977386bd4db6e6398ec1bfae34452",
     "src/services/webhooks/webhook-service.ts": "93fe9a9747ce70793af6fe399862a51ad7a26528",
     "src/services/integrations/index.ts": "dbc0e6ce18781390ac18dfab30d2f70576156225",
     "src/database/rls-policies.sql": "1d59aacb2312e9a92bd97b2fc29800288a47ca7b",
