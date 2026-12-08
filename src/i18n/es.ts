@@ -4520,6 +4520,9 @@ export const ES: Record<keyof typeof EN, string> = {
   'bank.reconciliation.status.no_statement':
     'sin extracto atado: el saldo del banco NO se puede observar',
   'bank.reconciliation.status.items_title': 'PARTIDAS',
+  'bank.reconciliation.items.age_at_statement_end':
+    '(antigüedad al {date}, fecha final del estado de la sesión; --json da también la de hoy)',
+  'bank.reconciliation.items.age_today': '(antigüedad a hoy)',
   'bank.reconciliation.status.adjustments_title': 'AJUSTES',
   'bank.reconciliation.status.adjustments_caption': '(borradores: nada se contabilizó solo)',
 
@@ -5926,6 +5929,8 @@ export const ES: Record<keyof typeof EN, string> = {
   'ledger.period.year.created_detail': 'con 12 periodos mensuales y el periodo de ajuste de fin de ejercicio (13)',
   'ledger.period.year.carried':
     '  Saldos iniciales arrastrados desde {period}: {count, plural, one {# cuenta} other {# cuentas}}',
+  'ledger.period.year.would_carry':
+    '  Arrastraría saldos iniciales desde {period}: {count, plural, one {# cuenta} other {# cuentas}}',
   'ledger.period.year.open_hint': '  Abre un mes futuro con: mnemosine period open <nombre>',
   /** `year carry-forward run` (MNE-001-645, #594). `period` arrives in bold in `corrected`. */
   'ledger.period.year.carry.corrected':
@@ -7351,7 +7356,7 @@ export const ES: Record<keyof typeof EN, string> = {
   'help.year.create.description':
     'Crea un ejercicio fiscal: sus doce periodos mensuales y el periodo de ajustes de cierre (13)',
   'help.year.create.argument.year': 'año de cuatro dígitos, p. ej. 2027; un ejercicio que no empieza en enero se nombra por el año en que termina',
-  'help.year.create.option.dry_run': 'muestra el calendario que se crearía; no escribe nada',
+  'help.year.create.option.dry_run': 'muestra el calendario que se crearía y los saldos iniciales que arrastraría; no escribe nada',
   'help.year.create.option.json': 'salida JSON',
   // MNE-001-645 (#594): the carry for a year that was created without opening balances.
   'help.year.carry_forward.description': 'El arrastre de saldos hacia un ejercicio fiscal',

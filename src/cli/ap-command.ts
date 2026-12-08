@@ -36,9 +36,10 @@ import { isRealCalendarDate } from '../utils/calendar-date.js';
 //
 // La primera, la RAMA DE SALIDA. `withOutput` declara `--format` con valor por
 // defecto `'table'`, así que `opts.format` NUNCA es indefinido: la condición
-// `if (opts.json || opts.output || opts.format)` que usan varias familias
+// `if (opts.json || opts.output || opts.format)` que usaban varias familias
 // entra siempre y deja su rama humana muerta. Aquí se compara contra
-// `'table'`, como hacen `bill show` y `entry show`.
+// `'table'`, como hacen `bill show` y `entry show`. Since MNE-001-676,
+// tests/cli/format-truthiness-guard.spec.ts keeps that test out of src/cli.
 //
 // La segunda, el CÓDIGO DE SALIDA. Un descuadre con TODAS sus partidas
 // nombradas no es lo mismo que un descuadre sin dueño: el primero es una lista

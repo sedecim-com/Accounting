@@ -190,6 +190,15 @@ export interface PartidaConciliatoria {
   fecha: string;
   /** Días desde `fecha`. Lo calcula Postgres, con el mismo reloj que `hoy`. */
   antiguedadDias: number;
+  /**
+   * Days from the item's date to the session's end date, the end of the
+   * statement it reconciles (MNE-001-672). No clock in it: the December 2025
+   * session says the same today as a year from now. It goes NEXT TO the live
+   * age, not in its place (the live age and the escalation are today's chase;
+   * this one is what that month's report states), and it does not enter the
+   * signature.
+   */
+  ageAtStatementEndDays: number;
   responsable: string | null;
   fechaEsperada: string | null;
   /** El escalamiento VIVO: derivado de la fecha esperada contra hoy. */
@@ -221,6 +230,7 @@ interface FilaPartida {
   importe: string;
   fecha: string;
   antiguedad_dias: number;
+  age_at_statement_end_days: number;
   responsable: string | null;
   fecha_esperada: string | null;
   escalamiento: string;
@@ -258,6 +268,7 @@ function aPartida(f: FilaPartida): PartidaConciliatoria {
     importe: monto(new Decimal(f.importe)),
     fecha: f.fecha,
     antiguedadDias: Number(f.antiguedad_dias),
+    ageAtStatementEndDays: Number(f.age_at_statement_end_days),
     responsable: f.responsable,
     fechaEsperada: f.fecha_esperada,
     escalamiento: derivarEscalamiento(f.fecha_esperada, f.hoy, registrado),
@@ -277,6 +288,11 @@ function aPartida(f: FilaPartida): PartidaConciliatoria {
  * que en `listarPartidasDeLibros`: lo que se busca es lo que lleva más tiempo
  * sin explicarse. Un listado por fecha de captura pone arriba lo que menos
  * urge.
+ *
+ * The tie-breaker is the item's id, not `created_at` (MNE-001-672): a pass
+ * raises all its items in one transaction, under one `now()`, so two of the
+ * same date came back in whatever order Postgres found them, and neither the
+ * text nor --json repeated.
  *
  * `hoy` sale de Postgres en la misma consulta que la antigüedad, para que el
  * escalamiento y los días no se midan con dos relojes distintos.
@@ -336,6 +352,7 @@ async function listarPartidasCon(
             ri.importe::text                              AS importe,
             to_char(ri.fecha, 'YYYY-MM-DD')               AS fecha,
             (CURRENT_DATE - ri.fecha)::int                AS antiguedad_dias,
+            (s.end_date - ri.fecha)::int                  AS age_at_statement_end_days,
             ri.responsable,
             to_char(ri.fecha_esperada, 'YYYY-MM-DD')      AS fecha_esperada,
             ri.escalamiento,
@@ -350,7 +367,7 @@ async function listarPartidasCon(
         AND s.entity_id = $1
         AND s.id = $2
         ${condiciones.join('\n        ')}
-      ORDER BY ri.fecha ASC, ri.created_at ASC`;
+      ORDER BY ri.fecha ASC, ri.id ASC`;
 
   const r = client
     ? await client.query<FilaPartida>(sql, params)

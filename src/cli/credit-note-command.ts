@@ -263,7 +263,10 @@ export function registerCreditNoteCommand(program: Command, deps: CreditNoteComm
       const nota = await getCreditNote(ctx.entityId, ref);
       const p = deps.palette;
 
-      if (opts.json || opts.output || opts.format) {
+      // NOTE: --format defaults to 'table', so testing its mere presence left the text
+      // below unreachable; it is compared, as `receipt show` does. --fields and --quiet
+      // still pick from the record.
+      if (opts.json || opts.output || opts.fields || opts.quiet || (opts.format && opts.format !== 'table')) {
         render([nota as unknown as Record<string, unknown>], {
           ...opts, idField: 'credit_note_number', numeric: MONEY,
         });

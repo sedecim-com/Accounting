@@ -307,15 +307,20 @@ describe('ensureFiscalYear — the calendar, extracted from the wizard', () => {
 
 describe('ensureFiscalYear — a year born after its predecessor was sealed opens with its balances (#594)', () => {
   /** The thirteen-period calendar, then whatever the period before the year answers. */
-  function born(previous: Array<{ id: string; period_name: string; status: string }>) {
+  function born(
+    previous: Array<{ id: string; period_name: string; status: string }>,
+    opts: Parameters<typeof ensureFiscalYear>[3] = {}
+  ) {
     mockQuery.mockResolvedValueOnce(noYear());
     client.query.mockImplementation(async (text: string) => {
       if (/FOR SHARE OF fp/.test(text)) return { rows: previous };
+      if (/beginning_balance::text AS beginning/.test(text)) return { rows: [{ code: '1111', beginning: '10000.0000' }] };
+      if (/FROM public\.users/.test(text)) return { rows: [{ id: 'system-user' }] };
       if (/INSERT INTO account_balances/.test(text)) return { rows: [], rowCount: 3 };
       if (/closed\.start_date/.test(text)) return { rows: [{ id: 'jan', period_name: 'January 2028', status: 'open' }] };
       return { rows: [{ id: 'fy1' }] };
     });
-    return ensureFiscalYear(ENTITY, 2028, new Date('2029-02-01T12:00:00Z'));
+    return ensureFiscalYear(ENTITY, 2028, new Date('2029-02-01T12:00:00Z'), opts);
   }
   const P13 = { id: 'p13', period_name: 'Year-end adjustments 2027' };
 
@@ -331,15 +336,40 @@ describe('ensureFiscalYear — a year born after its predecessor was sealed open
     expect(txSql(14)).toMatch(/FROM fiscal_periods fp WHERE fp\.entity_id = \$1 .*FOR SHARE OF fp/);
     expect(txParams(14)).toEqual([ENTITY, 'fy1']);
     // One set-based carry out of that period, whatever the size of the chart.
-    expect(client.query).toHaveBeenCalledTimes(17);
     expect(txSql(16)).toMatch(/INSERT INTO account_balances/);
     expect(txParams(16)).toEqual([ENTITY, 'p13', 'jan']);
+    // Then its audit row (MNE-001-750): January's beginnings read in one
+    // statement, the system account when nobody is named, and the row.
+    expect(client.query).toHaveBeenCalledTimes(20);
+    expect(txSql(17)).toMatch(/FROM account_balances ab .* WHERE ab\.fiscal_period_id = \$2 AND ab\.entity_id = \$1/);
+    expect(txSql(19)).toMatch(/INSERT INTO audit_log/);
+    expect((txParams(19) as unknown[]).slice(1, 9)).toEqual([
+      'system-user', 'tenant-1', ENTITY, 'create', 'fiscal_period', 'fy1', null,
+      JSON.stringify({
+        beginning_balances: { '1111': '10000.0000' }, carried_from: 'Year-end adjustments 2027', fiscal_year: 2028,
+      }),
+    ]);
+  });
+
+  it('signs the row with the actor when there is one, asking it only because the year carried', async () => {
+    const actor = vi.fn(async () => USER);
+    await born([{ ...P13, status: 'hard_close' }], { actor });
+    expect(actor).toHaveBeenCalledTimes(1);
+    expect(client.query).toHaveBeenCalledTimes(19);
+    expect((txParams(18) as unknown[])[1]).toBe(USER);
+  });
+
+  it('a dry run is the same run, rolled back, and says so', async () => {
+    const result = await born([{ ...P13, status: 'hard_close' }], { dryRun: true });
+    expect(result).toMatchObject({ created: true, dryRun: true, yearNumber: 2028, periods: 13 });
+    expect(result.opening?.carry?.carried).toBe(3);
   });
 
   it.each(['open', 'soft_close', 'future'])('carries nothing when it is %s: its own hard close will', async (status) => {
     const result = await born([{ ...P13, status }]);
 
     expect(result.opening).toEqual({ previous: { period_name: 'Year-end adjustments 2027', status }, carry: null });
+    // No carry, no audit row, and nobody to ask.
     expect(client.query).toHaveBeenCalledTimes(15);
   });
 

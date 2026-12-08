@@ -108,7 +108,10 @@ export function registerArCommand(program: Command, deps: ArCommandDeps): void {
       const r = await arReconcile(ctx.entityId);
       const p = deps.palette;
 
-      if (opts.json || opts.output || opts.format) {
+      // NOTE: --format defaults to 'table', so testing its mere presence left the text
+      // below unreachable; it is compared, as `receipt show` does. --fields and --quiet
+      // still pick from the record.
+      if (opts.json || opts.output || opts.fields || opts.quiet || (opts.format && opts.format !== 'table')) {
         render([r as unknown as Record<string, unknown>], {
           ...opts,
           idField: 'delta',
@@ -194,7 +197,10 @@ export function registerArCommand(program: Command, deps: ArCommandDeps): void {
           : undefined;
       const { results, blocking, warnings } = await runArChecks(ctx.entityId, { checks: seleccion });
 
-      if (opts.json || opts.output || opts.format) {
+      // NOTE: --format defaults to 'table', so testing its mere presence left the text
+      // below unreachable; it is compared, as `receipt show` does. --fields and --quiet
+      // still pick from the record.
+      if (opts.json || opts.output || opts.fields || opts.quiet || (opts.format && opts.format !== 'table')) {
         render(
           results.map((r) => ({
             check: r.name,
