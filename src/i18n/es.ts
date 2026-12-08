@@ -7837,6 +7837,8 @@ export const ES: Record<keyof typeof EN, string> = {
   'filed_return.replaced_other_period': 'La declaración {acknowledgement} es de {replacedPeriod}: una complementaria de {period} reemplaza una declaración del mismo mes. No se escribió nada.',
   'filed_return.amended_before_replaced': 'La complementaria se presenta el {filedOn}, antes de que se presentara el {replacedFiledOn} la declaración {acknowledgement} que reemplaza: una complementaria va después (CFF art. 32). No se escribió nada.',
   'filed_return.acknowledgement_taken': 'El número de operación {acknowledgement} ya está registrado para esta entidad: cada acuse es una declaración. No se escribió nada.',
+  'iva_reclass.month_invalid': 'El mes va como AAAA-MM, p. ej. 2026-03; llegó «{value}». No se leyó ni se escribió nada.',
+  'iva_reclass.month_filed': 'La declaración de IVA de {month} de esta entidad está guardada como presentada (acuse {acknowledgement}): su IVA no se reclasifica. Ese mes sólo cambia con una complementaria (CFF art. 32). No se escribió nada.',
   'filed_return.original_exists': 'La declaración de {period} de este impuesto ya está registrada: otra declaración de ese mes es una complementaria, que nombra la vigente que reemplaza. No se escribió nada.',
   'filed_return.already_replaced': 'La declaración {acknowledgement} ya la reemplazó otra complementaria: una complementaria reemplaza la vigente de {period}, la última presentada. No se escribió nada.',
   'help.diot.description':

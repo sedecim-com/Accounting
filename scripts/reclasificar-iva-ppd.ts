@@ -3,12 +3,17 @@ import dotenv from 'dotenv';
 // No `import 'dotenv/config'`: esa forma no acepta opciones y desde dotenv 17
 // imprime su anuncio en stdout, que aquí es la salida del guion.
 dotenv.config({ quiet: true });
+import Decimal from 'decimal.js';
 import { query, enterTenant, closeDatabase } from '../src/database/connection.js';
+import { entityScope } from '../src/database/scope.js';
 import {
   censarIvaPpd,
+  censusUnpaidLegacyPue,
   reclasificarIvaPpd,
   type HallazgoIvaPpd,
+  type ResultadoReclasificacion,
 } from '../src/services/accounting/iva-ppd-reclass.js';
+import { AppError } from '../src/utils/errors.js';
 import { drainAttestations } from '../src/services/accounting/posting.js';
 
 // ============================================================
@@ -21,6 +26,14 @@ import { drainAttestations } from '../src/services/accounting/posting.js';
 //   npx tsx scripts/reclasificar-iva-ppd.ts --tenant <uuid>
 //   npx tsx scripts/reclasificar-iva-ppd.ts --tenant <uuid> --aplicar
 //   npx tsx scripts/reclasificar-iva-ppd.ts --tenant <uuid> --aplicar --reabrir
+//
+// MNE-001-681 (#854): `--pue` runs the same remedy for the received PUE bills
+// posted before MNE-001-492, one entity and one month at a time. The dry run
+// lists each bill and the VAT it would move; a month whose VAT return is kept
+// as filed is refused by key. A person runs it: no agent tool reaches it.
+//
+//   npx tsx scripts/reclasificar-iva-ppd.ts --tenant <uuid> --pue --entity <uuid> --month 2026-03
+//   npx tsx scripts/reclasificar-iva-ppd.ts --tenant <uuid> --pue --entity <uuid> --month 2026-03 --aplicar
 // ============================================================
 
 function arg(nombre: string): string | undefined {
@@ -63,6 +76,67 @@ function imprimirCenso(hallazgos: HallazgoIvaPpd[]): void {
   }
 }
 
+function printLegacyPue(findings: HallazgoIvaPpd[], month: string): void {
+  const total = findings.reduce((sum, h) => sum.plus(h.unpaid_vat), new Decimal(0));
+  console.log(`\nUnpaid PUE bills of ${month} whose VAT went to 1130 before MNE-001-492\n${'─'.repeat(64)}`);
+  for (const h of findings) {
+    const status = h.period_status === 'open' ? '' : `  ← ${h.period_status}`;
+    console.log(
+      `  ${(h.bill_number ?? h.entry_number).padEnd(20)} CFDI ${h.cfdi_uuid}  entry ${h.entry_number}` +
+        `  VAT on 1130 ${dinero(h.importe)}  moves ${dinero(h.unpaid_vat)}${status}`
+    );
+  }
+  console.log(`${findings.length} bills · ${dinero(total.toNumber())} to move to 1135`);
+  const noAccount = findings.filter((h) => !h.cuenta_pendiente_id).length;
+  if (noAccount > 0) console.log(`⚠ ${noAccount} bills have no pending-VAT account (1135): mnemosine init --section identity`);
+}
+
+function printResult(r: ResultadoReclasificacion): void {
+  console.log(`\n${'─'.repeat(64)}`);
+  console.log(
+    `${r.reclasificados} reclasificados (${dinero(r.montoReclasificado)}) · ` +
+      `${r.omitidos.length} omitidos · ${r.fallos.length} con fallo`
+  );
+  const motivos = new Map<string, number>();
+  for (const h of r.omitidos) {
+    const m = r.motivosOmision.get(h.entry_id) ?? 'sin motivo';
+    motivos.set(m, (motivos.get(m) ?? 0) + 1);
+  }
+  for (const [m, n] of motivos) console.log(`  · ${n} — ${m}`);
+  for (const f of r.fallos) console.log(`  ✗ ${f}`);
+  if (r.fallos.length > 0) process.exitCode = 1;
+}
+
+/** `--pue`: one entity, one month; a dry run unless `--aplicar`. */
+async function runLegacyPue(
+  tenantId: string, entityId: string | null, actor: string, apply: boolean, reopen: boolean
+): Promise<void> {
+  const month = arg('month');
+  if (!entityId || !month) {
+    console.error('--pue needs --entity <uuid> and --month YYYY-MM: the filed-return check is per entity and month.');
+    process.exit(2);
+  }
+  let findings: HallazgoIvaPpd[];
+  try {
+    findings = await censusUnpaidLegacyPue(entityScope(tenantId, entityId), month);
+  } catch (e) {
+    if (!(e instanceof AppError)) throw e;
+    console.error(e.localized());
+    process.exitCode = 1;
+    return;
+  }
+  if (findings.length === 0) {
+    console.log(`No unpaid PUE of ${month} has its VAT in 1130. Nothing to reclassify.`);
+    return;
+  }
+  printLegacyPue(findings, month);
+  if (!apply) {
+    console.log('\nDry run, nothing written. Re-run with --aplicar to write it (and --reabrir for a closed period).');
+    return;
+  }
+  printResult(await reclasificarIvaPpd(findings, actor, { reabrirCerrados: reopen }));
+}
+
 async function main(): Promise<void> {
   const tenantId = arg('tenant');
   const entityId = arg('entity') ?? null;
@@ -79,6 +153,11 @@ async function main(): Promise<void> {
   if (!actor) {
     console.error('No se encontró un usuario activo del inquilino para firmar los asientos. Pasa --usuario <uuid>.');
     process.exit(2);
+  }
+
+  if (tiene('pue')) {
+    await runLegacyPue(tenantId, entityId, actor, aplicar, reabrir);
+    return;
   }
 
   const hallazgos = await censarIvaPpd(tenantId, entityId);
@@ -100,21 +179,7 @@ async function main(): Promise<void> {
     return;
   }
 
-  const r = await reclasificarIvaPpd(hallazgos, actor, { reabrirCerrados: reabrir });
-
-  console.log(`\n${'─'.repeat(64)}`);
-  console.log(
-    `${r.reclasificados} reclasificados (${dinero(r.montoReclasificado)}) · ` +
-      `${r.omitidos.length} omitidos · ${r.fallos.length} con fallo`
-  );
-  const motivos = new Map<string, number>();
-  for (const h of r.omitidos) {
-    const m = r.motivosOmision.get(h.entry_id) ?? 'sin motivo';
-    motivos.set(m, (motivos.get(m) ?? 0) + 1);
-  }
-  for (const [m, n] of motivos) console.log(`  · ${n} — ${m}`);
-  for (const f of r.fallos) console.log(`  ✗ ${f}`);
-  if (r.fallos.length > 0) process.exitCode = 1;
+  printResult(await reclasificarIvaPpd(hallazgos, actor, { reabrirCerrados: reabrir }));
 }
 
 async function primerUsuario(tenantId: string): Promise<string | null> {
