@@ -7241,6 +7241,72 @@ export const EN = {
   'root.ingest.review_hint': 'Review the drafts with: mnemosine review',
   'root.ingest.questions_hint': 'Answer the questions with: mnemosine questions',
   // ==== end of I8b · root, part 3 ====
+  // ==== I8b · run-time strings by key, family root, part 4 (MNE-001-1149, issue #150) ====
+  // `onboard` and the outbox code (`renderExternalOp`, `outbox list`, `outbox run`). The English is byte for byte
+  // ("account(s)", "difference(s)" and "operation(s)" included). The plan, «nothing to import», the question of a draft
+  // and the accounts created reuse `init.import.*`, which prints the same plan. The code adds the line breaks, the
+  // indents, the marks ("✔", "✘", "↩", "⚠", "───") and the colours. The menu letters are what the user types.
+  'root.onboard.cutoff_format': '--cutoff must be YYYY-MM-DD',
+  /** After `mnemosine onboard · `. */
+  'root.onboard.header': '{entity} ← {provider} · cutoff {cutoff}',
+  'root.onboard.reading': 'Reading remote trial balance…',
+  'root.onboard.low_confidence': 'type inferred with low confidence',
+  'root.onboard.more': '… and {count} more',
+  'root.onboard.unbalanced': 'The remote trial balance does not balance (difference {imbalance}): --balance-account is required (suggested: 3200)',
+  'root.onboard.dry_run': '(dry-run: nothing was created)',
+  'root.onboard.confirm_post': 'Create {count} account(s) and the opening balance AND POST IT?',
+  /** {question} is `root.onboard.confirm_post` or `init.import.confirm`. */
+  'root.onboard.no_terminal':
+    '{question} — there is no terminal to ask on. Re-run with --yes once you are sure, or with --dry-run to see the plan first.',
+  'root.onboard.cancelled': 'Cancelled.',
+  'root.onboard.idempotency_hit': 'Idempotency hit: key "{key}" already ran this onboarding — {count} account(s), {entry}. Nothing was executed again.',
+  'root.onboard.posted': 'Opening balance posted: {entry} (ref {reference})',
+  'root.onboard.verifying': 'Verifying against the external system…',
+  'root.onboard.verified': 'Verification: {count} account(s) match {provider}; no differences.',
+  'root.onboard.differences':
+    'Verification: {differences} difference(s), {remoteOnly} remote-only — inspect with external_diff_trial_balance in the chat.',
+  'root.onboard.draft': 'Opening balance in draft {draftId} — approve it with: mnemosine review',
+  'root.outbox.card.title': 'Operation {index}/{total}',
+  'root.outbox.card.target': 'target:',
+  'root.outbox.card.operation': 'operation:',
+  'root.outbox.card.reasoning': 'AI reasoning:',
+  'root.outbox.card.payload': 'payload:',
+  'root.outbox.unknown_status': 'Unknown --status "{status}". Use one of: {statuses}.',
+  'root.outbox.idempotency_ignored':
+    '--idempotency-key does not apply here: each operation is claimed atomically and bound to the exact reviewed content (hash); a repeat is refused by its status.',
+  'root.outbox.stale':
+    "WARNING: stuck in 'executing' — a previous run died mid-execution; the external write may or may not have landed. Verify in {provider} before resolving.",
+  'root.outbox.none_pending': 'No pending external operations.',
+  'root.outbox.not_pending': "Not pending (or not found) in this entity's outbox: {ids}. See the queue with: mnemosine outbox list",
+  'root.outbox.dry_run_ids': '(dry-run: {count} operation(s) would execute; nothing was called)',
+  'root.outbox.live_required':
+    "outbox run executes against the client's REAL external system and no sandbox endpoint exists: the real effect is opt-in. Re-run with --live (and --yes for scripts), or use --dry-run to see what would execute.",
+  'root.outbox.confirm': 'Execute in the external system?',
+  /** {question} is `root.outbox.confirm`. */
+  'root.outbox.no_terminal': '{question} — there is no terminal to ask on. Re-run with --yes once you are sure.',
+  'root.outbox.skipped': 'Skipped.',
+  'root.outbox.executed': 'Executed. Response: {response}',
+  'root.outbox.credential_failed':
+    "Nothing was sent; the operation is back in pending. Register the entity's key (mnemosine init --section import), then run it again; continuing.",
+  'root.outbox.left_as_is.scripted': 'The operation is left as-is (check outbox list --status failed); continuing.',
+  'root.outbox.done.scripted': 'Done: {executed} executed, {failed} failed.',
+  'root.outbox.dry_run_queue': '(dry-run: nothing was executed or changed)',
+  /** After `mnemosine outbox run · `. */
+  'root.outbox.header': '{entity} · {count} pending · executes: {email}',
+  'root.outbox.warning': 'WARNING: executing WRITES to the external system (Contalink, etc.).',
+  'root.outbox.live_disabled':
+    'Without --live, [e]xecute is disabled (no sandbox endpoint exists; the real effect is opt-in). You can still reject and skip; re-run with --live to execute.',
+  'root.outbox.stale_menu': '[f] mark failed (write may have landed)  [p] reset to pending (write did NOT land)  [s]kip',
+  'root.outbox.marked_failed': 'Marked failed. Verify in the external system whether the write landed.',
+  'root.outbox.returned': 'Returned to the pending queue (re-run outbox run to review it again).',
+  'root.outbox.left_as_is.stale': 'The operation is left as-is; the queue continues.',
+  'root.outbox.menu': '[e]xecute in the external system  [r]eject  [s]kip  [q]uit',
+  'root.outbox.not_live': 'Not executed: re-run with --live to reach the real external system.',
+  'root.outbox.rejected': 'Rejected.',
+  'root.outbox.left_as_is.queue': 'The operation is left as-is (check list_external_ops/failed); the queue continues.',
+  'root.outbox.done.queue': 'Done: {executed} executed, {rejected} rejected.',
+  'root.outbox.done.queue_failed': 'Done: {executed} executed, {rejected} rejected, {failed} failed.',
+  // ==== end of I8b · root, part 4 ====
   // ==== I8b · run-time strings by key, family ar, part 1 (MNE-001-802, issue #150) ====
   // `src/cli/invoice-command.ts` and `src/cli/ar-command.ts`. The English is
   // what those files printed, byte for byte ("gap(s)" and "warning(s)"
