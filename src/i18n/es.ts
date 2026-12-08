@@ -6345,6 +6345,70 @@ export const ES: Record<keyof typeof EN, string> = {
   'root.ingest.review_hint': 'Revisa los borradores con: mnemosine review',
   'root.ingest.questions_hint': 'Contesta las preguntas con: mnemosine questions',
   // ==== end of I8b · root, part 3 ====
+  // ==== I8b · run-time strings by key, family root, part 4 (MNE-001-1149, issue #150) ====
+  'root.onboard.cutoff_format': '--cutoff debe ser YYYY-MM-DD',
+  'root.onboard.header': '{entity} ← {provider} · corte {cutoff}',
+  'root.onboard.reading': 'Leyendo la balanza de comprobación remota…',
+  'root.onboard.low_confidence': 'tipo inferido con poca confianza',
+  'root.onboard.more': '… y {count} más',
+  'root.onboard.unbalanced': 'La balanza de comprobación remota no cuadra (diferencia {imbalance}): hace falta --balance-account (sugerida: 3200)',
+  'root.onboard.dry_run': '(ensayo: no se creó nada)',
+  'root.onboard.confirm_post':
+    '{count, plural, one {¿Creo # cuenta y el saldo inicial Y LO CONTABILIZO?} other {¿Creo # cuentas y el saldo inicial Y LO CONTABILIZO?}}',
+  'root.onboard.no_terminal':
+    '{question} — no hay terminal donde preguntar. Vuelve a correr con --yes cuando estés seguro, o con --dry-run para ver primero el plan.',
+  'root.onboard.cancelled': 'Cancelado.',
+  'root.onboard.idempotency_hit':
+    'Llave repetida: la llave «{key}» ya corrió esta importación — {count, plural, one {# cuenta} other {# cuentas}}, {entry}. No se volvió a ejecutar nada.',
+  'root.onboard.posted': 'Saldo inicial contabilizado: {entry} (ref {reference})',
+  'root.onboard.verifying': 'Verificando contra el sistema externo…',
+  'root.onboard.verified': 'Verificación: {count, plural, one {# cuenta coincide} other {# cuentas coinciden}} con {provider}; sin diferencias.',
+  'root.onboard.differences':
+    'Verificación: {differences, plural, one {# diferencia} other {# diferencias}}, {remoteOnly} sólo en el remoto — revísalas con external_diff_trial_balance en el chat.',
+  'root.onboard.draft': 'Saldo inicial en el borrador {draftId} — apruébalo con: mnemosine review',
+  'root.outbox.card.title': 'Operación {index}/{total}',
+  'root.outbox.card.target': 'destino:',
+  'root.outbox.card.operation': 'operación:',
+  'root.outbox.card.reasoning': 'razonamiento de la IA:',
+  'root.outbox.card.payload': 'contenido:',
+  'root.outbox.unknown_status': '--status desconocido: «{status}». Usa uno de: {statuses}.',
+  'root.outbox.idempotency_ignored':
+    '--idempotency-key no aplica aquí: cada operación se toma de forma atómica y queda atada al contenido exacto que se revisó (hash); su estado niega una repetición.',
+  'root.outbox.stale':
+    "AVISO: atascada en 'executing' — una corrida anterior murió a media ejecución; la escritura externa pudo o no haber llegado. Verifica en {provider} antes de resolverla.",
+  'root.outbox.none_pending': 'No hay operaciones externas pendientes.',
+  'root.outbox.not_pending': 'No están pendientes (o no existen) en la bandeja de esta entidad: {ids}. Mira la cola con: mnemosine outbox list',
+  'root.outbox.dry_run_ids':
+    '(ensayo: {count, plural, one {se ejecutaría # operación} other {se ejecutarían # operaciones}}; no se llamó a nada)',
+  'root.outbox.live_required':
+    'outbox run ejecuta contra el sistema externo REAL del cliente y no existe un endpoint de pruebas: el efecto real se pide a propósito. Vuelve a correr con --live (y --yes en guiones), o usa --dry-run para ver qué se ejecutaría.',
+  'root.outbox.confirm': '¿Ejecuto en el sistema externo?',
+  'root.outbox.no_terminal': '{question} — no hay terminal donde preguntar. Vuelve a correr con --yes cuando estés seguro.',
+  'root.outbox.skipped': 'Se saltó.',
+  'root.outbox.executed': 'Ejecutada. Respuesta: {response}',
+  'root.outbox.credential_failed':
+    'No se envió nada; la operación volvió a pendiente. Registra la llave de la entidad (mnemosine init --section import) y vuelve a correrla; se sigue.',
+  'root.outbox.left_as_is.scripted': 'La operación se queda como está (revisa outbox list --status failed); se sigue.',
+  'root.outbox.done.scripted':
+    'Listo: {executed, plural, one {# ejecutada} other {# ejecutadas}}, {failed, plural, one {# fallida} other {# fallidas}}.',
+  'root.outbox.dry_run_queue': '(ensayo: no se ejecutó ni se cambió nada)',
+  'root.outbox.header': '{entity} · {count, plural, one {# pendiente} other {# pendientes}} · ejecuta: {email}',
+  'root.outbox.warning': 'AVISO: ejecutar ESCRIBE en el sistema externo (Contalink, etc.).',
+  'root.outbox.live_disabled':
+    'Sin --live, [e] ejecutar está desactivado (no existe un endpoint de pruebas; el efecto real se pide a propósito). Aún puedes rechazar y saltar; vuelve a correr con --live para ejecutar.',
+  'root.outbox.stale_menu': '[f] marcar fallida (la escritura pudo llegar)  [p] devolver a pendiente (la escritura NO llegó)  [s] saltar',
+  'root.outbox.marked_failed': 'Marcada como fallida. Verifica en el sistema externo si la escritura llegó.',
+  'root.outbox.returned': 'Volvió a la cola de pendientes (vuelve a correr outbox run para revisarla otra vez).',
+  'root.outbox.left_as_is.stale': 'La operación se queda como está; la cola sigue.',
+  'root.outbox.menu': '[e] ejecutar en el sistema externo  [r] rechazar  [s] saltar  [q] salir',
+  'root.outbox.not_live': 'No se ejecutó: vuelve a correr con --live para llegar al sistema externo real.',
+  'root.outbox.rejected': 'Rechazada.',
+  'root.outbox.left_as_is.queue': 'La operación se queda como está (revisa list_external_ops/failed); la cola sigue.',
+  'root.outbox.done.queue':
+    'Listo: {executed, plural, one {# ejecutada} other {# ejecutadas}}, {rejected, plural, one {# rechazada} other {# rechazadas}}.',
+  'root.outbox.done.queue_failed':
+    'Listo: {executed, plural, one {# ejecutada} other {# ejecutadas}}, {rejected, plural, one {# rechazada} other {# rechazadas}}, {failed, plural, one {# fallida} other {# fallidas}}.',
+  // ==== end of I8b · root, part 4 ====
   // ==== I8b · run-time strings by key, family ar, part 1 (MNE-001-802, issue #150) ====
   'ar.confirm.aborted': 'Cancelado — {reason}.',
   'ar.invoice.line.legacy_tax_key': 'En una línea de factura, tax= es la TASA en porcentaje; escribe tax-rate= para que no se lea como un importe. tax= deja de funcionar en {version}.',
