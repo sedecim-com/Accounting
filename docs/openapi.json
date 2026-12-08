@@ -4094,6 +4094,16 @@
                     "type": "string",
                     "format": "uuid"
                   },
+                  "bank_amount": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "number"
+                      }
+                    ]
+                  },
                   "applications": {
                     "type": "array",
                     "items": {
