@@ -3,6 +3,7 @@
  * account kept in another currency is refused or booked at what the bank moved,
  * as the panel key fx_payment_through_other_currency_account says. Each refusal
  * is a catalogue key that names what to do, in English and in Spanish.
+ * MNE-001-1150: the same key governs a customer receipt, through `receipt record --bank-amount`.
  */
 import { describe, expect, it } from 'vitest';
 import { t, type MessageParams, type TranslationKey } from '../../../src/i18n/index.js';
@@ -34,6 +35,10 @@ const ROWS: readonly Row[] = [
   ['help.payment.create.option.bank_amount', {},
     'what the bank took, in the currency of the bank account, when that is not the payment\'s: the gap against the bill\'s rate is realized FX (fx_payment_through_other_currency_account = bank_amount)',
     'lo que tomó el banco, en la moneda de la cuenta bancaria, cuando no es la del pago: la diferencia contra el tipo del gasto es fluctuación cambiaria realizada (fx_payment_through_other_currency_account = bank_amount)'],
+  // MNE-001-1150 · the receipt twin.
+  ['help.receipt.record.option.bank_amount', {},
+    'what the bank credited, in the currency of the bank account, when that is not the receipt\'s: the gap against the invoice\'s rate is realized FX (fx_payment_through_other_currency_account = bank_amount)',
+    'lo que abonó el banco, en la moneda de la cuenta bancaria, cuando no es la del cobro: la diferencia contra el tipo de la factura es fluctuación cambiaria realizada (fx_payment_through_other_currency_account = bank_amount)'],
 ];
 
 describe('MNE-001-955 · the refusals and the flag of a payment through an account in another currency, by key', () => {

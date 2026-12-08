@@ -2709,60 +2709,50 @@ onboard.action(async (opts: {
   }) => {
     let rl: readline.Interface | undefined;
     try {
-      if (!/^\d{4}-\d{2}-\d{2}$/.test(opts.cutoff)) throw usageError('--cutoff must be YYYY-MM-DD');
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(opts.cutoff)) throw usageError({ key: 'root.onboard.cutoff_format' });
       const startDate = opts.from ?? `${opts.cutoff.slice(0, 4)}-01-01`;
       const ctx = await resolveEntity(opts.entity);
       const { dryRun } = gateMutation(onboard, opts);
       const reviewer = await resolveReviewer(ctx.tenantId, opts.user);
 
-      console.log(c.bold('\nmnemosine onboard') + c.dim(` · ${ctx.entityName} ← ${opts.provider} · cutoff ${opts.cutoff}`));
-      stderr.write(ce.dim('Reading remote trial balance…\n'));
+      console.log(c.bold('\nmnemosine onboard') + c.dim(` · ${t('root.onboard.header', { entity: ctx.entityName, provider: opts.provider, cutoff: opts.cutoff })}`));
+      stderr.write(ce.dim(`${t('root.onboard.reading')}\n`));
       const plan = await planOnboarding(ctx, opts.provider, startDate, opts.cutoff);
 
       // ─── Plan ───
-      console.log(`\nRemote accounts: ${c.bold(String(plan.remoteAccounts))} · already exist: ${plan.existingAccounts} · to create: ${c.bold(String(plan.accountsToCreate.length))}`);
+      console.log(`\n${t('init.import.plan_accounts', { remote: c.bold(String(plan.remoteAccounts)), existing: plan.existingAccounts, create: c.bold(String(plan.accountsToCreate.length)) })}`);
       for (const a of plan.accountsToCreate.slice(0, 40)) {
-        console.log(`  + ${a.code.padEnd(12)} ${a.name.slice(0, 45).padEnd(45)} ${c.dim(`${a.account_type}/${a.normal_balance}${a.confident ? '' : '  ⚠ type inferred with low confidence'}`)}`);
+        console.log(`  + ${a.code.padEnd(12)} ${a.name.slice(0, 45).padEnd(45)} ${c.dim(`${a.account_type}/${a.normal_balance}${a.confident ? '' : `  ⚠ ${t('root.onboard.low_confidence')}`}`)}`);
       }
-      if (plan.accountsToCreate.length > 40) console.log(c.dim(`  … and ${plan.accountsToCreate.length - 40} more`));
-      console.log(`\nOpening balance: ${plan.openingLines.length} line(s) · debits ${c.bold(plan.totals.debits)} · credits ${c.bold(plan.totals.credits)}`);
+      if (plan.accountsToCreate.length > 40) console.log(c.dim(`  ${t('root.onboard.more', { count: plan.accountsToCreate.length - 40 })}`));
+      console.log(`\n${t('init.import.plan_opening', { count: plan.openingLines.length, debits: c.bold(plan.totals.debits), credits: c.bold(plan.totals.credits) })}`);
       if (plan.needsBalancingAccount) {
-        console.log(ce.dim(`⚠ The remote trial balance does not balance (difference ${plan.totals.imbalance}): --balance-account is required (suggested: 3200)`));
+        console.log(ce.dim(`⚠ ${t('root.onboard.unbalanced', { imbalance: plan.totals.imbalance })}`));
       }
 
       if (dryRun) {
-        console.log(c.dim('\n(dry-run: nothing was created)'));
+        console.log(c.dim(`\n${t('root.onboard.dry_run')}`));
         await shutdown(0);
       }
       if (plan.openingLines.length === 0) {
-        console.log('\nNothing to import: the remote trial balance has no balances.');
+        console.log(`\n${t('init.import.nothing')}`);
         await shutdown(0);
       }
 
       // ─── Confirmation (--yes skips it; without a terminal, refuse) ───
-      const pregunta = `Create ${plan.accountsToCreate.length} account(s) and the opening balance${opts.post ? ' AND POST IT' : ' as a draft'}?`;
+      const pregunta = { key: opts.post ? 'root.onboard.confirm_post' : 'init.import.confirm', params: { count: plan.accountsToCreate.length } } as const;
       if (!opts.yes) {
-        if (!stdin.isTTY) {
-          throw abortedByUser(
-            `${pregunta} — there is no terminal to ask on. Re-run with --yes once you are sure, ` +
-              'or with --dry-run to see the plan first.'
-          );
-        }
+        if (!stdin.isTTY) throw abortedByUser({ key: 'root.onboard.no_terminal', params: { question: pregunta } });
         rl = readline.createInterface({ input: stdin, output: stdout });
-        rl.on('SIGINT', () => { stdout.write(c.dim('\nInterrupted.\n')); rl?.close(); void shutdown(130); });
+        rl.on('SIGINT', () => { stdout.write(c.dim(`\n${t('root.chat.interrupted')}\n`)); rl?.close(); void shutdown(130); });
         const rlOnboard = rl;
         const veredicto = await confirmarConReintento(
           (q) => ask(rlOnboard, q),
-          c.cyan(`\n${yesNoPrompt(pregunta)}> `)
+          c.cyan(`\n${yesNoPrompt(t(pregunta.key, pregunta.params))}> `)
         );
         if (!veredicto.si) {
-          console.log(
-            c.dim(
-              veredicto.incomprendida !== undefined
-                ? `${noEntendi(veredicto.incomprendida)} — Cancelled.`
-                : 'Cancelled.'
-            )
-          );
+          const cancelled = t('root.onboard.cancelled');
+          console.log(c.dim(veredicto.incomprendida !== undefined ? `${noEntendi(veredicto.incomprendida)} — ${cancelled}` : cancelled));
           rl.close();
           await shutdown(0);
         }
@@ -2786,26 +2776,23 @@ onboard.action(async (opts: {
       );
       const result = acto.resultado;
       if (acto.repetido) {
-        stderr.write(
-          `↩ Idempotency hit: key "${opts.idempotencyKey}" already ran this onboarding — ` +
-            `${result.accountsCreated} account(s), ${result.entryNumber ?? result.draftId}. Nothing was executed again.\n`
-        );
+        stderr.write(`↩ ${t('root.onboard.idempotency_hit', { key: opts.idempotencyKey ?? '', count: result.accountsCreated, entry: String(result.entryNumber ?? result.draftId) })}\n`);
         rl?.close();
         await shutdown(0);
       }
-      console.log(`\n✔ ${result.accountsCreated} account(s) created.`);
+      console.log(`\n✔ ${t('init.import.accounts_created', { count: result.accountsCreated })}`);
       if (result.entryNumber) {
-        console.log(`✔ Opening balance posted: ${c.bold(result.entryNumber)} (ref ${plan.reference})`);
+        console.log(`✔ ${t('root.onboard.posted', { entry: c.bold(result.entryNumber), reference: plan.reference })}`);
         // ─── Verification: the loop closes with the diff ───
-        stderr.write(ce.dim('Verifying against the external system…\n'));
+        stderr.write(ce.dim(`${t('root.onboard.verifying')}\n`));
         const diff = await diffTrialBalance(ctx, opts.provider, startDate, opts.cutoff);
         if (diff.differences.length === 0 && diff.only_remote.length === 0) {
-          console.log(`✔ Verification: ${diff.matched_equal} account(s) match ${opts.provider}; no differences.`);
+          console.log(`✔ ${t('root.onboard.verified', { count: diff.matched_equal, provider: opts.provider })}`);
         } else {
-          console.log(ce.dim(`⚠ Verification: ${diff.differences.length} difference(s), ${diff.only_remote.length} remote-only — inspect with external_diff_trial_balance in the chat.`));
+          console.log(ce.dim(`⚠ ${t('root.onboard.differences', { differences: diff.differences.length, remoteOnly: diff.only_remote.length })}`));
         }
       } else {
-        console.log(`✔ Opening balance in draft ${c.dim(result.draftId ?? '')} — approve it with: mnemosine review`);
+        console.log(`✔ ${t('root.onboard.draft', { draftId: c.dim(result.draftId ?? '') })}`);
       }
       rl?.close();
       await shutdown(0);
@@ -2818,10 +2805,10 @@ onboard.action(async (opts: {
   });
 
 function renderExternalOp(op: ExternalOpRow, index: number, total: number): void {
-  console.log(c.bold(`\n─── Operation ${index + 1}/${total} ───`));
-  console.log(`${c.dim('target:')} ${op.provider}   ${c.dim('operation:')} ${op.operation}`);
-  console.log(`${c.dim('AI reasoning:')} ${c.dim(op.ai_reasoning)}`);
-  console.log(`${c.dim('payload:')}`);
+  console.log(c.bold(`\n─── ${t('root.outbox.card.title', { index: index + 1, total })} ───`));
+  console.log(`${c.dim(t('root.outbox.card.target'))} ${op.provider}   ${c.dim(t('root.outbox.card.operation'))} ${op.operation}`);
+  console.log(`${c.dim(t('root.outbox.card.reasoning'))} ${c.dim(op.ai_reasoning)}`);
+  console.log(`${c.dim(t('root.outbox.card.payload'))}`);
   console.log(JSON.stringify(op.payload, null, 2).split('\n').map((l) => '  ' + l).join('\n'));
   console.log(c.dim(`id: ${op.id}`));
 }
@@ -2845,7 +2832,7 @@ async function listarOutboxImpl(opts: {
   const pedidos = (opts.status?.length ? opts.status : ['pending']) as Array<ExternalOpRow['status']>;
   for (const s of pedidos) {
     if (!(ESTADOS_OUTBOX as readonly string[]).includes(s)) {
-      throw usageError(`Unknown --status "${s}". Use one of: ${ESTADOS_OUTBOX.join(', ')}.`);
+      throw usageError({ key: 'root.outbox.unknown_status', params: { status: s, statuses: ESTADOS_OUTBOX.join(', ') } });
     }
   }
   const todas: ExternalOpRow[] = [];
@@ -2879,10 +2866,7 @@ async function correrOutboxImpl(
     const ctx = await resolveEntity(opts.entity);
     const { dryRun, live } = gateMutation(cmd, opts);
     if (opts.idempotencyKey) {
-      stderr.write(
-        '  --idempotency-key does not apply here: each operation is claimed atomically and bound ' +
-          'to the exact reviewed content (hash); a repeat is refused by its status.\n'
-      );
+      stderr.write(`  ${t('root.outbox.idempotency_ignored')}\n`);
     }
     const pending = await listExternalOps(ctx, 'pending');
 
@@ -2905,16 +2889,13 @@ async function correrOutboxImpl(
       stale = executing.filter((op) => idSet.has(op.id));
     }
     const warnStale = (op: ExternalOpRow): void => {
-      console.log(ce.red(
-        `WARNING: stuck in 'executing' — a previous run died mid-execution; ` +
-        `the external write may or may not have landed. Verify in ${op.provider} before resolving.`
-      ));
+      console.log(ce.red(t('root.outbox.stale', { provider: op.provider })));
     };
 
     // Con ids explícitos NO se sale por cola vacía: un guion que pidió
     // ejecutar estas operaciones debe oír «no están», no un 0 silencioso.
     if (ids.length === 0 && pending.length === 0 && stale.length === 0) {
-      console.log('No pending external operations.');
+      console.log(t('root.outbox.none_pending'));
       await shutdown(0);
     }
 
@@ -2923,23 +2904,16 @@ async function correrOutboxImpl(
       const porId = new Map(pending.map((op) => [op.id, op]));
       const faltan = ids.filter((id) => !porId.has(id));
       if (faltan.length > 0) {
-        throw notFound(
-          `Not pending (or not found) in this entity's outbox: ${faltan.join(', ')}. ` +
-            'See the queue with: mnemosine outbox list'
-        );
+        throw notFound({ key: 'root.outbox.not_pending', params: { ids: faltan.join(', ') } });
       }
       const targets = ids.map((id) => porId.get(id)!);
       if (dryRun) {
         targets.forEach((op, i) => renderExternalOp(op, i, targets.length));
-        console.log(c.dim(`\n(dry-run: ${targets.length} operation(s) would execute; nothing was called)`));
+        console.log(c.dim(`\n${t('root.outbox.dry_run_ids', { count: targets.length })}`));
         await shutdown(0);
       }
       if (!live) {
-        throw usageError(
-          'outbox run executes against the client\'s REAL external system and no sandbox endpoint ' +
-            'exists: the real effect is opt-in. Re-run with --live (and --yes for scripts), or use ' +
-            '--dry-run to see what would execute.'
-        );
+        throw usageError({ key: 'root.outbox.live_required' });
       }
       const reviewer = await resolveReviewer(ctx.tenantId, opts.user);
       let executed = 0;
@@ -2958,26 +2932,19 @@ async function correrOutboxImpl(
         renderExternalOp(targets[i], i, targets.length);
         if (!opts.yes) {
           if (!stdin.isTTY) {
-            throw abortedByUser(
-              'Execute in the external system? — there is no terminal to ask on. Re-run with --yes once you are sure.'
-            );
+            throw abortedByUser({ key: 'root.outbox.no_terminal', params: { question: { key: 'root.outbox.confirm' } } });
           }
           rl = readline.createInterface({ input: stdin, output: stdout });
           const rlOutbox = rl;
           const veredicto = await confirmarConReintento(
             (q) => ask(rlOutbox, q),
-            c.cyan(`\n${yesNoPrompt('Execute in the external system?')}> `)
+            c.cyan(`\n${yesNoPrompt(t('root.outbox.confirm'))}> `)
           );
           rl.close();
           rl = undefined;
           if (!veredicto.si) {
-            console.log(
-              c.dim(
-                veredicto.incomprendida !== undefined
-                  ? `${noEntendi(veredicto.incomprendida)} — Skipped.`
-                  : 'Skipped.'
-              )
-            );
+            const skipped = t('root.outbox.skipped');
+            console.log(c.dim(veredicto.incomprendida !== undefined ? `${noEntendi(veredicto.incomprendida)} — ${skipped}` : skipped));
             continue;
           }
         }
@@ -2987,19 +2954,14 @@ async function correrOutboxImpl(
             canonicalOpHash(targets[i].provider, targets[i].operation, targets[i].payload)
           );
           executed++;
-          console.log(`✔ Executed. Response: ${c.dim(JSON.stringify(result).slice(0, 200))}`);
+          console.log(`✔ ${t('root.outbox.executed', { response: c.dim(JSON.stringify(result).slice(0, 200)) })}`);
         } catch (err) {
           veredictos.push(exitCodeFor(err));
           reportError(err);
-          console.log(c.dim(
-            err instanceof ExternalCredentialError
-              ? 'Nothing was sent; the operation is back in pending. Register the entity\'s key ' +
-                  '(mnemosine init --section import), then run it again; continuing.'
-              : 'The operation is left as-is (check outbox list --status failed); continuing.'
-          ));
+          console.log(c.dim(t(err instanceof ExternalCredentialError ? 'root.outbox.credential_failed' : 'root.outbox.left_as_is.scripted')));
         }
       }
-      console.log(c.dim(`\nDone: ${executed} executed, ${veredictos.length} failed.`));
+      console.log(c.dim(`\n${t('root.outbox.done.scripted', { executed, failed: veredictos.length })}`));
       await shutdown(batchExitCode(veredictos));
     }
 
@@ -3010,26 +2972,21 @@ async function correrOutboxImpl(
         renderExternalOp(op, i, stale.length);
         warnStale(op);
       });
-      console.log(c.dim('\n(dry-run: nothing was executed or changed)'));
+      console.log(c.dim(`\n${t('root.outbox.dry_run_queue')}`));
       await shutdown(0);
     }
 
     const reviewer = await resolveReviewer(ctx.tenantId, opts.user);
     console.log(
       c.bold('\nmnemosine outbox run') +
-        c.dim(` · ${ctx.entityName} · ${pending.length} pending · executes: ${reviewer.email}`)
+        c.dim(` · ${t('root.outbox.header', { entity: ctx.entityName, count: pending.length, email: reviewer.email })}`)
     );
-    console.log(ce.dim('WARNING: executing WRITES to the external system (Contalink, etc.).'));
-    if (!live) {
-      console.log(ce.dim(
-        'Without --live, [e]xecute is disabled (no sandbox endpoint exists; the real effect is ' +
-          'opt-in). You can still reject and skip; re-run with --live to execute.'
-      ));
-    }
+    console.log(ce.dim(t('root.outbox.warning')));
+    if (!live) console.log(ce.dim(t('root.outbox.live_disabled')));
 
     rl = readline.createInterface({ input: stdin, output: stdout });
     rl.on('SIGINT', () => {
-      stdout.write(c.dim('\nInterrupted.\n'));
+      stdout.write(c.dim(`\n${t('root.chat.interrupted')}\n`));
       rl?.close();
       void shutdown(130);
     });
@@ -3039,23 +2996,21 @@ async function correrOutboxImpl(
     for (let i = 0; i < stale.length; i++) {
       renderExternalOp(stale[i], i, stale.length);
       warnStale(stale[i]);
-      const raw = await ask(rl, c.cyan(
-        '\n[f] mark failed (write may have landed)  [p] reset to pending (write did NOT land)  [s]kip > '
-      ));
+      const raw = await ask(rl, c.cyan(`\n${t('root.outbox.stale_menu')} > `));
       if (raw === null) break;
       const answer = raw.trim().toLowerCase();
       try {
         if (answer === 'f') {
           await recoverExecutingOp(ctx, stale[i].id, reviewer.email, 'failed');
-          console.log('✘ Marked failed. Verify in the external system whether the write landed.');
+          console.log(`✘ ${t('root.outbox.marked_failed')}`);
         } else if (answer === 'p') {
           await recoverExecutingOp(ctx, stale[i].id, reviewer.email, 'pending');
-          console.log('↩ Returned to the pending queue (re-run outbox run to review it again).');
+          console.log(`↩ ${t('root.outbox.returned')}`);
         }
         // 's' or anything else: skip
       } catch (err) {
         reportError(err);
-        console.log(c.dim('The operation is left as-is; the queue continues.'));
+        console.log(c.dim(t('root.outbox.left_as_is.stale')));
       }
     }
 
@@ -3066,7 +3021,7 @@ async function correrOutboxImpl(
     const veredictos: ExitCodeValue[] = [];
     for (let i = 0; i < pending.length; i++) {
       renderExternalOp(pending[i], i, pending.length);
-      const raw = await ask(rl, c.cyan('\n[e]xecute in the external system  [r]eject  [s]kip  [q]uit > '));
+      const raw = await ask(rl, c.cyan(`\n${t('root.outbox.menu')} > `));
       if (raw === null) break;
       const answer = raw.trim().toLowerCase();
       if (answer === 'q') break;
@@ -3074,7 +3029,7 @@ async function correrOutboxImpl(
       try {
         if (answer === 'e') {
           if (!live) {
-            console.log(ce.dim('Not executed: re-run with --live to reach the real external system.'));
+            console.log(ce.dim(t('root.outbox.not_live')));
             continue;
           }
           const { result } = await executeExternalOp(
@@ -3082,31 +3037,26 @@ async function correrOutboxImpl(
             canonicalOpHash(pending[i].provider, pending[i].operation, pending[i].payload)
           );
           executed++;
-          console.log(`✔ Executed. Response: ${c.dim(JSON.stringify(result).slice(0, 200))}`);
+          console.log(`✔ ${t('root.outbox.executed', { response: c.dim(JSON.stringify(result).slice(0, 200)) })}`);
         } else if (answer === 'r') {
-          const decision = rejectionReasonFrom(await ask(rl, c.cyan('Rejection reason: ')));
+          const decision = rejectionReasonFrom(await ask(rl, c.cyan(`${t('root.review.reject.reason')} `)));
           // EOF at the reason prompt aborts: leave the op pending, stop cleanly.
           if (decision.abort) break;
           await rejectExternalOp(ctx, pending[i].id, reviewer.email, decision.reason);
           rejected++;
-          console.log('✘ Rejected.');
+          console.log(`✘ ${t('root.outbox.rejected')}`);
         }
         // 's' or anything else: skip
       } catch (err) {
         veredictos.push(exitCodeFor(err));
         reportError(err);
-        console.log(c.dim('The operation is left as-is (check list_external_ops/failed); the queue continues.'));
+        console.log(c.dim(t('root.outbox.left_as_is.queue')));
       }
     }
 
     rl.close();
-    console.log(
-      c.dim(
-        `\nDone: ${executed} executed, ${rejected} rejected` +
-          (veredictos.length > 0 ? `, ${veredictos.length} failed` : '') +
-          '.'
-      )
-    );
+    const failed = veredictos.length;
+    console.log(c.dim(`\n${failed > 0 ? t('root.outbox.done.queue_failed', { executed, rejected, failed }) : t('root.outbox.done.queue', { executed, rejected })}`));
     await shutdown(batchExitCode(veredictos));
   } catch (err) {
     rl?.close();

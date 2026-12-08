@@ -164,6 +164,29 @@ describe('lectura de la respuesta', () => {
     expect(r.fecha_timbrado.getFullYear()).toBe(2026);
   });
 
+  // Numeric references, never `&amp;`: the library decodes `&amp;` even without
+  // the shared reader, so a test written with it passes against the defect (#218).
+  it('returns the stamped XML as the PAC wrote it: numeric references decoded once', async () => {
+    const body = TIMBRE_OK.replace(
+      '&lt;cfdi:Comprobante&gt;timbrado&lt;/cfdi:Comprobante&gt;',
+      '&lt;cfdi:Comprobante&gt;&#10;&lt;cfdi:Emisor Nombre="Cr&#233;dito" Alias="Cr&amp;#233;dito"/&gt;&lt;/cfdi:Comprobante&gt;'
+    );
+    const { t } = transporteFalso({ status: 200, body });
+    const r = await new SovosReachcoreAdapter(t).stamp(CFDI, CTX);
+    // `&#10;` in element text is the line feed the PAC serialized; `&amp;#233;`
+    // is a reference INSIDE the stamped CFDI and must survive as one.
+    expect(r.xml_timbrado).toBe(
+      '<cfdi:Comprobante>\n<cfdi:Emisor Nombre="Crédito" Alias="Cr&#233;dito"/></cfdi:Comprobante>'
+    );
+  });
+
+  it('a rejection message reaches the error with its accents decoded', async () => {
+    const { t } = transporteFalso({ status: 200, body: conError('203', 'El c&#243;digo&#10;postal no existe') });
+    await expect(new SovosReachcoreAdapter(t).stamp(CFDI, CTX)).rejects.toThrow(
+      'Sovos rechazó el comprobante (203): El código\npostal no existe'
+    );
+  });
+
   it('un 311 dice explícitamente que NO se retimbre', async () => {
     const { t } = transporteFalso({
       status: 200,

@@ -112,10 +112,11 @@ export interface EntradaPago {
    */
   exchangeRate?: string;
   /**
-   * MNE-001-955 · vendor side: what the bank moved, in the functional currency,
-   * when a foreign-currency payment goes through a bank account kept in it and
-   * the firm answers `bank_amount` to fx_payment_through_other_currency_account.
-   * The posting decides whether it applies (`declaredBankAmount`).
+   * MNE-001-955 · what the bank moved, in the functional currency, when a
+   * foreign-currency payment (or, MNE-001-1150, receipt) goes through a bank
+   * account kept in it and the firm answers `bank_amount` to
+   * fx_payment_through_other_currency_account. The posting decides whether it
+   * applies (`declaredBankAmount`).
    */
   bankAmount?: string;
   /** Moneda del pago. Si se omite, se toma la del documento y se exige que
@@ -482,9 +483,10 @@ function assertAtMinorUnit(side: 'cliente' | 'proveedor', currency: string, amou
 
 /**
  * MNE-001-955 · What the bank moved is money in the functional currency: more
- * than zero, at its minor unit. Refused by key, never cut.
+ * than zero, at its minor unit. Refused by key, never cut. MNE-001-1150: the
+ * receipt side refuses a fraction under the customer's key.
  */
-function assertBankAmount(amount: string, functional: string): void {
+function assertBankAmount(amount: string, functional: string, side: 'cliente' | 'proveedor'): void {
   let positive = false;
   try {
     positive = new Decimal(amount).greaterThan(0);
@@ -494,7 +496,7 @@ function assertBankAmount(amount: string, functional: string): void {
   if (!positive) {
     throw new ValidationError({ key: 'error.VALIDATION_ERROR.payment.bank_amount_not_positive', params: { amount } });
   }
-  assertAtMinorUnit('proveedor', functional, [amount]);
+  assertAtMinorUnit(side, functional, [amount]);
 }
 
 /** La moneda del documento tiene que ser la del pago. */
@@ -679,7 +681,7 @@ export async function recordVendorPayment(
     await assertOneParty(client, entrada.entityId, 'vendor', documentos, billVendors);
 
     const fx = await foreignCurrencyContext(client, entrada, documentos, fxApps, 'pagarlo');
-    if (entrada.bankAmount !== undefined && fx) assertBankAmount(entrada.bankAmount, fx.monedaFuncional);
+    if (entrada.bankAmount !== undefined && fx) assertBankAmount(entrada.bankAmount, fx.monedaFuncional, 'proveedor');
 
     const vendorId = entrada.counterpartyId ?? billVendors[0];
     if (!vendorId) throw new ValidationError({ key: 'error.VALIDATION_ERROR.payment.vendor_unresolved' });
@@ -966,6 +968,8 @@ export async function recordCustomerPayment(
     // the cash comes in at the rate of the collection day, and the gap goes
     // to utilidad_cambiaria / perdida_cambiaria.
     const fx = await foreignCurrencyContext(client, entrada, documentos, fxApps, 'cobrarlo');
+    // MNE-001-1150: what the bank credited, checked as on the vendor side.
+    if (entrada.bankAmount !== undefined && fx) assertBankAmount(entrada.bankAmount, fx.monedaFuncional, 'cliente');
     // Cash left on account in another currency is refused, not converted:
     // applying it later (`applyCustomerPayment`) and unapplying it do not
     // convert, so an advance born here would be moved later as if its dollars
@@ -1093,6 +1097,7 @@ export async function recordCustomerPayment(
         payment_date: entrada.paymentDate,
         bank_account_id: entrada.bankAccountId ?? null,
         journal_entry_id: null,
+        bank_amount: entrada.bankAmount ?? null,
         advance_base_amount: advance?.base ?? null,
         advance_iva_amount: advance?.iva ?? null,
         advance_note: advance ? advanceSourceNote(advance) : null,

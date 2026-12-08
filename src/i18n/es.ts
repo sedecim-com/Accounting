@@ -2509,21 +2509,21 @@ export const ES: Record<keyof typeof EN, string> = {
     'Un renglón en la cuenta del renglón más grande del documento',
 
   'policy.fx_payment_through_other_currency_account.question':
-    'Un pago en moneda extranjera sale de una cuenta bancaria que se lleva en otra moneda, y el banco lo convirtió a su propio tipo de cambio: ¿se registra, y por qué cifra?',
+    'Un pago o un cobro en moneda extranjera pasa por una cuenta bancaria que se lleva en otra moneda, y el banco lo convirtió a su propio tipo de cambio: ¿se registra, y por qué cifra?',
   'policy.fx_payment_through_other_currency_account.impact':
-    'Gobierna `payment create` de un gasto en moneda extranjera pagado desde una cuenta bancaria que se lleva en otra moneda; ar-ap-posting.ts la lee sólo cuando la cuenta bancaria se lleva en una moneda distinta de la del pago. Con "refuse" el pago no se registra y el mensaje dice por qué. Con "bank_amount" la persona indica con --bank-amount lo que tomó el banco, en la moneda en que se llevan los libros: el renglón del banco es ese importe, sin importe en la moneda extranjera, así que la revaluación del cierre no revalúa esa cuenta; cada gasto se salda a su propio tipo de cambio, y la diferencia es utilidad o pérdida cambiaria realizada. Una cuenta que se lleva en una tercera moneda se rechaza con las dos respuestas. Un cobro de un cliente depositado en una cuenta así se sigue rechazando, y también ligar después una cuenta así con `payment trace record --bank`.',
+    'Gobierna `payment create` de un gasto y `receipt record` de una factura de cliente en moneda extranjera, cuando el dinero pasa por una cuenta bancaria que se lleva en otra moneda; ar-ap-posting.ts la lee sólo cuando la cuenta bancaria se lleva en una moneda distinta de la del pago. Con "refuse" no se registra nada y el mensaje dice por qué. Con "bank_amount" la persona indica con --bank-amount lo que tomó o abonó el banco, en la moneda en que se llevan los libros: el renglón del banco es ese importe, sin importe en la moneda extranjera, así que la revaluación del cierre no revalúa esa cuenta; cada gasto o factura se salda a su propio tipo de cambio, y la diferencia es utilidad o pérdida cambiaria realizada. Una cuenta que se lleva en una tercera moneda se rechaza con las dos respuestas. Ligar después una cuenta así con `payment trace record --bank` se sigue rechazando.',
   'policy.fx_payment_through_other_currency_account.rationale':
-    'La NIF B-15, como la trae el manual contable de este sistema, hace de la diferencia entre el tipo histórico de un documento y el tipo al que se paga una diferencia cambiaria realizada. Cuando el dinero pasa por una cuenta en otra moneda, ese tipo es el del banco, y sólo lo conoce quien tiene el estado de cuenta. Rechazar no registra nada a una cifra que el despacho no dio: la opción conservadora del ADR-0006, y lo que el sistema hacía antes de esta clave.',
+    'La NIF B-15, como la trae el manual contable de este sistema, hace de la diferencia entre el tipo histórico de un documento y el tipo al que se paga o se cobra una diferencia cambiaria realizada. Cuando el dinero pasa por una cuenta en otra moneda, ese tipo es el del banco, y sólo lo conoce quien tiene el estado de cuenta. Rechazar no registra nada a una cifra que el despacho no dio: la opción conservadora del ADR-0006, y lo que el sistema hacía antes de esta clave.',
   'policy.fx_payment_through_other_currency_account.why':
-    'Los despachos difieren: unos pagan los gastos en moneda extranjera sólo desde una cuenta en esa moneda, otros los pagan desde su cuenta en pesos y registran lo que cobró el banco. Mientras no elijas, rechazo un pago así, como antes de esta clave.',
+    'Los despachos difieren: unos pagan los gastos y cobran las facturas en moneda extranjera sólo por una cuenta en esa moneda, otros usan su cuenta en pesos y registran lo que cobró o abonó el banco. Mientras no elijas, rechazo un pago o un cobro así, como antes de esta clave.',
   'policy.fx_payment_through_other_currency_account.what':
-    'Con "refuse" rechazo el pago y nombro la cuenta. Con "bank_amount" registro el importe que tomó el banco, y la diferencia realizada contra el tipo de cambio de cada gasto.',
+    'Con "refuse" rechazo el pago o el cobro y nombro la cuenta. Con "bank_amount" registro el importe que tomó o abonó el banco, y la diferencia realizada contra el tipo de cambio de cada documento.',
   'policy.fx_payment_through_other_currency_account.if_skipped':
-    'Rechazo un pago en moneda extranjera que pasa por una cuenta bancaria que se lleva en otra moneda.',
+    'Rechazo un pago o un cobro en moneda extranjera que pasa por una cuenta bancaria que se lleva en otra moneda.',
   'policy.fx_payment_through_other_currency_account.option.refuse':
-    'Rechazar el pago: pasa por una cuenta en su propia moneda',
+    'Rechazarlo: el dinero pasa por una cuenta en su propia moneda',
   'policy.fx_payment_through_other_currency_account.option.bank_amount':
-    'Registrar lo que tomó el banco, indicado con --bank-amount; la diferencia es diferencia cambiaria realizada',
+    'Registrar lo que tomó o abonó el banco, indicado con --bank-amount; la diferencia es diferencia cambiaria realizada',
 
   'policy.received_cfdi_exchange_rate.question':
     'Llega el CFDI de un proveedor en una moneda distinta de aquella en que se llevan los libros: ¿a qué tipo de cambio se registra?',
@@ -6361,6 +6361,70 @@ export const ES: Record<keyof typeof EN, string> = {
   'root.ingest.review_hint': 'Revisa los borradores con: mnemosine review',
   'root.ingest.questions_hint': 'Contesta las preguntas con: mnemosine questions',
   // ==== end of I8b · root, part 3 ====
+  // ==== I8b · run-time strings by key, family root, part 4 (MNE-001-1149, issue #150) ====
+  'root.onboard.cutoff_format': '--cutoff debe ser YYYY-MM-DD',
+  'root.onboard.header': '{entity} ← {provider} · corte {cutoff}',
+  'root.onboard.reading': 'Leyendo la balanza de comprobación remota…',
+  'root.onboard.low_confidence': 'tipo inferido con poca confianza',
+  'root.onboard.more': '… y {count} más',
+  'root.onboard.unbalanced': 'La balanza de comprobación remota no cuadra (diferencia {imbalance}): hace falta --balance-account (sugerida: 3200)',
+  'root.onboard.dry_run': '(ensayo: no se creó nada)',
+  'root.onboard.confirm_post':
+    '{count, plural, one {¿Creo # cuenta y el saldo inicial Y LO CONTABILIZO?} other {¿Creo # cuentas y el saldo inicial Y LO CONTABILIZO?}}',
+  'root.onboard.no_terminal':
+    '{question} — no hay terminal donde preguntar. Vuelve a correr con --yes cuando estés seguro, o con --dry-run para ver primero el plan.',
+  'root.onboard.cancelled': 'Cancelado.',
+  'root.onboard.idempotency_hit':
+    'Llave repetida: la llave «{key}» ya corrió esta importación — {count, plural, one {# cuenta} other {# cuentas}}, {entry}. No se volvió a ejecutar nada.',
+  'root.onboard.posted': 'Saldo inicial contabilizado: {entry} (ref {reference})',
+  'root.onboard.verifying': 'Verificando contra el sistema externo…',
+  'root.onboard.verified': 'Verificación: {count, plural, one {# cuenta coincide} other {# cuentas coinciden}} con {provider}; sin diferencias.',
+  'root.onboard.differences':
+    'Verificación: {differences, plural, one {# diferencia} other {# diferencias}}, {remoteOnly} sólo en el remoto — revísalas con external_diff_trial_balance en el chat.',
+  'root.onboard.draft': 'Saldo inicial en el borrador {draftId} — apruébalo con: mnemosine review',
+  'root.outbox.card.title': 'Operación {index}/{total}',
+  'root.outbox.card.target': 'destino:',
+  'root.outbox.card.operation': 'operación:',
+  'root.outbox.card.reasoning': 'razonamiento de la IA:',
+  'root.outbox.card.payload': 'contenido:',
+  'root.outbox.unknown_status': '--status desconocido: «{status}». Usa uno de: {statuses}.',
+  'root.outbox.idempotency_ignored':
+    '--idempotency-key no aplica aquí: cada operación se toma de forma atómica y queda atada al contenido exacto que se revisó (hash); su estado niega una repetición.',
+  'root.outbox.stale':
+    "AVISO: atascada en 'executing' — una corrida anterior murió a media ejecución; la escritura externa pudo o no haber llegado. Verifica en {provider} antes de resolverla.",
+  'root.outbox.none_pending': 'No hay operaciones externas pendientes.',
+  'root.outbox.not_pending': 'No están pendientes (o no existen) en la bandeja de esta entidad: {ids}. Mira la cola con: mnemosine outbox list',
+  'root.outbox.dry_run_ids':
+    '(ensayo: {count, plural, one {se ejecutaría # operación} other {se ejecutarían # operaciones}}; no se llamó a nada)',
+  'root.outbox.live_required':
+    'outbox run ejecuta contra el sistema externo REAL del cliente y no existe un endpoint de pruebas: el efecto real se pide a propósito. Vuelve a correr con --live (y --yes en guiones), o usa --dry-run para ver qué se ejecutaría.',
+  'root.outbox.confirm': '¿Ejecuto en el sistema externo?',
+  'root.outbox.no_terminal': '{question} — no hay terminal donde preguntar. Vuelve a correr con --yes cuando estés seguro.',
+  'root.outbox.skipped': 'Se saltó.',
+  'root.outbox.executed': 'Ejecutada. Respuesta: {response}',
+  'root.outbox.credential_failed':
+    'No se envió nada; la operación volvió a pendiente. Registra la llave de la entidad (mnemosine init --section import) y vuelve a correrla; se sigue.',
+  'root.outbox.left_as_is.scripted': 'La operación se queda como está (revisa outbox list --status failed); se sigue.',
+  'root.outbox.done.scripted':
+    'Listo: {executed, plural, one {# ejecutada} other {# ejecutadas}}, {failed, plural, one {# fallida} other {# fallidas}}.',
+  'root.outbox.dry_run_queue': '(ensayo: no se ejecutó ni se cambió nada)',
+  'root.outbox.header': '{entity} · {count, plural, one {# pendiente} other {# pendientes}} · ejecuta: {email}',
+  'root.outbox.warning': 'AVISO: ejecutar ESCRIBE en el sistema externo (Contalink, etc.).',
+  'root.outbox.live_disabled':
+    'Sin --live, [e] ejecutar está desactivado (no existe un endpoint de pruebas; el efecto real se pide a propósito). Aún puedes rechazar y saltar; vuelve a correr con --live para ejecutar.',
+  'root.outbox.stale_menu': '[f] marcar fallida (la escritura pudo llegar)  [p] devolver a pendiente (la escritura NO llegó)  [s] saltar',
+  'root.outbox.marked_failed': 'Marcada como fallida. Verifica en el sistema externo si la escritura llegó.',
+  'root.outbox.returned': 'Volvió a la cola de pendientes (vuelve a correr outbox run para revisarla otra vez).',
+  'root.outbox.left_as_is.stale': 'La operación se queda como está; la cola sigue.',
+  'root.outbox.menu': '[e] ejecutar en el sistema externo  [r] rechazar  [s] saltar  [q] salir',
+  'root.outbox.not_live': 'No se ejecutó: vuelve a correr con --live para llegar al sistema externo real.',
+  'root.outbox.rejected': 'Rechazada.',
+  'root.outbox.left_as_is.queue': 'La operación se queda como está (revisa list_external_ops/failed); la cola sigue.',
+  'root.outbox.done.queue':
+    'Listo: {executed, plural, one {# ejecutada} other {# ejecutadas}}, {rejected, plural, one {# rechazada} other {# rechazadas}}.',
+  'root.outbox.done.queue_failed':
+    'Listo: {executed, plural, one {# ejecutada} other {# ejecutadas}}, {rejected, plural, one {# rechazada} other {# rechazadas}}, {failed, plural, one {# fallida} other {# fallidas}}.',
+  // ==== end of I8b · root, part 4 ====
   // ==== I8b · run-time strings by key, family ar, part 1 (MNE-001-802, issue #150) ====
   'ar.confirm.aborted': 'Cancelado — {reason}.',
   'ar.invoice.line.legacy_tax_key': 'En una línea de factura, tax= es la TASA en porcentaje; escribe tax-rate= para que no se lea como un importe. tax= deja de funcionar en {version}.',
@@ -8665,6 +8729,8 @@ export const ES: Record<keyof typeof EN, string> = {
   'help.receipt.record.option.method': 'forma de pago, una de: cash, check, ach, wire, spei, credit_card, other',
   'help.receipt.record.option.bank':
     'nombre o id de la cuenta bancaria; sin ella se usa la cuenta del rol `banco` de la entidad',
+  'help.receipt.record.option.bank_amount':
+    'lo que abonó el banco, en la moneda de la cuenta bancaria, cuando no es la del cobro: la diferencia contra el tipo de la factura es fluctuación cambiaria realizada (fx_payment_through_other_currency_account = bank_amount)',
   'help.receipt.record.option.reference': 'referencia bancaria o número de transferencia',
   'help.receipt.record.option.json': 'salida en JSON',
   'help.receipt.show.description':

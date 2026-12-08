@@ -124,6 +124,8 @@ describe('the receivables families, help by key, family by family (#314, MNE-001
     ['receipt record', 'help.receipt.record.option.method'],
     ['receipt record', 'help.receipt.record.option.bank'],
     ['receipt record', 'help.receipt.record.option.reference'],
+    // MNE-001-1150: what the bank credited, for a receipt into an account in another currency.
+    ['receipt record', 'help.receipt.record.option.bank_amount'],
     ['receipt show', 'help.receipt.show.argument.ref'],
     ['receipt list', 'help.receipt.list.option.unapplied'],
     ['receipt list', 'help.receipt.list.option.needs_rep'],

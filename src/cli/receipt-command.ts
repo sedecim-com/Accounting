@@ -365,6 +365,8 @@ export function registerReceiptCommand(program: Command, deps: ReceiptCommandDep
   optionByKey(record, '--date <date>', 'help.receipt.record.option.date');
   optionByKey(record, '--method <method>', 'help.receipt.record.option.method', { defaultValue: 'spei' });
   optionByKey(record, '--bank <account>', 'help.receipt.record.option.bank');
+  // MNE-001-1150: what the bank credited, for a receipt into an account in another currency.
+  optionByKey(record, '--bank-amount <amount>', 'help.receipt.record.option.bank_amount');
   optionByKey(record, '--reference <text>', 'help.receipt.record.option.reference');
   optionByKey(record, '--json', 'help.receipt.record.option.json');
   withContext(record);
@@ -379,7 +381,7 @@ export function registerReceiptCommand(program: Command, deps: ReceiptCommandDep
     (
       ref: string | undefined,
       opts: CommonOpts & {
-        amount: string; date?: string; method: string; bank?: string;
+        amount: string; date?: string; method: string; bank?: string; bankAmount?: string;
         reference?: string; onAccount?: boolean; customer?: string; taxRate?: string;
         checkNumber?: string; payerBank?: string; payerAccount?: string; payerForeignBank?: string;
       }
@@ -493,6 +495,7 @@ export function registerReceiptCommand(program: Command, deps: ReceiptCommandDep
           paymentDate: fechaDelCobro,
           paymentMethod: opts.method,
           bankAccountId: bank?.id ?? null,
+          ...(opts.bankAmount === undefined ? {} : { bankAmount: opts.bankAmount }),
           referenceNumber: opts.reference ?? null,
           checkNumber: opts.checkNumber ?? null,
           payerAccount: opts.payerAccount ?? null,
