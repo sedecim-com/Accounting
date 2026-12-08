@@ -158,7 +158,7 @@
     "src/services/fiscal-credentials/service.ts": "fcdc2c3a961ef32b006b6a3de89bf9409ff029a9",
     "src/services/reporting/report-service.ts": "8b6afd58c842e5a281fa9cc99a6a3762f2e86b5a",
     "src/services/ar/invoice-service.ts": "cfa52d119dec2e0120b2a06558ba456f26686eef",
-    "src/services/ar/customer-service.ts": "cf95176b17976937893ecee516c9a4bc5fbbeea1",
+    "src/services/ar/customer-service.ts": "cf5c083a05c91b3fd35131f4304f69a592e0ecde",
     "src/services/ar/credit-note-service.ts": "d41bb20d9bcf37eec9dac0345dc90e6016444512",
     "src/services/ar/ar-controls.ts": "e01f97f4e4013e0476904d73d16b0d16d6019623",
     "src/services/accounting/ar-ap-posting.ts": "1d4855ecc3882b7864e39180c9854088e74dcabd",

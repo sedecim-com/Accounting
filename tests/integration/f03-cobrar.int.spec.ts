@@ -414,8 +414,8 @@ describe('el perfil fiscal del cliente', () => {
 
     await expect(
       setCustomerTaxProfile(clienteId, scope, { taxId: 'NO-ES-RFC' },
-        { userId: f.userId, tenantId: f.tenantId })
-    ).rejects.toThrow(/forma de RFC/);
+        { userId: f.userId, tenantId: f.tenantId, reason: 'alta fiscal' })
+    ).rejects.toThrow(/is not a valid RFC/);
     await expect(
       setCustomerTaxProfile(clienteId, scope, { taxRegime: '999' },
         { userId: f.userId, tenantId: f.tenantId })
