@@ -1,6 +1,7 @@
 import pg from 'pg';
 import { query, withTransaction, currentTenant } from '../../database/connection.js';
 import { registrarAuditoria } from '../audit/audit-log.js';
+import { ensureSystemUser } from '../entity/entity-service.js';
 // El arrastre vive en period-close, el único orquestador del cierre. Se
 // importa en vez de copiarse: dos INSERT ... ON CONFLICT que siembran el
 // mismo saldo inicial son dos saldos iniciales en cuanto uno de los dos se
@@ -562,6 +563,21 @@ export interface EnsureFiscalYearResult {
   periods: number;
   /** Only when the year was created: the period before it and what it carried in. */
   opening?: FiscalYearOpening;
+  /** Only on a dry run: the creation ran and was rolled back, so nothing above exists. */
+  dryRun?: true;
+}
+
+/** How `ensureFiscalYear` creates: for real or as a rehearsal, and on whose behalf. */
+export interface EnsureFiscalYearOptions {
+  /** Run the whole creation, carry and audit row included, and roll it back. */
+  dryRun?: boolean;
+  /**
+   * The user the carried openings are attributed to. Asked only when the year
+   * carries, so a creation that carries nothing needs nobody. Without it the
+   * tenant's system account signs, as in the entity's own bootstrap (the
+   * onboarding wizard has no user yet).
+   */
+  actor?: () => Promise<string>;
 }
 
 /**
@@ -590,6 +606,14 @@ export async function currentFiscalYearNumber(entityId: string, now: Date = new 
   );
   if (r.rows.length === 0) throw new NotFoundError('Legal entity', entityId);
   return fiscalYearNumberOn(now, r.rows[0].fiscal_year_start_month);
+}
+
+/** Takes a result out of a transaction that has to roll back (the pattern of invoice-service.ts). */
+class RolledBack<T> extends Error {
+  constructor(readonly result: T) {
+    super('rolled back');
+    this.name = 'RolledBack';
+  }
 }
 
 const isoDay = (d: Date): string => d.toISOString().split('T')[0];
@@ -622,12 +646,20 @@ const isoDay = (d: Date): string => d.toISOString().split('T')[0];
  *
  * And its beginning balances, when the period before it is already sealed
  * (#594): that seal found no next period to carry into, so the year is born
- * with the carry it missed. `opening` says from where and how much.
+ * with the carry it missed. `opening` says from where and how much, and the
+ * same transaction leaves the audit row of those openings (MNE-001-750), in
+ * the shape `carryForwardIntoYear` gives its own: who, from which period, for
+ * which year, and each account's beginning. A creation that carries nothing
+ * writes none.
+ *
+ * `dryRun` runs all of it and rolls it back: the rehearsal knows the carry by
+ * running it, not by a second copy, and fails where the real run fails.
  */
 export async function ensureFiscalYear(
   entityId: string,
   yearNumber: number,
-  now: Date = new Date()
+  now: Date = new Date(),
+  opts: EnsureFiscalYearOptions = {}
 ): Promise<EnsureFiscalYearResult> {
   const existing = await query<{
     id: string | null; n: string; fiscal_year_start_month: number;
@@ -659,7 +691,8 @@ export async function ensureFiscalYear(
   const bounds = fiscalYearBounds(yearNumber, startMonth);
   const startYear = startMonth === 1 ? yearNumber : yearNumber - 1;
 
-  const born = await withTransaction(async (client) => {
+  const periods = adjustmentPeriod ? YEAR_END_PERIOD_NUMBER : 12;
+  const create = () => withTransaction(async (client) => {
     const fy = await client.query<{ id: string }>(
       `INSERT INTO fiscal_years (entity_id, year_number, start_date, end_date, is_calendar_year, status)
        VALUES ($1, $2, $3, $4, $5, 'open') RETURNING id`,
@@ -667,6 +700,7 @@ export async function ensureFiscalYear(
     );
 
     let status = 'future';
+    let firstPeriodId = '';
     for (let m = 1; m <= 12; m++) {
       const start = new Date(Date.UTC(startYear, startMonth + m - 2, 1));
       const end = new Date(Date.UTC(startYear, startMonth + m - 1, 0));
@@ -674,11 +708,11 @@ export async function ensureFiscalYear(
       // rest start 'future' and are opened deliberately with `period open`.
       const isCurrentMonth = start.getUTCFullYear() === now.getFullYear() && start.getUTCMonth() === now.getMonth();
       status = end < now || isCurrentMonth ? 'open' : 'future';
-      await client.query(
+      const period = await client.query<{ id: string }>(
         `INSERT INTO fiscal_periods (
            entity_id, fiscal_year_id, period_number, period_name,
            start_date, end_date, period_type, status
-         ) VALUES ($1,$2,$3,$4,$5,$6,'regular',$7)`,
+         ) VALUES ($1,$2,$3,$4,$5,$6,'regular',$7) RETURNING id`,
         [
           entityId, fy.rows[0].id, m,
           // Period names are stored, not translated at render time; the CLI UI
@@ -687,6 +721,7 @@ export async function ensureFiscalYear(
           isoDay(start), isoDay(end), status,
         ]
       );
+      if (m === 1) firstPeriodId = period.rows[0].id;
     }
     if (adjustmentPeriod) {
       // CONTRACT: period 13 of type 'adjustment' is what the Anexo 24 closing
@@ -705,10 +740,38 @@ export async function ensureFiscalYear(
     // Same transaction as the calendar: a year whose predecessor is already
     // sealed exists with its beginning balances, or does not exist (#594).
     const opening = await openFiscalYearOnSealedBooks(client, entityId, fy.rows[0].id);
-    return { fiscalYearId: fy.rows[0].id, opening };
+    if (opening.previous && opening.carry) {
+      // The month the carry wrote is the year's first (period 13 starts on
+      // its last day), and the cascade stops there: nothing of a new year is
+      // sealed. Its beginnings are what the row records.
+      const beginnings = await beginningsOf(client, entityId, firstPeriodId);
+      const tenantId = await inquilinoDeEntidad(client, entityId);
+      await registrarAuditoria(client, {
+        tenantId,
+        legalEntityId: entityId,
+        userId: opts.actor ? await opts.actor() : await ensureSystemUser(client, tenantId),
+        action: 'create',
+        entityType: 'fiscal_period',
+        entityId: firstPeriodId,
+        oldValues: null,
+        newValues: {
+          beginning_balances: Object.fromEntries(beginnings),
+          carried_from: opening.previous.period_name,
+          fiscal_year: yearNumber,
+        },
+      });
+    }
+    const result: EnsureFiscalYearResult = { created: true, yearNumber, periods, fiscalYearId: fy.rows[0].id, opening };
+    if (opts.dryRun) throw new RolledBack({ ...result, dryRun: true as const });
+    return result;
   });
 
-  return { created: true, yearNumber, periods: adjustmentPeriod ? YEAR_END_PERIOD_NUMBER : 12, ...born };
+  try {
+    return await create();
+  } catch (err) {
+    if (err instanceof RolledBack) return err.result as EnsureFiscalYearResult;
+    throw err;
+  }
 }
 
 /**
@@ -726,10 +789,11 @@ export function assertFiscalYearNumber(yearNumber: number): void {
 export async function createFiscalYear(
   entityId: string,
   yearNumber: number,
-  now: Date = new Date()
+  now: Date = new Date(),
+  opts: EnsureFiscalYearOptions = {}
 ): Promise<EnsureFiscalYearResult> {
   assertFiscalYearNumber(yearNumber);
-  const result = await ensureFiscalYear(entityId, yearNumber, now);
+  const result = await ensureFiscalYear(entityId, yearNumber, now, opts);
   if (!result.created) {
     throw new ConflictError(
       `Fiscal year ${yearNumber} already exists for this entity, with ${result.periods} period(s).`
@@ -756,14 +820,6 @@ export interface YearCarryForward {
   corrections: OpeningCorrection[];
   /** False on a dry run and when there was nothing to correct: the run was rolled back. */
   written: boolean;
-}
-
-/** Takes a result out of a transaction that has to roll back (the pattern of invoice-service.ts). */
-class CarryRolledBack extends Error {
-  constructor(readonly result: YearCarryForward) {
-    super('carry rolled back');
-    this.name = 'CarryRolledBack';
-  }
 }
 
 /**
@@ -858,14 +914,14 @@ export async function carryForwardIntoYear(
       const result: YearCarryForward = {
         year_number: yearNumber, period, carried_from: previous, corrections, written: false,
       };
-      if (corrections.length === 0) throw new CarryRolledBack(result);
+      if (corrections.length === 0) throw new RolledBack(result);
       if (period.status === FiscalPeriodStatus.HARD_CLOSE) {
         throw new AccountingError('CARRY_TARGET_SEALED', {
           key: 'error.CARRY_TARGET_SEALED.hard_close',
           params: { ...names, previous, count: corrections.length },
         });
       }
-      if (opts.dryRun) throw new CarryRolledBack(result);
+      if (opts.dryRun) throw new RolledBack(result);
 
       const figures = (side: 'before' | 'after') =>
         Object.fromEntries(corrections.map((c) => [c.code, c[side]]));
@@ -882,7 +938,7 @@ export async function carryForwardIntoYear(
       return { ...result, written: true };
     });
   } catch (err) {
-    if (err instanceof CarryRolledBack) return err.result;
+    if (err instanceof RolledBack) return err.result as YearCarryForward;
     throw err;
   }
 }

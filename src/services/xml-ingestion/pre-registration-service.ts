@@ -1337,18 +1337,21 @@ export class PreRegistrationService {
       );
     }
 
-    // Saved before the review throw below: a node posted past an annulled
-    // invoice answers `ya_ligado` on the next run and never warns again, and
-    // the catch of processToAccounting leaves the warnings as they are.
-    // NOTE: only this warning is saved; #698 widens it to every warning of a posted node.
-    const annulledWarnings = resultados
-      .filter((r) => r.accion !== 'revision' && r.annulledWarning)
-      .map((r) => r.annulledWarning as string);
-    if (annulledWarnings.length > 0) {
-      await appendRepWarnings(preReg.entity_id as string, preReg.id as string, annulledWarnings);
+    // MNE-001-503 (#698): the warnings of every posted node, saved before the
+    // review throw below: a posted node answers `ya_ligado` on the next run and
+    // never warns again, and the catch of processToAccounting leaves them as
+    // they are. A held node's warnings describe a payment not made; it gives
+    // them again on the run that links it.
+    const warnings = resultados.flatMap((r, node) =>
+      r.accion === 'revision' ? [] : r.avisos.map((w) => `Nodo ${node}: ${w}`)
+    );
+    const paraRevision = resultados.filter((r) => r.accion === 'revision');
+    // With no node held the call runs even with nothing new, so a reconciled
+    // REP whose earlier run saved warnings says so in its status.
+    if (warnings.length > 0 || paraRevision.length === 0) {
+      await appendRepWarnings(preReg.entity_id as string, preReg.id as string, warnings);
     }
 
-    const paraRevision = resultados.filter((r) => r.accion === 'revision');
     if (paraRevision.length > 0) {
       // Los nodos anteriores pueden haber creado o casado pagos YA: cada
       // ligadura es su propia transacción y no se puede des-postear un pago
@@ -2748,8 +2751,10 @@ function linesPerConcept(
 }
 
 /**
- * Appends warnings to a REP's pre-registration, never replacing the ones it
- * already holds. A warning that is saved nowhere is not a warning.
+ * Appends warnings to a REP's pre-registration being processed, never
+ * replacing the ones it already holds. A warning that is saved nowhere is not
+ * a warning. The status becomes `warnings` whenever the row then holds any,
+ * also when this call adds none; a row with none keeps its status and NULL.
  */
 export async function appendRepWarnings(
   entityId: string,
@@ -2758,15 +2763,18 @@ export async function appendRepWarnings(
 ): Promise<void> {
   const saved = await query(
     `UPDATE pre_registrations
-        SET validation_status = 'warnings',
-            validation_warnings = COALESCE(validation_warnings, '[]'::jsonb) || $3::jsonb
-      WHERE id = $1 AND entity_id = $2 AND document_type = 'payment'`,
+        SET validation_warnings = CASE WHEN $3::jsonb = '[]'::jsonb THEN validation_warnings
+                                       ELSE COALESCE(validation_warnings, '[]'::jsonb) || $3::jsonb END,
+            validation_status = CASE WHEN $3::jsonb = '[]'::jsonb
+                                      AND COALESCE(validation_warnings, '[]'::jsonb) = '[]'::jsonb
+                                     THEN validation_status ELSE 'warnings' END
+      WHERE id = $1 AND entity_id = $2 AND document_type = 'payment' AND status = 'processing'`,
     [preRegistrationId, entityId, JSON.stringify(warnings)]
   );
   if (saved.rowCount !== 1) {
     throw new AccountingError(
       'REP_WARNING_NOT_SAVED',
-      `The warnings of payment receipt ${preRegistrationId} could not be saved: it is not a receipt of this entity.`
+      `The warnings of payment receipt ${preRegistrationId} could not be saved: it is not a receipt of this entity being processed.`
     );
   }
 }

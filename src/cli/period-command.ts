@@ -663,7 +663,11 @@ export function registerYearCommand(program: Command, deps: PeriodCommandDeps): 
   withContext(create);
   optionByKey(create, '--dry-run', 'help.year.create.option.dry_run');
   optionByKey(create, '--json', 'help.year.create.option.json');
-  declareRisk(create, { risk: 'escritura', agent: false, writes: 'fiscal_years + fiscal_periods' });
+  declareRisk(create, {
+    risk: 'escritura',
+    agent: false,
+    writes: "fiscal_years + fiscal_periods; on sealed books, account_balances (the first period's openings) and audit_log action 'create'",
+  });
   create.addHelpText('after', EJEMPLOS.yearCreate);
   create.action((yearArg: string, opts: CommonOpts & { dryRun?: boolean }) =>
     run(async () => {
@@ -680,6 +684,10 @@ export function registerYearCommand(program: Command, deps: PeriodCommandDeps): 
       // otherwise `year create 99999 --dry-run` reported "would create" and
       // exit 0 while the real command refused it with exit 4.
       assertFiscalYearNumber(yearNumber);
+      // Who signs the carried openings (MNE-001-750). Asked by the service
+      // only when the year carries, so a creation that carries nothing needs
+      // no --user, as before.
+      const actor = async () => (await resolveReviewer(ctx.tenantId, opts.user)).userId;
 
       if (opts.dryRun) {
         const existing = await listFiscalYears(ctx.entityId).then((years) =>
@@ -694,14 +702,11 @@ export function registerYearCommand(program: Command, deps: PeriodCommandDeps): 
             params: { year: yearNumber, entity: ctx.entityName, count: Number(existing.period_count) },
           });
         }
-        process.stdout.write(
-          `\n${deps.palette.bold(t('ledger.period.year.would_create', { year: yearNumber }))} ` +
-            `${deps.palette.dim(t('ledger.period.year.would_create_detail'))}\n\n`
-        );
-        return;
       }
 
-      const result = await createFiscalYear(ctx.entityId, yearNumber);
+      // The dry run is the service's own run, rolled back: it knows the carry
+      // by running it (MNE-001-750), and refuses where the real one refuses.
+      const result = await createFiscalYear(ctx.entityId, yearNumber, undefined, { dryRun: opts.dryRun === true, actor });
       // The previous year was sealed before this one existed: it opens with
       // that year's balances (#594), and the accountant is told from where.
       const opening = result.opening;
@@ -709,10 +714,25 @@ export function registerYearCommand(program: Command, deps: PeriodCommandDeps): 
         opening?.previous && opening.carry
           ? { from: opening.previous.period_name, accounts: opening.carry.carried }
           : null;
+      const carriedFields = carried ? { opening_carried_from: carried.from, opening_accounts: carried.accounts } : {};
+      if (opts.dryRun) {
+        if (opts.json) {
+          render([{ year_number: yearNumber, periods: result.periods, dry_run: true, ...carriedFields }], { json: true });
+          return;
+        }
+        process.stdout.write(
+          `\n${deps.palette.bold(t('ledger.period.year.would_create', { year: yearNumber }))} ` +
+            `${deps.palette.dim(t('ledger.period.year.would_create_detail'))}\n` +
+            (carried
+              ? deps.palette.dim(`${t('ledger.period.year.would_carry', { period: carried.from, count: carried.accounts })}\n`)
+              : '') +
+            '\n'
+        );
+        return;
+      }
       if (opts.json) {
         render([{
-          year_number: result.yearNumber, id: result.fiscalYearId, periods: result.periods,
-          ...(carried ? { opening_carried_from: carried.from, opening_accounts: carried.accounts } : {}),
+          year_number: result.yearNumber, id: result.fiscalYearId, periods: result.periods, ...carriedFields,
         }], {
           json: true,
         });

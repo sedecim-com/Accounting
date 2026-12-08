@@ -605,7 +605,12 @@ describe('an issued REP settles the live invoice that carries its UUID, never an
       [rep.preRegistration.id, f.entityId]
     )).rows[0];
     expect(saved).toMatchObject({ status: 'completed', validation_status: 'warnings' });
-    expect(saved.validation_warnings).toEqual(['earlier warning', expect.stringMatching(/INV-VOID-SHARED \(void\)/)]);
+    // MNE-001-503 (#698): every warning of the posted node is saved, each naming its node.
+    expect(saved.validation_warnings).toEqual([
+      'earlier warning',
+      expect.stringMatching(/^Nodo 0: .*INV-VOID-SHARED \(void\)/),
+      expect.stringMatching(/^Nodo 0: El Monto del nodo de pago \(18560\.00\) .*\(9280\.00\)/),
+    ]);
   });
 
   it('the REP writes the UUID in lower case and the invoice holds it in upper case: it links', async () => {

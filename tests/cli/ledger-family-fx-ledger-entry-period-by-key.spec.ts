@@ -100,6 +100,7 @@ import { registerLedgerCommand } from '../../src/cli/ledger-command.js';
 import { registerEntryCommand } from '../../src/cli/entry-command.js';
 import { registerPeriodCommand, registerYearCommand, reopenRemedy } from '../../src/cli/period-command.js';
 import { resetDeclarations } from '../../src/cli/kernel/risk.js';
+import { resolveReviewer } from '../../src/ai/draft-service.js';
 import { resetLanguage, setLanguage } from '../../src/i18n/index.js';
 import { getPolicy } from '../../src/services/policy/policy-service.js';
 import { verTipo } from '../../src/services/fx/rate-service.js';
@@ -583,6 +584,11 @@ const CASES: Case[] = [
   { key: 'ledger.period.year.would_create_detail', argv: ['year', 'create', '2027', '--dry-run'], where: 'out',
     en: " with 12 monthly periods from the month the entity's fiscal year starts in, and the year-end adjustment period (13); months already past and the current one open, the rest future\n\n",
     es: ' con 12 periodos mensuales desde el mes en que empieza el ejercicio de la entidad, y el periodo de ajuste de fin de ejercicio (13); los meses ya pasados y el corriente abiertos, el resto future\n\n' },
+  { key: 'ledger.period.year.would_carry', argv: ['year', 'create', '2027', '--dry-run'], where: 'out', setup: bornOnSealedBooks(3),
+    en: 'the rest future\n  Would carry opening balances from Year-end adjustments 2026: 3 accounts\n\n',
+    es: 'el resto future\n  Arrastraría saldos iniciales desde Year-end adjustments 2026: 3 cuentas\n\n' },
+  { key: 'ledger.period.year.would_carry', argv: ['year', 'create', '2027', '--dry-run'], where: 'out', setup: bornOnSealedBooks(1),
+    en: 'Year-end adjustments 2026: 1 account\n', es: 'Year-end adjustments 2026: 1 cuenta\n' },
   { key: 'ledger.period.year.created', argv: ['year', 'create', '2027'], where: 'out',
     en: '✔ Fiscal year 2027 created with', es: '✔ Ejercicio 2027 creado con' },
   { key: 'ledger.period.year.created_detail', argv: ['year', 'create', '2027'], where: 'out',
@@ -709,6 +715,40 @@ describe('I8.9 · fx, ledger, entry, period and year speak by key', () => {
         cli.commands.find((c) => c.name() === 'ledger')!.commands.find((c) => c.name() === 'subcent')!.commands.find((c) => c.name() === name)!;
       expect(riskOf(leaf('list'))).toMatchObject({ risk: 'lectura', agentAllowed: true });
       expect(riskOf(leaf('correct'))).toMatchObject({ risk: 'escritura', agentAllowed: false });
+    });
+  });
+
+  describe('year create on sealed books (MNE-001-750, #594)', () => {
+    it('--dry-run asks the service for the same run, rolled back, with an author it resolves only when asked', async () => {
+      const seen = await run({ argv: ['year', 'create', '2027', '--dry-run'], setup: bornOnSealedBooks(3) }, 'en');
+      expect(seen.code).toBe(0);
+      expect(createFiscalYear).toHaveBeenCalledWith('E1', 2027, undefined, { dryRun: true, actor: expect.any(Function) });
+      // The mock carried without asking: nobody had to be resolved.
+      expect(resolveReviewer).not.toHaveBeenCalled();
+      const { actor } = vi.mocked(createFiscalYear).mock.calls[0][3]!;
+      expect(await actor!()).toBe('U1');
+      expect(resolveReviewer).toHaveBeenCalledWith('T1', undefined);
+    });
+
+    it('the real run passes the same author, and no dry run', async () => {
+      await run({ argv: ['year', 'create', '2027'], setup: bornOnSealedBooks(3) }, 'en');
+      expect(createFiscalYear).toHaveBeenCalledWith('E1', 2027, undefined, { dryRun: false, actor: expect.any(Function) });
+    });
+
+    it('a year that exists is refused by the dry run before the service is asked', async () => {
+      const seen = await run({ argv: ['year', 'create', '2027', '--dry-run'], setup: existingYear(13) }, 'en');
+      expect(seen.code).toBe(6);
+      expect(createFiscalYear).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ['carries', bornOnSealedBooks(3), { opening_carried_from: 'Year-end adjustments 2026', opening_accounts: 3 }],
+      ['carries nothing', undefined, {}],
+    ] as const)('--dry-run --json when it %s: the year, its periods, and the carry fields of the real run', async (_, setup, carry) => {
+      const seen = await run({ argv: ['year', 'create', '2027', '--dry-run', '--json'], setup }, 'en');
+      expect((JSON.parse(seen.out) as { rows: unknown[] }).rows).toEqual([
+        { year_number: 2027, periods: 13, dry_run: true, ...carry },
+      ]);
     });
   });
 
