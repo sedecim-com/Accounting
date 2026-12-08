@@ -95,6 +95,9 @@ export const EN = {
   'error.PERIOD_NOT_CLOSED': "{period} is '{status}': this operation is only for closed periods.",
   'error.INVALID_STATUS': "A period is restored only to 'soft_close' or 'hard_close'; '{status}' was asked for.",
   'error.PERIOD_NOT_OPEN.restore': 'Period {period} could not be restored: it was no longer open.',
+  /** `restorePeriodStatus` to hard_close of a year's last period (MNE-001-781): `entries`, the folios posted after its sweep. */
+  'error.YEAR_RESEAL_NOT_SWEPT':
+    '{period} seals the fiscal year, and {count, plural, one {an entry posted} other {# entries posted}} after its sweep moved income or expense: {entries}. Putting it back to hard_close here would seal the year again without sweeping {count, plural, one {it} other {them}}, so {period} stays open. Seal it with the hard close, which sweeps what arrived late as the policy cierre_recierre_de_periodo_reabierto says: mnemosine close --period "{period}", then again with --hard.',
   'error.TENANT_NO_RESUELTO.period': 'The tenant of {entity} could not be determined.',
   // MNE-001-645 (#594): `year carry-forward run`, the carry for a year that already exists.
   'error.CARRY_SOURCE_NOT_SEALED':
