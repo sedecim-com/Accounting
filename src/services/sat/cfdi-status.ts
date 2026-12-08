@@ -1,9 +1,9 @@
 import Decimal from 'decimal.js';
-import { XMLParser } from 'fast-xml-parser';
 import { query } from '../../database/connection.js';
 import { config } from '../../config/index.js';
 import { withRetry } from '../integrations/base/retry.js';
 import { markBillCfdiCancelled } from '../ap/bill-cfdi-cancellation.js';
+import { createXmlReader } from '../../utils/xml-reader.js';
 
 // ============================================================
 // F02 · ESTATUS DE CFDI ANTE EL SAT — el cliente real
@@ -20,6 +20,12 @@ import { markBillCfdiCancelled } from '../ap/bill-cfdi-cancellation.js';
 // El sobre SOAP se arma a mano (fetch nativo + fast-xml-parser para la
 // respuesta): una dependencia de cliente SOAP entera para UNA operación
 // de un solo parámetro es superficie sin renta.
+//
+// NOTE: the answer is read with the shared third-party reader of
+// src/utils/xml-reader.ts (#218, MNE-001-378): an accent the SAT writes as
+// `&#243;` arrives as the letter, and every value stays the text it was
+// (`0200` keeps its zero). That reader keeps attributes, so a DataContract
+// null member (`i:nil="true"`) is an attribute-only node, read as null.
 //
 // La expresión impresa lleva el total con seis decimales (tt=...): hay
 // registros históricos timbrados con el total sin relleno — si el SAT
@@ -70,8 +76,15 @@ interface RespuestaSat {
   validacionEFOS: string | null;
 }
 
+const parser = createXmlReader({ trimValues: true });
+
+/** An element's text; an empty or nil member (attributes only) is null. */
+function texto(v: unknown): string | null {
+  const t = v !== null && typeof v === 'object' ? (v as Record<string, unknown>)['#text'] : v;
+  return typeof t === 'string' && t !== '' ? t : null;
+}
+
 function parseRespuesta(xml: string): RespuestaSat {
-  const parser = new XMLParser({ removeNSPrefix: true, parseAttributeValue: false });
   const doc = parser.parse(xml) as Record<string, unknown>;
   // Envelope → Body → ConsultaResponse → ConsultaResult { CodigoEstatus, Estado, EsCancelable, EstatusCancelacion, ValidacionEFOS }
   const body = (doc.Envelope as Record<string, unknown> | undefined)?.Body as Record<string, unknown> | undefined;
@@ -81,8 +94,6 @@ function parseRespuesta(xml: string): RespuestaSat {
   if (!resp) {
     throw new Error('Respuesta SAT ilegible: no trae ConsultaResult');
   }
-  const texto = (v: unknown): string | null =>
-    v === undefined || v === null || v === '' ? null : String(v);
   return {
     codigoEstatus: texto(resp.CodigoEstatus) ?? '',
     estado: texto(resp.Estado) ?? '',
