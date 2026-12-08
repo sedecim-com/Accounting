@@ -6808,6 +6808,9 @@ export const EN = {
   'ledger.period.year.created_detail': 'with 12 monthly periods and the year-end adjustment period (13)',
   'ledger.period.year.carried':
     '  Opening balances carried from {period}: {count, plural, one {# account} other {# accounts}}',
+  /** `year create --dry-run` on sealed books (MNE-001-750): the carry the real run would make. */
+  'ledger.period.year.would_carry':
+    '  Would carry opening balances from {period}: {count, plural, one {# account} other {# accounts}}',
   'ledger.period.year.open_hint': '  Open a future month with: mnemosine period open <name>',
   /** `year carry-forward run` (MNE-001-645, #594). `period` arrives in bold in `corrected`. */
   'ledger.period.year.carry.corrected':
@@ -8337,7 +8340,7 @@ export const EN = {
   'help.year.create.description':
     'Create a fiscal year: its twelve monthly periods and the year-end adjustment period (13)',
   'help.year.create.argument.year': 'four-digit year, e.g. 2027; a year that does not start in January is named by the year it ends in',
-  'help.year.create.option.dry_run': 'show the calendar that would be created; write nothing',
+  'help.year.create.option.dry_run': 'show the calendar that would be created and the opening balances it would carry; write nothing',
   'help.year.create.option.json': 'JSON output',
   // MNE-001-645 (#594): the carry for a year that was created without opening balances.
   'help.year.carry_forward.description': 'The carry-forward of balances into a fiscal year',
