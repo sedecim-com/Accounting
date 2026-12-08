@@ -21,6 +21,7 @@ import {
   describeMetodo,
   ivaTreatmentNote,
   vatNotCredited,
+  vatKeptCreditableByReclass,
   type MetodoPagoDecision,
 } from './iva-cash-basis.js';
 import { iepsCausedBy, iepsCausedByReceipt, iepsMoveLines, type IepsMove } from './ieps-cash-basis.js';
@@ -1668,8 +1669,10 @@ export async function postVendorApplicationEntry(
       const before = ivaToReclassify({
         ivaTotal, documentTotal: app.totalAmount, priorApplied: '0', appliedNow: app.priorApplied,
       }, RELEASE_DECIMALS);
+      // MNE-001-681: plus what a VAT reclass left creditable, as on a payment.
       const parked = Decimal.max(
-        atMinorUnit(await ivaStillParked(client, 'received', payment.entity_id, app.invoiceId), 'down').minus(before), 0
+        atMinorUnit(await ivaStillParked(client, 'received', payment.entity_id, app.invoiceId), 'down')
+          .plus(await vatKeptCreditableByReclass(client, payment.entity_id, app.invoiceId)).minus(before), 0
       ).toFixed(4);
       // A held cheque credits nothing here; the written-off share below still
       // leaves 1135, because it was never going to be paid.

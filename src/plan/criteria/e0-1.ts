@@ -823,8 +823,8 @@ export const E0_1: Criterio[] = [
       if (missing.length > 0) {
         return falla(`the SAT catalogs the tax profile validates against lack current codes: ${missing.join(', ')}`);
       }
-      if (!/RFC_CLIENTE_RE\.test\(rfc\)/.test(cust)) {
-        return falla('el RFC del cliente dejó de validarse en forma antes de escribirse');
+      if (!/normalizeTaxId\(patch\.taxId, 'rfc'\)/.test(cust)) {
+        return falla('el RFC del cliente dejó de validarse con normalizeTaxId, el validador del proveedor, antes de escribirse');
       }
       // \b: la lección del mutante-sufijo — «tax_regimen» CONTIENE
       // «tax_regime» y un regex sin frontera lo bendice.

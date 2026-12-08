@@ -15,6 +15,7 @@ import {
   reopenFiscalYearOf,
   type FiscalYearOpening,
 } from './period-close.js';
+import { findLatePostings } from './ledger-checks.js';
 import {
   NotFoundError,
   ValidationError,
@@ -329,6 +330,10 @@ export async function reopenClosedPeriod(
  *
  * El arrastre se rehace sólo al restaurar a 'hard_close' porque es el cierre
  * duro el que lo genera; un 'soft_close' nunca sembró nada que rehacer.
+ *
+ * It never sweeps the result (MNE-001-781): back to 'hard_close', the last
+ * period of a year with income or expense posted after its sweep is refused
+ * (YEAR_RESEAL_NOT_SWEPT) and stays open for the hard close to seal it again.
  */
 export async function restorePeriodStatus(
   entityId: string,
@@ -356,6 +361,33 @@ export async function restorePeriodStatus(
       );
     }
 
+    // MNE-001-781 (#602). Back to hard_close, a year's last period seals that
+    // year again, and this restore never sweeps. Income or expense posted to
+    // the year after its first sweep would stay out of equity under a seal
+    // that says the year is done, so the restore is refused and the period
+    // stays open: the hard close redoes the seal, re-reading the checklist and
+    // sweeping as the firm answered the panel's re-close key. Refusing is the
+    // conservative choice; sweeping from here would post closing entries
+    // nobody asked for, past the checklist. Same client: it sees the UPDATE.
+    const sealsYear = status === 'hard_close' && (await isLastPeriodOfItsYear(client, entityId, periodId));
+    if (sealsYear) {
+      const late = await findLatePostings(entityId, { sealedBy: periodId }, client);
+      if (late.length > 0) {
+        throw new AccountingError(
+          'YEAR_RESEAL_NOT_SWEPT',
+          {
+            key: 'error.YEAR_RESEAL_NOT_SWEPT',
+            params: {
+              period: r.rows[0].period_name,
+              count: late.length,
+              entries: late.map((l) => l.entry_number).join(', '),
+            },
+          },
+          { late_postings: late }
+        );
+      }
+    }
+
     // Mismo cliente que el UPDATE: o el periodo vuelve a estar cerrado CON su
     // arrastre rehecho, o no vuelve a estar cerrado.
     const carry =
@@ -377,11 +409,26 @@ export async function restorePeriodStatus(
         ...(carry ? { carried_into: carry.periods } : {}),
         ...(carry?.stopped_at_locked ? { carry_stopped_at_locked: carry.stopped_at_locked } : {}),
         ...(yearClosed !== null ? { fiscal_year_closed: yearClosed } : {}),
+        // The seal of a year that this restore did not sweep (nothing was late).
+        ...(sealsYear ? { swept: false } : {}),
       },
       reason,
     });
     return r.rows[0];
   });
+}
+
+/** The highest period_number of its fiscal year: period 13, or December in a year that kept twelve. */
+async function isLastPeriodOfItsYear(client: pg.PoolClient, entityId: string, periodId: string): Promise<boolean> {
+  const r = await client.query<{ last: boolean }>(
+    `SELECT NOT EXISTS (SELECT 1 FROM fiscal_periods later
+                         WHERE later.entity_id = p.entity_id AND later.fiscal_year_id = p.fiscal_year_id
+                           AND later.period_number > p.period_number) AS last
+       FROM fiscal_periods p
+      WHERE p.id = $1 AND p.entity_id = $2`,
+    [periodId, entityId]
+  );
+  return r.rows[0]?.last === true;
 }
 
 async function inquilinoDeEntidad(client: pg.PoolClient, entityId: string): Promise<string> {

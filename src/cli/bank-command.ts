@@ -1922,7 +1922,8 @@ Examples:
   reconPost: `
 Examples:
   # Post the adjustment entries the signature froze and seal the book lines
-  # they produced. This is the only leaf of the family that moves the ledger.
+  # they produced. \`bank reconciliation reopen\` reverses what this posts;
+  # \`bank fee post\` and \`bank interest post\` book entries of their own.
   mnemosine bank reconciliation post 6b2a5f80-3c14-4d92-a7e6-5081bc93f2d7
   # Rehearsed: the real act runs and is rolled back, so what it prints is the
   # entry that would exist and not a description of it.

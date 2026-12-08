@@ -8,8 +8,15 @@ vi.mock('../../src/database/connection.js', () => ({
   withTransaction: vi.fn(),
   currentTenant: vi.fn(),
 }));
+vi.mock('../../src/services/fiscal/filed-returns.js', () => ({
+  filedReturnInForce: vi.fn(async () => null),
+}));
 
-import { censarIvaPpd, unpaidShareOfIva } from '../../src/services/accounting/iva-ppd-reclass.js';
+import fs from 'node:fs';
+import path from 'node:path';
+import { censarIvaPpd, censusUnpaidLegacyPue, unpaidShareOfIva } from '../../src/services/accounting/iva-ppd-reclass.js';
+import { filedReturnInForce } from '../../src/services/fiscal/filed-returns.js';
+import type { AppError } from '../../src/utils/errors.js';
 import { sqlKeepsMexicanBooks } from '../../src/services/jurisdiction/jurisdiction.js';
 import { query } from '../../src/database/connection.js';
 
@@ -101,5 +108,38 @@ describe('unpaidShareOfIva', () => {
   it('moves the whole IVA of an unpaid document and none of a paid one', () => {
     expect(unpaidShareOfIva('160.0000', '1160.00', '1160.00').toFixed(4)).toBe('160.0000');
     expect(unpaidShareOfIva('160.0000', '0', '1160.00').toFixed(4)).toBe('0.0000');
+  });
+});
+
+// MNE-001-681 (#854): the legacy received PUE, one entity and one month at a time.
+describe('censusUnpaidLegacyPue', () => {
+  const scope = { kind: 'entity' as const, tenantId: TENANT, entityId: '99999999-2222-3333-4444-555555555555' };
+
+  it('asks for the PUE of that entity and month inside the SQL, under the same jurisdiction predicate', async () => {
+    await censusUnpaidLegacyPue(scope, '2026-03');
+    const [sql, params] = mockQuery.mock.calls[0] as [string, unknown[]];
+    expect(params).toEqual([TENANT, scope.entityId, 'iva_reclass', 'PUE', '2026-03-01']);
+    const where = sql.indexOf('WHERE le.tenant_id');
+    expect(sql.indexOf(sqlKeepsMexicanBooks('le'))).toBeGreaterThan(where);
+    expect(sql.indexOf('xd.metodo_pago = $4')).toBeGreaterThan(where);
+    expect(sql.indexOf("date_trunc('month', je.entry_date) = $5::date")).toBeGreaterThan(where);
+    expect(sql).toContain('b.amount_due > 0');
+    expect(vi.mocked(filedReturnInForce).mock.calls[0].slice(0, 3)).toEqual([scope, 'iva_monthly', '2026-03']);
+  });
+
+  it('refuses a malformed month by key before reading anything', async () => {
+    const err = await censusUnpaidLegacyPue(scope, '2026-3').catch((e: AppError) => e);
+    expect((err as AppError).messageKey?.key).toBe('iva_reclass.month_invalid');
+    expect(mockQuery).not.toHaveBeenCalled();
+  });
+
+  // Writing is agent: false. The remedy is a script a person runs (npm run reclass:iva-ppd);
+  // no agent tool and no CLI leaf may reach the module that writes it.
+  it('no module under src/ai or src/cli imports the reclass', () => {
+    const root = path.join(__dirname, '..', '..', 'src');
+    const files = ['ai', 'cli'].flatMap((d) => fs.readdirSync(path.join(root, d), { recursive: true, encoding: 'utf8' })
+      .filter((f) => f.endsWith('.ts')).map((f) => path.join(root, d, f)));
+    expect(files.length).toBeGreaterThan(0);
+    expect(files.filter((f) => fs.readFileSync(f, 'utf8').includes('iva-ppd-reclass'))).toEqual([]);
   });
 });

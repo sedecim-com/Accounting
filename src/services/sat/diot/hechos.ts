@@ -7,6 +7,7 @@ import {
   reclassRoles,
   resolveBillMetodoPago,
   vatNotCredited,
+  vatKeptCreditableByReclass,
   type MetodoPagoDecision,
 } from '../../accounting/iva-cash-basis.js';
 import {
@@ -844,7 +845,8 @@ export async function hechosDelMes(
     // El tope de lo que este documento APARCÓ. Un gasto contabilizado antes
     // de que existiera el IVA en flujo mandó su IVA directo a 1130 y no
     // aparcó nada: su tope es cero y su pago no acredita nada por segunda vez.
-    const aparcado = await parkedOf(g);
+    // MNE-001-681: plus what a VAT reclass left creditable, which the earlier payments' cumulative counts.
+    const aparcado = (await parkedOf(g)).plus(await vatKeptCreditableByReclass(client, entityId, g.id));
 
     // Se topan los ACUMULADOS y se restan después, no al revés: topar el
     // tramo dejaría que la suma de los meses superase lo aparcado.

@@ -95,6 +95,9 @@ export const EN = {
   'error.PERIOD_NOT_CLOSED': "{period} is '{status}': this operation is only for closed periods.",
   'error.INVALID_STATUS': "A period is restored only to 'soft_close' or 'hard_close'; '{status}' was asked for.",
   'error.PERIOD_NOT_OPEN.restore': 'Period {period} could not be restored: it was no longer open.',
+  /** `restorePeriodStatus` to hard_close of a year's last period (MNE-001-781): `entries`, the folios posted after its sweep. */
+  'error.YEAR_RESEAL_NOT_SWEPT':
+    '{period} seals the fiscal year, and {count, plural, one {an entry posted} other {# entries posted}} after its sweep moved income or expense: {entries}. Putting it back to hard_close here would seal the year again without sweeping {count, plural, one {it} other {them}}, so {period} stays open. Seal it with the hard close, which sweeps what arrived late as the policy cierre_recierre_de_periodo_reabierto says: mnemosine close --period "{period}", then again with --hard.',
   'error.TENANT_NO_RESUELTO.period': 'The tenant of {entity} could not be determined.',
   // MNE-001-645 (#594): `year carry-forward run`, the carry for a year that already exists.
   'error.CARRY_SOURCE_NOT_SEALED':
@@ -358,6 +361,11 @@ export const EN = {
     '{invoice} is "{status}" and only an invoice in {collectible} can be applied to.',
   'error.VALIDATION_ERROR.payment.invoice_other_customer':
     '{invoice} belongs to customer {customer} and the receipt is attributed to {counterparty}: it would land in the wrong subledger.',
+  // MNE-001-531: with no party declared, the documents' own; `documents` lists each as «number (party)».
+  'error.VALIDATION_ERROR.payment.invoices_of_several_customers':
+    'The receipt states no customer and its invoices belong to more than one: {documents}. A receipt belongs to one customer, so its cash would land in the wrong subledger. Record one receipt per customer. Nothing was recorded.',
+  'error.VALIDATION_ERROR.payment.bills_of_several_vendors':
+    'The payment states no vendor and its bills belong to more than one: {documents}. A payment belongs to one vendor, so its cash would land in the wrong subledger. Record one payment per vendor. Nothing was recorded.',
   'error.VALIDATION_ERROR.payment.invoice_exceeds_due': '{invoice} owes {due} and {applied} is being applied.',
   'error.VALIDATION_ERROR.payment.discount_over_terms':
     '{bill} grants {granted} of early-payment discount ("{terms}") and {taken} is being taken. The difference is not a discount: it is paying less. If it is deliberate, say so with --mode residual --short-pay-reason.',
@@ -8816,6 +8824,8 @@ export const EN = {
   'filed_return.replaced_other_period': 'Return {acknowledgement} covers {replacedPeriod}: an amended return for {period} replaces a return of the same month. Nothing was written.',
   'filed_return.amended_before_replaced': 'The amended return is filed on {filedOn}, before return {acknowledgement}, which it replaces, was filed on {replacedFiledOn}: an amendment comes after (CFF art. 32). Nothing was written.',
   'filed_return.acknowledgement_taken': 'The operation number {acknowledgement} is already recorded for this entity: each acknowledgement is one return. Nothing was written.',
+  'iva_reclass.month_invalid': 'The month must be YYYY-MM, e.g. 2026-03; got «{value}». Nothing was read or written.',
+  'iva_reclass.month_filed': 'The {month} VAT return of this entity is kept as filed (acknowledgement {acknowledgement}): its VAT is not reclassified. That month changes only by an amended return (CFF art. 32). Nothing was written.',
   'filed_return.original_exists': 'The {period} return of this tax is already recorded: another return for that month is an amendment, which names the return in force it replaces. Nothing was written.',
   'filed_return.already_replaced': 'Return {acknowledgement} was already replaced by another amended return: an amendment replaces the return in force of {period}, the last one filed. Nothing was written.',
   'help.diot.description':
@@ -8827,6 +8837,16 @@ export const EN = {
     'Run the DIOT invariants by name: the paid fact, the rate breakdown, the exempt base, the third party and its operation type',
   'help.diot.check.option.period': 'month to check (the DIOT is monthly; no month 13)',
   'help.diot.check.option.check': 'comma-separated check names; with no value, prints the available ones',
+  // MNE-001-668 (#618): what `diot check` does not check, and the command that computes it.
+  'help.diot.check.footer':
+    'What this does NOT check, and where it is done:\n' +
+    'the cross-check the SAT itself runs, the DIOT total against the VAT return of the\n' +
+    "same month. The month's IVA is computed by\n" +
+    '`mnemosine filing workpaper generate --form iva --period <YYYY-MM>`: its creditable side\n' +
+    'reads the same paid facts this DIOT is built from, and it ties each side to the\n' +
+    "month's movement of its account. What IS proven here: the DIOT is built from the two\n" +
+    'ledger events that move creditable VAT, so its total is the movement of that account\n' +
+    'by construction.',
   'help.diot.export.description':
     'Emit the DIOT file, byte-stable for diffing: the working paper, or the SAT batch file to upload',
   'help.diot.export.option.period': 'month to export (the DIOT is monthly; no month 13)',
@@ -9585,7 +9605,7 @@ export const EN = {
   'help.customer.tax.set.option.tax_regime': 'c_RegimenFiscal code: 601, 612, 626…',
   'help.customer.tax.set.option.postal_code': 'fiscal address postal code (5 digits)',
   'help.customer.tax.set.option.uso_cfdi': 'default c_UsoCFDI: G01, G03, P01…',
-  'help.customer.tax.set.option.reason': 'justification recorded in the audit trail',
+  'help.customer.tax.set.option.reason': 'justification recorded in the audit trail; required with --rfc',
   'help.customer.tax.set.option.json': 'JSON output',
   'help.customer.tax.list.description':
     'The pre-billing control: customers whose fiscal profile is incomplete or malformed',
@@ -9825,6 +9845,11 @@ export const EN = {
   'help.vendor.terms.set.option.terms': '"Net 30", "2/10 Net 30", "Due on receipt"',
   'help.vendor.terms.set.option.currency': '3-letter ISO code',
   'help.vendor.terms.set.option.reason': 'why the change was made; recorded in the audit trail',
+  // ==== MNE-001-665 · customer tax set --rfc requires a reason and validates as the vendor side (issue #607) ====
+  'error.VALIDATION_ERROR.customer.tax_id_reason_required':
+    "Changing a customer's RFC requires a reason (--reason): it is written to the audit trail with the old and the new value. Nothing was written.",
+  'error.RESOURCE_ALREADY_EXISTS.customer.tax_id_taken':
+    'The RFC {taxId} already belongs to customer {number} {name} of this entity. Two customers with one RFC are one taxpayer twice: correct the right record. Nothing was written.',
   // ==== MNE-001-664 · the tax id of a vendor is corrected (issue #607) ====
   'error.VALIDATION_ERROR.vendor.tax_id_reason_required':
     "Correcting a vendor's tax id requires a reason: it is written to the audit trail with the old and the new value. Nothing was written.",
@@ -11244,6 +11269,14 @@ export const EN = {
     'received credit note: firm rules, then the inbox; no AI draft. A rule that requires this document type posts it, otherwise `mnemosine bill inbox run` does',
   'ingest.summary.issued_to_post':
     '{count} of them issued by this entity: post each to receivables with `mnemosine cfdi post <uuid>`; list them with `mnemosine cfdi list --direction emitido --type cfdi_ingreso --status pending`.',
+  // ==== MNE-001-486 (#683): a description nobody reads does not post unread ====
+  'ingest.auto_post.where_entry': 'the entry description',
+  'ingest.auto_post.where_line': 'the description of line {line}',
+  'ingest.auto_post.no_letter':
+    '{where} has no letter: it would reach the Concepto of the Anexo 24 journal-entry XML with nothing to read; manual review',
+  'ingest.auto_post.not_spanish':
+    '{where} does not read as Spanish, and on Mexican books it becomes the Concepto of the Anexo 24 journal-entry XML, which is kept in Spanish (RCFF art. 33-B-XI); manual review',
+  'ingest.auto_post.draft_unreadable': 'the stored draft could not be read to check its descriptions; manual review',
   'bill.inbox.edit.issued_post_with': 'This entity issued it: post it to receivables with `mnemosine cfdi post {uuid}`.',
   'bill.inbox.run.issued_not_a_bill':
     'it is a CFDI this entity issued, a sale and not a vendor bill: post it to receivables with `mnemosine cfdi post {uuid}`',

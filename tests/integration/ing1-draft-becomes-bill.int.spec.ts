@@ -122,6 +122,10 @@ interface IngestOptions {
   expectStatus?: string;
   /** Turns the auto-post on (default off: the draft waits for review). */
   autoPost?: boolean;
+  /** MNE-001-486: the auto-post's minimum confidence (default 0.95, above the fake's 0.9). */
+  minConfidence?: number;
+  /** MNE-001-486: the entry description the fake model writes. */
+  description?: string;
 }
 
 async function ingest(
@@ -138,7 +142,7 @@ async function ingest(
       name: 'draft_journal_entry',
       arguments: JSON.stringify({
         entry_date: '2026-08-20',
-        description: 'Servicios Integrales B2001',
+        description: o.description ?? 'Servicios Integrales B2001',
         reference: 'B2001',
         confidence: 0.9,
         reasoning: 'Consulting expense on credit',
@@ -169,7 +173,7 @@ async function ingest(
   );
   const report = await ingestCfdiFiles({
     ctx, reviewer, files: [file],
-    thresholds: { autoPost: o.autoPost ?? false, minConfidence: 0.95, maxAmount: 10000 },
+    thresholds: { autoPost: o.autoPost ?? false, minConfidence: o.minConfidence ?? 0.95, maxAmount: 10000 },
     session, capture,
   });
   expect(report.results[0].status, report.results[0].detail).toBe(o.expectStatus ?? 'draft');
@@ -358,6 +362,29 @@ async function paymentsOf(billId: string) {
     `SELECT payment_id, amount_applied::text FROM payment_applications WHERE bill_id = $1`, [billId]
   )).rows;
 }
+
+describe('MNE-001-486 · the threshold auto-post, against the real approval', () => {
+  // The threshold path now binds approve to the hash of the row its gate read.
+  // Approval hashes WITH the CFDI origin: a hash without it would throw, and
+  // the catch would leave every threshold post a draft, in silence.
+  it('a Spanish draft of a known vendor posts by threshold, the bill born with it', async () => {
+    const { xml, uuid } = cfdi();
+    const [draftId] = await ingest(xml, [PPD], { autoPost: true, minConfidence: 0.9, expectStatus: 'auto_post' });
+    expect(await statusOf(draftId)).toBe('approved');
+    expect(await billsOf(uuid)).toHaveLength(1);
+  });
+
+  it('the same draft in English stays pending, nothing posted', async () => {
+    const { xml, uuid } = cfdi();
+    const before = await entryCount();
+    const [draftId] = await ingest(xml, [PPD], {
+      autoPost: true, minConfidence: 0.9, description: 'Integral services B2001',
+    });
+    expect(await statusOf(draftId)).toBe('pending_review');
+    expect(await entryCount()).toBe(before);
+    expect(await billsOf(uuid)).toHaveLength(0);
+  });
+});
 
 describe('ING-1 · PR2: the REP of an approved PPD bill', () => {
   it('creates the payment, clears amount_due and moves the VAT from 1135 to 1130', async () => {

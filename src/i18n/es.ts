@@ -65,6 +65,8 @@ export const ES: Record<keyof typeof EN, string> = {
   'error.PERIOD_NOT_CLOSED': "{period} está '{status}': esta operación es sólo para periodos cerrados.",
   'error.INVALID_STATUS': "Sólo se restaura a 'soft_close' o 'hard_close'; se pidió '{status}'.",
   'error.PERIOD_NOT_OPEN.restore': 'No se pudo restaurar el periodo {period}: ya no estaba abierto.',
+  'error.YEAR_RESEAL_NOT_SWEPT':
+    '{period} sella el ejercicio, y {count, plural, one {una póliza contabilizada} other {# pólizas contabilizadas}} después de su barrido {count, plural, one {movió} other {movieron}} ingresos o gastos: {entries}. Devolverlo aquí a cierre duro sellaría el ejercicio otra vez sin barrer{count, plural, one {la} other {las}}, así que {period} se queda abierto. Séllalo con el cierre duro, que barre lo que llegó tarde según la política cierre_recierre_de_periodo_reabierto: mnemosine close --period "{period}", y otra vez con --hard.',
   'error.TENANT_NO_RESUELTO.period': 'No se pudo determinar el inquilino de {entity}.',
   // MNE-001-645 (#594): `year carry-forward run`, the carry for a year that already exists.
   'error.CARRY_SOURCE_NOT_SEALED':
@@ -299,6 +301,10 @@ export const ES: Record<keyof typeof EN, string> = {
     '{invoice} está en "{status}" y sólo se puede aplicar a una factura {collectible}.',
   'error.VALIDATION_ERROR.payment.invoice_other_customer':
     '{invoice} es del cliente {customer} y el cobro se atribuye a {counterparty}: quedaría en el auxiliar equivocado.',
+  'error.VALIDATION_ERROR.payment.invoices_of_several_customers':
+    'El cobro no dice de qué cliente es y sus facturas son de más de uno: {documents}. Un cobro es de un solo cliente, así que su dinero quedaría en el auxiliar equivocado. Registra un cobro por cliente. No se registró nada.',
+  'error.VALIDATION_ERROR.payment.bills_of_several_vendors':
+    'El pago no dice de qué proveedor es y sus gastos son de más de uno: {documents}. Un pago es de un solo proveedor, así que su dinero quedaría en el auxiliar equivocado. Registra un pago por proveedor. No se registró nada.',
   'error.VALIDATION_ERROR.payment.invoice_exceeds_due': '{invoice} debe {due} y se intentan aplicar {applied}.',
   'error.VALIDATION_ERROR.payment.discount_over_terms':
     '{bill} concede {granted} de descuento por pronto pago ("{terms}") y se están tomando {taken}. La diferencia no es descuento: es pagar de menos. Si es deliberado, dilo con --mode residual --short-pay-reason.',
@@ -7831,6 +7837,8 @@ export const ES: Record<keyof typeof EN, string> = {
   'filed_return.replaced_other_period': 'La declaración {acknowledgement} es de {replacedPeriod}: una complementaria de {period} reemplaza una declaración del mismo mes. No se escribió nada.',
   'filed_return.amended_before_replaced': 'La complementaria se presenta el {filedOn}, antes de que se presentara el {replacedFiledOn} la declaración {acknowledgement} que reemplaza: una complementaria va después (CFF art. 32). No se escribió nada.',
   'filed_return.acknowledgement_taken': 'El número de operación {acknowledgement} ya está registrado para esta entidad: cada acuse es una declaración. No se escribió nada.',
+  'iva_reclass.month_invalid': 'El mes va como AAAA-MM, p. ej. 2026-03; llegó «{value}». No se leyó ni se escribió nada.',
+  'iva_reclass.month_filed': 'La declaración de IVA de {month} de esta entidad está guardada como presentada (acuse {acknowledgement}): su IVA no se reclasifica. Ese mes sólo cambia con una complementaria (CFF art. 32). No se escribió nada.',
   'filed_return.original_exists': 'La declaración de {period} de este impuesto ya está registrada: otra declaración de ese mes es una complementaria, que nombra la vigente que reemplaza. No se escribió nada.',
   'filed_return.already_replaced': 'La declaración {acknowledgement} ya la reemplazó otra complementaria: una complementaria reemplaza la vigente de {period}, la última presentada. No se escribió nada.',
   'help.diot.description':
@@ -7842,6 +7850,16 @@ export const ES: Record<keyof typeof EN, string> = {
     'Corre por nombre las invariantes de la DIOT: el hecho del pago, el desglose por tasa, la base exenta, el tercero y su tipo de operación',
   'help.diot.check.option.period': 'mes a verificar (la DIOT es mensual; no hay mes 13)',
   'help.diot.check.option.check': 'nombres de verificación separados por comas; sin valor, imprime los disponibles',
+  // MNE-001-668 (#618): what `diot check` does not check, and the command that computes it.
+  'help.diot.check.footer':
+    'Lo que esto NO verifica, y dónde se hace:\n' +
+    'el cruce que corre el propio SAT, el total de la DIOT contra la declaración de IVA del\n' +
+    'mismo mes. El IVA del mes lo calcula\n' +
+    '`mnemosine filing workpaper generate --form iva --period <AAAA-MM>`: su lado acreditable\n' +
+    'lee los mismos hechos pagados de los que se arma esta DIOT, y amarra cada lado al\n' +
+    'movimiento del mes de su cuenta. Lo que SÍ queda probado aquí: la DIOT se arma de los\n' +
+    'dos eventos del mayor que mueven el IVA acreditable, así que su total es el movimiento\n' +
+    'de esa cuenta por construcción.',
   'help.diot.export.description':
     'Emite el archivo de la DIOT, estable byte a byte para comparar: el papel de trabajo o el archivo de carga masiva del SAT',
   'help.diot.export.option.period': 'mes a exportar (la DIOT es mensual; no hay mes 13)',
@@ -8618,7 +8636,7 @@ export const ES: Record<keyof typeof EN, string> = {
   'help.customer.tax.set.option.tax_regime': 'código de c_RegimenFiscal: 601, 612, 626…',
   'help.customer.tax.set.option.postal_code': 'código postal del domicilio fiscal (5 dígitos)',
   'help.customer.tax.set.option.uso_cfdi': 'c_UsoCFDI por omisión: G01, G03, P01…',
-  'help.customer.tax.set.option.reason': 'justificación que queda en el rastro de auditoría',
+  'help.customer.tax.set.option.reason': 'justificación que queda en el rastro de auditoría; obligatoria con --rfc',
   'help.customer.tax.set.option.json': 'salida en JSON',
   'help.customer.tax.list.description':
     'El control previo a facturar: clientes cuyo perfil fiscal está incompleto o mal formado',
@@ -8865,6 +8883,11 @@ export const ES: Record<keyof typeof EN, string> = {
   'help.vendor.terms.set.option.terms': 'condiciones de pago: "Net 30", "2/10 Net 30", "Due on receipt"',
   'help.vendor.terms.set.option.currency': 'código ISO de 3 letras',
   'help.vendor.terms.set.option.reason': 'por qué se hizo el cambio; queda en el rastro de auditoría',
+  // ==== MNE-001-665 · customer tax set --rfc requires a reason and validates as the vendor side (issue #607) ====
+  'error.VALIDATION_ERROR.customer.tax_id_reason_required':
+    'Cambiar el RFC de un cliente requiere un motivo (--reason): queda en el rastro de auditoría junto con el valor anterior y el nuevo. No se escribió nada.',
+  'error.RESOURCE_ALREADY_EXISTS.customer.tax_id_taken':
+    'El RFC {taxId} ya es del cliente {number} {name} de esta entidad. Dos clientes con un mismo RFC son un contribuyente dado de alta dos veces: corrige el registro que corresponde. No se escribió nada.',
   // ==== MNE-001-664 · the tax id of a vendor is corrected (issue #607) ====
   'error.VALIDATION_ERROR.vendor.tax_id_reason_required':
     'Corregir el identificador fiscal de un proveedor requiere un motivo: queda en el rastro de auditoría junto con el valor anterior y el nuevo. No se escribió nada.',
@@ -10254,6 +10277,14 @@ export const ES: Record<keyof typeof EN, string> = {
     'nota de crédito recibida: reglas del despacho y luego la bandeja; sin borrador de la IA. La contabiliza una regla que exija este tipo de documento o, si no, `mnemosine bill inbox run`',
   'ingest.summary.issued_to_post':
     '{count} de ellos los emitió esta entidad: contabiliza cada uno en CxC con `mnemosine cfdi post <uuid>`; lístalos con `mnemosine cfdi list --direction emitido --type cfdi_ingreso --status pending`.',
+  // ==== MNE-001-486 (#683): a description nobody reads does not post unread ====
+  'ingest.auto_post.where_entry': 'la descripción del asiento',
+  'ingest.auto_post.where_line': 'la descripción del renglón {line}',
+  'ingest.auto_post.no_letter':
+    '{where} no tiene letras: llegaría al Concepto de la póliza del XML del Anexo 24 sin nada que leer; queda para revisión',
+  'ingest.auto_post.not_spanish':
+    '{where} no se lee como español, y en libros mexicanos se vuelve el Concepto de la póliza del XML del Anexo 24, que se lleva en español (RCFF art. 33-B-XI); queda para revisión',
+  'ingest.auto_post.draft_unreadable': 'no se pudo leer el borrador guardado para revisar sus descripciones; queda para revisión',
   'bill.inbox.edit.issued_post_with': 'Lo emitió esta entidad: contabilízalo en CxC con `mnemosine cfdi post {uuid}`.',
   'bill.inbox.run.issued_not_a_bill':
     'es un CFDI que emitió esta entidad, una venta y no una factura de proveedor: contabilízalo en CxC con `mnemosine cfdi post {uuid}`',
