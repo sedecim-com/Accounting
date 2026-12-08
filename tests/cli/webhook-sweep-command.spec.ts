@@ -22,6 +22,7 @@ import { registerWebhookSweepCommand } from '../../src/cli/webhook-sweep-command
 import { barrerEntregasVencidas } from '../../src/services/webhooks/barrido-entregas.js';
 import { currentTenant } from '../../src/database/connection.js';
 import { resetLanguage, setLanguage } from '../../src/i18n/index.js';
+import { CliError, ExitCode } from '../../src/cli/kernel/index.js';
 
 const mockBarrido = barrerEntregasVencidas as unknown as Mock;
 const mockTenant = currentTenant as unknown as Mock;
@@ -29,7 +30,9 @@ const mockTenant = currentTenant as unknown as Mock;
 const id = (s: string): string => s;
 const palette = { dim: id, bold: id, yellow: id };
 
+// What the leaf writes to stdout, one entry per line it writes (MNE-001-628: process.stdout.write, never console.log).
 let logs: string[];
+let outSpy: MockInstance<typeof process.stdout.write>;
 let logSpy: MockInstance<typeof console.log>;
 let codigos: number[];
 let errores: unknown[];
@@ -65,15 +68,18 @@ beforeEach(() => {
   logs = [];
   codigos = [];
   errores = [];
-  logSpy = vi.spyOn(console, 'log').mockImplementation((...a: unknown[]) => {
-    logs.push(a.join(' '));
+  outSpy = vi.spyOn(process.stdout, 'write').mockImplementation((c: unknown) => {
+    logs.push(String(c).replace(/\n$/, ''));
+    return true;
   });
+  logSpy = vi.spyOn(console, 'log').mockImplementation(() => undefined);
   mockBarrido.mockReset();
   mockBarrido.mockResolvedValue(resultadoVacio);
   mockTenant.mockReturnValue('tenant-a');
 });
 
 afterEach(() => {
+  outSpy.mockRestore();
   logSpy.mockRestore();
 });
 
@@ -247,5 +253,98 @@ describe('under es-MX, the sweep speaks Spanish', () => {
     expect(live).toContain('1 entrega agotó sus intentos y ahora está MUERTA: no se volverá a reintentar. Su id está en las líneas de arriba; la CLI todavía no tiene un verbo para listarla o reenviarla, la API sí: `GET /v1/webhooks/<subscriptionId>/deliveries?status=failed` y `POST /v1/webhooks/deliveries/<deliveryId>/retry`.');
     logs = [];
     expect(await es('--live', '-y', '--json')).toContain('"inquilinosRevisados": 1');
+  });
+});
+
+// I8.6 · platform 3/3, part 2 (MNE-001-628, #268): every line the sweep prints comes from a key and goes out
+// through process.stdout.write, never console.log; the English is the text before the change, byte for byte,
+// written here by hand. The usage errors stay exit 1, now said out loud as ExitCode.FAILURE.
+describe('the sweep prints by key through stdout', () => {
+  const run = async (...argv: string[]): Promise<{ out: string; err: string }> => {
+    let err = '';
+    const spy = vi.spyOn(process.stderr, 'write').mockImplementation((c) => { err += String(c); return true; });
+    await makePrograma().parseAsync(['subscription', 'delivery', 'sweep', ...argv], { from: 'user' });
+    spy.mockRestore();
+    return { out: outSpy.mock.calls.map((c) => String(c[0])).join(''), err };
+  };
+
+  it('the census writes the sandbox note, the verdict, the summary and the frozen warning, nothing through console', async () => {
+    mockBarrido.mockImplementation(async (o: Parameters<typeof barrerEntregasVencidas>[0]) => {
+      o?.traza?.('delivery d1 → 500, 100% %s');
+      return { ...resultadoVacio, vencidas: 3, reintentables: 1, muertas: 1, congeladas: 2 };
+    });
+    const { out, err } = await run('-t', 'tenant-a', '--idempotency-key', 'k1');
+    expect(out).toBe(
+      "sandbox: nothing was sent. A webhook has no test endpoint — the URL is the customer's. Add --live to actually retry.\n" +
+        '  delivery d1 → 500, 100% %s\n' +
+        '\n' +
+        '  Would sweep: tenants 1 · due 3 · delivered 0 · retryable 1 · dead 1 · frozen 2\n' +
+        '  2 due deliver(ies) belong to DISABLED subscriptions and were left untouched — neither retried nor killed.\n' +
+        '\n'
+    );
+    expect(err).toBe(
+      '  --idempotency-key does not apply to the sweep: each delivery already carries its own stable key ' +
+        '(X-Webhook-ID), and deduplicating whole passes would skip due deliveries.\n'
+    );
+    expect(logSpy).not.toHaveBeenCalled();
+  });
+
+  it('live writes «Swept» and the dead warning with the API that inspects them', async () => {
+    mockBarrido.mockResolvedValue({ ...resultadoVacio, vencidas: 2, entregadas: 1, muertas: 1 });
+    const { out } = await run('-t', 'tenant-a', '--live', '-y');
+    expect(out).toBe(
+      '\n' +
+        '  Swept: tenants 1 · due 2 · delivered 1 · retryable 0 · dead 1 · frozen 0\n' +
+        '  1 deliver(y/ies) exhausted their attempts and are now DEAD: they will not be retried again. Their ids are ' +
+        'in the lines above; the CLI has no verb to list or resend them yet, the API does: ' +
+        '`GET /v1/webhooks/<subscriptionId>/deliveries?status=failed` and `POST /v1/webhooks/deliveries/<deliveryId>/retry`.\n' +
+        '\n'
+    );
+    expect(logSpy).not.toHaveBeenCalled();
+  });
+
+  it('--json writes the result alone to stdout', async () => {
+    mockBarrido.mockResolvedValue({ ...resultadoVacio, vencidas: 2, entregadas: 2 });
+    const { out } = await run('-t', 'tenant-a', '--live', '-y', '--json');
+    expect(out).toBe(`${JSON.stringify({ ...resultadoVacio, vencidas: 2, entregadas: 2 }, null, 2)}\n`);
+    expect(logSpy).not.toHaveBeenCalled();
+  });
+
+  it('both usage errors are CliErrors by key with ExitCode.FAILURE, so the exit stays 1', async () => {
+    await run('-t', 'tenant-a', '-n', 'muchas');
+    mockTenant.mockReturnValue(undefined);
+    await run();
+    const [limit, scope] = errores as CliError[];
+    expect(limit).toBeInstanceOf(CliError);
+    expect(limit.message).toBe('Invalid --limit "muchas": use a positive number.');
+    expect(limit.exitCode).toBe(ExitCode.FAILURE);
+    expect(scope).toBeInstanceOf(CliError);
+    expect(scope.message).toBe(
+      'The sweep needs a scope: pass --tenant <uuid> (or set MNEMOSINE_TENANT) to sweep one tenant, or --all-tenants ' +
+        'to sweep every active tenant. It does not default to everything: crossing every tenant is a decision, not a fallback.'
+    );
+    expect(scope.exitCode).toBe(ExitCode.FAILURE);
+    expect(codigos).toEqual([1, 1]);
+    expect(mockBarrido).not.toHaveBeenCalled();
+  });
+
+  it('under es-MX the same lines come out in Spanish, through stdout', async () => {
+    setLanguage('es');
+    try {
+      mockBarrido.mockResolvedValue({ ...resultadoVacio, vencidas: 4, muertas: 2, congeladas: 2 });
+      const { out } = await run('-t', 'tenant-a', '--live', '-y');
+      expect(out).toBe(
+        '\n' +
+          '  Se barrió: despachos 1 · vencidas 4 · entregadas 0 · reintentables 0 · muertas 2 · congeladas 2\n' +
+          '  2 entregas vencidas pertenecen a suscripciones DESACTIVADAS y se dejaron intactas: ni se reintentaron ni se mataron.\n' +
+          '  2 entregas agotaron sus intentos y ahora están MUERTAS: no se volverán a reintentar. Sus ids están en las ' +
+          'líneas de arriba; la CLI todavía no tiene un verbo para listarlas o reenviarlas, la API sí: ' +
+          '`GET /v1/webhooks/<subscriptionId>/deliveries?status=failed` y `POST /v1/webhooks/deliveries/<deliveryId>/retry`.\n' +
+          '\n'
+      );
+      expect(logSpy).not.toHaveBeenCalled();
+    } finally {
+      resetLanguage();
+    }
   });
 });
