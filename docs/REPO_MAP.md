@@ -76,6 +76,7 @@ Fuera de `src/`: `tests/` (unitarias por módulo, `tests/integration/` contra Po
 - `scripts/language/lanes/plan.ts`
 - `src/ai/doctor-service.ts`
 - `src/ai/draft-service.ts`
+- `src/ai/ingest-service.ts`
 - `src/ai/providers/config.ts`
 - `src/cli/account-command.ts`
 - `src/cli/bank-command.ts`
@@ -128,6 +129,7 @@ Fuera de `src/`: `tests/` (unitarias por módulo, `tests/integration/` contra Po
 - `tests/accounting/opening-balance.spec.ts`
 - `tests/ai/doctor-service.spec.ts`
 - `tests/ai/eval/arnes-cableado.spec.ts`
+- `tests/ai/ingest-service.spec.ts`
 - `tests/ai/memoria-en-conflicto.spec.ts`
 - `tests/ai/tools/policy-tools.spec.ts`
 - `tests/cli/bank-command.spec.ts`

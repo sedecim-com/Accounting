@@ -11239,6 +11239,14 @@ export const EN = {
     'received credit note: firm rules, then the inbox; no AI draft. A rule that requires this document type posts it, otherwise `mnemosine bill inbox run` does',
   'ingest.summary.issued_to_post':
     '{count} of them issued by this entity: post each to receivables with `mnemosine cfdi post <uuid>`; list them with `mnemosine cfdi list --direction emitido --type cfdi_ingreso --status pending`.',
+  // ==== MNE-001-486 (#683): a description nobody reads does not post unread ====
+  'ingest.auto_post.where_entry': 'the entry description',
+  'ingest.auto_post.where_line': 'the description of line {line}',
+  'ingest.auto_post.no_letter':
+    '{where} has no letter: it would reach the Concepto of the Anexo 24 journal-entry XML with nothing to read; manual review',
+  'ingest.auto_post.not_spanish':
+    '{where} does not read as Spanish, and on Mexican books it becomes the Concepto of the Anexo 24 journal-entry XML, which is kept in Spanish (RCFF art. 33-B-XI); manual review',
+  'ingest.auto_post.draft_unreadable': 'the stored draft could not be read to check its descriptions; manual review',
   'bill.inbox.edit.issued_post_with': 'This entity issued it: post it to receivables with `mnemosine cfdi post {uuid}`.',
   'bill.inbox.run.issued_not_a_bill':
     'it is a CFDI this entity issued, a sale and not a vendor bill: post it to receivables with `mnemosine cfdi post {uuid}`',
