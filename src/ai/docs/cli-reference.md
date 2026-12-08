@@ -4732,7 +4732,8 @@ Options:
   --tax-regime <code>      c_RegimenFiscal code: 601, 612, 626…
   --postal-code <cp>       fiscal address postal code (5 digits)
   --uso-cfdi <code>        default c_UsoCFDI: G01, G03, P01…
-  --reason <text>          justification recorded in the audit trail
+  --reason <text>          justification recorded in the audit trail; required
+                           with --rfc
   --json                   JSON output
   -y, --yes                skip the confirmation prompt
   -h, --help               display help for command

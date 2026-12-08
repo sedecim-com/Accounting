@@ -8630,7 +8630,7 @@ export const ES: Record<keyof typeof EN, string> = {
   'help.customer.tax.set.option.tax_regime': 'código de c_RegimenFiscal: 601, 612, 626…',
   'help.customer.tax.set.option.postal_code': 'código postal del domicilio fiscal (5 dígitos)',
   'help.customer.tax.set.option.uso_cfdi': 'c_UsoCFDI por omisión: G01, G03, P01…',
-  'help.customer.tax.set.option.reason': 'justificación que queda en el rastro de auditoría',
+  'help.customer.tax.set.option.reason': 'justificación que queda en el rastro de auditoría; obligatoria con --rfc',
   'help.customer.tax.set.option.json': 'salida en JSON',
   'help.customer.tax.list.description':
     'El control previo a facturar: clientes cuyo perfil fiscal está incompleto o mal formado',
@@ -8875,6 +8875,11 @@ export const ES: Record<keyof typeof EN, string> = {
   'help.vendor.terms.set.option.terms': 'condiciones de pago: "Net 30", "2/10 Net 30", "Due on receipt"',
   'help.vendor.terms.set.option.currency': 'código ISO de 3 letras',
   'help.vendor.terms.set.option.reason': 'por qué se hizo el cambio; queda en el rastro de auditoría',
+  // ==== MNE-001-665 · customer tax set --rfc requires a reason and validates as the vendor side (issue #607) ====
+  'error.VALIDATION_ERROR.customer.tax_id_reason_required':
+    'Cambiar el RFC de un cliente requiere un motivo (--reason): queda en el rastro de auditoría junto con el valor anterior y el nuevo. No se escribió nada.',
+  'error.RESOURCE_ALREADY_EXISTS.customer.tax_id_taken':
+    'El RFC {taxId} ya es del cliente {number} {name} de esta entidad. Dos clientes con un mismo RFC son un contribuyente dado de alta dos veces: corrige el registro que corresponde. No se escribió nada.',
   // ==== MNE-001-664 · the tax id of a vendor is corrected (issue #607) ====
   'error.VALIDATION_ERROR.vendor.tax_id_reason_required':
     'Corregir el identificador fiscal de un proveedor requiere un motivo: queda en el rastro de auditoría junto con el valor anterior y el nuevo. No se escribió nada.',

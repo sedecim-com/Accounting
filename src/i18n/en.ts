@@ -9598,7 +9598,7 @@ export const EN = {
   'help.customer.tax.set.option.tax_regime': 'c_RegimenFiscal code: 601, 612, 626…',
   'help.customer.tax.set.option.postal_code': 'fiscal address postal code (5 digits)',
   'help.customer.tax.set.option.uso_cfdi': 'default c_UsoCFDI: G01, G03, P01…',
-  'help.customer.tax.set.option.reason': 'justification recorded in the audit trail',
+  'help.customer.tax.set.option.reason': 'justification recorded in the audit trail; required with --rfc',
   'help.customer.tax.set.option.json': 'JSON output',
   'help.customer.tax.list.description':
     'The pre-billing control: customers whose fiscal profile is incomplete or malformed',
@@ -9836,6 +9836,11 @@ export const EN = {
   'help.vendor.terms.set.option.terms': '"Net 30", "2/10 Net 30", "Due on receipt"',
   'help.vendor.terms.set.option.currency': '3-letter ISO code',
   'help.vendor.terms.set.option.reason': 'why the change was made; recorded in the audit trail',
+  // ==== MNE-001-665 · customer tax set --rfc requires a reason and validates as the vendor side (issue #607) ====
+  'error.VALIDATION_ERROR.customer.tax_id_reason_required':
+    "Changing a customer's RFC requires a reason (--reason): it is written to the audit trail with the old and the new value. Nothing was written.",
+  'error.RESOURCE_ALREADY_EXISTS.customer.tax_id_taken':
+    'The RFC {taxId} already belongs to customer {number} {name} of this entity. Two customers with one RFC are one taxpayer twice: correct the right record. Nothing was written.',
   // ==== MNE-001-664 · the tax id of a vendor is corrected (issue #607) ====
   'error.VALIDATION_ERROR.vendor.tax_id_reason_required':
     "Correcting a vendor's tax id requires a reason: it is written to the audit trail with the old and the new value. Nothing was written.",
