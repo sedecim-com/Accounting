@@ -369,6 +369,11 @@ export const EN = {
     'The receipt states no customer and its invoices belong to more than one: {documents}. A receipt belongs to one customer, so its cash would land in the wrong subledger. Record one receipt per customer. Nothing was recorded.',
   'error.VALIDATION_ERROR.payment.bills_of_several_vendors':
     'The payment states no vendor and its bills belong to more than one: {documents}. A payment belongs to one vendor, so its cash would land in the wrong subledger. Record one payment per vendor. Nothing was recorded.',
+  // MNE-001-1159: with no currency declared, the documents' own; `documents` lists each as «number (currency)».
+  'error.VALIDATION_ERROR.payment.invoices_in_several_currencies':
+    'The receipt states no currency and its invoices are in more than one: {documents}. A receipt is an amount in one currency, and each invoice is settled in its own at its own rate (NIF B-15), so one receipt cannot settle invoices in two currencies. Record one receipt per currency. Nothing was recorded.',
+  'error.VALIDATION_ERROR.payment.bills_in_several_currencies':
+    'The payment states no currency and its bills are in more than one: {documents}. A payment is an amount in one currency, and each bill is settled in its own at its own rate (NIF B-15), so one payment cannot settle bills in two currencies. Record one payment per currency. Nothing was recorded.',
   'error.VALIDATION_ERROR.payment.invoice_exceeds_due': '{invoice} owes {due} and {applied} is being applied.',
   'error.VALIDATION_ERROR.payment.discount_over_terms':
     '{bill} grants {granted} of early-payment discount ("{terms}") and {taken} is being taken. The difference is not a discount: it is paying less. If it is deliberate, say so with --mode residual --short-pay-reason.',

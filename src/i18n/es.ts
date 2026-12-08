@@ -308,6 +308,10 @@ export const ES: Record<keyof typeof EN, string> = {
     'El cobro no dice de qué cliente es y sus facturas son de más de uno: {documents}. Un cobro es de un solo cliente, así que su dinero quedaría en el auxiliar equivocado. Registra un cobro por cliente. No se registró nada.',
   'error.VALIDATION_ERROR.payment.bills_of_several_vendors':
     'El pago no dice de qué proveedor es y sus gastos son de más de uno: {documents}. Un pago es de un solo proveedor, así que su dinero quedaría en el auxiliar equivocado. Registra un pago por proveedor. No se registró nada.',
+  'error.VALIDATION_ERROR.payment.invoices_in_several_currencies':
+    'El cobro no dice en qué moneda es y sus facturas están en más de una: {documents}. Un cobro es un importe en una sola moneda y cada factura se salda en la suya, a su propio tipo de cambio (NIF B-15), así que un cobro no salda facturas de dos monedas. Registra un cobro por moneda. No se registró nada.',
+  'error.VALIDATION_ERROR.payment.bills_in_several_currencies':
+    'El pago no dice en qué moneda es y sus gastos están en más de una: {documents}. Un pago es un importe en una sola moneda y cada gasto se salda en la suya, a su propio tipo de cambio (NIF B-15), así que un pago no salda gastos de dos monedas. Registra un pago por moneda. No se registró nada.',
   'error.VALIDATION_ERROR.payment.invoice_exceeds_due': '{invoice} debe {due} y se intentan aplicar {applied}.',
   'error.VALIDATION_ERROR.payment.discount_over_terms':
     '{bill} concede {granted} de descuento por pronto pago ("{terms}") y se están tomando {taken}. La diferencia no es descuento: es pagar de menos. Si es deliberado, dilo con --mode residual --short-pay-reason.',
