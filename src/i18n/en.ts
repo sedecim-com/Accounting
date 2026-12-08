@@ -8821,6 +8821,16 @@ export const EN = {
     'Run the DIOT invariants by name: the paid fact, the rate breakdown, the exempt base, the third party and its operation type',
   'help.diot.check.option.period': 'month to check (the DIOT is monthly; no month 13)',
   'help.diot.check.option.check': 'comma-separated check names; with no value, prints the available ones',
+  // MNE-001-668 (#618): what `diot check` does not check, and the command that computes it.
+  'help.diot.check.footer':
+    'What this does NOT check, and where it is done:\n' +
+    'the cross-check the SAT itself runs, the DIOT total against the VAT return of the\n' +
+    "same month. The month's IVA is computed by\n" +
+    '`mnemosine filing workpaper generate --form iva --period <YYYY-MM>`: its creditable side\n' +
+    'reads the same paid facts this DIOT is built from, and it ties each side to the\n' +
+    "month's movement of its account. What IS proven here: the DIOT is built from the two\n" +
+    'ledger events that move creditable VAT, so its total is the movement of that account\n' +
+    'by construction.',
   'help.diot.export.description':
     'Emit the DIOT file, byte-stable for diffing: the working paper, or the SAT batch file to upload',
   'help.diot.export.option.period': 'month to export (the DIOT is monthly; no month 13)',

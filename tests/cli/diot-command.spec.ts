@@ -429,7 +429,10 @@ describe('registro de la familia diot', () => {
     });
     cmd.outputHelp();
     expect(texto).toMatch(/against the VAT return of the/);
-    expect(texto).toMatch(/`filing preview` is not built/);
+    // MNE-001-668 (#618): it names the command that computes the month's IVA,
+    // not a `filing preview` that the tree never had.
+    expect(texto).toMatch(/filing workpaper generate --form iva/);
+    expect(texto).not.toMatch(/filing preview/);
   });
 });
 

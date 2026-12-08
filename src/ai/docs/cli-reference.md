@@ -7124,7 +7124,8 @@ Options:
 
 Examples:
   # Post the adjustment entries the signature froze and seal the book lines
-  # they produced. This is the only leaf of the family that moves the ledger.
+  # they produced. `bank reconciliation reopen` reverses what this posts;
+  # `bank fee post` and `bank interest post` book entries of their own.
   mnemosine bank reconciliation post 6b2a5f80-3c14-4d92-a7e6-5081bc93f2d7
   # Rehearsed: the real act runs and is rolled back, so what it prints is the
   # entry that would exist and not a description of it.
@@ -9608,13 +9609,14 @@ Options:
   --check [names]                          comma-separated check names; with no value, prints the available ones
   -h, --help                               display help for command
 
-What this does NOT check, and why it is not silently missing:
-the cross-check the SAT itself runs — the DIOT total against the VAT return of the
-same month — needs a VAT return, and no engine in this repository computes one
-(`filing preview` is not built). What IS proven here is stronger than a comparison
-against a number nobody computed: the DIOT is built from the two ledger events that
-move creditable VAT, so its total is the movement of that account by construction.
-Tie it out by hand against the account until `filing preview` exists.
+What this does NOT check, and where it is done:
+the cross-check the SAT itself runs, the DIOT total against the VAT return of the
+same month. The month's IVA is computed by
+`mnemosine filing workpaper generate --form iva --period <YYYY-MM>`: its creditable side
+reads the same paid facts this DIOT is built from, and it ties each side to the
+month's movement of its account. What IS proven here: the DIOT is built from the two
+ledger events that move creditable VAT, so its total is the movement of that account
+by construction.
 
 
 Examples:

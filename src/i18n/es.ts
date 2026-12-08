@@ -7837,6 +7837,16 @@ export const ES: Record<keyof typeof EN, string> = {
     'Corre por nombre las invariantes de la DIOT: el hecho del pago, el desglose por tasa, la base exenta, el tercero y su tipo de operación',
   'help.diot.check.option.period': 'mes a verificar (la DIOT es mensual; no hay mes 13)',
   'help.diot.check.option.check': 'nombres de verificación separados por comas; sin valor, imprime los disponibles',
+  // MNE-001-668 (#618): what `diot check` does not check, and the command that computes it.
+  'help.diot.check.footer':
+    'Lo que esto NO verifica, y dónde se hace:\n' +
+    'el cruce que corre el propio SAT, el total de la DIOT contra la declaración de IVA del\n' +
+    'mismo mes. El IVA del mes lo calcula\n' +
+    '`mnemosine filing workpaper generate --form iva --period <AAAA-MM>`: su lado acreditable\n' +
+    'lee los mismos hechos pagados de los que se arma esta DIOT, y amarra cada lado al\n' +
+    'movimiento del mes de su cuenta. Lo que SÍ queda probado aquí: la DIOT se arma de los\n' +
+    'dos eventos del mayor que mueven el IVA acreditable, así que su total es el movimiento\n' +
+    'de esa cuenta por construcción.',
   'help.diot.export.description':
     'Emite el archivo de la DIOT, estable byte a byte para comparar: el papel de trabajo o el archivo de carga masiva del SAT',
   'help.diot.export.option.period': 'mes a exportar (la DIOT es mensual; no hay mes 13)',
