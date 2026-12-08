@@ -45,6 +45,7 @@ const partida = (over: Partial<PartidaConciliatoria> = {}): PartidaConciliatoria
   importe: '-15400.0000',
   fecha: '2026-03-01',
   antiguedadDias: 92,
+  ageAtStatementEndDays: 30,
   responsable: 'tesorería',
   fechaEsperada: '2026-04-30',
   escalamiento: 'ninguno',
@@ -289,6 +290,16 @@ describe('hashDeInstantanea', () => {
     );
 
     expect(hashDeInstantanea(manana)).toBe(hashDeInstantanea(hoy));
+  });
+
+  it('la antigüedad a la fecha final de la sesión tampoco entra: la forma firmada sale idéntica byte a byte — MNE-001-672', () => {
+    const base = construirInstantanea(entrada());
+    const otherMeasure = construirInstantanea(
+      entrada({ partidas: [partida({ ageAtStatementEndDays: 0 }), entrada().partidas[1]] })
+    );
+
+    expect(serializacionCanonica(otherMeasure)).toBe(serializacionCanonica(base));
+    expect(serializacionCanonica(base)).not.toMatch(/antiguedad/i);
   });
 
   it('es un sha256 hexadecimal de 64 caracteres, que es lo que la columna guarda', () => {

@@ -4520,6 +4520,9 @@ export const ES: Record<keyof typeof EN, string> = {
   'bank.reconciliation.status.no_statement':
     'sin extracto atado: el saldo del banco NO se puede observar',
   'bank.reconciliation.status.items_title': 'PARTIDAS',
+  'bank.reconciliation.items.age_at_statement_end':
+    '(antigüedad al {date}, fecha final del estado de la sesión; --json da también la de hoy)',
+  'bank.reconciliation.items.age_today': '(antigüedad a hoy)',
   'bank.reconciliation.status.adjustments_title': 'AJUSTES',
   'bank.reconciliation.status.adjustments_caption': '(borradores: nada se contabilizó solo)',
 
