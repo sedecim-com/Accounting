@@ -10,7 +10,8 @@ import { getPolicy } from '../policy/policy-service.js';
 import { ConflictError, NotFoundError, ValidationError } from '../../utils/errors.js';
 import { decrypt } from '../../utils/encryption.js';
 import { STATEMENT_SOURCE_FORMATS } from '../../database/enums.js';
-import type { ExtractoLeido } from './parsers/tipos.js';
+import { finerThanMinorUnit, minorUnitDecimals } from '../fx/conversion.js';
+import type { ExtractoLeido, LineaLeida } from './parsers/tipos.js';
 import { classifyBankLine } from './transaction-classifier.js';
 import {
   huellaDeCuenta,
@@ -525,6 +526,43 @@ export function normalizarExtracto(
   };
 }
 
+/**
+ * MNE-001-1020 (#1066) · A statement movement finer than the minor unit of its
+ * account's currency is refused, by key, never cut. The readers keep up to the
+ * column's four decimals, and since MNE-001-862 the treasury skips such a
+ * movement as `finer-than-minor-unit`: a file with a fee of -348.1234 entered
+ * whole and that fee never reached the books. A bank states no fraction of a
+ * cent, so the figure is a misread cell or a hand-edited file, and the person
+ * corrects the file. The account's currency, because `bank_transactions.amount`
+ * is in it: a dollar account takes cents of a dollar, a yen account no
+ * decimals. Names the first such movement: its number in the file, its date,
+ * and its line in the file when the reader kept one (CSV, MT940 and OFX do).
+ */
+export function refuseMovementFinerThanMinorUnit(
+  lines: readonly Pick<LineaLeida, 'fecha' | 'importe' | 'crudo'>[],
+  account: { account_name: string; currency_code: string },
+  file: string
+): void {
+  const currency = account.currency_code.trim().toUpperCase();
+  const i = lines.findIndex((l) => finerThanMinorUnit(currency, [l.importe]) !== undefined);
+  if (i < 0) return;
+  const movement = lines[i];
+  const line = movement.crudo.__linea ?? movement.crudo.__line;
+  throw new ValidationError({
+    key: 'error.VALIDATION_ERROR.bank_movement_minor_unit',
+    params: {
+      file,
+      row: i + 1,
+      line: typeof line === 'number' ? line : 'none',
+      date: movement.fecha,
+      amount: movement.importe,
+      currency,
+      decimals: minorUnitDecimals(currency),
+      account: account.account_name,
+    },
+  });
+}
+
 // ── IMPORT ──────────────────────────────────────────────────────────────
 
 /**
@@ -628,6 +666,9 @@ export async function importarEstadoDeCuenta(
           impiden.map((h) => `${h.check} — ${h.detalle}`).join('; ')
       );
     }
+    // After the identity and currency checks, which say the file is not this
+    // account's, and before the first write: nothing of the file is kept.
+    refuseMovementFinerThanMinorUnit(leido.lineas, cuenta, archivo);
 
     await client.query(
       `INSERT INTO bank_statements (
