@@ -605,6 +605,8 @@ export async function recordVendorPayment(
     // histórica viaja junto a lo aplicado, porque cada pasivo se extingue
     // al tipo al que nació.
     const fxApps: AplicacionCambiaria[] = [];
+    // MNE-001-531: each bill's vendor, from its locked row, in the caller's order.
+    const billVendors: string[] = [];
 
     // Las facturas se leen ACOTADAS POR ENTIDAD y con FOR UPDATE: sin el
     // filtro, conocer el UUID bastaría para pagar el gasto de otra entidad;
@@ -641,6 +643,7 @@ export async function recordVendorPayment(
           params: { bill: bill.bill_number, vendor: bill.vendor_id, counterparty: entrada.counterpartyId },
         });
       }
+      billVendors.push(bill.vendor_id);
       const aplicado = new Decimal(app.amountApplied);
       const descuento = new Decimal(app.discountAmount ?? '0');
       const saldo = new Decimal(bill.amount_due);
@@ -673,14 +676,12 @@ export async function recordVendorPayment(
         priorApplied: new Decimal(bill.total_amount).minus(saldo).toFixed(4),
       });
     }
+    await assertOneParty(client, entrada.entityId, 'vendor', documentos, billVendors);
 
     const fx = await foreignCurrencyContext(client, entrada, documentos, fxApps, 'pagarlo');
     if (entrada.bankAmount !== undefined && fx) assertBankAmount(entrada.bankAmount, fx.monedaFuncional);
 
-    const vendorId = entrada.counterpartyId
-      ?? (await client.query<{ vendor_id: string }>(
-        `SELECT vendor_id FROM bills WHERE id = $1`, [entrada.applications[0].documentId]
-      )).rows[0]?.vendor_id;
+    const vendorId = entrada.counterpartyId ?? billVendors[0];
     if (!vendorId) throw new ValidationError({ key: 'error.VALIDATION_ERROR.payment.vendor_unresolved' });
 
     // T23b · EL ANTICIPO A PROVEEDOR TAMBIÉN TIENE MONEDA, Y ERA UN LITERAL.
@@ -901,6 +902,8 @@ export async function recordCustomerPayment(
     // What the exchange breakdown needs from each invoice: the rate its
     // receivable was born with travels next to what is applied.
     const fxApps: AplicacionCambiaria[] = [];
+    // MNE-001-531: each invoice's customer, from its locked row, in the caller's order.
+    const invoiceCustomers: string[] = [];
 
     for (const app of entrada.applications) {
       const r = await client.query<{
@@ -929,6 +932,7 @@ export async function recordCustomerPayment(
           params: { invoice: inv.invoice_number, customer: inv.customer_id, counterparty: entrada.counterpartyId },
         });
       }
+      invoiceCustomers.push(inv.customer_id);
       const aplicado = new Decimal(app.amountApplied);
       const saldo = new Decimal(inv.amount_due);
       if (aplicado.greaterThan(saldo)) {
@@ -954,6 +958,7 @@ export async function recordCustomerPayment(
         documentTotal: new Decimal(inv.total_amount).toFixed(4),
       });
     }
+    await assertOneParty(client, entrada.entityId, 'customer', documentos, invoiceCustomers);
 
     // MNE-001-082 · A FOREIGN-CURRENCY COLLECTION CONVERTS AND REALISES ITS
     // DIFFERENCE (NIF B-15), with the same reader the vendor payment uses:
@@ -976,10 +981,7 @@ export async function recordCustomerPayment(
       }
     }
 
-    const customerId = entrada.counterpartyId
-      ?? (await client.query<{ customer_id: string }>(
-        `SELECT customer_id FROM invoices WHERE id = $1`, [entrada.applications[0].documentId]
-      )).rows[0]?.customer_id;
+    const customerId = entrada.counterpartyId ?? invoiceCustomers[0];
     if (!customerId) throw new ValidationError({ key: 'error.VALIDATION_ERROR.payment.customer_unresolved' });
 
     // Anticipo puro (049): sin documento no hay moneda de referencia — se
@@ -1284,16 +1286,16 @@ async function ejecutarEvento<T>(
 }
 
 /**
- * The two parties of a refused application, each as «number name», to word the
- * refusal. The decision is taken before, on the ids of the two locked rows:
- * this read takes no lock and decides nothing.
+ * The parties of a refused call, each as «number name», in the order of `ids`,
+ * to word the refusal. The decision is taken before, on the ids of the locked
+ * rows: this read takes no lock and decides nothing.
  */
 async function partyLabels(
   client: pg.PoolClient,
   entityId: string,
   kind: 'customer' | 'vendor',
-  ids: [string, string]
-): Promise<[string, string]> {
+  ids: readonly string[]
+): Promise<string[]> {
   const r = await client.query<{ id: string; number: string; name: string | null }>(
     kind === 'customer'
       ? `SELECT id, customer_number AS number,
@@ -1307,7 +1309,31 @@ async function partyLabels(
     const party = r.rows.find((row) => row.id === id);
     return party ? [party.number, party.name].filter(Boolean).join(' ') : id;
   };
-  return [label(ids[0]), label(ids[1])];
+  return ids.map(label);
+}
+
+/**
+ * MNE-001-531 · A receipt belongs to one customer and a payment to one vendor.
+ * With the party declared, the loop already refused any document of another;
+ * without it, the party is the documents' own, and documents of two parties
+ * have none. Refused before anything is written, naming each document and its
+ * party. `parties` holds each document's party from its locked row.
+ */
+async function assertOneParty(
+  client: pg.PoolClient,
+  entityId: string,
+  kind: 'customer' | 'vendor',
+  documents: readonly DocumentoAplicado[],
+  parties: readonly string[]
+): Promise<void> {
+  if (new Set(parties).size <= 1) return;
+  const labels = await partyLabels(client, entityId, kind, parties);
+  throw new ValidationError({
+    key: kind === 'customer'
+      ? 'error.VALIDATION_ERROR.payment.invoices_of_several_customers'
+      : 'error.VALIDATION_ERROR.payment.bills_of_several_vendors',
+    params: { documents: documents.map((d, i) => `${d.numero} (${labels[i]})`).join(', ') },
+  });
 }
 
 interface PagoVivo {

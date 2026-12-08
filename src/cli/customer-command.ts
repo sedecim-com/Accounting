@@ -633,7 +633,7 @@ export function registerCustomerCommand(program: Command, deps: CustomerCommandD
   optionByKey(taxSet, '--uso-cfdi <code>', 'help.customer.tax.set.option.uso_cfdi');
   optionByKey(taxSet, '--reason <text>', 'help.customer.tax.set.option.reason');
   optionByKey(taxSet, '--json', 'help.customer.tax.set.option.json');
-  declareRisk(taxSet, { risk: 'escritura', agent: false, writes: 'customers.tax_regime/tax_postal_code/uso_cfdi' });
+  declareRisk(taxSet, { risk: 'escritura', agent: false, writes: 'customers.tax_id/tax_regime/tax_postal_code/uso_cfdi' });
   taxSet.addHelpText('after', EJEMPLOS.taxSet);
   taxSet.action(
     (

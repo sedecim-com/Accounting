@@ -1927,9 +1927,17 @@ export const E0_0: Criterio[] = [
     // prints and writes it with process.stdout.write, so a check 4 holds
     // #268's console clause for the leaves that are done: none calls
     // console.log, and none has an entry in `cli-user-strings-without-key`.
-    // webhook-sweep joins check 4 with part 2.
+    // MNE-001-628 (part 2) adds webhook-sweep to check 4: its prose is by key
+    // since MNE-001-809 (#1051), and it now writes through process.stdout.write.
+    // Its one lane entry is the reason declareRisk gives for needing no key,
+    // which the lane counts and no screen prints (the help of
+    // --idempotency-key shows only cli.flag.idempotency_key_unneeded);
+    // MNE-001-810 excludes those reasons from the lane. Until it does, check 4
+    // forgives in a leaf's entry exactly as many strings as the leaf declares
+    // `innecesaria:` string reasons, and no more; afterwards the entry is gone
+    // and the forgiveness goes unused.
     enunciado:
-      'The platform family (backup, audit, ai, jobs, webhook-sweep) prints no Spanish string from the code: its texts come from the I8.6 block of the catalogue, and the leaves that are done print no English without a key and nothing through console.log (#268, MNE-001-223/224/587)',
+      'The platform family (backup, audit, ai, jobs, webhook-sweep) prints no Spanish string from the code: its texts come from the I8.6 block of the catalogue, and its leaves print no English without a key and nothing through console.log (#268, MNE-001-223/224/587/628)',
     evaluar: () => {
       const leaves = [
         'src/cli/backup-command.ts',
@@ -1941,20 +1949,26 @@ export const E0_0: Criterio[] = [
       const verdict = familySpeaksByKey('I8.6', 'platform', leaves);
       if (verdict.estado !== 'ok') return verdict;
 
-      // 4 · #268's console clause, for the leaves that are done (MNE-001-587).
+      // 4 · #268's console clause, for every leaf (MNE-001-587, MNE-001-628).
       const LANE = 'cli-user-strings-without-key';
-      const consoleClean = leaves.filter((rel) => rel !== 'src/cli/webhook-sweep-command.ts');
       const perFile = (JSON.parse(crudoDe('docs/language-baseline.json')) as {
         perFile?: Record<string, Record<string, number>>;
       }).perFile?.[LANE] ?? {};
-      const unkeyed = consoleClean.filter((rel) => perFile[rel] !== undefined);
-      if (unkeyed.length) {
-        return falla(`${unkeyed.join(', ')} print English without a key again («${LANE}»)`);
-      }
       const consoleCalls: string[] = [];
-      for (const rel of consoleClean) {
+      const unkeyed: string[] = [];
+      for (const rel of leaves) {
         const sf = ts.createSourceFile(rel, crudoDe(rel), ts.ScriptTarget.Latest, true);
+        // Reasons for needing no key, which the lane counts and no screen prints (MNE-001-810 excludes them).
+        let reasons = 0;
         const visit = (n: ts.Node): void => {
+          if (
+            ts.isPropertyAssignment(n) &&
+            ts.isIdentifier(n.name) &&
+            n.name.text === 'innecesaria' &&
+            ts.isStringLiteralLike(n.initializer)
+          ) {
+            reasons++;
+          }
           if (
             ts.isCallExpression(n) &&
             ts.isPropertyAccessExpression(n.expression) &&
@@ -1966,6 +1980,10 @@ export const E0_0: Criterio[] = [
           n.forEachChild(visit);
         };
         visit(sf);
+        if ((perFile[rel] ?? 0) > reasons) unkeyed.push(rel);
+      }
+      if (unkeyed.length) {
+        return falla(`${unkeyed.join(', ')} print English without a key again («${LANE}»)`);
       }
       if (consoleCalls.length) {
         return falla(
@@ -1973,7 +1991,7 @@ export const E0_0: Criterio[] = [
             "#268's console clause is given back"
         );
       }
-      return ok(`${verdict.detalle}; ${consoleClean.length} of its leaves print nothing through console and nothing unkeyed`);
+      return ok(`${verdict.detalle}; its ${leaves.length} leaves print nothing through console and nothing unkeyed`);
     },
     mutantes: [
       {
@@ -2023,6 +2041,24 @@ export const E0_0: Criterio[] = [
         de: '"cli-user-strings-without-key": {',
         a: '"cli-user-strings-without-key": {\n      "src/cli/jobs-command.ts": 1,',
         porque: 'ground-given-back: the breakdown records English without a key in jobs again, which only check 4 sees',
+      },
+      {
+        archivo: 'src/cli/webhook-sweep-command.ts',
+        de: 'say(JSON.stringify(resultado, null, 2));',
+        a: 'console.log(JSON.stringify(resultado, null, 2));',
+        porque: 'console-prose: the sweep prints its --json through console.log again, which only check 4 sees',
+      },
+      {
+        archivo: 'docs/language-baseline.json',
+        de: '"src/cli/webhook-sweep-command.ts": 1\n    },\n    "help-examples-without-key"',
+        a: '"src/cli/webhook-sweep-command.ts": 2\n    },\n    "help-examples-without-key"',
+        porque: 'ground-given-back: the sweep owes one keyless string more than its innecesaria reason, which only check 4 sees',
+      },
+      {
+        archivo: 'src/cli/webhook-sweep-command.ts',
+        de: '      innecesaria:\n',
+        a: '      reason:\n',
+        porque: 'excuse-without-reason: the sweep keeps its lane entry with no innecesaria reason to excuse it, which only check 4 sees',
       },
     ],
   },

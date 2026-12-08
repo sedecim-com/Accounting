@@ -692,16 +692,8 @@ Examples:
   withStrict(verificar);
   optionByKey(verificar, '--period <YYYY-MM>', 'help.diot.check.option.period');
   optionByKey(verificar, '--check [names]', 'help.diot.check.option.check');
-  verificar.addHelpText(
-    'after',
-    '\nWhat this does NOT check, and why it is not silently missing:\n' +
-      'the cross-check the SAT itself runs — the DIOT total against the VAT return of the\n' +
-      'same month — needs a VAT return, and no engine in this repository computes one\n' +
-      '(`filing preview` is not built). What IS proven here is stronger than a comparison\n' +
-      'against a number nobody computed: the DIOT is built from the two ledger events that\n' +
-      'move creditable VAT, so its total is the movement of that account by construction.\n' +
-      'Tie it out by hand against the account until `filing preview` exists.\n'
-  );
+  // MNE-001-668 (#618): by key, and naming the command that computes the month's IVA.
+  verificar.addHelpText('after', () => `\n${t('help.diot.check.footer')}\n`);
   // LECTURA: no escribe, no archiva y no sale del sistema. IA ✓ sin más.
   declareRisk(verificar, { risk: 'lectura', agent: true });
   verificar.addHelpText('after', EJEMPLOS.check);
