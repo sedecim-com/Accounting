@@ -794,6 +794,41 @@ export async function ivaStillParked(
 }
 
 /**
+ * MNE-001-681 · What the VAT reclass (iva-ppd-reclass.ts) left in the
+ * creditable account for a bill whose own entry debited its VAT there: the
+ * share already paid when the reclass ran, which moves only the unpaid share.
+ * Zero for a bill no reclass touched and for one reclassed whole.
+ *
+ * Every cap on a payment's release nets the cumulative target of the earlier
+ * payments (MNE-001-1055). Those earlier payments of a reclassed bill released
+ * nothing, yet their target counts, so the cap adds this share back: without
+ * it the last payment of a bill reclassed half paid released 0.00 and the
+ * unpaid half stayed in 1135 for good.
+ */
+export async function vatKeptCreditableByReclass(
+  client: pg.PoolClient,
+  entityId: string,
+  billId: string
+): Promise<string> {
+  const { rows } = await client.query<{ kept: string; reclassed: boolean | null }>(
+    `SELECT COALESCE(SUM(COALESCE(jel.debit_amount, 0) - COALESCE(jel.credit_amount, 0)), 0)::text AS kept,
+            bool_or(je.source_type = 'iva_reclass') AS reclassed
+       FROM journal_entries je
+       JOIN journal_entry_lines jel ON jel.journal_entry_id = je.id
+       JOIN account_roles ar ON ar.account_id = jel.account_id AND ar.entity_id = $1
+                            AND ar.qualifier IS NULL AND ar.role = $3
+      WHERE je.entity_id = $1 AND je.status = 'posted'
+        AND ((je.source_type = 'bill' AND je.source_id = $2)
+          OR (je.source_type = 'iva_reclass' AND je.source_id IN (
+                SELECT j2.id FROM journal_entries j2
+                 WHERE j2.entity_id = $1 AND j2.source_type = 'bill' AND j2.source_id = $2)))`,
+    [entityId, billId, reclassRoles('received').to]
+  );
+  if (!rows[0]?.reclassed) return new Decimal(0).toFixed(SCALE);
+  return Decimal.max(new Decimal(rows[0].kept), 0).toFixed(SCALE);
+}
+
+/**
  * What a bill still has in the pending account, net of its payments.
  *
  * `ivaStillParked` does not reach a vendor payment's entry, whose source is
@@ -1124,7 +1159,10 @@ export async function ivaReclassificationsFor(
     // release over the target written before (MNE-001-554) stays in sight for
     // the correction of MNE-001-562 instead of being netted here.
     const parked = new Decimal(await ivaStillParked(client, side, entityId, row.document_id));
-    const left = side === 'received' ? Decimal.max(parked.minus(before), 0) : parked;
+    // MNE-001-681: plus what a reclass left creditable, which the target of the earlier payments counts.
+    const left = side === 'received'
+      ? Decimal.max(parked.plus(await vatKeptCreditableByReclass(client, entityId, row.document_id)).minus(before), 0)
+      : parked;
     const capped = Decimal.min(enFuncional, left);
     const releasable = inMinorUnit ? atMinorUnit(capped, 'down') : capped;
     if (releasable.lessThanOrEqualTo(0)) continue;
