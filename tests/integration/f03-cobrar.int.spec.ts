@@ -578,6 +578,101 @@ describe('receipt apply stays within the receipt\'s own customer', () => {
   });
 });
 
+describe('receipt record names one customer when the caller omits it (MNE-001-531)', () => {
+  const LABEL_A = 'C-F03-001 Cliente Cobrar SA';
+  const LABEL_D = 'C-F03-004 Cliente Mixto SA';
+  const OPEN = { amount_due: '116.0000', amount_paid: '0.0000', status: 'sent' };
+  let customerD: string;
+  let ofA: Invoice;
+  let ofD: Invoice;
+
+  const invoiceRow = async (id: string) =>
+    (await query<{ amount_due: string; amount_paid: string; status: string }>(
+      `SELECT amount_due::text, amount_paid::text, status FROM invoices WHERE id = $1`, [id]
+    )).rows[0];
+  /** What a recording leaves in the entity: receipts, entries, and allocations on the two invoices. */
+  const traces = async () => ({
+    receipts: (await query(`SELECT 1 FROM customer_payments WHERE entity_id = $1`, [f.entityId])).rows.length,
+    entries: (await query(`SELECT 1 FROM journal_entries WHERE entity_id = $1`, [f.entityId])).rows.length,
+    allocations: (await query(
+      `SELECT 1 FROM payment_allocations WHERE invoice_id = ANY($1::uuid[])`, [[ofA.id, ofD.id]]
+    )).rows.length,
+  });
+  const record = (apps: { documentId: string; amountApplied: string }[], extra: { counterpartyId?: string } = {}, dryRun = false) =>
+    recordCustomerPayment(
+      {
+        entityId: f.entityId, ...extra,
+        paymentAmount: apps.reduce((s, a) => s.plus(a.amountApplied), new Decimal(0)).toFixed(2),
+        paymentDate: fecha(), paymentMethod: 'spei', applications: apps,
+      },
+      f.userId, { dryRun }
+    );
+  const refusal = async (...args: Parameters<typeof record>): Promise<ValidationError> => {
+    const e = await record(...args).then(() => null, (err: unknown) => err);
+    expect(e, 'the recording must be refused').toBeInstanceOf(ValidationError);
+    return e as ValidationError;
+  };
+
+  beforeAll(async () => {
+    customerD = uuidv4();
+    await query(
+      `INSERT INTO customers (id, entity_id, customer_number, company_name, currency_code, created_by)
+       VALUES ($1, $2, 'C-F03-004', 'Cliente Mixto SA', 'MXN', $3)`,
+      [customerD, f.entityId, f.userId]
+    );
+    ofA = await facturaEmitida('100.00', '16.00');
+    ofD = await facturaEmitida('100.00', '16.00', customerD);
+  });
+
+  it('R1-R3 · invoices of two customers, none declared: refused, naming each invoice and its customer, and nothing is written', async () => {
+    const before = await traces();
+    const apps = [
+      { documentId: ofA.id, amountApplied: '116.00' },
+      { documentId: ofD.id, amountApplied: '116.00' },
+    ];
+    for (const dryRun of [false, true]) {
+      const e = await refusal(apps, {}, dryRun);
+      expect(e.messageKey?.key).toBe('error.VALIDATION_ERROR.payment.invoices_of_several_customers');
+      for (const text of [e.message, e.localized('es')]) {
+        expect(text).toContain(`${ofA.invoice_number} (${LABEL_A}), ${ofD.invoice_number} (${LABEL_D})`);
+      }
+      expect(e.localized('es')).not.toBe(e.message);
+    }
+    expect(await traces()).toEqual(before);
+    expect(await invoiceRow(ofA.id)).toEqual(OPEN);
+    expect(await invoiceRow(ofD.id)).toEqual(OPEN);
+  });
+
+  it('R5 · with the customer declared, an invoice of another one keeps today\'s refusal', async () => {
+    const another = await facturaEmitida('100.00', '16.00', customerD);
+    const e = await refusal([{ documentId: another.id, amountApplied: '116.00' }], { counterpartyId: clienteId });
+    expect(e.messageKey?.key).toBe('error.VALIDATION_ERROR.payment.invoice_other_customer');
+    expect(await invoiceRow(another.id)).toEqual(OPEN);
+  });
+
+  it('R4 · invoices of one customer, none declared: recorded under that customer, as today', async () => {
+    const first = await facturaEmitida('100.00', '16.00');
+    const second = await facturaEmitida('100.00', '16.00');
+    const r = await record([
+      { documentId: first.id, amountApplied: '116.00' },
+      { documentId: second.id, amountApplied: '116.00' },
+    ]);
+    const receipt = await query<{ customer_id: string }>(
+      `SELECT customer_id FROM customer_payments WHERE id = $1 AND entity_id = $2`, [r.paymentId, f.entityId]
+    );
+    expect(receipt.rows[0].customer_id).toBe(clienteId);
+    expect((await invoiceRow(first.id)).status).toBe('paid');
+    expect((await invoiceRow(second.id)).status).toBe('paid');
+
+    const ofItsCustomer = await facturaEmitida('100.00', '16.00', customerD);
+    const single = await record([{ documentId: ofItsCustomer.id, amountApplied: '116.00' }]);
+    const ofItsOwn = await query<{ customer_id: string }>(
+      `SELECT customer_id FROM customer_payments WHERE id = $1 AND entity_id = $2`, [single.paymentId, f.entityId]
+    );
+    expect(ofItsOwn.rows[0].customer_id, 'a single invoice names the customer').toBe(customerD);
+  });
+});
+
 describe('ar check names the live allocations that cross customers (cross-party-application, MNE-001-530)', () => {
   const probe = async (entityId: string) =>
     (await runArChecks(entityId, { checks: ['cross-party-application'] })).results[0];

@@ -358,6 +358,11 @@ export const EN = {
     '{invoice} is "{status}" and only an invoice in {collectible} can be applied to.',
   'error.VALIDATION_ERROR.payment.invoice_other_customer':
     '{invoice} belongs to customer {customer} and the receipt is attributed to {counterparty}: it would land in the wrong subledger.',
+  // MNE-001-531: with no party declared, the documents' own; `documents` lists each as «number (party)».
+  'error.VALIDATION_ERROR.payment.invoices_of_several_customers':
+    'The receipt states no customer and its invoices belong to more than one: {documents}. A receipt belongs to one customer, so its cash would land in the wrong subledger. Record one receipt per customer. Nothing was recorded.',
+  'error.VALIDATION_ERROR.payment.bills_of_several_vendors':
+    'The payment states no vendor and its bills belong to more than one: {documents}. A payment belongs to one vendor, so its cash would land in the wrong subledger. Record one payment per vendor. Nothing was recorded.',
   'error.VALIDATION_ERROR.payment.invoice_exceeds_due': '{invoice} owes {due} and {applied} is being applied.',
   'error.VALIDATION_ERROR.payment.discount_over_terms':
     '{bill} grants {granted} of early-payment discount ("{terms}") and {taken} is being taken. The difference is not a discount: it is paying less. If it is deliberate, say so with --mode residual --short-pay-reason.',
