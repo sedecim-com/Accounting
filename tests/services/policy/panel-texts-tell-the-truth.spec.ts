@@ -547,16 +547,20 @@ describe('fx_conversion_cent_difference — the text names its reader and cites 
 describe('fx_payment_through_other_currency_account — the text names its reader, the default refuses, and it cites what the corpus carries', () => {
   const s = spec('fx_payment_through_other_currency_account');
 
-  it('ar-ap-posting.ts reads it once, only on a mismatch, and knows its two values; the default is refuse', () => {
+  it('ar-ap-posting.ts reads it once per payment or receipt, only on a mismatch, and knows its two values; the default is refuse', () => {
     expect(s.impact).toMatch(/ar-ap-posting\.ts reads it only when the bank account is kept in a currency other than the payment's/);
-    expect(s.impact).toMatch(/A customer receipt deposited into such an account is still refused/);
+    // MNE-001-1150: the receipt side reads it too, and the text stops saying a receipt is always refused.
+    expect(s.impact).toMatch(/Governs `payment create` for a vendor bill and `receipt record` for a customer invoice/);
+    expect(s.impact).not.toMatch(/receipt[^.]*is still refused/);
+    expect(s.impact).toMatch(/`payment trace record --bank` is still refused/);
     const files = sourcesNamed('ar-ap-posting.ts');
     expect(files).toHaveLength(1);
     const reader = fs.readFileSync(files[0], 'utf8');
     expect(reader).toMatch(/OTHER_CURRENCY_BANK_POLICY = 'fx_payment_through_other_currency_account'/);
     expect(reader).toMatch(/OTHER_CURRENCY_BANK_VALUES = \['refuse', 'bank_amount'\]/);
     expect(reader.match(/OTHER_CURRENCY_BANK_POLICY, client\)/g)).toHaveLength(1);
-    expect(reader.match(/await declaredBankAmount\(/g)).toHaveLength(1);
+    // Once per side: the vendor payment and the customer receipt.
+    expect(reader.match(/await declaredBankAmount\(/g)).toHaveLength(2);
     expect(s.defaultValue).toBe('refuse');
     expect(s.options.map((o) => o.value)).toEqual(['refuse', 'bank_amount']);
     expect(s.ifSkipped).toMatch(/I refuse/);

@@ -2264,27 +2264,28 @@ export const POLICY_CATALOG: PolicySpec[] = [
   },
   {
     // MNE-001-955 (#1066), part 1 · A foreign-currency payment through a bank account kept in
-    // another currency. Reader: `declaredBankAmount` (ar-ap-posting.ts), once per vendor payment,
-    // only on that mismatch; any value it does not know fails closed.
+    // another currency; MNE-001-1150, a customer receipt deposited into one. Reader:
+    // `declaredBankAmount` (ar-ap-posting.ts), once per vendor payment or customer receipt, only
+    // on that mismatch; any value it does not know fails closed.
     key: 'fx_payment_through_other_currency_account',
     textKey: 'fx_payment_through_other_currency_account',
     category: 'contable',
     question:
-      'A foreign-currency payment goes out of a bank account kept in another currency, and the bank converted it at its own rate: is it recorded, and at what figure?',
+      'A foreign-currency payment or collection goes through a bank account kept in another currency, and the bank converted it at its own rate: is it recorded, and at what figure?',
     impact:
-      'Governs `payment create` for a vendor bill in a foreign currency paid from a bank account kept in another currency; ar-ap-posting.ts reads it only when the bank account is kept in a currency other than the payment\'s. With "refuse" the payment is not recorded and the message says why. With "bank_amount" the person states with --bank-amount what the bank took, in the currency the books are kept in: the bank line is that amount, with no amount in the foreign currency, so the closing revaluation does not revalue that account; each bill is settled at its own rate, and the gap is realized exchange gain or loss. An account kept in a third currency is refused under both. A customer receipt deposited into such an account is still refused, and so is linking such an account afterwards with `payment trace record --bank`.',
+      'Governs `payment create` for a vendor bill and `receipt record` for a customer invoice in a foreign currency, when the money goes through a bank account kept in another currency; ar-ap-posting.ts reads it only when the bank account is kept in a currency other than the payment\'s. With "refuse" nothing is recorded and the message says why. With "bank_amount" the person states with --bank-amount what the bank took or credited, in the currency the books are kept in: the bank line is that amount, with no amount in the foreign currency, so the closing revaluation does not revalue that account; each bill or invoice is settled at its own rate, and the gap is realized exchange gain or loss. An account kept in a third currency is refused under both. Linking such an account afterwards with `payment trace record --bank` is still refused.',
     options: [
-      { value: 'refuse', label: 'Refuse the payment: it goes through an account in its own currency' },
-      { value: 'bank_amount', label: 'Record what the bank took, stated with --bank-amount; the gap is realized exchange difference' },
+      { value: 'refuse', label: 'Refuse it: the money goes through an account in its own currency' },
+      { value: 'bank_amount', label: 'Record what the bank took or credited, stated with --bank-amount; the gap is realized exchange difference' },
     ],
     defaultValue: 'refuse',
     defaultRationale:
-      'NIF B-15, as the accounting manual of this system carries it, makes the difference between a document\'s historical rate and the rate at which it is paid a realized exchange difference. When the money goes through an account in another currency that rate is the bank\'s, and only the person holding the bank statement knows it. Refusing records nothing at a figure the firm did not state: the conservative option of ADR-0006, and what the system did before this key.',
+      'NIF B-15, as the accounting manual of this system carries it, makes the difference between a document\'s historical rate and the rate at which it is paid or collected a realized exchange difference. When the money goes through an account in another currency that rate is the bank\'s, and only the person holding the bank statement knows it. Refusing records nothing at a figure the firm did not state: the conservative option of ADR-0006, and what the system did before this key.',
     whyAsking:
-      'Firms differ: some pay foreign bills only from an account in that currency, others pay them from their peso account and book what the bank charged. Until you choose, I refuse such a payment, as before this key.',
+      'Firms differ: some pay foreign bills and collect foreign invoices only through an account in that currency, others use their peso account and book what the bank charged or credited. Until you choose, I refuse such a payment or collection, as before this key.',
     whatIDo:
-      'With "refuse" I refuse the payment and name the account. With "bank_amount" I book the amount the bank took, and the realized difference against each bill\'s rate.',
-    ifSkipped: 'I refuse a foreign-currency payment through a bank account kept in another currency.',
+      'With "refuse" I refuse the payment or collection and name the account. With "bank_amount" I book the amount the bank took or credited, and the realized difference against each document\'s rate.',
+    ifSkipped: 'I refuse a foreign-currency payment or collection through a bank account kept in another currency.',
     priority: 57,
   },
   {

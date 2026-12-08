@@ -5219,6 +5219,11 @@ Options:
                                other (default: "spei")
   --bank <account>             bank account name or id; without it the entity's
                                `banco` role is used
+  --bank-amount <amount>       what the bank credited, in the currency of the
+                               bank account, when that is not the receipt's: the
+                               gap against the invoice's rate is realized FX
+                               (fx_payment_through_other_currency_account =
+                               bank_amount)
   --reference <text>           bank reference or transfer number
   --json                       JSON output
   -e, --entity <idOrName>      legal entity to operate on (defaults to the
