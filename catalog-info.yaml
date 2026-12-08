@@ -105,6 +105,10 @@ provides:
     # in the books' currency, an account in the payment's own currency, no account) and
     # VALIDATION_ERROR (not above zero, finer than the cent). The field used to be dropped
     # as an unknown key, so a peso payment that sends it is now refused instead.
+    # CONTRACT (MNE-001-1022): POST /v1/invoices without `currency_code` creates the draft
+    # in the entity's functional currency, and states its lines at that currency's minor
+    # unit; it used to be USD whatever the entity kept its books in. An entity kept in USD
+    # answers as before, a stated currency is kept, and no stored invoice changes.
     # CONTRACT: a received CFDI's line is no longer suggested a control account (payables,
     # receivables, a bank, VAT, withholdings, one closed to manual entries), and an issuer
     # with no vendor gets no suggestion at all, where it used to inherit the entity's most
