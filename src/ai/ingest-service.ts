@@ -18,13 +18,17 @@ import { floorMaxAutoAmount, FLOOR_MAX_AUTO_POST } from './floor.js';
 import {
   approveDraft,
   autoApproveDraftByPolicy,
+  canonicalDraftHash,
   deriveDraftAmount,
   deriveDraftKind,
   getDraft,
   DraftValidationError,
   NoMatchingApprovalPolicyError,
+  type DraftRow,
   type Reviewer,
 } from './draft-service.js';
+import { findDescriptionProblem } from './description-language.js';
+import { keepsMexicanBooks } from '../services/jurisdiction/jurisdiction.js';
 import { wouldMatchApproval } from './approval-policy.js';
 import { registrarVeredictoSombra } from './shadow-verdicts.js';
 import type { AgentContext } from './context.js';
@@ -432,12 +436,26 @@ export async function ingestCfdiFiles(opts: {
       return { file: name, status: 'draft', draftId: draft.draftId, detail: 'auto-post disabled' };
     }
 
+    // MNE-001-486 (#683): ONE read of the stored row, before the evaluator.
+    // Its descriptions are what posts (the model's capture carries none), the
+    // threshold path binds the approval to this read by its hash, and the
+    // shadow's policy branch reuses it. A read that throws is null, and the
+    // evaluator fails null as integrity: an unread draft never posts unread.
+    let storedDraft: DraftRow | null;
+    try {
+      storedDraft = await getDraft(ctx, draft.draftId);
+    } catch {
+      storedDraft = null;
+    }
+
     const veredicto = evaluarAutoPost({
       monedaFuncional: ctx.currency,
       upload,
       drafts,
       suspicion,
       thresholds,
+      storedDraft,
+      books: { country: ctx.country, accountingStandard: ctx.accountingStandard },
     });
 
     if (modoSombra) {
@@ -457,7 +475,7 @@ export async function ingestCfdiFiles(opts: {
       let porPolitica: string | null = null;
       if (!veredicto.procede && !veredicto.integridad) {
         try {
-          const fila = await getDraft(ctx, draft.draftId);
+          const fila = storedDraft;
           const monto = fila ? deriveDraftAmount(fila.payload) : null;
           if (fila && monto !== null) {
             const p = await wouldMatchApproval(
@@ -547,9 +565,15 @@ export async function ingestCfdiFiles(opts: {
       const fuente = thresholds.fuentes
         ? `; umbral por ${thresholds.fuentes.autoPost}`
         : '';
+      // MNE-001-486: bound to the row the gate read, hashed as approval
+      // hashes it (with the CFDI origin): a draft that changed after the gate
+      // read it is refused and stays for review. Reaching here implies the
+      // read returned a row: the evaluator fails a null read as integrity.
+      const readHash = canonicalDraftHash(storedDraft!.payload, storedDraft!.origin);
       const posted = await approve(
         ctx, draft.draftId, reviewer,
-        `auto-post by threshold (confidence ${draft.confidence.toFixed(2)}, amount ${total}${fuente})`
+        `auto-post by threshold (confidence ${draft.confidence.toFixed(2)}, amount ${total}${fuente})`,
+        readHash
       );
       return { file: name, status: 'auto_post', draftId: draft.draftId, entryNumber: posted.entryNumber };
     } catch (err) {
@@ -587,6 +611,10 @@ export function evaluarAutoPost(opts: {
   drafts: DraftCreatedInfo[];
   suspicion: string[];
   thresholds: IngestThresholds;
+  /** MNE-001-486: the stored row the caller read once; null when it could not be read. */
+  storedDraft: Pick<DraftRow, 'payload'> | null;
+  /** The entity's books, for `keepsMexicanBooks`. */
+  books: { country: string; accountingStandard: string };
 }): VeredictoAutoPost {
   const { upload, drafts, suspicion, thresholds } = opts;
   const draft = drafts[drafts.length - 1];
@@ -619,6 +647,29 @@ export function evaluarAutoPost(opts: {
     return {
       procede: false, integridad: true,
       motivo: `the draft (${draft.totalDebits}) differs from the CFDI total (${total}); manual review`,
+    };
+  }
+  // MNE-001-486 (#683), the LAST integrity gate, so a draft that also fails
+  // one above keeps that message. Each description that posts becomes a
+  // concept field of the SAT journal-entry XML, and nobody reads it here: one
+  // with no letter waits on every entity; on Mexican books, one that does not
+  // read as Spanish waits too (RCFF art. 33-B-XI, CCom art. 37), until
+  // MNE-001-173. A policy authorizes a kind and an amount, never a text, so
+  // none skips it. The reason names where, never quotes the text.
+  if (opts.storedDraft === null) {
+    return { procede: false, integridad: true, motivo: t('ingest.auto_post.draft_unreadable') };
+  }
+  const problem = findDescriptionProblem(opts.storedDraft.payload, {
+    mexicanBooks: keepsMexicanBooks(opts.books.country, opts.books.accountingStandard),
+    issuerName: typeof upload.xmlDocument.emisor_nombre === 'string' ? upload.xmlDocument.emisor_nombre : null,
+  });
+  if (problem !== null) {
+    const where = problem.line === null
+      ? t('ingest.auto_post.where_entry')
+      : t('ingest.auto_post.where_line', { line: problem.line });
+    return {
+      procede: false, integridad: true,
+      motivo: t(problem.kind === 'no_letter' ? 'ingest.auto_post.no_letter' : 'ingest.auto_post.not_spanish', { where }),
     };
   }
 

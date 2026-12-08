@@ -10275,6 +10275,14 @@ export const ES: Record<keyof typeof EN, string> = {
     'nota de crédito recibida: reglas del despacho y luego la bandeja; sin borrador de la IA. La contabiliza una regla que exija este tipo de documento o, si no, `mnemosine bill inbox run`',
   'ingest.summary.issued_to_post':
     '{count} de ellos los emitió esta entidad: contabiliza cada uno en CxC con `mnemosine cfdi post <uuid>`; lístalos con `mnemosine cfdi list --direction emitido --type cfdi_ingreso --status pending`.',
+  // ==== MNE-001-486 (#683): a description nobody reads does not post unread ====
+  'ingest.auto_post.where_entry': 'la descripción del asiento',
+  'ingest.auto_post.where_line': 'la descripción del renglón {line}',
+  'ingest.auto_post.no_letter':
+    '{where} no tiene letras: llegaría al Concepto de la póliza del XML del Anexo 24 sin nada que leer; queda para revisión',
+  'ingest.auto_post.not_spanish':
+    '{where} no se lee como español, y en libros mexicanos se vuelve el Concepto de la póliza del XML del Anexo 24, que se lleva en español (RCFF art. 33-B-XI); queda para revisión',
+  'ingest.auto_post.draft_unreadable': 'no se pudo leer el borrador guardado para revisar sus descripciones; queda para revisión',
   'bill.inbox.edit.issued_post_with': 'Lo emitió esta entidad: contabilízalo en CxC con `mnemosine cfdi post {uuid}`.',
   'bill.inbox.run.issued_not_a_bill':
     'es un CFDI que emitió esta entidad, una venta y no una factura de proveedor: contabilízalo en CxC con `mnemosine cfdi post {uuid}`',

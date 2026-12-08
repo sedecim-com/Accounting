@@ -161,6 +161,9 @@ describe('the auto-post cap (src/ai/ingest-thresholds.ts)', () => {
       drafts: [{ draftId: 'd1', confidence: 0.99, totalDebits: '1200.00', totalCredits: '1200.00' }],
       suspicion: [],
       thresholds: { autoPost: true, minConfidence: 0.9, maxAmount: 3000, ...thresholds },
+      // MNE-001-486: the stored row, with a description that passes on any books.
+      storedDraft: { payload: { entry_date: '2026-01-15', description: 'Honorarios de enero', lines: [] } },
+      books: { country: 'MX', accountingStandard: 'mx_nif' },
     });
 
   it('a CFDI in the currency of a dollar cap is compared with it; an MXN cap compares any CFDI as before', () => {
