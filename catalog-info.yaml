@@ -95,6 +95,16 @@ provides:
     # CONTRACT (MNE-001-1053): a finding on an amount in another currency carries
     # `original` {amount, currency, rate} and `amount` in MXN at that rate; with no
     # rate to MXN its code is `cash_limit_no_peso_rate` and `amount` and `limit` are null.
+    # CONTRACT (MNE-001-1151, compatible): POST /v1/bills/payments accepts an optional
+    # `bank_amount` (string or number), what the bank moved in the books' currency for a
+    # foreign-currency payment through a bank account kept in it, when the firm answers
+    # bank_amount to fx_payment_through_other_currency_account; the entry is the one
+    # `payment create --bank-amount` posts. It answers 422 with the CLI's codes:
+    # FX_BANK_CURRENCY_MISMATCH (refuse, no amount, a third currency),
+    # FX_BANK_AMOUNT_NOT_APPLICABLE (an amount where the bank converted nothing: a payment
+    # in the books' currency, an account in the payment's own currency, no account) and
+    # VALIDATION_ERROR (not above zero, finer than the cent). The field used to be dropped
+    # as an unknown key, so a peso payment that sends it is now refused instead.
     # CONTRACT: a received CFDI's line is no longer suggested a control account (payables,
     # receivables, a bank, VAT, withholdings, one closed to manual entries), and an issuer
     # with no vendor gets no suggestion at all, where it used to inherit the entity's most

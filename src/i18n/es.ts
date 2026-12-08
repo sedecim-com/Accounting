@@ -119,6 +119,9 @@ export const ES: Record<keyof typeof EN, string> = {
     '{payment} está en {currency} y su cuenta bancaria se lleva en {bankCurrency}. El despacho registra un pago así por lo que movió el banco (fx_payment_through_other_currency_account = bank_amount), y no se dio ninguno: indica con --bank-amount los {bankCurrency} que tomó o pagó el banco. No se registró nada.',
   'error.FX_BANK_CURRENCY_MISMATCH.third_currency':
     '{payment} está en {currency} y su cuenta bancaria se lleva en {bankCurrency}, que no es la moneda del pago ni la de los libros ({functional}). --bank-amount sólo toma el importe en {functional}: un importe en {bankCurrency} necesitaría un tipo de cambio propio. No se registró nada. Regístralo contra una cuenta bancaria en {currency} o en {functional}.',
+  // MNE-001-1151; see en.ts
+  'error.FX_BANK_CURRENCY_MISMATCH.trace':
+    '{payment} está en {currency}, y su asiento movió el banco en {currency} al tipo del pago; «{account}» se lleva en {bankCurrency}. Ligarla no reescribe el asiento, así que el mayor guardaría {currency} en una cuenta en {bankCurrency}. No se escribió nada. Para registrar lo que movió el banco, revierte el pago con `mnemosine payment reverse {payment}` y regístralo de nuevo por «{account}» con `mnemosine payment create ... --bank-amount` (fx_payment_through_other_currency_account = bank_amount).',
   'error.FX_BANK_AMOUNT_NOT_APPLICABLE':
     '{payment}: se dio --bank-amount {amount}, pero {reason, select, functional {el pago está en la moneda en que se llevan los libros} same_currency {su cuenta bancaria se lleva en la misma moneda del pago} other {no nombra cuenta bancaria}}, así que no hay conversión del banco que registrar. No se registró nada; omite --bank-amount.',
   'error.PAYMENT_ALLOCATION_NOT_FOUND.no_live_allocation':

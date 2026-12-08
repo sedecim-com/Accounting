@@ -159,6 +159,9 @@ export const EN = {
     '{payment} is in {currency} and its bank account is kept in {bankCurrency}. The firm books such a payment at what the bank moved (fx_payment_through_other_currency_account = bank_amount), and none was given: state the {bankCurrency} the bank took or paid with --bank-amount. Nothing was recorded.',
   'error.FX_BANK_CURRENCY_MISMATCH.third_currency':
     "{payment} is in {currency} and its bank account is kept in {bankCurrency}, which is neither the payment's currency nor the books' ({functional}). --bank-amount takes the amount in {functional} only: an amount in {bankCurrency} would need a rate of its own. Nothing was recorded. Record it against a {currency} or an {functional} bank account.",
+  // MNE-001-1151 · `payment trace record --bank` of an account in another currency: linking writes no figure.
+  'error.FX_BANK_CURRENCY_MISMATCH.trace':
+    '{payment} is in {currency}, and its entry moved the bank in {currency} at the payment\'s rate; "{account}" is kept in {bankCurrency}. Linking it would not rewrite the entry, so the ledger would keep {currency} in an account kept in {bankCurrency}. Nothing was written. To book what the bank moved, reverse the payment with `mnemosine payment reverse {payment}` and record it again through "{account}" with `mnemosine payment create ... --bank-amount` (fx_payment_through_other_currency_account = bank_amount).',
   'error.FX_BANK_AMOUNT_NOT_APPLICABLE':
     "{payment}: --bank-amount {amount} was given, but {reason, select, functional {the payment is in the currency the books are kept in} same_currency {its bank account is kept in the payment's own currency} other {it names no bank account}}, so there is no conversion by the bank to book. Nothing was recorded; leave --bank-amount out.",
   'error.PAYMENT_ALLOCATION_NOT_FOUND.no_live_allocation':
