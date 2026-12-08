@@ -481,6 +481,31 @@ export function baselineFloorSql(account: string, entity: string): string {
                    '-infinity'::date)`;
 }
 
+/** The item types added to one side of the reconciliation, as SQL wants them. */
+function typesOfSide(side: LadoDeLaConciliacion): string[] {
+  return TIPOS_DE_PARTIDA.filter((t) => LADO_DE[t] === side);
+}
+
+/**
+ * A live match on a statement line of this book line's account that names the
+ * vendor payment or receipt whose entry holds the line (MNE-001-1156). `line`
+ * is the SQL alias of a `journal_entry_lines` row joined to `bank_accounts ba`;
+ * `entity` bounds both payment tables.
+ */
+function paymentPairedOnAccountSql(line: string, entity: string): string {
+  return `SELECT 1 FROM reconciliation_matches rm
+            JOIN bank_transactions bt ON bt.id = rm.bank_transaction_id AND bt.bank_account_id = ba.id
+           WHERE rm.unapplied_at IS NULL
+             AND ((rm.matched_entity_type = 'vendor_payment' AND EXISTS (
+                    SELECT 1 FROM vendor_payments p
+                     WHERE p.id = rm.matched_entity_id AND p.entity_id = ${entity}
+                       AND p.journal_entry_id = ${line}.journal_entry_id))
+               OR (rm.matched_entity_type = 'customer_payment' AND EXISTS (
+                    SELECT 1 FROM customer_payments p
+                     WHERE p.id = rm.matched_entity_id AND p.entity_id = ${entity}
+                       AND p.journal_entry_id = ${line}.journal_entry_id)))`;
+}
+
 /**
  * Levanta como partidas conciliatorias todo lo que ninguno de los dos lados
  * explica todavía, TIPIFICADO por su signo.
@@ -620,6 +645,10 @@ export async function clasificarPartidas(
                          WHERE rm.matched_entity_type = 'journal_entry_line'
                            AND rm.matched_entity_id = jel.id
                            AND rm.unapplied_at IS NULL)
+        -- MNE-001-1156 · A live pairing that names the PAYMENT explains the
+        -- payment's own line on this account too: it is the books side of
+        -- that very statement line, and raising it would count it twice.
+        AND NOT EXISTS (${paymentPairedOnAccountSql('jel', '$1')})
         AND je.entry_date <= $3::date
         AND je.entry_date > ${baselineFloorSql('ba.id', '$1')}
         AND NOT EXISTS (SELECT 1 FROM reconciling_items ri
@@ -631,10 +660,56 @@ export async function clasificarPartidas(
     [entityId, sesion.bank_account_id, sesion.end_date, sessionId, limite + 1]
   );
 
+  // MNE-001-1156 · THE RESIDUAL KEPT BY A PAIRING THAT NAMES A PAYMENT. The
+  // group's Σbank − Σbooks − Σadjustments is the part of the statement line the
+  // books lack: a books-side item on the payment's bank line, one per group. It
+  // is raised again while it is open, and never again once a posted adjustment
+  // resolved it. A residual kept on a pairing of journal lines is not raised:
+  // those lines are sealed, and an item on a sealed line resolves at once.
+  const keptResiduals = await client.query<FilaCandidataLibros>(
+    `SELECT line_id, importe, fecha, descripcion FROM (
+       SELECT DISTINCT ON (g.id)
+              jel.id                                    AS line_id,
+              g.residual::text                          AS importe,
+              to_char(bt.transaction_date,'YYYY-MM-DD') AS fecha,
+              COALESCE(NULLIF(jel.description,''), je.description) AS descripcion
+         FROM reconciliation_match_groups g
+         JOIN bank_accounts ba         ON ba.id = g.bank_account_id AND ba.entity_id = g.entity_id
+         JOIN reconciliation_matches rm ON rm.group_id = g.id AND rm.unapplied_at IS NULL
+                                       AND rm.matched_entity_type IN ('vendor_payment', 'customer_payment')
+         JOIN bank_transactions bt     ON bt.id = rm.bank_transaction_id AND bt.bank_account_id = ba.id
+         JOIN journal_entry_lines jel  ON jel.account_id = ba.gl_account_id
+         JOIN journal_entries je       ON je.id = jel.journal_entry_id AND je.entity_id = g.entity_id
+                                       AND je.status = 'posted'
+        WHERE g.entity_id = $1
+          AND g.bank_account_id = $2
+          AND g.residual_mode = 'keep'
+          AND g.residual <> 0
+          AND je.id = (SELECT p.journal_entry_id FROM vendor_payments p
+                        WHERE rm.matched_entity_type = 'vendor_payment' AND p.id = rm.matched_entity_id AND p.entity_id = $1
+                       UNION ALL
+                       SELECT p.journal_entry_id FROM customer_payments p
+                        WHERE rm.matched_entity_type = 'customer_payment' AND p.id = rm.matched_entity_id AND p.entity_id = $1
+                       LIMIT 1)
+          AND bt.transaction_date <= $3::date
+          AND bt.transaction_date > ${baselineFloorSql('ba.id', '$1')}
+        ORDER BY g.id, jel.id
+     ) kept
+     WHERE NOT EXISTS (SELECT 1 FROM reconciling_items ri
+                        WHERE ri.journal_entry_line_id = kept.line_id
+                          AND ri.entity_id = $1
+                          AND ri.tipo = ANY($5::text[])
+                          AND (ri.reconciliation_session_id = $4 OR ri.resuelta_at IS NOT NULL))
+     ORDER BY fecha ASC, line_id ASC`,
+    [entityId, sesion.bank_account_id, sesion.end_date, sessionId, typesOfSide('libros')]
+  );
+
   const topeAlcanzado =
     candidatosBanco.rows.length > limite || candidatosLibros.rows.length > limite;
 
-  const crudos: Array<{ origen: OrigenDePartida; origenId: string; importe: string; fecha: string; nota: string | null }> = [
+  const crudos: Array<{
+    origen: OrigenDePartida; origenId: string; importe: string; fecha: string; nota: string | null; itemType?: TipoDePartida;
+  }> = [
     ...candidatosBanco.rows.slice(0, limite).map((f) => ({
       origen: 'extracto' as const,
       origenId: f.id,
@@ -648,6 +723,16 @@ export async function clasificarPartidas(
       importe: f.importe,
       fecha: f.fecha,
       nota: f.descripcion,
+    })),
+    ...keptResiduals.rows.map((f) => ({
+      origen: 'libros' as const,
+      origenId: f.line_id,
+      importe: f.importe,
+      fecha: f.fecha,
+      nota: f.descripcion,
+      // The part of the statement line the books lack, typed by its sign as
+      // any statement line is: never an error, which is a person's judgement.
+      itemType: tipoPorOmisionDeMovimiento(f.importe),
     })),
   ];
 
@@ -681,9 +766,19 @@ export async function clasificarPartidas(
              WHERE jel.id = ri.journal_entry_line_id
                AND jel.is_reconciled = true
           )
+          -- MNE-001-1156 · the bank now shows a payment's line once a live
+          -- pairing names the payment. Only a bank-side item says «the bank
+          -- does not show it»: a books-side one, like the residual that same
+          -- pairing kept, is not explained by it.
+          OR (ri.tipo = ANY($4::text[]) AND EXISTS (
+            SELECT 1 FROM journal_entry_lines jel
+              JOIN bank_accounts ba ON ba.gl_account_id = jel.account_id AND ba.id = $3 AND ba.entity_id = $2
+             WHERE jel.id = ri.journal_entry_line_id
+               AND EXISTS (${paymentPairedOnAccountSql('jel', '$2')})
+          ))
         )
       RETURNING 1`,
-    [sessionId, entityId]
+    [sessionId, entityId, sesion.bank_account_id, typesOfSide('banco')]
   );
   const resueltas = resueltasQ.rowCount ?? 0;
 
@@ -691,7 +786,9 @@ export async function clasificarPartidas(
   const omitidas: ResultadoDeClasificacion['omitidas'] = [];
 
   for (const c of crudos) {
-    const propuesta = proponerPartida(c.origen, c.importe);
+    const propuesta = c.itemType === undefined
+      ? proponerPartida(c.origen, c.importe)
+      : { tipo: c.itemType, lado: LADO_DE[c.itemType], importe: monto(new Decimal(c.importe)) };
     if (propuesta === null) {
       omitidas.push({ origen: c.origen, origenId: c.origenId, importe: c.importe, motivo: 'importe-cero' });
       continue;

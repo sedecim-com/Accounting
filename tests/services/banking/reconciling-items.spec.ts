@@ -79,15 +79,18 @@ const sesionEnCurso = {
   closed_at: null,
 };
 
-/** Las tres lecturas y el INSERT de `clasificarPartidas`, en reglas. */
+/** Las lecturas y el INSERT de `clasificarPartidas`, en reglas. */
 function reglas(
   banco: Record<string, unknown>[],
   libros: Record<string, unknown>[],
-  sesion: Record<string, unknown> = sesionEnCurso
+  sesion: Record<string, unknown> = sesionEnCurso,
+  residuals: Record<string, unknown>[] = []
 ): ReglaConsulta[] {
   // The candidate reads carry the baseline floor, a subquery on
   // reconciliation_sessions, so they are recognised before the session read.
   return [
+    // MNE-001-1156: the residuals kept by pairings that name a payment.
+    { cuando: /FROM reconciliation_match_groups g/, responde: { rows: residuals } },
     { cuando: /FROM bank_transactions bt/, responde: { rows: banco } },
     { cuando: /FROM journal_entry_lines jel/, responde: { rows: libros } },
     { cuando: /FROM reconciliation_sessions/, responde: { rows: [sesion] } },
@@ -442,6 +445,19 @@ describe('clasificarPartidas', () => {
     const r = await clasificarPartidas(f.client, 'ent-1', 'ses-1', 'usr-1');
     expect(r.levantadas.map((p) => p.tipo)).not.toContain('error-del-banco');
     expect(r.levantadas.map((p) => p.tipo)).not.toContain('error-de-libros');
+  });
+
+  it('MNE-001-1156 · a residual kept by a pairing that names a payment is the books-side part of its line, typed by its sign', async () => {
+    const residual = { line_id: 'jel-9', importe: '-360.0000', fecha: '2026-03-05', descripcion: 'Payment made VPMT-1' };
+    const f = clienteFalso(reglas([], [], sesionEnCurso, [residual]));
+    const r = await clasificarPartidas(f.client, 'ent-1', 'ses-1', 'usr-1');
+    const [insert] = f.coincidencias(/INSERT INTO reconciling_items/);
+    expect([insert.params[3], insert.params[4], insert.params[5], insert.params[6]])
+      .toEqual(['cargo-del-banco', null, 'jel-9', '-360.00']);
+    expect(r.levantadas[0].lado).toBe('libros');
+    const [read] = f.coincidencias(/FROM reconciliation_match_groups g/);
+    expect(read.sql).toContain("g.residual_mode = 'keep'");
+    expect(read.sql).toContain('rm.unapplied_at IS NULL');
   });
 
   it('pregunta por el cotejo VIVO y no por la bandera `is_matched`', async () => {

@@ -439,6 +439,9 @@ export const EN = {
     'Transaction {id} already has the live match {match}: unapply it before putting it in a new group, or the same money would be matched twice.',
   'error.VALIDATION_ERROR.bank_match.item_entry_not_posted':
     "Book item {id} belongs to an entry in '{status}': only posted entries are matched against.",
+  // MNE-001-1156: a payment in another currency is read by what its entry moved on the account.
+  'error.VALIDATION_ERROR.bank_match.payment_not_on_account':
+    'Payment {payment} is in {currency} and account {account} is kept in {accountCurrency}, and its entry moved nothing on that account. A pairing compares money in the account\'s currency: pair the line with the payment of this account, or with the book item of its entry.',
   'error.RESOURCE_ALREADY_EXISTS.bank_match.item_already_matched':
     'Book item {id} is already matched: unapply that match before including it in a new group.',
   'error.VALIDATION_ERROR.bank_match.opposite_directions':

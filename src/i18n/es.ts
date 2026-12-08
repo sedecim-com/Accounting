@@ -368,6 +368,8 @@ export const ES: Record<keyof typeof EN, string> = {
     'El movimiento {id} ya tiene el cotejo vivo {match}: desaplícalo antes de meterlo en un grupo nuevo, o el mismo dinero quedaría cotejado dos veces.',
   'error.VALIDATION_ERROR.bank_match.item_entry_not_posted':
     "La partida {id} pertenece a un asiento en '{status}': sólo se coteja contra asientos contabilizados.",
+  'error.VALIDATION_ERROR.bank_match.payment_not_on_account':
+    'El pago {payment} está en {currency}, la cuenta {account} se lleva en {accountCurrency}, y su póliza no movió nada en esa cuenta. Un cotejo compara dinero en la moneda de la cuenta: coteja la línea con el pago de esta cuenta, o con la partida de su póliza.',
   'error.RESOURCE_ALREADY_EXISTS.bank_match.item_already_matched':
     'La partida {id} ya está cotejada: desaplica ese cotejo antes de incluirla en un grupo nuevo.',
   'error.VALIDATION_ERROR.bank_match.opposite_directions':
