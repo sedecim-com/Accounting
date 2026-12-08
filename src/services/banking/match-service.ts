@@ -474,6 +474,26 @@ async function entidadDeLaCuenta(scope: Scope, cuentaId: string): Promise<string
 }
 
 /**
+ * A payment as a pairing reads it: its amount and currency, the account's
+ * currency, and what its entry moved on the account's GL line (debit − credit).
+ * `$3` is the bank account, bounded by the payment's entity inside the SQL.
+ */
+function paymentOnAccountSql(table: 'customer_payments' | 'vendor_payments', extra: string): string {
+  return `SELECT p.payment_amount AS importe, p.payment_date AS fecha,
+                 p.memo AS descripcion, p.payment_number AS referencia,
+                 p.currency_code AS currency, ba.currency_code AS account_currency, ba.account_name,
+                 (SELECT SUM(COALESCE(jel.debit_amount, 0) - COALESCE(jel.credit_amount, 0))
+                    FROM journal_entry_lines jel
+                    JOIN journal_entries je ON je.id = jel.journal_entry_id
+                   WHERE jel.journal_entry_id = p.journal_entry_id
+                     AND je.entity_id = p.entity_id
+                     AND jel.account_id = ba.gl_account_id)::text AS on_account
+            FROM ${table} p
+            JOIN bank_accounts ba ON ba.id = $3 AND ba.entity_id = p.entity_id
+           WHERE p.id = $1 AND p.entity_id = $2 ${extra}`;
+}
+
+/**
  * El candidato, leído por su tipo y ACOTADO POR ENTIDAD dentro del SQL.
  *
  * Devuelve el SALDO, no el total, para facturas y gastos. Es el mismo defecto
@@ -556,27 +576,45 @@ async function leerCandidato(
               description AS descripcion, bill_number AS referencia
          FROM bills WHERE id = $1 AND entity_id = $2`,
     // MNE-001-498 · a transfer of customer credit moved no money: no bank movement can be it.
-    customer_payment:
-      `SELECT payment_amount AS importe, payment_date AS fecha,
-              memo AS descripcion, payment_number AS referencia
-         FROM customer_payments WHERE id = $1 AND entity_id = $2 AND payment_method <> 'balance_transfer'`,
-    vendor_payment:
-      `SELECT payment_amount AS importe, payment_date AS fecha,
-              memo AS descripcion, payment_number AS referencia
-         FROM vendor_payments WHERE id = $1 AND entity_id = $2`,
+    customer_payment: paymentOnAccountSql('customer_payments', `AND p.payment_method <> 'balance_transfer'`),
+    vendor_payment: paymentOnAccountSql('vendor_payments', ''),
   };
 
+  const isPayment = tipo === 'customer_payment' || tipo === 'vendor_payment';
   const r = await correr<{
     importe: string;
     fecha: Date;
     descripcion: string | null;
     referencia: string | null;
-  }>(fuentes[tipo], [id, entityId]);
+    currency?: string;
+    account_currency?: string;
+    account_name?: string;
+    on_account?: string | null;
+  }>(fuentes[tipo], isPayment ? [id, entityId, cuentaBancariaId] : [id, entityId]);
   const fila = r.rows[0];
   if (!fila) return null;
 
+  // MNE-001-1156 · A payment kept in another currency than the account (#1211,
+  // --bank-amount) is read as what its entry moved on the account's GL line:
+  // the statement is in the account's currency, and its dollars are not.
+  let amount = fila.importe;
+  if (isPayment && fila.currency?.trim() !== fila.account_currency?.trim()) {
+    if (fila.on_account === null || fila.on_account === undefined || new Decimal(fila.on_account).isZero()) {
+      throw new ValidationError({
+        key: 'error.VALIDATION_ERROR.bank_match.payment_not_on_account',
+        params: {
+          payment: fila.referencia ?? id,
+          currency: fila.currency?.trim() ?? '',
+          account: fila.account_name ?? cuentaBancariaId,
+          accountCurrency: fila.account_currency?.trim() ?? '',
+        },
+      });
+    }
+    amount = fila.on_account;
+  }
+
   return {
-    importe: new Decimal(fila.importe).abs().times(signoDe(tipo)).toFixed(4),
+    importe: new Decimal(amount).abs().times(signoDe(tipo)).toFixed(4),
     fecha: new Date(fila.fecha),
     descripcion: fila.descripcion,
     referencia: fila.referencia,
