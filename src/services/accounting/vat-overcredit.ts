@@ -375,6 +375,10 @@ export async function correctionPeriodOf(
  * Every period a correction would post in, checked first: a bill is
  * corrected whole or not at all. Only `payment_month` posts in a closed month,
  * and only with `reopen`; a locked month is never reopened.
+ *
+ * NOTE: only ordinary periods are read. Period 13 runs from 31 December to
+ * 31 December, so without the filter a 31 December payment could find it
+ * instead of December, and reopen a sealed year (MNE-001-1158).
  */
 export async function periodsFor(
   entityId: string, dates: readonly string[], option: CorrectionPeriod, reopen: boolean
@@ -384,7 +388,7 @@ export async function periodsFor(
     const { rows: [period] } = await withTransaction((client) =>
       client.query<{ id: string; period_name: string; status: string }>(
         `SELECT id, period_name, status FROM fiscal_periods
-          WHERE entity_id = $1 AND $2::date BETWEEN start_date AND end_date`,
+          WHERE entity_id = $1 AND period_type = 'regular' AND $2::date BETWEEN start_date AND end_date`,
         [entityId, date]
       )
     );
