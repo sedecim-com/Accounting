@@ -1,7 +1,7 @@
-import { XMLParser } from 'fast-xml-parser';
 import { integrationRegistry } from '../../base/registry.js';
 import type { IPacAdapter, PacDatasheet, AdapterContext, AdapterHealthCheck } from '../../base/adapter.interface.js';
 import { AccountingError } from '../../../../utils/errors.js';
+import { createXmlReader, normalizeAttributes } from '../../../../utils/xml-reader.js';
 
 // ============================================================
 // SOVOS · RC Timbre v6.0 (marca «Reachcore»)
@@ -106,12 +106,16 @@ const transporteFetch: Transporte = async (url, init) => {
   return { status: r.status, body: await r.text() };
 };
 
-const parser = new XMLParser({
-  ignoreAttributes: false,
-  attributeNamePrefix: '@_',
-  removeNSPrefix: true,
-  parseTagValue: false,
-});
+// NOTE: the parser is the shared third-party reader of src/utils/xml-reader.ts
+// (#218, MNE-001-378). The PAC's answer is third-party XML: a rejection message
+// or the stamped CFDI it carries as escaped text can write an accent as `&#243;`
+// or a line break as `&#xD;&#xA;`, and a parser without numeric references kept
+// them literal in the message the accountant reads and in the stamped XML.
+// References are decoded once: an `&amp;#233;` inside the stamped CFDI comes back
+// as `&#233;`, the very reference the PAC sealed.
+const parser = createXmlReader({ trimValues: true });
+const readAnswer = (xml: string): Record<string, unknown> =>
+  normalizeAttributes(parser.parse(xml) as Record<string, unknown>);
 
 export class SovosReachcoreAdapter implements IPacAdapter {
   readonly providerId = 'sovos_reachcore';
@@ -256,7 +260,7 @@ export class SovosReachcoreAdapter implements IPacAdapter {
     no_certificado_sat: string;
     sello_sat: string;
   } {
-    const doc = parser.parse(r.body) as Record<string, unknown>;
+    const doc = readAnswer(r.body);
     const cuerpo = buscar(doc, 'TimbrarComprobanteResult') ?? buscar(doc, 'TimbrarComprobanteResponse');
 
     // Un <Error> puede llegar como objeto, como TEXTO suelto, o venir dentro
@@ -361,7 +365,7 @@ export class SovosReachcoreAdapter implements IPacAdapter {
       body: sobre,
     });
 
-    const doc = parser.parse(r.body) as Record<string, unknown>;
+    const doc = readAnswer(r.body);
     const error = buscar(doc, 'Error');
     if (error) {
       throw new AccountingError(

@@ -72,6 +72,39 @@ describe('consultaCfdi', () => {
     expect(st.estatusCancelacion).toBe('Cancelado sin aceptación');
   });
 
+  // Numeric references, never `&amp;`: the library decodes `&amp;` even without
+  // the shared reader, so a test written with it passes against the defect (#218).
+  it('decodes numeric references and keeps every value as the text the SAT wrote', async () => {
+    const fetchImpl: FetchImpl = async () =>
+      respuesta({
+        CodigoEstatus: 'S - Comprobante obtenido satisfactoriamente.',
+        Estado: 'Cancelado',
+        EsCancelable: 'Cancelable con aceptaci&#243;n',
+        EstatusCancelacion: 'Cancelado con aceptaci&#243;n&#10;del receptor',
+        ValidacionEFOS: '0200',
+      });
+    const st = await consultaCfdi(ENTRADA, { fetchImpl });
+    expect(st.esCancelable).toBe('Cancelable con aceptación');
+    // Element text, not an attribute: XML 1.0 §3.3.3 does not touch it, so
+    // `&#10;` is the line feed the SAT sent, never the literal reference.
+    expect(st.estatusCancelacion).toBe('Cancelado con aceptación\ndel receptor');
+    expect(st.validacionEFOS).toBe('0200');
+  });
+
+  it('a DataContract null member (i:nil) is null, not an object printed as text', async () => {
+    const fetchImpl: FetchImpl = async () =>
+      new Response(
+        sobreRespuesta({ CodigoEstatus: 'S - ok', Estado: 'Vigente', EsCancelable: 'Cancelable sin aceptaci&#243;n' }).replace(
+          '</ConsultaResult>',
+          '<a:EstatusCancelacion xmlns:i="http://www.w3.org/2001/XMLSchema-instance" i:nil="true"/></ConsultaResult>'
+        ),
+        { status: 200 }
+      );
+    const st = await consultaCfdi(ENTRADA, { fetchImpl });
+    expect(st.estado).toBe('Vigente');
+    expect(st.estatusCancelacion).toBeNull();
+  });
+
   it('una respuesta sin ConsultaResult es error legible, no un estatus inventado', async () => {
     const fetchImpl: FetchImpl = async () => new Response('<html>mantenimiento</html>', { status: 200 });
     await expect(consultaCfdi(ENTRADA, { fetchImpl })).rejects.toThrow(/ConsultaResult/);
