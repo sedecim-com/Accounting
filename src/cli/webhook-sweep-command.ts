@@ -156,9 +156,16 @@ Examples:
       // pruebas: la URL es la del cliente y el único "sandbox" honesto
       // es no llamar. Así que la compuerta degrada a censo en vez de
       // fingir un envío, y lo dice.
+      // NOTE: with --json, stdout is the record alone, so the note (for a
+      // person) goes to stderr, uncoloured because the palette follows stdout
+      // (MNE-001-1157, #952).
       const soloCenso = dryRun || !live;
       if (soloCenso && !dryRun) {
-        say(c.dim(t('platform.sweep.sandbox')));
+        if (opts.json) {
+          process.stderr.write(`${t('platform.sweep.sandbox')}\n`);
+        } else {
+          say(c.dim(t('platform.sweep.sandbox')));
+        }
       }
       if (opts.idempotencyKey) {
         process.stderr.write(`  ${t('platform.sweep.key_ignored')}\n`);

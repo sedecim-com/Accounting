@@ -310,6 +310,21 @@ describe('the sweep prints by key through stdout', () => {
     expect(logSpy).not.toHaveBeenCalled();
   });
 
+  // MNE-001-1157 (#952): with --json, stdout carries the record only; the census note is for a person, so it
+  // goes to stderr, plain (the palette's colour follows stdout), next to the ignored-key note.
+  it('a census with --json and without --live leaves a stdout that JSON.parse reads whole, and the note on stderr', async () => {
+    const result = { ...resultadoVacio, vencidas: 3, reintentables: 1, muertas: 1 };
+    mockBarrido.mockResolvedValue(result);
+    const { out, err } = await run('-t', 'tenant-a', '--json');
+    expect(mockBarrido).toHaveBeenCalledWith(expect.objectContaining({ marchaSeca: true, traza: undefined }));
+    expect(JSON.parse(out)).toEqual(result);
+    expect(out).toBe(`${JSON.stringify(result, null, 2)}\n`);
+    expect(err).toBe(
+      "sandbox: nothing was sent. A webhook has no test endpoint — the URL is the customer's. Add --live to actually retry.\n"
+    );
+    expect(logSpy).not.toHaveBeenCalled();
+  });
+
   it('both usage errors are CliErrors by key with ExitCode.FAILURE, so the exit stays 1', async () => {
     await run('-t', 'tenant-a', '-n', 'muchas');
     mockTenant.mockReturnValue(undefined);
