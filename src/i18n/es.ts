@@ -397,7 +397,7 @@ export const ES: Record<keyof typeof EN, string> = {
   'error.VALIDATION_ERROR.bank_ofx.truncated':
     'El archivo OFX está cortado: termina con <{tag}> todavía abierto. Un pedazo de estado de cuenta entraría con el saldo completo del banco y sólo parte de sus movimientos, así que no se leyó nada: descárgalo otra vez.',
   'error.VALIDATION_ERROR.bank_ofx.credit_card':
-    'El archivo es un estado de tarjeta de crédito (<CCSTMTRS>). Por ahora de OFX sólo se leen estados de cuenta bancaria (<STMTRS>).',
+    'El archivo es un estado de tarjeta de crédito (<CCSTMTRS>) y esta cuenta es {type}: el estado de una tarjeta es una deuda y sólo entra a una cuenta de tipo credit-card, donde su saldo se lee como lo que se debe. No se importó nada.',
   'error.VALIDATION_ERROR.bank_ofx.no_statement':
     'El archivo es OFX pero no trae estado de cuenta bancaria (<STMTRS>){code, select, none {.} other {: el banco respondió con el estado {code}{message, select, none {} other { ({message})}}.}}',
   // ---- MNE-001-824 · I9 by folder, part 2b, part 1: the checks of a bank account and bank transaction reclassify; see en.ts ----

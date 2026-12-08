@@ -1,3 +1,4 @@
+import Decimal from 'decimal.js';
 import type { TranslationKey } from '../../../i18n/index.js';
 import { textIn, ValidationError } from '../../../utils/errors.js';
 import { crearAvisos, type ColectorAvisos } from './avisos.js';
@@ -20,6 +21,17 @@ import type { ExtractoLeido, LineaLeida } from './tipos.js';
 // (`ACCTID`), the currency (`CURDEF`), the period (`DTSTART`/`DTEND`) and the
 // ledger balance at the end (`LEDGERBAL`). It brings NO opening balance: the
 // reader does not invent one, and `normalizarExtracto` derives it saying so.
+//
+// A CREDIT CARD IS READ IN THE CARD'S FRAME (MNE-001-1154). `CCSTMTRS` is the
+// same statement with the card account (`CCACCTFROM`). OFX writes it from the
+// holder's view, a purchase negative and the debt negative (unverified against
+// the specification); the card is a liability, and its statement is stored as
+// the card prints it, debt positive, which is what the reconciliation reads
+// (`enMarcoDelMayor`). So every amount and the balance are negated: a charge
+// raises the debt. The line's type is the holder's direction, because the
+// importer's fallback reads the sign and the sign is now the card's. The
+// statement says `accountType: 'credit-card'`, and the importer refuses it
+// against any other account.
 //
 // FITID IS THE POINT. Every transaction carries the bank's unique id, the one
 // Quicken itself dedupes by. It goes out as the line's native reference, which
@@ -61,9 +73,8 @@ export function readOfx(input: string | Buffer, options: OfxOptions): ExtractoLe
   if (decoded.texto.trim() === '') throw refusal('empty');
 
   const ofx = parseTree(decoded.texto);
-  const statements = descendants(ofx, 'STMTRS');
+  const statements = descendants(ofx, 'STMTRS', 'CCSTMTRS');
   if (statements.length === 0) {
-    if (descendants(ofx, 'CCSTMTRS').length > 0) throw refusal('credit_card');
     const status = child(descendants(ofx, 'STMTTRNRS')[0], 'STATUS') ?? descendants(ofx, 'STATUS')[0];
     throw refusal('no_statement', {
       code: textOf(status, 'CODE') ?? 'none',
@@ -75,10 +86,12 @@ export function readOfx(input: string | Buffer, options: OfxOptions): ExtractoLe
   }
 
   const statement = statements[0];
+  const card = statement.name === 'CCSTMTRS';
   const result: ExtractoLeido = { formato: options.format, lineas: [], avisos: [] };
+  if (card) result.accountType = 'credit-card';
   const currency = textOf(statement, 'CURDEF');
   if (currency) result.moneda = currency.toUpperCase();
-  const account = textOf(child(statement, 'BANKACCTFROM'), 'ACCTID');
+  const account = textOf(child(statement, card ? 'CCACCTFROM' : 'BANKACCTFROM'), 'ACCTID');
   if (account) result.cuentaDeclarada = account;
 
   const list = child(statement, 'BANKTRANLIST');
@@ -90,7 +103,7 @@ export function readOfx(input: string | Buffer, options: OfxOptions): ExtractoLe
   const ledger = child(statement, 'LEDGERBAL');
   const balance = amountOf(textOf(ledger, 'BALAMT'));
   if (balance.ok) {
-    result.saldoFinal = balance.value;
+    result.saldoFinal = card ? negate(balance.value) : balance.value;
     const asOf = dateOf(textOf(ledger, 'DTASOF'));
     if (asOf && end && asOf !== end) warn(warnings, 'bank.ofx.balance_date', { asOf, end });
   } else {
@@ -100,7 +113,7 @@ export function readOfx(input: string | Buffer, options: OfxOptions): ExtractoLe
   for (const node of list?.children ?? []) {
     if (node.name !== 'STMTTRN') continue;
     const line = readTransaction(node, warnings);
-    if (line) result.lineas.push(line);
+    if (line) result.lineas.push(card ? inCardFrame(line) : line);
   }
 
   const seen = new Map<string, number>();
@@ -226,9 +239,25 @@ function child(node: OfxNode | undefined, name: string): OfxNode | undefined {
   return node?.children.find((c) => c.name === name);
 }
 
-function descendants(node: OfxNode | undefined, name: string): OfxNode[] {
+/** Every node of any of the names, in file order. */
+function descendants(node: OfxNode | undefined, ...names: string[]): OfxNode[] {
   if (!node) return [];
-  return node.children.flatMap((c) => (c.name === name ? [c] : descendants(c, name)));
+  return node.children.flatMap((c) => (names.includes(c.name) ? [c] : descendants(c, ...names)));
+}
+
+/** A card line as the card prints it: a charge (negative for the holder) raises the debt. */
+function inCardFrame(line: LineaLeida): LineaLeida {
+  const holder = new Decimal(line.importe);
+  return {
+    ...line,
+    importe: negate(line.importe),
+    ...(holder.isZero() ? {} : { tipo: holder.isNegative() ? 'debit' : 'credit' }),
+  };
+}
+
+/** The same figure with the other sign, written with the decimals it came with. */
+function negate(amount: string): string {
+  return amount.startsWith('-') ? amount.slice(1) : new Decimal(amount).isZero() ? amount : `-${amount}`;
 }
 
 function textOf(node: OfxNode | undefined, name: string): string | undefined {
@@ -273,7 +302,7 @@ function newlines(text: string): number {
   return count;
 }
 
-type OfxRefusal = 'empty' | 'not_ofx' | 'malformed' | 'truncated' | 'credit_card' | 'no_statement';
+type OfxRefusal = 'empty' | 'not_ofx' | 'malformed' | 'truncated' | 'no_statement';
 
 function refusal(reason: OfxRefusal, params: Record<string, string | number> = {}): ValidationError {
   return new ValidationError({ key: `error.VALIDATION_ERROR.bank_ofx.${reason}`, params });

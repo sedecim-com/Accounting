@@ -414,6 +414,12 @@ export function normalizarExtracto(
   saldoFinalPrevio: string | null,
   opts: { perfil?: string; saldoFinalEsperado?: string }
 ): EstadoNormalizado {
+  // MNE-001-1154 · A CARD STATEMENT ENTERS ONLY A CARD. The reader stores it in
+  // the card's frame, debt positive, which only a liability reads right
+  // (`enMarcoDelMayor`): in a checking account the debt would be money held.
+  if (leido.accountType === 'credit-card' && cuenta.account_type !== 'credit-card') {
+    throw new ValidationError({ key: 'error.VALIDATION_ERROR.bank_ofx.credit_card', params: { type: cuenta.account_type } });
+  }
   const avisos: string[] = [...(leido.avisos ?? [])];
   const formato = leido.formato;
   if (!(FORMATOS_VALIDOS as readonly string[]).includes(formato)) {
