@@ -6656,7 +6656,7 @@
       "es": "fx_payment_through_other_currency_account",
       "en": null,
       "keptBecause": "identical-in-both",
-      "why": "Born in English (MNE-001-955): how a foreign-currency payment through a bank account kept in another currency is booked."
+      "why": "Born in English (MNE-001-955): how a foreign-currency payment or collection (MNE-001-1150) through a bank account kept in another currency is booked."
     },
     {
       "class": "policy-value",
@@ -6664,7 +6664,7 @@
       "es": "refuse",
       "en": null,
       "keptBecause": "identical-in-both",
-      "why": "Born in English: the payment is refused, as before the key."
+      "why": "Born in English: the payment or collection is refused, as before the key."
     },
     {
       "class": "policy-value",
@@ -6672,7 +6672,7 @@
       "es": "bank_amount",
       "en": null,
       "keptBecause": "identical-in-both",
-      "why": "Born in English: the bank line is what the bank took, stated with --bank-amount; the gap is realized FX."
+      "why": "Born in English: the bank line is what the bank took or credited, stated with --bank-amount; the gap is realized FX."
     },
     {
       "class": "policy-key",

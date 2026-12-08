@@ -2496,21 +2496,21 @@ export const ES: Record<keyof typeof EN, string> = {
     'Un renglón en la cuenta del renglón más grande del documento',
 
   'policy.fx_payment_through_other_currency_account.question':
-    'Un pago en moneda extranjera sale de una cuenta bancaria que se lleva en otra moneda, y el banco lo convirtió a su propio tipo de cambio: ¿se registra, y por qué cifra?',
+    'Un pago o un cobro en moneda extranjera pasa por una cuenta bancaria que se lleva en otra moneda, y el banco lo convirtió a su propio tipo de cambio: ¿se registra, y por qué cifra?',
   'policy.fx_payment_through_other_currency_account.impact':
-    'Gobierna `payment create` de un gasto en moneda extranjera pagado desde una cuenta bancaria que se lleva en otra moneda; ar-ap-posting.ts la lee sólo cuando la cuenta bancaria se lleva en una moneda distinta de la del pago. Con "refuse" el pago no se registra y el mensaje dice por qué. Con "bank_amount" la persona indica con --bank-amount lo que tomó el banco, en la moneda en que se llevan los libros: el renglón del banco es ese importe, sin importe en la moneda extranjera, así que la revaluación del cierre no revalúa esa cuenta; cada gasto se salda a su propio tipo de cambio, y la diferencia es utilidad o pérdida cambiaria realizada. Una cuenta que se lleva en una tercera moneda se rechaza con las dos respuestas. Un cobro de un cliente depositado en una cuenta así se sigue rechazando, y también ligar después una cuenta así con `payment trace record --bank`.',
+    'Gobierna `payment create` de un gasto y `receipt record` de una factura de cliente en moneda extranjera, cuando el dinero pasa por una cuenta bancaria que se lleva en otra moneda; ar-ap-posting.ts la lee sólo cuando la cuenta bancaria se lleva en una moneda distinta de la del pago. Con "refuse" no se registra nada y el mensaje dice por qué. Con "bank_amount" la persona indica con --bank-amount lo que tomó o abonó el banco, en la moneda en que se llevan los libros: el renglón del banco es ese importe, sin importe en la moneda extranjera, así que la revaluación del cierre no revalúa esa cuenta; cada gasto o factura se salda a su propio tipo de cambio, y la diferencia es utilidad o pérdida cambiaria realizada. Una cuenta que se lleva en una tercera moneda se rechaza con las dos respuestas. Ligar después una cuenta así con `payment trace record --bank` se sigue rechazando.',
   'policy.fx_payment_through_other_currency_account.rationale':
-    'La NIF B-15, como la trae el manual contable de este sistema, hace de la diferencia entre el tipo histórico de un documento y el tipo al que se paga una diferencia cambiaria realizada. Cuando el dinero pasa por una cuenta en otra moneda, ese tipo es el del banco, y sólo lo conoce quien tiene el estado de cuenta. Rechazar no registra nada a una cifra que el despacho no dio: la opción conservadora del ADR-0006, y lo que el sistema hacía antes de esta clave.',
+    'La NIF B-15, como la trae el manual contable de este sistema, hace de la diferencia entre el tipo histórico de un documento y el tipo al que se paga o se cobra una diferencia cambiaria realizada. Cuando el dinero pasa por una cuenta en otra moneda, ese tipo es el del banco, y sólo lo conoce quien tiene el estado de cuenta. Rechazar no registra nada a una cifra que el despacho no dio: la opción conservadora del ADR-0006, y lo que el sistema hacía antes de esta clave.',
   'policy.fx_payment_through_other_currency_account.why':
-    'Los despachos difieren: unos pagan los gastos en moneda extranjera sólo desde una cuenta en esa moneda, otros los pagan desde su cuenta en pesos y registran lo que cobró el banco. Mientras no elijas, rechazo un pago así, como antes de esta clave.',
+    'Los despachos difieren: unos pagan los gastos y cobran las facturas en moneda extranjera sólo por una cuenta en esa moneda, otros usan su cuenta en pesos y registran lo que cobró o abonó el banco. Mientras no elijas, rechazo un pago o un cobro así, como antes de esta clave.',
   'policy.fx_payment_through_other_currency_account.what':
-    'Con "refuse" rechazo el pago y nombro la cuenta. Con "bank_amount" registro el importe que tomó el banco, y la diferencia realizada contra el tipo de cambio de cada gasto.',
+    'Con "refuse" rechazo el pago o el cobro y nombro la cuenta. Con "bank_amount" registro el importe que tomó o abonó el banco, y la diferencia realizada contra el tipo de cambio de cada documento.',
   'policy.fx_payment_through_other_currency_account.if_skipped':
-    'Rechazo un pago en moneda extranjera que pasa por una cuenta bancaria que se lleva en otra moneda.',
+    'Rechazo un pago o un cobro en moneda extranjera que pasa por una cuenta bancaria que se lleva en otra moneda.',
   'policy.fx_payment_through_other_currency_account.option.refuse':
-    'Rechazar el pago: pasa por una cuenta en su propia moneda',
+    'Rechazarlo: el dinero pasa por una cuenta en su propia moneda',
   'policy.fx_payment_through_other_currency_account.option.bank_amount':
-    'Registrar lo que tomó el banco, indicado con --bank-amount; la diferencia es diferencia cambiaria realizada',
+    'Registrar lo que tomó o abonó el banco, indicado con --bank-amount; la diferencia es diferencia cambiaria realizada',
 
   'policy.received_cfdi_exchange_rate.question':
     'Llega el CFDI de un proveedor en una moneda distinta de aquella en que se llevan los libros: ¿a qué tipo de cambio se registra?',
@@ -8631,6 +8631,8 @@ export const ES: Record<keyof typeof EN, string> = {
   'help.receipt.record.option.method': 'forma de pago, una de: cash, check, ach, wire, spei, credit_card, other',
   'help.receipt.record.option.bank':
     'nombre o id de la cuenta bancaria; sin ella se usa la cuenta del rol `banco` de la entidad',
+  'help.receipt.record.option.bank_amount':
+    'lo que abonó el banco, en la moneda de la cuenta bancaria, cuando no es la del cobro: la diferencia contra el tipo de la factura es fluctuación cambiaria realizada (fx_payment_through_other_currency_account = bank_amount)',
   'help.receipt.record.option.reference': 'referencia bancaria o número de transferencia',
   'help.receipt.record.option.json': 'salida en JSON',
   'help.receipt.show.description':

@@ -2796,21 +2796,21 @@ export const EN = {
     'A line on the account of the document\'s largest line',
 
   'policy.fx_payment_through_other_currency_account.question':
-    'A foreign-currency payment goes out of a bank account kept in another currency, and the bank converted it at its own rate: is it recorded, and at what figure?',
+    'A foreign-currency payment or collection goes through a bank account kept in another currency, and the bank converted it at its own rate: is it recorded, and at what figure?',
   'policy.fx_payment_through_other_currency_account.impact':
-    'Governs `payment create` for a vendor bill in a foreign currency paid from a bank account kept in another currency; ar-ap-posting.ts reads it only when the bank account is kept in a currency other than the payment\'s. With "refuse" the payment is not recorded and the message says why. With "bank_amount" the person states with --bank-amount what the bank took, in the currency the books are kept in: the bank line is that amount, with no amount in the foreign currency, so the closing revaluation does not revalue that account; each bill is settled at its own rate, and the gap is realized exchange gain or loss. An account kept in a third currency is refused under both. A customer receipt deposited into such an account is still refused, and so is linking such an account afterwards with `payment trace record --bank`.',
+    'Governs `payment create` for a vendor bill and `receipt record` for a customer invoice in a foreign currency, when the money goes through a bank account kept in another currency; ar-ap-posting.ts reads it only when the bank account is kept in a currency other than the payment\'s. With "refuse" nothing is recorded and the message says why. With "bank_amount" the person states with --bank-amount what the bank took or credited, in the currency the books are kept in: the bank line is that amount, with no amount in the foreign currency, so the closing revaluation does not revalue that account; each bill or invoice is settled at its own rate, and the gap is realized exchange gain or loss. An account kept in a third currency is refused under both. Linking such an account afterwards with `payment trace record --bank` is still refused.',
   'policy.fx_payment_through_other_currency_account.rationale':
-    'NIF B-15, as the accounting manual of this system carries it, makes the difference between a document\'s historical rate and the rate at which it is paid a realized exchange difference. When the money goes through an account in another currency that rate is the bank\'s, and only the person holding the bank statement knows it. Refusing records nothing at a figure the firm did not state: the conservative option of ADR-0006, and what the system did before this key.',
+    'NIF B-15, as the accounting manual of this system carries it, makes the difference between a document\'s historical rate and the rate at which it is paid or collected a realized exchange difference. When the money goes through an account in another currency that rate is the bank\'s, and only the person holding the bank statement knows it. Refusing records nothing at a figure the firm did not state: the conservative option of ADR-0006, and what the system did before this key.',
   'policy.fx_payment_through_other_currency_account.why':
-    'Firms differ: some pay foreign bills only from an account in that currency, others pay them from their peso account and book what the bank charged. Until you choose, I refuse such a payment, as before this key.',
+    'Firms differ: some pay foreign bills and collect foreign invoices only through an account in that currency, others use their peso account and book what the bank charged or credited. Until you choose, I refuse such a payment or collection, as before this key.',
   'policy.fx_payment_through_other_currency_account.what':
-    'With "refuse" I refuse the payment and name the account. With "bank_amount" I book the amount the bank took, and the realized difference against each bill\'s rate.',
+    'With "refuse" I refuse the payment or collection and name the account. With "bank_amount" I book the amount the bank took or credited, and the realized difference against each document\'s rate.',
   'policy.fx_payment_through_other_currency_account.if_skipped':
-    'I refuse a foreign-currency payment through a bank account kept in another currency.',
+    'I refuse a foreign-currency payment or collection through a bank account kept in another currency.',
   'policy.fx_payment_through_other_currency_account.option.refuse':
-    'Refuse the payment: it goes through an account in its own currency',
+    'Refuse it: the money goes through an account in its own currency',
   'policy.fx_payment_through_other_currency_account.option.bank_amount':
-    'Record what the bank took, stated with --bank-amount; the gap is realized exchange difference',
+    'Record what the bank took or credited, stated with --bank-amount; the gap is realized exchange difference',
 
   'policy.received_cfdi_exchange_rate.question':
     'A vendor\'s CFDI arrives in a currency other than the one the books are kept in: at which exchange rate is it recorded?',
@@ -9603,6 +9603,8 @@ export const EN = {
   'help.receipt.record.option.date': 'value date (YYYY-MM-DD); defaults to today',
   'help.receipt.record.option.method': 'cash, check, ach, wire, spei, credit_card or other',
   'help.receipt.record.option.bank': "bank account name or id; without it the entity's `banco` role is used",
+  'help.receipt.record.option.bank_amount':
+    "what the bank credited, in the currency of the bank account, when that is not the receipt's: the gap against the invoice's rate is realized FX (fx_payment_through_other_currency_account = bank_amount)",
   'help.receipt.record.option.reference': 'bank reference or transfer number',
   'help.receipt.record.option.json': 'JSON output',
   'help.receipt.show.description':

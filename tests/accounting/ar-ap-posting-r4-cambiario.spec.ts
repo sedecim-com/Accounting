@@ -17,6 +17,7 @@ vi.mock('../../src/services/reporting/report-service.js', async (importOriginal)
 import Decimal from 'decimal.js';
 import type pg from 'pg';
 import {
+  assertBankCurrency,
   postBillEntry,
   postCustomerPaymentEntry,
   postInvoiceEntry,
@@ -420,6 +421,15 @@ describe('postVendorPaymentEntry · the bank account currency (review of #500)',
   });
 });
 
+// MNE-001-1150 · Neither posting calls it any more; `payment trace record --bank` still does.
+describe('assertBankCurrency · linking a bank account afterwards', () => {
+  it('refuses an account kept in another currency, naming both, and lets the same currency or no currency through', () => {
+    expect(() => assertBankCurrency({ currency: 'MXN' }, 'USD', 'PMT-9')).toThrow(/PMT-9 is in USD but its bank account is kept in MXN/);
+    expect(() => assertBankCurrency({ currency: 'USD' }, 'USD', 'PMT-9')).not.toThrow();
+    expect(() => assertBankCurrency({ currency: null }, 'USD', 'PMT-9')).not.toThrow();
+  });
+});
+
 describe('postCustomerPaymentEntry · MNE-001-082: the realised difference of a collection', () => {
   // The receivable was born at 17.50 (the rate MNE-001-081 wrote back to the
   // invoice); the cash arrives at the rate of the collection day.
@@ -583,10 +593,66 @@ describe('postCustomerPaymentEntry · MNE-001-082: the realised difference of a 
     expect(receivableNet().toFixed(4)).toBe('7000.0000');
   });
 
-  it('refuses dollars deposited into a bank account kept in pesos, naming both currencies', async () => {
+  it('refuses dollars deposited into a bank account kept in pesos, naming both currencies, the key and the flag', async () => {
     await expect(
       postCustomerPaymentEntry(fakeClient({ bankCurrency: 'MXN' }), pago(), USER, receipt('18.0000000000'))
-    ).rejects.toThrow(/USD but its bank account is kept in MXN/);
+    ).rejects.toThrow(/USD but its bank account is kept in MXN.*fx_payment_through_other_currency_account.*--bank-amount/);
+    expect(mockCreate).not.toHaveBeenCalled();
+  });
+
+  // MNE-001-1150 · the receipt twin of MNE-001-955: fx_payment_through_other_currency_account = bank_amount.
+  const bornAt18 = () => receipt('18.3000000000').aplicaciones.map((a) => ({ ...a, tasaHistorica: '18.0000000000' }));
+  const at18 = (): ContextoCambiario => ({ ...receipt('18.3000000000'), aplicaciones: bornAt18() });
+
+  it.each([
+    ['credited 18,400.00 against 18,000.00: 400.00 of realised gain', '18400.00', 'acct:utilidad_cambiaria', 'credit_amount', /realized FX gain 400\.0000 MXN/],
+    ['credited 17,900.00 against 18,000.00: 100.00 of realised loss', '17900.00', 'acct:perdida_cambiaria', 'debit_amount', /realized FX loss 100\.0000 MXN/],
+  ] as const)('under bank_amount the bank line is what the bank %s', async (_name, amount, account, side, memo) => {
+    await postCustomerPaymentEntry(
+      fakeClient({ bankCurrency: 'MXN', bankPolicy: 'bank_amount' }), pago({ bank_amount: amount }), USER, at18()
+    );
+    const bank = de('acct:banco-gl');
+    expect(bank?.debit_amount).toBe(`${amount}00`);
+    expect(bank?.currency_code ?? null).toBeNull();
+    expect(bank?.foreign_debit ?? null).toBeNull();
+    expect(bank?.description).toBe(`Payment received PMT-USD-1: ${amount} MXN the bank credited for 1000.00 USD`);
+    // Each receivable still leaves at the rate its invoice was born with.
+    expect(de('acct:cxc')).toMatchObject({ credit_amount: '18000.0000', foreign_credit: '1000.0000', exchange_rate: '18.0000000000' });
+    const difference = de(account);
+    expect(difference?.[side]).toBe(new Decimal(amount).minus(18000).abs().toFixed(4));
+    expect(difference?.description).toBe(`Realized FX ${side === 'credit_amount' ? 'gain' : 'loss'} PMT-USD-1 (bank ${amount} MXN)`);
+    expect(mockCreate.mock.calls[0][3]).toMatch(memo);
+    cuadre();
+  });
+
+  it('under bank_amount a receipt with no bank amount is refused, naming --bank-amount', async () => {
+    await expect(postCustomerPaymentEntry(
+      fakeClient({ bankCurrency: 'MXN', bankPolicy: 'bank_amount' }), pago(), USER, at18()
+    )).rejects.toThrow(/--bank-amount/);
+    expect(mockCreate).not.toHaveBeenCalled();
+  });
+
+  it('an account kept in a third currency is refused under bank_amount, and a value the reader does not know fails closed', async () => {
+    await expect(postCustomerPaymentEntry(
+      fakeClient({ bankCurrency: 'EUR', bankPolicy: 'bank_amount' }), pago({ bank_amount: '18400.00' }), USER, at18()
+    )).rejects.toThrow(/kept in EUR/);
+    await expect(postCustomerPaymentEntry(
+      fakeClient({ bankCurrency: 'MXN', bankPolicy: 'somewhere' }), pago({ bank_amount: '18400.00' }), USER, at18()
+    )).rejects.toThrow(/fx_payment_through_other_currency_account.*somewhere/);
+    expect(mockCreate).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['in the functional currency', undefined, false, /currency the books are kept in/],
+    ['into a USD account', 'USD', true, /payment's own currency/],
+    ['into no account', undefined, true, /names no bank account/],
+  ] as const)('a bank amount given for a receipt %s is refused, not ignored', async (_name, bankCurrency, foreign, message) => {
+    await expect(postCustomerPaymentEntry(
+      fakeClient({ bankCurrency, bankPolicy: 'bank_amount' }),
+      pago({ bank_amount: '18400.00', ...(bankCurrency === undefined && foreign ? { bank_account_id: null } : {}) }),
+      USER,
+      foreign ? at18() : undefined
+    )).rejects.toThrow(message);
     expect(mockCreate).not.toHaveBeenCalled();
   });
 
