@@ -55,9 +55,9 @@ beforeAll(async () => {
   employeeId = uuidv4();
   await query(
     `INSERT INTO employees (id, tenant_id, entity_id, employee_number, first_name, last_name, email,
-       hire_date, status, country_code, ssn_encrypted, pay_schedule_id, salary_type, currency_code, w4_data)
+       hire_date, status, country_code, ssn_encrypted, pay_schedule_id, salary_type, currency_code, w4_data, work_state)
      VALUES ($1, $2, $3, 'US-282', 'Worker', 'Sample', $4, '2024-01-01', 'active', 'US', $5, $6,
-       'salary', 'USD', '{"filing_status":"single"}'::jsonb)`,
+       'salary', 'USD', '{"filing_status":"single"}'::jsonb, 'TX')`,
     [employeeId, f.tenantId, f.entityId, user.rows[0].email, encrypt(SSN), scheduleId]
   );
   const runId = uuidv4();

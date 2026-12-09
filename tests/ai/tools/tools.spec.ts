@@ -433,6 +433,22 @@ describe('get_aged_receivables', () => {
   });
 });
 
+describe('get_aged_payables', () => {
+  beforeEach(() => mockQuery.mockReset());
+
+  // MNE-001-649 (#596): the payables twin of the receivables case above.
+  it('as_of_date reads the balances of that day; omitted, the current ones', async () => {
+    mockQuery.mockResolvedValue({ rows: [] });
+    const dated = parseResultado((await getTool('get_aged_payables').run({ as_of_date: '2026-06-21' })) as string) as { balance_basis: string };
+    expect(dated.balance_basis).toBe('as_of_date');
+    expect(String(mockQuery.mock.calls.at(-1)![0])).toContain('b.bill_date <= $2::date');
+
+    const current = parseResultado((await getTool('get_aged_payables').run({})) as string) as { balance_basis: string };
+    expect(current.balance_basis).toBe('current');
+    expect(String(mockQuery.mock.calls.at(-1)![0])).toContain('AND b.amount_due > 0');
+  });
+});
+
 describe('get_general_ledger', () => {
   beforeEach(() => mockQuery.mockReset());
 

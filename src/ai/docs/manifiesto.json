@@ -156,9 +156,9 @@
     "src/services/integrations/index.ts": "dbc0e6ce18781390ac18dfab30d2f70576156225",
     "src/database/rls-policies.sql": "1d59aacb2312e9a92bd97b2fc29800288a47ca7b",
     "src/services/fiscal-credentials/service.ts": "fcdc2c3a961ef32b006b6a3de89bf9409ff029a9",
-    "src/services/reporting/report-service.ts": "53c117ddde04adce02670d5698b4d53349a6296a",
+    "src/services/reporting/report-service.ts": "32f3f4b61fadb9d3e57eb164996447d76a5c0976",
     "src/services/ar/invoice-service.ts": "948a5f5379861c01f94325f9dfc8b81fbc80edaa",
-    "src/services/ar/customer-service.ts": "cf5c083a05c91b3fd35131f4304f69a592e0ecde",
+    "src/services/ar/customer-service.ts": "8e15be65485509ca9e4871058a4eb9b37ac34ce5",
     "src/services/ar/credit-note-service.ts": "d41bb20d9bcf37eec9dac0345dc90e6016444512",
     "src/services/ar/ar-controls.ts": "e01f97f4e4013e0476904d73d16b0d16d6019623",
     "src/services/accounting/ar-ap-posting.ts": "f362623c624ffebdf671b61aa72c69b81ee540f4",
@@ -175,7 +175,7 @@
     "src/services/reporting/cash-flow-service.ts": "4991246639d3ce1b7a7963e315b4fe0293c5aad5",
     "src/services/reporting/cash-flow-reconcile.ts": "0b29d631366de3f3496110477447da301280b067",
     "src/index.ts": "b7f65cb6d1623903134aabd493416384fdc7f3bb",
-    "src/ai/tools/report-tools.ts": "f878deb3aafc9521f2d55e5fb19a668622cf4c30",
+    "src/ai/tools/report-tools.ts": "cf23fb109b5c06d55494bd43e3f3b639cf39da0d",
     "src/ai/tools/question-tools.ts": "b8992141a7297cdd8ca366ed72472fde2b584da0",
     "src/ai/memory-service.ts": "51ffab1e042294ece8d9976beadedbe694d60dfc",
     "src/services/accruals/ptu.ts": "e2c4b2f61d2fa057d696bce4b73b4ec2ac7a568d",
@@ -190,8 +190,8 @@
     "src/services/assets/depreciation-math.ts": "edebf07cd43cd047190f46a6a03b31706d304dbc",
     "src/services/policy/pending-catalog.ts": "373dc347b3e7923529ea2ff717fdace5972a55c5",
     "src/services/payroll/usa/garnishments/garnishment-engine.ts": "5b9caac7cee198f743658331c289c6ca116e003d",
-    "src/services/payroll/common/pay-run-service.ts": "6bd407580010ef448d277ee701fec9fdcdc35f64",
-    "src/services/payroll/common/paycheck-service.ts": "5496410cf64c2324b5c3c531d7e5b15f1bccd733",
+    "src/services/payroll/common/pay-run-service.ts": "e4d81ae34f234a3ffc8b43187ea3008b07febab5",
+    "src/services/payroll/common/paycheck-service.ts": "3e8b9afdcae2c635e3999d00e85662f2682c8335",
     "src/services/payroll/mx/cfdi-nomina-generator.ts": "e7aad1d9a98729bc05025563b9b9fb00a40e7862"
   }
 }

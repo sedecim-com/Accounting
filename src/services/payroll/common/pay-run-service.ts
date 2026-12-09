@@ -2,7 +2,7 @@ import { v4 as uuidv4 } from 'uuid';
 import Decimal from 'decimal.js';
 import type { PoolClient } from 'pg';
 import { query, withTransaction } from '../../../database/connection.js';
-import { calculatePaycheck, checkContributionBases, checkOvertimeLines, checkUsTaxTables, type EarningLine, type DeductionLine, type RunReadings } from './paycheck-service.js';
+import { calculatePaycheck, checkContributionBases, checkOvertimeLines, checkUsTaxTables, checkUsWorkStates, type EarningLine, type DeductionLine, type RunReadings } from './paycheck-service.js';
 import {
   acumularPasivoPatronal,
   hallazgosQueBloquean,
@@ -230,6 +230,10 @@ async function calculateRunOn(
   // And a Mexican worker with the employer registration and no SBC (MNE-001-1052): the IMSS
   // calculators would charge 0.00 in silence. One query for the run, before anything is replaced.
   await checkContributionBases(client, input.tenant_id, payRunId, input.employee_inputs.map((e) => e.employee_id));
+
+  // And a US worker with no work state (MNE-001-1117): the paycheck would carry no state
+  // income tax, SDI or SUTA, with no word. Here, where the CLI and REST meet.
+  await checkUsWorkStates(client, input.tenant_id, payRunId, input.employee_inputs.map((e) => e.employee_id));
 
   // THE PAYCHECKS THE RUN HAD GO, with their earnings, deductions and taxes
   // (ON DELETE CASCADE): those of an earlier calculation, or those a failure
