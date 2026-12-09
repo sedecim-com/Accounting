@@ -36,7 +36,7 @@ import { encrypt } from '../../src/utils/encryption.js';
 // each side.
 // ============================================================
 
-apartarCatalogos('legal_parameters');
+apartarCatalogos('legal_parameters', 'tax_parameters');
 
 let f: Fixture;
 let scheduleId: string;
@@ -48,7 +48,7 @@ async function usEmployee(number: string, filingStatus: string, formYear = 2019)
        hire_date, status, country_code, ssn_encrypted, pay_schedule_id, salary_type,
        currency_code, w4_data, work_state)
      VALUES ($1, $2, $3, $4, 'Worker', $4, '2024-01-01', 'active', 'US', $5, $6,
-       'salary', 'USD', jsonb_build_object('filing_status', $7::text, 'form_year', $8::int), NULL)`,
+       'salary', 'USD', jsonb_build_object('filing_status', $7::text, 'form_year', $8::int), 'TX')`,
     [id, f.tenantId, f.entityId, number, encrypt('000-00-0514'), scheduleId, filingStatus, formYear]
   );
   return id;
@@ -97,6 +97,14 @@ async function paycheckOf(employeeId: string) {
 
 beforeAll(async () => {
   f = await crearInquilino('MNE-001-514 · us federal tables', { pais: 'US' });
+  // The worker works in Texas (MNE-001-1117: a US run refuses a worker with no work state). Migration 009
+  // seeds TX only for 2026, so its SUTA row is copied to 2025 here, synthetic (2.7 % on 9,000), and the
+  // catalogue is restored after the file.
+  await query(
+    `INSERT INTO tax_parameters (jurisdiction, tax_year, params, effective_from, effective_to)
+     SELECT 'US-TX', 2025, params, DATE '2025-01-01', DATE '2025-12-31'
+       FROM tax_parameters WHERE jurisdiction = 'US-TX' AND tax_year = 2026`
+  );
   scheduleId = uuidv4();
   await query(
     `INSERT INTO pay_schedules (id, tenant_id, entity_id, name, frequency, country_code,

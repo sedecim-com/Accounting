@@ -196,7 +196,7 @@ export const ES: Record<keyof typeof EN, string> = {
   // ---- MNE-001-863 · ledger subcent: the census of balances with a fraction of a cent and its adjusting draft; see en.ts ----
   'help.ledger.subcent.description': 'Saldos registrados con fracción de centavo: el censo y el borrador de ajuste',
   'help.ledger.subcent.list.description':
-    'Cada cuenta cuyo saldo guarda una fracción de centavo, con la fracción y los meses cuya balanza redondeada no cuadra; sólo lee',
+    'Cada cuenta cuyo saldo guarda una fracción de centavo, con la fracción y los meses cuya balanza redondeada no cuadra, y cada cuenta mayor cuyos meses sólo fallan con sus subcuentas sumadas; sólo lee',
   'help.ledger.subcent.correct.description':
     'Deja UN borrador de ajuste, un renglón por cuenta, en el primer periodo que aún admite pólizas; lo aplica una persona con entry post',
   'help.ledger.subcent.list.footer':
@@ -221,6 +221,10 @@ export const ES: Record<keyof typeof EN, string> = {
     'Ningún periodo regular de {month} en adelante admite pólizas, así que el ajuste no tiene dónde quedar. No se escribió nada y no se reabrió ningún periodo: abre el periodo siguiente (period open) y pide el ajuste otra vez.',
   'ledger.ledger.subcent.entity_unknown': 'Esta entidad no es de este despacho: no se escribió nada.',
   // ---- end of MNE-001-863 ----
+  // ---- MNE-001-1026 · ledger subcent list names a parent account whose rolled-up month does not square; see en.ts (issue #1066) ----
+  'ledger.ledger.subcent.parents':
+    '{count, plural, one {# cuenta mayor no cuadra} other {# cuentas mayores no cuadran}} redondeada{count, plural, one {} other {s}} en los meses nombrados, declarada{count, plural, one {} other {s}} con sus subcuentas sumadas, aunque cada subcuenta cuadra: el archivo redondea aparte los cargos y los abonos. ledger subcent correct sólo asienta en subcuentas y no cuadra esos meses; aplicado, su propio mes puede sumarse a ellos cuando las fracciones bajo una mayor van de los dos lados.',
+  // ---- end of MNE-001-1026 ----
   // ---- MNE-001-330 · the first month of the fiscal year; see en.ts ----
   'error.FISCAL_YEAR_START_FIXED_BY_LAW':
     'El ejercicio de una entidad de {jurisdiction} empieza en el mes {fixed}, fijado por ley ({law}); no puede empezar en el mes {month}.',
@@ -847,6 +851,15 @@ export const ES: Record<keyof typeof EN, string> = {
     'o ninguno registrado) se calculan sobre el salario diario integrado, y sin él saldrían en 0.00, debajo del ' +
     'límite inferior del salario mínimo del área (LSS art. 28). Falta: {missing}. No se escribió ningún recibo.',
   // ---- end of MNE-001-1052 ----
+  // ---- MNE-001-1117 · the run refuses a US worker with no work state; see en.ts ----
+  'payroll.us.employee_work_state':
+    'el estado donde trabaja el empleado {employee}, que se fija con `mnemosine employee edit {employee} --work-state <clave>` ' +
+    '(la clave de dos letras: TX, CA, NY…)',
+  'error.VALIDATION_ERROR.payroll.us_work_state_missing':
+    'La corrida {run} no se calculó: un recibo de Estados Unidos retiene el impuesto estatal sobre la renta y el seguro ' +
+    'estatal de incapacidad, y causa el impuesto estatal de desempleo (SUTA), del estado donde trabaja el empleado, y sin él ' +
+    'no saldría nada de eso, sin aviso. Falta: {missing}. No se escribió ningún recibo.',
+  // ---- end of MNE-001-1117 ----
   // ---- MNE-001-927 · the work-risk premium of the employer registration; see en.ts ----
   'error.VALIDATION_ERROR.payroll.risk_premium_missing':
     'La corrida {run} no se calculó: no está registrada la prima de riesgo de trabajo del registro patronal {registration} ' +
@@ -6719,7 +6732,6 @@ export const ES: Record<keyof typeof EN, string> = {
   'report.balance_sheet.unbalanced': 'El balance general no cuadra: activo {assets} contra pasivo más capital {total}, una diferencia de {difference}. El propio mayor es inconsistente a esta fecha; corre `mnemosine entry check` y concilia los auxiliares antes de confiar en cualquier estado.',
   'report.income_statement.period_required': 'Un estado de resultados cubre un periodo. Pasa --period <expr>, o --since y --until juntos.',
   'report.general_ledger.page_totals': 'Cargos de la página {debits}   abonos de la página {credits}   ({shown} de {total, plural, one {# movimiento} other {# movimientos}})',
-  'report.aging.as_of_due_dates_only': '--as-of {date} sólo envejece los vencimientos. Los importes son los saldos abiertos de hoy, no los saldos como estaban en esa fecha.',
   'report.view.scope': 'totales de cada vista contra el mayor vivo',
   'report.view.stale': 'Al menos una vista ya no coincide con el mayor. El disparador de refresco sólo se activa cuando un asiento queda contabilizado, así que las migraciones y las cargas masivas dejan atrás a las vistas. Reconstrúyelas con `mnemosine report view sync`.',
   'report.view.fresh': 'Todas las vistas de informes coinciden con el mayor.',
@@ -8195,7 +8207,7 @@ export const ES: Record<keyof typeof EN, string> = {
   // ---- MNE-001-928 · employee edit sets the payroll CFDI's receiver data; see en.ts ----
   'help.employee.edit.option.file': 'objeto JSON con "rfc", "curp" y/o "nss": los identificadores nunca van en la línea de comandos',
   'help.employee.edit.option.risk_class': 'clase de riesgo de trabajo, de 1 a 5 (99 si no aplica)',
-  'help.employee.edit.option.work_state': 'clave del SAT del estado donde trabaja el empleado: JAL, CMX, NLE…',
+  'help.employee.edit.option.work_state': 'estado donde trabaja el empleado: la clave del SAT si es de México (JAL, CMX, NLE…), la de dos letras si es de Estados Unidos (TX, CA, NY…)',
   'payroll.employee.edit.nothing_to_set':
     'Nada que fijar: pasa --postal-code, --risk-class, --work-state, --sbc o --file (RFC, CURP, NSS), o --w4 (el Form W-4).',
   // ---- end of MNE-001-928 ----
