@@ -144,7 +144,7 @@
     "src/services/ap/bill-service.ts": "59022a63ba3df8ff5abb214e90a196be8ae7c0c7",
     "src/services/ap/vendor-service.ts": "f3ecb05297797abe788748fd663b35fb592e64ec",
     "src/services/payments/payment-service.ts": "f4aeb6727808e01e3ddf4ce4f5f68038c4fcbad4",
-    "src/services/banking/bank-statement-service.ts": "1f72f5688b1cfc16a6abdc5fcb0e432a683b1be4",
+    "src/services/banking/bank-statement-service.ts": "d0fe746b737c0de0351ad42cb5852bf57e3b9e00",
     "src/services/banking/statement-checks.ts": "54a4b54f11f557740ccda5c25f5cef304ba8415e",
     "src/services/banking/match-service.ts": "fd2300d4142cf55d6c33d6c7d15444291d5e1888",
     "src/services/banking/book-items.ts": "6dc230ec7e816af92bf3f1b3869d256da096abd2",

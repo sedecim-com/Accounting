@@ -476,7 +476,7 @@ export const EN = {
   'error.VALIDATION_ERROR.bank_ofx.truncated':
     'The OFX file is cut off: it ends with <{tag}> still open. Part of a statement would enter with the whole balance of the bank and only some of its movements, so nothing was read: download it again.',
   'error.VALIDATION_ERROR.bank_ofx.credit_card':
-    'The file is a credit card statement (<CCSTMTRS>). Only bank account statements (<STMTRS>) are read from OFX for now.',
+    'The file is a credit card statement (<CCSTMTRS>) and this account is {type}: a card statement is a debt and enters only an account of type credit-card, where its balance reads as what is owed. Nothing was imported.',
   'error.VALIDATION_ERROR.bank_ofx.no_statement':
     'The file is OFX but carries no bank account statement (<STMTRS>){code, select, none {.} other {: the bank answered status {code}{message, select, none {} other { ({message})}}.}}',
   // MNE-001-1155 · a bank's correction (CORRECTACTION) of a movement already reconciled (#124)
