@@ -967,6 +967,8 @@ export const ES: Record<keyof typeof EN, string> = {
   'error.VALIDATION_ERROR.asset.salvage_negative': 'El valor de salvamento no puede ser negativo; llegó {salvage}.',
   'error.VALIDATION_ERROR.asset.salvage_reaches_cost':
     'El valor de salvamento ({salvage}) no puede alcanzar ni superar el costo de adquisición ({cost}): la base depreciable sería cero o negativa y el activo no produciría un solo renglón de depreciación.',
+  'error.VALIDATION_ERROR.asset.amount_minor_unit':
+    'El importe de {field}, {amount}, es más fino que la unidad mínima de {currency} ({decimals} decimales). La depreciación se postea en {currency} a su unidad mínima, así que un costo o un valor de rescate se escribe a esa unidad y no se redondea para que quepa: corrige el importe. No se registró nada.',
   'error.VALIDATION_ERROR.asset.name_empty': 'El activo necesita nombre: `asset_name` llegó vacío.',
   'error.VALIDATION_ERROR.asset.category_inactive':
     'La categoría "{name}" está dada de baja: no admite altas nuevas. Reactívala o elige otra.',
@@ -9382,7 +9384,7 @@ export const ES: Record<keyof typeof EN, string> = {
     'Da de alta un activo fijo con su clase, fechas, costo y cuentas; no registra ninguna póliza',
   'help.asset.create.argument.name': 'cómo se llama el activo en el registro',
   'help.asset.create.option.category': 'clase de activo: su id, o lo bastante de su nombre para no ser ambiguo',
-  'help.asset.create.option.cost': 'monto original de la inversión (MOI), en decimal',
+  'help.asset.create.option.cost': 'monto original de la inversión (MOI), en decimal a la unidad mínima de la moneda de los libros (centavos en pesos)',
   'help.asset.create.option.acquired': 'fecha de adquisición (AAAA-MM-DD)',
   'help.asset.create.option.in_service':
     'fecha en que empieza la depreciación (AAAA-MM-DD); por omisión sale de la convención del primer mes del panel',

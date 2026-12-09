@@ -1180,6 +1180,8 @@ export const EN = {
   'error.VALIDATION_ERROR.asset.salvage_negative': 'The salvage value cannot be negative; got {salvage}.',
   'error.VALIDATION_ERROR.asset.salvage_reaches_cost':
     'The salvage value ({salvage}) cannot reach or exceed the acquisition cost ({cost}): the depreciable base would be zero or negative and the asset would not produce a single depreciation row.',
+  'error.VALIDATION_ERROR.asset.amount_minor_unit':
+    'The amount of {field}, {amount}, is finer than the minor unit of {currency} ({decimals} decimals). Depreciation posts {currency} at its minor unit, so a cost or a salvage value is stated at it and is not rounded to fit: correct the amount. Nothing was registered.',
   'error.VALIDATION_ERROR.asset.name_empty': 'The asset needs a name: `asset_name` arrived empty.',
   'error.VALIDATION_ERROR.asset.category_inactive':
     'The class "{name}" is deactivated: it takes no new assets. Reactivate it or choose another.',
@@ -10355,7 +10357,7 @@ export const EN = {
     'Register a fixed asset with its class, dates, cost and accounts — writes no journal entry',
   'help.asset.create.argument.name': 'what the asset is called in the register',
   'help.asset.create.option.category': 'asset class: its id, or enough of its name to be unambiguous',
-  'help.asset.create.option.cost': 'original cost of the investment (MOI), as a decimal',
+  'help.asset.create.option.cost': 'original cost of the investment (MOI), as a decimal at the minor unit of the books\' currency (cents in pesos)',
   'help.asset.create.option.acquired': 'acquisition date (YYYY-MM-DD)',
   'help.asset.create.option.in_service':
     'date depreciation starts (YYYY-MM-DD); defaults from the first-month convention on the panel',

@@ -9,6 +9,8 @@ import { legalParameterAt } from '../jurisdiction/legal-parameters.js';
 import { fiscalStratumOf, type FiscalStratum } from '../jurisdiction/jurisdiction.js';
 import { DepreciationMethod } from '../../types/index.js';
 import { MACRS_CLASSES, macrsTableOf } from './depreciation-math.js';
+import { finerThanMinorUnit, minorUnitDecimals } from '../fx/conversion.js';
+import { functionalCurrencyOf } from '../accounting/moneda-origen.js';
 
 // ============================================================
 // EL ALTA DE ACTIVO (F06a · 056)
@@ -718,6 +720,34 @@ export async function accountsOfThisEntity(
 }
 
 /**
+ * MNE-001-1043 · Since MNE-001-862 part 2c the depreciation posts in the minor
+ * unit of the books' currency, so a cost or a salvage value finer than that
+ * leaves a fraction no month can post. Refused by key, naming the field and the
+ * amount, as the customer and vendor doors of parts 2e and 2d do; never cut.
+ * Here and not in `montosDelAlta`: `asset edit` shares it and re-reads the
+ * stored cost of an asset registered at four decimals.
+ */
+async function assertAtMinorUnit(
+  client: pg.PoolClient,
+  entityId: string,
+  amounts: Record<'acquisition_cost' | 'salvage_value', string | undefined>
+): Promise<void> {
+  const currency = (await functionalCurrencyOf(client, entityId)).trim();
+  for (const [field, amount] of Object.entries(amounts)) {
+    const finer = finerThanMinorUnit(currency, [amount]);
+    if (finer !== undefined) {
+      throw new ValidationError(
+        {
+          key: 'error.VALIDATION_ERROR.asset.amount_minor_unit',
+          params: { field, amount: new Decimal(finer).toFixed(), currency, decimals: minorUnitDecimals(currency) },
+        },
+        field
+      );
+    }
+  }
+}
+
+/**
  * Da de alta un activo fijo. NO postea: ver el bloque «LA COMPRA YA ESTÁ EN EL
  * MAYOR».
  */
@@ -738,6 +768,7 @@ export async function crearActivo(
 
     const adquisicion = exigirFecha(datos.acquisition_date, 'acquisition_date');
     const { costo, salvamento } = montosDelAlta(datos.acquisition_cost, datos.salvage_value);
+    await assertAtMinorUnit(client, entityId, { acquisition_cost: datos.acquisition_cost, salvage_value: datos.salvage_value });
 
     // LA CATEGORÍA, ACOTADA POR ENTIDAD DENTRO DEL SQL. La foránea
     // `category_id → asset_categories(id)` acepta la categoría de cualquier
