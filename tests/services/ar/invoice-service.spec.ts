@@ -37,6 +37,7 @@ import {
   SEQUENCE_PREFIXES,
 } from '../../../src/services/ar/invoice-service.js';
 import { query } from '../../../src/database/connection.js';
+import { nextEntityNumber } from '../../../src/utils/sequence.js';
 import { postInvoiceEntry } from '../../../src/services/accounting/ar-ap-posting.js';
 import { voidJournalEntryInTx } from '../../../src/services/accounting/posting.js';
 import { OPEN_INVOICE_STATUSES, NEVER_RECEIVABLE_STATUSES } from '../../../src/services/ar/customer-service.js';
@@ -219,12 +220,20 @@ describe('createInvoice', () => {
     lines: [{ unit_price: '1500', quantity: '2', tax_rate: '16', revenue_account_id: 'acct-1' }],
   };
 
+  /** Every statement answers one row; the entity's says its functional currency, or there is none. */
+  const arrange = (functional: string | null = 'USD') =>
+    client.query.mockImplementation(async (text: string) =>
+      String(text).includes('FROM legal_entities')
+        ? { rows: functional ? [{ functional_currency: functional }] : [] }
+        : { rows: [{ id: 'new' }] }
+    );
+
   it('refuses an invoice with no lines', async () => {
     await expect(createInvoice({ ...base, lines: [] })).rejects.toThrow(ValidationError);
   });
 
   it('computes subtotal, tax and total with decimals, never floats', async () => {
-    client.query.mockResolvedValue({ rows: [{ id: 'new' }] });
+    arrange();
     await createInvoice(base);
     const insert = client.query.mock.calls.find((c) => String(c[0]).includes('INSERT INTO invoices'))!;
     expect(insert[1][4]).toBe('3000.0000'); // subtotal
@@ -238,7 +247,7 @@ describe('createInvoice', () => {
     client.query.mock.calls.filter((c) => String(c[0]).includes(sql)).map((c) => c[1] as string[]);
 
   it('MNE-001-862: each concept and its tax are stated at the minor unit of the invoice currency, as its CFDI is', async () => {
-    client.query.mockResolvedValue({ rows: [{ id: 'new' }] });
+    arrange();
     // 10.01 × 16 % = 1.6016 → 1.60 · 3.125 → 3.13, × 16 % = 0.5008 → 0.50 · 6.375 → 6.38, × 8 % = 0.5104 → 0.51
     await createInvoice({
       ...base,
@@ -254,14 +263,14 @@ describe('createInvoice', () => {
   });
 
   it('MNE-001-862: an invoice in yen is stated in whole yen', async () => {
-    client.query.mockResolvedValue({ rows: [{ id: 'new' }] });
+    arrange();
     // 100.5 → 101, and 10 % of 101 = 10.1 → 10
     await createInvoice({ ...base, currency_code: 'JPY', lines: [{ unit_price: '100.5', tax_rate: '10', revenue_account_id: 'a' }] });
     expect(written('INSERT INTO invoices ')[0].slice(4, 7)).toEqual(['101.0000', '10.0000', '111.0000']);
   });
 
   it('opens the document as a draft, never posted and never stamped', async () => {
-    client.query.mockResolvedValue({ rows: [{ id: 'new' }] });
+    arrange();
     await createInvoice(base);
     const insert = client.query.mock.calls.find((c) => String(c[0]).includes('INSERT INTO invoices'))!;
     expect(String(insert[0]).replace(/\s+/g, ' ')).toMatch(/\$11, 'draft'/);
@@ -269,7 +278,7 @@ describe('createInvoice', () => {
   });
 
   it('numbers the lines from one and carries the tax per line', async () => {
-    client.query.mockResolvedValue({ rows: [{ id: 'new' }] });
+    arrange();
     await createInvoice({
       ...base,
       lines: [
@@ -285,11 +294,38 @@ describe('createInvoice', () => {
     expect(lineInserts[0][1][5]).toBe('1.0000'); // quantity defaults to one
   });
 
-  it('defaults the currency to USD, as the route did', async () => {
-    client.query.mockResolvedValue({ rows: [{ id: 'new' }] });
+  it('MNE-001-1022: without a currency the invoice is born in the functional currency of its entity, not in USD', async () => {
+    arrange('MXN');
     await createInvoice(base);
-    const insert = client.query.mock.calls.find((c) => String(c[0]).includes('INSERT INTO invoices'))!;
-    expect(insert[1][8]).toBe('USD');
+    expect(written('INSERT INTO invoices ')[0][8]).toBe('MXN');
+    const read = client.query.mock.calls.find((c) => String(c[0]).includes('FROM legal_entities'))!;
+    expect(read[1]).toEqual([ENTITY]);
+  });
+
+  it('MNE-001-1022: and its lines are stated at the minor unit of that currency', async () => {
+    arrange('JPY');
+    // 100.5 → 101 yen, and 10 % of 101 = 10.1 → 10; in USD it would have been 100.50 and 10.05.
+    await createInvoice({ ...base, currency_code: null, lines: [{ unit_price: '100.5', tax_rate: '10', revenue_account_id: 'a' }] });
+    expect(written('INSERT INTO invoices ')[0].slice(4, 9)).toEqual(['101.0000', '10.0000', '111.0000', '111.0000', 'JPY']);
+  });
+
+  it('MNE-001-1022: a stated currency is kept and the entity is not read for it', async () => {
+    arrange('MXN');
+    await createInvoice({ ...base, currency_code: 'USD' });
+    expect(written('INSERT INTO invoices ')[0][8]).toBe('USD');
+    expect(client.query.mock.calls.some((c) => String(c[0]).includes('FROM legal_entities'))).toBe(false);
+  });
+
+  it('MNE-001-1022: with no entity to take the currency from, it refuses by key before drawing a folio', async () => {
+    arrange(null);
+    const folios = vi.mocked(nextEntityNumber);
+    folios.mockClear();
+    await expect(createInvoice(base)).rejects.toMatchObject({
+      code: 'ENTITY_NOT_FOUND',
+      messageKey: expect.objectContaining({ key: 'error.ENTITY_NOT_FOUND.functional_currency', params: { entity: ENTITY } }),
+    });
+    expect(folios).not.toHaveBeenCalled();
+    expect(written('INSERT INTO invoices ')).toHaveLength(0);
   });
 });
 

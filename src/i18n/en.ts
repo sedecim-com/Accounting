@@ -405,6 +405,13 @@ export const EN = {
     '{amount} is finer than the minor unit of {currency} ({decimals} decimals). A payment to a vendor, what it applies and the discount it takes are stated at the minor unit and are not rounded to fit: correct the amount.',
   // ---- end of MNE-001-862 part 2d ----
 
+  // ---- MNE-001-1020 · a statement movement finer than the minor unit of its account's currency is refused at import, bank-statement-service.ts and routes/bank-reconciliation.ts (issue #1066) ----
+  'error.VALIDATION_ERROR.bank_movement_minor_unit':
+    '{file}: movement {row}{line, select, none {} other { (line {line})}}, dated {date}, states {amount}, finer than the minor unit of {currency} ({decimals} decimals), the currency of the account "{account}". Nothing was imported: the books post {currency} at its minor unit, so this movement would never reach them. Correct the amount in the file, or ask the bank for the statement again, and import it again.',
+  'error.VALIDATION_ERROR.bank_movement_minor_unit.rest':
+    'transactions[{index}] ({reference}) states {amount}, finer than the minor unit of {currency} ({decimals} decimals), the currency of the account "{account}". Nothing was imported: the books post {currency} at its minor unit, so this movement would never reach them. Send the amount at the minor unit.',
+  // ---- end of MNE-001-1020 ----
+
   // ---- MNE-001-725 · I9 by folder, part 2: the refusals of the bank match in src/services/banking that were Spanish prose (issue #151) ----
   // `error.<CODE>.<area>.<case>`, codes unchanged: VALIDATION_ERROR for a
   // ValidationError, RESOURCE_ALREADY_EXISTS for a ConflictError. The Spanish
@@ -1173,6 +1180,8 @@ export const EN = {
   'error.VALIDATION_ERROR.asset.salvage_negative': 'The salvage value cannot be negative; got {salvage}.',
   'error.VALIDATION_ERROR.asset.salvage_reaches_cost':
     'The salvage value ({salvage}) cannot reach or exceed the acquisition cost ({cost}): the depreciable base would be zero or negative and the asset would not produce a single depreciation row.',
+  'error.VALIDATION_ERROR.asset.amount_minor_unit':
+    'The amount of {field}, {amount}, is finer than the minor unit of {currency} ({decimals} decimals). Depreciation posts {currency} at its minor unit, so a cost or a salvage value is stated at it and is not rounded to fit: correct the amount. Nothing was registered.',
   'error.VALIDATION_ERROR.asset.name_empty': 'The asset needs a name: `asset_name` arrived empty.',
   'error.VALIDATION_ERROR.asset.category_inactive':
     'The class "{name}" is deactivated: it takes no new assets. Reactivate it or choose another.',
@@ -10348,7 +10357,7 @@ export const EN = {
     'Register a fixed asset with its class, dates, cost and accounts — writes no journal entry',
   'help.asset.create.argument.name': 'what the asset is called in the register',
   'help.asset.create.option.category': 'asset class: its id, or enough of its name to be unambiguous',
-  'help.asset.create.option.cost': 'original cost of the investment (MOI), as a decimal',
+  'help.asset.create.option.cost': 'original cost of the investment (MOI), as a decimal at the minor unit of the books\' currency (cents in pesos)',
   'help.asset.create.option.acquired': 'acquisition date (YYYY-MM-DD)',
   'help.asset.create.option.in_service':
     'date depreciation starts (YYYY-MM-DD); defaults from the first-month convention on the panel',
