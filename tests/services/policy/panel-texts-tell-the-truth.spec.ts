@@ -341,6 +341,47 @@ describe('minimum_wage_isr_exemption — the text says what the reader does, and
   });
 });
 
+// MNE-001-945 (#1076). How the IMSS quotas reach the cent. No official text
+// gives the SUA's rule, so the text must say so, cite only what was read, and
+// keep today's figure as the default.
+describe('imss_quota_rounding — the text says no official rule exists, and the default changes no figure', () => {
+  const s = spec('imss_quota_rounding');
+
+  it('names imss-quota-rounding.ts as its reader, and that file reads the key', () => {
+    expect(s.impact).toMatch(/Read by imss-quota-rounding\.ts for both IMSS engines/);
+    const file = sourcesNamed('imss-quota-rounding.ts');
+    expect(file).toHaveLength(1);
+    const src = fs.readFileSync(file[0], 'utf8');
+    expect(src).toMatch(/IMSS_QUOTA_ROUNDING_POLICY = 'imss_quota_rounding'/);
+    expect(src).toMatch(/getPolicy\(ctx, IMSS_QUOTA_ROUNDING_POLICY, client\)/);
+  });
+
+  it('the default is the total to the cent, and the example gives the figure of each answer', async () => {
+    const { IMSS_QUOTA_ROUNDINGS } = await import('../../../src/services/payroll/mx/imss-quota-rounding.js');
+    expect(s.defaultValue).toBe('total_to_the_cent');
+    expect(s.options.map((o) => o.value)).toEqual([...IMSS_QUOTA_ROUNDINGS]);
+    expect(s.defaultRationale).toMatch(/choosing nothing changes nothing/);
+    expect(s.impact).toMatch(/pays 117\.77 and 1,007\.03 with the first and 117\.76 and 1,007\.02 with the second/);
+  });
+
+  it('the corpus says no official text fixes the rule, and quotes what was read', () => {
+    const manual = fs.readFileSync(path.join(ROOT, 'src/ai/docs/payroll.md'), 'utf8');
+    expect(manual).toMatch(/NO OFFICIAL TEXT SAYS HOW THE SUA ROUNDS A BRANCH \(#1076, MNE-001-945; read 2026-12-09\)/);
+    expect(manual).toContain('usando el programa informático, autorizado por el Instituto.»');
+    expect(manual).toContain('«Para determinar las contribuciones se considerarán, inclusive, las fracciones del peso.»');
+    expect(manual).toContain('se encuentran diferencias de centavos entre la Cédula de Determinación de Cuotas y Resumen de Liquidación');
+    expect(manual).toMatch(/NEVER present a per-branch rule as the SUA's/);
+  });
+
+  it('cites the same norms in English and in Spanish, and no other', () => {
+    const norms = (text: string): string[] =>
+      [...new Set([...text.matchAll(/\b(LISR|RLISR|CFF|LFT|LSS|RMF|NIF [A-E]-\d+)\b/g)].map((m) => m[1]))].sort();
+    expect(s.defaultRationale).toBe(t('policy.imss_quota_rounding.rationale', {}, 'en'));
+    expect(norms(s.defaultRationale)).toEqual(['CFF', 'LSS']);
+    expect(norms(t('policy.imss_quota_rounding.rationale', {}, 'es'))).toEqual(['CFF', 'LSS']);
+  });
+});
+
 // MNE-001-754 (#855). The month an undone vendor payment leaves the papers.
 // The text names its reader, says the two callers read it once a month, and
 // cites LIVA art. 5 fr. III only for what the corpus carries of it.
