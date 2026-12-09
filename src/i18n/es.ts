@@ -5238,7 +5238,7 @@ export const ES: Record<keyof typeof EN, string> = {
   'fiscal_mx.e_accounting.unsealed.step_seal':
     'Séllalo con la e.firma del contribuyente: fuera de este sistema o, si el despacho declaró sellar_con_custodia, con la hoja seal de esta familia. Nadie te va a pedir la e.firma por chat.',
   'fiscal_mx.e_accounting.unsealed.step_upload':
-    'Comprímelo y transmítelo tú por el Buzón Tributario (Contabilidad electrónica).',
+    'Comprímelo en un .zip con el nombre que pide el SAT (sat_zip_name en el recibo; -o con ese nombre lo escribe) y transmítelo tú por el Buzón Tributario (Contabilidad electrónica).',
   'fiscal_mx.e_accounting.unsealed.step_acknowledgements':
     'Guarda el acuse de recepción y, después, el de aceptación o rechazo: es la única prueba de que se presentó.',
   'fiscal_mx.e_accounting.catalog.period_missing':
@@ -5279,6 +5279,8 @@ export const ES: Record<keyof typeof EN, string> = {
     '{target} ya existe. Si ese archivo ya está sellado, sobrescribirlo lo deja sin sello. ¿Lo reemplazo?',
   'fiscal_mx.e_accounting.output.kept':
     'No se escribió nada: {target} se conserva tal cual. Usa otra ruta, o --yes si de verdad quieres reemplazarlo.',
+  'fiscal_mx.e_accounting.output.zip_name_differs':
+    '{target} no lleva el nombre que el SAT pide para este archivo: {expected}. Cámbiale el nombre antes de transmitirlo.',
 
   'fiscal_mx.diot.unfiled.headline': 'ESTA DIOT NO SE PRESENTÓ Y ESTE ARCHIVO NO ES LA DECLARACIÓN.',
   'fiscal_mx.diot.unfiled.two_hands':
@@ -9438,7 +9440,7 @@ export const ES: Record<keyof typeof EN, string> = {
   'help.e_accounting.catalog.generate.description':
     'Genera y archiva el XML CtaCatalogo 1.3 (NumCta, Desc, SubCtaDe, Nivel, Natur, CodAgrup) con su hash',
   'help.e_accounting.catalog.generate.option.output':
-    'escribe el XML de CtaCatalogo en esta ruta (el almacén de artefactos guarda su propia copia)',
+    'escribe el XML de CtaCatalogo en esta ruta, o el ZIP que pide el SAT si termina en .zip (el almacén de artefactos guarda su propia copia)',
   'help.e_accounting.catalog.generate.option.period': 'mes que declara el catálogo (Mes y Anio de su encabezado)',
   'help.e_accounting.catalog.generate.option.dry_run':
     'lo construye y muestra el veredicto; no archiva nada ni escribe archivo',
@@ -9449,7 +9451,7 @@ export const ES: Record<keyof typeof EN, string> = {
   'help.e_accounting.balance.generate.description':
     'Genera y archiva el XML de la balanza de comprobación del periodo (SaldoIni, Debe, Haber, SaldoFin) con su hash',
   'help.e_accounting.balance.generate.option.output':
-    'escribe el XML de la Balanza en esta ruta (el almacén de artefactos guarda su propia copia)',
+    'escribe el XML de la Balanza en esta ruta, o el ZIP que pide el SAT si termina en .zip (el almacén de artefactos guarda su propia copia)',
   'help.e_accounting.balance.generate.option.period':
     'periodo a declarar: 2026-02, su nombre o el id del periodo fiscal',
   'help.e_accounting.balance.generate.option.type': 'tipo de envío: N normal, C complementaria (pide --modified)',
@@ -10373,7 +10375,8 @@ export const ES: Record<keyof typeof EN, string> = {
   'help.e_accounting.request.option.order_number': 'número de orden (NumOrden), obligatorio con AF y FC: ABC1234567/26',
   'help.e_accounting.request.option.procedure_number': 'número de trámite (NumTramite), obligatorio con DE y CO: DE202600000009',
   'help.e_accounting.request.option.dry_run': 'lo construye y muestra el veredicto; no archiva nada ni escribe archivo',
-  'help.e_accounting.request.option.output': 'escribe el XML en esta ruta (el almacén de artefactos guarda su propia copia)',
+  'help.e_accounting.request.option.output':
+    'escribe el XML en esta ruta, o el ZIP que pide el SAT si termina en .zip (el almacén de artefactos guarda su propia copia)',
   'help.e_accounting.request.option.yes': 'no pregunta antes de sobrescribir cuando -o nombra un archivo que ya existe',
   'e_accounting.request.type_missing':
     'Indica a qué requerimiento responde el archivo con --request-type ({types}). Las pólizas y los auxiliares se entregan a requerimiento, nunca de oficio, y el archivo dice a cuál responde: no hay valor por omisión.',
@@ -10514,7 +10517,7 @@ export const ES: Record<keyof typeof EN, string> = {
   // --- end of MNE-001-667 ---
   'help.e_accounting.seal.option.type': 'tipo de envío de la balanza archivada: N normal, C complementaria',
   'help.e_accounting.seal.option.closing': 'la balanza de cierre, archivada como mes 13',
-  'help.e_accounting.seal.option.output': 'escribe además el XML sellado en esta ruta',
+  'help.e_accounting.seal.option.output': 'escribe además el XML sellado en esta ruta, o el ZIP que pide el SAT si termina en .zip',
 
   // ==== MNE-001-418 · help by key, cfdi post (issue #620) ====
   'help.cfdi.post.description':

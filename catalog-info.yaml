@@ -343,6 +343,11 @@ provides:
     # note and of each stamped payroll receipt of a pay run, with TipCamb next to Moneda when
     # the document has a rate; a voucher whose origin carries a CFDI the file does not declare
     # gets the warning `origin-cfdi-without-node` (#608, MNE-001-896).
+    # CONTRACT: the files are named as the SAT's FAQ on electronic accounting, question 5,
+    # says (RFC + year + month + CT|BN|BC|PL|XC|XF; source in src/services/sat/anexo24/delivery.ts),
+    # and every generate and seal receipt carries `sat_zip_name`. `-o` ending in .zip writes
+    # that ZIP, one entry: the XML under its SAT name; the receipt's hash stays the XML's
+    # (#608, MNE-001-905).
     # CONTRACT: `diot export --layout sat` writes the DIOT batch .txt the SAT portal
     # uploads: 54 pipe-separated fields per third party, whole pesos, UTF-8, CRLF between
     # records, per the SAT instructivo of January 2025 cited in
