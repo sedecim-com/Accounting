@@ -109,6 +109,17 @@ provides:
     # in the entity's functional currency, and states its lines at that currency's minor
     # unit; it used to be USD whatever the entity kept its books in. An entity kept in USD
     # answers as before, a stated currency is kept, and no stored invoice changes.
+    # CONTRACT (MNE-001-634): POST /v1/invoices/:id/payments accepts the optional strings
+    # `check_number`, `payer_bank` (a c_Banco code), `payer_account` and
+    # `payer_foreign_bank`, the payer's side of the Anexo 24 payment node that
+    # `receipt record --check-number/--payer-bank/--payer-account/--payer-foreign-bank`
+    # captures (#611), stored on the receipt by the same service. It answers 422
+    # VALIDATION_ERROR with that service's keys: a cheque number on another method or
+    # over 20 characters, a code off c_Banco, a national and a foreign bank together, an
+    # account with no bank, payer data on a receipt that is not a cheque or a transfer, an
+    # account over 50 or a name over 150 characters. Not compatible for one case: the body
+    # used to keep an unknown key and ignore it (`x-claves-desconocidas: conservadas`); it
+    # is now refused with 422 naming it (`additionalProperties: false`).
     # CONTRACT: a received CFDI's line is no longer suggested a control account (payables,
     # receivables, a bank, VAT, withholdings, one closed to manual entries), and an issuer
     # with no vendor gets no suggestion at all, where it used to inherit the entity's most
@@ -324,6 +335,10 @@ provides:
     # CONTRACT: the same holds for `voucher generate` and `subledger generate`, each against
     # its own schema (PolizasPeriodo, AuxiliarCtas, AuxiliarFolios 1.3): the verdict is the
     # blocking finding `xsd`, the leaf exits 4 and writes no file (#608, MNE-001-667).
+    # CONTRACT: the Polizas XML and the folio auxiliary declare the CFDI of a received credit
+    # note and of each stamped payroll receipt of a pay run, with TipCamb next to Moneda when
+    # the document has a rate; a voucher whose origin carries a CFDI the file does not declare
+    # gets the warning `origin-cfdi-without-node` (#608, MNE-001-896).
     # CONTRACT: `diot export --layout sat` writes the DIOT batch .txt the SAT portal
     # uploads: 54 pipe-separated fields per third party, whole pesos, UTF-8, CRLF between
     # records, per the SAT instructivo of January 2025 cited in
