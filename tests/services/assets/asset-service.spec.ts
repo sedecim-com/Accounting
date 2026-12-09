@@ -1,4 +1,6 @@
 import { describe, it, expect, vi, beforeEach, type Mock } from 'vitest';
+import { readdirSync, readFileSync } from 'node:fs';
+import { join, relative } from 'node:path';
 
 vi.mock('../../../src/database/connection.js', () => ({
   query: vi.fn(),
@@ -50,7 +52,7 @@ const altaMinima = (over: Partial<DatosDeAlta> = {}): DatosDeAlta => ({
   asset_name: 'Laptop de dirección',
   category_id: CATEGORIA,
   acquisition_date: '2026-03-20',
-  acquisition_cost: '33333.3333',
+  acquisition_cost: '33333.33',
   contabilizacion: 'ya_contabilizado',
   ...over,
 });
@@ -67,12 +69,18 @@ function arnesDeAlta(opciones: {
   politicas?: Record<string, string>;
   vendors?: Record<string, unknown>[];
   fallaInsert?: { code: string };
+  /** MNE-001-1043 · The currency the entity keeps its books in. */
+  currency?: string;
 } = {}) {
   const categoria = opciones.categoria === undefined ? categoriaBase() : opciones.categoria;
   const cuentas = opciones.cuentas ?? [CUENTA_ACTIVO, CUENTA_ACUMULADA, CUENTA_GASTO];
   const politicas = opciones.politicas ?? {};
 
   const reglas: ReglaConsulta[] = [
+    {
+      cuando: /SELECT functional_currency FROM legal_entities WHERE id = \$1/,
+      responde: { rows: [{ functional_currency: opciones.currency ?? 'MXN' }] },
+    },
     {
       cuando: /FROM asset_categories WHERE id = \$1 AND entity_id = \$2/,
       responde: { rows: categoria === null ? [] : [categoria] },
@@ -319,11 +327,11 @@ describe('crearActivo · lo que escribe', () => {
   it('el valor en libros arranca en el costo y la acumulada en cero', async () => {
     const f = arnesDeAlta();
     const r = await crearActivo(ENTIDAD, altaMinima(), USUARIO);
-    expect(r.current_book_value).toBe('33333.3333');
+    expect(r.current_book_value).toBe('33333.3300');
     // $7 costo y $16 valor en libros son el mismo importe, con los cuatro
-    // decimales intactos.
-    expect(paramsDelAlta(f)[6]).toBe('33333.3333');
-    expect(paramsDelAlta(f)[15]).toBe('33333.3333');
+    // decimales de la columna.
+    expect(paramsDelAlta(f)[6]).toBe('33333.3300');
+    expect(paramsDelAlta(f)[15]).toBe('33333.3300');
     expect(f.consultas.find((c) => /INSERT INTO fixed_assets/.test(c.sql))?.sql).toMatch(
       /accumulated_depreciation/
     );
@@ -360,6 +368,83 @@ describe('crearActivo · lo que escribe', () => {
 });
 
 // ============================================================
+describe('MNE-001-1043 · crearActivo refuses an amount finer than the minor unit of the books', () => {
+  const KEY = 'error.VALIDATION_ERROR.asset.amount_minor_unit';
+  const refusal = async (over: Partial<DatosDeAlta>, currency?: string) => {
+    const f = arnesDeAlta({ currency });
+    const e = await crearActivo(ENTIDAD, altaMinima(over), USUARIO).then(
+      () => { throw new Error('registered'); },
+      (err: unknown) => err as ValidationError
+    );
+    expect(e).toBeInstanceOf(ValidationError);
+    expect(f.coincidencias(/INSERT INTO fixed_assets/)).toHaveLength(0);
+    expect(f.coincidencias(/INSERT INTO audit_log/)).toHaveLength(0);
+    return e;
+  };
+
+  it('a cost of 10,000.005 in pesos, by key, naming the amount, in English and Spanish', async () => {
+    const e = await refusal({ acquisition_cost: '10000.005' });
+    expect(e.messageKey).toEqual({
+      key: KEY,
+      params: { field: 'acquisition_cost', amount: '10000.005', currency: 'MXN', decimals: 2 },
+    });
+    expect(e.field).toBe('acquisition_cost');
+    expect(e.localized('en')).toMatch(/^The amount of acquisition_cost, 10000\.005, is finer than the minor unit of MXN \(2 decimals\)/);
+    expect(e.localized('es')).toMatch(/^El importe de acquisition_cost, 10000\.005, es más fino que la unidad mínima de MXN \(2 decimales\)/);
+  });
+
+  it('a salvage value of 100.001, by key', async () => {
+    const e = await refusal({ acquisition_cost: '10000.00', salvage_value: '100.001' });
+    expect(e.messageKey?.params).toEqual({ field: 'salvage_value', amount: '100.001', currency: 'MXN', decimals: 2 });
+    expect(e.field).toBe('salvage_value');
+  });
+
+  it('the column form the CLI hands over (10000.0050) is named as the number, not trimmed', async () => {
+    const e = await refusal({ acquisition_cost: '10000.0050' });
+    expect(e.messageKey?.params).toMatchObject({ amount: '10000.005' });
+  });
+
+  it('a yen entity has no minor unit below the yen: 150,000.5 is refused, 150,000 passes', async () => {
+    const e = await refusal({ acquisition_cost: '150000.5' }, 'JPY');
+    expect(e.messageKey?.params).toEqual({ field: 'acquisition_cost', amount: '150000.5', currency: 'JPY', decimals: 0 });
+    arnesDeAlta({ currency: 'JPY' });
+    await expect(crearActivo(ENTIDAD, altaMinima({ acquisition_cost: '150000' }), USUARIO)).resolves.toMatchObject({
+      acquisition_cost: '150000.0000',
+    });
+  });
+
+  it('cents and the column\'s trailing zeros pass as they are', async () => {
+    const f = arnesDeAlta();
+    await crearActivo(ENTIDAD, altaMinima({ acquisition_cost: '100000.0000', salvage_value: '250.50' }), USUARIO);
+    expect(paramsDelAlta(f)[6]).toBe('100000.0000');
+    expect(paramsDelAlta(f)[8]).toBe('250.5000');
+  });
+});
+
+describe('MNE-001-1043 · every door that creates an asset goes through crearActivo', () => {
+  const files = (dir: string): string[] =>
+    readdirSync(dir, { withFileTypes: true }).flatMap((d) =>
+      d.isDirectory() ? files(join(dir, d.name)) : d.name.endsWith('.ts') ? [join(dir, d.name)] : []
+    );
+  const src = files(join(__dirname, '../../../src')).map((p) => ({
+    path: relative(join(__dirname, '../../..'), p).replace(/\\/g, '/'),
+    text: readFileSync(p, 'utf8'),
+  }));
+
+  it('the only INSERT into fixed_assets in src/ is the one in asset-service.ts', () => {
+    expect(src.filter((f) => /INSERT INTO fixed_assets\s*\(/.test(f.text)).map((f) => f.path)).toEqual([
+      'src/services/assets/asset-service.ts',
+    ]);
+  });
+
+  it('crearActivo is called only by `asset create`: no REST route and no agent tool registers an asset', () => {
+    expect(src.filter((f) => /\bcrearActivo\s*\(/.test(f.text)).map((f) => f.path).sort()).toEqual([
+      'src/cli/asset-command.ts',
+      'src/services/assets/asset-service.ts',
+    ]);
+  });
+});
+
 describe('crearActivo · los dos criterios que se leen del panel', () => {
   it('con base_depreciacion sin contestar rige el método CONTABLE', async () => {
     const f = arnesDeAlta();

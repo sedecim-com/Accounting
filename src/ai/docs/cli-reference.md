@@ -7581,7 +7581,7 @@ Options:
   -q, --quiet                              identifiers only, one per line, for piping
   --note <text>                            free annotation stored with the record
   --category <idOrName>                    asset class: its id, or enough of its name to be unambiguous
-  --cost <amount>                          original cost of the investment (MOI), as a decimal
+  --cost <amount>                          original cost of the investment (MOI), as a decimal at the minor unit of the books' currency (cents in pesos)
   --acquired <date>                        acquisition date (YYYY-MM-DD)
   --in-service <date>                      date depreciation starts (YYYY-MM-DD); defaults from the first-month convention on the panel
   --book <book|tax>                        the depreciation book you believe you are working on; checked against the panel
@@ -7640,7 +7640,7 @@ Options:
   -o, --output <path>                      write to a file instead of stdout
   --fields [names]                         comma-separated columns; with no value, lists the available ones
   -q, --quiet                              identifiers only, one per line, for piping
-  --cost <amount>                          original cost of the investment (MOI), as a decimal
+  --cost <amount>                          original cost of the investment (MOI), as a decimal at the minor unit of the books' currency (cents in pesos)
   --salvage <amount>                       residual value at the end of its life
   --life-years <n>                         useful life in years
   --life-months <n>                        useful life in months; years are the ceiling of months over twelve
