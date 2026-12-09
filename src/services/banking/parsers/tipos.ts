@@ -82,6 +82,12 @@ export interface ExtractoLeido {
   periodoFin?: string;
   saldoInicial?: string;
   saldoFinal?: string;
+  /**
+   * The kind of account the file itself says it is, when the format says it
+   * (an OFX `CCSTMTRS`, MNE-001-1154). A `credit-card` statement comes in the
+   * card's frame, debt positive, and enters only a credit-card account.
+   */
+  accountType?: 'credit-card';
   lineas: LineaLeida[];
   /**
    * TODO lo que se ignoró, se adivinó o se derivó, con número de línea cuando
