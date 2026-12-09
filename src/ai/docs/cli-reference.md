@@ -11792,7 +11792,9 @@ Options:
 Commands:
   list|listar [options]       Each account whose balance holds a fraction of a
                               cent, with the fraction and the months whose
-                              rounded trial balance does not square; reads only
+                              rounded trial balance does not square, and each
+                              parent account whose months fail only with its
+                              subaccounts summed; reads only
   correct|corregir [options]  Leaves ONE adjusting draft, a line per account, in
                               the first period that still admits entries; a
                               person posts it with entry post
@@ -11805,7 +11807,8 @@ Commands:
 Usage: mnemosine ledger subcent list|listar [options]
 
 Each account whose balance holds a fraction of a cent, with the fraction and the
-months whose rounded trial balance does not square; reads only
+months whose rounded trial balance does not square, and each parent account
+whose months fail only with its subaccounts summed; reads only
 
 Options:
   -e, --entity <idOrName>                  legal entity to operate on (defaults to the active one)

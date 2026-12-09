@@ -196,7 +196,7 @@ export const ES: Record<keyof typeof EN, string> = {
   // ---- MNE-001-863 · ledger subcent: the census of balances with a fraction of a cent and its adjusting draft; see en.ts ----
   'help.ledger.subcent.description': 'Saldos registrados con fracción de centavo: el censo y el borrador de ajuste',
   'help.ledger.subcent.list.description':
-    'Cada cuenta cuyo saldo guarda una fracción de centavo, con la fracción y los meses cuya balanza redondeada no cuadra; sólo lee',
+    'Cada cuenta cuyo saldo guarda una fracción de centavo, con la fracción y los meses cuya balanza redondeada no cuadra, y cada cuenta mayor cuyos meses sólo fallan con sus subcuentas sumadas; sólo lee',
   'help.ledger.subcent.correct.description':
     'Deja UN borrador de ajuste, un renglón por cuenta, en el primer periodo que aún admite pólizas; lo aplica una persona con entry post',
   'help.ledger.subcent.list.footer':
@@ -221,6 +221,10 @@ export const ES: Record<keyof typeof EN, string> = {
     'Ningún periodo regular de {month} en adelante admite pólizas, así que el ajuste no tiene dónde quedar. No se escribió nada y no se reabrió ningún periodo: abre el periodo siguiente (period open) y pide el ajuste otra vez.',
   'ledger.ledger.subcent.entity_unknown': 'Esta entidad no es de este despacho: no se escribió nada.',
   // ---- end of MNE-001-863 ----
+  // ---- MNE-001-1026 · ledger subcent list names a parent account whose rolled-up month does not square; see en.ts (issue #1066) ----
+  'ledger.ledger.subcent.parents':
+    '{count, plural, one {# cuenta mayor no cuadra} other {# cuentas mayores no cuadran}} redondeada{count, plural, one {} other {s}} en los meses nombrados, declarada{count, plural, one {} other {s}} con sus subcuentas sumadas, aunque cada subcuenta cuadra: el archivo redondea aparte los cargos y los abonos. ledger subcent correct sólo asienta en subcuentas y no cuadra esos meses; aplicado, su propio mes puede sumarse a ellos cuando las fracciones bajo una mayor van de los dos lados.',
+  // ---- end of MNE-001-1026 ----
   // ---- MNE-001-330 · the first month of the fiscal year; see en.ts ----
   'error.FISCAL_YEAR_START_FIXED_BY_LAW':
     'El ejercicio de una entidad de {jurisdiction} empieza en el mes {fixed}, fijado por ley ({law}); no puede empezar en el mes {month}.',
