@@ -71,6 +71,10 @@
               "exclusiveMinimum": 0,
               "type": "number"
             },
+            "currency": {
+              "description": "Only for an operation in another currency: its ISO 4217 code (USD). currency, foreign_amount and exchange_rate go together or not at all",
+              "type": "string"
+            },
             "debit": {
               "description": "Debit amount (exclusive with credit)",
               "exclusiveMinimum": 0,
@@ -80,6 +84,16 @@
               "description": "Line description",
               "maxLength": 500,
               "type": "string"
+            },
+            "exchange_rate": {
+              "description": "The rate of the operation's date; debit/credit stays the amount in the books and must equal foreign_amount × exchange_rate rounded half-up to the cent",
+              "exclusiveMinimum": 0,
+              "type": "number"
+            },
+            "foreign_amount": {
+              "description": "The amount in that currency, on the same side as debit/credit",
+              "exclusiveMinimum": 0,
+              "type": "number"
             }
           },
           "required": [

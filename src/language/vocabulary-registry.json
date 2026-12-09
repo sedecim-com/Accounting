@@ -6532,6 +6532,30 @@
     },
     {
       "class": "policy-key",
+      "where": "cash_limit_measured_by",
+      "es": "cash_limit_measured_by",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English (MNE-001-962): whether cash above the LISR art. 27 fr. III limit is measured by the expense it settles or by each payment."
+    },
+    {
+      "class": "policy-value",
+      "where": "cash_limit_measured_by/operation",
+      "es": "operation",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English: the cash is measured against the total of the bills it settles, never less than the payment."
+    },
+    {
+      "class": "policy-value",
+      "where": "cash_limit_measured_by/payment",
+      "es": "payment",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English: each cash payment is measured by itself."
+    },
+    {
+      "class": "policy-key",
       "where": "anexo24_voucher_money_without_trace",
       "es": "anexo24_voucher_money_without_trace",
       "en": null,
@@ -7002,6 +7026,30 @@
     },
     {
       "class": "policy-key",
+      "where": "non_deductible_vat_correction",
+      "es": "non_deductible_vat_correction",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English (MNE-001-907): whether the census of bills reclassified as non-deductible whose VAT a payment left in 1130 also proposes their correcting drafts."
+    },
+    {
+      "class": "policy-value",
+      "where": "non_deductible_vat_correction/list_only",
+      "es": "list_only",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English: the census names the bills and nothing is written."
+    },
+    {
+      "class": "policy-value",
+      "where": "non_deductible_vat_correction/draft_correction",
+      "es": "draft_correction",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English: a person's request writes one draft per bill for review."
+    },
+    {
+      "class": "policy-key",
       "where": "imss_old_age_band_edge",
       "es": "imss_old_age_band_edge",
       "en": null,
@@ -7047,6 +7095,30 @@
       "en": null,
       "keptBecause": "identical-in-both",
       "why": "Born in English: the general-zone minimum wage for every worker, whatever the registration's area."
+    },
+    {
+      "class": "policy-key",
+      "where": "imss_quota_rounding",
+      "es": "imss_quota_rounding",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English (MNE-001-945): how the IMSS quotas of a paycheck reach the cent, the side's total or each branch first; no official text fixes the SUA's rule."
+    },
+    {
+      "class": "policy-value",
+      "where": "imss_quota_rounding/total_to_the_cent",
+      "es": "total_to_the_cent",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English: the branches are added unrounded and each side's total goes half-up to the cent."
+    },
+    {
+      "class": "policy-value",
+      "where": "imss_quota_rounding/per_branch_to_the_cent",
+      "es": "per_branch_to_the_cent",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English: each branch goes half-up to the cent first, and the total is their sum."
     }
   ]
 }

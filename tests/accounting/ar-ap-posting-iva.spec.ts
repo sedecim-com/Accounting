@@ -294,10 +294,11 @@ describe('a US entity', () => {
     expect(mockWarn).not.toHaveBeenCalled();
   });
 
-  it('keeps posting a bill tax to iva_acreditable — cash-basis IVA is LIVA, not GAAP', async () => {
+  it('puts a bill tax into the cost of its line, never on a VAT role (MNE-001-988)', async () => {
     await postBillEntry(fakeClient(), bill(), billLines(), USER);
 
-    expect(lineFor('acct:iva_acreditable')!.debit_amount).toBe('80.0000');
+    expect(lineFor('acct:expense')!.debit_amount).toBe('580.0000');
+    expect(lineFor('acct:iva_acreditable')).toBeUndefined();
     expect(lineFor('acct:iva_pendiente_acreditar')).toBeUndefined();
     expect(sqlLog.some((s) => s.includes('FROM xml_documents'))).toBe(false);
   });

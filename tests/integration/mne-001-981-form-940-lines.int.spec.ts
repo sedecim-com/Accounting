@@ -52,9 +52,9 @@ async function scene(name: string): Promise<{ f: Fixture; schedule: string; work
   await query(
     `INSERT INTO employees (id, tenant_id, entity_id, employee_number, first_name, last_name,
        hire_date, status, country_code, ssn_encrypted, pay_schedule_id, salary_type,
-       currency_code, w4_data)
+       currency_code, w4_data, work_state)
      VALUES ($1, $2, $3, 'US-981', 'Worker', 'Synthetic', '2020-01-01', 'active', 'US', $4, $5,
-       'salary', 'USD', '{"filing_status":"single"}'::jsonb)`,
+       'salary', 'USD', '{"filing_status":"single"}'::jsonb, 'TX')`,
     [worker, f.tenantId, f.entityId, encrypt('000-00-0981'), schedule]
   );
   return { f, schedule, worker };
@@ -127,9 +127,10 @@ describe('A · one worker paid 208,000.00 in 2026', () => {
     expect(first.line_14_balance_due).toBe(42);
     expect(first.quarterly_liabilities).toBeNull();
     expect(first.futa_booked).toBe(42);
-    // The worker has no work state (part 2 names those wages; Schedule A cannot place them).
+    // The worker works in Texas: since MNE-001-1117 a US run refuses a worker with no work state, so
+    // `form_940_wages_without_state` is left for paychecks stored before (unit: form-940-lines.spec.ts).
     const codes = first.findings.map((h) => h.codigo);
-    expect(codes).toEqual(['form_940_wages_without_state', 'form_940_lines_9_and_10_not_prepared']);
+    expect(codes).toEqual(['form_940_lines_9_and_10_not_prepared']);
   });
 
   it('leaves one filing of the year, ready', async () => {
@@ -247,7 +248,7 @@ describe('B · exempt payments: health insurance before tax and an employer 401(
     expect([printed.line_3_total_payments, printed.line_4_exempt_payments, printed.line_5_payments_over_7000, printed.line_7_total_taxable_wages])
       .toEqual([12300, 1300, 4000, 7000]);
     expect(printed.filing).toEqual({ id: form.filing.id, action: 'refreshed' });
-    expect(printed.findings.map((h) => h.mensaje)).toEqual([expect.stringMatching(/^7000\.00 of the FUTA taxable wages /), expect.stringMatching(/^Lines 9 and 10 /)]);
+    expect(printed.findings.map((h) => h.mensaje)).toEqual([expect.stringMatching(/^Lines 9 and 10 /)]);
     expect(await filings(b.f)).toEqual([{ id: form.filing.id, status: 'ready', line_7: '7000' }]);
   });
 });

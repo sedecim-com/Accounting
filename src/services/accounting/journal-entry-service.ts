@@ -369,7 +369,7 @@ export function assertMinorUnit(
 
 /** The three origin fields of a hand line, in the order a refusal names them. */
 const ORIGIN_FIELDS = ['currency', 'foreign_amount', 'exchange_rate'] as const;
-type OriginLine = Pick<DraftLineInput, 'debit' | 'credit' | (typeof ORIGIN_FIELDS)[number]>;
+export type OriginLine = Pick<DraftLineInput, 'debit' | 'credit' | (typeof ORIGIN_FIELDS)[number]>;
 const RATE_RE = /^\d+(\.\d{1,10})?$/;
 const given = (value: string | null | undefined): value is string => value != null && value !== '';
 
@@ -1013,6 +1013,10 @@ export interface FilaExportacion {
   debit_amount: string | null;
   credit_amount: string | null;
   line_description: string | null;
+  /** MNE-001-1025: the line's foreign origin, as `entry import` reads it back; null when it has none. */
+  currency: string | null;
+  foreign_amount: string | null;
+  exchange_rate: string | null;
 }
 
 /**
@@ -1037,7 +1041,10 @@ export async function listEntriesWithLines(
             je.description, je.reference,
             jel.line_number, a.code AS account_code, a.name AS account_name,
             jel.debit_amount::text AS debit_amount, jel.credit_amount::text AS credit_amount,
-            jel.description AS line_description
+            jel.description AS line_description,
+            -- MNE-001-1025: appended, never between, so a reader of the first twelve reads what it read.
+            jel.currency_code AS currency, COALESCE(jel.foreign_debit, jel.foreign_credit)::text AS foreign_amount,
+            jel.exchange_rate::text AS exchange_rate
        FROM journal_entries je
        JOIN journal_entry_lines jel ON jel.journal_entry_id = je.id
        JOIN accounts a ON a.id = jel.account_id

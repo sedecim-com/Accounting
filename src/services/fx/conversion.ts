@@ -1,5 +1,5 @@
 import Decimal from 'decimal.js';
-import { AccountingError } from '../../utils/errors.js';
+import { AccountingError, ValidationError } from '../../utils/errors.js';
 
 // ============================================================
 // LA CONVERSIÓN SE VERIFICA, NO SE CONFÍA (R4 · NIF B-15)
@@ -107,6 +107,32 @@ export function atMinorUnit(
   currency: string = DEFAULT_FUNCTIONAL_CURRENCY
 ): Decimal {
   return new Decimal(amount).toDecimalPlaces(minorUnitDecimals(currency), cut === 'down' ? Decimal.ROUND_DOWN : Decimal.ROUND_HALF_UP);
+}
+
+/**
+ * MNE-001-1021 (#1066) · A document line at the minor unit of its currency,
+ * half-up: the one rounding `lineMoney` (invoice create and edit) and
+ * `documentLinesAtMinorUnit` (posting an invoice or a bill) share. A line worth
+ * less than half the unit is 0.00 rounded, and no entry posts a line of 0.00
+ * (`journal_entry_lines` checks > 0): it is refused by key, naming its amount,
+ * the unit and the zero, instead of failing on a constraint that names nothing.
+ */
+export function documentLineAtMinorUnit(amount: Decimal.Value, currency: string): Decimal {
+  const decimals = minorUnitDecimals(currency);
+  const line = new Decimal(amount);
+  const rounded = line.toDecimalPlaces(decimals, Decimal.ROUND_HALF_UP);
+  if (rounded.isZero() && !line.isZero()) {
+    throw new ValidationError({
+      key: 'error.VALIDATION_ERROR.document_line_rounds_to_zero',
+      params: {
+        amount: line.toFixed(),
+        currency,
+        unit: new Decimal(1).dividedBy(new Decimal(10).pow(decimals)).toFixed(decimals),
+        zero: new Decimal(0).toFixed(decimals),
+      },
+    });
+  }
+  return rounded;
 }
 
 /** The first of `amounts` finer than the minor unit of `currency`: what a door refuses by key, never cuts. */

@@ -40,7 +40,7 @@ async function usEmployee(number: string): Promise<string> {
        hire_date, status, country_code, ssn_encrypted, pay_schedule_id, salary_type,
        currency_code, w4_data, work_state)
      VALUES ($1, $2, $3, $4, 'Worker', $4, '2024-01-01', 'active', 'US', $5, $6,
-       'salary', 'USD', '{"filing_status":"single"}'::jsonb, NULL)`,
+       'salary', 'USD', '{"filing_status":"single"}'::jsonb, 'TX')`,
     [id, f.tenantId, f.entityId, number, encrypt('000-00-0275'), scheduleId]
   );
   return id;

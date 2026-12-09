@@ -2,7 +2,9 @@ import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
 import { v4 as uuidv4 } from 'uuid';
-import { query, closeDatabase, enterTenant } from '../../src/database/connection.js';
+import { query, closeDatabase, enterTenant, withTransaction } from '../../src/database/connection.js';
+import { ensureBaseChart } from '../../src/services/accounting/chart-seed.js';
+import { seedAccountRoles } from '../../src/services/xml-ingestion/account-roles-seed.js';
 import { entityScope, olvidarAlcances } from '../../src/database/scope.js';
 import { getPolicy, resolvePolicy, seedPolicies, listPolicies, policyWording } from '../../src/services/policy/policy-service.js';
 import { PreRegistrationService } from '../../src/services/xml-ingestion/pre-registration-service.js';
@@ -167,6 +169,12 @@ beforeAll(async () => {
   const [{ email }] = (await query<{ email: string }>(`SELECT email FROM users WHERE id = $1`, [inbox.userId])).rows;
   await seedPolicies(ctxOf(inbox));
   await resolvePolicy(ctxOf(inbox), 'lineas_factura_desde', 'conceptos_cfdi', email);
+  // MNE-001-988: a US entity is born without the creditable-tax role (its purchase tax is cost of
+  // the bill's lines), and the inbox still routes a CFDI's VAT to it and holds the CFDI without it
+  // (the 742 spec). This one gets the 1136 and the role an entity seeded before 988 has, so its
+  // CFDIs post and the threshold is what is judged here.
+  await withTransaction((client) => ensureBaseChart(client, inbox.entityId, inbox.userId, { incorporation_country: 'CA' }));
+  await seedAccountRoles(inbox.entityId, inbox.tenantId, inbox.userId, { esMexicana: false });
   // A CFDI names its receiver by RFC; the fixture gives a US entity an EIN.
   await query(`UPDATE legal_entities SET tax_id = 'XAXX010101000', tax_id_type = 'rfc' WHERE id = $1 AND tenant_id = $2`, [
     inbox.entityId,

@@ -341,6 +341,47 @@ describe('minimum_wage_isr_exemption — the text says what the reader does, and
   });
 });
 
+// MNE-001-945 (#1076). How the IMSS quotas reach the cent. No official text
+// gives the SUA's rule, so the text must say so, cite only what was read, and
+// keep today's figure as the default.
+describe('imss_quota_rounding — the text says no official rule exists, and the default changes no figure', () => {
+  const s = spec('imss_quota_rounding');
+
+  it('names imss-quota-rounding.ts as its reader, and that file reads the key', () => {
+    expect(s.impact).toMatch(/Read by imss-quota-rounding\.ts for both IMSS engines/);
+    const file = sourcesNamed('imss-quota-rounding.ts');
+    expect(file).toHaveLength(1);
+    const src = fs.readFileSync(file[0], 'utf8');
+    expect(src).toMatch(/IMSS_QUOTA_ROUNDING_POLICY = 'imss_quota_rounding'/);
+    expect(src).toMatch(/getPolicy\(ctx, IMSS_QUOTA_ROUNDING_POLICY, client\)/);
+  });
+
+  it('the default is the total to the cent, and the example gives the figure of each answer', async () => {
+    const { IMSS_QUOTA_ROUNDINGS } = await import('../../../src/services/payroll/mx/imss-quota-rounding.js');
+    expect(s.defaultValue).toBe('total_to_the_cent');
+    expect(s.options.map((o) => o.value)).toEqual([...IMSS_QUOTA_ROUNDINGS]);
+    expect(s.defaultRationale).toMatch(/choosing nothing changes nothing/);
+    expect(s.impact).toMatch(/pays 117\.77 and 1,007\.03 with the first and 117\.76 and 1,007\.02 with the second/);
+  });
+
+  it('the corpus says no official text fixes the rule, and quotes what was read', () => {
+    const manual = fs.readFileSync(path.join(ROOT, 'src/ai/docs/payroll.md'), 'utf8');
+    expect(manual).toMatch(/NO OFFICIAL TEXT SAYS HOW THE SUA ROUNDS A BRANCH \(#1076, MNE-001-945; read 2026-12-09\)/);
+    expect(manual).toContain('usando el programa informático, autorizado por el Instituto.»');
+    expect(manual).toContain('«Para determinar las contribuciones se considerarán, inclusive, las fracciones del peso.»');
+    expect(manual).toContain('se encuentran diferencias de centavos entre la Cédula de Determinación de Cuotas y Resumen de Liquidación');
+    expect(manual).toMatch(/NEVER present a per-branch rule as the SUA's/);
+  });
+
+  it('cites the same norms in English and in Spanish, and no other', () => {
+    const norms = (text: string): string[] =>
+      [...new Set([...text.matchAll(/\b(LISR|RLISR|CFF|LFT|LSS|RMF|NIF [A-E]-\d+)\b/g)].map((m) => m[1]))].sort();
+    expect(s.defaultRationale).toBe(t('policy.imss_quota_rounding.rationale', {}, 'en'));
+    expect(norms(s.defaultRationale)).toEqual(['CFF', 'LSS']);
+    expect(norms(t('policy.imss_quota_rounding.rationale', {}, 'es'))).toEqual(['CFF', 'LSS']);
+  });
+});
+
 // MNE-001-754 (#855). The month an undone vendor payment leaves the papers.
 // The text names its reader, says the two callers read it once a month, and
 // cites LIVA art. 5 fr. III only for what the corpus carries of it.
@@ -641,6 +682,46 @@ describe('benefit_payment_correction_period — the text names its reader and ci
     expect(fs.readFileSync(path.join(ROOT, 'src/ai/docs/nif-registro.md'), 'utf8')).toMatch(
       /## B-1 — Cambios contables y correcciones de errores\n\n- \*\*Error del ejercicio EN CURSO\*\*[^\n]*\n\s+corrige en el propio ejercicio/
     );
+  });
+});
+
+// MNE-001-907 (#1075). Whether the census of bills reclassified as
+// non-deductible whose VAT a payment left in 1130 also proposes their drafts.
+// The text names its reader and its door, and cites only the two norms the
+// payables manual carries with their source.
+describe('non_deductible_vat_correction — the text names its reader and cites only what the corpus carries', () => {
+  const s = spec('non_deductible_vat_correction');
+  const reader = (): string => {
+    const files = sourcesNamed('non-deductible-vat-correction.ts');
+    expect(files).toHaveLength(1);
+    return fs.readFileSync(files[0], 'utf8');
+  };
+
+  it('names its reader, which declares the key, reads it and refuses by key under the default list_only', () => {
+    expect(s.impact).toMatch(/non-deductible-vat-correction\.ts reads it for each request/);
+    expect(reader()).toMatch(/NON_DEDUCTIBLE_VAT_CORRECTION_POLICY = 'non_deductible_vat_correction'/);
+    expect(reader()).toMatch(/getPolicy\(scope, NON_DEDUCTIBLE_VAT_CORRECTION_POLICY, c\)/);
+    expect(reader()).toMatch(/key: 'ap\.non_deductible_vat_correction\.list_only'/);
+    expect(s.defaultValue).toBe('list_only');
+    expect(s.options.map((o) => o.value)).toEqual(['list_only', 'draft_correction']);
+  });
+
+  it('names the door that exists, and says nothing is posted or reopened', () => {
+    expect(s.impact).toMatch(/`npm run correct:non-deductible-vat`/);
+    const scripts = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')) as { scripts: Record<string, string> };
+    expect(scripts.scripts['correct:non-deductible-vat']).toBe('tsx scripts/correct-non-deductible-vat.ts');
+    expect(s.impact).toMatch(/nothing is posted and no period is reopened/);
+  });
+
+  it('cites LIVA art. 5o. fr. I and LISR art. 27 fr. III, in English and in Spanish, as the payables manual carries them', () => {
+    const norms = (text: string): string[] =>
+      [...new Set([...text.matchAll(/\b(LISR art\. \d+ fr\. [IVX]+|LIVA art\. \d+o\. fr\. [IVX]+|CFF|RMF|NIF [A-E]-\d+)\b/g)].map((m) => m[1]))].sort();
+    expect(s.defaultRationale).toBe(t('policy.non_deductible_vat_correction.rationale', {}, 'en'));
+    expect(norms(s.defaultRationale)).toEqual(['LISR art. 27 fr. III', 'LIVA art. 5o. fr. I']);
+    expect(norms(t('policy.non_deductible_vat_correction.rationale', {}, 'es'))).toEqual(['LISR art. 27 fr. III', 'LIVA art. 5o. fr. I']);
+    const manual = fs.readFileSync(path.join(ROOT, 'src/ai/docs/payables.md'), 'utf8');
+    expect(manual).toMatch(/LIVA art\. 5o\., fr\. I \(https:\/\/www\.diputados\.gob\.mx\/LeyesBiblio\/pdf\/LIVA\.pdf/);
+    expect(manual).toMatch(/LISR art\. 27 fr\. III/);
   });
 });
 

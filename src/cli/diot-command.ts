@@ -1,6 +1,7 @@
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import * as path from 'node:path';
 import type { Command } from 'commander';
+import Decimal from 'decimal.js';
 import { bootstrapTenant } from '../ai/context.js';
 import {
   construirDiot,
@@ -576,6 +577,19 @@ export function registerDiotCommand(program: Command, deps: DiotCommandDeps): vo
     );
   };
 
+  /** MNE-001-918 · The IVA the month paid and may not credit (§3.4 of the SAT file). */
+  const notCreditable = (d: DiotConstruida): Decimal => new Decimal(d.totales.nonCreditableVat ?? '0');
+  /** MNE-001-918 · The IVA paid, split in what ties to 1130 and what the file's §3.4 box declares; '' when nothing is not creditable. */
+  const vatPaidTie = (d: DiotConstruida): string => {
+    if (notCreditable(d).isZero()) return '';
+    const creditable = new Decimal(d.totales.ivaAcreditablePagado);
+    return `  ${t('fiscal_mx.diot.check.vat_paid_tie', {
+      paid: formatMoneyMx(creditable.plus(notCreditable(d)).toFixed(4)),
+      creditable: formatMoneyMx(creditable.toFixed(4)),
+      notCreditable: formatMoneyMx(notCreditable(d).toFixed(4)),
+    })}\n`;
+  };
+
   /** Los totales por casilla, que es como la declaración se captura. */
   const totales = (d: DiotConstruida): string => {
     const c = deps.palette;
@@ -596,6 +610,7 @@ export function registerDiotCommand(program: Command, deps: DiotCommandDeps): vo
     return (
       `\n${filas.join('\n')}\n\n` +
       c.bold(total('fiscal_mx.diot.totals.creditable_paid', d.totales.ivaAcreditablePagado)) +
+      (notCreditable(d).isZero() ? '' : c.dim(total('fiscal_mx.diot.totals.not_creditable_paid', notCreditable(d).toFixed(4)))) +
       c.dim(total('fiscal_mx.diot.totals.withheld', d.totales.ivaRetenido)) +
       c.dim(`  ${t('fiscal_mx.diot.totals.tie_out')}\n`)
     );
@@ -745,9 +760,11 @@ Examples:
               })}\n`
             )
           );
+          process.stderr.write(c.dim(vatPaidTie(d)));
         } else {
           out.write(cabecera(d));
           out.write(c.dim(`  ${t('fiscal_mx.e_accounting.balance.checks_run', { checks: corridas.join(', ') })}\n\n`));
+          if (vatPaidTie(d) !== '') out.write(`${c.dim(vatPaidTie(d))}\n`);
           const lineas = lineasDeHallazgos(hallazgos, c);
           if (lineas.length === 0) {
             out.write(`  ${MARK.limpio} ${t('fiscal_mx.diot.check.clean', { count: corridas.length })}\n\n`);
