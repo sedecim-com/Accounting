@@ -5885,6 +5885,9 @@ export const EN = {
   /** The envelope of `diot check --json`, on stderr. */
   'fiscal_mx.diot.check.envelope':
     '{rfc} · DIOT {month}/{year} · {parties, plural, one {# third party} other {# third parties}} · creditable IVA paid {amount} · checks: {checks}',
+  /** MNE-001-918 · `diot check` when the month paid IVA it may not credit; amounts already formatted. */
+  'fiscal_mx.diot.check.vat_paid_tie':
+    'IVA paid in the month {paid} = {creditable} creditable, which ties to the creditable IVA account, + {notCreditable} not creditable, which the SAT file declares in field 37 (§3.4; field 45 for a foreign supplier).',
   /** `diot check` with no findings. */
   'fiscal_mx.diot.check.clean':
     'no findings: the DIOT passes the {count, plural, one {# check} other {# checks}} asked for.',
@@ -5906,6 +5909,8 @@ export const EN = {
   'fiscal_mx.diot.totals.other': 'other ({label})',
   /** The creditable IVA paid in the month; the amount is padded after it at the call site. */
   'fiscal_mx.diot.totals.creditable_paid': 'Creditable IVA paid in the month',
+  /** MNE-001-918 · The IVA paid in the month that is not creditable, shown only when there is some; the amount is padded after it. */
+  'fiscal_mx.diot.totals.not_creditable_paid': 'Non-creditable IVA paid',
   /** The IVA withheld from third parties; the amount is padded after it at the call site. */
   'fiscal_mx.diot.totals.withheld': 'IVA withheld from third parties',
   /** Under the totals: tie them out before capturing. */
@@ -6465,12 +6470,12 @@ export const EN = {
     'The answer {decision} = {answer} is kept and the CFDI stays held: the entry that takes its amount to account {account}, the one of the role {role}, is not built yet (a pending task), and its lines are coded to other accounts. Code each line to {account} with `mnemosine bill inbox edit {id} --line <n> --account {account}` and run it again. Nothing was posted.',
   /** `DIOT-IVA-NOT-CREDITABLE` (MNE-001-906): a notice of the DIOT and of the IVA paper; `iva` is the month's share, four decimals. */
   'diot.finding.vat_not_creditable':
-    'Bill {billNumber}: {iva} of IVA paid this month is not creditable. Its entry took the IVA to the non-deductible expense with the expense itself (LIVA art. 5o. fr. I), so the month credits 0.00 for it, as the ledger did. The DIOT declares the value of its acts with no creditable IVA; the boxes of non-creditable IVA are not filled yet (a pending task), so the file does not declare the {iva}.',
+    'Bill {billNumber}: {iva} of IVA paid this month is not creditable. Its entry took the IVA to the non-deductible expense with the expense itself (LIVA art. 5o. fr. I), so the month credits 0.00 for it, as the ledger did. The DIOT declares the value of its acts with no creditable IVA, and the SAT file declares the {iva} as IVA not creditable for not meeting the requisites: field 37 of the 2025 layout, §3.4 (field 45 for a foreign supplier).',
   // ==== end of MNE-001-906 ====
   // ==== MNE-001-908 · a restaurant meal split by LISR art. 28 fr. XX (issue #1075) ====
   /** `DIOT-IVA-NOT-CREDITABLE` on a split meal: `iva` is the month's share the entry did not park, `credited` what the month credits; four decimals. */
   'diot.finding.vat_partly_not_creditable':
-    'Bill {billNumber}: {iva} of IVA paid this month is not creditable. Its entry split the meal by LISR art. 28 fr. XX and parked only the IVA of the deductible share (LIVA art. 5o. fr. I), so the month credits {credited} for it, as the ledger did; the rest went to the non-deductible expense. The boxes of non-creditable IVA of the DIOT are not filled yet (a pending task), so the file does not declare the {iva}.',
+    'Bill {billNumber}: {iva} of IVA paid this month is not creditable. Its entry split the meal by LISR art. 28 fr. XX and parked only the IVA of the deductible share (LIVA art. 5o. fr. I), so the month credits {credited} for it, as the ledger did; the rest went to the non-deductible expense. The SAT file declares the {iva} as IVA not creditable for not meeting the requisites: field 37 of the 2025 layout, §3.4 (field 45 for a foreign supplier).',
   // ==== end of MNE-001-908 ====
   // ---- MNE-001-1054 · a split meal paid in parts before MNE-001-1031: census and correcting draft (issue #1075) ----
   'ap.split_meal_correction.draft_pending':
