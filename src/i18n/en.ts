@@ -416,6 +416,11 @@ export const EN = {
     '{amount} is finer than the minor unit of {currency} ({decimals} decimals). A payment to a vendor, what it applies and the discount it takes are stated at the minor unit and are not rounded to fit: correct the amount.',
   // ---- end of MNE-001-862 part 2d ----
 
+  // ---- MNE-001-988 · sales tax paid on a purchase is cost of the bill's lines, purchase-tax-cost.ts (issue #124) ----
+  'error.PURCHASE_TAX_WITHOUT_BASE':
+    '{document} carries {tax} of tax and its lines add up to zero or less. Nothing was posted: the sales tax of a purchase is part of the cost of its lines, split by their amounts, so give the bill the lines it pays for.',
+  // ---- end of MNE-001-988 ----
+
   // ---- MNE-001-1020 · a statement movement finer than the minor unit of its account's currency is refused at import, bank-statement-service.ts and routes/bank-reconciliation.ts (issue #1066) ----
   'error.VALIDATION_ERROR.bank_movement_minor_unit':
     '{file}: movement {row}{line, select, none {} other { (line {line})}}, dated {date}, states {amount}, finer than the minor unit of {currency} ({decimals} decimals), the currency of the account "{account}". Nothing was imported: the books post {currency} at its minor unit, so this movement would never reach them. Correct the amount in the file, or ask the bank for the statement again, and import it again.',

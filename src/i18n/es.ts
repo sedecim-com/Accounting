@@ -348,6 +348,10 @@ export const ES: Record<keyof typeof EN, string> = {
   'error.VALIDATION_ERROR.vendor_amount_minor_unit':
     '{amount} es más fino que la unidad mínima de {currency} ({decimals} decimales). Un pago a proveedor, lo que aplica y el descuento que toma se escriben a la unidad mínima y no se redondean para que quepan: corrige el importe.',
   // ---- end of MNE-001-862 part 2d ----
+  // ---- MNE-001-988 · sales tax paid on a purchase is cost of the bill's lines; see en.ts ----
+  'error.PURCHASE_TAX_WITHOUT_BASE':
+    '{document} trae {tax} de impuesto y sus renglones suman cero o menos. No se registró nada: el impuesto sobre ventas de una compra es costo de sus renglones, repartido por su importe, así que dale a la factura los renglones que paga.',
+  // ---- end of MNE-001-988 ----
   // ---- MNE-001-1020 · a statement movement finer than the minor unit of its account's currency is refused at import; see en.ts ----
   'error.VALIDATION_ERROR.bank_movement_minor_unit':
     '{file}: el movimiento {row}{line, select, none {} other { (renglón {line})}}, del {date}, trae {amount}, más fino que la unidad mínima de {currency} ({decimals} decimales), la moneda de la cuenta «{account}». No se importó nada: los libros registran {currency} a su unidad mínima, así que ese movimiento nunca llegaría a ellos. Corrige el importe en el archivo, o pide de nuevo el estado al banco, e impórtalo otra vez.',
