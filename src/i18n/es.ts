@@ -851,6 +851,15 @@ export const ES: Record<keyof typeof EN, string> = {
     'o ninguno registrado) se calculan sobre el salario diario integrado, y sin él saldrían en 0.00, debajo del ' +
     'límite inferior del salario mínimo del área (LSS art. 28). Falta: {missing}. No se escribió ningún recibo.',
   // ---- end of MNE-001-1052 ----
+  // ---- MNE-001-1117 · the run refuses a US worker with no work state; see en.ts ----
+  'payroll.us.employee_work_state':
+    'el estado donde trabaja el empleado {employee}, que se fija con `mnemosine employee edit {employee} --work-state <clave>` ' +
+    '(la clave de dos letras: TX, CA, NY…)',
+  'error.VALIDATION_ERROR.payroll.us_work_state_missing':
+    'La corrida {run} no se calculó: un recibo de Estados Unidos retiene el impuesto estatal sobre la renta y el seguro ' +
+    'estatal de incapacidad, y causa el impuesto estatal de desempleo (SUTA), del estado donde trabaja el empleado, y sin él ' +
+    'no saldría nada de eso, sin aviso. Falta: {missing}. No se escribió ningún recibo.',
+  // ---- end of MNE-001-1117 ----
   // ---- MNE-001-927 · the work-risk premium of the employer registration; see en.ts ----
   'error.VALIDATION_ERROR.payroll.risk_premium_missing':
     'La corrida {run} no se calculó: no está registrada la prima de riesgo de trabajo del registro patronal {registration} ' +
@@ -8199,7 +8208,7 @@ export const ES: Record<keyof typeof EN, string> = {
   // ---- MNE-001-928 · employee edit sets the payroll CFDI's receiver data; see en.ts ----
   'help.employee.edit.option.file': 'objeto JSON con "rfc", "curp" y/o "nss": los identificadores nunca van en la línea de comandos',
   'help.employee.edit.option.risk_class': 'clase de riesgo de trabajo, de 1 a 5 (99 si no aplica)',
-  'help.employee.edit.option.work_state': 'clave del SAT del estado donde trabaja el empleado: JAL, CMX, NLE…',
+  'help.employee.edit.option.work_state': 'estado donde trabaja el empleado: la clave del SAT si es de México (JAL, CMX, NLE…), la de dos letras si es de Estados Unidos (TX, CA, NY…)',
   'payroll.employee.edit.nothing_to_set':
     'Nada que fijar: pasa --postal-code, --risk-class, --work-state, --sbc o --file (RFC, CURP, NSS), o --w4 (el Form W-4).',
   // ---- end of MNE-001-928 ----

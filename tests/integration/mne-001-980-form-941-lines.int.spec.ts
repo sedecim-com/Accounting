@@ -2,6 +2,7 @@ import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { v4 as uuidv4 } from 'uuid';
 import { query, closeDatabase } from '../../src/database/connection.js';
 import { crearInquilino, type Fixture } from './helpers/tenant-fixture.js';
+import { apartarCatalogos } from './helpers/catalogos-globales.js';
 import { calculatePayRun } from '../../src/services/payroll/common/pay-run-service.js';
 import { generateForm941, type Form941Data } from '../../src/services/payroll/usa/forms/form-941-generator.js';
 import { entityScope } from '../../src/database/scope.js';
@@ -50,9 +51,9 @@ async function usEmployee(number: string): Promise<string> {
   await query(
     `INSERT INTO employees (id, tenant_id, entity_id, employee_number, first_name, last_name,
        hire_date, status, country_code, ssn_encrypted, pay_schedule_id, salary_type,
-       currency_code, w4_data)
+       currency_code, w4_data, work_state)
      VALUES ($1, $2, $3, $4, 'Worker', $4, '2020-01-01', 'active', 'US', $5, $6,
-       'salary', 'USD', '{"filing_status":"single"}'::jsonb)`,
+       'salary', 'USD', '{"filing_status":"single"}'::jsonb, 'TX')`,
     [id, f.tenantId, f.entityId, number, encrypt('000-00-0980'), schedule]
   );
   return id;
@@ -110,11 +111,21 @@ async function filings(): Promise<Array<{ id: string; status: string; line_12: s
 
 const cents = (n: number): number => Math.round(n * 100) / 100;
 
+apartarCatalogos('tax_parameters');
+
 let fit: number;
 let first: Form941Data;
 
 beforeAll(async () => {
   f = await crearInquilino('MNE-001-980 · form 941 lines', { pais: 'US' });
+  // The worker works in Texas (MNE-001-1117: a US run refuses a worker with no work state). Migration 009
+  // seeds TX only for 2026, so its SUTA row is copied to 2024 here, synthetic (2.7 % on 9,000), and the
+  // catalogue is restored after the file.
+  await query(
+    `INSERT INTO tax_parameters (jurisdiction, tax_year, params, effective_from, effective_to)
+     SELECT 'US-TX', 2024, params, DATE '2024-01-01', DATE '2024-12-31'
+       FROM tax_parameters WHERE jurisdiction = 'US-TX' AND tax_year = 2026`
+  );
   schedule = uuidv4();
   offCycle = uuidv4();
   await query(
