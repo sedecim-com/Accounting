@@ -6652,6 +6652,30 @@
     },
     {
       "class": "policy-key",
+      "where": "fx_revaluation_unmarked_account",
+      "es": "fx_revaluation_unmarked_account",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English (MNE-001-866): what the closing revaluation does with a foreign balance on an account nobody marked as monetary or not."
+    },
+    {
+      "class": "policy-value",
+      "where": "fx_revaluation_unmarked_account/warn",
+      "es": "warn",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English: the run lists each unmarked account and revalues the rest."
+    },
+    {
+      "class": "policy-value",
+      "where": "fx_revaluation_unmarked_account/block",
+      "es": "block",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English: the run is refused until each unmarked account is marked."
+    },
+    {
+      "class": "policy-key",
       "where": "fx_payment_through_other_currency_account",
       "es": "fx_payment_through_other_currency_account",
       "en": null,

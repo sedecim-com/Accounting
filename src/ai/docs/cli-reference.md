@@ -2265,7 +2265,7 @@ Set the governance flags of an account (who may post to it, and how)
 Arguments:
   code                     account code or id
   pairs                    key=value: allow-manual, header, control-account,
-                           require-subsidiary, currency
+                           require-subsidiary, currency, monetary
 
 Options:
   -e, --entity <idOrName>  legal entity to operate on (defaults to the active
@@ -2282,6 +2282,8 @@ Examples:
   mnemosine account set 1120 control-account=true require-subsidiary=true
   # Restrict the dollar bank account to USD, validating before writing.
   mnemosine account set 1112 currency=USD --dry-run
+  # A dollar advance is not a monetary item: it keeps its historical rate at the close.
+  mnemosine account set 1150 monetary=false
 ```
 
 ### `mnemosine account balance` (alias: saldo)
@@ -8300,10 +8302,11 @@ Options:
 
 Commands:
   revalue|revaluar [options] <period>  Revalue the foreign-currency receivables,
-                                       payables and banks at the closing rate,
-                                       and reverse it on day 1 of the next
-                                       period. It belongs after the soft close;
-                                       a later run posts only what moved since
+                                       payables, banks and accounts marked
+                                       monetary at the closing rate, and reverse
+                                       it on day 1 of the next period. It
+                                       belongs after the soft close; a later run
+                                       posts only what moved since
   help [command]                       display help for command
 ```
 
@@ -8312,9 +8315,9 @@ Commands:
 ```
 Usage: mnemosine closing fx revalue|revaluar [options] <period>
 
-Revalue the foreign-currency receivables, payables and banks at the closing
-rate, and reverse it on day 1 of the next period. It belongs after the soft
-close; a later run posts only what moved since
+Revalue the foreign-currency receivables, payables, banks and accounts marked
+monetary at the closing rate, and reverse it on day 1 of the next period. It
+belongs after the soft close; a later run posts only what moved since
 
 Arguments:
   period                                   period to revalue: 2026-08, its id, or part of its name

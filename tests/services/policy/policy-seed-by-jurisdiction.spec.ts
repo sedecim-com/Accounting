@@ -53,22 +53,22 @@ describe('the reclassification of the catalog', () => {
       'ingest_auto_post_max_monto', 'umbral_capitalizacion_mxn', 'umbral_anticipado_mxn', 'cotejo_monto_maximo_auto',
       'catalogo_entidad_no_mexicana', 'devengo_vacaciones', 'fuente_tipo_cambio', 'base_depreciacion',
       'lineas_factura_desde', 'cfdi_periodo_cerrado', 'received_cfdi_exchange_rate',
-      'fx_payment_through_other_currency_account',
+      'fx_payment_through_other_currency_account', 'fx_revaluation_unmarked_account',
     ]) {
       const spec = getPolicySpec(k);
       expect(spec && policyAppliesIn(spec, 'US'), k).toBe(true);
     }
   });
 
-  it('65 keys are Mexican only, 48 universal, and three are of the United States only (MNE-001-979, MNE-001-977, MNE-001-981)', () => {
-    expect(POLICY_CATALOG).toHaveLength(116);
+  it('65 keys are Mexican only, 49 universal, and three are of the United States only (MNE-001-979, MNE-001-977, MNE-001-981)', () => {
+    expect(POLICY_CATALOG).toHaveLength(117);
     expect(mexicoOnly()).toHaveLength(65);
     expect(unitedStatesOnly()).toEqual(['us_federal_deposit_schedule', 'us_supplemental_wage_method', 'us_futa_credit_reduction_accrual']);
   });
 
   it('docs/jurisdicciones.md §3.3 classifies the same keys the catalog does, each once', () => {
     const doc = fs.readFileSync(path.join(process.cwd(), 'docs/jurisdicciones.md'), 'utf8');
-    const from = doc.indexOf('**Reclasificación de las 116 claves.**');
+    const from = doc.indexOf('**Reclasificación de las 117 claves.**');
     expect(from).toBeGreaterThan(0);
     const table = doc.slice(from, doc.indexOf('\n\n', doc.indexOf('\n|', from)));
     const groups = new Map<string, string[]>();
@@ -101,7 +101,7 @@ describe('seedPolicies: the keys of the seed jurisdictions, in one statement', (
     const [tenant, entity, catalog, jurisdiction] = mockQuery.mock.calls[0][1] as [string, null, string, null];
     expect([tenant, entity, jurisdiction]).toEqual(['t1', null, null]);
     const rows = JSON.parse(catalog) as Array<{ key: string; not_in: string[]; default_value: string }>;
-    expect(rows).toHaveLength(116);
+    expect(rows).toHaveLength(117);
     expect(rows.find((x) => x.key === 'us_federal_deposit_schedule')?.not_in).toEqual(['MX']);
     expect(rows.find((x) => x.key === 'us_supplemental_wage_method')?.not_in).toEqual(['MX']);
     expect(rows.find((x) => x.key === 'rep_ventana_dias')?.not_in).toEqual(['US']);

@@ -43,7 +43,7 @@ function plan(over: Partial<RevaluationRun> = {}): RevaluationRun {
       bookBalance: '17500.0000', rate: '18.2000000000', revaluedBalance: '18200.0000',
       alreadyPosted: '0.0000', difference: '700.0000',
     }],
-    gain: '700.0000', loss: '0.0000', alreadyRun: null, sequence: 1, entry: null, reversal: null,
+    gain: '700.0000', loss: '0.0000', alreadyRun: null, sequence: 1, entry: null, reversal: null, unmarked: [],
     ...over,
   };
 }
@@ -152,5 +152,16 @@ describe('closing fx revalue · the action path', () => {
     m.revalue.mockResolvedValueOnce(plan({ sequence: 2 }));
     await cli(['2026-08', '--dry-run']);
     expect(err).toMatch(/Supplementary run 2/);
+  });
+
+  it('MNE-001-866 · lists apart, on stderr, each account in a foreign currency that nobody marked; stdout keeps its one document', async () => {
+    m.revalue.mockResolvedValueOnce(
+      plan({ unmarked: [{ accountId: 'a2', accountCode: '2520', currency: 'USD', foreignBalance: '-2000.0000', bookBalance: '-37000.0000' }] })
+    );
+    const r = await cli(['2026-08', '--dry-run', '--json']);
+    expect(r.code).toBe(ExitCode.OK);
+    expect((JSON.parse(out) as { rows: Array<{ account: string }> }).rows.map((x) => x.account)).toEqual(['1150']);
+    expect(err).toMatch(/1 account holds a balance in a foreign currency and nobody marked it as monetary or not: it is not revalued\./);
+    expect(err).toMatch(/\n {2}2520 USD -2000\.0000 \(book -37000\.0000\)\n/);
   });
 });
