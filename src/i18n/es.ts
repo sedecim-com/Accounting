@@ -10290,6 +10290,11 @@ export const ES: Record<keyof typeof EN, string> = {
     'No se construyó ningún archivo que comprobar contra el XSD del SAT ({schema}), así que `balance generate` ' +
     'también lo rechaza: {cause}',
   // --- end of MNE-001-774 ---
+  'anexo24.voucher.origin_cfdi_without_node':
+    'El origen de esta póliza lleva {count, plural, one {el CFDI} other {los CFDI}} {uuids} y el archivo no ' +
+    '{count, plural, one {lo declara} other {los declara}}: sin el folio fiscal la autoridad no puede cruzar la ' +
+    'operación (RMF 2026 regla 2.8.1.5 fr. III). Revisa que el CFDI esté registrado en esta entidad y vuelve a ' +
+    'generar.',
   // --- e-accounting balance · the builder's own rules (MNE-001-775, #608) ---
   'anexo24.balance.rfc':
     'El RFC de la entidad «{rfc}» no es uno que el XSD del SAT (BalanzaComprobacion_1_3.xsd) acepte: 3 o 4 ' +

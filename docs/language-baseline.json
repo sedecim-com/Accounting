@@ -1691,7 +1691,7 @@
       "src/services/sat/anexo24/catalogo-cuentas.ts": 13,
       "src/services/sat/anexo24/polizas-auxiliar-xml.ts": 7,
       "src/services/sat/anexo24/polizas-invariantes.ts": 20,
-      "src/services/sat/anexo24/polizas-service.ts": 40,
+      "src/services/sat/anexo24/polizas-service.ts": 41,
       "src/services/sat/anexo24/polizas-xml.ts": 28,
       "src/services/sat/anexo24/seal.ts": 1,
       "src/services/sat/anexo24/validador.ts": 17,

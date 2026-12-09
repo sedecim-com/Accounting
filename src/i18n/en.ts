@@ -11291,6 +11291,12 @@ export const EN = {
   'anexo24.xsd.not_built':
     'No file was built to check against the SAT XSD ({schema}), so `balance generate` refuses it as well: {cause}',
   // --- end of MNE-001-774 ---
+  // --- e-accounting voucher|subledger generate · origin-cfdi-without-node (MNE-001-896, #608) ---
+  'anexo24.voucher.origin_cfdi_without_node':
+    'The origin of this voucher carries {count, plural, one {the CFDI} other {the CFDIs}} {uuids} and the file does ' +
+    'not declare {count, plural, one {it} other {them}}: without the fiscal folio the authority cannot cross-check ' +
+    'the operation (RMF 2026 rule 2.8.1.5, section III). Check that the CFDI is registered in this entity and ' +
+    'generate again.',
   // --- e-accounting balance · the builder's own rules (MNE-001-775, #608) ---
   'anexo24.balance.rfc':
     'The entity RFC «{rfc}» is not one the SAT XSD (BalanzaComprobacion_1_3.xsd) accepts: 3 or 4 letters, the ' +
