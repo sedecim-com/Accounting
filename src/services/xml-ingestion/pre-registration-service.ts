@@ -88,6 +88,12 @@ export function foreignCfdiReason(entityRfc: string, issuerRfc: string, receiver
   );
 }
 
+/**
+ * MNE-001-777: the plan of `planDeAsiento` with the tenant it read with the entity, so the
+ * trail that `guardarClasificacion` writes from it does not ask the entity again.
+ */
+type PlanWithTenant = PlanDeAsiento & { tenantId: string };
+
 export class DuplicateError extends Error {
   constructor(message: string, public existingId: string) {
     super(message);
@@ -961,7 +967,7 @@ export class PreRegistrationService {
    */
   private async guardarClasificacion(
     preReg: Record<string, unknown>,
-    plan: PlanDeAsiento,
+    plan: PlanWithTenant,
     /** MNE-001-906: a postable CFDI the door still holds is `blocked`, not `ready`. */
     held = false
   ): Promise<void> {
@@ -972,10 +978,6 @@ export class PreRegistrationService {
       : c.verdict === 'needs_input' ? 'pending'
       : c.verdict === 'blocked' ? 'blocked'
       : 'skipped';
-    const tenant = await query<{ tenant_id: string }>(
-      `SELECT tenant_id FROM legal_entities WHERE id = $1`,
-      [preReg.entity_id]
-    );
     await query(
       `INSERT INTO cfdi_classifications (
         id, tenant_id, entity_id, cfdi_uuid, tipo_comprobante, direction,
@@ -1001,7 +1003,7 @@ export class PreRegistrationService {
                     status = EXCLUDED.status,
                     updated_at = NOW()`,
       [
-        uuidv4(), tenant.rows[0]?.tenant_id, preReg.entity_id,
+        uuidv4(), plan.tenantId, preReg.entity_id,
         c.facts.uuid, c.facts.tipo, c.facts.direction,
         c.case?.id ?? null, JSON.stringify(c.facts), JSON.stringify(c.decisions),
         estado,
@@ -1020,7 +1022,7 @@ export class PreRegistrationService {
     fx: ReceivedFx | null = null,
     /** MNE-001-999 and 1027: the live bill this CFDI substitutes, or the CFDI that substitutes it, as the door found them. */
     related: ReceivedRelation = {}
-  ): Promise<PlanDeAsiento | null> {
+  ): Promise<PlanWithTenant | null> {
     if (!preReg.xml_document_id) return null;
 
     // MNE-001-906: the answers a person gave for this CFDI ride on the read of its XML, from its trail.
@@ -1169,7 +1171,7 @@ export class PreRegistrationService {
           'cfdi_periodo_cerrado=periodo_actual; la fecha fiscal del documento no cambia.'
       );
     }
-    return plan;
+    return Object.assign(plan, { tenantId: entidad.rows[0].tenant_id });
   }
 
   /** Armado directo para documentos sin CFDI. */

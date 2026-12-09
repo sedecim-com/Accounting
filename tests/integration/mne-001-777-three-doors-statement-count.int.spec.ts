@@ -1,0 +1,253 @@
+import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
+import fs from 'node:fs';
+import path from 'node:path';
+import pg from 'pg';
+import { v4 as uuidv4 } from 'uuid';
+import { Router } from 'express';
+import { query, closeDatabase, enterTenant } from '../../src/database/connection.js';
+import { crearInquilino, crearEntidadHermana, fechaEnPeriodo, type Fixture } from './helpers/tenant-fixture.js';
+import { levantar, pedir, sesionDe, type Servidor } from './helpers/servidor.js';
+import { createJournalEntry, drainAttestations } from '../../src/services/accounting/posting.js';
+import { JournalEntryType } from '../../src/types/index.js';
+import { PreRegistrationService } from '../../src/services/xml-ingestion/pre-registration-service.js';
+import { resolvePolicy, seedPolicies } from '../../src/services/policy/policy-service.js';
+import { generarBalanza, verificarBalanza } from '../../src/services/sat/anexo24/balanza-service.js';
+import payrollRouter from '../../src/api/rest/routes/payroll.js';
+import { negotiateLocale } from '../../src/api/rest/middleware/locale.js';
+
+// ============================================================
+// MNE-001-777 (#692) · three doors that read again what they had just read.
+//
+// Counted against Postgres like MNE-001-771: every statement any pg client
+// sends while the door runs. Under a tenant context each `query()` costs four
+// (BEGIN, set_config, the statement, COMMIT).
+//
+// By hand, measured on develop 13f085c8 before the change:
+//   · inbox, one received CFDI posted: 126; the trail re-read the entity's
+//     tenant (4 statements) → 122.
+//   · POST /v1/payroll/pay-runs, one run created: the route's period read (4)
+//     + the creation's transaction (5) = 9 → 5.
+//   · balance generate, one entity and one month: 23 reads × 4 = 92 dry, 96
+//     archiving; the catalog fallback re-read the taxpayer and one policy (2)
+//     and the trial balance read its closing criterion four times (3 extra):
+//     18 × 4 = 72 dry, 76 archiving; `balance check` 92 → 72.
+// ============================================================
+
+const text = (c: unknown[]): string => (typeof c[0] === 'string' ? c[0] : String((c[0] as { text?: string }).text));
+
+async function counted<T>(fn: () => Promise<T>): Promise<{ sql: string[]; value: T }> {
+  const spy = vi.spyOn(pg.Client.prototype, 'query');
+  let value!: T;
+  let sql: string[];
+  try {
+    value = await fn();
+  } finally {
+    // Read before restoring: restoring clears the recorded calls.
+    sql = spy.mock.calls.map((c) => text(c as unknown[]).replace(/\s+/g, ' ').trim());
+    spy.mockRestore();
+  }
+  return { sql, value };
+}
+
+afterAll(async () => {
+  await drainAttestations(3000);
+  await closeDatabase();
+});
+
+describe('MNE-001-777 · the inbox writes the trail with the tenant it already read', () => {
+  const BILL = fs.readFileSync(path.join(__dirname, '..', 'fixtures', 'cfdi', 'factura-consultoria-2001.xml'), 'utf8');
+  const svc = new PreRegistrationService();
+  let f: Fixture;
+
+  beforeAll(async () => {
+    f = await crearInquilino('MNE-001-777 inbox');
+    const ctx = { tenantId: f.tenantId, entityId: f.entityId };
+    const [{ email }] = (await query<{ email: string }>(`SELECT email FROM users WHERE id = $1`, [f.userId])).rows;
+    await seedPolicies(ctx);
+    await resolvePolicy(ctx, 'lineas_factura_desde', 'conceptos_cfdi', email);
+    await query(
+      `INSERT INTO vendors (id, entity_id, vendor_number, company_name, tax_id, tax_id_type, currency_code, created_by, default_expense_account_id)
+       VALUES ($1, $2, 'V-777', 'Servicios Integrales SA', 'SIN060101AB1', 'rfc', 'MXN', $3, $4)`,
+      [uuidv4(), f.entityId, f.userId, f.cuentas['6100']]
+    );
+  }, 240_000);
+
+  it('a received CFDI posts in 122 statements, the trail carries the entity tenant, and the entry is the same', async () => {
+    enterTenant(f.tenantId);
+    const uuid = uuidv4().toUpperCase();
+    const up = await svc.processXMLUpload(
+      f.entityId,
+      BILL.replace('F7C0E1A3-6D41-4C8F-B05E-314C5D6E7F80', uuid).replace('Folio="2001"', `Folio="${uuid.slice(0, 8)}"`),
+      'manual_upload', f.userId
+    );
+    await drainAttestations(3000);
+
+    const { sql, value } = await counted(() => svc.processToAccounting(up.preRegistration, f.userId));
+    const trail = sql.findIndex((s) => s.startsWith('INSERT INTO cfdi_classifications'));
+    expect(trail).toBeGreaterThan(0);
+    expect(sql.slice(0, trail).filter((s) => s === 'SELECT tenant_id FROM legal_entities WHERE id = $1')).toEqual([]);
+    expect(sql).toHaveLength(122);
+
+    const [row] = (await query<{ tenant_id: string; status: string; case_id: string }>(
+      `SELECT tenant_id, status, case_id FROM cfdi_classifications WHERE entity_id = $1 AND cfdi_uuid = $2`,
+      [f.entityId, uuid]
+    )).rows;
+    expect(row).toEqual({ tenant_id: f.tenantId, status: 'posted', case_id: 'ingreso_recibido_ppd' });
+    const billId = (value.bill as { id: string }).id;
+    const lines = (await query<{ lines: string[] }>(
+      `SELECT array_agg(a.code || ' ' || COALESCE(l.debit_amount, 0)::text || '/' || COALESCE(l.credit_amount, 0)::text
+                        ORDER BY a.code COLLATE "C") AS lines
+         FROM bills b
+         JOIN journal_entry_lines l ON l.journal_entry_id = b.journal_entry_id
+         JOIN accounts a ON a.id = l.account_id
+        WHERE b.id = $1 AND b.entity_id = $2`,
+      [billId, f.entityId]
+    )).rows[0].lines;
+    expect(lines).toEqual(['1135 1280.0000/0', '2110 0/9280.0000', '6100 8000.0000/0']);
+  }, 120_000);
+});
+
+describe('MNE-001-777 · POST /v1/payroll/pay-runs reads the period once', () => {
+  let f: Fixture;
+  let sibling: Fixture;
+  let srv: Servidor;
+  let schedule: string;
+  let siblingSchedule: string;
+  let months = 0;
+
+  async function newSchedule(fx: Fixture): Promise<string> {
+    const id = uuidv4();
+    await query(
+      `INSERT INTO pay_schedules (id, tenant_id, entity_id, name, frequency, country_code, first_period_start, is_active)
+       VALUES ($1, $2, $3, 'Monthly', 'monthly', 'MX', '2026-01-01', true)`,
+      [id, fx.tenantId, fx.entityId]
+    );
+    return id;
+  }
+
+  async function newPeriod(fx: Fixture, onSchedule: string): Promise<string> {
+    months += 1;
+    const month = String(months).padStart(2, '0');
+    const id = uuidv4();
+    await query(
+      `INSERT INTO pay_periods (id, tenant_id, pay_schedule_id, period_start, period_end, pay_date, tax_year, status)
+       VALUES ($1, $2, $3, $4, $5, $5, 2026, 'draft')`,
+      [id, fx.tenantId, onSchedule, `2026-${month}-01`, `2026-${month}-28`]
+    );
+    return id;
+  }
+
+  const runsOf = async (period: string) =>
+    (await query<{ run_type: string; status: string; tax_year_used: number; created_by: string }>(
+      `SELECT run_type, status, tax_year_used, created_by FROM pay_runs WHERE pay_period_id = $1`,
+      [period]
+    )).rows;
+
+  beforeAll(async () => {
+    f = await crearInquilino('MNE-001-777 pay runs');
+    sibling = await crearEntidadHermana(f, 'MNE-001-777 sibling');
+    schedule = await newSchedule(f);
+    siblingSchedule = await newSchedule(sibling);
+    const payroll = Router();
+    payroll.use(negotiateLocale, payrollRouter);
+    srv = await levantar([['/v1/payroll', payroll]], { ...sesionDe(f), permissions: ['payroll:read', 'payroll:create'] });
+    await drainAttestations(3000);
+  }, 180_000);
+
+  afterAll(async () => {
+    await srv?.cerrar();
+  });
+
+  it('a run is created in 5 statements, with one read of its period', async () => {
+    const period = await newPeriod(f, schedule);
+    const { sql, value: made } = await counted(() => pedir(srv, 'POST', '/v1/payroll/pay-runs', { pay_period_id: period }));
+    expect(made.status, JSON.stringify(made.body)).toBe(201);
+    expect(sql.filter((s) => s.includes('FROM pay_periods'))).toHaveLength(1);
+    expect(sql).toHaveLength(5);
+    expect([sql[0], sql[1], sql[4]]).toEqual(['BEGIN', 'SELECT set_config($1, $2, true)', 'COMMIT']);
+    expect(await runsOf(period)).toEqual([{ run_type: 'regular', status: 'draft', tax_year_used: 2026, created_by: f.userId }]);
+  });
+
+  it.each([
+    ['the sibling entity', true],
+    ['nobody', false],
+  ])('a period of %s is still 404 RESOURCE_NOT_FOUND, read once and rolled back, and no run is written', async (_who, theirs) => {
+    const period = theirs ? await newPeriod(sibling, siblingSchedule) : uuidv4();
+    const { sql, value: r } = await counted(() => pedir(srv, 'POST', '/v1/payroll/pay-runs', { pay_period_id: period }));
+    expect(r.status, JSON.stringify(r.body)).toBe(404);
+    expect((r.body as { errors: Array<{ code: string; message: string }> }).errors[0]).toMatchObject({
+      code: 'RESOURCE_NOT_FOUND',
+      message: `Pay period with id ${period} not found`,
+    });
+    expect(sql.filter((s) => s.includes('FROM pay_periods'))).toHaveLength(1);
+    expect(sql).toEqual(['BEGIN', 'SELECT set_config($1, $2, true)', expect.stringContaining('FOR NO KEY UPDATE OF pay_periods'), 'ROLLBACK']);
+    expect(await runsOf(period)).toEqual([]);
+  });
+});
+
+describe('MNE-001-777 · balance generate and check read each value once', () => {
+  let f: Fixture;
+
+  beforeAll(async () => {
+    f = await crearInquilino('MNE-001-777 balance');
+    enterTenant(f.tenantId);
+    await createJournalEntry(
+      f.entityId, fechaEnPeriodo(1, 10), JournalEntryType.STANDARD, 'Venta de enero',
+      [
+        { account_id: f.cuentas['1140'], debit_amount: '7000.0000', credit_amount: null, description: 'Venta' },
+        { account_id: f.cuentas['4100'], debit_amount: null, credit_amount: '7000.0000', description: 'Venta' },
+      ],
+      f.userId, { autoPost: true }
+    );
+    // February moves twelve accounts: the count must not grow with them.
+    const debit = ['1111', '1120', '1140', '1210', '5100', '5200', '6100', '6200'];
+    const credit: Array<[string, string]> = [['4100', '400.0000'], ['4200', '200.0000'], ['4400', '100.0000'], ['3100', '100.0000']];
+    await createJournalEntry(
+      f.entityId, fechaEnPeriodo(2, 10), JournalEntryType.STANDARD, 'Febrero de muchas cuentas',
+      [
+        ...debit.map((code) => ({ account_id: f.cuentas[code], debit_amount: '100.0000', credit_amount: null, description: code })),
+        ...credit.map(([code, amount]) => ({ account_id: f.cuentas[code], debit_amount: null, credit_amount: amount, description: code })),
+      ],
+      f.userId, { autoPost: true }
+    );
+    await drainAttestations(3000);
+  }, 180_000);
+
+  it.each([
+    [1, 2],
+    [2, 12],
+  ])('month %i, %i accounts moved: generate costs 72 statements in a dry run, check 72, and archiving 76', async (month, moved) => {
+    enterTenant(f.tenantId);
+    const period = f.periodos[month];
+    const dry = await counted(() => generarBalanza(f.entityId, { periodo: period, dryRun: true }));
+    const check = await counted(() => verificarBalanza(f.entityId, { periodo: period }));
+    const kept = await counted(() => generarBalanza(f.entityId, { periodo: period, generadoPor: f.userId }));
+    expect(dry.value.meta.cuentas).toBeGreaterThanOrEqual(moved);
+    expect(dry.value.hallazgos.filter((h) => h.severity === 'blocking')).toEqual([]);
+    expect({ dry: dry.sql.length, check: check.sql.length, kept: kept.sql.length }).toEqual({ dry: 72, check: 72, kept: 76 });
+    // Each value is read once: the taxpayer, the levels policy, and the closing criterion.
+    const reads = (needle: string) => dry.sql.filter((s) => s.includes(needle)).length;
+    expect(reads('SELECT tenant_id, tax_id AS rfc')).toBe(1);
+    expect(dry.sql.filter((s) => s.startsWith('INSERT INTO sat_anexo24_artefactos'))).toEqual([]);
+    expect(kept.sql.filter((s) => s.startsWith('INSERT INTO sat_anexo24_artefactos'))).toHaveLength(1);
+    // The same bytes either way, archived as generated.
+    expect(kept.value.hash).toBe(dry.value.hash);
+    expect(kept.value.artefacto?.hash_sha256).toBe(dry.value.hash);
+    expect(check.value.conteo.blocking).toBe(0);
+  });
+
+  it.each([
+    [1, 'fc6b4d110cae031b023470d2844dee3babf867610669d54b7b539f596a86c611', null],
+    [2, '9153faf896c7665a9ba4ece2e5f5414b95096131fd4051c3b3c9e331e9ab6216', { period_name: 'Periodo 1/2026', status: 'open' }],
+  ])('month %i: the bytes, the opening balance and the findings are those develop 13f085c8 built', async (month, hash, before) => {
+    enterTenant(f.tenantId);
+    const b = await generarBalanza(f.entityId, { periodo: f.periodos[month], dryRun: true });
+    expect(b.hash).toBe(hash);
+    expect(b.inicial).toMatchObject({ criterio: 'derivar_del_mayor', origen: 'mayor', firme: false, periodo_anterior: before, descuadres: [] });
+    // The levels value the catalog fallback names is the one prepararBalanza read.
+    expect(b.hallazgos.map((h) => [h.check, h.severity, h.detalle.includes("(niveles 'jerarquia_completa')")])).toEqual([
+      ['cuentas-en-catalogo', 'warning', true],
+    ]);
+    expect(b.meta).toMatchObject({ cuentas: 86, criterio_niveles: 'jerarquia_completa', criterio_sellado: 'nunca_sellar_en_el_sistema' });
+  });
+});
