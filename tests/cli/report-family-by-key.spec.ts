@@ -136,10 +136,11 @@ describe('under es-MX, report speaks Spanish', () => {
     const ledger = await es('report', 'general-ledger', 'show', '--as-of', '2026-07-31', '--account', '1110');
     expect(ledger).toContain('Libro mayor · Entidad Sintetica SA · MXN · acumulado al 2026-07-31 · cuenta 1110');
     expect(ledger).toContain('Cargos de la página 5.0000 abonos de la página 5.0000 (0 de 3 movimientos)');
-    m(rs.getAgedPayables).mockResolvedValue({ rows: [], total: 0, totals_by_currency: [], total_book_amount_due: '0.0000', balance_basis: 'current' });
+    m(rs.getAgedPayables).mockResolvedValue({ rows: [], total: 0, totals_by_currency: [], total_book_amount_due: '0.0000', balance_basis: 'as_of_date' });
     const aging = await es('report', 'aged-payable', 'show', '--as-of', '2020-01-31');
     expect(aging).toContain('Antigüedad de saldos por pagar · Entidad Sintetica SA · MXN · al 2020-01-31');
-    expect(aging).toContain('--as-of 2020-01-31 sólo envejece los vencimientos. Los importes son los saldos abiertos de hoy, no los saldos como estaban en esa fecha.');
+    // MNE-001-649: the dated listing reads that day's balances, so the old warning is gone.
+    expect(aging).not.toContain('sólo envejece los vencimientos');
     m(mv.getReportingViewStatus).mockResolvedValue([{ view: 'mv_trial_balance', is_stale: true }]);
     const stale = await es('report', 'view', 'show');
     expect(stale).toContain('Vistas de informes · Entidad Sintetica SA · MXN · totales de cada vista contra el mayor vivo');

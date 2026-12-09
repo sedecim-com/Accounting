@@ -1854,6 +1854,12 @@ function renderDraft(draft: DraftRow, index: number, total: number): void {
     console.log(
       `  ${String(l.account_code ?? '??').padEnd(10)}  ${desc.padEnd(40)}  ${money(l.debit).padStart(11)}  ${money(l.credit).padStart(11)}`
     );
+    // MNE-001-1025: the origin is part of what is approved (it is in the hash), so it is shown.
+    if (l.currency != null || l.foreign_amount != null || l.exchange_rate != null) {
+      console.log(c.dim(`  ${''.padEnd(10)}  ${t('root.review.card.origin', {
+        currency: String(l.currency ?? '?'), amount: String(l.foreign_amount ?? '?'), rate: String(l.exchange_rate ?? '?'),
+      })}`));
+    }
   }
   console.log(c.dim(`  ${''.padEnd(54)}  ${debits.toFixed(2).padStart(11)}  ${credits.toFixed(2).padStart(11)}`));
 }

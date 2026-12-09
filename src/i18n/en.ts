@@ -135,6 +135,9 @@ export const EN = {
     'The period already issued its closing ({entries}) and the policy cierre_recierre_de_periodo_reabierto forbids closing it again: correct it by an explicit reclassification, or change the policy with mnemosine pending.',
   'error.RESULTADO_SIN_BARRER':
     'The close did not leave the fiscal year at zero: {count} income-statement account(s) keep a balance ({detail}). The whole close was rolled back and the period is still open: a balance that survives the close seeds the next fiscal year wrongly. If the firm prefers this only to warn, the policy is severidad_resultado_sin_barrer.',
+  // MNE-001-1024 (#1066): the same refusal when ALL that is left is below the minor unit (a fraction posted at four decimals before)
+  'error.RESULTADO_SIN_BARRER.subcent':
+    'The close did not leave the fiscal year at zero, but all that is left is a fraction of a cent: {count} income-statement account(s) keep less than the minor unit of the currency ({detail}), left by entries posted at four decimals, and the sweep posts whole cents. The whole close was rolled back and the period is still open (policy severidad_resultado_sin_barrer). mnemosine ledger subcent list names every balance with a fraction, and mnemosine ledger subcent correct leaves one adjusting draft: post it with entry post and close again.',
   'error.YEAR_MONTHS_NOT_SEALED':
     '{period} seals the fiscal year and {count, plural, one {another of its periods is} other {# of its other periods are}} not hard-closed: {periods}. A period that is not hard-closed still takes entries, and none posted after the seal would be swept. Hard-close {count, plural, one {it} other {them, oldest first}} with mnemosine close --period <period> --hard, or declare that the firm seals over them: mnemosine pending define year_seal_with_unsealed_months accept_unsealed.',
   // posting.ts
@@ -245,7 +248,7 @@ export const EN = {
   // ---- MNE-001-863 · ledger subcent: the census of balances with a fraction of a cent and its adjusting draft (issue #1066) ----
   'help.ledger.subcent.description': 'Balances posted with a fraction of a cent: the census, and the adjusting draft',
   'help.ledger.subcent.list.description':
-    'Each account whose balance holds a fraction of a cent, with the fraction and the months whose rounded trial balance does not square; reads only',
+    'Each account whose balance holds a fraction of a cent, with the fraction and the months whose rounded trial balance does not square, and each parent account whose months fail only with its subaccounts summed; reads only',
   'help.ledger.subcent.correct.description':
     'Leaves ONE adjusting draft, a line per account, in the first period that still admits entries; a person posts it with entry post',
   'help.ledger.subcent.list.footer':
@@ -270,6 +273,10 @@ export const EN = {
     'No regular period from {month} on admits entries, so the adjustment has nowhere to go. Nothing was written and no period was reopened: open the next period (period open) and ask again.',
   'ledger.ledger.subcent.entity_unknown': 'This entity is not in this firm: nothing was written.',
   // ---- end of MNE-001-863 ----
+  // ---- MNE-001-1026 · ledger subcent list names a parent account whose rolled-up month does not square (issue #1066) ----
+  'ledger.ledger.subcent.parents':
+    '{count, plural, one {# parent account does not square} other {# parent accounts do not square}} once rounded in the months named, declared with {count, plural, one {its} other {their}} subaccounts summed, although every subaccount squares: the file rounds the debits and the credits apart. ledger subcent correct posts on subaccounts only and does not square those months; posted, its own month can join them when the fractions below one parent lie on both sides.',
+  // ---- end of MNE-001-1026 ----
   // ---- MNE-001-330 · the first month of the fiscal year, judged by the entity's fiscal authority, jurisdiction.ts (issue #123) ----
   'error.FISCAL_YEAR_START_FIXED_BY_LAW':
     'The fiscal year of an entity of {jurisdiction} starts in month {fixed}, fixed by law ({law}); it cannot start in month {month}.',
@@ -399,6 +406,10 @@ export const EN = {
   'error.VALIDATION_ERROR.customer_amount_minor_unit':
     '{amount} is finer than the minor unit of {currency} ({decimals} decimals). A collection, what it applies or withholds, a credit transfer and a credit note are stated at the minor unit and are not rounded to fit: correct the amount.',
   // ---- end of MNE-001-862 part 2e ----
+
+  // ---- MNE-001-1021 · a document line that rounds to nothing at the minor unit of its currency, conversion.ts (issue #1066) ----
+  'error.VALIDATION_ERROR.document_line_rounds_to_zero':
+    'A line of {amount} {currency} is less than half of {unit}, the minor unit of {currency}: rounded half-up it is worth {zero}, and a line of {zero} is not posted. Nothing was written: correct the quantity or the price of that line, or remove it.',
 
   // ---- MNE-001-862 part 2d · an amount of the vendor side is stated at the minor unit of its currency, payment-service.ts (issue #1066) ----
   'error.VALIDATION_ERROR.vendor_amount_minor_unit':
@@ -1026,6 +1037,16 @@ export const EN = {
     'or none recorded) are computed on the integrated daily wage, and without it they would come out at 0.00, below the ' +
     'floor of the minimum wage of the area (LSS art. 28). Missing: {missing}. No paycheck was written.',
   // ---- end of MNE-001-1052 ----
+  // ---- MNE-001-1117 · the run refuses a US worker with no work state (issue #1084) ----
+  // `missing` is a list of `payroll.us.employee_work_state`; the command and the flag are literals.
+  'payroll.us.employee_work_state':
+    'the state where employee {employee} works, set with `mnemosine employee edit {employee} --work-state <key>` ' +
+    '(the two-letter code: TX, CA, NY…)',
+  'error.VALIDATION_ERROR.payroll.us_work_state_missing':
+    'Pay run {run} was not calculated: a US paycheck withholds the state income tax and the state disability insurance ' +
+    'and charges the state unemployment tax (SUTA) of the state where the employee works, and without it they would ' +
+    'come out at nothing, with no word. Missing: {missing}. No paycheck was written.',
+  // ---- end of MNE-001-1117 ----
   // ---- MNE-001-927 · the work-risk premium of the employer registration (issue #1076) ----
   // The pay run's refusals when a contribution day has no premium of the registration, and the refusals of
   // `entity risk-premium add`. `entity` is the entity's tax id, which the entity commands take; commands,
@@ -1180,6 +1201,8 @@ export const EN = {
   'error.VALIDATION_ERROR.asset.salvage_negative': 'The salvage value cannot be negative; got {salvage}.',
   'error.VALIDATION_ERROR.asset.salvage_reaches_cost':
     'The salvage value ({salvage}) cannot reach or exceed the acquisition cost ({cost}): the depreciable base would be zero or negative and the asset would not produce a single depreciation row.',
+  'error.VALIDATION_ERROR.asset.amount_minor_unit':
+    'The amount of {field}, {amount}, is finer than the minor unit of {currency} ({decimals} decimals). Depreciation posts {currency} at its minor unit, so a cost or a salvage value is stated at it and is not rounded to fit: correct the amount. Nothing was registered.',
   'error.VALIDATION_ERROR.asset.name_empty': 'The asset needs a name: `asset_name` arrived empty.',
   'error.VALIDATION_ERROR.asset.category_inactive':
     'The class "{name}" is deactivated: it takes no new assets. Reactivate it or choose another.',
@@ -1429,6 +1452,9 @@ export const EN = {
   /** `AccountingError('ISSUED_CFDI_NOT_OPEN')`: the pre-registration is completed, rejected or processing. */
   'error.ISSUED_CFDI_NOT_OPEN':
     'CFDI {uuid} is not open: its pre-registration is {status}{invoice, select, none {} other {, as customer invoice {invoice}}}. Nothing was posted.',
+  /** `AccountingError('ISSUED_CFDI_NOT_OPEN')`: an issued type E that `cfdi post` already registered (MNE-001-897). */
+  'error.ISSUED_CFDI_NOT_OPEN.credit_note':
+    'CFDI {uuid} is not open: it is already customer credit note {note} ({status}). Nothing was posted.',
   /** `AccountingError('ISSUED_CFDI_DRAFT_IN_REVIEW')`: an AI draft of the same CFDI would book the sale twice. */
   'error.ISSUED_CFDI_DRAFT_IN_REVIEW':
     'CFDI {uuid} has an AI draft in review or approved: approve or reject it with: mnemosine review. Nothing was posted.',
@@ -3255,6 +3281,23 @@ export const EN = {
   'policy.imss_old_age_minimum_wage_area.option.general_zone':
     'The general-zone minimum for every worker, whatever the registration\'s area',
 
+  'policy.imss_quota_rounding.question':
+    'When the IMSS quotas of a paycheck are taken to the cent, is the total of each side rounded, or each branch first?',
+  'policy.imss_quota_rounding.impact':
+    'It decides the IMSS quota withheld from the worker and the employer\'s IMSS quota of every Mexican paycheck, and with them the net pay, the payroll entry, the employer liability and the quota reconciliation sheet, by a cent or two. Read by imss-quota-rounding.ts for both IMSS engines. With "total_to_the_cent" the branches are added unrounded and each side\'s total goes half-up to the cent, the figure before this key. With "per_branch_to_the_cent" each branch goes half-up to the cent first and the total is their sum. For 1 to 15 November 2026 an SBC of 330.57 pays 117.77 and 1,007.03 with the first and 117.76 and 1,007.02 with the second. Either way the arithmetic is decimal, never binary floating point. Paychecks already calculated are not changed.',
+  'policy.imss_quota_rounding.rationale':
+    'LSS art. 39 has the employer determine the quotas with the program the IMSS authorizes, and no official text read for this key says how that program takes each branch to the cent. CFF art. 20 counts the fractions of the peso while a contribution is determined and adjusts only the payment. So the default rounds once, on each side\'s total: it keeps every fraction until the end and is the figure the engine gave before this key, so choosing nothing changes nothing (ADR-0006).',
+  'policy.imss_quota_rounding.why':
+    'The SUA cédula shows one amount for each branch and worker and adds them, and the IMSS admits differences of cents between the cédula and the summary, but neither the law nor the SUA manual says whether a branch is rounded before it is added, nor how. If your SUA cédula shows a different cent from your payslips, choose the rule that matches it.',
+  'policy.imss_quota_rounding.what':
+    'For each Mexican paycheck I compute every branch of the worker\'s and the employer\'s IMSS quota in decimal, over the days of the period, and take them to the cent by this rule. The calculation note of each IMSS row lists the branches and the total. Each branch is settled once per paycheck; the SUA settles a month (a bimester for retirement and old age), so two fortnights can still differ from the cédula by a cent.',
+  'policy.imss_quota_rounding.if_skipped':
+    'I round each side\'s total, as before, and no figure changes.',
+  'policy.imss_quota_rounding.option.total_to_the_cent':
+    'The branches are added unrounded and each side\'s total goes half-up to the cent',
+  'policy.imss_quota_rounding.option.per_branch_to_the_cent':
+    'Each branch goes half-up to the cent first, and the total is their sum',
+
   'policy.filing_rounding_to_pesos.question':
     'In the monthly tax workpaper, which figures do you adjust to whole pesos: every line you capture, or only the amount payable?',
   'policy.filing_rounding_to_pesos.impact':
@@ -4471,6 +4514,16 @@ export const EN = {
   'credit_note.received.refusal.vat_out_of_proportion': 'Credit note {note} carries {vat} of VAT, and in the proportion of bill {bill} it would carry {expected}. A bill with more than one VAT rate does not say which part the note lowers; it waits for a person.',
   'credit_note.received.refusal.capitalised_line': 'Bill {bill} has a line on an account with the role {role}. Credit note {note} would lower an asset and not an expense; it waits for a person.',
   'credit_note.received.closed_period': 'Credit note {note} is dated {date}, in a period that is closed. It waits until the closed-period policy is answered: mnemosine pending define cfdi_periodo_cerrado periodo_actual',
+  // ---- MNE-001-897 · an issued type E posted by `cfdi post` as a customer credit note (issue #1074) ----
+  'credit_note.issued.refusal.not_credit_note': 'CFDI {note} is type {type} with TipoRelacion {relation}. Only a type E with TipoRelacion 01 (credit note) or 03 (return) is posted as a customer credit note.',
+  'credit_note.issued.refusal.note_foreign_currency': 'Credit note {note} is in {currency} and the books are kept in {functional}. An issued credit note is posted only in the books\' currency; this one waits for a person.',
+  'credit_note.issued.refusal.other_taxes': 'Credit note {note} carries a tax other than transferred VAT (IEPS, a local tax or a withholding). It waits for a person.',
+  'credit_note.issued.refusal.related_invoices': 'Credit note {note} has to name exactly one customer invoice of this entity among its related CFDI, and it names {count}. Post its invoice first, or record the note by hand with: mnemosine credit-note create',
+  'credit_note.issued.refusal.invoice_foreign_currency': 'Invoice {invoice} is in {currency}. Credit note {note} is posted only when it and its invoice are in the books\' currency; it waits for a person.',
+  'credit_note.issued.refusal.other_customer': 'Credit note {note} is issued to {receiver}, and invoice {invoice} belongs to the customer with RFC {customer}. A credit note lowers only an invoice of its own customer.',
+  'credit_note.issued.refusal.invoice_not_posted': 'Invoice {invoice} is "{status}" and has no entry in the ledger. Credit note {note} is posted only against an invoice that is.',
+  'credit_note.issued.refusal.exceeds_invoice': 'Credit note {note} is for {total} and invoice {invoice} is for {invoiced}. A credit note larger than its invoice is not posted.',
+  'credit_note.issued.refusal.vat_out_of_proportion': 'Credit note {note} carries {vat} of VAT, and in the proportion of invoice {invoice} it would carry {expected}. An invoice with more than one VAT rate, or none, does not say which VAT the note gives back; it waits for a person.',
   'payment.apply.other_vendor':
     '{bill} belongs to vendor {billVendor}, and payment {payment} belongs to vendor {paymentVendor}: cash on account settles only bills of its own vendor. Record the payment under {billVendor}, or apply {payment} to a bill of {paymentVendor}.',
   // MNE-001-678 (#787): a vendor application is dated.
@@ -7246,6 +7299,7 @@ export const EN = {
   'root.review.card.description': 'description:',
   'root.review.card.reference': 'reference:',
   'root.review.card.reasoning': 'reasoning:',
+  'root.review.card.origin': 'in {currency}: {amount} at {rate}',
   /** The columns of the draft's lines, as wide as the English ones (10, 40, 11 and 11). */
   'root.review.column.account': 'account',
   'root.review.column.description': 'description',
@@ -7675,7 +7729,6 @@ export const EN = {
   'report.balance_sheet.unbalanced': 'The balance sheet does not balance: assets {assets} vs liabilities plus equity {total} — out by {difference}. The ledger itself is inconsistent at this date; run `mnemosine entry check` and reconcile the subledgers before relying on any statement.',
   'report.income_statement.period_required': 'An income statement covers a period. Pass --period <expr>, or both --since and --until.',
   'report.general_ledger.page_totals': 'Page debits {debits}   page credits {credits}   ({shown} of {total} movements)',
-  'report.aging.as_of_due_dates_only': "--as-of {date} ages the due dates only. The amounts are today's open balances, not the balances as they stood on that date.",
   'report.view.scope': 'view totals vs the live ledger',
   'report.view.stale': 'At least one view no longer agrees with the ledger. The refresh trigger fires only when an entry becomes posted, so migrations and bulk loads leave the views behind. Rebuild them with `mnemosine report view sync`.',
   'report.view.fresh': 'Every reporting view agrees with the ledger.',
@@ -9207,7 +9260,7 @@ export const EN = {
   // ---- MNE-001-928 · employee edit sets the payroll CFDI's receiver data (issue #92) ----
   'help.employee.edit.option.file': 'JSON object with "rfc", "curp" and/or "nss": identifiers never go on the command line',
   'help.employee.edit.option.risk_class': 'work risk class, 1 to 5 (99 if it does not apply)',
-  'help.employee.edit.option.work_state': "the SAT's key of the state where the employee works: JAL, CMX, NLE…",
+  'help.employee.edit.option.work_state': "the state where the employee works: the SAT's key for a Mexican employee (JAL, CMX, NLE…), the two-letter code for a US one (TX, CA, NY…)",
   'payroll.employee.edit.nothing_to_set':
     'Nothing to set: pass --postal-code, --risk-class, --work-state, --sbc or --file (RFC, CURP, NSS), or --w4 (the Form W-4).',
   // ---- end of MNE-001-928 ----
@@ -10381,7 +10434,7 @@ export const EN = {
     'Register a fixed asset with its class, dates, cost and accounts — writes no journal entry',
   'help.asset.create.argument.name': 'what the asset is called in the register',
   'help.asset.create.option.category': 'asset class: its id, or enough of its name to be unambiguous',
-  'help.asset.create.option.cost': 'original cost of the investment (MOI), as a decimal',
+  'help.asset.create.option.cost': 'original cost of the investment (MOI), as a decimal at the minor unit of the books\' currency (cents in pesos)',
   'help.asset.create.option.acquired': 'acquisition date (YYYY-MM-DD)',
   'help.asset.create.option.in_service':
     'date depreciation starts (YYYY-MM-DD); defaults from the first-month convention on the panel',
@@ -11324,6 +11377,15 @@ export const EN = {
   'anexo24.xsd.not_built':
     'No file was built to check against the SAT XSD ({schema}), so `balance generate` refuses it as well: {cause}',
   // --- end of MNE-001-774 ---
+  // --- e-accounting voucher|subledger generate · origin-cfdi-without-node (MNE-001-896, #608) ---
+  'anexo24.voucher.origin_cfdi_without_node':
+    'The origin of this voucher carries {count, plural, one {the CFDI} other {the CFDIs}} {uuids} and the file does ' +
+    'not declare {count, plural, one {it} other {them}}: without the fiscal folio the authority cannot cross-check ' +
+    'the operation (RMF 2026 rule 2.8.1.5, section III). Check that the CFDI is registered in this entity and ' +
+    'generate again.',
+  // The origin of a CFDI left out for its counterparty RFC, named inside that finding's reason (MNE-001-896).
+  'anexo24.voucher.origin.received_credit_note': 'the received credit note',
+  'anexo24.voucher.origin.payroll_receipt': 'the payroll receipt of worker {employee}',
   // --- e-accounting balance · the builder's own rules (MNE-001-775, #608) ---
   'anexo24.balance.rfc':
     'The entity RFC «{rfc}» is not one the SAT XSD (BalanzaComprobacion_1_3.xsd) accepts: 3 or 4 letters, the ' +
@@ -11366,7 +11428,7 @@ export const EN = {
     'Post a CFDI this entity issued to receivables: the customer invoice with its UUID, and its entry',
   'help.cfdi.post.argument.uuid': 'UUID of a CFDI this entity issued, as cfdi list prints it',
   'help.cfdi.post.option.account': 'revenue account, by code or id, of every concept with no account of its own',
-  'help.cfdi.post.option.json': 'one row: invoice number, status, amount due, entry number and dry_run',
+  'help.cfdi.post.option.json': 'one row: invoice number, status, amount due, entry number and dry_run; for an issued credit note, also its number',
   'cfdi.lookup.same_uuid_twice':
     'CFDI {uuid} is stored {count} times in this entity, under UUIDs that differ only in letter case: {stored}. ' +
     'They are one fiscal folio, so none was picked. Until only one of them is kept, this CFDI cannot be read by its UUID.',
@@ -11378,6 +11440,10 @@ export const EN = {
     '{question} There is no terminal to ask on: run it again with --yes once you are sure, or with --dry-run to see the effect first.',
   'cfdi.post.would_post': 'Would post CFDI {uuid} as {invoice} for {rfc} · entry {entry}',
   'cfdi.post.posted': 'CFDI {uuid} posted as {invoice} for {rfc} · entry {entry} · {due} due',
+  'cfdi.post.would_post_credit_note': 'Would post CFDI {uuid} as credit note {note} on invoice {invoice} for {rfc} · entry {entry}',
+  'cfdi.post.posted_credit_note': 'CFDI {uuid} posted as credit note {note} on invoice {invoice} for {rfc} · entry {entry}',
+  'cfdi.post.credit_note_next':
+    'The note is issued and not applied: it is the customer\'s credit balance. Apply it to its invoice with: mnemosine credit-note apply {note} --invoice "{invoice}:{total}"',
   // MNE-001-431 (#643): `cfdi status sync` and `cfdi status show --refresh` report the bills they marked.
   'cfdi.status.bills_marked':
     '{count, plural, one {# bill} other {# bills}} carrying a CFDI the SAT reports cancelled got the mark. ' +
@@ -11392,8 +11458,12 @@ export const EN = {
     'Left to post by hand ({reason}): this entity issued it, so it is a sale. Post it to receivables with `mnemosine cfdi post {uuid}`; `mnemosine cfdi list --direction emitido --type cfdi_ingreso --status pending` lists the ones waiting',
   'ingest.received_credit_note_to_inbox':
     'Received credit note: the model does not draft it. Post it against its bill with `mnemosine bill inbox run <id>`; `mnemosine bill inbox list` shows it, and the reason if it has to wait',
+  'ingest.issued_credit_note_to_post':
+    'Issued credit note: the model does not draft it. Post it as the customer credit note of its invoice with `mnemosine cfdi post {uuid}`; it says the reason if it has to wait',
   'ingest.preview.route.received_credit_note':
     'received credit note: firm rules, then the inbox; no AI draft. A rule that requires this document type posts it, otherwise `mnemosine bill inbox run` does',
+  'ingest.preview.route.issued_credit_note':
+    'issued credit note: no AI draft; `mnemosine cfdi post <uuid>` registers it as the customer credit note of its invoice, or says why it waits',
   'ingest.summary.issued_to_post':
     '{count} of them issued by this entity: post each to receivables with `mnemosine cfdi post <uuid>`; list them with `mnemosine cfdi list --direction emitido --type cfdi_ingreso --status pending`.',
   // ==== MNE-001-486 (#683): a description nobody reads does not post unread ====

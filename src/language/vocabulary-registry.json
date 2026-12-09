@@ -7047,6 +7047,30 @@
       "en": null,
       "keptBecause": "identical-in-both",
       "why": "Born in English: the general-zone minimum wage for every worker, whatever the registration's area."
+    },
+    {
+      "class": "policy-key",
+      "where": "imss_quota_rounding",
+      "es": "imss_quota_rounding",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English (MNE-001-945): how the IMSS quotas of a paycheck reach the cent, the side's total or each branch first; no official text fixes the SUA's rule."
+    },
+    {
+      "class": "policy-value",
+      "where": "imss_quota_rounding/total_to_the_cent",
+      "es": "total_to_the_cent",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English: the branches are added unrounded and each side's total goes half-up to the cent."
+    },
+    {
+      "class": "policy-value",
+      "where": "imss_quota_rounding/per_branch_to_the_cent",
+      "es": "per_branch_to_the_cent",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English: each branch goes half-up to the cent first, and the total is their sum."
     }
   ]
 }

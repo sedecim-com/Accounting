@@ -488,6 +488,11 @@ describe('exigirImporte', () => {
     expect(exigirImporte('--cost', '123456789012.3456')).toBe('123456789012.3456');
   });
 
+  it('MNE-001-1043: keeps every decimal typed, so the service refuses 10,000.00001 instead of the door cutting it', () => {
+    expect(exigirImporte('--cost', '10,000.00001')).toBe('10000.00001');
+    expect(exigirImporte('--salvage', '100.001')).toBe('100.0010');
+  });
+
   it('ignora las comas de miles, que es como se teclea un MOI', () => {
     expect(exigirImporte('--cost', '1,250,000.50')).toBe('1250000.5000');
   });

@@ -40,6 +40,28 @@ export function buildDraftTools(ctx: AgentContext, deps: ToolDeps) {
             debit: z.number().positive().optional().describe('Debit amount (exclusive with credit)'),
             credit: z.number().positive().optional().describe('Credit amount (exclusive with debit)'),
             description: boundedString({ max: 500 }).optional().describe('Line description'),
+            // CONTRACT (MNE-001-1025): a line's foreign origin, the three keys of `entry create --file`.
+            // The draft service judges them with MNE-001-864's check; the engine, again at approval.
+            currency: z
+              .string()
+              .optional()
+              .describe(
+                'Only for an operation in another currency: its ISO 4217 code (USD). ' +
+                  'currency, foreign_amount and exchange_rate go together or not at all'
+              ),
+            foreign_amount: z
+              .number()
+              .positive()
+              .optional()
+              .describe('The amount in that currency, on the same side as debit/credit'),
+            exchange_rate: z
+              .number()
+              .positive()
+              .optional()
+              .describe(
+                "The rate of the operation's date; debit/credit stays the amount in the books and must equal " +
+                  'foreign_amount × exchange_rate rounded half-up to the cent'
+              ),
           })
         )
         .min(2)
