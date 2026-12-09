@@ -118,6 +118,7 @@ import {
 } from '../../../src/services/reporting/report-service.js';
 import { query, currentTenant } from '../../../src/database/connection.js';
 import { amountDueAsOfSql, voidedAfterSql } from '../../../src/services/ar/customer-service.js';
+import { billAmountDueAsOfSql } from '../../../src/services/ap/bill-amount-due-as-of.js';
 import { sqlKeepsMexicanBooks } from '../../../src/services/jurisdiction/jurisdiction.js';
 import { getPolicy } from '../../../src/services/policy/policy-service.js';
 import { criterioDeCierreEnInformes, predicadoSinCierre } from '../../../src/services/reporting/criterio-cierre.js';
@@ -1888,12 +1889,41 @@ describe('ageing', () => {
     expect(mockQuery).toHaveBeenCalledTimes(1);
   });
 
-  it('the report says which balances it read; payables read the current ones', async () => {
+  // MNE-001-649 (#596): payables read the same way.
+  it('payables as of the cutoff: the balance of that day, its book value and the void after it, in one query', async () => {
+    mockQuery.mockResolvedValueOnce({ rows: [] });
+    await queryAgedPayableRows(ENTITY, { asOfDate: '2026-08-31', reconstruct: true });
+    const flat = (text: string) => text.replace(/\s+/g, ' ');
+    expect(sql(0)).toContain(flat(`CROSS JOIN LATERAL (SELECT ${billAmountDueAsOfSql('$2')} AS amount_due OFFSET 0) d`));
+    expect(sql(0)).toContain(flat(`${bookAmountDueSql('b', '$1', 'd.amount_due')} as book_amount_due`));
+    expect(sql(0)).toMatch(/\(\$2::date - b\.due_date\) as days_overdue/);
+    expect(sql(0)).toMatch(/WHERE b\.entity_id = \$1 AND b\.bill_date <= \$2::date/);
+    expect(sql(0)).toContain(flat(`(b.status <> ALL($3::text[]) OR (b.status = 'void' AND ${voidedAfterSql('$2', 'b')}))`));
+    expect(sql(0)).toMatch(/AND d\.amount_due > 0/);
+    expect(sql(0)).not.toMatch(/IN \('approved', 'posted', 'partially_paid'\)/);
+    expect(params(0)).toEqual([ENTITY, '2026-08-31', ['draft', 'pending_approval', 'void', 'cancelled']]);
+    expect(mockQuery).toHaveBeenCalledTimes(1);
+  });
+
+  it('the bill balance of a day subtracts what stood by then: cash, discount, notes and a short pay', () => {
+    const asOf = billAmountDueAsOfSql('$2');
+    expect(asOf).toMatch(/COALESCE\(pa\.applied_on, p\.payment_date\) <= \$2::date/);
+    expect(asOf).toMatch(/p\.reversed_at::date > \$2::date/);
+    expect(asOf).toMatch(/pa\.unapplied_at::date > \$2::date/);
+    expect(asOf).toMatch(/pa\.amount_applied \+ COALESCE\(pa\.discount_amount, 0\)/);
+    expect(asOf).toMatch(/je\.source_type = 'vendor_credit_note'/);
+    expect(asOf).toMatch(/je\.entry_date <= \$2::date/);
+    expect(asOf).toMatch(/ORDER BY last\.created_at DESC/);
+  });
+
+  it('the report says which balances it read, for receivables and payables alike', async () => {
     mockQuery.mockResolvedValue({ rows: [] });
     expect((await getAgedReceivables(ENTITY, { asOfDate: '2026-08-31', reconstruct: true })).balance_basis).toBe('as_of_date');
     expect((await getAgedReceivables(ENTITY, { asOfDate: '2026-08-31' })).balance_basis).toBe('current');
+    expect((await getAgedPayables(ENTITY, { asOfDate: '2026-08-31', reconstruct: true })).balance_basis).toBe('as_of_date');
     expect((await getAgedPayables(ENTITY, { asOfDate: '2026-08-31' })).balance_basis).toBe('current');
     expect(sql(1)).toMatch(/i\.status IN \('sent', 'viewed', 'partially_paid', 'overdue'\) AND i\.amount_due > 0/);
+    expect(sql(3)).toMatch(/b\.status IN \('approved', 'posted', 'partially_paid'\)\s+AND b\.amount_due > 0/);
   });
 
   // MNE-001-647 (#596). MXN 1 000 + 2 000 and USD 3 000 at 17.50 (book

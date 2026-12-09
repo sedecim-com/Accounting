@@ -248,7 +248,7 @@ export const EN = {
   // ---- MNE-001-863 · ledger subcent: the census of balances with a fraction of a cent and its adjusting draft (issue #1066) ----
   'help.ledger.subcent.description': 'Balances posted with a fraction of a cent: the census, and the adjusting draft',
   'help.ledger.subcent.list.description':
-    'Each account whose balance holds a fraction of a cent, with the fraction and the months whose rounded trial balance does not square; reads only',
+    'Each account whose balance holds a fraction of a cent, with the fraction and the months whose rounded trial balance does not square, and each parent account whose months fail only with its subaccounts summed; reads only',
   'help.ledger.subcent.correct.description':
     'Leaves ONE adjusting draft, a line per account, in the first period that still admits entries; a person posts it with entry post',
   'help.ledger.subcent.list.footer':
@@ -273,6 +273,10 @@ export const EN = {
     'No regular period from {month} on admits entries, so the adjustment has nowhere to go. Nothing was written and no period was reopened: open the next period (period open) and ask again.',
   'ledger.ledger.subcent.entity_unknown': 'This entity is not in this firm: nothing was written.',
   // ---- end of MNE-001-863 ----
+  // ---- MNE-001-1026 · ledger subcent list names a parent account whose rolled-up month does not square (issue #1066) ----
+  'ledger.ledger.subcent.parents':
+    '{count, plural, one {# parent account does not square} other {# parent accounts do not square}} once rounded in the months named, declared with {count, plural, one {its} other {their}} subaccounts summed, although every subaccount squares: the file rounds the debits and the credits apart. ledger subcent correct posts on subaccounts only and does not square those months; posted, its own month can join them when the fractions below one parent lie on both sides.',
+  // ---- end of MNE-001-1026 ----
   // ---- MNE-001-330 · the first month of the fiscal year, judged by the entity's fiscal authority, jurisdiction.ts (issue #123) ----
   'error.FISCAL_YEAR_START_FIXED_BY_LAW':
     'The fiscal year of an entity of {jurisdiction} starts in month {fixed}, fixed by law ({law}); it cannot start in month {month}.',
@@ -1033,6 +1037,16 @@ export const EN = {
     'or none recorded) are computed on the integrated daily wage, and without it they would come out at 0.00, below the ' +
     'floor of the minimum wage of the area (LSS art. 28). Missing: {missing}. No paycheck was written.',
   // ---- end of MNE-001-1052 ----
+  // ---- MNE-001-1117 · the run refuses a US worker with no work state (issue #1084) ----
+  // `missing` is a list of `payroll.us.employee_work_state`; the command and the flag are literals.
+  'payroll.us.employee_work_state':
+    'the state where employee {employee} works, set with `mnemosine employee edit {employee} --work-state <key>` ' +
+    '(the two-letter code: TX, CA, NY…)',
+  'error.VALIDATION_ERROR.payroll.us_work_state_missing':
+    'Pay run {run} was not calculated: a US paycheck withholds the state income tax and the state disability insurance ' +
+    'and charges the state unemployment tax (SUTA) of the state where the employee works, and without it they would ' +
+    'come out at nothing, with no word. Missing: {missing}. No paycheck was written.',
+  // ---- end of MNE-001-1117 ----
   // ---- MNE-001-927 · the work-risk premium of the employer registration (issue #1076) ----
   // The pay run's refusals when a contribution day has no premium of the registration, and the refusals of
   // `entity risk-premium add`. `entity` is the entity's tax id, which the entity commands take; commands,
@@ -7659,7 +7673,6 @@ export const EN = {
   'report.balance_sheet.unbalanced': 'The balance sheet does not balance: assets {assets} vs liabilities plus equity {total} — out by {difference}. The ledger itself is inconsistent at this date; run `mnemosine entry check` and reconcile the subledgers before relying on any statement.',
   'report.income_statement.period_required': 'An income statement covers a period. Pass --period <expr>, or both --since and --until.',
   'report.general_ledger.page_totals': 'Page debits {debits}   page credits {credits}   ({shown} of {total} movements)',
-  'report.aging.as_of_due_dates_only': "--as-of {date} ages the due dates only. The amounts are today's open balances, not the balances as they stood on that date.",
   'report.view.scope': 'view totals vs the live ledger',
   'report.view.stale': 'At least one view no longer agrees with the ledger. The refresh trigger fires only when an entry becomes posted, so migrations and bulk loads leave the views behind. Rebuild them with `mnemosine report view sync`.',
   'report.view.fresh': 'Every reporting view agrees with the ledger.',
@@ -9191,7 +9204,7 @@ export const EN = {
   // ---- MNE-001-928 · employee edit sets the payroll CFDI's receiver data (issue #92) ----
   'help.employee.edit.option.file': 'JSON object with "rfc", "curp" and/or "nss": identifiers never go on the command line',
   'help.employee.edit.option.risk_class': 'work risk class, 1 to 5 (99 if it does not apply)',
-  'help.employee.edit.option.work_state': "the SAT's key of the state where the employee works: JAL, CMX, NLE…",
+  'help.employee.edit.option.work_state': "the state where the employee works: the SAT's key for a Mexican employee (JAL, CMX, NLE…), the two-letter code for a US one (TX, CA, NY…)",
   'payroll.employee.edit.nothing_to_set':
     'Nothing to set: pass --postal-code, --risk-class, --work-state, --sbc or --file (RFC, CURP, NSS), or --w4 (the Form W-4).',
   // ---- end of MNE-001-928 ----

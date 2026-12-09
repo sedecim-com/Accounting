@@ -46,9 +46,9 @@ async function usEmployee(number: string, w4: Record<string, unknown>, exempt = 
   await query(
     `INSERT INTO employees (id, tenant_id, entity_id, employee_number, first_name, last_name,
        hire_date, status, country_code, ssn_encrypted, pay_schedule_id, salary_type,
-       currency_code, w4_data, is_exempt_fit)
+       currency_code, w4_data, is_exempt_fit, work_state)
      VALUES ($1, $2, $3, $4, 'Worker', $4, '2024-01-01', 'active', 'US', $5, $6,
-       'salary', 'USD', $7::jsonb, $8)`,
+       'salary', 'USD', $7::jsonb, $8, 'TX')`,
     [id, f.tenantId, f.entityId, number, encrypt('000-00-0976'), schedule, JSON.stringify(w4), exempt]
   );
   return id;
