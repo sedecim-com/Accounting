@@ -205,7 +205,8 @@ describe('the ISR of a payment made apart follows the panel key separate_payment
       // premium of the registration, one statement through `query`.
       // MNE-001-1052 adds one per run, whatever its paychecks: the check that
       // every worker with the employer registration has an SBC.
-      expect({ ordinary, apart }).toEqual({ ordinary: 88, apart: 105 });
+      // MNE-001-945 adds four per run: the panel key imss_quota_rounding.
+      expect({ ordinary, apart }).toEqual({ ordinary: 92, apart: 109 });
     });
   });
 

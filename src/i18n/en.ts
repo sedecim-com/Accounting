@@ -3255,6 +3255,23 @@ export const EN = {
   'policy.imss_old_age_minimum_wage_area.option.general_zone':
     'The general-zone minimum for every worker, whatever the registration\'s area',
 
+  'policy.imss_quota_rounding.question':
+    'When the IMSS quotas of a paycheck are taken to the cent, is the total of each side rounded, or each branch first?',
+  'policy.imss_quota_rounding.impact':
+    'It decides the IMSS quota withheld from the worker and the employer\'s IMSS quota of every Mexican paycheck, and with them the net pay, the payroll entry, the employer liability and the quota reconciliation sheet, by a cent or two. Read by imss-quota-rounding.ts for both IMSS engines. With "total_to_the_cent" the branches are added unrounded and each side\'s total goes half-up to the cent, the figure before this key. With "per_branch_to_the_cent" each branch goes half-up to the cent first and the total is their sum. For 1 to 15 November 2026 an SBC of 330.57 pays 117.77 and 1,007.03 with the first and 117.76 and 1,007.02 with the second. Either way the arithmetic is decimal, never binary floating point. Paychecks already calculated are not changed.',
+  'policy.imss_quota_rounding.rationale':
+    'LSS art. 39 has the employer determine the quotas with the program the IMSS authorizes, and no official text read for this key says how that program takes each branch to the cent. CFF art. 20 counts the fractions of the peso while a contribution is determined and adjusts only the payment. So the default rounds once, on each side\'s total: it keeps every fraction until the end and is the figure the engine gave before this key, so choosing nothing changes nothing (ADR-0006).',
+  'policy.imss_quota_rounding.why':
+    'The SUA cédula shows one amount for each branch and worker and adds them, and the IMSS admits differences of cents between the cédula and the summary, but neither the law nor the SUA manual says whether a branch is rounded before it is added, nor how. If your SUA cédula shows a different cent from your payslips, choose the rule that matches it.',
+  'policy.imss_quota_rounding.what':
+    'For each Mexican paycheck I compute every branch of the worker\'s and the employer\'s IMSS quota in decimal, over the days of the period, and take them to the cent by this rule. The calculation note of each IMSS row lists the branches and the total. Each branch is settled once per paycheck; the SUA settles a month (a bimester for retirement and old age), so two fortnights can still differ from the cédula by a cent.',
+  'policy.imss_quota_rounding.if_skipped':
+    'I round each side\'s total, as before, and no figure changes.',
+  'policy.imss_quota_rounding.option.total_to_the_cent':
+    'The branches are added unrounded and each side\'s total goes half-up to the cent',
+  'policy.imss_quota_rounding.option.per_branch_to_the_cent':
+    'Each branch goes half-up to the cent first, and the total is their sum',
+
   'policy.filing_rounding_to_pesos.question':
     'In the monthly tax workpaper, which figures do you adjust to whole pesos: every line you capture, or only the amount payable?',
   'policy.filing_rounding_to_pesos.impact':

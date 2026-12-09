@@ -2950,6 +2950,23 @@ export const ES: Record<keyof typeof EN, string> = {
   'policy.imss_old_age_minimum_wage_area.option.general_zone':
     'El mínimo de la zona general para todo trabajador, sea cual sea el área del registro',
 
+  'policy.imss_quota_rounding.question':
+    'Cuando las cuotas del IMSS de un recibo se llevan al centavo, ¿se redondea el total de cada lado, o primero cada ramo?',
+  'policy.imss_quota_rounding.impact':
+    'Decide la cuota obrera del IMSS que se retiene y la cuota patronal del IMSS de todo recibo mexicano, y con ellas el neto, la póliza de la nómina, el pasivo patronal y la cédula de cotejo, por un centavo o dos. La lee imss-quota-rounding.ts para los dos motores del IMSS. Con "total_to_the_cent" los ramos se suman sin redondear y el total de cada lado va al centavo, mitad hacia arriba, la cifra de antes de esta clave. Con "per_branch_to_the_cent" cada ramo va al centavo primero, mitad hacia arriba, y el total es su suma. Del 1 al 15 de noviembre de 2026 un SBC de 330.57 paga 117.77 y 1,007.03 con la primera, y 117.76 y 1,007.02 con la segunda. En ambos casos la aritmética es decimal, nunca de coma flotante binaria. Los recibos ya calculados no cambian.',
+  'policy.imss_quota_rounding.rationale':
+    'La LSS art. 39 pide al patrón determinar las cuotas con el programa que autoriza el IMSS, y ningún texto oficial leído para esta clave dice cómo ese programa lleva cada ramo al centavo. El CFF art. 20 considera las fracciones del peso al determinar una contribución y sólo ajusta el pago. Por eso la opción por omisión redondea una vez, sobre el total de cada lado: conserva toda fracción hasta el final y es la cifra que el motor daba antes de esta clave, así que no elegir nada no cambia nada (ADR-0006).',
+  'policy.imss_quota_rounding.why':
+    'La cédula del SUA muestra un importe por ramo y trabajador y los suma, y el IMSS reconoce diferencias de centavos entre la cédula y el resumen de liquidación, pero ni la ley ni el manual del SUA dicen si un ramo se redondea antes de sumarse, ni cómo. Si tu cédula del SUA muestra otro centavo que tus recibos, elige la regla que coincida con ella.',
+  'policy.imss_quota_rounding.what':
+    'En cada recibo mexicano calculo en decimal cada ramo de la cuota obrera y de la patronal del IMSS, sobre los días del periodo, y los llevo al centavo con esta regla. La nota del cálculo de cada renglón del IMSS lista los ramos y el total. Cada ramo se liquida una vez por recibo; el SUA liquida un mes (un bimestre para retiro y vejez), así que dos quincenas todavía pueden diferir de la cédula por un centavo.',
+  'policy.imss_quota_rounding.if_skipped':
+    'Redondeo el total de cada lado, como antes, y ninguna cifra cambia.',
+  'policy.imss_quota_rounding.option.total_to_the_cent':
+    'Los ramos se suman sin redondear y el total de cada lado va al centavo, mitad hacia arriba',
+  'policy.imss_quota_rounding.option.per_branch_to_the_cent':
+    'Cada ramo va al centavo primero, mitad hacia arriba, y el total es su suma',
+
   'policy.filing_rounding_to_pesos.question':
     'En el papel de trabajo fiscal del mes, ¿qué cifras ajustas a pesos: cada renglón que capturas o sólo el importe a pagar?',
   'policy.filing_rounding_to_pesos.impact':
