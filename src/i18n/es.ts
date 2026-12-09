@@ -3406,6 +3406,21 @@ export const ES: Record<keyof typeof EN, string> = {
     'Señalarlo y proponer la reclasificación a no deducible como borrador',
   'policy.cash_over_limit_outside_ingestion.option.ignore': 'No decir nada',
 
+  // MNE-001-962 · cash over the LISR art. 27 fr. III limit, measured per operation or per payment.
+  'policy.cash_limit_measured_by.question':
+    '¿El efectivo por encima del límite de la LISR art. 27 fr. III se mide por el gasto completo que liquida, o por cada pago?',
+  'policy.cash_limit_measured_by.impact':
+    'Gobierna el hallazgo de `payment create --method cash`; cash-deductibility.ts la lee en cada pago en efectivo. Con "operation" el efectivo se mide contra el total de las facturas que liquida (nunca menos que el pago), así que una factura de 5,000.00 pagada en efectivo en 1,900.00, 1,900.00 y 1,200.00 se señala en cada pago, nombrando la factura y sus 5,000.00. Con "payment" cada pago en efectivo se mide solo, y esos tres callan. La ingesta de CFDI y `bill approve` miden el total del CFDI, que con FormaPago 01 es un solo pago por el total, así que dan lo mismo con cualquier respuesta. Qué se hace con el hallazgo lo dice `cash_over_limit_outside_ingestion`; no se contabiliza nada.',
+  'policy.cash_limit_measured_by.rationale':
+    'La LISR art. 27 fr. III niega la deducción de los pagos en efectivo por encima del límite, y la LIVA art. 5 fr. I niega con ella el acreditamiento del IVA. Un gasto partido en pagos en efectivo bajo el límite es justo lo que la regla quiere impedir, así que medir el gasto completo es la lectura conservadora (ADR-0006), y es la cifra que ya mide la ingesta de CFDI: las dos puertas coinciden. Sólo avisa, y los libros conservan lo asentado (NIF A-1).',
+  'policy.cash_limit_measured_by.why':
+    'La ley habla de pagos por encima del límite; unos despachos lo leen como cada pago, otros como el gasto completo pagado en efectivo. La respuesta decide si se avisa cuando una factura se parte en pagos chicos en efectivo.',
+  'policy.cash_limit_measured_by.what':
+    'Con "operation" comparo el total del gasto que liquida el efectivo con el límite vigente en la fecha del pago y aviso desde el primer pago; con "payment" comparo cada pago por separado.',
+  'policy.cash_limit_measured_by.if_skipped': 'Mido el gasto completo que liquida el efectivo.',
+  'policy.cash_limit_measured_by.option.operation': 'Por el gasto completo que liquida el efectivo, avisando desde el primer pago',
+  'policy.cash_limit_measured_by.option.payment': 'Por cada pago en efectivo por separado',
+
   // MNE-001-345 · el texto del hallazgo de efectivo sobre el límite (LISR art. 27 fr. III).
   'cash_limit.finding.at_approve':
     '{bill}: el CFDI declara pago en efectivo por {amount} MXN (con fecha {date}), por encima del límite de {limit} de la LISR art. 27 fr. III: la deducción y el acreditamiento del IVA (LIVA art. 5 fr. I) están en riesgo si de verdad se pagó en efectivo. No se reclasificó nada.',
@@ -3413,6 +3428,11 @@ export const ES: Record<keyof typeof EN, string> = {
     '{bill}: {amount} MXN pagados en efectivo el {date} superan el límite de {limit} de la LISR art. 27 fr. III: la deducción y el acreditamiento del IVA (LIVA art. 5 fr. I) están en riesgo. No se reclasificó nada.',
   'cash_limit.finding.unavailable':
     '{bill}: pagado en efectivo el {date}, pero ninguna vigencia del límite de la LISR art. 27 fr. III cubre esa fecha, así que no se pudo juzgar. Siembra el parámetro legal y revísalo.',
+  // MNE-001-962 · measured per operation: the expense's total, larger than this payment.
+  'cash_limit.finding.at_payment_operation':
+    '{bill}: {paid} MXN pagados en efectivo el {date} liquidan un gasto de {amount} MXN, por encima del límite de {limit} de la LISR art. 27 fr. III medido por operación (cash_limit_measured_by = operation): la deducción y el acreditamiento del IVA (LIVA art. 5 fr. I) están en riesgo. No se reclasificó nada.',
+  'cash_limit.finding.at_payment_operation_converted':
+    '{bill}: {paid} MXN pagados en efectivo el {date} liquidan un gasto de {original} {currency}, {amount} MXN a {rate} (el tipo con que se contabiliza el pago), por encima del límite de {limit} de la LISR art. 27 fr. III medido por operación (cash_limit_measured_by = operation): la deducción y el acreditamiento del IVA (LIVA art. 5 fr. I) están en riesgo. No se reclasificó nada.',
   'cash_limit.finding.draft_proposed': 'Se dejó un borrador de reclasificación en la cola de revisión ({count}).',
   'cash_limit.finding.draft_failed': 'No se pudo proponer el borrador de reclasificación: {reason}.',
 

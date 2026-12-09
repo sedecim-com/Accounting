@@ -6532,6 +6532,30 @@
     },
     {
       "class": "policy-key",
+      "where": "cash_limit_measured_by",
+      "es": "cash_limit_measured_by",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English (MNE-001-962): whether cash above the LISR art. 27 fr. III limit is measured by the expense it settles or by each payment."
+    },
+    {
+      "class": "policy-value",
+      "where": "cash_limit_measured_by/operation",
+      "es": "operation",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English: the cash is measured against the total of the bills it settles, never less than the payment."
+    },
+    {
+      "class": "policy-value",
+      "where": "cash_limit_measured_by/payment",
+      "es": "payment",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English: each cash payment is measured by itself."
+    },
+    {
+      "class": "policy-key",
       "where": "anexo24_voucher_money_without_trace",
       "es": "anexo24_voucher_money_without_trace",
       "en": null,
