@@ -41,7 +41,7 @@ async function usEmployee(number: string, frequency: 'biweekly' | 'monthly', w4:
        hire_date, status, country_code, ssn_encrypted, pay_schedule_id, salary_type,
        currency_code, w4_data, work_state)
      VALUES ($1, $2, $3, $4, 'Worker', $4, '2024-01-01', 'active', 'US', $5, $6,
-       'salary', 'USD', $7::jsonb, NULL)`,
+       'salary', 'USD', $7::jsonb, 'TX')`,
     [id, f.tenantId, f.entityId, number, encrypt('000-00-0976'), schedules[frequency], JSON.stringify(w4)]
   );
   return id;

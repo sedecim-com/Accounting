@@ -5207,6 +5207,18 @@
                   },
                   "reference_number": {
                     "type": "string"
+                  },
+                  "check_number": {
+                    "type": "string"
+                  },
+                  "payer_bank": {
+                    "type": "string"
+                  },
+                  "payer_account": {
+                    "type": "string"
+                  },
+                  "payer_foreign_bank": {
+                    "type": "string"
                   }
                 },
                 "required": [
@@ -5214,8 +5226,7 @@
                   "payment_method",
                   "payment_amount"
                 ],
-                "additionalProperties": true,
-                "x-claves-desconocidas": "conservadas"
+                "additionalProperties": false
               }
             }
           }

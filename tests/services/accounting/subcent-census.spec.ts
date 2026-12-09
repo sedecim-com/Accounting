@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import {
   buildSubcentCensus,
+  buildSubcentParents,
   planSubcentAdjustment,
   SUBCENT_ADJUSTMENT_PRODUCER,
   subcentAdjustmentReference,
   type AccountMonth,
+  type CensusTreeAccount,
 } from '../../../src/services/accounting/subcent-census.js';
 
 /**
@@ -114,5 +116,63 @@ describe('MNE-001-863 · the adjusting entry', () => {
   it('its producer and its reference are fixed: a later exception can name them', () => {
     expect(SUBCENT_ADJUSTMENT_PRODUCER).toBe('mnemosine/subcent-adjustment');
     expect(subcentAdjustmentReference('E1')).toBe('subcent-adjust:E1');
+  });
+});
+
+/**
+ * MNE-001-1026 (#1066) · THE PARENT ACCOUNTS THE ANEXO 24 FILE DECLARES WITH
+ * THEIR SUBACCOUNTS SUMMED, BY HAND.
+ *
+ * 6000 > 6100 > 6110, 6120, 6130. The SAT rounds Debe and Haber apart: two
+ * subaccounts at +0.0040 and one at −0.0040 square one by one, and 6100 adds
+ * 20.0080 to the debit (20.01) and 5.0040 to the credit (5.00) against a
+ * SaldoFin of 15.0040 (15.00): 15.01 is not 15.00.
+ */
+describe('MNE-001-1026 · the parent accounts', () => {
+  const node = (code: string, parent: string | null): CensusTreeAccount => ({
+    account_id: `id-${code}`, parent_id: parent && `id-${parent}`, account_code: code, account_name: `Account ${code}`, normal_balance: 'debit',
+  });
+  const TREE = [node('6000', null), node('6100', '6000'), node('6110', '6100'), node('6120', '6100'), node('6130', '6100')];
+  const BOTH_SIDES = [
+    month('6110', 'debit', '2026-01', '10.0040', '0'),
+    month('6120', 'debit', '2026-01', '10.0040', '0'),
+    month('6130', 'debit', '2026-01', '0', '5.0040'),
+  ];
+  const code = (x: { account_code: string; unsquared_months: string[] }) => [x.account_code, x.unsquared_months];
+
+  it('fractions on both sides: every subaccount squares, and 6100 and 6000 are named for January', () => {
+    expect(buildSubcentCensus(BOTH_SIDES, 2).map((x) => x.unsquared_months)).toEqual([[], [], []]);
+    expect(buildSubcentParents(BOTH_SIDES, TREE).map(code)).toEqual([['6000', ['2026-01']], ['6100', ['2026-01']]]);
+  });
+
+  it('fractions on one side, 0.0040 three times across a cent: the parents square and none is named', () => {
+    // 6100: 0 + 30.01 (30.0120) − 0 = 30.01.
+    const oneSide = ['6110', '6120', '6130'].map((c) => month(c, 'debit', '2026-01', '10.0040', '0'));
+    expect(buildSubcentParents(oneSide, TREE)).toEqual([]);
+    // And after the adjustment that credits 0.0040 to each: 30.01 + 0 − 0.01 (0.0120) = 30.00.
+    const adjusted = [...oneSide, ...['6110', '6120', '6130'].map((c) => month(c, 'debit', '2026-02', '0', '0.0040'))];
+    expect(buildSubcentParents(adjusted, TREE)).toEqual([]);
+  });
+
+  it('after the adjustment, February is named too: 15.00 + 0.00 (0.0040) − 0.01 (0.0080) = 14.99 against 15.00', () => {
+    const adjusted = [
+      ...BOTH_SIDES,
+      month('6110', 'debit', '2026-02', '0', '0.0040'),
+      month('6120', 'debit', '2026-02', '0', '0.0040'),
+      month('6130', 'debit', '2026-02', '0.0040', '0'),
+    ];
+    expect(buildSubcentCensus(adjusted, 2)).toEqual([]);
+    expect(buildSubcentParents(adjusted, TREE).map(code)).toEqual([['6000', ['2026-01', '2026-02']], ['6100', ['2026-01', '2026-02']]]);
+  });
+
+  it('a month a subaccount already fails is that subaccount\'s, not its parent\'s', () => {
+    // G01: 1120 fails February on its own figures; 1100 above it fails with it and is not named.
+    const tree = [node('1100', null), { ...node('1120', '1100'), normal_balance: 'debit' }];
+    expect(buildSubcentParents([G01[0], G01[1]], tree)).toEqual([]);
+  });
+
+  it('a hand-edited parent cycle ends: each account is walked once', () => {
+    const cycle = [node('6100', '6110'), node('6110', '6100')];
+    expect(buildSubcentParents([month('6110', 'debit', '2026-01', '10.0040', '0')], cycle)).toEqual([]);
   });
 });

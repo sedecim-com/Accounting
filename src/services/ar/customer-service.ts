@@ -224,18 +224,19 @@ export function amountDueAsOfSql(asOfParam: string): string {
 }
 
 /**
- * Whether invoice `i`, void today, was voided after `asOfParam` (MNE-001-648).
- * The invoice keeps no day of its void; the ledger does: the reversal that
- * annulled its entry (`voidInvoice`, NIF B-1). One voided before it was posted
- * has no reversal and never was a receivable.
+ * Whether document `alias`, void today, was voided after `asOfParam`
+ * (MNE-001-648): an invoice `i`, or a bill `b` (MNE-001-649). The document
+ * keeps no day of its void; the ledger does: the reversal that annulled its
+ * entry (`voidInvoice`, `voidBill`, a reversed opening; NIF B-1). One voided
+ * before it was posted has no reversal and never was owed.
  *
  * NOTE: a scalar subquery, not EXISTS: it stays two primary-key reads per
- * void invoice, where EXISTS can be planned as a hash over every entry.
+ * void document, where EXISTS can be planned as a hash over every entry.
  */
-export function voidedAfterSql(asOfParam: string): string {
+export function voidedAfterSql(asOfParam: string, alias = 'i'): string {
   return `(SELECT rev.entry_date FROM journal_entries je
         JOIN journal_entries rev ON rev.id = je.reversed_by_entry_id
-       WHERE je.id = i.journal_entry_id AND je.entity_id = i.entity_id) > ${asOfParam}::date`;
+       WHERE je.id = ${alias}.journal_entry_id AND je.entity_id = ${alias}.entity_id) > ${asOfParam}::date`;
 }
 
 /**
