@@ -308,6 +308,10 @@ export const ES: Record<keyof typeof EN, string> = {
     'El cobro no dice de qué cliente es y sus facturas son de más de uno: {documents}. Un cobro es de un solo cliente, así que su dinero quedaría en el auxiliar equivocado. Registra un cobro por cliente. No se registró nada.',
   'error.VALIDATION_ERROR.payment.bills_of_several_vendors':
     'El pago no dice de qué proveedor es y sus gastos son de más de uno: {documents}. Un pago es de un solo proveedor, así que su dinero quedaría en el auxiliar equivocado. Registra un pago por proveedor. No se registró nada.',
+  'error.VALIDATION_ERROR.payment.invoices_in_several_currencies':
+    'El cobro no dice en qué moneda es y sus facturas están en más de una: {documents}. Un cobro es un importe en una sola moneda y cada factura se salda en la suya, a su propio tipo de cambio (NIF B-15), así que un cobro no salda facturas de dos monedas. Registra un cobro por moneda. No se registró nada.',
+  'error.VALIDATION_ERROR.payment.bills_in_several_currencies':
+    'El pago no dice en qué moneda es y sus gastos están en más de una: {documents}. Un pago es un importe en una sola moneda y cada gasto se salda en la suya, a su propio tipo de cambio (NIF B-15), así que un pago no salda gastos de dos monedas. Registra un pago por moneda. No se registró nada.',
   'error.VALIDATION_ERROR.payment.invoice_exceeds_due': '{invoice} debe {due} y se intentan aplicar {applied}.',
   'error.VALIDATION_ERROR.payment.discount_over_terms':
     '{bill} concede {granted} de descuento por pronto pago ("{terms}") y se están tomando {taken}. La diferencia no es descuento: es pagar de menos. Si es deliberado, dilo con --mode residual --short-pay-reason.',
@@ -335,6 +339,12 @@ export const ES: Record<keyof typeof EN, string> = {
   'error.VALIDATION_ERROR.vendor_amount_minor_unit':
     '{amount} es más fino que la unidad mínima de {currency} ({decimals} decimales). Un pago a proveedor, lo que aplica y el descuento que toma se escriben a la unidad mínima y no se redondean para que quepan: corrige el importe.',
   // ---- end of MNE-001-862 part 2d ----
+  // ---- MNE-001-1020 · a statement movement finer than the minor unit of its account's currency is refused at import; see en.ts ----
+  'error.VALIDATION_ERROR.bank_movement_minor_unit':
+    '{file}: el movimiento {row}{line, select, none {} other { (renglón {line})}}, del {date}, trae {amount}, más fino que la unidad mínima de {currency} ({decimals} decimales), la moneda de la cuenta «{account}». No se importó nada: los libros registran {currency} a su unidad mínima, así que ese movimiento nunca llegaría a ellos. Corrige el importe en el archivo, o pide de nuevo el estado al banco, e impórtalo otra vez.',
+  'error.VALIDATION_ERROR.bank_movement_minor_unit.rest':
+    'transactions[{index}] ({reference}) trae {amount}, más fino que la unidad mínima de {currency} ({decimals} decimales), la moneda de la cuenta «{account}». No se importó nada: los libros registran {currency} a su unidad mínima, así que ese movimiento nunca llegaría a ellos. Envía el importe a la unidad mínima.',
+  // ---- end of MNE-001-1020 ----
   // ---- MNE-001-725 · I9 by folder, part 2: the refusals of the bank match in src/services/banking; see en.ts ----
   'error.VALIDATION_ERROR.bank_match.write_off_on_zero':
     'El grupo cuadra exacto (residual 0.0000): no hay nada que cancelar, así que --residual write-off sobra. Usa keep o quita la bandera.',
@@ -397,7 +407,7 @@ export const ES: Record<keyof typeof EN, string> = {
   'error.VALIDATION_ERROR.bank_ofx.truncated':
     'El archivo OFX está cortado: termina con <{tag}> todavía abierto. Un pedazo de estado de cuenta entraría con el saldo completo del banco y sólo parte de sus movimientos, así que no se leyó nada: descárgalo otra vez.',
   'error.VALIDATION_ERROR.bank_ofx.credit_card':
-    'El archivo es un estado de tarjeta de crédito (<CCSTMTRS>). Por ahora de OFX sólo se leen estados de cuenta bancaria (<STMTRS>).',
+    'El archivo es un estado de tarjeta de crédito (<CCSTMTRS>) y esta cuenta es {type}: el estado de una tarjeta es una deuda y sólo entra a una cuenta de tipo credit-card, donde su saldo se lee como lo que se debe. No se importó nada.',
   'error.VALIDATION_ERROR.bank_ofx.no_statement':
     'El archivo es OFX pero no trae estado de cuenta bancaria (<STMTRS>){code, select, none {.} other {: el banco respondió con el estado {code}{message, select, none {} other { ({message})}}.}}',
   // MNE-001-1155 · the bank's correction (CORRECTACTION) of a movement already reconciled; see en.ts
@@ -957,6 +967,8 @@ export const ES: Record<keyof typeof EN, string> = {
   'error.VALIDATION_ERROR.asset.salvage_negative': 'El valor de salvamento no puede ser negativo; llegó {salvage}.',
   'error.VALIDATION_ERROR.asset.salvage_reaches_cost':
     'El valor de salvamento ({salvage}) no puede alcanzar ni superar el costo de adquisición ({cost}): la base depreciable sería cero o negativa y el activo no produciría un solo renglón de depreciación.',
+  'error.VALIDATION_ERROR.asset.amount_minor_unit':
+    'El importe de {field}, {amount}, es más fino que la unidad mínima de {currency} ({decimals} decimales). La depreciación se postea en {currency} a su unidad mínima, así que un costo o un valor de rescate se escribe a esa unidad y no se redondea para que quepa: corrige el importe. No se registró nada.',
   'error.VALIDATION_ERROR.asset.name_empty': 'El activo necesita nombre: `asset_name` llegó vacío.',
   'error.VALIDATION_ERROR.asset.category_inactive':
     'La categoría "{name}" está dada de baja: no admite altas nuevas. Reactívala o elige otra.',
@@ -9373,7 +9385,7 @@ export const ES: Record<keyof typeof EN, string> = {
     'Da de alta un activo fijo con su clase, fechas, costo y cuentas; no registra ninguna póliza',
   'help.asset.create.argument.name': 'cómo se llama el activo en el registro',
   'help.asset.create.option.category': 'clase de activo: su id, o lo bastante de su nombre para no ser ambiguo',
-  'help.asset.create.option.cost': 'monto original de la inversión (MOI), en decimal',
+  'help.asset.create.option.cost': 'monto original de la inversión (MOI), en decimal a la unidad mínima de la moneda de los libros (centavos en pesos)',
   'help.asset.create.option.acquired': 'fecha de adquisición (AAAA-MM-DD)',
   'help.asset.create.option.in_service':
     'fecha en que empieza la depreciación (AAAA-MM-DD); por omisión sale de la convención del primer mes del panel',
