@@ -560,3 +560,88 @@ describe('the audited correction', () => {
     expect(await moved('1135', billId)).toBe('86.4000');
   }, 180_000);
 });
+
+// MNE-001-1158 · #602: 31 December is December's last day and the whole of
+// period 13. A payment-month correction of a 31 December payment reopens
+// December when it is closed, and nothing when it is open; never period 13.
+describe('a correction of a 31 December payment reads December, never period 13 (MNE-001-1158)', () => {
+  beforeAll(() => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2027-01-15T18:00:00Z'));
+  });
+  afterAll(() => {
+    vi.useRealTimers();
+  });
+
+  /** The statement periodsFor ran before MNE-001-1158, verbatim. */
+  const unfiltered = (entityId: string) =>
+    withTransaction((client) =>
+      client.query<{ id: string }>(
+        `SELECT id, period_name, status FROM fiscal_periods
+          WHERE entity_id = $1 AND $2::date BETWEEN start_date AND end_date`,
+        [entityId, '2026-12-31']
+      )
+    );
+
+  it('Y1 · December open and period 13 sealed: --reopen reopens nothing, and the entry is December\'s', async () => {
+    const c = await setup('MNE-001-1158 31 December correction');
+    const ctx = { tenantId: c.f.tenantId, entityId: c.f.entityId };
+    await resolvePolicy(ctx, KEY, 'payment_month', c.f.userId, 'MNE-001-1158 test');
+
+    const p13 = uuidv4();
+    await query(
+      `INSERT INTO fiscal_periods (id, fiscal_year_id, entity_id, period_number, period_name,
+         start_date, end_date, period_type, status)
+       VALUES ($1, $2, $3, 13, 'Year-end adjustments 2026', '2026-12-31', '2026-12-31', 'adjustment', 'hard_close')`,
+      [p13, c.f.fiscalYearId, c.f.entityId]
+    );
+    // Every plan Postgres takes for that statement (seq scan, the entity
+    // index, a bitmap) returns rows in heap TID order. December is moved
+    // behind period 13 by updating an indexed column, which is never a HOT
+    // update, until the old statement returns period 13 first: the case is
+    // red before the fix by construction, not by luck.
+    for (let i = 0; i < 20 && (await unfiltered(c.f.entityId)).rows[0]?.id !== p13; i++) {
+      await query(`UPDATE fiscal_periods SET status = 'future' WHERE id = $1 AND entity_id = $2`, [c.f.periodos[12], c.f.entityId]);
+      await query(`UPDATE fiscal_periods SET status = 'open' WHERE id = $1 AND entity_id = $2`, [c.f.periodos[12], c.f.entityId]);
+    }
+    expect((await unfiltered(c.f.entityId)).rows.map((r) => r.id)).toEqual([p13, c.f.periodos[12]]);
+
+    // The issue's bill, paid in two halves on 31 December: 40.0000 over the CFDI in each, 80.0000 in that month.
+    const billId = await oldBill(c, cfdi(12));
+    for (let half = 0; half < 2; half++) {
+      const paid = await recordVendorPayment(
+        {
+          entityId: c.f.entityId,
+          counterpartyId: c.vendorId,
+          paymentAmount: '626.40',
+          paymentDate: new Date(Date.UTC(2026, 11, 31)),
+          paymentMethod: 'spei',
+          bankAccountId: c.bank,
+          applications: [{ documentId: billId, amountApplied: '626.40' }],
+        },
+        c.f.userId
+      );
+      await asTheOldCapLeftIt(c, paid.paymentId);
+    }
+
+    const x = (await censusVatOvercredit(c.f.tenantId, c.f.entityId)).find((f) => f.billId === billId);
+    expect(x?.payments.map((p) => [p.creditDate, p.excess])).toEqual([['2026-12-31', '40.0000'], ['2026-12-31', '40.0000']]);
+    const r = await withTenant(c.f.tenantId, () => correctVatOvercredit(x ? [x] : [], c.f.userId, { reopen: true }));
+    expect([r.corrected.length, r.skipped, r.failures, r.amount]).toEqual([1, [], [], '80.0000']);
+
+    const entries = await query<{ entry_date: string; fiscal_period_id: string }>(
+      `SELECT entry_date::text AS entry_date, fiscal_period_id FROM journal_entries
+        WHERE entity_id = $1 AND source_type = $2 AND source_id = $3 AND status = 'posted'`,
+      [c.f.entityId, VAT_OVERCREDIT_CORRECTION_SOURCE, billId]
+    );
+    expect(entries.rows).toEqual([{ entry_date: '2026-12-31', fiscal_period_id: c.f.periodos[12] }]);
+    const reopened = await query(
+      `SELECT entity_id FROM audit_log
+        WHERE entity_type = 'fiscal_period' AND action = 'reopen'
+          AND entity_id::text IN (SELECT id::text FROM fiscal_periods WHERE entity_id = $1)`,
+      [c.f.entityId]
+    );
+    expect(reopened.rows).toEqual([]);
+    expect((await query<{ s: string }>(`SELECT status AS s FROM fiscal_periods WHERE id = $1`, [p13])).rows[0].s).toBe('hard_close');
+  }, 180_000);
+});

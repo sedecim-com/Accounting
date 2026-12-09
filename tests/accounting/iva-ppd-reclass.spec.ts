@@ -95,6 +95,12 @@ describe('censarIvaPpd — la frontera de jurisdicción, dentro de la consulta',
     expect(params[1]).toBeNull();
     expect(params[2]).toBe('iva_reclass');
   });
+
+  // MNE-001-1160: a reversed reclass gave its VAT back to 1130, so the census lists the bill again.
+  it('counts as already reclassed only a reclass that stands, not a reversed one', async () => {
+    const sql = (await sqlDelCenso()).replace(/\s+/g, ' ');
+    expect(sql).toContain("WHERE r.source_type = $3 AND r.source_id = je.id AND r.status = 'posted' AND r.reversed_by_entry_id IS NULL )");
+  });
 });
 
 // #95 (MNE-001-041): the unpaid share was rounded to cents and then posted at

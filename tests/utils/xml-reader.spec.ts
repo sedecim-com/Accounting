@@ -92,6 +92,14 @@ describe('one definition of the reader options', () => {
     }
   });
 
+  it('the SAT download client builds its parser through it and normalizes attributes (MNE-001-1163)', () => {
+    const file = path.join('services', 'sat-download', 'descarga-masiva.ts');
+    const code = stripComments(fs.readFileSync(path.join(__dirname, '..', '..', 'src', file), 'utf8'));
+    expect(code, file).not.toMatch(/new\s+XMLParser\s*\(/);
+    expect(code, file).toMatch(/createXmlReader\(/);
+    expect(code, file).toMatch(/normalizeAttributes\(/);
+  });
+
   // The parsers that src/ still builds outside the shared module, each with the
   // reason it is not a third-party reader of names and descriptions. The list is
   // exact both ways: a new parser fails until it is declared here (or moved to
@@ -102,8 +110,6 @@ describe('one definition of the reader options', () => {
       'parses the SAT cadena stylesheet the repository ships, not a third-party file; the document it transforms comes from createOrderedXmlReader',
     [path.join('services', 'sat-download', 'authentication.ts')]:
       'reads only the token and its expiry from the SAT authentication response, never an attribute or a name',
-    [path.join('services', 'sat-download', 'descarga-masiva.ts')]:
-      'reads the download service status attributes (CodEstatus, IdsPaquetes) and a Mensaje already stripped of control characters; not migrated by MNE-001-378, whose scope is Sovos and cfdi-status',
   };
 
   it('every other `new XMLParser` in src is declared, with its reason', () => {
