@@ -11297,6 +11297,9 @@ export const EN = {
     'not declare {count, plural, one {it} other {them}}: without the fiscal folio the authority cannot cross-check ' +
     'the operation (RMF 2026 rule 2.8.1.5, section III). Check that the CFDI is registered in this entity and ' +
     'generate again.',
+  // The origin of a CFDI left out for its counterparty RFC, named inside that finding's reason (MNE-001-896).
+  'anexo24.voucher.origin.received_credit_note': 'the received credit note',
+  'anexo24.voucher.origin.payroll_receipt': 'the payroll receipt of worker {employee}',
   // --- e-accounting balance · the builder's own rules (MNE-001-775, #608) ---
   'anexo24.balance.rfc':
     'The entity RFC «{rfc}» is not one the SAT XSD (BalanzaComprobacion_1_3.xsd) accepts: 3 or 4 letters, the ' +

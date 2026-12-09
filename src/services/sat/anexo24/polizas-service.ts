@@ -1,6 +1,6 @@
 import Decimal from 'decimal.js';
 import { query, currentTenant } from '../../../database/connection.js';
-import { NotFoundError, ValidationError } from '../../../utils/errors.js';
+import { NotFoundError, ValidationError, textIn } from '../../../utils/errors.js';
 import { decrypt } from '../../../utils/encryption.js';
 import { getPolicy } from '../../policy/policy-service.js';
 import { assertSatTaxpayer } from '../../jurisdiction/jurisdiction.js';
@@ -1195,13 +1195,17 @@ function soporteDe(f: FilaDePoliza, L: Lectura, sanear: Saneador = SANEADOR_MUDO
     if (uuid === '') return { comprobantes: [] };
     const note = L.receivedNotes.get(uuid.toUpperCase());
     if (note === undefined) return { comprobantes: [], originCfdis: [uuid] };
-    return supportOfCfdis([originCfdi({ ...note, cfdi_uuid: note.cfdi_uuid ?? uuid }, 'la nota de crédito recibida')]);
+    // NOTE: the reason it joins is Spanish prose, so the noun is rendered in Spanish too.
+    const who = textIn({ key: 'anexo24.voucher.origin.received_credit_note' }, 'es');
+    return supportOfCfdis([originCfdi({ ...note, cfdi_uuid: note.cfdi_uuid ?? uuid }, who)]);
   }
 
   if (f.source_type === 'pay_run') {
     const receipts = f.source_id !== null ? (L.payrollReceipts.get(f.source_id) ?? []) : [];
     return supportOfCfdis(
-      receipts.map((r) => originCfdi(r, `el recibo de nómina del trabajador ${r.employee_number}`))
+      receipts.map((r) =>
+        originCfdi(r, textIn({ key: 'anexo24.voucher.origin.payroll_receipt', params: { employee: r.employee_number } }, 'es'))
+      )
     );
   }
 

@@ -190,6 +190,9 @@ describe('a CFDI the origin carries and the file cannot declare is named, once',
       ].sort()
     );
     expect(r.findings.find((h) => h.check === 'origin-cfdi-without-node')?.detalle).toContain(NOTE_WITHOUT_ROW);
+    expect(r.findings.find((h) => h.check === 'comprobante-sin-rfc-usable')?.detalle).toContain(
+      `el recibo de nómina del trabajador ${MALFORMED.number} trae el CFDI ${MALFORMED.uuid}`
+    );
     expect(r.deliverable).toBe(true);
     expect(r.xml).not.toContain(NOTE_WITHOUT_ROW);
     expect(r.xml).not.toContain(MALFORMED.uuid);
