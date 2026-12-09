@@ -133,6 +133,9 @@ export const EN = {
     'The tenant of entity {entity} could not be determined: the close is not recorded without a trail.',
   'error.CIERRE_YA_EMITIDO':
     'The period already issued its closing ({entries}) and the policy cierre_recierre_de_periodo_reabierto forbids closing it again: correct it by an explicit reclassification, or change the policy with mnemosine pending.',
+  // MNE-001-867 (#1068): the annual close finds its accounts by role
+  'error.MISSING_ROLE_ACCOUNT.year_end_close':
+    'The annual close cannot sweep the fiscal year: no account is mapped to the role "{role}" on this entity, {role, select, resumen_de_resultados {the income summary that takes the revenue and expenses of the year} resultado_del_ejercicio {the result of the year, where the policy destino_del_resultado_del_ejercicio sends it} resultados_acumulados {the retained earnings, where the policy destino_del_resultado_del_ejercicio sends the year} other {an account of the close}}. The close was rolled back and the period is still in soft close. Point the role at the account of the chart that holds it with: mnemosine account role set {role} <code>, and close again.',
   'error.RESULTADO_SIN_BARRER':
     'The close did not leave the fiscal year at zero: {count} income-statement account(s) keep a balance ({detail}). The whole close was rolled back and the period is still open: a balance that survives the close seeds the next fiscal year wrongly. If the firm prefers this only to warn, the policy is severidad_resultado_sin_barrer.',
   // MNE-001-1024 (#1066): the same refusal when ALL that is left is below the minor unit (a fraction posted at four decimals before)
@@ -2701,7 +2704,7 @@ export const EN = {
   'policy.year_result_destination.why':
     'After closing December, your balance sheet either still shows what this year earned or folds it into the accumulated total. That is a presentation decision, and it is yours.',
   'policy.year_result_destination.what':
-    'I close the year into 3300 and leave the move to 3200 as a separate, audited act.',
+    'I close the year into the account of the role resultado_del_ejercicio (3300 in the seeded chart) and leave the move to retained earnings as a separate, audited act.',
   'policy.year_result_destination.if_skipped':
     'I use the two-step route through «Result of the Period».',
   'policy.year_result_destination.option.dos_pasos_hasta_asamblea':

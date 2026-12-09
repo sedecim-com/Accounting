@@ -177,6 +177,10 @@ const LATE_ROLE_ORIGIN: Partial<Record<AccountRole, string>> = {
   isr_causado_gasto: 'MNE-001-300 (#111)',
   perdida_baja_activo: 'MNE-001-879 (#1069)',
   utilidad_venta_activo: 'MNE-001-879 (#1069)',
+  // Migration 368 seeds them on every entity; this names them for one it missed.
+  resumen_de_resultados: 'MNE-001-867 (#1068)',
+  resultado_del_ejercicio: 'MNE-001-867 (#1068)',
+  resultados_acumulados: 'MNE-001-867 (#1068)',
 };
 
 export interface MissingRole {
