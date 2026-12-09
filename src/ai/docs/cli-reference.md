@@ -7581,7 +7581,7 @@ Options:
   -q, --quiet                              identifiers only, one per line, for piping
   --note <text>                            free annotation stored with the record
   --category <idOrName>                    asset class: its id, or enough of its name to be unambiguous
-  --cost <amount>                          original cost of the investment (MOI), as a decimal
+  --cost <amount>                          original cost of the investment (MOI), as a decimal at the minor unit of the books' currency (cents in pesos)
   --acquired <date>                        acquisition date (YYYY-MM-DD)
   --in-service <date>                      date depreciation starts (YYYY-MM-DD); defaults from the first-month convention on the panel
   --book <book|tax>                        the depreciation book you believe you are working on; checked against the panel
@@ -7640,7 +7640,7 @@ Options:
   -o, --output <path>                      write to a file instead of stdout
   --fields [names]                         comma-separated columns; with no value, lists the available ones
   -q, --quiet                              identifiers only, one per line, for piping
-  --cost <amount>                          original cost of the investment (MOI), as a decimal
+  --cost <amount>                          original cost of the investment (MOI), as a decimal at the minor unit of the books' currency (cents in pesos)
   --salvage <amount>                       residual value at the end of its life
   --life-years <n>                         useful life in years
   --life-months <n>                        useful life in months; years are the ceiling of months over twelve
@@ -10731,7 +10731,7 @@ Options:
   -q, --quiet                              identifiers only, one per line, for piping
   --postal-code <cp>                       postal code of the fiscal address, as on the tax status certificate (5 digits)
   --risk-class <class>                     work risk class, 1 to 5 (99 if it does not apply)
-  --work-state <key>                       the SAT's key of the state where the employee works: JAL, CMX, NLE…
+  --work-state <key>                       the state where the employee works: the SAT's key for a Mexican employee (JAL, CMX, NLE…), the two-letter code for a US one (TX, CA, NY…)
   --sbc <amount>                           integrated daily wage (SBC), such as 524.66: the base of the IMSS quotas and the SalarioDiarioIntegrado of the payroll CFDI
   --file <path>                            JSON object with "rfc", "curp" and/or "nss": identifiers never go on the command line
   --w4 <path>                              JSON file with the Form W-4 the employee furnished; it replaces the one on file from its effective_from (default: today), and the audit trail keeps the old one
@@ -11792,7 +11792,9 @@ Options:
 Commands:
   list|listar [options]       Each account whose balance holds a fraction of a
                               cent, with the fraction and the months whose
-                              rounded trial balance does not square; reads only
+                              rounded trial balance does not square, and each
+                              parent account whose months fail only with its
+                              subaccounts summed; reads only
   correct|corregir [options]  Leaves ONE adjusting draft, a line per account, in
                               the first period that still admits entries; a
                               person posts it with entry post
@@ -11805,7 +11807,8 @@ Commands:
 Usage: mnemosine ledger subcent list|listar [options]
 
 Each account whose balance holds a fraction of a cent, with the fraction and the
-months whose rounded trial balance does not square; reads only
+months whose rounded trial balance does not square, and each parent account
+whose months fail only with its subaccounts summed; reads only
 
 Options:
   -e, --entity <idOrName>                  legal entity to operate on (defaults to the active one)

@@ -476,6 +476,54 @@ export async function checkContributionBases(
 }
 
 /**
+ * Refuses a run whose US workers have no work state, WITHOUT writing anything
+ * (#1084, MNE-001-1117).
+ *
+ * `calculatePaycheck` reads the state income tax, the SDI, the SUTA and the
+ * local tax from `employees.work_state`; with none (or a blank one) it wrote
+ * FIT, FICA and FUTA and not one state row, with no word. No case of the law
+ * leaves a US paycheck without a state: a citizen working abroad for an
+ * American employer still owes FUTA (IRS, «U.S. citizens and resident aliens
+ * employed abroad – FUTA»), and the credit reduction reads the state. ONE
+ * query for the whole run, bounded by the tenant and the run's entity; ONE
+ * refusal naming each worker with `employee edit <n> --work-state <key>`.
+ */
+export async function checkUsWorkStates(
+  client: PoolClient,
+  tenantId: string,
+  payRunId: string,
+  employeeIds: readonly string[]
+): Promise<void> {
+  const { rows } = await client.query<{ employee_number: string }>(
+    `SELECT e.employee_number
+       FROM employees e
+      WHERE e.tenant_id = $1 AND e.id = ANY($3::uuid[]) AND e.country_code = 'US'
+        AND e.entity_id = (SELECT ps.entity_id FROM pay_runs r
+                             JOIN pay_periods pp ON pp.id = r.pay_period_id
+                             JOIN pay_schedules ps ON ps.id = pp.pay_schedule_id
+                            WHERE r.id = $2 AND r.tenant_id = $1)
+        AND NULLIF(btrim(e.work_state), '') IS NULL
+      ORDER BY e.employee_number COLLATE "C"`,
+    [tenantId, payRunId, employeeIds]
+  );
+  if (rows.length === 0) return;
+  throw new ValidationError(
+    {
+      key: 'error.VALIDATION_ERROR.payroll.us_work_state_missing',
+      params: { run: payRunId },
+      lists: {
+        missing: {
+          join: '; ',
+          items: rows.map((r): KeyedText => ({ key: 'payroll.us.employee_work_state', params: { employee: r.employee_number } })),
+        },
+      },
+    },
+    'employee_inputs',
+    { employees: rows.map((r) => r.employee_number) }
+  );
+}
+
+/**
  * Calculates one paycheck and writes it with its earnings, deductions and taxes.
  *
  * `tx` is the transaction of the run being calculated (MNE-001-657): the
