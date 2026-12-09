@@ -5,6 +5,7 @@ import { acceptSealOverUnsealedMonths, crearInquilino, type Fixture } from './he
 import { hardClosePeriod, softClosePeriod } from '../../src/services/accounting/period-close.js';
 import { createJournalEntry, drainAttestations, postJournalEntry, reverseJournalEntry, voidJournalEntry } from '../../src/services/accounting/posting.js';
 import { JournalEntryType } from '../../src/types/index.js';
+import { AccountingError } from '../../src/utils/errors.js';
 import { resolvePolicy, seedPolicies } from '../../src/services/policy/policy-service.js';
 import { generarBalanza, verificarBalanza } from '../../src/services/sat/anexo24/balanza-service.js';
 import {
@@ -311,7 +312,17 @@ describe('MNE-001-863 · the year-end close a fraction stopped (MNE-001-862 part
     await legacy(h, '2026-12-10', [[h.cuentas['1111'], '100.0001', null], [h.cuentas['4200'], null, '100.0001']]);
     await acceptSealOverUnsealedMonths(h);
     await softClosePeriod(h.periodos[12], h.entityId, h.userId);
-    await expect(hardClosePeriod(h.periodos[12], h.entityId, h.userId)).rejects.toThrow(/4200 [^;]*: -0\.0001/);
+    const refusal = await hardClosePeriod(h.periodos[12], h.entityId, h.userId).catch((e: unknown) => e);
+    expect((refusal as Error).message).toMatch(/4200 [^;]*: -0\.0001/);
+    // MNE-001-1024: all that is left is below the cent, so the refusal says so
+    // and names the census and the adjusting draft, in both languages.
+    expect(refusal).toBeInstanceOf(AccountingError);
+    expect((refusal as AccountingError).code).toBe('RESULTADO_SIN_BARRER');
+    expect((refusal as AccountingError).messageKey?.key).toBe('error.RESULTADO_SIN_BARRER.subcent');
+    for (const text of [(refusal as Error).message, (refusal as AccountingError).localized('es')]) {
+      expect(text).toContain('mnemosine ledger subcent list');
+      expect(text).toContain('mnemosine ledger subcent correct');
+    }
 
     expect((await censusSubcentBalances(h.entityId)).map((x) => [x.account_code, x.fraction])).toEqual([
       ['1111', '0.0001'], ['4200', '-0.0001'],
