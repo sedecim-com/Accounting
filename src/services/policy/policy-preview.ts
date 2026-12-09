@@ -1,6 +1,7 @@
 import { query } from '../../database/connection.js';
 import { concordanciaSombra } from '../../ai/shadow-verdicts.js';
-import { getPolicySpec } from './pending-catalog.js';
+import { getPolicySpec, specIn } from './pending-catalog.js';
+import { JURISDICTIONS, type JurisdictionCode } from '../jurisdiction/jurisdiction.js';
 import { FLOOR_SOMBRA_ACUERDO, FLOOR_SOMBRA_DIAS, FLOOR_SOMBRA_VEREDICTOS } from '../../ai/floor.js';
 import { legalParameterAt, LegalParameterUnavailableError, notInForce } from '../jurisdiction/legal-parameters.js';
 import { LAW_KEYS } from '../xml-ingestion/cfdi-decisions.js';
@@ -41,6 +42,8 @@ export interface PreviewContext {
   tenantId: string;
   currency: string;
   text: PreviewText;
+  /** The fiscal jurisdiction the panel is read for (the row's `asked_jurisdiction`); MNE-001-325. */
+  jurisdiction?: string | null;
 }
 
 /** Lines to show under "In your data:". Empty = nothing to show. */
@@ -58,18 +61,35 @@ const pct = (ctx: PreviewContext, part: number, whole: number): string =>
  * adding an option to the key adds its line here, and the preview cannot
  * drift from what the accountant is offered.
  */
-function optionAmounts(key: string): number[] {
-  return (getPolicySpec(key)?.options ?? []).map((o) => Number(o.value)).filter(Number.isFinite);
+function optionAmounts(key: string, jurisdiction?: string | null): number[] {
+  const spec = getPolicySpec(key);
+  return (spec ? specIn(spec, jurisdiction).options : []).map((o) => Number(o.value)).filter(Number.isFinite);
+}
+
+/**
+ * MNE-001-325: the currency a denominated key's options are in, when it is not
+ * MXN; null keeps the preview as it was, every CFDI in the entity's currency.
+ */
+function foreignLegalCurrency(key: string, jurisdiction?: string | null): string | null {
+  if (getPolicySpec(key)?.denomination !== 'legal_currency') return null;
+  const legal = JURISDICTIONS[jurisdiction as JurisdictionCode]?.legalCurrency;
+  return legal && legal !== 'MXN' ? legal : null;
 }
 
 /** Received CFDIs, which is the population most policies act on. */
-async function receivedInvoices(ctx: PreviewContext): Promise<Array<{ subtotal: number; total: number }>> {
+async function receivedInvoices(
+  ctx: PreviewContext,
+  currency: string | null = null
+): Promise<Array<{ subtotal: number; total: number }>> {
+  // With a currency, only the CFDIs stated in it: a USD line says nothing
+  // against an MXN subtotal (MNE-001-325).
   const r = await query<{ subtotal: string; total: string }>(
     `SELECT subtotal, total FROM xml_documents
      WHERE entity_id = $1 AND document_type != 'cfdi_nomina'
        AND receptor_rfc = (SELECT tax_id FROM legal_entities WHERE id = $1)
+       AND ($2::text IS NULL OR moneda = $2)
      ORDER BY cfdi_fecha DESC LIMIT 500`,
-    [ctx.entityId]
+    [ctx.entityId, currency]
   );
   return r.rows.map((x) => ({ subtotal: Number(x.subtotal ?? 0), total: Number(x.total ?? 0) }));
 }
@@ -77,14 +97,15 @@ async function receivedInvoices(ctx: PreviewContext): Promise<Array<{ subtotal: 
 export const PREVIEWS: Record<string, PreviewFn> = {
   /** How often each candidate threshold would interrupt the user. */
   async umbral_capitalizacion_mxn(ctx) {
-    const invoices = await receivedInvoices(ctx);
+    const legal = foreignLegalCurrency('umbral_capitalizacion_mxn', ctx.jurisdiction);
+    const invoices = await receivedInvoices(ctx, legal);
     if (invoices.length === 0) return [];
     const lines = [ctx.text.t('policy_preview.threshold.intro', { count: invoices.length })];
-    for (const threshold of optionAmounts('umbral_capitalizacion_mxn')) {
+    for (const threshold of optionAmounts('umbral_capitalizacion_mxn', ctx.jurisdiction)) {
       const asked = invoices.filter((i) => i.subtotal >= threshold).length;
       lines.push(
         ctx.text.t('policy_preview.threshold.line', {
-          threshold: money(ctx, threshold),
+          threshold: legal ? ctx.text.money(threshold, legal) : money(ctx, threshold),
           asked,
           pct: pct(ctx, asked, invoices.length),
         })
@@ -138,21 +159,24 @@ export const PREVIEWS: Record<string, PreviewFn> = {
 
   /** Amount distribution, so the cap is not picked blindly. */
   async ingest_auto_post_max_monto(ctx) {
-    const invoices = await receivedInvoices(ctx);
+    // MNE-001-325 part 2b: a cap in dollars is measured against the CFDIs in dollars.
+    const legal = foreignLegalCurrency('ingest_auto_post_max_monto', ctx.jurisdiction);
+    const inCurrency = (amount: number) => (legal ? ctx.text.money(amount, legal) : money(ctx, amount));
+    const invoices = await receivedInvoices(ctx, legal);
     if (invoices.length === 0) return [];
     const totals = invoices.map((i) => i.total).sort((a, b) => a - b);
     const at = (p: number) => totals[Math.min(totals.length - 1, Math.floor(totals.length * p))];
     const lines = [ctx.text.t('policy_preview.amounts.intro')];
-    lines.push(ctx.text.t('policy_preview.amounts.half', { amount: money(ctx, at(0.5)) }));
-    lines.push(ctx.text.t('policy_preview.amounts.nine_of_ten', { amount: money(ctx, at(0.9)) }));
+    lines.push(ctx.text.t('policy_preview.amounts.half', { amount: inCurrency(at(0.5)) }));
+    lines.push(ctx.text.t('policy_preview.amounts.nine_of_ten', { amount: inCurrency(at(0.9)) }));
     lines.push(
-      ctx.text.t('policy_preview.amounts.largest', { amount: money(ctx, totals[totals.length - 1]) })
+      ctx.text.t('policy_preview.amounts.largest', { amount: inCurrency(totals[totals.length - 1]) })
     );
-    for (const cap of optionAmounts('ingest_auto_post_max_monto')) {
+    for (const cap of optionAmounts('ingest_auto_post_max_monto', ctx.jurisdiction)) {
       const covered = totals.filter((total) => total <= cap).length;
       lines.push(
         ctx.text.t('policy_preview.amounts.cap', {
-          cap: money(ctx, cap),
+          cap: inCurrency(cap),
           pct: pct(ctx, covered, totals.length),
         })
       );

@@ -871,6 +871,9 @@ export interface ResultadoReversa {
  * deshecho sin que nadie lo haya pedido. El lote se queda en 'posted' (la
  * 045 no tiene estado 'reversed'): la verdad vive en reversed_by_entry_id
  * de cada póliza, igual que en una anulación unitaria.
+ *
+ * Whoever imported the batch may not reverse it while segregation of duties
+ * is enforced (MNE-001-772), as they may not post it.
  */
 export async function reverseBatch(
   ctx: ContextoLote,
@@ -890,6 +893,23 @@ export async function reverseBatch(
   return enTransaccion(async (client) => {
     const lote = await loteAcotado(ctx, batchId, client, true);
     exigirEstado(lote, ['posted'], 'sólo lo que tocó el mayor tiene algo que reversar.');
+
+    // THE SAME FOUR-EYES LOCK AS `batch post` (#592, MNE-001-772). The
+    // segregation-of-duties key restricts whoever PREPARED the work, and for
+    // a batch that is whoever imported it: the same comparison, with the same
+    // arguments, that `postBatch` makes. Not the poster: when the key is
+    // enforced the poster is already a second person, and refusing both would
+    // ask for a third hand, so a two-user firm could never correct a batch.
+    // Before any entry is locked or mirrored: an enforced refusal rolls the
+    // transaction back and nothing is written, the dry run included.
+    const sodNote = await exigirSegregacion({
+      tenantId: ctx.tenantId,
+      entityId: ctx.entityId,
+      creador: lote.importer_id ?? lote.created_by,
+      ejecutor: userId,
+      referencia: `The reversal of batch ${batchId}`,
+    });
+    if (sodNote) logger.warn(`${sodNote} — batch ${batchId}`);
 
     // Todas las pólizas del lote, por el vínculo fila→póliza y bajo candado:
     // reverseWithinTransaction exige que el llamador haya tomado FOR UPDATE.
@@ -950,7 +970,14 @@ export async function reverseBatch(
       action: 'update',
       entityType: 'journal_entry_import_batches',
       entityId: batchId,
-      newValues: { evento: 'reverse', espejos: espejos.length, as_of: opts.asOf ?? null },
+      // With 'alertar' the note is kept here, next to the reason: unlike the
+      // post, whose audit rows the engine writes, this row is the batch's own.
+      newValues: {
+        evento: 'reverse',
+        espejos: espejos.length,
+        as_of: opts.asOf ?? null,
+        ...(sodNote ? { sod: sodNote } : {}),
+      },
       reason: motivo,
     });
 

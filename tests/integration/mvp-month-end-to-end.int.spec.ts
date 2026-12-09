@@ -1764,8 +1764,13 @@ describe('MVP month end to end: December 2025 of a synthetic SME, through the CL
       expect(pass.classification.raised).toBe(2);
       expect(pass.status).toMatchObject({ variance: '0.00', unexplained_lines: 0, undated: 2, ready_to_close: false });
       expect(pass.status.blockers.map((b) => b.code)).toEqual(['partida-sin-fechar']);
-      expect(pass.status.items.map((i) => `${i.date} ${i.type} ${i.side} ${i.amount}`).sort())
-        .toEqual([`2025-12-31 cargo-del-banco libros -${BANK_FEE}`, `2025-12-31 cargo-del-banco libros -${BANK_FEE_IVA}`]);
+      // Both are dated the 31st, so the command breaks the tie by the item's
+      // id (MNE-001-672): the order is taken as it comes, not sorted here.
+      const [firstItem, secondItem] = pass.status.items;
+      expect(firstItem.id < secondItem.id).toBe(true);
+      expect(pass.status.items.map((i) => `${i.date} ${i.type} ${i.side} ${i.amount}`))
+        .toEqual(expect.arrayContaining([`2025-12-31 cargo-del-banco libros -${BANK_FEE}`, `2025-12-31 cargo-del-banco libros -${BANK_FEE_IVA}`]));
+      expect(pass.status.items).toHaveLength(2);
       const [fee, feeIva] = [BANK_FEE, BANK_FEE_IVA].map((amount) => pass.status.items.find((i) => i.amount === `-${amount}`)?.id ?? '');
 
       // An adjustment proposes the entry of an item. A fee has no account
@@ -1969,6 +1974,12 @@ describe('MVP month end to end: December 2025 of a synthetic SME, through the CL
       });
       const inputsFile = path.join(workDir, 'fortnight-2026-01-1.json');
       fs.writeFileSync(inputsFile, JSON.stringify({ employee_inputs: inputs }));
+
+      // The work-risk premium is the registration's (MNE-001-927): without it the run is refused. This
+      // firm is new, so it pays the mean of its class, class I (LSS art. 73), until February 2027.
+      ok(['entity', 'edit', entityId, '--imss-registration', 'A1234567890']);
+      ok(['entity', 'risk-premium', 'add', entityId, '--kind', 'class_mean', '--class', 'I', '--since', '2026-01-01',
+        '--until', '2027-02-28', '--source', 'Employer registration notice (synthetic)']);
 
       const [created] = rowsOf<{ id: string; status: string; tax_year: number }>(
         ok(['pay-run', 'create', '--period', period.id, '--json'])

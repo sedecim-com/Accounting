@@ -152,6 +152,7 @@ import { registerArCommand } from './ar-command.js';
 import { registerApCommand } from './ap-command.js';
 import { registerBankCommand } from './bank-command.js';
 import { registerAssetCommand } from './asset-command.js';
+import { assetOfDisposalDraft } from '../services/assets/asset-disposal-link.js';
 import { registerDepreciationCommand } from './depreciation-command.js';
 import { registerBatchCommand } from './batch-command.js';
 import { registerClosingCommand } from './closing-command.js';
@@ -166,7 +167,11 @@ import { registerEAccountingCommand } from './e-accounting-command.js';
 import { registerDiotCommand } from './diot-command.js';
 import { registerFilingWorkpaperCommand } from './filing-workpaper-command.js';
 import { registerFilingRecordCommand } from './filing-record-command.js';
+import { registerFilingPrepareCommand } from './filing-prepare-command.js';
+import { registerW2PrepareCommand } from './w2-prepare-command.js';
+import { registerW2ReconcileCommand } from './w2-reconcile-command.js';
 import { registerAnnualFigureCommand } from './annual-figure-command.js';
+import { registerLegalParameterCommand } from './legal-parameter-command.js';
 import { registerPtuCommand } from './ptu-command.js';
 import { registerIncomeTaxProvisionCommand } from './income-tax-provision-command.js';
 import { registerPayrollIsnCommands } from './payroll-isn-command.js';
@@ -1816,7 +1821,13 @@ function renderDraft(draft: DraftRow, index: number, total: number): void {
   console.log(`${c.dim(t('root.review.card.description'))} ${p.description}`);
   if (p.reference) console.log(`${c.dim(t('root.review.card.reference'))} ${p.reference}`);
   const o = draft.origin;
-  if (o?.document_type === 'invoice') {
+  // MNE-001-1028: the sale of an asset linked to its CFDI births no customer invoice.
+  if (o && assetOfDisposalDraft(draft)) {
+    console.log(c.bold(t('review.draft.asset_sale_cfdi', {
+      uuid: o.cfdi_uuid ?? '?', customer: o.receiver_name ?? '?', rfc: o.receiver_rfc ?? '?',
+      method: o.payment_method ?? '?', total: o.total ? formatMoney(o.total) : '?',
+    })));
+  } else if (o?.document_type === 'invoice') {
     console.log(c.bold(t('review.draft.invoice_to_be_born', {
       uuid: o.cfdi_uuid ?? '?', customer: o.receiver_name ?? '?', rfc: o.receiver_rfc ?? '?',
       method: o.payment_method ?? '?', total: o.total ? formatMoney(o.total) : '?',
@@ -1843,6 +1854,12 @@ function renderDraft(draft: DraftRow, index: number, total: number): void {
     console.log(
       `  ${String(l.account_code ?? '??').padEnd(10)}  ${desc.padEnd(40)}  ${money(l.debit).padStart(11)}  ${money(l.credit).padStart(11)}`
     );
+    // MNE-001-1025: the origin is part of what is approved (it is in the hash), so it is shown.
+    if (l.currency != null || l.foreign_amount != null || l.exchange_rate != null) {
+      console.log(c.dim(`  ${''.padEnd(10)}  ${t('root.review.card.origin', {
+        currency: String(l.currency ?? '?'), amount: String(l.foreign_amount ?? '?'), rate: String(l.exchange_rate ?? '?'),
+      })}`));
+    }
   }
   console.log(c.dim(`  ${''.padEnd(54)}  ${debits.toFixed(2).padStart(11)}  ${credits.toFixed(2).padStart(11)}`));
 }
@@ -2115,7 +2132,7 @@ review.action(async (opts: { entity?: string; user?: string; yes?: boolean; idem
       const pending = await listDrafts(ctx, 'pending_review');
 
       if (pending.length === 0) {
-        console.log('No drafts pending review.');
+        console.log(t('root.review.none_pending'));
         await shutdown(0);
       }
 
@@ -2123,26 +2140,23 @@ review.action(async (opts: { entity?: string; user?: string; yes?: boolean; idem
         // La marcha seca muestra la cola completa sin abrir el prompt: lo que
         // se vería, sin poder aprobar nada.
         pending.forEach((d, i) => renderDraft(d, i, pending.length));
-        console.log(c.dim(`\n(dry-run: ${pending.length} draft(s) pending; nothing was approved or rejected)`));
+        console.log(c.dim(`\n${t('root.review.dry_run', { count: pending.length })}`));
         await shutdown(0);
       }
       if (opts.idempotencyKey) {
-        stderr.write(
-          '  --idempotency-key does not apply to the interactive queue: each approval is bound to the ' +
-            'exact reviewed content (hash) and a repeat is refused by the draft status.\n'
-        );
+        stderr.write(`  ${t('root.review.idempotency_ignored')}\n`);
       }
 
       const reviewer = await resolveReviewer(ctx.tenantId, opts.user);
 
       console.log(
         c.bold('\nmnemosine review') +
-          c.dim(` · ${ctx.entityName} · ${pending.length} pending · reviewer: ${reviewer.email}`)
+          c.dim(` · ${t('root.review.header', { entity: ctx.entityName, count: pending.length, email: reviewer.email })}`)
       );
 
       rl = readline.createInterface({ input: stdin, output: stdout });
       rl.on('SIGINT', () => {
-        stdout.write(c.dim('\nInterrupted.\n'));
+        stdout.write(c.dim(`\n${t('root.chat.interrupted')}\n`));
         rl?.close();
         void shutdown(130);
       });
@@ -2160,11 +2174,11 @@ review.action(async (opts: { entity?: string; user?: string; yes?: boolean; idem
         if (choice.kind === 'quit') break;
         if (choice.kind === 'unclear') {
           // Antes esto no imprimía NADA: el borrador se saltaba en silencio.
-          console.log(c.dim('Nothing was done to this draft; moving on to the next one.'));
+          console.log(c.dim(t('root.review.unclear_next')));
           continue;
         }
         if (choice.kind === 'next') {
-          console.log(c.dim('Skipped: the draft stays pending.'));
+          console.log(c.dim(t('root.review.skipped')));
           continue;
         }
 
@@ -2179,9 +2193,9 @@ review.action(async (opts: { entity?: string; user?: string; yes?: boolean; idem
             if (edit.abort) break; // EOF a media corrección: no se aprueba nada
             const diff = diffDraftPayloads(pending[i].payload, edit.payload);
             if (diff.length === 0) {
-              console.log(c.dim('Nothing changed: it would post exactly as the model proposed.'));
+              console.log(c.dim(t('root.review.edit.unchanged')));
             } else {
-              console.log(c.bold('\nModel → you:'));
+              console.log(c.bold(`\n${t('root.review.edit.diff')}`));
               for (const d of diff) console.log(`  ${d}`);
               // El servicio recalcula approved_content_hash sobre ESTA
               // versión: la columna tiene que decir lo que el humano aprobó.
@@ -2191,10 +2205,10 @@ review.action(async (opts: { entity?: string; user?: string; yes?: boolean; idem
             // aparte, con la gramática única de confirmación del kernel.
             const veredicto = await confirmarConReintento(
               preguntar,
-              c.cyan(yesNoPrompt('Approve and post THIS version?'))
+              c.cyan(yesNoPrompt(t('root.review.edit.approve')))
             );
             if (!veredicto.si) {
-              console.log(c.dim('Not approved: the correction is discarded and the draft stays pending.'));
+              console.log(c.dim(t('root.review.edit.not_approved')));
               continue;
             }
           }
@@ -2222,12 +2236,12 @@ review.action(async (opts: { entity?: string; user?: string; yes?: boolean; idem
             }
             approved++;
             if (correction) corrected++;
-            console.log(`✔ Journal entry ${c.bold(posted.entryNumber)} created and posted.`);
+            console.log(`✔ ${t('root.review.posted', { entry: c.bold(posted.entryNumber) })}`);
           } catch (err) {
             if (err instanceof DraftValidationError) {
-              console.log(ce.red('The draft no longer passes validation (the chart of accounts may have changed):'));
+              console.log(ce.red(t('root.review.invalid')));
               for (const e of err.errors) console.log(ce.red(`  - ${e}`));
-              console.log(c.dim('It stays pending; reject it if it no longer applies.'));
+              console.log(c.dim(t('root.review.invalid_stays')));
             } else {
               reportError(err);
             }
@@ -2235,18 +2249,18 @@ review.action(async (opts: { entity?: string; user?: string; yes?: boolean; idem
           continue;
         }
 
-        const decision = rejectionReasonFrom(await preguntar(c.cyan('Rejection reason: ')));
+        const decision = rejectionReasonFrom(await preguntar(c.cyan(`${t('root.review.reject.reason')} `)));
         // EOF at the reason prompt aborts the rejection: leave the draft
         // pending and stop the queue cleanly, never confirm silently.
         if (decision.abort) break;
         try {
           await rejectDraft(ctx, pending[i].id, reviewer, decision.reason);
           rejected++;
-          console.log('✘ Draft rejected.');
+          console.log(`✘ ${t('root.review.reject.done')}`);
         } catch (err) {
           // e.g. another session already reviewed it — keep the queue going
           reportError(err);
-          console.log(c.dim('The draft is left as-is; continuing with the next one.'));
+          console.log(c.dim(t('root.review.reject.failed')));
           continue;
         }
         // Un rechazo con motivo escrito y nadie que lo lea era el agente que
@@ -2257,12 +2271,7 @@ review.action(async (opts: { entity?: string; user?: string; yes?: boolean; idem
       }
 
       rl.close();
-      console.log(
-        c.dim(
-          `\nDone: ${approved} approved (${corrected} corrected first), ` +
-            `${rejected} rejected, ${seeded} criteria seeded.`
-        )
-      );
+      console.log(c.dim(`\n${t('root.review.done', { approved, corrected, rejected, seeded })}`));
       await shutdown(0);
     } catch (err) {
       rl?.close();
@@ -2359,7 +2368,7 @@ ingest.action(async (files: string[], opts: {
         const icon: Record<string, string> = {
           would_process: '·', duplicate: '↩', invalid: '✘', error: '✘',
         };
-        console.log(c.bold('\nmnemosine ingest --dry-run') + c.dim(` · ${ctx.entityName} · ${files.length} file(s)`));
+        console.log(c.bold('\nmnemosine ingest --dry-run') + c.dim(` · ${ctx.entityName} · ${t('root.ingest.files', { count: files.length })}`));
         for (const r of preview) {
           console.log(
             `${icon[r.verdict] ?? '·'} ${r.file}  ${c.dim(
@@ -2368,17 +2377,12 @@ ingest.action(async (files: string[], opts: {
             )}`
           );
         }
-        console.log(c.dim(
-          '\n(dry-run: nothing was written and nothing external was called. Firm rules, AI ' +
-            'classification and the journal-entry plan are decided on the real run.)'
-        ));
+        console.log(c.dim(`\n${t('root.ingest.dry_run')}`));
         const broken = preview.filter((r) => r.verdict === 'invalid' || r.verdict === 'error').length;
         await shutdown(broken + censusInvalid > 0 ? 1 : 0);
       }
       if (opts.idempotencyKey) {
-        stderr.write(
-          '  --idempotency-key does not apply to the batch: each CFDI deduplicates on its own UUID/hash.\n'
-        );
+        stderr.write(`  ${t('root.ingest.idempotency_ignored')}\n`);
       }
       const reviewer = censusReviewer ?? await resolveReviewer(ctx.tenantId, opts.user);
 
@@ -2427,7 +2431,7 @@ ingest.action(async (files: string[], opts: {
       // A failing helper is not «no provider»: resolveIngestProfile throws it.
       const { profile, warning } = resolveIngestProfile(() => resolveProfile(opts.provider, opts.model));
       if (warning) {
-        console.error(c.yellow(`Warning: ${warning}`) + c.dim('\n  Only the deterministic layer runs.'));
+        console.error(c.yellow(t('root.ingest.warning', { warning })) + c.dim(`\n  ${t('root.ingest.deterministic_only')}`));
       }
       // Batch pipeline with auto-post thresholds: the grounding corrective
       // turn is harness-initiated and must never be able to add drafts to
@@ -2450,10 +2454,10 @@ ingest.action(async (files: string[], opts: {
       console.log(
         c.bold('\nmnemosine ingest') +
           c.dim(
-            ` · ${ctx.entityName} · ${files.length} file(s) · ${session?.label ?? 'no model provider'} · ` +
+            ` · ${ctx.entityName} · ${t('root.ingest.files', { count: files.length })} · ${session?.label ?? t('root.ingest.no_provider')} · ` +
               (thresholds.autoPost
-                ? `auto-post ≥${thresholds.minConfidence} up to ${thresholds.maxAmount}`
-                : 'no auto-post (everything to draft)')
+                ? t('root.ingest.auto_post', { minConfidence: thresholds.minConfidence, maxAmount: thresholds.maxAmount })
+                : t('root.ingest.no_auto_post'))
           )
       );
 
@@ -2537,14 +2541,16 @@ ingest.action(async (files: string[], opts: {
       }
       const cnt = report.counts;
       console.log(
-        c.bold('\nSummary: ') +
-          `${cnt.auto_post} auto-posted, ${cnt.rules} by rules, ${cnt.draft} draft(s), ` +
-          `${cnt.blocked} blocked, ${cnt.duplicate} duplicate(s), ${cnt.invalid + cnt.error} with errors`
+        c.bold(`\n${t('root.ingest.summary_label')} `) +
+          t('root.ingest.summary', {
+            autoPosted: cnt.auto_post, rules: cnt.rules, drafts: cnt.draft,
+            blocked: cnt.blocked, duplicates: cnt.duplicate, errors: cnt.invalid + cnt.error,
+          })
       );
-      if (cnt.draft > 0) console.log(c.dim('Review the drafts with: mnemosine review'));
+      if (cnt.draft > 0) console.log(c.dim(t('root.ingest.review_hint')));
       const leftToCode = leftToCodeSummary(report);
       if (leftToCode) console.log(leftToCode);
-      if (cnt.blocked > report.toCode + report.toInbox) console.log(c.dim('Answer the questions with: mnemosine questions'));
+      if (cnt.blocked > report.toCode + report.toInbox) console.log(c.dim(t('root.ingest.questions_hint')));
       // El registro es best-effort y NO cambia el código de salida — los CFDI
       // clasificados son verdad aunque la anotación falle. Pero el operador se
       // entera aquí, donde mira, y no sólo cuando pasó hace veinte minutos.
@@ -2709,60 +2715,50 @@ onboard.action(async (opts: {
   }) => {
     let rl: readline.Interface | undefined;
     try {
-      if (!/^\d{4}-\d{2}-\d{2}$/.test(opts.cutoff)) throw usageError('--cutoff must be YYYY-MM-DD');
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(opts.cutoff)) throw usageError({ key: 'root.onboard.cutoff_format' });
       const startDate = opts.from ?? `${opts.cutoff.slice(0, 4)}-01-01`;
       const ctx = await resolveEntity(opts.entity);
       const { dryRun } = gateMutation(onboard, opts);
       const reviewer = await resolveReviewer(ctx.tenantId, opts.user);
 
-      console.log(c.bold('\nmnemosine onboard') + c.dim(` · ${ctx.entityName} ← ${opts.provider} · cutoff ${opts.cutoff}`));
-      stderr.write(ce.dim('Reading remote trial balance…\n'));
+      console.log(c.bold('\nmnemosine onboard') + c.dim(` · ${t('root.onboard.header', { entity: ctx.entityName, provider: opts.provider, cutoff: opts.cutoff })}`));
+      stderr.write(ce.dim(`${t('root.onboard.reading')}\n`));
       const plan = await planOnboarding(ctx, opts.provider, startDate, opts.cutoff);
 
       // ─── Plan ───
-      console.log(`\nRemote accounts: ${c.bold(String(plan.remoteAccounts))} · already exist: ${plan.existingAccounts} · to create: ${c.bold(String(plan.accountsToCreate.length))}`);
+      console.log(`\n${t('init.import.plan_accounts', { remote: c.bold(String(plan.remoteAccounts)), existing: plan.existingAccounts, create: c.bold(String(plan.accountsToCreate.length)) })}`);
       for (const a of plan.accountsToCreate.slice(0, 40)) {
-        console.log(`  + ${a.code.padEnd(12)} ${a.name.slice(0, 45).padEnd(45)} ${c.dim(`${a.account_type}/${a.normal_balance}${a.confident ? '' : '  ⚠ type inferred with low confidence'}`)}`);
+        console.log(`  + ${a.code.padEnd(12)} ${a.name.slice(0, 45).padEnd(45)} ${c.dim(`${a.account_type}/${a.normal_balance}${a.confident ? '' : `  ⚠ ${t('root.onboard.low_confidence')}`}`)}`);
       }
-      if (plan.accountsToCreate.length > 40) console.log(c.dim(`  … and ${plan.accountsToCreate.length - 40} more`));
-      console.log(`\nOpening balance: ${plan.openingLines.length} line(s) · debits ${c.bold(plan.totals.debits)} · credits ${c.bold(plan.totals.credits)}`);
+      if (plan.accountsToCreate.length > 40) console.log(c.dim(`  ${t('root.onboard.more', { count: plan.accountsToCreate.length - 40 })}`));
+      console.log(`\n${t('init.import.plan_opening', { count: plan.openingLines.length, debits: c.bold(plan.totals.debits), credits: c.bold(plan.totals.credits) })}`);
       if (plan.needsBalancingAccount) {
-        console.log(ce.dim(`⚠ The remote trial balance does not balance (difference ${plan.totals.imbalance}): --balance-account is required (suggested: 3200)`));
+        console.log(ce.dim(`⚠ ${t('root.onboard.unbalanced', { imbalance: plan.totals.imbalance })}`));
       }
 
       if (dryRun) {
-        console.log(c.dim('\n(dry-run: nothing was created)'));
+        console.log(c.dim(`\n${t('root.onboard.dry_run')}`));
         await shutdown(0);
       }
       if (plan.openingLines.length === 0) {
-        console.log('\nNothing to import: the remote trial balance has no balances.');
+        console.log(`\n${t('init.import.nothing')}`);
         await shutdown(0);
       }
 
       // ─── Confirmation (--yes skips it; without a terminal, refuse) ───
-      const pregunta = `Create ${plan.accountsToCreate.length} account(s) and the opening balance${opts.post ? ' AND POST IT' : ' as a draft'}?`;
+      const pregunta = { key: opts.post ? 'root.onboard.confirm_post' : 'init.import.confirm', params: { count: plan.accountsToCreate.length } } as const;
       if (!opts.yes) {
-        if (!stdin.isTTY) {
-          throw abortedByUser(
-            `${pregunta} — there is no terminal to ask on. Re-run with --yes once you are sure, ` +
-              'or with --dry-run to see the plan first.'
-          );
-        }
+        if (!stdin.isTTY) throw abortedByUser({ key: 'root.onboard.no_terminal', params: { question: pregunta } });
         rl = readline.createInterface({ input: stdin, output: stdout });
-        rl.on('SIGINT', () => { stdout.write(c.dim('\nInterrupted.\n')); rl?.close(); void shutdown(130); });
+        rl.on('SIGINT', () => { stdout.write(c.dim(`\n${t('root.chat.interrupted')}\n`)); rl?.close(); void shutdown(130); });
         const rlOnboard = rl;
         const veredicto = await confirmarConReintento(
           (q) => ask(rlOnboard, q),
-          c.cyan(`\n${yesNoPrompt(pregunta)}> `)
+          c.cyan(`\n${yesNoPrompt(t(pregunta.key, pregunta.params))}> `)
         );
         if (!veredicto.si) {
-          console.log(
-            c.dim(
-              veredicto.incomprendida !== undefined
-                ? `${noEntendi(veredicto.incomprendida)} — Cancelled.`
-                : 'Cancelled.'
-            )
-          );
+          const cancelled = t('root.onboard.cancelled');
+          console.log(c.dim(veredicto.incomprendida !== undefined ? `${noEntendi(veredicto.incomprendida)} — ${cancelled}` : cancelled));
           rl.close();
           await shutdown(0);
         }
@@ -2786,26 +2782,23 @@ onboard.action(async (opts: {
       );
       const result = acto.resultado;
       if (acto.repetido) {
-        stderr.write(
-          `↩ Idempotency hit: key "${opts.idempotencyKey}" already ran this onboarding — ` +
-            `${result.accountsCreated} account(s), ${result.entryNumber ?? result.draftId}. Nothing was executed again.\n`
-        );
+        stderr.write(`↩ ${t('root.onboard.idempotency_hit', { key: opts.idempotencyKey ?? '', count: result.accountsCreated, entry: String(result.entryNumber ?? result.draftId) })}\n`);
         rl?.close();
         await shutdown(0);
       }
-      console.log(`\n✔ ${result.accountsCreated} account(s) created.`);
+      console.log(`\n✔ ${t('init.import.accounts_created', { count: result.accountsCreated })}`);
       if (result.entryNumber) {
-        console.log(`✔ Opening balance posted: ${c.bold(result.entryNumber)} (ref ${plan.reference})`);
+        console.log(`✔ ${t('root.onboard.posted', { entry: c.bold(result.entryNumber), reference: plan.reference })}`);
         // ─── Verification: the loop closes with the diff ───
-        stderr.write(ce.dim('Verifying against the external system…\n'));
+        stderr.write(ce.dim(`${t('root.onboard.verifying')}\n`));
         const diff = await diffTrialBalance(ctx, opts.provider, startDate, opts.cutoff);
         if (diff.differences.length === 0 && diff.only_remote.length === 0) {
-          console.log(`✔ Verification: ${diff.matched_equal} account(s) match ${opts.provider}; no differences.`);
+          console.log(`✔ ${t('root.onboard.verified', { count: diff.matched_equal, provider: opts.provider })}`);
         } else {
-          console.log(ce.dim(`⚠ Verification: ${diff.differences.length} difference(s), ${diff.only_remote.length} remote-only — inspect with external_diff_trial_balance in the chat.`));
+          console.log(ce.dim(`⚠ ${t('root.onboard.differences', { differences: diff.differences.length, remoteOnly: diff.only_remote.length })}`));
         }
       } else {
-        console.log(`✔ Opening balance in draft ${c.dim(result.draftId ?? '')} — approve it with: mnemosine review`);
+        console.log(`✔ ${t('root.onboard.draft', { draftId: c.dim(result.draftId ?? '') })}`);
       }
       rl?.close();
       await shutdown(0);
@@ -2818,10 +2811,10 @@ onboard.action(async (opts: {
   });
 
 function renderExternalOp(op: ExternalOpRow, index: number, total: number): void {
-  console.log(c.bold(`\n─── Operation ${index + 1}/${total} ───`));
-  console.log(`${c.dim('target:')} ${op.provider}   ${c.dim('operation:')} ${op.operation}`);
-  console.log(`${c.dim('AI reasoning:')} ${c.dim(op.ai_reasoning)}`);
-  console.log(`${c.dim('payload:')}`);
+  console.log(c.bold(`\n─── ${t('root.outbox.card.title', { index: index + 1, total })} ───`));
+  console.log(`${c.dim(t('root.outbox.card.target'))} ${op.provider}   ${c.dim(t('root.outbox.card.operation'))} ${op.operation}`);
+  console.log(`${c.dim(t('root.outbox.card.reasoning'))} ${c.dim(op.ai_reasoning)}`);
+  console.log(`${c.dim(t('root.outbox.card.payload'))}`);
   console.log(JSON.stringify(op.payload, null, 2).split('\n').map((l) => '  ' + l).join('\n'));
   console.log(c.dim(`id: ${op.id}`));
 }
@@ -2845,7 +2838,7 @@ async function listarOutboxImpl(opts: {
   const pedidos = (opts.status?.length ? opts.status : ['pending']) as Array<ExternalOpRow['status']>;
   for (const s of pedidos) {
     if (!(ESTADOS_OUTBOX as readonly string[]).includes(s)) {
-      throw usageError(`Unknown --status "${s}". Use one of: ${ESTADOS_OUTBOX.join(', ')}.`);
+      throw usageError({ key: 'root.outbox.unknown_status', params: { status: s, statuses: ESTADOS_OUTBOX.join(', ') } });
     }
   }
   const todas: ExternalOpRow[] = [];
@@ -2879,10 +2872,7 @@ async function correrOutboxImpl(
     const ctx = await resolveEntity(opts.entity);
     const { dryRun, live } = gateMutation(cmd, opts);
     if (opts.idempotencyKey) {
-      stderr.write(
-        '  --idempotency-key does not apply here: each operation is claimed atomically and bound ' +
-          'to the exact reviewed content (hash); a repeat is refused by its status.\n'
-      );
+      stderr.write(`  ${t('root.outbox.idempotency_ignored')}\n`);
     }
     const pending = await listExternalOps(ctx, 'pending');
 
@@ -2905,16 +2895,13 @@ async function correrOutboxImpl(
       stale = executing.filter((op) => idSet.has(op.id));
     }
     const warnStale = (op: ExternalOpRow): void => {
-      console.log(ce.red(
-        `WARNING: stuck in 'executing' — a previous run died mid-execution; ` +
-        `the external write may or may not have landed. Verify in ${op.provider} before resolving.`
-      ));
+      console.log(ce.red(t('root.outbox.stale', { provider: op.provider })));
     };
 
     // Con ids explícitos NO se sale por cola vacía: un guion que pidió
     // ejecutar estas operaciones debe oír «no están», no un 0 silencioso.
     if (ids.length === 0 && pending.length === 0 && stale.length === 0) {
-      console.log('No pending external operations.');
+      console.log(t('root.outbox.none_pending'));
       await shutdown(0);
     }
 
@@ -2923,23 +2910,16 @@ async function correrOutboxImpl(
       const porId = new Map(pending.map((op) => [op.id, op]));
       const faltan = ids.filter((id) => !porId.has(id));
       if (faltan.length > 0) {
-        throw notFound(
-          `Not pending (or not found) in this entity's outbox: ${faltan.join(', ')}. ` +
-            'See the queue with: mnemosine outbox list'
-        );
+        throw notFound({ key: 'root.outbox.not_pending', params: { ids: faltan.join(', ') } });
       }
       const targets = ids.map((id) => porId.get(id)!);
       if (dryRun) {
         targets.forEach((op, i) => renderExternalOp(op, i, targets.length));
-        console.log(c.dim(`\n(dry-run: ${targets.length} operation(s) would execute; nothing was called)`));
+        console.log(c.dim(`\n${t('root.outbox.dry_run_ids', { count: targets.length })}`));
         await shutdown(0);
       }
       if (!live) {
-        throw usageError(
-          'outbox run executes against the client\'s REAL external system and no sandbox endpoint ' +
-            'exists: the real effect is opt-in. Re-run with --live (and --yes for scripts), or use ' +
-            '--dry-run to see what would execute.'
-        );
+        throw usageError({ key: 'root.outbox.live_required' });
       }
       const reviewer = await resolveReviewer(ctx.tenantId, opts.user);
       let executed = 0;
@@ -2958,26 +2938,19 @@ async function correrOutboxImpl(
         renderExternalOp(targets[i], i, targets.length);
         if (!opts.yes) {
           if (!stdin.isTTY) {
-            throw abortedByUser(
-              'Execute in the external system? — there is no terminal to ask on. Re-run with --yes once you are sure.'
-            );
+            throw abortedByUser({ key: 'root.outbox.no_terminal', params: { question: { key: 'root.outbox.confirm' } } });
           }
           rl = readline.createInterface({ input: stdin, output: stdout });
           const rlOutbox = rl;
           const veredicto = await confirmarConReintento(
             (q) => ask(rlOutbox, q),
-            c.cyan(`\n${yesNoPrompt('Execute in the external system?')}> `)
+            c.cyan(`\n${yesNoPrompt(t('root.outbox.confirm'))}> `)
           );
           rl.close();
           rl = undefined;
           if (!veredicto.si) {
-            console.log(
-              c.dim(
-                veredicto.incomprendida !== undefined
-                  ? `${noEntendi(veredicto.incomprendida)} — Skipped.`
-                  : 'Skipped.'
-              )
-            );
+            const skipped = t('root.outbox.skipped');
+            console.log(c.dim(veredicto.incomprendida !== undefined ? `${noEntendi(veredicto.incomprendida)} — ${skipped}` : skipped));
             continue;
           }
         }
@@ -2987,19 +2960,14 @@ async function correrOutboxImpl(
             canonicalOpHash(targets[i].provider, targets[i].operation, targets[i].payload)
           );
           executed++;
-          console.log(`✔ Executed. Response: ${c.dim(JSON.stringify(result).slice(0, 200))}`);
+          console.log(`✔ ${t('root.outbox.executed', { response: c.dim(JSON.stringify(result).slice(0, 200)) })}`);
         } catch (err) {
           veredictos.push(exitCodeFor(err));
           reportError(err);
-          console.log(c.dim(
-            err instanceof ExternalCredentialError
-              ? 'Nothing was sent; the operation is back in pending. Register the entity\'s key ' +
-                  '(mnemosine init --section import), then run it again; continuing.'
-              : 'The operation is left as-is (check outbox list --status failed); continuing.'
-          ));
+          console.log(c.dim(t(err instanceof ExternalCredentialError ? 'root.outbox.credential_failed' : 'root.outbox.left_as_is.scripted')));
         }
       }
-      console.log(c.dim(`\nDone: ${executed} executed, ${veredictos.length} failed.`));
+      console.log(c.dim(`\n${t('root.outbox.done.scripted', { executed, failed: veredictos.length })}`));
       await shutdown(batchExitCode(veredictos));
     }
 
@@ -3010,26 +2978,21 @@ async function correrOutboxImpl(
         renderExternalOp(op, i, stale.length);
         warnStale(op);
       });
-      console.log(c.dim('\n(dry-run: nothing was executed or changed)'));
+      console.log(c.dim(`\n${t('root.outbox.dry_run_queue')}`));
       await shutdown(0);
     }
 
     const reviewer = await resolveReviewer(ctx.tenantId, opts.user);
     console.log(
       c.bold('\nmnemosine outbox run') +
-        c.dim(` · ${ctx.entityName} · ${pending.length} pending · executes: ${reviewer.email}`)
+        c.dim(` · ${t('root.outbox.header', { entity: ctx.entityName, count: pending.length, email: reviewer.email })}`)
     );
-    console.log(ce.dim('WARNING: executing WRITES to the external system (Contalink, etc.).'));
-    if (!live) {
-      console.log(ce.dim(
-        'Without --live, [e]xecute is disabled (no sandbox endpoint exists; the real effect is ' +
-          'opt-in). You can still reject and skip; re-run with --live to execute.'
-      ));
-    }
+    console.log(ce.dim(t('root.outbox.warning')));
+    if (!live) console.log(ce.dim(t('root.outbox.live_disabled')));
 
     rl = readline.createInterface({ input: stdin, output: stdout });
     rl.on('SIGINT', () => {
-      stdout.write(c.dim('\nInterrupted.\n'));
+      stdout.write(c.dim(`\n${t('root.chat.interrupted')}\n`));
       rl?.close();
       void shutdown(130);
     });
@@ -3039,23 +3002,21 @@ async function correrOutboxImpl(
     for (let i = 0; i < stale.length; i++) {
       renderExternalOp(stale[i], i, stale.length);
       warnStale(stale[i]);
-      const raw = await ask(rl, c.cyan(
-        '\n[f] mark failed (write may have landed)  [p] reset to pending (write did NOT land)  [s]kip > '
-      ));
+      const raw = await ask(rl, c.cyan(`\n${t('root.outbox.stale_menu')} > `));
       if (raw === null) break;
       const answer = raw.trim().toLowerCase();
       try {
         if (answer === 'f') {
           await recoverExecutingOp(ctx, stale[i].id, reviewer.email, 'failed');
-          console.log('✘ Marked failed. Verify in the external system whether the write landed.');
+          console.log(`✘ ${t('root.outbox.marked_failed')}`);
         } else if (answer === 'p') {
           await recoverExecutingOp(ctx, stale[i].id, reviewer.email, 'pending');
-          console.log('↩ Returned to the pending queue (re-run outbox run to review it again).');
+          console.log(`↩ ${t('root.outbox.returned')}`);
         }
         // 's' or anything else: skip
       } catch (err) {
         reportError(err);
-        console.log(c.dim('The operation is left as-is; the queue continues.'));
+        console.log(c.dim(t('root.outbox.left_as_is.stale')));
       }
     }
 
@@ -3066,7 +3027,7 @@ async function correrOutboxImpl(
     const veredictos: ExitCodeValue[] = [];
     for (let i = 0; i < pending.length; i++) {
       renderExternalOp(pending[i], i, pending.length);
-      const raw = await ask(rl, c.cyan('\n[e]xecute in the external system  [r]eject  [s]kip  [q]uit > '));
+      const raw = await ask(rl, c.cyan(`\n${t('root.outbox.menu')} > `));
       if (raw === null) break;
       const answer = raw.trim().toLowerCase();
       if (answer === 'q') break;
@@ -3074,7 +3035,7 @@ async function correrOutboxImpl(
       try {
         if (answer === 'e') {
           if (!live) {
-            console.log(ce.dim('Not executed: re-run with --live to reach the real external system.'));
+            console.log(ce.dim(t('root.outbox.not_live')));
             continue;
           }
           const { result } = await executeExternalOp(
@@ -3082,31 +3043,26 @@ async function correrOutboxImpl(
             canonicalOpHash(pending[i].provider, pending[i].operation, pending[i].payload)
           );
           executed++;
-          console.log(`✔ Executed. Response: ${c.dim(JSON.stringify(result).slice(0, 200))}`);
+          console.log(`✔ ${t('root.outbox.executed', { response: c.dim(JSON.stringify(result).slice(0, 200)) })}`);
         } else if (answer === 'r') {
-          const decision = rejectionReasonFrom(await ask(rl, c.cyan('Rejection reason: ')));
+          const decision = rejectionReasonFrom(await ask(rl, c.cyan(`${t('root.review.reject.reason')} `)));
           // EOF at the reason prompt aborts: leave the op pending, stop cleanly.
           if (decision.abort) break;
           await rejectExternalOp(ctx, pending[i].id, reviewer.email, decision.reason);
           rejected++;
-          console.log('✘ Rejected.');
+          console.log(`✘ ${t('root.outbox.rejected')}`);
         }
         // 's' or anything else: skip
       } catch (err) {
         veredictos.push(exitCodeFor(err));
         reportError(err);
-        console.log(c.dim('The operation is left as-is (check list_external_ops/failed); the queue continues.'));
+        console.log(c.dim(t('root.outbox.left_as_is.queue')));
       }
     }
 
     rl.close();
-    console.log(
-      c.dim(
-        `\nDone: ${executed} executed, ${rejected} rejected` +
-          (veredictos.length > 0 ? `, ${veredictos.length} failed` : '') +
-          '.'
-      )
-    );
+    const failed = veredictos.length;
+    console.log(c.dim(`\n${failed > 0 ? t('root.outbox.done.queue_failed', { executed, rejected, failed }) : t('root.outbox.done.queue', { executed, rejected })}`));
     await shutdown(batchExitCode(veredictos));
   } catch (err) {
     rl?.close();
@@ -3662,7 +3618,7 @@ registerAnexo24MigrationCommands(program, { palette: c, shutdown, reportError })
 registerEntryCommand(program, { palette: c, shutdown, reportError });
 registerPeriodCommand(program, { palette: c, shutdown, reportError });
 registerYearCommand(program, { palette: c, shutdown, reportError });
-registerVendorCommand(program, { palette: c, shutdown, reportError });
+registerVendorCommand(program, { palette: c, shutdown, reportError, readSecret: (p) => readSecretFromTty(p, stderr) });
 registerBillCommand(program, { palette: c, shutdown, reportError });
 registerCustomerCommand(program, { palette: c, shutdown, reportError });
 registerInvoiceCommand(program, { palette: c, shutdown, reportError });
@@ -3697,6 +3653,12 @@ registerFilingWorkpaperCommand(program, { palette: c, shutdown, reportError });
 // MNE-001-577 (#308): the record of a monthly IVA return a person already filed;
 // MNE-001-629: and of the amended return that replaces it (`filing correct`).
 registerFilingRecordCommand(program, { palette: c, shutdown, reportError });
+// MNE-001-980 (#1084): the US Form 941 of a quarter, line by line, kept as one filing until it is filed.
+registerFilingPrepareCommand(program, { palette: c, shutdown, reportError });
+// MNE-001-982 (#1084): one worker's W-2 of a year, box by box, the SSN masked.
+registerW2PrepareCommand(program, { palette: c, shutdown, reportError });
+// MNE-001-982 part 2: the W-3 of a year against its four Forms 941, line by line.
+registerW2ReconcileCommand(program, { palette: c, shutdown, reportError });
 // MNE-001-457 (#622): the profit coefficient of a filed annual return, which
 // the ISR of the workpaper above cannot settle without.
 registerAnnualFigureCommand(program, { palette: c, shutdown, reportError });
@@ -3706,6 +3668,9 @@ registerPtuCommand(program, { palette: c, shutdown, reportError });
 // MNE-001-300 (#111): the year's current income tax, proposed at close as a
 // draft for review from the fiscal result the accountant captures.
 registerIncomeTaxProvisionCommand(program, { palette: c, shutdown, reportError });
+// MNE-001-328 (#123): the figures of the law with their validity and source, and
+// the import that loads them with their official source and refuses an overlap.
+registerLegalParameterCommand(program, { palette: c, shutdown, reportError });
 // F08a. Registra DOS familias: `isn` (las tasas estatales y su cálculo) y
 // `tax-deposit` (el pasivo patronal, que lleva IMSS e INFONAVIT además del
 // ISN — colgarlo de `isn` habría sido mentira).
@@ -3764,7 +3729,8 @@ registerCompletionCommand(program, { palette: c, shutdown, reportError });
 // no devuelve el comando y ese archivo lo escribe otra mano; migrarla es mover
 // la declaración y borrar la búsqueda.
 const completionCmd = (program.commands as Command[]).find((cmd) => cmd.name() === 'completion');
-if (completionCmd) declareRisk(completionCmd, { risk: 'lectura', agent: true });
+// Local by nature: the script is for the shell of the machine that asks for it.
+if (completionCmd) declareRisk(completionCmd, { risk: 'lectura', agent: true, remote: 'local-only' });
 
 // Las declaraciones de riesgo que faltaban, sobre el árbol ya completo.
 //

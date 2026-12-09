@@ -5,6 +5,7 @@ import { jurisdictionOf } from '../jurisdiction/jurisdiction.js';
 import { getPolicy } from '../policy/policy-service.js';
 import { tenantDe } from '../audit/audit-log.js';
 import { createDraft, DraftValidationError, type DraftLine } from '../../ai/draft-service.js';
+import { convertirImporte } from '../fx/conversion.js';
 import { LAW_KEYS } from '../xml-ingestion/cfdi-decisions.js';
 
 /** LISR art. 27 fr. III, read by the date of the payment and never hard-coded; the key the ingestion reads too. */
@@ -30,10 +31,15 @@ export type CashFindingSource = 'bill_approve' | 'vendor_payment';
  * approves, or stay silent. The entry that was posted is never changed here.
  */
 export interface CashDeductibilityFinding {
-  code: 'cash_over_limit_deductibility_at_risk' | 'cash_limit_unavailable';
+  code: 'cash_over_limit_deductibility_at_risk' | 'cash_limit_unavailable' | 'cash_limit_no_peso_rate';
   billNumber: string;
-  /** What was paid in cash, in pesos. */
-  amount: string;
+  /** What was paid in cash, in MXN; null when no rate to MXN is known (`cash_limit_no_peso_rate`). */
+  amount: string | null;
+  /**
+   * MNE-001-1053: an amount in another currency as paid, and the rate it was
+   * converted to MXN at (null when there is none). Absent for an amount in MXN.
+   */
+  original?: { amount: string; currency: string; rate: string | null };
   /** Null when no vigencia covers the date (`cash_limit_unavailable`). */
   limit: string | null;
   /** The date the limit was read at, YYYY-MM-DD. */
@@ -59,6 +65,12 @@ export interface CashLimitArgs {
   billNumber: string;
   amount: string;
   currency: string;
+  /**
+   * MNE-001-1053: the rate the operation is booked at, from `currency` to the
+   * books' functional currency (the bill's `exchange_rate` at approval, the
+   * payment's rate on a payment). Read only when `currency` is not MXN.
+   */
+  rate?: string | null;
   onDate: string;
   source: CashFindingSource;
   /** The bills the cash settles; the reclassification drafts are proposed for these. */
@@ -69,8 +81,12 @@ export interface CashLimitArgs {
 
 /**
  * The findings when `amount` paid in cash on `onDate` exceeds the limit in force
- * that day, or `[]`. Only Mexican-law entities and pesos are judged: a foreign
- * currency amount needs the firm's FX source and is left out (open point).
+ * that day, or `[]`. Only Mexican-law entities are judged, and in MXN (CFF
+ * art. 20: contributions are computed in national currency): another currency
+ * is converted at the rate the operation is booked at, with the arithmetic the
+ * ledger converts with (MNE-001-1053, as the ingestion since MNE-001-1030). With
+ * no rate to MXN (books in another currency, or no rate at all) the finding
+ * says so: it is not judged as if it were MXN, and it is not silent.
  *
  * The parameter is read ONLY when a cash payment is actually in play, so an
  * unseeded table cannot stop an operation that has nothing to do with cash. Once
@@ -82,9 +98,10 @@ export async function cashLimitFinding(
   client: pg.PoolClient,
   args: CashLimitArgs
 ): Promise<CashDeductibilityFinding[]> {
-  if (args.currency !== 'MXN') return [];
-  const e = await client.query<{ incorporation_country: string | null; accounting_standard: string | null }>(
-    'SELECT incorporation_country, accounting_standard FROM legal_entities WHERE id = $1',
+  const e = await client.query<{
+    incorporation_country: string | null; accounting_standard: string | null; functional_currency: string;
+  }>(
+    'SELECT incorporation_country, accounting_standard, functional_currency FROM legal_entities WHERE id = $1',
     [args.entityId]
   );
   if (e.rows.length === 0 || jurisdictionOf(e.rows[0]).fiscal !== 'MX') return [];
@@ -93,10 +110,35 @@ export async function cashLimitFinding(
   const policy = await getPolicy({ tenantId, entityId: args.entityId }, CASH_POLICY_KEY, client);
   if (policy.value === 'ignore') return [];
 
-  const amount = new Decimal(args.amount);
+  const paid = new Decimal(args.amount).toFixed(2);
+  const inMxn = amountInMxn(args, e.rows[0].functional_currency);
+  if (inMxn === null) {
+    return [{
+      code: 'cash_limit_no_peso_rate',
+      billNumber: args.billNumber,
+      amount: null,
+      original: { amount: paid, currency: args.currency, rate: null },
+      limit: null,
+      onDate: args.onDate,
+      sourceUrl: null,
+      source: args.source,
+      draftIds: [],
+      messageKey: 'cash_limit.finding.no_peso_rate',
+      messageParams: {
+        bill: args.billNumber, amount: paid, currency: args.currency, date: args.onDate,
+        functional: e.rows[0].functional_currency,
+      },
+    }];
+  }
+  const amount = new Decimal(inMxn);
+  // The rate as a number reads, not as its DECIMAL(19,10) column stores it: 18.4, not 18.4000000000.
+  const original = args.currency === 'MXN'
+    ? null
+    : { amount: paid, currency: args.currency, rate: new Decimal(String(args.rate)).toString() };
   const base = {
     billNumber: args.billNumber,
     amount: amount.toFixed(2),
+    ...(original ? { original } : {}),
     onDate: args.onDate,
     source: args.source,
     draftIds: [] as string[],
@@ -142,10 +184,30 @@ export async function cashLimitFinding(
     limit: limitText,
     sourceUrl: limit.sourceUrl,
     draftIds,
-    messageKey: args.source === 'bill_approve' ? 'cash_limit.finding.at_approve' : 'cash_limit.finding.at_payment',
-    messageParams: { bill: args.billNumber, amount: amount.toFixed(2), date: args.onDate, limit: limitText },
+    messageKey: args.source === 'bill_approve'
+      ? (original ? 'cash_limit.finding.at_approve_converted' : 'cash_limit.finding.at_approve')
+      : (original ? 'cash_limit.finding.at_payment_converted' : 'cash_limit.finding.at_payment'),
+    messageParams: {
+      bill: args.billNumber,
+      ...(original ? { original: original.amount, currency: original.currency, rate: original.rate } : {}),
+      amount: amount.toFixed(2), date: args.onDate, limit: limitText,
+    },
     ...(note ? { noteKey: note.key, noteParams: note.params } : {}),
   }];
+}
+
+/**
+ * MNE-001-1053 · The cash amount in MXN: as stated when it is in MXN; at the
+ * rate it is booked at when the books are in MXN (half-up at the cent, the
+ * ledger's own arithmetic in fx/conversion.ts); null when no rate to MXN
+ * is known. The 1.0 capture default is not a rate (`postBillEntry` refuses it).
+ */
+function amountInMxn(args: CashLimitArgs, functional: string): string | null {
+  if (args.currency === 'MXN') return args.amount;
+  if (functional !== 'MXN' || !args.rate) return null;
+  const rate = new Decimal(args.rate);
+  if (!rate.greaterThan(0) || rate.equals(1)) return null;
+  return convertirImporte(args.amount, args.rate, 'MXN');
 }
 
 /**

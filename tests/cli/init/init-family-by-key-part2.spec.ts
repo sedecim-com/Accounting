@@ -14,7 +14,9 @@ vi.mock('../../../src/database/connection.js', () => ({
 }));
 vi.mock('../../../src/services/entity/entity-service.js', () => ({ createEntity: m.createEntity }));
 vi.mock('../../../src/services/accounting/entity-accounting.js', () => ({ ensureEntityAccounting: m.seedAccounting }));
-vi.mock('../../../src/services/accounting/fiscal-calendar-service.js', () => ({ ensureFiscalYear: m.fiscalYear }));
+vi.mock('../../../src/services/accounting/fiscal-calendar-service.js', () => ({
+  ensureFiscalYear: m.fiscalYear, currentFiscalYearNumber: vi.fn(async () => new Date().getFullYear()),
+}));
 
 import { resetLanguage, setLanguage } from '../../../src/i18n/index.js';
 import { query } from '../../../src/database/connection.js';

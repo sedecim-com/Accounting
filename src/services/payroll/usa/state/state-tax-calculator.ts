@@ -1,6 +1,6 @@
 import type { ITaxCalculator, TaxInput, TaxOutput } from '../../tax-engine/tax-engine.interface.js';
 import { validFilingStatus } from '../federal/fit-calculator.js';
-import { getBrackets, applyBrackets, getTaxParameters, periodsPerYear, requireBrackets } from '../../tax-engine/tax-tables.js';
+import { getBrackets, applyBrackets, getTaxParameters, periodsPerYear, requireBrackets, requiredParameter } from '../../tax-engine/tax-tables.js';
 
 // ============================================================
 // State Income Tax Calculators
@@ -11,6 +11,11 @@ import { getBrackets, applyBrackets, getTaxParameters, periodsPerYear, requireBr
 // ============================================================
 
 const NO_INCOME_TAX_STATES = new Set(['AK', 'FL', 'NH', 'NV', 'SD', 'TN', 'TX', 'WA', 'WY']);
+
+/** Whether the state taxes wages: the W-2 fills boxes 15 to 17 only for one that does (MNE-001-982). */
+export function hasStateIncomeTax(stateCode: string): boolean {
+  return !NO_INCOME_TAX_STATES.has(stateCode.toUpperCase());
+}
 
 export class UsStateSitCalculator implements ITaxCalculator {
   jurisdiction: string;
@@ -96,8 +101,10 @@ export class UsStateSutaCalculator implements ITaxCalculator {
   async calculate(input: TaxInput): Promise<TaxOutput> {
     const { taxable_wages, tax_year, ytd_wages = 0, experience_rate } = input;
     const params = await getTaxParameters(this.jurisdiction, tax_year);
-    const wageBase = parseFloat(String(params.suta_wage_base || 7000));
-    const rate = experience_rate ?? parseFloat(String(params.suta_default_rate || 0.027));
+    // Both keys or a refusal that names the missing one (MNE-001-514): a base or a
+    // rate no row holds is not replaced by a figure no law names.
+    const wageBase = requiredParameter(params, 'suta_wage_base', this.jurisdiction, tax_year);
+    const rate = experience_rate ?? requiredParameter(params, 'suta_default_rate', this.jurisdiction, tax_year);
 
     const remaining = Math.max(0, wageBase - ytd_wages);
     const taxablePortion = Math.min(taxable_wages, remaining);

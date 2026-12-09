@@ -6,6 +6,7 @@ import { ValidationError, ConflictError, NotFoundError } from '../../utils/error
 import { SAT_CATALOGS } from '../xml-ingestion/sat-catalogs.js';
 import { registrarAuditoria } from '../audit/audit-log.js';
 import { parseMinimumWageZone } from '../payroll/mx/minimum-wage-zone.js';
+import { fiscalYearStartMonth, jurisdictionOf } from '../jurisdiction/jurisdiction.js';
 
 // ============================================================
 // ENTITY CREATION — the root of the dependency graph
@@ -100,6 +101,8 @@ export interface CreateEntityInput {
   taxPostalCode?: string;
   /** general | northern_border. Omitted: the column default (general), undeclared. */
   minimumWageZone?: string;
+  /** 1..12, judged by the country's law (MNE-001-330). Omitted: January. */
+  fiscalYearStartMonth?: number;
 }
 
 export interface CreateEntityResult {
@@ -117,6 +120,8 @@ export interface CreateEntityResult {
   accounting: ResultadoContabilidad;
   taxRegime: string | null;
   taxPostalCode: string | null;
+  /** The first month of its fiscal year, as written in `legal_entities.fiscal_year_start_month`. */
+  fiscalYearStartMonth: number;
   /** What the entity was created without and will be asked for later. */
   warnings: string[];
 }
@@ -355,6 +360,11 @@ export async function createEntity(
   const taxRegime = fiscal.tax_regime ?? null;
   const taxPostalCode = fiscal.tax_postal_code ?? null;
   const minimumWageZone = input.minimumWageZone === undefined ? null : parseMinimumWageZone(input.minimumWageZone);
+  // The calendar asks the same rule (ensureFiscalYear): a Mexican entity in July is refused here, before any write.
+  const fiscalYearStart = fiscalYearStartMonth(
+    jurisdictionOf({ incorporation_country: profile.iso2, accounting_standard: profile.standard }).fiscal,
+    input.fiscalYearStartMonth
+  );
 
   // NOTE: a Mexican entity without a regime is created anyway. Every entity
   // that exists today lacks it, and refusing the new ones would not fix those.
@@ -394,14 +404,14 @@ export async function createEntity(
          organization_id, tenant_id, name, entity_type, tax_id, tax_id_type,
          incorporation_country, functional_currency, accounting_standard,
          minimum_wage_zone, minimum_wage_zone_declared_at,
-         tax_regime, tax_postal_code
+         fiscal_year_start_month, tax_regime, tax_postal_code
        ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,
          COALESCE($10::text, 'general'), CASE WHEN $10::text IS NULL THEN NULL ELSE NOW() END,
-         $11,$12) RETURNING id`,
+         $11,$12,$13) RETURNING id`,
       [
         org.rows[0].id, tenantId, name, profile.entityType, taxId,
         profile.taxIdType, profile.iso2, currency, profile.standard,
-        minimumWageZone, taxRegime, taxPostalCode,
+        minimumWageZone, fiscalYearStart, taxRegime, taxPostalCode,
       ]
     );
     const entityId = entity.rows[0].id;
@@ -425,6 +435,7 @@ export async function createEntity(
       accounting,
       taxRegime,
       taxPostalCode,
+      fiscalYearStartMonth: fiscalYearStart,
       warnings,
     };
   };

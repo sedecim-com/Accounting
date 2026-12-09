@@ -5,6 +5,7 @@ import { query, closeDatabase, enterTenant } from '../../src/database/connection
 import { crearInquilino, crearEntidadHermana, type Fixture } from './helpers/tenant-fixture.js';
 import { seedPolicies, resolvePolicy } from '../../src/services/policy/policy-service.js';
 import { createJournalEntry, reverseJournalEntry } from '../../src/services/accounting/posting.js';
+import { insertLegacyPostedEntry } from './helpers/legacy-entry.js';
 import { JournalEntryType } from '../../src/types/index.js';
 import {
   registrarPagoAnticipado,
@@ -863,15 +864,16 @@ describe('MNE-001-862 · a month posts cents', () => {
     // April and May as this system posted them before: 30 and 31 of 91 days at
     // four decimals, 3 296.7033 and 3 406.5934, each with its row.
     for (const [month, amount] of [[4, '3296.7033'], [5, '3406.5934']] as const) {
-      const entry = await createJournalEntry(
-        L.entityId, new Date(2026, month - 1, 28), JournalEntryType.ADJUSTING, 'Prepaid amortization, as posted before',
-        [
+      // The engine refuses these lines now (MNE-001-862 part 2g): written as they were posted then.
+      const entry = await insertLegacyPostedEntry({
+        entityId: L.entityId, date: `2026-0${month}-28`, entryType: JournalEntryType.ADJUSTING,
+        description: 'Prepaid amortization, as posted before',
+        lines: [
           { account_id: L.roles.gasto, debit_amount: amount, credit_amount: null, description: 'Accrued expense' },
           { account_id: L.roles.gasto_anticipado, debit_amount: null, credit_amount: amount, description: 'Prepaid expenses' },
         ],
-        L.userId,
-        { autoPost: true, sourceType: 'prepaid_amortization', sourceId: prepaid.id }
-      );
+        userId: L.userId, sourceType: 'prepaid_amortization', sourceId: prepaid.id,
+      });
       await query(
         `INSERT INTO prepaid_amortization_schedules (id, entity_id, prepaid_expense_id, fiscal_period_id, amortization_date,
            period_index, days_covered, amortization_amount, accumulated_amortization, remaining_balance, is_posted, journal_entry_id)

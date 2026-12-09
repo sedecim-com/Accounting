@@ -15,6 +15,7 @@ import { registerPayslipCommand } from '../../src/cli/payslip-command.js';
 import { registerImssCommand } from '../../src/cli/imss-command.js';
 import { sheetFirstLine } from '../../src/services/payroll/mx/sua-generator.js';
 import { crearEntidadHermana, crearInquilino, type Fixture } from './helpers/tenant-fixture.js';
+import { loadClassOneRiskPremium } from './helpers/risk-premium.js';
 import { apartarCatalogos } from './helpers/catalogos-globales.js';
 
 // ============================================================
@@ -104,6 +105,7 @@ const suaFilings = async (): Promise<number> =>
 
 beforeAll(async () => {
   f = await crearInquilino('MNE-001-070 · payslip and SUA from the terminal');
+  await loadClassOneRiskPremium(f.tenantId, f.entityId); // MNE-001-927
   sibling = await crearEntidadHermana(f, 'MNE-001-070 · sibling');
   await seedPolicies({ tenantId: f.tenantId, entityId: f.entityId });
   await seedPayrollAccountMapping(f.entityId, f.tenantId, 'MX', f.userId);

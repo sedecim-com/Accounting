@@ -10,6 +10,8 @@ import {
   policyWording,
   type SeededWording,
 } from '../../services/policy/policy-service.js';
+import { getPolicySpec, policyAppliesIn } from '../../services/policy/pending-catalog.js';
+import type { JurisdictionCode } from '../../services/jurisdiction/jurisdiction.js';
 import type { AgentContext } from '../context.js';
 import type { ToolDeps } from './observer.js';
 
@@ -231,7 +233,16 @@ export async function leerPanel(
     [ctx.tenantId, ctx.entityId, filtro]
   );
 
-  const policies: PoliticaDelPanel[] = r.rows.map((fila) => {
+  // MNE-001-325: the whole panel leaves out a key that does not apply in the
+  // entity's jurisdiction, as `pending` does; a key asked for by name is
+  // still answered, with the value its reader gets there.
+  const shown = filtro
+    ? r.rows
+    : r.rows.filter((row) => {
+        const spec = getPolicySpec(row.key);
+        return !spec || policyAppliesIn(spec, row.asked_jurisdiction as JurisdictionCode | null);
+      });
+  const policies: PoliticaDelPanel[] = shown.map((fila) => {
     // Misma condición que getPolicy: sólo 'resolved' CON valor cuenta como
     // contestada. Una 'dismissed' vuelve al defecto, y por tanto no es
     // criterio del despacho para nada.

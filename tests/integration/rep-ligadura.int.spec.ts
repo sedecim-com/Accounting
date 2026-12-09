@@ -32,6 +32,8 @@ import { seedPolicies, resolvePolicy } from '../../src/services/policy/policy-se
 import { PreRegistrationService } from '../../src/services/xml-ingestion/pre-registration-service.js';
 import type { PagoREP } from '../../src/services/xml-ingestion/cfdi-facts.js';
 import { repXml } from './helpers/rep-xml.js';
+import { listRepAparcados, reprocesarREPsAparcados } from '../../src/services/xml-ingestion/rep-pendientes.js';
+import { getPeriodCloseStatus } from '../../src/services/accounting/period-close.js';
 import { issueInvoice } from '../../src/services/ar/invoice-service.js';
 import { exigirPar, fijarTipo } from '../../src/services/fx/rate-service.js';
 import { apartarCatalogos } from './helpers/catalogos-globales.js';
@@ -115,14 +117,15 @@ async function gastoAprobado(
   iva = '160.00',
   // 'bill_cfdi_uuid': the bill carries its own UUID (the 037 column) and no
   // pre-registration points at it — a bill that did not come from the inbox.
-  bridge: 'pre_registration' | 'bill_cfdi_uuid' = 'pre_registration'
+  bridge: 'pre_registration' | 'bill_cfdi_uuid' = 'pre_registration',
+  // A UUID a REP already named before the bill was booked.
+  cfdiUuid = uuidv4()
 ): Promise<Gasto> {
   const total = (Number(subtotal) + Number(iva)).toFixed(2);
   const fecha = fechaEnPeriodo();
   const billId = uuidv4();
   const vendorId = uuidv4();
   const xmlId = uuidv4();
-  const cfdiUuid = uuidv4();
   const marca = uuidv4().slice(0, 8);
 
   await query(
@@ -860,5 +863,130 @@ describe('ING-1 · #318 PR2: the REP finds the bill and never steals a link', ()
     expect(r.motivo).toMatch(/otro comprobante/);
     const p = await query<{ cfdi_uuid: string }>(`SELECT cfdi_uuid FROM vendor_payments WHERE id = $1`, [pago.paymentId]);
     expect(p.rows[0].cfdi_uuid, 'the other REP\'s link was overwritten').toBe(other);
+  });
+});
+
+/**
+ * MNE-001-503 (#698): the warnings of a posted payment node stay on the REP's
+ * pre-registration. Bill 11,600.00 (10,000.00 + 1,600.00 VAT); node 0's Monto
+ * is 11,600.00 and pays 5,800.00 of the bill (VAT 800.00) and 5,800.00 of a
+ * UUID the system lacks. Under postear_sin_iva the payment is the resolved
+ * 5,800.00 and the node warns twice: the unknown UUID and the Monto difference.
+ */
+describe('MNE-001-503: a payment node\'s warnings are saved on the REP\'s pre-registration', () => {
+  const svc = new PreRegistrationService();
+  const half = (cfdiUuid: string) => ({ cfdiUuid, total: '5800.00', iva: 800 });
+
+  interface Saved { status: string; validation_status: string; validation_warnings: string[] | null; error_message: string | null }
+  const savedOf = async (id: string): Promise<Saved> =>
+    (await query<Saved>(
+      `SELECT status, validation_status, validation_warnings, error_message FROM pre_registrations WHERE id = $1 AND entity_id = $2`,
+      [id, f.entityId]
+    )).rows[0];
+  const appliedTo = async (billId: string) =>
+    (await query<{ amount: string }>(
+      `SELECT pa.amount_applied::text AS amount FROM payment_applications pa WHERE pa.bill_id = $1`,
+      [billId]
+    )).rows.map((r) => Number(r.amount));
+  const upload = async (xml: string) =>
+    (await svc.processXMLUpload(f.entityId, xml, 'manual_upload', f.userId)).preRegistration as Record<string, unknown>;
+  const parkedInClose = async (periodId: string) => {
+    const box = (await getPeriodCloseStatus(periodId, f.entityId)).checklist.find((c) => c.codigo === 'rep-parked');
+    expect(box, 'the close lost its rep-parked box').toBeDefined();
+    return Number(/^(\d+) REP/.exec(box!.details ?? '')?.[1] ?? 0);
+  };
+  const nodeZeroWarnings = (unknown: string): unknown[] => [
+    expect.stringMatching(new RegExp(`^Nodo 0: Se ignoran 1 documento\\(s\\) que el sistema no tiene \\(${unknown}\\)`)),
+    expect.stringMatching(/^Nodo 0: El Monto del nodo de pago \(11600\.00\) no coincide con la suma de sus parcialidades resueltas \(5800\.00\)/),
+  ];
+
+  it('the hand case: completed with one payment of 5,800.00, and node 0\'s two warnings saved', async () => {
+    const g = await gastoAprobado('10000.00', '1600.00');
+    const unknown = uuidv4();
+    await fijarPoliticaGlobal('rep_documento_desconocido', 'postear_sin_iva');
+    try {
+      const pre = await upload(repXml(half(g.cfdiUuid), uuidv4(), { alsoPays: half(unknown) }));
+      const res = await svc.processToAccounting(pre, f.userId);
+      expect(res.paymentId).toBeTruthy();
+      expect(await appliedTo(g.billId)).toEqual([5800]);
+      const saved = await savedOf(pre.id as string);
+      expect(saved).toMatchObject({ status: 'completed', validation_status: 'warnings' });
+      expect(saved.validation_warnings).toEqual(nodeZeroWarnings(unknown));
+    } finally {
+      await borrarPoliticaGlobal('rep_documento_desconocido');
+    }
+  });
+
+  it('a node matched to a captured payment (casado) saves its warnings too', async () => {
+    const g = await gastoAprobado('10000.00', '1600.00');
+    const captured = await recordVendorPayment(
+      {
+        entityId: f.entityId, paymentAmount: '5800.00', paymentDate: fechaEnPeriodo(), paymentMethod: 'spei',
+        applications: [{ documentId: g.billId, amountApplied: '5800.00' }],
+      },
+      f.userId
+    );
+    const unknown = uuidv4();
+    await fijarPoliticaGlobal('rep_documento_desconocido', 'postear_sin_iva');
+    try {
+      const pre = await upload(repXml(half(g.cfdiUuid), uuidv4(), { alsoPays: half(unknown) }));
+      const res = await svc.processToAccounting(pre, f.userId);
+      expect(res.paymentId).toBe(captured.paymentId);
+      expect(await appliedTo(g.billId)).toEqual([5800]);
+      const saved = await savedOf(pre.id as string);
+      expect(saved).toMatchObject({ status: 'completed', validation_status: 'warnings' });
+      expect(saved.validation_warnings).toEqual(nodeZeroWarnings(unknown));
+    } finally {
+      await borrarPoliticaGlobal('rep_documento_desconocido');
+    }
+  });
+
+  it('node 1 pays only an unknown UUID W: node 0 posts and its warnings are kept, none of node 1; rep reconcile links W later', async () => {
+    const g = await gastoAprobado('10000.00', '1600.00');
+    const unknown = uuidv4();
+    const w = uuidv4();
+    const parkedBefore = await parkedInClose(g.periodo);
+    let pre: Record<string, unknown>;
+    await fijarPoliticaGlobal('rep_documento_desconocido', 'postear_sin_iva');
+    try {
+      pre = await upload(repXml(half(g.cfdiUuid), uuidv4(), {
+        alsoPays: half(unknown),
+        secondNode: { doc: { cfdiUuid: w, total: '580.00', iva: 80 }, form: '03' },
+      }));
+      const refusal = await svc.processToAccounting(pre, f.userId).catch((e: unknown) => e);
+      expect(refusal).toMatchObject({ code: 'CFDI_REQUIERE_DECISION' });
+    } finally {
+      await borrarPoliticaGlobal('rep_documento_desconocido');
+    }
+    const id = pre.id as string;
+    expect(await appliedTo(g.billId), 'node 0 posted').toEqual([5800]);
+    const held = await savedOf(id);
+    expect(held).toMatchObject({ status: 'draft', validation_status: 'needs_review' });
+    expect(held.error_message).toMatch(/1 de 2 nodos de pago YA quedaron resueltos .*Ningún documento del comprobante corresponde/);
+    expect(held.validation_warnings).toEqual(nodeZeroWarnings(unknown));
+    expect((await listRepAparcados(f.entityId, 200)).map((r) => r.id), 'rep reconcile --dry-run lists it').toContain(id);
+    expect(await parkedInClose(g.periodo), 'the close counts it as parked').toBe(parkedBefore + 1);
+
+    const wBill = await gastoAprobado('500.00', '80.00', 'pre_registration', w);
+    const retried = await reprocesarREPsAparcados(f.entityId, f.userId, { limit: 200 });
+    expect(retried.detalles.find((d) => d.id === id)).toMatchObject({ resultado: 'ligado' });
+    expect(await appliedTo(wBill.billId), 'node 1 linked').toEqual([580]);
+    expect(await appliedTo(g.billId), 'node 0 was not posted twice').toEqual([5800]);
+    const linked = await savedOf(id);
+    expect(linked).toMatchObject({ status: 'completed', validation_status: 'warnings' });
+    expect(linked.validation_warnings, 'node 0\'s warnings, once each').toEqual(nodeZeroWarnings(unknown));
+  });
+
+  it('a REP with no warnings, and one held whole under esperar, leave validation_warnings NULL', async () => {
+    const g = await gastoAprobado('1200.00', '192.00');
+    const clean = await upload(repXml(g, uuidv4()));
+    await svc.processToAccounting(clean, f.userId);
+    expect(await savedOf(clean.id as string)).toMatchObject({ status: 'completed', validation_warnings: null });
+
+    const held = await upload(repXml(half(g.cfdiUuid), uuidv4(), { alsoPays: half(uuidv4()) }));
+    await expect(svc.processToAccounting(held, f.userId)).rejects.toMatchObject({ code: 'CFDI_REQUIERE_DECISION' });
+    expect(await savedOf(held.id as string)).toMatchObject({
+      status: 'draft', validation_status: 'needs_review', validation_warnings: null,
+    });
   });
 });

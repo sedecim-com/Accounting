@@ -6,6 +6,8 @@ import { NotFoundError, ValidationError, ConflictError } from '../../utils/error
 import { generateEntryNumber } from '../../utils/sequence.js';
 import type { Customer } from '../../types/index.js';
 import { SAT_CATALOGS } from '../xml-ingestion/sat-catalogs.js';
+import { normalizeTaxId } from '../ap/vendor-service.js';
+import { RFC_GENERICO_EXTRANJERO, RFC_GENERICO_NACIONAL } from '../sat/diot/rfc.js';
 import { todayForCustomer, todayForEntity } from '../policy/today.js';
 // NOTE: an import cycle (report-service imports amountDueAsOfSql from here).
 // It is safe: both sides export functions and constants read at call time,
@@ -222,18 +224,19 @@ export function amountDueAsOfSql(asOfParam: string): string {
 }
 
 /**
- * Whether invoice `i`, void today, was voided after `asOfParam` (MNE-001-648).
- * The invoice keeps no day of its void; the ledger does: the reversal that
- * annulled its entry (`voidInvoice`, NIF B-1). One voided before it was posted
- * has no reversal and never was a receivable.
+ * Whether document `alias`, void today, was voided after `asOfParam`
+ * (MNE-001-648): an invoice `i`, or a bill `b` (MNE-001-649). The document
+ * keeps no day of its void; the ledger does: the reversal that annulled its
+ * entry (`voidInvoice`, `voidBill`, a reversed opening; NIF B-1). One voided
+ * before it was posted has no reversal and never was owed.
  *
  * NOTE: a scalar subquery, not EXISTS: it stays two primary-key reads per
- * void invoice, where EXISTS can be planned as a hash over every entry.
+ * void document, where EXISTS can be planned as a hash over every entry.
  */
-export function voidedAfterSql(asOfParam: string): string {
+export function voidedAfterSql(asOfParam: string, alias = 'i'): string {
   return `(SELECT rev.entry_date FROM journal_entries je
         JOIN journal_entries rev ON rev.id = je.reversed_by_entry_id
-       WHERE je.id = i.journal_entry_id AND je.entity_id = i.entity_id) > ${asOfParam}::date`;
+       WHERE je.id = ${alias}.journal_entry_id AND je.entity_id = ${alias}.entity_id) > ${asOfParam}::date`;
 }
 
 /**
@@ -728,9 +731,19 @@ export function customerLabel(row: {
 // facturar era imposible. La validación usa los catálogos de código
 // (sat-catalogs.ts): un código nuevo del SAT es un cambio de código, no
 // una migración.
+// The RFC is checked by `normalizeTaxId`, the vendor side's validator
+// (MNE-001-665): shape and date, one rule for both sides.
 // ============================================================
 
-const RFC_CLIENTE_RE = /^([A-ZÑ&]{3,4})(\d{2})(\d{2})(\d{2})([A-Z0-9]{3})$/;
+/** Whether the vendor side's validator accepts `taxId` as an RFC. */
+function isValidRfc(taxId: string): boolean {
+  try {
+    normalizeTaxId(taxId, 'rfc');
+    return true;
+  } catch {
+    return false;
+  }
+}
 
 export interface TaxProfilePatch {
   taxId?: string;
@@ -814,14 +827,14 @@ export async function setCustomerTaxProfile(
 ): Promise<TaxProfile> {
   const cambios: Record<string, string> = {};
   if (patch.taxId !== undefined) {
-    const rfc = patch.taxId.trim().toUpperCase();
-    if (!RFC_CLIENTE_RE.test(rfc)) {
-      throw new ValidationError(
-        `"${patch.taxId}" no tiene forma de RFC (AAAA######XXX): revisa homoclave y fecha.`
-      );
+    // MNE-001-665 (#607): the RFC is the taxpayer's identity, so changing it
+    // needs a reason, as `vendor tax set` does; the audit row keeps it.
+    if (!(audit.reason ?? '').trim()) {
+      throw new ValidationError({ key: 'error.VALIDATION_ERROR.customer.tax_id_reason_required' }, 'reason');
     }
-    cambios.tax_id = rfc;
-    cambios.tax_id_type = 'rfc';
+    const checked = normalizeTaxId(patch.taxId, 'rfc');
+    cambios.tax_id = checked.taxId;
+    cambios.tax_id_type = checked.taxIdType;
   }
   if (patch.taxRegime !== undefined) {
     const regimenes = SAT_CATALOGS.REGIMEN_FISCAL as Record<string, string>;
@@ -867,13 +880,40 @@ export async function setCustomerTaxProfile(
     if (previo.rows.length === 0) throw new NotFoundError('Customer', id);
     const antes = previo.rows[0];
 
+    const rfc = cambios.tax_id;
+    if (rfc && rfc !== RFC_GENERICO_NACIONAL && rfc !== RFC_GENERICO_EXTRANJERO) {
+      // `customers` has no unique index on the RFC: the lock keeps two
+      // corrections from both passing the check. The SAT generic RFCs
+      // identify nobody, and many customers legitimately carry them.
+      await client.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))', [
+        `customer-tax-id:${antes.entity_id}:${rfc}`,
+      ]);
+      const holder = await client.query<{ customer_number: string; company_name: string | null;
+        first_name: string | null; last_name: string | null }>(
+        `SELECT customer_number, company_name, first_name, last_name FROM customers
+          WHERE entity_id = $2 AND id <> $1
+            AND upper(regexp_replace(tax_id, '[[:space:]-]', '', 'g')) = $3::text
+          ORDER BY customer_number COLLATE "C" LIMIT 1`,
+        [id, antes.entity_id, rfc]
+      );
+      if (holder.rows.length > 0) {
+        throw new ConflictError({
+          key: 'error.RESOURCE_ALREADY_EXISTS.customer.tax_id_taken',
+          params: { taxId: rfc, number: holder.rows[0].customer_number, name: customerLabel(holder.rows[0]) },
+        });
+      }
+    }
+
+    // Invariant 3: the RFC read under the lock in the WHERE, and the row count checked.
     const columnas = Object.keys(cambios);
     const sets = columnas.map((c, i) => `${c} = $${i + 3}`).join(', ');
-    await client.query(
+    const guardIndex = columnas.length + 3;
+    const updated = await client.query(
       `UPDATE customers SET ${sets}, updated_at = NOW()
-        WHERE id = $1 AND ${alcance.sql}`,
-      [id, alcance.valor, ...Object.values(cambios)]
+        WHERE id = $1 AND ${alcance.sql} AND tax_id IS NOT DISTINCT FROM $${guardIndex}`,
+      [id, alcance.valor, ...Object.values(cambios), antes.tax_id]
     );
+    if (updated.rowCount !== 1) throw new NotFoundError('Customer', id);
 
     await registrarAuditoria(client, {
       tenantId: audit.tenantId,
@@ -919,7 +959,7 @@ export async function listCustomerTaxProfiles(
   let perfiles = r.rows.map(perfilDe);
   if (opts.missing) {
     perfiles = perfiles.filter(
-      (p) => !p.complete || (p.tax_id !== null && !RFC_CLIENTE_RE.test(p.tax_id))
+      (p) => !p.complete || (p.tax_id !== null && !isValidRfc(p.tax_id))
     );
   }
   const total = perfiles.length;

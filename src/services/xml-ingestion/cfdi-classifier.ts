@@ -4,11 +4,12 @@ import { CFDIParser, type CFDIParsed } from './cfdi-parser.js';
 import { TIPO_RELACION, extractFacts, hasRelation, relatedUuids, type CfdiFacts } from './cfdi-facts.js';
 import { matchCase, type AccountRole, type CfdiCase } from './cfdi-taxonomy.js';
 import {
-  decisionsFor, getDecision, lawFiguresNeeded, DEFAULT_THRESHOLDS, LAW_KEYS,
+  decisionsFor, getDecision, lawFigure, lawFiguresNeeded, restaurantShare, DEFAULT_THRESHOLDS, LAW_KEYS, RESTAURANT_SPLIT,
   type DecisionPoint, type LawFigureName, type LawFigures, type PolicyThresholds,
 } from './cfdi-decisions.js';
 import { legalParameterAt, LegalParameterUnavailableError, notInForce } from '../jurisdiction/legal-parameters.js';
 import { toCalendarDate } from '../../utils/calendar-date.js';
+import { convertirImporte } from '../fx/conversion.js';
 import { reclassRoles } from '../accounting/iva-cash-basis.js';
 import { IEPS_DUE_ROLE, IEPS_UNCOLLECTED_ROLE } from '../accounting/ieps-cash-basis.js';
 import {
@@ -32,6 +33,12 @@ export interface ProposedLine {
   debit: number | null;
   credit: number | null;
   description: string;
+  /**
+   * MNE-001-908: the share of the document's concepts this expense line carries,
+   * a rate (the deductible share of a restaurant meal). The posting plan opens
+   * the line by concept at that share. Absent, the line carries them whole.
+   */
+  shareOfConcepts?: string;
 }
 
 export interface PendingDecision {
@@ -163,6 +170,8 @@ export interface SubstitutedBill {
   uuid: string;
   billNumber: string;
   status: string;
+  /** MNE-001-1032: the CFDIs between this invoice and the bill's, along the chain of nodes 04; empty when it names it. */
+  through?: string[];
 }
 
 /**
@@ -186,7 +195,8 @@ function receivedRelationHold(f: CfdiFacts, { substitutedBill: substituted, subs
       ...hold,
       id: RECEIVED_SUBSTITUTES_LIVE_BILL,
       question:
-        `This invoice substitutes (TipoRelacion 04) CFDI ${substituted.uuid}, which is bill ${substituted.billNumber}, ` +
+        `This invoice substitutes (TipoRelacion 04)${substituted.through?.length ? `, through CFDI ${substituted.through.join(', ')},` : ''} ` +
+        `CFDI ${substituted.uuid}, which is bill ${substituted.billNumber}, ` +
         `still ${substituted.status}: posting it would record the purchase twice. Void that bill first ` +
         `(\`mnemosine bill void ${substituted.billNumber} --reason <text>\`) and run this CFDI again.`,
       topic: `${RECEIVED_SUBSTITUTES_LIVE_BILL}:${substituted.uuid}`,
@@ -403,6 +413,24 @@ export async function classifyParsed(
     );
   }
 
+  // ── MNE-001-1030: the cash limit of LISR 27-III is in MXN. A received cash CFDI in another
+  // currency is measured at the rate its door converts it at, when that rate is to MXN;
+  // with none, the cash question is asked rather than judged on a total in another currency.
+  if (foreign && opts.foreignRate && functional === 'MXN' && facts.direction === 'recibido' && facts.pagadoEnEfectivo) {
+    facts.totalInMxn = {
+      amount: convertirImporte(new Decimal(facts.total).toString(), opts.foreignRate.rate, 'MXN'),
+      rate: opts.foreignRate.rate,
+      basis: opts.foreignRate.basis,
+    };
+  }
+
+  // ── MNE-001-1058: the panel's thresholds meet a received CFDI the door converts in the
+  // books' currency, at that same rate; the door passes them in that currency.
+  if (foreign && opts.foreignRate && facts.direction === 'recibido') {
+    const { rate, basis } = opts.foreignRate;
+    facts.subtotalInBooks = { amount: convertirImporte(new Decimal(facts.subtotal).toString(), rate, functional), currency: functional, rate, basis };
+  }
+
   // ── Decisions applicable given the facts + those from external context
   const effectiveThresholds = opts.thresholds ?? DEFAULT_THRESHOLDS;
   const caseDecisions = matched.decisions ?? [];
@@ -470,13 +498,35 @@ export async function classifyParsed(
       ? matched.posting.filter(isReceivedVat).reduce((sum, t) => sum.plus(t.amount(facts)), new Decimal(0))
       : null;
 
+  // MNE-001-908 · A restaurant meal under split_85 (the firm's answer, or the
+  // panel's default while unanswered) keeps on the expense and on the IVA only the
+  // deductible share of LISR art. 28 fr. XX, the row of the CFDI's date; the rest
+  // of both goes to the non-deductible expense in one debit, since the IVA of the
+  // non-deductible share is not creditable (LIVA art. 5o. fr. I: IVA is creditable
+  // in the proportion in which the expense is deductible). Each share is cut at the
+  // cent and the rest is the difference, so the parts add up to the CFDI exactly.
+  // Another answer that moves the expense wins: no split.
+  const mealRate =
+    points.some((d) => d.id === 'consumo_restaurante') &&
+    (answers.consumo_restaurante ?? effectiveThresholds.restaurantPolicy) === RESTAURANT_SPLIT &&
+    (roleOverride === null || roleOverride === 'gasto')
+      ? lawFigure(lisr, 'restaurantRate').value
+      : null;
+  let mealNotDeductible = new Decimal(0);
+
   const lines: ProposedLine[] = [];
   const missingRoles: AccountRole[] = [];
   const unparked = opts.cashBasisVat === false ? offCashBasis() : null;
   for (const t of matched.posting) {
     if (vatWithExpense && isReceivedVat(t)) continue;
     const withItsVat = vatWithExpense !== null && t.role === 'gasto';
-    const amount = withItsVat ? vatWithExpense.plus(t.amount(facts)).toNumber() : t.amount(facts);
+    let amount = withItsVat ? vatWithExpense.plus(t.amount(facts)).toNumber() : t.amount(facts);
+    const split = mealRate !== null && (t.role === 'gasto' || isReceivedVat(t));
+    if (split) {
+      const share = restaurantShare(amount, mealRate);
+      mealNotDeductible = mealNotDeductible.plus(new Decimal(amount).minus(share));
+      amount = share.toNumber();
+    }
     if (t.omitIfZero && Math.abs(amount) < 0.005) continue;
     const released = unparked?.get(t.role);
     const role = t.role === 'gasto' && roleOverride ? roleOverride : released ? released.role : t.role;
@@ -494,7 +544,23 @@ export async function classifyParsed(
       credit: t.side === 'credit' ? round2(amount) : null,
       description: withItsVat
         ? 'Non-deductible expense with its VAT, which is not creditable (LIVA art. 5-I)'
-        : released ? released.description : t.description,
+        : split && t.role === 'gasto'
+          ? `Deductible share of the meal, ${mealRate} (LISR art. 28 fr. XX)`
+          : released ? released.description : t.description,
+      ...(split && t.role === 'gasto' ? { shareOfConcepts: mealRate } : {}),
+    });
+  }
+  if (mealRate !== null && mealNotDeductible.greaterThan(0)) {
+    const acct = roleMap.get('gasto_no_deducible');
+    if (!acct) missingRoles.push('gasto_no_deducible');
+    const firstCredit = lines.findIndex((l) => l.credit !== null);
+    lines.splice(firstCredit < 0 ? lines.length : firstCredit, 0, {
+      role: 'gasto_no_deducible',
+      accountCode: acct?.code ?? null,
+      accountName: acct?.name ?? null,
+      debit: round2(mealNotDeductible.toNumber()),
+      credit: null,
+      description: 'Non-deductible share of the meal with its VAT, which is not creditable (LISR art. 28 fr. XX; LIVA art. 5o. fr. I)',
     });
   }
 

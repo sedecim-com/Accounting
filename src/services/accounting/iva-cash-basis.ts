@@ -704,6 +704,10 @@ async function billsAppliedBy(
  * puts that VAT back in 1135 for the bill, so it counts here, and only while it
  * stands: a reversal's mirror carries no source, so a reversed correction is
  * left out instead of netted.
+ *
+ * MNE-001-1160: the same for a VAT reclass (iva-ppd-reclass.ts). Reversed, it
+ * gave its VAT back to 1130, and counting it let the next payment release from
+ * 1135 what was no longer there.
  */
 export async function ivaStillParked(
   client: pg.PoolClient,
@@ -754,7 +758,7 @@ export async function ivaStillParked(
         AND je.status = 'posted'
         AND ar.role = $2
         AND je.source_type = ANY($4::text[])
-        AND (je.source_type <> $5 OR je.reversed_by_entry_id IS NULL)
+        AND (je.source_type <> ALL($5::text[]) OR je.reversed_by_entry_id IS NULL)
         -- Dos saltos, y hacen falta los dos. El asiento del documento apunta
         -- al documento; el de RECLASIFICACIÓN que escribe el backfill apunta
         -- al ASIENTO, no al documento (iva-ppd-reclass.ts: sourceId = entry_id),
@@ -768,7 +772,7 @@ export async function ivaStillParked(
         AND (je.source_id = $3 OR je.source_id IN (
               SELECT j2.id FROM journal_entries j2
                WHERE j2.source_id = $3 AND j2.entity_id = $1))`,
-    [entityId, from, documentId, sourceTypes, VAT_OVERCREDIT_CORRECTION_SOURCE]
+    [entityId, from, documentId, sourceTypes, [VAT_OVERCREDIT_CORRECTION_SOURCE, 'iva_reclass']]
   );
   const parked = new Decimal(rows[0]?.parked ?? '0');
 
@@ -791,6 +795,45 @@ export async function ivaStillParked(
     }
   }
   return Decimal.max(parked, new Decimal(0)).toFixed(SCALE);
+}
+
+/**
+ * MNE-001-681 · What the VAT reclass (iva-ppd-reclass.ts) left in the
+ * creditable account for a bill whose own entry debited its VAT there: the
+ * share already paid when the reclass ran, which moves only the unpaid share.
+ * Zero for a bill no reclass touched and for one reclassed whole.
+ *
+ * Every cap on a payment's release nets the cumulative target of the earlier
+ * payments (MNE-001-1055). Those earlier payments of a reclassed bill released
+ * nothing, yet their target counts, so the cap adds this share back: without
+ * it the last payment of a bill reclassed half paid released 0.00 and the
+ * unpaid half stayed in 1135 for good.
+ *
+ * MNE-001-1160: a reversed reclass is left out, as in `ivaStillParked`: its
+ * mirror carries no source, so counting it would net the bill's 1130 debit
+ * against a credit the ledger no longer holds.
+ */
+export async function vatKeptCreditableByReclass(
+  client: pg.PoolClient,
+  entityId: string,
+  billId: string
+): Promise<string> {
+  const { rows } = await client.query<{ kept: string; reclassed: boolean | null }>(
+    `SELECT COALESCE(SUM(COALESCE(jel.debit_amount, 0) - COALESCE(jel.credit_amount, 0)), 0)::text AS kept,
+            bool_or(je.source_type = 'iva_reclass') AS reclassed
+       FROM journal_entries je
+       JOIN journal_entry_lines jel ON jel.journal_entry_id = je.id
+       JOIN account_roles ar ON ar.account_id = jel.account_id AND ar.entity_id = $1
+                            AND ar.qualifier IS NULL AND ar.role = $3
+      WHERE je.entity_id = $1 AND je.status = 'posted'
+        AND ((je.source_type = 'bill' AND je.source_id = $2)
+          OR (je.source_type = 'iva_reclass' AND je.reversed_by_entry_id IS NULL AND je.source_id IN (
+                SELECT j2.id FROM journal_entries j2
+                 WHERE j2.entity_id = $1 AND j2.source_type = 'bill' AND j2.source_id = $2)))`,
+    [entityId, billId, reclassRoles('received').to]
+  );
+  if (!rows[0]?.reclassed) return new Decimal(0).toFixed(SCALE);
+  return Decimal.max(new Decimal(rows[0].kept), 0).toFixed(SCALE);
 }
 
 /**
@@ -946,11 +989,49 @@ export async function receivedReleaseAtSettlement(
 }
 
 /**
+ * MNE-001-906 · The bills, among `billIds`, whose own entry debits the account
+ * of the non-deductible role and whose header carries IVA: with no account of a
+ * received-IVA role (`whole`), the ledger credited none of it; with one
+ * (`part`, MNE-001-908), only what it parked, which `part` maps to (what the
+ * entry debited to the pending account, functional currency). One statement,
+ * bounded by the entity and by the bills asked about.
+ *
+ * MNE-001-1031: that parked share is what a split meal's payments release,
+ * each its pro rata (`ivaReclassificationsFor`), and what the DIOT credits.
+ */
+export async function vatNotCredited(
+  client: pg.PoolClient,
+  entityId: string,
+  billIds: readonly string[]
+): Promise<{ whole: Set<string>; part: Map<string, string> }> {
+  if (billIds.length === 0) return { whole: new Set(), part: new Map() };
+  const vat = reclassRoles('received');
+  const { rows } = await client.query<{ id: string; part: boolean; parked: string }>(
+    `SELECT b.id, bool_or(ar.role = ANY($3::text[])) AS part,
+            COALESCE(SUM(jel.debit_amount) FILTER (WHERE ar.role = $4), 0)::text AS parked
+       FROM bills b
+       JOIN journal_entries je ON je.id = b.journal_entry_id AND je.entity_id = b.entity_id
+                              AND je.source_type = 'bill' AND je.source_id = b.id AND je.status = 'posted'
+       JOIN journal_entry_lines jel ON jel.journal_entry_id = je.id AND jel.debit_amount > 0
+       JOIN account_roles ar ON ar.account_id = jel.account_id AND ar.entity_id = b.entity_id AND ar.qualifier IS NULL
+      WHERE b.entity_id = $1 AND b.id = ANY($2::uuid[]) AND b.tax_amount > 0
+      GROUP BY b.id
+     HAVING bool_or(ar.role = 'gasto_no_deducible')`,
+    [entityId, billIds, [vat.from, vat.to], vat.from]
+  );
+  return {
+    whole: new Set(rows.filter((r) => !r.part).map((r) => r.id)),
+    part: new Map(rows.filter((r) => r.part).map((r) => [r.id, new Decimal(r.parked).toFixed(SCALE)])),
+  };
+}
+
+/**
  * What a payment releases from the pending-IVA account, per document.
  *
  * Received: where the IVA sits decides, not the method (MNE-001-491). A bill
  * that parked IVA in the pending account releases it in proportion, capped by
- * `ivaStillParked`; one whose IVA went to the creditable account has a cap of
+ * `ivaStillParked` less what the earlier payments released (MNE-001-1055);
+ * one whose IVA went to the creditable account has a cap of
  * zero and moves nothing, whether it says PUE or PPD. Issued: only PPD
  * invoices appear. Documents whose share rounds to zero are dropped so the
  * entry stays readable.
@@ -974,6 +1055,9 @@ export async function ivaReclassificationsFor(
     side === 'issued'
       ? await invoicesAppliedBy(client, entityId, paymentId)
       : await billsAppliedBy(client, entityId, paymentId);
+  const split = side === 'received' && rows.length > 0
+    ? (await vatNotCredited(client, entityId, rows.map((r) => r.document_id))).part
+    : new Map<string, string>();
 
   const items: ReclassItem[] = [];
   for (const row of rows) {
@@ -1005,13 +1089,18 @@ export async function ivaReclassificationsFor(
       new Decimal(row.applied_total || '0').minus(appliedNow),
       new Decimal(0)
     );
-    const tasa = tasasPorDocumento?.get(row.document_id);
+    // MNE-001-1031: a split meal (MNE-001-908) parked only its creditable share,
+    // in the functional currency. Each payment releases its pro rata of that
+    // share and the last the rest (LIVA art. 5o. fr. I and III; art. 17), not
+    // the header's pro rata capped by it, which credited the share first.
+    const share = split.get(row.document_id);
+    const tasa = share ? undefined : tasasPorDocumento?.get(row.document_id);
     // MNE-001-862 parts 2e and 2d: a collection or a payment in the functional
     // currency releases cents. With a rate the conversion below already lands
     // on the minor unit.
     const inMinorUnit = !tasa;
     const amount = ivaToReclassify({
-      ivaTotal: row.tax_amount,
+      ivaTotal: share ?? row.tax_amount,
       documentTotal: row.total_amount,
       priorApplied: priorApplied.toFixed(SCALE),
       appliedNow: appliedNow.toFixed(SCALE),
@@ -1031,6 +1120,9 @@ export async function ivaReclassificationsFor(
     // ve las liberaciones de pagos anteriores (su consulta no alcanza los
     // asientos de vendor_payment — ver el informe R4).
     let enFuncional: Decimal;
+    // MNE-001-1055: the cumulative target of the payments before this one, in
+    // the functional currency, which the cap below nets.
+    let before: Decimal;
     if (tasa) {
       const acumulado = (aplicado: Decimal): Decimal =>
         // MNE-001-862: the posting's own conversion, at the minor unit, so the
@@ -1046,19 +1138,40 @@ export async function ivaReclassificationsFor(
             tasa
           )
         );
-      enFuncional = acumulado(priorApplied.plus(appliedNow)).minus(acumulado(priorApplied));
+      before = acumulado(priorApplied);
+      enFuncional = acumulado(priorApplied.plus(appliedNow)).minus(before);
     } else {
       enFuncional = new Decimal(
         side === 'received' ? await receivedReleaseAtSettlement(client, entityId, row.document_id, amount) : amount
       );
+      before = new Decimal(ivaToReclassify({
+        ivaTotal: share ?? row.tax_amount,
+        documentTotal: row.total_amount,
+        priorApplied: '0',
+        appliedNow: priorApplied.toFixed(SCALE),
+      }, RELEASE_DECIMALS));
     }
     if (enFuncional.lessThanOrEqualTo(0)) continue;
 
     // Never release more than this document actually parked. A bill posted
     // before cash-basis IVA existed parked nothing, so its cap is zero and
     // the payment correctly moves no IVA at all.
-    const parked = await ivaStillParked(client, side, entityId, row.document_id);
-    const capped = Decimal.min(enFuncional, new Decimal(parked));
+    //
+    // MNE-001-1055: a bill's cap nets what the payments before this one
+    // released, read as their cumulative target, because `ivaStillParked`
+    // does not see their entries: the cap is on the cumulative, not on the
+    // tranche, as the DIOT facts cap it. Capping the tranche alone let a bill
+    // that parked less than its header (a draft approved within the panel's
+    // tolerance per figure) release on its second half what the first already
+    // took out of 1135. The target, not the stored releases: a
+    // release over the target written before (MNE-001-554) stays in sight for
+    // the correction of MNE-001-562 instead of being netted here.
+    const parked = new Decimal(await ivaStillParked(client, side, entityId, row.document_id));
+    // MNE-001-681: plus what a reclass left creditable, which the target of the earlier payments counts.
+    const left = side === 'received'
+      ? Decimal.max(parked.plus(await vatKeptCreditableByReclass(client, entityId, row.document_id)).minus(before), 0)
+      : parked;
+    const capped = Decimal.min(enFuncional, left);
     const releasable = inMinorUnit ? atMinorUnit(capped, 'down') : capped;
     if (releasable.lessThanOrEqualTo(0)) continue;
 

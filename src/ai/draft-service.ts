@@ -4,13 +4,14 @@ import Decimal from 'decimal.js';
 import { v4 as uuidv4 } from 'uuid';
 import { query, withTransaction } from '../database/connection.js';
 import { createJournalEntry, attestEntryAsync } from '../services/accounting/posting.js';
+import { resolveLineOrigins, type OriginLine } from '../services/accounting/journal-entry-service.js';
 import { JournalEntryType } from '../types/index.js';
 import { matchApproval, type MatchApprovalOpts } from './approval-policy.js';
 import { registrarFacturaDeBorradorAprobado } from '../services/xml-ingestion/pre-registration-service.js';
 import { registerInvoiceFromApprovedDraft } from '../services/xml-ingestion/issued-invoice-approval.js';
 import { linkPayRunEntry, payRunOfDraft } from '../services/payroll/common/pay-run-entry-link.js';
 import { yearEndPeriodOfDraft } from '../services/accruals/income-tax-provision-link.js';
-import { assetOfDisposalDraft, closeDisposedAsset } from '../services/assets/asset-disposal-link.js';
+import { assetOfDisposalDraft, closeDisposedAsset, type DisposalSale } from '../services/assets/asset-disposal-link.js';
 import {
   sujetoAutenticado,
   decidirSujeto,
@@ -18,6 +19,7 @@ import {
   avisarIdentidadDeclarada,
 } from '../auth/sujeto-activo.js';
 import { config } from '../config/index.js';
+import { ValidationError } from '../utils/errors.js';
 import type { AgentContext } from './context.js';
 
 // ============================================================
@@ -34,6 +36,31 @@ export interface DraftLine {
   debit?: number;
   credit?: number;
   description?: string;
+  /**
+   * MNE-001-1025 · the line's foreign origin, as `entry create` states it
+   * (MNE-001-864): the three together or none, and debit/credit IS
+   * foreign_amount × exchange_rate at the functional minor unit.
+   */
+  currency?: string;
+  foreign_amount?: number;
+  exchange_rate?: number;
+}
+
+/** The three origin fields of a draft line, in the order the hash and the diff name them. */
+const ORIGIN_FIELDS = ['currency', 'foreign_amount', 'exchange_rate'] as const;
+const hasOrigin = (l: DraftLine): boolean => ORIGIN_FIELDS.some((k) => l?.[k] != null);
+/** An origin field as text, the same for the hash, the diff and the check: 18.5 and 18.50 are one rate. */
+const originText = (v: unknown): string | null => (v == null ? null : typeof v === 'string' ? v : JSON.stringify(v));
+
+/** A draft line in the shape of MNE-001-864's check, its amount as it will post (2 decimals). */
+function originLine(l: DraftLine): OriginLine {
+  return {
+    debit: normalizedAmount(l.debit) ?? undefined,
+    credit: normalizedAmount(l.credit) ?? undefined,
+    currency: originText(l.currency),
+    foreign_amount: originText(l.foreign_amount),
+    exchange_rate: originText(l.exchange_rate),
+  };
 }
 
 export interface DraftPayload {
@@ -41,6 +68,8 @@ export interface DraftPayload {
   description: string;
   reference?: string;
   lines: DraftLine[];
+  /** A sale's proceeds and their account; written only by `asset dispose` (MNE-001-879 part 3). */
+  sale?: DisposalSale;
 }
 
 export interface DraftRow {
@@ -150,11 +179,15 @@ export function canonicalDraftHash(payload: DraftPayload, origin?: DraftOrigin |
   const canonical = {
     description: payload.description ?? null,
     entry_date: payload.entry_date ?? null,
+    // MNE-001-1025: the origin enters ONLY for a line that states one, in its
+    // alphabetical place, so every draft without one hashes byte-identically.
     lines: (Array.isArray(payload.lines) ? payload.lines : []).map((l) => ({
       account_code: l.account_code ?? null,
       credit: amount(l.credit),
+      ...(hasOrigin(l) ? { currency: originText(l.currency) } : {}),
       debit: amount(l.debit),
       description: l.description ?? null,
+      ...(hasOrigin(l) ? { exchange_rate: originText(l.exchange_rate), foreign_amount: originText(l.foreign_amount) } : {}),
     })),
     ...(origin
       ? {
@@ -229,6 +262,12 @@ export function diffDraftPayloads(proposed: DraftPayload, approved: DraftPayload
         `line ${n} description: ${muestra(a.description ?? null)} → ${muestra(b.description ?? null)}`
       );
     }
+    for (const field of ORIGIN_FIELDS) {
+      const x = originText(a[field]);
+      const y = originText(b[field]);
+      const show = (v: string | null) => (field === 'currency' ? muestra(v) : v ?? '(none)');
+      if (x !== y) cambios.push(`line ${n} ${field}: ${show(x)} → ${show(y)}`);
+    }
   }
   return cambios;
 }
@@ -286,6 +325,8 @@ export interface DraftValidation {
   totalDebits: Decimal;
   totalCredits: Decimal;
   accountIdByCode: Map<string, string>;
+  /** MNE-001-1025: the engine's four FX columns of each line that states an origin, by line index. */
+  originByLine: Map<number, Awaited<ReturnType<typeof resolveLineOrigins>>[number]>;
 }
 
 /**
@@ -295,9 +336,12 @@ export interface DraftValidation {
  */
 export async function validateDraftPayload(
   entityId: string,
-  payload: DraftPayload
+  payload: DraftPayload,
+  /** The draft is bound to a CFDI (#318): its lines state no origin of their own. */
+  opts: { linkedToCfdi?: boolean } = {}
 ): Promise<DraftValidation> {
   const errors: string[] = [];
+  const originByLine: DraftValidation['originByLine'] = new Map();
   let totalDebits = new Decimal(0);
   let totalCredits = new Decimal(0);
 
@@ -314,6 +358,7 @@ export async function validateDraftPayload(
   }
 
   const lines = Array.isArray(payload.lines) ? payload.lines : [];
+  const errorsBeforeLines = errors.length;
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i];
     const n = i + 1;
@@ -345,7 +390,13 @@ export async function validateDraftPayload(
     }
     if (hasDebit) totalDebits = totalDebits.plus(amount);
     else totalCredits = totalCredits.plus(amount);
+    // MNE-001-894 converts a CFDI's lines with the CFDI's currency and rate:
+    // the approval would overwrite an origin stated here and convert the amount twice.
+    if (opts.linkedToCfdi && hasOrigin(line)) {
+      errors.push(`Line ${n}: a draft for a CFDI takes its currency from the CFDI; state no currency, foreign_amount or exchange_rate`);
+    }
   }
+  const linesWellFormed = errors.length === errorsBeforeLines;
 
   // Exact equality on the rounded amounts: journal_entries has a CHECK of
   // total_debits = total_credits on posting — a tolerance here would accept
@@ -402,7 +453,20 @@ export async function validateDraftPayload(
     }
   }
 
-  return { errors, totalDebits, totalCredits, accountIdByCode };
+  // MNE-001-1025: the origin of a line is judged by MNE-001-864's own check,
+  // the one `entry create` runs, on the amounts as they will post; the engine
+  // checks it again when the draft is approved. A draft with no origin reads nothing.
+  if (linesWellFormed && lines.some(hasOrigin)) {
+    try {
+      const columns = await resolveLineOrigins(entityId, lines.map(originLine));
+      columns.forEach((c, i) => { if (c.currency_code) originByLine.set(i, c); });
+    } catch (err) {
+      if (!(err instanceof ValidationError)) throw err;
+      errors.push(err.message);
+    }
+  }
+
+  return { errors, totalDebits, totalCredits, accountIdByCode, originByLine };
 }
 
 export interface CreateDraftInput {
@@ -429,7 +493,9 @@ export async function createDraft(
    */
   client?: pg.PoolClient
 ): Promise<{ id: string; totalDebits: string; totalCredits: string }> {
-  const validation = await validateDraftPayload(ctx.entityId, input.payload);
+  const validation = await validateDraftPayload(ctx.entityId, input.payload, {
+    linkedToCfdi: Boolean(input.preRegistrationId),
+  });
   if (validation.errors.length > 0) {
     throw new DraftValidationError(validation.errors);
   }
@@ -762,20 +828,22 @@ async function approveDraftInternal(
     // Re-validate: the catalog may have changed since the AI drafted it.
     // Se valida LO QUE SE VA A POSTEAR: una corrección pasa por el mismo
     // colador que la propuesta del modelo, cuadre y catálogo incluidos.
-    const validation = await validateDraftPayload(ctx.entityId, approvedPayload);
+    const validation = await validateDraftPayload(ctx.entityId, approvedPayload, { linkedToCfdi: origin !== null });
     if (validation.errors.length > 0) {
       throw new DraftValidationError(validation.errors);
     }
 
     // Same 2-decimal normalization the validator used — validated amounts
-    // are byte-identical to posted amounts.
-    const lines = approvedPayload.lines.map((l) => ({
+    // are byte-identical to posted amounts. A line with an origin posts its
+    // four FX columns too (MNE-001-1025); one without posts what it always did.
+    const lines = approvedPayload.lines.map((l, i) => ({
       account_id: validation.accountIdByCode.get(l.account_code)!,
       debit_amount:
         l.debit !== undefined && l.debit !== null ? new Decimal(l.debit).toDecimalPlaces(2).toFixed(2) : null,
       credit_amount:
         l.credit !== undefined && l.credit !== null ? new Decimal(l.credit).toDecimalPlaces(2).toFixed(2) : null,
       description: l.description ?? approvedPayload.description,
+      ...validation.originByLine.get(i),
     }));
 
     // ING-1 (#318): a draft linked to a received CFDI turns into the vendor
@@ -784,7 +852,10 @@ async function approveDraftInternal(
     // against the XML runs inside and a mismatch rolls everything back.
     // ING-3 (#320): one the entity issued turns into its customer invoice the
     // same way, and the entry posts with `sourceType: 'invoice'`.
-    const invoice = origin?.document_type === 'invoice'
+    // MNE-001-1028: unless it is the sale of an asset linked to its CFDI; then
+    // no document is born, and the approval of the disposal closes the CFDI.
+    const disposedAssetId = assetOfDisposalDraft(draft);
+    const invoice = origin?.document_type === 'invoice' && !disposedAssetId
       ? await registerInvoiceFromApprovedDraft(client, {
           tenantId: ctx.tenantId,
           entityId: ctx.entityId,
@@ -795,7 +866,7 @@ async function approveDraftInternal(
           userId: reviewer.userId,
         })
       : null;
-    const bill = origin && !invoice
+    const bill = origin && !invoice && !disposedAssetId
       ? await registrarFacturaDeBorradorAprobado(client, {
           tenantId: ctx.tenantId,
           entityId: ctx.entityId,
@@ -846,11 +917,12 @@ async function approveDraftInternal(
     }
     // MNE-001-879: a disposal draft (read from the STORED payload, as the pay
     // run's) leaves its asset `disposed` in this same transaction.
-    const disposedAssetId = assetOfDisposalDraft(draft);
     if (disposedAssetId) {
       await closeDisposedAsset(client, {
         assetId: disposedAssetId, tenantId: ctx.tenantId, entityId: ctx.entityId, userId: reviewer.userId,
-        entryNumber: entry.entry_number, proposedDate: draft.payload.entry_date, approved: approvedPayload,
+        entryId: entry.id, entryNumber: entry.entry_number, preRegistrationId: origin?.pre_registration_id ?? null,
+        proposedDate: draft.payload.entry_date, sale: draft.payload.sale ?? null,
+        approved: approvedPayload,
       });
     }
 

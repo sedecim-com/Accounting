@@ -434,8 +434,10 @@ describe('mnemosine subscription delivery sweep, de punta a punta', () => {
   function correr(argv: string[]): Promise<{ salida: string[]; codigos: number[] }> {
     const salida: string[] = [];
     const codigos: number[] = [];
-    const spy = vi.spyOn(console, 'log').mockImplementation((...a: unknown[]) => {
-      salida.push(a.join(' '));
+    // The leaf writes through process.stdout.write, one line per call (MNE-001-628).
+    const spy = vi.spyOn(process.stdout, 'write').mockImplementation((c: unknown) => {
+      salida.push(String(c).replace(/\n$/, ''));
+      return true;
     });
     const program = new Command();
     program.exitOverride();

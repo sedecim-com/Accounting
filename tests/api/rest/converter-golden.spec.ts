@@ -143,12 +143,18 @@ describe('the census of every published request body', () => {
     expect(census()).toEqual({
       // 59: 57 plus the body of `POST /pre-registrations/:id/answer` (MNE-001-906), published at both mounts of its router.
       descartadas: 59,
-      conservadas: 15,
-      strict: 1,
+      // 14 since MNE-001-634: the body of `POST /invoices/:id/payments` refuses an unknown key.
+      conservadas: 14,
+      // 2 since MNE-001-976: the body of `PUT /payroll/employees/:id/w4`.
+      // 3 since MNE-001-634: the body of `POST /invoices/:id/payments`.
+      strict: 3,
       // 15: 12 on develop plus 3 since MNE-001-309 — `pacId` (a refine against the PAC registry) is read by three bodies.
-      refined: 15,
+      // 17 since MNE-001-976: the W-4 (`parseW4`) is read by two bodies, POST /employees and PUT /employees/:id/w4.
+      // 18 since MNE-001-286: `ending_balance_per_bank` of POST /bank-accounts/:account_id/reconciliations is a refined decimal.
+      refined: 18,
       maxItems: 9,
-      uuid: 59,
+      // 60 since MNE-001-286: that body's optional `statement_id`.
+      uuid: 60,
       email: 10,
       uri: 3,
       integer: 11,

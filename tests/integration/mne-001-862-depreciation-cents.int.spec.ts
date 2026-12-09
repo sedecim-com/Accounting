@@ -2,7 +2,7 @@ import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { query, closeDatabase, enterTenant, withTransaction } from '../../src/database/connection.js';
 import { crearInquilino, crearEntidadHermana, type Fixture } from './helpers/tenant-fixture.js';
 import { reopenPolicy, resolvePolicy, seedPolicies } from '../../src/services/policy/policy-service.js';
-import { createJournalEntry } from '../../src/services/accounting/posting.js';
+import { insertLegacyPostedEntry } from './helpers/legacy-entry.js';
 import { crearActivo } from '../../src/services/assets/asset-service.js';
 import { refreshAssetCard, runMonthlyDepreciation } from '../../src/services/assets/depreciation.js';
 import { planDeDepreciacion } from '../../src/services/assets/depreciation-plan.js';
@@ -111,15 +111,16 @@ async function legacyApril(assetId: string): Promise<void> {
   );
   const { expense, accumulated } = accounts.rows[0];
   await withTransaction(async (client) => {
-    const je = await createJournalEntry(
-      f.entityId, '2026-04-30', JournalEntryType.AUTO_DEPRECIATION, 'Legacy depreciation April',
-      [
+    // The engine refuses this line now (part 2g): it is written as it was posted then.
+    const je = await insertLegacyPostedEntry({
+      entityId: f.entityId, date: '2026-04-30', entryType: JournalEntryType.AUTO_DEPRECIATION,
+      description: 'Legacy depreciation April',
+      lines: [
         { account_id: expense, debit_amount: '333.3333', credit_amount: null, description: 'Depreciation' },
         { account_id: accumulated, debit_amount: null, credit_amount: '333.3333', description: 'Accumulated Depreciation' },
       ],
-      f.userId,
-      { sourceType: 'depreciation', sourceId: assetId, autoPost: true, client }
-    );
+      userId: f.userId, sourceType: 'depreciation', sourceId: assetId, client,
+    });
     await client.query(
       `INSERT INTO depreciation_schedules (asset_id, fiscal_period_id, depreciation_date, depreciation_expense,
          accumulated_depreciation, book_value, schedule_type, is_posted, journal_entry_id, calculation_metadata)
@@ -157,7 +158,7 @@ describe('the monthly run posts cents', () => {
     const row = await query<{ accumulated: string; book_value: string }>(
       `SELECT ds.accumulated_depreciation::text AS accumulated, ds.book_value::text AS book_value
          FROM depreciation_schedules ds JOIN fixed_assets fa ON fa.id = ds.asset_id AND fa.entity_id = $2
-        WHERE ds.asset_id = $1 AND ds.fiscal_period_id = $3`,
+        WHERE ds.asset_id = $1 AND ds.fiscal_period_id = $3 AND ds.is_posted`,
       [A, f.entityId, f.periodos[3]]
     );
     expect(row.rows).toEqual([{ accumulated: '833.3300', book_value: '9166.6700' }]);

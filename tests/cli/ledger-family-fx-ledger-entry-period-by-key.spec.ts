@@ -41,7 +41,7 @@ vi.mock('../../src/services/accounting/ledger-checks.js', async (original) => ({
 }));
 vi.mock('../../src/services/accounting/subcent-census.js', async (original) => ({
   ...(await original<Record<string, unknown>>()),
-  censusSubcentBalances: vi.fn(async () => []),
+  censusSubcentWithParents: vi.fn(async () => ({ accounts: [], parents: [] })),
   draftSubcentAdjustment: vi.fn(),
 }));
 vi.mock('../../src/services/reporting/report-service.js', async (original) => ({
@@ -100,11 +100,12 @@ import { registerLedgerCommand } from '../../src/cli/ledger-command.js';
 import { registerEntryCommand } from '../../src/cli/entry-command.js';
 import { registerPeriodCommand, registerYearCommand, reopenRemedy } from '../../src/cli/period-command.js';
 import { resetDeclarations } from '../../src/cli/kernel/risk.js';
+import { resolveReviewer } from '../../src/ai/draft-service.js';
 import { resetLanguage, setLanguage } from '../../src/i18n/index.js';
 import { getPolicy } from '../../src/services/policy/policy-service.js';
 import { verTipo } from '../../src/services/fx/rate-service.js';
 import { listStaleDrafts, runLedgerChecks } from '../../src/services/accounting/ledger-checks.js';
-import { censusSubcentBalances, draftSubcentAdjustment } from '../../src/services/accounting/subcent-census.js';
+import { censusSubcentWithParents, draftSubcentAdjustment } from '../../src/services/accounting/subcent-census.js';
 import { AccountingError, ConflictError } from '../../src/utils/errors.js';
 import { getAuxiliaryView } from '../../src/services/reporting/report-service.js';
 import { getAccountBalanceByPeriod } from '../../src/services/accounting/account-service.js';
@@ -172,14 +173,20 @@ const drafts = (count: number) => () => {
     Array.from({ length: count }, (_, i) => ({ entry_number: `JE-00${i}` })) as never
   );
 };
-/** MNE-001-863: the accounts `ledger subcent list` names, and what `ledger subcent correct` answers. */
-const subcent = (count: number) => () => {
-  vi.mocked(censusSubcentBalances).mockResolvedValue(
-    Array.from({ length: count }, (_, i) => ({
+/**
+ * MNE-001-863: the accounts `ledger subcent list` names, and what `ledger subcent correct` answers.
+ * MNE-001-1026: and the parent accounts whose rolled-up month does not square.
+ */
+const subcent = (count: number, parents = 0) => () => {
+  vi.mocked(censusSubcentWithParents).mockResolvedValue({
+    accounts: Array.from({ length: count }, (_, i) => ({
       account_id: `A${i}`, account_code: `112${i}`, account_name: 'Clientes', balance: '670.7610', fraction: '0.0010',
       unsquared_months: ['2026-02', '2026-03'], last_fine_month: '2026-02',
-    }))
-  );
+    })),
+    parents: Array.from({ length: parents }, (_, i) => ({
+      account_id: `P${i}`, account_code: `6${i}00`, account_name: 'Gastos', unsquared_months: ['2026-01', '2026-02'],
+    })),
+  });
 };
 const subcentDrafted = (lines: number) => () => {
   vi.mocked(draftSubcentAdjustment).mockResolvedValue({
@@ -270,7 +277,7 @@ async function run(c: Pick<Case, 'argv' | 'setup' | 'tty' | 'noEntity'>, lang: '
   vi.mocked(getPolicy).mockResolvedValue({ value: 'dof' } as never);
   vi.mocked(runLedgerChecks).mockResolvedValue([]);
   vi.mocked(listStaleDrafts).mockResolvedValue([]);
-  vi.mocked(censusSubcentBalances).mockResolvedValue([]);
+  vi.mocked(censusSubcentWithParents).mockResolvedValue({ accounts: [], parents: [] });
   vi.mocked(getAccountBalanceByPeriod).mockResolvedValue([]);
   vi.mocked(listEntriesWithLines).mockResolvedValue([]);
   vi.mocked(listFiscalYears).mockResolvedValue([]);
@@ -415,6 +422,11 @@ const CASES: Case[] = [
     es: '1 cuenta guarda una fracción de centavo. No se escribió nada: ledger subcent correct deja el borrador de ajuste.\n' },
   { key: 'ledger.ledger.subcent.found', argv: ['ledger', 'subcent', 'list'], where: 'err', setup: subcent(2),
     en: '2 accounts hold a fraction of a cent.', es: '2 cuentas guardan una fracción de centavo.' },
+  { key: 'ledger.ledger.subcent.parents', argv: ['ledger', 'subcent', 'list'], where: 'err', setup: subcent(0, 1),
+    en: '1 parent account does not square once rounded in the months named, declared with its subaccounts summed, although every subaccount squares: the file rounds the debits and the credits apart. ledger subcent correct posts on subaccounts only and does not square those months; posted, its own month can join them when the fractions below one parent lie on both sides.\n',
+    es: '1 cuenta mayor no cuadra redondeada en los meses nombrados, declarada con sus subcuentas sumadas, aunque cada subcuenta cuadra: el archivo redondea aparte los cargos y los abonos. ledger subcent correct sólo asienta en subcuentas y no cuadra esos meses; aplicado, su propio mes puede sumarse a ellos cuando las fracciones bajo una mayor van de los dos lados.\n' },
+  { key: 'ledger.ledger.subcent.parents', argv: ['ledger', 'subcent', 'list'], where: 'err', setup: subcent(1, 2),
+    en: '2 parent accounts do not square', es: '2 cuentas mayores no cuadran' },
   { key: 'ledger.ledger.subcent.drafted', argv: ['ledger', 'subcent', 'correct'], where: 'out', setup: subcentDrafted(2),
     en: 'Draft JE-2026-00042 dated 2026-02-28 (February 2026): 2 lines. Nothing was posted: review it and post it with entry post JE-2026-00042.\n',
     es: 'Borrador JE-2026-00042 con fecha 2026-02-28 (February 2026): 2 renglones. No se aplicó nada: revísalo y aplícalo con entry post JE-2026-00042.\n' },
@@ -581,8 +593,13 @@ const CASES: Case[] = [
   { key: 'ledger.period.year.would_create', argv: ['year', 'create', '2027', '--dry-run'], where: 'out',
     en: '\nWould create fiscal year 2027 with', es: '\nCrearía el ejercicio 2027 con' },
   { key: 'ledger.period.year.would_create_detail', argv: ['year', 'create', '2027', '--dry-run'], where: 'out',
-    en: ' with 12 monthly periods (calendar year) and the year-end adjustment period (13); months already past and the current one open, the rest future\n\n',
-    es: ' con 12 periodos mensuales (año calendario) y el periodo de ajuste de fin de ejercicio (13); los meses ya pasados y el corriente abiertos, el resto future\n\n' },
+    en: " with 12 monthly periods from the month the entity's fiscal year starts in, and the year-end adjustment period (13); months already past and the current one open, the rest future\n\n",
+    es: ' con 12 periodos mensuales desde el mes en que empieza el ejercicio de la entidad, y el periodo de ajuste de fin de ejercicio (13); los meses ya pasados y el corriente abiertos, el resto future\n\n' },
+  { key: 'ledger.period.year.would_carry', argv: ['year', 'create', '2027', '--dry-run'], where: 'out', setup: bornOnSealedBooks(3),
+    en: 'the rest future\n  Would carry opening balances from Year-end adjustments 2026: 3 accounts\n\n',
+    es: 'el resto future\n  Arrastraría saldos iniciales desde Year-end adjustments 2026: 3 cuentas\n\n' },
+  { key: 'ledger.period.year.would_carry', argv: ['year', 'create', '2027', '--dry-run'], where: 'out', setup: bornOnSealedBooks(1),
+    en: 'Year-end adjustments 2026: 1 account\n', es: 'Year-end adjustments 2026: 1 cuenta\n' },
   { key: 'ledger.period.year.created', argv: ['year', 'create', '2027'], where: 'out',
     en: '✔ Fiscal year 2027 created with', es: '✔ Ejercicio 2027 creado con' },
   { key: 'ledger.period.year.created_detail', argv: ['year', 'create', '2027'], where: 'out',
@@ -688,8 +705,17 @@ describe('I8.9 · fx, ledger, entry, period and year speak by key', () => {
       const seen = await run({ argv: ['ledger', 'subcent', 'list'], setup: subcent(1) }, 'en');
       expect(seen.code).toBe(0);
       expect(seen.out).toMatch(/1120\s+Clientes\s+670\.7610\s+0\.0010\s+2026-02, 2026-03/);
-      expect(censusSubcentBalances).toHaveBeenCalledWith('E1');
+      expect(censusSubcentWithParents).toHaveBeenCalledWith('E1');
       expect(draftSubcentAdjustment).not.toHaveBeenCalled();
+    });
+
+    it('list prints a parent account after the accounts, with its months and no stored figure (MNE-001-1026)', async () => {
+      const seen = await run({ argv: ['ledger', 'subcent', 'list', '--json'], setup: subcent(1, 1) }, 'en');
+      expect(seen.code).toBe(0);
+      expect((JSON.parse(seen.out) as { rows: unknown[] }).rows).toEqual([
+        { account_code: '1120', account_name: 'Clientes', stored: '670.7610', fraction: '0.0010', unsquared_months: '2026-02, 2026-03' },
+        { account_code: '6000', account_name: 'Gastos', stored: null, fraction: null, unsquared_months: '2026-01, 2026-02' },
+      ]);
     });
 
     it('correct asks for the draft as the reviewer, and --json names the entry', async () => {
@@ -709,6 +735,40 @@ describe('I8.9 · fx, ledger, entry, period and year speak by key', () => {
         cli.commands.find((c) => c.name() === 'ledger')!.commands.find((c) => c.name() === 'subcent')!.commands.find((c) => c.name() === name)!;
       expect(riskOf(leaf('list'))).toMatchObject({ risk: 'lectura', agentAllowed: true });
       expect(riskOf(leaf('correct'))).toMatchObject({ risk: 'escritura', agentAllowed: false });
+    });
+  });
+
+  describe('year create on sealed books (MNE-001-750, #594)', () => {
+    it('--dry-run asks the service for the same run, rolled back, with an author it resolves only when asked', async () => {
+      const seen = await run({ argv: ['year', 'create', '2027', '--dry-run'], setup: bornOnSealedBooks(3) }, 'en');
+      expect(seen.code).toBe(0);
+      expect(createFiscalYear).toHaveBeenCalledWith('E1', 2027, undefined, { dryRun: true, actor: expect.any(Function) });
+      // The mock carried without asking: nobody had to be resolved.
+      expect(resolveReviewer).not.toHaveBeenCalled();
+      const { actor } = vi.mocked(createFiscalYear).mock.calls[0][3]!;
+      expect(await actor!()).toBe('U1');
+      expect(resolveReviewer).toHaveBeenCalledWith('T1', undefined);
+    });
+
+    it('the real run passes the same author, and no dry run', async () => {
+      await run({ argv: ['year', 'create', '2027'], setup: bornOnSealedBooks(3) }, 'en');
+      expect(createFiscalYear).toHaveBeenCalledWith('E1', 2027, undefined, { dryRun: false, actor: expect.any(Function) });
+    });
+
+    it('a year that exists is refused by the dry run before the service is asked', async () => {
+      const seen = await run({ argv: ['year', 'create', '2027', '--dry-run'], setup: existingYear(13) }, 'en');
+      expect(seen.code).toBe(6);
+      expect(createFiscalYear).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ['carries', bornOnSealedBooks(3), { opening_carried_from: 'Year-end adjustments 2026', opening_accounts: 3 }],
+      ['carries nothing', undefined, {}],
+    ] as const)('--dry-run --json when it %s: the year, its periods, and the carry fields of the real run', async (_, setup, carry) => {
+      const seen = await run({ argv: ['year', 'create', '2027', '--dry-run', '--json'], setup }, 'en');
+      expect((JSON.parse(seen.out) as { rows: unknown[] }).rows).toEqual([
+        { year_number: 2027, periods: 13, dry_run: true, ...carry },
+      ]);
     });
   });
 

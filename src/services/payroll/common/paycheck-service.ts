@@ -3,20 +3,37 @@ import { daysBetween, toCalendarDate } from '../../../utils/calendar-date.js';
 import Decimal from 'decimal.js';
 import type { PoolClient } from 'pg';
 import { query, withTransaction } from '../../../database/connection.js';
-import { NotFoundError } from '../../../utils/errors.js';
+import { NotFoundError, ValidationError, type KeyedText } from '../../../utils/errors.js';
+import { SUBORDINATE_CONTRACTS } from './employee-service.js';
 import { taxRegistry } from '../tax-engine/tax-registry.js';
 // This module is what reads the registry, so it owns filling it: every entry
 // point that calculates (the CLI, REST, a spec) gets the calculators without
 // remembering a side-effect import of its own (#586).
 import '../tax-engine/register-all.js';
 import { getEmployeeYtd, getEmployeeSutaYtd } from '../tax-engine/ytd-service.js';
-import { calculateGarnishments } from '../usa/garnishments/garnishment-engine.js';
+import { calculateGarnishments, garnishmentLaw, type GarnishmentLaw, type GarnishmentResult } from '../usa/garnishments/garnishment-engine.js';
+import { ficaRates, socialSecurityWageBase, type UsFicaRates } from '../usa/federal/fica-calculator.js';
+import { futaFigures, type UsFutaFigures } from '../usa/federal/futa-calculator.js';
+import { creditReductionRateToAccrue, type FutaCreditReductionReadings } from '../usa/federal/futa-credit-reduction.js';
+import { fitExemptionInEffect, fitWorksheetFigures, type UsFitWorksheetFigures } from '../usa/federal/fit-calculator.js';
+import {
+  US_SUPPLEMENTAL_WAGES_DETAIL,
+  isSupplementalLine,
+  readUsSupplementalWageMethod,
+  supplementalFigures,
+  supplementalFit,
+  supplementalHistory,
+  type SupplementalWagesDetail,
+  type UsSupplementalFigures,
+  type UsSupplementalWageMethodPolicy,
+} from '../usa/federal/supplemental-wages.js';
 import {
   leerRegistroDelSubsidio,
   notaDelSubsidioEntregado,
   type RegistroSubsidioLeido,
 } from '../mx/subsidio-entregado.js';
 import { isrPartsOf, type IsrExemptionContext } from '../mx/isr-exemption.js';
+import { readEmployerRiskPremiums, type EmployerRiskPremiums } from '../mx/risk-premium.js';
 import {
   MINIMUM_WAGE_ISR_DETAIL,
   absorbedQuotaNote,
@@ -109,6 +126,27 @@ export interface PaycheckInput {
   hours_worked?: number;
 }
 
+/** What the paychecks of one run share, filled by the first paycheck that reads it. */
+export interface RunReadings {
+  riskPremiums?: EmployerRiskPremiums;
+  /** The Social Security wage base on the run's pay date (MNE-001-275). */
+  ssWageBase?: number;
+  /** The FUTA wage base and net rate on the run's pay date (MNE-001-327). */
+  futa?: UsFutaFigures;
+  /** The panel's answer on the FUTA credit reduction and each work state's last known rate (MNE-001-981). */
+  futaCreditReduction?: FutaCreditReductionReadings;
+  /** The federal minimum wage and the CCPA limits on the run's pay date, once a worker has an order (MNE-001-327). */
+  garnishmentLaw?: Promise<GarnishmentLaw>;
+  /** The six FICA rates on the run's pay date (MNE-001-514). */
+  fica?: UsFicaRates;
+  /** The Worksheet 1A amounts of lines 1g and 1k on the run's pay date (MNE-001-976). */
+  fitW4?: UsFitWorksheetFigures;
+  /** The Pub 15 §7 rates and threshold on the run's pay date, once a paycheck has supplemental wages (MNE-001-977). */
+  supplemental?: UsSupplementalFigures;
+  /** The panel's us_supplemental_wage_method, read for the first paycheck with supplemental wages (MNE-001-977). */
+  supplementalMethod?: UsSupplementalWageMethodPolicy;
+}
+
 export interface CalculatedPaycheck {
   paycheck_id: string;
   gross_earnings: number;
@@ -156,6 +194,35 @@ interface AjustesDelRenglon {
 
 function sum(arr: number[]): number {
   return arr.reduce((a, b) => new Decimal(a).plus(b).toNumber(), 0);
+}
+
+/** Pre-tax deductions IRS Pub 15 §15 taxes for social security, Medicare and FUTA: «Elective … (401(k))» Taxable, Taxable. */
+const DEFERRALS_TAXED_FOR_FICA_AND_FUTA = new Set(['401k', 'roth_401k']);
+
+/**
+ * The FICA and the FUTA wages of a US paycheck, each on its own base (MNE-001-1118).
+ *
+ * IRS Pub 15 (2026) §15, https://www.irs.gov/publications/p15, read 2026-12-02:
+ * accident and health insurance premiums are Exempt under social security and
+ * Medicare and under FUTA, cafeteria plan benefits are treated «the same as if
+ * the benefit was provided outside the plan», and elective 401(k) deferrals are
+ * Taxable under both. So every pre-tax deduction the payroll records comes off
+ * both bases except those deferrals; each earning counts where its own
+ * is_taxable_fica or is_taxable_futa says.
+ */
+export function ficaAndFutaWages(
+  earnings: readonly EarningLine[],
+  deductions: readonly DeductionLine[]
+): { fica: number; futa: number } {
+  const offBoth = sum(
+    deductions
+      .filter((d) => d.is_pre_tax && !d.is_employer_contribution && !DEFERRALS_TAXED_FOR_FICA_AND_FUTA.has(d.deduction_type))
+      .map((d) => d.amount)
+  );
+  return {
+    fica: sum(earnings.filter((e) => e.is_taxable_fica !== false).map((e) => e.amount)) - offBoth,
+    futa: sum(earnings.filter((e) => e.is_taxable_futa !== false).map((e) => e.amount)) - offBoth,
+  };
 }
 
 /**
@@ -233,13 +300,14 @@ async function paycheckScope(input: Pick<PaycheckInput, 'tenant_id' | 'pay_run_i
     infonavit_credit_type: string | null;
     infonavit_credit_value: string | null;
     w4_data: Record<string, unknown>;
+    is_exempt_fit: boolean | null;
     work_state: string | null;
     residence_state: string | null;
     work_city: string | null;
   }>(
     `SELECT id, country_code, sbc, annual_salary, tipo_regimen_sat, riesgo_puesto,
             infonavit_credit_type, infonavit_credit_value,
-            w4_data, work_state, residence_state, work_city
+            w4_data, is_exempt_fit, work_state, residence_state, work_city
      FROM employees WHERE id = $1 AND tenant_id = $2 AND entity_id = $3`,
     [input.employee_id, input.tenant_id, run.entity_id]
   );
@@ -319,16 +387,26 @@ export async function checkOvertimeLines(input: PaycheckInput): Promise<void> {
  * the same calculators on a nominal wage, so this check and the calculation
  * cannot disagree about which table is read.
  */
-export async function checkUsTaxTables(input: PaycheckInput): Promise<string[]> {
-  const { emp, period } = await paycheckScope(input);
+export async function checkUsTaxTables(input: PaycheckInput, run: RunReadings = {}): Promise<string[]> {
+  const scope = await paycheckScope(input);
+  const { emp, period } = scope;
   if (emp.country_code !== 'US') return [];
+  // The Worksheet 1A amounts are law, not a table: a gap refuses by key (MNE-001-976),
+  // once per run, before the first paycheck, and the paychecks reuse the reading.
+  run.fitW4 ??= await fitWorksheetFigures(toCalendarDate(period.pay_date));
+  // So are the rates of supplemental wages (MNE-001-977), read only for a run that pays them.
+  if (input.earnings.some((e) => isSupplementalLine(scope.run.run_type, e))) {
+    run.supplemental ??= await supplementalFigures(toCalendarDate(period.pay_date));
+  }
   const probe: TaxInput = {
     taxable_wages: 1,
     pay_frequency: period.frequency,
     tax_year: period.tax_year,
     pay_date: toCalendarDate(period.pay_date),
-    w4_data: emp.w4_data as TaxInput['w4_data'],
+    w4_data: emp.w4_data,
+    fit_exempt: emp.is_exempt_fit === true,
     state: emp.work_state || undefined,
+    fit_w4: run.fitW4,
   };
   const calculators = [taxRegistry.getRequired('US-FEDERAL', 'fit')];
   const sit = emp.work_state ? taxRegistry.get(`US-${emp.work_state}`, 'sit') : undefined;
@@ -345,6 +423,104 @@ export async function checkUsTaxTables(input: PaycheckInput): Promise<string[]> 
 }
 
 /**
+ * Refuses a run whose Mexican workers with the employer registration have no
+ * SBC above zero, WITHOUT writing anything (#92, MNE-001-1052).
+ *
+ * The IMSS calculators answer 0 for a missing base, which is right for a
+ * contract 09 or above (no registration, no quota) and silently wrong for a
+ * contract 01 to 08, or none recorded: LSS art. 28 sets the floor of the base
+ * at the minimum wage of the area. ONE query for the whole run, bounded by the
+ * tenant and the run's entity; ONE refusal naming each worker with the item the
+ * payroll CFDI names (`employee edit <n> --sbc <amount>`), so both speak alike.
+ */
+export async function checkContributionBases(
+  client: PoolClient,
+  tenantId: string,
+  payRunId: string,
+  employeeIds: readonly string[]
+): Promise<void> {
+  const { rows } = await client.query<{ employee_number: string; sbc: string | null }>(
+    `SELECT e.employee_number, e.sbc::text AS sbc
+       FROM employees e
+      WHERE e.tenant_id = $1 AND e.id = ANY($3::uuid[]) AND e.country_code = 'MX'
+        AND e.entity_id = (SELECT ps.entity_id FROM pay_runs r
+                             JOIN pay_periods pp ON pp.id = r.pay_period_id
+                             JOIN pay_schedules ps ON ps.id = pp.pay_schedule_id
+                            WHERE r.id = $2 AND r.tenant_id = $1)
+        AND (e.sbc IS NULL OR e.sbc <= 0)
+        AND COALESCE(NULLIF(btrim(e.tipo_contrato_sat), ''), '01') ~ $4
+      ORDER BY e.employee_number COLLATE "C"`,
+    [tenantId, payRunId, employeeIds, SUBORDINATE_CONTRACTS.source]
+  );
+  if (rows.length === 0) return;
+  throw new ValidationError(
+    {
+      key: 'error.VALIDATION_ERROR.payroll.imss_base_missing',
+      params: { run: payRunId },
+      lists: {
+        missing: {
+          join: '; ',
+          items: rows.map((r): KeyedText => ({
+            key: 'payroll.cfdi.party.employee_sbc',
+            params: { employee: r.employee_number, state: r.sbc === null ? 'missing' : 'invalid', value: r.sbc ?? '' },
+          })),
+        },
+      },
+    },
+    'employee_inputs',
+    { employees: rows.map((r) => r.employee_number) }
+  );
+}
+
+/**
+ * Refuses a run whose US workers have no work state, WITHOUT writing anything
+ * (#1084, MNE-001-1117).
+ *
+ * `calculatePaycheck` reads the state income tax, the SDI, the SUTA and the
+ * local tax from `employees.work_state`; with none (or a blank one) it wrote
+ * FIT, FICA and FUTA and not one state row, with no word. No case of the law
+ * leaves a US paycheck without a state: a citizen working abroad for an
+ * American employer still owes FUTA (IRS, «U.S. citizens and resident aliens
+ * employed abroad – FUTA»), and the credit reduction reads the state. ONE
+ * query for the whole run, bounded by the tenant and the run's entity; ONE
+ * refusal naming each worker with `employee edit <n> --work-state <key>`.
+ */
+export async function checkUsWorkStates(
+  client: PoolClient,
+  tenantId: string,
+  payRunId: string,
+  employeeIds: readonly string[]
+): Promise<void> {
+  const { rows } = await client.query<{ employee_number: string }>(
+    `SELECT e.employee_number
+       FROM employees e
+      WHERE e.tenant_id = $1 AND e.id = ANY($3::uuid[]) AND e.country_code = 'US'
+        AND e.entity_id = (SELECT ps.entity_id FROM pay_runs r
+                             JOIN pay_periods pp ON pp.id = r.pay_period_id
+                             JOIN pay_schedules ps ON ps.id = pp.pay_schedule_id
+                            WHERE r.id = $2 AND r.tenant_id = $1)
+        AND NULLIF(btrim(e.work_state), '') IS NULL
+      ORDER BY e.employee_number COLLATE "C"`,
+    [tenantId, payRunId, employeeIds]
+  );
+  if (rows.length === 0) return;
+  throw new ValidationError(
+    {
+      key: 'error.VALIDATION_ERROR.payroll.us_work_state_missing',
+      params: { run: payRunId },
+      lists: {
+        missing: {
+          join: '; ',
+          items: rows.map((r): KeyedText => ({ key: 'payroll.us.employee_work_state', params: { employee: r.employee_number } })),
+        },
+      },
+    },
+    'employee_inputs',
+    { employees: rows.map((r) => r.employee_number) }
+  );
+}
+
+/**
  * Calculates one paycheck and writes it with its earnings, deductions and taxes.
  *
  * `tx` is the transaction of the run being calculated (MNE-001-657): the
@@ -352,8 +528,16 @@ export async function checkUsTaxTables(input: PaycheckInput): Promise<string[]> 
  * it the paycheck commits on its own, as a single paycheck always did. The
  * reads stay on the pool either way: none of them counts a paycheck of this
  * same run, so they need not see what the transaction has not committed.
+ *
+ * `run` carries what every paycheck of one run reads alike, read by the first
+ * that needs it: the work-risk premium of the registration (MNE-001-927), so
+ * a run of any size reads it once.
  */
-export async function calculatePaycheck(input: PaycheckInput, tx?: PoolClient): Promise<CalculatedPaycheck> {
+export async function calculatePaycheck(
+  input: PaycheckInput,
+  tx?: PoolClient,
+  run: RunReadings = {}
+): Promise<CalculatedPaycheck> {
   const scope = await paycheckScope(input);
   const { emp, period, daysInPeriod } = scope;
 
@@ -371,11 +555,17 @@ export async function calculatePaycheck(input: PaycheckInput, tx?: PoolClient): 
   const taxableFit = sum(
     input.earnings.filter((e) => e.is_taxable_fit !== false).map((e) => e.amount)
   ) - preTaxDeductions;
-  const taxableFica = sum(
-    input.earnings.filter((e) => e.is_taxable_fica !== false).map((e) => e.amount)
-  ) - sum(deductions.filter((d) => d.is_pre_tax && !d.is_employer_contribution && d.deduction_type !== '401k' && d.deduction_type !== 'roth_401k').map((d) => d.amount));
-  // 401k is pre-tax for FIT but NOT for FICA
-  const taxableFuta = taxableFica;
+  // A US line is supplemental when it says so, or when it is paid in a bonus run (MNE-001-977):
+  // its FIT follows Pub 15 §7. The pre-tax deductions come off the regular wages first.
+  const supplementalLines = input.earnings.map((e) => emp.country_code === 'US' && isSupplementalLine(scope.run.run_type, e));
+  const supplementalFitWages = Decimal.min(
+    Decimal.max(0, taxableFit),
+    sum(input.earnings.filter((e, i) => supplementalLines[i] && e.is_taxable_fit !== false).map((e) => e.amount))
+  );
+  // 401k is pre-tax for FIT but NOT for FICA or FUTA; each earning by its own mark (MNE-001-1118).
+  const { fica: taxableFica, futa: taxableFuta } = ficaAndFutaWages(input.earnings, deductions);
+  // The SUTA keeps the base it always took, the FICA one: no state's text opened from here (MNE-001-1118).
+  const taxableSuta = taxableFica;
   const taxableState = taxableFit;
   // Each earning's ISR parts (#297): the aguinaldo is exempt up to 30 UMA a
   // year (LISR art. 93 fr. XIV), overtime by half up to 5 UMA a week (fr. I),
@@ -391,7 +581,8 @@ export async function calculatePaycheck(input: PaycheckInput, tx?: PoolClient): 
   let taxableImss = 0;
 
   // --- YTD ---
-  const ytd = await getEmployeeYtd(input.employee_id, period.tax_year, new Date(period.pay_date));
+  // Everything paid in the pay date's year before this run, the other run of that day included (MNE-001-978).
+  const ytd = await getEmployeeYtd(input.employee_id, input.pay_run_id);
 
   const breakdown: Record<string, number> = {};
 
@@ -443,7 +634,8 @@ export async function calculatePaycheck(input: PaycheckInput, tx?: PoolClient): 
     pay_date: toCalendarDate(period.pay_date),
     period_start: toCalendarDate(period.period_start),
     period_end: toCalendarDate(period.period_end),
-    w4_data: emp.w4_data as TaxInput['w4_data'],
+    w4_data: emp.w4_data,
+    fit_exempt: emp.is_exempt_fit === true,
     sbc_daily: emp.sbc ? parseFloat(emp.sbc) : undefined,
     days_in_period: Math.floor(daysInPeriod),
     riesgo_puesto: emp.riesgo_puesto || undefined,
@@ -469,51 +661,90 @@ export async function calculatePaycheck(input: PaycheckInput, tx?: PoolClient): 
   let separatePaymentIsr: Record<string, string | number | boolean> | null = null;
   // How LISR art. 96, first paragraph, was read for a minimum-wage worker (MNE-001-923).
   let minimumWageIsrRecord: Record<string, string | number | null> | null = null;
+  // How the FIT of supplemental wages was withheld, and why (MNE-001-977).
+  let supplementalWagesRecord: SupplementalWagesDetail | null = null;
 
   if (emp.country_code === 'US') {
-    // FIT
+    // FIT, by Pub 15-T Worksheet 1A with the amounts of lines 1g and 1k of the pay date: one read per run (MNE-001-976).
+    run.fitW4 ??= await fitWorksheetFigures(toCalendarDate(period.pay_date));
     const fitCalc = taxRegistry.getRequired('US-FEDERAL', 'fit');
-    const fit = await fitCalc.calculate({ ...baseTaxInput, taxable_wages: taxableFit, ytd_wages: ytd.gross_wages });
+    const fitW4 = run.fitW4;
+    const worksheet = (wages: Decimal.Value): Promise<TaxOutput> =>
+      fitCalc.calculate({ ...baseTaxInput, taxable_wages: new Decimal(wages).toNumber(), fit_w4: fitW4 });
+    let fit: TaxOutput;
+    if (supplementalFitWages.greaterThan(0)) {
+      // Supplemental wages, by IRS Pub 15 §7: the panel's method where the law leaves the
+      // choice, the mandatory ones where it does not (MNE-001-977).
+      run.supplemental ??= await supplementalFigures(toCalendarDate(period.pay_date));
+      run.supplementalMethod ??= await readUsSupplementalWageMethod({ tenantId: input.tenant_id, entityId: period.entity_id }, tx);
+      const supplemental = await supplementalFit({
+        method: run.supplementalMethod,
+        figures: run.supplemental,
+        history: await supplementalHistory({ tenantId: input.tenant_id, employeeId: input.employee_id, payRunId: input.pay_run_id }),
+        regularWages: new Decimal(taxableFit).minus(supplementalFitWages),
+        supplementalWages: supplementalFitWages,
+        worksheet,
+        exempt: fitExemptionInEffect(baseTaxInput),
+      });
+      fit = supplemental.output;
+      supplementalWagesRecord = supplemental.detail;
+    } else {
+      fit = await worksheet(taxableFit);
+    }
     breakdown.fit = fit.tax_amount;
     employeeTaxes = employeeTaxes.plus(fit.tax_amount);
     apuntar(fit, 'EE', { taxable_wages: taxableFit });
 
-    // FICA SS
+    // FICA SS, capped at the wage base of the pay date; the wage base (MNE-001-275)
+    // and the six FICA rates (MNE-001-514) are read once per run.
+    run.ssWageBase ??= await socialSecurityWageBase(toCalendarDate(period.pay_date));
+    run.fica ??= await ficaRates(toCalendarDate(period.pay_date));
+    const fica = run.fica;
     const ssCalc = taxRegistry.getRequired('US-FEDERAL', 'fica_ss');
-    const ss = await ssCalc.calculate({ ...baseTaxInput, taxable_wages: taxableFica, ytd_wages: ytd.ss_taxable_wages });
+    const ss = await ssCalc.calculate({ ...baseTaxInput, taxable_wages: taxableFica, ytd_wages: ytd.ss_taxable_wages, ss_wage_base: run.ssWageBase, fica });
     breakdown.fica_ss = ss.tax_amount;
     employeeTaxes = employeeTaxes.plus(ss.tax_amount);
     apuntar(ss, 'EE');
 
     const ssErCalc = taxRegistry.getRequired('US-FEDERAL', 'fica_ss_employer');
-    const ssEr = await ssErCalc.calculate({ ...baseTaxInput, taxable_wages: taxableFica, ytd_wages: ytd.ss_taxable_wages });
+    const ssEr = await ssErCalc.calculate({ ...baseTaxInput, taxable_wages: taxableFica, ytd_wages: ytd.ss_taxable_wages, ss_wage_base: run.ssWageBase, fica });
     breakdown.fica_ss_employer = ssEr.tax_amount;
     employerTaxes = employerTaxes.plus(ssEr.tax_amount);
     apuntar(ssEr, 'ER', { tax_type: 'fica_ss' });
 
     // Medicare
     const medCalc = taxRegistry.getRequired('US-FEDERAL', 'fica_medicare');
-    const med = await medCalc.calculate({ ...baseTaxInput, taxable_wages: taxableFica });
+    const med = await medCalc.calculate({ ...baseTaxInput, taxable_wages: taxableFica, fica });
     breakdown.fica_medicare = med.tax_amount;
     employeeTaxes = employeeTaxes.plus(med.tax_amount);
     apuntar(med, 'EE');
 
     const medErCalc = taxRegistry.getRequired('US-FEDERAL', 'fica_medicare_employer');
-    const medEr = await medErCalc.calculate({ ...baseTaxInput, taxable_wages: taxableFica });
+    const medEr = await medErCalc.calculate({ ...baseTaxInput, taxable_wages: taxableFica, fica });
     breakdown.fica_medicare_employer = medEr.tax_amount;
     employerTaxes = employerTaxes.plus(medEr.tax_amount);
     apuntar(medEr, 'ER', { tax_type: 'fica_medicare' });
 
     // Additional Medicare
     const addlCalc = taxRegistry.getRequired('US-FEDERAL', 'additional_medicare');
-    const addl = await addlCalc.calculate({ ...baseTaxInput, taxable_wages: taxableFica, ytd_wages: ytd.medicare_taxable_wages });
+    const addl = await addlCalc.calculate({ ...baseTaxInput, taxable_wages: taxableFica, ytd_wages: ytd.medicare_taxable_wages, fica });
     breakdown.additional_medicare = addl.tax_amount;
     employeeTaxes = employeeTaxes.plus(addl.tax_amount);
     apuntar(addl, 'EE');
 
-    // FUTA
+    // FUTA, on the figures of the pay date: one read per run (MNE-001-327).
+    run.futa ??= await futaFigures(toCalendarDate(period.pay_date));
+    // The work state's credit reduction, unless the panel accrues it at year end (MNE-001-981).
+    const creditReductionRate = await creditReductionRateToAccrue(
+      (run.futaCreditReduction ??= { rates: new Map() }),
+      { tenantId: input.tenant_id, entityId: period.entity_id },
+      emp.work_state,
+      toCalendarDate(period.pay_date)
+    );
     const futaCalc = taxRegistry.getRequired('US-FEDERAL', 'futa');
-    const futa = await futaCalc.calculate({ ...baseTaxInput, taxable_wages: taxableFuta, ytd_wages: ytd.futa_taxable_wages });
+    const futa = await futaCalc.calculate({
+      ...baseTaxInput, taxable_wages: taxableFuta, ytd_wages: ytd.futa_taxable_wages, futa: { ...run.futa, creditReductionRate },
+    });
     breakdown.futa = futa.tax_amount;
     employerTaxes = employerTaxes.plus(futa.tax_amount);
     apuntar(futa, 'ER');
@@ -531,10 +762,8 @@ export async function calculatePaycheck(input: PaycheckInput, tx?: PoolClient): 
       const sutaCalc = taxRegistry.get(juris, 'suta');
       if (sutaCalc) {
         // Per-state SUTA YTD (each state has its own wage base)
-        const sutaYtd = await getEmployeeSutaYtd(
-          input.employee_id, period.tax_year, emp.work_state, new Date(period.pay_date)
-        );
-        const suta = await sutaCalc.calculate({ ...baseTaxInput, taxable_wages: taxableFuta, ytd_wages: sutaYtd });
+        const sutaYtd = await getEmployeeSutaYtd(input.employee_id, input.pay_run_id, emp.work_state);
+        const suta = await sutaCalc.calculate({ ...baseTaxInput, taxable_wages: taxableSuta, ytd_wages: sutaYtd });
         breakdown.suta = suta.tax_amount;
         employerTaxes = employerTaxes.plus(suta.tax_amount);
         apuntar(suta, 'ER');
@@ -796,11 +1025,21 @@ export async function calculatePaycheck(input: PaycheckInput, tx?: PoolClient): 
     const oldAgeBandEdge = await readOldAgeBandEdge({ tenantId: input.tenant_id, entityId: period.entity_id });
     // And which minimum measures its «1.00 SM» band: the registration's area (#196, MNE-001-578).
     const minimumWageArea = await readOldAgeMinimumWageArea({ tenantId: input.tenant_id, entityId: period.entity_id });
+    // And the work-risk premium of the registration, for each day of the period
+    // (MNE-001-927): refused by key when a day has none.
+    run.riskPremiums ??= await readEmployerRiskPremiums({
+      tenantId: input.tenant_id,
+      entityId: period.entity_id,
+      payRunId: input.pay_run_id,
+      from: toCalendarDate(period.period_start),
+      to: toCalendarDate(period.period_end),
+    });
     const imssErOfPeriod = await imssErCalc.calculate({
       ...baseTaxInput,
       taxable_wages: 0,
       imss_old_age_band_edge: oldAgeBandEdge,
       imss_minimum_wage_area: minimumWageArea,
+      imss_risk_premiums: run.riskPremiums,
     });
     // The base the engines are handed is the period's; the one this paycheck
     // stores is the part of it no other paycheck of the period contributed on.
@@ -831,6 +1070,10 @@ export async function calculatePaycheck(input: PaycheckInput, tx?: PoolClient): 
     // INFONAVIT credit discount (only if employee has active credit)
     if (emp.infonavit_credit_type && emp.infonavit_credit_value) {
       const infCrCalc = taxRegistry.getRequired('MX', 'infonavit_credit');
+      // Who earns the minimum wage of their zone is discounted at most 20 % of it
+      // (RIPAED art. 47, MNE-001-925): the same test, and the same one read of
+      // the zone, as the ISR and IMSS rules above. Null for everyone else.
+      const minimumWageOfCredit = mx ? await minimumWageEarnedOn(mx) : null;
       const infCr = leftInPeriod(
         await infCrCalc.calculate({
           ...baseTaxInput,
@@ -839,6 +1082,7 @@ export async function calculatePaycheck(input: PaycheckInput, tx?: PoolClient): 
           credit_type: emp.infonavit_credit_type,
           credit_value: parseFloat(emp.infonavit_credit_value),
           employee_id: emp.id,
+          minimum_wage_daily: minimumWageOfCredit?.daily,
         }),
         otherRuns.infonavitCredit,
         otherRuns.contributionBase
@@ -877,20 +1121,30 @@ export async function calculatePaycheck(input: PaycheckInput, tx?: PoolClient): 
   // Disposable earnings = gross − mandatory (tax) withholdings
   let garnishmentTotal = 0;
   const garnishmentDeductions: DeductionLine[] = [];
+  let garnishmentOrders: GarnishmentResult['per_order'] | null = null;
   if (emp.country_code === 'US') {
     const disposable = new Decimal(grossEarnings).minus(employeeTaxes).toNumber();
     const freqMap: Record<PayFrequency, 'weekly' | 'biweekly' | 'semimonthly' | 'monthly'> = {
       weekly: 'weekly', biweekly: 'biweekly', semimonthly: 'semimonthly',
       monthly: 'monthly', quincenal: 'semimonthly', annual: 'monthly',
     };
+    const payDate = toCalendarDate(period.pay_date);
     const g = await calculateGarnishments({
       employee_id: input.employee_id,
       disposable_earnings: disposable,
       gross_wages: grossEarnings,
       pay_frequency: freqMap[period.frequency] || 'biweekly',
+      pay_date: payDate,
+      // Its own earlier lines are not payments toward an order's balance (MNE-001-984).
+      pay_run_id: input.pay_run_id,
+      // One read per run, and only for the first worker with a live order.
+      law: () => (run.garnishmentLaw ??= garnishmentLaw(payDate)),
     });
     garnishmentTotal = g.total_withheld;
     breakdown.garnishments = garnishmentTotal;
+    // Every order, zeros included: a creditor the ceiling left at 0.00 writes no
+    // deduction line, and the paycheck still names the cap (MNE-001-984).
+    if (g.per_order.length > 0) garnishmentOrders = g.per_order;
     for (const po of g.per_order) {
       if (po.amount > 0) {
         garnishmentDeductions.push({
@@ -945,6 +1199,8 @@ export async function calculatePaycheck(input: PaycheckInput, tx?: PoolClient): 
     ...(contributionsElsewhere ? { [CONTRIBUTIONS_ELSEWHERE_DETAIL]: contributionsElsewhere } : {}),
     ...(separatePaymentIsr ? { [SEPARATE_PAYMENT_ISR_DETAIL]: separatePaymentIsr } : {}),
     ...(minimumWageIsrRecord ? { [MINIMUM_WAGE_ISR_DETAIL]: minimumWageIsrRecord } : {}),
+    ...(supplementalWagesRecord ? { [US_SUPPLEMENTAL_WAGES_DETAIL]: supplementalWagesRecord } : {}),
+    ...(garnishmentOrders ? { garnishment_orders: garnishmentOrders } : {}),
   };
 
   // --- Persist ---
@@ -1004,7 +1260,7 @@ export async function calculatePaycheck(input: PaycheckInput, tx?: PoolClient): 
         [
           paycheckId, e.earning_type, e.hours || null, e.rate || null, e.amount,
           e.is_taxable_fit !== false, e.is_taxable_state !== false, e.is_taxable_fica !== false, e.is_taxable_futa !== false,
-          e.is_taxable_isr !== false, e.is_taxable_imss !== false, e.is_supplemental || false,
+          e.is_taxable_isr !== false, e.is_taxable_imss !== false, supplementalLines[i] || e.is_supplemental || false,
           e.cfdi_clave_sat || null, e.description || null,
           isrParts[i].exempt.toString(), isrParts[i].taxable.toString(),
         ]

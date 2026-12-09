@@ -45,6 +45,10 @@ function expectedOf(spec: PolicySpec): [string, string][] {
       const text = (override as Prose)[field];
       if (typeof text === 'string') out.push([policyTextKey(spec.textKey, segment, code as 'MX' | 'US'), text]);
     }
+    // MNE-001-325: and so do the options it offers instead of the universal ones.
+    for (const option of override.options ?? []) {
+      out.push([policyOptionKey(spec.textKey, option.value, code as 'MX' | 'US'), option.label]);
+    }
   }
   return out;
 }

@@ -197,6 +197,10 @@ const TOP_LEVEL: Record<string, string> = {
   annual: 'anual',
   // MNE-001-298: PTU is the abbreviation in both languages (registry R2), as isn.
   ptu: '',
+  // MNE-001-982: the W-2, the same abbreviation in both languages (registry R2).
+  w2: '',
+  // MNE-001-328: the figures of the law with their validity and source.
+  'legal-parameter': 'parametro-legal',
   // F08a: el ISN tampoco — es la sigla del impuesto, igual en los dos idiomas.
   isn: '',
   'tax-deposit': 'entero',
@@ -311,8 +315,12 @@ const SUBCOMMANDS: Record<string, Record<string, string>> = {
   'annual income-tax': { close: 'cerrar' },
   // MNE-001-298: `ptu close`, the PTU of the year proposed at close.
   ptu: { close: 'cerrar' },
+  // MNE-001-328: `legal-parameter list|import`.
+  'legal-parameter': { list: 'listar', import: 'importar' },
   // MNE-001-577: `filing record`, beside the workpaper group of MNE-001-060; MNE-001-629: `filing correct`.
   filing: { workpaper: 'papel-trabajo', record: 'registrar', correct: 'corregir' },
+  // MNE-001-982: one worker's W-2, box by box; part 2, the W-3 against the four 941s.
+  w2: { prepare: 'preparar', reconcile: 'conciliar' },
   // G1b: las dos hojas de fase 1 del catálogo.
   cashflow: { generate: 'generar', reconcile: 'conciliar' },
   subscription: { delivery: 'entrega' },
@@ -421,7 +429,7 @@ describe('Spanish surface is complete', () => {
 
   // Every accounting family added on the kernel: one assertion, so a new family
   // only has to appear in SUBCOMMANDS to be held to the bilingual policy.
-  it.each(['entry', 'period', 'year', 'vendor', 'bill', 'customer', 'invoice', 'report', 'outbox', 'question', 'receipt', 'receipt cause', 'credit-note', 'ar', 'backup', 'bank', 'prepaid', 'deferred-revenue', 'payroll', 'pay-run', 'pay-schedule', 'pay-period', 'garnishment', 'employee', 'payslip', 'imss sua', 'annual', 'annual figure', 'annual income-tax', 'ptu', 'filing', 'web', 'tenant', 'user'])(
+  it.each(['entry', 'period', 'year', 'vendor', 'bill', 'customer', 'invoice', 'report', 'outbox', 'question', 'receipt', 'receipt cause', 'credit-note', 'ar', 'backup', 'bank', 'prepaid', 'deferred-revenue', 'payroll', 'pay-run', 'pay-schedule', 'pay-period', 'garnishment', 'employee', 'payslip', 'imss sua', 'annual', 'annual figure', 'annual income-tax', 'ptu', 'filing', 'w2', 'web', 'tenant', 'user'])(
     '%s subcommands are bilingual',
     (family) => {
       const text = help(...family.split(' '));

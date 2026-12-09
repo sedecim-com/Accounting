@@ -6,6 +6,7 @@ import { bootstrapTenant } from '../ai/context.js';
 import { resolveReviewer } from '../ai/draft-service.js';
 import { withTransaction } from '../database/connection.js';
 import { DepreciationMethod } from '../types/index.js';
+import { MACRS_CLASSES } from '../services/assets/depreciation-math.js';
 import {
   crearActivo,
   sembrarCategoriasDeActivo,
@@ -127,6 +128,7 @@ interface CreateOpts extends CommonOpts {
   lifeMonths?: number;
   method?: string;
   taxMethod?: string;
+  macrsClass?: string;
   assetAccount?: string;
   accumAccount?: string;
   expenseAccount?: string;
@@ -146,6 +148,7 @@ interface EditOpts extends CommonOpts {
   lifeMonths?: number;
   method?: string;
   taxMethod?: string;
+  macrsClass?: string;
   acquired?: string;
   inService?: string;
   assetAccount?: string;
@@ -158,6 +161,9 @@ interface EditOpts extends CommonOpts {
 interface DisposeOpts extends CommonOpts {
   date: string;
   reason: string;
+  proceeds?: string;
+  proceedsAccount?: string;
+  cfdiUuid?: string;
   dryRun?: boolean;
 }
 
@@ -205,8 +211,10 @@ export function exigirImporte(flag: string, valor: string): string {
   }
   // Con Decimal y no con Number: un importe de nueve cifras con cuatro
   // decimales pierde precisión al pasar por un flotante, y lo que se pierde es
-  // justo lo que la columna guarda.
-  return new Decimal(limpio).toFixed(4);
+  // justo lo que la columna guarda. MNE-001-1043: never fewer decimals than
+  // typed, so the service refuses a fraction instead of this door cutting it.
+  const amount = new Decimal(limpio);
+  return amount.toFixed(Math.max(4, amount.decimalPlaces()));
 }
 
 function enteroPositivo(nombre: string) {
@@ -361,6 +369,8 @@ export function registerAssetCommand(program: Command, deps: AssetCommandDeps): 
   const methods = {
     methods: METODOS.filter((m) => m !== DepreciationMethod.UNITS_OF_PRODUCTION).join(', '),
   };
+  // MNE-001-989: the classes of IRS Pub. 946 Table A-1; the service refuses the rest by key.
+  const macrsClasses = { classes: MACRS_CLASSES.join(', ') };
   optionByKey(create, '--category <idOrName>', 'help.asset.create.option.category');
   optionByKey(create, '--cost <amount>', 'help.asset.create.option.cost');
   optionByKey(create, '--acquired <date>', 'help.asset.create.option.acquired');
@@ -373,6 +383,7 @@ export function registerAssetCommand(program: Command, deps: AssetCommandDeps): 
   optionByKey(create, '--life-months <n>', 'help.asset.create.option.life_months', { parser: enteroPositivo('--life-months') });
   optionByKey(create, '--method <method>', 'help.asset.create.option.method', { params: methods });
   optionByKey(create, '--tax-method <method>', 'help.asset.create.option.tax_method', { params: methods });
+  optionByKey(create, '--macrs-class <class>', 'help.asset.create.option.macrs_class', { params: macrsClasses });
   optionByKey(create, '--asset-account <id>', 'help.asset.create.option.asset_account');
   optionByKey(create, '--accum-account <id>', 'help.asset.create.option.accum_account');
   optionByKey(create, '--expense-account <id>', 'help.asset.create.option.expense_account');
@@ -445,6 +456,7 @@ export function registerAssetCommand(program: Command, deps: AssetCommandDeps): 
         depreciation_start_date: enServicio,
         book_depreciation_method: metodoContable,
         tax_depreciation_method: metodoFiscal,
+        macrs_class: opts.macrsClass,
         asset_account_id: opts.assetAccount,
         accumulated_depreciation_account_id: opts.accumAccount,
         depreciation_expense_account_id: opts.expenseAccount,
@@ -468,6 +480,7 @@ export function registerAssetCommand(program: Command, deps: AssetCommandDeps): 
         current_book_value: alta.current_book_value,
         useful_life_months: alta.useful_life_months,
         metodo: alta.depreciation_method,
+        ...(alta.macrs_class === null ? {} : { macrs_class: alta.macrs_class }),
         libro,
         depreciation_start_date: alta.depreciation_start_date,
         base_depreciacion: alta.politicas.base_depreciacion,
@@ -505,6 +518,7 @@ export function registerAssetCommand(program: Command, deps: AssetCommandDeps): 
   optionByKey(edit, '--life-months <n>', 'help.asset.create.option.life_months', { parser: enteroPositivo('--life-months') });
   optionByKey(edit, '--method <method>', 'help.asset.create.option.method', { params: methods });
   optionByKey(edit, '--tax-method <method>', 'help.asset.create.option.tax_method', { params: methods });
+  optionByKey(edit, '--macrs-class <class>', 'help.asset.create.option.macrs_class', { params: macrsClasses });
   optionByKey(edit, '--acquired <date>', 'help.asset.edit.option.acquired');
   optionByKey(edit, '--in-service <date>', 'help.asset.edit.option.in_service');
   optionByKey(edit, '--asset-account <id>', 'help.asset.edit.option.asset_account');
@@ -534,6 +548,7 @@ export function registerAssetCommand(program: Command, deps: AssetCommandDeps): 
         useful_life_months: opts.lifeMonths,
         book_depreciation_method: given(opts.method, (v) => exigirMetodo('--method', v)),
         tax_depreciation_method: given(opts.taxMethod, (v) => exigirMetodo('--tax-method', v)),
+        macrs_class: opts.macrsClass,
         acquisition_date: given(opts.acquired, (v) => exigirFecha('--acquired', v)),
         depreciation_start_date: given(opts.inService, (v) => exigirFecha('--in-service', v)),
         asset_account_id: opts.assetAccount,
@@ -613,9 +628,10 @@ export function registerAssetCommand(program: Command, deps: AssetCommandDeps): 
     })
   );
 
-  // ---- asset dispose (MNE-001-879, part 1) -------------------------------
-  // Leaves a draft in `mnemosine review` that takes the asset off the books
-  // with no proceeds; the approval leaves it `disposed`. Posts nothing.
+  // ---- asset dispose (MNE-001-879, parts 1 and 3; MNE-001-1028) ---------
+  // Leaves a draft in `mnemosine review` that takes the asset off the books,
+  // with no proceeds or sold (`--proceeds`, or `--cfdi-uuid` with its VAT, with
+  // `--proceeds-account`); the approval leaves it `disposed`. Posts nothing.
   // Human-only, as the rest of the register.
   const dispose = describeCommand(asset.command('dispose').alias('dar-de-baja'), 'help.asset.dispose.description');
   argumentByKey(dispose, '<asset>', 'help.asset.edit.argument.asset');
@@ -623,6 +639,9 @@ export function registerAssetCommand(program: Command, deps: AssetCommandDeps): 
   withOutput(dispose);
   optionByKey(dispose, '--date <date>', 'help.asset.dispose.option.date', { mandatory: true });
   optionByKey(dispose, '--reason <text>', 'cli.flag.reason', { mandatory: true });
+  optionByKey(dispose, '--proceeds <amount>', 'help.asset.dispose.option.proceeds');
+  optionByKey(dispose, '--proceeds-account <code>', 'help.asset.dispose.option.proceeds_account');
+  optionByKey(dispose, '--cfdi-uuid <uuid>', 'help.asset.dispose.option.cfdi_uuid');
   optionByKey(dispose, '--dry-run', 'cli.flag.dry_run');
   declareRisk(dispose, {
     risk: 'escritura',
@@ -637,15 +656,38 @@ export function registerAssetCommand(program: Command, deps: AssetCommandDeps): 
         throw usageError({ key: 'cli.error.missing_mandatory_option', params: { flags: '--reason <text>' } });
       }
       const date = exigirFecha('--date', opts.date);
+      // The account goes with a price: --proceeds, or the CFDI's (MNE-001-1028). Both at once is the service's refusal.
+      const priced = opts.proceeds !== undefined || opts.cfdiUuid !== undefined;
+      if (priced !== (opts.proceedsAccount !== undefined)) {
+        const flags = priced ? '--proceeds-account <code>' : '--proceeds <amount>';
+        throw usageError({ key: 'cli.error.missing_mandatory_option', params: { flags } });
+      }
+      const sale = {
+        ...(opts.proceeds === undefined ? {} : { proceeds: exigirImporte('--proceeds', opts.proceeds) }),
+        ...(opts.cfdiUuid === undefined ? {} : { cfdi: opts.cfdiUuid }),
+        ...(opts.proceedsAccount === undefined ? {} : { proceedsAccount: opts.proceedsAccount }),
+      };
       const ctx = await entityForWrite(opts);
       const reviewer = await resolveReviewer(ctx.tenantId, opts.user);
-      const act = (client?: PoolClient) => disposeAsset(ctx.entityId, reference, date, opts.reason, reviewer.userId, { client });
+      const act = (client?: PoolClient) => disposeAsset(ctx.entityId, reference, date, opts.reason, reviewer.userId, { client, ...sale });
       const r = dryRun ? await rehearse(act) : await act();
 
-      const { unposted, ...shown } = r;
-      render([{ ...shown, unposted: unposted.join(', ') }], { ...opts });
+      const { unposted, proceeds_account: account, vat_account: vatAccount, cfdi, ...shown } = r;
+      render([{ ...shown, proceeds_account: account ?? '', vat_account: vatAccount ?? '', cfdi: cfdi ?? '', unposted: unposted.join(', ') }], { ...opts });
       const err = process.stderr;
-      err.write(`${t('assets.asset.dispose.done', { ...shown, asset: r.asset_number, draft: r.draft_id })}\n`);
+      const said = { ...shown, asset: r.asset_number, draft: r.draft_id };
+      const result = new Decimal(r.gain_loss);
+      const sold = {
+        ...said, account: account ?? '', result: result.abs().toFixed(2),
+        kind: result.greaterThan(0) ? 'gain' : result.lessThan(0) ? 'loss' : 'even',
+      };
+      err.write(`${account === null
+        ? t('assets.asset.dispose.done', said)
+        : cfdi === null
+          ? t('assets.asset.dispose.sold', sold)
+          : t('assets.asset.dispose.sold_cfdi', {
+            ...sold, cfdi, vat_account: vatAccount ?? '', total: new Decimal(r.proceeds).plus(r.vat).toFixed(2),
+          })}\n`);
       if (unposted.length > 0) {
         err.write(deps.palette.yellow(`  ⚠ ${t('assets.asset.dispose.unposted', { count: unposted.length, months: unposted.join(', ') })}\n`));
       }
@@ -702,6 +744,8 @@ export function registerAssetCommand(program: Command, deps: AssetCommandDeps): 
       if (r.owed.length > 0) {
         err.write(deps.palette.yellow(`  ⚠ ${t('assets.asset.restore.owed', { count: r.owed.length, months: r.owed.join(', ') })}\n`));
       }
+      if (new Decimal(r.proceeds).greaterThan(0)) err.write(`  ${t('assets.asset.restore.sale', { proceeds: r.proceeds })}\n`);
+      if (r.cfdi) err.write(`  ${t('assets.asset.restore.cfdi', { cfdi: r.cfdi })}\n`);
       if (dryRun) err.write(deps.palette.dim(`${t('dry_run_rolled_back')}\n`));
       if (opts.idempotencyKey) err.write(deps.palette.dim(`  ${t('assets.asset.restore.key_unneeded')}\n`));
       return ExitCode.OK;

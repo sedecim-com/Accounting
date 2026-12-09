@@ -856,6 +856,9 @@ function partidaConciliatoriaComoFila(p: PartidaConciliatoria): Row {
     // suma es el defecto que F05a cazó tres veces.
     amount: p.importe,
     age_days: p.antiguedadDias,
+    // MNE-001-672: the age at the session's end date, the end of its statement.
+    // `age_days` stays the live one, which is what the escalation chases.
+    age_days_at_statement_end: p.ageAtStatementEndDays,
     owner: p.responsable ?? '',
     expected: p.fechaEsperada ?? '',
     // El VIVO —derivado de la fecha esperada contra hoy— y el GUARDADO, uno al
@@ -1615,7 +1618,7 @@ function leerEntradaEstandar(): Promise<string> {
 // no aplica un cotejo por alto que puntúe.
 //
 // LA TERCERA · NINGÚN EJEMPLO ENSEÑA ALGO QUE NO EXISTE. Los formatos de
-// archivo con parser son csv, camt053 y mt940 —los otros seis nombres que
+// archivo con parser son csv, camt053, mt940, ofx y qfx —los otros cuatro que
 // `--format` acepta no tienen lector todavía—, `generate` no hace pdf ni xlsx
 // y lo dice en su bloque, y la ruta REST que «completaba» una conciliación
 // responde 501 desde F05c: aquí el equivalente honesto son close → approve →
@@ -1919,7 +1922,8 @@ Examples:
   reconPost: `
 Examples:
   # Post the adjustment entries the signature froze and seal the book lines
-  # they produced. This is the only leaf of the family that moves the ledger.
+  # they produced. \`bank reconciliation reopen\` reverses what this posts;
+  # \`bank fee post\` and \`bank interest post\` book entries of their own.
   mnemosine bank reconciliation post 6b2a5f80-3c14-4d92-a7e6-5081bc93f2d7
   # Rehearsed: the real act runs and is rolled back, so what it prints is the
   # entry that would exist and not a description of it.
@@ -3963,6 +3967,37 @@ export function registerBankCommand(program: Command, deps: BankCommandDeps): vo
   };
 
   /**
+   * The items of a session in the hand-written sheet, and from which date their
+   * age is measured (MNE-001-672).
+   *
+   * A session that ended before today shows each item's age at its end date:
+   * the reconciliation of December 2025 read a year later says how old the
+   * item was on 31 December, not 341 days. A session still running shows the
+   * live age. Which of the two is read from the item itself — the live age
+   * minus the age at the end date is today minus the end date, both from the
+   * same query — so no second clock enters. The live age stays in --json.
+   */
+  const printItems = (e: EstadoDeSesion, title: string): void => {
+    if (!e.partidas.length) return;
+    const p = deps.palette;
+    const pastSession = e.partidas[0].antiguedadDias > e.partidas[0].ageAtStatementEndDays;
+    const ageField = pastSession ? 'age_days_at_statement_end' : 'age_days';
+    process.stdout.write(
+      `\n  ${p.bold(title)} ${p.dim(
+        pastSession
+          ? t('bank.reconciliation.items.age_at_statement_end', { date: e.sesion.hasta })
+          : t('bank.reconciliation.items.age_today')
+      )}\n`
+    );
+    render(e.partidas.map(partidaConciliatoriaComoFila), {
+      format: 'table',
+      idField: 'id',
+      numeric: ['amount', ageField],
+      fields: COLUMNAS_PARTIDA_CONCILIATORIA.map((c) => (c === 'age_days' ? ageField : c)).join(','),
+    });
+  };
+
+  /**
    * El resumen congelado, CONTRASTADO con la aritmética viva.
    *
    * Es la única superficie donde `reconciliation_sessions.variance` aparece, y
@@ -4417,15 +4452,7 @@ export function registerBankCommand(program: Command, deps: BankCommandDeps): vo
         imprimirAritmetica(e);
         imprimirContadores(e);
 
-        if (e.partidas.length) {
-          out.write(`\n  ${p.bold(t('bank.reconciliation.status.items_title'))}\n`);
-          render(e.partidas.map(partidaConciliatoriaComoFila), {
-            format: 'table',
-            idField: 'id',
-            numeric: ['amount', 'age_days'],
-            fields: COLUMNAS_PARTIDA_CONCILIATORIA.join(','),
-          });
-        }
+        printItems(e, t('bank.reconciliation.status.items_title'));
         if (e.ajustes.length) {
           out.write(
             `\n  ${p.bold(t('bank.reconciliation.status.adjustments_title'))} ` +
@@ -5528,15 +5555,7 @@ export function registerBankCommand(program: Command, deps: BankCommandDeps): vo
       imprimirAritmetica(e);
       imprimirContadores(e);
 
-      if (e.partidas.length) {
-        out.write(`\n  ${p.bold(t('bank.reconciliation.generate.items_title'))}\n`);
-        render(e.partidas.map(partidaConciliatoriaComoFila), {
-          format: 'table',
-          idField: 'id',
-          numeric: ['amount', 'age_days'],
-          fields: COLUMNAS_PARTIDA_CONCILIATORIA.join(','),
-        });
-      }
+      printItems(e, t('bank.reconciliation.generate.items_title'));
       if (e.ajustes.length) {
         out.write(
           `\n  ${p.bold(t('bank.reconciliation.status.adjustments_title'))} ` +

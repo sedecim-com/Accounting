@@ -23,6 +23,7 @@ export const DOC_TOPICS = {
   payroll: 'Mexico payroll (ISR/IMSS/payroll CFDI/SUA) and USA (FICA/SUTA/W-2/941/NACHA)',
   reports: 'the 7 reports: which to use and how to interpret signs',
   mnemosine: 'your own flow: drafts/review, questions/precedents, ingestion, limits',
+  'us-tax': 'United States federal tax law applied to a US entity, quoted from the IRS: de minimis safe harbor (capitalization line), MACRS depreciation and asset classes (Pub. 946), exchange rates; and the CCPA wage garnishment limits, quoted from the DOL',
   playbooks: 'how to GUIDE each process: new company, migration, daily flow, month end — diagnose-first protocol',
   system: 'overview: multi-tenant, webhooks, integrations, blockchain, audit',
   'external-integrations': 'other accounting systems (Contalink): pull, trial balance diff, write outbox',

@@ -12,6 +12,7 @@ import { calculatePayRun, createPayRun, type PayRunInput } from '../../src/servi
 import { registerPayRunCommand } from '../../src/cli/pay-run-command.js';
 import { apartarCatalogos } from './helpers/catalogos-globales.js';
 import { crearInquilino, type Fixture } from './helpers/tenant-fixture.js';
+import { loadClassOneRiskPremium } from './helpers/risk-premium.js';
 
 // ============================================================
 // MNE-001-636 (#953) · A RUN PAID AFTER THE DUE DATE OF AN UNLOADED
@@ -135,6 +136,7 @@ async function cli(argv: string[]): Promise<CliResult> {
 
 beforeAll(async () => {
   f = await crearInquilino('MNE-001-636 · stale dated parameter');
+  await loadClassOneRiskPremium(f.tenantId, f.entityId); // MNE-001-927
   await seedPolicies({ tenantId: f.tenantId, entityId: f.entityId });
   email = (await query<{ email: string }>('SELECT email FROM users WHERE id = $1', [f.userId])).rows[0].email;
   scheduleId = uuidv4();

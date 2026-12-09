@@ -9,7 +9,9 @@ import {
   planearAsiento, planContabilizable, singleExpenseRole, type OpcionesPlan, type PlanDeAsiento,
 } from './cfdi-posting-plan.js';
 import { answerablePending, answerWithoutEntry, documentAnswers, optionsText } from './decision-answers.js';
-import { getPolicy, getPolicyNumber } from '../policy/policy-service.js';
+import { getPolicy, getPolicyAmount } from '../policy/policy-service.js';
+import { thresholdsInDocumentCurrency, type DocumentThreshold } from './threshold-currency.js';
+import { toCalendarDate } from '../../utils/calendar-date.js';
 import { getPolicySpec } from '../policy/pending-catalog.js';
 import { keepsMexicanBooks } from '../jurisdiction/jurisdiction.js';
 import {
@@ -32,6 +34,8 @@ import { TIPO_RELACION, exchangeRateMissing, extractPagosCompletos, hasRelation,
 import type { ReceivedRelation } from './cfdi-classifier.js';
 import { ligarPagoREP, type ResultadoREP } from './rep-linkage.js';
 import { postReceivedCreditNote } from './received-credit-note-posting.js';
+import { postIssuedCreditNote } from './issued-credit-note.js';
+import { standingSubstitute, substitutedChain, substitutionLinks } from './substitution-chain.js';
 import { SATValidationService } from './sat-validation.js';
 import { noteBillCfdiAlreadyCancelled } from '../ap/bill-cfdi-cancellation.js';
 
@@ -53,6 +57,7 @@ function tipoDocumentoDe(tipo: string | undefined, direction: CfdiDirection): st
 import { RulesEngine, autoRuleRequiring, Rule, RuleActions, RuleEvaluationResult } from './rules-engine.js';
 import { AccountingError, AppError, NotFoundError, ValidationError, type ErrorMessageKey } from '../../utils/errors.js';
 import { nextEntityNumber, nextVendorNumber, type Queryable } from '../../utils/sequence.js';
+import { safeErrorLog } from '../../utils/safe-error-log.js';
 
 /**
  * Which side of the operation the entity is on (ING-3 · #320). The RFC of the
@@ -201,7 +206,10 @@ export interface IssuedCfdiPosting {
   dryRun: boolean;
   tenantId: string;
   preRegistrationId: string;
+  /** The customer invoice the CFDI became; for an issued credit note, the invoice it names. */
   invoice: { id: string; number: string; status: string; amountDue: string };
+  /** MNE-001-897: an issued type E becomes this customer credit note, issued and not applied. */
+  creditNote?: { id: string; number: string; status: string; total: string };
   entry: { id: string; number: string };
   /** The entry's lines, read back inside the transaction: under `dryRun`, the rows that were rolled back. */
   lines: Array<{ accountCode: string; accountName: string; debit: string | null; credit: string | null; description: string }>;
@@ -209,6 +217,20 @@ export interface IssuedCfdiPosting {
   references: Array<{ line: number; accountCode: string; accountName: string }>;
   /** The classifier's warnings: this door stores none, so the caller prints them. */
   warnings: string[];
+}
+
+/** The entry's lines as the hand door returns them, read back inside its transaction. */
+async function entryLinesOf(client: pg.PoolClient, entryId: string, entityId: string): Promise<IssuedCfdiPosting['lines']> {
+  const { rows } = await client.query<IssuedCfdiPosting['lines'][number]>(
+    `SELECT a.code AS "accountCode", a.name AS "accountName", l.debit_amount::text AS debit,
+            l.credit_amount::text AS credit, l.description
+       FROM journal_entry_lines l
+       JOIN journal_entries je ON je.id = l.journal_entry_id AND je.entity_id = $2
+       JOIN accounts a ON a.id = l.account_id
+      WHERE l.journal_entry_id = $1 ORDER BY l.line_number`,
+    [entryId, entityId]
+  );
+  return rows;
 }
 
 /** Internal sentinel: unwinds the transaction after computing a dry run. */
@@ -333,7 +355,7 @@ export class PreRegistrationService {
 
     // Async SAT validation (non-blocking)
     this.satValidator.validateAndUpdate(xmlDocId).catch((err) =>
-      console.error('SAT validation error:', err)
+      console.error('SAT validation error:', safeErrorLog(err))
     );
 
     // Create pre-registration
@@ -452,7 +474,7 @@ export class PreRegistrationService {
         bill = result.bill;
         journalEntry = result.journalEntry ?? undefined;
       } catch (err) {
-        console.error('Auto-processing failed:', err);
+        console.error('Auto-processing failed:', safeErrorLog(err));
       }
     }
 
@@ -1020,8 +1042,8 @@ export class PreRegistrationService {
     if (!preReg.xml_document_id) return null;
 
     // MNE-001-906: the answers a person gave for this CFDI ride on the read of its XML, from its trail.
-    const doc = await query<{ xml_content: string; sat_validation_status: string | null; decisions: unknown }>(
-      `SELECT x.xml_content, x.sat_validation_status, cc.decisions
+    const doc = await query<{ xml_content: string; sat_validation_status: string | null; decisions: unknown; moneda: string }>(
+      `SELECT x.xml_content, x.sat_validation_status, cc.decisions, x.moneda
          FROM xml_documents x
          LEFT JOIN cfdi_classifications cc ON cc.entity_id = x.entity_id AND cc.cfdi_uuid = x.cfdi_uuid
         WHERE x.id = $1`,
@@ -1063,18 +1085,33 @@ export class PreRegistrationService {
     // service reads the same policy when a schedule is created
     // (prepaid-service.ts), so the question and its answer now agree.
     const [
-      umbralCap, polRestaurantes, polIeps, polInventarios, prepaidThreshold, unwithheldFees, withholdingMismatch,
+      capitalizationLine, polRestaurantes, polIeps, polInventarios, prepaidLine, unwithheldFees, withholdingMismatch,
     ] = await Promise.all([
-      getPolicyNumber(ctx, 'umbral_capitalizacion_mxn'),
+      getPolicyAmount(ctx, 'umbral_capitalizacion_mxn'),
       getPolicy(ctx, 'politica_restaurantes'),
       getPolicy(ctx, 'tratamiento_ieps'),
       getPolicy(ctx, 'lleva_inventarios'),
-      getPolicyNumber(ctx, 'umbral_anticipado_mxn'),
+      getPolicyAmount(ctx, 'umbral_anticipado_mxn'),
       // MNE-001-148: professional fees that declare no ISR withheld.
       getPolicy(ctx, 'fees_without_withholding'),
       // MNE-001-057: any other declared withholding that differs from the law's.
       getPolicy(ctx, 'withholding_mismatch'),
     ]);
+    // MNE-001-325: the thresholds are in the entity's legal currency; a USD
+    // line meets an MXN CFDI at the rate of its day, read once for both, or
+    // asks without one. MNE-001-1058: they meet the CFDI in the currency it is
+    // measured in: the books' when this door converts it (the classifier
+    // measures its subtotal at `fx.rate`, no read here), its own otherwise. One
+    // the classifier holds on its currency is not measured at all.
+    const cfdiCurrency = doc.rows[0].moneda;
+    const measuredIn = fx ? fx.functional : cfdiCurrency;
+    const heldOnCurrency = !fx && cfdiCurrency !== 'XXX' && cfdiCurrency !== entidad.rows[0].functional_currency;
+    const [capitalization, prepaid]: DocumentThreshold[] = heldOnCurrency
+      ? [{ amount: capitalizationLine.amount, rate: null }, { amount: prepaidLine.amount, rate: null }]
+      : await thresholdsInDocumentCurrency(ctx, [capitalizationLine, prepaidLine], {
+          currency: measuredIn,
+          date: toCalendarDate(preReg.document_date as Date | string),
+        });
     const answeredHere = documentAnswers(doc.rows[0].decisions);
     const answers: Record<string, string> = { ...answeredHere };
     if (polRestaurantes.defined) answers.consumo_restaurante = polRestaurantes.value;
@@ -1118,15 +1155,31 @@ export class PreRegistrationService {
       ...(fx ? { foreignRate: { rate: fx.rate, basis: fx.basis } } : {}),
       ...related,
       thresholds: {
-        capitalizationThreshold: umbralCap,
+        capitalizationThreshold: capitalization.amount,
         restaurantPolicy: polRestaurantes.value,
         iepsTreatment: polIeps.value,
         inventoryPolicy: polInventarios.value,
-        prepaidThreshold,
+        prepaidThreshold: prepaid.amount,
         unwithheldFees: unwithheldFees.value,
       },
     });
     plan.documentAnswers = answeredHere;
+    const unconverted = [
+      ['umbral_capitalizacion_mxn', capitalizationLine, capitalization, 'gasto_vs_activo'],
+      ['umbral_anticipado_mxn', prepaidLine, prepaid, 'gasto_vs_anticipado'],
+    ] as const;
+    for (const [key, line, threshold, decision] of unconverted) {
+      if (!threshold.missingRate) continue;
+      // Said where the person reads the question: the refusal carries the reason.
+      const why =
+        `${key} is ${line.amount} ${line.currency} and the entity's exchange-rate source ` +
+        `has no ${line.currency}/${measuredIn} rate for this CFDI's date, so I ask instead of comparing: ` +
+        'load it with `mnemosine fx rate set`.';
+      plan.avisos.push(why);
+      if (plan.clasificacion.decisions.some((d) => d.id === decision)) {
+        plan.clasificacion.reason = `${plan.clasificacion.reason} (${why})`;
+      }
+    }
     if (fechaContableHoy) {
       plan.fechaContableHoy = true;
       plan.avisos.push(
@@ -1302,18 +1355,21 @@ export class PreRegistrationService {
       );
     }
 
-    // Saved before the review throw below: a node posted past an annulled
-    // invoice answers `ya_ligado` on the next run and never warns again, and
-    // the catch of processToAccounting leaves the warnings as they are.
-    // NOTE: only this warning is saved; #698 widens it to every warning of a posted node.
-    const annulledWarnings = resultados
-      .filter((r) => r.accion !== 'revision' && r.annulledWarning)
-      .map((r) => r.annulledWarning as string);
-    if (annulledWarnings.length > 0) {
-      await appendRepWarnings(preReg.entity_id as string, preReg.id as string, annulledWarnings);
+    // MNE-001-503 (#698): the warnings of every posted node, saved before the
+    // review throw below: a posted node answers `ya_ligado` on the next run and
+    // never warns again, and the catch of processToAccounting leaves them as
+    // they are. A held node's warnings describe a payment not made; it gives
+    // them again on the run that links it.
+    const warnings = resultados.flatMap((r, node) =>
+      r.accion === 'revision' ? [] : r.avisos.map((w) => `Nodo ${node}: ${w}`)
+    );
+    const paraRevision = resultados.filter((r) => r.accion === 'revision');
+    // With no node held the call runs even with nothing new, so a reconciled
+    // REP whose earlier run saved warnings says so in its status.
+    if (warnings.length > 0 || paraRevision.length === 0) {
+      await appendRepWarnings(preReg.entity_id as string, preReg.id as string, warnings);
     }
 
-    const paraRevision = resultados.filter((r) => r.accion === 'revision');
     if (paraRevision.length > 0) {
       // Los nodos anteriores pueden haber creado o casado pagos YA: cada
       // ligadura es su propia transacción y no se puede des-postear un pago
@@ -1570,6 +1626,10 @@ export class PreRegistrationService {
    * It is not a case of processToAccounting on purpose: that would open the
    * REST routes, the scheduled batch and `bill inbox run` to issued rows.
    *
+   * An issued type E (a `credit_note` pre-registration) is registered as the
+   * customer credit note of the one invoice it names (issued-credit-note.ts,
+   * MNE-001-897), in the same transaction and with the same dry run.
+   *
    * NOTE: it writes nothing on the pool: no classifier trail and no stored
    * warning. A refusal leaves only its message; warnings go to the caller.
    *
@@ -1624,8 +1684,20 @@ export class PreRegistrationService {
     if (cfdiDirection(String(preReg.entity_rfc), String(preReg.x_emisor_rfc), String(preReg.x_receptor_rfc)) !== 'issued') {
       throw unsupported('received', preRegistrationId);
     }
-    if (preReg.document_type !== 'invoice') throw unsupported('document_type', String(preReg.document_type));
+    // MNE-001-897: an issued type E is born a credit_note pre-registration; this door registers it as one.
+    const creditNote = preReg.document_type === 'credit_note';
+    if (preReg.document_type !== 'invoice' && !creditNote) throw unsupported('document_type', String(preReg.document_type));
     if (preReg.result_id || !['ready', 'draft', 'error'].includes(String(preReg.status))) {
+      if (preReg.result_type === 'credit_note') {
+        const note = await client.query<{ credit_note_number: string; status: string }>(
+          `SELECT credit_note_number, status FROM credit_notes WHERE id = $1 AND entity_id = $2`,
+          [preReg.result_id, entityId]
+        );
+        throw new AccountingError('ISSUED_CFDI_NOT_OPEN', {
+          key: 'error.ISSUED_CFDI_NOT_OPEN.credit_note',
+          params: { uuid, note: note.rows[0]?.credit_note_number ?? String(preReg.result_id), status: note.rows[0]?.status ?? 'none' },
+        });
+      }
       const invoice = await client.query<{ invoice_number: string }>(
         `SELECT invoice_number FROM invoices WHERE id = $1 AND entity_id = $2`,
         [preReg.result_type === 'invoice' ? preReg.result_id : null, entityId]
@@ -1644,6 +1716,18 @@ export class PreRegistrationService {
     );
     if (draft.rows.length > 0) {
       throw new AccountingError('ISSUED_CFDI_DRAFT_IN_REVIEW', { key: 'error.ISSUED_CFDI_DRAFT_IN_REVIEW', params: { uuid } });
+    }
+    if (creditNote) {
+      const posted = await postIssuedCreditNote(client, {
+        id: preRegistrationId, entityId, xmlDocumentId: String(preReg.xml_document_id),
+        documentDate: preReg.document_date as Date, entityRfc: String(preReg.entity_rfc),
+        functionalCurrency: String(preReg.functional_currency),
+      }, userId);
+      return {
+        dryRun: opts.dryRun === true, tenantId: String(preReg.tenant_id), preRegistrationId,
+        invoice: posted.invoice, creditNote: posted.creditNote, entry: posted.entry,
+        lines: await entryLinesOf(client, posted.entry.id, entityId), references: [], warnings: [],
+      };
     }
     if (preReg.currency_code !== preReg.functional_currency) throw unsupported('currency', String(preReg.currency_code));
 
@@ -1735,15 +1819,6 @@ export class PreRegistrationService {
       `SELECT status, amount_due::text AS "amountDue" FROM invoices WHERE id = $1 AND entity_id = $2`,
       [invoice.invoiceId, entityId]
     );
-    const entryLines = await client.query<IssuedCfdiPosting['lines'][number]>(
-      `SELECT a.code AS "accountCode", a.name AS "accountName", l.debit_amount::text AS debit,
-              l.credit_amount::text AS credit, l.description
-         FROM journal_entry_lines l
-         JOIN journal_entries je ON je.id = l.journal_entry_id AND je.entity_id = $2
-         JOIN accounts a ON a.id = l.account_id
-        WHERE l.journal_entry_id = $1 ORDER BY l.line_number`,
-      [entry.id, entityId]
-    );
     const held = lines.filter((l) => l.previous_account_id);
     const previous = await client.query<{ id: string; code: string; name: string }>(
       `SELECT id::text, code, name FROM accounts WHERE id::text = ANY($1::text[]) AND entity_id = $2`,
@@ -1759,7 +1834,7 @@ export class PreRegistrationService {
       preRegistrationId,
       invoice: { id: invoice.invoiceId, number: invoice.invoiceNumber, ...born.rows[0] },
       entry: { id: entry.id, number: entry.entry_number },
-      lines: entryLines.rows,
+      lines: await entryLinesOf(client, entry.id, entityId),
       references,
       warnings: plan.avisos,
     };
@@ -1980,13 +2055,17 @@ async function receivedFxOf(client: pg.PoolClient, preReg: Record<string, unknow
  *     names this CFDI, and whose pre-registration nobody rejected: this one is
  *     cancelled at the SAT and its substitute is the purchase, posted or not.
  *     It names the substitute; a person rejects one of the two;
+ *   · MNE-001-1032: both reads follow the chain of the issuer's nodes 04. In
+ *     A ← B ← C, C is held on A's live bill through B, and A on C through a
+ *     rejected B: a rejected link does not release what the next one
+ *     substitutes (substitution-chain.ts);
  *   · TipoRelacion 07: the invoice applies an advance already paid, which has
  *     no door yet (MNE-001-898), so it waits.
  * Both callers hold a pre-registration of type `bill`, which only a received
  * type I becomes (`tipoDocumentoDe`), so the type is not asked again. The XML
- * is read only when it carries a CfdiRelacionados node, the bills only under a
- * node 04, by the index on (entity_id, lower(cfdi_uuid)), and the substitutes
- * among the issuer's own CFDIs of the entity whose relations name this UUID.
+ * is read only when it carries a CfdiRelacionados node; the issuer's CFDIs of
+ * the entity that carry a node 04 once, for both walks; the bills only when
+ * the chain names one, by the index on (entity_id, lower(cfdi_uuid)).
  */
 async function receivedRelationRefusal(
   db: Queryable,
@@ -2003,36 +2082,33 @@ async function receivedRelationRefusal(
   const refused = (relation: ReceivedRelation, key: ErrorMessageKey['key'], params: Record<string, string>) =>
     ({ relation, error: new AccountingError('CFDI_REQUIERE_DECISION', { key, params: { uuid, ...params } }) });
 
-  const named = relatedUuids(related, TIPO_RELACION.SUSTITUCION);
-  const live = named.length === 0 ? [] : (await db.query<{ bill_number: string; status: string; cfdi_uuid: string }>(
+  // MNE-001-1032: one read of the issuer's nodes 04 serves both walks, back to a live bill and forward to a substitute.
+  const links = await substitutionLinks(db, String(preReg.entity_id), issuer, String(preReg.xml_document_id));
+  const chain = substitutedChain(uuid, relatedUuids(related, TIPO_RELACION.SUSTITUCION), links);
+  const live = chain.length === 0 ? [] : (await db.query<{ bill_number: string; status: string; cfdi_uuid: string }>(
     `SELECT bill_number, status, cfdi_uuid FROM bills
       WHERE entity_id = $1 AND cfdi_uuid IS NOT NULL AND lower(cfdi_uuid) = ANY($2::text[])
         AND status NOT IN ('void', 'cancelled')
-      ORDER BY created_at, bill_number COLLATE "C" LIMIT 1`,
-    [preReg.entity_id, named.map((u) => u.toLowerCase())]
+      ORDER BY array_position($2::text[], lower(cfdi_uuid)), created_at, bill_number COLLATE "C" LIMIT 1`,
+    [preReg.entity_id, chain.map((hop) => hop.uuid)]
   )).rows;
   if (live.length > 0) {
-    const substitutedBill = { uuid: live[0].cfdi_uuid, billNumber: live[0].bill_number, status: live[0].status };
-    return refused({ substitutedBill }, 'error.CFDI_REQUIERE_DECISION.received_substitutes_live_bill',
-      { substituted: substitutedBill.uuid, bill: substitutedBill.billNumber });
+    const through = chain.find((hop) => hop.uuid === live[0].cfdi_uuid.toLowerCase())?.through ?? [];
+    const substitutedBill = { uuid: live[0].cfdi_uuid, billNumber: live[0].bill_number, status: live[0].status, through };
+    const params = { substituted: substitutedBill.uuid, bill: substitutedBill.billNumber };
+    return through.length === 0
+      ? refused({ substitutedBill }, 'error.CFDI_REQUIERE_DECISION.received_substitutes_live_bill', params)
+      : refused({ substitutedBill }, 'error.CFDI_REQUIERE_DECISION.received_substitutes_live_bill_through',
+        { ...params, through: through.join(', ') });
   }
 
-  // MNE-001-1027: the ILIKE only narrows the issuer's documents; the parsed node 04 decides.
-  const candidates = await db.query<{ cfdi_uuid: string; xml_content: string }>(
-    `SELECT x.cfdi_uuid, x.xml_content FROM xml_documents x
-      WHERE x.entity_id = $1 AND x.emisor_rfc = $2 AND x.id <> $3 AND x.document_type = 'cfdi_ingreso'
-        AND x.xml_content ILIKE '%CfdiRelacionados%' || $4 || '%'
-        AND NOT EXISTS (SELECT 1 FROM pre_registrations p
-                         WHERE p.xml_document_id = x.id AND p.entity_id = x.entity_id AND p.status = 'rejected')
-      ORDER BY x.imported_at, x.cfdi_uuid COLLATE "C"`,
-    [preReg.entity_id, issuer, preReg.xml_document_id, uuid]
-  );
-  const substitute = candidates.rows.find((c) =>
-    relatedUuids({ relations: new CFDIParser().parse(c.xml_content).cfdiRelacionados }, TIPO_RELACION.SUSTITUCION)
-      .some((u) => u.toLowerCase() === uuid.toLowerCase()));
+  const substitute = standingSubstitute(uuid, links);
   if (substitute) {
-    return refused({ substitutedBy: substitute.cfdi_uuid }, 'error.CFDI_REQUIERE_DECISION.received_substituted_by',
-      { substitute: substitute.cfdi_uuid, id: String(preReg.id) });
+    const params = { substitute: substitute.uuid, id: String(preReg.id) };
+    return substitute.through.length === 0
+      ? refused({ substitutedBy: substitute.uuid }, 'error.CFDI_REQUIERE_DECISION.received_substituted_by', params)
+      : refused({ substitutedBy: substitute.uuid }, 'error.CFDI_REQUIERE_DECISION.received_substituted_through',
+        { ...params, through: substitute.through.join(', ') });
   }
 
   if (hasRelation(related, TIPO_RELACION.APLICACION_ANTICIPO)) {
@@ -2712,8 +2788,10 @@ function linesPerConcept(
 }
 
 /**
- * Appends warnings to a REP's pre-registration, never replacing the ones it
- * already holds. A warning that is saved nowhere is not a warning.
+ * Appends warnings to a REP's pre-registration being processed, never
+ * replacing the ones it already holds. A warning that is saved nowhere is not
+ * a warning. The status becomes `warnings` whenever the row then holds any,
+ * also when this call adds none; a row with none keeps its status and NULL.
  */
 export async function appendRepWarnings(
   entityId: string,
@@ -2722,15 +2800,18 @@ export async function appendRepWarnings(
 ): Promise<void> {
   const saved = await query(
     `UPDATE pre_registrations
-        SET validation_status = 'warnings',
-            validation_warnings = COALESCE(validation_warnings, '[]'::jsonb) || $3::jsonb
-      WHERE id = $1 AND entity_id = $2 AND document_type = 'payment'`,
+        SET validation_warnings = CASE WHEN $3::jsonb = '[]'::jsonb THEN validation_warnings
+                                       ELSE COALESCE(validation_warnings, '[]'::jsonb) || $3::jsonb END,
+            validation_status = CASE WHEN $3::jsonb = '[]'::jsonb
+                                      AND COALESCE(validation_warnings, '[]'::jsonb) = '[]'::jsonb
+                                     THEN validation_status ELSE 'warnings' END
+      WHERE id = $1 AND entity_id = $2 AND document_type = 'payment' AND status = 'processing'`,
     [preRegistrationId, entityId, JSON.stringify(warnings)]
   );
   if (saved.rowCount !== 1) {
     throw new AccountingError(
       'REP_WARNING_NOT_SAVED',
-      `The warnings of payment receipt ${preRegistrationId} could not be saved: it is not a receipt of this entity.`
+      `The warnings of payment receipt ${preRegistrationId} could not be saved: it is not a receipt of this entity being processed.`
     );
   }
 }

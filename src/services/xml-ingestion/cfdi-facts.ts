@@ -124,6 +124,18 @@ export interface CfdiFacts {
    * checklist reads it from the stored facts.
    */
   withholdingMismatch?: 'record_as_issued';
+  /**
+   * MNE-001-1030: the total of a received cash CFDI in another currency, in MXN, at
+   * the rate its door converts it at, which the cash limit of LISR 27-III is measured
+   * against. Set by the classifier; absent, no rate to MXN is known.
+   */
+  totalInMxn?: { amount: string; rate: string; basis: string };
+  /**
+   * MNE-001-1058: the subtotal of a received CFDI in another currency, in the books'
+   * currency at the rate its door converts it at, which the panel's thresholds are
+   * measured against. Set by the classifier; absent, the subtotal is measured as stated.
+   */
+  subtotalInBooks?: { amount: string; currency: string; rate: string; basis: string };
 
   // Complements and relations
   complementos: string[];

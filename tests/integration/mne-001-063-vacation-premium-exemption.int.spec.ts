@@ -3,6 +3,7 @@ import { v4 as uuidv4 } from 'uuid';
 import { query } from '../../src/database/connection.js';
 import { entityScope } from '../../src/database/scope.js';
 import { crearInquilino, type Fixture } from './helpers/tenant-fixture.js';
+import { loadClassOneRiskPremium } from './helpers/risk-premium.js';
 import { declarePayrollCfdiParties } from './helpers/payroll-cfdi-parties.js';
 import { seedPolicies } from '../../src/services/policy/policy-service.js';
 import { calculatePaycheck } from '../../src/services/payroll/common/paycheck-service.js';
@@ -44,6 +45,7 @@ describe('the vacation premium is taxed only above 15 UMA a year, and the CFDI s
 
   beforeAll(async () => {
     f = await crearInquilino('MNE-001-063 · vacation premium exemption');
+    await loadClassOneRiskPremium(f.tenantId, f.entityId); // MNE-001-927
     await seedPolicies({ tenantId: f.tenantId, entityId: f.entityId });
     scheduleId = uuidv4();
     await query(

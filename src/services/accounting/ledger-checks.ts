@@ -1,3 +1,4 @@
+import type pg from 'pg';
 import { query } from '../../database/connection.js';
 import { ValidationError } from '../../utils/errors.js';
 import type { MessageParams, TranslationKey } from '../../i18n/index.js';
@@ -354,9 +355,49 @@ async function checkContinuity(entityId: string): Promise<LedgerFinding[]> {
  * same year still close, so the late entry can be fixed and the seal redone.
  */
 async function checkYearSweep(entityId: string, f: LedgerCheckFilters): Promise<LedgerFinding[]> {
-  const result = await query<{
-    entry_number: string; period_name: string; posted: string; sealed: string; sealed_at: string; accounts: string;
-  }>(
+  const rows = await findLatePostings(entityId, { closing: f.closing });
+  return rows.map((r) => ({
+    check: 'year-sweep',
+    severity: 'blocking' as const,
+    referencia: r.entry_number,
+    // The English of `ledger.check.year_sweep.found`, which the spec pins to en.ts.
+    detalle:
+      `posted to ${r.period_name} on ${r.posted}, after ${r.sealed} swept the fiscal year on ${r.sealed_at}: ` +
+      `${r.accounts} no longer agree with that sweep. Close ${r.sealed} again (period reopen, then close twice), ` +
+      'or reverse the entry',
+    detail_key: 'ledger.check.year_sweep.found' as const,
+    detail_params: {
+      period: r.period_name, posted: r.posted, sealed: r.sealed, sealed_at: r.sealed_at, accounts: r.accounts,
+    },
+  }));
+}
+
+/** One entry `year-sweep` names: posted to a sealed year after its sweep. */
+export interface LatePosting {
+  entry_number: string;
+  period_name: string;
+  /** YYYY-MM-DD */
+  posted: string;
+  /** The period whose hard close swept the year. */
+  sealed: string;
+  /** YYYY-MM-DD */
+  sealed_at: string;
+  /** The revenue and expense codes it moved, comma-separated. */
+  accounts: string;
+}
+
+/**
+ * The statement behind `year-sweep` (see checkYearSweep for the rule), so the
+ * check and `restorePeriodStatus` (MNE-001-781) share one definition of «posted
+ * after the sweep». `sealedBy` keeps only the year that period seals; `client` is
+ * the caller's transaction client, which sees what it already wrote.
+ */
+export async function findLatePostings(
+  entityId: string,
+  scope: { closing?: string; sealedBy?: string },
+  client?: pg.PoolClient
+): Promise<LatePosting[]> {
+  const sql =
     `WITH sealed AS (
        SELECT last.id, last.fiscal_year_id, last.period_name, last.hard_close_date
          FROM fiscal_periods last
@@ -365,6 +406,7 @@ async function checkYearSweep(entityId: string, f: LedgerCheckFilters): Promise<
           AND NOT EXISTS (SELECT 1 FROM fiscal_periods later
                            WHERE later.entity_id = last.entity_id AND later.fiscal_year_id = last.fiscal_year_id
                              AND later.period_number > last.period_number)
+          AND ($3::uuid IS NULL OR last.id = $3::uuid)
           AND ($2::uuid IS NULL OR EXISTS (
                 SELECT 1 FROM fiscal_periods c
                  WHERE c.id = $2::uuid AND c.entity_id = $1
@@ -397,23 +439,10 @@ async function checkYearSweep(entityId: string, f: LedgerCheckFilters): Promise<
        JOIN accounts a ON a.id = l.account_id
       GROUP BY l.sealed_id, l.sealed, l.hard_close_date, l.entry_id, l.entry_number, l.period_name, l.posted_date
       ORDER BY l.posted_date, l.entry_number COLLATE "C"
-      LIMIT 100`,
-    [entityId, f.closing ?? null]
-  );
-  return result.rows.map((r) => ({
-    check: 'year-sweep',
-    severity: 'blocking' as const,
-    referencia: r.entry_number,
-    // The English of `ledger.check.year_sweep.found`, which the spec pins to en.ts.
-    detalle:
-      `posted to ${r.period_name} on ${r.posted}, after ${r.sealed} swept the fiscal year on ${r.sealed_at}: ` +
-      `${r.accounts} no longer agree with that sweep. Close ${r.sealed} again (period reopen, then close twice), ` +
-      'or reverse the entry',
-    detail_key: 'ledger.check.year_sweep.found' as const,
-    detail_params: {
-      period: r.period_name, posted: r.posted, sealed: r.sealed, sealed_at: r.sealed_at, accounts: r.accounts,
-    },
-  }));
+      LIMIT 100`;
+  const params = [entityId, scope.closing ?? null, scope.sealedBy ?? null];
+  const result = client ? await client.query<LatePosting>(sql, params) : await query<LatePosting>(sql, params);
+  return result.rows;
 }
 
 const RUNNERS: Record<LedgerCheckName, (entityId: string, f: LedgerCheckFilters) => Promise<LedgerFinding[]>> = {

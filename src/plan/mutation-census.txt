@@ -66,6 +66,9 @@ mirror	memory	E0.0 cli-family-platform-speaks-by-key	src/cli/ai-command.ts	strin
 mirror	memory	E0.0 cli-family-platform-speaks-by-key	src/cli/jobs-command.ts	string-back-in-the-code: jobs list writes its empty line from the code again, and its key is left unread
 mirror	memory	E0.0 cli-family-platform-speaks-by-key	src/cli/jobs-command.ts	console-prose: jobs run-due prints through console.log again, which only check 4 sees
 mirror	memory	E0.0 cli-family-platform-speaks-by-key	docs/language-baseline.json	ground-given-back: the breakdown records English without a key in jobs again, which only check 4 sees
+mirror	memory	E0.0 cli-family-platform-speaks-by-key	src/cli/webhook-sweep-command.ts	console-prose: the sweep prints its --json through console.log again, which only check 4 sees
+mirror	memory	E0.0 cli-family-platform-speaks-by-key	docs/language-baseline.json	ground-given-back: the sweep owes one keyless string more than its innecesaria reason, which only check 4 sees
+mirror	memory	E0.0 cli-family-platform-speaks-by-key	src/cli/webhook-sweep-command.ts	excuse-without-reason: the sweep keeps its lane entry with no innecesaria reason to excuse it, which only check 4 sees
 mirror	memory	E0.0 cli-family-fiscal-mx-speaks-by-key	src/cli/e-accounting-command.ts	string-back-in-the-code: the generate leaves shout «no va sellado» in Spanish to every reader again
 mirror	memory	E0.0 cli-family-fiscal-mx-speaks-by-key	docs/language-baseline.json	ground-given-back: the breakdown records a Spanish string in e-accounting again
 mirror	memory	E0.0 cli-family-fiscal-mx-speaks-by-key	src/cli/e-accounting-command.ts	string-back-in-the-code: balance check counts its findings in Spanish with «(s)» again, which only check 2 sees
@@ -181,6 +184,12 @@ mirror	memory	E1.1 law-is-read-by-date-and-fails-closed	src/services/jurisdictio
 mirror	memory	E1.1 single-jurisdiction-switch	src/services/accounting/iva-ppd-reclass.ts	la copia inline renace dentro del SQL del censo, con el borde al revés: el mes de una entidad con el país en minúsculas deja de reclasificarse y nadie lo dice
 mirror	memory	E1.1 single-jurisdiction-switch	src/ai/doctor-service.ts	el doctor vuelve a preguntar por el país a secas y deja de revisar los roles de IVA que el sembrador sí creó: el diagnóstico deja de comprobar lo que la semilla hizo
 mirror	memory	E1.1 single-jurisdiction-switch	src/services/jurisdiction/jurisdiction.ts	el conmutador vuelve a ser un booleano con otro nombre: sin `books` no hay forma de decir que una filial de Delaware lleva libros en NIF, que es la mitad que el booleano colapsaba
+mirror	memory	E1.1 fiscal-year-start-has-reader	src/services/accounting/fiscal-calendar-service.ts	the calendar stops reading the column: a US entity whose year starts in July gets January to December
+mirror	memory	E1.1 fiscal-year-start-has-reader	src/services/entity/entity-service.ts	the door accepts --fiscal-year-start 7 and writes January: the month is lost when the entity is born
+mirror	memory	E1.1 fiscal-year-start-has-reader	src/services/jurisdiction/jurisdiction.ts	Mexico stops fixing January: a Mexican entity starting in July is created against CFF art. 11
+mirror	memory	E1.1 us-fiscal-stratum-seeded	src/services/accounting/chart-seed.ts	a US entity is seeded neutral again: no account for its federal or state income tax
+mirror	memory	E1.1 us-fiscal-stratum-seeded	src/services/accounting/chart-seed.ts	the income tax is shown as an operating expense: no statement can show the result before tax
+mirror	memory	E1.1 us-fiscal-stratum-seeded	src/services/accounting/entity-accounting.ts	the door stops passing the jurisdiction: a US entity is born with IVA, ISR and a peso bank account
 mirror	memory	E1.1 jurisdiction-module-born-english	src/services/jurisdiction/jurisdiction.ts	el revert del renombrado: vuelve el nombre que la issue nombra, y con él los otros seis por el mismo camino
 mirror	memory	E1.1 jurisdiction-module-born-english	docs/language-baseline.json	el módulo entra a la línea base de un carril EXIGIDO: sigue en inglés y ya no es gratis renombrarlo
 mirror	memory	E1.1 iva-accounts-seeded-mexican-entities	src/services/xml-ingestion/account-roles-seed.ts	el IVA de una factura PPD se queda sin cuenta donde esperar al pago; el mutante renumera en vez de borrar porque borrar el renglón entero también movería otras anclas, y un espejo debe fallar por la razón que dice
@@ -871,6 +880,9 @@ anchor	src/plan/criteria/e0-0.ts	de: "'platform.ai.stats.latency'",
 anchor	src/plan/criteria/e0-0.ts	de: "t('platform.jobs.list.none')",
 anchor	src/plan/criteria/e0-0.ts	de: 'say(c.dim(tickCredentialLine()));',
 anchor	src/plan/criteria/e0-0.ts	de: '"cli-user-strings-without-key": {',
+anchor	src/plan/criteria/e0-0.ts	de: 'say(JSON.stringify(resultado, null, 2));',
+anchor	src/plan/criteria/e0-0.ts	de: '"src/cli/webhook-sweep-command.ts": 1\n },\n "help-examples-without-key"',
+anchor	src/plan/criteria/e0-0.ts	de: ' innecesaria:\n',
 anchor	src/plan/criteria/e0-0.ts	de: "t('fiscal_mx.e_accounting.unsealed.headline')",
 anchor	src/plan/criteria/e0-0.ts	de: '"perFile": {',
 anchor	src/plan/criteria/e0-0.ts	de: "'fiscal_mx.e_accounting.balance.check_summary'",
@@ -986,6 +998,12 @@ anchor	src/plan/criteria/e1-1.ts	de: 'AND effective_from <= $3::date',
 anchor	src/plan/criteria/e1-1.ts	de: "${sqlKeepsMexicanBooks('le')}",
 anchor	src/plan/criteria/e1-1.ts	de: "${sqlKeepsMexicanBooks('e')}",
 anchor	src/plan/criteria/e1-1.ts	de: 'books: AccountingStandard;',
+anchor	src/plan/criteria/e1-1.ts	de: 'fiscalYearStartMonth(fiscal, entity.fiscal_year_start_month)',
+anchor	src/plan/criteria/e1-1.ts	de: 'minimumWageZone, fiscalYearStart, taxRegime, taxPostalCode,',
+anchor	src/plan/criteria/e1-1.ts	de: "fixedStart: Object.freeze({ month: 1, law: 'CFF art. 11' })",
+anchor	src/plan/criteria/e1-1.ts	de: "case 'US': return [...CATALOGO_UNIVERSAL, ...US_FISCAL_STRATUM];",
+anchor	src/plan/criteria/e1-1.ts	de: "name: 'Income Tax Expense', type: 'expense', sub: 'other_expense', fs: 'tax'",
+anchor	src/plan/criteria/e1-1.ts	de: 'ensureBaseChart(client, entityId, createdBy, jurisdiction)',
 anchor	src/plan/criteria/e1-1.ts	de: 'export function keepsMexicanBooks(',
 anchor	src/plan/criteria/e1-1.ts	de: '"src/ai/agent-events.ts": 4',
 anchor	src/plan/criteria/e1-1.ts	de: "code: '1135', name: 'IVA Pendiente de Acreditar'",

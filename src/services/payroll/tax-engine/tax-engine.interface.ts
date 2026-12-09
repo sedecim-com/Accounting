@@ -1,5 +1,9 @@
 import type { EmploymentSubsidyRounding } from '../mx/employment-subsidy.js';
 import type { OldAgeBandEdge, OldAgeMinimumWageArea } from '../mx/old-age-band.js';
+import type { EmployerRiskPremiums } from '../mx/risk-premium.js';
+import type { UsFutaFigures } from '../usa/federal/futa-calculator.js';
+import type { UsFicaRates } from '../usa/federal/fica-calculator.js';
+import type { UsFitWorksheetFigures } from '../usa/federal/fit-calculator.js';
 
 // ============================================================
 // TAX ENGINE INTERFACES
@@ -30,24 +34,29 @@ export interface TaxInput {
   // Employee profile
   filing_status?: FilingStatus;
   w4_data?: {
-    filing_status: FilingStatus;
+    filing_status?: FilingStatus;        // Step 1(c); absent = Single (Pub 15-T, a W-4 with no entries)
+    form_year?: number;                 // The year printed on the form; absent = 2020 or later (MNE-001-976)
+    allowances?: number;                // Line 5 of a form of 2019 or earlier (Worksheet 1A, line 1j)
     multiple_jobs_box?: boolean;        // Box 2c
     dependents_amount?: number;         // Box 3 annual amount
     other_income?: number;              // Box 4a annual
     deductions?: number;                // Box 4b annual
     extra_withholding?: number;         // Box 4c per-paycheck
+    exempt?: boolean;                   // «Exempt from withholding», below Step 4(c) (MNE-001-976 part 2)
+    effective_from?: string;            // The day the employer put the form into effect (Pub 15 §9)
   };
+  // US-specific: employees.is_exempt_fit, the exemption claim of the W-4 on file (MNE-001-976 part 2).
+  fit_exempt?: boolean;
 
   // Jurisdiction-specific extras
   state?: string;
   residence_state?: string;
   work_city?: string;
-  is_supplemental?: boolean;            // Bonus/commission paid separately
 
   // MX-specific
   sbc_daily?: number;                   // SBC (Salario Base de Cotizacion — contribution base salary), daily amount
   days_in_period?: number;
-  riesgo_puesto?: string;               // IMSS work risk class 01-05
+  riesgo_puesto?: string;               // IMSS work risk class 01-05 (the CFDI's RiesgoPuesto; no quota reads it)
   // How the employment subsidy is rounded: a policy of the entity, read by
   // the caller (`readEmploymentSubsidyRounding`), never chosen by the engine.
   employment_subsidy_rounding?: EmploymentSubsidyRounding;
@@ -57,6 +66,22 @@ export interface TaxInput {
   // Which minimum wage measures the «1.00 SM» band: the area of the employer
   // registration or the general zone, read by the caller (`readOldAgeMinimumWageArea`).
   imss_minimum_wage_area?: OldAgeMinimumWageArea;
+  // The work-risk premium of the employer registration, by window (MNE-001-927):
+  // read once per run by the caller (`readEmployerRiskPremiums`).
+  imss_risk_premiums?: EmployerRiskPremiums;
+
+  // US-specific: the Social Security wage base in force on the pay date, read
+  // once per run by the caller (MNE-001-275); a calculator reads it without.
+  ss_wage_base?: number;
+  // US-specific: the FUTA wage base and net rate in force on the pay date,
+  // read once per run by the caller (MNE-001-327); the calculator reads them without.
+  futa?: UsFutaFigures;
+  // US-specific: the six FICA rates in force on the pay date, read once per run
+  // by the caller (MNE-001-514); a calculator reads them without.
+  fica?: UsFicaRates;
+  // US-specific: the Worksheet 1A amounts of lines 1g and 1k in force on the pay
+  // date, read once per run by the caller (MNE-001-976); the FIT reads them without.
+  fit_w4?: UsFitWorksheetFigures;
 
   // Employer experience rate overrides (SUTA etc.)
   experience_rate?: number;

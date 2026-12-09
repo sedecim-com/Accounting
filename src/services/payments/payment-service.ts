@@ -111,6 +111,14 @@ export interface EntradaPago {
    * DECIMAL(19,10) como string, igual que todo tipo de cambio del sistema.
    */
   exchangeRate?: string;
+  /**
+   * MNE-001-955 · what the bank moved, in the functional currency, when a
+   * foreign-currency payment (or, MNE-001-1150, receipt) goes through a bank
+   * account kept in it and the firm answers `bank_amount` to
+   * fx_payment_through_other_currency_account. The posting decides whether it
+   * applies (`declaredBankAmount`).
+   */
+  bankAmount?: string;
   /** Moneda del pago. Si se omite, se toma la del documento y se exige que
    *  todos coincidan. */
   currencyCode?: string;
@@ -473,6 +481,24 @@ function assertAtMinorUnit(side: 'cliente' | 'proveedor', currency: string, amou
   }
 }
 
+/**
+ * MNE-001-955 · What the bank moved is money in the functional currency: more
+ * than zero, at its minor unit. Refused by key, never cut. MNE-001-1150: the
+ * receipt side refuses a fraction under the customer's key.
+ */
+function assertBankAmount(amount: string, functional: string, side: 'cliente' | 'proveedor'): void {
+  let positive = false;
+  try {
+    positive = new Decimal(amount).greaterThan(0);
+  } catch {
+    // Not a number: refused below like zero.
+  }
+  if (!positive) {
+    throw new ValidationError({ key: 'error.VALIDATION_ERROR.payment.bank_amount_not_positive', params: { amount } });
+  }
+  assertAtMinorUnit(side, functional, [amount]);
+}
+
 /** La moneda del documento tiene que ser la del pago. */
 function assertMoneda(numero: string, delDocumento: string, delPago: string | undefined): void {
   const pago = delPago ?? delDocumento;
@@ -488,8 +514,8 @@ function assertMoneda(numero: string, delDocumento: string, delPago: string | un
  * R4 · The exchange context of a payment or a collection, or null when its
  * documents are in the entity's functional currency.
  *
- * assertMoneda already made the payment and its documents share a currency;
- * what is left is whether that currency is the functional one. If it is not,
+ * assertMoneda and assertOneCurrency already made the payment and its
+ * documents share a currency; what is left is whether that currency is the functional one. If it is not,
  * the entry needs the rate of the PAYMENT DAY: explicit from the caller, or
  * resolved from exchange_rates with the source the `fuente_tipo_cambio`
  * policy dictates. Each document is extinguished at the rate it was born
@@ -581,6 +607,8 @@ export async function recordVendorPayment(
     // histórica viaja junto a lo aplicado, porque cada pasivo se extingue
     // al tipo al que nació.
     const fxApps: AplicacionCambiaria[] = [];
+    // MNE-001-531: each bill's vendor, from its locked row, in the caller's order.
+    const billVendors: string[] = [];
 
     // Las facturas se leen ACOTADAS POR ENTIDAD y con FOR UPDATE: sin el
     // filtro, conocer el UUID bastaría para pagar el gasto de otra entidad;
@@ -617,6 +645,7 @@ export async function recordVendorPayment(
           params: { bill: bill.bill_number, vendor: bill.vendor_id, counterparty: entrada.counterpartyId },
         });
       }
+      billVendors.push(bill.vendor_id);
       const aplicado = new Decimal(app.amountApplied);
       const descuento = new Decimal(app.discountAmount ?? '0');
       const saldo = new Decimal(bill.amount_due);
@@ -649,13 +678,13 @@ export async function recordVendorPayment(
         priorApplied: new Decimal(bill.total_amount).minus(saldo).toFixed(4),
       });
     }
+    await assertOneParty(client, entrada.entityId, 'vendor', documentos, billVendors);
+    assertOneCurrency('vendor', documentos);
 
     const fx = await foreignCurrencyContext(client, entrada, documentos, fxApps, 'pagarlo');
+    if (entrada.bankAmount !== undefined && fx) assertBankAmount(entrada.bankAmount, fx.monedaFuncional, 'proveedor');
 
-    const vendorId = entrada.counterpartyId
-      ?? (await client.query<{ vendor_id: string }>(
-        `SELECT vendor_id FROM bills WHERE id = $1`, [entrada.applications[0].documentId]
-      )).rows[0]?.vendor_id;
+    const vendorId = entrada.counterpartyId ?? billVendors[0];
     if (!vendorId) throw new ValidationError({ key: 'error.VALIDATION_ERROR.payment.vendor_unresolved' });
 
     // T23b · EL ANTICIPO A PROVEEDOR TAMBIÉN TIENE MONEDA, Y ERA UN LITERAL.
@@ -765,6 +794,7 @@ export async function recordVendorPayment(
         payment_date: entrada.paymentDate,
         bank_account_id: entrada.bankAccountId ?? null,
         journal_entry_id: null,
+        bank_amount: entrada.bankAmount ?? null,
         // MNE-001-508: `fx` is null in the functional currency; a foreign
         // cheque keeps crediting on its payment day.
         holdsIvaUntilCashed: entrada.paymentMethod === 'check' && !fx,
@@ -795,6 +825,8 @@ export async function recordVendorPayment(
           billNumber: documentos.length === 0 ? paymentNumber : judged.map((d) => d.numero).join(', '),
           amount: entrada.paymentAmount,
           currency: vendorAdvanceCurrency ?? currencyOf(documentos),
+          // MNE-001-1053: the rate the payment is booked at (null in the functional currency).
+          rate: fx?.tasaPago ?? null,
           onDate: toCalendarDate(entrada.paymentDate),
           source: 'vendor_payment',
           billIds: judged.map((d) => d.id),
@@ -873,6 +905,8 @@ export async function recordCustomerPayment(
     // What the exchange breakdown needs from each invoice: the rate its
     // receivable was born with travels next to what is applied.
     const fxApps: AplicacionCambiaria[] = [];
+    // MNE-001-531: each invoice's customer, from its locked row, in the caller's order.
+    const invoiceCustomers: string[] = [];
 
     for (const app of entrada.applications) {
       const r = await client.query<{
@@ -901,6 +935,7 @@ export async function recordCustomerPayment(
           params: { invoice: inv.invoice_number, customer: inv.customer_id, counterparty: entrada.counterpartyId },
         });
       }
+      invoiceCustomers.push(inv.customer_id);
       const aplicado = new Decimal(app.amountApplied);
       const saldo = new Decimal(inv.amount_due);
       if (aplicado.greaterThan(saldo)) {
@@ -926,6 +961,8 @@ export async function recordCustomerPayment(
         documentTotal: new Decimal(inv.total_amount).toFixed(4),
       });
     }
+    await assertOneParty(client, entrada.entityId, 'customer', documentos, invoiceCustomers);
+    assertOneCurrency('customer', documentos);
 
     // MNE-001-082 · A FOREIGN-CURRENCY COLLECTION CONVERTS AND REALISES ITS
     // DIFFERENCE (NIF B-15), with the same reader the vendor payment uses:
@@ -933,6 +970,8 @@ export async function recordCustomerPayment(
     // the cash comes in at the rate of the collection day, and the gap goes
     // to utilidad_cambiaria / perdida_cambiaria.
     const fx = await foreignCurrencyContext(client, entrada, documentos, fxApps, 'cobrarlo');
+    // MNE-001-1150: what the bank credited, checked as on the vendor side.
+    if (entrada.bankAmount !== undefined && fx) assertBankAmount(entrada.bankAmount, fx.monedaFuncional, 'cliente');
     // Cash left on account in another currency is refused, not converted:
     // applying it later (`applyCustomerPayment`) and unapplying it do not
     // convert, so an advance born here would be moved later as if its dollars
@@ -948,10 +987,7 @@ export async function recordCustomerPayment(
       }
     }
 
-    const customerId = entrada.counterpartyId
-      ?? (await client.query<{ customer_id: string }>(
-        `SELECT customer_id FROM invoices WHERE id = $1`, [entrada.applications[0].documentId]
-      )).rows[0]?.customer_id;
+    const customerId = entrada.counterpartyId ?? invoiceCustomers[0];
     if (!customerId) throw new ValidationError({ key: 'error.VALIDATION_ERROR.payment.customer_unresolved' });
 
     // Anticipo puro (049): sin documento no hay moneda de referencia — se
@@ -1063,6 +1099,7 @@ export async function recordCustomerPayment(
         payment_date: entrada.paymentDate,
         bank_account_id: entrada.bankAccountId ?? null,
         journal_entry_id: null,
+        bank_amount: entrada.bankAmount ?? null,
         advance_base_amount: advance?.base ?? null,
         advance_iva_amount: advance?.iva ?? null,
         advance_note: advance ? advanceSourceNote(advance) : null,
@@ -1218,7 +1255,7 @@ const PAGABLES = ['approved', 'posted', 'partially_paid'] as const;
 /** Una factura se cobra cuando ya salió al cliente y su ingreso está contabilizado. */
 const COBRABLES = ['sent', 'viewed', 'partially_paid', 'overdue'] as const;
 
-/** assertMoneda ya garantizó que son todas la misma. */
+/** assertMoneda (currency declared) or assertOneCurrency (none declared) already made them all one. */
 function currencyOf(documentos: DocumentoAplicado[]): string {
   return documentos[0]?.moneda ?? 'MXN';
 }
@@ -1256,16 +1293,16 @@ async function ejecutarEvento<T>(
 }
 
 /**
- * The two parties of a refused application, each as «number name», to word the
- * refusal. The decision is taken before, on the ids of the two locked rows:
- * this read takes no lock and decides nothing.
+ * The parties of a refused call, each as «number name», in the order of `ids`,
+ * to word the refusal. The decision is taken before, on the ids of the locked
+ * rows: this read takes no lock and decides nothing.
  */
 async function partyLabels(
   client: pg.PoolClient,
   entityId: string,
   kind: 'customer' | 'vendor',
-  ids: [string, string]
-): Promise<[string, string]> {
+  ids: readonly string[]
+): Promise<string[]> {
   const r = await client.query<{ id: string; number: string; name: string | null }>(
     kind === 'customer'
       ? `SELECT id, customer_number AS number,
@@ -1279,7 +1316,49 @@ async function partyLabels(
     const party = r.rows.find((row) => row.id === id);
     return party ? [party.number, party.name].filter(Boolean).join(' ') : id;
   };
-  return [label(ids[0]), label(ids[1])];
+  return ids.map(label);
+}
+
+/**
+ * MNE-001-531 · A receipt belongs to one customer and a payment to one vendor.
+ * With the party declared, the loop already refused any document of another;
+ * without it, the party is the documents' own, and documents of two parties
+ * have none. Refused before anything is written, naming each document and its
+ * party. `parties` holds each document's party from its locked row.
+ */
+async function assertOneParty(
+  client: pg.PoolClient,
+  entityId: string,
+  kind: 'customer' | 'vendor',
+  documents: readonly DocumentoAplicado[],
+  parties: readonly string[]
+): Promise<void> {
+  if (new Set(parties).size <= 1) return;
+  const labels = await partyLabels(client, entityId, kind, parties);
+  throw new ValidationError({
+    key: kind === 'customer'
+      ? 'error.VALIDATION_ERROR.payment.invoices_of_several_customers'
+      : 'error.VALIDATION_ERROR.payment.bills_of_several_vendors',
+    params: { documents: documents.map((d, i) => `${d.numero} (${labels[i]})`).join(', ') },
+  });
+}
+
+/**
+ * MNE-001-1159 · A payment is an amount in one currency, and each document is
+ * settled in its own at its own rate (NIF B-15). With the currency declared,
+ * assertMoneda already refused any document in another; without it, each
+ * document was compared with itself and the payment took the first one's
+ * currency, so documents in two currencies are refused before anything is
+ * written, naming each document and its currency.
+ */
+function assertOneCurrency(kind: 'customer' | 'vendor', documents: readonly DocumentoAplicado[]): void {
+  if (new Set(documents.map((d) => d.moneda)).size <= 1) return;
+  throw new ValidationError({
+    key: kind === 'customer'
+      ? 'error.VALIDATION_ERROR.payment.invoices_in_several_currencies'
+      : 'error.VALIDATION_ERROR.payment.bills_in_several_currencies',
+    params: { documents: documents.map((d) => `${d.numero} (${d.moneda})`).join(', ') },
+  });
 }
 
 interface PagoVivo {

@@ -212,6 +212,13 @@ describe('the flags the catalog names', () => {
     );
   });
 
+  it('gives `asset create` and `asset edit` --macrs-class, its help naming the classes of Table A-1 (MNE-001-989)', () => {
+    for (const leaf of ['asset create', 'asset edit']) {
+      const option = find(leaf).options.find((o) => o.long === '--macrs-class');
+      expect(option?.description, leaf).toContain('3-year, 5-year, 7-year, 10-year, 15-year, 20-year');
+    }
+  });
+
   it('gives `depreciation run` --period, --book, --by, --output and --format', () => {
     expect(longs('depreciation run')).toEqual(
       expect.arrayContaining(['--period', '--book', '--by', '--output', '--format'])
@@ -234,7 +241,7 @@ describe('the flags the catalog names', () => {
       '--in-service', '--cost', '--salvage', '--life-years', '--life-months',
       '--asset-account', '--accum-account', '--expense-account', '--capitalized',
       '--source-entry', '--number', '--serial', '--location', '--description',
-      '--effective', '--undo',
+      '--effective', '--undo', '--proceeds', '--proceeds-account', '--macrs-class',
     ]) {
       expect(Object.prototype.hasOwnProperty.call(FLAG_DICTIONARY, flag), flag).toBe(true);
       expect(FLAG_DICTIONARY[flag], flag).toBeNull();
@@ -254,7 +261,7 @@ describe('the flags the catalog names', () => {
   it('`dispose` joined the closed verb list on purpose (MNE-001-879): a draft for review, human-only', () => {
     expect(VERBS.dispose).toBe('dar-de-baja');
     expect(find('asset dispose').aliases()).toEqual(['dar-de-baja']);
-    expect(longs('asset dispose')).toEqual(expect.arrayContaining(['--date', '--reason', '--dry-run']));
+    expect(longs('asset dispose')).toEqual(expect.arrayContaining(['--date', '--reason', '--proceeds', '--proceeds-account', '--cfdi-uuid', '--dry-run']));
     expect(risks.get('asset dispose')).toMatchObject({ risk: 'escritura', agentAllowed: false });
     expect(risks.get('asset dispose')?.writes).toMatch(/^ai_drafts .*fixed_assets\.status → disposed only when a person approves it$/);
   });
@@ -479,6 +486,11 @@ describe('exigirImporte', () => {
   it('no pierde precisión en un importe que un flotante redondearía', () => {
     // 19 dígitos significativos: `Number` los estropea y la columna no.
     expect(exigirImporte('--cost', '123456789012.3456')).toBe('123456789012.3456');
+  });
+
+  it('MNE-001-1043: keeps every decimal typed, so the service refuses 10,000.00001 instead of the door cutting it', () => {
+    expect(exigirImporte('--cost', '10,000.00001')).toBe('10000.00001');
+    expect(exigirImporte('--salvage', '100.001')).toBe('100.0010');
   });
 
   it('ignora las comas de miles, que es como se teclea un MOI', () => {

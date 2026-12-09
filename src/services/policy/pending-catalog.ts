@@ -98,6 +98,15 @@ export interface PolicySpec {
    * The jurisdiction is the entity's `jurisdictionOf(...).fiscal`.
    */
   jurisdictions?: Partial<Record<JurisdictionCode, PolicyKeyOverride>>;
+
+  /**
+   * 'legal_currency': the value is an amount in the legal currency of the
+   * entity's fiscal jurisdiction (`JURISDICTIONS[j].legalCurrency`), whatever
+   * the key's name says (MNE-001-325, docs/jurisdicciones.md §3.3). `getPolicy`
+   * returns that currency with the value; a reader that compares it with an
+   * amount in another currency converts one of the two first.
+   */
+  denomination?: 'legal_currency';
 }
 
 /**
@@ -120,6 +129,11 @@ export interface PolicyKeyOverride {
   whyAsking?: string;
   whatIDo?: string;
   ifSkipped?: string;
+  /**
+   * The options offered instead of the universal ones (MNE-001-325). Their
+   * labels live under `policy.<textKey>.<mx|us>.option.<value>`.
+   */
+  options?: PolicyOption[];
 }
 
 /** Whether a key exists for a jurisdiction. Without a jurisdiction (a tenant read) every key does. */
@@ -144,6 +158,24 @@ export function specIn(spec: PolicySpec, jurisdiction: string | null | undefined
  * runtime does not know before it is filed as the firm's answer.
  */
 export const TIME_ZONE_POLICY_KEY = 'zona_horaria';
+
+/**
+ * A key of Mexican law or of a Mexican document (payment receipts, the
+ * DIOT, the SAT e-accounting files, VAT, IEPS, income tax, social security,
+ * payroll tax, profit sharing, labour-law benefits, the SAT signing key): it is not
+ * seeded, listed or asked for an entity of the United
+ * States (MNE-001-325, docs/jurisdicciones.md §3.3). Its readers still get its
+ * default there: `applies` hides a question, it decides no value.
+ *
+ * When in doubt a key stays universal: a question hidden from an entity that
+ * needs it costs more than one it can dismiss. The keys of how a received
+ * CFDI is booked stay universal for that reason: an entity off Mexican books
+ * still gets CFDIs from its Mexican vendors (MNE-001-742).
+ */
+const MEXICO_ONLY: PolicySpec['jurisdictions'] = { US: { applies: false } };
+
+/** A key of United States law: it is not seeded, listed or asked for a Mexican entity (MNE-001-979). */
+const UNITED_STATES_ONLY: PolicySpec['jurisdictions'] = { MX: { applies: false } };
 
 export const POLICY_CATALOG: PolicySpec[] = [
   // ── Accounting ──
@@ -220,8 +252,9 @@ export const POLICY_CATALOG: PolicySpec[] = [
       'asset, at most the maximum of its class (arts. 34-35 LISR), applied to the original investment ' +
       'with no salvage value subtracted (art. 31 LISR), which is what most Mexican SMEs ' +
       'book so that the accounting and the deduction do not diverge; "vida_util_nif" spreads the ' +
-      'cost less the salvage value. Only ONE schedule is computed ' +
-      'and posted: the other basis is not kept in parallel. An asset without a stored ' +
+      'cost less the salvage value. Only this schedule is posted; each run also writes the row of the ' +
+      'other basis for the month without posting it (it never reaches the ledger), so the two can be ' +
+      'compared. An asset without a stored ' +
       'tax rate (registered before the rates existed) keeps running on its useful life, on cost less the ' +
       'salvage value, under either ' +
       'answer. An asset that already posted rows never switches basis: if you change this answer, ' +
@@ -241,6 +274,29 @@ export const POLICY_CATALOG: PolicySpec[] = [
     ifSkipped:
       'I use the book useful life. Your deduction may then differ from your booked expense, which is normal but means a reconciliation at year end.',
     priority: 25,
+    // MNE-001-325 part 2c: the same two answers, worded for a United States
+    // entity, whose tax method is MACRS (IRS Pub. 946, quoted in
+    // src/ai/docs/us-tax.md). The values are persisted names and stay.
+    jurisdictions: {
+      US: {
+        question: 'Which depreciation drives the expense you post: the book useful life or the asset\'s tax method (MACRS)?',
+        impact:
+          'Governs `depreciation run`. With "vida_util_nif" the monthly expense follows the useful life and the book ' +
+          'method you set per asset. With "tasa_lisr" it follows the tax method stored on the asset: a MACRS asset runs ' +
+          'Table A-1 of IRS Pub. 946 by tax year, on its whole cost, with its class written. The values keep their ' +
+          'persisted names. Only this schedule is posted; each run also writes the row of the other basis for the month ' +
+          'without posting it (it never reaches the ledger), so the two can be compared. An asset that ' +
+          'already posted rows never switches basis: if you change this answer, the run refuses that asset with the reason.',
+        defaultRationale:
+          'The financial statements show the useful life you estimate for each asset; MACRS (IRS Pub. 946) is the ' +
+          'schedule of the tax return, and the two differ. Booking the tax schedule keeps books and return together, a ' +
+          'legitimate simplification that has to be chosen, so the book life is the default.',
+        options: [
+          { value: 'vida_util_nif', label: 'Book: the useful life and book method you assigned to the asset' },
+          { value: 'tasa_lisr', label: 'Tax: the asset\'s tax method, MACRS by tax year with its class written (IRS Pub. 946)' },
+        ],
+      },
+    },
   },
   {
     // F06a · El primer y el último mes de cada activo. El motor no tenía
@@ -269,6 +325,27 @@ export const POLICY_CATALOG: PolicySpec[] = [
     ifSkipped:
       'I charge the whole month, which matches how the tax law counts and is the easier of the two to defend.',
     priority: 26,
+    // MNE-001-325 part 2c: a MACRS asset keeps its own half-year convention
+    // (IRS Pub. 946; MNE-001-989), so for a United States entity this key
+    // decides the book schedules only, and no LISR rule backs the default.
+    jurisdictions: {
+      US: {
+        impact:
+          'Governs the first and last amount of every asset on a book schedule. "mes_completo" charges the full month of ' +
+          'the in-service date; "proporcional_dias" charges only the days owned and pushes the remainder to the final ' +
+          'month. Over the life of the asset the total is identical. A MACRS asset ignores this key: the half-year ' +
+          'convention of IRS Pub. 946 is its own first-month rule.',
+        defaultRationale:
+          'No US rule I can cite sets the first month of a book schedule, and MACRS keeps its own half-year convention ' +
+          '(IRS Pub. 946), which this key does not change. The whole month can be reproduced from the in-service month ' +
+          'alone, without the exact purchase day, so it is the default.',
+        ifSkipped: 'I charge the whole month on book schedules; a MACRS asset keeps its half-year convention.',
+        options: [
+          { value: 'mes_completo', label: 'Whole month from the month it entered service (MACRS keeps its half-year convention)' },
+          { value: 'proporcional_dias', label: 'Pro rata by days owned in the first and last month (MACRS keeps its half-year convention)' },
+        ],
+      },
+    },
   },
   {
     // F06a · ¿La casilla del cierre bloquea? Precedente exacto en este mismo
@@ -303,15 +380,18 @@ export const POLICY_CATALOG: PolicySpec[] = [
   {
     key: 'umbral_capitalizacion_mxn',
     textKey: 'capitalization_threshold_mxn',
+    // MNE-001-325: an amount in the entity's legal currency; `_mxn` is a
+    // persisted name and stays (docs/jurisdicciones.md §3.3).
+    denomination: 'legal_currency',
     category: 'contable',
     question: 'From what amount is an item capitalized as a fixed asset instead of expensed?',
     impact:
       'Determines when the system asks "expense or fixed asset" when loading a CFDI. A low threshold ' +
       'interrupts often; a high one capitalizes less than it should. Also affects future depreciation.',
     options: [
-      { value: '5000', label: '$5,000 — conservative, capitalizes almost all equipment' },
-      { value: '20000', label: '$20,000 — common in Mexican SMEs' },
-      { value: '50000', label: '$50,000 — only significant investments' },
+      { value: '5000', label: '5,000 MXN — conservative, capitalizes almost all equipment' },
+      { value: '20000', label: '20,000 MXN — common in Mexican SMEs' },
+      { value: '50000', label: '50,000 MXN — only significant investments' },
     ],
     defaultValue: '20000',
     defaultRationale: 'Most common threshold in Mexican practice. Not a legal rule: it is internal policy.',
@@ -320,12 +400,34 @@ export const POLICY_CATALOG: PolicySpec[] = [
     whatIDo:
       'Above that amount I stop and ask you case by case instead of deciding alone. Below it, I book it as an expense without interrupting you.',
     ifSkipped:
-      'I keep asking at $20,000, which may interrupt you more (or less) than you want.',
+      'I keep asking at 20,000 MXN, which may interrupt you more (or less) than you want.',
     priority: 10,
+    // MNE-001-325: the line federal law draws, in dollars. The two figures are
+    // quoted with their sources in src/ai/docs/us-tax.md.
+    jurisdictions: {
+      US: {
+        defaultValue: '2500',
+        defaultRationale:
+          'The de minimis safe harbor of Treas. Reg. 1.263(a)-1(f)(1)(ii)(D), raised by IRS Notice 2015-82 ' +
+          'for taxable years beginning on or after 1 January 2016: a taxpayer without an applicable financial ' +
+          'statement may expense up to 2,500 USD per invoice or item. The 5,000 USD line of (f)(1)(i)(D) needs ' +
+          'an applicable financial statement, which I cannot see, so the lower line is the default.',
+        whyAsking:
+          'When an equipment invoice arrives I must decide whether it is an expense or an asset that depreciates. ' +
+          'Federal law lets you expense small purchases under an annual de minimis election: up to 2,500 USD per ' +
+          'invoice, or 5,000 USD with an applicable financial statement. Where your line sits is your policy.',
+        ifSkipped: 'I keep asking at 2,500 USD, the line for a taxpayer without an applicable financial statement.',
+        options: [
+          { value: '2500', label: '2,500 USD — the de minimis line without an applicable financial statement' },
+          { value: '5000', label: '5,000 USD — the de minimis line with an applicable financial statement' },
+        ],
+      },
+    },
   },
   {
     key: 'politica_restaurantes',
     textKey: 'restaurant_meal_treatment',
+    jurisdictions: MEXICO_ONLY,
     category: 'fiscal',
     question: 'Restaurant meals (8.5% deductible): how are they recorded?',
     impact:
@@ -348,6 +450,7 @@ export const POLICY_CATALOG: PolicySpec[] = [
   {
     key: 'tratamiento_ieps',
     textKey: 'ieps_treatment',
+    jurisdictions: MEXICO_ONLY,
     category: 'fiscal',
     question: 'Is the company an IEPS taxpayer that passes it on?',
     impact:
@@ -374,6 +477,7 @@ export const POLICY_CATALOG: PolicySpec[] = [
     // lists what was recorded as issued (period-close.ts).
     key: 'fees_without_withholding',
     textKey: 'fees_without_withholding',
+    jurisdictions: MEXICO_ONLY,
     category: 'fiscal',
     question:
       'An individual (regime 612) bills your company for professional services and the CFDI declares no ISR withheld. What happens?',
@@ -415,6 +519,7 @@ export const POLICY_CATALOG: PolicySpec[] = [
     // what was recorded as issued (period-close.ts).
     key: 'withholding_mismatch',
     textKey: 'withholding_mismatch',
+    jurisdictions: MEXICO_ONLY,
     category: 'fiscal',
     question:
       "A received CFDI declares a withholding (ISR or VAT) other than the one the law requires of your company as payer. What happens?",
@@ -488,6 +593,7 @@ export const POLICY_CATALOG: PolicySpec[] = [
     // load prints and MNE-001-119 reconciles with.
     key: 'census_cfdi_types',
     textKey: 'census_cfdi_types',
+    jurisdictions: MEXICO_ONLY,
     category: 'contable',
     question: 'Which CFDI types in the SAT census count toward completeness at close?',
     impact:
@@ -522,6 +628,7 @@ export const POLICY_CATALOG: PolicySpec[] = [
     // (src/services/sat-census/reconcile.ts) for the `sat-census-missing` box.
     key: 'census_missing_at_close',
     textKey: 'census_missing_at_close',
+    jurisdictions: MEXICO_ONLY,
     category: 'contable',
     question: 'A CFDI the SAT lists is missing from the books at close: which direction stops the close?',
     impact:
@@ -668,6 +775,7 @@ export const POLICY_CATALOG: PolicySpec[] = [
   {
     key: 'rep_pago_no_registrado',
     textKey: 'rep_payment_not_recorded',
+    jurisdictions: MEXICO_ONLY,
     category: 'contable',
     question: 'A payment receipt (REP) arrives and no matching payment is on file: what happens?',
     impact:
@@ -697,6 +805,7 @@ export const POLICY_CATALOG: PolicySpec[] = [
   {
     key: 'rep_tolerancia_importe',
     textKey: 'rep_amount_tolerance',
+    jurisdictions: MEXICO_ONLY,
     category: 'contable',
     question: 'How much difference between the receipt and the recorded payment still counts as rounding?',
     impact:
@@ -723,6 +832,7 @@ export const POLICY_CATALOG: PolicySpec[] = [
   {
     key: 'rep_documento_desconocido',
     textKey: 'rep_unknown_document',
+    jurisdictions: MEXICO_ONLY,
     category: 'fiscal',
     question: 'The receipt names an invoice the system does not have: what happens to that VAT?',
     impact:
@@ -763,6 +873,7 @@ export const POLICY_CATALOG: PolicySpec[] = [
     // the fork is the node that also pays a live one. Reader: ligarPagoREP, issued side only.
     key: 'rep_voided_document',
     textKey: 'rep_voided_document',
+    jurisdictions: MEXICO_ONLY,
     category: 'fiscal',
     question: 'A payment in a receipt (REP) covers a live invoice and one the books annulled: what happens?',
     impact:
@@ -784,6 +895,7 @@ export const POLICY_CATALOG: PolicySpec[] = [
   {
     key: 'rep_ventana_dias',
     textKey: 'rep_match_window_days',
+    jurisdictions: MEXICO_ONLY,
     category: 'operativa',
     question: 'How many days apart can the receipt date and the recorded payment be and still be the same event?',
     impact:
@@ -859,6 +971,8 @@ export const POLICY_CATALOG: PolicySpec[] = [
   {
     key: 'umbral_anticipado_mxn',
     textKey: 'prepaid_threshold_mxn',
+    // MNE-001-325 part 2b: an amount in the entity's legal currency.
+    denomination: 'legal_currency',
     category: 'contable',
     question: 'Above what amount is a multi-period expense deferred to prepayments instead of expensed at once?',
     impact:
@@ -880,6 +994,25 @@ export const POLICY_CATALOG: PolicySpec[] = [
     whatIDo: 'I offer to defer multi-period expenses at or above your threshold (5,000 MXN by default) and expense the rest as they come.',
     ifSkipped: 'I use 5,000 MXN.',
     priority: 40,
+    // MNE-001-325 part 2b: no US rule states this line, so no dollar figure
+    // is offered: until the firm types one, the deferral is offered on every
+    // multi-period expense and a person decides it (ADR-0006).
+    jurisdictions: {
+      US: {
+        defaultValue: '0',
+        defaultRationale:
+          'Materiality is the firm\'s judgment, and I have no official US figure for this line, so I do not invent ' +
+          'one: until you type yours in USD, I offer the deferral on every multi-period expense and you decide it.',
+        impact:
+          'Below the threshold the whole amount hits the month it was paid; above it, a schedule is created ' +
+          'and the expense spreads. `prepaid create` reads your answer and stops below it unless you pass ' +
+          '--force with a reason. At ingestion, the CFDI classifier offers the deferral on amounts at or above ' +
+          'it, turning a USD line into the CFDI\'s currency at the rate of its day (on every amount until you answer).',
+        whatIDo: 'I offer to defer multi-period expenses at or above your threshold (on all of them until you answer) and expense the rest as they come.',
+        ifSkipped: 'I offer the deferral on every multi-period expense, whatever its amount.',
+        options: [{ value: '0', label: 'No threshold yet: offer the deferral on every multi-period expense (type your own line in USD)' }],
+      },
+    },
   },
   {
     // MNE-001-299 (#111). The revenue twin of the prepaid convention key:
@@ -920,6 +1053,7 @@ export const POLICY_CATALOG: PolicySpec[] = [
   {
     key: 'provision_base_salarial',
     textKey: 'benefit_accrual_wage_base',
+    jurisdictions: MEXICO_ONLY,
     category: 'contable',
     question: 'Which daily wage does the monthly benefit provision use as its base?',
     impact:
@@ -970,6 +1104,7 @@ export const POLICY_CATALOG: PolicySpec[] = [
   {
     key: 'provision_ptu_mensual',
     textKey: 'monthly_ptu_accrual',
+    jurisdictions: MEXICO_ONLY,
     category: 'contable',
     question: 'Does the firm provision PTU monthly, or only at year end?',
     impact:
@@ -994,6 +1129,7 @@ export const POLICY_CATALOG: PolicySpec[] = [
   {
     key: 'dias_aguinaldo',
     textKey: 'aguinaldo_days_per_year',
+    jurisdictions: MEXICO_ONLY,
     category: 'contable',
     question: 'How many days of aguinaldo does the firm grant per year of service?',
     impact:
@@ -1025,6 +1161,7 @@ export const POLICY_CATALOG: PolicySpec[] = [
   {
     key: 'prima_vacacional_pct',
     textKey: 'vacation_premium_pct',
+    jurisdictions: MEXICO_ONLY,
     category: 'contable',
     question: 'What vacation premium does the firm pay over the vacation days earned?',
     impact: 'Applies to the settlement and to the monthly vacation provision alike.',
@@ -1062,6 +1199,7 @@ export const POLICY_CATALOG: PolicySpec[] = [
     // decided by the owner in MNE-001-373. The separation ISR withholds with it (MNE-001-579).
     key: 'usmo_isr_subsidy',
     textKey: 'usmo_isr_subsidy',
+    jurisdictions: MEXICO_ONLY,
     category: 'fiscal',
     question:
       'For the separation ISR, is the ISR of the last ordinary monthly salary (USMO) taken gross of the tariff, or net of the employment subsidy?',
@@ -1086,6 +1224,7 @@ export const POLICY_CATALOG: PolicySpec[] = [
     // decided by the owner in MNE-001-373. The separation ISR withholds with it (MNE-001-579).
     key: 'usmo_days_per_month',
     textKey: 'usmo_days_per_month',
+    jurisdictions: MEXICO_ONLY,
     category: 'fiscal',
     question:
       'How many days make the last ordinary monthly salary (USMO) of a settlement: 30 or 30.4?',
@@ -1111,6 +1250,7 @@ export const POLICY_CATALOG: PolicySpec[] = [
     // approved on #194 (comment 7023856765).
     key: 'separation_isr_usmo_comparison',
     textKey: 'separation_isr_usmo_comparison',
+    jurisdictions: MEXICO_ONLY,
     category: 'fiscal',
     question:
       'For the separation ISR, what is compared with the last ordinary monthly salary (USMO) to choose between the monthly tariff and the USMO rate: the total paid for separation, or only its taxable part?',
@@ -1215,6 +1355,7 @@ export const POLICY_CATALOG: PolicySpec[] = [
   {
     key: 'diot_tipo_operacion_por_omision',
     textKey: 'diot_default_operation_type',
+    jurisdictions: MEXICO_ONLY,
     category: 'contable',
     question: 'A national supplier with no operation type declared: which one does the DIOT report?',
     impact:
@@ -1250,6 +1391,7 @@ export const POLICY_CATALOG: PolicySpec[] = [
   {
     key: 'diot_default_operation_type_foreign',
     textKey: 'diot_default_operation_type_foreign',
+    jurisdictions: MEXICO_ONLY,
     category: 'contable',
     question: 'A foreign supplier with no operation type declared: which one does the DIOT report?',
     impact:
@@ -1279,6 +1421,7 @@ export const POLICY_CATALOG: PolicySpec[] = [
   {
     key: 'diot_tercero_sin_rfc',
     textKey: 'diot_third_party_without_rfc',
+    jurisdictions: MEXICO_ONLY,
     category: 'contable',
     question: 'A supplier with a missing, invalid or generic RFC when the DIOT is built: refuse, or report it as global?',
     impact:
@@ -1305,6 +1448,7 @@ export const POLICY_CATALOG: PolicySpec[] = [
   {
     key: 'diot_iva_exento_y_base',
     textKey: 'diot_exempt_vat_and_base',
+    jurisdictions: MEXICO_ONLY,
     category: 'contable',
     question: 'How is exempt activity reported when the source document did not carry its base?',
     impact:
@@ -1335,6 +1479,7 @@ export const POLICY_CATALOG: PolicySpec[] = [
   {
     key: 'diot_creditable_iva_proportion',
     textKey: 'diot_creditable_iva_proportion',
+    jurisdictions: MEXICO_ONLY,
     category: 'contable',
     question: 'Does this entity credit its IVA through the LIVA art. 5 frac. V proportion?',
     impact:
@@ -1365,6 +1510,7 @@ export const POLICY_CATALOG: PolicySpec[] = [
   {
     key: 'efirma_sellado_contabilidad_electronica',
     textKey: 'efirma_sealing_e_accounting',
+    jurisdictions: MEXICO_ONLY,
     category: 'contable',
     question: 'Does the system seal the Anexo 24 files with your e.firma, or do you seal them yourself?',
     impact:
@@ -1397,6 +1543,7 @@ export const POLICY_CATALOG: PolicySpec[] = [
   {
     key: 'anexo24_cuenta_sin_agrupador',
     textKey: 'anexo24_account_without_grouping_code',
+    jurisdictions: MEXICO_ONLY,
     category: 'contable',
     question: 'Generating the Anexo 24 catalogue with accounts that have no grouping code: refuse, or emit them?',
     impact:
@@ -1457,6 +1604,7 @@ export const POLICY_CATALOG: PolicySpec[] = [
     // payment behind it; a payment that exists and lacks data always blocks.
     key: 'anexo24_voucher_money_without_trace',
     textKey: 'anexo24_voucher_money_without_trace',
+    jurisdictions: MEXICO_ONLY,
     category: 'contable',
     question:
       'A voucher moves bank money with no registered payment behind it (a bank fee, interest, a pay run, a transfer between own accounts): what do the Anexo 24 vouchers do?',
@@ -1488,6 +1636,7 @@ export const POLICY_CATALOG: PolicySpec[] = [
   {
     key: 'anexo24_niveles_a_presentar',
     textKey: 'anexo24_levels_to_report',
+    jurisdictions: MEXICO_ONLY,
     category: 'contable',
     question: 'Which levels of the chart go into the Anexo 24 catalogue?',
     impact:
@@ -1513,6 +1662,7 @@ export const POLICY_CATALOG: PolicySpec[] = [
   {
     key: 'agrupador_alcance_de_la_compuerta',
     textKey: 'grouping_code_gate_scope',
+    jurisdictions: MEXICO_ONLY,
     category: 'contable',
     question: 'Which accounts must carry a SAT grouping code before the books can be filed?',
     impact:
@@ -1538,6 +1688,7 @@ export const POLICY_CATALOG: PolicySpec[] = [
   {
     key: 'agrupador_faltante_al_cierre',
     textKey: 'grouping_code_missing_at_close',
+    jurisdictions: MEXICO_ONLY,
     category: 'contable',
     question: 'Closing a month with accounts that moved and have no SAT grouping code: warn, or refuse?',
     impact:
@@ -1561,6 +1712,7 @@ export const POLICY_CATALOG: PolicySpec[] = [
   {
     key: 'agrupador_valor_fuera_de_catalogo',
     textKey: 'grouping_code_outside_catalog',
+    jurisdictions: MEXICO_ONLY,
     category: 'contable',
     question: 'A grouping code that is not in the official SAT catalogue for that year: accept or reject?',
     impact:
@@ -1584,6 +1736,7 @@ export const POLICY_CATALOG: PolicySpec[] = [
   {
     key: 'anexo24_balanza_saldo_inicial',
     textKey: 'anexo24_trial_balance_opening_balance',
+    jurisdictions: MEXICO_ONLY,
     category: 'contable',
     question: 'Where does the opening balance of the Anexo 24 trial balance come from?',
     impact:
@@ -1646,6 +1799,7 @@ export const POLICY_CATALOG: PolicySpec[] = [
     // applies it to each payable document that does not carry `ivaRate`.
     key: 'opening_payable_iva',
     textKey: 'opening_payable_iva',
+    jurisdictions: MEXICO_ONLY,
     category: 'fiscal',
     question:
       'When a migrated vendor invoice does not say the IVA rate inside its open balance, what does the opening load do?',
@@ -1679,6 +1833,7 @@ export const POLICY_CATALOG: PolicySpec[] = [
     // does not carry `ivaRate`.
     key: 'opening_receivable_iva',
     textKey: 'opening_receivable_iva',
+    jurisdictions: MEXICO_ONLY,
     category: 'fiscal',
     question:
       'When a migrated customer invoice does not say the IVA rate inside its open balance, what does the opening load do?',
@@ -1773,6 +1928,7 @@ export const POLICY_CATALOG: PolicySpec[] = [
     // (accounting/vat-overcredit.ts), once per entity, before anything posts.
     key: 'vat_overcredit_correction_period',
     textKey: 'vat_overcredit_correction_period',
+    jurisdictions: MEXICO_ONLY,
     category: 'contable',
     question: 'Payments that released a CFDI\'s IEPS from 1135 to 1130 as VAT: in which period does the correction go?',
     impact:
@@ -1797,6 +1953,7 @@ export const POLICY_CATALOG: PolicySpec[] = [
     // (accounting/discount-vat-correction.ts), once per entity, before anything posts.
     key: 'discount_vat_correction_period',
     textKey: 'discount_vat_correction_period',
+    jurisdictions: MEXICO_ONLY,
     category: 'contable',
     question: 'Early-payment discounts posted before migration 341, whose VAT stayed in 1135: in which period does the correction go?',
     impact:
@@ -1998,6 +2155,27 @@ export const POLICY_CATALOG: PolicySpec[] = [
     whatIDo: 'I convert with the rate of the chosen source for the operation date, and stop if it is missing.',
     ifSkipped: 'I use the DOF rate.',
     priority: 55,
+    // MNE-001-325 part 2c: the IRS names no single source (quoted in
+    // src/ai/docs/us-tax.md), so until the firm picks one a United States
+    // entity converts only with the rates a person set by hand (ADR-0006).
+    jurisdictions: {
+      US: {
+        defaultValue: 'manual',
+        defaultRationale:
+          'The IRS names no single source: «Use the exchange rate prevailing when you receive, pay, or accrue the item. ' +
+          'If there is more than one exchange rate, use the one that most properly reflects your income.» Which source ' +
+          'is your criterion, so until you pick one I convert only with the rates a person set by hand, and stop when ' +
+          'the day has none.',
+        whyAsking:
+          'Several publishers print a different rate for the same day, and the IRS asks for the one that most properly ' +
+          'reflects your income. Which one your books use is your criterion, not something I can look up.',
+        ifSkipped: 'I use only the rates a person set by hand with `fx rate set --source manual`, and stop when the day has none.',
+        options: [
+          { value: 'manual', label: 'Rates a person sets by hand with `fx rate set`, from the bank or publisher you use' },
+          { value: 'fed', label: 'Federal Reserve (stored as fed), a government source the IRS lists; set with `fx rate set --source fed`' },
+        ],
+      },
+    },
   },
   {
     // MNE-001-083 · #305: the owner's decision of 2026-09-26 (MNE-001-006).
@@ -2085,6 +2263,32 @@ export const POLICY_CATALOG: PolicySpec[] = [
     priority: 57,
   },
   {
+    // MNE-001-955 (#1066), part 1 · A foreign-currency payment through a bank account kept in
+    // another currency; MNE-001-1150, a customer receipt deposited into one. Reader:
+    // `declaredBankAmount` (ar-ap-posting.ts), once per vendor payment or customer receipt, only
+    // on that mismatch; any value it does not know fails closed.
+    key: 'fx_payment_through_other_currency_account',
+    textKey: 'fx_payment_through_other_currency_account',
+    category: 'contable',
+    question:
+      'A foreign-currency payment or collection goes through a bank account kept in another currency, and the bank converted it at its own rate: is it recorded, and at what figure?',
+    impact:
+      'Governs `payment create` for a vendor bill and `receipt record` for a customer invoice in a foreign currency, when the money goes through a bank account kept in another currency; ar-ap-posting.ts reads it only when the bank account is kept in a currency other than the payment\'s. With "refuse" nothing is recorded and the message says why. With "bank_amount" the person states with --bank-amount what the bank took or credited, in the currency the books are kept in: the bank line is that amount, with no amount in the foreign currency, so the closing revaluation does not revalue that account; each bill or invoice is settled at its own rate, and the gap is realized exchange gain or loss. An account kept in a third currency is refused under both. Linking such an account afterwards with `payment trace record --bank` is still refused.',
+    options: [
+      { value: 'refuse', label: 'Refuse it: the money goes through an account in its own currency' },
+      { value: 'bank_amount', label: 'Record what the bank took or credited, stated with --bank-amount; the gap is realized exchange difference' },
+    ],
+    defaultValue: 'refuse',
+    defaultRationale:
+      'NIF B-15, as the accounting manual of this system carries it, makes the difference between a document\'s historical rate and the rate at which it is paid or collected a realized exchange difference. When the money goes through an account in another currency that rate is the bank\'s, and only the person holding the bank statement knows it. Refusing records nothing at a figure the firm did not state: the conservative option of ADR-0006, and what the system did before this key.',
+    whyAsking:
+      'Firms differ: some pay foreign bills and collect foreign invoices only through an account in that currency, others use their peso account and book what the bank charged or credited. Until you choose, I refuse such a payment or collection, as before this key.',
+    whatIDo:
+      'With "refuse" I refuse the payment or collection and name the account. With "bank_amount" I book the amount the bank took or credited, and the realized difference against each document\'s rate.',
+    ifSkipped: 'I refuse a foreign-currency payment or collection through a bank account kept in another currency.',
+    priority: 57,
+  },
+  {
     // MNE-001-894 (#1073) · The rate a received CFDI in another currency is born at. Reader:
     // `receivedFxOf` (pre-registration-service.ts), once for each such CFDI, at both doors that
     // turn one into a bill; any value it does not know holds the CFDI, as `hold` does.
@@ -2113,6 +2317,7 @@ export const POLICY_CATALOG: PolicySpec[] = [
   {
     key: 'rep_moneda_extranjera',
     textKey: 'rep_foreign_currency',
+    jurisdictions: MEXICO_ONLY,
     category: 'contable',
     question: 'A receipt in a currency other than the functional one: register it, or leave it for review?',
     impact:
@@ -2148,6 +2353,7 @@ export const POLICY_CATALOG: PolicySpec[] = [
   {
     key: 'efirma_max_accesos_diarios',
     textKey: 'efirma_max_daily_accesses',
+    jurisdictions: MEXICO_ONLY,
     category: 'seguridad',
     question: 'How many e.firma decryptions per day are normal?',
     impact:
@@ -2171,6 +2377,7 @@ export const POLICY_CATALOG: PolicySpec[] = [
   {
     key: 'efirma_accion_anomalia',
     textKey: 'efirma_anomaly_action',
+    jurisdictions: MEXICO_ONLY,
     category: 'seguridad',
     question: 'When an anomalous e.firma access pattern is detected, block or only alert?',
     impact:
@@ -2222,13 +2429,15 @@ export const POLICY_CATALOG: PolicySpec[] = [
   {
     key: 'ingest_auto_post_max_monto',
     textKey: 'ingest_auto_post_max_amount',
+    // MNE-001-325 part 2b: an amount in the entity's legal currency.
+    denomination: 'legal_currency',
     category: 'operativa',
     question: 'What is the maximum amount the AI can post without human review?',
     impact: 'Hard cap for auto-posting. Above this amount it always goes through review.',
     options: [
-      { value: '5000', label: '$5,000 — minor expenses only' },
-      { value: '10000', label: '$10,000' },
-      { value: '50000', label: '$50,000' },
+      { value: '5000', label: '5,000 MXN — minor expenses only' },
+      { value: '10000', label: '10,000 MXN' },
+      { value: '50000', label: '50,000 MXN' },
     ],
     defaultValue: '10000',
     defaultRationale: 'Bounds the exposure while a track record is built.',
@@ -2237,8 +2446,20 @@ export const POLICY_CATALOG: PolicySpec[] = [
     whatIDo:
       'It is a hard cap: above that amount an invoice always goes to review, no matter how confident the classification is.',
     ifSkipped:
-      'The cap stays at $10,000.',
+      'The cap stays at 10,000 MXN.',
     priority: 13,
+    // MNE-001-325 part 2b: no US rule states this cap; the conservative
+    // option is that nothing posts without review until the firm sets one.
+    jurisdictions: {
+      US: {
+        defaultValue: '0',
+        defaultRationale:
+          'I have no official US figure for how much may post without a person, so I do not invent one: until you ' +
+          'type your cap in USD, every invoice goes to review, which is the conservative option.',
+        ifSkipped: 'The cap stays at 0 USD: every invoice goes to review.',
+        options: [{ value: '0', label: '0 USD — every invoice goes to review until you type your cap in USD' }],
+      },
+    },
   },
 
   // ── Business ──
@@ -2256,6 +2477,7 @@ export const POLICY_CATALOG: PolicySpec[] = [
     // firm's call, not the system's.
     key: 'rep_faltante_recibido',
     textKey: 'rep_missing_received',
+    jurisdictions: MEXICO_ONLY,
     category: 'fiscal',
     question: 'At close, a supplier payment on a PPD bill has no REP yet, though its VAT was already credited. Block the close, just warn, or not watch it at close?',
     impact:
@@ -2285,6 +2507,7 @@ export const POLICY_CATALOG: PolicySpec[] = [
     // REP de un cobro nuestro lo debemos EMITIR nosotros, con plazo del SAT.
     key: 'rep_faltante_emitido',
     textKey: 'rep_missing_issued',
+    jurisdictions: MEXICO_ONLY,
     category: 'fiscal',
     question: 'At close, a customer collection has no REP issued by us. Block the close or just warn?',
     impact:
@@ -2469,6 +2692,8 @@ export const POLICY_CATALOG: PolicySpec[] = [
     // existente y no inventar una compuerta paralela.
     key: 'cotejo_monto_maximo_auto',
     textKey: 'match_max_auto_amount',
+    // MNE-001-325 part 2b: an amount in the entity's legal currency.
+    denomination: 'legal_currency',
     category: 'operativa',
     question: 'Above what amount must a human confirm a match, however sure the engine is?',
     impact:
@@ -2476,8 +2701,8 @@ export const POLICY_CATALOG: PolicySpec[] = [
       'left for a person even at 0.99. Combined with the unbreakable floor by Math.min, so the ' +
       'stricter of the two always wins and no setting here can raise it.',
     options: [
-      { value: '10000', label: '$10,000 — a person sees every material movement' },
-      { value: '50000', label: '$50,000 — same ceiling the auto-posting floor uses' },
+      { value: '10000', label: '10,000 MXN — a person sees every material movement' },
+      { value: '50000', label: '50,000 MXN — same ceiling the auto-posting floor uses' },
       { value: '0', label: 'No amount gate: confidence alone decides' },
     ],
     defaultValue: '50000',
@@ -2489,8 +2714,24 @@ export const POLICY_CATALOG: PolicySpec[] = [
     whatIDo:
       'Over this amount I stop and show you the candidate instead of pairing it, no matter how sure I am. Under it, the confidence threshold decides.',
     ifSkipped:
-      'I stop at $50,000, the same ceiling that governs automatic posting.',
+      'I stop at 50,000 MXN, the same ceiling that governs automatic posting.',
     priority: 41,
+    // MNE-001-325 part 2b: no US rule states this ceiling, and '0' already
+    // means no amount gate; the ask value (ASK_EVERY_MATCH) leaves every line
+    // for a person until the firm types its ceiling in USD (ADR-0006).
+    jurisdictions: {
+      US: {
+        defaultValue: 'preguntar',
+        defaultRationale:
+          'I have no official US figure for how much I may pair without a person, so I do not invent one: until ' +
+          'you type your ceiling in USD, a person confirms every match.',
+        ifSkipped: 'A person confirms every match until you type a ceiling in USD.',
+        options: [
+          { value: 'preguntar', label: 'Ask: a person confirms every match until you type a ceiling in USD' },
+          { value: '0', label: 'No amount gate: confidence alone decides' },
+        ],
+      },
+    },
   },
   {
     // F04 · El pago corto. `payment apply --mode residual` cierra un gasto
@@ -2562,6 +2803,7 @@ export const POLICY_CATALOG: PolicySpec[] = [
   {
     key: 'subsidio_al_empleo_entregado_registro',
     textKey: 'employment_subsidy_paid_treatment',
+    jurisdictions: MEXICO_ONLY,
     category: 'contable',
     question:
       'The employment subsidy over the ISR that was handed to the worker in cash (the rule before 1 May 2024): a receivable from the tax authority or an expense of the firm?',
@@ -2597,6 +2839,7 @@ export const POLICY_CATALOG: PolicySpec[] = [
   {
     key: 'subsidio_al_empleo_redondeo',
     textKey: 'employment_subsidy_rounding',
+    jurisdictions: MEXICO_ONLY,
     category: 'fiscal',
     question:
       'How do you round the employment subsidy of a pay period shorter than a month: once, on the period amount, or first on the daily amount?',
@@ -2634,6 +2877,7 @@ export const POLICY_CATALOG: PolicySpec[] = [
   {
     key: 'employment_subsidy_separate_run',
     textKey: 'employment_subsidy_separate_run',
+    jurisdictions: MEXICO_ONLY,
     category: 'fiscal',
     question:
       'When a worker gets a second paycheck in the same pay period (an aguinaldo paid in its own run, for example), how much employment subsidy does it carry?',
@@ -2679,6 +2923,7 @@ export const POLICY_CATALOG: PolicySpec[] = [
   {
     key: 'separate_payment_isr',
     textKey: 'separate_payment_isr',
+    jurisdictions: MEXICO_ONLY,
     category: 'fiscal',
     question:
       'When a worker gets a second paycheck in the same pay period (an aguinaldo paid in its own run, for example), on what base is its ISR withheld?',
@@ -2709,6 +2954,7 @@ export const POLICY_CATALOG: PolicySpec[] = [
   {
     key: 'minimum_wage_isr_exemption',
     textKey: 'minimum_wage_isr_exemption',
+    jurisdictions: MEXICO_ONLY,
     category: 'fiscal',
     question:
       'When a worker who earns the minimum wage of their area also gets another taxed earning in the pay period, is ISR withheld on the whole base or only on the excess over the minimum wage?',
@@ -2735,6 +2981,7 @@ export const POLICY_CATALOG: PolicySpec[] = [
   {
     key: 'imss_old_age_band_edge',
     textKey: 'imss_old_age_band_edge',
+    jurisdictions: MEXICO_ONLY,
     category: 'fiscal',
     question:
       'When a worker\'s SBC falls just above the upper edge of a band of the employer cesantía en edad avanzada y vejez quota, which band does it pay?',
@@ -2762,6 +3009,7 @@ export const POLICY_CATALOG: PolicySpec[] = [
   {
     key: 'imss_old_age_minimum_wage_area',
     textKey: 'imss_old_age_minimum_wage_area',
+    jurisdictions: MEXICO_ONLY,
     category: 'fiscal',
     question:
       'Which minimum wage measures the «1.00 SM» band of the employer cesantía en edad avanzada y vejez quota: the one of your employer registration\'s area, or the general zone\'s for every worker?',
@@ -2787,6 +3035,7 @@ export const POLICY_CATALOG: PolicySpec[] = [
   {
     key: 'declaracion_redondeo_a_pesos',
     textKey: 'filing_rounding_to_pesos',
+    jurisdictions: MEXICO_ONLY,
     category: 'fiscal',
     question:
       'In the monthly tax workpaper, which figures do you adjust to whole pesos: every line you capture, or only the amount payable?',
@@ -2823,6 +3072,7 @@ export const POLICY_CATALOG: PolicySpec[] = [
   {
     key: 'iva_creditable_proration',
     textKey: 'iva_creditable_proration',
+    jurisdictions: MEXICO_ONLY,
     category: 'fiscal',
     question:
       'When the entity collects exempt or non-taxed acts next to taxed ones, which proportion credits the IVA it paid: the month\'s, or the prior year\'s?',
@@ -2864,6 +3114,7 @@ export const POLICY_CATALOG: PolicySpec[] = [
   {
     key: 'provisional_isr_sales_returns',
     textKey: 'provisional_isr_sales_returns',
+    jurisdictions: MEXICO_ONLY,
     category: 'fiscal',
     question:
       'In the provisional ISR, do sales returns, discounts and allowances lower the nominal income, or are they left to the annual return as a deduction?',
@@ -2903,6 +3154,7 @@ export const POLICY_CATALOG: PolicySpec[] = [
   {
     key: 'overtime_isr_exemption',
     textKey: 'overtime_isr_exemption',
+    jurisdictions: MEXICO_ONLY,
     category: 'fiscal',
     question: 'Do you apply the ISR exemption of LISR art. 93 fr. I to the overtime you pay?',
     impact:
@@ -2937,6 +3189,7 @@ export const POLICY_CATALOG: PolicySpec[] = [
   {
     key: 'overtime_exempt_weeks',
     textKey: 'overtime_exempt_weeks',
+    jurisdictions: MEXICO_ONLY,
     category: 'fiscal',
     question: 'How many weeks of service does a pay period count for the overtime cap of LISR art. 93 fr. I (5 UMA per week)?',
     impact:
@@ -2958,6 +3211,7 @@ export const POLICY_CATALOG: PolicySpec[] = [
   {
     key: 'isn_estado_que_causa',
     textKey: 'isn_taxing_state',
+    jurisdictions: MEXICO_ONLY,
     category: 'fiscal',
     question:
       'For the state payroll tax (ISN), which state does a worker belong to: the one where the work is performed, or the one of the firm\'s tax domicile?',
@@ -2990,6 +3244,7 @@ export const POLICY_CATALOG: PolicySpec[] = [
   {
     key: 'isn_momento_de_causacion',
     textKey: 'isn_recognition_basis',
+    jurisdictions: MEXICO_ONLY,
     category: 'contable',
     question:
       'Do you accrue the ISN when the payroll is earned, or when it is paid?',
@@ -3014,6 +3269,7 @@ export const POLICY_CATALOG: PolicySpec[] = [
   {
     key: 'provision_cuotas_patronales',
     textKey: 'employer_contribution_accrual',
+    jurisdictions: MEXICO_ONLY,
     category: 'contable',
     question:
       'Do you accrue the employer IMSS and INFONAVIT contributions with every pay run, or once a month when they are paid?',
@@ -3045,6 +3301,7 @@ export const POLICY_CATALOG: PolicySpec[] = [
     // entry of `pay-run post`.
     key: 'benefit_payment_against_provision',
     textKey: 'benefit_payment_against_provision',
+    jurisdictions: MEXICO_ONLY,
     category: 'contable',
     question:
       'When a pay run pays aguinaldo, vacation days or vacation premium, does the payment settle the provision the close accrued, or is it expense when paid?',
@@ -3070,6 +3327,7 @@ export const POLICY_CATALOG: PolicySpec[] = [
     // `readBenefitCorrectionPeriod` (payroll/common/benefit-payment-correction.ts).
     key: 'benefit_payment_correction_period',
     textKey: 'benefit_payment_correction_period',
+    jurisdictions: MEXICO_ONLY,
     category: 'contable',
     question:
       'The correction of benefits a pay run paid to wages while their provision held them: in which period is its entry dated?',
@@ -3186,6 +3444,7 @@ export const POLICY_CATALOG: PolicySpec[] = [
     // doctor and the close checklist go through.
     key: 'withholding_accounts_layout',
     textKey: 'withholding_accounts_layout',
+    jurisdictions: MEXICO_ONLY,
     category: 'contable',
     question: 'On which accounts does the ISR and VAT this entity withholds from its suppliers accumulate?',
     impact:
@@ -3226,6 +3485,7 @@ export const POLICY_CATALOG: PolicySpec[] = [
     // both on 2140, with payroll ISR. Read by withholding-accounts.ts.
     key: 'withholding_accounts_existing',
     textKey: 'withholding_accounts_existing',
+    jurisdictions: MEXICO_ONLY,
     category: 'contable',
     question: 'When an existing entity\'s withholding roles do not follow the layout, what do I do?',
     impact:
@@ -3260,6 +3520,7 @@ export const POLICY_CATALOG: PolicySpec[] = [
     // vendor payment recorded with --method cash. Reader: cash-deductibility.ts.
     key: 'cash_over_limit_outside_ingestion',
     textKey: 'cash_over_limit_outside_ingestion',
+    jurisdictions: MEXICO_ONLY,
     category: 'fiscal',
     question: 'When a bill is settled in cash above the LISR limit outside the CFDI ingestion, what do I do?',
     impact:
@@ -3296,6 +3557,7 @@ export const POLICY_CATALOG: PolicySpec[] = [
     // of 19 Nov 2026 on #789: «Rechazar + clave para diferir».
     key: 'cheque_advance_before_cashing',
     textKey: 'cheque_advance_before_cashing',
+    jurisdictions: MEXICO_ONLY,
     category: 'fiscal',
     question:
       'An advance received by cheque is applied to an invoice before the bank cashes the cheque, where it would cancel IVA not caused yet: what do I do?',
@@ -3327,6 +3589,7 @@ export const POLICY_CATALOG: PolicySpec[] = [
     // 2026 on #623 (comment 7013109077): «Mantener causado + clave».
     key: 'plain_receipt_unapply_iva',
     textKey: 'plain_receipt_unapply_iva',
+    jurisdictions: MEXICO_ONLY,
     category: 'fiscal',
     question:
       'A receipt with no advance treatment is unapplied from a PPD invoice: does the IVA its collection caused stay caused, or go back to uncollected?',
@@ -3361,6 +3624,7 @@ export const POLICY_CATALOG: PolicySpec[] = [
     // `reversedAfterCashing` in iva-workpaper.ts.
     key: 'note_reversal_after_cashing_iva',
     textKey: 'note_reversal_after_cashing_iva',
+    jurisdictions: MEXICO_ONLY,
     category: 'fiscal',
     question:
       'A credit note issued while a customer cheque was held is reversed after the bank cashed the cheque: in which month does the IVA paper count the IVA the note no longer restitutes?',
@@ -3391,6 +3655,7 @@ export const POLICY_CATALOG: PolicySpec[] = [
     // which the DIOT and the IVA workpaper call once for each month they build.
     key: 'vendor_undo_iva_month',
     textKey: 'vendor_undo_iva_month',
+    jurisdictions: MEXICO_ONLY,
     category: 'fiscal',
     question:
       'A vendor payment that released a bill\'s IVA is unapplied or reversed in a later month: in which month do the DIOT and the IVA workpaper take that IVA out?',
@@ -3456,7 +3721,7 @@ export const POLICY_CATALOG: PolicySpec[] = [
     category: 'contable',
     question: 'An asset is disposed of during a month: is that month depreciated first?',
     impact:
-      'Governs `asset dispose`; asset-dispose.ts reads it once for each disposal. The draft cancels the cost and the accumulated depreciation of the live rows, and books the rest as a loss. ' +
+      'Governs `asset dispose`; asset-dispose.ts reads it once for each disposal. The draft cancels the cost and the accumulated depreciation of the live rows, and books the rest, less any proceeds of a sale, as a loss or a gain. ' +
       'With "through_previous_month" the asset is depreciated through the month before the disposal: a month already posted on or after the disposal month is refused, naming its entry. ' +
       'With "through_disposal_month" the month of the disposal must be posted first (depreciation post), and the loss is one month of depreciation lower.',
     options: [
@@ -3484,6 +3749,7 @@ export const POLICY_CATALOG: PolicySpec[] = [
     // (fiscal/withheld-vat-credit.ts), once for each month the paper builds.
     key: 'withheld_vat_credit_month',
     textKey: 'withheld_vat_credit_month',
+    jurisdictions: MEXICO_ONLY,
     category: 'fiscal',
     question:
       'A vendor\'s bill carries IVA the entity withholds and remits (LIVA art. 1o.-A): in which month does the IVA workpaper credit that withheld IVA?',
@@ -3508,6 +3774,110 @@ export const POLICY_CATALOG: PolicySpec[] = [
       'With "after_remittance" I leave the withheld IVA out of the month of the payment and credit it in the paper of the following month, when you state its remittance there. With "payment_month" I credit the whole IVA of the bill in the month of its payment.',
     ifSkipped: 'I credit it only in the paper of the following month, when its remittance is stated there.',
     priority: 63,
+  },
+  {
+    // MNE-001-979 (#1084, the norms review of 27 Nov 2026, finding G39). An
+    // approved US run books its Form 941 tax with a deposit date, and that date
+    // depends on the entity's deposit schedule. The law decides the schedule by
+    // a lookback this system does not compute yet (MNE-001-338), so the firm
+    // states it. Reader: `accrueUsLiabilities` (payroll/usa/us-employer-liability.ts),
+    // once for each approved run with US paychecks.
+    key: 'us_federal_deposit_schedule',
+    textKey: 'us_federal_deposit_schedule',
+    jurisdictions: UNITED_STATES_ONLY,
+    category: 'fiscal',
+    question: 'Is the entity a monthly or a semiweekly depositor of its Form 941 taxes this year?',
+    impact:
+      'Governs the due date of the 941_federal row an approved US run books in employer_tax_liabilities; us-employer-liability.ts reads it once for each approved run with US paychecks. ' +
+      'With "semiweekly" the taxes of a Wednesday, Thursday or Friday payday are due the following Wednesday, and those of a Saturday to Tuesday payday the following Friday. ' +
+      'With "monthly" the taxes of every payday of a month are due the 15th of the following month. ' +
+      'Under either answer $100,000 accumulated on a day of a deposit period is due the next business day, and a monthly depositor that reaches it is treated as semiweekly through the end of the following year. ' +
+      'FUTA and the state taxes do not read this key.',
+    options: [
+      { value: 'semiweekly', label: 'Semiweekly: more than $50,000 of Form 941 taxes in the lookback period' },
+      { value: 'monthly', label: 'Monthly: $50,000 or less in the lookback period' },
+    ],
+    defaultValue: 'semiweekly',
+    defaultRationale:
+      'IRS Publication 15, section 11, as payroll.md of this system quotes it: the schedule is decided before each year by the Form 941 taxes of the lookback period, July 1 to June 30, monthly for $50,000 or less and semiweekly for more. ' +
+      'This system does not compute the lookback yet, and the semiweekly date is never later than the monthly one for the same payday, so a deposit made by it is never late: the conservative option of ADR-0006. ' +
+      'A firm whose lookback was $50,000 or less, or a new employer in its first year, answers "monthly".',
+    whyAsking:
+      'Whether a payday\'s taxes are due within days or by the 15th of next month depends on what the entity reported in its lookback period, which I do not compute yet.',
+    whatIDo:
+      'With "semiweekly" I date the 941 deposit of each payday the following Wednesday or Friday. With "monthly" I date it the 15th of the following month.',
+    ifSkipped: 'I date it as a semiweekly depositor, the earlier date.',
+    priority: 64,
+  },
+  {
+    // MNE-001-977 (#91, the norms review of 27 Nov 2026, finding G05). A US bonus
+    // or commission withholds its federal income tax by IRS Publication 15, section
+    // 7: a flat 22 % or the aggregate method is the employer's choice; the
+    // mandatory cases (no income tax withheld from regular wages, the excess over
+    // $1,000,000) are law and not asked. Reader: `readUsSupplementalWageMethod`
+    // (payroll/usa/federal/supplemental-wages.ts), once for each run with a US
+    // paycheck that has supplemental wages.
+    key: 'us_supplemental_wage_method',
+    textKey: 'us_supplemental_wage_method',
+    jurisdictions: UNITED_STATES_ONLY,
+    category: 'fiscal',
+    question: 'How does the entity withhold federal income tax on supplemental wages, such as a bonus or a commission?',
+    impact:
+      'Governs the federal income tax of a US paycheck with supplemental wages: a line marked is_supplemental, or any line of a bonus run; supplemental-wages.ts reads it once for each run with such a paycheck. ' +
+      'With "flat_rate" the supplemental wages are withheld at the optional flat rate of IRS Publication 15, section 7 (22 % in 2024, 2025 and 2026), and the regular wages of the same paycheck by Worksheet 1A. ' +
+      'With "aggregate" they are added to the regular wages paid with them or, paid apart, to the last regular wages and the supplemental wages paid since; the tax is figured on the total and what those wages already withheld is subtracted. ' +
+      'Under either answer the aggregate method applies when no income tax was withheld from the worker\'s regular wages this year or last, and the supplemental wages over $1,000,000 in the calendar year are withheld at the mandatory rate (37 %). ' +
+      'The state income tax does not read this key.',
+    options: [
+      { value: 'flat_rate', label: 'Optional flat rate: 22 % of the supplemental wages (Publication 15, section 7, method 1a)' },
+      { value: 'aggregate', label: 'Aggregate: added to the regular wages, less the tax already withheld (method 1b)' },
+    ],
+    defaultValue: 'flat_rate',
+    defaultRationale:
+      'IRS Publication 15, section 7, as payroll.md of this system quotes it: a supplemental payment identified separately may be withheld at a flat 22 % («no other percentage allowed») or by adding it to the regular wages (method 1b), and only by method 1b when no income tax was withheld from the regular wages in the current or preceding calendar year. ' +
+      'This system checks that condition itself and applies method 1b where the law requires it, so "flat_rate" is used only where Publication 15 allows it. ' +
+      'Between the two, the flat rate withholds no less in the common case: the aggregate method figures the tax as if the bonus were paid every period, so for a worker whose wages and bonus stay within the 22 % bracket it withholds less (a single worker paid 2,000.00 biweekly in 2026: a 5,000.00 bonus withholds 1,100.00 flat against 1,090.54 aggregated, and a 1,000.00 bonus 220.00 against 164.23). ' +
+      'That is the conservative option of ADR-0006. ' +
+      'A firm whose workers earn above the 24 % bracket, where the aggregate method withholds more, answers "aggregate".',
+    whyAsking:
+      'Publication 15 lets the employer choose how to withhold on a bonus paid separately, and the two methods withhold different amounts.',
+    whatIDo:
+      'With "flat_rate" the paycheck withholds 22 % of the supplemental wages. With "aggregate" I add them to the regular wages, figure the tax on the total and subtract what was already withheld.',
+    ifSkipped: 'The paycheck withholds the flat 22 %, or by the aggregate method where the law requires it.',
+    priority: 65,
+  },
+  {
+    // MNE-001-981 (#1084, part 2; the norms review of 27 Nov 2026, findings
+    // G16 and G17). A state with a balance of federal advances reduces the FUTA
+    // credit (IRC §3302(c)(2)); the year's rate comes out in November. Whether
+    // each run books it at the last known rate or the year end books it is the
+    // firm's. Reader: `creditReductionRateToAccrue`
+    // (payroll/usa/federal/futa-credit-reduction.ts), once for each pay run.
+    key: 'us_futa_credit_reduction_accrual',
+    textKey: 'us_futa_credit_reduction_accrual',
+    jurisdictions: UNITED_STATES_ONLY,
+    category: 'fiscal',
+    question: 'When does a pay run book the FUTA credit reduction of a state that owes federal advances?',
+    impact:
+      'Governs the FUTA a US paycheck charges in a credit reduction state; futa-credit-reduction.ts reads it once for each pay run with a US paycheck in a work state. ' +
+      'With "each_run_at_last_known_rate" each paycheck charges the rate after the maximum credit plus the work state\'s credit reduction in legal_parameters on the pay date, the last one known, and the FUTA liability and its entry carry it. ' +
+      'With "at_year_end" each paycheck charges the rate after the maximum credit only, and the Form 940 names the credit reduction left to book. ' +
+      'Line 11 and Schedule A of the Form 940 always use the year\'s official rate.',
+    options: [
+      { value: 'each_run_at_last_known_rate', label: 'With each pay run, at the last known rate of the work state' },
+      { value: 'at_year_end', label: 'At the year end, when the year\'s rate is published' },
+    ],
+    defaultValue: 'each_run_at_last_known_rate',
+    defaultRationale:
+      'IRC §3302(c)(2) reduces the FUTA credit of an employer paying wages in a state with a balance of federal advances, and the Schedule A (Form 940) of each year prints the rate, which the Department of Labor sets in November. ' +
+      'Booking it with each run at the last known rate recognizes the larger liability earlier, the conservative option of ADR-0006; the Instructions for Form 940 let the extra liability be deposited during the year, though it is due with the fourth quarter. ' +
+      'A firm that books it when the year\'s rate is published answers "at_year_end".',
+    whyAsking:
+      'The year\'s credit reduction rate is published in November, after most of the year\'s pay runs: whether each run books it at the last known rate or the year end books it all is the firm\'s choice.',
+    whatIDo:
+      'With "each_run_at_last_known_rate" I add the work state\'s last known credit reduction to each paycheck\'s FUTA. With "at_year_end" I charge the rate after the maximum credit only, and the Form 940 names what is left to book.',
+    ifSkipped: 'I add it to each paycheck\'s FUTA at the last known rate, the larger liability first.',
+    priority: 64,
   },
   {
     // #242. "Today" was the UTC day: from 18:00 to midnight in Mexico City it

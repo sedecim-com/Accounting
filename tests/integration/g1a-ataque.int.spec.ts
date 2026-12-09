@@ -9,6 +9,7 @@ import {
 } from './helpers/tenant-fixture.js';
 import { query, closeDatabase, enterTenant } from '../../src/database/connection.js';
 import { createJournalEntry, drainAttestations } from '../../src/services/accounting/posting.js';
+import { insertLegacyPostedEntry } from './helpers/legacy-entry.js';
 import { softClosePeriod, hardClosePeriod } from '../../src/services/accounting/period-close.js';
 import {
   reopenClosedPeriod,
@@ -369,7 +370,15 @@ describe('el residuo más pequeño que se puede firmar', () => {
     // 4200 guarda 100.0001 de antes: el barrido postea 100.00, cortado hacia
     // cero, y la diezmilésima se queda en la cuenta para el ajuste de MNE-001-863.
     await asiento(f, 12, 'Servicio', f.cuentas['1111'], f.cuentas['4200'], '100.0000');
-    await asiento(f, 12, 'Fracción heredada', f.cuentas['1111'], f.cuentas['4200'], '0.0001');
+    // Escrito como se posteó entonces: el motor ya niega ese renglón (MNE-001-862 parte 2g).
+    await insertLegacyPostedEntry({
+      entityId: f.entityId, date: '2026-12-10', entryType: JournalEntryType.STANDARD, description: 'Fracción heredada',
+      lines: [
+        { account_id: f.cuentas['1111'], debit_amount: '0.0001', credit_amount: null, description: 'Fracción heredada' },
+        { account_id: f.cuentas['4200'], debit_amount: null, credit_amount: '0.0001', description: 'Fracción heredada' },
+      ],
+      userId: f.userId,
+    });
     await acceptSealOverUnsealedMonths(f);
     await softClosePeriod(f.periodos[12], f.entityId, f.userId);
     await expect(hardClosePeriod(f.periodos[12], f.entityId, f.userId)).rejects.toThrow(/4200 [^;]*: -0\.0001/);

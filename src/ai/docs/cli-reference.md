@@ -13,7 +13,7 @@ Notes for the agent:
   config file (./mnemosine.config.json before ~/.mnemosine/config.json).
 - It is listed only on the root help below, but the long spelling
   `--tenant <uuid>` is taken before AND after any subcommand. The short
-  spelling is `-T` at the root and `-t` on the 271 of 429 subcommands
+  spelling is `-T` at the root and `-t` on the 283 of 447 subcommands
   that declare it; the rest answer `-t` with "unknown option", so prefer the
   long spelling and you never have to check.
 - A tenant that is not a UUID exits 2, whichever of the three sources
@@ -105,8 +105,10 @@ Commands:
   e-accounting|contabilidad-electronica  Mexican e-accounting (Anexo 24): build the XML the SAT expects, and check it
   diot                                   Mexican DIOT: build the month from paid transactions, check it, and export the working paper
   filing|declaracion                     Tax returns of the entity: the working papers behind them, and the record of those filed
+  w2                                     The W-2 of each US worker: the annual wage and tax statement, prepared here and filed by a person
   annual|anual                           The year of the entity for tax: the figures read off its filed annual return, and its income tax proposed at close
   ptu                                    The workers' share in profits (PTU, LFT art. 117-131)
+  legal-parameter|parametro-legal        The figures of the law, each with the date it starts to rule and its official source
   isn                                    Mexican state payroll tax: capture the state rates with their grounds, and see what a pay run owes
   tax-deposit|entero                     Employer tax liabilities: what is owed, to whom, and by when
   garnishment|embargo                    Court-ordered wage withholding: file an order, see the cascade, stop it
@@ -983,12 +985,14 @@ Options:
   -e, --entity <idOrName>                 Legal entity
   -v, --verbose                           Explain each decision: why I ask, what I do, what skipping costs, and what your own data says
   -a, --all                               Include definitions already resolved and dismissed
+  --jurisdiction <code>                   List the tenant answers of this fiscal jurisdiction (MX or US), only the keys that apply there; --entity must be one of its entities
   -h, --help                              display help for command
 
 Commands:
   define|definir [options] <key> [value]  Defines a pending decision (the value takes effect immediately)
   dismiss|descartar [options] <key>       Marks a definition as not applicable (leaves the agenda)
   reopen|reabrir [options] <key>          Reopens an already resolved definition (the policy changed)
+  explain|explicar [options] <key>        Explains where the value of a decision comes from: the five links, what each holds, and which one answers
 ```
 
 ### `mnemosine pending define` (alias: definir)
@@ -1011,6 +1015,12 @@ Options:
                            must be one of them
   -y, --yes                skip the confirmation prompt
   -h, --help               display help for command
+
+Examples:
+  Answer a key for one entity:
+    mnemosine pending define zona_horaria America/Mexico_City --entity "Acme SA"
+  Answer it for every United States entity of the tenant without an answer of its own:
+    mnemosine pending define destino_del_resultado_del_ejercicio directo_a_acumulados --jurisdiction US --entity "Delaware Inc"
 ```
 
 ### `mnemosine pending dismiss` (alias: descartar)
@@ -1028,6 +1038,10 @@ Options:
                            (MX or US); --entity must be one of its entities
   -y, --yes                skip the confirmation prompt
   -h, --help               display help for command
+
+Examples:
+  A question that does not apply to one entity:
+    mnemosine pending dismiss lleva_inventarios --entity "Acme SA" --note "Services only"
 ```
 
 ### `mnemosine pending reopen` (alias: reabrir)
@@ -1044,6 +1058,40 @@ Options:
   -y, --yes                skip the confirmation prompt
   --reason <text>          justification recorded in the audit trail (required)
   -h, --help               display help for command
+
+Examples:
+  The policy changed: ask the key again for one entity:
+    mnemosine pending reopen zona_horaria --entity "Acme SA"
+```
+
+### `mnemosine pending explain` (alias: explicar)
+
+```
+Usage: mnemosine pending explain|explicar [options] <key>
+
+Explains where the value of a decision comes from: the five links, what each
+holds, and which one answers
+
+Arguments:
+  key                                      Decision key (see: mnemosine pending --all)
+
+Options:
+  -e, --entity <idOrName>                  Legal entity
+  --jurisdiction <code>                    Explain the tenant answer of this fiscal jurisdiction (MX or US); --entity must be one of its entities
+  --format <table|json|ndjson|csv|tsv|md>  output format (default: "table")
+  --json                                   shorthand for --format json
+  -o, --output <path>                      write to a file instead of stdout
+  --fields [names]                         comma-separated columns; with no value, lists the available ones
+  -q, --quiet                              identifiers only, one per line, for piping
+  -h, --help                               display help for command
+
+Examples:
+  Where the value of a key comes from, for one entity:
+    mnemosine pending explain destino_del_resultado_del_ejercicio --entity "Delaware Inc"
+  The same key, for the tenant answer of the United States:
+    mnemosine pending explain destino_del_resultado_del_ejercicio --jurisdiction US --entity "Delaware Inc"
+  The five links as JSON, for a script:
+    mnemosine pending explain zona_horaria --json
 ```
 
 ## `mnemosine login` (alias: entrar)
@@ -1322,6 +1370,7 @@ Commands:
   use|usar [options] <idOrName>          Pin the entity that later commands operate on
   create|crear [options] <name>          Create a legal entity with its chart of accounts, roles and payroll mapping
   edit|editar [options] <idOrName>       Set the tax regime, fiscal postal code, IMSS employer registration or minimum-wage zone of an entity
+  risk-premium|prima-riesgo              The work-risk premium of the entity's IMSS employer registration, with its window
   archive|archivar [options] <idOrName>  Archive an entity (never deletes: its ledger has to survive)
   unset|limpiar [options]                Clear the pinned entity; commands go back to requiring --entity
   help [command]                         display help for command
@@ -1413,32 +1462,37 @@ Usage: mnemosine entity create|crear [options] <name>
 Create a legal entity with its chart of accounts, roles and payroll mapping
 
 Arguments:
-  name                        legal name of the company
+  name                         legal name of the company
 
 Options:
-  -e, --entity <idOrName>     legal entity to operate on (defaults to the active
-                              one)
-  -t, --tenant <id>           tenant (firm) whose data to scope to
-  -u, --user <email>          acting user, for attribution and permissions
-  --tax-id <id>               RFC (Mexico) or EIN (USA)
-  --country <code>            MX or USA (default: "MX")
-  --currency <code>           functional currency (defaults to the country's)
-  --chart <strategy>          auto | siempre | nunca — whether to seed the base
-                              chart (default: "auto")
-  --tax-regime <code>         c_RegimenFiscal code: 601, 612, 626…
-  --tax-postal-code <cp>      fiscal address postal code (5 digits)
-  --minimum-wage-zone <zone>  general | northern_border: minimum-wage area of
-                              the workplace, which caps the seniority premium
-                              (LFT art. 486)
-  --json                      JSON output
-  -y, --yes                   skip the confirmation prompt
-  -h, --help                  display help for command
+  -e, --entity <idOrName>      legal entity to operate on (defaults to the
+                               active one)
+  -t, --tenant <id>            tenant (firm) whose data to scope to
+  -u, --user <email>           acting user, for attribution and permissions
+  --tax-id <id>                RFC (Mexico) or EIN (USA)
+  --country <code>             MX or USA (default: "MX")
+  --currency <code>            functional currency (defaults to the country's)
+  --chart <strategy>           auto | siempre | nunca — whether to seed the base
+                               chart (default: "auto")
+  --tax-regime <code>          c_RegimenFiscal code: 601, 612, 626…
+  --tax-postal-code <cp>       fiscal address postal code (5 digits)
+  --minimum-wage-zone <zone>   general | northern_border: minimum-wage area of
+                               the workplace, which caps the seniority premium
+                               (LFT art. 486)
+  --fiscal-year-start <month>  first month of the fiscal year, 1 to 12 (default
+                               1); a Mexican entity starts in January (CFF art.
+                               11)
+  --json                       JSON output
+  -y, --yes                    skip the confirmation prompt
+  -h, --help                   display help for command
 
 Examples:
   # A Mexican company with its c_RegimenFiscal and fiscal postal code.
   mnemosine entity create "Grupo Alameda SA de CV" --tax-id GAL150623QK8 --tax-regime 601 --tax-postal-code 01000
   # A US company: the EIN, and the functional currency follows the country.
   mnemosine entity create "Alameda Holdings Inc" --tax-id 12-3456789 --country USA
+  # A US company whose fiscal year runs July to June (year create 2027: July 2026 to June 2027).
+  mnemosine entity create "Alameda Holdings Inc" --tax-id 12-3456789 --country USA --fiscal-year-start 7
 ```
 
 ### `mnemosine entity edit` (alias: editar)
@@ -1476,6 +1530,94 @@ Examples:
   mnemosine entity edit GAL150623QK8 --tax-postal-code 64000
   # The IMSS employer registration the payroll CFDI states.
   mnemosine entity edit GAL150623QK8 --imss-registration Y5412345108
+```
+
+### `mnemosine entity risk-premium` (alias: prima-riesgo)
+
+```
+Usage: mnemosine entity risk-premium|prima-riesgo [options] [command]
+
+The work-risk premium of the entity's IMSS employer registration, with its
+window
+
+Options:
+  -h, --help                        display help for command
+
+Commands:
+  add|agregar [options] <idOrName>  Load one work-risk premium of the
+                                    registration: each contribution day of its
+                                    window pays it
+  list|listar [options] <idOrName>  List the work-risk premiums loaded for the
+                                    entity's registration, newest window first
+  help [command]                    display help for command
+```
+
+#### `mnemosine entity risk-premium add` (alias: agregar)
+
+```
+Usage: mnemosine entity risk-premium add|agregar [options] <idOrName>
+
+Load one work-risk premium of the registration: each contribution day of its
+window pays it
+
+Arguments:
+  idOrName                 entity id, tax id, or a fragment of the name
+
+Options:
+  -e, --entity <idOrName>  legal entity to operate on (defaults to the active
+                           one)
+  -t, --tenant <id>        tenant (firm) whose data to scope to
+  -u, --user <email>       acting user, for attribution and permissions
+  --kind <kind>            what the premium is: class_mean |
+                           annual_determination | imss_rectification
+  --since <date>           first day in force (YYYY-MM-DD); a 1 March for a
+                           determination or a rectification
+  --premium <percent>      the premium in per cent, up to five decimals
+                           (1.50000); not for a class mean
+  --class <class>          the class of a class mean, I to V; its premium is the
+                           table of LSS art. 73
+  --until <date>           last day in force, a last day of February; required
+                           for a class mean
+  --source <text>          the document it comes from: the determination filed,
+                           or the IMSS resolution and its folio
+  --reason <text>          justification recorded in the audit trail
+  --json                   JSON output
+  -y, --yes                skip the confirmation prompt
+  -h, --help               display help for command
+
+Examples:
+  The premium of the annual determination filed in February 2026, in force March 2026 to February 2027:
+    mnemosine entity risk-premium add EKU9003173C9 --kind annual_determination --premium 1.50000 --since 2026-03-01 --source "Annual determination, February 2026"
+  The class mean of a new registration, until the February after its first full calendar year:
+    mnemosine entity risk-premium add EKU9003173C9 --kind class_mean --class II --since 2026-11-10 --until 2028-02-29 --source "Employer registration notice"
+```
+
+#### `mnemosine entity risk-premium list` (alias: listar)
+
+```
+Usage: mnemosine entity risk-premium list|listar [options] <idOrName>
+
+List the work-risk premiums loaded for the entity's registration, newest window
+first
+
+Arguments:
+  idOrName                                 entity id, tax id, or a fragment of the name
+
+Options:
+  -e, --entity <idOrName>                  legal entity to operate on (defaults to the active one)
+  -t, --tenant <id>                        tenant (firm) whose data to scope to
+  -u, --user <email>                       acting user, for attribution and permissions
+  -n, --limit <n>                          maximum rows to return
+  --format <table|json|ndjson|csv|tsv|md>  output format (default: "table")
+  --json                                   shorthand for --format json
+  -o, --output <path>                      write to a file instead of stdout
+  --fields [names]                         comma-separated columns; with no value, lists the available ones
+  -q, --quiet                              identifiers only, one per line, for piping
+  -h, --help                               display help for command
+
+Examples:
+  The premiums of the company and the window of each, as JSON:
+    mnemosine entity risk-premium list EKU9003173C9 --json
 ```
 
 ### `mnemosine entity archive` (alias: archivar)
@@ -1721,6 +1863,11 @@ Options:
   --to-foreign-bank <name>  destination bank name when it is a foreign one
   --discount <amount>       early-payment discount taken
   --memo <text>             note stored with the payment
+  --bank-amount <amount>    what the bank took, in the currency of the bank
+                            account, when that is not the payment's: the gap
+                            against the bill's rate is realized FX
+                            (fx_payment_through_other_currency_account =
+                            bank_amount)
   -e, --entity <idOrName>   legal entity to operate on (defaults to the active
                             one)
   -t, --tenant <id>         tenant (firm) whose data to scope to
@@ -3295,15 +3442,16 @@ Create a fiscal year: its twelve monthly periods and the year-end adjustment
 period (13)
 
 Arguments:
-  year                     four-digit year, e.g. 2027
+  year                     four-digit year, e.g. 2027; a year that does not
+                           start in January is named by the year it ends in
 
 Options:
   -e, --entity <idOrName>  legal entity to operate on (defaults to the active
                            one)
   -t, --tenant <id>        tenant (firm) whose data to scope to
   -u, --user <email>       acting user, for attribution and permissions
-  --dry-run                show the calendar that would be created; write
-                           nothing
+  --dry-run                show the calendar that would be created and the
+                           opening balances it would carry; write nothing
   --json                   JSON output
   -y, --yes                skip the confirmation prompt
   -h, --help               display help for command
@@ -3384,6 +3532,9 @@ Commands:
                                   a vendor, leaving an audit row
   terms|terminos                  Payment terms
   tax|fiscal                      The tax id a vendor is identified by
+  w9                              The Form W-9 a US payee gives its payer
+  1099                            The Form 1099-NEC of a US payer: generate the
+                                  year, list it, mark it filed
   help [command]                  display help for command
 ```
 
@@ -3616,6 +3767,184 @@ Examples:
     mnemosine vendor tax set "Papeleria del Centro" --tax-id PCE180412TF4 --reason "Tax status certificate of July"
   A US vendor of a Mexican entity, saying which rule applies, as JSON:
     mnemosine vendor tax set "Northwind Supplies LLC" --tax-id 47-1234567 --tax-id-type ein --reason "W-9 received" --json
+```
+
+### `mnemosine vendor w9`
+
+```
+Usage: mnemosine vendor w9 [options] [command]
+
+The Form W-9 a US payee gives its payer
+
+Options:
+  -h, --help                           display help for command
+
+Commands:
+  record|registrar [options] <vendor>  Record the W-9 of a vendor of a US
+                                       entity: the TIN by its type, the date
+                                       received, the line 3a classification and
+                                       the line 4 exempt payee code; an SSN or
+                                       ITIN is kept encrypted
+  help [command]                       display help for command
+```
+
+#### `mnemosine vendor w9 record` (alias: registrar)
+
+```
+Usage: mnemosine vendor w9 record|registrar [options] <vendor>
+
+Record the W-9 of a vendor of a US entity: the TIN by its type, the date
+received, the line 3a classification and the line 4 exempt payee code; an SSN or
+ITIN is kept encrypted
+
+Arguments:
+  vendor                    vendor number, name or id
+
+Options:
+  -e, --entity <idOrName>   legal entity to operate on (defaults to the active
+                            one)
+  -t, --tenant <id>         tenant (firm) whose data to scope to
+  -u, --user <email>        acting user, for attribution and permissions
+  --tin-type <type>         ssn | itin | ein, as the payee wrote it on Part I
+                            (required)
+  --received-on <date>      the day the W-9 was received, YYYY-MM-DD, not after
+                            today (required)
+  --classification <class>  line 3a federal tax classification:
+                            individual_sole_proprietor, c_corporation,
+                            s_corporation, partnership, trust_estate, llc_c,
+                            llc_s, llc_p, other (required)
+  --exempt-payee-code <n>   line 4 exempt payee code, 1 to 13; leave it out when
+                            the payee entered none
+  --reason <text>           why it is recorded; written to the audit trail
+                            (optional)
+  --json                    JSON output
+  -y, --yes                 skip the confirmation prompt
+  -h, --help                display help for command
+
+There is no flag for the TIN: it is read from a pipe or, on a terminal, from a prompt that does not echo. It is never printed; only its last four digits are shown.
+A new W-9 replaces the previous one; the audit row keeps both by their last four digits. A vendor of an entity that is not governed by US law is refused.
+
+Examples:
+  An independent contractor who gave her SSN, typed at the hidden prompt:
+    mnemosine vendor w9 record "Contractor D" --tin-type ssn --received-on 2026-11-02 --classification individual_sole_proprietor
+  From a script, the TIN piped from a variable, never from argv:
+    printf '%s' "$TIN" | mnemosine vendor w9 record VND-0004 --tin-type ein --received-on 2026-01-10 --classification llc_p --json
+```
+
+### `mnemosine vendor 1099`
+
+```
+Usage: mnemosine vendor 1099 [options] [command]
+
+The Form 1099-NEC of a US payer: generate the year, list it, mark it filed
+
+Options:
+  -h, --help                                       display help for command
+
+Commands:
+  generate|generar [options]                       Compute box 1a of every 1099 vendor paid at or above the threshold in force and keep one form per vendor; a form already filed is never rewritten
+  list|listar [options]                            List the 1099-NEC forms of a year: box 1a, the masked TIN, the status, and when each was filed
+  mark-filed|marcar-presentado [options] [vendor]  Record that a person filed the ready 1099-NEC of a vendor, or of every ready vendor, with the IRS: the date and the receipt id; nothing is transmitted
+  help [command]                                   display help for command
+```
+
+#### `mnemosine vendor 1099 generate` (alias: generar)
+
+```
+Usage: mnemosine vendor 1099 generate|generar [options]
+
+Compute box 1a of every 1099 vendor paid at or above the threshold in force and
+keep one form per vendor; a form already filed is never rewritten
+
+Options:
+  -e, --entity <idOrName>                  legal entity to operate on (defaults to the active one)
+  -t, --tenant <id>                        tenant (firm) whose data to scope to
+  -u, --user <email>                       acting user, for attribution and permissions
+  --format <table|json|ndjson|csv|tsv|md>  output format (default: "table")
+  --json                                   shorthand for --format json
+  -o, --output <path>                      write to a file instead of stdout
+  --fields [names]                         comma-separated columns; with no value, lists the available ones
+  -q, --quiet                              identifiers only, one per line, for piping
+  --year <yyyy>                            the calendar year paid, YYYY, not after the current one (required)
+  -y, --yes                                skip the confirmation prompt
+  -h, --help                               display help for command
+
+Box 1a sums the completed USD payments of the year by payment date; card payments are left out (Form 1099-K). A form is ready when the vendor has a valid TIN, a draft when it has none (with the backup withholding exposure) or one that is not a US TIN.
+Generating again updates drafts and ready forms, removes those of vendors that no longer qualify, and shows a filed form whose total changed. Nothing is sent to the IRS.
+
+Examples:
+  The forms of 2026:
+    mnemosine vendor 1099 generate --year 2026 --entity "Synthetic Works Inc"
+  The same, with what was locked, withdrawn and left out, as JSON:
+    mnemosine vendor 1099 generate --year 2026 --json
+```
+
+#### `mnemosine vendor 1099 list` (alias: listar)
+
+```
+Usage: mnemosine vendor 1099 list|listar [options]
+
+List the 1099-NEC forms of a year: box 1a, the masked TIN, the status, and when
+each was filed
+
+Options:
+  -e, --entity <idOrName>                  legal entity to operate on (defaults to the active one)
+  -t, --tenant <id>                        tenant (firm) whose data to scope to
+  -u, --user <email>                       acting user, for attribution and permissions
+  -n, --limit <n>                          maximum rows to return
+  --format <table|json|ndjson|csv|tsv|md>  output format (default: "table")
+  --json                                   shorthand for --format json
+  -o, --output <path>                      write to a file instead of stdout
+  --fields [names]                         comma-separated columns; with no value, lists the available ones
+  -q, --quiet                              identifiers only, one per line, for piping
+  --year <yyyy>                            the calendar year, YYYY (required)
+  -h, --help                               display help for command
+
+Each TIN shows only its last four digits. A draft lacks a valid TIN; record the W-9 and generate again.
+
+Examples:
+  The forms of 2026:
+    mnemosine vendor 1099 list --year 2026
+  The first ten, as JSON:
+    mnemosine vendor 1099 list --year 2026 --limit 10 --json
+```
+
+#### `mnemosine vendor 1099 mark-filed` (alias: marcar-presentado)
+
+```
+Usage: mnemosine vendor 1099 mark-filed|marcar-presentado [options] [vendor]
+
+Record that a person filed the ready 1099-NEC of a vendor, or of every ready
+vendor, with the IRS: the date and the receipt id; nothing is transmitted
+
+Arguments:
+  vendor                   vendor number, name or id; leave it out with
+                           --all-ready
+
+Options:
+  -e, --entity <idOrName>  legal entity to operate on (defaults to the active
+                           one)
+  -t, --tenant <id>        tenant (firm) whose data to scope to
+  -u, --user <email>       acting user, for attribution and permissions
+  --all-ready              every ready form of the year; drafts are left as they
+                           are
+  --year <yyyy>            the calendar year of the forms, YYYY (required)
+  --filed-on <date>        the day it was filed, YYYY-MM-DD: after the year ends
+                           and not after today (required)
+  --receipt-id <id>        the receipt id IRIS or FIRE gave; leave it out for a
+                           paper return
+  --reason <text>          a note for the audit trail (optional)
+  --json                   JSON output
+  -y, --yes                skip the confirmation prompt
+  -h, --help               display help for command
+
+Only a ready form is marked: a draft has no valid TIN. A filed form is not generated again; if a payment changes its total afterwards, generate shows the difference so a corrected return can be prepared.
+
+Examples:
+  One vendor, filed through IRIS:
+    mnemosine vendor 1099 mark-filed "Contractor D" --year 2026 --filed-on 2027-01-20 --receipt-id 1099-SYN-0001
+  Every ready form of the year, filed on paper:
+    mnemosine vendor 1099 mark-filed --all-ready --year 2026 --filed-on 2027-01-28 --reason "Mailed to the IRS"
 ```
 
 ## `mnemosine bill` (alias: factura-proveedor)
@@ -4403,7 +4732,8 @@ Options:
   --tax-regime <code>      c_RegimenFiscal code: 601, 612, 626…
   --postal-code <cp>       fiscal address postal code (5 digits)
   --uso-cfdi <code>        default c_UsoCFDI: G01, G03, P01…
-  --reason <text>          justification recorded in the audit trail
+  --reason <text>          justification recorded in the audit trail; required
+                           with --rfc
   --json                   JSON output
   -y, --yes                skip the confirmation prompt
   -h, --help               display help for command
@@ -4889,6 +5219,11 @@ Options:
                                other (default: "spei")
   --bank <account>             bank account name or id; without it the entity's
                                `banco` role is used
+  --bank-amount <amount>       what the bank credited, in the currency of the
+                               bank account, when that is not the receipt's: the
+                               gap against the invoice's rate is realized FX
+                               (fx_payment_through_other_currency_account =
+                               bank_amount)
   --reference <text>           bank reference or transfer number
   --json                       JSON output
   -e, --entity <idOrName>      legal entity to operate on (defaults to the
@@ -6795,7 +7130,8 @@ Options:
 
 Examples:
   # Post the adjustment entries the signature froze and seal the book lines
-  # they produced. This is the only leaf of the family that moves the ledger.
+  # they produced. `bank reconciliation reopen` reverses what this posts;
+  # `bank fee post` and `bank interest post` book entries of their own.
   mnemosine bank reconciliation post 6b2a5f80-3c14-4d92-a7e6-5081bc93f2d7
   # Rehearsed: the real act runs and is rolled back, so what it prints is the
   # entry that would exist and not a description of it.
@@ -7217,7 +7553,7 @@ Commands:
   create|crear [options] <name>          Register a fixed asset with its class, dates, cost and accounts — writes no journal entry
   edit|editar [options] <asset>          Correct an asset that has no depreciation posted yet: cost, salvage, life, methods, dates and accounts, with an audit row — writes no journal entry
   retire|retirar [options] <asset>       Retire an asset that must not depreciate any more: the monthly run stops taking it; --undo brings it back — writes no journal entry
-  dispose|dar-de-baja [options] <asset>  Take an asset off the books with no proceeds (scrapped, donated, lost): leaves a draft in mnemosine review that cancels its cost and accumulated depreciation and books the rest as a loss
+  dispose|dar-de-baja [options] <asset>  Take an asset off the books, scrapped, donated, lost or sold: leaves a draft in mnemosine review that cancels its cost and accumulated depreciation and books the result, a loss with no proceeds, a gain or a loss on a sale
   restore|restaurar [options] <asset>    Undo an approved disposal: reverses its entry and gives the asset back the state it had, cost and accumulated depreciation included, in one step
   category|categoria                     Asset classes: useful life, LISR rate and the three default accounts
   help [command]                         display help for command
@@ -7245,7 +7581,7 @@ Options:
   -q, --quiet                              identifiers only, one per line, for piping
   --note <text>                            free annotation stored with the record
   --category <idOrName>                    asset class: its id, or enough of its name to be unambiguous
-  --cost <amount>                          original cost of the investment (MOI), as a decimal
+  --cost <amount>                          original cost of the investment (MOI), as a decimal at the minor unit of the books' currency (cents in pesos)
   --acquired <date>                        acquisition date (YYYY-MM-DD)
   --in-service <date>                      date depreciation starts (YYYY-MM-DD); defaults from the first-month convention on the panel
   --book <book|tax>                        the depreciation book you believe you are working on; checked against the panel
@@ -7256,6 +7592,7 @@ Options:
   --life-months <n>                        useful life in months; years are the ceiling of months over twelve
   --method <method>                        BOOK depreciation method: straight_line, declining_balance_150, declining_balance_200, sum_of_years_digits, macrs
   --tax-method <method>                    TAX depreciation method: straight_line, declining_balance_150, declining_balance_200, sum_of_years_digits, macrs
+  --macrs-class <class>                    MACRS recovery class, required when either method is macrs: 3-year, 5-year, 7-year, 10-year, 15-year, 20-year (IRS Pub. 946, Table A-1)
   --asset-account <id>                     GL account the cost sits in (defaults from the class)
   --accum-account <id>                     accumulated depreciation account (defaults from the class)
   --expense-account <id>                   depreciation expense account (defaults from the class)
@@ -7303,12 +7640,13 @@ Options:
   -o, --output <path>                      write to a file instead of stdout
   --fields [names]                         comma-separated columns; with no value, lists the available ones
   -q, --quiet                              identifiers only, one per line, for piping
-  --cost <amount>                          original cost of the investment (MOI), as a decimal
+  --cost <amount>                          original cost of the investment (MOI), as a decimal at the minor unit of the books' currency (cents in pesos)
   --salvage <amount>                       residual value at the end of its life
   --life-years <n>                         useful life in years
   --life-months <n>                        useful life in months; years are the ceiling of months over twelve
   --method <method>                        BOOK depreciation method: straight_line, declining_balance_150, declining_balance_200, sum_of_years_digits, macrs
   --tax-method <method>                    TAX depreciation method: straight_line, declining_balance_150, declining_balance_200, sum_of_years_digits, macrs
+  --macrs-class <class>                    MACRS recovery class, required when either method is macrs: 3-year, 5-year, 7-year, 10-year, 15-year, 20-year (IRS Pub. 946, Table A-1)
   --acquired <date>                        acquisition date (YYYY-MM-DD); the start of depreciation follows it, by the panel convention, unless --in-service is given
   --in-service <date>                      date depreciation starts (YYYY-MM-DD); never before the acquisition
   --asset-account <id>                     GL account the cost sits in: its id
@@ -7355,7 +7693,7 @@ Options:
   -y, --yes                                skip the confirmation prompt
   -h, --help                               display help for command
 
-Months already posted stand: a retirement never changes or reverses them. To take it off the books, scrapped or lost, use `asset dispose`; a sale with its proceeds is not recorded yet.
+Months already posted stand: a retirement never changes or reverses them. To take it off the books, scrapped, lost or sold, use `asset dispose`.
 
 Examples:
   A truck out of service since the 20th; see the effect first, writing nothing:
@@ -7369,9 +7707,9 @@ Examples:
 ```
 Usage: mnemosine asset dispose|dar-de-baja [options] <asset>
 
-Take an asset off the books with no proceeds (scrapped, donated, lost): leaves a
-draft in mnemosine review that cancels its cost and accumulated depreciation and
-books the rest as a loss
+Take an asset off the books, scrapped, donated, lost or sold: leaves a draft in
+mnemosine review that cancels its cost and accumulated depreciation and books
+the result, a loss with no proceeds, a gain or a loss on a sale
 
 Arguments:
   asset                                    the asset: its number in the register, or its id
@@ -7387,17 +7725,24 @@ Options:
   -q, --quiet                              identifiers only, one per line, for piping
   --date <date>                            the day the asset left (YYYY-MM-DD): not after today, not before it was acquired; the draft is dated that day
   --reason <text>                          justification recorded in the audit trail (required)
+  --proceeds <amount>                      a sale: what was received for it, without VAT, at the cent; goes with --proceeds-account
+  --proceeds-account <code>                the account code the proceeds are charged to: the bank they were paid into, or a receivable other than the receivables control
+  --cfdi-uuid <uuid>                       a sale with its CFDI: the UUID of the sale invoice this entity issued, whose price and VAT the draft takes; goes with --proceeds-account, instead of --proceeds
   --dry-run                                compute and show the full effect; write nothing and call nothing external
   -y, --yes                                skip the confirmation prompt
   -h, --help                               display help for command
 
-Nothing is posted: the draft waits in mnemosine review, and when a person approves it the asset is disposed of and the monthly run stops taking it. Which months are depreciated first is the panel key asset_disposal_month_depreciation. `asset retire` only takes an asset out of use and keeps it on the books; a retired asset can still be disposed of here; an approved disposal is undone with `asset restore`. A sale with its proceeds is not recorded yet.
+Nothing is posted: the draft waits in mnemosine review, and when a person approves it the asset is disposed of and the monthly run stops taking it. Which months are depreciated first is the panel key asset_disposal_month_depreciation. `asset retire` only takes an asset out of use and keeps it on the books; a retired asset can still be disposed of here; an approved disposal is undone with `asset restore`, a sale included. A sale charges its proceeds, without VAT, to the account given, and books what they exceed or fall short of the book value as a gain (utilidad_venta_activo) or a loss (perdida_baja_activo). With --cfdi-uuid the price and the VAT come from the CFDI the entity issued for the sale: the draft charges the total received, credits the VAT to iva_trasladado and takes the CFDI, so cfdi post will not book it as a second sale. With --proceeds the VAT is not in the entry. The fiscal gain is in neither.
 
 Examples:
   A van written off after an accident; see the draft first, writing nothing:
     mnemosine asset dispose AF-2026-00007 --date 2026-07-20 --reason "Total loss in an accident; no insurance" --dry-run
   Then leave it for review:
     mnemosine asset dispose AF-2026-00007 --date 2026-07-20 --reason "Total loss in an accident; no insurance"
+  A van sold for 400,000.00 before VAT, paid into the bank account 1111:
+    mnemosine asset dispose AF-2026-00007 --date 2026-07-20 --proceeds 400000.00 --proceeds-account 1111 --reason "Sold to a dealer"
+  The same sale with the CFDI the entity issued for it, which brings its VAT:
+    mnemosine asset dispose AF-2026-00007 --date 2026-07-20 --cfdi-uuid <uuid> --proceeds-account 1111 --reason "Sold to a dealer"
 ```
 
 ### `mnemosine asset restore` (alias: restaurar)
@@ -7447,8 +7792,10 @@ Options:
   -h, --help              display help for command
 
 Commands:
-  seed|sembrar [options]  Create the missing Mexican asset classes, with their
-                          LISR art. 34/35 maximum rate
+  seed|sembrar [options]  Create the missing asset classes of the entity's law:
+                          LISR art. 34/35 maximum rates for Mexican books, MACRS
+                          classes of IRS Pub. 946 Table B-1 for a United States
+                          entity
   help [command]          display help for command
 ```
 
@@ -7457,8 +7804,9 @@ Commands:
 ```
 Usage: mnemosine asset category seed|sembrar [options]
 
-Create the missing Mexican asset classes, with their LISR art. 34/35 maximum
-rate
+Create the missing asset classes of the entity's law: LISR art. 34/35 maximum
+rates for Mexican books, MACRS classes of IRS Pub. 946 Table B-1 for a United
+States entity
 
 Options:
   -e, --entity <idOrName>                  legal entity to operate on (defaults to the active one)
@@ -9267,13 +9615,14 @@ Options:
   --check [names]                          comma-separated check names; with no value, prints the available ones
   -h, --help                               display help for command
 
-What this does NOT check, and why it is not silently missing:
-the cross-check the SAT itself runs — the DIOT total against the VAT return of the
-same month — needs a VAT return, and no engine in this repository computes one
-(`filing preview` is not built). What IS proven here is stronger than a comparison
-against a number nobody computed: the DIOT is built from the two ledger events that
-move creditable VAT, so its total is the movement of that account by construction.
-Tie it out by hand against the account until `filing preview` exists.
+What this does NOT check, and where it is done:
+the cross-check the SAT itself runs, the DIOT total against the VAT return of the
+same month. The month's IVA is computed by
+`mnemosine filing workpaper generate --form iva --period <YYYY-MM>`: its creditable side
+reads the same paid facts this DIOT is built from, and it ties each side to the
+month's movement of its account. What IS proven here: the DIOT is built from the two
+ledger events that move creditable VAT, so its total is the movement of that account
+by construction.
 
 
 Examples:
@@ -9340,6 +9689,9 @@ Commands:
                               («complementaria») already filed in the SAT
                               portal, linked to the return it replaces; both are
                               kept
+  prepare|preparar [options]  Prepare a US employer return line by line from the
+                              approved pay runs, kept as the one filing of its
+                              quarter or year until it is filed
   help [command]              display help for command
 ```
 
@@ -9484,6 +9836,126 @@ Examples:
     mnemosine filing correct --form iva --period 2026-07 --replaces OP-0701 --filed-on 2026-09-10 --acuse OP-0702 --in-favor 4200.00 --dry-run
   Amend August: 8,500.00 of IVA less the same 3,000.00 credited from July, 5,500.00 payable, and the 500.00 of difference paid that day:
     mnemosine filing correct --form iva --period 2026-08 --replaces OP-0801 --filed-on 2026-10-02 --acuse OP-0802 --capture-line LC-0802 --payable 5500.00 --paid 500.00 --paid-on 2026-10-02 --credit OP-0701:3000.00 --json
+```
+
+### `mnemosine filing prepare` (alias: preparar)
+
+```
+Usage: mnemosine filing prepare|preparar [options]
+
+Prepare a US employer return line by line from the approved pay runs, kept as
+the one filing of its quarter or year until it is filed
+
+Options:
+  -e, --entity <idOrName>                  legal entity to operate on (defaults to the active one)
+  -t, --tenant <id>                        tenant (firm) whose data to scope to
+  -u, --user <email>                       acting user, for attribution and permissions
+  --format <table|json|ndjson|csv|tsv|md>  output format (default: "table")
+  --json                                   shorthand for --format json
+  -o, --output <path>                      write to a file instead of stdout
+  --fields [names]                         comma-separated columns; with no value, lists the available ones
+  -q, --quiet                              identifiers only, one per line, for piping
+  --form <form>                            which return: 941 | 940 (941 the employer's quarterly federal return, 940 the annual FUTA return)
+  --quarter <YYYY-QN>                      quarter the Form 941 covers, as YYYY-QN (for example 2026-Q3)
+  --year <YYYY>                            calendar year the Form 940 covers, as YYYY (for example 2026)
+  -y, --yes                                skip the confirmation prompt
+  -h, --help                               display help for command
+
+Lines 1 to 15 of Form 941 come from what the approved and paid pay runs of the quarter withheld, with the rates of the law in force on the quarter's last day. Line 13 adds the deposits recorded for the quarter.
+Line 16 checks box 1 when line 12, or line 12 of the prior quarter's 941 recorded here as filed, is under $2,500 and no next-day deposit was due in the quarter; otherwise box 2, a monthly depositor, with rows 16 for each month (YYYY-MM) and the quarter, or box 3, a semiweekly depositor, with Schedule B: rows B for each day wages were paid and the quarter. The depositor is the panel's us_federal_deposit_schedule, semiweekly after a next-day deposit. The total is line 12.
+Asking again refreshes the same filing. A 941 already filed is never rewritten: correcting it is a Form 941-X, which is not prepared here.
+Lines 3 to 8 of Form 940 count the payments of the approved and paid pay runs of the calendar year, what of them is exempt from FUTA, and only the first $7,000 of each worker's wages; lines 12 to 17 follow, and line 13 adds the FUTA deposits recorded for the year. Part 1, line 11 and Schedule A follow the state each paycheck bore state unemployment tax in and the year's official credit reduction rates; lines 9 and 10 are not prepared yet. A 940 already filed is never rewritten.
+Nothing is sent to the IRS.
+
+Examples:
+  Prepare the 941 of the third quarter of 2026:
+    mnemosine filing prepare --form 941 --quarter 2026-Q3
+  The same, with every line and finding as JSON:
+    mnemosine filing prepare --form 941 --quarter 2026-Q3 --json
+  Prepare the 940 of 2026:
+    mnemosine filing prepare --form 940 --year 2026
+```
+
+## `mnemosine w2`
+
+```
+Usage: mnemosine w2 [options] [command]
+
+The W-2 of each US worker: the annual wage and tax statement, prepared here and
+filed by a person
+
+Options:
+  -h, --help                     display help for command
+
+Commands:
+  prepare|preparar [options]     Prepare one worker's W-2 of a year box by box
+                                 from the approved pay runs, kept as the one W-2
+                                 of that worker and year until it is filed
+  reconcile|conciliar [options]  Reconcile the W-3 of a year, the total of its
+                                 W-2s, against the four Forms 941 prepared for
+                                 that year, line by line; read only
+  help [command]                 display help for command
+```
+
+### `mnemosine w2 prepare` (alias: preparar)
+
+```
+Usage: mnemosine w2 prepare|preparar [options]
+
+Prepare one worker's W-2 of a year box by box from the approved pay runs, kept
+as the one W-2 of that worker and year until it is filed
+
+Options:
+  -e, --entity <idOrName>                  legal entity to operate on (defaults to the active one)
+  -t, --tenant <id>                        tenant (firm) whose data to scope to
+  -u, --user <email>                       acting user, for attribution and permissions
+  --format <table|json|ndjson|csv|tsv|md>  output format (default: "table")
+  --json                                   shorthand for --format json
+  -o, --output <path>                      write to a file instead of stdout
+  --fields [names]                         comma-separated columns; with no value, lists the available ones
+  -q, --quiet                              identifiers only, one per line, for piping
+  --employee <employee>                    the worker: their id or the employee number on the payslip
+  --year <YYYY>                            calendar year the W-2 covers, as YYYY (for example 2026)
+  -y, --yes                                skip the confirmation prompt
+  -h, --help                               display help for command
+
+Boxes 1 to 6 come from the approved and paid US pay runs of the year, box 3 capped at the year's Social Security wage base. Box 12 takes code D for 401(k) deferrals, W for the HSA contributions of the employer and of the employee before tax, AA for Roth 401(k) contributions and DD for the whole cost of health coverage, the employer's share and the employee's. Box 13 checks statutory employee from the worker's record and retirement plan when a 401(k) contribution was made in the year. Boxes 15 to 17 appear only for a work state that taxes wages, and 18 to 20 only when local tax was withheld.
+Box a prints the SSN masked, as XXX-XX and its last four digits, in --json too. Asking again refreshes the same W-2. A W-2 already filed is never rewritten: correcting it is a Form W-2c, which is not prepared here. Nothing is sent to the SSA.
+
+Examples:
+  Prepare the 2026 W-2 of the worker numbered E-0042:
+    mnemosine w2 prepare --employee E-0042 --year 2026
+  The same, with every box as JSON:
+    mnemosine w2 prepare --employee E-0042 --year 2026 --json
+```
+
+### `mnemosine w2 reconcile` (alias: conciliar)
+
+```
+Usage: mnemosine w2 reconcile|conciliar [options]
+
+Reconcile the W-3 of a year, the total of its W-2s, against the four Forms 941
+prepared for that year, line by line; read only
+
+Options:
+  -e, --entity <idOrName>                  legal entity to operate on (defaults to the active one)
+  -t, --tenant <id>                        tenant (firm) whose data to scope to
+  -u, --user <email>                       acting user, for attribution and permissions
+  --format <table|json|ndjson|csv|tsv|md>  output format (default: "table")
+  --json                                   shorthand for --format json
+  -o, --output <path>                      write to a file instead of stdout
+  --fields [names]                         comma-separated columns; with no value, lists the available ones
+  -q, --quiet                              identifiers only, one per line, for piping
+  --year <YYYY>                            calendar year to reconcile, as YYYY (for example 2026)
+  -h, --help                               display help for command
+
+Each line puts a W-3 box beside the four Forms 941 of the year and prints the difference: box 1 against line 2, box 2 against line 3, box 3 against 5a, box 5 against 5c, box 7 against 5b, and boxes 4 and 6 together against the employee share of 5a to 5d plus line 7. The Forms 941 are the ones prepared with `filing prepare --form 941`; a quarter with none is named. The W-3 is refused, naming the worker, while a worker paid by an approved run of the year has no W-2. It exits 4 when any line does not agree or a quarter is missing. Nothing is written.
+
+Examples:
+  Reconcile the 2026 W-3 with the four Forms 941 of 2026:
+    mnemosine w2 reconcile --year 2026
+  The same, as JSON:
+    mnemosine w2 reconcile --year 2026 --json
 ```
 
 ## `mnemosine annual` (alias: anual)
@@ -9660,6 +10132,92 @@ Examples:
     mnemosine ptu close --year 2026 --accumulable-income 5000000 --authorized-deductions 3800000 --non-deductible-exempt-pay 94000 --source "annual computation 2026" --dry-run
 ```
 
+## `mnemosine legal-parameter` (alias: parametro-legal)
+
+```
+Usage: mnemosine legal-parameter|parametro-legal [options] [command]
+
+The figures of the law, each with the date it starts to rule and its official
+source
+
+Options:
+  -h, --help                        display help for command
+
+Commands:
+  list|listar [options]             List the figures of the law with their
+                                    validity and their source
+  import|importar [options] <file>  Load figures of the law from a JSON file,
+                                    with the official source they come from
+  help [command]                    display help for command
+```
+
+### `mnemosine legal-parameter list` (alias: listar)
+
+```
+Usage: mnemosine legal-parameter list|listar [options]
+
+List the figures of the law with their validity and their source
+
+Options:
+  -e, --entity <idOrName>                  legal entity to operate on (defaults to the active one)
+  -t, --tenant <id>                        tenant (firm) whose data to scope to
+  -u, --user <email>                       acting user, for attribution and permissions
+  -n, --limit <n>                          maximum rows to return
+  --format <table|json|ndjson|csv|tsv|md>  output format (default: "table")
+  --json                                   shorthand for --format json
+  -o, --output <path>                      write to a file instead of stdout
+  --fields [names]                         comma-separated columns; with no value, lists the available ones
+  -q, --quiet                              identifiers only, one per line, for piping
+  --jurisdiction <MX|US>                   only this jurisdiction: MX or US
+  --key <key>                              only this key, or a family of keys (income_tax lists every income_tax.*)
+  --as-of <date>                           only the figure of each key in force on this day (YYYY-MM-DD)
+  -h, --help                               display help for command
+
+A figure rules from its effective_from until the day before the next row of its key; effective_until is empty while no later row replaces it.
+
+Examples:
+  The Mexican figures in force today:
+    mnemosine legal-parameter list --jurisdiction MX --as-of 2026-12-01
+  The whole history of the Social Security wage base, as JSON:
+    mnemosine legal-parameter list --jurisdiction US --key ss.wage_base --json
+```
+
+### `mnemosine legal-parameter import` (alias: importar)
+
+```
+Usage: mnemosine legal-parameter import|importar [options] <file>
+
+Load figures of the law from a JSON file, with the official source they come
+from
+
+Arguments:
+  file                                     JSON file: an array of rows with jurisdiction, key, effective_from, value, unit and an optional source_note
+
+Options:
+  -e, --entity <idOrName>                  legal entity to operate on (defaults to the active one)
+  -t, --tenant <id>                        tenant (firm) whose data to scope to
+  -u, --user <email>                       acting user, for attribution and permissions
+  --format <table|json|ndjson|csv|tsv|md>  output format (default: "table")
+  --json                                   shorthand for --format json
+  -o, --output <path>                      write to a file instead of stdout
+  --fields [names]                         comma-separated columns; with no value, lists the available ones
+  -q, --quiet                              identifiers only, one per line, for piping
+  --source <url>                           URL of the official text every row of the file comes from (DOF, SAT, IRS, SSA…); required
+  --dry-run                                compute and show the full effect; write nothing and call nothing external
+  -y, --yes                                skip the confirmation prompt
+  -h, --help                               display help for command
+
+Each row is a new validity: it rules from effective_from until a later row of its key replaces it. value is a string ("0.1600") or null for a repeal.
+A row that is already loaded is skipped. A row with another figure on a loaded date, or between two loaded rows of its key, is an overlap: the whole file is refused and nothing is written.
+Each row: jurisdiction (MX or US), key, effective_from (YYYY-MM-DD), value, unit (rate, MXN, USD, UMA, days…) and, optionally, source_note with the article and the decree.
+
+Examples:
+  Check a file without writing anything:
+    mnemosine legal-parameter import law-2027.json --source https://www.dof.gob.mx/nota_detalle.php?codigo=0000000 --dry-run
+  Load it:
+    mnemosine legal-parameter import law-2027.json --source https://www.dof.gob.mx/nota_detalle.php?codigo=0000000
+```
+
 ## `mnemosine isn`
 
 ```
@@ -9804,12 +10362,16 @@ Usage: mnemosine tax-deposit|entero [options] [command]
 Employer tax liabilities: what is owed, to whom, and by when
 
 Options:
-  -h, --help             display help for command
+  -h, --help                       display help for command
 
 Commands:
-  list|listar [options]  Accrued employer liabilities with their due date and
-                         status, soonest due first
-  help [command]         display help for command
+  list|listar [options]            Accrued employer liabilities with their due
+                                   date and status, soonest due first
+  record|registrar [options] <id>  Record that a US employer tax row was
+                                   deposited: mark it deposited with its trace
+                                   and day, and post Dr its payroll payable, Cr
+                                   the payroll bank
+  help [command]                   display help for command
 ```
 
 ### `mnemosine tax-deposit list` (alias: listar)
@@ -9833,7 +10395,7 @@ Options:
   -s, --status <state...>                  filter by liability status (pending|deposited|late|waived); repeatable
   -a, --all                                include what is already settled: deposited and waived rows too
   --period <YYYY-MM>                       only liabilities whose period touches this month
-  --until <date>                           only what falls due on or before this date (YYYY-MM-DD)
+  --until <date>                           only what falls due on or before this date (YYYY-MM-DD), and every row with no due date
   --all-entities                           every entity of the tenant, not just the active one
   -h, --help                               display help for command
 
@@ -9844,6 +10406,42 @@ Examples:
   mnemosine tax-deposit list --period 2026-07 --all
   # Anything falling due before the 17th, as JSON for a reminder job.
   mnemosine tax-deposit list --until 2026-08-17 --json
+```
+
+### `mnemosine tax-deposit record` (alias: registrar)
+
+```
+Usage: mnemosine tax-deposit record|registrar [options] <id>
+
+Record that a US employer tax row was deposited: mark it deposited with its
+trace and day, and post Dr its payroll payable, Cr the payroll bank
+
+Arguments:
+  id                                       the liability row id, as `tax-deposit list` shows it
+
+Options:
+  -e, --entity <idOrName>                  legal entity to operate on (defaults to the active one)
+  -t, --tenant <id>                        tenant (firm) whose data to scope to
+  -u, --user <email>                       acting user, for attribution and permissions
+  --format <table|json|ndjson|csv|tsv|md>  output format (default: "table")
+  --json                                   shorthand for --format json
+  -o, --output <path>                      write to a file instead of stdout
+  --fields [names]                         comma-separated columns; with no value, lists the available ones
+  -q, --quiet                              identifiers only, one per line, for piping
+  --reference <text>                       the EFT trace number or the state confirmation, at most 100 characters (required)
+  --date <date>                            the day the deposit was made, YYYY-MM-DD: not before the pay date and not after today (required)
+  -y, --yes                                skip the confirmation prompt
+  --dry-run                                compute and show the full effect; write nothing and call nothing external
+  --idempotency-key <key>                  not needed: this command already deduplicates on the state it writes; accepted and ignored
+  -h, --help                               display help for command
+
+The entry debits the payable the pay run credited (FIT and FICA for the 941 row, FUTA, SUTA, or state and local tax) and credits the cash_payroll bank, on the deposit day. Lines 13 of Form 941 and Form 940 count the row once it is deposited. A row already deposited is refused, and so is a Mexican one.
+
+Examples:
+  The 941 deposit of a payday, made through EFTPS on 5 August:
+    mnemosine tax-deposit record 5f1c8e3a-0000-4000-8000-000000000979 --reference 270805-SYN-0001 --date 2026-08-05
+  See the entry first, without writing anything:
+    mnemosine tax-deposit record 5f1c8e3a-0000-4000-8000-000000000979 --reference 270805-SYN-0001 --date 2026-08-05 --dry-run
 ```
 
 ## `mnemosine garnishment` (alias: embargo)
@@ -10004,7 +10602,9 @@ Commands:
                                     default, with no tax identifiers
   edit|editar [options] <employee>  Correct what the payroll CFDI states of one
                                     employee: fiscal postal code, risk class,
-                                    work state, RFC, CURP, NSS
+                                    work state, integrated daily wage, RFC,
+                                    CURP, NSS; or record a US employee's new
+                                    Form W-4
   help [command]                    display help for command
 ```
 
@@ -10114,7 +10714,8 @@ Examples:
 Usage: mnemosine employee edit|editar [options] <employee>
 
 Correct what the payroll CFDI states of one employee: fiscal postal code, risk
-class, work state, RFC, CURP, NSS
+class, work state, integrated daily wage, RFC, CURP, NSS; or record a US
+employee's new Form W-4
 
 Arguments:
   employee                                 employee number or id
@@ -10130,8 +10731,10 @@ Options:
   -q, --quiet                              identifiers only, one per line, for piping
   --postal-code <cp>                       postal code of the fiscal address, as on the tax status certificate (5 digits)
   --risk-class <class>                     work risk class, 1 to 5 (99 if it does not apply)
-  --work-state <key>                       the SAT's key of the state where the employee works: JAL, CMX, NLE…
+  --work-state <key>                       the state where the employee works: the SAT's key for a Mexican employee (JAL, CMX, NLE…), the two-letter code for a US one (TX, CA, NY…)
+  --sbc <amount>                           integrated daily wage (SBC), such as 524.66: the base of the IMSS quotas and the SalarioDiarioIntegrado of the payroll CFDI
   --file <path>                            JSON object with "rfc", "curp" and/or "nss": identifiers never go on the command line
+  --w4 <path>                              JSON file with the Form W-4 the employee furnished; it replaces the one on file from its effective_from (default: today), and the audit trail keeps the old one
   --reason <text>                          justification recorded in the audit trail
   -y, --yes                                skip the confirmation prompt
   -h, --help                               display help for command
@@ -10143,6 +10746,8 @@ Examples:
     mnemosine employee edit E-0042 --risk-class 2 --work-state QUE
   RFC, CURP and NSS from a file, a JSON object with "rfc", "curp" and "nss", so they never reach shell history:
     mnemosine employee edit E-0042 --file ana-ids.json
+  A US employee's new Form W-4, a JSON object with its fields, such as "form_year" and "filing_status":
+    mnemosine employee edit US-0007 --w4 w4-2026.json --reason "New W-4 furnished on 1 August"
 ```
 
 ## `mnemosine payslip` (alias: recibo)
@@ -11187,7 +11792,9 @@ Options:
 Commands:
   list|listar [options]       Each account whose balance holds a fraction of a
                               cent, with the fraction and the months whose
-                              rounded trial balance does not square; reads only
+                              rounded trial balance does not square, and each
+                              parent account whose months fail only with its
+                              subaccounts summed; reads only
   correct|corregir [options]  Leaves ONE adjusting draft, a line per account, in
                               the first period that still admits entries; a
                               person posts it with entry post
@@ -11200,7 +11807,8 @@ Commands:
 Usage: mnemosine ledger subcent list|listar [options]
 
 Each account whose balance holds a fraction of a cent, with the fraction and the
-months whose rounded trial balance does not square; reads only
+months whose rounded trial balance does not square, and each parent account
+whose months fail only with its subaccounts summed; reads only
 
 Options:
   -e, --entity <idOrName>                  legal entity to operate on (defaults to the active one)
@@ -11560,7 +12168,8 @@ Options:
   --account <code>         revenue account, by code or id, of every concept with
                            no account of its own
   --json                   one row: invoice number, status, amount due, entry
-                           number and dry_run
+                           number and dry_run; for an issued credit note, also
+                           its number
   -y, --yes                skip the confirmation prompt
   --dry-run                compute and show the full effect; write nothing and
                            call nothing external

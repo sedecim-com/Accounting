@@ -13,6 +13,8 @@ import {
   type CriterioEstadoIsn,
   type HallazgoNomina,
 } from '../mx/isn-calculator.js';
+import { accrueUsLiabilities } from '../usa/us-employer-liability.js';
+import type { UsDepositSchedule } from '../usa/us-deposit-schedule.js';
 
 // ============================================================
 // EL PASIVO PATRONAL, APUNTADO
@@ -154,8 +156,9 @@ export interface RenglonPasivo {
   periodEnd: string;
   /** Importe tal como quedó en la tabla, dos decimales. */
   importe: string;
-  fechaLimite: string;
-  frecuencia: string;
+  /** null: a US state row, whose deposit date is not computed (MNE-001-979). */
+  fechaLimite: string | null;
+  frecuencia: string | null;
   /** null en el renglón mensual, que no pertenece a una corrida sola. */
   payRunId: string | null;
   accion: AccionPasivo;
@@ -170,6 +173,8 @@ export interface ResultadoAcumulacion {
   causacionIsnDefinida: boolean;
   criterioEstadoIsn: CriterioEstadoIsn;
   estadoIsnDefinido: boolean;
+  /** `us_federal_deposit_schedule`, when the run has US paychecks of the entity (MNE-001-979). */
+  usDepositSchedule?: { value: UsDepositSchedule; defined: boolean };
   renglones: RenglonPasivo[];
   hallazgos: HallazgoNomina[];
 }
@@ -238,7 +243,7 @@ export function fechaLimiteBimestral(finPeriodo: string): string {
 // ESCRITURA
 // ------------------------------------------------------------
 
-interface FilaPasivo {
+export interface FilaPasivo {
   tenantId: string;
   entityId: string;
   payRunId: string | null;
@@ -248,8 +253,8 @@ interface FilaPasivo {
   periodEnd: string;
   /** Ya redondeado a dos decimales. */
   importe: string;
-  fechaLimite: string;
-  frecuencia: string;
+  fechaLimite: string | null;
+  frecuencia: string | null;
 }
 
 /**
@@ -775,6 +780,19 @@ async function acumular(
     if (r2.accion) renglones.push({ ...fila, accion: r2.accion });
   }
 
+  // ---- The United States: the 941, FUTA and each state (MNE-001-979) ----
+  const us = await accrueUsLiabilities({
+    client, tenantId, entityId, payRunId, payDate: c.pay_date,
+    write: async (row) => {
+      const written = await apuntarPorCorrida(client, row);
+      return { action: written.accion, relocated: written.reubicados };
+    },
+    round: aColumna,
+  });
+  renglones.push(...us.rows);
+  hallazgos.push(...us.findings);
+  reubicados += us.relocated;
+
   // Un renglón que cambió de mes no es una duplicación evitada en silencio:
   // el pasivo del mes viejo baja y el del nuevo sube, y quien ya hubiera
   // mirado el calendario de vencimientos tiene que volver a mirarlo.
@@ -807,6 +825,7 @@ async function acumular(
     causacionIsnDefinida: pCausacion.defined,
     criterioEstadoIsn,
     estadoIsnDefinido: criterioDefinido,
+    ...(us.schedule ? { usDepositSchedule: us.schedule } : {}),
     renglones,
     hallazgos,
   };

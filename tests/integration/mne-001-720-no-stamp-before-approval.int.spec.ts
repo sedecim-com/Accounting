@@ -3,6 +3,7 @@ import { v4 as uuidv4 } from 'uuid';
 import { Router } from 'express';
 import { query } from '../../src/database/connection.js';
 import { crearInquilino, type Fixture } from './helpers/tenant-fixture.js';
+import { loadClassOneRiskPremium } from './helpers/risk-premium.js';
 import { declarePayrollCfdiParties } from './helpers/payroll-cfdi-parties.js';
 import { levantar, pedir, sesionDe, type Servidor } from './helpers/servidor.js';
 import { seedPolicies } from '../../src/services/policy/policy-service.js';
@@ -121,6 +122,7 @@ describe('a paycheck leaves the system only when its run is approved', () => {
 
   beforeAll(async () => {
     f = await crearInquilino('MNE-001-720 · nothing leaves unapproved');
+    await loadClassOneRiskPremium(f.tenantId, f.entityId); // MNE-001-927
     await seedPolicies({ tenantId: f.tenantId, entityId: f.entityId });
     mxSchedule = uuidv4();
     usSchedule = uuidv4();
@@ -145,9 +147,9 @@ describe('a paycheck leaves the system only when its run is approved', () => {
     await query(
       `INSERT INTO employees (id, tenant_id, entity_id, employee_number, first_name, last_name,
          hire_date, status, country_code, ssn_encrypted, pay_schedule_id, salary_type,
-         currency_code, w4_data, bank_account_encrypted)
+         currency_code, w4_data, bank_account_encrypted, work_state)
        VALUES ($1, $2, $3, 'U-001', 'Worker', 'Sample', '2024-01-01', 'active', 'US', 'x', $4,
-         'salary', 'USD', $5::jsonb, $6)`,
+         'salary', 'USD', $5::jsonb, $6, 'TX')`,
       [
         usWorker, f.tenantId, f.entityId, usSchedule, JSON.stringify({ filing_status: 'single' }),
         encrypt(JSON.stringify({ routing: '011000015', account: '111122223333', account_type: 'checking' })),

@@ -62,7 +62,7 @@ vi.mock('../../../src/services/payroll/mx/employment-subsidy.js', async (origina
   })),
 }));
 
-import { calculatePaycheck } from '../../../src/services/payroll/common/paycheck-service.js';
+import { calculatePaycheck, ficaAndFutaWages } from '../../../src/services/payroll/common/paycheck-service.js';
 import { query, withTransaction } from '../../../src/database/connection.js';
 import { getPolicy } from '../../../src/services/policy/policy-service.js';
 
@@ -127,10 +127,17 @@ const PERIODO = {
   tax_year: 2026, frequency: 'quincenal', entity_id: 'ent-1',
 };
 
+const REGISTRATION_PREMIUM = {
+  tax_id: 'EKU9003173C9', registration: 'A1234567890', seq: '1', kind: 'annual_determination', risk_class: null,
+  premium_percent: '1.50000', effective_from: '2025-03-01', effective_to: '2026-02-28', source: 'synthetic',
+};
+
 function prepararLecturas(empleado: Record<string, unknown> = EMPLEADO_MX): void {
   mockQuery.mockImplementation(async (sql: string) => {
     // MNE-001-578: the entity's minimum-wage zone, for the old-age band.
     if (/minimum_wage_zone/.test(sql)) return { rows: [{ entity_zone: 'northern_border', entity_declared: true, employee_zone: null }] };
+    // MNE-001-927: the work-risk premium of the registration, one window over the period.
+    if (/imss_risk_premiums/.test(sql)) return { rows: [REGISTRATION_PREMIUM] };
     if (/FROM employees/.test(sql)) return { rows: [empleado] };
     if (/FROM pay_periods/.test(sql)) return { rows: [PERIODO] };
     // La tercera llave de la frontera: la corrida también se acota por
@@ -891,5 +898,61 @@ describe('a worker who only earns the minimum wage has no ISR withheld (MNE-001-
     await calculatePaycheck(ENTRADA);
     expect([insercionDelRecibo().params[25], insercionDelRecibo().params[27]]).toEqual([75.5, 300]);
     expect(renglonesEscritos().map((r) => r.tax_type)).not.toContain('imss_worker_quota_absorbed');
+  });
+});
+
+describe('the work-risk premium of the registration is read once per run (MNE-001-927)', () => {
+  it('two paychecks of one run share one read, and the employer engine receives it', async () => {
+    const seen: unknown[] = [];
+    calculadoras.set('MX:imss_employer', {
+      jurisdiction: 'MX',
+      taxType: 'imss_employer',
+      calculate: async (input): Promise<TaxOutput> => {
+        seen.push(input.imss_risk_premiums);
+        return { jurisdiction: 'MX', tax_type: 'imss_employer', tax_amount: 300, taxable_wages_used: 7500 };
+      },
+    });
+    const run = {};
+    await calculatePaycheck(ENTRADA, undefined, run);
+    await calculatePaycheck({ ...ENTRADA, employee_id: 'emp-1' }, undefined, run);
+    const reads = mockQuery.mock.calls.filter((c) => /imss_risk_premiums/.test(String(c[0])));
+    expect(reads).toHaveLength(1);
+    expect(reads[0][1]).toEqual(['ent-1', 'tenant-1', '2026-01-01', '2026-01-15']);
+    expect(seen).toEqual([
+      { registration: 'A1234567890', windows: [expect.objectContaining({ premiumPercent: '1.50000', from: '2025-03-01' })] },
+      { registration: 'A1234567890', windows: [expect.objectContaining({ premiumPercent: '1.50000', from: '2025-03-01' })] },
+    ]);
+  });
+});
+
+// MNE-001-1118: IRS Pub 15 (2026) §15, https://www.irs.gov/publications/p15, read 2026-12-02 —
+// accident and health insurance premiums Exempt under social security and Medicare and under FUTA;
+// elective 401(k) deferrals Taxable under both. Each earning counts where its own mark says.
+describe('a US paycheck counts its FICA and its FUTA wages apart (MNE-001-1118)', () => {
+  it('ACCEPTANCE: 2,000.00 with 500.00 exempt from FUTA only → FICA 2,000.00, FUTA 1,500.00', () => {
+    expect(ficaAndFutaWages([
+      { earning_type: 'salary', amount: 1500 },
+      { earning_type: 'other', amount: 500, is_taxable_futa: false },
+    ], [])).toEqual({ fica: 2000, futa: 1500 });
+  });
+
+  it('an earning exempt from FICA only stays on the FUTA base', () => {
+    expect(ficaAndFutaWages([
+      { earning_type: 'salary', amount: 1500 },
+      { earning_type: 'other', amount: 500, is_taxable_fica: false },
+    ], [])).toEqual({ fica: 1500, futa: 2000 });
+  });
+
+  it('health insurance before tax leaves both bases; the 401(k) deferral and employer money leave neither', () => {
+    expect(ficaAndFutaWages(
+      [{ earning_type: 'salary', amount: 3000 }, { earning_type: 'other', amount: 500, is_taxable_futa: false }],
+      [
+        { deduction_type: 'health_insurance', is_pre_tax: true, amount: 200 },
+        { deduction_type: '401k', is_pre_tax: true, amount: 300 },
+        { deduction_type: 'roth_401k', is_pre_tax: true, amount: 50 },
+        { deduction_type: '401k', is_pre_tax: true, is_employer_contribution: true, amount: 150 },
+        { deduction_type: 'union_dues', is_pre_tax: false, amount: 40 },
+      ]
+    )).toEqual({ fica: 3300, futa: 2800 });
   });
 });

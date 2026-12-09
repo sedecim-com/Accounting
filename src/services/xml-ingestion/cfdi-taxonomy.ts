@@ -70,7 +70,10 @@ export type AccountRole =
   // The book value an asset leaves the books with, when nothing is received
   // for it (MNE-001-879): what `asset dispose` charges. Its reader is the
   // disposal draft (assets/asset-dispose.ts).
-  | 'perdida_baja_activo';
+  | 'perdida_baja_activo'
+  // What a sale brings above the book value (MNE-001-879, part 3): its reader
+  // is the same draft, when it carries proceeds.
+  | 'utilidad_venta_activo';
 
 export interface PostingLine {
   role: AccountRole;

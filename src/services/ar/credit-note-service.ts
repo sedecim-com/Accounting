@@ -86,11 +86,15 @@ export interface CreateCreditNoteInput {
   currency_code?: string;
   reason?: string | null;
   memo?: string | null;
+  /** The note's own CFDI type E, when it arrived issued already (MNE-001-897); the census and the vouchers read it. */
+  cfdi_uuid?: string | null;
 }
 
+/** With `client`, the note is written in the caller's transaction (`cfdi post` of an issued type E, MNE-001-897). */
 export async function createCreditNote(
   input: CreateCreditNoteInput,
-  userId: string
+  userId: string,
+  opts: { client?: pg.PoolClient } = {}
 ): Promise<CreditNote> {
   if (!(CREDIT_NOTE_TYPES as readonly string[]).includes(input.type)) {
     throw new ValidationError(
@@ -107,7 +111,7 @@ export async function createCreditNote(
   }
   const total = subtotal.plus(tax);
 
-  return withTransaction(async (client) => {
+  const write = async (client: pg.PoolClient): Promise<CreditNote> => {
     let customerId = input.customer_id ?? null;
     let currency = input.currency_code ?? null;
 
@@ -176,12 +180,12 @@ export async function createCreditNote(
       `INSERT INTO credit_notes (
          id, tenant_id, entity_id, credit_note_number, customer_id, invoice_id,
          relates_to_uuid, type, credit_date, subtotal, tax_amount, total_amount,
-         currency_code, status, reason, memo, created_by
-       ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,'draft',$14,$15,$16)`,
+         currency_code, status, reason, memo, created_by, cfdi_uuid
+       ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,'draft',$14,$15,$16,$17)`,
       [id, tenantId, input.entity_id, folio, customerId, input.invoice_id ?? null,
        input.relates_to_uuid ?? null, input.type, fecha,
        subtotal.toFixed(4), tax.toFixed(4), total.toFixed(4),
-       currency, input.reason ?? null, input.memo ?? null, userId]
+       currency, input.reason ?? null, input.memo ?? null, userId, input.cfdi_uuid ?? null]
     );
 
     await registrarAuditoria(client, {
@@ -195,9 +199,10 @@ export async function createCreditNote(
       reason: input.reason ?? undefined,
     });
 
-    const creada = await client.query<CreditNote>(`SELECT * FROM credit_notes WHERE id = $1`, [id]);
+    const creada = await client.query<CreditNote>(`SELECT * FROM credit_notes WHERE id = $1 AND entity_id = $2`, [id, input.entity_id]);
     return creada.rows[0];
-  });
+  };
+  return opts.client ? write(opts.client) : withTransaction(write);
 }
 
 /** La nota por folio o id, acotada por entidad. */

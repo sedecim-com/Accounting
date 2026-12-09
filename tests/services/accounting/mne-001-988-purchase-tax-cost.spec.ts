@@ -147,7 +147,7 @@ describe('bill approve on a United States entity', () => {
 
 describe('a United States entity is born without a creditable purchase tax', () => {
   it('its chart has no 1136 and its roles no iva_acreditable; sales tax payable stays', () => {
-    const codes = catalogoBasePara(false, true).map((a) => a.code);
+    const codes = catalogoBasePara({ incorporation_country: 'US' }).map((a) => a.code);
     expect(codes).not.toContain('1136');
     expect(codes).toContain('2135');
     expect(rolesPara(false, true).iva_acreditable).toBeUndefined();
@@ -155,9 +155,9 @@ describe('a United States entity is born without a creditable purchase tax', () 
   });
 
   it('another non-Mexican entity and a Mexican one are seeded as before', () => {
-    expect(catalogoBasePara(false).map((a) => a.code)).toContain('1136');
+    expect(catalogoBasePara({ incorporation_country: 'CA' }).map((a) => a.code)).toContain('1136');
     expect(rolesPara(false).iva_acreditable).toBe('1136');
-    expect(catalogoBasePara(true)).toEqual(catalogoBasePara(true, false));
+    expect(catalogoBasePara({ incorporation_country: 'US', accounting_standard: 'mx_nif' }).map((a) => a.code)).toContain('1130');
     expect(rolesPara(true).iva_acreditable).toBe('1130');
   });
 });

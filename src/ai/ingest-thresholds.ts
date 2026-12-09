@@ -116,10 +116,14 @@ export async function resolverUmbralesConPanel(
   let maxAmount = UMBRALES_INGESTA_OMISION.maxAmount;
   let fuenteMax: 'bandera' | 'archivo' | 'politica' | 'omision' = 'omision';
   const polMax = await getPolicy(ctx, 'ingest_auto_post_max_monto');
-  const maxPolitica = polMax.defined ? num(Number(polMax.value)) : undefined;
+  // MNE-001-325 part 2b: a default the entity's jurisdiction declares (0 USD
+  // in the United States: nothing posts without review) binds like an answer,
+  // so no file or flag can loosen it; the universal default stays the code's.
+  const fromPanel = polMax.defined || polMax.link === 'jurisdiction_default';
+  const maxPolitica = fromPanel ? num(Number(polMax.value)) : undefined;
   if (maxPolitica !== undefined) {
     maxAmount = maxPolitica;
-    fuenteMax = 'politica';
+    if (polMax.defined) fuenteMax = 'politica';
   }
   if (archivo.maxAmount !== undefined) {
     // El tope del archivo sólo gana si es MÁS ESTRICTO que el del despacho.
@@ -162,6 +166,8 @@ export async function resolverUmbralesConPanel(
     encendidoIgnorado,
     minConfidence: Math.min(1, Math.max(0, minConfidence)),
     maxAmount: Math.max(0, maxAmount),
+    // MNE-001-1058: an MXN cap says so too, so books in USD do not measure a USD CFDI against it as MXN.
+    ...(polMax.currency ? { maxAmountCurrency: polMax.currency } : {}),
     fuentes: { autoPost: fuenteAuto, minConfidence: fuenteConf, maxAmount: fuenteMax },
   };
 }

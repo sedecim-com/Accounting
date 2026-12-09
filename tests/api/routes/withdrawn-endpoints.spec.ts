@@ -139,7 +139,8 @@ const WITHDRAWN: Array<{
     what: 'bank reconciliation completion',
     method: 'POST',
     path: '/v1/bank-accounts/reconciliations/00000000-0000-0000-0000-000000000003/complete',
-    mustSay: [/cannot complete a bank reconciliation/i, /period-close/i],
+    // MNE-001-286: the CLI does reconcile now; the refusal names the command that closes.
+    mustSay: [/cannot complete a bank reconciliation/i, /period-close/i, /bank reconciliation close/],
   },
 ];
 

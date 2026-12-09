@@ -50,10 +50,10 @@ function sourcesNamed(base: string): string[] {
   return found;
 }
 
-/** The source passes this key to a policy reader (getPolicy / getPolicyNumber). */
+/** The source passes this key to a policy reader (getPolicy / getPolicyNumber / getPolicyAmount). */
 function readsKey(file: string, key: string): boolean {
   const src = fs.readFileSync(file, 'utf8');
-  return new RegExp(`getPolicy(Number)?\\s*\\([^)]{0,80}?['"\`]${key}['"\`]`).test(src);
+  return new RegExp(`getPolicy(Number|Amount)?\\s*\\([^)]{0,80}?['"\`]${key}['"\`]`).test(src);
 }
 
 describe('dias_aguinaldo — the text names who reads it, and they do', () => {
@@ -92,13 +92,15 @@ describe('dias_aguinaldo — the text names who reads it, and they do', () => {
   });
 });
 
-describe('base_depreciacion — the text promises one schedule and the lock the run enforces', () => {
+describe('base_depreciacion — the text promises one posted schedule and the lock the run enforces', () => {
   const s = spec('base_depreciacion');
   const asset = (over: Partial<FixedAsset>): FixedAsset => ({ tax_rate: null, ...over }) as FixedAsset;
 
-  it('does not promise both schedules', () => {
-    expect(s.impact).not.toMatch(/both schedules/i);
-    expect(s.impact).toMatch(/only one schedule/i);
+  // MNE-001-885: the run writes the other basis's row unposted; only one is posted.
+  it('says one schedule is posted and the other is written without reaching the ledger', () => {
+    expect(s.impact).toMatch(/only this schedule is posted/i);
+    expect(s.impact).toMatch(/row of the other basis for the month without posting it \(it never reaches the ledger\)/);
+    expect(s.jurisdictions?.US?.impact).toMatch(/only this schedule is posted/i);
   });
 
   it('says an asset with posted rows is refused on the other basis, which is what basisLock does', () => {
@@ -539,6 +541,41 @@ describe('fx_conversion_cent_difference — the text names its reader and cites 
   });
 });
 
+// MNE-001-955 (#1066), part 1. A foreign-currency payment through a bank
+// account kept in another currency. The text names its reader and says when it
+// reads; the default refuses, as before the key; the norm is the corpus's.
+describe('fx_payment_through_other_currency_account — the text names its reader, the default refuses, and it cites what the corpus carries', () => {
+  const s = spec('fx_payment_through_other_currency_account');
+
+  it('ar-ap-posting.ts reads it once per payment or receipt, only on a mismatch, and knows its two values; the default is refuse', () => {
+    expect(s.impact).toMatch(/ar-ap-posting\.ts reads it only when the bank account is kept in a currency other than the payment's/);
+    // MNE-001-1150: the receipt side reads it too, and the text stops saying a receipt is always refused.
+    expect(s.impact).toMatch(/Governs `payment create` for a vendor bill and `receipt record` for a customer invoice/);
+    expect(s.impact).not.toMatch(/receipt[^.]*is still refused/);
+    expect(s.impact).toMatch(/`payment trace record --bank` is still refused/);
+    const files = sourcesNamed('ar-ap-posting.ts');
+    expect(files).toHaveLength(1);
+    const reader = fs.readFileSync(files[0], 'utf8');
+    expect(reader).toMatch(/OTHER_CURRENCY_BANK_POLICY = 'fx_payment_through_other_currency_account'/);
+    expect(reader).toMatch(/OTHER_CURRENCY_BANK_VALUES = \['refuse', 'bank_amount'\]/);
+    expect(reader.match(/OTHER_CURRENCY_BANK_POLICY, client\)/g)).toHaveLength(1);
+    // Once per side: the vendor payment and the customer receipt.
+    expect(reader.match(/await declaredBankAmount\(/g)).toHaveLength(2);
+    expect(s.defaultValue).toBe('refuse');
+    expect(s.options.map((o) => o.value)).toEqual(['refuse', 'bank_amount']);
+    expect(s.ifSkipped).toMatch(/I refuse/);
+  });
+
+  it('cites NIF B-15 as the accounting manual carries it, the same in English and in Spanish', () => {
+    const manual = fs.readFileSync(path.join(ROOT, 'src/ai/docs/nif-registro.md'), 'utf8');
+    expect(manual).toMatch(/- Al cobrar\/pagar: la diferencia entre el histórico y el tipo del día es\n {2}fluctuación realizada\./);
+    const norms = (text: string): string[] => [...new Set([...text.matchAll(/\b(NIF [A-E]-\d+|ADR-\d+|CFF|LISR|LIVA)\b/g)].map((m) => m[1]))].sort();
+    expect(s.defaultRationale).toBe(t('policy.fx_payment_through_other_currency_account.rationale', {}, 'en'));
+    expect(norms(s.defaultRationale)).toEqual(['ADR-0006', 'NIF B-15']);
+    expect(norms(t('policy.fx_payment_through_other_currency_account.rationale', {}, 'es'))).toEqual(['ADR-0006', 'NIF B-15']);
+  });
+});
+
 // MNE-001-878 (#111), part 4. In which period the correction of benefits paid
 // to wages while provisioned is dated. The text names its reader and its
 // door, and cites NIF B-1 only as the corpus carries it.
@@ -661,5 +698,92 @@ describe('asset_disposal_month_depreciation — the text names its reader and ci
     expect(s.impact).toBe(t('policy.asset_disposal_month_depreciation.impact', {}, 'en'));
     expect(norms(s.defaultRationale)).toEqual(['ADR-0006', 'IAS 16', 'NIF C-6']);
     expect(norms(t('policy.asset_disposal_month_depreciation.rationale', {}, 'es'))).toEqual(['ADR-0006', 'IAS 16', 'NIF C-6']);
+  });
+});
+
+describe('us_federal_deposit_schedule — the text names its reader and cites what the corpus carries (MNE-001-979)', () => {
+  const s = spec('us_federal_deposit_schedule');
+
+  it('names us-employer-liability.ts as its reader, once for each approved run; the default is semiweekly', () => {
+    expect(s.impact).toMatch(/us-employer-liability\.ts reads it once for each approved run with US paychecks/);
+    const [reader] = sourcesNamed('us-employer-liability.ts').map((p) => fs.readFileSync(p, 'utf8'));
+    expect(reader.match(/getPolicy\(\{ tenantId, entityId \}, US_DEPOSIT_SCHEDULE_KEY, client\)/g)).toHaveLength(1);
+    expect(s.defaultValue).toBe('semiweekly');
+    expect(s.options.map((o) => o.value)).toEqual(['semiweekly', 'monthly']);
+    expect(s.jurisdictions).toEqual({ MX: { applies: false } });
+  });
+
+  it('cites Publication 15 §11 where payroll.md carries it, the same in English and in Spanish', () => {
+    const manual = fs.readFileSync(path.join(ROOT, 'src/ai/docs/payroll.md'), 'utf8');
+    expect(manual).toContain('if you reported more than $50,000, you’re a semiweekly schedule depositor.');
+    expect(manual).toContain('by the 15th day of the following month.');
+    expect(s.defaultRationale).toBe(t('policy.us_federal_deposit_schedule.rationale', {}, 'en'));
+    expect(s.impact).toBe(t('policy.us_federal_deposit_schedule.impact', {}, 'en'));
+    for (const lang of ['en', 'es'] as const) {
+      const text = t('policy.us_federal_deposit_schedule.rationale', {}, lang);
+      expect(text).toMatch(/ADR-0006/);
+      expect(text).toMatch(/(Publication|Publicación) 15/);
+    }
+  });
+});
+
+describe('us_supplemental_wage_method — the text names its reader and cites what the corpus carries (MNE-001-977)', () => {
+  const s = spec('us_supplemental_wage_method');
+
+  it('names supplemental-wages.ts as its reader, once for each run with supplemental wages; the default is flat_rate', () => {
+    expect(s.impact).toMatch(/supplemental-wages\.ts reads it once for each run with such a paycheck/);
+    const [reader] = sourcesNamed('supplemental-wages.ts').map((p) => fs.readFileSync(p, 'utf8'));
+    expect(reader.match(/getPolicy\(ctx, US_SUPPLEMENTAL_WAGE_METHOD_POLICY, client\)/g)).toHaveLength(1);
+    expect(reader).toContain("export const US_SUPPLEMENTAL_WAGE_METHOD_POLICY = 'us_supplemental_wage_method';");
+    expect(s.defaultValue).toBe('flat_rate');
+    expect(s.options.map((o) => o.value)).toEqual(['flat_rate', 'aggregate']);
+    expect(s.jurisdictions).toEqual({ MX: { applies: false } });
+  });
+
+  it('says the mandatory cases are law, not the answer', () => {
+    expect(s.impact).toMatch(/Under either answer the aggregate method applies when no income tax was withheld/);
+    expect(s.impact).toMatch(/over \$1,000,000 in the calendar year are withheld at the mandatory rate/);
+  });
+
+  it('cites Publication 15 §7 where payroll.md carries it, the same in English and in Spanish', () => {
+    const manual = fs.readFileSync(path.join(ROOT, 'src/ai/docs/payroll.md'), 'utf8');
+    expect(manual).toContain('a. Withhold a flat 22% (no other percentage allowed).');
+    expect(manual).toContain('the excess is subject to withholding at 37%');
+    expect(s.defaultRationale).toBe(t('policy.us_supplemental_wage_method.rationale', {}, 'en'));
+    expect(s.impact).toBe(t('policy.us_supplemental_wage_method.impact', {}, 'en'));
+    for (const lang of ['en', 'es'] as const) {
+      const text = t('policy.us_supplemental_wage_method.rationale', {}, lang);
+      expect(text).toMatch(/ADR-0006/);
+      expect(text).toMatch(/(Publication|Publicación) 15/);
+      expect(text).toMatch(/1,100\.00/);
+      expect(text).toMatch(/1,090\.54/);
+    }
+  });
+});
+
+describe('us_futa_credit_reduction_accrual — the text names its reader and cites what the corpus carries (MNE-001-981)', () => {
+  const s = spec('us_futa_credit_reduction_accrual');
+
+  it('names futa-credit-reduction.ts as its reader, once for each pay run; the default is each run at the last known rate', () => {
+    expect(s.impact).toMatch(/futa-credit-reduction\.ts reads it once for each pay run with a US paycheck in a work state/);
+    const [reader] = sourcesNamed('futa-credit-reduction.ts').map((p) => fs.readFileSync(p, 'utf8'));
+    expect(reader.match(/getPolicy\(ctx, US_FUTA_CREDIT_REDUCTION_ACCRUAL_KEY\)/g)).toHaveLength(1);
+    expect(s.defaultValue).toBe('each_run_at_last_known_rate');
+    expect(s.options.map((o) => o.value)).toEqual(['each_run_at_last_known_rate', 'at_year_end']);
+    expect(s.jurisdictions).toEqual({ MX: { applies: false } });
+  });
+
+  it('cites IRC §3302(c)(2) and Schedule A where payroll.md carries them, the same in English and in Spanish', () => {
+    const manual = fs.readFileSync(path.join(ROOT, 'src/ai/docs/payroll.md'), 'utf8');
+    expect(manual).toContain('by 5 percent of the tax imposed by section 3301 with respect to the wages paid by such taxpayer');
+    expect(manual).toContain('Credit reduction state for 2026. The credit reduction rate for California is 0.015 (1.5%).');
+    expect(s.defaultRationale).toBe(t('policy.us_futa_credit_reduction_accrual.rationale', {}, 'en'));
+    expect(s.impact).toBe(t('policy.us_futa_credit_reduction_accrual.impact', {}, 'en'));
+    for (const lang of ['en', 'es'] as const) {
+      const text = t('policy.us_futa_credit_reduction_accrual.rationale', {}, lang);
+      expect(text).toMatch(/ADR-0006/);
+      expect(text).toMatch(/IRC §3302\(c\)\(2\)/);
+      expect(text).toMatch(/Schedule A \(Form 940\)/);
+    }
   });
 });

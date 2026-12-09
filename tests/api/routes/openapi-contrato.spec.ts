@@ -234,7 +234,8 @@ describe('el cuerpo publicado es el que la API valida', () => {
     // una cifra a mano a propósito — subirla obliga a mirar qué ruta se añadió,
     // que es lo que este archivo existe para provocar.
     // 65 since MNE-001-906: `POST /pre-registrations/:id/answer`, at both mounts of the ingestion router.
-    expect(conCuerpo.length).toBe(65);
+    // 66 since MNE-001-976: `PUT /payroll/employees/:id/w4`.
+    expect(conCuerpo.length).toBe(66);
   });
 
   it('el cuerpo es obligatorio cuando el esquema rechaza el objeto vacío', () => {

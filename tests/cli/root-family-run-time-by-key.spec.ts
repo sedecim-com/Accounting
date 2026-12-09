@@ -2,35 +2,61 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
 
-// I8b · the root speaks by key, slice 4 (part 1 MNE-001-800, part 2 MNE-001-859, #150). Under es-MX the provider
-// failures, the agent's question, the repair, broken-startup and rescue lines, the tenant of the invocation, `entities`,
-// `chat`, `sessions`, `drafts`, the review helpers above `review` (part 2), the banner, `web start` and the trace's
-// dry-run note are Spanish from the catalogue, written here by hand before the code. Commands, flags, variables, ids
-// and counts pass through untranslated. The English was compared by a dump, before and after.
+// I8b · the root speaks by key, slices 4 (part 1 MNE-001-800, part 2 MNE-001-859) and 5 (part 1 MNE-001-801, part 2
+// MNE-001-1149), #150. Under es-MX the provider failures, the agent's question, the repair, broken-startup and rescue
+// lines, the tenant of the invocation, `entities`, `chat`, `sessions`, `drafts`, the review helpers above `review`
+// (part 2), `review`, `ingest`, `onboard` and the outbox code (slice 5), the banner, `web start` and the trace's dry-run note are Spanish from the catalogue, written here
+// by hand before the code. Commands, flags, variables, ids and counts pass through untranslated. The English was
+// compared by a dump, before and after.
 
 const world = vi.hoisted(() => ({ answers: [] as Array<string | null>, currentTenant: undefined as string | undefined, estado: 'activo',
-  sessionFails: 0, setup: { state: 'fresh', reasons: [] as string[] }, resumed: null as unknown, messages: [] as unknown[], compact: [] as unknown[], drafts: [] as unknown[] }));
+  sessionFails: 0, setup: { state: 'fresh', reasons: [] as string[] }, resumed: null as unknown, messages: [] as unknown[], compact: [] as unknown[], drafts: [] as unknown[],
+  verdicts: [] as string[], sigint: undefined as undefined | (() => void), thresholds: { autoPost: false, minConfidence: 0.9, maxAmount: 5000 } as Record<string, unknown>,
+  noProvider: false, report: null as unknown, plan: null as unknown, onboarded: null as unknown, hit: null as unknown, diff: null as unknown,
+  ops: {} as Record<string, unknown[]>, stale: [] as string[] }));
 vi.mock('../../src/database/connection.js', async (o) => ({ ...(await o<Record<string, unknown>>()), initDatabase: vi.fn(async () => ({ tunneled: true })),
-  closeDatabase: vi.fn(async () => undefined), currentTenant: () => world.currentTenant }));
+  closeDatabase: vi.fn(async () => undefined), currentTenant: () => world.currentTenant, query: vi.fn(async () => ({ rows: world.stale.map((id) => ({ id })) })) }));
 vi.mock('../../src/ai/context.js', async (o) => ({ ...(await o<Record<string, unknown>>()), listEntities: vi.fn(async () => []), estadoDelInquilino: vi.fn(async () => world.estado),
   resolveEntity: vi.fn(async () => ({ tenantId: 't1', entityId: 'e1', entityName: 'Entidad Sintetica SA', taxId: 'ESI010101AA1', currency: 'MXN' })) }));
 const session = { label: 'anthropic · m1', runTurn: vi.fn(async () => ''), reset: vi.fn(), compact: vi.fn(async () => world.compact.shift() ?? null) };
 vi.mock('../../src/ai/providers/index.js', async (o) => ({ ...(await o<Record<string, unknown>>()),
-  createLlmSessionWithFailover: vi.fn(async () => { if (world.sessionFails-- > 0) throw new Error('startup failed'); return session; }),
+  createLlmSessionWithFailover: vi.fn(async () => { if (world.sessionFails-- > 0) throw new Error('startup failed'); return session; }), createLlmSession: vi.fn(async () => session),
   resolveProfile: () => ({ name: 'anthropic', model: 'm1' }), listProfiles: () => ({ profiles: { anthropic: {}, hermes: {} }, defaultName: 'anthropic' }) }));
 vi.mock('../../src/ai/providers/trial-endpoint.js', () => ({ acceptTrialTermsFor: vi.fn(async () => undefined) }));
 vi.mock('../../src/ai/session-store.js', async (o) => ({ ...(await o<Record<string, unknown>>()), createSession: vi.fn(async () => 's-new'), getSession: vi.fn(async () => world.resumed),
   getSessionMessages: vi.fn(async () => world.messages), recordTurn: vi.fn(async () => undefined), updateSessionProvider: vi.fn(async () => undefined),
   listSessions: vi.fn(async () => [{ id: 's1', title: null, provider: 'hermes', model: 'h', message_count: 1, last_active_at: '2026-11-21' }]) }));
-vi.mock('../../src/ai/draft-service.js', async (o) => ({ ...(await o<Record<string, unknown>>()), listDrafts: vi.fn(async () => world.drafts),
-  resolveReviewer: vi.fn(async () => ({ id: 'u1', email: 'revisor@example.test' })), rejectDraft: vi.fn(async () => undefined) }));
+vi.mock('../../src/ai/draft-service.js', async (o) => {
+  const real = await o<Record<string, unknown>>();
+  const Invalid = real.DraftValidationError as new (errors: string[]) => Error;
+  /** `world.verdicts` decides each approval and rejection in turn: 'invalid' and 'fails' refuse, anything else goes through. */
+  const next = () => { const v = world.verdicts.shift(); if (v === 'invalid') throw new Invalid(['account 9999 does not exist']); if (v === 'fails') throw new Error('already reviewed'); };
+  return { ...real, listDrafts: vi.fn(async () => world.drafts), resolveReviewer: vi.fn(async () => ({ id: 'u1', email: 'revisor@example.test' })),
+    rejectDraft: vi.fn(async () => next()), approveDraft: vi.fn(async () => { next(); return { entryNumber: 'PD-7' }; }) };
+});
+vi.mock('../../src/ai/ingest-thresholds.js', async (o) => ({ ...(await o<Record<string, unknown>>()), resolverUmbralesConPanel: vi.fn(async () => world.thresholds) }));
+vi.mock('../../src/ai/ingest-service.js', async (o) => ({ ...(await o<Record<string, unknown>>()), ingestCfdiFiles: vi.fn(async () => world.report),
+  previewCfdiFiles: vi.fn(async () => [{ file: 'a.xml', verdict: 'would_process' }]),
+  resolveIngestProfile: (f: () => unknown) => (world.noProvider ? { profile: null, warning: 'no credential for anthropic' } : { profile: f() }) }));
+vi.mock('../../src/ai/ingest-runs.js', () => ({ conCorridaRegistrada: vi.fn(async (o: Record<string, unknown>) => (o.cuerpo as (id: string) => unknown)('run-1')) }));
+vi.mock('../../src/ai/onboarding-service.js', async (o) => ({ ...(await o<Record<string, unknown>>()), planOnboarding: vi.fn(async () => world.plan),
+  executeOnboarding: vi.fn(async () => world.onboarded) }));
+vi.mock('../../src/services/idempotency/idempotency-store.js', async (o) => ({ ...(await o<Record<string, unknown>>()),
+  conLlave: vi.fn(async (_c: unknown, _a: unknown, f: () => unknown) => (world.hit ? { repetido: true, resultado: world.hit } : { repetido: false, resultado: await f() })) }));
+vi.mock('../../src/ai/external-service.js', async (o) => {
+  const { ExternalCredentialError } = await import('../../src/services/integrations/accounting/entity-credentials.js');
+  /** Like the drafts': 'credential' and 'fails' refuse, anything else goes through. */
+  const next = () => { const v = world.verdicts.shift(); if (v === 'credential') throw new ExternalCredentialError('no key'); if (v === 'fails') throw new Error('already reviewed'); };
+  return { ...(await o<Record<string, unknown>>()), listExternalOps: vi.fn(async (_c: unknown, s: string) => world.ops[s] ?? []), diffTrialBalance: vi.fn(async () => world.diff),
+    executeExternalOp: vi.fn(async () => { next(); return { result: { ok: true } }; }), rejectExternalOp: vi.fn(async () => next()), recoverExecutingOp: vi.fn(async () => next()) };
+});
 vi.mock('../../src/ai/memory-service.js', () => ({ teachMemory: vi.fn(async () => 'q-1') }));
 vi.mock('../../src/services/policy/today.js', async (o) => ({ ...(await o<Record<string, unknown>>()), zoneFor: vi.fn(async () => 'America/Mexico_City') }));
 vi.mock('../../src/cli/first-run.js', async (o) => ({ ...(await o<Record<string, unknown>>()), detectSetupState: vi.fn(async () => world.setup) }));
 vi.mock('../../src/cli/rls-bypass-notice.js', () => ({ noticeRlsBypassOnce: vi.fn(async () => undefined) }));
 vi.mock('node:readline/promises', async (o) => ({ ...(await o<Record<string, unknown>>()), createInterface: () => ({
   question: async (p: string) => { process.stdout.write(p); return world.answers.length ? world.answers.shift()! : null; },
-  once: () => undefined, removeListener: () => undefined, on: () => undefined, close: () => undefined }) }));
+  once: () => undefined, removeListener: () => undefined, on: (ev: string, f: () => void) => { if (ev === 'SIGINT') world.sigint = f; }, close: () => undefined }) }));
 
 import OpenAI from 'openai';
 import Anthropic from '@anthropic-ai/sdk';
@@ -63,10 +89,11 @@ async function es(f: () => unknown): Promise<string> {
   try { await f(); } finally { for (const s of spies) s.mockRestore(); }
   return out;
 }
-const probe = program.command('zz-probe').option('-v, --verbose').option('-t, --tenant <uuid>').action(() => undefined);
+program.command('zz-probe').option('-v, --verbose').option('-t, --tenant <uuid>').action(() => undefined);
 /** The shipped program, its option values cleared between runs; a refusal of the hook reported as the entry does. */
 const run = (...argv: string[]) => async () => {
-  for (const c of [program, probe, ...program.commands]) for (const o of c.options) c.setOptionValue(o.attributeName(), o.defaultValue);
+  const all = (c: Command): Command[] => [c, ...c.commands.flatMap(all)];
+  for (const c of all(program)) for (const o of c.options) c.setOptionValue(o.attributeName(), o.defaultValue);
   olvidarInquilinoDeLaSesion();
   await program.parseAsync(['node', 'mnemosine', ...argv]).catch((err: unknown) => reportError(err));
 };
@@ -194,6 +221,180 @@ describe('under es-MX, sessions, drafts and the review helpers speak Spanish', (
   });
 });
 
+describe('under es-MX, review and ingest speak Spanish (MNE-001-801)', () => {
+  const payload = { entry_date: '2026-11-03', description: 'Renta', lines: [{ account_code: '6100', debit: 100 }, { account_code: '1020', credit: 100 }] };
+  const drafts = (n: number) => Array.from({ length: n }, (_, i) => ({ id: `d${i + 1}`, status: 'pending_review', ai_confidence: 0.8, ai_reasoning: 'renta', origin: null, payload }));
+
+  it('review: the empty queue and the dry run', async () => {
+    world.drafts = [];
+    expect(await es(run('review', '--yes'))).toContain('No hay borradores pendientes de revisión.\n[exit 0]');
+    world.drafts = drafts(2);
+    expect(await es(run('review', '--dry-run'))).toContain('\n(ensayo: 2 borradores pendientes; no se aprobó ni se rechazó nada)\n[exit 0]');
+  });
+
+  it('review: a line with a foreign origin shows it under the line (MNE-001-1025)', async () => {
+    const usd = { currency: 'USD', foreign_amount: 10000, exchange_rate: 18.5 };
+    const loan = { entry_date: '2026-11-03', description: 'Préstamo', lines: [{ account_code: '1102', debit: 185000, ...usd }, { account_code: '2510', credit: 185000, ...usd }] };
+    world.drafts = [{ id: 'd1', status: 'pending_review', ai_confidence: 0.9, ai_reasoning: 'contrato', origin: null, payload: loan }];
+    world.answers = [null];
+    const out = await es(run('review', '--yes'));
+    expect(out).toMatch(/\n {2}1102 +185000\.00 +\n {14}en USD: 10000 a 18\.5\n {2}2510 +185000\.00\n {14}en USD: 10000 a 18\.5\n/);
+  });
+
+  it('review: the queue, from its header to its closing count', async () => {
+    world.drafts = drafts(8);
+    world.verdicts = ['ok', 'invalid', 'ok', 'fails'];
+    world.answers = ['x', 'x', '', 'e', '', 'n', 'e', 'd', 'Renta nov', '', 'n', 'a', 'a', 'r', 'otra cuenta', 'n', 'r', 'x', null];
+    const out = await es(run('review', '--yes', '--idempotency-key', 'k1'));
+    expect(out).toContain('  --idempotency-key no aplica a la cola interactiva: cada aprobación queda atada al contenido exacto que se revisó (hash), y el estado del borrador niega una repetición.\n');
+    expect(out).toContain('\nmnemosine review · Entidad Sintetica SA · 8 pendientes · revisor: revisor@example.test\n');
+    expect(out).toContain('No entendí «x»; las teclas están arriba.\nNo se hizo nada con este borrador; se pasa al siguiente.\n');
+    expect(out).toContain('Se saltó: el borrador sigue pendiente.\n');
+    expect(out).toContain('No cambió nada: se contabilizaría tal como lo propuso el modelo.\n¿Apruebo y contabilizo ESTA versión? [s/N] ');
+    expect(out).toContain('\nModelo → tú:\n  description: "Renta" → "Renta nov"\n');
+    expect(out).toContain('No se aprobó: la corrección se descarta y el borrador sigue pendiente.\n');
+    expect(out).toContain('✔ Asiento PD-7 creado y contabilizado.\n');
+    expect(out).toContain('El borrador ya no pasa la validación (puede que el catálogo de cuentas haya cambiado):\n  - account 9999 does not exist\nSigue pendiente; recházalo si ya no aplica.\n');
+    expect(out).toContain('Motivo del rechazo: ✘ Borrador rechazado.\n');
+    expect(out).toContain('El borrador se queda como está; se sigue con el siguiente.\n');
+    expect(out).toContain('\nListo: 1 aprobado (0 corregidos antes), 1 rechazado, 0 criterios sembrados.\n');
+  });
+
+  it('review: an interrupted queue', async () => {
+    world.drafts = drafts(1);
+    world.sigint = undefined;
+    const out = await es(async () => { await run('review', '--yes')(); world.sigint?.(); await new Promise((r) => setTimeout(r, 5)); });
+    expect(out).toContain('\nInterrumpido.\n');
+  });
+
+  it('ingest: the dry run, a run without a provider, and one with auto-post', async () => {
+    const dry = await es(run('ingest', '--dry-run', 'a.xml', 'b.xml'));
+    expect(dry).toContain('\nmnemosine ingest --dry-run · Entidad Sintetica SA · 2 archivos\n');
+    expect(dry).toContain('\n(ensayo: no se escribió nada ni se llamó a nada externo. Las reglas del despacho, la clasificación de la IA y el plan del asiento se deciden en la corrida real.)\n');
+    world.noProvider = true;
+    world.report = { results: [], counts: { auto_post: 1, rules: 0, draft: 1, blocked: 2, duplicate: 1, invalid: 0, error: 1 }, toCode: 0, issuedToCode: 0, toInbox: 0 };
+    const out = await es(run('ingest', '--yes', '--idempotency-key', 'k', 'a.xml'));
+    expect(out).toContain('  --idempotency-key no aplica al lote: cada CFDI se deduplica por su propio UUID/hash.\n');
+    expect(out).toContain('Aviso: no credential for anthropic\n  Sólo corre la capa determinista.\n');
+    expect(out).toContain('\nmnemosine ingest · Entidad Sintetica SA · 1 archivo · sin proveedor de modelo · sin auto-posteo (todo a borrador)\n');
+    expect(out).toContain('\nResumen: 1 auto-posteado, 0 por reglas, 1 borrador, 2 bloqueados, 1 duplicado, 1 con errores\nRevisa los borradores con: mnemosine review\nContesta las preguntas con: mnemosine questions\n');
+    world.noProvider = false;
+    world.thresholds = { autoPost: true, minConfidence: 0.9, maxAmount: 5000 };
+    expect(await es(run('ingest', '--yes', 'a.xml', 'b.xml'))).toContain(' · 2 archivos · anthropic · m1 · auto-posteo ≥0.9 hasta 5000\n');
+  });
+});
+
+describe('under es-MX, onboard and the outbox speak Spanish (MNE-001-1149)', () => {
+  const U3 = '33333333-3333-4333-8333-333333333333';
+  const acct = (code: string, confident = true) => ({ code, name: `Cuenta ${code}`, account_type: 'asset', normal_balance: 'debit', confident });
+  const plan = (lines: number) => ({ reference: 'onboarding:contalink:2026-10-31', remoteAccounts: 43, existingAccounts: 1, needsBalancingAccount: true,
+    accountsToCreate: [acct('1020', false), ...Array.from({ length: 41 }, (_, i) => acct(`6${i}`))], totals: { debits: '100.00', credits: '90.00', imbalance: '10.00' },
+    openingLines: Array.from({ length: lines }, () => ({ account_code: '1020', debit: 100, description: 'x' })) });
+  const op = (id: string) => ({ id, provider: 'contalink', operation: 'create_entry', payload: { a: 1 }, ai_reasoning: 'póliza', status: 'pending', created_at: '2026-11-01' });
+  const interrupt = async () => { world.sigint?.(); await new Promise((r) => setTimeout(r, 5)); };
+  const onboard = (...a: string[]) => run('onboard', '-p', 'contalink', '--cutoff', '2026-10-31', ...a);
+  /** With a terminal on stdin, so the leaves ask instead of refusing. */
+  const tty = async (f: () => unknown) => { Object.defineProperty(process.stdin, 'isTTY', { value: true, configurable: true });
+    try { return await es(f); } finally { Object.defineProperty(process.stdin, 'isTTY', { value: undefined, configurable: true }); } };
+
+  it('onboard: the bad cutoff, the plan of a dry run, and the refusal without a terminal', async () => {
+    expect(await es(run('onboard', '-p', 'contalink', '--cutoff', 'nope'))).toContain('--cutoff debe ser YYYY-MM-DD');
+    world.plan = plan(1);
+    world.onboarded = { accountsCreated: 1, draftId: 'dr-9' };
+    world.diff = { differences: [], only_remote: [], matched_equal: 43 };
+    const dry = await es(onboard('--dry-run'));
+    expect(dry).toContain('\nmnemosine onboard · Entidad Sintetica SA ← contalink · corte 2026-10-31\nLeyendo la balanza de comprobación remota…\n');
+    expect(dry).toContain('\nCuentas remotas: 43 · ya existen: 1 · por crear: 42\n');
+    expect(dry).toContain('asset/debit  ⚠ tipo inferido con poca confianza\n');
+    expect(dry).toContain('  … y 2 más\n\nSaldo inicial: 1 línea · cargos 100.00 · abonos 90.00\n');
+    expect(dry).toContain('⚠ La balanza de comprobación remota no cuadra (diferencia 10.00): hace falta --balance-account (sugerida: 3200)\n\n(ensayo: no se creó nada)\n');
+    expect(await es(onboard('--post'))).toContain('¿Creo 42 cuentas y el saldo inicial Y LO CONTABILIZO? — no hay terminal donde preguntar. Vuelve a correr con --yes cuando estés seguro, o con --dry-run para ver primero el plan.');
+  });
+
+  it('onboard: a no, an answer not understood, an interruption, and nothing to import', async () => {
+    world.answers = ['n'];
+    expect(await tty(onboard())).toContain('\n¿Creo 42 cuentas y el saldo inicial como borrador? [s/N] > Cancelado.\n');
+    world.answers = ['x', 'x'];
+    expect(await tty(onboard())).toContain('no entendí «x»: responde y/s para sí, n para no — Cancelado.\n');
+    expect(await es(interrupt)).toContain('\nInterrumpido.\n');
+    world.plan = plan(0);
+    expect(await es(onboard('--yes'))).toContain('\nNada que importar: la balanza de comprobación remota no tiene saldos.\n');
+  });
+
+  it('onboard: an idempotency hit, a posted run with and without differences, and a draft', async () => {
+    world.plan = plan(2);
+    world.hit = { accountsCreated: 2, entryNumber: 'PD-1', draftId: null };
+    expect(await es(onboard('--yes', '--idempotency-key', 'k1'))).toContain('↩ Llave repetida: la llave «k1» ya corrió esta importación — 2 cuentas, PD-1. No se volvió a ejecutar nada.\n');
+    world.hit = null;
+    world.onboarded = { accountsCreated: 2, entryNumber: 'PD-1' };
+    world.diff = { differences: [], only_remote: [], matched_equal: 43 };
+    const posted = await es(onboard('--yes', '--post'));
+    expect(posted).toContain('\n✔ Se crearon 2 cuentas.\n✔ Saldo inicial contabilizado: PD-1 (ref onboarding:contalink:2026-10-31)\nVerificando contra el sistema externo…\n');
+    expect(posted).toContain('✔ Verificación: 43 cuentas coinciden con contalink; sin diferencias.\n');
+    world.diff = { differences: [{}, {}], only_remote: [{}], matched_equal: 40 };
+    expect(await es(onboard('--yes', '--post'))).toContain('⚠ Verificación: 2 diferencias, 1 sólo en el remoto — revísalas con external_diff_trial_balance en el chat.\n');
+    world.onboarded = { accountsCreated: 1, draftId: 'dr-9' };
+    expect(await es(onboard('--yes'))).toContain('\n✔ Se creó 1 cuenta.\n✔ Saldo inicial en el borrador dr-9 — apruébalo con: mnemosine review\n');
+  });
+
+  it('outbox: an unknown status, the key that does not apply, an empty queue and missing ids', async () => {
+    expect(await es(run('outbox', 'list', '--status', 'bogus'))).toContain('--status desconocido: «bogus». Usa uno de: pending, executing, executed, failed, rejected.');
+    world.ops = {};
+    world.stale = [];
+    const empty = await es(run('outbox', 'run', '--idempotency-key', 'k'));
+    expect(empty).toContain('  --idempotency-key no aplica aquí: cada operación se toma de forma atómica y queda atada al contenido exacto que se revisó (hash); su estado niega una repetición.\n');
+    expect(empty).toContain('No hay operaciones externas pendientes.\n[exit 0]');
+    world.ops = { pending: [op(U1)] };
+    expect(await es(run('outbox', 'run', U2))).toContain(`No están pendientes (o no existen) en la bandeja de esta entidad: ${U2}. Mira la cola con: mnemosine outbox list`);
+  });
+
+  it('outbox run with ids: the dry run, without --live, without a terminal, a skip, and the run', async () => {
+    world.ops = { pending: [op(U1), op(U2), op(U3)] };
+    const dry = await es(run('outbox', 'run', '--dry-run', U1));
+    expect(dry).toContain('\n─── Operación 1/1 ───\ndestino: contalink   operación: create_entry\nrazonamiento de la IA: póliza\ncontenido:\n');
+    expect(dry).toContain('\n(ensayo: se ejecutaría 1 operación; no se llamó a nada)\n');
+    expect(await es(run('outbox', 'run', U1))).toContain('outbox run ejecuta contra el sistema externo REAL del cliente y no existe un endpoint de pruebas: el efecto real se pide a propósito. Vuelve a correr con --live (y --yes en guiones), o usa --dry-run para ver qué se ejecutaría.');
+    expect(await es(run('outbox', 'run', '--live', U1))).toContain('¿Ejecuto en el sistema externo? — no hay terminal donde preguntar. Vuelve a correr con --yes cuando estés seguro.');
+    world.answers = ['n', 'x', 'x'];
+    const asked = await tty(run('outbox', 'run', '--live', U1, U2));
+    expect(asked).toContain('\n¿Ejecuto en el sistema externo? [s/N] > Se saltó.\n');
+    expect(asked).toContain('no entendí «x»: responde y/s para sí, n para no — Se saltó.\n');
+    world.verdicts = ['ok', 'credential', 'fails'];
+    const out = await es(run('outbox', 'run', '--live', '--yes', U1, U2, U3));
+    expect(out).toContain('✔ Ejecutada. Respuesta: {"ok":true}\n');
+    expect(out).toContain('No se envió nada; la operación volvió a pendiente. Registra la llave de la entidad (mnemosine init --section import) y vuelve a correrla; se sigue.\n');
+    expect(out).toContain('La operación se queda como está (revisa outbox list --status failed); se sigue.\n');
+    expect(out).toContain('\nListo: 1 ejecutada, 2 fallidas.\n');
+  });
+
+  it('the outbox queue: the dry run, the stranded operations, the menu, and its closing counts', async () => {
+    world.ops = { pending: [op(U1), op(U2), op(U3)], executing: [op(U1), op(U2), op(U3)] };
+    world.stale = [U1];
+    const dry = await es(run('outbox', 'run', '--dry-run'));
+    expect(dry).toContain("AVISO: atascada en 'executing' — una corrida anterior murió a media ejecución; la escritura externa pudo o no haber llegado. Verifica en contalink antes de resolverla.\n");
+    expect(dry).toContain('\n(ensayo: no se ejecutó ni se cambió nada)\n');
+    world.stale = [U1, U2, U3];
+    world.verdicts = ['ok', 'ok', 'fails', 'ok', 'fails'];
+    world.answers = ['f', 'p', 'f', 'e', 'r', 'motivo', 'r', 'motivo'];
+    const out = await es(run('outbox', 'run'));
+    expect(out).toContain('\nmnemosine outbox run · Entidad Sintetica SA · 3 pendientes · ejecuta: revisor@example.test\nAVISO: ejecutar ESCRIBE en el sistema externo (Contalink, etc.).\n');
+    expect(out).toContain('Sin --live, [e] ejecutar está desactivado (no existe un endpoint de pruebas; el efecto real se pide a propósito). Aún puedes rechazar y saltar; vuelve a correr con --live para ejecutar.\n');
+    expect(out).toContain('\n[f] marcar fallida (la escritura pudo llegar)  [p] devolver a pendiente (la escritura NO llegó)  [s] saltar > ✘ Marcada como fallida. Verifica en el sistema externo si la escritura llegó.\n');
+    expect(out).toContain('↩ Volvió a la cola de pendientes (vuelve a correr outbox run para revisarla otra vez).\n');
+    expect(out).toContain('La operación se queda como está; la cola sigue.\n');
+    expect(out).toContain('\n[e] ejecutar en el sistema externo  [r] rechazar  [s] saltar  [q] salir > No se ejecutó: vuelve a correr con --live para llegar al sistema externo real.\n');
+    expect(out).toContain('Motivo del rechazo: ✘ Rechazada.\n');
+    expect(out).toContain('La operación se queda como está (revisa list_external_ops/failed); la cola sigue.\n');
+    expect(out).toContain('\nListo: 0 ejecutadas, 1 rechazada, 1 fallida.\n');
+    expect(await es(interrupt)).toContain('\nInterrumpido.\n');
+    world.stale = [];
+    world.ops = { pending: [op(U1)] };
+    world.verdicts = [];
+    world.answers = ['e'];
+    expect(await es(run('outbox', 'run', '--live'))).toContain('✔ Ejecutada. Respuesta: {"ok":true}\n\nListo: 1 ejecutada, 0 rechazadas.\n');
+  });
+});
+
 describe('under es-MX, the banner, web start and the trace speak Spanish', () => {
   it('the banner: tagline, hint, labels padded to the longest plus one, plural counts', () => {
     setLanguage('es');
@@ -231,11 +432,16 @@ describe('under es-MX, the banner, web start and the trace speak Spanish', () =>
 
 describe('the lane', () => {
   const lane = (rel: string) => englishUserStrings(fs.readFileSync(path.resolve(rel), 'utf8'), rel);
-  it('counts nothing in banner, web and trace, and above `review` only the stored reason of a rejection', () => {
+  it('counts nothing in banner, web and trace, and above `outbox` only what no screen prints', () => {
     for (const f of ['banner', 'web-command', 'trace-completion-output']) expect(lane(`src/cli/${f}.ts`), f).toEqual([]);
     const code = fs.readFileSync(path.resolve('src/cli/mnemosine.ts'), 'utf8');
-    const review = code.slice(0, code.indexOf("program.command('review')")).split('\n').length;
-    // `rejectionReasonFrom` stores 'No reason' in ai_drafts.review_notes: data, not a message. Part 14 rules on it.
-    expect(lane('src/cli/mnemosine.ts').filter((s) => s.line < review).map((s) => s.text)).toEqual(['No reason']);
+    const outbox = code.slice(0, code.indexOf("program.command('outbox')")).split('\n').length;
+    // `rejectionReasonFrom` stores 'No reason' in ai_drafts.review_notes: data, not a message. The two others are the
+    // `llave: { innecesaria }` reasons of review and ingest, which no screen prints. Part 14 (MNE-001-810) rules on them.
+    expect(lane('src/cli/mnemosine.ts').filter((s) => s.line < outbox).map((s) => s.text)).toEqual([
+      'No reason',
+      'each approval is bound to the reviewed content (its hash), and the state of the draft refuses a repeat',
+      'each CFDI deduplicates by its own UUID and hash',
+    ]);
   });
 });

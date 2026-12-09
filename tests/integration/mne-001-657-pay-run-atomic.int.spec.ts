@@ -3,6 +3,7 @@ import { v4 as uuidv4 } from 'uuid';
 import Decimal from 'decimal.js';
 import { query } from '../../src/database/connection.js';
 import { crearInquilino, type Fixture } from './helpers/tenant-fixture.js';
+import { loadClassOneRiskPremium } from './helpers/risk-premium.js';
 import { seedPolicies } from '../../src/services/policy/policy-service.js';
 import { calculatePayRun, createPayRun } from '../../src/services/payroll/common/pay-run-service.js';
 import { entityScope } from '../../src/database/scope.js';
@@ -107,6 +108,7 @@ describe('a pay run is calculated whole or not at all, and again before it is ap
 
   beforeAll(async () => {
     f = await crearInquilino('MNE-001-657 · pay run atomic');
+    await loadClassOneRiskPremium(f.tenantId, f.entityId); // MNE-001-927
     await seedPolicies({ tenantId: f.tenantId, entityId: f.entityId });
     scheduleId = uuidv4();
     await query(

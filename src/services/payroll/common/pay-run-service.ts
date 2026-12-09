@@ -2,7 +2,7 @@ import { v4 as uuidv4 } from 'uuid';
 import Decimal from 'decimal.js';
 import type { PoolClient } from 'pg';
 import { query, withTransaction } from '../../../database/connection.js';
-import { calculatePaycheck, checkOvertimeLines, checkUsTaxTables, type EarningLine, type DeductionLine } from './paycheck-service.js';
+import { calculatePaycheck, checkContributionBases, checkOvertimeLines, checkUsTaxTables, checkUsWorkStates, type EarningLine, type DeductionLine, type RunReadings } from './paycheck-service.js';
 import {
   acumularPasivoPatronal,
   hallazgosQueBloquean,
@@ -208,7 +208,9 @@ async function calculateRunOn(
   }
 
   // The same for the US bracket tables (MNE-001-353): every employee and every
-  // missing table is named in ONE error, before any paycheck exists.
+  // missing table is named in ONE error, before any paycheck exists. What every
+  // paycheck of the run reads alike is read once (MNE-001-927), from here on.
+  const readings: RunReadings = {};
   const missingTables: string[] = [];
   for (const emp of input.employee_inputs) {
     missingTables.push(...await checkUsTaxTables({
@@ -216,7 +218,7 @@ async function calculateRunOn(
       pay_run_id: payRunId,
       employee_id: emp.employee_id,
       earnings: emp.earnings,
-    }));
+    }, readings));
   }
   if (missingTables.length > 0) {
     throw new ValidationError(
@@ -224,6 +226,14 @@ async function calculateRunOn(
       'employee_inputs'
     );
   }
+
+  // And a Mexican worker with the employer registration and no SBC (MNE-001-1052): the IMSS
+  // calculators would charge 0.00 in silence. One query for the run, before anything is replaced.
+  await checkContributionBases(client, input.tenant_id, payRunId, input.employee_inputs.map((e) => e.employee_id));
+
+  // And a US worker with no work state (MNE-001-1117): the paycheck would carry no state
+  // income tax, SDI or SUTA, with no word. Here, where the CLI and REST meet.
+  await checkUsWorkStates(client, input.tenant_id, payRunId, input.employee_inputs.map((e) => e.employee_id));
 
   // THE PAYCHECKS THE RUN HAD GO, with their earnings, deductions and taxes
   // (ON DELETE CASCADE): those of an earlier calculation, or those a failure
@@ -269,7 +279,8 @@ async function calculateRunOn(
         deductions: emp.deductions,
         hours_worked: emp.hours_worked,
       },
-      client
+      client,
+      readings
     );
     totalGross = totalGross.plus(result.gross_earnings);
     totalPreTax = totalPreTax.plus(result.pre_tax_deductions);

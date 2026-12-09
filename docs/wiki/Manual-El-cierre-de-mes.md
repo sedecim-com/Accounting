@@ -163,7 +163,16 @@ Un activo que sale de la empresa sin que recibas nada por él (desecho, donació
 mnemosine asset dispose AF-2026-00007 --date 2026-07-20 --reason "Pérdida total en un accidente; sin seguro" --dry-run
 ```
 
-Un mes ya contabilizado después del que permite la política se niega y se nombra su póliza: la reversas tú y vuelves a dar de baja. La venta con su precio y su utilidad todavía no se registra con este comando. La póliza de una baja aprobada no se reversa ni se anula sola: `entry reverse` y `entry void` la rechazan nombrando el activo. Si la baja estuvo mal, se deshace con `asset restore`: reversa la póliza en un mes abierto y devuelve el activo al estado que tenía, con su costo y su depreciación acumulada, en un solo paso. Nombra los meses que quedaron sin depreciación desde la baja, para que los corras con `depreciation post`; si uno de ellos ya está cerrado, se niega y lo nombra.
+Un mes ya contabilizado después del que permite la política se niega y se nombra su póliza: la reversas tú y vuelves a dar de baja.
+
+Si lo vendiste, la misma orden lleva el precio sin IVA (`--proceeds`) y la cuenta a la que se carga (`--proceeds-account`: el banco donde se cobró, o una cuenta por cobrar que no sea la de clientes). El borrador carga ese importe y lleva la diferencia contra el valor en libros a 4330 «Utilidad en Venta de Activo Fijo» o a 6330. Así el IVA de la venta no va en la póliza. Si ya tienes el CFDI que emitiste por la venta, da su UUID con `--cfdi-uuid` en lugar de `--proceeds`: el precio y el IVA salen del CFDI, el borrador carga el total cobrado, abona el IVA a 2120 «IVA Trasladado» y queda ligado al CFDI, así que `cfdi post` ya no lo registra como una segunda venta en 4100. Se niega un CFDI PPD (su IVA se causa al cobrarse y la baja no tiene factura cuyo cobro lo libere), uno en otra moneda y uno con retenciones, IEPS o impuestos locales. Una venta aprobada sin su CFDI se corrige con `asset restore` y otra baja con `--cfdi-uuid`; al deshacerla, el CFDI vuelve a quedar abierto.
+
+```bash
+mnemosine asset dispose AF-2026-00007 --date 2026-07-20 --proceeds 400000.00 --proceeds-account 1111 --reason "Vendida a una agencia" --dry-run
+mnemosine asset dispose AF-2026-00007 --date 2026-07-20 --cfdi-uuid <uuid> --proceeds-account 1111 --reason "Vendida a una agencia" --dry-run
+```
+
+ La póliza de una baja aprobada no se reversa ni se anula sola: `entry reverse` y `entry void` la rechazan nombrando el activo. Si la baja estuvo mal, se deshace con `asset restore`: reversa la póliza en un mes abierto y devuelve el activo al estado que tenía, con su costo y su depreciación acumulada, en un solo paso; si fue una venta, también deshace su importe y su utilidad o pérdida. Nombra los meses que quedaron sin depreciación desde la baja, para que los corras con `depreciation post`; si uno de ellos ya está cerrado, se niega y lo nombra.
 
 ```bash
 mnemosine asset restore AF-2026-00007 --date 2026-07-10 --reason "La aseguradora pagó la reparación" --dry-run
@@ -391,6 +400,15 @@ mnemosine account list --type equity
 ```
 
 Si no están, o no están marcadas como cuentas de sistema, dales de alta o márcalas antes de cerrar: el cierre duro del periodo 13 se va a detener hasta que el resultado se pueda barrer. Si el panel lo dejó en aviso, el cierre termina y el balance de enero arrastra ingresos y gastos del año anterior.
+
+**Si lo que queda es una fracción de centavo, el cierre lo dice y nombra la salida.** El barrido asienta centavos enteros, así que una cuenta de resultados con una fracción registrada antes a cuatro decimales (por ejemplo, 100.0001) conserva esa fracción y el cierre duro se detiene igual que con cualquier otro saldo. Cuando todo lo que queda es menor que la unidad mínima de la moneda, el error lo dice y nombra los dos comandos que la quitan: `ledger subcent list` muestra cada cuenta con fracción, y `ledger subcent correct` deja una póliza de ajuste en borrador. Una persona la revisa y la aplica con `entry post`, y entonces el cierre pasa. Si alguna cuenta conserva un centavo o más, el error es el de siempre.
+
+```bash
+mnemosine ledger subcent list
+mnemosine ledger subcent correct
+mnemosine entry post <póliza>
+mnemosine close --period "Year-end adjustments 2026" --hard
+```
 
 ---
 

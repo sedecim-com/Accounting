@@ -17,7 +17,7 @@ import {
   type DepreciationInput,
 } from './depreciation-math.js';
 import {
-  DEAD_ROW,
+  LIVE_ROW,
   basisLock,
   booksOf,
   criteriosDeLaCorrida,
@@ -31,6 +31,7 @@ import {
   medianocheLocal,
   metodoDeLaBase,
   periodoDeLaEntidad,
+  taxYearStartMonth,
 } from './depreciation.js';
 
 // ============================================================
@@ -235,6 +236,7 @@ export async function planDeDepreciacion(
   // plan y no en cada hoja para que `run` y `post` no puedan contestarla
   // distinto.
   const faltante = await getPolicy({ tenantId, entityId }, 'depreciacion_faltante_al_cierre');
+  const taxYearStart = await taxYearStartMonth(entityId, periodo.id);
   const posted = await postedRows(entityId);
   const startedBases = await taxBasesStarted(entityId);
 
@@ -269,14 +271,16 @@ export async function planDeDepreciacion(
   //
   // MNE-001-646 · and, like the run, it leaves out the DEAD row: a month
   // whose entry was reversed is owed again, and the plan must say so.
+  // MNE-001-885 · and the unposted row, of either book: the run writes the
+  // other base's row without posting it, and replaces one of its own book.
+  // What stops the month is a LIVE row, the same predicate as the run.
   const corridos = await query<{ asset_id: string; schedule_type: string; is_posted: boolean }>(
     `SELECT ds.asset_id, ds.schedule_type, ds.is_posted
        FROM depreciation_schedules ds
        JOIN fixed_assets fa ON fa.id = ds.asset_id
-      WHERE ds.fiscal_period_id = $1 AND fa.entity_id = $3
-        AND (ds.is_posted = true OR ds.schedule_type = $2)
-        AND NOT (${DEAD_ROW})`,
-    [periodo.id, tipoDeCalendario, entityId]
+      WHERE ds.fiscal_period_id = $1 AND fa.entity_id = $2
+        AND ${LIVE_ROW}`,
+    [periodo.id, entityId]
   );
   const yaCorridos = new Map(
     corridos.rows.map((r) => [
@@ -334,6 +338,7 @@ export async function planDeDepreciacion(
       depreciation_start_date: inicioServicio,
       method: metodo,
       macrs_class: asset.macrs_class ?? undefined,
+      tax_year_start_month: taxYearStart,
       convencion: criterios.convencion,
       annual_rate: taxRateForBasis(asset, criterios.base),
       investment_base: investmentBaseFor(criterios.base, startedBases.get(asset.id)),

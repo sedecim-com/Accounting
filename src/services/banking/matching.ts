@@ -525,9 +525,26 @@ export interface AutoMatchOptions {
  * como debe fallar una compuerta que no se entiende.
  */
 export function techoDeMontoAuto(configurado: string | number): number {
+  // MNE-001-325 part 2b: the United States default, and an answer anywhere —
+  // a person confirms every match. Said, not left to «unreadable fails closed».
+  if (typeof configurado === 'string' && configurado.trim() === ASK_EVERY_MATCH) return 0;
   const n = typeof configurado === 'number' ? configurado : Number(configurado);
   if (n === 0) return floorMaxAutoAmount(FLOOR_MAX_AUTO_POST);
   return floorMaxAutoAmount(n);
+}
+
+/** The panel value that leaves every line for a person (MNE-001-325 part 2b). */
+export const ASK_EVERY_MATCH = 'preguntar';
+
+/**
+ * Whether a ceiling read in `ceilingCurrency` can measure a line of an account
+ * in `accountCurrency` (MNE-001-325 part 2b). An MXN ceiling compares any line
+ * as stated, as it always did; a dollar ceiling only a dollar line: a line in
+ * another currency is left for a person, since converting it would cost a
+ * rate read per line and nobody is in the loop to ask.
+ */
+export function ceilingMeasures(ceilingCurrency: string | undefined, accountCurrency: string | undefined): boolean {
+  return !ceilingCurrency || ceilingCurrency === 'MXN' || !accountCurrency || accountCurrency.trim() === ceilingCurrency;
 }
 
 /**
@@ -563,11 +580,11 @@ export async function autoMatchUnreconciled(
   // frontera —devolvería lista vacía—, pero eso daría un 200 con «0 conciliadas»
   // sobre una cuenta ajena, que sigue siendo un oráculo: distingue «no existe»
   // de «existe y está toda conciliada». Aquí las dos dan 404.
-  const cuenta = await requireByIdInScope<{ id: string; entity_id: string }>(
+  const cuenta = await requireByIdInScope<{ id: string; entity_id: string; currency_code: string }>(
     'bank_accounts',
     bankAccountId,
     opts.scope,
-    { columns: 'id, entity_id' }
+    { columns: 'id, entity_id, currency_code' }
   );
 
   // LA SESIÓN SE COMPRUEBA ANTES DE ESCRIBIRLA, y se comprueba contra la
@@ -598,7 +615,8 @@ export async function autoMatchUnreconciled(
   // pero no el peligroso.
   const politicaCtx = { tenantId: opts.scope.tenantId, entityId: cuenta.entity_id };
   const umbral = Number((await getPolicy(politicaCtx, 'cotejo_umbral_confianza')).value);
-  const techo = techoDeMontoAuto((await getPolicy(politicaCtx, 'cotejo_monto_maximo_auto')).value);
+  const ceilingAnswer = await getPolicy(politicaCtx, 'cotejo_monto_maximo_auto');
+  const techo = ceilingMeasures(ceilingAnswer.currency, cuenta.currency_code) ? techoDeMontoAuto(ceilingAnswer.value) : 0;
 
   const unmatched = await query<BankTransaction>(
     `SELECT * FROM bank_transactions WHERE bank_account_id = $1 AND is_matched = false ORDER BY transaction_date`,

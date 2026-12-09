@@ -1,5 +1,6 @@
 import { Request, Response, NextFunction } from 'express';
 import { AppError } from '../../../utils/errors.js';
+import { safeErrorLog } from '../../../utils/safe-error-log.js';
 import { responseLanguage, responseLocale } from './locale.js';
 
 /**
@@ -66,7 +67,9 @@ export function errorHandler(
     return;
   }
 
-  console.error('Unhandled error:', err);
+  // SECURITY: never the error whole. A Postgres constraint error's `detail` is
+  // the failing row, an employee's RFC, CURP and NSS included (MNE-001-1127).
+  console.error('Unhandled error:', { request_id: requestId, ...safeErrorLog(err) });
   res.status(500).json({
     errors: [
       {

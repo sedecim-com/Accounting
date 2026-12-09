@@ -51,9 +51,14 @@ export function policyTextKey(textKey: string, field: PolicyTextField, jurisdict
     : `policy.${textKey}.${field}`;
 }
 
-/** `policy.<textKey>.option.<segment>`: the key of one option's label. */
-export function policyOptionKey(textKey: string, value: string): string {
-  return `policy.${textKey}.option.${optionKeySegment(value)}`;
+/**
+ * `policy.<textKey>.option.<segment>`: the key of one option's label. With a
+ * jurisdiction, the key of an option that jurisdiction offers instead,
+ * `policy.<textKey>.<mx|us>.option.<segment>` (MNE-001-325).
+ */
+export function policyOptionKey(textKey: string, value: string, jurisdiction?: JurisdictionCode): string {
+  const scope = jurisdiction ? `${jurisdiction.toLowerCase()}.` : '';
+  return `policy.${textKey}.${scope}option.${optionKeySegment(value)}`;
 }
 
 /**
@@ -101,8 +106,9 @@ export interface SpecWording {
  * carry stays absent instead of becoming a blank line.
  *
  * With a `jurisdiction`, a field that jurisdiction overrides in
- * `PolicySpec.jurisdictions` is read from the override's key; every other
- * field, and the options, are the universal ones.
+ * `PolicySpec.jurisdictions` is read from the override's key, and so are the
+ * options when it offers its own (MNE-001-325); every other field is the
+ * universal one.
  */
 export function specWording(
   spec: PolicySpec,
@@ -122,9 +128,9 @@ export function specWording(
     whyAsking: spec.whyAsking === undefined ? undefined : text('why'),
     whatIDo: spec.whatIDo === undefined ? undefined : text('what'),
     ifSkipped: spec.ifSkipped === undefined ? undefined : text('if_skipped'),
-    options: spec.options.map((o) => ({
+    options: (override?.options ?? spec.options).map((o) => ({
       value: o.value,
-      label: translate(policyOptionKey(spec.textKey, o.value)),
+      label: translate(policyOptionKey(spec.textKey, o.value, override?.options ? jurisdiction ?? undefined : undefined)),
     })),
   };
 }

@@ -287,8 +287,18 @@ export const REQUIRED_ACCOUNTS: AccountSpec[] = [
     code: '6330', name: 'Pérdida en Baja de Activo Fijo', account_type: 'expense',
     normal_balance: 'debit', fs_category: 'other_expenses', parent: '6000',
     description:
-      'El valor en libros de un activo fijo que se da de baja sin recibir nada por él: ' +
-      'desecho, donación o siniestro. La carga el borrador de `asset dispose`.',
+      'El valor en libros de un activo fijo que se da de baja sin recibir nada por él ' +
+      '(desecho, donación o siniestro), o lo que le falta a su precio de venta para cubrirlo. ' +
+      'La carga el borrador de `asset dispose`.',
+  },
+  {
+    // MNE-001-879 (#1069), part 3. What a sale brings above the book value:
+    // other income, never 4100, whose sales are matched against the issued CFDI.
+    code: '4330', name: 'Utilidad en Venta de Activo Fijo', account_type: 'revenue',
+    normal_balance: 'credit', fs_category: 'other_income', parent: '4000',
+    description:
+      'Lo que se recibe por un activo fijo vendido por encima de su valor en libros, sin IVA. ' +
+      'La abona el borrador de `asset dispose --proceeds`.',
   },
 ];
 
@@ -369,6 +379,7 @@ export const ROLE_MAP: Record<AccountRole, string> = {
   utilidad_cambiaria: '4320',
   perdida_cambiaria: '6320',
   perdida_baja_activo: '6330',
+  utilidad_venta_activo: '4330',
 };
 
 /**

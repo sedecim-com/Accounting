@@ -3,6 +3,7 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 import { config } from '../config/index.js';
 import { resolveSsl } from './ssl.js';
 import { openTunnel, rewriteForTunnel, type OpenTunnel } from './tunnel.js';
+import { safeErrorLog } from '../utils/safe-error-log.js';
 
 const { Pool } = pg;
 
@@ -139,7 +140,7 @@ function getPool(): pg.Pool {
   });
 
   pool.on('error', (err) => {
-    console.error('Unexpected database pool error:', err);
+    console.error('Unexpected database pool error:', safeErrorLog(err));
   });
   return pool;
 }

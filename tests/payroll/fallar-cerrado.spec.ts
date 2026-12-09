@@ -90,6 +90,8 @@ describe('la cuota patronal del IMSS no sale en cero por falta de su bloque (#29
       sbc_daily: 500, days_in_period: 15, riesgo_puesto: '01',
       // The old-age quota goes by the band of each dated day (#661).
       period_start: '2027-03-01', period_end: '2027-03-15', imss_old_age_band_edge: 'above_upper_edge', imss_minimum_wage_area: { zone: 'general', rule: 'general_zone', declared: true },
+      // The registration's work-risk premium (MNE-001-927).
+      imss_risk_premiums: { registration: 'A1234567890', windows: [{ seq: 1, kind: 'class_mean', riskClass: 1, premiumPercent: '0.50000', from: '2020-01-01', to: '2030-02-28', source: 'synthetic' }] },
     });
   };
 

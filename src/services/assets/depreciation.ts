@@ -3,9 +3,9 @@ import { v4 as uuidv4 } from 'uuid';
 import { query, withTransaction, currentTenant } from '../../database/connection.js';
 import { createJournalEntry, attestEntryAsync } from '../accounting/posting.js';
 import { getPolicy } from '../policy/policy-service.js';
-import { ValidationError } from '../../utils/errors.js';
+import { NotFoundError, ValidationError } from '../../utils/errors.js';
 import type { FixedAsset } from '../../types/index.js';
-import { DepreciationMethod, JournalEntryType } from '../../types/index.js';
+import { AssetStatus, DepreciationMethod, JournalEntryType } from '../../types/index.js';
 import {
   BASES_DE_DEPRECIACION,
   CONVENCIONES_PRIMER_MES,
@@ -136,6 +136,24 @@ export async function periodoDeLaEntidad(
 }
 
 /**
+ * MNE-001-989 · The month (1..12) the entity's tax year starts in, read from
+ * the fiscal year of the period run: a MACRS percentage belongs to a tax year
+ * (IRS Pub. 946, Table A-1), and a United States entity picks its own (IRC
+ * §441). One query per run, by primary key, scoped by entity in the SQL.
+ */
+export async function taxYearStartMonth(entityId: string, fiscalPeriodId: string): Promise<number> {
+  const r = await query<{ month: number }>(
+    `SELECT EXTRACT(MONTH FROM fy.start_date)::int AS month
+       FROM fiscal_periods fp
+       JOIN fiscal_years fy ON fy.id = fp.fiscal_year_id AND fy.entity_id = fp.entity_id
+      WHERE fp.id = $1 AND fp.entity_id = $2`,
+    [fiscalPeriodId, entityId]
+  );
+  if (r.rows.length !== 1) throw new NotFoundError('Fiscal period', fiscalPeriodId);
+  return r.rows[0].month;
+}
+
+/**
  * DEFECTO B · LA FECHA DEL ASIENTO ES LA DEL PERIODO QUE SE CORRE.
  *
  * El último día del periodo, no el primero: la depreciación es un devengo de
@@ -262,6 +280,41 @@ export function investmentBaseFor(
 ): InvestmentBase {
   if (base !== 'tasa_lisr') return 'cost_less_salvage';
   return started ?? 'original_investment';
+}
+
+/** MNE-001-885 · The base the panel did not choose: its rows are written, never posted. */
+export const OTHER_BASE: Record<BaseDepreciacion, BaseDepreciacion> = {
+  vida_util_nif: 'tasa_lisr',
+  tasa_lisr: 'vida_util_nif',
+};
+
+/**
+ * The schedule input of an asset on one base. The run posts the governing
+ * base's and writes the other's from this same place, so the unposted row is
+ * exactly what the run would post if the panel said the other base.
+ */
+export function inputOnBase(
+  asset: FixedAsset,
+  base: BaseDepreciacion,
+  criteria: CriteriosDeCorrida,
+  taxYearStart: number,
+  started: InvestmentBase | undefined
+): DepreciationInput {
+  return {
+    asset_id: asset.id,
+    // MONEY AS A STRING: `parseFloat` on a DECIMAL(19,4) dropped exactly the
+    // four decimals the column keeps.
+    acquisition_cost: asset.acquisition_cost,
+    salvage_value: asset.salvage_value,
+    useful_life_months: asset.useful_life_months,
+    depreciation_start_date: medianocheLocal(asset.depreciation_start_date),
+    method: metodoDeLaBase(asset, base),
+    macrs_class: asset.macrs_class ?? undefined,
+    tax_year_start_month: taxYearStart,
+    convencion: criteria.convencion,
+    annual_rate: taxRateForBasis(asset, base),
+    investment_base: investmentBaseFor(base, started),
+  };
 }
 
 /**
@@ -501,6 +554,163 @@ export function assetsOutOfUseNote(
   return parts.length > 0 ? parts.join('; ') : null;
 }
 
+/** MNE-001-885 · What the run wrote on the book that does not govern. */
+export interface UnpostedBook {
+  /** Rows inserted or rewritten: a row already holding the same figures is not counted. */
+  written: number;
+  /** Assets whose other schedule could not be computed. Not run errors: nothing posted depends on them. */
+  errors: string[];
+}
+
+/**
+ * MNE-001-885 · THE OTHER BOOK, WRITTEN AND NEVER POSTED.
+ *
+ * NIF C-6 depreciates on the useful life and LISR arts. 31-35 deduct at a
+ * maximum rate: two figures on the same asset, and the difference between
+ * them is a temporary difference (NIF D-4). The panel decides which one is
+ * posted (`base_depreciacion`); the other was computed by nobody, so the
+ * difference was kept nowhere. Each run now writes the other base's row with
+ * `is_posted = false` and no entry: every reader of the ledger, the card, the
+ * close box and the plan counts LIVE rows only, so nothing posted moves.
+ *
+ * The months it writes: the period run, for each asset in use that the run
+ * considered, and every month the governing book has a live row on, whatever
+ * the asset's state now. That second set is the backfill: the months run
+ * before this change get their row on the next run, without a command; the
+ * row of a month whose governing row was reversed stays until it runs again.
+ * A row holding the same figures is left alone, so a run that finds them all
+ * is a no-op.
+ *
+ * One statement for the whole entity, scoped by entity in its joins. Its
+ * UPDATE only touches a row that is still unposted: a posted row of the
+ * other book is never rewritten.
+ */
+async function writeUnpostedBook(
+  entityId: string,
+  period: PeriodoDeCorrida,
+  criteria: CriteriosDeCorrida,
+  taxYearStart: number,
+  startedBases: ReadonlyMap<string, InvestmentBase>,
+  postedBefore: ReadonlyMap<string, PostedRow[]>
+): Promise<UnpostedBook> {
+  const governing = TIPO_DE_CALENDARIO[criteria.base];
+  const other = OTHER_BASE[criteria.base];
+  const errors: string[] = [];
+
+  const assets = await query<FixedAsset>('SELECT * FROM fixed_assets WHERE entity_id = $1', [entityId]);
+  const months = await query<{ asset_id: string; period_id: string; start: string }>(
+    `SELECT ds.asset_id, fp.id AS period_id, fp.start_date::text AS start
+       FROM depreciation_schedules ds
+       JOIN fixed_assets fa ON fa.id = ds.asset_id
+       JOIN fiscal_periods fp ON fp.id = ds.fiscal_period_id AND fp.entity_id = fa.entity_id
+      WHERE fa.entity_id = $1 AND ds.schedule_type = $2 AND ${LIVE_ROW}`,
+    [entityId, governing]
+  );
+  const monthsOf = new Map<string, Map<string, Date>>();
+  for (const m of months.rows) {
+    monthsOf.set(m.asset_id, (monthsOf.get(m.asset_id) ?? new Map<string, Date>()).set(m.period_id, medianocheLocal(m.start)));
+  }
+
+  const ids: string[] = [];
+  const assetIds: string[] = [];
+  const periodIds: string[] = [];
+  const figures: Array<[string, string, string]> = [];
+  const metas: string[] = [];
+  for (const asset of assets.rows) {
+    const toWrite = new Map(monthsOf.get(asset.id) ?? []);
+    if (asset.status === AssetStatus.ACTIVE) toWrite.set(period.id, period.inicio);
+    if (toWrite.size === 0) continue;
+    // Not for an asset the run refuses or skips: locked on the other book, or
+    // by units of production on either one (nothing captures its production).
+    if (basisLock(booksOf(postedBefore.get(asset.id)), governing) !== null) continue;
+    const methods = [metodoDeLaBase(asset, criteria.base), metodoDeLaBase(asset, other)];
+    if (methods.includes(DepreciationMethod.UNITS_OF_PRODUCTION)) continue;
+    try {
+      const input = inputOnBase(asset, other, criteria, taxYearStart, startedBases.get(asset.id));
+      const calendar = calculateDepreciation(input);
+      for (const [periodId, start] of toWrite) {
+        const index = indiceDeCalendario(input.depreciation_start_date, start);
+        const row = index >= 0 ? calendar[index] : undefined;
+        // Like the posting side: no row past the schedule, and none of zero.
+        if (!row || esImporteCero(row.depreciation_expense)) continue;
+        ids.push(uuidv4());
+        assetIds.push(asset.id);
+        periodIds.push(periodId);
+        figures.push([row.depreciation_expense, row.accumulated_depreciation, row.ending_book_value]);
+        metas.push(
+          JSON.stringify({
+            ...metadatosDeCalculo({
+              metodo: input.method,
+              base: other,
+              convencion: criteria.convencion,
+              indice: index,
+              periodos: calendar.length,
+              vidaUtilMeses: asset.useful_life_months,
+              baseDepreciable: baseDeLaVida(input),
+              investmentBase: effectiveInvestmentBase(input),
+              baseDefinida: criteria.baseDefinida,
+              convencionDefinida: criteria.convencionDefinida,
+            }),
+            // What the panel said, not the base of this row: it is unposted
+            // BECAUSE the panel chose the other one.
+            politicas: {
+              base_depreciacion: { valor: criteria.base, definida: criteria.baseDefinida },
+              convencion_primer_mes: { valor: criteria.convencion, definida: criteria.convencionDefinida },
+            },
+            governing_book: governing,
+          })
+        );
+      }
+    } catch (err) {
+      errors.push(`Activo ${asset.asset_number}: ${(err as Error).message}`);
+    }
+  }
+  if (ids.length === 0) return { written: 0, errors };
+
+  // The row is the schedule's own: its theoretical figures, dated at the end
+  // of its period like a posted row. The figures of the month the ledger
+  // holds are the posted book's; these are the other book's, from day one.
+  const r = await query(
+    `INSERT INTO depreciation_schedules (
+       id, asset_id, fiscal_period_id, depreciation_date,
+       depreciation_expense, accumulated_depreciation, book_value,
+       schedule_type, is_posted, journal_entry_id, calculation_metadata
+     )
+     SELECT v.id::uuid, fa.id, fp.id, fp.end_date,
+            v.expense::numeric, v.accumulated::numeric, v.book_value::numeric,
+            $2, false, NULL, v.meta::jsonb
+       FROM unnest($3::text[], $4::text[], $5::text[], $6::text[], $7::text[], $8::text[], $9::text[])
+            AS v(id, asset_id, period_id, expense, accumulated, book_value, meta)
+       JOIN fixed_assets fa ON fa.id = v.asset_id::uuid AND fa.entity_id = $1
+       JOIN fiscal_periods fp ON fp.id = v.period_id::uuid AND fp.entity_id = $1
+     ON CONFLICT (asset_id, fiscal_period_id, schedule_type) DO UPDATE SET
+       depreciation_date = EXCLUDED.depreciation_date,
+       depreciation_expense = EXCLUDED.depreciation_expense,
+       accumulated_depreciation = EXCLUDED.accumulated_depreciation,
+       book_value = EXCLUDED.book_value,
+       calculation_metadata = EXCLUDED.calculation_metadata
+     WHERE depreciation_schedules.is_posted = false
+       AND (depreciation_schedules.depreciation_date, depreciation_schedules.depreciation_expense,
+            depreciation_schedules.accumulated_depreciation, depreciation_schedules.book_value,
+            depreciation_schedules.calculation_metadata)
+           IS DISTINCT FROM
+           (EXCLUDED.depreciation_date, EXCLUDED.depreciation_expense, EXCLUDED.accumulated_depreciation,
+            EXCLUDED.book_value, EXCLUDED.calculation_metadata)`,
+    [
+      entityId,
+      TIPO_DE_CALENDARIO[other],
+      ids,
+      assetIds,
+      periodIds,
+      figures.map((x) => x[0]),
+      figures.map((x) => x[1]),
+      figures.map((x) => x[2]),
+      metas,
+    ]
+  );
+  return { written: r.rowCount ?? 0, errors };
+}
+
 /**
  * La corrida mensual: un renglón de calendario y un asiento por activo activo.
  *
@@ -512,7 +722,7 @@ export async function runMonthlyDepreciation(
   entityId: string,
   fiscalPeriodId: string,
   userId: string
-): Promise<{ processed: number; errors: string[]; skipped: SkippedAsset[] }> {
+): Promise<{ processed: number; errors: string[]; skipped: SkippedAsset[]; unposted: UnpostedBook }> {
   let processed = 0;
   const errors: string[] = [];
   const skipped: SkippedAsset[] = [];
@@ -521,6 +731,7 @@ export async function runMonthlyDepreciation(
   const tenantId = await inquilinoDeLaEntidad(entityId);
   const criterios = await criteriosDeLaCorrida(tenantId, entityId);
   const tipoDeCalendario = TIPO_DE_CALENDARIO[criterios.base];
+  const taxYearStart = await taxYearStartMonth(entityId, periodo.id);
   const posted = await postedRows(entityId);
   const startedBases = await taxBasesStarted(entityId);
 
@@ -552,11 +763,15 @@ export async function runMonthlyDepreciation(
       // fixed_assets es lo que acota por entidad: esta tabla no tiene
       // entity_id propio.
       //
-      // MNE-001-646 · ONLY A ROW THAT STANDS STOPS THE RUN: a live one, or a
-      // projected one of this book. A posted row whose entry was reversed is
-      // a month the ledger no longer has, and it is owed again.
-      const existente = await query<{ id: string; stands: boolean }>(
-        `SELECT ds.id, NOT (${DEAD_ROW}) AS stands
+      // MNE-001-646 · ONLY A ROW THAT STANDS STOPS THE RUN: a live one. A
+      // posted row whose entry was reversed is a month the ledger no longer
+      // has, and it is owed again.
+      //
+      // MNE-001-885 · Nor does an unposted row of this book: it is the one a
+      // run wrote while the panel said the other base, and it charged
+      // nothing. It is replaced by the posted row, like a dead one.
+      const existente = await query<{ id: string; stands: boolean; is_posted: boolean }>(
+        `SELECT ds.id, NOT (${DEAD_ROW}) AS stands, ds.is_posted
            FROM depreciation_schedules ds
            JOIN fixed_assets fa ON fa.id = ds.asset_id
           WHERE ds.asset_id = $1 AND ds.fiscal_period_id = $2
@@ -564,8 +779,8 @@ export async function runMonthlyDepreciation(
             AND (ds.is_posted = true OR ds.schedule_type = $3)`,
         [asset.id, periodo.id, tipoDeCalendario, entityId]
       );
-      if (existente.rows.some((r) => r.stands)) continue;
-      const hasDeadRow = existente.rows.length > 0;
+      if (existente.rows.some((r) => r.stands && r.is_posted)) continue;
+      const replacesRow = existente.rows.length > 0;
 
       const lock = basisLock(booksOf(posted.get(asset.id)), tipoDeCalendario);
       if (lock !== null) {
@@ -586,21 +801,8 @@ export async function runMonthlyDepreciation(
         continue;
       }
 
-      const inicioServicio = medianocheLocal(asset.depreciation_start_date);
-      const entrada: DepreciationInput = {
-        asset_id: asset.id,
-        // DINERO COMO STRING: era `parseFloat` sobre DECIMAL(19,4), que tira
-        // por el camino justo lo que la columna guarda con cuatro decimales.
-        acquisition_cost: asset.acquisition_cost,
-        salvage_value: asset.salvage_value,
-        useful_life_months: asset.useful_life_months,
-        depreciation_start_date: inicioServicio,
-        method: metodo,
-        macrs_class: asset.macrs_class ?? undefined,
-        convencion: criterios.convencion,
-        annual_rate: taxRateForBasis(asset, criterios.base),
-        investment_base: investmentBaseFor(criterios.base, startedBases.get(asset.id)),
-      };
+      const entrada = inputOnBase(asset, criterios.base, criterios, taxYearStart, startedBases.get(asset.id));
+      const inicioServicio = entrada.depreciation_start_date;
       const calendario = calculateDepreciation(entrada);
 
       // DEFECTO A, visto desde el llamador: el índice es la diferencia de
@@ -690,18 +892,20 @@ export async function runMonthlyDepreciation(
         // (041). The scope and the dead predicate are INSIDE the statement,
         // so a live row is never touched; zero rows means another run already
         // replaced it, and this one must not post the month a second time.
-        if (hasDeadRow) {
+        // MNE-001-885 · so does an unposted row of THIS book; the other
+        // book's stays, and the pass after the loop rewrites it.
+        if (replacesRow) {
           const removed = await client.query(
             `DELETE FROM depreciation_schedules ds
               USING fixed_assets fa
               WHERE ds.asset_id = $1 AND ds.fiscal_period_id = $2
                 AND fa.id = ds.asset_id AND fa.entity_id = $3
-                AND ${DEAD_ROW}`,
-            [asset.id, periodo.id, entityId]
+                AND (${DEAD_ROW} OR (ds.is_posted = false AND ds.schedule_type = $4))`,
+            [asset.id, periodo.id, entityId, tipoDeCalendario]
           );
           if ((removed.rowCount ?? 0) < 1) {
             throw new ValidationError(
-              `its reversed row of ${periodo.nombre} was replaced by another run meanwhile: nothing was posted`
+              `its reversed or unposted row of ${periodo.nombre} was replaced by another run meanwhile: nothing was posted`
             );
           }
         }
@@ -761,5 +965,14 @@ export async function runMonthlyDepreciation(
     }
   }
 
-  return { processed, errors, skipped };
+  // MNE-001-885 · After the loop, so a month posted here is a live row the
+  // pass sees. Its failure posts or unposts nothing: it is reported apart.
+  let unposted: UnpostedBook;
+  try {
+    unposted = await writeUnpostedBook(entityId, periodo, criterios, taxYearStart, startedBases, posted);
+  } catch (err) {
+    unposted = { written: 0, errors: [(err as Error).message] };
+  }
+
+  return { processed, errors, skipped, unposted };
 }

@@ -269,22 +269,26 @@ describe('los seis calculadores', () => {
     expect(sumaDeGastos(calendario)).toBe('100000.0000');
   });
 
-  it('MACRS deprecia el costo ENTERO —ignora el salvamento— con media anualidad', () => {
+  it('MACRS deprecia el costo ENTERO —ignora el salvamento— un por ciento por ejercicio', () => {
     const calendario = calculateMACRS(
-      activo({ acquisition_cost: '60000.0000', salvage_value: '5000.0000', macrs_class: '5-year', method: DepreciationMethod.MACRS })
+      activo({
+        acquisition_cost: '60000.0000', salvage_value: '5000.0000', macrs_class: '5-year',
+        method: DepreciationMethod.MACRS, tax_year_start_month: 1,
+      })
     );
-    // Seis renglones de tabla: 6 meses + 12·4 + 6 meses.
-    expect(calendario).toHaveLength(60);
+    // MNE-001-989: en servicio en enero de un ejercicio de calendario, el
+    // primer por ciento cubre los doce meses de 2026 (no seis): 12 + 12·4 + 6.
+    expect(calendario).toHaveLength(66);
     expect(sumaDeGastos(calendario)).toBe('60000.0000');
-    expect(calendario[59].ending_book_value).toBe('0.0000');
-    // Primer año 20 % del costo repartido en seis meses.
-    expect(calendario[0].depreciation_expense).toBe('2000.0000');
+    expect(calendario[65].ending_book_value).toBe('0.0000');
+    // Primer año 20 % del costo, 12,000.00, repartido en doce meses.
+    expect(calendario[0].depreciation_expense).toBe('1000.0000');
   });
 
   it('las seis tablas MACRS suman el 100 % del costo', () => {
     for (const clase of Object.keys(MACRS_TABLES)) {
       const calendario = calculateMACRS(
-        activo({ acquisition_cost: '10000.0000', macrs_class: clase, method: DepreciationMethod.MACRS })
+        activo({ acquisition_cost: '10000.0000', macrs_class: clase, method: DepreciationMethod.MACRS, tax_year_start_month: 1 })
       );
       expect(sumaDeGastos(calendario), `clase ${clase}`).toBe('10000.0000');
     }

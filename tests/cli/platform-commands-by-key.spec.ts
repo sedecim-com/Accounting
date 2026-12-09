@@ -133,6 +133,12 @@ describe('under es-MX, entity, user and tenant speak Spanish', () => {
     expect(create).toContain('  entidad   e9\n  despacho  t9\n');
     expect(create).toContain('  catálogo  1 cuenta sembrada, 2 cuentas de rol, 1 grupo de nómina');
     expect(create).toContain('  activos   2 clases de activo con su tasa del art. 34/35 de la LISR');
+    // MNE-001-990: a United States entity's classes carry a MACRS class, not a LISR rate.
+    m(ent.createEntity).mockResolvedValueOnce({ entityId: 'e8', tenantId: 't9', name: 'Y', taxId: '12-3456789', country: 'US', currency: 'USD', attributedToSystem: false, warnings: [],
+      accounting: { cuentasBaseCreadas: [], accountsCreated: [], nomina: { bucketsMapped: [], bucketsUnmappable: [] }, assetClasses: { creadas: ['c', 'd', 'e'], law: 'MACRS' } } });
+    const createUs = await raw('entity', 'create', 'Y', '--tax-id', '12-3456789', '--country', 'USA');
+    expect(createUs).toContain('3 clases de activo con su clase MACRS (IRS Pub. 946, tabla B-1)');
+    expect(createUs).not.toContain('LISR');
     expect(create).toContain('! el grupo de nómina cash_payroll necesita la cuenta 1111, que este catálogo no tiene: asígnala antes de la primera corrida de nómina');
     expect(create).toContain('atribuida a la cuenta de sistema del despacho (no había usuario en sesión)');
     expect(create).toContain('fíjala con: mnemosine entity use ESI010101AA1');

@@ -1,6 +1,6 @@
 import type pg from 'pg';
 import Decimal from 'decimal.js';
-import { ConflictError, NotFoundError } from '../../utils/errors.js';
+import { ConflictError, NotFoundError, ValidationError } from '../../utils/errors.js';
 import { registrarAuditoria } from '../audit/audit-log.js';
 import { atMinorUnit } from '../fx/conversion.js';
 import { LIVE_ROW } from './depreciation.js';
@@ -48,25 +48,51 @@ export function disposalFigures(
   return { ...atCent, bookValue: atCent.cost.minus(atCent.accumulated) };
 }
 
+/**
+ * MNE-001-879 part 3 · What a sale received and the account it was charged
+ * to, written by `asset dispose` into the STORED payload of its draft. The
+ * approval reads it from there, never from a correction.
+ */
+export interface DisposalSale {
+  proceeds: string;
+  account_code: string;
+  /** MNE-001-1028 · The VAT of its CFDI and the account credited with it; absent without a CFDI or VAT. */
+  vat?: string;
+  vat_account?: string;
+}
+
+/** What a pre-registration closed by an approved sale says it became (MNE-001-1028). */
+export const ASSET_DISPOSAL_RESULT = 'asset_disposal';
+
 interface ApprovedDisposal {
   assetId: string;
   tenantId: string;
   entityId: string;
   userId: string;
+  entryId: string;
   entryNumber: string;
+  /** MNE-001-1028 · The pre-registration of the sale's CFDI the draft is linked to; null without one. */
+  preRegistrationId: string | null;
   /** The day of the disposal: the entry date of the draft as it was proposed. */
   proposedDate: string;
+  /** The sale the draft was proposed with, from its stored payload; null with no proceeds. */
+  sale: DisposalSale | null;
   /** What is about to post. */
   approved: { entry_date: string; lines: Array<{ account_code: string; debit?: number | null; credit?: number | null }> };
 }
 
 /**
- * Leaves the asset `disposed` with its date, proceeds, method and loss.
+ * Leaves the asset `disposed` with its date, proceeds, method and its gain
+ * or loss: what was received less the book value, at the cent.
  *
  * The draft is checked against the asset as it is NOW, under its lock: the
  * cost leaves its account whole, and the accumulated depreciation cancelled
  * is the sum of the live rows. A month posted after the draft was proposed
  * makes it stale, and the approval rolls back: reject it and dispose again.
+ * A correction may move the gain or the loss, not the proceeds: what was
+ * received, on the account it was charged to, is a fact of the sale; nor the
+ * VAT its CFDI transferred. A sale linked to its CFDI closes that CFDI's
+ * pre-registration as this sale, with no customer invoice (MNE-001-1028).
  */
 export async function closeDisposedAsset(client: pg.PoolClient, d: ApprovedDisposal): Promise<void> {
   const locked = await client.query<{
@@ -101,15 +127,55 @@ export async function closeDisposedAsset(client: pg.PoolClient, d: ApprovedDispo
     });
   }
 
-  const loss = bookValue.negated().toFixed(4);
+  const proceeds = atMinorUnit(d.sale?.proceeds ?? 0);
+  if (d.sale) {
+    const vat = atMinorUnit(d.sale.vat ?? 0);
+    const charged = sum(d.sale.account_code, 'debit').minus(sum(d.sale.account_code, 'credit'));
+    if (!charged.equals(proceeds.plus(vat))) {
+      throw new ValidationError({
+        key: 'error.VALIDATION_ERROR.asset.dispose_proceeds_changed',
+        params: { asset: asset.asset_number, proceeds: proceeds.plus(vat).toFixed(2), account: d.sale.account_code },
+      }, 'lines');
+    }
+    const vatAccount = d.sale.vat_account;
+    if (vatAccount && !sum(vatAccount, 'credit').minus(sum(vatAccount, 'debit')).equals(vat)) {
+      throw new ValidationError({
+        key: 'error.VALIDATION_ERROR.asset.dispose_vat_changed',
+        params: { asset: asset.asset_number, vat: vat.toFixed(2), account: vatAccount },
+      }, 'lines');
+    }
+  }
+
+  const amount = proceeds.toFixed(4);
+  const method = d.sale ? 'sale' : 'no_proceeds';
+  const gainLoss = proceeds.minus(bookValue).toFixed(4);
   const updated = await client.query(
     `UPDATE fixed_assets
-        SET status = 'disposed', disposal_date = $4::date, disposal_amount = 0,
-            disposal_method = 'no_proceeds', gain_loss_amount = $5, updated_at = NOW()
+        SET status = 'disposed', disposal_date = $4::date, disposal_amount = $5,
+            disposal_method = $6, gain_loss_amount = $7, updated_at = NOW()
       WHERE id = $1 AND entity_id = $2 AND status = $3`,
-    [d.assetId, d.entityId, asset.status, d.proposedDate, loss]
+    [d.assetId, d.entityId, asset.status, d.proposedDate, amount, method, gainLoss]
   );
   if (updated.rowCount !== 1) throw new NotFoundError('Asset', asset.asset_number);
+  if (d.preRegistrationId) {
+    const closed = await client.query(
+      `WITH closed AS (
+         UPDATE pre_registrations
+            SET status = 'completed', result_type = $3, result_id = $4, journal_entry_id = $5,
+                processed_at = NOW(), processed_by = $6, error_message = NULL, updated_at = NOW()
+          WHERE id = $1 AND entity_id = $2 AND status IN ('ready', 'draft', 'error') AND result_id IS NULL
+         RETURNING xml_document_id)
+       UPDATE xml_documents x SET processing_status = 'completed'
+         FROM closed WHERE x.id = closed.xml_document_id AND x.entity_id = $2`,
+      [d.preRegistrationId, d.entityId, ASSET_DISPOSAL_RESULT, d.assetId, d.entryId, d.userId]
+    );
+    if (closed.rowCount !== 1) {
+      throw new ConflictError({
+        key: 'error.RESOURCE_ALREADY_EXISTS.asset.dispose_draft_stale',
+        params: { asset: asset.asset_number, accumulated: accumulated.toFixed(2) },
+      });
+    }
+  }
   await registrarAuditoria(client, {
     tenantId: d.tenantId,
     legalEntityId: d.entityId,
@@ -118,7 +184,9 @@ export async function closeDisposedAsset(client: pg.PoolClient, d: ApprovedDispo
     entityType: 'fixed_assets',
     entityId: d.assetId,
     oldValues: { status: asset.status },
-    newValues: { status: 'disposed', disposal_date: d.proposedDate, disposal_amount: '0.0000', gain_loss_amount: loss },
+    newValues: {
+      status: 'disposed', disposal_date: d.proposedDate, disposal_amount: amount, disposal_method: method, gain_loss_amount: gainLoss,
+    },
     reason: `asset dispose: entry ${d.entryNumber}`,
   });
 }

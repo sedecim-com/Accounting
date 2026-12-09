@@ -76,6 +76,7 @@ Fuera de `src/`: `tests/` (unitarias por módulo, `tests/integration/` contra Po
 - `scripts/language/lanes/plan.ts`
 - `src/ai/doctor-service.ts`
 - `src/ai/draft-service.ts`
+- `src/ai/ingest-service.ts`
 - `src/ai/providers/config.ts`
 - `src/cli/account-command.ts`
 - `src/cli/bank-command.ts`
@@ -108,16 +109,19 @@ Fuera de `src/`: `tests/` (unitarias por módulo, `tests/integration/` contra Po
 - `src/services/accounting/sat-agrupadores-catalogo.ts`
 - `src/services/accruals/provisions-run.ts`
 - `src/services/ar/invoice-service.ts`
+- `src/services/assets/asset-service.ts`
 - `src/services/banking/bank-account-service.ts`
 - `src/services/banking/bank-statement-service.ts`
 - `src/services/banking/match-service.ts`
 - `src/services/banking/reconciliation-service.ts`
+- `src/services/banking/reconciling-items.ts`
 - `src/services/banking/treasury-posting.ts`
 - `src/services/fiscal/iva-workpaper.ts`
 - `src/services/payments/payment-service.ts`
 - `src/services/payroll/common/garnishment-service.ts`
 - `src/services/payroll/common/paycheck-service.ts`
 - `src/services/policy/pending-catalog.ts`
+- `src/services/policy/policy-service.ts`
 - `src/services/reporting/cash-flow-service.ts`
 - `src/services/reporting/report-service.ts`
 - `src/services/sat/anexo24/polizas-service.ts`
@@ -126,6 +130,7 @@ Fuera de `src/`: `tests/` (unitarias por módulo, `tests/integration/` contra Po
 - `tests/accounting/opening-balance.spec.ts`
 - `tests/ai/doctor-service.spec.ts`
 - `tests/ai/eval/arnes-cableado.spec.ts`
+- `tests/ai/ingest-service.spec.ts`
 - `tests/ai/memoria-en-conflicto.spec.ts`
 - `tests/ai/tools/policy-tools.spec.ts`
 - `tests/cli/bank-command.spec.ts`

@@ -487,6 +487,83 @@ describe('payment apply stays within the payment\'s own vendor', () => {
   });
 });
 
+describe('payment record names one vendor when the caller omits it (MNE-001-531)', () => {
+  const OPEN = { amount_due: '1160.0000', amount_paid: '0.0000', status: 'approved' };
+  const billRow = async (id: string) =>
+    (await query<{ amount_due: string; amount_paid: string; status: string }>(
+      `SELECT amount_due::text, amount_paid::text, status FROM bills WHERE id = $1`, [id]
+    )).rows[0];
+  const vendorLabel = async (id: string) =>
+    `${(await query<{ vendor_number: string }>(`SELECT vendor_number FROM vendors WHERE id = $1`, [id])).rows[0].vendor_number} Proveedor F04`;
+  const ledgerNet = async (accountId: string) =>
+    (await query<{ net: string }>(
+      `SELECT COALESCE(SUM(COALESCE(jel.debit_amount, 0) - COALESCE(jel.credit_amount, 0)), 0)::text AS net
+         FROM journal_entry_lines jel JOIN journal_entries je ON je.id = jel.journal_entry_id
+        WHERE je.entity_id = $1 AND jel.account_id = $2`,
+      [f.entityId, accountId]
+    )).rows[0].net;
+  /** What a recording leaves in the entity: payments, entries, applications on the given bills, 1135 and 1130. */
+  const traces = async (billIds: string[]) => ({
+    payments: (await query(`SELECT 1 FROM vendor_payments WHERE entity_id = $1`, [f.entityId])).rows.length,
+    entries: (await query(`SELECT 1 FROM journal_entries WHERE entity_id = $1`, [f.entityId])).rows.length,
+    applications: (await query(`SELECT 1 FROM payment_applications WHERE bill_id = ANY($1::uuid[])`, [billIds])).rows.length,
+    parked: await ledgerNet(cuentaPendiente),
+    creditable: await ledgerNet(cuentaAcreditable),
+  });
+  const record = (apps: { documentId: string; amountApplied: string }[], extra: { counterpartyId?: string } = {}, dryRun = false) =>
+    recordVendorPayment(
+      {
+        entityId: f.entityId, ...extra,
+        paymentAmount: apps.reduce((s, a) => s.plus(a.amountApplied), new Decimal(0)).toFixed(2),
+        paymentDate: fechaEnPeriodo(), paymentMethod: 'spei', applications: apps,
+      },
+      f.userId, { dryRun }
+    );
+  const refusal = async (...args: Parameters<typeof record>): Promise<ValidationError> => {
+    const e = await record(...args).then(() => null, (err: unknown) => err);
+    expect(e, 'the recording must be refused').toBeInstanceOf(ValidationError);
+    return e as ValidationError;
+  };
+
+  it('P1-P3 · bills of two vendors, none declared: refused, naming each bill and its vendor, and nothing is written', async () => {
+    const ofV = await gastoAprobado('1000.00', '160.00');
+    const ofW = await gastoAprobado('1000.00', '160.00');
+    const before = await traces([ofV.billId, ofW.billId]);
+    const apps = [
+      { documentId: ofV.billId, amountApplied: '1160.00' },
+      { documentId: ofW.billId, amountApplied: '1160.00' },
+    ];
+    const named = `${ofV.numero} (${await vendorLabel(ofV.vendorId)}), ${ofW.numero} (${await vendorLabel(ofW.vendorId)})`;
+    for (const dryRun of [false, true]) {
+      const e = await refusal(apps, {}, dryRun);
+      expect(e.messageKey?.key).toBe('error.VALIDATION_ERROR.payment.bills_of_several_vendors');
+      for (const text of [e.message, e.localized('es')]) expect(text).toContain(named);
+      expect(e.localized('es')).not.toBe(e.message);
+    }
+    expect(await traces([ofV.billId, ofW.billId])).toEqual(before);
+    expect(await billRow(ofV.billId)).toEqual(OPEN);
+    expect(await billRow(ofW.billId)).toEqual(OPEN);
+  });
+
+  it('P5 · with the vendor declared, a bill of another one keeps today\'s refusal', async () => {
+    const ofV = await gastoAprobado('1000.00', '160.00');
+    const ofW = await gastoAprobado('1000.00', '160.00');
+    const e = await refusal([{ documentId: ofW.billId, amountApplied: '1160.00' }], { counterpartyId: ofV.vendorId });
+    expect(e.messageKey?.key).toBe('error.VALIDATION_ERROR.payment.bill_other_vendor');
+    expect(await billRow(ofW.billId)).toEqual(OPEN);
+  });
+
+  it('P4 · a single bill, no vendor declared: recorded under its vendor, as today', async () => {
+    const ofW = await gastoAprobado('1000.00', '160.00');
+    const r = await record([{ documentId: ofW.billId, amountApplied: '1160.00' }]);
+    const payment = await query<{ vendor_id: string }>(
+      `SELECT vendor_id FROM vendor_payments WHERE id = $1 AND entity_id = $2`, [r.paymentId, f.entityId]
+    );
+    expect(payment.rows[0].vendor_id).toBe(ofW.vendorId);
+    expect((await billRow(ofW.billId)).status).toBe('paid');
+  });
+});
+
 describe('the bill UPDATE of a payment is guarded (invariant 3, MNE-001-532)', () => {
   const billRow = async (id: string) =>
     (await query<{ amount_due: string; amount_paid: string; status: string }>(

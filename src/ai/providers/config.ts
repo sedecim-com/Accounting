@@ -1686,6 +1686,12 @@ export interface IngestThresholds {
   /** Maximum amount (entity currency) eligible for auto-post. */
   maxAmount: number;
   /**
+   * MNE-001-325 part 2b: the currency of the panel cap (USD for a United States
+   * entity; MXN for a Mexican one since MNE-001-1058). A CFDI in another
+   * currency goes to review; absent, the cap compares the CFDI's figure as is.
+   */
+  maxAmountCurrency?: string;
+  /**
    * De dónde salió cada umbral, para el rastro: cuando algo se postea sin
    * humano, la bitácora tiene que poder decir QUIÉN lo decidió — una bandera
    * explícita, el archivo del operador, la política del despacho o la

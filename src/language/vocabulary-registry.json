@@ -1908,6 +1908,13 @@
       "why": "4320 (account-roles-seed.ts:209 y ROLE_MAP :279), cuenta propia que R4 sacó de «otros ingresos» porque NIF B-15 exige identificar la fluctuación (el comentario está en account-roles-seed.ts:201-208). `fx` es la abreviatura que el árbol ya adoptó para el concepto (`src/services/fx`, `exchange_rates`), y `gain`/`loss` son los dos literales que el propio código usa para el signo del efecto cambiario."
     },
     {
+      "class": "account-role",
+      "where": "account_roles.role",
+      "es": "utilidad_venta_activo",
+      "en": "asset_disposal_gain",
+      "why": "4330 «Utilidad en Venta de Activo Fijo» (account-roles-seed.ts, MNE-001-879 part 3): what the sale of an asset brings above its book value, credited by the draft of `asset dispose --proceeds`. The mirror of `perdida_baja_activo` → `asset_disposal_loss`; Spanish-named like its siblings."
+    },
+    {
       "class": "as-const",
       "where": "src/ai/doctor-service.ts:IVA_ROLES",
       "es": "iva_acreditable",
@@ -3391,6 +3398,13 @@
     },
     {
       "class": "policy-value",
+      "where": "cotejo_monto_maximo_auto/preguntar",
+      "es": "preguntar",
+      "en": "ask",
+      "why": "`ask` is this house's verb for «hand the decision back to a person», as in `cfdi_periodo_cerrado/preguntar`. Here it is the United States default of the ceiling (MNE-001-325 part 2b): a person confirms every match until the firm types a ceiling in USD; `techoDeMontoAuto` reads it as 0."
+    },
+    {
+      "class": "policy-value",
       "where": "cotejo_umbral_confianza/0.75",
       "es": "0.75",
       "en": null,
@@ -3692,6 +3706,14 @@
     },
     {
       "class": "policy-value",
+      "where": "fuente_tipo_cambio/fed",
+      "es": "fed",
+      "en": null,
+      "keptBecause": "official-acronym",
+      "why": "The short name of the Federal Reserve, a proper name, not a word. It is the United States option of this key (MNE-001-325 part 2c) and the literal `exchange_rates.source` already admits (001_core_schema.sql:383, 057:30); `FUENTE_DE_LA_POLITICA` (rate-service.ts) maps it to that source for both resolvers, so changing the string would make them fail closed."
+    },
+    {
+      "class": "policy-value",
       "where": "fuente_tipo_cambio/fix_banxico",
       "es": "fix_banxico",
       "en": null,
@@ -3764,6 +3786,14 @@
       "en": null,
       "keptBecause": "identical-in-both",
       "why": "Ya es inglés y es el literal exacto que el motor lee: `ingest-thresholds.ts:71` hace `polAuto.value === 'shadow'` y el comentario de :28 lo cita por nombre. Traducirlo apagaría el modo sombra en silencio, porque la comparación es contra la cadena y no contra un enum."
+    },
+    {
+      "class": "policy-value",
+      "where": "ingest_auto_post_max_monto/0",
+      "es": "0",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "A number, not vocabulary: the United States option and default of the cap (MNE-001-325 part 2b), 0 USD, so every invoice goes to review until the firm types its cap. Translating it means nothing, and changing the string would change the datum, not the language."
     },
     {
       "class": "policy-value",
@@ -4295,6 +4325,14 @@
       "en": null,
       "keptBecause": "identical-in-both",
       "why": "Es un número, no vocabulario: es el umbral en pesos que `getPolicyNumber` convierte con `Number()` (pre-registration-service.ts:764), y coincide con el defecto sin inquilino `CAPITALIZATION_THRESHOLD_MXN = 20_000` (cfdi-decisions.ts:54). Traducirlo no significa nada y cambiar la cadena cambiaría el dato, no el idioma."
+    },
+    {
+      "class": "policy-value",
+      "where": "umbral_capitalizacion_mxn/2500",
+      "es": "2500",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "A number, not vocabulary: the United States option and default of the threshold (MNE-001-325), 2,500 USD, the de minimis line of Treas. Reg. 1.263(a)-1(f)(1)(ii)(D) as Notice 2015-82 raised it. Translating it means nothing, and changing the string would change the datum, not the language."
     },
     {
       "class": "policy-value",
@@ -6366,6 +6404,78 @@
     },
     {
       "class": "policy-key",
+      "where": "us_federal_deposit_schedule",
+      "es": "us_federal_deposit_schedule",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English (MNE-001-979): whether a US entity deposits its Form 941 taxes on the monthly or the semiweekly schedule of IRS Publication 15."
+    },
+    {
+      "class": "policy-value",
+      "where": "us_federal_deposit_schedule/semiweekly",
+      "es": "semiweekly",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English: the IRS's own word; Wednesday to Friday paydays by the following Wednesday, Saturday to Tuesday by the following Friday."
+    },
+    {
+      "class": "policy-value",
+      "where": "us_federal_deposit_schedule/monthly",
+      "es": "monthly",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English: the IRS's own word; every payday of a month by the 15th of the following month."
+    },
+    {
+      "class": "policy-key",
+      "where": "us_supplemental_wage_method",
+      "es": "us_supplemental_wage_method",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English (MNE-001-977): how a US employer withholds federal income tax on supplemental wages, IRS Publication 15 section 7."
+    },
+    {
+      "class": "policy-value",
+      "where": "us_supplemental_wage_method/flat_rate",
+      "es": "flat_rate",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English: the IRS's optional flat rate, method 1a of Publication 15 section 7."
+    },
+    {
+      "class": "policy-value",
+      "where": "us_supplemental_wage_method/aggregate",
+      "es": "aggregate",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English: the IRS's aggregate procedure, method 1b of Publication 15 section 7."
+    },
+    {
+      "class": "policy-key",
+      "where": "us_futa_credit_reduction_accrual",
+      "es": "us_futa_credit_reduction_accrual",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English (MNE-001-981): when a US pay run books the FUTA credit reduction of a state with a balance of federal advances (IRC §3302(c)(2), Schedule A of Form 940)."
+    },
+    {
+      "class": "policy-value",
+      "where": "us_futa_credit_reduction_accrual/each_run_at_last_known_rate",
+      "es": "each_run_at_last_known_rate",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English: each paycheck adds the work state's last known credit reduction rate to its FUTA."
+    },
+    {
+      "class": "policy-value",
+      "where": "us_futa_credit_reduction_accrual/at_year_end",
+      "es": "at_year_end",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English: the paychecks charge the rate after the maximum credit only, and the Form 940 names the credit reduction left to book."
+    },
+    {
+      "class": "policy-key",
       "where": "year_seal_with_unsealed_months",
       "es": "year_seal_with_unsealed_months",
       "en": null,
@@ -6539,6 +6649,30 @@
       "en": null,
       "keptBecause": "identical-in-both",
       "why": "Born in English: the cent is a line on the account of the document's largest line."
+    },
+    {
+      "class": "policy-key",
+      "where": "fx_payment_through_other_currency_account",
+      "es": "fx_payment_through_other_currency_account",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English (MNE-001-955): how a foreign-currency payment or collection (MNE-001-1150) through a bank account kept in another currency is booked."
+    },
+    {
+      "class": "policy-value",
+      "where": "fx_payment_through_other_currency_account/refuse",
+      "es": "refuse",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English: the payment or collection is refused, as before the key."
+    },
+    {
+      "class": "policy-value",
+      "where": "fx_payment_through_other_currency_account/bank_amount",
+      "es": "bank_amount",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English: the bank line is what the bank took or credited, stated with --bank-amount; the gap is realized FX."
     },
     {
       "class": "policy-key",

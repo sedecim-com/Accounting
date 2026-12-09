@@ -271,6 +271,9 @@ export const FLAG_DICTIONARY: Record<string, string | null> = {
   // distintas desde la 003 y confundirlas es el mismo error que `--book`.
   '--method': null,
   '--tax-method': null,
+  // MNE-001-989 · The MACRS recovery class of IRS Pub. 946 Table A-1
+  // ('7-year'), written on the asset: `asset create` and `asset edit`.
+  '--macrs-class': null,
   // La clase del activo. El catálogo la escribe así en `asset create`,
   // `asset capitalization create` y `asset category set`.
   '--category': null,
@@ -314,6 +317,12 @@ export const FLAG_DICTIONARY: Record<string, string | null> = {
   // the way back for one this command retired.
   '--effective': null,
   '--undo': null,
+  // MNE-001-879 part 3 · `asset dispose`: what a sale received, without VAT,
+  // and the account it is charged to; the two go together.
+  '--proceeds': null,
+  '--proceeds-account': null,
+  // MNE-001-1028 · a sale with its CFDI names it with `--cfdi-uuid`, the
+  // spelling fixed below for a CFDI's UUID, instead of `--proceeds`.
 
   // ── F06c · la familia `batch` ─────────────────────────────────────────
   //
@@ -671,6 +680,12 @@ export function withSelection(cmd: Command): Command {
   optionByKey(cmd, '--offset <n>', 'cli.flag.offset', { parser: parsePositiveInt('--offset') });
   optionByKey(cmd, '-s, --status <state...>', 'cli.flag.status');
   optionByKey(cmd, '-a, --all', 'cli.flag.all');
+  return cmd;
+}
+
+/** Only `-n, --limit` of the selection: for a short list with no status to filter and no paging. */
+export function withLimit(cmd: Command): Command {
+  optionByKey(cmd, '-n, --limit <n>', 'cli.flag.limit', { parser: parsePositiveInt('--limit') });
   return cmd;
 }
 
