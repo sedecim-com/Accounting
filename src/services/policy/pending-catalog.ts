@@ -3549,6 +3549,42 @@ export const POLICY_CATALOG: PolicySpec[] = [
     priority: 42,
   },
   {
+    // MNE-001-962 (#1075) · LISR art. 27 fr. III speaks of cash payments above
+    // the limit; whether a bill settled in several cash payments is judged by
+    // its total or by each payment is a fork of accepted practice (reviewer 06
+    // of 27 Nov 2026, finding G19). Reader: `cashLimitFinding`
+    // (cash-deductibility.ts), through CASH_MEASURE_KEY.
+    key: 'cash_limit_measured_by',
+    textKey: 'cash_limit_measured_by',
+    jurisdictions: MEXICO_ONLY,
+    category: 'fiscal',
+    question: 'Is cash above the LISR art. 27 fr. III limit measured by the whole expense it settles, or by each payment?',
+    impact:
+      'Governs the finding of `payment create --method cash`; cash-deductibility.ts reads it on each cash payment. ' +
+      'With "operation" the cash is measured against the total of the bills it settles (never less than the payment), ' +
+      'so a 5,000.00 bill paid in cash in 1,900.00, 1,900.00 and 1,200.00 is signalled on every payment, naming the ' +
+      'bill and its 5,000.00. With "payment" each cash payment is measured by itself, and those three are silent. ' +
+      'The CFDI ingestion and `bill approve` measure the CFDI\'s total, which for FormaPago 01 is one payment of the ' +
+      'whole, so they read the same under either answer. What happens with the finding is `cash_over_limit_outside_ingestion`; ' +
+      'nothing is posted.',
+    options: [
+      { value: 'operation', label: 'By the whole expense the cash settles, warning from the first payment' },
+      { value: 'payment', label: 'By each cash payment on its own' },
+    ],
+    defaultValue: 'operation',
+    defaultRationale:
+      'LISR art. 27 fr. III denies the deduction of cash payments above the limit, and LIVA art. 5 fr. I the IVA ' +
+      'credit with it. An expense split into cash payments under the limit is what the rule exists to stop, so ' +
+      'measuring the whole expense is the conservative reading (ADR-0006), and it is the figure the CFDI ingestion ' +
+      'already measures: the two doors agree. It only warns, and the books keep what was posted (NIF A-1).',
+    whyAsking:
+      'The law speaks of payments above the limit; some firms read it as each payment, others as the whole expense paid in cash. The answer decides whether splitting a bill into small cash payments is warned.',
+    whatIDo:
+      'With "operation" I compare the total of the expense the cash settles with the limit in force on the payment date and warn from the first payment; with "payment" I compare each payment by itself.',
+    ifSkipped: 'I measure the whole expense the cash settles.',
+    priority: 42,
+  },
+  {
     // MNE-001-572 (#789) · An advance received by cheque, applied before the
     // bank cashes it where it would cancel IVA nobody has caused (a PPD
     // invoice, or a PUE one at another treatment). Reader:

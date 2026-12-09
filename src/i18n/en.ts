@@ -3654,6 +3654,21 @@ export const EN = {
     'Signal it and propose the non-deductible reclassification as a draft',
   'policy.cash_over_limit_outside_ingestion.option.ignore': 'Say nothing',
 
+  // MNE-001-962 · cash over the LISR art. 27 fr. III limit, measured per operation or per payment.
+  'policy.cash_limit_measured_by.question':
+    'Is cash above the LISR art. 27 fr. III limit measured by the whole expense it settles, or by each payment?',
+  'policy.cash_limit_measured_by.impact':
+    'Governs the finding of `payment create --method cash`; cash-deductibility.ts reads it on each cash payment. With "operation" the cash is measured against the total of the bills it settles (never less than the payment), so a 5,000.00 bill paid in cash in 1,900.00, 1,900.00 and 1,200.00 is signalled on every payment, naming the bill and its 5,000.00. With "payment" each cash payment is measured by itself, and those three are silent. The CFDI ingestion and `bill approve` measure the CFDI\'s total, which for FormaPago 01 is one payment of the whole, so they read the same under either answer. What happens with the finding is `cash_over_limit_outside_ingestion`; nothing is posted.',
+  'policy.cash_limit_measured_by.rationale':
+    'LISR art. 27 fr. III denies the deduction of cash payments above the limit, and LIVA art. 5 fr. I the IVA credit with it. An expense split into cash payments under the limit is what the rule exists to stop, so measuring the whole expense is the conservative reading (ADR-0006), and it is the figure the CFDI ingestion already measures: the two doors agree. It only warns, and the books keep what was posted (NIF A-1).',
+  'policy.cash_limit_measured_by.why':
+    'The law speaks of payments above the limit; some firms read it as each payment, others as the whole expense paid in cash. The answer decides whether splitting a bill into small cash payments is warned.',
+  'policy.cash_limit_measured_by.what':
+    'With "operation" I compare the total of the expense the cash settles with the limit in force on the payment date and warn from the first payment; with "payment" I compare each payment by itself.',
+  'policy.cash_limit_measured_by.if_skipped': 'I measure the whole expense the cash settles.',
+  'policy.cash_limit_measured_by.option.operation': 'By the whole expense the cash settles, warning from the first payment',
+  'policy.cash_limit_measured_by.option.payment': 'By each cash payment on its own',
+
   // MNE-001-345 · the finding text of LISR art. 27 fr. III cash above the limit.
   'cash_limit.finding.at_approve':
     '{bill}: the CFDI declares payment in cash for {amount} MXN (dated {date}), above the {limit} limit of LISR art. 27 fr. III: the deduction and the IVA credit (LIVA art. 5 fr. I) are at risk if it was really paid in cash. Nothing was reclassified.',
@@ -3661,6 +3676,11 @@ export const EN = {
     '{bill}: {amount} MXN paid in cash on {date} exceeds the {limit} limit of LISR art. 27 fr. III: the deduction and the IVA credit (LIVA art. 5 fr. I) are at risk. Nothing was reclassified.',
   'cash_limit.finding.unavailable':
     '{bill}: paid in cash on {date}, but no vigencia of the LISR art. 27 fr. III limit covers that date, so it could not be judged. Seed the legal parameter and review it.',
+  // MNE-001-962 · measured per operation: the expense's total, larger than this payment.
+  'cash_limit.finding.at_payment_operation':
+    '{bill}: {paid} MXN paid in cash on {date} settles an expense of {amount} MXN, above the {limit} limit of LISR art. 27 fr. III measured per operation (cash_limit_measured_by = operation): the deduction and the IVA credit (LIVA art. 5 fr. I) are at risk. Nothing was reclassified.',
+  'cash_limit.finding.at_payment_operation_converted':
+    '{bill}: {paid} MXN paid in cash on {date} settles an expense of {original} {currency}, {amount} MXN at {rate} (the rate the payment is booked at), above the {limit} limit of LISR art. 27 fr. III measured per operation (cash_limit_measured_by = operation): the deduction and the IVA credit (LIVA art. 5 fr. I) are at risk. Nothing was reclassified.',
   'cash_limit.finding.draft_proposed': 'A reclassification draft was left in the review queue ({count}).',
   'cash_limit.finding.draft_failed': 'The reclassification draft could not be proposed: {reason}.',
 

@@ -95,6 +95,10 @@ provides:
     # CONTRACT (MNE-001-1053): a finding on an amount in another currency carries
     # `original` {amount, currency, rate} and `amount` in MXN at that rate; with no
     # rate to MXN its code is `cash_limit_no_peso_rate` and `amount` and `limit` are null.
+    # CONTRACT (MNE-001-962, compatible): every finding carries `measuredBy`
+    # (`operation` | `payment`, the panel key `cash_limit_measured_by`); `amount` is what
+    # was measured, and under `operation` a cash payment smaller than the bills it
+    # settles is measured by their total, with `paid` (that payment in MXN) beside it.
     # CONTRACT (MNE-001-1151, compatible): POST /v1/bills/payments accepts an optional
     # `bank_amount` (string or number), what the bank moved in the books' currency for a
     # foreign-currency payment through a bank account kept in it, when the firm answers
