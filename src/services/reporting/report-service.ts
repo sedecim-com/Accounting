@@ -2481,6 +2481,11 @@ export interface LedgerQueryRow {
   line_description: string | null;
   cost_center_id: string | null;
   project_id: string | null;
+  /** MNE-001-1025: the line's foreign origin (NIF B-15), only when asked for (`withOrigin`); null when it has none. */
+  currency_code?: string | null;
+  foreign_debit?: string | null;
+  foreign_credit?: string | null;
+  exchange_rate?: string | null;
 }
 
 export interface LedgerFilters {
@@ -2505,16 +2510,22 @@ function ledgerWhere(entityId: string, filters: LedgerFilters): { where: string;
 /** Rows only. The count is a separate call because not every caller pays for it. */
 export async function queryLedgerRows(
   entityId: string,
-  filters: LedgerFilters & { limit: number; offset?: number }
+  filters: LedgerFilters & {
+    limit: number;
+    offset?: number;
+    /** MNE-001-1025: also the four FX columns. Opt-in, so the general ledger and the auxiliary keep their shape. */
+    withOrigin?: boolean;
+  }
 ): Promise<LedgerQueryRow[]> {
   const { where, params } = ledgerWhere(entityId, filters);
   const i = params.length + 1;
+  const origin = filters.withOrigin ? ', jel.currency_code, jel.foreign_debit, jel.foreign_credit, jel.exchange_rate' : '';
   const result = await query<LedgerQueryRow>(
     `SELECT
       a.id as account_id, a.code as account_code, a.name as account_name,
       je.id as journal_entry_id, je.entry_number, je.entry_date, je.entry_type, je.description as entry_description,
       jel.line_number, jel.debit_amount, jel.credit_amount, jel.description as line_description,
-      jel.cost_center_id, jel.project_id
+      jel.cost_center_id, jel.project_id${origin}
      FROM journal_entry_lines jel
      JOIN journal_entries je ON je.id = jel.journal_entry_id
      JOIN accounts a ON a.id = jel.account_id
