@@ -2,7 +2,7 @@ import Decimal from 'decimal.js';
 import type pg from 'pg';
 import { query } from '../../database/connection.js';
 import { AccountingError } from '../../utils/errors.js';
-import { jurisdictionOf, keepsMexicanBooks, type EntityWithJurisdiction } from '../jurisdiction/jurisdiction.js';
+import { fiscalStratumOf, keepsMexicanBooks, type EntityWithJurisdiction } from '../jurisdiction/jurisdiction.js';
 import { minorUnitDecimals } from '../fx/conversion.js';
 
 // ============================================================
@@ -23,7 +23,7 @@ import { minorUnitDecimals } from '../fx/conversion.js';
  * seeded with the Mexican chart and IVA, and keeps them here too.
  */
 export function purchaseTaxIsCost(e: EntityWithJurisdiction): boolean {
-  return jurisdictionOf(e).fiscal === 'US' && !keepsMexicanBooks(e.incorporation_country, e.accounting_standard);
+  return fiscalStratumOf(e) === 'US';
 }
 
 export interface PurchaseTaxPosture {
