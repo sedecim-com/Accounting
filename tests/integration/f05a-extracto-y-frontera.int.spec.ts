@@ -29,12 +29,12 @@ let dir: string;
 
 const unaCuentaDe = (f: Fixture): string => Object.values(f.cuentas)[0];
 
-async function cuentaBancaria(f: Fixture, nombre: string, gl: string): Promise<string> {
+async function cuentaBancaria(f: Fixture, nombre: string, gl: string, currency = 'MXN'): Promise<string> {
   const id = uuidv4();
   await query(
     `INSERT INTO bank_accounts (id, entity_id, account_name, bank_name, gl_account_id, currency_code, is_active)
-     VALUES ($1, $2, $3, 'Banco de prueba', $4, 'MXN', true)`,
-    [id, f.entityId, nombre, gl]
+     VALUES ($1, $2, $3, 'Banco de prueba', $4, $5, true)`,
+    [id, f.entityId, nombre, gl, currency]
   );
   return id;
 }
@@ -183,8 +183,11 @@ describe('F05a · dedupe', () => {
 });
 
 describe('F05a · el dinero con cuatro decimales', () => {
+  // MNE-001-1020: a peso statement with a movement finer than the cent is now
+  // refused at import, so the four-decimal arithmetic is exercised in a currency
+  // whose minor unit IS four decimals (CLF, the Chilean Unidad de Fomento).
   it('check y list no se contradicen sobre la cadena de saldos', async () => {
-    const cuenta = await cuentaBancaria(a, 'Cuatro decimales', a.cuentas['1120'] ?? unaCuentaDe(a));
+    const cuenta = await cuentaBancaria(a, 'Cuatro decimales', a.cuentas['1120'] ?? unaCuentaDe(a), 'CLF');
     const ruta = escribir('cuatro.csv', [
       'fecha,descripcion,importe,saldo',
       '2026-03-01,INTERES A,0.1250,0.1250',
@@ -221,7 +224,7 @@ describe('F05a · el dinero con cuatro decimales', () => {
   });
 
   it('la apertura derivada del saldo corrido no tira la fracción de centavo', async () => {
-    const cuenta = await cuentaBancaria(a, 'Apertura derivada', a.cuentas['1130'] ?? unaCuentaDe(a));
+    const cuenta = await cuentaBancaria(a, 'Apertura derivada', a.cuentas['1130'] ?? unaCuentaDe(a), 'CLF');
     const ruta = escribir('derivada.csv', [
       'fecha,descripcion,importe,saldo',
       '2026-04-01,INTERES A,0.0625,0.1250',

@@ -405,6 +405,13 @@ export const EN = {
     '{amount} is finer than the minor unit of {currency} ({decimals} decimals). A payment to a vendor, what it applies and the discount it takes are stated at the minor unit and are not rounded to fit: correct the amount.',
   // ---- end of MNE-001-862 part 2d ----
 
+  // ---- MNE-001-1020 · a statement movement finer than the minor unit of its account's currency is refused at import, bank-statement-service.ts and routes/bank-reconciliation.ts (issue #1066) ----
+  'error.VALIDATION_ERROR.bank_movement_minor_unit':
+    '{file}: movement {row}{line, select, none {} other { (line {line})}}, dated {date}, states {amount}, finer than the minor unit of {currency} ({decimals} decimals), the currency of the account "{account}". Nothing was imported: the books post {currency} at its minor unit, so this movement would never reach them. Correct the amount in the file, or ask the bank for the statement again, and import it again.',
+  'error.VALIDATION_ERROR.bank_movement_minor_unit.rest':
+    'transactions[{index}] ({reference}) states {amount}, finer than the minor unit of {currency} ({decimals} decimals), the currency of the account "{account}". Nothing was imported: the books post {currency} at its minor unit, so this movement would never reach them. Send the amount at the minor unit.',
+  // ---- end of MNE-001-1020 ----
+
   // ---- MNE-001-725 · I9 by folder, part 2: the refusals of the bank match in src/services/banking that were Spanish prose (issue #151) ----
   // `error.<CODE>.<area>.<case>`, codes unchanged: VALIDATION_ERROR for a
   // ValidationError, RESOURCE_ALREADY_EXISTS for a ConflictError. The Spanish
