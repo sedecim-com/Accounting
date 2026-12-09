@@ -6466,7 +6466,7 @@ export const EN = {
   'error.CFDI_REQUIERE_DECISION.answer_not_followed':
     'The answer {decision} = {answer} is kept and the CFDI stays held: the entry proposed for it has no line on the role {role}, which the answer names, so posting it would ignore the answer. Nothing was posted.',
   'error.CFDI_REQUIERE_DECISION.answer_entry_not_built':
-    'The answer {decision} = {answer} is kept and the CFDI stays held: the entry that takes its amount to account {account}, the one of the role {role}, is not built yet (a pending task), and its lines are coded to other accounts. Code each line to {account} with `mnemosine bill inbox edit {id} --line <n> --account {account}` and run it again. Nothing was posted.',
+    'The answer {decision} = {answer} is kept and the CFDI stays held: a line is coded to an account that is neither {account}, the account of the role {role}, nor an expense account (a line coded to an expense account takes {account} by itself), so its amount would not land where the answer says. Code it to {account} with `mnemosine bill inbox edit {id} --line <n> --account {account}` and run it again. Nothing was posted.',
   /** `DIOT-IVA-NOT-CREDITABLE` (MNE-001-906): a notice of the DIOT and of the IVA paper; `iva` is the month's share, four decimals. */
   'diot.finding.vat_not_creditable':
     'Bill {billNumber}: {iva} of IVA paid this month is not creditable. Its entry took the IVA to the non-deductible expense with the expense itself (LIVA art. 5o. fr. I), so the month credits 0.00 for it, as the ledger did. The DIOT declares the value of its acts with no creditable IVA; the boxes of non-creditable IVA are not filled yet (a pending task), so the file does not declare the {iva}.',

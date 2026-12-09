@@ -350,3 +350,68 @@ describe('singleExpenseRole · the account a line nobody coded may take (MNE-001
     expect(why(singleExpenseRole([line('gasto', null)]))).toContain('role gasto has no account');
   });
 });
+
+describe('MNE-001-1001 · an answer that moves the expense to an asset takes its expense-coded lines to the role', () => {
+  /** The cleaning CFDI (1,000.00 + 160.00) held on gasto_vs_activo at a threshold of 1,000.00, and answered. */
+  const answered = (answer: string, lines: Array<Record<string, unknown>>) =>
+    planearAsiento({
+      entityId: ENTIDAD, entityRfc: RFC_RECEPTOR, xml: XML_PUE, renglones: lines as never, referencia: 'BILL',
+      vendorExists: true, periodOpen: true, satStatus: 'vigente', answers: { gasto_vs_activo: answer },
+      thresholds: { capitalizationThreshold: 1000, restaurantPolicy: 'split_85', iepsTreatment: 'costo', inventoryPolicy: 'perpetuos' },
+    });
+  const EXPENSE = new Set(['cuenta-6100', 'cuenta-6120']);
+
+  beforeEach(() => {
+    consultaFalsa.mockImplementation((sql: string, params: unknown[]) => {
+      if (/FROM account_roles/.test(sql)) {
+        return Promise.resolve({
+          rows: [...ROLES, ['activo_fijo', '1210', 'Mobiliario y Equipo'], ['inventario', '1140', 'Inventarios']]
+            .map(([role, code, name]) => ({ role, code, name })),
+        });
+      }
+      if (/FROM accounts WHERE entity_id/.test(sql)) {
+        return Promise.resolve({ rows: (params[1] as string[]).map((code) => ({ id: idDe(code), code })) });
+      }
+      if (/account_type = 'expense'/.test(sql)) {
+        return Promise.resolve({ rows: (params[1] as string[]).filter((id) => EXPENSE.has(id)).map((id) => ({ id })) });
+      }
+      throw new Error(`Consulta no esperada: ${sql}`);
+    });
+  });
+
+  it('«activo_fijo»: two lines coded to expense accounts both debit 1210, each with its description and cost center', async () => {
+    const plan = await answered('activo_fijo', [
+      { line_number: 1, descripcion: 'Escritorio', importe: 600, account_id: 'cuenta-6100', cost_center_id: 'cc-1' },
+      { line_number: 2, descripcion: 'Silla', importe: 400, account_id: 'cuenta-6120' },
+    ]);
+    expect(plan.clasificacion.verdict).toBe('ready');
+    expect(plan.lineas.filter((l) => l.debit_amount !== null && l.account_id === idDe('1210'))).toEqual([
+      { account_id: idDe('1210'), debit_amount: '600.0000', credit_amount: null, description: 'Escritorio', cost_center_id: 'cc-1', expense: true },
+      { account_id: idDe('1210'), debit_amount: '400.0000', credit_amount: null, description: 'Silla', expense: true },
+    ]);
+    expect(plan.openedOffRoleAccount).toEqual({});
+    expect(plan.movedToRoleAccount).toEqual([
+      { line_number: 1, account_id: idDe('1210') }, { line_number: 2, account_id: idDe('1210') },
+    ]);
+    expect(planContabilizable(plan).ok).toBe(true);
+  });
+
+  it('a line coded to an account that is not an expense keeps it, and the plan names the role it misses', async () => {
+    const plan = await answered('inventario', [
+      { line_number: 1, descripcion: 'Mercancía', importe: 700, account_id: 'cuenta-6100' },
+      { line_number: 2, descripcion: 'Equipo', importe: 300, account_id: 'cuenta-1220' },
+    ]);
+    expect(plan.lineas.filter((l) => l.expense).map((l) => `${l.account_id} ${l.debit_amount}`)).toEqual([
+      'cuenta-1140 700.0000', 'cuenta-1220 300.0000',
+    ]);
+    expect(plan.openedOffRoleAccount).toEqual({ inventario: '1140' });
+    expect(plan.movedToRoleAccount).toEqual([{ line_number: 1, account_id: idDe('1140') }]);
+  });
+
+  it('«gasto» moves nothing and asks no account its type', async () => {
+    const plan = await answered('gasto', [{ line_number: 1, descripcion: 'Servicio', importe: 1000, account_id: 'cuenta-6120' }]);
+    expect(plan.lineas.find((l) => l.expense)?.account_id).toBe('cuenta-6120');
+    expect(plan.movedToRoleAccount).toEqual([]);
+    expect(consultaFalsa.mock.calls.some(([sql]) => /account_type/.test(sql as string))).toBe(false);
+  });
+});

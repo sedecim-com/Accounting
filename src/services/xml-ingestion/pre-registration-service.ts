@@ -877,11 +877,13 @@ export class PreRegistrationService {
     lineas: Array<{ account_id: string; debit_amount: string | null; credit_amount: string | null; description: string; expense?: true }>;
     /** F02: true cuando la política cfdi_periodo_cerrado manda la póliza al periodo abierto. */
     fechaContableHoy: boolean;
+    /** MNE-001-1001: `PlanDeAsiento.movedToRoleAccount`, the document lines posted to the account of their role. */
+    movedToRoleAccount: Array<{ line_number: number; account_id: string }>;
   }> {
     const plan = await this.planDeAsiento(preReg, lines, billNumber, undefined, fx);
 
     if (!plan) {
-      return { lineas: await this.lineasSinCfdi(preReg, lines, billNumber), fechaContableHoy: false };
+      return { lineas: await this.lineasSinCfdi(preReg, lines, billNumber), fechaContableHoy: false, movedToRoleAccount: [] };
     }
 
     // F02 · EL RASTRO DEL CLASIFICADOR (E1.2 pagado): la 015 prometió que
@@ -950,6 +952,7 @@ export class PreRegistrationService {
         ...(l.expense ? { expense: l.expense } : {}),
       })),
       fechaContableHoy: plan.fechaContableHoy === true,
+      movedToRoleAccount: plan.movedToRoleAccount ?? [],
     };
   }
 
@@ -1537,6 +1540,20 @@ export class PreRegistrationService {
       // acreditable hasta que se paga la factura y llega el REP: cada
       // factura a crédito adelantaba un acreditamiento inexistente.
       const plan = await this.lineasDelAsiento(preReg, lines, billNumber, fx);
+      // MNE-001-1001: a line the entry took to the account of its role says so on the bill too, since a
+      // credit note under `received_credit_note_cost = bill_accounts` reverses the bill's lines.
+      const moved = plan.movedToRoleAccount;
+      if (moved.length > 0) {
+        const written = await client.query(
+          `UPDATE bill_lines bl SET account_id = m.account_id
+             FROM unnest($3::int[], $4::uuid[]) AS m(line_number, account_id), bills b
+            WHERE bl.bill_id = $1 AND b.id = bl.bill_id AND b.entity_id = $2 AND bl.line_number = m.line_number`,
+          [billId, entityId, moved.map((m) => m.line_number), moved.map((m) => m.account_id)]
+        );
+        if (written.rowCount !== moved.length) {
+          throw new AccountingError('BILL_LINK_FAILED', `Bill ${billNumber} changed while its lines were being written; everything was rolled back.`);
+        }
+      }
       const jeLines = fx
         ? await convertedEntry(client, entityId, plan.lineas, plan.lineas.filter((l) => l.expense), fx, `Bill ${billNumber}`)
         : plan.lineas;
