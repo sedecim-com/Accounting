@@ -52,7 +52,8 @@ import { minorUnitDecimalsSql } from '../fx/conversion.js';
 //                   collection credits and the held IVA a reversed note
 //                   gives back, an invoice's IVA taken, the VAT put back,
 //                   a bank account's book balance and posted lines,
-//                   the IVA paper's bank fees and issued credit notes; T14, #101). This is
+//                   the IVA paper's bank fees and issued credit notes,
+//                   the open invoiced advance a credit note applies; T14, #101). This is
 //                   the part
 //                   where a mistake produces a wrong number.
 //   get*()        — assembly: sections, sign conventions, totals. Used
@@ -2886,6 +2887,52 @@ export async function queryHeldNoteIvaByCashedReceipt(
   const values = [entityId, entries.noteEntryId, entries.mirrorEntryId];
   const r = client ? await client.query<HeldNoteIvaRow>(text, values) : await query<HeldNoteIvaRow>(text, values);
   return r.rows;
+}
+
+// ------------------------------------------------------------
+// CUSTOMER ADVANCE READS (MNE-001-624, #101)
+//
+// The sum `credit-note issue` reads before it posts a note that applies a
+// customer advance (`openInvoicedAdvance`, credit-note-service.ts), on the
+// issue's own transaction client, after the note and the customer are locked:
+// the lock on the customer is what keeps two notes from passing on the same
+// advance, so the read stays inside that transaction. It reads the role as
+// mapped today, as it always did; a ledger line does not record which role
+// chose its account (repointing the role is MNE-001-956's guard). No policy
+// is read.
+// ------------------------------------------------------------
+
+/**
+ * The customer's invoiced advance still open (MNE-001-515): what the own
+ * entries of the customer's invoices credited to the customer-advance role,
+ * less what the entries of the customer's credit notes debited to it. Each
+ * document counts through its own posted, unreversed entry of its own source
+ * type; both documents, the entry and the role are bound to the entity. Cash
+ * on account and an advance booked by a journal entry name no invoice of the
+ * customer, and are left out. The sum as text, credit positive.
+ */
+export async function queryOpenInvoicedAdvance(
+  entityId: string,
+  customerId: string,
+  client?: pg.PoolClient
+): Promise<string> {
+  const text = `SELECT COALESCE(SUM(COALESCE(l.credit_amount, 0) - COALESCE(l.debit_amount, 0)), 0)::text AS open
+       FROM (
+         SELECT journal_entry_id, 'invoice' AS source FROM invoices WHERE entity_id = $1 AND customer_id = $2
+         UNION ALL
+         SELECT journal_entry_id, 'credit_note' FROM credit_notes WHERE entity_id = $1 AND customer_id = $2
+       ) doc
+       JOIN journal_entries je ON je.id = doc.journal_entry_id AND je.entity_id = $1
+                              AND je.source_type = doc.source
+                              AND je.status = 'posted' AND je.reversed_by_entry_id IS NULL
+       JOIN journal_entry_lines l ON l.journal_entry_id = je.id
+       JOIN account_roles ar ON ar.account_id = l.account_id AND ar.entity_id = $1
+                            AND ar.qualifier IS NULL AND ar.role = 'anticipo_clientes'`;
+  const values = [entityId, customerId];
+  const r = client
+    ? await client.query<{ open: string }>(text, values)
+    : await query<{ open: string }>(text, values);
+  return r.rows[0]?.open ?? '0';
 }
 
 // ------------------------------------------------------------

@@ -12,6 +12,7 @@ import { registrarAuditoria, tenantDe } from '../audit/audit-log.js';
 import type { JournalEntry } from '../../types/index.js';
 import { CREDIT_NOTE_TYPES } from '../../database/enums.js';
 import { todayFor } from '../policy/today.js';
+import { queryOpenInvoicedAdvance } from '../reporting/report-service.js';
 
 // ============================================================
 // NOTAS DE CRÉDITO (049 · F03)
@@ -366,24 +367,10 @@ export interface ResultadoEmision {
  * NOTE: cash on account is left out on purpose: `receipt apply` cancels it,
  * and counting it would let one advance be cancelled twice. An advance booked
  * by a journal entry or carried in the opening balance names no customer.
+ * MNE-001-624: the sum is the report layer's (T14 · #101), read on the issue's client.
  */
 async function openInvoicedAdvance(client: pg.PoolClient, entityId: string, customerId: string): Promise<Decimal> {
-  const r = await client.query<{ open: string }>(
-    `SELECT COALESCE(SUM(COALESCE(l.credit_amount, 0) - COALESCE(l.debit_amount, 0)), 0)::text AS open
-       FROM (
-         SELECT journal_entry_id, 'invoice' AS source FROM invoices WHERE entity_id = $1 AND customer_id = $2
-         UNION ALL
-         SELECT journal_entry_id, 'credit_note' FROM credit_notes WHERE entity_id = $1 AND customer_id = $2
-       ) doc
-       JOIN journal_entries je ON je.id = doc.journal_entry_id AND je.entity_id = $1
-                              AND je.source_type = doc.source
-                              AND je.status = 'posted' AND je.reversed_by_entry_id IS NULL
-       JOIN journal_entry_lines l ON l.journal_entry_id = je.id
-       JOIN account_roles ar ON ar.account_id = l.account_id AND ar.entity_id = $1
-                            AND ar.qualifier IS NULL AND ar.role = 'anticipo_clientes'`,
-    [entityId, customerId]
-  );
-  return new Decimal(r.rows[0]?.open ?? '0');
+  return new Decimal(await queryOpenInvoicedAdvance(entityId, customerId, client));
 }
 
 /**
