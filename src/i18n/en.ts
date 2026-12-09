@@ -479,6 +479,13 @@ export const EN = {
     'The file is a credit card statement (<CCSTMTRS>). Only bank account statements (<STMTRS>) are read from OFX for now.',
   'error.VALIDATION_ERROR.bank_ofx.no_statement':
     'The file is OFX but carries no bank account statement (<STMTRS>){code, select, none {.} other {: the bank answered status {code}{message, select, none {} other { ({message})}}.}}',
+  // MNE-001-1155 · a bank's correction (CORRECTACTION) of a movement already reconciled (#124)
+  'error.RESOURCE_ALREADY_EXISTS.bank_ofx.correction_reconciled':
+    "Line {line} of the file is the bank's {action, select, DELETE {deletion} other {replacement}} of FITID {fitid}, " +
+    '{statement, select, none {already in the account} other {already in statement {statement}}}, and ' +
+    '{reason, select, history {a reconciliation match, even one undone, still points at that movement: deleting it would erase that history} ' +
+    'other {that movement is reconciled: an import does not rewrite a reconciled movement}}. Nothing of the file was imported. ' +
+    '{reason, select, history {Apply the correction by hand.} other {Undo its match, then import the file again.}}',
 
   // ---- MNE-001-824 · I9 by folder, part 2b, part 1: the identifier and field checks of a bank account and the refusals of bank transaction reclassify in src/services/banking (issue #151) ----
   // `error.<CODE>.<area>.<case>`, codes and fields unchanged: VALIDATION_ERROR
@@ -4799,6 +4806,16 @@ export const EN = {
     'FITID {fitid} appears {count} times in the file: it is not unique, so those movements enter without it and are told apart by their content only.',
   'bank.ofx.correction':
     'Line {line}: the bank marks this movement as a correction ({action} of {target}); it entered as a line of its own: review it by hand.',
+  // MNE-001-1155 · what the importer did with a bank's correction (#124)
+  'bank.ofx.correction_applied':
+    'Line {line}: the bank {action, select, DELETE {deleted} other {replaced}} FITID {fitid}' +
+    '{where, select, file { of this same file: {action, select, DELETE {neither movement entered} other {only the corrected movement entered}}} ' +
+    'other {, already in {statement, select, none {the account} other {statement {statement}}}: ' +
+    '{action, select, DELETE {that movement was removed} other {that movement now reads as the bank corrected it}}, ' +
+    'and the balance chain of its statement may no longer close: see `bank statement check`}}.',
+  'bank.ofx.correction_target_missing':
+    'Line {line}: the bank {action, select, DELETE {deletes} other {replaces}} FITID {fitid}, which is not in this file nor in the account: ' +
+    '{action, select, DELETE {nothing was deleted and the correction did not enter} other {it entered as a movement of its own: review it by hand}}.',
   'bank.ofx.no_ledger_balance':
     'The file carries no readable ledger balance (<LEDGERBAL>): the closing balance is derived from the lines, or asserted with --closing-balance.',
   'bank.ofx.balance_date':

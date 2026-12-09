@@ -28,6 +28,11 @@ import { registrarAuditoria } from '../audit/audit-log.js';
 // source_type='iva_reclass' y source_id = el asiento original, y el censo
 // excluye lo ya reclasificado. Correrlo dos veces no duplica nada.
 //
+// MNE-001-1160: «already reclassed» means a reclass that stands. A reversed
+// one gave its VAT back to 1130 (the cap in iva-cash-basis.ts no longer counts
+// it), so the census lists the bill again with its current unpaid share; the
+// dry run shows it before anything is written.
+//
 // MNE-001-681 (#854): the same remedy for a received PUE posted before
 // MNE-001-492, whose entry also debited its VAT to 1130. It runs for one
 // entity and one month (`censusUnpaidLegacyPue`), lists only the bills still
@@ -142,6 +147,7 @@ WHERE le.tenant_id = $1
   AND NOT EXISTS (
     SELECT 1 FROM journal_entries r
      WHERE r.source_type = $3 AND r.source_id = je.id AND r.status = 'posted'
+       AND r.reversed_by_entry_id IS NULL
   )
   AND ($2::uuid IS NULL OR le.id = $2::uuid)
 ORDER BY le.name, je.entry_date, je.entry_number`;
@@ -310,6 +316,7 @@ export async function reclasificarIvaPpd(
         const yaHecha = await client.query(
           `SELECT 1 FROM journal_entries
             WHERE source_type = $1 AND source_id = $2 AND status = 'posted'
+              AND reversed_by_entry_id IS NULL
             LIMIT 1`,
           [ORIGEN_RECLASIFICACION, h.entry_id]
         );

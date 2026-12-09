@@ -14,7 +14,7 @@ vi.mock('../../src/services/reporting/report-service.js', async (importOriginal)
 });
 
 import type pg from 'pg';
-import { censusVatOvercredit, splitOvercredit } from '../../src/services/accounting/vat-overcredit.js';
+import { censusVatOvercredit, periodsFor, splitOvercredit } from '../../src/services/accounting/vat-overcredit.js';
 import { query, withTransaction } from '../../src/database/connection.js';
 import { queryVatOvercreditBills } from '../../src/services/reporting/report-service.js';
 
@@ -155,5 +155,39 @@ describe('censusVatOvercredit reads its bills through report-service, on the cen
     expect(await censusVatOvercredit(TENANT, ENTITY)).toEqual([]);
     expect(bills.mock.calls).toEqual([[TENANT, { entityId: ENTITY, billId: null }, KEYS, client]]);
     expect(seen.some((s) => s.includes('AS application_id'))).toBe(false);
+  });
+});
+
+describe('periodsFor reads the payment\'s month, never period 13 (MNE-001-1158)', () => {
+  // 31 December belongs to December and to period 13 (31 Dec to 31 Dec). The
+  // fake answers as Postgres may: period 13 first, unless the statement keeps
+  // only the ordinary periods.
+  const rows = [
+    { id: 'p13', period_name: 'Year-end adjustments 2026', status: 'hard_close', period_type: 'adjustment' },
+    { id: 'p12', period_name: 'December 2026', status: 'open', period_type: 'regular' },
+  ];
+  function calendar() {
+    const seen: string[] = [];
+    const client = {
+      query: vi.fn(async (text: string) => {
+        seen.push(String(text));
+        const regularOnly = /period_type\s*=\s*'regular'/.test(String(text));
+        return { rows: rows.filter((r) => !regularOnly || r.period_type === 'regular') };
+      }),
+    } as unknown as pg.PoolClient;
+    vi.mocked(withTransaction).mockImplementation(async (fn) => fn(client));
+    return seen;
+  }
+
+  it('a 31 December payment with December open and period 13 sealed reopens nothing, and the statement keeps the ordinary periods', async () => {
+    const seen = calendar();
+    expect(await periodsFor('entity-1158', ['2026-12-31'], 'payment_month', true)).toEqual({ toReopen: [] });
+    expect(seen).toHaveLength(1);
+    expect(seen[0]).toMatch(/period_type\s*=\s*'regular'/);
+  });
+
+  it('without --reopen it is not refused for period 13', async () => {
+    calendar();
+    expect(await periodsFor('entity-1158', ['2026-12-31'], 'payment_month', false)).toEqual({ toReopen: [] });
   });
 });

@@ -87,6 +87,12 @@ const conError = (codigo: string, mensaje: string): string => `<?xml version="1.
  </TimbrarComprobanteResponse></s:Body>
 </s:Envelope>`;
 
+/** A CancelarSolicitudFirmada answer wrapping the given inner XML. */
+const cancelAnswer = (inner: string): string => `<?xml version="1.0"?>
+<s:Envelope xmlns:s="http://schemas.xmlsoap.org/soap/envelope/">
+ <s:Body><CancelarSolicitudFirmadaResponse>${inner}</CancelarSolicitudFirmadaResponse></s:Body>
+</s:Envelope>`;
+
 beforeEach(() => {
   credenciales.actual = { apiKey: 'LLAVE-DE-PRUEBA', environment: 'uat' };
   delete process.env.SOVOS_API_KEY_TEST;
@@ -206,6 +212,18 @@ describe('lectura de la respuesta', () => {
     }
   });
 
+  // A DataContract writes a null member as <Error i:nil="true"/>; the parser
+  // hands it over as an object carrying only the nil attribute (MNE-001-1162).
+  it('a null <Error i:nil="true"/> next to the stamp is not a rejection', async () => {
+    const body = TIMBRE_OK.replace(
+      '<TransactionId>TX-9</TransactionId>',
+      '<TransactionId>TX-9</TransactionId><Error xmlns:i="http://www.w3.org/2001/XMLSchema-instance" i:nil="true"/>'
+    );
+    const { t } = transporteFalso({ status: 200, body });
+    const r = await new SovosReachcoreAdapter(t).stamp(CFDI, CTX);
+    expect(r.uuid).toBe('11111111-2222-3333-4444-555555555555');
+  });
+
   it('una ApiKey inválida se distingue de un comprobante rechazado', async () => {
     const { t } = transporteFalso({ status: 200, body: conError('101', 'API Key no válida') });
     await expect(new SovosReachcoreAdapter(t).stamp(CFDI, CTX)).rejects.toThrow(/rechazó la ApiKey/);
@@ -298,6 +316,30 @@ describe('la llave privada no se entrega: las dos vías prohibidas', () => {
     // `Cancelar` a secas exige el CSD cargado en Sovos; la variante firmada no.
     expect(llamadas[0].body).toContain('CancelarSolicitudFirmada');
     expect(llamadas[0].headers.SOAPAction).toMatch(/CancelarSolicitudFirmada$/);
+  });
+
+  // Same null member as in stamping (MNE-001-1162): an accepted cancellation
+  // that carries <Error i:nil="true"/> was reported as a rejection with no text.
+  it('a null <Error i:nil="true"/> in a cancellation answer is not a rejection', async () => {
+    const { t } = transporteFalso({
+      status: 200,
+      body: cancelAnswer('<Error xmlns:i="http://www.w3.org/2001/XMLSchema-instance" i:nil="true"/><TrackingId>TR-1</TrackingId>'),
+    });
+    const r = await new SovosReachcoreAdapter(t).cancel(
+      { uuid: 'U-1', rfcEmisor: 'AAA010101AAA', reason: '02' },
+      CTX
+    );
+    expect(r).toEqual({ status: 'en_proceso', acuse_xml: 'TR-1' });
+  });
+
+  it('a cancellation Error with Code and Message is still a rejection, with its message', async () => {
+    const { t } = transporteFalso({
+      status: 200,
+      body: cancelAnswer('<Error><Code>205</Code><Message>UUID no encontrado</Message></Error><TrackingId>TR-1</TrackingId>'),
+    });
+    await expect(
+      new SovosReachcoreAdapter(t).cancel({ uuid: 'U-1', rfcEmisor: 'AAA010101AAA', reason: '02' }, CTX)
+    ).rejects.toMatchObject({ code: 'PAC_ERROR', message: 'Sovos rechazó la cancelación: UUID no encontrado' });
   });
 
   it('el motivo 01 exige el folio que sustituye', async () => {
