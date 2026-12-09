@@ -3580,7 +3580,7 @@ export const POLICY_CATALOG: PolicySpec[] = [
     whyAsking:
       'The law speaks of payments above the limit; some firms read it as each payment, others as the whole expense paid in cash. The answer decides whether splitting a bill into small cash payments is warned.',
     whatIDo:
-      'With "operation" I compare the total of the expense the cash settles with the limit in force on the payment date and warn from the first payment; with "payment" I compare each payment by itself.',
+      'With "operation" I compare the total of the expense the cash settles with the limit in force on the payment date and warn at the first payment; with "payment" I compare each payment by itself.',
     ifSkipped: 'I measure the whole expense the cash settles.',
     priority: 42,
   },
