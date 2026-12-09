@@ -6324,6 +6324,7 @@ export const ES: Record<keyof typeof EN, string> = {
   'root.review.card.description': 'descripción:',
   'root.review.card.reference': 'referencia:',
   'root.review.card.reasoning': 'razonamiento:',
+  'root.review.card.origin': 'en {currency}: {amount} a {rate}',
   'root.review.column.account': 'cuenta',
   'root.review.column.description': 'descripción',
   'root.review.column.debit': 'cargo',
