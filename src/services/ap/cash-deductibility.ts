@@ -18,6 +18,15 @@ export const CASH_LIMIT_KEY = LAW_KEYS.cashLimit;
  */
 export const CASH_POLICY_KEY = 'cash_over_limit_outside_ingestion';
 
+/**
+ * MNE-001-962 · The panel key that decides WHAT is measured against the limit:
+ * `operation` (default), the total of the expense the cash settles, so every
+ * cash payment of a bill above the limit is signalled from the first; or
+ * `payment`, each cash payment by itself. The ingestion measures the CFDI's
+ * total, which for FormaPago 01 is both (a PUE paid in one exhibition).
+ */
+export const CASH_MEASURE_KEY = 'cash_limit_measured_by';
+
 /** c_FormaPago 01 = cash. */
 const CFDI_CASH = '01';
 
@@ -41,8 +50,16 @@ export type CashFindingSource = 'bill_approve' | 'vendor_payment';
 export interface CashDeductibilityFinding {
   code: 'cash_over_limit_deductibility_at_risk' | 'cash_limit_unavailable' | 'cash_limit_no_peso_rate';
   billNumber: string;
-  /** What was paid in cash, in MXN; null when no rate to MXN is known (`cash_limit_no_peso_rate`). */
+  /**
+   * What was measured against the limit, in MXN: the cash paid, or under
+   * `cash_limit_measured_by = operation` the total of the bills it settles when
+   * that is larger. Null when no rate to MXN is known (`cash_limit_no_peso_rate`).
+   */
   amount: string | null;
+  /** MNE-001-962: how `amount` was measured, as the panel answered. */
+  measuredBy: CashLimitMeasure;
+  /** MNE-001-962: the cash of this payment in MXN, present only when the operation measured is larger. */
+  paid?: string;
   /**
    * MNE-001-1053: an amount in another currency as paid, and the rate it was
    * converted to MXN at (null when there is none). Absent for an amount in MXN.
@@ -68,6 +85,9 @@ export interface CashDeductibilityFinding {
   noteParams?: Record<string, string>;
 }
 
+/** The answers of `cash_limit_measured_by`. */
+export type CashLimitMeasure = 'operation' | 'payment';
+
 export interface CashLimitArgs {
   entityId: string;
   billNumber: string;
@@ -81,7 +101,10 @@ export interface CashLimitArgs {
   rate?: string | null;
   onDate: string;
   source: CashFindingSource;
-  /** The bills the cash settles; the reclassification drafts are proposed for these. */
+  /**
+   * The bills the cash settles; the reclassification drafts are proposed for
+   * these, and under `operation` their total is the operation measured.
+   */
   billIds?: string[];
   /** False in a dry run: nothing may be written, so no draft is proposed. */
   proposeDrafts?: boolean;
@@ -89,7 +112,10 @@ export interface CashLimitArgs {
 
 /**
  * The findings when `amount` paid in cash on `onDate` exceeds the limit in force
- * that day, or `[]`. Only Mexican-law entities are judged, and in MXN (CFF
+ * that day, or `[]`. Under `cash_limit_measured_by = operation` (the default,
+ * MNE-001-962) the amount measured is the larger of the cash and the total of
+ * the bills it settles, so a 5,000.00 bill paid in cash in three payments under
+ * the limit is signalled on each. Only Mexican-law entities are judged, and in MXN (CFF
  * art. 20: contributions are computed in national currency): another currency
  * is converted at the rate the operation is booked at, with the arithmetic the
  * ledger converts with (MNE-001-1053, as the ingestion since MNE-001-1030). With
@@ -118,14 +144,21 @@ export async function cashLimitFinding(
   const policy = await getPolicy({ tenantId, entityId: args.entityId }, CASH_POLICY_KEY, client);
   if (policy.value === 'ignore') return [];
 
-  const paid = new Decimal(args.amount).toFixed(2);
-  const inMxn = amountInMxn(args, e.rows[0].functional_currency);
+  const measure = await getPolicy({ tenantId, entityId: args.entityId }, CASH_MEASURE_KEY, client);
+  const measuredBy: CashLimitMeasure = measure.value === 'payment' ? 'payment' : 'operation';
+  // Under `operation` the larger of the cash and the total of the bills it
+  // settles: it signals everything `payment` signals, and the split expense too.
+  const operation = measuredBy === 'operation' ? await totalOfBills(client, args.entityId, args.billIds ?? []) : null;
+  const byOperation = operation !== null && operation.greaterThan(args.amount);
+  const measured = new Decimal(byOperation ? operation : args.amount).toFixed(2);
+  const inMxn = amountInMxn({ ...args, amount: measured }, e.rows[0].functional_currency);
   if (inMxn === null) {
     return [{
       code: 'cash_limit_no_peso_rate',
       billNumber: args.billNumber,
       amount: null,
-      original: { amount: paid, currency: args.currency, rate: null },
+      measuredBy,
+      original: { amount: measured, currency: args.currency, rate: null },
       limit: null,
       onDate: args.onDate,
       sourceUrl: null,
@@ -133,7 +166,7 @@ export async function cashLimitFinding(
       draftIds: [],
       messageKey: 'cash_limit.finding.no_peso_rate',
       messageParams: {
-        bill: args.billNumber, amount: paid, currency: args.currency, date: args.onDate,
+        bill: args.billNumber, amount: measured, currency: args.currency, date: args.onDate,
         functional: e.rows[0].functional_currency,
       },
     }];
@@ -142,10 +175,13 @@ export async function cashLimitFinding(
   // The rate as a number reads, not as its DECIMAL(19,10) column stores it: 18.4, not 18.4000000000.
   const original = args.currency === 'MXN'
     ? null
-    : { amount: paid, currency: args.currency, rate: new Decimal(String(args.rate)).toString() };
+    : { amount: measured, currency: args.currency, rate: new Decimal(String(args.rate)).toString() };
+  const paidInMxn = byOperation ? new Decimal(amountInMxn(args, e.rows[0].functional_currency) as string).toFixed(2) : null;
   const base = {
     billNumber: args.billNumber,
     amount: amount.toFixed(2),
+    measuredBy,
+    ...(paidInMxn ? { paid: paidInMxn } : {}),
     ...(original ? { original } : {}),
     onDate: args.onDate,
     source: args.source,
@@ -192,16 +228,36 @@ export async function cashLimitFinding(
     limit: limitText,
     sourceUrl: limit.sourceUrl,
     draftIds,
-    messageKey: args.source === 'bill_approve'
-      ? (original ? 'cash_limit.finding.at_approve_converted' : 'cash_limit.finding.at_approve')
-      : (original ? 'cash_limit.finding.at_payment_converted' : 'cash_limit.finding.at_payment'),
+    messageKey: messageKeyOf(args.source, original !== null, paidInMxn !== null),
     messageParams: {
       bill: args.billNumber,
       ...(original ? { original: original.amount, currency: original.currency, rate: original.rate } : {}),
-      amount: amount.toFixed(2), date: args.onDate, limit: limitText,
+      amount: amount.toFixed(2),
+      ...(paidInMxn ? { paid: paidInMxn } : {}),
+      date: args.onDate, limit: limitText,
     },
     ...(note ? { noteKey: note.key, noteParams: note.params } : {}),
   }];
+}
+
+/** The finding's text: where it was raised, whether it was converted, and whether the operation was larger than the payment. */
+function messageKeyOf(source: CashFindingSource, converted: boolean, byOperation: boolean): string {
+  const at = source === 'bill_approve' ? 'at_approve' : byOperation ? 'at_payment_operation' : 'at_payment';
+  return `cash_limit.finding.${at}${converted ? '_converted' : ''}`;
+}
+
+/**
+ * MNE-001-962 · The total of the bills a cash payment settles, in their (the
+ * payment's) currency, read inside the entity; null when there are none (a pure
+ * advance is measured by the payment).
+ */
+async function totalOfBills(client: pg.PoolClient, entityId: string, billIds: string[]): Promise<Decimal | null> {
+  if (billIds.length === 0) return null;
+  const r = await client.query<{ total: string | null }>(
+    `SELECT SUM(total_amount)::text AS total FROM bills WHERE entity_id = $1 AND id = ANY($2::uuid[])`,
+    [entityId, billIds]
+  );
+  return r.rows[0]?.total ? new Decimal(r.rows[0].total) : null;
 }
 
 /**
