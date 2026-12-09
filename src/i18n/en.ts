@@ -3477,6 +3477,22 @@ export const EN = {
     'Today, in the open period: no month already reported changes',
   'policy.benefit_payment_correction_period.option.last_payment_month':
     'The last day of the month of the latest payment corrected, if that month is open',
+  'policy.non_deductible_vat_correction.question':
+    'A bill reclassified as non-deductible whose VAT a payment left credited in 1130: do I only list it, or also propose its correcting draft?',
+  'policy.non_deductible_vat_correction.impact':
+    'It governs `npm run correct:non-deductible-vat`; non-deductible-vat-correction.ts reads it for each request. The census lists each bill the AP door reclassified to the non-deductible expense (cash above the LISR art. 27 fr. III limit) whose VAT its payments released to 1130 anyway, with the month the IVA workpaper credited it and whether that month\'s return is filed, and writes nothing under either answer. With "list_only" a request for drafts is refused and nothing is written. With "draft_correction" a person\'s request writes one draft per bill for `mnemosine review`, DR 1135 / CR 1130, dated the day of its last release, or as cfdi_periodo_cerrado says when that period is not open or its month is filed; nothing is posted and no period is reopened. The complementary return of a filed month is named, never filed.',
+  'policy.non_deductible_vat_correction.rationale':
+    'The VAT of an expense that is not deductible is not creditable (LIVA art. 5o. fr. I; LISR art. 27 fr. III for cash above the limit), so the correction is due; but it moves the ledger of months that may already be declared, and only a person weighs that against a complementary return. Listing writes nothing, the conservative option of ADR-0006.',
+  'policy.non_deductible_vat_correction.why':
+    'The correction changes the VAT ledger of months your firm may have already declared, and I cannot tell whether you want it proposed now or prefer to settle those months with a complementary return first.',
+  'policy.non_deductible_vat_correction.what':
+    'With "list_only" I name each bill, its VAT in 1130 and the month it was credited, and write nothing. With "draft_correction" I also propose, when a person asks, one draft per bill; a person posts it in review.',
+  'policy.non_deductible_vat_correction.if_skipped':
+    'I only list the bills: nothing is drafted.',
+  'policy.non_deductible_vat_correction.option.list_only':
+    'List the bills and write nothing',
+  'policy.non_deductible_vat_correction.option.draft_correction':
+    'Propose one draft per bill for a person to post in review',
   'payroll.benefit_correction.draft_pending':
     'A correction of benefits paid to wages already awaits review for this entity: draft {draft}. Approve or reject it in mnemosine review; a second one would correct the same payments twice. Nothing was written.',
   'payroll.benefit_correction.nothing_left':
@@ -6546,6 +6562,16 @@ export const EN = {
   'ap.split_meal_correction.entity_unknown':
     'The entity does not exist in this tenant. Nothing was written.',
   // ---- end of MNE-001-1054 ----
+  // ---- MNE-001-907 · the VAT of a bill reclassified as non-deductible that a payment left in 1130 (issue #1075) ----
+  'ap.non_deductible_vat_correction.list_only':
+    'The panel key {key} says list_only: the census names the bills and writes nothing. For a draft per bill, a person answers it first: mnemosine pending define {key} draft_correction. Nothing was written.',
+  'ap.non_deductible_vat_correction.nothing_to_draft':
+    'Nothing to draft. Of the {named} bills the census names, {pending} already have a correction awaiting mnemosine review and {blocked} cannot be dated: their period is not open or their month is filed, and cfdi_periodo_cerrado does not say periodo_actual. The rest have no VAT in 1130 to correct yet. Nothing was written.',
+  'ap.non_deductible_vat_correction.reason_required':
+    'A correction needs its reason: say why it is asked for (--reason). Nothing was written.',
+  'ap.non_deductible_vat_correction.entity_unknown':
+    'The entity does not exist in this tenant. Nothing was written.',
+  // ---- end of MNE-001-907 ----
 
   // ---- MNE-001-894 · a received CFDI in a currency other than the entity's: held, or converted at the rate the firm chose (issue #1073) ----
   /** Every door that turns a received CFDI into a bill: `rate` is the CFDI's TipoCambio, `stated` is `no` when it carries none, `functional` the entity's currency. */
