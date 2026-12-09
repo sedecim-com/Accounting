@@ -31,6 +31,7 @@ import {
   listInvoiceAllocations,
   resolveInvoice,
   createInvoice,
+  updateDraftInvoice,
   issueInvoice,
   voidInvoice,
   listEntitySequences,
@@ -267,6 +268,58 @@ describe('createInvoice', () => {
     // 100.5 → 101, and 10 % of 101 = 10.1 → 10
     await createInvoice({ ...base, currency_code: 'JPY', lines: [{ unit_price: '100.5', tax_rate: '10', revenue_account_id: 'a' }] });
     expect(written('INSERT INTO invoices ')[0].slice(4, 7)).toEqual(['101.0000', '10.0000', '111.0000']);
+  });
+
+  describe('MNE-001-1021: a line that rounds to nothing is refused by key, naming its amount', () => {
+    const KEY = 'error.VALIDATION_ERROR.document_line_rounds_to_zero';
+    const refusal = async (p: Promise<unknown>): Promise<ValidationError> => {
+      try {
+        await p;
+      } catch (e) {
+        return e as ValidationError;
+      }
+      throw new Error('expected a refusal');
+    };
+
+    it.each([
+      // 1 × 0.004 = 0.004 < 0.005: half-up to the cent it is 0.00
+      ['MXN', '0.004', { amount: '0.004', currency: 'MXN', unit: '0.01', zero: '0.00' }],
+      ['MXN', '-0.004', { amount: '-0.004', currency: 'MXN', unit: '0.01', zero: '0.00' }],
+      // 0.4 < 0.5: half-up to the yen it is 0
+      ['JPY', '0.4', { amount: '0.4', currency: 'JPY', unit: '1', zero: '0' }],
+    ])('%s, a line of %s: refused, and nothing is written', async (currency, price, params) => {
+      client.query.mockResolvedValue({ rows: [{ id: 'new' }] });
+      const e = await refusal(
+        createInvoice({
+          ...base,
+          currency_code: currency,
+          lines: [
+            { unit_price: '100', tax_rate: '16', revenue_account_id: 'a' },
+            { unit_price: price, tax_rate: '16', revenue_account_id: 'a' },
+          ],
+        })
+      );
+      expect(e).toBeInstanceOf(ValidationError);
+      expect(e.messageKey).toEqual({ key: KEY, params });
+      expect(written('INSERT INTO')).toEqual([]);
+    });
+
+    it('half a cent is not nothing: 0.005 is stated as 0.01', async () => {
+      client.query.mockResolvedValue({ rows: [{ id: 'new' }] });
+      await createInvoice({ ...base, currency_code: 'MXN', lines: [{ unit_price: '0.005', revenue_account_id: 'a' }] });
+      expect(written('INSERT INTO invoice_lines').map((p) => p[11])).toEqual(['0.0100']);
+    });
+
+    it('editing a draft refuses the same line before its lines are replaced', async () => {
+      client.query.mockResolvedValueOnce({ rows: [{ id: INVOICE, status: 'draft', currency_code: 'MXN', invoice_number: 'INV-2026-00007' }] });
+      client.query.mockResolvedValue({ rows: [] });
+      const e = await refusal(
+        updateDraftInvoice(INVOICE, { entityId: ENTITY, lines: [{ unit_price: '0.004', revenue_account_id: 'a' }] }, USER)
+      );
+      expect(e.messageKey).toEqual({ key: KEY, params: { amount: '0.004', currency: 'MXN', unit: '0.01', zero: '0.00' } });
+      expect(written('DELETE FROM invoice_lines')).toEqual([]);
+      expect(written('INSERT INTO')).toEqual([]);
+    });
   });
 
   it('opens the document as a draft, never posted and never stamped', async () => {
