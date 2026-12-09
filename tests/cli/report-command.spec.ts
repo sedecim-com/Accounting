@@ -408,17 +408,22 @@ describe('the family refuses rather than guessing', () => {
     expect(err).toMatch(/--level must be a whole number/);
   });
 
-  // MNE-001-648: the listing that still reads today's balances keeps saying so.
-  it('aged payables reached with a past cutoff say what the cutoff does NOT do', async () => {
+  // MNE-001-649: payables read a stated cutoff as that day too, and the warning is gone from both.
+  it('aged payables with a stated cutoff ask for the balances of that day, and say nothing about due dates only', async () => {
     vi.mocked(reportService.getAgedPayables).mockResolvedValue({
-      entity_id: 'ent-1', as_of_date: '2020-12-31', balance_basis: 'current', rows: [], total: 0,
+      entity_id: 'ent-1', as_of_date: '2020-12-31', balance_basis: 'as_of_date', rows: [], total: 0,
       totals_by_currency: [], total_book_amount_due: '0.0000',
     });
     const { err } = await runCli([
       'report', 'aged-payable', 'show', '--entity', 'Demo', '--as-of', '2020-12-31',
     ]);
-    expect(err).toMatch(/ages the due dates only/);
-    expect(err).toMatch(/not the balances as they stood on that date/);
+    expect(vi.mocked(reportService.getAgedPayables).mock.calls.at(-1)![1]).toMatchObject({
+      asOfDate: '2020-12-31', reconstruct: true,
+    });
+    expect(err).not.toMatch(/ages the due dates only|not the balances as they stood/);
+
+    await runCli(['report', 'aged-payable', 'show', '--entity', 'Demo']);
+    expect(vi.mocked(reportService.getAgedPayables).mock.calls.at(-1)![1].reconstruct).toBe(false);
   });
 
   it('aged receivables with a stated cutoff ask for the balances of that day, and the warning is gone', async () => {

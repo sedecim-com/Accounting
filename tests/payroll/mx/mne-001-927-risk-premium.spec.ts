@@ -61,7 +61,7 @@ const quota = (start: string, end: string, risk?: EmployerRiskPremiums, jobRiskC
   new MexicoImssEmployerCalculator().calculate({
     pay_frequency: 'quincenal', tax_year: Number(end.slice(0, 4)), taxable_wages: 0,
     sbc_daily: 874.42, period_start: start, period_end: end, riesgo_puesto: jobRiskClass,
-    imss_old_age_band_edge: 'above_upper_edge',
+    imss_old_age_band_edge: 'above_upper_edge', imss_quota_rounding: 'total_to_the_cent',
     imss_minimum_wage_area: { zone: 'general', rule: 'general_zone', declared: true },
     imss_risk_premiums: risk,
   });

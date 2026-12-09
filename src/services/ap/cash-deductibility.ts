@@ -30,6 +30,14 @@ export const CASH_MEASURE_KEY = 'cash_limit_measured_by';
 /** c_FormaPago 01 = cash. */
 const CFDI_CASH = '01';
 
+/**
+ * Who writes the reclassification drafts (`ai_drafts.ai_model`) and how each
+ * names its bill (`payload.reference`): both persisted, and read by the census
+ * of MNE-001-907 (accounting/non-deductible-vat-correction.ts).
+ */
+export const CASH_RECLASS_PRODUCER = 'cash-limit-signal';
+export const CASH_RECLASS_REFERENCE_PREFIX = 'cash27:';
+
 /** Where the finding was raised: the CFDI's FormaPago at approval, or a real payment. */
 export type CashFindingSource = 'bill_approve' | 'vendor_payment';
 
@@ -280,7 +288,7 @@ async function proposeNonDeductibleDraft(
   billId: string,
   onDate: string
 ): Promise<string | null> {
-  const reference = `cash27:${billId}`;
+  const reference = `${CASH_RECLASS_REFERENCE_PREFIX}${billId}`;
   const open = await client.query(
     `SELECT 1 FROM ai_drafts WHERE entity_id = $1 AND payload->>'reference' = $2
         AND status IN ('pending_review', 'approved')`,
@@ -336,7 +344,7 @@ async function proposeNonDeductibleDraft(
       reasoning:
         'The expense settled in cash above the limit in force (LISR 27-III; its IVA is not creditable, LIVA 5-I). ' +
         'The figures are the posted entry; the review decides whether the CFDI payment method is in fact wrong.',
-      model: 'cash-limit-signal',
+      model: CASH_RECLASS_PRODUCER,
     },
     client
   );
