@@ -1422,6 +1422,9 @@ export const EN = {
   /** `AccountingError('ISSUED_CFDI_NOT_OPEN')`: the pre-registration is completed, rejected or processing. */
   'error.ISSUED_CFDI_NOT_OPEN':
     'CFDI {uuid} is not open: its pre-registration is {status}{invoice, select, none {} other {, as customer invoice {invoice}}}. Nothing was posted.',
+  /** `AccountingError('ISSUED_CFDI_NOT_OPEN')`: an issued type E that `cfdi post` already registered (MNE-001-897). */
+  'error.ISSUED_CFDI_NOT_OPEN.credit_note':
+    'CFDI {uuid} is not open: it is already customer credit note {note} ({status}). Nothing was posted.',
   /** `AccountingError('ISSUED_CFDI_DRAFT_IN_REVIEW')`: an AI draft of the same CFDI would book the sale twice. */
   'error.ISSUED_CFDI_DRAFT_IN_REVIEW':
     'CFDI {uuid} has an AI draft in review or approved: approve or reject it with: mnemosine review. Nothing was posted.',
@@ -4448,6 +4451,16 @@ export const EN = {
   'credit_note.received.refusal.vat_out_of_proportion': 'Credit note {note} carries {vat} of VAT, and in the proportion of bill {bill} it would carry {expected}. A bill with more than one VAT rate does not say which part the note lowers; it waits for a person.',
   'credit_note.received.refusal.capitalised_line': 'Bill {bill} has a line on an account with the role {role}. Credit note {note} would lower an asset and not an expense; it waits for a person.',
   'credit_note.received.closed_period': 'Credit note {note} is dated {date}, in a period that is closed. It waits until the closed-period policy is answered: mnemosine pending define cfdi_periodo_cerrado periodo_actual',
+  // ---- MNE-001-897 · an issued type E posted by `cfdi post` as a customer credit note (issue #1074) ----
+  'credit_note.issued.refusal.not_credit_note': 'CFDI {note} is type {type} with TipoRelacion {relation}. Only a type E with TipoRelacion 01 (credit note) or 03 (return) is posted as a customer credit note.',
+  'credit_note.issued.refusal.note_foreign_currency': 'Credit note {note} is in {currency} and the books are kept in {functional}. An issued credit note is posted only in the books\' currency; this one waits for a person.',
+  'credit_note.issued.refusal.other_taxes': 'Credit note {note} carries a tax other than transferred VAT (IEPS, a local tax or a withholding). It waits for a person.',
+  'credit_note.issued.refusal.related_invoices': 'Credit note {note} has to name exactly one customer invoice of this entity among its related CFDI, and it names {count}. Post its invoice first, or record the note by hand with: mnemosine credit-note create',
+  'credit_note.issued.refusal.invoice_foreign_currency': 'Invoice {invoice} is in {currency}. Credit note {note} is posted only when it and its invoice are in the books\' currency; it waits for a person.',
+  'credit_note.issued.refusal.other_customer': 'Credit note {note} is issued to {receiver}, and invoice {invoice} belongs to the customer with RFC {customer}. A credit note lowers only an invoice of its own customer.',
+  'credit_note.issued.refusal.invoice_not_posted': 'Invoice {invoice} is "{status}" and has no entry in the ledger. Credit note {note} is posted only against an invoice that is.',
+  'credit_note.issued.refusal.exceeds_invoice': 'Credit note {note} is for {total} and invoice {invoice} is for {invoiced}. A credit note larger than its invoice is not posted.',
+  'credit_note.issued.refusal.vat_out_of_proportion': 'Credit note {note} carries {vat} of VAT, and in the proportion of invoice {invoice} it would carry {expected}. An invoice with more than one VAT rate, or none, does not say which VAT the note gives back; it waits for a person.',
   'payment.apply.other_vendor':
     '{bill} belongs to vendor {billVendor}, and payment {payment} belongs to vendor {paymentVendor}: cash on account settles only bills of its own vendor. Record the payment under {billVendor}, or apply {payment} to a bill of {paymentVendor}.',
   // MNE-001-678 (#787): a vendor application is dated.
@@ -11333,7 +11346,7 @@ export const EN = {
     'Post a CFDI this entity issued to receivables: the customer invoice with its UUID, and its entry',
   'help.cfdi.post.argument.uuid': 'UUID of a CFDI this entity issued, as cfdi list prints it',
   'help.cfdi.post.option.account': 'revenue account, by code or id, of every concept with no account of its own',
-  'help.cfdi.post.option.json': 'one row: invoice number, status, amount due, entry number and dry_run',
+  'help.cfdi.post.option.json': 'one row: invoice number, status, amount due, entry number and dry_run; for an issued credit note, also its number',
   'cfdi.lookup.same_uuid_twice':
     'CFDI {uuid} is stored {count} times in this entity, under UUIDs that differ only in letter case: {stored}. ' +
     'They are one fiscal folio, so none was picked. Until only one of them is kept, this CFDI cannot be read by its UUID.',
@@ -11345,6 +11358,10 @@ export const EN = {
     '{question} There is no terminal to ask on: run it again with --yes once you are sure, or with --dry-run to see the effect first.',
   'cfdi.post.would_post': 'Would post CFDI {uuid} as {invoice} for {rfc} · entry {entry}',
   'cfdi.post.posted': 'CFDI {uuid} posted as {invoice} for {rfc} · entry {entry} · {due} due',
+  'cfdi.post.would_post_credit_note': 'Would post CFDI {uuid} as credit note {note} on invoice {invoice} for {rfc} · entry {entry}',
+  'cfdi.post.posted_credit_note': 'CFDI {uuid} posted as credit note {note} on invoice {invoice} for {rfc} · entry {entry}',
+  'cfdi.post.credit_note_next':
+    'The note is issued and not applied: it is the customer\'s credit balance. Apply it to its invoice with: mnemosine credit-note apply {note} --invoice "{invoice}:{total}"',
   // MNE-001-431 (#643): `cfdi status sync` and `cfdi status show --refresh` report the bills they marked.
   'cfdi.status.bills_marked':
     '{count, plural, one {# bill} other {# bills}} carrying a CFDI the SAT reports cancelled got the mark. ' +
@@ -11359,8 +11376,12 @@ export const EN = {
     'Left to post by hand ({reason}): this entity issued it, so it is a sale. Post it to receivables with `mnemosine cfdi post {uuid}`; `mnemosine cfdi list --direction emitido --type cfdi_ingreso --status pending` lists the ones waiting',
   'ingest.received_credit_note_to_inbox':
     'Received credit note: the model does not draft it. Post it against its bill with `mnemosine bill inbox run <id>`; `mnemosine bill inbox list` shows it, and the reason if it has to wait',
+  'ingest.issued_credit_note_to_post':
+    'Issued credit note: the model does not draft it. Post it as the customer credit note of its invoice with `mnemosine cfdi post {uuid}`; it says the reason if it has to wait',
   'ingest.preview.route.received_credit_note':
     'received credit note: firm rules, then the inbox; no AI draft. A rule that requires this document type posts it, otherwise `mnemosine bill inbox run` does',
+  'ingest.preview.route.issued_credit_note':
+    'issued credit note: no AI draft; `mnemosine cfdi post <uuid>` registers it as the customer credit note of its invoice, or says why it waits',
   'ingest.summary.issued_to_post':
     '{count} of them issued by this entity: post each to receivables with `mnemosine cfdi post <uuid>`; list them with `mnemosine cfdi list --direction emitido --type cfdi_ingreso --status pending`.',
   // ==== MNE-001-486 (#683): a description nobody reads does not post unread ====

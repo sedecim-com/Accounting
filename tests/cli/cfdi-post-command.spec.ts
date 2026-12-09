@@ -148,6 +148,28 @@ describe('cfdi post, the terminal command of the hand door (MNE-001-418)', () =>
     expect((state.errs[0] as { localized(): string }).localized()).toBe((refusal() as AccountingError).localized());
   });
 
+  // MNE-001-897 (#1074): an issued type E comes back as the credit note of its invoice.
+  it('an issued credit note is said as the note on its invoice, with the apply step; --json adds its number', async () => {
+    const noted = (o: { dryRun?: boolean }) => Promise.resolve({
+      ...posting(o.dryRun === true),
+      creditNote: { id: 'N1', number: 'CN-2026-00001', status: 'issued', total: '116.00' },
+      lines: [{ accountCode: '4400', accountName: 'Devoluciones', debit: '100.0000', credit: null, description: 'x' }],
+    });
+    doorSpy.mockImplementation(noted);
+    expect((await run([UUID, '--yes'])).exitCode).toBe(0);
+    const said = { uuid: UUID, rfc: 'SIN060101AB1', invoice: 'INV-2026-00001', entry: 'JE-2026-000001', note: 'CN-2026-00001' };
+    expect(out).toContain(t('cfdi.post.posted_credit_note', said));
+    expect(out).toContain('mnemosine credit-note apply CN-2026-00001 --invoice "INV-2026-00001:116.00"');
+    expect(out).not.toContain('rep reconcile');
+    out = '';
+    await run([UUID, '--dry-run']);
+    expect(out).toContain(t('cfdi.post.would_post_credit_note', said));
+    expect(out).not.toContain('bill inbox edit');
+    out = '';
+    await run([UUID, '--yes', '--json']);
+    expect(JSON.parse(out)).toMatchObject({ rows: [{ invoice_number: 'INV-2026-00001', credit_note_number: 'CN-2026-00001' }] });
+  });
+
   it('a malformed UUID is a usage error (exit 2) before anything is read', async () => {
     expect((await run(['not-a-uuid', '--yes'])).exitCode).toBe(2);
     expect(cfdiSpy).not.toHaveBeenCalled();
