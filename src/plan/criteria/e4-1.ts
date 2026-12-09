@@ -2697,8 +2697,8 @@ export const E4_1: Criterio[] = [
     mutantes: [
       {
         archivo: 'src/services/payroll/mx/imss-calculator.ts',
-        de: "const uma = requiredParameter(params, 'uma_daily', 'MX', tax_year);",
-        a: "const uma = parseFloat(String(params.uma_daily || 113.14));",
+        de: "const uma = new Decimal(requiredParameter(params, 'uma_daily', 'MX', tax_year));",
+        a: "const uma = new Decimal(parseFloat(String(params.uma_daily || 113.14)));",
         porque:
           'vuelve la UMA quemada: una corrida de un ejercicio no sembrado produce cuotas con days_worked correctos sobre una UMA de 2025, y esa cifra sale en el recibo, en el CFDI de nómina y en la línea de captura del SUA',
       },
@@ -2753,8 +2753,8 @@ export const E4_1: Criterio[] = [
       },
       {
         archivo: 'src/services/payroll/mx/imss-calculator.ts',
-        de: 'sbcCapped * er.retiro *',
-        a: 'sbcCapped * (er.retiro || 0) *',
+        de: "add('retiro', onCapped(er.retiro));",
+        a: "add('retiro', onCapped(er.retiro || 0));",
         porque:
           'restores `|| 0` on one employer rate: a missing retiro rate silently drops the 2 % the AFORE is owed (#296)',
       },

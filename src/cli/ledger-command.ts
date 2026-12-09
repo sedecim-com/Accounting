@@ -11,7 +11,7 @@ import {
   getAccountBalanceByPeriod,
   resolveAccount,
 } from '../services/accounting/account-service.js';
-import { censusSubcentBalances, draftSubcentAdjustment } from '../services/accounting/subcent-census.js';
+import { censusSubcentWithParents, draftSubcentAdjustment } from '../services/accounting/subcent-census.js';
 import { resolveReviewer } from '../ai/draft-service.js';
 import type { Palette } from './palette.js';
 import {
@@ -215,14 +215,19 @@ export function registerLedgerCommand(program: Command, deps: LedgerCommandDeps)
   subcentList.action((opts: CommonOpts) =>
     run(async () => {
       const ctx = await entityOf(opts);
-      const census = await censusSubcentBalances(ctx.entityId);
+      const { accounts, parents } = await censusSubcentWithParents(ctx.entityId);
       // `stored`, not `balance`: the table prints a column named as money with two decimals, and
       // these are the four the ledger holds.
-      const rows = census.map(({ account_code, account_name, balance, fraction, unsquared_months }) => ({
+      const rows: Row[] = accounts.map(({ account_code, account_name, balance, fraction, unsquared_months }) => ({
         account_code, account_name, stored: balance, fraction, unsquared_months: unsquared_months.join(', '),
       }));
+      // MNE-001-1026: a parent holds no fraction of its own to take out, only months the file refuses.
+      for (const p of parents) {
+        rows.push({ account_code: p.account_code, account_name: p.account_name, stored: null, fraction: null, unsquared_months: p.unsquared_months.join(', ') });
+      }
       render(rows, { ...opts, idField: 'account_code' });
-      note(t(rows.length === 0 ? 'ledger.ledger.subcent.none' : 'ledger.ledger.subcent.found', { count: rows.length }));
+      note(t(accounts.length === 0 ? 'ledger.ledger.subcent.none' : 'ledger.ledger.subcent.found', { count: accounts.length }));
+      if (parents.length > 0) note(t('ledger.ledger.subcent.parents', { count: parents.length }));
     })
   );
 

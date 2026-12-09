@@ -100,6 +100,8 @@ export const ES: Record<keyof typeof EN, string> = {
     'El periodo ya emitió su cierre ({entries}) y la política cierre_recierre_de_periodo_reabierto lo prohíbe volver a cerrar: corrígelo por reclasificación explícita, o cambia la política en mnemosine pending.',
   'error.RESULTADO_SIN_BARRER':
     'El cierre no dejó el ejercicio en cero: {count} cuenta(s) de resultados conservan saldo ({detail}). El cierre se revirtió entero y el periodo sigue abierto: un saldo que sobrevive al cierre siembra mal el ejercicio siguiente. Si el despacho prefiere que esto sólo avise, la política es severidad_resultado_sin_barrer.',
+  'error.RESULTADO_SIN_BARRER.subcent':
+    'El cierre no dejó el ejercicio en cero, pero lo que queda es sólo una fracción de centavo: {count} cuenta(s) de resultados conservan menos que la unidad mínima de la moneda ({detail}), de pólizas registradas antes a cuatro decimales, y el barrido asienta centavos enteros. El cierre se revirtió entero y el periodo sigue abierto (política severidad_resultado_sin_barrer). mnemosine ledger subcent list nombra cada saldo con fracción, y mnemosine ledger subcent correct deja una póliza de ajuste en borrador: aplícala con entry post y vuelve a cerrar.',
   'error.YEAR_MONTHS_NOT_SEALED':
     '{period} sella el ejercicio y {count, plural, one {otro de sus periodos no está} other {# de sus otros periodos no están}} en cierre duro: {periods}. Un periodo que no está en cierre duro todavía recibe pólizas, y ninguna que se contabilice después del sello se barrería. {count, plural, one {Ciérralo} other {Ciérralos, el más antiguo primero,}} en duro con mnemosine close --period <periodo> --hard, o declara que el despacho sella sobre ellos: mnemosine pending define year_seal_with_unsealed_months accept_unsealed.',
   'error.SOD_QUIEN_CREA_NO_POSTEA.apply':
@@ -194,7 +196,7 @@ export const ES: Record<keyof typeof EN, string> = {
   // ---- MNE-001-863 · ledger subcent: the census of balances with a fraction of a cent and its adjusting draft; see en.ts ----
   'help.ledger.subcent.description': 'Saldos registrados con fracción de centavo: el censo y el borrador de ajuste',
   'help.ledger.subcent.list.description':
-    'Cada cuenta cuyo saldo guarda una fracción de centavo, con la fracción y los meses cuya balanza redondeada no cuadra; sólo lee',
+    'Cada cuenta cuyo saldo guarda una fracción de centavo, con la fracción y los meses cuya balanza redondeada no cuadra, y cada cuenta mayor cuyos meses sólo fallan con sus subcuentas sumadas; sólo lee',
   'help.ledger.subcent.correct.description':
     'Deja UN borrador de ajuste, un renglón por cuenta, en el primer periodo que aún admite pólizas; lo aplica una persona con entry post',
   'help.ledger.subcent.list.footer':
@@ -219,6 +221,10 @@ export const ES: Record<keyof typeof EN, string> = {
     'Ningún periodo regular de {month} en adelante admite pólizas, así que el ajuste no tiene dónde quedar. No se escribió nada y no se reabrió ningún periodo: abre el periodo siguiente (period open) y pide el ajuste otra vez.',
   'ledger.ledger.subcent.entity_unknown': 'Esta entidad no es de este despacho: no se escribió nada.',
   // ---- end of MNE-001-863 ----
+  // ---- MNE-001-1026 · ledger subcent list names a parent account whose rolled-up month does not square; see en.ts (issue #1066) ----
+  'ledger.ledger.subcent.parents':
+    '{count, plural, one {# cuenta mayor no cuadra} other {# cuentas mayores no cuadran}} redondeada{count, plural, one {} other {s}} en los meses nombrados, declarada{count, plural, one {} other {s}} con sus subcuentas sumadas, aunque cada subcuenta cuadra: el archivo redondea aparte los cargos y los abonos. ledger subcent correct sólo asienta en subcuentas y no cuadra esos meses; aplicado, su propio mes puede sumarse a ellos cuando las fracciones bajo una mayor van de los dos lados.',
+  // ---- end of MNE-001-1026 ----
   // ---- MNE-001-330 · the first month of the fiscal year; see en.ts ----
   'error.FISCAL_YEAR_START_FIXED_BY_LAW':
     'El ejercicio de una entidad de {jurisdiction} empieza en el mes {fixed}, fijado por ley ({law}); no puede empezar en el mes {month}.',
@@ -342,6 +348,10 @@ export const ES: Record<keyof typeof EN, string> = {
   'error.VALIDATION_ERROR.vendor_amount_minor_unit':
     '{amount} es más fino que la unidad mínima de {currency} ({decimals} decimales). Un pago a proveedor, lo que aplica y el descuento que toma se escriben a la unidad mínima y no se redondean para que quepan: corrige el importe.',
   // ---- end of MNE-001-862 part 2d ----
+  // ---- MNE-001-988 · sales tax paid on a purchase is cost of the bill's lines; see en.ts ----
+  'error.PURCHASE_TAX_WITHOUT_BASE':
+    '{document} trae {tax} de impuesto y sus renglones suman cero o menos. No se registró nada: el impuesto sobre ventas de una compra es costo de sus renglones, repartido por su importe, así que dale a la factura los renglones que paga.',
+  // ---- end of MNE-001-988 ----
   // ---- MNE-001-1020 · a statement movement finer than the minor unit of its account's currency is refused at import; see en.ts ----
   'error.VALIDATION_ERROR.bank_movement_minor_unit':
     '{file}: el movimiento {row}{line, select, none {} other { (renglón {line})}}, del {date}, trae {amount}, más fino que la unidad mínima de {currency} ({decimals} decimales), la moneda de la cuenta «{account}». No se importó nada: los libros registran {currency} a su unidad mínima, así que ese movimiento nunca llegaría a ellos. Corrige el importe en el archivo, o pide de nuevo el estado al banco, e impórtalo otra vez.',
@@ -845,6 +855,15 @@ export const ES: Record<keyof typeof EN, string> = {
     'o ninguno registrado) se calculan sobre el salario diario integrado, y sin él saldrían en 0.00, debajo del ' +
     'límite inferior del salario mínimo del área (LSS art. 28). Falta: {missing}. No se escribió ningún recibo.',
   // ---- end of MNE-001-1052 ----
+  // ---- MNE-001-1117 · the run refuses a US worker with no work state; see en.ts ----
+  'payroll.us.employee_work_state':
+    'el estado donde trabaja el empleado {employee}, que se fija con `mnemosine employee edit {employee} --work-state <clave>` ' +
+    '(la clave de dos letras: TX, CA, NY…)',
+  'error.VALIDATION_ERROR.payroll.us_work_state_missing':
+    'La corrida {run} no se calculó: un recibo de Estados Unidos retiene el impuesto estatal sobre la renta y el seguro ' +
+    'estatal de incapacidad, y causa el impuesto estatal de desempleo (SUTA), del estado donde trabaja el empleado, y sin él ' +
+    'no saldría nada de eso, sin aviso. Falta: {missing}. No se escribió ningún recibo.',
+  // ---- end of MNE-001-1117 ----
   // ---- MNE-001-927 · the work-risk premium of the employer registration; see en.ts ----
   'error.VALIDATION_ERROR.payroll.risk_premium_missing':
     'La corrida {run} no se calculó: no está registrada la prima de riesgo de trabajo del registro patronal {registration} ' +
@@ -1199,6 +1218,8 @@ export const ES: Record<keyof typeof EN, string> = {
     'El CFDI {uuid} es una venta PPD que traslada IEPS ({ieps}): ese IEPS se causa al cobro (LIEPS art. 10) y espera en el rol {role} (2181), que no tiene cuenta en esta entidad. Añádela con: npm run backfill:account-roles -- --aplicar. No se posteó nada.',
   'error.ISSUED_CFDI_NOT_OPEN':
     'El CFDI {uuid} no está abierto: su pre-registro está en {status}{invoice, select, none {} other {, como la factura de cliente {invoice}}}. No se posteó nada.',
+  'error.ISSUED_CFDI_NOT_OPEN.credit_note':
+    'El CFDI {uuid} no está abierto: ya es la nota de crédito de cliente {note} ({status}). No se posteó nada.',
   'error.ISSUED_CFDI_DRAFT_IN_REVIEW':
     'El CFDI {uuid} tiene un borrador de IA en revisión o aprobado: apruébalo o recházalo con: mnemosine review. No se posteó nada.',
   'error.ISSUED_CFDI_HELD':
@@ -2955,6 +2976,23 @@ export const ES: Record<keyof typeof EN, string> = {
   'policy.imss_old_age_minimum_wage_area.option.general_zone':
     'El mínimo de la zona general para todo trabajador, sea cual sea el área del registro',
 
+  'policy.imss_quota_rounding.question':
+    'Cuando las cuotas del IMSS de un recibo se llevan al centavo, ¿se redondea el total de cada lado, o primero cada ramo?',
+  'policy.imss_quota_rounding.impact':
+    'Decide la cuota obrera del IMSS que se retiene y la cuota patronal del IMSS de todo recibo mexicano, y con ellas el neto, la póliza de la nómina, el pasivo patronal y la cédula de cotejo, por un centavo o dos. La lee imss-quota-rounding.ts para los dos motores del IMSS. Con "total_to_the_cent" los ramos se suman sin redondear y el total de cada lado va al centavo, mitad hacia arriba, la cifra de antes de esta clave. Con "per_branch_to_the_cent" cada ramo va al centavo primero, mitad hacia arriba, y el total es su suma. Del 1 al 15 de noviembre de 2026 un SBC de 330.57 paga 117.77 y 1,007.03 con la primera, y 117.76 y 1,007.02 con la segunda. En ambos casos la aritmética es decimal, nunca de coma flotante binaria. Los recibos ya calculados no cambian.',
+  'policy.imss_quota_rounding.rationale':
+    'La LSS art. 39 pide al patrón determinar las cuotas con el programa que autoriza el IMSS, y ningún texto oficial leído para esta clave dice cómo ese programa lleva cada ramo al centavo. El CFF art. 20 considera las fracciones del peso al determinar una contribución y sólo ajusta el pago. Por eso la opción por omisión redondea una vez, sobre el total de cada lado: conserva toda fracción hasta el final y es la cifra que el motor daba antes de esta clave, así que no elegir nada no cambia nada (ADR-0006).',
+  'policy.imss_quota_rounding.why':
+    'La cédula del SUA muestra un importe por ramo y trabajador y los suma, y el IMSS reconoce diferencias de centavos entre la cédula y el resumen de liquidación, pero ni la ley ni el manual del SUA dicen si un ramo se redondea antes de sumarse, ni cómo. Si tu cédula del SUA muestra otro centavo que tus recibos, elige la regla que coincida con ella.',
+  'policy.imss_quota_rounding.what':
+    'En cada recibo mexicano calculo en decimal cada ramo de la cuota obrera y de la patronal del IMSS, sobre los días del periodo, y los llevo al centavo con esta regla. La nota del cálculo de cada renglón del IMSS lista los ramos y el total. Cada ramo se liquida una vez por recibo; el SUA liquida un mes (un bimestre para retiro y vejez), así que dos quincenas todavía pueden diferir de la cédula por un centavo.',
+  'policy.imss_quota_rounding.if_skipped':
+    'Redondeo el total de cada lado, como antes, y ninguna cifra cambia.',
+  'policy.imss_quota_rounding.option.total_to_the_cent':
+    'Los ramos se suman sin redondear y el total de cada lado va al centavo, mitad hacia arriba',
+  'policy.imss_quota_rounding.option.per_branch_to_the_cent':
+    'Cada ramo va al centavo primero, mitad hacia arriba, y el total es su suma',
+
   'policy.filing_rounding_to_pesos.question':
     'En el papel de trabajo fiscal del mes, ¿qué cifras ajustas a pesos: cada renglón que capturas o sólo el importe a pagar?',
   'policy.filing_rounding_to_pesos.impact':
@@ -3129,6 +3167,22 @@ export const ES: Record<keyof typeof EN, string> = {
     'Hoy, en el periodo abierto: no cambia ningún mes ya reportado',
   'policy.benefit_payment_correction_period.option.last_payment_month':
     'El último día del mes del pago más reciente que se corrige, si ese mes está abierto',
+  'policy.non_deductible_vat_correction.question':
+    'Un gasto reclasificado como no deducible cuyo IVA un pago dejó acreditado en la 1130: ¿sólo lo listo, o además propongo su borrador de corrección?',
+  'policy.non_deductible_vat_correction.impact':
+    'Gobierna `npm run correct:non-deductible-vat`; non-deductible-vat-correction.ts la lee en cada solicitud. El censo lista cada gasto que la puerta de cuentas por pagar reclasificó al gasto no deducible (efectivo sobre el límite de la LISR art. 27 fr. III) cuyo IVA sus pagos pasaron de todos modos a la 1130, con el mes en que el papel del IVA lo acreditó y si ese mes tiene declaración registrada, y no escribe nada con ninguna de las dos respuestas. Con "list_only" una solicitud de borradores se rechaza y no se escribe nada. Con "draft_correction" la solicitud de una persona escribe un borrador por gasto para `mnemosine review`, cargo a la 1135 y abono a la 1130, con fecha del día de su última liberación, o como diga cfdi_periodo_cerrado cuando ese periodo no está abierto o su mes está declarado; no se postea nada y no se reabre ningún periodo. La complementaria de un mes declarado se nombra, nunca se presenta.',
+  'policy.non_deductible_vat_correction.rationale':
+    'El IVA de un gasto que no es deducible no es acreditable (LIVA art. 5o. fr. I; LISR art. 27 fr. III para el efectivo sobre el límite), así que la corrección procede; pero mueve el mayor de meses que pueden estar ya declarados, y sólo una persona lo pondera frente a una complementaria. Listar no escribe nada: la opción conservadora del ADR-0006.',
+  'policy.non_deductible_vat_correction.why':
+    'La corrección cambia el mayor del IVA de meses que tu despacho pudo haber declarado ya, y no sé si quieres que la proponga ahora o prefieres resolver primero esos meses con una complementaria.',
+  'policy.non_deductible_vat_correction.what':
+    'Con "list_only" nombro cada gasto, su IVA en la 1130 y el mes en que se acreditó, y no escribo nada. Con "draft_correction" además propongo, cuando una persona lo pide, un borrador por gasto; una persona lo postea en la revisión.',
+  'policy.non_deductible_vat_correction.if_skipped':
+    'Sólo listo los gastos: no se propone ningún borrador.',
+  'policy.non_deductible_vat_correction.option.list_only':
+    'Listar los gastos sin escribir nada',
+  'policy.non_deductible_vat_correction.option.draft_correction':
+    'Proponer un borrador por gasto que una persona postea en la revisión',
   'payroll.benefit_correction.draft_pending':
     'Ya hay una corrección de prestaciones pagadas a sueldos en espera de revisión para esta entidad: el borrador {draft}. Apruébalo o recházalo en mnemosine review; un segundo borrador corregiría dos veces los mismos pagos. No se escribió nada.',
   'payroll.benefit_correction.nothing_left':
@@ -4063,6 +4117,15 @@ export const ES: Record<keyof typeof EN, string> = {
   'credit_note.received.refusal.vat_out_of_proportion': 'La nota de crédito {note} trae {vat} de IVA, y en la proporción del gasto {bill} traería {expected}. Un gasto con más de una tasa de IVA no dice qué parte baja la nota; espera a una persona.',
   'credit_note.received.refusal.capitalised_line': 'El gasto {bill} tiene un renglón en una cuenta con el rol {role}. La nota de crédito {note} bajaría un activo y no un gasto; espera a una persona.',
   'credit_note.received.closed_period': 'La nota de crédito {note} tiene fecha {date}, en un periodo que está cerrado. Espera a que se conteste la política del periodo cerrado: mnemosine pending define cfdi_periodo_cerrado periodo_actual',
+  'credit_note.issued.refusal.not_credit_note': 'El CFDI {note} es tipo {type} con TipoRelacion {relation}. Sólo un tipo E con TipoRelacion 01 (nota de crédito) o 03 (devolución) se contabiliza como nota de crédito de cliente.',
+  'credit_note.issued.refusal.note_foreign_currency': 'La nota de crédito {note} está en {currency} y los libros se llevan en {functional}. Una nota emitida se contabiliza sólo en la moneda de los libros; ésta espera a una persona.',
+  'credit_note.issued.refusal.other_taxes': 'La nota de crédito {note} lleva un impuesto distinto del IVA trasladado (IEPS, un impuesto local o una retención). Espera a una persona.',
+  'credit_note.issued.refusal.related_invoices': 'La nota de crédito {note} tiene que nombrar exactamente una factura de cliente de esta entidad entre sus CFDI relacionados, y nombra {count}. Contabiliza primero su factura, o registra la nota a mano con: mnemosine credit-note create',
+  'credit_note.issued.refusal.invoice_foreign_currency': 'La factura {invoice} está en {currency}. La nota de crédito {note} se contabiliza sólo cuando ella y su factura están en la moneda de los libros; espera a una persona.',
+  'credit_note.issued.refusal.other_customer': 'La nota de crédito {note} se emitió a {receiver}, y la factura {invoice} es del cliente con RFC {customer}. Una nota de crédito sólo baja una factura de su propio cliente.',
+  'credit_note.issued.refusal.invoice_not_posted': 'La factura {invoice} está en "{status}" y no tiene póliza en el mayor. La nota de crédito {note} sólo se contabiliza contra una factura que la tenga.',
+  'credit_note.issued.refusal.exceeds_invoice': 'La nota de crédito {note} es por {total} y la factura {invoice} es por {invoiced}. Una nota de crédito mayor que su factura no se contabiliza.',
+  'credit_note.issued.refusal.vat_out_of_proportion': 'La nota de crédito {note} lleva {vat} de IVA, y en la proporción de la factura {invoice} llevaría {expected}. Una factura con más de una tasa de IVA, o sin IVA, no dice qué IVA devuelve la nota; espera a una persona.',
   'payment.apply.other_vendor':
     '{bill} es del proveedor {billVendor} y el pago {payment} es del proveedor {paymentVendor}: el saldo a cuenta sólo salda gastos de su propio proveedor. Registra el pago a nombre de {billVendor}, o aplica {payment} a un gasto de {paymentVendor}.',
   // MNE-001-678 (#787): a vendor application is dated.
@@ -5229,6 +5292,8 @@ export const ES: Record<keyof typeof EN, string> = {
   'fiscal_mx.diot.check.catalog_policy': 'las políticas de la DIOT valen algo que su propio catálogo admite',
   'fiscal_mx.diot.check.envelope':
     '{rfc} · DIOT {month}/{year} · {parties, plural, one {# tercero} other {# terceros}} · IVA acreditable pagado {amount} · verificaciones: {checks}',
+  'fiscal_mx.diot.check.vat_paid_tie':
+    'IVA pagado en el mes {paid} = {creditable} acreditable, que amarra contra la cuenta de IVA acreditable, + {notCreditable} no acreditable, que el archivo del SAT declara en el campo 37 (§3.4; el 45 si el proveedor es extranjero).',
   'fiscal_mx.diot.check.clean':
     'sin hallazgos: la DIOT pasa {count, plural, one {la # verificación pedida} other {las # verificaciones pedidas}}.',
   'fiscal_mx.diot.check.summary':
@@ -5241,6 +5306,7 @@ export const ES: Record<keyof typeof EN, string> = {
   'fiscal_mx.diot.totals.exempt': 'exento',
   'fiscal_mx.diot.totals.other': 'otras ({label})',
   'fiscal_mx.diot.totals.creditable_paid': 'IVA acreditable pagado en el mes',
+  'fiscal_mx.diot.totals.not_creditable_paid': 'IVA no acreditable pagado',
   'fiscal_mx.diot.totals.withheld': 'IVA retenido a terceros',
   'fiscal_mx.diot.totals.tie_out':
     'Cotéjalo contra el movimiento del mes de la cuenta de IVA acreditable: si no cuadra al centavo, no captures.',
@@ -5647,11 +5713,11 @@ export const ES: Record<keyof typeof EN, string> = {
   'error.CFDI_REQUIERE_DECISION.answer_entry_not_built':
     'La respuesta {decision} = {answer} queda guardada y el CFDI sigue detenido: un renglón está codificado a una cuenta que no es la {account}, la del rol {role}, ni una cuenta de gasto (un renglón codificado a una cuenta de gasto pasa solo a la {account}), así que su importe no caería donde la respuesta dice. Codifícalo a la {account} con `mnemosine bill inbox edit {id} --line <n> --account {account}` y córrelo de nuevo. No se contabilizó nada.',
   'diot.finding.vat_not_creditable':
-    'Gasto {billNumber}: {iva} de IVA pagado este mes no son acreditables. Su póliza llevó el IVA al gasto no deducible junto con el gasto (LIVA art. 5o. fr. I), así que el mes acredita 0.00 por él, como el mayor. La DIOT declara el valor de sus actos sin IVA acreditable; las casillas de IVA no acreditable todavía no se llenan (tarea pendiente), así que el archivo no declara los {iva}.',
+    'Gasto {billNumber}: {iva} de IVA pagado este mes no son acreditables. Su póliza llevó el IVA al gasto no deducible junto con el gasto (LIVA art. 5o. fr. I), así que el mes acredita 0.00 por él, como el mayor. La DIOT declara el valor de sus actos sin IVA acreditable, y el archivo del SAT declara los {iva} como IVA no acreditable por no cumplir con requisitos: campo 37 del formato 2025, §3.4 (el 45 si el proveedor es extranjero).',
   // ==== end of MNE-001-906 ====
   // ==== MNE-001-908 · a restaurant meal split by LISR art. 28 fr. XX; see en.ts ====
   'diot.finding.vat_partly_not_creditable':
-    'Gasto {billNumber}: {iva} de IVA pagado este mes no son acreditables. Su póliza partió el consumo por la LISR art. 28 fr. XX y sólo aparcó el IVA de la parte deducible (LIVA art. 5o. fr. I), así que el mes acredita {credited} por él, como el mayor; el resto fue al gasto no deducible. Las casillas de IVA no acreditable de la DIOT todavía no se llenan (tarea pendiente), así que el archivo no declara los {iva}.',
+    'Gasto {billNumber}: {iva} de IVA pagado este mes no son acreditables. Su póliza partió el consumo por la LISR art. 28 fr. XX y sólo aparcó el IVA de la parte deducible (LIVA art. 5o. fr. I), así que el mes acredita {credited} por él, como el mayor; el resto fue al gasto no deducible. El archivo del SAT declara los {iva} como IVA no acreditable por no cumplir con requisitos: campo 37 del formato 2025, §3.4 (el 45 si el proveedor es extranjero).',
   // ==== end of MNE-001-908 ====
   // ---- MNE-001-1054 · a split meal paid in parts before MNE-001-1031; see en.ts ----
   'ap.split_meal_correction.draft_pending':
@@ -5671,6 +5737,16 @@ export const ES: Record<keyof typeof EN, string> = {
   'ap.split_meal_correction.entity_unknown':
     'La entidad no existe en este inquilino. No se escribió nada.',
   // ---- end of MNE-001-1054 ----
+  // ---- MNE-001-907 · the VAT of a bill reclassified as non-deductible that a payment left in 1130; see en.ts ----
+  'ap.non_deductible_vat_correction.list_only':
+    'La clave del panel {key} dice list_only: el censo nombra los gastos y no escribe nada. Para un borrador por gasto, una persona la contesta primero: mnemosine pending define {key} draft_correction. No se escribió nada.',
+  'ap.non_deductible_vat_correction.nothing_to_draft':
+    'No hay nada que proponer. De los {named} gastos que nombra el censo, {pending} ya tienen una corrección esperando en mnemosine review y {blocked} no se pueden fechar: su periodo no está abierto o su mes está declarado, y cfdi_periodo_cerrado no dice periodo_actual. Los demás todavía no tienen IVA en la 1130 que corregir. No se escribió nada.',
+  'ap.non_deductible_vat_correction.reason_required':
+    'Una corrección necesita su motivo: di por qué se pide (--reason). No se escribió nada.',
+  'ap.non_deductible_vat_correction.entity_unknown':
+    'La entidad no existe en este inquilino. No se escribió nada.',
+  // ---- end of MNE-001-907 ----
   // ---- MNE-001-894 · a received CFDI in a currency other than the entity's: held, or converted; see en.ts ----
   'error.CFDI_REQUIERE_DECISION.received_foreign_currency':
     'Este CFDI recibido viene en {currency} {stated, select, no {y no declara tipo de cambio (TipoCambio),} other {con tipo de cambio {rate}}} y los libros se llevan en {functional}. Contabilizar sus cifras tal cual registraría importes en {currency} como si fueran {functional}, así que no se contabilizó ni se escribió nada: espera en la bandeja. El despacho elige a qué tipo de cambio se registra un CFDI así con `mnemosine pending define received_cfdi_exchange_rate document_rate` (el TipoCambio del propio CFDI) o `published_rate` (el tipo de fuente_tipo_cambio para la fecha del CFDI); mientras la respuesta sea `hold`, la de omisión, ninguno se contabiliza.',
@@ -6322,6 +6398,7 @@ export const ES: Record<keyof typeof EN, string> = {
   'root.review.card.description': 'descripción:',
   'root.review.card.reference': 'referencia:',
   'root.review.card.reasoning': 'razonamiento:',
+  'root.review.card.origin': 'en {currency}: {amount} a {rate}',
   'root.review.column.account': 'cuenta',
   'root.review.column.description': 'descripción',
   'root.review.column.debit': 'cargo',
@@ -6716,7 +6793,6 @@ export const ES: Record<keyof typeof EN, string> = {
   'report.balance_sheet.unbalanced': 'El balance general no cuadra: activo {assets} contra pasivo más capital {total}, una diferencia de {difference}. El propio mayor es inconsistente a esta fecha; corre `mnemosine entry check` y concilia los auxiliares antes de confiar en cualquier estado.',
   'report.income_statement.period_required': 'Un estado de resultados cubre un periodo. Pasa --period <expr>, o --since y --until juntos.',
   'report.general_ledger.page_totals': 'Cargos de la página {debits}   abonos de la página {credits}   ({shown} de {total, plural, one {# movimiento} other {# movimientos}})',
-  'report.aging.as_of_due_dates_only': '--as-of {date} sólo envejece los vencimientos. Los importes son los saldos abiertos de hoy, no los saldos como estaban en esa fecha.',
   'report.view.scope': 'totales de cada vista contra el mayor vivo',
   'report.view.stale': 'Al menos una vista ya no coincide con el mayor. El disparador de refresco sólo se activa cuando un asiento queda contabilizado, así que las migraciones y las cargas masivas dejan atrás a las vistas. Reconstrúyelas con `mnemosine report view sync`.',
   'report.view.fresh': 'Todas las vistas de informes coinciden con el mayor.',
@@ -7017,6 +7093,37 @@ export const ES: Record<keyof typeof EN, string> = {
     'Separar los pares de --line con "," está en desuso; sepáralos con ";" (account=5100;qty=1;price=1000;tax-amount=160). Las comas dejan de funcionar en {version}.',
   'cli.line.keys_heading': 'Claves que acepta --line (pares clave=valor separados por ";"; "_" y "-" son lo mismo):',
   // ==== end of I8b · line-spec ====
+  // ==== I8b · run-time strings by key, family ap, bank and assets (MNE-001-842, issue #150) ====
+  // Same keys, same order as en.ts; the plurals are ICU. Flags, commands, rule types, statuses and amounts are parameters.
+  'cli.flag.error_not_whole_from_one': '{name} tiene que ser un número entero de 1 o más; llegó "{value}".',
+  'cli.flag.error_not_whole_from_zero': '{name} tiene que ser un número entero de 0 o más; llegó "{value}".',
+  'bank.parse.confidence_invalid': '{name} tiene que ser una confianza entre 0 y 1 (0.85, no 85); llegó "{value}".',
+  'bank.parse.adjust_invalid': '--adjust tiene que ser "<concepto>=<importe>", por ejemplo --adjust "comision bancaria=-35.00"; llegó "{value}".',
+  'bank.statement.show.chain_closes': 'La cadena de saldos cierra.',
+  'bank.statement.show.chain_off': 'La cadena de saldos no cierra por {difference}: {opening} + {sum} = {expected}, el documento dice {declared}.',
+  'bank.statement.check.title': 'Integridad de los estados de cuenta',
+  'bank.statement.check.scope': '· {statements, plural, one {# estado de cuenta} other {# estados de cuenta}} · {checks, plural, one {# verificación} other {# verificaciones}}: {names}',
+  'bank.statement.check.clean': '{warnings, plural, one {# aviso} other {# avisos}}, ningún hallazgo bloqueante.',
+  'bank.statement.check.findings': '{blocking, plural, one {# hallazgo bloqueante} other {# hallazgos bloqueantes}} y {warnings, plural, one {# aviso} other {# avisos}}.',
+  'bank.transaction.show.no_match': 'Ningún cotejo vivo. `bank match preview` dice qué propondría el motor.',
+  'bank.item.assign.would': 'Asignaría',
+  'bank.item.correct.would': 'Reclasificaría como {type}',
+  'bank.item.correct.contribution': 'con aportación de {amount}',
+  'bill.rule.when_missing': 'Una regla necesita al menos un --when "<campo> <operador> <valor>".',
+  'bill.rule.then_missing': 'Una regla necesita al menos un --then "<acción>=<valor>".',
+  'bill.rule.priority_invalid': '--priority tiene que ser un número entero; llegó "{value}".',
+  'bill.rule.account_not_postable': 'La cuenta {code} no admite movimientos (es de encabezado o está inactiva).',
+  'bill.rule.dry_run': 'Ensayo: no se escribió nada.',
+  'bill.rule.created': 'regla {name}',
+  'bill.rule.created_detail': '· prioridad {priority} · {id}',
+  'bill.rule.next_ingest': 'El próximo `mnemosine ingest` la aplica.',
+  'bill.rule.type_unknown': '--type es uno de {types}; llegó "{value}".',
+  'bill.rule.status_unknown': '--status es active o inactive; llegó "{value}".',
+  'bill.approve.key_unneeded': 'la aprobación ya es idempotente detrás del estado de la factura y su journal_entry_id',
+  'payment.trace.key_unneeded': 'sólo se llenan los campos vacíos: un reintento los encuentra llenos y los reporta sin cambio',
+  'assets.asset.category_seed.no_asset_account': '"{category}" no tiene cuenta de activo en este catálogo',
+  'assets.asset.category_seed.account_missing': 'falta la cuenta {code}, así que la depreciación no tiene dónde contabilizarse',
+  // ==== end of I8b · ap, bank and assets ====
   // ==== W1 · the browser board (issue #117) ========================
   // Same keys, same order as en.ts. The Spanish is what the board shows by
   // default (src/gateway/app/messages.ts falls back to es).
@@ -8192,7 +8299,7 @@ export const ES: Record<keyof typeof EN, string> = {
   // ---- MNE-001-928 · employee edit sets the payroll CFDI's receiver data; see en.ts ----
   'help.employee.edit.option.file': 'objeto JSON con "rfc", "curp" y/o "nss": los identificadores nunca van en la línea de comandos',
   'help.employee.edit.option.risk_class': 'clase de riesgo de trabajo, de 1 a 5 (99 si no aplica)',
-  'help.employee.edit.option.work_state': 'clave del SAT del estado donde trabaja el empleado: JAL, CMX, NLE…',
+  'help.employee.edit.option.work_state': 'estado donde trabaja el empleado: la clave del SAT si es de México (JAL, CMX, NLE…), la de dos letras si es de Estados Unidos (TX, CA, NY…)',
   'payroll.employee.edit.nothing_to_set':
     'Nada que fijar: pasa --postal-code, --risk-class, --work-state, --sbc o --file (RFC, CURP, NSS), o --w4 (el Form W-4).',
   // ---- end of MNE-001-928 ----
@@ -10301,6 +10408,13 @@ export const ES: Record<keyof typeof EN, string> = {
     'No se construyó ningún archivo que comprobar contra el XSD del SAT ({schema}), así que `balance generate` ' +
     'también lo rechaza: {cause}',
   // --- end of MNE-001-774 ---
+  'anexo24.voucher.origin_cfdi_without_node':
+    'El origen de esta póliza lleva {count, plural, one {el CFDI} other {los CFDI}} {uuids} y el archivo no ' +
+    '{count, plural, one {lo declara} other {los declara}}: sin el folio fiscal la autoridad no puede cruzar la ' +
+    'operación (RMF 2026 regla 2.8.1.5 fr. III). Revisa que el CFDI esté registrado en esta entidad y vuelve a ' +
+    'generar.',
+  'anexo24.voucher.origin.received_credit_note': 'la nota de crédito recibida',
+  'anexo24.voucher.origin.payroll_receipt': 'el recibo de nómina del trabajador {employee}',
   // --- e-accounting balance · the builder's own rules (MNE-001-775, #608) ---
   'anexo24.balance.rfc':
     'El RFC de la entidad «{rfc}» no es uno que el XSD del SAT (BalanzaComprobacion_1_3.xsd) acepte: 3 o 4 ' +
@@ -10346,7 +10460,7 @@ export const ES: Record<keyof typeof EN, string> = {
     'Contabiliza en CxC un CFDI que emitió esta entidad: la factura de cliente con su UUID y su póliza',
   'help.cfdi.post.argument.uuid': 'UUID de un CFDI que emitió esta entidad, como lo imprime cfdi list',
   'help.cfdi.post.option.account': 'cuenta de ingresos, por código o id, de cada concepto sin cuenta propia',
-  'help.cfdi.post.option.json': 'un renglón: número de factura, estado, saldo por cobrar, número de póliza y dry_run',
+  'help.cfdi.post.option.json': 'un renglón: número de factura, estado, saldo por cobrar, número de póliza y dry_run; para una nota de crédito emitida, también su número',
   'cfdi.lookup.same_uuid_twice':
     'El CFDI {uuid} está guardado {count} veces en esta entidad, con UUID que sólo difieren en mayúsculas y minúsculas: {stored}. ' +
     'Son un solo folio fiscal, así que no se escogió ninguno. Mientras no quede sólo uno, este CFDI no se puede leer por su UUID.',
@@ -10358,6 +10472,10 @@ export const ES: Record<keyof typeof EN, string> = {
     '{question} No hay terminal donde preguntar: córrelo de nuevo con --yes cuando estés seguro, o con --dry-run para ver antes el efecto.',
   'cfdi.post.would_post': 'Se contabilizaría el CFDI {uuid} como {invoice} para {rfc} · póliza {entry}',
   'cfdi.post.posted': 'CFDI {uuid} contabilizado como {invoice} para {rfc} · póliza {entry} · {due} por cobrar',
+  'cfdi.post.would_post_credit_note': 'Se contabilizaría el CFDI {uuid} como la nota de crédito {note} sobre la factura {invoice} para {rfc} · póliza {entry}',
+  'cfdi.post.posted_credit_note': 'CFDI {uuid} contabilizado como la nota de crédito {note} sobre la factura {invoice} para {rfc} · póliza {entry}',
+  'cfdi.post.credit_note_next':
+    'La nota queda emitida y sin aplicar: es el saldo a favor del cliente. Aplícala a su factura con: mnemosine credit-note apply {note} --invoice "{invoice}:{total}"',
   // MNE-001-431 (#643): `cfdi status sync` y `cfdi status show --refresh` informan las facturas de proveedor que marcaron.
   'cfdi.status.bills_marked':
     '{count, plural, one {# factura de proveedor que lleva un CFDI que el SAT reporta cancelado recibió la marca} ' +
@@ -10373,8 +10491,12 @@ export const ES: Record<keyof typeof EN, string> = {
     'Queda por contabilizar a mano ({reason}): lo emitió esta entidad, así que es una venta. Contabilízalo en CxC con `mnemosine cfdi post {uuid}`; `mnemosine cfdi list --direction emitido --type cfdi_ingreso --status pending` lista los que esperan',
   'ingest.received_credit_note_to_inbox':
     'Nota de crédito recibida: el modelo no la redacta. Contabilízala contra su factura con `mnemosine bill inbox run <id>`; `mnemosine bill inbox list` la muestra, y el motivo si tiene que esperar',
+  'ingest.issued_credit_note_to_post':
+    'Nota de crédito emitida: el modelo no la redacta. Contabilízala como la nota de crédito de cliente de su factura con `mnemosine cfdi post {uuid}`; dice el motivo si tiene que esperar',
   'ingest.preview.route.received_credit_note':
     'nota de crédito recibida: reglas del despacho y luego la bandeja; sin borrador de la IA. La contabiliza una regla que exija este tipo de documento o, si no, `mnemosine bill inbox run`',
+  'ingest.preview.route.issued_credit_note':
+    'nota de crédito emitida: sin borrador de la IA; `mnemosine cfdi post <uuid>` la registra como la nota de crédito de cliente de su factura, o dice por qué espera',
   'ingest.summary.issued_to_post':
     '{count} de ellos los emitió esta entidad: contabiliza cada uno en CxC con `mnemosine cfdi post <uuid>`; lístalos con `mnemosine cfdi list --direction emitido --type cfdi_ingreso --status pending`.',
   // ==== MNE-001-486 (#683): a description nobody reads does not post unread ====

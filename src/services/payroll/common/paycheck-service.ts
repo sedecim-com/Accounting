@@ -57,6 +57,7 @@ import {
   type EmploymentSubsidyExcessRule,
 } from '../mx/employment-subsidy.js';
 import { readOldAgeBandEdge, readOldAgeMinimumWageArea } from '../mx/old-age-band.js';
+import { readImssQuotaRounding, type ImssQuotaRounding } from '../mx/imss-quota-rounding.js';
 import {
   readSeparatePaymentIsr,
   isrOfPaycheckInPeriod,
@@ -129,6 +130,8 @@ export interface PaycheckInput {
 /** What the paychecks of one run share, filled by the first paycheck that reads it. */
 export interface RunReadings {
   riskPremiums?: EmployerRiskPremiums;
+  /** How the entity's IMSS quotas reach the cent (MNE-001-945). */
+  imssQuotaRounding?: ImssQuotaRounding;
   /** The Social Security wage base on the run's pay date (MNE-001-275). */
   ssWageBase?: number;
   /** The FUTA wage base and net rate on the run's pay date (MNE-001-327). */
@@ -464,6 +467,54 @@ export async function checkContributionBases(
             key: 'payroll.cfdi.party.employee_sbc',
             params: { employee: r.employee_number, state: r.sbc === null ? 'missing' : 'invalid', value: r.sbc ?? '' },
           })),
+        },
+      },
+    },
+    'employee_inputs',
+    { employees: rows.map((r) => r.employee_number) }
+  );
+}
+
+/**
+ * Refuses a run whose US workers have no work state, WITHOUT writing anything
+ * (#1084, MNE-001-1117).
+ *
+ * `calculatePaycheck` reads the state income tax, the SDI, the SUTA and the
+ * local tax from `employees.work_state`; with none (or a blank one) it wrote
+ * FIT, FICA and FUTA and not one state row, with no word. No case of the law
+ * leaves a US paycheck without a state: a citizen working abroad for an
+ * American employer still owes FUTA (IRS, «U.S. citizens and resident aliens
+ * employed abroad – FUTA»), and the credit reduction reads the state. ONE
+ * query for the whole run, bounded by the tenant and the run's entity; ONE
+ * refusal naming each worker with `employee edit <n> --work-state <key>`.
+ */
+export async function checkUsWorkStates(
+  client: PoolClient,
+  tenantId: string,
+  payRunId: string,
+  employeeIds: readonly string[]
+): Promise<void> {
+  const { rows } = await client.query<{ employee_number: string }>(
+    `SELECT e.employee_number
+       FROM employees e
+      WHERE e.tenant_id = $1 AND e.id = ANY($3::uuid[]) AND e.country_code = 'US'
+        AND e.entity_id = (SELECT ps.entity_id FROM pay_runs r
+                             JOIN pay_periods pp ON pp.id = r.pay_period_id
+                             JOIN pay_schedules ps ON ps.id = pp.pay_schedule_id
+                            WHERE r.id = $2 AND r.tenant_id = $1)
+        AND NULLIF(btrim(e.work_state), '') IS NULL
+      ORDER BY e.employee_number COLLATE "C"`,
+    [tenantId, payRunId, employeeIds]
+  );
+  if (rows.length === 0) return;
+  throw new ValidationError(
+    {
+      key: 'error.VALIDATION_ERROR.payroll.us_work_state_missing',
+      params: { run: payRunId },
+      lists: {
+        missing: {
+          join: '; ',
+          items: rows.map((r): KeyedText => ({ key: 'payroll.us.employee_work_state', params: { employee: r.employee_number } })),
         },
       },
     },
@@ -946,11 +997,19 @@ export async function calculatePaycheck(
       });
     }
 
+    // How both IMSS quotas reach the cent: the side's total or each branch
+    // first. No official text says how the SUA rounds a branch, so the entity's
+    // policy decides (MNE-001-945), read once per run; the engines refuse without it.
+    const imssQuotaRounding = (run.imssQuotaRounding ??= await readImssQuotaRounding({
+      tenantId: input.tenant_id,
+      entityId: period.entity_id,
+    }));
+
     // IMSS employee
     const imssEeCalc = taxRegistry.getRequired('MX', 'imss_employee');
     // The IMSS engines derive their base from `sbc_daily`, not `taxable_wages`.
     const imssEe = leftInPeriod(
-      await imssEeCalc.calculate({ ...baseTaxInput, taxable_wages: 0 }),
+      await imssEeCalc.calculate({ ...baseTaxInput, taxable_wages: 0, imss_quota_rounding: imssQuotaRounding }),
       otherRuns.imssEmployee,
       otherRuns.contributionBase
     );
@@ -989,6 +1048,7 @@ export async function calculatePaycheck(
     const imssErOfPeriod = await imssErCalc.calculate({
       ...baseTaxInput,
       taxable_wages: 0,
+      imss_quota_rounding: imssQuotaRounding,
       imss_old_age_band_edge: oldAgeBandEdge,
       imss_minimum_wage_area: minimumWageArea,
       imss_risk_premiums: run.riskPremiums,
