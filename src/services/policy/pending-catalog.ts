@@ -2917,6 +2917,34 @@ export const POLICY_CATALOG: PolicySpec[] = [
       'I recompute on the combined income of the period and credit only the difference.',
     priority: 42,
   },
+  // #1076 · MNE-001-942. The subsidy decree (DOF 31-12-2025) prorates the
+  // amount of a shorter period by 30.4 but does not say how its wage becomes
+  // the monthly income the cap is measured on. Asked by the subsidy engine
+  // only when the two answers disagree; read by
+  // `readEmploymentSubsidyEligibilityBase` (payroll/mx/employment-subsidy.ts).
+  {
+    key: 'employment_subsidy_eligibility_base',
+    textKey: 'employment_subsidy_eligibility_base',
+    jurisdictions: MEXICO_ONLY,
+    category: 'fiscal',
+    question:
+      'For a weekly or fortnightly paycheck, which monthly income is compared with the cap of the employment subsidy?',
+    impact:
+      'It decides whether a weekly or fortnightly paycheck carries the employment subsidy, and with it the ISR withheld, the net pay and the payroll CFDI. Asked by isr-calculator.ts only when the two answers fall on different sides of the cap; read by readEmploymentSubsidyEligibilityBase (employment-subsidy.ts). With "period_wage_over_days_times_30_4" the wage is divided by the days of the period and multiplied by 30.4; with "period_wage_times_periods_per_month" it is multiplied by the periods of a month (2 fortnights, 52/12 weeks), the figure before this key. A fortnight of 5,700.00 is 11,552.00 a month with the first, over the cap of 11,492.66, and 11,400.00 with the second, which gives 264.30 of subsidy in 2026. Paychecks already calculated are not changed.',
+    options: [
+      { value: 'period_wage_over_days_times_30_4', label: 'The wage ÷ the days of the period × 30.4, the divisor the decree prorates the amount with' },
+      { value: 'period_wage_times_periods_per_month', label: 'The wage × the periods of a month (2 fortnights, 52/12 weeks), as before this key' },
+    ],
+    defaultValue: 'period_wage_over_days_times_30_4',
+    defaultRationale:
+      'The subsidy decree (DOF 31-12-2025) measures the cap on the monthly income of the calendar month and prorates only the amount of a shorter period (÷ 30.4 × its days); no official text read for this key says how a weekly or fortnightly wage becomes that monthly income before the month ends. So the default takes the decree\'s own divisor, 30.4, which always gives the larger income: it credits less and withholds more (ADR-0006).',
+    whyAsking:
+      'The decree prorates the amount of the subsidy by 30.4 days but does not say how to measure the income against the cap before the month ends. For a wage close to the cap the two readings disagree: 5,700.00 a fortnight is under the cap counting two fortnights a month and over it counting 30.4 days.',
+    whatIDo:
+      'For a weekly or fortnightly paycheck I compute its monthly income both ways. When both are under the cap or both over it, I do not ask. When they disagree, I use your answer and name it in the note of the subsidy row. A monthly paycheck is its own monthly income either way.',
+    ifSkipped: 'I take the wage over the days of the period times 30.4, the larger income: fewer paychecks carry the subsidy.',
+    priority: 42,
+  },
   // #601 · MNE-001-739. How the ISR of a paycheck paid apart is withheld (the
   // restriction of #601). Read by `readSeparatePaymentIsr`
   // (payroll/mx/separate-payment-isr.ts), through `calculatePaycheck`.

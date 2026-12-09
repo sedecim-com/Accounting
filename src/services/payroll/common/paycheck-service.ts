@@ -55,6 +55,11 @@ import {
   applyEmploymentSubsidy,
   readEmploymentSubsidyExcessRule,
   type EmploymentSubsidyExcessRule,
+  readEmploymentSubsidyEligibilityBase,
+  type EmploymentSubsidyEligibilityBase,
+  subsidyDaysInPeriod,
+  subsidyWithinMonthlyCeiling,
+  EMPLOYMENT_SUBSIDY_MONTHLY_CEILING_DETAIL,
 } from '../mx/employment-subsidy.js';
 import { readOldAgeBandEdge, readOldAgeMinimumWageArea } from '../mx/old-age-band.js';
 import {
@@ -615,6 +620,8 @@ export async function calculatePaycheck(
   let minimumWageIsrRecord: Record<string, string | number | null> | null = null;
   // How the FIT of supplemental wages was withheld, and why (MNE-001-977).
   let supplementalWagesRecord: SupplementalWagesDetail | null = null;
+  // The subsidy the monthly ceiling cut, and why (MNE-001-942).
+  let employmentSubsidyMonthlyCeiling: Record<string, string> | null = null;
 
   if (emp.country_code === 'US') {
     // FIT, by Pub 15-T Worksheet 1A with the amounts of lines 1g and 1k of the pay date: one read per run (MNE-001-976).
@@ -754,6 +761,7 @@ export async function calculatePaycheck(
       employeeId: input.employee_id,
       payRunId: scope.run.id,
       payPeriodId: scope.run.pay_period_id,
+      payDate: toCalendarDate(period.pay_date),
     });
     const separate = isSeparatePaycheck(scope.run.run_type, input.earnings);
 
@@ -835,9 +843,14 @@ export async function calculatePaycheck(
       tenantId: input.tenant_id,
       entityId: period.entity_id,
     });
+    // The monthly income of a weekly or fortnightly wage is the entity's policy
+    // (MNE-001-942): the engine calls this only when the answers disagree.
+    let eligibilityBase: Promise<EmploymentSubsidyEligibilityBase> | undefined;
     const subsidyInput = {
       ...baseTaxInput,
       employment_subsidy_rounding: employmentSubsidyRounding,
+      employment_subsidy_eligibility_base: () =>
+        (eligibilityBase ??= readEmploymentSubsidyEligibilityBase({ tenantId: input.tenant_id, entityId: period.entity_id }, tx)),
     };
     const ownSubsidy = await subCalc.calculate({ ...subsidyInput, taxable_wages: taxableIsr });
     // ONE SUBSIDY PER PERIOD (#430, MNE-001-398): an aguinaldo paid in its own
@@ -868,10 +881,38 @@ export async function calculatePaycheck(
       if (otherRuns.paychecks > 0 || !amount.equals(ownSubsidy.tax_amount)) {
         sub = {
           ...ownSubsidy,
+          breakdown: (combined ?? ownSubsidy).breakdown,
           tax_amount: amount.toNumber(),
           notes:
             `${(combined ?? ownSubsidy).notes ?? 'Subsidio al empleo'} · otros recibos del periodo ya causaron ` +
             `${otherRuns.subsidy.toFixed(2)}${separate ? ' · recibo aparte' : ''} [${treatment}]`,
+        };
+      }
+    }
+    // ONE MONTHLY AMOUNT A CALENDAR MONTH (decree, second article, fourth
+    // paragraph · #1076, MNE-001-942): a weekly or fortnightly paycheck causes
+    // at most what the worker's other paychecks paid that month left of it.
+    if (otherRuns.subsidyInMonth.greaterThan(0) && sub.tax_amount > 0 && subsidyDaysInPeriod(period.frequency) !== null) {
+      const monthly = sub.breakdown?.monthly;
+      if (monthly === undefined) {
+        throw new Error('The employment subsidy engine returned a subsidy without its monthly amount: the ceiling cannot be measured.');
+      }
+      const caused = subsidyWithinMonthlyCeiling({ subsidy: sub.tax_amount, monthly, causedInMonth: otherRuns.subsidyInMonth });
+      if (!caused.equals(sub.tax_amount)) {
+        const month = toCalendarDate(period.pay_date).slice(0, 7);
+        employmentSubsidyMonthlyCeiling = {
+          month,
+          monthly: new Decimal(monthly).toFixed(2),
+          caused_by_other_paychecks_of_month: otherRuns.subsidyInMonth.toFixed(2),
+          before_ceiling: new Decimal(sub.tax_amount).toFixed(2),
+          caused: caused.toFixed(2),
+        };
+        sub = {
+          ...sub,
+          tax_amount: caused.toNumber(),
+          notes:
+            `${sub.notes ?? 'Employment subsidy'} · monthly ceiling ${new Decimal(monthly).toFixed(2)}: other paychecks ` +
+            `paid in ${month} already caused ${otherRuns.subsidyInMonth.toFixed(2)}`,
         };
       }
     }
@@ -1152,6 +1193,7 @@ export async function calculatePaycheck(
     ...(separatePaymentIsr ? { [SEPARATE_PAYMENT_ISR_DETAIL]: separatePaymentIsr } : {}),
     ...(minimumWageIsrRecord ? { [MINIMUM_WAGE_ISR_DETAIL]: minimumWageIsrRecord } : {}),
     ...(supplementalWagesRecord ? { [US_SUPPLEMENTAL_WAGES_DETAIL]: supplementalWagesRecord } : {}),
+    ...(employmentSubsidyMonthlyCeiling ? { [EMPLOYMENT_SUBSIDY_MONTHLY_CEILING_DETAIL]: employmentSubsidyMonthlyCeiling } : {}),
     ...(garnishmentOrders ? { garnishment_orders: garnishmentOrders } : {}),
   };
 

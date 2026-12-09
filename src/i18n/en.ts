@@ -3204,6 +3204,23 @@ export const EN = {
   'policy.employment_subsidy_separate_run.option.none_on_separate_paycheck':
     'None on the separate paycheck: a run other than the regular one, or a paycheck that pays only aguinaldo, carries no subsidy; the regular paycheck keeps its own',
 
+  'policy.employment_subsidy_eligibility_base.question':
+    'For a weekly or fortnightly paycheck, which monthly income is compared with the cap of the employment subsidy?',
+  'policy.employment_subsidy_eligibility_base.impact':
+    'It decides whether a weekly or fortnightly paycheck carries the employment subsidy, and with it the ISR withheld, the net pay and the payroll CFDI. Asked by isr-calculator.ts only when the two answers fall on different sides of the cap; read by readEmploymentSubsidyEligibilityBase (employment-subsidy.ts). With "period_wage_over_days_times_30_4" the wage is divided by the days of the period and multiplied by 30.4; with "period_wage_times_periods_per_month" it is multiplied by the periods of a month (2 fortnights, 52/12 weeks), the figure before this key. A fortnight of 5,700.00 is 11,552.00 a month with the first, over the cap of 11,492.66, and 11,400.00 with the second, which gives 264.30 of subsidy in 2026. Paychecks already calculated are not changed.',
+  'policy.employment_subsidy_eligibility_base.rationale':
+    'The subsidy decree (DOF 31-12-2025) measures the cap on the monthly income of the calendar month and prorates only the amount of a shorter period (÷ 30.4 × its days); no official text read for this key says how a weekly or fortnightly wage becomes that monthly income before the month ends. So the default takes the decree\'s own divisor, 30.4, which always gives the larger income: it credits less and withholds more (ADR-0006).',
+  'policy.employment_subsidy_eligibility_base.why':
+    'The decree prorates the amount of the subsidy by 30.4 days but does not say how to measure the income against the cap before the month ends. For a wage close to the cap the two readings disagree: 5,700.00 a fortnight is under the cap counting two fortnights a month and over it counting 30.4 days.',
+  'policy.employment_subsidy_eligibility_base.what':
+    'For a weekly or fortnightly paycheck I compute its monthly income both ways. When both are under the cap or both over it, I do not ask. When they disagree, I use your answer and name it in the note of the subsidy row. A monthly paycheck is its own monthly income either way.',
+  'policy.employment_subsidy_eligibility_base.if_skipped':
+    'I take the wage over the days of the period times 30.4, the larger income: fewer paychecks carry the subsidy.',
+  'policy.employment_subsidy_eligibility_base.option.period_wage_over_days_times_30_4':
+    'The wage ÷ the days of the period × 30.4, the divisor the decree prorates the amount with',
+  'policy.employment_subsidy_eligibility_base.option.period_wage_times_periods_per_month':
+    'The wage × the periods of a month (2 fortnights, 52/12 weeks), as before this key',
+
   'policy.separate_payment_isr.question':
     'When a worker gets a second paycheck in the same pay period (an aguinaldo paid in its own run, for example), on what base is its ISR withheld?',
   'policy.separate_payment_isr.impact':

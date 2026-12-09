@@ -6874,6 +6874,30 @@
     },
     {
       "class": "policy-key",
+      "where": "employment_subsidy_eligibility_base",
+      "es": "employment_subsidy_eligibility_base",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English (MNE-001-942): the monthly income of a weekly or fortnightly paycheck that the employment subsidy's cap is compared with; the decree does not define it."
+    },
+    {
+      "class": "policy-value",
+      "where": "employment_subsidy_eligibility_base/period_wage_over_days_times_30_4",
+      "es": "period_wage_over_days_times_30_4",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English: the wage over the days of the period times 30.4, the divisor the decree prorates the amount with."
+    },
+    {
+      "class": "policy-value",
+      "where": "employment_subsidy_eligibility_base/period_wage_times_periods_per_month",
+      "es": "period_wage_times_periods_per_month",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English: the wage times the periods of a month, the figure before the key."
+    },
+    {
+      "class": "policy-key",
       "where": "separate_payment_isr",
       "es": "separate_payment_isr",
       "en": null,
