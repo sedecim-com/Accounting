@@ -1014,6 +1014,16 @@ export const EN = {
     'or none recorded) are computed on the integrated daily wage, and without it they would come out at 0.00, below the ' +
     'floor of the minimum wage of the area (LSS art. 28). Missing: {missing}. No paycheck was written.',
   // ---- end of MNE-001-1052 ----
+  // ---- MNE-001-1117 · the run refuses a US worker with no work state (issue #1084) ----
+  // `missing` is a list of `payroll.us.employee_work_state`; the command and the flag are literals.
+  'payroll.us.employee_work_state':
+    'the state where employee {employee} works, set with `mnemosine employee edit {employee} --work-state <key>` ' +
+    '(the two-letter code: TX, CA, NY…)',
+  'error.VALIDATION_ERROR.payroll.us_work_state_missing':
+    'Pay run {run} was not calculated: a US paycheck withholds the state income tax and the state disability insurance ' +
+    'and charges the state unemployment tax (SUTA) of the state where the employee works, and without it they would ' +
+    'come out at nothing, with no word. Missing: {missing}. No paycheck was written.',
+  // ---- end of MNE-001-1117 ----
   // ---- MNE-001-927 · the work-risk premium of the employer registration (issue #1076) ----
   // The pay run's refusals when a contribution day has no premium of the registration, and the refusals of
   // `entity risk-premium add`. `entity` is the entity's tax id, which the entity commands take; commands,
@@ -9169,7 +9179,7 @@ export const EN = {
   // ---- MNE-001-928 · employee edit sets the payroll CFDI's receiver data (issue #92) ----
   'help.employee.edit.option.file': 'JSON object with "rfc", "curp" and/or "nss": identifiers never go on the command line',
   'help.employee.edit.option.risk_class': 'work risk class, 1 to 5 (99 if it does not apply)',
-  'help.employee.edit.option.work_state': "the SAT's key of the state where the employee works: JAL, CMX, NLE…",
+  'help.employee.edit.option.work_state': "the state where the employee works: the SAT's key for a Mexican employee (JAL, CMX, NLE…), the two-letter code for a US one (TX, CA, NY…)",
   'payroll.employee.edit.nothing_to_set':
     'Nothing to set: pass --postal-code, --risk-class, --work-state, --sbc or --file (RFC, CURP, NSS), or --w4 (the Form W-4).',
   // ---- end of MNE-001-928 ----

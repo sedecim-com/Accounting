@@ -204,8 +204,9 @@ describe('the ISR of a payment made apart follows the panel key separate_payment
       // MNE-001-927 adds four per run, whatever its paychecks: the work-risk
       // premium of the registration, one statement through `query`.
       // MNE-001-1052 adds one per run, whatever its paychecks: the check that
-      // every worker with the employer registration has an SBC.
-      expect({ ordinary, apart }).toEqual({ ordinary: 88, apart: 105 });
+      // every worker with the employer registration has an SBC. MNE-001-1117 adds one
+      // more per run: the check that every US worker has a work state.
+      expect({ ordinary, apart }).toEqual({ ordinary: 89, apart: 106 });
     });
   });
 
