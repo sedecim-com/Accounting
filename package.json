@@ -39,6 +39,7 @@
     "correct:split-meal-vat": "tsx scripts/correct-split-meal-vat.ts",
     "census:class-iv-risk-premium": "tsx scripts/class-iv-risk-premium-census.ts",
     "census:macrs": "tsx scripts/macrs-census.ts",
+    "census:received-fx-face-value": "tsx scripts/received-fx-face-value-census.ts",
     "backfill:account-roles": "tsx scripts/rellenar-roles-de-cuenta.ts",
     "backfill:straddling-liabilities": "tsx scripts/resplit-straddling-liabilities.ts",
     "corpus:estado": "tsx scripts/corpus-manifiesto.ts",
