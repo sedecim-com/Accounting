@@ -704,6 +704,10 @@ async function billsAppliedBy(
  * puts that VAT back in 1135 for the bill, so it counts here, and only while it
  * stands: a reversal's mirror carries no source, so a reversed correction is
  * left out instead of netted.
+ *
+ * MNE-001-1160: the same for a VAT reclass (iva-ppd-reclass.ts). Reversed, it
+ * gave its VAT back to 1130, and counting it let the next payment release from
+ * 1135 what was no longer there.
  */
 export async function ivaStillParked(
   client: pg.PoolClient,
@@ -754,7 +758,7 @@ export async function ivaStillParked(
         AND je.status = 'posted'
         AND ar.role = $2
         AND je.source_type = ANY($4::text[])
-        AND (je.source_type <> $5 OR je.reversed_by_entry_id IS NULL)
+        AND (je.source_type <> ALL($5::text[]) OR je.reversed_by_entry_id IS NULL)
         -- Dos saltos, y hacen falta los dos. El asiento del documento apunta
         -- al documento; el de RECLASIFICACIÓN que escribe el backfill apunta
         -- al ASIENTO, no al documento (iva-ppd-reclass.ts: sourceId = entry_id),
@@ -768,7 +772,7 @@ export async function ivaStillParked(
         AND (je.source_id = $3 OR je.source_id IN (
               SELECT j2.id FROM journal_entries j2
                WHERE j2.source_id = $3 AND j2.entity_id = $1))`,
-    [entityId, from, documentId, sourceTypes, VAT_OVERCREDIT_CORRECTION_SOURCE]
+    [entityId, from, documentId, sourceTypes, [VAT_OVERCREDIT_CORRECTION_SOURCE, 'iva_reclass']]
   );
   const parked = new Decimal(rows[0]?.parked ?? '0');
 
@@ -804,6 +808,10 @@ export async function ivaStillParked(
  * nothing, yet their target counts, so the cap adds this share back: without
  * it the last payment of a bill reclassed half paid released 0.00 and the
  * unpaid half stayed in 1135 for good.
+ *
+ * MNE-001-1160: a reversed reclass is left out, as in `ivaStillParked`: its
+ * mirror carries no source, so counting it would net the bill's 1130 debit
+ * against a credit the ledger no longer holds.
  */
 export async function vatKeptCreditableByReclass(
   client: pg.PoolClient,
@@ -819,7 +827,7 @@ export async function vatKeptCreditableByReclass(
                             AND ar.qualifier IS NULL AND ar.role = $3
       WHERE je.entity_id = $1 AND je.status = 'posted'
         AND ((je.source_type = 'bill' AND je.source_id = $2)
-          OR (je.source_type = 'iva_reclass' AND je.source_id IN (
+          OR (je.source_type = 'iva_reclass' AND je.reversed_by_entry_id IS NULL AND je.source_id IN (
                 SELECT j2.id FROM journal_entries j2
                  WHERE j2.entity_id = $1 AND j2.source_type = 'bill' AND j2.source_id = $2)))`,
     [entityId, billId, reclassRoles('received').to]

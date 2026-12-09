@@ -369,6 +369,11 @@ export const EN = {
     'The receipt states no customer and its invoices belong to more than one: {documents}. A receipt belongs to one customer, so its cash would land in the wrong subledger. Record one receipt per customer. Nothing was recorded.',
   'error.VALIDATION_ERROR.payment.bills_of_several_vendors':
     'The payment states no vendor and its bills belong to more than one: {documents}. A payment belongs to one vendor, so its cash would land in the wrong subledger. Record one payment per vendor. Nothing was recorded.',
+  // MNE-001-1159: with no currency declared, the documents' own; `documents` lists each as «number (currency)».
+  'error.VALIDATION_ERROR.payment.invoices_in_several_currencies':
+    'The receipt states no currency and its invoices are in more than one: {documents}. A receipt is an amount in one currency, and each invoice is settled in its own at its own rate (NIF B-15), so one receipt cannot settle invoices in two currencies. Record one receipt per currency. Nothing was recorded.',
+  'error.VALIDATION_ERROR.payment.bills_in_several_currencies':
+    'The payment states no currency and its bills are in more than one: {documents}. A payment is an amount in one currency, and each bill is settled in its own at its own rate (NIF B-15), so one payment cannot settle bills in two currencies. Record one payment per currency. Nothing was recorded.',
   'error.VALIDATION_ERROR.payment.invoice_exceeds_due': '{invoice} owes {due} and {applied} is being applied.',
   'error.VALIDATION_ERROR.payment.discount_over_terms':
     '{bill} grants {granted} of early-payment discount ("{terms}") and {taken} is being taken. The difference is not a discount: it is paying less. If it is deliberate, say so with --mode residual --short-pay-reason.',
@@ -471,9 +476,16 @@ export const EN = {
   'error.VALIDATION_ERROR.bank_ofx.truncated':
     'The OFX file is cut off: it ends with <{tag}> still open. Part of a statement would enter with the whole balance of the bank and only some of its movements, so nothing was read: download it again.',
   'error.VALIDATION_ERROR.bank_ofx.credit_card':
-    'The file is a credit card statement (<CCSTMTRS>). Only bank account statements (<STMTRS>) are read from OFX for now.',
+    'The file is a credit card statement (<CCSTMTRS>) and this account is {type}: a card statement is a debt and enters only an account of type credit-card, where its balance reads as what is owed. Nothing was imported.',
   'error.VALIDATION_ERROR.bank_ofx.no_statement':
     'The file is OFX but carries no bank account statement (<STMTRS>){code, select, none {.} other {: the bank answered status {code}{message, select, none {} other { ({message})}}.}}',
+  // MNE-001-1155 · a bank's correction (CORRECTACTION) of a movement already reconciled (#124)
+  'error.RESOURCE_ALREADY_EXISTS.bank_ofx.correction_reconciled':
+    "Line {line} of the file is the bank's {action, select, DELETE {deletion} other {replacement}} of FITID {fitid}, " +
+    '{statement, select, none {already in the account} other {already in statement {statement}}}, and ' +
+    '{reason, select, history {a reconciliation match, even one undone, still points at that movement: deleting it would erase that history} ' +
+    'other {that movement is reconciled: an import does not rewrite a reconciled movement}}. Nothing of the file was imported. ' +
+    '{reason, select, history {Apply the correction by hand.} other {Undo its match, then import the file again.}}',
 
   // ---- MNE-001-824 · I9 by folder, part 2b, part 1: the identifier and field checks of a bank account and the refusals of bank transaction reclassify in src/services/banking (issue #151) ----
   // `error.<CODE>.<area>.<case>`, codes and fields unchanged: VALIDATION_ERROR
@@ -4794,6 +4806,16 @@ export const EN = {
     'FITID {fitid} appears {count} times in the file: it is not unique, so those movements enter without it and are told apart by their content only.',
   'bank.ofx.correction':
     'Line {line}: the bank marks this movement as a correction ({action} of {target}); it entered as a line of its own: review it by hand.',
+  // MNE-001-1155 · what the importer did with a bank's correction (#124)
+  'bank.ofx.correction_applied':
+    'Line {line}: the bank {action, select, DELETE {deleted} other {replaced}} FITID {fitid}' +
+    '{where, select, file { of this same file: {action, select, DELETE {neither movement entered} other {only the corrected movement entered}}} ' +
+    'other {, already in {statement, select, none {the account} other {statement {statement}}}: ' +
+    '{action, select, DELETE {that movement was removed} other {that movement now reads as the bank corrected it}}, ' +
+    'and the balance chain of its statement may no longer close: see `bank statement check`}}.',
+  'bank.ofx.correction_target_missing':
+    'Line {line}: the bank {action, select, DELETE {deletes} other {replaces}} FITID {fitid}, which is not in this file nor in the account: ' +
+    '{action, select, DELETE {nothing was deleted and the correction did not enter} other {it entered as a movement of its own: review it by hand}}.',
   'bank.ofx.no_ledger_balance':
     'The file carries no readable ledger balance (<LEDGERBAL>): the closing balance is derived from the lines, or asserted with --closing-balance.',
   'bank.ofx.balance_date':

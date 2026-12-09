@@ -10,7 +10,13 @@ import { getPolicy } from '../policy/policy-service.js';
 import { ConflictError, NotFoundError, ValidationError } from '../../utils/errors.js';
 import { decrypt } from '../../utils/encryption.js';
 import { STATEMENT_SOURCE_FORMATS } from '../../database/enums.js';
-import type { ExtractoLeido } from './parsers/tipos.js';
+import type { ExtractoLeido, LineaLeida } from './parsers/tipos.js';
+import {
+  applyStoredCorrections,
+  findCorrectionTargets,
+  planCorrections,
+  type EncodedLine,
+} from './statement-corrections.js';
 import { classifyBankLine } from './transaction-classifier.js';
 import {
   huellaDeCuenta,
@@ -414,6 +420,12 @@ export function normalizarExtracto(
   saldoFinalPrevio: string | null,
   opts: { perfil?: string; saldoFinalEsperado?: string }
 ): EstadoNormalizado {
+  // MNE-001-1154 · A CARD STATEMENT ENTERS ONLY A CARD. The reader stores it in
+  // the card's frame, debt positive, which only a liability reads right
+  // (`enMarcoDelMayor`): in a checking account the debt would be money held.
+  if (leido.accountType === 'credit-card' && cuenta.account_type !== 'credit-card') {
+    throw new ValidationError({ key: 'error.VALIDATION_ERROR.bank_ofx.credit_card', params: { type: cuenta.account_type } });
+  }
   const avisos: string[] = [...(leido.avisos ?? [])];
   const formato = leido.formato;
   if (!(FORMATOS_VALIDOS as readonly string[]).includes(formato)) {
@@ -570,12 +582,25 @@ export async function importarEstadoDeCuenta(
       );
     }
 
-    const leido = await opts.leer({
+    const read = await opts.leer({
       ruta: entrada.ruta,
       contenido,
       ...(opts.formato === undefined ? {} : { formato: opts.formato }),
       ...(opts.perfil === undefined ? {} : { perfil: opts.perfil }),
     });
+    // MNE-001-1155 · A BANK'S CORRECTION IS APPLIED, NOT STORED AS ONE MORE
+    // LINE. Planned before anything is normalised or checked, so the derived
+    // opening, the seven checks and `line_count` see the lines the statement
+    // really holds; a correction of a reconciled movement refuses the file here.
+    const corrections = planCorrections(
+      read.lineas,
+      await findCorrectionTargets(client, entrada.entityId, cuenta.id, read.lineas)
+    );
+    const leido: ExtractoLeido = {
+      ...read,
+      lineas: corrections.lines,
+      avisos: [...(read.avisos ?? []), ...corrections.warnings],
+    };
 
     const anterior = await client.query<{ closing_balance: string }>(
       `SELECT closing_balance::text AS closing_balance
@@ -642,6 +667,13 @@ export async function importarEstadoDeCuenta(
       ]
     );
 
+    const tenantId = await tenantDe(client, entrada.entityId);
+    await applyStoredCorrections(
+      client,
+      { tenantId, entityId: entrada.entityId, userId: entrada.userId, bankAccountId: cuenta.id, statementId },
+      corrections.stored,
+      (l) => encodeLine(l, `FITID ${l.referencia ?? ''}`)
+    );
     const entered = await insertarLineas(client, cuenta.id, statementId, leido);
     const importadas = entered.length;
     const skipped = await nameSkippedLines(client, entrada.entityId, cuenta.id, leido, entered);
@@ -685,7 +717,6 @@ export async function importarEstadoDeCuenta(
     // E0.3). Recomputing it here to probe earlier would be a second recipe
     // that drifts in silence. Inside the transaction "block" still means
     // nothing of the file ever becomes visible.
-    const tenantId = await tenantDe(client, entrada.entityId);
     const overlaps = await probeOverlaps(client, entrada.entityId, cuenta.id, statementId, leido, entered);
     const overlapPolicy = await readOverlapPolicy(client, tenantId, entrada.entityId);
     if (overlaps.length > 0) {
@@ -780,6 +811,26 @@ function esViolacionUnica(e: unknown, restriccion: string): boolean {
   return err.code === '23505' && err.constraint === restriccion;
 }
 
+/**
+ * A line as `bank_transactions` stores it, shared by the insert and by a
+ * bank's REPLACE of a stored row (MNE-001-1155). The raw data is an envelope,
+ * not a flat dump: `crudo` is the bank's row as it came, readable again
+ * without guessing which keys the importer added.
+ */
+function encodeLine(l: LineaLeida, at: string): EncodedLine {
+  const importe = dec(l.importe, at);
+  return {
+    amount: importe.toFixed(4),
+    type: tipoDeMovimiento(importe, l.tipo, l.descripcion),
+    rawData: {
+      crudo: l.crudo ?? {},
+      referencia: l.referencia?.trim() ?? null,
+      tipo: l.tipo ?? null,
+      fecha_valor: l.fechaValor ?? null,
+    },
+  };
+}
+
 /** A file line that entered, by its 0-based position. */
 interface EnteredLine {
   index: number;
@@ -801,7 +852,7 @@ async function insertarLineas(
     const valores: unknown[] = [];
     const filas: string[] = [];
     lote.forEach((l, i) => {
-      const importe = dec(l.importe, `línea ${desde + i + 1}`);
+      const row = encodeLine(l, `línea ${desde + i + 1}`);
       const ref = l.referencia?.trim();
       const b = i * 11;
       filas.push(
@@ -817,17 +868,10 @@ async function insertarLineas(
         ref && promovibles.has(ref) ? ref : null,
         assertFecha(l.fecha, `línea ${desde + i + 1}`),
         l.fechaValor ? assertFecha(l.fechaValor, `fecha valor de la línea ${desde + i + 1}`) : null,
-        importe.toFixed(4),
-        tipoDeMovimiento(importe, l.tipo, l.descripcion),
+        row.amount,
+        row.type,
         l.descripcion ?? '',
-        // Envoltura y no volcado plano: `crudo` es la fila del banco tal cual y
-        // tiene que poder releerse sin adivinar qué claves puso el importador.
-        JSON.stringify({
-          crudo: l.crudo ?? {},
-          referencia: ref ?? null,
-          tipo: l.tipo ?? null,
-          fecha_valor: l.fechaValor ?? null,
-        }),
+        JSON.stringify(row.rawData),
         // `import_batch_id` llevaba desde la 003 un uuid sin tabla detrás.
         // Ahora esa tabla existe y es la misma que el lote: son el mismo hecho.
         statementId
