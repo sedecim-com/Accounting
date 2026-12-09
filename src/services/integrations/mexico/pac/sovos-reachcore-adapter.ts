@@ -275,13 +275,7 @@ export class SovosReachcoreAdapter implements IPacAdapter {
         `Sovos rechazó el comprobante: ${String(error)}`
       );
     }
-    // Un DataContract serializa los miembros nulos como <Error i:nil="true"/>,
-    // que el parser entrega como objeto vacío con ese atributo: no es un error.
-    const esNulo =
-      error !== null && typeof error === 'object' &&
-      (error as Record<string, unknown>)['@_nil'] === 'true';
-
-    if (error && typeof error === 'object' && !esNulo) {
+    if (error && typeof error === 'object' && !isNullError(error)) {
       const e = error as Record<string, unknown>;
       const codigo = String(interno(e, 'Code') ?? interno(e, 'faultcode') ?? '');
       const mensaje = String(e.Message ?? e.faultstring ?? 'error sin mensaje');
@@ -367,7 +361,7 @@ export class SovosReachcoreAdapter implements IPacAdapter {
 
     const doc = readAnswer(r.body);
     const error = buscar(doc, 'Error');
-    if (error) {
+    if (error && !isNullError(error)) {
       throw new AccountingError(
         'PAC_ERROR',
         `Sovos rechazó la cancelación: ${String((error as Record<string, unknown>).Message ?? error)}`
@@ -449,6 +443,19 @@ function escapar(s: string): string {
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;');
+}
+
+/**
+ * A DataContract serializes a null member as <Error i:nil="true"/>, which the
+ * parser hands over as an object carrying only that attribute: no error at all.
+ * Stamping and cancellation share this one test (MNE-001-1162); before it,
+ * cancellation read the null Error as a rejection with no message from the PAC.
+ */
+function isNullError(error: unknown): boolean {
+  return (
+    error !== null && typeof error === 'object' &&
+    (error as Record<string, unknown>)['@_nil'] === 'true'
+  );
 }
 
 /** Primera aparición de una clave a cualquier profundidad. */

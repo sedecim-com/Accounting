@@ -146,17 +146,11 @@ describe('readOfx · the grammar', () => {
     expect(e.messageKey).toMatchObject({ key: 'error.VALIDATION_ERROR.bank_ofx.malformed', params: { tag: 'STMTTRN' } });
   });
 
-  it('refuses what is not OFX, a statement of no bank account, and a credit card statement, by key', () => {
+  it('refuses what is not OFX and a statement of no bank account, by key', () => {
     expect(refusal(() => readOfx('fecha,importe\n', { format: 'ofx' })).messageKey?.key).toBe(
       'error.VALIDATION_ERROR.bank_ofx.not_ofx'
     );
     expect(refusal(() => readOfx('', { format: 'ofx' })).messageKey?.key).toBe('error.VALIDATION_ERROR.bank_ofx.empty');
-    const card =
-      'OFXHEADER:100\n\n<OFX>\n<CREDITCARDMSGSRSV1>\n<CCSTMTTRNRS>\n<CCSTMTRS>\n<CURDEF>USD\n</CCSTMTRS>\n' +
-      '</CCSTMTTRNRS>\n</CREDITCARDMSGSRSV1>\n</OFX>\n';
-    expect(refusal(() => readOfx(card, { format: 'ofx' })).messageKey?.key).toBe(
-      'error.VALIDATION_ERROR.bank_ofx.credit_card'
-    );
     const failed =
       '<OFX>\n<BANKMSGSRSV1>\n<STMTTRNRS>\n<TRNUID>0\n<STATUS>\n<CODE>2000\n<SEVERITY>ERROR\n' +
       '<MESSAGE>Try again later\n</STATUS>\n</STMTTRNRS>\n</BANKMSGSRSV1>\n</OFX>\n';
@@ -182,6 +176,42 @@ describe('readOfx · the grammar', () => {
     expect(read.avisos.join(' ')).toMatch(/R1/);
   });
 
+  it('carries a REPLACE or DELETE correction with the FITID it names, for the importer to apply (MNE-001-1155)', () => {
+    const read = readOfx(
+      sgml(
+        '<STMTTRN>\n<TRNTYPE>POS\n<DTPOSTED>20261003\n<TRNAMT>-45.00\n<FITID>P1\n<NAME>CAFE\n</STMTTRN>\n' +
+          '<STMTTRN>\n<TRNTYPE>POS\n<DTPOSTED>20261003\n<TRNAMT>-54.00\n<FITID>P2\n<CORRECTFITID>P1\n' +
+          '<CORRECTACTION>REPLACE\n<NAME>CAFE\n</STMTTRN>\n' +
+          '<STMTTRN>\n<TRNTYPE>DEBIT\n<DTPOSTED>20261004\n<TRNAMT>-6.00\n<FITID>X1\n<CORRECTFITID>Q9\n' +
+          '<CORRECTACTION>delete\n<NAME>GONE\n</STMTTRN>\n'
+      ),
+      { format: 'ofx' }
+    );
+    expect(read.lineas.map((l) => l.correction)).toEqual([
+      undefined,
+      { action: 'REPLACE', target: 'P1' },
+      { action: 'DELETE', target: 'Q9' },
+    ]);
+    expect(read.avisos).toEqual([]);
+  });
+
+  it('keeps a correction it cannot apply as a line of its own, and warns', () => {
+    const read = readOfx(
+      sgml(
+        '<STMTTRN>\n<TRNTYPE>DEBIT\n<DTPOSTED>20261003\n<TRNAMT>-5.00\n<FITID>A1\n<CORRECTFITID>Z1\n' +
+          '<CORRECTACTION>MERGE\n<NAME>X\n</STMTTRN>\n' +
+          '<STMTTRN>\n<TRNTYPE>DEBIT\n<DTPOSTED>20261004\n<TRNAMT>-7.00\n<FITID>A2\n<CORRECTACTION>REPLACE\n' +
+          '<NAME>Y\n</STMTTRN>\n'
+      ),
+      { format: 'ofx' }
+    );
+    expect(read.lineas).toHaveLength(2);
+    expect(read.lineas.every((l) => l.correction === undefined)).toBe(true);
+    expect(read.avisos).toHaveLength(2);
+    expect(read.avisos[0]).toMatch(/MERGE of Z1/);
+    expect(read.avisos[1]).toMatch(/REPLACE of none/);
+  });
+
   it('skips a line whose amount cannot be read and says so', () => {
     const read = readOfx(
       sgml('<STMTTRN>\n<TRNTYPE>DEBIT\n<DTPOSTED>20261003\n<TRNAMT>abc\n<FITID>A1\n<NAME>X\n</STMTTRN>\n'),
@@ -189,5 +219,48 @@ describe('readOfx · the grammar', () => {
     );
     expect(read.lineas).toEqual([]);
     expect(read.avisos).toHaveLength(1);
+  });
+});
+
+// ============================================================
+// MNE-001-1154 · a credit card statement (CCSTMTRS) is read, in the card's
+// own frame. The fixture is HAND-BUILT: fake card number (…8842), fake FITIDs,
+// fake merchants. OFX writes a card from the holder's view (a purchase is a
+// negative TRNAMT, the debt a negative BALAMT; unverified against the
+// specification): the reader stores it as the card prints it, debt positive,
+// which is what the reconciliation of a liability expects (`enMarcoDelMayor`).
+// ============================================================
+
+describe('readOfx · a credit card statement (CCSTMTRS), MNE-001-1154', () => {
+  const card = readOfx(readFileSync(path.join(FIXTURES, 'lakeside-card-2026-11.ofx')), { format: 'ofx' });
+
+  it('is read, not refused: the declared card account, the period and the debt as a positive balance', () => {
+    expect(card).toMatchObject({
+      formato: 'ofx',
+      accountType: 'credit-card',
+      cuentaDeclarada: '9999000000008842',
+      moneda: 'USD',
+      periodoInicio: '2026-11-01',
+      periodoFin: '2026-11-30',
+      saldoFinal: '492.50',
+    });
+    expect(card.saldoInicial).toBeUndefined();
+    expect(card.avisos).toEqual([]);
+  });
+
+  it('a charge of 100.00 raises the debt and a payment of 250.00 lowers it: opposite signs, each with its FITID', () => {
+    expect(card.lineas.map((l) => [l.referencia, l.importe, l.tipo])).toEqual([
+      ['2026110488420001', '100.00', 'debit'],
+      ['2026111588420002', '-250.00', 'credit'],
+      ['2026112288420003', '42.50', 'debit'],
+    ]);
+    // The bank's own type stays in the raw line.
+    expect(card.lineas[1].crudo).toMatchObject({ TRNTYPE: 'PAYMENT', TRNAMT: '250.00' });
+  });
+
+  it('a bank account statement keeps the holder frame and declares no account type', () => {
+    const bank = readOfx(NOVEMBER_OFX, { format: 'ofx' });
+    expect(bank.accountType).toBeUndefined();
+    expect(bank.lineas[0].importe).toBe('-12.00');
   });
 });

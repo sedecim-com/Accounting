@@ -13,6 +13,7 @@ import { abrirSesion } from '../../../services/banking/reconciliation-service.js
 import { entityScope } from '../../../database/scope.js';
 import type { BankTransaction, ReconciliationSession } from '../../../types/index.js';
 import { MATCHED_ENTITY_TYPES } from '../../../database/enums.js';
+import { finerThanMinorUnit, minorUnitDecimals } from '../../../services/fx/conversion.js';
 import { declararRiesgoRuta } from '../risk.js';
 import { arregloAcotado, MAX_MOVIMIENTOS_POR_IMPORTACION } from '../topes.js';
 
@@ -119,9 +120,16 @@ const createReconciliationSchema = z.object({
 // montan la guarda: valida que TODA entidad que la petición nombre sea suya.
 // ============================================================
 
-async function cuentaDelLlamador(req: Request, accountId: string): Promise<{ id: string; entity_id: string }> {
-  const r = await query<{ id: string; entity_id: string }>(
-    'SELECT id, entity_id FROM bank_accounts WHERE id = $1 AND entity_id = $2',
+interface CallerBankAccount {
+  id: string;
+  entity_id: string;
+  account_name: string;
+  currency_code: string;
+}
+
+async function cuentaDelLlamador(req: Request, accountId: string): Promise<CallerBankAccount> {
+  const r = await query<CallerBankAccount>(
+    'SELECT id, entity_id, account_name, currency_code FROM bank_accounts WHERE id = $1 AND entity_id = $2',
     [accountId, req.entityId]
   );
   if (r.rows.length === 0) throw new NotFoundError('Bank Account', accountId);
@@ -158,10 +166,46 @@ async function callerOwnedDocument(req: Request, kind: (typeof MATCHED_ENTITY_TY
   if (r.rows.length === 0) throw new NotFoundError('Matched document', id);
 }
 
+/**
+ * MNE-001-1020 (#1066) · `bank statement import`'s refusal, at this door: a
+ * movement finer than the minor unit of the account's currency would enter and
+ * then be skipped by the treasury as `finer-than-minor-unit`, never reaching the
+ * books. CONTRACT: the whole body is refused with 422 VALIDATION_ERROR before
+ * any row is written, naming the first such transaction; before, it entered.
+ */
+function refuseFinerThanMinorUnit(
+  transactions: ReadonlyArray<{ bank_transaction_id: string; amount: string | number }>,
+  account: CallerBankAccount
+): void {
+  const currency = account.currency_code.trim().toUpperCase();
+  // An amount that is not a number is left to the row's own error, as before.
+  const finer = (amount: string | number): boolean => {
+    try {
+      return finerThanMinorUnit(currency, [String(amount).trim()]) !== undefined;
+    } catch {
+      return false;
+    }
+  };
+  const index = transactions.findIndex((tx) => finer(tx.amount));
+  if (index < 0) return;
+  throw new ValidationError({
+    key: 'error.VALIDATION_ERROR.bank_movement_minor_unit.rest',
+    params: {
+      index,
+      reference: transactions[index].bank_transaction_id,
+      amount: String(transactions[index].amount).trim(),
+      currency,
+      decimals: minorUnitDecimals(currency),
+      account: account.account_name,
+    },
+  });
+}
+
 // POST /v1/bank-accounts/:account_id/import
 router.post('/:account_id/import', declararRiesgoRuta({ riesgo: 'escritura', escribe: 'bank_transactions (staging bancario); NUNCA journal_entries' }), requirePermission('journal_entries:create'), requireEntityAccess, validateBody(importTransactionsSchema), asyncHandler(async (req: Request, res: Response) => {
   const { transactions } = req.body;
-  await cuentaDelLlamador(req, req.params.account_id);
+  const account = await cuentaDelLlamador(req, req.params.account_id);
+  refuseFinerThanMinorUnit(transactions, account);
 
   let imported = 0;
   let skipped = 0;
