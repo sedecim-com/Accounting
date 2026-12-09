@@ -52,6 +52,12 @@ export interface LineaLeida {
   tipo?: string;
   /** La línea original, para `bank_transactions.raw_data`. */
   crudo: Record<string, unknown>;
+  /**
+   * The bank's correction of an earlier movement, named by its native id (OFX
+   * `CORRECTACTION`/`CORRECTFITID`, MNE-001-1155). It is not a movement of its
+   * own: the importer applies it (`statement-corrections.ts`).
+   */
+  correction?: { action: 'REPLACE' | 'DELETE'; target: string };
 }
 
 /**

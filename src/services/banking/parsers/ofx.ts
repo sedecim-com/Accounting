@@ -42,6 +42,10 @@ import type { ExtractoLeido, LineaLeida } from './tipos.js';
 // bank's books; converting it to UTC would move it to November and to another
 // period. Only the first eight digits are read.
 //
+// A CORRECTION IS NOT A MOVEMENT. `CORRECTACTION` REPLACE or DELETE names
+// with `CORRECTFITID` the FITID it corrects; the line carries it as
+// `correction` and the importer applies it to that movement (MNE-001-1155).
+//
 // A CUT FILE IS REFUSED. A statement truncated in the middle still parses up
 // to the cut, and would enter with half its lines and the bank's whole
 // balance. A closing tag with nothing open, or an aggregate still open at the
@@ -140,14 +144,7 @@ function readTransaction(node: OfxNode, warnings: ColectorAvisos): LineaLeida | 
 
   const fitid = textOf(node, 'FITID');
   if (!fitid) warn(warnings, 'bank.ofx.missing_fitid', { line: node.line });
-  const action = textOf(node, 'CORRECTACTION');
-  if (action) {
-    warn(warnings, 'bank.ofx.correction', {
-      line: node.line,
-      action,
-      target: textOf(node, 'CORRECTFITID') ?? 'none',
-    });
-  }
+  const correction = correctionOf(node, warnings);
 
   const name = textOf(node, 'NAME') ?? textOf(child(node, 'PAYEE'), 'NAME');
   const memo = textOf(node, 'MEMO');
@@ -161,7 +158,23 @@ function readTransaction(node: OfxNode, warnings: ColectorAvisos): LineaLeida | 
     ...(fitid ? { referencia: fitid } : {}),
     ...(type ? { tipo: type } : {}),
     crudo: { __line: node.line, ...asRecord(node) },
+    ...(correction ? { correction } : {}),
   };
+}
+
+/**
+ * A REPLACE or DELETE that names the FITID it corrects goes to the importer,
+ * which applies it (MNE-001-1155). Anything else that looks like a correction
+ * cannot be applied: it stays a line of its own, warned.
+ */
+function correctionOf(node: OfxNode, warnings: ColectorAvisos): LineaLeida['correction'] {
+  const action = textOf(node, 'CORRECTACTION')?.toUpperCase();
+  const target = textOf(node, 'CORRECTFITID');
+  if ((action === 'REPLACE' || action === 'DELETE') && target) return { action, target };
+  if (action || target) {
+    warn(warnings, 'bank.ofx.correction', { line: node.line, action: action ?? 'none', target: target ?? 'none' });
+  }
+  return undefined;
 }
 
 /**

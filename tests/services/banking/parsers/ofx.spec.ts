@@ -176,6 +176,42 @@ describe('readOfx · the grammar', () => {
     expect(read.avisos.join(' ')).toMatch(/R1/);
   });
 
+  it('carries a REPLACE or DELETE correction with the FITID it names, for the importer to apply (MNE-001-1155)', () => {
+    const read = readOfx(
+      sgml(
+        '<STMTTRN>\n<TRNTYPE>POS\n<DTPOSTED>20261003\n<TRNAMT>-45.00\n<FITID>P1\n<NAME>CAFE\n</STMTTRN>\n' +
+          '<STMTTRN>\n<TRNTYPE>POS\n<DTPOSTED>20261003\n<TRNAMT>-54.00\n<FITID>P2\n<CORRECTFITID>P1\n' +
+          '<CORRECTACTION>REPLACE\n<NAME>CAFE\n</STMTTRN>\n' +
+          '<STMTTRN>\n<TRNTYPE>DEBIT\n<DTPOSTED>20261004\n<TRNAMT>-6.00\n<FITID>X1\n<CORRECTFITID>Q9\n' +
+          '<CORRECTACTION>delete\n<NAME>GONE\n</STMTTRN>\n'
+      ),
+      { format: 'ofx' }
+    );
+    expect(read.lineas.map((l) => l.correction)).toEqual([
+      undefined,
+      { action: 'REPLACE', target: 'P1' },
+      { action: 'DELETE', target: 'Q9' },
+    ]);
+    expect(read.avisos).toEqual([]);
+  });
+
+  it('keeps a correction it cannot apply as a line of its own, and warns', () => {
+    const read = readOfx(
+      sgml(
+        '<STMTTRN>\n<TRNTYPE>DEBIT\n<DTPOSTED>20261003\n<TRNAMT>-5.00\n<FITID>A1\n<CORRECTFITID>Z1\n' +
+          '<CORRECTACTION>MERGE\n<NAME>X\n</STMTTRN>\n' +
+          '<STMTTRN>\n<TRNTYPE>DEBIT\n<DTPOSTED>20261004\n<TRNAMT>-7.00\n<FITID>A2\n<CORRECTACTION>REPLACE\n' +
+          '<NAME>Y\n</STMTTRN>\n'
+      ),
+      { format: 'ofx' }
+    );
+    expect(read.lineas).toHaveLength(2);
+    expect(read.lineas.every((l) => l.correction === undefined)).toBe(true);
+    expect(read.avisos).toHaveLength(2);
+    expect(read.avisos[0]).toMatch(/MERGE of Z1/);
+    expect(read.avisos[1]).toMatch(/REPLACE of none/);
+  });
+
   it('skips a line whose amount cannot be read and says so', () => {
     const read = readOfx(
       sgml('<STMTTRN>\n<TRNTYPE>DEBIT\n<DTPOSTED>20261003\n<TRNAMT>abc\n<FITID>A1\n<NAME>X\n</STMTTRN>\n'),

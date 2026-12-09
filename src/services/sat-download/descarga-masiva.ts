@@ -1,8 +1,8 @@
 import { createHash } from 'node:crypto';
-import { XMLParser } from 'fast-xml-parser';
 import type pg from 'pg';
 import { query, withTransaction } from '../../database/connection.js';
 import { config } from '../../config/index.js';
+import { createXmlReader, normalizeAttributes } from '../../utils/xml-reader.js';
 import { CredentialError, withCredential } from '../fiscal-credentials/service.js';
 import { authenticateWithSat, forgetSatToken, type SatAuthContext, type SatAuthDeps } from './authentication.js';
 import { buildSignedRequest, SAT_DOWNLOAD_NS } from './ws-security.js';
@@ -75,13 +75,17 @@ export class SatDownloadError extends Error {
   }
 }
 
-const parser = new XMLParser({ removeNSPrefix: true, parseTagValue: false, ignoreAttributes: false, attributeNamePrefix: '' });
+// The SAT's answer is third-party XML, read with the shared reader (#218,
+// MNE-001-1163): an accent the SAT writes as `&#243;` in its message arrives
+// as the letter, `&#10;` in an attribute is a space (XML 1.0 §3.3.3), and
+// codes and ids stay the text the SAT sent. Attributes come under `@_`.
+const parser = createXmlReader({ trimValues: true });
 
 type XmlNode = Record<string, unknown> | undefined;
 const child = (node: unknown, name: string): XmlNode =>
   node && typeof node === 'object' ? ((node as Record<string, unknown>)[name] as XmlNode) : undefined;
 const attr = (node: XmlNode, name: string): string | undefined => {
-  const v = node?.[name];
+  const v = node?.[`@_${name}`];
   return typeof v === 'string' ? v : undefined;
 };
 /** The SAT's text is data: no control characters, bounded. */
@@ -118,7 +122,7 @@ async function callSat(
     });
     let envelope: XmlNode;
     try {
-      envelope = child(parser.parse(await res.text()), 'Envelope');
+      envelope = child(normalizeAttributes(parser.parse(await res.text()) as unknown), 'Envelope');
     } catch {
       envelope = undefined;
     }
