@@ -2289,6 +2289,31 @@ export const POLICY_CATALOG: PolicySpec[] = [
     priority: 57,
   },
   {
+    // MNE-001-1004 (#1073) · An asset or an inventory a person answered non-deductible. Reader:
+    // `answeredRole` (decision-answers.ts), handed the answer by pre-registration-service.ts for a
+    // CFDI with two answers or more; any value but vat_to_non_deductible_expense holds the CFDI.
+    key: 'capitalized_purchase_not_deductible',
+    textKey: 'capitalized_purchase_not_deductible',
+    category: 'contable',
+    question:
+      'A vendor\'s CFDI that a person answered as a fixed asset or inventory and also as non-deductible: where does its IVA, which is not creditable, go?',
+    impact:
+      'Governs a received CFDI that a person answered in the inbox (`bill inbox answer`) as a fixed asset or inventory (gasto_vs_activo) and as non-deductible (efectivo_no_deducible, combustible_efectivo); pre-registration-service.ts reads it once for each CFDI with two answers or more. With "hold" none is posted: the CFDI waits in the inbox naming both answers and this key. With "vat_to_non_deductible_expense" the asset or the inventory takes the price before IVA, and the IVA is one debit to the non-deductible expense (6900), which the DIOT reads as not creditable.',
+    options: [
+      { value: 'hold', label: 'Hold it: post none until the firm chooses' },
+      { value: 'vat_to_non_deductible_expense', label: 'The asset or the inventory at its price; its IVA to the non-deductible expense' },
+    ],
+    defaultValue: 'hold',
+    defaultRationale:
+      'The IVA of a purchase that is not deductible is not creditable (LIVA art. 5o. fr. I). IAS 16 and IAS 2, as the accounting manual of this system carries them, put non-recoverable taxes in the cost of the asset or the inventory; many firms take that IVA to the non-deductible expense instead. The first is not offered yet: the DIOT reads an IVA that is not creditable from the debit to the non-deductible expense. Holding posts nothing the firm did not choose: the conservative option of ADR-0006.',
+    whyAsking:
+      'Firms differ on where the IVA of an asset bought in cash above the limit goes. Until you choose, I post none: before this key such a CFDI took the first answer only and waited.',
+    whatIDo:
+      'With "hold" I leave the CFDI in the inbox and name both answers. With "vat_to_non_deductible_expense" I post the asset or the inventory at its price and its IVA to the non-deductible expense, and warn that the purchase itself is not deductible either.',
+    ifSkipped: 'I hold every CFDI answered both as an asset or inventory and as non-deductible: none is posted.',
+    priority: 62,
+  },
+  {
     // MNE-001-894 (#1073) · The rate a received CFDI in another currency is born at. Reader:
     // `receivedFxOf` (pre-registration-service.ts), once for each such CFDI, at both doors that
     // turn one into a bill; any value it does not know holds the CFDI, as `hold` does.

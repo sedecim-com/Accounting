@@ -90,6 +90,12 @@ export interface PolicyThresholds {
    * the panel does not know, the CFDI is held for a substitute (withholding-law.ts).
    */
   unwithheldFees?: string;
+  /**
+   * The `capitalized_purchase_not_deductible` answer (MNE-001-1004): an asset or
+   * an inventory answered non-deductible. Left out, or any value but
+   * `vat_to_non_deductible_expense`, no answer moves the expense and the door holds it.
+   */
+  capitalizedNotDeductible?: string;
 }
 
 export const DEFAULT_THRESHOLDS: PolicyThresholds = {

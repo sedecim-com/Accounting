@@ -2545,6 +2545,23 @@ export const ES: Record<keyof typeof EN, string> = {
   'policy.fx_payment_through_other_currency_account.option.bank_amount':
     'Registrar lo que tomó o abonó el banco, indicado con --bank-amount; la diferencia es diferencia cambiaria realizada',
 
+  'policy.capitalized_purchase_not_deductible.question':
+    'El CFDI de un proveedor que una persona contestó como activo fijo o inventario y además como no deducible: ¿a dónde va su IVA, que no es acreditable?',
+  'policy.capitalized_purchase_not_deductible.impact':
+    'Gobierna un CFDI recibido que una persona contestó en la bandeja (`bill inbox answer`) como activo fijo o inventario (gasto_vs_activo) y como no deducible (efectivo_no_deducible, combustible_efectivo); pre-registration-service.ts la lee una vez por cada CFDI con dos respuestas o más. Con «hold» ninguno se contabiliza: el CFDI espera en la bandeja nombrando las dos respuestas y esta clave. Con «vat_to_non_deductible_expense» el activo o el inventario toman el precio antes de IVA, y el IVA es un solo cargo al gasto no deducible (6900), que la DIOT lee como no acreditable.',
+  'policy.capitalized_purchase_not_deductible.rationale':
+    'El IVA de una compra que no es deducible no es acreditable (LIVA art. 5o. fr. I). La IAS 16 y la IAS 2, como las lleva el manual contable de este sistema, ponen los impuestos no recuperables en el costo del activo o del inventario; muchos despachos llevan ese IVA al gasto no deducible. Lo primero todavía no se ofrece: la DIOT lee un IVA no acreditable del cargo al gasto no deducible. Esperar no contabiliza nada que el despacho no eligió: la opción conservadora del ADR-0006.',
+  'policy.capitalized_purchase_not_deductible.why':
+    'Los despachos difieren sobre a dónde va el IVA de un activo pagado en efectivo por encima del límite. Mientras no elijas, no contabilizo ninguno: antes de esta clave un CFDI así tomaba sólo la primera respuesta y se quedaba esperando.',
+  'policy.capitalized_purchase_not_deductible.what':
+    'Con «hold» dejo el CFDI en la bandeja y nombro las dos respuestas. Con «vat_to_non_deductible_expense» registro el activo o el inventario a su precio y su IVA al gasto no deducible, y aviso que la compra misma tampoco es deducible.',
+  'policy.capitalized_purchase_not_deductible.if_skipped':
+    'Dejo en espera todo CFDI contestado a la vez como activo o inventario y como no deducible: ninguno se contabiliza.',
+  'policy.capitalized_purchase_not_deductible.option.hold':
+    'Esperar: no contabilizar ninguno hasta que el despacho elija',
+  'policy.capitalized_purchase_not_deductible.option.vat_to_non_deductible_expense':
+    'El activo o el inventario a su precio; su IVA al gasto no deducible',
+
   'policy.received_cfdi_exchange_rate.question':
     'Llega el CFDI de un proveedor en una moneda distinta de aquella en que se llevan los libros: ¿a qué tipo de cambio se registra?',
   'policy.received_cfdi_exchange_rate.impact':
@@ -5646,6 +5663,8 @@ export const ES: Record<keyof typeof EN, string> = {
     'La respuesta {decision} = {answer} queda guardada y el CFDI sigue detenido: la póliza que se le propone no tiene renglón en el rol {role}, que es el que la respuesta nombra, así que contabilizarla la ignoraría. No se contabilizó nada.',
   'error.CFDI_REQUIERE_DECISION.answer_entry_not_built':
     'La respuesta {decision} = {answer} queda guardada y el CFDI sigue detenido: un renglón está codificado a una cuenta que no es la {account}, la del rol {role}, ni una cuenta de gasto (un renglón codificado a una cuenta de gasto pasa solo a la {account}), así que su importe no caería donde la respuesta dice. Codifícalo a la {account} con `mnemosine bill inbox edit {id} --line <n> --account {account}` y córrelo de nuevo. No se contabilizó nada.',
+  'error.CFDI_REQUIERE_DECISION.answers_combination_not_built':
+    'Las respuestas {answers} quedan guardadas y el CFDI sigue detenido: {panelKey, select, none {ninguna póliza sigue a todas juntas (dos respuestas sobre el mismo hecho que se contradicen, o dos lugares a la vez para el gasto). Cambia una con `mnemosine bill inbox answer {id} <decision> <value>` y córrelo de nuevo} other {una compra contestada como activo o inventario y como no deducible tiene un IVA que no es acreditable, y a dónde va lo decide el despacho en {panelKey}, que por omisión la deja en espera. Elige con `mnemosine pending define {panelKey} vat_to_non_deductible_expense`, o cambia una respuesta con `mnemosine bill inbox answer {id} <decision> <value>`, y córrelo de nuevo}}. No se contabilizó nada.',
   'diot.finding.vat_not_creditable':
     'Gasto {billNumber}: {iva} de IVA pagado este mes no son acreditables. Su póliza llevó el IVA al gasto no deducible junto con el gasto (LIVA art. 5o. fr. I), así que el mes acredita 0.00 por él, como el mayor. La DIOT declara el valor de sus actos sin IVA acreditable; las casillas de IVA no acreditable todavía no se llenan (tarea pendiente), así que el archivo no declara los {iva}.',
   // ==== end of MNE-001-906 ====

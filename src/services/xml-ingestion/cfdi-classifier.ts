@@ -17,6 +17,7 @@ import {
   unwithheldFeesPolicyOf, withholdingByLaw, withholdingMismatchPolicyOf, withholdingQualifierOf,
   WITHHOLDING_MISMATCH_POLICIES, type LegalParameterReader,
 } from './withholding-law.js';
+import { answeredRole } from './decision-answers.js';
 
 // ============================================================
 // CFDI CLASSIFIER
@@ -482,8 +483,20 @@ export async function classifyParsed(
 
   if (mismatchQuestion) pending.push(mismatchQuestion);
 
-  // ── An answer can change the role of the expense line
-  const roleOverride = resolveRoleOverride(points, answers);
+  // ── An answer can change the role of the expense line. MNE-001-1004: every answer a
+  // person gave for this CFDI counts, whatever the order of the questions; the firm's
+  // panel answers apply, first one first, only when none of them names a role. A
+  // combination no entry follows moves nothing: the door holds it (decision-answers.ts).
+  const byDocument = answeredRole(
+    Object.fromEntries(points.filter((d) => d.id in answers).map((d) => [d.id, answers[d.id]])),
+    effectiveThresholds.capitalizedNotDeductible
+  );
+  const roleOverride =
+    'combination' in byDocument ? null : ((byDocument.role as AccountRole | null) ?? resolveRoleOverride(points, answers));
+  // An asset or an inventory answered non-deductible, under `vat_to_non_deductible_expense`:
+  // the purchase keeps its price and its IVA, not creditable (LIVA art. 5o. fr. I), is one
+  // debit to the non-deductible expense, as the split meal's below.
+  const vatApart = 'vatToNonDeductible' in byDocument;
 
   // MNE-001-906 · The IVA of an expense that is not deductible is not creditable
   // (LIVA art. 5o. fr. I). When an answer sends the expense line to the
@@ -512,19 +525,24 @@ export async function classifyParsed(
     (roleOverride === null || roleOverride === 'gasto')
       ? lawFigure(lisr, 'restaurantRate').value
       : null;
-  let mealNotDeductible = new Decimal(0);
+  // The non-deductible debit apart from the expense line: the split meal's, or the IVA under `vatApart`.
+  let notDeductibleApart = new Decimal(0);
 
   const lines: ProposedLine[] = [];
   const missingRoles: AccountRole[] = [];
   const unparked = opts.cashBasisVat === false ? offCashBasis() : null;
   for (const t of matched.posting) {
     if (vatWithExpense && isReceivedVat(t)) continue;
+    if (vatApart && isReceivedVat(t)) {
+      notDeductibleApart = notDeductibleApart.plus(t.amount(facts));
+      continue;
+    }
     const withItsVat = vatWithExpense !== null && t.role === 'gasto';
     let amount = withItsVat ? vatWithExpense.plus(t.amount(facts)).toNumber() : t.amount(facts);
     const split = mealRate !== null && (t.role === 'gasto' || isReceivedVat(t));
     if (split) {
       const share = restaurantShare(amount, mealRate);
-      mealNotDeductible = mealNotDeductible.plus(new Decimal(amount).minus(share));
+      notDeductibleApart = notDeductibleApart.plus(new Decimal(amount).minus(share));
       amount = share.toNumber();
     }
     if (t.omitIfZero && Math.abs(amount) < 0.005) continue;
@@ -550,7 +568,7 @@ export async function classifyParsed(
       ...(split && t.role === 'gasto' ? { shareOfConcepts: mealRate } : {}),
     });
   }
-  if (mealRate !== null && mealNotDeductible.greaterThan(0)) {
+  if ((mealRate !== null || vatApart) && notDeductibleApart.greaterThan(0)) {
     const acct = roleMap.get('gasto_no_deducible');
     if (!acct) missingRoles.push('gasto_no_deducible');
     const firstCredit = lines.findIndex((l) => l.credit !== null);
@@ -558,10 +576,20 @@ export async function classifyParsed(
       role: 'gasto_no_deducible',
       accountCode: acct?.code ?? null,
       accountName: acct?.name ?? null,
-      debit: round2(mealNotDeductible.toNumber()),
+      debit: round2(notDeductibleApart.toNumber()),
       credit: null,
-      description: 'Non-deductible share of the meal with its VAT, which is not creditable (LISR art. 28 fr. XX; LIVA art. 5o. fr. I)',
+      description: vatApart
+        ? 'VAT of a purchase answered non-deductible, which is not creditable (LIVA art. 5o. fr. I)'
+        : 'Non-deductible share of the meal with its VAT, which is not creditable (LISR art. 28 fr. XX; LIVA art. 5o. fr. I)',
     });
+  }
+  if (vatApart) {
+    warnings.push(
+      `Answered ${roleOverride} and non-deductible: its VAT, ${notDeductibleApart.toFixed(2)}, is not creditable (LIVA art. 5o. fr. I) ` +
+        'and posts to the non-deductible expense by policy capitalized_purchase_not_deductible=vat_to_non_deductible_expense. ' +
+        'The purchase itself is not deductible either (LISR art. 27 fr. III), and nothing records that on the asset card or the ' +
+        'inventory yet: its tax depreciation, or its cost when sold, must not be deducted.'
+    );
   }
 
   // ── The proposed entry must balance

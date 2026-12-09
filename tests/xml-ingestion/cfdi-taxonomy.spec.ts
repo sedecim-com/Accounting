@@ -430,6 +430,43 @@ describe('decisions for the user', () => {
     expect(entryOf(c)).toEqual(['gasto_no_deducible 6900 1160/0', 'cxp 2110 0/1160']);
   });
 
+  // MNE-001-1004 · Every answer of the CFDI counts, not only the first in the order of DECISIONS.
+  const assetInCash = { formaPago: '01', subtotal: 25000, iva: 4000, total: 29000 };
+  const keyAnswered = {
+    capitalizationThreshold: 20000, restaurantPolicy: 'split_85', iepsTreatment: 'costo', inventoryPolicy: 'perpetuos',
+    capitalizedNotDeductible: 'vat_to_non_deductible_expense',
+  };
+
+  it('a period expense answered non-deductible: 25,000.00 + 4,000.00 to 6900, though gasto_vs_activo comes first', async () => {
+    const c = await classify(assetInCash, { answers: { gasto_vs_activo: 'gasto', efectivo_no_deducible: 'no_deducible' } });
+    expect(entryOf(c)).toEqual(['gasto_no_deducible 6900 29000/0', 'cxp 2110 0/29000']);
+    expect(c.verdict).toBe('ready');
+  });
+
+  it('an asset answered non-deductible under vat_to_non_deductible_expense: the asset at its price, the IVA to 6900', async () => {
+    const c = await classify(assetInCash, {
+      answers: { gasto_vs_activo: 'activo_fijo', efectivo_no_deducible: 'no_deducible' }, thresholds: keyAnswered,
+    });
+    expect(entryOf(c)).toEqual(['activo_fijo 1210 25000/0', 'gasto_no_deducible 6900 4000/0', 'cxp 2110 0/29000']);
+    expect(c.lines[1].description).toMatch(/LIVA art\. 5/);
+    expect(c.warnings.join(' ')).toMatch(/LISR art\. 27 fr\. III/);
+    const inventory = await classify(assetInCash, {
+      answers: { gasto_vs_activo: 'inventario', efectivo_no_deducible: 'no_deducible' }, thresholds: keyAnswered,
+    });
+    expect(entryOf(inventory)).toEqual(['inventario 1150 25000/0', 'gasto_no_deducible 6900 4000/0', 'cxp 2110 0/29000']);
+  });
+
+  it('under the default of that key, or answers that contradict each other, no answer moves the expense', async () => {
+    const c = await classify(assetInCash, { answers: { gasto_vs_activo: 'activo_fijo', efectivo_no_deducible: 'no_deducible' } });
+    expect(roleOf(c, 'activo_fijo')).toBeUndefined();
+    expect(roleOf(c, 'gasto_no_deducible')).toBeUndefined();
+    const fuel = await classify(
+      { formaPago: '01', subtotal: 5000, iva: 800, total: 5800, claveProdServ: '15101514' },
+      { answers: { efectivo_no_deducible: 'gasto', combustible_efectivo: 'no_deducible' } }
+    );
+    expect(roleOf(fuel, 'gasto_no_deducible')).toBeUndefined();
+  });
+
   it('on books that keep no cash-basis IVA the creditable line goes with the expense too', async () => {
     const c = await classify(
       { formaPago: '01', subtotal: 5000, iva: 800, total: 5800 },
