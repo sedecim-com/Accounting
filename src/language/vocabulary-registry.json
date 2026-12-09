@@ -6978,6 +6978,30 @@
     },
     {
       "class": "policy-key",
+      "where": "non_deductible_vat_correction",
+      "es": "non_deductible_vat_correction",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English (MNE-001-907): whether the census of bills reclassified as non-deductible whose VAT a payment left in 1130 also proposes their correcting drafts."
+    },
+    {
+      "class": "policy-value",
+      "where": "non_deductible_vat_correction/list_only",
+      "es": "list_only",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English: the census names the bills and nothing is written."
+    },
+    {
+      "class": "policy-value",
+      "where": "non_deductible_vat_correction/draft_correction",
+      "es": "draft_correction",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English: a person's request writes one draft per bill for review."
+    },
+    {
+      "class": "policy-key",
       "where": "imss_old_age_band_edge",
       "es": "imss_old_age_band_edge",
       "en": null,

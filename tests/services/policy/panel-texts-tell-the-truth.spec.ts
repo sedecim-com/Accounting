@@ -615,6 +615,46 @@ describe('benefit_payment_correction_period — the text names its reader and ci
   });
 });
 
+// MNE-001-907 (#1075). Whether the census of bills reclassified as
+// non-deductible whose VAT a payment left in 1130 also proposes their drafts.
+// The text names its reader and its door, and cites only the two norms the
+// payables manual carries with their source.
+describe('non_deductible_vat_correction — the text names its reader and cites only what the corpus carries', () => {
+  const s = spec('non_deductible_vat_correction');
+  const reader = (): string => {
+    const files = sourcesNamed('non-deductible-vat-correction.ts');
+    expect(files).toHaveLength(1);
+    return fs.readFileSync(files[0], 'utf8');
+  };
+
+  it('names its reader, which declares the key, reads it and refuses by key under the default list_only', () => {
+    expect(s.impact).toMatch(/non-deductible-vat-correction\.ts reads it for each request/);
+    expect(reader()).toMatch(/NON_DEDUCTIBLE_VAT_CORRECTION_POLICY = 'non_deductible_vat_correction'/);
+    expect(reader()).toMatch(/getPolicy\(scope, NON_DEDUCTIBLE_VAT_CORRECTION_POLICY, c\)/);
+    expect(reader()).toMatch(/key: 'ap\.non_deductible_vat_correction\.list_only'/);
+    expect(s.defaultValue).toBe('list_only');
+    expect(s.options.map((o) => o.value)).toEqual(['list_only', 'draft_correction']);
+  });
+
+  it('names the door that exists, and says nothing is posted or reopened', () => {
+    expect(s.impact).toMatch(/`npm run correct:non-deductible-vat`/);
+    const scripts = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')) as { scripts: Record<string, string> };
+    expect(scripts.scripts['correct:non-deductible-vat']).toBe('tsx scripts/correct-non-deductible-vat.ts');
+    expect(s.impact).toMatch(/nothing is posted and no period is reopened/);
+  });
+
+  it('cites LIVA art. 5o. fr. I and LISR art. 27 fr. III, in English and in Spanish, as the payables manual carries them', () => {
+    const norms = (text: string): string[] =>
+      [...new Set([...text.matchAll(/\b(LISR art\. \d+ fr\. [IVX]+|LIVA art\. \d+o\. fr\. [IVX]+|CFF|RMF|NIF [A-E]-\d+)\b/g)].map((m) => m[1]))].sort();
+    expect(s.defaultRationale).toBe(t('policy.non_deductible_vat_correction.rationale', {}, 'en'));
+    expect(norms(s.defaultRationale)).toEqual(['LISR art. 27 fr. III', 'LIVA art. 5o. fr. I']);
+    expect(norms(t('policy.non_deductible_vat_correction.rationale', {}, 'es'))).toEqual(['LISR art. 27 fr. III', 'LIVA art. 5o. fr. I']);
+    const manual = fs.readFileSync(path.join(ROOT, 'src/ai/docs/payables.md'), 'utf8');
+    expect(manual).toMatch(/LIVA art\. 5o\., fr\. I \(https:\/\/www\.diputados\.gob\.mx\/LeyesBiblio\/pdf\/LIVA\.pdf/);
+    expect(manual).toMatch(/LISR art\. 27 fr\. III/);
+  });
+});
+
 // MNE-001-948 (#1079). Under `crear_pago` a REP creates a payment only when its
 // form moved money. No new key: the text of the existing one says so, and the
 // forms it names are the reader's allow-list.

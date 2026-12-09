@@ -3348,6 +3348,33 @@ export const POLICY_CATALOG: PolicySpec[] = [
     priority: 45,
   },
   {
+    // MNE-001-907 (#1075) · Whether the census of bills reclassified as
+    // non-deductible whose VAT a payment left in 1130 also proposes their
+    // correcting drafts. Reader: `draftNonDeductibleVatCorrection`
+    // (accounting/non-deductible-vat-correction.ts).
+    key: 'non_deductible_vat_correction',
+    textKey: 'non_deductible_vat_correction',
+    jurisdictions: MEXICO_ONLY,
+    category: 'contable',
+    question:
+      'A bill reclassified as non-deductible whose VAT a payment left credited in 1130: do I only list it, or also propose its correcting draft?',
+    impact:
+      'It governs `npm run correct:non-deductible-vat`; non-deductible-vat-correction.ts reads it for each request. The census lists each bill the AP door reclassified to the non-deductible expense (cash above the LISR art. 27 fr. III limit) whose VAT its payments released to 1130 anyway, with the month the IVA workpaper credited it and whether that month\'s return is filed, and writes nothing under either answer. With "list_only" a request for drafts is refused and nothing is written. With "draft_correction" a person\'s request writes one draft per bill for `mnemosine review`, DR 1135 / CR 1130, dated the day of its last release, or as cfdi_periodo_cerrado says when that period is not open or its month is filed; nothing is posted and no period is reopened. The complementary return of a filed month is named, never filed.',
+    options: [
+      { value: 'list_only', label: 'List the bills and write nothing' },
+      { value: 'draft_correction', label: 'Propose one draft per bill for a person to post in review' },
+    ],
+    defaultValue: 'list_only',
+    defaultRationale:
+      'The VAT of an expense that is not deductible is not creditable (LIVA art. 5o. fr. I; LISR art. 27 fr. III for cash above the limit), so the correction is due; but it moves the ledger of months that may already be declared, and only a person weighs that against a complementary return. Listing writes nothing, the conservative option of ADR-0006.',
+    whyAsking:
+      'The correction changes the VAT ledger of months your firm may have already declared, and I cannot tell whether you want it proposed now or prefer to settle those months with a complementary return first.',
+    whatIDo:
+      'With "list_only" I name each bill, its VAT in 1130 and the month it was credited, and write nothing. With "draft_correction" I also propose, when a person asks, one draft per bill; a person posts it in review.',
+    ifSkipped: 'I only list the bills: nothing is drafted.',
+    priority: 45,
+  },
+  {
     // T13 · Se añade al final, que es donde crece el catálogo.
     //
     // LA MITAD QUE NO SE PREGUNTA. La balanza y el estado de resultados

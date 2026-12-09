@@ -37,6 +37,7 @@
     "census:benefit-payments": "tsx scripts/benefit-payment-census.ts",
     "correct:benefit-payments": "tsx scripts/correct-benefit-payments.ts",
     "correct:split-meal-vat": "tsx scripts/correct-split-meal-vat.ts",
+    "correct:non-deductible-vat": "tsx scripts/correct-non-deductible-vat.ts",
     "census:class-iv-risk-premium": "tsx scripts/class-iv-risk-premium-census.ts",
     "census:macrs": "tsx scripts/macrs-census.ts",
     "backfill:account-roles": "tsx scripts/rellenar-roles-de-cuenta.ts",

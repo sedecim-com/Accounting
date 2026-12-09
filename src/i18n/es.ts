@@ -3124,6 +3124,22 @@ export const ES: Record<keyof typeof EN, string> = {
     'Hoy, en el periodo abierto: no cambia ningún mes ya reportado',
   'policy.benefit_payment_correction_period.option.last_payment_month':
     'El último día del mes del pago más reciente que se corrige, si ese mes está abierto',
+  'policy.non_deductible_vat_correction.question':
+    'Un gasto reclasificado como no deducible cuyo IVA un pago dejó acreditado en la 1130: ¿sólo lo listo, o además propongo su borrador de corrección?',
+  'policy.non_deductible_vat_correction.impact':
+    'Gobierna `npm run correct:non-deductible-vat`; non-deductible-vat-correction.ts la lee en cada solicitud. El censo lista cada gasto que la puerta de cuentas por pagar reclasificó al gasto no deducible (efectivo sobre el límite de la LISR art. 27 fr. III) cuyo IVA sus pagos pasaron de todos modos a la 1130, con el mes en que el papel del IVA lo acreditó y si ese mes tiene declaración registrada, y no escribe nada con ninguna de las dos respuestas. Con "list_only" una solicitud de borradores se rechaza y no se escribe nada. Con "draft_correction" la solicitud de una persona escribe un borrador por gasto para `mnemosine review`, cargo a la 1135 y abono a la 1130, con fecha del día de su última liberación, o como diga cfdi_periodo_cerrado cuando ese periodo no está abierto o su mes está declarado; no se postea nada y no se reabre ningún periodo. La complementaria de un mes declarado se nombra, nunca se presenta.',
+  'policy.non_deductible_vat_correction.rationale':
+    'El IVA de un gasto que no es deducible no es acreditable (LIVA art. 5o. fr. I; LISR art. 27 fr. III para el efectivo sobre el límite), así que la corrección procede; pero mueve el mayor de meses que pueden estar ya declarados, y sólo una persona lo pondera frente a una complementaria. Listar no escribe nada: la opción conservadora del ADR-0006.',
+  'policy.non_deductible_vat_correction.why':
+    'La corrección cambia el mayor del IVA de meses que tu despacho pudo haber declarado ya, y no sé si quieres que la proponga ahora o prefieres resolver primero esos meses con una complementaria.',
+  'policy.non_deductible_vat_correction.what':
+    'Con "list_only" nombro cada gasto, su IVA en la 1130 y el mes en que se acreditó, y no escribo nada. Con "draft_correction" además propongo, cuando una persona lo pide, un borrador por gasto; una persona lo postea en la revisión.',
+  'policy.non_deductible_vat_correction.if_skipped':
+    'Sólo listo los gastos: no se propone ningún borrador.',
+  'policy.non_deductible_vat_correction.option.list_only':
+    'Listar los gastos sin escribir nada',
+  'policy.non_deductible_vat_correction.option.draft_correction':
+    'Proponer un borrador por gasto que una persona postea en la revisión',
   'payroll.benefit_correction.draft_pending':
     'Ya hay una corrección de prestaciones pagadas a sueldos en espera de revisión para esta entidad: el borrador {draft}. Apruébalo o recházalo en mnemosine review; un segundo borrador corregiría dos veces los mismos pagos. No se escribió nada.',
   'payroll.benefit_correction.nothing_left':
@@ -5666,6 +5682,16 @@ export const ES: Record<keyof typeof EN, string> = {
   'ap.split_meal_correction.entity_unknown':
     'La entidad no existe en este inquilino. No se escribió nada.',
   // ---- end of MNE-001-1054 ----
+  // ---- MNE-001-907 · the VAT of a bill reclassified as non-deductible that a payment left in 1130; see en.ts ----
+  'ap.non_deductible_vat_correction.list_only':
+    'La clave del panel {key} dice list_only: el censo nombra los gastos y no escribe nada. Para un borrador por gasto, una persona la contesta primero: mnemosine pending define {key} draft_correction. No se escribió nada.',
+  'ap.non_deductible_vat_correction.nothing_to_draft':
+    'No hay nada que proponer. De los {named} gastos que nombra el censo, {pending} ya tienen una corrección esperando en mnemosine review y {blocked} no se pueden fechar: su periodo no está abierto o su mes está declarado, y cfdi_periodo_cerrado no dice periodo_actual. Los demás todavía no tienen IVA en la 1130 que corregir. No se escribió nada.',
+  'ap.non_deductible_vat_correction.reason_required':
+    'Una corrección necesita su motivo: di por qué se pide (--reason). No se escribió nada.',
+  'ap.non_deductible_vat_correction.entity_unknown':
+    'La entidad no existe en este inquilino. No se escribió nada.',
+  // ---- end of MNE-001-907 ----
   // ---- MNE-001-894 · a received CFDI in a currency other than the entity's: held, or converted; see en.ts ----
   'error.CFDI_REQUIERE_DECISION.received_foreign_currency':
     'Este CFDI recibido viene en {currency} {stated, select, no {y no declara tipo de cambio (TipoCambio),} other {con tipo de cambio {rate}}} y los libros se llevan en {functional}. Contabilizar sus cifras tal cual registraría importes en {currency} como si fueran {functional}, así que no se contabilizó ni se escribió nada: espera en la bandeja. El despacho elige a qué tipo de cambio se registra un CFDI así con `mnemosine pending define received_cfdi_exchange_rate document_rate` (el TipoCambio del propio CFDI) o `published_rate` (el tipo de fuente_tipo_cambio para la fecha del CFDI); mientras la respuesta sea `hold`, la de omisión, ninguno se contabiliza.',
