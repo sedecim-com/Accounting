@@ -299,7 +299,10 @@ router.get('/aged-payables', requirePermission('reports:read'), requireEntityAcc
   const entityId = entity_id as string || req.entityId;
   const asOf = as_of_date as string || (await todayForEntity(entityId as string));
 
-  const report = await getAgedPayables(entityId as string, { asOfDate: asOf, order: 'party' });
+  // MNE-001-649: a stated as_of_date is read as that date; without one, today's balances.
+  const report = await getAgedPayables(entityId as string, {
+    asOfDate: asOf, order: 'party', reconstruct: Boolean(as_of_date),
+  });
 
   res.json({
     data: {

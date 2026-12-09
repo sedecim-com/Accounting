@@ -6705,7 +6705,6 @@ export const ES: Record<keyof typeof EN, string> = {
   'report.balance_sheet.unbalanced': 'El balance general no cuadra: activo {assets} contra pasivo más capital {total}, una diferencia de {difference}. El propio mayor es inconsistente a esta fecha; corre `mnemosine entry check` y concilia los auxiliares antes de confiar en cualquier estado.',
   'report.income_statement.period_required': 'Un estado de resultados cubre un periodo. Pasa --period <expr>, o --since y --until juntos.',
   'report.general_ledger.page_totals': 'Cargos de la página {debits}   abonos de la página {credits}   ({shown} de {total, plural, one {# movimiento} other {# movimientos}})',
-  'report.aging.as_of_due_dates_only': '--as-of {date} sólo envejece los vencimientos. Los importes son los saldos abiertos de hoy, no los saldos como estaban en esa fecha.',
   'report.view.scope': 'totales de cada vista contra el mayor vivo',
   'report.view.stale': 'Al menos una vista ya no coincide con el mayor. El disparador de refresco sólo se activa cuando un asiento queda contabilizado, así que las migraciones y las cargas masivas dejan atrás a las vistas. Reconstrúyelas con `mnemosine report view sync`.',
   'report.view.fresh': 'Todas las vistas de informes coinciden con el mayor.',
