@@ -576,6 +576,35 @@ describe('fx_payment_through_other_currency_account — the text names its reade
   });
 });
 
+// MNE-001-956 (#101). A role repointed away from an account that keeps a
+// balance or open documents. The text names its reader and when it reads; the
+// default refuses; no standard decides it, so the rationale cites ADR-0006 only.
+describe('role_repoint_with_history — the text names its reader, the default refuses, and it cites no norm it does not rest on', () => {
+  const s = spec('role_repoint_with_history');
+
+  it('account-roles-service.ts reads it once, only over history, and knows its two values; the default is refuse', () => {
+    expect(s.impact).toMatch(/account-roles-service\.ts reads it only when the account the role leaves has a posted balance other than zero or open documents/);
+    const files = sourcesNamed('account-roles-service.ts');
+    expect(files).toHaveLength(1);
+    const reader = fs.readFileSync(files[0], 'utf8');
+    expect(reader).toMatch(/REPOINT_POLICY = 'role_repoint_with_history'/);
+    expect(reader).toMatch(/REPOINT_VALUES = \['refuse', 'warn'\]/);
+    expect(reader.match(/REPOINT_POLICY, client\)/g)).toHaveLength(1);
+    expect(reader.match(/await guardRepoint\(/g)).toHaveLength(1);
+    expect(s.defaultValue).toBe('refuse');
+    expect(s.options.map((o) => o.value)).toEqual(['refuse', 'warn']);
+    expect(s.ifSkipped).toMatch(/I refuse/);
+  });
+
+  it('says no standard decides it and cites ADR-0006 alone, the same in English and in Spanish', () => {
+    const norms = (text: string): string[] => [...new Set([...text.matchAll(/\b(NIF [A-E]-\d+|ADR-\d+|CFF|LISR|LIVA)\b/g)].map((m) => m[1]))].sort();
+    expect(s.defaultRationale).toBe(t('policy.role_repoint_with_history.rationale', {}, 'en'));
+    expect(s.defaultRationale).toMatch(/^No standard decides this/);
+    expect(norms(s.defaultRationale)).toEqual(['ADR-0006']);
+    expect(norms(t('policy.role_repoint_with_history.rationale', {}, 'es'))).toEqual(['ADR-0006']);
+  });
+});
+
 // MNE-001-878 (#111), part 4. In which period the correction of benefits paid
 // to wages while provisioned is dated. The text names its reader and its
 // door, and cites NIF B-1 only as the corpus carries it.

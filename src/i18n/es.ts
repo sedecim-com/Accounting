@@ -162,6 +162,9 @@ export const ES: Record<keyof typeof EN, string> = {
     'La póliza {entry} es de depreciación y su activo no está en esta entidad: la reversión no se aplicó',
   'error.ALREADY_VOID': 'La póliza ya está anulada',
   'error.POLICY_VALUE_UNKNOWN': '{policy} = "{value}" no es un valor que este sistema conozca ({known}); no se aplicó nada.',
+  // MNE-001-956; see en.ts
+  'error.VALIDATION_ERROR.account_role.repoint_has_history':
+    'El rol {role}{qualifier} apunta a {code}, que todavía tiene un saldo de {balance}{side, select, debit { deudor} credit { acreedor} other {}} y {documents} {documents, plural, one {documento abierto posteado} other {documentos abiertos posteados}} por ella. Varias lecturas buscan los importes de un documento por el rol como está mapeado hoy, y dejarían de encontrarlos en {code}; el despacho contesta refuse a role_repoint_with_history. No se escribió nada. Espera a que {code} quede saldada o, para reapuntar encima, contesta `mnemosine pending define role_repoint_with_history warn`.',
   // ---- MNE-001-862 · a hand entry is stated at the minor unit of the functional currency; see en.ts ----
   'error.VALIDATION_ERROR.entry_line_minor_unit':
     'Renglón {line}: "{amount}" es más fino que la unidad mínima de {currency} ({decimals} decimales). El mayor registra {currency} a su unidad mínima: escribe el importe con no más decimales que ésos.',
@@ -2541,6 +2544,22 @@ export const ES: Record<keyof typeof EN, string> = {
     'Rechazarlo: el dinero pasa por una cuenta en su propia moneda',
   'policy.fx_payment_through_other_currency_account.option.bank_amount':
     'Registrar lo que tomó o abonó el banco, indicado con --bank-amount; la diferencia es diferencia cambiaria realizada',
+
+  'policy.role_repoint_with_history.question':
+    'Se reapunta un rol con `account role set` desde una cuenta que todavía tiene saldo o documentos abiertos posteados por ella: ¿se hace el reapunte?',
+  'policy.role_repoint_with_history.impact':
+    'Gobierna `account role set` cuando el rol ya apunta a otra cuenta; account-roles-service.ts la lee sólo cuando la cuenta que deja el rol tiene saldo posteado distinto de cero o documentos abiertos (facturas y gastos todavía por cobrar o pagar cuya propia póliza tiene un renglón en esa cuenta). Con "refuse" el reapunte no se hace, no se escribe nada, y el mensaje da ese saldo y cuántos documentos. Con "warn" el reapunte se hace, y la salida y la fila de bitácora dan las mismas cifras. Varias lecturas buscan los importes de un documento por el rol como está mapeado hoy, no como estaba cuando se posteó: tras un reapunte así, un gasto anterior deja de ver su nota de crédito en la cuenta por pagar, de modo que `payment unapply` lo rechaza como «closed short», y pagarlo no libera IVA de la cuenta de pendiente. Nunca se rechaza un rol que se mapea por primera vez, una variante calificada nueva, ni un reapunte a la cuenta que el rol ya usa. El saldo es el de toda la cuenta, aunque otro rol la comparta.',
+  'policy.role_repoint_with_history.rationale':
+    'Ninguna norma lo decide: es control sobre el mapeo que dirige el posteo. Los documentos ya posteados conservan sus renglones en la cuenta anterior, y las lecturas que los buscan por rol dejan de encontrarlos ahí. Rechazar no escribe nada hasta que la cuenta anterior se salde o una persona elija reapuntar encima: la opción conservadora del ADR-0006, y la única que no puede dejar un documento sin ver sin que alguien lo decida.',
+  'policy.role_repoint_with_history.why':
+    'Unos despachos reapuntan un rol sólo a una cuenta limpia; otros lo mueven a mitad del año a una subcuenta y limpian la anterior a mano. Mientras no elijas, rechazo un reapunte que deja atrás saldo o documentos abiertos.',
+  'policy.role_repoint_with_history.what':
+    'Con "refuse" rechazo el reapunte y doy el saldo y los documentos abiertos que conserva la cuenta anterior. Con "warn" lo reapunto, doy las mismas cifras y las dejo en la fila de bitácora.',
+  'policy.role_repoint_with_history.if_skipped': 'Rechazo un reapunte que deja atrás saldo o documentos abiertos.',
+  'policy.role_repoint_with_history.option.refuse':
+    'Rechazar el reapunte mientras la cuenta que deja tenga saldo o documentos abiertos',
+  'policy.role_repoint_with_history.option.warn':
+    'Reapuntarlo, y dar el saldo y los documentos abiertos que deja atrás',
 
   'policy.received_cfdi_exchange_rate.question':
     'Llega el CFDI de un proveedor en una moneda distinta de aquella en que se llevan los libros: ¿a qué tipo de cambio se registra?',
@@ -5776,6 +5795,8 @@ export const ES: Record<keyof typeof EN, string> = {
   'ledger.account.balance.open_period_note':
     'Nota: beginning_balance solo se siembra en el cierre duro; en periodos abiertos lee la actividad, no el acumulado.',
   'ledger.account.role.set.would_point': 'El rol {role}{qualifier} apuntaría a {code} {name}',
+  'ledger.account.role.set.left_history':
+    '{code} conserva un saldo de {balance}{side, select, debit { deudor} credit { acreedor} other {}} y {documents} {documents, plural, one {documento abierto posteado} other {documentos abiertos posteados}} por ella (role_repoint_with_history = warn): las lecturas por rol ya no los encuentran ahí.',
   'ledger.account.role.seed.done':
     '{roles, plural, one {# rol mapeado} other {# roles mapeados}}, {accounts, plural, one {# cuenta base creada} other {# cuentas base creadas}}',
   'ledger.account.role.seed.unmapped': ' — sin mapear: {roles}',
