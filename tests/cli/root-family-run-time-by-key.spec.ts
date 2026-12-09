@@ -232,6 +232,15 @@ describe('under es-MX, review and ingest speak Spanish (MNE-001-801)', () => {
     expect(await es(run('review', '--dry-run'))).toContain('\n(ensayo: 2 borradores pendientes; no se aprobó ni se rechazó nada)\n[exit 0]');
   });
 
+  it('review: a line with a foreign origin shows it under the line (MNE-001-1025)', async () => {
+    const usd = { currency: 'USD', foreign_amount: 10000, exchange_rate: 18.5 };
+    const loan = { entry_date: '2026-11-03', description: 'Préstamo', lines: [{ account_code: '1102', debit: 185000, ...usd }, { account_code: '2510', credit: 185000, ...usd }] };
+    world.drafts = [{ id: 'd1', status: 'pending_review', ai_confidence: 0.9, ai_reasoning: 'contrato', origin: null, payload: loan }];
+    world.answers = [null];
+    const out = await es(run('review', '--yes'));
+    expect(out).toMatch(/\n {2}1102 +185000\.00 +\n {14}en USD: 10000 a 18\.5\n {2}2510 +185000\.00\n {14}en USD: 10000 a 18\.5\n/);
+  });
+
   it('review: the queue, from its header to its closing count', async () => {
     world.drafts = drafts(8);
     world.verdicts = ['ok', 'invalid', 'ok', 'fails'];

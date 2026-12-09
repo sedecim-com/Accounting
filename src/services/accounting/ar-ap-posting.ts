@@ -41,7 +41,7 @@ import {
 import { tenantDe } from '../audit/audit-log.js';
 import { getPolicy } from '../policy/policy-service.js';
 import { queryHeldNoteIvaByCashedReceipt, queryInvoiceEntryNetOnAccount } from '../reporting/report-service.js';
-import { minorUnitDecimals } from '../fx/conversion.js';
+import { documentLineAtMinorUnit, minorUnitDecimals } from '../fx/conversion.js';
 
 // ============================================================
 // AR/AP → GL POSTING
@@ -182,10 +182,12 @@ export async function conversionCentLine(
  * the rounding moved go to the largest line. The entry is then the document's
  * total and tax as stated, and no account but the lines' own takes a cent. A
  * document that did not foot is left as it rounds, for the engine to refuse.
+ * A line that rounds to 0.00 is refused by key before any cent moves
+ * (MNE-001-1021): a bill keeps its finer lines until here.
  */
-export function documentLinesAtMinorUnit(amounts: string[], rest: Decimal.Value, decimals: number): string[] {
+export function documentLinesAtMinorUnit(amounts: string[], rest: Decimal.Value, currency: string): string[] {
   const sum = (list: Decimal.Value[]): Decimal => list.reduce<Decimal>((s, a) => s.plus(a), new Decimal(0));
-  const rounded = amounts.map((a) => new Decimal(a).toDecimalPlaces(decimals, Decimal.ROUND_HALF_UP));
+  const rounded = amounts.map((a) => documentLineAtMinorUnit(a, currency));
   const moved = new Decimal(rest).minus(sum(rounded));
   if (!moved.isZero() && sum(amounts).equals(rest)) {
     const largest = rounded.reduce((at, a, i) => (a.greaterThan(rounded[at]) ? i : at), 0);
@@ -278,7 +280,7 @@ export async function postInvoiceEntry(
     : documentLinesAtMinorUnit(
         lines.map((line) => line.line_amount),
         new Decimal(invoice.total_amount).minus(invoice.tax_amount || '0'),
-        minorUnitDecimals(functional)
+        functional
       );
   const credits: JeLine[] = lines.map((line, i) => ({
     account_id: line.revenue_account_id || requireRole(roles, 'ingreso'),
@@ -420,7 +422,7 @@ export async function postBillEntry(
     : documentLinesAtMinorUnit(
         lines.map((line) => line.line_amount),
         new Decimal(bill.total_amount).minus(bill.tax_amount || '0'),
-        minorUnitDecimals(funcional)
+        funcional
       );
   const cargos: JeLine[] = lines.map((line, i) => ({
     account_id: line.account_id || requireRole(roles, 'gasto'),

@@ -19,7 +19,7 @@ import {
 } from '../accruals/prepaid-service.js';
 import { LIVE_ROW, assetsOutOfUseNote, metodoDeLaBase, unitsOfProductionNote, type BaseDepreciacion } from '../assets/depreciation.js';
 import { queryAccumulatedBalances } from '../reporting/report-service.js';
-import { DEFAULT_FUNCTIONAL_CURRENCY, minorUnitDecimals } from '../fx/conversion.js';
+import { DEFAULT_FUNCTIONAL_CURRENCY, atMinorUnit, minorUnitDecimals } from '../fx/conversion.js';
 import { functionalCurrencyOf } from './moneda-origen.js';
 import { AccountingError, NotFoundError } from '../../utils/errors.js';
 import { logger } from '../../utils/logger.js';
@@ -2307,9 +2307,13 @@ export async function verificarQueElEjercicioBarrio(
     .join('; ');
 
   if (severidadDeResultadoSinBarrer(valorDelPanel) === 'bloquear') {
+    const onlyFraction = await allBelowMinorUnit(client, entityId, residuos.rows);
     throw new AccountingError(
       'RESULTADO_SIN_BARRER',
-      { key: 'error.RESULTADO_SIN_BARRER', params: { count: residuos.rows.length, detail: detalle } }
+      {
+        key: onlyFraction ? 'error.RESULTADO_SIN_BARRER.subcent' : 'error.RESULTADO_SIN_BARRER',
+        params: { count: residuos.rows.length, detail: detalle },
+      }
     );
   }
 
@@ -2318,6 +2322,27 @@ export async function verificarQueElEjercicioBarrio(
     'revisa el barrido antes de firmar los estados del ejercicio.';
   avisos.push(aviso);
   logger.warn(aviso, { entity_id: entityId, fiscal_period_id: periodId });
+}
+
+/**
+ * MNE-001-1024 (#1066): whether EVERY residue is below the minor unit of the
+ * entity's currency, i.e. the sweep's own cut (`atMinorUnit` down) leaves
+ * nothing of it. That is a fraction posted at four decimals before 862 part 2f,
+ * and its refusal names `ledger subcent list` / `ledger subcent correct`
+ * (MNE-001-863). One residue of a cent or more keeps the general text.
+ *
+ * NOTE: no currency has a minor unit above 1, so a residue of a whole unit or
+ * more answers without reading the currency: the extra statement runs only on
+ * a refusal that can be a fraction.
+ */
+async function allBelowMinorUnit(
+  client: pg.PoolClient,
+  entityId: string,
+  residues: ReadonlyArray<{ balance: string }>
+): Promise<boolean> {
+  if (residues.some((r) => new Decimal(r.balance).abs().greaterThanOrEqualTo(1))) return false;
+  const currency = await functionalCurrencyOf(client, entityId);
+  return residues.every((r) => atMinorUnit(r.balance, 'down', currency).isZero());
 }
 
 // Need to import pg for the client type
