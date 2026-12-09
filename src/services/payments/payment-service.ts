@@ -514,8 +514,8 @@ function assertMoneda(numero: string, delDocumento: string, delPago: string | un
  * R4 · The exchange context of a payment or a collection, or null when its
  * documents are in the entity's functional currency.
  *
- * assertMoneda already made the payment and its documents share a currency;
- * what is left is whether that currency is the functional one. If it is not,
+ * assertMoneda and assertOneCurrency already made the payment and its
+ * documents share a currency; what is left is whether that currency is the functional one. If it is not,
  * the entry needs the rate of the PAYMENT DAY: explicit from the caller, or
  * resolved from exchange_rates with the source the `fuente_tipo_cambio`
  * policy dictates. Each document is extinguished at the rate it was born
@@ -679,6 +679,7 @@ export async function recordVendorPayment(
       });
     }
     await assertOneParty(client, entrada.entityId, 'vendor', documentos, billVendors);
+    assertOneCurrency('vendor', documentos);
 
     const fx = await foreignCurrencyContext(client, entrada, documentos, fxApps, 'pagarlo');
     if (entrada.bankAmount !== undefined && fx) assertBankAmount(entrada.bankAmount, fx.monedaFuncional, 'proveedor');
@@ -961,6 +962,7 @@ export async function recordCustomerPayment(
       });
     }
     await assertOneParty(client, entrada.entityId, 'customer', documentos, invoiceCustomers);
+    assertOneCurrency('customer', documentos);
 
     // MNE-001-082 · A FOREIGN-CURRENCY COLLECTION CONVERTS AND REALISES ITS
     // DIFFERENCE (NIF B-15), with the same reader the vendor payment uses:
@@ -1253,7 +1255,7 @@ const PAGABLES = ['approved', 'posted', 'partially_paid'] as const;
 /** Una factura se cobra cuando ya salió al cliente y su ingreso está contabilizado. */
 const COBRABLES = ['sent', 'viewed', 'partially_paid', 'overdue'] as const;
 
-/** assertMoneda ya garantizó que son todas la misma. */
+/** assertMoneda (currency declared) or assertOneCurrency (none declared) already made them all one. */
 function currencyOf(documentos: DocumentoAplicado[]): string {
   return documentos[0]?.moneda ?? 'MXN';
 }
@@ -1338,6 +1340,24 @@ async function assertOneParty(
       ? 'error.VALIDATION_ERROR.payment.invoices_of_several_customers'
       : 'error.VALIDATION_ERROR.payment.bills_of_several_vendors',
     params: { documents: documents.map((d, i) => `${d.numero} (${labels[i]})`).join(', ') },
+  });
+}
+
+/**
+ * MNE-001-1159 · A payment is an amount in one currency, and each document is
+ * settled in its own at its own rate (NIF B-15). With the currency declared,
+ * assertMoneda already refused any document in another; without it, each
+ * document was compared with itself and the payment took the first one's
+ * currency, so documents in two currencies are refused before anything is
+ * written, naming each document and its currency.
+ */
+function assertOneCurrency(kind: 'customer' | 'vendor', documents: readonly DocumentoAplicado[]): void {
+  if (new Set(documents.map((d) => d.moneda)).size <= 1) return;
+  throw new ValidationError({
+    key: kind === 'customer'
+      ? 'error.VALIDATION_ERROR.payment.invoices_in_several_currencies'
+      : 'error.VALIDATION_ERROR.payment.bills_in_several_currencies',
+    params: { documents: documents.map((d) => `${d.numero} (${d.moneda})`).join(', ') },
   });
 }
 
