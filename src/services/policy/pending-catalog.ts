@@ -2028,7 +2028,9 @@ export const POLICY_CATALOG: PolicySpec[] = [
       '3300 already exists in the seeded chart and nothing writes to it.',
     whyAsking:
       'After closing December, your balance sheet either still shows what this year earned or folds it into the accumulated total. That is a presentation decision, and it is yours.',
-    whatIDo: 'I close the year into 3300 and leave the move to 3200 as a separate, audited act.',
+    whatIDo:
+      'I close the year into the account of the role resultado_del_ejercicio (3300 in the seeded chart) and ' +
+      'leave the move to retained earnings as a separate, audited act.',
     ifSkipped: 'I use the two-step route through «Result of the Period».',
     priority: 25,
     // MNE-001-324: the first key with a default by jurisdiction. A corporation

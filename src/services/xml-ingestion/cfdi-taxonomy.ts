@@ -73,7 +73,13 @@ export type AccountRole =
   | 'perdida_baja_activo'
   // What a sale brings above the book value (MNE-001-879, part 3): its reader
   // is the same draft, when it carries proceeds.
-  | 'utilidad_venta_activo';
+  | 'utilidad_venta_activo'
+  // The three accounts of the annual close (MNE-001-867, NIF B-6 and C-11):
+  // the income summary the year's revenue and expenses are closed to, and the
+  // two destinations the panel key of the year result chooses between.
+  // Their reader is generateClosingEntries (period-close.ts); a migrated chart
+  // points them at its own accounts (304.01, say) with `account role set`.
+  | 'resumen_de_resultados' | 'resultado_del_ejercicio' | 'resultados_acumulados';
 
 export interface PostingLine {
   role: AccountRole;

@@ -380,6 +380,12 @@ export const ROLE_MAP: Record<AccountRole, string> = {
   perdida_cambiaria: '6320',
   perdida_baja_activo: '6330',
   utilidad_venta_activo: '4330',
+  // The annual close (MNE-001-867): 3900, 3300 and 3200 of the universal
+  // stratum, so every entity gets them. Never 3100 «Capital Social»: share
+  // capital only moves by a corporate act (NIF C-11).
+  resumen_de_resultados: '3900',
+  resultado_del_ejercicio: '3300',
+  resultados_acumulados: '3200',
 };
 
 /**

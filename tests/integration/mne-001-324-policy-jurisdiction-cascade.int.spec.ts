@@ -3,7 +3,7 @@ import { query, closeDatabase } from '../../src/database/connection.js';
 import { getPolicy, listPolicies, seedPolicies } from '../../src/services/policy/policy-service.js';
 import { POLICY_CATALOG } from '../../src/services/policy/pending-catalog.js';
 import { jurisdictionOf, sqlFiscalJurisdiction } from '../../src/services/jurisdiction/jurisdiction.js';
-import { codigoDestinoDelResultado } from '../../src/services/accounting/period-close.js';
+import { yearResultDestinationRole } from '../../src/services/accounting/period-close.js';
 import { leerPanel } from '../../src/ai/tools/policy-tools.js';
 import type { AgentContext } from '../../src/ai/context.js';
 import { crearInquilino, crearEntidadHermana, type Fixture } from './helpers/tenant-fixture.js';
@@ -84,9 +84,9 @@ describe('the acceptance: two entities of one tenant, no row at all', () => {
 
     expect(m).toMatchObject({ value: 'dos_pasos_hasta_asamblea', defined: false, link: 'universal_default', jurisdiction: null });
     expect(u).toMatchObject({ value: 'directo_a_acumulados', defined: false, link: 'jurisdiction_default', jurisdiction: 'US' });
-    // What the year-end close does with each answer: 3300 and 3200.
-    expect(codigoDestinoDelResultado(m.value)).toBe('3300');
-    expect(codigoDestinoDelResultado(u.value)).toBe('3200');
+    // What the year-end close does with each answer: the roles seeded on 3300 and 3200.
+    expect(yearResultDestinationRole(m.value)).toBe('resultado_del_ejercicio');
+    expect(yearResultDestinationRole(u.value)).toBe('resultados_acumulados');
     expect(await rowsOfTenant()).toBe(0);
   });
 
