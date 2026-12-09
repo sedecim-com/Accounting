@@ -334,6 +334,14 @@ provides:
     # descriptions has no letter, or, on those books, does not read as Spanish
     # by the word lists of src/ai/description-language.ts; no policy skips it
     # (MNE-001-486, #683).
+    # CONTRACT: a line's foreign-currency origin crosses three more doors (MNE-001-1025,
+    # #1066). The agent's `draft_journal_entry` takes optional `currency`,
+    # `foreign_amount` and `exchange_rate` per line (tests/ai/tools/tool-schemas.golden.json),
+    # checked as `entry create` checks them. `entry export` APPENDS three columns,
+    # `currency`, `foreign_amount`, `exchange_rate`, after `line_description`: no column
+    # is removed, renamed or moved. `entry import` reads the export's own csv header by
+    # name and its ndjson rows; an `entry_key` csv reads by position as before.
+    # `entry line list` adds the same three fields. Rollback: revert; nothing is migrated.
 
 consumes: []                     # ningún contrato de otro repo de Sedecim hoy. Lo externo va en `external`
 

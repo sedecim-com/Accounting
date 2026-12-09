@@ -7208,6 +7208,7 @@ export const EN = {
   'root.review.card.description': 'description:',
   'root.review.card.reference': 'reference:',
   'root.review.card.reasoning': 'reasoning:',
+  'root.review.card.origin': 'in {currency}: {amount} at {rate}',
   /** The columns of the draft's lines, as wide as the English ones (10, 40, 11 and 11). */
   'root.review.column.account': 'account',
   'root.review.column.description': 'description',
