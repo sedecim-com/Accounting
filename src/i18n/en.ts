@@ -8083,6 +8083,40 @@ export const EN = {
   /** The heading of the key block that `lineKeysHelp` adds to `--help`. */
   'cli.line.keys_heading': 'Keys accepted in --line (key=value pairs separated by ";"; "_" and "-" are the same):',
   // ==== end of I8b · line-spec ====
+  // ==== I8b · run-time strings by key, family ap, bank and assets (MNE-001-842, issue #150) ====
+  // `bank`, `bill rule`, `asset`, `prepaid`, and the `innecesaria` reasons of `bill approve` and `payment trace record`:
+  // their English byte for byte (every "(s)" plural included). Flags, commands, rule types, statuses and amounts are parameters.
+  /** The whole-number parsers of `bank` and `asset`; `prepaid` reuses `cli.flag.error_not_whole_number`. */
+  'cli.flag.error_not_whole_from_one': '{name} must be a whole number of 1 or more; got "{value}".',
+  'cli.flag.error_not_whole_from_zero': '{name} must be a whole number of 0 or more; got "{value}".',
+  'bank.parse.confidence_invalid': '{name} must be a confidence between 0 and 1 (0.85, not 85); got "{value}".',
+  'bank.parse.adjust_invalid': '--adjust must be "<concept>=<amount>", e.g. --adjust "bank fee=-35.00"; got "{value}".',
+  'bank.statement.show.chain_closes': 'Balance chain closes.',
+  'bank.statement.show.chain_off': 'Balance chain off by {difference}: {opening} + {sum} = {expected}, document says {declared}.',
+  'bank.statement.check.title': 'Statement integrity',
+  'bank.statement.check.scope': '· {statements} statement(s) · {checks} check(s): {names}',
+  'bank.statement.check.clean': '{warnings} warning(s), no blocking finding.',
+  'bank.statement.check.findings': '{blocking} blocking finding(s) and {warnings} warning(s).',
+  'bank.transaction.show.no_match': 'No live match. `bank match preview` says what the engine would propose.',
+  'bank.item.assign.would': 'Would assign',
+  'bank.item.correct.would': 'Would reclassify as {type}',
+  'bank.item.correct.contribution': 'with contribution {amount}',
+  'bill.rule.when_missing': 'A rule needs at least one --when "<field> <operator> <value>".',
+  'bill.rule.then_missing': 'A rule needs at least one --then "<action>=<value>".',
+  'bill.rule.priority_invalid': '--priority must be an integer; got "{value}".',
+  'bill.rule.account_not_postable': 'Account {code} is not postable (header or inactive).',
+  'bill.rule.dry_run': 'Dry run: nothing written.',
+  'bill.rule.created': 'rule {name}',
+  'bill.rule.created_detail': '· priority {priority} · {id}',
+  'bill.rule.next_ingest': 'The next `mnemosine ingest` applies it.',
+  'bill.rule.type_unknown': '--type is one of {types}; got "{value}".',
+  'bill.rule.status_unknown': '--status is active or inactive; got "{value}".',
+  /** Why `bill approve` and `payment trace record` need no idempotency key. */
+  'bill.approve.key_unneeded': 'approval is already idempotent behind the bill status and its journal_entry_id',
+  'payment.trace.key_unneeded': 'only empty fields are filled: a repeat finds them filled and reports them unchanged',
+  'assets.asset.category_seed.no_asset_account': '"{category}" has no asset account in this chart',
+  'assets.asset.category_seed.account_missing': 'account {code} is missing, so depreciation has nowhere to post',
+  // ==== end of I8b · ap, bank and assets ====
   // ==== W1 · the browser board (issue #117) ========================
   // The keys of the web gateway's browser program, src/gateway/app. That
   // program imports this file and es.ts as modules, so what is written here is

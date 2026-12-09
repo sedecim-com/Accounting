@@ -7090,6 +7090,37 @@ export const ES: Record<keyof typeof EN, string> = {
     'Separar los pares de --line con "," está en desuso; sepáralos con ";" (account=5100;qty=1;price=1000;tax-amount=160). Las comas dejan de funcionar en {version}.',
   'cli.line.keys_heading': 'Claves que acepta --line (pares clave=valor separados por ";"; "_" y "-" son lo mismo):',
   // ==== end of I8b · line-spec ====
+  // ==== I8b · run-time strings by key, family ap, bank and assets (MNE-001-842, issue #150) ====
+  // Same keys, same order as en.ts; the plurals are ICU. Flags, commands, rule types, statuses and amounts are parameters.
+  'cli.flag.error_not_whole_from_one': '{name} tiene que ser un número entero de 1 o más; llegó "{value}".',
+  'cli.flag.error_not_whole_from_zero': '{name} tiene que ser un número entero de 0 o más; llegó "{value}".',
+  'bank.parse.confidence_invalid': '{name} tiene que ser una confianza entre 0 y 1 (0.85, no 85); llegó "{value}".',
+  'bank.parse.adjust_invalid': '--adjust tiene que ser "<concepto>=<importe>", por ejemplo --adjust "comision bancaria=-35.00"; llegó "{value}".',
+  'bank.statement.show.chain_closes': 'La cadena de saldos cierra.',
+  'bank.statement.show.chain_off': 'La cadena de saldos no cierra por {difference}: {opening} + {sum} = {expected}, el documento dice {declared}.',
+  'bank.statement.check.title': 'Integridad de los estados de cuenta',
+  'bank.statement.check.scope': '· {statements, plural, one {# estado de cuenta} other {# estados de cuenta}} · {checks, plural, one {# verificación} other {# verificaciones}}: {names}',
+  'bank.statement.check.clean': '{warnings, plural, one {# aviso} other {# avisos}}, ningún hallazgo bloqueante.',
+  'bank.statement.check.findings': '{blocking, plural, one {# hallazgo bloqueante} other {# hallazgos bloqueantes}} y {warnings, plural, one {# aviso} other {# avisos}}.',
+  'bank.transaction.show.no_match': 'Ningún cotejo vivo. `bank match preview` dice qué propondría el motor.',
+  'bank.item.assign.would': 'Asignaría',
+  'bank.item.correct.would': 'Reclasificaría como {type}',
+  'bank.item.correct.contribution': 'con aportación de {amount}',
+  'bill.rule.when_missing': 'Una regla necesita al menos un --when "<campo> <operador> <valor>".',
+  'bill.rule.then_missing': 'Una regla necesita al menos un --then "<acción>=<valor>".',
+  'bill.rule.priority_invalid': '--priority tiene que ser un número entero; llegó "{value}".',
+  'bill.rule.account_not_postable': 'La cuenta {code} no admite movimientos (es de encabezado o está inactiva).',
+  'bill.rule.dry_run': 'Ensayo: no se escribió nada.',
+  'bill.rule.created': 'regla {name}',
+  'bill.rule.created_detail': '· prioridad {priority} · {id}',
+  'bill.rule.next_ingest': 'El próximo `mnemosine ingest` la aplica.',
+  'bill.rule.type_unknown': '--type es uno de {types}; llegó "{value}".',
+  'bill.rule.status_unknown': '--status es active o inactive; llegó "{value}".',
+  'bill.approve.key_unneeded': 'la aprobación ya es idempotente detrás del estado de la factura y su journal_entry_id',
+  'payment.trace.key_unneeded': 'sólo se llenan los campos vacíos: un reintento los encuentra llenos y los reporta sin cambio',
+  'assets.asset.category_seed.no_asset_account': '"{category}" no tiene cuenta de activo en este catálogo',
+  'assets.asset.category_seed.account_missing': 'falta la cuenta {code}, así que la depreciación no tiene dónde contabilizarse',
+  // ==== end of I8b · ap, bank and assets ====
   // ==== W1 · the browser board (issue #117) ========================
   // Same keys, same order as en.ts. The Spanish is what the board shows by
   // default (src/gateway/app/messages.ts falls back to es).

@@ -12,6 +12,7 @@ import {
   validateProcessingRule,
 } from '../services/xml-ingestion/processing-rules.js';
 import type { RuleActions, RuleCondition } from '../services/xml-ingestion/rules-engine.js';
+import { t } from '../i18n/index.js';
 import type { Palette } from './palette.js';
 import {
   declareRisk,
@@ -127,10 +128,10 @@ export function registerBillRuleCommands(bill: Command, deps: BillRuleDeps): voi
         bootstrapTenant(opts.tenant);
         const ctx = await requireExplicitEntity({ entity: opts.entity }, { home: deps.home });
         // A rule with no condition matches every CFDI of the entity.
-        if (!opts.when?.length) throw usageError('A rule needs at least one --when "<field> <operator> <value>".');
-        if (!opts.then?.length) throw usageError('A rule needs at least one --then "<action>=<value>".');
+        if (!opts.when?.length) throw usageError({ key: 'bill.rule.when_missing' });
+        if (!opts.then?.length) throw usageError({ key: 'bill.rule.then_missing' });
         const priority = Number(opts.priority);
-        if (!Number.isInteger(priority)) throw usageError(`--priority must be an integer; got "${opts.priority}".`);
+        if (!Number.isInteger(priority)) throw usageError({ key: 'bill.rule.priority_invalid', params: { value: opts.priority } });
 
         const all = opts.when.map(parseRuleCondition);
         const actions: RuleActions = Object.assign({}, ...opts.then.map(parseRuleAction)) as RuleActions;
@@ -139,7 +140,7 @@ export function registerBillRuleCommands(bill: Command, deps: BillRuleDeps): voi
           // only fail later, at posting time, on every CFDI the rule caught.
           const account = await resolveAccount(ctx.entityId, actions.set_account);
           if (account.is_header || !account.is_active) {
-            throw new ValidationError(`Account ${account.code} is not postable (header or inactive).`, 'set_account');
+            throw new ValidationError({ key: 'bill.rule.account_not_postable', params: { code: account.code } }, 'set_account');
           }
           actions.set_account = account.id;
         }
@@ -150,7 +151,7 @@ export function registerBillRuleCommands(bill: Command, deps: BillRuleDeps): voi
 
         if (opts.dryRun) {
           process.stdout.write(`${JSON.stringify(input, null, 2)}\n`);
-          process.stderr.write(deps.palette.dim('  Dry run: nothing written.\n'));
+          process.stderr.write(deps.palette.dim(`  ${t('bill.rule.dry_run')}\n`));
           return;
         }
         const reviewer = await resolveReviewer(ctx.tenantId, opts.user);
@@ -160,10 +161,10 @@ export function registerBillRuleCommands(bill: Command, deps: BillRuleDeps): voi
           return;
         }
         process.stdout.write(
-          `${deps.palette.green('✔')} rule ${deps.palette.bold(String(created.rule_name))} ` +
-            deps.palette.dim(`· priority ${String(created.priority)} · ${String(created.id)}`) + '\n'
+          `${deps.palette.green('✔')} ${t('bill.rule.created', { name: deps.palette.bold(String(created.rule_name)) })} ` +
+            deps.palette.dim(t('bill.rule.created_detail', { priority: String(created.priority), id: String(created.id) })) + '\n'
         );
-        process.stderr.write(deps.palette.dim('  The next `mnemosine ingest` applies it.\n'));
+        process.stderr.write(deps.palette.dim(`  ${t('bill.rule.next_ingest')}\n`));
       })
   );
 
@@ -181,12 +182,12 @@ export function registerBillRuleCommands(bill: Command, deps: BillRuleDeps): voi
         { home: deps.home, warn: (m) => process.stderr.write(deps.palette.yellow(`${m}\n`)) }
       );
       if (opts.type && !(RULE_TYPES as readonly string[]).includes(opts.type)) {
-        throw usageError(`--type is one of ${RULE_TYPES.join(', ')}; got "${opts.type}".`);
+        throw usageError({ key: 'bill.rule.type_unknown', params: { types: RULE_TYPES.join(', '), value: opts.type } });
       }
       // --status is active or inactive: a rule has no other state.
       const status = [...new Set(opts.status ?? [])];
       if (status.some((st) => st !== 'active' && st !== 'inactive')) {
-        throw usageError(`--status is active or inactive; got "${status.join(',')}".`);
+        throw usageError({ key: 'bill.rule.status_unknown', params: { value: status.join(',') } });
       }
       const { rows, total } = await listProcessingRules(ctx.entityId, {
         ruleType: opts.type,

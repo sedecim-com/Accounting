@@ -221,7 +221,7 @@ function enteroPositivo(nombre: string) {
   return (valor: string): number => {
     const n = Number(valor);
     if (!Number.isSafeInteger(n) || n < 1) {
-      throw new InvalidArgumentError(`${nombre} must be a whole number of 1 or more; got "${valor}".`);
+      throw new InvalidArgumentError(t('cli.flag.error_not_whole_from_one', { name: nombre, value: valor }));
     }
     return n;
   };
@@ -777,8 +777,8 @@ export function registerAssetCommand(program: Command, deps: AssetCommandDeps): 
       ];
       render(rows, { ...opts });
       const warnings = [
-        ...r.sinCuentaDeActivo.map((c) => `"${c}" has no asset account in this chart`),
-        ...r.cuentasFaltantes.map((c) => `account ${c} is missing, so depreciation has nowhere to post`),
+        ...r.sinCuentaDeActivo.map((c) => t('assets.asset.category_seed.no_asset_account', { category: c })),
+        ...r.cuentasFaltantes.map((c) => t('assets.asset.category_seed.account_missing', { code: c })),
       ];
       for (const w of warnings) process.stderr.write(deps.palette.yellow(`  ⚠ ${w}\n`));
       return ExitCode.OK;

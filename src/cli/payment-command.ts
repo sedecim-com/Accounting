@@ -716,7 +716,7 @@ function registerTraceRecord(
   optionByKey(record, '--json', 'help.payment.trace.record.option.json');
   declareRisk(record, {
     risk: 'irreversible',
-    llave: { innecesaria: 'only empty fields are filled: a repeat finds them filled and reports them unchanged' },
+    llave: { innecesaria: t('payment.trace.key_unneeded') },
     agent: false,
     writes: 'vendor_payments: its empty trace columns (the cheque number, the destination account and bank, the bank account)',
   });

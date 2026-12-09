@@ -382,7 +382,7 @@ function enteroPositivo(nombre: string) {
   return (valor: string): number => {
     const n = Number(valor);
     if (!Number.isSafeInteger(n) || n < 1) {
-      throw new InvalidArgumentError(`${nombre} must be a whole number of 1 or more; got "${valor}".`);
+      throw new InvalidArgumentError(t('cli.flag.error_not_whole_from_one', { name: nombre, value: valor }));
     }
     return n;
   };
@@ -466,7 +466,7 @@ function enteroDesdeCero(nombre: string) {
   return (valor: string): number => {
     const n = Number(valor);
     if (!Number.isSafeInteger(n) || n < 0) {
-      throw new InvalidArgumentError(`${nombre} must be a whole number of 0 or more; got "${valor}".`);
+      throw new InvalidArgumentError(t('cli.flag.error_not_whole_from_zero', { name: nombre, value: valor }));
     }
     return n;
   };
@@ -482,9 +482,7 @@ function confianzaCero1(nombre: string) {
   return (valor: string): number => {
     const n = Number(valor);
     if (!Number.isFinite(n) || n < 0 || n > 1) {
-      throw new InvalidArgumentError(
-        `${nombre} must be a confidence between 0 and 1 (0.85, not 85); got "${valor}".`
-      );
+      throw new InvalidArgumentError(t('bank.parse.confidence_invalid', { name: nombre, value: valor }));
     }
     return n;
   };
@@ -692,16 +690,12 @@ function referenciasDeLibros(valor: string): ReferenciaDeLibros[] {
 function ajusteDeGrupo(valor: string, previos: AjusteDeGrupo[]): AjusteDeGrupo[] {
   const corte = valor.lastIndexOf('=');
   if (corte <= 0) {
-    throw new InvalidArgumentError(
-      `--adjust must be "<concept>=<amount>", e.g. --adjust "bank fee=-35.00"; got "${valor}".`
-    );
+    throw new InvalidArgumentError(t('bank.parse.adjust_invalid', { value: valor }));
   }
   const concepto = valor.slice(0, corte).trim();
   const importe = valor.slice(corte + 1).trim().replace(/,/g, '');
   if (!concepto || !IMPORTE_RE.test(importe)) {
-    throw new InvalidArgumentError(
-      `--adjust must be "<concept>=<amount>", e.g. --adjust "bank fee=-35.00"; got "${valor}".`
-    );
+    throw new InvalidArgumentError(t('bank.parse.adjust_invalid', { value: valor }));
   }
   return [...previos, { concepto, importe }];
 }
@@ -2914,10 +2908,11 @@ export function registerBankCommand(program: Command, deps: BankCommandDeps): vo
       linea('Imported', d.importadoEl);
       out.write(
         d.cadenaDeSaldos.cuadra
-          ? `\n${p.green('✔')} Balance chain closes.\n`
-          : `\n${p.red('✘')} Balance chain off by ${p.bold(d.cadenaDeSaldos.diferencia)}: ` +
-            `${d.saldoInicial} + ${d.cadenaDeSaldos.suma} = ${d.cadenaDeSaldos.esperado}, ` +
-            `document says ${d.cadenaDeSaldos.declarado}.\n`
+          ? `\n${p.green('✔')} ${t('bank.statement.show.chain_closes')}\n`
+          : `\n${p.red('✘')} ${t('bank.statement.show.chain_off', {
+              difference: p.bold(d.cadenaDeSaldos.diferencia), opening: d.saldoInicial, sum: d.cadenaDeSaldos.suma,
+              expected: d.cadenaDeSaldos.esperado, declared: d.cadenaDeSaldos.declarado,
+            })}\n`
       );
       if (d.lineCount !== d.lineasEnBase) {
         process.stderr.write(
@@ -2990,8 +2985,8 @@ export function registerBankCommand(program: Command, deps: BankCommandDeps): vo
         } else {
           const out = process.stdout;
           out.write(
-            `\n${p.bold('Statement integrity')} ${p.dim(
-              `· ${r.estados.length} statement(s) · ${r.checks.length} check(s): ${r.checks.join(', ')}`
+            `\n${p.bold(t('bank.statement.check.title'))} ${p.dim(
+              t('bank.statement.check.scope', { statements: r.estados.length, checks: r.checks.length, names: r.checks.join(', ') })
             )}\n\n`
           );
           for (const e of r.estados) {
@@ -3009,8 +3004,8 @@ export function registerBankCommand(program: Command, deps: BankCommandDeps): vo
           }
           out.write(
             r.cuadra
-              ? `\n${p.green('✔')} ${r.advertencias} warning(s), no blocking finding.\n`
-              : `\n${p.red('✘')} ${r.bloqueantes} blocking finding(s) and ${r.advertencias} warning(s).\n`
+              ? `\n${p.green('✔')} ${t('bank.statement.check.clean', { warnings: r.advertencias })}\n`
+              : `\n${p.red('✘')} ${t('bank.statement.check.findings', { blocking: r.bloqueantes, warnings: r.advertencias })}\n`
           );
         }
 
@@ -3143,7 +3138,7 @@ export function registerBankCommand(program: Command, deps: BankCommandDeps): vo
         out.write('\n');
 
         if (m.cotejos.length === 0) {
-          out.write(`  ${p.dim('No live match. `bank match preview` says what the engine would propose.')}\n`);
+          out.write(`  ${p.dim(t('bank.transaction.show.no_match'))}\n`);
         } else {
           out.write(`  ${p.bold('Matches')} ${p.dim(`(${m.cotejos.length})`)}\n`);
           for (const c of m.cotejos) {
@@ -4642,7 +4637,7 @@ export function registerBankCommand(program: Command, deps: BankCommandDeps): vo
 
         if (dryRun) {
           process.stdout.write(
-            `${deps.palette.bold('Would assign')} ${deps.palette.dim(JSON.stringify(seguimiento))}\n`
+            `${deps.palette.bold(t('bank.item.assign.would'))} ${deps.palette.dim(JSON.stringify(seguimiento))}\n`
           );
           return;
         }
@@ -4692,8 +4687,8 @@ export function registerBankCommand(program: Command, deps: BankCommandDeps): vo
 
         if (dryRun) {
           process.stdout.write(
-            `${deps.palette.bold(`Would reclassify as ${tipo}`)}` +
-              (opts.amount ? deps.palette.dim(` with contribution ${opts.amount}`) : '') +
+            `${deps.palette.bold(t('bank.item.correct.would', { type: tipo }))}` +
+              (opts.amount ? deps.palette.dim(` ${t('bank.item.correct.contribution', { amount: opts.amount })}`) : '') +
               '\n'
           );
           return;
