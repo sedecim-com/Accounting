@@ -1214,6 +1214,8 @@ export const ES: Record<keyof typeof EN, string> = {
     'El CFDI {uuid} es una venta PPD que traslada IEPS ({ieps}): ese IEPS se causa al cobro (LIEPS art. 10) y espera en el rol {role} (2181), que no tiene cuenta en esta entidad. Añádela con: npm run backfill:account-roles -- --aplicar. No se posteó nada.',
   'error.ISSUED_CFDI_NOT_OPEN':
     'El CFDI {uuid} no está abierto: su pre-registro está en {status}{invoice, select, none {} other {, como la factura de cliente {invoice}}}. No se posteó nada.',
+  'error.ISSUED_CFDI_NOT_OPEN.credit_note':
+    'El CFDI {uuid} no está abierto: ya es la nota de crédito de cliente {note} ({status}). No se posteó nada.',
   'error.ISSUED_CFDI_DRAFT_IN_REVIEW':
     'El CFDI {uuid} tiene un borrador de IA en revisión o aprobado: apruébalo o recházalo con: mnemosine review. No se posteó nada.',
   'error.ISSUED_CFDI_HELD':
@@ -4078,6 +4080,15 @@ export const ES: Record<keyof typeof EN, string> = {
   'credit_note.received.refusal.vat_out_of_proportion': 'La nota de crédito {note} trae {vat} de IVA, y en la proporción del gasto {bill} traería {expected}. Un gasto con más de una tasa de IVA no dice qué parte baja la nota; espera a una persona.',
   'credit_note.received.refusal.capitalised_line': 'El gasto {bill} tiene un renglón en una cuenta con el rol {role}. La nota de crédito {note} bajaría un activo y no un gasto; espera a una persona.',
   'credit_note.received.closed_period': 'La nota de crédito {note} tiene fecha {date}, en un periodo que está cerrado. Espera a que se conteste la política del periodo cerrado: mnemosine pending define cfdi_periodo_cerrado periodo_actual',
+  'credit_note.issued.refusal.not_credit_note': 'El CFDI {note} es tipo {type} con TipoRelacion {relation}. Sólo un tipo E con TipoRelacion 01 (nota de crédito) o 03 (devolución) se contabiliza como nota de crédito de cliente.',
+  'credit_note.issued.refusal.note_foreign_currency': 'La nota de crédito {note} está en {currency} y los libros se llevan en {functional}. Una nota emitida se contabiliza sólo en la moneda de los libros; ésta espera a una persona.',
+  'credit_note.issued.refusal.other_taxes': 'La nota de crédito {note} lleva un impuesto distinto del IVA trasladado (IEPS, un impuesto local o una retención). Espera a una persona.',
+  'credit_note.issued.refusal.related_invoices': 'La nota de crédito {note} tiene que nombrar exactamente una factura de cliente de esta entidad entre sus CFDI relacionados, y nombra {count}. Contabiliza primero su factura, o registra la nota a mano con: mnemosine credit-note create',
+  'credit_note.issued.refusal.invoice_foreign_currency': 'La factura {invoice} está en {currency}. La nota de crédito {note} se contabiliza sólo cuando ella y su factura están en la moneda de los libros; espera a una persona.',
+  'credit_note.issued.refusal.other_customer': 'La nota de crédito {note} se emitió a {receiver}, y la factura {invoice} es del cliente con RFC {customer}. Una nota de crédito sólo baja una factura de su propio cliente.',
+  'credit_note.issued.refusal.invoice_not_posted': 'La factura {invoice} está en "{status}" y no tiene póliza en el mayor. La nota de crédito {note} sólo se contabiliza contra una factura que la tenga.',
+  'credit_note.issued.refusal.exceeds_invoice': 'La nota de crédito {note} es por {total} y la factura {invoice} es por {invoiced}. Una nota de crédito mayor que su factura no se contabiliza.',
+  'credit_note.issued.refusal.vat_out_of_proportion': 'La nota de crédito {note} lleva {vat} de IVA, y en la proporción de la factura {invoice} llevaría {expected}. Una factura con más de una tasa de IVA, o sin IVA, no dice qué IVA devuelve la nota; espera a una persona.',
   'payment.apply.other_vendor':
     '{bill} es del proveedor {billVendor} y el pago {payment} es del proveedor {paymentVendor}: el saldo a cuenta sólo salda gastos de su propio proveedor. Registra el pago a nombre de {billVendor}, o aplica {payment} a un gasto de {paymentVendor}.',
   // MNE-001-678 (#787): a vendor application is dated.
@@ -10368,7 +10379,7 @@ export const ES: Record<keyof typeof EN, string> = {
     'Contabiliza en CxC un CFDI que emitió esta entidad: la factura de cliente con su UUID y su póliza',
   'help.cfdi.post.argument.uuid': 'UUID de un CFDI que emitió esta entidad, como lo imprime cfdi list',
   'help.cfdi.post.option.account': 'cuenta de ingresos, por código o id, de cada concepto sin cuenta propia',
-  'help.cfdi.post.option.json': 'un renglón: número de factura, estado, saldo por cobrar, número de póliza y dry_run',
+  'help.cfdi.post.option.json': 'un renglón: número de factura, estado, saldo por cobrar, número de póliza y dry_run; para una nota de crédito emitida, también su número',
   'cfdi.lookup.same_uuid_twice':
     'El CFDI {uuid} está guardado {count} veces en esta entidad, con UUID que sólo difieren en mayúsculas y minúsculas: {stored}. ' +
     'Son un solo folio fiscal, así que no se escogió ninguno. Mientras no quede sólo uno, este CFDI no se puede leer por su UUID.',
@@ -10380,6 +10391,10 @@ export const ES: Record<keyof typeof EN, string> = {
     '{question} No hay terminal donde preguntar: córrelo de nuevo con --yes cuando estés seguro, o con --dry-run para ver antes el efecto.',
   'cfdi.post.would_post': 'Se contabilizaría el CFDI {uuid} como {invoice} para {rfc} · póliza {entry}',
   'cfdi.post.posted': 'CFDI {uuid} contabilizado como {invoice} para {rfc} · póliza {entry} · {due} por cobrar',
+  'cfdi.post.would_post_credit_note': 'Se contabilizaría el CFDI {uuid} como la nota de crédito {note} sobre la factura {invoice} para {rfc} · póliza {entry}',
+  'cfdi.post.posted_credit_note': 'CFDI {uuid} contabilizado como la nota de crédito {note} sobre la factura {invoice} para {rfc} · póliza {entry}',
+  'cfdi.post.credit_note_next':
+    'La nota queda emitida y sin aplicar: es el saldo a favor del cliente. Aplícala a su factura con: mnemosine credit-note apply {note} --invoice "{invoice}:{total}"',
   // MNE-001-431 (#643): `cfdi status sync` y `cfdi status show --refresh` informan las facturas de proveedor que marcaron.
   'cfdi.status.bills_marked':
     '{count, plural, one {# factura de proveedor que lleva un CFDI que el SAT reporta cancelado recibió la marca} ' +
@@ -10395,8 +10410,12 @@ export const ES: Record<keyof typeof EN, string> = {
     'Queda por contabilizar a mano ({reason}): lo emitió esta entidad, así que es una venta. Contabilízalo en CxC con `mnemosine cfdi post {uuid}`; `mnemosine cfdi list --direction emitido --type cfdi_ingreso --status pending` lista los que esperan',
   'ingest.received_credit_note_to_inbox':
     'Nota de crédito recibida: el modelo no la redacta. Contabilízala contra su factura con `mnemosine bill inbox run <id>`; `mnemosine bill inbox list` la muestra, y el motivo si tiene que esperar',
+  'ingest.issued_credit_note_to_post':
+    'Nota de crédito emitida: el modelo no la redacta. Contabilízala como la nota de crédito de cliente de su factura con `mnemosine cfdi post {uuid}`; dice el motivo si tiene que esperar',
   'ingest.preview.route.received_credit_note':
     'nota de crédito recibida: reglas del despacho y luego la bandeja; sin borrador de la IA. La contabiliza una regla que exija este tipo de documento o, si no, `mnemosine bill inbox run`',
+  'ingest.preview.route.issued_credit_note':
+    'nota de crédito emitida: sin borrador de la IA; `mnemosine cfdi post <uuid>` la registra como la nota de crédito de cliente de su factura, o dice por qué espera',
   'ingest.summary.issued_to_post':
     '{count} de ellos los emitió esta entidad: contabiliza cada uno en CxC con `mnemosine cfdi post <uuid>`; lístalos con `mnemosine cfdi list --direction emitido --type cfdi_ingreso --status pending`.',
   // ==== MNE-001-486 (#683): a description nobody reads does not post unread ====

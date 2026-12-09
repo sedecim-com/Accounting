@@ -12168,7 +12168,8 @@ Options:
   --account <code>         revenue account, by code or id, of every concept with
                            no account of its own
   --json                   one row: invoice number, status, amount due, entry
-                           number and dry_run
+                           number and dry_run; for an issued credit note, also
+                           its number
   -y, --yes                skip the confirmation prompt
   --dry-run                compute and show the full effect; write nothing and
                            call nothing external

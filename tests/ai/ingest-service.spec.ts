@@ -920,19 +920,22 @@ describe('MNE-001-490 · #692 — a received credit note is not drafted', () => 
     expect(r).toMatchObject({ toCode: 1, toInbox: 1 });
   });
 
-  it('I3 · an issued type E is not taken by the branch: it still reaches the model', async () => {
+  // MNE-001-897 (#1074): an issued type E is not drafted either; `cfdi post` registers it.
+  it('I3 · an issued type E does not reach the model: it points to cfdi post with its UUID', async () => {
     const issued = { ...received(), direction: 'issued' as const };
     const { report, session } = run({ plan: [{ confidence: 0.99 }], thresholds: CLOSED, uploads: [issued] });
     const r = (await report).results[0];
-    expect(session.runTurn).toHaveBeenCalledTimes(1);
-    expect(r.status).toBe('draft');
-    expect(r.toInbox).toBeUndefined();
+    expect(session.runTurn).not.toHaveBeenCalled();
+    expect(r.status).toBe('blocked');
+    expect(r.toInbox).toBe(true);
+    expect(r.detail).toContain(`mnemosine cfdi post ${String(issued.xmlDocument.cfdi_uuid)}`);
   });
 
   it('I4 · the dry run promises a received type E the inbox, not a draft', () => {
     expect(previewRoute('E', 'received', CLOSED)).toMatch(/mnemosine bill inbox run/);
     expect(previewRoute('E', 'received', OPEN)).not.toMatch(/AI classification/);
-    expect(previewRoute('E', 'issued', CLOSED)).toMatch(/sale draft/);
+    expect(previewRoute('E', 'issued', CLOSED)).toMatch(/mnemosine cfdi post/);
+    expect(previewRoute('I', 'issued', CLOSED)).toMatch(/sale draft/);
     expect(previewRoute('I', 'received', CLOSED)).toMatch(/AI classification → draft for `mnemosine review`/);
     expect(previewRoute('I', 'received', OPEN)).toMatch(/auto-posted only if every gate passes/);
     expect(previewRoute('P', 'received', CLOSED)).toMatch(/^REP/);
