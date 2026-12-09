@@ -11069,8 +11069,6 @@ export const EN = {
   // their one Spanish label, and the verdict of renderDoctor. `id` and `level`
   // are the machine's and stay out of the catalogue; commands, tables and
   // Postgres words inside the prose are typed or matched, so they stay as written.
-  /** The label of `conflicting-permissions`; it must share no word with the id. */
-  'doctor.check.permission_conflicts': 'Segregation of duties (user access)',
   'doctor.summary.title': 'Mnemosine health check',
   'doctor.summary.fail': 'There are failures that prevent operation. Resolve them in the order shown.',
   'doctor.summary.warn': 'Operational with warnings.',
@@ -11178,6 +11176,59 @@ export const EN = {
   'doctor.legal_parameters.fix':
     'mnemosine legal-parameter import <file.json> --source <official URL>  (each row with its date of entry; see what is loaded with mnemosine legal-parameter list)',
   // ---- end of MNE-001-328 ----
+  // ==== doctor and init name each check by a key of its id (MNE-001-813, issue #153, part 1) ====
+  //
+  // `doctor.check.<id>` is the label of the check whose id is <id>, hyphens
+  // as underscores: the key follows the identity, never the prose, so a label
+  // can change in any language without renaming what it labels. One namespace
+  // for doctor's checks, its lookup tables and init's own: the ids are unique
+  // across the three. Then the details that init's infrastructure step prints
+  // itself, which are doctor's: the database and the migrations.
+  'doctor.check.database_connection': 'Database',
+  'doctor.check.migrations_applied': 'Migrations',
+  'doctor.check.active_legal_entities': 'Legal entities',
+  'doctor.check.account_roles_seeded': 'Account roles',
+  'doctor.check.withholding_roles_follow_layout': 'Withholding accounts',
+  'doctor.check.cli_surface_baseline': 'CLI consistency',
+  'doctor.check.database_transport_security': 'Connection transport',
+  'doctor.check.rls_enforced_on_connection': 'Tenant isolation',
+  'doctor.check.work_awaiting_a_human': 'Pending work',
+  'doctor.check.fiscal_credential_expiry': 'Fiscal credentials',
+  'doctor.check.default_provider_usable': 'Model provider',
+  'doctor.check.encryption_key_strength': 'Encryption key',
+  'doctor.check.global_contalink_key_unread': 'Retired Contalink key',
+  'doctor.check.unreachable_capability': 'Orphaned capability',
+  'doctor.check.balances_match_posted_lines': 'Ledger integrity',
+  'doctor.check.periods_left_open': 'Reopened periods',
+  /** The label of `conflicting-permissions`; it must share no word with the id. */
+  'doctor.check.conflicting_permissions': 'Segregation of duties (user access)',
+  'doctor.check.bank_statement_lines_present': 'Bank statements complete',
+  'doctor.check.guarantee_triggers_always_on': 'Guarantee triggers sealed',
+  'doctor.check.auditor_role_privileges': 'Auditor role',
+  'doctor.check.contradicting_precedents': 'Memory conflicts',
+  'doctor.check.precedents_outside_digest': 'Memory in the prompt',
+  'doctor.check.precedent_contradicts_policy': 'Memory vs policy panel',
+  /** The program's own name; the Spanish label says what it is. */
+  'doctor.check.anexo24_xsd_validator_on_path': 'xmllint',
+  'doctor.check.legal_parameters_in_force_today': 'Legal parameters',
+  'doctor.check.payroll_account_mapping': 'Payroll GL mapping',
+  'doctor.check.sat_code_mappings': 'SAT product-code mapping',
+  'doctor.check.employer_tax_liabilities': 'Employer tax liabilities (USA)',
+  'doctor.check.tenant_context_applied': 'RLS context',
+  'doctor.check.open_fiscal_periods': 'Fiscal year',
+  'doctor.check.active_users_and_owner': 'Users',
+  'doctor.check.policy_panel_seeded': 'Policy catalog',
+  'doctor.check.booking_policies_on_defaults': 'High-impact policies',
+  'doctor.check.books_have_entries': 'Accounting data',
+  'doctor.check.opening_balance_unapproved': 'Onboarding draft',
+  /** `message` is the driver's, untranslated; `command` starts the database. */
+  'doctor.database.no_connection': 'no connection: {message}',
+  'doctor.database.fix': 'Check DATABASE_URL in .env and that PostgreSQL is running ({command})',
+  'doctor.migrations.unreadable': 'could not read {dir}',
+  /** `list` is the first three file names; `truncated` is yes when there are more. */
+  'doctor.migrations.unapplied': '{count} unapplied: {list}{truncated, select, yes {…} other {}}',
+  'doctor.migrations.ok': '{count} applied',
+  // ==== end of doctor and init by key, part 1 ====
   // ==== NVIDIA's hosted trial (MNE-001-448, #644 P8) ====
   // The terms init, chat and ask print before a session on the hosted catalog,
   // and the refusals of src/ai/providers/trial-endpoint.ts.

@@ -1232,8 +1232,10 @@ export const E0_0: Criterio[] = [
       },
       {
         archivo: 'src/ai/doctor-service.ts',
-        de: "  database: { id: 'database-connection', name: 'Database' },",
-        a: "  database: { id: 'Database'.toLowerCase().replace(/ /g, '-'), name: 'Database' },",
+        de: "  database: { id: 'database-connection', get name(): string { return t('doctor.check.database_connection'); } },",
+        a:
+          "  database: { id: t('doctor.check.database_connection').toLowerCase().replace(/ /g, '-'), " +
+          "get name(): string { return t('doctor.check.database_connection'); } },",
         porque:
           'id-calculado-del-rótulo: la llave vuelve a ser la prosa con otro disfraz, que es el defecto que #253 cerró en los informes',
       },

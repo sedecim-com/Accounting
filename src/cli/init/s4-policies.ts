@@ -45,10 +45,17 @@ import { ambiguityQuestion, interpretPolicyAnswer, resolveAmbiguity } from '../p
  * how an invoice reaches the books. Two questions, two ids, and neither of
  * them derived from its label: see `CheckIdentity` in doctor-service.
  */
-const POLICY_CATALOG: CheckIdentity = { id: 'policy-panel-seeded', name: 'Policy catalog' };
-const HIGH_IMPACT_POLICIES: CheckIdentity = {
+export const POLICY_CATALOG: CheckIdentity = {
+  id: 'policy-panel-seeded',
+  get name(): string {
+    return t('doctor.check.policy_panel_seeded');
+  },
+};
+export const HIGH_IMPACT_POLICIES: CheckIdentity = {
   id: 'booking-policies-on-defaults',
-  name: 'High-impact policies',
+  get name(): string {
+    return t('doctor.check.booking_policies_on_defaults');
+  },
 };
 
 /** A policy the wizard chooses to raise now, with its context ready. */

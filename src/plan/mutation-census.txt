@@ -843,7 +843,7 @@ anchor	src/plan/criteria/e0-0.ts	de: 'const locale = normalizeLocale(language);'
 anchor	src/plan/criteria/e0-0.ts	de: ' if (existingConfigIsUnusable(file)) {',
 anchor	src/plan/criteria/e0-0.ts	de: " ...RLS_CONTEXT,\n level: 'ok',\n detail: t('init.infra.rls.no_tenant')",
 anchor	src/plan/criteria/e0-0.ts	de: ' /** Stable machine identity. See `CheckIdentity`. */\n id: string;',
-anchor	src/plan/criteria/e0-0.ts	de: " database: { id: 'database-connection', name: 'Database' },",
+anchor	src/plan/criteria/e0-0.ts	de: " database: { id: 'database-connection', get name(): string { return t('doctor.check.database_connection'); } },",
 anchor	src/plan/criteria/e0-0.ts	de: "const raw = readConfigString(activeConfig, 'language', warn);",
 anchor	src/plan/criteria/e0-0.ts	de: 'installHelpChrome(program);',
 anchor	src/plan/criteria/e0-0.ts	de: '"perFile": {',
