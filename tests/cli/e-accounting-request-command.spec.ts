@@ -3,6 +3,7 @@ import { Command } from 'commander';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
+import { readZip } from '../../src/services/sat-census/zip-reader.js';
 import { registerEAccountingCommand } from '../../src/cli/e-accounting-command.js';
 import {
   requestFromFlags,
@@ -339,6 +340,16 @@ describe('voucher generate', () => {
     expect(fs.readFileSync(target, 'utf8')).toBe(XML_VOUCHERS);
     const row = (JSON.parse(r.out) as { rows: Record<string, unknown>[] }).rows[0];
     expect(row).toMatchObject({ request_type: 'AF', order_number: 'ABC1234567/26', sealed: false, deliverable: true, archived: 'new' });
+  });
+
+  it('-o NAME.zip writes the ZIP with the XML inside under its SAT name (MNE-001-905)', async () => {
+    const target = path.join(tmpRoot, 'AAA010101AAA202607PL.zip');
+    const r = await run(['voucher', 'generate', '--period', '2026-07', ...AUDIT, '-o', target, '--json']);
+    expect(r.exitCode, String(r.errs[0])).toBe(ExitCode.OK);
+    const entries = readZip(fs.readFileSync(target));
+    expect(entries.map((e) => [e.name, e.data.toString('utf8')])).toEqual([['AAA010101AAA202607PL.XML', XML_VOUCHERS]]);
+    const row = (JSON.parse(r.out) as { rows: Record<string, unknown>[] }).rows[0];
+    expect(row).toMatchObject({ file: 'AAA010101AAA202607PL.XML', sat_zip_name: 'AAA010101AAA202607PL.zip', target });
   });
 
   it('a blocking finding exits 4, names the voucher and leaves no file on disk', async () => {

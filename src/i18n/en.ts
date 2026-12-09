@@ -5769,9 +5769,9 @@ export const EN = {
   /** Step 2: the seal, outside the system or under sellar_con_custodia. */
   'fiscal_mx.e_accounting.unsealed.step_seal':
     'Seal it with the taxpayer\'s e.firma: outside this system or, if the firm declared sellar_con_custodia, with this family\'s seal leaf. No one will ask you for the e.firma by chat.',
-  /** Step 3: the upload, which no command does. */
+  /** Step 3: the ZIP (`-o NAME.zip` writes it, MNE-001-905) and the upload, which no command does. */
   'fiscal_mx.e_accounting.unsealed.step_upload':
-    'Compress it and upload it yourself through the Buzón Tributario (Contabilidad electrónica).',
+    'Compress it into a .zip named as the SAT asks (sat_zip_name in the receipt; -o with that name writes it) and upload it yourself through the Buzón Tributario (Contabilidad electrónica).',
   /** Step 4: the acknowledgements, the only proof of filing. */
   'fiscal_mx.e_accounting.unsealed.step_acknowledgements':
     'Keep the acknowledgement of receipt and, later, the one of acceptance or rejection: it is the only proof that it was filed.',
@@ -5835,6 +5835,9 @@ export const EN = {
   /** The overwrite was declined. */
   'fiscal_mx.e_accounting.output.kept':
     'Nothing was written: {target} is kept as it was. Use another path, or --yes if you really want to replace it.',
+  /** `-o` wrote a .zip whose own name is not the SAT's (MNE-001-905): written all the same, the person may rename it. */
+  'fiscal_mx.e_accounting.output.zip_name_differs':
+    '{target} is not named as the SAT asks for this file: {expected}. Rename it before you upload it.',
 
   // MNE-001-226: diot (generate, check, export: the not-filed block, the header and totals, the verdicts).
   /** The warning of every diot leaf: the DIOT was not filed, and the output is not the return. */
@@ -10280,7 +10283,7 @@ export const EN = {
   'help.e_accounting.catalog.generate.description':
     'Build and archive the CtaCatalogo 1.3 XML (NumCta, Desc, SubCtaDe, Nivel, Natur, CodAgrup) with its hash',
   'help.e_accounting.catalog.generate.option.output':
-    'write the CtaCatalogo XML to this path (the artifact store keeps its own copy)',
+    'write the CtaCatalogo XML to this path, or the ZIP the SAT asks for if it ends in .zip (the artifact store keeps its own copy)',
   'help.e_accounting.catalog.generate.option.period': 'month the catalog declares (Mes and Anio of its header)',
   'help.e_accounting.catalog.generate.option.dry_run':
     'build it and show the verdict; archive nothing and write no file',
@@ -10289,7 +10292,7 @@ export const EN = {
   'help.e_accounting.balance.generate.description':
     "Build and archive the period's trial balance XML (SaldoIni, Debe, Haber, SaldoFin) with its hash",
   'help.e_accounting.balance.generate.option.output':
-    'write the Balanza XML to this path (the artifact store keeps its own copy)',
+    'write the Balanza XML to this path, or the ZIP the SAT asks for if it ends in .zip (the artifact store keeps its own copy)',
   'help.e_accounting.balance.generate.option.period': 'period to declare: 2026-02, its name, or the fiscal period id',
   'help.e_accounting.balance.generate.option.type': 'envelope type: N normal, C amended (needs --modified)',
   'help.e_accounting.balance.generate.option.closing': 'the year-end balance, filed as month 13 — not December again',
@@ -11203,7 +11206,8 @@ export const EN = {
   'help.e_accounting.request.option.order_number': 'audit order number (NumOrden), required with AF and FC: ABC1234567/26',
   'help.e_accounting.request.option.procedure_number': 'filing number (NumTramite), required with DE and CO: DE202600000009',
   'help.e_accounting.request.option.dry_run': 'build it and show the verdict; archive nothing and write no file',
-  'help.e_accounting.request.option.output': 'write the XML to this path (the artifact store keeps its own copy)',
+  'help.e_accounting.request.option.output':
+    'write the XML to this path, or the ZIP the SAT asks for if it ends in .zip (the artifact store keeps its own copy)',
   'help.e_accounting.request.option.yes': 'skip the overwrite prompt when -o names an existing file',
   'e_accounting.request.type_missing':
     'Say which request the file answers with --request-type ({types}). Vouchers and auxiliaries are delivered on request, never on your own, and the file states which request it answers: there is no default.',
@@ -11335,7 +11339,7 @@ export const EN = {
   // --- end of MNE-001-667 ---
   'help.e_accounting.seal.option.type': 'envelope type of the archived balance: N normal, C amended',
   'help.e_accounting.seal.option.closing': 'the year-end balance, archived as month 13',
-  'help.e_accounting.seal.option.output': 'also write the sealed XML to this path',
+  'help.e_accounting.seal.option.output': 'also write the sealed XML to this path, or the ZIP the SAT asks for if it ends in .zip',
 
   // ==== MNE-001-418 · help by key, cfdi post (issue #620) ====
   'help.cfdi.post.description':
