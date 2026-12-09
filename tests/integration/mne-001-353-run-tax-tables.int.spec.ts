@@ -73,8 +73,8 @@ describe('a US run with an employee whose tax table is missing', () => {
   }, 120_000);
 
   it('writes zero paychecks when the SECOND employee is married_separately, and names them', async () => {
-    const ok = await usEmployee('US-OK1', { filing_status: 'single' }, null);
-    const bad = await usEmployee('US-MS1', { filing_status: 'married_separately' }, null);
+    const ok = await usEmployee('US-OK1', { filing_status: 'single' }, 'TX');
+    const bad = await usEmployee('US-MS1', { filing_status: 'married_separately' }, 'TX');
     const runId = await newRun();
     await expect(run(runId, [ok, bad])).rejects.toThrow(
       new RegExp(`employee ${bad}: No fit brackets for US-FEDERAL, 2026, filing_status «married_separately»`)
@@ -83,7 +83,7 @@ describe('a US run with an employee whose tax table is missing', () => {
   });
 
   it('names every employee and table that is missing in one error, SIT included', async () => {
-    const federal = await usEmployee('US-MS2', { filing_status: 'married_separately' }, null);
+    const federal = await usEmployee('US-MS2', { filing_status: 'married_separately' }, 'TX');
     const state = await usEmployee('US-CA1', { filing_status: 'married_jointly' }, 'CA');
     const runId = await newRun();
     const error = await run(runId, [federal, state]).catch((e: Error) => e);
@@ -93,8 +93,8 @@ describe('a US run with an employee whose tax table is missing', () => {
   });
 
   it('a run whose employees all have their tables still calculates', async () => {
-    const a = await usEmployee('US-OK2', { filing_status: 'single' }, null);
-    const b = await usEmployee('US-OK3', { filing_status: 'married_jointly' }, null);
+    const a = await usEmployee('US-OK2', { filing_status: 'single' }, 'TX');
+    const b = await usEmployee('US-OK3', { filing_status: 'married_jointly' }, 'TX');
     const runId = await newRun();
     await run(runId, [a, b]);
     expect(await paychecksOf(runId)).toBe(2);

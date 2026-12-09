@@ -211,8 +211,10 @@ export function exigirImporte(flag: string, valor: string): string {
   }
   // Con Decimal y no con Number: un importe de nueve cifras con cuatro
   // decimales pierde precisión al pasar por un flotante, y lo que se pierde es
-  // justo lo que la columna guarda.
-  return new Decimal(limpio).toFixed(4);
+  // justo lo que la columna guarda. MNE-001-1043: never fewer decimals than
+  // typed, so the service refuses a fraction instead of this door cutting it.
+  const amount = new Decimal(limpio);
+  return amount.toFixed(Math.max(4, amount.decimalPlaces()));
 }
 
 function enteroPositivo(nombre: string) {
