@@ -245,6 +245,12 @@ export const EN = {
   'error.VALIDATION_ERROR.account_monetary_not_balance_sheet':
     '{code} is {type}: only an asset or a liability is a monetary item (NIF B-15). Income, expense and equity keep the rate they were born with.',
   // ---- end of MNE-001-866 ----
+  // ---- MNE-001-873 · an account states its cash-flow activity, account-service.ts (issue #1067) ----
+  'error.VALIDATION_ERROR.account_cash_flow_activity_unknown':
+    'Unknown cash-flow activity "{value}": one of {known}, or empty to go back to the rule by category.',
+  'error.VALIDATION_ERROR.account_cash_flow_activity_not_balance_sheet':
+    '{code} is {type}: only an asset or a liability states its cash-flow activity. Income and expense make up net income, the first line of the statement, and equity is financing already.',
+  // ---- end of MNE-001-873 ----
   // ---- MNE-001-864 · a hand entry keeps its foreign origin, journal-entry-service.ts and entry-command.ts (issue #1066) ----
   'error.VALIDATION_ERROR.entry_line_origin_incomplete':
     'Line {line}: a line in another currency states its currency, its amount in that currency and its exchange rate together; {missing} is missing. Give the three, or none for a line in the currency of the books.',
@@ -6786,6 +6792,7 @@ export const EN = {
   'ledger.account.set.pair_unreadable': 'Unreadable pair "{pair}": key=value is expected.',
   'ledger.account.set.key_unknown': 'Unknown key "{key}". Valid: {keys}.',
   'ledger.account.set.value_unreadable': 'Unreadable value "{value}" for {key}: use true or false.',
+  'ledger.account.set.activity_unreadable': 'Unreadable value "{value}" for {key}: use operating, investing or financing, or leave it empty to clear it.',
   /** `account balance show`, when a period is open. */
   'ledger.account.balance.open_period_note':
     'Note: beginning_balance is only seeded at the hard close; in open periods it reads the activity, not the cumulative balance.',
@@ -7829,6 +7836,8 @@ export const EN = {
   'report.cashflow.row.operating_total': 'Net cash from operating activities',
   'report.cashflow.row.investing_total': 'Net cash from investing activities',
   'report.cashflow.row.financing_total': 'Net cash from financing activities',
+  'report.cashflow.row.fx_effect_adjustment': 'Exchange-rate effect on cash, presented after the three activities',
+  'report.cashflow.row.fx_effect': 'Effect of exchange-rate changes on cash',
   'report.cashflow.row.net_change': 'Net change in cash',
   'report.cashflow.row.unclassified_total': 'Total unclassified (outside every section, and outside the net above)',
   'report.cashflow.row.cash_opening': 'Cash and equivalents, opening balance',
@@ -9214,7 +9223,7 @@ export const EN = {
   'help.account.archive.option.dry_run': 'run the checks and report, without writing',
   'help.account.set.description': 'Set the governance flags of an account (who may post to it, and how)',
   'help.account.set.argument.code': 'account code or id',
-  'help.account.set.argument.pairs': 'key=value: allow-manual, header, control-account, require-subsidiary, currency, monetary',
+  'help.account.set.argument.pairs': 'key=value: allow-manual, header, control-account, require-subsidiary, currency, monetary, cash-flow-activity',
   'help.account.set.option.dry_run': 'validate and report, without writing',
   'help.account.set.option.reason': 'why these flags change; recorded in the audit trail',
   'help.account.balance.description': 'Balances of one account, decomposed by fiscal period',

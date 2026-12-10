@@ -56,6 +56,13 @@ describe('parseGovernancePairs — vocabulario cerrado, valores estrictos', () =
     expect(parseGovernancePairs(['monetary='])).toEqual({ fx_monetary: null });
     expect(() => parseGovernancePairs(['monetary=yes'])).toThrow(/use true or false/);
   });
+
+  it('MNE-001-873 · cash-flow-activity takes operating, investing or financing, and empty clears it', () => {
+    expect(parseGovernancePairs(['cash-flow-activity=financing'])).toEqual({ cash_flow_activity: 'financing' });
+    expect(parseGovernancePairs(['cash-flow-activity=Investing'])).toEqual({ cash_flow_activity: 'investing' });
+    expect(parseGovernancePairs(['cash-flow-activity='])).toEqual({ cash_flow_activity: null });
+    expect(() => parseGovernancePairs(['cash-flow-activity=lending'])).toThrow(/operating, investing or financing/);
+  });
 });
 
 describe('setAccountGovernance — el CHECK de la 001, antes del UPDATE', () => {

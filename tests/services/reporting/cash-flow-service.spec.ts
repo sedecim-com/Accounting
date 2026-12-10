@@ -61,6 +61,7 @@ import { ValidationError } from '../../../src/utils/errors.js';
 import {
   queryPeriodMovementByAccount,
   queryEntryMovementsTouching,
+  queryMovementFromSourceOnAccounts,
 } from '../../../src/services/reporting/report-service.js';
 
 const mockQuery = query as unknown as Mock;
@@ -231,6 +232,72 @@ describe('el financiamiento se calcula — antes era la cadena 0.0000', () => {
       mov('2210', 'Préstamo Bancario', 'liability', 'long_term_liabilities', '5000', '0'),
     ]);
     expect(f.financing_activities.total).toBe('-25000.0000');
+  });
+});
+
+// ============================================================
+// MNE-001-873 · LA ACTIVIDAD DECLARADA Y EL EFECTO CAMBIARIO
+//
+//   2195 Préstamo bancario a 90 días   100 000 al haber  (pasivo circulante,
+//                                       `cash-flow-activity=financing`)
+//   4320 Utilidad cambiaria              5 000 al haber  (la revaluación del
+//                                       banco en dólares, 10 000 × (19.00 − 18.50))
+//   1112 Banco en dólares                5 000 al debe   (la misma revaluación,
+//                                       del lado del efectivo)
+//
+//   Utilidad neta                                     =   5 000
+//   Efecto cambiario, llevado abajo                   =  −5 000
+//   OPERACIÓN      = 5 000 − 5 000                    =       0   (hoy 105 000)
+//   FINANCIAMIENTO = + 100 000                        = 100 000   (hoy       0)
+//   FLUJOS NETOS                                      = 100 000
+//   EFECTO CAMBIARIO SOBRE EL EFECTIVO                =   5 000
+//   CAMBIO NETO EN EL EFECTIVO                        = 105 000
+// ============================================================
+
+describe('MNE-001-873 · la actividad que declara la cuenta, y el efecto cambiario en su renglón', () => {
+  const LOAN = { ...mov('2195', 'Préstamo bancario a 90 días', 'liability', 'current_liabilities', '0', '100000'), cash_flow_activity: 'financing' };
+  const FX_GAIN = mov('4320', 'Utilidad cambiaria', 'revenue', 'other_income', '0', '5000');
+  const REVALUATION = mov('1112', 'Banco en dólares', 'asset', 'current_assets', '5000', '0');
+
+  it('la marca de la cuenta gana a su categoría; sin marca, la regla de hoy', () => {
+    expect(clasificarCuenta({ account_type: 'liability', fs_category: 'current_liabilities', cash_flow_activity: 'financing' })).toBe('financiamiento');
+    expect(clasificarCuenta({ account_type: 'asset', fs_category: 'current_assets', cash_flow_activity: 'investing' })).toBe('inversion');
+    expect(clasificarCuenta({ account_type: 'liability', fs_category: 'long_term_liabilities', cash_flow_activity: 'operating' })).toBe('capital_de_trabajo');
+    expect(clasificarCuenta({ account_type: 'liability', fs_category: 'current_liabilities', cash_flow_activity: null })).toBe('capital_de_trabajo');
+    // Ingreso, gasto y contra-activo no admiten marca: componen la utilidad o la valúan.
+    expect(clasificarCuenta({ account_type: 'expense', fs_category: 'other_expenses', cash_flow_activity: 'financing' })).toBe('resultado');
+  });
+
+  it('el caso a mano: operación 0, financiamiento 100 000, efecto 5 000, cambio neto 105 000', () => {
+    const f = construirIndirecto([LOAN, FX_GAIN], undefined, [REVALUATION]);
+    expect(f.net_income).toBe('5000.0000');
+    expect([f.operating_activities.total, f.investing_activities.total, f.financing_activities.total]).toEqual([
+      '0.0000',
+      '0.0000',
+      '100000.0000',
+    ]);
+    expect(f.operating_activities.fx_effect_adjustment).toBe('-5000.0000');
+    expect(f.net_cash_flow).toBe('100000.0000');
+    expect(f.fx_effect_on_cash.total).toBe('5000.0000');
+    expect(f.fx_effect_on_cash.lines.map((l) => [l.code, l.amount])).toEqual([['1112', '5000.0000']]);
+    expect(f.net_change_in_cash).toBe('105000.0000');
+  });
+
+  it('sin revaluación sobre el efectivo no hay renglón, y el cambio neto es el de las tres actividades', () => {
+    const f = construirIndirecto([LOAN, FX_GAIN]);
+    expect(f.fx_effect_on_cash).toEqual({ total: '0.0000', lines: [] });
+    expect(f.operating_activities.fx_effect_adjustment).toBe('0.0000');
+    expect(f.net_change_in_cash).toBe(f.net_cash_flow);
+    // Una revaluación y su espejo dentro del mismo rango se cancelan: tampoco hay renglón.
+    const mirror = construirIndirecto([LOAN], undefined, [mov('1112', 'Banco en dólares', 'asset', 'current_assets', '5000', '5000')]);
+    expect(mirror.fx_effect_on_cash.lines).toEqual([]);
+  });
+
+  it('sin cuentas de efectivo no pregunta nada al mayor', async () => {
+    expect(
+      await queryMovementFromSourceOnAccounts(ENTITY, { startDate: '2026-01-01', endDate: '2026-01-31', accountIds: [], sourceType: 'fx_revaluation' })
+    ).toEqual([]);
+    expect(mockQuery).not.toHaveBeenCalled();
   });
 });
 
@@ -642,7 +709,7 @@ describe('one balance layer: the statement reads through report-service (MNE-001
     expect(mockQuery).not.toHaveBeenCalled();
   });
 
-  it('a whole statement is three ledger reads, whatever the number of accounts, and the hand figures hold', async () => {
+  it('a whole statement is four ledger reads, whatever the number of accounts, and the hand figures hold', async () => {
     mockPolicy.mockImplementation(async (_ctx: unknown, key: string) => ({
       key,
       value: { flujo_efectivo_metodo: 'indirecto', flujo_efectivo_cuentas_de_efectivo: 'rol', flujo_efectivo_descuadre: 'avisar', flujo_efectivo_sin_clasificar: 'avisar' }[key],
@@ -653,6 +720,7 @@ describe('one balance layer: the statement reads through report-service (MNE-001
     mockQuery
       .mockResolvedValueOnce({ rows: [{ id: 'id-1111', code: '1111', name: 'Banco', via: 'rol' }] })
       .mockResolvedValueOnce({ rows: ENERO })
+      .mockResolvedValueOnce({ rows: [] })
       .mockResolvedValueOnce({ rows: [] });
 
     const cf = await getCashFlowStatement(ENTITY, { startDate: '2026-01-01', endDate: '2026-01-31' });
@@ -663,9 +731,16 @@ describe('one balance layer: the statement reads through report-service (MNE-001
     expect(cf.investing_activities.total).toBe('-20000.0000');
     expect(cf.financing_activities.total).toBe('58000.0000');
     expect(cf.net_cash_flow).toBe('80000.0000');
-    // The cash accounts, the movement of the nine accounts and the entries
-    // that move no cash: one query each, never one per account.
-    expect(mockQuery).toHaveBeenCalledTimes(3);
+    // No revaluation of cash in January: no effect, and the change in cash is the three activities.
+    expect(cf.fx_effect_on_cash).toEqual({ total: '0.0000', lines: [] });
+    expect(cf.net_change_in_cash).toBe('80000.0000');
+    // The cash accounts, the movement of the nine accounts, the entries that
+    // move no cash and what the closing revaluation moved on cash
+    // (MNE-001-873): one query each, never one per account.
+    expect(mockQuery).toHaveBeenCalledTimes(4);
+    expect(sql(3)).toMatch(/je\.source_type = \$5/);
+    expect(sql(3)).toMatch(/o\.id = je\.reverses_entry_id/);
+    expect(params(3)).toEqual([ENTITY, '2026-01-01', '2026-01-31', ['id-1111'], 'fx_revaluation']);
     expect(movementReader).toHaveBeenCalledTimes(1);
     expect(nonCashReader).toHaveBeenCalledTimes(1);
     expect(nonCashReader.mock.calls[0][1].withLineOn).toEqual(['id-1210', 'id-3100', 'id-2210']);

@@ -191,6 +191,12 @@ export const ES: Record<keyof typeof EN, string> = {
   'error.VALIDATION_ERROR.account_monetary_not_balance_sheet':
     '{code} es {type}: sólo un activo o un pasivo es partida monetaria (NIF B-15). Ingresos, gastos y capital conservan el tipo con el que nacieron.',
   // ---- end of MNE-001-866 ----
+  // ---- MNE-001-873 · an account states its cash-flow activity, account-service.ts (issue #1067) ----
+  'error.VALIDATION_ERROR.account_cash_flow_activity_unknown':
+    'Actividad de flujo de efectivo desconocida "{value}": una de {known}, o vacía para volver a la regla por categoría.',
+  'error.VALIDATION_ERROR.account_cash_flow_activity_not_balance_sheet':
+    '{code} es {type}: sólo un activo o un pasivo declara su actividad en el flujo de efectivo. Ingresos y gastos forman la utilidad neta, el primer renglón del estado, y el capital ya es financiamiento.',
+  // ---- end of MNE-001-873 ----
 
   // ---- MNE-001-864 · a hand entry keeps its foreign origin; see en.ts ----
   'error.VALIDATION_ERROR.entry_line_origin_incomplete':
@@ -5924,6 +5930,7 @@ export const ES: Record<keyof typeof EN, string> = {
   'ledger.account.set.pair_unreadable': 'Par ilegible "{pair}": se espera clave=valor.',
   'ledger.account.set.key_unknown': 'Clave desconocida "{key}". Válidas: {keys}.',
   'ledger.account.set.value_unreadable': 'Valor ilegible "{value}" para {key}: usa true o false.',
+  'ledger.account.set.activity_unreadable': 'Valor ilegible "{value}" para {key}: usa operating, investing o financing, o déjalo vacío para limpiarla.',
   'ledger.account.balance.open_period_note':
     'Nota: beginning_balance solo se siembra en el cierre duro; en periodos abiertos lee la actividad, no el acumulado.',
   'ledger.account.role.set.would_point': 'El rol {role}{qualifier} apuntaría a {code} {name}',
@@ -6878,6 +6885,8 @@ export const ES: Record<keyof typeof EN, string> = {
   'report.cashflow.row.operating_total': 'Flujo neto de actividades de operación',
   'report.cashflow.row.investing_total': 'Flujo neto de actividades de inversión',
   'report.cashflow.row.financing_total': 'Flujo neto de actividades de financiamiento',
+  'report.cashflow.row.fx_effect_adjustment': 'Efecto cambiario sobre el efectivo, presentado después de las tres actividades',
+  'report.cashflow.row.fx_effect': 'Efecto de las variaciones en el tipo de cambio sobre el efectivo',
   'report.cashflow.row.net_change': 'Cambio neto en el efectivo',
   'report.cashflow.row.unclassified_total': 'Total sin clasificar (fuera de toda sección, y fuera del neto de arriba)',
   'report.cashflow.row.cash_opening': 'Efectivo y equivalentes, saldo inicial',
@@ -8198,7 +8207,7 @@ export const ES: Record<keyof typeof EN, string> = {
   'help.account.set.description':
     'Fija las banderas de gobierno de una cuenta (quién puede contabilizar en ella, y cómo)',
   'help.account.set.argument.code': 'código o id de la cuenta',
-  'help.account.set.argument.pairs': 'clave=valor: allow-manual, header, control-account, require-subsidiary, currency, monetary',
+  'help.account.set.argument.pairs': 'clave=valor: allow-manual, header, control-account, require-subsidiary, currency, monetary, cash-flow-activity',
   'help.account.set.option.dry_run': 'valida e informa, sin escribir nada',
   'help.account.set.option.reason': 'por qué cambian estas banderas; queda en el rastro de auditoría',
   'help.account.balance.description': 'Saldos de una cuenta, descompuestos por periodo fiscal',
