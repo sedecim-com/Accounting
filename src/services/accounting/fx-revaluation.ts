@@ -27,9 +27,14 @@ type EntryLine = Parameters<typeof createJournalEntry>[4][number];
 // accounts, as the owner decided on #305:
 //
 //   · WHAT: the foreign-currency lines of the `cxc`, `cxp` and `banco` role
-//     accounts and of every bank account's GL account, per account and
-//     currency, read from the ledger's own FX columns (foreign balance vs its
-//     functional book value) up to the period's last day.
+//     accounts, of every bank account's GL account and (MNE-001-866) of every
+//     account the firm marked monetary (`account set <code> monetary=true`,
+//     migration 369), per account and currency, read from the ledger's own FX
+//     columns (foreign balance vs its functional book value) up to the
+//     period's last day. A foreign balance on an asset or liability nobody
+//     marked is listed apart, never revalued, and the panel's
+//     `fx_revaluation_unmarked_account` says whether the run goes on (warn)
+//     or stops (block).
 //   · AT WHICH RATE: the one `closing_exchange_rate_source` chooses, for the
 //     period's LAST CALENDAR DAY, exactly. A missing rate fails the run; it
 //     never takes the previous business day.
@@ -74,6 +79,10 @@ const CLOSING_SOURCE: Record<string, string | null> = {
 // TODO(#305): offer no_reversal once payments measure the realised difference against the book rate.
 const REVERSAL_POLICY: ReadonlySet<string> = new Set(['reverse_on_day_one']);
 
+/** fx_revaluation_unmarked_account: what the run does with a foreign balance nobody marked (MNE-001-866). */
+const UNMARKED_POLICY = 'fx_revaluation_unmarked_account';
+const UNMARKED_VALUES: ReadonlySet<string> = new Set(['warn', 'block']);
+
 /** A soft close still accepts adjusting postings until the seal: that is where the run belongs. */
 const REVALUABLE_STATUSES: ReadonlySet<string> = new Set(['open', 'soft_close']);
 
@@ -93,6 +102,17 @@ export interface RevaluationLine {
   difference: string;
 }
 
+/** A foreign balance on an asset or liability nobody marked as monetary or not: listed, never revalued. */
+export interface UnmarkedBalance {
+  accountId: string;
+  accountCode: string;
+  currency: string;
+  /** Foreign balance, debit positive. */
+  foreignBalance: string;
+  /** Its functional value in the books, debit positive. */
+  bookBalance: string;
+}
+
 export interface RevaluationRun {
   periodId: string;
   periodName: string;
@@ -108,6 +128,8 @@ export interface RevaluationRun {
   sequence: number | null;
   entry: { id: string; number: string } | null;
   reversal: { id: string; number: string } | null;
+  /** MNE-001-866: the foreign balances on accounts nobody marked, not revalued. */
+  unmarked: UnmarkedBalance[];
 }
 
 /**
@@ -208,8 +230,9 @@ async function reversalPeriod(
 type Balance = ForeignBalanceRow;
 
 /**
- * The foreign balances of receivables, payables and banks at the period's last
- * day, per account and currency. MNE-001-617: the sum is the report layer's
+ * The foreign balances of receivables, payables, banks and marked accounts at
+ * the period's last day, per account and currency, with the unmarked ones
+ * beside them (MNE-001-866). MNE-001-617: the sum is the report layer's
  * (T14 · #101), the same statement on the run's transaction client.
  */
 async function foreignBalances(
@@ -249,6 +272,46 @@ export async function closingRate(
     fecha: closingDate,
     ...(source ? { source } : {}),
   });
+}
+
+/**
+ * MNE-001-866 · The unmarked balances, and what the panel says of them: read
+ * only when there is one. `block` refuses the run, its dry run included,
+ * naming each; `warn` carries on; any other value fails closed.
+ */
+async function unmarkedAccounts(
+  client: pg.PoolClient,
+  ctx: { tenantId: string; entityId: string },
+  period: PeriodRow,
+  rows: Balance[]
+): Promise<UnmarkedBalance[]> {
+  const unmarked = rows
+    .filter((b) => b.scope === 'unmarked' && !(new Decimal(b.foreign).isZero() && new Decimal(b.book).isZero()))
+    .map((b) => ({
+      accountId: b.account_id,
+      accountCode: b.code,
+      currency: b.currency,
+      foreignBalance: new Decimal(b.foreign).toFixed(4),
+      bookBalance: new Decimal(b.book).toFixed(4),
+    }));
+  if (unmarked.length === 0) return unmarked;
+  const policy = await getPolicy(ctx, UNMARKED_POLICY, client);
+  if (!UNMARKED_VALUES.has(policy.value)) {
+    throw new AccountingError('FX_POLITICA_DESCONOCIDA', {
+      key: 'error.FX_POLITICA_DESCONOCIDA.policy',
+      params: { policy: UNMARKED_POLICY, value: policy.value, known: [...UNMARKED_VALUES].join(', ') },
+    });
+  }
+  if (policy.value === 'block') {
+    throw new AccountingError('FX_REVALUATION_UNMARKED_ACCOUNT', {
+      key: 'error.FX_REVALUATION_UNMARKED_ACCOUNT',
+      params: {
+        period: period.period_name,
+        accounts: unmarked.map((u) => `${u.accountCode} ${u.currency} ${u.foreignBalance}`).join(', '),
+      },
+    });
+  }
+  return unmarked;
 }
 
 /** fx_revaluation_reversal, read and checked: an unknown value fails closed instead of skipping the mirror. */
@@ -376,6 +439,7 @@ export async function revalueForeignBalances(
       sequence: null,
       entry: null,
       reversal: null,
+      unmarked: [],
     };
 
     const prior = (
@@ -395,7 +459,8 @@ export async function revalueForeignBalances(
     // currency (MXN included) is something it cannot revalue, and saying so
     // beats skipping it. Nothing tagged is nothing to refuse.
     const functional = await functionalCurrencyOf(client, ctx.entityId);
-    const ledger = await foreignBalances(client, ctx.entityId, period.end_date, functional);
+    const read = await foreignBalances(client, ctx.entityId, period.end_date, functional);
+    const ledger = read.filter((b) => b.scope !== 'unmarked');
     if (functional !== SUPPORTED_FUNCTIONAL && (ledger.length > 0 || prior.length > 0)) {
       throw new AccountingError('FX_REVALUATION_FUNCTIONAL_NOT_SUPPORTED', {
         key: 'error.FX_REVALUATION_FUNCTIONAL_NOT_SUPPORTED',
@@ -408,8 +473,9 @@ export async function revalueForeignBalances(
     for (const [key, p] of posted) {
       if (inLedger.has(key)) continue;
       const [accountId, currency] = key.split('|');
-      ledger.push({ account_id: accountId, code: p.accountCode, currency, foreign: '0', book: '0' });
+      ledger.push({ account_id: accountId, code: p.accountCode, currency, foreign: '0', book: '0', scope: 'revalued' });
     }
+    base.unmarked = await unmarkedAccounts(client, ctx, period, read);
     const balances = ledger
       .map((b) => ({ ...b, posted: posted.get(`${b.account_id}|${b.currency}`)?.posted ?? '0.0000' }))
       .filter((b) => ![b.foreign, b.book, b.posted].every((v) => new Decimal(v).isZero()));

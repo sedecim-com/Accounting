@@ -98,6 +98,8 @@ export const ES: Record<keyof typeof EN, string> = {
     'No se pudo determinar el inquilino de la entidad {entity}: el cierre no se registra sin rastro.',
   'error.CIERRE_YA_EMITIDO':
     'El periodo ya emitió su cierre ({entries}) y la política cierre_recierre_de_periodo_reabierto lo prohíbe volver a cerrar: corrígelo por reclasificación explícita, o cambia la política en mnemosine pending.',
+  'error.MISSING_ROLE_ACCOUNT.year_end_close':
+    'El cierre anual no puede barrer el ejercicio: no hay cuenta mapeada al rol "{role}" en esta entidad, {role, select, resumen_de_resultados {el resumen que recibe los ingresos y gastos del año} resultado_del_ejercicio {el resultado del ejercicio, adonde lo manda la política destino_del_resultado_del_ejercicio} resultados_acumulados {los resultados acumulados, adonde la política destino_del_resultado_del_ejercicio manda el año} other {una cuenta del cierre}}. El cierre se revirtió y el periodo sigue en cierre suave. Apunta el rol a la cuenta del catálogo que lo lleva con: mnemosine account role set {role} <código>, y vuelve a cerrar.',
   'error.RESULTADO_SIN_BARRER':
     'El cierre no dejó el ejercicio en cero: {count} cuenta(s) de resultados conservan saldo ({detail}). El cierre se revirtió entero y el periodo sigue abierto: un saldo que sobrevive al cierre siembra mal el ejercicio siguiente. Si el despacho prefiere que esto sólo avise, la política es severidad_resultado_sin_barrer.',
   'error.RESULTADO_SIN_BARRER.subcent':
@@ -177,6 +179,18 @@ export const ES: Record<keyof typeof EN, string> = {
   'error.LINE_FINER_THAN_MINOR_UNIT':
     'El renglón {line} de «{description}» declara {amount}, más fino que la unidad mínima de {currency} ({decimals} decimales). No se registró nada: el mayor lleva {currency} a su unidad mínima, así que quien preparó esta póliza debe declarar cada importe a esa unidad.',
   // ---- end of MNE-001-862 part 2g ----
+  // ---- MNE-001-866 · the revaluation reaches every marked monetary account, fx-revaluation.ts, posting.ts and account-service.ts (issue #1066) ----
+  'error.LINE_WITHOUT_ORIGIN_ON_MONETARY_ACCOUNT':
+    'El renglón {line} de «{description}» va a la cuenta {account}, marcada como partida monetaria en {currency}, y {stated, select, none {no declara importe en moneda extranjera} other {declara su importe en {stated}}}. No se registró nada: todo renglón de {account} lleva su importe en {currency} y su tipo de cambio, que la revaluación del cierre mide. Decláralos o, si no es partida monetaria, decláralo con account set {account} monetary=false.',
+  'error.FX_REVALUATION_UNMARKED_ACCOUNT':
+    '{period} tiene saldo en moneda extranjera en cuentas que nadie marcó como monetarias o no monetarias: {accounts}. El despacho contesta block a fx_revaluation_unmarked_account, así que no se posteó nada. Marca cada una con account set <código> monetary=true (se revalúa al tipo de cierre) o monetary=false (conserva su tipo histórico), y vuelve a correrla.',
+  'error.VALIDATION_ERROR.account_monetary_needs_currency':
+    '{code} no puede marcarse monetaria sin su moneda: dala en el mismo comando, account set {code} currency=USD monetary=true.',
+  'error.VALIDATION_ERROR.account_monetary_in_functional_currency':
+    '{code} se lleva en {currency}, la moneda de los libros: sólo una cuenta en moneda extranjera se revalúa al cierre.',
+  'error.VALIDATION_ERROR.account_monetary_not_balance_sheet':
+    '{code} es {type}: sólo un activo o un pasivo es partida monetaria (NIF B-15). Ingresos, gastos y capital conservan el tipo con el que nacieron.',
+  // ---- end of MNE-001-866 ----
 
   // ---- MNE-001-864 · a hand entry keeps its foreign origin; see en.ts ----
   'error.VALIDATION_ERROR.entry_line_origin_incomplete':
@@ -2399,7 +2413,7 @@ export const ES: Record<keyof typeof EN, string> = {
   'policy.year_result_destination.why':
     'Después de cerrar diciembre, tu balance general o sigue mostrando lo que ganó este año o lo suma al total acumulado. Es una decisión de presentación, y es tuya.',
   'policy.year_result_destination.what':
-    'Cierro el ejercicio en 3300 y dejo el traspaso a 3200 como un acto aparte y auditado.',
+    'Cierro el ejercicio en la cuenta del rol resultado_del_ejercicio (3300 en el catálogo sembrado) y dejo el traspaso a «Resultado de Ejercicios Anteriores» como un acto aparte y auditado.',
   'policy.year_result_destination.if_skipped':
     'Uso la ruta de dos pasos por «Resultado del Ejercicio».',
   'policy.year_result_destination.option.dos_pasos_hasta_asamblea':
@@ -2534,6 +2548,23 @@ export const ES: Record<keyof typeof EN, string> = {
     'La revierto el día 1 del periodo siguiente.',
   'policy.fx_revaluation_reversal.option.reverse_on_day_one':
     'Revertirla el día 1 del periodo siguiente',
+
+  'policy.fx_revaluation_unmarked_account.question':
+    'Una cuenta de balance tiene saldo en moneda extranjera y nadie la marcó como monetaria o no monetaria: ¿qué hace la revaluación del cierre?',
+  'policy.fx_revaluation_unmarked_account.impact':
+    'Rige closing fx revalue y el paso de revaluación del cierre; fx-revaluation.ts la lee sólo cuando existe un saldo así. La revaluación lleva al tipo de cierre las cuentas de clientes, proveedores y bancos y toda cuenta marcada con account set <código> monetary=true, en su moneda; una cuenta declarada con monetary=false conserva su tipo histórico. Con "warn" la corrida lista aparte cada cuenta sin marca y revalúa las demás. Con "block" la corrida, incluida la de prueba, se niega nombrando cada una hasta que alguien la marque.',
+  'policy.fx_revaluation_unmarked_account.rationale':
+    'La NIF B-15, como la trae el manual contable de este sistema, lleva las partidas monetarias al tipo de cierre y deja las no monetarias, como un anticipo pagado en dólares, a su tipo histórico. Si una cuenta es monetaria es un hecho que sólo el despacho conoce. Avisar no mueve ninguna cifra por una cuenta que nadie declaró monetaria y aun así la nombra, la opción conservadora de ADR-0006; detener el cierre hasta que todo saldo en divisa esté declarado es la práctica más estricta.',
+  'policy.fx_revaluation_unmarked_account.why':
+    'Los despachos difieren: unos quieren que el cierre siga y revisar la lista de cuentas que nadie declaró, otros no quieren ningún cierre mientras un saldo en moneda extranjera no esté declarado monetario o no monetario.',
+  'policy.fx_revaluation_unmarked_account.what':
+    'Con "warn" listo aparte cada cuenta sin marca y revalúo las demás. Con "block" niego la revaluación y nombro cada una.',
+  'policy.fx_revaluation_unmarked_account.if_skipped':
+    'Las listo y revalúo las demás.',
+  'policy.fx_revaluation_unmarked_account.option.warn':
+    'Avisar: listar cada cuenta sin marca y revaluar las demás',
+  'policy.fx_revaluation_unmarked_account.option.block':
+    'Detener: negar la revaluación hasta que cada una esté marcada',
 
   'policy.fx_conversion_cent_difference.question':
     'Un documento en moneda extranjera se convierte renglón por renglón y sus renglones no suman su total convertido por un centavo: ¿a dónde va ese centavo?',
@@ -7471,7 +7502,7 @@ export const ES: Record<keyof typeof EN, string> = {
     'Ningún censo de CFDI {direction} cubre este mes: no está cargado, que no es lo mismo que no haber nada {direction}. Cárgalo con `ingest --kind metadata`.',
   'help.closing.fx.description': 'La moneda extranjera en el cierre',
   'help.closing.fx.revalue.description':
-    'Revalúa las cuentas por cobrar, por pagar y los bancos en moneda extranjera al tipo de cierre, y lo revierte el día 1 del periodo siguiente. Va después del cierre suave; una corrida posterior postea sólo lo que se movió desde entonces',
+    'Revalúa las cuentas por cobrar, por pagar, los bancos y las cuentas marcadas monetarias en moneda extranjera al tipo de cierre, y lo revierte el día 1 del periodo siguiente. Va después del cierre suave; una corrida posterior postea sólo lo que se movió desde entonces',
   'help.closing.fx.revalue.argument.period': 'periodo a revaluar: 2026-08, su id o parte de su nombre',
 
   'closing.fx.revalue.already_run':
@@ -7489,6 +7520,10 @@ export const ES: Record<keyof typeof EN, string> = {
   'closing.fx.revalue.aborted_no_tty':
     'No se posteó nada: no hay terminal donde confirmar. Añade -y, o --dry-run para verlo antes.',
   'closing.fx.revalue.posted': '✔ {entry} el {closingDate}, revertida por {reversal} el {reversalDate}.',
+  'closing.fx.revalue.unmarked':
+    '{count, plural, one {# cuenta tiene saldo en moneda extranjera y nadie la marcó como monetaria o no monetaria: no se revalúa.} other {# cuentas tienen saldo en moneda extranjera y nadie las marcó como monetarias o no monetarias: no se revalúan.}} Marca cada una con account set <código> monetary=true, o monetary=false si no es partida monetaria.',
+  'closing.fx.revalue.unmarked_line':
+    '  {account} {currency} {foreign} (en libros {book})',
   'help.bill.rule.description':
     'Reglas de procesamiento del despacho: con qué se clasifica un CFDI recibido sin que intervenga el modelo',
   'help.bill.rule.create.description':
@@ -8163,7 +8198,7 @@ export const ES: Record<keyof typeof EN, string> = {
   'help.account.set.description':
     'Fija las banderas de gobierno de una cuenta (quién puede contabilizar en ella, y cómo)',
   'help.account.set.argument.code': 'código o id de la cuenta',
-  'help.account.set.argument.pairs': 'clave=valor: allow-manual, header, control-account, require-subsidiary, currency',
+  'help.account.set.argument.pairs': 'clave=valor: allow-manual, header, control-account, require-subsidiary, currency, monetary',
   'help.account.set.option.dry_run': 'valida e informa, sin escribir nada',
   'help.account.set.option.reason': 'por qué cambian estas banderas; queda en el rastro de auditoría',
   'help.account.balance.description': 'Saldos de una cuenta, descompuestos por periodo fiscal',
