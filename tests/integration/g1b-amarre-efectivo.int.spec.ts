@@ -82,6 +82,29 @@ function derivado(operacion: string, inversion = '0.0000', financiamiento = '0.0
   };
 }
 
+/**
+ * A `fixed_assets` row of the fixture's own entity, acquired on `date`: what
+ * makes an investing counterpart of cash a `doble_conteo` suspect.
+ */
+async function addFixedAsset(f: Fixture, date: string) {
+  const category = uuidv4();
+  await query(
+    `INSERT INTO asset_categories (id, entity_id, name, default_useful_life_years,
+       default_depreciation_method) VALUES ($1, $2, 'Equipo', 10, 'straight_line')`,
+    [category, f.entityId]
+  );
+  await query(
+    `INSERT INTO fixed_assets (id, entity_id, asset_number, asset_name, category_id,
+       acquisition_date, acquisition_cost, useful_life_years, useful_life_months,
+       depreciation_method, depreciation_start_date, current_book_value,
+       asset_account_id, accumulated_depreciation_account_id, depreciation_expense_account_id,
+       created_by)
+     VALUES ($1, $2, 'FA-1', 'Equipo', $3, $4, '30000.0000', 10, 120,
+       'straight_line', $4, '30000.0000', $5, $6, $7, $8)`,
+    [uuidv4(), f.entityId, category, date, f.cuentas['1210'], f.cuentas['1290'], f.cuentas['6140'], f.userId]
+  );
+}
+
 // ============================================================
 // 1 · QUÉ CUENTAS SON EFECTIVO
 //
@@ -631,24 +654,6 @@ describe('--show-candidates: quién pudo dejar el residuo', () => {
     await asiento(parent, 1, 5, 'Cobro', parent.cuentas['1111'], parent.cuentas['1120'], '5000.0000');
     await asiento(parent, 1, 12, 'Compra de equipo', parent.cuentas['1210'], parent.cuentas['1111'], '30000.0000');
 
-    const addFixedAsset = async (f: Fixture, date: string) => {
-      const category = uuidv4();
-      await query(
-        `INSERT INTO asset_categories (id, entity_id, name, default_useful_life_years,
-           default_depreciation_method) VALUES ($1, $2, 'Equipo', 10, 'straight_line')`,
-        [category, f.entityId]
-      );
-      await query(
-        `INSERT INTO fixed_assets (id, entity_id, asset_number, asset_name, category_id,
-           acquisition_date, acquisition_cost, useful_life_years, useful_life_months,
-           depreciation_method, depreciation_start_date, current_book_value,
-           asset_account_id, accumulated_depreciation_account_id, depreciation_expense_account_id,
-           created_by)
-         VALUES ($1, $2, 'FA-1', 'Equipo', $3, $4, '30000.0000', 10, 120,
-           'straight_line', $4, '30000.0000', $5, $6, $7, $8)`,
-        [uuidv4(), f.entityId, category, date, f.cuentas['1210'], f.cuentas['1290'], f.cuentas['6140'], f.userId]
-      );
-    };
     const reconcile = () =>
       conciliarFlujoDeEfectivo(parent.entityId, {
         startDate: ENERO.desde,
@@ -683,6 +688,74 @@ describe('--show-candidates: quién pudo dejar el residuo', () => {
     ]);
     // The collection is operating (1120 has the role cxc): never a suspect.
     expect(withRow.candidatos!.map((s) => s.counterpart_code)).not.toContain('1120');
+  });
+
+  // MNE-001-816: the coverage adds each suspect with the sign its motive gives
+  // the residue (derived − actual). A cash movement no section counts is
+  // missing from `derived`, so it pushes the residue by −effect; one counted
+  // twice is in `derived` once too often, so it pushes it by +effect.
+  it('la cobertura suma un doble conteo con su propio signo: lo explica entero', async () => {
+    const f = await crearInquilino('Cobertura doble conteo');
+    enterTenant(f.tenantId);
+
+    // January by hand: +5 000.00 collected (operating), −30 000.00 for
+    // equipment. Actual −25 000.00; the statement counts the purchase twice,
+    // 5 000 − 60 000 = −55 000.00; residue −30 000.00, all of it the purchase:
+    // explained = +effect = −30 000.00, nothing left.
+    await asiento(f, 1, 5, 'Cobro', f.cuentas['1111'], f.cuentas['1120'], '5000.0000');
+    await asiento(f, 1, 12, 'Compra de equipo', f.cuentas['1210'], f.cuentas['1111'], '30000.0000');
+    await addFixedAsset(f, '2026-01-12');
+
+    const c = await conciliarFlujoDeEfectivo(f.entityId, {
+      startDate: ENERO.desde,
+      endDate: ENERO.hasta,
+      derivado: derivado('5000.0000', '-60000.0000'),
+      candidatos: 10,
+    });
+
+    expect(c.residuo.importe).toBe('-30000.0000');
+    expect(c.candidatos!.map((s) => [s.counterpart_code, s.efecto_en_efectivo, s.motivo])).toEqual([
+      ['1210', '-30000.0000', 'doble_conteo'],
+    ]);
+    expect(c.cobertura).toEqual({ explicado: '-30000.0000', sin_explicar: '0.0000' });
+  });
+
+  it('la cobertura suma cada motivo con su signo: un doble conteo y un sin reclamar que empujan al revés', async () => {
+    const f = await crearInquilino('Cobertura dos motivos');
+    enterTenant(f.tenantId);
+
+    // January by hand: +5 000.00 collected, −30 000.00 for equipment (also in
+    // `fixed_assets`), −10 000.00 of capital paid back. Actual −35 000.00. The
+    // statement: operating 5 000, investing −60 000 (twice), financing 0 (the
+    // payback unseen): −55 000.00. Residue −20 000.00.
+    //   equipment, doble_conteo, effect −30 000 → pushes −30 000
+    //   capital,   sin_reclamar, effect −10 000 → pushes +10 000
+    // explained −20 000.00, nothing left. The pushes run opposite ways, so
+    // neither negating everything (+40 000) nor adding magnitudes (−40 000)
+    // lands on the residue.
+    await asiento(f, 1, 5, 'Cobro', f.cuentas['1111'], f.cuentas['1120'], '5000.0000');
+    await asiento(f, 1, 12, 'Compra de equipo', f.cuentas['1210'], f.cuentas['1111'], '30000.0000');
+    await asiento(f, 1, 20, 'Reembolso de capital', f.cuentas['3100'], f.cuentas['1111'], '10000.0000');
+    await addFixedAsset(f, '2026-01-12');
+
+    const c = await conciliarFlujoDeEfectivo(f.entityId, {
+      startDate: ENERO.desde,
+      endDate: ENERO.hasta,
+      derivado: derivado('5000.0000', '-60000.0000'),
+      candidatos: 10,
+    });
+
+    expect(c.efectivo.variacion).toBe('-35000.0000');
+    expect(c.residuo.importe).toBe('-20000.0000');
+    const byCode = new Map(c.candidatos!.map((s) => [s.counterpart_code, s]));
+    expect(c.candidatos).toHaveLength(2);
+    expect(byCode.get('1210')).toEqual(
+      expect.objectContaining({ efecto_en_efectivo: '-30000.0000', motivo: 'doble_conteo' })
+    );
+    expect(byCode.get('3100')).toEqual(
+      expect.objectContaining({ efecto_en_efectivo: '-10000.0000', motivo: 'sin_reclamar' })
+    );
+    expect(c.cobertura).toEqual({ explicado: '-20000.0000', sin_explicar: '0.0000' });
   });
 });
 
