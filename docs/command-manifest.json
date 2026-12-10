@@ -4181,7 +4181,7 @@
       "agent": false,
       "draft_only": false,
       "idempotency_key": {"behaviour":"unneeded"},
-      "locality": null,
+      "locality": {"remote":"server","file_inputs":[],"file_outputs":[],"interactive":false,"long_running":false},
       "arguments": [
         {"name":"entry","type":"string","required":true}
       ],

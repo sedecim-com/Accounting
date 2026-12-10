@@ -93,6 +93,7 @@ export function registerEntryTraceRecord(
     llave: { innecesaria: t('entry.trace.key_unneeded') },
     agent: false,
     writes: 'journal_entry_payment_traces: one insert-only row per entry; no journal entry is written',
+    remote: 'server',
   });
   record.addHelpText('after', () => `\n${t('help.entry.trace.record.footer')}\n`);
   record.action((ref: string, opts: TraceOpts) =>

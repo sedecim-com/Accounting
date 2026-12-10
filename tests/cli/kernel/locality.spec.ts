@@ -202,6 +202,8 @@ describe('the locality baseline', () => {
       ask: local(),
       chat: local({ interactive: true }),
       completion: local(),
+      // MNE-001-595: a new leaf declares its locality. It only writes the database, and --yes answers its confirmation.
+      'entry trace record': local({ remote: 'server' }),
       init: local({ interactive: true }),
       lang: local(),
       login: local({ interactive: true }),
