@@ -80,7 +80,7 @@ describe('MNE-001-777 · the inbox writes the trail with the tenant it already r
       BILL.replace('F7C0E1A3-6D41-4C8F-B05E-314C5D6E7F80', uuid).replace('Folio="2001"', `Folio="${uuid.slice(0, 8)}"`),
       'manual_upload', f.userId
     );
-    await drainAttestations(3000);
+    await drainAttestations(60_000);
 
     const { sql, value } = await counted(() => svc.processToAccounting(up.preRegistration, f.userId));
     const trail = sql.findIndex((s) => s.startsWith('INSERT INTO cfdi_classifications'));
@@ -151,7 +151,7 @@ describe('MNE-001-777 · POST /v1/payroll/pay-runs reads the period once', () =>
     const payroll = Router();
     payroll.use(negotiateLocale, payrollRouter);
     srv = await levantar([['/v1/payroll', payroll]], { ...sesionDe(f), permissions: ['payroll:read', 'payroll:create'] });
-    await drainAttestations(3000);
+    await drainAttestations(60_000);
   }, 180_000);
 
   afterAll(async () => {
@@ -218,6 +218,10 @@ describe('MNE-001-777 · balance generate and check read each value once', () =>
     [2, 12],
   ])('month %i, %i accounts moved: generate costs 72 statements in a dry run, check 72, and archiving 76', async (month, moved) => {
     enterTenant(f.tenantId);
+    // The entries of beforeAll write their attestations in the background, four
+    // statements each under the tenant. Wait for them before counting: a short
+    // drain timed out on a loaded CI runner and one landed inside the dry run (76).
+    await drainAttestations(60_000);
     const period = f.periodos[month];
     const dry = await counted(() => generarBalanza(f.entityId, { periodo: period, dryRun: true }));
     const check = await counted(() => verificarBalanza(f.entityId, { periodo: period }));
