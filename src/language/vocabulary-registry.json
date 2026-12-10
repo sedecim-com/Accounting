@@ -1588,6 +1588,13 @@
     {
       "class": "account-role",
       "where": "account_roles.role",
+      "es": "ingreso_cobrado_por_anticipado",
+      "en": "deferred_revenue",
+      "why": "2158, the contract liability a deferred-revenue schedule recognizes month by month (NIF D-1; MNE-001-299). Born with the Spanish of its siblings in ROLE_MAP, since role names are persisted Spanish until the internal renaming (D-05). `deferred_revenue` is the English the anticipo_clientes entry set aside for exactly this criterion of recognition. Read by prepaid-service.ts (ROLES_OF_KIND) and provisional-income-tax.ts."
+    },
+    {
+      "class": "account-role",
+      "where": "account_roles.role",
       "es": "anticipo_proveedores",
       "en": "vendor_advances",
       "why": "1150 (ROLE_MAP, account-roles-seed.ts:257), derecho a recibir el bien, no gasto. `vendor` y no `supplier` porque es el término que el árbol ya usa en el camino de pagos (`pagoProveedorParaEscribir`, payment-service.ts:1529; la tabla `vendor_payments`, 002:114); dos palabras para el mismo tercero es lo que el registro viene a evitar. Lo exige ar-ap-posting.ts:867."
@@ -1812,6 +1819,13 @@
     {
       "class": "account-role",
       "where": "account_roles.role",
+      "es": "perdida_baja_activo",
+      "en": "asset_disposal_loss",
+      "why": "6330 «Pérdida en Baja de Activo Fijo» (account-roles-seed.ts, MNE-001-879): the book value an asset leaves the books with when nothing is received for it, charged by the draft of `asset dispose`. Spanish-named like its siblings `perdida_cambiaria` and `utilidad_cambiaria`; `asset_disposal_loss` names the line of the income statement, not the act."
+    },
+    {
+      "class": "account-role",
+      "where": "account_roles.role",
       "es": "producto_financiero",
       "en": "interest_income",
       "why": "4310 «Productos Financieros» (account-roles-seed.ts:170 y ROLE_MAP :278): intereses ganados sobre saldos e inversiones. `interest_income` y no `bank_interest` a propósito: `ORIGEN_INTERES = 'bank_interest'` (treasury-posting.ts:76) nombra el MOVIMIENTO bancario que dispara el asiento —y `bank_interest` es además una columna de `reconciliation_sessions` (003:86)—, mientras este rol nombra la CUENTA DE INGRESO que lo recibe. Reusar el mismo nombre para las dos cosas haría creer que el rol es un tipo de movimiento; `interest_income` es además el término del contador para esa línea del estado de resultados."
@@ -1847,6 +1861,34 @@
     {
       "class": "account-role",
       "where": "account_roles.role",
+      "es": "provision_ptu",
+      "en": "ptu_provision",
+      "why": "2205 in ROLE_MAP (account-roles-seed.ts), «Provisión de PTU» of the Mexican stratum of the chart (chart-seed.ts), in ROLES_FISCALES_MX. Born with MNE-001-298 (#111) under the name its approved plan gives it, the sibling of the four D-3 provision roles, so the five rename together. PTU is the proper name of the LFT's share (art. 117), as UMA is, and is not translated; the target keeps the `_provision` suffix the other four take."
+    },
+    {
+      "class": "account-role",
+      "where": "account_roles.role",
+      "es": "ptu_gasto",
+      "en": "ptu_expense",
+      "why": "6117 in ROLE_MAP (account-roles-seed.ts), «Participación de los Trabajadores en las Utilidades» of the Mexican stratum (chart-seed.ts), in ROLES_FISCALES_MX: the charge against which ptu.ts credits `provision_ptu` (MNE-001-298, #111). `gasto` → `expense` as in `sueldos_gasto` → `wages_expense`; PTU is a proper name and stays."
+    },
+    {
+      "class": "account-role",
+      "where": "account_roles.role",
+      "es": "isr_por_pagar",
+      "en": "income_tax_payable",
+      "why": "2130 in ROLE_MAP (account-roles-seed.ts), «ISR por Pagar» of the Mexican stratum of the chart (chart-seed.ts), in ROLES_FISCALES_MX: the liability income-tax-provision.ts credits with the current tax of the year (MNE-001-300, #111). `isr` -> `income_tax` as in CORPORATE_INCOME_TAX_RATE_KEY (`income_tax.corporate_rate`); `por_pagar` -> `payable` as the withholding roles will rename."
+    },
+    {
+      "class": "account-role",
+      "where": "account_roles.role",
+      "es": "isr_causado_gasto",
+      "en": "current_income_tax_expense",
+      "why": "6410 in ROLE_MAP (account-roles-seed.ts), «ISR Causado del Ejercicio» of the Mexican stratum (chart-seed.ts), in ROLES_FISCALES_MX: the charge against which income-tax-provision.ts credits `isr_por_pagar` (MNE-001-300, #111). «Causado» is NIF D-4's current tax, as opposed to the deferred one, whose roles arrive with part 2; `gasto` -> `expense` as in `ptu_gasto` -> `ptu_expense`."
+    },
+    {
+      "class": "account-role",
+      "where": "account_roles.role",
       "es": "sueldos_gasto",
       "en": "payroll_wages_expense",
       "why": "CAMBIA desde `wages_expense` por la regla 2, con el árbol verificado en los tres puntos: `payroll_account_mapping.bucket='wages_expense'` apunta a 6110 bajo MX_BUCKET_MAP (payroll-account-mapping-seed.ts:133) pero a 6150 bajo US_BUCKET_MAP (:220); `rolesPara(false)` conserva `sueldos_gasto`→6110 porque el rol no está ni en ROLES_FISCALES_MX ni en ROLES_NEUTROS (account-roles-seed.ts:319-362); y 6110 vive en CATALOGO_UNIVERSAL (chart-seed.ts:76), así que una entidad de Delaware SÍ recibe las dos filas, sembradas en la misma transacción por `ensureEntityAccounting` (entity-accounting.ts:124 y :130). Con el nombre compartido serían dos filas llamadas `wages_expense` señalando cuentas distintas, y nadie que lea el nombre lo sospecharía —el daño irreversible que la regla 2 nombra—. El discriminante `payroll` es el que ESTE registro ya usó para el caso idéntico: `isr_nomina_por_pagar`→`isr_payroll_payable`, descartando `isr_payable` precisamente porque un bucket de nómina había tomado el nombre llano y apuntaba a otra cuenta. La convergencia mexicana no se pierde: queda escrita aquí y en la cabecera del seed (:70-80). Si antes de I23 el árbol arregla `rolesPara(false)` para que una entidad no mexicana no reciba 6110, esta entrada puede volver a `wages_expense` con un solo cambio."
@@ -1864,6 +1906,13 @@
       "es": "utilidad_cambiaria",
       "en": "fx_gain",
       "why": "4320 (account-roles-seed.ts:209 y ROLE_MAP :279), cuenta propia que R4 sacó de «otros ingresos» porque NIF B-15 exige identificar la fluctuación (el comentario está en account-roles-seed.ts:201-208). `fx` es la abreviatura que el árbol ya adoptó para el concepto (`src/services/fx`, `exchange_rates`), y `gain`/`loss` son los dos literales que el propio código usa para el signo del efecto cambiario."
+    },
+    {
+      "class": "account-role",
+      "where": "account_roles.role",
+      "es": "utilidad_venta_activo",
+      "en": "asset_disposal_gain",
+      "why": "4330 «Utilidad en Venta de Activo Fijo» (account-roles-seed.ts, MNE-001-879 part 3): what the sale of an asset brings above its book value, credited by the draft of `asset dispose --proceeds`. The mirror of `perdida_baja_activo` → `asset_disposal_loss`; Spanish-named like its siblings."
     },
     {
       "class": "as-const",
@@ -2374,6 +2423,22 @@
       "en": null,
       "keptBecause": "identical-in-both",
       "why": "Born in English (MNE-001-023): `opening` is the tree's term for the opening balance (`opening_balance`, `opening-balance import`), `payable` is the AP side, `iva` is the tax's name in both languages. Read by `importOpeningBalance` and applied by `planOpeningBills` (ap/opening-bills.ts)."
+    },
+    {
+      "class": "policy-key",
+      "where": "opening_receivable_iva",
+      "es": "opening_receivable_iva",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English (MNE-001-946): the twin of `opening_payable_iva` for the AR side (`receivable`). Read by `importOpeningBalance` and applied by `planOpeningInvoices` (ar/opening-invoices.ts)."
+    },
+    {
+      "class": "policy-key",
+      "where": "opening_fx_rate",
+      "es": "opening_fx_rate",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English (MNE-001-865): `opening` as in `opening_balance`, `fx` as in `fx_revaluation`. Read by `importOpeningBalance` and applied by `applyAccountOrigins` (accounting/opening-fx-origin.ts)."
     },
     {
       "class": "policy-key",
@@ -3053,6 +3118,38 @@
     },
     {
       "class": "policy-value",
+      "where": "opening_receivable_iva/require_rate",
+      "es": "require_rate",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English (MNE-001-946): the literal `openingReceivableIvaPolicy` (ar/opening-invoices.ts) reads; the load stops until each customer document says its IVA rate."
+    },
+    {
+      "class": "policy-value",
+      "where": "opening_receivable_iva/assume_zero_rate",
+      "es": "assume_zero_rate",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English (MNE-001-946): the literal `openingReceivableIvaPolicy` (ar/opening-invoices.ts) compares; a customer document without a rate loads at 0 % with a warning."
+    },
+    {
+      "class": "policy-value",
+      "where": "opening_fx_rate/implied_by_book_value",
+      "es": "implied_by_book_value",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English (MNE-001-865): what `openingFxRatePolicy` (accounting/opening-fx-origin.ts) falls to; the rate is the book value over the foreign amount."
+    },
+    {
+      "class": "policy-value",
+      "where": "opening_fx_rate/closing_rate_at_cutoff",
+      "es": "closing_rate_at_cutoff",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English (MNE-001-865): the literal `openingFxRatePolicy` (accounting/opening-fx-origin.ts) compares; the rate of closing_exchange_rate_source for the cut day."
+    },
+    {
+      "class": "policy-value",
       "where": "vat_overcredit_correction_period/ask",
       "es": "ask",
       "en": null,
@@ -3298,6 +3395,13 @@
       "en": null,
       "keptBecause": "identical-in-both",
       "why": "Es un número, no vocabulario: es el techo en pesos del cotejo automático y el `defaultValue` de la clave, alineado a propósito con `FLOOR_MAX_AUTO_POST = 50000` (ai/floor.ts:39) para que haya un solo número que razonar. Traducirlo no significa nada y cambiar la cadena cambiaría el dato, no el idioma."
+    },
+    {
+      "class": "policy-value",
+      "where": "cotejo_monto_maximo_auto/preguntar",
+      "es": "preguntar",
+      "en": "ask",
+      "why": "`ask` is this house's verb for «hand the decision back to a person», as in `cfdi_periodo_cerrado/preguntar`. Here it is the United States default of the ceiling (MNE-001-325 part 2b): a person confirms every match until the firm types a ceiling in USD; `techoDeMontoAuto` reads it as 0."
     },
     {
       "class": "policy-value",
@@ -3602,6 +3706,14 @@
     },
     {
       "class": "policy-value",
+      "where": "fuente_tipo_cambio/fed",
+      "es": "fed",
+      "en": null,
+      "keptBecause": "official-acronym",
+      "why": "The short name of the Federal Reserve, a proper name, not a word. It is the United States option of this key (MNE-001-325 part 2c) and the literal `exchange_rates.source` already admits (001_core_schema.sql:383, 057:30); `FUENTE_DE_LA_POLITICA` (rate-service.ts) maps it to that source for both resolvers, so changing the string would make them fail closed."
+    },
+    {
+      "class": "policy-value",
       "where": "fuente_tipo_cambio/fix_banxico",
       "es": "fix_banxico",
       "en": null,
@@ -3674,6 +3786,14 @@
       "en": null,
       "keptBecause": "identical-in-both",
       "why": "Ya es inglés y es el literal exacto que el motor lee: `ingest-thresholds.ts:71` hace `polAuto.value === 'shadow'` y el comentario de :28 lo cita por nombre. Traducirlo apagaría el modo sombra en silencio, porque la comparación es contra la cadena y no contra un enum."
+    },
+    {
+      "class": "policy-value",
+      "where": "ingest_auto_post_max_monto/0",
+      "es": "0",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "A number, not vocabulary: the United States option and default of the cap (MNE-001-325 part 2b), 0 USD, so every invoice goes to review until the firm types its cap. Translating it means nothing, and changing the string would change the datum, not the language."
     },
     {
       "class": "policy-value",
@@ -4205,6 +4325,14 @@
       "en": null,
       "keptBecause": "identical-in-both",
       "why": "Es un número, no vocabulario: es el umbral en pesos que `getPolicyNumber` convierte con `Number()` (pre-registration-service.ts:764), y coincide con el defecto sin inquilino `CAPITALIZATION_THRESHOLD_MXN = 20_000` (cfdi-decisions.ts:54). Traducirlo no significa nada y cambiar la cadena cambiaría el dato, no el idioma."
+    },
+    {
+      "class": "policy-value",
+      "where": "umbral_capitalizacion_mxn/2500",
+      "es": "2500",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "A number, not vocabulary: the United States option and default of the threshold (MNE-001-325), 2,500 USD, the de minimis line of Treas. Reg. 1.263(a)-1(f)(1)(ii)(D) as Notice 2015-82 raised it. Translating it means nothing, and changing the string would change the datum, not the language."
     },
     {
       "class": "policy-value",
@@ -5888,7 +6016,7 @@
       "es": "{RFC}{AAAA}{MM}B{N|C}.XML",
       "en": null,
       "keptBecause": "authority-field",
-      "why": "WHY REBAJADO POR EL COTEJO, y con razón: la versión anterior afirmaba «es el nombre que el SAT exige», y el propio código dice lo contrario dos líneas más arriba — `balanza-xml.ts:174-175`: «Nombre con el que se entrega el archivo: RFC + Anio + Mes + «B» + tipo. / «B» de balanza; el catálogo usa «CT». NO VERIFICADO contra la guía oficial.» Lo que el árbol SÍ sostiene: es el nombre de ENTREGA, casa contra lo que espera el portal, y la forma (RFC + año + mes + sufijo + `.XML` en mayúsculas) y las letras `N`/`C` de `tipoEnvio` no son vocabulario nuestro. Se conserva sin traducir por eso, no por una tabla del SAT que nadie ha cotejado: mientras el sufijo siga sin verificar, cambiarlo añade una segunda variable desconocida a un nombre que ya tiene una. QUÉ SE RECALCULA SI SE TOCA: el hash NO — `hashDelXml` (src/services/sat/anexo24/artefactos.ts:59-61, CITA CORREGIDA: la entrada decía 57-59, y 57 está en blanco) es sha256 sobre los bytes del XML y el nombre del archivo nunca entra en él, así que `sat_anexo24_artefactos.hash_sha256` seguiría idéntico. Ése es justo el peligro: nada en la base cambia, ninguna prueba se pone roja, y el rechazo llega en el portal cuando el contador sube el archivo del mes — con el hash de la base certificando unos bytes que nunca se entregaron."
+      "why": "VERIFIED ON 2026-12-09 (MNE-001-905, #608): the suffix BN and BC is the one the SAT's FAQ on electronic accounting, question 5, gives (https://www.gob.mx/sat/acciones-y-programas/contabilidad_electronica_preguntas_buzon; quoted in src/ai/docs/mexico-cfdi.md and src/services/sat/anexo24/delivery.ts), so the «NO VERIFICADO» quoted below is gone from the code; it is still kept untranslated, now because the SAT names it. What follows is the earlier record. WHY REBAJADO POR EL COTEJO, y con razón: la versión anterior afirmaba «es el nombre que el SAT exige», y el propio código dice lo contrario dos líneas más arriba — `balanza-xml.ts:174-175`: «Nombre con el que se entrega el archivo: RFC + Anio + Mes + «B» + tipo. / «B» de balanza; el catálogo usa «CT». NO VERIFICADO contra la guía oficial.» Lo que el árbol SÍ sostiene: es el nombre de ENTREGA, casa contra lo que espera el portal, y la forma (RFC + año + mes + sufijo + `.XML` en mayúsculas) y las letras `N`/`C` de `tipoEnvio` no son vocabulario nuestro. Se conserva sin traducir por eso, no por una tabla del SAT que nadie ha cotejado: mientras el sufijo siga sin verificar, cambiarlo añade una segunda variable desconocida a un nombre que ya tiene una. QUÉ SE RECALCULA SI SE TOCA: el hash NO — `hashDelXml` (src/services/sat/anexo24/artefactos.ts:59-61, CITA CORREGIDA: la entrada decía 57-59, y 57 está en blanco) es sha256 sobre los bytes del XML y el nombre del archivo nunca entra en él, así que `sat_anexo24_artefactos.hash_sha256` seguiría idéntico. Ése es justo el peligro: nada en la base cambia, ninguna prueba se pone roja, y el rechazo llega en el portal cuando el contador sube el archivo del mes — con el hash de la base certificando unos bytes que nunca se entregaron."
     },
     {
       "class": "sealed-artifact",
@@ -5912,7 +6040,7 @@
       "es": "{RFC}{AAAA}{MM}XC.XML",
       "en": null,
       "keptBecause": "authority-field",
-      "why": "WHERE CORREGIDO POR EL COTEJO Y VERIFICADO: el parámetro NO admite 'cuentas'. Su tipo es `clase: 'folios' | 'accounts'` (polizas-auxiliar-xml.ts:273) y el alias público también (`export type ClaseDeAuxiliar = 'folios' | 'accounts';`, polizas-service.ts:1049); `grep -rn \"'cuentas'\" src/services/sat/anexo24/` no devuelve nada y la prueba llama `nombreDelArchivoAuxiliar({...}, 'accounts')` (tests/sat/anexo24/polizas-xml.spec.ts:464). O sea: el DISCRIMINANTE ya está en inglés y aquí no queda trabajo español; lo único de esta entrada es el sufijo `XC` del nombre de entrega del auxiliar de cuentas (`AuxiliarCtas`). Va como entrada aparte de `XF` aunque las produzca la misma función, porque son dos entregas distintas con dos sufijos distintos y un renombrado que tratara la función como una sola cosa podría unificarlas. Y como sus tres hermanas, el sufijo está marcado NO VERIFICADO contra la guía oficial (polizas-auxiliar-xml.ts:268-269): se conserva porque casa contra lo que espera el portal, no porque nadie haya leído la guía. QUÉ SE RECALCULA: nada — el nombre no entra en `hashDelXml`; la base no nota el cambio y el rechazo ocurre en el portal."
+      "why": "VERIFIED ON 2026-12-09 (MNE-001-905, #608): the suffix XC is the one the SAT's FAQ on electronic accounting, question 5, gives (https://www.gob.mx/sat/acciones-y-programas/contabilidad_electronica_preguntas_buzon; quoted in src/ai/docs/mexico-cfdi.md and src/services/sat/anexo24/delivery.ts), so the «NO VERIFICADO» quoted below is gone from the code; it is still kept untranslated, now because the SAT names it. What follows is the earlier record. WHERE CORREGIDO POR EL COTEJO Y VERIFICADO: el parámetro NO admite 'cuentas'. Su tipo es `clase: 'folios' | 'accounts'` (polizas-auxiliar-xml.ts:273) y el alias público también (`export type ClaseDeAuxiliar = 'folios' | 'accounts';`, polizas-service.ts:1049); `grep -rn \"'cuentas'\" src/services/sat/anexo24/` no devuelve nada y la prueba llama `nombreDelArchivoAuxiliar({...}, 'accounts')` (tests/sat/anexo24/polizas-xml.spec.ts:464). O sea: el DISCRIMINANTE ya está en inglés y aquí no queda trabajo español; lo único de esta entrada es el sufijo `XC` del nombre de entrega del auxiliar de cuentas (`AuxiliarCtas`). Va como entrada aparte de `XF` aunque las produzca la misma función, porque son dos entregas distintas con dos sufijos distintos y un renombrado que tratara la función como una sola cosa podría unificarlas. Y como sus tres hermanas, el sufijo está marcado NO VERIFICADO contra la guía oficial (polizas-auxiliar-xml.ts:268-269): se conserva porque casa contra lo que espera el portal, no porque nadie haya leído la guía. QUÉ SE RECALCULA: nada — el nombre no entra en `hashDelXml`; la base no nota el cambio y el rechazo ocurre en el portal."
     },
     {
       "class": "sealed-artifact",
@@ -5920,7 +6048,7 @@
       "es": "{RFC}{AAAA}{MM}XF.XML",
       "en": null,
       "keptBecause": "authority-field",
-      "why": "`XF` es el sufijo del archivo de entrega del auxiliar de folios (el reporte `RepAuxFol` del Anexo 24). MISMA REBAJA QUE SUS DOS HERMANOS, que el cotejo no marcó pero el árbol impone igual: `polizas-auxiliar-xml.ts:268-269` dice «Nombre del archivo: RFC + Anio + Mes + «XF» (folios) o «XC» (cuentas). / NO VERIFICADO contra la guía oficial, igual que sus hermanos de F07b.» Es una etiqueta de dos letras que no describe nada en español, así que no hay nada que traducir salvo por error, y sin cotejo de la guía tocarla es apostar a ciegas. QUÉ SE RECALCULA: nada. El nombre del archivo es posterior al hash y ajeno a él, de modo que un cambio aquí no mueve `hash_sha256` ni `yaExistia` ni el `diff`; sólo hace que el SAT rechace el envío sin que el sistema se entere."
+      "why": "VERIFIED ON 2026-12-09 (MNE-001-905, #608): the suffix XF is the one the SAT's FAQ on electronic accounting, question 5, gives (https://www.gob.mx/sat/acciones-y-programas/contabilidad_electronica_preguntas_buzon; quoted in src/ai/docs/mexico-cfdi.md and src/services/sat/anexo24/delivery.ts), so the «NO VERIFICADO» quoted below is gone from the code; it is still kept untranslated, now because the SAT names it. What follows is the earlier record. `XF` es el sufijo del archivo de entrega del auxiliar de folios (el reporte `RepAuxFol` del Anexo 24). MISMA REBAJA QUE SUS DOS HERMANOS, que el cotejo no marcó pero el árbol impone igual: `polizas-auxiliar-xml.ts:268-269` dice «Nombre del archivo: RFC + Anio + Mes + «XF» (folios) o «XC» (cuentas). / NO VERIFICADO contra la guía oficial, igual que sus hermanos de F07b.» Es una etiqueta de dos letras que no describe nada en español, así que no hay nada que traducir salvo por error, y sin cotejo de la guía tocarla es apostar a ciegas. QUÉ SE RECALCULA: nada. El nombre del archivo es posterior al hash y ajeno a él, de modo que un cambio aquí no mueve `hash_sha256` ni `yaExistia` ni el `diff`; sólo hace que el SAT rechace el envío sin que el sistema se entere."
     },
     {
       "class": "sealed-artifact",
@@ -5944,7 +6072,7 @@
       "es": "{RFC}{AAAA}{MM}PL.XML",
       "en": null,
       "keptBecause": "authority-field",
-      "why": "WHY REBAJADO POR EL COTEJO: no se puede decir «el sufijo PL identifica ante el SAT» cuando el comentario de la propia función lo declara no comprobado — `polizas-xml.ts:605-606`: «PL» de pólizas, como «B» es de balanza y «CT» de catálogo. NO VERIFICADO / contra la guía oficial, igual que sus dos hermanos de F07b.» Lo que se sostiene: es el nombre de ENTREGA del archivo de pólizas del periodo y casa contra lo que espera el portal. Traducirlo (a `JE`, por coherencia con `journal_entry`) es exactamente el renombrado «de limpieza» que este tramo existe para impedir, y lo es MÁS aún estando sin verificar. QUÉ SE RECALCULA: nada — el nombre no entra en `hashDelXml` (artefactos.ts:59-61), así que la fila archivada, su `hash_sha256` y la unicidad `UNIQUE (entity_id, tipo, anio, mes, tipo_envio, hash_sha256)` (062:80) quedan intactas y mudas. El fallo aparece sólo en la ventanilla."
+      "why": "VERIFIED ON 2026-12-09 (MNE-001-905, #608): the suffix PL is the one the SAT's FAQ on electronic accounting, question 5, gives (https://www.gob.mx/sat/acciones-y-programas/contabilidad_electronica_preguntas_buzon; quoted in src/ai/docs/mexico-cfdi.md and src/services/sat/anexo24/delivery.ts), so the «NO VERIFICADO» quoted below is gone from the code; it is still kept untranslated, now because the SAT names it. What follows is the earlier record. WHY REBAJADO POR EL COTEJO: no se puede decir «el sufijo PL identifica ante el SAT» cuando el comentario de la propia función lo declara no comprobado — `polizas-xml.ts:605-606`: «PL» de pólizas, como «B» es de balanza y «CT» de catálogo. NO VERIFICADO / contra la guía oficial, igual que sus dos hermanos de F07b.» Lo que se sostiene: es el nombre de ENTREGA del archivo de pólizas del periodo y casa contra lo que espera el portal. Traducirlo (a `JE`, por coherencia con `journal_entry`) es exactamente el renombrado «de limpieza» que este tramo existe para impedir, y lo es MÁS aún estando sin verificar. QUÉ SE RECALCULA: nada — el nombre no entra en `hashDelXml` (artefactos.ts:59-61), así que la fila archivada, su `hash_sha256` y la unicidad `UNIQUE (entity_id, tipo, anio, mes, tipo_envio, hash_sha256)` (062:80) quedan intactas y mudas. El fallo aparece sólo en la ventanilla."
     },
     {
       "class": "sealed-artifact",
@@ -6156,6 +6284,222 @@
     },
     {
       "class": "policy-key",
+      "where": "note_reversal_after_cashing_iva",
+      "es": "note_reversal_after_cashing_iva",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English (MNE-001-612): a credit note on a held cheque, reversed after the cashing that netted it."
+    },
+    {
+      "class": "policy-value",
+      "where": "note_reversal_after_cashing_iva/reversal_month",
+      "es": "reversal_month",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English: the IVA paper counts it in the month of the reversal, as the ledger does."
+    },
+    {
+      "class": "policy-value",
+      "where": "note_reversal_after_cashing_iva/cashing_month",
+      "es": "cashing_month",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English: the IVA paper counts it in the month of the cashing, as if the note had never been issued."
+    },
+    {
+      "class": "policy-key",
+      "where": "vendor_undo_iva_month",
+      "es": "vendor_undo_iva_month",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English (MNE-001-754): in which month the DIOT and the IVA workpaper take out a vendor payment unapplied or reversed in a later month."
+    },
+    {
+      "class": "policy-value",
+      "where": "vendor_undo_iva_month/undo_month",
+      "es": "undo_month",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English: the papers take it out in the month of the undo, as the ledger does."
+    },
+    {
+      "class": "policy-value",
+      "where": "vendor_undo_iva_month/payment_month",
+      "es": "payment_month",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English: the papers count it in no month, and the month of the payment is amended."
+    },
+    {
+      "class": "policy-key",
+      "where": "bill_void_mirror_date",
+      "es": "bill_void_mirror_date",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English (MNE-001-947): which date the mirror of a voided vendor bill's entry carries."
+    },
+    {
+      "class": "policy-value",
+      "where": "bill_void_mirror_date/void_date",
+      "es": "void_date",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English: the mirror is dated the day of the void, as `invoice void` dates its own."
+    },
+    {
+      "class": "policy-value",
+      "where": "bill_void_mirror_date/bill_date",
+      "es": "bill_date",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English: the mirror is dated the day of the bill's entry, and a period that is not open follows cfdi_periodo_cerrado."
+    },
+    {
+      "class": "policy-key",
+      "where": "asset_disposal_month_depreciation",
+      "es": "asset_disposal_month_depreciation",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English (MNE-001-879): which months an asset is depreciated through before `asset dispose` takes it off the books."
+    },
+    {
+      "class": "policy-value",
+      "where": "asset_disposal_month_depreciation/through_previous_month",
+      "es": "through_previous_month",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English: depreciated through the month before the disposal, the mirror of a whole first month."
+    },
+    {
+      "class": "policy-value",
+      "where": "asset_disposal_month_depreciation/through_disposal_month",
+      "es": "through_disposal_month",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English: the month of the disposal is posted first and cancelled with the rest."
+    },
+    {
+      "class": "policy-key",
+      "where": "withheld_vat_credit_month",
+      "es": "withheld_vat_credit_month",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English (MNE-001-909): in which month the IVA workpaper credits the IVA withheld to a vendor."
+    },
+    {
+      "class": "policy-value",
+      "where": "withheld_vat_credit_month/after_remittance",
+      "es": "after_remittance",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English: credited in the return after the one that remitted it, when a person captures the remittance."
+    },
+    {
+      "class": "policy-value",
+      "where": "withheld_vat_credit_month/payment_month",
+      "es": "payment_month",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English: credited with the rest of the bill's IVA, in the month of its payment."
+    },
+    {
+      "class": "policy-key",
+      "where": "us_federal_deposit_schedule",
+      "es": "us_federal_deposit_schedule",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English (MNE-001-979): whether a US entity deposits its Form 941 taxes on the monthly or the semiweekly schedule of IRS Publication 15."
+    },
+    {
+      "class": "policy-value",
+      "where": "us_federal_deposit_schedule/semiweekly",
+      "es": "semiweekly",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English: the IRS's own word; Wednesday to Friday paydays by the following Wednesday, Saturday to Tuesday by the following Friday."
+    },
+    {
+      "class": "policy-value",
+      "where": "us_federal_deposit_schedule/monthly",
+      "es": "monthly",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English: the IRS's own word; every payday of a month by the 15th of the following month."
+    },
+    {
+      "class": "policy-key",
+      "where": "us_supplemental_wage_method",
+      "es": "us_supplemental_wage_method",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English (MNE-001-977): how a US employer withholds federal income tax on supplemental wages, IRS Publication 15 section 7."
+    },
+    {
+      "class": "policy-value",
+      "where": "us_supplemental_wage_method/flat_rate",
+      "es": "flat_rate",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English: the IRS's optional flat rate, method 1a of Publication 15 section 7."
+    },
+    {
+      "class": "policy-value",
+      "where": "us_supplemental_wage_method/aggregate",
+      "es": "aggregate",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English: the IRS's aggregate procedure, method 1b of Publication 15 section 7."
+    },
+    {
+      "class": "policy-key",
+      "where": "us_futa_credit_reduction_accrual",
+      "es": "us_futa_credit_reduction_accrual",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English (MNE-001-981): when a US pay run books the FUTA credit reduction of a state with a balance of federal advances (IRC §3302(c)(2), Schedule A of Form 940)."
+    },
+    {
+      "class": "policy-value",
+      "where": "us_futa_credit_reduction_accrual/each_run_at_last_known_rate",
+      "es": "each_run_at_last_known_rate",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English: each paycheck adds the work state's last known credit reduction rate to its FUTA."
+    },
+    {
+      "class": "policy-value",
+      "where": "us_futa_credit_reduction_accrual/at_year_end",
+      "es": "at_year_end",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English: the paychecks charge the rate after the maximum credit only, and the Form 940 names the credit reduction left to book."
+    },
+    {
+      "class": "policy-key",
+      "where": "year_seal_with_unsealed_months",
+      "es": "year_seal_with_unsealed_months",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English (MNE-001-661): whether a fiscal year is sealed while another of its periods is not hard-closed."
+    },
+    {
+      "class": "policy-value",
+      "where": "year_seal_with_unsealed_months/require_hard_close",
+      "es": "require_hard_close",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English: the annual seal is refused until every other period of the year is hard-closed."
+    },
+    {
+      "class": "policy-value",
+      "where": "year_seal_with_unsealed_months/accept_unsealed",
+      "es": "accept_unsealed",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English: the year is sealed over them, and the close checklist warns and names them."
+    },
+    {
+      "class": "policy-key",
       "where": "cash_over_limit_outside_ingestion",
       "es": "cash_over_limit_outside_ingestion",
       "en": null,
@@ -6185,6 +6529,30 @@
       "en": null,
       "keptBecause": "identical-in-both",
       "why": "Born in English: the cash above the limit is not reported."
+    },
+    {
+      "class": "policy-key",
+      "where": "cash_limit_measured_by",
+      "es": "cash_limit_measured_by",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English (MNE-001-962): whether cash above the LISR art. 27 fr. III limit is measured by the expense it settles or by each payment."
+    },
+    {
+      "class": "policy-value",
+      "where": "cash_limit_measured_by/operation",
+      "es": "operation",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English: the cash is measured against the total of the bills it settles, never less than the payment."
+    },
+    {
+      "class": "policy-value",
+      "where": "cash_limit_measured_by/payment",
+      "es": "payment",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English: each cash payment is measured by itself."
     },
     {
       "class": "policy-key",
@@ -6283,6 +6651,110 @@
       "why": "Born in English: the decision's revertir_al_inicio, the mirror on day 1 of the next period. no_reversal (sin_reversion) is not offered until payments read the book rate."
     },
     {
+      "class": "policy-key",
+      "where": "fx_conversion_cent_difference",
+      "es": "fx_conversion_cent_difference",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English (MNE-001-862): where the cent between a foreign document's converted lines and its converted total goes."
+    },
+    {
+      "class": "policy-value",
+      "where": "fx_conversion_cent_difference/exchange_difference_line",
+      "es": "exchange_difference_line",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English: the cent is a line on the exchange gain or loss account, and no line and no tax changes."
+    },
+    {
+      "class": "policy-value",
+      "where": "fx_conversion_cent_difference/largest_line",
+      "es": "largest_line",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English: the cent is a line on the account of the document's largest line."
+    },
+    {
+      "class": "policy-key",
+      "where": "fx_payment_through_other_currency_account",
+      "es": "fx_payment_through_other_currency_account",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English (MNE-001-955): how a foreign-currency payment or collection (MNE-001-1150) through a bank account kept in another currency is booked."
+    },
+    {
+      "class": "policy-value",
+      "where": "fx_payment_through_other_currency_account/refuse",
+      "es": "refuse",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English: the payment or collection is refused, as before the key."
+    },
+    {
+      "class": "policy-value",
+      "where": "fx_payment_through_other_currency_account/bank_amount",
+      "es": "bank_amount",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English: the bank line is what the bank took or credited, stated with --bank-amount; the gap is realized FX."
+    },
+    {
+      "class": "policy-key",
+      "where": "role_repoint_with_history",
+      "es": "role_repoint_with_history",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English (MNE-001-956): whether `account role set` repoints a role away from an account that keeps a balance or open documents."
+    },
+    {
+      "class": "policy-value",
+      "where": "role_repoint_with_history/refuse",
+      "es": "refuse",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English: the repoint is refused and nothing is written."
+    },
+    {
+      "class": "policy-value",
+      "where": "role_repoint_with_history/warn",
+      "es": "warn",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English: the repoint is made, and the balance and open documents left behind are reported."
+    },
+    {
+      "class": "policy-key",
+      "where": "received_cfdi_exchange_rate",
+      "es": "received_cfdi_exchange_rate",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English (MNE-001-894): at which exchange rate a received CFDI in a currency other than the entity's is recorded."
+    },
+    {
+      "class": "policy-value",
+      "where": "received_cfdi_exchange_rate/hold",
+      "es": "hold",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English: none is posted until the firm chooses a rate; the CFDI waits in the inbox."
+    },
+    {
+      "class": "policy-value",
+      "where": "received_cfdi_exchange_rate/document_rate",
+      "es": "document_rate",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English: the CFDI's own TipoCambio, as bill create takes the document's rate."
+    },
+    {
+      "class": "policy-value",
+      "where": "received_cfdi_exchange_rate/published_rate",
+      "es": "published_rate",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English: the rate fuente_tipo_cambio published for the CFDI's date; with none, the CFDI waits."
+    },
+    {
       "class": "policy-value",
       "where": "withholding_accounts_existing/warn",
       "es": "warn",
@@ -6353,6 +6825,28 @@
       "en": null,
       "keptBecause": "identical-in-both",
       "why": "Born in English: the returns of the year are subtracted from the nominal income."
+    },
+    {
+      "class": "policy-key",
+      "where": "deferred_revenue_recognition_convention",
+      "es": "deferred_revenue_recognition_convention",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English (MNE-001-299): how a deferred-revenue schedule cuts a term that starts mid-month (NIF D-1). The revenue twin of `amortizacion_anticipados_convencion`; read by `prepaid-service.ts` at creation and by `amortization-run.ts` to compare."
+    },
+    {
+      "class": "policy-value",
+      "where": "deferred_revenue_recognition_convention/meses_completos",
+      "es": "meses_completos",
+      "en": "full_months",
+      "why": "The literal the CHECK of `prepaid_expenses.amortization_convention` holds (059:136-137), where the schedule freezes it; the same English as the prepaid sibling's value."
+    },
+    {
+      "class": "policy-value",
+      "where": "deferred_revenue_recognition_convention/proporcional_dias",
+      "es": "proporcional_dias",
+      "en": "prorated_days",
+      "why": "The literal the CHECK of `prepaid_expenses.amortization_convention` holds (059:136-137), where the schedule freezes it; the same English as the prepaid sibling's value."
     },
     {
       "class": "policy-key",
@@ -6428,6 +6922,134 @@
     },
     {
       "class": "policy-key",
+      "where": "separate_payment_isr",
+      "es": "separate_payment_isr",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English (MNE-001-739): how the ISR of a paycheck that shares its pay period with another, or is itself separate, is withheld."
+    },
+    {
+      "class": "policy-value",
+      "where": "separate_payment_isr/period_accumulated_base",
+      "es": "period_accumulated_base",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English: the period's tariff on the ISR base of the period's paychecks together, less the ISR the others caused."
+    },
+    {
+      "class": "policy-value",
+      "where": "separate_payment_isr/regulation_optional_procedure",
+      "es": "regulation_optional_procedure",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English: the optional procedure of RLISR art. 174 for extraordinary payments; refused while its text is not in the corpus."
+    },
+    {
+      "class": "policy-value",
+      "where": "separate_payment_isr/own_paycheck_base",
+      "es": "own_paycheck_base",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English: each paycheck taxed on its own base alone, as the engine did before."
+    },
+    {
+      "class": "policy-key",
+      "where": "minimum_wage_isr_exemption",
+      "es": "minimum_wage_isr_exemption",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English (MNE-001-923): how ISR is withheld from a minimum-wage worker who also gets another taxed earning in the pay period."
+    },
+    {
+      "class": "policy-value",
+      "where": "minimum_wage_isr_exemption/only_minimum_wage_paid",
+      "es": "only_minimum_wage_paid",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English: only who is paid the minimum wage and nothing else taxed is spared; otherwise the tariff applies to the whole base."
+    },
+    {
+      "class": "policy-value",
+      "where": "minimum_wage_isr_exemption/minimum_wage_part_never_taxed",
+      "es": "minimum_wage_part_never_taxed",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English: the minimum wage of the period is never taxed, and the tariff applies to the excess alone."
+    },
+    {
+      "class": "policy-key",
+      "where": "benefit_payment_against_provision",
+      "es": "benefit_payment_against_provision",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English (MNE-001-878): whether aguinaldo, vacation days and vacation premium paid in a pay run settle the provision the close accrued."
+    },
+    {
+      "class": "policy-value",
+      "where": "benefit_payment_against_provision/consume_provision",
+      "es": "consume_provision",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English: the payment is debited to the provision up to what it holds, and only the excess is expense."
+    },
+    {
+      "class": "policy-value",
+      "where": "benefit_payment_against_provision/expense_on_payment",
+      "es": "expense_on_payment",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English: the whole gross is expense when paid; refused while the provision of a benefit the run pays carries a balance."
+    },
+    {
+      "class": "policy-key",
+      "where": "benefit_payment_correction_period",
+      "es": "benefit_payment_correction_period",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English (MNE-001-878, part 4): in which period the correction of benefits paid to wages while provisioned is dated."
+    },
+    {
+      "class": "policy-value",
+      "where": "benefit_payment_correction_period/current_period",
+      "es": "current_period",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English: the correcting draft is dated today, in the open period."
+    },
+    {
+      "class": "policy-value",
+      "where": "benefit_payment_correction_period/last_payment_month",
+      "es": "last_payment_month",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English: dated the last day of the month of the latest payment it corrects, if that month is open."
+    },
+    {
+      "class": "policy-key",
+      "where": "non_deductible_vat_correction",
+      "es": "non_deductible_vat_correction",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English (MNE-001-907): whether the census of bills reclassified as non-deductible whose VAT a payment left in 1130 also proposes their correcting drafts."
+    },
+    {
+      "class": "policy-value",
+      "where": "non_deductible_vat_correction/list_only",
+      "es": "list_only",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English: the census names the bills and nothing is written."
+    },
+    {
+      "class": "policy-value",
+      "where": "non_deductible_vat_correction/draft_correction",
+      "es": "draft_correction",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English: a person's request writes one draft per bill for review."
+    },
+    {
+      "class": "policy-key",
       "where": "imss_old_age_band_edge",
       "es": "imss_old_age_band_edge",
       "en": null,
@@ -6473,6 +7095,30 @@
       "en": null,
       "keptBecause": "identical-in-both",
       "why": "Born in English: the general-zone minimum wage for every worker, whatever the registration's area."
+    },
+    {
+      "class": "policy-key",
+      "where": "imss_quota_rounding",
+      "es": "imss_quota_rounding",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English (MNE-001-945): how the IMSS quotas of a paycheck reach the cent, the side's total or each branch first; no official text fixes the SUA's rule."
+    },
+    {
+      "class": "policy-value",
+      "where": "imss_quota_rounding/total_to_the_cent",
+      "es": "total_to_the_cent",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English: the branches are added unrounded and each side's total goes half-up to the cent."
+    },
+    {
+      "class": "policy-value",
+      "where": "imss_quota_rounding/per_branch_to_the_cent",
+      "es": "per_branch_to_the_cent",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English: each branch goes half-up to the cent first, and the total is their sum."
     }
   ]
 }

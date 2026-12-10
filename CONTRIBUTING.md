@@ -18,8 +18,12 @@ Homebrew). La suite unitaria valida el XML del Anexo 24 contra el XSD oficial
 del SAT, que vive en `src/services/sat/anexo24/xsd/`. Sin `xmllint` esas
 pruebas fallan; no se saltan. También es requisito EN EJECUCIÓN: `catalog seal`
 y `balance seal` validan contra el XSD antes de descifrar la e.firma y otra vez
-después de sellar, y sin `xmllint` se niegan. La imagen de `docker/Dockerfile`
-lo instala (`libxml2-utils` en Alpine); cualquier otro despliegue debe hacerlo.
+después de sellar, y sin `xmllint` se niegan. Desde #608 también lo es para
+GENERAR: `catalog generate`, `balance generate`, `voucher generate` y
+`subledger generate` pasan su archivo por el XSD, y sin `xmllint` no dan nada
+por entregable. `mnemosine doctor` dice si está. La
+imagen de `docker/Dockerfile` lo instala (`libxml2-utils` en Alpine); cualquier
+otro despliegue debe hacerlo.
 
 ```bash
 scripts/setup.sh
@@ -39,6 +43,13 @@ npm run typecheck:tests    # tsc -p tsconfig.test.json --noEmit
 npm test                   # vitest run (unitarias)
 npm run plan:status        # el estado del plan no se escribe: se pregunta
 ```
+
+`scripts/verify.sh` corre además la puerta `build` (`scripts/smoke-dist.sh`):
+construye `dist` en limpio y arranca el binario que instala un despacho contra
+una base propia, que crea y borra. Ningún otro paso ejecuta lo construido: todo
+lo demás corre el fuente con `tsx`. Si añades a `src/` un archivo que no es
+TypeScript y el programa lo lee, esa puerta falla hasta que `build:api` lo
+copie a `dist`.
 
 El estado de un paquete de trabajo **nunca se afirma a mano en prosa**. Se
 consulta con `npm run plan:status`, que lo deriva de criterios comprobables. La

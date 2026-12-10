@@ -174,6 +174,112 @@ export const E1_1: Criterio[] = [
   },
   {
     paquete: 'E1.1',
+    id: 'fiscal-year-start-has-reader',
+    enunciado:
+      "An entity's fiscal year starts in the month it declares, and a Mexican entity is held to January (CFF art. 11) at the door and in the calendar (J0.6, #123, MNE-001-330)",
+    evaluar: () => {
+      // WHY IT EXISTS (J0.6, docs/jurisdicciones.md §3.6). The column
+      // `legal_entities.fiscal_year_start_month` existed since 001 with no
+      // writer and no reader: every year was January to December, whatever
+      // the entity was. A US entity may keep a fiscal year (IRC §441); a
+      // Mexican one may not (CFF art. 11). Three places carry that: the
+      // calendar reads the month, the door writes it, and the package of each
+      // fiscal authority says whether the month is the law's.
+      const calendar = codigoDe('src/services/accounting/fiscal-calendar-service.ts');
+      const door = codigoDe('src/services/entity/entity-service.ts');
+      const pkg = codigoDe('src/services/jurisdiction/jurisdiction.ts');
+      if (
+        !/le\.fiscal_year_start_month/.test(calendar) ||
+        !/fiscalYearStartMonth\(fiscal, entity\.fiscal_year_start_month\)/.test(calendar)
+      ) {
+        return falla(
+          'ensureFiscalYear does not read fiscal_year_start_month: every year is January to December again, ' +
+            'and a US entity whose year starts in July gets a calendar year'
+        );
+      }
+      if (!/fiscal_year_start_month, tax_regime/.test(door) || !/minimumWageZone, fiscalYearStart, taxRegime/.test(door)) {
+        return falla('the entity door does not write the month it was given: the column keeps its default of January');
+      }
+      if (!/fixedStart: Object\.freeze\(\{ month: 1, law: 'CFF art\. 11' \}\)/.test(pkg)) {
+        return falla('the Mexican package does not fix January: a Mexican entity starting in July is accepted against CFF art. 11');
+      }
+      return ok('the calendar reads the month, the door writes it, and the Mexican package fixes January (CFF art. 11)');
+    },
+    mutantes: [
+      {
+        archivo: 'src/services/accounting/fiscal-calendar-service.ts',
+        de: 'fiscalYearStartMonth(fiscal, entity.fiscal_year_start_month)',
+        a: 'fiscalYearStartMonth(fiscal, 1)',
+        porque:
+          'the calendar stops reading the column: a US entity whose year starts in July gets January to December',
+      },
+      {
+        archivo: 'src/services/entity/entity-service.ts',
+        de: 'minimumWageZone, fiscalYearStart, taxRegime, taxPostalCode,',
+        a: 'minimumWageZone, 1, taxRegime, taxPostalCode,',
+        porque: 'the door accepts --fiscal-year-start 7 and writes January: the month is lost when the entity is born',
+      },
+      {
+        archivo: 'src/services/jurisdiction/jurisdiction.ts',
+        de: "fixedStart: Object.freeze({ month: 1, law: 'CFF art. 11' })",
+        a: 'fixedStart: null',
+        porque: 'Mexico stops fixing January: a Mexican entity starting in July is created against CFF art. 11',
+      },
+    ],
+  },
+  {
+    paquete: 'E1.1',
+    id: 'us-fiscal-stratum-seeded',
+    enunciado:
+      'A US entity is seeded with its own fiscal stratum (sales tax payable, federal and state income tax payable, the income-tax expense in `tax`, no IVA), and a Mexican one with the Mexican chart unchanged (J0.5, #123, MNE-001-329)',
+    evaluar: () => {
+      // WHY IT EXISTS (J0.5, docs/jurisdicciones.md §3.5). Every non-Mexican
+      // entity was seeded with the same neutral stratum: a US company had no
+      // account for its income tax. Three places carry the fix: the chart
+      // chooses by jurisdiction, the US stratum holds the accounts, and the
+      // door hands the chart the entity's jurisdiction instead of a boolean.
+      const chart = codigoDe('src/services/accounting/chart-seed.ts');
+      const door = codigoDe('src/services/accounting/entity-accounting.ts');
+      const stratum = /export const US_FISCAL_STRATUM\b[^=]*=\s*\[([\s\S]*?)\n\];/.exec(chart)?.[1] ?? '';
+      if (!/case 'MX': return BASE_CHART_MX;/.test(chart) || !/case 'US': return \[[^\]]*\bUS_FISCAL_STRATUM\b/.test(chart)) {
+        return falla('catalogoBasePara does not give each jurisdiction its stratum: a US entity is seeded neutral, or a Mexican one loses its chart');
+      }
+      const missing = [
+        /code: '2131', name: '[^']+', type: 'liability'/,
+        /code: '2132', name: '[^']+', type: 'liability'/,
+        /code: '6420', name: '[^']+', type: 'expense', sub: '[^']+', fs: 'tax'/,
+      ].filter((re) => !re.test(stratum));
+      if (missing.length > 0 || /IVA/.test(stratum)) {
+        return falla('US_FISCAL_STRATUM lacks the income-tax payables or the `tax` expense, or names an IVA account');
+      }
+      if (!/ensureBaseChart\(client, entityId, createdBy, jurisdiction\)/.test(door)) {
+        return falla('ensureEntityAccounting does not hand the chart the jurisdiction: every entity is seeded Mexican');
+      }
+      return ok('the chart chooses by jurisdiction, the US stratum has 2131, 2132 and 6420 (`tax`), and the door passes the jurisdiction');
+    },
+    mutantes: [
+      {
+        archivo: 'src/services/accounting/chart-seed.ts',
+        de: "case 'US': return [...CATALOGO_UNIVERSAL, ...US_FISCAL_STRATUM];",
+        a: "case 'US': return [...CATALOGO_UNIVERSAL, ...ESTRATO_FISCAL_NEUTRO];",
+        porque: 'a US entity is seeded neutral again: no account for its federal or state income tax',
+      },
+      {
+        archivo: 'src/services/accounting/chart-seed.ts',
+        de: "name: 'Income Tax Expense', type: 'expense', sub: 'other_expense', fs: 'tax'",
+        a: "name: 'Income Tax Expense', type: 'expense', sub: 'other_expense', fs: 'operating_expenses'",
+        porque: 'the income tax is shown as an operating expense: no statement can show the result before tax',
+      },
+      {
+        archivo: 'src/services/accounting/entity-accounting.ts',
+        de: 'ensureBaseChart(client, entityId, createdBy, jurisdiction)',
+        a: 'ensureBaseChart(client, entityId, createdBy)',
+        porque: 'the door stops passing the jurisdiction: a US entity is born with IVA, ISR and a peso bank account',
+      },
+    ],
+  },
+  {
+    paquete: 'E1.1',
     id: 'jurisdiction-module-born-english',
     // I5 (issue #147). J0.1 se renombró al inglés EN SU PROPIA RAMA antes de
     // fusionar, a petición del revisor (WIT-140-01), y ése fue el punto: el
@@ -217,31 +323,44 @@ export const E1_1: Criterio[] = [
       // codemod de identificadores no hace, y la que rompe diez imports.
       const oldFolder = spanishJurisdictionPaths(RAIZ);
 
-      // 3 · SIN ENTRADA EN UN CARRIL EXIGIDO.
+      // 3 · NO ENTRY IN A REQUIRED LANE.
       //
-      // «Sin entrada» a secas sería falso y pondría el criterio rojo por algo
-      // que el epic bendice: el módulo SÍ tiene 176 líneas de comentario en
-      // español, y ese carril está declarado `informational` —los comentarios
-      // no se tocan hasta I20—. Lo que I5 promete es que no pese donde se
-      // EXIGE: identificadores, nombres de archivo, anclas del plan.
+      // «No entry» alone would be false, and would turn this criterion red over
+      // something the epic blesses: the module DOES have Spanish comment lines
+      // (176 in jurisdiction.ts when I5 merged). Comments are I20's tranche
+      // (#162), not I5's. What I5 promises is that the module weighs nothing
+      // where names are judged: identifiers, file names, plan anchors.
       //
-      // Qué carril es informativo no se escribe aquí: se lee de donde se
-      // declara, para que añadir o quitar uno no deje este criterio mintiendo.
-      const informationalLanes = new Set<string>();
+      // So two kinds of lane are exempt. An informational lane is read from
+      // where it is declared, so that adding or removing one cannot leave this
+      // criterion lying. The comment lane stopped being informational with
+      // MNE-001-187, which made it a per-file ratchet; it stays exempt BY NAME,
+      // with its reason, and only while a lane file still declares it, so a
+      // renamed lane cannot leave an exemption that exempts nothing.
+      const NOT_I5: Record<string, string> = {
+        'src-spanish-comment-lines':
+          'comments are I20 (#162): the per-file ratchet keeps them from rising, and translating them is not I5',
+      };
+      const declared = new Set<string>();
+      const exempt = new Set<string>();
       for (const file of ['scripts/language/lanes/docs.ts', 'scripts/language/lanes/code.ts', 'scripts/language/lanes/plan.ts']) {
         if (!existe(file)) continue;
         const text = crudoDe(file);
+        for (const m of text.matchAll(/\bid:\s*'([^']+)'/g)) declared.add(m[1]);
         for (const m of text.matchAll(/informational:\s*true/g)) {
           const before = text.slice(0, m.index ?? 0);
           const id = [...before.matchAll(/\bid:\s*'([^']+)'/g)].pop();
-          if (id) informationalLanes.add(id[1]);
+          if (id) exempt.add(id[1]);
         }
       }
-      if (informationalLanes.size === 0) {
-        return noEvaluable(
-          'ningún carril se declara `informational`: sin esa distinción este criterio exigiría ' +
-            'cero comentarios españoles en la jurisdicción, que es I20 y no I5'
-        );
+      for (const lane of Object.keys(NOT_I5)) {
+        if (!declared.has(lane)) {
+          return noEvaluable(
+            `the exemption names «${lane}», which no lane file declares: without it this criterion ` +
+              'would require zero Spanish comments in the jurisdiction module, which is I20 and not I5'
+          );
+        }
+        exempt.add(lane);
       }
 
       const rel = 'docs/language-baseline.json';
@@ -267,7 +386,7 @@ export const E1_1: Criterio[] = [
       }
       const weighs: string[] = [];
       for (const [lane, perFile] of Object.entries(breakdown)) {
-        if (informationalLanes.has(lane)) continue;
+        if (exempt.has(lane)) continue;
         for (const [file, n] of Object.entries(perFile)) {
           // LAS DOS GRAFÍAS. `jurisdicci?on` casa «jurisdiccion» y NO casa
           // «jurisdiction»: le falta la `t`. Lo cazó el arnés de mutación en
@@ -300,7 +419,7 @@ export const E1_1: Criterio[] = [
 
       return ok(
         `los ${OLD_NAMES.length} nombres viejos y la carpeta siguen en cero, y el módulo no pesa en ` +
-          `ninguno de los carriles exigidos (${informationalLanes.size} informativo(s) exento(s) por contrato)`
+          `ninguno de los carriles exigidos (exempt: ${[...exempt].map((l) => `${l}, ${NOT_I5[l] ?? 'informational'}`).join('; ')})`
       );
     },
     mutantes: [

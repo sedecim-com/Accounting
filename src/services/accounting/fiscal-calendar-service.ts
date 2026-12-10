@@ -1,13 +1,21 @@
 import pg from 'pg';
 import { query, withTransaction, currentTenant } from '../../database/connection.js';
 import { registrarAuditoria } from '../audit/audit-log.js';
+import { ensureSystemUser } from '../entity/entity-service.js';
 // El arrastre vive en period-close, el único orquestador del cierre. Se
 // importa en vez de copiarse: dos INSERT ... ON CONFLICT que siembran el
 // mismo saldo inicial son dos saldos iniciales en cuanto uno de los dos se
 // corrija. (El ciclo con period-close → ledger-checks → este módulo se
 // resuelve en tiempo de llamada, no de carga: nadie usa el otro módulo
 // mientras se evalúa el suyo.)
-import { carryForwardBalances, closeFiscalYearIfSealed, reopenFiscalYearOf } from './period-close.js';
+import {
+  carryForwardBalances,
+  closeFiscalYearIfSealed,
+  openFiscalYearOnSealedBooks,
+  reopenFiscalYearOf,
+  type FiscalYearOpening,
+} from './period-close.js';
+import { findLatePostings } from './ledger-checks.js';
 import {
   NotFoundError,
   ValidationError,
@@ -15,6 +23,7 @@ import {
   AccountingError,
 } from '../../utils/errors.js';
 import { FiscalPeriodStatus } from '../../types/index.js';
+import { JURISDICTIONS, fiscalYearStartMonth, jurisdictionOf } from '../jurisdiction/jurisdiction.js';
 import type { FiscalPeriod, FiscalYear } from '../../types/index.js';
 
 // ============================================================
@@ -108,8 +117,9 @@ export async function listFiscalPeriods(
  * ambiguous match instead of picking the first, which is how `close -p` can
  * silently close a different month than the one that was meant.
  *
- * `YYYY-MM` names the regular month by default. December also starts the
- * year-end adjustments period (period 13, which starts on YYYY-12-31), so a
+ * `YYYY-MM` names the regular month by default. The year's last month
+ * (December in a calendar year) also starts the year-end adjustments period
+ * (period 13, which starts on the year's last day), so a
  * caller that must not guess — the close leaves, where hard-closing period 12
  * instead of 13 skips the annual closing entries — passes
  * `refuseSharedMonth` and gets the same refusal an ambiguous name gets.
@@ -246,7 +256,7 @@ export async function reopenClosedPeriod(
   if (!reason || reason.trim().length === 0) {
     throw new AccountingError(
       'REASON_REQUIRED',
-      'Reabrir un periodo cerrado exige un motivo: queda en el rastro de auditoría.'
+      { key: 'error.REASON_REQUIRED' }
     );
   }
 
@@ -268,14 +278,13 @@ export async function reopenClosedPeriod(
     if (previousStatus === 'locked') {
       throw new AccountingError(
         'PERIOD_LOCKED',
-        `${period.period_name} está 'locked': su información ya salió del sistema y no se reabre. ` +
-          'La corrección va en el periodo abierto más próximo.'
+        { key: 'error.PERIOD_LOCKED', params: { period: period.period_name } }
       );
     }
     if (previousStatus !== 'soft_close' && previousStatus !== 'hard_close') {
       throw new AccountingError(
         'PERIOD_NOT_CLOSED',
-        `${period.period_name} está '${previousStatus}': esta operación es sólo para periodos cerrados.`
+        { key: 'error.PERIOD_NOT_CLOSED', params: { period: period.period_name, status: previousStatus } }
       );
     }
 
@@ -321,6 +330,10 @@ export async function reopenClosedPeriod(
  *
  * El arrastre se rehace sólo al restaurar a 'hard_close' porque es el cierre
  * duro el que lo genera; un 'soft_close' nunca sembró nada que rehacer.
+ *
+ * It never sweeps the result (MNE-001-781): back to 'hard_close', the last
+ * period of a year with income or expense posted after its sweep is refused
+ * (YEAR_RESEAL_NOT_SWEPT) and stays open for the hard close to seal it again.
  */
 export async function restorePeriodStatus(
   entityId: string,
@@ -332,7 +345,7 @@ export async function restorePeriodStatus(
   if (status !== 'soft_close' && status !== 'hard_close') {
     throw new AccountingError(
       'INVALID_STATUS',
-      `Sólo se restaura a 'soft_close' o 'hard_close'; se pidió '${status}'.`
+      { key: 'error.INVALID_STATUS', params: { status } }
     );
   }
   return withTransaction(async (client) => {
@@ -344,8 +357,35 @@ export async function restorePeriodStatus(
     if (r.rows.length === 0) {
       throw new AccountingError(
         'PERIOD_NOT_OPEN',
-        `No se pudo restaurar el periodo ${periodId}: ya no estaba abierto.`
+        { key: 'error.PERIOD_NOT_OPEN.restore', params: { period: periodId } }
       );
+    }
+
+    // MNE-001-781 (#602). Back to hard_close, a year's last period seals that
+    // year again, and this restore never sweeps. Income or expense posted to
+    // the year after its first sweep would stay out of equity under a seal
+    // that says the year is done, so the restore is refused and the period
+    // stays open: the hard close redoes the seal, re-reading the checklist and
+    // sweeping as the firm answered the panel's re-close key. Refusing is the
+    // conservative choice; sweeping from here would post closing entries
+    // nobody asked for, past the checklist. Same client: it sees the UPDATE.
+    const sealsYear = status === 'hard_close' && (await isLastPeriodOfItsYear(client, entityId, periodId));
+    if (sealsYear) {
+      const late = await findLatePostings(entityId, { sealedBy: periodId }, client);
+      if (late.length > 0) {
+        throw new AccountingError(
+          'YEAR_RESEAL_NOT_SWEPT',
+          {
+            key: 'error.YEAR_RESEAL_NOT_SWEPT',
+            params: {
+              period: r.rows[0].period_name,
+              count: late.length,
+              entries: late.map((l) => l.entry_number).join(', '),
+            },
+          },
+          { late_postings: late }
+        );
+      }
     }
 
     // Mismo cliente que el UPDATE: o el periodo vuelve a estar cerrado CON su
@@ -369,11 +409,26 @@ export async function restorePeriodStatus(
         ...(carry ? { carried_into: carry.periods } : {}),
         ...(carry?.stopped_at_locked ? { carry_stopped_at_locked: carry.stopped_at_locked } : {}),
         ...(yearClosed !== null ? { fiscal_year_closed: yearClosed } : {}),
+        // The seal of a year that this restore did not sweep (nothing was late).
+        ...(sealsYear ? { swept: false } : {}),
       },
       reason,
     });
     return r.rows[0];
   });
+}
+
+/** The highest period_number of its fiscal year: period 13, or December in a year that kept twelve. */
+async function isLastPeriodOfItsYear(client: pg.PoolClient, entityId: string, periodId: string): Promise<boolean> {
+  const r = await client.query<{ last: boolean }>(
+    `SELECT NOT EXISTS (SELECT 1 FROM fiscal_periods later
+                         WHERE later.entity_id = p.entity_id AND later.fiscal_year_id = p.fiscal_year_id
+                           AND later.period_number > p.period_number) AS last
+       FROM fiscal_periods p
+      WHERE p.id = $1 AND p.entity_id = $2`,
+    [periodId, entityId]
+  );
+  return r.rows[0]?.last === true;
 }
 
 async function inquilinoDeEntidad(client: pg.PoolClient, entityId: string): Promise<string> {
@@ -385,7 +440,7 @@ async function inquilinoDeEntidad(client: pg.PoolClient, entityId: string): Prom
   );
   const tenantId = r.rows[0]?.tenant_id;
   if (!tenantId) {
-    throw new AccountingError('TENANT_NO_RESUELTO', `No se pudo determinar el inquilino de ${entityId}.`);
+    throw new AccountingError('TENANT_NO_RESUELTO', { key: 'error.TENANT_NO_RESUELTO.period', params: { entity: entityId } });
   }
   return tenantId;
 }
@@ -413,8 +468,7 @@ export async function openPeriod(
     if (period.status !== FiscalPeriodStatus.FUTURE) {
       throw new AccountingError(
         'PERIOD_NOT_FUTURE',
-        `${period.period_name} is '${period.status}', not 'future'. ` +
-          'Only a future period can be opened; reopening a closed period is a separate, audited operation.'
+        { key: 'error.PERIOD_NOT_FUTURE', params: { period: period.period_name, status: period.status } }
       );
     }
 
@@ -507,10 +561,65 @@ export interface EnsureFiscalYearResult {
   fiscalYearId: string;
   yearNumber: number;
   periods: number;
+  /** Only when the year was created: the period before it and what it carried in. */
+  opening?: FiscalYearOpening;
+  /** Only on a dry run: the creation ran and was rolled back, so nothing above exists. */
+  dryRun?: true;
+}
+
+/** How `ensureFiscalYear` creates: for real or as a rehearsal, and on whose behalf. */
+export interface EnsureFiscalYearOptions {
+  /** Run the whole creation, carry and audit row included, and roll it back. */
+  dryRun?: boolean;
+  /**
+   * The user the carried openings are attributed to. Asked only when the year
+   * carries, so a creation that carries nothing needs nobody. Without it the
+   * tenant's system account signs, as in the entity's own bootstrap (the
+   * onboarding wizard has no user yet).
+   */
+  actor?: () => Promise<string>;
 }
 
 /**
- * The calendar year and its twelve monthly periods, idempotent.
+ * The first and last day of fiscal year `yearNumber` for an entity whose year
+ * starts in `startMonth` (MNE-001-330). A year is named by the year it ends
+ * in: starting in July, fiscal year 2027 runs 2026-07-01 to 2027-06-30.
+ */
+export function fiscalYearBounds(yearNumber: number, startMonth: number): { start: string; end: string } {
+  const startYear = startMonth === 1 ? yearNumber : yearNumber - 1;
+  return {
+    start: isoDay(new Date(Date.UTC(startYear, startMonth - 1, 1))),
+    end: isoDay(new Date(Date.UTC(startYear, startMonth + 11, 0))),
+  };
+}
+
+/** The fiscal year `day` falls in, named by the year it ends in. Local time, as the calendar's current month. */
+export function fiscalYearNumberOn(day: Date, startMonth: number): number {
+  return startMonth === 1 || day.getMonth() + 1 < startMonth ? day.getFullYear() : day.getFullYear() + 1;
+}
+
+/** The fiscal year an entity is living in today: the one the setup wizard builds. One query. */
+export async function currentFiscalYearNumber(entityId: string, now: Date = new Date()): Promise<number> {
+  const r = await query<{ fiscal_year_start_month: number }>(
+    'SELECT fiscal_year_start_month FROM legal_entities WHERE id = $1',
+    [entityId]
+  );
+  if (r.rows.length === 0) throw new NotFoundError('Legal entity', entityId);
+  return fiscalYearNumberOn(now, r.rows[0].fiscal_year_start_month);
+}
+
+/** Takes a result out of a transaction that has to roll back (the pattern of invoice-service.ts). */
+class RolledBack<T> extends Error {
+  constructor(readonly result: T) {
+    super('rolled back');
+    this.name = 'RolledBack';
+  }
+}
+
+const isoDay = (d: Date): string => d.toISOString().split('T')[0];
+
+/**
+ * The fiscal year and its twelve monthly periods, idempotent.
  *
  * Extracted verbatim from the onboarding wizard (s1-identity.ts:154) with one
  * generalisation: the wizard could only ever build the CURRENT year, so it
@@ -518,85 +627,151 @@ export interface EnsureFiscalYearResult {
  * other year that test opens a random month, so it is now qualified by the
  * year. For the current year the result is identical to the wizard's.
  *
- * `is_calendar_year` is true and there are twelve regular periods: a 52-53
+ * The twelve months start in the entity's `fiscal_year_start_month`
+ * (MNE-001-330, J0.6): its fiscal authority's package says whether the month
+ * is the entity's (US, IRC §441) or the law's (MX, CFF art. 11, January), and
+ * a Mexican row stored with another month is refused here, as the entity door
+ * refuses it. The entity is read in the query that looks for the year.
+ * `is_calendar_year` is true only for a year starting in January. A 52-53
  * week or 4-4-5 calendar is a different shape with its own rules and is not
  * invented here.
  *
- * And a thirteenth, the year-end ADJUSTMENT period (#304). It is where the
- * annual close posts its entries and what `e-accounting balance generate
- * --closing` declares as month 13; without it that balance could not be
- * generated for any entity. It spans only the last day of the year, so an
- * entry dated December 31 still lands in December while December is open
- * (every date lookup orders by period_number), and its status follows
- * December's.
+ * And a thirteenth, the year-end ADJUSTMENT period (#304), when the package
+ * keeps it (both do). It is where the annual close posts its entries and what
+ * `e-accounting balance generate --closing` declares as month 13; without it
+ * that balance could not be generated for any entity. It spans only the last
+ * day of the year, so an entry dated that day still lands in the last month
+ * while that month is open (every date lookup orders by period_number), and
+ * its status follows the last month's.
+ *
+ * And its beginning balances, when the period before it is already sealed
+ * (#594): that seal found no next period to carry into, so the year is born
+ * with the carry it missed. `opening` says from where and how much, and the
+ * same transaction leaves the audit row of those openings (MNE-001-750), in
+ * the shape `carryForwardIntoYear` gives its own: who, from which period, for
+ * which year, and each account's beginning. A creation that carries nothing
+ * writes none.
+ *
+ * `dryRun` runs all of it and rolls it back: the rehearsal knows the carry by
+ * running it, not by a second copy, and fails where the real run fails.
  */
 export async function ensureFiscalYear(
   entityId: string,
   yearNumber: number,
-  now: Date = new Date()
+  now: Date = new Date(),
+  opts: EnsureFiscalYearOptions = {}
 ): Promise<EnsureFiscalYearResult> {
-  const existing = await query<{ id: string; n: string }>(
-    `SELECT fy.id, count(fp.id)::text AS n
-     FROM fiscal_years fy
+  const existing = await query<{
+    id: string | null; n: string; fiscal_year_start_month: number;
+    incorporation_country: string | null; accounting_standard: string | null;
+  }>(
+    `SELECT fy.id, count(fp.id)::text AS n,
+            le.fiscal_year_start_month, le.incorporation_country, le.accounting_standard
+     FROM legal_entities le
+     LEFT JOIN fiscal_years fy ON fy.entity_id = le.id AND fy.year_number = $2
      LEFT JOIN fiscal_periods fp ON fp.fiscal_year_id = fy.id
-     WHERE fy.entity_id = $1 AND fy.year_number = $2
-     GROUP BY fy.id`,
+     WHERE le.id = $1
+     GROUP BY le.id, fy.id`,
     [entityId, yearNumber]
   );
-  if (existing.rows.length > 0) {
+  const entity = existing.rows[0];
+  if (!entity) throw new NotFoundError('Legal entity', entityId);
+  if (entity.id !== null) {
     return {
       created: false,
-      fiscalYearId: existing.rows[0].id,
+      fiscalYearId: entity.id,
       yearNumber,
-      periods: parseInt(existing.rows[0].n, 10),
+      periods: parseInt(entity.n, 10),
     };
   }
 
-  const fiscalYearId = await withTransaction(async (client) => {
+  const fiscal = jurisdictionOf(entity).fiscal;
+  const startMonth = fiscalYearStartMonth(fiscal, entity.fiscal_year_start_month);
+  const { adjustmentPeriod } = JURISDICTIONS[fiscal].fiscalYear;
+  const bounds = fiscalYearBounds(yearNumber, startMonth);
+  const startYear = startMonth === 1 ? yearNumber : yearNumber - 1;
+
+  const periods = adjustmentPeriod ? YEAR_END_PERIOD_NUMBER : 12;
+  const create = () => withTransaction(async (client) => {
     const fy = await client.query<{ id: string }>(
       `INSERT INTO fiscal_years (entity_id, year_number, start_date, end_date, is_calendar_year, status)
-       VALUES ($1, $2, $3, $4, true, 'open') RETURNING id`,
-      [entityId, yearNumber, `${yearNumber}-01-01`, `${yearNumber}-12-31`]
+       VALUES ($1, $2, $3, $4, $5, 'open') RETURNING id`,
+      [entityId, yearNumber, bounds.start, bounds.end, startMonth === 1]
     );
 
     let status = 'future';
+    let firstPeriodId = '';
     for (let m = 1; m <= 12; m++) {
-      const start = new Date(Date.UTC(yearNumber, m - 1, 1));
-      const end = new Date(Date.UTC(yearNumber, m, 0));
+      const start = new Date(Date.UTC(startYear, startMonth + m - 2, 1));
+      const end = new Date(Date.UTC(startYear, startMonth + m - 1, 0));
       // Months already over, and the month we are living in, start open; the
       // rest start 'future' and are opened deliberately with `period open`.
-      const isCurrentMonth = yearNumber === now.getFullYear() && m - 1 === now.getMonth();
+      const isCurrentMonth = start.getUTCFullYear() === now.getFullYear() && start.getUTCMonth() === now.getMonth();
       status = end < now || isCurrentMonth ? 'open' : 'future';
-      await client.query(
+      const period = await client.query<{ id: string }>(
         `INSERT INTO fiscal_periods (
            entity_id, fiscal_year_id, period_number, period_name,
            start_date, end_date, period_type, status
-         ) VALUES ($1,$2,$3,$4,$5,$6,'regular',$7)`,
+         ) VALUES ($1,$2,$3,$4,$5,$6,'regular',$7) RETURNING id`,
         [
           entityId, fy.rows[0].id, m,
           // Period names are stored, not translated at render time; the CLI UI
           // is English, so they are minted in English.
-          start.toLocaleString('en-US', { month: 'long', timeZone: 'UTC' }) + ` ${yearNumber}`,
-          start.toISOString().split('T')[0], end.toISOString().split('T')[0], status,
+          start.toLocaleString('en-US', { month: 'long', timeZone: 'UTC' }) + ` ${start.getUTCFullYear()}`,
+          isoDay(start), isoDay(end), status,
+        ]
+      );
+      if (m === 1) firstPeriodId = period.rows[0].id;
+    }
+    if (adjustmentPeriod) {
+      // CONTRACT: period 13 of type 'adjustment' is what the Anexo 24 closing
+      // balance (balanza-service.ts, periodoDeCierre) reads as Mes 13.
+      await client.query(
+        `INSERT INTO fiscal_periods (
+           entity_id, fiscal_year_id, period_number, period_name,
+           start_date, end_date, period_type, status
+         ) VALUES ($1,$2,$3,$4,$5,$6,'adjustment',$7)`,
+        [
+          entityId, fy.rows[0].id, YEAR_END_PERIOD_NUMBER, `Year-end adjustments ${yearNumber}`,
+          bounds.end, bounds.end, status,
         ]
       );
     }
-    // CONTRACT: period 13 of type 'adjustment' is what the Anexo 24 closing
-    // balance (balanza-service.ts, periodoDeCierre) reads as Mes 13.
-    await client.query(
-      `INSERT INTO fiscal_periods (
-         entity_id, fiscal_year_id, period_number, period_name,
-         start_date, end_date, period_type, status
-       ) VALUES ($1,$2,$3,$4,$5,$6,'adjustment',$7)`,
-      [
-        entityId, fy.rows[0].id, YEAR_END_PERIOD_NUMBER, `Year-end adjustments ${yearNumber}`,
-        `${yearNumber}-12-31`, `${yearNumber}-12-31`, status,
-      ]
-    );
-    return fy.rows[0].id;
+    // Same transaction as the calendar: a year whose predecessor is already
+    // sealed exists with its beginning balances, or does not exist (#594).
+    const opening = await openFiscalYearOnSealedBooks(client, entityId, fy.rows[0].id);
+    if (opening.previous && opening.carry) {
+      // The month the carry wrote is the year's first (period 13 starts on
+      // its last day), and the cascade stops there: nothing of a new year is
+      // sealed. Its beginnings are what the row records.
+      const beginnings = await beginningsOf(client, entityId, firstPeriodId);
+      const tenantId = await inquilinoDeEntidad(client, entityId);
+      await registrarAuditoria(client, {
+        tenantId,
+        legalEntityId: entityId,
+        userId: opts.actor ? await opts.actor() : await ensureSystemUser(client, tenantId),
+        action: 'create',
+        entityType: 'fiscal_period',
+        entityId: firstPeriodId,
+        oldValues: null,
+        newValues: {
+          beginning_balances: Object.fromEntries(beginnings),
+          carried_from: opening.previous.period_name,
+          fiscal_year: yearNumber,
+        },
+      });
+    }
+    const result: EnsureFiscalYearResult = { created: true, yearNumber, periods, fiscalYearId: fy.rows[0].id, opening };
+    if (opts.dryRun) throw new RolledBack({ ...result, dryRun: true as const });
+    return result;
   });
 
-  return { created: true, fiscalYearId, yearNumber, periods: YEAR_END_PERIOD_NUMBER };
+  try {
+    return await create();
+  } catch (err) {
+    if (err instanceof RolledBack) return err.result as EnsureFiscalYearResult;
+    throw err;
+  }
 }
 
 /**
@@ -614,14 +789,156 @@ export function assertFiscalYearNumber(yearNumber: number): void {
 export async function createFiscalYear(
   entityId: string,
   yearNumber: number,
-  now: Date = new Date()
+  now: Date = new Date(),
+  opts: EnsureFiscalYearOptions = {}
 ): Promise<EnsureFiscalYearResult> {
   assertFiscalYearNumber(yearNumber);
-  const result = await ensureFiscalYear(entityId, yearNumber, now);
+  const result = await ensureFiscalYear(entityId, yearNumber, now, opts);
   if (!result.created) {
     throw new ConflictError(
       `Fiscal year ${yearNumber} already exists for this entity, with ${result.periods} period(s).`
     );
   }
   return result;
+}
+
+/** One account whose beginning balance the carry changes, in the ledger's sign (debit positive). */
+export interface OpeningCorrection {
+  code: string;
+  before: string;
+  after: string;
+}
+
+/** What `year carry-forward run` found, and did, on a year's first period. */
+export interface YearCarryForward {
+  year_number: number;
+  /** The year's first period in books order: the one the carry writes. */
+  period: { id: string; period_name: string; status: FiscalPeriodStatus };
+  /** The sealed period right before it, whose endings are carried. */
+  carried_from: string;
+  /** The accounts whose beginning changes; empty when they already are the carried figures. */
+  corrections: OpeningCorrection[];
+  /** False on a dry run and when there was nothing to correct: the run was rolled back. */
+  written: boolean;
+}
+
+/**
+ * One period's beginning balances by account code: one statement, whatever
+ * the size of the chart. In byte order, so the corrections are listed the
+ * same way whatever the collation of the database.
+ */
+async function beginningsOf(
+  client: pg.PoolClient,
+  entityId: string,
+  periodId: string
+): Promise<Map<string, string>> {
+  const r = await client.query<{ code: string; beginning: string }>(
+    `SELECT a.code, ab.beginning_balance::text AS beginning
+       FROM account_balances ab JOIN accounts a ON a.id = ab.account_id
+      WHERE ab.fiscal_period_id = $2 AND ab.entity_id = $1
+      ORDER BY a.code COLLATE "C"`,
+    [entityId, periodId]
+  );
+  return new Map(r.rows.map((row) => [row.code, row.beginning]));
+}
+
+/**
+ * MNE-001-645 (#594). `year carry-forward run`: the carry for a year that
+ * already exists. A year created after its predecessor was sealed, by the
+ * code before MNE-001-644, has no beginning balances and cannot close its
+ * first period. This runs on it the carry `ensureFiscalYear` runs at
+ * creation, `openFiscalYearOnSealedBooks`, and nothing of its own: it reads
+ * the first period's beginnings before and after, and what differs is what
+ * the carry corrected. So it writes what a year created today is born with.
+ *
+ * The carry writes beginnings and recomputes endings from them; entries,
+ * lines and the period's debit and credit totals are not touched, so a first
+ * period that already has movements keeps them and moves by the difference.
+ *
+ * Idempotent: with nothing to correct the transaction is rolled back and no
+ * audit row is written. A dry run is the same run, rolled back, so it shows
+ * what the real one writes and fails where the real one fails.
+ *
+ * It refuses when the period before the year is not sealed (its own hard
+ * close will carry), when there is none, and when the first period is itself
+ * sealed and would change: a closed period does not change without being
+ * reopened. The lock on the first period makes its hard close, and a second
+ * run of this, wait.
+ */
+export async function carryForwardIntoYear(
+  entityId: string,
+  yearNumber: number,
+  userId: string,
+  opts: { dryRun?: boolean } = {}
+): Promise<YearCarryForward> {
+  try {
+    return await withTransaction(async (client) => {
+      const first = await client.query<{
+        fiscal_year_id: string; id: string; period_name: string; status: FiscalPeriodStatus;
+      }>(
+        `SELECT fy.id AS fiscal_year_id, fp.id, fp.period_name, fp.status
+           FROM fiscal_years fy
+           JOIN fiscal_periods fp ON fp.fiscal_year_id = fy.id AND fp.entity_id = fy.entity_id
+          WHERE fy.entity_id = $1 AND fy.year_number = $2
+          ORDER BY fp.start_date ASC, fp.period_number ASC LIMIT 1
+          FOR UPDATE OF fp`,
+        [entityId, yearNumber]
+      );
+      if (first.rows.length === 0) throw new NotFoundError('Fiscal year', String(yearNumber));
+      const { fiscal_year_id: fiscalYearId, ...period } = first.rows[0];
+      const names = { year: yearNumber, period: period.period_name };
+      // The carry never writes a locked period, so there is nothing to compare.
+      if (period.status === FiscalPeriodStatus.LOCKED) {
+        throw new AccountingError('CARRY_TARGET_SEALED', { key: 'error.CARRY_TARGET_SEALED.locked', params: names });
+      }
+
+      const before = await beginningsOf(client, entityId, period.id);
+      const opening = await openFiscalYearOnSealedBooks(client, entityId, fiscalYearId);
+      if (!opening.previous) {
+        throw new AccountingError('CARRY_SOURCE_MISSING', { key: 'error.CARRY_SOURCE_MISSING', params: names });
+      }
+      const previous = opening.previous.period_name;
+      if (!opening.carry) {
+        throw new AccountingError('CARRY_SOURCE_NOT_SEALED', {
+          key: 'error.CARRY_SOURCE_NOT_SEALED',
+          params: { ...names, previous, status: opening.previous.status },
+        });
+      }
+
+      const corrections: OpeningCorrection[] = [];
+      for (const [code, after] of await beginningsOf(client, entityId, period.id)) {
+        // A row the carry created had no beginning: it opened at zero.
+        const was = before.get(code) ?? '0.0000';
+        if (was !== after) corrections.push({ code, before: was, after });
+      }
+      const result: YearCarryForward = {
+        year_number: yearNumber, period, carried_from: previous, corrections, written: false,
+      };
+      if (corrections.length === 0) throw new RolledBack(result);
+      if (period.status === FiscalPeriodStatus.HARD_CLOSE) {
+        throw new AccountingError('CARRY_TARGET_SEALED', {
+          key: 'error.CARRY_TARGET_SEALED.hard_close',
+          params: { ...names, previous, count: corrections.length },
+        });
+      }
+      if (opts.dryRun) throw new RolledBack(result);
+
+      const figures = (side: 'before' | 'after') =>
+        Object.fromEntries(corrections.map((c) => [c.code, c[side]]));
+      await registrarAuditoria(client, {
+        tenantId: await inquilinoDeEntidad(client, entityId),
+        legalEntityId: entityId,
+        userId,
+        action: 'update',
+        entityType: 'fiscal_period',
+        entityId: period.id,
+        oldValues: { beginning_balances: figures('before') },
+        newValues: { beginning_balances: figures('after'), carried_from: previous, fiscal_year: yearNumber },
+      });
+      return { ...result, written: true };
+    });
+  } catch (err) {
+    if (err instanceof RolledBack) return err.result as YearCarryForward;
+    throw err;
+  }
 }

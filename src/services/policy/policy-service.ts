@@ -7,11 +7,13 @@ import {
   POLICY_CATALOG,
   TIME_ZONE_POLICY_KEY,
   getPolicySpec,
+  policyAppliesIn,
+  specIn,
   type PolicyOption,
   type PolicySpec,
 } from './pending-catalog.js';
 import { assertTimeZone } from '../../utils/calendar-date.js';
-import type { JurisdictionCode } from '../jurisdiction/jurisdiction.js';
+import { JURISDICTIONS, sqlFiscalJurisdiction, type JurisdictionCode } from '../jurisdiction/jurisdiction.js';
 import { legalParameterAt } from '../jurisdiction/legal-parameters.js';
 import Decimal from 'decimal.js';
 import { specWording, type PanelTranslate } from './policy-text-key.js';
@@ -47,6 +49,12 @@ export interface PolicyRow {
    * se contestaron sin pensar en ninguno.
    */
   jurisdiction: string | null;
+  /**
+   * The jurisdiction the row was read for (MNE-001-324): the context's, or
+   * the fiscal one of the context's entity. The readers select it beside the
+   * row; `policyWording` words the row for it.
+   */
+  asked_jurisdiction?: string | null;
 }
 
 /** The panel keys `closing fx revalue` reads: the owner's transition rule on #305 guards them (MNE-001-112). */
@@ -69,10 +77,12 @@ export interface PolicyContext {
    * acumulados?» y esa respuesta gobernaba a las dos, aunque una tenga
    * asamblea que esperar (LGSM 19-20) y la otra no.
    *
-   * ESTE TRAMO SÓLO ABRE EL ESLABÓN. La cascada completa —`PolicySpec` con sus
-   * jurisdicciones, la siembra filtrada, `pending --jurisdiction`— es J0.3; lo
-   * que aquí se garantiza es que la columna que la 080 creó tiene lector y que
-   * una respuesta marcada 'US' no puede gobernar a quien no preguntó por US.
+   * MNE-001-324: nobody has to pass it. With an `entityId` and without this
+   * field, the readers derive it from the entity inside their own query
+   * (`askedJurisdictionSql`). A value given here is believed over the entity's.
+   *
+   * For the writers it names the scope only without an `entityId`: then they
+   * act on the tenant row of this jurisdiction instead of the universal one.
    */
   jurisdiction?: JurisdictionCode;
 }
@@ -81,38 +91,59 @@ export interface PolicyContext {
  * Seeds the catalog for a tenant. Idempotent: it does not touch existing
  * ones, so an already-resolved decision is not revived when new ones are
  * added to the catalog.
+ *
+ * MNE-001-325: only the keys that apply in one of the seed's jurisdictions
+ * (`policyAppliesIn`): the given one; else the fiscal one of the given
+ * entity; else those of the tenant's entities, every one of them, active or
+ * not; MX when there is none (in doubt, Mexican). A tenant whose only
+ * company is in Delaware is not seeded the REP, DIOT or IMSS keys; a Mexican
+ * entity added later brings them on the next seed.
+ *
+ * One statement for the whole catalog: the catalog travels as one JSON
+ * parameter, each key with the jurisdictions it does not apply in, and the
+ * jurisdictions are read from `legal_entities` inside the same INSERT.
  */
 export async function seedPolicies(ctx: PolicyContext): Promise<{ inserted: number }> {
-  let inserted = 0;
-  for (const spec of POLICY_CATALOG) {
-    const r = await query(
-      `INSERT INTO policy_decisions (
-         tenant_id, entity_id, key, category, question, impact, options,
-         default_value, default_rationale, priority, source
-       ) VALUES ($1, $2, $3, $4, $5, $6, $7::jsonb, $8, $9, $10, 'seed')
-       -- No target: uniqueness lives in three indexes —los dos parciales de
-       -- la 017 (alcance de inquilino con entity_id NULL, y alcance de
-       -- entidad) más el de la 080, que añade la jurisdicción con COALESCE—,
-       -- y ON CONFLICT DO NOTHING los cubre a los tres sin nombrar ninguno.
-       --
-       -- OJO, Y ES DE J0.3: los dos índices de la 017 NO llevan la
-       -- jurisdicción, así que hoy siguen impidiendo que un inquilino tenga
-       -- una respuesta 'MX' y otra 'US' para la misma clave. La columna de la
-       -- 075 tiene lector (getPolicy), pero la cascada no podrá sembrar dos
-       -- jurisdicciones hasta que esos dos índices se reemplacen por sus
-       -- equivalentes con jurisdicción. Está anotado también en la prueba de
-       -- integración de este tramo, que lo deja fijado en vez de en la
-       -- memoria de quien lo encontró.
-       ON CONFLICT DO NOTHING`,
-      [
-        ctx.tenantId, ctx.entityId ?? null, spec.key, spec.category,
-        spec.question, spec.impact, JSON.stringify(spec.options),
-        spec.defaultValue, spec.defaultRationale, spec.priority,
-      ]
-    );
-    inserted += r.rowCount ?? 0;
-  }
-  return { inserted };
+  const catalog = POLICY_CATALOG.map((spec) => ({
+    key: spec.key,
+    category: spec.category,
+    question: spec.question,
+    impact: spec.impact,
+    options: spec.options,
+    default_value: spec.defaultValue,
+    default_rationale: spec.defaultRationale,
+    priority: spec.priority,
+    not_in: (Object.keys(JURISDICTIONS) as JurisdictionCode[]).filter((j) => !policyAppliesIn(spec, j)),
+  }));
+  const r = await query(
+    `WITH asked AS (
+       SELECT $4::text AS code WHERE $4::text IS NOT NULL
+       UNION
+       SELECT ${sqlFiscalJurisdiction('ent')} FROM legal_entities ent
+        WHERE $4::text IS NULL AND ent.tenant_id = $1 AND ($2::uuid IS NULL OR ent.id = $2::uuid)
+     ), seeded AS (
+       SELECT code FROM asked
+       UNION ALL
+       SELECT 'MX' WHERE NOT EXISTS (SELECT 1 FROM asked)
+     )
+     INSERT INTO policy_decisions (
+       tenant_id, entity_id, key, category, question, impact, options,
+       default_value, default_rationale, priority, source
+     )
+     SELECT $1, $2::uuid, c.key, c.category, c.question, c.impact, c.options,
+            c.default_value, c.default_rationale, c.priority, 'seed'
+       FROM jsonb_to_recordset($3::jsonb) AS c(
+              key text, category text, question text, impact text, options jsonb,
+              default_value text, default_rationale text, priority int, not_in text[])
+      WHERE EXISTS (SELECT 1 FROM seeded WHERE seeded.code <> ALL (c.not_in))
+     -- No target: uniqueness lives in three indexes, 080's and the two
+     -- partial ones of 350 (tenant scope and entity scope, each with the
+     -- jurisdiction), and ON CONFLICT DO NOTHING covers all three without
+     -- naming one. The seed writes the universal row (jurisdiction NULL).
+     ON CONFLICT DO NOTHING`,
+    [ctx.tenantId, ctx.entityId ?? null, JSON.stringify(catalog), ctx.jurisdiction ?? null]
+  );
+  return { inserted: r.rowCount ?? 0 };
 }
 
 /**
@@ -129,55 +160,129 @@ export async function listPolicies(
   ctx: PolicyContext,
   status?: PolicyRow['status']
 ): Promise<PolicyRow[]> {
-  const params: unknown[] = [ctx.tenantId, ctx.entityId ?? null];
+  const params: unknown[] = [ctx.tenantId, ctx.entityId ?? null, ctx.jurisdiction ?? null];
   let filter = '';
   if (status) {
     params.push(status);
     filter = `WHERE status = $${params.length}`;
   }
   const r = await query<PolicyRow>(
+    // MNE-001-324: the same rows `getPolicy` would pick, key by key. A row of
+    // another jurisdiction is not this scope's, and a pending row shows the
+    // default its books run on, which a jurisdiction may declare.
     `SELECT * FROM (
-       SELECT DISTINCT ON (key) ${COLUMNS} FROM policy_decisions
+       SELECT DISTINCT ON (key) ${COLUMNS}, a.asked_jurisdiction
+         FROM policy_decisions, (SELECT ${askedJurisdictionSql('$1', '$2', '$3')} AS asked_jurisdiction) a
         WHERE tenant_id = $1 AND (entity_id IS NULL OR entity_id = $2::uuid)
-        ORDER BY key, entity_id IS NULL ASC
+          AND (jurisdiction IS NULL OR jurisdiction = a.asked_jurisdiction)
+        ORDER BY key, entity_id IS NULL ASC, jurisdiction IS NULL ASC
      ) scoped
      ${filter}
      ORDER BY status = 'pending' DESC, priority ASC, key ASC`,
     params
   );
-  return r.rows;
+  // MNE-001-325: a key that does not apply in the jurisdiction the panel is
+  // read for is not this scope's question, even when an older seed left its
+  // row. A tenant read (no jurisdiction) lists every key.
+  return r.rows
+    .filter((row) => {
+      const spec = getPolicySpec(row.key);
+      return !spec || policyAppliesIn(spec, row.asked_jurisdiction as JurisdictionCode | null);
+    })
+    .map((row) => ({
+      ...row,
+      default_value: defaultIn(row.key, row.default_value, row.asked_jurisdiction),
+    }));
 }
 
 /**
- * GIVES AN ENTITY ITS OWN ROW FOR ONE KEY, the first time that entity acts
- * on it (T6 · #93).
+ * THE JURISDICTION A PANEL READ IS FOR, AS SQL (MNE-001-324).
+ *
+ * The one the caller gave, or else the fiscal jurisdiction of the entity of
+ * the context, read from `legal_entities` by primary key INSIDE the query
+ * that reads the panel: a policy read stays one round trip. NULL when there
+ * is neither (a tenant read), when the entity does not exist, or when it is
+ * another tenant's: then only universal rows and universal defaults answer.
+ *
+ * The three arguments are the placeholders (`$1`…) of the tenant, the entity
+ * and the given jurisdiction in the caller's query.
+ */
+export function askedJurisdictionSql(tenant: string, entity: string, given: string): string {
+  return `COALESCE(${given}::text, (SELECT ${sqlFiscalJurisdiction('ent')} FROM legal_entities ent
+            WHERE ent.id = ${entity}::uuid AND ent.tenant_id = ${tenant}))`;
+}
+
+/**
+ * The default a key runs on for one jurisdiction: the one the catalog
+ * declares for it, else the seeded copy on the row, else the universal one.
+ */
+export function defaultIn(
+  key: string,
+  seeded: string | null | undefined,
+  jurisdiction: string | null | undefined
+): string | null {
+  const spec = getPolicySpec(key);
+  const declared = jurisdiction ? spec?.jurisdictions?.[jurisdiction as JurisdictionCode]?.defaultValue : undefined;
+  return declared ?? seeded ?? spec?.defaultValue ?? null;
+}
+
+/**
+ * GIVES A SCOPE ITS OWN ROW FOR ONE KEY, the first time a write acts on it
+ * there (T6 · #93; MNE-001-324).
  *
  * The panel is seeded at tenant scope, and a tenant row governs every
- * entity. Writing on it from `--entity A` changed B; so an entity-scoped
- * write first copies the tenant row — its STATE included — into a row of
- * the entity's own, and then acts on that. Copying the state is what keeps
- * this invisible until the write itself: before the action, the entity
- * reads exactly what it read from the tenant row.
+ * entity. Writing on it from `--entity A` changed B; so a write in a narrower
+ * scope first copies the row that scope reads, its STATE included, into a
+ * row of its own, and then acts on that. Copying the state is what keeps
+ * this invisible until the write itself: before the action, the scope reads
+ * exactly what it read before.
+ *
+ *  · An entity copies the row it reads (`getPolicy`): its jurisdiction's
+ *    tenant row when there is one, else the universal one. The jurisdiction
+ *    is the one `getPolicy` asks with, derived in the same statement. The
+ *    copy is the entity's own universal row (jurisdiction NULL).
+ *  · A tenant x jurisdiction scope copies the universal tenant row.
+ *  · The universal tenant scope is the seeded row itself: nothing to copy,
+ *    and no round trip.
  *
  * Only the key being acted on is copied. Seeding a full entity panel would
  * put a pending row in front of every tenant answer, and `getPolicy` would
  * serve the default where the firm had already decided.
  */
-async function ownRowForEntity(ctx: PolicyContext & { entityId: string }, key: string): Promise<void> {
-  await query(
-    `INSERT INTO policy_decisions (
-       tenant_id, entity_id, key, category, question, impact, options,
-       default_value, default_rationale, priority, source,
-       status, resolved_value, resolved_by, resolved_at, resolution_notes
-     )
-     SELECT tenant_id, $3::uuid, key, category, question, impact, options,
-            default_value, default_rationale, priority, 'entity-scope',
-            status, resolved_value, resolved_by, resolved_at, resolution_notes
-       FROM policy_decisions
-      WHERE tenant_id = $1 AND key = $2 AND entity_id IS NULL AND jurisdiction IS NULL
-     ON CONFLICT DO NOTHING`,
-    [ctx.tenantId, key, ctx.entityId]
-  );
+async function ownRow(ctx: PolicyContext, key: string): Promise<void> {
+  if (ctx.entityId) {
+    await query(
+      `INSERT INTO policy_decisions (
+         tenant_id, entity_id, key, category, question, impact, options,
+         default_value, default_rationale, priority, source,
+         status, resolved_value, resolved_by, resolved_at, resolution_notes
+       )
+       SELECT tenant_id, $3::uuid, key, category, question, impact, options,
+              default_value, default_rationale, priority, 'entity-scope',
+              status, resolved_value, resolved_by, resolved_at, resolution_notes
+         FROM policy_decisions
+        WHERE tenant_id = $1 AND key = $2 AND entity_id IS NULL
+          AND (jurisdiction IS NULL OR jurisdiction = ${askedJurisdictionSql('$1', '$3', '$4')})
+        ORDER BY jurisdiction IS NULL ASC LIMIT 1
+       ON CONFLICT DO NOTHING`,
+      [ctx.tenantId, key, ctx.entityId, ctx.jurisdiction ?? null]
+    );
+  } else if (ctx.jurisdiction) {
+    await query(
+      `INSERT INTO policy_decisions (
+         tenant_id, entity_id, jurisdiction, key, category, question, impact, options,
+         default_value, default_rationale, priority, source,
+         status, resolved_value, resolved_by, resolved_at, resolution_notes
+       )
+       SELECT tenant_id, NULL, $3, key, category, question, impact, options,
+              default_value, default_rationale, priority, 'jurisdiction-scope',
+              status, resolved_value, resolved_by, resolved_at, resolution_notes
+         FROM policy_decisions
+        WHERE tenant_id = $1 AND key = $2 AND entity_id IS NULL AND jurisdiction IS NULL
+       ON CONFLICT DO NOTHING`,
+      [ctx.tenantId, key, ctx.jurisdiction]
+    );
+  }
 }
 
 export const listPending = (ctx: PolicyContext) => listPolicies(ctx, 'pending');
@@ -212,17 +317,25 @@ export interface PolicyWording {
 }
 
 /** The seeded text columns of a row: all the wording a row can offer. */
-export type SeededWording = Pick<PolicyRow, 'key' | 'question' | 'impact' | 'options' | 'default_rationale'>;
+export type SeededWording = Pick<
+  PolicyRow,
+  'key' | 'question' | 'impact' | 'options' | 'default_rationale' | 'asked_jurisdiction'
+>;
 
 export function policyWording(row: SeededWording, translate?: PanelTranslate): PolicyWording {
-  const spec = getPolicySpec(row.key);
-  if (spec === undefined) return seedSnapshotWording(row);
+  const universal = getPolicySpec(row.key);
+  if (universal === undefined) return seedSnapshotWording(row);
+  // MNE-001-324: a row read for a jurisdiction is worded for it. The readers
+  // put `asked_jurisdiction` on the row in their own query, so no screen has
+  // to pass it.
+  const jurisdiction = row.asked_jurisdiction as JurisdictionCode | null | undefined;
+  const spec = specIn(universal, jurisdiction);
   // By key, in the language `translate` is bound to (the edge passes it).
   // Without one the spec's own English prose answers, which is the source the
   // `en` catalog was extracted from. The options are a fresh list, so a caller
   // that reorders or trims it must not reach into the catalog.
   const wording = translate
-    ? specWording(spec, translate)
+    ? specWording(universal, translate, jurisdiction)
     : {
         question: spec.question,
         impact: spec.impact,
@@ -286,13 +399,37 @@ export interface EffectivePolicy {
    * «me contestó la respuesta de MI jurisdicción» de «me contestó la
    * universal»: son la misma cifra con distinta autoridad detrás, y es lo que
    * `pending explain` (J0.3) va a imprimir.
+   *
+   * MNE-001-324: 'MX' or 'US' also when no answer decided and the catalog
+   * declares a default for that jurisdiction.
    */
   jurisdiction: string | null;
+  /** Which of the five links decided the value. */
+  link: PolicyLink;
+  /**
+   * MNE-001-325: for a key denominated in the legal currency, the currency the
+   * value is read in, the asked jurisdiction's (MXN without one). Absent on
+   * every other key.
+   */
+  currency?: 'MXN' | 'USD';
 }
 
 /**
- * Effective value of a policy. Priority:
- *   resolved value > DB default > catalog default.
+ * THE FIVE LINKS OF A POLICY, from the particular to the general
+ * (MNE-001-324, docs/jurisdicciones.md §3.3). The first three are answers of
+ * the firm, on a row; the last two are defaults, in the catalog.
+ */
+export type PolicyLink = 'entity' | 'tenant_jurisdiction' | 'tenant' | 'jurisdiction_default' | 'universal_default';
+
+/** One row for the read, always: the asked jurisdiction, and the chosen panel row or NULLs. */
+type ResolutionRow = { [K in keyof PolicyRow]: PolicyRow[K] | null } & { asked_jurisdiction: string | null };
+
+/**
+ * Effective value of a policy. The most specific row of the scope is chosen
+ * (entity > tenant × jurisdiction > tenant); if the firm answered it, that is
+ * the value. Otherwise a default answers:
+ *   jurisdiction default (catalog) > DB default > catalog default.
+ * One query, whatever the link.
  * Never throws for lack of definition: the system keeps operating and
  * the decision remains visible in `/pendientes`.
  */
@@ -310,10 +447,25 @@ export async function getPolicy(
    */
   client?: pg.PoolClient
 ): Promise<EffectivePolicy> {
+  return (await readPolicy(ctx, key, client)).effective;
+}
+
+/** The currency an amount key is read in for a jurisdiction; nothing for any other key (MNE-001-325). */
+function currencyIn(spec: PolicySpec | undefined, asked: string | null): Pick<EffectivePolicy, 'currency'> {
+  if (spec?.denomination !== 'legal_currency') return {};
+  return { currency: JURISDICTIONS[(asked ?? 'MX') as JurisdictionCode]?.legalCurrency ?? 'MXN' };
+}
+
+/** `getPolicy`, with the jurisdiction the read was for beside it. */
+async function readPolicy(
+  ctx: PolicyContext,
+  key: string,
+  client?: pg.PoolClient
+): Promise<{ effective: EffectivePolicy; asked: string | null }> {
   const ejecutar = client
     ? <T extends pg.QueryResultRow>(sql: string, params: unknown[]) => client.query<T>(sql, params)
     : query;
-  const r = await ejecutar<PolicyRow>(
+  const r = await ejecutar<ResolutionRow>(
     // El alcance por entidad se ACOTA, no sólo se ordena.
     //
     // Antes era `WHERE tenant_id AND key ORDER BY entity_id IS NULL ASC`, y
@@ -343,43 +495,168 @@ export async function getPolicy(
     // Al revés, una respuesta de inquilino marcada 'MX' le ganaría a la
     // respuesta específica de la entidad, que es la regresión que este tramo
     // tiene prohibido introducir.
-    `SELECT ${COLUMNS} FROM policy_decisions
-     WHERE tenant_id = $1 AND key = $2
-       AND (entity_id IS NULL OR entity_id = $3::uuid)
-       AND (jurisdiction IS NULL OR jurisdiction = $4)
-     ORDER BY entity_id IS NULL ASC, jurisdiction IS NULL ASC
-     LIMIT 1`,
+    //
+    // ── ── ──
+    //
+    // MNE-001-324 · THE JURISDICTION IS DERIVED HERE, IN THE SAME QUERY.
+    //
+    // No caller passed `ctx.jurisdiction`, so the link above never fired. The
+    // outer SELECT now yields exactly one row: the asked jurisdiction (the
+    // given one, else the entity's), with the chosen panel row beside it or
+    // NULLs when the scope has none. The inner query is the one above with
+    // `$4` replaced by that value.
+    `SELECT a.asked_jurisdiction, p.*
+       FROM (SELECT ${askedJurisdictionSql('$1', '$3', '$4')} AS asked_jurisdiction) a
+       LEFT JOIN LATERAL (
+         SELECT ${COLUMNS} FROM policy_decisions
+          WHERE tenant_id = $1 AND key = $2
+            AND (entity_id IS NULL OR entity_id = $3::uuid)
+            AND (jurisdiction IS NULL OR jurisdiction = a.asked_jurisdiction)
+          ORDER BY entity_id IS NULL ASC, jurisdiction IS NULL ASC
+          LIMIT 1
+       ) p ON true`,
     [ctx.tenantId, key, ctx.entityId ?? null, ctx.jurisdiction ?? null]
   );
-  const row = r.rows[0];
+  const { asked_jurisdiction: asked = null, ...found } = r.rows[0] ?? {};
+  // The lateral yields NULL in every column when the scope has no row.
+  const row = Object.values(found).some((v) => v !== null && v !== undefined)
+    ? ({ ...found, asked_jurisdiction: asked } as PolicyRow)
+    : undefined;
   const spec = getPolicySpec(key);
 
   if (row?.status === 'resolved' && row.resolved_value !== null) {
     validarDominio(spec, row.resolved_value);
-    return {
+    return { asked, effective: {
       key, value: row.resolved_value, defined: true,
       question: policyWording(row).question,
       // The reviewer's note is STATE — what someone wrote when resolving — so
       // it stays on the row.
       rationale: row.resolution_notes,
       jurisdiction: row.jurisdiction,
-    };
+      link: row.entity_id !== null ? 'entity' : row.jurisdiction !== null ? 'tenant_jurisdiction' : 'tenant',
+      ...currencyIn(spec, asked),
+    } };
   }
-  const fallback = row?.default_value ?? spec?.defaultValue;
-  if (fallback === undefined || fallback === null) {
+  // Nobody answered. A default the catalog declares for the jurisdiction wins
+  // over the row's `default_value`, which is the universal default as it was
+  // on the tenant's seed day; with no such declaration the fallback is the
+  // one it always was, so a key without an override reads as before.
+  const ofJurisdiction = asked ? spec?.jurisdictions?.[asked as JurisdictionCode]?.defaultValue : undefined;
+  const fallback = defaultIn(key, row?.default_value, asked);
+  if (fallback === null) {
     throw new Error(`Policy "${key}" does not exist in the catalog or in the database`);
   }
   // El respaldo también: `default_value` puede venir de un catálogo viejo y
   // `seedPolicies` no revisita la fila (ON CONFLICT DO NOTHING).
   validarDominio(spec, fallback);
-  return {
+  const wording = policyWording(
+    row ?? { key, question: key, impact: '', options: [], default_rationale: null, asked_jurisdiction: asked }
+  );
+  return { asked, effective: {
     key, value: fallback, defined: false,
-    question: row ? policyWording(row).question : (spec?.question ?? key),
-    rationale: row ? policyWording(row).defaultRationale : (spec?.defaultRationale ?? null),
-    // Sin fila, contestó el catálogo, y el catálogo todavía no sabe de
-    // jurisdicciones: `PolicySpec.jurisdicciones` es de J0.3. Universal, que
-    // es lo que de verdad es.
-    jurisdiction: row?.jurisdiction ?? null,
+    question: wording.question,
+    rationale: wording.defaultRationale,
+    // The authority behind the value: the jurisdiction whose default
+    // answered, else the row's (NULL for a universal row and for the catalog).
+    jurisdiction: ofJurisdiction !== undefined ? asked : (row?.jurisdiction ?? null),
+    link: ofJurisdiction !== undefined ? 'jurisdiction_default' : 'universal_default',
+    ...currencyIn(spec, asked),
+  } };
+}
+
+/** What one link of the cascade holds for a key, in one scope (MNE-001-325). */
+export interface PolicyLinkState {
+  link: PolicyLink;
+  /**
+   * A row link: `absent`, or the row's `pending`, `dismissed` or `resolved`.
+   * A default link: `declared`, or `none` when the jurisdiction declares no
+   * default. Either: `out_of_scope` when the scope has no such link (no
+   * entity, or no jurisdiction).
+   */
+  state: 'out_of_scope' | 'absent' | PolicyRow['status'] | 'declared' | 'none';
+  /** The answer of a resolved row, or the value of a declared default. */
+  value: string | null;
+}
+
+/** `pending explain <key>`: where the value of a key comes from, in one scope. */
+export interface PolicyExplanation {
+  key: string;
+  /** The jurisdiction the key was read for: the given one, else the entity's; NULL for a tenant read. */
+  jurisdiction: string | null;
+  /** false = the key is not seeded, listed or asked in that jurisdiction (`policyAppliesIn`). */
+  applies: boolean;
+  /** What `getPolicy` returns: the value, and the link that decided it. */
+  effective: EffectivePolicy;
+  /** The five links, from the particular to the general. */
+  links: PolicyLinkState[];
+  /**
+   * The row that comes first holds no answer, and an answer below it does
+   * not count: `getPolicy` reads the most specific row only, and a pending
+   * or dismissed row falls to the defaults (T6 · #93: an entity's copy keeps
+   * the state it copied).
+   */
+  shadowed: { by: PolicyLink; answer: PolicyLink } | null;
+}
+
+/**
+ * THE CASCADE OF ONE KEY, LINK BY LINK (MNE-001-325, docs/jurisdicciones.md
+ * §3.3). What decides is `getPolicy` itself, not a second reading of the
+ * rules: this only lays out what each link holds beside it. Two queries, in
+ * parallel: `getPolicy`'s and one for the rows of the scope.
+ */
+export async function explainPolicy(ctx: PolicyContext, key: string): Promise<PolicyExplanation> {
+  type Found = { asked_jurisdiction: string | null } & Partial<
+    Pick<PolicyRow, 'entity_id' | 'jurisdiction' | 'status' | 'resolved_value' | 'default_value'>
+  >;
+  const [effective, r] = await Promise.all([
+    getPolicy(ctx, key),
+    query<Found>(
+      `SELECT a.asked_jurisdiction, p.entity_id, p.jurisdiction, p.status, p.resolved_value, p.default_value
+         FROM (SELECT ${askedJurisdictionSql('$1', '$3', '$4')} AS asked_jurisdiction) a
+         LEFT JOIN policy_decisions p
+           ON p.tenant_id = $1 AND p.key = $2
+          AND (p.entity_id IS NULL OR p.entity_id = $3::uuid)
+          AND (p.jurisdiction IS NULL OR p.jurisdiction = a.asked_jurisdiction)
+        ORDER BY p.entity_id IS NULL ASC, p.jurisdiction IS NULL ASC`,
+      [ctx.tenantId, key, ctx.entityId ?? null, ctx.jurisdiction ?? null]
+    ),
+  ]);
+  const asked = (r.rows[0]?.asked_jurisdiction ?? null) as JurisdictionCode | null;
+  const spec = getPolicySpec(key);
+  // The rows come most specific first, as `getPolicy` orders them; the first
+  // of each link is the one that link would answer with.
+  const rows = r.rows.filter((x) => x.status);
+  const linkOf = (x: Found): PolicyLink =>
+    x.entity_id ? 'entity' : x.jurisdiction ? 'tenant_jurisdiction' : 'tenant';
+  const rowLink = (link: PolicyLink, inScope: boolean): PolicyLinkState => {
+    const row = rows.find((x) => linkOf(x) === link);
+    if (!inScope) return { link, state: 'out_of_scope', value: null };
+    if (!row?.status) return { link, state: 'absent', value: null };
+    return { link, state: row.status, value: row.status === 'resolved' ? (row.resolved_value ?? null) : null };
+  };
+  const declared = asked ? spec?.jurisdictions?.[asked]?.defaultValue : undefined;
+  const links: PolicyLinkState[] = [
+    rowLink('entity', !!ctx.entityId),
+    rowLink('tenant_jurisdiction', asked !== null),
+    rowLink('tenant', true),
+    asked === null
+      ? { link: 'jurisdiction_default', state: 'out_of_scope', value: null }
+      : { link: 'jurisdiction_default', state: declared ? 'declared' : 'none', value: declared ?? null },
+    {
+      link: 'universal_default',
+      state: 'declared',
+      value: rows[0]?.default_value ?? spec?.defaultValue ?? null,
+    },
+  ];
+  const first = rows[0];
+  const below = rows.find((x) => x !== first && x.status === 'resolved' && x.resolved_value !== null);
+  return {
+    key,
+    jurisdiction: asked,
+    applies: spec ? policyAppliesIn(spec, asked) : true,
+    effective,
+    links,
+    shadowed: first && first.status !== 'resolved' && below ? { by: linkOf(first), answer: linkOf(below) } : null,
   };
 }
 
@@ -483,37 +760,53 @@ export async function exigirPisoLegal(key: string, valor: string, enFecha: strin
 
 /** Numeric shortcut for policies that are amounts or quantities. */
 export async function getPolicyNumber(ctx: PolicyContext, key: string): Promise<number> {
-  const p = await getPolicy(ctx, key);
+  return (await getPolicyAmount(ctx, key)).amount;
+}
+
+/**
+ * MNE-001-325: `getPolicyNumber` with the currency the amount is read in, the
+ * legal currency of the entity's fiscal jurisdiction (MXN for a key that is
+ * not denominated). Still one query.
+ */
+export async function getPolicyAmount(
+  ctx: PolicyContext,
+  key: string
+): Promise<{ amount: number; currency: 'MXN' | 'USD' }> {
+  const { effective: p, asked } = await readPolicy(ctx, key);
+  return { amount: numberOrDefault(p.value, key, asked), currency: p.currency ?? 'MXN' };
+}
+
+function numberOrDefault(value: string | null | undefined, key: string, asked: string | null): number {
   // `Number('')`, `Number('  ')` y `Number(null)` valen 0, y `Number.isFinite(0)`
   // es true: sin este recorte, un valor en blanco se leía como CERO en vez de
   // caer al default declarado. La escritura ya no admite blancos, pero una
   // fila anterior a esa guarda sigue en la base, así que el cinturón se queda.
-  const crudo = (p.value ?? '').trim();
+  const crudo = (value ?? '').trim();
   const n = crudo === '' ? Number.NaN : Number(crudo);
   if (!Number.isFinite(n)) {
-    const spec = getPolicySpec(key);
-    return Number(spec?.defaultValue ?? 0);
+    // MNE-001-325: the default of the jurisdiction the read was for.
+    return Number(defaultIn(key, null, asked) ?? 0);
   }
   return n;
 }
 
-// ASIMETRÍA DECLARADA, Y ES TRABAJO DE J0.3 (no un olvido de J0.2).
+// THE WRITERS NAME ONE SCOPE, AND THE READERS READ IT (MNE-001-324).
 //
-// `getPolicy` ya sabe que la jurisdicción forma parte de la identidad de una
-// decisión: la selecciona, la acota y la propaga. Las funciones que ESCRIBEN
-// esas mismas filas —`resolvePolicy`, `listPolicies`, `listPending`— todavía
-// no: acotan por inquilino y, como mucho, por entidad.
+// J0.2 left an asymmetry declared here: `getPolicy` read the jurisdiction as
+// part of a decision's identity and the writers did not, so the day a
+// country answer existed `getPolicy` would read it and `resolvePolicy` would
+// write over the universal row. Migration 350 lets that answer exist, and
+// the three writers below now act on exactly one scope:
 //
-// Hoy no hace daño y por eso no se cierra aquí: NINGUNA fila lleva
-// jurisdicción, porque nada la escribe —la siembra filtrada por país es J0.3—,
-// así que leer con jurisdicción y escribir sin ella resuelve exactamente la
-// misma fila que antes. El día que J0.3 siembre respuestas por país, esta
-// asimetría deja de ser latente: `getPolicy` leería la respuesta mexicana y
-// `resolvePolicy` escribiría sobre la universal.
+//   · with an entity: that entity's own rows (the jurisdiction is not part
+//     of an entity's scope: an entity has one, and its row is already the
+//     most specific link);
+//   · with a jurisdiction and no entity: the tenant row of that jurisdiction;
+//   · with neither: the universal tenant row, and no row of a jurisdiction.
 //
-// Se escribe aquí, junto al escritor, en vez de en una tarjeta: quien venga a
-// hacer J0.3 abre este archivo, no la issue. Lo encontró el verificador
-// adversario del tramo; el implementador no lo había reportado.
+// `AND (entity_id IS NOT NULL OR jurisdiction IS NOT DISTINCT FROM $n)` says
+// the last two: an entity write is bounded by `entity_id` already, and a
+// tenant write takes the jurisdiction it names, NULL for the universal row.
 export async function resolvePolicy(
   ctx: PolicyContext,
   key: string,
@@ -618,20 +911,20 @@ export async function resolvePolicy(
   //
   // IS NOT DISTINCT FROM: `entity_id = NULL` nunca casa en SQL, y el alcance
   // de inquilino es exactamente entity_id NULL.
-  if (ctx.entityId) await ownRowForEntity({ ...ctx, entityId: ctx.entityId }, key);
+  await ownRow(ctx, key);
   const r = await query(
     `UPDATE policy_decisions
      SET status = 'resolved', resolved_value = $1, resolved_by = $2,
          resolved_at = NOW(), resolution_notes = $3, updated_at = NOW()
      WHERE tenant_id = $4 AND key = $5 AND status = 'pending'
-       AND entity_id IS NOT DISTINCT FROM $6::uuid`,
-    [value, resolvedBy, finalNotes, ctx.tenantId, key, ctx.entityId ?? null]
+       AND entity_id IS NOT DISTINCT FROM $6::uuid
+       AND (entity_id IS NOT NULL OR jurisdiction IS NOT DISTINCT FROM $7)`,
+    [value, resolvedBy, finalNotes, ctx.tenantId, key, ctx.entityId ?? null, ctx.jurisdiction ?? null]
   );
   if (r.rowCount === 0) {
     throw new Error(
-      `There is no pending decision with key "${key}" in this ` +
-        (ctx.entityId ? `entity (${ctx.entityId})` : 'tenant scope (entity_id NULL)') +
-        '. A decision is resolved in the SAME scope its evidence was measured.'
+      `There is no pending decision with key "${key}" in ${scopeName(ctx)}. ` +
+        'A decision is resolved in the SAME scope its evidence was measured.'
     );
   }
 
@@ -653,14 +946,15 @@ export async function dismissPolicy(
   notes?: string
 ): Promise<void> {
   // Same scope rule as `resolvePolicy`: with an entity, only its own row.
-  if (ctx.entityId) await ownRowForEntity({ ...ctx, entityId: ctx.entityId }, key);
+  await ownRow(ctx, key);
   const r = await query(
     `UPDATE policy_decisions
      SET status = 'dismissed', resolved_by = $1, resolved_at = NOW(),
          resolution_notes = $2, updated_at = NOW()
      WHERE tenant_id = $3 AND key = $4 AND status = 'pending'
-       AND entity_id IS NOT DISTINCT FROM $5::uuid`,
-    [dismissedBy, notes ?? null, ctx.tenantId, key, ctx.entityId ?? null]
+       AND entity_id IS NOT DISTINCT FROM $5::uuid
+       AND (entity_id IS NOT NULL OR jurisdiction IS NOT DISTINCT FROM $6)`,
+    [dismissedBy, notes ?? null, ctx.tenantId, key, ctx.entityId ?? null, ctx.jurisdiction ?? null]
   );
   if (r.rowCount === 0) {
     throw new Error(`There is no pending decision with key "${key}" in ${scopeName(ctx)}`);
@@ -675,7 +969,7 @@ export async function dismissPolicy(
  * row keeps governing the others.
  */
 export async function reopenPolicy(ctx: PolicyContext, key: string): Promise<void> {
-  if (ctx.entityId) await ownRowForEntity({ ...ctx, entityId: ctx.entityId }, key);
+  await ownRow(ctx, key);
   // Reopening drops the firm's answer back to the default, which is a change
   // too (MNE-001-112): the same transition rule as `resolvePolicy`.
   if (FX_REVALUATION_POLICY_KEYS.has(key)) {
@@ -687,8 +981,9 @@ export async function reopenPolicy(ctx: PolicyContext, key: string): Promise<voi
      SET status = 'pending', resolved_value = NULL, resolved_by = NULL,
          resolved_at = NULL, updated_at = NOW()
      WHERE tenant_id = $1 AND key = $2 AND status != 'pending'
-       AND entity_id IS NOT DISTINCT FROM $3::uuid`,
-    [ctx.tenantId, key, ctx.entityId ?? null]
+       AND entity_id IS NOT DISTINCT FROM $3::uuid
+       AND (entity_id IS NOT NULL OR jurisdiction IS NOT DISTINCT FROM $4)`,
+    [ctx.tenantId, key, ctx.entityId ?? null, ctx.jurisdiction ?? null]
   );
   if (r.rowCount === 0) {
     throw new Error(`Decision "${key}" is already pending or does not exist in ${scopeName(ctx)}`);
@@ -696,7 +991,10 @@ export async function reopenPolicy(ctx: PolicyContext, key: string): Promise<voi
 }
 
 function scopeName(ctx: PolicyContext): string {
-  return ctx.entityId ? `this entity (${ctx.entityId})` : 'the tenant scope (entity_id NULL)';
+  if (ctx.entityId) return `this entity (${ctx.entityId})`;
+  return ctx.jurisdiction
+    ? `the tenant scope of jurisdiction ${ctx.jurisdiction}`
+    : 'the universal tenant scope (entity_id and jurisdiction NULL)';
 }
 
 export { POLICY_CATALOG, getPolicySpec } from './pending-catalog.js';

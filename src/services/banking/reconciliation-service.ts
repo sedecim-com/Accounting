@@ -5,7 +5,7 @@ import type pg from 'pg';
 import { query, withTransaction } from '../../database/connection.js';
 import { condicionDeAlcance, type Scope } from '../../database/scope.js';
 import { RECONCILIATION_SESSION_STATUSES } from '../../database/enums.js';
-import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from '../../utils/errors.js';
+import { ConflictError, ForbiddenError, NotFoundError, ValidationError, textIn, type KeyedText } from '../../utils/errors.js';
 import { FLOOR_MAX_TOLERANCIA_CONCILIACION, floorTolerancia } from '../../ai/floor.js';
 import {
   canonicalDraftHash,
@@ -20,6 +20,7 @@ import {
 } from '../accounting/posting.js';
 import { JournalEntryType, type JournalEntry } from '../../types/index.js';
 import { getPolicy } from '../policy/policy-service.js';
+import { queryBankBookBalanceAsOf } from '../reporting/report-service.js';
 import { sellarPartidas } from './book-items.js';
 import { correrCotejo, liberarPartidas as releaseGroupSeal, type ResultadoCorrida } from './match-service.js';
 import {
@@ -930,9 +931,9 @@ async function movimientosSinExplicar(
  * significa «no hay dónde mirar» presentado como saldo es exactamente el
  * defecto que este tramo existe para impedir.
  *
- * `COALESCE` POR LADO y no sobre la resta: la 001 deja `debit_amount` y
- * `credit_amount` mutuamente excluyentes por CHECK, así que `debit − credit`
- * sobre una línea acreedora es NULL, que SUM ignora.
+ * MNE-001-621 (T14 · #101): the sum is the report layer's
+ * (`queryBankBookBalanceAsOf`, report-service.ts), read on this caller's
+ * transaction client when it has one and on the pool when it has none.
  */
 async function saldoDeLibros(
   client: pg.PoolClient | null,
@@ -941,22 +942,7 @@ async function saldoDeLibros(
   hasta: string
 ): Promise<string | null> {
   if (cuenta.gl_de_la_entidad === null) return null;
-  const sql = `SELECT COALESCE(SUM(COALESCE(l.debit_amount, 0) - COALESCE(l.credit_amount, 0)), 0)::text AS saldo
-                 FROM journal_entry_lines l
-                 JOIN journal_entries j ON j.id = l.journal_entry_id
-                 -- Los DOS extremos acotados por la entidad, como en
-                 -- book-items: el vínculo entre la cuenta bancaria y el mayor
-                 -- es gl_account_id, y un mapeo mal capturado convertiría
-                 -- esta suma en una ventana a los libros ajenos.
-                 JOIN bank_accounts ba ON ba.gl_account_id = l.account_id
-                WHERE ba.id = $1 AND ba.entity_id = $2 AND j.entity_id = $2
-                  AND j.status = 'posted'
-                  AND j.entry_date <= $3::date`;
-  const params = [cuenta.id, entityId, hasta];
-  const r = client
-    ? await client.query<{ saldo: string }>(sql, params)
-    : await query<{ saldo: string }>(sql, params);
-  return monto(new Decimal(r.rows[0].saldo));
+  return monto(new Decimal(await queryBankBookBalanceAsOf(entityId, cuenta.id, hasta, client ?? undefined)));
 }
 
 // ============================================================
@@ -1069,7 +1055,14 @@ export type CodigoDeReparoDeSesion = Reparo['codigo'] | 'deriva-del-extracto';
 
 export interface ReparoDeSesion {
   codigo: CodigoDeReparoDeSesion;
-  detalle: string;
+  /**
+   * A finding of the arithmetic arrives by key and is rendered by its reader
+   * (MNE-001-858). One this file frames in its own Spanish sentence, and the
+   * statement drift, are Spanish prose: the finding goes in with
+   * `textIn(…, 'es')`, so each sentence has one language and no service reads
+   * the reader's language (E4.2).
+   */
+  detalle: string | KeyedText;
 }
 
 export interface ResumenCongelado {
@@ -1308,7 +1301,7 @@ function reparosQueBloquean(
         bloqueantes.push({
           codigo: r.codigo,
           detalle:
-            `${r.detalle} Con "partida_conciliatoria" no hace falta que nadie diga qué son: ` +
+            `${textIn(r.detalle, 'es')} Con "partida_conciliatoria" no hace falta que nadie diga qué son: ` +
             `\`bank reconciliation run\` las levanta y las tipifica por su signo. Lo que sí hace ` +
             `falta después es fecharlas y asignarles responsable, y eso no lo puede inventar el ` +
             `programa.`,
@@ -1319,7 +1312,7 @@ function reparosQueBloquean(
         bloqueantes.push({
           codigo: r.codigo,
           detalle:
-            `${r.detalle} La política de este despacho es "suspenso", y llevar una línea a una ` +
+            `${textIn(r.detalle, 'es')} La política de este despacho es "suspenso", y llevar una línea a una ` +
             `cuenta puente exige CONTABILIZAR, que es F05d (\`bank reconciliation post\`). ` +
             `Mientras tanto no se cierra: parkear la diferencia sin asiento la escondería detrás ` +
             `de un saldo sin dejar rastro.`,
@@ -1615,7 +1608,7 @@ export async function cerrarSesion(
           `Banco ajustado ${a.banco.ajustado ?? 'sin observar'} contra libros ajustado ` +
           `${a.libros.ajustado ?? 'sin observar'}; variación ` +
           `${a.variacion ?? 'NO CALCULADA (no es cero: es que falta un lado)'}.\n` +
-          estado.bloqueantes.map((r) => `  · [${r.codigo}] ${r.detalle}`).join('\n') +
+          estado.bloqueantes.map((r) => `  · [${r.codigo}] ${textIn(r.detalle, 'es')}`).join('\n') +
           `\nMarcarla "balanced" con esto abierto le diría al tablero de cierre que el efectivo ` +
           `de esta cuenta está verificado contra el banco.`
       );
@@ -2030,7 +2023,7 @@ export async function correrConciliacion(
         : `Variación ${estado.aritmetica.variacion ?? 'SIN CALCULAR'} con ` +
           `${estado.bloqueantes.length} reparo(s) abiertos.`,
     });
-    for (const r of estado.bloqueantes) loQueFalta.push(`[${r.codigo}] ${r.detalle}`);
+    for (const r of estado.bloqueantes) loQueFalta.push(`[${r.codigo}] ${textIn(r.detalle, 'es')}`);
     if (estado.listaParaCerrar) {
       loQueFalta.push('Cerrar con `bank reconciliation close`, que es un acto de una persona.');
     }
@@ -2505,7 +2498,7 @@ export async function aprobarSesion(
     if (deriva.length > 0) {
       throw new ConflictError(
         `La sesión ${sesionId} no se firma: el extracto cambió después de cerrarla.\n` +
-          deriva.map((r) => `  · ${r.detalle}`).join('\n') +
+          deriva.map((r) => `  · ${textIn(r.detalle, 'es')}`).join('\n') +
           `\nUna firma sobre un documento que ya no es el que se concilió no prueba nada.`
       );
     }

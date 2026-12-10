@@ -9,6 +9,7 @@ import {
   salarioDiarioDesdeSbc,
   type PrestacionesAnuales,
 } from '../payroll/mx/finiquito-math.js';
+import { DEFAULT_FUNCTIONAL_CURRENCY, minorUnitDecimals } from '../fx/conversion.js';
 
 // ============================================================
 // LA ARITMÉTICA DE LAS PROVISIONES DE PRESTACIONES (D1 · NIF D-3)
@@ -60,6 +61,16 @@ import {
 
 /** Los decimales que guarda `DECIMAL(19,4)`. El dinero es cadena, nunca `number`. */
 const DECIMALES = 4;
+
+/**
+ * MNE-001-862 (#1066), part 2b · What a month accrues is in the minor unit of
+ * the books' currency (MXN: cents). The daily base keeps its four decimals: it
+ * is a rate. An accrued amount is what the ledger posts, and a posted line
+ * finer than a cent leaves an Anexo 24 trial balance that does not add up once
+ * rounded. MXN's two decimals where no currency is at hand, as the
+ * conversion of MNE-001-862 part 1 does.
+ */
+const MINOR_UNIT = minorUnitDecimals(DEFAULT_FUNCTIONAL_CURRENCY);
 
 /**
  * Restar 24 horas a una fecha NORMALIZADA A MEDIANOCHE UTC cae siempre en la
@@ -328,7 +339,7 @@ function importeNoNegativo(valor: string, campo: string): Decimal {
 
 /**
  * LO DEVENGADO DE UN BENEFICIO DESDE EL PRINCIPIO DE SU PERIODO HASTA UN DÍA,
- * redondeado a cuatro decimales.
+ * redondeado al centavo (MNE-001-862: la unidad mínima de la moneda).
  *
  * ── POR QUÉ ACUMULADO Y NO MES A MES ────────────────────────────────────
  *
@@ -360,7 +371,7 @@ function devengadoHasta(
     .times(diasDelBeneficio)
     .times(diasTranscurridos)
     .dividedBy(diasDelPeriodo)
-    .toDecimalPlaces(DECIMALES);
+    .toDecimalPlaces(MINOR_UNIT);
 }
 
 // ============================================================
@@ -550,9 +561,9 @@ export function calcularProvisionMensual(entrada: EntradaProvisionMensual): Prov
       // NIF D-3—, no un descuido.
       const cumpleAqui = seg.fin.getTime() === seg.fin_del_anio_de_servicio.getTime();
       vacaciones = cumpleAqui
-        ? base.times(diasVacaciones).toDecimalPlaces(DECIMALES)
+        ? base.times(diasVacaciones).toDecimalPlaces(MINOR_UNIT)
         : new Decimal(0);
-      prima = cumpleAqui ? base.times(diasPrima).toDecimalPlaces(DECIMALES) : new Decimal(0);
+      prima = cumpleAqui ? base.times(diasPrima).toDecimalPlaces(MINOR_UNIT) : new Decimal(0);
     }
 
     aguinaldoMes = aguinaldoMes.plus(aguinaldo);
@@ -592,4 +603,34 @@ export function calcularProvisionMensual(entrada: EntradaProvisionMensual): Prov
 /** Un mes que no mueve nada. Con Decimal, no con `=== 0`. */
 export function esProvisionCero(p: ProvisionMensual): boolean {
   return new Decimal(p.total).isZero();
+}
+
+/**
+ * WHAT THE PAY RUNS OF THE MONTH ALREADY EXPENSED, TAKEN OFF ITS ACCRUAL
+ * (MNE-001-878). A run paid before the month's close sends to wages what the
+ * provision could not take; accruing the same days at the close would count
+ * them twice. `excess` is taken off the month's accrual of that benefit,
+ * never below zero, and spread over the workers in proportion to what each
+ * accrues: the provision is one pool, so no worker owns the excess.
+ *
+ * Returns what to take off each amount, in the order given. Each is the
+ * difference of two rounded cumulative figures, as the accrual itself is, so
+ * they add up to exactly the lesser of the excess and the month's accrual,
+ * and none exceeds its own amount.
+ */
+export function spreadPaidExcess(amounts: readonly string[], excess: Decimal.Value): string[] {
+  const whole = amounts.reduce((sum, a) => sum.plus(a), new Decimal(0));
+  // MNE-001-862: what comes off is in cents, like the accrual it comes off. An
+  // excess read against a balance posted at four decimals can carry a fraction.
+  const taken = Decimal.min(whole, Decimal.max(0, excess).toDecimalPlaces(MINOR_UNIT, Decimal.ROUND_HALF_UP));
+  if (taken.isZero()) return amounts.map(() => new Decimal(0).toFixed(DECIMALES));
+  let before = new Decimal(0);
+  let running = new Decimal(0);
+  return amounts.map((a) => {
+    running = running.plus(a);
+    const upTo = running.times(taken).div(whole).toDecimalPlaces(MINOR_UNIT, Decimal.ROUND_HALF_UP);
+    const cut = upTo.minus(before);
+    before = upTo;
+    return cut.toFixed(DECIMALES);
+  });
 }

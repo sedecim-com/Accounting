@@ -1,12 +1,16 @@
 import { Router, Response } from 'express';
 import { z } from 'zod';
 import { boundedString, emailString, integerNumber, uuidString } from '../../../utils/zod-compat.js';
+import { schemaMessage } from '../../../utils/zod-client-errors.js';
 import { v4 as uuidv4 } from 'uuid';
 import { query } from '../../../database/connection.js';
 import { requirePermission, requireEntityAccess } from '../middleware/auth.js';
 import { asyncHandler, validateBody, type RouteRequest as Request } from '../middleware/async-handler.js';
-import { NotFoundError, ValidationError, ConflictError, ForbiddenError } from '../../../utils/errors.js';
+import { AppError, NotFoundError, ValidationError, ConflictError, ForbiddenError } from '../../../utils/errors.js';
+import { responseLanguage } from '../middleware/locale.js';
+import { t } from '../../../i18n/index.js';
 import { PreRegistrationService, DuplicateError } from '../../../services/xml-ingestion/pre-registration-service.js';
+import { answerHeldDecision } from '../../../services/xml-ingestion/decision-answers.js';
 import { requireByIdInScope, entityScope } from '../../../database/scope.js';
 import { declararRiesgoRuta } from '../risk.js';
 import { arregloAcotado } from '../topes.js';
@@ -57,12 +61,11 @@ export const uploadXmlSchema = z.object({
   // por lotes, no una petición HTTP, y para eso está `mnemosine ingest`.
   xml_contents: arregloAcotado(boundedString({ min: 1 }), {
     tope: MAX_XML_POR_LOTE,
-    plural: 'documentos',
-    salida: 'Parte el lote, o cárgalo con `mnemosine ingest`, que procesa por archivo.',
+    refusal: 'error.VALIDATION_ERROR.cap.xml_documents',
   }).optional(),
   source: z.string().optional(),
 }).refine((o) => !!(o.xml_content || (o.xml_contents && o.xml_contents.length > 0)), {
-  message: 'xml_content or xml_contents array is required',
+  message: schemaMessage('error.VALIDATION_ERROR.schema.xml_content_required'),
 });
 
 const updatePreRegSchema = z.object({
@@ -72,7 +75,7 @@ const updatePreRegSchema = z.object({
   notes: z.string().nullable().optional(),
   tags: z.array(z.string()).optional(),
   lines: z.array(z.record(z.string(), z.unknown())).optional(),
-}).refine((o) => Object.keys(o).length > 0, { message: 'At least one field required' });
+}).refine((o) => Object.keys(o).length > 0, { message: schemaMessage('error.VALIDATION_ERROR.schema.at_least_one_field_required') });
 
 const rejectPreRegSchema = z.object({
   reason: boundedString({ min: 1 }),
@@ -81,6 +84,11 @@ const rejectPreRegSchema = z.object({
 
 const approvePreRegSchema = z.object({
   notes: z.string().optional(),
+});
+
+const answerPreRegSchema = z.object({
+  decision: boundedString({ min: 1 }),
+  answer: boundedString({ min: 1 }),
 });
 
 export const bulkPreRegSchema = z.object({
@@ -94,8 +102,7 @@ export const bulkPreRegSchema = z.object({
   // arriba por esto mismo; que este quedara sin acotar era el descuido.
   ids: arregloAcotado(uuidString(), {
     tope: MAX_XML_POR_LOTE,
-    plural: 'ids',
-    salida: 'Parte el lote en varias peticiones.',
+    refusal: 'error.VALIDATION_ERROR.cap.pre_registration_ids',
     minimo: 1,
   }),
   params: z.record(z.string(), z.unknown()).optional(),
@@ -108,7 +115,7 @@ const updateProcessingRuleSchema = z.object({
   is_active: z.boolean().optional(),
   conditions: z.record(z.string(), z.unknown()).optional(),
   actions: z.record(z.string(), z.unknown()).optional(),
-}).refine((o) => Object.keys(o).length > 0, { message: 'At least one field required' });
+}).refine((o) => Object.keys(o).length > 0, { message: schemaMessage('error.VALIDATION_ERROR.schema.at_least_one_field_required') });
 
 const createBatchSchema = z.object({
   entity_id: uuidString().optional(),
@@ -176,9 +183,7 @@ router.post('/upload', declararRiesgoRuta({ riesgo: 'irreversible', escribe: 'xm
   // que no tenerla: se lee como el contrato y no lo es.
   const recibidos: unknown = xml_contents ?? (xml_content ? [xml_content] : []);
   if (!Array.isArray(recibidos) || recibidos.length > MAX_XML_POR_LOTE) {
-    throw new ValidationError(
-      `xml_contents debe ser un arreglo de a lo más ${MAX_XML_POR_LOTE} documentos.`
-    );
+    throw new ValidationError({ key: 'error.VALIDATION_ERROR.xml.batch_cap', params: { max: MAX_XML_POR_LOTE } });
   }
   const xmls: string[] = recibidos as string[];
 
@@ -420,9 +425,11 @@ router.post('/pre-registrations/:id/process', declararRiesgoRuta({ riesgo: 'irre
     );
     const emitido = d.rows[0] && d.rows[0].emisor_rfc === d.rows[0].tax_id;
     if (emitido && !req.user!.permissions.includes('invoices:create')) {
+      // The detail follows the negotiated language; the message stays the prose of every 403.
+      res.vary('Accept-Language');
       throw new ForbiddenError('Insufficient permissions', {
         required: ['invoices:create'],
-        detail: 'Un comprobante de pago emitido registra cobros de clientes.',
+        detail: t('error.FORBIDDEN.detail.issued_payment_receipt', {}, responseLanguage(res)),
       });
     }
   }
@@ -450,6 +457,27 @@ router.post('/pre-registrations/:id/process', declararRiesgoRuta({ riesgo: 'irre
         payment_id: result.paymentId,
         journal_entry_id: result.journalEntry?.id ?? null,
       },
+    },
+    meta: { request_id: req.headers['x-request-id'], timestamp: new Date().toISOString(), version: 'v1' },
+  });
+}));
+
+// POST /v1/pre-registrations/:id/answer
+// MNE-001-906: a person's answer to a decision this CFDI is held on, kept in its trail. It posts
+// nothing: /process does, with the answer. The permission is /process's, whose act it completes.
+router.post('/pre-registrations/:id/answer', declararRiesgoRuta({ riesgo: 'escritura', escribe: 'cfdi_classifications.decisions' }), requirePermission('bills:create'), requireEntityAccess, validateBody(answerPreRegSchema), asyncHandler(async (req: Request, res: Response) => {
+  const { decision, answer } = req.body as { decision: string; answer: string };
+  if (!uuidString().safeParse(req.params.id).success) throw new NotFoundError('Pre-Registration', req.params.id);
+  const kept = await answerHeldDecision(req.entityId!, req.params.id, { decision, answer }, req.user!.user_id);
+
+  res.json({
+    data: {
+      pre_registration_id: kept.preRegistrationId,
+      cfdi_uuid: kept.cfdiUuid,
+      decision: kept.decision,
+      answer: kept.answer,
+      answered_by: kept.answeredBy,
+      answered_at: kept.answeredAt,
     },
     meta: { request_id: req.headers['x-request-id'], timestamp: new Date().toISOString(), version: 'v1' },
   });
@@ -586,7 +614,8 @@ router.post('/pre-registrations/bulk', declararRiesgoRuta({ riesgo: 'irreversibl
           results.push({ id, status: 'error', error: `Unknown action: ${action}` });
       }
     } catch (err) {
-      results.push({ id, status: 'error', error: (err as Error).message });
+      // A keyed refusal in the negotiated language, as the single route's error handler gives it.
+      results.push({ id, status: 'error', error: err instanceof AppError ? err.localized(responseLanguage(res)) : (err as Error).message });
     }
   }
 

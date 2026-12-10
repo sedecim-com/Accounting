@@ -18,6 +18,7 @@ import {
 import { indiceDeCalendario, primerDiaDelMes } from '../services/assets/depreciation-math.js';
 import {
   CONVENCIONES_AMORTIZACION,
+  amountToPost,
   calcularAmortizacion,
   esConvencionDeAmortizacion,
   esImporteCero,
@@ -421,11 +422,13 @@ export function renglonDelPeriodo(a: PrepaidExpenseRow, inicioDelPeriodo: Date):
   if (!fila) return omitido('ended');
   if (esImporteCero(fila.amortization_amount)) return omitido('zero_row');
 
+  // MNE-001-862: the same cut as the run (`amountToPost`): cents, never more than is left.
   const restante = new Decimal(a.remaining_amount);
-  if (restante.lessThanOrEqualTo(0)) return omitido('nothing_left');
+  if (amountToPost(restante, restante).isZero()) return omitido('nothing_left');
 
   const teorico = new Decimal(fila.amortization_amount);
-  const monto = teorico.greaterThan(restante) ? restante : teorico;
+  const monto = amountToPost(teorico, restante);
+  if (monto.isZero()) return omitido('zero_row');
   return {
     estado: 'entra',
     id: a.id,
@@ -767,7 +770,7 @@ export function registerPrepaidCommand(program: Command, deps: PrepaidCommandDep
           convention: criterios.convencion,
           convention_source: criterios.convencionDefinida ? 'answered' : 'default',
           threshold: new Decimal(criterios.umbral).toFixed(2),
-          currency: PREPAID_CURRENCY,
+          currency: criterios.thresholdCurrency,
           threshold_source: criterios.umbralDefinido ? 'answered' : 'default',
         })}\n`
       )
@@ -905,7 +908,7 @@ export function registerPrepaidCommand(program: Command, deps: PrepaidCommandDep
               `  ⚠ ${t('ap.prepaid.create.below_threshold', {
                 amount: new Decimal(importe).toFixed(2),
                 threshold: new Decimal(criterios.umbral).toFixed(2),
-                currency: PREPAID_CURRENCY,
+                currency: criterios.thresholdCurrency,
               })}\n`
             )
           );
@@ -1401,7 +1404,7 @@ function enteroPositivo(nombre: string) {
   return (valor: string): number => {
     const n = Number(valor);
     if (!Number.isSafeInteger(n) || n < 0) {
-      throw new InvalidArgumentError(`${nombre} must be a non-negative whole number; got "${valor}".`);
+      throw new InvalidArgumentError(t('cli.flag.error_not_whole_number', { name: nombre, value: valor }));
     }
     return n;
   };

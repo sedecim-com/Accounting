@@ -199,8 +199,9 @@ export const E1_2: Criterio[] = [
     mutantes: [
       {
         archivo: 'src/services/accounting/journal-entry-service.ts',
-        de: '            cost_center_id, project_id\n          ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)',
-        a: '            project_id\n          ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)',
+        // MNE-001-864: the INSERT also names the line's foreign origin, so the anchor spans it.
+        de: '            cost_center_id, project_id,\n            currency_code, foreign_debit, foreign_credit, exchange_rate\n          ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)',
+        a: '            project_id,\n            currency_code, foreign_debit, foreign_credit, exchange_rate\n          ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)',
         porque: 'el INSERT de la edición vuelve a dejarse el centro de costo fuera: corregir el texto de una línea borra la dimensión de todas',
       },
       {
@@ -1066,8 +1067,16 @@ export const E1_2: Criterio[] = [
 
       // 2. REHÚSA, NO CONVIERTE. Una conversión silenciosa aquí sería elegirle
       //    al despacho la fuente del tipo de cambio.
+      //    MNE-001-480: the refusal is a catalogue key, so the site must throw
+      //    that key and its text, in en and in es, must name the panel key.
       const mensaje = customerSide.slice(compara, inserta);
-      if (!/fuente_tipo_cambio/.test(mensaje)) {
+      const refusalKey = 'error.VALIDATION_ERROR.payment.advance_other_currency';
+      const catalogText = (file: string): string =>
+        new RegExp(`'${refusalKey.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}':\\s*'([^']*)'`).exec(codigoDe(file))?.[1] ?? '';
+      if (
+        !mensaje.includes(`key: '${refusalKey}'`) ||
+        !['src/i18n/en.ts', 'src/i18n/es.ts'].every((f) => /fuente_tipo_cambio/.test(catalogText(f)))
+      ) {
         return falla('el rechazo dejó de decir que la tasa y su fuente las decide el panel: sin eso parece una limitación y no una negativa razonada');
       }
 
@@ -2874,7 +2883,9 @@ export const E1_2: Criterio[] = [
       //    verificarOrigenFx (funcional = extranjero × tasa, half-up a 4) y el
       //    rechazo trae los tres números. Sin esto, un llamador puede declarar
       //    un origen que no casa y el mayor archiva la mentira con CHECK verde.
-      if (!/verificarOrigenFx\(line, monedaFuncional, i \+ 1\)/.test(post)) {
+      //    MNE-001-862: half-up at the minor unit of the functional currency;
+      //    the fourth argument lets a reversal mirror what was posted before.
+      if (!/verificarOrigenFx\(line, monedaFuncional, i \+ 1, options\?\.isReversal\)/.test(post)) {
         return falla('createJournalEntry dejó de verificar el origen contra la conversión: una línea podría declarar un extranjero que no casa con su funcional');
       }
       // 3. La reversa CRUZA los lados extranjeros igual que los funcionales.
@@ -2973,6 +2984,14 @@ export const E1_2: Criterio[] = [
         a: "            AND ds.schedule_type = $3",
         porque: 'el freno vuelve a acotarse por libro: correr marzo, contestar el panel con la otra base y correr marzo otra vez postea un SEGUNDO asiento — 20.000 en el mayor para un mes que vale 10.000, y con la 041 eso son reversas, no ediciones',
       },
+      {
+        // MNE-001-646 (#595): the same month is not LOST either. A reversed
+        // entry left its row counting, and the run refused the month for good.
+        archivo: 'src/services/assets/depreciation.ts',
+        de: "export const LIVE_ROW = `ds.is_posted = true AND ${backedBy('fa')}`;",
+        a: 'export const LIVE_ROW = `ds.is_posted = true`;',
+        porque: 'a row counts by is_posted alone again: after its entry is reversed the asset card keeps the month, the close box calls it depreciated and the run never posts it again',
+      },
     ],
     evaluar: () => {
       // MEDIDO por el verificador adversarial, y la secuencia es la que el
@@ -2988,6 +3007,15 @@ export const E1_2: Criterio[] = [
       const svc = codigoDe('src/services/assets/depreciation.ts');
       if (!/AND \(ds\.is_posted = true OR ds\.schedule_type = \$\d\)/.test(svc)) {
         return falla('el freno de la corrida volvió a acotarse por libro: cambiar la política entre corridas cargaría el mismo mes dos veces');
+      }
+      // MNE-001-646 · and a posted row counts only while the ledger backs it:
+      // the run, the plan, the card and the close box read the same predicate.
+      const live = /export const LIVE_ROW = `ds\.is_posted = true AND \$\{backedBy\('fa'\)\}`;/.test(svc) &&
+        /AND je_v\.status = 'posted'\s+AND je_v\.reversed_by_entry_id IS NULL/.test(svc) &&
+        /SELECT ds\.id, NOT \(\$\{DEAD_ROW\}\) AS stands/.test(svc) &&
+        /AND \$\{LIVE_ROW\}/.test(codigoDe('src/services/accounting/period-close.ts'));
+      if (!live) {
+        return falla('a depreciation row counts by is_posted alone: a reversed entry would leave its month posted on the card and at the close, and the run would never post it again');
       }
       // Y LA FICHA SE DERIVA DE LO POSTEADO, no del calendario teórico. Los
       // meses no tienen por qué correrse en orden: con el acumulado teórico,

@@ -1,3 +1,4 @@
+import Decimal from 'decimal.js';
 import type { CfdiFacts } from './cfdi-facts.js';
 import { toCalendarDate } from '../../utils/calendar-date.js';
 
@@ -31,15 +32,16 @@ export interface DecisionPoint {
    * thresholds for the same reason `applies` does: a floor or a rate that
    * decides whether the question is asked has to be visible in the text of
    * the question, or the human is deciding against a number they cannot see.
+   * The figures of the law come the same way, read on the CFDI's date.
    */
-  context: (f: CfdiFacts, thresholds?: PolicyThresholds) => string;
+  context: (f: CfdiFacts, thresholds?: PolicyThresholds, law?: LawFigures) => string;
   options: DecisionOption[];
   /** Default option when the decision is advisory. */
   default?: string;
   /** Slug for precedent lookup: if already resolved, do not ask again. */
   topic: (f: CfdiFacts) => string;
-  /** When this decision applies, given the effective policy thresholds. */
-  applies: (f: CfdiFacts, thresholds?: PolicyThresholds) => boolean;
+  /** When this decision applies, given the effective policy thresholds and the figures of the law. */
+  applies: (f: CfdiFacts, thresholds?: PolicyThresholds, law?: LawFigures) => boolean;
   /** Legal or accounting basis. */
   basis?: string;
 }
@@ -97,15 +99,133 @@ export const DEFAULT_THRESHOLDS: PolicyThresholds = {
   inventoryPolicy: 'directo',
   prepaidThreshold: PREPAID_THRESHOLD_MXN,
 };
-/** Cash payments above this amount are not deductible (LISR 27-III). */
-export const CASH_DEDUCTION_LIMIT_MXN = 2_000;
-/** Restaurant meals: only 8.5% deductible (LISR 28-XX). */
-export const RESTAURANT_DEDUCTIBLE_RATE = 0.085;
+
+// ── MNE-001-326 · THE TWO FIGURES OF THE LISR ARE THE LAW OF THE CFDI'S DATE ──
+//
+// The cash limit of LISR art. 27 fr. III and the deductible share of a restaurant
+// meal of art. 28 fr. XX were constants here. They are rows of `legal_parameters`
+// with a date of entry and an official source, and a CFDI is judged by the row in
+// force on ITS date: a reform changes the answer on its own day, and a date with no
+// row in force is refused (LEGAL_PARAMETER_NOT_IN_FORCE), never answered with a
+// figure nobody loaded. The classifier reads a figure only where a question uses it
+// (`lawFiguresNeeded`), so a missing row stops only the CFDIs that need it.
+
+/** The `legal_parameters` key (jurisdiction MX) of each figure. */
+export const LAW_KEYS = {
+  /** LISR art. 27 fr. III: a payment above it is deductible only through the banking system. MXN. */
+  cashLimit: 'income_tax.cash_payment_deduction_limit',
+  /** LISR art. 28 fr. XX: the deductible share of a restaurant meal. A rate. */
+  restaurantRate: 'income_tax.restaurant_deductible_rate',
+} as const;
+export type LawFigureName = keyof typeof LAW_KEYS;
+
+/** A figure as read on the CFDI's date: the value and where it came from, to be quoted beside it. */
+export interface LawFigure {
+  value: string;
+  key: string;
+  effectiveFrom: string;
+  sourceUrl: string;
+}
+export type LawFigures = Partial<Record<LawFigureName, LawFigure>>;
+
+/**
+ * The figure a question needs. Absent, the classifier did not read it, which is a
+ * defect of the caller and not an answer: it throws instead of judging without it.
+ */
+export function lawFigure(law: LawFigures | undefined, name: LawFigureName): LawFigure {
+  const figure = law?.[name];
+  if (!figure) throw new Error(`The legal parameter ${LAW_KEYS[name]} was not read for this CFDI: the decision cannot be judged without it.`);
+  return figure;
+}
+
+/** «2,000.00 MXN (income_tax…, in force since 2014-01-01: https://…)». */
+const quoted = (figure: LawFigure, text: string): string =>
+  `${text} (${figure.key}, in force since ${figure.effectiveFrom}: ${figure.sourceUrl})`;
+
+/**
+ * MNE-001-1030 · The total the cash limit of LISR 27-III is measured against, which
+ * is in MXN (CFF art. 20: contributions are computed in national currency). A CFDI
+ * in MXN as it states it (and one in XXX, whose total Anexo 20 sets at zero); one in
+ * another currency at the rate its door converts it at (`totalInMxn`); null when no
+ * rate to MXN is known, and then the question is asked rather than skipped.
+ */
+function cashTotalInMxn(f: CfdiFacts): Decimal | null {
+  if (f.moneda === 'MXN' || f.moneda === 'XXX') return new Decimal(f.total);
+  return f.totalInMxn ? new Decimal(f.totalInMxn.amount) : null;
+}
+
+/** «1,500.00 USD = 27,750.00 MXN at 18.5 (received_cfdi_exchange_rate = document_rate)», or the CFDI's own total. */
+const cashAmountText = (f: CfdiFacts): string =>
+  f.totalInMxn
+    ? `${money(f.total, f.moneda)} = ${money(Number(f.totalInMxn.amount))} at ${f.totalInMxn.rate} ` +
+      `(received_cfdi_exchange_rate = ${f.totalInMxn.basis})`
+    : money(f.total, f.moneda);
+
+/**
+ * MNE-001-1058 · The subtotal the panel's thresholds are measured against: in the
+ * books' currency at the rate the door converts the CFDI at (`subtotalInBooks`), as
+ * the CFDI states it otherwise. The door passes the thresholds in that same currency.
+ */
+const thresholdSubtotal = (f: CfdiFacts): number => (f.subtotalInBooks ? Number(f.subtotalInBooks.amount) : f.subtotal);
+
+/** «1,500.00 USD = 27,750.00 MXN at 18.5 (received_cfdi_exchange_rate = document_rate)», or the CFDI's own subtotal. */
+const subtotalText = (f: CfdiFacts): string =>
+  f.subtotalInBooks
+    ? `${money(f.subtotal, f.moneda)} = ${money(Number(f.subtotalInBooks.amount), f.subtotalInBooks.currency)} ` +
+      `at ${f.subtotalInBooks.rate} (received_cfdi_exchange_rate = ${f.subtotalInBooks.basis})`
+    : money(f.subtotal, f.moneda);
+
+/** A received meal: by its product key or its description. */
+const isRestaurantMeal = (f: CfdiFacts): boolean =>
+  f.direction === 'recibido' &&
+  f.tipo === 'I' &&
+  (f.clavesProdServ.some((c) => RESTAURANTE_PREFIXES.some((p) => c.startsWith(p))) ||
+    // Matches Spanish wording in real invoice descriptions — do not translate.
+    /\b(restaurante|consumo de alimentos|comida)\b/i.test(f.conceptosDescripcion));
+
+/** The answer that splits the meal, of the meal question and of its panel key (MNE-001-908). */
+export const RESTAURANT_SPLIT = 'split_85';
+
+/**
+ * MNE-001-908 · The deductible share of an amount at the rate of LISR art. 28
+ * fr. XX, at the cent (half up). The rest is the non-deductible share, so the two
+ * add up to the amount exactly; the question and the entry take the same figure.
+ */
+export const restaurantShare = (amount: Decimal.Value, rate: string): Decimal =>
+  new Decimal(amount).times(rate).toDecimalPlaces(2);
+
+/**
+ * Which figures a CFDI needs, given the decisions its case can ask and the answers
+ * already given. The cash limit decides whether the cash question applies, so
+ * every received cash CFDI reads it; the restaurant rate is shown in the question
+ * and splits the meal under `split_85` (MNE-001-908), so only a meal answered
+ * otherwise reads nothing.
+ */
+export function lawFiguresNeeded(
+  f: CfdiFacts,
+  decisionIds: readonly string[],
+  answers: Readonly<Record<string, string>>
+): LawFigureName[] {
+  const needed: LawFigureName[] = [];
+  if (decisionIds.includes('efectivo_no_deducible') && f.direction === 'recibido' && f.pagadoEnEfectivo) {
+    needed.push('cashLimit');
+  }
+  const meal = answers.consumo_restaurante;
+  if (decisionIds.includes('consumo_restaurante') && (meal === undefined || meal === RESTAURANT_SPLIT) && isRestaurantMeal(f)) {
+    needed.push('restaurantRate');
+  }
+  return needed;
+}
 
 /** c_ClaveProdServ keys that usually indicate a fixed asset (SAT chapters). */
 const ACTIVO_FIJO_PREFIXES = ['4321', '5611', '5612', '2411', '2513', '4610', '3910'];
-/** Food/restaurant keys. */
-const RESTAURANTE_PREFIXES = ['9011', '9012', '5010'];
+/**
+ * Food/restaurant keys: the class 9010 of c_ClaveProdServ, places to eat and drink,
+ * banquets, cafeterias and take-away (SAT catalogue catCFDI_V_4_20261120.xls, read
+ * 2026-12-01). MNE-001-908: the list named 9011 (hotels), 9012 (travel agents) and
+ * 5010 (dried fruit), which the split of a meal would have cut to 8.5 %.
+ */
+const RESTAURANTE_PREFIXES = ['9010'];
 /** Fuel keys. */
 const COMBUSTIBLE_PREFIXES = ['1510'];
 
@@ -116,7 +236,7 @@ export const DECISIONS: DecisionPoint[] = [
     severity: 'blocking',
     question: 'Is this disbursement capitalized as a fixed asset or recorded as a period expense?',
     context: (f) =>
-      `${f.emisorNombre} · ${money(f.subtotal, f.moneda)} · "${f.conceptosDescripcion.slice(0, 160)}"\n` +
+      `${f.emisorNombre} · ${subtotalText(f)} · "${f.conceptosDescripcion.slice(0, 160)}"\n` +
       `The amount exceeds the effective capitalization threshold ` +
       `or the product key suggests a fixed-asset good.\n` +
       `Note: capitalizing books the amount to the fixed-asset account. To depreciate it, ` +
@@ -143,7 +263,7 @@ export const DECISIONS: DecisionPoint[] = [
     applies: (f, t = DEFAULT_THRESHOLDS) =>
       f.direction === 'recibido' &&
       f.tipo === 'I' &&
-      (f.subtotal >= t.capitalizationThreshold ||
+      (thresholdSubtotal(f) >= t.capitalizationThreshold ||
         f.clavesProdServ.some((c) => ACTIVO_FIJO_PREFIXES.some((p) => c.startsWith(p)))),
     basis:
       'LISR arts. 31-38 (investments and depreciation). The threshold is company policy. ' +
@@ -155,10 +275,10 @@ export const DECISIONS: DecisionPoint[] = [
     severity: 'advisory',
     question: 'Does the expense cover several periods? Is it accrued, or recorded in full this month?',
     context: (f, t = DEFAULT_THRESHOLDS) =>
-      `${f.emisorNombre} · ${money(f.subtotal, f.moneda)} · "${f.conceptosDescripcion.slice(0, 160)}"\n` +
+      `${f.emisorNombre} · ${subtotalText(f)} · "${f.conceptosDescripcion.slice(0, 160)}"\n` +
       `The description suggests a service with annual or multi-year coverage (insurance, subscription, prepaid rent), ` +
       `and the amount reaches the effective deferral floor of ` +
-      `${money(t.prepaidThreshold ?? PREPAID_THRESHOLD_MXN)}.\n` +
+      `${money(t.prepaidThreshold ?? PREPAID_THRESHOLD_MXN, f.subtotalInBooks?.currency ?? f.moneda)}.\n` +
       `Note: deferring books the amount to the prepaid-expenses account (1160) and nothing takes it ` +
       `out of there on its own. To accrue it, register the schedule afterwards ` +
       `(mnemosine prepaid create --origin cfdi --source-entry <id> --start <date> --end <date>) and ` +
@@ -199,7 +319,7 @@ export const DECISIONS: DecisionPoint[] = [
     applies: (f, t = DEFAULT_THRESHOLDS) =>
       f.direction === 'recibido' &&
       f.tipo === 'I' &&
-      f.subtotal >= (t.prepaidThreshold ?? PREPAID_THRESHOLD_MXN) &&
+      thresholdSubtotal(f) >= (t.prepaidThreshold ?? PREPAID_THRESHOLD_MXN) &&
       // Matches Spanish wording in real invoice descriptions — do not translate.
       /\b(seguro|p[oó]liza|anual|suscripci[oó]n|licencia|mantenimiento anual|renta anticipada|prima)\b/i.test(
         f.conceptosDescripcion
@@ -217,42 +337,50 @@ export const DECISIONS: DecisionPoint[] = [
     id: 'efectivo_no_deducible',
     severity: 'blocking',
     question:
-      `The payment was made in cash for more than ${money(CASH_DEDUCTION_LIMIT_MXN)}. ` +
-      `How should the expense be recorded?`,
-    context: (f) =>
-      `${f.emisorNombre} · ${money(f.total, f.moneda)} · payment method 01 (cash)\n` +
-      `The LISR does not allow deducting cash payments exceeding ${money(CASH_DEDUCTION_LIMIT_MXN)}. ` +
+      'The payment was made in cash above the limit of LISR art. 27 fr. III. How should the expense be recorded?',
+    context: (f, _t, law) =>
+      `${f.emisorNombre} · ${cashAmountText(f)} · payment method 01 (cash)\n` +
+      (cashTotalInMxn(f) === null
+        ? `No exchange rate from ${f.moneda} to MXN is known for this CFDI, so its total cannot be measured against the limit in pesos. `
+        : '') +
+      `The LISR does not allow deducting cash payments exceeding ` +
+      `${quoted(lawFigure(law, 'cashLimit'), money(Number(lawFigure(law, 'cashLimit').value)))}. ` +
       `The VAT would not be creditable either.`,
     options: [
       { value: 'no_deducible', label: 'Non-deductible expense (and no VAT crediting)', role: 'gasto_no_deducible' },
       { value: 'gasto', label: 'Deductible — the CFDI payment method is wrong and will be corrected', role: 'gasto' },
     ],
     topic: (f) => `efectivo_no_deducible:${f.emisorRfc}`,
-    applies: (f) =>
-      f.direction === 'recibido' && f.pagadoEnEfectivo && f.total > CASH_DEDUCTION_LIMIT_MXN,
+    // MNE-001-1030: measured in MXN; a total with no rate to MXN is asked, never judged as if it were MXN.
+    applies: (f, _t, law) => {
+      if (f.direction !== 'recibido' || !f.pagadoEnEfectivo) return false;
+      const inMxn = cashTotalInMxn(f);
+      return inMxn === null || inMxn.greaterThan(lawFigure(law, 'cashLimit').value);
+    },
     basis: 'LISR art. 27 sec. III; LIVA art. 5 sec. I.',
   },
   {
     id: 'consumo_restaurante',
     severity: 'advisory',
-    question: 'Restaurant meal: only 8.5% is deductible. How should I record it?',
-    context: (f) =>
-      `${f.emisorNombre} · ${money(f.subtotal, f.moneda)}\n` +
-      `Deductible: ${money(f.subtotal * RESTAURANT_DEDUCTIBLE_RATE)} · ` +
-      `Non-deductible: ${money(f.subtotal * (1 - RESTAURANT_DEDUCTIBLE_RATE))}`,
+    question: 'Restaurant meal: only a share of it is deductible (LISR art. 28 fr. XX). How should I record it?',
+    context: (f, _t, law) => {
+      const rate = lawFigure(law, 'restaurantRate');
+      const deductible = restaurantShare(f.subtotal, rate.value);
+      return (
+        `${f.emisorNombre} · ${money(f.subtotal, f.moneda)}\n` +
+        `Deductible (${new Decimal(rate.value).times(100).toString()}%): ${money(deductible.toNumber(), f.moneda)} · ` +
+        `Non-deductible: ${money(new Decimal(f.subtotal).minus(deductible).toNumber(), f.moneda)}\n` +
+        quoted(rate, 'The share is LISR art. 28 fr. XX')
+      );
+    },
     options: [
-      { value: 'split_85', label: 'Split 8.5% deductible / 91.5% non-deductible' },
+      { value: 'split_85', label: 'Split into the deductible share and the non-deductible share' },
       { value: 'no_deducible', label: 'Entirely non-deductible', role: 'gasto_no_deducible' },
       { value: 'gasto', label: 'Entirely deductible (per diem or travel expense meeting requirements)', role: 'gasto' },
     ],
     default: 'split_85',
     topic: (f) => `restaurante:${f.emisorRfc}`,
-    applies: (f) =>
-      f.direction === 'recibido' &&
-      f.tipo === 'I' &&
-      (f.clavesProdServ.some((c) => RESTAURANTE_PREFIXES.some((p) => c.startsWith(p))) ||
-        // Matches Spanish wording in real invoice descriptions — do not translate.
-        /\b(restaurante|consumo de alimentos|comida)\b/i.test(f.conceptosDescripcion)),
+    applies: isRestaurantMeal,
     basis: 'LISR art. 28 sec. XX.',
   },
   {
@@ -399,11 +527,18 @@ export const DECISIONS: DecisionPoint[] = [
   },
 ];
 
+/**
+ * The decisions that apply to the facts. `only` narrows them to the ids a case
+ * can ask BEFORE they are judged, so a decision whose figure was not read for
+ * this CFDI (`lawFiguresNeeded`) is never evaluated.
+ */
 export function decisionsFor(
   facts: CfdiFacts,
-  thresholds: PolicyThresholds = DEFAULT_THRESHOLDS
+  thresholds: PolicyThresholds = DEFAULT_THRESHOLDS,
+  law: LawFigures = {},
+  only?: readonly string[]
 ): DecisionPoint[] {
-  return DECISIONS.filter((d) => d.applies(facts, thresholds));
+  return DECISIONS.filter((d) => (only ? only.includes(d.id) : true) && d.applies(facts, thresholds, law));
 }
 
 export function getDecision(id: string): DecisionPoint | undefined {

@@ -3,8 +3,8 @@ import { getClient, query } from '../../database/connection.js';
 import type { AgentContext } from '../../ai/context.js';
 import { getCloseReadiness, type ClosablePeriod } from '../../ai/close-service.js';
 import { runMonthlyProvisions } from '../accruals/provisions-run.js';
-import { runMonthlyAmortization } from '../accruals/amortization-run.js';
-import { runMonthlyDepreciation } from '../assets/depreciation.js';
+import { runMonthlyAmortization, runMonthlyDeferredRevenue } from '../accruals/amortization-run.js';
+import { runMonthlyDepreciation, unitsOfProductionNote } from '../assets/depreciation.js';
 import { hardClosePeriod, softClosePeriod } from './period-close.js';
 import { FX_REVALUATION_SOURCE, revalueForeignBalances, revaluationEntriesOf } from './fx-revaluation.js';
 import { AccountingError, AppError } from '../../utils/errors.js';
@@ -86,6 +86,8 @@ import { logger } from '../../utils/logger.js';
 export const CLOSING_STEPS = [
   'accrue-benefits',
   'amortize-prepaids',
+  // MNE-001-299: the contract liability recognized to revenue (NIF D-1).
+  'recognize-deferred-revenue',
   'depreciate-assets',
   'revalue-fx',
   'verify-checklist',
@@ -109,6 +111,7 @@ export type StepStatus = (typeof PERSISTED_STEP_STATUSES)[number] | 'pending';
 const SOURCE_OF_STEP: Partial<Record<ClosingStep, string>> = {
   'accrue-benefits': 'benefit_provision',
   'amortize-prepaids': 'prepaid_amortization',
+  'recognize-deferred-revenue': 'deferred_revenue_recognition',
   'depreciate-assets': 'depreciation',
   'revalue-fx': FX_REVALUATION_SOURCE,
 };
@@ -831,7 +834,7 @@ async function periodStatus(entityId: string, periodId: string): Promise<string>
     [periodId, entityId]
   );
   if (r.rows.length === 0) {
-    throw new AccountingError('PERIOD_NOT_FOUND', 'Fiscal period not found');
+    throw new AccountingError('PERIOD_NOT_FOUND', { key: 'error.PERIOD_NOT_FOUND' });
   }
   return r.rows[0].status;
 }
@@ -884,7 +887,15 @@ async function takeStep(
         detail:
           r.errors.length > 0
             ? `${r.errors.length} employee(s) could not be accrued: ${r.errors.join('; ')}`
-            : `${r.processed} accrued, ${r.skipped} skipped, ${r.total} provisioned`,
+            : `${r.processed} accrued, ${r.skipped} skipped, ${r.total} provisioned` +
+              // What the month's pay runs had already expensed over a provision (MNE-001-878).
+              r.paidOverProvision
+                .map((p) => `; ${p.benefit}: ${p.subtracted} taken off, paid over its provision` +
+                  (Number(p.left) === 0 ? '' : ` (${p.left} not taken off)`))
+                .join('') +
+              (r.pendingPayRuns.length === 0
+                ? ''
+                : `; ${r.pendingPayRuns.length} pay run(s) of the month still in review, not taken off: ${r.pendingPayRuns.join(', ')}`),
       };
     }
     case 'amortize-prepaids': {
@@ -900,6 +911,19 @@ async function takeStep(
             : `${r.processed} amortized, ${r.skipped} skipped, ${r.total} expensed`,
       };
     }
+    case 'recognize-deferred-revenue': {
+      const r = await runMonthlyDeferredRevenue(ctx.entityId, period.id, opts.userId);
+      return {
+        ...base,
+        status: r.errors.length > 0 ? 'failed' : r.processed > 0 ? 'done' : 'skipped',
+        processed: r.processed,
+        amount: r.total,
+        detail:
+          r.errors.length > 0
+            ? `${r.errors.length} deferred-revenue schedule(s) could not be recognized: ${r.errors.join('; ')}`
+            : `${r.processed} recognized, ${r.skipped} skipped, ${r.total} to revenue`,
+      };
+    }
     case 'depreciate-assets': {
       const r = await runMonthlyDepreciation(ctx.entityId, period.id, opts.userId);
       return {
@@ -909,10 +933,17 @@ async function takeStep(
         // The engine reports a count, not a total: see the column's comment in
         // migration 083. A zero here would be a figure nobody computed.
         amount: null,
+        // MNE-001-881: an asset by units of production is skipped, not an
+        // error. The step ends, and its record names what was left out.
         detail:
-          r.errors.length > 0
+          (r.errors.length > 0
             ? `${r.errors.length} asset(s) could not be depreciated: ${r.errors.join('; ')}`
-            : `${r.processed} asset(s) depreciated`,
+            : `${r.processed} asset(s) depreciated`) +
+          (r.skipped.length > 0 ? `; ${unitsOfProductionNote(r.skipped)}` : '') +
+          // MNE-001-885: the unposted book is reported, and fails nothing.
+          (r.unposted.errors.length > 0
+            ? `; the unposted book was not written for: ${r.unposted.errors.join('; ')}`
+            : ''),
       };
     }
     case 'revalue-fx': {
@@ -1020,7 +1051,7 @@ export async function conductClose(
   if (requested !== undefined && !isClosingStep(requested)) {
     throw new AccountingError(
       'UNKNOWN_CLOSING_STEP',
-      `Unknown step "${requested}". The steps are: ${CLOSING_STEPS.join(', ')}.`
+      { key: 'error.UNKNOWN_CLOSING_STEP', params: { step: requested, steps: CLOSING_STEPS.join(', ') } }
     );
   }
 

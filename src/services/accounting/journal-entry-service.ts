@@ -7,6 +7,8 @@ import { registrarAuditoria } from '../audit/audit-log.js';
 import { createJournalEntry } from './posting.js';
 import { validateJournalEntry } from './validation.js';
 import { resolveAccount } from './account-service.js';
+import { convertirImporte, minorUnitDecimals, DEFAULT_FUNCTIONAL_CURRENCY } from '../fx/conversion.js';
+import type { TranslationKey } from '../../i18n/index.js';
 import type {
   JournalEntry,
   JournalEntryLine,
@@ -274,6 +276,16 @@ export interface DraftLineInput {
    */
   cost_center_id?: string | null;
   project_id?: string | null;
+  /**
+   * MNE-001-864 · THE FOREIGN ORIGIN OF THE LINE (NIF B-15). The currency the
+   * operation was in, its amount in that currency and the rate of its date:
+   * the three travel together or not at all, and `debit`/`credit` stays the
+   * functional amount, which must be origin × rate (`assertLineOrigin`). One
+   * origin amount, not two: its side is the line's own.
+   */
+  currency?: string | null;
+  foreign_amount?: string | null;
+  exchange_rate?: string | null;
 }
 
 export interface DraftEntryInput {
@@ -326,10 +338,115 @@ export function validateDraftShape(input: DraftEntryInput): void {
     const amount = String(hasDebit ? line.debit : line.credit);
     if (!AMOUNT_RE.test(amount) || Number(amount) <= 0) {
       throw new ValidationError(
-        `Line ${n}: "${amount}" is not a positive amount. Write it as digits with up to four decimals, e.g. 1500.00.`
+        `Line ${n}: "${amount}" is not a positive amount. Write it as digits with the decimals of the currency, e.g. 1500.00.`
       );
     }
   });
+}
+
+/**
+ * MNE-001-862 · A hand entry states each amount at the minor unit of the
+ * entity's functional currency: a peso has cents, and half a cent on an
+ * account leaves an Anexo 24 trial balance that does not add up once rounded.
+ * Pure, like the shape check; the caller reads the currency (the peso when
+ * the entity cannot be read: the account lookup that follows refuses it).
+ */
+export function assertMinorUnit(
+  lines: DraftLineInput[],
+  functionalCurrency: string = DEFAULT_FUNCTIONAL_CURRENCY
+): void {
+  const decimals = minorUnitDecimals(functionalCurrency);
+  lines.forEach((line, index) => {
+    const amount = String(line.debit || line.credit);
+    if (new Decimal(amount).decimalPlaces() > decimals) {
+      throw new ValidationError({
+        key: 'error.VALIDATION_ERROR.entry_line_minor_unit',
+        params: { line: index + 1, amount, currency: functionalCurrency, decimals },
+      });
+    }
+  });
+}
+
+/** The three origin fields of a hand line, in the order a refusal names them. */
+const ORIGIN_FIELDS = ['currency', 'foreign_amount', 'exchange_rate'] as const;
+export type OriginLine = Pick<DraftLineInput, 'debit' | 'credit' | (typeof ORIGIN_FIELDS)[number]>;
+const RATE_RE = /^\d+(\.\d{1,10})?$/;
+const given = (value: string | null | undefined): value is string => value != null && value !== '';
+
+/**
+ * MNE-001-864 · A hand line in another currency states its origin whole, and
+ * its functional amount IS origin × rate, half-up at the minor unit of the
+ * functional currency (`convertirImporte`, the engine's own arithmetic). Pure
+ * and by key: `entry create`, `edit`, `check`, `import` and the REST route
+ * refuse here, naming the line, before the engine's `verificarOrigenFx` has to.
+ * A line with none of the three fields is a functional line and passes.
+ */
+export function assertLineOrigin(
+  lines: readonly OriginLine[],
+  functionalCurrency: string = DEFAULT_FUNCTIONAL_CURRENCY
+): void {
+  lines.forEach((line, index) => {
+    const missing = ORIGIN_FIELDS.filter((field) => !given(line[field]));
+    if (missing.length === ORIGIN_FIELDS.length) return;
+    const refuse = (key: TranslationKey, params: Record<string, string | number> = {}): never => {
+      throw new ValidationError({ key, params: { line: index + 1, ...params } });
+    };
+    if (missing.length > 0) refuse('error.VALIDATION_ERROR.entry_line_origin_incomplete', { missing: missing.join(', ') });
+    const currency = line.currency as string;
+    const foreign = String(line.foreign_amount);
+    const rate = String(line.exchange_rate);
+    if (!/^[A-Z]{3}$/.test(currency)) refuse('error.VALIDATION_ERROR.entry_line_origin_currency', { currency });
+    if (currency === functionalCurrency) refuse('error.VALIDATION_ERROR.entry_line_origin_functional', { currency });
+    const decimals = minorUnitDecimals(currency);
+    if (!AMOUNT_RE.test(foreign) || Number(foreign) <= 0 || new Decimal(foreign).decimalPlaces() > decimals) {
+      refuse('error.VALIDATION_ERROR.entry_line_origin_amount', { amount: foreign, currency, decimals });
+    }
+    if (!RATE_RE.test(rate) || Number(rate) <= 0) refuse('error.VALIDATION_ERROR.entry_line_origin_rate', { rate });
+    const stated = String(line.debit || line.credit);
+    const expected = convertirImporte(foreign, rate, functionalCurrency);
+    if (!AMOUNT_RE.test(stated) || !new Decimal(stated).equals(expected)) {
+      refuse('error.VALIDATION_ERROR.entry_line_origin_mismatch', {
+        foreign, currency, rate, stated, functional: functionalCurrency,
+        expected: new Decimal(expected).toFixed(minorUnitDecimals(functionalCurrency)),
+      });
+    }
+  });
+}
+
+/** The engine's four origin columns of a hand line: the origin amount takes the line's side. */
+function originColumns(line: OriginLine): {
+  currency_code: string | null;
+  foreign_debit: string | null;
+  foreign_credit: string | null;
+  exchange_rate: string | null;
+} {
+  const foreign = given(line.foreign_amount) ? String(line.foreign_amount) : null;
+  return {
+    currency_code: given(line.currency) ? line.currency : null,
+    foreign_debit: line.debit ? foreign : null,
+    foreign_credit: line.debit ? null : foreign,
+    exchange_rate: given(line.exchange_rate) ? String(line.exchange_rate) : null,
+  };
+}
+
+/**
+ * The origin columns of lines that arrive with account ids (the REST route),
+ * judged by `assertLineOrigin`. The functional currency is read once, and only
+ * when some line states an origin: an entry in the currency of the books pays
+ * no query.
+ */
+export async function resolveLineOrigins(
+  entityId: string,
+  lines: readonly OriginLine[]
+): Promise<Array<ReturnType<typeof originColumns>>> {
+  if (lines.some((line) => ORIGIN_FIELDS.some((field) => given(line[field])))) {
+    const entity = await query<{ functional_currency: string }>(
+      'SELECT functional_currency FROM legal_entities WHERE id = $1',
+      [entityId]
+    );
+    assertLineOrigin(lines, entity.rows[0]?.functional_currency);
+  }
+  return lines.map(originColumns);
 }
 
 /** Turns account CODES into the account ids the posting engine expects. */
@@ -344,6 +461,10 @@ export async function resolveDraftLines(
     description: string;
     cost_center_id: string | null;
     project_id: string | null;
+    currency_code: string | null;
+    foreign_debit: string | null;
+    foreign_credit: string | null;
+    exchange_rate: string | null;
   }>
 > {
   const resolved = [];
@@ -359,6 +480,8 @@ export async function resolveDraftLines(
       // parameter rather than as NULL.
       cost_center_id: line.cost_center_id ?? null,
       project_id: line.project_id ?? null,
+      // MNE-001-864: the origin goes on with the line; null, like its neighbours, when it has none.
+      ...originColumns(line),
     });
   }
   return resolved;
@@ -375,6 +498,12 @@ export async function resolveDraftLines(
  */
 export async function createDraftEntry(input: DraftEntryInput): Promise<JournalEntry> {
   validateDraftShape(input);
+  const entity = await query<{ functional_currency: string }>(
+    'SELECT functional_currency FROM legal_entities WHERE id = $1',
+    [input.entityId]
+  );
+  assertMinorUnit(input.lines, entity.rows[0]?.functional_currency);
+  assertLineOrigin(input.lines, entity.rows[0]?.functional_currency);
   const lines = await resolveDraftLines(input.entityId, input.lines);
 
   return createJournalEntry(
@@ -440,8 +569,10 @@ export async function checkDraftDocument(
 ): Promise<EntryCheckResult> {
   validateDraftShape(input);
 
-  const period = await query<{ id: string; period_name: string; status: string }>(
-    `SELECT id, period_name, status FROM fiscal_periods
+  const period = await query<{ id: string; period_name: string; status: string; functional_currency: string | null }>(
+    `SELECT id, period_name, status,
+            (SELECT functional_currency FROM legal_entities WHERE id = $1) AS functional_currency
+     FROM fiscal_periods
      WHERE entity_id = $1
      AND start_date <= $2 AND end_date >= $2
      AND status NOT IN ('hard_close', 'locked')
@@ -454,6 +585,8 @@ export async function checkDraftDocument(
         'or create the fiscal year with `mnemosine year create`.'
     );
   }
+  assertMinorUnit(input.lines, period.rows[0].functional_currency ?? undefined);
+  assertLineOrigin(input.lines, period.rows[0].functional_currency ?? undefined);
 
   const lines = await resolveDraftLines(input.entityId, input.lines);
   const syntheticEntry = {
@@ -472,7 +605,10 @@ export async function checkDraftDocument(
     debit_amount: line.debit_amount,
     credit_amount: line.credit_amount,
     description: line.description,
-    currency_code: null,
+    currency_code: line.currency_code,
+    foreign_debit: line.foreign_debit,
+    foreign_credit: line.foreign_credit,
+    exchange_rate: line.exchange_rate,
   })) as unknown as JournalEntryLine[];
 
   const result = await validateJournalEntry(syntheticEntry, syntheticLines);
@@ -529,6 +665,9 @@ export function parseEntryDocument(raw: string): Omit<DraftEntryInput, 'entityId
       debit: documentSide(l, index, DOCUMENT_SIDE_KEYS.debit),
       credit: documentSide(l, index, DOCUMENT_SIDE_KEYS.credit),
       description: typeof l.description === 'string' ? l.description : undefined,
+      currency: documentText(l.currency ?? l.currency_code),
+      foreign_amount: documentText(l.foreign_amount),
+      exchange_rate: documentText(l.exchange_rate),
     };
   });
 
@@ -560,6 +699,11 @@ function documentSide(line: Record<string, unknown>, index: number, keys: readon
     );
   }
   return given.length ? String(line[given[0]]) : undefined;
+}
+
+/** An origin field of a document line: a string as written, a JSON number as its shortest literal. */
+function documentText(value: unknown): string | undefined {
+  return typeof value === 'string' ? value.trim() : typeof value === 'number' ? String(value) : undefined;
 }
 
 const POSITIONAL_SIDES = new Map<string, 'debit' | 'credit'>([
@@ -639,10 +783,10 @@ export interface EntryPreview {
 export async function previewEntryPosting(entityId: string, ref: string): Promise<EntryPreview> {
   const entry = await resolveJournalEntry(entityId, ref);
   if (entry.status === JournalEntryStatus.POSTED) {
-    throw new AccountingError('ALREADY_POSTED', `${entry.entry_number} ya está aplicada: no hay delta que previsualizar.`);
+    throw new AccountingError('ALREADY_POSTED', { key: 'error.ALREADY_POSTED.preview', params: { entry: entry.entry_number } });
   }
   if (entry.status === JournalEntryStatus.VOID) {
-    throw new AccountingError('ENTRY_VOID', `${entry.entry_number} está anulada y jamás se aplicará.`);
+    throw new AccountingError('ENTRY_VOID', { key: 'error.ENTRY_VOID.preview', params: { entry: entry.entry_number } });
   }
   const lines = await listEntryLines(entry.id);
 
@@ -753,19 +897,19 @@ export async function updateDraftEntry(
       [entityId, ref.trim()]
     );
     if (bloqueada.rows.length === 0) {
-      throw new AccountingError('ENTRY_NOT_FOUND', `Journal entry ${ref} not found`);
+      throw new AccountingError('ENTRY_NOT_FOUND', { key: 'error.ENTRY_NOT_FOUND.ref', params: { entry: ref } });
     }
     const entry = bloqueada.rows[0];
     if (entry.status === JournalEntryStatus.POSTED) {
-      throw new AccountingError('ALREADY_POSTED', `${entry.entry_number} ya está aplicada: una póliza en el mayor es inmutable.`);
+      throw new AccountingError('ALREADY_POSTED', { key: 'error.ALREADY_POSTED.edit', params: { entry: entry.entry_number } });
     }
     if (entry.status === JournalEntryStatus.VOID) {
-      throw new AccountingError('ENTRY_VOID', `${entry.entry_number} está anulada.`);
+      throw new AccountingError('ENTRY_VOID', { key: 'error.ENTRY_VOID.edit', params: { entry: entry.entry_number } });
     }
     if (entry.status !== JournalEntryStatus.DRAFT) {
       throw new AccountingError(
         'ENTRY_NOT_EDITABLE',
-        `${entry.entry_number} está en ${entry.status}: solo un borrador se edita.`
+        { key: 'error.ENTRY_NOT_EDITABLE', params: { entry: entry.entry_number, status: entry.status } }
       );
     }
     // MNE-001-099 · #220: an opening left as a draft (`apertura_modo_de_carga
@@ -777,8 +921,7 @@ export async function updateDraftEntry(
     if (entry.source_type === 'opening_balance' && (patch.lines !== undefined || patch.date !== undefined)) {
       throw new AccountingError(
         'OPENING_DRAFT_LOCKED',
-        `${entry.entry_number} es la apertura cargada de la balanza: sus renglones y su fecha no se ` +
-          `editan. Aplícala con \`entry post\`, o anúlala con \`entry void\` y vuelve a cargar la balanza.`
+        { key: 'error.OPENING_DRAFT_LOCKED', params: { entry: entry.entry_number } }
       );
     }
 
@@ -800,7 +943,16 @@ export async function updateDraftEntry(
       await client.query(`UPDATE journal_entries SET ${sets.join(', ')} WHERE id = $${i}`, params);
     }
 
+    // journal_entries carries no tenant_id: the tenant is resolved by the
+    // entity, inside the SAME transaction (the mould of posting.ts). The same
+    // read brings the functional currency the new lines are judged by.
+    const tenantRow = await client.query<{ tenant_id: string; functional_currency: string }>(
+      'SELECT tenant_id, functional_currency FROM legal_entities WHERE id = $1', [entityId]
+    );
+
     if (patch.lines !== undefined) {
+      assertMinorUnit(patch.lines, tenantRow.rows[0].functional_currency);
+      assertLineOrigin(patch.lines, tenantRow.rows[0].functional_currency);
       const resueltas = await resolveDraftLines(entityId, patch.lines);
       await client.query('DELETE FROM journal_entry_lines WHERE journal_entry_id = $1', [entry.id]);
       for (const [idx, linea] of resueltas.entries()) {
@@ -813,22 +965,20 @@ export async function updateDraftEntry(
         await client.query(
           `INSERT INTO journal_entry_lines (
             id, journal_entry_id, line_number, account_id, debit_amount, credit_amount, description,
-            cost_center_id, project_id
-          ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
+            cost_center_id, project_id,
+            currency_code, foreign_debit, foreign_credit, exchange_rate
+          ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)`,
           [
             uuidv4(), entry.id, idx + 1, linea.account_id,
             linea.debit_amount, linea.credit_amount, linea.description,
             linea.cost_center_id, linea.project_id,
+            // MNE-001-864: the origin is part of the line too; `assertLineOrigin` judged it above.
+            linea.currency_code, linea.foreign_debit, linea.foreign_credit, linea.exchange_rate,
           ]
         );
       }
     }
 
-    // journal_entries no lleva tenant_id: el inquilino se resuelve por la
-    // entidad, dentro de la MISMA transacción (el molde de posting.ts).
-    const tenantRow = await client.query<{ tenant_id: string }>(
-      'SELECT tenant_id FROM legal_entities WHERE id = $1', [entityId]
-    );
     await registrarAuditoria(client, {
       tenantId: tenantRow.rows[0].tenant_id,
       legalEntityId: entityId,
@@ -863,6 +1013,10 @@ export interface FilaExportacion {
   debit_amount: string | null;
   credit_amount: string | null;
   line_description: string | null;
+  /** MNE-001-1025: the line's foreign origin, as `entry import` reads it back; null when it has none. */
+  currency: string | null;
+  foreign_amount: string | null;
+  exchange_rate: string | null;
 }
 
 /**
@@ -887,7 +1041,10 @@ export async function listEntriesWithLines(
             je.description, je.reference,
             jel.line_number, a.code AS account_code, a.name AS account_name,
             jel.debit_amount::text AS debit_amount, jel.credit_amount::text AS credit_amount,
-            jel.description AS line_description
+            jel.description AS line_description,
+            -- MNE-001-1025: appended, never between, so a reader of the first twelve reads what it read.
+            jel.currency_code AS currency, COALESCE(jel.foreign_debit, jel.foreign_credit)::text AS foreign_amount,
+            jel.exchange_rate::text AS exchange_rate
        FROM journal_entries je
        JOIN journal_entry_lines jel ON jel.journal_entry_id = je.id
        JOIN accounts a ON a.id = jel.account_id

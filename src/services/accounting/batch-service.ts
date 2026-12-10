@@ -102,6 +102,9 @@ interface EncabezadoLote {
   status: EstadoLote;
   created_by: string;
   created_at: Date;
+  /** The importer as a user of the batch's tenant; null when `created_by` names nobody in it. */
+  importer_id: string | null;
+  importer_email: string | null;
 }
 
 interface FilaAlmacenada {
@@ -178,6 +181,10 @@ export function normalizarPayload(
       debit: importeComoCadena(l.debit, 'debit', n),
       credit: importeComoCadena(l.credit, 'credit', n),
       description: textoOpcional(l.description, 'description', n) ?? '',
+      // MNE-001-864: the foreign origin of the line, under the keys of `entry create --file`.
+      currency: textoOpcional(l.currency ?? l.currency_code, 'currency', n),
+      foreign_amount: importeComoCadena(l.foreign_amount, 'foreign_amount', n),
+      exchange_rate: importeComoCadena(l.exchange_rate, 'exchange_rate', n),
     };
   });
 
@@ -261,6 +268,25 @@ async function juzgarFila(
 
 // ── Lecturas acotadas ──
 
+// WHO IMPORTED BATCH `b`, AS A USER OF ITS TENANT (#592).
+//
+// `created_by` is VARCHAR(255) (migration 045). `entry import` writes the
+// importer's user id there; a batch staged from the terminal before
+// MNE-001-642 holds their e-mail instead, and the four-eyes lock compared
+// that e-mail with the poster's user id, so it never bit. Both forms resolve
+// here to the same user row, inside the batch's own tenant and in the
+// statement that already reads the header. The id match wins, so an e-mail
+// that spells somebody's id cannot stand in for them. `is_active` is not
+// asked: whoever imported is still that person after they are deactivated.
+const IMPORTER_OF_B = `LEFT JOIN LATERAL (
+         SELECT u.id, u.email
+           FROM users u
+          WHERE u.tenant_id = b.tenant_id
+            AND (u.id::text = b.created_by OR u.email = b.created_by)
+          ORDER BY (u.id::text = b.created_by) DESC
+          LIMIT 1
+       ) importer ON true`;
+
 async function loteAcotado(
   ctx: ContextoLote,
   batchId: string,
@@ -269,8 +295,10 @@ async function loteAcotado(
 ): Promise<EncabezadoLote> {
   // tenant_id Y entity_id en el mismo WHERE que el id: cero filas significa a
   // la vez «no existe» y «no es tuyo», y el programa no puede distinguirlos.
-  const sql = `SELECT * FROM journal_entry_import_batches
-                WHERE id = $1 AND tenant_id = $2 AND entity_id = $3${forUpdate ? ' FOR UPDATE' : ''}`;
+  const sql = `SELECT b.*, importer.id AS importer_id, importer.email AS importer_email
+                 FROM journal_entry_import_batches b
+                 ${IMPORTER_OF_B}
+                WHERE b.id = $1 AND b.tenant_id = $2 AND b.entity_id = $3${forUpdate ? ' FOR UPDATE OF b' : ''}`;
   const params = [batchId, ctx.tenantId, ctx.entityId];
   const r = client
     ? await client.query<EncabezadoLote>(sql, params)
@@ -344,6 +372,7 @@ export interface ResumenDeLote {
   rows_invalid: number;
   /** Pólizas ya en el mayor nacidas de este lote. */
   entries_posted: number;
+  /** The importer's e-mail; the stored value when it names no user of the tenant. */
   created_by: string;
   created_at: Date;
 }
@@ -384,7 +413,7 @@ export async function listBatches(
   // espejos de una reversa no cuentan porque nacen sin source_type.
   const r = await query<ResumenDeLote>(
     `SELECT b.id, 'import' AS kind, b.layout, b.file_name, b.file_hash, b.status,
-            b.rows_total, b.rows_invalid, b.created_by, b.created_at,
+            b.rows_total, b.rows_invalid, COALESCE(importer.email, b.created_by) AS created_by, b.created_at,
             (SELECT COUNT(*)::int
                FROM journal_entries je
                JOIN journal_entry_import_rows r
@@ -392,6 +421,7 @@ export async function listBatches(
               WHERE je.entity_id = b.entity_id AND je.source_type = $3
             ) AS entries_posted
        FROM journal_entry_import_batches b
+       ${IMPORTER_OF_B}
       WHERE ${where.join(' AND ')}
       ORDER BY b.created_at DESC
       LIMIT $${i}`,
@@ -481,7 +511,7 @@ export async function showBatch(ctx: ContextoLote, batchId: string): Promise<Det
     rows_total: encabezado.rows_total,
     rows_invalid: encabezado.rows_invalid,
     entries_posted: contadas.rows[0]?.entries_posted ?? 0,
-    created_by: encabezado.created_by,
+    created_by: encabezado.importer_email ?? encabezado.created_by,
     created_at: encabezado.created_at,
   };
 
@@ -663,12 +693,16 @@ export async function postBatch(
   // hacerse aquí, donde consta quién preparó el lote. El candado es el mismo:
   // se le pasa el creador que a esta puerta le consta, en vez de copiarlo.
   //
+  // The lock compares text, and `userId` is a user id, so the importer goes in
+  // as a user id too (`importer_id`, resolved by `loteAcotado`): a batch staged
+  // before MNE-001-642 holds an e-mail, which never equals an id (#592).
+  //
   // Va antes de proponer para que un lote que no se puede aplicar no gaste
   // una validación de mil filas en decirlo.
   const notaSoD = await exigirSegregacion({
     tenantId: ctx.tenantId,
     entityId: ctx.entityId,
-    creador: lote.created_by,
+    creador: lote.importer_id ?? lote.created_by,
     ejecutor: userId,
     referencia: `El lote ${batchId}`,
   });
@@ -837,6 +871,9 @@ export interface ResultadoReversa {
  * deshecho sin que nadie lo haya pedido. El lote se queda en 'posted' (la
  * 045 no tiene estado 'reversed'): la verdad vive en reversed_by_entry_id
  * de cada póliza, igual que en una anulación unitaria.
+ *
+ * Whoever imported the batch may not reverse it while segregation of duties
+ * is enforced (MNE-001-772), as they may not post it.
  */
 export async function reverseBatch(
   ctx: ContextoLote,
@@ -856,6 +893,23 @@ export async function reverseBatch(
   return enTransaccion(async (client) => {
     const lote = await loteAcotado(ctx, batchId, client, true);
     exigirEstado(lote, ['posted'], 'sólo lo que tocó el mayor tiene algo que reversar.');
+
+    // THE SAME FOUR-EYES LOCK AS `batch post` (#592, MNE-001-772). The
+    // segregation-of-duties key restricts whoever PREPARED the work, and for
+    // a batch that is whoever imported it: the same comparison, with the same
+    // arguments, that `postBatch` makes. Not the poster: when the key is
+    // enforced the poster is already a second person, and refusing both would
+    // ask for a third hand, so a two-user firm could never correct a batch.
+    // Before any entry is locked or mirrored: an enforced refusal rolls the
+    // transaction back and nothing is written, the dry run included.
+    const sodNote = await exigirSegregacion({
+      tenantId: ctx.tenantId,
+      entityId: ctx.entityId,
+      creador: lote.importer_id ?? lote.created_by,
+      ejecutor: userId,
+      referencia: `The reversal of batch ${batchId}`,
+    });
+    if (sodNote) logger.warn(`${sodNote} — batch ${batchId}`);
 
     // Todas las pólizas del lote, por el vínculo fila→póliza y bajo candado:
     // reverseWithinTransaction exige que el llamador haya tomado FOR UPDATE.
@@ -916,7 +970,14 @@ export async function reverseBatch(
       action: 'update',
       entityType: 'journal_entry_import_batches',
       entityId: batchId,
-      newValues: { evento: 'reverse', espejos: espejos.length, as_of: opts.asOf ?? null },
+      // With 'alertar' the note is kept here, next to the reason: unlike the
+      // post, whose audit rows the engine writes, this row is the batch's own.
+      newValues: {
+        evento: 'reverse',
+        espejos: espejos.length,
+        as_of: opts.asOf ?? null,
+        ...(sodNote ? { sod: sodNote } : {}),
+      },
       reason: motivo,
     });
 

@@ -11,12 +11,26 @@ import { apReconcile } from '../ap/ap-controls.js';
 import { censusGapPolicy, gapsOf, reconcileCensus, severityOfCensusGap, type CensusReconciliation, type Direction } from '../sat-census/reconcile.js';
 import { entityScope } from '../../database/scope.js';
 import { censusWithholdingLayout, describeWithholdingPlan, needsSync } from './withholding-accounts.js';
-import { revisionDeAmortizacionAlCierre, type RevisionDeCierre } from '../accruals/prepaid-service.js';
+import {
+  deferredRevenueBacking,
+  revisionDeAmortizacionAlCierre,
+  type DeferredRevenueBacking,
+  type RevisionDeCierre,
+} from '../accruals/prepaid-service.js';
+import { LIVE_ROW, assetsOutOfUseNote, metodoDeLaBase, unitsOfProductionNote, type BaseDepreciacion } from '../assets/depreciation.js';
 import { queryAccumulatedBalances } from '../reporting/report-service.js';
+import { DEFAULT_FUNCTIONAL_CURRENCY, atMinorUnit, minorUnitDecimals } from '../fx/conversion.js';
+import { functionalCurrencyOf } from './moneda-origen.js';
 import { AccountingError, NotFoundError } from '../../utils/errors.js';
 import { logger } from '../../utils/logger.js';
-import { FiscalPeriodStatus } from '../../types/index.js';
-import type { FiscalPeriod, JournalEntry, JournalEntryType } from '../../types/index.js';
+import { DepreciationMethod, FiscalPeriodStatus } from '../../types/index.js';
+import type { FiscalPeriod, FixedAsset, JournalEntry, JournalEntryType } from '../../types/index.js';
+
+/** MNE-001-881 · An owing asset with units of production on either book, as the box reads it. */
+type UnitsCandidate = Pick<
+  FixedAsset,
+  'asset_number' | 'asset_name' | 'depreciation_method' | 'book_depreciation_method' | 'tax_depreciation_method'
+>;
 
 /**
  * EL ORIGEN QUE A LOS ASIENTOS DE CIERRE LES FALTABA.
@@ -58,6 +72,7 @@ export const CLOSE_CHECK_CODES = [
   'fees-without-withholding',
   'depreciation-posted',
   'prepaid-amortized',
+  'deferred-revenue-recognized',
   'trial-balance',
   'ledger-integrity',
   'rep-parked',
@@ -67,6 +82,7 @@ export const CLOSE_CHECK_CODES = [
   'ap-subledger-delta',
   'withholding-accounts-layout',
   'sat-census-missing',
+  'year-months-sealed',
 ] as const;
 export type CloseCheckCode = (typeof CLOSE_CHECK_CODES)[number];
 
@@ -85,6 +101,7 @@ export const CLOSE_CHECK_ITEMS: Readonly<Record<CloseCheckCode, string>> = {
   'fees-without-withholding': 'Professional fees received carry their ISR withholding',
   'depreciation-posted': 'Depreciation calculated and posted',
   'prepaid-amortized': 'Prepaid expenses amortized for the period',
+  'deferred-revenue-recognized': 'Deferred revenue recognized and backed for the period',
   'trial-balance': 'Trial balance balanced',
   'ledger-integrity': 'Ledger passes its blocking checks',
   'rep-parked': 'Parked payment receipts (REP) resolved',
@@ -94,6 +111,7 @@ export const CLOSE_CHECK_ITEMS: Readonly<Record<CloseCheckCode, string>> = {
   'ap-subledger-delta': 'Payables subledger agrees with its control account',
   'withholding-accounts-layout': 'Withholding roles follow the withholding accounts layout',
   'sat-census-missing': 'Every CFDI the SAT lists for the period is in the books',
+  'year-months-sealed': 'Every other period of the fiscal year is hard-closed',
 };
 
 export type CloseCheckSeverity = 'blocking' | 'warning';
@@ -156,6 +174,11 @@ export interface PeriodCloseStatus {
   blocking_issues: string[];
   warnings: string[];
   checklist: PeriodCloseChecklistItem[];
+  /**
+   * MNE-001-661. Only on the last period of a fiscal year: the other periods
+   * of that year that are not hard-closed or locked, in books order.
+   */
+  unsealed_periods?: UnsealedPeriod[];
 }
 
 /** Cuántas cuentas se nombran en el detalle antes de resumir con un «+N». */
@@ -226,6 +249,82 @@ export function censusBox(rec: CensusReconciliation, policyValue: string): Perio
     is_complete: parts.length === 0,
     severity,
     details: parts.length > 0 ? parts.join('; ') : undefined,
+  };
+}
+
+/** A period of a fiscal year that still takes entries: not 'hard_close', not 'locked'. */
+export interface UnsealedPeriod {
+  period_name: string;
+  status: string;
+}
+
+/**
+ * MNE-001-661 (#602). The other periods of the fiscal year that $2 closes
+ * which are not sealed, in books order. No row when $2 is not the last period
+ * of its year: only that one sweeps the result. One statement, bounded by
+ * entity and fiscal year (at most twelve rows); the checklist and
+ * `closing explain` both run this text, so they cannot disagree.
+ */
+export const UNSEALED_PERIODS_OF_YEAR = `
+  SELECT p.period_name, p.status
+    FROM fiscal_periods last
+    JOIN fiscal_periods p
+      ON p.entity_id = last.entity_id AND p.fiscal_year_id = last.fiscal_year_id AND p.id <> last.id
+   WHERE last.id = $2 AND last.entity_id = $1
+     AND p.status NOT IN ('hard_close', 'locked')
+     AND NOT EXISTS (SELECT 1 FROM fiscal_periods later
+                      WHERE later.entity_id = last.entity_id AND later.fiscal_year_id = last.fiscal_year_id
+                        AND later.period_number > last.period_number)
+   ORDER BY p.period_number`;
+
+/**
+ * What `year_seal_with_unsealed_months` answers. Only the literal
+ * 'accept_unsealed' lets the year be sealed over them; any other value falls
+ * on the default, which is the option that sweeps nothing early, and says so.
+ */
+export function yearSealNeedsSealedMonths(policyValue: string): boolean {
+  if (policyValue === 'accept_unsealed') return false;
+  if (policyValue !== 'require_hard_close') {
+    avisarValorDesconocido('year_seal_with_unsealed_months', policyValue, 'require_hard_close');
+  }
+  return true;
+}
+
+/** «December 2025 (soft_close), …»: each period with its status, as the refusal and the box name them. */
+export function nameUnsealed(unsealed: UnsealedPeriod[]): string {
+  return unsealed.map((p) => `${p.period_name} (${p.status})`).join(', ');
+}
+
+/**
+ * MNE-001-661 (#602). The box of a fiscal year's last period, apart and
+ * without a database. The annual seal sweeps what is posted at that moment,
+ * and a period that is not hard-closed still takes entries.
+ *
+ * It weighs as the panel says, in the state the period is in: under the
+ * default it blocks the SEAL, so it blocks once the period stands at it
+ * ('soft_close'). The soft close of the last period sweeps nothing and is
+ * reversible, so there the box only warns that the seal will be refused.
+ */
+export function yearMonthsSealedBox(
+  unsealed: UnsealedPeriod[],
+  policyValue: string,
+  periodStatus: string
+): PeriodCloseChecklistItem {
+  const required = yearSealNeedsSealedMonths(policyValue);
+  const atTheSeal = periodStatus === 'soft_close';
+  const outcome = !required
+    ? 'The firm accepts sealing the fiscal year over them (policy year_seal_with_unsealed_months)'
+    : atTheSeal
+      ? 'The fiscal year is not sealed over a period that still takes entries: hard-close each first, ' +
+        'or answer the policy year_seal_with_unsealed_months'
+      : 'The seal of the fiscal year will be refused until each is, or until the policy ' +
+        'year_seal_with_unsealed_months accepts it';
+  return {
+    codigo: 'year-months-sealed',
+    item: CLOSE_CHECK_ITEMS['year-months-sealed'],
+    is_complete: unsealed.length === 0,
+    severity: required && atTheSeal ? 'blocking' : 'warning',
+    details: unsealed.length > 0 ? `${nameUnsealed(unsealed)}: not hard-closed. ${outcome}` : undefined,
   };
 }
 
@@ -448,6 +547,41 @@ export function prepaidAmortizedCheck(review: RevisionDeCierre): PeriodCloseChec
 }
 
 /**
+ * MNE-001-299 (#111). The deferred-revenue box: the checklist sees the
+ * balance against the calendar. Red when a schedule owes the period (its
+ * weight is the missing-at-close policy, as in the prepaid box), or when a
+ * contract-liability account's credit at the period's end differs from what
+ * its schedules still have to recognize: above, revenue nobody will
+ * recognize; below, a schedule the ledger no longer backs. The second is a
+ * warning: the figures say which, and the accountant decides.
+ */
+export function deferredRevenueCheck(
+  review: RevisionDeCierre,
+  backing: readonly DeferredRevenueBacking[],
+  codeOf: (accountId: string) => string = (id) => id
+): PeriodCloseChecklistItem {
+  const pending = review.pendientes.length;
+  const apart = backing.filter((b) => !new Decimal(b.ledger).equals(b.scheduled));
+  const details = [
+    pending > 0 ? `${pending} deferred-revenue schedule(s) not recognized in ${review.periodo} (deferred-revenue run)` : null,
+    ...apart.map(
+      (b) =>
+        `${codeOf(b.accountId)}: ${new Decimal(b.ledger).toFixed(4)} in the ledger, ${new Decimal(b.scheduled).toFixed(4)} ` +
+        `scheduled (${new Decimal(b.ledger).minus(b.scheduled).toFixed(4)} apart)`
+    ),
+  ].filter((d): d is string => d !== null);
+  return {
+    codigo: 'deferred-revenue-recognized',
+    item: CLOSE_CHECK_ITEMS['deferred-revenue-recognized'],
+    is_complete: details.length === 0,
+    // Like the prepaid box, green still says with what weight it watches; a
+    // balance apart from its schedules, alone, only warns.
+    severity: pending === 0 && apart.length > 0 ? 'warning' : severityOfMissingAccrual(review.reaccion),
+    details: details.length > 0 ? details.join('; ') : undefined,
+  };
+}
+
+/**
  * The subledger check, separate from its reader so the judgement can be
  * tested row by row without a database. A delta blocks: the close must not
  * seal a subledger that disagrees with its control (#98). Without a control
@@ -515,8 +649,13 @@ export async function getPeriodCloseStatus(
   // por pertenencia, como toda la serie TEN. La misma consulta resuelve el
   // inquilino, que varias casillas leen del panel de políticas (línea de
   // banco sin explicar, REP) y todas comparten.
-  const dueno = await q<{ tenant_id: string; end_date: string }>(
-    `SELECT le.tenant_id, to_char(fp.end_date, 'YYYY-MM-DD') AS end_date
+  const dueno = await q<{ tenant_id: string; end_date: string; status: string; closes_year: boolean }>(
+    // `closes_year`: the definition the seal uses to decide that it sweeps,
+    // the highest period_number of the fiscal year (MNE-001-661).
+    `SELECT le.tenant_id, to_char(fp.end_date, 'YYYY-MM-DD') AS end_date, fp.status,
+            NOT EXISTS (SELECT 1 FROM fiscal_periods later
+                         WHERE later.entity_id = fp.entity_id AND later.fiscal_year_id = fp.fiscal_year_id
+                           AND later.period_number > fp.period_number) AS closes_year
        FROM fiscal_periods fp
        JOIN legal_entities le ON le.id = fp.entity_id
       WHERE fp.id = $2 AND fp.entity_id = $1`,
@@ -839,20 +978,72 @@ export async function getPeriodCloseStatus(
   // activos daba «Depreciation calculated and posted» sin que existiera
   // depreciación alguna que calcular. Mismo remedio: el universo viaja en el
   // conteo y con cero activos el item confiesa que no comprobó nada.
-  const undepreciatedAssets = await q<{ total: string; registered: string; sin_depreciar: string }>(
-    `SELECT COUNT(*) FILTER (WHERE fa.status = 'active') as total,
+  //
+  // MNE-001-646 · A month is depreciated while the ledger backs its row
+  // (`LIVE_ROW`): a reversed or voided entry leaves the asset owing it.
+  //
+  // MNE-001-881 · The same read brings the owing assets that carry units of
+  // production on either book, so the box can name them. `owes` is computed
+  // once per asset; the order is written into the SQL (COLLATE "C").
+  const undepreciatedAssets = await q<{
+    total: string;
+    registered: string;
+    sin_depreciar: string;
+    por_unidades: UnitsCandidate[];
+    out_of_use: Array<{ asset_number: string; status: string }>;
+  }>(
+    `SELECT COUNT(*) FILTER (WHERE a.active) as total,
             COUNT(*) as registered,
-            COUNT(*) FILTER (WHERE fa.status = 'active' AND NOT EXISTS (
-              SELECT 1 FROM depreciation_schedules ds
-              WHERE ds.asset_id = fa.id AND ds.fiscal_period_id = $2 AND ds.is_posted = true
-            )) as sin_depreciar
-     FROM fixed_assets fa
-     WHERE fa.entity_id = $1`,
+            COUNT(*) FILTER (WHERE a.owes) as sin_depreciar,
+            COALESCE(json_agg(json_build_object(
+              'asset_number', a.asset_number, 'asset_name', a.asset_name,
+              'depreciation_method', a.depreciation_method,
+              'book_depreciation_method', a.book_depreciation_method,
+              'tax_depreciation_method', a.tax_depreciation_method
+            ) ORDER BY a.asset_number COLLATE "C") FILTER (WHERE a.owes AND 'units_of_production' IN
+              (a.depreciation_method, a.book_depreciation_method, a.tax_depreciation_method)), '[]') as por_unidades,
+            COALESCE(json_agg(json_build_object('asset_number', a.asset_number, 'status', a.status)
+              ORDER BY a.asset_number COLLATE "C") FILTER (WHERE NOT a.active), '[]') as out_of_use
+     FROM (
+       SELECT fa.asset_number, fa.asset_name, fa.depreciation_method,
+              fa.book_depreciation_method, fa.tax_depreciation_method,
+              fa.status = 'active' AS active,
+              fa.status,
+              fa.status = 'active' AND NOT EXISTS (
+                SELECT 1 FROM depreciation_schedules ds
+                WHERE ds.asset_id = fa.id AND ds.fiscal_period_id = $2 AND ${LIVE_ROW}
+              ) AS owes
+         FROM fixed_assets fa
+        WHERE fa.entity_id = $1
+     ) a`,
     [entityId, periodId]
   );
   const totalActivos = parseInt(undepreciatedAssets.rows[0].total, 10);
   const registeredAssets = parseInt(undepreciatedAssets.rows[0].registered, 10);
   const undepCount = parseInt(undepreciatedAssets.rows[0].sin_depreciar, 10);
+  // Which of the two methods governs is the panel's answer, read only when
+  // there is a candidate: a firm without such an asset pays no extra query.
+  let byUnits = undepreciatedAssets.rows[0].por_unidades;
+  if (byUnits.length > 0) {
+    const basis = (await getPolicy(ctxPanel, 'base_depreciacion')).value as BaseDepreciacion;
+    byUnits = byUnits.filter((a) => metodoDeLaBase(a, basis) === DepreciationMethod.UNITS_OF_PRODUCTION);
+  }
+  const unitsNote = byUnits.length > 0 ? unitsOfProductionNote(byUnits) : null;
+  // MNE-001-880 · A REGISTER WITH ASSETS AND NONE IN USE HAS NOTHING TO
+  // DEPRECIATE. With every asset retired (or fully depreciated) the box said
+  // that no asset was registered and that it could not check, and it stayed
+  // open: false twice. It was checked, and no asset owes the month. The
+  // assets out of use are named by state, from the same read. An EMPTY
+  // register is another fact and stays as it was: open, could not check.
+  const noneInUse = totalActivos === 0 && registeredAssets > 0;
+  const depreciationDetail = [
+    undepCount > 0
+      ? `${undepCount} assets without depreciation${unitsNote ? `; ${unitsNote}` : ''}`
+      : noneInUse
+        ? '0 fixed assets in use: nothing to depreciate'
+        : null,
+    assetsOutOfUseNote(undepreciatedAssets.rows[0].out_of_use),
+  ].filter((part) => part !== null);
   // ACT-2 (#322): an empty register is only "nothing to check" when the
   // ledger agrees. Fixed assets on the balance sheet with no asset registered
   // means the month was never depreciated, and that is a finding, not a pass.
@@ -875,21 +1066,19 @@ export async function getPeriodCloseStatus(
     // `totalActivos > 0` no es adorno: sin él, cero activos fijos firmaba
     // «completo» por vacuidad. Revisado-y-bien y nada-que-revisar no son
     // lo mismo, y en un checklist de cierre esa diferencia es el punto.
-    is_complete: totalActivos > 0 && undepCount === 0,
+    is_complete: (totalActivos > 0 && undepCount === 0) || noneInUse,
     severity: depreciationSeverity,
     details: unregistered
       ? `0 fixed assets registered, but the fixed-asset accounts carry ${unregistered} at ${finDelPeriodo}: ` +
         'register them (asset create) so the month can be depreciated'
-      : totalActivos === 0
+      : registeredAssets === 0
         ? '0 activos fijos registrados: no se pudo comprobar'
-        : undepCount > 0
-          ? `${undepCount} assets without depreciation`
-          : undefined,
+        : depreciationDetail.join('; ') || undefined,
   });
   if (undepCount > 0) {
-    (depreciationSeverity === 'blocking' ? blocking_issues : warnings).push(
-      `${undepCount} assets without depreciation posted`
-    );
+    const findings = depreciationSeverity === 'blocking' ? blocking_issues : warnings;
+    findings.push(`${undepCount} assets without depreciation posted`);
+    if (unitsNote) findings.push(unitsNote);
   }
   if (unregistered) {
     warnings.push(
@@ -904,6 +1093,18 @@ export async function getPeriodCloseStatus(
   // period row already under FOR UPDATE inside a close.
   const prepaidCheck = prepaidAmortizedCheck(await revisionDeAmortizacionAlCierre(entityId, periodId));
   checklist.push(prepaidCheck);
+  // 4c. MNE-001-299 · DEFERRED REVENUE, RUN AND BACKED. Same review, kind
+  // deferred_revenue, plus the liability's balance against its schedules.
+  const deferredCheck = deferredRevenueCheck(
+    await revisionDeAmortizacionAlCierre(entityId, periodId, 'deferred_revenue'),
+    await deferredRevenueBacking(entityId, { id: periodId, end: finDelPeriodo })
+  );
+  checklist.push(deferredCheck);
+  if (!deferredCheck.is_complete) {
+    (deferredCheck.severity === 'blocking' ? blocking_issues : warnings).push(
+      `${deferredCheck.item}: ${deferredCheck.details}`
+    );
+  }
   if (!prepaidCheck.is_complete) {
     (prepaidCheck.severity === 'blocking' ? blocking_issues : warnings).push(
       `${prepaidCheck.item}: ${prepaidCheck.details}`
@@ -974,7 +1175,10 @@ export async function getPeriodCloseStatus(
   // (balance, audit-trail), que es el contrato del catálogo; `balance` se
   // acota a este periodo, `audit-trail` es del mayor entero a propósito: un
   // posteo sin autor es un hecho sin autor, esté en el mes que esté.
-  const hallazgosMayor = await runLedgerChecks(entityId, undefined, { period: periodId });
+  // MNE-001-662 (#602): `closing` makes `year-sweep` name the sealed years
+  // this period follows, so the next close waits until period 13 is closed
+  // again, while the months of that same year can still close.
+  const hallazgosMayor = await runLedgerChecks(entityId, undefined, { period: periodId, closing: periodId });
   const bloqueantesMayor = hallazgosMayor.filter((h) => h.severity === 'blocking');
   checklist.push({
     codigo: 'ledger-integrity',
@@ -1185,11 +1389,28 @@ export async function getPeriodCloseStatus(
     if (!box.is_complete) (box.severity === 'blocking' ? blocking_issues : warnings).push(`${box.item}: ${box.details}`);
   }
 
+  // 11. MNE-001-661 (#602) · THE YEAR'S LAST PERIOD WAITS FOR THE OTHERS. Only
+  // on that period: it is the one whose seal sweeps the result, and a monthly
+  // close has nothing to say here. One statement for the whole year, and the
+  // panel says whether the firm seals over periods that still take entries.
+  let unsealed_periods: UnsealedPeriod[] | undefined;
+  if (dueno.rows[0].closes_year) {
+    unsealed_periods = (await q<{ period_name: string; status: string }>(
+      UNSEALED_PERIODS_OF_YEAR, [entityId, periodId]
+    )).rows;
+    const yearSeal = await getPolicy(ctxPanel, 'year_seal_with_unsealed_months', client);
+    const box = yearMonthsSealedBox(unsealed_periods, yearSeal.value, dueno.rows[0].status);
+    checklist.push(box);
+    // The finding alone: it opens with the periods, which is what is acted on.
+    if (box.details) (box.severity === 'blocking' ? blocking_issues : warnings).push(box.details);
+  }
+
   return {
     can_close: blocking_issues.length === 0,
     blocking_issues,
     warnings,
     checklist,
+    ...(unsealed_periods ? { unsealed_periods } : {}),
   };
 }
 
@@ -1212,17 +1433,17 @@ export async function softClosePeriod(
       [periodId, entityId]
     );
     if (candado.rows.length === 0) {
-      throw new AccountingError('PERIOD_NOT_FOUND', 'Fiscal period not found');
+      throw new AccountingError('PERIOD_NOT_FOUND', { key: 'error.PERIOD_NOT_FOUND' });
     }
     if (candado.rows[0].status !== 'open') {
-      throw new AccountingError('PERIOD_NOT_OPEN', 'Period is not in open status');
+      throw new AccountingError('PERIOD_NOT_OPEN', { key: 'error.PERIOD_NOT_OPEN' });
     }
 
     const status = await getPeriodCloseStatus(periodId, entityId, client);
     if (!status.can_close) {
       throw new AccountingError(
         'CANNOT_CLOSE_PERIOD',
-        `Cannot close period: ${status.blocking_issues.join('; ')}`
+        { key: 'error.CANNOT_CLOSE_PERIOD', params: { issues: status.blocking_issues.join('; ') } }
       );
     }
 
@@ -1236,7 +1457,7 @@ export async function softClosePeriod(
     );
 
     if (result.rows.length === 0) {
-      throw new AccountingError('PERIOD_NOT_OPEN', 'Period is not in open status');
+      throw new AccountingError('PERIOD_NOT_OPEN', { key: 'error.PERIOD_NOT_OPEN' });
     }
 
     await registrarAuditoria(client, {
@@ -1266,7 +1487,7 @@ async function inquilinoDe(client: pg.PoolClient, entityId: string): Promise<str
   if (!tenantId) {
     throw new AccountingError(
       'TENANT_NO_RESUELTO',
-      `No se pudo determinar el inquilino de la entidad ${entityId}: el cierre no se registra sin rastro.`
+      { key: 'error.TENANT_NO_RESUELTO.close', params: { entity: entityId } }
     );
   }
   return tenantId;
@@ -1299,7 +1520,7 @@ export async function hardClosePeriod(
     );
 
     if (periodResult.rows.length === 0) {
-      throw new AccountingError('PERIOD_NOT_FOUND', 'Fiscal period not found');
+      throw new AccountingError('PERIOD_NOT_FOUND', { key: 'error.PERIOD_NOT_FOUND' });
     }
 
     const period = periodResult.rows[0];
@@ -1307,7 +1528,7 @@ export async function hardClosePeriod(
     if (period.status !== FiscalPeriodStatus.SOFT_CLOSE) {
       throw new AccountingError(
         'PERIOD_NOT_SOFT_CLOSED',
-        'Period must be in soft_close status before hard close'
+        { key: 'error.PERIOD_NOT_SOFT_CLOSED' }
       );
     }
 
@@ -1317,10 +1538,24 @@ export async function hardClosePeriod(
     // subledger out of step (#98), and only the CLI used to ask again before
     // the irreversible step — REST and any other caller sealed it anyway.
     const status = await getPeriodCloseStatus(periodId, entityId, client);
+    // MNE-001-661 (#602). The annual seal over a period that still takes
+    // entries is refused by key, naming each one, before the generic refusal.
+    const waiting = status.checklist.find((c) => c.codigo === 'year-months-sealed');
+    if (waiting && !waiting.is_complete && waiting.severity === 'blocking') {
+      const unsealed = status.unsealed_periods ?? [];
+      throw new AccountingError(
+        'YEAR_MONTHS_NOT_SEALED',
+        {
+          key: 'error.YEAR_MONTHS_NOT_SEALED',
+          params: { period: period.period_name, count: unsealed.length, periods: nameUnsealed(unsealed) },
+        },
+        { unsealed_periods: unsealed }
+      );
+    }
     if (!status.can_close) {
       throw new AccountingError(
         'CANNOT_CLOSE_PERIOD',
-        `Cannot close period: ${status.blocking_issues.join('; ')}`
+        { key: 'error.CANNOT_CLOSE_PERIOD', params: { issues: status.blocking_issues.join('; ') } }
       );
     }
 
@@ -1540,6 +1775,53 @@ async function carryInto(
   return result.rowCount ?? 0;
 }
 
+/** How a fiscal year opened: the period before it, and what its seal carried in. */
+export interface FiscalYearOpening {
+  /** The period right before the year's first one, in books order; null for the entity's first year. */
+  previous: { period_name: string; status: FiscalPeriodStatus } | null;
+  /** What was carried, or null when `previous` is missing or not sealed: its own hard close will carry. */
+  carry: CarryForwardResult | null;
+}
+
+/**
+ * MNE-001-644 (#594). The other end of the carry. The hard close seeds the
+ * next period, and when the next year did not exist yet it seeded nothing: a
+ * year created after its predecessor was sealed opened with no beginnings and
+ * could not close its January. So opening a year asks the same question from
+ * its side: if the period before its first one is sealed ('hard_close' or
+ * 'locked', the states the chain check holds to a carry), that period's
+ * carry-forward runs now. It is the same carry, not a second one.
+ *
+ * FOR SHARE on that period crosses the FOR UPDATE the hard close holds from
+ * its first statement: whichever of the two commits second sees the other,
+ * so a year created while its predecessor is being sealed is seeded by one
+ * of them. A period that is not sealed is left alone; its close will carry.
+ */
+export async function openFiscalYearOnSealedBooks(
+  client: pg.PoolClient,
+  entityId: string,
+  fiscalYearId: string
+): Promise<FiscalYearOpening> {
+  const before = await client.query<{ id: string; period_name: string; status: FiscalPeriodStatus }>(
+    `SELECT fp.id, fp.period_name, fp.status FROM fiscal_periods fp
+      WHERE fp.entity_id = $1
+        AND (fp.start_date, fp.period_number) < (
+          SELECT first.start_date, first.period_number FROM fiscal_periods first
+           WHERE first.entity_id = $1 AND first.fiscal_year_id = $2
+           ORDER BY first.start_date ASC, first.period_number ASC LIMIT 1)
+      ORDER BY fp.start_date DESC, fp.period_number DESC LIMIT 1
+      FOR SHARE OF fp`,
+    [entityId, fiscalYearId]
+  );
+  if (before.rows.length === 0) return { previous: null, carry: null };
+  const { id, period_name, status } = before.rows[0];
+  const sealed = status === FiscalPeriodStatus.HARD_CLOSE || status === FiscalPeriodStatus.LOCKED;
+  return {
+    previous: { period_name, status },
+    carry: sealed ? await carryForwardBalances(client, entityId, id) : null,
+  };
+}
+
 // ============================================================
 // EL BARRIDO DEL EJERCICIO — POR SIGNO, NO POR abs()
 //
@@ -1622,16 +1904,24 @@ function lineaPuente(accountId: string, total: Decimal, description: string): Li
  * viejo `greaterThan(0)` acertaba en ese caso por accidente y se volvía un
  * fallo duro con total NEGATIVO —un ejercicio de sólo devoluciones, o gastos
  * netos acreedores—: omitía la contrapartida y el asiento salía descuadrado.
+ *
+ * MNE-001-862 (#1066): the sweep posts the currency's minor unit. A balance is
+ * cut TOWARDS ZERO to it, so no line takes out more than its account holds;
+ * the fraction an account posted at four decimals before still carries stays
+ * on it. The check after the sweep names it and the firm's policy on unswept
+ * results weighs it, until the adjusting entry of MNE-001-863 takes it out.
+ * A ledger kept in cents sweeps to zero as before.
  */
 export function barrerCuentasDeResultados(
   saldos: ReadonlyArray<SaldoDeResultados>,
-  puente: { account_id: string; descripcionCuenta: string; descripcionPuente: string }
+  puente: { account_id: string; descripcionCuenta: string; descripcionPuente: string },
+  decimals = minorUnitDecimals(DEFAULT_FUNCTIONAL_CURRENCY)
 ): BarridoDeCierre {
   const lineas: LineaDeCierre[] = [];
   let total = new Decimal(0);
 
   for (const saldo of saldos) {
-    const balance = new Decimal(saldo.balance);
+    const balance = new Decimal(saldo.balance).toDecimalPlaces(decimals, Decimal.ROUND_DOWN);
     if (balance.isZero()) continue; // una cuenta sin saldo no se barre ni ensucia el asiento
     lineas.push(lineaQueBarre(saldo.account_id, balance, puente.descripcionCuenta));
     total = total.plus(balance);
@@ -1849,9 +2139,7 @@ async function generateClosingEntries(
     if (accion === 'prohibir') {
       throw new AccountingError(
         'CIERRE_YA_EMITIDO',
-        `El periodo ya emitió su cierre (${numeros}) y la política ` +
-          'cierre_recierre_de_periodo_reabierto lo prohíbe volver a cerrar: corrígelo por ' +
-          'reclasificación explícita, o cambia la política en mnemosine pending.'
+        { key: 'error.CIERRE_YA_EMITIDO', params: { entries: numeros } }
       );
     }
 
@@ -1906,16 +2194,17 @@ async function generateClosingEntries(
     [entityId, periodId]
   );
 
+  const decimals = minorUnitDecimals(await functionalCurrencyOf(client, entityId));
   const barridoIngresos = barrerCuentasDeResultados(revenueAccounts.rows, {
     account_id: incomeSummaryId,
     descripcionCuenta: 'Close revenue to Income Summary',
     descripcionPuente: 'Revenue closed to Income Summary',
-  });
+  }, decimals);
   const barridoGastos = barrerCuentasDeResultados(expenseAccounts.rows, {
     account_id: incomeSummaryId,
     descripcionCuenta: 'Close expense to Income Summary',
     descripcionPuente: 'Expenses closed to Income Summary',
-  });
+  }, decimals);
   const closingLines = [...barridoIngresos.lineas, ...barridoGastos.lineas];
 
   // Create closing journal entry (revenue + expenses). Dated at the END of
@@ -1955,7 +2244,8 @@ async function generateClosingEntries(
         account_id: destinoId,
         descripcionCuenta: 'Close Income Summary',
         descripcionPuente: `Net ${esUtilidad ? 'income' : 'loss'} to ${nombreDestino}`,
-      }
+      },
+      decimals
     );
     const entry = await createJournalEntry(
       entityId,
@@ -2017,12 +2307,13 @@ export async function verificarQueElEjercicioBarrio(
     .join('; ');
 
   if (severidadDeResultadoSinBarrer(valorDelPanel) === 'bloquear') {
+    const onlyFraction = await allBelowMinorUnit(client, entityId, residuos.rows);
     throw new AccountingError(
       'RESULTADO_SIN_BARRER',
-      `El cierre no dejó el ejercicio en cero: ${residuos.rows.length} cuenta(s) de resultados ` +
-        `conservan saldo (${detalle}). El cierre se revirtió entero y el periodo sigue abierto: ` +
-        'un saldo que sobrevive al cierre siembra mal el ejercicio siguiente. Si el despacho ' +
-        'prefiere que esto sólo avise, la política es severidad_resultado_sin_barrer.'
+      {
+        key: onlyFraction ? 'error.RESULTADO_SIN_BARRER.subcent' : 'error.RESULTADO_SIN_BARRER',
+        params: { count: residuos.rows.length, detail: detalle },
+      }
     );
   }
 
@@ -2031,6 +2322,27 @@ export async function verificarQueElEjercicioBarrio(
     'revisa el barrido antes de firmar los estados del ejercicio.';
   avisos.push(aviso);
   logger.warn(aviso, { entity_id: entityId, fiscal_period_id: periodId });
+}
+
+/**
+ * MNE-001-1024 (#1066): whether EVERY residue is below the minor unit of the
+ * entity's currency, i.e. the sweep's own cut (`atMinorUnit` down) leaves
+ * nothing of it. That is a fraction posted at four decimals before 862 part 2f,
+ * and its refusal names `ledger subcent list` / `ledger subcent correct`
+ * (MNE-001-863). One residue of a cent or more keeps the general text.
+ *
+ * NOTE: no currency has a minor unit above 1, so a residue of a whole unit or
+ * more answers without reading the currency: the extra statement runs only on
+ * a refusal that can be a fraction.
+ */
+async function allBelowMinorUnit(
+  client: pg.PoolClient,
+  entityId: string,
+  residues: ReadonlyArray<{ balance: string }>
+): Promise<boolean> {
+  if (residues.some((r) => new Decimal(r.balance).abs().greaterThanOrEqualTo(1))) return false;
+  const currency = await functionalCurrencyOf(client, entityId);
+  return residues.every((r) => atMinorUnit(r.balance, 'down', currency).isZero());
 }
 
 // Need to import pg for the client type

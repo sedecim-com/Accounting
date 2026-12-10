@@ -3,6 +3,8 @@ import { v4 as uuidv4 } from 'uuid';
 import { query } from '../../src/database/connection.js';
 import { entityScope } from '../../src/database/scope.js';
 import { crearInquilino, type Fixture } from './helpers/tenant-fixture.js';
+import { loadClassOneRiskPremium } from './helpers/risk-premium.js';
+import { declarePayrollCfdiParties } from './helpers/payroll-cfdi-parties.js';
 import { seedPolicies } from '../../src/services/policy/policy-service.js';
 import { calculatePaycheck } from '../../src/services/payroll/common/paycheck-service.js';
 import { legalParameterAt } from '../../src/services/jurisdiction/legal-parameters.js';
@@ -43,6 +45,7 @@ describe('the vacation premium is taxed only above 15 UMA a year, and the CFDI s
 
   beforeAll(async () => {
     f = await crearInquilino('MNE-001-063 · vacation premium exemption');
+    await loadClassOneRiskPremium(f.tenantId, f.entityId); // MNE-001-927
     await seedPolicies({ tenantId: f.tenantId, entityId: f.entityId });
     scheduleId = uuidv4();
     await query(
@@ -85,18 +88,22 @@ describe('the vacation premium is taxed only above 15 UMA a year, and the CFDI s
     );
     expect(rows[0].base).toBe('7240.35');
 
+    // A paycheck is stamped once its run is approved (MNE-001-720).
+    await query(`UPDATE pay_runs SET status = 'approved' WHERE id = $1 AND tenant_id = $2`, [runId, f.tenantId]);
     const spy = vi.spyOn(pacRouter, 'stamp').mockResolvedValue({
       uuid: uuidv4(), xml_timbrado: '', cadena_original: '',
       fecha_timbrado: new Date(), no_certificado_sat: '0000', sello_sat: '',
       provider_used: 'prueba', simulado: true,
     });
     try {
+      await declarePayrollCfdiParties(f.tenantId, f.entityId);
       const { xml } = await generateAndStampCfdiNomina(
         r.paycheck_id,
         { tenantId: f.tenantId, userId: f.userId },
         entityScope(f.tenantId, f.entityId)
       );
-      expect(xml).toMatch(/Clave="prima_vacacional"[^>]*ImporteGravado="1240\.35" ImporteExento="1759\.65"/);
+      // The Clave is the stored type cut to the schema's 15 characters (MNE-001-928); the Concepto keeps it whole.
+      expect(xml).toMatch(/Clave="prima_vacaciona" Concepto="prima_vacacional"[^>]*ImporteGravado="1240\.35" ImporteExento="1759\.65"/);
       expect(xml).toMatch(/TotalGravado="7240\.35" TotalExento="1759\.65"/);
     } finally {
       spy.mockRestore();

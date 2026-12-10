@@ -281,7 +281,7 @@ npm run mnemosine -- bill approve F-0001
 
 **Qué vas a ver.** Una confirmación con el número de la factura, su importe y su moneda. Contesta `y`.
 
-**Qué hacer si sale distinto.** Una factura ya aprobada **no se puede editar ni anular**: no existen `bill edit` ni `bill void`. Si la aprobaste con el importe mal, la única salida es reversar su asiento (`entry reverse`) y capturar otra factura. Quedan tres asientos y dos facturas para un solo documento; es feo, pero es el rastro correcto.
+**Qué hacer si sale distinto.** Una factura ya aprobada **no se puede editar**, pero sí anular mientras se deba entera: `bill void <factura> --reason "..."` enseña la póliza espejo, pregunta, y al contestar `y` la contabiliza y deja la factura anulada; después capturas otra. Si ya tiene pagos aplicados, primero se desaplican con `payment unapply`; si la bajó una nota de crédito recibida o entró con los saldos de apertura, el sistema se niega y dice por qué. Quedan tres asientos y dos facturas para un solo documento; es feo, pero es el rastro correcto.
 
 ### Una factura de cliente
 
@@ -503,7 +503,7 @@ Sólo revisa; nunca cierra. Recorre la lista de verificación del cierre —pól
 **Dos partidas dicen «no se pudo comprobar» cuando no hay nada que contar**, en vez de salir en verde:
 
 - **Conciliaciones bancarias.** Sin cuentas dadas de alta con `bank account create`, no hay nada que revisar. Con cuentas, la partida pide una sesión cerrada con `bank reconciliation close` que cubra el mes.
-- **Depreciación.** Sin activos registrados con `asset create` y sin saldo en las cuentas de activo fijo, igual. Si esas cuentas **sí** traen saldo y el registro está vacío, ya no es «no se pudo comprobar»: es un hallazgo que te pide registrarlos. Con activos, pide la corrida del mes contabilizada con `depreciation post`, y la severidad la fija la política `depreciacion_faltante_al_cierre`.
+- **Depreciación.** Sin activos registrados con `asset create` y sin saldo en las cuentas de activo fijo, igual. Si esas cuentas **sí** traen saldo y el registro está vacío, ya no es «no se pudo comprobar»: es un hallazgo que te pide registrarlos. Con activos, pide la corrida del mes contabilizada con `depreciation post`, y la severidad la fija la política `depreciacion_faltante_al_cierre`. Un activo retirado con `asset retire` o totalmente depreciado no debe nada: la partida lo nombra, y si ninguno de los registrados está en uso sale completa, porque ya no queda nada que depreciar.
 
 Y antes de cerrar, dos comprobaciones que sí valen:
 
@@ -537,7 +537,7 @@ La regla del sistema, que es la regla del oficio: **una póliza contabilizada no
 | Póliza **contabilizada** mal | `entry reverse <folio> --reason "..."` y captura la correcta |
 | Factura de cliente local, sin timbrar ni cobrar | `invoice void <folio> --reason "..."` |
 | Factura de cliente **ya timbrada** | Cancelar en el PAC, después `entry reverse` con el acuse en el motivo |
-| Factura de proveedor **ya aprobada** | No hay `bill void`: `entry reverse` de su asiento y captura otra factura |
+| Factura de proveedor **ya aprobada**, que se debe entera | `bill void <factura> --reason "..."` (contabiliza el espejo) y captura otra factura |
 | Renglón mal codificado en una factura **no aprobada** | `bill line set <factura> --line <n> --account <cuenta>` |
 
 ```bash

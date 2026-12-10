@@ -6,7 +6,14 @@ import { NotFoundError, ValidationError, ConflictError } from '../../utils/error
 import { generateEntryNumber } from '../../utils/sequence.js';
 import type { Customer } from '../../types/index.js';
 import { SAT_CATALOGS } from '../xml-ingestion/sat-catalogs.js';
+import { normalizeTaxId } from '../ap/vendor-service.js';
+import { RFC_GENERICO_EXTRANJERO, RFC_GENERICO_NACIONAL } from '../sat/diot/rfc.js';
 import { todayForCustomer, todayForEntity } from '../policy/today.js';
+// NOTE: an import cycle (report-service imports amountDueAsOfSql from here).
+// It is safe: both sides export functions and constants read at call time,
+// never while the modules load. The book value has ONE definition, and it
+// lives in the report layer (E4.2).
+import { bookAmountDueSql } from '../reporting/report-service.js';
 
 // ============================================================
 // CUSTOMERS (AR master data) — domain service
@@ -80,13 +87,50 @@ export interface AuditContext {
   action?: 'create' | 'update' | 'delete';
 }
 
-export interface CustomerBalance {
-  /** Sum of amount_due over open documents, as a decimal string. */
+/** What a customer owes in ONE currency (MNE-001-741). Amounts in `currency_code`, `book_*` in the functional one. */
+export interface CurrencyBalance {
+  currency_code: string;
+  open_documents: number;
   open_balance: string;
-  /** The part of it already past due at the reference date. */
+  overdue_balance: string;
+  book_open_balance: string;
+  book_overdue_balance: string;
+}
+
+export interface CustomerBalance {
+  /**
+   * What the customer owes, at book value in the functional currency
+   * (`book_currency`): each open document's amount_due at the rate it was
+   * posted at, the figure ar reconcile weighs against the control account
+   * (MNE-001-741). Balances of different currencies are never added raw.
+   */
+  open_balance: string;
+  /** The part of it already past due at the reference date, at book value. */
   overdue_balance: string;
   open_documents: number;
   oldest_due_date: string | null;
+  /** The entity's functional currency: the one open_balance is in. */
+  book_currency: string;
+  /** Per document currency, ordered by its code. */
+  balances_by_currency: CurrencyBalance[];
+}
+
+/**
+ * «MXN 2400.0000; USD 1000.0000»: the per-currency balance as one cell, for
+ * the formats that cannot carry a list. Never a sum across currencies.
+ */
+export function amountsByCurrency(
+  balances: CurrencyBalance[] | undefined,
+  field: 'open_balance' | 'overdue_balance' = 'open_balance'
+): string {
+  return (balances ?? []).map((b) => `${b.currency_code} ${b[field]}`).join('; ');
+}
+
+/** The per-currency balance, and its book value when a foreign currency is in it. */
+export function describeBalance(balance: Pick<CustomerBalance, 'balances_by_currency' | 'open_balance' | 'book_currency'>): string {
+  const foreign = (balance.balances_by_currency ?? []).some((b) => b.currency_code !== balance.book_currency);
+  const text = amountsByCurrency(balance.balances_by_currency);
+  return foreign ? `${text} (book value ${balance.open_balance} ${balance.book_currency})` : text;
 }
 
 export interface CustomerFilters {
@@ -102,7 +146,11 @@ export interface CustomerFilters {
   withBalance?: boolean;
   /** Only customers with something past due at `asOf`. Implies withBalance. */
   overdueOnly?: boolean;
-  /** Only customers owing more than this (decimal string). Implies withBalance. */
+  /**
+   * Only customers owing more than this (decimal string), compared with
+   * `open_balance`: the book value in the functional currency, the one unit
+   * every customer's balance can be weighed in. Implies withBalance.
+   */
   balanceGreaterThan?: string;
   /** Reference date for "overdue"; defaults to today. */
   asOf?: string;
@@ -145,10 +193,18 @@ export interface CustomerListPage {
  * January and applied in March still leaves the invoice owed at 31 January,
  * which is what the auxiliary showed that day. Timestamps are cut to a date in
  * the session time zone.
+ *
+ * MNE-001-648: a sale collected on the spot is born `paid` with no collection
+ * behind it, because its entry debited the bank and never receivables
+ * (issued-invoice-approval.ts). It is told apart by what it lacks, and it owed
+ * nothing on any date. The count is an index probe per paid invoice; NOT
+ * EXISTS can be planned as a scan of every allocation.
  */
 export function amountDueAsOfSql(asOfParam: string): string {
   const asOf = `${asOfParam}::date`;
-  return `(i.total_amount
+  return `(CASE WHEN i.status = 'paid' AND i.amount_paid >= i.total_amount
+        AND (SELECT COUNT(*) FROM payment_allocations born WHERE born.invoice_id = i.id) = 0
+      THEN 0.0000 ELSE i.total_amount
       - COALESCE((
           -- A withholding settled the invoice with the cash (MNE-001-113).
           SELECT SUM(pa.amount_applied + pa.withholding_isr_amount + pa.withholding_iva_amount)
@@ -164,7 +220,23 @@ export function amountDueAsOfSql(asOfParam: string): string {
           SELECT SUM(cna.amount_applied)
           FROM credit_note_applications cna
           WHERE cna.invoice_id = i.id AND cna.created_at::date <= ${asOf}
-        ), 0))`;
+        ), 0) END)`;
+}
+
+/**
+ * Whether document `alias`, void today, was voided after `asOfParam`
+ * (MNE-001-648): an invoice `i`, or a bill `b` (MNE-001-649). The document
+ * keeps no day of its void; the ledger does: the reversal that annulled its
+ * entry (`voidInvoice`, `voidBill`, a reversed opening; NIF B-1). One voided
+ * before it was posted has no reversal and never was owed.
+ *
+ * NOTE: a scalar subquery, not EXISTS: it stays two primary-key reads per
+ * void document, where EXISTS can be planned as a hash over every entry.
+ */
+export function voidedAfterSql(asOfParam: string, alias = 'i'): string {
+  return `(SELECT rev.entry_date FROM journal_entries je
+        JOIN journal_entries rev ON rev.id = je.reversed_by_entry_id
+       WHERE je.id = ${alias}.journal_entry_id AND je.entity_id = ${alias}.entity_id) > ${asOfParam}::date`;
 }
 
 /**
@@ -180,7 +252,8 @@ export function amountDueAsOfSql(asOfParam: string): string {
  *   what was billed on documents dated on or before the reference date, minus
  *   what had settled them by then. The known limit, stated rather than hidden:
  *   a document VOIDED after the reference date is treated as never having been
- *   open, because the void carries no date either.
+ *   open here. The ledger does date the void (`voidedAfterSql`), and the aged
+ *   receivables read it (MNE-001-648); these doors do not yet.
  */
 function openDocumentExpr(
   asOfParam: string,
@@ -204,25 +277,59 @@ function openDocumentExpr(
  * invoices per customer instead of a query per row, and the same expression
  * for the list, the detail and the archive guard — three places that must
  * never disagree about what a customer owes.
+ *
+ * MNE-001-741: grouped by the document's currency inside, folded to one row
+ * per customer outside. The single figures are book values in the functional
+ * currency (`bookAmountDueSql`, the aging's and ar reconcile's expression);
+ * the raw amounts stay per currency. `entityParam` names the entity whose
+ * functional currency is read, uncorrelated so it is read once. OFFSET 0
+ * keeps the document's balance from being inlined into every sum below.
  */
 function balanceLateral(
   customerRef: string,
   asOfParam: string,
   statusParam: string,
-  reconstruct: boolean
+  reconstruct: boolean,
+  entityParam: string
 ): string {
   const { amount, where } = openDocumentExpr(asOfParam, statusParam, reconstruct);
+  const overdue = `i.due_date < ${asOfParam}::date`;
   return `LEFT JOIN LATERAL (
-      SELECT COALESCE(SUM(d.amount), 0) AS open_balance,
-             COALESCE(SUM(CASE WHEN i.due_date < ${asOfParam}::date THEN d.amount ELSE 0 END), 0) AS overdue_balance,
-             COUNT(*)::int AS open_documents,
-             MIN(i.due_date) FILTER (WHERE i.due_date < ${asOfParam}::date) AS oldest_due_date
-      FROM invoices i
-      CROSS JOIN LATERAL (SELECT ${amount} AS amount) d
-      WHERE i.customer_id = ${customerRef}
-        AND d.amount > 0
-        AND ${where}
+      SELECT COALESCE(SUM(cur.book_open), 0) AS open_balance,
+             COALESCE(SUM(cur.book_overdue), 0) AS overdue_balance,
+             COALESCE(SUM(cur.documents), 0)::int AS open_documents,
+             MIN(cur.oldest_due_date) AS oldest_due_date,
+             (SELECT functional_currency FROM legal_entities WHERE id = ${entityParam}) AS book_currency,
+             COALESCE(json_agg(json_build_object(
+               'currency_code', cur.currency_code,
+               'open_documents', cur.documents,
+               'open_balance', cur.open::text,
+               'overdue_balance', cur.overdue::text,
+               'book_open_balance', cur.book_open::text,
+               'book_overdue_balance', cur.book_overdue::text
+             ) ORDER BY cur.currency_code COLLATE "C"), '[]'::json) AS balances_by_currency
+      FROM (
+        SELECT i.currency_code,
+               COUNT(*)::int AS documents,
+               SUM(d.amount) AS open,
+               SUM(CASE WHEN ${overdue} THEN d.amount ELSE 0 END) AS overdue,
+               SUM(d.book) AS book_open,
+               SUM(CASE WHEN ${overdue} THEN d.book ELSE 0 END) AS book_overdue,
+               MIN(i.due_date) FILTER (WHERE ${overdue}) AS oldest_due_date
+        FROM invoices i
+        CROSS JOIN LATERAL (SELECT ${amount} AS amount OFFSET 0) a
+        CROSS JOIN LATERAL (SELECT a.amount, ${bookAmountDueSql('i', entityParam, 'a.amount')} AS book) d
+        WHERE i.customer_id = ${customerRef}
+          AND a.amount > 0
+          AND ${where}
+        GROUP BY i.currency_code
+      ) cur
     ) bal ON true`;
+}
+
+/** The entity of customer `$customerParam`, as an uncorrelated subquery: read once per statement. */
+function entityOfCustomer(customerParam: string): string {
+  return `(SELECT entity_id FROM customers WHERE id = ${customerParam})`;
 }
 
 /** The status list the aggregate binds, which flips meaning with the mode. */
@@ -267,9 +374,10 @@ export async function listCustomers(
     params.push(filters.asOf ?? (await todayForEntity(entityId)));
     const statusParam = `$${i++}`;
     params.push(statusesFor(reconstruct));
-    join = ` ${balanceLateral('c.id', asOfParam, statusParam, reconstruct)}`;
+    join = ` ${balanceLateral('c.id', asOfParam, statusParam, reconstruct, '$1')}`;
     balanceColumns =
-      ', bal.open_balance, bal.overdue_balance, bal.open_documents, bal.oldest_due_date';
+      ', bal.open_balance, bal.overdue_balance, bal.open_documents, bal.oldest_due_date,' +
+      ' bal.book_currency, bal.balances_by_currency';
 
     if (filters.overdueOnly) where.push('bal.overdue_balance > 0');
     if (filters.balanceGreaterThan !== undefined) {
@@ -333,15 +441,16 @@ export async function getCustomerBalance(
 ): Promise<CustomerBalance> {
   const reconstruct = asOf !== undefined;
   const result = await query<CustomerBalance>(
-    `SELECT bal.open_balance, bal.overdue_balance, bal.open_documents, bal.oldest_due_date
+    `SELECT bal.open_balance, bal.overdue_balance, bal.open_documents, bal.oldest_due_date,
+            bal.book_currency, bal.balances_by_currency
      FROM (SELECT $1::uuid AS id) c
-     ${balanceLateral('c.id', '$2', '$3', reconstruct)}`,
+     ${balanceLateral('c.id', '$2', '$3', reconstruct, entityOfCustomer('$1'))}`,
     [customerId, asOf ?? (await todayForCustomer(customerId)), statusesFor(reconstruct)]
   );
   return result.rows[0];
 }
 
-/** The documents behind the balance, on the same two-mode footing. */
+/** The documents behind the balance, on the same two-mode footing, each in its currency and at book value. */
 export async function listCustomerOpenInvoices(
   customerId: string,
   asOf?: string
@@ -349,11 +458,12 @@ export async function listCustomerOpenInvoices(
   const reconstruct = asOf !== undefined;
   const { amount, where } = openDocumentExpr('$2', '$3', reconstruct);
   const result = await query(
-    `SELECT i.id, i.invoice_number, i.invoice_date, i.due_date, i.status,
+    `SELECT i.id, i.invoice_number, i.invoice_date, i.due_date, i.status, i.currency_code,
             i.total_amount, i.amount_paid, d.amount AS amount_due,
+            ${bookAmountDueSql('i', entityOfCustomer('$1'), 'd.amount')} AS book_amount_due,
             ($2::date - i.due_date) AS days_overdue
      FROM invoices i
-     CROSS JOIN LATERAL (SELECT ${amount} AS amount) d
+     CROSS JOIN LATERAL (SELECT ${amount} AS amount OFFSET 0) d
      WHERE i.customer_id = $1 AND d.amount > 0 AND ${where}
      ORDER BY i.due_date ASC`,
     [customerId, asOf ?? (await todayForCustomer(customerId)), statusesFor(reconstruct)]
@@ -573,7 +683,7 @@ export async function archiveCustomer(
   if (balance.open_documents > 0 && !opts.allowWithBalance) {
     throw new ValidationError(
       `Cannot archive a customer with ${balance.open_documents} open document(s) ` +
-        `totalling ${balance.open_balance}. Collect or void them first, or override with --force and a --reason.`
+        `totalling ${describeBalance(balance)}. Collect or void them first, or override with --force and a --reason.`
     );
   }
   const customer = await updateCustomer(
@@ -621,9 +731,19 @@ export function customerLabel(row: {
 // facturar era imposible. La validación usa los catálogos de código
 // (sat-catalogs.ts): un código nuevo del SAT es un cambio de código, no
 // una migración.
+// The RFC is checked by `normalizeTaxId`, the vendor side's validator
+// (MNE-001-665): shape and date, one rule for both sides.
 // ============================================================
 
-const RFC_CLIENTE_RE = /^([A-ZÑ&]{3,4})(\d{2})(\d{2})(\d{2})([A-Z0-9]{3})$/;
+/** Whether the vendor side's validator accepts `taxId` as an RFC. */
+function isValidRfc(taxId: string): boolean {
+  try {
+    normalizeTaxId(taxId, 'rfc');
+    return true;
+  } catch {
+    return false;
+  }
+}
 
 export interface TaxProfilePatch {
   taxId?: string;
@@ -707,14 +827,14 @@ export async function setCustomerTaxProfile(
 ): Promise<TaxProfile> {
   const cambios: Record<string, string> = {};
   if (patch.taxId !== undefined) {
-    const rfc = patch.taxId.trim().toUpperCase();
-    if (!RFC_CLIENTE_RE.test(rfc)) {
-      throw new ValidationError(
-        `"${patch.taxId}" no tiene forma de RFC (AAAA######XXX): revisa homoclave y fecha.`
-      );
+    // MNE-001-665 (#607): the RFC is the taxpayer's identity, so changing it
+    // needs a reason, as `vendor tax set` does; the audit row keeps it.
+    if (!(audit.reason ?? '').trim()) {
+      throw new ValidationError({ key: 'error.VALIDATION_ERROR.customer.tax_id_reason_required' }, 'reason');
     }
-    cambios.tax_id = rfc;
-    cambios.tax_id_type = 'rfc';
+    const checked = normalizeTaxId(patch.taxId, 'rfc');
+    cambios.tax_id = checked.taxId;
+    cambios.tax_id_type = checked.taxIdType;
   }
   if (patch.taxRegime !== undefined) {
     const regimenes = SAT_CATALOGS.REGIMEN_FISCAL as Record<string, string>;
@@ -760,13 +880,40 @@ export async function setCustomerTaxProfile(
     if (previo.rows.length === 0) throw new NotFoundError('Customer', id);
     const antes = previo.rows[0];
 
+    const rfc = cambios.tax_id;
+    if (rfc && rfc !== RFC_GENERICO_NACIONAL && rfc !== RFC_GENERICO_EXTRANJERO) {
+      // `customers` has no unique index on the RFC: the lock keeps two
+      // corrections from both passing the check. The SAT generic RFCs
+      // identify nobody, and many customers legitimately carry them.
+      await client.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))', [
+        `customer-tax-id:${antes.entity_id}:${rfc}`,
+      ]);
+      const holder = await client.query<{ customer_number: string; company_name: string | null;
+        first_name: string | null; last_name: string | null }>(
+        `SELECT customer_number, company_name, first_name, last_name FROM customers
+          WHERE entity_id = $2 AND id <> $1
+            AND upper(regexp_replace(tax_id, '[[:space:]-]', '', 'g')) = $3::text
+          ORDER BY customer_number COLLATE "C" LIMIT 1`,
+        [id, antes.entity_id, rfc]
+      );
+      if (holder.rows.length > 0) {
+        throw new ConflictError({
+          key: 'error.RESOURCE_ALREADY_EXISTS.customer.tax_id_taken',
+          params: { taxId: rfc, number: holder.rows[0].customer_number, name: customerLabel(holder.rows[0]) },
+        });
+      }
+    }
+
+    // Invariant 3: the RFC read under the lock in the WHERE, and the row count checked.
     const columnas = Object.keys(cambios);
     const sets = columnas.map((c, i) => `${c} = $${i + 3}`).join(', ');
-    await client.query(
+    const guardIndex = columnas.length + 3;
+    const updated = await client.query(
       `UPDATE customers SET ${sets}, updated_at = NOW()
-        WHERE id = $1 AND ${alcance.sql}`,
-      [id, alcance.valor, ...Object.values(cambios)]
+        WHERE id = $1 AND ${alcance.sql} AND tax_id IS NOT DISTINCT FROM $${guardIndex}`,
+      [id, alcance.valor, ...Object.values(cambios), antes.tax_id]
     );
+    if (updated.rowCount !== 1) throw new NotFoundError('Customer', id);
 
     await registrarAuditoria(client, {
       tenantId: audit.tenantId,
@@ -812,7 +959,7 @@ export async function listCustomerTaxProfiles(
   let perfiles = r.rows.map(perfilDe);
   if (opts.missing) {
     perfiles = perfiles.filter(
-      (p) => !p.complete || (p.tax_id !== null && !RFC_CLIENTE_RE.test(p.tax_id))
+      (p) => !p.complete || (p.tax_id !== null && !isValidRfc(p.tax_id))
     );
   }
   const total = perfiles.length;

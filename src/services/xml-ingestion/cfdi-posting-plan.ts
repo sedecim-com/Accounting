@@ -1,9 +1,10 @@
 import type { PolicyThresholds } from './cfdi-decisions.js';
 import Decimal from 'decimal.js';
 import { query } from '../../database/connection.js';
-import { classifyXml, type Classification, type ProposedLine } from './cfdi-classifier.js';
+import { classifyXml, type Classification, type ProposedLine, type SubstitutedBill } from './cfdi-classifier.js';
 import type { AccountRole } from './cfdi-taxonomy.js';
 import { NO_ELIGIBLE_SUGGESTION, pickLineAccount } from './expense-line-account.js';
+import type { ErrorMessageKey } from '../../utils/errors.js';
 
 // ============================================================
 // DEL VEREDICTO AL ASIENTO.
@@ -48,6 +49,15 @@ const ROLES_DE_GASTO = new Set<AccountRole>([
 ]);
 
 /**
+ * MNE-001-906 · The expense roles a person's coding of each concept may refine.
+ * The non-deductible role is not one of them: an expense the law does not let
+ * deduct, with the IVA that goes with it (LIVA art. 5o. fr. I), posts to the
+ * account of that role, whatever account its lines are coded to. Opened by
+ * line, the answer «non-deductible» moved nothing.
+ */
+const OPENED_BY_LINE = new Set<AccountRole>([...ROLES_DE_GASTO].filter((role) => role !== 'gasto_no_deducible'));
+
+/**
  * The one expense role of a classification and its account code, or why there
  * is none. Read under `received_line_without_account = role_generic_account`
  * (MNE-001-553, #684): a line nobody coded takes that account only when the
@@ -83,6 +93,8 @@ export interface LineaAsiento {
   credit_amount: string | null;
   description: string;
   cost_center_id?: string;
+  /** MNE-001-894: a line of the document itself (an expense role), which the cent of a conversion may fall on. */
+  expense?: true;
 }
 
 export interface PlanDeAsiento {
@@ -100,6 +112,18 @@ export interface PlanDeAsiento {
    * contable). Lo fija planDeAsiento; lo consume quien crea el asiento.
    */
   fechaContableHoy?: boolean;
+  /**
+   * MNE-001-906: the answers a person gave for this CFDI alone, read from its
+   * trail (decision-answers.ts). Set by `planDeAsiento` of the pre-registration
+   * service; the door reads them to hold an answer whose entry does not exist yet.
+   */
+  documentAnswers?: Record<string, string>;
+  /**
+   * MNE-001-906: the expense roles this plan opened into the document's lines
+   * with at least one line coded to an account other than the role's own, and
+   * that account's code. The amount of such a role does not land on its account.
+   */
+  openedOffRoleAccount?: Partial<Record<AccountRole, string>>;
   /**
    * Set when `revenueLines` was asked for and the concepts' nets differ from
    * the CFDI's revenue (SubTotal − Descuento) by more than 0.01: the revenue
@@ -127,6 +151,16 @@ export interface OpcionesPlan {
    * contestaba umbral_capitalizacion_mxn y no cambiaba nada.
    */
   thresholds?: PolicyThresholds;
+  /** MNE-001-742: `false` on an entity that does not keep Mexican books; see `ClassifyOptions.cashBasisVat`. */
+  cashBasisVat?: boolean;
+  /** MNE-001-894: the entity's functional currency; see `ClassifyOptions.functionalCurrency`. */
+  functionalCurrency?: string;
+  /** MNE-001-894: the rate the door converts a received CFDI in another currency at; see `ClassifyOptions.foreignRate`. */
+  foreignRate?: { rate: string; basis: string };
+  /** MNE-001-999: the live bill a received invoice substitutes; see `ClassifyOptions.substitutedBill`. */
+  substitutedBill?: SubstitutedBill;
+  /** MNE-001-1027: the received invoice that substitutes this one; see `ClassifyOptions.substitutedBy`. */
+  substitutedBy?: string;
   /**
    * Opens the revenue line of an issued sale by concept. Each credit goes to
    * the first account that exists: the line's `account_id`, `callerAccountId`,
@@ -158,6 +192,11 @@ export async function planearAsiento(opts: OpcionesPlan): Promise<PlanDeAsiento>
     satStatus: opts.satStatus,
     answers: opts.answers,
     thresholds: opts.thresholds,
+    cashBasisVat: opts.cashBasisVat,
+    functionalCurrency: opts.functionalCurrency,
+    foreignRate: opts.foreignRate,
+    substitutedBill: opts.substitutedBill,
+    substitutedBy: opts.substitutedBy,
   });
 
   const avisos = [...clasificacion.warnings];
@@ -176,18 +215,31 @@ export async function planearAsiento(opts: OpcionesPlan): Promise<PlanDeAsiento>
   );
 
   // ── ¿Se puede abrir la línea de gasto en los renglones del documento?
-  const lineasGasto = clasificacion.lines.filter((l) => ROLES_DE_GASTO.has(l.role));
+  const lineasGasto = clasificacion.lines.filter((l) => OPENED_BY_LINE.has(l.role));
   const importeGasto = lineasGasto.reduce(
     (s, l) => s.plus(l.debit ?? 0).minus(l.credit ?? 0),
     new Decimal(0)
   );
-  const sumaRenglones = opts.renglones.reduce((s, r) => s.plus(r.importe), new Decimal(0));
+  // MNE-001-908: a line that carries a share of the concepts (the deductible share of a meal) opens
+  // each concept at that share. The cut is cumulative, at the cent, so the parts add up to the share
+  // of the concepts' sum, which is the line's own amount when the concepts add up to the CFDI.
+  const share = lineasGasto.length === 1 ? lineasGasto[0].shareOfConcepts : undefined;
+  let running = new Decimal(0);
+  const lineAmounts = opts.renglones.map((r) => {
+    if (!share) return new Decimal(r.importe);
+    const before = running.times(share).toDecimalPlaces(2);
+    running = running.plus(r.importe);
+    return running.times(share).toDecimalPlaces(2).minus(before);
+  });
+  const sumaRenglones = lineAmounts.reduce((s, i) => s.plus(i), new Decimal(0));
 
   // The caller resolves an eligible suggestion into `account_id` before it asks (MNE-001-552): the
   // plan reads no accounts' eligibility, so a suggestion alone opens nothing here.
   const cuentaDe = (r: RenglonDocumento) => pickLineAccount(r, opts.cuentaGastoPorDefecto, NO_ELIGIBLE_SUGGESTION);
 
-  let desglose: PlanDeAsiento['desglose'] = 'sin_gasto';
+  // An expense line that is not opened by line posts to the account of its role.
+  let desglose: PlanDeAsiento['desglose'] =
+    clasificacion.lines.some((l) => ROLES_DE_GASTO.has(l.role)) ? 'generica' : 'sin_gasto';
   if (lineasGasto.length > 0) {
     const cuadra = importeGasto.minus(sumaRenglones).abs().lessThanOrEqualTo('0.01');
     const todosConCuenta = opts.renglones.every((r) => cuentaDe(r) !== undefined);
@@ -240,6 +292,7 @@ export async function planearAsiento(opts: OpcionesPlan): Promise<PlanDeAsiento>
   }
 
   const lineas: LineaAsiento[] = [];
+  const openedOffRoleAccount: Partial<Record<AccountRole, string>> = {};
   for (const propuesta of clasificacion.lines) {
     if (revenueNets && propuesta === revenue[0]) {
       const roleAccount = propuesta.accountCode ? porCodigo.get(propuesta.accountCode) : undefined;
@@ -262,16 +315,21 @@ export async function planearAsiento(opts: OpcionesPlan): Promise<PlanDeAsiento>
       }
       continue;
     }
-    if (desglose === 'abierta' && ROLES_DE_GASTO.has(propuesta.role)) {
+    if (desglose === 'abierta' && OPENED_BY_LINE.has(propuesta.role)) {
       // La línea de gasto se abre en los renglones del documento; cada uno
       // conserva su cuenta y su centro de costo.
-      for (const r of opts.renglones) {
+      const roleAccount = propuesta.accountCode ? porCodigo.get(propuesta.accountCode) : undefined;
+      if (propuesta.accountCode && opts.renglones.some((r) => cuentaDe(r) !== roleAccount)) {
+        openedOffRoleAccount[propuesta.role] = propuesta.accountCode;
+      }
+      for (const [i, r] of opts.renglones.entries()) {
         lineas.push({
           account_id: cuentaDe(r) as string,
-          debit_amount: new Decimal(r.importe).toFixed(4),
+          debit_amount: lineAmounts[i].toFixed(4),
           credit_amount: null,
           description: r.descripcion,
           ...(r.cost_center_id ? { cost_center_id: r.cost_center_id } : {}),
+          expense: true,
         });
       }
       continue;
@@ -285,7 +343,7 @@ export async function planearAsiento(opts: OpcionesPlan): Promise<PlanDeAsiento>
   }
 
   return {
-    clasificacion, lineas, cuentasFaltantes, desglose, avisos,
+    clasificacion, lineas, cuentasFaltantes, desglose, avisos, openedOffRoleAccount,
     ...(revenueLinesMismatch ? { revenueLinesMismatch } : {}),
   };
 }
@@ -302,6 +360,7 @@ function aLineaDeAsiento(
     debit_amount: propuesta.debit === null ? null : new Decimal(propuesta.debit).toFixed(4),
     credit_amount: propuesta.credit === null ? null : new Decimal(propuesta.credit).toFixed(4),
     description: `${propuesta.description} — ${referencia}`,
+    ...(ROLES_DE_GASTO.has(propuesta.role) ? { expense: true as const } : {}),
   };
 }
 
@@ -312,7 +371,7 @@ function aLineaDeAsiento(
  * mapeado a un código que la entidad no tiene produce un asiento incompleto,
  * y un asiento incompleto no descuadra por casualidad —descuadra siempre—.
  */
-export function planContabilizable(plan: PlanDeAsiento): { ok: boolean; motivo: string } {
+export function planContabilizable(plan: PlanDeAsiento): { ok: boolean; motivo: string | ErrorMessageKey } {
   if (plan.clasificacion.verdict !== 'ready') {
     return { ok: false, motivo: plan.clasificacion.reason };
   }
@@ -320,19 +379,17 @@ export function planContabilizable(plan: PlanDeAsiento): { ok: boolean; motivo: 
     const faltan = plan.cuentasFaltantes
       .map((c) => `${c.role}${c.code ? ` (${c.code})` : ''}`)
       .join(', ');
-    return {
-      ok: false,
-      motivo:
-        `La entidad no tiene cuenta para: ${faltan}. ` +
-        `Siembra la contabilidad con: mnemosine init --section identity`,
-    };
+    return { ok: false, motivo: { key: 'error.CFDI_REQUIERE_DECISION.missing_accounts', params: { missing: faltan } } };
   }
   const cargos = plan.lineas.reduce((s, l) => s.plus(l.debit_amount ?? 0), new Decimal(0));
   const abonos = plan.lineas.reduce((s, l) => s.plus(l.credit_amount ?? 0), new Decimal(0));
   if (!cargos.equals(abonos)) {
     return {
       ok: false,
-      motivo: `El asiento propuesto no cuadra: cargos ${cargos.toFixed(2)} vs abonos ${abonos.toFixed(2)}.`,
+      motivo: {
+        key: 'error.CFDI_REQUIERE_DECISION.unbalanced',
+        params: { debits: cargos.toFixed(2), credits: abonos.toFixed(2) },
+      },
     };
   }
   return { ok: true, motivo: plan.clasificacion.reason };

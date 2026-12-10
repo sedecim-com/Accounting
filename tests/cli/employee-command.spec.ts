@@ -25,11 +25,13 @@ import { ExitCode } from '../../src/cli/kernel/exit.js';
 const getEmployee = vi.fn();
 const listEmployees = vi.fn();
 const createEmployee = vi.fn();
+const setEmployeeFiscalData = vi.fn();
 
 vi.mock('../../src/services/payroll/common/employee-service.js', () => ({
   getEmployee: (...a: unknown[]) => getEmployee(...a) as unknown,
   listEmployees: (...a: unknown[]) => listEmployees(...a) as unknown,
   createEmployee: (...a: unknown[]) => createEmployee(...a) as unknown,
+  setEmployeeFiscalData: (...a: unknown[]) => setEmployeeFiscalData(...a) as unknown,
 }));
 
 let rolledBack = false;
@@ -125,6 +127,7 @@ beforeEach(() => {
   getEmployee.mockReset();
   listEmployees.mockReset();
   createEmployee.mockReset();
+  setEmployeeFiscalData.mockReset();
   rolledBack = false;
   tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'employee-cli-'));
   vi.spyOn(process.stdout, 'write').mockImplementation((chunk: string | Uint8Array) => {
@@ -141,7 +144,7 @@ afterEach(() => {
 });
 
 describe('the employee family obeys the rulebook', () => {
-  it('has create, show and list with their Spanish aliases and no audit violation', () => {
+  it('has create, show, list and edit with their Spanish aliases and no audit violation', () => {
     const program = build();
     const family = program.commands.find((c) => c.name() === 'employee')!;
     expect(family.aliases()).toEqual(['empleado']);
@@ -149,6 +152,7 @@ describe('the employee family obeys the rulebook', () => {
       ['create', 'crear'],
       ['show', 'ver'],
       ['list', 'listar'],
+      ['edit', 'editar'],
     ]);
     expect(auditProgram(program)).toEqual([]);
   });
@@ -157,10 +161,11 @@ describe('the employee family obeys the rulebook', () => {
     expect(riskOf(leaf('create'))).toMatchObject({ risk: 'escritura', agent: false });
     expect(riskOf(leaf('show'))).toMatchObject({ risk: 'lectura', agent: true });
     expect(riskOf(leaf('list'))).toMatchObject({ risk: 'lectura', agent: true });
+    expect(riskOf(leaf('edit'))).toMatchObject({ risk: 'escritura', agent: false });
   });
 
   it('no leaf takes a tax identifier as a flag', () => {
-    for (const name of ['create', 'show', 'list']) {
+    for (const name of ['create', 'show', 'list', 'edit']) {
       const longs = leaf(name).options.map((o) => o.long);
       for (const pii of ['--rfc', '--curp', '--nss', '--ssn', '--clabe']) expect(longs).not.toContain(pii);
     }
@@ -275,5 +280,88 @@ describe('employee create', () => {
     expect(() => readEmployeeDraft('[]', {})).toThrow(/ONE employee/);
     expect(() => readEmployeeDraft('{', {})).toThrow(/not valid JSON/);
     expect(readEmployeeDraft(JSON.stringify(ok), { paySchedule: 'PS1' })).toMatchObject({ pay_schedule_id: 'PS1' });
+  });
+});
+
+// MNE-001-278 and MNE-001-928 (#92): the data the payroll CFDI's refusal names a command for.
+describe('employee edit', () => {
+  it('hands the reference, the code, the entity scope, the user and the reason to the writer', async () => {
+    setEmployeeFiscalData.mockResolvedValue({ id: RECORD.id, employee_number: 'E-0042', values: { postal_code: '76028' } });
+    await run(['employee', 'edit', 'E-0042', '--postal-code', '76028', '--reason', 'constancia', '--json']);
+    expect(errors).toEqual([]);
+    expect(exitCode).toBe(ExitCode.OK);
+    expect(setEmployeeFiscalData).toHaveBeenCalledWith('E-0042', { postal_code: '76028' }, SCOPE, { userId: 'U1', reason: 'constancia' });
+    expect(rowsOf()).toEqual([{ number: 'E-0042', postal_code: '76028', id: RECORD.id }]);
+  });
+
+  it('with nothing to set it refuses by key before touching the database', async () => {
+    await run(['employee', 'edit', 'E-0042']);
+    expect((errors[0] as CliError).exitCode).toBe(ExitCode.USAGE);
+    expect((errors[0] as CliError).message).toMatch(/^Nothing to set: pass --postal-code, --risk-class, --work-state, --sbc or --file/);
+    expect(setEmployeeFiscalData).not.toHaveBeenCalled();
+  });
+
+  // MNE-001-1029: the integrated daily wage the payroll CFDI states and the IMSS quotas are computed on.
+  it('--sbc hands the integrated daily wage to the writer as typed', async () => {
+    setEmployeeFiscalData.mockResolvedValue({ id: RECORD.id, employee_number: 'E-0042', values: { sbc: '524.6575' } });
+    await run(['employee', 'edit', 'E-0042', '--sbc', '524.6575', '--json']);
+    expect(errors).toEqual([]);
+    expect(setEmployeeFiscalData).toHaveBeenCalledWith('E-0042', { sbc: '524.6575' }, SCOPE, { userId: 'U1', reason: undefined });
+    expect(rowsOf()).toEqual([{ number: 'E-0042', sbc: '524.6575', id: RECORD.id }]);
+    expect(leaf('edit').helpInformation()).toContain('--sbc <amount>');
+  });
+
+  it('takes RFC, CURP and NSS from --file and the class and the state from flags, and prints what the writer masked', async () => {
+    const file = path.join(tmp, 'ids.json');
+    fs.writeFileSync(file, JSON.stringify({ rfc: RECORD.rfc, curp: RECORD.curp, nss: 12345678901 }));
+    setEmployeeFiscalData.mockResolvedValue({
+      id: RECORD.id, employee_number: 'E-0042',
+      values: { rfc: '••••AB1', curp: '••••N09', nss: '••••901', riesgo_puesto: '02', work_state: 'QUE' },
+    });
+    await run(['employee', 'edit', 'E-0042', '--file', file, '--risk-class', '2', '--work-state', 'QUE', '--json']);
+    expect(errors).toEqual([]);
+    expect(setEmployeeFiscalData).toHaveBeenCalledWith(
+      'E-0042',
+      { rfc: RECORD.rfc, curp: RECORD.curp, nss: '12345678901', riesgo_puesto: '2', work_state: 'QUE' },
+      SCOPE, { userId: 'U1', reason: undefined }
+    );
+    for (const whole of [RECORD.rfc, RECORD.curp, RECORD.nss]) expect(out).not.toContain(whole);
+    expect(rowsOf()).toEqual([
+      { number: 'E-0042', rfc: '••••AB1', curp: '••••N09', nss: '••••901', riesgo_puesto: '02', work_state: 'QUE', id: RECORD.id },
+    ]);
+  });
+
+  it('--file carries the identifiers only: any other field is refused before the database', async () => {
+    const file = path.join(tmp, 'more.json');
+    fs.writeFileSync(file, JSON.stringify({ rfc: RECORD.rfc, postal_code: '76028' }));
+    await run(['employee', 'edit', 'E-0042', '--file', file]);
+    expect((errors[0] as CliError).exitCode).toBe(ExitCode.USAGE);
+    expect((errors[0] as CliError).message).toBe('--file has unknown fields: postal_code.');
+    expect(setEmployeeFiscalData).not.toHaveBeenCalled();
+  });
+
+  // MNE-001-976 (#91): a US employee's new Form W-4, read by the writer's parseW4.
+  it('--w4 hands the form as written to the writer, and a file that is not JSON is refused by key first', async () => {
+    const w4 = { form_year: 2026, filing_status: 'single', multiple_jobs_box: true, effective_from: '2026-08-01' };
+    setEmployeeFiscalData.mockResolvedValue({ id: RECORD.id, employee_number: 'US-0007', values: { w4_data: w4, is_exempt_fit: false } });
+    await run(['employee', 'edit', 'US-0007', '--w4', file(w4), '--reason', 'W-4 of August', '--json']);
+    expect(errors).toEqual([]);
+    expect(setEmployeeFiscalData).toHaveBeenCalledWith('US-0007', { w4_data: w4 }, SCOPE, { userId: 'U1', reason: 'W-4 of August' });
+    expect(rowsOf()).toEqual([{ number: 'US-0007', w4_data: w4, is_exempt_fit: false, id: RECORD.id }]);
+
+    setEmployeeFiscalData.mockClear();
+    await run(['employee', 'edit', 'US-0007', '--w4', file('{"form_year": 2026,')]);
+    expect((errors[0] as CliError).exitCode).toBe(ExitCode.USAGE);
+    expect((errors[0] as CliError).message).toBe('--w4 is not valid JSON: write the Form W-4 as one JSON object. Nothing was saved.');
+    expect(setEmployeeFiscalData).not.toHaveBeenCalled();
+    expect(leaf('edit').helpInformation()).toContain('--w4 <path>');
+  });
+
+  it('the help is the catalogue text, in English and in Spanish', async () => {
+    const { t } = await import('../../src/i18n/index.js');
+    const help = leaf('edit').helpInformation();
+    expect(help).toContain(t('help.employee.edit.option.postal_code', {}, 'en'));
+    expect(t('help.employee.edit.option.postal_code', {}, 'es')).toMatch(/constancia de situación fiscal/);
+    expect(t('help.employee.edit.description', {}, 'es')).toMatch(/CFDI de nómina/);
   });
 });

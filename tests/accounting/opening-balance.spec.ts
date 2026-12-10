@@ -13,6 +13,7 @@ vi.mock('../../src/services/accounting/posting.js', () => ({
   attestEntryAsync: vi.fn(),
 }));
 vi.mock('../../src/services/ar/opening-invoices.js', () => ({
+  openingReceivableIvaPolicy: (value: string) => (value === 'assume_zero_rate' ? value : 'require_rate'),
   prepareOpeningInvoices: vi.fn(),
   skippedUnderDraftMode: vi.fn(),
   writeOpeningInvoices: vi.fn(),
@@ -23,9 +24,21 @@ vi.mock('../../src/services/ap/opening-bills.js', () => ({
   payablesSkippedUnderDraftMode: vi.fn(),
   writeOpeningBills: vi.fn(),
 }));
+// MNE-001-865: the cut day's closing rate, read under opening_fx_rate = closing_rate_at_cutoff.
+vi.mock('../../src/services/accounting/fx-revaluation.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../src/services/accounting/fx-revaluation.js')>()),
+  closingRate: vi.fn(),
+}));
 vi.mock('../../src/services/policy/policy-service.js', () => ({
   getPolicy: vi.fn(),
 }));
+// MNE-001-616: the penny check reads the ledger through report-service. The
+// real helper runs (its SQL reaches the mocked `query`), wrapped in a spy so a
+// test can say which layer was asked, with what, and how many times.
+vi.mock('../../src/services/reporting/report-service.js', async (importOriginal) => {
+  const real = await importOriginal<typeof import('../../src/services/reporting/report-service.js')>();
+  return { ...real, queryLedgerNetsWithoutReversalPairs: vi.fn(real.queryLedgerNetsWithoutReversalPairs) };
+});
 
 import {
   planOpeningBalance,
@@ -58,8 +71,11 @@ import {
   writeOpeningBills,
 } from '../../src/services/ap/opening-bills.js';
 import { getPolicy } from '../../src/services/policy/policy-service.js';
+import { queryLedgerNetsWithoutReversalPairs } from '../../src/services/reporting/report-service.js';
+import { closingRate } from '../../src/services/accounting/fx-revaluation.js';
 
 const mockQuery = query as unknown as Mock;
+const ledgerReader = queryLedgerNetsWithoutReversalPairs as unknown as Mock;
 const mockTx = withTransaction as unknown as Mock;
 const mockAudit = registrarAuditoria as unknown as Mock;
 const mockCrear = createJournalEntry as unknown as Mock;
@@ -936,7 +952,10 @@ describe('importOpeningBalance · lo que LANZA', () => {
 
   it('una entidad sin RFC no puede presentar el Anexo 24', async () => {
     conBase({ entidad: [{ tax_id: '12-3456789', tax_id_type: 'ein', name: 'Acme Inc' }] });
-    await expect(importOpeningBalance(CTX, OPTS)).rejects.toThrow(/EIN y no con RFC/);
+    // MNE-001-331: by key; the Spanish render still says «EIN y no con RFC».
+    await expect(importOpeningBalance(CTX, OPTS)).rejects.toMatchObject({
+      messageKey: { key: 'error.VALIDATION_ERROR.sat_taxpayer.without_rfc', params: { type: 'EIN', document: 'balanza' } },
+    });
   });
 
   it('la balanza de OTRO contribuyente se rechaza nombrando los dos RFC', async () => {
@@ -1378,6 +1397,18 @@ describe('checkOpeningBalance · the penny check writes nothing and compares Sal
     expect(mockTx).not.toHaveBeenCalled();
   });
 
+  it('reads the ledger once through report-service, as of the opening day (MNE-001-616)', async () => {
+    // By hand: 1110 debit 1 000.0000 and 3100 credit 1 000.0000 (net −1 000.0000)
+    // against a source that declares 1 000.00 for each: equal to the penny.
+    ledgerReader.mockClear();
+    withLedger(ledger('1000.0000', '-1000.0000'));
+    const r = await checkOpeningBalance(CTX, { entityId: 'ent-1', xml: XML_SIMPLE });
+    expect(ledgerReader.mock.calls).toEqual([['ent-1', '2026-01-01']]);
+    // The entity, the ledger, the ancestry: three statements, as before the move.
+    expect(mockQuery).toHaveBeenCalledTimes(3);
+    expect(r.comparison.iguales).toBe(true);
+  });
+
   it('a penny off is a difference, in the account nature', async () => {
     withLedger(ledger('999.9900', '-999.9900'));
     const r = await checkOpeningBalance(CTX, { entityId: 'ent-1', xml: XML_SIMPLE });
@@ -1573,11 +1604,25 @@ describe('importOpeningBalance · the AR invoices of the opening (MNE-001-022)',
     const r = await importOpeningBalance(CTX, OPTS);
     expect(r.escrito).toBe(true);
     expect(r.arInvoices).toBe(2);
-    expect(mockPrepareInvoices).toHaveBeenCalledWith('ent-1', expect.objectContaining({ lines: r.lines }));
+    expect(mockPrepareInvoices).toHaveBeenCalledWith('ent-1', expect.objectContaining({ lines: r.lines }), 'require_rate');
     expect(mockWriteInvoices).toHaveBeenCalledWith(tx, 'ent-1', 'user-1', 'je-1', DRAFTS);
     const auditEntry = mockAudit.mock.calls[0][1] as { newValues: Record<string, unknown> };
     expect(auditEntry.newValues.ar_invoices).toBe(2);
     expect(renderOpeningBalanceReport(r)).toContain('2 factura(s) de clientes entran al auxiliar de CxC');
+  });
+
+  it('reads opening_receivable_iva for THIS entity and hands its answer to the invoices plan (MNE-001-946)', async () => {
+    mockPolicy.mockImplementation(async (_scope: unknown, key: string) => ({
+      key,
+      value: key === 'opening_receivable_iva' ? 'assume_zero_rate' : 'contabilizar',
+      defined: true,
+    }));
+    mockPrepareInvoices.mockResolvedValue({ drafts: [], findings: [] });
+    await importOpeningBalance(CTX, OPTS);
+    expect(mockPolicy).toHaveBeenCalledWith({ tenantId: CTX.tenantId, entityId: 'ent-1' }, 'opening_receivable_iva');
+    expect(mockPrepareInvoices).toHaveBeenCalledWith('ent-1', expect.anything(), 'assume_zero_rate');
+    // The payable key keeps its own answer: one key per side.
+    expect(mockPrepareBills).toHaveBeenCalledWith('ent-1', expect.anything(), 'require_rate');
   });
 
   it('a blocking finding of the invoices stops the whole load: no entry, no invoice', async () => {
@@ -1670,5 +1715,123 @@ describe('importOpeningBalance · the AP bills of the opening (MNE-001-023)', ()
     expect(r.findings).toContainEqual(warning);
     expect(r.apBills).toBe(0);
     expect(renderOpeningBalanceReport(r)).not.toContain('factura(s) de proveedores');
+  });
+});
+
+// ------------------------------------------------------------
+// MNE-001-865 · #1078 · a balance in another currency keeps its origin
+// ------------------------------------------------------------
+
+describe('importOpeningBalance · --foreign-balances (MNE-001-865)', () => {
+  const DOLLARS = [{ account: '1110', currency: 'USD', foreignAmount: '50.00' }];
+  type Line = Record<string, string | null | undefined>;
+  const linesHanded = () => (mockCrear.mock.calls[0] as unknown[])[4] as Line[];
+  const keysRead = () => mockPolicy.mock.calls.map((c) => c[1] as string);
+
+  it('hands the origin to the engine on the line\'s side, at the rate 1,000.00 ÷ USD 50.00 = 20, and says so in the audit row', async () => {
+    const r = await importOpeningBalance(CTX, { ...OPTS, foreignBalances: DOLLARS });
+    expect(r.escrito).toBe(true);
+    expect(keysRead()).toContain('opening_fx_rate');
+    expect(linesHanded()).toEqual([
+      expect.objectContaining({
+        account_id: 'id-1110', debit_amount: '1000.0000', credit_amount: null,
+        currency_code: 'USD', foreign_debit: '50.0000', foreign_credit: null, exchange_rate: '20',
+      }),
+      expect.objectContaining({ account_id: 'id-3100', credit_amount: '1000.0000' }),
+    ]);
+    expect('currency_code' in linesHanded()[1]).toBe(false);
+    expect((mockAudit.mock.calls[0][1] as { newValues: Record<string, unknown> }).newValues).toMatchObject({
+      foreign_balances: [{ code: '1110', currency: 'USD', foreignAmount: '50.0000', exchangeRate: '20' }],
+      opening_fx_rate: 'implied_by_book_value',
+    });
+    const text = renderOpeningBalanceReport(localizeOpeningReport(r, t), t);
+    expect(text).toContain('1110 · USD 50.0000 × 20 = 1000.0000');
+  });
+
+  it('without --foreign-balances the key is not read and no line carries a currency', async () => {
+    await importOpeningBalance(CTX, OPTS);
+    expect(keysRead()).not.toContain('opening_fx_rate');
+    expect(linesHanded().every((l) => !('currency_code' in l))).toBe(true);
+  });
+
+  it('closing_rate_at_cutoff reads the cut day\'s rate once per currency; a credit balance takes its origin on the credit side', async () => {
+    mockPolicy.mockImplementation(async (_ctx: unknown, key: string) => ({
+      key, value: key === 'opening_fx_rate' ? 'closing_rate_at_cutoff' : 'contabilizar', defined: true,
+    }));
+    const mockRate = closingRate as unknown as Mock;
+    mockRate.mockResolvedValue({ tasa: '20.0000000000', fuente: 'dof', fecha: '2025-12-31' });
+    conBase({
+      cuentas: [cuenta({ code: '1110' }), cuenta({ code: '2500', normal_balance: 'credit', account_type: 'liability' })],
+    });
+    const xml = archivo([{ numCta: '1110', saldoFin: '1000.00' }, { numCta: '2500', saldoFin: '1000.00' }]);
+    const r = await importOpeningBalance(CTX, {
+      ...OPTS, xml, foreignBalances: [{ account: '2500', currency: 'USD', foreignAmount: '50.00' }],
+    });
+    expect(r.escrito).toBe(true);
+    expect(mockRate).toHaveBeenCalledTimes(1);
+    expect(mockRate).toHaveBeenCalledWith({}, CTX, 'USD', 'MXN', '2025-12-31');
+    expect(linesHanded()[1]).toMatchObject({
+      account_id: 'id-2500', credit_amount: '1000.0000', currency_code: 'USD',
+      foreign_debit: null, foreign_credit: '50.0000', exchange_rate: '20.0000000000',
+    });
+    expect(renderOpeningBalanceReport(r, t)).toContain('2500 · USD 50.0000 × 20.0000000000 = 1000.0000');
+  });
+
+  it('part 2: a customer document in dollars reads the key without --foreign-balances, and its line carries USD 50.00 at 20', async () => {
+    conBase({
+      cuentas: [
+        cuenta({ code: '1110', codigo_agrupador_sat: '105.01' }),
+        cuenta({ code: '3100', normal_balance: 'credit', account_type: 'equity' }),
+      ],
+    });
+    const r = await importOpeningBalance(CTX, {
+      ...OPTS,
+      documentos: [
+        { cuenta: '1110', documento: 'A-1', contraparte: 'X', fecha: '2025-10-01', vencimiento: '2025-11-01', importe: '1000.00',
+          currency: 'USD', foreignAmount: '50.00' },
+      ],
+    });
+    expect(r.escrito).toBe(true);
+    expect(keysRead()).toContain('opening_fx_rate');
+    expect(linesHanded()[0]).toMatchObject({
+      account_id: 'id-1110', debit_amount: '1000.0000', currency_code: 'USD', foreign_debit: '50.0000', exchange_rate: '20',
+    });
+    // The invoices plan sees the origin on the document's line.
+    const handed = (mockPrepareInvoices.mock.calls[0] as unknown[])[1] as { lines: { origin?: { exchangeRate: string } }[] };
+    expect(handed.lines[0].origin?.exchangeRate).toBe('20');
+    expect((mockAudit.mock.calls[0][1] as { newValues: Record<string, unknown> }).newValues).toMatchObject({
+      foreign_balances: [{ code: '1110', document: 'A-1', currency: 'USD', foreignAmount: '50.0000', exchangeRate: '20' }],
+      opening_fx_rate: 'implied_by_book_value',
+    });
+    expect(renderOpeningBalanceReport(r, t)).toContain('1110 A-1 · USD 50.0000 × 20 = 1000.0000');
+  });
+
+  it('part 2: a document in dollars without its dollars stops the load by key, and nothing is posted', async () => {
+    conBase({
+      cuentas: [
+        cuenta({ code: '1110', codigo_agrupador_sat: '105.01' }),
+        cuenta({ code: '3100', normal_balance: 'credit', account_type: 'equity' }),
+      ],
+    });
+    const r = await importOpeningBalance(CTX, {
+      ...OPTS,
+      documentos: [
+        { cuenta: '1110', documento: 'A-1', contraparte: 'X', fecha: '2025-10-01', vencimiento: '2025-11-01', importe: '1000.00', currency: 'USD' },
+      ],
+    });
+    expect(r.escrito).toBe(false);
+    expect(r.findings).toContainEqual(expect.objectContaining({
+      regla: 'APE-FX-AMOUNT', numCta: '1110',
+      messageKey: { key: 'migration.opening.fx_document_without_amount', params: { document: '1110 · A-1', currency: 'USD', book: '1000.00' } },
+    }));
+    expect(mockCrear).not.toHaveBeenCalled();
+  });
+
+  it('a refused origin stops the whole load: nothing is posted', async () => {
+    const r = await importOpeningBalance(CTX, { ...OPTS, foreignBalances: [{ account: '1110', currency: 'MXN', foreignAmount: '50.00' }] });
+    expect(r.puedeCargarse).toBe(false);
+    expect(r.escrito).toBe(false);
+    expect(r.findings).toContainEqual(expect.objectContaining({ regla: 'APE-FX-CURRENCY', severidad: 'bloquea', numCta: '1110' }));
+    expect(mockCrear).not.toHaveBeenCalled();
   });
 });

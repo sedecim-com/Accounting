@@ -12,6 +12,7 @@ import {
 } from './helpers/tenant-fixture.js';
 import { query, closeDatabase, enterTenant } from '../../src/database/connection.js';
 import { createJournalEntry, drainAttestations } from '../../src/services/accounting/posting.js';
+import { insertLegacyPostedEntry } from './helpers/legacy-entry.js';
 import { softClosePeriod } from '../../src/services/accounting/period-close.js';
 import { seedPolicies, resolvePolicy } from '../../src/services/policy/policy-service.js';
 import { JournalEntryType } from '../../src/types/index.js';
@@ -75,6 +76,23 @@ async function asiento(
     { autoPost: true }
   );
   return je as unknown as { id: string };
+}
+
+/**
+ * The same entry with an amount finer than a cent, as the ledger kept it
+ * before the engine refused one (MNE-001-862 part 2g): what these checks of
+ * the Anexo 24 must still read on books posted before.
+ */
+async function legacyEntry(fx: Fixture, month: number, description: string, debit: string, credit: string, amount: string) {
+  await insertLegacyPostedEntry({
+    entityId: fx.entityId, date: `2026-${String(month).padStart(2, '0')}-10`, entryType: JournalEntryType.STANDARD,
+    description,
+    lines: [
+      { account_id: debit, debit_amount: amount, credit_amount: null, description },
+      { account_id: credit, debit_amount: null, credit_amount: amount, description },
+    ],
+    userId: fx.userId,
+  });
 }
 
 /**
@@ -407,8 +425,8 @@ describe('el ataque más viejo del mundo: el nombre que rompe el archivo', () =>
       agrupador: '102.01',
     });
     // Se mueve y se salda dentro de febrero: Debe y Haber != 0, saldos = 0.
-    await asiento(f, 2, 'Alta del pasivo', f.cuentas['1130'], ceroA, '250.5550');
-    await asiento(f, 2, 'Pago del pasivo', ceroA, f.cuentas['1130'], '250.5550');
+    await legacyEntry(f, 2, 'Alta del pasivo', f.cuentas['1130'], ceroA, '250.5550');
+    await legacyEntry(f, 2, 'Pago del pasivo', ceroA, f.cuentas['1130'], '250.5550');
 
     const b = await generarBalanza(f.entityId, { periodo: f.periodos[2] });
     const c = atributosDe(b.xml, '2199');
@@ -606,8 +624,8 @@ describe('el redondeo, que rompe una resta que en el mayor cuadraba', () => {
     enterTenant(g.tenantId);
     await seedPolicies({ tenantId: g.tenantId });
     await mapearTodoElPlan(g.entityId);
-    await asiento(g, 1, 'Medio centavo de enero', g.cuentas['1130'], g.cuentas['4100'], '0.0050');
-    await asiento(g, 2, 'Medio centavo de febrero', g.cuentas['1130'], g.cuentas['4100'], '0.0050');
+    await legacyEntry(g, 1, 'Medio centavo de enero', g.cuentas['1130'], g.cuentas['4100'], '0.0050');
+    await legacyEntry(g, 2, 'Medio centavo de febrero', g.cuentas['1130'], g.cuentas['4100'], '0.0050');
 
     const v = await verificarBalanza(g.entityId, { periodo: g.periodos[2] });
     // El mayor NO tiene descuadre: por eso `saldos` calla y `redondeo` habla.

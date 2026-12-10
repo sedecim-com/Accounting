@@ -2,6 +2,7 @@ import { describe, it, expect, afterAll } from 'vitest';
 import Decimal from 'decimal.js';
 import { v4 as uuidv4 } from 'uuid';
 import {
+  acceptSealOverUnsealedMonths,
   crearInquilino,
   crearEntidadHermana,
   fechaEnPeriodo,
@@ -9,6 +10,7 @@ import {
 } from './helpers/tenant-fixture.js';
 import { query, closeDatabase, enterTenant } from '../../src/database/connection.js';
 import { createJournalEntry, drainAttestations } from '../../src/services/accounting/posting.js';
+import { insertLegacyPostedEntry } from './helpers/legacy-entry.js';
 import { createAccount } from '../../src/services/accounting/account-service.js';
 import { JournalEntryType } from '../../src/types/index.js';
 import {
@@ -122,7 +124,7 @@ async function sembrarPoliticasDeFlujo(f: Fixture, valores: Record<string, strin
        VALUES ($1,$2,$3,$4,'reporting',$5,'G1b',$6::jsonb,$7,
          $8, $9, CASE WHEN $9::text IS NULL THEN NULL ELSE 'ataque-g1b' END,
          CASE WHEN $9::text IS NULL THEN NULL ELSE NOW() END, 50)
-       ON CONFLICT (tenant_id, entity_id, key) WHERE entity_id IS NOT NULL
+       ON CONFLICT (tenant_id, entity_id, key, COALESCE(jurisdiction, '--')) WHERE entity_id IS NOT NULL
        DO UPDATE SET status = EXCLUDED.status, resolved_value = EXCLUDED.resolved_value,
                      resolved_by = EXCLUDED.resolved_by, resolved_at = EXCLUDED.resolved_at`,
       [
@@ -284,10 +286,19 @@ describe('el neto del estado contra la variación real de caja y bancos', () => 
     await sembrarPoliticasDeFlujo(f);
     await julioConMovimiento(f);
     // Un tercio de peso tres veces: si algo redondea antes de sumar, la suma
-    // de secciones y el neto se separan en el cuarto decimal.
-    await asiento(f, 7, 'Tercio uno', f.cuentas['1110'], f.cuentas['4100'], '33.3333');
-    await asiento(f, 7, 'Tercio dos', f.cuentas['1110'], f.cuentas['4100'], '33.3333');
-    await asiento(f, 7, 'Tercio tres', f.cuentas['1110'], f.cuentas['4100'], '33.3334');
+    // de secciones y el neto se separan en el cuarto decimal. Son pólizas de
+    // antes de la regla del centavo, que el motor ya niega (MNE-001-862 parte
+    // 2g): se escriben como se postearon entonces.
+    for (const [description, amount] of [['Tercio uno', '33.3333'], ['Tercio dos', '33.3333'], ['Tercio tres', '33.3334']]) {
+      await insertLegacyPostedEntry({
+        entityId: f.entityId, date: '2026-07-10', entryType: JournalEntryType.STANDARD, description,
+        lines: [
+          { account_id: f.cuentas['1110'], debit_amount: amount, credit_amount: null, description },
+          { account_id: f.cuentas['4100'], debit_amount: null, credit_amount: amount, description },
+        ],
+        userId: f.userId,
+      });
+    }
 
     const e = await getCashFlowStatement(f.entityId, JULIO);
     const real = await movimientoRealDeEfectivo(f.entityId, JULIO);
@@ -959,6 +970,7 @@ describe('un ejercicio con cierre duro dentro del rango', () => {
     await julioConMovimiento(f, { receivable: '1140', payable: '2140' });
     await asiento(f, 12, 'Venta cobrada de diciembre', f.cuentas['1110'], f.cuentas['4100'], '3000.0000');
 
+    await acceptSealOverUnsealedMonths(f);
     await softClosePeriod(f.periodos[12], f.entityId, f.userId);
     await hardClosePeriod(f.periodos[12], f.entityId, f.userId, 'cierre del ejercicio');
 

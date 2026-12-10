@@ -373,13 +373,9 @@ describe('policy_decisions.jurisdiction tiene lector (J0.2), y la resolución de
   });
 
   it('y dentro del MISMO alcance sí desempata la jurisdicción: la de la entidad marcada gana a la universal de la entidad', async () => {
-    // La otra mitad del ORDER BY. Necesita dos filas de la MISMA entidad y por
-    // eso hoy sólo puede montarse retirando `uq_policy_entity_scope`, que es
-    // el índice de la 017 que J0.3 tiene que reemplazar (ver el hueco conocido
-    // de abajo). Se retira y se repone en esta prueba para no dejar la base de
-    // la corrida sin la unicidad que las demás dan por puesta.
+    // La otra mitad del ORDER BY. Needs two rows of the SAME entity, which
+    // migration 350 allows: its entity index carries the jurisdiction.
     const clave = 'politica_desempate_dentro';
-    await query('DROP INDEX uq_policy_entity_scope');
     try {
       await query(
         `INSERT INTO policy_decisions
@@ -402,10 +398,6 @@ describe('policy_decisions.jurisdiction tiene lector (J0.2), y la resolución de
         f.tenantId,
         clave,
       ]);
-      await query(
-        `CREATE UNIQUE INDEX uq_policy_entity_scope
-           ON policy_decisions (tenant_id, entity_id, key) WHERE entity_id IS NOT NULL`
-      );
     }
   });
 
@@ -413,8 +405,8 @@ describe('policy_decisions.jurisdiction tiene lector (J0.2), y la resolución de
     // El `COALESCE(jurisdiction, '--')` no es adorno: en SQL `NULL = NULL` es
     // NULL, así que un índice único sobre la columna pelada dejaría convivir
     // dos filas universales de la misma clave —dos respuestas a la misma
-    // pregunta— sin que nada lo impidiera. Aquí se comprueba con los dos
-    // índices de la 017 retirados, que son los que hoy tapan el resultado.
+    // pregunta— sin que nada lo impidiera. Migration 350 retired 017's two
+    // indexes, so this is the schema as deployed, with no index lifted.
     const clave = 'politica_centinela';
     const mete = (jurisdiccion: string | null, valor: string) =>
       query(
@@ -423,7 +415,6 @@ describe('policy_decisions.jurisdiction tiene lector (J0.2), y la resolución de
          VALUES ($1, NULL, $2, 'fiscal', 'pregunta', 'impacto', '[]'::jsonb, $3, $4, 'prueba')`,
         [f.tenantId, clave, valor, jurisdiccion]
       );
-    await query('DROP INDEX uq_policy_tenant_scope');
     try {
       await mete(null, 'a');
       // Dos universales: RECHAZADAS por el centinela.
@@ -449,39 +440,34 @@ describe('policy_decisions.jurisdiction tiene lector (J0.2), y la resolución de
         f.tenantId,
         clave,
       ]);
-      await query(
-        `CREATE UNIQUE INDEX uq_policy_tenant_scope
-           ON policy_decisions (tenant_id, key) WHERE entity_id IS NULL`
-      );
     }
   });
 
-  it('HUECO CONOCIDO · los dos índices de la 017 impiden todavía dos jurisdicciones por clave', async () => {
+  it('a tenant answers one key once per jurisdiction: the gap of 017 is closed by migration 350', async () => {
     const clave = 'politica_restaurantes';
-    await query(
-      `INSERT INTO policy_decisions
-         (tenant_id, entity_id, key, category, question, impact, options, default_value, jurisdiction, source)
-       VALUES ($1, NULL, $2, 'fiscal', 'pregunta', 'impacto', '[]'::jsonb, 'a', 'MX', 'prueba')`,
-      [f.tenantId, clave]
-    );
-    // La 075 creó `idx_policy_decisions_una_respuesta` CON la jurisdicción,
-    // pero NO retiró `uq_policy_tenant_scope` de la 017 —(tenant_id, key)
-    // WHERE entity_id IS NULL, sin jurisdicción—. Mientras ese índice siga,
-    // un inquilino no puede tener una respuesta 'MX' y otra 'US' para la
-    // misma clave, que es justo lo que la columna existe para permitir.
-    //
-    // La columna YA tiene lector (las dos pruebas de arriba), que es el
-    // criterio de J0.2. Lo que falta es de J0.3, y queda fijado aquí en vez
-    // de en la memoria de quien lo encontró: cuando esos índices se
-    // reemplacen, esta prueba se pone roja y hay que voltearla a «entra».
-    await expect(
+    const put = (jurisdiction: string, value: string) =>
       query(
         `INSERT INTO policy_decisions
            (tenant_id, entity_id, key, category, question, impact, options, default_value, jurisdiction, source)
-         VALUES ($1, NULL, $2, 'fiscal', 'pregunta', 'impacto', '[]'::jsonb, 'b', 'US', 'prueba')`,
+         VALUES ($1, NULL, $2, 'fiscal', 'pregunta', 'impacto', '[]'::jsonb, $3, $4, 'prueba')`,
+        [f.tenantId, clave, value, jurisdiction]
+      );
+    // This test pinned the gap: migration 080 added the jurisdiction and
+    // 017's `uq_policy_tenant_scope` (tenant_id, key) WHERE entity_id IS NULL
+    // still refused a second jurisdiction for the same key. Migration 350
+    // replaced that index by its equivalent with the jurisdiction.
+    try {
+      await put('MX', 'a');
+      await put('US', 'b');
+      const r = await query<{ jurisdiction: string }>(
+        `SELECT jurisdiction FROM policy_decisions
+          WHERE tenant_id = $1 AND key = $2 AND entity_id IS NULL ORDER BY jurisdiction COLLATE "C"`,
         [f.tenantId, clave]
-      )
-    ).rejects.toThrow(/uq_policy_tenant_scope|duplicate key/i);
+      );
+      expect(r.rows.map((x) => x.jurisdiction)).toEqual(['MX', 'US']);
+    } finally {
+      await query('DELETE FROM policy_decisions WHERE tenant_id = $1 AND key = $2', [f.tenantId, clave]);
+    }
   });
 });
 
@@ -569,17 +555,17 @@ describe('tax_parameters lleva su vigencia, y se lee por la fecha del hecho', ()
     await expect(
       getTaxParameters(ESTRECHO, ANIO, new Date(Date.UTC(ANIO, 6, 1))),
       'un día DESPUÉS del fin de vigencia recibió los parámetros'
-    ).rejects.toThrow(/No hay parámetros fiscales/);
+    ).rejects.toThrow(/No tax parameters of/);
 
     // Y pedir un ejercicio con la fecha de OTRO no es una búsqueda fuera de
     // rango: es una contradicción, y ninguna de las dos respuestas sería
     // correcta. Se rechaza por lo que es.
     await expect(
       getTaxParameters(JURIS, ANIO, new Date(Date.UTC(ANIO - 1, 11, 31)))
-    ).rejects.toThrow(/ejercicio 2031 con una fecha de otro año/);
+    ).rejects.toThrow(/tax year 2031 with a date of another year/);
     await expect(
       getTaxParameters(JURIS, ANIO, new Date(Date.UTC(ANIO + 1, 0, 1)))
-    ).rejects.toThrow(/ejercicio 2031 con una fecha de otro año/);
+    ).rejects.toThrow(/tax year 2031 with a date of another year/);
   });
 
   it('DOS VIGENCIAS EN EL MISMO AÑO YA CABEN: el hueco que J0.2 dejó abierto', async () => {

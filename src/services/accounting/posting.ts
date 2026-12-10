@@ -4,7 +4,7 @@ import { registrarAuditoria } from '../audit/audit-log.js';
 import { getPolicy } from '../policy/policy-service.js';
 import type pg from 'pg';
 import { withTransaction, currentTenant } from '../../database/connection.js';
-import { traeCamposFx, verificarOrigenFx } from '../fx/conversion.js';
+import { traeCamposFx, verificarOrigenFx, finerThanMinorUnit, minorUnitDecimals } from '../fx/conversion.js';
 import { validateJournalEntry } from './validation.js';
 import { nextEntityNumber } from '../../utils/sequence.js';
 import { AccountingError, ErrorCodes } from '../../utils/errors.js';
@@ -47,6 +47,48 @@ interface JournalEntryLineInput {
   // which is how an unapply reads back what that receipt moved
   // (ieps-cash-basis.ts). A reversal does not copy it.
   tags?: Record<string, unknown> | null;
+}
+
+/**
+ * MNE-001-862 part 2g · The adjusting entry of `ledger subcent correct`
+ * (MNE-001-863), named by BOTH marks it carries: the producer on each line's
+ * `tags`, which no hand door, REST route or AI approval writes, and the
+ * reference on the entry, which alone is free text. Persisted: never rename
+ * them.
+ */
+export const SUBCENT_ADJUSTMENT_PRODUCER = 'mnemosine/subcent-adjustment';
+export const subcentAdjustmentReference = (entityId: string): string => `subcent-adjust:${entityId}`;
+
+/**
+ * MNE-001-862 part 2g · THE LEDGER BOOKS THE FUNCTIONAL CURRENCY AT ITS MINOR
+ * UNIT. Half a cent on an account leaves an Anexo 24 trial balance that does
+ * not add up once rounded, so a line finer than the unit is refused, naming
+ * it; never cut, which would move money its producer did not state.
+ *
+ * Two writers are exempt, both by marks only the engine sets:
+ *   - the mirror of a posted entry (`isReversal`, set by
+ *     `reverseWithinTransaction` alone): it cancels what was posted before at
+ *     four decimals exactly as it was posted;
+ *   - a line of the subcent adjustment: its job is to take those fractions
+ *     out. A line, not the entry: each finer line carries the producer.
+ */
+function refuseFinerThanMinorUnit(
+  entityId: string,
+  description: string,
+  lines: readonly JournalEntryLineInput[],
+  functionalCurrency: string,
+  options?: { isReversal?: boolean; reference?: string }
+): void {
+  if (options?.isReversal) return;
+  const adjustment = options?.reference === subcentAdjustmentReference(entityId);
+  lines.forEach((line, i) => {
+    const amount = finerThanMinorUnit(functionalCurrency, [line.debit_amount, line.credit_amount]);
+    if (amount === undefined || (adjustment && line.tags?.producer === SUBCENT_ADJUSTMENT_PRODUCER)) return;
+    throw new AccountingError('LINE_FINER_THAN_MINOR_UNIT', {
+      key: 'error.LINE_FINER_THAN_MINOR_UNIT',
+      params: { line: i + 1, amount, currency: functionalCurrency, decimals: minorUnitDecimals(functionalCurrency), description },
+    });
+  });
 }
 
 // Attestations are fire-and-forget but must survive process shutdown: the
@@ -144,9 +186,7 @@ export async function exigirSegregacion(args: {
   if (politica.value === 'exigir') {
     throw new AccountingError(
       'SOD_QUIEN_CREA_NO_POSTEA',
-      `${args.referencia}: la política de segregación de funciones exige que quien aplica ` +
-        'no sea quien lo preparó. Que otro usuario lo aplique, o ajusta la política ' +
-        'segregacion_de_funciones en mnemosine pending.'
+      { key: 'error.SOD_QUIEN_CREA_NO_POSTEA.apply', params: { reference: args.referencia } }
     );
   }
   if (politica.value === 'alertar') {
@@ -182,9 +222,7 @@ async function autorizarPosteo(
   if (politica.value === 'exigir') {
     throw new AccountingError(
       'SOD_QUIEN_CREA_NO_POSTEA',
-      `${entry.entry_number}: la política de segregación de funciones exige que quien postea ` +
-        'no sea quien creó el borrador. Que otro usuario corra entry post, o ajusta la ' +
-        'política segregacion_de_funciones en mnemosine pending.'
+      { key: 'error.SOD_QUIEN_CREA_NO_POSTEA.post', params: { entry: entry.entry_number } }
     );
   }
   if (politica.value === 'alertar') {
@@ -239,25 +277,28 @@ export async function createJournalEntry(
     // disagree with each other, whatever the process clock is.
     const entryDay = toCalendarDate(entryDate);
 
-    // Find the fiscal period for the entry date
-    const periodResult = await client.query<{ id: string }>(
-      `SELECT id FROM fiscal_periods
-       WHERE entity_id = $1
-       AND start_date <= $2::date AND end_date >= $2::date
-       AND status NOT IN ('hard_close', 'locked')
-       AND ($3::uuid IS NULL OR id = $3::uuid)
-       ORDER BY period_number ASC LIMIT 1`,
+    // Find the fiscal period for the entry date. The same statement brings the
+    // entity's functional currency, which every line is judged by (MNE-001-862).
+    const periodResult = await client.query<{ id: string; functional_currency: string }>(
+      `SELECT fp.id, le.functional_currency FROM fiscal_periods fp
+       JOIN legal_entities le ON le.id = fp.entity_id
+       WHERE fp.entity_id = $1
+       AND fp.start_date <= $2::date AND fp.end_date >= $2::date
+       AND fp.status NOT IN ('hard_close', 'locked')
+       AND ($3::uuid IS NULL OR fp.id = $3::uuid)
+       ORDER BY fp.period_number ASC LIMIT 1`,
       [entityId, entryDay, options?.fiscalPeriodId ?? null]
     );
 
     if (periodResult.rows.length === 0) {
       throw new AccountingError(
         ErrorCodes.PERIOD_CLOSED,
-        'No open fiscal period found for the entry date'
+        { key: 'error.PERIOD_CLOSED.no_open_period' }
       );
     }
 
     const fiscalPeriodId = periodResult.rows[0].id;
+    const monedaFuncional = periodResult.rows[0].functional_currency;
 
     // R4 · LA MONEDA EXTRANJERA, CONVERTIDA EN EL ORIGEN (NIF B-15).
     //
@@ -266,22 +307,14 @@ export async function createJournalEntry(
     // dólares perdía su origen al nacer. Ahora las escribe — pero antes las
     // VERIFICA, porque el CHECK de la 001 solo exige que viajen juntas, no
     // que digan la verdad: el importe funcional debe SER foreign × rate
-    // redondeado half-up a 4 decimales, y una moneda declarada sin su origen
+    // redondeado half-up al centavo (MNE-001-862), y una moneda declarada sin su origen
     // completo se rechaza aquí con un error legible en vez de dejar salir el
-    // error crudo del CHECK. La moneda funcional se lee una sola vez y solo
-    // si alguna línea trae campos FX: el asiento 100% en moneda funcional no
-    // paga la consulta.
+    // error crudo del CHECK. La moneda funcional llega con el periodo: ningún
+    // asiento paga una consulta por ella.
     if (lines.some(traeCamposFx)) {
-      const monedaR = await client.query<{ functional_currency: string }>(
-        'SELECT functional_currency FROM legal_entities WHERE id = $1',
-        [entityId]
-      );
-      if (monedaR.rows.length === 0) {
-        throw new AccountingError('ENTITY_NOT_FOUND', `La entidad ${entityId} no existe o no es visible.`);
-      }
-      const monedaFuncional = monedaR.rows[0].functional_currency;
-      lines.forEach((line, i) => verificarOrigenFx(line, monedaFuncional, i + 1));
+      lines.forEach((line, i) => verificarOrigenFx(line, monedaFuncional, i + 1, options?.isReversal));
     }
+    refuseFinerThanMinorUnit(entityId, description, lines, monedaFuncional, options);
 
     // Generate entry number (atomic per-entity counter; the row lock it
     // takes lives until this transaction commits, so concurrent posts can
@@ -359,7 +392,7 @@ export async function createJournalEntry(
       if (!validation.isValid) {
         throw new AccountingError(
           'VALIDATION_FAILED',
-          `Validation failed: ${validation.errors.join('; ')}`
+          { key: 'error.VALIDATION_FAILED', params: { errors: validation.errors.join('; ') } }
         );
       }
 
@@ -467,17 +500,17 @@ export async function postJournalEntry(
     );
 
     if (entryResult.rows.length === 0) {
-      throw new AccountingError('ENTRY_NOT_FOUND', 'Journal entry not found');
+      throw new AccountingError('ENTRY_NOT_FOUND', { key: 'error.ENTRY_NOT_FOUND' });
     }
 
     const entry = entryResult.rows[0];
 
     if (entry.status === JournalEntryStatus.POSTED) {
-      throw new AccountingError('ALREADY_POSTED', 'Journal entry is already posted');
+      throw new AccountingError('ALREADY_POSTED', { key: 'error.ALREADY_POSTED.post' });
     }
 
     if (entry.status === JournalEntryStatus.VOID) {
-      throw new AccountingError('ENTRY_VOID', 'Cannot post a voided entry');
+      throw new AccountingError('ENTRY_VOID', { key: 'error.ENTRY_VOID.post' });
     }
 
     const linesResult = await client.query<JournalEntryLine>(
@@ -490,7 +523,7 @@ export async function postJournalEntry(
     if (!validation.isValid) {
       throw new AccountingError(
         'VALIDATION_FAILED',
-        `Validation failed: ${validation.errors.join('; ')}`
+        { key: 'error.VALIDATION_FAILED', params: { errors: validation.errors.join('; ') } }
       );
     }
 
@@ -602,12 +635,12 @@ async function bloquearPeriodoParaPostear(
   );
   const p = r.rows[0];
   if (!p) {
-    throw new AccountingError('PERIOD_NOT_FOUND', 'Fiscal period not found while posting');
+    throw new AccountingError('PERIOD_NOT_FOUND', { key: 'error.PERIOD_NOT_FOUND.posting' });
   }
   if (p.status === 'hard_close' || p.status === 'locked') {
     throw new AccountingError(
       'PERIOD_CLOSED',
-      `${p.period_name} is '${p.status}': it closed while this entry was in flight; nothing was posted`
+      { key: 'error.PERIOD_CLOSED.in_flight', params: { period: p.period_name, status: p.status } }
     );
   }
 }
@@ -617,7 +650,7 @@ async function tenantParaAuditoria(client: pg.PoolClient, entityId: string): Pro
   if (!tenantId) {
     throw new AccountingError(
       'TENANT_NO_RESUELTO',
-      `No se pudo determinar el inquilino de la entidad ${entityId}: el asiento no se escribe sin rastro de auditoría.`
+      { key: 'error.TENANT_NO_RESUELTO.entry', params: { entity: entityId } }
     );
   }
   return tenantId;
@@ -687,14 +720,29 @@ export async function reverseWithinTransaction(
   if (entry.status !== JournalEntryStatus.POSTED) {
     throw new AccountingError(
       'ENTRY_NOT_POSTED',
-      `Only posted entries can be reversed; ${entry.entry_number} is '${entry.status}' and never touched the ledger — reject or void it instead`
+      { key: 'error.ENTRY_NOT_POSTED', params: { entry: entry.entry_number, status: entry.status } }
     );
   }
   if (entry.reversed_by_entry_id) {
     throw new AccountingError(
       'ALREADY_REVERSED',
-      `Entry ${entry.entry_number} already has a reversal — reversing again would corrupt balances`
+      { key: 'error.ALREADY_REVERSED', params: { entry: entry.entry_number } }
     );
+  }
+  // MNE-001-879: the entry of an approved asset disposal is not reversed
+  // while its asset is `disposed`. Every door that reverses or voids an entry
+  // comes through here; `asset restore` gives the asset back its state first,
+  // in the same transaction, and only then reverses it. Loaded on demand:
+  // assets/ imports this module.
+  if (entry.source_type === 'ai_draft') {
+    const { disposedAssetOfEntry } = await import('../assets/asset-disposal-link.js');
+    const asset = await disposedAssetOfEntry(client, entry);
+    if (asset) {
+      throw new AccountingError(
+        'ASSET_DISPOSAL_NOT_REVERSIBLE',
+        { key: 'error.ASSET_DISPOSAL_NOT_REVERSIBLE', params: { entry: entry.entry_number, asset } }
+      );
+    }
   }
 
   const linesResult = await client.query<JournalEntryLine>(
@@ -769,7 +817,7 @@ export async function reverseJournalEntry(
   userId: string,
   options?: { reason?: string; reversalDate?: Date | string }
 ): Promise<JournalEntry> {
-  const attest: { info: { tenantId: string; entityId: string; entryId: string } | null } = {
+  const attest: { info: { tenantId: string; entityId: string; entryIds: string[] } | null } = {
     info: null,
   };
 
@@ -779,7 +827,7 @@ export async function reverseJournalEntry(
       [entryId]
     );
     if (entryResult.rows.length === 0) {
-      throw new AccountingError('ENTRY_NOT_FOUND', 'Journal entry not found');
+      throw new AccountingError('ENTRY_NOT_FOUND', { key: 'error.ENTRY_NOT_FOUND' });
     }
     const entry = entryResult.rows[0];
 
@@ -793,16 +841,52 @@ export async function reverseJournalEntry(
       description,
       options?.reversalDate ?? new Date()
     );
+    const followUps = await reversalFollowUps(client, entry, created, userId);
 
     const tenantId = await resolveTenantId(client, entry.entity_id);
-    if (tenantId) attest.info = { tenantId, entityId: entry.entity_id, entryId: created.id };
+    if (tenantId) attest.info = { tenantId, entityId: entry.entity_id, entryIds: [created.id, ...followUps.map((f) => f.id)] };
     return created;
   });
 
-  if (attest.info) {
-    attestEntryAsync(attest.info.tenantId, attest.info.entityId, attest.info.entryId);
+  const info = attest.info;
+  if (info) {
+    for (const id of info.entryIds) attestEntryAsync(info.tenantId, info.entityId, id);
   }
   return reversal;
+}
+
+/**
+ * MNE-001-612 · What the reversal of one entry posts besides its mirror, in
+ * the same transaction: today only a credit note's, whose held restitution
+ * the cheque's cashing already netted (`followNoteReversal`). Loaded on
+ * demand, since ar-ap-posting.ts imports this module. The caller attests
+ * what it returns after commit.
+ *
+ * MNE-001-646 · A depreciation entry posts nothing more, but its asset card
+ * is a stored sum of the rows the ledger backs, so it is refreshed here:
+ * the mirror and the card commit together. Loaded on demand for the same
+ * reason (assets/depreciation.ts imports this module).
+ */
+async function reversalFollowUps(
+  client: pg.PoolClient,
+  entry: JournalEntry,
+  mirror: JournalEntry,
+  userId: string
+): Promise<JournalEntry[]> {
+  if (entry.source_type === 'depreciation') {
+    const { refreshAssetCard } = await import('../assets/depreciation.js');
+    const refreshed = entry.source_id ? await refreshAssetCard(client, entry.entity_id, entry.source_id) : 0;
+    if (refreshed !== 1) {
+      throw new AccountingError(
+        'ASSET_CARD_NOT_REFRESHED',
+        { key: 'error.ASSET_CARD_NOT_REFRESHED', params: { entry: entry.entry_number } }
+      );
+    }
+    return [];
+  }
+  if (entry.source_type !== 'credit_note') return [];
+  const { followNoteReversal } = await import('./ar-ap-posting.js');
+  return followNoteReversal(client, entry, mirror, userId);
 }
 
 /**
@@ -821,23 +905,24 @@ export async function voidJournalEntryInTx(
   entryId: string,
   userId: string,
   reason: string
-): Promise<{ entry: JournalEntry; reversal: JournalEntry | null }> {
+): Promise<{ entry: JournalEntry; reversal: JournalEntry | null; followUps: JournalEntry[] }> {
   const entryResult = await client.query<JournalEntry>(
     'SELECT * FROM journal_entries WHERE id = $1 FOR UPDATE',
     [entryId]
   );
 
   if (entryResult.rows.length === 0) {
-    throw new AccountingError('ENTRY_NOT_FOUND', 'Journal entry not found');
+    throw new AccountingError('ENTRY_NOT_FOUND', { key: 'error.ENTRY_NOT_FOUND' });
   }
 
   const entry = entryResult.rows[0];
 
   if (entry.status === JournalEntryStatus.VOID) {
-    throw new AccountingError('ALREADY_VOID', 'Journal entry is already voided');
+    throw new AccountingError('ALREADY_VOID', { key: 'error.ALREADY_VOID' });
   }
 
   let reversal: JournalEntry | null = null;
+  let followUps: JournalEntry[] = [];
   if (entry.status === JournalEntryStatus.POSTED) {
     // reverseWithinTransaction rejects a second void via ALREADY_REVERSED.
     reversal = await reverseWithinTransaction(
@@ -847,6 +932,7 @@ export async function voidJournalEntryInTx(
       `Reversal of ${entry.entry_number}: ${reason}`,
       new Date()
     );
+    followUps = await reversalFollowUps(client, entry, reversal, userId);
     await client.query(
       `UPDATE journal_entries SET notes = COALESCE(notes, '') || $1 WHERE id = $2`,
       [`\nVoided: ${reason}`, entryId]
@@ -879,7 +965,7 @@ export async function voidJournalEntryInTx(
     reason,
   });
 
-  return { entry: updatedEntry.rows[0], reversal };
+  return { entry: updatedEntry.rows[0], reversal, followUps };
 }
 
 export async function voidJournalEntry(
@@ -887,23 +973,25 @@ export async function voidJournalEntry(
   userId: string,
   reason: string
 ): Promise<JournalEntry> {
-  const attest: { info: { tenantId: string; entityId: string; entryId: string } | null } = {
+  const attest: { info: { tenantId: string; entityId: string; entryIds: string[] } | null } = {
     info: null,
   };
 
   const result = await withTransaction(async (client) => {
-    const { entry, reversal } = await voidJournalEntryInTx(client, entryId, userId, reason);
+    const { entry, reversal, followUps } = await voidJournalEntryInTx(client, entryId, userId, reason);
     if (reversal) {
       const tenantId = await resolveTenantId(client, entry.entity_id);
       if (tenantId) {
-        attest.info = { tenantId, entityId: entry.entity_id, entryId: reversal.id };
+        // MNE-001-612: and what the reversal posted besides its mirror.
+        attest.info = { tenantId, entityId: entry.entity_id, entryIds: [reversal.id, ...followUps.map((f) => f.id)] };
       }
     }
     return entry;
   });
 
-  if (attest.info) {
-    attestEntryAsync(attest.info.tenantId, attest.info.entityId, attest.info.entryId);
+  const info = attest.info;
+  if (info) {
+    for (const id of info.entryIds) attestEntryAsync(info.tenantId, info.entityId, id);
   }
   return result;
 }

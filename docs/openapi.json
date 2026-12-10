@@ -275,6 +275,7 @@
                       "current_liabilities",
                       "long_term_liabilities",
                       "equity",
+                      "earned_capital",
                       "ori",
                       "revenue",
                       "cogs",
@@ -502,6 +503,7 @@
                       "current_liabilities",
                       "long_term_liabilities",
                       "equity",
+                      "earned_capital",
                       "ori",
                       "revenue",
                       "cogs",
@@ -3320,7 +3322,7 @@
         "x-exige-marcha-seca": false,
         "x-exige-compuerta-en-vivo": false,
         "x-exige-llave-de-idempotencia": false,
-        "x-escribe": "reconciliation_sessions (apertura de la sesion)",
+        "x-escribe": "reconciliation_sessions (in_progress, from the imported statement, by the service of bank reconciliation open); NEVER journal_entries",
         "x-permisos-requeridos": [
           "journal_entries:create"
         ],
@@ -3351,11 +3353,11 @@
                 "properties": {
                   "start_date": {
                     "type": "string",
-                    "pattern": "^\\d{4}-\\d{2}-\\d{2}"
+                    "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
                   },
                   "end_date": {
                     "type": "string",
-                    "pattern": "^\\d{4}-\\d{2}-\\d{2}"
+                    "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
                   },
                   "ending_balance_per_bank": {
                     "anyOf": [
@@ -3365,7 +3367,12 @@
                       {
                         "type": "number"
                       }
-                    ]
+                    ],
+                    "x-validacion-adicional": true
+                  },
+                  "statement_id": {
+                    "type": "string",
+                    "format": "uuid"
                   }
                 },
                 "required": [
@@ -4086,6 +4093,16 @@
                   "bank_account_id": {
                     "type": "string",
                     "format": "uuid"
+                  },
+                  "bank_amount": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "number"
+                      }
+                    ]
                   },
                   "applications": {
                     "type": "array",
@@ -5190,6 +5207,18 @@
                   },
                   "reference_number": {
                     "type": "string"
+                  },
+                  "check_number": {
+                    "type": "string"
+                  },
+                  "payer_bank": {
+                    "type": "string"
+                  },
+                  "payer_account": {
+                    "type": "string"
+                  },
+                  "payer_foreign_bank": {
+                    "type": "string"
                   }
                 },
                 "required": [
@@ -5197,8 +5226,7 @@
                   "payment_method",
                   "payment_amount"
                 ],
-                "additionalProperties": true,
-                "x-claves-desconocidas": "conservadas"
+                "additionalProperties": false
               }
             }
           }
@@ -5515,6 +5543,38 @@
                         "project_id": {
                           "type": "string",
                           "format": "uuid"
+                        },
+                        "currency_code": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "foreign_amount": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "number"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "exchange_rate": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "number"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
                         }
                       },
                       "required": [
@@ -5958,7 +6018,7 @@
         "x-exige-marcha-seca": false,
         "x-exige-compuerta-en-vivo": false,
         "x-exige-llave-de-idempotencia": false,
-        "x-escribe": "tax_form_filings",
+        "x-escribe": "nothing: refused by key (EFW2_LAYOUT_NOT_VERIFIED) until the record layout follows SSA Pub 42-007",
         "x-permisos-requeridos": [
           "payroll:approve"
         ],
@@ -6028,7 +6088,7 @@
         "x-exige-marcha-seca": false,
         "x-exige-compuerta-en-vivo": false,
         "x-exige-llave-de-idempotencia": false,
-        "x-escribe": "employees",
+        "x-escribe": "employees (the SSN is stored encrypted and never returned)",
         "x-permisos-requeridos": [
           "payroll:create"
         ],
@@ -6052,6 +6112,11 @@
                   "entity_id": {
                     "type": "string",
                     "format": "uuid"
+                  },
+                  "employee_number": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 30
                   },
                   "first_name": {
                     "type": "string",
@@ -6097,8 +6162,9 @@
                       }
                     ]
                   },
-                  "ssn_encrypted": {
-                    "type": "string"
+                  "ssn": {
+                    "type": "string",
+                    "pattern": "^(\\d{3})-?(\\d{2})-?(\\d{4})$"
                   },
                   "work_state": {
                     "type": "string"
@@ -6111,7 +6177,8 @@
                   },
                   "w4_data": {
                     "type": "object",
-                    "additionalProperties": {}
+                    "additionalProperties": {},
+                    "x-validacion-adicional": true
                   },
                   "salary_type": {
                     "type": "string",
@@ -6149,6 +6216,7 @@
                   }
                 },
                 "required": [
+                  "employee_number",
                   "first_name",
                   "last_name",
                   "country_code",
@@ -6497,6 +6565,80 @@
           },
           "403": {
             "$ref": "#/components/responses/SinPermiso"
+          },
+          "500": {
+            "$ref": "#/components/responses/ErrorInterno"
+          }
+        }
+      }
+    },
+    "/v1/payroll/employees/{id}/w4": {
+      "put": {
+        "operationId": "put_v1_payroll_employees_id_w4",
+        "tags": [
+          "payroll"
+        ],
+        "summary": "Mutating route declared \"escritura\".",
+        "x-riesgo": "escritura",
+        "x-agente-permitido": false,
+        "x-exige-marcha-seca": false,
+        "x-exige-compuerta-en-vivo": false,
+        "x-exige-llave-de-idempotencia": false,
+        "x-escribe": "employees.w4_data, employees.is_exempt_fit; audit_log",
+        "x-permisos-requeridos": [
+          "payroll:update"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/EntidadActiva"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "w4_data": {
+                    "type": "object",
+                    "additionalProperties": {},
+                    "x-validacion-adicional": true
+                  },
+                  "reason": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "w4_data"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "401": {
+            "$ref": "#/components/responses/NoAutenticado"
+          },
+          "403": {
+            "$ref": "#/components/responses/SinPermiso"
+          },
+          "422": {
+            "$ref": "#/components/responses/CuerpoInvalido"
           },
           "500": {
             "$ref": "#/components/responses/ErrorInterno"
@@ -7551,7 +7693,7 @@
         "x-exige-marcha-seca": false,
         "x-exige-compuerta-en-vivo": false,
         "x-exige-llave-de-idempotencia": false,
-        "x-escribe": "tax_form_filings + el archivo SUA; no transmite",
+        "x-escribe": "tax_form_filings + the quota reconciliation sheet, which the SUA does not import; nothing is sent",
         "x-permisos-requeridos": [
           "payroll:approve"
         ],
@@ -7880,6 +8022,82 @@
                 "additionalProperties": true,
                 "x-claves-desconocidas": "descartadas",
                 "x-validacion-adicional": true
+              }
+            }
+          }
+        },
+        "responses": {
+          "401": {
+            "$ref": "#/components/responses/NoAutenticado"
+          },
+          "403": {
+            "$ref": "#/components/responses/SinPermiso"
+          },
+          "422": {
+            "$ref": "#/components/responses/CuerpoInvalido"
+          },
+          "500": {
+            "$ref": "#/components/responses/ErrorInterno"
+          }
+        }
+      }
+    },
+    "/v1/pre-registrations/{id}/answer": {
+      "post": {
+        "operationId": "post_v1_pre_registrations_id_answer",
+        "tags": [
+          "pre-registrations"
+        ],
+        "summary": "Mutating route declared \"escritura\".",
+        "x-riesgo": "escritura",
+        "x-agente-permitido": false,
+        "x-exige-marcha-seca": false,
+        "x-exige-compuerta-en-vivo": false,
+        "x-exige-llave-de-idempotencia": false,
+        "x-escribe": "cfdi_classifications.decisions",
+        "x-permisos-requeridos": [
+          "bills:create"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/EntidadActiva"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "decision": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "answer": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "required": [
+                  "decision",
+                  "answer"
+                ],
+                "additionalProperties": true,
+                "x-claves-desconocidas": "descartadas"
               }
             }
           }
@@ -10038,6 +10256,82 @@
                 "additionalProperties": true,
                 "x-claves-desconocidas": "descartadas",
                 "x-validacion-adicional": true
+              }
+            }
+          }
+        },
+        "responses": {
+          "401": {
+            "$ref": "#/components/responses/NoAutenticado"
+          },
+          "403": {
+            "$ref": "#/components/responses/SinPermiso"
+          },
+          "422": {
+            "$ref": "#/components/responses/CuerpoInvalido"
+          },
+          "500": {
+            "$ref": "#/components/responses/ErrorInterno"
+          }
+        }
+      }
+    },
+    "/v1/xml/pre-registrations/{id}/answer": {
+      "post": {
+        "operationId": "post_v1_xml_pre_registrations_id_answer",
+        "tags": [
+          "xml"
+        ],
+        "summary": "Mutating route declared \"escritura\".",
+        "x-riesgo": "escritura",
+        "x-agente-permitido": false,
+        "x-exige-marcha-seca": false,
+        "x-exige-compuerta-en-vivo": false,
+        "x-exige-llave-de-idempotencia": false,
+        "x-escribe": "cfdi_classifications.decisions",
+        "x-permisos-requeridos": [
+          "bills:create"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/EntidadActiva"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "decision": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "answer": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "required": [
+                  "decision",
+                  "answer"
+                ],
+                "additionalProperties": true,
+                "x-claves-desconocidas": "descartadas"
               }
             }
           }

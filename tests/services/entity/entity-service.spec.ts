@@ -258,6 +258,24 @@ describe('validateEntityTaxProfile', () => {
     expect(() => validateEntityTaxProfile({ taxPostalCode: '1000' })).toThrow(/5 digits/);
     expect(() => validateEntityTaxProfile({ taxPostalCode: 'ABCDE' })).toThrow(ValidationError);
   });
+
+  // MNE-001-278 (#92): the RegistroPatronal of the payroll CFDI.
+  it('takes an IMSS registration of 11 letters and digits, upper case, with its hyphens and spaces dropped', () => {
+    expect(validateEntityTaxProfile({ imssRegistration: 'y54-12345-10-8' })).toEqual({ imss_registro_patronal: 'Y5412345108' });
+    expect(validateEntityTaxProfile({ imssRegistration: ' B5510768108 ' })).toEqual({ imss_registro_patronal: 'B5510768108' });
+  });
+
+  it('refuses any other registration by key, naming the value, en and es', () => {
+    for (const bad of ['B551076810', 'B55107681089', 'B551076810|', '']) {
+      const err = (() => {
+        try { validateEntityTaxProfile({ imssRegistration: bad }); return null; } catch (e) { return e as ValidationError; }
+      })();
+      expect(err).toBeInstanceOf(ValidationError);
+      expect(err?.messageKey?.key).toBe('error.VALIDATION_ERROR.entity.imss_registration_invalid');
+      expect(err?.message).toContain(`"${bad}" is not 11 letters and digits`);
+      expect(err?.localized('es')).toContain(`«${bad}» no son 11 letras y dígitos`);
+    }
+  });
 });
 
 describe('createEntity — regime and fiscal postal code', () => {
@@ -334,6 +352,50 @@ describe('createEntity — minimum-wage zone (MNE-001-377)', () => {
   });
 });
 
+describe('createEntity — the first month of the fiscal year (MNE-001-330)', () => {
+  const insert = (): [string, unknown[]] => {
+    const calls = mockClient.query.mock.calls as Array<[string, unknown[]]>;
+    return calls.find((c) => /INSERT INTO legal_entities/.test(c[0]))!;
+  };
+
+  it('a US entity starting in July stores 7 in fiscal_year_start_month and says so', async () => {
+    db();
+    const r = await createEntity({
+      name: 'Acme Inc', taxId: '12-3456789', country: 'USA', tenantId: TENANT, createdBy: USER, fiscalYearStartMonth: 7,
+    });
+    expect(insert()[0]).toMatch(/fiscal_year_start_month/);
+    expect(insert()[1][10]).toBe(7);
+    expect(r.fiscalYearStartMonth).toBe(7);
+  });
+
+  it('without one, January for both countries', async () => {
+    db();
+    const mx = await createEntity({ name: 'Acme SA', taxId: 'AAA010101AAA', country: 'MX', tenantId: TENANT, createdBy: USER });
+    expect(insert()[1][10]).toBe(1);
+    expect(mx.fiscalYearStartMonth).toBe(1);
+    mockClient.query.mockReset();
+    db();
+    await createEntity({ name: 'Acme Inc', taxId: '12-3456789', country: 'USA', tenantId: TENANT, createdBy: USER });
+    expect(insert()[1][10]).toBe(1);
+  });
+
+  it('a Mexican entity starting in July is refused by CFF art. 11 before touching the database', async () => {
+    db();
+    await expect(
+      createEntity({ name: 'Acme SA', taxId: 'AAA010101AAA', country: 'MX', tenantId: TENANT, createdBy: USER, fiscalYearStartMonth: 7 })
+    ).rejects.toThrow(expect.objectContaining({ code: 'FISCAL_YEAR_START_FIXED_BY_LAW' }));
+    expect(mockClient.query).not.toHaveBeenCalled();
+  });
+
+  it('a month that is not 1 to 12 is refused before touching the database', async () => {
+    db();
+    await expect(
+      createEntity({ name: 'Acme Inc', taxId: '12-3456789', country: 'USA', tenantId: TENANT, createdBy: USER, fiscalYearStartMonth: 13 })
+    ).rejects.toThrow(expect.objectContaining({ code: 'FISCAL_YEAR_START_INVALID' }));
+    expect(mockClient.query).not.toHaveBeenCalled();
+  });
+});
+
 describe('getEntityTaxProfile', () => {
   it('reads both columns inside the tenant and names the regime', async () => {
     (query as unknown as Mock).mockResolvedValue({ rows: [{ tax_regime: '626', tax_postal_code: '64000' }] });
@@ -399,7 +461,17 @@ describe('updateEntityTaxProfile', () => {
   });
 
   it('refuses an empty patch, naming the flags', async () => {
-    await expect(updateEntityTaxProfile('entity-1', TENANT, {}, AUDIT)).rejects.toThrow(/--tax-regime.*--tax-postal-code/);
+    await expect(updateEntityTaxProfile('entity-1', TENANT, {}, AUDIT)).rejects.toThrow(/--tax-regime.*--tax-postal-code.*--imss-registration/);
+  });
+
+  it('writes the IMSS registration in the same guarded UPDATE and returns it (MNE-001-278)', async () => {
+    dbEdit();
+    const p = await updateEntityTaxProfile('entity-1', TENANT, { imssRegistration: 'y54-12345-10-8' }, AUDIT);
+    expect(p).toMatchObject({ tax_postal_code: '01000', imss_registro_patronal: 'Y5412345108' });
+    const calls = mockClient.query.mock.calls as Array<[string, unknown[]]>;
+    const update = calls.find((c) => /UPDATE legal_entities/.test(c[0]))!;
+    expect(update[0]).toMatch(/imss_registro_patronal = \$3/);
+    expect(update[1]).toEqual(['entity-1', TENANT, 'Y5412345108']);
   });
 
   it('answers 404 for an entity outside the tenant', async () => {

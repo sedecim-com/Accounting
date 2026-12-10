@@ -1,9 +1,14 @@
 import Decimal from 'decimal.js';
+import type pg from 'pg';
 import { query, withTransaction, currentTenant } from '../../database/connection.js';
+import type { EntityScope } from '../../database/scope.js';
 import { createJournalEntry, attestEntryAsync } from './posting.js';
 import { reopenClosedPeriod, restorePeriodStatus } from './fiscal-calendar-service.js';
 import { JournalEntryType } from '../../types/index.js';
 import { sqlKeepsMexicanBooks } from '../jurisdiction/jurisdiction.js';
+import { filedReturnInForce } from '../fiscal/filed-returns.js';
+import { ValidationError } from '../../utils/errors.js';
+import { registrarAuditoria } from '../audit/audit-log.js';
 
 // ============================================================
 // RECLASIFICACIÓN DEL IVA DE CFDI PPD MAL ACREDITADO.
@@ -22,6 +27,19 @@ import { sqlKeepsMexicanBooks } from '../jurisdiction/jurisdiction.js';
 // Idempotente por construcción: cada reclasificación queda marcada con
 // source_type='iva_reclass' y source_id = el asiento original, y el censo
 // excluye lo ya reclasificado. Correrlo dos veces no duplica nada.
+//
+// MNE-001-1160: «already reclassed» means a reclass that stands. A reversed
+// one gave its VAT back to 1130 (the cap in iva-cash-basis.ts no longer counts
+// it), so the census lists the bill again with its current unpaid share; the
+// dry run shows it before anything is written.
+//
+// MNE-001-681 (#854): the same remedy for a received PUE posted before
+// MNE-001-492, whose entry also debited its VAT to 1130. It runs for one
+// entity and one month (`censusUnpaidLegacyPue`), lists only the bills still
+// unpaid, and refuses a month whose VAT return is kept as filed
+// (filed_tax_returns, migration 337): that month changes only by an amended
+// return (CFF art. 32). A PUE posted since MNE-001-492 debits 1135, so it is
+// never listed.
 // ============================================================
 
 /** Otra corrida se adelantó: no es un fallo, es la idempotencia funcionando. */
@@ -49,6 +67,14 @@ export interface HallazgoIvaPpd {
   cuenta_pendiente_code: string | null;
   bill_number: string | null;
   cfdi_uuid: string;
+  /** MNE-001-681 · The method the CFDI states: 'PPD', or 'PUE' for a legacy PUE. */
+  metodo_pago: string;
+  /** MNE-001-681 · The tenant and the entry's month (YYYY-MM), for the filed-return check. */
+  tenant_id: string;
+  entry_month: string;
+  bill_id: string;
+  /** MNE-001-681 · What the reclass would move: the VAT of the unpaid share. */
+  unpaid_vat: string;
 }
 
 const CENSO = `
@@ -85,7 +111,11 @@ SELECT
   pen.id   AS cuenta_pendiente_id,
   pen.code AS cuenta_pendiente_code,
   b.bill_number,
-  xd.cfdi_uuid
+  xd.cfdi_uuid,
+  xd.metodo_pago,
+  le.tenant_id,
+  b.id AS bill_id,
+  to_char(je.entry_date, 'YYYY-MM') AS entry_month
 FROM journal_entry_lines jel
 JOIN iva_acreditable acr ON acr.id = jel.account_id
 JOIN journal_entries je  ON je.id = jel.journal_entry_id
@@ -110,11 +140,14 @@ WHERE le.tenant_id = $1
   AND ${sqlKeepsMexicanBooks('le')}
   AND je.status = 'posted'
   AND jel.debit_amount > 0
-  AND xd.metodo_pago = 'PPD'
+  AND xd.metodo_pago = $4
+  -- MNE-001-681: a legacy PUE is asked for one month, and only while unpaid.
+  AND ($5::date IS NULL OR (date_trunc('month', je.entry_date) = $5::date AND b.amount_due > 0))
   AND je.reversed_by_entry_id IS NULL
   AND NOT EXISTS (
     SELECT 1 FROM journal_entries r
      WHERE r.source_type = $3 AND r.source_id = je.id AND r.status = 'posted'
+       AND r.reversed_by_entry_id IS NULL
   )
   AND ($2::uuid IS NULL OR le.id = $2::uuid)
 ORDER BY le.name, je.entry_date, je.entry_number`;
@@ -128,8 +161,49 @@ export async function censarIvaPpd(
     tenantId,
     entityId ?? null,
     ORIGEN_RECLASIFICACION,
+    'PPD',
+    null,
   ]);
-  return r.rows;
+  return r.rows.map(withUnpaidVat);
+}
+
+const withUnpaidVat = (h: HallazgoIvaPpd): HallazgoIvaPpd => ({
+  ...h,
+  unpaid_vat: unpaidShareOfIva(h.importe, h.saldo_documento, h.total_documento).toFixed(4),
+});
+
+const ISO_MONTH = /^\d{4}-(0[1-9]|1[0-2])$/;
+
+/** Refuses by key when the month's VAT return is kept as filed. */
+async function assertMonthNotFiled(scope: EntityScope, month: string, client?: pg.PoolClient): Promise<void> {
+  const filed = await filedReturnInForce(scope, 'iva_monthly', month, client);
+  if (filed) {
+    throw new ValidationError(
+      { key: 'iva_reclass.month_filed', params: { month, acknowledgement: filed.acknowledgementNumber } },
+      'month'
+    );
+  }
+}
+
+/**
+ * MNE-001-681 · The received PUE bills of one entity and month (YYYY-MM)
+ * whose entry debited their VAT to the creditable account and that are still
+ * unpaid, each with the VAT of its unpaid share. Writes nothing. Refuses by
+ * key a malformed month and a month whose VAT return is kept as filed.
+ */
+export async function censusUnpaidLegacyPue(scope: EntityScope, month: string): Promise<HallazgoIvaPpd[]> {
+  if (!ISO_MONTH.test(month)) {
+    throw new ValidationError({ key: 'iva_reclass.month_invalid', params: { value: month } }, 'month');
+  }
+  await assertMonthNotFiled(scope, month);
+  const r = await query<HallazgoIvaPpd>(CENSO, [
+    scope.tenantId,
+    scope.entityId,
+    ORIGEN_RECLASIFICACION,
+    'PUE',
+    `${month}-01`,
+  ]);
+  return r.rows.map(withUnpaidVat);
 }
 
 export interface ResultadoReclasificacion {
@@ -216,12 +290,16 @@ export async function reclasificarIvaPpd(
     }
 
     const parcial = aReclasificar.lessThan(h.importe);
-    const motivo =
-      `Reclasificación de IVA: el CFDI ${h.cfdi_uuid} es PPD y su IVA no era acreditable ` +
-      `al recibir la factura (se acredita con el REP).` +
-      (parcial
-        ? ` Sólo la parte no pagada: ${aReclasificar.toFixed(4)} de ${new Decimal(h.importe).toFixed(4)}.`
-        : '');
+    const pue = h.metodo_pago === 'PUE';
+    const share = ` ${aReclasificar.toFixed(4)} of ${new Decimal(h.importe).toFixed(4)}.`;
+    const motivo = pue
+      ? `VAT reclass: CFDI ${h.cfdi_uuid} is a PUE posted before MNE-001-492 and still unpaid; ` +
+        'its VAT is creditable when paid (LIVA art. 5 fr. III).' + (parcial ? ` Unpaid share only:${share}` : '')
+      : `Reclasificación de IVA: el CFDI ${h.cfdi_uuid} es PPD y su IVA no era acreditable ` +
+        `al recibir la factura (se acredita con el REP).` +
+        (parcial
+          ? ` Sólo la parte no pagada: ${aReclasificar.toFixed(4)} de ${new Decimal(h.importe).toFixed(4)}.`
+          : '');
     let estadoPrevio: string | null = null;
 
     try {
@@ -238,30 +316,42 @@ export async function reclasificarIvaPpd(
         const yaHecha = await client.query(
           `SELECT 1 FROM journal_entries
             WHERE source_type = $1 AND source_id = $2 AND status = 'posted'
+              AND reversed_by_entry_id IS NULL
             LIMIT 1`,
           [ORIGEN_RECLASIFICACION, h.entry_id]
         );
         if (yaHecha.rowCount && yaHecha.rowCount > 0) {
           throw new YaReclasificado();
         }
+        // MNE-001-681: a return recorded since the dry run closes the month.
+        // The filed-returns writer's lock orders this read after its write.
+        if (pue) {
+          await client.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))',
+            [`filed_tax_returns:${h.entity_id}:iva_monthly`]);
+          await assertMonthNotFiled(
+            { kind: 'entity', tenantId: h.tenant_id, entityId: h.entity_id }, h.entry_month, client
+          );
+        }
 
         const asiento = await createJournalEntry(
           h.entity_id,
           h.entry_date,
           JournalEntryType.CORRECTION,
-          `Reclasificación IVA PPD — ${h.entry_number}`,
+          pue ? `VAT reclass, unpaid PUE — ${h.entry_number}` : `Reclasificación IVA PPD — ${h.entry_number}`,
           [
             {
               account_id: h.cuenta_pendiente_id as string,
               debit_amount: aReclasificar.toFixed(4),
               credit_amount: null,
-              description: `IVA pendiente de acreditar — CFDI ${h.cfdi_uuid}`,
+              description: pue ? `VAT pending credit — CFDI ${h.cfdi_uuid}` : `IVA pendiente de acreditar — CFDI ${h.cfdi_uuid}`,
             },
             {
               account_id: h.cuenta_acreditable_id,
               debit_amount: null,
               credit_amount: aReclasificar.toFixed(4),
-              description: `Sale de IVA acreditable — ${h.bill_number ?? h.entry_number}`,
+              description: pue
+                ? `Out of creditable VAT — ${h.bill_number ?? h.entry_number}`
+                : `Sale de IVA acreditable — ${h.bill_number ?? h.entry_number}`,
             },
           ],
           actorUserId,
@@ -281,6 +371,17 @@ export async function reclasificarIvaPpd(
         // silencio; desde ATE-1 vuelve INSELLABLE el periodo entero, así que
         // el incumplimiento del contrato dejó de ser gratis.
         aAtestar.push({ entityId: h.entity_id, entryId: asiento.id });
+        // MNE-001-681: one row on the bill says why its VAT left the creditable account.
+        await registrarAuditoria(client, {
+          tenantId: h.tenant_id,
+          legalEntityId: h.entity_id,
+          userId: actorUserId,
+          action: 'update',
+          entityType: 'bills',
+          entityId: h.bill_id,
+          newValues: { iva_reclass_entry_id: asiento.id, amount: aReclasificar.toFixed(4), month: h.entry_month },
+          reason: motivo,
+        });
       });
       reclasificados += 1;
       montoReclasificado += aReclasificar.toNumber();

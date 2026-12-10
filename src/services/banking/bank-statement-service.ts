@@ -10,7 +10,14 @@ import { getPolicy } from '../policy/policy-service.js';
 import { ConflictError, NotFoundError, ValidationError } from '../../utils/errors.js';
 import { decrypt } from '../../utils/encryption.js';
 import { STATEMENT_SOURCE_FORMATS } from '../../database/enums.js';
-import type { ExtractoLeido } from './parsers/tipos.js';
+import { finerThanMinorUnit, minorUnitDecimals } from '../fx/conversion.js';
+import type { ExtractoLeido, LineaLeida } from './parsers/tipos.js';
+import {
+  applyStoredCorrections,
+  findCorrectionTargets,
+  planCorrections,
+  type EncodedLine,
+} from './statement-corrections.js';
 import { classifyBankLine } from './transaction-classifier.js';
 import {
   huellaDeCuenta,
@@ -414,6 +421,12 @@ export function normalizarExtracto(
   saldoFinalPrevio: string | null,
   opts: { perfil?: string; saldoFinalEsperado?: string }
 ): EstadoNormalizado {
+  // MNE-001-1154 · A CARD STATEMENT ENTERS ONLY A CARD. The reader stores it in
+  // the card's frame, debt positive, which only a liability reads right
+  // (`enMarcoDelMayor`): in a checking account the debt would be money held.
+  if (leido.accountType === 'credit-card' && cuenta.account_type !== 'credit-card') {
+    throw new ValidationError({ key: 'error.VALIDATION_ERROR.bank_ofx.credit_card', params: { type: cuenta.account_type } });
+  }
   const avisos: string[] = [...(leido.avisos ?? [])];
   const formato = leido.formato;
   if (!(FORMATOS_VALIDOS as readonly string[]).includes(formato)) {
@@ -525,6 +538,43 @@ export function normalizarExtracto(
   };
 }
 
+/**
+ * MNE-001-1020 (#1066) · A statement movement finer than the minor unit of its
+ * account's currency is refused, by key, never cut. The readers keep up to the
+ * column's four decimals, and since MNE-001-862 the treasury skips such a
+ * movement as `finer-than-minor-unit`: a file with a fee of -348.1234 entered
+ * whole and that fee never reached the books. A bank states no fraction of a
+ * cent, so the figure is a misread cell or a hand-edited file, and the person
+ * corrects the file. The account's currency, because `bank_transactions.amount`
+ * is in it: a dollar account takes cents of a dollar, a yen account no
+ * decimals. Names the first such movement: its number in the file, its date,
+ * and its line in the file when the reader kept one (CSV, MT940 and OFX do).
+ */
+export function refuseMovementFinerThanMinorUnit(
+  lines: readonly Pick<LineaLeida, 'fecha' | 'importe' | 'crudo'>[],
+  account: { account_name: string; currency_code: string },
+  file: string
+): void {
+  const currency = account.currency_code.trim().toUpperCase();
+  const i = lines.findIndex((l) => finerThanMinorUnit(currency, [l.importe]) !== undefined);
+  if (i < 0) return;
+  const movement = lines[i];
+  const line = movement.crudo.__linea ?? movement.crudo.__line;
+  throw new ValidationError({
+    key: 'error.VALIDATION_ERROR.bank_movement_minor_unit',
+    params: {
+      file,
+      row: i + 1,
+      line: typeof line === 'number' ? line : 'none',
+      date: movement.fecha,
+      amount: movement.importe,
+      currency,
+      decimals: minorUnitDecimals(currency),
+      account: account.account_name,
+    },
+  });
+}
+
 // ── IMPORT ──────────────────────────────────────────────────────────────
 
 /**
@@ -570,12 +620,25 @@ export async function importarEstadoDeCuenta(
       );
     }
 
-    const leido = await opts.leer({
+    const read = await opts.leer({
       ruta: entrada.ruta,
       contenido,
       ...(opts.formato === undefined ? {} : { formato: opts.formato }),
       ...(opts.perfil === undefined ? {} : { perfil: opts.perfil }),
     });
+    // MNE-001-1155 · A BANK'S CORRECTION IS APPLIED, NOT STORED AS ONE MORE
+    // LINE. Planned before anything is normalised or checked, so the derived
+    // opening, the seven checks and `line_count` see the lines the statement
+    // really holds; a correction of a reconciled movement refuses the file here.
+    const corrections = planCorrections(
+      read.lineas,
+      await findCorrectionTargets(client, entrada.entityId, cuenta.id, read.lineas)
+    );
+    const leido: ExtractoLeido = {
+      ...read,
+      lineas: corrections.lines,
+      avisos: [...(read.avisos ?? []), ...corrections.warnings],
+    };
 
     const anterior = await client.query<{ closing_balance: string }>(
       `SELECT closing_balance::text AS closing_balance
@@ -628,6 +691,9 @@ export async function importarEstadoDeCuenta(
           impiden.map((h) => `${h.check} — ${h.detalle}`).join('; ')
       );
     }
+    // After the identity and currency checks, which say the file is not this
+    // account's, and before the first write: nothing of the file is kept.
+    refuseMovementFinerThanMinorUnit(leido.lineas, cuenta, archivo);
 
     await client.query(
       `INSERT INTO bank_statements (
@@ -642,10 +708,39 @@ export async function importarEstadoDeCuenta(
       ]
     );
 
+    const tenantId = await tenantDe(client, entrada.entityId);
+    await applyStoredCorrections(
+      client,
+      { tenantId, entityId: entrada.entityId, userId: entrada.userId, bankAccountId: cuenta.id, statementId },
+      corrections.stored,
+      (l) => encodeLine(l, `FITID ${l.referencia ?? ''}`)
+    );
     const entered = await insertarLineas(client, cuenta.id, statementId, leido);
     const importadas = entered.length;
     const skipped = await nameSkippedLines(client, entrada.entityId, cuenta.id, leido, entered);
     const duplicadas = skipped.length;
+
+    // MNE-001-671 (#770) · A FILE THAT BRINGS NOTHING NEW STORES NOTHING. The
+    // statement row above went in before its lines; when every line was
+    // skipped it would stay as a document with two balances and no movement,
+    // offered to `list`, to reconciliation, and to the next import as the
+    // neighbour its continuity is measured against. Thrown inside the
+    // transaction, in a dry run too, so nothing of the file is kept. A file
+    // with no lines at all is not this case: a month with no movement is a
+    // statement.
+    if (leido.lineas.length > 0 && importadas === 0) {
+      throw new StatementHoldsNothingNewError({
+        file: archivo,
+        sha256,
+        account: { id: cuenta.id, name: cuenta.account_name },
+        linesRead: leido.lineas.length,
+        duplicates: duplicadas,
+        skipped,
+        existingStatements: await statementsHolding(client, entrada.entityId, cuenta.id, skipped),
+        looseLines: skipped.filter((x) => x.existingStatementId === null).length,
+        dryRun: opts.dryRun === true,
+      });
+    }
 
     const avisos = [...norm.avisos];
     if (skipped.length > 0) {
@@ -663,7 +758,6 @@ export async function importarEstadoDeCuenta(
     // E0.3). Recomputing it here to probe earlier would be a second recipe
     // that drifts in silence. Inside the transaction "block" still means
     // nothing of the file ever becomes visible.
-    const tenantId = await tenantDe(client, entrada.entityId);
     const overlaps = await probeOverlaps(client, entrada.entityId, cuenta.id, statementId, leido, entered);
     const overlapPolicy = await readOverlapPolicy(client, tenantId, entrada.entityId);
     if (overlaps.length > 0) {
@@ -758,6 +852,26 @@ function esViolacionUnica(e: unknown, restriccion: string): boolean {
   return err.code === '23505' && err.constraint === restriccion;
 }
 
+/**
+ * A line as `bank_transactions` stores it, shared by the insert and by a
+ * bank's REPLACE of a stored row (MNE-001-1155). The raw data is an envelope,
+ * not a flat dump: `crudo` is the bank's row as it came, readable again
+ * without guessing which keys the importer added.
+ */
+function encodeLine(l: LineaLeida, at: string): EncodedLine {
+  const importe = dec(l.importe, at);
+  return {
+    amount: importe.toFixed(4),
+    type: tipoDeMovimiento(importe, l.tipo, l.descripcion),
+    rawData: {
+      crudo: l.crudo ?? {},
+      referencia: l.referencia?.trim() ?? null,
+      tipo: l.tipo ?? null,
+      fecha_valor: l.fechaValor ?? null,
+    },
+  };
+}
+
 /** A file line that entered, by its 0-based position. */
 interface EnteredLine {
   index: number;
@@ -779,7 +893,7 @@ async function insertarLineas(
     const valores: unknown[] = [];
     const filas: string[] = [];
     lote.forEach((l, i) => {
-      const importe = dec(l.importe, `línea ${desde + i + 1}`);
+      const row = encodeLine(l, `línea ${desde + i + 1}`);
       const ref = l.referencia?.trim();
       const b = i * 11;
       filas.push(
@@ -795,17 +909,10 @@ async function insertarLineas(
         ref && promovibles.has(ref) ? ref : null,
         assertFecha(l.fecha, `línea ${desde + i + 1}`),
         l.fechaValor ? assertFecha(l.fechaValor, `fecha valor de la línea ${desde + i + 1}`) : null,
-        importe.toFixed(4),
-        tipoDeMovimiento(importe, l.tipo, l.descripcion),
+        row.amount,
+        row.type,
         l.descripcion ?? '',
-        // Envoltura y no volcado plano: `crudo` es la fila del banco tal cual y
-        // tiene que poder releerse sin adivinar qué claves puso el importador.
-        JSON.stringify({
-          crudo: l.crudo ?? {},
-          referencia: ref ?? null,
-          tipo: l.tipo ?? null,
-          fecha_valor: l.fechaValor ?? null,
-        }),
+        JSON.stringify(row.rawData),
         // `import_batch_id` llevaba desde la 003 un uuid sin tabla detrás.
         // Ahora esa tabla existe y es la misma que el lote: son el mismo hecho.
         statementId
@@ -864,6 +971,70 @@ export interface OverlapLine {
   transactionId: string;
   existingStatementId: string;
   existingFile: string | null;
+}
+
+/** A statement that already holds lines of a refused file. */
+export interface HoldingStatement {
+  id: string;
+  file: string | null;
+  periodStart: string;
+  periodEnd: string;
+}
+
+/** What a refused file was: the counts and where its lines already are. */
+export interface NothingNewVerdict {
+  file: string;
+  sha256: string;
+  account: { id: string; name: string };
+  linesRead: number;
+  duplicates: number;
+  skipped: SkippedLine[];
+  existingStatements: HoldingStatement[];
+  /** Lines already in the account that hang from no statement (REST). */
+  looseLines: number;
+  dryRun: boolean;
+}
+
+/**
+ * Every line of the file is already in the account by the bank's native id
+ * (MNE-001-671, #770). A 422: the file is fine, it just adds nothing, and the
+ * caller can read `verdict` instead of parsing the message.
+ */
+export class StatementHoldsNothingNewError extends ValidationError {
+  constructor(public readonly verdict: NothingNewVerdict) {
+    super({
+      key: 'bank.import.nothing_new',
+      params: {
+        account: verdict.account.name,
+        count: verdict.duplicates,
+        statements: verdict.existingStatements
+          .map((x) => `${x.file === null ? '' : `${x.file} `}(${x.periodStart}..${x.periodEnd}, ${x.id})`)
+          .join('; '),
+        held: verdict.existingStatements.length === 0 ? 'none' : 'some',
+        loose: verdict.looseLines,
+      },
+    });
+    this.name = 'StatementHoldsNothingNewError';
+  }
+}
+
+/** The statements the skipped lines hang from: one read by primary key, on the refused path only. */
+async function statementsHolding(
+  client: pg.PoolClient,
+  entityId: string,
+  bankAccountId: string,
+  skipped: SkippedLine[]
+): Promise<HoldingStatement[]> {
+  const ids = [...new Set(skipped.flatMap((x) => (x.existingStatementId === null ? [] : [x.existingStatementId])))];
+  if (ids.length === 0) return [];
+  const r = await client.query<{ id: string; file_name: string | null; period_start: string; period_end: string }>(
+    `SELECT id, file_name, period_start::text AS period_start, period_end::text AS period_end
+       FROM bank_statements
+      WHERE id = ANY($1::uuid[]) AND bank_account_id = $2 AND entity_id = $3
+      ORDER BY period_start, id`,
+    [ids, bankAccountId, entityId]
+  );
+  return r.rows.map((x) => ({ id: x.id, file: x.file_name, periodStart: x.period_start, periodEnd: x.period_end }));
 }
 
 const OVERLAP_POLICY_KEY = 'bank_statement_overlap';

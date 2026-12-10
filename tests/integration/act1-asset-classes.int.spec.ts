@@ -103,9 +103,10 @@ describe('a Mexican entity is born with its asset classes', () => {
     });
   });
 
-  it('a foreign entity gets none: those rates are not its law', async () => {
+  it('a United States entity gets none of these: those rates are not its law (its own: MNE-001-990)', async () => {
     const U = await crearInquilino('ACT-1 delaware', { pais: 'US' });
-    expect(await classesOf(U.entityId)).toEqual([]);
+    const c = await classesOf(U.entityId);
+    expect(c.filter((x) => x.max_tax_rate !== null || /LISR/.test(x.legal_basis))).toEqual([]);
   });
 });
 
@@ -138,13 +139,13 @@ describe('`tasa_lisr` posts at the rate, and the basis of a posted asset is lock
     await seedPolicies({ tenantId: D.tenantId, entityId: D.entityId });
     const id = await registerDie(D);
     expect((await runMonthlyDepreciation(D.entityId, D.periodos[1], D.userId)).processed).toBe(1);
-    expect(await postedRows(id)).toEqual(['3428.5714']);
+    expect(await postedRows(id)).toEqual(['3428.5700']);
 
     await resolvePolicy({ tenantId: D.tenantId, entityId: D.entityId }, 'base_depreciacion', 'tasa_lisr', D.userId);
     const plan = await planDeDepreciacion(D.entityId, D.periodos[2]);
     expect(plan.omitidos.find((o) => o.asset_id === id)?.motivo).toBe('base_bloqueada');
     const r = await runMonthlyDepreciation(D.entityId, D.periodos[2], D.userId);
     expect(r.errors.join(' ')).toMatch(/cannot change/);
-    expect(await postedRows(id)).toEqual(['3428.5714']);
+    expect(await postedRows(id)).toEqual(['3428.5700']);
   });
 });

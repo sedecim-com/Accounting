@@ -32,6 +32,7 @@
 // ============================================================
 
 import type { Locale } from '../../i18n/locale.js';
+import { AccountingError, ValidationError } from '../../utils/errors.js';
 
 /** Autoridad fiscal que gobierna a la entidad. El producto arranca con dos. */
 export type JurisdictionCode = 'MX' | 'US';
@@ -183,7 +184,7 @@ export function jurisdictionOf(e: EntityWithJurisdiction): Jurisdiction {
   return {
     fiscal,
     books,
-    legalCurrency: fiscal === 'MX' ? 'MXN' : 'USD',
+    legalCurrency: JURISDICTIONS[fiscal].legalCurrency,
   };
 }
 
@@ -241,6 +242,21 @@ export function keepsMexicanBooks(
   return country === 'ABSENT' || country === 'MX';
 }
 
+/** The fiscal stratum of the chart an entity is seeded with (MNE-001-329, J0.5). */
+export type FiscalStratum = 'MX' | 'US' | 'neutral';
+
+/**
+ * Mexican books keep the Mexican stratum, whatever the country, as they
+ * always did; of the rest, an entity whose fiscal authority is the United
+ * States gets the US stratum, and any other country the neutral one. Not
+ * `jurisdictionOf(e).fiscal` alone, for the two reasons written above
+ * `keepsMexicanBooks`: a Delaware company on NIF books, and a Canadian one.
+ */
+export function fiscalStratumOf(e: EntityWithJurisdiction): FiscalStratum {
+  if (keepsMexicanBooks(e.incorporation_country, e.accounting_standard)) return 'MX';
+  return jurisdictionOf(e).fiscal === 'US' ? 'US' : 'neutral';
+}
+
 /**
  * El MISMO predicado, escrito en SQL, para las consultas que tienen que
  * acotar dentro del `WHERE`.
@@ -290,6 +306,95 @@ export function sqlKeepsMexicanBooks(alias: string): string {
   );
 }
 
+/**
+ * `jurisdictionOf(e).fiscal`, written in SQL (MNE-001-324, #123).
+ *
+ * The policy panel resolves by the fiscal authority of the entity, and its
+ * reader has the entity only by id. This fragment lets `getPolicy` learn the
+ * jurisdiction inside the query that already reads the row, instead of
+ * paying a second round trip on every policy read.
+ *
+ * Same normalisation as `readCountry`: spaces trimmed and upper case; 'US'
+ * and 'USA' are the United States and everything else, absent or unknown, is
+ * Mexico (rule (b) of `jurisdictionOf`). The integration suite runs both
+ * halves over the same list of countries.
+ *
+ * @param alias alias of `legal_entities` in the query.
+ */
+export function sqlFiscalJurisdiction(alias: string): string {
+  if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(alias)) {
+    throw new Error(`Invalid table alias for the jurisdiction expression: ${JSON.stringify(alias)}`);
+  }
+  return `(CASE WHEN coalesce(upper(btrim(${alias}.incorporation_country)), '') IN ('US', 'USA') THEN 'US' ELSE 'MX' END)`;
+}
+
+// ============================================================
+// WHO MAY ACT BEFORE THE SAT (MNE-001-331, #123)
+//
+// An Anexo 24 file, a CFDI and a Contalink key are acts before the SAT, made
+// with the RFC of a Mexican taxpayer. Eight sites used to decide it from
+// `tax_id_type` alone; they now ask the fiscal axis first, as the panel (324)
+// and the calendar (330) do, and the RFC second. Not `keepsMexicanBooks`: the
+// books an entity keeps do not make the SAT its authority, and a Delaware
+// company keeping NIF books still files with the IRS.
+//
+// The pairs the entity door writes (MX + rfc, US + ein) answer as before. The
+// one pair that changes is a US entity identified by an RFC, which only a
+// hand-written row has: accepted before, refused now by its jurisdiction.
+// ============================================================
+
+/** What the SAT predicate reads of the entity: its jurisdiction and its identifier. */
+export interface EntityWithTaxId extends EntityWithJurisdiction {
+  tax_id_type?: string | null;
+}
+
+/** Why an entity cannot act before the SAT. */
+export type SatTaxpayerGap = 'not_mexican' | 'without_rfc';
+
+/** Null when the entity is a SAT taxpayer: Mexican by its fiscal axis and identified by an RFC. */
+export function satTaxpayerGap(e: EntityWithTaxId): SatTaxpayerGap | null {
+  if (jurisdictionOf(e).fiscal !== 'MX') return 'not_mexican';
+  if (e.tax_id_type !== 'rfc') return 'without_rfc';
+  return null;
+}
+
+/** The SAT document a refusal names; the catalogue renders each in the reader's language. */
+export type SatDocument = 'catalogo' | 'balanza' | 'polizas' | 'cfdi';
+
+/** Refuses, by key, an entity that cannot file `document` before the SAT. */
+export function assertSatTaxpayer(e: EntityWithTaxId & { name: string }, document: SatDocument): void {
+  const gap = satTaxpayerGap(e);
+  if (gap === 'not_mexican') {
+    // Only a declared US/USA reaches here (rule (b)), so the country is a string.
+    throw new ValidationError(
+      {
+        key: 'error.VALIDATION_ERROR.sat_taxpayer.not_mexican',
+        params: { name: e.name, jurisdiction: jurisdictionOf(e).fiscal, country: String(e.incorporation_country).trim(), document },
+      },
+      'entity_id'
+    );
+  }
+  if (gap === 'without_rfc') {
+    throw new ValidationError(
+      {
+        key: 'error.VALIDATION_ERROR.sat_taxpayer.without_rfc',
+        params: { name: e.name, type: (e.tax_id_type ?? '—').toUpperCase(), document },
+      },
+      'tax_id_type'
+    );
+  }
+}
+
+/**
+ * `satTaxpayerGap(e) === null`, written in SQL, for a query that scopes inside
+ * its WHERE. A boolean, never NULL: `coalesce` keeps a NULL `tax_id_type` false.
+ *
+ * @param alias alias of `legal_entities` in the query.
+ */
+export function sqlSatTaxpayer(alias: string): string {
+  return `(${sqlFiscalJurisdiction(alias)} = 'MX' AND coalesce(${alias}.tax_id_type, '') = 'rfc')`;
+}
+
 // ============================================================
 // PER-JURISDICTION PACKAGE DATA
 //
@@ -307,14 +412,66 @@ export function sqlKeepsMexicanBooks(alias: string): string {
 /** A statutory language is one of the product's locales (owner decision D12). */
 export type StatutoryLanguage = Locale;
 
-/** Partial J0 package: only what MNE-001-177 declares so far. */
+/**
+ * MNE-001-330 (J0.6, #123, docs/jurisdicciones.md §3.6). The calendar a fiscal
+ * authority allows. Read by `ensureFiscalYear` and by the entity door.
+ */
+export interface FiscalYearRule {
+  /** The first month the law fixes, with the article that fixes it; null when the entity chooses. */
+  readonly fixedStart: Readonly<{ month: number; law: string }> | null;
+  /** Whether a year has the year-end adjustment period 13 after its twelve months. */
+  readonly adjustmentPeriod: boolean;
+}
+
+/** Partial J0 package: what MNE-001-177, MNE-001-330 and MNE-001-325 declare so far. */
 export interface JurisdictionPackage {
   /** Language the statutory names of this fiscal authority are written in. */
   readonly statutoryLanguage: StatutoryLanguage;
+  /** The currency its law and the panel's amounts are stated in (MNE-001-325). */
+  readonly legalCurrency: Jurisdiction['legalCurrency'];
+  readonly fiscalYear: FiscalYearRule;
 }
 
 /** One package per fiscal authority; exhaustive over `JurisdictionCode`. */
 export const JURISDICTIONS: Readonly<Record<JurisdictionCode, JurisdictionPackage>> = Object.freeze({
-  MX: Object.freeze({ statutoryLanguage: 'es-MX' }),
-  US: Object.freeze({ statutoryLanguage: 'en-US' }),
+  MX: Object.freeze({
+    statutoryLanguage: 'es-MX',
+    legalCurrency: 'MXN',
+    // CFF art. 11: the fiscal year is the calendar year. Period 13 is what
+    // the closing trial balance of the electronic accounting files as month 13.
+    fiscalYear: Object.freeze({ fixedStart: Object.freeze({ month: 1, law: 'CFF art. 11' }), adjustmentPeriod: true }),
+  }),
+  US: Object.freeze({
+    statutoryLanguage: 'en-US',
+    legalCurrency: 'USD',
+    // IRC §441: a calendar year, or a fiscal year ending on the last day of any
+    // month. Period 13 stays: the year-end close sweeps the result into the
+    // year's last period, and the US close needs it as much as the Mexican one.
+    fiscalYear: Object.freeze({ fixedStart: null, adjustmentPeriod: true }),
+  }),
 });
+
+/**
+ * The first month of an entity's fiscal year, judged by its fiscal authority.
+ * Absent: the month the law fixes, or January. Refused, by key: what is not a
+ * whole month 1..12, and a month other than the one the law fixes (a Mexican
+ * entity in July). The entity door and the calendar both ask here, so a row
+ * written by hand is refused where the door would have refused it.
+ */
+export function fiscalYearStartMonth(fiscal: JurisdictionCode, month?: number | null): number {
+  const fixed = JURISDICTIONS[fiscal].fiscalYear.fixedStart;
+  if (month === undefined || month === null) return fixed?.month ?? 1;
+  if (!Number.isInteger(month) || month < 1 || month > 12) {
+    throw new AccountingError('FISCAL_YEAR_START_INVALID', {
+      key: 'error.FISCAL_YEAR_START_INVALID',
+      params: { month: String(month) },
+    });
+  }
+  if (fixed && month !== fixed.month) {
+    throw new AccountingError('FISCAL_YEAR_START_FIXED_BY_LAW', {
+      key: 'error.FISCAL_YEAR_START_FIXED_BY_LAW',
+      params: { jurisdiction: fiscal, month, fixed: fixed.month, law: fixed.law },
+    });
+  }
+  return month;
+}

@@ -74,12 +74,18 @@ describe('the payables families, help by key, family by family (#314, MNE-001-23
     ['bill line set', 'help.bill.line.set.option.account'],
     ['bill approve', 'help.bill.approve.argument.bill'],
     ['bill approve', 'help.bill.approve.option.json'],
+    ['bill', 'help.bill.void.description'],
+    ['bill void', 'help.bill.void.argument.bill'],
+    ['bill void', 'help.bill.void.option.json'],
     ['bill inbox', 'help.bill.inbox.description'],
     ['bill inbox', 'help.bill.inbox.run.description'],
     ['bill inbox list', 'help.bill.inbox.list.description'],
     ['bill inbox list', 'help.bill.inbox.list.option.requires_approval'],
     ['bill inbox edit', 'help.bill.inbox.edit.argument.id'],
     ['bill inbox edit', 'help.bill.inbox.edit.option.line'],
+    ['bill inbox', 'help.bill.inbox.answer.description'],
+    ['bill inbox answer', 'help.bill.inbox.answer.argument.decision'],
+    ['bill inbox answer', 'help.bill.inbox.answer.argument.value'],
     ['bill inbox run', 'help.bill.inbox.run.option.allow_new_vendor'],
     ['bill inbox run', 'help.bill.inbox.run.option.dry_run'],
     ['vendor', 'help.vendor.description'],
@@ -93,6 +99,10 @@ describe('the payables families, help by key, family by family (#314, MNE-001-23
     ['vendor edit', 'help.vendor.edit.option.reason'],
     ['vendor terms', 'help.vendor.terms.set.description'],
     ['vendor terms set', 'help.vendor.terms.set.option.currency'],
+    // MNE-001-664: `vendor tax set`.
+    ['vendor', 'help.vendor.tax.description'],
+    ['vendor tax', 'help.vendor.tax.set.description'],
+    ['vendor tax set', 'help.vendor.tax.set.option.tax_id'],
   ])('`%s --help` in es-MX shows %s in Spanish', (path, key) => {
     expectSpanishHelp(path, key);
   });
@@ -110,6 +120,7 @@ describe('the payables families, help by key, family by family (#314, MNE-001-23
       // «JSON output», not cli.flag.json («shorthand for --format json»): these leaves have no --format.
       'bill create': ['--json'],
       'bill approve': ['--json'],
+      'bill void': ['--json'],
       // The reason is the rejection's, the note the approval's, and the dry run stops at «write nothing».
       'bill inbox run': ['--reason', '--note', '--dry-run', '--json'],
       'vendor create': ['--json'],
@@ -181,6 +192,8 @@ describe('payment, prepaid and tax-deposit, help by key (#314, MNE-001-239)', ()
     ['payment create', 'help.payment.create.option.amount'],
     ['payment create', 'help.payment.create.option.to_bank'],
     ['payment create', 'help.payment.create.option.memo'],
+    // MNE-001-955: what the bank moved, for a payment through an account in another currency.
+    ['payment create', 'help.payment.create.option.bank_amount'],
     ['payment apply', 'help.payment.apply.argument.payment'],
     ['payment apply', 'help.payment.apply.option.short_pay_reason'],
     ['payment unapply', 'help.payment.unapply.description'],

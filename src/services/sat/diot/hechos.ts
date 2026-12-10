@@ -2,8 +2,12 @@ import Decimal from 'decimal.js';
 import type pg from 'pg';
 import {
   ivaStillParked,
+  ivaToReclassify,
+  RELEASE_DECIMALS,
   reclassRoles,
   resolveBillMetodoPago,
+  vatNotCredited,
+  vatKeptCreditableByReclass,
   type MetodoPagoDecision,
 } from '../../accounting/iva-cash-basis.js';
 import {
@@ -16,6 +20,7 @@ import {
 } from './desglose.js';
 import { linesToSplit, type CfdiTaxSummary } from './cfdi-split.js';
 import type { Hallazgo } from './hallazgos.js';
+import { getPolicy, type PolicyContext } from '../../policy/policy-service.js';
 
 // ============================================================
 // F07c · EL HECHO QUE LA DIOT DECLARA: EL IVA EFECTIVAMENTE PAGADO
@@ -94,9 +99,69 @@ import type { Hallazgo } from './hallazgos.js';
 // the cashing (every cheque recorded before MNE-001-508, and a foreign-currency
 // one still) keeps its payment date, and any other cheque counts on
 // `check_cleared_date`. With no cashing that date is NULL and the share enters
-// no month. The rule is per payment, not per application: an application made
-// after the cashing is credited by the ledger on its own day and counted here
-// on the cashing day, as a transfer applied late is counted on its payment day.
+// no month.
+//
+// THE DAY OF AN APPLICATION (MNE-001-679, #787)
+//
+// Creditable VAT is credited in the month it is effectively paid (LIVA art.
+// 5o. fr. III), and cash on account pays a bill the day it is applied to it,
+// when the vendor's claim is extinguished (art. 1o.-B, first paragraph); the
+// DIOT reports that month (art. 32 fr. VIII). `payment apply --date` stores
+// that day (`applied_on`, migration 344) and dates its entry by it
+// (MNE-001-678), so each application counts on its own day
+// (`APPLICATION_CREDIT_DATE`): the later of the day it was applied and its
+// payment's day above. A transfer of March applied in May counts in May, where
+// the ledger debited the creditable account; cash applied before its cashing
+// still waits for the bank. A row with no stored day, written before the day
+// was kept, reads its payment's date as it always did, so no month already
+// shown moves.
+//
+// THE DAY OF AN UNDO (MNE-001-682, #855)
+//
+// `payment unapply` re-parks the IVA its application credited and `payment
+// reverse` mirrors every entry of the payment, both dated on the day of the
+// undo, which the row stores (`UNDONE_ON`). The facts follow the ledger: an
+// application counts from its day until the day it was undone, so the month
+// it counted in keeps what it declared, whenever it is built, and the month of
+// the undo takes it out: a bill's month is what stood applied at its end less
+// what stood at its start, and it can be negative. An undo dated in the
+// application's own month nets with it there. The credit is a right that
+// needs the tax paid on a bill (LIVA art. 5o. fr. III), so it is given up when
+// the books say the bill is owed again and its cash is back on account, which
+// credits nothing until it is applied; a receipt, whose IVA is a debt once the
+// money is in, keeps it caused. The month of the undo says so
+// (`DIOT-PAYMENT-UNDONE`), because an application that should never have
+// existed may call for an amended return of the month it counted in instead
+// (CFF art. 32).
+//
+// That is the default of the panel key `vendor_undo_iva_month` (MNE-001-754,
+// ADR-0006): `undo_month`. Under `payment_month` the firm amends instead: an
+// application undone at any time counts in no month, so the month it counted
+// in no longer counts it and the month of the undo takes nothing out. The
+// ledger is the same under both, so the papers part from it in those two
+// months, and say why (`apartFromLedger`).
+//
+//
+// THE IVA THE LEDGER DID NOT CREDIT (MNE-001-906, #1075)
+//
+// The IVA of an expense that is not deductible is not creditable (LIVA art.
+// 5o. fr. I). A bill posted that way debits its IVA to the non-deductible
+// expense with the expense itself and nothing to 1135 or 1130. The mark is
+// read where it cannot be reworded, in the lines of the bill's own entry by
+// the role of their accounts (`vatNotCredited`, one statement a month), never
+// in a description. Such a bill is declared by its payments, whatever its
+// method, since the DIOT reports what was paid; the month credits nothing for
+// it, as the ledger did, and the fact carries the share of its header IVA the
+// month paid as `nonCreditableVat`. `DIOT-IVA-NOT-CREDITABLE` names it, and the
+// file declares it in its §3.4 box (MNE-001-918, sat-batch.ts).
+//
+// MNE-001-908 · A restaurant meal split by LISR art. 28 fr. XX debits both the
+// non-deductible expense and 1135: only the deductible share of its IVA was
+// parked. Its payments credit what the ledger releases, and the rest of the
+// month's share of its header IVA is named the same way, as `nonCreditableVat`,
+// instead of as a cap nobody explains. MNE-001-1031: what they release is each
+// payment's pro rata of that share, not the header's capped by it, so a half
+// paid credits half of it (LIVA art. 5o. fr. I and III; art. 17).
 //
 // ============================================================
 
@@ -117,6 +182,19 @@ export interface HechoPagado {
   ivaPagado: string;
   /** El IVA retenido a este tercero en el tramo, en moneda funcional. */
   ivaRetenido: string;
+  /**
+   * MNE-001-906 · The IVA of the month's share that is not creditable, in the
+   * functional currency: the bill's entry took it to the non-deductible expense,
+   * whole or, for a split meal (MNE-001-908), but for the share it parked.
+   * '0.0000' for every other bill. Never part of `ivaPagado`.
+   */
+  nonCreditableVat: string;
+  /**
+   * What the month undid of the payments applied to the bill, in its currency
+   * ('0.0000' when nothing): `ivaPagado`, `ivaRetenido` and `porcion` are
+   * already net of it, and negative when it outweighs what the month applied.
+   */
+  undoneInMonth: string;
   porcion: PorcionPagada;
   renglones: RenglonDeGasto[];
 }
@@ -141,9 +219,61 @@ interface FilaGasto {
   cfdi_uuid: string | null;
   aplicado_hasta_fin?: string;
   aplicado_hasta_inicio?: string;
+  undone_in_month?: string;
+  undone_from_before?: string;
+  counted_since?: string | null;
+  /** MNE-001-754 · Under payment_month: the two cumulatives as the ledger moved them (`stoodOn`). */
+  ledger_hasta_fin?: string;
+  ledger_hasta_inicio?: string;
+  /** MNE-001-754 · Applied in the month and undone after it, and the first day of that undo. */
+  undone_later?: string;
+  first_undone_on?: string | null;
 }
 
-const q = (d: Decimal): string => d.toDecimalPlaces(DECIMALES_DIOT).toFixed(DECIMALES_DIOT);
+/** MNE-001-754 · The answers of `vendor_undo_iva_month`. */
+export type VendorUndoIvaMonth = 'undo_month' | 'payment_month';
+
+/**
+ * MNE-001-754 · The panel key that decides in which month the DIOT and the IVA
+ * workpaper take out an undone vendor application (pending-catalog.ts).
+ */
+export const VENDOR_UNDO_IVA_MONTH_KEY = 'vendor_undo_iva_month';
+
+/**
+ * MNE-001-754 · The reader of `vendor_undo_iva_month`. The two callers of
+ * `hechosDelMes` (the DIOT and the IVA workpaper) call it once per month and
+ * hand the answer over; nothing reads it per application. Any value but
+ * `payment_month` reads as the default, `undo_month`.
+ */
+export async function readVendorUndoIvaMonth(
+  ctx: PolicyContext,
+  client: pg.PoolClient
+): Promise<{ key: string; value: VendorUndoIvaMonth; defined: boolean }> {
+  const p = await getPolicy(ctx, VENDOR_UNDO_IVA_MONTH_KEY, client);
+  return { key: p.key, value: p.value === 'payment_month' ? 'payment_month' : 'undo_month', defined: p.defined };
+}
+
+/** What the papers part from the ledger in a month, under `payment_month`: the bill and why. */
+export interface ApartFromLedger {
+  billId: string;
+  billNumber: string;
+  /** The papers' IVA less what the ledger moved for the bill that month. */
+  iva: string;
+  text: string;
+}
+
+const q = (d: Decimal): string => {
+  const rounded = d.toDecimalPlaces(DECIMALES_DIOT);
+  return (rounded.isZero() ? new Decimal(0) : rounded).toFixed(DECIMALES_DIOT);
+};
+
+/**
+ * MNE-001-909 · Narrows a reading to the bills whose CFDI withheld IVA: the IVA
+ * workpaper's look at an earlier month, for what that month withheld (LIVA art.
+ * 5o. fr. IV). The DIOT never asks for it.
+ */
+const WITHHELD_ONLY = `AND EXISTS (SELECT 1 FROM xml_documents x
+                     WHERE x.cfdi_uuid = b.cfdi_uuid AND x.entity_id = b.entity_id AND x.total_iva_retenido > 0)`;
 
 /** Primer y último día del mes, como los espera Postgres. */
 export function rangoDelMes(anio: number, mes: number): RangoDelMes {
@@ -163,7 +293,8 @@ export function rangoDelMes(anio: number, mes: number): RangoDelMes {
 async function gastosDelMes(
   client: pg.PoolClient,
   entityId: string,
-  rango: RangoDelMes
+  rango: RangoDelMes,
+  withheldOnly: boolean
 ): Promise<FilaGasto[]> {
   const { rows } = await client.query<FilaGasto>(
     `SELECT b.id, b.bill_number, b.vendor_id,
@@ -174,6 +305,7 @@ async function gastosDelMes(
         AND b.bill_date >= $2::date AND b.bill_date <= $3::date
         AND b.journal_entry_id IS NOT NULL
         AND b.status NOT IN ('void', 'cancelled')
+        ${withheldOnly ? WITHHELD_ONLY : ''}
       ORDER BY b.bill_number`,
     [entityId, rango.desde, rango.hasta]
   );
@@ -196,17 +328,83 @@ const CREDITED_BEFORE_CASHING = `EXISTS (
                AND jel.debit_amount > 0
                AND (vp.check_cleared_date IS NULL OR je.entry_date < vp.check_cleared_date))`;
 
-// CONTRACT: the month in which the DIOT and the IVA workpaper (SAT
-// deliverables) count a vendor payment. NULL for a cheque that waits for its
-// cashing: it enters no month. Read over a `vendor_payments vp` row; the VAT
-// over-credit census names each payment's month by it (MNE-001-562).
-export const CREDIT_DATE = `CASE WHEN vp.payment_method <> 'check' OR ${CREDITED_BEFORE_CASHING}
+// CONTRACT: the day a vendor payment's cash counts as paid for the DIOT and
+// the IVA workpaper (SAT deliverables): its date, or the cashing day of a
+// cheque that waited for it, and NULL while it has no cashing: it enters no
+// month. Read over a `vendor_payments vp` row. Since MNE-001-679 it is no
+// longer the day every application of the payment counts on: that is
+// `APPLICATION_CREDIT_DATE`, which is never earlier. The DIOT changes
+// compatibly: only an application with a stored day later than this one moves,
+// to the month of that day.
+const CREDIT_DATE = `CASE WHEN vp.payment_method <> 'check' OR ${CREDITED_BEFORE_CASHING}
                  THEN vp.payment_date ELSE vp.check_cleared_date END`;
 
 /**
- * Los gastos a los que un pago del mes les aplicó dinero, con lo acumulado al
- * cierre del mes y al cierre del mes ANTERIOR. El día de cada pago es
- * `CREDIT_DATE`: el suyo, o el del cobro si es un cheque que esperó su cobro.
+ * The day a vendor application was applied to its bill: the one its row stores
+ * (`applied_on`, migration 344), or its payment's date for a row written before
+ * a writer stored it. Read over `payment_applications pa` and its
+ * `vendor_payments vp`.
+ */
+export const APPLIED_ON = `COALESCE(pa.applied_on, vp.payment_date)`;
+
+/**
+ * CONTRACT: the day on which the DIOT and the IVA workpaper (SAT deliverables)
+ * count one vendor application, and the VAT over-credit census names its month
+ * (MNE-001-562): the later of `APPLIED_ON` and its payment's `CREDIT_DATE`
+ * (LIVA art. 5o. fr. III and 1o.-B). NULL while `CREDIT_DATE` is NULL.
+ * NOTE: `date_larger`, the function behind `max(date)`, and not GREATEST:
+ * GREATEST skips a NULL and would return the application's own day for a
+ * payment that still waits for its cashing.
+ */
+export const APPLICATION_CREDIT_DATE = `date_larger(${APPLIED_ON}, ${CREDIT_DATE})`;
+
+/**
+ * CONTRACT: the day a vendor application was undone, by `payment unapply` or
+ * by its payment's `payment reverse`: both close the row with the day of the
+ * event (`unapplied_at`, migrations 105 and 118), the day of the entry that
+ * took its IVA out of the creditable account. NULL while the row is live. The
+ * DIOT and the IVA workpaper (SAT deliverables) take the application out in
+ * the month of this day (MNE-001-682): they change compatibly, only in a month
+ * in which an application was undone, by what the ledger took out of it.
+ * NOTE: a timestamp written from a date and read back as one on the same pool,
+ * as migration 105 prescribes for a reader "as of" a day.
+ */
+export const UNDONE_ON = `pa.unapplied_at::date`;
+
+/** The two days of an application, for `stoodOn`: `cd.credited_on` and `cd.undone_on`. */
+const EVENT_DAYS = `CROSS JOIN LATERAL (SELECT ${APPLICATION_CREDIT_DATE} AS credited_on, ${UNDONE_ON} AS undone_on) cd`;
+
+/**
+ * True when the application stood on `day`: counted by then and not undone by
+ * then. One undone before its credit day (a cheque unapplied before the bank
+ * cashed it) never stands, as the ledger never credited it.
+ */
+const stoodOn = (day: string): string =>
+  `(cd.credited_on <= ${day} AND (cd.undone_on IS NULL OR cd.undone_on > ${day}))`;
+
+/**
+ * MNE-001-754 · True when the application counts on `day` for the papers:
+ * `stoodOn` under `undo_month`; under `payment_month` (the boolean parameter
+ * `amend`) only while it is live, so an undone one counts on no day.
+ */
+const countsOn = (day: string, amend: string): string =>
+  `(cd.credited_on <= ${day} AND (cd.undone_on IS NULL OR (NOT ${amend} AND cd.undone_on > ${day})))`;
+
+/** An application the month undid: one that counted before the month, when `before` is set. */
+const undoneInMonth = (before = false): string =>
+  `(cd.undone_on >= $2::date AND cd.undone_on <= $3::date AND cd.credited_on ${before ? '< $2::date' : '<= cd.undone_on'})`;
+
+/**
+ * The bills whose applied amount the month moved, with what stood applied at
+ * the month's end and at the end of the month BEFORE. Each application counts
+ * from its own day, `APPLICATION_CREDIT_DATE` (MNE-001-679), until the day it
+ * was undone, `UNDONE_ON` (MNE-001-682): a month that undid more than it
+ * applied comes back with the lower figure at its end.
+ *
+ * MNE-001-754 · Under `payment_month` (`amend`) an undone application counts
+ * on no day (`countsOn`), and the row also carries the ledger's two
+ * cumulatives (`stoodOn`) and what the month applied that was undone later:
+ * a bill is kept when either pair moved. Same statement, same joins.
  *
  * LA ENTIDAD SE ACOTA DOS VECES A PROPÓSITO. `payment_applications` no tiene
  * `entity_id` —es la tabla puente—, así que la frontera tiene que venir de
@@ -218,32 +416,45 @@ export const CREDIT_DATE = `CASE WHEN vp.payment_method <> 'check' OR ${CREDITED
 async function gastosPagadosEnElMes(
   client: pg.PoolClient,
   entityId: string,
-  rango: RangoDelMes
+  rango: RangoDelMes,
+  amend: boolean,
+  withheldOnly: boolean
 ): Promise<FilaGasto[]> {
+  const sumWhere = (p: string): string => `COALESCE(SUM(pa.amount_applied) FILTER (WHERE ${p}), 0)`;
+  const atEnd = sumWhere(countsOn('$3::date', '$4::boolean'));
+  const atStart = sumWhere(countsOn('($2::date - 1)', '$4::boolean'));
+  const ledgerAtEnd = sumWhere(stoodOn('$3::date'));
+  const ledgerAtStart = sumWhere(stoodOn('($2::date - 1)'));
+  const undoneLater = '(cd.credited_on >= $2::date AND cd.credited_on <= $3::date AND cd.undone_on > $3::date)';
   const { rows } = await client.query<FilaGasto>(
     `SELECT b.id, b.bill_number, b.vendor_id,
             b.tax_amount::text, b.total_amount::text, b.exchange_rate::text,
             b.amount_paid::text, b.terms, b.memo, b.cfdi_uuid,
-            COALESCE(SUM(pa.amount_applied)
-              FILTER (WHERE cd.credited_on <= $3::date), 0)::text AS aplicado_hasta_fin,
-            COALESCE(SUM(pa.amount_applied)
-              FILTER (WHERE cd.credited_on < $2::date), 0)::text AS aplicado_hasta_inicio
+            ${atEnd}::text AS aplicado_hasta_fin,
+            ${atStart}::text AS aplicado_hasta_inicio,
+            COALESCE(SUM(pa.amount_applied) FILTER (WHERE ${undoneInMonth()}), 0)::text AS undone_in_month,
+            COALESCE(SUM(pa.amount_applied) FILTER (WHERE ${undoneInMonth(true)}), 0)::text AS undone_from_before,
+            to_char(MIN(cd.credited_on) FILTER (WHERE ${undoneInMonth(true)}), 'YYYY-MM-DD') AS counted_since,
+            ${ledgerAtEnd}::text AS ledger_hasta_fin,
+            ${ledgerAtStart}::text AS ledger_hasta_inicio,
+            ${sumWhere(undoneLater)}::text AS undone_later,
+            to_char(MIN(cd.undone_on) FILTER (WHERE ${undoneLater}), 'YYYY-MM-DD') AS first_undone_on
        FROM bills b
        JOIN payment_applications pa ON pa.bill_id = b.id
        JOIN vendor_payments vp ON vp.id = pa.payment_id
-      CROSS JOIN LATERAL (SELECT ${CREDIT_DATE} AS credited_on) cd
+      ${EVENT_DAYS}
       WHERE b.entity_id = $1
         AND vp.entity_id = $1
         AND vp.journal_entry_id IS NOT NULL
         AND vp.status <> 'void'
         AND cd.credited_on <= $3::date
         AND b.status NOT IN ('void', 'cancelled')
+        ${withheldOnly ? WITHHELD_ONLY : ''}
       GROUP BY b.id, b.bill_number, b.vendor_id, b.tax_amount, b.total_amount,
                b.exchange_rate, b.amount_paid, b.terms, b.memo, b.cfdi_uuid
-     HAVING COALESCE(SUM(pa.amount_applied) FILTER (WHERE cd.credited_on <= $3::date), 0)
-          > COALESCE(SUM(pa.amount_applied) FILTER (WHERE cd.credited_on <  $2::date), 0)
+     HAVING ${atEnd} <> ${atStart} OR ($4::boolean AND ${ledgerAtEnd} <> ${ledgerAtStart})
       ORDER BY b.bill_number`,
-    [entityId, rango.desde, rango.hasta]
+    [entityId, rango.desde, rango.hasta, amend]
   );
   return rows;
 }
@@ -391,16 +602,19 @@ async function retencionesDe(
 }
 
 /**
- * What each bill has applied by vendor payments credited up to `hasta`. Both
- * ends of the bridge are scoped, and the payments are the ones
- * `gastosPagadosEnElMes` counts, on the same day (`CREDIT_DATE`): a cheque
- * that waits for its cashing has paid nothing yet (MNE-001-559).
+ * What each bill has applied on `hasta` by vendor payments. Both ends of the
+ * bridge are scoped, and the applications are the ones `gastosPagadosEnElMes`
+ * counts, on the same days (`stoodOn`): a cheque that waits for its cashing
+ * has paid nothing yet (MNE-001-559), cash on account pays the day it is
+ * applied (MNE-001-679), and an application undone by then pays no more
+ * (MNE-001-682), or, under `payment_month`, one undone at all (MNE-001-754).
  */
 async function appliedThrough(
   client: pg.PoolClient,
   entityId: string,
   billIds: readonly string[],
-  hasta: string
+  hasta: string,
+  amend: boolean
 ): Promise<Map<string, string>> {
   const byBill = new Map<string, string>();
   if (billIds.length === 0) return byBill;
@@ -409,11 +623,12 @@ async function appliedThrough(
        FROM payment_applications pa
        JOIN bills b ON b.id = pa.bill_id
        JOIN vendor_payments vp ON vp.id = pa.payment_id
+      ${EVENT_DAYS}
       WHERE b.entity_id = $1 AND vp.entity_id = $1 AND pa.bill_id = ANY($2::uuid[])
         AND vp.journal_entry_id IS NOT NULL AND vp.status <> 'void'
-        AND ${CREDIT_DATE} <= $3::date
+        AND ${countsOn('$3::date', '$4::boolean')}
       GROUP BY pa.bill_id`,
-    [entityId, [...billIds], hasta]
+    [entityId, [...billIds], hasta, amend]
   );
   for (const r of rows) byBill.set(r.bill_id, r.applied);
   return byBill;
@@ -427,19 +642,39 @@ async function appliedThrough(
  * el PUE acreditado al contabilizarse y sin un peso aplicado, el PUE cuyo IVA
  * espera su pago en 1135 al cierre del mes y el gasto cuyo tope aparcado deja
  * el IVA por debajo de lo que la proporción pedía.
+ *
+ * MNE-001-754 · `undoMonth` is the answer to `vendor_undo_iva_month`, which
+ * the caller reads once (`readVendorUndoIvaMonth`). Under `payment_month`,
+ * `apartFromLedger` names each bill whose IVA the papers count apart from the
+ * ledger's 1130 that month; under `undo_month` it is empty.
+ *
+ * MNE-001-909 · `only: 'withheld'` reads the bills whose CFDI withheld IVA and
+ * no other, and skips the notices about checks: the same facts for them, at
+ * the cost of those bills alone.
  */
 export async function hechosDelMes(
   client: pg.PoolClient,
   entityId: string,
   anio: number,
-  mes: number
-): Promise<{ hechos: HechoPagado[]; hallazgos: Hallazgo[] }> {
+  mes: number,
+  undoMonth: VendorUndoIvaMonth,
+  only?: 'withheld'
+): Promise<{ hechos: HechoPagado[]; hallazgos: Hallazgo[]; apartFromLedger: ApartFromLedger[] }> {
   const rango = rangoDelMes(anio, mes);
   const hallazgos: Hallazgo[] = [];
   const hechos: HechoPagado[] = [];
+  const apartFromLedger: ApartFromLedger[] = [];
+  const amend = undoMonth === 'payment_month';
+  const answer = `${VENDOR_UNDO_IVA_MONTH_KEY} = ${undoMonth}`;
 
-  const datedInMonth = await gastosDelMes(client, entityId, rango);
-  const paidInMonth = await gastosPagadosEnElMes(client, entityId, rango);
+  const withheldOnly = only === 'withheld';
+  const datedInMonth = await gastosDelMes(client, entityId, rango, withheldOnly);
+  const paidInMonth = await gastosPagadosEnElMes(client, entityId, rango, amend, withheldOnly);
+  const checks = withheldOnly ? [] : await checksToFlag(client, entityId, rango);
+  // MNE-001-906: the month's bills whose IVA the ledger did not credit.
+  const { whole: notCreditable, part: partlyCreditable } = await vatNotCredited(
+    client, entityId, [...new Set([...datedInMonth, ...paidInMonth, ...checks].map((g) => g.id))]
+  );
 
   const byBill: FilaGasto[] = [];
   const byPayment: FilaGasto[] = [];
@@ -484,6 +719,12 @@ export async function hechosDelMes(
   const eventOf = async (g: FilaGasto): Promise<HechoPagado['event']> => {
     const known = events.get(g.id);
     if (known) return known;
+    // MNE-001-906: IVA that is not creditable is declared when it is paid, never by the bill's month.
+    if (notCreditable.has(g.id)) {
+      await metodoDe(g);
+      events.set(g.id, 'payment');
+      return 'payment';
+    }
     const parkedNothing =
       (await parkedOf(g)).isZero() &&
       new Decimal(
@@ -497,7 +738,7 @@ export async function hechosDelMes(
   const waiting: FilaGasto[] = [];
   for (const g of datedInMonth) {
     if ((await eventOf(g)) === 'bill') byBill.push(g);
-    else if (clasificado.get(g.id)!.metodo === 'PUE') waiting.push(g);
+    else if (clasificado.get(g.id)!.metodo === 'PUE' && !notCreditable.has(g.id)) waiting.push(g);
   }
   for (const g of paidInMonth) {
     if ((await eventOf(g)) === 'payment') byPayment.push(g);
@@ -506,7 +747,7 @@ export async function hechosDelMes(
   // ── El PUE que espera: su IVA sigue en 1135 al cierre de su mes ────────
   // Nada se retiene por él: la DIOT ya declara sólo lo pagado. El aviso dice
   // por qué el gasto no está, o no está entero, y qué le toca a su emisor.
-  const applied = await appliedThrough(client, entityId, waiting.map((g) => g.id), rango.hasta);
+  const applied = await appliedThrough(client, entityId, waiting.map((g) => g.id), rango.hasta, amend);
   for (const g of waiting) {
     const paid = new Decimal(applied.get(g.id) ?? '0');
     if (paid.greaterThanOrEqualTo(g.total_amount)) continue;
@@ -533,7 +774,8 @@ export async function hechosDelMes(
     g: FilaGasto,
     event: HechoPagado['event'],
     porcion: PorcionPagada,
-    ivaPagado: string
+    ivaPagado: string,
+    nonCreditableVat = q(new Decimal(0))
   ): HechoPagado => ({
     billId: g.id,
     billNumber: g.bill_number,
@@ -543,6 +785,9 @@ export async function hechosDelMes(
     ivaCabecera: g.tax_amount,
     ivaPagado,
     ivaRetenido: porcionDelDocumento(retenciones.get(g.id) ?? '0', porcion),
+    nonCreditableVat,
+    // Under payment_month the papers take nothing out, so nothing undone is traced.
+    undoneInMonth: q(new Decimal(amend ? '0' : g.undone_in_month ?? '0')),
     porcion,
     renglones: linesToSplit(renglones.get(g.id) ?? [], g.tax_amount, summaries.get(g.id)),
   });
@@ -583,7 +828,10 @@ export async function hechosDelMes(
     hechos.push(arma(g, 'bill', porcion, ivaPagado));
   }
 
-  // ── El pago: el incremento del mes, con el tope de lo aparcado ─────────
+  // ── The payment: what the month moved, capped by what the bill parked ──
+  // Signed (MNE-001-682): a month that undid more than it applied gives back
+  // the difference of the same two cumulatives, so the months still add up to
+  // the bill.
   for (const g of byPayment) {
     const hastaFin = g.aplicado_hasta_fin ?? '0';
     const hastaInicio = g.aplicado_hasta_inicio ?? '0';
@@ -597,24 +845,48 @@ export async function hechosDelMes(
     // El tope de lo que este documento APARCÓ. Un gasto contabilizado antes
     // de que existiera el IVA en flujo mandó su IVA directo a 1130 y no
     // aparcó nada: su tope es cero y su pago no acredita nada por segunda vez.
-    const aparcado = await parkedOf(g);
+    // MNE-001-681: plus what a VAT reclass left creditable, which the earlier payments' cumulative counts.
+    const aparcado = (await parkedOf(g)).plus(await vatKeptCreditableByReclass(client, entityId, g.id));
 
     // Se topan los ACUMULADOS y se restan después, no al revés: topar el
     // tramo dejaría que la suma de los meses superase lo aparcado.
-    const acumFin = Decimal.min(
-      new Decimal(acumuladoDelDocumento(g.tax_amount, hastaFin, g.total_amount, g.exchange_rate)),
-      aparcado
-    );
-    const acumInicio = Decimal.min(
-      new Decimal(
-        acumuladoDelDocumento(g.tax_amount, hastaInicio, g.total_amount, g.exchange_rate)
-      ),
-      aparcado
-    );
-    const ivaPagado = Decimal.max(acumFin.minus(acumInicio), new Decimal(0));
+    // MNE-001-1031: a split meal's are the pro rata of the share it parked, in
+    // cents, as its payments released them (`ivaReclassificationsFor`).
+    const share = partlyCreditable.get(g.id);
+    const capped = (applied: string): Decimal =>
+      Decimal.min(new Decimal(share
+        ? ivaToReclassify({ ivaTotal: share, documentTotal: g.total_amount, priorApplied: '0', appliedNow: applied }, RELEASE_DECIMALS)
+        : acumuladoDelDocumento(g.tax_amount, applied, g.total_amount, g.exchange_rate)), aparcado);
+    const ivaPagado = capped(hastaFin).minus(capped(hastaInicio));
 
     const sinTope = new Decimal(porcionDelDocumento(g.tax_amount, porcion));
-    if (sinTope.greaterThan(ivaPagado)) {
+    // MNE-001-906: nothing was parked because nothing is creditable; the month's share of the
+    // header IVA is what the month paid and may not credit.
+    const marked = notCreditable.has(g.id);
+    if (marked && !sinTope.isZero()) {
+      hallazgos.push({
+        codigo: 'DIOT-IVA-NOT-CREDITABLE',
+        severidad: 'aviso',
+        documentId: g.id,
+        documentNumber: g.bill_number,
+        mensaje: { key: 'diot.finding.vat_not_creditable', params: { billNumber: g.bill_number, iva: q(sinTope) } },
+      });
+    }
+    // MNE-001-908: the part of the month's share a split meal parked nothing for is not creditable either.
+    const notParked = partlyCreditable.has(g.id) ? Decimal.max(sinTope.minus(ivaPagado), 0) : null;
+    if (notParked && !notParked.isZero()) {
+      hallazgos.push({
+        codigo: 'DIOT-IVA-NOT-CREDITABLE',
+        severidad: 'aviso',
+        documentId: g.id,
+        documentNumber: g.bill_number,
+        mensaje: {
+          key: 'diot.finding.vat_partly_not_creditable',
+          params: { billNumber: g.bill_number, iva: q(notParked), credited: q(ivaPagado) },
+        },
+      });
+    }
+    if (!marked && !notParked && sinTope.greaterThan(ivaPagado)) {
       hallazgos.push({
         codigo: 'DIOT-TOPE-APARCADO',
         severidad: 'aviso',
@@ -628,15 +900,79 @@ export async function hechosDelMes(
       });
     }
 
-    hechos.push(arma(g, 'payment', porcion, q(ivaPagado)));
+    // MNE-001-754 · Under payment_month a bill kept only because the ledger
+    // moved declares nothing: no zero row in the DIOT, no zero contribution.
+    if (!new Decimal(hastaFin).equals(hastaInicio)) {
+      hechos.push(arma(g, 'payment', porcion, q(ivaPagado), marked ? q(sinTope) : notParked ? q(notParked) : undefined));
+    }
+
+    const undone = new Decimal(g.undone_from_before ?? '0');
+    const later = amend ? new Decimal(g.undone_later ?? '0') : new Decimal(0);
+    if (undone.greaterThan(0)) {
+      hallazgos.push({
+        codigo: 'DIOT-PAYMENT-UNDONE',
+        severidad: 'aviso',
+        politica: VENDOR_UNDO_IVA_MONTH_KEY,
+        documentId: g.id,
+        documentNumber: g.bill_number,
+        mensaje: amend
+          ? `Bill ${g.bill_number}: this month undid ${q(undone)} of vendor payments applied to it (unapplied or ` +
+            `reversed), which had counted since ${g.counted_since ?? rango.desde}. Under ${answer} the month does ` +
+            `not take them out, and the month they counted in no longer counts them, as if the application had ` +
+            `never existed: if that month's return was filed with them, it needs an amended one (CFF art. 32). The ` +
+            `ledger took them out this month, and the IVA workpaper's tie-out names it.`
+          : `Bill ${g.bill_number}: this month undid ${q(undone)} of vendor payments applied to it (unapplied or ` +
+            `reversed), which had counted since ${g.counted_since ?? rango.desde}. Under ${answer} the month takes ` +
+            `them out, as the ledger did, and declares ${q(ivaPagado)} of IVA for the bill; the month they counted ` +
+            `in keeps what it declared. If the application should never have existed (the money never left, or it ` +
+            `paid another bill), the return of that month may need an amended one instead (CFF art. 32).`,
+      });
+    }
+    if (later.greaterThan(0)) {
+      hallazgos.push({
+        codigo: 'DIOT-PAYMENT-UNDONE',
+        severidad: 'aviso',
+        politica: VENDOR_UNDO_IVA_MONTH_KEY,
+        documentId: g.id,
+        documentNumber: g.bill_number,
+        mensaje:
+          `Bill ${g.bill_number}: ${q(later)} of vendor payments applied to it this month were undone later, from ` +
+          `${g.first_undone_on ?? rango.hasta}. Under ${answer} this month no longer counts them, as if the ` +
+          `application had never existed, and declares ${q(ivaPagado)} of IVA for the bill: if this month's return ` +
+          `was filed with them, it needs an amended one (CFF art. 32). The ledger credited them this month and took ` +
+          `them out on the day of the undo.`,
+      });
+    }
+    if (amend) {
+      const ledgerIva = capped(g.ledger_hasta_fin ?? '0').minus(capped(g.ledger_hasta_inicio ?? '0'));
+      const apart = ivaPagado.minus(ledgerIva);
+      if (!apart.isZero()) {
+        const parts = [
+          ...(later.greaterThan(0)
+            ? [`the papers do not count ${q(later)} applied this month and undone from ${g.first_undone_on ?? rango.hasta}, which the ledger credited this month`]
+            : []),
+          ...(undone.greaterThan(0)
+            ? [`the ledger took out this month ${q(undone)} undone here, counted since ${g.counted_since ?? rango.desde}, which the papers count in no month`]
+            : []),
+        ];
+        apartFromLedger.push({
+          billId: g.id,
+          billNumber: g.bill_number,
+          iva: q(apart),
+          text:
+            `bill ${g.bill_number} (${answer}: ${parts.join(', and ')}, as if the application had never existed: ` +
+            `the return of the month it counted in needs an amended one if it was filed with it, CFF art. 32)`,
+        });
+      }
+    }
   }
 
   // ── The cheque: what the month does not credit yet, or credited early ──
   // Notices only. Waiting for the cashing never underpays, and a cheque
   // credited on its payment day keeps that month: the past is not rewritten.
   // A bill declared by its own entry is not dated by its payments at all.
-  for (const c of await checksToFlag(client, entityId, rango)) {
-    if ((await eventOf(c)) !== 'payment') continue;
+  for (const c of checks) {
+    if ((await eventOf(c)) !== 'payment' || notCreditable.has(c.id)) continue;
     const iva = acumuladoDelDocumento(c.tax_amount, c.applied, c.total_amount, c.exchange_rate);
     hallazgos.push(
       c.cashed_on === null
@@ -665,5 +1001,5 @@ export async function hechosDelMes(
     );
   }
 
-  return { hechos, hallazgos };
+  return { hechos, hallazgos, apartFromLedger };
 }

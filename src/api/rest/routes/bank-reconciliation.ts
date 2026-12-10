@@ -1,6 +1,7 @@
 import { Router, Response } from 'express';
 import { z } from 'zod';
 import { boundedString, uuidString } from '../../../utils/zod-compat.js';
+import { schemaMessage } from '../../../utils/zod-client-errors.js';
 import { v4 as uuidv4 } from 'uuid';
 import Decimal from 'decimal.js';
 import { query, withTransaction } from '../../../database/connection.js';
@@ -8,9 +9,11 @@ import { requirePermission, requireEntityAccess } from '../middleware/auth.js';
 import { asyncHandler, validateBody, type RouteRequest as Request } from '../middleware/async-handler.js';
 import { ConflictError, NotFoundError, NotImplementedError, ValidationError } from '../../../utils/errors.js';
 import { autoMatchUnreconciled } from '../../../services/banking/matching.js';
+import { abrirSesion } from '../../../services/banking/reconciliation-service.js';
 import { entityScope } from '../../../database/scope.js';
 import type { BankTransaction, ReconciliationSession } from '../../../types/index.js';
 import { MATCHED_ENTITY_TYPES } from '../../../database/enums.js';
+import { finerThanMinorUnit, minorUnitDecimals } from '../../../services/fx/conversion.js';
 import { declararRiesgoRuta } from '../risk.js';
 import { arregloAcotado, MAX_MOVIMIENTOS_POR_IMPORTACION } from '../topes.js';
 
@@ -37,13 +40,16 @@ const importTransactionsSchema = z.object({
   // lotes; éste se quedó abierto. El porqué del número, en topes.ts.
   transactions: arregloAcotado(bankTransactionSchema, {
     tope: MAX_MOVIMIENTOS_POR_IMPORTACION,
-    plural: 'movimientos',
-    salida: 'Parte el extracto, o cárgalo con `mnemosine bank statement import`, que inserta por lotes.',
+    refusal: 'error.VALIDATION_ERROR.cap.bank_transactions',
     minimo: 1,
   }),
   source: z.string().optional(),
   batch_id: z.string().optional(),
 });
+
+// The messages of `matched_amount`, rendered once here and not per issue (MNE-001-588).
+const REQUIRED = schemaMessage('error.VALIDATION_ERROR.issue.required');
+const MATCHED_AMOUNT_POSITIVE = schemaMessage('error.VALIDATION_ERROR.schema.matched_amount_positive');
 
 const matchTransactionSchema = z.object({
   // Pedía 'journal_entry' y 'payment', que no existen, y no dejaba escribir
@@ -58,17 +64,27 @@ const matchTransactionSchema = z.object({
   // most 15 integer and 4 fractional digits gets through (no NaN, exponent,
   // empty string, zero or negative), so the database never answers 500 to it.
   matched_amount: z.union([z.string(), z.number()], {
-    error: (issue) => (issue.input === undefined ? 'Required' : 'matched_amount must be a positive decimal'),
+    error: (issue) => (issue.input === undefined ? REQUIRED : MATCHED_AMOUNT_POSITIVE),
   }).refine(
     (v) => /^\d{1,15}(\.\d{1,4})?$/.test(String(v)) && new Decimal(String(v)).gt(0),
-    'matched_amount must be a positive decimal with at most 4 fractional digits'
+    schemaMessage('error.VALIDATION_ERROR.schema.matched_amount_scale')
   ),
 });
 
+// CONTRACT (MNE-001-286): the session is opened by `abrirSesion`, the service of
+// `bank reconciliation open`. `ending_balance_per_bank` is the closing balance the
+// caller asserts, as the statement publishes it: it is compared to the statement's
+// (422 when they differ) and no longer stored as given. A plain signed decimal
+// that fits DECIMAL(19,4). The dates are the exact day the service takes, and
+// `statement_id` names the statement when the range has more than one.
 const createReconciliationSchema = z.object({
-  start_date: z.string().regex(/^\d{4}-\d{2}-\d{2}/),
-  end_date: z.string().regex(/^\d{4}-\d{2}-\d{2}/),
-  ending_balance_per_bank: z.union([z.string(), z.number()]),
+  start_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  end_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  ending_balance_per_bank: z.union([z.string(), z.number()]).refine(
+    (v) => /^-?\d{1,15}(\.\d{1,4})?$/.test(String(v)),
+    schemaMessage('error.VALIDATION_ERROR.schema.ending_balance_per_bank_decimal')
+  ),
+  statement_id: uuidString().optional(),
 });
 
 
@@ -104,9 +120,16 @@ const createReconciliationSchema = z.object({
 // montan la guarda: valida que TODA entidad que la petición nombre sea suya.
 // ============================================================
 
-async function cuentaDelLlamador(req: Request, accountId: string): Promise<{ id: string; entity_id: string }> {
-  const r = await query<{ id: string; entity_id: string }>(
-    'SELECT id, entity_id FROM bank_accounts WHERE id = $1 AND entity_id = $2',
+interface CallerBankAccount {
+  id: string;
+  entity_id: string;
+  account_name: string;
+  currency_code: string;
+}
+
+async function cuentaDelLlamador(req: Request, accountId: string): Promise<CallerBankAccount> {
+  const r = await query<CallerBankAccount>(
+    'SELECT id, entity_id, account_name, currency_code FROM bank_accounts WHERE id = $1 AND entity_id = $2',
     [accountId, req.entityId]
   );
   if (r.rows.length === 0) throw new NotFoundError('Bank Account', accountId);
@@ -143,10 +166,46 @@ async function callerOwnedDocument(req: Request, kind: (typeof MATCHED_ENTITY_TY
   if (r.rows.length === 0) throw new NotFoundError('Matched document', id);
 }
 
+/**
+ * MNE-001-1020 (#1066) · `bank statement import`'s refusal, at this door: a
+ * movement finer than the minor unit of the account's currency would enter and
+ * then be skipped by the treasury as `finer-than-minor-unit`, never reaching the
+ * books. CONTRACT: the whole body is refused with 422 VALIDATION_ERROR before
+ * any row is written, naming the first such transaction; before, it entered.
+ */
+function refuseFinerThanMinorUnit(
+  transactions: ReadonlyArray<{ bank_transaction_id: string; amount: string | number }>,
+  account: CallerBankAccount
+): void {
+  const currency = account.currency_code.trim().toUpperCase();
+  // An amount that is not a number is left to the row's own error, as before.
+  const finer = (amount: string | number): boolean => {
+    try {
+      return finerThanMinorUnit(currency, [String(amount).trim()]) !== undefined;
+    } catch {
+      return false;
+    }
+  };
+  const index = transactions.findIndex((tx) => finer(tx.amount));
+  if (index < 0) return;
+  throw new ValidationError({
+    key: 'error.VALIDATION_ERROR.bank_movement_minor_unit.rest',
+    params: {
+      index,
+      reference: transactions[index].bank_transaction_id,
+      amount: String(transactions[index].amount).trim(),
+      currency,
+      decimals: minorUnitDecimals(currency),
+      account: account.account_name,
+    },
+  });
+}
+
 // POST /v1/bank-accounts/:account_id/import
 router.post('/:account_id/import', declararRiesgoRuta({ riesgo: 'escritura', escribe: 'bank_transactions (staging bancario); NUNCA journal_entries' }), requirePermission('journal_entries:create'), requireEntityAccess, validateBody(importTransactionsSchema), asyncHandler(async (req: Request, res: Response) => {
   const { transactions } = req.body;
-  await cuentaDelLlamador(req, req.params.account_id);
+  const account = await cuentaDelLlamador(req, req.params.account_id);
+  refuseFinerThanMinorUnit(transactions, account);
 
   let imported = 0;
   let skipped = 0;
@@ -307,27 +366,38 @@ router.post('/transactions/:id/match', declararRiesgoRuta({ riesgo: 'escritura',
 }));
 
 // POST /v1/bank-accounts/:account_id/reconciliations
-router.post('/:account_id/reconciliations', declararRiesgoRuta({ riesgo: 'escritura', escribe: 'reconciliation_sessions (apertura de la sesion)' }), requirePermission('journal_entries:create'), requireEntityAccess, validateBody(createReconciliationSchema), asyncHandler(async (req: Request, res: Response) => {
-  const { start_date, end_date, ending_balance_per_bank } = req.body;
+//
+// MNE-001-286 (#97): this route used to insert its own row, with
+// beginning_balance 0, no statement_id and no overlap guard. That session could
+// not close (its bank balance was never observed), could not be deleted and held
+// the range, so `bank reconciliation open` then refused the month. It now delegates to the
+// same service, in the same transaction: balances from the imported statement,
+// statement_id, overlap, gap and opening-drift guards, and the audit row. With
+// no statement for the range it refuses (422) instead of opening at zero.
+router.post('/:account_id/reconciliations', declararRiesgoRuta({ riesgo: 'escritura', escribe: 'reconciliation_sessions (in_progress, from the imported statement, by the service of bank reconciliation open); NEVER journal_entries' }), requirePermission('journal_entries:create'), requireEntityAccess, validateBody(createReconciliationSchema), asyncHandler(async (req: Request, res: Response) => {
+  const { start_date, end_date, ending_balance_per_bank, statement_id } = req.body as z.infer<typeof createReconciliationSchema>;
 
   const cuenta = await cuentaDelLlamador(req, req.params.account_id);
 
-  const sessionId = uuidv4();
-  await query(
-    `INSERT INTO reconciliation_sessions (
-      id, bank_account_id, entity_id, start_date, end_date,
-      beginning_balance, ending_balance_per_bank
-    ) VALUES ($1, $2, $3, $4, $5, 0, $6)`,
-    [sessionId, req.params.account_id, cuenta.entity_id, start_date, end_date, ending_balance_per_bank]
+  const opened = await abrirSesion(
+    entityScope(req.tenantId!, req.entityId!),
+    {
+      cuenta: cuenta.id,
+      desde: start_date,
+      hasta: end_date,
+      saldoFinalDeclarado: String(ending_balance_per_bank),
+      statementId: statement_id,
+    },
+    { userId: req.user!.user_id }
   );
 
   const session = await query<ReconciliationSession>(
-    'SELECT * FROM reconciliation_sessions WHERE id = $1',
-    [sessionId]
+    'SELECT * FROM reconciliation_sessions WHERE id = $1 AND entity_id = $2',
+    [opened.sesionId, req.entityId]
   );
 
   res.status(201).json({
-    data: session.rows[0],
+    data: { ...session.rows[0], warnings: opened.avisos },
     meta: { request_id: req.headers['x-request-id'], timestamp: new Date().toISOString(), version: 'v1' },
   });
 }));
@@ -357,10 +427,11 @@ router.get('/reconciliations/:id', requirePermission('journal_entries:read'), re
   );
 
   // CAUTION for whoever renders this: `variance`, `ending_balance_per_books`,
-  // `outstanding_checks` and `deposits_in_transit` come straight off the row
-  // and are still their DEFAULT 0 — nothing in mnemosine computes them. A
-  // zero here means "not calculated", not "agrees with the bank". The honest
-  // numbers on this response are matched_count and unmatched_count.
+  // `outstanding_checks` and `deposits_in_transit` come straight off the row.
+  // Until `bank reconciliation close` computes them (arithmetic_computed_at is
+  // set) they are their DEFAULT 0: a zero then means "not calculated", not
+  // "agrees with the bank". After close they are the arithmetic frozen at close;
+  // `bank reconciliation status` recomputes it live.
   res.json({
     data: {
       ...session.rows[0],
@@ -414,23 +485,24 @@ router.post('/:account_id/auto-match', declararRiesgoRuta({ riesgo: 'escritura',
 // balance had been verified against the bank. That is the difference
 // between an unfinished feature and a false attestation.
 //
-// Everything else in this file is real and stays: importing statements,
-// suggesting matches, matching, auto-matching. What does not exist is
-// the arithmetic that turns a pile of matches into a reconciliation,
-// and the posting of the adjustments it uncovers. Until that exists, a
-// session cannot reach 'balanced' from here — and the close checklist
-// will keep saying the account is not reconciled, which is true.
+// What changed since (F05c, F05d, MNE-001-286): the arithmetic exists, in the
+// CLI. `bank reconciliation close <session>` computes the book balance and the
+// variance and reaches 'balanced' only at zero (or the firm's tolerance), with
+// a CHECK in the database; `approve` signs it and `post` posts the adjustments.
+// The route that OPENS a session here now goes through that same service. This
+// one still refuses: closing is an attestation a person makes (IA ✗ and
+// irreversible in the CLI), and the REST does not offer it. The refusal names
+// the command that does.
 // Declarada aunque hoy conteste 501: la clase describe el ACTO, no el
 // estado de la implementacion. Si alguien la vuelve a cablear, la
 // declaracion ya dice que es un cierre y no una anotacion mas.
 router.post('/reconciliations/:id/complete', declararRiesgoRuta({ riesgo: 'irreversible', escribe: 'reconciliation_sessions.status — el cierre que la lista de cierre de periodo lee como evidencia de que la cuenta cuadra. Hoy 501.' }), requirePermission('journal_entries:create'), asyncHandler(async () => {
   throw new NotImplementedError(
-    'mnemosine cannot complete a bank reconciliation: it does not compute the book balance, the ' +
-      'variance, outstanding checks or deposits in transit, and it does not post the bank fees, ' +
-      'interest and returns a reconciliation uncovers. Marking the session "balanced" would have ' +
-      'told the period-close checklist that this account was verified against the bank when nothing ' +
-      'had been verified. Reconcile the account outside mnemosine, post the adjustments you find as ' +
-      'journal entries, and leave the period-close warning standing until you have.'
+    'The REST API cannot complete a bank reconciliation. Close the session with ' +
+      '`mnemosine bank reconciliation close <session>`, which computes the book balance and the ' +
+      'variance and marks it balanced only when they agree; `approve` signs it and `post` posts ' +
+      'the adjustments it found. Marking the session balanced here, without that arithmetic, ' +
+      'would tell the period-close checklist that this account was verified against the bank.'
   );
 }));
 

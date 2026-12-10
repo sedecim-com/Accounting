@@ -1,9 +1,11 @@
 import type pg from 'pg';
 import Decimal from 'decimal.js';
 import { withTransaction } from '../../../database/connection.js';
+import type { TranslationKey } from '../../../i18n/index.js';
 import { ValidationError } from '../../../utils/errors.js';
 import { getPolicy } from '../../policy/policy-service.js';
 import { splitByContributionMonth } from '../tax-engine/tax-tables.js';
+import { CONTRIBUTIONS_ELSEWHERE_DETAIL } from '../mx/employment-subsidy.js';
 import {
   basesIsnDeCorrida,
   calcularIsn,
@@ -11,6 +13,8 @@ import {
   type CriterioEstadoIsn,
   type HallazgoNomina,
 } from '../mx/isn-calculator.js';
+import { accrueUsLiabilities } from '../usa/us-employer-liability.js';
+import type { UsDepositSchedule } from '../usa/us-deposit-schedule.js';
 
 // ============================================================
 // EL PASIVO PATRONAL, APUNTADO
@@ -112,15 +116,14 @@ function exigirCriterio<T extends string>(
   conocidos: Record<string, T>,
   clave: string,
   valor: string,
-  consecuencia: string
+  /** The refusal names the policy and says what hangs on its answer (MNE-001-730). */
+  key: TranslationKey
 ): T {
   const criterio = conocidos[valor];
   if (!criterio) {
     const admitidos = Object.keys(conocidos);
     throw new ValidationError(
-      `La política ${clave} vale "${valor}" y este motor sólo entiende ` +
-        `${admitidos.join(', ')}. No se elige uno por ti: ${consecuencia} ` +
-        `Corrígela con \`mnemosine pending define ${clave} <${admitidos.join('|')}>\`.`,
+      { key, params: { value: valor, known: admitidos.join(', '), choices: admitidos.join('|') } },
       clave
     );
   }
@@ -132,9 +135,7 @@ export function criterioProvisionDe(valor: string): CriterioProvision {
     PROVISIONES_CONOCIDAS,
     'provision_cuotas_patronales',
     valor,
-    'de esa respuesta depende si las cuotas patronales se apuntan con cada corrida o una ' +
-      'vez al mes, y aplicar la omisión como si fuera tu criterio deja el pasivo del mes ' +
-      'repartido entre dos formas de contarlo.'
+    'error.VALIDATION_ERROR.payroll.policy.provision_cuotas_patronales'
   );
 }
 
@@ -143,9 +144,7 @@ export function criterioCausacionDe(valor: string): CriterioCausacionIsn {
     CAUSACIONES_CONOCIDAS,
     'isn_momento_de_causacion',
     valor,
-    'de esa respuesta depende a qué MES pertenece el ISN de una nómina que cruza el fin de ' +
-      'mes, y con él su fecha límite: un pasivo apuntado un mes antes de lo decidido no se ' +
-      'distingue de uno correcto hasta que llega el requerimiento.'
+    'error.VALIDATION_ERROR.payroll.policy.isn_momento_de_causacion'
   );
 }
 
@@ -157,8 +156,9 @@ export interface RenglonPasivo {
   periodEnd: string;
   /** Importe tal como quedó en la tabla, dos decimales. */
   importe: string;
-  fechaLimite: string;
-  frecuencia: string;
+  /** null: a US state row, whose deposit date is not computed (MNE-001-979). */
+  fechaLimite: string | null;
+  frecuencia: string | null;
   /** null en el renglón mensual, que no pertenece a una corrida sola. */
   payRunId: string | null;
   accion: AccionPasivo;
@@ -173,6 +173,8 @@ export interface ResultadoAcumulacion {
   causacionIsnDefinida: boolean;
   criterioEstadoIsn: CriterioEstadoIsn;
   estadoIsnDefinido: boolean;
+  /** `us_federal_deposit_schedule`, when the run has US paychecks of the entity (MNE-001-979). */
+  usDepositSchedule?: { value: UsDepositSchedule; defined: boolean };
   renglones: RenglonPasivo[];
   hallazgos: HallazgoNomina[];
 }
@@ -199,11 +201,7 @@ export interface EntradaAcumulacion {
 function partesDeFecha(fecha: string): { anio: number; mes: number } {
   const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(fecha);
   if (!m) {
-    throw new ValidationError(
-      `Se esperaba una fecha 'YYYY-MM-DD' y llegó "${fecha}": una fecha ilegible aquí ` +
-        'produciría una fecha límite plausible y falsa.',
-      'fecha'
-    );
+    throw new ValidationError({ key: 'error.VALIDATION_ERROR.payroll.date_unreadable', params: { date: fecha } }, 'fecha');
   }
   return { anio: Number(m[1]), mes: Number(m[2]) };
 }
@@ -245,7 +243,7 @@ export function fechaLimiteBimestral(finPeriodo: string): string {
 // ESCRITURA
 // ------------------------------------------------------------
 
-interface FilaPasivo {
+export interface FilaPasivo {
   tenantId: string;
   entityId: string;
   payRunId: string | null;
@@ -255,8 +253,8 @@ interface FilaPasivo {
   periodEnd: string;
   /** Ya redondeado a dos decimales. */
   importe: string;
-  fechaLimite: string;
-  frecuencia: string;
+  fechaLimite: string | null;
+  frecuencia: string | null;
 }
 
 /**
@@ -471,17 +469,12 @@ async function acumular(
     [payRunId, tenantId]
   );
   if (corrida.rowCount === 0) {
-    throw new ValidationError(
-      `No existe la corrida de nómina ${payRunId} en este inquilino.`,
-      'pay_run_id'
-    );
+    throw new ValidationError({ key: 'error.VALIDATION_ERROR.payroll.pay_run_not_found', params: { payRunId } }, 'pay_run_id');
   }
   const c = corrida.rows[0];
   if (c.status !== 'approved' && c.status !== 'paid') {
     throw new ValidationError(
-      `La corrida ${payRunId} está en estado "${c.status}": el pasivo patronal se apunta ` +
-        'cuando la corrida se cierra (approved o paid), no antes. Apuntarlo sobre números ' +
-        'que todavía pueden cambiar deja un pasivo que no corresponde a ningún recibo.',
+      { key: 'error.VALIDATION_ERROR.payroll.pay_run_not_closed', params: { payRunId, status: c.status } },
       'status'
     );
   }
@@ -511,16 +504,19 @@ async function acumular(
   const propios = await client.query<{
     imss: string;
     recibos: number;
+    contributed_elsewhere: number;
     ajenos: number;
   }>(
     `SELECT COALESCE(SUM(p.imss_employer) FILTER (WHERE e.entity_id = $3), 0)::text AS imss,
             COUNT(*) FILTER (WHERE e.entity_id = $3)::int AS recibos,
+            COUNT(*) FILTER (WHERE e.entity_id = $3
+                               AND p.calculation_details -> $4::text IS NOT NULL)::int AS contributed_elsewhere,
             COUNT(*) FILTER (WHERE e.entity_id <> $3)::int AS ajenos
        FROM paychecks p
        JOIN employees e ON e.id = p.employee_id AND e.tenant_id = p.tenant_id
       WHERE p.tenant_id = $1 AND p.pay_run_id = $2
         AND e.country_code = 'MX'`,
-    [tenantId, payRunId, entityId]
+    [tenantId, payRunId, entityId, CONTRIBUTIONS_ELSEWHERE_DETAIL]
   );
   const recibosMx = propios.rows[0]?.recibos ?? 0;
   const recibosAjenos = propios.rows[0]?.ajenos ?? 0;
@@ -529,10 +525,7 @@ async function acumular(
       codigo: 'recibos_de_otra_entidad_en_la_corrida',
       severidad: 'aviso',
       periodo: `${c.period_start} a ${c.period_end}`,
-      mensaje:
-        `${recibosAjenos} recibo(s) mexicanos de esta corrida son de trabajadores de OTRA ` +
-        `entidad legal y no entran en el pasivo de ${entityId}, que es la del calendario de ` +
-        'la corrida. Su IMSS, INFONAVIT e ISN no quedan acumulados en ninguna parte.',
+      mensaje: { key: 'payroll.finding.recibos_de_otra_entidad_en_la_corrida', params: { count: recibosAjenos, entityId } },
     });
   }
   const imssPropio = new Decimal(propios.rows[0]?.imss ?? '0');
@@ -540,22 +533,24 @@ async function acumular(
   // Recibos mexicanos sin un peso de cuota patronal es un síntoma, no un
   // resultado: casi siempre significa que el SBC del trabajador no está
   // capturado, y entonces el costo laboral de la corrida está incompleto.
-  if (recibosMx > 0 && imssPropio.isZero()) {
+  //
+  // Except a paycheck whose days another paycheck of the period already
+  // contributed (MNE-001-658): a year-end bonus paid in its own run owes no
+  // quota, and its zero says nothing about the SBC.
+  const paychecksThatContribute = recibosMx - (propios.rows[0]?.contributed_elsewhere ?? 0);
+  if (paychecksThatContribute > 0 && imssPropio.isZero()) {
     hallazgos.push({
       codigo: 'imss_patronal_en_cero',
       severidad: 'aviso',
       periodo: `${c.period_start} a ${c.period_end}`,
-      mensaje:
-        `La corrida tiene ${recibosMx} recibo(s) mexicanos y el IMSS patronal suma cero. ` +
-        'Revisa el SBC de esos trabajadores: sin él no hay cuota que acumular y el costo ' +
-        'laboral de la corrida queda corto.',
+      mensaje: { key: 'payroll.finding.imss_patronal_en_cero', params: { count: paychecksThatContribute } },
     });
   }
 
   // ONE STRETCH PER MONTH THE PERIOD TOUCHES (#231, owner decision
   // MNE-001-131). IMSS and INFONAVIT are split by the contribution days of
   // each month —the law fixes it, so it is not a panel key—, payslip by
-  // payslip, through the same `splitByContributionMonth` the SUA file reads.
+  // payslip, through the same `splitByContributionMonth` the quota sheet reads.
   // Before, the whole period went to the month of its `period_end`, and a
   // week from February 25th to March 3rd was March's in the books and no
   // month's in the file. A period inside one month is a single stretch, the
@@ -586,11 +581,10 @@ async function acumular(
         codigo: 'pasivo_por_corrida_absorbido_por_el_mensual',
         severidad: 'aviso',
         periodo: `${c.period_start} a ${c.period_end}`,
-        mensaje:
-          `${barridos.rowCount} renglón(es) de cuotas patronales que esta corrida había ` +
-          'apuntado por su cuenta se retiraron: `provision_cuotas_patronales` dice ahora ' +
-          '«mensual_al_cierre» y el renglón del mes ya los incluye. Dejarlos habría ' +
-          'duplicado el IMSS patronal del mes.',
+        mensaje: {
+          key: 'payroll.finding.pasivo_por_corrida_absorbido_por_el_mensual',
+          params: { count: barridos.rowCount ?? 0 },
+        },
       });
     }
 
@@ -659,21 +653,21 @@ async function acumular(
         codigo: 'pasivo_mensual_y_por_corrida_a_la_vez',
         severidad: 'bloqueante',
         periodo: `${months[0]} a ${finDeMes(months[months.length - 1])}`,
-        mensaje:
-          `Hay ${mensualVivo.rowCount} renglón(es) de cuotas patronales provisionados AL ` +
-          'CIERRE DEL MES en los meses que toca esta corrida (' +
-          mensualVivo.rows
-            .map((x) => `${x.tax_type} ${x.amount} del mes que inicia el ${x.period_start}`)
-            .join('; ') +
-          '), y esta corrida los está apuntando además POR CORRIDA porque ' +
-          '`provision_cuotas_patronales` cambió a «por_corrida». Lo provisionado queda contado ' +
-          'dos veces. El renglón mensual agrega varias corridas y este cierre no lo puede ' +
-          'retirar sin llevarse el pasivo de las demás: resuélvelo a mano antes de declarar.',
+        mensaje: {
+          key: 'payroll.finding.pasivo_mensual_y_por_corrida_a_la_vez',
+          params: { count: mensualVivo.rowCount ?? 0 },
+        },
+        lists: {
+          rows: mensualVivo.rows.map((x) => ({
+            key: 'payroll.finding.pasivo_mensual_y_por_corrida_a_la_vez.row' as const,
+            params: { taxType: x.tax_type, amount: x.amount, monthStart: x.period_start },
+          })),
+        },
       });
     }
 
     // This run's payslips of this entity, each split by month on its own so
-    // that the rows add up to exactly what the SUA file declares.
+    // that the rows add up to exactly what the quota sheet carries.
     const payslips = await client.query<PayslipAmounts>(
       `SELECT p.imss_employer::text AS imss, p.infonavit_employer::text AS infonavit,
               $4::text AS period_start, $5::text AS period_end
@@ -708,7 +702,7 @@ async function acumular(
   //
   // The split writes into the months BEFORE the one holding `period_end`,
   // which the old whole-period rule never did. When such a month's IMSS or
-  // INFONAVIT is already deposited, or its SUA file already generated, this
+  // INFONAVIT is already deposited, or its quota sheet already generated, this
   // share arrives after the month was settled: in month-end mode the
   // deposited row is left intact and the share stays out of the books, and in
   // either mode a SUA already produced for that month is short by it. Neither
@@ -731,20 +725,17 @@ async function acumular(
     );
     const { closed_rows: closedRows, sua_filings: suaFilings } = settled.rows[0];
     if (closedRows === 0 && suaFilings === 0) continue;
-    const reasons = [
-      closedRows > 0 ? `${closedRows} renglón(es) de IMSS/INFONAVIT patronal ya depositados` : null,
-      suaFilings > 0 ? 'su archivo del SUA ya generado' : null,
-    ].filter((x): x is string => x !== null);
     hallazgos.push({
       codigo: 'share_in_already_settled_month',
       severidad: 'aviso',
       periodo: `${s.start} a ${s.end}`,
-      mensaje:
-        `La corrida cruza el cambio de mes: ${s.days} día(s) cotizados, del ${s.start} al ` +
-        `${s.end}, caen en el mes que inicia el ${monthStart}, que ya tiene ` +
-        `${reasons.join(' y ')}. Esa parte de las cuotas llega después de cerrado el mes: ` +
-        'el SUA ya generado la declara de menos y, si el renglón del mes ya se depositó, ' +
-        'no se reescribe. Presenta la complementaria de ese mes.',
+      mensaje: {
+        key: 'payroll.finding.share_in_already_settled_month',
+        params: {
+          days: s.days, start: s.start, end: s.end, monthStart, closedRows,
+          settled: closedRows === 0 ? 'sua' : suaFilings === 0 ? 'rows' : 'both',
+        },
+      },
     });
   }
 
@@ -789,6 +780,19 @@ async function acumular(
     if (r2.accion) renglones.push({ ...fila, accion: r2.accion });
   }
 
+  // ---- The United States: the 941, FUTA and each state (MNE-001-979) ----
+  const us = await accrueUsLiabilities({
+    client, tenantId, entityId, payRunId, payDate: c.pay_date,
+    write: async (row) => {
+      const written = await apuntarPorCorrida(client, row);
+      return { action: written.accion, relocated: written.reubicados };
+    },
+    round: aColumna,
+  });
+  renglones.push(...us.rows);
+  hallazgos.push(...us.findings);
+  reubicados += us.relocated;
+
   // Un renglón que cambió de mes no es una duplicación evitada en silencio:
   // el pasivo del mes viejo baja y el del nuevo sube, y quien ya hubiera
   // mirado el calendario de vencimientos tiene que volver a mirarlo.
@@ -797,11 +801,7 @@ async function acumular(
       codigo: 'pasivo_reubicado_de_mes',
       severidad: 'aviso',
       periodo: `${c.period_start} a ${c.period_end}`,
-      mensaje:
-        `${reubicados} renglón(es) de pasivo de esta corrida cambiaron de mes en este cierre ` +
-        'y el apunte anterior se retiró: la respuesta de `isn_momento_de_causacion` mueve el ' +
-        'ISN al mes del devengo o al del pago, y dejar los dos habría duplicado el impuesto. ' +
-        'Revisa las fechas límite del mes que se vació y del que se llenó.',
+      mensaje: { key: 'payroll.finding.pasivo_reubicado_de_mes', params: { count: reubicados } },
     });
   }
 
@@ -810,11 +810,10 @@ async function acumular(
     hallazgos.push({
       codigo: 'pasivo_ya_depositado_no_se_toca',
       severidad: 'aviso',
-      mensaje:
-        `${intactos.length} renglón(es) de pasivo ya no están en 'pending' —depositados, ` +
-        'dispensados o marcados como tardíos— y NO se reescribieron: ' +
-        `${intactos.map((r) => `${r.taxType}/${r.jurisdiction}`).join(', ')}. ` +
-        'Cambiarles el importe borraría la evidencia de lo que se pagó.',
+      mensaje: {
+        key: 'payroll.finding.pasivo_ya_depositado_no_se_toca',
+        params: { count: intactos.length, rows: intactos.map((r) => `${r.taxType}/${r.jurisdiction}`).join(', ') },
+      },
     });
   }
 
@@ -826,6 +825,7 @@ async function acumular(
     causacionIsnDefinida: pCausacion.defined,
     criterioEstadoIsn,
     estadoIsnDefinido: criterioDefinido,
+    ...(us.schedule ? { usDepositSchedule: us.schedule } : {}),
     renglones,
     hallazgos,
   };

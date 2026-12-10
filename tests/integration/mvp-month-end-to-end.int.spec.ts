@@ -238,7 +238,7 @@ const TRIAL_BALANCE_XML =
 // 'Proveedor Sintetico' still name one each.
 const OPEN_DOCUMENTS = [
   { cuenta: '1120', documento: 'A-2024-117', contraparte: 'Distribuidora del Bajio SA de CV', rfc: 'DBA060101AB1',
-    fecha: '2024-12-10', vencimiento: '2025-01-09', importe: '3480.00' },
+    fecha: '2024-12-10', vencimiento: '2025-01-09', importe: '3480.00', ivaRate: '0.16' },
   { cuenta: '2110', documento: 'F-2024-881', contraparte: 'Servicios Logisticos del Norte SA de CV', rfc: 'SLN060101AB1',
     fecha: '2024-12-12', vencimiento: '2025-01-11', importe: '2320.00', ivaRate: '0.16' },
 ];
@@ -742,6 +742,19 @@ function rowsOf<T>(r: Run): T[] {
   const end = r.out.lastIndexOf('\n}');
   expect(start, `no JSON document in:\n${r.out}`).toBeGreaterThanOrEqual(0);
   return (JSON.parse(r.out.slice(start, end + 2)) as { rows: T[] }).rows;
+}
+
+/**
+ * The error envelope a failing leaf writes under `--json` (MNE-001-698): one
+ * line of JSON, the last line of stderr. Warnings and notices come before it.
+ */
+interface ErrorEnvelope { schema: string; exit_code: number; key: string | null; params: Record<string, unknown>; message: string; remedy: string | null }
+function errorOf(r: Run): ErrorEnvelope {
+  const last = r.err.trimEnd().split('\n').pop() ?? '';
+  const envelope = JSON.parse(last) as ErrorEnvelope;
+  expect(envelope.schema).toBe('mnemosine.error/1');
+  expect(envelope.exit_code).toBe(r.status);
+  return envelope;
 }
 
 /** The ISR section of a working paper. Its `--json` is the whole paper, not `{ rows }`; cut out as `rowsOf` does. */
@@ -1349,8 +1362,15 @@ describe('MVP month end to end: December 2025 of a synthetic SME, through the CL
       // The seeded chart sends local taxes to 6100, with the rest of the
       // expense. The firm opens a leaf for them and points the role at it.
       ok(['account', 'create', LODGING_TAX_ACCOUNT, 'Impuesto sobre Hospedaje', '--type', 'expense', '--parent', '6100']);
-      expect(ok(['account', 'role', 'set', 'impuestos_locales_gasto', LODGING_TAX_ACCOUNT]).out)
-        .toContain(`impuestos_locales_gasto → ${LODGING_TAX_ACCOUNT}`);
+      // MNE-001-956: 6100 already carries December's expenses, so by default
+      // (role_repoint_with_history = refuse) the role stays; the firm answers warn.
+      const refused = mnemosine(['account', 'role', 'set', 'impuestos_locales_gasto', LODGING_TAX_ACCOUNT]);
+      expect(refused.status).not.toBe(0);
+      expect(refused.err).toContain('The role impuestos_locales_gasto points to 6100');
+      ok(['pending', 'define', 'role_repoint_with_history', 'warn'], 'ingest');
+      const repointed = ok(['account', 'role', 'set', 'impuestos_locales_gasto', LODGING_TAX_ACCOUNT]);
+      expect(repointed.out).toContain(`impuestos_locales_gasto → ${LODGING_TAX_ACCOUNT}`);
+      expect(repointed.err).toContain('6100 keeps a balance of');
       ok(['vendor', 'create', HOTEL_NAME, '--tax-id', HOTEL_RFC]);
       const lodging = receivedCfdi('hospedaje-ish-4001.xml',
         { file: 'lodging-2025-12-09.xml', date: '2025-12-09', uuid: LODGING_UUID });
@@ -1686,7 +1706,7 @@ describe('MVP month end to end: December 2025 of a synthetic SME, through the CL
         ['bank', 'reconciliation', 'open', BANK_ACCOUNT, '--period', '2025-12', '--baseline', baseline, '--json'];
       const refused = mnemosine(open(BOOKS_BEFORE_FEE));
       expect(refused.status, refused.out + refused.err).toBe(4);
-      expect(refused.err).toContain('50466.67 al 2025-11-30 y los libros dicen 100000.00: difieren en 49533.33');
+      expect(errorOf(refused).message).toContain('50466.67 al 2025-11-30 y los libros dicen 100000.00: difieren en 49533.33');
       expect(rowsOf(ok(['bank', 'reconciliation', 'list', '--json']))).toEqual([]);
 
       const [session] = rowsOf<Record<string, unknown>>(ok(open(BANK_BASELINE)));
@@ -1714,8 +1734,9 @@ describe('MVP month end to end: December 2025 of a synthetic SME, through the CL
         ['bank', 'statement', 'import', csv, '--account', BANK_ACCOUNT, '--closing-balance', STATEMENT_CLOSING, '--json']
       );
       expect(refused.status, refused.out + refused.err).toBe(6);
-      expect(refused.err).toContain('6 línea(s) de este archivo ya están en otro estado de cuenta de la cuenta (bbva-2025-12.csv)');
-      expect(refused.err).toContain('`bank_statement_overlap` está en "block"');
+      const overlap = errorOf(refused);
+      expect(overlap.message).toContain('6 línea(s) de este archivo ya están en otro estado de cuenta de la cuenta (bbva-2025-12.csv)');
+      expect(overlap.message).toContain('`bank_statement_overlap` está en "block"');
 
       expect(bankMovements()).toEqual(movements);
       expect(rowsOf<{ id: string }>(ok(['bank', 'statement', 'list', '--account', BANK_ACCOUNT, '--fields', 'id', '--json'])).map((s) => s.id))
@@ -1759,8 +1780,13 @@ describe('MVP month end to end: December 2025 of a synthetic SME, through the CL
       expect(pass.classification.raised).toBe(2);
       expect(pass.status).toMatchObject({ variance: '0.00', unexplained_lines: 0, undated: 2, ready_to_close: false });
       expect(pass.status.blockers.map((b) => b.code)).toEqual(['partida-sin-fechar']);
-      expect(pass.status.items.map((i) => `${i.date} ${i.type} ${i.side} ${i.amount}`).sort())
-        .toEqual([`2025-12-31 cargo-del-banco libros -${BANK_FEE}`, `2025-12-31 cargo-del-banco libros -${BANK_FEE_IVA}`]);
+      // Both are dated the 31st, so the command breaks the tie by the item's
+      // id (MNE-001-672): the order is taken as it comes, not sorted here.
+      const [firstItem, secondItem] = pass.status.items;
+      expect(firstItem.id < secondItem.id).toBe(true);
+      expect(pass.status.items.map((i) => `${i.date} ${i.type} ${i.side} ${i.amount}`))
+        .toEqual(expect.arrayContaining([`2025-12-31 cargo-del-banco libros -${BANK_FEE}`, `2025-12-31 cargo-del-banco libros -${BANK_FEE_IVA}`]));
+      expect(pass.status.items).toHaveLength(2);
       const [fee, feeIva] = [BANK_FEE, BANK_FEE_IVA].map((amount) => pass.status.items.find((i) => i.amount === `-${amount}`)?.id ?? '');
 
       // An adjustment proposes the entry of an item. A fee has no account
@@ -1965,6 +1991,12 @@ describe('MVP month end to end: December 2025 of a synthetic SME, through the CL
       const inputsFile = path.join(workDir, 'fortnight-2026-01-1.json');
       fs.writeFileSync(inputsFile, JSON.stringify({ employee_inputs: inputs }));
 
+      // The work-risk premium is the registration's (MNE-001-927): without it the run is refused. This
+      // firm is new, so it pays the mean of its class, class I (LSS art. 73), until February 2027.
+      ok(['entity', 'edit', entityId, '--imss-registration', 'A1234567890']);
+      ok(['entity', 'risk-premium', 'add', entityId, '--kind', 'class_mean', '--class', 'I', '--since', '2026-01-01',
+        '--until', '2027-02-28', '--source', 'Employer registration notice (synthetic)']);
+
       const [created] = rowsOf<{ id: string; status: string; tax_year: number }>(
         ok(['pay-run', 'create', '--period', period.id, '--json'])
       );
@@ -2006,15 +2038,17 @@ describe('MVP month end to end: December 2025 of a synthetic SME, through the CL
       expect(posted).toMatchObject({ mode: 'posted', entry_date: '2026-01-15' });
       expect(money(posted.total_credits)).toBe(money(posted.total_debits));
 
-      // The SUA of January: one line per worker, NSS first, and its employer
-      // IMSS and INFONAVIT (cents, after NSS, RFC, CURP and the names, 123,
-      // then SBC 8 and days 2) are what the approval wrote as owed.
-      const sua = path.join(workDir, 'SUA_2026-01.txt');
+      // The quota sheet of January (MNE-001-929: not the SUA import file, and
+      // its first line says so): then one line per worker, NSS first, and its
+      // employer IMSS and INFONAVIT (cents, after NSS, RFC, CURP and the names,
+      // 123, then SBC 8 and days 2) are what the approval wrote as owed.
+      const sua = path.join(workDir, 'cotejo_cuotas_2026-01.txt');
       const [exported] = rowsOf<{ employee_count: number; findings: unknown[] }>(
         ok(['imss', 'sua', 'export', '--period', '2026-01', '-o', sua, '--json'])
       );
       expect(exported).toMatchObject({ employee_count: 2, findings: [] });
-      const lines = fs.readFileSync(sua, 'utf8').split('\r\n').filter(Boolean);
+      const [note, ...lines] = fs.readFileSync(sua, 'utf8').split('\r\n').filter(Boolean);
+      expect(note).toMatch(/^# .*2026-01.*NO es el archivo de importación del SUA/);
       expect(lines.map((l) => l.slice(0, 11)).sort()).toEqual(STAFF.map((s) => s.nss).sort());
       const cents = (at: number): string =>
         lines.reduce((s, l) => s.plus(new Decimal(l.slice(at, at + 10)).div(100)), new Decimal(0)).toFixed(2);
@@ -2551,24 +2585,31 @@ describe('MVP month end to end: December 2025 of a synthetic SME, through the CL
     // charge, which is its payment (LIVA arts. 1-B and 5 fr. III; MNE-001-041,
     // `treasury-posting.ts`). Its adjustment was posted on 12-31, mirrored by
     // the reopening and posted again, so it counts once. Withheld and still to
-    // remit: 1,066.67 of the fees, shown and not netted. In cents and in pesos
-    // (`cada_renglon`):
+    // remit: 1,066.67 of the fees, shown and not netted. That 1,066.67 is part
+    // of the 4,208 the ledger debited to 1130, and December does not credit it
+    // (MNE-001-909; LIVA art. 5o. fr. IV, `withheld_vat_credit_month =
+    // after_remittance`, the default): it is credited in the return after the
+    // one that remits it, so December credits 4,208.00 − 1,066.67 = 3,141.33,
+    // shows the 1,066.67 that waits, and its tie-out names it. In cents and in
+    // pesos (`cada_renglon`):
     //   charged.tasa16.base     22,000.00 / 22,000   charged.tasa16.iva     3,520.00 / 3,520
     //   charged.tasa8, tasa0, exento (base and iva) and no_objeto.base: 0.00 / 0
-    //   creditable.tasa16.base  26,300.00 / 26,300   creditable.tasa16.iva  4,208.00 / 4,208
+    //   creditable.tasa16.base  26,300.00 / 26,300   creditable.tasa16.iva  3,141.33 / 3,141
     //   creditable.tasa8.base and .iva: 0.00 / 0
     //   creditable.tasa0.base    1,200.00 / 1,200    creditable.tasa0.iva       0.00 / 0
     //   creditable.exento.base     450.00 / 450      creditable.exento.iva      0.00 / 0
+    //   creditable.withheld_awaiting_remittance  1,066.67 / 1,067, shown only
     //   withheld_by_customers 0.00 / 0 · prior_balance_in_favor 0.00 / 0
     //   withheld_to_remit        1,066.67 / 1,067
-    //   result  3,520 − 4,208 = −688.00 / −688, a balance in favor
+    //   result  3,520.00 − 3,141.33 = 378.67 in cents, 3,520 − 3,141 = 379 in pesos, payable
     // Traced by the day of each cash event: charged 1,600 on 12-05, 800 on
     // 12-22, 1,280 on 12-11; creditable 1,280 on 12-22, 160 on 12-09, 12-12
     // and 12-19, 1,600 on 12-16, 800 on 12-20, 48 on 12-31 (the bank fee);
-    // 0 % on 12-03; exempt on 12-04; the withholding on 12-16. Both tie-outs
-    // are silent: 2120 moved 3,520 and 1130 4,208. The fee's credit still
-    // needs the bank's CFDI in hand (art. 5 fr. II), which the paper reminds.
-    it('the IVA paper takes the credit note of 12-18 out of December, credits the bank fee at its charge, and settles −688.00 / −688 — MNE-001-565, MNE-001-566, #799', () => {
+    // 0 % on 12-03; exempt on 12-04; the withholding on 12-16. The charged
+    // tie-out is silent: 2120 moved 3,520. The creditable one names its whole
+    // gap, 3,141.33 − 4,208.00 = −1,066.67: the IVA withheld. The fee's credit
+    // still needs the bank's CFDI in hand (art. 5 fr. II), which the paper reminds.
+    it('the IVA paper takes the credit note of 12-18 out of December, credits the bank fee at its charge, holds the withheld IVA back, and settles 378.67 / 379 — MNE-001-565, MNE-001-566, MNE-001-909, #799', () => {
       const run = ok(['filing', 'workpaper', 'generate', '--period', '2025-12', '--form', 'iva', '--json']);
       const iva = sectionOf<IvaPaper>(run);
       expect(iva.blockedBy).toEqual([]);
@@ -2577,14 +2618,15 @@ describe('MVP month end to end: December 2025 of a synthetic SME, through the CL
         ['charged.tasa16.base', '22000.00', '22000'], ['charged.tasa16.iva', '3520.00', '3520'],
         zero('charged.tasa8.base'), zero('charged.tasa8.iva'), zero('charged.tasa0.base'), zero('charged.tasa0.iva'),
         zero('charged.exento.base'), zero('charged.exento.iva'), zero('charged.no_objeto.base'),
-        ['creditable.tasa16.base', '26300.00', '26300'], ['creditable.tasa16.iva', '4208.00', '4208'],
+        ['creditable.tasa16.base', '26300.00', '26300'], ['creditable.tasa16.iva', '3141.33', '3141'],
         zero('creditable.tasa8.base'), zero('creditable.tasa8.iva'),
         ['creditable.tasa0.base', '1200.00', '1200'], zero('creditable.tasa0.iva'),
         ['creditable.exento.base', '450.00', '450'], zero('creditable.exento.iva'),
+        ['creditable.withheld_awaiting_remittance', '1066.67', '1067'],
         zero('withheld_by_customers'), zero('prior_balance_in_favor'),
         ['withheld_to_remit', '1066.67', '1067'],
       ]);
-      expect([iva.resultCents, iva.resultWhole]).toEqual(['-688.00', '-688']);
+      expect([iva.resultCents, iva.resultWhole]).toEqual(['378.67', '379']);
 
       const charged = iva.lines.find((l) => l.key === 'charged.tasa16.iva')?.source.documents ?? [];
       const note = charged.find((d) => d.documentNumber === 'CN-2025-00001');
@@ -2598,8 +2640,47 @@ describe('MVP month end to end: December 2025 of a synthetic SME, through the CL
 
       const codes = iva.findings.map((h) => h.codigo);
       expect(codes).not.toContain('IVA-WP-CHARGED-VS-LEDGER');
-      expect(codes).not.toContain('IVA-WP-CREDITABLE-VS-LEDGER');
+      expect(iva.findings.find((h) => h.codigo === 'IVA-WP-CREDITABLE-VS-LEDGER')?.mensaje)
+        .toContain('De la diferencia de -1066.6700, estos documentos explican -1066.6700: IVA withheld to vendors');
+      expect(iva.findings.find((h) => h.codigo === 'IVA-WP-WITHHELD-VAT-AWAITS-REMITTANCE')?.mensaje).toContain('--withheld-vat-remitted 2025-12:<acuse>');
       expect(iva.findings.find((h) => h.codigo === 'IVA-WP-BANK-FEE-CFDI')?.mensaje).toContain('48.0000');
+    }, STEP_TIMEOUT_MS);
+
+    // THE FULL CYCLE OF THE WITHHELD IVA, BY HAND (MNE-001-909). December's
+    // 1,066.67 is remitted with December's return (LIVA art. 1o.-A) and
+    // credited in the return that follows it (art. 5o. fr. IV): on January's
+    // paper and on no other, when a person states the remittance with its
+    // acuse. January 2026 collected and paid nothing with IVA (its only
+    // entry is the fortnight's payroll), so:
+    //   creditable.tasa16.base  0.00 / 0   creditable.tasa16.iva  1,066.67 / 1,067
+    //   creditable.withheld_remitted  1,066.67 / 1,067, shown only: it is inside the line above
+    //   every other line 0.00 / 0
+    //   result  0 − 1,066.67 = −1,066.67 / −1,067, a balance in favor
+    // 1130 did not move in January, so the tie-out names its whole gap, the
+    // 1,066.67, with the acuse as typed. Without the statement January's paper
+    // credits nothing and names the 1,066.67 as not credited.
+    it('January\'s paper credits the 1,066.67 withheld in December once its remittance is stated, and settles −1,066.67 / −1,067 — MNE-001-909', () => {
+      const paper = ['filing', 'workpaper', 'generate', '--period', '2026-01', '--form', 'iva', '--json'];
+      const unstated = sectionOf<IvaPaper>(ok(paper));
+      expect(unstated.lines.find((l) => l.key === 'creditable.tasa16.iva')).toMatchObject({ cents: '0.00', whole: '0' });
+      expect(unstated.findings.find((h) => h.codigo === 'IVA-WP-WITHHELD-VAT-NOT-CREDITED')?.mensaje)
+        .toContain('--withheld-vat-remitted 2025-12:<acuse>');
+
+      const iva = sectionOf<IvaPaper>(ok([...paper, '--withheld-vat-remitted', '2025-12:ACUSE-DIC-0001']));
+      expect(iva.blockedBy).toEqual([]);
+      const zero = (key: string): [string, string, string] => [key, '0.00', '0'];
+      const boxes = (side: string, rates: string[]): [string, string, string][] => rates.flatMap((r) => [zero(`${side}.${r}.base`), zero(`${side}.${r}.iva`)]);
+      expect(iva.lines.map((l) => [l.key, l.cents, l.whole])).toEqual([
+        ...boxes('charged', ['tasa16', 'tasa8', 'tasa0', 'exento']), zero('charged.no_objeto.base'),
+        zero('creditable.tasa16.base'), ['creditable.tasa16.iva', '1066.67', '1067'],
+        ...boxes('creditable', ['tasa8', 'tasa0', 'exento']),
+        ['creditable.withheld_remitted', '1066.67', '1067'],
+        zero('withheld_by_customers'), zero('prior_balance_in_favor'), zero('withheld_to_remit'),
+      ]);
+      expect([iva.resultCents, iva.resultWhole]).toEqual(['-1066.67', '-1067']);
+      expect(iva.inputs.withheld_vat).toMatchObject({ credited: '2025-12:ACUSE-DIC-0001=1066.6700', checkedBySystem: false });
+      expect(iva.findings.find((h) => h.codigo === 'IVA-WP-CREDITABLE-VS-LEDGER')?.mensaje)
+        .toContain('De la diferencia de 1066.6700, estos documentos explican 1066.6700: IVA withheld to vendors in 2025-12, remitted with acuse ACUSE-DIC-0001');
     }, STEP_TIMEOUT_MS);
 
     it('the ISR working paper blocks until the 2024 return is captured, and then has the exact hand figures — MNE-001-420', () => {

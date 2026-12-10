@@ -1,7 +1,8 @@
 import { v4 as uuidv4 } from 'uuid';
 import Decimal from 'decimal.js';
+import type { PoolClient } from 'pg';
 import { query, withTransaction } from '../../../database/connection.js';
-import { calculatePaycheck, checkOvertimeLines, checkUsTaxTables, type EarningLine, type DeductionLine } from './paycheck-service.js';
+import { calculatePaycheck, checkContributionBases, checkOvertimeLines, checkUsTaxTables, checkUsWorkStates, type EarningLine, type DeductionLine, type RunReadings } from './paycheck-service.js';
 import {
   acumularPasivoPatronal,
   hallazgosQueBloquean,
@@ -11,6 +12,7 @@ import { dispatchEvent } from '../../webhooks/webhook-service.js';
 import { payRunStateTransitions } from '../../../api/rest/middleware/metrics.js';
 import type { Scope } from '../../../database/scope.js';
 import { alcanceDeCorrida, periodoEnEntidad } from './alcance-nomina.js';
+import { staleAnnualParameters, type StaleAnnualParameter } from '../mx/annual-parameters.js';
 import { ConflictError, NotFoundError, ValidationError } from '../../../utils/errors.js';
 
 // ============================================================
@@ -41,32 +43,118 @@ export interface PayRunInput {
  * before calling, but a second door (the terminal) that forgot the check would
  * hang a run of this tenant on a sibling company's period. With the predicate
  * here, every caller gets the same 404 for a foreign period and a missing one.
+ *
+ * CONTRACT: A PERIOD HOLDS ONE REGULAR RUN (MNE-001-659, #601). The regular
+ * run is the period's ordinary payroll (`TipoNomina` O); what is paid apart
+ * from it goes in a run of its own type (bonus, final, off_cycle), and those
+ * are created as before. A second regular run was accepted, and it is two
+ * ordinary paychecks for one worker and one period. It is refused (409)
+ * whatever the status of the one that stands, except `voided`: an unapproved
+ * run is calculated again, not doubled, and an approved one is sealed.
+ *
+ * The read of the period LOCKS its row, so two creations over one period go
+ * one after the other; `pay_runs` has no unique index for this. The insert
+ * carries the condition itself and answers with the run that stands. That
+ * probe must be a statement AFTER the lock, never a subquery of the locking
+ * read: under READ COMMITTED a statement sees what was committed when it
+ * began, which is before it waited.
  */
 export async function createPayRun(input: PayRunInput, scope: Scope): Promise<string> {
   const entity = scope.kind === 'entity' ? ` AND ${periodoEnEntidad('pay_periods.id', 3)}` : '';
-  const periodResult = await query<{ tax_year: number }>(
-    `SELECT tax_year FROM pay_periods WHERE id = $1 AND tenant_id = $2${entity}`,
-    scope.kind === 'entity'
-      ? [input.pay_period_id, scope.tenantId, scope.entityId]
-      : [input.pay_period_id, scope.tenantId]
-  );
-  if (periodResult.rows.length === 0) throw new NotFoundError('Pay period', input.pay_period_id);
-  const taxYear = periodResult.rows[0].tax_year;
-
   const id = uuidv4();
-  await query(
-    `INSERT INTO pay_runs (id, tenant_id, pay_period_id, run_type, status, tax_year_used, created_by)
-     VALUES ($1, $2, $3, $4, 'draft', $5, $6)`,
-    [id, scope.tenantId, input.pay_period_id, input.run_type || 'regular', taxYear, input.created_by]
-  );
-  return id;
+  return withTransaction(async (client) => {
+    // NO KEY UPDATE: it stops another creation, and not the FOR KEY SHARE a
+    // foreign key takes on the period.
+    const periodResult = await client.query<{ tax_year: number }>(
+      `SELECT tax_year FROM pay_periods WHERE id = $1 AND tenant_id = $2${entity}
+          FOR NO KEY UPDATE OF pay_periods`,
+      scope.kind === 'entity'
+        ? [input.pay_period_id, scope.tenantId, scope.entityId]
+        : [input.pay_period_id, scope.tenantId]
+    );
+    if (periodResult.rows.length === 0) throw new NotFoundError('Pay period', input.pay_period_id);
+
+    // One row back is the regular run that stands, and nothing was inserted;
+    // none is the run created. `standing` is not read for another run type.
+    const standing = await client.query<{ id: string; status: string }>(
+      `WITH standing AS (
+         SELECT id, status FROM pay_runs
+          WHERE pay_period_id = $3 AND tenant_id = $2
+            AND run_type = 'regular' AND status <> 'voided'
+            AND $4::varchar = 'regular'
+          ORDER BY created_at, id
+          LIMIT 1
+       ), created AS (
+         INSERT INTO pay_runs (id, tenant_id, pay_period_id, run_type, status, tax_year_used, created_by)
+         SELECT $1::uuid, $2, $3, $4::varchar, 'draft', $5::int, $6::uuid
+          WHERE NOT EXISTS (SELECT 1 FROM standing)
+       )
+       SELECT id, status FROM standing`,
+      [
+        id, scope.tenantId, input.pay_period_id, input.run_type || 'regular',
+        periodResult.rows[0].tax_year, input.created_by,
+      ]
+    );
+    if (standing.rows.length > 0) {
+      throw new ConflictError({
+        key: 'payrun.create.regular_run_exists',
+        params: { period: input.pay_period_id, run: standing.rows[0].id, status: standing.rows[0].status },
+      });
+    }
+    return id;
+  });
 }
 
+/**
+ * Calculates a run WHOLE OR NOT AT ALL, and again while it is not approved
+ * (MNE-001-657, #601).
+ *
+ * Everything the calculation writes goes through ONE transaction: the gate,
+ * the removal of the paychecks the run had, each paycheck with its rows, and
+ * the totals. It used to commit `calculating` and then paycheck by paycheck:
+ * a failure for the third employee left two paychecks and a run that could
+ * not be calculated again, since nothing removed them and the paycheck insert
+ * refuses a duplicate on purpose. Now a failure anywhere rolls the run back
+ * to the status, the totals and the paychecks it had.
+ *
+ * A second calculation REPLACES: the run holds the employees of the last
+ * inputs and nobody else, which is what makes its totals the sum of its
+ * paychecks. Whoever sent a run in several calls sends it in one.
+ *
+ * It answers with its WARNINGS (MNE-001-636, #953): a Mexican run paid after
+ * the day a yearly parameter takes its new value, with no row from that day,
+ * names the value it used and since when (`annual-parameters.ts`). A warning
+ * changes no amount and stops nothing.
+ */
 export async function calculatePayRun(
   payRunId: string,
   input: PayRunInput,
   scope: Scope
-): Promise<void> {
+): Promise<PayRunCalculation> {
+  const totals = await withTransaction((client) => calculateRunOn(client, payRunId, input, scope));
+  // After the commit: a webhook never announces a calculation that rolled back.
+  await dispatchEvent(input.tenant_id, 'payroll.run.calculated', {
+    pay_run_id: payRunId,
+    total_gross: totals.gross,
+    total_net: totals.net,
+    employee_count: input.employee_inputs.length,
+  });
+  payRunStateTransitions.inc({ from: 'draft', to: 'calculated', country: 'unknown' });
+  return { warnings: totals.warnings };
+}
+
+/** What a calculation answers besides what it wrote. */
+export interface PayRunCalculation {
+  warnings: StaleAnnualParameter[];
+}
+
+/** The writes of one calculation, on the transaction that makes them one. */
+async function calculateRunOn(
+  client: PoolClient,
+  payRunId: string,
+  input: PayRunInput,
+  scope: Scope
+): Promise<{ gross: string; net: string; warnings: StaleAnnualParameter[] }> {
   // LA PRIMERA ESCRITURA ES LA PUERTA, y no tenía cerradura: `WHERE id = $1`
   // a secas. Medido contra Postgres, `POST /pay-runs/<corrida de B>/calculate`
   // con una sesión de A contestaba 200 y dejaba la corrida de B con
@@ -77,18 +165,20 @@ export async function calculatePayRun(
   //
   // And the gate carries its STATE (MNE-001-068). Without it an approved or
   // paid run went back to `calculating`: its employer liability was already
-  // written, its paychecks already existed, and the first duplicate paycheck
-  // left the run stranded mid-calculation. Draft, calculated (the REST route
-  // adds employees to a calculated run) and a run stuck in `calculating` may
-  // be calculated; a sealed one may not.
+  // written, and its paychecks would now be replaced. Draft, calculated and a
+  // run an earlier failure left in `calculating` may be calculated; a sealed
+  // one may not.
+  //
+  // The row stays locked until the commit, so an approval or another
+  // calculation of this run waits for this one instead of interleaving.
   const alcance = alcanceDeCorrida(scope, 'pay_runs.pay_period_id', 2);
-  const puerta = await query(
+  const puerta = await client.query(
     `UPDATE pay_runs SET status = 'calculating' WHERE id = $1 AND ${alcance.sql}
         AND status IN ('draft', 'calculating', 'calculated')`,
     [payRunId, ...alcance.valores]
   );
   if (puerta.rowCount === 0) {
-    const current = await query<{ status: string }>(
+    const current = await client.query<{ status: string }>(
       `SELECT status FROM pay_runs WHERE id = $1 AND ${alcance.sql}`,
       [payRunId, ...alcance.valores]
     );
@@ -104,10 +194,10 @@ export async function calculatePayRun(
   let totalEeTax = new Decimal(0);
   let totalErTax = new Decimal(0);
   let totalNet = new Decimal(0);
+  let mexicanPayDate: string | undefined;
 
   // Overtime is checked for EVERY employee before the first paycheck is
-  // written (MNE-001-110): each paycheck commits on its own, so a line refused
-  // halfway would leave the run half-written.
+  // calculated (MNE-001-110): a refused line costs no paycheck's work.
   for (const emp of input.employee_inputs) {
     await checkOvertimeLines({
       tenant_id: input.tenant_id,
@@ -118,7 +208,9 @@ export async function calculatePayRun(
   }
 
   // The same for the US bracket tables (MNE-001-353): every employee and every
-  // missing table is named in ONE error, before any paycheck exists.
+  // missing table is named in ONE error, before any paycheck exists. What every
+  // paycheck of the run reads alike is read once (MNE-001-927), from here on.
+  const readings: RunReadings = {};
   const missingTables: string[] = [];
   for (const emp of input.employee_inputs) {
     missingTables.push(...await checkUsTaxTables({
@@ -126,7 +218,7 @@ export async function calculatePayRun(
       pay_run_id: payRunId,
       employee_id: emp.employee_id,
       earnings: emp.earnings,
-    }));
+    }, readings));
   }
   if (missingTables.length > 0) {
     throw new ValidationError(
@@ -135,28 +227,80 @@ export async function calculatePayRun(
     );
   }
 
-  for (const emp of input.employee_inputs) {
-    const result = await calculatePaycheck({
-      tenant_id: input.tenant_id,
-      pay_run_id: payRunId,
-      employee_id: emp.employee_id,
-      earnings: emp.earnings,
-      deductions: emp.deductions,
-      hours_worked: emp.hours_worked,
+  // And a Mexican worker with the employer registration and no SBC (MNE-001-1052): the IMSS
+  // calculators would charge 0.00 in silence. One query for the run, before anything is replaced.
+  await checkContributionBases(client, input.tenant_id, payRunId, input.employee_inputs.map((e) => e.employee_id));
+
+  // And a US worker with no work state (MNE-001-1117): the paycheck would carry no state
+  // income tax, SDI or SUTA, with no word. Here, where the CLI and REST meet.
+  await checkUsWorkStates(client, input.tenant_id, payRunId, input.employee_inputs.map((e) => e.employee_id));
+
+  // THE PAYCHECKS THE RUN HAD GO, with their earnings, deductions and taxes
+  // (ON DELETE CASCADE): those of an earlier calculation, or those a failure
+  // halfway left before this was one transaction. The run is named with the
+  // gate's own predicate and must still be `calculating`, so the statement
+  // carries the scope itself instead of leaning on the one before it.
+  //
+  // Except one that ALREADY LEFT THE SYSTEM. The payroll CFDI and the deposit
+  // file refuse an unapproved run since MNE-001-720 (`runIsReleased`), but a
+  // run whose paycheck was stamped or batched before that still holds it; a
+  // stamp is cancelled before the SAT, not erased here. The statement counts
+  // them as it deletes, and the refusal rolls the deletion back.
+  const replaced = await client.query<{ left_the_system: number }>(
+    `WITH gone AS (
+       DELETE FROM paychecks
+        WHERE paychecks.pay_run_id = $1 AND paychecks.tenant_id = $2
+          AND EXISTS (SELECT 1 FROM pay_runs
+                       WHERE pay_runs.id = paychecks.pay_run_id AND ${alcance.sql}
+                         AND pay_runs.status = 'calculating')
+       RETURNING cfdi_status, direct_deposit_batch_id
+     )
+     SELECT COUNT(*) FILTER (
+              WHERE (cfdi_status IS NOT NULL AND cfdi_status <> 'failed')
+                 OR direct_deposit_batch_id IS NOT NULL
+            )::int AS left_the_system
+       FROM gone`,
+    [payRunId, ...alcance.valores]
+  );
+  if (replaced.rows[0].left_the_system > 0) {
+    throw new ConflictError({
+      key: 'payrun.calculate.paycheck_left_the_system',
+      params: { id: payRunId, count: replaced.rows[0].left_the_system },
     });
+  }
+
+  for (const emp of input.employee_inputs) {
+    const result = await calculatePaycheck(
+      {
+        tenant_id: input.tenant_id,
+        pay_run_id: payRunId,
+        employee_id: emp.employee_id,
+        earnings: emp.earnings,
+        deductions: emp.deductions,
+        hours_worked: emp.hours_worked,
+      },
+      client,
+      readings
+    );
     totalGross = totalGross.plus(result.gross_earnings);
     totalPreTax = totalPreTax.plus(result.pre_tax_deductions);
     totalPostTax = totalPostTax.plus(result.post_tax_deductions);
     totalEeTax = totalEeTax.plus(result.employee_taxes);
     totalErTax = totalErTax.plus(result.employer_taxes);
     totalNet = totalNet.plus(result.net_pay);
+    if (result.country_code === 'MX') mexicanPayDate ??= result.pay_date;
   }
+
+  // Once per run, on the pay date every paycheck of the run shares: never per paycheck.
+  const warnings = mexicanPayDate ? await staleAnnualParameters(mexicanPayDate, client) : [];
 
   // El cierre lleva el alcance OTRA VEZ, con su propio índice. No es
   // redundante por gusto: la puerta de arriba y este cierre son dos viajes
   // separados, y entre ellos corre el cálculo entero de todos los recibos.
+  // And its state: it closes the run this transaction opened, and a close
+  // that touches no row is an error, not a silence.
   const alcanceFinal = alcanceDeCorrida(scope, 'pay_runs.pay_period_id', 10);
-  await query(
+  const closing = await client.query(
     `UPDATE pay_runs SET
        status = 'calculated',
        total_gross = $1,
@@ -168,7 +312,7 @@ export async function calculatePayRun(
        total_employer_cost = $7,
        employee_count = $8,
        calculated_at = NOW()
-     WHERE id = $9 AND ${alcanceFinal.sql}`,
+     WHERE id = $9 AND ${alcanceFinal.sql} AND status = 'calculating'`,
     [
       totalGross.toFixed(2),
       totalPreTax.toFixed(2),
@@ -182,13 +326,10 @@ export async function calculatePayRun(
       ...alcanceFinal.valores,
     ]
   );
-  await dispatchEvent(input.tenant_id, 'payroll.run.calculated', {
-    pay_run_id: payRunId,
-    total_gross: totalGross.toFixed(2),
-    total_net: totalNet.toFixed(2),
-    employee_count: input.employee_inputs.length,
-  });
-  payRunStateTransitions.inc({ from: 'draft', to: 'calculated', country: 'unknown' });
+  if (closing.rowCount !== 1) {
+    throw new ConflictError({ key: 'payrun.calculate.changed_meanwhile', params: { id: payRunId } });
+  }
+  return { gross: totalGross.toFixed(2), net: totalNet.toFixed(2), warnings };
 }
 
 export interface PayRunSummary {

@@ -46,6 +46,11 @@ export const VERBS: Readonly<Record<string, string>> = Object.freeze({
   'diff'       : 'comparar',
   'disable'    : 'desactivar',
   'dismiss'    : 'descartar',
+  // Deliberate amendment (2026-11-30, MNE-001-879 · #1069): `asset dispose`
+  // takes an asset off the books with an entry for its gain or loss. `retire`
+  // only takes it out of use and keeps it on the books; `void` and `cancel`
+  // end a document, and `delete` erases. The task's acceptance names the leaf.
+  'dispose'    : 'dar-de-baja',
   'download'   : 'descargar',
   'edit'       : 'editar',
   'enable'     : 'activar',
@@ -61,6 +66,12 @@ export const VERBS: Readonly<Record<string, string>> = Object.freeze({
   'list'       : 'listar',
   'lock'       : 'bloquear',
   'match'      : 'cotejar',
+  // Deliberate amendment (2026-12-02, MNE-001-991 part 2 · #124): `vendor 1099
+  // mark-filed` records that a person filed a ready 1099-NEC elsewhere (IRIS,
+  // FIRE, paper). `file` is the act of transmitting, which this binary does not
+  // do; `record` writes a document the person brings. The task's acceptance
+  // names the leaf.
+  'mark-filed' : 'marcar-presentado',
   // Deliberate amendment (2026-08-25): three commands — account/customer/vendor
   // merge — fold one record's history into another and emit a source→target
   // journal so the fold can be undone by hand. No verb in the original list
@@ -86,6 +97,12 @@ export const VERBS: Readonly<Record<string, string>> = Object.freeze({
   'reopen'     : 'reabrir',
   'restore'    : 'restaurar',
   'resume'     : 'reanudar',
+  // Deliberate amendment (2026-11-27, MNE-001-880 · #1069): `asset retire`
+  // stops an asset from depreciating as of a day, keeps it in the register
+  // and can be undone. `archive` hides master data from use and has no date;
+  // the disposal to come takes the cost out of the books with its gain or
+  // loss; `cancel` ends a document. The task's acceptance names the leaf.
+  'retire'     : 'retirar',
   'retry'      : 'reintentar',
   // G4b · el barrido de las entregas salientes vencidas. NO es `retry`, que
   // ya existe y reintenta UNA entrega nombrada: `sweep` recorre todas las que

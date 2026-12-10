@@ -1,5 +1,5 @@
 import { providerReadiness, type CredentialState, type CredentialStateOptions } from '../ai/providers/credential-state.js';
-import { MissingProviderCredentialError, resolveProfile } from '../ai/providers/config.js';
+import { MissingProviderCredentialError, approveProjectProfile, resolveProfile } from '../ai/providers/config.js';
 import type { ProviderProfile, ResolvedProfile } from '../ai/providers/types.js';
 import { t } from '../i18n/index.js';
 
@@ -35,20 +35,35 @@ export function providerLines(c: ReadinessPalette, options: ReadinessOptions = {
   const out: string[] = [];
   for (const [name, p] of Object.entries(profiles)) {
     const state = states[name];
-    const isDefault = name === defaultName ? c.cyan(' ← default') : '';
+    const isDefault = name === defaultName ? c.cyan(` ${t('provider.list.default')}`) : '';
     const key = `${mark(state)} ${state.label}`;
     out.push(`${c.bold(name)}${isDefault}`);
-    out.push(c.dim(`  ${p.type} · ${p.model}${p.base_url ? ` · ${p.base_url}` : ''} · ${p.tools === false ? 'no tools' : 'tools'} · `) + key);
+    const tools = t(p.tools === false ? 'provider.list.no_tools' : 'provider.list.tools');
+    out.push(c.dim(`  ${p.type} · ${p.model}${p.base_url ? ` · ${p.base_url}` : ''} · ${tools} · `) + key);
     if (p.note) out.push(c.dim(`  ${p.note}`));
   }
-  out.push(
-    c.dim(
-      source
-        ? `\nConfig: ${source}`
-        : '\nUsing built-in profiles. Customize with mnemosine.config.json (or ~/.mnemosine/config.json) ' +
-            'and pick the default with "default_provider", MNEMOSINE_PROVIDER or --provider.'
-    )
-  );
+  out.push(c.dim(`\n${source ? t('provider.list.config', { source }) : t('provider.list.builtin')}`));
+  return out;
+}
+
+/**
+ * What `mnemosine providers approve <name>` prints (MNE-001-452, #645): what
+ * was approved, for which file and host, and never the command itself.
+ */
+export function approveProfileLines(name: string, c: Pick<ReadinessPalette, 'dim'>, cwd?: string): string[] {
+  const r = approveProjectProfile(name, cwd);
+  if (r.file === null) return [t('provider.approve.builtin', { name })];
+  if (!r.shared) return [t('provider.approve.own_file', { name, file: r.file })];
+  if (r.approved.length === 0) return [t('provider.approve.nothing', { name, file: r.file })];
+  const out: string[] = [];
+  if (r.approved.includes('helper')) {
+    out.push(t('provider.approve.helper', { name, file: r.file, host: r.host }));
+    out.push(c.dim(t('provider.approve.helper_scope')));
+    if (r.never) out.push(c.dim(t('provider.approve.never')));
+  }
+  if (r.approved.includes('pair')) {
+    out.push(t('provider.approve.pair', { name, file: r.file, variable: r.variable ?? '', host: r.host }));
+  }
   return out;
 }
 
@@ -64,12 +79,12 @@ export function tickCredentialLine(options: ReadinessOptions = {}): string {
     readiness = providerReadiness(options);
   } catch {
     // Fixed text: the loader's error names files, and the tick's output is logged.
-    return 'provider: the configuration does not load (mnemosine doctor says why)';
+    return t('provider.tick.no_config', { command: 'mnemosine doctor' });
   }
   const { defaultName, states } = readiness;
   const state = states[defaultName];
-  if (!state) return `provider ${defaultName} does not exist (mnemosine doctor says more)`;
-  return `provider ${defaultName} · ${state.label} · the credential of the user running this tick`;
+  if (!state) return t('provider.tick.missing', { name: defaultName, command: 'mnemosine doctor' });
+  return t('provider.tick.line', { name: defaultName, credential: state.label });
 }
 
 /**
@@ -91,6 +106,22 @@ export function missingCredentialHint(
   const { source } = state;
   if (source.kind === 'refused') {
     return t('provider.credential.hint.refused', { name, variable: source.variable });
+  }
+  if (source.kind === 'unapproved') {
+    if (source.variable) {
+      return t('provider.credential.hint.unapproved_pair', {
+        name, file: source.file, variable: source.variable, host: source.host ?? '',
+      });
+    }
+    const key = source.unbindable
+      ? 'provider.credential.hint.unbindable'
+      : source.never
+        ? 'provider.credential.hint.unapproved_never'
+        : 'provider.credential.hint.unapproved';
+    return t(key, {
+      name,
+      file: source.file,
+    });
   }
   if (source.kind === 'missing') {
     const problem = source.where

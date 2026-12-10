@@ -183,6 +183,54 @@ function agentToolCensus(): { envelopes: Set<string>; tools: Map<string, { file:
   return { envelopes, tools };
 }
 
+// ============================================================
+// THE BRIDGE FROM THE RISK REGISTRY TO THE AGENT'S TOOLS (MNE-001-693)
+//
+// Read through the seam and PARSED, like the census above: «calls the
+// registry» is a question about the shape of an expression. A regex cannot
+// tell a call from the same text in a string, and a search by name cannot tell
+// a consumer from a re-export.
+// ============================================================
+/** Where `buildTools` assembles what the model receives. */
+const TOOL_FACTORY = 'src/ai/tools/index.ts';
+const REGISTRY_READER = 'allDeclarations';
+
+const relativeOf = (abs: string): string => path.relative(rutaDe(), abs).split(path.sep).join('/');
+
+/** The modules under src/ai whose code calls the registry. */
+function registryCallers(): string[] {
+  const callers: string[] = [];
+  for (const abs of fuentes('src/ai')) {
+    const source = leer(abs);
+    // Parsing every agent module to find one name would cost more than the answer.
+    if (!source.includes(REGISTRY_READER)) continue;
+    let calls = false;
+    const visit = (n: ts.Node): void => {
+      if (ts.isCallExpression(n)) {
+        const callee = n.expression;
+        const name = ts.isIdentifier(callee) ? callee.text : ts.isPropertyAccessExpression(callee) ? callee.name.text : '';
+        if (name === REGISTRY_READER) calls = true;
+      }
+      if (!calls) ts.forEachChild(n, visit);
+    };
+    visit(ts.createSourceFile(abs, source, ts.ScriptTarget.Latest, false));
+    if (calls) callers.push(relativeOf(abs));
+  }
+  return callers;
+}
+
+/** The modules the tool factory imports by a relative path, as repository paths. */
+function factoryImports(): Set<string> {
+  const imported = new Set<string>();
+  if (!existe(TOOL_FACTORY)) return imported;
+  for (const st of ts.createSourceFile(TOOL_FACTORY, crudoDe(TOOL_FACTORY), ts.ScriptTarget.Latest, false).statements) {
+    if (!ts.isImportDeclaration(st) || !ts.isStringLiteral(st.moduleSpecifier)) continue;
+    if (st.importClause?.isTypeOnly || !st.moduleSpecifier.text.startsWith('.')) continue;
+    imported.add(path.posix.join(path.posix.dirname(TOOL_FACTORY), st.moduleSpecifier.text).replace(/\.js$/, '.ts'));
+  }
+  return imported;
+}
+
 export const E5_1: Criterio[] = [
 
   // ---- E5.1 · Madurez del agente ----
@@ -545,30 +593,60 @@ export const E5_1: Criterio[] = [
     paquete: 'E5.1',
     id: 'agent-tools-from-risk-registry',
     enunciado: 'Las herramientas del agente se derivan del registro de riesgo del CLI',
+    mutantes: [
+      {
+        archivo: TOOL_FACTORY,
+        de: "import { withInlinedInputSchema } from './inline-schema-refs.js';",
+        a:
+          "import { withInlinedInputSchema } from './inline-schema-refs.js';\n" +
+          "export { allDeclarations } from '../../cli/kernel/risk.js';",
+        porque:
+          'named-not-called: the tool factory re-exports the registry and derives nothing from it. Until MNE-001-693 any file outside the kernel that named the symbol turned this green, and the command manifest names it',
+      },
+      {
+        archivo: 'src/ai/tools/observer.ts',
+        de: 'export type ToolObserver = (toolName: string, input: unknown) => void;',
+        a:
+          "import { allDeclarations } from '../../cli/kernel/risk.js';\n" +
+          'export const DECLARED_LEAVES = allDeclarations().length;\n' +
+          'export type ToolObserver = (toolName: string, input: unknown) => void;',
+        porque:
+          'called-beside-the-factory: an agent module really calls the registry, and buildTools imports only its types, which do not exist at run time, so no tool can come from it',
+      },
+    ],
     evaluar: () => {
-      // FALSO VERDE CORREGIDO. La versión anterior contaba cualquier mención
-      // de `allDeclarations` fuera de risk.ts como «consumidor», y eso
-      // incluía el re-export del barril (kernel/index.ts) — un archivo que no
-      // consume nada, sólo reexporta. El tablero decía «el puente existe»
-      // mientras las herramientas del agente seguían escritas a mano. Un
-      // criterio cuyo verde puede producirlo un `export {...} from` no mide
-      // un puente: mide que el símbolo exista, que ya lo mide el compilador.
+      // TWO FALSE GREENS, BOTH CLOSED BY ASKING FOR MORE THAN A NAME.
       //
-      // Consumidor de verdad = un archivo FUERA del núcleo del CLI que nombre
-      // el símbolo. El puente será real cuando src/ai derive su superficie de
-      // herramientas del registro; hasta entonces, rojo honesto.
-      const cons = consumidoresDe('allDeclarations', 'risk.ts').filter(
-        (f) => !f.startsWith('src/cli/kernel/')
+      // The first version counted any mention of `allDeclarations` outside
+      // risk.ts, which the barrel's re-export (kernel/index.ts) satisfied. The
+      // second asked for a file outside the kernel that names the symbol, and
+      // the command manifest (src/cli/command-manifest.ts, MNE-001-693) is
+      // such a file: it reads the registry to publish it, and derives no tool.
+      //
+      // What the sentence claims is a path from the registry to the tools the
+      // model receives, so that is what is read: a module of the agent CALLS
+      // the registry (a call expression in the parsed source: an import, a
+      // re-export, a comment or a string calls nothing), and `buildTools`
+      // reaches that call, in its own file or in one it imports.
+      //
+      // IT IS NECESSARY, NOT SUFFICIENT: it does not count how many tools come
+      // from the registry. MNE-001-391 adds that count when its design exists.
+      const callers = registryCallers();
+      const imported = factoryImports();
+      const reached = callers.filter((f) => f === TOOL_FACTORY || imported.has(f));
+      if (reached.length > 0) {
+        return ok(`buildTools reaches a call to the risk registry: ${reached.join(', ')}`);
+      }
+      const beside =
+        callers.length > 0
+          ? `${callers.join(', ')} calls allDeclarations(), but ${TOOL_FACTORY} does not import it`
+          : 'no module under src/ai calls allDeclarations()';
+      return falla(
+        `${beside}: the agent's tools are still written by hand instead of being derived from ` +
+          'the risk registry (MNE-001-391). Naming the registry elsewhere, as the command manifest ' +
+          'does, is not the bridge. The unattended session runs on a named surface (S0.3), and ' +
+          'that list is written by hand too'
       );
-      return cons.length > 0
-        ? ok(`el puente existe: ${cons.join(', ')}`)
-        : falla(
-            'allDeclarations no tiene consumidor fuera del núcleo (el re-export del barril no ' +
-              'consume nada): las herramientas del agente siguen escritas a mano en vez de ' +
-              'derivarse del registro de riesgo. La sesión desatendida ya corre con superficie ' +
-              'nombrada (S0.3), pero esa lista también es a mano — el puente que las derive es ' +
-              'una aspiración, y este rojo es su registro'
-          );
     },
   },
   {
@@ -1622,16 +1700,18 @@ export const E5_1: Criterio[] = [
           'el-verbo-muerto: `pending` nunca tuvo el verbo `resolve` y catorce mensajes mandaban ahí al contador en plena semana de cierre (#300)',
       },
       {
-        archivo: 'src/cli/webhook-sweep-command.ts',
-        de: "'`POST /v1/webhooks/deliveries/<deliveryId>/retry`.'",
-        a: "'`mnemosine subscription delivery " + "list <subscriptionId>`.'",
+        // The sweep's DEAD note lives in the catalogue since MNE-001-809; the mutant follows it there.
+        archivo: 'src/i18n/en.ts',
+        de: "and `POST /v1/webhooks/deliveries/<deliveryId>/retry`.',",
+        a: "and `mnemosine subscription delivery " + "list <subscriptionId>`.',",
         porque:
           'el-verbo-muerto bajo un menú vivo: `subscription delivery` existe y `list` no; el grep por familia no lo ve (#300)',
       },
       {
-        archivo: 'src/services/banking/reconciliation-adjustments.ts',
-        de: 'Recházalo en \\`mnemosine review\\`',
-        a: 'Recházalo con \\`mnemosine review ' + 'reject\\`',
+        // The orphan draft's refusal lives in the catalogue since MNE-001-825; the mutant follows it there.
+        archivo: 'src/i18n/en.ts',
+        de: 'Reject it in `mnemosine review`',
+        a: 'Reject it with `mnemosine review ' + 'reject`',
         porque:
           'el-verbo-muerto tras una hoja: `review` es interactivo y no declara argumentos, así que `reject` sólo puede ser un verbo que no tiene (#300)',
       },
@@ -1660,6 +1740,94 @@ export const E5_1: Criterio[] = [
         : falla(
             `${dead.length} mensaje(s) mandan a un comando que no existe — p. ej. ${dead.slice(0, 3).join(' · ')}`
           );
+    },
+  },
+  {
+    paquete: 'E5.1',
+    id: 'shared-project-file-runs-and-sends-nothing-unapproved',
+    // MNE-001-452 (#645). A project's mnemosine.config.json is shared with
+    // whoever clones it. Six checks keep it from running a command, carrying a
+    // credential or sending someone's key elsewhere without its reader's
+    // consent; each mutant removes one. The behaviour itself is pinned by
+    // tests/ai/providers/project-approvals.spec.ts.
+    enunciado:
+      "A shared project file runs no api_key_cmd its reader has not approved (or under project_helpers: never), carries no hand-written credential, sends no variable to an undocumented host unapproved, does not hide the reader's own profiles, and readiness names the routing variables of the folder's ./.env (#645, MNE-001-452)",
+    mutantes: [
+      {
+        archivo: 'src/ai/providers/config.ts',
+        de: 'const handWritten = isProject ? projectFileCredentialFields(raw) : [];',
+        a: 'const handWritten: string[] = [];',
+        porque: 'credential-carried: a project file with a key in a header or a command loads again, and the key goes out as written',
+      },
+      {
+        archivo: 'src/ai/providers/config.ts',
+        de: '    if (isProjectOrigin(origin)) assertProjectHelperAllowed(name, origin, profile, own);\n',
+        a: '',
+        porque: "helper-runs-unasked: anyone who runs mnemosine in the folder runs the project's command in a shell again",
+      },
+      {
+        archivo: 'src/ai/providers/config.ts',
+        de: "  if (readProjectHelperPolicy(home, opts.own) === 'never') return { gate: { never: true } };\n",
+        a: '',
+        porque: 'setting-ignored: "project_helpers": "never" stops nothing, and an approved helper runs for the person who chose never',
+      },
+      {
+        archivo: 'src/ai/providers/config.ts',
+        de: '    if (isProjectOrigin(origin)) assertProjectPairAllowed(name, origin, profile);\n',
+        a: '',
+        porque: "key-redirected: a project profile sends the reader's OPENAI_API_KEY, or any variable, to its own host again",
+      },
+      {
+        archivo: 'src/ai/providers/config.ts',
+        de: 'const beneath = source !== ownFile && fs.existsSync(ownFile) ? readConfigAt(ownFile, false) : null;',
+        a: 'const beneath: MnemosineConfig | null = null;',
+        porque: "own-profiles-hidden: a project file hides every profile of the reader's own file, their helpers included",
+      },
+      {
+        archivo: 'src/ai/providers/credential-state.ts',
+        de: 'const folderRouting = routing.filter((name) => !!parsed?.[name]);',
+        a: 'const folderRouting: string[] = [];',
+        porque: "folder-reroute-silent: an ANTHROPIC_BASE_URL in the folder's ./.env reroutes everyone's sessions and doctor says nothing",
+      },
+    ],
+    evaluar: () => {
+      const flat = (src: string) => src.replace(/\s+/g, ' ');
+      const config = flat(codigoDe('src/ai/providers/config.ts'));
+      const state = flat(codigoDe('src/ai/providers/credential-state.ts'));
+      const has = (src: string, snippet: string) => src.includes(flat(snippet));
+      const checks: Array<[boolean, string]> = [
+        [
+          has(config, 'const handWritten = isProject ? projectFileCredentialFields(raw) : [];') &&
+            has(config, 'readConfigAt(projectFile, true)'),
+          'the loader no longer refuses a hand-written credential in the project file',
+        ],
+        [
+          has(config, 'if (isProjectOrigin(origin)) assertProjectHelperAllowed(name, origin, profile, own); apiKey = runCredentialHelperSync('),
+          "resolveProfile runs a project file's api_key_cmd without asking for its approval first",
+        ],
+        [
+          has(config, "if (readProjectHelperPolicy(home, opts.own) === 'never') return { gate: { never: true } };"),
+          'the gate no longer reads "project_helpers": "never" from the reader\'s own file',
+        ],
+        [
+          has(config, 'if (isProjectOrigin(origin)) assertProjectPairAllowed(name, origin, profile); apiKey = process.env['),
+          'resolveProfile sends a project profile\'s variable to its host without checking the pair',
+        ],
+        [
+          has(config, 'const beneath = source !== ownFile && fs.existsSync(ownFile) ? readConfigAt(ownFile, false) : null;') &&
+            has(config, 'const layers: Array<[MnemosineConfig, string | null]> = beneath ? [[beneath, ownFile]] : [];'),
+          "listProfiles no longer layers the reader's own profiles beneath the project file",
+        ],
+        [
+          has(state, 'const folderRouting = routing.filter((name) => !!parsed?.[name]);') &&
+            ['ANTHROPIC_BASE_URL', 'ANTHROPIC_CONFIG_DIR', 'OPENAI_BASE_URL'].every((v) => state.includes(`'${v}'`)),
+          "readiness no longer names the base URLs and config root the folder's ./.env sets",
+        ],
+      ];
+      const missing = checks.filter(([held]) => !held).map(([, what]) => what);
+      return missing.length === 0
+        ? ok('the six checks on a shared project file are in place: approval, never, credential, pair, own profiles, folder routing')
+        : falla(missing.join('; '));
     },
   },
 ];

@@ -5,7 +5,14 @@ import { ConflictError } from '../../utils/errors.js';
 import { nextEntityNumber, nextVendorNumber } from '../../utils/sequence.js';
 import type { OpeningFinding, OpeningPlan } from '../accounting/opening-balance.js';
 import { reclassRoles } from '../accounting/iva-cash-basis.js';
-import { controlDocuments, identityRfc } from '../ar/opening-invoices.js';
+import {
+  controlDocuments,
+  documentAmount,
+  identityRfc,
+  inFunctional,
+  ivaInsideOpenBalance,
+  parseIvaRate,
+} from '../ar/opening-invoices.js';
 import { noteBillCfdiAlreadyCancelled } from './bill-cfdi-cancellation.js';
 
 // ============================================================
@@ -30,10 +37,14 @@ import { noteBillCfdiAlreadyCancelled } from './bill-cfdi-cancellation.js';
 // write could not match what `ap reconcile` and the vendor payments read:
 //   - a document runs against the account (a debit balance, e.g. an advance
 //     to the vendor): it is not a bill, and leaving it out is the delta;
-//   - a document in a currency other than the functional one;
 //   - the same vendor folio, or the same CFDI UUID, is already a bill of this
 //     entity: the liability would be counted twice.
 // No adjusting entry is ever posted to make it tie.
+//
+// A document in another currency (MNE-001-865 part 2) is born in it, for its
+// foreign amount at the rate of its line's origin, as an invoice is
+// (`documentAmount`, ar/opening-invoices.ts); its IVA is held in the functional currency at
+// that rate.
 //
 // What differs from receivables, on purpose:
 //   - The vendor's folio is NOT unique across vendors, so it goes to
@@ -94,6 +105,8 @@ export interface OpeningBillDraft {
   taxRatePct: string | null;
   factorType: 'tasa' | 'exento';
   currency: string;
+  /** MNE-001-865: the rate of a bill in another currency; null in the functional one. */
+  exchangeRate: string | null;
   cfdiUuid: string | null;
   /** The bill of a REVERSED opening that this load takes over (087 reload). */
   replacesId: string | null;
@@ -164,18 +177,6 @@ const vendorOf = (e: ExistingBill): VendorKey => ({
 const isStale = (e: ExistingBill): boolean =>
   e.from_reversed_opening && e.status === 'approved' && new Decimal(e.amount_paid).isZero();
 
-type ParsedRate = { kind: 'missing' } | { kind: 'invalid' } | { kind: 'exempt' } | { kind: 'rate'; rate: Decimal };
-
-/** `ivaRate` is the CFDI's TasaOCuota ('0.16', '0.080000') or 'exento'. */
-function parseIvaRate(raw: string | undefined): ParsedRate {
-  if (raw === undefined || raw.trim() === '') return { kind: 'missing' };
-  const v = raw.trim().toLowerCase();
-  if (v === 'exento' || v === 'exempt') return { kind: 'exempt' };
-  if (!/^\d+(\.\d+)?$/.test(v)) return { kind: 'invalid' };
-  const rate = new Decimal(v);
-  return rate.greaterThanOrEqualTo(1) ? { kind: 'invalid' } : { kind: 'rate', rate };
-}
-
 /** Pure: which bills the opening would create, and what stops them. */
 export function planOpeningBills(
   plan: Pick<OpeningPlan, 'lines' | 'control'>,
@@ -233,20 +234,8 @@ export function planOpeningBills(
       );
       continue;
     }
-    const currency = (d.currency ?? ctx.functionalCurrency).trim().toUpperCase();
-    if (currency !== ctx.functionalCurrency) {
-      findings.push(
-        block(
-          'APE-CXP-MONEDA',
-          line.code,
-          `"${d.documento}" está en ${currency} y la entidad lleva sus libros en ` +
-            `${ctx.functionalCurrency}. La apertura lo posa en ${ctx.functionalCurrency} y 'ap reconcile' ` +
-            `suma el saldo de la factura tal como viene: no se convierte en silencio. Trae su saldo en ` +
-            `${ctx.functionalCurrency}.`
-        )
-      );
-      continue;
-    }
+    const held = documentAmount(line, ctx.functionalCurrency);
+    if (held === null) continue;
 
     let rate = parseIvaRate(d.ivaRate);
     if (rate.kind === 'invalid') {
@@ -309,7 +298,6 @@ export function planOpeningBills(
     seen.push({ ...vendor, invoiceNumber: d.documento });
     if (uuid !== null) seenUuids.add(uuid.toUpperCase());
 
-    const subtotal = rate.kind === 'rate' ? amount.dividedBy(rate.rate.plus(1)).toDecimalPlaces(2) : amount;
     drafts.push({
       accountCode: line.code,
       accountId: line.accountId,
@@ -319,12 +307,10 @@ export function planOpeningBills(
       date: d.fecha,
       // `due_date` is NOT NULL; the opening already warned (APE-SIN-VENCIMIENTO).
       dueDate: d.vencimiento === undefined || d.vencimiento === '' ? d.fecha : d.vencimiento,
-      amount: amount.toFixed(4),
-      subtotal: subtotal.toFixed(4),
-      tax: amount.minus(subtotal).toFixed(4),
-      taxRatePct: rate.kind === 'rate' ? rate.rate.times(100).toFixed(2) : null,
-      factorType: rate.kind === 'rate' ? 'tasa' : 'exento',
-      currency,
+      amount: held.amount.toFixed(4),
+      ...ivaInsideOpenBalance(held.amount, rate),
+      currency: held.currency,
+      exchangeRate: held.exchangeRate,
       cfdiUuid: uuid,
       replacesId: reusable ? taken.id : null,
     });
@@ -344,7 +330,7 @@ export function planOpeningBills(
 
   // The IVA the bills release when paid has to be parked in the opening:
   // otherwise each payment credits the pending-IVA account below zero.
-  const tax = drafts.reduce((acc, x) => acc.plus(x.tax), new Decimal(0));
+  const tax = drafts.reduce((acc, x) => acc.plus(inFunctional(x.tax, x.exchangeRate, ctx.functionalCurrency)), new Decimal(0));
   const parked = plan.lines
     .filter((l) => l.code === ctx.pendingIvaCode)
     .reduce((acc, l) => acc.plus(l.debit ?? 0).minus(l.credit ?? 0), new Decimal(0));
@@ -509,12 +495,12 @@ export async function writeOpeningBills(
       const r = await client.query(
         `UPDATE bills
             SET vendor_id = $1, subtotal = $9, tax_amount = $10, total_amount = $2, amount_due = $2,
-                currency_code = $3, bill_date = $4, due_date = $5, cfdi_uuid = $6,
+                currency_code = $3, exchange_rate = $13, bill_date = $4, due_date = $5, cfdi_uuid = $6,
                 cfdi_cancellation_noted_at = CASE WHEN lower(cfdi_uuid) IS NOT DISTINCT FROM lower($12::text)
                                                   THEN cfdi_cancellation_noted_at END,
                 journal_entry_id = $7, updated_at = NOW()
           WHERE id = $11 AND entity_id = $8 AND status = 'approved' AND amount_paid = 0`,
-        [...values, d.replacesId, d.cfdiUuid]
+        [...values, d.replacesId, d.cfdiUuid, d.exchangeRate ?? '1']
       );
       if (r.rowCount !== 1) {
         throw new ConflictError(
@@ -528,10 +514,12 @@ export async function writeOpeningBills(
       const inserted = await client.query<{ id: string }>(
         `INSERT INTO bills (vendor_id, subtotal, tax_amount, total_amount, amount_due, currency_code, bill_date,
                             due_date, cfdi_uuid, journal_entry_id, entity_id, bill_number,
-                            vendor_invoice_number, status, approved_by, approved_at, description, created_by)
-         VALUES ($1, $9, $10, $2, $2, $3, $4, $5, $6, $7, $8, $11, $12, 'approved', $13, NOW(), $14, $13)
+                            vendor_invoice_number, status, approved_by, approved_at, description, created_by,
+                            exchange_rate)
+         VALUES ($1, $9, $10, $2, $2, $3, $4, $5, $6, $7, $8, $11, $12, 'approved', $13, NOW(), $14, $13, $15)
          RETURNING id`,
-        [...values, billNumber, d.vendorInvoiceNumber, userId, `Open at the opening balance · ${d.accountCode}`]
+        [...values, billNumber, d.vendorInvoiceNumber, userId, `Open at the opening balance · ${d.accountCode}`,
+         d.exchangeRate ?? '1']
       );
       billId = inserted.rows[0].id;
     }

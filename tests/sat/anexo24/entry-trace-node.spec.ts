@@ -21,7 +21,7 @@ const passThrough = (raw: string): string => raw;
 
 const bank: BankAccount = {
   id: 'ba-1', account_name: 'BBVA Operativa MXN', gl_account_id: 'gl-1111', sat_bank_code: '012', bank_name: 'BBVA México',
-  clabe_encrypted: encrypt(OUR_CLABE), clabe_last4: '1111', account_number_encrypted: null, account_number_last4: null,
+  clabe_encrypted: encrypt(OUR_CLABE), clabe_last4: '1111', account_number_encrypted: null, account_number_last4: null, bank_is_foreign: false,
 };
 
 const trace = (over: Partial<Trace> = {}): Trace => ({

@@ -23,8 +23,8 @@
 // devolver un cero silencioso.
 // ============================================================
 
-/** Los tres formatos que este módulo sabe leer hoy. Ver FORMATOS en index.ts. */
-export type FormatoLeible = 'csv' | 'camt053' | 'mt940';
+/** Los cinco formatos que este módulo sabe leer hoy. Ver FORMATOS en index.ts. */
+export type FormatoLeible = 'csv' | 'camt053' | 'mt940' | 'ofx' | 'qfx';
 
 /**
  * Una línea del extracto, ya normalizada.
@@ -52,6 +52,12 @@ export interface LineaLeida {
   tipo?: string;
   /** La línea original, para `bank_transactions.raw_data`. */
   crudo: Record<string, unknown>;
+  /**
+   * The bank's correction of an earlier movement, named by its native id (OFX
+   * `CORRECTACTION`/`CORRECTFITID`, MNE-001-1155). It is not a movement of its
+   * own: the importer applies it (`statement-corrections.ts`).
+   */
+  correction?: { action: 'REPLACE' | 'DELETE'; target: string };
 }
 
 /**
@@ -76,6 +82,12 @@ export interface ExtractoLeido {
   periodoFin?: string;
   saldoInicial?: string;
   saldoFinal?: string;
+  /**
+   * The kind of account the file itself says it is, when the format says it
+   * (an OFX `CCSTMTRS`, MNE-001-1154). A `credit-card` statement comes in the
+   * card's frame, debt positive, and enters only a credit-card account.
+   */
+  accountType?: 'credit-card';
   lineas: LineaLeida[];
   /**
    * TODO lo que se ignoró, se adivinó o se derivó, con número de línea cuando

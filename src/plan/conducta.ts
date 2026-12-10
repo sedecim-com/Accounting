@@ -262,6 +262,19 @@ export async function crearInquilino(app: App, nombre: string): Promise<Inquilin
   return { tenantId, entityId, userId, fiscalYearId, periodos, cuentas, roles };
 }
 
+/**
+ * MNE-001-661 (#602). The firm of the scenario declares that it seals a
+ * fiscal year over periods that are not hard-closed. For a scenario that
+ * seals December over the eleven months it never closed: it measures the
+ * sweep, not the order of the closes, and under the default of
+ * `year_seal_with_unsealed_months` that seal is refused.
+ */
+async function acceptSealOverUnsealedMonths(app: App, tenant: Inquilino): Promise<void> {
+  const ctx = { tenantId: tenant.tenantId, entityId: tenant.entityId };
+  await app.policies.seedPolicies(ctx);
+  await app.policies.resolvePolicy(ctx, 'year_seal_with_unsealed_months', 'accept_unsealed', tenant.userId);
+}
+
 /** A second legal entity inside an existing tenant, and what was seeded for it. */
 export interface SiblingEntity {
   entityId: string;
@@ -437,8 +450,8 @@ const CATALOGO_DE_APERTURA: readonly CuentaDeApertura[] = [
 
 /** El auxiliar abierto de las dos cuentas de control, documento a documento. */
 const AUXILIAR_DE_APERTURA = [
-  { cuenta: '105-001', documento: 'A-123', contraparte: 'Aceros del Norte SA', fecha: '2025-11-02', vencimiento: '2025-12-02', importe: '4000.00' },
-  { cuenta: '105-001', documento: 'A-456', contraparte: 'Bravo Servicios SC', fecha: '2025-11-20', vencimiento: '2026-01-19', importe: '8000.00' },
+  { cuenta: '105-001', documento: 'A-123', contraparte: 'Aceros del Norte SA', fecha: '2025-11-02', vencimiento: '2025-12-02', importe: '4000.00', ivaRate: '0' },
+  { cuenta: '105-001', documento: 'A-456', contraparte: 'Bravo Servicios SC', fecha: '2025-11-20', vencimiento: '2026-01-19', importe: '8000.00', ivaRate: '0' },
   { cuenta: '201-001', documento: 'F-77', contraparte: 'Papelera del Centro', fecha: '2025-12-01', vencimiento: '2026-01-15', importe: '9000.00', ivaRate: '0' },
   { cuenta: '201-001', documento: 'F-88', contraparte: 'Tornillos Industriales', fecha: '2025-12-10', vencimiento: '2026-01-24', importe: '5000.00', ivaRate: '0' },
 ] as const;
@@ -978,6 +991,7 @@ export const PRUEBAS_DE_CONDUCTA: PruebaDeConducta[] = [
 
       const diciembre = inq.periodos[12];
       try {
+        await acceptSealOverUnsealedMonths(app, inq);
         await app.cierre.softClosePeriod(diciembre, inq.entityId, inq.userId);
         await app.cierre.hardClosePeriod(diciembre, inq.entityId, inq.userId, 'cierre del ejercicio');
       } catch (e) {
@@ -1173,6 +1187,7 @@ export const PRUEBAS_DE_CONDUCTA: PruebaDeConducta[] = [
 
       const RANGO = { startDate: '2026-01-01', endDate: '2026-12-31' };
       try {
+        await acceptSealOverUnsealedMonths(app, inq);
         await app.cierre.softClosePeriod(inq.periodos[12], inq.entityId, inq.userId);
         await app.cierre.hardClosePeriod(inq.periodos[12], inq.entityId, inq.userId, 'cierre del ejercicio');
       } catch (e) {

@@ -4,6 +4,7 @@ import { query, currentTenant } from '../../../database/connection.js';
 import { ValidationError, NotFoundError } from '../../../utils/errors.js';
 import { createXmlReader, normalizeAttributes } from '../../../utils/xml-reader.js';
 import { getPolicy } from '../../policy/policy-service.js';
+import { assertSatTaxpayer } from '../../jurisdiction/jurisdiction.js';
 import {
   getTrialBalance,
   resolvePeriodRange,
@@ -15,6 +16,8 @@ import {
   BALANZA_CHECK_NAMES,
   contarHallazgos,
   correrVerificaciones,
+  xsdFindings,
+  xsdFindingWithoutFile,
   naturDe,
   type BalanzaCheckName,
   type CatalogoDeReferencia,
@@ -36,6 +39,7 @@ import {
   nombreDelArchivo,
   type TipoEnvio,
 } from './balanza-xml.js';
+import { officialXsdRefusal } from './official-xsd.js';
 import { hasSealedCopy } from './seal.js';
 
 // ============================================================
@@ -68,6 +72,7 @@ interface Contribuyente {
   tenant_id: string;
   rfc: string;
   tax_id_type: string;
+  incorporation_country: string;
   name: string;
 }
 
@@ -124,19 +129,14 @@ async function contribuyente(entityId: string): Promise<Contribuyente> {
   // aplica dos funciones más abajo.
   const inquilino = currentTenant() ?? null;
   const r = await query<Contribuyente>(
-    `SELECT tenant_id, tax_id AS rfc, tax_id_type, name
+    `SELECT tenant_id, tax_id AS rfc, tax_id_type, incorporation_country, name
        FROM legal_entities
       WHERE id = $1 AND ($2::uuid IS NULL OR tenant_id = $2::uuid)`,
     [entityId, inquilino]
   );
   const e = r.rows[0];
   if (!e) throw new NotFoundError('Legal entity', entityId);
-  if (e.tax_id_type !== 'rfc') {
-    throw new ValidationError(
-      `${e.name} se identifica con «${e.tax_id_type}», no con RFC. La contabilidad electrónica ` +
-        `del Anexo 24 la presentan contribuyentes mexicanos ante el SAT.`
-    );
-  }
+  assertSatTaxpayer(e, 'balanza');
   // EL RFC SE NORMALIZA AQUÍ, con el mismo criterio que el catálogo
   // (catalogo-cuentas.ts). `legal_entities.tax_id` no tiene CHECK ni
   // normalización de escritura, así que un RFC guardado con espacios o en
@@ -674,20 +674,42 @@ function balanceXml(meta: MetaDeBalanza, accounts: CuentaDeBalanza[]): string {
  * No escribe, no genera y no se detiene en el primer hallazgo: la lista
  * completa es el producto. Quien la llama traduce `conteo` con `checkExitCode`
  * —bloqueante → 4—; el código no se inventa aquí.
+ *
+ * Since MNE-001-774 the `xsd` check runs the SAT's official XSD over the bytes
+ * `balance generate` would build (one xmllint process, no query), so a balance
+ * generate refuses for a schema reason is never reported clean here.
  */
 export async function verificarBalanza(
   entityId: string,
   opts: OpcionesDeBalanza & { checks?: readonly BalanzaCheckName[] } = {}
 ): Promise<ResultadoDeVerificacion> {
   const { meta, cuentas: accounts, contexto, inicial } = await prepararBalanza(entityId, opts);
+  const checks = [...(opts.checks ?? BALANZA_CHECK_NAMES)];
+  const sealable = meta.criterio_sellado !== 'nunca_sellar_en_el_sistema';
+  const xsd = checks.includes('xsd');
+  // The bytes `balance generate` would build, built once for both readers
+  // below. A builder refusal is generate's refusal too: under `xsd` it is a
+  // finding, because the whole list is this command's product (MNE-001-774).
+  let xml: string | null = null;
+  let notBuilt: ValidationError | null = null;
+  if (sealable || xsd) {
+    try {
+      xml = balanceXml(meta, accounts);
+    } catch (err) {
+      if (!(xsd && err instanceof ValidationError)) throw err;
+      notBuilt = err;
+    }
+  }
   // A balance counts as sealed when the bytes it would be generated with today
   // have a sealed copy: sealing an older version does not seal this one.
-  if (meta.criterio_sellado !== 'nunca_sellar_en_el_sistema') {
-    const hash = hashDelXml(balanceXml(meta, accounts));
-    meta.sellada = contexto.sellada = await hasSealedCopy(meta.tenant_id, entityId, 'balanza', hash);
+  if (sealable && xml !== null) {
+    meta.sellada = contexto.sellada = await hasSealedCopy(meta.tenant_id, entityId, 'balanza', hashDelXml(xml));
   }
-  const checks = [...(opts.checks ?? BALANZA_CHECK_NAMES)];
   const hallazgos = correrVerificaciones(contexto, checks);
+  // CONTRACT: `xsd` is last in the published order, so its finding follows
+  // the ones that name the account; never in their place (#608).
+  if (xml !== null && xsd) hallazgos.push(...xsdFindings(xml));
+  if (notBuilt !== null) hallazgos.push(xsdFindingWithoutFile(notBuilt.messageKey ?? notBuilt.message));
   return {
     checks,
     meta,
@@ -749,6 +771,12 @@ export async function generarBalanza(
   }
 
   const xml = balanceXml(meta, cuentas);
+
+  // CONTRACT: nothing is archived or returned unless the SAT's official XSD
+  // accepts these bytes (#608). A rejection, or an xmllint that did not run,
+  // refuses like a blocking finding does: 422, by key, with the validator's lines.
+  const refusal = officialXsdRefusal(xml, 'trialBalance');
+  if (refusal !== null) throw refusal;
 
   // ARCHIVED because `balance seal` signs the archived bytes: sealing a
   // balance rebuilt at seal time would sign another file than the one the

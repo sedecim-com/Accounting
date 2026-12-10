@@ -6,7 +6,11 @@ import { nextEntityNumber } from '../../utils/sequence.js';
 import { registrarAuditoria, tenantDe } from '../audit/audit-log.js';
 import { getPolicy } from '../policy/policy-service.js';
 import { legalParameterAt } from '../jurisdiction/legal-parameters.js';
+import { fiscalStratumOf, type FiscalStratum } from '../jurisdiction/jurisdiction.js';
 import { DepreciationMethod } from '../../types/index.js';
+import { MACRS_CLASSES, macrsTableOf } from './depreciation-math.js';
+import { finerThanMinorUnit, minorUnitDecimals } from '../fx/conversion.js';
+import { functionalCurrencyOf } from '../accounting/moneda-origen.js';
 
 // ============================================================
 // EL ALTA DE ACTIVO (F06a · 056)
@@ -151,13 +155,105 @@ export const CATALOGO_LISR: readonly EspecieDeActivo[] = [
   },
 ];
 
+// ── MNE-001-990 (#124) · THE CLASSES OF A UNITED STATES ENTITY ──────────
+//
+// LISR arts. 34/35 are Mexican law. A United States entity depreciates its
+// book on the useful life (ASC 360-10-35) and its tax return by MACRS class
+// (IRS Pub. 946). These are the rows of Table B-1 of Pub. 946 (2025),
+// «Specific depreciable assets used in all business activities», whose GDS
+// recovery period does not depend on the activity (read 2026-12-01 at
+// https://www.irs.gov/pub/irs-pdf/p946.pdf; quoted in us-tax.md).
+//
+// The class stores no maximum rate (MACRS has none) and its legal basis is
+// the table row. Its default BOOK life is the GDS period, by the acceptance
+// of MNE-001-990: an estimate the firm changes per asset, not a panel key.
+// `asset_categories` has no MACRS column (no migration here), so the class
+// travels in the basis and the life; `asset create --macrs-class` still
+// writes it on the asset (MNE-001-989).
+//
+// NOT SEEDED: machinery and tools (their class depends on the activity,
+// Table B-2), buildings (39-year, mid-month convention: MNE-001-336) and
+// land improvements (no account in the base chart). The firm adds those.
+interface UsAssetClass {
+  name: string;
+  /** Asset class of Table B-1. */
+  assetClass: string;
+  /** GDS recovery period in years: the MACRS class and the default book life. */
+  gdsYears: number;
+  /** Asset account of the base chart. */
+  accountCode: string;
+}
+
+export const US_ASSET_CLASSES: readonly UsAssetClass[] = [
+  { name: 'Office Furniture, Fixtures, and Equipment', assetClass: '00.11', gdsYears: 7, accountCode: '1210' },
+  { name: 'Information Systems (computers and peripheral equipment)', assetClass: '00.12', gdsYears: 5, accountCode: '1220' },
+  { name: 'Data Handling Equipment, except Computers', assetClass: '00.13', gdsYears: 5, accountCode: '1210' },
+  { name: 'Automobiles and Taxis', assetClass: '00.22', gdsYears: 5, accountCode: '1230' },
+  { name: 'Light General Purpose Trucks', assetClass: '00.241', gdsYears: 5, accountCode: '1230' },
+  { name: 'Heavy General Purpose Trucks', assetClass: '00.242', gdsYears: 5, accountCode: '1230' },
+];
+
+/** One row to insert, whatever the law it comes from. */
+interface ClassToSeed {
+  name: string;
+  lifeMonths: number;
+  maxRate: string | null;
+  basis: string;
+  accountCode: string;
+  /** What the result says was created. */
+  label: string;
+}
+
 export interface ResultadoSiembraCategorias {
+  /** The law the classes come from (MNE-001-990). */
+  law: 'LISR' | 'MACRS';
   creadas: string[];
   yaExistian: string[];
   /** Sembradas sin cuenta de activo: el catálogo de la entidad no la trae. */
   sinCuentaDeActivo: string[];
   /** Códigos que la depreciación va a necesitar y no están en el catálogo. */
   cuentasFaltantes: string[];
+}
+
+/** The entity's fiscal stratum and declared country, by primary key. */
+async function stratumOfEntity(
+  client: pg.PoolClient,
+  entityId: string
+): Promise<{ stratum: FiscalStratum; country: string | null }> {
+  const { rows } = await client.query<{ incorporation_country: string | null; accounting_standard: string | null }>(
+    'SELECT incorporation_country, accounting_standard FROM legal_entities WHERE id = $1',
+    [entityId]
+  );
+  const row = rows[0];
+  if (!row) throw new NotFoundError('Entity', entityId);
+  return { stratum: fiscalStratumOf(row), country: row.incorporation_country?.trim() ?? null };
+}
+
+/** A LISR class: its maximum rate in force on `asOf`, from `legal_parameters` (088). */
+async function lisrClassRow(e: EspecieDeActivo, asOf: string, client: pg.PoolClient): Promise<ClassToSeed> {
+  const maxRate = await legalParameterAt('MX', e.maxRateKey, asOf, client);
+  const percent = new Decimal(maxRate.value).times(100).toString();
+  return {
+    name: e.nombre,
+    lifeMonths: e.bookLifeMonths,
+    maxRate: maxRate.value,
+    basis: e.fundamento,
+    accountCode: e.codigoCuentaActivo,
+    label: `${e.nombre} (${percent}% — ${e.fundamento})`,
+  };
+}
+
+/** A Table B-1 class: no maximum rate, the GDS period as its book life. */
+function usClassRow(c: UsAssetClass): ClassToSeed {
+  const macrs = `${c.gdsYears}-year`;
+  return {
+    name: c.name,
+    lifeMonths: c.gdsYears * 12,
+    maxRate: null,
+    basis: `IRS Pub. 946 (2025), Table B-1, asset class ${c.assetClass}: GDS recovery period ${c.gdsYears} years (MACRS ${macrs} property)`,
+    accountCode: c.accountCode,
+    label: `${c.name} (MACRS ${macrs} — IRS Pub. 946, Table B-1, asset class ${c.assetClass})`,
+  };
 }
 
 /**
@@ -172,32 +268,51 @@ export interface ResultadoSiembraCategorias {
  *
  * The maximum rates are read from `legal_parameters` in force on `fecha`
  * (088); a missing one fails the whole seeding rather than inventing a rate.
+ * Which classes follow the entity's law (MNE-001-990): LISR for Mexican
+ * books, Table B-1 for a United States entity, a refusal by key for any other.
  */
 export async function sembrarCategoriasDeActivo(
   entityId: string,
   /** Corre dentro de la transacción del llamador: el alta de entidad siembra
-   *  catálogo, roles y categorías en un solo acto. */
-  opts?: { client?: pg.PoolClient; asOf?: string }
+   *  catálogo, roles y categorías en un solo acto. `stratum`: the caller that
+   *  already read the entity says it, and saves the read. */
+  opts?: { client?: pg.PoolClient; asOf?: string; stratum?: FiscalStratum }
 ): Promise<ResultadoSiembraCategorias> {
   // NOTE: the UTC day is fine here: the rates in force changed last in 2014.
   const asOf = opts?.asOf ?? new Date().toISOString().slice(0, 10);
   const correr = async (client: pg.PoolClient): Promise<ResultadoSiembraCategorias> => {
+    // MNE-001-990: the classes of the entity's own law, or none. A class of
+    // another country's law is never invented for an entity of neither.
+    const { stratum, country } = opts?.stratum
+      ? { stratum: opts.stratum, country: null }
+      : await stratumOfEntity(client, entityId);
+    if (stratum === 'neutral') {
+      throw new ValidationError(
+        { key: 'error.VALIDATION_ERROR.asset.category_seed_no_law', params: { country: country ?? '' } },
+        'entity'
+      );
+    }
+    const law = stratum === 'US' ? 'MACRS' : 'LISR';
     const existentes = await client.query<{ name: string }>(
       'SELECT name FROM asset_categories WHERE entity_id = $1',
       [entityId]
     );
     const yaHay = new Set(existentes.rows.map((r) => r.name));
+    const classes: readonly { name: string; there: boolean; accountCode: string; row: () => Promise<ClassToSeed> }[] =
+      law === 'MACRS'
+        ? US_ASSET_CLASSES.map((c) => ({
+            name: c.name, there: yaHay.has(c.name), accountCode: c.accountCode, row: () => Promise.resolve(usClassRow(c)),
+          }))
+        : CATALOGO_LISR.map((e) => ({
+            name: e.nombre, there: yaHay.has(e.nombre), accountCode: e.codigoCuentaActivo, row: () => lisrClassRow(e, asOf, client),
+          }));
 
     // Las cuentas se resuelven POR CÓDIGO y acotadas por entidad en el mismo
     // SELECT. Los encabezados se excluyen aquí y no después: el CHECK de la
     // 001 les prohíbe movimientos manuales, así que una categoría que apunte a
     // uno produce un activo que no se puede depreciar nunca.
     const codigos = [
-      ...new Set([
-        ...CATALOGO_LISR.map((e) => e.codigoCuentaActivo),
-        CODIGO_DEPRECIACION_ACUMULADA,
-        CODIGO_GASTO_DEPRECIACION,
-      ]),
+      ...new Set([...classes.map((c) => c.accountCode), CODIGO_DEPRECIACION_ACUMULADA, CODIGO_GASTO_DEPRECIACION]),
     ];
     const cuentas = await client.query<{ code: string; id: string }>(
       `SELECT code, id FROM accounts
@@ -210,14 +325,14 @@ export async function sembrarCategoriasDeActivo(
     const yaExistian: string[] = [];
     const sinCuentaDeActivo: string[] = [];
 
-    for (const especie of CATALOGO_LISR) {
-      if (yaHay.has(especie.nombre)) {
-        yaExistian.push(especie.nombre);
+    for (const assetClass of classes) {
+      if (assetClass.there) {
+        yaExistian.push(assetClass.name);
         continue;
       }
-      const maxRate = await legalParameterAt('MX', especie.maxRateKey, asOf, client);
-      const cuentaActivo = idPorCodigo.get(especie.codigoCuentaActivo) ?? null;
-      if (cuentaActivo === null) sinCuentaDeActivo.push(especie.nombre);
+      const row = await assetClass.row();
+      const cuentaActivo = idPorCodigo.get(row.accountCode) ?? null;
+      if (cuentaActivo === null) sinCuentaDeActivo.push(row.name);
 
       await client.query(
         // Las tres columnas de cuenta de `asset_categories` tienen nombres que
@@ -232,25 +347,24 @@ export async function sembrarCategoriasDeActivo(
          ) VALUES ($1, $2, $3, $4, 'straight_line', $5, $6, $7, $8, $9)`,
         [
           entityId,
-          especie.nombre,
-          Math.ceil(especie.bookLifeMonths / 12),
-          especie.bookLifeMonths,
-          maxRate.value,
-          especie.fundamento,
+          row.name,
+          Math.ceil(row.lifeMonths / 12),
+          row.lifeMonths,
+          row.maxRate,
+          row.basis,
           cuentaActivo,
           idPorCodigo.get(CODIGO_DEPRECIACION_ACUMULADA) ?? null,
           idPorCodigo.get(CODIGO_GASTO_DEPRECIACION) ?? null,
         ]
       );
-      const percent = new Decimal(maxRate.value).times(100).toString();
-      creadas.push(`${especie.nombre} (${percent}% — ${especie.fundamento})`);
+      creadas.push(row.label);
     }
 
     const cuentasFaltantes = [CODIGO_DEPRECIACION_ACUMULADA, CODIGO_GASTO_DEPRECIACION].filter(
       (c) => !idPorCodigo.has(c)
     );
 
-    return { creadas, yaExistian, sinCuentaDeActivo, cuentasFaltantes };
+    return { law, creadas, yaExistian, sinCuentaDeActivo, cuentasFaltantes };
   };
 
   return opts?.client ? correr(opts.client) : withTransaction(correr);
@@ -310,6 +424,8 @@ export interface DatosDeAlta {
   depreciation_start_date?: string;
   book_depreciation_method?: DepreciationMethod;
   tax_depreciation_method?: DepreciationMethod;
+  /** MNE-001-989 · The MACRS recovery class ('7-year'); required when either method is MACRS. */
+  macrs_class?: string;
   asset_account_id?: string;
   accumulated_depreciation_account_id?: string;
   depreciation_expense_account_id?: string;
@@ -332,6 +448,8 @@ export interface ResultadoDeAlta {
   useful_life_years: number;
   useful_life_months: number;
   depreciation_method: DepreciationMethod;
+  /** MNE-001-989 · Null unless a method is MACRS. */
+  macrs_class: string | null;
   tax_rate: string | null;
   depreciation_start_date: string;
   /** Qué decidió el panel, para que la respuesta lo pueda decir. */
@@ -342,13 +460,10 @@ export interface ResultadoDeAlta {
 const FECHA_ISO = /^\d{4}-\d{2}-\d{2}$/;
 
 /** Fecha en 'YYYY-MM-DD' o error que nombra el campo. */
-function exigirFecha(valor: string, campo: string): string {
+export function exigirFecha(valor: string, campo: string): string {
   const texto = valor.trim();
   if (!FECHA_ISO.test(texto)) {
-    throw new ValidationError(
-      `La fecha de ${campo} tiene que venir como "YYYY-MM-DD"; llegó "${valor}".`,
-      campo
-    );
+    throw new ValidationError({ key: 'error.VALIDATION_ERROR.asset.date_format', params: { field: campo, value: valor } }, campo);
   }
   return texto;
 }
@@ -373,7 +488,7 @@ export function vidaUtilCoherente(
   const entero = (n: number, campo: string): number => {
     if (!Number.isInteger(n) || n <= 0) {
       throw new ValidationError(
-        `La vida útil en ${campo} tiene que ser un entero mayor que cero; llegó ${n}.`,
+        { key: 'error.VALIDATION_ERROR.asset.life_not_positive_integer', params: { field: campo, value: String(n) } },
         campo
       );
     }
@@ -382,12 +497,7 @@ export function vidaUtilCoherente(
 
   if (anios === undefined && meses === undefined) {
     if (porOmisionAnios === null) {
-      throw new ValidationError(
-        'Ni el alta ni la categoría dicen cuánto dura el activo. Indica ' +
-          '`useful_life_years` o `useful_life_months`, o dale a la categoría su ' +
-          'vida por omisión.',
-        'useful_life_years'
-      );
+      throw new ValidationError({ key: 'error.VALIDATION_ERROR.asset.life_missing' }, 'useful_life_years');
     }
     const a = entero(porOmisionAnios, 'useful_life_years');
     return { anios: a, meses: a * 12 };
@@ -403,9 +513,7 @@ export function vidaUtilCoherente(
   const a = entero(anios, 'useful_life_years');
   if (a !== derivados) {
     throw new ValidationError(
-      `Los años y los meses de vida útil no casan: ${m} meses caben en ${derivados} ` +
-        `año(s) y se declararon ${a}. Los años son el techo de los meses entre doce ` +
-        `—40 meses son 4 años—; corrige uno de los dos u omite los años y se derivan.`,
+      { key: 'error.VALIDATION_ERROR.asset.life_years_months_mismatch', params: { months: m, derived: derivados, years: a } },
       'useful_life_years'
     );
   }
@@ -431,10 +539,10 @@ export function montosDelAlta(
     try {
       d = new Decimal(valor);
     } catch {
-      throw new ValidationError(`El importe de ${campo} no es un número: "${valor}".`, campo);
+      throw new ValidationError({ key: 'error.VALIDATION_ERROR.asset.amount_not_a_number', params: { field: campo, value: valor } }, campo);
     }
     if (!d.isFinite()) {
-      throw new ValidationError(`El importe de ${campo} no es finito: "${valor}".`, campo);
+      throw new ValidationError({ key: 'error.VALIDATION_ERROR.asset.amount_not_finite', params: { field: campo, value: valor } }, campo);
     }
     return d;
   };
@@ -442,22 +550,20 @@ export function montosDelAlta(
   const c = leer(costo, 'acquisition_cost');
   if (c.lessThanOrEqualTo(0)) {
     throw new ValidationError(
-      `El costo de adquisición tiene que ser mayor que cero; llegó ${c.toFixed(4)}.`,
+      { key: 'error.VALIDATION_ERROR.asset.cost_not_positive', params: { cost: c.toFixed(4) } },
       'acquisition_cost'
     );
   }
   const s = salvamento === undefined ? new Decimal(0) : leer(salvamento, 'salvage_value');
   if (s.isNegative()) {
     throw new ValidationError(
-      `El valor de salvamento no puede ser negativo; llegó ${s.toFixed(4)}.`,
+      { key: 'error.VALIDATION_ERROR.asset.salvage_negative', params: { salvage: s.toFixed(4) } },
       'salvage_value'
     );
   }
   if (s.greaterThanOrEqualTo(c)) {
     throw new ValidationError(
-      `El valor de salvamento (${s.toFixed(4)}) no puede alcanzar ni superar el costo ` +
-        `de adquisición (${c.toFixed(4)}): la base depreciable sería cero o negativa y ` +
-        `el activo no produciría un solo renglón de depreciación.`,
+      { key: 'error.VALIDATION_ERROR.asset.salvage_reaches_cost', params: { salvage: s.toFixed(4), cost: c.toFixed(4) } },
       'salvage_value'
     );
   }
@@ -525,6 +631,123 @@ interface FilaActivo {
 }
 
 /**
+ * MNE-001-881 (#1069) · UNITS OF PRODUCTION IS REFUSED AT REGISTRATION, on
+ * either book, whether typed or inherited from the class. Nothing captures
+ * the period's production yet, so the monthly run could never compute a row
+ * for such an asset. A declared limit of this release, not a criterion: it
+ * goes away with the capture.
+ */
+export function refuseUnitsOfProduction(book?: DepreciationMethod, tax?: DepreciationMethod): void {
+  const units = DepreciationMethod.UNITS_OF_PRODUCTION;
+  const side = book === units ? 'book' : tax === units ? 'tax' : null;
+  if (side === null) return;
+  throw new ValidationError(
+    { key: 'error.VALIDATION_ERROR.asset.units_of_production_unsupported', params: { book: side } },
+    `${side}_depreciation_method`
+  );
+}
+
+/**
+ * MNE-001-989 · THE MACRS CLASS IS WRITTEN ON THE ASSET, never assumed.
+ *
+ * Either method MACRS needs a class of Table A-1 (IRS Pub. 946): typed, or
+ * the one the asset already has (`asset edit`); with none it is refused by
+ * key, naming the classes. A class typed for an asset with no MACRS method is
+ * refused too: it would sit on the card meaning nothing. Registration and
+ * `asset edit` both ask here.
+ */
+export function macrsClassOf(
+  book: DepreciationMethod | null | undefined,
+  tax: DepreciationMethod | null | undefined,
+  typed: string | undefined,
+  current: string | null = null
+): string | null {
+  const usesMacrs = book === DepreciationMethod.MACRS || tax === DepreciationMethod.MACRS;
+  if (typed === undefined) {
+    if (usesMacrs) macrsTableOf(current);
+    return current;
+  }
+  const written = typed.trim();
+  macrsTableOf(written);
+  if (!usesMacrs) {
+    throw new ValidationError(
+      { key: 'error.VALIDATION_ERROR.asset.macrs_class_without_macrs', params: { value: written, classes: MACRS_CLASSES.join(', ') } },
+      'macrs_class'
+    );
+  }
+  return written;
+}
+
+/**
+ * A TYPED start of depreciation never precedes the acquisition. The derived
+ * one may (20 March becomes 1 March under the full-month convention): that is
+ * the convention, not an error. Registration and `asset edit` both ask here.
+ */
+export function startNotBeforeAcquisition(start: string, acquired: string): void {
+  if (start < acquired) {
+    throw new ValidationError(
+      { key: 'error.VALIDATION_ERROR.asset.start_before_acquisition', params: { start, acquired } },
+      'depreciation_start_date'
+    );
+  }
+}
+
+/**
+ * The accounts of an asset, scoped by entity IN THE SQL and in one trip: the
+ * foreign key to `accounts(id)` does not look at the chart, so without this
+ * an asset could depreciate against another entity's ledger every month.
+ * Header accounts are excluded by the same SELECT: the CHECK of 001 forbids
+ * them postings. Registration and `asset edit` both ask here.
+ */
+export async function accountsOfThisEntity(
+  client: pg.PoolClient,
+  entityId: string,
+  accounts: Record<string, string>
+): Promise<void> {
+  const found = await client.query<{ id: string }>(
+    `SELECT id FROM accounts
+      WHERE entity_id = $1 AND is_header = false AND id = ANY($2::uuid[])`,
+    [entityId, [...new Set(Object.values(accounts))]]
+  );
+  const valid = new Set(found.rows.map((r) => r.id));
+  const rejected = Object.keys(accounts).filter((field) => !valid.has(accounts[field]));
+  if (rejected.length > 0) {
+    throw new ValidationError(
+      { key: 'error.VALIDATION_ERROR.asset.accounts_rejected', params: { fields: rejected.join(', ') } },
+      rejected[0]
+    );
+  }
+}
+
+/**
+ * MNE-001-1043 · Since MNE-001-862 part 2c the depreciation posts in the minor
+ * unit of the books' currency, so a cost or a salvage value finer than that
+ * leaves a fraction no month can post. Refused by key, naming the field and the
+ * amount, as the customer and vendor doors of parts 2e and 2d do; never cut.
+ * Here and not in `montosDelAlta`: `asset edit` shares it and re-reads the
+ * stored cost of an asset registered at four decimals.
+ */
+async function assertAtMinorUnit(
+  client: pg.PoolClient,
+  entityId: string,
+  amounts: Record<'acquisition_cost' | 'salvage_value', string | undefined>
+): Promise<void> {
+  const currency = (await functionalCurrencyOf(client, entityId)).trim();
+  for (const [field, amount] of Object.entries(amounts)) {
+    const finer = finerThanMinorUnit(currency, [amount]);
+    if (finer !== undefined) {
+      throw new ValidationError(
+        {
+          key: 'error.VALIDATION_ERROR.asset.amount_minor_unit',
+          params: { field, amount: new Decimal(finer).toFixed(), currency, decimals: minorUnitDecimals(currency) },
+        },
+        field
+      );
+    }
+  }
+}
+
+/**
  * Da de alta un activo fijo. NO postea: ver el bloque «LA COMPRA YA ESTÁ EN EL
  * MAYOR».
  */
@@ -540,11 +763,12 @@ export async function crearActivo(
 
     const nombre = datos.asset_name?.trim() ?? '';
     if (nombre.length === 0) {
-      throw new ValidationError('El activo necesita nombre: `asset_name` llegó vacío.', 'asset_name');
+      throw new ValidationError({ key: 'error.VALIDATION_ERROR.asset.name_empty' }, 'asset_name');
     }
 
     const adquisicion = exigirFecha(datos.acquisition_date, 'acquisition_date');
     const { costo, salvamento } = montosDelAlta(datos.acquisition_cost, datos.salvage_value);
+    await assertAtMinorUnit(client, entityId, { acquisition_cost: datos.acquisition_cost, salvage_value: datos.salvage_value });
 
     // LA CATEGORÍA, ACOTADA POR ENTIDAD DENTRO DEL SQL. La foránea
     // `category_id → asset_categories(id)` acepta la categoría de cualquier
@@ -562,8 +786,7 @@ export async function crearActivo(
     if (!categoria) throw new NotFoundError('Asset Category', datos.category_id);
     if (!categoria.is_active) {
       throw new ValidationError(
-        `La categoría "${categoria.name}" está dada de baja: no admite altas nuevas. ` +
-          'Reactívala o elige otra.',
+        { key: 'error.VALIDATION_ERROR.asset.category_inactive', params: { name: categoria.name } },
         'category_id'
       );
     }
@@ -598,6 +821,8 @@ export async function crearActivo(
     // de la inversión: eso es línea recta y no admite otra cosa. El campo
     // sigue siendo parametrizable porque el esquema es multipaís.
     const metodoFiscal = datos.tax_depreciation_method ?? DepreciationMethod.STRAIGHT_LINE;
+    refuseUnitsOfProduction(metodoContable, metodoFiscal);
+    const macrsClass = macrsClassOf(metodoContable, metodoFiscal, datos.macrs_class);
     const metodoQueRige = base.value === 'tasa_lisr' ? metodoFiscal : metodoContable;
 
     // La convención decide desde qué día corre la primera cuota; ver
@@ -612,14 +837,7 @@ export async function crearActivo(
     // antes de la compra —del 20 de marzo se va al 1 de marzo— y eso no es un
     // error: es la convención de mes completo. Lo que no se admite es que el
     // usuario fije a mano un arranque anterior al día en que el bien existió.
-    if (datos.depreciation_start_date !== undefined && inicio < adquisicion) {
-      throw new ValidationError(
-        `La depreciación no puede arrancar el ${inicio}, antes de la adquisición ` +
-          `(${adquisicion}). Si lo que buscas es la convención de mes completo, omite ` +
-          '`depreciation_start_date` y el sistema la deriva del panel.',
-        'depreciation_start_date'
-      );
-    }
+    if (datos.depreciation_start_date !== undefined) startNotBeforeAcquisition(inicio, adquisicion);
 
     // ── LAS TRES CUENTAS ───────────────────────────────────────────────
     const cuentaActivo = datos.asset_account_id ?? categoria.default_asset_account_id;
@@ -639,38 +857,16 @@ export async function crearActivo(
     ].filter((c): c is string => c !== null);
     if (faltantes.length > 0) {
       throw new ValidationError(
-        `Faltan cuentas para el activo (${faltantes.join(', ')}) y la categoría ` +
-          `"${categoria.name}" no las trae por omisión. Pásalas en el alta o ` +
-          'complétale las cuentas a la categoría.',
+        { key: 'error.VALIDATION_ERROR.asset.accounts_missing', params: { fields: faltantes.join(', '), name: categoria.name } },
         faltantes[0]
       );
     }
 
-    // Las tres, acotadas por entidad EN EL SQL y en un solo viaje. La foránea
-    // `accounts(id)` no mira el catálogo: sin esto, un activo puede quedar
-    // apuntando a la cuenta de gasto de otra entidad y depreciar contra su
-    // mayor todos los meses. Los encabezados se excluyen por el mismo SELECT:
-    // el CHECK de la 001 les prohíbe movimientos, así que un activo colgado de
-    // uno no se puede depreciar nunca.
-    const pedidas = [cuentaActivo, cuentaAcumulada, cuentaGasto] as string[];
-    const halladas = await client.query<{ id: string }>(
-      `SELECT id FROM accounts
-        WHERE entity_id = $1 AND is_header = false AND id = ANY($2::uuid[])`,
-      [entityId, [...new Set(pedidas)]]
-    );
-    const validas = new Set(halladas.rows.map((r) => r.id));
-    const rechazadas = [
-      validas.has(cuentaActivo as string) ? null : 'asset_account_id',
-      validas.has(cuentaAcumulada as string) ? null : 'accumulated_depreciation_account_id',
-      validas.has(cuentaGasto as string) ? null : 'depreciation_expense_account_id',
-    ].filter((c): c is string => c !== null);
-    if (rechazadas.length > 0) {
-      throw new ValidationError(
-        `Estas cuentas no están en el catálogo de esta entidad, o son de encabezado y ` +
-          `no admiten movimientos: ${rechazadas.join(', ')}.`,
-        rechazadas[0]
-      );
-    }
+    await accountsOfThisEntity(client, entityId, {
+      asset_account_id: cuentaActivo as string,
+      accumulated_depreciation_account_id: cuentaAcumulada as string,
+      depreciation_expense_account_id: cuentaGasto as string,
+    });
 
     // El proveedor también: `vendors(id)` es otra foránea sin frontera.
     if (datos.vendor_id !== undefined && datos.vendor_id !== null) {
@@ -714,7 +910,7 @@ export async function crearActivo(
            asset_account_id, accumulated_depreciation_account_id,
            depreciation_expense_account_id,
            serial_number, manufacturer, model, location, notes, tags,
-           status, created_by
+           status, created_by, macrs_class
          ) VALUES (
            $1, $2, $3, $4, $5,
            $6, $7, $8, $9,
@@ -724,7 +920,7 @@ export async function crearActivo(
            $17, $18,
            $19,
            $20, $21, $22, $23, $24, $25,
-           'active', $26
+           'active', $26, $28
          )
          RETURNING id, asset_number`,
         [
@@ -757,6 +953,7 @@ export async function crearActivo(
           JSON.stringify(tags),
           userId,
           taxRate,
+          macrsClass,
         ]
       );
       creado = ins.rows[0];
@@ -764,9 +961,10 @@ export async function crearActivo(
       // 23505 es la UNIQUE(asset_number, entity_id). Se traduce porque el
       // mensaje de Postgres nombra el índice y no el problema.
       if ((err as { code?: string }).code === '23505') {
-        throw new ConflictError(
-          `Ya hay un activo con el número "${folio}" en esta entidad.`
-        );
+        throw new ConflictError({
+          key: 'error.RESOURCE_ALREADY_EXISTS.asset.number_taken',
+          params: { number: folio },
+        });
       }
       throw err;
     }
@@ -783,6 +981,7 @@ export async function crearActivo(
         asset_name: nombre,
         acquisition_cost: costo,
         depreciation_method: metodoQueRige,
+        macrs_class: macrsClass,
         useful_life_months: vida.meses,
         contabilizacion: datos.contabilizacion,
       },
@@ -819,6 +1018,7 @@ export async function crearActivo(
       useful_life_years: vida.anios,
       useful_life_months: vida.meses,
       depreciation_method: metodoQueRige,
+      macrs_class: macrsClass,
       tax_rate: taxRate,
       depreciation_start_date: inicio,
       politicas: { base_depreciacion: base.value, convencion_primer_mes: convencion.value },

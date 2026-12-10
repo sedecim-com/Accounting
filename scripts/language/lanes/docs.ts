@@ -13,9 +13,10 @@
  * LOS CUATRO
  *
  *   `docs-dead-path-citations`      citas en docs/ de rutas del repo que no existen
- *   `src-spanish-comment-lines`     líneas de comentario en español en src/ (informativo)
+ *   `src-spanish-comment-lines`     líneas de comentario en español en src/ (per-file ratchet, MNE-001-187)
  *   `docs-english-pages-untwinned`  páginas publicadas en inglés sin su gemela .es.md
  *   `docs-spanish-twins-stale`      gemelas cuyo `source_sha` ya no casa con el original
+ *   (these two read docs/ and the root's own pages, such as README.md: MNE-001-192)
  *
  * Los cuatro miden cosas distintas y ninguno cuenta lo que cuenta otro: el
  * primero mira CITAS dentro de los .md, el segundo mira COMENTARIOS dentro de
@@ -366,11 +367,14 @@ function deadPathsLane(root: string): Lane {
 // ============================================================
 // CARRIL 2 · LÍNEAS DE COMENTARIO EN ESPAÑOL EN src/
 //
-// INFORMATIVO, y no por timidez: el epic no exige traducir comentarios hasta
-// I20. Un carril que hoy nadie puede bajar, metido en el mismo trinquete que
-// los que sí, es exactamente cómo se llega a una puerta que nunca está en verde
-// y que alguien acaba desactivando entera. Se mide desde el primer día para que
-// en I20 haya serie, no para exigirlo desde el primer día.
+// A PER-FILE RATCHET SINCE MNE-001-187 (#162). It was born informational
+// (2026-09-07): the epic does not ask for the existing comments to be
+// translated until I20, and a lane nobody could lower, judged in the same gate
+// as the others, would have kept CI red until someone switched the gate off.
+// The ratchet asks less than that: it does not ask anyone to lower the count,
+// only that no file gains a Spanish comment line. That can be met on any PR,
+// so the gate can judge it; the informational lane had risen from 27,780 to
+// 28,993 lines in the meantime. Translating what exists is still I20's work.
 //
 // POR QUÉ NO SE MIRAN LOS ACENTOS. Media base de código escribe sin ellos
 // («comision», «periodo», «analisis»), así que buscar `[áéíóúñ]` mediría quién
@@ -477,6 +481,17 @@ function spanishCommentLines(root: string): Array<{ file: string; line: number; 
   return out;
 }
 
+/**
+ * What a finding of the comment lane tells its author (MNE-001-187, #162).
+ * The lane was informational until the owner answered «Correcto» to turning
+ * the gate on (#603, 2026-11-18); since then a file may not gain a Spanish
+ * comment line, and a file with no entry may not bring one.
+ */
+export const SPANISH_COMMENT_PER_ENTRY_RULE =
+  'new comments are written in English (docs/language.md, rule 1); translate the line, or, ' +
+  'when it must quote Spanish (a statute, the owner\'s words), raise the file\'s floor by hand ' +
+  'in docs/language-baseline.json and say so in the commit';
+
 function spanishCommentsLane(root: string): Lane {
   const lines = spanishCommentLines(root);
   const perFile: Record<string, number> = {};
@@ -489,8 +504,8 @@ function spanishCommentsLane(root: string): Lane {
     target: 0,
     command: 'npx tsx scripts/language/lanes/docs.ts src-spanish-comment-lines | wc -l',
     examples: lines.slice(0, EXAMPLE_COUNT).map((l) => `${l.file}:${l.line}  ${l.text.slice(0, 72)}`),
-    informational: true,
     perFile,
+    perEntryRule: SPANISH_COMMENT_PER_ENTRY_RULE,
   };
 }
 
@@ -563,9 +578,43 @@ const twinOf = (page: string): string => page.replace(/\.md$/, '.es.md');
  * `blob <bytes>\0` seguido del contenido en crudo.
  */
 export function blobSha(absolutePath: string): string {
-  const content = fs.readFileSync(absolutePath);
+  return blobShaOf(fs.readFileSync(absolutePath));
+}
+
+function blobShaOf(content: Buffer): string {
   const header = Buffer.from(`blob ${content.length}\0`, 'utf8');
   return crypto.createHash('sha1').update(Buffer.concat([header, content])).digest('hex');
+}
+
+/** The markers of the block `language:status --write` generates inside a page. */
+export const STATUS_OPEN_MARK = '<!-- LANGUAGE-STATUS:START -->';
+export const STATUS_CLOSE_MARK = '<!-- LANGUAGE-STATUS:END -->';
+
+/**
+ * THE SHA A TWIN DECLARES (MNE-001-818, #311): `git hash-object` of the
+ * original with the lines of its generated block left out, exactly as
+ * `sed '/START/,/END/d'` leaves them out — so the lane's `command` reproduces
+ * it. A page with no block hashes as `blobSha`.
+ *
+ * Why: the block is regenerated, not translated. While it was part of the
+ * hash, every PR that regenerated it moved the twin's `source_sha`, and two
+ * such PRs conflicted on that line under GitHub's plain 3-way merge even when
+ * nothing else collided. Prose still moves the stamp; the block does not.
+ */
+export function sourceSha(absolutePath: string): string {
+  const content = fs.readFileSync(absolutePath);
+  const text = content.toString('utf8');
+  if (!text.includes(STATUS_OPEN_MARK)) return blobShaOf(content);
+  let inside = false;
+  const kept = text.split('\n').filter((line) => {
+    if (inside) {
+      if (line.includes(STATUS_CLOSE_MARK)) inside = false;
+      return false;
+    }
+    inside = line.includes(STATUS_OPEN_MARK);
+    return !inside;
+  });
+  return blobShaOf(Buffer.from(kept.join('\n'), 'utf8'));
 }
 
 /**
@@ -582,9 +631,21 @@ export function declaredSha(twinText: string): string | null {
   return m === null ? null : m[1].toLowerCase();
 }
 
-/** Las páginas de docs/, separadas en originales y gemelas. */
+/**
+ * The pages of docs/ plus the root's own pages (README.md and its siblings, one
+ * level deep), split into originals and twins. The root joined in MNE-001-192:
+ * without it README.es.md was invisible, and a stale README twin read as 0.
+ */
 function docsPages(root: string): { originals: string[]; twins: string[] } {
-  const all = filesWithExtension(path.join(root, 'docs'), '.md', 'los carriles de páginas y gemelas');
+  const all = [
+    ...filesWithExtension(path.join(root, 'docs'), '.md', 'los carriles de páginas y gemelas'),
+    ...fs
+      .readdirSync(root, { withFileTypes: true })
+      .filter((e) => e.isFile() && e.name.endsWith('.md'))
+      .map((e) => e.name)
+      .sort()
+      .map((name) => path.join(root, name)),
+  ];
   return {
     originals: all.filter((p) => !p.endsWith('.es.md')),
     twins: all.filter((p) => p.endsWith('.es.md')),
@@ -606,7 +667,7 @@ function untwinnedPagesLane(root: string): Lane {
   const untwinned = englishPagesWithoutTwin(root);
   return {
     id: 'docs-english-pages-untwinned',
-    title: 'docs/ pages published in English with no .es.md twin',
+    title: 'docs/ and root pages published in English with no .es.md twin',
     value: untwinned.length,
     target: 0,
     command: 'npx tsx scripts/language/lanes/docs.ts docs-english-pages-untwinned | wc -l',
@@ -636,7 +697,7 @@ function staleTwins(root: string): Array<{ twin: string; reason: string }> {
     }
     // Se compara por prefijo para admitir el sha corto de siete que se escribe a
     // mano; `git hash-object` da el largo y el prefijo es el mismo.
-    if (!blobSha(original).startsWith(declared)) {
+    if (!sourceSha(original).startsWith(declared)) {
       out.push({ twin, reason: `source_sha ${declared} ya no casa con ${relativePath(root, original)}` });
     }
   }
@@ -647,7 +708,7 @@ function staleTwinsLane(root: string): Lane {
   const stale = staleTwins(root);
   return {
     id: 'docs-spanish-twins-stale',
-    title: 'docs/ Spanish twins whose source_sha no longer matches the original',
+    title: 'docs/ and root Spanish twins whose source_sha no longer matches the original',
     value: stale.length,
     target: 0,
     // Éste sí se reproduce sin tocar el metro: git calcula el mismo sha.
@@ -675,11 +736,13 @@ function staleTwinsLane(root: string): Lane {
     //      dígito hexadecimal», que cubre `* _ ` : = " '` y los espacios sin
     //      arrastrar aquí la expresión entera del lector.
     command:
-      "for g in $(find docs -name '*.es.md' | sort); do o=${g%.es.md}.md; " +
+      // The root's own twins too (MNE-001-192), one level deep like the meter.
+      "for g in $( (find docs -name '*.es.md'; find . -maxdepth 1 -name '*.es.md' | cut -c3-) | sort); do o=${g%.es.md}.md; " +
       "d=$(head -c 4096 \"$g\" | grep -oiE 'source_sha[^0-9a-f]{1,12}[0-9a-f]{7,40}' " +
       "| head -1 | grep -oiE '[0-9a-f]{7,40}$' | tr 'A-F' 'a-f'); " +
       'if [ -z "$d" ] || [ ! -f "$o" ]; then echo "$g"; continue; fi; ' +
-      'case "$(git hash-object "$o")" in "$d"*) ;; *) echo "$g";; esac; done | wc -l',
+      // The generated block is left out of the hash (MNE-001-818), as `sourceSha` does.
+      `case "$(sed '/${STATUS_OPEN_MARK}/,/${STATUS_CLOSE_MARK}/d' "$o" | git hash-object --stdin)" in "$d"*) ;; *) echo "$g";; esac; done | wc -l`,
     examples: stale.slice(0, EXAMPLE_COUNT).map((a) => `${a.twin}  ←  ${a.reason}`),
     perFile: Object.fromEntries(stale.map((a) => [a.twin, 1])),
   };

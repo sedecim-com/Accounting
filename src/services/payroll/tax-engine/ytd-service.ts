@@ -1,4 +1,5 @@
 import { query } from '../../../database/connection.js';
+import { NotFoundError } from '../../../utils/errors.js';
 
 // ============================================================
 // YEAR-TO-DATE SERVICE
@@ -31,38 +32,48 @@ export interface YtdSnapshot {
   paycheck_count: number;
 }
 
-function emptySnapshot(year: number): YtdSnapshot {
-  return {
-    year,
-    gross_wages: 0,
-    ss_taxable_wages: 0,
-    medicare_taxable_wages: 0,
-    futa_taxable_wages: 0,
-    suta_taxable_wages: 0,
-    sit_taxable_wages: 0,
-    isr_taxable_wages: 0,
-    imss_taxable_wages: 0,
-    fit_withheld: 0,
-    ss_withheld: 0,
-    medicare_withheld: 0,
-    additional_medicare_withheld: 0,
-    sit_withheld: 0,
-    isr_withheld: 0,
-    imss_employee: 0,
-    infonavit_withheld: 0,
-    subsidio_empleo: 0,
-    pretax_401k: 0,
-    employer_401k: 0,
-    paycheck_count: 0,
-  };
-}
+/**
+ * WHAT THIS RUN COUNTS AS ALREADY PAID (MNE-001-978, #91).
+ *
+ * The yearly caps are per worker and calendar year of the wages PAID (IRS Pub
+ * 15, 2026: the wage base is «the maximum wage subject to the tax for the
+ * year»; Additional Medicare is withheld on wages paid «in excess of $200,000
+ * in a calendar year»; FUTA stops «when taxable wages reach $7,000 for the
+ * calendar year»). So the year is the run's PAY DATE's, not the period's
+ * `tax_year` label, and a run counts every other run of the worker that comes
+ * before it in (pay date, creation, id):
+ *
+ * - the run created earlier on the same pay date. A run's pay date is its
+ *   period's, so a bonus on the period of the regular run is paid the same
+ *   day; `pay_date < this pay date` let neither see the other, and each used
+ *   the whole room under the cap.
+ * - never itself: a recalculation reads on the pool, where the paychecks it is
+ *   replacing are still committed.
+ * - never a run paid later, even one calculated earlier (an off-cycle run paid
+ *   between two regular runs). That later run is recalculated to count it.
+ *
+ * A total order, not «every other run»: with that, two runs of one day would
+ * each count the other and tax nothing under the cap.
+ */
+const COUNTED_BEFORE_THIS_RUN = `
+       FROM paychecks p
+       JOIN pay_runs pr    ON pr.id = p.pay_run_id
+       JOIN pay_periods pp ON pp.id = pr.pay_period_id
+      WHERE p.employee_id = $1
+        AND pr.id <> t.id
+        AND pr.status IN ('calculated', 'approved', 'paid')
+        AND pp.pay_date >= date_trunc('year', t.pay_date)::date
+        AND (pp.pay_date, pr.created_at, pr.id) < (t.pay_date, t.created_at, t.id)`;
 
-export async function getEmployeeYtd(
-  employeeId: string,
-  taxYear: number,
-  beforePayDate?: Date
-): Promise<YtdSnapshot> {
+const THIS_RUN = `
+       FROM (SELECT r.id, r.created_at, pp.pay_date
+               FROM pay_runs r JOIN pay_periods pp ON pp.id = r.pay_period_id
+              WHERE r.id = $2) t`;
+
+/** The worker's year to date before `payRunId`, in the year of its pay date. */
+export async function getEmployeeYtd(employeeId: string, payRunId: string): Promise<YtdSnapshot> {
   const result = await query<{
+    year: number;
     gross: string;
     ss_wages: string;
     med_wages: string;
@@ -81,7 +92,10 @@ export async function getEmployeeYtd(
     subsidio: string;
     cnt: string;
   }>(
-    `SELECT
+    `SELECT date_part('year', t.pay_date)::int AS year, s.*
+       ${THIS_RUN.trim()}
+      CROSS JOIN LATERAL (
+     SELECT
         COALESCE(SUM(p.gross_earnings), 0)              AS gross,
         COALESCE(SUM(p.taxable_wages_fica), 0)          AS ss_wages,
         COALESCE(SUM(p.taxable_wages_fica), 0)          AS med_wages,
@@ -99,26 +113,21 @@ export async function getEmployeeYtd(
         COALESCE(SUM(p.infonavit_withheld), 0)          AS infonavit,
         COALESCE(SUM(p.subsidio_empleo), 0)             AS subsidio,
         COUNT(*)                                        AS cnt
-     FROM paychecks p
-     JOIN pay_runs pr ON pr.id = p.pay_run_id
-     JOIN pay_periods pp ON pp.id = pr.pay_period_id
-     WHERE p.employee_id = $1
-       AND pp.tax_year = $2
-       AND pr.status IN ('calculated', 'approved', 'paid')
-       AND ($3::date IS NULL OR pp.pay_date < $3::date)`,
-    [employeeId, taxYear, beforePayDate || null]
+     ${COUNTED_BEFORE_THIS_RUN.trim()}
+      ) s`,
+    [employeeId, payRunId]
   );
 
   const r = result.rows[0];
-  if (!r) return emptySnapshot(taxYear);
+  if (!r) throw new NotFoundError('Pay run', payRunId);
 
   return {
-    year: taxYear,
+    year: Number(r.year),
     gross_wages: parseFloat(r.gross),
     ss_taxable_wages: parseFloat(r.ss_wages),
     medicare_taxable_wages: parseFloat(r.med_wages),
     futa_taxable_wages: parseFloat(r.futa_wages),
-    suta_taxable_wages: parseFloat(r.futa_wages), // Aggregate fallback; use getEmployeeSutaYtd(state) for per-state cap
+    suta_taxable_wages: parseFloat(r.ss_wages), // The SUTA's base is the FICA one (MNE-001-1118); use getEmployeeSutaYtd(state) for per-state cap
     sit_taxable_wages: parseFloat(r.sit_wages),
     isr_taxable_wages: parseFloat(r.isr_wages),
     imss_taxable_wages: parseFloat(r.imss_wages),
@@ -142,28 +151,28 @@ export async function getEmployeeYtd(
  * etc.) and an employee that moves states resets toward a new base in the new
  * state. We track wages where the employee's recorded work_state matches the
  * requested state. Multi-state employees in a single year are handled by
- * computing this separately per state.
+ * computing this separately per state. What counts is what getEmployeeYtd
+ * counts: the runs before `payRunId` in the year of its pay date. The wages are
+ * the SUTA's own base, the FICA one, not the FUTA one (MNE-001-1118); every
+ * paycheck stored before that task holds the same figure in both columns.
  */
 export async function getEmployeeSutaYtd(
   employeeId: string,
-  taxYear: number,
-  state: string,
-  beforePayDate?: Date
+  payRunId: string,
+  state: string
 ): Promise<number> {
   const r = await query<{ wages: string }>(
-    `SELECT COALESCE(SUM(p.taxable_wages_futa), 0) AS wages
-       FROM paychecks p
-       JOIN pay_runs pr     ON pr.id = p.pay_run_id
-       JOIN pay_periods pp  ON pp.id = pr.pay_period_id
-       JOIN employees e     ON e.id = p.employee_id
-      WHERE p.employee_id = $1
-        AND pp.tax_year = $2
-        AND e.work_state = $3
-        AND pr.status IN ('calculated', 'approved', 'paid')
-        AND ($4::date IS NULL OR pp.pay_date < $4::date)`,
-    [employeeId, taxYear, state, beforePayDate || null]
+    `SELECT s.wages
+       ${THIS_RUN.trim()}
+      CROSS JOIN LATERAL (
+     SELECT COALESCE(SUM(p.taxable_wages_fica), 0) AS wages
+     ${COUNTED_BEFORE_THIS_RUN.trim()}
+        AND EXISTS (SELECT 1 FROM employees e WHERE e.id = p.employee_id AND e.work_state = $3)
+      ) s`,
+    [employeeId, payRunId, state]
   );
-  return parseFloat(r.rows[0]?.wages ?? '0');
+  if (r.rows.length === 0) throw new NotFoundError('Pay run', payRunId);
+  return parseFloat(r.rows[0].wages);
 }
 
 /**

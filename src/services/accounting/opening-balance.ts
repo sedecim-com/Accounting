@@ -5,6 +5,7 @@ import type { MessageParams, TranslationKey } from '../../i18n/index.js';
 import { registrarAuditoria, tenantDe } from '../audit/audit-log.js';
 import { JournalEntryType } from '../../types/index.js';
 import { getPolicy, type PolicyContext } from '../policy/policy-service.js';
+import { assertSatTaxpayer } from '../jurisdiction/jurisdiction.js';
 import { createJournalEntry, attestEntryAsync } from './posting.js';
 import { rubroDe } from './sat-agrupadores-catalogo.js';
 import { MEMORANDUM_DOCTRINE, readAgrupador } from './sat-agrupador-account-type.js';
@@ -20,8 +21,13 @@ import {
 } from '../sat/anexo24/balance-reader.js';
 import { naturDe, saldoDelMayor, type Natur } from '../sat/anexo24/balanza-invariantes.js';
 import { compareToSource, shapesFromRows, type BalanceComparison } from './opening-balance-check.js';
-import { queryAccountAncestry, rollUpTrialBalanceRows } from '../reporting/report-service.js';
 import {
+  queryAccountAncestry,
+  queryLedgerNetsWithoutReversalPairs,
+  rollUpTrialBalanceRows,
+} from '../reporting/report-service.js';
+import {
+  openingReceivableIvaPolicy,
   prepareOpeningInvoices,
   skippedUnderDraftMode,
   writeOpeningInvoices,
@@ -32,6 +38,19 @@ import {
   prepareOpeningBills,
   writeOpeningBills,
 } from '../ap/opening-bills.js';
+import { DEFAULT_FUNCTIONAL_CURRENCY } from '../fx/conversion.js';
+import {
+  applyAccountOrigins,
+  applyDocumentOrigins,
+  cutoffDay,
+  openingFxRatePolicy,
+  originCurrencies,
+  readCutoffRates,
+  statesOrigin,
+  type CutoffRate,
+  type LineOrigin,
+  type OpeningAccountOrigin,
+} from './opening-fx-origin.js';
 
 // ============================================================
 // O1 · LA BALANZA DE APERTURA — LA SEGUNDA CAPA DEL ONBOARDING
@@ -171,19 +190,32 @@ export interface OpeningDocument {
   /** UUID del CFDI que lo respalda, cuando lo hay. */
   uuid?: string;
   /**
-   * ISO 4217 currency of the open balance. Omitted means the functional one;
-   * any other is refused for a receivable or a payable (MNE-001-022/023,
-   * `opening-invoices.ts` and `opening-bills.ts`).
+   * ISO 4217 currency of the document. Omitted means the functional one.
+   * Another one needs `foreignAmount` (MNE-001-865): the balance above stays
+   * the book value of the trial balance, and the invoice or the bill is born in this
+   * currency at the rate of `opening_fx_rate` (`opening-fx-origin.ts`).
    */
   currency?: string;
+  /** MNE-001-865: the open balance in `currency`, positive, on the side of the book value. */
+  foreignAmount?: string;
   /** Counterparty RFC: finds the existing customer or vendor before one is created. */
   rfc?: string;
   /**
-   * Payables only (MNE-001-023): the IVA rate inside the open balance, as the
-   * CFDI's TasaOCuota ('0.16', '0.08', '0') or 'exento'. Without it the panel
-   * key `opening_payable_iva` decides (`opening-bills.ts`).
+   * The IVA rate inside the open balance of a payable (MNE-001-023) or a
+   * receivable (MNE-001-946), as the CFDI's TasaOCuota ('0.16', '0.08', '0')
+   * or 'exento'. Without it the panel key of its side decides:
+   * `opening_payable_iva` (`opening-bills.ts`) or `opening_receivable_iva`
+   * (`opening-invoices.ts`).
    */
   ivaRate?: string;
+  /**
+   * Receivables (MNE-001-946): `false` when the previous system had already
+   * caused the IVA inside the open balance, so the opening holds none of it
+   * as not yet collected. The invoice keeps its true rate, and collecting it
+   * causes nothing. Omitted means pending. NOTE: a payable document does not
+   * read it yet.
+   */
+  ivaPending?: boolean;
 }
 
 /** Una cuenta de la entidad tal como está HOY. El plan se calcula contra esto. */
@@ -213,6 +245,8 @@ export interface OpeningLine {
   description: string;
   /** El documento que la origina, cuando la línea viene del auxiliar. */
   documento?: OpeningDocument;
+  /** MNE-001-865: its balance in another currency (`--foreign-balances`), for the FX columns. */
+  origin?: LineOrigin;
 }
 
 /** Qué se encontró para una cuenta de control, y si alcanza. */
@@ -1079,6 +1113,8 @@ export interface ImportOpeningBalanceOptions {
   userId: string;
   /** El auxiliar abierto de las cuentas de control, documento a documento. */
   documentos?: readonly OpeningDocument[];
+  /** MNE-001-865: the balances in another currency, per account (`--foreign-balances`). */
+  foreignBalances?: readonly OpeningAccountOrigin[];
   /**
    * The CatalogoCuentas XML of the same migration (`--chart`): its memorandum
    * accounts (8xx) get no line in the entry and are named with the source figure.
@@ -1111,6 +1147,19 @@ export const OPENING_LOAD_MODE_POLICY_KEY = 'apertura_modo_de_carga';
  * reads its answer.
  */
 export const OPENING_PAYABLE_IVA_POLICY_KEY = 'opening_payable_iva';
+
+/**
+ * Its twin for a receivable document (MNE-001-946);
+ * `openingReceivableIvaPolicy` (ar/opening-invoices.ts) reads its answer.
+ */
+export const OPENING_RECEIVABLE_IVA_POLICY_KEY = 'opening_receivable_iva';
+
+/**
+ * The rate of a balance of `--foreign-balances` (MNE-001-865);
+ * `openingFxRatePolicy` (accounting/opening-fx-origin.ts) reads its answer.
+ * Declared here, beside its reader's call.
+ */
+export const OPENING_FX_RATE_POLICY_KEY = 'opening_fx_rate';
 
 /** `post` unless the key says exactly `borrador`: an unknown value falls to the default. */
 export type OpeningLoadMode = 'post' | 'draft';
@@ -1156,8 +1205,10 @@ export async function importOpeningBalance(
   // EL INQUILINO ACOTA DENTRO DEL SQL, no ordena. Un id de entidad de otro
   // inquilino no devuelve fila, y no hay rama donde eso se confunda con «no
   // existe».
-  const entidad = await query<{ tax_id: string; tax_id_type: string; name: string }>(
-    `SELECT tax_id, tax_id_type, name
+  const entidad = await query<{
+    tax_id: string; tax_id_type: string; name: string; incorporation_country: string; functional_currency?: string;
+  }>(
+    `SELECT tax_id, tax_id_type, name, incorporation_country, functional_currency
        FROM legal_entities
       WHERE id = $1 AND tenant_id = $2`,
     [opts.entityId, ctx.tenantId]
@@ -1166,12 +1217,7 @@ export async function importOpeningBalance(
   if (fila === undefined) {
     throw new ValidationError(`La entidad ${opts.entityId} no existe en este inquilino.`);
   }
-  if (fila.tax_id_type !== 'rfc') {
-    throw new ValidationError(
-      `"${fila.name}" está identificada con ${fila.tax_id_type.toUpperCase()} y no con RFC: la ` +
-        `BalanzaComprobacion del Anexo 24 es un archivo mexicano y sólo se puede cotejar contra un RFC.`
-    );
-  }
+  assertSatTaxpayer(fila, 'balanza');
   const rfc = fila.tax_id.trim().toUpperCase();
 
   const lectura = readBalanzaComprobacion(opts.xml);
@@ -1203,13 +1249,40 @@ export async function importOpeningBalance(
     [opts.entityId]
   );
 
-  const plan = planOpeningBalance(
+  const planned = planOpeningBalance(
     lectura,
     cuentas.rows,
     opts.documentos ?? [],
     ejercicio,
     chart
   );
+
+  // MNE-001-865: the origin of each balance in another currency, an account's
+  // or an open document's, at the rate `opening_fx_rate` says. Neither the key
+  // nor a rate is read when nothing states one.
+  const origins = opts.foreignBalances ?? [];
+  const functionalCurrency = fila.functional_currency ?? DEFAULT_FUNCTIONAL_CURRENCY;
+  const foreignDocuments = (opts.documentos ?? []).filter((d) => statesOrigin(d, functionalCurrency));
+  const fxPolicy =
+    origins.length === 0 && foreignDocuments.length === 0
+      ? 'implied_by_book_value'
+      : openingFxRatePolicy(
+          (await getPolicy({ tenantId: ctx.tenantId, entityId: opts.entityId }, OPENING_FX_RATE_POLICY_KEY)).value
+        );
+  const cutoffRates: ReadonlyMap<string, CutoffRate> =
+    fxPolicy === 'closing_rate_at_cutoff'
+      ? await readCutoffRates(
+          { tenantId: ctx.tenantId, entityId: opts.entityId },
+          originCurrencies([...origins, ...foreignDocuments], functionalCurrency),
+          functionalCurrency,
+          cutoffDay(lectura.header.anio, lectura.header.mes)
+        )
+      : new Map();
+  const fxContext = { functionalCurrency, policy: fxPolicy, cutoffRates };
+  const fxAccounts = applyAccountOrigins(planned, origins, fxContext);
+  const fxDocuments = applyDocumentOrigins(fxAccounts.lines, fxContext);
+  const fx = { lines: fxDocuments.lines, findings: [...fxAccounts.findings, ...fxDocuments.findings] };
+  const plan: OpeningPlan = { ...planned, lines: fx.lines };
 
   // LA IDEMPOTENCIA VA POR EL ASIENTO QUE YA EXISTE, no por una bandera: dos
   // corridas de la apertura duplicarían todos los saldos de golpe, que es el
@@ -1235,7 +1308,14 @@ export async function importOpeningBalance(
   // before its balance is in the ledger.
   const arInvoicePlan =
     loadMode === 'post'
-      ? await prepareOpeningInvoices(opts.entityId, plan)
+      ? await prepareOpeningInvoices(
+          opts.entityId,
+          plan,
+          openingReceivableIvaPolicy(
+            (await getPolicy({ tenantId: ctx.tenantId, entityId: opts.entityId }, OPENING_RECEIVABLE_IVA_POLICY_KEY))
+              .value
+          )
+        )
       : skippedUnderDraftMode(plan);
   // MNE-001-023: the mirror for the payable documents, under the same rule.
   const apBillPlan =
@@ -1249,7 +1329,7 @@ export async function importOpeningBalance(
           )
         )
       : payablesSkippedUnderDraftMode(plan);
-  const subledgerFindings = [...arInvoicePlan.findings, ...apBillPlan.findings];
+  const subledgerFindings = [...fx.findings, ...arInvoicePlan.findings, ...apBillPlan.findings];
   const findings: OpeningFinding[] = [...plan.findings, ...subledgerFindings];
   let puedeCargarse = plan.puedeCargarse && subledgerFindings.every((x) => x.severidad !== 'bloquea');
   const anterior = yaCargada.rows[0];
@@ -1321,6 +1401,15 @@ export async function importOpeningBalance(
         debit_amount: l.debit,
         credit_amount: l.credit,
         description: l.description,
+        // MNE-001-865: the engine checks foreign × rate against the line, to the cent.
+        ...(l.origin === undefined
+          ? {}
+          : {
+              currency_code: l.origin.currency,
+              foreign_debit: l.debit === null ? null : l.origin.foreignAmount,
+              foreign_credit: l.credit === null ? null : l.origin.foreignAmount,
+              exchange_rate: l.origin.exchangeRate,
+            }),
       })),
       opts.userId,
       {
@@ -1360,6 +1449,13 @@ export async function importOpeningBalance(
         load_mode: loadMode === 'draft' ? 'borrador' : 'contabilizar',
         // An exclusion that is not written down is a difference someone hid.
         memorandum_excluded: plan.excluded,
+        // MNE-001-865: each origin and the rate `opening_fx_rate` gave it.
+        foreign_balances: plan.lines.flatMap((l) =>
+          l.origin === undefined
+            ? []
+            : [{ code: l.code, ...(l.documento === undefined ? {} : { document: l.documento.documento }), ...l.origin }]
+        ),
+        ...(origins.length === 0 && foreignDocuments.length === 0 ? {} : { opening_fx_rate: fxPolicy }),
       },
       reason: opts.reason ?? null,
     });
@@ -1556,32 +1652,11 @@ export async function checkOpeningBalance(
   }
   const chart = opts.chartXml === undefined ? null : readMigrationChart(opts.chartXml, rfc);
   const asOf = dayAfterCutoff(source.header.anio, source.header.mes);
-  const ledger = await query<{
-    id: string;
-    code: string;
-    parent_code: string | null;
-    normal_balance: string;
-    codigo_agrupador_sat: string | null;
-    net: string;
-  }>(
-    `SELECT a.id, a.code, p.code AS parent_code, a.normal_balance, a.codigo_agrupador_sat,
-            COALESCE(SUM(COALESCE(l.debit_amount, 0) - COALESCE(l.credit_amount, 0))
-                       FILTER (WHERE e.id IS NOT NULL), 0)::text AS net
-       FROM accounts a
-       LEFT JOIN accounts p ON p.id = a.parent_id AND p.entity_id = a.entity_id
-       LEFT JOIN journal_entry_lines l ON l.account_id = a.id
-       LEFT JOIN journal_entries e
-              ON e.id = l.journal_entry_id AND e.entity_id = a.entity_id
-             AND e.status = 'posted' AND e.entry_date <= $2::date
-             AND e.reversed_by_entry_id IS NULL AND e.reverses_entry_id IS NULL
-      WHERE a.entity_id = $1
-      GROUP BY a.id, a.code, p.code, a.normal_balance, a.codigo_agrupador_sat`,
-    [opts.entityId, asOf]
-  );
+  const ledger = await queryLedgerNetsWithoutReversalPairs(opts.entityId, asOf);
   const memorandum = new Set(opts.memorandumCodes ?? []);
   if (chart !== null) {
-    const isMemorandum = memorandumClassifier(chart, ledger.rows);
-    const { parentOf, natureOf: sourceNature } = sourceTree(ledger.rows, chart);
+    const isMemorandum = memorandumClassifier(chart, ledger);
+    const { parentOf, natureOf: sourceNature } = sourceTree(ledger, chart);
     const inside = memorandumInsideLedgerAccounts(source.rows, isMemorandum, parentOf, sourceNature);
     if (inside.length > 0) {
       const detail = inside
@@ -1593,16 +1668,16 @@ export async function checkOpeningBalance(
         { accounts: inside }
       );
     }
-    for (const code of [...source.rows.map((r) => r.numCta), ...ledger.rows.map((r) => r.code)]) {
+    for (const code of [...source.rows.map((r) => r.numCta), ...ledger.map((r) => r.code)]) {
       if (isMemorandum(code)) memorandum.add(code);
     }
   }
-  const shapes = shapesFromRows(ledger.rows);
+  const shapes = shapesFromRows(ledger);
   // Ours, rolled up the tree by THE roll-up (#323), since both sides of
   // compareToSource declare each ledger account with its subaccounts inside,
   // then written like a file row: each balance in the account's own nature.
   const rolled = rollUpTrialBalanceRows(
-    ledger.rows.map((r) => ({
+    ledger.map((r) => ({
       account_id: r.id,
       account_code: r.code,
       account_name: r.code,
@@ -1613,7 +1688,7 @@ export async function checkOpeningBalance(
     })),
     await queryAccountAncestry(opts.entityId)
   );
-  const natureOf = new Map(ledger.rows.map((r) => [r.code, naturDe(r.normal_balance)]));
+  const natureOf = new Map(ledger.map((r) => [r.code, naturDe(r.normal_balance)]));
   const ours: BalanceFileRow[] = rolled.map((r, i) => ({
     fila: i + 1,
     numCta: r.account_code,
@@ -1717,6 +1792,14 @@ export function renderOpeningBalanceReport(r: OpeningBalanceReport, translate: T
   if (r.excluded.length > 0) {
     l.push(`  ${translate('migration.opening.memorandum_excluded_header', { doctrine: MEMORANDUM_DOCTRINE })}`);
     for (const x of r.excluded) l.push(`    ${x.code} ${x.amount}`);
+  }
+  const withOrigin = r.lines.filter((x) => x.origin !== undefined);
+  if (withOrigin.length > 0) {
+    l.push(`  ${translate('migration.opening.fx_origin_header', {})}`);
+    for (const x of withOrigin) {
+      const where = x.documento === undefined ? x.code : `${x.code} ${x.documento.documento}`;
+      l.push(`    ${where} · ${x.origin?.currency} ${x.origin?.foreignAmount} × ${x.origin?.exchangeRate} = ${x.debit ?? x.credit}`);
+    }
   }
   const conDocumento = r.lines.filter((x) => x.documento !== undefined).length;
   if (conDocumento > 0) {

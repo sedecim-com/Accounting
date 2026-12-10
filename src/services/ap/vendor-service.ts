@@ -1,11 +1,14 @@
+import Decimal from 'decimal.js';
 import { v4 as uuidv4 } from 'uuid';
 import { query, withTransaction } from '../../database/connection.js';
-import { findByIdInScope, requireByIdInScope, type Scope } from '../../database/scope.js';
+import { findByIdInScope, requireByIdInScope, type EntityScope, type Scope } from '../../database/scope.js';
 import { NotFoundError, ValidationError, ConflictError } from '../../utils/errors.js';
 import { encrypt } from '../../utils/encryption.js';
 import { nextVendorNumber } from '../../utils/sequence.js';
 import { registrarAuditoria, tenantDe } from '../audit/audit-log.js';
 import type { Vendor } from '../../types/index.js';
+import { bookAmountDueSql, LEDGER_SCALE, PAYABLE_OPEN_STATUSES } from '../reporting/report-service.js';
+import { RFC_GENERICO_EXTRANJERO, RFC_GENERICO_NACIONAL } from '../sat/diot/rfc.js';
 
 // ============================================================
 // VENDOR MASTER — domain service
@@ -200,11 +203,21 @@ const BANK_SECRET_COLUMNS = [
  * path that does not exist yet.
  */
 export function redactBankSecrets(row: Record<string, unknown>): Record<string, unknown> {
-  const out = { ...row };
+  const out = withoutTin(row);
   const onFile = BANK_SECRET_COLUMNS.some((c) => out[c] !== null && out[c] !== undefined);
   for (const c of BANK_SECRET_COLUMNS) delete out[c];
   out.bank_details_on_file = onFile;
   return out;
+}
+
+/**
+ * MNE-001-991 · An individual's SSN or ITIN (`tin_encrypted`, migration 354)
+ * leaves no reader, not even the REST one that asks for the bank blobs:
+ * `tin_last4` is what is shown (#96).
+ */
+export function withoutTin(row: Record<string, unknown>): Record<string, unknown> {
+  const { tin_encrypted: _dropped, ...rest } = row;
+  return rest;
 }
 
 export interface VendorReadOptions {
@@ -259,7 +272,7 @@ export async function listVendors(
     params.push(filters.is1099);
   }
   if (filters.missingTaxId) {
-    where.push(`(tax_id IS NULL OR tax_id = '')`);
+    where.push(`(tax_id IS NULL OR tax_id = '') AND tin_encrypted IS NULL`);
   }
   const whereClause = `WHERE ${where.join(' AND ')}`;
 
@@ -278,7 +291,7 @@ export async function listVendors(
 
   const rows = result.rows as unknown as Record<string, unknown>[];
   return {
-    rows: filters.includeBankSecrets ? rows : rows.map(redactBankSecrets),
+    rows: rows.map(filters.includeBankSecrets ? withoutTin : redactBankSecrets),
     total,
   };
 }
@@ -299,33 +312,126 @@ export async function getVendorById(
   if (!fila) return null;
 
   const raw = fila as unknown as Record<string, unknown>;
-  const vendor = opts.includeBankSecrets ? { ...raw } : redactBankSecrets(raw);
+  const vendor = opts.includeBankSecrets ? withoutTin(raw) : redactBankSecrets(raw);
 
   if (opts.includeActivity) {
-    // Money stays a string all the way out: a float round-trip is how an
-    // open balance stops matching the control account by a cent.
-    const bills = await query<{
-      bill_count: string; open_count: string; billed: string; open_balance: string; last_bill_date: string | null;
-    }>(
-      `SELECT COUNT(*)::text AS bill_count,
-              COUNT(*) FILTER (WHERE status NOT IN ('paid', 'void', 'cancelled'))::text AS open_count,
-              COALESCE(SUM(total_amount), 0)::text AS billed,
-              COALESCE(SUM(amount_due) FILTER (WHERE status NOT IN ('paid', 'void', 'cancelled')), 0)::text AS open_balance,
-              MAX(bill_date)::text AS last_bill_date
-       FROM bills WHERE vendor_id = $1`,
-      [id]
-    );
-    const payments = await query<{ payment_count: string; paid: string; last_payment_date: string | null }>(
-      `SELECT COUNT(*)::text AS payment_count,
-              COALESCE(SUM(payment_amount), 0)::text AS paid,
-              MAX(payment_date)::text AS last_payment_date
-       FROM vendor_payments WHERE vendor_id = $1`,
-      [id]
-    );
-    vendor.activity = { ...bills.rows[0], ...payments.rows[0] };
+    vendor.activity = await vendorActivity(id, String(raw.entity_id));
   }
 
   return vendor;
+}
+
+/** What one vendor's activity holds in ONE currency (MNE-001-741); `book_*` are in the functional currency. */
+export interface VendorCurrencyActivity {
+  currency_code: string;
+  bill_count: string;
+  open_count: string;
+  billed: string;
+  open_balance: string;
+  book_billed: string;
+  book_open_balance: string;
+  payment_count: string;
+  paid: string;
+  book_paid: string;
+}
+
+/**
+ * Bills and payments of one vendor, per currency, and their book values in
+ * the functional currency (MNE-001-741). Never a sum across currencies: the
+ * single figures (`billed`, `open_balance`, `paid`) are book values, each
+ * document at the rate it was posted at (`bookAmountDueSql`, the expression of
+ * the aging and of ap reconcile). Open means what ap reconcile weighs
+ * (`PAYABLE_OPEN_STATUSES`): a draft never reached the ledger and is not owed.
+ *
+ * Two statements, as before the change (bills, payments), each grouped by
+ * currency and bounded by the vendor and its entity; merged here in memory.
+ * Money stays a string all the way out: a float round-trip is how an open
+ * balance stops matching the control account by a cent.
+ */
+async function vendorActivity(vendorId: string, entityId: string): Promise<Record<string, unknown>> {
+  const open = `b.status = ANY($3::text[]) AND b.amount_due > 0`;
+  // LEFT JOIN from the entity: a vendor with no bills still learns its book currency.
+  const bills = await query<{
+    book_currency: string; currency_code: string | null; bill_count: string; open_count: string;
+    billed: string | null; open_balance: string; book_billed: string | null; book_open_balance: string;
+    last_bill_date: string | null;
+  }>(
+    `SELECT le.functional_currency AS book_currency, b.currency_code,
+            COUNT(b.id)::text AS bill_count,
+            COUNT(b.id) FILTER (WHERE ${open})::text AS open_count,
+            SUM(b.total_amount)::text AS billed,
+            COALESCE(SUM(b.amount_due) FILTER (WHERE ${open}), 0)::text AS open_balance,
+            SUM(${bookAmountDueSql('b', '$2', 'b.total_amount')})::text AS book_billed,
+            COALESCE(SUM(${bookAmountDueSql('b', '$2')}) FILTER (WHERE ${open}), 0)::text AS book_open_balance,
+            MAX(b.bill_date)::text AS last_bill_date
+       FROM legal_entities le
+       LEFT JOIN bills b ON b.entity_id = le.id AND b.vendor_id = $1
+      WHERE le.id = $2
+      GROUP BY le.functional_currency, b.currency_code
+      ORDER BY b.currency_code COLLATE "C"`,
+    [vendorId, entityId, [...PAYABLE_OPEN_STATUSES]]
+  );
+  const payments = await query<{
+    currency_code: string; payment_count: string; paid: string; book_paid: string; last_payment_date: string | null;
+  }>(
+    `SELECT p.currency_code,
+            COUNT(*)::text AS payment_count,
+            SUM(p.payment_amount)::text AS paid,
+            SUM(${bookAmountDueSql('p', '$2', 'p.payment_amount')})::text AS book_paid,
+            MAX(p.payment_date)::text AS last_payment_date
+       FROM vendor_payments p
+      WHERE p.vendor_id = $1 AND p.entity_id = $2
+      GROUP BY p.currency_code
+      ORDER BY p.currency_code COLLATE "C"`,
+    [vendorId, entityId]
+  );
+
+  const zero = (n: Decimal.Value | null | undefined) => new Decimal(n ?? 0);
+  const byCurrency = new Map<string, VendorCurrencyActivity>();
+  const slot = (code: string): VendorCurrencyActivity => {
+    let row = byCurrency.get(code);
+    if (!row) {
+      row = {
+        currency_code: code, bill_count: '0', open_count: '0', billed: '0', open_balance: '0',
+        book_billed: '0', book_open_balance: '0', payment_count: '0', paid: '0', book_paid: '0',
+      };
+      byCurrency.set(code, row);
+    }
+    return row;
+  };
+  let lastBill: string | null = null;
+  let lastPayment: string | null = null;
+  for (const b of bills.rows) {
+    if (b.currency_code === null) continue;
+    Object.assign(slot(b.currency_code.trim()), {
+      bill_count: b.bill_count, open_count: b.open_count, billed: b.billed ?? '0', open_balance: b.open_balance,
+      book_billed: b.book_billed ?? '0', book_open_balance: b.book_open_balance,
+    });
+    if (b.last_bill_date && (!lastBill || b.last_bill_date > lastBill)) lastBill = b.last_bill_date;
+  }
+  for (const p of payments.rows) {
+    Object.assign(slot(p.currency_code.trim()), {
+      payment_count: p.payment_count, paid: p.paid, book_paid: p.book_paid,
+    });
+    if (p.last_payment_date && (!lastPayment || p.last_payment_date > lastPayment)) lastPayment = p.last_payment_date;
+  }
+  const by_currency = [...byCurrency.values()].sort((a, b) => (a.currency_code < b.currency_code ? -1 : 1));
+  const total = (field: keyof VendorCurrencyActivity, scale?: number): string => {
+    const sum = by_currency.reduce((s, r) => s.plus(zero(r[field])), new Decimal(0));
+    return scale === undefined ? sum.toFixed(0) : sum.toFixed(scale);
+  };
+  return {
+    bill_count: total('bill_count'),
+    open_count: total('open_count'),
+    billed: total('book_billed', LEDGER_SCALE),
+    open_balance: total('book_open_balance', LEDGER_SCALE),
+    last_bill_date: lastBill,
+    payment_count: total('payment_count'),
+    paid: total('book_paid', LEDGER_SCALE),
+    last_payment_date: lastPayment,
+    book_currency: bills.rows[0]?.book_currency.trim() ?? null,
+    by_currency,
+  };
 }
 
 /**
@@ -493,13 +599,14 @@ export async function createVendor(
     return creado;
   });
 
-  return opts.includeBankSecrets ? row : redactBankSecrets(row);
+  return opts.includeBankSecrets ? withoutTin(row) : redactBankSecrets(row);
 }
 
 /**
  * The only columns a caller may change here. Bank columns are absent on
  * purpose: changing them is `vendor bank set`, a two-person irreversible
- * flow whose table does not exist yet.
+ * flow whose table does not exist yet. The tax id is absent too: its only
+ * writer after the create is `setVendorTaxId`, which demands a reason.
  */
 export const VENDOR_UPDATABLE_FIELDS = [
   'company_name', 'contact_name', 'email', 'phone', 'payment_terms', 'is_active', 'notes',
@@ -571,7 +678,7 @@ export async function updateVendor(
     return updated.rows[0] as unknown as Record<string, unknown>;
   });
 
-  return opts.includeBankSecrets ? row : redactBankSecrets(row);
+  return opts.includeBankSecrets ? withoutTin(row) : redactBankSecrets(row);
 }
 
 /**
@@ -646,4 +753,109 @@ export async function setVendorTerms(
   });
 
   return { vendor: redactBankSecrets(vendor), terms: parsed };
+}
+
+/** What `setVendorTaxId` did, for the receipt. */
+export interface VendorTaxIdChange {
+  /** The vendor after the change, bank secrets redacted. */
+  vendor: Record<string, unknown>;
+  previous: { tax_id: string | null; tax_id_type: string | null };
+  /** Which country's rule accepted the new id (`normalizeTaxId`). */
+  rule: string;
+  /** Documents of this vendor already in the ledger. None is rewritten: they carry `vendor_id`, not the tax id. */
+  posted: { bills: number; payments: number };
+}
+
+/**
+ * MNE-001-664 (#607) · Corrects the tax id of a vendor: its only writer after
+ * the create. The reason is mandatory and the audit row keeps old and new,
+ * because the DIOT and the Anexo 24 payment nodes read this column when they
+ * are generated: a month generated again declares the new id.
+ *
+ * An id another vendor of the entity carries is refused. `vendors` has no
+ * unique index on it, so the advisory lock keeps two corrections from both
+ * passing the check. The two SAT generic RFCs identify nobody and several
+ * vendors legitimately carry them.
+ *
+ * SECURITY: an RFC is personal data. It goes to `audit_log`, because the
+ * correction has to be traceable, and nowhere else.
+ */
+export async function setVendorTaxId(
+  id: string,
+  scope: EntityScope,
+  input: { taxId: string; taxIdType: TaxIdType },
+  ctx: { userId: string; reason: string }
+): Promise<VendorTaxIdChange> {
+  const reason = (ctx.reason ?? '').trim();
+  if (!reason) {
+    throw new ValidationError({ key: 'error.VALIDATION_ERROR.vendor.tax_id_reason_required' }, 'reason');
+  }
+  const checked = normalizeTaxId(input.taxId, input.taxIdType);
+  const generic = checked.taxId === RFC_GENERICO_NACIONAL || checked.taxId === RFC_GENERICO_EXTRANJERO;
+  // How the id is compared with what other vendors store: no spaces, hyphens or case.
+  const comparable = generic ? null : checked.taxId.replace(/-/g, '');
+
+  return withTransaction(async (client) => {
+    await client.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))', [
+      `vendor-tax-id:${scope.entityId}:${checked.taxId}`,
+    ]);
+    const before = await requireByIdInScope<Vendor>('vendors', id, scope, { forUpdate: true, client });
+
+    const facts = await client.query<{ taken_by: string | null; bills: number; payments: number }>(
+      `SELECT (SELECT o.vendor_number FROM vendors o
+                WHERE o.entity_id = $2 AND o.id <> $1
+                  AND upper(regexp_replace(o.tax_id, '[[:space:]-]', '', 'g')) = $3::text
+                ORDER BY o.vendor_number COLLATE "C" LIMIT 1) AS taken_by,
+              (SELECT COUNT(*) FROM bills b
+                WHERE b.vendor_id = $1 AND b.entity_id = $2 AND b.journal_entry_id IS NOT NULL)::int AS bills,
+              (SELECT COUNT(*) FROM vendor_payments p
+                WHERE p.vendor_id = $1 AND p.entity_id = $2 AND p.journal_entry_id IS NOT NULL)::int AS payments`,
+      [id, scope.entityId, comparable]
+    );
+    const { taken_by: takenBy, bills, payments } = facts.rows[0];
+    if (takenBy) {
+      throw new ConflictError({
+        key: 'error.RESOURCE_ALREADY_EXISTS.vendor.tax_id_taken',
+        params: { taxId: checked.taxId, number: takenBy },
+      });
+    }
+    if (before.tax_id === checked.taxId && before.tax_id_type === checked.taxIdType) {
+      throw new ValidationError(
+        { key: 'error.VALIDATION_ERROR.vendor.tax_id_unchanged', params: { taxId: checked.taxId, number: before.vendor_number } },
+        'tax_id'
+      );
+    }
+
+    // Invariants 3 and 4: entity, tenant and the state read under the lock, in the statement itself.
+    const updated = await client.query<Vendor>(
+      // An SSN or ITIN on file (MNE-001-991) gives way to the new id: never left behind.
+      `UPDATE vendors SET tax_id = $4, tax_id_type = $5, tin_encrypted = NULL, tin_last4 = NULL, updated_at = NOW()
+        WHERE id = $1 AND entity_id = $2
+          AND entity_id IN (SELECT id FROM legal_entities WHERE tenant_id = $3)
+          AND tax_id IS NOT DISTINCT FROM $6 AND tax_id_type IS NOT DISTINCT FROM $7
+        RETURNING *`,
+      [id, scope.entityId, scope.tenantId, checked.taxId, checked.taxIdType, before.tax_id, before.tax_id_type]
+    );
+    if (updated.rowCount !== 1) throw new NotFoundError('Vendor', id);
+
+    const previous = { tax_id: before.tax_id, tax_id_type: before.tax_id_type };
+    await registrarAuditoria(client, {
+      tenantId: scope.tenantId,
+      legalEntityId: scope.entityId,
+      userId: ctx.userId,
+      action: 'update',
+      entityType: 'vendor',
+      entityId: id,
+      oldValues: previous,
+      newValues: { tax_id: checked.taxId, tax_id_type: checked.taxIdType },
+      reason,
+    });
+
+    return {
+      vendor: redactBankSecrets(updated.rows[0] as unknown as Record<string, unknown>),
+      previous,
+      rule: checked.rule,
+      posted: { bills, payments },
+    };
+  });
 }

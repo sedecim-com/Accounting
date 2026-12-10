@@ -2,7 +2,8 @@ import type { Command } from 'commander';
 import { bootstrapTenant } from '../ai/context.js';
 import { currentTenant } from '../database/connection.js';
 import { declareRisk, gateMutation } from './kernel/risk.js';
-import { exitCodeFor } from './kernel/index.js';
+import { CliError, describeCommand, ExitCode, exitCodeFor, optionByKey } from './kernel/index.js';
+import { t } from '../i18n/index.js';
 import {
   barrerEntregasVencidas,
   TOPE_POR_INQUILINO,
@@ -64,11 +65,16 @@ interface SweepOpts extends Record<string, unknown> {
   idempotencyKey?: string;
 }
 
+/** One line to stdout: this leaf prints through here, never console (#268's console clause, MNE-001-628). */
+const say = (line: string): void => {
+  process.stdout.write(`${line}\n`);
+};
+
 function resumen(r: ResultadoBarrido): string {
-  return (
-    `tenants ${r.inquilinosRevisados} · due ${r.vencidas} · delivered ${r.entregadas} · ` +
-    `retryable ${r.reintentables} · dead ${r.muertas} · frozen ${r.congeladas}`
-  );
+  return t('platform.sweep.summary', {
+    tenants: r.inquilinosRevisados, due: r.vencidas, delivered: r.entregadas,
+    retryable: r.reintentables, dead: r.muertas, frozen: r.congeladas,
+  });
 }
 
 /**
@@ -88,19 +94,15 @@ export function registerWebhookSweepCommand(
 
   const delivery =
     subscription.commands.find((x) => x.name() === 'delivery') ??
-    subscription.command('delivery').alias('entrega').description('Outbound delivery log and retries');
+    describeCommand(subscription.command('delivery').alias('entrega'), 'help.subscription.delivery.description');
 
-  const sweep = delivery
-    .command('sweep')
-    .alias('barrer')
-    .description(
-      'Retry every outbound delivery whose retry time has passed, with exponential backoff; ' +
-        'deliveries that exhaust their attempts are declared dead and reported (call this from cron)'
-    )
-    .option('-t, --tenant <id>', 'Tenant to sweep (defaults to MNEMOSINE_TENANT)')
-    .option('--all-tenants', 'Sweep every active tenant, each under its own tenant context')
-    .option('-n, --limit <n>', 'Max deliveries per tenant in this pass', String(TOPE_POR_INQUILINO))
-    .option('--json', 'JSON output');
+  const sweep = describeCommand(delivery.command('sweep').alias('barrer'), 'help.subscription.delivery.sweep.description');
+  optionByKey(sweep, '-t, --tenant <id>', 'help.subscription.delivery.sweep.option.tenant');
+  optionByKey(sweep, '--all-tenants', 'help.subscription.delivery.sweep.option.all_tenants');
+  optionByKey(sweep, '-n, --limit <n>', 'help.subscription.delivery.sweep.option.limit', {
+    defaultValue: String(TOPE_POR_INQUILINO),
+  });
+  optionByKey(sweep, '--json', 'help.subscription.delivery.sweep.option.json');
 
   // EJEMPLOS DE AYUDA. Invocaciones copiables, no plantillas: parsean contra
   // el commander embarcado (lo comprueba tests/cli/ejemplos-de-ayuda.spec.ts).
@@ -139,71 +141,55 @@ Examples:
 
       const limite = Number.parseInt(opts.limit, 10);
       if (!Number.isFinite(limite) || limite < 1) {
-        throw new Error(`Invalid --limit "${opts.limit}": use a positive number.`);
+        // Exit 1, the code the plain Error it replaced gave; exit 2 (usageError) is
+        // a contract change for the cron that calls this, and another task's.
+        throw new CliError({ key: 'platform.limit_invalid', params: { limit: opts.limit } }, ExitCode.FAILURE);
       }
 
       bootstrapTenant(opts.tenant);
       const tenantId = opts.allTenants ? undefined : currentTenant();
       if (!opts.allTenants && !tenantId) {
-        throw new Error(
-          'The sweep needs a scope: pass --tenant <uuid> (or set MNEMOSINE_TENANT) to sweep one ' +
-            'tenant, or --all-tenants to sweep every active tenant. It does not default to ' +
-            'everything: crossing every tenant is a decision, not a fallback.'
-        );
+        throw new CliError({ key: 'platform.sweep.scope_required' }, ExitCode.FAILURE);
       }
 
       // SIN --live NO SE ENTREGA. Un webhook no tiene ambiente de
       // pruebas: la URL es la del cliente y el único "sandbox" honesto
       // es no llamar. Así que la compuerta degrada a censo en vez de
       // fingir un envío, y lo dice.
+      // NOTE: with --json, stdout is the record alone, so the note (for a
+      // person) goes to stderr, uncoloured because the palette follows stdout
+      // (MNE-001-1157, #952).
       const soloCenso = dryRun || !live;
       if (soloCenso && !dryRun) {
-        console.log(
-          c.dim(
-            'sandbox: nothing was sent. A webhook has no test endpoint — the URL is the ' +
-              'customer\'s. Add --live to actually retry.'
-          )
-        );
+        if (opts.json) {
+          process.stderr.write(`${t('platform.sweep.sandbox')}\n`);
+        } else {
+          say(c.dim(t('platform.sweep.sandbox')));
+        }
       }
       if (opts.idempotencyKey) {
-        process.stderr.write(
-          '  --idempotency-key does not apply to the sweep: each delivery already carries its own ' +
-            'stable key (X-Webhook-ID), and deduplicating whole passes would skip due deliveries.\n'
-        );
+        process.stderr.write(`  ${t('platform.sweep.key_ignored')}\n`);
       }
 
       const resultado = await barrerEntregasVencidas({
         tenantId,
         limite,
         marchaSeca: soloCenso,
-        traza: opts.json ? undefined : (l) => console.log(`  ${c.dim(l)}`),
+        traza: opts.json ? undefined : (l) => say(`  ${c.dim(l)}`),
       });
 
       if (opts.json) {
-        console.log(JSON.stringify(resultado, null, 2));
+        say(JSON.stringify(resultado, null, 2));
       } else {
-        console.log('');
-        console.log(c.bold(`  ${soloCenso ? 'Would sweep' : 'Swept'}: ${resumen(resultado)}`));
+        say('');
+        say(c.bold(`  ${t('platform.sweep.verdict', { mode: soloCenso ? 'census' : 'live' })}: ${resumen(resultado)}`));
         if (resultado.congeladas > 0) {
-          console.log(
-            c.yellow(
-              `  ${resultado.congeladas} due deliver(ies) belong to DISABLED subscriptions and were ` +
-                'left untouched — neither retried nor killed.'
-            )
-          );
+          say(c.yellow(`  ${t('platform.sweep.frozen', { count: resultado.congeladas })}`));
         }
         if (!soloCenso && resultado.muertas > 0) {
-          console.log(
-            c.yellow(
-              `  ${resultado.muertas} deliver(y/ies) exhausted their attempts and are now DEAD: ` +
-                'they will not be retried again. Their ids are in the lines above; the CLI has no ' +
-                'verb to list or resend them yet, the API does: ' +
-                '`GET /v1/webhooks/<subscriptionId>/deliveries?status=failed` and ' +
-                '`POST /v1/webhooks/deliveries/<deliveryId>/retry`.'
-            )
-          );
+          say(c.yellow(`  ${t('platform.sweep.dead', { count: resultado.muertas })}`));
         }
-        console.log('');
+        say('');
       }
 
       // Una entrega muerta NO es un fallo del barrido: el barrido hizo

@@ -8,6 +8,7 @@ import {
   esConvencionDeVacaciones,
   esProvisionCero,
   mesDeCalendario,
+  spreadPaidExcess,
   tramosDeDevengo,
   type EntradaProvisionMensual,
 } from '../../../src/services/accruals/provisions-math.js';
@@ -219,38 +220,42 @@ describe('el mes partido por años de servicio', () => {
 
 describe('aguinaldo (LFT art. 87): el ejercicio en el denominador', () => {
   it('un mes entero de un trabajador de planta', () => {
-    // 15 días × 500 = 7.500 al año; marzo son 31 de 365 días:
-    // 7.500 × 31 / 365 = 636,9863.
+    // 15 días × 500 = 7.500 al año; marzo va del día 60 al 90 de 365. Al
+    // centavo (MNE-001-862): acumulado al 31 de marzo 7.500 × 90 / 365 =
+    // 1.849,3151 → 1.849,32, menos el del 28 de febrero, 7.500 × 59 / 365 =
+    // 1.212,3288 → 1.212,33: 636,99.
     const r = calcularProvisionMensual({ ...veterano, periodo: mes(2025, 3) });
-    expect(r.aguinaldo).toBe('636.9863');
+    expect(r.aguinaldo).toBe('636.9900');
     expect(r.dias_devengados).toBe(31);
   });
 
   it('el alta a mitad de mes devenga los días trabajados, no el mes', () => {
-    // Del 10 al 31 de mayo son 22 días: 7.500 × 22 / 365 = 452,0548.
+    // Del 10 al 31 de mayo son 22 días: 7.500 × 22 / 365 = 452,0548 → 452,05.
     // El mes entero habría dado 7.500 × 31 / 365 = 636,9863.
     const r = calcularProvisionMensual({
       ...veterano,
       fecha_alta: '2025-05-10',
       periodo: mes(2025, 5),
     });
-    expect(r.aguinaldo).toBe('452.0548');
+    expect(r.aguinaldo).toBe('452.0500');
     expect(r.dias_devengados).toBe(22);
   });
 
   it('la baja a mitad de mes no devenga ni un día después', () => {
-    // Del 1 al 15 de junio son 15 días: 7.500 × 15 / 365 = 308,2192.
+    // Del 1 al 15 de junio son 15 días: 7.500 × 15 / 365 = 308,2192. Por
+    // acumulados al centavo: 7.500 × 166 / 365 = 3.410,96 menos 7.500 × 151 /
+    // 365 = 3.102,74: 308,22.
     const r = calcularProvisionMensual({
       ...veterano,
       fecha_baja: '2025-06-15',
       periodo: mes(2025, 6),
     });
-    expect(r.aguinaldo).toBe('308.2192');
+    expect(r.aguinaldo).toBe('308.2200');
     expect(r.dias_devengados).toBe(15);
   });
 
   it('alta y baja dentro del mismo mes: once días', () => {
-    // 7.500 × 11 / 365 = 226,0274.
+    // 7.500 × 11 / 365 = 226,0274 → 226,03.
     const r = calcularProvisionMensual({
       ...veterano,
       fecha_alta: '2025-05-10',
@@ -258,16 +263,17 @@ describe('aguinaldo (LFT art. 87): el ejercicio en el denominador', () => {
       periodo: mes(2025, 5),
     });
     expect(r.dias_devengados).toBe(11);
-    expect(r.aguinaldo).toBe('226.0274');
+    expect(r.aguinaldo).toBe('226.0300');
   });
 
   it('EL AÑO BISIESTO cambia el denominador, y se nota', () => {
     // Febrero de 2028 son 29 días de un ejercicio de 366:
-    //   7.500 × 29 / 366 = 594,2623
+    //   7.500 × 29 / 366 = 594,2623; por acumulados al centavo, 7.500 × 60 /
+    //   366 = 1.229,51 menos 7.500 × 31 / 366 = 635,25: 594,26
     // Con el 365 de siempre saldría 595,8904 — 1,63 pesos de más al mes por
     // trabajador, que es exactamente el error que un rango no delata.
     const r = calcularProvisionMensual({ ...veterano, periodo: mes(2028, 2) });
-    expect(r.aguinaldo).toBe('594.2623');
+    expect(r.aguinaldo).toBe('594.2600');
     expect(new Decimal(7500).times(29).dividedBy(365).toFixed(4)).toBe('595.8904');
   });
 
@@ -300,9 +306,12 @@ describe('aguinaldo (LFT art. 87): el ejercicio en el denominador', () => {
       dias_aguinaldo_por_anio: AGUINALDO,
       prima_vacacional_pct: PRIMA,
     });
-    // 184 días trabajados: 7.500 × 184 / 365 = 3.780,8219.
-    expect(provisionado).toBe('3780.8219');
-    expect(finiquito.aguinaldo_importe).toBe(provisionado);
+    // 184 días trabajados: 7.500 × 184 / 365 = 3.780,8219 → 3.780,82. El
+    // finiquito da su cifra a cuatro decimales y la nómina la paga al centavo:
+    // la provisión es esa cifra, al centavo (MNE-001-862).
+    expect(provisionado).toBe('3780.8200');
+    expect(finiquito.aguinaldo_importe).toBe('3780.8219');
+    expect(new Decimal(finiquito.aguinaldo_importe).toDecimalPlaces(2).toFixed(4)).toBe(provisionado);
   });
 });
 
@@ -310,27 +319,34 @@ describe('vacaciones (LFT art. 76) y prima (art. 80)', () => {
   it('el escalón es el del AÑO DE SERVICIO en curso, no el del año calendario', () => {
     // Junio de 2025, sexto año de servicio: 22 días.
     // 500 × 22 = 11.000 al año; junio son 30 de los 365 días del año de
-    // servicio: 11.000 × 30 / 365 = 904,1096.
+    // servicio: 11.000 × 30 / 365 = 904,1096. Por acumulados al centavo desde
+    // el 10 de marzo: 11.000 × 113 / 365 = 3.405,48 menos 11.000 × 83 / 365 =
+    // 2.501,37: 904,11.
     const r = calcularProvisionMensual({ ...veterano, periodo: mes(2025, 6) });
     expect(r.tramos[0].dias_vacaciones_del_anio).toBe(22);
-    expect(r.vacaciones).toBe('904.1096');
+    expect(r.vacaciones).toBe('904.1100');
   });
 
   it('la prima es el porcentaje de lo devengado de vacaciones', () => {
+    // La prima del año es el 25 % de 11.000 = 2.750 y se devenga por sus
+    // propios acumulados: 2.750 × 113 / 365 = 851,37 menos 2.750 × 83 / 365 =
+    // 625,34: 226,03, que es el 25 % de 904,11 al centavo (226,0275).
     const r = calcularProvisionMensual({ ...veterano, periodo: mes(2025, 6) });
-    expect(r.prima_vacacional).toBe(new Decimal(r.vacaciones).times(PRIMA).toFixed(4));
+    expect(r.prima_vacacional).toBe('226.0300');
+    expect(r.prima_vacacional).toBe(new Decimal(r.vacaciones).times(PRIMA).toDecimalPlaces(2).toFixed(4));
   });
 
   it('el año de servicio con 29 de febrero divide entre 366, no entre 365', () => {
     // Alta 2027-06-01: el primer año de servicio dura 366 días.
-    // 500 × 12 × 29 / 366 = 475,4098... → 475,4099 por la diferencia de
-    // acumulados. Con 365 en el denominador saldrían 476,7123.
+    // 500 × 12 × 29 / 366 = 475,4098... Por acumulados al centavo: 6.000 ×
+    // 274 / 366 = 4.491,80 menos 6.000 × 245 / 366 = 4.016,39: 475,41. Con 365
+    // en el denominador saldrían 476,7123.
     const r = calcularProvisionMensual({
       ...veterano,
       fecha_alta: '2027-06-01',
       periodo: mes(2028, 2),
     });
-    expect(r.vacaciones).toBe('475.4099');
+    expect(r.vacaciones).toBe('475.4100');
     expect(new Decimal(6000).times(29).dividedBy(365).toFixed(4)).toBe('476.7123');
   });
 });
@@ -348,11 +364,13 @@ describe('EL MES DEL ANIVERSARIO SE PARTE EN DOS, y la suma es el mes entero', (
       [9, 5, 20],
       [22, 6, 22],
     ]);
-    // Del 1 al 9, sobre 20 días: 10.000 × 9 / 365 = 246,5753.
-    expect(marzo.tramos[0].vacaciones).toBe('246.5753');
-    // Del 10 al 31, sobre 22: 11.000 × 22 / 365 = 663,0137.
-    expect(marzo.tramos[1].vacaciones).toBe('663.0137');
-    expect(marzo.vacaciones).toBe('909.5890');
+    // Del 1 al 9, sobre 20 días: 10.000 × 9 / 365 = 246,5753. El año se cumple
+    // el día 9, así que es 10.000 menos el acumulado al 28 de febrero, 10.000
+    // × 356 / 365 = 9.753,42: 246,58.
+    expect(marzo.tramos[0].vacaciones).toBe('246.5800');
+    // Del 10 al 31, sobre 22: 11.000 × 22 / 365 = 663,0137 → 663,01.
+    expect(marzo.tramos[1].vacaciones).toBe('663.0100');
+    expect(marzo.vacaciones).toBe('909.5900');
   });
 
   it('aplicar UN SOLO escalón a todo el mes se equivoca en las dos direcciones', () => {
@@ -404,7 +422,9 @@ describe('EL MES DEL ANIVERSARIO SE PARTE EN DOS, y la suma es el mes entero', (
 
   it('el total del mes es la suma de sus tres conceptos', () => {
     expect(suma([marzo.aguinaldo, marzo.vacaciones, marzo.prima_vacacional])).toBe(marzo.total);
-    expect(marzo.total).toBe('1773.9725');
+    // 636,99 de aguinaldo, 909,59 de vacaciones y 227,39 de prima (2.500 −
+    // 2.438,36 = 61,64 del año que se cumple, más 2.750 × 22 / 365 = 165,75).
+    expect(marzo.total).toBe('1773.9700');
   });
 });
 
@@ -560,7 +580,8 @@ describe('LA CONVENCIÓN DE VACACIONES ES DE PRESENTACIÓN, NO DE IMPORTE', () =
       periodo: mes(2025, 6),
     });
     expect(aniv.vacaciones).toBe('0.0000');
-    expect(prop.vacaciones).toBe('452.0548'); // 11.000 × 15 / 365
+    // 11.000 × 15 / 365 = 452,0548; por acumulados, 2.953,42 − 2.501,37.
+    expect(prop.vacaciones).toBe('452.0500');
     // Y el aguinaldo es el mismo por las dos vías.
     expect(aniv.aguinaldo).toBe(prop.aguinaldo);
   });
@@ -588,8 +609,9 @@ describe('la base salarial también es un parámetro', () => {
     });
     expect(r.tramos[0].base_diaria).toBe(new Decimal(500).times(factor).toFixed(4));
     expect(r.tramos[0].base_diaria).toBe('528.0822');
-    // 528,0822 × 15 × 30 / 365 = 651,0603
-    expect(r.aguinaldo).toBe('651.0603');
+    // 528,0822 × 15 = 7.921,233 al año; × 30 / 365 = 651,0603. Por acumulados
+    // al centavo: × 181 / 365 = 3.928,06 menos × 151 / 365 = 3.277,00: 651,06.
+    expect(r.aguinaldo).toBe('651.0600');
   });
 
   it('el integrado provisiona MÁS que el nominal, que es de lo que trata la política', () => {
@@ -800,5 +822,93 @@ describe('lo que no se calcula', () => {
     expect(r.tramos).toEqual([]);
     expect(r.total).toBe('0.0000');
     expect(esProvisionCero(r)).toBe(true);
+  });
+});
+
+// MNE-001-878 (#111), part 2. What the month's pay runs paid over a provision
+// comes off the month's accrual of that benefit. Figures by hand: December of
+// a worker at 1,000.00 a day accrues 15,000.00 − 13,726.03 = 1,273.97 (the
+// accumulated figure at 30 November is 15,000 × 334/365 = 13,726.0274 → 13,726.03).
+describe('spreadPaidExcess: what the pay runs already expensed comes off the accrual, never below zero', () => {
+  it('one worker: the 1,273.97 paid over the provision leaves nothing to accrue', () => {
+    expect(spreadPaidExcess(['1273.9700'], '1273.97')).toEqual(['1273.9700']);
+  });
+
+  it('an excess over the month\'s accrual takes the whole accrual and no more', () => {
+    expect(spreadPaidExcess(['1273.9700'], '6273.97')).toEqual(['1273.9700']);
+  });
+
+  it('several workers share it in proportion to what each accrues', () => {
+    // 300 over 1,500: a fifth of each.
+    expect(spreadPaidExcess(['1000.0000', '500.0000'], '300')).toEqual(['200.0000', '100.0000']);
+  });
+
+  it('the parts add up to the excess to the cent', () => {
+    // A third each of 100: 33.33, 66.67 and 100.00 accumulated.
+    expect(spreadPaidExcess(['100.0000', '100.0000', '100.0000'], '100')).toEqual(['33.3300', '33.3400', '33.3300']);
+  });
+
+  it('MNE-001-862 · an excess with a fraction of a cent takes off cents', () => {
+    // What a run paid over a balance posted at four decimals: 500.0034 and 500.0050.
+    expect(spreadPaidExcess(['1273.9700'], '500.0034')).toEqual(['500.0000']);
+    expect(spreadPaidExcess(['1273.9700'], '500.0050')).toEqual(['500.0100']);
+  });
+
+  it('nothing over, or nothing accrued, takes nothing off', () => {
+    expect(spreadPaidExcess(['1273.9700', '10.0000'], '0')).toEqual(['0.0000', '0.0000']);
+    expect(spreadPaidExcess(['1273.9700'], '-5')).toEqual(['0.0000']);
+    expect(spreadPaidExcess(['0.0000'], '5')).toEqual(['0.0000']);
+  });
+});
+
+// MNE-001-862 (#1066), part 2b. A month accrues cents, and no fraction is
+// lost: each month is the difference of two accumulated figures rounded to
+// the cent, so what one month's division leaves falls into the next, and on
+// the last day of the period the accumulated figure IS the law's.
+//
+// One worker at 333.33 a day, hired 1 January 2025: 2026 is the whole second
+// year of service (14 days of vacation, LFT art. 76). By hand:
+//   aguinaldo  15 × 333.33                 = 4 999.95   (LFT art. 87)
+//   vacations  14 × 333.33                 = 4 666.62
+//   premium    25 % × 4 666.62 = 1 166.655 → 1 166.66   (LFT art. 80)
+describe('a month accrues cents and the year adds up to the law\'s figure to the cent', () => {
+  const worker = {
+    fecha_alta: '2025-01-01',
+    salario_diario: '333.33',
+    dias_aguinaldo_por_anio: AGUINALDO,
+    prima_vacacional_pct: PRIMA,
+  } satisfies Omit<EntradaProvisionMensual, 'periodo'>;
+  const months = Array.from({ length: 12 }, (_, i) => calcularProvisionMensual({ ...worker, periodo: mes(2026, i + 1) }));
+
+  it('the twelve months add up to 4 999.95, 4 666.62 and 1 166.66', () => {
+    expect(suma(months.map((m) => m.aguinaldo))).toBe('4999.9500');
+    expect(suma(months.map((m) => m.vacaciones))).toBe('4666.6200');
+    expect(suma(months.map((m) => m.prima_vacacional))).toBe('1166.6600');
+    expect(suma(months.map((m) => m.total))).toBe('10833.2300');
+  });
+
+  it('no figure of any month is finer than a cent', () => {
+    for (const m of months) {
+      for (const figure of [m.aguinaldo, m.vacaciones, m.prima_vacacional, m.total, ...m.tramos.map((t) => t.aguinaldo)]) {
+        expect(new Decimal(figure).decimalPlaces(), figure).toBeLessThanOrEqual(2);
+      }
+    }
+  });
+
+  it('what a month\'s division leaves falls into the next: January, February and December by hand', () => {
+    // 4 999.95 × 31/365 = 424.6532… → 424.65
+    expect(months[0].aguinaldo).toBe('424.6500');
+    // accumulated at 28 Feb: 4 999.95 × 59/365 = 808.2110… → 808.21, less 424.65
+    expect(months[1].aguinaldo).toBe('383.5600');
+    // accumulated at 30 Nov: 4 999.95 × 334/365 = 4 575.2967… → 4 575.30; December is the rest
+    expect(months[11].aguinaldo).toBe('424.6500');
+    // premium at 30 Nov: 1 166.655 × 334/365 = 1 067.5692… → 1 067.57; December 1 166.66 − 1 067.57
+    expect(months[11].prima_vacacional).toBe('99.0900');
+  });
+
+  it('on the anniversary convention the whole year falls in its last month, in cents', () => {
+    const december = calcularProvisionMensual({ ...worker, convencion_vacaciones: 'aniversario', periodo: mes(2026, 12) });
+    expect(december.vacaciones).toBe('4666.6200');
+    expect(december.prima_vacacional).toBe('1166.6600');
   });
 });

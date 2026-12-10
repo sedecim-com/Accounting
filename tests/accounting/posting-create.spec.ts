@@ -48,7 +48,7 @@ const LINEAS = [
 /** Reglas mínimas para un alta completa. `postead` decide qué devuelve la
  *  relectura del asiento tras el UPDATE a 'posted'. */
 function reglasAlta(
-  opts: { periodo?: boolean; siguienteFolio?: string; moneda?: string | null; origen?: string } = {}
+  opts: { periodo?: boolean; siguienteFolio?: string; moneda?: string; origen?: string } = {}
 ) {
   // `origen` refleja en la relectura lo que el INSERT escribió en source_type:
   // el arnés no ejecuta SQL, así que sin esto la fila que vuelve dice siempre
@@ -65,13 +65,8 @@ function reglasAlta(
   return clienteFalso([
     {
       cuando: /FROM fiscal_periods/,
-      responde: opts.periodo === false ? { rows: [] } : { rows: [{ id: ID.periodo }] },
-    },
-    // R4: la moneda funcional sólo se consulta si alguna línea trae FX.
-    // `moneda: null` simula la entidad invisible (cero filas).
-    {
-      cuando: /SELECT functional_currency FROM legal_entities/,
-      responde: { rows: opts.moneda === null ? [] : [{ functional_currency: opts.moneda ?? 'MXN' }] },
+      // MNE-001-862: the period statement brings the entity's functional currency.
+      responde: opts.periodo === false ? { rows: [] } : { rows: [{ id: ID.periodo, functional_currency: opts.moneda ?? 'MXN' }] },
     },
     { cuando: /INSERT INTO entity_sequences/, responde: { rows: [{ value: opts.siguienteFolio ?? '7' }] } },
     { cuando: /INSERT INTO journal_entries/, responde: {} },
@@ -243,13 +238,14 @@ describe('createJournalEntry · transacción del llamador', () => {
 });
 
 // ============================================================
-// R4 · EL ORIGEN EN MONEDA EXTRANJERA (posting.ts:117-141)
+// R4 · EL ORIGEN EN MONEDA EXTRANJERA
 //
 // El CHECK de la 001 sólo exige que las cuatro columnas viajen juntas; que
 // DIGAN LA VERDAD lo exige este bloque: funcional = extranjero × tasa,
-// half-up a 4. Estas pruebas cubren las cuatro salidas del bloque — pasa,
-// no casa, incompleto, entidad invisible — y la garantía de que el asiento
-// 100 % funcional no paga la consulta de moneda.
+// half-up a la unidad mínima. Estas pruebas cubren sus salidas — pasa, no
+// casa, incompleto, la moneda de la entidad — y la garantía de que la moneda
+// funcional llega con el periodo (MNE-001-862 parte 2g): ningún asiento paga
+// una consulta por ella.
 // ============================================================
 
 const LINEAS_FX = [
@@ -264,11 +260,12 @@ const LINEAS_FX = [
 ];
 
 describe('createJournalEntry · R4: el origen en moneda extranjera', () => {
-  it('las cuatro columnas FX viajan al INSERT y la moneda funcional se consulta UNA vez', async () => {
+  it('las cuatro columnas FX viajan al INSERT y la moneda funcional llega con el periodo, sin otra consulta', async () => {
     const cf = (arnes.actual = reglasAlta());
     await createJournalEntry(ID.entidad, new Date('2026-08-15'), 'standard' as never, 'USD', LINEAS_FX, ID.usuario);
 
-    expect(cf.coincidencias(/SELECT functional_currency FROM legal_entities/)).toHaveLength(1);
+    expect(cf.coincidencias(/legal_entities/).filter((c) => /functional_currency/.test(c.sql))).toHaveLength(1);
+    expect(cf.coincidencias(/SELECT functional_currency FROM legal_entities/)).toHaveLength(0);
     const insertos = cf.coincidencias(/INSERT INTO journal_entry_lines/);
     expect(insertos).toHaveLength(2);
     // Positions 10-13 of the INSERT: currency, foreign_debit, foreign_credit,
@@ -297,17 +294,11 @@ describe('createJournalEntry · R4: el origen en moneda extranjera', () => {
     ).rejects.toThrow(/foreign|origen|falta/i);
   });
 
-  it('la entidad que no devuelve moneda es ENTITY_NOT_FOUND, no un TypeError', async () => {
-    arnes.actual = reglasAlta({ moneda: null });
+  it('juzga el origen con la moneda funcional de la entidad, no con el peso', async () => {
+    arnes.actual = reglasAlta({ moneda: 'USD' });
     await expect(
       createJournalEntry(ID.entidad, new Date('2026-08-15'), 'standard' as never, 'x', LINEAS_FX, ID.usuario)
-    ).rejects.toThrow(/no existe o no es visible/);
-  });
-
-  it('el asiento 100 % en moneda funcional NO paga la consulta de moneda', async () => {
-    const cf = (arnes.actual = reglasAlta());
-    await createJournalEntry(ID.entidad, new Date('2026-08-15'), 'standard' as never, 'x', LINEAS, ID.usuario);
-    expect(cf.coincidencias(/SELECT functional_currency FROM legal_entities/)).toHaveLength(0);
+    ).rejects.toThrow(/USD/);
   });
 });
 
@@ -331,7 +322,7 @@ describe('createJournalEntry · el candado de segregación en la rama autoPost',
         ID.entidad, new Date('2026-08-15'), 'standard' as never, 'x', LINEAS, ID.usuario,
         { autoPost: true }
       )
-    ).rejects.toThrow(/segregación de funciones/);
+    ).rejects.toThrow(/segregation-of-duties/);
     // La excepción aborta la transacción, pero además: ni UPDATE ni saldos.
     expect(cf.coincidencias(/UPDATE journal_entries SET status = 'posted'/)).toHaveLength(0);
     expect(cf.coincidencias(/INSERT INTO account_balances/)).toHaveLength(0);

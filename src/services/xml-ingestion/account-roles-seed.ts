@@ -132,6 +132,15 @@ export const REQUIRED_ACCOUNTS: AccountSpec[] = [
     description: 'Anticipos recibidos: pasivo hasta que se devenga el ingreso.',
   },
   {
+    // MNE-001-299 (#111). The contract liability a calendar turns into revenue
+    // (NIF D-1), apart from 2150: an advance is released when it is applied to
+    // an invoice, this one month by month, and one balance cannot back both.
+    // SAT grouping code 203.18, other collections in advance.
+    code: '2158', name: 'Ingresos Cobrados por Anticipado', account_type: 'liability',
+    normal_balance: 'credit', fs_category: 'current_liabilities', parent: '2100',
+    description: 'Servicios cobrados o facturados por adelantado: pasivo que se reconoce como ingreso mes a mes con su calendario (deferred-revenue).',
+  },
+  {
     code: '2160', name: 'Sueldos por Pagar', account_type: 'liability',
     normal_balance: 'credit', fs_category: 'current_liabilities', parent: '2100',
     description: 'Neto de nómina pendiente de pagar al trabajador.',
@@ -271,6 +280,26 @@ export const REQUIRED_ACCOUNTS: AccountSpec[] = [
       'cierre. No va dentro de 6300 «Gastos Financieros»: el costo de pedir dinero y el efecto ' +
       'de que la moneda se moviera son preguntas distintas del mismo estado de resultados.',
   },
+  {
+    // MNE-001-879 (#1069). What an asset still carried when it leaves the
+    // books: `asset dispose` charges it here. Another expense, never the
+    // monthly depreciation of 6140.
+    code: '6330', name: 'Pérdida en Baja de Activo Fijo', account_type: 'expense',
+    normal_balance: 'debit', fs_category: 'other_expenses', parent: '6000',
+    description:
+      'El valor en libros de un activo fijo que se da de baja sin recibir nada por él ' +
+      '(desecho, donación o siniestro), o lo que le falta a su precio de venta para cubrirlo. ' +
+      'La carga el borrador de `asset dispose`.',
+  },
+  {
+    // MNE-001-879 (#1069), part 3. What a sale brings above the book value:
+    // other income, never 4100, whose sales are matched against the issued CFDI.
+    code: '4330', name: 'Utilidad en Venta de Activo Fijo', account_type: 'revenue',
+    normal_balance: 'credit', fs_category: 'other_income', parent: '4000',
+    description:
+      'Lo que se recibe por un activo fijo vendido por encima de su valor en libros, sin IVA. ' +
+      'La abona el borrador de `asset dispose --proceeds`.',
+  },
 ];
 
 /**
@@ -283,6 +312,7 @@ export const ROLE_MAP: Record<AccountRole, string> = {
   otros_ingresos: '4300',
   devolucion_ventas: '4400',
   anticipo_clientes: '2150',
+  ingreso_cobrado_por_anticipado: '2158',
   cxc: '1120',
   // BAN-1 (#324): a leaf, never 1110 «Caja y Bancos». 1110 is the PARENT of
   // the bank accounts, and a role that posts to a parent leaves that parent
@@ -334,6 +364,13 @@ export const ROLE_MAP: Record<AccountRole, string> = {
   provision_vacaciones: '2203',
   provision_prima_vacacional: '2204',
   provision_prestaciones_gasto: '6116',
+  // The PTU of the year (MNE-001-298, ptu.ts): its liability and its charge.
+  provision_ptu: '2205',
+  ptu_gasto: '6117',
+  // The income tax of the year (MNE-001-300, income-tax-provision.ts): the
+  // tax payable and the charge of the current tax.
+  isr_por_pagar: '2130',
+  isr_causado_gasto: '6410',
   // FX differences — cuentas PROPIAS (R4): en 4300/6300 la fluctuación se
   // fundía con otros ingresos y con los gastos financieros, y NIF B-15 exige
   // poder identificarla. El neteo que pide B-3 lo hace la presentación.
@@ -341,6 +378,8 @@ export const ROLE_MAP: Record<AccountRole, string> = {
   producto_financiero: '4310',
   utilidad_cambiaria: '4320',
   perdida_cambiaria: '6320',
+  perdida_baja_activo: '6330',
+  utilidad_venta_activo: '4330',
 };
 
 /**
@@ -391,6 +430,8 @@ const CODIGOS_FISCALES_MX = new Set([
  * —iva_trasladado e iva_acreditable— NO están aquí a propósito: el motor los
  * pide en cuanto una factura trae impuesto, venga de donde venga, así que una
  * entidad no mexicana los conserva apuntando al estrato fiscal neutro.
+ * MNE-001-988: except the creditable one on a United States entity
+ * (`rolesPara`): the tax of its purchases is cost, and nothing asks for it.
  */
 const ROLES_FISCALES_MX: readonly AccountRole[] = [
   'iva_trasladado_no_cobrado',
@@ -414,6 +455,12 @@ const ROLES_FISCALES_MX: readonly AccountRole[] = [
   'provision_vacaciones',
   'provision_prima_vacacional',
   'provision_prestaciones_gasto',
+  // The PTU of LFT art. 117-131 and its charge (MNE-001-298).
+  'provision_ptu',
+  'ptu_gasto',
+  // The year's income tax of LISR art. 9 and its charge (MNE-001-300).
+  'isr_por_pagar',
+  'isr_causado_gasto',
 ];
 
 /** Where the two generic tax roles and the bank role land in a non-Mexican entity. */
@@ -440,11 +487,12 @@ export function cuentasRequeridasPara(esMexicana: boolean): AccountSpec[] {
  * nuevo de la taxonomía. Una segunda lista escrita a mano perdería esa
  * garantía y se desincronizaría en el primer rol que alguien añada.
  */
-export function rolesPara(esMexicana: boolean): Partial<Record<AccountRole, string>> {
+export function rolesPara(esMexicana: boolean, purchaseTaxIsCost = false): Partial<Record<AccountRole, string>> {
   if (esMexicana) return ROLE_MAP;
   const salida: Partial<Record<AccountRole, string>> = {};
   for (const [rol, codigo] of Object.entries(ROLE_MAP) as [AccountRole, string][]) {
     if (ROLES_FISCALES_MX.includes(rol)) continue;
+    if (purchaseTaxIsCost && rol === 'iva_acreditable') continue;
     salida[rol] = ROLES_NEUTROS[rol] ?? codigo;
   }
   return salida;
@@ -473,8 +521,9 @@ export async function seedAccountRoles(
   createdBy: string,
   /** Corre dentro de la transacción del llamador en vez de abrir una propia:
    *  el alta de entidad siembra catálogo y roles en un solo acto.
-   *  `esMexicana` por omisión true: ante la duda, contabilidad mexicana. */
-  options?: { client?: pg.PoolClient; esMexicana?: boolean }
+   *  `esMexicana` por omisión true: ante la duda, contabilidad mexicana.
+   *  `purchaseTaxIsCost` (MNE-001-988): without the creditable-tax role. */
+  options?: { client?: pg.PoolClient; esMexicana?: boolean; purchaseTaxIsCost?: boolean }
 ): Promise<SeedResult> {
   const esMexicana = options?.esMexicana ?? true;
   const run = async (client: pg.PoolClient): Promise<SeedResult> => {
@@ -506,7 +555,7 @@ export async function seedAccountRoles(
 
     let rolesMapped = 0;
     const unmapped: SeedResult['unmapped'] = [];
-    for (const [role, code] of Object.entries(rolesPara(esMexicana))) {
+    for (const [role, code] of Object.entries(rolesPara(esMexicana, options?.purchaseTaxIsCost))) {
       const accountId = byCode.get(code);
       if (!accountId) {
         unmapped.push({ role, code });

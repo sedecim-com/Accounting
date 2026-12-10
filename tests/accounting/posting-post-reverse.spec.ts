@@ -2,14 +2,18 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { clienteFalso, type ClienteFalso, type ReglaConsulta } from '../helpers/fake-pg.js';
 import { asientoFalso, lineaFalsa, ID } from '../helpers/entidades.js';
 import type { JournalEntry } from '../../src/types/index.js';
+import type { AccountingError } from '../../src/utils/errors.js';
 
 // vi.hoisted eleva estas referencias junto con los vi.mock que las capturan:
 // sin esto haría falta un import dinámico (await de nivel superior), que bajo
 // CommonJS es un error de compilación aunque el runtime lo soporte.
-const { arnes, validateJournalEntry, attest } = vi.hoisted(() => ({
+const { arnes, validateJournalEntry, attest, followNoteReversal, refreshAssetCard, disposedAssetOfEntry } = vi.hoisted(() => ({
   arnes: { actual: null as ClienteFalso | null },
   validateJournalEntry: vi.fn(),
   attest: vi.fn(),
+  followNoteReversal: vi.fn<(...a: unknown[]) => Promise<JournalEntry[]>>(),
+  refreshAssetCard: vi.fn<(...a: unknown[]) => Promise<number>>(),
+  disposedAssetOfEntry: vi.fn<(...a: unknown[]) => Promise<string | null>>(),
 }));
 
 vi.mock('../../src/database/connection.js', () => ({
@@ -33,6 +37,21 @@ vi.mock('../../src/services/accounting/validation.js', () => ({
 
 vi.mock('../../src/services/blockchain/orchestrator.js', () => ({
   blockchainOrchestrator: { attestJournalEntry: (...a: unknown[]) => attest(...a) },
+}));
+
+// MNE-001-612: what a credit note's reversal posts besides its mirror, loaded on demand by posting.ts.
+vi.mock('../../src/services/accounting/ar-ap-posting.js', () => ({
+  followNoteReversal: (...a: unknown[]) => followNoteReversal(...a),
+}));
+
+// MNE-001-646: the asset card a depreciation entry's reversal refreshes, loaded on demand by posting.ts.
+vi.mock('../../src/services/assets/depreciation.js', () => ({
+  refreshAssetCard: (...a: unknown[]) => refreshAssetCard(...a),
+}));
+
+// MNE-001-879: the asset an entry disposed of, loaded on demand by posting.ts.
+vi.mock('../../src/services/assets/asset-disposal-link.js', () => ({
+  disposedAssetOfEntry: (...a: unknown[]) => disposedAssetOfEntry(...a),
 }));
 
 import { postJournalEntry, reverseJournalEntry, voidJournalEntry, voidJournalEntryInTx, drainAttestations } from '../../src/services/accounting/posting.js';
@@ -67,6 +86,12 @@ beforeEach(() => {
   validateJournalEntry.mockResolvedValue({ isValid: true, errors: [], warnings: [] });
   attest.mockReset();
   attest.mockResolvedValue(undefined);
+  followNoteReversal.mockReset();
+  followNoteReversal.mockResolvedValue([]);
+  refreshAssetCard.mockReset();
+  refreshAssetCard.mockResolvedValue(1);
+  disposedAssetOfEntry.mockReset();
+  disposedAssetOfEntry.mockResolvedValue(null);
 });
 
 describe('postJournalEntry · candados', () => {
@@ -168,9 +193,8 @@ describe('reverseJournalEntry · NIF B-1', () => {
       { cuando: /SELECT \* FROM journal_entries WHERE id = \$1 FOR UPDATE/, responde: { rows: [original] } },
       { cuando: /SELECT \* FROM journal_entry_lines WHERE journal_entry_id/, responde: { rows: lineas } },
       // R4: si el original trae líneas FX, el espejo pasa por la
-      // verificación de origen y necesita la moneda funcional.
-      { cuando: /SELECT functional_currency FROM legal_entities/, responde: { rows: [{ functional_currency: 'MXN' }] } },
-      { cuando: /FROM fiscal_periods/, responde: { rows: [{ id: ID.periodo }] } },
+      // verificación de origen y necesita la moneda funcional, que llega con el periodo.
+      { cuando: /FROM fiscal_periods/, responde: { rows: [{ id: ID.periodo, functional_currency: 'MXN' }] } },
       { cuando: /INSERT INTO entity_sequences/, responde: { rows: [{ value: '8' }] } },
       { cuando: /INSERT INTO journal_entries/, responde: {} },
       { cuando: /INSERT INTO journal_entry_lines/, responde: {} },
@@ -198,6 +222,23 @@ describe('reverseJournalEntry · NIF B-1', () => {
     ));
     await expect(reverseJournalEntry(ID.asiento, ID.usuario)).rejects.toThrow(/already has a reversal|ALREADY_REVERSED/);
     expect(cf.coincidencias(/INSERT INTO account_balances/)).toHaveLength(0);
+  });
+
+  // MNE-001-627 (#151): the refusals throw by key; the English is today's, and a Spanish session reads Spanish.
+  it('las negativas del motor van por clave: inglés de hoy en message, español al pintarlas', async () => {
+    arnes.actual = reglasReversa(asientoFalso({ status: 'posted', reversed_by_entry_id: 'espejo-previo' } as Partial<JournalEntry>));
+    const reversed = (await reverseJournalEntry(ID.asiento, ID.usuario).catch((e: unknown) => e)) as AccountingError;
+    expect(reversed).toMatchObject({
+      code: 'ALREADY_REVERSED',
+      messageKey: { key: 'error.ALREADY_REVERSED', params: { entry: 'JE-2026-00007' } },
+      message: 'Entry JE-2026-00007 already has a reversal — reversing again would corrupt balances',
+    });
+    expect(reversed.localized('es')).toBe('La póliza JE-2026-00007 ya tiene reversión — revertirla otra vez corrompería los saldos');
+
+    arnes.actual = reglas(asientoFalso({ status: 'posted' } as Partial<JournalEntry>));
+    const posted = (await postJournalEntry(ID.asiento, ID.usuario).catch((e: unknown) => e)) as AccountingError;
+    expect(posted).toMatchObject({ code: 'ALREADY_POSTED', messageKey: { key: 'error.ALREADY_POSTED.post' }, message: 'Journal entry is already posted' });
+    expect(posted.localized('es')).toBe('La póliza ya está aplicada');
   });
 
   it('crea el espejo con las columnas invertidas y lo marca como reversa', async () => {
@@ -246,6 +287,28 @@ describe('reverseJournalEntry · NIF B-1', () => {
     expect(espejo.map((l) => l.params[13])).toEqual([null, null]);
   });
 
+  it('MNE-001-862 · an entry posted at four decimals before the cent rule is still reversed, as it was posted', async () => {
+    // USD 33.35 × 17.1141 = 570.755235: posted as 570.7552 then, 570.76 now.
+    // The mirror is what was posted, not a new conversion: refusing it would
+    // leave every earlier foreign-currency entry impossible to reverse or void.
+    const posted = [
+      lineaFalsa({
+        line_number: 1, account_id: ID.cuentaA, debit_amount: '570.7552',
+        currency_code: 'USD', foreign_debit: '33.35', exchange_rate: '17.1141',
+      } as never),
+      lineaFalsa({
+        line_number: 2, account_id: ID.cuentaB, credit_amount: '570.7552',
+        currency_code: 'USD', foreign_credit: '33.35', exchange_rate: '17.1141',
+      } as never),
+    ];
+    const cf = (arnes.actual = reglasReversa(asientoFalso({ status: 'posted' } as Partial<JournalEntry>), posted));
+    await reverseJournalEntry(ID.asiento, ID.usuario);
+
+    const mirror = cf.coincidencias(/INSERT INTO journal_entry_lines/);
+    expect(mirror.map((l) => l.params.slice(4, 6))).toEqual([[null, '570.7552'], ['570.7552', null]]);
+    expect(mirror[0].params.slice(9, 13)).toEqual(['USD', null, '33.35', '17.1141']);
+  });
+
   it('enlaza el original con su espejo en la misma transacción', async () => {
     const cf = (arnes.actual = reglasReversa(asientoFalso({ status: 'posted' } as Partial<JournalEntry>)));
     await reverseJournalEntry(ID.asiento, ID.usuario);
@@ -258,6 +321,86 @@ describe('reverseJournalEntry · NIF B-1', () => {
     const cf = (arnes.actual = reglasReversa(asientoFalso({ status: 'posted' } as Partial<JournalEntry>)));
     await reverseJournalEntry(ID.asiento, ID.usuario);
     expect(cf.coincidencias(/INSERT INTO account_balances/)).toHaveLength(2);
+  });
+
+  // MNE-001-612 · A credit note's reversal also posts what `followNoteReversal` returns, and both are attested after commit.
+  it('MNE-001-612 · a credit note\'s reversal posts its follow-up on the same client and attests the mirror and the pair', async () => {
+    followNoteReversal.mockResolvedValue([asientoFalso({ id: 'pair-1', status: 'posted' } as Partial<JournalEntry>)]);
+    const note = asientoFalso({ status: 'posted', source_type: 'credit_note' } as Partial<JournalEntry>);
+    const cf = (arnes.actual = reglasReversa(note));
+    const mirror = await reverseJournalEntry(ID.asiento, ID.usuario, { reversalDate: '2026-07-10' });
+    expect(followNoteReversal).toHaveBeenCalledTimes(1);
+    const [client, entry, passedMirror, user] = followNoteReversal.mock.calls[0] as [unknown, JournalEntry, JournalEntry, string];
+    expect([client, entry.id, passedMirror.id, user]).toEqual([cf.client, ID.asiento, mirror.id, ID.usuario]);
+    await drainAttestations(200);
+    expect(attest.mock.calls.map((c) => (c[0] as { journalEntryId: string }).journalEntryId)).toEqual([mirror.id, 'pair-1']);
+  });
+
+  it('MNE-001-612 · an entry of any other source posts no follow-up and attests the mirror alone', async () => {
+    arnes.actual = reglasReversa(asientoFalso({ status: 'posted', source_type: 'customer_payment' } as Partial<JournalEntry>));
+    await reverseJournalEntry(ID.asiento, ID.usuario);
+    expect(followNoteReversal).not.toHaveBeenCalled();
+    expect(refreshAssetCard).not.toHaveBeenCalled();
+    await drainAttestations(200);
+    expect(attest).toHaveBeenCalledTimes(1);
+  });
+
+  const ASSET = '55555555-5555-4555-8555-555555555555';
+  const depreciation = () =>
+    asientoFalso({ status: 'posted', source_type: 'depreciation', source_id: ASSET } as Partial<JournalEntry>);
+
+  it("MNE-001-646 · a depreciation entry's reversal refreshes its asset card on the same client, scoped by the entry's entity", async () => {
+    const cf = (arnes.actual = reglasReversa(depreciation()));
+    await reverseJournalEntry(ID.asiento, ID.usuario);
+    expect(refreshAssetCard.mock.calls).toEqual([[cf.client, ID.entidad, ASSET]]);
+    expect(followNoteReversal).not.toHaveBeenCalled();
+  });
+
+  it('MNE-001-646 · a card that was not refreshed refuses the reversal', async () => {
+    refreshAssetCard.mockResolvedValue(0);
+    arnes.actual = reglasReversa(depreciation());
+    await expect(reverseJournalEntry(ID.asiento, ID.usuario)).rejects.toMatchObject({ code: 'ASSET_CARD_NOT_REFRESHED' });
+  });
+
+  it('MNE-001-646 · a depreciation entry that names no asset is refused without asking for a card', async () => {
+    arnes.actual = reglasReversa(asientoFalso({ status: 'posted', source_type: 'depreciation' } as Partial<JournalEntry>));
+    await expect(reverseJournalEntry(ID.asiento, ID.usuario)).rejects.toMatchObject({ code: 'ASSET_CARD_NOT_REFRESHED' });
+    expect(refreshAssetCard).not.toHaveBeenCalled();
+  });
+
+  // MNE-001-879 · the entry of an approved asset disposal has no undo yet: the
+  // shared reversal core asks the disposal link, loaded on demand, and refuses.
+  const DRAFT = '66666666-6666-4666-8666-666666666666';
+  const fromDraft = () =>
+    asientoFalso({ status: 'posted', source_type: 'ai_draft', source_id: DRAFT } as Partial<JournalEntry>);
+
+  it('MNE-001-879 · an approved disposal\'s entry is refused by key, naming the asset, and nothing is written', async () => {
+    disposedAssetOfEntry.mockResolvedValue('AF-2026-00007');
+    const cf = (arnes.actual = reglasReversa(fromDraft()));
+    const err = (await reverseJournalEntry(ID.asiento, ID.usuario).catch((e: unknown) => e)) as AccountingError;
+    expect(err).toMatchObject({
+      code: 'ASSET_DISPOSAL_NOT_REVERSIBLE',
+      messageKey: { key: 'error.ASSET_DISPOSAL_NOT_REVERSIBLE', params: { entry: 'JE-2026-00007', asset: 'AF-2026-00007' } },
+    });
+    expect(err.localized('es')).toMatch(/^La póliza JE-2026-00007 dio de baja el activo AF-2026-00007/);
+    const [client, entry] = disposedAssetOfEntry.mock.calls[0] as [unknown, JournalEntry];
+    expect([client, entry.id, entry.source_id]).toEqual([cf.client, ID.asiento, DRAFT]);
+    expect(cf.coincidencias(/SELECT \* FROM journal_entry_lines/)).toHaveLength(0);
+    expect(cf.coincidencias(/INSERT INTO journal_entries|INSERT INTO account_balances|UPDATE journal_entries SET reversed_by_entry_id/)).toHaveLength(0);
+  });
+
+  it('MNE-001-879 · any other approved draft\'s entry still reverses', async () => {
+    disposedAssetOfEntry.mockResolvedValue(null);
+    const cf = (arnes.actual = reglasReversa(fromDraft()));
+    await reverseJournalEntry(ID.asiento, ID.usuario);
+    expect(disposedAssetOfEntry).toHaveBeenCalledTimes(1);
+    expect(cf.coincidencias(/UPDATE journal_entries SET reversed_by_entry_id/)).toHaveLength(1);
+  });
+
+  it('MNE-001-879 · an entry that did not come from a draft never asks the disposal link', async () => {
+    arnes.actual = reglasReversa(asientoFalso({ status: 'posted', source_type: 'customer_payment' } as Partial<JournalEntry>));
+    await reverseJournalEntry(ID.asiento, ID.usuario);
+    expect(disposedAssetOfEntry).not.toHaveBeenCalled();
   });
 });
 
@@ -283,7 +426,7 @@ describe('voidJournalEntry · el estado void es solo para borradores', () => {
       AUDITORIA,
       { cuando: /FOR UPDATE/, responde: { rows: [posted] } },
       { cuando: /SELECT \* FROM journal_entry_lines WHERE journal_entry_id/, responde: { rows: LINEAS_BD } },
-      { cuando: /FROM fiscal_periods/, responde: { rows: [{ id: ID.periodo }] } },
+      { cuando: /FROM fiscal_periods/, responde: { rows: [{ id: ID.periodo, functional_currency: 'MXN' }] } },
       { cuando: /INSERT INTO entity_sequences/, responde: { rows: [{ value: '9' }] } },
       { cuando: /INSERT INTO journal_entries/, responde: {} },
       { cuando: /INSERT INTO journal_entry_lines/, responde: {} },
@@ -303,6 +446,39 @@ describe('voidJournalEntry · el estado void es solo para borradores', () => {
     expect(r.status).toBe('posted');
   });
 
+  // MNE-001-612 · `entry void` of a posted credit note reaches the same follow-up: voidJournalEntryInTx returns it and
+  // voidJournalEntry attests it with the mirror.
+  it('MNE-001-612 · voiding a posted credit note returns its follow-up and attests it with the mirror', async () => {
+    followNoteReversal.mockResolvedValue([asientoFalso({ id: 'pair-2', status: 'posted' } as Partial<JournalEntry>)]);
+    const note = asientoFalso({ status: 'posted', source_type: 'credit_note' } as Partial<JournalEntry>);
+    const rules = (): ClienteFalso => clienteFalso([
+      AUDITORIA,
+      { cuando: /FOR UPDATE/, responde: { rows: [note] } },
+      { cuando: /SELECT \* FROM journal_entry_lines WHERE journal_entry_id/, responde: { rows: LINEAS_BD } },
+      { cuando: /FROM fiscal_periods/, responde: { rows: [{ id: ID.periodo, functional_currency: 'MXN' }] } },
+      { cuando: /INSERT INTO entity_sequences/, responde: { rows: [{ value: '11' }] } },
+      { cuando: /INSERT INTO journal_entries/, responde: {} },
+      { cuando: /INSERT INTO journal_entry_lines/, responde: {} },
+      { cuando: /UPDATE journal_entries SET status = 'posted'/, responde: {} },
+      { cuando: /INSERT INTO account_balances/, responde: {} },
+      { cuando: /UPDATE journal_entries SET reversed_by_entry_id/, responde: {} },
+      { cuando: /UPDATE journal_entries SET notes/, responde: {} },
+      { cuando: /SELECT tenant_id FROM legal_entities/, responde: { rows: [{ tenant_id: 'tenant-1' }] } },
+      { cuando: /SELECT \* FROM journal_entries WHERE id = \$1$/, responde: { rows: [note] } },
+    ]);
+
+    const inTx = rules();
+    const { reversal, followUps } = await voidJournalEntryInTx(inTx.client, ID.asiento, ID.usuario, 'CFDI cancelado');
+    expect(followUps.map((f) => f.id)).toEqual(['pair-2']);
+    expect((followNoteReversal.mock.calls[0] as unknown[])[2]).toBe(reversal);
+
+    // The fake answers the mirror's re-read with the note's row, so the mirror attested carries the note's id here.
+    arnes.actual = rules();
+    await voidJournalEntry(ID.asiento, ID.usuario, 'CFDI cancelado');
+    await drainAttestations(200);
+    expect(attest.mock.calls.map((c) => (c[0] as { journalEntryId: string }).journalEntryId)).toEqual([ID.asiento, 'pair-2']);
+  });
+
   it('rechaza anular dos veces', async () => {
     arnes.actual = clienteFalso([
       AUDITORIA,
@@ -317,7 +493,7 @@ describe('voidJournalEntry · el estado void es solo para borradores', () => {
       AUDITORIA,
       { cuando: /FOR UPDATE/, responde: { rows: [posted] } },
       { cuando: /SELECT \* FROM journal_entry_lines WHERE journal_entry_id/, responde: { rows: LINEAS_BD } },
-      { cuando: /FROM fiscal_periods/, responde: { rows: [{ id: ID.periodo }] } },
+      { cuando: /FROM fiscal_periods/, responde: { rows: [{ id: ID.periodo, functional_currency: 'MXN' }] } },
       { cuando: /INSERT INTO entity_sequences/, responde: { rows: [{ value: '10' }] } },
       { cuando: /INSERT INTO journal_entries/, responde: {} },
       { cuando: /INSERT INTO journal_entry_lines/, responde: {} },

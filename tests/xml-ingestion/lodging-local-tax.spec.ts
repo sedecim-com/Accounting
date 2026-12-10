@@ -6,6 +6,7 @@ vi.mock('../../src/database/connection.js', () => ({ query: vi.fn() }));
 
 import { CFDIParser } from '../../src/services/xml-ingestion/cfdi-parser.js';
 import { classifyXml } from '../../src/services/xml-ingestion/cfdi-classifier.js';
+import { seedLawReader } from '../helpers/seed-law-reader.js';
 import { ROLE_MAP } from '../../src/services/xml-ingestion/account-roles-seed.js';
 
 // ============================================================
@@ -29,6 +30,8 @@ const SEEDED = new Map(Object.entries(ROLE_MAP).map(([role, code]) => [role, { c
 const classify = (entityRfc: string, roleMap = SEEDED) =>
   classifyXml(XML, {
     entityId: 'e1', entityRfc, roleMap, satStatus: 'vigente', vendorExists: true, periodOpen: true,
+    // Any figure of the law comes from the seed's rows, never a database. Since MNE-001-908 lodging (9011…) is not a meal.
+    readLegalParameter: seedLawReader,
   });
 
 const entry = (c: Awaited<ReturnType<typeof classify>>) =>

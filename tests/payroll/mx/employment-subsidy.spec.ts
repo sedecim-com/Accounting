@@ -25,7 +25,7 @@ import {
   readEmploymentSubsidySeparateRun,
   isSeparatePaycheck,
   subsidyOfPaycheckInPeriod,
-  subsidyOfOtherRunsInPeriod,
+  otherPaychecksInPeriod,
   subsidyDaysInPeriod,
   EMPLOYMENT_SUBSIDY_EXCESS_LAW,
   applyEmploymentSubsidy,
@@ -162,7 +162,7 @@ describe('the days of each pay period', () => {
 
   it('a period with no ISR tariff has no subsidy either: it is refused, not guessed', () => {
     for (const f of ['biweekly', 'semimonthly', 'annual'] as const) {
-      expect(() => subsidyDaysInPeriod(f)).toThrow(/subsidio al empleo/i);
+      expect(() => subsidyDaysInPeriod(f)).toThrow(/no employment subsidy rule/i);
     }
   });
 });
@@ -203,13 +203,13 @@ describe('the calculator reads the law of the payment date, not the 009 table', 
 
   it('without a payment date or a rounding it refuses instead of assuming one', async () => {
     await expect(calc.calculate({ taxable_wages: 3000, pay_frequency: 'quincenal', tax_year: 2026,
-      employment_subsidy_rounding: 'producto_al_centavo' })).rejects.toThrow(/fecha de pago/);
+      employment_subsidy_rounding: 'producto_al_centavo' })).rejects.toThrow(/payment date/);
     await expect(calc.calculate({ taxable_wages: 3000, pay_frequency: 'quincenal', tax_year: 2026,
       pay_date: '2026-03-13' })).rejects.toThrow(/subsidio_al_empleo_redondeo/);
   });
 
   it('a payment date before the 2026 law was loaded fails closed', async () => {
-    await expect(calc.calculate(input(3000, 'quincenal', '2025-12-15'))).rejects.toThrow(/no regía/);
+    await expect(calc.calculate(input(3000, 'quincenal', '2025-12-15'))).rejects.toThrow(/was not in force/);
   });
 });
 
@@ -281,14 +281,40 @@ describe('the subsidy of a later paycheck of the same period', () => {
   });
 
   it('reads the other runs of the period inside the tenant, leaving out the run being calculated', async () => {
-    mockQuery.mockResolvedValueOnce({ rows: [{ paychecks: 1, taxable: '1500.00', subsidy: '264.30' }] });
-    const r = await subsidyOfOtherRunsInPeriod({ tenantId: 't', employeeId: 'emp', payRunId: 'run', payPeriodId: 'per' });
+    mockQuery.mockResolvedValueOnce({
+      rows: [{
+        paychecks: 1, taxable: '1500.00', subsidy: '264.30',
+        imss_employee: '35.63', imss_employer: '400.10', infonavit_employer: '75.00', infonavit_credit: '600.00',
+        contribution_base: '1500.00',
+      }],
+    });
+    const r = await otherPaychecksInPeriod({ tenantId: 't', employeeId: 'emp', payRunId: 'run', payPeriodId: 'per' });
     expect([r.paychecks, r.taxableIsr.toFixed(2), r.subsidy.toFixed(2)]).toEqual([1, '1500.00', '264.30']);
+    // MNE-001-658: the same read brings what those paychecks charged of IMSS and INFONAVIT.
+    expect([r.imssEmployee, r.imssEmployer, r.infonavitEmployer, r.infonavitCredit, r.contributionBase].map((d) => d.toFixed(2)))
+      .toEqual(['35.63', '400.10', '75.00', '600.00', '1500.00']);
+    expect(mockQuery).toHaveBeenCalledTimes(1);
     const [sql, args] = mockQuery.mock.calls.at(-1) as [string, unknown[]];
+    expect(sql).toMatch(/SUM\(p\.imss_employee\)[\s\S]*SUM\(p\.imss_employer\)[\s\S]*SUM\(p\.infonavit_employer\)[\s\S]*SUM\(p\.infonavit_withheld\)/);
     expect(sql).toMatch(/p\.tenant_id = \$1/);
     expect(sql).toMatch(/pr\.id <> \$4/);
     expect(sql).toMatch(/pr\.status IN \('calculated', 'approved', 'paid'\)/);
-    expect(args).toEqual(['t', 'emp', 'per', 'run']);
+    expect(args).toEqual(['t', 'emp', 'per', 'run', 'imss_worker_quota_absorbed']);
+  });
+
+  // MNE-001-924 (LSS art. 36). The worker's quota an earlier paycheck's employer paid is stored on
+  // the employer's side (1 007.03 + 117.77 = 1 124.80): it counts as the worker's quota already charged.
+  it('counts a worker\'s quota the employer absorbed on the worker\'s side, read from the paycheck\'s own details', async () => {
+    mockQuery.mockResolvedValueOnce({
+      rows: [{
+        paychecks: 1, taxable: '4725.60', subsidy: '264.30', imss_employee: '0.00', imss_employer: '1124.80',
+        imss_quota_absorbed: '117.77', infonavit_employer: '247.93', infonavit_credit: '0', contribution_base: '4958.55',
+      }],
+    });
+    const r = await otherPaychecksInPeriod({ tenantId: 't', employeeId: 'emp', payRunId: 'run', payPeriodId: 'per' });
+    expect([r.imssEmployee.toFixed(2), r.imssEmployer.toFixed(2)]).toEqual(['117.77', '1007.03']);
+    const [sql] = mockQuery.mock.calls.at(-1) as [string, unknown[]];
+    expect(sql).toMatch(/SUM\(\(p\.calculation_details ->> \$5\)::numeric\)/);
   });
 });
 

@@ -11,8 +11,8 @@ import { assertRastroDePago } from './payment-service.js';
 //
 // An entry typed with `entry create` that moves the bank comes from no
 // payment, so the journal file had nowhere to read its instrument from: under
-// `warn` its voucher went out with no node, and the remedy it named («captúralo
-// como pago») meant paying a second time. The owner chose the command over
+// `warn` its voucher went out with no node, and the remedy it named (capture
+// it as a payment) meant paying a second time. The owner chose the command over
 // re-recording the purchase (route B, #612 comment 7118732138): the trace gets
 // a row of its own (migration 344), written once from the evidence.
 //
@@ -26,10 +26,10 @@ import { assertRastroDePago } from './payment-service.js';
 // moves exactly one bank account (a transfer between own accounts has two
 // sides), and whose money went out (the flags name a destination). The bank
 // account must post to the ledger account the entry moved (`bankAccountOf`,
-// as MNE-001-569 checks a payment's) and be kept in pesos.
+// as MNE-001-569 checks a payment's) and be kept in MXN.
 //
 // THE BENEFICIARY AND THEIR RFC are required: PolizasPeriodo 1.3 makes Benef
-// and RFC `required` on Cheque and Transferencia, and a typed entry has no
+// and RFC `required` on the check and transfer nodes, and a typed entry has no
 // counterparty to read them from (the owner's acceptance, 24 Nov).
 // ============================================================
 
@@ -97,8 +97,8 @@ const given = (v: string | null | undefined): string | null => {
 /**
  * The checks that need no database: the method's fields, the XSD's lengths,
  * the beneficiary and their RFC, and the capture rules of a payment
- * (`assertRastroDePago`: the c_Banco list, never a national and a foreign
- * bank together, no cheque number on a transfer).
+ * (the payment service's assert: the SAT bank list, never a national and a
+ * foreign bank together, no check number on a transfer).
  */
 export function normalizeEntryTrace(input: EntryTraceInput): NormalizedEntryTrace {
   if (input.method !== 'transfer' && input.method !== 'check') throw new ValidationError({ key: 'entry.trace.method' });
@@ -206,7 +206,7 @@ export async function recordEntryTrace(
         key: 'entry.trace.bank_not_in_entry', params: { number, moved: moved.code, account: account.account_name, candidate: code },
       });
     }
-    // The voucher declares pesos: a bank account kept in another currency is not this entry's.
+    // The voucher declares MXN: a bank account kept in another currency is not this entry's.
     assertBankCurrency(candidate, 'MXN', number);
     if (!(Number(moved.net_out) > 0)) throw new ValidationError({ key: 'entry.trace.money_in', params: { number, moved: moved.code } });
 

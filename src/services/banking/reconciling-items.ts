@@ -155,10 +155,16 @@ export function proponerPartida(origen: OrigenDePartida, importeDelOrigen: strin
   try {
     importe = new Decimal(importeDelOrigen);
   } catch {
-    throw new ValidationError(`Importe ilegible al clasificar la partida: "${importeDelOrigen}".`);
+    throw new ValidationError({
+      key: 'error.VALIDATION_ERROR.bank_reconciling_item.classify_amount_unreadable',
+      params: { value: importeDelOrigen },
+    });
   }
   if (!importe.isFinite()) {
-    throw new ValidationError(`Importe no finito al clasificar la partida: "${importeDelOrigen}".`);
+    throw new ValidationError({
+      key: 'error.VALIDATION_ERROR.bank_reconciling_item.classify_amount_not_finite',
+      params: { value: importeDelOrigen },
+    });
   }
   if (importe.isZero()) return null;
 
@@ -184,6 +190,15 @@ export interface PartidaConciliatoria {
   fecha: string;
   /** Días desde `fecha`. Lo calcula Postgres, con el mismo reloj que `hoy`. */
   antiguedadDias: number;
+  /**
+   * Days from the item's date to the session's end date, the end of the
+   * statement it reconciles (MNE-001-672). No clock in it: the December 2025
+   * session says the same today as a year from now. It goes NEXT TO the live
+   * age, not in its place (the live age and the escalation are today's chase;
+   * this one is what that month's report states), and it does not enter the
+   * signature.
+   */
+  ageAtStatementEndDays: number;
   responsable: string | null;
   fechaEsperada: string | null;
   /** El escalamiento VIVO: derivado de la fecha esperada contra hoy. */
@@ -215,6 +230,7 @@ interface FilaPartida {
   importe: string;
   fecha: string;
   antiguedad_dias: number;
+  age_at_statement_end_days: number;
   responsable: string | null;
   fecha_esperada: string | null;
   escalamiento: string;
@@ -227,10 +243,10 @@ interface FilaPartida {
 
 function exigirTipoDePartida(valor: string): TipoDePartida {
   if (!(TIPOS_DE_PARTIDA as readonly string[]).includes(valor)) {
-    throw new ValidationError(
-      `Tipo de partida conciliatoria desconocido "${valor}". ` +
-        `Los admitidos son: ${TIPOS_DE_PARTIDA.join(', ')}.`
-    );
+    throw new ValidationError({
+      key: 'error.VALIDATION_ERROR.bank_reconciling_item.type_unknown',
+      params: { value: valor, known: TIPOS_DE_PARTIDA.join(', ') },
+    });
   }
   return valor as TipoDePartida;
 }
@@ -252,6 +268,7 @@ function aPartida(f: FilaPartida): PartidaConciliatoria {
     importe: monto(new Decimal(f.importe)),
     fecha: f.fecha,
     antiguedadDias: Number(f.antiguedad_dias),
+    ageAtStatementEndDays: Number(f.age_at_statement_end_days),
     responsable: f.responsable,
     fechaEsperada: f.fecha_esperada,
     escalamiento: derivarEscalamiento(f.fecha_esperada, f.hoy, registrado),
@@ -271,6 +288,11 @@ function aPartida(f: FilaPartida): PartidaConciliatoria {
  * que en `listarPartidasDeLibros`: lo que se busca es lo que lleva más tiempo
  * sin explicarse. Un listado por fecha de captura pone arriba lo que menos
  * urge.
+ *
+ * The tie-breaker is the item's id, not `created_at` (MNE-001-672): a pass
+ * raises all its items in one transaction, under one `now()`, so two of the
+ * same date came back in whatever order Postgres found them, and neither the
+ * text nor --json repeated.
  *
  * `hoy` sale de Postgres en la misma consulta que la antigüedad, para que el
  * escalamiento y los días no se midan con dos relojes distintos.
@@ -307,8 +329,9 @@ async function listarPartidasCon(
   }
   if (opts.overDays !== undefined) {
     if (!Number.isInteger(opts.overDays) || opts.overDays < 0) {
+      // For a developer: the CLI parses --over-days before it calls (rule 1 of docs/language.md).
       throw new ValidationError(
-        `\`overDays\` tiene que ser un número entero de días no negativo; llegó ${String(opts.overDays)}.`
+        `\`overDays\` must be a non-negative whole number of days; got ${String(opts.overDays)}.`
       );
     }
     params.push(opts.overDays);
@@ -329,6 +352,7 @@ async function listarPartidasCon(
             ri.importe::text                              AS importe,
             to_char(ri.fecha, 'YYYY-MM-DD')               AS fecha,
             (CURRENT_DATE - ri.fecha)::int                AS antiguedad_dias,
+            (s.end_date - ri.fecha)::int                  AS age_at_statement_end_days,
             ri.responsable,
             to_char(ri.fecha_esperada, 'YYYY-MM-DD')      AS fecha_esperada,
             ri.escalamiento,
@@ -343,7 +367,7 @@ async function listarPartidasCon(
         AND s.entity_id = $1
         AND s.id = $2
         ${condiciones.join('\n        ')}
-      ORDER BY ri.fecha ASC, ri.created_at ASC`;
+      ORDER BY ri.fecha ASC, ri.id ASC`;
 
   const r = client
     ? await client.query<FilaPartida>(sql, params)
@@ -457,6 +481,31 @@ export function baselineFloorSql(account: string, entity: string): string {
                    '-infinity'::date)`;
 }
 
+/** The item types added to one side of the reconciliation, as SQL wants them. */
+function typesOfSide(side: LadoDeLaConciliacion): string[] {
+  return TIPOS_DE_PARTIDA.filter((t) => LADO_DE[t] === side);
+}
+
+/**
+ * A live match on a statement line of this book line's account that names the
+ * vendor payment or receipt whose entry holds the line (MNE-001-1156). `line`
+ * is the SQL alias of a `journal_entry_lines` row joined to `bank_accounts ba`;
+ * `entity` bounds both payment tables.
+ */
+function paymentPairedOnAccountSql(line: string, entity: string): string {
+  return `SELECT 1 FROM reconciliation_matches rm
+            JOIN bank_transactions bt ON bt.id = rm.bank_transaction_id AND bt.bank_account_id = ba.id
+           WHERE rm.unapplied_at IS NULL
+             AND ((rm.matched_entity_type = 'vendor_payment' AND EXISTS (
+                    SELECT 1 FROM vendor_payments p
+                     WHERE p.id = rm.matched_entity_id AND p.entity_id = ${entity}
+                       AND p.journal_entry_id = ${line}.journal_entry_id))
+               OR (rm.matched_entity_type = 'customer_payment' AND EXISTS (
+                    SELECT 1 FROM customer_payments p
+                     WHERE p.id = rm.matched_entity_id AND p.entity_id = ${entity}
+                       AND p.journal_entry_id = ${line}.journal_entry_id)))`;
+}
+
 /**
  * Levanta como partidas conciliatorias todo lo que ninguno de los dos lados
  * explica todavía, TIPIFICADO por su signo.
@@ -501,7 +550,8 @@ export async function clasificarPartidas(
 ): Promise<ResultadoDeClasificacion> {
   const limite = opts.limite ?? LIMITE_DE_CLASIFICACION;
   if (!Number.isInteger(limite) || limite < 1) {
-    throw new ValidationError(`\`limite\` tiene que ser un entero positivo; llegó ${String(limite)}.`);
+    // For a developer: no caller passes this cap (rule 1 of docs/language.md).
+    throw new ValidationError(`\`limite\` must be a positive integer; got ${String(limite)}.`);
   }
 
   const ses = await client.query<FilaSesion>(
@@ -523,12 +573,10 @@ export async function clasificarPartidas(
   // que nadie hubiera reabierto nada. El descuadre aparecería en un informe
   // posterior, lejos de aquí y sin quién lo explique.
   if (sesion.status !== 'in_progress' || sesion.closed_at !== null) {
-    throw new ConflictError(
-      `La sesión ${sessionId} está en estado "${sesion.status}"${
-        sesion.closed_at !== null ? ` y cerrada el ${sesion.closed_at}` : ''
-      }: no admite partidas nuevas. Sus cifras son el resumen congelado al cerrar; ` +
-        `para volver a clasificar hay que reabrirla.`
-    );
+    throw new ConflictError({
+      key: 'error.RESOURCE_ALREADY_EXISTS.bank_reconciling_item.classify_session_not_open',
+      params: { session: sessionId, status: sesion.status, closedAt: sesion.closed_at ?? 'none' },
+    });
   }
 
   const candidatosBanco = await client.query<FilaCandidataBanco>(
@@ -597,6 +645,10 @@ export async function clasificarPartidas(
                          WHERE rm.matched_entity_type = 'journal_entry_line'
                            AND rm.matched_entity_id = jel.id
                            AND rm.unapplied_at IS NULL)
+        -- MNE-001-1156 · A live pairing that names the PAYMENT explains the
+        -- payment's own line on this account too: it is the books side of
+        -- that very statement line, and raising it would count it twice.
+        AND NOT EXISTS (${paymentPairedOnAccountSql('jel', '$1')})
         AND je.entry_date <= $3::date
         AND je.entry_date > ${baselineFloorSql('ba.id', '$1')}
         AND NOT EXISTS (SELECT 1 FROM reconciling_items ri
@@ -608,10 +660,56 @@ export async function clasificarPartidas(
     [entityId, sesion.bank_account_id, sesion.end_date, sessionId, limite + 1]
   );
 
+  // MNE-001-1156 · THE RESIDUAL KEPT BY A PAIRING THAT NAMES A PAYMENT. The
+  // group's Σbank − Σbooks − Σadjustments is the part of the statement line the
+  // books lack: a books-side item on the payment's bank line, one per group. It
+  // is raised again while it is open, and never again once a posted adjustment
+  // resolved it. A residual kept on a pairing of journal lines is not raised:
+  // those lines are sealed, and an item on a sealed line resolves at once.
+  const keptResiduals = await client.query<FilaCandidataLibros>(
+    `SELECT line_id, importe, fecha, descripcion FROM (
+       SELECT DISTINCT ON (g.id)
+              jel.id                                    AS line_id,
+              g.residual::text                          AS importe,
+              to_char(bt.transaction_date,'YYYY-MM-DD') AS fecha,
+              COALESCE(NULLIF(jel.description,''), je.description) AS descripcion
+         FROM reconciliation_match_groups g
+         JOIN bank_accounts ba         ON ba.id = g.bank_account_id AND ba.entity_id = g.entity_id
+         JOIN reconciliation_matches rm ON rm.group_id = g.id AND rm.unapplied_at IS NULL
+                                       AND rm.matched_entity_type IN ('vendor_payment', 'customer_payment')
+         JOIN bank_transactions bt     ON bt.id = rm.bank_transaction_id AND bt.bank_account_id = ba.id
+         JOIN journal_entry_lines jel  ON jel.account_id = ba.gl_account_id
+         JOIN journal_entries je       ON je.id = jel.journal_entry_id AND je.entity_id = g.entity_id
+                                       AND je.status = 'posted'
+        WHERE g.entity_id = $1
+          AND g.bank_account_id = $2
+          AND g.residual_mode = 'keep'
+          AND g.residual <> 0
+          AND je.id = (SELECT p.journal_entry_id FROM vendor_payments p
+                        WHERE rm.matched_entity_type = 'vendor_payment' AND p.id = rm.matched_entity_id AND p.entity_id = $1
+                       UNION ALL
+                       SELECT p.journal_entry_id FROM customer_payments p
+                        WHERE rm.matched_entity_type = 'customer_payment' AND p.id = rm.matched_entity_id AND p.entity_id = $1
+                       LIMIT 1)
+          AND bt.transaction_date <= $3::date
+          AND bt.transaction_date > ${baselineFloorSql('ba.id', '$1')}
+        ORDER BY g.id, jel.id
+     ) kept
+     WHERE NOT EXISTS (SELECT 1 FROM reconciling_items ri
+                        WHERE ri.journal_entry_line_id = kept.line_id
+                          AND ri.entity_id = $1
+                          AND ri.tipo = ANY($5::text[])
+                          AND (ri.reconciliation_session_id = $4 OR ri.resuelta_at IS NOT NULL))
+     ORDER BY fecha ASC, line_id ASC`,
+    [entityId, sesion.bank_account_id, sesion.end_date, sessionId, typesOfSide('libros')]
+  );
+
   const topeAlcanzado =
     candidatosBanco.rows.length > limite || candidatosLibros.rows.length > limite;
 
-  const crudos: Array<{ origen: OrigenDePartida; origenId: string; importe: string; fecha: string; nota: string | null }> = [
+  const crudos: Array<{
+    origen: OrigenDePartida; origenId: string; importe: string; fecha: string; nota: string | null; itemType?: TipoDePartida;
+  }> = [
     ...candidatosBanco.rows.slice(0, limite).map((f) => ({
       origen: 'extracto' as const,
       origenId: f.id,
@@ -625,6 +723,16 @@ export async function clasificarPartidas(
       importe: f.importe,
       fecha: f.fecha,
       nota: f.descripcion,
+    })),
+    ...keptResiduals.rows.map((f) => ({
+      origen: 'libros' as const,
+      origenId: f.line_id,
+      importe: f.importe,
+      fecha: f.fecha,
+      nota: f.descripcion,
+      // The part of the statement line the books lack, typed by its sign as
+      // any statement line is: never an error, which is a person's judgement.
+      itemType: tipoPorOmisionDeMovimiento(f.importe),
     })),
   ];
 
@@ -658,9 +766,19 @@ export async function clasificarPartidas(
              WHERE jel.id = ri.journal_entry_line_id
                AND jel.is_reconciled = true
           )
+          -- MNE-001-1156 · the bank now shows a payment's line once a live
+          -- pairing names the payment. Only a bank-side item says «the bank
+          -- does not show it»: a books-side one, like the residual that same
+          -- pairing kept, is not explained by it.
+          OR (ri.tipo = ANY($4::text[]) AND EXISTS (
+            SELECT 1 FROM journal_entry_lines jel
+              JOIN bank_accounts ba ON ba.gl_account_id = jel.account_id AND ba.id = $3 AND ba.entity_id = $2
+             WHERE jel.id = ri.journal_entry_line_id
+               AND EXISTS (${paymentPairedOnAccountSql('jel', '$2')})
+          ))
         )
       RETURNING 1`,
-    [sessionId, entityId]
+    [sessionId, entityId, sesion.bank_account_id, typesOfSide('banco')]
   );
   const resueltas = resueltasQ.rowCount ?? 0;
 
@@ -668,7 +786,9 @@ export async function clasificarPartidas(
   const omitidas: ResultadoDeClasificacion['omitidas'] = [];
 
   for (const c of crudos) {
-    const propuesta = proponerPartida(c.origen, c.importe);
+    const propuesta = c.itemType === undefined
+      ? proponerPartida(c.origen, c.importe)
+      : { tipo: c.itemType, lado: LADO_DE[c.itemType], importe: monto(new Decimal(c.importe)) };
     if (propuesta === null) {
       omitidas.push({ origen: c.origen, origenId: c.origenId, importe: c.importe, motivo: 'importe-cero' });
       continue;
@@ -768,12 +888,10 @@ async function sesionEnCursoBajoCandado(
   if (r.rows.length === 0) throw new NotFoundError('Reconciliation Session', sessionId);
   const s = r.rows[0];
   if (s.status !== 'in_progress' || s.closed_at !== null) {
-    throw new ConflictError(
-      `La sesión ${sessionId} está en estado "${s.status}"${
-        s.closed_at !== null ? ` y cerrada el ${s.closed_at}` : ''
-      }: sus partidas ya no se tocan. Sus cifras son el resumen congelado al ` +
-        `cerrar, y mover una partida después las contradiría sin que nadie haya reabierto nada.`
-    );
+    throw new ConflictError({
+      key: 'error.RESOURCE_ALREADY_EXISTS.bank_reconciling_item.session_not_open',
+      params: { session: sessionId, status: s.status, closedAt: s.closed_at ?? 'none' },
+    });
   }
 }
 
@@ -825,20 +943,18 @@ export async function reclasificarPartida(
     const partida = actual.find((p) => p.id === partidaId);
     if (!partida) throw new NotFoundError('Reconciling Item', partidaId);
     if (partida.resuelta) {
-      throw new ConflictError(
-        `La partida ${partidaId} ya está resuelta: dejó de explicar una diferencia y ` +
-          `reclasificarla cambiaría una historia cerrada.`
-      );
+      throw new ConflictError({ key: 'error.RESOURCE_ALREADY_EXISTS.bank_reconciling_item.already_resolved', params: { item: partidaId } });
     }
 
     const cambiaDeLado = LADO_DE[nuevo] !== partida.lado;
     if (cambiaDeLado && cambio.importe === undefined) {
-      throw new ValidationError(
-        `Pasar la partida ${partidaId} de "${partida.tipo}" (lado ${partida.lado}) a "${nuevo}" ` +
-          `(lado ${LADO_DE[nuevo]}) cambia a cuál de los dos saldos corrige, y su aportación de ` +
-          `${partida.importe} dejaría de significar lo mismo. Indica el importe nuevo, FIRMADO por ` +
-          `su aportación al lado de ${LADO_DE[nuevo]}.`
-      );
+      throw new ValidationError({
+        key: 'error.VALIDATION_ERROR.bank_reconciling_item.side_change_needs_amount',
+        params: {
+          item: partidaId, type: partida.tipo, side: partida.lado, newType: nuevo, newSide: LADO_DE[nuevo],
+          amount: partida.importe,
+        },
+      });
     }
 
     let importe = partida.importe;
@@ -847,13 +963,16 @@ export async function reclasificarPartida(
       try {
         d = new Decimal(cambio.importe);
       } catch {
-        throw new ValidationError(`Importe ilegible al reclasificar: "${cambio.importe}".`);
+        throw new ValidationError({
+          key: 'error.VALIDATION_ERROR.bank_reconciling_item.reclassify_amount_unreadable',
+          params: { value: cambio.importe },
+        });
       }
       if (!d.isFinite() || d.isZero()) {
-        throw new ValidationError(
-          `El importe de una partida no puede ser cero ni ilegible; llegó "${cambio.importe}". ` +
-            `Una partida que aporta cero no explica ninguna diferencia: resuélvela en vez de dejarla en cero.`
-        );
+        throw new ValidationError({
+          key: 'error.VALIDATION_ERROR.bank_reconciling_item.reclassify_amount_zero',
+          params: { value: cambio.importe },
+        });
       }
       importe = monto(d);
     }
@@ -876,10 +995,7 @@ export async function reclasificarPartida(
       [nuevo, importe, partidaId, entityId, sessionId]
     );
     if (r.rowCount !== 1) {
-      throw new ConflictError(
-        `No se reclasificó la partida ${partidaId}: o su sesión ya no está en curso, o la partida ` +
-          `se resolvió mientras tanto. Nada se cambió.`
-      );
+      throw new ConflictError({ key: 'error.RESOURCE_ALREADY_EXISTS.bank_reconciling_item.reclassify_race', params: { item: partidaId } });
     }
 
     const despues = await listarPartidasCon(client, entityId, sessionId, { incluirResueltas: true });
@@ -928,24 +1044,23 @@ export async function asignarPartida(
   }
   if (seguimiento.fechaEsperada !== undefined) {
     if (seguimiento.fechaEsperada !== null && !FECHA_RE.test(seguimiento.fechaEsperada)) {
-      throw new ValidationError(
-        `\`fechaEsperada\` tiene que venir como YYYY-MM-DD; llegó "${seguimiento.fechaEsperada}".`
-      );
+      throw new ValidationError({
+        key: 'error.VALIDATION_ERROR.bank_reconciling_item.expected_date_format',
+        params: { value: seguimiento.fechaEsperada },
+      });
     }
     params.push(seguimiento.fechaEsperada);
     campos.push(`fecha_esperada = $${params.length}::date`);
   }
   if (seguimiento.escalamiento !== undefined) {
     if (seguimiento.escalamiento === 'vencido') {
-      throw new ValidationError(
-        `"vencido" no se marca a mano: lo decide la fecha esperada contra el día de hoy. ` +
-          `Si la partida ya venció, ajusta su \`fechaEsperada\`; si sólo se persiguió, márcala "avisado".`
-      );
+      throw new ValidationError({ key: 'error.VALIDATION_ERROR.bank_reconciling_item.overdue_by_hand' });
     }
     if (!(ESCALAMIENTOS as readonly string[]).includes(seguimiento.escalamiento)) {
-      throw new ValidationError(
-        `Escalamiento desconocido "${String(seguimiento.escalamiento)}". Admitidos aquí: ninguno, avisado.`
-      );
+      throw new ValidationError({
+        key: 'error.VALIDATION_ERROR.bank_reconciling_item.escalation_unknown',
+        params: { value: String(seguimiento.escalamiento), known: ESCALAMIENTOS.filter((e) => e !== 'vencido').join(', ') },
+      });
     }
     params.push(seguimiento.escalamiento);
     campos.push(`escalamiento = $${params.length}`);
@@ -956,9 +1071,7 @@ export async function asignarPartida(
   }
 
   if (campos.length === 0) {
-    throw new ValidationError(
-      'No se indicó nada que asignar: responsable, fechaEsperada, escalamiento o notas.'
-    );
+    throw new ValidationError({ key: 'error.VALIDATION_ERROR.bank_reconciling_item.nothing_to_assign' });
   }
 
   params.push(partidaId, entityId, sessionId);

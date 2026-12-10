@@ -58,7 +58,7 @@ let violations: ReturnType<typeof auditProgram>;
  */
 const risks = new Map<string, ReturnType<typeof riskOf>>();
 
-const LEAVES = ['asset create', 'asset category seed', 'depreciation run', 'depreciation post'];
+const LEAVES = ['asset create', 'asset edit', 'asset retire', 'asset dispose', 'asset restore', 'asset category seed', 'depreciation run', 'depreciation post'];
 
 beforeAll(() => {
   program = new Command('mnemosine');
@@ -91,7 +91,7 @@ describe('the rulebook', () => {
     expect(violations).toEqual([]);
   });
 
-  it('ships exactly the declared leaves (three of phase 1 plus category seed, #322) and no invented surface', () => {
+  it('ships exactly the declared leaves (three of phase 1, category seed of #322, asset edit and asset retire of MNE-001-880, asset dispose and asset restore of MNE-001-879) and no invented surface', () => {
     const hojas: string[] = [];
     const walk = (cmd: Command, prefix: string[]) => {
       const path = [...prefix, cmd.name()];
@@ -212,6 +212,13 @@ describe('the flags the catalog names', () => {
     );
   });
 
+  it('gives `asset create` and `asset edit` --macrs-class, its help naming the classes of Table A-1 (MNE-001-989)', () => {
+    for (const leaf of ['asset create', 'asset edit']) {
+      const option = find(leaf).options.find((o) => o.long === '--macrs-class');
+      expect(option?.description, leaf).toContain('3-year, 5-year, 7-year, 10-year, 15-year, 20-year');
+    }
+  });
+
   it('gives `depreciation run` --period, --book, --by, --output and --format', () => {
     expect(longs('depreciation run')).toEqual(
       expect.arrayContaining(['--period', '--book', '--by', '--output', '--format'])
@@ -234,10 +241,42 @@ describe('the flags the catalog names', () => {
       '--in-service', '--cost', '--salvage', '--life-years', '--life-months',
       '--asset-account', '--accum-account', '--expense-account', '--capitalized',
       '--source-entry', '--number', '--serial', '--location', '--description',
+      '--effective', '--undo', '--proceeds', '--proceeds-account', '--macrs-class',
     ]) {
       expect(Object.prototype.hasOwnProperty.call(FLAG_DICTIONARY, flag), flag).toBe(true);
       expect(FLAG_DICTIONARY[flag], flag).toBeNull();
     }
+  });
+
+  it('`retire` joined the closed verb list on purpose (MNE-001-880), with its one Spanish word', () => {
+    expect(VERBS.retire).toBe('retirar');
+    expect(find('asset retire').aliases()).toEqual(['retirar']);
+    expect(longs('asset retire')).toEqual(expect.arrayContaining(['--effective', '--undo', '--reason', '--dry-run']));
+    expect(risks.get('asset retire')).toMatchObject({ risk: 'escritura', agentAllowed: false });
+    expect(risks.get('asset retire')?.writes).toBe(
+      'fixed_assets.status (active ↔ inactive) + audit_log (close / reopen, with the effective date); no journal entry'
+    );
+  });
+
+  it('`dispose` joined the closed verb list on purpose (MNE-001-879): a draft for review, human-only', () => {
+    expect(VERBS.dispose).toBe('dar-de-baja');
+    expect(find('asset dispose').aliases()).toEqual(['dar-de-baja']);
+    expect(longs('asset dispose')).toEqual(expect.arrayContaining(['--date', '--reason', '--proceeds', '--proceeds-account', '--cfdi-uuid', '--dry-run']));
+    expect(risks.get('asset dispose')).toMatchObject({ risk: 'escritura', agentAllowed: false });
+    expect(risks.get('asset dispose')?.writes).toMatch(/^ai_drafts .*fixed_assets\.status → disposed only when a person approves it$/);
+  });
+
+  it('`asset restore` undoes an approved disposal: it posts a reversal, so it is irreversible and human-only (MNE-001-879 part 2)', () => {
+    expect(VERBS.restore).toBe('restaurar');
+    expect(find('asset restore').aliases()).toEqual(['restaurar']);
+    expect(longs('asset restore')).toEqual(
+      expect.arrayContaining(['--date', '--reason', '--dry-run', '--yes', '--idempotency-key'])
+    );
+    expect(risks.get('asset restore')).toMatchObject({ risk: 'irreversible', agentAllowed: false });
+    expect(risks.get('asset restore')?.llave).toHaveProperty('innecesaria');
+    expect(risks.get('asset restore')?.writes).toBe(
+      'a reversing journal_entry of the disposal, posted + account_balances; fixed_assets back to the state it had before the disposal; audit_log'
+    );
   });
 
   it('never claims -m for the asset model: that letter is the AI model', () => {
@@ -272,7 +311,7 @@ describe('exigirLibroDelPanel', () => {
   });
 
   it('rechaza la bandera que contradice al panel, en vez de obedecerla', () => {
-    expect(() => exigirLibroDelPanel('tax', vigente)).toThrow(/contradice al panel/);
+    expect(() => exigirLibroDelPanel('tax', vigente)).toThrow(/contradicts the panel/);
   });
 
   it('nombra la política que sí decide, para que la contradicción tenga salida', () => {
@@ -282,11 +321,11 @@ describe('exigirLibroDelPanel', () => {
   it('avisa cuando el libro vigente viene del defecto y no del despacho', () => {
     expect(() =>
       exigirLibroDelPanel('book', { libro: 'tax', base: 'tasa_lisr', definida: false })
-    ).toThrow(/defecto declarado/);
+    ).toThrow(/declared default/);
   });
 
   it('rechaza un valor que no es ninguno de los dos libros', () => {
-    expect(() => exigirLibroDelPanel('nif', vigente)).toThrow(/no existe/);
+    expect(() => exigirLibroDelPanel('nif', vigente)).toThrow(/does not exist/);
   });
 });
 
@@ -447,6 +486,11 @@ describe('exigirImporte', () => {
   it('no pierde precisión en un importe que un flotante redondearía', () => {
     // 19 dígitos significativos: `Number` los estropea y la columna no.
     expect(exigirImporte('--cost', '123456789012.3456')).toBe('123456789012.3456');
+  });
+
+  it('MNE-001-1043: keeps every decimal typed, so the service refuses 10,000.00001 instead of the door cutting it', () => {
+    expect(exigirImporte('--cost', '10,000.00001')).toBe('10000.00001');
+    expect(exigirImporte('--salvage', '100.001')).toBe('100.0010');
   });
 
   it('ignora las comas de miles, que es como se teclea un MOI', () => {

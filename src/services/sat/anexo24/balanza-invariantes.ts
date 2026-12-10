@@ -1,6 +1,9 @@
 import Decimal from 'decimal.js';
+import * as path from 'node:path';
 import type { DescuadreDeCuenta } from '../../reporting/report-service.js';
+import type { KeyedText } from '../../../utils/errors.js';
 import { DECIMALES_IMPORTE_ANEXO24, importeAnexo24 } from './xml.js';
+import { OFFICIAL_SCHEMAS, OfficialXsdRefusal, officialXsdRefusal } from './official-xsd.js';
 
 // ============================================================
 // F07b · LAS INVARIANTES DE LA BALANZA, SIN TOCAR LA BASE
@@ -107,6 +110,13 @@ export function formatearImporte(valor: Decimal | string): string {
 }
 
 /**
+ * The sign change is exact for every amount the schema admits (22 integer
+ * digits) and past it: decimal.js's default precision, 20 significant digits,
+ * rounded a larger one before the schema's amount range was checked (MNE-001-775).
+ */
+const Exact = Decimal.clone({ precision: 40 });
+
+/**
  * EL SIGNO, QUE ES DONDE ESTÁ LA TRAMPA.
  *
  * El mayor lleva un solo eje: deudor positivo. Una venta de 7 000 deja la
@@ -123,10 +133,10 @@ export function formatearImporte(valor: Decimal | string): string {
 export function importesDeclarados(c: CuentaDeBalanza): ImportesDeclarados {
   const signo = c.natur === 'A' ? -1 : 1;
   return {
-    SaldoIni: formatearImporte(new Decimal(c.saldo_ini_mayor).times(signo)),
+    SaldoIni: formatearImporte(new Exact(c.saldo_ini_mayor).times(signo).toFixed()),
     Debe: formatearImporte(c.debe),
     Haber: formatearImporte(c.haber),
-    SaldoFin: formatearImporte(new Decimal(c.saldo_fin_mayor).times(signo)),
+    SaldoFin: formatearImporte(new Exact(c.saldo_fin_mayor).times(signo).toFixed()),
   };
 }
 
@@ -177,7 +187,13 @@ export const BALANZA_CHECK_NAMES = [
   'cuentas-en-catalogo',
   'natur-coherente',
   'sin-sello',
+  'xsd',
 ] as const;
+// NOTE: 'xsd' (MNE-001-774, #608) is the SAT's own schema over the bytes
+// `balance generate` would build. It is the one check that is not a function
+// of the context: it runs xmllint over those bytes, so `correrVerificaciones`
+// leaves it to the caller that holds them (`xsdFindings`, below). Last, so
+// its finding comes after the ones that name the account.
 // NOTE: 'mayor-sin-agregar' was retired with #323. It warned that ledger
 // accounts with subaccounts went out at zero because this generator declared
 // each account's OWN balance. The balanza now comes rolled up from
@@ -198,6 +214,8 @@ export interface HallazgoBalanza {
   referencia: string;
   /** El porqué, en español y CON LA CIFRA que falla dentro. */
   detalle: string;
+  /** When set, the screen renders the catalogue text; `detalle` holds its English (#608). */
+  messageKey?: KeyedText;
 }
 
 /** El catálogo contra el que se coteja la balanza. */
@@ -410,7 +428,46 @@ export function verificarSello(ctx: ContextoDeVerificacion): HallazgoBalanza[] {
   ];
 }
 
-const REGISTRO: Record<BalanzaCheckName, (ctx: ContextoDeVerificacion) => HallazgoBalanza[]> = {
+/** A refusal of the official XSD as the one blocking finding of the whole file. */
+function xsdFinding(refusal: OfficialXsdRefusal): HallazgoBalanza {
+  return {
+    check: 'xsd',
+    severity: 'blocking',
+    referencia: '',
+    detalle: refusal.message,
+    ...(refusal.messageKey ? { messageKey: refusal.messageKey } : {}),
+  };
+}
+
+/**
+ * `xsd` · the official XSD over the bytes (MNE-001-774). A rejection, or an
+ * xmllint that did not run, blocks: the same verdict `balance generate`
+ * refuses with (#608).
+ */
+export function xsdFindings(xml: string): HallazgoBalanza[] {
+  const refusal = officialXsdRefusal(xml, 'trialBalance');
+  return refusal === null ? [] : [xsdFinding(refusal)];
+}
+
+/**
+ * `xsd` when there are no bytes to judge: the builder refused them (an RFC with
+ * no RFC shape, no account to declare, `C` without FechaModBal…), and
+ * `balance generate` refuses for the same `cause`. Blocking, never clean.
+ * A keyed cause travels as a one-item list, so it renders in the language of
+ * the frame (MNE-001-775); a prose one, the serializer's, as written.
+ */
+export function xsdFindingWithoutFile(cause: string | KeyedText): HallazgoBalanza {
+  const schema = path.basename(OFFICIAL_SCHEMAS.trialBalance);
+  return xsdFinding(
+    typeof cause === 'string'
+      ? new OfficialXsdRefusal('not_built', { schema, cause })
+      : new OfficialXsdRefusal('not_built', { schema }, { cause: { join: '', items: [cause] } })
+  );
+}
+
+type DataCheck = Exclude<BalanzaCheckName, 'xsd'>;
+
+const REGISTRO: Record<DataCheck, (ctx: ContextoDeVerificacion) => HallazgoBalanza[]> = {
   saldos: verificarSaldos,
   redondeo: verificarRedondeo,
   'cuentas-en-catalogo': verificarCuentasEnCatalogo,
@@ -418,13 +475,18 @@ const REGISTRO: Record<BalanzaCheckName, (ctx: ContextoDeVerificacion) => Hallaz
   'sin-sello': verificarSello,
 };
 
-/** Corre la batería, o exactamente las que se nombren, en el orden publicado. */
+/**
+ * Runs the battery, or exactly the checks named, in the published order.
+ * Never `xsd`: that one judges bytes, and its caller runs `xsdFindings`.
+ */
 export function correrVerificaciones(
   ctx: ContextoDeVerificacion,
   cuales: readonly BalanzaCheckName[] = BALANZA_CHECK_NAMES
 ): HallazgoBalanza[] {
   const pedidas = new Set(cuales);
-  return BALANZA_CHECK_NAMES.filter((n) => pedidas.has(n)).flatMap((n) => REGISTRO[n](ctx));
+  return BALANZA_CHECK_NAMES.filter((n): n is DataCheck => n !== 'xsd' && pedidas.has(n)).flatMap(
+    (n) => REGISTRO[n](ctx)
+  );
 }
 
 /** Cuenta de hallazgos en el vocabulario del contrato de códigos de salida. */

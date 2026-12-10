@@ -12,6 +12,7 @@ import { seedPolicies } from '../../src/services/policy/policy-service.js';
 import { registerPayRunCommand } from '../../src/cli/pay-run-command.js';
 import { registerPayCalendarCommand } from '../../src/cli/pay-schedule-command.js';
 import { crearEntidadHermana, crearInquilino, type Fixture } from './helpers/tenant-fixture.js';
+import { loadClassOneRiskPremium } from './helpers/risk-premium.js';
 import { apartarCatalogos } from './helpers/catalogos-globales.js';
 
 // ============================================================
@@ -113,6 +114,7 @@ const liabilities = async (id: string) =>
 
 beforeAll(async () => {
   f = await crearInquilino('MNE-001-068 · pay run from the terminal');
+  await loadClassOneRiskPremium(f.tenantId, f.entityId); // MNE-001-927
   sibling = await crearEntidadHermana(f, 'MNE-001-068 · sibling');
   await seedPolicies({ tenantId: f.tenantId, entityId: f.entityId });
   email = (await query<{ email: string }>('SELECT email FROM users WHERE id = $1', [f.userId])).rows[0].email;
@@ -157,6 +159,18 @@ describe('pay-run create · calculate · approve from the terminal', () => {
     runId = String(row.id);
     expect(row.status).toBe('draft');
     expect(row.tax_year).toBe(2026);
+  });
+
+  // MNE-001-659: a period holds one regular run, and the terminal says which.
+  it('a second regular create over the same period is blocked, names the run and writes none', async () => {
+    const r = await cli(['create', '--period', periodId, '--json']);
+    expect(r.exitCode).toBe(5);
+    expect(r.errs[0]).toMatchObject({
+      key: 'payrun.create.regular_run_exists',
+      params: { period: periodId, run: runId, status: 'draft' },
+    });
+    const { rows } = await query<{ id: string }>('SELECT id FROM pay_runs WHERE pay_period_id = $1', [periodId]);
+    expect(rows).toEqual([{ id: runId }]);
   });
 
   it('calculate writes one paycheck per employee, with the employer IMSS quota, and totals the run', async () => {

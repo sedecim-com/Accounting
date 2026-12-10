@@ -233,7 +233,9 @@ describe('el cuerpo publicado es el que la API valida', () => {
     // gana cota a `count`, que era un bucle de INSERT sin tope. El censo es
     // una cifra a mano a propósito — subirla obliga a mirar qué ruta se añadió,
     // que es lo que este archivo existe para provocar.
-    expect(conCuerpo.length).toBe(63);
+    // 65 since MNE-001-906: `POST /pre-registrations/:id/answer`, at both mounts of the ingestion router.
+    // 66 since MNE-001-976: `PUT /payroll/employees/:id/w4`.
+    expect(conCuerpo.length).toBe(66);
   });
 
   it('el cuerpo es obligatorio cuando el esquema rechaza el objeto vacío', () => {
@@ -339,7 +341,7 @@ describe('el documento se sostiene solo', () => {
     a.get('/x', (_req, res) => res.json({}));
     app.use('/v1/dup', a);
     app.use('/v1/dup', a);
-    expect(() => construirOpenAPI(app)).toThrow(/mismo operationId/);
+    expect(() => construirOpenAPI(app)).toThrow(/same operationId/);
   });
 
   it('los caminos de Express se publican con la plantilla de OpenAPI', () => {
@@ -485,8 +487,7 @@ describe('de Zod a JSON Schema: lo que la API usa', () => {
     // limitarse a advertir que hay algo más.
     const acotado = arregloAcotado(z.string(), {
       tope: 500,
-      plural: 'cosas',
-      salida: 'pártelo',
+      refusal: 'error.VALIDATION_ERROR.cap.pre_registration_ids',
       minimo: 1,
     });
     expect(conv(acotado)).toEqual({
@@ -524,7 +525,7 @@ describe('el conversor se niega a adivinar', () => {
     ['z.nativeEnum', z.nativeEnum({ A: 'a', B: 'b' })],
   ])('%s no está traducido y lanza en vez de emitir un hueco', (_nombre, esquema) => {
     expect(rechaza(esquema as z.ZodTypeAny)).toThrow(ZodNoTraducible);
-    expect(rechaza(esquema as z.ZodTypeAny)).toThrow(/no está traducid/);
+    expect(rechaza(esquema as z.ZodTypeAny)).toThrow(/is not translated/);
   });
 
   it('el error dice DÓNDE, con el camino dentro del esquema', () => {
@@ -537,13 +538,13 @@ describe('el conversor se niega a adivinar', () => {
   it('una comprobación de cadena sin traducir también lanza', () => {
     // `.startsWith()` es una comprobación de Zod que JSON Schema sólo puede
     // expresar como `pattern`, y traducirla mal es peor que no traducirla.
-    expect(rechaza(z.string().startsWith('MX'))).toThrow(/comprobación de cadena "startsWith"/);
+    expect(rechaza(z.string().startsWith('MX'))).toThrow(/string check "startsWith"/);
   });
 
   it('una expresión regular con banderas lanza: `pattern` no las tiene', () => {
     // Publicar /^abc$/i como `"^abc$"` convierte una regla que acepta «ABC»
     // en una que la rechaza. El contrato diría otra cosa que la API.
-    expect(rechaza(z.string().regex(/^abc$/i))).toThrow(/banderas/);
+    expect(rechaza(z.string().regex(/^abc$/i))).toThrow(/has flags/);
   });
 
   it('`z.preprocess` lanza: lo de dentro no es lo que el cliente manda', () => {

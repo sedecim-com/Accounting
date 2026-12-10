@@ -71,7 +71,6 @@ import { declareRisk, riskOf, type RiskDeclaration } from './risk.js';
 export const RIESGOS_RETROFIT: Record<string, RiskDeclaration> = {
   // ── Sólo leen ──
   entities: { risk: 'lectura', agent: true },
-  providers: { risk: 'lectura', agent: true },
   sessions: { risk: 'lectura', agent: true },
   drafts: { risk: 'lectura', agent: true },
   whoami: { risk: 'lectura', agent: true },
@@ -100,23 +99,40 @@ export const RIESGOS_RETROFIT: Record<string, RiskDeclaration> = {
   // llave de idempotencia al comando principal de la interfaz, que es absurdo
   // y no protegería de nada. Lo que sí escriben —la sesión, los mensajes y los
   // borradores que dejan sus herramientas— queda dicho.
+  //
+  // LOCALITY (MNE-001-694, #952). The eight leaves that declare it so far are
+  // the ones whose answer is not open: `chat` and `ask` spend a model
+  // credential and stay local at first (owner, RS-5, 26 Nov); `init` is never
+  // remote in the first deliverable (RS-6); `lang`, `login` and `logout` write
+  // the caller's own config and credential. The rest are in LOCALITY_BASELINE.
   chat: {
     risk: 'escritura',
     agent: false,
     writes: 'ai_sessions, ai_messages; and, through its tools, ai_drafts, ai_questions, ai_external_ops',
+    remote: 'local-only',
+    interactive: true,
   },
   ask: {
     risk: 'escritura',
     agent: false,
     writes: 'ai_sessions, ai_messages; and, through its tools, ai_drafts, ai_questions, ai_external_ops',
+    remote: 'local-only',
   },
-  lang: { risk: 'escritura', agent: false, writes: '~/.mnemosine/config.json (the language of the CLI and the agent)' },
-  login: { risk: 'escritura', agent: false, writes: 'the identity provider local credential' },
-  logout: { risk: 'escritura', agent: false, writes: 'the local credential (it deletes it)' },
+  lang: {
+    risk: 'escritura',
+    agent: false,
+    writes: '~/.mnemosine/config.json (the language of the CLI and the agent)',
+    remote: 'local-only',
+  },
+  // Interactive: the person finishes it in a browser, or types a device code.
+  login: { risk: 'escritura', agent: false, writes: 'the identity provider local credential', remote: 'local-only', interactive: true },
+  logout: { risk: 'escritura', agent: false, writes: 'the local credential (it deletes it)', remote: 'local-only' },
   init: {
     risk: 'escritura',
     agent: false,
     writes: 'tenants, legal_entities, users, accounts, account_roles, policy_decisions, mnemosine.config.json',
+    remote: 'local-only',
+    interactive: true,
   },
   'pending define': { risk: 'escritura', agent: false, writes: 'policy_decisions' },
   'pending dismiss': { risk: 'escritura', agent: false, writes: 'policy_decisions' },

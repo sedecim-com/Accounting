@@ -7,6 +7,7 @@ import {
   createVendor,
   updateVendor,
   setVendorTerms,
+  setVendorTaxId,
   normalizeTaxId,
   taxIdTypeForCountry,
   parsePaymentTerms,
@@ -16,6 +17,7 @@ import {
 import { resolveAccount } from '../services/accounting/account-service.js';
 import { resolveReviewer } from '../ai/draft-service.js';
 import type { Palette } from './palette.js';
+import { t } from '../i18n/index.js';
 import { entityScope } from '../database/scope.js';
 import {
   declareRisk,
@@ -32,6 +34,7 @@ import {
   optionByKey,
   argumentByKey,
 } from './kernel/index.js';
+import { registerVendorTaxFormLeaves, type VendorTaxFormIo } from './vendor-1099-command.js';
 
 // ============================================================
 // mnemosine vendor
@@ -49,6 +52,14 @@ import {
 // decide who gets paid, and none of that may be changed by
 // something that cannot be asked why.
 //
+// The tax id is not a field of `vendor edit`: correcting it is
+// `vendor tax set` (MNE-001-664, #607), which demands a reason
+// and keeps the old and the new value in the audit row.
+//
+// A US payee's W-9 and the 1099-NEC live in vendor-1099-command.ts
+// (`vendor w9 record`, `vendor 1099 generate|list|mark-filed`,
+// MNE-001-991): the TIN of an individual never travels in argv.
+//
 // There is no bank flag anywhere in this family. Changing a
 // vendor's bank details is one of the three gates a human never
 // delegates, and it needs a pending state, out-of-band
@@ -56,7 +67,7 @@ import {
 // A `--clabe` here would look like that gate and be none of it.
 // ============================================================
 
-export interface VendorCommandDeps {
+export interface VendorCommandDeps extends VendorTaxFormIo {
   palette: Palette;
   shutdown: (code: number) => Promise<void> | void;
   reportError: (err: unknown) => void;
@@ -118,9 +129,9 @@ Examples:
 `,
   show: `
 Examples:
-  # Identity, terms, currency and flags.
+  # Show the identity, the terms, the currency and the flags of a vendor.
   mnemosine vendor show "Papeleria del Centro"
-  # Add the activity section.
+  # Add the activity section to what it shows.
   mnemosine vendor show "Papeleria del Centro" --include activity
 `,
   create: `
@@ -221,17 +232,13 @@ export function registerVendorCommand(program: Command, deps: VendorCommandDeps)
       const parts = (opts.include ?? '').split(',').map((p) => p.trim()).filter(Boolean);
       for (const part of parts) {
         if (!(INCLUDABLE as readonly string[]).includes(part)) {
-          throw usageError(
-            `Cannot include "${part}". This command can include: ${INCLUDABLE.join(', ')}. ` +
-              '"compliance" needs the vendor_tax_profiles and vendor_compliance_checks tables, and ' +
-              '"bank" needs the audited decrypt path — neither exists yet.'
-          );
+          throw usageError({ key: 'ap.vendor.show.include_unknown', params: { part, parts: INCLUDABLE.join(', ') } });
         }
       }
 
       const found = await resolveVendor(ctx.entityId, ref);
       const full = await getVendorById(found.id, entityScope(ctx.tenantId, ctx.entityId), { includeActivity: parts.includes('activity') });
-      if (!full) throw notFound(`Vendor ${ref} disappeared while reading it.`);
+      if (!full) throw notFound({ key: 'ap.vendor.show.disappeared', params: { ref } });
 
       // The encrypted bank columns never leave the service; what a reader
       // gets is bank_details_on_file, which is the fact they need.
@@ -279,29 +286,29 @@ export function registerVendorCommand(program: Command, deps: VendorCommandDeps)
         if (opts.taxId) {
           const declared = opts.taxIdType ?? taxIdTypeForCountry(ctx.country);
           if (!declared) {
-            throw usageError(
-              `This entity is incorporated in "${ctx.country}", which has no default tax id type. ` +
-                `Say which one with --tax-id-type ${TAX_ID_TYPES.join('|')}.`
-            );
+            throw usageError({
+              key: 'ap.vendor.create.no_default_tax_id_type',
+              params: { country: ctx.country, types: TAX_ID_TYPES.join('|') },
+            });
           }
           if (!(TAX_ID_TYPES as readonly string[]).includes(declared)) {
-            throw usageError(`Unknown --tax-id-type "${declared}". Use one of: ${TAX_ID_TYPES.join(', ')}.`);
+            throw usageError({
+              key: 'ap.vendor.create.tax_id_type_unknown',
+              params: { value: declared, types: TAX_ID_TYPES.join(', ') },
+            });
           }
           const checked = normalizeTaxId(opts.taxId, declared as TaxIdType);
           taxId = checked.taxId;
           taxIdType = checked.taxIdType;
           taxRule = checked.rule;
         } else if (opts.taxIdType) {
-          throw usageError('--tax-id-type was given without --tax-id.');
+          throw usageError({ key: 'ap.vendor.create.tax_id_type_alone' });
         }
 
         // ---- terms: parsed now, so a due date can be computed later ----
         const terms = parsePaymentTerms(opts.terms ?? 'Net 30');
         if (!terms.recognized) {
-          throw usageError(
-            `Payment terms "${opts.terms}" were not understood, so no due date could ever be computed ` +
-              'from them. Use "Net 30", "2/10 Net 30" or "Due on receipt".'
-          );
+          throw usageError({ key: 'ap.vendor.create.terms_not_understood', params: { terms: opts.terms ?? '' } });
         }
 
         const accountId = opts.defaultAccount
@@ -336,13 +343,11 @@ export function registerVendorCommand(program: Command, deps: VendorCommandDeps)
             `${deps.palette.dim(`(${created.payment_terms}, ${created.currency_code})`)}\n`
         );
         if (taxRule) {
-          process.stderr.write(deps.palette.dim(`  Tax id ${taxId} accepted under: ${taxRule}.\n`));
-        } else {
           process.stderr.write(
-            deps.palette.yellow(
-              '  No tax id on file. A received CFDI cannot be matched to this vendor and it cannot appear in a DIOT or a 1099.\n'
-            )
+            deps.palette.dim(`  ${t('ap.vendor.create.tax_id_accepted', { taxId: taxId ?? '', rule: taxRule })}\n`)
           );
+        } else {
+          process.stderr.write(deps.palette.yellow(`  ${t('ap.vendor.create.no_tax_id')}\n`));
         }
       })
   );
@@ -377,10 +382,7 @@ export function registerVendorCommand(program: Command, deps: VendorCommandDeps)
           ...(opts.notes !== undefined ? { notes: opts.notes } : {}),
         };
         if (Object.keys(patch).length === 0) {
-          throw usageError(
-            'Nothing to change. Pass --name, --contact, --email, --phone or --notes. ' +
-              'Payment terms are `vendor terms set`; bank details are not editable from here.'
-          );
+          throw usageError({ key: 'ap.vendor.edit.nothing_to_change' });
         }
         const reviewer = await resolveReviewer(ctx.tenantId, opts.user);
         const updated = await updateVendor(target.id, entityScope(ctx.tenantId, ctx.entityId), patch, {
@@ -389,8 +391,10 @@ export function registerVendorCommand(program: Command, deps: VendorCommandDeps)
           reason: opts.reason,
         });
         process.stdout.write(
-          `${deps.palette.green('✔')} ${updated.vendor_number} updated ` +
-            `${deps.palette.dim(`(${Object.keys(patch).join(', ')})`)}\n`
+          `${deps.palette.green('✔')} ${t('ap.vendor.edit.done', {
+            number: String(updated.vendor_number),
+            fields: deps.palette.dim(Object.keys(patch).join(', ')),
+          })}\n`
         );
       })
   );
@@ -410,7 +414,7 @@ export function registerVendorCommand(program: Command, deps: VendorCommandDeps)
       run(async () => {
         const ctx = await entityOf(opts);
         if (opts.terms === undefined && opts.currency === undefined) {
-          throw usageError('Nothing to set. Pass --terms, --currency, or both.');
+          throw usageError({ key: 'ap.vendor.terms.nothing_to_set' });
         }
         const target = await resolveVendor(ctx.entityId, ref);
         const reviewer = await resolveReviewer(ctx.tenantId, opts.user);
@@ -427,12 +431,86 @@ export function registerVendorCommand(program: Command, deps: VendorCommandDeps)
             `${deps.palette.bold(String(updated.payment_terms))} ${updated.currency_code}\n`
         );
         if (parsed) {
-          const due = parsed.netDays === null ? 'no net term' : `due ${parsed.netDays} days after the bill date`;
-          const disc = parsed.discountPct === null
-            ? ''
-            : `, ${parsed.discountPct}% off if paid within ${parsed.discountDays} days`;
-          process.stderr.write(deps.palette.dim(`  Read as: ${due}${disc}.\n`));
+          const readAs = t('ap.vendor.terms.read_as', {
+            net: parsed.netDays === null ? 'none' : 'days',
+            days: parsed.netDays ?? 0,
+            discount: parsed.discountPct === null ? 'none' : 'pct',
+            pct: parsed.discountPct ?? 0,
+            discountDays: parsed.discountDays ?? 0,
+          });
+          process.stderr.write(deps.palette.dim(`  ${readAs}\n`));
         }
       })
   );
+  // ---- vendor tax set ----------------------------------------------
+  // MNE-001-664 (#607): the remedy the DIOT finding and the vouchers file name,
+  // under the aliases of its customer twin (`customer tax set`).
+  const tax = describeCommand(vendor.command('tax').alias('fiscal'), 'help.vendor.tax.description');
+  const taxSet = describeCommand(tax.command('set').alias('fijar'), 'help.vendor.tax.set.description');
+  argumentByKey(taxSet, '<vendor>', 'help.vendor.tax.set.argument.vendor');
+  withContext(taxSet);
+  optionByKey(taxSet, '--tax-id <id>', 'help.vendor.tax.set.option.tax_id', { mandatory: true });
+  optionByKey(taxSet, '--tax-id-type <type>', 'help.vendor.tax.set.option.tax_id_type', {
+    params: { types: TAX_ID_TYPES.join(' | ') },
+  });
+  optionByKey(taxSet, '--reason <text>', 'cli.flag.reason', { mandatory: true });
+  optionByKey(taxSet, '--json', 'help.vendor.tax.set.option.json');
+  declareRisk(taxSet, { risk: 'escritura', agent: false, writes: 'vendors.tax_id/tax_id_type' });
+  taxSet.addHelpText('after', () => `\n${t('help.vendor.tax.set.footer')}\n`);
+  taxSet.action(
+    (ref: string, opts: CommonOpts & { taxId: string; taxIdType?: string; reason: string }) =>
+      run(async () => {
+        bootstrapTenant(opts.tenant);
+        const ctx = await requireExplicitEntity({ entity: opts.entity }, { home: deps.home });
+        const target = await resolveVendor(ctx.entityId, ref);
+        // The vendor's own type first: a US vendor of a Mexican entity keeps its EIN.
+        const declared = opts.taxIdType ?? target.tax_id_type ?? taxIdTypeForCountry(ctx.country);
+        if (!declared) {
+          throw usageError({
+            key: 'ap.vendor.create.no_default_tax_id_type',
+            params: { country: ctx.country, types: TAX_ID_TYPES.join('|') },
+          });
+        }
+        if (!(TAX_ID_TYPES as readonly string[]).includes(declared)) {
+          throw usageError({
+            key: 'ap.vendor.create.tax_id_type_unknown',
+            params: { value: declared, types: TAX_ID_TYPES.join(', ') },
+          });
+        }
+        const reviewer = await resolveReviewer(ctx.tenantId, opts.user);
+        const { vendor: updated, previous, rule, posted } = await setVendorTaxId(
+          target.id,
+          entityScope(ctx.tenantId, ctx.entityId),
+          { taxId: opts.taxId, taxIdType: declared as TaxIdType },
+          { userId: reviewer.userId, reason: opts.reason }
+        );
+
+        if (opts.json) {
+          render([{
+            vendor_number: updated.vendor_number, company_name: updated.company_name,
+            tax_id: updated.tax_id, tax_id_type: updated.tax_id_type,
+            previous_tax_id: previous.tax_id, previous_tax_id_type: previous.tax_id_type,
+            posted_bills: posted.bills, posted_payments: posted.payments, id: updated.id,
+          }], { json: true });
+          return;
+        }
+        const taxId = String(updated.tax_id);
+        process.stdout.write(
+          `${deps.palette.green('✔')} ${t('ap.vendor.tax.set.done', {
+            vendor: deps.palette.bold(`${String(updated.vendor_number)} ${String(updated.company_name)}`),
+            taxId,
+            type: String(updated.tax_id_type),
+            had: previous.tax_id ? 'some' : 'none',
+            previous: previous.tax_id ?? '',
+          })}\n`
+        );
+        if (posted.bills + posted.payments > 0) {
+          process.stdout.write(`  ${t('ap.vendor.tax.set.posted', { bills: posted.bills, payments: posted.payments })}\n`);
+        }
+        process.stderr.write(deps.palette.dim(`  ${t('ap.vendor.create.tax_id_accepted', { taxId, rule })}\n`));
+      })
+  );
+
+  // ---- vendor w9 record · vendor 1099 generate|list|mark-filed (MNE-001-991 part 2)
+  registerVendorTaxFormLeaves(vendor, deps, run, entityOf);
 }

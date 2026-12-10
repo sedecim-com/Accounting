@@ -1,4 +1,4 @@
-import { TIPO_RELACION, type CfdiFacts } from './cfdi-facts.js';
+import { TIPO_RELACION, hasRelation, type CfdiFacts } from './cfdi-facts.js';
 
 // ============================================================
 // CFDI TAXONOMY → ACCOUNTING TREATMENT
@@ -11,6 +11,8 @@ import { TIPO_RELACION, type CfdiFacts } from './cfdi-facts.js';
 export type AccountRole =
   // Revenue and collections
   | 'ingreso' | 'devolucion_ventas' | 'anticipo_clientes' | 'cxc' | 'banco'
+  // The contract liability a deferred-revenue calendar recognizes (MNE-001-299).
+  | 'ingreso_cobrado_por_anticipado'
   // Cash as a whole: the account whose tree the cash-flow statement reads as
   // cash (BAN-1, #324). It is NOT a posting role: no case posts to it, and
   // `banco` is where money lands. They are separate so that `banco` can live on
@@ -45,13 +47,15 @@ export type AccountRole =
   // separado. El cargo es UNO: en el estado de resultados los tres son la
   // misma línea de costo laboral devengado.
   //
-  // No hay rol para la PTU (2205) ni para la prima de antigüedad: la primera
-  // no se devenga por trabajador sino sobre la renta gravable de la entidad
-  // (LFT 120) y la segunda exige valuación actuarial (NIF D-3), así que
-  // ninguna de las dos tiene motor. Un rol sin motor es una cuenta que alguien
-  // acabará cableando a mano.
+  // The seniority premium has no role: it needs an actuarial valuation (NIF
+  // D-3) and has no engine, and a role with no engine is an account someone
+  // ends up wiring by hand. The PTU is not accrued per worker but on the
+  // entity's taxable income (LFT 120); its engine is ptu.ts (MNE-001-298).
   | 'provision_aguinaldo' | 'provision_vacaciones' | 'provision_prima_vacacional'
   | 'provision_prestaciones_gasto'
+  | 'provision_ptu' | 'ptu_gasto'
+  // The year's current income tax, proposed at close (MNE-001-300).
+  | 'isr_por_pagar' | 'isr_causado_gasto'
   // Exchange differences
   | 'utilidad_cambiaria' | 'perdida_cambiaria'
   // Tesorería (F05d): lo que cuesta mover el dinero y lo que el dinero produce.
@@ -62,7 +66,14 @@ export type AccountRole =
   // Activos (F06a): el gasto mensual y su contra-activo. El consumidor es la
   // siembra de categorías del alta, que los resuelve para dar cuentas por
   // omisión a cada categoría.
-  | 'depreciacion_gasto' | 'depreciacion_acumulada';
+  | 'depreciacion_gasto' | 'depreciacion_acumulada'
+  // The book value an asset leaves the books with, when nothing is received
+  // for it (MNE-001-879): what `asset dispose` charges. Its reader is the
+  // disposal draft (assets/asset-dispose.ts).
+  | 'perdida_baja_activo'
+  // What a sale brings above the book value (MNE-001-879, part 3): its reader
+  // is the same draft, when it carries proceeds.
+  | 'utilidad_venta_activo';
 
 export interface PostingLine {
   role: AccountRole;
@@ -170,7 +181,8 @@ export const CASES: CfdiCase[] = [
       { role: 'gasto', side: 'debit', amount: A.subtotalNeto, description: 'Expense/purchase' },
       { role: 'ieps_acreditable', side: 'debit', amount: A.ieps, description: 'IEPS', omitIfZero: true },
       { role: 'impuestos_locales_gasto', side: 'debit', amount: A.localesTras, description: 'Local taxes', omitIfZero: true },
-      // As for a PUE (MNE-001-492): the VAT is NOT creditable yet.
+      // As for a PUE (MNE-001-492): the VAT is NOT creditable yet. On an entity off Mexican books no
+      // payment releases it, so the classifier posts this line and the one of a PUE to the creditable role (MNE-001-742).
       { role: 'iva_pendiente_acreditar', side: 'debit', amount: A.ivaTrasladado, description: 'VAT pending crediting (credited with the REP)', omitIfZero: true },
       { role: 'isr_retenido_por_pagar', side: 'credit', amount: A.isrRetDue, description: 'ISR withheld from vendor', omitIfZero: true },
       { role: 'iva_retenido_por_pagar', side: 'credit', amount: A.ivaRetDue, description: 'VAT withheld from vendor', omitIfZero: true },
@@ -276,7 +288,7 @@ export const CASES: CfdiCase[] = [
     label: 'Advance payment application (received)',
     tipos: ['E'],
     directions: ['recibido'],
-    when: (f) => f.tipoRelacion === TIPO_RELACION.APLICACION_ANTICIPO,
+    when: (f) => hasRelation(f, TIPO_RELACION.APLICACION_ANTICIPO),
     posting: [
       { role: 'cxp', side: 'debit', amount: A.total, description: 'Cancellation by advance application' },
       { role: 'anticipo_proveedores', side: 'credit', amount: A.subtotalNeto, description: 'Application of the advance' },
@@ -293,7 +305,7 @@ export const CASES: CfdiCase[] = [
     label: 'Substitution of a cancelled CFDI (received)',
     tipos: ['E'],
     directions: ['recibido'],
-    when: (f) => f.tipoRelacion === TIPO_RELACION.SUSTITUCION,
+    when: (f) => hasRelation(f, TIPO_RELACION.SUSTITUCION),
     posting: null,
     requiresLinkage: true,
     notes:
@@ -327,7 +339,7 @@ export const CASES: CfdiCase[] = [
     label: 'Advance payment application (issued)',
     tipos: ['E'],
     directions: ['emitido'],
-    when: (f) => f.tipoRelacion === TIPO_RELACION.APLICACION_ANTICIPO,
+    when: (f) => hasRelation(f, TIPO_RELACION.APLICACION_ANTICIPO),
     posting: [
       { role: 'anticipo_clientes', side: 'debit', amount: A.subtotalNeto, description: 'Application of the customer advance' },
       { role: 'iva_trasladado', side: 'debit', amount: A.ivaTrasladado, description: 'Reversal of the advance VAT', omitIfZero: true },

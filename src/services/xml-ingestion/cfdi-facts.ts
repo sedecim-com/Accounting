@@ -1,5 +1,5 @@
 import Decimal from 'decimal.js';
-import type { CFDIParsed } from './cfdi-parser.js';
+import type { CFDIParsed, CfdiRelation } from './cfdi-parser.js';
 import type { UnwithheldFeesPolicy } from './withholding-law.js';
 
 // ============================================================
@@ -56,6 +56,9 @@ export interface PagoREP {
   tipoCambioP?: number;
   monto: number;
   numOperacion?: string;
+  /** CtaOrdenante and CtaBeneficiario as the receipt writes them: the payer's account and the payee's. */
+  payerAccount?: string;
+  payeeAccount?: string;
   docsRelacionados: DoctoRelacionado[];
 }
 
@@ -84,6 +87,8 @@ export interface CfdiFacts {
   moneda: string;
   tipoCambio: number;
   esMonedaExtranjera: boolean;
+  /** MNE-001-894: set when the CFDI is in a currency other than MXN and carries no TipoCambio; `tipoCambio` is then a 1 nobody stated. */
+  exchangeRateMissing?: true;
 
   // Amounts
   subtotal: number;
@@ -119,12 +124,28 @@ export interface CfdiFacts {
    * checklist reads it from the stored facts.
    */
   withholdingMismatch?: 'record_as_issued';
+  /**
+   * MNE-001-1030: the total of a received cash CFDI in another currency, in MXN, at
+   * the rate its door converts it at, which the cash limit of LISR 27-III is measured
+   * against. Set by the classifier; absent, no rate to MXN is known.
+   */
+  totalInMxn?: { amount: string; rate: string; basis: string };
+  /**
+   * MNE-001-1058: the subtotal of a received CFDI in another currency, in the books'
+   * currency at the rate its door converts it at, which the panel's thresholds are
+   * measured against. Set by the classifier; absent, the subtotal is measured as stated.
+   */
+  subtotalInBooks?: { amount: string; currency: string; rate: string; basis: string };
 
   // Complements and relations
   complementos: string[];
   docsRelacionados: DoctoRelacionado[];
-  tipoRelacion?: string;
-  uuidsRelacionados: string[];
+  /**
+   * Every CfdiRelacionados node, in the order of the file: CFDI 4.0 admits
+   * several, each with its TipoRelacion (`cfdv40.xsd:39`). Read it through
+   * `relationsOf`, `hasRelation` and `relatedUuids`, never by its first node.
+   */
+  relations: CfdiRelation[];
 
   // Other
   usoCfdi?: string;
@@ -157,6 +178,14 @@ const impuestoClave = (v: unknown) => clave(v, 3);
 const objetoImpClave = (v: unknown) => clave(v, 2);
 
 /**
+ * MNE-001-894: a CFDI in a currency other than MXN has to state its TipoCambio,
+ * so one that carries none states no rate. It is said so, never read as 1.
+ */
+export function exchangeRateMissing(cfdi: Pick<CFDIParsed, 'moneda' | 'tipoCambio'>): boolean {
+  return cfdi.tipoCambio === undefined && cfdi.moneda !== 'MXN' && cfdi.moneda !== 'XXX';
+}
+
+/**
  * Extracts the facts. `entityRfc` decides the direction: it is the piece
  * missing from today's pipeline, which makes an issued CFDI get recorded
  * as an expense (turning sales into purchases).
@@ -171,7 +200,6 @@ export function extractFacts(cfdi: CFDIParsed, entityRfc: string): CfdiFacts {
 
   const tax = breakdownTaxes(cfdi);
   const pagos = extractPagos(cfdi);
-  const rel = extractRelacionados(cfdi);
 
   return {
     uuid: cfdi.timbreFiscalDigital?.uuid ?? '',
@@ -190,6 +218,7 @@ export function extractFacts(cfdi: CFDIParsed, entityRfc: string): CfdiFacts {
     moneda: cfdi.moneda,
     tipoCambio: num(cfdi.tipoCambio) || 1,
     esMonedaExtranjera: cfdi.moneda !== 'MXN' && cfdi.moneda !== 'XXX',
+    ...(exchangeRateMissing(cfdi) ? { exchangeRateMissing: true as const } : {}),
 
     subtotal: num(cfdi.subTotal),
     descuento: num(cfdi.descuento),
@@ -199,8 +228,7 @@ export function extractFacts(cfdi: CFDIParsed, entityRfc: string): CfdiFacts {
 
     complementos: cfdi.complementos.map((c) => c.type),
     docsRelacionados: pagos,
-    tipoRelacion: rel.tipoRelacion,
-    uuidsRelacionados: rel.uuids,
+    relations: cfdi.cfdiRelacionados,
 
     usoCfdi: cfdi.receptor.usoCFDI,
     esAnticipo: detectAnticipo(cfdi),
@@ -351,6 +379,8 @@ export function extractPagosCompletos(cfdi: CFDIParsed): PagoREP[] {
       tipoCambioP: num(p['@_TipoCambioP'] ?? p.TipoCambioP) || undefined,
       monto: num(p['@_Monto'] ?? p.Monto),
       numOperacion: (p['@_NumOperacion'] ?? p.NumOperacion) as string | undefined,
+      payerAccount: (p['@_CtaOrdenante'] ?? p.CtaOrdenante) as string | undefined,
+      payeeAccount: (p['@_CtaBeneficiario'] ?? p.CtaBeneficiario) as string | undefined,
       docsRelacionados: docs,
     });
   }
@@ -386,15 +416,33 @@ function ivaDeLaParcialidad(dr: Record<string, unknown>): number | undefined {
 }
 
 /**
- * CfdiRelacionados: the TipoRelacion changes the meaning of an egreso
- * (07 = advance payment application, 03 = return, 04 = substitution). It
- * comes from the parser because it is a sibling of Comprobante, not a
- * complement.
+ * The relations as facts carry them. The ones stored before MNE-001-895
+ * (`cfdi_classifications.facts`) kept the single node the parser read then, as
+ * `tipoRelacion` and `uuidsRelacionados`.
  */
-function extractRelacionados(cfdi: CFDIParsed): { tipoRelacion?: string; uuids: string[] } {
-  const rel = cfdi.cfdiRelacionados;
-  if (!rel) return { uuids: [] };
-  return { tipoRelacion: rel.tipoRelacion || undefined, uuids: rel.uuids };
+type WithRelations = { relations?: CfdiRelation[]; tipoRelacion?: string; uuidsRelacionados?: string[] };
+
+/**
+ * CfdiRelacionados: the TipoRelacion changes the meaning of a CFDI (07 =
+ * advance payment application, 03 = return, 04 = substitution), and one CFDI
+ * can carry several nodes. Facts in the stored shape of one node are read as a
+ * list of one.
+ */
+export function relationsOf(f: WithRelations): CfdiRelation[] {
+  if (f.relations) return f.relations;
+  const uuids = f.uuidsRelacionados ?? [];
+  return f.tipoRelacion || uuids.length > 0 ? [{ tipoRelacion: f.tipoRelacion ?? '', uuids }] : [];
+}
+
+/** Whether any node carries this TipoRelacion. */
+export const hasRelation = (f: WithRelations, tipo: string): boolean =>
+  relationsOf(f).some((r) => r.tipoRelacion === tipo);
+
+/** The UUIDs named under any of `tipos`, in the order of the file; under every node when none is given. */
+export function relatedUuids(f: WithRelations, ...tipos: string[]): string[] {
+  return relationsOf(f)
+    .filter((r) => tipos.length === 0 || tipos.includes(r.tipoRelacion))
+    .flatMap((r) => r.uuids);
 }
 
 function detectAnticipo(cfdi: CFDIParsed): boolean {

@@ -7,6 +7,7 @@ import { reciboEnEntidad } from './alcance-nomina.js';
 import {
   RANK,
   worstCaseShareOfDisposable,
+  ccpaShares,
   type AmountType,
   type GarnishmentType,
 } from '../usa/garnishments/garnishment-engine.js';
@@ -54,11 +55,14 @@ import {
 // Four columns get no flag on purpose, and the reason is not the same for all
 // four — the first draft of this comment said it was, and it was wrong.
 //
-//   · `max_withholding_pct`, `total_owed` and `payee_bank_account_encrypted`
-//     have NO reader anywhere in `src/` (measured: the only hits are
-//     008_payroll.sql's own column list). Publishing a cap that does not cap
-//     or a ceiling nothing consults is decorative surface — the exact shape of
-//     lie 075 closed on the columns next door.
+//   · `max_withholding_pct` and `payee_bank_account_encrypted` have NO reader
+//     anywhere in `src/` (measured: the only hits are 008_payroll.sql's own
+//     column list). Publishing a cap that does not cap or a ceiling nothing
+//     consults is decorative surface — the exact shape of lie 075 closed on
+//     the columns next door.
+//   · `total_owed` HAS a reader since MNE-001-984: the engine stops an order
+//     at it, less what `paycheck_deductions` already withheld. A flag to file
+//     it here is the next step, not this one; until then it is written by hand.
 //   · `end_date` is different, and this tranche is what made it different. It
 //     has no reader that DECIDES money: no query in `src/` filters, gates or
 //     computes on it, and the engine's WHERE looks only at `is_active`. What
@@ -124,10 +128,9 @@ import {
 // MEASURED BY READING on 2,000 disposable with an exemption of 200 and an 80 %
 // support order: 1,800 + 1,000 = 2,800 — and paycheck-service.ts computes net
 // pay by subtraction with no clamp. Resolving it correctly means choosing
-// WHICH order loses, and the figures that would decide it are CCPA Title III
-// hard-coded in the engine — which
-// docs/investigacion/2026-09-06-normas-y-motores/motores/nomina-us.md already
-// classifies as law that belongs in a dated table. So this file does not
+// WHICH order loses, and the figures that would decide it are CCPA Title III,
+// which the engine reads from legal_parameters on the pay date (MNE-001-327),
+// and the law it would take to rank them is not loaded. So this file does not
 // resolve it; it REFUSES to file a set whose engine ceilings
 // (`worstCaseShareOfDisposable`) add past 100 % of disposable earnings, in
 // either filing order (Witness WIT-02, #272). The leaf still prints the
@@ -269,8 +272,9 @@ export function requireGarnishmentType(value: string | undefined): GarnishmentTy
  *
  * And lifting that gate would not help, because the arithmetic behind it is
  * not Mexican law: the caps `behaviourOf` routes to are `ccpaChildSupportCap`
- * 50/55/60/65 % (:50-53) and the creditor ceiling of 25 % or the excess over
- * 30 × 7.25 USD (:203-204) — CCPA Title III, not LFT art. 110. There is no
+ * 50/55/60/65 % and the creditor ceiling of 25 % or the excess over 30 × the
+ * federal minimum wage — CCPA Title III, read from the US rows of
+ * legal_parameters (MNE-001-327), not LFT art. 110. There is no
  * Mexican garnishment ceiling anywhere in a dated table: legal-parameters-seed
  * carries eight MX keys and none of them is one, and the corpus records the
  * gap in writing. Applying US percentages to a Mexican judge's order would be
@@ -296,8 +300,8 @@ export function refuseOrderWithoutAnEngine(type: GarnishmentType, countryCode: s
     throw new ValidationError(
       'A Mexican maintenance order (pension_alimenticia) cannot be filed here yet. The engine ' +
         'would treat it as child support and apply the CCPA Title III caps (50/55/60/65 % of ' +
-        'disposable earnings), which are US statute hard-coded in the engine, not LFT art. 110 ' +
-        'in a dated table — and no Mexican garnishment ceiling exists in legal_parameters. ' +
+        'disposable earnings), which are US statute (the ccpa.* rows of legal_parameters), not ' +
+        'LFT art. 110 — and no Mexican garnishment ceiling exists in legal_parameters. ' +
         'Recording it would either withhold under a foreign statute\'s caps (a US employee, ' +
         'whose paycheck does run the cascade) or withhold nothing at all (any other country, ' +
         'where the cascade never runs), and neither of those is the order the judge wrote.'
@@ -664,10 +668,11 @@ async function liveCapAnswersOf(
  * Both refusals name the order already on file, so the operator can archive it
  * or correct the new one. Neither is silent, and neither invents a figure.
  */
-function refuseWhatTheCascadeCannotCompute(
+async function refuseWhatTheCascadeCannotCompute(
   order: PreparedGarnishment,
-  live: LiveCapAnswers[]
-): void {
+  live: LiveCapAnswers[],
+  client: pg.PoolClient
+): Promise<void> {
   if (LEVY_TYPES.includes(order.garnishment_type)) {
     const other = live.find((o) => LEVY_TYPES.includes(o.garnishment_type));
     if (other) {
@@ -691,16 +696,22 @@ function refuseWhatTheCascadeCannotCompute(
   // 200 exemption and an 80 % support order, 1,800 + 1,000 = 2,800. Deciding
   // which order loses is law this file does not invent; refusing the set whose
   // own engine ceilings add past the whole cheque is not. Checked on the set
-  // AFTER this order joins, so the refusal holds in either filing order.
-  const share = worstCaseShareOfDisposable([
-    ...live,
-    {
-      garnishment_type: order.garnishment_type,
-      supports_second_family: mine.supports_second_family,
-      arrears_over_12_weeks: mine.arrears_over_12_weeks,
-    },
-  ]);
-  if (share > 100 && live.length > 0) {
+  // AFTER this order joins, so the refusal holds in either filing order. The
+  // shares are the law in force on the order's start date (MNE-001-327), read
+  // only when another order is live: alone, an order cannot pass 100 %.
+  if (live.length === 0) return;
+  const share = worstCaseShareOfDisposable(
+    [
+      ...live,
+      {
+        garnishment_type: order.garnishment_type,
+        supports_second_family: mine.supports_second_family,
+        arrears_over_12_weeks: mine.arrears_over_12_weeks,
+      },
+    ],
+    await ccpaShares(order.start_date, client)
+  );
+  if (share > 100) {
     const others = live
       .map((o) => `${o.garnishment_type} ${o.id}${o.case_number ? ` (case ${o.case_number})` : ''}`)
       .join(', ');
@@ -776,9 +787,10 @@ export async function recordGarnishment(
       forUpdate: true,
     });
     refuseOrderWithoutAnEngine(order.garnishment_type, employee.country_code);
-    refuseWhatTheCascadeCannotCompute(
+    await refuseWhatTheCascadeCannotCompute(
       order,
-      await liveCapAnswersOf(employee.id, scope, client)
+      await liveCapAnswersOf(employee.id, scope, client),
+      client
     );
 
     const inserted = await client

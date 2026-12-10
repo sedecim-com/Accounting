@@ -1,4 +1,5 @@
 import type { Command } from 'commander';
+import { t } from '../i18n/index.js';
 import { bootstrapTenant } from '../ai/context.js';
 import {
   runLedgerChecks,
@@ -10,6 +11,8 @@ import {
   getAccountBalanceByPeriod,
   resolveAccount,
 } from '../services/accounting/account-service.js';
+import { censusSubcentWithParents, draftSubcentAdjustment } from '../services/accounting/subcent-census.js';
+import { resolveReviewer } from '../ai/draft-service.js';
 import type { Palette } from './palette.js';
 import {
   declareRisk,
@@ -40,6 +43,12 @@ import {
 // jamás se escribe desde aquí — escribir es asunto de entry post y de
 // nadie más. El saldo descompuesto comparte servicio con `account
 // balance show` a propósito: dos puertas, UNA aritmética.
+//
+// One leaf writes, and it writes a DRAFT (MNE-001-863): `ledger subcent
+// correct` leaves the adjusting entry of the fractions `ledger subcent list`
+// names, for a person to post with `entry post`. They are two leaves because
+// permission never depends on a flag (kernel/risk.ts): the census is the
+// agent's to read, the draft is a person's to ask for.
 // ============================================================
 
 export interface LedgerCommandDeps {
@@ -79,7 +88,7 @@ Examples:
   # One named check, scoped to a single account and period.
   mnemosine ledger check --check balance --account 1120 --period 2026-07
   # Every check, with warnings blocking too.
-  mnemosine ledger check --check balance,audit-trail,continuity --strict
+  mnemosine ledger check --check balance,audit-trail,continuity,year-sweep --strict
 `,
   staleDraftList: `
 Examples:
@@ -141,7 +150,7 @@ export function registerLedgerCommand(program: Command, deps: LedgerCommandDeps)
   check.action((opts: CommonOpts & { check?: string; account?: string; period?: string; strict?: boolean }) =>
     run(async () => {
       if (opts.check === '') {
-        process.stdout.write(`Verificaciones disponibles: ${LEDGER_CHECK_NAMES.join(', ')}\n`);
+        process.stdout.write(`${t('ledger.account.map.check.available', { checks: LEDGER_CHECK_NAMES.join(', ') })}\n`);
         return;
       }
       const nombres = opts.check?.split(',').map((c) => c.trim()).filter(Boolean);
@@ -150,13 +159,21 @@ export function registerLedgerCommand(program: Command, deps: LedgerCommandDeps)
         account: opts.account,
         period: opts.period,
       });
-      render(findings as unknown as Row[], { ...opts, idField: 'referencia' });
+      // A finding with a catalogue key is painted in the reader's language here, at the edge.
+      const shown = findings.map(({ detail_key, detail_params, ...f }) =>
+        detail_key ? { ...f, detalle: t(detail_key, detail_params) } : f
+      );
+      render(shown, { ...opts, idField: 'referencia' });
       const blocking = findings.filter((f) => f.severity === 'blocking').length;
       const warning = findings.filter((f) => f.severity === 'warning').length;
       process.stderr.write(
         findings.length === 0
-          ? deps.palette.green(`✔ el mayor pasa ${nombres?.length ? nombres.join(', ') : 'las verificaciones bloqueantes'}\n`)
-          : deps.palette.yellow(`${blocking} hallazgo(s) bloqueante(s), ${warning} advertencia(s)\n`)
+          ? deps.palette.green(
+              `${t('ledger.ledger.check.passes', {
+                checks: nombres?.length ? nombres.join(', ') : t('ledger.ledger.check.blocking_checks'),
+              })}\n`
+            )
+          : deps.palette.yellow(`${t('ledger.ledger.check.findings', { blocking, warning })}\n`)
       );
       return checkExitCode({ blocking, warning }, { strict: opts.strict });
     })
@@ -180,12 +197,66 @@ export function registerLedgerCommand(program: Command, deps: LedgerCommandDeps)
     run(async () => {
       const ctx = await entityOf(opts);
       const dias = parseInt(opts.days, 10);
-      if (!Number.isFinite(dias) || dias < 0) throw usageError(`--days ilegible: "${opts.days}".`);
+      if (!Number.isFinite(dias) || dias < 0) throw usageError({ key: 'ledger.ledger.stale_draft.days_unreadable', params: { value: opts.days } });
       const rows = await listStaleDrafts(ctx.entityId, { days: dias, period: opts.period });
       render(rows as unknown as Row[], { ...opts, idField: 'entry_number' });
       if (rows.length > 0) {
-        note(`${rows.length} borrador(es) con más de ${dias} días. Se aplican con entry post, o se retiran.`);
+        note(t('ledger.ledger.stale_draft.found', { count: rows.length, days: dias }));
       }
+    })
+  );
+
+  // ---- ledger subcent list | correct (MNE-001-863) ----------------
+  const subcent = describeCommand(ledger.command('subcent').alias('subcentavo'), 'help.ledger.subcent.description');
+  const subcentList = describeCommand(subcent.command('list').alias('listar'), 'help.ledger.subcent.list.description');
+  withOutput(withSelection(withContext(subcentList)));
+  declareRisk(subcentList, { risk: 'lectura', agent: true });
+  subcentList.addHelpText('after', () => `\n${t('help.ledger.subcent.list.footer')}\n`);
+  subcentList.action((opts: CommonOpts) =>
+    run(async () => {
+      const ctx = await entityOf(opts);
+      const { accounts, parents } = await censusSubcentWithParents(ctx.entityId);
+      // `stored`, not `balance`: the table prints a column named as money with two decimals, and
+      // these are the four the ledger holds.
+      const rows: Row[] = accounts.map(({ account_code, account_name, balance, fraction, unsquared_months }) => ({
+        account_code, account_name, stored: balance, fraction, unsquared_months: unsquared_months.join(', '),
+      }));
+      // MNE-001-1026: a parent holds no fraction of its own to take out, only months the file refuses.
+      for (const p of parents) {
+        rows.push({ account_code: p.account_code, account_name: p.account_name, stored: null, fraction: null, unsquared_months: p.unsquared_months.join(', ') });
+      }
+      render(rows, { ...opts, idField: 'account_code' });
+      note(t(accounts.length === 0 ? 'ledger.ledger.subcent.none' : 'ledger.ledger.subcent.found', { count: accounts.length }));
+      if (parents.length > 0) note(t('ledger.ledger.subcent.parents', { count: parents.length }));
+    })
+  );
+
+  const subcentCorrect = describeCommand(
+    subcent.command('correct').alias('corregir'),
+    'help.ledger.subcent.correct.description'
+  );
+  withOutput(withContext(subcentCorrect));
+  // Not the agent's: the entry moves posted money, and a person asks for it and posts it.
+  declareRisk(subcentCorrect, { risk: 'escritura', writes: 'one adjusting draft entry, never a posted one' });
+  subcentCorrect.addHelpText('after', () => `\n${t('help.ledger.subcent.correct.footer')}\n`);
+  subcentCorrect.action((opts: CommonOpts & { user?: string }) =>
+    run(async () => {
+      const ctx = await entityOf(opts);
+      const reviewer = await resolveReviewer(ctx.tenantId, opts.user);
+      const { entry, period, date } = await draftSubcentAdjustment({ tenantId: ctx.tenantId, entityId: ctx.entityId }, reviewer.userId);
+      const drafted = {
+        entry_number: entry.entry_number,
+        entry_date: date,
+        period,
+        lines: entry.lines?.length ?? 0,
+      };
+      if (opts.json) {
+        render([drafted], { json: true, idField: 'entry_number' });
+        return;
+      }
+      process.stdout.write(
+        `${t('ledger.ledger.subcent.drafted', { entry: drafted.entry_number, date: drafted.entry_date, period, count: drafted.lines })}\n`
+      );
     })
   );
 
@@ -208,11 +279,20 @@ export function registerLedgerCommand(program: Command, deps: LedgerCommandDeps)
       // fiar, y el motivo está siempre en el periodo anterior: es de ahí de
       // donde el cierre duro arrastra el acumulado.
       const sinArrastre = aux.periodo_anterior
-        ? `sin arrastre: ${aux.periodo_anterior.period_name} está '${aux.periodo_anterior.status}'`
-        : 'sin periodo anterior: no hay acumulado que arrastrar';
+        ? t('ledger.ledger.auxiliary.no_carry', {
+            period: aux.periodo_anterior.period_name,
+            status: aux.periodo_anterior.status,
+          })
+        : t('ledger.ledger.auxiliary.no_previous');
       note(
-        `${aux.account_code} ${aux.account_name} · ${aux.period_name} (${aux.period_status}) · ` +
-          `inicial ${aux.inicial}${aux.inicial_confiable ? '' : ` (${sinArrastre})`}`
+        t('ledger.ledger.auxiliary.heading', {
+          code: aux.account_code,
+          name: aux.account_name,
+          period: aux.period_name,
+          status: aux.period_status,
+          beginning: aux.inicial,
+          unreliable: aux.inicial_confiable ? '' : ` (${sinArrastre})`,
+        })
       );
       render(aux.movimientos as unknown as Row[], {
         ...opts,
@@ -220,9 +300,9 @@ export function registerLedgerCommand(program: Command, deps: LedgerCommandDeps)
         idField: 'entry_number',
       });
       note(
-        `cargos ${aux.cargos} · abonos ${aux.abonos} · final ${aux.final}` +
+        t('ledger.ledger.auxiliary.totals', { debits: aux.cargos, credits: aux.abonos, ending: aux.final }) +
           (aux.final !== aux.final_calculado
-            ? deps.palette.yellow(` (calculado ${aux.final_calculado}: hay deriva — corre ledger check)`)
+            ? deps.palette.yellow(t('ledger.ledger.auxiliary.drift', { computed: aux.final_calculado }))
             : '')
       );
     })
@@ -241,7 +321,7 @@ export function registerLedgerCommand(program: Command, deps: LedgerCommandDeps)
   balShow.action((opts: CommonOpts & { account: string; asOf?: string; period?: string; dim?: string }) =>
     run(async () => {
       if (opts.dim) {
-        throw usageError('--dim aún no está disponible: las dimensiones no tienen maestro todavía (familia dimension).');
+        throw usageError({ key: 'ledger.ledger.balance.dim_unavailable' });
       }
       const ctx = await entityOf(opts);
       const cuenta = await resolveAccount(ctx.entityId, opts.account);
@@ -250,7 +330,7 @@ export function registerLedgerCommand(program: Command, deps: LedgerCommandDeps)
         asOf: opts.asOf,
       });
       if (rows.some((r) => r.period_status === 'open' || r.period_status === 'soft_close')) {
-        note('Nota: beginning_balance solo se siembra en el cierre duro; en periodos abiertos lee la actividad, no el acumulado.');
+        note(t('ledger.account.balance.open_period_note'));
       }
       render(rows as unknown as Row[], { ...opts, idField: 'period_name' });
     })

@@ -24,8 +24,9 @@ import {
   type HallazgoBalanza,
 } from '../services/sat/anexo24/balanza-invariantes.js';
 import { sealArchivedDocument } from '../services/sat/anexo24/seal.js';
+import { deliveryXmlName, deliveryZip, zipNameOf } from '../services/sat/anexo24/delivery.js';
 import type { SealableDocument } from '../services/sat/anexo24/original-string.js';
-import { t, type TranslationKey } from '../i18n/index.js';
+import { getLanguage, t, type TranslationKey } from '../i18n/index.js';
 import { describeCommand, describeOption, optionByKey } from './kernel/help.js';
 import { confirmarConReintento, noEntendi, yesNoPrompt } from './kernel/confirmacion.js';
 import type { Palette } from './palette.js';
@@ -48,6 +49,7 @@ import {
   type Row,
 } from './kernel/index.js';
 import { changePolicyHint } from '../services/policy/policy-hint.js';
+import { textIn, type KeyedText } from '../utils/errors.js';
 import { registerRequestFileLeaves, type RequestFileEngine } from './e-accounting-request-command.js';
 
 // ============================================================
@@ -58,6 +60,7 @@ import { registerRequestFileLeaves, type RequestFileEngine } from './e-accountin
 //   catalog generate · catalogo generar — el CtaCatalogo 1.3, con su hash
 //   balance generate · balanza generar  — la balanza del periodo (N, C o cierre)
 //   balance check    · balanza verificar— las invariantes que el SAT rehace
+//                      and the official XSD over the same bytes (MNE-001-774)
 //   catalog seal · balance seal · sellar — the archived file, sealed with the
 //     vault e.firma, ONLY under sellar_con_custodia (EFIRMA-4, #442)
 //
@@ -98,6 +101,9 @@ import { registerRequestFileLeaves, type RequestFileEngine } from './e-accountin
 // stdout en el formato que se pida, y `opts.output` NO se le pasa a `render`
 // —si se le pasara, el sobre JSON pisaría el XML recién escrito—. En
 // `balance check`, que no produce XML, `-o` conserva su significado del núcleo.
+// A path ending in .zip gets the ZIP the SAT asks for instead, one entry: the
+// XML under its SAT name (MNE-001-905, delivery.ts). The receipt's hash stays
+// the XML's.
 //
 // LA SEGUNDA · LA ÚNICA CONFIRMACIÓN DE ESTE TRAMO ES SOBRESCRIBIR CON `-o`.
 // Todo lo demás que estas hojas escriben es idempotente por hash
@@ -291,6 +297,17 @@ export function filaDeHallazgoDeCatalogo(h: Hallazgo): Row {
   };
 }
 
+/**
+ * What a chart, balance or request-file finding reads as on screen: by key,
+ * in the reader's language, when it has one (#608); its prose otherwise. The rows
+ * keep the text the finding was built with, English for a keyed one like the
+ * rest of the receipt. A keyed cause inside one renders in the same language
+ * (MNE-001-775).
+ */
+function findingText(prose: string, messageKey: KeyedText | undefined): string {
+  return messageKey === undefined ? prose : textIn(messageKey, getLanguage());
+}
+
 /** Un hallazgo de la balanza, como fila. `referencia` es el NumCta. */
 export function filaDeHallazgoDeBalanza(h: HallazgoBalanza): Row {
   return {
@@ -308,8 +325,11 @@ export function filaDeHallazgoDeBalanza(h: HallazgoBalanza): Row {
  * detalle que la tabla no cabe.
  */
 export function reciboDeCatalogo(r: ResultadoGeneracionCatalogo, destino: string): Row {
+  const fileName = catalogFileName(r);
   return {
     hash: r.hash ?? '',
+    archivo: fileName,
+    sat_zip_name: zipNameOf(fileName),
     rfc: r.rfc,
     anio: r.anio,
     mes: String(r.mes).padStart(2, '0'),
@@ -331,11 +351,17 @@ export function reciboDeCatalogo(r: ResultadoGeneracionCatalogo, destino: string
   };
 }
 
+/** The SAT name of the chart's XML (MNE-001-905): RFC + year + month + CT. */
+function catalogFileName(r: Pick<ResultadoGeneracionCatalogo, 'rfc' | 'anio' | 'mes'>): string {
+  return deliveryXmlName({ rfc: r.rfc, year: r.anio, month: r.mes }, 'chart');
+}
+
 /** El recibo de la balanza. Misma forma que el del catálogo, a propósito. */
 export function reciboDeBalanza(b: BalanzaGenerada, destino: string): Row {
   return {
     hash: b.hash,
     archivo: b.nombre,
+    sat_zip_name: zipNameOf(b.nombre),
     rfc: b.meta.rfc,
     anio: b.meta.anio,
     mes: b.meta.mes,
@@ -554,7 +580,8 @@ Examples:
   const escribirXml = async (
     destino: string,
     xml: string,
-    opts: { yes?: boolean }
+    opts: { yes?: boolean },
+    fileName: string
   ): Promise<void> => {
     if (existsSync(destino) && opts.yes !== true) {
       const si = await preguntar(t('fiscal_mx.e_accounting.output.overwrite_question', { target: destino }));
@@ -564,7 +591,17 @@ Examples:
     }
     const carpeta = path.dirname(path.resolve(destino));
     mkdirSync(carpeta, { recursive: true });
-    writeFileSync(destino, bytesDe(xml));
+    // A path ending in .zip gets the ZIP the SAT asks for, with the XML inside
+    // under its SAT name (MNE-001-905, delivery.ts); the hash stays the XML's.
+    const asZip = /\.zip$/i.test(destino);
+    writeFileSync(destino, asZip ? deliveryZip(fileName, bytesDe(xml)) : bytesDe(xml));
+    const expected = zipNameOf(fileName);
+    if (asZip && path.basename(destino).replace(/\.zip$/i, '') !== expected.replace(/\.zip$/, '')) {
+      process.stderr.write(
+        deps.palette.yellow(`  ⚠ ${t('fiscal_mx.e_accounting.output.zip_name_differs', { target: destino, expected })}`) +
+          '\n'
+      );
+    }
   };
 
   // ==========================================================
@@ -619,7 +656,7 @@ Examples:
         // el propio generador declara no entregable es sembrar el archivo que
         // alguien firmará por equivocación dentro de tres semanas.
         if (opts.output !== undefined && !dryRun && r.xml !== null && r.puedeEntregarse) {
-          await escribirXml(opts.output, r.xml, opts);
+          await escribirXml(opts.output, r.xml, opts, catalogFileName(r));
         }
 
         const c = deps.palette;
@@ -657,7 +694,7 @@ Examples:
             severity: h.severidad === 'bloquea' ? 'blocking' : 'warning',
             nombre: h.regla,
             referencia: h.numCta ?? '',
-            detalle: h.mensaje,
+            detalle: findingText(h.mensaje, h.messageKey),
           })),
           c
         );
@@ -797,7 +834,7 @@ Examples:
           ? t('e_accounting.target.dry_run', {}, 'en')
           : (opts.output ?? t('e_accounting.target.store', {}, 'en'));
         if (opts.output !== undefined && !dryRun) {
-          await escribirXml(opts.output, b.xml, opts);
+          await escribirXml(opts.output, b.xml, opts, b.nombre);
         }
 
         const c = deps.palette;
@@ -947,7 +984,7 @@ Examples:
               severity: h.severity,
               nombre: h.check,
               referencia: h.referencia,
-              detalle: h.detalle,
+              detalle: findingText(h.detalle, h.messageKey),
             })),
             c
           );
@@ -1035,7 +1072,7 @@ Examples:
             actor: reviewer.email,
             userId: reviewer.userId,
           });
-          if (opts.output !== undefined) await escribirXml(opts.output, sealed.xml, opts);
+          if (opts.output !== undefined) await escribirXml(opts.output, sealed.xml, opts, sealed.fileName);
 
           emitirRecibo(
             {
@@ -1046,6 +1083,7 @@ Examples:
               sealed_from_hash: sealed.sourceHash,
               certificate_number: sealed.certificateNumber,
               bytes: sealed.artifact.bytes,
+              sat_zip_name: zipNameOf(sealed.fileName),
               destino: opts.output ?? '',
               filed_with_sat: false,
             },
@@ -1073,6 +1111,7 @@ Examples:
     readable: (opts) => legible(opts, true),
     unsealedNotice: bloqueSinSello,
     findingLines: renderHallazgos,
+    findingText,
     stepsToFile: PASOS_PARA_PRESENTAR,
     helpNotice: avisoDeAyuda,
     ...(deps.requestFileEngine !== undefined ? { engine: deps.requestFileEngine } : {}),

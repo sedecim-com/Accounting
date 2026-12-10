@@ -1,5 +1,7 @@
 import Decimal from 'decimal.js';
 import { query } from '../../database/connection.js';
+import { AppError, textIn, type ErrorMessageKey } from '../../utils/errors.js';
+import { decrypt } from '../../utils/encryption.js';
 import { getPolicy } from '../policy/policy-service.js';
 import { TERMINAL_INVOICE_STATUSES } from '../ar/invoice-service.js';
 import {
@@ -8,6 +10,7 @@ import {
   type AplicacionPago,
 } from '../payments/payment-service.js';
 import type { PagoREP } from './cfdi-facts.js';
+import { SAT_CATALOGS } from './sat-catalogs.js';
 
 // ============================================================
 // EL REP SE LIGA AL PAGO; NO POSTEA EFECTIVO POR SU CUENTA.
@@ -42,13 +45,12 @@ export interface ResultadoREP {
   paymentId?: string;
   /** Por qué se hizo lo que se hizo. Se guarda con el documento. */
   motivo: string;
-  avisos: string[];
   /**
-   * Set when the node was posted past an annulled invoice (`rep_voided_document`).
-   * The caller saves it on the pre-registration: a posted node answers
-   * `ya_ligado` on the next run and would never say it again.
+   * The node's warnings. The caller saves those of a posted node on the
+   * pre-registration: it answers `ya_ligado` on the next run and would never
+   * say them again.
    */
-  annulledWarning?: string;
+  avisos: string[];
 }
 
 /** An invoice the lookup found by UUID, as a review reason names it. */
@@ -88,23 +90,113 @@ function fechaDelPago(pago: PagoREP, fechaCfdi: Date): Date {
 }
 
 /**
- * c_FormaPago del SAT → el vocabulario de `payment_method` de las tablas.
+ * c_FormaPago → the `payment_method` vocabulary of the tables, and the
+ * allow-list of MNE-001-948 (#1079): only these forms move money, so only
+ * these create a payment. 02, 03, 04 and 28 move the bank; 01 moves the cash
+ * box. Any other form (17 compensación, 12 dación, 15 condonación…) settles a
+ * document without money, and a node that states one, or none, waits for a
+ * person (`ownAccountOf`).
  *
- * Los dos extremos no admiten los mismos valores (AP no tiene debit_card), así
- * que el mapa tiene que existir de todas formas. Todo lo que no esté cae en
- * 'other': es un dato descriptivo, no decide un peso.
+ * The two sides do not admit the same values (AP has no debit_card).
  */
-const FORMA_PAGO: Record<string, { ap: string; ar: string }> = {
+const FORMA_PAGO: Partial<Record<string, { ap: string; ar: string }>> = {
   '01': { ap: 'cash', ar: 'cash' },
   '02': { ap: 'check', ar: 'check' },
   '03': { ap: 'spei', ar: 'spei' },
   '04': { ap: 'credit_card', ar: 'credit_card' },
   '28': { ap: 'other', ar: 'debit_card' },
 };
+const CASH_FORM = '01';
 
-function metodoDePago(forma: string | undefined, lado: 'ap' | 'ar'): string {
-  const m = forma ? FORMA_PAGO[forma] : undefined;
-  return m ? m[lado] : 'other';
+/** A review reason written by key, in the language the others are stored in. */
+const reason = (key: ErrorMessageKey['key'], params: NonNullable<ErrorMessageKey['params']>): string =>
+  textIn({ key, params }, 'es');
+
+/** An account identifier as it compares: its letters and digits, upper case. */
+const bare = (v: string | null | undefined): string => (v ?? '').replace(/[^0-9a-z]/gi, '').toUpperCase();
+
+interface OwnAccountRow {
+  id: string;
+  account_type: string;
+  clabe_encrypted: string | null;
+  account_number_encrypted: string | null;
+  iban: string | null;
+}
+
+/** What identifies an own account, bare. Decrypted to compare and never returned. */
+function identifiersOf(account: OwnAccountRow): string[] {
+  const found = [bare(account.iban)];
+  for (const sealed of [account.clabe_encrypted, account.account_number_encrypted]) {
+    if (!sealed) continue;
+    try {
+      found.push(bare(decrypt(sealed)));
+    } catch {
+      // A number that no longer decrypts identifies nothing: the node waits.
+    }
+  }
+  return found.filter((x) => x !== '');
+}
+
+/**
+ * MNE-001-948 (#1079) · The own account the payment a node creates moves, or
+ * the reason the node waits. LIVA arts. 1-B and 5 fr. III: the VAT follows the
+ * effective payment, and the payment's entry is what releases it, so a node
+ * creates one only when its form moved money and the account is known.
+ *
+ *   · a form off the allow-list, or none: waits;
+ *   · 01: the entity's one active petty-cash account, or waits;
+ *   · 02, 03, 04, 28: with at most one active account where bank money sits,
+ *     `null`, the `banco` role as before; with several, the one the receipt
+ *     names (CtaOrdenante when received, CtaBeneficiario when issued) by its
+ *     whole CLABE, number or IBAN, or waits. Never the last four digits: a
+ *     guess would move the wrong account.
+ *
+ * A credit card is a liability, not an account bank money leaves, so it does
+ * not count among them (paying a vendor by card still credits the bank: #1079,
+ * out of scope). One read of the entity's active accounts, by its index.
+ */
+async function ownAccountOf(
+  entityId: string,
+  lado: 'ap' | 'ar',
+  pago: PagoREP
+): Promise<{ method: string; bankAccountId: string | null } | { review: string }> {
+  const form = pago.formaDePagoP ?? '';
+  const method = FORMA_PAGO[form]?.[lado];
+  if (!method) {
+    const name = (SAT_CATALOGS.FORMA_PAGO as Record<string, string | undefined>)[form];
+    return {
+      review: reason('error.CFDI_REQUIERE_DECISION.rep_form_moves_no_bank', {
+        stated: form === '' ? 'no' : 'yes',
+        form: name ? `${form} (${name})` : form,
+      }),
+    };
+  }
+  const command = lado === 'ap' ? 'payment create --bank' : 'receipt record --bank';
+  const active = await query<OwnAccountRow>(
+    `SELECT id, account_type, clabe_encrypted, account_number_encrypted, iban
+       FROM bank_accounts WHERE entity_id = $1 AND is_active`,
+    [entityId]
+  );
+  if (form === CASH_FORM) {
+    const boxes = active.rows.filter((a) => a.account_type === 'petty-cash');
+    return boxes.length === 1
+      ? { method, bankAccountId: boxes[0].id }
+      : { review: reason('error.CFDI_REQUIERE_DECISION.rep_cash_box', { count: boxes.length, command }) };
+  }
+  const banks = active.rows.filter((a) => a.account_type !== 'petty-cash' && a.account_type !== 'credit-card');
+  if (banks.length <= 1) return { method, bankAccountId: null };
+  const named = bare(lado === 'ap' ? pago.payerAccount : pago.payeeAccount);
+  const matches = named === '' ? [] : banks.filter((a) => identifiersOf(a).includes(named));
+  if (matches.length === 1) return { method, bankAccountId: matches[0].id };
+  return {
+    review: reason('error.CFDI_REQUIERE_DECISION.rep_own_account', {
+      count: banks.length,
+      field: lado === 'ap' ? 'CtaOrdenante' : 'CtaBeneficiario',
+      named: named === '' ? 'no' : 'yes',
+      last4: named.slice(-4),
+      command,
+    }),
+  };
 }
 
 /**
@@ -207,7 +299,6 @@ export async function ligarPagoREP(opts: {
   // contradict each other for it. This runs before the unknown-document check
   // and before the search for a captured payment: the reason names the invoice
   // under every policy, and a collection still applied to it is never linked.
-  let annulledWarning: string | undefined;
   if (annulled.length > 0) {
     const invoices = namesOf(annulled);
     if (resueltos.length === 0) {
@@ -231,11 +322,11 @@ export async function ligarPagoREP(opts: {
         avisos,
       };
     }
-    annulledWarning =
+    avisos.push(
       `El complemento paga además ${invoices}, que los libros anularon. No se aplicó nada a lo anulado y su parte ` +
-      'del movimiento de banco no está registrada: sólo se cobraron las facturas vivas (política ' +
-      'rep_voided_document = post_live_documents).';
-    avisos.push(annulledWarning);
+        'del movimiento de banco no está registrada: sólo se cobraron las facturas vivas (política ' +
+        'rep_voided_document = post_live_documents).'
+    );
   }
 
   if (desconocidos.length > 0) {
@@ -254,7 +345,8 @@ export async function ligarPagoREP(opts: {
       };
     }
     avisos.push(
-      `Se ignoran ${desconocidos.length} documento(s) que el sistema no tiene: su IVA no se traspasa.`
+      `Se ignoran ${desconocidos.length} documento(s) que el sistema no tiene (${desconocidos.join(', ')}): ` +
+        'su IVA no se traspasa.'
     );
   }
 
@@ -369,7 +461,6 @@ export async function ligarPagoREP(opts: {
         `El comprobante corresponde al pago ${candidato.numero}, ya registrado. Se anota la ` +
         'ligadura y no se postea nada: el asiento de ese pago ya movió el banco y ya liberó su IVA.',
       avisos,
-      annulledWarning,
     };
   }
 
@@ -384,6 +475,10 @@ export async function ligarPagoREP(opts: {
       avisos,
     };
   }
+
+  // MNE-001-948: the form and the own account decide before anything is written.
+  const own = await ownAccountOf(opts.entityId, lado, opts.pago);
+  if ('review' in own) return { accion: 'revision', motivo: own.review, avisos };
 
   const aplicaciones: AplicacionPago[] = resueltos.map((r) => ({
     documentId: r.documentId,
@@ -408,7 +503,8 @@ export async function ligarPagoREP(opts: {
     counterpartyId: [...contrapartes][0],
     paymentAmount: total,
     paymentDate: fecha,
-    paymentMethod: metodoDePago(opts.pago.formaDePagoP, lado),
+    paymentMethod: own.method,
+    bankAccountId: own.bankAccountId,
     referenceNumber: opts.pago.numOperacion ?? null,
     memo: `REP ${opts.cfdiUuid}`,
     applications: aplicaciones,
@@ -432,7 +528,11 @@ export async function ligarPagoREP(opts: {
     return {
       accion: 'revision',
       motivo:
-        'El comprobante no se pudo registrar como pago: ' + (e as Error).message,
+        // The reason is stored with the document in Spanish, so a refusal
+        // written by key renders in Spanish too: one language in every
+        // session (MNE-001-728). Its `message` is English.
+        'El comprobante no se pudo registrar como pago: ' +
+        (e instanceof AppError ? e.localized('es') : (e as Error).message),
       avisos,
     };
   }
@@ -445,7 +545,6 @@ export async function ligarPagoREP(opts: {
       'que relaciona. Al escribirlo por la puerta de pagos, el IVA aparcado se libera en la misma ' +
       'póliza, sin una línea de impuesto escrita a mano.',
     avisos,
-    annulledWarning,
   };
 }
 

@@ -13,7 +13,7 @@ import {
   DECIMALES_DIOT,
   type PoliticaBaseExenta,
 } from './desglose.js';
-import { hechosDelMes, rangoDelMes, type HechoPagado } from './hechos.js';
+import { hechosDelMes, rangoDelMes, readVendorUndoIvaMonth, type HechoPagado } from './hechos.js';
 import { bloquean, type Hallazgo } from './hallazgos.js';
 import { normalizarRfc } from './rfc.js';
 import { resolverTercero, type PoliticasDelTercero, type TerceroCrudo } from './tercero.js';
@@ -77,12 +77,10 @@ export function proportionFindings(
       codigo: 'DIOT-EXEMPT-REVENUE-WITHOUT-PROPORTION',
       severidad: 'bloqueante',
       politica: 'diot_creditable_iva_proportion',
-      mensaje:
-        `El mayor registra ${exemptRevenue} de ingresos exentos en el ejercicio (cuentas con ` +
-        `agrupador ${EXEMPT_REVENUE_GROUPING_CODES.join(', ')}), y la política ` +
-        `diot_creditable_iva_proportion declara todo el IVA como de actividades exclusivamente ` +
-        `gravadas. Con actividades exentas el IVA acreditable sigue la proporción del art. 5 ` +
-        `frac. V LIVA: contesta la política con "block" y reparte el IVA en el portal.`,
+      mensaje: {
+        key: 'diot.finding.exempt_revenue_without_proportion',
+        params: { exemptRevenue, groupingCodes: EXEMPT_REVENUE_GROUPING_CODES.join(', ') },
+      },
     });
   }
   if (!policy.defined) {
@@ -90,10 +88,7 @@ export function proportionFindings(
       codigo: 'DIOT-PROPORTION-BY-DEFAULT',
       severidad: 'aviso',
       politica: 'diot_creditable_iva_proportion',
-      mensaje:
-        `Todo el IVA acreditable se declara como de actividades exclusivamente gravadas porque ` +
-        `la política diot_creditable_iva_proportion no está contestada. Confírmala si la entidad ` +
-        `no tiene actividades exentas.`,
+      mensaje: { key: 'diot.finding.proportion_by_default' },
     });
   }
   return findings;
@@ -173,20 +168,17 @@ async function contribuyente(
 
   if (!(await entityUsesCashBasisIva(client, entityId))) {
     throw new ValidationError(
-      `La entidad ${fila.name} no es mexicana (país ${fila.incorporation_country ?? '—'}). ` +
-        `La DIOT es una obligación de la LIVA: no hay declaración informativa de operaciones ` +
-        `con terceros que armar para una entidad que no causa IVA.`,
+      {
+        key: 'error.VALIDATION_ERROR.diot.entity_not_mexican',
+        params: { name: fila.name, country: fila.incorporation_country ?? '—' },
+      },
       'entity_id'
     );
   }
 
   const rfc = normalizarRfc(fila.tax_id);
   if (rfc === '') {
-    throw new ValidationError(
-      `La entidad ${fila.name} no tiene RFC en el expediente y la DIOT se presenta a nombre de ` +
-        `un contribuyente identificado.`,
-      'tax_id'
-    );
+    throw new ValidationError({ key: 'error.VALIDATION_ERROR.diot.entity_without_rfc', params: { name: fila.name } }, 'tax_id');
   }
   return { rfc, razonSocial: fila.name };
 }
@@ -236,11 +228,7 @@ const BASES_EXENTAS: readonly string[] = ['exigir_base', 'derivar_del_subtotal',
 export async function construirDiot(opciones: OpcionesDiot): Promise<DiotConstruida> {
   const { tenantId, entityId, anio, mes } = opciones;
   if (!Number.isInteger(mes) || mes < 1 || mes > 12) {
-    throw new ValidationError(
-      `El mes de la DIOT es ${String(mes)}. La declaración es mensual y no tiene mes 13: la ` +
-        `balanza de cierre del Anexo 24 sí, ésta no.`,
-      'mes'
-    );
+    throw new ValidationError({ key: 'error.VALIDATION_ERROR.diot.month', params: { month: String(mes) } }, 'mes');
   }
 
   const ejecutar = async (client: pg.PoolClient): Promise<DiotConstruida> => {
@@ -255,6 +243,8 @@ export async function construirDiot(opciones: OpcionesDiot): Promise<DiotConstru
     // Applied by the SAT batch serializer (sat-batch.ts): it decides which
     // creditable-IVA box of the 2025 layout carries the IVA paid.
     const pProportion = await getPolicy(ctx, 'diot_creditable_iva_proportion', client);
+    // MNE-001-754: the month that takes out an undone vendor payment, read once and handed to the facts.
+    const pUndoMonth = await readVendorUndoIvaMonth(ctx, client);
 
     const politicas: PoliticaAplicada[] = [
       pTipoOperacion,
@@ -262,6 +252,7 @@ export async function construirDiot(opciones: OpcionesDiot): Promise<DiotConstru
       pBaseExenta,
       pForeignOperation,
       pProportion,
+      pUndoMonth,
     ].map((p) => ({
       clave: p.key,
       valor: p.value,
@@ -280,9 +271,10 @@ export async function construirDiot(opciones: OpcionesDiot): Promise<DiotConstru
         codigo: 'DIOT-POLITICA-FUERA-DE-CATALOGO',
         severidad: 'bloqueante',
         politica: 'diot_iva_exento_y_base',
-        mensaje:
-          `La política diot_iva_exento_y_base vale "${pBaseExenta.value}", que no es ` +
-          `exigir_base, derivar_del_subtotal ni omitir_y_avisar.`,
+        mensaje: {
+          key: 'diot.finding.exempt_base_policy_out_of_catalogue',
+          params: { value: pBaseExenta.value, first: BASES_EXENTAS[0], second: BASES_EXENTAS[1], third: BASES_EXENTAS[2] },
+        },
       });
     }
     const politicaBaseExenta = (
@@ -296,7 +288,7 @@ export async function construirDiot(opciones: OpcionesDiot): Promise<DiotConstru
     };
 
     // ── EL HECHO ────────────────────────────────────────────────────────
-    const { hechos, hallazgos: hallazgosDelMayor } = await hechosDelMes(client, entityId, anio, mes);
+    const { hechos, hallazgos: hallazgosDelMayor } = await hechosDelMes(client, entityId, anio, mes, pUndoMonth.value);
     hallazgos.push(...hallazgosDelMayor);
 
     // ── EL DESGLOSE, DOCUMENTO POR DOCUMENTO ────────────────────────────
@@ -318,9 +310,7 @@ export async function construirDiot(opciones: OpcionesDiot): Promise<DiotConstru
           severidad: 'bloqueante',
           documentId: h.billId,
           documentNumber: h.billNumber,
-          mensaje:
-            `El gasto ${h.billNumber} no tiene renglones guardados, así que su IVA no se puede ` +
-            `desglosar por tasa. La DIOT declara por tasa, no un total.`,
+          mensaje: { key: 'diot.finding.bill_without_lines', params: { billNumber: h.billNumber } },
         });
       }
 
@@ -332,6 +322,7 @@ export async function construirDiot(opciones: OpcionesDiot): Promise<DiotConstru
         origenDelMetodo: h.metodo.origin,
         ivaPagado: h.ivaPagado,
         ivaRetenido: h.ivaRetenido,
+        ...(new Decimal(h.nonCreditableVat).isZero() ? {} : { nonCreditableVat: h.nonCreditableVat }),
         desglose,
       });
       acumulado.retenido = acumulado.retenido.plus(h.ivaRetenido);
@@ -351,9 +342,10 @@ export async function construirDiot(opciones: OpcionesDiot): Promise<DiotConstru
           codigo: 'DIOT-TERCERO-AJENO',
           severidad: 'bloqueante',
           vendorId,
-          mensaje:
-            `Los gastos ${acumulado.documentos.map((d) => d.billNumber).join(', ')} apuntan al ` +
-            `proveedor ${vendorId}, que no pertenece a esta entidad.`,
+          mensaje: {
+            key: 'diot.finding.vendor_of_another_entity',
+            params: { bills: acumulado.documentos.map((d) => d.billNumber).join(', '), vendorId },
+          },
         });
         continue;
       }
@@ -385,6 +377,10 @@ export async function construirDiot(opciones: OpcionesDiot): Promise<DiotConstru
       desglose: desgloseTotal,
       ivaRetenido: retenidoTotal.toDecimalPlaces(DECIMALES_DIOT).toFixed(DECIMALES_DIOT),
       ivaAcreditablePagado: ivaDelDesglose(desgloseTotal),
+      nonCreditableVat: renglones
+        .flatMap((r) => r.documentos)
+        .reduce((acc, d) => acc.plus(d.nonCreditableVat ?? '0'), new Decimal(0))
+        .toFixed(DECIMALES_DIOT),
       terceros: renglones.length,
       documentos: renglones.reduce((n, r) => n + r.documentos.length, 0),
     };

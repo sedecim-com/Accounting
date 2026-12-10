@@ -15,6 +15,7 @@ import {
   linesFor,
   blobSha,
   declaredSha,
+  sourceSha,
   withoutFencedBlocks,
 } from '../../scripts/language/lanes/docs.js';
 
@@ -297,7 +298,7 @@ describe('los cuatro carriles sobre un árbol de juguete', () => {
   it('cuenta las líneas de comentario en español y no las inglesas', () => {
     const lane = lanesFor(root).find((c) => c.id === 'src-spanish-comment-lines');
     expect(lane?.value).toBe(2);
-    expect(lane?.informational).toBe(true);
+    expect(lane?.informational).toBeUndefined();
     expect(lane?.perFile).toEqual({ 'src/a.ts': 2 });
   });
 
@@ -359,6 +360,66 @@ describe('los cuatro carriles sobre un árbol de juguete', () => {
     expect(lane?.perFile?.['docs/otro.md']).toBe(1);
     expect(Object.values(lane?.perFile ?? {}).reduce((a, b) => a + b, 0)).toBe(lane?.value);
     fs.rmSync(path.join(root, 'docs/otro.md'));
+  });
+});
+
+// ============================================================
+// THE ROOT PAGES (MNE-001-192)
+//
+// README.md lives at the root, not under docs/. Without these cases a root twin
+// is invisible to both lanes: README.es.md could fall behind README.md forever
+// and the stale lane would still read 0. The root is read one level deep: its
+// own pages, not every folder under it.
+// ============================================================
+
+describe('the twin lanes read the root pages too (MNE-001-192)', () => {
+  let root = '';
+
+  const write = (relative: string, content: string): void => {
+    const full = path.join(root, relative);
+    fs.mkdirSync(path.dirname(full), { recursive: true });
+    fs.writeFileSync(full, content);
+  };
+  const laneValue = (id: string): number => {
+    const lane = lanesFor(root).find((c) => c.id === id);
+    if (lane === undefined) throw new Error(`no lane ${id}`);
+    return lane.value;
+  };
+
+  beforeAll(() => {
+    root = fs.mkdtempSync(path.join(os.tmpdir(), 'root-pages-'));
+    write('src/a.ts', 'export const one = 1;\n');
+    write('docs/x.md', '# Nada que citar\n');
+    write('GUIDE.md', `# Guide\n\n${LONG_ENGLISH}\n`);
+    write('GUIDE.es.md', `# Guía\n\n> Gemela en español de [GUIDE.md](GUIDE.md) · source_sha: ${blobSha(path.join(root, 'GUIDE.md'))}\n`);
+    // A folder below the root is not a root page: only docs/ is walked deep.
+    write('notes/deep.md', `# Deep\n\n${LONG_ENGLISH}\n`);
+  });
+
+  afterAll(() => {
+    if (root !== '') fs.rmSync(root, { recursive: true, force: true });
+  });
+
+  it('a root English page without a twin counts; one with its twin does not', () => {
+    expect(laneValue('docs-english-pages-untwinned')).toBe(0);
+    write('ALONE.md', `# Alone\n\n${LONG_ENGLISH}\n`);
+    expect(linesFor('docs-english-pages-untwinned', root)).toEqual(['ALONE.md']);
+    fs.rmSync(path.join(root, 'ALONE.md'));
+  });
+
+  it('a fresh root twin does not count, and goes stale when its source changes', () => {
+    expect(laneValue('docs-spanish-twins-stale')).toBe(0);
+    fs.appendFileSync(path.join(root, 'GUIDE.md'), '\nOne more paragraph nobody translated.\n');
+    expect(linesFor('docs-spanish-twins-stale', root)).toEqual([
+      'GUIDE.es.md\tsource_sha ' + declaredSha(fs.readFileSync(path.join(root, 'GUIDE.es.md'), 'utf8')) + ' ya no casa con GUIDE.md',
+    ]);
+  });
+
+  it('the executed `command` of the stale lane sees the root twin as well', () => {
+    const lane = lanesFor(root).find((c) => c.id === 'docs-spanish-twins-stale');
+    const output = execSync(lane!.command, { cwd: root, encoding: 'utf8', shell: '/bin/bash' });
+    expect(lane!.value).toBe(1);
+    expect(Number(output.trim())).toBe(lane!.value);
   });
 });
 
@@ -459,10 +520,10 @@ describe('el contrato de los carriles sobre el árbol real', () => {
     }
   });
 
-  it('sólo el de los comentarios es informativo', () => {
-    // Mezclar lo que se observa con lo que se exige apagaría el trinquete: el
-    // de comentarios no se exige hasta I20 y los otros tres sí.
-    expect(lanes.filter((c) => c.informational === true).map((c) => c.id)).toEqual(['src-spanish-comment-lines']);
+  it('none is informational: the comment lane is a per-file ratchet since MNE-001-187', () => {
+    // It was the only informational one until #162's ratchet: a new Spanish
+    // comment now goes red like any other debt (tests/language/comment-lines-ratchet.spec.ts).
+    expect(lanes.filter((c) => c.informational === true).map((c) => c.id)).toEqual([]);
   });
 
   it('el desglose por archivo apunta a archivos que existen', () => {
@@ -550,5 +611,89 @@ describe('lo que el árbol real enseña, y lo que NO debe volver a contarse', ()
       expect(where).toMatch(/^src\/.+\.ts:\d+$/);
       expect(isSpanishComment(text)).toBe(true);
     }
+  });
+});
+
+describe('README.md is the English source and README.es.md its twin (MNE-001-192)', () => {
+  const relativeLinks = (page: string): string[] =>
+    [...withoutFencedBlocks(fs.readFileSync(path.join(ROOT, page), 'utf8')).join('\n').matchAll(/\]\(([^)\s]+)\)/g)]
+      .map((m) => m[1])
+      .filter((target) => !/^[a-z]+:/i.test(target) && !target.startsWith('#'))
+      .map((target) => target.split('#')[0]);
+
+  it('README.md reads as English and its twin declares the sha of today\'s source', () => {
+    const ratio = spanishRatio(fs.readFileSync(path.join(ROOT, 'README.md'), 'utf8'));
+    expect(ratio !== null && ratio < 0.2).toBe(true);
+    const twin = fs.readFileSync(path.join(ROOT, 'README.es.md'), 'utf8');
+    expect(blobSha(path.join(ROOT, 'README.md')).startsWith(declaredSha(twin) ?? '-')).toBe(true);
+    expect(linesFor('docs-english-pages-untwinned')).not.toContain('README.md');
+    expect(linesFor('docs-spanish-twins-stale')).toEqual([]);
+  });
+
+  it('every relative link of both pages points to a file or folder that exists', () => {
+    for (const page of ['README.md', 'README.es.md']) {
+      const links = relativeLinks(page);
+      expect(links.length, page).toBeGreaterThan(20);
+      for (const target of links) expect(fs.existsSync(path.join(ROOT, target)), `${page} → ${target}`).toBe(true);
+    }
+  });
+});
+
+// ============================================================
+// THE STAMP IGNORES THE GENERATED BLOCK (MNE-001-818, #311)
+//
+// `docs/language.md` carries the block `language:status --write` generates.
+// While the stamp was the plain `git hash-object` of the page, every block
+// change moved the twin's `source_sha`, and two PRs that each regenerated the
+// block conflicted on that line even when nothing else collided. The stamp is
+// now the hash of the page with the block's lines left out: prose still moves
+// it, the block no longer does, and a page without a block hashes as before.
+// ============================================================
+
+describe('the twin stamp leaves the generated block out', () => {
+  let root = '';
+  const write = (relative: string, content: string): void => {
+    const full = path.join(root, relative);
+    fs.mkdirSync(path.dirname(full), { recursive: true });
+    fs.writeFileSync(full, content);
+  };
+  const page = (figure: string, prose = LONG_ENGLISH): string =>
+    `# Language\n\n${prose}\n\n<!-- LANGUAGE-STATUS:START -->\n\n| lane | ${figure} |\n\n<!-- LANGUAGE-STATUS:END -->\n\nAfter.\n`;
+  const staleCount = (): number => lanesFor(root).find((c) => c.id === 'docs-spanish-twins-stale')!.value;
+
+  beforeAll(() => {
+    root = fs.mkdtempSync(path.join(os.tmpdir(), 'stamp-818-'));
+    write('src/a.ts', 'export const one = 1;\n');
+    write('docs/language.md', page('268'));
+    write('docs/language.es.md', `# Idioma\n\n> source_sha: ${sourceSha(path.join(root, 'docs/language.md'))}\n`);
+  });
+
+  afterAll(() => {
+    if (root !== '') fs.rmSync(root, { recursive: true, force: true });
+  });
+
+  it('is git hash-object of the page without the block, and equals it on a page with no block', () => {
+    const md = path.join(root, 'docs/language.md');
+    write('docs/plain.md', page('268').replace(/<!-- LANGUAGE-STATUS:START -->[\s\S]*<!-- LANGUAGE-STATUS:END -->\n/, ''));
+    expect(sourceSha(md)).toBe(blobSha(path.join(root, 'docs/plain.md')));
+    write('docs/other.md', '# Other\n');
+    expect(sourceSha(path.join(root, 'docs/other.md'))).toBe(blobSha(path.join(root, 'docs/other.md')));
+    fs.rmSync(path.join(root, 'docs/plain.md'));
+    fs.rmSync(path.join(root, 'docs/other.md'));
+  });
+
+  it('a block change leaves the twin fresh; a prose change makes it stale, by the lane and by its command', () => {
+    const lane = (): number => {
+      const c = lanesFor(root).find((l) => l.id === 'docs-spanish-twins-stale')!;
+      expect(Number(execSync(c.command, { cwd: root, encoding: 'utf8', shell: '/bin/bash' }).trim())).toBe(c.value);
+      return c.value;
+    };
+    expect(lane()).toBe(0);
+    write('docs/language.md', page('235'));
+    expect(lane()).toBe(0);
+    write('docs/language.md', page('235', `${LONG_ENGLISH} One more sentence.`));
+    expect(lane()).toBe(1);
+    expect(staleCount()).toBe(1);
+    write('docs/language.md', page('268'));
   });
 });

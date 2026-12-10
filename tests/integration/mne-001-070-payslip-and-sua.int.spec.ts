@@ -13,7 +13,9 @@ import { registerEmployeeCommand } from '../../src/cli/employee-command.js';
 import { registerPayRunCommand } from '../../src/cli/pay-run-command.js';
 import { registerPayslipCommand } from '../../src/cli/payslip-command.js';
 import { registerImssCommand } from '../../src/cli/imss-command.js';
+import { sheetFirstLine } from '../../src/services/payroll/mx/sua-generator.js';
 import { crearEntidadHermana, crearInquilino, type Fixture } from './helpers/tenant-fixture.js';
+import { loadClassOneRiskPremium } from './helpers/risk-premium.js';
 import { apartarCatalogos } from './helpers/catalogos-globales.js';
 
 // ============================================================
@@ -22,7 +24,7 @@ import { apartarCatalogos } from './helpers/catalogos-globales.js';
 // Every step is a CLI leaf against a migrated Postgres: `employee create`,
 // `pay-run create|calculate|approve|post`, `payslip list|show` and
 // `imss sua export`. What this pins, as the issue's acceptance fixes it: the
-// entry balances, and the employer IMSS and INFONAVIT in the month's SUA file
+// entry balances, and the employer IMSS and INFONAVIT in the month's quota sheet
 // equal what the approval wrote to employer_tax_liabilities.
 // ============================================================
 
@@ -103,6 +105,7 @@ const suaFilings = async (): Promise<number> =>
 
 beforeAll(async () => {
   f = await crearInquilino('MNE-001-070 · payslip and SUA from the terminal');
+  await loadClassOneRiskPremium(f.tenantId, f.entityId); // MNE-001-927
   sibling = await crearEntidadHermana(f, 'MNE-001-070 · sibling');
   await seedPolicies({ tenantId: f.tenantId, entityId: f.entityId });
   await seedPayrollAccountMapping(f.entityId, f.tenantId, 'MX', f.userId);
@@ -183,15 +186,22 @@ describe('a fortnight from the terminal', () => {
     expect((await cli(['payslip', 'list', '--run', runId, '--json'], sibling.entityId)).exitCode).toBe(3);
   });
 
-  it('the SUA file of July carries the employer IMSS and INFONAVIT the approval wrote', async () => {
-    const file = join(dir, 'SUA_2026-07.txt');
+  it('the quota sheet of July carries the employer IMSS and INFONAVIT the approval wrote', async () => {
+    const file = join(dir, 'cotejo_cuotas_2026-07.txt');
     const [row] = await ok(['imss', 'sua', 'export', '--period', '2026-07', '-o', file]);
     expect(row.employee_count).toBe(2);
     expect(statSync(file).mode & 0o777).toBe(0o600);
+    // MNE-001-929: the file is offered under a name that says what it is, and
+    // its first line says the SUA does not import it; the workers follow.
+    expect(row.filename).toBe(`cotejo_cuotas_${f.entityId.slice(0, 8)}_202607.txt`);
+    const [first, ...lines] = readFileSync(file, 'utf8').split('\r\n').filter(Boolean);
+    expect(first).toBe(sheetFirstLine(2026, 7));
+    expect(first).toMatch(/^# Cédula de cotejo de las cuotas del IMSS y del INFONAVIT de 2026-07: .* NO es el archivo de importación del SUA/);
+    expect(lines).toHaveLength(2);
+    expect(lines.every((l) => /^\d{11}/.test(l) && l.length === 173)).toBe(true);
     // Positions after NSS, RFC, CURP and three names (123) + SBC (8) + days (2):
     // IMSS employer and INFONAVIT employer, in cents.
     const cents = (line: string, at: number) => new Decimal(line.slice(at, at + 10)).div(100);
-    const lines = readFileSync(file, 'utf8').split('\r\n').filter(Boolean);
     const imss = lines.reduce((s, l) => s.plus(cents(l, 133)), new Decimal(0));
     const infonavit = lines.reduce((s, l) => s.plus(cents(l, 153)), new Decimal(0));
     expect(imss.isZero()).toBe(false);
@@ -201,14 +211,14 @@ describe('a fortnight from the terminal', () => {
   });
 
   it('an existing file is not overwritten without --yes', async () => {
-    const file = join(dir, 'SUA_2026-07.txt');
+    const file = join(dir, 'cotejo_cuotas_2026-07.txt');
     const r = await cli(['imss', 'sua', 'export', '--period', '2026-07', '-o', file, '--json']);
     expect(r.exitCode).toBe(2);
     expect(await suaFilings()).toBe(1);
   });
 
   it('re-exporting the month, and a dry run, leave ONE draft filing', async () => {
-    const file = join(dir, 'SUA_2026-07.txt');
+    const file = join(dir, 'cotejo_cuotas_2026-07.txt');
     const again = await cli(['imss', 'sua', 'export', '--period', '2026-07', '-o', file, '--yes', '--json']);
     expect(again.exitCode, String(again.errs[0])).toBe(0);
     const dry = await cli(['imss', 'sua', 'export', '--period', '2026-07', '--dry-run', '--json']);

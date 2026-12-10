@@ -9,7 +9,11 @@ import { describe, it, expect, vi, beforeEach, type Mock } from 'vitest';
 // now come from the parts stored on each earning row (migration 094).
 // ============================================================
 
-vi.mock('../../../src/database/connection.js', () => ({ query: vi.fn() }));
+// The generator runs on one transaction since MNE-001-736: its client is this same double.
+vi.mock('../../../src/database/connection.js', () => {
+  const query = vi.fn();
+  return { query, withTransaction: (fn: (tx: unknown) => unknown) => fn({ query, on: vi.fn(), off: vi.fn() }) };
+});
 vi.mock('../../../src/services/integrations/mexico/pac/pac-router.js', () => ({
   pacRouter: { stamp: vi.fn() },
 }));
@@ -35,22 +39,25 @@ function paycheckWith(earnings: EarningRow[]): void {
     if (/FROM paychecks p/.test(sql)) {
       return {
         rows: [{
+          cfdi_uuid: null, cfdi_status: null, cfdi_stamped_at: null,
           paycheck_id: 'pc-1', tenant_id: 't-1', gross_earnings: gross, net_pay: gross,
           isr_withheld: '0', subsidio_empleo: '0', subsidio_entregado_efectivo: '0',
           imss_employee: '0', infonavit_withheld: '0',
           period_start: '2026-12-01', period_end: '2026-12-15', pay_date: '2026-12-15', tax_year: 2026,
-          emp_first: 'Ana', emp_last: 'Prueba', emp_second_last: null, emp_rfc: null, emp_curp: null,
-          emp_nss: null, emp_number: 'E1', tipo_regimen_sat: '02', tipo_contrato_sat: '01',
+          emp_first: 'Ana', emp_last: 'Prueba', emp_second_last: null, emp_rfc: 'XOJI740919U48', emp_curp: 'XOJI740919MQTDMN01',
+          emp_nss: '12345678901', emp_sbc: '400.0000', emp_work_state: 'QUE', emp_number: 'E1', tipo_regimen_sat: '02', tipo_contrato_sat: '01',
           tipo_jornada_sat: '01', riesgo_puesto: '01', puesto: null, hire_date: '2024-01-01',
           entity_tax_id: 'AAA010101AAA', entity_name: 'Empresa',
-          run_type: 'regular', pay_frequency: 'quincenal',
+          // The parties' own data (MNE-001-278): without them the stamp is refused.
+          entity_tax_regime: '601', entity_postal_code: '06600', entity_imss_registration: 'A1234567890', emp_postal_code: '06600',
+          run_id: 'run-1', run_status: 'approved', run_type: 'regular', pay_frequency: 'quincenal',
         }],
       };
     }
     if (/FROM paycheck_earnings/.test(sql)) {
       return { rows: earnings.map((e) => ({ ...e, cfdi_clave_sat: null, description: null })) };
     }
-    return { rows: [] };
+    return { rows: [], rowCount: 1 };
   });
 }
 

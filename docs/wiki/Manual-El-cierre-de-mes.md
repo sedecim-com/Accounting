@@ -138,6 +138,46 @@ mnemosine depreciation post --period 2026-08
 
 `--capitalized yes` dice que el costo **ya** está cargado en la cuenta de activo —porque el CFDI se capitalizó al ingerirlo— y entonces `asset create` no escribe póliza: una segunda duplicaría el activo. Si `asset create` te dice que la entidad no tiene clases de activo, siémbralas una vez con `asset category seed`. La severidad de esta partida la fija la política `depreciacion_faltante_al_cierre`.
 
+Una póliza de depreciación reversada o anulada (`entry reverse`, `entry void`) deja de contar: la ficha del activo baja en ese momento, esta partida vuelve a señalar al activo y `depreciation post` contabiliza otra vez el mes de ese activo, una sola vez. La reversa lleva la fecha que tú le des (`--date`) y la anulación la de hoy: si cae en otro mes, el espejo queda en ese mes y el cargo nuevo en el mes original.
+
+Un activo mal capturado se corrige con `asset edit` mientras no tenga depreciación contabilizada: costo, desecho, vida, métodos, fechas y cuentas, siempre con `--reason`, y la bitácora guarda el valor anterior, el nuevo y el motivo.
+
+```bash
+mnemosine asset edit AF-2026-00007 --cost 489000.00 --reason "Costo mal tecleado; la factura dice 489,000.00" --dry-run
+```
+
+Si ya tiene meses contabilizados se niega y nombra sus pólizas: reversa esas pólizas, corrige el activo y vuelve a contabilizar esos meses con `depreciation post`. Lo ya contabilizado nunca se cambia. Si corriges la fecha de adquisición, el inicio de la depreciación la sigue, salvo que des `--in-service`. Un activo por unidades de producción, que la corrida omite, sale de ahí con `asset edit <activo> --method straight_line --reason "..."`.
+
+Un activo que ya no debe depreciarse y sigue en la empresa (parado, fuera de servicio) se retira con `asset retire`: queda inactivo, la corrida deja de tomarlo y esta partida lo nombra como retirado sin dejarla abierta. Si todos los activos registrados están fuera de uso (retirados o totalmente depreciados) la partida sale completa y los nombra; sólo el registro vacío sigue diciendo «no se pudo comprobar».
+
+```bash
+mnemosine asset retire AF-2026-00007 --effective 2026-08-20 --reason "Motor desbielado; se conserva para refacciones"
+mnemosine asset retire AF-2026-00007 --undo --reason "Motor reconstruido"
+```
+
+La fecha no puede ser posterior a hoy ni anterior a la entrada en servicio, y queda en la bitácora con el motivo. Los meses ya contabilizados se quedan como están: el comando los nombra y, si alguno no debió contabilizarse, lo reversas tú. `--undo` sólo devuelve un activo retirado con este comando; no contabiliza los meses que se saltó, los nombra para que los corras con `depreciation post`. Retirar no es vender ni desechar: no saca el costo de libros.
+
+Un activo que sale de la empresa sin que recibas nada por él (desecho, donación, siniestro) se da de baja con `asset dispose`, esté en uso o ya retirado. No contabiliza nada: deja en `mnemosine review` una póliza borrador que abona el costo, carga la depreciación acumulada y lleva a la cuenta 6330 «Pérdida en Baja de Activo Fijo» lo que faltaba depreciar. El activo se sigue depreciando hasta que una persona aprueba el borrador; al aprobarlo queda dado de baja, la corrida deja de tomarlo y esta partida lo nombra. Si antes se deprecia el mes de la baja lo decide la política `asset_disposal_month_depreciation` (por omisión, hasta el mes anterior).
+
+```bash
+mnemosine asset dispose AF-2026-00007 --date 2026-07-20 --reason "Pérdida total en un accidente; sin seguro" --dry-run
+```
+
+Un mes ya contabilizado después del que permite la política se niega y se nombra su póliza: la reversas tú y vuelves a dar de baja.
+
+Si lo vendiste, la misma orden lleva el precio sin IVA (`--proceeds`) y la cuenta a la que se carga (`--proceeds-account`: el banco donde se cobró, o una cuenta por cobrar que no sea la de clientes). El borrador carga ese importe y lleva la diferencia contra el valor en libros a 4330 «Utilidad en Venta de Activo Fijo» o a 6330. Así el IVA de la venta no va en la póliza. Si ya tienes el CFDI que emitiste por la venta, da su UUID con `--cfdi-uuid` en lugar de `--proceeds`: el precio y el IVA salen del CFDI, el borrador carga el total cobrado, abona el IVA a 2120 «IVA Trasladado» y queda ligado al CFDI, así que `cfdi post` ya no lo registra como una segunda venta en 4100. Se niega un CFDI PPD (su IVA se causa al cobrarse y la baja no tiene factura cuyo cobro lo libere), uno en otra moneda y uno con retenciones, IEPS o impuestos locales. Una venta aprobada sin su CFDI se corrige con `asset restore` y otra baja con `--cfdi-uuid`; al deshacerla, el CFDI vuelve a quedar abierto.
+
+```bash
+mnemosine asset dispose AF-2026-00007 --date 2026-07-20 --proceeds 400000.00 --proceeds-account 1111 --reason "Vendida a una agencia" --dry-run
+mnemosine asset dispose AF-2026-00007 --date 2026-07-20 --cfdi-uuid <uuid> --proceeds-account 1111 --reason "Vendida a una agencia" --dry-run
+```
+
+ La póliza de una baja aprobada no se reversa ni se anula sola: `entry reverse` y `entry void` la rechazan nombrando el activo. Si la baja estuvo mal, se deshace con `asset restore`: reversa la póliza en un mes abierto y devuelve el activo al estado que tenía, con su costo y su depreciación acumulada, en un solo paso; si fue una venta, también deshace su importe y su utilidad o pérdida. Nombra los meses que quedaron sin depreciación desde la baja, para que los corras con `depreciation post`; si uno de ellos ya está cerrado, se niega y lo nombra.
+
+```bash
+mnemosine asset restore AF-2026-00007 --date 2026-07-10 --reason "La aseguradora pagó la reparación" --dry-run
+```
+
 Un aviso que todavía no se entera: cuando la ingesta capitaliza un CFDI como activo fijo, el aviso que viaja con el documento dice que el sistema no registra el activo ni calcula su depreciación. La segunda mitad ya no es cierta —el camino es `asset create` y `depreciation post`, arriba—; la primera sí: la ingesta no da de alta el activo en el registro, eso lo haces tú.
 
 ### 5. `Trial balance balanced` — **BLOQUEA**
@@ -323,9 +363,35 @@ Es un segundo acto deliberado, y exige que el periodo ya esté en `soft_close`. 
 mnemosine close --period "Year-end adjustments 2026" --hard --reason "Cierre anual 2026" --dry-run
 ```
 
-Dos advertencias sobre el cierre anual:
+Cuatro advertencias sobre el cierre anual:
 
-**A dónde va el resultado lo decide el panel.** Por omisión, a la 3300 «Resultado del Ejercicio», y una reclasificación posterior, cuando la asamblea lo aprueba, lo lleva a la 3200 «Resultado de Ejercicios Anteriores»; la otra opción de `destino_del_resultado_del_ejercicio` lo manda directo a la 3200. Si la política pide 3300 y el catálogo no la tiene, se usa la 3200 y el cierre lo dice. La cuenta se resuelve por **código** y tiene que estar marcada como cuenta de sistema. Nunca a la 3100: es Capital Social, y NIF C-11 sólo lo mueve por actos corporativos formales.
+**El sello anual espera a los meses.** Sellar el último periodo barre el resultado con lo que esté contabilizado en ese momento, y un mes que no está en cierre duro todavía recibe pólizas: un ingreso o un gasto que llegue después quedaría fuera del resultado ya barrido. Por eso, por omisión, el cierre duro del periodo 13 **se niega** mientras otro periodo del ejercicio esté en cierre suave, abierto o futuro, y nombra cada uno con su estado. El cierre suave del periodo 13 no se detiene: ahí la casilla `year-months-sealed` sólo avisa que el sello se va a negar. Para verlos:
+
+```bash
+mnemosine closing explain year-months-sealed --period "Year-end adjustments 2026"
+```
+
+Ciérralos en duro, el más antiguo primero, y vuelve a sellar. El despacho que prefiere sellar el ejercicio con meses sin sello lo declara en el panel, y entonces el sello pasa y la casilla queda como aviso con los nombres:
+
+```bash
+mnemosine pending define year_seal_with_unsealed_months accept_unsealed
+```
+
+**Lo que se contabiliza en un ejercicio ya sellado se nombra, y el periodo siguiente espera.** Un mes en cierre suave (cuando el despacho sella así) o uno reabierto después del sello todavía recibe pólizas, y nada las barre. La verificación `year-sweep` del mayor nombra cada póliza de ingresos o de gastos contabilizada en el ejercicio después de su barrido, con su periodo, su fecha, el periodo que selló y las cuentas que ya no cuadran con el barrido. Mientras exista, el cierre de los periodos posteriores al ejercicio se niega (la casilla `ledger-integrity`); los meses del mismo ejercicio sí se pueden cerrar. Una póliza y su reversa no cuentan, porque juntas no cambian el resultado.
+
+```bash
+mnemosine ledger check --check year-sweep
+```
+
+Hay dos salidas: cerrar el periodo 13 otra vez, para que barra lo que llegó tarde (cómo se trata el primer barrido lo dice `cierre_recierre_de_periodo_reabierto`), o reversar la póliza dentro del mismo ejercicio.
+
+```bash
+mnemosine period reopen "Year-end adjustments 2026" --force --reason "Barrer la póliza tardía"
+mnemosine close --period "Year-end adjustments 2026"
+mnemosine close --period "Year-end adjustments 2026" --hard
+```
+
+**A dónde va el resultado lo decide el panel.** Por omisión, a la 3300 «Resultado del Ejercicio», y una reclasificación posterior, cuando la asamblea lo aprueba, lo lleva a la 3200 «Resultado de Ejercicios Anteriores»; la otra opción de `destino_del_resultado_del_ejercicio` lo manda directo a la 3200. En una entidad de Estados Unidos el valor por omisión es el inverso: directo a la 3200, porque no tiene asamblea que esperar; la respuesta del despacho, si la hay, manda sobre ambos. Si la política pide 3300 y el catálogo no la tiene, se usa la 3200 y el cierre lo dice. La cuenta se resuelve por **código** y tiene que estar marcada como cuenta de sistema. Nunca a la 3100: es Capital Social, y NIF C-11 sólo lo mueve por actos corporativos formales.
 
 **Si faltan la 3900 o la 3200, el barrido no se puede hacer, y el cierre lo dice.** Sin cuentas puente no se emite ningún asiento de cierre, y entonces se comprueba si alguna cuenta de resultados conserva saldo. Si la hay, por omisión el cierre duro se revierte entero, el periodo sigue abierto y el error nombra cada cuenta con su saldo; la política `severidad_resultado_sin_barrer` puede bajarlo a un aviso. Con el catálogo sembrado por el sistema las dos existen y están marcadas; con un catálogo importado del sistema anterior, puede que no. **Compruébalo antes del cierre anual en duro:**
 
@@ -334,6 +400,15 @@ mnemosine account list --type equity
 ```
 
 Si no están, o no están marcadas como cuentas de sistema, dales de alta o márcalas antes de cerrar: el cierre duro del periodo 13 se va a detener hasta que el resultado se pueda barrer. Si el panel lo dejó en aviso, el cierre termina y el balance de enero arrastra ingresos y gastos del año anterior.
+
+**Si lo que queda es una fracción de centavo, el cierre lo dice y nombra la salida.** El barrido asienta centavos enteros, así que una cuenta de resultados con una fracción registrada antes a cuatro decimales (por ejemplo, 100.0001) conserva esa fracción y el cierre duro se detiene igual que con cualquier otro saldo. Cuando todo lo que queda es menor que la unidad mínima de la moneda, el error lo dice y nombra los dos comandos que la quitan: `ledger subcent list` muestra cada cuenta con fracción, y `ledger subcent correct` deja una póliza de ajuste en borrador. Una persona la revisa y la aplica con `entry post`, y entonces el cierre pasa. Si alguna cuenta conserva un centavo o más, el error es el de siempre.
+
+```bash
+mnemosine ledger subcent list
+mnemosine ledger subcent correct
+mnemosine entry post <póliza>
+mnemosine close --period "Year-end adjustments 2026" --hard
+```
 
 ---
 

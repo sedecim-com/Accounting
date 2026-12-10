@@ -4,12 +4,15 @@ import { v4 as uuidv4 } from 'uuid';
 import Decimal from 'decimal.js';
 import { query } from '../../src/database/connection.js';
 import { crearInquilino, type Fixture } from './helpers/tenant-fixture.js';
+import { loadClassOneRiskPremium } from './helpers/risk-premium.js';
+import { declarePayrollCfdiParties } from './helpers/payroll-cfdi-parties.js';
 import { seedPolicies, resolvePolicy } from '../../src/services/policy/policy-service.js';
 import { calculatePaycheck } from '../../src/services/payroll/common/paycheck-service.js';
 import { acumularPasivoPatronal } from '../../src/services/payroll/common/employer-liability-service.js';
 import { postPayRunToGL } from '../../src/services/payroll/common/gl-posting-service.js';
 import { seedPayrollAccountMapping } from '../../src/services/payroll/common/payroll-account-mapping-seed.js';
 import { entityScope } from '../../src/database/scope.js';
+import { findingText } from '../../src/i18n/payroll-finding-text.js';
 
 // ============================================================
 // F08a · ATAQUE
@@ -158,6 +161,7 @@ apartarCatalogos('mx_isn_tasas_estatales', 'tax_tables', 'legal_parameters');
 
 beforeAll(async () => {
   f = await crearInquilino('F08a · ataque');
+  await loadClassOneRiskPremium(f.tenantId, f.entityId); // MNE-001-927
   await seedPolicies({ tenantId: f.tenantId, entityId: f.entityId });
 
   scheduleId = uuidv4();
@@ -435,6 +439,8 @@ describe('D · el CFDI de nómina cuadra consigo mismo', () => {
         earnings: [{ earning_type: 'salary', amount: 1500 }],
       })
     ).paycheck_id;
+    // A paycheck is stamped once its run is approved (MNE-001-720).
+    await query(`UPDATE pay_runs SET status = 'approved' WHERE id = $1 AND tenant_id = $2`, [corrida, f.tenantId]);
 
     const { pacRouter } = await import('../../src/services/integrations/mexico/pac/pac-router.js');
     const { generateAndStampCfdiNomina } = await import(
@@ -446,6 +452,7 @@ describe('D · el CFDI de nómina cuadra consigo mismo', () => {
       provider_used: 'prueba', simulado: true,
     });
     try {
+      await declarePayrollCfdiParties(f.tenantId, f.entityId);
       const r = await generateAndStampCfdiNomina(
         recibo,
         { tenantId: f.tenantId, userId: f.userId },
@@ -580,7 +587,7 @@ describe('E · el impuesto sobre nóminas', () => {
     const r = await acumularPasivoPatronal({ tenantId: f.tenantId, payRunId: corrida });
     const h = r.hallazgos.find((x) => x.codigo === 'isn_sin_tasa_capturada');
     expect(h).toBeTruthy();
-    expect(h!.mensaje).toContain('ninguna cubre la fecha de causación');
+    expect(findingText(h!, 'es')).toContain('ninguna cubre la fecha de causación');
   });
 
   it('un cambio de tasa dentro del periodo usa la de la causación y lo avisa', async () => {
@@ -609,6 +616,7 @@ describe('F · el ISN causado al pagar', () => {
   beforeAll(async () => {
     // Inquilino propio: la política se contesta y no debe contaminar al resto.
     g = await crearInquilino('F08a · ataque · causación por pago');
+    await loadClassOneRiskPremium(g.tenantId, g.entityId); // MNE-001-927
     await seedPolicies({ tenantId: g.tenantId, entityId: g.entityId });
     await resolvePolicy(
       { tenantId: g.tenantId, entityId: g.entityId },
@@ -694,6 +702,7 @@ describe('G · correr el cierre dos veces', () => {
     fx: Fixture; corrida: string; sched: string; periodo: string;
   }> {
     const fx = await crearInquilino(nombre);
+    await loadClassOneRiskPremium(fx.tenantId, fx.entityId); // MNE-001-927
     await seedPolicies({ tenantId: fx.tenantId, entityId: fx.entityId });
     const sched = uuidv4();
     await query(
@@ -826,7 +835,7 @@ describe('G · correr el cierre dos veces', () => {
     const h = r.hallazgos.find((x) => x.codigo === 'pasivo_mensual_y_por_corrida_a_la_vez');
     expect(h, 'el mes se cuenta dos veces y nadie lo dice').toBeTruthy();
     expect(h!.severidad).toBe('bloqueante');
-    expect(h!.mensaje).toContain('contado dos veces');
+    expect(findingText(h!, 'es')).toContain('contado dos veces');
   });
 
   it('recalcular el mismo recibo no deja renglones sueltos ni un segundo recibo', async () => {
@@ -866,6 +875,7 @@ describe('G · correr el cierre dos veces', () => {
 describe('H · aprobar y apuntar, juntos o ninguno', () => {
   it('si el pasivo revienta, la corrida NO queda aprobada', async () => {
     const fx = await crearInquilino('F08a · ataque · aprobación atómica');
+    await loadClassOneRiskPremium(fx.tenantId, fx.entityId); // MNE-001-927
     await seedPolicies({ tenantId: fx.tenantId, entityId: fx.entityId });
     const sched = uuidv4();
     await query(
@@ -926,6 +936,7 @@ describe('H · aprobar y apuntar, juntos o ninguno', () => {
 describe('I · un employee_id de otro inquilino no produce recibo', () => {
   it('el recibo del trabajador ajeno no se calcula ni se archiva', async () => {
     const otro = await crearInquilino('F08a · ataque · inquilino ajeno');
+    await loadClassOneRiskPremium(otro.tenantId, otro.entityId); // MNE-001-927
     const empAjeno = uuidv4();
     const schedAjeno = uuidv4();
     await query(

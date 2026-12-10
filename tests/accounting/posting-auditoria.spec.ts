@@ -94,7 +94,7 @@ function reglasAlta() {
   const posted = asientoFalso({ entry_number: 'JE-2026-00007', status: 'posted' } as Partial<JournalEntry>);
   return clienteFalso([
     AUDITORIA,
-    { cuando: /FROM fiscal_periods/, responde: { rows: [{ id: ID.periodo }] } },
+    { cuando: /FROM fiscal_periods/, responde: { rows: [{ id: ID.periodo, functional_currency: 'MXN' }] } },
     { cuando: /INSERT INTO entity_sequences/, responde: { rows: [{ value: '7' }] } },
     { cuando: /INSERT INTO journal_entries/, responde: {} },
     { cuando: /INSERT INTO journal_entry_lines/, responde: {} },
@@ -177,7 +177,7 @@ describe('alta de asiento', () => {
     inquilino.actual = undefined;
     arnes.actual = clienteFalso([
       AUDITORIA,
-      { cuando: /FROM fiscal_periods/, responde: { rows: [{ id: ID.periodo }] } },
+      { cuando: /FROM fiscal_periods/, responde: { rows: [{ id: ID.periodo, functional_currency: 'MXN' }] } },
       { cuando: /INSERT INTO entity_sequences/, responde: { rows: [{ value: '7' }] } },
       { cuando: /INSERT INTO journal_entries/, responde: {} },
       { cuando: /INSERT INTO journal_entry_lines/, responde: {} },
@@ -190,7 +190,7 @@ describe('alta de asiento', () => {
     // rastro no debe llegar a existir.
     await expect(
       createJournalEntry(ID.entidad, new Date('2026-08-15'), JournalEntryType.STANDARD, 'Póliza', LINEAS, ID.usuario)
-    ).rejects.toThrow(/inquilino/i);
+    ).rejects.toThrow(/tenant/i);
   });
 });
 
@@ -227,7 +227,7 @@ describe('contabilización, reversión y anulación', () => {
       AUDITORIA,
       { cuando: /SELECT \* FROM journal_entries WHERE id = \$1 FOR UPDATE/, responde: { rows: [original] } },
       { cuando: /SELECT \* FROM journal_entry_lines WHERE journal_entry_id/, responde: { rows: LINEAS_BD } },
-      { cuando: /FROM fiscal_periods/, responde: { rows: [{ id: ID.periodo }] } },
+      { cuando: /FROM fiscal_periods/, responde: { rows: [{ id: ID.periodo, functional_currency: 'MXN' }] } },
       { cuando: /INSERT INTO entity_sequences/, responde: { rows: [{ value: '8' }] } },
       { cuando: /INSERT INTO journal_entries/, responde: {} },
       { cuando: /INSERT INTO journal_entry_lines/, responde: {} },

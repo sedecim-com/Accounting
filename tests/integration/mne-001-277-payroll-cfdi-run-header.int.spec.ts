@@ -3,6 +3,8 @@ import { v4 as uuidv4 } from 'uuid';
 import { query } from '../../src/database/connection.js';
 import { entityScope } from '../../src/database/scope.js';
 import { crearInquilino, type Fixture } from './helpers/tenant-fixture.js';
+import { loadClassOneRiskPremium } from './helpers/risk-premium.js';
+import { declarePayrollCfdiParties } from './helpers/payroll-cfdi-parties.js';
 import { seedPolicies } from '../../src/services/policy/policy-service.js';
 import { calculatePaycheck } from '../../src/services/payroll/common/paycheck-service.js';
 import { pacRouter } from '../../src/services/integrations/mexico/pac/pac-router.js';
@@ -37,6 +39,8 @@ describe('payroll CFDI header reads pay_runs.run_type and pay_schedules.frequenc
       tenant_id: f.tenantId, pay_run_id: runId, employee_id: employeeId,
       earnings: [{ earning_type: 'salary', amount: 3000, cfdi_clave_sat: '001' }],
     });
+    // A paycheck is stamped once its run is approved (MNE-001-720).
+    await query(`UPDATE pay_runs SET status = 'approved' WHERE id = $1 AND tenant_id = $2`, [runId, f.tenantId]);
     return r.paycheck_id;
   }
 
@@ -47,6 +51,7 @@ describe('payroll CFDI header reads pay_runs.run_type and pay_schedules.frequenc
       provider_used: 'prueba', simulado: true,
     });
     try {
+      await declarePayrollCfdiParties(f.tenantId, f.entityId);
       const { xml } = await generateAndStampCfdiNomina(
         paycheckId,
         { tenantId: f.tenantId, userId: f.userId },
@@ -60,6 +65,7 @@ describe('payroll CFDI header reads pay_runs.run_type and pay_schedules.frequenc
 
   beforeAll(async () => {
     f = await crearInquilino('MNE-001-277 · CFDI run header');
+    await loadClassOneRiskPremium(f.tenantId, f.entityId); // MNE-001-927
     await seedPolicies({ tenantId: f.tenantId, entityId: f.entityId });
     scheduleId = uuidv4();
     await query(
@@ -85,7 +91,7 @@ describe('payroll CFDI header reads pay_runs.run_type and pay_schedules.frequenc
     expect(xml).toContain('TipoNomina="O"');
     expect(xml).toContain('PeriodicidadPago="02"');
     // 2024-01-01 .. 2026-07-12 inclusive = 924 days = 132 weeks
-    expect(xml).toContain('Antiguedad="P132W"');
+    expect(xml).toContain('Antigüedad="P132W"');
   });
 
   it('an off-cycle run on the same schedule stamps E / 99', async () => {

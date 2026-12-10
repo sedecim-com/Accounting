@@ -5,6 +5,9 @@ import {
   contarHallazgos,
   correrVerificaciones,
   estadoDeBanco,
+  nationalUuids,
+  originCfdiWithoutNode,
+  POLIZA_CHECK_NAMES,
   textoNormalizado,
   polizaConDineroSinRastro,
   polizaCuadra,
@@ -154,6 +157,31 @@ describe('la póliza que mueve dinero y no dice por dónde', () => {
     expect(noCommand.severity).toBe('blocking');
     expect(noCommand.detalle).toContain('Hoy ningún comando lo completa: `receipt record` no tiene dónde capturarlo');
     expect(noCommand.detalle).not.toContain('payment create');
+  });
+
+  // MNE-001-502: an account with no code has two ways out, and only a person takes the second.
+  it('an account without its code names both ways out; another datum of the account names only its own flag', () => {
+    const [noCode, longName] = polizaConDineroSinRastro([
+      {
+        numUnIdenPol: 'JE-ACC',
+        motivo: 'el cheque 30001 sale de una cuenta sin clave c_Banco, y el nodo Cheque exige BanEmisNal',
+        missingOnBankAccount: 'la cuenta bancaria «Operativa» (id ba-1)',
+      },
+      {
+        numUnIdenPol: 'JE-EXT',
+        motivo: 'el cheque 30002 sale de una cuenta de banco extranjero cuyo nombre tiene 151 caracteres',
+        missingOnBankAccount: 'la cuenta bancaria «Nueva York» (id ba-2)',
+        bankAccountFlag: '--bank <nombre de hasta 150 caracteres>',
+      },
+    ]);
+    expect(noCode.detalle).toContain(
+      'El dato falta en la cuenta bancaria «Operativa» (id ba-1), no en el pago: captura su clave ' +
+        '(`bank account edit <cuenta> --sat-bank-code <clave>`) o, si su banco no reside en México, márcala ' +
+        '(`bank account edit <cuenta> --foreign-bank --reason <motivo>`), y vuelve a generar.'
+    );
+    expect(longName.detalle).toContain('(`bank account edit <cuenta> --bank <nombre de hasta 150 caracteres>`) y vuelve a generar.');
+    expect(longName.detalle).not.toContain('--foreign-bank');
+    expect(longName.detalle).not.toContain('--sat-bank-code');
   });
 
   it('sin nada que denunciar, no denuncia', () => {
@@ -407,6 +435,55 @@ describe('el texto que hubo que limpiar', () => {
   });
 });
 
+describe('MNE-001-896 · a CFDI the origin carries and the voucher does not declare', () => {
+  const UUID = '0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d';
+  const OTHER = 'ffffffff-4e5f-4a6b-8c7d-9e0f1a2b3c4d';
+  const declaring = (uuid: string) =>
+    p({
+      numUnIdenPol: 'JE-7',
+      transacciones: [
+        t({ numCta: '2110', comprobantes: [{ clase: 'nacional', uuid, rfc: 'AAA010101AAA', montoTotal: '58.00' }] }),
+        t({ numCta: '6100', debe: '0.00', haber: '58.00' }),
+      ],
+    });
+  const declared = (ps: readonly ReturnType<typeof p>[]) =>
+    ps.map((x) => nationalUuids(x.numUnIdenPol, x.transacciones.flatMap((y) => y.comprobantes ?? [])));
+
+  it('names the voucher and the UUID left out, as a warning: the file is valid without the node', () => {
+    const hs = originCfdiWithoutNode(declared([p({ numUnIdenPol: 'JE-7' })]), [{ numUnIdenPol: 'JE-7', uuids: [UUID] }], []);
+    expect(hs.map((h) => [h.check, h.severity, h.referencia])).toEqual([['origin-cfdi-without-node', 'warning', 'JE-7']]);
+    expect(hs[0].detalle).toContain(UUID);
+    expect(hs[0].messageKey).toEqual({ key: 'anexo24.voucher.origin_cfdi_without_node', params: { count: 1, uuids: UUID } });
+  });
+
+  it('a voucher that declares it, in any case of the UUID, says nothing', () => {
+    expect(originCfdiWithoutNode(declared([declaring(UUID.toUpperCase())]), [{ numUnIdenPol: 'JE-7', uuids: [UUID] }], [])).toEqual([]);
+  });
+
+  it('only the UUIDs left out are named, once per voucher', () => {
+    const hs = originCfdiWithoutNode(declared([declaring(UUID)]), [{ numUnIdenPol: 'JE-7', uuids: [UUID, OTHER] }], []);
+    expect(hs).toHaveLength(1);
+    expect(hs[0].detalle).toContain(OTHER);
+    expect(hs[0].detalle).not.toContain(UUID);
+  });
+
+  it('a CFDI already named for its RFC is not named twice', () => {
+    const explained = [{ numUnIdenPol: 'JE-7', motivo: 'RFC «XAXX»', uuid: UUID.toUpperCase() }];
+    expect(originCfdiWithoutNode(declared([p({ numUnIdenPol: 'JE-7' })]), [{ numUnIdenPol: 'JE-7', uuids: [UUID] }], explained)).toEqual([]);
+  });
+
+  it('runs by default in the orchestrator, and before xsd', () => {
+    const ctx = {
+      polizas: [p({ numUnIdenPol: 'JE-7' })],
+      originCfdis: [{ numUnIdenPol: 'JE-7', uuids: [UUID] }],
+      sinRastro: [], sinComprobante: [], bancos: CON_CATALOGO, validarUuids: false, normalizados: [],
+    };
+    expect(correrVerificaciones(ctx).map((h) => h.check)).toEqual(['origin-cfdi-without-node']);
+    expect(correrVerificaciones(ctx, ['poliza-cuadra'])).toEqual([]);
+    expect(POLIZA_CHECK_NAMES.indexOf('origin-cfdi-without-node')).toBe(POLIZA_CHECK_NAMES.length - 2);
+  });
+});
+
 describe('el orquestador', () => {
   it('corre sólo las verificaciones pedidas', () => {
     const ctx = {
@@ -433,6 +510,13 @@ describe('el orquestador', () => {
     };
     const hs = correrVerificaciones(ctx);
     expect(contarHallazgos(hs).blocking).toBeGreaterThanOrEqual(3);
+  });
+
+  it('xsd (MNE-001-667) is published last and the battery never runs it: it judges bytes, not data', () => {
+    expect(POLIZA_CHECK_NAMES[POLIZA_CHECK_NAMES.length - 1]).toBe('xsd');
+    const clean = { polizas: [p()], sinRastro: [], sinComprobante: [], bancos: CON_CATALOGO, validarUuids: false, normalizados: [] };
+    expect(correrVerificaciones(clean)).toEqual([]);
+    expect(correrVerificaciones(clean, ['xsd'])).toEqual([]);
   });
 
   it('los totales suman las dos columnas del archivo', () => {

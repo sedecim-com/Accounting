@@ -200,7 +200,7 @@ describe('el anticipo a proveedores se reparte DESPUÉS', () => {
         [{ documentId: gasto.billId, amountApplied: '580.00' }],
         f.userId
       )
-    ).rejects.toThrow(/saldo a cuenta no alcanza/);
+    ).rejects.toThrow(/balance on account does not cover it/);
   });
 
   it('rechaza el mismo gasto dos veces en la misma aplicación', async () => {
@@ -215,7 +215,7 @@ describe('el anticipo a proveedores se reparte DESPUÉS', () => {
         ],
         f.userId
       )
-    ).rejects.toThrow(/dos veces/);
+    ).rejects.toThrow(/appears twice/);
   });
 
   it('no alcanza un pago de OTRA entidad ni conociendo su id', async () => {
@@ -248,10 +248,10 @@ describe('el descuento por pronto pago, que se rechazaba por una cuenta que sí 
     expect(r.documentos[0].estado).toBe('paid');
     const lineas = await lineasDelAsiento(r.journalEntry!.id);
     // 5200 es contra-costo: se ABONA para reducir la compra. MNE-001-597:
-    // sólo por la parte de costo; 60 × 160 / 1160 = 8.2759 es IVA que nunca
-    // será acreditable y sale de 1135 en el mismo asiento.
-    expect(lineas.get(cuentaDescuento)?.credito).toBe('51.7241');
-    expect(lineas.get(cuentaPendiente)?.credito, '151.7241 liberados + 8.2759 del descuento').toBe('160.0000');
+    // sólo por la parte de costo; 60 × 160 / 1160 = 8.2759 → 8.28 (MNE-001-862)
+    // es IVA que nunca será acreditable y sale de 1135 en el mismo asiento.
+    expect(lineas.get(cuentaDescuento)?.credito).toBe('51.7200');
+    expect(lineas.get(cuentaPendiente)?.credito, '151.72 liberados + 8.28 del descuento').toBe('160.0000');
     expect(
       lineas.get(cuentaCxp)?.debito,
       'el pasivo se extingue por los 1160 completos, no sólo por el efectivo'
@@ -285,7 +285,7 @@ describe('el descuento por pronto pago, que se rechazaba por una cuenta que sí 
         [{ documentId: gasto.billId, amountApplied: '116.00', discountAmount: '50.00' }],
         f.userId
       )
-    ).rejects.toThrow(/de efectivo \+ 50\.00 de descuento/);
+    ).rejects.toThrow(/in cash \+ 50\.00 in discount/);
   });
 });
 
@@ -340,7 +340,7 @@ describe('el pago corto: cerrar un gasto pagando de menos', () => {
     // De los 160 condonados, la parte de IVA (160 × 160/1160 = 22.07) sale de
     // 1135 SIN acreditarse; sólo el resto (137.93) es costo y va al 5200.
     expect(r.ivaNoAcreditable).toBe('22.07');
-    expect(lineas.get(cuentaDescuento)?.credito).toBe('137.9310');
+    expect(lineas.get(cuentaDescuento)?.credito).toBe('137.9300');
   });
 
   it('EL RESIDUO: 1135 queda en cero para un gasto cerrado corto', async () => {
@@ -484,6 +484,83 @@ describe('payment apply stays within the payment\'s own vendor', () => {
     expect(e.messageKey?.key).toBe('payment.apply.other_vendor');
     expect(await billRow(ofW.billId)).toEqual(OPEN);
     expect(await tracesOf(paymentId)).toEqual({ applications: 0, entries: 1 });
+  });
+});
+
+describe('payment record names one vendor when the caller omits it (MNE-001-531)', () => {
+  const OPEN = { amount_due: '1160.0000', amount_paid: '0.0000', status: 'approved' };
+  const billRow = async (id: string) =>
+    (await query<{ amount_due: string; amount_paid: string; status: string }>(
+      `SELECT amount_due::text, amount_paid::text, status FROM bills WHERE id = $1`, [id]
+    )).rows[0];
+  const vendorLabel = async (id: string) =>
+    `${(await query<{ vendor_number: string }>(`SELECT vendor_number FROM vendors WHERE id = $1`, [id])).rows[0].vendor_number} Proveedor F04`;
+  const ledgerNet = async (accountId: string) =>
+    (await query<{ net: string }>(
+      `SELECT COALESCE(SUM(COALESCE(jel.debit_amount, 0) - COALESCE(jel.credit_amount, 0)), 0)::text AS net
+         FROM journal_entry_lines jel JOIN journal_entries je ON je.id = jel.journal_entry_id
+        WHERE je.entity_id = $1 AND jel.account_id = $2`,
+      [f.entityId, accountId]
+    )).rows[0].net;
+  /** What a recording leaves in the entity: payments, entries, applications on the given bills, 1135 and 1130. */
+  const traces = async (billIds: string[]) => ({
+    payments: (await query(`SELECT 1 FROM vendor_payments WHERE entity_id = $1`, [f.entityId])).rows.length,
+    entries: (await query(`SELECT 1 FROM journal_entries WHERE entity_id = $1`, [f.entityId])).rows.length,
+    applications: (await query(`SELECT 1 FROM payment_applications WHERE bill_id = ANY($1::uuid[])`, [billIds])).rows.length,
+    parked: await ledgerNet(cuentaPendiente),
+    creditable: await ledgerNet(cuentaAcreditable),
+  });
+  const record = (apps: { documentId: string; amountApplied: string }[], extra: { counterpartyId?: string } = {}, dryRun = false) =>
+    recordVendorPayment(
+      {
+        entityId: f.entityId, ...extra,
+        paymentAmount: apps.reduce((s, a) => s.plus(a.amountApplied), new Decimal(0)).toFixed(2),
+        paymentDate: fechaEnPeriodo(), paymentMethod: 'spei', applications: apps,
+      },
+      f.userId, { dryRun }
+    );
+  const refusal = async (...args: Parameters<typeof record>): Promise<ValidationError> => {
+    const e = await record(...args).then(() => null, (err: unknown) => err);
+    expect(e, 'the recording must be refused').toBeInstanceOf(ValidationError);
+    return e as ValidationError;
+  };
+
+  it('P1-P3 · bills of two vendors, none declared: refused, naming each bill and its vendor, and nothing is written', async () => {
+    const ofV = await gastoAprobado('1000.00', '160.00');
+    const ofW = await gastoAprobado('1000.00', '160.00');
+    const before = await traces([ofV.billId, ofW.billId]);
+    const apps = [
+      { documentId: ofV.billId, amountApplied: '1160.00' },
+      { documentId: ofW.billId, amountApplied: '1160.00' },
+    ];
+    const named = `${ofV.numero} (${await vendorLabel(ofV.vendorId)}), ${ofW.numero} (${await vendorLabel(ofW.vendorId)})`;
+    for (const dryRun of [false, true]) {
+      const e = await refusal(apps, {}, dryRun);
+      expect(e.messageKey?.key).toBe('error.VALIDATION_ERROR.payment.bills_of_several_vendors');
+      for (const text of [e.message, e.localized('es')]) expect(text).toContain(named);
+      expect(e.localized('es')).not.toBe(e.message);
+    }
+    expect(await traces([ofV.billId, ofW.billId])).toEqual(before);
+    expect(await billRow(ofV.billId)).toEqual(OPEN);
+    expect(await billRow(ofW.billId)).toEqual(OPEN);
+  });
+
+  it('P5 · with the vendor declared, a bill of another one keeps today\'s refusal', async () => {
+    const ofV = await gastoAprobado('1000.00', '160.00');
+    const ofW = await gastoAprobado('1000.00', '160.00');
+    const e = await refusal([{ documentId: ofW.billId, amountApplied: '1160.00' }], { counterpartyId: ofV.vendorId });
+    expect(e.messageKey?.key).toBe('error.VALIDATION_ERROR.payment.bill_other_vendor');
+    expect(await billRow(ofW.billId)).toEqual(OPEN);
+  });
+
+  it('P4 · a single bill, no vendor declared: recorded under its vendor, as today', async () => {
+    const ofW = await gastoAprobado('1000.00', '160.00');
+    const r = await record([{ documentId: ofW.billId, amountApplied: '1160.00' }]);
+    const payment = await query<{ vendor_id: string }>(
+      `SELECT vendor_id FROM vendor_payments WHERE id = $1 AND entity_id = $2`, [r.paymentId, f.entityId]
+    );
+    expect(payment.rows[0].vendor_id).toBe(ofW.vendorId);
+    expect((await billRow(ofW.billId)).status).toBe('paid');
   });
 });
 
@@ -637,7 +714,7 @@ describe('la cuenta del pago corto la decide el PANEL, no el código', () => {
     expect(r.cuentaCondonacion).toBe('otros_ingresos');
     expect(r.politicaDefinida, 'ahora sí la decidió alguien').toBe(true);
     const lineas = await lineasDelAsiento(r.journalEntry!.id);
-    expect(lineas.get(cuentaOtrosIngresos)?.credito).toBe('137.9310');
+    expect(lineas.get(cuentaOtrosIngresos)?.credito).toBe('137.9300');
     expect(lineas.get(cuentaDescuento), 'el contra-costo ya no participa').toBeUndefined();
     const nombre = await query<{ name: string }>(
       'SELECT name FROM accounts WHERE id = $1', [cuentaOtrosIngresos]
@@ -668,7 +745,7 @@ describe('la cuenta del pago corto la decide el PANEL, no el código', () => {
         f.userId,
         { modo: 'residual', shortPayReason: 'Da igual el motivo: está prohibido' }
       )
-    ).rejects.toThrow(/nota de crédito/);
+    ).rejects.toThrow(/credit note/);
   });
 
   it('y `partial` sigue funcionando aunque `residual` esté prohibido', async () => {

@@ -11,6 +11,7 @@ import {
   ivaReclassificationsFor,
   ivaRoleFor,
   ivaToReclassify,
+  RELEASE_DECIMALS,
   ivaStillParked,
   issuedVatStillParked,
   receivedReleaseAtSettlement,
@@ -19,11 +20,14 @@ import {
   reclassRoles,
   describeMetodo,
   ivaTreatmentNote,
+  vatNotCredited,
+  vatKeptCreditableByReclass,
   type MetodoPagoDecision,
 } from './iva-cash-basis.js';
 import { iepsCausedBy, iepsCausedByReceipt, iepsMoveLines, type IepsMove } from './ieps-cash-basis.js';
 import { splitNoteVat } from '../xml-ingestion/received-credit-note.js';
 import { capKept, HELD_RESTITUTION_TAG, issuedVatKeptOnAccount, KEPT_RESTITUTION_TAG } from '../payments/customer-advance.js';
+import { atMinorUnit } from '../fx/conversion.js';
 import {
   convertirAFuncional,
   desgloseCambiarioDelPago,
@@ -35,6 +39,10 @@ import {
   type TipoCambioResuelto as FxRate,
 } from './moneda-origen.js';
 import { tenantDe } from '../audit/audit-log.js';
+import { getPolicy } from '../policy/policy-service.js';
+import { queryHeldNoteIvaByCashedReceipt, queryInvoiceEntryNetOnAccount } from '../reporting/report-service.js';
+import { documentLineAtMinorUnit, minorUnitDecimals } from '../fx/conversion.js';
+import { purchaseTaxPostureOf, spreadTaxOverLines } from './purchase-tax-cost.js';
 
 // ============================================================
 // AR/AP → GL POSTING
@@ -77,7 +85,7 @@ async function roleAccounts(
   return new Map(result.rows.map((r) => [r.role, r.account_id]));
 }
 
-interface JeLine {
+export interface JeLine {
   account_id: string;
   debit_amount: string | null;
   credit_amount: string | null;
@@ -103,9 +111,7 @@ function requireRole(map: Map<string, string>, role: string): string {
   if (!id) {
     throw new AccountingError(
       'MISSING_ROLE_ACCOUNT',
-      `No hay cuenta mapeada al rol "${role}" en esta entidad. ` +
-        `Siembra la contabilidad con: mnemosine init --section identity ` +
-        `(o revisa qué falta con: mnemosine doctor)`
+      { key: 'error.MISSING_ROLE_ACCOUNT.unmapped', params: { role } }
     );
   }
   return id;
@@ -117,6 +123,90 @@ function requireRole(map: Map<string, string>, role: string): string {
  */
 function withAssumptionNote(base: string, decision: MetodoPagoDecision | null): string {
   return decision?.assumed ? `${base} · MetodoPago missing: ${decision.metodo} assumed` : base;
+}
+
+/** fx_conversion_cent_difference: where the cent of a converted document goes. */
+const CENT_DIFFERENCE_POLICY = 'fx_conversion_cent_difference';
+const CENT_DIFFERENCE_VALUES = ['exchange_difference_line', 'largest_line'];
+
+/**
+ * MNE-001-862 · The cent between a foreign document's converted lines and its
+ * converted total. `lines` is the entry: the control account first, then the
+ * `documentLines` lines of the document, then its tax. Each is `foreign ×
+ * rate` at the minor unit, which the engine verifies exactly, so when they do
+ * not add up the difference is one more line, with no origin: on the exchange
+ * difference accounts (the default: no line and no tax changes) or on the
+ * account of the largest document line, as the panel key says. The key is
+ * read only when there is a cent. A document that does not foot in its own
+ * currency gets no line: the entry stays unbalanced and the engine refuses it.
+ */
+export async function conversionCentLine(
+  client: pg.PoolClient,
+  entityId: string,
+  lines: JeLine[],
+  documentLines: number,
+  label: string
+): Promise<JeLine | null> {
+  const net = (debit: 'debit_amount' | 'foreign_debit', credit: 'credit_amount' | 'foreign_credit'): Decimal =>
+    lines.reduce((s, l) => s.plus(l[debit] ?? '0').minus(l[credit] ?? '0'), new Decimal(0));
+  const cent = net('debit_amount', 'credit_amount');
+  if (cent.isZero() || !net('foreign_debit', 'foreign_credit').isZero()) return null;
+
+  const policy = await getPolicy({ tenantId: await tenantDe(client, entityId), entityId }, CENT_DIFFERENCE_POLICY, client);
+  let account: string;
+  if (policy.value === 'exchange_difference_line') {
+    const role = cent.greaterThan(0) ? 'utilidad_cambiaria' : 'perdida_cambiaria';
+    account = requireRole(await roleAccounts(client, entityId, [role]), role);
+  } else if (policy.value === 'largest_line') {
+    const amount = (l: JeLine): Decimal => new Decimal(l.debit_amount ?? l.credit_amount ?? '0');
+    account = lines.slice(1, 1 + documentLines).reduce((a, b) => (amount(b).greaterThan(amount(a)) ? b : a)).account_id;
+  } else {
+    throw new AccountingError('FX_POLITICA_DESCONOCIDA', {
+      key: 'error.FX_POLITICA_DESCONOCIDA.policy',
+      params: { policy: CENT_DIFFERENCE_POLICY, value: policy.value, known: CENT_DIFFERENCE_VALUES.join(', ') },
+    });
+  }
+  const amount = cent.abs().toFixed(4);
+  return {
+    account_id: account,
+    debit_amount: cent.isNegative() ? amount : null,
+    credit_amount: cent.isNegative() ? null : amount,
+    description: `Conversion rounding ${label}`,
+  };
+}
+
+/**
+ * MNE-001-862 · The lines of a document in the functional currency, at its
+ * minor unit. A line may be finer (a CFDI concept carries up to six decimals
+ * and its SubTotal is their rounded sum): each is rounded half-up, and when
+ * the lines added up to `rest` (the document's total less its tax) the cents
+ * the rounding moved go to the largest line. The entry is then the document's
+ * total and tax as stated, and no account but the lines' own takes a cent. A
+ * document that did not foot is left as it rounds, for the engine to refuse.
+ * A line that rounds to 0.00 is refused by key before any cent moves
+ * (MNE-001-1021): a bill keeps its finer lines until here.
+ */
+export function documentLinesAtMinorUnit(amounts: string[], rest: Decimal.Value, currency: string): string[] {
+  const sum = (list: Decimal.Value[]): Decimal => list.reduce<Decimal>((s, a) => s.plus(a), new Decimal(0));
+  const rounded = amounts.map((a) => documentLineAtMinorUnit(a, currency));
+  const moved = new Decimal(rest).minus(sum(rounded));
+  if (!moved.isZero() && sum(amounts).equals(rest)) {
+    const largest = rounded.reduce((at, a, i) => (a.greaterThan(rounded[at]) ? i : at), 0);
+    rounded[largest] = rounded[largest].plus(moved);
+  }
+  return rounded.map((a) => a.toFixed(4));
+}
+
+/** MNE-001-862 · A document's tax and total are its own figures: one finer than its currency's minor unit is refused, never cut. */
+function requireDocumentAtMinorUnit(document: string, currency: string, amounts: Array<string | null | undefined>): void {
+  const decimals = minorUnitDecimals(currency);
+  const finer = amounts.find((a) => new Decimal(a || '0').decimalPlaces() > decimals);
+  if (finer != null) {
+    throw new AccountingError('DOCUMENT_FINER_THAN_MINOR_UNIT', {
+      key: 'error.DOCUMENT_FINER_THAN_MINOR_UNIT',
+      params: { document, amount: String(finer), currency, decimals },
+    });
+  }
 }
 
 /**
@@ -150,6 +240,7 @@ export async function postInvoiceEntry(
   // used is written back to the invoice: it is the historical rate the
   // collection will measure its realised difference against.
   const functional = await functionalCurrencyOf(client, invoice.entity_id);
+  requireDocumentAtMinorUnit(invoice.invoice_number, invoice.currency_code || functional, [invoice.tax_amount, invoice.total_amount]);
   let rate: FxRate | null = null;
   if (invoice.currency_code && invoice.currency_code !== functional) {
     rate = await resolverTipoCambio(
@@ -164,24 +255,38 @@ export async function postInvoiceEntry(
     if (stored.greaterThan(0) && !stored.equals(1) && !stored.equals(rate.tasa)) {
       throw new AccountingError(
         'FX_RATE_CONFLICT',
-        `${invoice.invoice_number} trae tipo de cambio ${invoice.exchange_rate} y la fuente ` +
-          `'${rate.fuente}' de la política fuente_tipo_cambio publicó ${rate.tasa} para ${rate.fecha}. ` +
-          `No elijo uno en silencio: corrige el tipo de la factura o la política antes de emitirla.`
+        {
+          key: 'error.FX_RATE_CONFLICT',
+          params: {
+            invoice: invoice.invoice_number,
+            rate: String(invoice.exchange_rate),
+            source: rate.fuente,
+            published: String(rate.tasa),
+            date: String(rate.fecha),
+          },
+        }
       );
     }
   }
   const fx = rate;
   const toFunctional = (amount: string): string =>
-    fx ? convertirAFuncional(amount, fx.tasa) : amount;
+    fx ? convertirAFuncional(amount, fx.tasa, functional) : amount;
   const fxCredit = (
     amount: string
   ): Pick<JeLine, 'currency_code' | 'foreign_credit' | 'exchange_rate'> =>
     fx ? { currency_code: invoice.currency_code, foreign_credit: amount, exchange_rate: fx.tasa } : {};
 
-  const credits: JeLine[] = lines.map((line) => ({
+  const lineAmounts = fx
+    ? lines.map((line) => toFunctional(line.line_amount))
+    : documentLinesAtMinorUnit(
+        lines.map((line) => line.line_amount),
+        new Decimal(invoice.total_amount).minus(invoice.tax_amount || '0'),
+        functional
+      );
+  const credits: JeLine[] = lines.map((line, i) => ({
     account_id: line.revenue_account_id || requireRole(roles, 'ingreso'),
     debit_amount: null,
-    credit_amount: toFunctional(line.line_amount),
+    credit_amount: lineAmounts[i],
     description: line.description || `Invoice ${invoice.invoice_number} - line ${line.line_number}`,
     cost_center_id: line.cost_center_id || undefined,
     project_id: line.project_id || undefined,
@@ -199,27 +304,23 @@ export async function postInvoiceEntry(
     });
   }
 
-  // The cxc debit mirrors postBillEntry's cxp credit: in foreign currency it
-  // is the SUM of the credits already rounded, so the entry balances against
-  // what was posted, and it carries its origin only when total × rate agrees
-  // with that sum (otherwise verificarOrigenFx would reject the whole entry).
-  const receivableDebit = fx
-    ? credits.reduce((s, l) => s.plus(l.credit_amount ?? '0'), new Decimal(0)).toFixed(4)
-    : invoice.total_amount;
-  const fxReceivable =
-    fx && new Decimal(receivableDebit).equals(convertirAFuncional(invoice.total_amount, fx.tasa))
-      ? { currency_code: invoice.currency_code, foreign_debit: invoice.total_amount, exchange_rate: fx.tasa }
-      : {};
+  // The cxc debit is the document (MNE-001-862): its total, converted to the
+  // minor unit, always with its origin, so the revaluation reads every
+  // foreign receivable. The cent the converted lines may leave is its own line.
   const jeLines: JeLine[] = [
     {
       account_id: requireRole(roles, 'cxc'),
-      debit_amount: receivableDebit,
+      debit_amount: toFunctional(invoice.total_amount),
       credit_amount: null,
       description: `Invoice ${invoice.invoice_number}`,
-      ...fxReceivable,
+      ...(fx ? { currency_code: invoice.currency_code, foreign_debit: invoice.total_amount, exchange_rate: fx.tasa } : {}),
     },
     ...credits,
   ];
+  if (fx) {
+    const cent = await conversionCentLine(client, invoice.entity_id, jeLines, lines.length, `Invoice ${invoice.invoice_number}`);
+    if (cent) jeLines.push(cent);
+  }
 
   const entry = await createJournalEntry(
     invoice.entity_id,
@@ -245,7 +346,7 @@ export async function postInvoiceEntry(
     if (linked.rowCount !== 1) {
       throw new AccountingError(
         'INVOICE_ALREADY_POSTED',
-        `${invoice.invoice_number} ya tiene póliza o no es de esta entidad: no se enlaza otra.`
+        { key: 'error.INVOICE_ALREADY_POSTED', params: { invoice: invoice.invoice_number } }
       );
     }
   } else {
@@ -258,6 +359,11 @@ export async function postInvoiceEntry(
  * CR cxp (total) · DR expense per line · DR the IVA role the taxonomy
  * gives a received document: iva_pendiente_acreditar, PUE or PPD, until
  * the vendor payment releases it (MNE-001-492).
+ *
+ * MNE-001-988: on an entity of the United States the tax is no IVA and is not
+ * recovered: it is cost of the lines (IRS Pub. 334, «Sales tax»), split by
+ * their amounts with the cent on the largest (`spreadTaxOverLines`), and no
+ * tax line is posted.
  */
 export async function postBillEntry(
   client: pg.PoolClient,
@@ -268,11 +374,12 @@ export async function postBillEntry(
   if (bill.journal_entry_id) return null;
   if (!new Decimal(bill.total_amount).greaterThan(0)) return null;
 
-  const cashBasis = await entityUsesCashBasisIva(client, bill.entity_id);
+  const { cashBasis, taxIsCost } = await purchaseTaxPostureOf(client, bill.entity_id);
   const metodo = cashBasis ? await resolveBillMetodoPago(client, bill) : null;
   const ivaRole = metodo ? ivaRoleFor('received', metodo.metodo) : 'iva_acreditable';
+  const hasTax = new Decimal(bill.tax_amount || '0').greaterThan(0);
 
-  const roles = await roleAccounts(client, bill.entity_id, ['cxp', ivaRole, 'gasto']);
+  const roles = await roleAccounts(client, bill.entity_id, ['cxp', 'gasto', ...(taxIsCost ? [] : [ivaRole])]);
 
   // ── R4 · B-15: EL GASTO EN MONEDA EXTRANJERA SE CONVIERTE AL NACER ────
   //
@@ -283,6 +390,7 @@ export async function postBillEntry(
   // cierre (fase 2), nunca un re-valor retroactivo de este asiento.
   const funcional = await functionalCurrencyOf(client, bill.entity_id);
   const enExtranjera = Boolean(bill.currency_code) && bill.currency_code !== funcional;
+  requireDocumentAtMinorUnit(bill.bill_number, bill.currency_code || funcional, [bill.tax_amount, bill.total_amount]);
   if (enExtranjera) {
     const tasa = new Decimal(bill.exchange_rate || '0');
     // El 1.0 exacto es el DEFAULT de la columna, no una tasa capturada:
@@ -291,15 +399,20 @@ export async function postBillEntry(
     if (!tasa.greaterThan(0) || tasa.equals(1)) {
       throw new AccountingError(
         'FX_RATE_MISSING',
-        `${bill.bill_number} está en ${bill.currency_code} y los libros en ${funcional}, ` +
-          `pero su exchange_rate es ${bill.exchange_rate ?? 'nulo'} (el default de captura). ` +
-          `Registra el tipo de cambio del documento antes de aprobarlo: sin él el pasivo se ` +
-          `asentaría sin convertir y perdería su origen (NIF B-15).`
+        {
+          key: 'error.FX_RATE_MISSING.document',
+          params: {
+            bill: bill.bill_number,
+            currency: String(bill.currency_code),
+            functional: funcional,
+            rate: String(bill.exchange_rate ?? 'none'),
+          },
+        }
       );
     }
   }
   const conv = (importe: string): string =>
-    enExtranjera ? convertirAFuncional(importe, bill.exchange_rate) : importe;
+    enExtranjera ? convertirAFuncional(importe, bill.exchange_rate, funcional) : importe;
   const fxCargo = (
     importe: string
   ): Pick<JeLine, 'currency_code' | 'foreign_debit' | 'exchange_rate'> =>
@@ -311,16 +424,29 @@ export async function postBillEntry(
         }
       : {};
 
-  const cargos: JeLine[] = lines.map((line) => ({
+  // In the document's own currency: what each line cost, its share of the tax included.
+  const documentAmounts = enExtranjera
+    ? lines.map((line) => line.line_amount)
+    : documentLinesAtMinorUnit(
+        lines.map((line) => line.line_amount),
+        new Decimal(bill.total_amount).minus(bill.tax_amount || '0'),
+        funcional
+      );
+  const costs = taxIsCost && hasTax
+    ? spreadTaxOverLines(
+        documentAmounts, bill.tax_amount, minorUnitDecimals(bill.currency_code || funcional), bill.bill_number
+      ).map((share, i) => new Decimal(documentAmounts[i]).plus(share).toFixed(4))
+    : documentAmounts;
+  const cargos: JeLine[] = lines.map((line, i) => ({
     account_id: line.account_id || requireRole(roles, 'gasto'),
-    debit_amount: conv(line.line_amount),
+    debit_amount: enExtranjera ? conv(costs[i]) : costs[i],
     credit_amount: null,
     description: line.description || `Bill ${bill.bill_number} - line ${line.line_number}`,
     cost_center_id: line.cost_center_id || undefined,
     project_id: line.project_id || undefined,
-    ...fxCargo(line.line_amount),
+    ...fxCargo(costs[i]),
   }));
-  if (new Decimal(bill.tax_amount || '0').greaterThan(0)) {
+  if (hasTax && !taxIsCost) {
     cargos.push({
       account_id: requireRole(roles, ivaRole),
       debit_amount: conv(bill.tax_amount),
@@ -332,46 +458,33 @@ export async function postBillEntry(
     });
   }
 
-  // El abono a cxp: en funcional es el total del documento, como siempre.
-  // En extranjera es la SUMA de los cargos YA convertidos, no total × tasa:
-  // cada cargo se redondeó a 4 decimales por separado y el asiento cuadra
-  // contra lo que de verdad se asentó, no contra la multiplicación teórica.
-  const abonoCxp = enExtranjera
-    ? cargos.reduce((s, l) => s.plus(l.debit_amount ?? '0'), new Decimal(0)).toFixed(4)
-    : bill.total_amount;
-  // Las columnas FX del abono, sólo cuando dicen la verdad: si la suma de
-  // los cargos redondeados coincide con total × tasa (el caso normal), el
-  // pasivo lleva su origen completo. Cuando difieren por el redondeo por
-  // línea —construible: dos líneas cuyos productos redondean hacia arriba—
-  // NINGÚN par (importe, tasa) honesto reproduce la suma, y declarar
-  // total × tasa hacía que verificarOrigenFx tumbara el asiento ENTERO:
-  // el gasto legítimo no se podía postear. El origen del documento queda en
-  // bills (currency_code, exchange_rate), que es de donde lee el pago.
-  const fxAbonoCxp =
-    enExtranjera &&
-    new Decimal(abonoCxp).equals(convertirAFuncional(bill.total_amount, bill.exchange_rate))
-      ? {
-          currency_code: bill.currency_code,
-          foreign_credit: bill.total_amount,
-          exchange_rate: bill.exchange_rate,
-        }
-      : {};
+  // The cxp credit is the document (MNE-001-862): its total, converted to the
+  // minor unit, always with its origin, whether or not the rounded debits add
+  // up to it. The cent they may leave is its own line.
   const jeLines: JeLine[] = [
     {
       account_id: requireRole(roles, 'cxp'),
       debit_amount: null,
-      credit_amount: abonoCxp,
+      credit_amount: conv(bill.total_amount),
       description: `Bill ${bill.bill_number}`,
-      ...fxAbonoCxp,
+      ...(enExtranjera
+        ? { currency_code: bill.currency_code, foreign_credit: bill.total_amount, exchange_rate: bill.exchange_rate }
+        : {}),
     },
     ...cargos,
   ];
+  if (enExtranjera) {
+    const cent = await conversionCentLine(client, bill.entity_id, jeLines, lines.length, `Bill ${bill.bill_number}`);
+    if (cent) jeLines.push(cent);
+  }
 
   const entry = await createJournalEntry(
     bill.entity_id,
     bill.bill_date,
     JournalEntryType.AUTO_BILL,
-    withAssumptionNote(`Bill ${bill.bill_number}`, metodo),
+    taxIsCost && hasTax
+      ? `Bill ${bill.bill_number} · sales tax ${new Decimal(bill.tax_amount).toFixed(minorUnitDecimals(bill.currency_code || funcional))} in the cost of its lines`
+      : withAssumptionNote(`Bill ${bill.bill_number}`, metodo),
     jeLines,
     userId,
     { autoPost: true, client, sourceType: 'bill', sourceId: bill.id, reference: bill.bill_number }
@@ -567,7 +680,7 @@ export async function postCreditNoteEntry(
   if (linked.rowCount !== 1) {
     throw new AccountingError(
       'CREDIT_NOTE_ALREADY_POSTED',
-      `${note.credit_note_number} already has an entry or is not this entity's: no second one is linked.`
+      { key: 'error.CREDIT_NOTE_ALREADY_POSTED', params: { note: note.credit_note_number } }
     );
   }
   return entry;
@@ -622,8 +735,9 @@ export async function bankAccountOf(
  * account were converted by the bank at the rate it actually bought or sold
  * them at (art. 20 CFF, 3rd para.), not the DOF, and tagging that account
  * with a foreign balance would make the closing revaluation revalue a peso
- * account. Until a panel key decides how that conversion is booked, the
- * payment is refused and the mismatch named.
+ * account. Linking such an account afterwards (`payment trace record --bank`)
+ * is refused and the mismatch named; a vendor payment (MNE-001-955) and a
+ * customer receipt (MNE-001-1150) ask the panel key first (`declaredBankAmount`).
  */
 export function assertBankCurrency(
   bank: { currency: string | null },
@@ -633,11 +747,71 @@ export function assertBankCurrency(
   if (bank.currency && bank.currency !== paymentCurrency) {
     throw new AccountingError(
       'FX_BANK_CURRENCY_MISMATCH',
-      `${paymentNumber} is in ${paymentCurrency} but its bank account is kept in ${bank.currency}. ` +
-        'The bank converted the money at its own rate, which this payment does not carry: record it ' +
-        `against a ${paymentCurrency} bank account, or record the conversion separately.`
+      {
+        key: 'error.FX_BANK_CURRENCY_MISMATCH',
+        params: { payment: paymentNumber, currency: paymentCurrency, bankCurrency: bank.currency },
+      }
     );
   }
+}
+
+/** fx_payment_through_other_currency_account: a foreign-currency payment or receipt through an account in another currency. */
+const OTHER_CURRENCY_BANK_POLICY = 'fx_payment_through_other_currency_account';
+const OTHER_CURRENCY_BANK_VALUES = ['refuse', 'bank_amount'];
+
+/**
+ * MNE-001-955 · What the bank moved for a vendor payment, or (MNE-001-1150)
+ * credited for a customer receipt, or null when its bank line is the
+ * payment's own amount at the payment's rate: a payment in
+ * the functional currency, or one through an account kept in the payment's
+ * currency (or through none). A bank amount given there means nothing, and is
+ * refused rather than ignored.
+ *
+ * Through an account kept in another currency the bank converted the money at
+ * the rate it sold it at (CFF art. 20, third paragraph: the rate at which
+ * the foreign currency was acquired; read in the official text, last reform
+ * DOF 09-04-2026, of which the corpus carries only the first paragraph), and
+ * the panel key says what happens, read only then: "refuse" (the default)
+ * refuses naming the key; "bank_amount" takes the amount the person declared,
+ * in the functional currency the account must be kept in. Any other value
+ * fails closed.
+ */
+async function declaredBankAmount(
+  client: pg.PoolClient,
+  payment: PaymentRow,
+  bank: { currency: string | null },
+  fx: ContextoCambiario | undefined
+): Promise<string | null> {
+  const declared = payment.bank_amount ?? null;
+  if (!fx || !bank.currency || bank.currency === fx.moneda) {
+    if (declared === null) return null;
+    const reason = !fx ? 'functional' : !bank.currency ? 'no_account' : 'same_currency';
+    throw new AccountingError('FX_BANK_AMOUNT_NOT_APPLICABLE', {
+      key: 'error.FX_BANK_AMOUNT_NOT_APPLICABLE',
+      params: { payment: payment.payment_number, amount: declared, reason },
+    });
+  }
+  const params = { payment: payment.payment_number, currency: fx.moneda, bankCurrency: bank.currency };
+  const scope = { tenantId: await tenantDe(client, payment.entity_id), entityId: payment.entity_id };
+  const policy = await getPolicy(scope, OTHER_CURRENCY_BANK_POLICY, client);
+  if (policy.value === 'refuse') {
+    throw new AccountingError('FX_BANK_CURRENCY_MISMATCH', { key: 'error.FX_BANK_CURRENCY_MISMATCH.refused', params });
+  }
+  if (policy.value !== 'bank_amount') {
+    throw new AccountingError('FX_POLITICA_DESCONOCIDA', {
+      key: 'error.FX_POLITICA_DESCONOCIDA.policy',
+      params: { policy: OTHER_CURRENCY_BANK_POLICY, value: policy.value, known: OTHER_CURRENCY_BANK_VALUES.join(', ') },
+    });
+  }
+  if (bank.currency !== fx.monedaFuncional) {
+    throw new AccountingError('FX_BANK_CURRENCY_MISMATCH', {
+      key: 'error.FX_BANK_CURRENCY_MISMATCH.third_currency', params: { ...params, functional: fx.monedaFuncional },
+    });
+  }
+  if (declared === null) {
+    throw new AccountingError('FX_BANK_CURRENCY_MISMATCH', { key: 'error.FX_BANK_CURRENCY_MISMATCH.bank_amount_missing', params });
+  }
+  return new Decimal(declared).toFixed(4);
 }
 
 /**
@@ -653,7 +827,9 @@ async function realisedDifferenceLine(
   entityId: string,
   lines: JeLine[],
   paymentNumber: string,
-  fx: ContextoCambiario
+  fx: ContextoCambiario,
+  /** What the rate of the cash was, when it is not `fx.tasaPago`: the amount the bank moved (MNE-001-955). */
+  basis = `${fx.moneda} @ ${fx.tasaPago}`
 ): Promise<{ line: JeLine | null; difference: DiferenciaCambiaria }> {
   const net = lines.reduce(
     (s, l) => s.plus(l.debit_amount ?? '0').minus(l.credit_amount ?? '0'),
@@ -669,7 +845,7 @@ async function realisedDifferenceLine(
       account_id: requireRole(roles, role),
       debit_amount: gain ? null : amount,
       credit_amount: gain ? amount : null,
-      description: `Realized FX ${gain ? 'gain' : 'loss'} ${paymentNumber} (${fx.moneda} @ ${fx.tasaPago})`,
+      description: `Realized FX ${gain ? 'gain' : 'loss'} ${paymentNumber} (${basis})`,
     },
     difference: { tipo: gain ? 'utilidad' : 'perdida', montoFuncional: amount },
   };
@@ -686,6 +862,12 @@ interface PaymentRow {
   payment_date: Date | string;
   bank_account_id: string | null;
   journal_entry_id: string | null;
+  /**
+   * MNE-001-955 · what the bank moved, in the functional currency, for a
+   * foreign-currency payment (or, MNE-001-1150, receipt) through an account
+   * kept in it (`declaredBankAmount`). Not stored: the entry's bank line carries it.
+   */
+  bank_amount?: string | null;
   /** MNE-001-458 · the base and IVA an advance's cash on account splits into; absent: credited whole. */
   advance_base_amount?: string | null;
   advance_iva_amount?: string | null;
@@ -836,6 +1018,7 @@ export async function postCustomerPaymentEntry(
   if (!new Decimal(payment.payment_amount).greaterThan(0)) return null;
 
   const bank = await bankAccountOf(client, payment.entity_id, payment.bank_account_id);
+  const bankAmount = await declaredBankAmount(client, payment, bank, fx);
   // A held cheque releases nothing here; its allocations store 0 below, as any
   // allocation that released nothing does.
   const vat = payment.holdsIvaUntilCashed
@@ -861,7 +1044,7 @@ export async function postCustomerPaymentEntry(
     ? { ...payment, advance_base_amount: null, advance_iva_amount: null }
     : payment;
   const { jeLines, memo, difference } = fx
-    ? await foreignReceiptLines(client, payment, fx, bank, iva)
+    ? await foreignReceiptLines(client, payment, fx, bank.glAccountId, bankAmount, iva)
     : { ...(await functionalReceiptLines(client, credited, bank.glAccountId, iva)), difference: undefined };
 
   const entry = await createJournalEntry(
@@ -895,8 +1078,10 @@ export async function postCustomerPaymentEntry(
     if (!stored.rowCount) {
       throw new AccountingError(
         'PAYMENT_ALLOCATION_NOT_FOUND',
-        `${payment.payment_number}: no live allocation to invoice ${item.documentId} is waiting for its ` +
-          'released IVA, so the amount an unapply would re-park cannot be recorded.'
+        {
+          key: 'error.PAYMENT_ALLOCATION_NOT_FOUND.no_live_allocation',
+          params: { payment: payment.payment_number, invoice: item.documentId },
+        }
       );
     }
   }
@@ -923,8 +1108,10 @@ export async function postCustomerPaymentEntry(
     if (zeroed.rowCount !== unreleased.rows.length) {
       throw new AccountingError(
         'PAYMENT_ALLOCATION_NOT_FOUND',
-        `${payment.payment_number}: ${unreleased.rows.length} live allocations released no IVA and ` +
-          `${zeroed.rowCount ?? 0} recorded it, so an unapply could not tell them from rows that never stored one.`
+        {
+          key: 'error.PAYMENT_ALLOCATION_NOT_FOUND.release_not_recorded',
+          params: { payment: payment.payment_number, unreleased: unreleased.rows.length, recorded: zeroed.rowCount ?? 0 },
+        }
       );
     }
   }
@@ -937,7 +1124,7 @@ export async function postCustomerPaymentEntry(
   if (linked.rowCount !== 1) {
     throw new AccountingError(
       'PAYMENT_ALREADY_POSTED',
-      `${payment.payment_number} already has an entry or is not this entity's: no second one is linked.`
+      { key: 'error.PAYMENT_ALREADY_POSTED.payment', params: { payment: payment.payment_number } }
     );
   }
   return difference ? { ...entry, realisedFx: difference } : entry;
@@ -985,8 +1172,15 @@ async function functionalReceiptLines(
   if (!advanceBase.plus(advanceIva).equals(remanente)) {
     throw new AccountingError(
       'ADVANCE_SPLIT_MISMATCH',
-      `${payment.payment_number}: the advance's base ${advanceBase.toFixed(2)} plus its IVA ${advanceIva.toFixed(2)} ` +
-        `is not the ${remanente.toFixed(2)} left on account.`
+      {
+        key: 'error.ADVANCE_SPLIT_MISMATCH',
+        params: {
+          payment: payment.payment_number,
+          base: advanceBase.toFixed(2),
+          iva: advanceIva.toFixed(2),
+          remaining: remanente.toFixed(2),
+        },
+      }
     );
   }
   const rolesPedidos = ['cxc', ...(remanente.greaterThan(0) ? ['anticipo_clientes'] : []),
@@ -1029,12 +1223,16 @@ async function functionalReceiptLines(
  * per invoice at its own rate, and the realised difference that separates
  * them. Cash left on account is refused upstream (FX_AR_ON_ACCOUNT_NOT_WIRED)
  * and again here, because the later events that would move it do not convert.
+ * MNE-001-1150 · Into an account kept in the functional currency the bank
+ * line is what the bank credited (`bankAmount`, from `declaredBankAmount`),
+ * with no FX columns: the account holds no dollars.
  */
 async function foreignReceiptLines(
   client: pg.PoolClient,
   payment: PaymentRow,
   fx: ContextoCambiario,
-  bank: { glAccountId: string; currency: string | null },
+  bankId: string,
+  bankAmount: string | null,
   iva: ReclassLines
 ): Promise<{ jeLines: JeLine[]; memo: string; difference: DiferenciaCambiaria }> {
   const applied = fx.aplicaciones.reduce((s, a) => s.plus(a.aplicado), new Decimal(0));
@@ -1042,30 +1240,39 @@ async function foreignReceiptLines(
   if (onAccount.greaterThan(0)) {
     throw new AccountingError(
       'FX_AR_ON_ACCOUNT_NOT_WIRED',
-      `${payment.payment_number} deja ${onAccount.toFixed(4)} ${fx.moneda} a cuenta del cliente: ` +
-        'un saldo a cuenta en otra moneda todavía no se aplica ni se desaplica convertido.'
+      {
+        key: 'error.FX_AR_ON_ACCOUNT_NOT_WIRED',
+        params: { payment: payment.payment_number, amount: onAccount.toFixed(4), currency: fx.moneda },
+      }
     );
   }
-  assertBankCurrency(bank, fx.moneda, payment.payment_number);
   const roles = await roleAccounts(client, payment.entity_id, ['cxc']);
   const arAccount = requireRole(roles, 'cxc');
 
   const jeLines: JeLine[] = [
-    {
-      account_id: bank.glAccountId,
-      debit_amount: convertirAFuncional(payment.payment_amount, fx.tasaPago),
-      credit_amount: null,
-      description: `Payment received ${payment.payment_number}`,
-      currency_code: fx.moneda,
-      foreign_debit: new Decimal(payment.payment_amount).toFixed(4),
-      exchange_rate: fx.tasaPago,
-    },
+    bankAmount === null
+      ? {
+        account_id: bankId,
+        debit_amount: convertirAFuncional(payment.payment_amount, fx.tasaPago, fx.monedaFuncional),
+        credit_amount: null,
+        description: `Payment received ${payment.payment_number}`,
+        currency_code: fx.moneda,
+        foreign_debit: new Decimal(payment.payment_amount).toFixed(4),
+        exchange_rate: fx.tasaPago,
+      }
+      : {
+        account_id: bankId,
+        debit_amount: bankAmount,
+        credit_amount: null,
+        description: `Payment received ${payment.payment_number}: ${new Decimal(bankAmount).toFixed(2)} ${fx.monedaFuncional} ` +
+          `the bank credited for ${new Decimal(payment.payment_amount).toFixed(2)} ${fx.moneda}`,
+      },
   ];
   // Per invoice, not aggregated: each was born with its own rate.
   for (const app of fx.aplicaciones) {
     if (!new Decimal(app.aplicado).greaterThan(0)) continue;
     const foreign = new Decimal(app.aplicado).toFixed(4);
-    const atBirthRate = convertirAFuncional(foreign, app.tasaHistorica);
+    const atBirthRate = convertirAFuncional(foreign, app.tasaHistorica, fx.monedaFuncional);
     jeLines.push({
       account_id: arAccount,
       debit_amount: null,
@@ -1080,7 +1287,7 @@ async function foreignReceiptLines(
     // the sum of its rounded lines, and each earlier tranche was rounded on
     // its own. The remainder is a functional-only line on the same account,
     // so the receivable of a fully collected invoice ends at exactly zero.
-    const remainder = new Decimal(await receivableCredit(client, payment.entity_id, arAccount, app)).minus(atBirthRate);
+    const remainder = new Decimal(await receivableCredit(client, payment.entity_id, arAccount, app, fx.monedaFuncional)).minus(atBirthRate);
     if (!remainder.isZero()) {
       jeLines.push({
         account_id: arAccount,
@@ -1096,7 +1303,8 @@ async function foreignReceiptLines(
     payment.entity_id,
     jeLines,
     payment.payment_number,
-    fx
+    fx,
+    bankAmount === null ? undefined : `bank ${new Decimal(bankAmount).toFixed(2)} ${fx.monedaFuncional}`
   );
   if (line) jeLines.push(line);
   const memo =
@@ -1119,20 +1327,14 @@ async function receivableCredit(
   client: pg.PoolClient,
   entityId: string,
   arAccount: string,
-  app: AplicacionCambiaria
+  app: AplicacionCambiaria,
+  functional: string
 ): Promise<string> {
   const prior = new Decimal(app.priorApplied ?? '0');
   const cumulative = prior.plus(app.aplicado);
-  const atRate = (x: Decimal): Decimal => new Decimal(convertirAFuncional(x.toFixed(4), app.tasaHistorica));
+  const atRate = (x: Decimal): Decimal => new Decimal(convertirAFuncional(x.toFixed(4), app.tasaHistorica, functional));
   if (app.documentTotal !== undefined && cumulative.equals(app.documentTotal)) {
-    const born = await client.query<{ born: string | null }>(
-      `SELECT SUM(COALESCE(l.debit_amount, 0) - COALESCE(l.credit_amount, 0))::text AS born
-         FROM invoices i
-         JOIN journal_entry_lines l ON l.journal_entry_id = i.journal_entry_id
-        WHERE i.id = $1 AND i.entity_id = $2 AND l.account_id = $3`,
-      [app.billId, entityId, arAccount]
-    );
-    const bornDebit = born.rows[0]?.born;
+    const bornDebit = await queryInvoiceEntryNetOnAccount(entityId, app.billId, arAccount, client);
     if (bornDebit) return new Decimal(bornDebit).minus(atRate(prior)).toFixed(4);
   }
   return atRate(cumulative).minus(atRate(prior)).toFixed(4);
@@ -1185,6 +1387,8 @@ export interface AplicacionPosterior {
    * negative, no line at zero. Only the rest of the cash leaves 2150.
    */
   advanceIeps?: string;
+  /** MNE-001-604 · customer side only: the allocation row, tagged on its IEPS lines so its unapply reads its take back. */
+  allocationId?: string;
   /** Lo aplicado (vivo) a la factura por CUALQUIER pago, ANTES de este evento. */
   priorApplied: string;
   taxAmount: string;
@@ -1258,9 +1462,10 @@ export async function postReceiptApplicationEntry(
         documentTotal: app.totalAmount,
         priorApplied: app.priorApplied,
         appliedNow: new Decimal(app.amount).plus(app.withholdingIsr ?? '0').plus(app.withholdingIva ?? '0').toFixed(4),
-      });
+      }, RELEASE_DECIMALS);
       const parked = await ivaStillParked(client, 'issued', payment.entity_id, app.invoiceId);
-      const liberable = Decimal.min(new Decimal(bruto), new Decimal(parked));
+      // MNE-001-862 part 2e: cents, and never more than the cents still parked.
+      const liberable = atMinorUnit(Decimal.min(new Decimal(bruto), new Decimal(parked)), 'down');
       if (liberable.lessThanOrEqualTo(0)) continue;
       ivaPorFactura.set(app.invoiceId, liberable.toFixed(4));
     }
@@ -1281,6 +1486,7 @@ export async function postReceiptApplicationEntry(
         ieps.push({
           invoiceId: app.invoiceId, invoiceNumber: app.invoiceNumber, amount,
           ...(take.greaterThan(0) ? { take: take.toFixed(4) } : {}),
+          ...(app.allocationId ? { allocationId: app.allocationId } : {}),
         });
         iepsTaken = iepsTaken.plus(take);
       }
@@ -1415,12 +1621,16 @@ async function withholdingLines(
  * Espejo del lado cliente, con los roles invertidos y una diferencia real:
  * aquí el descuento por pronto pago SÍ puede aparecer, porque una aplicación
  * tardía dentro de la ventana sigue dando derecho a él.
+ *
+ * MNE-001-678: dated `date`, the day of the application, never the process
+ * clock: the IVA it credits belongs to that day's month.
  */
 export async function postVendorApplicationEntry(
   client: pg.PoolClient,
   payment: PaymentRow,
   aplicaciones: AplicacionPosterior[],
   userId: string,
+  date: string,
   /**
    * Cuenta destino del pago corto. Llega como PARÁMETRO y no se decide aquí:
    * cuál es depende de la política `pago_corto_residual` del despacho, y esta
@@ -1442,8 +1652,7 @@ export async function postVendorApplicationEntry(
   if (condonado.greaterThan(0) && !writeOffRole) {
     throw new AccountingError(
       'WRITE_OFF_ACCOUNT_UNRESOLVED',
-      'Hay un pago corto que condona saldo y nadie dijo a qué cuenta va. La decide la ' +
-        'política `pago_corto_residual`; postear sin ella dejaría el asiento descuadrado.'
+      { key: 'error.WRITE_OFF_ACCOUNT_UNRESOLVED' }
     );
   }
   const cashBasis = await entityUsesCashBasisIva(client, payment.entity_id);
@@ -1457,16 +1666,31 @@ export async function postVendorApplicationEntry(
   if (cashBasis) {
     const { from, to } = reclassRoles('received');
     const ivaRoles = await roleAccounts(client, payment.entity_id, [from, to]);
+    // MNE-001-1031: a split meal releases its pro rata of the share it parked, as on a payment.
+    const split = (await vatNotCredited(client, payment.entity_id, aplicaciones.map((a) => a.invoiceId))).part;
     for (const app of aplicaciones) {
       // MNE-001-491: no method test. What the bill still has parked decides:
       // a bill whose IVA went to the creditable account has a cap of zero.
+      const ivaTotal = split.get(app.invoiceId) ?? app.taxAmount;
       const bruto = await receivedReleaseAtSettlement(client, payment.entity_id, app.invoiceId, ivaToReclassify({
-        ivaTotal: app.taxAmount,
+        ivaTotal,
         documentTotal: app.totalAmount,
         priorApplied: app.priorApplied,
         appliedNow: app.amount,
-      }));
-      const parked = await ivaStillParked(client, 'received', payment.entity_id, app.invoiceId);
+      }, RELEASE_DECIMALS));
+      // MNE-001-862 part 2d: cents, and never more than the cents parked; a
+      // fraction a bill parked before stays in 1135 for MNE-001-863.
+      // MNE-001-1055: less the cumulative target of the earlier applications,
+      // as on a payment (`ivaReclassificationsFor`): what is left for this
+      // event's release and for the VAT of its written-off balance.
+      const before = ivaToReclassify({
+        ivaTotal, documentTotal: app.totalAmount, priorApplied: '0', appliedNow: app.priorApplied,
+      }, RELEASE_DECIMALS);
+      // MNE-001-681: plus what a VAT reclass left creditable, as on a payment.
+      const parked = Decimal.max(
+        atMinorUnit(await ivaStillParked(client, 'received', payment.entity_id, app.invoiceId), 'down')
+          .plus(await vatKeptCreditableByReclass(client, payment.entity_id, app.invoiceId)).minus(before), 0
+      ).toFixed(4);
       // A held cheque credits nothing here; the written-off share below still
       // leaves 1135, because it was never going to be paid.
       const liberable = payment.holdsIvaUntilCashed
@@ -1493,9 +1717,8 @@ export async function postVendorApplicationEntry(
       const condonadoAqui = new Decimal(app.writeOff ?? '0');
       let ivaCondonado = new Decimal(0);
       if (condonadoAqui.greaterThan(0) && new Decimal(app.totalAmount).greaterThan(0)) {
-        const proporcional = condonadoAqui
-          .times(app.taxAmount)
-          .dividedBy(app.totalAmount);
+        // MNE-001-862 part 2d: half up to the cent, like the release it completes.
+        const proporcional = atMinorUnit(condonadoAqui.times(app.taxAmount).dividedBy(app.totalAmount));
         const restaAparcado = new Decimal(parked).minus(liberable);
         ivaCondonado = Decimal.max(
           0,
@@ -1618,7 +1841,7 @@ export async function postVendorApplicationEntry(
 
   const entry = await createJournalEntry(
     payment.entity_id,
-    new Date(),
+    date,
     JournalEntryType.AUTO_PAYMENT,
     documentos.length
       ? `Application of ${payment.payment_number} · IVA creditable on payment: ${documentos.join(', ')}`
@@ -1681,6 +1904,10 @@ function discountVatLine(accountId: string, role: string, amount: string, billNu
  * MNE-001-590 · `iepsKept` is that same figure when it stays caused: it goes
  * back to the uncollected role (CR) with no 2180 line, and the cash back on
  * account carries it, so 2150 is credited only for the rest.
+ *
+ * MNE-001-604 · `iepsKept.back` is what the rows took from the cash on
+ * account, net of the share released on it: it goes back to 2180 with the
+ * cash, and 2150 is credited for neither.
  */
 export async function postReceiptUnapplicationEntry(
   client: pg.PoolClient,
@@ -1709,7 +1936,7 @@ export async function postReceiptUnapplicationEntry(
   const vat = new Decimal(app.withholdingIva ?? '0');
   const kept = new Decimal(app.keptIva ?? '0');
   const advanceIva = new Decimal(app.advanceIva ?? '0').plus(kept);
-  const iepsKept = new Decimal(app.iepsKept?.amount ?? '0');
+  const iepsKept = new Decimal(app.iepsKept?.amount ?? '0').plus(app.iepsKept?.back ?? '0');
   const jeLines: JeLine[] = [
     {
       account_id: requireRole(roles, 'cxc'),
@@ -1879,6 +2106,64 @@ export async function postReceiptReversalRestitutionEntry(
   );
 }
 
+/** MNE-001-612 · The source of the pair a note's reversal posts after the cashing that netted it. */
+export const HELD_RESTITUTION_REVERSAL_SOURCE = 'held_restitution_reversal';
+
+/** MNE-001-612 · The tag on that pair's 2150 line: `{ payment_id, invoice_id, note_entry_id }`. */
+export const HELD_RESTITUTION_UNDONE_TAG = 'held_restitution_undone';
+
+/**
+ * MNE-001-612 (#792, risk 1 of #905) · A credit note issued while a cheque
+ * was held took its IVA from 2125 alone (`held_restitution`), and the
+ * cashing caused the marker less it (MNE-001-607). Its mirror gives 2125
+ * back, but not what the cashing did not cause. So once the note's entry is
+ * reversed, each cheque the bank has since cashed gets its own correction,
+ * DR anticipo_clientes / CR iva_trasladado for what the note tagged. The
+ * entry is dated with the mirror, or with the cashing when the mirror is
+ * dated before it, which is the day that cash was collected. Nothing posted
+ * is rewritten (NIF B-1). With the note cancelled the cash is owed back to
+ * no one: it is consideration held on account again (LIVA art. 1-B,
+ * decision (A)). A reversal before the cashing, or of a receipt already
+ * reversed, posts nothing: the cashing causes the whole marker, or its
+ * mirror took out what it caused. Entity-scoped in the SQL.
+ * CONTRACT: the ledger: `entry reverse` and `entry void` of such a note also
+ * post this entry (`source_type` held_restitution_reversal).
+ */
+export async function followNoteReversal(
+  client: pg.PoolClient,
+  note: { id: string; entity_id: string; entry_number: string },
+  mirror: { id: string },
+  userId: string
+): Promise<JournalEntry[]> {
+  const held = await queryHeldNoteIvaByCashedReceipt(note.entity_id, { noteEntryId: note.id, mirrorEntryId: mirror.id }, client);
+  const due = held.filter((x) => new Decimal(x.iva).greaterThan('0.00005'));
+  if (due.length === 0) return [];
+  const { to } = reclassRoles('issued');
+  const roles = await roleAccounts(client, note.entity_id, ['anticipo_clientes', to]);
+  const out: JournalEntry[] = [];
+  for (const x of due) {
+    const iva = new Decimal(x.iva).toFixed(4);
+    const text = `IVA credit note ${note.entry_number} restituted from the cash held cheque ${x.payment_number} kept on account: ` +
+      'the note is reversed after the cashing, so that cash is consideration again (LIVA arts. 1-B, 7, decision (A))';
+    out.push(await createJournalEntry(
+      note.entity_id,
+      x.day,
+      JournalEntryType.AUTO_PAYMENT,
+      `Reversal of ${note.entry_number} after the cashing of ${x.payment_number} · IVA back to ${to}`,
+      [
+        {
+          account_id: requireRole(roles, 'anticipo_clientes'), debit_amount: iva, credit_amount: null, description: text,
+          tags: { [HELD_RESTITUTION_UNDONE_TAG]: { payment_id: x.payment_id, invoice_id: x.invoice_id, note_entry_id: note.id } },
+        },
+        { account_id: requireRole(roles, to), debit_amount: null, credit_amount: iva, description: text },
+      ],
+      userId,
+      { autoPost: true, client, sourceType: HELD_RESTITUTION_REVERSAL_SOURCE, sourceId: x.payment_id, reference: note.entry_number }
+    ));
+  }
+  return out;
+}
+
 /**
  * MNE-001-498 · A customer's credit assigned to another customer (CCF art.
  * 2029), as its own entry dated on the agreed day: DR anticipo_clientes for
@@ -1927,7 +2212,7 @@ export async function postCustomerCreditTransferEntry(
   if (linked.rowCount !== 1) {
     throw new AccountingError(
       'PAYMENT_ALREADY_POSTED',
-      `${transfer.transfer_number} already has an entry or is not this entity's transfer: no second one is linked.`
+      { key: 'error.PAYMENT_ALREADY_POSTED.transfer', params: { transfer: transfer.transfer_number } }
     );
   }
   return entry;
@@ -2062,6 +2347,7 @@ export async function postVendorPaymentEntry(
 
   const bank = await bankAccountOf(client, payment.entity_id, payment.bank_account_id);
   const bankId = bank.glAccountId;
+  const bankAmount = await declaredBankAmount(client, payment, bank, fx);
   const iva = payment.holdsIvaUntilCashed
     ? { lines: [], documents: [], items: [] }
     : await ivaReclassLines(client, 'received', payment, fx ? ivaFxOf(fx) : undefined);
@@ -2086,7 +2372,6 @@ export async function postVendorPaymentEntry(
   const pendingRole = reclassRoles('received').from;
 
   if (fx) {
-    assertBankCurrency(bank, fx.moneda, payment.payment_number);
     const desglose = desgloseCambiarioDelPago(payment.payment_amount, fx);
     const hayAnticipo = new Decimal(desglose.anticipoFuncional).greaterThan(0);
     const rolesPedidos = [
@@ -2111,6 +2396,17 @@ export async function postVendorPaymentEntry(
         foreign_debit: pas.extranjero,
         exchange_rate: pas.tasa,
       });
+      // MNE-001-862: the cent the telescoped settlement takes besides the
+      // truthful line above, so a bill paid in parts leaves nothing on cxp.
+      const rounding = new Decimal(pas.rounding ?? '0');
+      if (!rounding.isZero()) {
+        jeLines.push({
+          account_id: requireRole(roles, 'cxp'),
+          debit_amount: rounding.isNegative() ? null : rounding.toFixed(4),
+          credit_amount: rounding.isNegative() ? rounding.abs().toFixed(4) : null,
+          description: `AP rounding at ${pas.tasa} ${payment.payment_number} - Bill ${pas.numero}`,
+        });
+      }
     }
     if (hayAnticipo) {
       // El anticipo es efectivo que salió HOY: va a la tasa del pago.
@@ -2124,15 +2420,25 @@ export async function postVendorPaymentEntry(
         exchange_rate: fx.tasaPago,
       });
     }
-    jeLines.push({
-      account_id: bankId,
-      debit_amount: null,
-      credit_amount: desglose.bancoFuncional,
-      description: `Payment made ${payment.payment_number}`,
-      currency_code: fx.moneda,
-      foreign_credit: new Decimal(payment.payment_amount).toFixed(4),
-      exchange_rate: fx.tasaPago,
-    });
+    // Through an account in another currency (MNE-001-955) the bank line is
+    // what the bank moved, with no FX columns: the account holds no dollars.
+    jeLines.push(bankAmount === null
+      ? {
+        account_id: bankId,
+        debit_amount: null,
+        credit_amount: desglose.bancoFuncional,
+        description: `Payment made ${payment.payment_number}`,
+        currency_code: fx.moneda,
+        foreign_credit: new Decimal(payment.payment_amount).toFixed(4),
+        exchange_rate: fx.tasaPago,
+      }
+      : {
+        account_id: bankId,
+        debit_amount: null,
+        credit_amount: bankAmount,
+        description: `Payment made ${payment.payment_number}: ${new Decimal(bankAmount).toFixed(2)} ${fx.monedaFuncional} ` +
+          `the bank took for ${new Decimal(payment.payment_amount).toFixed(2)} ${fx.moneda}`,
+      });
     for (const desc of desglose.descuentos) {
       jeLines.push({
         account_id: requireRole(roles, 'devolucion_compras'),
@@ -2169,7 +2475,8 @@ export async function postVendorPaymentEntry(
       payment.entity_id,
       jeLines,
       payment.payment_number,
-      fx
+      fx,
+      bankAmount === null ? undefined : `bank ${new Decimal(bankAmount).toFixed(2)} ${fx.monedaFuncional}`
     );
     if (difLine) jeLines.push(difLine);
 

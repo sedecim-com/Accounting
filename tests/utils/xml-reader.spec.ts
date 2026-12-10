@@ -79,4 +79,45 @@ describe('one definition of the reader options', () => {
       expect(code, file).toMatch(/normalizeAttributes\(/);
     }
   });
+
+  it('the PAC adapter and the SAT status client build their parser through it (MNE-001-378)', () => {
+    const src = path.join(__dirname, '..', '..', 'src');
+    for (const file of [
+      path.join('services', 'integrations', 'mexico', 'pac', 'sovos-reachcore-adapter.ts'),
+      path.join('services', 'sat', 'cfdi-status.ts'),
+    ]) {
+      const code = stripComments(fs.readFileSync(path.join(src, file), 'utf8'));
+      expect(code, file).not.toMatch(/new\s+XMLParser\s*\(/);
+      expect(code, file).toMatch(/createXmlReader\(/);
+    }
+  });
+
+  it('the SAT download client builds its parser through it and normalizes attributes (MNE-001-1163)', () => {
+    const file = path.join('services', 'sat-download', 'descarga-masiva.ts');
+    const code = stripComments(fs.readFileSync(path.join(__dirname, '..', '..', 'src', file), 'utf8'));
+    expect(code, file).not.toMatch(/new\s+XMLParser\s*\(/);
+    expect(code, file).toMatch(/createXmlReader\(/);
+    expect(code, file).toMatch(/normalizeAttributes\(/);
+  });
+
+  // The parsers that src/ still builds outside the shared module, each with the
+  // reason it is not a third-party reader of names and descriptions. The list is
+  // exact both ways: a new parser fails until it is declared here (or moved to
+  // the shared module), and a declared one that disappears fails until its line
+  // is removed, so the census never claims an exception that no longer exists.
+  const DECLARED_PARSERS: Record<string, string> = {
+    [path.join('services', 'sat', 'anexo24', 'original-string.ts')]:
+      'parses the SAT cadena stylesheet the repository ships, not a third-party file; the document it transforms comes from createOrderedXmlReader',
+    [path.join('services', 'sat-download', 'authentication.ts')]:
+      'reads only the token and its expiry from the SAT authentication response, never an attribute or a name',
+  };
+
+  it('every other `new XMLParser` in src is declared, with its reason', () => {
+    const src = path.join(__dirname, '..', '..', 'src');
+    const builders = (fs.readdirSync(src, { recursive: true }) as string[])
+      .filter((f) => f.endsWith('.ts') && f !== path.join('utils', 'xml-reader.ts'))
+      .filter((f) => /new\s+XMLParser\s*\(/.test(stripComments(fs.readFileSync(path.join(src, f), 'utf8'))))
+      .sort();
+    expect(builders).toEqual(Object.keys(DECLARED_PARSERS).sort());
+  });
 });

@@ -371,6 +371,7 @@ describe('exigirOrigen', () => {
 
 const POLIZA: PrepaidExpenseRow = {
   id: 'p1',
+  kind: 'prepaid_expense',
   entity_id: 'e1',
   description: 'Póliza de seguro 2026',
   vendor_name: 'Aseguradora SA',
@@ -401,7 +402,7 @@ describe('renglonDelPeriodo — los mismos números que devengarUnAnticipo', () 
     expect(e.indice).toBe(0);
     expect(e.dias).toBe(31);
     expect(e.periodos).toBe(12);
-    expect(e.importe).toBe('1019.1781');
+    expect(e.importe).toBe('1019.1800');
     expect(e.topado).toBe(false);
   });
 
@@ -412,7 +413,7 @@ describe('renglonDelPeriodo — los mismos números que devengarUnAnticipo', () 
     const r = renglonDelPeriodo(POLIZA, new Date(2026, 1, 1)) as RenglonPrevisto;
     expect(r.indice).toBe(1);
     expect(r.dias).toBe(28);
-    expect(r.importe).toBe('920.5479');
+    expect(r.importe).toBe('920.5500');
   });
 
   it('el último mes es el tapón: los doce renglones suman la póliza exacta', () => {
@@ -452,9 +453,21 @@ describe('renglonDelPeriodo — los mismos números que devengarUnAnticipo', () 
       con({ remaining_amount: '500.0000', amortized_to_date: '11500.0000' }),
       new Date(2026, 0, 1)
     ) as RenglonPrevisto;
-    expect(r.teorico).toBe('1019.1781');
+    expect(r.teorico).toBe('1019.1800');
     expect(r.importe).toBe('500.0000');
     expect(r.topado).toBe(true);
+  });
+
+  it('MNE-001-862 · what is left with a fraction of a cent is cut down to the cent, and less than a cent is nothing left', () => {
+    // A calendar begun at four decimals: 500.0034 is left where January asks for 1 019.18.
+    const cut = renglonDelPeriodo(
+      con({ remaining_amount: '500.0034', amortized_to_date: '11499.9966' }),
+      new Date(2026, 0, 1)
+    ) as RenglonPrevisto;
+    expect(cut.importe).toBe('500.0000');
+    expect(cut.topado).toBe(true);
+    expect(renglonDelPeriodo(con({ remaining_amount: '0.0034' }), new Date(2026, 0, 1)))
+      .toMatchObject({ estado: 'omitido', cause: 'nothing_left' });
   });
 
   it('meses_completos reparte en doce iguales y no por días', () => {
@@ -488,8 +501,8 @@ describe('filasDelAsiento', () => {
 
   it('produce DOS líneas por anticipo, cargo al gasto y abono al anticipo', () => {
     expect(filas).toHaveLength(2);
-    expect(filas[0]).toMatchObject({ cuenta: '6100 Gastos Generales', debe: '1019.1781', haber: '' });
-    expect(filas[1]).toMatchObject({ cuenta: '1160 Pagos Anticipados', debe: '', haber: '1019.1781' });
+    expect(filas[0]).toMatchObject({ cuenta: '6100 Gastos Generales', debe: '1019.1800', haber: '' });
+    expect(filas[1]).toMatchObject({ cuenta: '1160 Pagos Anticipados', debe: '', haber: '1019.1800' });
   });
 
   it('numera los asientos para que se vea que son N y no uno', () => {
@@ -519,7 +532,7 @@ describe('filasDelCalendario y periodosRestantes', () => {
   it('imprime un renglón por mes con su saldo', () => {
     const filas = filasDelCalendario(calendario);
     expect(filas).toHaveLength(12);
-    expect(filas[0].amortizacion).toBe('1019.1781');
+    expect(filas[0].amortizacion).toBe('1019.1800');
     expect(filas[11].saldo).toBe('0.0000');
   });
 
@@ -533,11 +546,11 @@ describe('filasDelCalendario y periodosRestantes', () => {
 describe('filasDeAnticipos', () => {
   it('lleva el devengado y el remanente, que son del mayor, junto al calendario', () => {
     const [fila] = filasDeAnticipos(
-      [con({ amortized_to_date: '1019.1781', remaining_amount: '10980.8219' })],
+      [con({ amortized_to_date: '1019.1800', remaining_amount: '10980.8200' })],
       new Date(2026, 1, 1)
     );
-    expect(fila.amortized_to_date).toBe('1019.1781');
-    expect(fila.remaining_amount).toBe('10980.8219');
+    expect(fila.amortized_to_date).toBe('1019.1800');
+    expect(fila.remaining_amount).toBe('10980.8200');
     expect(fila.periodos).toBe(12);
     expect(fila.periodos_restantes).toBe(11);
   });

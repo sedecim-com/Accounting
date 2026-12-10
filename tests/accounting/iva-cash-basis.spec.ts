@@ -3,6 +3,14 @@ import { describe, it, expect, vi } from 'vitest';
 vi.mock('../../src/utils/logger.js', () => ({
   logger: { warn: vi.fn(), info: vi.fn(), error: vi.fn(), debug: vi.fn() },
 }));
+// MNE-001-619: what an issued invoice's collections and notes took from 2125 is
+// read through report-service. The real helper runs (its SQL reaches the fake
+// client below), wrapped in a spy so a test can say which layer was asked,
+// with what, and on which client.
+vi.mock('../../src/services/reporting/report-service.js', async (importOriginal) => {
+  const real = await importOriginal<typeof import('../../src/services/reporting/report-service.js')>();
+  return { ...real, queryIssuedInvoiceVatTaken: vi.fn(real.queryIssuedInvoiceVatTaken) };
+});
 
 import {
   parseMetodoPago,
@@ -16,9 +24,12 @@ import {
   CONSERVATIVE_METODO,
   ivaStillParked,
   receivedVatStillParked,
+  issuedVatStillParked,
   entityUsesCashBasisIva,
   discountVatShare,
+  resolveInvoiceMetodoPago,
 } from '../../src/services/accounting/iva-cash-basis.js';
+import { queryIssuedInvoiceVatTaken } from '../../src/services/reporting/report-service.js';
 
 // ============================================================
 // READING THE METODO DE PAGO
@@ -144,6 +155,49 @@ describe('the assumption is legible', () => {
       .toMatch(/conservative PPD assumed/);
     expect(ivaTreatmentNote('received', { metodo: 'PUE', origin: 'cfdi', assumed: false }))
       .toBe('IVA not yet creditable — moves to IVA acreditable on payment');
+  });
+});
+
+describe('resolveInvoiceMetodoPago: the opening says whether a migrated invoice still owes its IVA (MNE-001-946)', () => {
+  const INVOICE = { id: 'inv-1', entity_id: 'ent-1', invoice_number: 'A-123', cfdi_uuid: 'UUID-1', terms: null, memo: null };
+  /** One row: what the CFDI mirror says and what the opening says of the invoice. */
+  const reader = (opening: 'PPD' | 'PUE' | null, cfdi: string | null = null) => ({
+    query: vi.fn<(sql: string, params?: unknown[]) => Promise<{ rows: unknown[] }>>(
+      async () => ({ rows: [{ metodo_pago: cfdi, opening }] })
+    ),
+  });
+  const sqlOf = (c: ReturnType<typeof reader>) => String(c.query.mock.calls[0][0]).replace(/\s+/g, ' ');
+
+  it('pending collects as PPD and caused reads PUE, ahead of the CFDI, in the ONE statement that reads both', async () => {
+    const pending = reader('PPD', 'PUE');
+    expect(await resolveInvoiceMetodoPago(pending as never, INVOICE)).toEqual({ metodo: 'PPD', origin: 'opening', assumed: false });
+    expect(pending.query).toHaveBeenCalledTimes(1);
+    expect(pending.query.mock.calls[0][1]).toEqual(['UUID-1', 'ent-1', 'inv-1']);
+    expect(await resolveInvoiceMetodoPago(reader('PUE', 'PPD') as never, INVOICE))
+      .toEqual({ metodo: 'PUE', origin: 'opening', assumed: false });
+  });
+
+  it('the column decides; NULL is pending only with IVA and a standing opening; the invoice is bound to its entity', async () => {
+    const c = reader(null);
+    await resolveInvoiceMetodoPago(c as never, INVOICE);
+    const sql = sqlOf(c);
+    expect(sql).toContain("CASE WHEN i.opening_iva_pending THEN 'PPD' WHEN i.opening_iva_pending IS FALSE THEN 'PUE'");
+    expect(sql).toContain('WHEN i.tax_amount > 0 AND EXISTS ( SELECT 1 FROM journal_entries jo');
+    expect(sql).toContain("jo.source_type = 'opening_balance' AND jo.status = 'posted' AND jo.reversed_by_entry_id IS NULL) THEN 'PPD'");
+    expect(sql).toContain('FROM invoices i WHERE i.id = $3 AND i.entity_id = $2');
+    // The payment terms are not read for it.
+    expect(sql).not.toContain('terms');
+  });
+
+  it('an invoice the opening says nothing of is decided as before: CFDI, then terms, then the conservative PUE', async () => {
+    expect(await resolveInvoiceMetodoPago(reader(null, 'PPD') as never, INVOICE)).toEqual({ metodo: 'PPD', origin: 'cfdi', assumed: false });
+    // With no UUID the mirror is not asked, and the statement is still one.
+    const typed = reader(null);
+    expect(await resolveInvoiceMetodoPago(typed as never, { ...INVOICE, cfdi_uuid: null, terms: 'PPD' }))
+      .toEqual({ metodo: 'PPD', origin: 'terms', assumed: false });
+    expect(typed.query).toHaveBeenCalledTimes(1);
+    expect(sqlOf(typed)).not.toContain('xml_documents');
+    expect((await resolveInvoiceMetodoPago(reader(null) as never, { ...INVOICE, cfdi_uuid: null })).assumed).toBe(true);
   });
 });
 
@@ -280,13 +334,31 @@ describe('ivaStillParked — you cannot release what was never parked', () => {
     const c = client('1241.3800');
     await ivaStillParked(c as never, 'received', ENTITY, DOC);
     const sql = String(c.query.mock.calls[0][0]).replace(/\s+/g, ' ');
-    expect(sql).toContain("SELECT SUM(b.tax_amount) FROM bills b");
+    // MNE-001-865: in pesos at the bill's rate when it is in another currency, as bookAmountDueSql weighs it.
+    expect(sql).toContain('SELECT SUM(CASE WHEN b.currency_code IS NULL OR b.currency_code = le.functional_currency ' +
+      'THEN b.tax_amount ELSE ROUND(b.tax_amount * b.exchange_rate,');
+    expect(sql).toContain('FROM bills b JOIN legal_entities le ON le.id = b.entity_id');
     expect(sql).toContain("WHERE b.id = $3 AND b.entity_id = $1 AND jo.source_type = 'opening_balance'");
     expect(sql).toContain("jo.status = 'posted' AND jo.reversed_by_entry_id IS NULL");
     // An issued document is never a bill.
     const c2 = client('0');
     await ivaStillParked(c2 as never, 'issued', ENTITY, DOC);
     expect(String(c2.query.mock.calls[0][0])).not.toContain('FROM bills');
+  });
+
+  it('an invoice migrated with the opening counts its tax_amount too, unless the load said its IVA was already caused (MNE-001-946)', async () => {
+    const c = client('16000.0000');
+    expect(await ivaStillParked(c as never, 'issued', ENTITY, DOC)).toBe('16000.0000');
+    const sql = String(c.query.mock.calls[0][0]).replace(/\s+/g, ' ');
+    expect(sql).toContain('THEN b.tax_amount ELSE ROUND(b.tax_amount * b.exchange_rate,');
+    expect(sql).toContain('FROM invoices b JOIN legal_entities le ON le.id = b.entity_id');
+    expect(sql).toContain("WHERE b.id = $3 AND b.entity_id = $1 AND jo.source_type = 'opening_balance'");
+    // false parked none; NULL, an invoice loaded before migration 348, counts like true.
+    expect(sql).toContain("jo.status = 'posted' AND jo.reversed_by_entry_id IS NULL AND b.opening_iva_pending IS NOT FALSE");
+    // The received side keeps its statement: a bill has no such column.
+    const c2 = client('0');
+    await ivaStillParked(c2 as never, 'received', ENTITY, DOC);
+    expect(String(c2.query.mock.calls[0][0])).not.toContain('opening_iva_pending');
   });
 
   it('scopes every leg to the entity', async () => {
@@ -296,6 +368,14 @@ describe('ivaStillParked — you cannot release what was never parked', () => {
     expect(sql).toMatch(/je\.entity_id = \$1/);
     expect(sql).toMatch(/ar\.entity_id = \$1/);
     expect(params?.[0]).toBe(ENTITY);
+  });
+
+  it('leaves out a reversed overcredit correction and a reversed VAT reclass, whose mirrors carry no source (MNE-001-1160)', async () => {
+    const c = client('0');
+    await ivaStillParked(c as never, 'received', ENTITY, DOC);
+    const [sql, params] = c.query.mock.calls[0];
+    expect(String(sql)).toContain('AND (je.source_type <> ALL($5::text[]) OR je.reversed_by_entry_id IS NULL)');
+    expect(params?.[4]).toEqual(['vat_overcredit_correction', 'iva_reclass']);
   });
 
   it('counts a received credit note among the entries of a bill, and only on the received side', async () => {
@@ -353,6 +433,61 @@ describe('receivedVatStillParked: the cap minus what the live applications relea
 });
 
 // ============================================================
+// MNE-001-619 · WHAT AN ISSUED INVOICE STILL HAS IN 2125
+//
+// A PPD invoice of 1,000.00 + 160.00 IVA = 1,160.00 parked 160.0000. A
+// collection of 580.00 released 80.0000 and a credit note took 20.0000 back
+// from 2125: 160 − 80 − 20 = 60.0000 left. One more live allocation of 290.00
+// that stored no release counts at its pro rata, 160 × 290 / 1,160 = 40.0000:
+// 160 − 80 − 40 − 20 = 20.0000 left, estimated.
+// ============================================================
+
+describe('issuedVatStillParked reads what its collections and notes took through report-service (MNE-001-619)', () => {
+  const ENTITY = 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee';
+  const INVOICE = 'cccccccc-cccc-cccc-cccc-cccccccccccc';
+  const taken = vi.mocked(queryIssuedInvoiceVatTaken);
+
+  /** A transaction client that answers each statement by its text, and refuses any other. */
+  function client(world: { taken: Array<Record<string, string>> }) {
+    const query = vi.fn(async (sql: string) => {
+      const s = String(sql);
+      if (s.includes('AS collected')) {
+        // The open balance: 1,160.00 − 145.00 of note (125.00 + 20.00 IVA) − 580.00
+        // collected. No allocation ended, so it caps nothing (MNE-001-581).
+        return { rows: [{ collected: '580.0000', notes: '145.0000', note_count: 1, note_numbers: 'NC-1', ended: false, tax: '160.0000', total: '1160.0000' }] };
+      }
+      if (s.includes('AS released')) return { rows: world.taken };
+      if (s.includes('AS parked')) return { rows: [{ parked: '160.0000' }] };
+      throw new Error(`unexpected statement: ${s.slice(0, 80)}`);
+    });
+    return { query } as unknown as import('pg').PoolClient & { query: typeof query };
+  }
+
+  it('asks queryIssuedInvoiceVatTaken once, on the caller\'s client, and nets what it says: 60.0000 left', async () => {
+    taken.mockClear();
+    const c = client({ taken: [{ released: '80.0000', unknown: '0', notes: '20.0000', tax: '160.0000', total: '1160.0000' }] });
+    expect(await issuedVatStillParked(c, ENTITY, INVOICE)).toEqual({ parked: '60.0000', estimated: false });
+    expect(taken.mock.calls).toEqual([[ENTITY, INVOICE, 'iva_trasladado_no_cobrado', c]]);
+    expect(c.query.mock.calls.filter(([sql]) => String(sql).includes('AS released'))).toHaveLength(1);
+  });
+
+  it('a live allocation that stored no release counts at its pro rata: 20.0000 left, estimated', async () => {
+    taken.mockClear();
+    const c = client({ taken: [{ released: '80.0000', unknown: '290.0000', notes: '20.0000', tax: '160.0000', total: '1160.0000' }] });
+    expect(await issuedVatStillParked(c, ENTITY, INVOICE)).toEqual({ parked: '20.0000', estimated: true });
+    expect(taken).toHaveBeenCalledTimes(1);
+  });
+
+  it('an invoice the entity does not have: nothing parked, and the open balance is never read', async () => {
+    taken.mockClear();
+    const c = client({ taken: [] });
+    expect(await issuedVatStillParked(c, ENTITY, INVOICE)).toEqual({ parked: '0.0000', estimated: false });
+    expect(taken.mock.calls).toEqual([[ENTITY, INVOICE, 'iva_trasladado_no_cobrado', c]]);
+    expect(c.query.mock.calls.some(([sql]) => String(sql).includes('AS collected'))).toBe(false);
+  });
+});
+
+// ============================================================
 // MNE-001-597 · THE VAT OF AN EARLY-PAYMENT DISCOUNT
 //
 // Bill 1,000.00 + 160.00 = 1,160.00. A discount of 58.00 carries
@@ -362,9 +497,10 @@ describe('receivedVatStillParked: the cap minus what the live applications relea
 describe('discountVatShare: the discount\'s VAT, never creditable, capped by what is parked', () => {
   const bill = { taxAmount: '160.0000', totalAmount: '1160.0000' };
 
-  it('is the discount times the VAT over the total, at four decimals', () => {
+  it('is the discount times the VAT over the total, at the minor unit (MNE-001-862 part 2d)', () => {
     expect(discountVatShare({ ...bill, discount: '58.00', remainder: '8.0000', closes: true })).toBe('8.0000');
-    expect(discountVatShare({ ...bill, discount: '20.00', remainder: '160.0000', closes: false })).toBe('2.7586');
+    // 20 × 160 / 1,160 = 2.7586 → 2.76.
+    expect(discountVatShare({ ...bill, discount: '20.00', remainder: '160.0000', closes: false })).toBe('2.7600');
   });
 
   it('never takes more than the bill still has parked', () => {
@@ -373,12 +509,12 @@ describe('discountVatShare: the discount\'s VAT, never creditable, capped by wha
   });
 
   it('at closing it takes a rounding remainder of a cent or less, and only the share when more is parked', () => {
-    expect(discountVatShare({ ...bill, discount: '58.00', remainder: '8.0001', closes: true })).toBe('8.0001');
-    expect(discountVatShare({ ...bill, discount: '58.00', remainder: '7.9950', closes: true })).toBe('7.9950');
+    expect(discountVatShare({ ...bill, discount: '58.00', remainder: '8.01', closes: true })).toBe('8.0100');
+    expect(discountVatShare({ ...bill, discount: '58.00', remainder: '7.99', closes: true })).toBe('7.9900');
     // A held cheque's cash share is still parked: 160 is not a rounding gap.
     expect(discountVatShare({ ...bill, discount: '58.00', remainder: '160.0000', closes: true })).toBe('8.0000');
     // Without closing, a remainder close to the share is not swept either.
-    expect(discountVatShare({ ...bill, discount: '58.00', remainder: '8.0001', closes: false })).toBe('8.0000');
+    expect(discountVatShare({ ...bill, discount: '58.00', remainder: '8.01', closes: false })).toBe('8.0000');
   });
 
   it('in another currency the share is converted at the bill\'s rate', () => {

@@ -22,6 +22,8 @@ const mockCreate = createJournalEntry as unknown as Mock;
 
 const ENTITY = 'e0000000-0000-0000-0000-000000000001';
 const USER = 'u0000000-0000-0000-0000-000000000001';
+/** MNE-001-678 · the day the application is dated; its entry carries it. */
+const DAY = '2026-05-10';
 
 // ============================================================
 // F04 · APLICAR EL ANTICIPO A PROVEEDOR
@@ -232,10 +234,12 @@ describe('aplicar el anticipo a proveedor mueve el derecho, no el efectivo', () 
       fakeClient(),
       pago(),
       [aplicacion()],
-      USER
+      USER, DAY
     );
 
     expect(entry.id).toBe('je-1');
+    // MNE-001-678: the entry is dated the day it is given, never the clock's.
+    expect(mockCreate.mock.calls[0][1]).toBe('2026-05-10');
     expect(lineaDe('acct:cxp').debit_amount).toBe('1160.0000');
     expect(lineaDe('acct:anticipo_proveedores').credit_amount).toBe('1160.0000');
     expect(lineaDe('acct:iva_acreditable').debit_amount).toBe('160.0000');
@@ -258,7 +262,7 @@ describe('aplicar el anticipo a proveedor mueve el derecho, no el efectivo', () 
       fakeClient(),
       pago(),
       [aplicacion()],
-      USER
+      USER, DAY
     );
 
     expect(lines()).toHaveLength(2);
@@ -277,7 +281,7 @@ describe('aplicar el anticipo a proveedor mueve el derecho, no el efectivo', () 
     state.metodoPorGasto = { 'bill-1': 'PUE' };
     state.parked = { 'bill-1': '160.0000' };
 
-    const { ivaPorGasto } = await postVendorApplicationEntry(fakeClient(), pago(), [aplicacion()], USER);
+    const { ivaPorGasto } = await postVendorApplicationEntry(fakeClient(), pago(), [aplicacion()], USER, DAY);
 
     expect(lines()).toHaveLength(4);
     expect(lineaDe('acct:iva_acreditable').debit_amount).toBe('160.0000');
@@ -290,7 +294,7 @@ describe('aplicar el anticipo a proveedor mueve el derecho, no el efectivo', () 
     state.metodoPorGasto = { 'bill-1': 'PUE' };
     state.parked = { 'bill-1': '0' };
 
-    const released = (await postVendorApplicationEntry(fakeClient(), pago(), [aplicacion()], USER)).ivaPorGasto;
+    const released = (await postVendorApplicationEntry(fakeClient(), pago(), [aplicacion()], USER, DAY)).ivaPorGasto;
 
     expect(lines()).toHaveLength(2);
     expect(lineaDe('acct:cxp').debit_amount).toBe('1160.0000');
@@ -316,7 +320,7 @@ describe('aplicar el anticipo a proveedor mueve el derecho, no el efectivo', () 
           totalAmount: '580.0000',
         }),
       ],
-      USER
+      USER, DAY
     );
 
     expect(mockCreate).toHaveBeenCalledTimes(1);
@@ -344,19 +348,19 @@ describe('el descuento por pronto pago extingue pasivo sin efectivo detrás', ()
       fakeClient(),
       pago(),
       [aplicacion({ amount: '980.0000', discount: '20.0000' })],
-      USER
+      USER, DAY
     );
 
     expect(lineaDe('acct:cxp').debit_amount).toBe('1000.0000');
     expect(lineaDe('acct:anticipo_proveedores').credit_amount).toBe('980.0000');
-    // MNE-001-597: 20 × 160 / 1160 = 2.7586 is VAT, never creditable; 5200
-    // takes only the cost part, 17.2414.
-    expect(lineaDe('acct:devolucion_compras').credit_amount).toBe('17.2414');
-    // 160 × 980 / 1160: sólo se acredita el IVA de lo que este evento paga.
-    expect(lineaDe('acct:iva_acreditable').debit_amount).toBe('135.1724');
-    expect(lineasDe('acct:iva_pendiente_acreditar').map((l) => l.credit_amount)).toEqual(['2.7586', '135.1724']);
-    expect(ivaPorGasto.get('bill-1')).toBe('135.1724');
-    expect(discountVatByBill.get('bill-1')).toBe('2.7586');
+    // MNE-001-597: 20 × 160 / 1160 = 2.7586 → 2.76 (MNE-001-862 part 2d) is
+    // VAT, never creditable; 5200 takes only the cost part, 17.24.
+    expect(lineaDe('acct:devolucion_compras').credit_amount).toBe('17.2400');
+    // 160 × 980 / 1160 = 135.1724 → 135.17: sólo se acredita el IVA de lo que este evento paga.
+    expect(lineaDe('acct:iva_acreditable').debit_amount).toBe('135.1700');
+    expect(lineasDe('acct:iva_pendiente_acreditar').map((l) => l.credit_amount)).toEqual(['2.7600', '135.1700']);
+    expect(ivaPorGasto.get('bill-1')).toBe('135.1700');
+    expect(discountVatByBill.get('bill-1')).toBe('2.7600');
     cuadra();
   });
 
@@ -367,7 +371,7 @@ describe('el descuento por pronto pago extingue pasivo sin efectivo detrás', ()
       fakeClient(),
       pago(),
       [aplicacion({ amount: '1102.0000', discount: '58.0000', closes: true })],
-      USER
+      USER, DAY
     );
 
     expect(lineaDe('acct:cxp').debit_amount).toBe('1160.0000');
@@ -388,7 +392,7 @@ describe('el descuento por pronto pago extingue pasivo sin efectivo detrás', ()
     state.released = { 'bill-1': '152.0000' };
 
     const { discountVatByBill } = await postVendorApplicationEntry(
-      fakeClient(), pago(), [aplicacion({ amount: '0.0000', discount: '58.0000', priorApplied: '1102.0000', closes: true })], USER
+      fakeClient(), pago(), [aplicacion({ amount: '0.0000', discount: '58.0000', priorApplied: '1102.0000', closes: true })], USER, DAY
     );
 
     expect(discountVatByBill.get('bill-1')).toBe('8.0000');
@@ -405,7 +409,7 @@ describe('el descuento por pronto pago extingue pasivo sin efectivo detrás', ()
       fakeClient(),
       pago({ holdsIvaUntilCashed: true }),
       [aplicacion({ amount: '1102.0000', discount: '58.0000', closes: true })],
-      USER
+      USER, DAY
     );
 
     // 152 stays parked for the cashing: it is not a rounding gap to sweep.
@@ -421,7 +425,7 @@ describe('el descuento por pronto pago extingue pasivo sin efectivo detrás', ()
     state.parked = { 'bill-1': '0' };
 
     const { discountVatByBill } = await postVendorApplicationEntry(
-      fakeClient(), pago(), [aplicacion({ amount: '1102.0000', discount: '58.0000', closes: true })], USER
+      fakeClient(), pago(), [aplicacion({ amount: '1102.0000', discount: '58.0000', closes: true })], USER, DAY
     );
 
     expect(discountVatByBill.get('bill-1')).toBe('0.0000');
@@ -435,7 +439,7 @@ describe('el descuento por pronto pago extingue pasivo sin efectivo detrás', ()
     state.standard = 'us_gaap';
 
     const { discountVatByBill } = await postVendorApplicationEntry(
-      fakeClient(), pago(), [aplicacion({ amount: '1102.0000', discount: '58.0000', closes: true })], USER
+      fakeClient(), pago(), [aplicacion({ amount: '1102.0000', discount: '58.0000', closes: true })], USER, DAY
     );
 
     expect(discountVatByBill.size).toBe(0);
@@ -450,7 +454,7 @@ describe('el descuento por pronto pago extingue pasivo sin efectivo detrás', ()
     await postVendorApplicationEntry(
       fakeClient(), pago(),
       [aplicacion({ amount: '150.0000', discount: '10.0000', taxAmount: '160.0000', totalAmount: '160.0000', closes: true })],
-      USER
+      USER, DAY
     );
 
     expect(lineasDe('acct:devolucion_compras')).toHaveLength(0);
@@ -472,7 +476,7 @@ describe('el pago corto cierra el gasto y no deja residuo en 1135', () => {
         fakeClient(),
         pago(),
         [aplicacion({ amount: '1000.0000', writeOff: '160.0000' })],
-        USER
+        USER, DAY
       )
     ).rejects.toMatchObject({ code: 'WRITE_OFF_ACCOUNT_UNRESOLVED' });
     await expect(
@@ -480,7 +484,7 @@ describe('el pago corto cierra el gasto y no deja residuo en 1135', () => {
         fakeClient(),
         pago(),
         [aplicacion({ amount: '1000.0000', writeOff: '160.0000' })],
-        USER
+        USER, DAY
       )
     ).rejects.toThrow(/pago_corto_residual/);
     expect(mockCreate).not.toHaveBeenCalled();
@@ -493,24 +497,25 @@ describe('el pago corto cierra el gasto y no deja residuo en 1135', () => {
       fakeClient(),
       pago(),
       [aplicacion({ amount: '1000.0000', writeOff: '160.0000' })],
-      USER,
+      USER, DAY,
       'devolucion_compras'
     );
 
     expect(lineaDe('acct:cxp').debit_amount).toBe('1160.0000');
     expect(lineaDe('acct:anticipo_proveedores').credit_amount).toBe('1000.0000');
-    // Sólo la parte de COSTO: 160 condonados menos los 22.0690 de IVA que ya
-    // salieron por su cuenta. Abonarlos aquí también los contaría dos veces.
-    expect(lineaDe('acct:devolucion_compras').credit_amount).toBe('137.9310');
-    expect(lineaDe('acct:iva_acreditable').debit_amount).toBe('137.9310');
+    // Sólo la parte de COSTO: 160 condonados menos los 22.07 de IVA
+    // (160 × 160 / 1160 = 22.0690, al centavo) que ya salieron por su cuenta.
+    // Abonarlos aquí también los contaría dos veces.
+    expect(lineaDe('acct:devolucion_compras').credit_amount).toBe('137.9300');
+    expect(lineaDe('acct:iva_acreditable').debit_amount).toBe('137.9300');
     // 1135 queda en cero para este gasto: ni un peso varado.
     expect(lineasDe('acct:iva_pendiente_acreditar').map((l) => l.credit_amount)).toEqual([
-      '22.0690',
-      '137.9310',
+      '22.0700',
+      '137.9300',
     ]);
     expect(sumaDe('acct:iva_pendiente_acreditar', 'credit_amount')).toBe('160.0000');
-    expect(ivaNoAcreditablePorGasto.get('bill-1')).toBe('22.0690');
-    expect(ivaPorGasto.get('bill-1')).toBe('137.9310');
+    expect(ivaNoAcreditablePorGasto.get('bill-1')).toBe('22.0700');
+    expect(ivaPorGasto.get('bill-1')).toBe('137.9300');
     cuadra();
   });
 
@@ -521,11 +526,11 @@ describe('el pago corto cierra el gasto y no deja residuo en 1135', () => {
       fakeClient(),
       pago(),
       [aplicacion({ amount: '1000.0000', writeOff: '160.0000' })],
-      USER,
+      USER, DAY,
       'otros_ingresos'
     );
 
-    expect(lineaDe('acct:otros_ingresos').credit_amount).toBe('137.9310');
+    expect(lineaDe('acct:otros_ingresos').credit_amount).toBe('137.9300');
     // No hubo descuento: la cuenta de devoluciones no aparece por ningún lado.
     expect(lineasDe('acct:devolucion_compras')).toHaveLength(0);
     expect(lineaDe('acct:cxp').debit_amount).toBe('1160.0000');
@@ -540,41 +545,42 @@ describe('el pago corto cierra el gasto y no deja residuo en 1135', () => {
       fakeClient(),
       pago(),
       [aplicacion({ amount: '900.0000', discount: '20.0000', writeOff: '240.0000', closes: true })],
-      USER,
+      USER, DAY,
       'otros_ingresos'
     );
 
     // 900 aplicados + 20 de descuento + 240 condonados: el gasto queda saldado.
     expect(lineaDe('acct:cxp').debit_amount).toBe('1160.0000');
     expect(lineaDe('acct:anticipo_proveedores').credit_amount).toBe('900.0000');
-    // MNE-001-597: the discount's 2.7586 of VAT leaves 1135 too, so 1135 is
-    // emptied: 124.1379 + 33.1034 + 2.7586 = 159.9999, and the closing takes
-    // the 0.0001 of rounding left (2.7587).
-    expect(lineaDe('acct:devolucion_compras').credit_amount).toBe('17.2413');
-    expect(lineaDe('acct:otros_ingresos').credit_amount).toBe('206.8966');
-    expect(lineaDe('acct:iva_acreditable').debit_amount).toBe('124.1379');
+    // MNE-001-597: the discount's VAT leaves 1135 too, so 1135 is emptied.
+    // MNE-001-862 part 2d, in cents: 160 × 900 / 1160 = 124.1379 → 124.14,
+    // 240 × 160 / 1160 = 33.1034 → 33.10 and 20 × 160 / 1160 = 2.7586 → 2.76:
+    // 124.14 + 33.10 + 2.76 = 160.00, no rounding left.
+    expect(lineaDe('acct:devolucion_compras').credit_amount).toBe('17.2400');
+    expect(lineaDe('acct:otros_ingresos').credit_amount).toBe('206.9000');
+    expect(lineaDe('acct:iva_acreditable').debit_amount).toBe('124.1400');
     expect(sumaDe('acct:iva_pendiente_acreditar', 'credit_amount')).toBe('160.0000');
-    expect(ivaNoAcreditablePorGasto.get('bill-1')).toBe('33.1034');
+    expect(ivaNoAcreditablePorGasto.get('bill-1')).toBe('33.1000');
     cuadra();
   });
 
   it('de 1135 no puede salir más de lo que hay: el IVA condonado se topa con lo aparcado', async () => {
-    // El gasto aparcó 150, no 160: la liberación se lleva 137.9310 y sólo
-    // quedan 12.0690 para el condonado, menos que su parte proporcional.
+    // El gasto aparcó 150, no 160: la liberación se lleva 137.93 y sólo
+    // quedan 12.07 para el condonado, menos que su parte proporcional.
     state.parked = { 'bill-1': '150.0000' };
 
     const { ivaNoAcreditablePorGasto } = await postVendorApplicationEntry(
       fakeClient(),
       pago(),
       [aplicacion({ amount: '1000.0000', writeOff: '160.0000' })],
-      USER,
+      USER, DAY,
       'devolucion_compras'
     );
 
-    expect(lineaDe('acct:iva_acreditable').debit_amount).toBe('137.9310');
-    expect(ivaNoAcreditablePorGasto.get('bill-1')).toBe('12.0690');
+    expect(lineaDe('acct:iva_acreditable').debit_amount).toBe('137.9300');
+    expect(ivaNoAcreditablePorGasto.get('bill-1')).toBe('12.0700');
     expect(sumaDe('acct:iva_pendiente_acreditar', 'credit_amount')).toBe('150.0000');
-    expect(lineaDe('acct:devolucion_compras').credit_amount).toBe('147.9310');
+    expect(lineaDe('acct:devolucion_compras').credit_amount).toBe('147.9300');
     expect(lineaDe('acct:cxp').debit_amount).toBe('1160.0000');
     expect(lineaDe('acct:anticipo_proveedores').credit_amount).toBe('1000.0000');
     cuadra();
@@ -587,7 +593,7 @@ describe('el pago corto cierra el gasto y no deja residuo en 1135', () => {
       fakeClient(),
       pago(),
       [aplicacion({ amount: '1000.0000', writeOff: '160.0000' })],
-      USER,
+      USER, DAY,
       'devolucion_compras'
     );
 
@@ -617,7 +623,7 @@ describe('el pago corto cierra el gasto y no deja residuo en 1135', () => {
           totalAmount: '160.0000',
         }),
       ],
-      USER,
+      USER, DAY,
       'devolucion_compras'
     );
 
@@ -651,7 +657,7 @@ describe('el pago corto cierra el gasto y no deja residuo en 1135', () => {
           totalAmount: '0.0000',
         }),
       ],
-      USER,
+      USER, DAY,
       'devolucion_compras'
     );
 
@@ -669,7 +675,7 @@ describe('el pago corto cierra el gasto y no deja residuo en 1135', () => {
     state.rolesFaltantes = ['anticipo_proveedores'];
 
     await expect(
-      postVendorApplicationEntry(fakeClient(), pago(), [aplicacion()], USER)
+      postVendorApplicationEntry(fakeClient(), pago(), [aplicacion()], USER, DAY)
     ).rejects.toMatchObject({ code: 'MISSING_ROLE_ACCOUNT' });
     expect(mockCreate).not.toHaveBeenCalled();
   });

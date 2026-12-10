@@ -4,6 +4,8 @@ import { getPolicy } from '../../policy/policy-service.js';
 import type { PolicyContext } from '../../policy/policy-service.js';
 import { serializar, type NodoXml } from './xml.js';
 import { officialEnumeration } from './official-enumerations.js';
+import { officialXsdRefusal } from './official-xsd.js';
+import { assertSatTaxpayer } from '../../jurisdiction/jurisdiction.js';
 import {
   validarCatalogo,
   bloquean,
@@ -31,6 +33,8 @@ import { archivarArtefacto, hashDelXml, type ArtefactoArchivado } from './artefa
 //     esperado CARÁCTER A CARÁCTER en una prueba unitaria, que es la única
 //     forma de defender de verdad la promesa de «bytes idénticos para entradas
 //     idénticas».
+//     Since #608 it also runs xmllint over its own bytes (the official XSD):
+//     a process, as deterministic as the rest. Same input, same verdict.
 //   · `generarCatalogoCuentas` es la envoltura de E/S: lee políticas, lee
 //     cuentas con la entidad DENTRO del SQL, llama a la función pura y archiva.
 //
@@ -434,6 +438,21 @@ export function construirCatalogoCuentas(entrada: EntradaCatalogo): CatalogoCons
 
   const xml = serializar(raiz);
 
+  // CONTRACT: the SAT's own schema has the last word on the finished bytes
+  // (#608). Its verdict is added AFTER the findings above, which name the
+  // account; it never replaces them, and a file xmllint could not judge is not
+  // deliverable either.
+  const refusal = officialXsdRefusal(xml, 'chart');
+  if (refusal !== null) {
+    hallazgos.push({
+      regla: refusal.reason === 'rejected' ? 'CAT-XSD-REJECTED' : 'CAT-XSD-NOT-VALIDATED',
+      severidad: 'bloquea',
+      procedencia: 'official_xsd',
+      mensaje: refusal.message,
+      ...(refusal.messageKey ? { messageKey: refusal.messageKey } : {}),
+    });
+  }
+
   return {
     xml,
     hash: hashDelXml(xml),
@@ -543,8 +562,8 @@ export async function generarCatalogoCuentas(
 
   // El RFC y la frontera de entidad, en el mismo SQL: el inquilino ACOTA, no
   // ordena. Un id de entidad de otro inquilino no devuelve fila.
-  const entidad = await query<{ tax_id: string; tax_id_type: string; name: string }>(
-    `SELECT tax_id, tax_id_type, name
+  const entidad = await query<{ tax_id: string; tax_id_type: string; name: string; incorporation_country: string }>(
+    `SELECT tax_id, tax_id_type, name, incorporation_country
        FROM legal_entities
       WHERE id = $1 AND tenant_id = $2`,
     [opts.entityId, ctx.tenantId]
@@ -553,12 +572,7 @@ export async function generarCatalogoCuentas(
   if (fila === undefined) {
     throw new ValidationError(`La entidad ${opts.entityId} no existe en este inquilino.`);
   }
-  if (fila.tax_id_type !== 'rfc') {
-    throw new ValidationError(
-      `"${fila.name}" está identificada con ${fila.tax_id_type.toUpperCase()} y no con RFC: ` +
-        `la contabilidad electrónica del Anexo 24 es una obligación mexicana y el archivo exige RFC.`
-    );
-  }
+  assertSatTaxpayer(fila, 'catalogo');
   const rfc = fila.tax_id.trim().toUpperCase();
 
   const [niveles, sinAgrupador, sellado] = await Promise.all([

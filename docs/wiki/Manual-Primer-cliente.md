@@ -327,28 +327,51 @@ npm run mnemosine -- opening-balance check ./migracion/balanza-2025-12.xml --cha
 | `rfc` | no | RFC de la contraparte. Con él se encuentra al cliente o proveedor que ya exista; sin él, se busca por nombre exacto y, si no hay, se da de alta. |
 | `uuid` | no | UUID del CFDI que respalda el documento. |
 | `currency` | no | Moneda ISO 4217. Si se omite, la funcional de la entidad; otra moneda detiene la carga. |
-| `ivaRate` | proveedores | La tasa de IVA dentro del saldo pendiente, como la `TasaOCuota` del CFDI: `"0.16"`, `"0.08"`, `"0"` o `"exento"`. Con ella el gasto guarda su base y su IVA pendiente de acreditar: al pagarlo, el IVA pasa a acreditable y la DIOT de ese mes lo declara por tasa. Sin ella decide la política `opening_payable_iva`: por omisión la carga se detiene (`require_rate`, LIVA art. 5 fr. III); con `assume_zero_rate` entra al 0 % y avisa. |
+| `ivaRate` | clientes y proveedores | La tasa de IVA dentro del saldo pendiente, como la `TasaOCuota` del CFDI: `"0.16"`, `"0.08"`, `"0"` o `"exento"`. **De un proveedor:** con ella el gasto guarda su base y su IVA pendiente de acreditar: al pagarlo, el IVA pasa a acreditable y la DIOT de ese mes lo declara por tasa. Sin ella decide la política `opening_payable_iva`: por omisión la carga se detiene (`require_rate`, LIVA art. 5 fr. III); con `assume_zero_rate` entra al 0 % y avisa. **De un cliente:** con ella la factura guarda su base, su IVA no cobrado y un renglón con esa tasa (LIVA art. 1-B: ese IVA se causa al cobrarla). Sin ella decide la política `opening_receivable_iva`, con las mismas dos respuestas y la misma por omisión: la carga se detiene y nombra los documentos (`APE-CXC-SIN-TASA`). |
+| `ivaPending` | no (sólo clientes) | `false` (sin comillas) cuando el sistema anterior **ya había causado** el IVA de esa factura: no está en la cuenta de IVA trasladado no cobrado de la balanza. La factura conserva su tasa verdadera en `ivaRate`, la carga no exige ese IVA en la cuenta, avisa cuáles documentos lo dicen y por cuánto (`APE-CXC-IVA-YA-CAUSADO`), y cobrarla no vuelve a causarlo. No escribas `"ivaRate": "0"` para ese caso. Si se omite, el IVA se toma como no cobrado. Un documento de proveedor todavía no lo lee. |
 
 ```json
 [
   { "cuenta": "105-001", "documento": "A-123", "contraparte": "Aceros del Norte SA", "rfc": "AND010101AB1",
-    "fecha": "2025-11-02", "vencimiento": "2025-12-02", "importe": "4000.00" },
+    "fecha": "2025-11-02", "vencimiento": "2025-12-02", "importe": "4000.00", "ivaRate": "0.16" },
   { "cuenta": "201-001", "documento": "F-77", "contraparte": "Papelera del Centro",
     "fecha": "2025-12-01", "vencimiento": "2026-01-15", "importe": "9000.00", "ivaRate": "0.16" }
 ]
 ```
 
-Con la apertura contabilizada, cada documento de clientes entra como factura por cobrar y cada documento de proveedores como factura de proveedor aprobada, ligadas a la póliza de apertura: el saldo no se cuenta dos veces, y se cobran y se pagan igual que las que nazcan aquí. Antes de cargar, apunta los roles `cxc` y `cxp` a las cuentas de control migradas, y `iva_pendiente_acreditar` a la cuenta de la balanza donde vive el IVA de las compras no pagadas (el IVA que traen los documentos tiene que estar ahí, o la carga se detiene con `APE-CXP-IVA-SIN-SALDO`). Si el rol `cxc` apunta a otra cuenta, la carga se detiene y te dice cuál. De proveedores, sólo la cuenta del rol `cxp` entra como gastos: los documentos de otra cuenta de pasivo (por ejemplo `205` Acreedores diversos junto a `201` Proveedores) quedan como renglones de la apertura, la carga lo avisa (`APE-CXP-FUERA-DEL-ROL`), y `ap reconcile` concilia sólo la cuenta del rol.
+Con la apertura contabilizada, cada documento de clientes entra como factura por cobrar y cada documento de proveedores como factura de proveedor aprobada, ligadas a la póliza de apertura: el saldo no se cuenta dos veces, y se cobran y se pagan igual que las que nazcan aquí. Antes de cargar, apunta los roles `cxc` y `cxp` a las cuentas de control migradas, y `iva_pendiente_acreditar` a la cuenta de la balanza donde vive el IVA de las compras no pagadas (el IVA que traen los documentos tiene que estar ahí, o la carga se detiene con `APE-CXP-IVA-SIN-SALDO`). Lo mismo del lado de clientes: apunta `iva_trasladado_no_cobrado` a la cuenta de la balanza donde vive el IVA de las ventas no cobradas, o la carga se detiene con `APE-CXC-IVA-SIN-SALDO` y dice cuánto traen los documentos y cuánto trae la cuenta. Al cobrar una factura migrada, su IVA pasa de no cobrado a causado en la misma póliza del cobro, en proporción a lo cobrado, y sale en el papel del IVA del mes del cobro, igual que una factura PPD hecha aquí. Si el rol `cxc` apunta a otra cuenta, la carga se detiene y te dice cuál. De proveedores, sólo la cuenta del rol `cxp` entra como gastos: los documentos de otra cuenta de pasivo (por ejemplo `205` Acreedores diversos junto a `201` Proveedores) quedan como renglones de la apertura, la carga lo avisa (`APE-CXP-FUERA-DEL-ROL`), y `ap reconcile` concilia sólo la cuenta del rol.
 
 ```bash
 npm run mnemosine -- account role set cxc 105-001
 npm run mnemosine -- account role set cxp 201-001
 npm run mnemosine -- account role set iva_pendiente_acreditar 119-001
+npm run mnemosine -- account role set iva_trasladado_no_cobrado 209-001
 ```
 
 Un RFC genérico (`XAXX010101000`, `XEXX010101000`) no identifica a nadie: esos proveedores y clientes se distinguen por nombre exacto. Si anulas la apertura y la vuelves a cargar (por ejemplo, con el nombre de un proveedor corregido), los gastos sin pagar de la apertura anulada que el archivo nuevo ya no trae se anulan en el mismo acto (`APE-CXP-ANULA-HUERFANAS`).
 
-**Si no cuadra, no carga.** Los documentos de cada cuenta de control tienen que sumar, al peso, lo que la balanza declara para ella. Si no, la carga se detiene sin escribir nada y dice la diferencia por cuenta («suman 13000.00 y la balanza declara 14000.00 para esa cuenta: faltan 1000.00»). No se postea ningún ajuste para hacerlo cuadrar: la diferencia se corrige en el origen. También se detiene si un documento viene con saldo contrario (un anticipo, una nota de crédito: nétalo en el origen), en otra moneda, o si la factura (por folio del mismo proveedor, o por UUID) ya está registrada aquí. Después de cargar, `ar reconcile` y `ap reconcile` dan diferencia 0.
+**Si no cuadra, no carga.** Los documentos de cada cuenta de control tienen que sumar, al peso, lo que la balanza declara para ella. Si no, la carga se detiene sin escribir nada y dice la diferencia por cuenta («suman 13000.00 y la balanza declara 14000.00 para esa cuenta: faltan 1000.00»). No se postea ningún ajuste para hacerlo cuadrar: la diferencia se corrige en el origen. También se detiene si un documento viene con saldo contrario (un anticipo, una nota de crédito: nétalo en el origen), en otra moneda sin sus dólares (ver «Documentos en otra moneda»), o si la factura (por folio del mismo proveedor, o por UUID) ya está registrada aquí. Después de cargar, `ar reconcile` y `ap reconcile` dan diferencia 0.
+
+**Saldos en otra moneda.** La balanza sólo trae pesos. Si el cliente tiene una cuenta de bancos en dólares (u otro saldo en otra moneda), dale a la carga sus dólares con `--foreign-balances`: así la apertura guarda el origen y la revaluación del cierre ve el saldo completo, no sólo lo que entró después del corte. Ejemplo: un banco con USD 10,000.00 en libros a 185,000.00, un depósito de USD 1,000.00 a 18.80 en enero y el cierre de enero a 19.00 revalúa 11,000.00 × 19.00 − 203,800.00 = 5,200.00 de utilidad cambiaria; sin el origen, sólo 200.00.
+
+```json
+[ { "account": "102-002", "currency": "USD", "foreignAmount": "10000.00" } ]
+```
+
+```bash
+npm run mnemosine -- opening-balance import ./migracion/balanza-2025-12.xml --foreign-balances ./migracion/dolares.json --dry-run
+```
+
+`foreignAmount` es el saldo en esa moneda, positivo, del lado que tenga la cuenta. El tipo de cambio lo decide la política `opening_fx_rate`: por omisión (`implied_by_book_value`) es pesos ÷ dólares (185,000.00 ÷ 10,000.00 = 18.5), y la apertura queda idéntica a la balanza; con `closing_rate_at_cutoff` es el tipo de cierre del día del corte (el de `closing_exchange_rate_source`), y si los pesos no son dólares × ese tipo la carga se detiene y dice la diferencia (`APE-FX-NOT-AT-CLOSING-RATE`): el origen no revaluó en su cierre. También se detiene si la cuenta no lleva saldo propio en la balanza, viene dos veces, es de clientes o de proveedores (su origen va en sus documentos) o está en pesos.
+
+**Documentos en otra moneda.** Una factura de cliente o de proveedor que sigue abierta en dólares va en `--subledger` con sus pesos (`importe`, lo que dice la balanza) y, además, su moneda y sus dólares:
+
+```json
+{ "cuenta": "105-001", "documento": "C-1", "contraparte": "Northwind Traders LLC", "fecha": "2025-11-20",
+  "importe": "172345.00", "currency": "USD", "foreignAmount": "10000.00", "ivaRate": "0" }
+```
+
+La factura nace en dólares, por USD 10,000.00, al tipo que decide la misma política `opening_fx_rate` (aquí 172,345.00 ÷ 10,000.00 = 17.2345); su renglón de la apertura guarda el origen, `ar reconcile` y `ap reconcile` dan 0, y la revaluación del cierre la ve: con enero a 17.50, el cliente gana 2,655.00 y el proveedor pierde 2,655.00. Su IVA también va en dólares, y la cuenta de IVA pendiente de la balanza tiene que traerlo en pesos a ese tipo. Un documento en dólares sin `foreignAmount` detiene la carga (`APE-FX-AMOUNT`).
 
 Cuando la balanza trae filas 8xx (cuentas de orden), la carga necesita `--chart` con el catálogo de la misma migración: las deja fuera del asiento y nombra cada una con el saldo del origen. Sin `--chart` se niega con `APE-CUENTA-DESCONOCIDA` en cada una de esas filas. `opening-balance check` coteja la balanza de origen contra el mayor al día de la apertura, cuenta por cuenta, y sale con 4 si algo no cuadra al peso. Con `--chart` y el catálogo de la misma migración deja fuera del cuadre las cuentas de orden (8xx: CUFIN, CUCA, UFIN), y nombra cada una con el saldo que declara el origen: guarda esa salida con los papeles de la migración. Si el día siguiente al corte de la balanza no es el primer día de un ejercicio dado de alta (Paso 3), la carga se niega y te dice qué archivo hace falta.
 

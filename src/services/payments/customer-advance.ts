@@ -1,5 +1,14 @@
 import Decimal from 'decimal.js';
 import type pg from 'pg';
+import { atMinorUnit } from '../fx/conversion.js';
+
+// MNE-001-862 part 2e (#1066) · EVERY SHARE THIS FILE GIVES IS IN CENTS.
+// The ledger posts what these functions return, and it holds cents: a share
+// is rounded half up to the minor unit of the functional currency
+// (`atMinorUnit`), and the part that takes the remainder takes it whole, so
+// the parts still add up. Where the whole is a figure read back that may hold
+// a fraction posted before, it is cut down: the fraction stays on its account
+// for MNE-001-863 and no entry carries it further.
 
 /**
  * MNE-001-458 (#623) · THE TREATMENT A CUSTOMER ADVANCE IS RECORDED WITH.
@@ -78,7 +87,7 @@ export function storedAdvanceTreatment(factorType: string | null, taxRate: strin
  * advance's cash carries is a cumulative target, the advance's IVA times the
  * share of it consumed, minus what was already cancelled: the telescope of
  * `ivaToReclassify`, with the receipt as the document, so the last part
- * cancels exactly the rest. Amounts at four decimals.
+ * cancels exactly the rest. Amounts at the minor unit (MNE-001-862).
  */
 export interface AdvanceTake {
   /** The advance, base plus IVA, as the receipt stored it. */
@@ -103,15 +112,15 @@ export function takeFromAdvance(t: AdvanceTake): { plain: string; base: string; 
   const after = consumed.plus(fromAdvance);
   const target = after.greaterThanOrEqualTo(total)
     ? new Decimal(t.iva)
-    : new Decimal(t.iva).times(after).dividedBy(total).toDecimalPlaces(4, Decimal.ROUND_HALF_UP);
-  const iva = Decimal.min(Decimal.max(target.minus(t.cancelled), 0), fromAdvance);
+    : atMinorUnit(new Decimal(t.iva).times(after).dividedBy(total));
+  const iva = atMinorUnit(Decimal.min(Decimal.max(target.minus(t.cancelled), 0), fromAdvance), 'down');
   return { plain: applied.minus(fromAdvance).toFixed(4), base: fromAdvance.minus(iva).toFixed(4), iva: iva.toFixed(4) };
 }
 
 /**
  * MNE-001-590 (#792) · The IEPS that one allocation takes from the cash on
  * account, caused when it was collected (`iepsKeptOnAccount`): the pool's own
- * ratio, `left` × `fromAdvance` / `cashLeft`, at four decimals, half up. It is
+ * ratio, `left` × `fromAdvance` / `cashLeft`, at the minor unit, half up. It is
  * read on what is left, so the take that empties the pool gets the exact
  * remainder and the parts never drift.
  */
@@ -119,8 +128,23 @@ export function iepsTakeOf(t: { left: string; cashLeft: string; fromAdvance: str
   const left = Decimal.max(new Decimal(t.left), 0);
   const from = new Decimal(t.fromAdvance);
   if (!from.greaterThan(0) || !left.greaterThan(0)) return '0.0000';
-  if (from.greaterThanOrEqualTo(t.cashLeft)) return left.toFixed(4);
-  return left.times(from).dividedBy(t.cashLeft).toDecimalPlaces(4, Decimal.ROUND_HALF_UP).toFixed(4);
+  if (from.greaterThanOrEqualTo(t.cashLeft)) return atMinorUnit(left, 'down').toFixed(4);
+  return atMinorUnit(left.times(from).dividedBy(t.cashLeft)).toFixed(4);
+}
+
+/**
+ * MNE-001-608 (#792) · What a held cheque's cashing causes of the IEPS its cash
+ * back on account carries (`held`, per invoice), once the cash its live rows
+ * took from that pool before the cashing is out (`defer_to_cashing`, 573):
+ * those rows took no IEPS, and the cashing releases their own invoices' IEPS
+ * from 2181, so the cash they took carries none. The take is the pool's own
+ * ratio (`iepsTakeOf` over all `consumed` of `cash`), the same as cashing first
+ * and applying after, and what is left is split by `capKept`.
+ */
+export function heldIepsLeft(held: readonly string[], pool: { cash: string; consumed: string }): string[] {
+  const total = held.reduce((s, h) => s.plus(h), new Decimal(0));
+  const take = iepsTakeOf({ left: total.toFixed(4), cashLeft: pool.cash, fromAdvance: pool.consumed });
+  return capKept(held, total.minus(take).toFixed(4));
 }
 
 /**
@@ -219,7 +243,7 @@ export const HELD_RESTITUTION_TAG = 'held_restitution';
 export interface KeptRestitution {
   invoiceId: string;
   noteNumber: string;
-  /** The IVA the note restituted from this receipt's kept cash, four decimals. */
+  /** The IVA the note restituted from this receipt's kept cash, as posted. */
   iva: string;
   /** The invoice's total and IVA, whose ratio gives the cash that IVA covered (`restitutedCash`). */
   total: string;
@@ -264,13 +288,13 @@ export async function keptRestitutions(client: pg.PoolClient, entityId: string, 
 
 /**
  * MNE-001-593 · The cash a restitution of `iva` from kept cash covers: the
- * price it lowered with its IVA, `iva` × total / tax of the invoice, at four
- * decimals, half up. That cash is now owed back to the customer and carries
+ * price it lowered with its IVA, `iva` × total / tax of the invoice, at the
+ * minor unit, half up. That cash is now owed back to the customer and carries
  * no IVA. An invoice with no IVA covers none.
  */
 export function restitutedCash(iva: string, total: string, tax: string): string {
   if (!new Decimal(tax).greaterThan(0)) return '0.0000';
-  return new Decimal(iva).times(total).dividedBy(tax).toDecimalPlaces(4, Decimal.ROUND_HALF_UP).toFixed(4);
+  return atMinorUnit(new Decimal(iva).times(total).dividedBy(tax)).toFixed(4);
 }
 
 /**
@@ -364,7 +388,7 @@ export async function keptOnAccount(
  * MNE-001-591 (#792, decision (A), follow-up 1) · The cash that carries a
  * row's kept IVA. A row that kept its full share (`keptIvaOf`) carries it on
  * all its plain cash, so a row no note capped is unchanged; one a note capped
- * carries it on plain × kept / full, at four decimals, half up: the cash of
+ * carries it on plain × kept / full, at the minor unit, half up: the cash of
  * the balance owed again (LIVA arts. 1-B and 7). A row that kept nothing
  * carries nothing. Reads only stored facts.
  */
@@ -372,13 +396,13 @@ export function keptCashOf(row: { amount: string; plain: string; released: strin
   if (row.kept === null || !new Decimal(row.kept).greaterThan(0)) return '0.0000';
   const full = new Decimal(keptIvaOf(row));
   if (new Decimal(row.kept).greaterThanOrEqualTo(full)) return new Decimal(row.plain).toFixed(4);
-  return new Decimal(row.plain).times(row.kept).dividedBy(full).toDecimalPlaces(4, Decimal.ROUND_HALF_UP).toFixed(4);
+  return atMinorUnit(new Decimal(row.plain).times(row.kept).dividedBy(full)).toFixed(4);
 }
 
 /**
  * MNE-001-574 · The IVA one allocation's unapply keeps caused: the share of
- * its stored release that its plain cash carried, g × plain / amount at four
- * decimals, half up, so a row that took no advance keeps g whole. A row with
+ * its stored release that its plain cash carried, g × plain / amount at the
+ * minor unit, half up, so a row that took no advance keeps g whole. A row with
  * no stored release (written before 049) keeps nothing and is estimated and
  * re-parked as before.
  */
@@ -388,14 +412,32 @@ export function keptIvaOf(row: { amount: string; plain: string; released: string
   const plain = new Decimal(row.plain);
   if (!released.greaterThan(0) || !plain.greaterThan(0)) return '0.0000';
   if (plain.greaterThanOrEqualTo(row.amount)) return released.toFixed(4);
-  return released.times(plain).dividedBy(row.amount).toDecimalPlaces(4, Decimal.ROUND_HALF_UP).toFixed(4);
+  return atMinorUnit(released.times(plain).dividedBy(row.amount)).toFixed(4);
+}
+
+/**
+ * MNE-001-604 (#792) · The IEPS an unapply gives back to the cash on account
+ * beyond the invoice's share: per row read back by `iepsTakenByRows`, its
+ * take e, less the part of its release r that the cash from the pool settled
+ * (r less `keptIvaOf`'s plain share, which stays kept as before), so the cash
+ * goes back with what it carried, as the advance IVA does (MNE-001-461).
+ * Signed. A row with no reading (written before) gives 0.
+ */
+export function iepsBackOf(
+  rows: readonly { amount: string; plain: string; read?: { released: string; taken: string } }[]
+): string {
+  return rows.reduce((sum, r) => {
+    if (!r.read) return sum;
+    const fromPool = new Decimal(r.read.released).minus(keptIvaOf({ amount: r.amount, plain: r.plain, released: r.read.released }));
+    return sum.plus(r.read.taken).minus(fromPool);
+  }, new Decimal(0)).toFixed(4);
 }
 
 /**
  * MNE-001-574 with MNE-001-581 (#792, decision (A)) · The rows' kept IVA,
  * capped at `cap`: after a credit note the cash keeps caused only what goes
  * back to 2125 for the balance owed again (LIVA art. 7: the note's
- * restitution stands). Each row keeps its share of the cap, at four decimals,
+ * restitution stands). Each row keeps its share of the cap, at the minor unit,
  * the last row that keeps any taking the remainder, so the rows add up to it.
  * Under the cap the rows are returned as they are.
  */
@@ -407,11 +449,11 @@ export function capKept(kept: readonly string[], cap: string): string[] {
 }
 
 /**
- * `amount` split across rows by their `weights`, at four decimals, half up,
+ * `amount` split across rows by their `weights`, at the minor unit, half up,
  * the last row with any weight taking the remainder, so the shares add up to
  * it. A row with no weight gets 0, and so do all when no row has any.
  */
-function shareBy(weights: readonly string[], amount: Decimal): string[] {
+export function shareBy(weights: readonly string[], amount: Decimal): string[] {
   const sum = weights.reduce((s, w) => s.plus(Decimal.max(new Decimal(w), 0)), new Decimal(0));
   const last = weights.reduce((at, w, i) => (new Decimal(w).greaterThan(0) ? i : at), -1);
   let given = new Decimal(0);
@@ -419,7 +461,7 @@ function shareBy(weights: readonly string[], amount: Decimal): string[] {
     if (!new Decimal(w).greaterThan(0) || !sum.greaterThan(0)) return new Decimal(0).toFixed(4);
     const share = i === last
       ? amount.minus(given)
-      : new Decimal(w).times(amount).dividedBy(sum).toDecimalPlaces(4, Decimal.ROUND_HALF_UP);
+      : atMinorUnit(new Decimal(w).times(amount).dividedBy(sum));
     given = given.plus(share);
     return share.toFixed(4);
   });
@@ -481,8 +523,8 @@ export function releaseDayOf(
  * MNE-001-586 (#792, part 3/3) · What each row of a held cheque's unapply
  * keeps for the cashing: `share` is the IVA the cashing would have released
  * for these rows (the invoice's telescope, less what they stored), and only
- * the plain cash carries it, so the rows keep share × plain / amount at four
- * decimals, half up, split by each row's plain cash, the last such row taking
+ * the plain cash carries it, so the rows keep share × plain / amount at the
+ * minor unit, half up, split by each row's plain cash, the last such row taking
  * the exact remainder. A row that took cash from the pool gives that back on
  * its own (`deferredAdvanceIva` stops subtracting it at the cashing).
  */
@@ -494,12 +536,12 @@ export function heldKeptByRow(share: Decimal.Value, rows: readonly { amount: str
   if (!new Decimal(share).greaterThan(0) || !amount.greaterThan(0) || !plain.greaterThan(0)) return zero;
   const target = plain.greaterThanOrEqualTo(amount)
     ? new Decimal(share)
-    : new Decimal(share).times(plain).dividedBy(amount).toDecimalPlaces(4, Decimal.ROUND_HALF_UP);
+    : atMinorUnit(new Decimal(share).times(plain).dividedBy(amount));
   const last = plains.map((p) => p.greaterThan(0)).lastIndexOf(true);
   let given = new Decimal(0);
   return plains.map((p, i) => {
     if (!p.greaterThan(0)) return '0.0000';
-    const mine = i === last ? target.minus(given) : target.times(p).dividedBy(plain).toDecimalPlaces(4, Decimal.ROUND_HALF_UP);
+    const mine = i === last ? target.minus(given) : atMinorUnit(target.times(p).dividedBy(plain));
     given = given.plus(mine);
     return mine.toFixed(4);
   });

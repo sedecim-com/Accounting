@@ -4,7 +4,7 @@ WORKDIR /app
 
 # Install dependencies
 COPY package.json package-lock.json* ./
-RUN npm install
+RUN npm ci
 
 # Copy source (tsconfig.web.json builds the browser program into dist/gateway/public)
 COPY tsconfig.json tsconfig.web.json ./
@@ -18,12 +18,13 @@ RUN npm run build
 FROM node:22-alpine AS production
 WORKDIR /app
 
-# xmllint: `catalog seal` and `balance seal` validate the Anexo 24 XML against
-# the SAT's XSD (src/services/sat/anexo24/official-xsd.ts) and refuse without it.
+# xmllint: `catalog|balance|voucher|subledger generate` and `catalog|balance
+# seal` validate the Anexo 24 XML against the SAT's XSD (src/services/sat/anexo24/official-xsd.ts).
+# Without it nothing is reported as deliverable and the seal refuses (#608).
 RUN apk add --no-cache libxml2-utils
 
 COPY package.json package-lock.json* ./
-RUN npm install --omit=dev
+RUN npm ci --omit=dev
 
 COPY --from=build /app/dist ./dist
 

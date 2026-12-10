@@ -39,6 +39,8 @@ export interface DocumentoDelRenglon {
   origenDelMetodo: string;
   ivaPagado: string;
   ivaRetenido: string;
+  /** MNE-001-906 · VAT paid in the month that is not creditable, when the document has any; never part of the breakdown by rate. */
+  nonCreditableVat?: string;
   desglose: Desglose;
 }
 
@@ -55,6 +57,8 @@ export interface TotalesDiot {
   ivaRetenido: string;
   /** Suma del IVA de todas las casillas: lo que debe amarrar contra 1130. */
   ivaAcreditablePagado: string;
+  /** MNE-001-918 · The IVA paid in the month that is not creditable: the file's §3.4 box. Set by `construirDiot`. */
+  nonCreditableVat?: string;
   terceros: number;
   documentos: number;
 }

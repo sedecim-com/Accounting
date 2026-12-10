@@ -7,6 +7,7 @@ import {
   cfdiDirection,
   entityRfcOf,
   foreignCfdiReason,
+  reasonText,
   type CfdiDirection,
 } from '../services/xml-ingestion/pre-registration-service.js';
 import { CFDIParser } from '../services/xml-ingestion/cfdi-parser.js';
@@ -17,13 +18,17 @@ import { floorMaxAutoAmount, FLOOR_MAX_AUTO_POST } from './floor.js';
 import {
   approveDraft,
   autoApproveDraftByPolicy,
+  canonicalDraftHash,
   deriveDraftAmount,
   deriveDraftKind,
   getDraft,
   DraftValidationError,
   NoMatchingApprovalPolicyError,
+  type DraftRow,
   type Reviewer,
 } from './draft-service.js';
+import { findDescriptionProblem } from './description-language.js';
+import { keepsMexicanBooks } from '../services/jurisdiction/jurisdiction.js';
 import { wouldMatchApproval } from './approval-policy.js';
 import { registrarVeredictoSombra } from './shadow-verdicts.js';
 import type { AgentContext } from './context.js';
@@ -86,6 +91,7 @@ export interface IngestFileResult {
   /**
    * #692: a received credit note. No model drafts it and there is nothing to
    * code: `bill inbox run` posts it against its bill. Status is 'blocked'.
+   * MNE-001-897: an issued one too, which `cfdi post` registers.
    */
   toInbox?: boolean;
 }
@@ -97,7 +103,7 @@ export interface IngestReport {
   toCode: number;
   /** MNE-001-418: how many of `toCode` the entity issued. */
   issuedToCode: number;
-  /** #692: how many received credit notes wait for `bill inbox run`; they carry no question. */
+  /** #692: how many credit notes wait for `bill inbox run` (received) or `cfdi post` (issued); they carry no question. */
   toInbox: number;
 }
 
@@ -340,7 +346,7 @@ export async function ingestCfdiFiles(opts: {
         return {
           file: name,
           status: code === 'CFDI_REQUIERE_DECISION' ? 'blocked' : 'error',
-          detail: (err as Error).message,
+          detail: reasonText(err),
         };
       }
     }
@@ -352,6 +358,12 @@ export async function ingestCfdiFiles(opts: {
     // their reason at that door. A test double carries no direction.
     if (upload.preRegistration.document_type === 'credit_note' && upload.direction !== 'issued') {
       return { file: name, status: 'blocked', toInbox: true, detail: t('ingest.received_credit_note_to_inbox') };
+    }
+    // MNE-001-897 (#1074): nor an issued one. Its draft could never be approved (the approval asks for a bill);
+    // `cfdi post` registers it as the customer credit note of its invoice, or names why it waits.
+    if (upload.preRegistration.document_type === 'credit_note' && upload.direction === 'issued') {
+      const uuid = String(upload.xmlDocument.cfdi_uuid);
+      return { file: name, status: 'blocked', toInbox: true, detail: t('ingest.issued_credit_note_to_post', { uuid }) };
     }
 
     // ING-3 (#320): an issued CFDI (its REP aside, handled above) reaches the
@@ -431,12 +443,26 @@ export async function ingestCfdiFiles(opts: {
       return { file: name, status: 'draft', draftId: draft.draftId, detail: 'auto-post disabled' };
     }
 
+    // MNE-001-486 (#683): ONE read of the stored row, before the evaluator.
+    // Its descriptions are what posts (the model's capture carries none), the
+    // threshold path binds the approval to this read by its hash, and the
+    // shadow's policy branch reuses it. A read that throws is null, and the
+    // evaluator fails null as integrity: an unread draft never posts unread.
+    let storedDraft: DraftRow | null;
+    try {
+      storedDraft = await getDraft(ctx, draft.draftId);
+    } catch {
+      storedDraft = null;
+    }
+
     const veredicto = evaluarAutoPost({
       monedaFuncional: ctx.currency,
       upload,
       drafts,
       suspicion,
       thresholds,
+      storedDraft,
+      books: { country: ctx.country, accountingStandard: ctx.accountingStandard },
     });
 
     if (modoSombra) {
@@ -456,7 +482,7 @@ export async function ingestCfdiFiles(opts: {
       let porPolitica: string | null = null;
       if (!veredicto.procede && !veredicto.integridad) {
         try {
-          const fila = await getDraft(ctx, draft.draftId);
+          const fila = storedDraft;
           const monto = fila ? deriveDraftAmount(fila.payload) : null;
           if (fila && monto !== null) {
             const p = await wouldMatchApproval(
@@ -546,9 +572,15 @@ export async function ingestCfdiFiles(opts: {
       const fuente = thresholds.fuentes
         ? `; umbral por ${thresholds.fuentes.autoPost}`
         : '';
+      // MNE-001-486: bound to the row the gate read, hashed as approval
+      // hashes it (with the CFDI origin): a draft that changed after the gate
+      // read it is refused and stays for review. Reaching here implies the
+      // read returned a row: the evaluator fails a null read as integrity.
+      const readHash = canonicalDraftHash(storedDraft!.payload, storedDraft!.origin);
       const posted = await approve(
         ctx, draft.draftId, reviewer,
-        `auto-post by threshold (confidence ${draft.confidence.toFixed(2)}, amount ${total}${fuente})`
+        `auto-post by threshold (confidence ${draft.confidence.toFixed(2)}, amount ${total}${fuente})`,
+        readHash
       );
       return { file: name, status: 'auto_post', draftId: draft.draftId, entryNumber: posted.entryNumber };
     } catch (err) {
@@ -586,6 +618,10 @@ export function evaluarAutoPost(opts: {
   drafts: DraftCreatedInfo[];
   suspicion: string[];
   thresholds: IngestThresholds;
+  /** MNE-001-486: the stored row the caller read once; null when it could not be read. */
+  storedDraft: Pick<DraftRow, 'payload'> | null;
+  /** The entity's books, for `keepsMexicanBooks`. */
+  books: { country: string; accountingStandard: string };
 }): VeredictoAutoPost {
   const { upload, drafts, suspicion, thresholds } = opts;
   const draft = drafts[drafts.length - 1];
@@ -620,12 +656,43 @@ export function evaluarAutoPost(opts: {
       motivo: `the draft (${draft.totalDebits}) differs from the CFDI total (${total}); manual review`,
     };
   }
+  // MNE-001-486 (#683), the LAST integrity gate, so a draft that also fails
+  // one above keeps that message. Each description that posts becomes a
+  // concept field of the SAT journal-entry XML, and nobody reads it here: one
+  // with no letter waits on every entity; on Mexican books, one that does not
+  // read as Spanish waits too (RCFF art. 33-B-XI, CCom art. 37), until
+  // MNE-001-173. A policy authorizes a kind and an amount, never a text, so
+  // none skips it. The reason names where, never quotes the text.
+  if (opts.storedDraft === null) {
+    return { procede: false, integridad: true, motivo: t('ingest.auto_post.draft_unreadable') };
+  }
+  const problem = findDescriptionProblem(opts.storedDraft.payload, {
+    mexicanBooks: keepsMexicanBooks(opts.books.country, opts.books.accountingStandard),
+    issuerName: typeof upload.xmlDocument.emisor_nombre === 'string' ? upload.xmlDocument.emisor_nombre : null,
+  });
+  if (problem !== null) {
+    const where = problem.line === null
+      ? t('ingest.auto_post.where_entry')
+      : t('ingest.auto_post.where_line', { line: problem.line });
+    return {
+      procede: false, integridad: true,
+      motivo: t(problem.kind === 'no_letter' ? 'ingest.auto_post.no_letter' : 'ingest.auto_post.not_spanish', { where }),
+    };
+  }
 
   // ── DISCRECIONALES: si no bastan, la política otorgada puede autorizar.
   if (draft.confidence < thresholds.minConfidence) {
     return {
       procede: false, integridad: false,
       motivo: `confidence ${draft.confidence.toFixed(2)} < ${thresholds.minConfidence}`,
+    };
+  }
+  // MNE-001-325 part 2b: a cap in dollars cannot measure a CFDI in another
+  // currency without a rate, and nobody is in the loop to ask: review.
+  if (thresholds.maxAmountCurrency && thresholds.maxAmountCurrency !== currency) {
+    return {
+      procede: false, integridad: false,
+      motivo: `the cap is in ${thresholds.maxAmountCurrency} and the CFDI in ${currency}; manual review`,
     };
   }
   const maxAmount = floorMaxAutoAmount(thresholds.maxAmount);
@@ -901,6 +968,8 @@ export interface IngestPreviewRow {
 /** Where the real run would send a CFDI of this type and direction; the same order as `classify`. */
 export function previewRoute(cfdiType: string, direction: CfdiDirection, thresholds: IngestThresholds): string {
   if (cfdiType === 'P') return 'REP: would link to its payment deterministically (procesarREP)';
+  // MNE-001-897: every issued type but I and P is a `credit_note` pre-registration, and `cfdi post` takes it.
+  if (direction === 'issued' && cfdiType !== 'I') return t('ingest.preview.route.issued_credit_note');
   if (direction === 'issued') {
     return 'issued by this entity: AI classification → sale draft; approving it creates the customer invoice (AR), never a vendor bill';
   }

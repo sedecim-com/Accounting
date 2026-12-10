@@ -4,8 +4,12 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { query, getClient, closeDatabase, enterTenant, withTenant, withTransaction } from '../../src/database/connection.js';
 import { crearInquilino, type Fixture } from './helpers/tenant-fixture.js';
-import { drainAttestations, reverseJournalEntry } from '../../src/services/accounting/posting.js';
-import { receivedVatStillParked } from '../../src/services/accounting/iva-cash-basis.js';
+import Decimal from 'decimal.js';
+import { createJournalEntry, drainAttestations, reverseJournalEntry } from '../../src/services/accounting/posting.js';
+import {
+  ivaStillParked, ivaToReclassify, receivedVatStillParked, RELEASE_DECIMALS,
+} from '../../src/services/accounting/iva-cash-basis.js';
+import { JournalEntryType } from '../../src/types/index.js';
 import { approveBill } from '../../src/services/ap/bill-service.js';
 import {
   recordVendorPayment, applyVendorPayment, unapplyVendorPayment, reverseVendorPayment,
@@ -94,6 +98,52 @@ async function oldBill(c: Ctx, xml: string, oldHeader: string | null = '252.80')
   return billId;
 }
 
+/**
+ * MNE-001-1055: the engine this census looks back on capped each payment's
+ * release by what the bill parked WITHOUT netting the earlier payments, so on
+ * the old header the second half released 126.40 again; today's nets them and
+ * releases 46.40. That history is replayed after each payment: what the old
+ * cap released less what today's did posts from the payment (DR 1130 / CR
+ * 1135, on its day) and joins the application's stored release, as the old
+ * engine left both. On a header that is the CFDI's VAT the two agree and
+ * nothing posts; a held cheque released nothing then either.
+ */
+async function asTheOldCapLeftIt(c: Ctx, paymentId: string): Promise<void> {
+  const { rows } = await query<{
+    id: string; bill_id: string; applied: string; stored: string; on_day: string; tax: string; total: string; prior: string; held: boolean;
+  }>(
+    `SELECT pa.id, pa.bill_id, pa.amount_applied::text AS applied, pa.iva_reclass_amount::text AS stored,
+            COALESCE(pa.applied_on, vp.payment_date)::text AS on_day, b.tax_amount::text AS tax, b.total_amount::text AS total,
+            (SELECT COALESCE(SUM(o.amount_applied), 0) FROM payment_applications o
+              WHERE o.bill_id = pa.bill_id AND o.unapplied_at IS NULL AND o.id <> pa.id)::text AS prior,
+            (vp.payment_method = 'check' AND vp.check_cleared_tx_id IS NULL) AS held
+       FROM payment_applications pa
+       JOIN vendor_payments vp ON vp.id = pa.payment_id AND vp.entity_id = $2
+       JOIN bills b ON b.id = pa.bill_id
+      WHERE pa.payment_id = $1 AND pa.unapplied_at IS NULL AND pa.iva_reclass_amount IS NOT NULL
+      ORDER BY pa.created_at DESC, pa.id DESC LIMIT 1`,
+    [paymentId, c.f.entityId]
+  );
+  const row = rows[0];
+  if (!row || row.held) return;
+  const tranche = ivaToReclassify(
+    { ivaTotal: row.tax, documentTotal: row.total, priorApplied: row.prior, appliedNow: row.applied }, RELEASE_DECIMALS
+  );
+  const parked = new Decimal(await withTransaction((client) => ivaStillParked(client, 'received', c.f.entityId, row.bill_id)));
+  const gap = Decimal.min(tranche, parked.toDecimalPlaces(2, Decimal.ROUND_DOWN)).minus(row.stored);
+  if (gap.lessThanOrEqualTo(0)) return;
+  await createJournalEntry(
+    c.f.entityId, new Date(`${row.on_day}T00:00:00`), JournalEntryType.STANDARD, 'Released by the cap before MNE-001-1055',
+    [
+      { account_id: c.f.cuentas['1130'], debit_amount: gap.toFixed(4), credit_amount: null, description: 'Old cap' },
+      { account_id: c.f.cuentas['1135'], debit_amount: null, credit_amount: gap.toFixed(4), description: 'Old cap' },
+    ],
+    c.f.userId,
+    { sourceType: 'vendor_application', sourceId: paymentId, autoPost: true }
+  );
+  await query(`UPDATE payment_applications SET iva_reclass_amount = iva_reclass_amount + $2 WHERE id = $1`, [row.id, gap.toFixed(4)]);
+}
+
 async function pay(c: Ctx, billId: string, amount: string, month: number, method = 'spei'): Promise<string> {
   const r = await recordVendorPayment(
     {
@@ -108,6 +158,7 @@ async function pay(c: Ctx, billId: string, amount: string, month: number, method
     },
     c.f.userId
   );
+  await asTheOldCapLeftIt(c, r.paymentId);
   return r.paymentId;
 }
 
@@ -192,10 +243,12 @@ describe('the census of the VAT released above the CFDI', () => {
     for (const [amount, month] of [['300.00', 3], ['400.00', 4], ['552.80', 5]] as const) await pay(a, billId, amount, month);
 
     const x = await findingOf(a, billId);
+    // MNE-001-862 part 2d, in cents. On 252.80: 252.8 × 300 / 1,252.8 = 60.5364 → 60.54; × 700 = 141.2516 → 141.25,
+    // so 80.71; the rest 111.55. Owed on 172.80: 41.3793 → 41.38; 96.5517 → 96.55, so 55.17; the rest 76.25.
     expect(x?.payments.map((p) => [p.stored, p.should, p.excess])).toEqual([
-      ['60.5364', '41.3793', '19.1571'],
-      ['80.7152', '55.1724', '25.5428'],
-      ['111.5484', '76.2483', '35.3001'],
+      ['60.5400', '41.3800', '19.1600'],
+      ['80.7100', '55.1700', '25.5400'],
+      ['111.5500', '76.2500', '35.3000'],
     ]);
     expect(x?.excess).toBe('80.0000');
   }, 120_000);
@@ -205,12 +258,14 @@ describe('the census of the VAT released above the CFDI', () => {
     for (const [amount, month] of [['1000.00', 3], ['200.00', 4], ['52.80', 5]] as const) await pay(a, billId, amount, month);
 
     const x = await findingOf(a, billId);
+    // In cents: 252.8 × 1,000 / 1,252.8 = 201.7880 → 201.79, capped at the 172.80 parked; × 1,200 = 242.1456 → 242.15,
+    // so 40.36; the rest 10.65. Owed on 172.80: 137.9310 → 137.93; 165.5172 → 165.52, so 27.59; the rest 7.28.
     expect(x?.payments.map((p) => [p.stored, p.should, p.excess, p.capped])).toEqual([
-      ['172.8000', '137.9310', '34.8690', true],
-      ['40.3576', '27.5862', '12.7714', false],
-      ['10.6544', '7.2828', '3.3716', false],
+      ['172.8000', '137.9300', '34.8700', true],
+      ['40.3600', '27.5900', '12.7700', false],
+      ['10.6500', '7.2800', '3.3700', false],
     ]);
-    expect(x?.excess).toBe('51.0120');
+    expect(x?.excess).toBe('51.0100');
   }, 120_000);
 
   it('C5 · guards: what is never listed, and what is listed but not corrected automatically, with the reason', async () => {
@@ -257,7 +312,8 @@ describe('the census of the VAT released above the CFDI', () => {
     const of = (id: string) => census.find((x) => x.billId === id);
     expect([of(vatOnly), of(manual), of(heldCheck)]).toEqual([undefined, undefined, undefined]);
 
-    expect(of(short)?.excess).toBe('13.7931');
+    // 172.80 released against 172.8 × 1,152.8 / 1,252.8 = 159.0069 → 159.01 owed.
+    expect(of(short)?.excess).toBe('13.7900');
     expect(of(short)?.reasons.map((r) => r.code)).toEqual(['closed_short']);
     expect(of(short)?.reasons[0].detail).toContain('100.00');
     expect(of(unstored)?.reasons.map((r) => r.code)).toEqual(['release_not_stored']);
@@ -302,10 +358,27 @@ describe('the census of the VAT released above the CFDI', () => {
       enterTenant(a.f.tenantId);
     }
   }, 240_000);
+
+  it('C8 · MNE-001-679: cash paid on account in March and applied in April and in May carries each excess in the month it was applied', async () => {
+    const billId = await oldBill(a, cfdi(3));
+    const onAccount = await pay(a, '', '1252.80', 3);
+    for (const date of ['2026-04-10', '2026-05-10']) {
+      await applyVendorPayment(a.f.entityId, onAccount, [{ documentId: billId, amountApplied: '626.40' }], a.f.userId, { date });
+      await asTheOldCapLeftIt(a, onAccount);
+    }
+
+    // Each half released 252.80 × 626.40 / 1,252.80 = 126.40 and owed 172.80 / 2 = 86.40: 40.00 over, where the ledger credited it.
+    const x = await findingOf(a, billId);
+    expect(paymentsOf(x)).toEqual([
+      [onAccount, '2026-04-10', '126.4000', '86.4000', '40.0000'],
+      [onAccount, '2026-05-10', '126.4000', '86.4000', '40.0000'],
+    ]);
+    expect(x?.byMonth).toEqual([{ month: '2026-04', excess: '40.0000' }, { month: '2026-05', excess: '40.0000' }]);
+  }, 120_000);
 });
 
 // ============================================================
-// PART 2 · THE AUDITED CORRECTION AND ITS PANEL KEY
+// PART 2· THE AUDITED CORRECTION AND ITS PANEL KEY
 // ============================================================
 
 const KEY = 'vat_overcredit_correction_period';
@@ -485,5 +558,90 @@ describe('the audited correction', () => {
     await reverseJournalEntry(first.id, a.f.userId, { reason: 'Its payment was unapplied' });
     expect((await correct(billId)).amount).toBe('40.0000');
     expect(await moved('1135', billId)).toBe('86.4000');
+  }, 180_000);
+});
+
+// MNE-001-1158 · #602: 31 December is December's last day and the whole of
+// period 13. A payment-month correction of a 31 December payment reopens
+// December when it is closed, and nothing when it is open; never period 13.
+describe('a correction of a 31 December payment reads December, never period 13 (MNE-001-1158)', () => {
+  beforeAll(() => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2027-01-15T18:00:00Z'));
+  });
+  afterAll(() => {
+    vi.useRealTimers();
+  });
+
+  /** The statement periodsFor ran before MNE-001-1158, verbatim. */
+  const unfiltered = (entityId: string) =>
+    withTransaction((client) =>
+      client.query<{ id: string }>(
+        `SELECT id, period_name, status FROM fiscal_periods
+          WHERE entity_id = $1 AND $2::date BETWEEN start_date AND end_date`,
+        [entityId, '2026-12-31']
+      )
+    );
+
+  it('Y1 · December open and period 13 sealed: --reopen reopens nothing, and the entry is December\'s', async () => {
+    const c = await setup('MNE-001-1158 31 December correction');
+    const ctx = { tenantId: c.f.tenantId, entityId: c.f.entityId };
+    await resolvePolicy(ctx, KEY, 'payment_month', c.f.userId, 'MNE-001-1158 test');
+
+    const p13 = uuidv4();
+    await query(
+      `INSERT INTO fiscal_periods (id, fiscal_year_id, entity_id, period_number, period_name,
+         start_date, end_date, period_type, status)
+       VALUES ($1, $2, $3, 13, 'Year-end adjustments 2026', '2026-12-31', '2026-12-31', 'adjustment', 'hard_close')`,
+      [p13, c.f.fiscalYearId, c.f.entityId]
+    );
+    // Every plan Postgres takes for that statement (seq scan, the entity
+    // index, a bitmap) returns rows in heap TID order. December is moved
+    // behind period 13 by updating an indexed column, which is never a HOT
+    // update, until the old statement returns period 13 first: the case is
+    // red before the fix by construction, not by luck.
+    for (let i = 0; i < 20 && (await unfiltered(c.f.entityId)).rows[0]?.id !== p13; i++) {
+      await query(`UPDATE fiscal_periods SET status = 'future' WHERE id = $1 AND entity_id = $2`, [c.f.periodos[12], c.f.entityId]);
+      await query(`UPDATE fiscal_periods SET status = 'open' WHERE id = $1 AND entity_id = $2`, [c.f.periodos[12], c.f.entityId]);
+    }
+    expect((await unfiltered(c.f.entityId)).rows.map((r) => r.id)).toEqual([p13, c.f.periodos[12]]);
+
+    // The issue's bill, paid in two halves on 31 December: 40.0000 over the CFDI in each, 80.0000 in that month.
+    const billId = await oldBill(c, cfdi(12));
+    for (let half = 0; half < 2; half++) {
+      const paid = await recordVendorPayment(
+        {
+          entityId: c.f.entityId,
+          counterpartyId: c.vendorId,
+          paymentAmount: '626.40',
+          paymentDate: new Date(Date.UTC(2026, 11, 31)),
+          paymentMethod: 'spei',
+          bankAccountId: c.bank,
+          applications: [{ documentId: billId, amountApplied: '626.40' }],
+        },
+        c.f.userId
+      );
+      await asTheOldCapLeftIt(c, paid.paymentId);
+    }
+
+    const x = (await censusVatOvercredit(c.f.tenantId, c.f.entityId)).find((f) => f.billId === billId);
+    expect(x?.payments.map((p) => [p.creditDate, p.excess])).toEqual([['2026-12-31', '40.0000'], ['2026-12-31', '40.0000']]);
+    const r = await withTenant(c.f.tenantId, () => correctVatOvercredit(x ? [x] : [], c.f.userId, { reopen: true }));
+    expect([r.corrected.length, r.skipped, r.failures, r.amount]).toEqual([1, [], [], '80.0000']);
+
+    const entries = await query<{ entry_date: string; fiscal_period_id: string }>(
+      `SELECT entry_date::text AS entry_date, fiscal_period_id FROM journal_entries
+        WHERE entity_id = $1 AND source_type = $2 AND source_id = $3 AND status = 'posted'`,
+      [c.f.entityId, VAT_OVERCREDIT_CORRECTION_SOURCE, billId]
+    );
+    expect(entries.rows).toEqual([{ entry_date: '2026-12-31', fiscal_period_id: c.f.periodos[12] }]);
+    const reopened = await query(
+      `SELECT entity_id FROM audit_log
+        WHERE entity_type = 'fiscal_period' AND action = 'reopen'
+          AND entity_id::text IN (SELECT id::text FROM fiscal_periods WHERE entity_id = $1)`,
+      [c.f.entityId]
+    );
+    expect(reopened.rows).toEqual([]);
+    expect((await query<{ s: string }>(`SELECT status AS s FROM fiscal_periods WHERE id = $1`, [p13])).rows[0].s).toBe('hard_close');
   }, 180_000);
 });

@@ -3,6 +3,8 @@ import { Command } from 'commander';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
+import { createHash } from 'node:crypto';
+import { readZip } from '../../src/services/sat-census/zip-reader.js';
 import {
   registerEAccountingCommand,
   mesDelCatalogo,
@@ -17,6 +19,7 @@ import {
 import { auditProgram } from '../../src/cli/kernel/audit.js';
 import { riskOf, ExitCode } from '../../src/cli/kernel/index.js';
 import { BALANZA_CHECK_NAMES } from '../../src/services/sat/anexo24/balanza-invariantes.js';
+import { OfficialXsdRefusal } from '../../src/services/sat/anexo24/official-xsd.js';
 import { ValidationError } from '../../src/utils/errors.js';
 import { resetLanguage, setLanguage, t } from '../../src/i18n/index.js';
 import { changePolicyHint } from '../../src/services/policy/policy-hint.js';
@@ -64,6 +67,7 @@ vi.mock('../../src/services/sat/anexo24/seal.js', () => ({
       xml: '<sealed/>',
       sealedFrom: 'art-unsealed',
       sourceHash: 's'.repeat(64),
+      fileName: 'AAA010101AAA202607CT.XML',
       certificateNumber: '00001000000000000145',
       artifact: { id: 'art-sealed', hash_sha256: 'h'.repeat(64), bytes: 9, generado_en: '', yaExistia: false },
     });
@@ -775,6 +779,22 @@ describe('balance generate · la balanza y sus banderas', () => {
     expect(fs.existsSync(destino)).toBe(false);
   });
 
+  it('a balance that could not be validated against the XSD (#608) exits 4, writes nothing and says why', async () => {
+    mundo.balanzaLanza = new OfficialXsdRefusal('not_validated', {
+      schema: 'BalanzaComprobacion_1_3.xsd',
+      cause: 'spawnSync xmllint ENOENT',
+    });
+    const target = path.join(tmpRaiz, 'balance-not-validated.xml');
+    const r = await correr(['e-accounting', 'balance', 'generate', '--period', '2026-02', '-o', target, ...E]);
+    expect(r.exitCode).toBe(ExitCode.VALIDATION);
+    expect(fs.existsSync(target)).toBe(false);
+    expect((r.errs[0] as OfficialXsdRefusal).localized('es')).toBe(
+      'Este archivo no se validó contra el XSD del SAT (BalanzaComprobacion_1_3.xsd) porque xmllint no corrió ' +
+        '(spawnSync xmllint ENOENT), así que no es entregable. Instala libxml2-utils (apt, apk) o libxml2 ' +
+        '(Homebrew), compruébalo con `mnemosine doctor` y vuelve a generar.'
+    );
+  });
+
   it('un SaldoIni que todavía puede cambiar se grita, y viaja en el recibo', async () => {
     mundo.balanza = balanza({
       inicial: {
@@ -987,7 +1007,7 @@ describe('I8.7 · the e-accounting leaves speak by key (MNE-001-225)', () => {
       '--type "X" does not exist: N is the normal balance and C the amended one. ' +
         'The year-end balance is not a type, it is --closing (filed as Mes 13).'
     );
-    const available = 'saldos, redondeo, cuentas-en-catalogo, natur-coherente, sin-sello';
+    const available = 'saldos, redondeo, cuentas-en-catalogo, natur-coherente, sin-sello, xsd';
     expect(usageOf(() => exigirChecksDeBalanza('no-existe')).message).toBe(
       `Unknown check: no-existe. The available ones are: ${available}.`
     );
@@ -1005,7 +1025,8 @@ describe('I8.7 · the e-accounting leaves speak by key (MNE-001-225)', () => {
       'Review the XML: it is the document you are going to file, and once it is sealed it is not touched again.',
       "Seal it with the taxpayer's e.firma: outside this system or, if the firm declared sellar_con_custodia, " +
         "with this family's seal leaf. No one will ask you for the e.firma by chat.",
-      'Compress it and upload it yourself through the Buzón Tributario (Contabilidad electrónica).',
+      'Compress it into a .zip named as the SAT asks (sat_zip_name in the receipt; -o with that name writes it) ' +
+        'and upload it yourself through the Buzón Tributario (Contabilidad electrónica).',
       'Keep the acknowledgement of receipt and, later, the one of acceptance or rejection: it is the only proof ' +
         'that it was filed.',
     ]);
@@ -1037,7 +1058,8 @@ describe('I8.7 · the e-accounting leaves speak by key (MNE-001-225)', () => {
     expect(r.out).toContain('  destino (almacén de artefactos)\n');
     expect(r.err).toContain('  ⚠ ESTE ARCHIVO NO VA SELLADO Y NO SE PRESENTÓ NADA ANTE EL SAT.\n');
     expect(r.err).toContain(
-      '    3. Comprímelo y transmítelo tú por el Buzón Tributario (Contabilidad electrónica).\n'
+      '    3. Comprímelo en un .zip con el nombre que pide el SAT (sat_zip_name en el recibo; -o con ese nombre lo ' +
+        'escribe) y transmítelo tú por el Buzón Tributario (Contabilidad electrónica).\n'
     );
   });
 
@@ -1049,7 +1071,8 @@ describe('I8.7 · the e-accounting leaves speak by key (MNE-001-225)', () => {
     const receipt = (JSON.parse(r.out) as { rows: Array<Record<string, unknown>> }).rows[0];
     expect(receipt['destino']).toBe('(dry run: nothing was written)');
     expect((receipt['falta_para_presentar'] as string[])[2]).toBe(
-      'Compress it and upload it yourself through the Buzón Tributario (Contabilidad electrónica).'
+      'Compress it into a .zip named as the SAT asks (sat_zip_name in the receipt; -o with that name writes it) ' +
+        'and upload it yourself through the Buzón Tributario (Contabilidad electrónica).'
     );
     expect(r.err).toContain('  --dry-run: no se archivó nada y no se escribió ningún archivo.\n');
   });
@@ -1060,7 +1083,7 @@ describe('I8.7 · the e-accounting leaves speak by key (MNE-001-225)', () => {
       'e-accounting', 'catalog', 'generate', '--period', '2026-02', '--fields', 'destino,falta_para_presentar', ...E,
     ]);
     expect(r.out).toContain('(almacén de artefactos)');
-    expect(r.out).toContain('Comprímelo y transmítelo tú');
+    expect(r.out).toContain('Comprímelo en un .zip con el nombre que pide el SAT');
     expect(r.out).not.toContain('(artifact store)');
   });
 
@@ -1105,6 +1128,39 @@ describe('I8.7 · the e-accounting leaves speak by key (MNE-001-225)', () => {
     expect(r.err).toContain(
       '  No deliverable file was produced. Resolve the blocking findings above and generate again.\n'
     );
+  });
+
+  it('not deliverable by the official XSD (#608): Spanish on screen by key, English in the receipt', async () => {
+    const english =
+      'The SAT XSD (CatalogoCuentas_1_3.xsd) does not accept this file, so it is not deliverable: ' +
+      'line 3: x; and 2 more lines';
+    mundo.catalogo = catalogo({
+      puedeEntregarse: false,
+      artefacto: null,
+      hallazgos: [
+        {
+          regla: 'CAT-XSD-REJECTED',
+          severidad: 'bloquea',
+          procedencia: 'official_xsd',
+          mensaje: english,
+          messageKey: {
+            key: 'anexo24.xsd.rejected',
+            params: { schema: 'CatalogoCuentas_1_3.xsd', errors: 'line 3: x', more: 2 },
+          },
+        },
+      ],
+    });
+    setLanguage('es');
+    const screen = await correr(['e-accounting', 'catalog', 'generate', '--period', '2026-02', ...E]);
+    expect(screen.exitCode).toBe(ExitCode.VALIDATION);
+    expect(screen.err).toContain(
+      'El XSD del SAT (CatalogoCuentas_1_3.xsd) no acepta este archivo, así que no es entregable: ' +
+        'line 3: x; y 2 líneas más'
+    );
+    const json = await correr(['e-accounting', 'catalog', 'generate', '--period', '2026-02', '--json', ...E]);
+    const receipt = (JSON.parse(json.out) as { rows: Array<Record<string, unknown>> }).rows[0];
+    expect(receipt['entregable']).toBe(false);
+    expect((receipt['hallazgos'] as Array<Record<string, unknown>>)[0]['detalle']).toBe(english);
   });
 
   it('bytes already archived: the generator is deterministic', async () => {
@@ -1178,13 +1234,13 @@ describe('I8.7 · the e-accounting leaves speak by key (MNE-001-225)', () => {
   it('balance check, clean: the matching catalog, the checks and the verdict, in both languages', async () => {
     const en = await correr(['e-accounting', 'balance', 'check', '--period', '2026-02', ...E]);
     expect(en.out).toContain('  matching catalog: artefacto_archivado (abc123def456)\n');
-    expect(en.out).toContain('  checks: saldos, redondeo, cuentas-en-catalogo, natur-coherente, sin-sello\n');
-    expect(en.out).toContain('  ✔ no findings: the trial balance passes the 5 checks asked for.\n');
+    expect(en.out).toContain('  checks: saldos, redondeo, cuentas-en-catalogo, natur-coherente, sin-sello, xsd\n');
+    expect(en.out).toContain('  ✔ no findings: the trial balance passes the 6 checks asked for.\n');
     setLanguage('es');
     const es = await correr(['e-accounting', 'balance', 'check', '--period', '2026-02', ...E]);
     expect(es.out).toContain('  catálogo de cotejo: artefacto_archivado (abc123def456)\n');
-    expect(es.out).toContain('  verificaciones: saldos, redondeo, cuentas-en-catalogo, natur-coherente, sin-sello\n');
-    expect(es.out).toContain('  ✔ sin hallazgos: la balanza pasa las 5 verificaciones pedidas.\n');
+    expect(es.out).toContain('  verificaciones: saldos, redondeo, cuentas-en-catalogo, natur-coherente, sin-sello, xsd\n');
+    expect(es.out).toContain('  ✔ sin hallazgos: la balanza pasa las 6 verificaciones pedidas.\n');
   });
 
   it('balance check of one check and no catalog: the singular, and «none»', async () => {
@@ -1214,11 +1270,74 @@ describe('I8.7 · the e-accounting leaves speak by key (MNE-001-225)', () => {
     expect(two.out).toContain('  2 blocking, 0 warnings. ');
   });
 
+  it('the xsd finding (MNE-001-774): Spanish on screen by key, English in the --json rows', async () => {
+    const english =
+      'The SAT XSD (BalanzaComprobacion_1_3.xsd) does not accept this file, so it is not deliverable: line 2: x';
+    mundo.verificacion = verificacion({
+      hallazgos: [
+        {
+          check: 'xsd',
+          severity: 'blocking',
+          referencia: '',
+          detalle: english,
+          messageKey: {
+            key: 'anexo24.xsd.rejected',
+            params: { schema: 'BalanzaComprobacion_1_3.xsd', errors: 'line 2: x', more: 0 },
+          },
+        },
+      ],
+      conteo: { blocking: 1, warning: 0 },
+    });
+    setLanguage('es');
+    const screen = await correr(['e-accounting', 'balance', 'check', '--period', '2026-02', ...E]);
+    expect(screen.exitCode).toBe(ExitCode.VALIDATION);
+    expect(screen.out).toMatch(/✘ xsd\s+\[blocking\]\s+El XSD del SAT \(BalanzaComprobacion_1_3\.xsd\) no acepta este archivo/);
+    const json = await correr(['e-accounting', 'balance', 'check', '--period', '2026-02', '--json', ...E]);
+    const rows = (JSON.parse(json.out) as { rows: Array<Record<string, unknown>> }).rows;
+    expect(rows).toEqual([{ check: 'xsd', severity: 'blocking', referencia: '', detalle: english }]);
+  });
+
+  it('a balance with no file to build (MNE-001-774): the new key, in both catalogues', () => {
+    const params = { schema: 'BalanzaComprobacion_1_3.xsd', cause: 'sin FechaModBal' };
+    expect(t('anexo24.xsd.not_built', params, 'en')).toBe(
+      'No file was built to check against the SAT XSD (BalanzaComprobacion_1_3.xsd), so `balance generate` ' +
+        'refuses it as well: sin FechaModBal'
+    );
+    expect(t('anexo24.xsd.not_built', params, 'es')).toBe(
+      'No se construyó ningún archivo que comprobar contra el XSD del SAT (BalanzaComprobacion_1_3.xsd), así que ' +
+        '`balance generate` también lo rechaza: sin FechaModBal'
+    );
+  });
+
+  it('a builder refusal by key inside the xsd finding (MNE-001-775): the cause follows the screen language', async () => {
+    const cause = { key: 'anexo24.balance.modified_date', params: { date: '2014-12-31' } } as const;
+    mundo.verificacion = verificacion({
+      hallazgos: [
+        {
+          check: 'xsd',
+          severity: 'blocking',
+          referencia: '',
+          detalle: 'No file was built … FechaModBal «2014-12-31» is not a date the SAT XSD accepts…',
+          messageKey: {
+            key: 'anexo24.xsd.not_built',
+            params: { schema: 'BalanzaComprobacion_1_3.xsd', cause: 'English cause' },
+            lists: { cause: { join: '', items: [cause] } },
+          },
+        },
+      ],
+      conteo: { blocking: 1, warning: 0 },
+    });
+    setLanguage('es');
+    const screen = await correr(['e-accounting', 'balance', 'check', '--period', '2026-02', ...E]);
+    expect(screen.out).toMatch(/también lo rechaza: FechaModBal «2014-12-31» no es una fecha que el XSD del SAT acepte/);
+    expect(screen.out).not.toContain('English cause');
+  });
+
   it('balance check --json: the envelope line on stderr', async () => {
     const r = await correr(['e-accounting', 'balance', 'check', '--period', '2026-02', '--json', ...E]);
     expect(r.err).toContain(
       'AAA010101AAA · trial balance 02/2026 · Febrero 2026 · 3 accounts · ' +
-        'checks: saldos,redondeo,cuentas-en-catalogo,natur-coherente,sin-sello\n'
+        'checks: saldos,redondeo,cuentas-en-catalogo,natur-coherente,sin-sello,xsd\n'
     );
   });
 
@@ -1232,5 +1351,71 @@ describe('I8.7 · the e-accounting leaves speak by key (MNE-001-225)', () => {
         'sat_anexo24_artefactos (the archived XML with its hash, UNSEALED); no journal entry, nothing sent to the authority'
       );
     }
+  });
+});
+
+// ============================================================
+// MNE-001-905 (#608) · the ZIP the SAT asks for. Its FAQ on electronic
+// accounting, question 5: the file is named «RFC Ejercicio Periodo Clave
+// Extensión», and «Caracteres zip que identifican un archivo comprimido».
+// `-o` ending in .zip writes that ZIP with the XML inside under its SAT name;
+// the receipt's hash stays the XML's.
+// ============================================================
+
+describe('-o NAME.zip writes the ZIP the SAT asks for (MNE-001-905)', () => {
+  const sha = (b: Buffer | string) => createHash('sha256').update(b).digest('hex');
+
+  it('the catalog receipt names its file (CT) and its zip, as the balance does', () => {
+    const row = reciboDeCatalogo(catalogo() as never, '/tmp/x.xml');
+    expect(row.archivo).toBe('AAA010101AAA202602CT.XML');
+    expect(row.sat_zip_name).toBe('AAA010101AAA202602CT.zip');
+    expect(reciboDeBalanza(balanza() as never, '(artifact store)').sat_zip_name).toBe('AAA010101AAA202602BN.zip');
+  });
+
+  it('catalog generate: one entry, the XML under its SAT name, whose hash is the receipt hash', async () => {
+    mundo.catalogo = catalogo({ hash: sha(XML_CATALOGO) });
+    const target = path.join(tmpRaiz, 'zip', 'AAA010101AAA202602CT.zip');
+    const r = await correr([
+      'e-accounting', 'catalog', 'generate', '--period', '2026-02', '-o', target, '--json', ...E,
+    ]);
+    expect(r.exitCode).toBe(ExitCode.OK);
+    const entries = readZip(fs.readFileSync(target));
+    expect(entries.map((e) => e.name)).toEqual(['AAA010101AAA202602CT.XML']);
+    expect(entries[0].data.toString('utf8')).toBe(XML_CATALOGO);
+    const row = (JSON.parse(r.out) as { rows: Array<Record<string, unknown>> }).rows[0];
+    expect(row.hash).toBe(sha(entries[0].data));
+    expect(row.destino).toBe(target);
+    expect(r.err).not.toContain(t('fiscal_mx.e_accounting.output.zip_name_differs', {
+      target, expected: 'AAA010101AAA202602CT.zip',
+    }));
+  });
+
+  it('balance generate to a zip of another name writes it and says the SAT name', async () => {
+    const target = path.join(tmpRaiz, 'zip', 'balanza-febrero.ZIP');
+    const r = await correr([
+      'e-accounting', 'balance', 'generate', '--period', '2026-02', '-o', target, ...E,
+    ]);
+    expect(r.exitCode).toBe(ExitCode.OK);
+    expect(readZip(fs.readFileSync(target)).map((e) => e.name)).toEqual(['AAA010101AAA202602BN.XML']);
+    expect(r.err).toContain(
+      `${target} is not named as the SAT asks for this file: AAA010101AAA202602BN.zip. Rename it before you upload it.`
+    );
+  });
+
+  it('a path that does not end in .zip still gets the XML itself', async () => {
+    const target = path.join(tmpRaiz, 'zip', 'AAA010101AAA202602BN.XML');
+    await correr(['e-accounting', 'balance', 'generate', '--period', '2026-02', '-o', target, ...E]);
+    expect(fs.readFileSync(target, 'utf8')).toBe(XML_BALANZA);
+  });
+
+  it('catalog seal -o NAME.zip zips the sealed XML under the archived file name', async () => {
+    const target = path.join(tmpRaiz, 'zip', 'AAA010101AAA202607CT.zip');
+    const r = await correr(['e-accounting', 'catalog', 'seal', '--period', '2026-07', '-o', target, '--json', ...E]);
+    expect(r.exitCode).toBe(ExitCode.OK);
+    const entries = readZip(fs.readFileSync(target));
+    expect(entries.map((e) => [e.name, e.data.toString('utf8')])).toEqual([['AAA010101AAA202607CT.XML', '<sealed/>']]);
+    expect((JSON.parse(r.out) as { rows: Array<Record<string, unknown>> }).rows[0].sat_zip_name).toBe(
+      'AAA010101AAA202607CT.zip'
+    );
   });
 });

@@ -3,10 +3,12 @@ import Decimal from 'decimal.js';
 import type pg from 'pg';
 import { query, withTransaction } from '../../database/connection.js';
 import type { Scope } from '../../database/scope.js';
-import { NotFoundError, ValidationError, ConflictError } from '../../utils/errors.js';
+import { NotFoundError, ValidationError, ConflictError, type ErrorMessageKey } from '../../utils/errors.js';
 import { encrypt } from '../../utils/encryption.js';
 import { registrarAuditoria, tenantDe } from '../audit/audit-log.js';
 import { BANK_ACCOUNT_TYPES } from '../../database/enums.js';
+import { EXT_MAX_CHARACTERS, extCharacters } from '../sat/anexo24/official-enumerations.js';
+import { postedBalanceOnAccountSql, queryPostedLinesOnAccount } from '../reporting/report-service.js';
 
 // ============================================================
 // LA CUENTA BANCARIA COMO DATO MAESTRO (F05a)
@@ -78,8 +80,9 @@ export type TipoDeCuenta = (typeof TIPOS_DE_CUENTA)[number];
  */
 export function digitoVerificadorClabe(primeros17: string): number {
   if (!/^\d{17}$/.test(primeros17)) {
+    // Developer only: both callers pass 17 digits they already checked.
     throw new ValidationError(
-      `El dígito verificador se calcula sobre los 17 primeros dígitos de la CLABE; llegaron ${primeros17.length} caracteres.`,
+      `The check digit is computed over the first 17 digits of a CLABE; got ${primeros17.length} characters.`,
       'clabe'
     );
   }
@@ -128,25 +131,17 @@ function sinSeparadores(valor: string): string {
 export function exigirClabe(valor: string): { clabe: string; bancoSat: string } {
   const clabe = sinSeparadores(valor);
   if (!/^\d{18}$/.test(clabe)) {
-    throw new ValidationError(
-      `La CLABE son 18 dígitos (3 de banco, 3 de plaza, 11 de cuenta y 1 verificador); "${valor}" tiene ${clabe.length}.`,
-      'clabe'
-    );
+    throw new ValidationError({ key: 'error.VALIDATION_ERROR.bank_account.clabe_length', params: { value: valor, length: clabe.length } }, 'clabe');
   }
   if (!clabeValida(clabe)) {
-    throw new ValidationError(
-      `La CLABE terminada en ${clabe.slice(-4)} no pasa su dígito verificador: ` +
-        `los 17 primeros exigen ${digitoVerificadorClabe(clabe.slice(0, 17))} y trae ${clabe[17]}. ` +
-        'Casi siempre son dos dígitos transpuestos al copiarla.',
-      'clabe'
-    );
+    throw new ValidationError({
+      key: 'error.VALIDATION_ERROR.bank_account.clabe_check_digit',
+      params: { last4: clabe.slice(-4), expected: digitoVerificadorClabe(clabe.slice(0, 17)), got: clabe[17] },
+    }, 'clabe');
   }
   const bancoSat = clabe.slice(0, 3);
   if (bancoSat === '000') {
-    throw new ValidationError(
-      'La CLABE empieza con 000, que no es clave de ninguna institución del catálogo de Banxico ni del c_Banco del SAT.',
-      'clabe'
-    );
+    throw new ValidationError({ key: 'error.VALIDATION_ERROR.bank_account.clabe_bank_000' }, 'clabe');
   }
   return { clabe, bancoSat };
 }
@@ -162,23 +157,14 @@ export function exigirClabe(valor: string): { clabe: string; bancoSat: string } 
 export function exigirRoutingAba(valor: string, campo = 'routing'): string {
   const routing = sinSeparadores(valor);
   if (!/^\d{9}$/.test(routing)) {
-    throw new ValidationError(
-      `El routing ABA son 9 dígitos; "${valor}" tiene ${routing.length}.`,
-      campo
-    );
+    throw new ValidationError({ key: 'error.VALIDATION_ERROR.bank_account.aba_length', params: { value: valor, length: routing.length } }, campo);
   }
   if (!routingAbaValido(routing)) {
-    throw new ValidationError(
-      `El routing ${routing} no pasa su checksum ABA (ponderación 3,7,1 múltiplo de 10).`,
-      campo
-    );
+    throw new ValidationError({ key: 'error.VALIDATION_ERROR.bank_account.aba_checksum', params: { routing } }, campo);
   }
   if (/^0{9}$/.test(routing)) {
     // Pasa el checksum y no es de nadie: la suma de nueve ceros es cero.
-    throw new ValidationError(
-      'El routing 000000000 cumple el checksum por aritmética y no corresponde a ninguna institución.',
-      campo
-    );
+    throw new ValidationError({ key: 'error.VALIDATION_ERROR.bank_account.aba_zero' }, campo);
   }
   return routing;
 }
@@ -212,12 +198,10 @@ function alcanceDe(
   };
 }
 
-/** Un alta o una edición necesitan saber en qué entidad ocurren. */
-function entidadDe(scope: Scope, acto: string): string {
+/** Un alta o una edición necesitan saber en qué entidad ocurren; `act` names which, and the key its label. */
+function entidadDe(scope: Scope, act: 'create' | 'edit' | 'set'): string {
   if (scope.kind !== 'entity') {
-    throw new ValidationError(
-      `${acto} necesita una entidad concreta: un alcance de inquilino no dice en cuál de sus entidades vive la cuenta.`
-    );
+    throw new ValidationError({ key: 'error.VALIDATION_ERROR.bank_account.needs_entity', params: { act } });
   }
   return scope.entityId;
 }
@@ -248,6 +232,9 @@ interface FilaCuenta extends Record<string, unknown> {
   clabe_last4: string | null;
   account_number_last4: string | null;
   routing_en_archivo: boolean;
+  /** Whether a CLABE is on file; the CLABE itself never leaves the table. */
+  clabe_en_archivo: boolean;
+  bank_is_foreign: boolean;
   is_active: boolean;
   saldo_banco: string | null;
   last_synced_at: Date | null;
@@ -270,12 +257,17 @@ interface FilaCuenta extends Record<string, unknown> {
  * `saldo_libro` sale del mayor y no de `bank_accounts.current_balance`, que es
  * lo que dijo el banco la última vez que se sincronizó. Los dos números
  * conviven a propósito: la conciliación ES su diferencia.
+ *
+ * MNE-001-620 (T14 · #101): the book balance is the report layer's
+ * (`postedBalanceOnAccountSql`, report-service.ts), composed here as a lateral
+ * per row, so `list` still reads every account in one statement.
  */
 const SELECCION = `
   SELECT b.id, b.entity_id, b.account_name, b.bank_name, b.bank_branch,
          b.account_type, b.currency_code, b.sat_bank_code, b.swift_code, b.iban,
          b.clabe_last4, b.account_number_last4,
          (b.routing_number_encrypted IS NOT NULL) AS routing_en_archivo,
+         (b.clabe_encrypted IS NOT NULL) AS clabe_en_archivo, b.bank_is_foreign,
          b.is_active, b.current_balance::text AS saldo_banco,
          b.last_synced_at, b.created_at, b.updated_at,
          a.id AS gl_id, a.code AS gl_code, a.name AS gl_name,
@@ -290,17 +282,7 @@ const SELECCION = `
     -- peor) pero su mapeo no se muestra, y \`show\` lo denuncia como anomalía.
     LEFT JOIN accounts a ON a.id = b.gl_account_id AND a.entity_id = b.entity_id
     LEFT JOIN LATERAL (
-      -- COALESCE por LADO, no sobre la resta. La 001 deja debit_amount y
-      -- credit_amount mutuamente excluyentes por CHECK: una línea acreedora
-      -- tiene el débito en NULL, y \`debit − credit\` sobre eso es NULL, que
-      -- SUM ignora. Restar así devolvía cero para cualquier cuenta con
-      -- movimientos, que es la peor forma de equivocarse: parece un saldo.
-      SELECT COALESCE(SUM(COALESCE(l.debit_amount, 0) - COALESCE(l.credit_amount, 0)), 0) AS saldo
-        FROM journal_entry_lines l
-        JOIN journal_entries j ON j.id = l.journal_entry_id
-       WHERE l.account_id = b.gl_account_id
-         AND j.entity_id = b.entity_id
-         AND j.status = 'posted'
+      ${postedBalanceOnAccountSql('b.gl_account_id', 'b.entity_id')}
     ) libro ON true
     LEFT JOIN LATERAL (
       SELECT MAX(s.end_date) AS ultima
@@ -351,6 +333,11 @@ export interface FichaCuentaBancaria extends RenglonCuentaBancaria {
    * cuatro dígitos exige un camino auditado que todavía no existe.
    */
   routingEnArchivo: boolean;
+  /**
+   * MNE-001-502 · a person recorded, with a reason, that the bank is not
+   * resident in Mexico. Never inferred; the vouchers file declares it as 999.
+   */
+  foreignBank: boolean;
   /** `saldoLibro − saldoBanco`. Nulo mientras el banco no haya dicho nada. */
   diferencia: string | null;
   lastSyncedAt: Date | null;
@@ -361,7 +348,26 @@ export interface FichaCuentaBancaria extends RenglonCuentaBancaria {
    * antes de que existiera este servicio pudo entrar sin ninguna de ellas, y
    * la ficha es donde se ve.
    */
-  advertencias: string[];
+  advertencias: BankAccountWarning[];
+}
+
+/**
+ * A warning: prose not yet keyed, or a catalogue key the surface renders in
+ * its reader's language (MNE-001-615 writes its warnings by key).
+ */
+export type BankAccountWarning = string | ErrorMessageKey;
+
+/**
+ * MNE-001-615 · A marked account whose bank name will not fit its `*Ext`
+ * attribute, counted as the vouchers file counts it. The name is never
+ * truncated: the warning says so, and the vouchers file names each payment.
+ */
+export function foreignBankNameTooLong(foreignBank: boolean, bankName: string): ErrorMessageKey | undefined {
+  if (!foreignBank) return undefined;
+  const length = extCharacters(bankName);
+  return length > EXT_MAX_CHARACTERS
+    ? { key: 'bank.account.foreign_bank.name_too_long', params: { length, max: EXT_MAX_CHARACTERS } }
+    : undefined;
 }
 
 function dec(valor: string | null | undefined): Decimal {
@@ -398,27 +404,27 @@ function aRenglon(fila: FilaCuenta): RenglonCuentaBancaria {
 }
 
 function aFicha(fila: FilaCuenta): FichaCuentaBancaria {
-  const advertencias: string[] = [];
+  const advertencias: BankAccountWarning[] = [];
   if (!fila.gl_id) {
-    advertencias.push(
-      'La cuenta de mayor mapeada no pertenece a esta entidad: el saldo de libros se lee como cero ' +
-        'y la conciliación no tiene contra qué correr. Corrígelo con `bank account set`.'
-    );
+    advertencias.push({ key: 'bank.account.warning.gl_outside_entity' });
   } else {
     if (fila.gl_moneda && fila.gl_moneda !== fila.currency_code) {
-      advertencias.push(
-        `La cuenta está en ${fila.currency_code} y su cuenta de mayor ${fila.gl_code} en ` +
-          `${fila.gl_moneda}: el saldo de libros mezcla dos monedas.`
-      );
+      advertencias.push({
+        key: 'bank.account.warning.gl_currency',
+        params: { currency: fila.currency_code, code: fila.gl_code ?? '', glCurrency: fila.gl_moneda },
+      });
     }
     const esperado = fila.account_type === 'credit-card' ? 'liability' : 'asset';
     if (fila.gl_tipo && fila.gl_tipo !== esperado) {
-      advertencias.push(
-        `Una cuenta de tipo ${fila.account_type} debería mapear a una cuenta de mayor ` +
-          `${esperado} y ${fila.gl_code} es ${fila.gl_tipo}.`
-      );
+      advertencias.push({
+        key: 'bank.account.warning.gl_class',
+        params: { type: fila.account_type, expected: esperado, code: fila.gl_code ?? '', glType: fila.gl_tipo },
+      });
     }
   }
+
+  const nameTooLong = foreignBankNameTooLong(fila.bank_is_foreign === true, fila.bank_name);
+  if (nameTooLong) advertencias.push(nameTooLong);
 
   const saldoLibro = dec(fila.saldo_libro);
   return {
@@ -430,6 +436,7 @@ function aFicha(fila: FilaCuenta): FichaCuentaBancaria {
     clabe: enmascarar(fila.clabe_last4),
     accountNumber: enmascarar(fila.account_number_last4),
     routingEnArchivo: fila.routing_en_archivo,
+    foreignBank: fila.bank_is_foreign === true,
     diferencia:
       fila.saldo_banco === null ? null : pesos(saldoLibro.minus(dec(fila.saldo_banco))),
     lastSyncedAt: fila.last_synced_at,
@@ -477,10 +484,7 @@ function exigirUna<T>(filas: T[], ref: string): T {
     throw new NotFoundError('Bank account', ref);
   }
   if (filas.length > 1) {
-    throw new ConflictError(
-      `"${ref}" nombra a ${filas.length} cuentas bancarias dentro de este alcance. ` +
-        'Acota a una entidad o usa el identificador.'
-    );
+    throw new ConflictError({ key: 'error.RESOURCE_ALREADY_EXISTS.bank_account.ambiguous_ref', params: { ref, count: filas.length } });
   }
   return filas[0];
 }
@@ -548,17 +552,13 @@ async function exigirCuentaDeMayor(
   if (!cuenta) throw new NotFoundError('Account', texto);
 
   if (!cuenta.is_active) {
-    throw new ValidationError(
-      `La cuenta de mayor ${cuenta.code} está inactiva: una cuenta bancaria mapeada a ella no podría contabilizar nada.`,
-      'gl_account'
-    );
+    throw new ValidationError({ key: 'error.VALIDATION_ERROR.bank_account.gl_inactive', params: { code: cuenta.code } }, 'gl_account');
   }
   if (cuenta.is_header || !cuenta.allow_manual_entries) {
-    throw new ValidationError(
-      `${cuenta.code} ${cuenta.is_header ? 'es una cuenta de agrupación' : 'no admite pólizas'}: ` +
-        'el mapeo bancario tiene que apuntar a una cuenta de movimiento.',
-      'gl_account'
-    );
+    throw new ValidationError({
+      key: 'error.VALIDATION_ERROR.bank_account.gl_not_postable',
+      params: { code: cuenta.code, reason: cuenta.is_header ? 'header' : 'no_entries' },
+    }, 'gl_account');
   }
 
   // El signo. La 051 lo dice en el comentario de `account_type`: una tarjeta de
@@ -566,12 +566,10 @@ async function exigirCuentaDeMayor(
   // informe que la lea, sin que nada se queje.
   const esperado = tipo === 'credit-card' ? 'liability' : 'asset';
   if (cuenta.account_type !== esperado) {
-    throw new ValidationError(
-      `Una cuenta de tipo ${tipo} es ${esperado === 'liability' ? 'un PASIVO' : 'un ACTIVO'} ` +
-        `y ${cuenta.code} está clasificada como ${cuenta.account_type}. ` +
-        'Con el tipo cruzado, el saldo se presenta con el signo invertido.',
-      'gl_account'
-    );
+    throw new ValidationError({
+      key: 'error.VALIDATION_ERROR.bank_account.gl_wrong_class',
+      params: { type: tipo, expected: esperado, code: cuenta.code, glType: cuenta.account_type },
+    }, 'gl_account');
   }
 
   // La moneda. `accounts.currency_code` es nulable y un nulo significa «la
@@ -579,12 +577,10 @@ async function exigirCuentaDeMayor(
   // se resolviera así, toda cuenta de un catálogo sin monedas explícitas
   // pasaría esta puerta sin que nadie la mirara.
   if (cuenta.moneda !== moneda) {
-    throw new ValidationError(
-      `La cuenta bancaria está en ${moneda} y la cuenta de mayor ${cuenta.code} en ${cuenta.moneda}. ` +
-        'Un saldo de libros que suma dos monedas no se puede conciliar contra ningún extracto: ' +
-        'usa una cuenta de mayor en ' + moneda + ', o da de alta la cuenta bancaria en ' + cuenta.moneda + '.',
-      'currency_code'
-    );
+    throw new ValidationError({
+      key: 'error.VALIDATION_ERROR.bank_account.gl_currency',
+      params: { currency: moneda, code: cuenta.code, glCurrency: cuenta.moneda },
+    }, 'currency_code');
   }
 
   return { id: cuenta.id, code: cuenta.code, name: cuenta.name, moneda: cuenta.moneda };
@@ -613,10 +609,7 @@ async function exigirNombreLibre(
     [nombre, entityId, exceptoId]
   );
   if (r.rows.length > 0) {
-    throw new ConflictError(
-      `Esta entidad ya tiene una cuenta bancaria llamada "${nombre}" (${r.rows[0].id}). ` +
-        'El nombre es con lo que se la nombra en la terminal: repetirlo deja a las dos sin manija.'
-    );
+    throw new ConflictError({ key: 'error.RESOURCE_ALREADY_EXISTS.bank_account.name_taken', params: { name: nombre, id: r.rows[0].id } });
   }
 }
 
@@ -637,10 +630,8 @@ async function conflictoDeMapeo(
   const fila = otra.rows[0];
   return new ConflictError(
     fila
-      ? `La cuenta de mayor ${mayor.code} ya está tomada por la cuenta bancaria "${fila.account_name}" (${fila.id}). ` +
-        'El mapeo es 1:1: dos cuentas bancarias sobre el mismo mayor comparten saldo de libros y cada conciliación ve los movimientos de la otra.'
-      : `La cuenta de mayor ${mayor.code} ya está tomada por una cuenta bancaria que este alcance no alcanza a ver. ` +
-        'El mapeo es 1:1.'
+      ? { key: 'error.RESOURCE_ALREADY_EXISTS.bank_account.gl_taken', params: { code: mayor.code, name: fila.account_name, id: fila.id } }
+      : { key: 'error.RESOURCE_ALREADY_EXISTS.bank_account.gl_taken_unseen', params: { code: mayor.code } }
   );
 }
 
@@ -657,22 +648,14 @@ function esViolacionDeMapeo(err: unknown): boolean {
 // MOVIMIENTOS CONTABILIZADOS — la guarda de `set`
 // ---------------------------------------------------------------
 
+/** The count and the net are the report layer's (MNE-001-620), read on the guard's own transaction client. */
 async function movimientosPosteados(
   client: pg.PoolClient,
   entityId: string,
   accountId: string
 ): Promise<{ lineas: number; saldo: string }> {
-  const r = await client.query<{ lineas: string; saldo: string }>(
-    // Mismo COALESCE por lado que la proyección, y por la misma razón: la
-    // mitad no usada de cada línea es NULL, no cero.
-    `SELECT COUNT(*)::text AS lineas,
-            COALESCE(SUM(COALESCE(l.debit_amount, 0) - COALESCE(l.credit_amount, 0)), 0)::text AS saldo
-       FROM journal_entry_lines l
-       JOIN journal_entries j ON j.id = l.journal_entry_id
-      WHERE l.account_id = $1 AND j.entity_id = $2 AND j.status = 'posted'`,
-    [accountId, entityId]
-  );
-  return { lineas: parseInt(r.rows[0].lineas, 10), saldo: r.rows[0].saldo };
+  const r = await queryPostedLinesOnAccount(entityId, accountId, client);
+  return { lineas: parseInt(r.lines, 10), saldo: r.balance };
 }
 
 // ---------------------------------------------------------------
@@ -751,6 +734,11 @@ export interface EntradaCuentaBancaria {
   bankBranch?: string | null;
   swiftCode?: string | null;
   iban?: string | null;
+  /**
+   * MNE-001-615 · the bank is not resident in Mexico. Only with `reason`, and
+   * never with a c_Banco code or a CLABE: the same rule as `edit`'s mark.
+   */
+  foreignBank?: boolean;
 }
 
 export interface ContextoEscritura {
@@ -764,7 +752,7 @@ export interface ResultadoAlta {
   cuenta: FichaCuentaBancaria;
   /** Todo lo anterior ocurrió y se revirtió. */
   dryRun: boolean;
-  advertencias: string[];
+  advertencias: BankAccountWarning[];
 }
 
 /** Centinela: la única forma de salir de una transacción con el trabajo hecho y deshecho. */
@@ -779,7 +767,7 @@ function exigirTipo(valor: string): TipoDeCuenta {
   const tipo = valor.trim().toLowerCase() as TipoDeCuenta;
   if (!TIPOS_DE_CUENTA.includes(tipo)) {
     throw new ValidationError(
-      `"${valor}" no es un tipo de cuenta. Los cinco son: ${TIPOS_DE_CUENTA.join(', ')}.`,
+      { key: 'error.VALIDATION_ERROR.bank_account.type_unknown', params: { value: valor, known: TIPOS_DE_CUENTA.join(', ') } },
       'account_type'
     );
   }
@@ -789,10 +777,7 @@ function exigirTipo(valor: string): TipoDeCuenta {
 function exigirMoneda(valor: string): string {
   const codigo = valor.trim().toUpperCase();
   if (!/^[A-Z]{3}$/.test(codigo)) {
-    throw new ValidationError(
-      `"${valor}" no es un código ISO de moneda de tres letras.`,
-      'currency_code'
-    );
+    throw new ValidationError({ key: 'error.VALIDATION_ERROR.bank_account.currency_invalid', params: { value: valor } }, 'currency_code');
   }
   return codigo;
 }
@@ -800,18 +785,15 @@ function exigirMoneda(valor: string): string {
 function exigirClaveSat(valor: string): string {
   const clave = valor.trim();
   if (!/^\d{3}$/.test(clave)) {
-    throw new ValidationError(
-      `La clave de banco del SAT (c_Banco) son 3 dígitos; llegó "${valor}".`,
-      'sat_bank_code'
-    );
+    throw new ValidationError({ key: 'error.VALIDATION_ERROR.bank_account.sat_bank_code_invalid', params: { value: valor } }, 'sat_bank_code');
   }
   return clave;
 }
 
-function exigirTexto(valor: string, campo: string, etiqueta: string): string {
+function exigirTexto(valor: string, campo: 'account_name' | 'bank_name'): string {
   const texto = valor?.trim() ?? '';
   if (texto.length === 0) {
-    throw new ValidationError(`${etiqueta} no puede ir vacío.`, campo);
+    throw new ValidationError({ key: 'error.VALIDATION_ERROR.bank_account.field_empty', params: { field: campo } }, campo);
   }
   return texto;
 }
@@ -819,10 +801,7 @@ function exigirTexto(valor: string, campo: string, etiqueta: string): string {
 function exigirSwift(valor: string): string {
   const codigo = valor.trim().toUpperCase();
   if (!/^[A-Z]{6}[A-Z0-9]{2}([A-Z0-9]{3})?$/.test(codigo)) {
-    throw new ValidationError(
-      `"${valor}" no tiene forma de código SWIFT/BIC (8 u 11 caracteres: 4 de banco, 2 de país, 2 de plaza y 3 opcionales de sucursal).`,
-      'swift_code'
-    );
+    throw new ValidationError({ key: 'error.VALIDATION_ERROR.bank_account.swift_invalid', params: { value: valor } }, 'swift_code');
   }
   return codigo;
 }
@@ -830,10 +809,7 @@ function exigirSwift(valor: string): string {
 function exigirIban(valor: string): string {
   const codigo = sinSeparadores(valor).toUpperCase();
   if (!/^[A-Z]{2}\d{2}[A-Z0-9]{11,30}$/.test(codigo)) {
-    throw new ValidationError(
-      `"${valor}" no tiene forma de IBAN (2 letras de país, 2 dígitos de control y hasta 30 alfanuméricos).`,
-      'iban'
-    );
+    throw new ValidationError({ key: 'error.VALIDATION_ERROR.bank_account.iban_invalid', params: { value: valor } }, 'iban');
   }
   return codigo;
 }
@@ -859,12 +835,7 @@ function resolverRouting(entrada: {
   const ach = entrada.routingAch ? exigirRoutingAba(entrada.routingAch, 'routing_ach') : null;
   const wire = entrada.routingWire ? exigirRoutingAba(entrada.routingWire, 'routing_wire') : null;
   if (ach && wire && ach !== wire) {
-    throw new ValidationError(
-      'El routing ACH y el de transferencia son distintos y la tabla sólo tiene una columna para los dos ' +
-        '(`routing_number_encrypted`, migración 003): guardar uno perdería el otro sin avisar. ' +
-        'Da de alta la cuenta con uno y abre la falta de columna como trabajo de F05b.',
-      'routing_wire'
-    );
+    throw new ValidationError({ key: 'error.VALIDATION_ERROR.bank_account.routings_differ' }, 'routing_wire');
   }
   return ach ?? wire;
 }
@@ -874,11 +845,11 @@ export async function createBankAccount(
   entrada: EntradaCuentaBancaria,
   ctx: ContextoEscritura
 ): Promise<ResultadoAlta> {
-  const entityId = entidadDe(scope, 'Dar de alta una cuenta bancaria');
+  const entityId = entidadDe(scope, 'create');
   const dryRun = ctx.dryRun === true;
 
-  const accountName = exigirTexto(entrada.accountName, 'account_name', 'El nombre de la cuenta');
-  const bankName = exigirTexto(entrada.bankName, 'bank_name', 'El nombre del banco');
+  const accountName = exigirTexto(entrada.accountName, 'account_name');
+  const bankName = exigirTexto(entrada.bankName, 'bank_name');
   const tipo = entrada.accountType ? exigirTipo(entrada.accountType) : 'checking';
   const moneda = exigirMoneda(entrada.currencyCode);
   const branch = entrada.bankBranch?.trim() || null;
@@ -887,27 +858,37 @@ export async function createBankAccount(
   const routing = resolverRouting(entrada);
   const numero = entrada.accountNumber?.trim() || null;
 
-  const advertencias: string[] = [];
+  const advertencias: BankAccountWarning[] = [];
   const clabe = entrada.clabe ? exigirClabe(entrada.clabe) : null;
 
   // La clave de banco del SAT y los tres primeros de la CLABE son el MISMO
   // catálogo de Banxico. Si el usuario da las dos y no coinciden, una de las
   // dos está mal y el Anexo 24 exige la correcta dentro de la póliza.
   let claveSat = entrada.satBankCode ? exigirClaveSat(entrada.satBankCode) : null;
+
+  // MNE-001-615 · the mark at creation: the reason gate and the refusal of
+  // `edit`'s, before any write and on what the user typed (a code derived
+  // from the CLABE would hide that it is the CLABE that has to go).
+  const foreign = entrada.foreignBank === true;
+  if (foreign) {
+    if (!ctx.reason || ctx.reason.trim().length === 0) {
+      throw new ValidationError({ key: 'bank.account.foreign_bank.reason_required' }, 'reason');
+    }
+    refuseNationalIdentifierOnForeignBank(
+      { sat_bank_code: null },
+      { foreignBank: true, satBankCode: claveSat, clabe: clabe?.clabe ?? null },
+      'create'
+    );
+  }
   if (clabe && claveSat && claveSat !== clabe.bancoSat) {
     throw new ValidationError(
-      `La clave de banco declarada (${claveSat}) no es la que trae la CLABE (${clabe.bancoSat}). ` +
-        'Son el mismo catálogo: una de las dos está mal.',
+      { key: 'error.VALIDATION_ERROR.bank_account.sat_bank_code_not_clabe', params: { declared: claveSat, clabe: clabe.bancoSat } },
       'sat_bank_code'
     );
   }
   if (!claveSat && clabe) claveSat = clabe.bancoSat;
-  if (!claveSat) {
-    advertencias.push(
-      'La cuenta queda sin clave de banco del SAT: el Anexo 24 la exige dentro de la póliza ' +
-        'para la cuenta origen y destino de un pago.'
-    );
-  }
+  // A marked account has no code by rule; an unmarked one is told both ways out.
+  if (!claveSat && !foreign) advertencias.push({ key: 'bank.account.create.no_sat_bank_code' });
 
   const id = uuidv4();
   try {
@@ -921,8 +902,8 @@ export async function createBankAccount(
              id, entity_id, account_name, bank_name, bank_branch, account_type,
              swift_code, iban, clabe_encrypted, clabe_last4, sat_bank_code,
              account_number_encrypted, account_number_last4, routing_number_encrypted,
-             gl_account_id, currency_code
-           ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16)`,
+             gl_account_id, currency_code, bank_is_foreign
+           ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17)`,
           [
             id, entityId, accountName, bankName, branch, tipo,
             swift, iban,
@@ -932,7 +913,7 @@ export async function createBankAccount(
             numero ? encrypt(numero) : null,
             numero ? ultimos4(numero) : null,
             routing ? encrypt(routing) : null,
-            mayor.id, moneda,
+            mayor.id, moneda, foreign,
           ]
         );
       } catch (err) {
@@ -960,11 +941,14 @@ export async function createBankAccount(
           clabe: enmascarar(clabe ? ultimos4(clabe.clabe) : null),
           account_number: enmascarar(numero ? ultimos4(numero) : null),
           routing_number: routing ? 'en-archivo' : null,
+          bank_is_foreign: foreign,
         },
         reason: ctx.reason ?? null,
       });
 
       const cuenta = aFicha(await filaPorRef(scope, id, { client }));
+      const nameTooLong = foreignBankNameTooLong(cuenta.foreignBank, cuenta.bankName);
+      if (nameTooLong) advertencias.push(nameTooLong);
       const out: ResultadoAlta = { cuenta, dryRun: false, advertencias };
       // Todo lo de arriba ocurrió de verdad; lanzar es lo que lo deshace. Una
       // vista previa que no pasa por el índice único no prueba la unicidad.
@@ -1011,6 +995,12 @@ export interface ParcheCuenta {
   routingAch?: string | null;
   /** Sensible: exige `reason`. */
   routingWire?: string | null;
+  /**
+   * MNE-001-502 · the bank is not resident in Mexico (true) or is (false).
+   * Always with `reason`, in both directions: it is what the vouchers file
+   * declares about the bank, and nothing infers it.
+   */
+  foreignBank?: boolean;
 }
 
 export interface CambioDeCampo {
@@ -1023,7 +1013,7 @@ export interface ResultadoEdicion {
   cuenta: FichaCuentaBancaria;
   cambios: CambioDeCampo[];
   dryRun: boolean;
-  advertencias: string[];
+  advertencias: BankAccountWarning[];
 }
 
 /**
@@ -1034,13 +1024,41 @@ export interface ResultadoEdicion {
  */
 export const CAMPOS_SENSIBLES = ['clabe', 'account_number', 'routing_number'] as const;
 
+/**
+ * MNE-001-502 · A FOREIGN ACCOUNT HAS NO NATIONAL IDENTIFIER, judged on the row
+ * as this edit leaves it, like migration 343's CHECK and like the CLABE test
+ * of `updateBankAccount`: one edit that clears the code and sets the mark is
+ * accepted, and marking an account that keeps a code (999 included) or a
+ * CLABE, or adding either to a marked one, is refused before any write. A
+ * c_Banco code and a CLABE both name a bank resident in Mexico.
+ */
+export function refuseNationalIdentifierOnForeignBank(
+  current: { bank_is_foreign?: boolean; sat_bank_code: string | null; clabe_en_archivo?: boolean },
+  patch: Pick<ParcheCuenta, 'foreignBank' | 'satBankCode' | 'clabe'>,
+  /** MNE-001-615 · `create` says which flag to drop; `edit`, which datum to clear. */
+  on: 'edit' | 'create' = 'edit'
+): void {
+  const marked = patch.foreignBank ?? current.bank_is_foreign === true;
+  if (!marked) return;
+  const code = patch.satBankCode !== undefined ? (patch.satBankCode ?? '').trim() : (current.sat_bank_code ?? '');
+  if (code !== '') {
+    const key = on === 'create' ? 'bank.account.create.foreign_bank.sat_bank_code' : 'bank.account.foreign_bank.keeps_sat_bank_code';
+    throw new ValidationError({ key, params: { code } }, 'sat_bank_code');
+  }
+  const clabe = patch.clabe !== undefined ? Boolean(patch.clabe) : current.clabe_en_archivo === true;
+  if (clabe) {
+    const key = on === 'create' ? 'bank.account.create.foreign_bank.clabe' : 'bank.account.foreign_bank.keeps_clabe';
+    throw new ValidationError({ key }, 'clabe');
+  }
+}
+
 export async function updateBankAccount(
   scope: Scope,
   ref: string,
   patch: ParcheCuenta,
   ctx: ContextoEscritura
 ): Promise<ResultadoEdicion> {
-  const entityId = entidadDe(scope, 'Editar una cuenta bancaria');
+  const entityId = entidadDe(scope, 'edit');
   const dryRun = ctx.dryRun === true;
 
   try {
@@ -1049,7 +1067,7 @@ export async function updateBankAccount(
       // corre el cuerpo una sola vez, pero si algún día reintentara, unos
       // `sets` de fuera traerían los del intento anterior y el UPDATE llevaría
       // cada campo dos veces.
-      const advertencias: string[] = [];
+      const advertencias: BankAccountWarning[] = [];
       const sets: string[] = [];
       const params: unknown[] = [];
       const cambios: CambioDeCampo[] = [];
@@ -1066,14 +1084,14 @@ export async function updateBankAccount(
       const previa = await filaPorRef(scope, ref, { client, forUpdate: true });
 
       if (patch.accountName !== undefined) {
-        const v = exigirTexto(patch.accountName, 'account_name', 'El nombre de la cuenta');
+        const v = exigirTexto(patch.accountName, 'account_name');
         await exigirNombreLibre(client, entityId, v, previa.id);
         sets.push(`account_name = $${i++}`);
         params.push(v);
         anota('account_name', previa.account_name, v);
       }
       if (patch.bankName !== undefined) {
-        const v = exigirTexto(patch.bankName, 'bank_name', 'El nombre del banco');
+        const v = exigirTexto(patch.bankName, 'bank_name');
         sets.push(`bank_name = $${i++}`);
         params.push(v);
         anota('bank_name', previa.bank_name, v);
@@ -1110,10 +1128,7 @@ export async function updateBankAccount(
       const moneda = patch.currencyCode ? exigirMoneda(patch.currencyCode) : previa.currency_code;
       if (patch.accountType !== undefined || patch.currencyCode !== undefined) {
         if (!previa.gl_id) {
-          throw new ValidationError(
-            'La cuenta apunta a un mayor fuera de esta entidad: arregla el mapeo con `bank account set` antes de mover tipo o moneda.',
-            'gl_account'
-          );
+          throw new ValidationError({ key: 'error.VALIDATION_ERROR.bank_account.gl_outside_entity' }, 'gl_account');
         }
         await exigirCuentaDeMayor(client, entityId, previa.gl_id, tipo, moneda);
         if (patch.accountType !== undefined && tipo !== previa.account_type) {
@@ -1138,18 +1153,14 @@ export async function updateBankAccount(
       if (tocaSensible) {
         if (!ctx.reason || ctx.reason.trim().length === 0) {
           throw new ValidationError(
-            `Cambiar ${CAMPOS_SENSIBLES.join(', ')} exige un motivo: es el dato con el que sale el dinero, ` +
-              'y un cambio sin motivo en la bitácora es indistinguible de un desvío.',
+            { key: 'error.VALIDATION_ERROR.bank_account.sensitive_needs_reason', params: { fields: CAMPOS_SENSIBLES.join(', ') } },
             'reason'
           );
         }
         // Dicho en voz alta porque no se puede cumplir: el catálogo pide una
         // segunda aprobación de otro usuario y no hay tabla donde vivan las
         // aprobaciones pendientes de una cuenta bancaria (ver informe F05a).
-        advertencias.push(
-          'Cambio de identificador aplicado con UNA sola firma. El catálogo exige una segunda aprobación ' +
-            'de otro usuario y no existe todavía la tabla que la sostenga; queda el motivo y el actor en la bitácora.'
-        );
+        advertencias.push({ key: 'bank.account.warning.single_signature' });
       }
 
       if (patch.clabe !== undefined) {
@@ -1160,8 +1171,7 @@ export async function updateBankAccount(
             : previa.sat_bank_code;
         if (nueva && claveSat && claveSat !== nueva.bancoSat) {
           throw new ValidationError(
-            `La CLABE nueva es del banco ${nueva.bancoSat} y la cuenta queda con la clave SAT ${claveSat}. ` +
-              'Cambiar de banco es dar de alta otra cuenta, no editar ésta.',
+            { key: 'error.VALIDATION_ERROR.bank_account.clabe_other_bank', params: { bank: nueva.bancoSat, code: claveSat } },
             'clabe'
           );
         }
@@ -1185,10 +1195,19 @@ export async function updateBankAccount(
         anota('routing_number', previa.routing_en_archivo ? 'en-archivo' : null, v ? 'en-archivo' : null);
       }
 
+      // ── MNE-001-502 · the foreign-bank mark ───────────────────────
+      if (patch.foreignBank !== undefined) {
+        if (!ctx.reason || ctx.reason.trim().length === 0) {
+          throw new ValidationError({ key: 'bank.account.foreign_bank.reason_required' }, 'reason');
+        }
+        sets.push(`bank_is_foreign = $${i++}`);
+        params.push(patch.foreignBank);
+        anota('bank_is_foreign', previa.bank_is_foreign === true, patch.foreignBank);
+      }
+      refuseNationalIdentifierOnForeignBank(previa, patch);
+
       if (sets.length === 0) {
-        throw new ValidationError(
-          'No se pidió ningún cambio. Campos editables: nombre, banco, sucursal, SWIFT, IBAN, clave SAT, tipo, moneda, CLABE, número de cuenta y routing.'
-        );
+        throw new ValidationError({ key: 'error.VALIDATION_ERROR.bank_account.nothing_to_change' });
       }
 
       sets.push('updated_at = NOW()');
@@ -1219,6 +1238,8 @@ export async function updateBankAccount(
       });
 
       const cuenta = aFicha(await filaPorRef(scope, previa.id, { client }));
+      const nameTooLong = foreignBankNameTooLong(cuenta.foreignBank, cuenta.bankName);
+      if (nameTooLong) advertencias.push(nameTooLong);
       const out: ResultadoEdicion = { cuenta, cambios, dryRun: false, advertencias };
       if (dryRun) throw new DryRunRollback(out);
       return out;
@@ -1255,7 +1276,7 @@ export interface ResultadoMapeo {
   /** Falso cuando ya estaba mapeada ahí y no había nada que escribir. */
   cambio: boolean;
   dryRun: boolean;
-  advertencias: string[];
+  advertencias: BankAccountWarning[];
 }
 
 export async function setBankGlMapping(
@@ -1264,12 +1285,12 @@ export async function setBankGlMapping(
   glAccount: string,
   ctx: ContextoMapeo
 ): Promise<ResultadoMapeo> {
-  const entityId = entidadDe(scope, 'Fijar el mapeo contable de una cuenta bancaria');
+  const entityId = entidadDe(scope, 'set');
   const dryRun = ctx.dryRun === true;
 
   try {
     const payload = await withTransaction(async (client) => {
-      const advertencias: string[] = [];
+      const advertencias: BankAccountWarning[] = [];
       const previa = await filaPorRef(scope, ref, { client, forUpdate: true });
       const nueva = await exigirCuentaDeMayor(
         client,
@@ -1292,7 +1313,7 @@ export async function setBankGlMapping(
           forzado: false,
           cambio: false,
           dryRun: false,
-          advertencias: [`La cuenta ya estaba mapeada a ${nueva.code}: no había nada que escribir.`],
+          advertencias: [{ key: 'bank.account.warning.already_mapped', params: { code: nueva.code } }],
         };
         if (dryRun) throw new DryRunRollback(out);
         return out;
@@ -1305,25 +1326,17 @@ export async function setBankGlMapping(
         ? await movimientosPosteados(client, entityId, anterior.id)
         : { lineas: 0, saldo: '0' };
 
+      // The previous mapping is set whenever there are lines: they are read from its GL account.
+      const history = { code: anterior?.code ?? '', lines: historia.lineas, balance: pesos(dec(historia.saldo)) };
       if (historia.lineas > 0 && ctx.force !== true) {
-        throw new ConflictError(
-          `${anterior?.code} ya tiene ${historia.lineas} línea${historia.lineas === 1 ? '' : 's'} contabilizada${historia.lineas === 1 ? '' : 's'} ` +
-            `(saldo ${pesos(dec(historia.saldo))}). Remapear dejaría ese saldo huérfano: sin cuenta bancaria que lo concilie ` +
-            'y fuera del alcance de la nueva. Si de verdad es lo que quieres, repite con --force y un motivo.'
-        );
+        throw new ConflictError({ key: 'error.RESOURCE_ALREADY_EXISTS.bank_account.remap_has_history', params: history });
       }
       if (historia.lineas > 0) {
         // Forzado no es gratis: queda dicho en la respuesta y en la bitácora.
         if (!ctx.reason || ctx.reason.trim().length === 0) {
-          throw new ValidationError(
-            'Forzar el remapeo de una cuenta con historia contabilizada exige un motivo.',
-            'reason'
-          );
+          throw new ValidationError({ key: 'error.VALIDATION_ERROR.bank_account.forced_remap_needs_reason' }, 'reason');
         }
-        advertencias.push(
-          `Se remapeó sobre ${historia.lineas} línea${historia.lineas === 1 ? '' : 's'} contabilizada${historia.lineas === 1 ? '' : 's'} ` +
-            `de ${anterior?.code} (saldo ${pesos(dec(historia.saldo))}): ese saldo queda sin cuenta bancaria que lo concilie.`
-        );
+        advertencias.push({ key: 'bank.account.warning.remapped_over_history', params: history });
       }
 
       // La comprobación de que la nueva no está tomada la hace el índice

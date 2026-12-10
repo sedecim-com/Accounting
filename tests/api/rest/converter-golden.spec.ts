@@ -33,7 +33,7 @@ import { montarSuperficieCensable } from '../../../src/api/rest/montajes.js';
 import { construirOpenAPI } from '../../../src/api/rest/openapi.js';
 
 const capped = (minimum?: number) =>
-  arregloAcotado(z.string(), { tope: 10, plural: 'filas', salida: 'Parte el lote.', minimo: minimum });
+  arregloAcotado(z.string(), { tope: 10, refusal: 'error.VALIDATION_ERROR.cap.pre_registration_ids', minimo: minimum });
 
 const ROWS: Array<[string, z.ZodType, string]> = [
   ['string with min and max', z.string().min(1).max(255), '{"type":"string","minLength":1,"maxLength":255}'],
@@ -141,13 +141,20 @@ describe('the census of every published request body', () => {
     // object that turned passthrough, or an `.int()` that lost its type, moves
     // one of these numbers even when the node that moved is hard to spot.
     expect(census()).toEqual({
-      descartadas: 57,
-      conservadas: 15,
-      strict: 1,
+      // 59: 57 plus the body of `POST /pre-registrations/:id/answer` (MNE-001-906), published at both mounts of its router.
+      descartadas: 59,
+      // 14 since MNE-001-634: the body of `POST /invoices/:id/payments` refuses an unknown key.
+      conservadas: 14,
+      // 2 since MNE-001-976: the body of `PUT /payroll/employees/:id/w4`.
+      // 3 since MNE-001-634: the body of `POST /invoices/:id/payments`.
+      strict: 3,
       // 15: 12 on develop plus 3 since MNE-001-309 — `pacId` (a refine against the PAC registry) is read by three bodies.
-      refined: 15,
+      // 17 since MNE-001-976: the W-4 (`parseW4`) is read by two bodies, POST /employees and PUT /employees/:id/w4.
+      // 18 since MNE-001-286: `ending_balance_per_bank` of POST /bank-accounts/:account_id/reconciliations is a refined decimal.
+      refined: 18,
       maxItems: 9,
-      uuid: 59,
+      // 60 since MNE-001-286: that body's optional `statement_id`.
+      uuid: 60,
       email: 10,
       uri: 3,
       integer: 11,

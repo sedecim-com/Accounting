@@ -4,6 +4,8 @@ import Decimal from 'decimal.js';
 import { query } from '../../src/database/connection.js';
 import { entityScope } from '../../src/database/scope.js';
 import { crearInquilino, type Fixture } from './helpers/tenant-fixture.js';
+import { loadClassOneRiskPremium } from './helpers/risk-premium.js';
+import { declarePayrollCfdiParties } from './helpers/payroll-cfdi-parties.js';
 import { seedPolicies, resolvePolicy } from '../../src/services/policy/policy-service.js';
 import { createPayRun, calculatePayRun } from '../../src/services/payroll/common/pay-run-service.js';
 import { previewPayRunEntry } from '../../src/services/payroll/common/gl-posting-service.js';
@@ -108,6 +110,7 @@ describe('an aguinaldo paid in its own run does not get a second employment subs
       provider_used: 'test', simulado: true,
     });
     try {
+      await declarePayrollCfdiParties(f.tenantId, f.entityId);
       const r = await cfdi.generateAndStampCfdiNomina(
         paycheckId, { tenantId: f.tenantId, userId: f.userId }, entityScope(f.tenantId, f.entityId)
       );
@@ -121,6 +124,7 @@ describe('an aguinaldo paid in its own run does not get a second employment subs
 
   beforeAll(async () => {
     f = await crearInquilino('MNE-001-398 · subsidy once per period');
+    await loadClassOneRiskPremium(f.tenantId, f.entityId); // MNE-001-927
     await seedPolicies({ tenantId: f.tenantId, entityId: f.entityId });
     await seedPayrollAccountMapping(f.entityId, f.tenantId, 'MX', f.userId);
     scheduleId = uuidv4();
@@ -162,12 +166,15 @@ describe('an aguinaldo paid in its own run does not get a second employment subs
       expect(rows[0].calculation_notes).toMatch(/264\.30/);
     });
 
-    it('net pay is gross less the whole ISR and IMSS: no subsidy is added', () => {
+    it('net pay is gross less the whole ISR and nothing else: no subsidy is added, no IMSS is taken twice', () => {
+      // MNE-001-658 (#601): this case used to subtract a second IMSS quota,
+      // whatever it was. The fortnight carries the worker's quota of the
+      // fifteen days and the aguinaldo run of the same period carries none;
+      // the figures by hand are in the spec of MNE-001-658.
+      expect(Number(regular.imss_employee)).toBeGreaterThan(0);
       const p = bonus.paycheck;
-      const expected = new Decimal(p.gross_earnings)
-        .minus(p.isr_withheld)
-        .minus(p.imss_employee)
-        .minus(p.infonavit_withheld);
+      expect([p.imss_employee, p.infonavit_withheld]).toEqual(['0.00', '0.00']);
+      const expected = new Decimal(p.gross_earnings).minus(p.isr_withheld);
       expect(new Decimal(p.net_pay).toFixed(2)).toBe(expected.toFixed(2));
     });
 
@@ -179,9 +186,13 @@ describe('an aguinaldo paid in its own run does not get a second employment subs
       expect(entry.lines.some((l) => /Subsidio al empleo entregado/.test(l.description))).toBe(false);
     });
 
-    it('the payroll CFDI declares no OtrosPagos 002 and still adds up', async () => {
+    // MNE-001-279 (#92) reversed «declares no OtrosPagos 002»: a TipoRegimen 02
+    // receipt always names the node (NOM105), here with nothing caused.
+    it('the payroll CFDI declares OtroPago 002 with no subsidy caused and still adds up', async () => {
       const xml = await stampedXml(bonus.paycheck.id);
-      expect(xml).not.toMatch(/TipoOtroPago="002"/);
+      expect(xml).toMatch(/TipoOtroPago="002"[^>]* Importe="0\.00"/);
+      expect(xml).toContain('SubsidioCausado="0.00"');
+      expect(xml).toContain('TotalOtrosPagos="0.00"');
       expect(attr(xml, 'Total').toFixed(2)).toBe(attr(xml, 'SubTotal').minus(attr(xml, 'Descuento')).toFixed(2));
     });
   });
@@ -221,7 +232,10 @@ describe('an aguinaldo paid in its own run does not get a second employment subs
     expect(xml).toContain('SubsidioCausado="264.30"');
     expect(xml).toContain('TotalOtrosPagos="0.00"');
     expect(attr(xml, 'Total').toFixed(2)).toBe(new Decimal(paycheck.net_pay).toFixed(2));
-    expect(attr(xml, 'Total').toFixed(2)).toBe(attr(xml, 'SubTotal').minus(attr(xml, 'Descuento')).toFixed(2));
+    // Nothing is deducted (the bonus run already charged the period's IMSS, and the subsidy covers
+    // the ISR): the receipt has no Deducciones node and no Descuento, so Total is SubTotal (MNE-001-924).
+    expect(xml).not.toMatch(/nomina12:Deducciones|Descuento/);
+    expect(attr(xml, 'Total').toFixed(2)).toBe(attr(xml, 'SubTotal').toFixed(2));
 
     // The entry balances and carries no subsidy line.
     const entry = await previewPayRunEntry(runId, f.tenantId, f.entityId);

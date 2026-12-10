@@ -1,3 +1,4 @@
+import Decimal from 'decimal.js';
 import { query } from '../../database/connection.js';
 import { NotFoundError, ValidationError } from '../../utils/errors.js';
 import { runLedgerChecks } from './ledger-checks.js';
@@ -5,6 +6,7 @@ import {
   CLOSE_CHECK_CODES,
   CLOSE_CHECK_ITEMS,
   FEES_WITHOUT_WITHHOLDING_ROWS,
+  UNSEALED_PERIODS_OF_YEAR,
   type CloseCheckCode,
   type SubledgerCode,
   getPeriodCloseStatus,
@@ -13,7 +15,8 @@ import {
 } from './period-close.js';
 import { MAPPING_SCHEMES } from './account-service.js';
 import { censusWithholdingLayout, describeWithholdingPlan, needsSync } from './withholding-accounts.js';
-import { revisionDeAmortizacionAlCierre } from '../accruals/prepaid-service.js';
+import { deferredRevenueBacking, revisionDeAmortizacionAlCierre } from '../accruals/prepaid-service.js';
+import { LIVE_ROW } from '../assets/depreciation.js';
 import { getPolicy } from '../policy/policy-service.js';
 import { reconcileCensus } from '../sat-census/reconcile.js';
 import { entityScope } from '../../database/scope.js';
@@ -65,6 +68,8 @@ export const REMEDIO_DE: Readonly<Record<CloseCheckCode, string>> = {
   'fees-without-withholding': 'mnemosine cfdi explain <uuid>  (and ask the vendor for a substitute CFDI with the withholding)',
   'depreciation-posted': 'mnemosine depreciation run --period <YYYY-MM>',
   'prepaid-amortized': 'mnemosine prepaid run --period <YYYY-MM>',
+  'deferred-revenue-recognized':
+    'mnemosine deferred-revenue run --period <YYYY-MM>  (a balance apart from its schedules: deferred-revenue create, or reverse the entry)',
   'trial-balance':
     'mnemosine close --period <period> --hard  (re-seals the earlier month whose correction the carry did not reach; ' +
     'a cache that does not foot is named by mnemosine ledger check --check balance)',
@@ -76,6 +81,9 @@ export const REMEDIO_DE: Readonly<Record<CloseCheckCode, string>> = {
   'ap-subledger-delta': 'mnemosine ap reconcile --explain  (splits the delta into named items)',
   'withholding-accounts-layout': 'mnemosine account role sync --dry-run  (then without --dry-run to apply it)',
   'sat-census-missing': 'mnemosine sat download reconcile --period <YYYY-MM>',
+  'year-months-sealed':
+    'mnemosine close --period <period> --hard  (each period listed, oldest first; or answer the policy ' +
+    'year_seal_with_unsealed_months with mnemosine pending)',
 };
 
 export interface OpcionesDeExplicacion {
@@ -259,6 +267,7 @@ const RUNNERS: Record<CloseCheckCode, Runner> = {
   'fees-without-withholding': (entityId, periodId, limit) =>
     filas(FEES_WITHOUT_WITHHOLDING_ROWS, [entityId, periodId, limit]),
 
+  // The same predicate the checklist box counts with (`LIVE_ROW`).
   'depreciation-posted': (entityId, periodId, limit) =>
     filas(
       `SELECT fa.asset_number, fa.asset_name,
@@ -269,7 +278,7 @@ const RUNNERS: Record<CloseCheckCode, Runner> = {
         WHERE fa.entity_id = $1 AND fa.status = 'active'
           AND NOT EXISTS (
             SELECT 1 FROM depreciation_schedules ds
-             WHERE ds.asset_id = fa.id AND ds.fiscal_period_id = $2 AND ds.is_posted = true)
+             WHERE ds.asset_id = fa.id AND ds.fiscal_period_id = $2 AND ${LIVE_ROW})
         ORDER BY fa.asset_number
         LIMIT $3`,
       [entityId, periodId, limit]
@@ -283,6 +292,26 @@ const RUNNERS: Record<CloseCheckCode, Runner> = {
       total: review.pendientes.length,
       renglones: review.pendientes.slice(0, limit).map((p) => ({ ...p })),
     };
+  },
+
+  // MNE-001-299 · the same two reads the box makes: the schedules that owe
+  // the period, then each liability whose balance is apart from its schedules.
+  'deferred-revenue-recognized': async (entityId, periodId, limit) => {
+    const review = await revisionDeAmortizacionAlCierre(entityId, periodId, 'deferred_revenue');
+    const end = await query<{ end: string }>(
+      `SELECT to_char(end_date, 'YYYY-MM-DD') AS end FROM fiscal_periods WHERE id = $1 AND entity_id = $2`,
+      [periodId, entityId]
+    );
+    const apart = end.rows[0]
+      ? (await deferredRevenueBacking(entityId, { id: periodId, end: end.rows[0].end })).filter(
+          (b) => !new Decimal(b.ledger).equals(b.scheduled)
+        )
+      : [];
+    const rows: RenglonOfensor[] = [
+      ...review.pendientes.map((p) => ({ ...p })),
+      ...apart.map((b) => ({ account_id: b.accountId, ledger: b.ledger, scheduled: b.scheduled })),
+    ];
+    return { total: rows.length, renglones: rows.slice(0, limit) };
   },
 
   // The footing is an AGGREGATE: its offending row is the difference itself.
@@ -308,7 +337,7 @@ const RUNNERS: Record<CloseCheckCode, Runner> = {
   // Espejo de la casilla 5b: los hallazgos BLOQUEANTES de runLedgerChecks,
   // que ya vienen como renglones señalables.
   'ledger-integrity': async (entityId, periodId, limit) => {
-    const hallazgos = await runLedgerChecks(entityId, undefined, { period: periodId });
+    const hallazgos = await runLedgerChecks(entityId, undefined, { period: periodId, closing: periodId });
     const bloqueantes = hallazgos.filter((h) => h.severity === 'blocking');
     return {
       total: bloqueantes.length,
@@ -426,6 +455,14 @@ const RUNNERS: Record<CloseCheckCode, Runner> = {
       ...rec.cancelledBooked.map((i) => ({ needs: 'reverse', ...i })),
     ];
     return { total: all.length, renglones: all.slice(0, limit) };
+  },
+
+  // Mirror of check 11 (MNE-001-661): the statement of the box, one row per
+  // period of the year that is not sealed. At most twelve, so the limit is
+  // applied to the rows already read.
+  'year-months-sealed': async (entityId, periodId, limit) => {
+    const { rows } = await query<{ period_name: string; status: string }>(UNSEALED_PERIODS_OF_YEAR, [entityId, periodId]);
+    return { total: rows.length, renglones: rows.slice(0, limit) };
   },
 
   'ar-subledger-delta': (entityId) => subledgerRows(entityId, 'ar-subledger-delta'),

@@ -89,6 +89,53 @@ export interface RiskDeclaration {
    *     congelada en la línea base: la lista sólo puede encoger.
    */
   llave?: Llave;
+  /**
+   * WHERE THE LEAF CAN RUN (MNE-001-694, #952 stage 1). `server`: a gateway
+   * may run it for a caller on another machine. `local-only`: it stays on the
+   * machine that runs it, because what it touches is that machine's (its
+   * config, its credential, its terminal) or because the owner decided so.
+   * Leaving it out is debt that `LOCALITY_BASELINE`
+   * (src/cli/kernel/locality-baseline.ts) names and only lets go down; the
+   * four fields below are refused without it.
+   */
+  remote?: Remote;
+  /**
+   * The options and arguments that name a file the leaf READS from the
+   * caller's machine, by their parsed name (`file` for `<file>`, `input` for
+   * `--input <path>`). A gateway turns each into an upload. The manifest
+   * refuses a name the leaf does not have.
+   */
+  fileInputs?: readonly string[];
+  /** The same for a file the leaf WRITES (`output` for `-o, --output <path>`): returned as bytes. */
+  fileOutputs?: readonly string[];
+  /** It needs a person at a terminal: a prompt, a REPL, a browser to finish in. */
+  interactive?: boolean;
+  /** It runs until stopped or for longer than a request should wait. */
+  longRunning?: boolean;
+}
+
+/** Where a leaf can run. */
+export type Remote = 'server' | 'local-only';
+
+/** A declared locality with its defaults filled in. */
+export interface Locality {
+  remote: Remote;
+  fileInputs: readonly string[];
+  fileOutputs: readonly string[];
+  interactive: boolean;
+  longRunning: boolean;
+}
+
+/** The leaf's locality, or `null` while it has not declared one. */
+export function localityOf(risk: RiskDeclaration): Locality | null {
+  if (risk.remote === undefined) return null;
+  return {
+    remote: risk.remote,
+    fileInputs: risk.fileInputs ?? [],
+    fileOutputs: risk.fileOutputs ?? [],
+    interactive: risk.interactive ?? false,
+    longRunning: risk.longRunning ?? false,
+  };
 }
 
 /**
@@ -197,6 +244,14 @@ export function declareRisk(cmd: Command, decl: RiskDeclaration): Command {
       `Command "${cmd.name()}" grants the agent a write without asserting draftOnly. ` +
         'An agent-invocable write must land in a review queue, not in the ledger. ' +
         'Set draftOnly: true if that is true of every path through this command; otherwise agent: false.'
+    );
+  }
+
+  const { remote, fileInputs, fileOutputs, interactive, longRunning } = decl;
+  if (remote === undefined && [fileInputs, fileOutputs, interactive, longRunning].some((f) => f !== undefined)) {
+    throw new Error(
+      `Command "${cmd.name()}" declares part of its locality without remote. ` +
+        "Say where it runs, 'server' or 'local-only', together with its files, interactive and longRunning."
     );
   }
 

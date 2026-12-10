@@ -62,8 +62,7 @@ const createBillSchema = z.object({
   // El porqué del número, en topes.ts.
   lines: arregloAcotado(billLineSchema, {
     tope: MAX_RENGLONES_POR_DOCUMENTO,
-    plural: 'renglones',
-    salida: 'Parte el comprobante: con más renglones que eso lo que hay es una importación.',
+    refusal: 'error.VALIDATION_ERROR.cap.bill_lines',
     minimo: 1,
   }),
   terms: z.string().optional(),
@@ -78,6 +77,11 @@ const vendorPaymentSchema = z.object({
   payment_method: boundedString({ min: 1 }),
   payment_date: z.string().regex(/^\d{4}-\d{2}-\d{2}/),
   bank_account_id: uuidString().optional(),
+  // CONTRACT (MNE-001-1151): what the bank moved, in the books' currency, for a
+  // foreign-currency payment through an account kept in it, under
+  // fx_payment_through_other_currency_account = bank_amount: `payment create
+  // --bank-amount`, with its refusals, raised by the same service.
+  bank_amount: numericLike.optional(),
   // Ruta IRREVERSIBLE: cada aplicación mueve `amount_due` y entra en la
   // póliza que se postea, dentro de la transacción del pago.
   applications: arregloAcotado(
@@ -88,8 +92,7 @@ const vendorPaymentSchema = z.object({
     }),
     {
       tope: MAX_APLICACIONES_POR_PAGO,
-      plural: 'aplicaciones',
-      salida: 'Un pago contra más documentos que eso es una remesa: regístrala como varios pagos.',
+      refusal: 'error.VALIDATION_ERROR.cap.bill_payment_applications',
     }
   ).optional(),
   memo: z.string().optional(),
@@ -196,7 +199,7 @@ router.post('/:id/schedule-payment', declararRiesgoRuta({ riesgo: 'externo', esc
 // que fuera una entidad del usuario. Con el UUID de una entidad hermana
 // se fabricaba un pago a proveedor en sus libros.
 router.post('/payments', declararRiesgoRuta({ riesgo: 'irreversible', escribe: 'vendor_payments + payment_allocations + bills.amount_due + journal_entries' }), requirePermission('bills:create'), requireEntityAccess, validateBody(vendorPaymentSchema), asyncHandler(async (req: Request, res: Response) => {
-  const { entity_id, vendor_id, payment_amount, payment_method, payment_date, bank_account_id, applications, memo } = req.body;
+  const { entity_id, vendor_id, payment_amount, payment_method, payment_date, bank_account_id, bank_amount, applications, memo } = req.body;
 
   // Una sola implementación, compartida con `mnemosine bill pay` y con el
   // agente. Antes vivía aquí dentro y la terminal no podía alcanzarla, lo
@@ -210,6 +213,7 @@ router.post('/payments', declararRiesgoRuta({ riesgo: 'irreversible', escribe: '
       paymentDate: payment_date,
       paymentMethod: payment_method,
       bankAccountId: bank_account_id || null,
+      ...(bank_amount === undefined ? {} : { bankAmount: String(bank_amount) }),
       memo: memo || null,
       applications: (applications ?? []).map((a: { bill_id: string; amount_applied: string | number; discount_amount?: string | number }) => ({
         documentId: a.bill_id,

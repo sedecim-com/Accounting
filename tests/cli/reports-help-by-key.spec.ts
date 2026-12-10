@@ -34,7 +34,13 @@ const FAMILIES: Record<string, string> = {
 };
 
 const VIEWS: MessageParams = { views: REPORTING_VIEWS.join(', ') };
-const METHODS: MessageParams = { methods: Object.values(DepreciationMethod).join(', ') };
+// MNE-001-881: the help offers what a registration takes, so units of
+// production is not in the list (`asset create` refuses it by key).
+const METHODS: MessageParams = {
+  methods: Object.values(DepreciationMethod)
+    .filter((m) => m !== DepreciationMethod.UNITS_OF_PRODUCTION)
+    .join(', '),
+};
 
 const option = (path: string, long: string) => node(path).options.find((o) => o.long === long);
 
@@ -109,6 +115,20 @@ describe('the report and asset families, help by key (#314, MNE-001-427)', () =>
     ['asset create', 'help.asset.create.option.serial'],
     ['asset create', 'help.asset.create.option.location'],
     ['asset create', 'help.asset.create.option.dry_run'],
+    ['asset', 'help.asset.edit.description'],
+    ['asset edit', 'help.asset.edit.argument.asset'],
+    ['asset edit', 'help.asset.create.option.cost'],
+    ['asset edit', 'help.asset.edit.option.salvage'],
+    ['asset edit', 'help.asset.create.option.method', METHODS],
+    ['asset edit', 'help.asset.edit.option.acquired'],
+    ['asset edit', 'help.asset.edit.option.in_service'],
+    ['asset edit', 'help.asset.edit.option.asset_account'],
+    ['asset edit', 'help.asset.edit.option.accum_account'],
+    ['asset edit', 'help.asset.edit.option.expense_account'],
+    ['asset', 'help.asset.retire.description'],
+    ['asset retire', 'help.asset.edit.argument.asset'],
+    ['asset retire', 'help.asset.retire.option.effective'],
+    ['asset retire', 'help.asset.retire.option.undo'],
     ['asset category', 'help.asset.category.seed.description'],
   ])('`%s --help` in es-MX shows %s in Spanish', (path, key, params) => {
     expectSpanishHelp(path, key, params);

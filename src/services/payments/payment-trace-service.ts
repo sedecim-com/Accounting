@@ -39,6 +39,15 @@ import { BALANCE_TRANSFER_METHOD } from './cash-on-account.js';
 // did not move. An inactive account is accepted: this is history, and
 // `assertPayableBankAccount` guards new money movement only.
 //
+// AN ACCOUNT IN ANOTHER CURRENCY (MNE-001-1151). A foreign-currency payment
+// made with no account posted its bank line in that currency at the payment's
+// rate. Linking an MXN account to it is refused, not rewritten: completing a
+// trace writes no figure, and booking what the bank moved is a reversal and a
+// new payment, which `payment reverse` and `payment create --bank-amount`
+// (MNE-001-955) already do with their own guards. The refusal names them. The
+// account a payment already holds is reported unchanged: it was checked when
+// the payment posted, and nothing is linked.
+//
 // THE RECEIPT (MNE-001-570). A receipt's origin is the customer's: the bank
 // it paid from (or that issued its cheque) and its account, the columns 335
 // added, which `receipt record` captures. `receipt trace record` completes
@@ -240,7 +249,7 @@ export async function completePaymentTrace(
       }
     }
 
-    const linked = bankAccountId === null ? null : await bankLink(client, entityId, row, bankAccountId);
+    const linked = bankAccountId === null ? null : await bankLink(client, entityId, side, row, bankAccountId);
     if (linked !== null) {
       const field = { column: 'bank_account_id' as const, flag: '--bank', shown: linked.name };
       if (row.bank_account_id === null) filled.push({ ...field, value: linked.id });
@@ -367,12 +376,15 @@ export async function completePaymentTrace(
  * Decides whether a bank account may be linked to the payment, in the plan's
  * order (#612, decision 8): a posted entry; the ledger account the bank
  * account posts to, by `bankAccountOf`; that account on a line of the entry;
- * the currency, by `assertBankCurrency`; and, last, no other account linked.
+ * the currency, unless the payment already holds that very account; and, last,
+ * no other account linked. A vendor payment's currency refusal names the way
+ * out (MNE-001-1151); a receipt's is still `assertBankCurrency`'s.
  * Returns the account to report as filled or unchanged; refuses otherwise.
  */
 async function bankLink(
   client: pg.PoolClient,
   entityId: string,
+  side: TraceSide,
   row: Pick<Row, 'payment_number' | 'journal_entry_id' | 'bank_account_id' | 'currency_code'>,
   bankAccountId: string
 ): Promise<{ id: string; name: string }> {
@@ -413,7 +425,18 @@ async function bankLink(
       },
     });
   }
-  assertBankCurrency(candidate, row.currency_code, row.payment_number);
+  if (row.bank_account_id !== account.id) {
+    if (side === 'customer') assertBankCurrency(candidate, row.currency_code, row.payment_number);
+    else if (candidate.currency && candidate.currency !== row.currency_code) {
+      throw new AccountingError('FX_BANK_CURRENCY_MISMATCH', {
+        key: 'error.FX_BANK_CURRENCY_MISMATCH.trace',
+        params: {
+          payment: row.payment_number, currency: row.currency_code,
+          bankCurrency: candidate.currency, account: account.account_name,
+        },
+      });
+    }
+  }
   if (row.bank_account_id !== null && row.bank_account_id !== account.id) {
     const stored = (await client.query<{ account_name: string }>(
       'SELECT account_name FROM bank_accounts WHERE id = $1 AND entity_id = $2', [row.bank_account_id, entityId]

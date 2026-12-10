@@ -5,12 +5,15 @@ import { query, withTransaction } from '../../database/connection.js';
 import { NotFoundError, ValidationError, ConflictError } from '../../utils/errors.js';
 import { nextEntityNumber, formatDocumentNumber } from '../../utils/sequence.js';
 import { postInvoiceEntry } from '../accounting/ar-ap-posting.js';
+import { functionalCurrencyOf } from '../accounting/moneda-origen.js';
+import { minorUnitDecimals } from '../fx/conversion.js';
 import { voidJournalEntryInTx } from '../accounting/posting.js';
 import { OPEN_INVOICE_STATUSES, NEVER_RECEIVABLE_STATUSES, amountDueAsOfSql } from './customer-service.js';
 import { InvoiceStatus } from '../../types/index.js';
 import type { Invoice, InvoiceLine, JournalEntry } from '../../types/index.js';
 import { registrarAuditoria, tenantDe } from '../audit/audit-log.js';
 import { todayForEntity } from '../policy/today.js';
+import { documentLineAtMinorUnit } from '../fx/conversion.js';
 
 // ============================================================
 // CUSTOMER INVOICES — domain service
@@ -286,6 +289,22 @@ export interface InvoiceLineInput {
   cfdi_unit_code?: string | null;
 }
 
+/**
+ * MNE-001-862 (#1066) · A line's amount and its tax, at the minor unit of the
+ * invoice's currency: half-up per concept and the tax on the rounded amount,
+ * the arithmetic its CFDI is built with (`income-cfdi.ts`). Kept at four
+ * decimals, 10.01 at 16 % booked a tax of 1.6016 and a receivable of 11.6116
+ * that no payment of 11.61 settles, and a concept of 3.125 could not be stamped.
+ * A line that rounds to 0.00 is refused by key (MNE-001-1021), inside the
+ * caller's transaction: nothing is written and no number is drawn.
+ */
+function lineMoney(line: InvoiceLineInput, quantity: Decimal, currency: string): { lineAmount: Decimal; lineTax: Decimal } {
+  const atMinorUnit = (d: Decimal): Decimal => d.toDecimalPlaces(minorUnitDecimals(currency), Decimal.ROUND_HALF_UP);
+  const lineAmount = documentLineAtMinorUnit(quantity.times(line.unit_price), currency);
+  const lineTax = line.tax_rate ? atMinorUnit(lineAmount.times(new Decimal(line.tax_rate).dividedBy(100))) : new Decimal(0);
+  return { lineAmount, lineTax };
+}
+
 export interface CreateInvoiceInput {
   entity_id: string;
   customer_id: string;
@@ -303,11 +322,18 @@ export interface CreateInvoiceInput {
  * Creates a DRAFT invoice with its lines and a folio drawn from the entity's
  * atomic counter. Nothing is posted and nothing is stamped: the document
  * exists only here until someone issues it.
+ *
+ * MNE-001-1022 (#1066) · With no currency the invoice is in the entity's
+ * functional currency, read before the number is drawn. It used to be 'USD',
+ * so a draft posted to `POST /v1/invoices` without `currency_code` (the one
+ * door that omits it: `invoice create` sends --currency or the customer's) was
+ * born in dollars in a Mexican entity.
  */
 export async function createInvoice(input: CreateInvoiceInput): Promise<Invoice> {
   if (!input.lines?.length) throw new ValidationError('At least 1 line required');
 
   return withTransaction(async (client) => {
+    const currency = input.currency_code || (await functionalCurrencyOf(client, input.entity_id));
     const invoiceNumber = await nextEntityNumber(client, input.entity_id, 'invoice', 'INV', input.invoice_date);
 
     let subtotal = new Decimal(0);
@@ -316,10 +342,7 @@ export async function createInvoice(input: CreateInvoiceInput): Promise<Invoice>
     const processedLines = input.lines.map((line, i) => {
       const qty = new Decimal((line.quantity as number) || 1);
       const price = new Decimal(line.unit_price);
-      const lineAmount = qty.times(price);
-      const lineTax = line.tax_rate
-        ? lineAmount.times(new Decimal(line.tax_rate).dividedBy(100))
-        : new Decimal(0);
+      const { lineAmount, lineTax } = lineMoney(line, qty, currency);
       const totalAmt = lineAmount.plus(lineTax);
 
       subtotal = subtotal.plus(lineAmount);
@@ -357,7 +380,7 @@ export async function createInvoice(input: CreateInvoiceInput): Promise<Invoice>
       [
         invoiceId, input.entity_id, invoiceNumber, input.customer_id,
         subtotal.toFixed(4), taxAmount.toFixed(4), totalAmount.toFixed(4), totalAmount.toFixed(4),
-        input.currency_code || 'USD', input.invoice_date, input.due_date,
+        currency, input.invoice_date, input.due_date,
         input.terms || null, input.memo || null, input.po_number || null, input.created_by,
       ]
     );
@@ -795,10 +818,7 @@ export async function updateDraftInvoice(
       const procesadas = input.lines.map((line, i) => {
         const qty = new Decimal(line.quantity || 1);
         const price = new Decimal(line.unit_price);
-        const lineAmount = qty.times(price);
-        const lineTax = line.tax_rate
-          ? lineAmount.times(new Decimal(line.tax_rate).dividedBy(100))
-          : new Decimal(0);
+        const { lineAmount, lineTax } = lineMoney(line, qty, factura.currency_code);
         subtotal = subtotal.plus(lineAmount);
         taxAmount = taxAmount.plus(lineTax);
         return {

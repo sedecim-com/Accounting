@@ -62,8 +62,8 @@ vi.mock('../../../src/services/payroll/mx/employment-subsidy.js', async (origina
   })),
 }));
 
-import { calculatePaycheck } from '../../../src/services/payroll/common/paycheck-service.js';
-import { query } from '../../../src/database/connection.js';
+import { calculatePaycheck, ficaAndFutaWages } from '../../../src/services/payroll/common/paycheck-service.js';
+import { query, withTransaction } from '../../../src/database/connection.js';
 import { getPolicy } from '../../../src/services/policy/policy-service.js';
 
 const mockQuery = query as unknown as Mock;
@@ -127,10 +127,17 @@ const PERIODO = {
   tax_year: 2026, frequency: 'quincenal', entity_id: 'ent-1',
 };
 
+const REGISTRATION_PREMIUM = {
+  tax_id: 'EKU9003173C9', registration: 'A1234567890', seq: '1', kind: 'annual_determination', risk_class: null,
+  premium_percent: '1.50000', effective_from: '2025-03-01', effective_to: '2026-02-28', source: 'synthetic',
+};
+
 function prepararLecturas(empleado: Record<string, unknown> = EMPLEADO_MX): void {
   mockQuery.mockImplementation(async (sql: string) => {
     // MNE-001-578: the entity's minimum-wage zone, for the old-age band.
     if (/minimum_wage_zone/.test(sql)) return { rows: [{ entity_zone: 'northern_border', entity_declared: true, employee_zone: null }] };
+    // MNE-001-927: the work-risk premium of the registration, one window over the period.
+    if (/imss_risk_premiums/.test(sql)) return { rows: [REGISTRATION_PREMIUM] };
     if (/FROM employees/.test(sql)) return { rows: [empleado] };
     if (/FROM pay_periods/.test(sql)) return { rows: [PERIODO] };
     // La tercera llave de la frontera: la corrida también se acota por
@@ -166,6 +173,10 @@ function policies(treatment: string, decided: boolean): void {
           ? { key, value: 'truncated_to_hundredths', defined: true, question: 'q', rationale: null }
         : key === 'imss_old_age_minimum_wage_area'
           ? { key, value: 'employer_registration_area', defined: false, question: 'q', rationale: null }
+        : key === 'imss_quota_rounding'
+          ? { key, value: 'per_branch_to_the_cent', defined: true, question: 'q', rationale: null }
+        : key === 'separate_payment_isr'
+          ? { key, value: 'period_accumulated_base', defined: false, question: 'q', rationale: null }
         : { key, value: treatment, defined: decided, question: 'q', rationale: null }
   );
 }
@@ -520,7 +531,9 @@ describe('the subsidy rounding is the entity policy (#298)', () => {
       key,
       value: key === 'subsidio_al_empleo_redondeo' ? 'diario_al_centavo'
         : key === 'imss_old_age_band_edge' ? 'above_upper_edge'
-        : key === 'imss_old_age_minimum_wage_area' ? 'employer_registration_area' : 'cuenta_por_cobrar_fisco',
+        : key === 'imss_old_age_minimum_wage_area' ? 'employer_registration_area'
+        : key === 'imss_quota_rounding' ? 'total_to_the_cent'
+        : key === 'separate_payment_isr' ? 'period_accumulated_base' : 'cuenta_por_cobrar_fisco',
       defined: true, question: 'q', rationale: null,
     }));
     const seen: Array<string | undefined> = [];
@@ -578,6 +591,26 @@ describe('the minimum wage of the old-age band is the area of the employer regis
   });
 });
 
+describe('how the IMSS quotas reach the cent is the entity policy (MNE-001-945)', () => {
+  it('reads imss_quota_rounding once for the entity and hands it to both IMSS engines', async () => {
+    const seen: Array<[string, string | undefined]> = [];
+    for (const side of ['imss_employee', 'imss_employer'] as const) {
+      calculadoras.set(`MX:${side}`, {
+        jurisdiction: 'MX',
+        taxType: side,
+        calculate: async (input): Promise<TaxOutput> => {
+          seen.push([side, input.imss_quota_rounding]);
+          return { jurisdiction: 'MX', tax_type: side, tax_amount: 100, taxable_wages_used: 7500 };
+        },
+      });
+    }
+    await calculatePaycheck(ENTRADA);
+    const reads = mockGetPolicy.mock.calls.filter(([, key]) => key === 'imss_quota_rounding');
+    expect(reads).toEqual([[{ tenantId: 'tenant-1', entityId: 'ent-1' }, 'imss_quota_rounding', undefined]]);
+    expect(seen).toEqual([['imss_employee', 'per_branch_to_the_cent'], ['imss_employer', 'per_branch_to_the_cent']]);
+  });
+});
+
 describe('another paycheck of the period already caused the subsidy (#430, MNE-001-398)', () => {
   it('recomputes on the combined income and credits only the difference', async () => {
     mockGetPolicy.mockImplementation(async (_ctx: unknown, key: string) => ({
@@ -585,7 +618,9 @@ describe('another paycheck of the period already caused the subsidy (#430, MNE-0
       value: key === 'subsidio_al_empleo_redondeo' ? 'producto_al_centavo'
         : key === 'employment_subsidy_separate_run' ? 'recompute_on_combined_income'
         : key === 'imss_old_age_band_edge' ? 'above_upper_edge'
-        : key === 'imss_old_age_minimum_wage_area' ? 'employer_registration_area' : 'cuenta_por_cobrar_fisco',
+        : key === 'imss_old_age_minimum_wage_area' ? 'employer_registration_area'
+        : key === 'imss_quota_rounding' ? 'total_to_the_cent'
+        : key === 'separate_payment_isr' ? 'period_accumulated_base' : 'cuenta_por_cobrar_fisco',
       defined: false, question: 'q', rationale: null,
     }));
     const base = mockQuery.getMockImplementation() as (sql: string, args: unknown[]) => Promise<unknown>;
@@ -615,7 +650,9 @@ describe('another paycheck of the period already caused the subsidy (#430, MNE-0
       value: key === 'subsidio_al_empleo_redondeo' ? 'producto_al_centavo'
         : key === 'employment_subsidy_separate_run' ? 'none_on_separate_paycheck'
         : key === 'imss_old_age_band_edge' ? 'above_upper_edge'
-        : key === 'imss_old_age_minimum_wage_area' ? 'employer_registration_area' : 'cuenta_por_cobrar_fisco',
+        : key === 'imss_old_age_minimum_wage_area' ? 'employer_registration_area'
+        : key === 'imss_quota_rounding' ? 'total_to_the_cent'
+        : key === 'separate_payment_isr' ? 'period_accumulated_base' : 'cuenta_por_cobrar_fisco',
       defined: false, question: 'q', rationale: null,
     }));
     const base = mockQuery.getMockImplementation() as (sql: string, args: unknown[]) => Promise<unknown>;
@@ -629,5 +666,319 @@ describe('another paycheck of the period already caused the subsidy (#430, MNE-0
     const subsidy = renglonesEscritos().filter((x) => x.tax_type.startsWith('subsidio'));
     expect(subsidy.map((x) => [x.tax_type, x.tax_amount])).toEqual([['subsidio_empleo', '0.0000']]);
     expect(subsidy[0].notas).toMatch(/recibo aparte \[none_on_separate_paycheck\]/);
+  });
+});
+
+describe('the days of a period contribute to IMSS and INFONAVIT once (MNE-001-658)', () => {
+  // The doubles give the quotas OF THE PERIOD: worker 75.50, employer 300.00,
+  // INFONAVIT 150.00 and a credit discount of 60.00, on a base of 7 500.00.
+  const othersCharged = (row: Record<string, string>): void => {
+    const base = mockQuery.getMockImplementation() as (sql: string, args: unknown[]) => Promise<unknown>;
+    mockQuery.mockImplementation(async (sql: string, args: unknown[]) =>
+      /FROM paychecks/.test(sql) ? { rows: [{ paychecks: 1, taxable: '0', subsidy: '0', ...row }] } : base(sql, args)
+    );
+  };
+  const stored = (column: string): unknown => {
+    const { sql, params } = insercionDelRecibo();
+    const columns = sql.slice(sql.indexOf('(') + 1, sql.indexOf(')')).split(',').map((x) => x.trim());
+    return params[columns.indexOf(column)];
+  };
+  const details = () => JSON.parse(String(stored('calculation_details'))) as Record<string, unknown>;
+  const contributionRows = () =>
+    Object.fromEntries(
+      renglonesEscritos()
+        .filter((r) => /^(imss|infonavit)/.test(r.tax_type))
+        .map((r) => [`${r.tax_type} ${r.lado}`, r])
+    );
+
+  it('charges none when another paycheck of the period already charged them, and says so', async () => {
+    othersCharged({
+      imss_employee: '75.50', imss_employer: '300.00', infonavit_employer: '150.00', infonavit_credit: '60.00',
+      contribution_base: '7500.00',
+    });
+    const r = await calculatePaycheck(ENTRADA);
+    const rows = contributionRows();
+    expect(Object.keys(rows).sort()).toEqual(['imss EE', 'imss ER', 'infonavit ER', 'infonavit_credit EE']);
+    for (const row of Object.values(rows)) {
+      expect([row.tax_amount, row.taxable_wages]).toEqual(['0.0000', '0.0000']);
+    }
+    expect(rows['imss EE'].notas).toMatch(/quota of the period 75\.50; its other paychecks already charged 75\.50/);
+    expect(rows['imss ER'].notas).toMatch(/already charged 300\.00/);
+    expect(rows['infonavit ER'].notas).toMatch(/already charged 150\.00/);
+    expect(rows['infonavit_credit EE'].notas).toMatch(/already charged 60\.00/);
+    expect([stored('imss_employee'), stored('imss_employer'), stored('infonavit_employer'), stored('infonavit_withheld')])
+      .toEqual([0, 0, 0, 0]);
+    expect(stored('taxable_wages_imss')).toBe(0);
+    // By hand: 3 000.00 gross; the ISR of 158.57 is absorbed by the subsidy;
+    // no quota and no credit discount are taken a second time.
+    expect([r.net_pay, r.employee_taxes, r.employer_taxes]).toEqual([3000, 0, 0]);
+    expect(details()).toHaveProperty('contributions_charged_by_other_paychecks_of_period', {
+      paychecks: 1, imss_employee: '75.50', imss_employer: '300.00', infonavit_employer: '150.00', infonavit_credit: '60.00',
+    });
+  });
+
+  it('charges only what the others have not, each contribution on its own and never below zero', async () => {
+    // The worker's quota was charged in part (50.00 of 75.50 → 25.50), the
+    // employer's in excess (400.00 of 300.00 → 0.00), INFONAVIT not at all.
+    othersCharged({
+      imss_employee: '50.00', imss_employer: '400.00', infonavit_employer: '0', infonavit_credit: '0',
+      contribution_base: '5000.00',
+    });
+    await calculatePaycheck(ENTRADA);
+    const rows = contributionRows();
+    expect([rows['imss EE'].tax_amount, rows['imss EE'].taxable_wages]).toEqual(['25.5000', '2500.0000']);
+    expect(rows['imss ER'].tax_amount).toBe('0.0000');
+    expect([rows['infonavit ER'].tax_amount, rows['infonavit ER'].taxable_wages]).toEqual(['150.0000', '7500.0000']);
+    expect(rows['infonavit ER'].notas ?? '').not.toMatch(/already charged/);
+    expect(rows['infonavit_credit EE'].tax_amount).toBe('60.0000');
+    expect(stored('taxable_wages_imss')).toBe(2500);
+  });
+
+  it('charges the whole quota of the period when no other paycheck charged any, and records nothing', async () => {
+    await calculatePaycheck(ENTRADA);
+    const rows = contributionRows();
+    expect([rows['imss EE'].tax_amount, rows['imss ER'].tax_amount, rows['infonavit ER'].tax_amount, rows['infonavit_credit EE'].tax_amount])
+      .toEqual(['75.5000', '300.0000', '150.0000', '60.0000']);
+    expect(details()).not.toHaveProperty('contributions_charged_by_other_paychecks_of_period');
+  });
+});
+
+describe("a run's paycheck is written on the run's transaction (MNE-001-657)", () => {
+  const ownTransaction = withTransaction as unknown as Mock;
+
+  it('writes on the client handed in and opens no transaction of its own', async () => {
+    ownTransaction.mockClear();
+    const runTransaction = { query: vi.fn().mockResolvedValue({ rows: [], rowCount: 1 }) };
+    await calculatePaycheck(ENTRADA, runTransaction as unknown as Parameters<typeof calculatePaycheck>[1]);
+    expect(ownTransaction).not.toHaveBeenCalled();
+    expect(clienteEspia.query).not.toHaveBeenCalled();
+    const written = runTransaction.query.mock.calls.map((c) => /INSERT INTO (\w+)/.exec(String(c[0]))?.[1]);
+    // The paycheck, its earning and its tax rows: all on the run's client.
+    expect(written.filter((t) => t === 'paychecks')).toHaveLength(1);
+    expect(written.filter((t) => t === 'paycheck_earnings')).toHaveLength(1);
+    expect(written.filter((t) => t === 'paycheck_taxes').length).toBeGreaterThan(0);
+  });
+
+  it('without one it commits on its own, as a single paycheck always did', async () => {
+    ownTransaction.mockClear();
+    await calculatePaycheck(ENTRADA);
+    expect(ownTransaction).toHaveBeenCalledTimes(1);
+    expect(insercionDelRecibo().sql).toMatch(/INSERT INTO paychecks/);
+  });
+});
+
+describe('the ISR of a paycheck that shares its period follows separate_payment_isr (MNE-001-739)', () => {
+  // A tariff double of 10 % of the base, so each figure is worked by hand:
+  // this paycheck 3 000.00 → 300.00; another paycheck of the period with a
+  // base of 1 500.00 that caused 100.00 (less than its 150.00, as an earlier
+  // rule could leave it); together 4 500.00 → 450.00.
+  const answer = (treatment: string, runType = 'regular', others = 1): void => {
+    mockGetPolicy.mockImplementation(async (_ctx: unknown, key: string) => ({
+      key,
+      value: key === 'subsidio_al_empleo_redondeo' ? 'producto_al_centavo'
+        : key === 'employment_subsidy_separate_run' ? 'recompute_on_combined_income'
+        : key === 'imss_old_age_band_edge' ? 'above_upper_edge'
+        : key === 'imss_old_age_minimum_wage_area' ? 'employer_registration_area'
+        : key === 'imss_quota_rounding' ? 'total_to_the_cent'
+        : key === 'separate_payment_isr' ? treatment : 'cuenta_por_cobrar_fisco',
+      defined: key === 'separate_payment_isr', question: 'q', rationale: null,
+    }));
+    const base = mockQuery.getMockImplementation() as (sql: string, args: unknown[]) => Promise<unknown>;
+    mockQuery.mockImplementation(async (sql: string, args: unknown[]) =>
+      /FROM paychecks/.test(sql)
+        ? { rows: [{ paychecks: others, taxable: others ? '1500.00' : '0', isr: others ? '100.00' : '0', subsidy: '0' }] }
+        : /FROM pay_runs/.test(sql)
+          ? { rows: [{ id: 'run-1', pay_period_id: 'per-1', entity_id: 'ent-1', run_type: runType }] }
+          : base(sql, args)
+    );
+    calculadoras.set('MX:isr', {
+      jurisdiction: 'MX',
+      taxType: 'isr',
+      calculate: async (input): Promise<TaxOutput> => ({
+        jurisdiction: 'MX', tax_type: 'isr', tax_amount: input.taxable_wages / 10,
+        taxable_wages_used: input.taxable_wages, notes: 'Art. 96 LISR quincenal',
+      }),
+    });
+    doble('MX', 'subsidio_empleo', { tax_amount: 0, is_credit: true });
+  };
+  const isrStored = (): unknown => insercionDelRecibo().params[23];
+  const detail = (): unknown =>
+    (JSON.parse(insercionDelRecibo().params[31] as string) as Record<string, unknown>).separate_payment_isr;
+
+  it('period_accumulated_base: the tariff on the period together, less what the others caused (450 − 100 = 350)', async () => {
+    answer('period_accumulated_base');
+    await calculatePaycheck(ENTRADA);
+    expect(isrStored()).toBe(350);
+    expect(detail()).toEqual({
+      treatment: 'period_accumulated_base', answered_by_firm: true, separate: false, other_paychecks: 1,
+      other_taxable_isr: '1500.00', other_isr: '100.00', isr_of_period: '450.00', isr_on_own_base: '300.00',
+    });
+    expect(renglonesEscritos().find((r) => r.tax_type === 'isr')!.notas).toMatch(/\[period_accumulated_base\]/);
+  });
+
+  it('own_paycheck_base: this paycheck alone, as before (300)', async () => {
+    answer('own_paycheck_base');
+    await calculatePaycheck(ENTRADA);
+    expect(isrStored()).toBe(300);
+  });
+
+  it('regulation_optional_procedure: a regular paycheck keeps its own base, a bonus run is refused by key and writes nothing', async () => {
+    answer('regulation_optional_procedure');
+    await calculatePaycheck(ENTRADA);
+    expect(isrStored()).toBe(300);
+    clienteEspia.query.mockClear();
+    answer('regulation_optional_procedure', 'bonus');
+    await expect(calculatePaycheck(ENTRADA)).rejects.toMatchObject({
+      messageKey: { key: 'payroll.separate_payment_isr.regulation_procedure_not_in_corpus' },
+    });
+    expect(clienteEspia.query).not.toHaveBeenCalled();
+  });
+
+  it('a regular paycheck alone in its period does not read the key and records nothing', async () => {
+    answer('regulation_optional_procedure', 'regular', 0);
+    await calculatePaycheck(ENTRADA);
+    expect(isrStored()).toBe(300);
+    expect(mockGetPolicy).not.toHaveBeenCalledWith(expect.anything(), 'separate_payment_isr', undefined);
+    expect(detail()).toBeUndefined();
+  });
+});
+
+// MNE-001-923 (#1076) · LISR art. 96, first paragraph. The figures against
+// Postgres are in tests/integration/mne-001-923-minimum-wage-no-isr.int.spec.ts;
+// here, what the paycheck writes when the tariff's ISR (158.57) is not
+// withheld, and what the subsidy (406.62) does under each rule of the excess,
+// the one before May 2024 included, which no migrated parameter reaches.
+describe('a worker who only earns the minimum wage has no ISR withheld (MNE-001-923)', () => {
+  /** The worker with this annual salary, and the minimum wages of the year. */
+  const workerPaid = (annualSalary: string): void => {
+    prepararLecturas({ ...EMPLEADO_MX, annual_salary: annualSalary });
+    const reads = mockQuery.getMockImplementation() as (sql: string) => Promise<unknown>;
+    mockQuery.mockImplementation(async (sql: string) =>
+      /FROM tax_parameters/.test(sql)
+        ? { rows: [{ params: { salario_minimo_general_diario: 315.04, salario_minimo_frontera_diario: 440.87 } }] }
+        : reads(sql)
+    );
+  };
+  // 440.87 a day by contract, in an entity of the border zone: 3 000.00 is within 15 × 440.87.
+  beforeEach(() => workerPaid('160917.55'));
+  const written = (): { isr: unknown; net: unknown; cash: unknown; details: Record<string, unknown> } => {
+    const { params } = insercionDelRecibo();
+    return {
+      isr: params[23], net: params[29], cash: params[35],
+      details: JSON.parse(params[31] as string) as Record<string, unknown>,
+    };
+  };
+  const amountOf = (taxType: string): string | undefined =>
+    renglonesEscritos().find((r) => r.tax_type === taxType)?.tax_amount;
+
+  it('from May 2024: nothing withheld, nothing credited, nothing handed over, and the note names the article', async () => {
+    await calculatePaycheck(ENTRADA);
+    const w = written();
+    // 3 000.00 − 60.00 of the INFONAVIT credit; the 158.57 are not withheld, nor the 75.50 of
+    // the worker's IMSS quota, which the employer pays (LSS art. 36, MNE-001-924).
+    expect({ isr: w.isr, net: w.net, cash: w.cash }).toEqual({ isr: 0, net: 2940, cash: '0.0000' });
+    expect(w.details.minimum_wage_isr_exemption).toMatchObject({
+      treatment: 'not_withheld', zone: 'northern_border', zone_declared_by: 'entity', minimum_of_period: '6613.05',
+      taxable_of_period: '3000.00', tariff_isr_not_withheld: '158.57',
+    });
+    expect(w.details.employment_subsidy_excess_not_paid).toBe('406.6200');
+    expect({ isr: amountOf('isr'), subsidy: amountOf('subsidio_empleo') }).toEqual({ isr: '0.0000', subsidy: '0.0000' });
+    const note = renglonesEscritos().find((r) => r.tax_type === 'isr')?.notas;
+    expect(note).toMatch(/^Art\. 96 LISR quincenal · not withheld, LISR art\. 96, first paragraph: .* the tariff gives 158\.57 · /);
+    expect(mockGetPolicy).not.toHaveBeenCalledWith(expect.anything(), 'minimum_wage_isr_exemption', undefined);
+  });
+
+  it('before May 2024 the cash handed over is still the excess over the tariff, 406.62 − 158.57 = 248.05', async () => {
+    paidShare = 1;
+    await calculatePaycheck(ENTRADA);
+    const w = written();
+    expect({ isr: w.isr, net: w.net, cash: w.cash }).toEqual({ isr: 0, net: 3188.05, cash: '248.0500' });
+    // What the tariff would have absorbed is neither paid nor credited.
+    expect(w.details.employment_subsidy_excess_not_paid).toBe('158.5700');
+    expect({ credited: amountOf('subsidio_empleo'), cash: amountOf('subsidio_entregado_efectivo') }).toEqual({
+      credited: '0.0000', cash: '248.0500',
+    });
+  });
+
+  // MNE-001-924 (#1076) · LSS art. 36. The worker's quota (75.50) moves to the employer's side
+  // (300.00 of its own): nothing is withheld and the IMSS is owed the same 375.50.
+  it('the employer pays the worker\'s IMSS quota: the worker row at 0, and the quota on the employer side with its note', async () => {
+    const result = await calculatePaycheck(ENTRADA);
+    const { params } = insercionDelRecibo();
+    // imss_employee, imss_employer.
+    expect([params[25], params[27]]).toEqual([0, 375.5]);
+    expect(written().details.imss_worker_quota_absorbed).toBe(75.5);
+    expect(result.employer_taxes).toBe(525.5);
+    const imss = renglonesEscritos().filter((r) => r.tax_type.startsWith('imss'));
+    expect(imss.map((r) => `${r.lado} ${r.tax_type} ${r.tax_amount}`)).toEqual([
+      'EE imss 0.0000', 'ER imss 300.0000', 'ER imss_worker_quota_absorbed 75.5000',
+    ]);
+    const note = "worker's quota 75.50 paid in full by the employer, LSS art. 36: the worker earns the minimum wage as daily quota (zone northern_border, 440.87 a day)";
+    expect(imss[0].notas).toBe(`SBC 500 × 15 · ${note}`);
+    expect(imss[2].notas).toBe(note);
+  });
+
+  it('a worker above the minimum absorbs nothing: the quota is withheld as before', async () => {
+    // 500.00 a day by contract: above both minimums.
+    workerPaid('182500.00');
+    await calculatePaycheck(ENTRADA);
+    expect([insercionDelRecibo().params[25], insercionDelRecibo().params[27]]).toEqual([75.5, 300]);
+    expect(renglonesEscritos().map((r) => r.tax_type)).not.toContain('imss_worker_quota_absorbed');
+  });
+});
+
+describe('the work-risk premium of the registration is read once per run (MNE-001-927)', () => {
+  it('two paychecks of one run share one read, and the employer engine receives it', async () => {
+    const seen: unknown[] = [];
+    calculadoras.set('MX:imss_employer', {
+      jurisdiction: 'MX',
+      taxType: 'imss_employer',
+      calculate: async (input): Promise<TaxOutput> => {
+        seen.push(input.imss_risk_premiums);
+        return { jurisdiction: 'MX', tax_type: 'imss_employer', tax_amount: 300, taxable_wages_used: 7500 };
+      },
+    });
+    const run = {};
+    await calculatePaycheck(ENTRADA, undefined, run);
+    await calculatePaycheck({ ...ENTRADA, employee_id: 'emp-1' }, undefined, run);
+    const reads = mockQuery.mock.calls.filter((c) => /imss_risk_premiums/.test(String(c[0])));
+    expect(reads).toHaveLength(1);
+    expect(reads[0][1]).toEqual(['ent-1', 'tenant-1', '2026-01-01', '2026-01-15']);
+    expect(seen).toEqual([
+      { registration: 'A1234567890', windows: [expect.objectContaining({ premiumPercent: '1.50000', from: '2025-03-01' })] },
+      { registration: 'A1234567890', windows: [expect.objectContaining({ premiumPercent: '1.50000', from: '2025-03-01' })] },
+    ]);
+  });
+});
+
+// MNE-001-1118: IRS Pub 15 (2026) §15, https://www.irs.gov/publications/p15, read 2026-12-02 —
+// accident and health insurance premiums Exempt under social security and Medicare and under FUTA;
+// elective 401(k) deferrals Taxable under both. Each earning counts where its own mark says.
+describe('a US paycheck counts its FICA and its FUTA wages apart (MNE-001-1118)', () => {
+  it('ACCEPTANCE: 2,000.00 with 500.00 exempt from FUTA only → FICA 2,000.00, FUTA 1,500.00', () => {
+    expect(ficaAndFutaWages([
+      { earning_type: 'salary', amount: 1500 },
+      { earning_type: 'other', amount: 500, is_taxable_futa: false },
+    ], [])).toEqual({ fica: 2000, futa: 1500 });
+  });
+
+  it('an earning exempt from FICA only stays on the FUTA base', () => {
+    expect(ficaAndFutaWages([
+      { earning_type: 'salary', amount: 1500 },
+      { earning_type: 'other', amount: 500, is_taxable_fica: false },
+    ], [])).toEqual({ fica: 1500, futa: 2000 });
+  });
+
+  it('health insurance before tax leaves both bases; the 401(k) deferral and employer money leave neither', () => {
+    expect(ficaAndFutaWages(
+      [{ earning_type: 'salary', amount: 3000 }, { earning_type: 'other', amount: 500, is_taxable_futa: false }],
+      [
+        { deduction_type: 'health_insurance', is_pre_tax: true, amount: 200 },
+        { deduction_type: '401k', is_pre_tax: true, amount: 300 },
+        { deduction_type: 'roth_401k', is_pre_tax: true, amount: 50 },
+        { deduction_type: '401k', is_pre_tax: true, is_employer_contribution: true, amount: 150 },
+        { deduction_type: 'union_dues', is_pre_tax: false, amount: 40 },
+      ]
+    )).toEqual({ fica: 3300, futa: 2800 });
   });
 });

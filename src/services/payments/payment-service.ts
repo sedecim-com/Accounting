@@ -27,23 +27,23 @@ import {
   type DiferenciaCambiaria,
 } from '../accounting/moneda-origen.js';
 import {
-  ivaToReclassify, entityUsesCashBasisIva, resolveInvoiceMetodoPago, issuedVatStillParked, issuedVatOfOpenBalance,
+  ivaToReclassify, RELEASE_DECIMALS, entityUsesCashBasisIva, resolveInvoiceMetodoPago, issuedVatStillParked, issuedVatOfOpenBalance,
   reclassRoles, DISCOUNT_VAT_CORRECTION_SOURCE,
 } from '../accounting/iva-cash-basis.js';
-import { iepsKeptOnAccount, iepsMovedForInvoice } from '../accounting/ieps-cash-basis.js';
+import { iepsKeptOnAccount, iepsMovedForInvoice, iepsTakenByRows } from '../accounting/ieps-cash-basis.js';
+import { atMinorUnit, finerThanMinorUnit, minorUnitDecimals } from '../fx/conversion.js';
 import {
-  ADVANCE_TREATMENTS, advanceBackOnAccount, advanceSourceNote, backAsAdvance, cancelsUncausedIva, isAdvanceTreatment, capKept, keptIvaOf, iepsTakeOf,
+  ADVANCE_TREATMENTS, advanceBackOnAccount, advanceSourceNote, backAsAdvance, cancelsUncausedIva, isAdvanceTreatment, capKept, keptIvaOf, iepsBackOf, iepsTakeOf,
   restitutedByRow, restitutedCash, restitutedOf, heldKeptByRow,
   keptOnAccount, keptRestitutions, releaseDayOf, reparkSameMonth, splitAdvance, storedAdvanceTreatment, takeFromAdvance, type AdvanceSplit, type AdvanceTake,
 } from './customer-advance.js';
 import { treatmentOfSales } from '../fiscal/sale-sources.js';
-import { NotFoundError, ValidationError, AccountingError } from '../../utils/errors.js';
+import { NotFoundError, ValidationError, AccountingError, ErrorCodes } from '../../utils/errors.js';
 import type { JournalEntry } from '../../types/index.js';
 import type { TranslationKey } from '../../i18n/index.js';
 import { registrarAuditoria, tenantDe } from '../audit/audit-log.js';
 import { billsDecidedByIngestion, cashLimitFinding, type CashDeductibilityFinding } from '../ap/cash-deductibility.js';
 import { getPolicy } from '../policy/policy-service.js';
-import { changePolicyHint } from '../policy/policy-hint.js';
 import { todayFor } from '../policy/today.js';
 import { FOREIGN_BANK_CODE, officialEnumeration } from '../sat/anexo24/official-enumerations.js';
 import { VENDOR_CREDIT_NOTE_SOURCE } from '../xml-ingestion/received-credit-note.js';
@@ -111,6 +111,14 @@ export interface EntradaPago {
    * DECIMAL(19,10) como string, igual que todo tipo de cambio del sistema.
    */
   exchangeRate?: string;
+  /**
+   * MNE-001-955 · what the bank moved, in the functional currency, when a
+   * foreign-currency payment (or, MNE-001-1150, receipt) goes through a bank
+   * account kept in it and the firm answers `bank_amount` to
+   * fx_payment_through_other_currency_account. The posting decides whether it
+   * applies (`declaredBankAmount`).
+   */
+  bankAmount?: string;
   /** Moneda del pago. Si se omite, se toma la del documento y se exige que
    *  todos coincidan. */
   currencyCode?: string;
@@ -215,42 +223,34 @@ export function assertRastroDePago(
   const cuenta = (entrada.cuentaDestino ?? '').trim();
 
   if (nacional !== '' && extranjero !== '') {
-    throw new ValidationError(
-      `El pago declara banco destino nacional («${nacional}») y extranjero («${extranjero}») a la vez. ` +
-        'El Anexo 24 pide la CLAVE del catálogo para el nacional y el NOMBRE para el extranjero: ' +
-        'declarar los dos afirma dos cosas incompatibles sobre el mismo movimiento, y el archivo ' +
-        'las lleva tal cual a la autoridad.' +
+    throw new ValidationError({
+      key: 'error.VALIDATION_ERROR.payment.destination_bank_both',
+      params: {
+        national: nacional,
+        foreign: extranjero,
         // #532: 999 is the code the file itself puts on a foreign bank, next to its name.
-        (nacional === FOREIGN_BANK_CODE
-          ? ` Un banco extranjero se da sólo con su nombre: la póliza le pone la clave ${FOREIGN_BANK_CODE} al escribirlo.`
-          : '')
-    );
+        foreignCode: nacional === FOREIGN_BANK_CODE ? 'yes' : 'no',
+        code: FOREIGN_BANK_CODE,
+      },
+    });
   }
   if (nacional !== '' && nacional.length !== LARGO_CLAVE_BANCO) {
-    throw new ValidationError(
-      `La clave de banco destino «${nacional}» tiene ${nacional.length} caracteres y el c_Banco ` +
-        `del SAT son ${LARGO_CLAVE_BANCO}. Un banco no se identifica por su nombre en este campo: ` +
-        'si el banco es extranjero, dilo con el nombre en el campo de banco extranjero.'
-    );
+    throw new ValidationError({
+      key: 'error.VALIDATION_ERROR.payment.destination_bank_length',
+      params: { national: nacional, length: nacional.length, expected: LARGO_CLAVE_BANCO },
+    });
   }
   // MNE-001-569 · the list the vouchers file is judged by, as #611 checks the
   // payer's bank: a code off it would be stored and then block the month.
   if (nacional !== '' && !officialEnumeration('c_Banco').has(nacional)) {
-    throw new ValidationError(
-      `La clave de banco destino «${nacional}» no está en el catálogo c_Banco del SAT (tres dígitos ` +
-        'de la lista publicada). Si el banco es extranjero, dilo con su nombre en el campo de banco extranjero.'
-    );
+    throw new ValidationError({ key: 'error.VALIDATION_ERROR.payment.destination_bank_off_list', params: { national: nacional } });
   }
   // El banco sin la cuenta es media pista. En el nodo de transferencia del
   // Anexo 24 la cuenta destino es lo obligatorio y el banco lo opcional, así
   // que guardar el banco solo produce exactamente el dato que el archivo NO
   // puede usar, y lo produce con aire de estar completo.
   if (cuenta === '' && (nacional !== '' || extranjero !== '')) {
-    throw new ValidationError(
-      'Se indicó el banco destino y no la cuenta destino. En la póliza del Anexo 24 la cuenta ' +
-        'destino es el dato obligatorio del nodo de transferencia y el banco el opcional: el banco ' +
-        'solo no permite emitir el rastro y sí aparenta que el pago ya lo tiene.'
-    );
+    throw new ValidationError({ key: 'error.VALIDATION_ERROR.payment.destination_account_missing' });
   }
 
   // El número de cheque pertenece al cheque. Escribirlo sobre una
@@ -259,12 +259,10 @@ export function assertRastroDePago(
   // hecho que `payment_method = 'check'` (:1275).
   const cheque = (entrada.checkNumber ?? '').trim();
   if (cheque !== '' && entrada.paymentMethod !== 'check') {
-    throw new ValidationError(
-      `Se dio número de cheque («${cheque}») a un pago ${lado === 'cliente' ? 'cobrado' : 'hecho'} ` +
-        `por «${entrada.paymentMethod}». El número de cheque identifica un cheque: sobre otro método ` +
-        'la póliza del Anexo 24 declararía un cheque que no existe. Usa la referencia bancaria para ' +
-        'el folio de una transferencia.'
-    );
+    throw new ValidationError({
+      key: 'error.VALIDATION_ERROR.payment.cheque_on_other_method',
+      params: { cheque, side: lado, method: entrada.paymentMethod },
+    });
   }
 }
 
@@ -289,47 +287,32 @@ export function assertPayerTrace(
   // Cheque/@Num allows 20 characters: a longer one would make the whole
   // vouchers file fail the XSD, so the receipt that brings it is refused.
   if (side === 'cliente' && (input.checkNumber ?? '').trim().length > 20) {
-    throw new ValidationError(
-      `El número de cheque «${(input.checkNumber ?? '').trim()}» pasa de los 20 caracteres que admite el ` +
-        'nodo Cheque de la póliza del Anexo 24.'
-    );
+    throw new ValidationError({
+      key: 'error.VALIDATION_ERROR.payment.cheque_too_long',
+      params: { cheque: (input.checkNumber ?? '').trim() },
+    });
   }
   if (bank === '' && foreign === '' && account === '') return;
   if (side === 'proveedor') {
-    throw new ValidationError(
-      'El banco y la cuenta del pagador sólo se capturan en un cobro. En un pago a proveedor el ' +
-        'origen es nuestra cuenta bancaria (`--bank`), y su clave c_Banco vive en esa cuenta.'
-    );
+    throw new ValidationError({ key: 'error.VALIDATION_ERROR.payment.payer_bank_on_vendor_payment' });
   }
   if (!METHODS_WITH_AN_ORIGIN_BANK.includes(input.paymentMethod)) {
-    throw new ValidationError(
-      `Se dio banco o cuenta del cliente a un cobro por «${input.paymentMethod}». Sólo un cheque o ` +
-        'una transferencia declaran de qué banco salió el dinero en la póliza del Anexo 24.'
-    );
+    throw new ValidationError({ key: 'error.VALIDATION_ERROR.payment.payer_bank_method', params: { method: input.paymentMethod } });
   }
   if (bank !== '' && foreign !== '') {
-    throw new ValidationError(
-      `El cobro declara banco del cliente nacional («${bank}») y extranjero («${foreign}») a la vez. ` +
-        `Un banco extranjero se da sólo con su nombre: la póliza le pone la clave ${FOREIGN_BANK_CODE} al escribirlo.`
-    );
+    throw new ValidationError({
+      key: 'error.VALIDATION_ERROR.payment.payer_bank_both',
+      params: { bank, foreign, code: FOREIGN_BANK_CODE },
+    });
   }
   if (bank !== '' && !officialEnumeration('c_Banco').has(bank)) {
-    throw new ValidationError(
-      `La clave de banco del cliente «${bank}» no está en el catálogo c_Banco del SAT (tres dígitos ` +
-        'de la lista publicada). Si el banco es extranjero, dilo con su nombre en el campo de banco extranjero.'
-    );
+    throw new ValidationError({ key: 'error.VALIDATION_ERROR.payment.payer_bank_off_list', params: { bank } });
   }
   if (account !== '' && bank === '' && foreign === '') {
-    throw new ValidationError(
-      'Se indicó la cuenta del cliente y no su banco. El nodo de pago de la póliza exige el banco de ' +
-        'origen: la cuenta sola no permite emitirlo y sí aparenta que el cobro ya tiene su rastro.'
-    );
+    throw new ValidationError({ key: 'error.VALIDATION_ERROR.payment.payer_account_without_bank' });
   }
   if (account.length > 50 || foreign.length > 150) {
-    throw new ValidationError(
-      'La cuenta del cliente admite hasta 50 caracteres y el nombre de su banco extranjero hasta 150, ' +
-        'los mismos límites del nodo de pago de la póliza.'
-    );
+    throw new ValidationError({ key: 'error.VALIDATION_ERROR.payment.payer_trace_too_long' });
   }
 }
 
@@ -397,12 +380,10 @@ export interface OpcionesPago {
 
 function assertEstado(status: string | undefined): void {
   if (status !== undefined && status !== ESTADO) {
-    throw new AccountingError(
-      'PAYMENT_STATE_UNSUPPORTED',
-      `Un pago sólo puede registrarse como '${ESTADO}': mnemosine registra pagos que YA ocurrieron. ` +
-        `El estado '${status}' pertenece a un programador de pagos que no existe, y un pago que no ` +
-        `ha salido del banco no puede tocar el mayor.`
-    );
+    throw new AccountingError('PAYMENT_STATE_UNSUPPORTED', {
+      key: 'error.PAYMENT_STATE_UNSUPPORTED',
+      params: { state: ESTADO, status },
+    });
   }
 }
 
@@ -414,14 +395,10 @@ function assertEstado(status: string | undefined): void {
 function assertAplicaciones(entrada: EntradaPago, lado: 'cliente' | 'proveedor'): void {
   const aCuenta = entrada.onAccount === true;
   if (entrada.applications.length === 0 && !aCuenta) {
-    throw new ValidationError(
-      'Un pago sin aplicar a ningún documento no libera saldo ni acredita IVA: indica a qué se aplica.'
-    );
+    throw new ValidationError({ key: 'error.VALIDATION_ERROR.payment.no_application' });
   }
   if (entrada.applications.length === 0 && aCuenta && !entrada.counterpartyId) {
-    throw new ValidationError(
-      `Un anticipo sin documento necesita el ${lado} explícito: sin documento no hay de dónde deducirlo.`
-    );
+    throw new ValidationError({ key: 'error.VALIDATION_ERROR.payment.advance_without_party', params: { side: lado } });
   }
 
   // Un documento repetido pasaba las dos validaciones y se restaba DOS veces.
@@ -433,10 +410,7 @@ function assertAplicaciones(entrada: EntradaPago, lado: 'cliente' | 'proveedor')
   const vistos = new Set<string>();
   for (const a of entrada.applications) {
     if (vistos.has(a.documentId)) {
-      throw new ValidationError(
-        `El documento ${a.documentId} aparece dos veces en el mismo pago. ` +
-          'Súmalas en una sola aplicación: repetirlo restaría su saldo dos veces.'
-      );
+      throw new ValidationError({ key: 'error.VALIDATION_ERROR.payment.document_repeated', params: { document: a.documentId } });
     }
     vistos.add(a.documentId);
   }
@@ -459,11 +433,7 @@ function assertAplicaciones(entrada: EntradaPago, lado: 'cliente' | 'proveedor')
     (a) => a.discountAmount !== undefined && new Decimal(a.discountAmount).greaterThan(0)
   );
   if (conDescuento && lado === 'cliente') {
-    throw new ValidationError(
-      'Un descuento concedido a un cliente no es una línea del cobro: es una NOTA DE CRÉDITO, ' +
-        'con su documento y su CFDI de egreso. Emítela con `mnemosine credit-note create --type descuento` ' +
-        'y aplícala a la factura.'
-    );
+    throw new ValidationError({ key: 'error.VALIDATION_ERROR.payment.customer_discount_is_credit_note' });
   }
 
   // Sólo EFECTIVO: el descuento extingue pasivo pero no salió del banco, así
@@ -479,31 +449,64 @@ function assertAplicaciones(entrada: EntradaPago, lado: 'cliente' | 'proveedor')
   // Aplicar de menos SIN pedirlo sigue rechazándose: el que suma mal debe
   // enterarse, no ganar un anticipo por accidente.
   if (total.greaterThan(entrada.paymentAmount)) {
-    throw new ValidationError(
-      `Las aplicaciones suman ${total.toFixed(2)} y el pago es de ` +
-        `${new Decimal(entrada.paymentAmount).toFixed(2)}: no se puede aplicar más de lo que se pagó.`
-    );
+    throw new ValidationError({
+      key: 'error.VALIDATION_ERROR.payment.applications_exceed_amount',
+      params: { total: total.toFixed(2), amount: new Decimal(entrada.paymentAmount).toFixed(2) },
+    });
   }
   if (!total.equals(entrada.paymentAmount) && !aCuenta) {
-    throw new ValidationError(
-      `Las aplicaciones suman ${total.toFixed(2)} y el pago es de ` +
-        `${new Decimal(entrada.paymentAmount).toFixed(2)}. Tienen que coincidir: lo que sobra ` +
-        'quedaría cargado a la cuenta de control sin bajar de ningún auxiliar. Si el remanente ' +
-        `es deliberado, dilo con onAccount (--on-account): quedará como anticipo ${
-          lado === 'cliente' ? 'del cliente' : 'a proveedores'
-        }.`
-    );
+    throw new ValidationError({
+      key: 'error.VALIDATION_ERROR.payment.applications_mismatch',
+      params: { total: total.toFixed(2), amount: new Decimal(entrada.paymentAmount).toFixed(2), side: lado },
+    });
   }
+}
+
+/**
+ * MNE-001-862 parts 2e and 2d · A receipt or a payment is money, and money is
+ * stated at the minor unit of its currency. An amount finer than that is
+ * refused, never cut: the cash, its applications, its withholdings or
+ * discounts and a credit transfer would each post a line the ledger does not
+ * hold.
+ */
+function assertAtMinorUnit(side: 'cliente' | 'proveedor', currency: string, amounts: readonly (string | undefined)[]): void {
+  const finer = finerThanMinorUnit(currency.trim(), amounts);
+  if (finer !== undefined) {
+    throw new ValidationError({
+      key: side === 'cliente'
+        ? 'error.VALIDATION_ERROR.customer_amount_minor_unit'
+        : 'error.VALIDATION_ERROR.vendor_amount_minor_unit',
+      params: { amount: finer, currency: currency.trim(), decimals: minorUnitDecimals(currency.trim()) },
+    });
+  }
+}
+
+/**
+ * MNE-001-955 · What the bank moved is money in the functional currency: more
+ * than zero, at its minor unit. Refused by key, never cut. MNE-001-1150: the
+ * receipt side refuses a fraction under the customer's key.
+ */
+function assertBankAmount(amount: string, functional: string, side: 'cliente' | 'proveedor'): void {
+  let positive = false;
+  try {
+    positive = new Decimal(amount).greaterThan(0);
+  } catch {
+    // Not a number: refused below like zero.
+  }
+  if (!positive) {
+    throw new ValidationError({ key: 'error.VALIDATION_ERROR.payment.bank_amount_not_positive', params: { amount } });
+  }
+  assertAtMinorUnit(side, functional, [amount]);
 }
 
 /** La moneda del documento tiene que ser la del pago. */
 function assertMoneda(numero: string, delDocumento: string, delPago: string | undefined): void {
   const pago = delPago ?? delDocumento;
   if (delDocumento !== pago) {
-    throw new ValidationError(
-      `${numero} está en ${delDocumento} y el pago en ${pago}. Un importe en otra moneda ` +
-        'se restaría crudo del saldo y se asentaría crudo, sin tipo de cambio.'
-    );
+    throw new ValidationError({
+      key: 'error.VALIDATION_ERROR.payment.currency_mismatch',
+      params: { document: numero, documentCurrency: delDocumento, paymentCurrency: pago },
+    });
   }
 }
 
@@ -511,8 +514,8 @@ function assertMoneda(numero: string, delDocumento: string, delPago: string | un
  * R4 · The exchange context of a payment or a collection, or null when its
  * documents are in the entity's functional currency.
  *
- * assertMoneda already made the payment and its documents share a currency;
- * what is left is whether that currency is the functional one. If it is not,
+ * assertMoneda and assertOneCurrency already made the payment and its
+ * documents share a currency; what is left is whether that currency is the functional one. If it is not,
  * the entry needs the rate of the PAYMENT DAY: explicit from the caller, or
  * resolved from exchange_rates with the source the `fuente_tipo_cambio`
  * policy dictates. Each document is extinguished at the rate it was born
@@ -539,19 +542,15 @@ async function foreignCurrencyContext(
   for (const a of apps) {
     const th = new Decimal(a.tasaHistorica || '0');
     if (!th.greaterThan(0) || th.equals(1)) {
-      throw new ValidationError(
-        `${a.numero} está en ${moneda} pero su exchange_rate es ` +
-          `${a.tasaHistorica} (el default de captura): se asentó sin ` +
-          `convertir. Corrige el documento antes de ${settle} — la diferencia ` +
-          `cambiaria se mide contra la tasa a la que el documento nació (NIF B-15).`
-      );
+      throw new ValidationError({
+        key: 'error.VALIDATION_ERROR.payment.document_rate_missing',
+        params: { document: a.numero, currency: moneda, rate: String(a.tasaHistorica), settle },
+      });
     }
   }
   if (entrada.exchangeRate !== undefined) {
     if (!new Decimal(entrada.exchangeRate).greaterThan(0)) {
-      throw new ValidationError(
-        `El tipo de cambio del pago (${entrada.exchangeRate}) tiene que ser mayor que cero.`
-      );
+      throw new ValidationError({ key: 'error.VALIDATION_ERROR.payment.rate_not_positive', params: { rate: entrada.exchangeRate } });
     }
     return { moneda, monedaFuncional: funcional, tasaPago: entrada.exchangeRate, fuenteTasa: 'parametro', aplicaciones: apps };
   }
@@ -582,10 +581,7 @@ async function assertPayableBankAccount(
   );
   if (r.rows.length === 0) throw new NotFoundError('Bank Account', bankAccountId);
   if (!r.rows[0].is_active) {
-    throw new ValidationError(
-      `La cuenta bancaria "${r.rows[0].account_name}" está inactiva: no registra movimientos nuevos. ` +
-        'Elige una cuenta activa de `bank account list`.'
-    );
+    throw new ValidationError({ key: 'error.VALIDATION_ERROR.payment.bank_account_inactive', params: { account: r.rows[0].account_name } });
   }
 }
 
@@ -611,16 +607,18 @@ export async function recordVendorPayment(
     // histórica viaja junto a lo aplicado, porque cada pasivo se extingue
     // al tipo al que nació.
     const fxApps: AplicacionCambiaria[] = [];
+    // MNE-001-531: each bill's vendor, from its locked row, in the caller's order.
+    const billVendors: string[] = [];
 
     // Las facturas se leen ACOTADAS POR ENTIDAD y con FOR UPDATE: sin el
     // filtro, conocer el UUID bastaría para pagar el gasto de otra entidad;
     // sin el candado, dos pagos simultáneos leerían el mismo saldo.
     for (const app of entrada.applications) {
       const r = await client.query<{
-        id: string; bill_number: string; amount_due: string; vendor_id: string;
+        id: string; bill_number: string; amount_due: string; total_amount: string; vendor_id: string;
         status: string; currency_code: string; exchange_rate: string;
       }>(
-        `SELECT id, bill_number, amount_due, vendor_id, status, currency_code,
+        `SELECT id, bill_number, amount_due, total_amount, vendor_id, status, currency_code,
                 exchange_rate::text AS exchange_rate
            FROM bills WHERE id = $1 AND entity_id = $2 FOR UPDATE`,
         [app.documentId, entrada.entityId]
@@ -635,18 +633,19 @@ export async function recordVendorPayment(
       // un borrador: se restaba su saldo y se posteaba el asiento de pago
       // contra un pasivo que nadie había reconocido.
       if (!PAGABLES.includes(bill.status as (typeof PAGABLES)[number])) {
-        throw new ValidationError(
-          `${bill.bill_number} está en "${bill.status}" y sólo se puede pagar un gasto ` +
-            `${PAGABLES.join(', ')}: su pasivo tiene que estar en el mayor primero.`
-        );
+        throw new ValidationError({
+          key: 'error.VALIDATION_ERROR.payment.bill_not_payable',
+          params: { bill: bill.bill_number, status: bill.status, payable: PAGABLES.join(', ') },
+        });
       }
       assertMoneda(bill.bill_number, bill.currency_code, entrada.currencyCode);
       if (entrada.counterpartyId && entrada.counterpartyId !== bill.vendor_id) {
-        throw new ValidationError(
-          `${bill.bill_number} es del proveedor ${bill.vendor_id} y el pago se atribuye a ` +
-            `${entrada.counterpartyId}: el pago quedaría en el auxiliar equivocado.`
-        );
+        throw new ValidationError({
+          key: 'error.VALIDATION_ERROR.payment.bill_other_vendor',
+          params: { bill: bill.bill_number, vendor: bill.vendor_id, counterparty: entrada.counterpartyId },
+        });
       }
+      billVendors.push(bill.vendor_id);
       const aplicado = new Decimal(app.amountApplied);
       const descuento = new Decimal(app.discountAmount ?? '0');
       const saldo = new Decimal(bill.amount_due);
@@ -654,10 +653,13 @@ export async function recordVendorPayment(
       // proveedor deja de tener derecho a cobrar es la suma de los dos.
       const extingue = aplicado.plus(descuento);
       if (extingue.greaterThan(saldo)) {
-        throw new ValidationError(
-          `${bill.bill_number} debe ${saldo.toFixed(2)} y se intentan extinguir ${extingue.toFixed(2)} ` +
-            `(${aplicado.toFixed(2)} de efectivo + ${descuento.toFixed(2)} de descuento).`
-        );
+        throw new ValidationError({
+          key: 'error.VALIDATION_ERROR.payment.bill_exceeds_due',
+          params: {
+            bill: bill.bill_number, due: saldo.toFixed(2), settled: extingue.toFixed(2),
+            cash: aplicado.toFixed(2), discount: descuento.toFixed(2),
+          },
+        });
       }
       const nuevo = saldo.minus(extingue);
       const estado = nuevo.lessThanOrEqualTo(0) ? 'paid' : 'partially_paid';
@@ -672,16 +674,18 @@ export async function recordVendorPayment(
         aplicado: aplicado.toFixed(4),
         descuento: descuento.toFixed(4),
         tasaHistorica: bill.exchange_rate,
+        // MNE-001-862: what was settled before, for the telescoped settlement of the payable.
+        priorApplied: new Decimal(bill.total_amount).minus(saldo).toFixed(4),
       });
     }
+    await assertOneParty(client, entrada.entityId, 'vendor', documentos, billVendors);
+    assertOneCurrency('vendor', documentos);
 
     const fx = await foreignCurrencyContext(client, entrada, documentos, fxApps, 'pagarlo');
+    if (entrada.bankAmount !== undefined && fx) assertBankAmount(entrada.bankAmount, fx.monedaFuncional, 'proveedor');
 
-    const vendorId = entrada.counterpartyId
-      ?? (await client.query<{ vendor_id: string }>(
-        `SELECT vendor_id FROM bills WHERE id = $1`, [entrada.applications[0].documentId]
-      )).rows[0]?.vendor_id;
-    if (!vendorId) throw new ValidationError('No se pudo determinar el proveedor del pago.');
+    const vendorId = entrada.counterpartyId ?? billVendors[0];
+    if (!vendorId) throw new ValidationError({ key: 'error.VALIDATION_ERROR.payment.vendor_unresolved' });
 
     // T23b · EL ANTICIPO A PROVEEDOR TAMBIÉN TIENE MONEDA, Y ERA UN LITERAL.
     //
@@ -703,16 +707,17 @@ export async function recordVendorPayment(
       vendorAdvanceCurrency = entrada.currencyCode ?? v.rows[0].currency_code;
       const functionalCurrency = await functionalCurrencyOf(client, entrada.entityId);
       if (vendorAdvanceCurrency !== functionalCurrency) {
-        throw new ValidationError(
-          `El anticipo viene en ${vendorAdvanceCurrency} y esta entidad lleva sus libros en ` +
-            `${functionalCurrency}. No lo registro convertido porque la tasa y su fuente las decide ` +
-            'el despacho en la política `fuente_tipo_cambio`, no yo; y no lo registro sin convertir ' +
-            'porque asentaría una cifra de otra moneda como si fuera de ésta. Aplica el pago a un ' +
-            `documento en su moneda, o registra el anticipo en ${functionalCurrency}.`
-        );
+        throw new ValidationError({
+          key: 'error.VALIDATION_ERROR.payment.advance_other_currency',
+          params: { currency: vendorAdvanceCurrency, functional: functionalCurrency, side: 'proveedor' },
+        });
       }
     }
 
+    assertAtMinorUnit('proveedor', vendorAdvanceCurrency ?? currencyOf(documentos), [
+      entrada.paymentAmount,
+      ...entrada.applications.flatMap((a) => [a.amountApplied, a.discountAmount]),
+    ]);
     const paymentNumber = await nextEntityNumber(client, entrada.entityId, 'vendor_payment', 'VPMT', entrada.paymentDate);
     const paymentId = uuidv4();
 
@@ -748,9 +753,10 @@ export async function recordVendorPayment(
 
     for (const app of entrada.applications) {
       await client.query(
-        `INSERT INTO payment_applications (id, payment_id, bill_id, amount_applied, discount_amount)
-         VALUES ($1,$2,$3,$4,$5)`,
-        [uuidv4(), paymentId, app.documentId, app.amountApplied, app.discountAmount ?? 0]
+        // MNE-001-678: cash applied with the payment is applied on the payment's day.
+        `INSERT INTO payment_applications (id, payment_id, bill_id, amount_applied, discount_amount, applied_on)
+         VALUES ($1,$2,$3,$4,$5,$6)`,
+        [uuidv4(), paymentId, app.documentId, app.amountApplied, app.discountAmount ?? 0, entrada.paymentDate]
       );
       // amount_paid recibe SÓLO el efectivo; el saldo baja por los dos. Un
       // descuento no es dinero cobrado: contarlo como pagado inflaría lo que
@@ -788,6 +794,7 @@ export async function recordVendorPayment(
         payment_date: entrada.paymentDate,
         bank_account_id: entrada.bankAccountId ?? null,
         journal_entry_id: null,
+        bank_amount: entrada.bankAmount ?? null,
         // MNE-001-508: `fx` is null in the functional currency; a foreign
         // cheque keeps crediting on its payment day.
         holdsIvaUntilCashed: entrada.paymentMethod === 'check' && !fx,
@@ -818,6 +825,8 @@ export async function recordVendorPayment(
           billNumber: documentos.length === 0 ? paymentNumber : judged.map((d) => d.numero).join(', '),
           amount: entrada.paymentAmount,
           currency: vendorAdvanceCurrency ?? currencyOf(documentos),
+          // MNE-001-1053: the rate the payment is booked at (null in the functional currency).
+          rate: fx?.tasaPago ?? null,
           onDate: toCalendarDate(entrada.paymentDate),
           source: 'vendor_payment',
           billIds: judged.map((d) => d.id),
@@ -896,6 +905,8 @@ export async function recordCustomerPayment(
     // What the exchange breakdown needs from each invoice: the rate its
     // receivable was born with travels next to what is applied.
     const fxApps: AplicacionCambiaria[] = [];
+    // MNE-001-531: each invoice's customer, from its locked row, in the caller's order.
+    const invoiceCustomers: string[] = [];
 
     for (const app of entrada.applications) {
       const r = await client.query<{
@@ -912,24 +923,26 @@ export async function recordCustomerPayment(
 
       const inv = r.rows[0];
       if (!COBRABLES.includes(inv.status as (typeof COBRABLES)[number])) {
-        throw new ValidationError(
-          `${inv.invoice_number} está en "${inv.status}" y sólo se puede cobrar una factura ` +
-            `${COBRABLES.join(', ')}: su ingreso tiene que estar en el mayor primero.`
-        );
+        throw new ValidationError({
+          key: 'error.VALIDATION_ERROR.payment.invoice_not_collectible',
+          params: { invoice: inv.invoice_number, status: inv.status, collectible: COBRABLES.join(', ') },
+        });
       }
       assertMoneda(inv.invoice_number, inv.currency_code, entrada.currencyCode);
       if (entrada.counterpartyId && entrada.counterpartyId !== inv.customer_id) {
-        throw new ValidationError(
-          `${inv.invoice_number} es del cliente ${inv.customer_id} y el cobro se atribuye a ` +
-            `${entrada.counterpartyId}: quedaría en el auxiliar equivocado.`
-        );
+        throw new ValidationError({
+          key: 'error.VALIDATION_ERROR.payment.invoice_other_customer',
+          params: { invoice: inv.invoice_number, customer: inv.customer_id, counterparty: entrada.counterpartyId },
+        });
       }
+      invoiceCustomers.push(inv.customer_id);
       const aplicado = new Decimal(app.amountApplied);
       const saldo = new Decimal(inv.amount_due);
       if (aplicado.greaterThan(saldo)) {
-        throw new ValidationError(
-          `${inv.invoice_number} debe ${saldo.toFixed(2)} y se intentan aplicar ${aplicado.toFixed(2)}.`
-        );
+        throw new ValidationError({
+          key: 'error.VALIDATION_ERROR.payment.invoice_exceeds_due',
+          params: { invoice: inv.invoice_number, due: saldo.toFixed(2), applied: aplicado.toFixed(2) },
+        });
       }
       const nuevo = saldo.minus(aplicado);
       documentos.push({
@@ -948,6 +961,8 @@ export async function recordCustomerPayment(
         documentTotal: new Decimal(inv.total_amount).toFixed(4),
       });
     }
+    await assertOneParty(client, entrada.entityId, 'customer', documentos, invoiceCustomers);
+    assertOneCurrency('customer', documentos);
 
     // MNE-001-082 · A FOREIGN-CURRENCY COLLECTION CONVERTS AND REALISES ITS
     // DIFFERENCE (NIF B-15), with the same reader the vendor payment uses:
@@ -955,6 +970,8 @@ export async function recordCustomerPayment(
     // the cash comes in at the rate of the collection day, and the gap goes
     // to utilidad_cambiaria / perdida_cambiaria.
     const fx = await foreignCurrencyContext(client, entrada, documentos, fxApps, 'cobrarlo');
+    // MNE-001-1150: what the bank credited, checked as on the vendor side.
+    if (entrada.bankAmount !== undefined && fx) assertBankAmount(entrada.bankAmount, fx.monedaFuncional, 'cliente');
     // Cash left on account in another currency is refused, not converted:
     // applying it later (`applyCustomerPayment`) and unapplying it do not
     // convert, so an advance born here would be moved later as if its dollars
@@ -963,20 +980,15 @@ export async function recordCustomerPayment(
       const applied = fxApps.reduce((s, a) => s.plus(a.aplicado), new Decimal(0));
       const onAccount = new Decimal(entrada.paymentAmount).minus(applied);
       if (onAccount.greaterThan(0)) {
-        throw new AccountingError(
-          'FX_AR_ON_ACCOUNT_NOT_WIRED',
-          `El cobro en ${fx.moneda} deja ${onAccount.toFixed(2)} a cuenta del cliente. Un saldo a ` +
-            'cuenta en otra moneda todavía no se puede aplicar ni desaplicar convertido, así que ' +
-            `no lo registro: aplica el cobro completo a facturas en ${fx.moneda}.`
-        );
+        throw new AccountingError('FX_AR_ON_ACCOUNT_NOT_WIRED', {
+          key: 'error.FX_AR_ON_ACCOUNT_NOT_WIRED.receipt',
+          params: { currency: fx.moneda, amount: onAccount.toFixed(2) },
+        });
       }
     }
 
-    const customerId = entrada.counterpartyId
-      ?? (await client.query<{ customer_id: string }>(
-        `SELECT customer_id FROM invoices WHERE id = $1`, [entrada.applications[0].documentId]
-      )).rows[0]?.customer_id;
-    if (!customerId) throw new ValidationError('No se pudo determinar el cliente del cobro.');
+    const customerId = entrada.counterpartyId ?? invoiceCustomers[0];
+    if (!customerId) throw new ValidationError({ key: 'error.VALIDATION_ERROR.payment.customer_unresolved' });
 
     // Anticipo puro (049): sin documento no hay moneda de referencia — se
     // toma la del cliente, verificando de paso que existe EN ESTA entidad.
@@ -1006,17 +1018,17 @@ export async function recordCustomerPayment(
       // and the advance was the door through which that promise was not kept.
       const functionalCurrency = await functionalCurrencyOf(client, entrada.entityId);
       if (advanceCurrency !== functionalCurrency) {
-        throw new ValidationError(
-          `El anticipo viene en ${advanceCurrency} y esta entidad lleva sus libros en ` +
-            `${functionalCurrency}. No lo registro convertido porque la tasa y su fuente ` +
-            'las decide el despacho en la política `fuente_tipo_cambio`, no yo; y no lo ' +
-            'registro sin convertir porque asentaría una cifra de otra moneda como si fuera ' +
-            'de ésta. Aplica el cobro a un documento en su moneda, o registra el anticipo en ' +
-            `${functionalCurrency}.`
-        );
+        throw new ValidationError({
+          key: 'error.VALIDATION_ERROR.payment.advance_other_currency',
+          params: { currency: advanceCurrency, functional: functionalCurrency, side: 'cliente' },
+        });
       }
     }
 
+    assertAtMinorUnit('cliente', advanceCurrency ?? currencyOf(documentos), [
+      entrada.paymentAmount,
+      ...entrada.applications.flatMap((a) => [a.amountApplied, a.withholdingIsr, a.withholdingIva]),
+    ]);
     const advance = await advanceSplitOf(client, entrada, documentos);
     const advanceInvoices = advance ? await openAdvanceInvoices(client, entrada.entityId, customerId) : [];
 
@@ -1087,6 +1099,7 @@ export async function recordCustomerPayment(
         payment_date: entrada.paymentDate,
         bank_account_id: entrada.bankAccountId ?? null,
         journal_entry_id: null,
+        bank_amount: entrada.bankAmount ?? null,
         advance_base_amount: advance?.base ?? null,
         advance_iva_amount: advance?.iva ?? null,
         advance_note: advance ? advanceSourceNote(advance) : null,
@@ -1242,7 +1255,7 @@ const PAGABLES = ['approved', 'posted', 'partially_paid'] as const;
 /** Una factura se cobra cuando ya salió al cliente y su ingreso está contabilizado. */
 const COBRABLES = ['sent', 'viewed', 'partially_paid', 'overdue'] as const;
 
-/** assertMoneda ya garantizó que son todas la misma. */
+/** assertMoneda (currency declared) or assertOneCurrency (none declared) already made them all one. */
 function currencyOf(documentos: DocumentoAplicado[]): string {
   return documentos[0]?.moneda ?? 'MXN';
 }
@@ -1280,16 +1293,16 @@ async function ejecutarEvento<T>(
 }
 
 /**
- * The two parties of a refused application, each as «number name», to word the
- * refusal. The decision is taken before, on the ids of the two locked rows:
- * this read takes no lock and decides nothing.
+ * The parties of a refused call, each as «number name», in the order of `ids`,
+ * to word the refusal. The decision is taken before, on the ids of the locked
+ * rows: this read takes no lock and decides nothing.
  */
 async function partyLabels(
   client: pg.PoolClient,
   entityId: string,
   kind: 'customer' | 'vendor',
-  ids: [string, string]
-): Promise<[string, string]> {
+  ids: readonly string[]
+): Promise<string[]> {
   const r = await client.query<{ id: string; number: string; name: string | null }>(
     kind === 'customer'
       ? `SELECT id, customer_number AS number,
@@ -1303,7 +1316,49 @@ async function partyLabels(
     const party = r.rows.find((row) => row.id === id);
     return party ? [party.number, party.name].filter(Boolean).join(' ') : id;
   };
-  return [label(ids[0]), label(ids[1])];
+  return ids.map(label);
+}
+
+/**
+ * MNE-001-531 · A receipt belongs to one customer and a payment to one vendor.
+ * With the party declared, the loop already refused any document of another;
+ * without it, the party is the documents' own, and documents of two parties
+ * have none. Refused before anything is written, naming each document and its
+ * party. `parties` holds each document's party from its locked row.
+ */
+async function assertOneParty(
+  client: pg.PoolClient,
+  entityId: string,
+  kind: 'customer' | 'vendor',
+  documents: readonly DocumentoAplicado[],
+  parties: readonly string[]
+): Promise<void> {
+  if (new Set(parties).size <= 1) return;
+  const labels = await partyLabels(client, entityId, kind, parties);
+  throw new ValidationError({
+    key: kind === 'customer'
+      ? 'error.VALIDATION_ERROR.payment.invoices_of_several_customers'
+      : 'error.VALIDATION_ERROR.payment.bills_of_several_vendors',
+    params: { documents: documents.map((d, i) => `${d.numero} (${labels[i]})`).join(', ') },
+  });
+}
+
+/**
+ * MNE-001-1159 · A payment is an amount in one currency, and each document is
+ * settled in its own at its own rate (NIF B-15). With the currency declared,
+ * assertMoneda already refused any document in another; without it, each
+ * document was compared with itself and the payment took the first one's
+ * currency, so documents in two currencies are refused before anything is
+ * written, naming each document and its currency.
+ */
+function assertOneCurrency(kind: 'customer' | 'vendor', documents: readonly DocumentoAplicado[]): void {
+  if (new Set(documents.map((d) => d.moneda)).size <= 1) return;
+  throw new ValidationError({
+    key: kind === 'customer'
+      ? 'error.VALIDATION_ERROR.payment.invoices_in_several_currencies'
+      : 'error.VALIDATION_ERROR.payment.bills_in_several_currencies',
+    params: { documents: documents.map((d) => `${d.numero} (${d.moneda})`).join(', ') },
+  });
 }
 
 interface PagoVivo {
@@ -1362,9 +1417,10 @@ async function cobroParaEscribir(
   if (r.rows.length === 0) throw new NotFoundError('Customer payment', paymentId);
   const pago = r.rows[0];
   if (pago.status !== ESTADO) {
-    throw new ValidationError(
-      `El cobro ${pago.payment_number} está en '${pago.status}': sólo un cobro 'completed' admite este evento.`
-    );
+    throw new ValidationError({
+      key: 'error.VALIDATION_ERROR.payment.not_completed',
+      params: { side: 'cliente', payment: pago.payment_number, status: pago.status },
+    });
   }
   return pago;
 }
@@ -1377,6 +1433,11 @@ async function cobroParaEscribir(
  * ledger would apply or undo cash before it happened. A cheque's cashing
  * (MNE-001-556) is one of those events. A hard-closed or locked period is
  * refused by posting itself.
+ *
+ * MNE-001-779 · An application or a transfer is not dated before the day the
+ * bank cashed the receipt's check either, even when that cashing posted no
+ * entry. An unapply is not held to it: it re-parks what its row stores, and a
+ * row that released at the cashing has the cashing's entry above it.
  */
 async function receiptEventDate(
   client: pg.PoolClient,
@@ -1398,11 +1459,23 @@ async function receiptEventDate(
         AND ((source_id = $2
               AND source_type IN ('customer_payment', 'receipt_application', 'receipt_unapplication', 'customer_cheque_cashing'))
           OR (source_type = '${CUSTOMER_CREDIT_TRANSFER_SOURCE}' AND source_id IN (
-                SELECT t.id FROM customer_payments t WHERE t.entity_id = $1 AND t.transferred_from_payment_id = $2)))`,
+                SELECT t.id FROM customer_payments t WHERE t.entity_id = $1 AND t.transferred_from_payment_id = $2))
+          -- MNE-001-499: so is its mirror, which gave the credit back on its own day.
+          OR reverses_entry_id IN (
+                SELECT o.id FROM journal_entries o
+                  JOIN customer_payments t ON t.id = o.source_id AND t.entity_id = $1 AND t.transferred_from_payment_id = $2
+                 WHERE o.entity_id = $1 AND o.source_type = '${CUSTOMER_CREDIT_TRANSFER_SOURCE}'))`,
     [entityId, receipt.id]
   );
   const recorded = toCalendarDate(receipt.payment_date);
   const since = last.rows[0]?.d && last.rows[0].d > recorded ? last.rows[0].d : recorded;
+  // MNE-001-779: a price paid by check is paid the day the bank cashes it (LIVA art. 1o.-B), and once
+  // cashed, an application causes the invoice's IVA on its own day. A cashing with the cash still on
+  // account posted no entry for `since` to see, so its day is read from the receipt. The later one speaks.
+  const cashedOn = receipt.check_cashed_date === null ? null : toCalendarDate(receipt.check_cashed_date);
+  if (event !== 'unapply' && cashedOn !== null && cashedOn >= since && date < cashedOn) {
+    throw new ValidationError({ key: `receipt.${event}.date_before_cashing` as const, params: { ...params, cashedOn } }, 'date');
+  }
   if (date < since) {
     throw new ValidationError(
       { key: `receipt.${event}.date_before_last_event` as const, params: { ...params, since } },
@@ -1474,11 +1547,17 @@ async function advanceLeft(
     covered = covered.plus(restitutedCash(r.iva, r.total, r.tax));
     own.add(r.invoice_id);
   }
+  // MNE-001-499 · a live transfer out took its share of the advance as an allocation does.
   const live = (await client.query<{ taken: string; cancelled: string }>(
     `SELECT (pa.advance_base_amount + pa.advance_iva_amount)::text AS taken, pa.advance_iva_amount::text AS cancelled
        FROM payment_allocations pa
        JOIN customer_payments cp ON cp.id = pa.payment_id AND cp.entity_id = $2
-      WHERE pa.payment_id = $1 AND pa.unapplied_at IS NULL`,
+      WHERE pa.payment_id = $1 AND pa.unapplied_at IS NULL
+     UNION ALL
+     SELECT (t.advance_base_amount + t.advance_iva_amount)::text, t.advance_iva_amount::text
+       FROM customer_payments t
+      WHERE t.transferred_from_payment_id = $1 AND t.entity_id = $2 AND t.status = '${ESTADO}'
+        AND t.advance_base_amount IS NOT NULL`,
     [receipt.id, entityId]
   )).rows;
   const total = Decimal.max(new Decimal(stored.cash).plus(back.cash).minus(covered), 0);
@@ -1504,14 +1583,23 @@ async function remanenteDe(client: pg.PoolClient, entityId: string, paymentId: s
 }
 
 /**
- * MNE-001-498 · A transfer row's own events (applying it to B's invoices,
- * unapplying, reversing it) wait for part 2, which teaches them the IVA
- * paper's date and the mirror of its entry.
+ * MNE-001-499 · When a receipt's money was received, for the advance it carries: a treated transfer row
+ * takes the day of its source (the cashing day, for a check). One indexed read, and only for such a row.
  */
-function refuseTransferRow(receipt: PagoVivo): void {
-  if (receipt.payment_method === BALANCE_TRANSFER_METHOD) {
-    throw new ValidationError({ key: 'receipt.transfer.events_in_499', params: { receipt: receipt.payment_number } });
-  }
+async function receivedAs(
+  client: pg.PoolClient,
+  entityId: string,
+  receipt: PagoVivo
+): Promise<Pick<PagoVivo, 'payment_method' | 'payment_date' | 'check_cashed_date'>> {
+  // An untreated TRF carries only its own kept pool, caused on its own applications: its own day.
+  if (receipt.payment_method !== BALANCE_TRANSFER_METHOD || receipt.advance_base_amount === null) return receipt;
+  const r = await client.query<Pick<PagoVivo, 'payment_method' | 'payment_date' | 'check_cashed_date'>>(
+    `SELECT s.payment_method, s.payment_date, s.check_cashed_date::text AS check_cashed_date
+       FROM customer_payments t JOIN customer_payments s ON s.id = t.transferred_from_payment_id AND s.entity_id = t.entity_id
+      WHERE t.id = $1 AND t.entity_id = $2`,
+    [receipt.id, entityId]
+  );
+  return r.rows[0] ?? receipt;
 }
 
 export interface ResultadoAplicacion {
@@ -1629,14 +1717,15 @@ export async function applyCustomerPayment(
   opts: OpcionesPago & { date?: string } = {}
 ): Promise<CustomerApplicationResult> {
   if (aplicaciones.length === 0) {
-    throw new ValidationError('Indica a qué factura(s) se aplica el saldo a cuenta.');
+    throw new ValidationError({ key: 'error.VALIDATION_ERROR.payment.apply_which_invoices' });
   }
   const vistos = new Set<string>();
   for (const a of aplicaciones) {
     if (vistos.has(a.documentId)) {
-      throw new ValidationError(
-        `El documento ${a.documentId} aparece dos veces en la misma aplicación: súmalas en una.`
-      );
+      throw new ValidationError({
+        key: 'error.VALIDATION_ERROR.payment.application_document_repeated',
+        params: { document: a.documentId },
+      });
     }
     vistos.add(a.documentId);
     for (const w of [a.withholdingIsr, a.withholdingIva]) {
@@ -1648,22 +1737,24 @@ export async function applyCustomerPayment(
 
   const correr = async (client: pg.PoolClient): Promise<CustomerApplicationResult> => {
     const pago = await cobroParaEscribir(client, entityId, paymentId);
-    refuseTransferRow(pago);
+    assertAtMinorUnit('cliente', pago.currency_code, aplicaciones.flatMap((a) => [a.amountApplied, a.withholdingIsr, a.withholdingIva]));
     const date = await receiptEventDate(client, entityId, pago, opts.date, 'apply');
     const remanente = await remanenteDe(client, entityId, paymentId);
     const advance = await advanceLeft(client, entityId, pago, remanente);
     const held = await holdsIvaUntilCashed(client, entityId, pago);
     const total = aplicaciones.reduce((s, a) => s.plus(a.amountApplied), new Decimal(0));
     if (total.greaterThan(remanente)) {
-      throw new ValidationError(
-        `El cobro ${pago.payment_number} tiene ${remanente.toFixed(2)} sin aplicar y se intentan ` +
-          `aplicar ${total.toFixed(2)}: el saldo a cuenta no alcanza.`
-      );
+      throw new ValidationError({
+        key: 'error.VALIDATION_ERROR.payment.on_account_short',
+        params: { side: 'cliente', payment: pago.payment_number, left: remanente.toFixed(2), total: total.toFixed(2) },
+      });
     }
 
     const documentos: DocumentoAplicado[] = [];
     const posteriores: AplicacionPosterior[] = [];
     const filas: { allocId: string; invoiceId: string }[] = [];
+    // MNE-001-499: a transfer row's advance was received when its source's was.
+    const origin = await receivedAs(client, entityId, pago);
 
     for (const app of aplicaciones) {
       const r = await client.query<{
@@ -1692,10 +1783,10 @@ export async function applyCustomerPayment(
         });
       }
       if (!COBRABLES.includes(inv.status as (typeof COBRABLES)[number])) {
-        throw new ValidationError(
-          `${inv.invoice_number} está en "${inv.status}" y sólo se puede aplicar a una factura ` +
-            `${COBRABLES.join(', ')}.`
-        );
+        throw new ValidationError({
+          key: 'error.VALIDATION_ERROR.payment.invoice_not_applicable',
+          params: { invoice: inv.invoice_number, status: inv.status, collectible: COBRABLES.join(', ') },
+        });
       }
       assertMoneda(inv.invoice_number, inv.currency_code, pago.currency_code);
       // MNE-001-460: cash cannot settle a sale before the sale exists.
@@ -1723,7 +1814,10 @@ export async function applyCustomerPayment(
       if (settled.greaterThan(saldo)) {
         throw new ValidationError(
           settled.equals(aplicado)
-            ? `${inv.invoice_number} debe ${saldo.toFixed(2)} y se intentan aplicar ${settled.toFixed(2)}.`
+            ? {
+                key: 'error.VALIDATION_ERROR.payment.invoice_exceeds_due',
+                params: { invoice: inv.invoice_number, due: saldo.toFixed(2), applied: settled.toFixed(2) },
+              }
             : { key: 'receipt.withholding.exceeds_due', params: {
                 invoice: inv.invoice_number, due: saldo.toFixed(2), settled: settled.toFixed(2),
                 cash: aplicado.toFixed(2), withheld: isr.plus(iva).toFixed(2),
@@ -1783,11 +1877,13 @@ export async function applyCustomerPayment(
         : '0.0000';
       let twiceIn: string | null = null;
       let cashedOn: string | null = null;
+      // MNE-001-603: the plain cash this application took is spent for the next one of the same command too,
+      // even when it took nothing from the pool, so one command ends where two do (ADR-0006 Decision 2).
+      if (advance) advance.plain = new Decimal(advance.plain).minus(take.plain).toFixed(4);
       if (advance && fromAdvance.greaterThan(0)) {
         advance.ieps = new Decimal(advance.ieps).minus(iepsTake).toFixed(4);
         advance.consumed = new Decimal(advance.consumed).plus(fromAdvance).toFixed(4);
         advance.cancelled = new Decimal(advance.cancelled).plus(take.iva).toFixed(4);
-        advance.plain = new Decimal(advance.plain).minus(take.plain).toFixed(4);
         // A PUE invoice caused its IVA when it was issued (LIVA art. 1-B; CFF 29-A fr. VII b). Issued on or
         // before the advance, the advance's month carried both, and an application in a later month cancels
         // one of them there, not in the month that declared it twice. A PPD invoice parked its IVA instead:
@@ -1796,8 +1892,8 @@ export async function applyCustomerPayment(
         // MNE-001-573: a cheque's advance caused its IVA on the cashing day, so that is when it was received;
         // while it is held it caused none yet. A PUE invoice of a month before the cashing caused in its own
         // month the IVA that LIVA art. 1-B, second paragraph, puts on the cashing day: the application says so.
-        const cashing = pago.payment_method === 'check' && pago.check_cashed_date ? toCalendarDate(pago.check_cashed_date) : null;
-        const received = cashing ?? toCalendarDate(pago.payment_date);
+        const cashing = origin.payment_method === 'check' && origin.check_cashed_date ? toCalendarDate(origin.check_cashed_date) : null;
+        const received = cashing ?? toCalendarDate(origin.payment_date);
         const twice = inv.invoice_date <= received && date.slice(0, 7) > received.slice(0, 7);
         const beforeCashing = cashing !== null && inv.invoice_date.slice(0, 7) < cashing.slice(0, 7);
         if (!held && new Decimal(take.iva).greaterThan(0) && (twice || beforeCashing)) {
@@ -1863,6 +1959,7 @@ export async function applyCustomerPayment(
         ...(deferred ? { advanceIvaDeferred: take.iva } : {}),
         advanceIvaCashedOn: cashedOn,
         ...(new Decimal(iepsTake).greaterThan(0) ? { advanceIeps: iepsTake } : {}),
+        allocationId: allocId,
         priorApplied: prev.rows[0]?.aplicado ?? '0',
         taxAmount: inv.tax_amount,
         totalAmount: inv.total_amount,
@@ -2036,7 +2133,7 @@ async function heldShareKept(
     documentTotal: invoice.total_amount,
     priorApplied: Decimal.max(new Decimal(live.rows[0]?.total ?? '0').minus(now), 0).toFixed(4),
     appliedNow: now.toFixed(4),
-  })).minus(rows.reduce((s, r) => s.plus(r.iva_reclass_amount as string), new Decimal(0)));
+  }, RELEASE_DECIMALS)).minus(rows.reduce((s, r) => s.plus(r.iva_reclass_amount as string), new Decimal(0)));
   return heldKeptByRow(share, rows.map((r) => ({ amount: r.amount_applied, plain: r.plain })));
 }
 
@@ -2061,7 +2158,7 @@ async function keptAfterNotes(
   const open = await issuedVatOfOpenBalance(client, entityId, invoiceId, { ending });
   if (!open.hasNote) return none;
   const parked = new Decimal((await issuedVatStillParked(client, entityId, invoiceId)).parked);
-  const back = Decimal.min(released, Decimal.max(new Decimal(open.target).minus(parked), 0));
+  const back = atMinorUnit(Decimal.min(released, Decimal.max(new Decimal(open.target).minus(parked), 0)), 'down');
   return { amount: released.minus(back), notes: open.noteNumbers, carries: open.target };
 }
 
@@ -2127,7 +2224,6 @@ export async function unapplyCustomerPayment(
 ): Promise<ResultadoDesaplicacion> {
   const correr = async (client: pg.PoolClient): Promise<ResultadoDesaplicacion> => {
     const pago = await cobroParaEscribir(client, entityId, paymentId);
-    refuseTransferRow(pago);
     // MNE-001-082: a foreign-currency collection now exists, and its unapply
     // entry would move the applied dollars between cxc and anticipo_clientes
     // as if they were pesos. Refused, like the vendor side, until it converts.
@@ -2165,11 +2261,18 @@ export async function unapplyCustomerPayment(
         FOR UPDATE`,
       [paymentId, args.invoiceId]
     );
+    // MNE-001-862 part 2e: a row written before stored its release and its advance IVA at four decimals. The
+    // unapply posts cents, so they are read at the cent; what the application posted beyond it stays on its
+    // account for MNE-001-863.
+    for (const r of vivas.rows) {
+      if (r.iva_reclass_amount !== null) r.iva_reclass_amount = atMinorUnit(r.iva_reclass_amount).toFixed(4);
+      r.advance_iva = atMinorUnit(r.advance_iva).toFixed(4);
+    }
     if (vivas.rows.length === 0) {
-      throw new ValidationError(
-        `El cobro ${pago.payment_number} no tiene ninguna aplicación viva sobre ${factura.invoice_number}: ` +
-          'no hay qué desaplicar.'
-      );
+      throw new ValidationError({
+        key: 'error.VALIDATION_ERROR.payment.nothing_to_unapply',
+        params: { receipt: pago.payment_number, invoice: factura.invoice_number },
+      });
     }
 
     const total = vivas.rows.reduce((s, r) => s.plus(r.amount_applied), new Decimal(0));
@@ -2226,7 +2329,7 @@ export async function unapplyCustomerPayment(
             documentTotal: factura.total_amount,
             priorApplied: '0',
             appliedNow: montoSinIva.toFixed(4),
-          })
+          }, RELEASE_DECIMALS)
         )
       : new Decimal(0);
     const estimado = sinIva.length > 0 && ivaEstimadoParte.greaterThan(0);
@@ -2268,10 +2371,15 @@ export async function unapplyCustomerPayment(
     // MNE-001-574: on a receipt with no treatment it stays caused with the IVA, whether the rows kept it or
     // took it from cash already back on account (LIEPS art. 5o.-C).
     const iepsStays = treatment === null && stillCaused.greaterThan(0);
-    const iepsMoved = iepsStays ? new Decimal(0) : await iepsMovedForInvoice(client, entityId, factura.id, paymentId);
+    const iepsMoved = iepsStays ? new Decimal(0) : atMinorUnit(await iepsMovedForInvoice(client, entityId, factura.id, paymentId), 'down');
     // MNE-001-590: what stays caused goes back to 2181 all the same, because the invoice is owed again, and the
     // cash back on account carries it (LIEPS art. 10), so a later application nets it instead of causing it again.
-    const iepsKept = iepsStays ? await iepsMovedForInvoice(client, entityId, factura.id, paymentId) : new Decimal(0);
+    const iepsKept = iepsStays ? atMinorUnit(await iepsMovedForInvoice(client, entityId, factura.id, paymentId), 'down') : new Decimal(0);
+    // MNE-001-604: what the rows took from the cash on account goes back with it, net of the share released on that
+    // cash, read by row from the ledger (`iepsTakenByRows`); a row written before reads as before.
+    const iepsRead = iepsStays ? await iepsTakenByRows(client, entityId, vivas.rows.map((r) => r.id)) : new Map<string, never>();
+    const iepsBack = atMinorUnit(iepsBackOf(vivas.rows.map((r) => ({ amount: r.amount_applied, plain: r.plain, read: iepsRead.get(r.id) }))));
+    const iepsOnAccount = iepsKept.plus(iepsBack);
 
     // Invariant 3: the live rows read above, of a receipt of this entity, and
     // every one of them; a miss is loud.
@@ -2334,8 +2442,11 @@ export async function unapplyCustomerPayment(
         ...(iepsMoved.greaterThan(0)
           ? { ieps: { invoiceId: factura.id, invoiceNumber: factura.invoice_number, amount: iepsMoved.toFixed(4) } }
           : {}),
-        ...(iepsKept.greaterThan(0)
-          ? { iepsKept: { invoiceId: factura.id, invoiceNumber: factura.invoice_number, amount: iepsKept.toFixed(4) } }
+        ...(iepsKept.greaterThan(0) || !iepsBack.isZero()
+          ? { iepsKept: {
+              invoiceId: factura.id, invoiceNumber: factura.invoice_number, amount: iepsKept.toFixed(4),
+              ...(iepsBack.isZero() ? {} : { back: iepsBack.toFixed(4) }),
+            } }
           : {}),
       },
       userId
@@ -2358,7 +2469,7 @@ export async function unapplyCustomerPayment(
         iva_kept_caused: keptIva.toFixed(4),
         ...(forCashing.greaterThan(0) ? { iva_at_cashing: forCashing.toFixed(4) } : {}),
         ...(iepsMoved.greaterThan(0) ? { ieps_reparked: iepsMoved.toFixed(4) } : {}),
-        ...(iepsKept.greaterThan(0) ? { ieps_kept_caused: iepsKept.toFixed(4) } : {}),
+        ...(iepsOnAccount.greaterThan(0) ? { ieps_kept_caused: iepsOnAccount.toFixed(4) } : {}),
         journal_entry_id: entry.id,
       },
       reason: args.reason,
@@ -2607,8 +2718,10 @@ export async function listCustomerPayments(
     // MNE-001-421: a receipt that is all advance owes the advance CFDI the client issues, never a REP.
     where.push(`(cp.advance_base_amount IS NULL OR cp.advance_base_amount + cp.advance_iva_amount <> cp.payment_amount)`);
     // MNE-001-594: a transfer of customer credit received no payment, so no REP documents it.
+    // MNE-001-499: once it settles an invoice, that extinction is the payment a REP documents (LIVA art. 1o.-B).
     params.push(BALANCE_TRANSFER_METHOD);
-    where.push(`cp.payment_method <> $${params.length}`);
+    where.push(`(cp.payment_method <> $${params.length} OR EXISTS (
+      SELECT 1 FROM payment_allocations nr_pa WHERE nr_pa.payment_id = cp.id AND nr_pa.unapplied_at IS NULL))`);
   }
   if (filtro.unapplied) {
     where.push(`cp.status = 'completed' AND ${cashOnAccountSql('cp')} > 0`);
@@ -2737,17 +2850,17 @@ export async function reverseCustomerPayment(
     // El mismo trato que el descuento por pronto pago: reconocer la comisión
     // exige una cuenta con rol que la capa semántica aún no tiene, y sin
     // ella el cargo iría a una cuenta adivinada. Se rechaza en voz alta.
-    throw new ValidationError(
-      'La comisión por devolución todavía no se puede registrar: necesita una cuenta con rol de ' +
-        'comisiones bancarias en la capa semántica. Reversa el cobro sin --fee y registra la ' +
-        'comisión como asiento manual mientras tanto.'
-    );
+    throw new ValidationError({ key: 'error.VALIDATION_ERROR.payment.reversal_fee_not_wired' });
   }
 
   const correr = async (client: pg.PoolClient): Promise<ResultadoReversa> => {
     const pago = await cobroParaEscribir(client, entityId, paymentId);
-    refuseTransferRow(pago);
-    // MNE-001-498 · its credit given to another customer stays given until that transfer is undone (part 2).
+    if (pago.payment_method === BALANCE_TRANSFER_METHOD) {
+      const result = await reverseCreditTransfer(client, entityId, pago, args, userId);
+      if (opts.dryRun) throw new EnsayoEvento(result);
+      return result;
+    }
+    // MNE-001-498 · its credit given to another customer stays given until that transfer is reversed.
     const out = await client.query<{ payment_number: string }>(
       `SELECT payment_number FROM customer_payments
         WHERE entity_id = $1 AND transferred_from_payment_id = $2 AND status = '${ESTADO}' ORDER BY payment_number`,
@@ -2778,7 +2891,9 @@ export async function reverseCustomerPayment(
         WHERE entity_id = $1 AND status = 'posted' AND reversed_by_entry_id IS NULL
           AND ((source_type = 'customer_payment' AND source_id = $2)
             -- MNE-001-556: the cashing's release is the receipt's too, or a reversed cheque would leave its IVA caused.
-            OR (source_type IN ('receipt_application', 'receipt_unapplication', 'customer_cheque_cashing') AND source_id = $2))
+            -- MNE-001-612: and so is the pair a note's reversal posted after that cashing.
+            OR (source_type IN ('receipt_application', 'receipt_unapplication', 'customer_cheque_cashing',
+                                'held_restitution_reversal') AND source_id = $2))
         ORDER BY created_at`,
       [entityId, paymentId]
     );
@@ -2861,7 +2976,7 @@ export async function reverseCustomerPayment(
     if (kept.amount.greaterThan('0.005')) {
       const correction = await postReceiptReversalVatEntry(
         client, { id: paymentId, entity_id: entityId, payment_number: pago.payment_number },
-        kept.amount.toFixed(4), kept.notes, userId
+        atMinorUnit(kept.amount).toFixed(4), kept.notes, userId
       );
       attestations.push({ entityId, entryId: correction.id });
     }
@@ -2917,6 +3032,74 @@ export async function reverseCustomerPayment(
   return ejecutarEvento(correr, opts);
 }
 
+/**
+ * MNE-001-499 · `receipt reverse <TRF>`: the NIF B-1 mirror of the transfer's own entry, the row
+ * `reversed`, and the source's cash on account back, since only live transfers count against it. A
+ * transfer moved no money, so no cause is stated. Refused while any of it is applied, and while its
+ * unapplies left its cash carrying IVA or IEPS they kept caused (574/590): the source would get the cash
+ * back without that tax. Its applications and unapplications stay, each a fact, each pair netting.
+ */
+async function reverseCreditTransfer(
+  client: pg.PoolClient,
+  entityId: string,
+  row: PagoVivo,
+  args: { reason: string; cause?: string },
+  userId: string
+): Promise<ResultadoReversa> {
+  const receipt = row.payment_number;
+  if (args.cause !== undefined) throw new ValidationError({ key: 'receipt.reverse.transfer_cause', params: { receipt } });
+  const applied = await client.query<{ invoice_number: string }>(
+    `SELECT DISTINCT i.invoice_number FROM payment_allocations pa
+       JOIN invoices i ON i.id = pa.invoice_id AND i.entity_id = $2
+      WHERE pa.payment_id = $1 AND pa.unapplied_at IS NULL ORDER BY i.invoice_number`,
+    [row.id, entityId]
+  );
+  if (applied.rows.length > 0) {
+    const invoices = applied.rows.map((r) => r.invoice_number).join(', ');
+    throw new ValidationError({ key: 'receipt.reverse.transfer_applied', params: { receipt, invoices } });
+  }
+  const advance = await advanceLeft(client, entityId, row, await remanenteDe(client, entityId, row.id));
+  const carries = row.advance_base_amount === null
+    ? advance !== null || new Decimal(await iepsKeptOnAccount(client, entityId, row.id)).greaterThan(0)
+    : !new Decimal(advance?.total ?? 0).equals(new Decimal(row.advance_base_amount).plus(row.advance_iva_amount ?? 0)) ||
+      !new Decimal(advance?.iva ?? 0).equals(row.advance_iva_amount ?? 0);
+  if (carries) throw new ValidationError({ key: 'receipt.reverse.transfer_carries_caused', params: { receipt } });
+
+  // Dated today in the entity's zone, the floor `receiptEventDate` reads for the source's next event.
+  const original = (await client.query<JournalEntry>(
+    'SELECT * FROM journal_entries WHERE id = $1 AND entity_id = $2 FOR UPDATE', [row.journal_entry_id, entityId]
+  )).rows[0];
+  const today = await todayFor({ tenantId: await tenantDe(client, entityId), entityId }, { client });
+  const reversal = await reverseWithinTransaction(
+    client, original, userId, `Reversal of ${original.entry_number}: ${args.reason}`, today
+  );
+  const written = await client.query(
+    `UPDATE customer_payments SET reversed_at = NOW(), status = 'reversed'
+      WHERE id = $1 AND entity_id = $2 AND status = '${ESTADO}' AND payment_method = '${BALANCE_TRANSFER_METHOD}'`,
+    [row.id, entityId]
+  );
+  if (written.rowCount !== 1) {
+    throw new AccountingError('REVERSE_RACE', `${receipt} changed while it was being reversed; nothing was written.`);
+  }
+  await registrarAuditoria(client, {
+    tenantId: await tenantDe(client, entityId),
+    legalEntityId: entityId,
+    userId,
+    action: 'update',
+    entityType: 'customer_payments',
+    entityId: row.id,
+    oldValues: { status: ESTADO },
+    newValues: { evento: 'reverse', status: 'reversed', journal_entry_id: reversal.id },
+    reason: args.reason,
+  });
+  return {
+    paymentId: row.id, paymentNumber: receipt,
+    reversals: [{ entryNumber: reversal.entry_number, of: original.entry_number }],
+    attestations: [{ entityId, entryId: reversal.id }],
+    documentosReabiertos: [], cause: null, causeDefaulted: false, warnings: [],
+  };
+}
+
 export interface StatedReversalCause {
   paymentId: string;
   paymentNumber: string;
@@ -2960,6 +3143,10 @@ export async function stateReversalCause(
     );
     if (found.rows.length === 0) throw new NotFoundError('Customer payment', paymentId);
     const row = found.rows[0];
+    // MNE-001-499: a transfer of customer credit moved no money, so its reversal has no cause to state.
+    if (row.payment_method === BALANCE_TRANSFER_METHOD) {
+      throw new ValidationError({ key: 'receipt.cause.balance_transfer', params: { number: row.payment_number } });
+    }
     if (row.status !== 'reversed') {
       throw new ValidationError({
         key: 'receipt.cause.not_reversed', params: { number: row.payment_number, status: row.status },
@@ -3019,6 +3206,125 @@ export async function stateReversalCause(
   return ejecutarEvento(run, opts);
 }
 
+export interface ClosedOrphanAllocation {
+  paymentId: string;
+  paymentNumber: string;
+  invoiceId: string;
+  invoiceNumber: string;
+  /** The rows closed: every live one of the receipt on that invoice. */
+  closed: number;
+  allocationIds: string[];
+  /** Cash and withholdings of those rows, 2 dp: what the reversal reopened the invoice by. */
+  amount: string;
+  /** The `unapplied_at` written: the receipt's `reversed_at`. */
+  closedAt: Date;
+}
+
+/**
+ * MNE-001-605 (#809): closes the live allocations a reversed receipt still has
+ * on one invoice, the rows `ar check` names in `orphan-application`. Before
+ * MNE-001-584 a reversal could miss one: it had mirrored the entries and
+ * reopened the invoice by that row too, and left the row live. So this posts
+ * nothing and leaves the invoice alone (NIF B-1: the posted entries are
+ * already corrected; only the subledger row is wrong).
+ *
+ * It writes `unapplied_at = reversed_at`, what the reversal would have
+ * written: the IVA workpaper reads that equality as the reversal's close
+ * (`CLOSED_BY_REVERSAL`), while any other date reads as an unapply and would
+ * take the row's IVA share out a second time. A receipt that is not reversed,
+ * or a live row created after the reversal (which its sum never reopened),
+ * is refused. The person's reason goes to the audit row.
+ */
+export async function closeOrphanAllocation(
+  entityId: string,
+  paymentId: string,
+  args: { invoiceId: string; reason: string },
+  userId: string,
+  opts: OpcionesPago = {}
+): Promise<ClosedOrphanAllocation> {
+  const run = async (client: pg.PoolClient): Promise<ClosedOrphanAllocation> => {
+    // Its own locked read: `cobroParaEscribir` refuses every receipt that is not 'completed'.
+    const found = await client.query<{ payment_number: string; status: string; reversed_at: Date | null }>(
+      `SELECT payment_number, status, reversed_at FROM customer_payments WHERE id = $1 AND entity_id = $2 FOR UPDATE`,
+      [paymentId, entityId]
+    );
+    if (found.rows.length === 0) throw new NotFoundError('Customer payment', paymentId);
+    const receipt = found.rows[0];
+    if (receipt.status !== 'reversed' || receipt.reversed_at === null) {
+      throw new ValidationError({
+        key: 'receipt.allocation.close.not_reversed', params: { number: receipt.payment_number, status: receipt.status },
+      });
+    }
+    const inv = await client.query<{ invoice_number: string }>(
+      `SELECT invoice_number FROM invoices WHERE id = $1 AND entity_id = $2`,
+      [args.invoiceId, entityId]
+    );
+    if (inv.rows.length === 0) throw new NotFoundError('Invoice', args.invoiceId);
+    const params = { number: receipt.payment_number, invoice: inv.rows[0].invoice_number };
+
+    const live = await client.query<{ id: string; total: string; after: boolean }>(
+      `SELECT pa.id, (pa.amount_applied + pa.withholding_isr_amount + pa.withholding_iva_amount)::text AS total,
+              pa.created_at > cp.reversed_at AS after
+         FROM payment_allocations pa
+         JOIN customer_payments cp ON cp.id = pa.payment_id AND cp.entity_id = $2
+        WHERE pa.payment_id = $1 AND pa.invoice_id = $3 AND pa.unapplied_at IS NULL
+        ORDER BY pa.id
+          FOR UPDATE OF pa`,
+      [paymentId, entityId, args.invoiceId]
+    );
+    if (live.rows.length === 0) throw new ValidationError({ key: 'receipt.allocation.close.nothing_live', params });
+    if (live.rows.some((r) => r.after)) {
+      throw new ValidationError({ key: 'receipt.allocation.close.after_reversal', params });
+    }
+    const ids = live.rows.map((r) => r.id);
+    const amount = live.rows.reduce((s, r) => s.plus(r.total), new Decimal(0)).toFixed(2);
+
+    // Invariant 3: the rows read, still live and older than the reversal, of a
+    // reversed receipt of this entity, and every one of them.
+    const closed = await client.query(
+      `UPDATE payment_allocations pa
+          SET unapplied_at = cp.reversed_at, unapplied_by = $1, unapply_reason = $2
+         FROM customer_payments cp
+        WHERE pa.id = ANY($3::uuid[]) AND pa.unapplied_at IS NULL AND pa.created_at <= cp.reversed_at
+          AND cp.id = pa.payment_id AND cp.id = $4 AND cp.entity_id = $5 AND cp.status = 'reversed'`,
+      [userId, `Closed after reversal: ${args.reason}`, ids, paymentId, entityId]
+    );
+    if (closed.rowCount !== ids.length) {
+      throw new AccountingError(
+        'ORPHAN_CLOSE_RACE',
+        `${receipt.payment_number} changed while its allocations on ${params.invoice} were being closed; nothing was written.`
+      );
+    }
+
+    await registrarAuditoria(client, {
+      tenantId: await tenantDe(client, entityId),
+      legalEntityId: entityId,
+      userId,
+      action: 'update',
+      entityType: 'customer_payments',
+      entityId: paymentId,
+      oldValues: { unapplied_at: null },
+      newValues: {
+        evento: 'close_orphan_allocation',
+        invoice: params.invoice,
+        allocations: ids,
+        amount,
+        unapplied_at: receipt.reversed_at,
+      },
+      reason: args.reason,
+    });
+
+    const result: ClosedOrphanAllocation = {
+      paymentId, paymentNumber: receipt.payment_number, invoiceId: args.invoiceId, invoiceNumber: params.invoice,
+      closed: ids.length, allocationIds: ids, amount, closedAt: receipt.reversed_at,
+    };
+    if (opts.dryRun) throw new EnsayoEvento(result);
+    return result;
+  };
+
+  return ejecutarEvento(run, opts);
+}
+
 // ============================================================
 // MNE-001-498 · A CUSTOMER'S CASH ON ACCOUNT, TRANSFERRED TO ANOTHER
 //
@@ -3027,8 +3333,8 @@ export async function stateReversalCause(
 // (art. 2038). B gets a credit row of its own, linked to A's receipt, and the
 // transfer posts its own entry on the agreed day (RCFF art. 33 B fr. I).
 // Nothing is collected, returned or caused: B's IVA is caused when the credit
-// settles B's invoice, which is part 2 (MNE-001-499), so part 1 moves only
-// cash on account that carries no advance treatment.
+// settles B's invoice (MNE-001-499, through `receipt apply`), and a treated
+// advance moves with the share of the IVA it already caused.
 // ============================================================
 
 export interface CustomerCreditTransferArgs {
@@ -3059,6 +3365,8 @@ export interface CustomerCreditTransfer {
   sourceOnAccount: { before: string; after: string };
   /** B's cash on account across its receipts, before and after. */
   customerOnAccount: { before: string; after: string };
+  /** MNE-001-499 · Of a treated advance, the base and the IVA caused on it that B's row now carries; null otherwise. */
+  advance: { base: string; iva: string } | null;
 }
 
 /**
@@ -3101,11 +3409,9 @@ export async function transferCustomerCredit(
       const params = { receipt, currency: source.currency_code.trim(), functional };
       throw new ValidationError({ key: 'receipt.transfer.not_functional_currency', params });
     }
+    assertAtMinorUnit('cliente', functional, [amount]);
     if (source.payment_method === BALANCE_TRANSFER_METHOD) {
       throw new ValidationError({ key: 'receipt.transfer.source_is_transfer', params: { receipt } });
-    }
-    if (source.advance_base_amount !== null || source.advance_factor_type !== null) {
-      throw new ValidationError({ key: 'receipt.transfer.advance_in_499', params: { receipt } });
     }
     if (source.payment_method === 'check' && source.check_cashed_tx_id === null) {
       throw new ValidationError({ key: 'receipt.transfer.cheque_not_cashed', params: { receipt } });
@@ -3124,13 +3430,18 @@ export async function transferCustomerCredit(
       const params = { receipt, amount: new Decimal(amount).toFixed(2), onAccount: left.toFixed(2) };
       throw new ValidationError({ key: 'receipt.transfer.exceeds_on_account', params }, 'amount');
     }
-    // MNE-001-574 · cash an unapply put back on account keeping its IVA caused
-    // is an advance with its IVA caused as well (`keptOnAccount`): moving it
-    // splits base and IVA, which is part 2's (MNE-001-499).
-    const kept = await advanceLeft(client, entityId, source, left);
-    if (kept !== null && new Decimal(kept.total).minus(kept.consumed).greaterThan(0)) {
-      throw new ValidationError({ key: 'receipt.transfer.advance_in_499', params: { receipt } });
+    // MNE-001-499 · a treated advance moves as an application would take it: plain cash first, then the
+    // advance with its share of the IVA it caused (`takeFromAdvance`), which B's row keeps as its own
+    // treatment. The base and the plain cash move in 2150; the IVA is already in 2120, with no party.
+    // MNE-001-574/590 · cash an unapply put back keeping IVA or IEPS caused is read back from the source's
+    // own rows and ledger tags, which cannot follow the credit: it stays refused.
+    const advance = await advanceLeft(client, entityId, source, left);
+    const treated = source.advance_base_amount !== null;
+    if (advance !== null && !treated && new Decimal(advance.total).minus(advance.consumed).greaterThan(0)) {
+      throw new ValidationError({ key: 'receipt.transfer.kept_caused', params: { receipt } });
     }
+    const take = advance && treated ? takeFromAdvance({ ...advance, applied: amount }) : null;
+    const moved = take ? new Decimal(take.base).plus(take.plain).toFixed(4) : amount;
     const date = await receiptEventDate(client, entityId, source, args.date, 'transfer');
     const held = await client.query<{ left: string }>(
       `SELECT COALESCE(SUM(${cashOnAccountSql('cp')}), 0)::text AS left
@@ -3145,17 +3456,20 @@ export async function transferCustomerCredit(
       `INSERT INTO customer_payments (
          id, entity_id, payment_number, customer_id, payment_amount, currency_code, exchange_rate,
          payment_method, bank_account_id, payment_date, status, created_by, memo,
-         transferred_from_payment_id, transfer_reason
-       ) VALUES ($1, $2, $3, $4, $5, $6, '1.0', $7, NULL, $8, $9, $10, $11, $12, $13)`,
+         transferred_from_payment_id, transfer_reason,
+         advance_factor_type, advance_tax_rate, advance_base_amount, advance_iva_amount
+       ) VALUES ($1, $2, $3, $4, $5, $6, '1.0', $7, NULL, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17)`,
       [transferId, entityId, transferNumber, args.customerId, amount, source.currency_code.trim(),
        BALANCE_TRANSFER_METHOD, date, ESTADO, userId,
-       `Credit of ${fromCustomer} on ${receipt}, transferred to ${toCustomer}`, sourceId, reason]
+       `Credit of ${fromCustomer} on ${receipt}, transferred to ${toCustomer}`, sourceId, reason,
+       take ? source.advance_factor_type : null, take ? source.advance_tax_rate : null,
+       take ? take.base : null, take ? take.iva : null]
     );
     const entry = await postCustomerCreditTransferEntry(
       client,
       {
         id: transferId, entity_id: entityId, transfer_number: transferNumber, source_number: receipt,
-        from_customer: fromCustomer, to_customer: toCustomer, amount, date,
+        from_customer: fromCustomer, to_customer: toCustomer, amount: moved, date,
       },
       userId
     );
@@ -3169,6 +3483,7 @@ export async function transferCustomerCredit(
       [entry.id, entityId]
     );
     const shown = new Decimal(amount).toFixed(2);
+    const split = take ? { base: new Decimal(take.base).toFixed(2), iva: new Decimal(take.iva).toFixed(2) } : null;
 
     await registrarAuditoria(client, {
       tenantId: await tenantDe(client, entityId),
@@ -3187,6 +3502,7 @@ export async function transferCustomerCredit(
         amount: shown,
         date,
         journal_entry_id: entry.id,
+        ...(split ? { advance_base: split.base, advance_iva: split.iva } : {}),
       },
       reason,
     });
@@ -3200,6 +3516,7 @@ export async function transferCustomerCredit(
       })),
       sourceOnAccount: { before: left.toFixed(2), after: left.minus(amount).toFixed(2) },
       customerOnAccount: { before: before.toFixed(2), after: before.plus(amount).toFixed(2) },
+      advance: split,
     };
     if (opts.dryRun) throw new EnsayoEvento(result);
     return result;
@@ -3238,6 +3555,8 @@ interface PagoProveedorVivo {
   status: string;
   payment_method: string;
   check_cleared_tx_id: string | null;
+  /** The day the bank cashed it (`check_cleared_date`); NULL with no cashing recorded. */
+  check_cleared_on: string | null;
 }
 
 /** El pago, acotado por entidad y con candado. */
@@ -3249,16 +3568,18 @@ async function pagoProveedorParaEscribir(
   const r = await client.query<PagoProveedorVivo>(
     `SELECT id, payment_number, vendor_id, payment_amount, currency_code,
             payment_date, bank_account_id, journal_entry_id, status,
-            payment_method, check_cleared_tx_id
+            payment_method, check_cleared_tx_id,
+            to_char(check_cleared_date, 'YYYY-MM-DD') AS check_cleared_on
        FROM vendor_payments WHERE id = $1 AND entity_id = $2 FOR UPDATE`,
     [paymentId, entityId]
   );
   if (r.rows.length === 0) throw new NotFoundError('Vendor payment', paymentId);
   const pago = r.rows[0];
   if (pago.status !== ESTADO) {
-    throw new ValidationError(
-      `El pago ${pago.payment_number} está en '${pago.status}': sólo un pago 'completed' admite este evento.`
-    );
+    throw new ValidationError({
+      key: 'error.VALIDATION_ERROR.payment.not_completed',
+      params: { side: 'proveedor', payment: pago.payment_number, status: pago.status },
+    });
   }
   return pago;
 }
@@ -3291,6 +3612,8 @@ export interface OpcionesAplicacionProveedor extends OpcionesPago {
   modo?: 'partial' | 'residual';
   /** Obligatorio con `residual`: por qué se renuncia a cobrar el resto. */
   shortPayReason?: string;
+  /** MNE-001-678 · the day of the application; today in the entity's zone when absent. */
+  date?: string;
 }
 
 export interface ResultadoAplicacionProveedor extends ResultadoAplicacion {
@@ -3308,9 +3631,36 @@ export interface ResultadoAplicacionProveedor extends ResultadoAplicacion {
    * merece saber cuál de las dos está viendo.
    */
   descuentosFueraDeTerminos: string[];
+  /** MNE-001-678 · the day of the application, which its entry and its rows carry. */
+  date: string;
 }
 
-/** Aplicar el saldo a cuenta de un pago existente a uno o varios gastos. */
+/**
+ * MNE-001-678 · The day a later event on a vendor payment is dated: the one
+ * given, or today in the entity's zone (`zona_horaria`, never the process
+ * clock), as `receiptEventDate` reads it for a receipt. `today` comes back
+ * with it, for the caller to refuse a day after it in its own words.
+ */
+async function vendorEventDay(
+  client: pg.PoolClient,
+  ctx: { tenantId: string; entityId: string },
+  given: string | undefined
+): Promise<{ date: string; today: string }> {
+  const today = await todayFor(ctx, { client });
+  return { date: given === undefined ? today : toCalendarDate(given), today };
+}
+
+/**
+ * Aplicar el saldo a cuenta de un pago existente a uno o varios gastos.
+ *
+ * MNE-001-678: `opts.date` (default today in the entity's zone) dates the
+ * entry, each new application (`applied_on`, 344) and each bill's
+ * last_payment_date, so the IVA the application credits (LIVA art. 5o. fr.
+ * III and 1o.-B) lands in that day's month. It is refused after today, before
+ * the payment's last posted event, before the day the bank cashed it when it
+ * was paid by check (MNE-001-746), before the date of a bill it pays and in a
+ * period that takes no entry.
+ */
 export async function applyVendorPayment(
   entityId: string,
   paymentId: string,
@@ -3319,45 +3669,57 @@ export async function applyVendorPayment(
   opts: OpcionesAplicacionProveedor = {}
 ): Promise<ResultadoAplicacionProveedor> {
   if (aplicaciones.length === 0) {
-    throw new ValidationError('Indica a qué gasto(s) se aplica el saldo a cuenta.');
+    throw new ValidationError({ key: 'error.VALIDATION_ERROR.payment.apply_which_bills' });
   }
   const vistos = new Set<string>();
   for (const a of aplicaciones) {
     if (vistos.has(a.documentId)) {
-      throw new ValidationError(
-        `El documento ${a.documentId} aparece dos veces en la misma aplicación: súmalas en una.`
-      );
+      throw new ValidationError({
+        key: 'error.VALIDATION_ERROR.payment.application_document_repeated',
+        params: { document: a.documentId },
+      });
     }
     vistos.add(a.documentId);
   }
 
   const residual = opts.modo === 'residual';
   if (residual && !opts.shortPayReason?.trim()) {
-    throw new ValidationError(
-      'Cerrar un gasto pagando de menos borra un pasivo que sí se debía: di por qué ' +
-        'con --short-pay-reason. Sin motivo escrito, el auditor sólo ve un saldo que ' +
-        'desapareció.'
-    );
+    throw new ValidationError({ key: 'error.VALIDATION_ERROR.payment.short_pay_reason_required' });
   }
 
   const correr = async (client: pg.PoolClient): Promise<ResultadoAplicacionProveedor> => {
     const pago = await pagoProveedorParaEscribir(client, entityId, paymentId);
+    assertAtMinorUnit('proveedor', pago.currency_code, aplicaciones.flatMap((a) => [a.amountApplied, a.discountAmount]));
+    const tenantId = await tenantDe(client, entityId);
+    const { date, today } = await vendorEventDay(client, { tenantId, entityId }, opts.date);
+    const dated = { payment: pago.payment_number, date };
+    if (date > today) {
+      throw new ValidationError({ key: 'payment.apply.date_future', params: { ...dated, today } }, 'date');
+    }
+    const since = await lastPostedEventOf(client, entityId, pago);
+    // MNE-001-746: a price paid by check is paid the day the bank cashes it
+    // (LIVA art. 1o.-B), and once cashed, its application credits the bill's
+    // IVA on its own day (below). A cashing with the cash still on account
+    // posted no entry for `since` to see, so its day is read from the payment.
+    // Of the two days, the later one speaks.
+    const cashedOn = pago.check_cleared_on;
+    if (cashedOn !== null && cashedOn >= since && date < cashedOn) {
+      throw new ValidationError({ key: 'payment.apply.date_before_cashing', params: { ...dated, cashedOn } }, 'date');
+    }
+    if (date < since) {
+      throw new ValidationError({ key: 'payment.apply.date_before_last_event', params: { ...dated, since } }, 'date');
+    }
     const remanente = await remanenteDeVendorPago(client, paymentId, pago.payment_amount);
 
     // LA CUENTA DEL PAGO CORTO NO LA ELIGE ESTE CÓDIGO. A dónde va el saldo
     // que deja de deberse es criterio del despacho —menos costo, u otro
     // ingreso— y hasta puede estar prohibido. Se lee del panel; mientras
     // nadie lo defina, rige el defecto declarado y se dice que es el defecto.
-    const tenantId = await tenantDe(client, entityId);
     const politica = residual
       ? await getPolicy({ tenantId, entityId }, 'pago_corto_residual')
       : null;
     if (politica?.value === 'prohibir') {
-      throw new ValidationError(
-        'La política `pago_corto_residual` de este despacho está en "prohibir": ningún gasto ' +
-          'se cierra pagando de menos. Pide al proveedor la nota de crédito y aplícala, o ' +
-          `cambia la política con ${changePolicyHint('pago_corto_residual')}.`
-      );
+      throw new ValidationError({ key: 'error.VALIDATION_ERROR.payment.short_pay_forbidden' });
     }
     const cuentaCondonacion =
       politica === null
@@ -3370,10 +3732,10 @@ export async function applyVendorPayment(
     // con 20 de descuento: lo que no puede es repartir 1000 de efectivo.
     const total = aplicaciones.reduce((s, a) => s.plus(a.amountApplied), new Decimal(0));
     if (total.greaterThan(remanente)) {
-      throw new ValidationError(
-        `El pago ${pago.payment_number} tiene ${remanente.toFixed(2)} sin aplicar y se intentan ` +
-          `aplicar ${total.toFixed(2)}: el saldo a cuenta no alcanza.`
-      );
+      throw new ValidationError({
+        key: 'error.VALIDATION_ERROR.payment.on_account_short',
+        params: { side: 'proveedor', payment: pago.payment_number, left: remanente.toFixed(2), total: total.toFixed(2) },
+      });
     }
 
     const documentos: DocumentoAplicado[] = [];
@@ -3409,22 +3771,33 @@ export async function applyVendorPayment(
         });
       }
       if (!PAGABLES.includes(bill.status as (typeof PAGABLES)[number])) {
-        throw new ValidationError(
-          `${bill.bill_number} está en "${bill.status}" y sólo se puede aplicar a un gasto ` +
-            `${PAGABLES.join(', ')}.`
-        );
+        throw new ValidationError({
+          key: 'error.VALIDATION_ERROR.payment.bill_not_applicable',
+          params: { bill: bill.bill_number, status: bill.status, payable: PAGABLES.join(', ') },
+        });
       }
       assertMoneda(bill.bill_number, bill.currency_code, pago.currency_code);
+      // MNE-001-678: cash cannot settle a bill before the bill exists.
+      const billDate = toCalendarDate(bill.bill_date);
+      if (date < billDate) {
+        throw new ValidationError(
+          { key: 'payment.apply.date_before_bill', params: { bill: bill.bill_number, billDate, date } },
+          'date'
+        );
+      }
 
       const aplicado = new Decimal(app.amountApplied);
       const descuento = new Decimal(app.discountAmount ?? '0');
       const extingue = aplicado.plus(descuento);
       const saldo = new Decimal(bill.amount_due);
       if (extingue.greaterThan(saldo)) {
-        throw new ValidationError(
-          `${bill.bill_number} debe ${saldo.toFixed(2)} y se intentan extinguir ${extingue.toFixed(2)} ` +
-            `(${aplicado.toFixed(2)} de efectivo + ${descuento.toFixed(2)} de descuento).`
-        );
+        throw new ValidationError({
+          key: 'error.VALIDATION_ERROR.payment.bill_exceeds_due',
+          params: {
+            bill: bill.bill_number, due: saldo.toFixed(2), settled: extingue.toFixed(2),
+            cash: aplicado.toFixed(2), discount: descuento.toFixed(2),
+          },
+        });
       }
       // ── EL DESCUENTO, CONTRA LO QUE LAS CONDICIONES OTORGAN ──────────
       //
@@ -3441,15 +3814,18 @@ export async function applyVendorPayment(
           // #241 · El día del pago se LEE, no se reinterpreta: `payment_date` es
           // DATE y pg lo entrega a medianoche local. Este día decide si el
           // descuento por pronto pago sigue vigente.
+          // MNE-001-678: the payment's day, not the application's `date`: the
+          // vendor grants the discount for when the cash left.
           toCalendarDate(pago.payment_date)
         );
         if (derecho.applied && descuento.greaterThan(derecho.discountAmount)) {
-          throw new ValidationError(
-            `${bill.bill_number} concede ${new Decimal(derecho.discountAmount).toFixed(2)} de ` +
-              `descuento por pronto pago ("${bill.terms}") y se están tomando ` +
-              `${descuento.toFixed(2)}. La diferencia no es descuento: es pagar de menos. ` +
-              'Si es deliberado, dilo con --mode residual --short-pay-reason.'
-          );
+          throw new ValidationError({
+            key: 'error.VALIDATION_ERROR.payment.discount_over_terms',
+            params: {
+              bill: bill.bill_number, granted: new Decimal(derecho.discountAmount).toFixed(2),
+              terms: String(bill.terms), taken: descuento.toFixed(2),
+            },
+          });
         }
         // Sin condiciones de pronto pago, o fuera de la ventana, el descuento
         // es una deducción NEGOCIADA. Se admite y se reporta como tal.
@@ -3472,15 +3848,17 @@ export async function applyVendorPayment(
 
       const allocId = uuidv4();
       await client.query(
-        `INSERT INTO payment_applications (id, payment_id, bill_id, amount_applied, discount_amount)
-         VALUES ($1,$2,$3,$4,$5)`,
-        [allocId, paymentId, app.documentId, app.amountApplied, descuento.toFixed(4)]
+        `INSERT INTO payment_applications (id, payment_id, bill_id, amount_applied, discount_amount, applied_on)
+         VALUES ($1,$2,$3,$4,$5,$6::date)`,
+        [allocId, paymentId, app.documentId, app.amountApplied, descuento.toFixed(4), date]
       );
       // amount_paid recibe SÓLO el efectivo; el saldo baja por los tres —
       // efectivo, descuento y condonación. Un descuento no es dinero cobrado
       // y una condonación menos aún: contarlos como pagados inflaría lo que
       // el proveedor recibió y descuadraría la conciliación de banco.
       // MNE-001-532 · invariant 3, as the invoice twin of applyCustomerPayment.
+      // GREATEST: an application dated before another payment of the same
+      // bill does not move its last payment back.
       const settled = await client.query(
         `UPDATE bills SET
            amount_paid = amount_paid + $1,
@@ -3488,7 +3866,7 @@ export async function applyVendorPayment(
            status = CASE WHEN amount_due - $2 <= 0 THEN 'paid' ELSE 'partially_paid' END,
            last_payment_date = GREATEST(last_payment_date, $3::date)
          WHERE id = $4 AND entity_id = $5 AND status = ANY($6::text[]) AND amount_due >= $2`,
-        [app.amountApplied, baja.toFixed(4), new Date(), app.documentId, entityId, [...PAGABLES]]
+        [app.amountApplied, baja.toFixed(4), date, app.documentId, entityId, [...PAGABLES]]
       );
       if (settled.rowCount !== 1) {
         throw new AccountingError('BILL_CHANGED', { key: 'error.BILL_CHANGED', params: { bill: bill.bill_number } });
@@ -3531,8 +3909,15 @@ export async function applyVendorPayment(
       },
       posteriores,
       userId,
+      date,
       cuentaCondonacion ?? undefined
-    );
+    ).catch((e: unknown) => {
+      // Posting refuses a day with no open period without naming it: this one entry is dated `date`.
+      if (e instanceof AccountingError && e.code === ErrorCodes.PERIOD_CLOSED) {
+        throw new AccountingError(ErrorCodes.PERIOD_CLOSED, { key: 'payment.apply.date_period_closed', params: dated });
+      }
+      throw e;
+    });
     // 0 included (105, and 341 for the discount's VAT): NULL is left to rows
     // written before anyone stored it.
     for (const fila of filas) {
@@ -3543,7 +3928,7 @@ export async function applyVendorPayment(
     }
 
     await registrarAuditoria(client, {
-      tenantId: await tenantDe(client, entityId),
+      tenantId,
       legalEntityId: entityId,
       userId,
       action: 'update',
@@ -3551,6 +3936,7 @@ export async function applyVendorPayment(
       entityId: paymentId,
       newValues: {
         evento: 'apply',
+        date,
         aplicado: total.toFixed(2),
         documentos: documentos.length,
         journal_entry_id: entry.id,
@@ -3580,6 +3966,7 @@ export async function applyVendorPayment(
         .toFixed(2),
       politicaDefinida: politica?.defined ?? false,
       descuentosFueraDeTerminos: fueraDeTerminos,
+      date,
     };
     if (opts.dryRun) throw new EnsayoEvento(salida);
     return salida;
@@ -3589,9 +3976,23 @@ export async function applyVendorPayment(
 }
 
 /**
+ * The day of the payment's last posted event, or the payment's own day while
+ * it has none. A cheque's cashing entry (`bank_check_clearing`, MNE-001-508)
+ * is one of those events.
+ */
+async function lastPostedEventOf(client: pg.PoolClient, entityId: string, vp: PagoProveedorVivo): Promise<string> {
+  const last = await client.query<{ d: string | null }>(
+    `SELECT to_char(MAX(entry_date), 'YYYY-MM-DD') AS d FROM journal_entries
+      WHERE entity_id = $1 AND source_id = $2 AND status = 'posted'
+        AND source_type IN ('vendor_payment', 'vendor_application', 'vendor_unapplication', 'bank_check_clearing', $3)`,
+    [entityId, vp.id, DISCOUNT_VAT_CORRECTION_SOURCE]
+  );
+  return last.rows[0]?.d ?? toCalendarDate(vp.payment_date);
+}
+
+/**
  * An undo cannot be dated before the payment's last posted event: the ledger
- * would undo it before it happened. A cheque's cashing entry
- * (`bank_check_clearing`, MNE-001-508) is one of those events.
+ * would undo it before it happened.
  */
 async function assertAfterLastEvent(
   client: pg.PoolClient,
@@ -3600,13 +4001,7 @@ async function assertAfterLastEvent(
   date: string,
   what: string
 ): Promise<void> {
-  const last = await client.query<{ d: string | null }>(
-    `SELECT to_char(MAX(entry_date), 'YYYY-MM-DD') AS d FROM journal_entries
-      WHERE entity_id = $1 AND source_id = $2 AND status = 'posted'
-        AND source_type IN ('vendor_payment', 'vendor_application', 'vendor_unapplication', 'bank_check_clearing', $3)`,
-    [entityId, vp.id, DISCOUNT_VAT_CORRECTION_SOURCE]
-  );
-  const since = last.rows[0]?.d ?? toCalendarDate(vp.payment_date);
+  const since = await lastPostedEventOf(client, entityId, vp);
   if (date < since) {
     throw new ValidationError(
       `${vp.payment_number} was last posted on ${since}: ${what} dated ${date} would undo it before it happened.`,
@@ -3685,10 +4080,10 @@ export interface VendorUnapplyResult {
  * owed again, the cash goes back on account and the discount and IVA they
  * took are given back from what their rows stored.
  *
- * `date` (default today) dates both the closure and the entry, so a balance
- * read "as of" that day sees the two sides move together. It cannot precede
- * the payment's last posted event: the ledger would undo an application
- * before it happened.
+ * `date` (default today in the entity's zone, MNE-001-678) dates both the
+ * closure and the entry, so a balance read "as of" that day sees the two
+ * sides move together. It cannot precede the payment's last posted event: the
+ * ledger would undo an application before it happened.
  *
  * It refuses what it cannot undo exactly, rather than guess:
  *   - a bill closed short (`--mode residual`): the written-off balance, its
@@ -3707,11 +4102,12 @@ export async function unapplyVendorPayment(
 ): Promise<VendorUnapplyResult> {
   const reason = args.reason.trim();
   if (!reason) throw new ValidationError('Say why the application is undone: the reason goes to the audit trail.');
-  const today = toCalendarDate(new Date());
-  const date = args.date === undefined ? today : toCalendarDate(args.date);
-  if (date > today) throw new ValidationError(`An unapply cannot be dated in the future (${date}).`, 'date');
 
   const run = async (client: pg.PoolClient): Promise<VendorUnapplyResult> => {
+    // MNE-001-678: today in the entity's zone, as `payment apply` reads it.
+    const tenantId = await tenantDe(client, entityId);
+    const { date, today } = await vendorEventDay(client, { tenantId, entityId }, args.date);
+    if (date > today) throw new ValidationError(`An unapply cannot be dated in the future (${date}).`, 'date');
     const vp = await pagoProveedorParaEscribir(client, entityId, paymentId);
     if (vp.currency_code !== (await functionalCurrencyOf(client, entityId))) {
       throw new ValidationError(
@@ -3756,6 +4152,12 @@ export async function unapplyVendorPayment(
       );
     }
 
+    // MNE-001-862 part 2d: a row written before stored its release and its discount's VAT at four decimals. The
+    // unapply posts cents, so they are read at the cent; what the payment posted beyond it stays for MNE-001-863.
+    for (const r of live.rows) {
+      if (r.iva_reclass_amount !== null) r.iva_reclass_amount = atMinorUnit(r.iva_reclass_amount).toFixed(4);
+      r.discount_iva_amount = atMinorUnit(r.discount_iva_amount).toFixed(4);
+    }
     const amount = live.rows.reduce((s, r) => s.plus(r.amount_applied), new Decimal(0));
     const discount = live.rows.reduce((s, r) => s.plus(r.discount_amount), new Decimal(0));
     // NOTE: MNE-001-582 (#814). The whole stored release goes back, with no
@@ -3808,7 +4210,7 @@ export async function unapplyVendorPayment(
     const remaining = await remanenteDeVendorPago(client, paymentId, vp.payment_amount);
 
     await registrarAuditoria(client, {
-      tenantId: await tenantDe(client, entityId),
+      tenantId,
       legalEntityId: entityId,
       userId,
       action: 'update',

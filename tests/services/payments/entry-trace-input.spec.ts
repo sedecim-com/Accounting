@@ -71,7 +71,7 @@ describe('normalizeEntryTrace (MNE-001-595)', () => {
   });
 
   it('the capture rules of a payment apply: an off-list code, and a national with a foreign bank', () => {
-    expect(keyOf(() => normalizeEntryTrace(transfer({ toBank: '003' })))).toContain('c_Banco');
-    expect(keyOf(() => normalizeEntryTrace(transfer({ toBank: '999', toForeignBank: 'Bank of Nowhere' })))).toContain('extranjero');
+    expect(keyOf(() => normalizeEntryTrace(transfer({ toBank: '003' })))).toBe('error.VALIDATION_ERROR.payment.destination_bank_off_list');
+    expect(keyOf(() => normalizeEntryTrace(transfer({ toBank: '999', toForeignBank: 'Bank of Nowhere' })))).toBe('error.VALIDATION_ERROR.payment.destination_bank_both');
   });
 });

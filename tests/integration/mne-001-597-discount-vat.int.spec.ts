@@ -201,11 +201,11 @@ describe('a vendor bill closed with an early-payment discount leaves nothing in 
     expect(await stillParked(billId)).toBe('160.0000');
   }, 120_000);
 
-  it('E · a partial 980 + 20, then 160 of cash: 2.7586, 135.1724 and 22.0690 empty 1135', async () => {
+  it('E · a partial 980 + 20, then 160 of cash: 2.76, 135.17 and 22.07 empty 1135 (in cents, MNE-001-862 part 2d)', async () => {
     const { billId, vendorId } = await approvedBill('1000.00', '160.00');
     const first = await paid(billId, vendorId, '980.00', '20.00');
     expect((await linesOf(first.entryId)).get('5200')?.credit).toBe('17.24');
-    expect(await stillParked(billId), '160 − 135.1724 − 2.7586').toBe('22.0690');
+    expect(await stillParked(billId), '160 − 135.17 − 2.76').toBe('22.0700');
 
     const second = await recordVendorPayment(
       { entityId: f.entityId, counterpartyId: vendorId, paymentAmount: '160.00', paymentDate: PAID_ON,
@@ -213,14 +213,14 @@ describe('a vendor bill closed with an early-payment discount leaves nothing in 
       f.userId
     );
     expect(await heldBy('1135', [billId, first.paymentId, second.paymentId])).toBe('0.0000');
-    expect(await rowsOf(second.paymentId)).toEqual([{ iva: '22.0690', discount_iva: '0.0000' }]);
+    expect(await rowsOf(second.paymentId)).toEqual([{ iva: '22.0700', discount_iva: '0.0000' }]);
   }, 120_000);
 
-  it('F · after 500 + 20 the bill reads 88.2759 still parked, the base a later credit note takes from', async () => {
+  it('F · after 500 + 20 the bill reads 88.27 still parked, the base a later credit note takes from', async () => {
     const { billId, vendorId } = await approvedBill('1000.00', '160.00');
     await paid(billId, vendorId, '500.00', '20.00');
-    // 160 − 68.9655 − 2.7586; before this task it read 91.0345.
-    expect(await stillParked(billId)).toBe('88.2759');
+    // 160 − 68.97 − 2.76 (160 × 500 / 1,160 = 68.9655 → 68.97); before MNE-001-597 it read 91.03.
+    expect(await stillParked(billId)).toBe('88.2700');
   }, 120_000);
 
   it('G · in dollars the discount\'s VAT leaves at the bill\'s rate, beside the FX discount line', async () => {
@@ -246,7 +246,7 @@ describe('a vendor bill closed with an early-payment discount leaves nothing in 
     const { billId, vendorId } = await approvedBill('1000.00', '160.00');
     await paid(billId, vendorId, '1102.00', '58.00');
 
-    const { hechos: facts } = await withTransaction((client) => hechosDelMes(client, f.entityId, 2026, 8));
+    const { hechos: facts } = await withTransaction((client) => hechosDelMes(client, f.entityId, 2026, 8, 'undo_month'));
     const fact = facts.find((h) => h.billId === billId);
     expect(new Decimal(fact!.ivaPagado).toFixed(2)).toBe('152.00');
   }, 120_000);

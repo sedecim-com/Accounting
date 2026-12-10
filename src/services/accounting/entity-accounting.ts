@@ -2,7 +2,7 @@ import type pg from 'pg';
 import { withTransaction } from '../../database/connection.js';
 import { ensureBaseChart } from './chart-seed.js';
 import { seedAccountRoles, type SeedResult } from '../xml-ingestion/account-roles-seed.js';
-import { keepsMexicanBooks } from '../jurisdiction/jurisdiction.js';
+import { fiscalStratumOf } from '../jurisdiction/jurisdiction.js';
 import { applyWithholdingLayout, censusWithholdingLayout, hasWork } from './withholding-accounts.js';
 import { getPolicy } from '../policy/policy-service.js';
 import {
@@ -45,8 +45,9 @@ export interface ResultadoContabilidad extends SeedResult {
   teniaCatalogo: boolean;
   /** Cuentas y buckets de nómina sembrados en el mismo acto. */
   nomina: PayrollSeedResult;
-  /** Fixed-asset classes with their LISR art. 34/35 rate; null when the
-   *  entity does not keep Mexican books (those rates are not its law). */
+  /** Fixed-asset classes of the entity's law: LISR art. 34/35 rates for
+   *  Mexican books, MACRS classes for a United States entity (MNE-001-990);
+   *  null for any other country. */
   assetClasses: ResultadoSiembraCategorias | null;
 }
 
@@ -80,7 +81,12 @@ export async function ensureEntityAccounting(
       [entityId]
     );
     const pais = datos[0]?.incorporation_country ?? 'MX';
-    const esMexicana = keepsMexicanBooks(pais, datos[0]?.accounting_standard);
+    // MNE-001-329: the fiscal stratum of the chart, by the entity's jurisdiction.
+    const jurisdiction = { incorporation_country: pais, accounting_standard: datos[0]?.accounting_standard };
+    const stratum = fiscalStratumOf(jurisdiction);
+    const esMexicana = stratum === 'MX';
+    // MNE-001-988: a US entity is born without the creditable-tax role, which its bills no longer post to.
+    const taxIsCost = stratum === 'US';
 
     // QUÉ recibe una entidad no mexicana es criterio del despacho, no del
     // código: puede querer el catálogo de la casa para que postee desde el
@@ -120,7 +126,7 @@ export async function ensureEntityAccounting(
       (estrategia === 'siempre' || (estrategia === 'auto' && !teniaCatalogo));
 
     const cuentasBaseCreadas = crearBase
-      ? await ensureBaseChart(client, entityId, createdBy, esMexicana)
+      ? await ensureBaseChart(client, entityId, createdBy, jurisdiction)
       : [];
 
     // Los roles se siembran SIEMPRE: es lo que traduce semántica a códigos, y
@@ -133,7 +139,7 @@ export async function ensureEntityAccounting(
       'SELECT COUNT(*)::text AS n FROM account_roles WHERE entity_id = $1',
       [entityId]
     );
-    const roles = await seedAccountRoles(entityId, tenantId, createdBy, { client, esMexicana });
+    const roles = await seedAccountRoles(entityId, tenantId, createdBy, { client, esMexicana, purchaseTaxIsCost: taxIsCost });
 
     // MNE-001-147 (#309): an entity seeded right now is born with the
     // withholding layout the panel chose. Only then: with no roles before this
@@ -158,8 +164,10 @@ export async function ensureEntityAccounting(
 
     // ACT-1 (#322): without classes no asset can be registered, and the
     // monthly depreciation step of the close had nothing to run on. Same act
-    // and same transaction as the chart they point at.
-    const assetClasses = esMexicana ? await sembrarCategoriasDeActivo(entityId, { client }) : null;
+    // and same transaction as the chart they point at. MNE-001-990: a United
+    // States entity gets the Table B-1 classes; any other country none.
+    const assetClasses =
+      stratum === 'neutral' ? null : await sembrarCategoriasDeActivo(entityId, { client, stratum });
 
     return {
       ...roles,

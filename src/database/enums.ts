@@ -93,7 +93,7 @@ export const NORMAL_BALANCES = ['debit', 'credit'] as const;
 export const ACCOUNT_FS_CATEGORIES = [
   'current_assets', 'non_current_assets',
   'current_liabilities', 'long_term_liabilities',
-  'equity', 'ori',
+  'equity', 'earned_capital', 'ori',
   'revenue', 'cogs', 'operating_expenses', 'other_income', 'other_expenses', 'tax',
 ] as const;
 
@@ -132,8 +132,8 @@ export const BANK_ACCOUNT_TYPES = [
 ] as const;
 
 /**
- * El formato del archivo del que salió el extracto. Sólo tres de los diez
- * tienen lector hoy (csv, mt940, camt053) y `manual` no tiene archivo: el
+ * El formato del archivo del que salió el extracto. Sólo cinco de los diez
+ * tienen lector hoy (csv, mt940, camt053, ofx, qfx) y `manual` no tiene archivo: el
  * CHECK admite los diez porque la columna registra la PROCEDENCIA del
  * documento, que es dato de auditoría, y no la capacidad de leerlo.
  */

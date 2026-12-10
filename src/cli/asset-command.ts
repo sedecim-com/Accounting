@@ -1,9 +1,12 @@
+import * as readline from 'node:readline/promises';
 import Decimal from 'decimal.js';
 import { InvalidArgumentError, type Command } from 'commander';
+import type { PoolClient } from 'pg';
 import { bootstrapTenant } from '../ai/context.js';
 import { resolveReviewer } from '../ai/draft-service.js';
 import { withTransaction } from '../database/connection.js';
 import { DepreciationMethod } from '../types/index.js';
+import { MACRS_CLASSES } from '../services/assets/depreciation-math.js';
 import {
   crearActivo,
   sembrarCategoriasDeActivo,
@@ -11,6 +14,10 @@ import {
   type DatosDeAlta,
   type ResultadoDeAlta,
 } from '../services/assets/asset-service.js';
+import { editAsset, type AssetChanges } from '../services/assets/asset-edit.js';
+import { retireAsset, undoAssetRetirement } from '../services/assets/asset-retire.js';
+import { disposeAsset } from '../services/assets/asset-dispose.js';
+import { restoreDisposedAsset } from '../services/assets/asset-restore.js';
 import {
   exigirLibroDelPanel,
   libroQueRige,
@@ -19,6 +26,7 @@ import {
 import type { Palette } from './palette.js';
 import {
   ExitCode,
+  abortedByUser,
   argumentByKey,
   declareRisk,
   describeCommand,
@@ -34,6 +42,7 @@ import {
   type ExitCodeValue,
   type Row,
 } from './kernel/index.js';
+import { confirmarConReintento, yesNoPrompt } from './kernel/confirmacion.js';
 import { isRealCalendarDate } from '../utils/calendar-date.js';
 import { t } from '../i18n/index.js';
 
@@ -43,8 +52,11 @@ import { t } from '../i18n/index.js';
 // `asset create` opens the module: before it there was not a single
 // `INSERT INTO fixed_assets` in the repository. `asset category seed` (#322)
 // is the second leaf, for entities born before `entity create` seeded the
-// classes. The rest of the family —`list`, `show`, `edit`, the other
-// `category` verbs, `disposal`— is phase 2 and is not registered here:
+// classes. `asset edit` (MNE-001-880) corrects an asset that has no live
+// depreciation row, and `asset retire` stops one that must not depreciate
+// any more. `asset dispose` (MNE-001-879) takes one off the books as a
+// draft, and `asset restore` undoes an approved disposal. The rest of the
+// family —`list`, `show`, the other `category` verbs— is phase 2 and is not registered here:
 // surface the catalog puts in another phase is worse than none.
 //
 // CUATRO DECISIONES QUE NO SON DE ESTILO.
@@ -88,6 +100,8 @@ export interface AssetCommandDeps {
   shutdown: (code: number) => Promise<void> | void;
   reportError: (err: unknown) => void;
   home?: string;
+  /** Answers the question of an irreversible leaf; tests inject it. */
+  confirm?: (question: string) => Promise<boolean>;
 }
 
 interface CommonOpts {
@@ -114,6 +128,7 @@ interface CreateOpts extends CommonOpts {
   lifeMonths?: number;
   method?: string;
   taxMethod?: string;
+  macrsClass?: string;
   assetAccount?: string;
   accumAccount?: string;
   expenseAccount?: string;
@@ -123,6 +138,47 @@ interface CreateOpts extends CommonOpts {
   serial?: string;
   location?: string;
   note?: string;
+  dryRun?: boolean;
+}
+
+interface EditOpts extends CommonOpts {
+  cost?: string;
+  salvage?: string;
+  lifeYears?: number;
+  lifeMonths?: number;
+  method?: string;
+  taxMethod?: string;
+  macrsClass?: string;
+  acquired?: string;
+  inService?: string;
+  assetAccount?: string;
+  accumAccount?: string;
+  expenseAccount?: string;
+  reason: string;
+  dryRun?: boolean;
+}
+
+interface DisposeOpts extends CommonOpts {
+  date: string;
+  reason: string;
+  proceeds?: string;
+  proceedsAccount?: string;
+  cfdiUuid?: string;
+  dryRun?: boolean;
+}
+
+interface RestoreOpts extends CommonOpts {
+  date?: string;
+  reason: string;
+  dryRun?: boolean;
+  yes?: boolean;
+  idempotencyKey?: string;
+}
+
+interface RetireOpts extends CommonOpts {
+  effective?: string;
+  undo?: boolean;
+  reason: string;
   dryRun?: boolean;
 }
 
@@ -155,15 +211,17 @@ export function exigirImporte(flag: string, valor: string): string {
   }
   // Con Decimal y no con Number: un importe de nueve cifras con cuatro
   // decimales pierde precisión al pasar por un flotante, y lo que se pierde es
-  // justo lo que la columna guarda.
-  return new Decimal(limpio).toFixed(4);
+  // justo lo que la columna guarda. MNE-001-1043: never fewer decimals than
+  // typed, so the service refuses a fraction instead of this door cutting it.
+  const amount = new Decimal(limpio);
+  return amount.toFixed(Math.max(4, amount.decimalPlaces()));
 }
 
 function enteroPositivo(nombre: string) {
   return (valor: string): number => {
     const n = Number(valor);
     if (!Number.isSafeInteger(n) || n < 1) {
-      throw new InvalidArgumentError(`${nombre} must be a whole number of 1 or more; got "${valor}".`);
+      throw new InvalidArgumentError(t('cli.flag.error_not_whole_from_one', { name: nombre, value: valor }));
     }
     return n;
   };
@@ -199,11 +257,27 @@ export function exigirContabilizacion(valor: string): ContabilizacionDelAlta {
   throw usageError({ key: 'assets.asset.capitalized_unknown', params: { value: valor } });
 }
 
-/** El acto ensayado: se lanza para abortar la transacción del ensayo. */
-class EnsayoDeAlta extends Error {
-  constructor(readonly resultado: ResultadoDeAlta) {
-    super('asset creation rehearsal finished');
-    this.name = 'EnsayoDeAlta';
+/** The rehearsed act: thrown to abort the transaction of the rehearsal. */
+class Rehearsal<T> extends Error {
+  constructor(readonly result: T) {
+    super('asset rehearsal finished');
+    this.name = 'Rehearsal';
+  }
+}
+
+/**
+ * THE REAL PATH, UNDONE. What is printed comes from the same code that would
+ * write; the transaction is aborted with a sentinel so nothing stays: not
+ * the row, not the folio, not the audit trail.
+ */
+async function rehearse<T>(act: (client: PoolClient) => Promise<T>): Promise<T> {
+  try {
+    return await withTransaction(async (client) => {
+      throw new Rehearsal(await act(client));
+    });
+  } catch (err) {
+    if (!(err instanceof Rehearsal)) throw err;
+    return (err as Rehearsal<T>).result;
   }
 }
 
@@ -267,13 +341,36 @@ export function registerAssetCommand(program: Command, deps: AssetCommandDeps): 
     return requireExplicitEntity({ entity: opts.entity }, { home: deps.home });
   };
 
+  /** The question of an irreversible leaf; with no terminal to ask on, --yes says it. */
+  const confirmOrAbort = async (question: string): Promise<void> => {
+    if (deps.confirm) {
+      if (await deps.confirm(question)) return;
+      throw abortedByUser();
+    }
+    if (!process.stdin.isTTY) throw abortedByUser({ key: 'ap.payment.confirm.no_terminal', params: { question } });
+    const rl = readline.createInterface({ input: process.stdin, output: process.stderr });
+    try {
+      const said = await confirmarConReintento((p) => rl.question(p).catch(() => null), yesNoPrompt(question));
+      if (!said.si) throw abortedByUser();
+    } finally {
+      rl.close();
+    }
+  };
+
   // ---- asset create --------------------------------------------------
   const create = describeCommand(asset.command('create').alias('crear'), 'help.asset.create.description');
   argumentByKey(create, '<name>', 'help.asset.create.argument.name');
   withContext(create);
   withOutput(create);
   withNote(create);
-  const methods = { methods: METODOS.join(', ') };
+  // MNE-001-881: the help offers what a registration takes. Units of
+  // production stays in the vocabulary (assets already registered carry it)
+  // and `crearActivo` refuses it by key, saying why.
+  const methods = {
+    methods: METODOS.filter((m) => m !== DepreciationMethod.UNITS_OF_PRODUCTION).join(', '),
+  };
+  // MNE-001-989: the classes of IRS Pub. 946 Table A-1; the service refuses the rest by key.
+  const macrsClasses = { classes: MACRS_CLASSES.join(', ') };
   optionByKey(create, '--category <idOrName>', 'help.asset.create.option.category');
   optionByKey(create, '--cost <amount>', 'help.asset.create.option.cost');
   optionByKey(create, '--acquired <date>', 'help.asset.create.option.acquired');
@@ -286,6 +383,7 @@ export function registerAssetCommand(program: Command, deps: AssetCommandDeps): 
   optionByKey(create, '--life-months <n>', 'help.asset.create.option.life_months', { parser: enteroPositivo('--life-months') });
   optionByKey(create, '--method <method>', 'help.asset.create.option.method', { params: methods });
   optionByKey(create, '--tax-method <method>', 'help.asset.create.option.tax_method', { params: methods });
+  optionByKey(create, '--macrs-class <class>', 'help.asset.create.option.macrs_class', { params: macrsClasses });
   optionByKey(create, '--asset-account <id>', 'help.asset.create.option.asset_account');
   optionByKey(create, '--accum-account <id>', 'help.asset.create.option.accum_account');
   optionByKey(create, '--expense-account <id>', 'help.asset.create.option.expense_account');
@@ -358,6 +456,7 @@ export function registerAssetCommand(program: Command, deps: AssetCommandDeps): 
         depreciation_start_date: enServicio,
         book_depreciation_method: metodoContable,
         tax_depreciation_method: metodoFiscal,
+        macrs_class: opts.macrsClass,
         asset_account_id: opts.assetAccount,
         accumulated_depreciation_account_id: opts.accumAccount,
         depreciation_expense_account_id: opts.expenseAccount,
@@ -368,24 +467,9 @@ export function registerAssetCommand(program: Command, deps: AssetCommandDeps): 
         asiento_de_origen_id: opts.sourceEntry ?? null,
       };
 
-      let alta: ResultadoDeAlta;
-      if (dryRun) {
-        // EL CAMINO REAL, DESHECHO. Lo que se imprime sale del mismo código
-        // que escribiría, con sus comprobaciones de cuenta, de folio y de
-        // panel; la transacción se aborta con un centinela para que nada
-        // quede — ni la fila, ni el folio, ni la bitácora.
-        try {
-          alta = await withTransaction(async (client) => {
-            const r = await crearActivo(ctx.entityId, datos, reviewer.userId, { client });
-            throw new EnsayoDeAlta(r);
-          });
-        } catch (err) {
-          if (!(err instanceof EnsayoDeAlta)) throw err;
-          alta = err.resultado;
-        }
-      } else {
-        alta = await crearActivo(ctx.entityId, datos, reviewer.userId);
-      }
+      const alta: ResultadoDeAlta = dryRun
+        ? await rehearse((client) => crearActivo(ctx.entityId, datos, reviewer.userId, { client }))
+        : await crearActivo(ctx.entityId, datos, reviewer.userId);
 
       const fila: Row = {
         id: alta.id,
@@ -396,6 +480,7 @@ export function registerAssetCommand(program: Command, deps: AssetCommandDeps): 
         current_book_value: alta.current_book_value,
         useful_life_months: alta.useful_life_months,
         metodo: alta.depreciation_method,
+        ...(alta.macrs_class === null ? {} : { macrs_class: alta.macrs_class }),
         libro,
         depreciation_start_date: alta.depreciation_start_date,
         base_depreciacion: alta.politicas.base_depreciacion,
@@ -414,6 +499,255 @@ export function registerAssetCommand(program: Command, deps: AssetCommandDeps): 
       for (const aviso of alta.avisos) {
         err.write(deps.palette.yellow(`  ⚠ ${aviso}\n`));
       }
+      return ExitCode.OK;
+    })
+  );
+
+  // ---- asset edit (MNE-001-880) ---------------------------------------
+  // The values registration takes, on an asset with no live depreciation
+  // row; `editAsset` refuses the rest by key. Human-only, as `asset
+  // create`: master data, not a review queue. The five help texts that say
+  // the same in both leaves are registration's keys.
+  const edit = describeCommand(asset.command('edit').alias('editar'), 'help.asset.edit.description');
+  argumentByKey(edit, '<asset>', 'help.asset.edit.argument.asset');
+  withContext(edit);
+  withOutput(edit);
+  optionByKey(edit, '--cost <amount>', 'help.asset.create.option.cost');
+  optionByKey(edit, '--salvage <amount>', 'help.asset.edit.option.salvage');
+  optionByKey(edit, '--life-years <n>', 'help.asset.create.option.life_years', { parser: enteroPositivo('--life-years') });
+  optionByKey(edit, '--life-months <n>', 'help.asset.create.option.life_months', { parser: enteroPositivo('--life-months') });
+  optionByKey(edit, '--method <method>', 'help.asset.create.option.method', { params: methods });
+  optionByKey(edit, '--tax-method <method>', 'help.asset.create.option.tax_method', { params: methods });
+  optionByKey(edit, '--macrs-class <class>', 'help.asset.create.option.macrs_class', { params: macrsClasses });
+  optionByKey(edit, '--acquired <date>', 'help.asset.edit.option.acquired');
+  optionByKey(edit, '--in-service <date>', 'help.asset.edit.option.in_service');
+  optionByKey(edit, '--asset-account <id>', 'help.asset.edit.option.asset_account');
+  optionByKey(edit, '--accum-account <id>', 'help.asset.edit.option.accum_account');
+  optionByKey(edit, '--expense-account <id>', 'help.asset.edit.option.expense_account');
+  optionByKey(edit, '--reason <text>', 'cli.flag.reason', { mandatory: true });
+  optionByKey(edit, '--dry-run', 'cli.flag.dry_run');
+  declareRisk(edit, {
+    risk: 'escritura',
+    agent: false,
+    writes: 'fixed_assets (the columns given, only while no depreciation row is live) + audit_log; no journal entry',
+  });
+  edit.addHelpText('after', () => `\n${t('help.asset.edit.footer')}\n`);
+  edit.action((reference: string, opts: EditOpts, cmd: Command) =>
+    run(async () => {
+      const { dryRun } = gateMutation(cmd, opts as unknown as Record<string, unknown>);
+      if (opts.reason.trim() === '') {
+        throw usageError({ key: 'cli.error.missing_mandatory_option', params: { flags: '--reason <text>' } });
+      }
+      // The shape here, as usage; the rules are registration's, in the service.
+      const given = <T>(value: string | undefined, read: (v: string) => T): T | undefined =>
+        value === undefined ? undefined : read(value);
+      const changes: AssetChanges = {
+        acquisition_cost: given(opts.cost, (v) => exigirImporte('--cost', v)),
+        salvage_value: given(opts.salvage, (v) => exigirImporte('--salvage', v)),
+        useful_life_years: opts.lifeYears,
+        useful_life_months: opts.lifeMonths,
+        book_depreciation_method: given(opts.method, (v) => exigirMetodo('--method', v)),
+        tax_depreciation_method: given(opts.taxMethod, (v) => exigirMetodo('--tax-method', v)),
+        macrs_class: opts.macrsClass,
+        acquisition_date: given(opts.acquired, (v) => exigirFecha('--acquired', v)),
+        depreciation_start_date: given(opts.inService, (v) => exigirFecha('--in-service', v)),
+        asset_account_id: opts.assetAccount,
+        accumulated_depreciation_account_id: opts.accumAccount,
+        depreciation_expense_account_id: opts.expenseAccount,
+      };
+
+      const ctx = await entityForWrite(opts);
+      const reviewer = await resolveReviewer(ctx.tenantId, opts.user);
+      const act = (client?: PoolClient) =>
+        editAsset(ctx.entityId, reference, changes, opts.reason, reviewer.userId, { client });
+      const r = dryRun ? await rehearse(act) : await act();
+
+      render(
+        r.changes.map((c) => ({ asset_number: r.asset_number, asset_name: r.asset_name, ...c })),
+        { ...opts }
+      );
+      const err = process.stderr;
+      const start = r.changes.find((c) => c.field === 'depreciation_start_date');
+      if (r.startRederived && start) {
+        err.write(deps.palette.yellow(`  ⚠ ${t('assets.asset.edit_start_rederived', { before: start.before, after: start.after })}\n`));
+      }
+      if (dryRun) err.write(deps.palette.dim(`${t('dry_run_rolled_back')}\n`));
+      return ExitCode.OK;
+    })
+  );
+
+  // ---- asset retire (MNE-001-880, part 2) ------------------------------
+  // The asset is left `inactive`, which is what the run reads; `--undo`
+  // brings back one this command retired. Neither posts. Human-only, as the
+  // rest of the register.
+  const retire = describeCommand(asset.command('retire').alias('retirar'), 'help.asset.retire.description');
+  argumentByKey(retire, '<asset>', 'help.asset.edit.argument.asset');
+  withContext(retire);
+  withOutput(retire);
+  optionByKey(retire, '--effective <date>', 'help.asset.retire.option.effective');
+  optionByKey(retire, '--undo', 'help.asset.retire.option.undo');
+  optionByKey(retire, '--reason <text>', 'cli.flag.reason', { mandatory: true });
+  optionByKey(retire, '--dry-run', 'cli.flag.dry_run');
+  declareRisk(retire, {
+    risk: 'escritura',
+    agent: false,
+    writes: 'fixed_assets.status (active ↔ inactive) + audit_log (close / reopen, with the effective date); no journal entry',
+  });
+  retire.addHelpText('after', () => `\n${t('help.asset.retire.footer')}\n`);
+  retire.action((reference: string, opts: RetireOpts, cmd: Command) =>
+    run(async () => {
+      const { dryRun } = gateMutation(cmd, opts as unknown as Record<string, unknown>);
+      if (opts.reason.trim() === '') {
+        throw usageError({ key: 'cli.error.missing_mandatory_option', params: { flags: '--reason <text>' } });
+      }
+      if ((opts.effective === undefined) === (opts.undo !== true)) {
+        throw usageError({ key: 'assets.asset.retire.effective_or_undo' });
+      }
+      const effective = opts.effective === undefined ? undefined : exigirFecha('--effective', opts.effective);
+
+      const ctx = await entityForWrite(opts);
+      const reviewer = await resolveReviewer(ctx.tenantId, opts.user);
+      const act = (client?: PoolClient) =>
+        effective === undefined
+          ? undoAssetRetirement(ctx.entityId, reference, opts.reason, reviewer.userId, { client })
+          : retireAsset(ctx.entityId, reference, effective, opts.reason, reviewer.userId, { client });
+      const r = dryRun ? await rehearse(act) : await act();
+
+      render(
+        [{ asset_number: r.asset_number, asset_name: r.asset_name, from: r.from, to: r.to, effective: r.effective, months: r.months.join(', ') }],
+        { ...opts }
+      );
+      const err = process.stderr;
+      const said = { asset: r.asset_number, effective: r.effective, count: r.months.length, months: r.months.join(', ') };
+      err.write(`${t(r.to === 'inactive' ? 'assets.asset.retire.done' : 'assets.asset.retire.undone', said)}\n`);
+      if (r.months.length > 0) {
+        err.write(deps.palette.yellow(`  ⚠ ${t(r.to === 'inactive' ? 'assets.asset.retire.standing' : 'assets.asset.retire.unposted', said)}\n`));
+      }
+      if (dryRun) err.write(deps.palette.dim(`${t('dry_run_rolled_back')}\n`));
+      return ExitCode.OK;
+    })
+  );
+
+  // ---- asset dispose (MNE-001-879, parts 1 and 3; MNE-001-1028) ---------
+  // Leaves a draft in `mnemosine review` that takes the asset off the books,
+  // with no proceeds or sold (`--proceeds`, or `--cfdi-uuid` with its VAT, with
+  // `--proceeds-account`); the approval leaves it `disposed`. Posts nothing.
+  // Human-only, as the rest of the register.
+  const dispose = describeCommand(asset.command('dispose').alias('dar-de-baja'), 'help.asset.dispose.description');
+  argumentByKey(dispose, '<asset>', 'help.asset.edit.argument.asset');
+  withContext(dispose);
+  withOutput(dispose);
+  optionByKey(dispose, '--date <date>', 'help.asset.dispose.option.date', { mandatory: true });
+  optionByKey(dispose, '--reason <text>', 'cli.flag.reason', { mandatory: true });
+  optionByKey(dispose, '--proceeds <amount>', 'help.asset.dispose.option.proceeds');
+  optionByKey(dispose, '--proceeds-account <code>', 'help.asset.dispose.option.proceeds_account');
+  optionByKey(dispose, '--cfdi-uuid <uuid>', 'help.asset.dispose.option.cfdi_uuid');
+  optionByKey(dispose, '--dry-run', 'cli.flag.dry_run');
+  declareRisk(dispose, {
+    risk: 'escritura',
+    agent: false,
+    writes: 'ai_drafts (one journal entry draft for mnemosine review); fixed_assets.status → disposed only when a person approves it',
+  });
+  dispose.addHelpText('after', () => `\n${t('help.asset.dispose.footer')}\n`);
+  dispose.action((reference: string, opts: DisposeOpts, cmd: Command) =>
+    run(async () => {
+      const { dryRun } = gateMutation(cmd, opts as unknown as Record<string, unknown>);
+      if (opts.reason.trim() === '') {
+        throw usageError({ key: 'cli.error.missing_mandatory_option', params: { flags: '--reason <text>' } });
+      }
+      const date = exigirFecha('--date', opts.date);
+      // The account goes with a price: --proceeds, or the CFDI's (MNE-001-1028). Both at once is the service's refusal.
+      const priced = opts.proceeds !== undefined || opts.cfdiUuid !== undefined;
+      if (priced !== (opts.proceedsAccount !== undefined)) {
+        const flags = priced ? '--proceeds-account <code>' : '--proceeds <amount>';
+        throw usageError({ key: 'cli.error.missing_mandatory_option', params: { flags } });
+      }
+      const sale = {
+        ...(opts.proceeds === undefined ? {} : { proceeds: exigirImporte('--proceeds', opts.proceeds) }),
+        ...(opts.cfdiUuid === undefined ? {} : { cfdi: opts.cfdiUuid }),
+        ...(opts.proceedsAccount === undefined ? {} : { proceedsAccount: opts.proceedsAccount }),
+      };
+      const ctx = await entityForWrite(opts);
+      const reviewer = await resolveReviewer(ctx.tenantId, opts.user);
+      const act = (client?: PoolClient) => disposeAsset(ctx.entityId, reference, date, opts.reason, reviewer.userId, { client, ...sale });
+      const r = dryRun ? await rehearse(act) : await act();
+
+      const { unposted, proceeds_account: account, vat_account: vatAccount, cfdi, ...shown } = r;
+      render([{ ...shown, proceeds_account: account ?? '', vat_account: vatAccount ?? '', cfdi: cfdi ?? '', unposted: unposted.join(', ') }], { ...opts });
+      const err = process.stderr;
+      const said = { ...shown, asset: r.asset_number, draft: r.draft_id };
+      const result = new Decimal(r.gain_loss);
+      const sold = {
+        ...said, account: account ?? '', result: result.abs().toFixed(2),
+        kind: result.greaterThan(0) ? 'gain' : result.lessThan(0) ? 'loss' : 'even',
+      };
+      err.write(`${account === null
+        ? t('assets.asset.dispose.done', said)
+        : cfdi === null
+          ? t('assets.asset.dispose.sold', sold)
+          : t('assets.asset.dispose.sold_cfdi', {
+            ...sold, cfdi, vat_account: vatAccount ?? '', total: new Decimal(r.proceeds).plus(r.vat).toFixed(2),
+          })}\n`);
+      if (unposted.length > 0) {
+        err.write(deps.palette.yellow(`  ⚠ ${t('assets.asset.dispose.unposted', { count: unposted.length, months: unposted.join(', ') })}\n`));
+      }
+      if (dryRun) err.write(deps.palette.dim(`${t('dry_run_rolled_back')}\n`));
+      return ExitCode.OK;
+    })
+  );
+
+  // ---- asset restore (MNE-001-879, part 2) -------------------------------
+  // Undoes an approved disposal: reverses its entry and gives the asset back
+  // the state it had, in one transaction. It posts, so it is irreversible
+  // and human-only; the rehearsal runs first, so a refusal comes before the
+  // question. A retry finds the asset no longer disposed: the key adds nothing.
+  const restore = describeCommand(asset.command('restore').alias('restaurar'), 'help.asset.restore.description');
+  argumentByKey(restore, '<asset>', 'help.asset.edit.argument.asset');
+  withContext(restore);
+  withOutput(restore);
+  optionByKey(restore, '--date <date>', 'help.asset.restore.option.date');
+  optionByKey(restore, '--reason <text>', 'cli.flag.reason', { mandatory: true });
+  declareRisk(restore, {
+    risk: 'irreversible',
+    agent: false,
+    llave: { innecesaria: t('assets.asset.restore.key_unneeded') },
+    writes: 'a reversing journal_entry of the disposal, posted + account_balances; fixed_assets back to the state it had before the disposal; audit_log',
+  });
+  restore.addHelpText('after', () => `\n${t('help.asset.restore.footer')}\n`);
+  restore.action((reference: string, opts: RestoreOpts, cmd: Command) =>
+    run(async () => {
+      const { dryRun } = gateMutation(cmd, opts as unknown as Record<string, unknown>);
+      if (opts.reason.trim() === '') {
+        throw usageError({ key: 'cli.error.missing_mandatory_option', params: { flags: '--reason <text>' } });
+      }
+      const date = opts.date === undefined ? undefined : exigirFecha('--date', opts.date);
+      const ctx = await entityForWrite(opts);
+      const reviewer = await resolveReviewer(ctx.tenantId, opts.user);
+      const act = (client?: PoolClient) => restoreDisposedAsset(ctx.entityId, reference, opts.reason, reviewer.userId, { date, client });
+      const preview = dryRun || !opts.yes ? await rehearse(act) : undefined;
+      if (!dryRun && preview) {
+        await confirmOrAbort(t('assets.asset.restore.question', {
+          asset: preview.asset_number, entity: ctx.entityName, entry: preview.disposal_entry, date: preview.date, status: preview.status,
+        }));
+      }
+      const r = dryRun && preview ? preview : await act();
+
+      render(
+        [{ asset_number: r.asset_number, asset_name: r.asset_name, status: r.status, disposal_entry: r.disposal_entry,
+          reversal_entry: r.reversal_entry, date: r.date, owed: r.owed.join(', ') }],
+        { ...opts }
+      );
+      const err = process.stderr;
+      err.write(`${t('assets.asset.restore.done', {
+        asset: r.asset_number, entry: r.disposal_entry, reversal: r.reversal_entry, date: r.date, status: r.status,
+      })}\n`);
+      if (r.owed.length > 0) {
+        err.write(deps.palette.yellow(`  ⚠ ${t('assets.asset.restore.owed', { count: r.owed.length, months: r.owed.join(', ') })}\n`));
+      }
+      if (new Decimal(r.proceeds).greaterThan(0)) err.write(`  ${t('assets.asset.restore.sale', { proceeds: r.proceeds })}\n`);
+      if (r.cfdi) err.write(`  ${t('assets.asset.restore.cfdi', { cfdi: r.cfdi })}\n`);
+      if (dryRun) err.write(deps.palette.dim(`${t('dry_run_rolled_back')}\n`));
+      if (opts.idempotencyKey) err.write(deps.palette.dim(`  ${t('assets.asset.restore.key_unneeded')}\n`));
       return ExitCode.OK;
     })
   );
@@ -443,8 +777,8 @@ export function registerAssetCommand(program: Command, deps: AssetCommandDeps): 
       ];
       render(rows, { ...opts });
       const warnings = [
-        ...r.sinCuentaDeActivo.map((c) => `"${c}" has no asset account in this chart`),
-        ...r.cuentasFaltantes.map((c) => `account ${c} is missing, so depreciation has nowhere to post`),
+        ...r.sinCuentaDeActivo.map((c) => t('assets.asset.category_seed.no_asset_account', { category: c })),
+        ...r.cuentasFaltantes.map((c) => t('assets.asset.category_seed.account_missing', { code: c })),
       ];
       for (const w of warnings) process.stderr.write(deps.palette.yellow(`  ⚠ ${w}\n`));
       return ExitCode.OK;

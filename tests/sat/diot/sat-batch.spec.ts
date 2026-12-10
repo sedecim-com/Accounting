@@ -8,6 +8,7 @@ import {
   LAYOUT_ANSWERS,
   SAT_SOURCE,
   layoutForYear,
+  serializeSatBatch,
   toWholeUnits,
 } from '../../../src/services/sat/diot/sat-batch.js';
 import { desgloseCero, type Desglose } from '../../../src/services/sat/diot/desglose.js';
@@ -135,7 +136,7 @@ describe('the SAT batch file (2025 layout)', () => {
   it('refuses 8 % purchases: the layout splits northern and southern border and the vendor file does not say which', () => {
     const d = diot();
     d.renglones[0].desglose.tasa8 = { base: '100.0000', iva: '8.0000' };
-    expect(refusal(d)).toContain('región fronteriza NORTE');
+    expect(refusal(d)).toContain('NORTHERN border region');
   });
 
   it('refuses rates the layout does not name, never folding them into 16 %', () => {
@@ -149,7 +150,7 @@ describe('the SAT batch file (2025 layout)', () => {
     d.renglones[1].tercero.tipoOperacion = '85';
     d.renglones[1].tercero.paisResidencia = 'ZZZ';
     const msg = refusal(d);
-    expect(msg).toContain('tipo de operación 85');
+    expect(msg).toContain('operation type 85');
     expect(msg).toContain('ZZZ');
   });
 
@@ -162,15 +163,39 @@ describe('the SAT batch file (2025 layout)', () => {
   it('refuses an amount wider than 14 digits', () => {
     const d = diot();
     d.renglones[0].desglose.tasa0.base = '123456789012345.0000';
-    expect(refusal(d)).toContain('14 posiciones');
+    expect(refusal(d)).toContain('14 positions');
   });
 
   it('refuses a negative net naming the returns fields, not the field width', () => {
     const d = diot();
     d.renglones[0].desglose.tasa0.base = '-5.0000';
     const msg = refusal(d);
-    expect(msg).toContain('devoluciones, descuentos y bonificaciones');
-    expect(msg).not.toContain('14 posiciones');
+    expect(msg).toContain('returns, discounts and rebates');
+    expect(msg).not.toContain('14 positions');
+  });
+
+  it('refuses a third party whose month nets negative once, with every field and the bill of the undone payment (MNE-001-682)', () => {
+    const d = diot();
+    const taken = { base: '-1000.0000', iva: '-160.0000' };
+    d.renglones = [d.renglones[0]];
+    d.renglones[0].desglose = { ...desgloseCero(), tasa16: taken };
+    d.renglones[0].ivaRetenido = '-106.6700';
+    d.renglones[0].documentos = [{
+      billId: 'b1', billNumber: 'BILL-UNDONE', metodo: 'PPD', origenDelMetodo: 'cfdi', ivaPagado: '-160.0000',
+      ivaRetenido: '-106.6700', desglose: { ...desgloseCero(), tasa16: taken },
+    }];
+    const { refusals } = serializeSatBatch(d, { proportion: 'taxed_only' });
+    expect(refusals).toHaveLength(1);
+    // A key since MNE-001-726: every field, in order, and the bill of the undone payment.
+    expect(refusals[0].message).toMatchObject({
+      key: 'error.DIOT_NO_ENTREGABLE.sat_batch.negative_net',
+      params: { anyUndone: 'yes', undone: 'BILL-UNDONE' },
+    });
+    expect(refusals[0].message.lists?.fields.items.map((i) => i.params)).toEqual([
+      { field: 12, amount: '-1000.0000' },
+      { field: 22, amount: '-160.0000' },
+      { field: 48, amount: '-106.6700' },
+    ]);
   });
 
   it('answers the seven layout questions, each from the cited SAT source', () => {
@@ -209,7 +234,7 @@ describe('the SAT batch file (2025 layout)', () => {
   it('refuses 0 % acts of a foreign supplier instead of writing them in the domestic 0 % field', () => {
     const d = diot();
     d.renglones[1].desglose.tasa0 = { base: '300.0000', iva: '0.0000' };
-    expect(refusal(d)).toContain('proveedor extranjero');
+    expect(refusal(d)).toContain('from a foreign vendor');
   });
 
   it('leaves the IVA box empty when the value rounds to zero (§3.3: only when the value is above zero)', () => {
@@ -223,13 +248,77 @@ describe('the SAT batch file (2025 layout)', () => {
   it('refuses an IVA with no value of acts instead of dropping it', () => {
     const d = diot();
     d.renglones[0].desglose.tasa16 = { base: '0.0000', iva: '16.0000' };
-    expect(refusal(d)).toContain('sin un valor de los actos');
+    expect(refusal(d)).toContain('with no value of acts');
   });
 
   it('refuses a country that is not a three-letter key of the §5 catalogue', () => {
     const d = diot();
     d.renglones[1].tercero.paisResidencia = 'US';
     expect(refusal(d)).toContain('"US"');
+  });
+});
+
+// ============================================================
+// MNE-001-918 (#1075) · THE IVA PAID AND NOT CREDITABLE GOES IN ITS §3.4 BOX
+//
+// SAT instructivo, Enero 2025, re-read 2026-12-09: §3.4 «IVA no acreditable»
+// gives each group four boxes (proportion, «no cumple con requisitos»,
+// exempt, not subject); the 16 % group is fields 36–39, so «no cumple con
+// requisitos» is field 37; the import of intangibles and services, 44–47, so
+// 45. Hand figures: the meal of 2,000.00 + 320.00 credits 27.20 and not
+// 292.80 → 12 = 2000, 22 = 27, 37 = 320 − 27 = 293.
+// ============================================================
+
+describe('the IVA not creditable (MNE-001-918, §3.4)', () => {
+  const doc = (iva: string, notCreditable: string, base: string) => ({
+    billId: `b-${base}`, billNumber: `BILL-${base}`, metodo: 'PUE' as const, origenDelMetodo: 'cfdi', ivaPagado: iva,
+    ivaRetenido: '0.0000', nonCreditableVat: notCreditable,
+    desglose: { ...desgloseCero(), tasa16: { base, iva } },
+  });
+  const national = (docs: ReturnType<typeof doc>[]): DiotConstruida => {
+    const d = diot();
+    d.renglones = [d.renglones[0]];
+    d.renglones[0].desglose = docs.reduce(
+      (acc, x) => ({ ...acc, tasa16: { base: String(Number(acc.tasa16.base) + Number(x.desglose.tasa16.base)), iva: String(Number(acc.tasa16.iva) + Number(x.desglose.tasa16.iva)) } }),
+      desgloseCero()
+    );
+    d.renglones[0].ivaRetenido = '0.0000';
+    d.renglones[0].documentos = docs;
+    return d;
+  };
+  const fieldsOf = (d: DiotConstruida, i = 0) => SERIALIZADOR_SAT.serializar(d).split('\r\n')[i].split('|');
+
+  it('the meal: 2000 of acts, 27 creditable in field 22 and 293 in field 37; the other §3.4 boxes stay empty', () => {
+    const f = fieldsOf(national([doc('27.2000', '292.8000', '2000.0000')]));
+    expect([f[11], f[21], f[36]]).toEqual(['2000', '27', '293']);
+    expect(f.slice(27, 47).filter((x, i) => i !== 9 && x !== '')).toEqual([]);
+    expect(f).toHaveLength(54);
+  });
+
+  it('the two boxes add to the rounded IVA paid: 27.50 + 292.50 writes 27 and 293', () => {
+    const f = fieldsOf(national([doc('27.5000', '292.5000', '2000.0000')]));
+    expect([f[21], f[36]]).toEqual(['27', '293']);
+  });
+
+  it('a non-deductible bill: 0 creditable and its whole IVA in field 37; documents of one record add before rounding', () => {
+    const f = fieldsOf(national([doc('0.0000', '800.0000', '5000.0000'), doc('0.0000', '400.0000', '2500.0000')]));
+    expect([f[11], f[21], f[36]]).toEqual(['7500', '0', '1200']);
+  });
+
+  it('a foreign supplier: field 45, the import of intangibles and services, beside fields 16 and 26', () => {
+    const d = diot();
+    d.renglones = [d.renglones[1]];
+    d.renglones[0].desglose = { ...desgloseCero(), tasa16: { base: '5000.0000', iva: '0.0000' } };
+    d.renglones[0].documentos = [doc('0.0000', '800.0000', '5000.0000')];
+    const f = fieldsOf(d);
+    expect([f[15], f[25], f[44], f[36]]).toEqual(['5000', '0', '800', '']);
+  });
+
+  it('a month that undid the payment nets negative: refused, field 37 named with the others', () => {
+    const d = national([doc('-13.6000', '-146.4000', '-1000.0000')]);
+    const { refusals } = serializeSatBatch(d, { proportion: 'taxed_only' });
+    expect(refusals).toHaveLength(1);
+    expect(refusals[0].message.lists?.fields.items.map((i) => i.params?.field)).toEqual([12, 22, 37]);
   });
 });
 

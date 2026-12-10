@@ -88,6 +88,10 @@ export const EMAIL_EDGES = [
 /** A valid value per published `pattern`; an unknown pattern is a new case to add here. */
 const PATTERN_SAMPLES: Readonly<Record<string, string>> = {
   '^\\d{4}-\\d{2}-\\d{2}': '2024-01-15',
+  // The same calendar day, anchored at the end (MNE-001-286).
+  '^\\d{4}-\\d{2}-\\d{2}$': '2024-01-15',
+  // An SSN (MNE-001-1122): the suite's synthetic one.
+  '^(\\d{3})-?(\\d{2})-?(\\d{4})$': '000-00-0977',
 };
 
 function isNode(value: unknown): value is JsonNode {
@@ -349,6 +353,11 @@ function withField(key: string): SampleFixup {
     mode === 'minimal' && isNode(body) && isNode(full) && key in full ? { ...body, [key]: full[key] } : body;
 }
 
+/** A W-4 that `parseW4` accepts, where the sample put a record of its own (MNE-001-976). */
+function validW4(body: unknown): unknown {
+  return isNode(body) && isNode(body.w4_data) ? { ...body, w4_data: { filing_status: 'single' } } : body;
+}
+
 /**
  * Valid samples that a refinement needs and JSON Schema cannot express (the
  * nodes published with `x-validacion-adicional`), keyed by route. Without
@@ -369,8 +378,14 @@ const SAMPLE_FIXUPS: Readonly<Record<string, SampleFixup>> = {
   // refinement that JSON Schema cannot sample): every sample carries one.
   'POST /v1/bank-accounts/transactions/:id/match': (body) =>
     isNode(body) ? { ...body, matched_amount: '1.00' } : body,
+  // Opening a reconciliation asserts the statement's closing balance, a decimal (MNE-001-286).
+  'POST /v1/bank-accounts/:account_id/reconciliations': (body) =>
+    isNode(body) ? { ...body, ending_balance_per_bank: '1.00' } : body,
   // "xml_content or xml_contents array is required".
   'POST /v1/upload': withField('xml_content'),
+  // A Form W-4 holds only the form's fields (MNE-001-976): the record sample's own key is not one.
+  'POST /v1/payroll/employees': validW4,
+  'PUT /v1/payroll/employees/:id/w4': validW4,
   // The three PAC slots only accept a registered provider (MNE-001-309).
   'PUT /v1/admin/integrations/pac/preferences/all': (body) =>
     isNode(body)

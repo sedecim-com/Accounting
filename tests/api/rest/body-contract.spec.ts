@@ -8,6 +8,7 @@ import { z } from 'zod';
 // ============================================================
 // CONTRACT: the REST 422 body, and the parsed body behind it (#367).
 // CONTRACT: the over-cap 422 diverges from the zod 3 recording by design since #407 / MNE-001-395, and the `overCapWithViolations` probes are post-migration additions.
+// CONTRACT: since MNE-001-588 the over-cap line is a catalogue key: English here, and under es the Spanish every language read before (G6).
 //
 // Except for the over-cap 422 (#407), this file must pass UNCHANGED on zod 3.25.76 and on zod 4: the owner's
 // decision on #367 is that the Zod 4 migration keeps every 422 byte-identical
@@ -68,7 +69,9 @@ const movement = (extra: Record<string, unknown> = {}) => ({
   description: 'd',
   ...extra,
 });
-const CAP_EXIT = 'Parte el extracto, o cárgalo con `mnemosine bank statement import`, que inserta por lotes.';
+// The cap's English since MNE-001-588; before it every language read the Spanish that es.ts keeps.
+const CAP_LINE =
+  'transactions: 5001 transactions arrived and 5000 fit in one request. Split the statement, or load it with `mnemosine bank statement import`, which inserts in batches.';
 const INVALID = 'Invalid request body: ';
 
 describe('G1 · every REST body probe answers what zod 3 answered (bar the #407 over-cap 422)', () => {
@@ -137,7 +140,7 @@ describe('G2 · targeted rows on real routes', () => {
       'the array cap names what arrived and where to go',
       'POST /v1/bank-accounts/:account_id/import',
       { transactions: Array.from({ length: 5001 }, () => movement()) },
-      `422 VALIDATION_ERROR ${INVALID}transactions: llegaron 5001 movimientos y caben 5000 por petición. ${CAP_EXIT}`,
+      `422 VALIDATION_ERROR ${INVALID}${CAP_LINE}`,
     ],
     [
       // CONTRACT (#407, MNE-001-395; frozen by #367 until then): a body past the
@@ -146,7 +149,7 @@ describe('G2 · targeted rows on real routes', () => {
       'the array cap is reported alone, before the element issues',
       'POST /v1/bank-accounts/:account_id/import',
       { transactions: [movement({ bank_transaction_id: '' }), ...Array.from({ length: 5000 }, () => movement())] },
-      `422 VALIDATION_ERROR ${INVALID}transactions: llegaron 5001 movimientos y caben 5000 por petición. ${CAP_EXIT}`,
+      `422 VALIDATION_ERROR ${INVALID}${CAP_LINE}`,
     ],
     [
       'passthrough keeps an unknown key',
@@ -205,7 +208,8 @@ describe('G2 · targeted rows on real routes', () => {
     [
       'lengths count UTF-16 units',
       'POST /v1/payroll/employees',
-      { first_name: '\u{1F600}'.repeat(51), last_name: 'l', country_code: 'MX', hire_date: '2024-01-15' },
+      // employee_number is required since MNE-001-1122.
+      { employee_number: 'E-1', first_name: '\u{1F600}'.repeat(51), last_name: 'l', country_code: 'MX', hire_date: '2024-01-15' },
       `422 VALIDATION_ERROR ${INVALID}first_name: String must contain at most 100 character(s)`,
     ],
   ];
@@ -460,14 +464,133 @@ describe('G3 · the 422 envelope', () => {
     }
   });
 
-  it('a message the schema writes itself travels verbatim after the Spanish frame', async () => {
+  it('a message the schema writes itself reads Spanish after the Spanish frame (MNE-001-588)', async () => {
     const res = await post('PATCH /v1/accounts/:id', '{}', { 'x-request-id': 'req-367', 'accept-language': 'es' });
     expect(res.status).toBe(422);
     expectEnvelope(
       (await res.json()) as Envelope,
-      'Cuerpo de la petición inválido: <root>: At least one field must be provided',
+      'Cuerpo de la petición inválido: <root>: Debe enviarse al menos un campo',
       'es'
     );
+  });
+});
+
+describe('G6 · every message a schema sets itself is a catalogue key (MNE-001-588)', () => {
+  // One row per message: its English is the text the schema always wrote
+  // (G1 pins it against the golden), and Spanish now renders it too. Every
+  // literal is written by hand.
+  const SPANISH_FRAME = 'Cuerpo de la petición inválido: ';
+  const match = (extra: Record<string, unknown>) => ({ matched_entity_type: 'journal_entry_line', matched_entity_id: ID, ...extra });
+  const severance = { employee_id: ID, termination_date: 'x', last_paid_through: '2024-01-15', termination_reason: 'renuncia' };
+  const rows: Array<[string, string, unknown, string, string]> = [
+    ['an empty PATCH (accounts)', 'PATCH /v1/accounts/:id', {}, '<root>: At least one field must be provided', '<root>: Debe enviarse al menos un campo'],
+    ['an empty PATCH (pre-registrations)', 'PATCH /v1/pre-registrations/:id', {}, '<root>: At least one field required', '<root>: Hace falta al menos un campo'],
+    ['an upload with no XML', 'POST /v1/upload', {}, '<root>: xml_content or xml_contents array is required', '<root>: Hace falta xml_content o el arreglo xml_contents'],
+    ['a customer with no name', 'POST /v1/customers', { entity_id: ID }, '<root>: company_name or first_name is required', '<root>: Hace falta company_name o first_name'],
+    [
+      'a line with both amounts',
+      'POST /v1/journal-entries',
+      { entity_id: ID, entry_date: '2024-01-15', lines: [line({ credit_amount: '1' }), line()] },
+      'lines.0: Each line must have either debit_amount OR credit_amount, not both',
+      'lines.0: Cada renglón lleva debit_amount O credit_amount, no los dos',
+    ],
+    ['an unknown PAC', 'PUT /v1/admin/integrations/pac/preferences/all', { pac_primary: 'nope' }, 'pac_primary: Unknown PAC provider', 'pac_primary: Proveedor de PAC desconocido'],
+    ['a matched amount of the wrong type', 'POST /v1/bank-accounts/transactions/:id/match', match({ matched_amount: true }), 'matched_amount: matched_amount must be a positive decimal', 'matched_amount: matched_amount debe ser un decimal positivo'],
+    ['a matched amount left out', 'POST /v1/bank-accounts/transactions/:id/match', match({}), 'matched_amount: Required', 'matched_amount: Obligatorio'],
+    [
+      'a matched amount with five decimals',
+      'POST /v1/bank-accounts/transactions/:id/match',
+      match({ matched_amount: '1.00001' }),
+      'matched_amount: matched_amount must be a positive decimal with at most 4 fractional digits',
+      'matched_amount: matched_amount debe ser un decimal positivo con 4 decimales como máximo',
+    ],
+    ['an invoice with no lines', 'POST /v1/invoices', { entity_id: ID, customer_id: ID, invoice_date: '2024-01-15', due_date: '2024-01-15', lines: [] }, 'lines: At least 1 line required', 'lines: Hace falta al menos 1 renglón'],
+    ['a journal entry with one line', 'POST /v1/journal-entries', { entity_id: ID, entry_date: '2024-01-15', lines: [line()] }, 'lines: At least 2 lines required', 'lines: Hacen falta al menos 2 renglones'],
+    ['a void with no reason', 'POST /v1/invoices/:id/void', { reason: '' }, 'reason: Reason is required for voiding', 'reason: Para anular hace falta un motivo'],
+    ['a date that is not one', 'POST /v1/payroll/finiquito', severance, 'termination_date: YYYY-MM-DD', 'termination_date: AAAA-MM-DD'],
+  ];
+
+  /** The error `validateBody` hands to `next` for `body`. */
+  function refusalOf(key: string, body: unknown): AppError {
+    let caught: unknown;
+    void handlerFor(key)({ body } as express.Request, {} as express.Response, (err?: unknown) => {
+      caught = err;
+    });
+    if (!(caught instanceof AppError)) throw new Error(`${key} did not refuse the body`);
+    return caught;
+  }
+
+  it.each(rows)('%s', (_label, key, body, english, spanish) => {
+    const err = refusalOf(key, body);
+    expect(err.code).toBe('VALIDATION_ERROR');
+    expect(err.message).toBe(`${INVALID}${english}`);
+    expect(err.localized('en')).toBe(`${INVALID}${english}`);
+    expect(err.localized('es')).toBe(`${SPANISH_FRAME}${spanish}`);
+  });
+
+  // An array past its cap, whatever else the body carries: the cap line is
+  // English under en and, in Spanish, the text every cap answered with before.
+  const over = (n: number): unknown[] => Array.from({ length: n }, () => null);
+  const caps: Array<[string, string, unknown, string, string]> = [
+    [
+      'the bank statement import',
+      'POST /v1/bank-accounts/:account_id/import',
+      { transactions: over(5001) },
+      'transactions: 5001 transactions arrived and 5000 fit in one request. Split the statement, or load it with `mnemosine bank statement import`, which inserts in batches.',
+      'transactions: llegaron 5001 movimientos y caben 5000 por petición. Parte el extracto, o cárgalo con `mnemosine bank statement import`, que inserta por lotes.',
+    ],
+    [
+      'the lines of a vendor bill',
+      'POST /v1/bills',
+      { lines: over(1001) },
+      'lines: 1001 lines arrived and 1000 fit in one request. Split the voucher: with more lines than that, what you have is an import.',
+      'lines: llegaron 1001 renglones y caben 1000 por petición. Parte el comprobante: con más renglones que eso lo que hay es una importación.',
+    ],
+    [
+      'the applications of a vendor payment',
+      'POST /v1/bills/payments',
+      { applications: over(501) },
+      'applications: 501 applications arrived and 500 fit in one request. A payment against more documents than that is a remittance: record it as several payments.',
+      'applications: llegaron 501 aplicaciones y caben 500 por petición. Un pago contra más documentos que eso es una remesa: regístrala como varios pagos.',
+    ],
+    [
+      'the lines of an invoice',
+      'POST /v1/invoices',
+      { lines: over(1001) },
+      'lines: 1001 lines arrived and 1000 fit in one request. Split the invoice: no PAC stamps a voucher with more lines than that.',
+      'lines: llegaron 1001 renglones y caben 1000 por petición. Parte la factura: un comprobante con más renglones que eso no lo timbra ningún PAC.',
+    ],
+    [
+      'the lines of a journal entry',
+      'POST /v1/journal-entries',
+      { lines: over(1001) },
+      'lines: 1001 lines arrived and 1000 fit in one request. A journal entry longer than that is an import: split it, or use `mnemosine entry import`.',
+      'lines: llegaron 1001 renglones y caben 1000 por petición. Una póliza más larga que eso es una importación: pártela, o usa `mnemosine entry import`.',
+    ],
+    [
+      'the ids of a bulk pre-registration action',
+      'POST /v1/pre-registrations/bulk',
+      { ids: over(101) },
+      'ids: 101 ids arrived and 100 fit in one request. Split the batch into several requests.',
+      'ids: llegaron 101 ids y caben 100 por petición. Parte el lote en varias peticiones.',
+    ],
+    [
+      'the XML documents of an upload',
+      'POST /v1/upload',
+      { xml_contents: over(101) },
+      'xml_contents: 101 documents arrived and 100 fit in one request. Split the batch, or load it with `mnemosine ingest`, which processes one file at a time.',
+      'xml_contents: llegaron 101 documentos y caben 100 por petición. Parte el lote, o cárgalo con `mnemosine ingest`, que procesa por archivo.',
+    ],
+  ];
+
+  it.each(caps)('the cap of %s', (_label, key, body, english, spanish) => {
+    const err = refusalOf(key, body);
+    expect(err.message.startsWith(INVALID)).toBe(true);
+    expect(err.message.slice(INVALID.length).split('; ')).toContain(english);
+    expect(err.localized('en')).toBe(err.message);
+    const es = err.localized('es');
+    expect(es.startsWith(SPANISH_FRAME)).toBe(true);
+    expect(es.slice(SPANISH_FRAME.length).split('; ')).toContain(spanish);
   });
 });
 

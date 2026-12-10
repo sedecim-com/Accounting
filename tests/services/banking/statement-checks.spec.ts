@@ -17,6 +17,7 @@ import {
 } from '../../../src/services/banking/bank-statement-service.js';
 import type { ExtractoLeido } from '../../../src/services/banking/parsers/tipos.js';
 import Decimal from 'decimal.js';
+import { ValidationError } from '../../../src/utils/errors.js';
 
 /**
  * LAS SIETE PRUEBAS, SIN POSTGRES DETRÁS.
@@ -666,6 +667,51 @@ describe('normalizarExtracto', () => {
   it('avisa que la caja chica se concilia contra arqueo', () => {
     const n = normalizarExtracto(leido({ saldoInicial: '0' }), { currency_code: 'MXN', account_type: 'petty-cash' }, null, {});
     expect(n.avisos.join(' ')).toContain('arqueo');
+  });
+
+  /**
+   * MNE-001-1154: the reader stores a card statement in the card's frame (debt
+   * positive), which only a liability account reads right. Against any other
+   * account it is refused by key, naming that account's type.
+   */
+  describe('a credit card statement (MNE-001-1154)', () => {
+    const card = (): ExtractoLeido => ({
+      formato: 'ofx',
+      accountType: 'credit-card',
+      moneda: 'USD',
+      periodoInicio: '2026-11-01',
+      periodoFin: '2026-11-30',
+      saldoFinal: '492.50',
+      lineas: [
+        { fecha: '2026-11-04', importe: '100.00', descripcion: 'charge', referencia: 'C1', crudo: {} },
+        { fecha: '2026-11-15', importe: '-250.00', descripcion: 'payment', referencia: 'C2', crudo: {} },
+        { fecha: '2026-11-22', importe: '42.50', descripcion: 'charge', referencia: 'C3', crudo: {} },
+      ],
+      avisos: [],
+    });
+
+    it('is refused by key against an account that is not a credit card', () => {
+      for (const type of ['checking', 'savings', 'petty-cash', 'escrow']) {
+        let error: unknown;
+        try {
+          normalizarExtracto(card(), { currency_code: 'USD', account_type: type }, null, {});
+        } catch (e) {
+          error = e;
+        }
+        expect(error).toBeInstanceOf(ValidationError);
+        expect((error as ValidationError).messageKey).toEqual({
+          key: 'error.VALIDATION_ERROR.bank_ofx.credit_card',
+          params: { type },
+        });
+      }
+    });
+
+    it('enters a credit card account with the debt positive and the chain closing', () => {
+      const n = normalizarExtracto(card(), { currency_code: 'USD', account_type: 'credit-card' }, null, {});
+      expect(n.saldoFinal).toBe('492.5000');
+      // 492.50 − (100.00 − 250.00 + 42.50) = 600.00 owed at the start.
+      expect(n.saldoInicial).toBe('600.0000');
+    });
   });
 
   /**

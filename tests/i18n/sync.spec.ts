@@ -117,8 +117,12 @@ const IDENTICAL_BY_DESIGN = new Set<TranslationKey>([
   'policy.ingest_auto_post_max_amount.option.50000',
   // `pending define` confirmation: a tick, the key and the value, no words.
   'pending.define.done',
+  // `pending explain` heading: the key and the scope, already translated, no words (MNE-001-325).
+  'pending.explain.heading',
   // A readiness answer that is only the name of a config key (MNE-001-444).
   'provider.credential.helper',
+  // One line of the DIOT's blocking findings: a code and the finding, no words (MNE-001-830).
+  'error.DIOT_NO_ENTREGABLE.blocking_findings.item',
 ]);
 
 // ---- §1 · Las claves -------------------------------------------------

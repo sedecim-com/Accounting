@@ -21,6 +21,17 @@ cumplir). Consecuencias de registro:
 - **Devolución/descuento sobre venta (CFDI E):** Cargo Devoluciones y rebajas
   sobre ventas (cuenta de resultados deudora) · Cargo IVA trasladado · Abono
   Clientes. No se borra la venta original (NIF B-1: nada se edita).
+- **Servicio cobrado o facturado por adelantado que se presta durante meses
+  (suscripción, soporte, mantenimiento):** Abono **2158 Ingresos Cobrados por
+  Anticipado** (rol `ingreso_cobrado_por_anticipado`, pasivo de contrato) por
+  el subtotal; el IVA va a 2120 al cobro, como siempre. `deferred-revenue
+  create` adopta ese abono y `deferred-revenue run` (o el paso
+  `recognize-deferred-revenue` de `closing run`) reconoce cada mes: Cargo 2158 ·
+  Abono Ingresos, sin IVA. El corte del primer mes lo fija la política
+  `deferred_revenue_recognition_convention` (por días, por omisión). Para el
+  ISR el ingreso se acumula completo al primero de CFDI, prestación o cobro
+  (LISR art. 17 fr. I): el papel del pago provisional suma el abono neto del año
+  a la 2158, así que no lo restes a mano.
 - **Ingreso por avance de obra (D-2):** requiere medir el grado de avance —
   registro solo con confirmación del usuario.
 - **ONIF 7** (30-ago-2024, en el libro NIF 2026): orientación NO obligatoria
@@ -54,6 +65,10 @@ realización, el menor. Registro:
   Abono Proveedores.
 - Venta: además del ingreso, Cargo Costo de ventas · Abono Inventarios
   (postulado de asociación de costos con ingresos, NIF A-1, cap. 20).
+
+**Este sistema no postea ese costo de ventas** ni lleva existencias: lo de
+arriba es la norma. Qué hace y qué no, en la tabla «Lo que este sistema
+devenga».
 
 ## C-5 — Pagos anticipados
 
@@ -120,7 +135,8 @@ manual al capital, pide el documento que la soporta.
 - **PTU**: 10% de la renta gravable; la causada del ejercicio se provisiona
   contra resultados del mismo ejercicio. La base es de la ENTIDAD, no del
   salario de cada trabajador, así que NO cae en la corrida mensual de
-  prestaciones — ver la tabla de abajo.
+  prestaciones: la propone `ptu close` al cierre del ejercicio — ver la
+  tabla de abajo.
 - Beneficios post-empleo / prima de antigüedad: cálculo actuarial — fuera del
   registro automático; refiere al actuario.
 
@@ -144,7 +160,9 @@ grandes de largo plazo, sugiere evaluar D-5 con el contador.
 Una operación con parte relacionada se registra como cualquier otra, pero
 **exige revelación**: naturaleza de la relación, monto, saldos pendientes y
 condiciones. Lo que la norma prohíbe es afirmar que fueron condiciones de
-mercado sin sustento.
+mercado sin sustento. Desde las Mejoras a las NIF 2026, toda entidad revela
+además el total de beneficios del personal gerencial clave (ver «Cambios del
+CINIF 2026-2028» abajo).
 
 **Este sistema no la cubre.** No hay marca de parte relacionada en clientes ni
 proveedores, ni informe que las agrupe. Si el contador identifica una, el
@@ -156,16 +174,37 @@ la ausencia sea medible: lo que no se nombra no se echa de menos.
 La sección de cada NIF describe la NORMA. Ésta describe el MOTOR, que es otra
 cosa y conviene no confundir.
 
+**«Sin motor» quiere decir siempre lo mismo:** no hay registro, corrida ni
+comando. El contador lo registra a mano; tú lo propones como borrador, nombras
+la norma y dices qué parte es estimación. Nunca digas que el sistema lo
+calcula, lo devenga o lo hará.
+
+Los comandos de esta tabla que escriben los corre una persona: el catálogo de
+comandos los declara no invocables por el agente. Los de consulta sí puedes
+correrlos: `prepaid list`, `prepaid show`, `depreciation run` y
+`report aged-receivable show`.
+
 | Concepto | NIF | El sistema |
 |---|---|---|
-| Anticipos y pagos anticipados (1160) | NIF A-1 cap. 20, C-5 | **Devenga**, corrida mensual idempotente por entidad-periodo |
-| Aguinaldo, vacaciones, prima vacacional | D-3 | **Devenga**, corrida mensual idempotente por entidad-periodo (`provisions-run.ts`): un asiento por corrida con cargo a 6116 y abono a 2202/2203/2204, cuentas resueltas por rol. El mes del aniversario se parte en dos tramos del art. 76. La base salarial (`provision_base_salarial`) y el momento del reconocimiento de vacaciones (`devengo_vacaciones`) los fija el panel |
-| PTU | D-3, LFT 117 | **Cuenta sembrada** (2205) y SIN motor, también con el panel encendido: la PTU es el 10 % de la renta gravable de la ENTIDAD (LFT 120), no una proporción del salario de cada persona, así que no se prorratea por trabajador. La corrida mensual declara la ausencia en su resultado en vez de dejar un cero mudo; el reconocimiento es al cierre |
+| Anticipos y pagos anticipados (1160) | NIF A-1 cap. 20, C-5 | **Devenga**, corrida mensual idempotente por entidad-periodo. `prepaid create` registra el calendario de un cargo que ya está en la 1160 (no postea); `prepaid run --period` o el paso `amortize-prepaids` de `closing run` postean el mes, al centavo: el último mes lleva el resto, y un calendario que empezó a cuatro decimales postea lo que queda recortado al centavo (MNE-001-862; vale igual para la 2158); `prepaid list` y `prepaid show` lo consultan. Ningún comando cancela ni acorta un calendario |
+| Ingreso cobrado por anticipado (2158) | D-1 | **Devenga** por calendario. `deferred-revenue create` adopta un abono que ya está en la 2158 y registra su calendario (no postea); `deferred-revenue run --period` o el paso `recognize-deferred-revenue` de `closing run` postean el mes: Cargo 2158 · Abono Ingresos. El corte del primer mes lo fija `deferred_revenue_recognition_convention`. Ningún comando lista, cancela ni acorta un calendario. Asignar el precio entre obligaciones, la contraprestación variable y el grado de avance: **sin motor** |
+| Depreciación de propiedades, planta y equipo | C-6 | **Devenga.** `asset create` da de alta el activo (no postea) y niega un costo o un valor de rescate más fino que la unidad mínima de la moneda de los libros, nombrando el importe y sin recortarlo (MNE-001-1043); `depreciation run --period` calcula la corrida y la muestra sin escribir; `depreciation post --period` o el paso `depreciate-assets` de `closing run` postean una póliza por activo. Cada mes se postea al centavo: el acumulado se redondea al centavo y el mes es la diferencia, así que 10,000.00 a 36 meses son 277.78, 277.78, 277.77…; el último mes cierra contra lo posteado y la vida suma su base, y un mes que nunca se posteó no se recupera; un activo que empezó a cuatro decimales sigue al centavo y su fracción queda para la póliza de ajuste de `ledger subcent correct` (MNE-001-862). La base (`base_depreciacion`: vida útil o tasa de la LISR) y el primer mes (`convencion_primer_mes`) los fija el panel; se postea UN solo calendario; cada corrida escribe además el renglón del mes de la otra base (contable o fiscal) con `is_posted = false` y sin póliza, que nunca llega al mayor, y los meses ya corridos lo reciben en la siguiente corrida (MNE-001-885). **Sin componentes:** cada activo es una ficha, sin padre ni partes. **Unidades de producción:** `asset create` rechaza ese método, contable o fiscal, porque nada captura la producción del periodo. A un activo que ya estaba registrado así la corrida no le calcula ni le postea nada: lo omite y lo nombra, en `depreciation post` y en el paso `depreciate-assets`, que ya no falla por eso. `asset edit` lo saca de ahí cambiándole el método (hacia unidades de producción se niega, como en el alta). Su cargo del mes se registra a mano, y la casilla de depreciación del cierre lo cuenta según `depreciacion_faltante_al_cierre`. **MACRS** (Estados Unidos, MNE-001-989): un activo con método `macrs` lleva escrita su clase (`asset create --macrs-class 7-year`); sin ella el alta, `asset edit` y la corrida se niegan nombrando las clases, y cada por ciento de la tabla A-1 de la IRS Pub. 946 es de un ejercicio fiscal de la entidad, sea cual sea el mes de puesta en servicio (fuente citada en mnemosine.md). Capturar la producción: **sin motor** |
+| Baja, venta o retiro de un activo | C-6 | **Baja sin importe y venta: borrador.** La familia `asset` tiene `asset create`, `asset edit`, `asset retire`, `asset dispose`, `asset restore` y `asset category seed`. `asset edit` corrige la ficha (costo, valor de rescate, vida, método, clase MACRS, fechas, cuentas) sólo mientras el activo no tenga una fila de depreciación viva: con una fila viva se niega y nombra las pólizas que hay que reversar antes; no postea nada y deja su fila de auditoría con el motivo. `asset retire <activo> --effective <fecha> --reason` SACA DE USO: deja el activo `inactive` con su fecha y su motivo en la auditoría; la corrida, su plan y el paso `depreciate-assets` dejan de depreciarlo, y la casilla de depreciación del cierre lo nombra como retirado; no postea nada, el activo sigue en los libros con su costo y su depreciación acumulada, y los meses ya contabilizados desde esa fecha se quedan y se nombran. `asset retire --undo --reason` lo devuelve al uso y nombra los meses que quedaron sin depreciación, sin correrlos. `asset dispose <activo> --date <fecha> --reason [--dry-run]` DA DE BAJA sin recibir nada (desecho, donación, siniestro): deja en `mnemosine review` UN borrador que abona el costo a la cuenta del activo, carga la depreciación acumulada de sus renglones vivos a su cuenta (costo y acumulada leídos al centavo) y lleva el valor en libros a pérdida (rol `perdida_baja_activo`, 6330; `account role seed` lo agrega a una entidad anterior); el corpus no trae el párrafo de baja de la C-6, y el resultado es el de la IAS 16 que resume niif-activos.md (contraprestación menos valor en libros, en resultados). No postea nada: el activo se sigue depreciando hasta que una persona aprueba el borrador; al aprobarlo queda `disposed` con su fecha, importe 0, método `no_proceeds` y la pérdida, la corrida lo salta y la casilla lo nombra como dado de baja. Qué meses se deprecian antes lo decide `asset_disposal_month_depreciation`: `through_previous_month` (por omisión) hasta el mes anterior a la baja, `through_disposal_month` hasta el mes de la baja, que debe contabilizarse primero; un mes vivo posterior se niega nombrando su póliza, y los meses de su vida sin renglón se nombran y la pérdida los absorbe. Un activo retirado se puede dar de baja; uno dado de baja, ni retirarse ni darse de baja otra vez. La aprobación se niega si la depreciación acumulada, el costo o la fecha cambiaron desde el borrador. La venta (MNE-001-879 parte 3) es la misma orden con `--proceeds <importe> --proceeds-account <cuenta>`: el importe va sin IVA y al centavo, se carga a la cuenta que la persona nombra (un banco, o una cuenta por cobrar que no sea la de control de clientes, que se niega porque un renglón sin factura abriría la diferencia del auxiliar al cierre), y la diferencia contra el valor en libros va a utilidad (rol `utilidad_venta_activo`, 4330, otros ingresos) o a pérdida (6330); al aprobarse el activo queda con el importe, método `sale` y la utilidad o pérdida, y una corrección que cambie el importe o su cuenta se niega. Con `--cfdi-uuid <uuid>` en lugar de `--proceeds` (MNE-001-1028), el precio (SubTotal menos Descuento) y el IVA salen del CFDI de Ingreso que la entidad emitió por la venta (LIVA arts. 1o., 8o., 9o. fr. IV y 12: la venta de un bien usado por una empresa causa IVA): el borrador carga el total a la cuenta nombrada, abona el IVA al rol `iva_trasladado` (2120) y queda ligado al pre-registro del CFDI; mientras espera, `cfdi post` lo niega, y al aprobarse el CFDI se cierra como esa venta, sin factura de cliente, de modo que el precio nunca entra a 4100. Se niegan un PPD en libros mexicanos (el IVA se causa al cobrarse, art. 1o.-B, y la baja no tiene factura cuyo cobro lo libere), otra moneda y otros impuestos. Sin el CFDI, la venta va sin IVA. La ganancia fiscal (LISR art. 31, con INPC) no va en esta póliza, y el papel de trabajo del IVA cuenta el IVA de la venta en el mes en que su póliza lo abona a 2120 (LIVA arts. 1o.-B y 11: un PUE se cobra al venderse), lo resta en el mes de `asset restore`, y deja la venta fuera de la proporción del IVA acreditable (art. 5o.-C fr. II). La póliza de una baja aprobada no se reversa ni se anula sola: `entry reverse`, `entry void` y toda otra puerta que reversa una póliza la rechazan mientras el activo siga dado de baja (`ASSET_DISPOSAL_NOT_REVERSIBLE`), nombrando el activo y sin escribir nada. Una persona deshace la baja con `asset restore <activo> --reason [--date]`: en una sola transacción el activo vuelve al estado que tenía antes de la baja, se limpian sus cuatro columnas de baja y la póliza se reversa en un periodo abierto; los meses de su vida desde la baja sin renglón vivo se nombran y la corrida los vuelve a tomar, y si uno de ellos, o el de la reversa, está cerrado (`hard_close` o `locked`) se niega nombrándolo. Un activo que estaba retirado vuelve retirado. Deshacer una venta reversa la póliza entera, con su importe, su IVA y su utilidad o pérdida, y deja abierto otra vez el CFDI que tenía ligado |
+| Inventarios y costo de ventas | C-4 | **Sin motor.** No hay catálogo de artículos, fórmula de costeo, costo de ventas al facturar ni comparación contra el valor neto de realización; las tablas `inventory_*` existen sin lector ni escritor. Sólo existe la política `lleva_inventarios` (por omisión `directo`): con `perpetuos`, el clasificador de CFDI ofrece cargar la compra a Inventarios (1140). La salida a Costo de ventas al vender no la postea nadie |
+| Intangibles | C-8 | **Sin motor.** `asset category seed` siembra seis clases, todas tangibles (LISR arts. 34 y 35 a una entidad mexicana; tabla B-1 de la IRS Pub. 946 a una de Estados Unidos, MNE-001-990), ningún comando crea otra, y el catálogo base no trae cuenta de intangibles |
+| Provisiones, contingencias y compromisos (garantías, litigios) | C-9 | **Sin motor.** No hay registro de provisiones ni revisión al cierre |
+| Deterioro de activos de larga duración | C-15 | **Sin motor.** No hay prueba de deterioro ni cuenta de deterioro acumulado en el catálogo base; y como ningún comando edita un activo, la corrida de depreciación no recalcula después de un deterioro registrado a mano |
+| Estimación para incobrables y cancelación de cuentas incobrables | C-3, C-16 | **Cuenta sembrada** (1129) y **sin motor.** `report aged-receivable show` da la antigüedad de saldos; nada calcula la estimación, y ningún comando cancela una factura por incobrable |
+| Préstamos y otros pasivos financieros | C-19 | **Sin motor.** No hay registro de préstamos, tabla de pagos ni devengo de intereses. Un préstamo en moneda extranjera tampoco se revalúa: `closing fx revalue` sólo toma las cuentas de los roles `cxc`, `cxp` y `banco` y las cuentas de mayor de las cuentas bancarias |
+| Aguinaldo, vacaciones, prima vacacional | D-3 | **Devenga**, corrida mensual idempotente por entidad-periodo (`provisions-run.ts`): un asiento por corrida con cargo a 6116 y abono a 2202/2203/2204, cuentas resueltas por rol. El mes del aniversario se parte en dos tramos del art. 76. La base salarial (`provision_base_salarial`) y el momento del reconocimiento de vacaciones (`devengo_vacaciones`) los fija el panel. Se pide con `payroll accrue --period`, o corre en el paso `accrue-benefits` de `closing run`. **El pago en nómina consume primero la provisión**, según la política `benefit_payment_against_provision`. Con `consume_provision` (por omisión), la póliza de `pay-run post` carga a cada provisión lo que la corrida paga en renglones de tipo `aguinaldo`, `pto` o `vacaciones` (días de vacaciones) y `prima_vacacional`, hasta lo que la provisión tiene; el excedente va al gasto de sueldos en un renglón aparte. **El mes es la unidad:** el devengo del mes descuenta, prestación por prestación y nunca por debajo de cero, lo que las corridas fechadas en ese mes pagaron por encima de la provisión, así que un aguinaldo pagado el día 15 y devengado al cierre de ese mes queda una sola vez en resultados; su resultado dice cuánto descontó y cuánto no. Una corrida cuya póliza sigue como borrador en revisión no se cuenta y se nombra: el mes se devenga completo por ella, así que pide resolver el borrador antes del cierre, o reversar el devengo y correrlo otra vez. Con `expense_on_payment` todo el bruto va a sueldos, y la póliza se rechaza mientras la provisión de una prestación que la corrida paga tenga saldo. Las vacaciones pagadas dentro del renglón `salary` no se distinguen del sueldo y quedan en gasto: pide que se desglosen como `pto` o `vacaciones`. **Las pólizas anteriores a la regla se censan y se corrigen con un borrador:** `npm run census:benefit-payments -- --tenant <uuid> [--entity <uuid>]` nombra, por entidad, cada póliza de nómina que pagó una de estas prestaciones a sueldos cuando su provisión la tenía, con su mes, lo pagado y lo que una corrección movería, calculado de los hechos (`paycheck_earnings` y los cargos de la póliza a la provisión), nunca de una descripción; `npm run correct:benefit-payments -- --tenant <uuid> --entity <uuid>` enseña el borrador (cargo a cada provisión, abono a sueldos) y con `--draft --reason` lo deja para `mnemosine review`, uno por entidad y nunca dos veces; la política `benefit_payment_correction_period` lo fecha. Sólo pagos de un ejercicio abierto: los de un ejercicio cerrado se nombran y los corrige el contador contra resultados de ejercicios anteriores (B-1). El censo además AVISA, sin bloquear, cuando la provisión de vacaciones (2203) o la de su prima (2204) guarda lo devengado hace más del plazo del art. 81 de la LFT (seis meses tras cumplir el año de servicios; dieciocho meses si la empresa devenga día a día) y ninguna corrida lo ha consumido: el importe es de la entidad, no por trabajador. Los dos comandos los corre una persona, no son herramienta tuya, y ninguno postea |
+| PTU causada | D-3, LFT 117 y 120, LISR 9 | **Motor al cierre.** `ptu close --year` propone la PTU del ejercicio como póliza BORRADOR en el periodo 13 y no postea nada. La base son tres cifras que captura el contador con su fuente (ingresos acumulables, deducciones autorizadas y la parte no deducible de los pagos exentos), sin restar la PTU pagada ni las pérdidas; el porcentaje se lee de `legal_parameters` (`ptu.rate`) al 31 de diciembre; el borrador es la PTU menos lo que el ejercicio ya abonó a la provisión (2205, rol `provision_ptu`), contra el gasto (6117, rol `ptu_gasto`). La fila `ptu.rate` vale 10 % desde el 2009-02-04 (Quinta Resolución de la Comisión Nacional, DOF 03-02-2009, que la Sexta, DOF 18-09-2020, mantuvo) y la carga la migración 353 (MNE-001-854); para un ejercicio que cierra antes de esa fecha, o en una base sin migrar, el comando rechaza por clave (`LEGAL_PARAMETER_NOT_IN_FORCE`), nombrando `npm run migrate`. Sólo para el régimen 601; con otro régimen declarado se niega. La provisión es bruta: no aplica los topes por trabajador de la LFT art. 127 fr. VIII. La corrida mensual de prestaciones no toca la 2205, tampoco con `provision_ptu_mensual` encendida, y lo declara en su resultado en vez de dejar un cero mudo. PTU diferida y reparto por trabajador: **sin motor** |
 | Prima de antigüedad | D-3, LFT 162 | **Fuera de alcance, declarado.** Exige valuación actuarial —rotación, mortalidad, descuento—; una cuenta sin motor que la alimente es peor que ninguna, porque parece cobertura |
+| ISR causado del ejercicio | D-4, LISR 9 | **Motor al cierre, como borrador.** `annual income-tax close --year` propone el ISR causado como borrador para `mnemosine review` y no postea nada: el resultado fiscal que captura el contador con su fuente por la tasa de `legal_parameters` (`income_tax.corporate_rate`) al 31 de diciembre, menos lo que el ejercicio ya cargó al gasto (6410, rol `isr_causado_gasto`), contra el ISR por pagar (2130, rol `isr_por_pagar`). También captura los pagos provisionales: dice lo que pedirá la declaración (causado menos pagos) y avisa si la 2130 no quedaría en esa cifra. Aprobado, la póliza queda en el periodo 13 como ajuste. Sólo para el régimen 601. No es herramienta del agente: las cifras son del contador. No calcula el resultado fiscal ni el diferido |
 | Impuestos diferidos | D-4 | **Cuentas sembradas** (1310, 2300); el cálculo es de cierre anual y con juicio, se propone como borrador |
 | Arrendamientos | D-5 | **Sin motor.** No hay activo por derecho de uso ni pasivo por arrendamiento; la renta se registra como gasto, que sólo es correcto bajo las excepciones de corto plazo y bajo valor |
 | Partes relacionadas | C-13 | **Sin motor ni revelación** (ver arriba) |
 | Otros Resultados Integrales | B-3 | **Categoría y cuenta existen** (3600, `fs_category = 'ori'`); qué se lleva al ORI lo decide cada caso |
+| Capital ganado | B-6, C-11 | **Categoría existe** (`fs_category = 'earned_capital'`): la reserva legal 3150, los resultados 3200 y 3300 y el resumen 3900 se presentan aparte del capital contribuido (`equity`), con el rótulo «Reservas y resultados acumulados». El balance general presenta primero el capital contribuido y después el capital ganado, cuyo total («Total de Capital ganado», `earned_capital` en el informe, renglón `line = 'group'` en csv/json) suma esa categoría, el resultado del ejercicio aún no cerrado y el ORI, como lo define la C-11. En una entidad anterior a la migración 346, una de esas cuentas que alguien editó (otro código u otro subtipo) se quedó en `equity` hasta que una persona la reclasifique |
 
 ## B-1 — Cambios contables y correcciones de errores
 
@@ -208,6 +247,97 @@ razonable menos costos de disposición y valor de uso): el exceso es pérdida
 por deterioro — Cargo Resultados · Abono Deterioro acumulado (complementaria
 del activo), y la depreciación futura se recalcula. Es estimación con juicio:
 propón solo con confirmación del usuario.
+
+## Cambios del CINIF 2026-2028: Mejoras 2026, Mejoras 2027 y B-4/B-6
+
+Resumen de documentos del CINIF en abierto, leídos el 2026-11-24; no copia su
+texto. El texto promulgado vive en el libro NIF 2026, que es de pago, así que
+donde sólo hay proyecto se dice «proyecto» y se cita como tal.
+
+- **Mejoras a las NIF 2026**, vigentes para ejercicios desde el 1-ene-2026,
+  con aplicación anticipada en 2025. La página del libro NIF 2026 dice que el
+  libro las incluye. Sección I (generan cambio contable):
+  - **NIF B-11** (párr. 50.4): los flujos de efectivo de la disposición de
+    activos de larga duración y de las operaciones discontinuadas se presentan
+    de forma prospectiva; los estados de flujos de periodos anteriores que se
+    presentan comparativos no se reformulan.
+  - **NIF C-10** (párr. 32.6): un contrato de bienes de uso propio se trata
+    como IFD sólo si al valuarlo inicialmente se designa a valor razonable con
+    efecto en resultados, para eliminar o reducir una asimetría contable; el
+    proyecto lo presenta como alineación con NIIF 9. Párr. 35.2.4 y 62.2.2: un
+    instrumento contratado con una parte relacionada (p. ej. una permuta de
+    tasa de la subsidiaria con su controladora) puede ser instrumento de
+    cobertura en los estados individuales; en los consolidados esa cobertura se
+    elimina, y la revelación dice si se celebró con partes relacionadas.
+  - **NIF C-13** (párr. 61.10, nuevo, y 66.1): toda entidad revela el importe
+    total de los beneficios a empleados del personal gerencial clave; la EIP lo
+    segrega en beneficios directos a corto y largo plazo, pagos basados en
+    acciones, beneficios por terminación y post-empleo. Es revelación de
+    partes relacionadas, no un cambio a NIF D-3.
+  - Sección II (precisiones sin cambio contable ni fecha de vigencia): NIF A-1
+    y B-4 (capital ganado; en B-4 también los ORI netos), B-6 (párr. 56.1,
+    pasivos a corto plazo), C-20 (cambio de modelo de negocio), D-4 (alcance:
+    impuestos sobre una utilidad fiscal de base neta, no bruta), el párr. 60.1
+    de revelación de todas las NIF particulares y el glosario.
+  Fuentes: proyecto de auscultación del 15-sep-2025,
+  https://www.cinif.org.mx/uploads/Mejoras_NIF_2026_PROYECTO_AUSCULTACION.pdf
+  y la página del libro, https://www.cinif.org.mx/info_libro2026.php (leídos
+  el 2026-11-24). El texto promulgado no se verificó en fuente abierta.
+- **Mejoras a las NIF 2027: proyecto en auscultación**, fechado el
+  31-ago-2026, con comentarios hasta el 30-sep-2026; propone vigencia para
+  ejercicios desde el 1-ene-2027, con aplicación anticipada en 2026. El
+  2026-11-24 la página de auscultación del CINIF lo seguía listando como
+  proyecto y ninguna fuente abierta mostraba su promulgación: es propuesta, no
+  requisito. Sección I del proyecto:
+  - **NIF B-7**: cómo evaluar si lo adquirido es un negocio. Define sus
+    elementos (insumos, procesos sustantivos y productos, párr. 32.1, nuevo);
+    pide como mínimo un insumo y un proceso sustantivo (41.3.3); si casi todo
+    el valor razonable de los activos brutos adquiridos está en un solo activo
+    o grupo de activos similares, no es negocio (41.3.5), y entonces se
+    reconocen activos y pasivos uno a uno, y el costo restante se reparte
+    entre los activos no monetarios según sus valores razonables relativos
+    (41.3.6). El párr. 49.1 precisa las fusiones entre entidades bajo control
+    común (método de valor en libros).
+  - **NIF D-1** (párr. 42.4.42, nuevo): anticipos de clientes en moneda
+    extranjera. Por regla es partida no monetaria y queda al tipo de cambio
+    histórico de la fecha de la transacción; sólo es monetaria cuando no obliga
+    a entregar bienes o servicios en cantidad y características fijas y su
+    precio no está garantizado, y entonces se convierte al tipo de cambio de
+    cierre y la fluctuación va al estado de resultado integral.
+  - **NIF D-4** (párr. 20.1 y 20.1A, nuevo): alcance. Lo que decide si un
+    impuesto es a la utilidad es su base de cálculo fiscal (neta de ingresos
+    menos costos y gastos), no la forma de pago ni quién lo recibe; un impuesto
+    fuera de alcance se trata con NIF C-9.
+  - Sección II (precisiones sin cambio contable):
+    NIF A-2 Incertidumbres sobre negocio en marcha, C-8, C-9, C-19 y C-20.
+  Fuentes: https://www.cinif.org.mx/uploads/Auscultacion_Mejoras_NIF_2027.pdf
+  y https://www.cinif.org.mx/normatividad_nifenauscultacion.php (leídos el
+  2026-11-24).
+- **NIF B-4 y NIF B-6, cambios con vigencia 2028.** Van en los párrafos
+  transitorios de la nueva NIF B-1 (en su proyecto, párr. 80.4 para B-4 y 80.5
+  para B-6). La carta de auscultación del 31-jul-2025 propone que entren en
+  vigor con las nuevas B-1 y B-3, el 1-ene-2028, con aplicación anticipada
+  desde el 1-ene-2027. En B-4: remite a los requisitos de la nueva B-1 (10.2),
+  presenta por separado los ajustes retrospectivos por cambios en políticas
+  contables y por correcciones de errores (52.3.4), los trata como ajuste al
+  saldo inicial de resultados acumulados (52.3.5) y elimina los párr. 53.1 y
+  53.2. En B-6: remite también a la B-1 (10.2), amplía los criterios para
+  presentar rubros adicionales por separado (52.14) y elimina los párr. 20.2,
+  20.3, 52.4 y 59.3. Fuentes:
+  https://www.cinif.org.mx/uploads/2025-Carta_Invitacion_Auscultacion_B1_B3.pdf
+  y https://www.cinif.org.mx/uploads/NIF_B-1_proyecto_auscultacion.pdf
+  (proyecto; leídos el 2026-11-24). El texto promulgado está en el libro NIF
+  2026 y no se verificó en fuente abierta.
+- **Qué páginas del CINIF son fuente abierta** (comprobado el 2026-11-24):
+  `normatividad_listadonormas.php` (listado de normas promulgadas),
+  `normatividad_plandetrabajo.php` (plan de trabajo), `exclusivo_mejoras.php`
+  (Mejoras a las NIF) y `exclusivo_orientacion.php` (Orientaciones a las NIF)
+  responden con una redirección HTTP 302 a `usuario_login.php?info=DENIED`,
+  una pantalla que pide usuario y contraseña; el libro NIF 2026
+  (`normatividad_NIF2026.php`) se consulta con usuario tras pagar una cuota.
+  Una página tras login no es fuente abierta: no se cita como fuente de una
+  afirmación. Las fuentes abiertas son la página de auscultación, la página
+  informativa del libro y los PDF que el CINIF publica en `/uploads/`.
 
 ## Recordatorios transversales
 

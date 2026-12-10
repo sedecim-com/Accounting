@@ -1,5 +1,5 @@
 import Decimal from 'decimal.js';
-import { ValidationError } from '../../utils/errors.js';
+import { ValidationError, type KeyedText } from '../../utils/errors.js';
 
 // ============================================================
 // LA ARITMÉTICA DE DOS LADOS, SIN BASE DE DATOS (F05c)
@@ -157,8 +157,12 @@ export type CodigoDeReparo = (typeof CODIGOS_DE_REPARO)[number];
 
 export interface Reparo {
   codigo: CodigoDeReparo;
-  /** En español y con los números dentro: un reparo que sólo se nombra se ignora. */
-  detalle: string;
+  /**
+   * With the numbers inside: a finding that is only named gets ignored. By
+   * catalogue key (MNE-001-858): whoever prints it chooses the language with
+   * `textIn`, and this module reads nobody's.
+   */
+  detalle: KeyedText;
 }
 
 export interface Aritmetica {
@@ -207,15 +211,22 @@ export function monto(valor: Decimal): string {
  * Un `new Decimal('')` lanza y un `Number('')` da 0: la segunda forma es
  * exactamente cómo un campo vacío se convierte en un cuadre falso.
  */
-function dec(valor: string, campo: string): Decimal {
+function dec(valor: string, campo: string, item = 'none'): Decimal {
+  // `item` names the reconciling item whose amount it is, by id or position; `none` for a balance.
   let d: Decimal;
   try {
     d = new Decimal(valor);
   } catch {
-    throw new ValidationError(`Importe ilegible en ${campo}: "${valor}".`);
+    throw new ValidationError({
+      key: 'error.VALIDATION_ERROR.bank_reconciliation_math.amount_unreadable',
+      params: { item, field: campo, value: valor },
+    });
   }
   if (!d.isFinite()) {
-    throw new ValidationError(`Importe no finito en ${campo}: "${valor}".`);
+    throw new ValidationError({
+      key: 'error.VALIDATION_ERROR.bank_reconciliation_math.amount_not_finite',
+      params: { item, field: campo, value: valor },
+    });
   }
   return d;
 }
@@ -261,7 +272,7 @@ export function calcularAritmetica(entrada: EntradaAritmetica): Aritmetica {
   let resueltas = 0;
 
   for (const [i, p] of entrada.partidas.entries()) {
-    const donde = p.id ? `partida ${p.id}` : `partida #${i + 1}`;
+    const item = p.id ? p.id : `#${i + 1}`;
 
     // LA PARTIDA RESUELTA NO SUMA. Dejó de explicar una diferencia —el cheque
     // se cobró, el depósito llegó—, y seguir sumándola inventaría la
@@ -283,15 +294,15 @@ export function calcularAritmetica(entrada: EntradaAritmetica): Aritmetica {
       // Un tipo que el CHECK de la 053 no admite no puede venir de la base:
       // viene de un llamador que se lo inventó, y tratarlo como «sin
       // clasificar» lo escondería dentro de un conteo.
-      throw new ValidationError(
-        `Tipo de partida conciliatoria desconocido en ${donde}: "${String(p.tipo)}". ` +
-          `Los admitidos son: ${TIPOS_DE_PARTIDA.join(', ')}.`
-      );
+      throw new ValidationError({
+        key: 'error.VALIDATION_ERROR.bank_reconciliation_math.item_type_unknown',
+        params: { item, value: String(p.tipo), known: TIPOS_DE_PARTIDA.join(', ') },
+      });
     }
 
     if (!p.fechaEsperada) sinFechar++;
 
-    const importe = dec(p.importe, `${donde}.importe`);
+    const importe = dec(p.importe, 'importe', item);
     sumas.set(p.tipo, (sumas.get(p.tipo) ?? new Decimal(0)).plus(importe));
   }
 
@@ -332,48 +343,46 @@ export function calcularAritmetica(entrada: EntradaAritmetica): Aritmetica {
 
   const reparos: Reparo[] = [];
   if (saldoBanco === null || saldoLibros === null) {
-    const faltan = [
-      saldoBanco === null ? 'el del banco (no hay extracto atado a la sesión)' : null,
-      saldoLibros === null ? 'el de libros (no se consultó el mayor)' : null,
-    ].filter((x): x is string => x !== null);
     reparos.push({
       codigo: 'saldo-no-observado',
-      detalle:
-        `No hay variación que reportar porque falta ${faltan.join(' y ')}. ` +
-        `Un cero aquí significaría "nadie restó nada", que es lo contrario de un cuadre.`,
+      detalle: {
+        key: 'bank.reconciliation.finding.balance_not_observed',
+        params: { missing: saldoLibros !== null ? 'bank' : saldoBanco !== null ? 'books' : 'both' },
+      },
     });
   } else if (variacionDec !== null && variacionDec.abs().greaterThan(tolerancia)) {
     reparos.push({
       codigo: 'variacion-fuera-de-tolerancia',
-      detalle:
-        `El saldo de banco ajustado (${banco.ajustado ?? '—'}) y el de libros ajustado ` +
-        `(${libros.ajustado ?? '—'}) difieren en ${monto(variacionDec)}` +
-        (tolerancia.isZero() ? '.' : `, por encima de la tolerancia ${monto(tolerancia)}.`),
+      detalle: {
+        key: 'bank.reconciliation.finding.variance_out_of_tolerance',
+        params: {
+          bank: banco.ajustado ?? '—',
+          books: libros.ajustado ?? '—',
+          variance: monto(variacionDec),
+          tolerance: tolerancia.isZero() ? 'none' : monto(tolerancia),
+        },
+      },
     });
   }
   if (sinTipo > 0) {
     reparos.push({
       codigo: 'partida-sin-clasificar',
-      detalle:
-        `${sinTipo} partida(s) conciliatoria(s) sin tipo. Mientras no se diga qué son, ` +
-        `no se suman a ningún lado y la variación de arriba está incompleta.`,
+      detalle: { key: 'bank.reconciliation.finding.item_unclassified', params: { count: sinTipo } },
     });
   }
   if (sinFechar > 0) {
     reparos.push({
       codigo: 'partida-sin-fechar',
-      detalle:
-        `${sinFechar} partida(s) abierta(s) sin fecha esperada. Una partida sin fecha no se ` +
-        `persigue: envejece hasta que alguien la note.`,
+      detalle: { key: 'bank.reconciliation.finding.item_undated', params: { count: sinFechar } },
     });
   }
   if ((entrada.movimientosSinExplicar ?? 0) > 0) {
     reparos.push({
       codigo: 'linea-de-banco-sin-explicar',
-      detalle:
-        `${entrada.movimientosSinExplicar ?? 0} movimiento(s) del extracto sin cotejo y sin ` +
-        `partida que los explique. Qué hacer con ellos lo decide la política ` +
-        `\`linea_banco_sin_partida_al_cierre\`.`,
+      detalle: {
+        key: 'bank.reconciliation.finding.bank_line_unexplained',
+        params: { count: entrada.movimientosSinExplicar ?? 0 },
+      },
     });
   }
 

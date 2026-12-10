@@ -154,10 +154,10 @@ export async function calculateSeparationIsr(input: SeparationIsrInput): Promise
   try {
     cap = await legalParameterAt('MX', SEPARATION_EXEMPT_CAP_KEY, day);
   } catch (err) {
-    // THE ROW IS SEEDED, NOT MIGRATED (`seedLegalParameters`). An install
-    // that has not run the law seed has no 90 UMA; the settlement still
-    // answers its gross figures, and says which row is missing instead of
-    // inventing an exemption, a withholding, or refusing the whole settlement.
+    // Migration 357 and the law seed load the row from 2016-01-28. A date
+    // before it, or a base that lacks the row, has no 90 UMA; the settlement
+    // still answers its gross figures, and says which row is missing instead
+    // of inventing an exemption, a withholding, or refusing the whole settlement.
     if (!(err instanceof LegalParameterUnavailableError)) throw err;
     return {
       ...blank, payments: input.payments, exempt: null, taxable: null, route: 'not_calculated', withholding: null,

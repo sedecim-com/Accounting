@@ -1,6 +1,7 @@
 import { v4 as uuidv4 } from 'uuid';
 import { query, withTransaction } from '../../../database/connection.js';
-import { AppError } from '../../../utils/errors.js';
+import { AppError, type KeyedText } from '../../../utils/errors.js';
+import { jurisdictionOf, satTaxpayerGap } from '../../jurisdiction/jurisdiction.js';
 import { getVault, zeroize, type SecretContext, type StoredSecretRef } from '../../vault/index.js';
 
 // ============================================================
@@ -26,7 +27,7 @@ import { getVault, zeroize, type SecretContext, type StoredSecretRef } from '../
  * external system.
  */
 export class ExternalCredentialError extends AppError {
-  constructor(message: string) {
+  constructor(message: string | KeyedText) {
     super(423, 'EXTERNAL_CREDENTIAL_UNUSABLE', message);
     this.name = 'ExternalCredentialError';
   }
@@ -60,18 +61,27 @@ function storedRef(row: { vault_backend: string; vault_ref: string; vault_versio
   return { ref: row.vault_ref, backend: row.vault_backend, version: row.vault_version ?? undefined };
 }
 
-/** The entity's own RFC, scoped to its tenant. Refuses an entity with no RFC. */
+/**
+ * The entity's own RFC, scoped to its tenant. Refuses an entity that is not a
+ * SAT taxpayer (MNE-001-331): one whose fiscal authority is not Mexico, or that
+ * has no RFC. `getEntityStatus` counts keys with the SQL half of the same test.
+ */
 async function entityRfc(ref: EntityRef): Promise<string> {
-  const entity = await query<{ tax_id: string; tax_id_type: string }>(
-    'SELECT tax_id, tax_id_type FROM legal_entities WHERE id = $1 AND tenant_id = $2',
+  const entity = await query<{ tax_id: string; tax_id_type: string; incorporation_country: string }>(
+    'SELECT tax_id, tax_id_type, incorporation_country FROM legal_entities WHERE id = $1 AND tenant_id = $2',
     [ref.entityId, ref.tenantId]
   );
   const row = entity.rows[0];
   if (!row) throw new ExternalCredentialError('The entity does not exist in this tenant');
-  if (row.tax_id_type !== 'rfc' || !row.tax_id?.trim()) {
-    throw new ExternalCredentialError(
-      'The entity has no RFC, so no external accounting company can be bound to it'
-    );
+  const gap = satTaxpayerGap(row);
+  if (gap === 'not_mexican') {
+    throw new ExternalCredentialError({
+      key: 'error.EXTERNAL_CREDENTIAL_UNUSABLE.entity_not_mexican',
+      params: { jurisdiction: jurisdictionOf(row).fiscal, country: (row.incorporation_country ?? '').trim() },
+    });
+  }
+  if (gap === 'without_rfc' || !row.tax_id?.trim()) {
+    throw new ExternalCredentialError({ key: 'error.EXTERNAL_CREDENTIAL_UNUSABLE.entity_without_rfc' });
   }
   return normalizeRfc(row.tax_id);
 }

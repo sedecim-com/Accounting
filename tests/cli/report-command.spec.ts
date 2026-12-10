@@ -287,19 +287,100 @@ describe('truncation is announced and the footing is not truncated with it', () 
     vi.mocked(reportService.getAgedPayables).mockResolvedValue({
       entity_id: 'ent-1',
       as_of_date: '2026-08-25',
+      balance_basis: 'current',
       rows: [{
         vendor_id: 'v', vendor_name: 'Proveedor', vendor_number: 'V-1',
         bill_id: 'b', bill_number: 'BILL-1', bill_date: new Date(2026, 3, 10),
-        due_date: new Date(2026, 4, 10), total_amount: '1160.0000',
-        amount_due: '1160.0000', days_overdue: 107,
+        due_date: new Date(2026, 4, 10), currency_code: 'MXN', total_amount: '1160.0000',
+        amount_due: '1160.0000', book_amount_due: '1160.0000', days_overdue: 107,
       }],
       total: 6,
-      total_due: '12528.0000',
+      totals_by_currency: [{ currency_code: 'MXN', documents: 6, amount_due: '12528.0000', book_amount_due: '12528.0000' }],
+      total_book_amount_due: '12528.0000',
     });
     const { out, err } = await runCli(['report', 'aged-payable', 'show', '--entity', 'Demo', '--limit', '1']);
-    expect(err).toMatch(/Total due 12528\.0000 across 6 open bill\(s\)/);
+    expect(err).toMatch(/Total due 12528\.0000 MXN across 6 open bills\n/);
+    // Pesos only: the book value would repeat the line above.
+    expect(err).not.toMatch(/[Bb]ook value/);
     expect(err).toMatch(/Showing 1 of 6 rows/);
     expect(out).toMatch(/90\+/);
+  });
+
+  // MNE-001-647 (#596). MXN 2 400 and USD 1 000 at 17.50: the books hold
+  // 2 400 + 17 500 = 19 900. The defect printed «Total due 3400.0000».
+  const mixedReceivables = () =>
+    vi.mocked(reportService.getAgedReceivables).mockResolvedValue({
+      entity_id: 'ent-1',
+      as_of_date: '2026-08-25',
+      balance_basis: 'current',
+      rows: [
+        {
+          customer_id: 'c1', customer_name: 'Alfa', customer_number: 'C-1',
+          invoice_id: 'i1', invoice_number: 'INV-1', invoice_date: new Date(2026, 7, 1),
+          due_date: new Date(2026, 7, 20), currency_code: 'MXN', total_amount: '2400.0000',
+          amount_due: '2400.0000', book_amount_due: '2400.0000', days_overdue: 5,
+        },
+        {
+          customer_id: 'c2', customer_name: 'Beta', customer_number: 'C-2',
+          invoice_id: 'i2', invoice_number: 'INV-2', invoice_date: new Date(2026, 7, 1),
+          due_date: new Date(2026, 7, 20), currency_code: 'USD', total_amount: '1000.0000',
+          amount_due: '1000.0000', book_amount_due: '17500.0000', days_overdue: 5,
+        },
+      ],
+      total: 2,
+      totals_by_currency: [
+        { currency_code: 'MXN', documents: 1, amount_due: '2400.0000', book_amount_due: '2400.0000' },
+        { currency_code: 'USD', documents: 1, amount_due: '1000.0000', book_amount_due: '17500.0000' },
+      ],
+      total_book_amount_due: '19900.0000',
+    });
+
+  it('ageing in two currencies: a total per currency and the book value, never dollars added to pesos', async () => {
+    mixedReceivables();
+    const { out, err } = await runCli(['report', 'aged-receivable', 'show', '--entity', 'Demo']);
+    expect(err).toMatch(/Total due 2400\.0000 MXN across 1 open invoice\n/);
+    expect(err).toMatch(/Total due 1000\.0000 USD across 1 open invoice; book value 17500\.0000 MXN\n/);
+    expect(err).toMatch(/Book value of the 2 open invoices: 19900\.0000 MXN\n/);
+    expect(out + err).not.toContain('3400');
+    // The table says which currency each amount is in.
+    expect(out).toMatch(/currency_code/);
+    expect(out).toMatch(/book_amount_due/);
+    expect(out).toMatch(/USD\s+1,000\.00\s+1,000\.00\s+17,500\.00/);
+  });
+
+  it('ageing in two currencies: csv and json carry the currency and the book value too', async () => {
+    mixedReceivables();
+    const csv = await runCli(['report', 'aged-receivable', 'show', '--entity', 'Demo', '--format', 'csv']);
+    expect(csv.out.split('\n')[0]).toBe(
+      'customer_number,customer_name,invoice_number,invoice_date,bucket,days_overdue,due_date,' +
+        'currency_code,total_amount,amount_due,book_amount_due'
+    );
+    expect(csv.out).toContain('USD,1000.0000,1000.0000,17500.0000');
+
+    mixedReceivables();
+    const json = await runCli(['report', 'aged-receivable', 'show', '--entity', 'Demo', '--json']);
+    const rows = (JSON.parse(json.out) as { rows: Record<string, string>[] }).rows;
+    expect(rows.map((r) => [r.currency_code, r.amount_due, r.book_amount_due])).toEqual([
+      ['MXN', '2400.0000', '2400.0000'],
+      ['USD', '1000.0000', '17500.0000'],
+    ]);
+  });
+
+  it('ageing in Spanish: the same lines from the catalogue', async () => {
+    setLanguage('es');
+    mixedReceivables();
+    const { err } = await runCli(['report', 'aged-receivable', 'show', '--entity', 'Demo']);
+    expect(err).toMatch(/Total por cobrar 1000\.0000 USD en 1 factura abierta; valor en libros 17500\.0000 MXN\n/);
+    expect(err).toMatch(/Valor en libros de las 2 facturas abiertas: 19900\.0000 MXN\n/);
+  });
+
+  it('an empty ageing still says the total, in the entity currency', async () => {
+    vi.mocked(reportService.getAgedPayables).mockResolvedValue({
+      entity_id: 'ent-1', as_of_date: '2026-08-25', balance_basis: 'current', rows: [], total: 0,
+      totals_by_currency: [], total_book_amount_due: '0.0000',
+    });
+    const { err } = await runCli(['report', 'aged-payable', 'show', '--entity', 'Demo']);
+    expect(err).toMatch(/Total due 0\.0000 MXN across 0 open bills\n/);
   });
 });
 
@@ -327,15 +408,39 @@ describe('the family refuses rather than guessing', () => {
     expect(err).toMatch(/--level must be a whole number/);
   });
 
-  it('an aged report reached with a past cutoff says what the cutoff does NOT do', async () => {
+  // MNE-001-649: payables read a stated cutoff as that day too, and the warning is gone from both.
+  it('aged payables with a stated cutoff ask for the balances of that day, and say nothing about due dates only', async () => {
+    vi.mocked(reportService.getAgedPayables).mockResolvedValue({
+      entity_id: 'ent-1', as_of_date: '2020-12-31', balance_basis: 'as_of_date', rows: [], total: 0,
+      totals_by_currency: [], total_book_amount_due: '0.0000',
+    });
+    const { err } = await runCli([
+      'report', 'aged-payable', 'show', '--entity', 'Demo', '--as-of', '2020-12-31',
+    ]);
+    expect(vi.mocked(reportService.getAgedPayables).mock.calls.at(-1)![1]).toMatchObject({
+      asOfDate: '2020-12-31', reconstruct: true,
+    });
+    expect(err).not.toMatch(/ages the due dates only|not the balances as they stood/);
+
+    await runCli(['report', 'aged-payable', 'show', '--entity', 'Demo']);
+    expect(vi.mocked(reportService.getAgedPayables).mock.calls.at(-1)![1].reconstruct).toBe(false);
+  });
+
+  it('aged receivables with a stated cutoff ask for the balances of that day, and the warning is gone', async () => {
     vi.mocked(reportService.getAgedReceivables).mockResolvedValue({
-      entity_id: 'ent-1', as_of_date: '2020-12-31', rows: [], total: 0, total_due: '0.0000',
+      entity_id: 'ent-1', as_of_date: '2020-12-31', balance_basis: 'as_of_date', rows: [], total: 0,
+      totals_by_currency: [], total_book_amount_due: '0.0000',
     });
     const { err } = await runCli([
       'report', 'aged-receivable', 'show', '--entity', 'Demo', '--as-of', '2020-12-31',
     ]);
-    expect(err).toMatch(/ages the due dates only/);
-    expect(err).toMatch(/not the balances as they stood on that date/);
+    expect(vi.mocked(reportService.getAgedReceivables).mock.calls.at(-1)![1]).toMatchObject({
+      asOfDate: '2020-12-31', reconstruct: true,
+    });
+    expect(err).not.toMatch(/ages the due dates only/);
+
+    await runCli(['report', 'aged-receivable', 'show', '--entity', 'Demo']);
+    expect(vi.mocked(reportService.getAgedReceivables).mock.calls.at(-1)![1].reconstruct).toBe(false);
   });
 });
 
@@ -681,8 +786,12 @@ function mockBalanceSheet(): void {
       key: 'equity', name: 'Equity', total: '600.0000',
       subsections: [
         {
-          key: 'equity', name: 'Equity', total: '500.0000',
-          accounts: [{ id: 'c', code: '3000', name: 'Capital social', balance: '500.0000' }],
+          key: 'equity', name: 'Equity', total: '300.0000',
+          accounts: [{ id: 'c', code: '3000', name: 'Capital social', balance: '300.0000' }],
+        },
+        {
+          key: 'earned_capital', name: 'Earned Capital', total: '200.0000',
+          accounts: [{ id: 'e', code: '3200', name: 'Resultado de Ejercicios Anteriores', balance: '200.0000' }],
         },
         {
           key: 'ori', name: 'Ori', total: '100.0000',
@@ -690,6 +799,8 @@ function mockBalanceSheet(): void {
         },
       ],
     },
+    // Reserves and results 200.00 + ORI 100.00 (NIF C-11), MNE-001-652.
+    earned_capital: { key: 'earned_capital', total: '300.0000', subsections: ['earned_capital', 'ori'] },
     total_liabilities_and_equity: '1000.0000',
     out_of_balance: '0.0000',
     is_balanced: true,
@@ -777,6 +888,7 @@ describe('report labels: no column or line says what it is not', () => {
           { key: 'result_of_the_period', name: 'Result Of The Period', total: '300.0000', accounts: [] },
         ],
       },
+      earned_capital: { key: 'earned_capital', total: '300.0000', subsections: ['result_of_the_period'] },
       total_liabilities_and_equity: '800.0000',
       out_of_balance: '0.0000',
       is_balanced: true,
@@ -859,10 +971,13 @@ describe('report balance-sheet show: what a person reads, and what a script read
     'liabilities,current_liabilities,2110,Proveedores,400.0000,account',
     'liabilities,current_liabilities,,,400.0000,subtotal',
     'liabilities,,,,400.0000,total',
-    'equity,equity,3000,Capital social,500.0000,account',
-    'equity,equity,,,500.0000,subtotal',
+    'equity,equity,3000,Capital social,300.0000,account',
+    'equity,equity,,,300.0000,subtotal',
+    'equity,earned_capital,3200,Resultado de Ejercicios Anteriores,200.0000,account',
+    'equity,earned_capital,,,200.0000,subtotal',
     'equity,ori,3600,Otros Resultados Integrales,100.0000,account',
     'equity,ori,,,100.0000,subtotal',
+    'equity,earned_capital,,,300.0000,group',
     'equity,,,,600.0000,total',
     ',,,,1000.0000,total',
     '',
@@ -946,10 +1061,13 @@ describe('report balance-sheet show: what a person reads, and what a script read
     '| Pasivo | Pasivo a corto plazo | 2110 | Proveedores | 400.0000 | account |',
     '| Pasivo | Pasivo a corto plazo |  | Total de Pasivo a corto plazo | 400.0000 | subtotal |',
     '| Pasivo |  |  | Total de Pasivo | 400.0000 | total |',
-    '| Capital contable | Capital contribuido | 3000 | Capital social | 500.0000 | account |',
-    '| Capital contable | Capital contribuido |  | Total de Capital contribuido | 500.0000 | subtotal |',
+    '| Capital contable | Capital contribuido | 3000 | Capital social | 300.0000 | account |',
+    '| Capital contable | Capital contribuido |  | Total de Capital contribuido | 300.0000 | subtotal |',
+    '| Capital contable | Reservas y resultados acumulados | 3200 | Resultado de Ejercicios Anteriores | 200.0000 | account |',
+    '| Capital contable | Reservas y resultados acumulados |  | Total de Reservas y resultados acumulados | 200.0000 | subtotal |',
     '| Capital contable | Otros resultados integrales | 3600 | Otros Resultados Integrales | 100.0000 | account |',
     '| Capital contable | Otros resultados integrales |  | Total de Otros resultados integrales | 100.0000 | subtotal |',
+    '| Capital contable | Capital ganado |  | Total de Capital ganado | 300.0000 | group |',
     '| Capital contable |  |  | Total de Capital contable | 600.0000 | total |',
     '|  |  |  | Suma del pasivo y el capital contable | 1000.0000 | total |',
     '',
@@ -965,10 +1083,13 @@ describe('report balance-sheet show: what a person reads, and what a script read
     '| Liabilities | Current liabilities | 2110 | Proveedores | 400.0000 | account |',
     '| Liabilities | Current liabilities |  | Total Current liabilities | 400.0000 | subtotal |',
     '| Liabilities |  |  | Total Liabilities | 400.0000 | total |',
-    '| Equity | Contributed capital | 3000 | Capital social | 500.0000 | account |',
-    '| Equity | Contributed capital |  | Total Contributed capital | 500.0000 | subtotal |',
+    '| Equity | Contributed capital | 3000 | Capital social | 300.0000 | account |',
+    '| Equity | Contributed capital |  | Total Contributed capital | 300.0000 | subtotal |',
+    '| Equity | Reserves and retained earnings | 3200 | Resultado de Ejercicios Anteriores | 200.0000 | account |',
+    '| Equity | Reserves and retained earnings |  | Total Reserves and retained earnings | 200.0000 | subtotal |',
     '| Equity | Other comprehensive income | 3600 | Otros Resultados Integrales | 100.0000 | account |',
     '| Equity | Other comprehensive income |  | Total Other comprehensive income | 100.0000 | subtotal |',
+    '| Equity | Earned capital |  | Total Earned capital | 300.0000 | group |',
     '| Equity |  |  | Total Equity | 600.0000 | total |',
     '|  |  |  | Total liabilities and equity | 1000.0000 | total |',
     '',
@@ -1012,13 +1133,17 @@ describe('report balance-sheet show: what a person reads, and what a script read
     };
 
     const subtotals = payload.rows.filter((r) => r.line === 'subtotal');
-    expect(subtotals).toHaveLength(4);
+    expect(subtotals).toHaveLength(5);
     for (const row of subtotals) {
       expect(row.name, `the subtotal of ${row.category} stored prose`).toBe('');
     }
     // The section totals too, and the grand total, which is the last row and is
     // written out whole: no section, no category, no code, no name.
     expect(payload.rows.filter((r) => r.line === 'total').map((r) => r.name)).toEqual(['', '', '', '']);
+    // And the earned-capital line (MNE-001-652): its key, its amount, no prose.
+    expect(payload.rows.filter((r) => r.line === 'group')).toEqual([
+      { section: 'equity', category: 'earned_capital', code: '', name: '', amount: '300.0000', line: 'group' },
+    ]);
     expect(payload.rows.at(-1)).toEqual({
       section: '', category: '', code: '', name: '', amount: '1000.0000', line: 'total',
     });
@@ -1028,6 +1153,7 @@ describe('report balance-sheet show: what a person reads, and what a script read
     expect(human).toContain('Total de Activo circulante');
     expect(human).toContain('Total de Pasivo a corto plazo');
     expect(human).toContain('Total de Otros resultados integrales');
+    expect(human).toContain('Total de Capital ganado');
   });
 
   it('the grand total says its own sentence, not «Total de » with nothing after it', async () => {
@@ -1250,7 +1376,7 @@ describe('report-command.ts coins no report label of its own', () => {
 
   it('both statements hand the kernel their labellers, so the table can render them', () => {
     const text = source();
-    expect(text).toContain('labelled: { section: sectionOf, category: categoryOf, name: balanceSheetName }');
+    expect(text).toContain('labelled: { section: sectionOf, category: categoryOrGroupOf, name: balanceSheetName }');
     expect(text).toContain('labelled: { section: sectionOf, name: incomeStatementName }');
   });
 

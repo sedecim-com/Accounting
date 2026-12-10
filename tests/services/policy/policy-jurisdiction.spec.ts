@@ -67,20 +67,25 @@ describe('getPolicy — la columna se selecciona y se propaga', () => {
       'destino_del_resultado_del_ejercicio'
     );
     expect(p.defined).toBe(false);
-    // El catálogo todavía no sabe de jurisdicciones (`PolicySpec` es J0.3):
-    // marcarla 'MX' aquí sería atribuirle al catálogo una intención que no
-    // tiene, que es el mismo error que la 075 evita al no promover a
-    // «mexicanas» las filas anteriores.
+    // The catalog declares nothing for MX on this key (MNE-001-324 gave it a
+    // default for US only): marking the answer 'MX' would attribute to the
+    // catalog an intention it does not have, the same error 075 avoids by not
+    // promoting earlier rows to «Mexican».
     expect(p.jurisdiction).toBeNull();
   });
 });
 
 describe('getPolicy — la jurisdicción se ACOTA, y se ordena DESPUÉS de la entidad', () => {
-  it('sin jurisdicción en el contexto sólo entran las universales, que es lo que hoy hay', async () => {
+  it('without a jurisdiction in the context, the query works out the entity\'s own (MNE-001-324)', async () => {
     await getPolicy({ tenantId: 't1', entityId: 'e1' }, 'destino_del_resultado_del_ejercicio');
-    expect(sql()).toContain('(jurisdiction IS NULL OR jurisdiction = $4)');
-    // `jurisdiction = NULL` no es cierto en SQL, así que el cuarto parámetro
-    // nulo deja el filtro en «sólo universales» sin una rama de más.
+    // MNE-001-324: the filter compares against the jurisdiction the query
+    // itself works out, which is the fourth parameter when the caller gave
+    // one and the entity's otherwise.
+    expect(sql()).toContain('(jurisdiction IS NULL OR jurisdiction = a.asked_jurisdiction)');
+    expect(sql()).toContain('COALESCE($4::text,');
+    // The fourth parameter stays NULL: nobody passes it, and the COALESCE
+    // falls to the entity's fiscal jurisdiction. A tenant read (no entity)
+    // leaves it NULL, and `jurisdiction = NULL` keeps only universal rows.
     expect(params()[3]).toBeNull();
   });
 

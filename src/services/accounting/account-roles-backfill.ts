@@ -4,8 +4,9 @@ import { ensureEntityAccounting } from './entity-accounting.js';
 import { registrarAuditoria } from '../audit/audit-log.js';
 import { keepsMexicanBooks } from '../jurisdiction/jurisdiction.js';
 import {
-  NON_POSTING_ROLES, cuentasRequeridasPara, rolesPara, type AccountSpec,
+  NON_POSTING_ROLES, REQUIRED_ACCOUNTS, cuentasRequeridasPara, rolesPara, type AccountSpec,
 } from '../xml-ingestion/account-roles-seed.js';
+import { breachOfEdge, coherenceCriterion } from './parent-child-coherence.js';
 import type { AccountRole } from '../xml-ingestion/cfdi-taxonomy.js';
 
 // ============================================================
@@ -170,6 +171,12 @@ export async function actoresPorInquilino(
 const LATE_ROLE_ORIGIN: Partial<Record<AccountRole, string>> = {
   efectivo: 'BAN-1 (#324)',
   ieps_trasladado_no_cobrado: 'MNE-001-505 (#699)',
+  provision_ptu: 'MNE-001-298 (#111)',
+  ptu_gasto: 'MNE-001-298 (#111)',
+  isr_por_pagar: 'MNE-001-300 (#111)',
+  isr_causado_gasto: 'MNE-001-300 (#111)',
+  perdida_baja_activo: 'MNE-001-879 (#1069)',
+  utilidad_venta_activo: 'MNE-001-879 (#1069)',
 };
 
 export interface MissingRole {
@@ -470,6 +477,171 @@ export async function repointRolesToLeaves(
     });
     if (moved) out.repointed += 1;
     else out.failures.push(`${row.entityName}: el rol ${row.role} cambió desde el censo; no se tocó.`);
+  }
+  return out;
+}
+
+// ============================================================
+// MNE-001-673 (#778): ROLE ACCOUNTS AN OLDER SEED LEFT AT THE ROOT.
+//
+// Since MNE-001-482 (#717) the seed creates each role account under the
+// header of its class (1135 under 1100), but it never re-hangs an account
+// that exists, so every entity seeded before keeps them at the root. A
+// trial balance that nests 1135 under 1100 then leaves 1135's balance on the
+// header, and the opening refuses it. `account update` cannot change
+// `parent_id`, so this pass is the only way to move them.
+//
+// An account is re-hung only when all of these hold:
+//   · it sits at the root, in an active entity the seed has run on;
+//   · its code is in that entity's own seed list (`cuentasRequeridasPara`);
+//   · it is still the seed's own row: the spec's name, type and normal
+//     balance, not a header, active, and with no sub-accounts (the 001
+//     trigger recomputes the level of the moved row only, so a child's would
+//     go stale in the Anexo 24 chart);
+//   · the spec's parent is a header of the entity, as the seed requires;
+//   · the edge passes the parent-child coherence test the way
+//     `createAccount` applies it.
+// Anything else is reported, not guessed: a root that differs from the seed's
+// row may be a person's choice. Idempotent by construction: once re-hung, the
+// account is no longer at the root. Balances and entries do not move; only
+// the tree does, so the Anexo 24 chart has to be sent again afterwards.
+// ============================================================
+
+export interface RootRoleAccount {
+  accountId: string;
+  entityId: string;
+  entityName: string;
+  tenantId: string;
+  code: string;
+  /** The seed's row as censused: the apply re-checks it in its WHERE. */
+  name: string;
+  accountType: string;
+  normalBalance: string;
+  parentId: string;
+  parentCode: string;
+}
+
+export interface RootRoleAccountsCensus {
+  fixable: RootRoleAccount[];
+  /** Root accounts of the seed list this pass leaves where they are, and why. */
+  leftAlone: Array<{ entityId: string; entityName: string; code: string; why: string }>;
+}
+
+/** Read-only: which role accounts of the seed sit at the root, and where each would hang. */
+export async function censusRootRoleAccounts(
+  tenantId?: string | null
+): Promise<RootRoleAccountsCensus> {
+  const r = await query<{
+    account_id: string; code: string; name: string; account_type: string; normal_balance: string;
+    fs_category: string | null; is_header: boolean; is_active: boolean; has_children: boolean;
+    entity_id: string; entity_name: string; tenant_id: string;
+    incorporation_country: string | null; accounting_standard: string | null;
+  }>(
+    `SELECT a.id AS account_id, a.code, a.name, a.account_type, a.normal_balance, a.fs_category,
+            a.is_header, a.is_active,
+            EXISTS (SELECT 1 FROM accounts c WHERE c.parent_id = a.id AND c.entity_id = a.entity_id) AS has_children,
+            le.id AS entity_id, le.name AS entity_name, le.tenant_id,
+            le.incorporation_country, le.accounting_standard
+       FROM accounts a
+       JOIN legal_entities le ON le.id = a.entity_id
+      WHERE le.is_active = true
+        AND ($1::uuid IS NULL OR le.tenant_id = $1::uuid)
+        AND a.parent_id IS NULL
+        AND a.code = ANY($2::text[])
+        AND EXISTS (SELECT 1 FROM account_roles ar
+                     WHERE ar.entity_id = le.id AND ar.tenant_id = le.tenant_id)
+      ORDER BY le.name, a.code COLLATE "C"`,
+    [tenantId ?? null, REQUIRED_ACCOUNTS.map((s) => s.code)]
+  );
+
+  const census: RootRoleAccountsCensus = { fixable: [], leftAlone: [] };
+  for (const row of r.rows) {
+    const mexican = keepsMexicanBooks(row.incorporation_country, row.accounting_standard);
+    const spec = cuentasRequeridasPara(mexican).find((s) => s.code === row.code);
+    if (!spec?.parent) continue;
+    const leave = (why: string): void => {
+      census.leftAlone.push({ entityId: row.entity_id, entityName: row.entity_name, code: row.code, why });
+    };
+    const differs = [
+      row.name !== spec.name && 'name',
+      row.account_type !== spec.account_type && 'type',
+      row.normal_balance !== spec.normal_balance && 'normal balance',
+    ].filter(Boolean);
+    if (differs.length > 0) { leave(`not the seed's row: its ${differs.join(', ')} changed`); continue; }
+    if (row.is_header || !row.is_active) { leave(`not the seed's row: ${row.is_header ? 'a header' : 'archived'}`); continue; }
+    if (row.has_children) { leave('has sub-accounts'); continue; }
+
+    const header = await query<{ id: string; is_header: boolean; fs_category: string | null }>(
+      `SELECT id, is_header, fs_category FROM accounts WHERE entity_id = $1 AND code = $2`,
+      [row.entity_id, spec.parent]
+    );
+    const h = header.rows[0];
+    if (!h) { leave(`header ${spec.parent} is missing`); continue; }
+    if (!h.is_header) { leave(`${spec.parent} is not a header: it takes entries`); continue; }
+    const breach = breachOfEdge(
+      { code: row.code, fs_category: row.fs_category },
+      { code: spec.parent, fs_category: h.fs_category }
+    );
+    if (breach && (await coherenceCriterion(row.tenant_id, row.entity_id)).blocks) {
+      leave(`${row.code} (${breach.childCategory}) and ${spec.parent} (${breach.parentCategory}) are in different statement sections`);
+      continue;
+    }
+    census.fixable.push({
+      accountId: row.account_id, entityId: row.entity_id, entityName: row.entity_name,
+      tenantId: row.tenant_id, code: row.code, name: row.name, accountType: row.account_type,
+      normalBalance: row.normal_balance, parentId: h.id, parentCode: spec.parent,
+    });
+  }
+  return census;
+}
+
+export interface RehangResult {
+  rehung: number;
+  failures: string[];
+}
+
+/** Re-hangs each census row in its own transaction, with an audit row per move. */
+export async function rehangRootRoleAccounts(
+  rows: RootRoleAccount[],
+  actorByTenant: Map<string, string>
+): Promise<RehangResult> {
+  const out: RehangResult = { rehung: 0, failures: [] };
+  for (const row of rows) {
+    const actor = actorByTenant.get(row.tenantId);
+    if (!actor) {
+      out.failures.push(`${row.entityName}: tenant ${row.tenantId} has no active user to sign the change.`);
+      continue;
+    }
+    // The guard is the state we censused: same account, same entity, still at
+    // the root, still the seed's row with no children, and the header still a
+    // header. Zero rows means something changed in between; it is said, not
+    // overwritten.
+    const moved = await withTransaction(async (client) => {
+      const u = await client.query(
+        `UPDATE accounts SET parent_id = $1, updated_at = NOW(), updated_by = $2
+          WHERE id = $3 AND entity_id = $4 AND parent_id IS NULL
+            AND name = $5 AND account_type = $6 AND normal_balance = $7
+            AND NOT is_header AND is_active
+            AND NOT EXISTS (SELECT 1 FROM accounts c WHERE c.parent_id = $3 AND c.entity_id = $4)
+            AND EXISTS (SELECT 1 FROM accounts h WHERE h.id = $1 AND h.entity_id = $4 AND h.is_header)`,
+        [row.parentId, actor, row.accountId, row.entityId, row.name, row.accountType, row.normalBalance]
+      );
+      if (u.rowCount !== 1) return false;
+      await registrarAuditoria(client, {
+        tenantId: row.tenantId,
+        legalEntityId: row.entityId,
+        userId: actor,
+        action: 'update',
+        entityType: 'account',
+        entityId: row.accountId,
+        oldValues: { code: row.code, parent_id: null, parent_code: null },
+        newValues: { code: row.code, parent_id: row.parentId, parent_code: row.parentCode },
+        reason: `MNE-001-673 (#778): a seed older than MNE-001-482 left ${row.code} at the root; it hangs from ${row.parentCode}`,
+      });
+      return true;
+    });
+    if (moved) out.rehung += 1;
+    else out.failures.push(`${row.entityName}: account ${row.code} changed since the census; left alone.`);
   }
   return out;
 }

@@ -1,6 +1,6 @@
 import type { Command } from 'commander';
 import { resolveReviewer } from '../ai/draft-service.js';
-import { t } from '../i18n/index.js';
+import { t, type MessageParams, type TranslationKey } from '../i18n/index.js';
 import { resolveJournalEntry } from '../services/accounting/journal-entry-service.js';
 import { resolverCuentaBancaria } from '../services/banking/bank-statement-service.js';
 import {
@@ -14,18 +14,10 @@ import type { Palette } from './palette.js';
 // ---- entry trace record (MNE-001-595, #612) --------------------------
 //
 // The trace of a typed bank entry, recorded once from its evidence: the bank
-// account, the transfer's destination or the cheque's number, and the
+// account, the transfer's destination or the check's number, and the
 // beneficiary with their RFC, posting nothing (see entry-trace-service.ts).
 // `trace record` as on `payment` and `receipt`; the destination flags are
 // `payment create`'s own spellings.
-const EXAMPLES = `
-Examples:
-  # A purchase paid by SPEI and typed as an entry: give it the transfer from its CEP.
-  mnemosine entry trace record JE-2025-00012 --bank "Operativa BBVA" --method transfer --to-account 014180000000002228 --to-bank 014 --beneficiary "Equipos Sinteticos SA de CV" --beneficiary-rfc ESI010101AB1 --reason "CEP of the SPEI"
-  # A cheque: its number; our bank account gives the issuing bank and the origin account.
-  mnemosine entry trace record JE-2025-00013 --bank "Operativa BBVA" --method check --check-number 000123 --beneficiary "Equipos Sinteticos SA de CV" --beneficiary-rfc ESI010101AB1 --dry-run
-`;
-
 interface TraceOpts {
   entity?: string;
   user?: string;
@@ -77,7 +69,7 @@ export function registerEntryTraceRecord(
   k: {
     run: (fn: () => Promise<void>) => Promise<void>;
     writeEntityOf: (opts: { entity?: string }) => Promise<{ entityId: string; tenantId: string }>;
-    confirmOrAbort: (opts: { yes?: boolean }, question: string) => Promise<void>;
+    confirmOrAbort: (opts: { yes?: boolean }, question: { readonly key: TranslationKey; readonly params: MessageParams }) => Promise<void>;
     palette: Palette;
   }
 ): void {
@@ -98,11 +90,11 @@ export function registerEntryTraceRecord(
   optionByKey(record, '--json', 'help.entry.trace.record.option.json');
   declareRisk(record, {
     risk: 'irreversible',
-    llave: { innecesaria: 'one trace per entry: a repeat with the same values finds it and reports it unchanged' },
+    llave: { innecesaria: t('entry.trace.key_unneeded') },
     agent: false,
     writes: 'journal_entry_payment_traces: one insert-only row per entry; no journal entry is written',
   });
-  record.addHelpText('after', EXAMPLES);
+  record.addHelpText('after', () => `\n${t('help.entry.trace.record.footer')}\n`);
   record.action((ref: string, opts: TraceOpts) =>
     k.run(async () => {
       const method = opts.method;
@@ -123,7 +115,7 @@ export function registerEntryTraceRecord(
       const preview = await recordEntryTrace(ctx.entityId, target.id, input, why, reviewer.userId, { dryRun: true });
       let result = preview;
       if (!dryRun && preview.outcome === 'recorded') {
-        await k.confirmOrAbort(opts, t('entry.trace.confirm', { number: preview.entryNumber, fields: listed(preview.fields) }));
+        await k.confirmOrAbort(opts, { key: 'entry.trace.confirm', params: { number: preview.entryNumber, fields: listed(preview.fields) } });
         result = await recordEntryTrace(ctx.entityId, target.id, input, why, reviewer.userId);
       }
       writeEntryTrace(result, { dryRun, json: opts.json, palette: k.palette });

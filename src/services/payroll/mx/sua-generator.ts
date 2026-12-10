@@ -1,13 +1,39 @@
 import Decimal from 'decimal.js';
 import { query } from '../../../database/connection.js';
-import { ValidationError } from '../../../utils/errors.js';
+import { SuaMismatchError, ValidationError, textIn, type ErrorMessageKey } from '../../../utils/errors.js';
 import { splitByContributionMonth } from '../tax-engine/tax-tables.js';
 
 // ============================================================
-// SUA (Sistema Unico de Autodeterminacion — IMSS self-determination system) — IMSS monthly file
-// Fixed-width TXT layout. Reference: IMSS SUA manual.
-// One record per employee per period.
+// THE MONTH'S QUOTA RECONCILIATION SHEET (MNE-001-929, #92)
+//
+// A fixed-width text with one record of twelve fields per employee: who the
+// worker is, the SBC, the contribution days of the month and the four IMSS
+// and INFONAVIT quotas the approved paychecks add up to, checked against the
+// employer liability. It is NOT the import file of the SUA, the IMSS program
+// an employer settles the quotas with: the official import layout is not
+// versioned in this repository, and the SUA does not import this file. So the
+// file says so in its first line and in its name, and no text calls it the
+// SUA file. The module, the command path and the stored form type keep their
+// names until MNE-001-930 brings the official layout.
 // ============================================================
+
+/** What opens a line that is a note and not a worker's record: a record opens with the NSS. */
+export const SHEET_NOTE_MARK = '# ';
+
+/** The name the sheet is offered under: what it is, the entity and the month. */
+export function sheetFileName(entityId: string, year: number, month: number): string {
+  return `cotejo_cuotas_${entityId.slice(0, 8)}_${year}${String(month).padStart(2, '0')}.txt`;
+}
+
+/**
+ * The first line of the sheet: what the file is, and that the SUA does not
+ * import it. A delivered file keeps the language it is written in, Spanish,
+ * whoever exports it (MNE-001-830's rule), so no reader's language is read.
+ */
+export function sheetFirstLine(year: number, month: number): string {
+  const period = `${year}-${String(month).padStart(2, '0')}`;
+  return SHEET_NOTE_MARK + textIn({ key: 'payroll.sua.sheet.first_line', params: { period } }, 'es');
+}
 
 function pad(value: string | number, len: number, left = false, fill = ' '): string {
   const s = String(value);
@@ -22,11 +48,11 @@ function padN(n: number, len: number): string {
 /**
  * EL COTEJO CONTRA EL PASIVO YA APUNTADO, Y POR QUÉ NO SE CANCELA SOLO (#92).
  *
- * El archivo del SUA suma los recibos al vuelo. `employer_tax_liabilities`
- * lleva lo que el patrón APUNTÓ que debe, escrito por otro camino y en otro
- * momento —al aprobar la corrida, desde `acumularPasivoPatronal`—. Son dos
- * caminos independientes hacia la misma cifra, así que cotejarlos mide de
- * verdad; una ida y vuelta por el mismo código no mediría nada.
+ * The sheet adds up the paychecks on the fly. `employer_tax_liabilities`
+ * carries what the employer RECORDED as owed, written by another road and at
+ * another moment (when the run is approved, by `acumularPasivoPatronal`).
+ * They are two independent roads to the same figure, so checking one against
+ * the other measures something; a round trip through the same code would not.
  *
  * Both paths attribute a period that straddles two months the same way, by the
  * contribution days of each month (`splitByContributionMonth`, #231): before,
@@ -52,12 +78,17 @@ export interface HallazgoSua {
 
 const SUA_MISMATCH_FINDINGS = 'findings';
 
+/** A finding of the cross-check and the key its text is rendered from. */
+interface CheckedFinding {
+  finding: HallazgoSua;
+  text: ErrorMessageKey;
+}
+
 /**
- * The blocking findings a refused SUA file carries in its ValidationError
- * (422, exit 4) `details.findings`, by code and figure, so a caller renders
- * them in its own language instead of the Spanish prose of the message. The
- * refusal stays a plain `throw new ValidationError` at the call site on
- * purpose: the E4.1 floor criterion reads that the mismatch is thrown, not
+ * The blocking findings a refused sheet carries in its `SuaMismatchError`
+ * (a ValidationError: 422, exit 4) `details.findings`, by code and figure, so
+ * a caller can render them its own way. The refusal is thrown at the call site
+ * on purpose: the E4.1 floor criterion reads that the mismatch is thrown, not
  * warned.
  */
 export function suaMismatchFindings(err: unknown): HallazgoSua[] | null {
@@ -74,7 +105,7 @@ export type SuaFilingData = Record<'hallazgos', HallazgoSua[]> & {
 };
 
 /**
- * Records the month's SUA file as ONE draft filing per (tenant, entity, year,
+ * Records the month's sheet as ONE draft filing per (tenant, entity, year,
  * month): a re-export refreshes the draft instead of piling up another row
  * (tax_form_filings has no unique key to lean on). The UPDATE is guarded by
  * status and scope and its rowCount decides whether to INSERT; a filing that
@@ -161,15 +192,15 @@ export async function generateSuaFile(
     // HISTORIA ENTERA del empleado, mientras los días —que salen de `pp`, el
     // que sí se anula— sí quedaban acotados al mes. Medido: dos años de
     // antigüedad en quincenal daban 3.500,00 de cuota patronal junto a 31 días
-    // cotizados, en el mismo renglón. Y ese archivo es el que el patrón carga
-    // en el SUA para pagarle al IMSS y al INFONAVIT.
+    // cotizados, en el mismo renglón.
+    // The sheet is what the employer checks the month's quotas with.
     //
     // El arreglo no es mover un `AND`: es que los filtros vivan donde filtran.
     // Los movimientos del mes se arman en una tabla derivada con JOINs
     // INTERNOS —ahí una condición que no se cumple sí elimina la fila— y el
     // empleado se le cuelga por fuera con `LEFT JOIN`, para que la plantilla
     // siga saliendo completa: quien no tuvo movimientos en el mes aparece en
-    // ceros, que es lo que el SUA espera, y no desaparece del archivo.
+    // ceros y no desaparece del archivo.
     //
     // A PERIOD THAT OVERLAPS THE MONTH ENTERS, NOT ONLY ONE INSIDE IT (#231).
     // A week straddling two months used to meet neither bound and was declared
@@ -201,6 +232,10 @@ export async function generateSuaFile(
 
   const records: string[] = [];
   const byEmployee = new Map<string, SuaEmployee>();
+  // The days of a period are counted once per worker, whatever the number of
+  // payslips the period has (MNE-001-658): the fortnight and a year-end bonus
+  // paid in its own run are the same fifteen contribution days.
+  const countedPeriods = new Set<string>();
   for (const r of result.rows) {
     let e = byEmployee.get(r.employee_id);
     if (!e) {
@@ -230,7 +265,11 @@ export async function generateSuaFile(
     // Added through Decimal: float sums of cents drift, and the cross-check
     // below compares these totals with `equals`.
     const add = (acc: number, amount: string | null) => share(amount).amount.plus(acc).toNumber();
-    e.days_worked += share(r.imss_employer).days;
+    const period = `${r.employee_id}|${r.period_start}|${r.period_end}`;
+    if (!countedPeriods.has(period)) {
+      countedPeriods.add(period);
+      e.days_worked += share(r.imss_employer).days;
+    }
     e.imss_employer_amount = add(e.imss_employer_amount, r.imss_employer);
     e.imss_employee_amount = add(e.imss_employee_amount, r.imss_employee);
     e.infonavit_employer_amount = add(e.infonavit_employer_amount, r.infonavit_employer);
@@ -239,8 +278,8 @@ export async function generateSuaFile(
   const employees = [...byEmployee.values()];
 
   for (const e of employees) {
-    // Simplified SUA layout (real SUA has ~150 fixed positions per record).
-    // This captures the critical positions for integration testing.
+    // Twelve fields, the sheet's own layout: it is not the official import
+    // layout of the SUA, which is not in this repository (MNE-001-930).
     const line =
       pad(e.nss, 11) +                                        // 1-11   NSS
       pad(e.rfc, 13) +                                        // 12-24  RFC
@@ -257,26 +296,25 @@ export async function generateSuaFile(
     records.push(line);
   }
 
-  const content = records.join('\r\n') + '\r\n';
-  const filename = `SUA_${entityId.slice(0, 8)}_${year}${String(month).padStart(2, '0')}.txt`;
+  const content = [sheetFirstLine(year, month), ...records].join('\r\n') + '\r\n';
+  const filename = sheetFileName(entityId, year, month);
 
   const totales = {
     imss_employer: employees.reduce((s, e) => s.plus(e.imss_employer_amount), new Decimal(0)),
     infonavit_employer: employees.reduce((s, e) => s.plus(e.infonavit_employer_amount), new Decimal(0)),
   };
-  const hallazgos = await cotejarContraElPasivo(
+  const checked = await cotejarContraElPasivo(
     tenantId, entityId, periodStart, periodEnd, totales
   );
-  const bloqueantes = hallazgos.filter((h) => h.bloquea);
+  const hallazgos = checked.map((c) => c.finding);
+  const bloqueantes = checked.filter((c) => c.finding.bloquea);
   if (bloqueantes.length > 0) {
     // No se entrega, y NO se persiste la declaración: un `tax_form_filings` en
     // 'draft' con una cifra que no cuadra es exactamente el archivo que alguien
-    // acaba subiendo al SUA sin volver a mirarlo.
-    throw new ValidationError(
-      `El archivo del SUA no cuadra con el pasivo patronal ya apuntado, así que no se entrega: ` +
-        bloqueantes.map((h) => h.detalle).join(' · '),
-      undefined,
-      { [SUA_MISMATCH_FINDINGS]: bloqueantes }
+    // acaba dando por bueno sin volver a mirarlo.
+    throw new SuaMismatchError(
+      bloqueantes.map((c) => c.text),
+      { [SUA_MISMATCH_FINDINGS]: bloqueantes.map((c) => c.finding) }
     );
   }
 
@@ -310,7 +348,7 @@ async function cotejarContraElPasivo(
   mesInicio: string,
   mesFin: string,
   totales: { imss_employer: Decimal; infonavit_employer: Decimal }
-): Promise<HallazgoSua[]> {
+): Promise<CheckedFinding[]> {
   const apuntado = await query<{ tax_type: string; total: string }>(
     `SELECT tax_type, COALESCE(SUM(amount), 0)::text AS total
        FROM employer_tax_liabilities
@@ -322,42 +360,36 @@ async function cotejarContraElPasivo(
   );
   const porConcepto = new Map(apuntado.rows.map((r) => [r.tax_type, new Decimal(r.total)]));
 
-  const hallazgos: HallazgoSua[] = [];
+  // The detail is stored with the filing (`recordSuaFiling`) and travels in
+  // the refusal's details: stored text keeps its language, Spanish. The key
+  // goes with it, so the refusal renders the same finding in its reader's.
+  const checked: CheckedFinding[] = [];
+  const push = (finding: Omit<HallazgoSua, 'detalle'>, text: ErrorMessageKey): void => {
+    const { codigo: code, concepto: concept, ...figures } = finding;
+    const stored = SuaMismatchError.storedDetail(text);
+    checked.push({ text, finding: { codigo: code, concepto: concept, detalle: stored, ...figures } });
+  };
   for (const concepto of ['imss_employer', 'infonavit_employer'] as const) {
     const enElArchivo = totales[concepto];
     const enLosLibros = porConcepto.get(concepto);
+    const file = enElArchivo.toFixed(2);
     if (enLosLibros === undefined) {
       // Si el archivo tampoco declara nada, no hay nada que cotejar ni nada
       // que avisar: un mes sin nómina es un mes sin nómina.
       if (enElArchivo.isZero()) continue;
-      hallazgos.push({
-        codigo: 'sin_pasivo_que_cotejar',
-        concepto,
-        detalle:
-          `el archivo declara ${enElArchivo.toFixed(2)} de ${concepto} y no hay ningún renglón ` +
-          `de pasivo apuntado para ${mesInicio}..${mesFin} contra el que cotejarlo: la cifra ` +
-          `sale de un solo camino y nadie la confirma`,
-        bloquea: false,
-        file_amount: enElArchivo.toFixed(2),
-        ledger_amount: null,
+      push({ codigo: 'sin_pasivo_que_cotejar', concepto, bloquea: false, file_amount: file, ledger_amount: null }, {
+        key: 'payroll.sua.finding.no_liability',
+        params: { file, concept: concepto, monthStart: mesInicio, monthEnd: mesFin },
       });
       continue;
     }
     if (!enElArchivo.equals(enLosLibros)) {
-      hallazgos.push({
-        codigo: 'el_archivo_no_cuadra_con_el_pasivo',
-        concepto,
-        detalle:
-          `${concepto}: el archivo declara ${enElArchivo.toFixed(2)} y el pasivo apuntado dice ` +
-          `${enLosLibros.toFixed(2)} (diferencia ${enLosLibros.minus(enElArchivo).toFixed(2)}). ` +
-          `Si un periodo cruza el cambio de mes y su pasivo se apuntó antes del reparto por ` +
-          `días cotizados, ese renglón lo lleva entero en un solo mes: ` +
-          '`npm run backfill:straddling-liabilities -- --tenant <id>` lo reparte',
-        bloquea: true,
-        file_amount: enElArchivo.toFixed(2),
-        ledger_amount: enLosLibros.toFixed(2),
+      const ledger = enLosLibros.toFixed(2);
+      push({ codigo: 'el_archivo_no_cuadra_con_el_pasivo', concepto, bloquea: true, file_amount: file, ledger_amount: ledger }, {
+        key: 'payroll.sua.finding.mismatch',
+        params: { concept: concepto, file, ledger, difference: enLosLibros.minus(enElArchivo).toFixed(2) },
       });
     }
   }
-  return hallazgos;
+  return checked;
 }

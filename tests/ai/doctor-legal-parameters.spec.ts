@@ -1,0 +1,91 @@
+import { afterEach, describe, it, expect, vi, beforeEach, type Mock } from 'vitest';
+
+vi.mock('../../src/database/connection.js', () => ({
+  query: vi.fn(),
+  enterTenant: vi.fn(),
+  currentTenant: vi.fn(),
+  withTenant: vi.fn(async (_t: string, fn: () => Promise<unknown>) => fn()),
+}));
+
+import { checkLegalParametersInForce, CHECK_IDENTITIES } from '../../src/ai/doctor-service.js';
+import { LEGAL_PARAMETER_READERS } from '../../src/services/jurisdiction/legal-parameter-readers.js';
+import { query } from '../../src/database/connection.js';
+import { resetLanguage, setLanguage } from '../../src/i18n/index.js';
+
+// ============================================================
+// MNE-001-328 (#123) · `doctor` FAILS ON A KEY WITH A READER AND NO FIGURE TODAY
+//
+// One query over the list of keys with a reader, for the fiscal jurisdictions of
+// the active entities; the gap is judged here as the reader judges it
+// (legal-parameters.ts): never loaded, not yet in force, repealed, not a figure.
+// ============================================================
+
+const mockQuery = query as unknown as Mock;
+const TODAY = '2026-12-01';
+const inForce = (jurisdiction: string, key: string) => ({ jurisdiction, key, value: '1.0000', since: '2014-01-01', first_from: '2014-01-01' });
+
+beforeEach(() => mockQuery.mockReset());
+afterEach(() => resetLanguage());
+
+describe('checkLegalParametersInForce', () => {
+  it('asks once, for the listed keys, on today, bounded by the active entities', async () => {
+    mockQuery.mockResolvedValue({ rows: [inForce('MX', 'ptu.rate'), inForce('MX', 'income_tax.corporate_rate')] });
+    const c = await checkLegalParametersInForce(TODAY);
+    expect(mockQuery).toHaveBeenCalledTimes(1);
+    const [sql, params] = mockQuery.mock.calls[0] as [string, unknown[]];
+    expect(sql).toMatch(/FROM legal_entities e\s+WHERE e\.is_active/);
+    expect(sql).toMatch(/effective_from <= \$3::date\s+ORDER BY p\.effective_from DESC\s+LIMIT 1/);
+    expect(params).toEqual([
+      LEGAL_PARAMETER_READERS.map((r) => r.jurisdiction),
+      LEGAL_PARAMETER_READERS.map((r) => r.key),
+      TODAY,
+    ]);
+    expect(c).toMatchObject({ ...CHECK_IDENTITIES.legalParameters, level: 'ok' });
+    expect(c.detail).toBe('2 keys with a reader have a figure in force on 2026-12-01 (MX)');
+  });
+
+  it('is ok and says so when no active entity reads the law', async () => {
+    mockQuery.mockResolvedValue({ rows: [] });
+    const c = await checkLegalParametersInForce(TODAY);
+    expect(c.level).toBe('ok');
+    expect(c.detail).toBe('no active entity: no key of the law to check');
+  });
+
+  it('fails naming each gap, three at most, with the command that loads the law', async () => {
+    mockQuery.mockResolvedValue({
+      rows: [
+        inForce('MX', 'ptu.rate'),
+        { jurisdiction: 'MX', key: 'income_tax.exempt_cap.separation_uma_per_year_of_service', value: null, since: null, first_from: null },
+        { jurisdiction: 'MX', key: 'test.later', value: null, since: null, first_from: '2027-01-01' },
+        { jurisdiction: 'MX', key: 'test.repealed', value: null, since: '2020-01-01', first_from: '2019-01-01' },
+        { jurisdiction: 'US', key: 'test.blank', value: ' ', since: '2020-01-01', first_from: '2020-01-01' },
+      ],
+    });
+    const c = await checkLegalParametersInForce(TODAY);
+    expect(c.level).toBe('fail');
+    expect(c.detail).toBe(
+      '4 keys with a reader have no figure in force on 2026-12-01: ' +
+        'MX income_tax.exempt_cap.separation_uma_per_year_of_service (never loaded); ' +
+        'MX test.later (its first row starts on 2027-01-01); ' +
+        'MX test.repealed (repealed since 2020-01-01) and 1 more — what reads them refuses or leaves the figure uncalculated'
+    );
+    expect(c.fix).toBe(
+      'mnemosine legal-parameter import <file.json> --source <official URL>  (each row with its date of entry; see what is loaded with mnemosine legal-parameter list)'
+    );
+  });
+
+  it('a value that is not a figure is a gap, as the reader judges it', async () => {
+    mockQuery.mockResolvedValue({ rows: [{ jurisdiction: 'US', key: 'test.blank', value: '', since: '2020-01-01', first_from: '2020-01-01' }] });
+    const c = await checkLegalParametersInForce(TODAY);
+    expect(c.level).toBe('fail');
+    expect(c.detail).toContain('US test.blank (its row in force does not hold a figure)');
+  });
+
+  it('speaks Spanish by key', async () => {
+    setLanguage('es');
+    mockQuery.mockResolvedValue({ rows: [{ jurisdiction: 'MX', key: 'test.k', value: null, since: null, first_from: null }] });
+    const c = await checkLegalParametersInForce(TODAY);
+    expect(c.detail).toContain('nunca se cargó');
+    expect(c.fix).toContain('--source <URL oficial>');
+  });
+});

@@ -15,12 +15,14 @@ import {
   listBankAccounts,
   setBankGlMapping,
   updateBankAccount,
+  type BankAccountWarning,
   type FichaCuentaBancaria,
   type ParcheCuenta,
   type RenglonCuentaBancaria,
   type TipoDeCuenta,
 } from '../services/banking/bank-account-service.js';
 import {
+  StatementHoldsNothingNewError,
   importarEstadoDeCuenta,
   listarEstadosDeCuenta,
   obtenerEstadoDeCuenta,
@@ -146,8 +148,9 @@ import {
   type Row,
 } from './kernel/index.js';
 import { confirmarConReintento, noEntendi, yesNoPrompt } from './kernel/confirmacion.js';
-import { t } from '../i18n/index.js';
+import { getLanguage, t } from '../i18n/index.js';
 import { isRealCalendarDate } from '../utils/calendar-date.js';
+import { AppError, textIn } from '../utils/errors.js';
 
 // ============================================================
 // mnemosine bank · banco
@@ -379,7 +382,7 @@ function enteroPositivo(nombre: string) {
   return (valor: string): number => {
     const n = Number(valor);
     if (!Number.isSafeInteger(n) || n < 1) {
-      throw new InvalidArgumentError(`${nombre} must be a whole number of 1 or more; got "${valor}".`);
+      throw new InvalidArgumentError(t('cli.flag.error_not_whole_from_one', { name: nombre, value: valor }));
     }
     return n;
   };
@@ -463,7 +466,7 @@ function enteroDesdeCero(nombre: string) {
   return (valor: string): number => {
     const n = Number(valor);
     if (!Number.isSafeInteger(n) || n < 0) {
-      throw new InvalidArgumentError(`${nombre} must be a whole number of 0 or more; got "${valor}".`);
+      throw new InvalidArgumentError(t('cli.flag.error_not_whole_from_zero', { name: nombre, value: valor }));
     }
     return n;
   };
@@ -479,9 +482,7 @@ function confianzaCero1(nombre: string) {
   return (valor: string): number => {
     const n = Number(valor);
     if (!Number.isFinite(n) || n < 0 || n > 1) {
-      throw new InvalidArgumentError(
-        `${nombre} must be a confidence between 0 and 1 (0.85, not 85); got "${valor}".`
-      );
+      throw new InvalidArgumentError(t('bank.parse.confidence_invalid', { name: nombre, value: valor }));
     }
     return n;
   };
@@ -689,16 +690,12 @@ function referenciasDeLibros(valor: string): ReferenciaDeLibros[] {
 function ajusteDeGrupo(valor: string, previos: AjusteDeGrupo[]): AjusteDeGrupo[] {
   const corte = valor.lastIndexOf('=');
   if (corte <= 0) {
-    throw new InvalidArgumentError(
-      `--adjust must be "<concept>=<amount>", e.g. --adjust "bank fee=-35.00"; got "${valor}".`
-    );
+    throw new InvalidArgumentError(t('bank.parse.adjust_invalid', { value: valor }));
   }
   const concepto = valor.slice(0, corte).trim();
   const importe = valor.slice(corte + 1).trim().replace(/,/g, '');
   if (!concepto || !IMPORTE_RE.test(importe)) {
-    throw new InvalidArgumentError(
-      `--adjust must be "<concept>=<amount>", e.g. --adjust "bank fee=-35.00"; got "${valor}".`
-    );
+    throw new InvalidArgumentError(t('bank.parse.adjust_invalid', { value: valor }));
   }
   return [...previos, { concepto, importe }];
 }
@@ -853,6 +850,9 @@ function partidaConciliatoriaComoFila(p: PartidaConciliatoria): Row {
     // suma es el defecto que F05a cazó tres veces.
     amount: p.importe,
     age_days: p.antiguedadDias,
+    // MNE-001-672: the age at the session's end date, the end of its statement.
+    // `age_days` stays the live one, which is what the escalation chases.
+    age_days_at_statement_end: p.ageAtStatementEndDays,
     owner: p.responsable ?? '',
     expected: p.fechaEsperada ?? '',
     // El VIVO —derivado de la fecha esperada contra hoy— y el GUARDADO, uno al
@@ -938,8 +938,9 @@ function estadoComoDocumento(e: EstadoDeSesion): Row {
     policy_unexplained_line: e.criterios.lineaSinPartida.valor,
     items: e.partidas.map(partidaConciliatoriaComoFila),
     adjustments: e.ajustes.map(ajusteComoFila),
-    findings: a.reparos.map((r) => ({ code: r.codigo, detail: r.detalle })),
-    blockers: e.bloqueantes.map((r) => ({ code: r.codigo, detail: r.detalle })),
+    // MNE-001-858: a finding arrives by key and is rendered here, for its reader.
+    findings: a.reparos.map((r) => ({ code: r.codigo, detail: textIn(r.detalle, getLanguage()) })),
+    blockers: e.bloqueantes.map((r) => ({ code: r.codigo, detail: textIn(r.detalle, getLanguage()) })),
     ready_to_close: e.listaParaCerrar,
     // EL RESUMEN CONGELADO, aparte y etiquetado. Nunca es la respuesta: es la
     // aseveración que se hizo, y contrastarla con la aritmética de arriba es lo
@@ -1201,15 +1202,18 @@ function interesesComoDocumento(r: ResultadoDeIntereses): Row {
   };
 }
 
-/** A vendor cheque's cashing, or a receipt's with the IVA of an advance it caused (MNE-001-558). */
-type CheckCashingView = ResultadoDeCobroDeCheque & { advanceIva?: string | null };
+/**
+ * A vendor cheque's cashing, or a receipt's with the IVA of an advance it caused (MNE-001-558).
+ * MNE-001-794 · a receipt whose parts are caused on several days posts one entry per day: `entryViews`.
+ */
+type CheckCashingView = ResultadoDeCobroDeCheque & { advanceIva?: string | null; entryViews?: CheckCashingView[] };
 
 /**
  * MNE-001-556 · a customer cheque's cashing in the shape the command shows a
  * vendor cheque's in: one preview, one confirmation and one summary for both.
  */
 function receiptCashingAsClearing(r: CustomerCheckCashing): CheckCashingView {
-  return {
+  const whole: CheckCashingView = {
     advanceIva: r.advanceIva,
     paymentId: r.receiptId,
     paymentNumber: r.receiptNumber,
@@ -1219,6 +1223,8 @@ function receiptCashingAsClearing(r: CustomerCheckCashing): CheckCashingView {
       importe: r.transaction.amount, descripcion: r.transaction.description,
     },
     fechaDeCobro: r.cashedOn,
+    // MNE-001-794 · the day of its first entry: an invoice applied after the credit causes its IVA that day.
+    releasedOn: r.releasedOn,
     periodo: r.period ? { nombre: r.period.name, status: r.period.status } : null,
     reclasificado: r.released,
     porGasto: r.byInvoice.map((i) => ({ billId: i.invoiceId, billNumber: i.invoiceNumber, importe: i.amount })),
@@ -1226,6 +1232,21 @@ function receiptCashingAsClearing(r: CustomerCheckCashing): CheckCashingView {
     entryNumber: r.entryNumber,
     nota: r.note ? t(r.note) : null,
     ensayo: r.dryRun,
+  };
+  if (r.entries.length < 2) return whole;
+  return {
+    ...whole,
+    entryViews: r.entries.map((e) => ({
+      ...whole,
+      releasedOn: e.date,
+      periodo: e.period ? { nombre: e.period.name, status: e.period.status } : null,
+      reclasificado: e.released,
+      porGasto: e.byInvoice.map((i) => ({ billId: i.invoiceId, billNumber: i.invoiceNumber, importe: i.amount })),
+      advanceIva: e.advanceIva,
+      entryId: e.entryId,
+      entryNumber: e.entryNumber,
+      nota: null,
+    })),
   };
 }
 
@@ -1295,6 +1316,9 @@ function renglonComoFila(r: RenglonCuentaBancaria): Row {
  */
 const OCULTO = '(redacted)';
 
+/** MNE-001-615 · a warning keyed by the service is rendered in the reader's language. */
+const warningText = (a: BankAccountWarning): string => (typeof a === 'string' ? a : t(a.key, a.params ?? {}));
+
 function fichaComoFila(f: FichaCuentaBancaria, redactado: boolean): Row {
   const identificador = (valor: string | null): string =>
     valor === null ? '' : redactado ? OCULTO : valor;
@@ -1312,13 +1336,14 @@ function fichaComoFila(f: FichaCuentaBancaria, redactado: boolean): Row {
     iban: identificador(f.iban),
     routing_on_file: f.routingEnArchivo,
     sat_bank_code: f.satBankCode ?? '',
+    foreign_bank: f.foreignBank,
     swift: f.swiftCode ?? '',
     book_balance: f.saldoLibro,
     bank_balance: f.saldoBanco ?? '',
     difference: f.diferencia ?? '',
     last_reconciled: f.ultimaConciliacionAprobada ?? '',
     active: f.isActive,
-    warnings: f.advertencias,
+    warnings: f.advertencias.map(warningText),
     id: f.id,
   };
 }
@@ -1516,13 +1541,13 @@ const leerConParsers: LeerExtracto = ({ contenido, formato, perfil }) =>
 function archivosAImportar(posicionales: string[], dir: string | undefined): string[] {
   const candidatos = [...posicionales];
   if (dir !== undefined) {
-    let entradas;
+    let entryViews;
     try {
-      entradas = readdirSync(dir, { withFileTypes: true });
+      entryViews = readdirSync(dir, { withFileTypes: true });
     } catch (err) {
       throw usageError(t('bank.dir.unreadable', { dir, error: (err as Error).message }));
     }
-    const dentro = entradas
+    const dentro = entryViews
       .filter((e) => e.isFile() && !e.name.startsWith('.'))
       .map((e) => path.join(dir, e.name))
       .sort();
@@ -1587,7 +1612,7 @@ function leerEntradaEstandar(): Promise<string> {
 // no aplica un cotejo por alto que puntúe.
 //
 // LA TERCERA · NINGÚN EJEMPLO ENSEÑA ALGO QUE NO EXISTE. Los formatos de
-// archivo con parser son csv, camt053 y mt940 —los otros seis nombres que
+// archivo con parser son csv, camt053, mt940, ofx y qfx —los otros cuatro que
 // `--format` acepta no tienen lector todavía—, `generate` no hace pdf ni xlsx
 // y lo dice en su bloque, y la ruta REST que «completaba» una conciliación
 // responde 501 desde F05c: aquí el equivalente honesto son close → approve →
@@ -1620,6 +1645,9 @@ Examples:
   # A company card is a LIABILITY and maps to a liability account. --dry-run
   # runs the real insert, unique 1:1 index included, and rolls it back.
   mnemosine bank account create "Banorte Empresarial" --bank "Banorte" --gl-account 2110 --currency MXN --type credit-card --dry-run
+  # An account at a bank not resident in Mexico: its account number, no CLABE
+  # and no SAT code, and the mark with the reason the audit trail keeps.
+  mnemosine bank account create "First Example Operativa" --bank "First Example Bank, N.A." --gl-account 1115 --currency MXN --account-number 000123456789 --foreign-bank --reason "Account opened in New York" --dry-run
 `,
   accountList: `
 Examples:
@@ -1647,6 +1675,10 @@ Examples:
   mnemosine bank account edit "BBVA Operativa MXN" --clabe 012180001234567899 --reason "Cambio de CLABE notificado por el banco el 2026-07-01"
   # An empty value CLEARS the field; omitting the flag leaves it alone.
   mnemosine bank account edit "Santander Operativa MXN" --swift ""
+  # The bank is not resident in Mexico: its vouchers declare c_Banco 999 and the
+  # bank name. Only a person sets the mark, always with --reason, and an
+  # account at a foreign bank keeps no SAT code and no CLABE.
+  mnemosine bank account edit "First Example USD" --sat-bank-code "" --foreign-bank --reason "Account opened in New York"
 `,
   accountSet: `
 Examples:
@@ -1884,7 +1916,8 @@ Examples:
   reconPost: `
 Examples:
   # Post the adjustment entries the signature froze and seal the book lines
-  # they produced. This is the only leaf of the family that moves the ledger.
+  # they produced. \`bank reconciliation reopen\` reverses what this posts;
+  # \`bank fee post\` and \`bank interest post\` book entries of their own.
   mnemosine bank reconciliation post 6b2a5f80-3c14-4d92-a7e6-5081bc93f2d7
   # Rehearsed: the real act runs and is rolled back, so what it prints is the
   # entry that would exist and not a description of it.
@@ -1956,8 +1989,8 @@ export function registerBankCommand(program: Command, deps: BankCommandDeps): vo
    * guion que lo vigila lo leería como limpio.
    */
   /** Las advertencias van SIEMPRE a stderr, también en formato máquina. */
-  const avisar = (mensajes: readonly string[]): void => {
-    for (const m of mensajes) process.stderr.write(deps.palette.yellow(`  ${m}\n`));
+  const avisar = (mensajes: readonly BankAccountWarning[]): void => {
+    for (const m of mensajes) process.stderr.write(deps.palette.yellow(`  ${warningText(m)}\n`));
   };
 
   /**
@@ -2165,6 +2198,10 @@ export function registerBankCommand(program: Command, deps: BankCommandDeps): vo
   optionByKey(create, '--branch <text>', 'help.bank.account.create.option.branch');
   optionByKey(create, '--swift <code>', 'help.bank.account.create.option.swift');
   optionByKey(create, '--iban <code>', 'help.bank.account.create.option.iban');
+  // MNE-001-615 · the mark at creation, only with a reason; `--no-foreign-bank`
+  // has nothing to undo on a new account, so it is `edit`'s alone.
+  optionByKey(create, '--foreign-bank', 'help.bank.account.create.option.foreign_bank');
+  optionByKey(create, '--reason <text>', 'help.bank.account.create.option.reason');
   optionByKey(create, '--dry-run', 'help.bank.account.create.option.dry_run');
   optionByKey(create, '--json', 'help.bank.account.create.option.json');
   declareRisk(create, {
@@ -2180,11 +2217,16 @@ export function registerBankCommand(program: Command, deps: BankCommandDeps): vo
         bank: string; glAccount: string; currency: string; type?: string;
         clabe?: string; accountNumber?: string; routingAch?: string; routingWire?: string;
         satBankCode?: string; branch?: string; swift?: string; iban?: string; dryRun?: boolean;
+        foreignBank?: boolean; reason?: string;
       }
     ) =>
       run(async () => {
         const ctx = await entityForWrite(opts);
         const { dryRun } = gateMutation(create, opts as unknown as Record<string, unknown>);
+        // The same gate as `edit`'s mark: a missing reason is a usage error (2).
+        if (opts.foreignBank === true && !opts.reason?.trim()) {
+          throw usageError(t('bank.account.foreign_bank.reason_required'));
+        }
         const reviewer = await resolveReviewer(ctx.tenantId, opts.user);
 
         const r = await createBankAccount(
@@ -2203,8 +2245,9 @@ export function registerBankCommand(program: Command, deps: BankCommandDeps): vo
             bankBranch: opts.branch ?? null,
             swiftCode: opts.swift ?? null,
             iban: opts.iban ?? null,
+            foreignBank: opts.foreignBank === true,
           },
-          { userId: reviewer.userId, dryRun }
+          { userId: reviewer.userId, reason: opts.reason ?? null, dryRun }
         );
 
         if (opts.json) {
@@ -2322,6 +2365,7 @@ export function registerBankCommand(program: Command, deps: BankCommandDeps): vo
           f.routingEnArchivo ? t('bank.account.show.routing_on_file') : ''
         );
         linea(t('bank.account.show.label.sat_bank_key'), f.satBankCode ?? '');
+        linea(t('bank.account.show.label.foreign_bank'), f.foreignBank ? t('bank.account.show.foreign_bank_marked') : '');
         linea('SWIFT/BIC', f.swiftCode ?? '');
         linea(
           t('bank.account.show.label.gl_account'),
@@ -2373,6 +2417,10 @@ export function registerBankCommand(program: Command, deps: BankCommandDeps): vo
   optionByKey(edit, '--sat-bank-code <ccc>', 'help.bank.account.edit.option.sat_bank_code');
   optionByKey(edit, '--swift <code>', 'help.bank.account.edit.option.swift');
   optionByKey(edit, '--iban <code>', 'help.bank.account.edit.option.iban');
+  // MNE-001-502 · declared as a pair, so commander leaves it undefined when
+  // neither is passed: the mark is only ever what a person wrote.
+  optionByKey(edit, '--foreign-bank', 'help.bank.account.edit.option.foreign_bank');
+  optionByKey(edit, '--no-foreign-bank', 'help.bank.account.edit.option.no_foreign_bank');
   optionByKey(edit, '--reason <text>', 'help.bank.account.edit.option.reason');
   optionByKey(edit, '--dry-run', 'help.bank.account.edit.option.dry_run');
   // The one generic flag here worded as the kernel words it, and it does just
@@ -2401,7 +2449,7 @@ export function registerBankCommand(program: Command, deps: BankCommandDeps): vo
       opts: CommonOpts & {
         name?: string; bank?: string; branch?: string; type?: string; currency?: string;
         clabe?: string; accountNumber?: string; routingAch?: string; routingWire?: string;
-        satBankCode?: string; swift?: string; iban?: string;
+        satBankCode?: string; swift?: string; iban?: string; foreignBank?: boolean;
         reason?: string; dryRun?: boolean; yes?: boolean;
       }
     ) =>
@@ -2418,6 +2466,7 @@ export function registerBankCommand(program: Command, deps: BankCommandDeps): vo
         if (opts.satBankCode !== undefined) patch.satBankCode = opcionalNulo(opts.satBankCode) ?? null;
         if (opts.swift !== undefined) patch.swiftCode = opcionalNulo(opts.swift) ?? null;
         if (opts.iban !== undefined) patch.iban = opcionalNulo(opts.iban) ?? null;
+        if (opts.foreignBank !== undefined) patch.foreignBank = opts.foreignBank;
 
         const sensibles: string[] = [];
         if (opts.clabe !== undefined) {
@@ -2450,6 +2499,11 @@ export function registerBankCommand(program: Command, deps: BankCommandDeps): vo
               sensitive: CAMPOS_SENSIBLES.join(', '),
             })
           );
+        }
+        // MNE-001-502 · the mark, in either direction, the same way: a missing
+        // flag is a usage error (2); the service's ValidationError backs it.
+        if (opts.foreignBank !== undefined && !opts.reason?.trim()) {
+          throw usageError(t('bank.account.foreign_bank.reason_required'));
         }
         if (sensibles.length && !dryRun && opts.yes !== true) {
           const ok = await ask(
@@ -2644,16 +2698,38 @@ export function registerBankCommand(program: Command, deps: BankCommandDeps): vo
             // Con varios eso no cabe, así que se informan TODOS y se sale con el
             // código del primero: un lote a medias que saliera 0 escondería
             // justo lo que hay que ir a mirar.
-            if (rutas.length === 1) throw err;
+            //
+            // MNE-001-671: a file that brings nothing new is refused with its
+            // counts, and `--json` owes them on stdout as a row, so with
+            // `--json` that one refusal is listed here even when it is alone.
+            if (rutas.length === 1 && !(opts.json && err instanceof StatementHoldsNothingNewError)) throw err;
             fallidos.push({ archivo: path.basename(ruta), err });
           }
         }
 
         const p = deps.palette;
         if (opts.json) {
+          const refused = fallidos.flatMap((f): Record<string, unknown>[] => {
+            if (!(f.err instanceof StatementHoldsNothingNewError)) return [];
+            const v = f.err.verdict;
+            return [{
+              statement_id: '',
+              stored: false,
+              file: v.file,
+              sha256: v.sha256,
+              account: v.account.name,
+              read: v.linesRead,
+              imported: 0,
+              duplicated: v.duplicates,
+              skipped: v.skipped,
+              existing_statements: v.existingStatements,
+              dry_run: v.dryRun,
+            }];
+          });
           render(
-            hechos.map((r) => ({
+            hechos.map((r): Record<string, unknown> => ({
               statement_id: r.statementId,
+              stored: true,
               file: r.archivo,
               sha256: r.sha256,
               format: r.formato,
@@ -2672,7 +2748,7 @@ export function registerBankCommand(program: Command, deps: BankCommandDeps): vo
               overlap_policy: r.overlapPolicy,
               findings: r.hallazgos.length,
               dry_run: r.ensayo,
-            })),
+            })).concat(refused),
             { json: true, idField: 'statement_id' }
           );
         } else {
@@ -2711,7 +2787,8 @@ export function registerBankCommand(program: Command, deps: BankCommandDeps): vo
 
         if (fallidos.length) {
           for (const f of fallidos) {
-            process.stderr.write(`${p.red('✘')} ${f.archivo}: ${(f.err as Error).message}\n`);
+            const message = f.err instanceof AppError ? f.err.localized() : (f.err as Error).message;
+            process.stderr.write(`${p.red('✘')} ${f.archivo}: ${message}\n`);
           }
           return exitCodeFor(fallidos[0].err);
         }
@@ -2831,10 +2908,11 @@ export function registerBankCommand(program: Command, deps: BankCommandDeps): vo
       linea('Imported', d.importadoEl);
       out.write(
         d.cadenaDeSaldos.cuadra
-          ? `\n${p.green('✔')} Balance chain closes.\n`
-          : `\n${p.red('✘')} Balance chain off by ${p.bold(d.cadenaDeSaldos.diferencia)}: ` +
-            `${d.saldoInicial} + ${d.cadenaDeSaldos.suma} = ${d.cadenaDeSaldos.esperado}, ` +
-            `document says ${d.cadenaDeSaldos.declarado}.\n`
+          ? `\n${p.green('✔')} ${t('bank.statement.show.chain_closes')}\n`
+          : `\n${p.red('✘')} ${t('bank.statement.show.chain_off', {
+              difference: p.bold(d.cadenaDeSaldos.diferencia), opening: d.saldoInicial, sum: d.cadenaDeSaldos.suma,
+              expected: d.cadenaDeSaldos.esperado, declared: d.cadenaDeSaldos.declarado,
+            })}\n`
       );
       if (d.lineCount !== d.lineasEnBase) {
         process.stderr.write(
@@ -2907,8 +2985,8 @@ export function registerBankCommand(program: Command, deps: BankCommandDeps): vo
         } else {
           const out = process.stdout;
           out.write(
-            `\n${p.bold('Statement integrity')} ${p.dim(
-              `· ${r.estados.length} statement(s) · ${r.checks.length} check(s): ${r.checks.join(', ')}`
+            `\n${p.bold(t('bank.statement.check.title'))} ${p.dim(
+              t('bank.statement.check.scope', { statements: r.estados.length, checks: r.checks.length, names: r.checks.join(', ') })
             )}\n\n`
           );
           for (const e of r.estados) {
@@ -2926,8 +3004,8 @@ export function registerBankCommand(program: Command, deps: BankCommandDeps): vo
           }
           out.write(
             r.cuadra
-              ? `\n${p.green('✔')} ${r.advertencias} warning(s), no blocking finding.\n`
-              : `\n${p.red('✘')} ${r.bloqueantes} blocking finding(s) and ${r.advertencias} warning(s).\n`
+              ? `\n${p.green('✔')} ${t('bank.statement.check.clean', { warnings: r.advertencias })}\n`
+              : `\n${p.red('✘')} ${t('bank.statement.check.findings', { blocking: r.bloqueantes, warnings: r.advertencias })}\n`
           );
         }
 
@@ -3060,7 +3138,7 @@ export function registerBankCommand(program: Command, deps: BankCommandDeps): vo
         out.write('\n');
 
         if (m.cotejos.length === 0) {
-          out.write(`  ${p.dim('No live match. `bank match preview` says what the engine would propose.')}\n`);
+          out.write(`  ${p.dim(t('bank.transaction.show.no_match'))}\n`);
         } else {
           out.write(`  ${p.bold('Matches')} ${p.dim(`(${m.cotejos.length})`)}\n`);
           for (const c of m.cotejos) {
@@ -3884,6 +3962,37 @@ export function registerBankCommand(program: Command, deps: BankCommandDeps): vo
   };
 
   /**
+   * The items of a session in the hand-written sheet, and from which date their
+   * age is measured (MNE-001-672).
+   *
+   * A session that ended before today shows each item's age at its end date:
+   * the reconciliation of December 2025 read a year later says how old the
+   * item was on 31 December, not 341 days. A session still running shows the
+   * live age. Which of the two is read from the item itself — the live age
+   * minus the age at the end date is today minus the end date, both from the
+   * same query — so no second clock enters. The live age stays in --json.
+   */
+  const printItems = (e: EstadoDeSesion, title: string): void => {
+    if (!e.partidas.length) return;
+    const p = deps.palette;
+    const pastSession = e.partidas[0].antiguedadDias > e.partidas[0].ageAtStatementEndDays;
+    const ageField = pastSession ? 'age_days_at_statement_end' : 'age_days';
+    process.stdout.write(
+      `\n  ${p.bold(title)} ${p.dim(
+        pastSession
+          ? t('bank.reconciliation.items.age_at_statement_end', { date: e.sesion.hasta })
+          : t('bank.reconciliation.items.age_today')
+      )}\n`
+    );
+    render(e.partidas.map(partidaConciliatoriaComoFila), {
+      format: 'table',
+      idField: 'id',
+      numeric: ['amount', ageField],
+      fields: COLUMNAS_PARTIDA_CONCILIATORIA.map((c) => (c === 'age_days' ? ageField : c)).join(','),
+    });
+  };
+
+  /**
    * El resumen congelado, CONTRASTADO con la aritmética viva.
    *
    * Es la única superficie donde `reconciliation_sessions.variance` aparece, y
@@ -3943,7 +4052,7 @@ export function registerBankCommand(program: Command, deps: BankCommandDeps): vo
     }
     out.write(`\n  ${p.bold(t('bank.reconciliation.whats_missing'))}\n`);
     for (const r of e.bloqueantes) {
-      out.write(`    ${p.red('✘')} ${p.dim(`[${r.codigo}]`)} ${r.detalle}\n`);
+      out.write(`    ${p.red('✘')} ${p.dim(`[${r.codigo}]`)} ${textIn(r.detalle, getLanguage())}\n`);
     }
   };
 
@@ -4338,15 +4447,7 @@ export function registerBankCommand(program: Command, deps: BankCommandDeps): vo
         imprimirAritmetica(e);
         imprimirContadores(e);
 
-        if (e.partidas.length) {
-          out.write(`\n  ${p.bold(t('bank.reconciliation.status.items_title'))}\n`);
-          render(e.partidas.map(partidaConciliatoriaComoFila), {
-            format: 'table',
-            idField: 'id',
-            numeric: ['amount', 'age_days'],
-            fields: COLUMNAS_PARTIDA_CONCILIATORIA.join(','),
-          });
-        }
+        printItems(e, t('bank.reconciliation.status.items_title'));
         if (e.ajustes.length) {
           out.write(
             `\n  ${p.bold(t('bank.reconciliation.status.adjustments_title'))} ` +
@@ -4536,7 +4637,7 @@ export function registerBankCommand(program: Command, deps: BankCommandDeps): vo
 
         if (dryRun) {
           process.stdout.write(
-            `${deps.palette.bold('Would assign')} ${deps.palette.dim(JSON.stringify(seguimiento))}\n`
+            `${deps.palette.bold(t('bank.item.assign.would'))} ${deps.palette.dim(JSON.stringify(seguimiento))}\n`
           );
           return;
         }
@@ -4586,8 +4687,8 @@ export function registerBankCommand(program: Command, deps: BankCommandDeps): vo
 
         if (dryRun) {
           process.stdout.write(
-            `${deps.palette.bold(`Would reclassify as ${tipo}`)}` +
-              (opts.amount ? deps.palette.dim(` with contribution ${opts.amount}`) : '') +
+            `${deps.palette.bold(t('bank.item.correct.would', { type: tipo }))}` +
+              (opts.amount ? deps.palette.dim(` ${t('bank.item.correct.contribution', { amount: opts.amount })}`) : '') +
               '\n'
           );
           return;
@@ -5449,15 +5550,7 @@ export function registerBankCommand(program: Command, deps: BankCommandDeps): vo
       imprimirAritmetica(e);
       imprimirContadores(e);
 
-      if (e.partidas.length) {
-        out.write(`\n  ${p.bold(t('bank.reconciliation.generate.items_title'))}\n`);
-        render(e.partidas.map(partidaConciliatoriaComoFila), {
-          format: 'table',
-          idField: 'id',
-          numeric: ['amount', 'age_days'],
-          fields: COLUMNAS_PARTIDA_CONCILIATORIA.join(','),
-        });
-      }
+      printItems(e, t('bank.reconciliation.generate.items_title'));
       if (e.ajustes.length) {
         out.write(
           `\n  ${p.bold(t('bank.reconciliation.status.adjustments_title'))} ` +
@@ -5923,6 +6016,11 @@ export function registerBankCommand(program: Command, deps: BankCommandDeps): vo
          * y su razón se imprimen antes de preguntar, no después.
          */
         const mostrar = (r: CheckCashingView): void => {
+          // MNE-001-794 · one block per entry, each with its own day and month.
+          if (r.entryViews) {
+            r.entryViews.forEach(mostrar);
+            return;
+          }
           const out = process.stdout;
           const renglon = (etiqueta: string, valor: string): void => {
             out.write(`    ${etiqueta.padEnd(16)}${valor}\n`);
@@ -5944,6 +6042,13 @@ export function registerBankCommand(program: Command, deps: BankCommandDeps): vo
               })
             )}`
           );
+          // MNE-001-778 · applied after the bank's charge: the entry takes the later day.
+          if (r.releasedOn !== null && r.releasedOn !== r.fechaDeCobro) {
+            renglon(
+              t('bank.check.reconcile.label.entry_date'),
+              `${r.releasedOn} ${p.dim(t(receipt ? 'bank.check.cashing.entry_after_cashing' : 'bank.check.reconcile.entry_after_cashing'))}`
+            );
+          }
           renglon(
             t('bank.match.preview.label.period'),
             r.periodo
@@ -5991,7 +6096,9 @@ export function registerBankCommand(program: Command, deps: BankCommandDeps): vo
               check: previo.map((x) => x.checkNumber ?? x.paymentNumber).join(', '),
               date: previo[0].fechaDeCobro,
               amount: previo.reduce((sum, x) => sum.plus(x.reclasificado), new Decimal(0)).toFixed(4),
-              period: previo[0].periodo?.nombre ?? t('bank.check.reconcile.no_period'),
+              // MNE-001-794 · every month an entry falls in, a deposit's and a split receipt's.
+              period: [...new Set(previo.flatMap((x) => (x.entryViews ?? [x])
+                .map((e) => e.periodo?.nombre ?? t('bank.check.reconcile.no_period'))))].join(', '),
             }),
         });
         // A key recorded before MNE-001-557 replays one result, not a list.
@@ -6011,30 +6118,39 @@ export function registerBankCommand(program: Command, deps: BankCommandDeps): vo
               ? {
                   ...doc, advance_iva: r.advanceIva ?? null,
                   by_invoice: r.porGasto.map((g) => ({ invoice: g.billNumber, invoice_id: g.billId, amount: g.importe })),
+                  // MNE-001-794 · the day of its first entry, and one row per entry when its parts fall on several days.
+                  entry_date: r.releasedOn,
+                  entries: (r.entryViews ?? (r.releasedOn ? [r] : [])).map((e) => ({
+                    entry_date: e.releasedOn, period: e.periodo?.nombre ?? null, reclassified: e.reclasificado,
+                    journal_entry: e.entryId, entry_number: e.entryNumber,
+                  })),
                 }
-              : { ...doc, by_bill: byDocument };
+              : { ...doc, by_bill: byDocument, entry_date: r.releasedOn };
           });
           render(rows, { json: true, idField: 'id' });
         }
         for (const r of rs) {
           if (!opts.json) {
             if (opts.yes === true || dryRun) mostrar(r);
-            process.stdout.write(
-              `${dryRun ? p.yellow('◑') : p.green('✔')} ${p.bold(
-                r.checkNumber ?? r.paymentNumber
-              )} ${p.dim(
-                t('bank.check.reconcile.summary', {
-                  date: r.fechaDeCobro,
-                  period: r.periodo?.nombre ?? '—',
-                  amount: r.reclasificado,
-                }) +
-                  `${
-                    r.entryNumber
-                      ? ` · ${t('bank.entry_number', { entry: r.entryNumber })}`
-                      : ''
-                  }`
-              )}\n`
-            );
+            // MNE-001-794 · one line per entry, each with its month.
+            for (const e of r.entryViews ?? [r]) {
+              process.stdout.write(
+                `${dryRun ? p.yellow('◑') : p.green('✔')} ${p.bold(
+                  e.checkNumber ?? e.paymentNumber
+                )} ${p.dim(
+                  t('bank.check.reconcile.summary', {
+                    date: e.fechaDeCobro,
+                    period: e.periodo?.nombre ?? '—',
+                    amount: e.reclasificado,
+                  }) +
+                    `${
+                      e.entryNumber
+                        ? ` · ${t('bank.entry_number', { entry: e.entryNumber })}`
+                        : ''
+                    }`
+                )}\n`
+              );
+            }
           }
           // CERO ES UN RESULTADO LEGÍTIMO y se dice en voz alta con su porqué:
           // casi siempre significa que el asiento del pago ya liberó el IVA en la

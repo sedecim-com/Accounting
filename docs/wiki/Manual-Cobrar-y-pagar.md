@@ -28,7 +28,7 @@ mnemosine entity show
 
 `entity show` dice además **por qué** está seleccionada esa entidad: si la nombraste en la línea de comandos, si viene de `MNEMOSINE_ENTITY`, si la fijaste con `entity use`, o si es la única activa. Es la comprobación de treinta segundos que evita capturar el mes de un cliente en los libros de otro.
 
-**2. Que exista un periodo abierto.** Ningún asiento se contabiliza sin él, y el error que da cuando falta no te dice qué hacer: `No open fiscal period found for the entry date` ([`posting.ts`](https://github.com/sedecim-com/Accounting/blob/main/src/services/accounting/posting.ts), líneas 101-105). El remedio:
+**2. Que exista un periodo abierto.** Ningún asiento se contabiliza sin él, y el error que da cuando falta no te dice qué hacer: `No open fiscal period found for the entry date` ([`posting.ts`](https://github.com/sedecim-com/Accounting/blob/main/src/services/accounting/posting.ts), función `createJournalEntry`). El remedio:
 
 ```bash
 mnemosine year create 2026
@@ -139,7 +139,7 @@ Esto sí toca el mayor: cargo a cuentas por cobrar, abono a ingresos por rengló
 - **PUE** (pago en una sola exhibición): el IVA se causa al emitir → rol `iva_trasladado`, la 2120 del catálogo sembrado.
 - **PPD** (pago en parcialidades o diferido): al emitir **no** se causa → rol `iva_trasladado_no_cobrado`, la 2125, y se mueve a la 2120 cuando entra el dinero.
 
-¿De dónde sale el PUE/PPD de una factura capturada a mano? De la primera de estas fuentes que exista ([`iva-cash-basis.ts`](https://github.com/sedecim-com/Accounting/blob/main/src/services/accounting/iva-cash-basis.ts), líneas 131-146):
+¿De dónde sale el PUE/PPD de una factura capturada a mano? De la primera de estas fuentes que exista ([`iva-cash-basis.ts`](https://github.com/sedecim-com/Accounting/blob/main/src/services/accounting/iva-cash-basis.ts), función `decideMetodoPago`):
 
 1. Un `MetodoPago` en el propio documento — la columna todavía no existe.
 2. El `MetodoPago` del CFDI timbrado detrás, cuando lo hay.
@@ -199,9 +199,11 @@ Ojo con el idioma de esta bandera: aquí los valores son ingleses (`issued`, `re
 
 ## La nota de crédito
 
-La nota de crédito **a tu cliente** tiene su familia, `credit-note`. La que **te llega de un proveedor** por CFDI no tiene camino todavía. Conviene decir con precisión hasta dónde llega cada mitad.
+La nota de crédito **a tu cliente** tiene su familia, `credit-note`. La que **te llega de un proveedor** por CFDI entra por la bandeja y baja el gasto que nombra. Conviene decir con precisión hasta dónde llega cada mitad.
 
-**En la ingesta.** Un CFDI tipo `E` se guarda en el espejo como `cfdi_egreso` y se pre-registra como `credit_note`, pero cuando toca contabilizarlo el motor se detiene con `UNSUPPORTED_TYPE`: sólo sabe procesar los tipos `bill` y `payment` ([`pre-registration-service.ts`](https://github.com/sedecim-com/Accounting/blob/main/src/services/xml-ingestion/pre-registration-service.ts), líneas 487-495). El comprobante queda registrado y sin asiento.
+**En la ingesta.** Un CFDI tipo `E` se guarda en el espejo como `cfdi_egreso` y se pre-registra como `credit_note`. Cuando una persona lo contabiliza con `bill inbox run`, `processToAccounting` ([`pre-registration-service.ts`](https://github.com/sedecim-com/Accounting/blob/main/src/services/xml-ingestion/pre-registration-service.ts)) se lo pasa a `postReceivedCreditNote` ([`received-credit-note-posting.ts`](https://github.com/sedecim-com/Accounting/blob/main/src/services/xml-ingestion/received-credit-note-posting.ts)), que baja el saldo del único gasto que la nota nombra y saca su IVA de donde esté el de ese gasto, en una póliza propia. Si la nota no encaja con su gasto (viene en otra moneda, es de otro proveedor, nombra varios gastos o ninguno, o rebasa el saldo), nada se contabiliza y la nota espera en la bandeja con su motivo.
+
+**La nota que tú emitiste fuera del sistema** llega igual, como tipo `E`, y la registras con `cfdi post <uuid>` (MNE-001-897): si su relación es 01 o 03 y nombra una sola factura tuya, del mismo cliente, ya contabilizada y en la moneda de tus libros, el comando crea la nota de crédito del cliente con el UUID del CFDI y la emite, como harían `credit-note create --invoice` y `credit-note issue`. El IVA sale de donde esté el de la factura: de 2125 si es PPD y no se ha cobrado, de 2120 si ya se causó. Una nota de 100.00 + 16.00 sobre una factura PPD de 1,000.00 + 160.00 sin cobrar queda en 4400 100.00 y 2125 16.00 al cargo, y 1120 116.00 al abono. La nota queda emitida y sin aplicar: la aplicas con `credit-note apply`. Cualquier otro caso (otra moneda, relación 07, ninguna factura o varias, otro cliente, más que la factura, un IVA fuera de proporción) se niega diciendo por qué y no escribe nada.
 
 Para encontrarlos:
 
@@ -292,7 +294,7 @@ El `PPD` dentro de `--terms` es, otra vez, la única forma de declarar el métod
 mnemosine bill line set A-1234 --line 1 --account 5110
 ```
 
-Sólo funciona mientras la factura no esté aprobada. Después, no hay `bill edit` ni `bill void`: la única corrección es reversar el asiento.
+Sólo funciona mientras la factura no esté aprobada. Después no se edita: se anula con `bill void <factura> --reason "..."`, que contabiliza la póliza espejo, y se captura de nuevo. `bill void` se niega si la factura ya tiene pagos aplicados (se desaplican primero), si la bajó una nota de crédito recibida o si entró con los saldos de apertura.
 
 ### 4. Aprobar: reconocer el pasivo
 
@@ -358,7 +360,13 @@ La regla en una línea: **el REP sólo hace falta cuando el comprobante es PPD**
 | **Recibido** | El proveedor | Que su IVA pase de la 1135 a la 1130 | El IVA acreditable de ese mes se queda corto |
 | **Emitido** | Tú | Cumplir una obligación propia con plazo del SAT | Incumplimiento tuyo, con multa |
 
-Un REP **nunca escribe su propio asiento**, y esa decisión está tomada a propósito ([`rep-linkage.ts`](https://github.com/sedecim-com/Accounting/blob/main/src/services/xml-ingestion/rep-linkage.ts), líneas 11-34). Si lo hiciera y el pago también se capturó por la puerta de pagos, el banco quedaría abonado dos veces y el IVA se traspasaría dos veces; y lo segundo es peor porque el tope de lo aparcado absorbe el exceso sin avisar, así que la póliza cuadra y la declaración sale mal. Lo que hace el REP al llegar es **ligarse** al pago que documenta, y si ese pago no existe, crearlo por la puerta de pagos, que ya libera el IVA por su cuenta.
+Un REP **nunca escribe su propio asiento**, y esa decisión está tomada a propósito ([`rep-linkage.ts`](https://github.com/sedecim-com/Accounting/blob/main/src/services/xml-ingestion/rep-linkage.ts), la función `ligarPagoREP` y la nota que abre el archivo). Si lo hiciera y el pago también se capturó por la puerta de pagos, el banco quedaría abonado dos veces y el IVA se traspasaría dos veces; y lo segundo es peor porque el tope de lo aparcado absorbe el exceso sin avisar, así que la póliza cuadra y la declaración sale mal. Lo que hace el REP al llegar es **ligarse** al pago que documenta, y si ese pago no existe, crearlo por la puerta de pagos, que ya libera el IVA por su cuenta.
+
+Ese pago sólo se crea cuando **la forma de pago del complemento movió dinero**: `02`, `03`, `04` o `28` contra el banco, y `01` contra la caja, si la entidad tiene exactamente una cuenta `petty-cash` activa. Con cualquier otra forma (`17` compensación, `12` dación en pago, `15` condonación) o sin forma, el REP queda en `revision` con su motivo y sin póliza: no se movió dinero del banco, así que no hay pago efectivo que libere el IVA (LIVA arts. 1-B y 5 fr. III). Con forma `01` y ninguna caja, o varias, también espera: da de alta la caja (`bank account create --type petty-cash`) o registra el pago a mano en la suya con `payment create --bank` (un cobro, con `receipt record --bank`), con la fecha del pago, y corre `rep reconcile`, que lo liga sin contabilizar nada más.
+
+Si la entidad tiene más de una cuenta bancaria activa, sin contar cajas ni tarjetas de crédito, el pago de las formas de banco toma la cuenta propia que el REP nombra (`CtaOrdenante` si es recibido, `CtaBeneficiario` si es emitido, por su CLABE, número o IBAN completos). Si no nombra ninguna, o la que nombra no es una de las tuyas, espera: registra el pago a mano en su cuenta con `payment create --bank` (un cobro, con `receipt record --bank`), con la fecha del pago, y corre `rep reconcile`, que lo liga sin contabilizar nada más.
+
+La compensación misma aún carece de documento propio en mnemosine: su REP espera.
 
 El resultado de esa ligadura es uno de cuatro: `ya_ligado`, `casado`, `creado` o `revision`. Los que caen en `revision` quedan aparcados, esperando una decisión humana, y se reintentan cuando cambia lo que les faltaba:
 
@@ -410,7 +418,7 @@ Sin terminal (dentro de un `cron`, por ejemplo) el comando no asume tu consentim
 | Cancelar un CFDI ante el SAT | ❌ No existe | Cancelar en el PAC, después `entry reverse --reason` con el acuse |
 | Emitir el REP de un cobro | ❌ No existe | Emitirlo en el PAC; llevar la cuenta con `rep missing list --direction issued` |
 | Contabilizar la nota de crédito que te manda un proveedor | ❌ El CFDI tipo `E` recibido se registra sin asiento | Póliza manual con `entry create` |
-| Corregir una factura de proveedor ya aprobada | ❌ No hay `bill edit` ni `bill void` | `entry reverse` del asiento y volver a capturar |
+| Corregir una factura de proveedor ya aprobada | ❌ No se edita. Se anula con `bill void` mientras se deba entera y no la haya bajado una nota de crédito recibida | `bill void <factura> --reason "..."` y volver a capturar |
 | Programar un pago | ❌ No existe, y el sistema lo dice: no tiene programador de pagos ni conexión con ningún banco | Pagar en el banco y registrar el hecho con `payment create` |
 | Alta masiva de clientes o proveedores | ❌ No hay `customer import` ni `vendor import` | Capturar uno a uno |
 | Declarar PUE/PPD con una bandera | ❌ No hay `--metodo-pago` | Escribir el literal `PUE` o `PPD` dentro de `--terms` |

@@ -1218,8 +1218,8 @@ export const E0_0: Criterio[] = [
         // identidad de UN constructor de los ochenta y tantos, dejando el
         // rótulo puesto. Es el estado exacto de este archivo antes de I11.
         archivo: 'src/cli/init/s0-infra.ts',
-        de: "        ...RLS_CONTEXT,\n        level: 'ok',\n        detail: 'no tenant pinned yet",
-        a: "        name: 'RLS context',\n        level: 'ok',\n        detail: 'no tenant pinned yet",
+        de: "        ...RLS_CONTEXT,\n        level: 'ok',\n        detail: t('init.infra.rls.no_tenant')",
+        a: "        name: 'RLS context',\n        level: 'ok',\n        detail: t('init.infra.rls.no_tenant')",
         porque:
           'chequeo-anónimo: un solo constructor pierde su identidad y conserva el rótulo, que es invisible en pantalla',
       },
@@ -1232,8 +1232,10 @@ export const E0_0: Criterio[] = [
       },
       {
         archivo: 'src/ai/doctor-service.ts',
-        de: "  database: { id: 'database-connection', name: 'Database' },",
-        a: "  database: { id: 'Database'.toLowerCase().replace(/ /g, '-'), name: 'Database' },",
+        de: "  database: { id: 'database-connection', get name(): string { return t('doctor.check.database_connection'); } },",
+        a:
+          "  database: { id: t('doctor.check.database_connection').toLowerCase().replace(/ /g, '-'), " +
+          "get name(): string { return t('doctor.check.database_connection'); } },",
         porque:
           'id-calculado-del-rótulo: la llave vuelve a ser la prosa con otro disfraz, que es el defecto que #253 cerró en los informes',
       },
@@ -1351,9 +1353,89 @@ export const E0_0: Criterio[] = [
         // desglose, que es exactamente lo que pasaría si alguien reintrodujera
         // una cadena sin clave y resembrara la línea base sin mirar.
         archivo: 'docs/language-baseline.json',
-        de: '"spanish-user-strings-cli": {',
-        a: '"spanish-user-strings-cli": {\n   "src/cli/bank-command.ts": 1,',
+        de: '"perFile": {',
+        a: '"perFile": {\n    "spanish-user-strings-cli": { "src/cli/bank-command.ts": 1 },',
         porque: 'terreno-devuelto: el piloto vuelve a cargar una cadena sin clave y el desglose lo registra',
+      },
+    ],
+  },
+  {
+    paquete: 'E0.0',
+    id: 'cli-help-descriptions-lane-closed',
+    // MNE-001-405 (issue #314). The series 231 to 428 keyed every help
+    // description of the CLI, and this closes the lane that measured them.
+    // Three claims, each against one way of giving the ground back:
+    //   1. The lane declares `closed`, so `--check` demands 0 by itself.
+    //   2. `compare` judges a closed lane by `closedLaneFindings`, not by the
+    //      baseline; without the call the declaration is decoration.
+    //   3. The baseline has no entry for the lane, neither total nor family:
+    //      a number there is a ceiling that a hand edit can raise.
+    // The live count is `language:status --check`'s, which CI runs; this reads
+    // the sources through the seam, so each mutant below turns it red.
+    enunciado:
+      'Every CLI help description renders from a catalogue key: the lane that counts the ones without a key is closed at 0, with no baseline that a hand edit could raise (#314, MNE-001-405)',
+    evaluar: () => {
+      const LANE = 'help-descriptions-without-key';
+      const LANE_FILE = 'scripts/language/lanes/help.ts';
+      const METER = 'scripts/language-status.ts';
+      const BASELINE = 'docs/language-baseline.json';
+      for (const rel of [LANE_FILE, METER, BASELINE]) {
+        if (!existe(rel)) return noEvaluable(`${rel} is not in this tree`);
+      }
+      if (!new RegExp(`id: '${LANE}',[^}]*\\n\\s*closed: true,\\n\\s*\\} satisfies Lane`).test(crudoDe(LANE_FILE))) {
+        return falla(`«${LANE}» is not declared closed: its 0 is a baseline number again, which a hand edit can raise`);
+      }
+      const meter = crudoDe(METER);
+      if (
+        !/^\s*if \(c\.closed\) \{\n\s*findings\.push\(\.\.\.closedLaneFindings\(c, base\)\);\n\s*continue;/m.test(meter) ||
+        !/^\s*if \(c\.value > c\.target\) \{/m.test(meter)
+      ) {
+        return falla('`compare` does not judge a closed lane against its target: `--check` would let unkeyed help back in');
+      }
+      let baseline: { lanes?: Record<string, number>; perFile?: Record<string, Record<string, number>> };
+      try {
+        baseline = JSON.parse(crudoDe(BASELINE)) as typeof baseline;
+      } catch {
+        return falla(`${BASELINE} is not valid JSON`);
+      }
+      if (Object.keys(baseline.lanes ?? {}).length === 0) {
+        return falla(`${BASELINE} has no lanes: the absence of «${LANE}» proves nothing`);
+      }
+      if (baseline.lanes?.[LANE] !== undefined || baseline.perFile?.[LANE] !== undefined) {
+        return falla(`${BASELINE} has an entry for «${LANE}» again: a ceiling a hand edit can raise`);
+      }
+      return ok(`«${LANE}» is closed at 0, judged by its target, with no entry in ${BASELINE}`);
+    },
+    mutantes: [
+      {
+        archivo: 'scripts/language/lanes/help.ts',
+        de: '      closed: true,\n    } satisfies Lane,',
+        a: '    } satisfies Lane,',
+        porque: 'lane-reopened: the help lane is a ratchet again, so a hand-raised baseline lets prose help back in',
+      },
+      {
+        archivo: 'scripts/language-status.ts',
+        de: '      findings.push(...closedLaneFindings(c, base));\n',
+        a: '',
+        porque: 'closed-not-judged: compare skips a closed lane, so --check passes whatever the help lane measures',
+      },
+      {
+        archivo: 'scripts/language-status.ts',
+        de: '  if (c.value > c.target) {',
+        a: '  if (c.value > c.target + 1) {',
+        porque: 'target-loosened: a closed lane may carry one unkeyed description more than its target',
+      },
+      {
+        archivo: 'docs/language-baseline.json',
+        de: '"lanes": {',
+        a: '"lanes": {\n    "help-descriptions-without-key": 1,',
+        porque: 'ceiling-back: the baseline holds a number for the help lane again, which a hand edit raises',
+      },
+      {
+        archivo: 'docs/language-baseline.json',
+        de: '"perFile": {',
+        a: '"perFile": {\n    "help-descriptions-without-key": { "status": 1 },',
+        porque: 'family-back: the breakdown lets the status family carry one unkeyed description again',
       },
     ],
   },
@@ -1654,8 +1736,8 @@ export const E0_0: Criterio[] = [
       },
       {
         archivo: 'docs/language-baseline.json',
-        de: '"spanish-user-strings-cli": {',
-        a: '"spanish-user-strings-cli": {\n   "src/cli/cashflow-reconcile-command.ts": 1,',
+        de: '"perFile": {',
+        a: '"perFile": {\n    "spanish-user-strings-cli": { "src/cli/cashflow-reconcile-command.ts": 1 },',
         porque: 'ground-given-back: the breakdown records a Spanish string in the family again',
       },
       {
@@ -1694,8 +1776,8 @@ export const E0_0: Criterio[] = [
       },
       {
         archivo: 'docs/language-baseline.json',
-        de: '"spanish-user-strings-cli": {',
-        a: '"spanish-user-strings-cli": {\n   "src/cli/close-command.ts": 1,',
+        de: '"perFile": {',
+        a: '"perFile": {\n    "spanish-user-strings-cli": { "src/cli/close-command.ts": 1 },',
         porque: 'ground-given-back: the breakdown records a Spanish string in the root family again',
       },
       {
@@ -1734,8 +1816,8 @@ export const E0_0: Criterio[] = [
       },
       {
         archivo: 'docs/language-baseline.json',
-        de: '"spanish-user-strings-cli": {',
-        a: '"spanish-user-strings-cli": {\n   "src/cli/receipt-command.ts": 1,',
+        de: '"perFile": {',
+        a: '"perFile": {\n    "spanish-user-strings-cli": { "src/cli/receipt-command.ts": 1 },',
         porque: 'ground-given-back: the breakdown records a Spanish string in the ar family again',
       },
       {
@@ -1770,8 +1852,8 @@ export const E0_0: Criterio[] = [
       },
       {
         archivo: 'docs/language-baseline.json',
-        de: '"spanish-user-strings-cli": {',
-        a: '"spanish-user-strings-cli": {\n   "src/cli/payroll-isn-command.ts": 1,',
+        de: '"perFile": {',
+        a: '"perFile": {\n    "spanish-user-strings-cli": { "src/cli/payroll-isn-command.ts": 1 },',
         porque: 'ground-given-back: the breakdown records a Spanish string in the payroll family again',
       },
       {
@@ -1810,8 +1892,8 @@ export const E0_0: Criterio[] = [
       },
       {
         archivo: 'docs/language-baseline.json',
-        de: '"spanish-user-strings-cli": {',
-        a: '"spanish-user-strings-cli": {\n   "src/cli/asset-command.ts": 1,',
+        de: '"perFile": {',
+        a: '"perFile": {\n    "spanish-user-strings-cli": { "src/cli/asset-command.ts": 1 },',
         porque: 'ground-given-back: the breakdown records a Spanish string in the assets family again',
       },
       {
@@ -1843,16 +1925,76 @@ export const E0_0: Criterio[] = [
     // `writes` and the sweep's `innecesaria` are English in place. #268's
     // console clause does not hold yet for jobs and webhook-sweep, whose
     // English prose is still printed with console.log: a follow-up task.
+    // MNE-001-587 (platform 3/3) is that task. Its part 1 keys what `jobs`
+    // prints and writes it with process.stdout.write, so a check 4 holds
+    // #268's console clause for the leaves that are done: none calls
+    // console.log, and none has an entry in `cli-user-strings-without-key`.
+    // MNE-001-628 (part 2) adds webhook-sweep to check 4: its prose is by key
+    // since MNE-001-809 (#1051), and it now writes through process.stdout.write.
+    // Its one lane entry is the reason declareRisk gives for needing no key,
+    // which the lane counts and no screen prints (the help of
+    // --idempotency-key shows only cli.flag.idempotency_key_unneeded);
+    // MNE-001-810 excludes those reasons from the lane. Until it does, check 4
+    // forgives in a leaf's entry exactly as many strings as the leaf declares
+    // `innecesaria:` string reasons, and no more; afterwards the entry is gone
+    // and the forgiveness goes unused.
     enunciado:
-      'The platform family (backup, audit, ai, jobs, webhook-sweep) prints no Spanish string from the code: its texts come from the I8.6 block of the catalogue (#268, MNE-001-223/224)',
-    evaluar: () =>
-      familySpeaksByKey('I8.6', 'platform', [
+      'The platform family (backup, audit, ai, jobs, webhook-sweep) prints no Spanish string from the code: its texts come from the I8.6 block of the catalogue, and its leaves print no English without a key and nothing through console.log (#268, MNE-001-223/224/587/628)',
+    evaluar: () => {
+      const leaves = [
         'src/cli/backup-command.ts',
         'src/cli/audit-command.ts',
         'src/cli/ai-command.ts',
         'src/cli/jobs-command.ts',
         'src/cli/webhook-sweep-command.ts',
-      ]),
+      ];
+      const verdict = familySpeaksByKey('I8.6', 'platform', leaves);
+      if (verdict.estado !== 'ok') return verdict;
+
+      // 4 · #268's console clause, for every leaf (MNE-001-587, MNE-001-628).
+      const LANE = 'cli-user-strings-without-key';
+      const perFile = (JSON.parse(crudoDe('docs/language-baseline.json')) as {
+        perFile?: Record<string, Record<string, number>>;
+      }).perFile?.[LANE] ?? {};
+      const consoleCalls: string[] = [];
+      const unkeyed: string[] = [];
+      for (const rel of leaves) {
+        const sf = ts.createSourceFile(rel, crudoDe(rel), ts.ScriptTarget.Latest, true);
+        // Reasons for needing no key, which the lane counts and no screen prints (MNE-001-810 excludes them).
+        let reasons = 0;
+        const visit = (n: ts.Node): void => {
+          if (
+            ts.isPropertyAssignment(n) &&
+            ts.isIdentifier(n.name) &&
+            n.name.text === 'innecesaria' &&
+            ts.isStringLiteralLike(n.initializer)
+          ) {
+            reasons++;
+          }
+          if (
+            ts.isCallExpression(n) &&
+            ts.isPropertyAccessExpression(n.expression) &&
+            ts.isIdentifier(n.expression.expression) &&
+            n.expression.expression.text === 'console'
+          ) {
+            consoleCalls.push(`${rel}:${sf.getLineAndCharacterOfPosition(n.getStart(sf)).line + 1}`);
+          }
+          n.forEachChild(visit);
+        };
+        visit(sf);
+        if ((perFile[rel] ?? 0) > reasons) unkeyed.push(rel);
+      }
+      if (unkeyed.length) {
+        return falla(`${unkeyed.join(', ')} print English without a key again («${LANE}»)`);
+      }
+      if (consoleCalls.length) {
+        return falla(
+          `the platform family prints through console again (${consoleCalls.slice(0, 3).join(', ')}): ` +
+            "#268's console clause is given back"
+        );
+      }
+      return ok(`${verdict.detalle}; its ${leaves.length} leaves print nothing through console and nothing unkeyed`);
+    },
     mutantes: [
       {
         archivo: 'src/cli/backup-command.ts',
@@ -1862,8 +2004,8 @@ export const E0_0: Criterio[] = [
       },
       {
         archivo: 'docs/language-baseline.json',
-        de: '"spanish-user-strings-cli": {',
-        a: '"spanish-user-strings-cli": {\n   "src/cli/backup-command.ts": 1,',
+        de: '"perFile": {',
+        a: '"perFile": {\n    "spanish-user-strings-cli": { "src/cli/backup-command.ts": 1 },',
         porque: 'ground-given-back: the breakdown records a Spanish string in the platform family again',
       },
       {
@@ -1883,6 +2025,42 @@ export const E0_0: Criterio[] = [
         de: "'platform.ai.stats.latency'",
         a: "'latencia del modelo: {average} ms promedio' as never",
         porque: 'string-back-in-the-code: ai stats writes its latency line in Spanish again, which only check 2 sees',
+      },
+      {
+        archivo: 'src/cli/jobs-command.ts',
+        de: "t('platform.jobs.list.none')",
+        a: "'No jobs configured. Create one with `mnemosine jobs create`.'",
+        porque: 'string-back-in-the-code: jobs list writes its empty line from the code again, and its key is left unread',
+      },
+      {
+        archivo: 'src/cli/jobs-command.ts',
+        de: 'say(c.dim(tickCredentialLine()));',
+        a: 'console.log(c.dim(tickCredentialLine()));',
+        porque: "console-prose: jobs run-due prints through console.log again, which only check 4 sees",
+      },
+      {
+        archivo: 'docs/language-baseline.json',
+        de: '"cli-user-strings-without-key": {',
+        a: '"cli-user-strings-without-key": {\n      "src/cli/jobs-command.ts": 1,',
+        porque: 'ground-given-back: the breakdown records English without a key in jobs again, which only check 4 sees',
+      },
+      {
+        archivo: 'src/cli/webhook-sweep-command.ts',
+        de: 'say(JSON.stringify(resultado, null, 2));',
+        a: 'console.log(JSON.stringify(resultado, null, 2));',
+        porque: 'console-prose: the sweep prints its --json through console.log again, which only check 4 sees',
+      },
+      {
+        archivo: 'docs/language-baseline.json',
+        de: '"src/cli/webhook-sweep-command.ts": 1\n    },\n    "help-examples-without-key"',
+        a: '"src/cli/webhook-sweep-command.ts": 2\n    },\n    "help-examples-without-key"',
+        porque: 'ground-given-back: the sweep owes one keyless string more than its innecesaria reason, which only check 4 sees',
+      },
+      {
+        archivo: 'src/cli/webhook-sweep-command.ts',
+        de: '      innecesaria:\n',
+        a: '      reason:\n',
+        porque: 'excuse-without-reason: the sweep keeps its lane entry with no innecesaria reason to excuse it, which only check 4 sees',
       },
     ],
   },
@@ -1917,16 +2095,51 @@ export const E0_0: Criterio[] = [
     // option descriptions of cfdi and three risk texts are English in place,
     // which this criterion cannot see: language:status --check does, as for
     // sat. rep's reads come through a `receipts` seam for its spec.
+    // MNE-001-600 (I8.7 part 3) closes #269's console clause: `sat cred` add,
+    // status, audit and revoke printed their English prose with 24 console.*
+    // calls and no key. They write through stdout and stderr now, from the
+    // block, with an ICU plural for the days to expiry; `sat download` keeps
+    // its keys and loses its nine console.log, and the idempotency reasons of
+    // sat and cfdi are keys. So the family also writes through no console.*
+    // call, which is the check added after the shared three.
     enunciado:
-      'The fiscal-mx family (e-accounting, sat, diot, cfdi, rep) prints no Spanish string from the code: its texts come from the I8.7 block of the catalogue (#269, MNE-001-225, MNE-001-226)',
-    evaluar: () =>
-      familySpeaksByKey('I8.7', 'fiscal-mx', [
+      'The fiscal-mx family (e-accounting, sat, sat download, diot, cfdi, rep) prints no Spanish string from the code and writes through no console.* call: its texts come from the I8.7 block of the catalogue (#269, MNE-001-225, MNE-001-226, MNE-001-600)',
+    evaluar: () => {
+      const leaves = [
         'src/cli/e-accounting-command.ts',
         'src/cli/sat-commands.ts',
+        'src/cli/sat-download-commands.ts',
         'src/cli/diot-command.ts',
         'src/cli/cfdi-command.ts',
         'src/cli/rep-command.ts',
-      ]),
+      ];
+      const verdict = familySpeaksByKey('I8.7', 'fiscal-mx', leaves);
+      if (verdict.estado !== 'ok') return verdict;
+      // 4 · #269's console clause: a console.* call, read from the syntax tree
+      // so a comment that names one does not count.
+      const loud: string[] = [];
+      for (const rel of leaves) {
+        const sf = ts.createSourceFile(rel, crudoDe(rel), ts.ScriptTarget.Latest, true);
+        const visit = (n: ts.Node): void => {
+          if (
+            ts.isPropertyAccessExpression(n) &&
+            ts.isIdentifier(n.expression) &&
+            n.expression.text === 'console'
+          ) {
+            loud.push(`${rel}:${sf.getLineAndCharacterOfPosition(n.getStart()).line + 1}`);
+          }
+          n.forEachChild(visit);
+        };
+        visit(sf);
+      }
+      if (loud.length) {
+        return falla(
+          `${loud.length} console.* use(s) in the fiscal-mx family (${loud.slice(0, 3).join(', ')}): ` +
+            'its leaves write through stdout and stderr, as #269 asks'
+        );
+      }
+      return ok(`${verdict.detalle}; no leaf writes through console.*`);
+    },
     mutantes: [
       {
         archivo: 'src/cli/e-accounting-command.ts',
@@ -1936,8 +2149,8 @@ export const E0_0: Criterio[] = [
       },
       {
         archivo: 'docs/language-baseline.json',
-        de: '"spanish-user-strings-cli": {',
-        a: '"spanish-user-strings-cli": {\n   "src/cli/e-accounting-command.ts": 1,',
+        de: '"perFile": {',
+        a: '"perFile": {\n    "spanish-user-strings-cli": { "src/cli/e-accounting-command.ts": 1 },',
         porque: 'ground-given-back: the breakdown records a Spanish string in e-accounting again',
       },
       {
@@ -1948,8 +2161,8 @@ export const E0_0: Criterio[] = [
       },
       {
         archivo: 'docs/language-baseline.json',
-        de: '"spanish-user-strings-cli": {',
-        a: '"spanish-user-strings-cli": {\n   "src/cli/sat-commands.ts": 1,',
+        de: '"perFile": {',
+        a: '"perFile": {\n    "spanish-user-strings-cli": { "src/cli/sat-commands.ts": 1 },',
         porque: 'ground-given-back: the breakdown records a Spanish string in sat again',
       },
       {
@@ -1960,8 +2173,8 @@ export const E0_0: Criterio[] = [
       },
       {
         archivo: 'docs/language-baseline.json',
-        de: '"spanish-user-strings-cli": {',
-        a: '"spanish-user-strings-cli": {\n   "src/cli/diot-command.ts": 1,',
+        de: '"perFile": {',
+        a: '"perFile": {\n    "spanish-user-strings-cli": { "src/cli/diot-command.ts": 1 },',
         porque: 'ground-given-back: the breakdown records a Spanish string in diot again',
       },
       {
@@ -1972,9 +2185,21 @@ export const E0_0: Criterio[] = [
       },
       {
         archivo: 'docs/language-baseline.json',
-        de: '"spanish-user-strings-cli": {',
-        a: '"spanish-user-strings-cli": {\n   "src/cli/rep-command.ts": 1,',
+        de: '"perFile": {',
+        a: '"perFile": {\n    "spanish-user-strings-cli": { "src/cli/rep-command.ts": 1 },',
         porque: 'ground-given-back: the breakdown records a Spanish string in rep again',
+      },
+      {
+        archivo: 'src/cli/sat-commands.ts',
+        de: "t('fiscal_mx.sat.cred.revoke.done')",
+        a: "'Credencial revocada y material borrado de la bóveda.'",
+        porque: 'string-back-in-the-code: sat cred revoke reports the destroyed e.firma in Spanish to every reader again',
+      },
+      {
+        archivo: 'src/cli/sat-commands.ts',
+        de: "stdout.write(t('fiscal_mx.sat.cred.audit.none') + '\\n');",
+        a: "console.log(t('fiscal_mx.sat.cred.audit.none'));",
+        porque: 'console-back-in-the-leaf: sat cred audit prints through console.log again, which only check 4 sees',
       },
     ],
   },
@@ -1994,10 +2219,42 @@ export const E0_0: Criterio[] = [
     // are English in place, which this criterion cannot see: language:status
     // --check does. MNE-001-228 adds bill, payment, ap and vendor under this
     // same id.
+    //
+    // MNE-001-228 part 1 adds `ap reconcile`, `vendor` and `payment`: 16
+    // Spanish strings and 46 English ones without a key. The «(s)» of the
+    // capped items, the documents of apply and the entries and bills of
+    // reverse are ICU plurals; the account 1135 of the short-pay note is a
+    // parameter. Part 2 adds bill-command.ts to these leaves.
+    //
+    // MNE-001-614 is that part 2: `bill` and its CFDI inbox, 40 Spanish
+    // strings and 34 English ones without a key. The `innecesaria` reason of
+    // `bill approve` is risk metadata no screen prints; since MNE-001-842 it
+    // and payment's are keys read at registration, outside this block. Every
+    // «(s)» is an ICU plural, the approvable statuses are a nested key, and
+    // the `detail` column of `bill inbox run` follows the person's language.
     enunciado:
-      'The ap family (prepaid) prints no Spanish string from the code: its texts come from the I8.8 block of the catalogue (#270, MNE-001-227)',
-    evaluar: () => familySpeaksByKey('I8.8', 'ap', ['src/cli/prepaid-command.ts']),
+      'The ap family (prepaid, ap reconcile, vendor, payment, bill) prints no Spanish string from the code: its texts come from the I8.8 block of the catalogue (#270, MNE-001-227, MNE-001-228, MNE-001-614)',
+    evaluar: () =>
+      familySpeaksByKey('I8.8', 'ap', [
+        'src/cli/prepaid-command.ts',
+        'src/cli/ap-command.ts',
+        'src/cli/vendor-command.ts',
+        'src/cli/payment-command.ts',
+        'src/cli/bill-command.ts',
+      ]),
     mutantes: [
+      {
+        archivo: 'src/cli/bill-command.ts',
+        de: "'ap.bill.inbox.run.summary'",
+        a: "'{action}: {count} pre-registro(s){totals}' as never",
+        porque: 'string-back-in-the-code: bill inbox run counts the selection with «pre-registro(s)» in the code again, which only check 2 sees',
+      },
+      {
+        archivo: 'src/cli/payment-command.ts',
+        de: "'ap.payment.reverse.confirm'",
+        a: "'Reverse {payment} on {date}? {entries} ledger entry(ies) get a mirror' as never",
+        porque: 'string-back-in-the-code: payment reverse counts its mirrored entries with «(s)» in the code again, which only check 2 sees',
+      },
       {
         archivo: 'src/cli/prepaid-command.ts',
         de: "'ap.prepaid.run.entries_note'",
@@ -2006,9 +2263,124 @@ export const E0_0: Criterio[] = [
       },
       {
         archivo: 'docs/language-baseline.json',
-        de: '"spanish-user-strings-cli": {',
-        a: '"spanish-user-strings-cli": {\n   "src/cli/prepaid-command.ts": 1,',
+        de: '"perFile": {',
+        a: '"perFile": {\n    "spanish-user-strings-cli": { "src/cli/prepaid-command.ts": 1 },',
         porque: 'ground-given-back: the breakdown records a Spanish string in prepaid again',
+      },
+    ],
+  },
+
+  {
+    paquete: 'E0.0',
+    id: 'cli-family-ledger-speaks-by-key',
+    // MNE-001-229 (issue #271, I8.9 part 1). The ledger family starts with
+    // `batch` and `account`: 35 and 29 Spanish strings, and 9 English ones in
+    // account without a key. batch printed only Spanish; its two aborts are
+    // the kernel's no_changes_* keys and its «not understood» is bank's. Every
+    // «(s)» and «(n)» is an ICU plural. The `Examples:` of `account create`,
+    // which the judge read as Spanish for its chart names, is
+    // `help.account.create.examples`, with the command lines as parameters.
+    // The `writes` summaries and batch reverse's dry-run reason are English in
+    // place: no screen reads them.
+    //
+    // MNE-001-230 (part 2) adds fx, ledger, entry and period (period-command.ts
+    // also registers `year`): 42 Spanish strings, the last ones the lane
+    // counted in src/cli. So the criterion also asks for the lane's total at
+    // 0, as its acceptance asks for the whole CLI lane, and an empty
+    // breakdown. Their reused keys are account's «Available checks» and open
+    // period note, batch's «row N», bank's «I take it as a no» and ap's
+    // question with no terminal. With the breakdown empty, `--tighten` drops
+    // the lane from `perFile`, so every family's ground-given-back mutant now
+    // anchors on `"perFile": {` and writes the breakdown back with one file.
+    //
+    // MNE-001-626 (230's split, part 2) keys the 38 English strings entry
+    // printed without a key, and the short English printed beside them. With
+    // it no leaf of the family is left in `cli-user-strings-without-key`, so a
+    // check 4 holds that: none of the six has an entry in its breakdown. The
+    // reused keys are period's active-entity note and unknown --status,
+    // account's unknown --type and ap's question with no terminal.
+    enunciado:
+      'The ledger family (batch, account, fx, ledger, entry, period) prints no Spanish string and no English without a key from the code: its texts come from the I8.9 block of the catalogue, and the CLI lane of Spanish strings is at 0 (#271, MNE-001-229, MNE-001-230, MNE-001-626)',
+    evaluar: () => {
+      const leaves = [
+        'src/cli/batch-command.ts',
+        'src/cli/account-command.ts',
+        'src/cli/fx-command.ts',
+        'src/cli/ledger-command.ts',
+        'src/cli/entry-command.ts',
+        'src/cli/period-command.ts',
+      ];
+      const family = familySpeaksByKey('I8.9', 'ledger', leaves);
+      if (family.estado !== 'ok') return family;
+      const LANE = 'spanish-user-strings-cli';
+      const baseline = JSON.parse(crudoDe('docs/language-baseline.json')) as {
+        lanes?: Record<string, number>;
+        perFile?: Record<string, Record<string, number>>;
+      };
+      const left = Object.keys(baseline.perFile?.[LANE] ?? {});
+      if (baseline.lanes?.[LANE] !== 0 || left.length) {
+        return falla(
+          `«${LANE}» is ${baseline.lanes?.[LANE]}, not 0` +
+            (left.length ? ` (${left.slice(0, 3).join(', ')})` : '') +
+            ': the CLI writes Spanish strings in the code again, after I8 emptied it'
+        );
+      }
+      // 4 · No English without a key either (MNE-001-626).
+      const ENGLISH = 'cli-user-strings-without-key';
+      const unkeyed = leaves.filter((rel) => baseline.perFile?.[ENGLISH]?.[rel] !== undefined);
+      if (unkeyed.length) {
+        return falla(`${unkeyed.join(', ')} print English without a key again («${ENGLISH}»)`);
+      }
+      return ok(`${family.detalle}; none of its ${leaves.length} leaves prints English without a key`);
+    },
+    mutantes: [
+      {
+        archivo: 'src/cli/batch-command.ts',
+        de: "'ledger.batch.post.recorded'",
+        a: "'{count} póliza(s) del lote {id}' as never",
+        porque: 'string-back-in-the-code: batch post names what an idempotency hit replays with «póliza(s)» in the code again, which only check 2 sees',
+      },
+      {
+        archivo: 'src/cli/account-command.ts',
+        de: "'ledger.account.map.check.complete'",
+        a: "'✔ cobertura completa: {count} cuenta(s) con {scheme} ({scope})' as never",
+        porque: 'string-back-in-the-code: account map check counts the covered accounts with «cuenta(s)» in the code again, which only check 2 sees',
+      },
+      {
+        archivo: 'docs/language-baseline.json',
+        de: '"perFile": {',
+        a: '"perFile": {\n    "spanish-user-strings-cli": { "src/cli/batch-command.ts": 1 },',
+        porque: 'ground-given-back: the breakdown records a Spanish string in batch again',
+      },
+      {
+        archivo: 'src/cli/fx-command.ts',
+        de: "'ledger.fx.show.carried'",
+        a: "'⚠ arrastrado de {date}: no hay tipo del día pedido.' as never",
+        porque: 'string-back-in-the-code: fx rate show says a carried rate in Spanish in the code again, which only check 2 sees',
+      },
+      {
+        archivo: 'src/cli/period-command.ts',
+        de: "'ledger.period.reopen.not_closed'",
+        a: "'{period} está \\'{status}\\': reabrir es sólo para periodos cerrados.' as never",
+        porque: 'string-back-in-the-code: period reopen refuses an open period in Spanish in the code again, which only check 2 sees',
+      },
+      {
+        archivo: 'docs/language-baseline.json',
+        de: '"spanish-user-strings-cli": 0,',
+        a: '"spanish-user-strings-cli": 1,',
+        porque: 'lane-not-at-zero: the lane total says the CLI carries one Spanish string again, with no file in the breakdown',
+      },
+      {
+        archivo: 'src/cli/entry-command.ts',
+        de: "key: 'ledger.entry.post.question'",
+        a: "key: 'Post {number} ({total}) to the ledger? This cannot be undone.' as never",
+        porque: 'string-back-in-the-code: entry post asks its question in English from the code again, and its key is left unread',
+      },
+      {
+        archivo: 'docs/language-baseline.json',
+        de: '"cli-user-strings-without-key": {',
+        a: '"cli-user-strings-without-key": {\n      "src/cli/entry-command.ts": 1,',
+        porque: 'ground-given-back: the breakdown records English without a key in entry again, which only check 4 sees',
       },
     ],
   },

@@ -888,7 +888,7 @@ describe('ataque: el periodo cerrado y la fecha declarada', () => {
     await query(`UPDATE fiscal_periods SET status = 'open' WHERE id = $1`, [A.periodos[2]]);
   });
 
-  it('los CUATRO decimales de la columna llegan enteros al asiento', async () => {
+  it('MNE-001-862: un cargo con fracción de centavo NO se contabiliza ni se recorta: se omite con su motivo', async () => {
     const suya = await nuevaCuenta(A, 'Cuatro decimales');
     const movId = await mov(suya, '2026-02-18', '-348.1234', 'fee', 'comision con centesimas');
     const r = await contabilizarComisiones(A.entityId, suya, {
@@ -896,23 +896,26 @@ describe('ataque: el periodo cerrado y la fecha declarada', () => {
       iva: { modo: 'tasa', tasa: '0.16' },
       userId: A.userId,
     });
-    expect(r.contabilizadas[0].total).toBe('348.1234');
-    // base + IVA = total EXACTO. Recortar a dos decimales aquí fue el defecto
-    // que F05a cazó tres veces.
-    expect(
-      new Decimal(r.contabilizadas[0].base).plus(r.contabilizadas[0].iva).toFixed(4)
-    ).toBe('348.1234');
+    // Recortar a dos decimales fue el defecto que F05a cazó tres veces; postear
+    // los cuatro deja una balanza que el Anexo 24 no acepta. Ninguna de las dos.
+    expect(r.contabilizadas).toEqual([]);
+    expect(r.omitidas.map((o) => [o.transactionId, o.total, o.motivo])).toEqual([[movId, '348.1234', 'finer-than-minor-unit']]);
+    expect(await asientoPorOrigen(A.entityId, 'bank_fee', movId)).toBeNull();
+  });
 
+  it('MNE-001-862: una comisión de 250.00 al 16 % postea 215.52 y 34.48, y cuadra contra el banco', async () => {
+    // 250 / 1.16 = 215.5172… → 215.52; el IVA es el resto, 34.48 (antes 215.5172 + 34.4828)
+    const suya = await nuevaCuenta(A, 'Al centavo');
+    const movId = await mov(suya, '2026-02-19', '-250', 'fee', 'comision al centavo');
+    const r = await contabilizarComisiones(A.entityId, suya, {
+      periodo: '2026-02',
+      iva: { modo: 'tasa', tasa: '0.16' },
+      userId: A.userId,
+    });
+    expect([r.contabilizadas[0].base, r.contabilizadas[0].iva, r.contabilizadas[0].total]).toEqual(['215.5200', '34.4800', '250.0000']);
     const asiento = await asientoPorOrigen(A.entityId, 'bank_fee', movId);
     expect(descuadre(asiento?.lineas ?? [])).toBe('0.0000');
-    const glDeEsa = (
-      await query<{ code: string }>(
-        `SELECT a.code FROM bank_accounts b JOIN accounts a ON a.id = b.gl_account_id
-          WHERE b.id = $1`,
-        [suya]
-      )
-    ).rows[0].code;
-    expect(importeEn(asiento?.lineas ?? [], glDeEsa)?.credit).toBe('348.1234');
+    expect((asiento?.lineas ?? []).map((l) => l.debit ?? l.credit).sort()).toEqual(['215.5200', '250.0000', '34.4800']);
   });
 });
 
@@ -1352,7 +1355,7 @@ describe('ataque: cambiar lo que ya se firmó', () => {
         A.userId,
         {}
       )
-    ).rejects.toThrow(/no admite ajustes nuevos/);
+    ).rejects.toThrow(/takes no new adjustments/);
   });
 
   it('si la partida se mueve POR DEBAJO del servicio, el hash lo delata', async () => {

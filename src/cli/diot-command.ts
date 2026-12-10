@@ -1,6 +1,7 @@
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import * as path from 'node:path';
 import type { Command } from 'commander';
+import Decimal from 'decimal.js';
 import { bootstrapTenant } from '../ai/context.js';
 import {
   construirDiot,
@@ -15,7 +16,8 @@ import {
   type SerializadorDiot,
 } from '../services/sat/diot/index.js';
 import { renderHallazgos } from './e-accounting-command.js';
-import { t, type TranslationKey } from '../i18n/index.js';
+import { getLanguage, t, type TranslationKey } from '../i18n/index.js';
+import { textIn } from '../utils/errors.js';
 import type { Palette } from './palette.js';
 import {
   ExitCode,
@@ -222,13 +224,16 @@ export function mesDeLaDiot(expr: string | undefined): { anio: number; mes: numb
  * cambiar sin que cambie de qué habla el hallazgo.
  */
 export const CODIGOS_POR_CHECK = Object.freeze({
-  /** El suceso del mayor: ¿hay pago, y no se libera más de lo aparcado? A cheque counts when cashed. */
+  /** El suceso del mayor: ¿hay pago, y no se libera más de lo aparcado? A cheque counts when cashed, and an undo in its month. */
   'hecho-pagado': Object.freeze([
     'DIOT-PUE-SIN-PAGO',
     'DIOT-PUE-ESPERA-PAGO',
     'DIOT-TOPE-APARCADO',
     'DIOT-CHEQUE-NOT-CASHED',
     'DIOT-CHEQUE-CREDITED-BEFORE-CASHING',
+    'DIOT-PAYMENT-UNDONE',
+    // MNE-001-906: IVA the month paid that the ledger did not credit (a non-deductible expense).
+    'DIOT-IVA-NOT-CREDITABLE',
   ]),
   /** El reparto por tasa: la DIOT declara por casilla, no un total. */
   'desglose-por-tasa': Object.freeze([
@@ -403,7 +408,7 @@ export function filaDeHallazgo(h: Hallazgo): Row {
     severity: h.severidad === 'bloqueante' ? 'blocking' : 'warning',
     politica: h.politica ?? '',
     referencia: h.documentNumber ?? h.documentId ?? h.vendorId ?? '',
-    detalle: h.mensaje,
+    detalle: textIn(h.mensaje, getLanguage()),
   };
 }
 
@@ -484,7 +489,7 @@ export function lineasDeHallazgos(
       severity: h.severidad === 'bloqueante' ? 'blocking' : 'warning',
       nombre: h.codigo,
       referencia: h.documentNumber ?? h.vendorId ?? '',
-      detalle: h.mensaje,
+      detalle: textIn(h.mensaje, getLanguage()),
     })),
     c
   );
@@ -572,6 +577,19 @@ export function registerDiotCommand(program: Command, deps: DiotCommandDeps): vo
     );
   };
 
+  /** MNE-001-918 · The IVA the month paid and may not credit (§3.4 of the SAT file). */
+  const notCreditable = (d: DiotConstruida): Decimal => new Decimal(d.totales.nonCreditableVat ?? '0');
+  /** MNE-001-918 · The IVA paid, split in what ties to 1130 and what the file's §3.4 box declares; '' when nothing is not creditable. */
+  const vatPaidTie = (d: DiotConstruida): string => {
+    if (notCreditable(d).isZero()) return '';
+    const creditable = new Decimal(d.totales.ivaAcreditablePagado);
+    return `  ${t('fiscal_mx.diot.check.vat_paid_tie', {
+      paid: formatMoneyMx(creditable.plus(notCreditable(d)).toFixed(4)),
+      creditable: formatMoneyMx(creditable.toFixed(4)),
+      notCreditable: formatMoneyMx(notCreditable(d).toFixed(4)),
+    })}\n`;
+  };
+
   /** Los totales por casilla, que es como la declaración se captura. */
   const totales = (d: DiotConstruida): string => {
     const c = deps.palette;
@@ -592,6 +610,7 @@ export function registerDiotCommand(program: Command, deps: DiotCommandDeps): vo
     return (
       `\n${filas.join('\n')}\n\n` +
       c.bold(total('fiscal_mx.diot.totals.creditable_paid', d.totales.ivaAcreditablePagado)) +
+      (notCreditable(d).isZero() ? '' : c.dim(total('fiscal_mx.diot.totals.not_creditable_paid', notCreditable(d).toFixed(4)))) +
       c.dim(total('fiscal_mx.diot.totals.withheld', d.totales.ivaRetenido)) +
       c.dim(`  ${t('fiscal_mx.diot.totals.tie_out')}\n`)
     );
@@ -688,16 +707,8 @@ Examples:
   withStrict(verificar);
   optionByKey(verificar, '--period <YYYY-MM>', 'help.diot.check.option.period');
   optionByKey(verificar, '--check [names]', 'help.diot.check.option.check');
-  verificar.addHelpText(
-    'after',
-    '\nWhat this does NOT check, and why it is not silently missing:\n' +
-      'the cross-check the SAT itself runs — the DIOT total against the VAT return of the\n' +
-      'same month — needs a VAT return, and no engine in this repository computes one\n' +
-      '(`filing preview` is not built). What IS proven here is stronger than a comparison\n' +
-      'against a number nobody computed: the DIOT is built from the two ledger events that\n' +
-      'move creditable VAT, so its total is the movement of that account by construction.\n' +
-      'Tie it out by hand against the account until `filing preview` exists.\n'
-  );
+  // MNE-001-668 (#618): by key, and naming the command that computes the month's IVA.
+  verificar.addHelpText('after', () => `\n${t('help.diot.check.footer')}\n`);
   // LECTURA: no escribe, no archiva y no sale del sistema. IA ✓ sin más.
   declareRisk(verificar, { risk: 'lectura', agent: true });
   verificar.addHelpText('after', EJEMPLOS.check);
@@ -749,9 +760,11 @@ Examples:
               })}\n`
             )
           );
+          process.stderr.write(c.dim(vatPaidTie(d)));
         } else {
           out.write(cabecera(d));
           out.write(c.dim(`  ${t('fiscal_mx.e_accounting.balance.checks_run', { checks: corridas.join(', ') })}\n\n`));
+          if (vatPaidTie(d) !== '') out.write(`${c.dim(vatPaidTie(d))}\n`);
           const lineas = lineasDeHallazgos(hallazgos, c);
           if (lineas.length === 0) {
             out.write(`  ${MARK.limpio} ${t('fiscal_mx.diot.check.clean', { count: corridas.length })}\n\n`);
@@ -822,7 +835,8 @@ Examples:
               {
                 key: 'fiscal_mx.diot.export.meanwhile',
                 params: {
-                  message: e.message,
+                  // The 501 is a key (MNE-001-726): its `message` is English, so read it in the session's language.
+                  message: e.localized(),
                   command: `mnemosine diot export --period ${String(anio)}-${String(mes).padStart(2, '0')} --layout working-paper`,
                 },
               },

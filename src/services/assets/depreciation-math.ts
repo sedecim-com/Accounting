@@ -1,5 +1,7 @@
 import Decimal from 'decimal.js';
 import { DepreciationMethod } from '../../types/index.js';
+import { DEFAULT_FUNCTIONAL_CURRENCY, minorUnitDecimals } from '../fx/conversion.js';
+import { ValidationError } from '../../utils/errors.js';
 
 // ============================================================
 // LA ARITMÉTICA DE LA DEPRECIACIÓN, SIN POSTGRES (F06a)
@@ -38,8 +40,16 @@ import { DepreciationMethod } from '../../types/index.js';
 // ser puro por la puerta de atrás.
 // ============================================================
 
-/** Los decimales que guarda `DECIMAL(19,4)`. No se recorta a dos. */
+/** Los decimales que guarda `DECIMAL(19,4)`: el formato de cada cifra. */
 const DECIMALES = 4;
+
+/**
+ * MNE-001-862 (#1066), part 2c · What a month posts is in the minor unit of
+ * the books' currency: 100,000.00 over 36 months posted 2,777.7778 a month and
+ * the Anexo 24 trial balance, which declares two decimals, stopped adding up.
+ * MXN's two decimals where no currency is at hand, as in parts 2a and 2b.
+ */
+const MINOR_UNIT = minorUnitDecimals(DEFAULT_FUNCTIONAL_CURRENCY);
 
 /**
  * Las dos bases de la política `base_depreciacion`.
@@ -92,6 +102,12 @@ export interface DepreciationInput {
   depreciation_start_date: Date;
   method: DepreciationMethod;
   macrs_class?: string;
+  /**
+   * MNE-001-989 · The month (1..12) the entity's tax year starts in, read from
+   * the fiscal year of the period run. MACRS needs it: each percentage of the
+   * table belongs to a tax year.
+   */
+  tax_year_start_month?: number;
   /** Por omisión, mes completo: es lo que cuenta la LISR. */
   convencion?: ConvencionPrimerMes;
   /**
@@ -221,7 +237,16 @@ function baseDepreciable(input: DepreciationInput): Decimal {
  * define ignora el salvamento y deprecia el costo entero.
  */
 export function baseDeLaVida(input: DepreciationInput): string {
-  return baseDepreciable(input).toFixed(DECIMALES);
+  return cutToMinorUnit(baseDepreciable(input)).toFixed(DECIMALES);
+}
+
+/**
+ * The base the life spreads, cut DOWN to the minor unit: a cost typed finer
+ * than a cent (1,000.005) depreciates 1,000.00, never more than it cost, and
+ * the fraction stays in the book value.
+ */
+function cutToMinorUnit(base: Decimal): Decimal {
+  return base.toDecimalPlaces(MINOR_UNIT, Decimal.ROUND_DOWN);
 }
 
 /** Un importe de la corrida que no mueve nada. Con Decimal, no con `=== 0`. */
@@ -298,12 +323,15 @@ export function serieSumaDeDigitos(input: DepreciationInput): SerieCruda {
 }
 
 /**
- * Las tablas MACRS del IRS (media anualidad).
+ * IRS Pub. 946 (2025), Appendix A, Table A-1: «3-, 5-, 7-, 10-, 15-, and
+ * 20-Year Property, Half-Year Convention», read on 1 Dec 2026 at
+ * https://www.irs.gov/pub/irs-pdf/p946.pdf (page 71) and quoted in the agent's
+ * manual (`us-tax.md`). Chart 1 of the same appendix sends every month
+ * placed in service to this one table («Month or Quarter Placed in Service:
+ * Any»): each percentage is a TAX YEAR's.
  *
- * Viven aquí por el mismo motivo que en la 003: son las que un activo
- * declarado bajo esa convención necesita. En México no rigen —la deducción la
- * fijan los artículos 31-38 de la LISR— y por eso el método existe pero no es
- * el defecto de nada.
+ * En México no rigen —la deducción la fijan los artículos 31-38 de la LISR— y
+ * por eso el método existe pero no es el defecto de nada.
  */
 export const MACRS_TABLES: Record<string, number[]> = {
   '3-year': [33.33, 44.45, 14.81, 7.41],
@@ -317,28 +345,85 @@ export const MACRS_TABLES: Record<string, number[]> = {
   ],
 };
 
-export function serieMACRS(input: DepreciationInput): SerieCruda {
-  const clase = input.macrs_class || '5-year';
-  const tabla = MACRS_TABLES[clase];
-  if (!tabla) {
-    throw new Error(
-      `Clase MACRS desconocida: "${clase}". Las declaradas son ${Object.keys(MACRS_TABLES).join(', ')}.`
+/** The classes an asset can be written with, in the table's order. */
+export const MACRS_CLASSES: readonly string[] = Object.keys(MACRS_TABLES);
+
+/**
+ * MNE-001-989 · The class of a MACRS asset is written on it, or the schedule
+ * is refused by key, naming the classes. Develop took '5-year' when nothing
+ * was written, so a 7-year desk ran as a 5-year one.
+ */
+export function macrsTableOf(macrsClass: string | null | undefined): number[] {
+  const classes = MACRS_CLASSES.join(', ');
+  if (!macrsClass) {
+    throw new ValidationError({ key: 'error.VALIDATION_ERROR.asset.macrs_class_missing', params: { classes } }, 'macrs_class');
+  }
+  const table = MACRS_TABLES[macrsClass];
+  if (!table) {
+    throw new ValidationError(
+      { key: 'error.VALIDATION_ERROR.asset.macrs_class_unknown', params: { value: macrsClass, classes } },
+      'macrs_class'
     );
   }
+  return table;
+}
 
-  // MACRS deprecia el COSTO ENTERO: la ley fiscal que lo define ignora el
-  // valor de salvamento a propósito. Por eso la base de esta serie no es
-  // costo menos salvamento como en las demás.
-  const base = new Decimal(input.acquisition_cost);
-  const importes: Decimal[] = [];
+/** Months from the month placed in service to the end of its tax year, both counted: March of a calendar year is 10. */
+export function monthsLeftInTaxYear(placedInService: Date, taxYearStartMonth: number): number {
+  return ((taxYearStartMonth - 1 - placedInService.getMonth() + 11) % 12) + 1;
+}
 
-  for (let anio = 0; anio < tabla.length; anio++) {
-    const anual = base.times(new Decimal(tabla[anio]).dividedBy(100));
-    // Media anualidad: el primer y el último ejercicio valen seis meses.
-    const meses = anio === 0 || anio === tabla.length - 1 ? 6 : 12;
-    const mensual = anual.dividedBy(meses);
-    for (let m = 0; m < meses; m++) importes.push(mensual);
+/** `amount` over `months` at the cent: each month is the difference of two cumulative figures, so they add up to it. */
+function spreadAtTheCent(amount: Decimal, months: number): Decimal[] {
+  const out: Decimal[] = [];
+  let before = new Decimal(0);
+  for (let m = 1; m <= months; m++) {
+    const upTo = amount.times(m).dividedBy(months).toDecimalPlaces(MINOR_UNIT);
+    out.push(upTo.minus(before));
+    before = upTo;
   }
+  return out;
+}
+
+/**
+ * MNE-001-989 · ONE PERCENTAGE PER TAX YEAR.
+ *
+ * Develop spread the first percentage over six months from the month placed
+ * in service and each next one over twelve, so 10,000.00 of 5-year property
+ * placed in service in March charged 3,066.67 in its first year against the
+ * table's 2,000.00. Now the first percentage covers the months from the month
+ * placed in service to the end of THAT tax year (the entity's, from its
+ * fiscal year: IRC §441), each middle one a whole tax year, and the last one
+ * the first six months of its tax year: under the half-year convention the
+ * recovery period ends at that year's midpoint (Pub. 946, «The half-year
+ * convention»).
+ *
+ * Each year is the table's percentage of the whole cost (rule 1 of «Rules
+ * Covering the Use of the Tables»: the unadjusted basis, salvage ignored),
+ * half-up at the cent; the last year is what is left of the cost, so the life
+ * recovers it exactly. The months of a year are cents that add up to it.
+ *
+ * Out of scope here: the mid-quarter convention (Tables A-2 to A-5, required
+ * when more than 40 % of a year's bases is placed in service in its last
+ * three months), a short tax year, §179 and bonus (MNE-001-336).
+ */
+export function serieMACRS(input: DepreciationInput): SerieCruda {
+  const table = macrsTableOf(input.macrs_class);
+  if (input.tax_year_start_month === undefined) {
+    throw new Error('MACRS needs the month the tax year starts in: the caller reads it from the fiscal year it runs.');
+  }
+  const base = cutToMinorUnit(new Decimal(input.acquisition_cost));
+  const firstYearMonths = monthsLeftInTaxYear(input.depreciation_start_date, input.tax_year_start_month);
+  const last = table.length - 1;
+
+  const importes: Decimal[] = [];
+  let charged = new Decimal(0);
+  table.forEach((percentage, year) => {
+    const amount =
+      year === last ? base.minus(charged) : base.times(percentage).dividedBy(100).toDecimalPlaces(MINOR_UNIT);
+    charged = charged.plus(amount);
+    importes.push(...spreadAtTheCent(amount, year === 0 ? firstYearMonths : year === last ? 6 : 12));
+  });
 
   return { importes, agotaBase: true, base };
 }
@@ -421,6 +506,12 @@ function repartirPrimerMes(
 /**
  * DEFECTO C · EL TAPÓN SE HACE SOBRE LO YA REDONDEADO.
  *
+ * MNE-001-862 part 2c · AND EVERY MONTH IS CENTS. A month is the difference of
+ * two cumulative figures, each half-up to the minor unit, so the fraction of
+ * one month goes into the next one: 10,000.00 over 36 months posts 277.78,
+ * 277.78, 277.77, 277.78… (after three, 833.33) and the last month is the
+ * rest, 277.78. Same telescope as the benefit provisions (part 2b).
+ *
  * El motor redondeaba a cuatro decimales al imprimir la fila pero arrastraba
  * el valor en libros SIN redondear, y cerraba con `bookValue − salvamento`.
  * Con 100.000 a 36 meses eso posteaba 2.777,7778 treinta y seis veces: la suma
@@ -437,16 +528,20 @@ function armarCalendario(input: DepreciationInput, serie: SerieCruda): Depreciat
   const importes = repartirPrimerMes(serie.importes, convencion, input.depreciation_start_date);
   const mesInicial = primerDiaDelMes(input.depreciation_start_date);
 
+  const seriesBase = cutToMinorUnit(serie.base);
+
   const filas: DepreciationResult[] = [];
   let acumulado = new Decimal(0);
+  let raw = new Decimal(0);
 
   for (let i = 0; i < importes.length; i++) {
-    const restante = serie.base.minus(acumulado);
+    const restante = seriesBase.minus(acumulado);
+    raw = raw.plus(importes[i]);
     let gasto: Decimal;
     if (serie.agotaBase && i === importes.length - 1) {
       gasto = restante;
     } else {
-      gasto = importes[i].toDecimalPlaces(DECIMALES);
+      gasto = raw.toDecimalPlaces(MINOR_UNIT).minus(acumulado);
       if (gasto.greaterThan(restante)) gasto = restante;
     }
     if (gasto.isNegative()) gasto = new Decimal(0);
@@ -485,7 +580,10 @@ export function calculateSumOfYearsDigits(input: DepreciationInput): Depreciatio
 }
 
 export function calculateMACRS(input: DepreciationInput): DepreciationResult[] {
-  return armarCalendario(input, serieMACRS(input));
+  // The half-year convention is MACRS's own first-month rule: the panel's
+  // `convencion_primer_mes` by days would move part of December into January,
+  // across the tax year the table's percentage belongs to.
+  return armarCalendario({ ...input, convencion: 'mes_completo' }, serieMACRS(input));
 }
 
 export function calculateUnitsOfProduction(
@@ -532,6 +630,72 @@ export function calculateDepreciation(
     default:
       return calculateStraightLine(input);
   }
+}
+
+// ---- What the month posts, read against the ledger -----------------------
+
+/** A month an asset already posted on the book the run uses: its calendar index and its amount. */
+export interface PostedMonth {
+  index: number;
+  expense: string;
+}
+
+/** The figures of the month the run posts and writes on its row. */
+export type RowToPost = Pick<
+  DepreciationResult,
+  'beginning_book_value' | 'depreciation_expense' | 'accumulated_depreciation' | 'ending_book_value'
+>;
+
+/**
+ * MNE-001-862 part 2c · THE MONTH IS READ AGAINST WHAT WAS POSTED, never more
+ * than the base still holds, cut DOWN to the minor unit.
+ *
+ * A month is its row of the schedule. The LAST month of a schedule that
+ * exhausts the base is the plug, and it reads the ledger: the base, less what
+ * was posted, less the rows of the months never posted (those are not caught
+ * up, as before). So months posted under another figure (four decimals
+ * before this part, or a first month by days before the panel said whole
+ * months) are closed by the plug and the life adds up to its base. A fraction
+ * posted before cannot be posted in cents: it stays on the account for the
+ * adjusting entry of MNE-001-863 (100,000.00 over 36 months with twenty
+ * months at 2,777.7778: the 36th posts 2,777.78 and 0.004 stays).
+ *
+ * The accumulated figure and the book value are what the ledger holds after
+ * this month, not the theoretical row. Null after the life.
+ */
+export function rowToPost(a: {
+  cost: string;
+  /** `baseDeLaVida` of the same input. */
+  base: string;
+  calendar: readonly DepreciationResult[];
+  index: number;
+  posted: readonly PostedMonth[];
+}): RowToPost | null {
+  const scheduledRow = a.calendar[a.index];
+  if (!scheduledRow) return null;
+  const base = new Decimal(a.base);
+  const posted = a.posted.reduce((sum, p) => sum.plus(p.expense), new Decimal(0));
+  const left = base.minus(posted);
+
+  let scheduled = new Decimal(scheduledRow.depreciation_expense);
+  const exhausts = new Decimal(a.calendar[a.calendar.length - 1].accumulated_depreciation).equals(base);
+  if (exhausts && a.index === a.calendar.length - 1) {
+    const postedAt = new Set(a.posted.map((p) => p.index));
+    const neverPosted = a.calendar
+      .slice(0, a.index)
+      .reduce((sum, row, j) => (postedAt.has(j) ? sum : sum.plus(row.depreciation_expense)), new Decimal(0));
+    scheduled = left.minus(neverPosted);
+  }
+
+  const expense = Decimal.max(Decimal.min(scheduled, left), 0).toDecimalPlaces(MINOR_UNIT, Decimal.ROUND_DOWN);
+  const cost = new Decimal(a.cost);
+  const accumulated = posted.plus(expense);
+  return {
+    beginning_book_value: cost.minus(posted).toFixed(DECIMALES),
+    depreciation_expense: expense.toFixed(DECIMALES),
+    accumulated_depreciation: accumulated.toFixed(DECIMALES),
+    ending_book_value: cost.minus(accumulated).toFixed(DECIMALES),
+  };
 }
 
 // ---- Lo que queda escrito de cada renglón -------------------------------

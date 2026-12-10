@@ -15,6 +15,7 @@ import {
   setEntityMinimumWageZone,
 } from '../services/payroll/mx/minimum-wage-zone.js';
 import { MINIMUM_WAGE_ZONES } from '../database/enums.js';
+import { registerEntityRiskPremium } from './entity-risk-premium-command.js';
 import type { Palette } from './palette.js';
 import {
   declareRisk,
@@ -36,6 +37,7 @@ import {
   argumentByKey,
   describeCommand,
 } from './kernel/index.js';
+import { t, type TranslationKey } from '../i18n/index.js';
 
 const ZONE_PARAMS = { params: { zones: MINIMUM_WAGE_ZONES.join(' | ') } };
 
@@ -81,6 +83,8 @@ Examples:
   mnemosine entity create "Grupo Alameda SA de CV" --tax-id GAL150623QK8 --tax-regime 601 --tax-postal-code 01000
   # A US company: the EIN, and the functional currency follows the country.
   mnemosine entity create "Alameda Holdings Inc" --tax-id 12-3456789 --country USA
+  # A US company whose fiscal year runs July to June (year create 2027: July 2026 to June 2027).
+  mnemosine entity create "Alameda Holdings Inc" --tax-id 12-3456789 --country USA --fiscal-year-start 7
 `,
   edit: `
 Examples:
@@ -88,6 +92,8 @@ Examples:
   mnemosine entity edit GAL150623QK8 --tax-regime 626 --reason "Tax status certificate 2026"
   # Correct the fiscal postal code only.
   mnemosine entity edit GAL150623QK8 --tax-postal-code 64000
+  # The IMSS employer registration the payroll CFDI states.
+  mnemosine entity edit GAL150623QK8 --imss-registration Y5412345108
 `,
   archive: `
 Examples:
@@ -172,14 +178,12 @@ export function registerEntityCommand(program: Command, deps: EntityCommandDeps)
         { entity: idOrName ?? opts.entity },
         { home: deps.home, warn: (m) => process.stderr.write(deps.palette.yellow(`${m}\n`)) }
       );
-      const SOURCE_LABEL: Record<typeof source, string> = {
-        flag: 'named on the command line',
-        env: 'from MNEMOSINE_ENTITY',
-        stored: 'pinned with `mnemosine entity use`',
-        only: 'the only active entity',
-      };
+      // Stored in English, so json and csv answer the same bytes in every language;
+      // the human table reads them back in the reader's (the kernel's `labelled` hook).
+      const sourceKey: TranslationKey = `platform.entity.source.${source}`;
       const fiscal = await getEntityTaxProfile(ctx.entityId, ctx.tenantId);
       const zone = await minimumWageZoneOf({ tenantId: ctx.tenantId, entityId: ctx.entityId });
+      const undeclared = t('platform.entity.zone_undeclared', { zone: zone.zone }, 'en');
       render(
         [
           {
@@ -192,11 +196,14 @@ export function registerEntityCommand(program: Command, deps: EntityCommandDeps)
             tax_regime: fiscal.tax_regime,
             tax_regime_name: fiscal.tax_regime_name,
             tax_postal_code: fiscal.tax_postal_code,
-            minimum_wage_zone: zone.declaredBy ? zone.zone : `${zone.zone} (not declared)`,
-            selected_because: SOURCE_LABEL[source],
+            minimum_wage_zone: zone.declaredBy ? zone.zone : undeclared,
+            selected_because: t(sourceKey, {}, 'en'),
           },
         ],
-        { ...opts, idField: 'id' }
+        { ...opts, idField: 'id', labelled: {
+          minimum_wage_zone: (v) => (v === undeclared ? t('platform.entity.zone_undeclared', { zone: zone.zone }) : v),
+          selected_because: () => t(sourceKey),
+        } }
       );
     })
   );
@@ -215,10 +222,10 @@ export function registerEntityCommand(program: Command, deps: EntityCommandDeps)
       bootstrapTenant(opts.tenant);
       const { ctx, file } = await useEntity(idOrName, deps.home);
       process.stdout.write(
-        `${deps.palette.green('✔')} Active entity: ${deps.palette.bold(ctx.entityName)} ` +
+        `${deps.palette.green('✔')} ${t('platform.entity.use.active', { name: deps.palette.bold(ctx.entityName) })} ` +
           `${deps.palette.dim(`(${ctx.taxId}, ${ctx.country}, ${ctx.currency})`)}\n`
       );
-      process.stderr.write(deps.palette.dim(`  stored in ${file}\n`));
+      process.stderr.write(deps.palette.dim(`  ${t('platform.entity.use.stored_in', { file })}\n`));
     })
   );
 
@@ -237,6 +244,7 @@ export function registerEntityCommand(program: Command, deps: EntityCommandDeps)
   optionByKey(create, '--tax-regime <code>', 'help.entity.create.option.tax_regime');
   optionByKey(create, '--tax-postal-code <cp>', 'help.entity.create.option.tax_postal_code');
   optionByKey(create, '--minimum-wage-zone <zone>', 'help.entity.option.minimum_wage_zone', ZONE_PARAMS);
+  optionByKey(create, '--fiscal-year-start <month>', 'help.entity.create.option.fiscal_year_start');
   optionByKey(create, '--json', 'help.entity.create.option.json');
   // Creates rows but touches no ledger, and it is not the agent's to do:
   // bringing a company into existence is a decision with legal consequences.
@@ -254,19 +262,23 @@ export function registerEntityCommand(program: Command, deps: EntityCommandDeps)
         // opts.tenant is undefined. See globalsOf() in the kernel.
         const opts = globalsOf<ListOpts & {
           taxId: string; country?: string; currency?: string; chart?: string;
-          taxRegime?: string; taxPostalCode?: string; minimumWageZone?: string;
+          taxRegime?: string; taxPostalCode?: string; minimumWageZone?: string; fiscalYearStart?: string;
         }>(command);
         bootstrapTenant(opts.tenant);
         const country = (opts.country ?? 'MX').toUpperCase();
         if (!(country in COUNTRY_PROFILES)) {
-          throw usageError(
-            `Unknown --country "${opts.country}". Supported: ${Object.keys(COUNTRY_PROFILES).join(', ')}.`
-          );
+          throw usageError({ key: 'platform.entity.create.country_unknown', params: { country: String(opts.country), supported: Object.keys(COUNTRY_PROFILES).join(', ') } });
         }
         const chart = opts.chart ?? 'auto';
         if (!['auto', 'siempre', 'nunca'].includes(chart)) {
-          throw usageError(`Unknown --chart "${chart}". Use auto, siempre or nunca.`);
+          throw usageError({ key: 'platform.entity.create.chart_unknown', params: { chart } });
         }
+        // Whether the month is allowed is the service's (CFF art. 11 for MX); here only whether it is one.
+        const rawMonth = opts.fiscalYearStart?.trim();
+        if (rawMonth !== undefined && !/^\d{1,2}$/.test(rawMonth)) {
+          throw usageError({ key: 'error.FISCAL_YEAR_START_INVALID', params: { month: rawMonth } });
+        }
+        const fiscalYearStartMonth = rawMonth === undefined ? undefined : Number(rawMonth);
 
         // Attribution: a real user when one is reachable, and the tenant's
         // system account otherwise — never the entity's own id, which is what
@@ -291,6 +303,7 @@ export function registerEntityCommand(program: Command, deps: EntityCommandDeps)
           taxRegime: opts.taxRegime,
           taxPostalCode: opts.taxPostalCode,
           minimumWageZone: opts.minimumWageZone,
+          fiscalYearStartMonth,
         });
 
         // Warnings go to stderr in both modes: a --json consumer still gets
@@ -303,32 +316,29 @@ export function registerEntityCommand(program: Command, deps: EntityCommandDeps)
           return;
         }
         const p = deps.palette;
+        const labels: TranslationKey[] = ['platform.label.entity', 'platform.label.tenant', 'platform.label.chart', 'platform.label.assets'];
+        const width = Math.max(...labels.map((k) => t(k).length)) + 2;
+        const label = (k: TranslationKey) => t(k).padEnd(width);
+        const { accounting } = result;
         process.stdout.write(
           `${p.green('✔')} ${p.bold(result.name)} ${p.dim(`(${result.taxId}, ${result.country}, ${result.currency})`)}\n`
         );
-        process.stderr.write(p.dim(`  entity  ${result.entityId}\n`));
-        process.stderr.write(p.dim(`  tenant  ${result.tenantId}\n`));
-        process.stderr.write(
-          p.dim(`  chart   ${result.accounting.cuentasBaseCreadas.length} account(s) seeded, ` +
-            `${result.accounting.accountsCreated.length} role account(s), ` +
-            `${result.accounting.nomina.bucketsMapped.length} payroll bucket(s)\n`)
-        );
-        if (result.accounting.assetClasses) {
-          process.stderr.write(
-            p.dim(`  assets  ${result.accounting.assetClasses.creadas.length} asset class(es) with their LISR art. 34/35 rate\n`)
-          );
+        process.stderr.write(p.dim(`  ${label('platform.label.entity')}${result.entityId}\n`));
+        process.stderr.write(p.dim(`  ${label('platform.label.tenant')}${result.tenantId}\n`));
+        process.stderr.write(p.dim(`  ${label('platform.label.chart')}${t('platform.entity.create.chart', {
+          seeded: accounting.cuentasBaseCreadas.length, roles: accounting.accountsCreated.length, buckets: accounting.nomina.bucketsMapped.length,
+        })}\n`));
+        if (accounting.assetClasses) {
+          const key = accounting.assetClasses.law === 'MACRS' ? 'platform.entity.create.assets_macrs' : 'platform.entity.create.assets';
+          process.stderr.write(p.dim(`  ${label('platform.label.assets')}${t(key, { count: accounting.assetClasses.creadas.length })}\n`));
         }
-        for (const u of result.accounting.nomina.bucketsUnmappable) {
-          process.stderr.write(
-            p.yellow(`  ! payroll bucket ${u.bucket} needs account ${u.code}, which this chart lacks — map it before the first pay run\n`)
-          );
+        for (const u of accounting.nomina.bucketsUnmappable) {
+          process.stderr.write(p.yellow(`  ! ${t('platform.entity.create.bucket_unmappable', { bucket: u.bucket, code: u.code })}\n`));
         }
         if (result.attributedToSystem) {
-          process.stderr.write(
-            p.dim(`  attributed to the tenant's system account (no user was in session)\n`)
-          );
+          process.stderr.write(p.dim(`  ${t('platform.entity.create.system_attributed')}\n`));
         }
-        process.stderr.write(p.dim(`  pin it with: mnemosine entity use ${result.taxId}\n`));
+        process.stderr.write(p.dim(`  ${t('platform.entity.create.pin_hint', { taxId: result.taxId })}\n`));
       })
   );
 
@@ -342,15 +352,16 @@ export function registerEntityCommand(program: Command, deps: EntityCommandDeps)
   withContext(edit);
   optionByKey(edit, '--tax-regime <code>', 'help.entity.edit.option.tax_regime');
   optionByKey(edit, '--tax-postal-code <cp>', 'help.entity.edit.option.tax_postal_code');
+  optionByKey(edit, '--imss-registration <number>', 'help.entity.edit.option.imss_registration');
   optionByKey(edit, '--minimum-wage-zone <zone>', 'help.entity.option.minimum_wage_zone', ZONE_PARAMS);
   optionByKey(edit, '--reason <text>', 'help.entity.edit.option.reason');
   optionByKey(edit, '--json', 'help.entity.edit.option.json');
-  declareRisk(edit, { risk: 'escritura', agent: false, writes: 'legal_entities.tax_regime/tax_postal_code/minimum_wage_zone' });
+  declareRisk(edit, { risk: 'escritura', agent: false, writes: 'legal_entities.tax_regime/tax_postal_code/imss_registro_patronal/minimum_wage_zone' });
   edit.addHelpText('after', EXAMPLES.edit);
   edit.action((idOrName: string, _opts: ListOpts, command: Command) =>
     run(async () => {
       const opts = globalsOf<ListOpts & {
-        taxRegime?: string; taxPostalCode?: string; minimumWageZone?: string; reason?: string; json?: boolean;
+        taxRegime?: string; taxPostalCode?: string; imssRegistration?: string; minimumWageZone?: string; reason?: string; json?: boolean;
       }>(command);
       bootstrapTenant(opts.tenant);
       if (opts.minimumWageZone !== undefined) parseMinimumWageZone(opts.minimumWageZone);
@@ -360,13 +371,14 @@ export function registerEntityCommand(program: Command, deps: EntityCommandDeps)
       // The zone is a payroll datum with its own writer. The fiscal profile is
       // written first, and only when one of its flags is given (or to say that
       // nothing was), so a refused regime leaves the zone untouched too.
-      const zoneOnly = opts.minimumWageZone !== undefined && opts.taxRegime === undefined && opts.taxPostalCode === undefined;
+      const zoneOnly = opts.minimumWageZone !== undefined && opts.taxRegime === undefined &&
+        opts.taxPostalCode === undefined && opts.imssRegistration === undefined;
       const profile = zoneOnly
         ? undefined
         : await updateEntityTaxProfile(
           ctx.entityId,
           ctx.tenantId,
-          { taxRegime: opts.taxRegime, taxPostalCode: opts.taxPostalCode },
+          { taxRegime: opts.taxRegime, taxPostalCode: opts.taxPostalCode, imssRegistration: opts.imssRegistration },
           audit
         );
       const zone = opts.minimumWageZone === undefined
@@ -379,15 +391,21 @@ export function registerEntityCommand(program: Command, deps: EntityCommandDeps)
       const p = deps.palette;
       if (profile) {
         process.stdout.write(
-          `${p.green('✔')} ${p.bold(ctx.entityName)} fiscal profile updated ` +
-            p.dim(`(regime ${profile.tax_regime ?? '—'}, postal code ${profile.tax_postal_code ?? '—'})\n`)
+          `${p.green('✔')} ${t('platform.entity.edit.profile_updated', { name: p.bold(ctx.entityName) })} ` +
+            p.dim(`${t('platform.entity.edit.profile_detail', { regime: profile.tax_regime ?? '—', postalCode: profile.tax_postal_code ?? '—' })}\n`)
         );
       }
+      if (profile?.imss_registro_patronal) {
+        process.stdout.write(`${p.green('✔')} ${t('platform.entity.edit.imss_registration_updated', { name: p.bold(ctx.entityName), registration: profile.imss_registro_patronal })}\n`);
+      }
       if (zone) {
-        process.stdout.write(`${p.green('✔')} ${p.bold(ctx.entityName)} minimum wage zone: ${zone.minimum_wage_zone}\n`);
+        process.stdout.write(`${p.green('✔')} ${t('platform.entity.edit.zone_updated', { name: p.bold(ctx.entityName), zone: zone.minimum_wage_zone })}\n`);
       }
     })
   );
+
+  // ---- entity risk-premium add | list (MNE-001-927) -----------------
+  registerEntityRiskPremium(entity, { run, palette: deps.palette, home: deps.home });
 
   // ---- entity archive ----------------------------------------------
   const archive = describeCommand(entity.command('archive').alias('archivar'), 'help.entity.archive.description');
@@ -406,9 +424,9 @@ export function registerEntityCommand(program: Command, deps: EntityCommandDeps)
       const { name } = await archiveEntity(ctx.entityId);
       if (readState(deps.home).entityId === ctx.entityId) {
         clearActiveEntity(deps.home);
-        process.stderr.write(deps.palette.dim('  it was the pinned entity; the pin was cleared\n'));
+        process.stderr.write(deps.palette.dim(`  ${t('platform.entity.archive.pin_cleared')}\n`));
       }
-      process.stdout.write(`${deps.palette.green('✔')} ${name} archived.\n`);
+      process.stdout.write(`${deps.palette.green('✔')} ${t('platform.archived', { name })}\n`);
     })
   );
 
@@ -422,8 +440,8 @@ export function registerEntityCommand(program: Command, deps: EntityCommandDeps)
       clearActiveEntity(deps.home);
       process.stdout.write(
         had
-          ? `${deps.palette.green('✔')} Unpinned ${had}. ${deps.palette.dim(statePath(deps.home))}\n`
-          : `${deps.palette.dim('No entity was pinned.')}\n`
+          ? `${deps.palette.green('✔')} ${t('platform.entity.unset.done', { name: had })} ${deps.palette.dim(statePath(deps.home))}\n`
+          : `${deps.palette.dim(t('platform.entity.unset.none'))}\n`
       );
     })
   );
@@ -431,7 +449,4 @@ export function registerEntityCommand(program: Command, deps: EntityCommandDeps)
 
 /** Thrown when a command needs an entity and none can be determined. */
 export const noEntitySelected = () =>
-  notFound(
-    'No entity selected. Pin one with `mnemosine entity use <id|name>`, pass --entity, ' +
-      'or set MNEMOSINE_ENTITY.'
-  );
+  notFound({ key: 'platform.entity.none_selected' });

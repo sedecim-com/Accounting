@@ -32,7 +32,7 @@ export enum AccountSubtype {
 }
 
 /**
- * Los doce rubros que el CHECK de `accounts.fs_category` admite (001 + 078).
+ * Los trece rubros que el CHECK de `accounts.fs_category` admite (001 + 078 + 346).
  *
  * Era un `enum` escrito a mano con ONCE, y se quedó atrás cuando la 078 añadió
  * `'ori'` —el rubro de Otros Resultados Integrales que la NIF B-3 exige—, de
@@ -407,7 +407,7 @@ export interface Vendor {
   company_name: string;
   contact_name: string | null;
   tax_id: string | null;
-  tax_id_type: 'rfc' | 'ein' | 'vat' | null;
+  tax_id_type: 'rfc' | 'ein' | 'vat' | 'ssn' | 'itin' | null;
   is_1099_vendor: boolean;
   email: string | null;
   phone: string | null;

@@ -4,7 +4,14 @@ import { query } from '../../database/connection.js';
 import { neutralizarMarcadores } from '../untrusted.js';
 import { listAccountRoles, rolesValidos } from '../../services/accounting/account-roles-service.js';
 import { panelTranslator } from '../../i18n/panel-text.js';
-import { policyWording, type SeededWording } from '../../services/policy/policy-service.js';
+import {
+  askedJurisdictionSql,
+  defaultIn,
+  policyWording,
+  type SeededWording,
+} from '../../services/policy/policy-service.js';
+import { getPolicySpec, policyAppliesIn } from '../../services/policy/pending-catalog.js';
+import type { JurisdictionCode } from '../../services/jurisdiction/jurisdiction.js';
 import type { AgentContext } from '../context.js';
 import type { ToolDeps } from './observer.js';
 
@@ -216,16 +223,26 @@ export async function leerPanel(
   const r = await query<FilaPolitica>(
     `SELECT DISTINCT ON (key)
             key, category, question, impact, options, default_value, default_rationale,
-            status, resolved_value, resolution_notes, entity_id
-       FROM policy_decisions
+            status, resolved_value, resolution_notes, entity_id, a.asked_jurisdiction
+       FROM policy_decisions, (SELECT ${askedJurisdictionSql('$1', '$2', 'NULL')} AS asked_jurisdiction) a
       WHERE tenant_id = $1
         AND (entity_id IS NULL OR entity_id = $2::uuid)
+        AND (jurisdiction IS NULL OR jurisdiction = a.asked_jurisdiction)
         AND ($3::text[] IS NULL OR key = ANY($3::text[]))
-      ORDER BY key, entity_id IS NULL ASC`,
+      ORDER BY key, entity_id IS NULL ASC, jurisdiction IS NULL ASC`,
     [ctx.tenantId, ctx.entityId, filtro]
   );
 
-  const policies: PoliticaDelPanel[] = r.rows.map((fila) => {
+  // MNE-001-325: the whole panel leaves out a key that does not apply in the
+  // entity's jurisdiction, as `pending` does; a key asked for by name is
+  // still answered, with the value its reader gets there.
+  const shown = filtro
+    ? r.rows
+    : r.rows.filter((row) => {
+        const spec = getPolicySpec(row.key);
+        return !spec || policyAppliesIn(spec, row.asked_jurisdiction as JurisdictionCode | null);
+      });
+  const policies: PoliticaDelPanel[] = shown.map((fila) => {
     // Misma condición que getPolicy: sólo 'resolved' CON valor cuenta como
     // contestada. Una 'dismissed' vuelve al defecto, y por tanto no es
     // criterio del despacho para nada.
@@ -240,14 +257,17 @@ export async function leerPanel(
     // `resolution_notes` mixes a person's note with system annotations such as
     // `[value outside the catalog]` or `Defined during setup`.
     const wording = policyWording(fila, panelTranslator());
+    // MNE-001-324: the default the entity's books run on, which its
+    // jurisdiction may declare; the same rule `getPolicy` applies.
+    const effectiveDefault = defaultIn(fila.key, fila.default_value, fila.asked_jurisdiction);
     return {
       key: fila.key,
       category: fila.category,
       question: wording.question,
       status: contestada ? 'answered' : 'unanswered',
-      value: respuesta ?? fila.default_value ?? '',
+      value: respuesta ?? effectiveDefault ?? '',
       answered_value: respuesta,
-      default_value: fila.default_value,
+      default_value: effectiveDefault,
       scope: fila.entity_id === null ? 'tenant' : 'entity',
       ...(contestada ? {} : { options: wording.options }),
       notes: textoLlano(fila.resolution_notes),

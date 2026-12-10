@@ -107,7 +107,7 @@ async function renglonesDe(assetId: string): Promise<
             (calculation_metadata->>'indice_calendario')::int AS indice,
             is_posted, journal_entry_id
        FROM depreciation_schedules
-      WHERE asset_id = $1
+      WHERE asset_id = $1 AND is_posted -- the other base's row is written unposted (MNE-001-885)
       ORDER BY depreciation_date`,
     [assetId]
   );
@@ -242,7 +242,7 @@ describe('la corrida repetida', () => {
 
     const fila = (
       await query<{ id: string; journal_entry_id: string }>(
-        'SELECT id, journal_entry_id FROM depreciation_schedules WHERE asset_id = $1',
+        'SELECT id, journal_entry_id FROM depreciation_schedules WHERE asset_id = $1 AND is_posted',
         [activo.id]
       )
     ).rows[0];
@@ -288,7 +288,7 @@ describe('«posteada» sin el asiento que lo prueba', () => {
 
     const meta = (
       await query<{ m: Record<string, unknown> }>(
-        'SELECT calculation_metadata AS m FROM depreciation_schedules WHERE asset_id = $1',
+        'SELECT calculation_metadata AS m FROM depreciation_schedules WHERE asset_id = $1 AND is_posted',
         [activo.id]
       )
     ).rows[0].m;
@@ -332,7 +332,7 @@ describe('dos entidades del mismo inquilino', () => {
         } as never,
         A.userId
       )
-    ).rejects.toThrow(/no están en el catálogo de esta entidad/);
+    ).rejects.toThrow(/are not in this entity's chart/);
   });
 
   it('A no puede correr la depreciación contra un periodo de B', async () => {

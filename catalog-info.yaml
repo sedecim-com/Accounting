@@ -29,6 +29,31 @@ provides:
     # Vary: Accept-Language, instead of Express's text/html "Cannot GET …" page (MNE-001-150,
     # #151). The status is unchanged; the body becomes the envelope every other error uses.
     # RESOURCE_NOT_FOUND keeps meaning a missing record under a route that exists.
+    # CONTRACT: POST /v1/fiscal-periods/:id/hard-close on the last period of a fiscal year
+    # answers 422 YEAR_MONTHS_NOT_SEALED, with `details.unsealed_periods`
+    # [{period_name, status}], while another period of that year is not hard_close or
+    # locked (MNE-001-661, #602); it used to seal. The panel key
+    # `year_seal_with_unsealed_months` = `accept_unsealed` keeps the previous behaviour.
+    # GET /v1/fiscal-periods/:id/close-status of that period gains the box
+    # `year-months-sealed` and `unsealed_periods`; no box is renamed and no other period's
+    # answer changes. Rollback: revert the commit; the panel row stays and nothing reads it.
+    # CONTRACT: POST /v1/fiscal-periods/:id/soft-close and /hard-close of a period that follows
+    # a sealed fiscal year answer 422 CANNOT_CLOSE_PERIOD while that year holds income or
+    # expense posted after its sweep (MNE-001-662, #602); they used to close. close-status of
+    # that period shows the box `ledger-integrity` incomplete, naming `year-sweep: <folio>`;
+    # no box is added or renamed. Rollback: revert the commit; nothing is migrated.
+    # CONTRACT: POST /v1/payroll/pay-runs answers 409 RESOURCE_ALREADY_EXISTS when the period
+    # already has a run of type `regular` that is not voided and the new one is regular too
+    # (`run_type` omitted is regular); the message names the period, the run it has and its
+    # status (MNE-001-659, #601). It used to create a second one. Every other `run_type` is
+    # created as before, and so is the first regular run of a period. Rollback: revert the
+    # commit; no row was written differently.
+    # CONTRACT: POST /v1/payroll/pay-runs/:id/calculate answers `data.warnings`, a list (empty
+    # when none) of {table, key, value, since, dueFrom, payDate}: each yearly Mexican parameter
+    # (the two minimum wages from 1 January, the daily and monthly UMA from 1 February) whose
+    # value in force on the pay date began before its last due day (MNE-001-636, #953).
+    # Additive: no field is removed or renamed, and no amount changes. Rollback: revert the
+    # commit; nothing is migrated.
     # CONTRACT: POST /v1/payroll/employees accepts an optional `minimum_wage_zone`
     # (general | northern_border; any other value is a 422), and POST /v1/payroll/finiquito
     # returns `seniority_premium_minimum_wage` {zone, daily_amount, declared_by, note}: the
@@ -43,8 +68,13 @@ provides:
     # response that does not fall back to DEFAULT_LOCALE. Under es its frame and every
     # issue a key covers are Spanish. Either way the response now declares
     # Content-Language, Vary: Accept-Language and meta.language. code, field, paths and
-    # issue order do not change. Messages a schema sets itself (refine messages, the
-    # array caps) are not keyed and read the same in every language. The only changes
+    # issue order do not change. The messages the REST schemas set themselves (refine
+    # messages, array minimums, the date format) are keys too since MNE-001-588, with
+    # their English unchanged; a message still written as prose reads the same in every
+    # language. The over-cap line of the seven array caps (#407) is a key as well, and
+    # it is the one text that moves: it was Spanish in every language, and now reads
+    # English under en and with no supported Accept-Language, and the same Spanish
+    # under es (nine lines of rest-body.golden.json). The only changes
     # of the zod 4 migration are two tightenings: JSON 1e999 (Infinity) is rejected
     # wherever zod 3 accepted it as a number (T1), and so is an integer beyond
     # 2^53 - 1 on integer fields (T2). Where zod 3 already rejected 1e999 (a field
@@ -62,6 +92,38 @@ provides:
     # language, the one keyed error messages use, never the server's (#654).
     # messageKey and messageParams (noteKey and noteParams when present) are the
     # finding's identity and do not change with the language.
+    # CONTRACT (MNE-001-1053): a finding on an amount in another currency carries
+    # `original` {amount, currency, rate} and `amount` in MXN at that rate; with no
+    # rate to MXN its code is `cash_limit_no_peso_rate` and `amount` and `limit` are null.
+    # CONTRACT (MNE-001-962, compatible): every finding carries `measuredBy`
+    # (`operation` | `payment`, the panel key `cash_limit_measured_by`); `amount` is what
+    # was measured, and under `operation` a cash payment smaller than the bills it
+    # settles is measured by their total, with `paid` (that payment in MXN) beside it.
+    # CONTRACT (MNE-001-1151, compatible): POST /v1/bills/payments accepts an optional
+    # `bank_amount` (string or number), what the bank moved in the books' currency for a
+    # foreign-currency payment through a bank account kept in it, when the firm answers
+    # bank_amount to fx_payment_through_other_currency_account; the entry is the one
+    # `payment create --bank-amount` posts. It answers 422 with the CLI's codes:
+    # FX_BANK_CURRENCY_MISMATCH (refuse, no amount, a third currency),
+    # FX_BANK_AMOUNT_NOT_APPLICABLE (an amount where the bank converted nothing: a payment
+    # in the books' currency, an account in the payment's own currency, no account) and
+    # VALIDATION_ERROR (not above zero, finer than the cent). The field used to be dropped
+    # as an unknown key, so a peso payment that sends it is now refused instead.
+    # CONTRACT (MNE-001-1022): POST /v1/invoices without `currency_code` creates the draft
+    # in the entity's functional currency, and states its lines at that currency's minor
+    # unit; it used to be USD whatever the entity kept its books in. An entity kept in USD
+    # answers as before, a stated currency is kept, and no stored invoice changes.
+    # CONTRACT (MNE-001-634): POST /v1/invoices/:id/payments accepts the optional strings
+    # `check_number`, `payer_bank` (a c_Banco code), `payer_account` and
+    # `payer_foreign_bank`, the payer's side of the Anexo 24 payment node that
+    # `receipt record --check-number/--payer-bank/--payer-account/--payer-foreign-bank`
+    # captures (#611), stored on the receipt by the same service. It answers 422
+    # VALIDATION_ERROR with that service's keys: a cheque number on another method or
+    # over 20 characters, a code off c_Banco, a national and a foreign bank together, an
+    # account with no bank, payer data on a receipt that is not a cheque or a transfer, an
+    # account over 50 or a name over 150 characters. Not compatible for one case: the body
+    # used to keep an unknown key and ignore it (`x-claves-desconocidas: conservadas`); it
+    # is now refused with 422 naming it (`additionalProperties: false`).
     # CONTRACT: a received CFDI's line is no longer suggested a control account (payables,
     # receivables, a bank, VAT, withholdings, one closed to manual entries), and an issuer
     # with no vendor gets no suggestion at all, where it used to inherit the entity's most
@@ -71,6 +133,22 @@ provides:
     # A `default_account_id` set by that PATCH now posts every line with no account of its
     # own, ahead of the line's suggestion, which used to win; and a suggestion stored before
     # #684 that is a control account no longer posts. The way back is coding the line.
+    # CONTRACT (MNE-001-286, #97): POST /v1/bank-accounts/{account_id}/reconciliations opens
+    # the session with the service of `bank reconciliation open`. It answers 422 when the
+    # range has no imported statement (it used to open at beginning_balance 0 with no
+    # statement_id) and when `ending_balance_per_bank` is not the statement's closing
+    # balance as published, or not a plain decimal; 409 when the range overlaps another
+    # session of the account, leaves a gap after the previous one, or opens at another
+    # balance than the previous close. `start_date`/`end_date` must be exactly YYYY-MM-DD.
+    # `statement_id` (uuid) is optional. The 201 row carries statement_id and the
+    # statement's balances, plus `data.warnings`. The 501 of .../complete names
+    # `bank reconciliation close`. Rollback: revert the commit; nothing is migrated.
+    # CONTRACT (MNE-001-1020, #1066): POST /v1/bank-accounts/{account_id}/import refuses the
+    # whole body with 422 VALIDATION_ERROR, before writing any row, when a transaction's
+    # amount is finer than the minor unit of the account's currency (MXN -348.1234, JPY
+    # 1500.50); the message names transactions[i], its bank_transaction_id, the amount and
+    # the currency. It used to enter, and the treasury skipped it as finer-than-minor-unit.
+    # Rollback: revert the commit; nothing is migrated.
   - cli: mnemosine               # superficie medida por `npm run catalogo:estado`
     # CONTRACT: mnemosine.config.json accepts an optional `models` map, profile name to
     # model id (MNE-001-441, #644); a name that is no built-in and no profile of the same
@@ -97,6 +175,50 @@ provides:
     # an openai-compatible profile from ~/.mnemosine/config.json the helper is the openai
     # SDK's async apiKey, re-run after five minutes and after a 401; from a project file
     # it runs once per session (src/ai/providers/credential-helper.ts, MNE-001-446, #644).
+    # CONTRACT (MNE-001-452, #645, breaking for a shared project file; experimental
+    # surface, the owner's «D3 con salida»): an api_key_cmd read from ./mnemosine.config.json
+    # runs only after the person running mnemosine approves that exact command, for that
+    # file and host, with `mnemosine providers approve <profile>`, recorded as a hash in
+    # ~/.mnemosine/project-approvals.json (0600); a changed command or host asks again, and
+    # an unapproved one raises ProjectFileRefusalError naming the field and the command to
+    # type, never the helper's text. An approved one renews like the person's own.
+    # `"project_helpers": "approved" | "never"`, read from ~/.mnemosine/config.json only,
+    # picks that approval (the default) or never running a project file's helper. A
+    # project file with a credential written by hand (an auth-named header or a key-shaped
+    # header value, a key-shaped api_key_cmd, model, models.<p> or api_key_env, a base_url
+    # with a password or a key) is refused at load, naming the field and never its value,
+    # with no `.rejected-` copy and no key that changes it. Readiness says «not approved»
+    # and doctor fails with the approve command. Rollback: revert; delete
+    # ~/.mnemosine/project-approvals.json; the previous build refuses `project_helpers`.
+    # CONTRACT (MNE-001-452 part B, #645): listProfiles layers built-ins, then the
+    # providers and models of ~/.mnemosine/config.json, then the project file's, and
+    # returns each profile's origin; every other key keeps the first file that exists. A
+    # user file that does not parse now stops a folder with a project file too. A
+    # project profile whose api_key_env is set is refused (ProjectFileRefusalError,
+    # naming the variable and host, never the value) unless that variable goes to the
+    # host a built-in documents for it or its reader approved the pair with
+    # `providers approve`. Readiness reports such a pair as «not approved», and adds
+    # `folderRouting`: ANTHROPIC_BASE_URL / ANTHROPIC_CONFIG_DIR (anthropic) or
+    # OPENAI_BASE_URL (openai-compatible with no base_url) set in the folder's ./.env,
+    # which doctor warns about. Criterion shared-project-file-runs-and-sends-nothing-unapproved.
+    # Both approvals bind the destination as origins (scheme and host) resolved as the
+    # SDKs do: base_url, else OPENAI_BASE_URL, for openai-compatible; ANTHROPIC_BASE_URL
+    # (the session) and base_url (the probe) for anthropic. A helper's approval also binds
+    # the SHA-256 of each project file its command names; it runs in the resolving folder.
+    # The credential check runs before the schema, so no `.rejected-` copy is ever kept.
+    # A project api_key_cmd is accepted only as (optionally after `env NAME=value`) a
+    # project script run directly, sh/bash/node/python/python3/ruby/perl followed at once
+    # by a project script, or a PATH command that is not a task or package runner and no
+    # argument of which reaches the project; tokens one space apart, from
+    # [A-Za-z0-9_./:=@%+,-]. Anything else is refused (ProjectFileRefusalError code
+    # helper_unbindable), cannot be approved, and readiness says so; a renewal re-checks
+    # the approval. Versioned interpreter names count as interpreters; env may not set
+    # loader names (PATH, LD_*, BASH_ENV, NODE_OPTIONS, PYTHON*, …) or a value reaching the
+    # project; a PATH command resolving inside the project is refused; a project helper
+    # runs without BASH_ENV, ENV, NODE_OPTIONS, NODE_PATH, LD_PRELOAD, LD_LIBRARY_PATH,
+    # DYLD_*, PYTHONSTARTUP and PYTHONPATH. A script that sources other project files is
+    # bound only by its own content. Store keys are scrypt (N 2^14, r 8, p 1) with a 16-byte salt
+    # kept in the store; a store without a salt approves nothing.
     # CONTRACT: mnemosine.config.json accepts an optional `jobs` object whose one key,
     # `run_due`, is "adopted" or "all" (MNE-001-453, #646); another value or key is
     # refused. Only ~/.mnemosine/config.json is read for it. `jobs run-due` unset runs
@@ -152,6 +274,13 @@ provides:
     # r - e (DR when negative, no line at zero) and DR 2150 less e. `--json` is unchanged.
     # Rollback: the previous build does not read that IEPS, so before reverting post DR 2181 /
     # CR 2150 by hand, tagged, for each kept IEPS still on account.
+    # CONTRACT: that application now tags each IEPS line with its allocation row
+    # (`ieps_release.allocation_id`), and the unapply of such a row credits 2180 with the IEPS
+    # it took from the cash on account, net of the share released on that cash (DR when
+    # negative), and 2150 only the rest (MNE-001-604, #792; LIEPS arts. 10 and 5o.-C): the pool
+    # and 2180 go back to where they were before the application. `--json` is unchanged; a row
+    # applied before this build carries no tag and unapplies as before. Rollback: revert; the
+    # 2180 lines this build posted stay valid and the previous build reads them as pool IEPS.
     # CONTRACT: `receipt unapply` of a receipt with no treatment by a cheque the bank has not
     # cashed, from a PPD invoice, still posts no IVA line (CR 2150 the whole cash), and now
     # stores on each row the IVA its share would have released (`unapply_kept_iva_amount`);
@@ -163,6 +292,13 @@ provides:
     # of it from 2120. Rollback: the previous build does not cause the marker at the cashing
     # and reads it as IVA already caused, so before reverting record on this build the
     # cashing of each such cheque, and clear the marker of one the bank has still not cashed.
+    # CONTRACT: on an invoice that parked IEPS, that cashing also posts DR 2150 / CR 2180 for
+    # the IEPS of the marked share (parked x marker / the invoice's IVA), tagged `ieps_release`
+    # with the invoice and the cheque, and `iepsReleased` counts it (MNE-001-608, risk 3 of
+    # #891; LIEPS arts. 10 and 5o.-C): the cash on account carries it, so a later `receipt
+    # apply` nets it (590). Cash taken from the pool before the cashing under `defer_to_cashing`
+    # carries none. Rollback: the entries this build posted stay valid and are netted by the
+    # previous build too; revert the PR.
     # CONTRACT: a credit note issued while such a cheque waits still takes its IVA from 2125
     # alone, and now tags that line `held_restitution` with the cheque (MNE-001-607, #792
     # decision (A), risk 2 of #891); `bank check reconcile --receipt` then causes the marker
@@ -170,6 +306,13 @@ provides:
     # loses the 232.00 it covers, and `receipt reverse` posts no 2150 / 2120 pair for it. A
     # reversed note stops counting. Rollback: the previous build causes the whole marker, so
     # before reverting record the cashing of each such cheque on this build.
+    # CONTRACT: `entry reverse` and `entry void` of such a note after the cashing that netted
+    # it now also post DR 2150 / CR 2120 for its tagged IVA, one entry per cheque, of source
+    # held_restitution_reversal, dated with the reversal or with the cashing when the reversal
+    # is dated before it (MNE-001-612, risk 1 of #905; NIF B-1); `receipt reverse` mirrors it.
+    # The IVA paper counts it in that entry's month unless `note_reversal_after_cashing_iva`
+    # is `cashing_month`. Rollback: the previous build posts no pair, and these entries stay
+    # valid corrections under it.
     # CONTRACT: `credit-note issue` posts a note of type `anticipo` to anticipo_clientes
     # (2150) instead of devolucion_ventas (4400), and refuses it when its base is more than
     # the customer's advance invoices still hold in 2150 (MNE-001-515). The refusal is keyed
@@ -190,17 +333,53 @@ provides:
     # BCE sealed with the entity e.firma: cadena original by the SAT's vendored XSLT,
     # SHA-256 with RSA in Sello, noCertificado and Certificado, valid against the vendored
     # XSD (#442). Nothing is transmitted: a person uploads it in the SAT portal.
+    # CONTRACT: `e-accounting catalog generate` and `balance generate` report a file as
+    # deliverable, and archive it, only when the vendored SAT XSD accepts its bytes; a
+    # rejection or a missing xmllint is said and nothing is archived (#608, MNE-001-666).
+    # CONTRACT: the same holds for `voucher generate` and `subledger generate`, each against
+    # its own schema (PolizasPeriodo, AuxiliarCtas, AuxiliarFolios 1.3): the verdict is the
+    # blocking finding `xsd`, the leaf exits 4 and writes no file (#608, MNE-001-667).
+    # CONTRACT: the Polizas XML and the folio auxiliary declare the CFDI of a received credit
+    # note and of each stamped payroll receipt of a pay run, with TipCamb next to Moneda when
+    # the document has a rate; a voucher whose origin carries a CFDI the file does not declare
+    # gets the warning `origin-cfdi-without-node` (#608, MNE-001-896).
+    # CONTRACT: the files are named as the SAT's FAQ on electronic accounting, question 5,
+    # says (RFC + year + month + CT|BN|BC|PL|XC|XF; source in src/services/sat/anexo24/delivery.ts),
+    # and every generate and seal receipt carries `sat_zip_name`. `-o` ending in .zip writes
+    # that ZIP, one entry: the XML under its SAT name; the receipt's hash stays the XML's
+    # (#608, MNE-001-905).
     # CONTRACT: `diot export --layout sat` writes the DIOT batch .txt the SAT portal
     # uploads: 54 pipe-separated fields per third party, whole pesos, UTF-8, CRLF between
     # records, per the SAT instructivo of January 2025 cited in
     # src/services/sat/diot/sat-batch.ts (fiscal years 2025 onward; earlier periods are
-    # refused). It generates only; a person uploads it (#307).
+    # refused). It generates only; a person uploads it (#307). A vendor payment unapplied
+    # or reversed leaves the month of the undo, netted inside its third party's record; a
+    # third party whose month nets negative is refused by name (MNE-001-682). Under the
+    # panel key vendor_undo_iva_month = payment_month the undone application counts in no
+    # month instead, so the payment's month declares less and no month nets negative
+    # (MNE-001-754).
+    # CONTRACT: the IVA a month paid and may not credit (a non-deductible expense,
+    # MNE-001-906; the non-deductible share of a meal, MNE-001-908) goes in §3.4 field 37,
+    # «no cumple con requisitos» at 16 % (field 45 for a foreign supplier); fields 22 and
+    # 37 add to the record's IVA paid in whole pesos (MNE-001-918).
     # CONTRACT: the agent is told to write the entry and line descriptions of an
     # entity that keeps Mexican books in Spanish, whatever language it answers
     # in, because they become the Concepto of the Anexo 24 Polizas XML (#654,
     # #158). It is a prompt instruction, not a check: a person approves each
     # draft unless ingest_auto_post is on, and system templates reach the
-    # Concepto in English until MNE-001-173.
+    # Concepto in English until MNE-001-173. With ingest_auto_post on, the
+    # auto-post integrity gate holds for review a CFDI draft any of whose stored
+    # descriptions has no letter, or, on those books, does not read as Spanish
+    # by the word lists of src/ai/description-language.ts; no policy skips it
+    # (MNE-001-486, #683).
+    # CONTRACT: a line's foreign-currency origin crosses three more doors (MNE-001-1025,
+    # #1066). The agent's `draft_journal_entry` takes optional `currency`,
+    # `foreign_amount` and `exchange_rate` per line (tests/ai/tools/tool-schemas.golden.json),
+    # checked as `entry create` checks them. `entry export` APPENDS three columns,
+    # `currency`, `foreign_amount`, `exchange_rate`, after `line_description`: no column
+    # is removed, renamed or moved. `entry import` reads the export's own csv header by
+    # name and its ndjson rows; an `entry_key` csv reads by position as before.
+    # `entry line list` adds the same three fields. Rollback: revert; nothing is migrated.
 
 consumes: []                     # ningún contrato de otro repo de Sedecim hoy. Lo externo va en `external`
 
@@ -237,6 +416,59 @@ external:
     # Importe = the cash the paycheck handed over (0.00 when paid from 1 May 2024), its
     # SubsidioCausado = the whole subsidy of the period, and TotalOtrosPagos. The node is
     # checked against the SAT's nomina12.xsd, vendored in src/services/sat/cfdi40/xsd.
+    # CONTRACT: every TipoRegimen 02 payroll CFDI carries that OtroPago 002 node, with
+    # Importe 0.00 when the ISR is at or above the subsidy and SubsidioCausado 0.00 when
+    # none was caused (NOM105 of the SAT's matrix; #92, MNE-001-279). The worker's IMSS is
+    # Deduccion 001 and the INFONAVIT credit Deduccion 010, and TotalOtrasDeducciones and
+    # TotalImpuestosRetenidos are the sums of the Deduccion nodes written.
+    # CONTRACT: the payroll CFDI writes Fecha as AAAA-MM-DDThh:mm:ss (tdCFDI:t_FechaH) and
+    # FechaPago, FechaInicialPago, FechaFinalPago and FechaInicioRelLaboral as AAAA-MM-DD
+    # (tdCFDI:t_Fecha): the calendar days pay_periods and employees store, whatever the
+    # zone of the process (src/services/payroll/mx/cfdi-nomina-generator.ts, MNE-001-735,
+    # #601). The hour of Fecha is still the literal 10:00:00, not the local time of issue.
+    # CONTRACT: the payroll CFDI's parties carry their own data (#92, MNE-001-278):
+    # LugarExpedicion and the issuer's RegimenFiscal are legal_entities.tax_postal_code and
+    # tax_regime, RegistroPatronal is legal_entities.imss_registro_patronal, and
+    # DomicilioFiscalReceptor is employees.postal_code (five digits). A missing one answers
+    # 422 error.VALIDATION_ERROR.payroll.cfdi_parties_missing naming every missing datum and
+    # its command, before the PAC is called; no zero or placeholder is written.
+    # CONTRACT: the whole payroll CFDI passes cfdv40.xsd and nomina12.xsd (#92, MNE-001-928).
+    # The receiver is the employee's record: full name, RFC (natural person), CURP,
+    # NumSeguridadSocial and RiesgoPuesto (1-5, 99) for a TipoContrato 01-08, and ClaveEntFed
+    # from employees.work_state; a missing or malformed one is an item of the same 422.
+    # TipoContrato 09 and above writes no RegistroPatronal. SubTotal, ValorUnitario and
+    # Importe are TotalPercepciones + TotalOtrosPagos; Total = SubTotal - Descuento.
+    # The attribute is spelled Antigüedad, as the schema does.
+    # CONTRACT: the work-risk premium of the employer quota is the registration's (#1076,
+    # MNE-001-927): table imss_risk_premiums (migration 352), written by `entity risk-premium
+    # add`. POST /v1/payroll/pay-runs/:id/calculate of a Mexican run answers 422
+    # error.VALIDATION_ERROR.payroll.risk_premium_missing (details: registration, date) when a
+    # contribution day has no premium, and ...risk_premium_registration_missing (details:
+    # missing) without a registration; no paycheck is written and no class mean is charged.
+    # CONTRACT: POST /v1/payroll/paychecks/:id/cfdi-nomina stamps a paycheck once (MNE-001-736,
+    # #601). It holds the paycheck's row from its read to its write, in one transaction that
+    # stays open while the PAC answers. A paycheck whose cfdi_status is `stamped` (or a value
+    # the code does not know) answers 409 payrun.cfdi.already_stamped with the folio, before
+    # the PAC is called; NULL, pending, failed and cancelled are stamped. A stamp that waits
+    # longer than the pool's lock_timeout answers 409 payrun.cfdi.stamp_in_progress. A folio
+    # the PAC issued and the paycheck could not record answers 500 PAYROLL_CFDI_NOT_RECORDED
+    # and names the folio.
+    # CONTRACT: POST /v1/invoices/:id/cfdi/stamp stamps an invoice once (MNE-001-763, #696),
+    # by the rule of MNE-001-736 (src/services/integrations/mexico/pac/stamp-once.ts). It
+    # holds the invoice's row (FOR NO KEY UPDATE) from its read to its write, in one
+    # transaction that stays open while the PAC answers. An invoice whose cfdi_status is
+    # `stamped` answers 409 ar.invoice.cfdi.already_stamped with the folio, its status and
+    # stamped_at, before the PAC is called; NULL, pending, failed and cancelled are stamped.
+    # A stamp that waits longer than the pool's lock_timeout answers 409
+    # ar.invoice.cfdi.stamp_in_progress. A folio the PAC issued and the invoice could not
+    # record answers 500 INVOICE_CFDI_NOT_RECORDED and names the folio and the PAC.
+    # CONTRACT: a gap in the payroll data of the deployment answers 500 with its own code
+    # where it answered 500 INTERNAL_SERVER_ERROR «An unexpected error occurred» (MNE-001-822,
+    # #151): TAX_PARAMETERS_MISSING, TAX_PARAMETERS_YEAR_MISMATCH, TAX_PARAMETER_MISSING,
+    # TAX_RATES_MISSING, ISR_TARIFF_PERIOD_UNSUPPORTED, EMPLOYMENT_SUBSIDY_PERIOD_UNSUPPORTED and
+    # PAYROLL_ACCOUNT_MAPPING_MISSING, with the message in the negotiated language and
+    # Content-Language. The 422 of POST /v1/payroll/sua for a file that does not match the
+    # liability keeps its code and details, and its message now follows Accept-Language.
   - model-providers              # Anthropic y compatibles con OpenAI (incluye Hermes); hay camino manual sin modelo
     # CONTRACT: the compatible adapter (src/ai/providers/openai-compat.ts) sends
     # `reasoning_effort` on chat turns, compaction summaries and the init probe only when
@@ -257,6 +489,10 @@ external:
     # over its synthetic golden set; ingest, jobs run-due and init's import refuse it, and
     # a failover walk never moves into it (src/ai/providers/trial-endpoint.ts,
     # MNE-001-448, #644).
+    # CONTRACT: `mnemosine status` probes an `anthropic` profile through the SDK client
+    # the session builds (src/ai/providers/anthropic-client.ts): the profile's key or the
+    # SDK's own sources, its headers and its host, never the profile's base_url or
+    # headers, one 1-token request with no retry (MNE-001-447, #644).
   - aws-secrets-manager          # backend del vault de credenciales fiscales; local-dev en desarrollo
   - zkverify                     # anclaje de sellos; opcional
 

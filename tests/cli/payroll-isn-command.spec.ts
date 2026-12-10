@@ -79,7 +79,7 @@ const deps = {
   reportError: () => undefined,
 };
 
-const HOJAS = ['isn rate set', 'isn rate list', 'isn calculate', 'tax-deposit list'];
+const HOJAS = ['isn rate set', 'isn rate list', 'isn calculate', 'tax-deposit list', 'tax-deposit record'];
 
 let program: Command;
 let violaciones: ReturnType<typeof auditProgram>;
@@ -129,7 +129,7 @@ describe('the rulebook', () => {
     expect(violaciones).toEqual([]);
   });
 
-  it('ships exactly the four leaves and no invented surface', () => {
+  it('ships exactly the five leaves and no invented surface', () => {
     const hojas: string[] = [];
     const andar = (cmd: Command, prefijo: string[]) => {
       const ruta = [...prefijo, cmd.name()];
@@ -167,6 +167,7 @@ describe('the bilingual surface', () => {
     'isn calculate': 'calcular',
     'tax-deposit': 'entero',
     'tax-deposit list': 'listar',
+    'tax-deposit record': 'registrar',
   };
 
   it('gives every command below the family exactly one Spanish alias', () => {
@@ -822,6 +823,15 @@ describe('filaDePasivo', () => {
     expect(filaDePasivo(base, '2026-08-18').dias).toBe(-1);
   });
 
+  it('a US state row with no deposit date (MNE-001-979) shows it as not computed, with no days and never overdue', () => {
+    const state = { ...base, tax_type: 'sit', jurisdiction: 'US-CA', due_date: null, deposit_frequency: null };
+    const f = filaDePasivo(state, '2027-01-01');
+    expect(f.fecha_limite).toBe('');
+    expect(f.dias).toBe('');
+    expect(f.vencido).toBe(false);
+    expect(f.frecuencia).toBe('not_computed');
+  });
+
   it('never calls a settled row overdue, however old it is', () => {
     for (const status of ['deposited', 'waived']) {
       expect(filaDePasivo({ ...base, status }, '2027-01-01').vencido, status).toBe(false);
@@ -993,7 +1003,7 @@ describe('lineasDeLaCaptura', () => {
         '  exención mensual   8,000.00',
         '  vigencia           2026-01-01 -> (sin cierre: sigue vigente)',
         '  tabla              mx_isn_tasas_estatales (catálogo, sin tenant_id: la ley es la misma)',
-        '  alcanza            12 worker(s) carrying "JAL"',
+        '  alcanza            12 trabajadores llevan "JAL"',
       ]));
       for (const l of lines.slice(0, 9)) expect(l.slice(0, 21).trim().length, l).toBeGreaterThan(0);
     } finally {
@@ -1040,5 +1050,72 @@ describe('traducirErrorDeCaptura', () => {
   it('lets anything it does not recognise through untouched, instead of mislabelling it', () => {
     const suyo = new Error('connection terminated');
     expect(traducirErrorDeCaptura(suyo, 'JAL', '2026-01-01')).toBe(suyo);
+  });
+});
+
+// ============================================================
+// MNE-001-979 (#1084), part 2 · `tax-deposit record` · `entero registrar`
+//
+// It posts to the ledger, so the agent may not call it; what is typed is
+// refused before any connection is opened.
+// ============================================================
+
+describe('`tax-deposit record` is a posting leaf the agent may not call', () => {
+  it('declares irreversible, keeps the agent out, and says what it writes', () => {
+    const r = riskOf(buscar('tax-deposit record'));
+    expect(r?.risk).toBe('irreversible');
+    expect(r?.agentAllowed).toBe(false);
+    expect(r?.writes).toMatch(/employer_tax_liabilities/);
+    expect(r?.writes).toMatch(/journal_entries/);
+  });
+
+  it('takes the reference and the date, a dry run, a confirmation skip and the key it does not need', () => {
+    expect(largas('tax-deposit record')).toEqual(
+      expect.arrayContaining(['--reference', '--date', '--dry-run', '--yes', '--idempotency-key'])
+    );
+  });
+});
+
+describe('`tax-deposit record` refuses what is typed wrong without touching the database', () => {
+  async function runLeaf(...argv: string[]): Promise<{ exitCode: number; said: string }> {
+    let exitCode = -1;
+    const said: string[] = [];
+    const p = new Command('mnemosine');
+    registerPayrollIsnCommands(p, {
+      ...deps,
+      shutdown: (code: number) => {
+        exitCode = code;
+      },
+      reportError: (e: unknown) => {
+        said.push(e instanceof Error ? e.message : String(e));
+      },
+    });
+    await p.parseAsync(['node', 'mnemosine', ...argv]);
+    return { exitCode, said: said.join('\n') };
+  }
+
+  const ID = '5f1c8e3a-0000-4000-8000-000000000979';
+
+  it('refuses an id that is not a row id', async () => {
+    const r = await runLeaf('tax-deposit', 'record', '941-july', '--reference', 'T-1', '--date', '2026-08-05');
+    expect(r.exitCode).toBe(ExitCode.USAGE);
+    expect(r.said).toMatch(/"941-july" is not the id of a liability row/);
+  });
+
+  it('refuses a reference that is only blanks', async () => {
+    const r = await runLeaf('tax-deposit', 'record', ID, '--reference', '   ', '--date', '2026-08-05');
+    expect(r.exitCode).toBe(ExitCode.USAGE);
+    expect(r.said).toMatch(/--reference is the trace/);
+  });
+
+  it('refuses a reference longer than the column keeps', async () => {
+    const r = await runLeaf('tax-deposit', 'record', ID, '--reference', 'X'.repeat(101), '--date', '2026-08-05');
+    expect(r.exitCode).toBe(ExitCode.USAGE);
+    expect(r.said).toMatch(/at most 100 characters; this one has 101/);
+  });
+
+  it('refuses a date that does not exist', async () => {
+    const r = await runLeaf('tax-deposit', 'record', ID, '--reference', 'T-1', '--date', '2026-02-30');
+    expect(r.exitCode).toBe(ExitCode.USAGE);
   });
 });

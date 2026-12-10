@@ -9,6 +9,7 @@ import { t } from '../i18n/index.js';
 import readline from 'node:readline/promises';
 import {
   listCfdis,
+  findCfdiId,
   getCfdiByUuid,
   getClassificationTrail,
 } from '../services/xml-ingestion/cfdi-query-service.js';
@@ -259,13 +260,11 @@ export function registerCfdiCommand(program: Command, deps: CfdiCommandDeps): vo
   statusShow.action((uuid: string, opts: CommonOpts & { refresh?: boolean }) =>
     run(async () => {
       const ctx = await entityOf(opts);
-      const doc = await query<{ id: string }>(
-        `SELECT id FROM xml_documents WHERE entity_id = $1 AND cfdi_uuid = $2`,
-        [ctx.entityId, uuid]
-      );
-      if (doc.rows.length === 0) throw notFound({ key: 'fiscal_mx.cfdi.status.not_in_mirror', params: { uuid } });
+      // In any letter case, and refused before the SAT is asked when the entity holds it twice (MNE-001-724).
+      const id = await findCfdiId(ctx.entityId, uuid);
+      if (!id) throw notFound({ key: 'fiscal_mx.cfdi.status.not_in_mirror', params: { uuid } });
       if (opts.refresh) {
-        const checked = await new SATValidationService().validateAndUpdate(doc.rows[0].id);
+        const checked = await new SATValidationService().validateAndUpdate(id);
         if (checked?.status === 'cancelled') note(t('cfdi.status.bills_marked', { count: checked.billsMarked ?? 0 }));
       }
       const fila = await query<Record<string, unknown>>(
@@ -273,7 +272,7 @@ export function registerCfdiCommand(program: Command, deps: CfdiCommandDeps): vo
                 sat_fecha_cancelacion::text AS sat_fecha_cancelacion,
                 sat_validated_at::text AS sat_validated_at
            FROM xml_documents WHERE id = $1`,
-        [doc.rows[0].id]
+        [id]
       );
       if (!opts.refresh && fila.rows[0].sat_validated_at === null) {
         note(t('fiscal_mx.cfdi.status.never_checked'));
@@ -292,7 +291,7 @@ export function registerCfdiCommand(program: Command, deps: CfdiCommandDeps): vo
   declareRisk(statusSync, {
     risk: 'externo',
     agent: false,
-    llave: { sinLlave: 'a retry consults the SAT again and rewrites the cache' },
+    llave: { sinLlave: { key: 'fiscal_mx.cfdi.sync.retry_reconsults' } },
     writes: 'xml_documents (sat_* cache)',
   });
   statusSync.addHelpText('after', EJEMPLOS.statusSync);
@@ -353,8 +352,11 @@ export function registerCfdiCommand(program: Command, deps: CfdiCommandDeps): vo
           status: rastro.status,
         }) + (rastro.journal_entry_id ? ` · ${t('fiscal_mx.cfdi.explain.entry', { entry: rastro.journal_entry_id })}` : '')
       );
+      // MNE-001-906: the options a person may answer with `bill inbox answer`, and what was answered.
       const decisiones = (rastro.decisions as Array<Record<string, unknown>>).map((d) => ({
         id: d.id, severity: d.severity, question: d.question,
+        options: ((d.options ?? []) as Array<{ value: string }>).map((o) => o.value).join(' | '),
+        answer: d.answer ?? '', answered_at: d.answered_at ?? '',
       }));
       if (decisiones.length > 0) {
         render(decisiones, { ...opts, idField: 'id' });
@@ -369,6 +371,7 @@ export function registerCfdiCommand(program: Command, deps: CfdiCommandDeps): vo
 
   // ---- cfdi post ---------------------------------------------------
   // MNE-001-418 (#620): the hand door of an issued CFDI, postIssuedCfdiByHand. It asks no model.
+  // MNE-001-897 (#1074): an issued type E goes through it as the customer credit note of its invoice.
   const post = describeCommand(cfdi.command('post').alias('contabilizar'), 'help.cfdi.post.description');
   argumentByKey(post, '<uuid>', 'help.cfdi.post.argument.uuid');
   withContext(post);
@@ -377,8 +380,8 @@ export function registerCfdiCommand(program: Command, deps: CfdiCommandDeps): vo
   declareRisk(post, {
     risk: 'irreversible',
     agent: false,
-    llave: { innecesaria: 'one CFDI gives one invoice: a repeat finds its pre-registration closed, or an invoice with its UUID, and is refused' },
-    writes: 'invoices + invoice_lines + journal_entries + account_balances + pre_registrations + xml_documents',
+    llave: { innecesaria: t('fiscal_mx.cfdi.post.key_unneeded') },
+    writes: 'invoices + invoice_lines + credit_notes + journal_entries + account_balances + pre_registrations + xml_documents',
   });
   post.addHelpText('after', EJEMPLOS.post);
   post.action((uuid: string, opts: CommonOpts & { account?: string; yes?: boolean; user?: string }) =>
@@ -423,15 +426,17 @@ export function registerCfdiCommand(program: Command, deps: CfdiCommandDeps): vo
           [{
             invoice_number: r.invoice.number, status: r.invoice.status, amount_due: r.invoice.amountDue,
             entry_number: r.entry.number, dry_run: r.dryRun,
+            ...(r.creditNote ? { credit_note_number: r.creditNote.number } : {}),
           }],
           { json: true }
         );
         return;
       }
       const said = { uuid: doc.cfdi_uuid, rfc: doc.receptor_rfc, invoice: r.invoice.number, entry: r.entry.number, due: r.invoice.amountDue };
-      process.stdout.write(
-        dryRun ? `${deps.palette.bold(t('cfdi.post.would_post', said))}\n` : `${deps.palette.green('✔')} ${t('cfdi.post.posted', said)}\n`
-      );
+      const headline = r.creditNote
+        ? t(dryRun ? 'cfdi.post.would_post_credit_note' : 'cfdi.post.posted_credit_note', { ...said, note: r.creditNote.number })
+        : t(dryRun ? 'cfdi.post.would_post' : 'cfdi.post.posted', said);
+      process.stdout.write(dryRun ? `${deps.palette.bold(headline)}\n` : `${deps.palette.green('✔')} ${headline}\n`);
       render(
         r.lines.map((l) => ({ account: l.accountCode, name: l.accountName, debit: l.debit ?? '', credit: l.credit ?? '' })),
         { format: 'table', numeric: ['debit', 'credit'] }
@@ -440,8 +445,13 @@ export function registerCfdiCommand(program: Command, deps: CfdiCommandDeps): vo
       for (const ref of r.references) {
         note(t('cfdi.post.previous_account', { line: ref.line, code: ref.accountCode, name: ref.accountName }));
       }
+      // A note has no concept to code: its dry run ends at the headline and the entry.
       if (dryRun) {
-        note(t('cfdi.post.nothing_written', { id: r.preRegistrationId }));
+        if (!r.creditNote) note(t('cfdi.post.nothing_written', { id: r.preRegistrationId }));
+        return;
+      }
+      if (r.creditNote) {
+        note(t('cfdi.post.credit_note_next', { note: r.creditNote.number, invoice: r.invoice.number, total: r.creditNote.total }));
         return;
       }
       const parked = method === 'PPD' && (await (deps.parkedReceipts ?? listRepAparcados)(ctx.entityId, 1)).length > 0;

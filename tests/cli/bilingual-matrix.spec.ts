@@ -151,6 +151,9 @@ const TOP_LEVEL: Record<string, string> = {
   // sale antes de recibir— y confundirlos en la terminal sería confundirlos
   // en los libros.
   prepaid: 'pago-anticipado',
+  // MNE-001-299: the revenue side of the same register. «ingreso-diferido» names the
+  // contract liability by what it becomes, not «anticipo», which is 2150's.
+  'deferred-revenue': 'ingreso-diferido',
   // D1: el devengo de prestaciones. `payroll`·`nomina` es la familia y
   // `accrue`·`devengar` su acto — no `provision`, que el registro de comandos
   // adjudicó a fiscal-us (la provisión del impuesto corporativo) en su
@@ -192,6 +195,12 @@ const TOP_LEVEL: Record<string, string> = {
   filing: 'declaracion',
   // MNE-001-457: the annual return's family (catalog §5.21, registry :262).
   annual: 'anual',
+  // MNE-001-298: PTU is the abbreviation in both languages (registry R2), as isn.
+  ptu: '',
+  // MNE-001-982: the W-2, the same abbreviation in both languages (registry R2).
+  w2: '',
+  // MNE-001-328: the figures of the law with their validity and source.
+  'legal-parameter': 'parametro-legal',
   // F08a: el ISN tampoco — es la sigla del impuesto, igual en los dos idiomas.
   isn: '',
   'tax-deposit': 'entero',
@@ -253,8 +262,10 @@ const SUBCOMMANDS: Record<string, Record<string, string>> = {
   // F06b: la reapertura auditada del periodo cerrado gana su hoja.
   period: { list: 'listar', show: 'ver', open: 'abrir', reopen: 'reabrir' },
   year: { list: 'listar', show: 'ver', create: 'crear' },
-  vendor: { list: 'listar', show: 'ver', create: 'crear', edit: 'editar', terms: 'terminos' },
-  bill: { list: 'listar', show: 'ver', create: 'crear', line: 'linea', approve: 'aprobar' },
+  // MNE-001-664: `vendor tax set`, under the alias of `customer tax`.
+  vendor: { list: 'listar', show: 'ver', create: 'crear', edit: 'editar', terms: 'terminos', tax: 'fiscal' },
+  // MNE-001-947: `bill void`.
+  bill: { list: 'listar', show: 'ver', create: 'crear', line: 'linea', approve: 'aprobar', void: 'anular' },
   customer: {
     list: 'listar', show: 'ver', create: 'crear', edit: 'editar',
     archive: 'archivar', restore: 'restaurar', tax: 'fiscal',
@@ -277,6 +288,7 @@ const SUBCOMMANDS: Record<string, Record<string, string>> = {
   // R4: `rate` es calificador de `fx`, como `statement` lo es de `bank`.
   fx: { rate: 'tipo' },
   prepaid: { create: 'crear', list: 'listar', show: 'ver', run: 'ejecutar' },
+  'deferred-revenue': { create: 'crear', run: 'ejecutar' },
   payroll: { accrue: 'devengar' },
   'pay-run': { create: 'crear', calculate: 'calcular', approve: 'aprobar' },
   'pay-schedule': { create: 'crear', list: 'listar' },
@@ -297,10 +309,18 @@ const SUBCOMMANDS: Record<string, Record<string, string>> = {
   // MNE-001-070: nested one level down, `imss sua`; the path is split on spaces.
   'imss sua': { export: 'exportar' },
   // MNE-001-457: `annual figure record`, nested the same way.
-  annual: { figure: 'cifra' },
+  // MNE-001-300: `annual income-tax close`, beside it.
+  annual: { figure: 'cifra', 'income-tax': 'isr' },
   'annual figure': { record: 'registrar' },
-  // MNE-001-577: `filing record`, beside the workpaper group of MNE-001-060.
-  filing: { workpaper: 'papel-trabajo', record: 'registrar' },
+  'annual income-tax': { close: 'cerrar' },
+  // MNE-001-298: `ptu close`, the PTU of the year proposed at close.
+  ptu: { close: 'cerrar' },
+  // MNE-001-328: `legal-parameter list|import`.
+  'legal-parameter': { list: 'listar', import: 'importar' },
+  // MNE-001-577: `filing record`, beside the workpaper group of MNE-001-060; MNE-001-629: `filing correct`.
+  filing: { workpaper: 'papel-trabajo', record: 'registrar', correct: 'corregir' },
+  // MNE-001-982: one worker's W-2, box by box; part 2, the W-3 against the four 941s.
+  w2: { prepare: 'preparar', reconcile: 'conciliar' },
   // G1b: las dos hojas de fase 1 del catálogo.
   cashflow: { generate: 'generar', reconcile: 'conciliar' },
   subscription: { delivery: 'entrega' },
@@ -409,7 +429,7 @@ describe('Spanish surface is complete', () => {
 
   // Every accounting family added on the kernel: one assertion, so a new family
   // only has to appear in SUBCOMMANDS to be held to the bilingual policy.
-  it.each(['entry', 'period', 'year', 'vendor', 'bill', 'customer', 'invoice', 'report', 'outbox', 'question', 'receipt', 'receipt cause', 'credit-note', 'ar', 'backup', 'bank', 'prepaid', 'payroll', 'pay-run', 'pay-schedule', 'pay-period', 'garnishment', 'employee', 'payslip', 'imss sua', 'annual', 'annual figure', 'filing', 'web', 'tenant', 'user'])(
+  it.each(['entry', 'period', 'year', 'vendor', 'bill', 'customer', 'invoice', 'report', 'outbox', 'question', 'receipt', 'receipt cause', 'credit-note', 'ar', 'backup', 'bank', 'prepaid', 'deferred-revenue', 'payroll', 'pay-run', 'pay-schedule', 'pay-period', 'garnishment', 'employee', 'payslip', 'imss sua', 'annual', 'annual figure', 'annual income-tax', 'ptu', 'filing', 'w2', 'web', 'tenant', 'user'])(
     '%s subcommands are bilingual',
     (family) => {
       const text = help(...family.split(' '));

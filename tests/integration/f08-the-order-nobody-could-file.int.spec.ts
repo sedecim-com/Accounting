@@ -51,6 +51,7 @@ const CASCADE_INPUT = {
   disposable_earnings: 2000,
   gross_wages: 2500,
   pay_frequency: 'biweekly' as const,
+  pay_date: '2026-07-31',
 };
 
 const SCOPE = entityScope(TENANT, ENTITY);
@@ -560,8 +561,10 @@ describe('Witness WIT-02 · en el borde del 100 %, el redondeo no cobra un centa
     const edge = { ...CASCADE_INPUT, disposable_earnings: 1000.04 };
     const cascade = await calculateGarnishments(edge);
     expect(cascade.per_order).toHaveLength(4);
-    expect(cascade.per_order.map((o) => o.amount)).toEqual([550.02, 150, 150, 150]);
-    expect(cascade.total_withheld).toBe(1000.02);
+    // MNE-001-984: the loans share the CCPA ordinary ceiling (biweekly, min(250.01, 565.04)),
+    // and 550.02 of support already passes it, so each takes 0.00 (it was 150.00).
+    expect(cascade.per_order.map((o) => o.amount)).toEqual([550.02, 0, 0, 0]);
+    expect(cascade.total_withheld).toBe(550.02);
     const sumOfLines = cascade.per_order.reduce((n, o) => n + Math.round(o.amount * 100), 0);
     expect(sumOfLines).toBeLessThanOrEqual(100004);
     await clearOrders();

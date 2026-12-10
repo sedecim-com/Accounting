@@ -6,7 +6,11 @@ import Decimal from 'decimal.js';
 // stored (0.00 from 1 May 2024) and the whole subsidy caused, and the result is
 // checked against the SAT's own nomina12.xsd.
 
-vi.mock('../../../src/database/connection.js', () => ({ query: vi.fn() }));
+// The generator runs on one transaction since MNE-001-736: its client is this same double.
+vi.mock('../../../src/database/connection.js', () => {
+  const query = vi.fn();
+  return { query, withTransaction: (fn: (tx: unknown) => unknown) => fn({ query, on: vi.fn(), off: vi.fn() }) };
+});
 vi.mock('../../../src/services/integrations/mexico/pac/pac-router.js', () => ({
   pacRouter: { stamp: vi.fn() },
 }));
@@ -28,15 +32,18 @@ async function xmlFor(over: Record<string, string>): Promise<string> {
     if (/FROM paychecks p/.test(sql)) {
       return {
         rows: [{
+          cfdi_uuid: null, cfdi_status: null, cfdi_stamped_at: null,
           paycheck_id: 'pc-1', tenant_id: 't-1', gross_earnings: '100.00', net_pay: '100.00',
           isr_withheld: '10.00', subsidio_empleo: '100.00', subsidio_entregado_efectivo: '0',
           imss_employee: '0', infonavit_withheld: '0',
           period_start: '2026-03-01', period_end: '2026-03-15', pay_date: '2026-03-15', tax_year: 2026,
-          emp_first: 'Ana', emp_last: 'Prueba', emp_second_last: null, emp_rfc: null, emp_curp: null,
-          emp_nss: null, emp_number: 'E1', tipo_regimen_sat: '02', tipo_contrato_sat: '01',
+          emp_first: 'Ana', emp_last: 'Prueba', emp_second_last: null, emp_rfc: 'XOJI740919U48', emp_curp: 'XOJI740919MQTDMN01',
+          emp_nss: '12345678901', emp_sbc: '400.0000', emp_work_state: 'QUE', emp_number: 'E1', tipo_regimen_sat: '02', tipo_contrato_sat: '01',
           tipo_jornada_sat: '01', riesgo_puesto: '1', puesto: null, hire_date: '2026-01-05',
           entity_tax_id: 'AAA010101AAA', entity_name: 'Empresa',
-          run_type: 'regular', pay_frequency: 'quincenal', ...over,
+          // The parties' own data (MNE-001-278): without them the stamp is refused.
+          entity_tax_regime: '601', entity_postal_code: '06600', entity_imss_registration: 'A1234567890', emp_postal_code: '06600',
+          run_id: 'run-1', run_status: 'approved', run_type: 'regular', pay_frequency: 'quincenal', ...over,
         }],
       };
     }
@@ -48,7 +55,7 @@ async function xmlFor(over: Record<string, string>): Promise<string> {
         }],
       };
     }
-    return { rows: [] };
+    return { rows: [], rowCount: 1 };
   });
   const r = await generateAndStampCfdiNomina(
     'pc-1', { tenantId: 't-1', userId: 'u-1' },
@@ -63,19 +70,20 @@ const attr = (xml: string, name: string): Decimal => {
   return new Decimal(m![1]);
 };
 
+/**
+ * SubTotal = TotalPercepciones + TotalOtrosPagos and Total = SubTotal − Descuento (MNE-001-928,
+ * the standard's NOM20 and NOM21); a receipt with no deduction writes no Descuento (MNE-001-924).
+ */
 function expectTotalIdentity(xml: string): void {
-  const sum = attr(xml, 'SubTotal').minus(attr(xml, 'Descuento')).plus(attr(xml, 'TotalOtrosPagos'));
-  expect(attr(xml, 'Total').toFixed(2)).toBe(sum.toFixed(2));
+  const discount = /\bDescuento="/.test(xml) ? attr(xml, 'Descuento') : new Decimal(0);
+  expect(attr(xml, 'SubTotal').toFixed(2)).toBe(attr(xml, 'TotalPercepciones').plus(attr(xml, 'TotalOtrosPagos')).toFixed(2));
+  expect(attr(xml, 'Total').toFixed(2)).toBe(attr(xml, 'SubTotal').minus(discount).toFixed(2));
 }
 
 /**
  * The generated OtrosPagos inside a minimal hand-written Nomina, as the plan
- * of #600 allows. The whole generated complement does not pass nomina12.xsd
- * yet for four reasons outside the subsidy node, all of them for #92
- * (MNE-001-278, MNE-001-279): the attribute is written `Antiguedad` and the
- * schema names it `Antigüedad`; `NumSeguridadSocial=""` when the worker has no
- * NSS; the fallback `RiesgoPuesto="01"` is not in c_RiesgoPuesto (1 to 5, 99);
- * and `Deducciones` has no `Deduccion` child when nothing is deducted.
+ * of #600 allows. The whole generated complement passes nomina12.xsd since
+ * MNE-001-928, whose spec judges it (mne-001-928-payroll-cfdi-xsd.spec.ts).
  */
 function minimalComplementWith(xml: string): string {
   const node = /<nomina12:OtrosPagos>[\s\S]*<\/nomina12:OtrosPagos>/.exec(xml);
@@ -105,7 +113,9 @@ describe('the employment subsidy node of the payroll CFDI', () => {
     expect(xml).toContain('<nomina12:SubsidioAlEmpleo SubsidioCausado="100.00"/>');
     expect(xml).toContain('TotalOtrosPagos="0.00"');
     expect(xml).not.toMatch(/TipoDeduccion="002"/);
-    expect(xml).toContain('TotalImpuestosRetenidos="0.00"');
+    // With no Deduccion 002 the attribute must not exist (standard, revision C; MNE-001-923),
+    // and with no deduction at all neither do the node nor the discount (MNE-001-924).
+    expect(xml).not.toMatch(/TotalImpuestosRetenidos|Deducciones|Descuento/);
     expectTotalIdentity(xml);
   });
 
@@ -134,19 +144,27 @@ describe('the employment subsidy node of the payroll CFDI', () => {
     expect(verdict.errors.join('\n')).toMatch(/TipoOtroPago/);
   });
 
-  it('T13 · ISR above the subsidy: no OtrosPagos, and the ISR deduction is the difference', async () => {
+  // MNE-001-279 (#92) reversed the first half of T13: a TipoRegimen 02 receipt
+  // always declares OtroPago 002 (NOM105), so the ordinary band carries it too.
+  it('T13 · ISR above the subsidy: OtroPago 002 with Importe 0.00, and the ISR deduction is the difference', async () => {
     const xml = await xmlFor({ isr_withheld: '150.00', net_pay: '50.00' });
-    expect(xml).not.toMatch(/OtrosPagos|OtroPago/);
+    expect(xml).toMatch(/<nomina12:OtroPago TipoOtroPago="002"[^>]* Importe="0\.00">/);
+    expect(xml).toContain('<nomina12:SubsidioAlEmpleo SubsidioCausado="100.00"/>');
+    expect(xml).toContain('TotalOtrosPagos="0.00"');
     expect(xml).toContain('<nomina12:Deduccion TipoDeduccion="002" Clave="ISR" Concepto="ISR" Importe="50.00"/>');
-    expect(employmentSubsidyOtherPayment({ isr: '150.00', subsidyCaused: '100.00', cashHandedOver: '0' })).toBeNull();
-    expect(employmentSubsidyOtherPayment({ isr: '100.00', subsidyCaused: '100.00', cashHandedOver: '0' })).toBeNull();
+    expectTotalIdentity(xml);
+    const ordinary = { subsidyCaused: '100.00', cashHandedOver: '0' };
+    expect(employmentSubsidyOtherPayment({ isr: '150.00', ...ordinary, regime: '02' })?.total).toBe('0.00');
+    expect(employmentSubsidyOtherPayment({ isr: '100.00', ...ordinary, regime: '02' })?.total).toBe('0.00');
+    // Outside TipoRegimen 02 the key 002 is not allowed (NOM106): no node, as before.
+    expect(employmentSubsidyOtherPayment({ isr: '150.00', ...ordinary, regime: '09' })).toBeNull();
+    expect(employmentSubsidyOtherPayment({ isr: '100.00', ...ordinary, regime: '09' })).toBeNull();
   });
 
   it('the pure function states the cash it is given and never more than the subsidy caused', () => {
-    expect(employmentSubsidyOtherPayment({ isr: '10.00', subsidyCaused: '100.00', cashHandedOver: '0' })?.total).toBe('0.00');
-    expect(employmentSubsidyOtherPayment({ isr: '10.00', subsidyCaused: '100.00', cashHandedOver: '90' })?.total).toBe('90.00');
-    expect(() =>
-      employmentSubsidyOtherPayment({ isr: '10.00', subsidyCaused: '100.00', cashHandedOver: '100.01' })
-    ).toThrow(/100\.01.*100\.00/);
+    const excess = { isr: '10.00', subsidyCaused: '100.00', regime: '02' };
+    expect(employmentSubsidyOtherPayment({ ...excess, cashHandedOver: '0' })?.total).toBe('0.00');
+    expect(employmentSubsidyOtherPayment({ ...excess, cashHandedOver: '90' })?.total).toBe('90.00');
+    expect(() => employmentSubsidyOtherPayment({ ...excess, cashHandedOver: '100.01' })).toThrow(/100\.01.*100\.00/);
   });
 });

@@ -6,10 +6,18 @@ vi.mock('../../src/utils/logger.js', () => ({
 vi.mock('../../src/services/accounting/posting.js', () => ({
   createJournalEntry: vi.fn(async () => ({ id: 'je-1' })),
 }));
+// MNE-001-616: the receivable an invoice was born with is read through
+// report-service. The real helper runs (its SQL reaches the fake client),
+// wrapped in a spy so a test can say which layer was asked, on which client.
+vi.mock('../../src/services/reporting/report-service.js', async (importOriginal) => {
+  const real = await importOriginal<typeof import('../../src/services/reporting/report-service.js')>();
+  return { ...real, queryInvoiceEntryNetOnAccount: vi.fn(real.queryInvoiceEntryNetOnAccount) };
+});
 
 import Decimal from 'decimal.js';
 import type pg from 'pg';
 import {
+  assertBankCurrency,
   postBillEntry,
   postCustomerPaymentEntry,
   postInvoiceEntry,
@@ -18,8 +26,10 @@ import {
 import type { Bill, BillLine, Invoice, InvoiceLine } from '../../src/types/index.js';
 import type { ContextoCambiario } from '../../src/services/accounting/moneda-origen.js';
 import { createJournalEntry } from '../../src/services/accounting/posting.js';
+import { queryInvoiceEntryNetOnAccount } from '../../src/services/reporting/report-service.js';
 
 const mockCreate = createJournalEntry as unknown as Mock;
+const bornReader = queryInvoiceEntryNetOnAccount as unknown as Mock;
 
 const ENTITY = 'e0000000-0000-0000-0000-000000000001';
 const USER = 'u0000000-0000-0000-0000-000000000001';
@@ -56,6 +66,10 @@ function fakeClient(
     /** MNE-001-597 · what the bill's entries parked in 1135, and what its live rows stored. */
     parked?: string;
     released?: string;
+    /** MNE-001-862 · the firm's answer to fx_conversion_cent_difference (none: the catalogue default). */
+    centPolicy?: string;
+    /** MNE-001-955 · the firm's answer to fx_payment_through_other_currency_account (none: the catalogue default). */
+    bankPolicy?: string;
   } = {}
 ): pg.PoolClient {
   const query = async (
@@ -67,14 +81,23 @@ function fakeClient(
     sqlLog.push({ sql, params: p });
     // La moneda funcional VA ANTES que la rama genérica de legal_entities:
     // las dos consultan la misma tabla y se distinguen por la columna.
-    if (sql.includes('functional_currency')) {
+    // MNE-001-865: the parked cap reads the functional currency too, for an opening document's rate.
+    if (sql.includes('functional_currency') && !sql.includes('AS parked')) {
       return { rows: [{ functional_currency: 'MXN' }] };
     }
     if (sql.includes('SELECT tenant_id FROM legal_entities')) {
       return { rows: [{ tenant_id: 't0000000-0000-0000-0000-000000000001' }] };
     }
     // No policy row: `fuente_tipo_cambio` answers with its catalog default (dof).
-    if (sql.includes('FROM policy_decisions')) return { rows: [] };
+    if (sql.includes('FROM policy_decisions')) {
+      return {
+        rows: opts.centPolicy && p[1] === 'fx_conversion_cent_difference'
+          ? [{ key: p[1], status: 'resolved', resolved_value: opts.centPolicy, question: '', resolution_notes: null, jurisdiction: null }]
+          : opts.bankPolicy && p[1] === 'fx_payment_through_other_currency_account'
+            ? [{ key: p[1], status: 'resolved', resolved_value: opts.bankPolicy, question: '', resolution_notes: null, jurisdiction: null }]
+            : [],
+      };
+    }
     if (sql.includes('FROM exchange_rates')) {
       const published = opts.publishedRate === undefined ? '17.5000000000' : opts.publishedRate;
       // Only the direct pair is published; the inverse lookup finds nothing.
@@ -157,6 +180,7 @@ function cuadre(): void {
 
 beforeEach(() => {
   mockCreate.mockClear();
+  bornReader.mockClear();
   sqlLog.length = 0;
 });
 
@@ -278,6 +302,47 @@ describe('postVendorPaymentEntry · la mitad realizada de NIF B-15', () => {
     cuadre();
   });
 
+  it('MNE-001-862 · the tranche that finishes a bill debits what the payable still holds, the cent on a line without origin', async () => {
+    // USD 5.40 at 18.2345 was born at 98.47; the first half took 49.23, so
+    // this one takes 49.24: 49.23 with its dollars and 0.01 in pesos only.
+    await postVendorPaymentEntry(
+      fakeClient(),
+      pago({ payment_amount: '2.7000' }),
+      USER,
+      contexto({
+        tasaPago: '18.2345000000',
+        aplicaciones: [
+          { billId: 'b1', numero: 'B-1', aplicado: '2.70', descuento: '0', tasaHistorica: '18.2345000000', priorApplied: '2.70' },
+        ],
+      })
+    );
+    const payable = lines().filter((l) => l.account_id === 'acct:cxp');
+    expect(payable.map((l) => [l.debit_amount, l.foreign_debit])).toEqual([['49.2300', '2.7000'], ['0.0100', undefined]]);
+    expect(de('acct:utilidad_cambiaria')?.credit_amount).toBe('0.0100');
+    cuadre();
+  });
+
+  it('MNE-001-862 · a tranche whose own product rounds up gives the cent back to the payable', async () => {
+    // At 18.2345, 0.03 → 0.547035 → 0.55 and 0.06 → 1.09407 → 1.09: after a
+    // first 0.03 the second one takes 0.54, so 0.01 is credited back, in pesos only.
+    await postVendorPaymentEntry(
+      fakeClient(),
+      pago({ payment_amount: '0.0300' }),
+      USER,
+      contexto({
+        tasaPago: '18.2345000000',
+        aplicaciones: [
+          { billId: 'b1', numero: 'B-1', aplicado: '0.03', descuento: '0', tasaHistorica: '18.2345000000', priorApplied: '0.03' },
+        ],
+      })
+    );
+    const payable = lines().filter((l) => l.account_id === 'acct:cxp');
+    expect(payable.map((l) => [l.debit_amount, l.credit_amount, l.foreign_debit]))
+      .toEqual([['0.5500', null, '0.0300'], [null, '0.0100', undefined]]);
+    expect(de('acct:perdida_cambiaria')?.debit_amount).toBe('0.0100');
+    cuadre();
+  });
+
   it('sin brecha de tasas no se pide NINGÚN rol cambiario: los roles se piden solo si la diferencia existe', async () => {
     await postVendorPaymentEntry(
       fakeClient(),
@@ -302,6 +367,66 @@ describe('postVendorPaymentEntry · the bank account currency (review of #500)',
       postVendorPaymentEntry(fakeClient({ bankCurrency: 'MXN' }), pago(), USER, contexto())
     ).rejects.toThrow(/USD but its bank account is kept in MXN/);
     expect(mockCreate).not.toHaveBeenCalled();
+  });
+
+  // MNE-001-955 · fx_payment_through_other_currency_account = bank_amount.
+  const bornAt18 = () => contexto({
+    aplicaciones: [{ billId: 'b1', numero: 'B-1', aplicado: '1000.00', descuento: '0', tasaHistorica: '18.0000000000' }],
+  });
+
+  it('under bank_amount the bank line is what the bank took and the gap is realised loss: 18,400.00 against 18,000.00 → 6320 400.00', async () => {
+    await postVendorPaymentEntry(
+      fakeClient({ bankCurrency: 'MXN', bankPolicy: 'bank_amount' }), pago({ bank_amount: '18400.00' }), USER, bornAt18()
+    );
+    const bankLine = de('acct:banco-gl');
+    expect(Number(bankLine?.credit_amount)).toBe(18400);
+    expect(bankLine?.foreign_credit ?? null).toBeNull();
+    expect(Number(de('acct:perdida_cambiaria')?.debit_amount)).toBe(400);
+    cuadre();
+  });
+
+  it('a value of the key this reader does not know fails closed', async () => {
+    await expect(postVendorPaymentEntry(
+      fakeClient({ bankCurrency: 'MXN', bankPolicy: 'somewhere' }), pago({ bank_amount: '18400.00' }), USER, bornAt18()
+    )).rejects.toThrow(/fx_payment_through_other_currency_account.*somewhere/);
+    expect(mockCreate).not.toHaveBeenCalled();
+  });
+
+  it('an account kept in a third currency is refused under bank_amount: the amount is taken in the books\' currency only', async () => {
+    await expect(postVendorPaymentEntry(
+      fakeClient({ bankCurrency: 'EUR', bankPolicy: 'bank_amount' }), pago({ bank_amount: '18400.00' }), USER, bornAt18()
+    )).rejects.toThrow(/kept in EUR/);
+    expect(mockCreate).not.toHaveBeenCalled();
+  });
+
+  it('under bank_amount a payment with no bank amount is refused, naming --bank-amount', async () => {
+    await expect(postVendorPaymentEntry(
+      fakeClient({ bankCurrency: 'MXN', bankPolicy: 'bank_amount' }), pago(), USER, bornAt18()
+    )).rejects.toThrow(/--bank-amount/);
+    expect(mockCreate).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['in the functional currency', undefined, undefined, /currency the books are kept in/],
+    ['through a USD account', 'USD', contexto(), /payment's own currency/],
+    ['through no account', undefined, contexto(), /names no bank account/],
+  ] as const)('a bank amount given for a payment %s is refused, not ignored', async (_name, bankCurrency, fx, message) => {
+    await expect(postVendorPaymentEntry(
+      fakeClient({ bankCurrency, bankPolicy: 'bank_amount' }),
+      pago({ bank_amount: '18400.00', ...(bankCurrency === undefined && fx ? { bank_account_id: null } : {}) }),
+      USER,
+      fx
+    )).rejects.toThrow(message);
+    expect(mockCreate).not.toHaveBeenCalled();
+  });
+});
+
+// MNE-001-1150 · Neither posting calls it any more; `payment trace record --bank` still does.
+describe('assertBankCurrency · linking a bank account afterwards', () => {
+  it('refuses an account kept in another currency, naming both, and lets the same currency or no currency through', () => {
+    expect(() => assertBankCurrency({ currency: 'MXN' }, 'USD', 'PMT-9')).toThrow(/PMT-9 is in USD but its bank account is kept in MXN/);
+    expect(() => assertBankCurrency({ currency: 'USD' }, 'USD', 'PMT-9')).not.toThrow();
+    expect(() => assertBankCurrency({ currency: null }, 'USD', 'PMT-9')).not.toThrow();
   });
 });
 
@@ -414,15 +539,16 @@ describe('postCustomerPaymentEntry · MNE-001-082: the realised difference of a 
   });
 
   it('a partial tranche is credited telescopically, so the tranches add up to the whole', async () => {
-    // At 18.2345, 0.01 converts to 0.1823 and 0.02 to 0.3647: the second
-    // cent takes 0.1824 off the receivable, not its own rounded 0.1823.
+    // At 18.2345, 0.03 converts to 0.547035 → 0.55 and 0.06 to 1.09407 →
+    // 1.09: the second three cents take 0.54 off the receivable, not their
+    // own rounded 0.55 (MNE-001-862: the conversion rounds to the cent).
     await postCustomerPaymentEntry(
       fakeClient(),
-      pago({ payment_amount: '0.0100' }),
+      pago({ payment_amount: '0.0300' }),
       USER,
-      tranche({ aplicado: '0.01', priorApplied: '0.0100', tasaHistorica: '18.2345000000' })
+      tranche({ aplicado: '0.03', priorApplied: '0.0300', tasaHistorica: '18.2345000000' })
     );
-    expect(receivableNet().toFixed(4)).toBe('0.1824');
+    expect(receivableNet().toFixed(4)).toBe('0.5400');
     cuadre();
   });
 
@@ -432,10 +558,101 @@ describe('postCustomerPaymentEntry · MNE-001-082: the realised difference of a 
     expect(lines().filter((l) => l.account_id === 'acct:cxc')).toHaveLength(1);
   });
 
-  it('refuses dollars deposited into a bank account kept in pesos, naming both currencies', async () => {
+  it('the closing tranche reads what the receivable was born with through report-service, on the same client (MNE-001-616)', async () => {
+    // By hand: USD 1 000.00 born at 17.50 is 17 500.0000, a ten-thousandth over
+    // (17 500.0001); 400.00 collected before at 17.50 took 7 000.0000. The last
+    // 600.00 credits 17 500.0001 − 7 000.0000 = 10 500.0001: 10 500.0000 at the
+    // rate plus 0.0001 of rounding. Cash at 18.00 is 10 800.0000, so the gain is
+    // 10 800.0000 − 10 500.0001 = 299.9999.
+    const client = fakeClient({ bornDebit: '17500.0001' });
+    await postCustomerPaymentEntry(
+      client,
+      pago({ payment_amount: '600.0000' }),
+      USER,
+      tranche({ aplicado: '600.00', priorApplied: '400.0000', tasaHistorica: '17.5000000000' })
+    );
+    expect(bornReader.mock.calls).toEqual([[ENTITY, 'inv-1', 'acct:cxc', client]]);
+    // Its SQL ran on the caller's transaction client, once.
+    expect(sqlLog.filter((q) => q.sql.includes('AS born')).map((q) => q.params)).toEqual([['inv-1', ENTITY, 'acct:cxc']]);
+    expect(receivableNet().toFixed(4)).toBe('10500.0001');
+    const [truthful, remainder] = lines().filter((l) => l.account_id === 'acct:cxc');
+    expect(truthful.credit_amount).toBe('10500.0000');
+    expect(remainder.credit_amount).toBe('0.0001');
+    expect(de('acct:utilidad_cambiaria')?.credit_amount).toBe('299.9999');
+    cuadre();
+  });
+
+  it('a tranche that does not close the invoice never asks what it was born with', async () => {
+    await postCustomerPaymentEntry(
+      fakeClient({ bornDebit: '17500.0001' }),
+      pago({ payment_amount: '400.0000' }),
+      USER,
+      tranche({ aplicado: '400.00', priorApplied: '0', tasaHistorica: '17.5000000000' })
+    );
+    expect(bornReader).not.toHaveBeenCalled();
+    expect(receivableNet().toFixed(4)).toBe('7000.0000');
+  });
+
+  it('refuses dollars deposited into a bank account kept in pesos, naming both currencies, the key and the flag', async () => {
     await expect(
       postCustomerPaymentEntry(fakeClient({ bankCurrency: 'MXN' }), pago(), USER, receipt('18.0000000000'))
-    ).rejects.toThrow(/USD but its bank account is kept in MXN/);
+    ).rejects.toThrow(/USD but its bank account is kept in MXN.*fx_payment_through_other_currency_account.*--bank-amount/);
+    expect(mockCreate).not.toHaveBeenCalled();
+  });
+
+  // MNE-001-1150 · the receipt twin of MNE-001-955: fx_payment_through_other_currency_account = bank_amount.
+  const bornAt18 = () => receipt('18.3000000000').aplicaciones.map((a) => ({ ...a, tasaHistorica: '18.0000000000' }));
+  const at18 = (): ContextoCambiario => ({ ...receipt('18.3000000000'), aplicaciones: bornAt18() });
+
+  it.each([
+    ['credited 18,400.00 against 18,000.00: 400.00 of realised gain', '18400.00', 'acct:utilidad_cambiaria', 'credit_amount', /realized FX gain 400\.0000 MXN/],
+    ['credited 17,900.00 against 18,000.00: 100.00 of realised loss', '17900.00', 'acct:perdida_cambiaria', 'debit_amount', /realized FX loss 100\.0000 MXN/],
+  ] as const)('under bank_amount the bank line is what the bank %s', async (_name, amount, account, side, memo) => {
+    await postCustomerPaymentEntry(
+      fakeClient({ bankCurrency: 'MXN', bankPolicy: 'bank_amount' }), pago({ bank_amount: amount }), USER, at18()
+    );
+    const bank = de('acct:banco-gl');
+    expect(bank?.debit_amount).toBe(`${amount}00`);
+    expect(bank?.currency_code ?? null).toBeNull();
+    expect(bank?.foreign_debit ?? null).toBeNull();
+    expect(bank?.description).toBe(`Payment received PMT-USD-1: ${amount} MXN the bank credited for 1000.00 USD`);
+    // Each receivable still leaves at the rate its invoice was born with.
+    expect(de('acct:cxc')).toMatchObject({ credit_amount: '18000.0000', foreign_credit: '1000.0000', exchange_rate: '18.0000000000' });
+    const difference = de(account);
+    expect(difference?.[side]).toBe(new Decimal(amount).minus(18000).abs().toFixed(4));
+    expect(difference?.description).toBe(`Realized FX ${side === 'credit_amount' ? 'gain' : 'loss'} PMT-USD-1 (bank ${amount} MXN)`);
+    expect(mockCreate.mock.calls[0][3]).toMatch(memo);
+    cuadre();
+  });
+
+  it('under bank_amount a receipt with no bank amount is refused, naming --bank-amount', async () => {
+    await expect(postCustomerPaymentEntry(
+      fakeClient({ bankCurrency: 'MXN', bankPolicy: 'bank_amount' }), pago(), USER, at18()
+    )).rejects.toThrow(/--bank-amount/);
+    expect(mockCreate).not.toHaveBeenCalled();
+  });
+
+  it('an account kept in a third currency is refused under bank_amount, and a value the reader does not know fails closed', async () => {
+    await expect(postCustomerPaymentEntry(
+      fakeClient({ bankCurrency: 'EUR', bankPolicy: 'bank_amount' }), pago({ bank_amount: '18400.00' }), USER, at18()
+    )).rejects.toThrow(/kept in EUR/);
+    await expect(postCustomerPaymentEntry(
+      fakeClient({ bankCurrency: 'MXN', bankPolicy: 'somewhere' }), pago({ bank_amount: '18400.00' }), USER, at18()
+    )).rejects.toThrow(/fx_payment_through_other_currency_account.*somewhere/);
+    expect(mockCreate).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['in the functional currency', undefined, false, /currency the books are kept in/],
+    ['into a USD account', 'USD', true, /payment's own currency/],
+    ['into no account', undefined, true, /names no bank account/],
+  ] as const)('a bank amount given for a receipt %s is refused, not ignored', async (_name, bankCurrency, foreign, message) => {
+    await expect(postCustomerPaymentEntry(
+      fakeClient({ bankCurrency, bankPolicy: 'bank_amount' }),
+      pago({ bank_amount: '18400.00', ...(bankCurrency === undefined && foreign ? { bank_account_id: null } : {}) }),
+      USER,
+      foreign ? at18() : undefined
+    )).rejects.toThrow(message);
     expect(mockCreate).not.toHaveBeenCalled();
   });
 
@@ -453,7 +670,7 @@ describe('postCustomerPaymentEntry · MNE-001-082: the realised difference of a 
   it('refuses a foreign-currency receipt with cash left on account instead of posting an unbalanced entry', async () => {
     await expect(
       postCustomerPaymentEntry(fakeClient(), pago({ payment_amount: '1200.0000' }), USER, receipt('18.0000000000'))
-    ).rejects.toThrow(/a cuenta del cliente/);
+    ).rejects.toThrow(/on the customer's account/);
     expect(mockCreate).not.toHaveBeenCalled();
   });
 });
@@ -505,28 +722,49 @@ describe('postBillEntry · R4: el pasivo nace al tipo del documento', () => {
     cuadre();
   });
 
-  it('cuando el redondeo por línea difiere de total × tasa, el abono nace funcional: declarar un origen que no casa tumbaba el asiento entero', async () => {
-    // subtotal 0.0270 + IVA 0.0270 @ 18.2345: cada producto redondea a
-    // 0.4923 y la suma da 0.9846, pero q4(0.0540 × 18.2345) = 0.9847.
-    // NINGÚN par (importe, tasa) honesto reproduce 0.9846 — el defecto
-    // gravedad 1 que el adversarial cazó con el gasto imposteable.
-    await postBillEntry(
-      fakeClient(),
-      billUsd({ subtotal: '0.0270', tax_amount: '0.0270', total_amount: '0.0540', exchange_rate: '18.2345000000' }),
-      [lineaBill({ line_amount: '0.0270' })],
-      USER
-    );
-    const cxp = de('acct:cxp');
-    expect(cxp?.credit_amount).toBe('0.9846');
-    expect(cxp?.foreign_credit).toBeUndefined();
-    expect(cxp?.currency_code).toBeUndefined();
+  // MNE-001-862 · USD 46.66 + 20.00 at 17.1141, by hand: 798.543906 → 798.54
+  // and 342.282 → 342.28 add up to 1 140.82; 66.66 × 17.1141 = 1 140.825906
+  // → 1 140.83. The payable is the document, and the cent is its own line.
+  const twoLines = (): BillLine[] => [
+    lineaBill({ line_amount: '46.66', account_id: 'acct:big' }),
+    lineaBill({ id: 'bl-2', line_number: 2, line_amount: '20.00', account_id: 'acct:small' }),
+  ];
+  const centBill = (): Bill =>
+    billUsd({ subtotal: '66.66', tax_amount: '0', total_amount: '66.66', exchange_rate: '17.1141000000' });
+
+  it('the payable is total × rate to the cent and keeps its origin; the cent is a loss line by default', async () => {
+    await postBillEntry(fakeClient(), centBill(), twoLines(), USER);
+    expect(de('acct:big')).toMatchObject({ debit_amount: '798.5400', foreign_debit: '46.66' });
+    expect(de('acct:small')).toMatchObject({ debit_amount: '342.2800', foreign_debit: '20.00' });
+    expect(de('acct:cxp')).toMatchObject({
+      credit_amount: '1140.8300', currency_code: 'USD', foreign_credit: '66.66', exchange_rate: '17.1141000000',
+    });
+    const cent = de('acct:perdida_cambiaria');
+    expect(cent).toMatchObject({ debit_amount: '0.0100', credit_amount: null });
+    expect(cent?.currency_code).toBeUndefined();
+    expect(lines()).toHaveLength(4);
     cuadre();
+  });
+
+  it('under largest_line the cent goes to the account of the largest line, as its own line without origin', async () => {
+    await postBillEntry(fakeClient({ centPolicy: 'largest_line' }), centBill(), twoLines(), USER);
+    const onBig = lines().filter((l) => l.account_id === 'acct:big');
+    expect(onBig.map((l) => [l.debit_amount, l.foreign_debit])).toEqual([['798.5400', '46.66'], ['0.0100', undefined]]);
+    expect(de('acct:perdida_cambiaria')).toBeUndefined();
+    expect(de('acct:cxp')?.foreign_credit).toBe('66.66');
+    cuadre();
+  });
+
+  it('a value of the key this reader does not know fails closed', async () => {
+    await expect(postBillEntry(fakeClient({ centPolicy: 'somewhere' }), centBill(), twoLines(), USER))
+      .rejects.toThrow(/fx_conversion_cent_difference.*somewhere/);
+    expect(mockCreate).not.toHaveBeenCalled();
   });
 
   it('la tasa 1.0 exacta es el default de captura, no una tasa: el bill USD se acusa en vez de asentarse sin convertir', async () => {
     await expect(
       postBillEntry(fakeClient(), billUsd({ exchange_rate: '1.0000000000' }), [lineaBill()], USER)
-    ).rejects.toThrow(/default de captura|perdería su origen/);
+    ).rejects.toThrow(/capture default|lose its origin/);
     expect(mockCreate).not.toHaveBeenCalled();
   });
 });
@@ -577,7 +815,7 @@ describe('postInvoiceEntry · MNE-001-081: a foreign-currency invoice converts a
   it('with no rate published for the invoice date it fails closed instead of posting dollars as pesos', async () => {
     await expect(
       postInvoiceEntry(fakeClient({ publishedRate: null }), usdInvoice(), usdLines(), USER)
-    ).rejects.toThrow(/No hay tipo de cambio USD→MXN de la fuente 'dof' para 2026-08-15/);
+    ).rejects.toThrow(/There is no USD→MXN rate from the source 'dof' for 2026-08-15/);
     expect(mockCreate).not.toHaveBeenCalled();
   });
 
@@ -593,27 +831,70 @@ describe('postInvoiceEntry · MNE-001-081: a foreign-currency invoice converts a
     expect(de('acct:ingreso')?.credit_amount).toBe('17500.0000');
   });
 
-  it('when per-line rounding differs from total × rate, the receivable debit is the sum of the credits and carries no FX columns', async () => {
-    // 0.0270 + 0.0270 @ 18.2345: each product rounds to 0.4923 (sum 0.9846)
-    // but q4(0.0540 × 18.2345) = 0.9847 — no honest (amount, rate) pair
-    // reproduces the posted sum, the same case postBillEntry pins.
+  // MNE-001-862 · the issue's case, by hand at 17.1141: 33.33 → 570.412953 →
+  // 570.41, 5.33 → 91.218153 → 91.22, and 38.66 → 661.631106 → 661.63. At
+  // four decimals the sum (661.6312) missed the total (661.6311) and the
+  // receivable was posted in pesos only.
+  const centFx = (policy?: string): pg.PoolClient => fakeClient({ publishedRate: '17.1141000000', centPolicy: policy });
+  const centPolicyReads = (): number =>
+    sqlLog.filter((q) => q.sql.includes('FROM policy_decisions') && q.params[1] === 'fx_conversion_cent_difference').length;
+
+  it('USD 33.33 + VAT 5.33 at 17.1141: the receivable is 661.63 with its dollars, and no key is read', async () => {
     await postInvoiceEntry(
-      fakeClient({ publishedRate: '18.2345000000' }),
-      usdInvoice({ subtotal: '0.0270', tax_amount: '0.0270', total_amount: '0.0540' }),
-      usdLines('0.0270'),
-      USER
+      centFx(), usdInvoice({ subtotal: '33.33', tax_amount: '5.33', total_amount: '38.66' }), usdLines('33.33'), USER
     );
-    const receivable = de('acct:cxc');
-    expect(receivable?.debit_amount).toBe('0.9846');
-    expect(receivable?.foreign_debit).toBeUndefined();
-    expect(receivable?.currency_code).toBeUndefined();
+    expect(de('acct:ingreso')?.credit_amount).toBe('570.4100');
+    expect(de('acct:iva_trasladado')?.credit_amount).toBe('91.2200');
+    expect(de('acct:cxc')).toMatchObject({
+      debit_amount: '661.6300', currency_code: 'USD', foreign_debit: '38.66', exchange_rate: '17.1141000000',
+    });
+    expect(lines()).toHaveLength(3);
+    expect(centPolicyReads()).toBe(0);
     cuadre();
+  });
+
+  // USD 46.66 + 20.00, no tax: 798.54 + 342.28 = 1 140.82 against 1 140.83.
+  const twoLines = (): InvoiceLine[] =>
+    [
+      { id: 'il-1', invoice_id: 'inv-1', line_number: 1, revenue_account_id: 'acct:big', description: 'A', line_amount: '46.66' },
+      { id: 'il-2', invoice_id: 'inv-1', line_number: 2, revenue_account_id: 'acct:small', description: 'B', line_amount: '20.00' },
+    ] as unknown as InvoiceLine[];
+  const centInvoice = (over: Record<string, unknown> = {}): Invoice =>
+    usdInvoice({ subtotal: '66.66', tax_amount: '0', total_amount: '66.66', ...over });
+
+  it('the cent between the lines and the total is a gain line by default: no line and no tax changes', async () => {
+    await postInvoiceEntry(centFx(), centInvoice(), twoLines(), USER);
+    expect(de('acct:cxc')).toMatchObject({ debit_amount: '1140.8300', foreign_debit: '66.66' });
+    expect(de('acct:big')).toMatchObject({ credit_amount: '798.5400', foreign_credit: '46.66' });
+    expect(de('acct:small')).toMatchObject({ credit_amount: '342.2800', foreign_credit: '20.00' });
+    const cent = de('acct:utilidad_cambiaria');
+    expect(cent).toMatchObject({ debit_amount: null, credit_amount: '0.0100' });
+    expect(cent?.currency_code).toBeUndefined();
+    expect(centPolicyReads()).toBe(1);
+    cuadre();
+  });
+
+  it('under largest_line the cent is credited to the account of the largest line', async () => {
+    await postInvoiceEntry(centFx('largest_line'), centInvoice(), twoLines(), USER);
+    const onBig = lines().filter((l) => l.account_id === 'acct:big');
+    expect(onBig.map((l) => [l.credit_amount, l.foreign_credit])).toEqual([['798.5400', '46.66'], ['0.0100', undefined]]);
+    expect(de('acct:utilidad_cambiaria')).toBeUndefined();
+    cuadre();
+  });
+
+  it('a document that does not foot in its own currency gets no cent line: the engine refuses what does not balance', async () => {
+    await postInvoiceEntry(centFx(), centInvoice({ total_amount: '70.00' }), twoLines(), USER);
+    expect(lines()).toHaveLength(3);
+    expect(centPolicyReads()).toBe(0);
+    const net = lines().reduce((s, l) => s.plus(l.debit_amount ?? '0').minus(l.credit_amount ?? '0'), new Decimal(0));
+    // 70.00 × 17.1141 = 1 197.987 → 1 197.99, against 1 140.82 of credits.
+    expect(net.toFixed(2)).toBe('57.17');
   });
 
   it('refuses to link a second entry when the guarded update touches no row', async () => {
     await expect(
       postInvoiceEntry(fakeClient({ invoiceUpdateRows: 0 }), usdInvoice(), usdLines(), USER)
-    ).rejects.toThrow(/ya tiene póliza/);
+    ).rejects.toMatchObject({ messageKey: { key: 'error.INVOICE_ALREADY_POSTED' } });
   });
 
   it('an invoice in the functional currency posts exactly as before: no rate lookup, no FX columns', async () => {

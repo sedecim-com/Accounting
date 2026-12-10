@@ -11,15 +11,23 @@ import {
   resolvePolicy,
   dismissPolicy,
   reopenPolicy,
+  explainPolicy,
   policyWording,
+  type PolicyContext,
+  type PolicyExplanation,
+  type PolicyLink,
   type PolicyRow,
 } from '../services/policy/policy-service.js';
-import { getPolicySpec } from '../services/policy/pending-catalog.js';
+import { JURISDICTIONS, jurisdictionOf } from '../services/jurisdiction/jurisdiction.js';
+import { getPolicySpec, policyAppliesIn } from '../services/policy/pending-catalog.js';
 import { previewFor } from '../services/policy/policy-preview.js';
 import { panelTranslator, previewText } from '../i18n/panel-text.js';
 import { specWording } from '../services/policy/policy-text-key.js';
 import { t } from '../i18n/index.js';
-import { argumentByKey, describeCommand, exitCodeFor, notFound, optionByKey } from './kernel/index.js';
+import {
+  argumentByKey, declareRisk, describeCommand, exitCodeFor, notFound, optionByKey, render, usageError, withOutput,
+  type RenderOptions, type Row,
+} from './kernel/index.js';
 import { calendarDateIn } from '../utils/calendar-date.js';
 import { zoneFor } from '../services/policy/today.js';
 import { ambiguityQuestion, interpretPolicyAnswer, resolveAmbiguity } from './policy-answer.js';
@@ -76,6 +84,49 @@ function optOf<T>(
  */
 function panelScope(ctx: AgentContext): { tenantId: string; entityId: string } {
   return { tenantId: ctx.tenantId, entityId: ctx.entityId };
+}
+
+/**
+ * The scope a `pending` verb acts on (MNE-001-324): `panelScope` without
+ * `--jurisdiction`; with it, the tenant row of that jurisdiction, which every
+ * entity of it without an answer of its own reads.
+ *
+ * The entity in context must be of that jurisdiction: it is the one the
+ * preview is shown on and the one that anchors the tenant, so a write for
+ * the United States is never previewed on a Mexican company.
+ */
+function writeScope(ctx: AgentContext, given: string | undefined): PolicyContext {
+  if (given === undefined) return panelScope(ctx);
+  const code = given.trim().toUpperCase();
+  if (!Object.hasOwn(JURISDICTIONS, code)) {
+    throw usageError({ key: 'pending.jurisdiction.invalid', params: { value: given } });
+  }
+  const fiscal = jurisdictionOf({ incorporation_country: ctx.country, accounting_standard: ctx.accountingStandard }).fiscal;
+  if (fiscal !== code) {
+    throw usageError({ key: 'pending.jurisdiction.other_entity', params: { code, entity: ctx.entityName, fiscal } });
+  }
+  return { tenantId: ctx.tenantId, jurisdiction: fiscal };
+}
+
+/**
+ * A key that does not apply in the scope's jurisdiction is not this scope's
+ * question (MNE-001-325): `define`, `dismiss` and `reopen` refuse it before
+ * writing anything, so a Delaware company never stores an answer about REP
+ * receipts. The jurisdiction is the tenant scope's, else the entity's.
+ */
+function assertApplies(ctx: AgentContext, scope: PolicyContext, key: string): void {
+  const spec = getPolicySpec(key);
+  const code =
+    scope.jurisdiction ??
+    jurisdictionOf({ incorporation_country: ctx.country, accounting_standard: ctx.accountingStandard }).fiscal;
+  if (spec && !policyAppliesIn(spec, code)) {
+    throw usageError({ key: 'pending.jurisdiction.not_applicable', params: { key, code } });
+  }
+}
+
+/** The line that says a write landed on the tenant row of a jurisdiction. */
+function scopeLine(scope: PolicyContext, c: Palette): string[] {
+  return scope.jurisdiction ? [c.dim(t('pending.jurisdiction.scope', { code: scope.jurisdiction }))] : [];
 }
 
 // ─── Work board ───
@@ -266,11 +317,13 @@ export function renderPolicies(
 export async function renderAll(
   ctx: AgentContext,
   c: Palette,
-  opts: { verbose?: boolean } = {}
+  opts: { verbose?: boolean } = {},
+  /** The panel scope listed (MNE-001-325): the entity's, or with `--jurisdiction` that tenant answer. */
+  scope: PolicyContext = panelScope(ctx)
 ): Promise<string[]> {
   const out: string[] = [];
   const [board] = await Promise.all([getPendingBoard(ctx), seedPolicies({ tenantId: ctx.tenantId })]);
-  const policies = await listPending(panelScope(ctx));
+  const policies = await listPending(scope);
 
   out.push(...renderBoard(board, ctx.entityName, c));
 
@@ -289,6 +342,7 @@ export async function renderAll(
                 tenantId: ctx.tenantId,
                 currency: ctx.currency,
                 text: previewText(),
+                jurisdiction: p.asked_jurisdiction,
               }),
             ] as const
         )
@@ -301,6 +355,7 @@ export async function renderAll(
       c.bold(t('pending.policies.heading', { count: policies.length })) +
         c.dim(t('pending.policies.heading_note'))
     );
+    out.push(...scopeLine(scope, c));
     out.push(...renderPolicies(policies, c, { ...opts, previews }));
     out.push(c.dim(`  ${t('pending.policies.define_hint')}`));
   }
@@ -317,17 +372,19 @@ export function registerPendingCommands(program: Command, deps: PendingCommandDe
   optionByKey(cmd, '-e, --entity <idOrName>', 'help.pending.option.entity');
   optionByKey(cmd, '-v, --verbose', 'help.pending.option.verbose');
   optionByKey(cmd, '-a, --all', 'help.pending.option.all');
+  optionByKey(cmd, '--jurisdiction <code>', 'help.pending.option.jurisdiction');
   cmd
-    .action(async (opts: { entity?: string; verbose?: boolean; all?: boolean }) => {
+    .action(async (opts: { entity?: string; verbose?: boolean; all?: boolean; jurisdiction?: string }, command: unknown) => {
       try {
         const ctx = await resolveEntity(opts.entity);
+        const scope = writeScope(ctx, optOf<string>(opts, command, 'jurisdiction'));
         console.log('');
-        for (const line of await renderAll(ctx, c, { verbose: opts.verbose })) {
+        for (const line of await renderAll(ctx, c, { verbose: opts.verbose }, scope)) {
           console.log(line);
         }
 
         if (opts.all) {
-          const closed = (await listPolicies(panelScope(ctx))).filter(
+          const closed = (await listPolicies(scope)).filter(
             (r) => r.status !== 'pending'
           );
           if (closed.length > 0) {
@@ -358,15 +415,19 @@ export function registerPendingCommands(program: Command, deps: PendingCommandDe
   optionByKey(define, '-e, --entity <idOrName>', 'help.pending.define.option.entity');
   optionByKey(define, '-u, --user <email>', 'help.pending.define.option.user');
   optionByKey(define, '-n, --note <text>', 'help.pending.define.option.note');
+  optionByKey(define, '--jurisdiction <code>', 'help.pending.define.option.jurisdiction');
+  define.addHelpText('after', () => `\n${t('help.pending.define.footer')}\n`);
   define
-    .action(async (key: string, value: string | undefined, opts: { entity?: string; user?: string; note?: string }, command: unknown) => {
+    .action(async (key: string, value: string | undefined, opts: { entity?: string; user?: string; note?: string; jurisdiction?: string }, command: unknown) => {
       let rl: readline.Interface | undefined;
       try {
         const ctx = await resolveEntity(optOf<string>(opts, command, 'entity'));
+        const scope = writeScope(ctx, optOf<string>(opts, command, 'jurisdiction'));
+        assertApplies(ctx, scope, key);
         const reviewer = await resolveReviewer(ctx.tenantId, optOf<string>(opts, command, 'user'));
         await seedPolicies({ tenantId: ctx.tenantId });
 
-        const pending = await listPending(panelScope(ctx));
+        const pending = await listPending(scope);
         const p = pending.find((x) => x.key === key);
         if (!p) {
           // A key that does not exist is NOT_FOUND (3) by the exit-code
@@ -392,7 +453,7 @@ export function registerPendingCommands(program: Command, deps: PendingCommandDe
           // listing gives — and the preview against this entity's own data,
           // which is the whole reason `previewFor` exists. Built from the
           // same `panelScope` the write below uses.
-          const preview = await previewFor(key, { ...panelScope(ctx), currency: ctx.currency, text: previewText() });
+          const preview = await previewFor(key, { ...panelScope(ctx), currency: ctx.currency, text: previewText(), jurisdiction: p.asked_jurisdiction });
           for (const l of renderExplanation(key, c, preview, '')) console.log(l);
           options.forEach((o, i) => {
             const head = `  ${i + 1}) `;
@@ -430,9 +491,10 @@ export function registerPendingCommands(program: Command, deps: PendingCommandDe
           chosen = interpreted.value;
         }
 
-        const followUp = await resolvePolicy(panelScope(ctx), key, chosen, reviewer.email, optOf<string>(opts, command, 'note'));
-        const remaining = (await listPending(panelScope(ctx))).length;
+        const followUp = await resolvePolicy(scope, key, chosen, reviewer.email, optOf<string>(opts, command, 'note'));
+        const remaining = (await listPending(scope)).length;
         console.log(t('pending.define.done', { key: c.bold(key), value: chosen }));
+        for (const line of scopeLine(scope, c)) console.log(line);
         for (const line of followUp) console.log(`  ${line}`);
         console.log(c.dim(t('pending.define.remaining', { count: remaining })));
         await shutdown(0);
@@ -447,13 +509,18 @@ export function registerPendingCommands(program: Command, deps: PendingCommandDe
   optionByKey(dismiss, '-e, --entity <idOrName>', 'help.pending.dismiss.option.entity');
   optionByKey(dismiss, '-u, --user <email>', 'help.pending.dismiss.option.user');
   optionByKey(dismiss, '-n, --note <text>', 'help.pending.dismiss.option.note');
+  optionByKey(dismiss, '--jurisdiction <code>', 'help.pending.dismiss.option.jurisdiction');
+  dismiss.addHelpText('after', () => `\n${t('help.pending.dismiss.footer')}\n`);
   dismiss
-    .action(async (key: string, opts: { entity?: string; user?: string; note?: string }, command: unknown) => {
+    .action(async (key: string, opts: { entity?: string; user?: string; note?: string; jurisdiction?: string }, command: unknown) => {
       try {
         const ctx = await resolveEntity(optOf<string>(opts, command, 'entity'));
+        const scope = writeScope(ctx, optOf<string>(opts, command, 'jurisdiction'));
+        assertApplies(ctx, scope, key);
         const reviewer = await resolveReviewer(ctx.tenantId, optOf<string>(opts, command, 'user'));
-        await dismissPolicy(panelScope(ctx), key, reviewer.email, optOf<string>(opts, command, 'note'));
+        await dismissPolicy(scope, key, reviewer.email, optOf<string>(opts, command, 'note'));
         console.log(t('pending.dismiss.done', { key }));
+        for (const line of scopeLine(scope, c)) console.log(line);
         await shutdown(0);
       } catch (err) {
         reportError(err);
@@ -463,18 +530,106 @@ export function registerPendingCommands(program: Command, deps: PendingCommandDe
 
   const reopen = describeCommand(cmd.command('reopen').aliases(['reabrir']).argument('<key>'), 'help.pending.reopen.description');
   optionByKey(reopen, '-e, --entity <idOrName>', 'help.pending.reopen.option.entity');
+  optionByKey(reopen, '--jurisdiction <code>', 'help.pending.reopen.option.jurisdiction');
+  reopen.addHelpText('after', () => `\n${t('help.pending.reopen.footer')}\n`);
   reopen
-    .action(async (key: string, opts: { entity?: string }, command: unknown) => {
+    .action(async (key: string, opts: { entity?: string; jurisdiction?: string }, command: unknown) => {
       try {
         const ctx = await resolveEntity(optOf<string>(opts, command, 'entity'));
-        await reopenPolicy(panelScope(ctx), key);
+        const scope = writeScope(ctx, optOf<string>(opts, command, 'jurisdiction'));
+        assertApplies(ctx, scope, key);
+        await reopenPolicy(scope, key);
         console.log(t('pending.reopen.done', { key }));
+        for (const line of scopeLine(scope, c)) console.log(line);
         await shutdown(0);
       } catch (err) {
         reportError(err);
         await shutdown(exitCodeFor(err));
       }
     });
+
+  // MNE-001-325: where the value of a key comes from. A read: it seeds nothing.
+  const explain = describeCommand(cmd.command('explain').alias('explicar'), 'help.pending.explain.description');
+  argumentByKey(explain, '<key>', 'help.pending.explain.argument.key');
+  optionByKey(explain, '-e, --entity <idOrName>', 'help.pending.explain.option.entity');
+  optionByKey(explain, '--jurisdiction <code>', 'help.pending.explain.option.jurisdiction');
+  withOutput(explain);
+  declareRisk(explain, { risk: 'lectura', agent: true });
+  explain.addHelpText('after', () => `\n${t('help.pending.explain.footer')}\n`);
+  explain
+    .action(async (key: string, opts: RenderOptions & Record<string, unknown>, command: unknown) => {
+      try {
+        const ctx = await resolveEntity(optOf<string>(opts, command, 'entity'));
+        const scope = writeScope(ctx, optOf<string>(opts, command, 'jurisdiction'));
+        if (!getPolicySpec(key)) throw notFound(t('pending.explain.not_found', { key }));
+        const e = await explainPolicy(scope, key);
+        // The screen for a person; any other shape (--json, --format, -o,
+        // --fields, -q) is the five links as rows, under the output contract.
+        const machine = opts.json || (opts.format ?? 'table') !== 'table' || opts.output || opts.fields || opts.quiet;
+        if (machine) render(cascadeRows(e), { ...opts, idField: 'link' });
+        else for (const line of renderCascade(e, ctx.entityName, c)) console.log(line);
+        await shutdown(0);
+      } catch (err) {
+        reportError(err);
+        await shutdown(exitCodeFor(err));
+      }
+    });
+}
+
+/** The five links as rows: what `--json` and every non-table format print. */
+export function cascadeRows(e: PolicyExplanation): Row[] {
+  return e.links.map((l, i) => ({
+    n: i + 1,
+    link: l.link,
+    state: l.state,
+    value: l.value ?? '',
+    answers: l.link === e.effective.link,
+    shadowed: e.shadowed?.by === l.link,
+    key: e.key,
+    jurisdiction: e.jurisdiction ?? '',
+    applies: e.applies,
+  }));
+}
+
+const LINK_ORDER: readonly PolicyLink[] = [
+  'entity', 'tenant_jurisdiction', 'tenant', 'jurisdiction_default', 'universal_default',
+];
+
+/** The name of a link, with the jurisdiction it was read for. */
+function linkLabel(link: PolicyLink, code: string | null): string {
+  return t(`pending.explain.link.${link}`, { code: code ?? '—' });
+}
+
+/**
+ * `pending explain`: the five links of one key, the one that answered marked
+ * with an arrow, and why it was that one (MNE-001-325). Pure: the caller
+ * prints it.
+ */
+export function renderCascade(e: PolicyExplanation, entityName: string, c: Palette): string[] {
+  const code = e.jurisdiction;
+  const where = e.links[0].state === 'out_of_scope'
+    ? t('pending.explain.scope.jurisdiction', { code: code ?? '—' })
+    : t('pending.explain.scope.entity', { entity: entityName, code: code ?? '—' });
+  const out = [c.bold(t('pending.explain.heading', { key: e.key, scope: where }))];
+  const labels = LINK_ORDER.map((l, i) => `${i + 1}. ${linkLabel(l, code)}`);
+  const width = Math.max(...labels.map((l) => l.length));
+  e.links.forEach((l, i) => {
+    const state = t(`pending.explain.state.${l.state}`, { value: l.value ?? '' });
+    const line = `${labels[i].padEnd(width)}  ${state}`;
+    out.push(l.link === e.effective.link ? `→ ${line}` : c.dim(`  ${line}`));
+  });
+  out.push('');
+  out.push(t('pending.explain.value', { value: e.effective.value, n: LINK_ORDER.indexOf(e.effective.link) + 1 }));
+  out.push(c.dim(t(`pending.explain.why.${e.effective.link}`, { code: code ?? '—' })));
+  if (e.shadowed) {
+    out.push(
+      c.dim(
+        t('pending.explain.shadowed', { by: linkLabel(e.shadowed.by, code), answer: linkLabel(e.shadowed.answer, code) })
+      )
+    );
+  }
+  if (!e.applies) out.push(c.dim(t('pending.explain.not_applicable', { code: code ?? '—' })));
+  return out;
 }
 
 /** Singular alias: another module of the project imports this name. */

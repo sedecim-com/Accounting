@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeAll } from 'vitest';
 import { crearInquilino, type Fixture } from './helpers/tenant-fixture.js';
+import { loadClassOneRiskPremium } from './helpers/risk-premium.js';
 import { seedPolicies, resolvePolicy } from '../../src/services/policy/policy-service.js';
 import { MexicoImssEmployerCalculator } from '../../src/services/payroll/mx/imss-calculator.js';
 import {
@@ -9,6 +10,7 @@ import {
   readOldAgeMinimumWageArea,
 } from '../../src/services/payroll/mx/old-age-band.js';
 import { setEntityMinimumWageZone } from '../../src/services/payroll/mx/minimum-wage-zone.js';
+import { readEmployerRiskPremiums } from '../../src/services/payroll/mx/risk-premium.js';
 
 // ============================================================
 // MNE-001-513 (#661) · THE EMPLOYER OLD-AGE QUOTA READS THE TABLE OF 330
@@ -29,13 +31,18 @@ describe('the employer old-age quota of a quincena of March 2026, from the migra
     const out = await new MexicoImssEmployerCalculator().calculate({
       pay_frequency: 'quincenal', tax_year: 2026, taxable_wages: 0, sbc_daily: sbc,
       period_start: '2026-03-01', period_end: '2026-03-15', imss_old_age_band_edge: edge,
-      imss_minimum_wage_area: area,
+      imss_minimum_wage_area: area, imss_quota_rounding: 'total_to_the_cent',
+      // The registration's work-risk premium, read as the run reads it (MNE-001-927).
+      imss_risk_premiums: await readEmployerRiskPremiums({
+        tenantId: f.tenantId, entityId: f.entityId, payRunId: 'none', from: '2026-03-01', to: '2026-03-15',
+      }),
     });
     return (out.breakdown?.cesantia_vejez ?? NaN).toFixed(2);
   };
 
   beforeAll(async () => {
     f = await crearInquilino('MNE-001-513 · old-age quota by SBC band');
+    await loadClassOneRiskPremium(f.tenantId, f.entityId); // MNE-001-927
     await seedPolicies({ tenantId: f.tenantId, entityId: f.entityId });
   });
 

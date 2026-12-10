@@ -1,6 +1,7 @@
 import { z } from 'zod/v4';
 import { betaZodTool } from '@anthropic-ai/sdk/helpers/beta/zod';
 import { query } from '../../database/connection.js';
+import { sqlSatTaxpayer } from '../../services/jurisdiction/jurisdiction.js';
 import type { AgentContext } from '../context.js';
 import type { ToolDeps } from './observer.js';
 
@@ -121,7 +122,7 @@ export async function getEntityStatus(ctx: AgentContext): Promise<EntityStatus> 
          WHERE entity_id = $1 AND status = 'active') AS creds,
        (SELECT count(*)::text FROM external_system_credentials c
          JOIN legal_entities le ON le.id = c.entity_id AND le.tenant_id = c.tenant_id
-         WHERE c.entity_id = $1 AND c.status = 'active' AND le.tax_id_type = 'rfc'
+         WHERE c.entity_id = $1 AND c.status = 'active' AND ${sqlSatTaxpayer('le')}
            AND upper(trim(c.rfc)) = upper(trim(le.tax_id))) AS external_creds`,
     [ctx.entityId]
   );

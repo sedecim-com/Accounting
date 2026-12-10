@@ -1,12 +1,15 @@
 import Decimal from 'decimal.js';
+import { textIn, type KeyedText } from '../../../utils/errors.js';
 import { DECIMALES_IMPORTE_ANEXO24 } from './xml.js';
 import { FOREIGN_BANK_CODE } from './official-enumerations.js';
+import { officialXsdRefusal, type OfficialSchema } from './official-xsd.js';
 import {
   COMPROBANTES_DE_POLIZA,
   describeOffListValue,
   offListValuesOfPayment,
   offListValuesOfVoucher,
   PREFIJO_POLIZAS,
+  type Comprobante,
   type NodoDePago,
   type Poliza,
   type Transaccion,
@@ -70,7 +73,15 @@ export const POLIZA_CHECK_NAMES = [
   'comprobante-sin-rfc-usable',
   'renglon-con-un-solo-lado',
   'texto-normalizado',
+  'origin-cfdi-without-node',
+  'xsd',
 ] as const;
+// NOTE: 'xsd' (MNE-001-667, #608) is the SAT's own schema over the finished
+// bytes of the vouchers file or of an auxiliary. It is the one check that is
+// not a function of the data: it runs xmllint, so `correrVerificaciones`
+// leaves it to the generator that holds the bytes (`xsdFindings`, below), and
+// a generator always runs it. Last, so its finding comes after the ones that
+// name the voucher.
 
 export type PolizaCheckName = (typeof POLIZA_CHECK_NAMES)[number];
 
@@ -81,6 +92,8 @@ export interface HallazgoPoliza {
   referencia: string;
   /** El porqué, en español y CON LA CIFRA o el dato que falla dentro. */
   detalle: string;
+  /** The catalogue key of `detalle`, when it has one: today, the `xsd` finding. */
+  messageKey?: KeyedText;
 }
 
 /** Veredicto de una clave de banco contra el c_Banco. Los tres casos separados. */
@@ -138,7 +151,8 @@ export interface UntracedMoney {
   /**
    * The option of `bank account edit` that completes that bank account, when
    * it is not its c_Banco code: a receipt into it also needs its number for
-   * CtaDest (#611). Absent: `--sat-bank-code <clave>`.
+   * CtaDest (#611), and a foreign bank's name must fit its `*Ext`
+   * (MNE-001-502). Absent: `--sat-bank-code <clave>`, or the foreign-bank mark.
    */
   bankAccountFlag?: string;
   /**
@@ -154,7 +168,7 @@ export interface UntracedMoney {
   completedBy?: string;
   /**
    * MNE-001-595 · The command line that gives a typed bank entry (no source,
-   * not a mirror) the trace of its transfer or cheque, named by its number.
+   * not a mirror) the trace of its transfer or check, named by its number.
    * Absent on money with a source, such as a bank fee from reconciliation.
    */
   entryTraceRecord?: string;
@@ -184,13 +198,34 @@ export interface ContextoDePolizas {
    * la contraparte no tiene forma de RFC, con el porqué. Lo resuelve el
    * servicio, que es quien lee `vendors.tax_id`; aquí se convierte en aviso.
    */
-  sinComprobante: readonly { numUnIdenPol: string; motivo: string }[];
+  sinComprobante: readonly DroppedCfdi[];
+  /**
+   * MNE-001-896 · The UUIDs each voucher's origin carries: the document's own
+   * CFDI, the REP of a payment, the received credit note, every stamped
+   * receipt of a pay run. The service reads them; here they are compared with
+   * the nodes the voucher declares. Absent: nothing to compare.
+   */
+  originCfdis?: readonly VoucherCfdis[];
   /**
    * Los textos a los que hubo que quitarles un salto de línea o una racha de
    * espacios para que pudieran viajar en un atributo. Lo hace el servicio, que
    * es quien tiene el dato crudo; aquí se convierte en aviso.
    */
   normalizados: readonly { numUnIdenPol: string; campo: string; texto: string }[];
+}
+
+/** CFDI of one voucher, by UUID: the ones its origin carries, or the ones it declares. */
+export interface VoucherCfdis {
+  numUnIdenPol: string;
+  uuids: readonly string[];
+}
+
+/** A CFDI that exists and is left out of the file, with the reason (the RFC check's input). */
+export interface DroppedCfdi {
+  numUnIdenPol: string;
+  motivo: string;
+  /** MNE-001-896 · So `origin-cfdi-without-node` does not name it a second time. */
+  uuid?: string;
 }
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -245,7 +280,7 @@ export function polizaCuadra(polizas: readonly Poliza[]): HallazgoPoliza[] {
 /** MNE-001-595 · what a typed bank entry is told: the command that gives it its trace. */
 const entryTraceRemedy = (s: UntracedMoney): string =>
   s.entryTraceRecord !== undefined
-    ? ` Si salió por transferencia o cheque, dale su rastro (\`${s.entryTraceRecord}\`) y vuelve a generar.`
+    ? ` ${textIn({ key: 'anexo24.voucher.entry_trace_remedy', params: { command: s.entryTraceRecord } }, 'es')}`
     : '';
 
 /**
@@ -286,8 +321,14 @@ export function polizaConDineroSinRastro(
           `capturar el pago no lo arregla, y un pago nuevo a la misma contraparte saldría igual. ` +
           `Corrige ese registro y vuelve a generar.`
         : s.missingOnBankAccount !== undefined
-          ? ` El dato falta en ${s.missingOnBankAccount}, no en el pago: captúralo ` +
-            `(\`bank account edit <cuenta> ${s.bankAccountFlag ?? '--sat-bank-code <clave>'}\`) y vuelve a generar.`
+          ? ` El dato falta en ${s.missingOnBankAccount}, no en el pago: ` +
+            (s.bankAccountFlag !== undefined
+              ? `captúralo (\`bank account edit <cuenta> ${s.bankAccountFlag}\`) y vuelve a generar.`
+              : // MNE-001-502: with no c_Banco code there are two ways out, and
+                // only a person takes the second: nothing infers the mark.
+                `captura su clave (\`bank account edit <cuenta> --sat-bank-code <clave>\`) o, si su banco no ` +
+                `reside en México, márcala (\`bank account edit <cuenta> --foreign-bank --reason <motivo>\`), ` +
+                `y vuelve a generar.`)
           : s.completedBy !== undefined
             ? ` Complétalo en el pago ya registrado (\`${s.completedBy}\`) y vuelve a generar.`
             : s.noCommandFixes !== undefined
@@ -504,6 +545,49 @@ export function comprobanteSinRfcUsable(
 }
 
 /**
+ * `origin-cfdi-without-node` · MNE-001-896 (#608). RMF 2026 rule 2.8.1.5
+ * section III: the vouchers carry the UUID of each CFDI behind the operation.
+ * A voucher whose origin carries a CFDI that none of its nodes declares, and
+ * that no other finding explains (the RFC check names the one left out for
+ * its counterparty), is named with the UUIDs left out.
+ *
+ * A WARNING, like that sibling: the XSD accepts a voucher with no CompNal, so
+ * the file is valid and goes out; what it lacks is the support the authority
+ * cross-checks, and the accountant reads that before handing it over. It is
+ * also the net under the service: an origin it learns to read and a node it
+ * fails to hang show up here instead of leaving the file in silence.
+ *
+ * `declared` holds the UUIDs each voucher declares, so the auxiliary of
+ * vouchers by CFDI, whose detail carries its nodes directly, is judged the
+ * same way.
+ */
+export function originCfdiWithoutNode(
+  declared: readonly VoucherCfdis[],
+  origin: readonly VoucherCfdis[],
+  explained: readonly DroppedCfdi[]
+): HallazgoPoliza[] {
+  const key = (voucher: string, uuid: string): string => `${voucher} ${uuid.toUpperCase()}`;
+  const known = new Set([
+    ...declared.flatMap((d) => d.uuids.map((uuid) => key(d.numUnIdenPol, uuid))),
+    ...explained.flatMap((e) => (e.uuid !== undefined ? [key(e.numUnIdenPol, e.uuid)] : [])),
+  ]);
+  return origin.flatMap((o) => {
+    const missing = o.uuids.filter((uuid) => !known.has(key(o.numUnIdenPol, uuid)));
+    if (missing.length === 0) return [];
+    const messageKey: KeyedText = {
+      key: 'anexo24.voucher.origin_cfdi_without_node',
+      params: { count: missing.length, uuids: missing.join(', ') },
+    };
+    return [{ ...hallazgo('origin-cfdi-without-node', 'warning', o.numUnIdenPol, textIn(messageKey, 'en')), messageKey }];
+  });
+}
+
+/** The UUIDs of the CFDI nodes (CompNal) among `nodes`, for one voucher. */
+export function nationalUuids(numUnIdenPol: string, nodes: readonly Comprobante[]): VoucherCfdis {
+  return { numUnIdenPol, uuids: nodes.flatMap((c) => (c.clase === 'nacional' ? [c.uuid] : [])) };
+}
+
+/**
  * UN RENGLÓN CARGA O ABONA, NO LAS DOS NI NINGUNA.
  *
  * En el libro esto lo garantiza un CHECK (001:284). En el archivo no hay
@@ -569,7 +653,30 @@ export function textoNormalizado(
   );
 }
 
-/** Corre las verificaciones pedidas, o todas. Ninguna se detiene en la primera. */
+/**
+ * `xsd` · CONTRACT: the SAT's official XSD has the last word on the finished
+ * bytes (#608, MNE-001-667). A rejection, or an xmllint that did not run, is
+ * the one blocking finding of the whole file: the same verdict the chart and
+ * the trial balance get. It never corrects or cuts a value.
+ */
+export function xsdFindings(
+  xml: string,
+  schema: Extract<OfficialSchema, 'journal' | 'accountAuxiliary' | 'voucherAuxiliary'>
+): HallazgoPoliza[] {
+  const refusal = officialXsdRefusal(xml, schema);
+  if (refusal === null) return [];
+  return [
+    {
+      ...hallazgo('xsd', 'blocking', '', refusal.message),
+      ...(refusal.messageKey ? { messageKey: refusal.messageKey } : {}),
+    },
+  ];
+}
+
+/**
+ * Runs the checks asked for, or all of them. None stops at the first finding.
+ * Never `xsd`: that one judges bytes, and the generator runs `xsdFindings`.
+ */
 export function correrVerificaciones(
   ctx: ContextoDePolizas,
   checks: readonly PolizaCheckName[] = POLIZA_CHECK_NAMES
@@ -589,6 +696,12 @@ export function correrVerificaciones(
   }
   if (checks.includes('renglon-con-un-solo-lado')) hs.push(...renglonConUnSoloLado(ctx.polizas));
   if (checks.includes('texto-normalizado')) hs.push(...textoNormalizado(ctx.normalizados));
+  if (checks.includes('origin-cfdi-without-node')) {
+    const declared = ctx.polizas.map((p) =>
+      nationalUuids(p.numUnIdenPol, p.transacciones.flatMap((t) => t.comprobantes ?? []))
+    );
+    hs.push(...originCfdiWithoutNode(declared, ctx.originCfdis ?? [], ctx.sinComprobante));
+  }
   return hs;
 }
 

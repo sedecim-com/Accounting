@@ -9,6 +9,7 @@ import {
   providerReadiness,
 } from '../../../src/ai/providers/credential-state.js';
 import type { ProviderProfile } from '../../../src/ai/providers/types.js';
+import { approveProjectProfile } from '../../../src/ai/providers/config.js';
 
 // MNE-001-443: one answer to «is this provider ready?». Every value here is
 // invented; no helper is ever run, so a helper that would leave a marker file
@@ -72,8 +73,17 @@ describe('credentialState — the five answers', () => {
     expect(fs.existsSync(marker)).toBe(false);
   });
 
-  it('an api_key_cmd in a project file is flagged as shared', () => {
+  it('an api_key_cmd in a project file is unapproved until its person approves it (MNE-001-452)', () => {
     const project = path.join(cwd, 'mnemosine.config.json');
+    const s = credentialState(remote({ api_key_cmd: 'echo x' }), { cwd, home, env: {}, source: project });
+    expect(s.source).toEqual({ kind: 'unapproved', file: project, never: false });
+    expect(s.ready).toBe(false);
+  });
+
+  it('an approved api_key_cmd in a project file is flagged as shared', () => {
+    const project = path.join(cwd, 'mnemosine.config.json');
+    fs.writeFileSync(project, JSON.stringify({ providers: { p: remote({ api_key_cmd: 'echo x' }) } }));
+    approveProjectProfile('p', cwd, home);
     const s = credentialState(remote({ api_key_cmd: 'echo x' }), { cwd, home, env: {}, source: project });
     expect(s.source).toEqual({ kind: 'helper', file: project, shared: true });
     expect(s.label).toMatch(/^api_key_cmd in .*mnemosine\.config\.json, a project file shared by everyone who runs mnemosine in that folder$/);
@@ -81,7 +91,7 @@ describe('credentialState — the five answers', () => {
 
   it('the variable wins over the helper, as resolveProfile does', () => {
     const s = credentialState(remote({ api_key_cmd: 'echo x' }), {
-      cwd, home, env: { FAKE_PROVIDER_KEY: 'fake-value-2' }, source: path.join(cwd, 'mnemosine.config.json'),
+      cwd, home, env: { FAKE_PROVIDER_KEY: 'fake-value-2' }, source: path.join(home, '.mnemosine', 'config.json'),
     });
     expect(s.source.kind).toBe('env');
   });
@@ -173,17 +183,18 @@ describe('providerReadiness — every profile of the config that wins', () => {
     const r = providerReadiness({ cwd, home, env: {} });
     expect(r.defaultName).toBe('vault');
     expect(r.source).toBe(project);
-    expect(r.states.vault.source).toEqual({ kind: 'helper', file: project, shared: true });
+    expect(r.states.vault.source).toEqual({ kind: 'unapproved', file: project, never: false });
     // The built-ins are there too, with their own answer.
     expect(r.states.ollama.source).toEqual({ kind: 'none', local: true });
     expect(r.states.openai.source.kind).toBe('missing');
   });
 });
 
-// MNE-001-444: the sources the installed @anthropic-ai/sdk (0.128.0) reads
-// when the profile's own variable and helper give nothing, in its order. Every
-// case runs over a temporary HOME: the config root is built there, and the
-// SDK's own variables are passed in `env`, never read from this machine.
+// MNE-001-444: the sources the installed @anthropic-ai/sdk reads when the
+// profile's own variable and helper give nothing, in its order (the block's
+// first case holds the mirror to the installed version). Every case runs over
+// a temporary HOME: the config root is built there, and the SDK's own
+// variables are passed in `env`, never read from this machine.
 describe('credentialState — the Anthropic SDK\'s own sources', () => {
   const anthropic = (over: Partial<ProviderProfile> = {}): ProviderProfile => ({
     type: 'anthropic',
@@ -197,6 +208,27 @@ describe('credentialState — the Anthropic SDK\'s own sources', () => {
     fs.writeFileSync(path.join(root, 'configs', `${profile}.json`), '{"authentication":{"type":"user_oauth"}}');
   };
   const federation = { ANTHROPIC_FEDERATION_RULE_ID: 'fdrl_fake', ANTHROPIC_ORGANIZATION_ID: 'org-fake' };
+
+  // MNE-001-734: the mirror is of ONE version of the SDK, the installed one. A
+  // bump turns this case red until someone re-reads the SDK files that
+  // credential-state.ts cites against the new version, moves the mirror if a
+  // source changed, and then moves the version in every place that states it.
+  it('mirrors the installed @anthropic-ai/sdk, and every place that states the mirrored version says that one', () => {
+    const root = path.join(__dirname, '../../..');
+    const read = (file: string) => fs.readFileSync(path.join(root, file), 'utf-8');
+    const installed = (JSON.parse(read('node_modules/@anthropic-ai/sdk/package.json')) as { version: string }).version;
+    const places: Array<[file: string, statement: RegExp]> = [
+      ['src/ai/providers/credential-state.ts', /MIRRORS @anthropic-ai\/sdk (\d+\.\d+\.\d+)/g],
+      ['src/ai/providers/failover.ts', /@anthropic-ai\/sdk\/client\.js:\d+ in (\d+\.\d+\.\d+)/g],
+      ['.env.example', /@anthropic-ai\/sdk (\d+\.\d+\.\d+)/g],
+      ['docs/RUNBOOK.md', /`@anthropic-ai\/sdk` (\d+\.\d+\.\d+)/g],
+      ['docs/wiki/Proveedores-de-modelo.md', /`@anthropic-ai\/sdk` (\d+\.\d+\.\d+)/g],
+    ];
+    const stated = Object.fromEntries(
+      places.map(([file, statement]) => [file, [...read(file).matchAll(statement)].map((m) => m[1])])
+    );
+    expect(stated).toEqual(Object.fromEntries(places.map(([file]) => [file, [installed]])));
+  });
 
   it('nothing at all: missing, with the profile variable and the page Anthropic names', () => {
     const s = credentialState(anthropic(), { cwd, home, env: { HOME: home } });
@@ -365,8 +397,22 @@ describe('credentialState — the Anthropic SDK\'s own sources', () => {
     expect(credentialState(anthropic(), { cwd, home, env: all }).source).toMatchObject({ sdk: { via: 'auth_token' } });
     const { ANTHROPIC_AUTH_TOKEN: _t, ...noToken } = all;
     expect(credentialState(anthropic(), { cwd, home, env: noToken }).source).toMatchObject({ sdk: { via: 'custom_header' } });
+    // SDK 1.x (core/credentials.js:108-137): federation from the environment comes
+    // before the active profile, unless ANTHROPIC_PROFILE names one.
     expect(credentialState(anthropic(), { cwd, home, env: { HOME: home, ...federation, ANTHROPIC_IDENTITY_TOKEN: 'fake' } }).source)
-      .toMatchObject({ sdk: { via: 'profile' } });
+      .toMatchObject({ sdk: { via: 'federation' } });
+    expect(
+      credentialState(anthropic(), {
+        cwd, home, env: { HOME: home, ...federation, ANTHROPIC_IDENTITY_TOKEN: 'fake', ANTHROPIC_PROFILE: 'default' },
+      }).source
+    ).toMatchObject({ sdk: { via: 'profile', profile: 'default' } });
+  });
+
+  it('ANTHROPIC_PROFILE naming a profile with no file is no source, even with federation set (the SDK throws)', () => {
+    const s = credentialState(anthropic(), {
+      cwd, home, env: { HOME: home, ...federation, ANTHROPIC_IDENTITY_TOKEN: 'fake', ANTHROPIC_PROFILE: 'ghost' },
+    });
+    expect(s.source.kind).toBe('missing');
   });
 
   it('an empty or blank SDK variable counts as unset, as the SDK reads it', () => {

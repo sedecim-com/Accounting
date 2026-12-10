@@ -28,7 +28,7 @@ describe('un parámetro fiscal ausente se nombra, no se sustituye', () => {
     // Un error que no explica la consecuencia se silencia con un valor por
     // omisión la próxima vez que estorbe.
     expect(() => requiredParameter({}, 'infonavit_employer_rate', 'MX', 2027)).toThrow(
-      /recibo.*CFDI.*línea de captura/s
+      /payslip.*CFDI.*payment reference line/s
     );
   });
 
@@ -55,7 +55,7 @@ describe('un bloque de tasas incompleto dice QUÉ tasa falta', () => {
     // `params.imss_employee || {}` seguido de `|| 0` en cada ramo daba una
     // cuota de CERO con los días cotizados correctos.
     expect(() => requiredRates({}, 'imss_employee', RAMOS, 2027)).toThrow(/imss_employee/);
-    expect(() => requiredRates({}, 'imss_employee', RAMOS, 2027)).toThrow(/creíble y falso/);
+    expect(() => requiredRates({}, 'imss_employee', RAMOS, 2027)).toThrow(/credible and false/);
   });
 
   it('con el bloque completo devuelve los números', () => {
@@ -89,7 +89,9 @@ describe('la cuota patronal del IMSS no sale en cero por falta de su bloque (#29
       pay_frequency: 'quincenal', tax_year: 2027, taxable_wages: 0,
       sbc_daily: 500, days_in_period: 15, riesgo_puesto: '01',
       // The old-age quota goes by the band of each dated day (#661).
-      period_start: '2027-03-01', period_end: '2027-03-15', imss_old_age_band_edge: 'above_upper_edge', imss_minimum_wage_area: { zone: 'general', rule: 'general_zone', declared: true },
+      period_start: '2027-03-01', period_end: '2027-03-15', imss_old_age_band_edge: 'above_upper_edge', imss_minimum_wage_area: { zone: 'general', rule: 'general_zone', declared: true }, imss_quota_rounding: 'total_to_the_cent',
+      // The registration's work-risk premium (MNE-001-927).
+      imss_risk_premiums: { registration: 'A1234567890', windows: [{ seq: 1, kind: 'class_mean', riskClass: 1, premiumPercent: '0.50000', from: '2020-01-01', to: '2030-02-28', source: 'synthetic' }] },
     });
   };
 

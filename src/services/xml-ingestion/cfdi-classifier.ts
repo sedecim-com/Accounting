@@ -1,13 +1,17 @@
 import Decimal from 'decimal.js';
 import { query } from '../../database/connection.js';
 import { CFDIParser, type CFDIParsed } from './cfdi-parser.js';
-import { extractFacts, type CfdiFacts } from './cfdi-facts.js';
+import { TIPO_RELACION, extractFacts, hasRelation, relatedUuids, type CfdiFacts } from './cfdi-facts.js';
 import { matchCase, type AccountRole, type CfdiCase } from './cfdi-taxonomy.js';
 import {
-  decisionsFor, getDecision, DEFAULT_THRESHOLDS,
-  type DecisionPoint, type PolicyThresholds,
+  decisionsFor, getDecision, lawFigure, lawFiguresNeeded, restaurantShare, DEFAULT_THRESHOLDS, LAW_KEYS, RESTAURANT_SPLIT,
+  type DecisionPoint, type LawFigureName, type LawFigures, type PolicyThresholds,
 } from './cfdi-decisions.js';
-import { legalParameterAt } from '../jurisdiction/legal-parameters.js';
+import { legalParameterAt, LegalParameterUnavailableError, notInForce } from '../jurisdiction/legal-parameters.js';
+import { toCalendarDate } from '../../utils/calendar-date.js';
+import { convertirImporte } from '../fx/conversion.js';
+import { reclassRoles } from '../accounting/iva-cash-basis.js';
+import { IEPS_DUE_ROLE, IEPS_UNCOLLECTED_ROLE } from '../accounting/ieps-cash-basis.js';
 import {
   isBorderRateFreight, isUnwithheldProfessionalFees, settleWithholding, substituteCfdiFinding,
   unwithheldFeesPolicyOf, withholdingByLaw, withholdingMismatchPolicyOf, withholdingQualifierOf,
@@ -29,6 +33,12 @@ export interface ProposedLine {
   debit: number | null;
   credit: number | null;
   description: string;
+  /**
+   * MNE-001-908: the share of the document's concepts this expense line carries,
+   * a rate (the deductible share of a restaurant meal). The posting plan opens
+   * the line by concept at that share. Absent, the line carries them whole.
+   */
+  shareOfConcepts?: string;
 }
 
 export interface PendingDecision {
@@ -85,6 +95,29 @@ async function loadRoleMap(entityId: string): Promise<Map<string, { code: string
   ]));
 }
 
+/**
+ * MNE-001-326 · The figures of the LISR this CFDI's questions need, read on its date
+ * (one read per figure, none when no question needs one). A figure with no row in
+ * force refuses the CFDI by key, naming the parameter and the command that loads it:
+ * the question is never asked, or skipped, against a number nobody loaded.
+ */
+async function readLawFigures(
+  names: readonly LawFigureName[],
+  onDate: string,
+  read: LegalParameterReader
+): Promise<LawFigures> {
+  const law: LawFigures = {};
+  for (const name of names) {
+    try {
+      const row = await read(LAW_KEYS[name], onDate);
+      law[name] = { value: row.value, key: row.key, effectiveFrom: row.effectiveFrom, sourceUrl: row.sourceUrl };
+    } catch (err) {
+      throw err instanceof LegalParameterUnavailableError ? notInForce(err) : err;
+    }
+  }
+  return law;
+}
+
 export interface ClassifyOptions {
   entityId: string;
   entityRfc: string;
@@ -97,10 +130,150 @@ export interface ClassifyOptions {
   /** CFDI status at the SAT, if validated. */
   satStatus?: 'vigente' | 'cancelado' | 'no_encontrado' | 'sin_validar';
   roleMap?: Map<string, { code: string; name: string }>;
+  /**
+   * MNE-001-742: `false` when the caller has read that the entity does not keep
+   * Mexican books (`keepsMexicanBooks`). No payment releases VAT on those books,
+   * so the VAT a received CFDI would park is posted to the role a payment would
+   * release it to. MNE-001-759: the same on a sale, whose VAT and IEPS no
+   * collection moves there (`offCashBasis`). Absent, the taxonomy's roles are
+   * used as written.
+   */
+  cashBasisVat?: boolean;
   /** Policy-resolved thresholds; without them the defaults are used. */
   thresholds?: PolicyThresholds;
   /** Where the withholding rates are read; Postgres' `legal_parameters` by default. */
   readLegalParameter?: LegalParameterReader;
+  /** MNE-001-894: the currency the entity keeps its books in. Absent, MXN. */
+  functionalCurrency?: string;
+  /**
+   * MNE-001-894, part 2: the rate the door converts a received CFDI in another currency at, and the
+   * answer of `received_cfdi_exchange_rate` that chose it. Absent, such a CFDI is held.
+   */
+  foreignRate?: { rate: string; basis: string };
+  /** MNE-001-999: the live bill a received invoice substitutes (TipoRelacion 04), as the door found it. Absent, none. */
+  substitutedBill?: SubstitutedBill;
+  /** MNE-001-1027: the UUID of a received invoice that substitutes this one (its node 04 names it), as the door found it. */
+  substitutedBy?: string;
+}
+
+/** What the door read of a received invoice's substitutions, for the classifier's hold. */
+export type ReceivedRelation = Pick<ClassifyOptions, 'substitutedBill' | 'substitutedBy'>;
+
+/** MNE-001-999: the ids of the two holds on a received invoice for what its CfdiRelacionados say. */
+export const RECEIVED_SUBSTITUTES_LIVE_BILL = 'received_substitutes_live_bill';
+export const RECEIVED_APPLIES_ADVANCE = 'received_applies_advance';
+/** MNE-001-1027: the id of the hold on a received invoice that a later one substitutes. */
+export const RECEIVED_SUBSTITUTED_BY = 'received_substituted_by';
+
+/** A bill still live in the books whose CFDI a received invoice says it substitutes. */
+export interface SubstitutedBill {
+  uuid: string;
+  billNumber: string;
+  status: string;
+  /** MNE-001-1032: the CFDIs between this invoice and the bill's, along the chain of nodes 04; empty when it names it. */
+  through?: string[];
+}
+
+/**
+ * MNE-001-999 (#1073) · A received invoice (type I) is the purchase again when
+ * it substitutes a CFDI whose bill is still live (TipoRelacion 04), and is not
+ * the whole purchase when it applies an advance already paid (07): posting
+ * either as it stands books the purchase twice. Both are held with no option:
+ * neither is answered for one CFDI. The first is released by voiding the bill
+ * it substitutes; the second waits for the door that applies a vendor advance
+ * (MNE-001-898). Whether a bill is live is the door's read, so it comes in.
+ * MNE-001-1027: an invoice that a later one of the same issuer substitutes is
+ * cancelled at the SAT, and its substitute is the purchase: held too, after
+ * the 04 of its own and before the 07, naming the substitute. Released by
+ * rejecting one of the two; which CFDI names it is also the door's read.
+ */
+function receivedRelationHold(f: CfdiFacts, { substitutedBill: substituted, substitutedBy }: ReceivedRelation): PendingDecision | null {
+  if (f.tipo !== 'I' || f.direction !== 'recibido') return null;
+  const hold = { severity: 'blocking' as const, context: `${f.emisorNombre} · ${f.total.toFixed(2)} ${f.moneda}`, options: [] };
+  if (substituted) {
+    return {
+      ...hold,
+      id: RECEIVED_SUBSTITUTES_LIVE_BILL,
+      question:
+        `This invoice substitutes (TipoRelacion 04)${substituted.through?.length ? `, through CFDI ${substituted.through.join(', ')},` : ''} ` +
+        `CFDI ${substituted.uuid}, which is bill ${substituted.billNumber}, ` +
+        `still ${substituted.status}: posting it would record the purchase twice. Void that bill first ` +
+        `(\`mnemosine bill void ${substituted.billNumber} --reason <text>\`) and run this CFDI again.`,
+      topic: `${RECEIVED_SUBSTITUTES_LIVE_BILL}:${substituted.uuid}`,
+      basis: 'CFF art. 29-A; Anexo 20, c_TipoRelacion 04',
+    };
+  }
+  if (substitutedBy) {
+    return {
+      ...hold,
+      id: RECEIVED_SUBSTITUTED_BY,
+      question:
+        `This invoice was substituted (TipoRelacion 04) by CFDI ${substitutedBy}, of the same issuer: the substitute is the ` +
+        'purchase, and posting this one too would record it twice. Reject this CFDI, or reject its substitute and run this one again.',
+      topic: `${RECEIVED_SUBSTITUTED_BY}:${substitutedBy}`,
+      basis: 'CFF art. 29-A; Anexo 20, c_TipoRelacion 04',
+    };
+  }
+  if (!hasRelation(f, TIPO_RELACION.APLICACION_ANTICIPO)) return null;
+  const advances = relatedUuids(f, TIPO_RELACION.APLICACION_ANTICIPO);
+  return {
+    ...hold,
+    id: RECEIVED_APPLIES_ADVANCE,
+    question:
+      `This invoice applies an advance (TipoRelacion 07) of CFDI ${advances.join(', ')}: posting it whole would record ` +
+      'again what the advance already paid. The application of a vendor advance has no door yet (a pending task), so it waits.',
+    topic: `${RECEIVED_APPLIES_ADVANCE}:${f.emisorRfc}`,
+    basis: 'Anexo 20, c_TipoRelacion 07',
+  };
+}
+
+/** MNE-001-894: the id of the hold on a received CFDI whose currency is not the entity's. */
+export const RECEIVED_FOREIGN_CURRENCY = 'received_foreign_currency';
+
+/**
+ * MNE-001-894 (#1073) · What a CFDI in another currency is told: its figures
+ * are its own currency's, and the classifier converts none (NIF B-15). A
+ * received one is held on a decision the firm answers in the panel
+ * (`received_cfdi_exchange_rate`), not per document: its options name the two
+ * rates the door can convert it at.
+ */
+function foreignCurrencyHold(f: CfdiFacts, functional: string): { stated: string; decision: PendingDecision } {
+  const rate = f.exchangeRateMissing ? 'that states no exchange rate (TipoCambio)' : `at an exchange rate of ${new Decimal(f.tipoCambio).toString()}`;
+  const stated = `CFDI in ${f.moneda} ${rate}, and the books are kept in ${functional}`;
+  return {
+    stated,
+    decision: {
+      id: RECEIVED_FOREIGN_CURRENCY,
+      severity: 'blocking',
+      question: `${stated}. At which exchange rate is it recorded? The firm answers received_cfdi_exchange_rate in the panel.`,
+      context:
+        `${f.emisorNombre} · ${f.total.toFixed(2)} ${f.moneda}. Posting its figures as they stand would record ` +
+        `${f.moneda} as ${functional}, so it is not posted until the firm chooses the rate.`,
+      options: [
+        { value: 'document_rate', label: "The CFDI's own TipoCambio" },
+        { value: 'published_rate', label: "The published rate of fuente_tipo_cambio for the CFDI's date" },
+      ],
+      topic: 'received_cfdi_exchange_rate',
+      basis: 'NIF B-15',
+    },
+  };
+}
+
+/**
+ * Where the tax a CFDI would park goes on books that do not keep Mexican ones,
+ * by parked role. The pairs are the ones a vendor payment and a collection
+ * reclassify (iva-cash-basis.ts, ieps-cash-basis.ts), so the bill and invoice
+ * doors, the credit note and this one agree on where the tax of such books
+ * sits: MNE-001-742 for a purchase, MNE-001-759 for a sale.
+ */
+function offCashBasis(): Map<AccountRole, { role: AccountRole; description: string }> {
+  const received = reclassRoles('received');
+  const issued = reclassRoles('issued');
+  return new Map([
+    [received.from, { role: received.to, description: 'Creditable tax on the purchase (books off the Mexican cash basis)' }],
+    [issued.from, { role: issued.to, description: 'Tax on the sale (books off the Mexican cash basis)' }],
+    [IEPS_UNCOLLECTED_ROLE, { role: IEPS_DUE_ROLE, description: 'IEPS on the sale (books off the Mexican cash basis)' }],
+  ]);
 }
 
 export async function classifyXml(xml: string, opts: ClassifyOptions): Promise<Classification> {
@@ -146,6 +319,24 @@ export async function classifyParsed(
       verdict: isBlock ? 'blocked' : 'no_posting',
       reason: matched.notes,
       lines: [], decisions: [], missingRoles: [], linkage: [], warnings,
+    };
+  }
+
+  // ── MNE-001-999: a received invoice that substitutes a live bill, or applies an advance, is proposed no entry.
+  const related = receivedRelationHold(facts, opts);
+  if (related) {
+    return { ...blocked(facts, matched, related.question), verdict: 'needs_input', decisions: [related] };
+  }
+
+  // ── MNE-001-894: a received CFDI in a currency other than the entity's is
+  // proposed no entry; an issued one keeps its proposal with a notice that is true.
+  const functional = opts.functionalCurrency ?? 'MXN';
+  const foreign = facts.moneda !== 'XXX' && facts.moneda !== functional ? foreignCurrencyHold(facts, functional) : null;
+  const notConverted = foreign && `${foreign.stated}: the amounts of this CFDI are in ${facts.moneda} and are NOT converted to ${functional}.`;
+  if (foreign && notConverted && facts.direction === 'recibido' && !opts.foreignRate) {
+    return {
+      ...blocked(facts, matched, foreign.decision.context), verdict: 'needs_input',
+      decisions: [foreign.decision], warnings: [notConverted],
     };
   }
 
@@ -222,11 +413,33 @@ export async function classifyParsed(
     );
   }
 
+  // ── MNE-001-1030: the cash limit of LISR 27-III is in MXN. A received cash CFDI in another
+  // currency is measured at the rate its door converts it at, when that rate is to MXN;
+  // with none, the cash question is asked rather than judged on a total in another currency.
+  if (foreign && opts.foreignRate && functional === 'MXN' && facts.direction === 'recibido' && facts.pagadoEnEfectivo) {
+    facts.totalInMxn = {
+      amount: convertirImporte(new Decimal(facts.total).toString(), opts.foreignRate.rate, 'MXN'),
+      rate: opts.foreignRate.rate,
+      basis: opts.foreignRate.basis,
+    };
+  }
+
+  // ── MNE-001-1058: the panel's thresholds meet a received CFDI the door converts in the
+  // books' currency, at that same rate; the door passes them in that currency.
+  if (foreign && opts.foreignRate && facts.direction === 'recibido') {
+    const { rate, basis } = opts.foreignRate;
+    facts.subtotalInBooks = { amount: convertirImporte(new Decimal(facts.subtotal).toString(), rate, functional), currency: functional, rate, basis };
+  }
+
   // ── Decisions applicable given the facts + those from external context
   const effectiveThresholds = opts.thresholds ?? DEFAULT_THRESHOLDS;
-  const points: DecisionPoint[] = decisionsFor(facts, effectiveThresholds).filter(
-    (d) => matched.decisions?.includes(d.id) ?? false
+  const caseDecisions = matched.decisions ?? [];
+  const lisr = await readLawFigures(
+    lawFiguresNeeded(facts, caseDecisions, answers),
+    toCalendarDate(facts.fecha),
+    opts.readLegalParameter ?? ((key, onDate) => legalParameterAt('MX', key, onDate))
   );
+  const points: DecisionPoint[] = decisionsFor(facts, effectiveThresholds, lisr, caseDecisions);
   if (opts.vendorExists === false && facts.direction === 'recibido') {
     const d = getDecision('proveedor_nuevo');
     if (d) points.push(d);
@@ -251,7 +464,7 @@ export async function classifyParsed(
       question: d.question,
       // Los umbrales efectivos viajan al contexto y no sólo a `applies`: la
       // cifra que decide si la pregunta se hace es parte de la pregunta.
-      context: d.context(facts, effectiveThresholds),
+      context: d.context(facts, effectiveThresholds, lisr),
       // F02 · lleva_inventarios (E1.3): solo el literal 'perpetuos' habilita
       // la opción de inventario — un despacho a costo directo no puede
       // acabar con compras capitalizadas en 1140 por un click distraído.
@@ -272,12 +485,51 @@ export async function classifyParsed(
   // ── An answer can change the role of the expense line
   const roleOverride = resolveRoleOverride(points, answers);
 
+  // MNE-001-906 · The IVA of an expense that is not deductible is not creditable
+  // (LIVA art. 5o. fr. I). When an answer sends the expense line to the
+  // non-deductible role, the IVA the CFDI transfers joins that line and no line
+  // reaches an IVA role: one debit, as the AP door's draft moves both
+  // (cash-deductibility.ts). Withholdings, IEPS and local taxes keep their lines.
+  const receivedVat = reclassRoles('received');
+  const isReceivedVat = (t: (typeof matched.posting)[number]): boolean =>
+    t.side === 'debit' && (t.role === receivedVat.from || t.role === receivedVat.to);
+  const vatWithExpense =
+    roleOverride === 'gasto_no_deducible' && matched.posting.some((t) => t.role === 'gasto')
+      ? matched.posting.filter(isReceivedVat).reduce((sum, t) => sum.plus(t.amount(facts)), new Decimal(0))
+      : null;
+
+  // MNE-001-908 · A restaurant meal under split_85 (the firm's answer, or the
+  // panel's default while unanswered) keeps on the expense and on the IVA only the
+  // deductible share of LISR art. 28 fr. XX, the row of the CFDI's date; the rest
+  // of both goes to the non-deductible expense in one debit, since the IVA of the
+  // non-deductible share is not creditable (LIVA art. 5o. fr. I: IVA is creditable
+  // in the proportion in which the expense is deductible). Each share is cut at the
+  // cent and the rest is the difference, so the parts add up to the CFDI exactly.
+  // Another answer that moves the expense wins: no split.
+  const mealRate =
+    points.some((d) => d.id === 'consumo_restaurante') &&
+    (answers.consumo_restaurante ?? effectiveThresholds.restaurantPolicy) === RESTAURANT_SPLIT &&
+    (roleOverride === null || roleOverride === 'gasto')
+      ? lawFigure(lisr, 'restaurantRate').value
+      : null;
+  let mealNotDeductible = new Decimal(0);
+
   const lines: ProposedLine[] = [];
   const missingRoles: AccountRole[] = [];
+  const unparked = opts.cashBasisVat === false ? offCashBasis() : null;
   for (const t of matched.posting) {
-    const amount = t.amount(facts);
+    if (vatWithExpense && isReceivedVat(t)) continue;
+    const withItsVat = vatWithExpense !== null && t.role === 'gasto';
+    let amount = withItsVat ? vatWithExpense.plus(t.amount(facts)).toNumber() : t.amount(facts);
+    const split = mealRate !== null && (t.role === 'gasto' || isReceivedVat(t));
+    if (split) {
+      const share = restaurantShare(amount, mealRate);
+      mealNotDeductible = mealNotDeductible.plus(new Decimal(amount).minus(share));
+      amount = share.toNumber();
+    }
     if (t.omitIfZero && Math.abs(amount) < 0.005) continue;
-    const role = (t.role === 'gasto' && roleOverride ? roleOverride : t.role);
+    const released = unparked?.get(t.role);
+    const role = t.role === 'gasto' && roleOverride ? roleOverride : released ? released.role : t.role;
     // MNE-001-147: ISR withheld on a lease has its own mapping when the
     // withholding layout splits it (withholding-accounts.ts); otherwise the
     // default one.
@@ -290,7 +542,25 @@ export async function classifyParsed(
       accountName: acct?.name ?? null,
       debit: t.side === 'debit' ? round2(amount) : null,
       credit: t.side === 'credit' ? round2(amount) : null,
-      description: t.description,
+      description: withItsVat
+        ? 'Non-deductible expense with its VAT, which is not creditable (LIVA art. 5-I)'
+        : split && t.role === 'gasto'
+          ? `Deductible share of the meal, ${mealRate} (LISR art. 28 fr. XX)`
+          : released ? released.description : t.description,
+      ...(split && t.role === 'gasto' ? { shareOfConcepts: mealRate } : {}),
+    });
+  }
+  if (mealRate !== null && mealNotDeductible.greaterThan(0)) {
+    const acct = roleMap.get('gasto_no_deducible');
+    if (!acct) missingRoles.push('gasto_no_deducible');
+    const firstCredit = lines.findIndex((l) => l.credit !== null);
+    lines.splice(firstCredit < 0 ? lines.length : firstCredit, 0, {
+      role: 'gasto_no_deducible',
+      accountCode: acct?.code ?? null,
+      accountName: acct?.name ?? null,
+      debit: round2(mealNotDeductible.toNumber()),
+      credit: null,
+      description: 'Non-deductible share of the meal with its VAT, which is not creditable (LISR art. 28 fr. XX; LIVA art. 5o. fr. I)',
     });
   }
 
@@ -302,10 +572,12 @@ export async function classifyParsed(
       `The proposed entry does not balance: debits ${debits.toFixed(2)} vs credits ${credits.toFixed(2)}.`
     );
   }
-  if (facts.esMonedaExtranjera) {
+  if (foreign && notConverted) {
     warnings.push(
-      `CFDI in ${facts.moneda} with exchange rate ${facts.tipoCambio}: amounts are recorded ` +
-        `in the functional currency and an exchange difference may arise upon payment.`
+      facts.direction === 'recibido' && opts.foreignRate
+        ? `${foreign.stated}: its entry is posted converted to ${functional} at ${opts.foreignRate.rate} ` +
+          `(received_cfdi_exchange_rate = ${opts.foreignRate.basis}), each line with its amount in ${facts.moneda}.`
+        : notConverted
     );
   }
   // Capitalizar sin depreciar sobrevalúa el activo y deja sin tomar una
@@ -364,7 +636,7 @@ export async function classifyParsed(
     linkage: matched.requiresLinkage
       ? facts.docsRelacionados.length > 0
         ? facts.docsRelacionados.map((d) => ({ uuid: d.uuid, amount: d.impPagado }))
-        : facts.uuidsRelacionados.map((u) => ({ uuid: u, amount: facts.total }))
+        : relatedUuids(facts).map((u) => ({ uuid: u, amount: facts.total }))
       : [],
     warnings,
   };

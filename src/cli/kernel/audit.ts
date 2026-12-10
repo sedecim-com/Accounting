@@ -345,7 +345,8 @@ export function claveDeViolacion(v: Violation): string {
  */
 export const LINEA_BASE: readonly string[] = [
   'entities|R1 objectless allowlist|"entities" is a top-level command with no object and is not in OBJECTLESS_COMMANDS.',
-  'providers|R1 objectless allowlist|"providers" is a top-level command with no object and is not in OBJECTLESS_COMMANDS.',
+  // MNE-001-452 (#645) removed `providers`: `providers approve` made it a group,
+  // so it is no longer a top-level command with no object.
   'sessions|R1 objectless allowlist|"sessions" is a top-level command with no object and is not in OBJECTLESS_COMMANDS.',
   'drafts|R1 objectless allowlist|"drafts" is a top-level command with no object and is not in OBJECTLESS_COMMANDS.',
   'onboard|R6 banned spelling|--from is banned',
@@ -358,7 +359,6 @@ export const LINEA_BASE: readonly string[] = [
   'pending dismiss|R6 short flag|--note should use no short form, found -n',
   'memory|R6 short flag|--all should use -a, found none',
   'memory teach|R3 closed verb list|"teach" is not a verb in the registry. Use one of the # canonical verbs, or add it to vocabulary.ts deliberately.',
-  'memory retire|R3 closed verb list|"retire" is not a verb in the registry. Use one of the # canonical verbs, or add it to vocabulary.ts deliberately.',
   'prompt-size|R1 objectless allowlist|"prompt-size" is a top-level command with no object and is not in OBJECTLESS_COMMANDS.',
   'compact|R1 objectless allowlist|"compact" is a top-level command with no object and is not in OBJECTLESS_COMMANDS.',
   'approvals list|R6 short flag|--all should use -a, found none',

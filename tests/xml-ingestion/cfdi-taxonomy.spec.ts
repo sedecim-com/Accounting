@@ -4,6 +4,7 @@ vi.mock('../../src/database/connection.js', () => ({ query: vi.fn() }));
 
 import { classifyXml } from '../../src/services/xml-ingestion/cfdi-classifier.js';
 import type { AccountRole } from '../../src/services/xml-ingestion/cfdi-taxonomy.js';
+import { seedLawReader } from '../helpers/seed-law-reader.js';
 
 const ENTITY = { entityId: 'e1', entityRfc: 'XAXX010101000' };
 const PROVEEDOR = 'SIN060101AB1';
@@ -44,6 +45,8 @@ interface CfdiOpts {
   descripcion?: string;
   objetoImp?: string;
   relacion?: { tipo: string; uuid: string };
+  /** Further CfdiRelacionados nodes after `relacion`: CFDI 4.0 admits several (cfdv40.xsd:39). */
+  moreRelations?: Array<NonNullable<CfdiOpts['relacion']>>;
   pagos?: Array<{ uuid: string; pagado: number; saldoAnt: number; saldoInsoluto: number }>;
   uuid?: string;
   sinTimbre?: boolean;
@@ -81,9 +84,9 @@ function cfdi(o: CfdiOpts = {}): string {
   const timbre = o.sinTimbre ? '' :
     `<tfd:TimbreFiscalDigital Version="1.1" UUID="${uuid}" FechaTimbrado="2026-08-20T12:05:00" RfcProvCertif="SAT970701NN3" SelloCFD="s" NoCertificadoSAT="30001" SelloSAT="s"/>`;
 
-  const relacionados = o.relacion
-    ? `<cfdi:CfdiRelacionados TipoRelacion="${o.relacion.tipo}"><cfdi:CfdiRelacionado UUID="${o.relacion.uuid}"/></cfdi:CfdiRelacionados>`
-    : '';
+  const relacionados = [...(o.relacion ? [o.relacion] : []), ...(o.moreRelations ?? [])]
+    .map((r) => `<cfdi:CfdiRelacionados TipoRelacion="${r.tipo}"><cfdi:CfdiRelacionado UUID="${r.uuid}"/></cfdi:CfdiRelacionados>`)
+    .join('');
 
   return `<?xml version="1.0" encoding="UTF-8"?>
 <cfdi:Comprobante xmlns:cfdi="http://www.sat.gob.mx/cfd/4" xmlns:tfd="http://www.sat.gob.mx/TimbreFiscalDigital" xmlns:pago20="http://www.sat.gob.mx/Pagos20"
@@ -105,8 +108,12 @@ function cfdi(o: CfdiOpts = {}): string {
 </cfdi:Comprobante>`;
 }
 
+// MNE-001-326: the cash limit and the restaurant rate are the seed's rows, read on the CFDI date.
 const classify = (o: CfdiOpts = {}, extra: Record<string, unknown> = {}) =>
-  classifyXml(cfdi(o), { ...ENTITY, roleMap: ROLE_MAP, satStatus: 'vigente', vendorExists: true, periodOpen: true, ...extra });
+  classifyXml(cfdi(o), {
+    ...ENTITY, roleMap: ROLE_MAP, satStatus: 'vigente', vendorExists: true, periodOpen: true,
+    readLegalParameter: seedLawReader, ...extra,
+  });
 
 /** Sums debits and credits of the proposed entry. */
 function totals(lines: Array<{ debit: number | null; credit: number | null }>) {
@@ -228,6 +235,30 @@ describe('type E (egreso): the TipoRelacion changes everything', () => {
     expect(c.case!.id).toBe('egreso_recibido_sustitucion');
     expect(c.verdict).toBe('no_posting');
     expect(c.reason).toMatch(/replaces/);
+  });
+
+  // MNE-001-895 (#1073): with two nodes the parser read no relation at all, and each of these fell to the credit note.
+  it('an advance application (07) in a second node is still an advance application, and the linkage names every related CFDI', async () => {
+    const c = await classify({ tipo: 'E', relacion: { tipo: '01', uuid: 'F-1' }, moreRelations: [{ tipo: '07', uuid: 'ANT-1' }] });
+    expect(c.case!.id).toBe('egreso_recibido_aplicacion_anticipo');
+    expect(roleOf(c, 'devolucion_compras')).toBeUndefined();
+    expect(c.linkage).toEqual([{ uuid: 'F-1', amount: 1160 }, { uuid: 'ANT-1', amount: 1160 }]);
+  });
+
+  it('a substitution (04) in a second node still generates no journal entry', async () => {
+    const c = await classify({ tipo: 'E', relacion: { tipo: '01', uuid: 'F-1' }, moreRelations: [{ tipo: '04', uuid: 'F-CANCELADA' }] });
+    expect(c.case!.id).toBe('egreso_recibido_sustitucion');
+    expect(c.verdict).toBe('no_posting');
+  });
+
+  it('an issued egreso that applies an advance in a second node is not a return on sales', async () => {
+    const c = await classify({
+      tipo: 'E', emisor: ENTITY.entityRfc, receptor: 'CLI010101AAA',
+      relacion: { tipo: '01', uuid: 'F-9' }, moreRelations: [{ tipo: '07', uuid: 'ANT-9' }],
+    });
+    expect(c.case!.id).toBe('egreso_emitido_aplicacion_anticipo');
+    expect(roleOf(c, 'anticipo_clientes')!.debit).toBe(1000);
+    expect(roleOf(c, 'devolucion_ventas')).toBeUndefined();
   });
 
   it('an issued credit note is a return on SALES', async () => {
@@ -368,6 +399,66 @@ describe('decisions for the user', () => {
     expect(d!.basis).toMatch(/LISR/);
   });
 
+  // MNE-001-906, part 2 · LIVA art. 5o. fr. I: the IVA of a non-deductible expense is not creditable.
+  const entryOf = (c: Awaited<ReturnType<typeof classify>>) =>
+    c.lines.map((l) => `${l.role} ${l.accountCode} ${l.debit ?? 0}/${l.credit ?? 0}`);
+
+  it('cash above the limit answered «no_deducible»: the expense and its IVA are one debit to 6900, none to 1135 or 1130', async () => {
+    const c = await classify(
+      { formaPago: '01', subtotal: 5000, iva: 800, total: 5800 },
+      { answers: { efectivo_no_deducible: 'no_deducible' } }
+    );
+    // 5,000.00 + 800.00 = 5,800.00
+    expect(entryOf(c)).toEqual(['gasto_no_deducible 6900 5800/0', 'cxp 2110 0/5800']);
+    expect(c.verdict).toBe('ready');
+    expect(c.lines[0].description).toMatch(/LIVA art\. 5/);
+  });
+
+  it('answered «gasto» the entry is the one of any PUE expense', async () => {
+    const c = await classify(
+      { formaPago: '01', subtotal: 5000, iva: 800, total: 5800 },
+      { answers: { efectivo_no_deducible: 'gasto' } }
+    );
+    expect(entryOf(c)).toEqual(['gasto 6100 5000/0', 'iva_pendiente_acreditar 1135 800/0', 'cxp 2110 0/5800']);
+  });
+
+  it('fuel in cash answered «no_deducible» takes the same road: 1,000.00 + 160.00 to 6900', async () => {
+    const c = await classify(
+      { formaPago: '01', subtotal: 1000, iva: 160, total: 1160, claveProdServ: '15101514' },
+      { answers: { combustible_efectivo: 'no_deducible' } }
+    );
+    expect(entryOf(c)).toEqual(['gasto_no_deducible 6900 1160/0', 'cxp 2110 0/1160']);
+  });
+
+  it('on books that keep no cash-basis IVA the creditable line goes with the expense too', async () => {
+    const c = await classify(
+      { formaPago: '01', subtotal: 5000, iva: 800, total: 5800 },
+      { answers: { efectivo_no_deducible: 'no_deducible' }, cashBasisVat: false }
+    );
+    expect(entryOf(c)).toEqual(['gasto_no_deducible 6900 5800/0', 'cxp 2110 0/5800']);
+  });
+
+  it('withholdings keep their lines: only the IVA transferred joins the expense', async () => {
+    // 10,000.00 + 1,600.00 − 1,000.00 ISR − 1,066.67 IVA withheld = 9,533.33 in cash.
+    const c = await classify(
+      { formaPago: '01', subtotal: 10000, iva: 1600, isrRet: 1000, ivaRet: 1066.67, total: 9533.33 },
+      { answers: { efectivo_no_deducible: 'no_deducible' } }
+    );
+    const lines = entryOf(c);
+    expect(lines[0]).toBe('gasto_no_deducible 6900 11600/0');
+    expect(lines.some((l) => /^iva_(acreditable|pendiente_acreditar) /.test(l))).toBe(false);
+    expect(lines).toContain('cxp 2110 0/9533.33');
+  });
+
+  it('a restaurant meal under the panel answer «no_deducible»: the whole 2,320.00 to 6900', async () => {
+    // Fixture description stays in Spanish: it is invoice data matched by the Spanish-language rules.
+    const c = await classify(
+      { descripcion: 'Consumo de alimentos en restaurante', subtotal: 2000, iva: 320, total: 2320 },
+      { answers: { consumo_restaurante: 'no_deducible' } }
+    );
+    expect(entryOf(c)).toEqual(['gasto_no_deducible 6900 2320/0', 'cxp 2110 0/2320']);
+  });
+
   it('suggests the 8.5% split for restaurant meals', async () => {
     // Fixture description stays in Spanish: it is invoice data matched by the Spanish-language rules.
     const c = await classify({ descripcion: 'Consumo de alimentos en restaurante', subtotal: 2000, iva: 320, total: 2320 });
@@ -438,9 +529,127 @@ describe('integrity', () => {
     expect(c.reason).toMatch(/Missing accounts/);
   });
 
-  it('warns on foreign currency', async () => {
-    const c = await classify({ moneda: 'USD' });
+  // MNE-001-894 (#1073), part 1: USD at 18.50, 1,000.00 + 160.00, whose figures the classifier proposed as pesos.
+  it('holds a received CFDI in another currency on a decision that names it, proposes no entry, and its notice is true', async () => {
+    const c = await classify({ moneda: 'USD', metodoPago: 'PPD' });
     expect(c.facts.esMonedaExtranjera).toBe(true);
-    expect(c.warnings.some((w) => /USD/.test(w))).toBe(true);
+    expect(c).toMatchObject({ verdict: 'needs_input', lines: [], missingRoles: [] });
+    expect(c.decisions).toMatchObject([{
+      id: 'received_foreign_currency', severity: 'blocking', basis: 'NIF B-15', topic: 'received_cfdi_exchange_rate',
+      options: [{ value: 'document_rate' }, { value: 'published_rate' }],
+    }]);
+    expect(c.decisions[0].question).toBe(
+      'CFDI in USD at an exchange rate of 18.5, and the books are kept in MXN. At which exchange rate is it recorded? ' +
+        'The firm answers received_cfdi_exchange_rate in the panel.'
+    );
+    expect(c.warnings).toEqual([
+      'CFDI in USD at an exchange rate of 18.5, and the books are kept in MXN: the amounts of this CFDI are in USD and are NOT converted to MXN.',
+    ]);
+  });
+
+  it('a CFDI in another currency with no TipoCambio states no rate: the hold says so, never «exchange rate of 1»', async () => {
+    const c = await classifyXml(cfdi({ moneda: 'USD' }).replace('TipoCambio="18.50"', ''), {
+      ...ENTITY, roleMap: ROLE_MAP, satStatus: 'vigente', vendorExists: true, periodOpen: true,
+    });
+    expect(c.facts).toMatchObject({ moneda: 'USD', tipoCambio: 1, exchangeRateMissing: true });
+    expect(c.decisions[0].question).toBe(
+      'CFDI in USD that states no exchange rate (TipoCambio), and the books are kept in MXN. At which exchange rate is it recorded? ' +
+        'The firm answers received_cfdi_exchange_rate in the panel.'
+    );
+    expect((await classify()).facts.exchangeRateMissing).toBeUndefined();
+  });
+
+  // Part 2: once the door has the firm's rate, the classifier proposes the CFDI's own figures and says how they are posted.
+  it('with the rate the firm chose it proposes the entry in the CFDI\'s currency and its notice names the rate and the answer', async () => {
+    const c = await classify({ moneda: 'USD', metodoPago: 'PPD' }, { foreignRate: { rate: '18.4', basis: 'published_rate' } });
+    expect(c).toMatchObject({ verdict: 'ready', decisions: [] });
+    expect([roleOf(c, 'gasto')!.debit, roleOf(c, 'iva_pendiente_acreditar')!.debit, roleOf(c, 'cxp')!.credit]).toEqual([1000, 160, 1160]);
+    expect(c.warnings).toEqual([
+      'CFDI in USD at an exchange rate of 18.5, and the books are kept in MXN: its entry is posted converted to MXN at 18.4 ' +
+        '(received_cfdi_exchange_rate = published_rate), each line with its amount in USD.',
+    ]);
+    // An issued CFDI is not this door's: its notice stays the one that says nothing is converted.
+    const issued = await classify({ moneda: 'USD', emisor: ENTITY.entityRfc, receptor: PROVEEDOR }, { foreignRate: { rate: '18.4', basis: 'published_rate' } });
+    expect(issued.facts.direction).toBe('emitido');
+    expect(issued.warnings.filter((w) => /CFDI in USD/.test(w))).toEqual([
+      'CFDI in USD at an exchange rate of 18.5, and the books are kept in MXN: the amounts of this CFDI are in USD and are NOT converted to MXN.',
+    ]);
+  });
+
+  it('the currency is foreign to the ENTITY: books in USD take a USD CFDI as before and hold one in MXN', async () => {
+    const own = await classify({ moneda: 'USD' }, { functionalCurrency: 'USD' });
+    expect(own.verdict).toBe('ready');
+    expect(roleOf(own, 'cxp')!.credit).toBe(1160);
+    expect(own.warnings.some((w) => /NOT converted/.test(w))).toBe(false);
+    const mexican = await classify({}, { functionalCurrency: 'USD' });
+    expect(mexican.decisions.map((d) => d.id)).toEqual(['received_foreign_currency']);
+  });
+
+  // MNE-001-999 (#1073): a received invoice of 1,000.00 + 160.00 whose CfdiRelacionados make it the purchase a second time.
+  it('holds a received invoice that applies an advance (07), in any node, with no option and no entry', async () => {
+    const advance = '0A0A0A0A-0000-4000-8000-000000000999';
+    for (const o of [{ relacion: { tipo: '07', uuid: advance } }, { relacion: { tipo: '02', uuid: 'X' }, moreRelations: [{ tipo: '07', uuid: advance }] }]) {
+      const c = await classify(o);
+      expect(c).toMatchObject({ verdict: 'needs_input', lines: [], case: { id: 'ingreso_recibido_pue' } });
+      expect(c.decisions).toMatchObject([{ id: 'received_applies_advance', severity: 'blocking', options: [] }]);
+      expect(c.decisions[0].question).toMatch(/^This invoice applies an advance \(TipoRelacion 07\) of CFDI 0A0A0A0A-0000-4000-8000-000000000999: /);
+    }
+  });
+
+  it('holds a received invoice that substitutes (04) a bill the door found live, naming it; with none found it is the purchase', async () => {
+    const node = { tipo: '04', uuid: '0B0B0B0B-0000-4000-8000-000000000999' };
+    const c = await classify({ relacion: node }, { substitutedBill: { uuid: node.uuid, billNumber: 'BILL-000007', status: 'posted' } });
+    expect(c).toMatchObject({ verdict: 'needs_input', lines: [] });
+    expect(c.decisions).toMatchObject([{ id: 'received_substitutes_live_bill', severity: 'blocking', options: [] }]);
+    expect(c.decisions[0].question).toBe(
+      'This invoice substitutes (TipoRelacion 04) CFDI 0B0B0B0B-0000-4000-8000-000000000999, which is bill BILL-000007, still posted: ' +
+        'posting it would record the purchase twice. Void that bill first (`mnemosine bill void BILL-000007 --reason <text>`) and run this CFDI again.'
+    );
+    const free = await classify({ relacion: node });
+    expect(free).toMatchObject({ verdict: 'ready', decisions: [] });
+    expect([roleOf(free, 'gasto')!.debit, roleOf(free, 'cxp')!.credit]).toEqual([1000, 1160]);
+  });
+
+  // MNE-001-1032 (#1073): the live bill is reached through another CFDI of the chain A ← B ← C.
+  it('names the CFDIs between the invoice and the live bill it substitutes along a chain', async () => {
+    const node = { tipo: '04', uuid: '0B0B0B0B-0000-4000-8000-000000001032' };
+    const bill = { uuid: '0A0A0A0A-0000-4000-8000-000000001032', billNumber: 'BILL-000032', status: 'posted', through: [node.uuid] };
+    const c = await classify({ relacion: node }, { substitutedBill: bill });
+    expect(c.decisions).toMatchObject([{ id: 'received_substitutes_live_bill', severity: 'blocking', options: [] }]);
+    expect(c.decisions[0].question).toMatch(
+      /^This invoice substitutes \(TipoRelacion 04\), through CFDI 0B0B0B0B-0000-4000-8000-000000001032, CFDI 0A0A0A0A-0000-4000-8000-000000001032, which is bill BILL-000032, still posted: /
+    );
+  });
+
+  // MNE-001-1027 (#1073): the original of 1,000.00 + 160.00 that a later received invoice substitutes.
+  it('holds a received invoice the door found substituted, naming its substitute, ahead of its own 07; an issued one is not', async () => {
+    const substitute = '0C0C0C0C-0000-4000-8000-000000001027';
+    const c = await classify({ relacion: { tipo: '07', uuid: 'X' } }, { substitutedBy: substitute });
+    expect(c).toMatchObject({ verdict: 'needs_input', lines: [] });
+    expect(c.decisions).toMatchObject([{ id: 'received_substituted_by', severity: 'blocking', options: [] }]);
+    expect(c.decisions[0].question).toBe(
+      'This invoice was substituted (TipoRelacion 04) by CFDI 0C0C0C0C-0000-4000-8000-000000001027, of the same issuer: the substitute is the ' +
+        'purchase, and posting this one too would record it twice. Reject this CFDI, or reject its substitute and run this one again.'
+    );
+    const issued = await classify({ emisor: ENTITY.entityRfc, receptor: PROVEEDOR }, { substitutedBy: substitute });
+    expect(issued.decisions.map((d) => d.id)).not.toContain('received_substituted_by');
+  });
+
+  it('the two holds are a received invoice\'s alone: an issued one, and a received egreso, keep their own cases', async () => {
+    const issued = await classify({ emisor: ENTITY.entityRfc, receptor: PROVEEDOR, relacion: { tipo: '07', uuid: 'X' } });
+    expect(issued.decisions.map((d) => d.id)).not.toContain('received_applies_advance');
+    const egreso = await classify({ tipo: 'E', relacion: { tipo: '07', uuid: 'X' } });
+    expect(egreso.case!.id).toBe('egreso_recibido_aplicacion_anticipo');
+    expect(egreso.decisions.map((d) => d.id)).not.toContain('received_applies_advance');
+  });
+
+  it('an issued CFDI in another currency keeps its proposal, and no longer says its amounts are in the functional currency', async () => {
+    const c = await classify({ moneda: 'USD', emisor: ENTITY.entityRfc, receptor: PROVEEDOR });
+    expect(c.facts.direction).toBe('emitido');
+    expect(c.decisions.map((d) => d.id)).not.toContain('received_foreign_currency');
+    expect(c.lines.length).toBeGreaterThan(0);
+    expect(c.warnings.filter((w) => /USD/.test(w))).toEqual([
+      'CFDI in USD at an exchange rate of 18.5, and the books are kept in MXN: the amounts of this CFDI are in USD and are NOT converted to MXN.',
+    ]);
   });
 });

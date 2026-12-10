@@ -934,6 +934,210 @@ describe('las escrituras piden lo que el catálogo promete', () => {
   });
 });
 
+// MNE-001-502 (#697, part 1) · the mark only a person sets, always with a reason.
+describe('bank account edit --foreign-bank (MNE-001-502)', () => {
+  /** F of the plan before the mark: no c_Banco code and no CLABE. */
+  const F = { sat_bank_code: null, clabe_last4: null, clabe_en_archivo: false, bank_is_foreign: false };
+  const updates = (r: { sql: Array<{ text: string; params: unknown[] }> }) =>
+    r.sql.filter((s) => /UPDATE bank_accounts/.test(s.text));
+  const audits = (r: { sql: Array<{ text: string; params: unknown[] }> }) =>
+    r.sql.filter((s) => /INSERT INTO audit_log/.test(s.text));
+  /** The family's reader, plus the row lock `edit` takes and the one row its UPDATE writes. */
+  const withRow = (row: Record<string, unknown>) => {
+    const read = lector({ cuenta: row });
+    return (text: string) =>
+      /FOR UPDATE/.test(text) ? filas([{ id: ACC }]) : /^UPDATE bank_accounts/.test(text) ? { rows: [], rowCount: 1 } : read(text);
+  };
+  const rowsOf = (out: string) => (JSON.parse(out) as { rows: Array<Record<string, unknown>> }).rows;
+
+  it.each([['--foreign-bank'], ['--no-foreign-bank']])('%s without --reason is a USAGE error (2) and reaches no UPDATE', async (flag) => {
+    const r = await run(['bank', 'account', 'edit', 'BBVA MXN', flag], withRow(F));
+    expect(r.exitCode).toBe(2);
+    expect((r.errs[0] as Error).message).toMatch(/--foreign-bank/);
+    expect((r.errs[0] as Error).message).toMatch(/--reason/);
+    expect(updates(r)).toEqual([]);
+  });
+
+  it('a blank --reason is no reason', async () => {
+    const r = await run(['bank', 'account', 'edit', 'BBVA MXN', '--foreign-bank', '--reason', '  '], withRow(F));
+    expect(r.exitCode).toBe(2);
+    expect(updates(r)).toEqual([]);
+  });
+
+  it('marks F with its reason: one UPDATE, and the audit row holds the before, the after and the reason', async () => {
+    const r = await run(
+      ['bank', 'account', 'edit', 'BBVA MXN', '--foreign-bank', '--reason', 'Cuenta abierta en Nueva York', '--json'],
+      withRow(F)
+    );
+    expect(r.exitCode).toBe(0);
+    const [u] = updates(r);
+    expect(u!.text).toMatch(/bank_is_foreign = \$1/);
+    expect(u!.params[0]).toBe(true);
+    const [a] = audits(r);
+    expect(JSON.parse(a!.params[7] as string)).toEqual({ bank_is_foreign: false });
+    expect(JSON.parse(a!.params[8] as string)).toEqual({ bank_is_foreign: true });
+    expect(a!.params[9]).toBe('Cuenta abierta en Nueva York');
+    expect(rowsOf(r.out)).toEqual([{ field: 'bank_is_foreign', before: false, after: true }]);
+  });
+
+  it('removing the mark is audited the same way', async () => {
+    const r = await run(
+      ['bank', 'account', 'edit', 'BBVA MXN', '--no-foreign-bank', '--reason', 'El banco sí reside en México'],
+      withRow({ ...F, bank_is_foreign: true })
+    );
+    expect(r.exitCode).toBe(0);
+    expect(updates(r)[0]!.params[0]).toBe(false);
+    const [a] = audits(r);
+    expect(JSON.parse(a!.params[8] as string)).toEqual({ bank_is_foreign: false });
+    expect(a!.params[9]).toBe('El banco sí reside en México');
+  });
+
+  it.each([
+    ['marking an account that has a code (999 included)', ['--foreign-bank', '--reason', 'x'], { ...F, sat_bank_code: '999' }, /--sat-bank-code ""/],
+    ['marking an account that has a CLABE', ['--foreign-bank', '--reason', 'x'], { ...F, clabe_last4: '4321', clabe_en_archivo: true }, /--clabe ""/],
+    ['adding a code to a marked account', ['--sat-bank-code', '012'], { ...F, bank_is_foreign: true }, /--sat-bank-code ""/],
+    ['adding a CLABE to a marked account', ['--clabe', '012180001234567899', '--reason', 'x', '-y'], { ...F, bank_is_foreign: true }, /--clabe ""/],
+  ] as const)('%s is refused before any write, naming the datum to clear', async (_case, flags, row, datum) => {
+    const r = await run(['bank', 'account', 'edit', 'BBVA MXN', ...flags], withRow(row));
+    expect(r.exitCode).toBe(4);
+    expect((r.errs[0] as Error).message).toMatch(datum);
+    expect((r.errs[0] as Error).message).toMatch(/--no-foreign-bank/);
+    expect(updates(r)).toEqual([]);
+    expect(audits(r)).toEqual([]);
+  });
+
+  it('one edit that clears the code and sets the mark is judged on the row as it leaves it, and accepted', async () => {
+    const r = await run(
+      ['bank', 'account', 'edit', 'BBVA MXN', '--sat-bank-code', '', '--foreign-bank', '--reason', 'Cuenta abierta en Nueva York'],
+      withRow({ ...F, sat_bank_code: '012' })
+    );
+    expect(r.exitCode).toBe(0);
+    const [u] = updates(r);
+    expect(u!.text).toMatch(/sat_bank_code = \$1, bank_is_foreign = \$2/);
+    expect(u!.params.slice(0, 2)).toEqual([null, true]);
+  });
+
+  it('show --json prints foreign_bank, and the card says so only when it is marked', async () => {
+    const marked = await run(['bank', 'account', 'show', 'BBVA MXN', '--json'], withRow({ ...F, bank_is_foreign: true }));
+    expect(rowsOf(marked.out)[0]).toMatchObject({ foreign_bank: true, sat_bank_code: '' });
+    const plain = await run(['bank', 'account', 'show', 'BBVA MXN', '--json'], lector());
+    expect(rowsOf(plain.out)[0]).toMatchObject({ foreign_bank: false, sat_bank_code: '012' });
+    const card = await run(['bank', 'account', 'show', 'BBVA MXN'], withRow({ ...F, bank_is_foreign: true }));
+    expect(card.out).toMatch(/Foreign bank\s+not resident in Mexico/);
+    expect((await run(['bank', 'account', 'show', 'BBVA MXN'], lector())).out).not.toMatch(/Foreign bank/);
+  });
+});
+
+// MNE-001-615 (#697, part 2) · the mark at creation, and the warnings around it.
+describe('bank account create --foreign-bank (MNE-001-615)', () => {
+  const NAME_151 = 'B'.repeat(150) + '\u{1D505}';
+  const NAME_150 = 'B'.repeat(149) + '\u{1D505}';
+  /** The new row as `filaPorRef` reads it back, over the GL account `exigirCuentaDeMayor` finds. */
+  const creating = (row: Record<string, unknown> = {}) => {
+    const read = lector({ cuenta: row });
+    return (text: string) =>
+      /FROM accounts a\b/.test(text)
+        ? filas([{ id: 'GL1', code: '1115', name: 'Bancos', account_type: 'asset', is_active: true,
+            is_header: false, allow_manual_entries: true, moneda: 'MXN' }])
+        : read(text);
+  };
+  const F = { sat_bank_code: null, clabe_last4: null, clabe_en_archivo: false, bank_is_foreign: true, bank_name: 'First Example Bank, N.A.' };
+  const base = ['bank', 'account', 'create', 'Cuenta en Nueva York', '--bank', 'First Example Bank, N.A.',
+    '--gl-account', '1115', '--currency', 'MXN', '--account-number', '000123456789'];
+  const inserts = (r: { sql: Array<{ text: string; params: unknown[] }> }) =>
+    r.sql.filter((q) => /INSERT INTO bank_accounts/.test(q.text));
+  const audits = (r: { sql: Array<{ text: string; params: unknown[] }> }) =>
+    r.sql.filter((q) => /INSERT INTO audit_log/.test(q.text));
+  const withStderr = async <T>(fn: () => Promise<T>): Promise<{ value: T; err: string }> => {
+    const chunks: string[] = [];
+    const original = process.stderr.write.bind(process.stderr);
+    process.stderr.write = ((c: string | Uint8Array) => {
+      chunks.push(String(c));
+      return true;
+    }) as typeof process.stderr.write;
+    try {
+      return { value: await fn(), err: chunks.join('') };
+    } finally {
+      process.stderr.write = original;
+    }
+  };
+
+  it.each([[[]], [['--reason', '   ']]])('without a reason (%j) it is a USAGE error (2) and reaches no INSERT', async (extra) => {
+    const r = await run([...base, '--foreign-bank', ...extra], creating(F));
+    expect(r.exitCode).toBe(2);
+    expect((r.errs[0] as Error).message).toMatch(/--foreign-bank/);
+    expect((r.errs[0] as Error).message).toMatch(/--reason/);
+    expect(inserts(r)).toEqual([]);
+  });
+
+  it('creates F marked: the INSERT carries the mark, the create audit row keeps it and its reason, and no missing-code warning', async () => {
+    const { value: r, err } = await withStderr(() =>
+      run([...base, '--foreign-bank', '--reason', 'Cuenta abierta en Nueva York'], creating(F))
+    );
+    expect(r.exitCode).toBe(0);
+    const [ins] = inserts(r);
+    expect(ins!.text).toMatch(/currency_code, bank_is_foreign\s*\)/);
+    expect(ins!.params[10]).toBeNull(); // sat_bank_code
+    expect(ins!.params[16]).toBe(true);
+    const [a] = audits(r);
+    expect(a!.params[4]).toBe('create');
+    expect(JSON.parse(a!.params[8] as string)).toMatchObject({ bank_is_foreign: true, sat_bank_code: null });
+    expect(a!.params[9]).toBe('Cuenta abierta en Nueva York');
+    expect(err).not.toMatch(/c_Banco/);
+  });
+
+  it('an unmarked account is never marked by anything, and its missing-code warning names both ways out', async () => {
+    const { value: r, err } = await withStderr(() =>
+      run([...base, '--swift', 'FEBKUS33', '--reason', 'Alta'], creating({ ...F, bank_is_foreign: false }))
+    );
+    expect(r.exitCode).toBe(0);
+    expect(inserts(r)[0]!.params[16]).toBe(false);
+    expect(err).toContain('`bank account edit <account> --sat-bank-code <code>`');
+    expect(err).toContain('`bank account edit <account> --foreign-bank --reason "<why>"`');
+  });
+
+  it.each([
+    ['a SAT code (999 included)', ['--sat-bank-code', '999'], /Drop --sat-bank-code/, 'with 999'],
+    ['a CLABE', ['--clabe', '012180001234567899'], /Drop --clabe/, 'no CLABE'],
+  ] as const)('with %s it is refused before any write, naming the flag to drop', async (_case, flags, flag, says) => {
+    const r = await run([...base, '--foreign-bank', '--reason', 'x', ...flags], creating(F));
+    expect(r.exitCode).toBe(4);
+    expect((r.errs[0] as Error).message).toMatch(flag);
+    expect((r.errs[0] as Error).message).toContain(says);
+    expect(inserts(r)).toEqual([]);
+    expect(audits(r)).toEqual([]);
+  });
+
+  it('create, edit and show warn about a marked name over 150 characters, counted in code points, and never cut it', async () => {
+    const long = { ...F, bank_name: NAME_151 };
+    const created = await withStderr(() => run([...base, '--bank', NAME_151, '--foreign-bank', '--reason', 'x'], creating(long)));
+    expect(created.value.exitCode).toBe(0);
+    expect(inserts(created.value)[0]!.params[3]).toBe(NAME_151);
+    expect(created.err).toMatch(/has 151 characters .* takes 150/);
+    expect(created.err).toContain('--bank "<name of up to 150 characters>"');
+
+    const withRow = (text: string) =>
+      /FOR UPDATE/.test(text) ? filas([{ id: ACC }]) : /^UPDATE bank_accounts/.test(text) ? { rows: [], rowCount: 1 } : lector({ cuenta: long })(text);
+    const edited = await withStderr(() => run(['bank', 'account', 'edit', 'BBVA MXN', '--branch', 'Manhattan'], withRow));
+    expect(edited.value.exitCode).toBe(0);
+    expect(edited.err).toMatch(/has 151 characters/);
+
+    const shown = await withStderr(() => run(['bank', 'account', 'show', 'BBVA MXN', '--json'], lector({ cuenta: long })));
+    const [row] = (JSON.parse(shown.value.out) as { rows: Array<{ bank: string; warnings: string[] }> }).rows;
+    expect(row!.bank).toBe(NAME_151);
+    expect(row!.warnings.join('\n')).toMatch(/has 151 characters/);
+    expect(shown.err).toMatch(/has 151 characters/);
+  });
+
+  it('150 code points (151 UTF-16 units), or a long name on an unmarked account, warn of nothing', async () => {
+    for (const account of [{ ...F, bank_name: NAME_150 }, { ...F, bank_is_foreign: false, bank_name: NAME_151 }]) {
+      const shown = await run(['bank', 'account', 'show', 'BBVA MXN', '--json'], lector({ cuenta: account }));
+      const [row] = (JSON.parse(shown.out) as { rows: Array<{ warnings: string[] }> }).rows;
+      expect(row!.warnings.join('\n')).not.toMatch(/characters/);
+    }
+  });
+});
+
 // ---- import: el cableado completo, con un CSV de verdad -------------
 
 // MNE-001-556 (T11) · a vendor payment or customer receipts; MNE-001-557 · several receipts name their credit.
@@ -1071,7 +1275,7 @@ describe('bank statement import', () => {
 
   it('un formato del catálogo sin lector dice «espera», no «corrige»', async () => {
     const r = await run(
-      ['bank', 'statement', 'import', archivo, '--account', ACC, '--format', 'ofx'],
+      ['bank', 'statement', 'import', archivo, '--account', ACC, '--format', 'bai2'],
       respImport
     );
     expect((r.errs[0] as Error).message).toMatch(/está en el catálogo pero todavía no tiene lector/);
@@ -1083,6 +1287,67 @@ describe('bank statement import', () => {
       respImport
     );
     expect(r.exitCode, 'ENOENT del lector de archivo, no un 0 silencioso').not.toBe(0);
+  });
+
+  // MNE-001-671 (#770): every line conflicts on its native bank id, so none
+  // enters, and the lines are already in statement ST.
+  const respAllDuplicates = (text: string, params: unknown[]) => {
+    if (/INSERT INTO bank_transactions/.test(text)) return filas([]);
+    if (/bt\.bank_transaction_id = ANY/.test(text)) {
+      return filas((params[2] as string[]).map((ref) => ({ bank_transaction_id: ref, statement_id: ST })));
+    }
+    if (/FROM bank_statements\s+WHERE id = ANY/.test(text)) {
+      return filas([{ id: ST, file_name: 'julio-banco.csv', period_start: '2026-07-01', period_end: '2026-07-31' }]);
+    }
+    return respImport(text, params);
+  };
+
+  describe('a file whose every movement is already in the account (MNE-001-671)', () => {
+    let again: string;
+    beforeAll(() => {
+      again = join(dir, 'julio-otra-descarga.csv');
+      writeFileSync(
+        again,
+        [
+          'fecha,descripcion,importe,saldo,referencia',
+          '2026-07-01,Deposito inicial,1000.00,1000.00,R-1',
+          '2026-07-15,Pago de servicio,-250.00,750.00,R-2',
+        ].join('\n') + '\n',
+        'utf8'
+      );
+    });
+
+    it('is refused with the validation code and by key, and writes no audit row', async () => {
+      const r = await run(['bank', 'statement', 'import', again, '--account', ACC], respAllDuplicates);
+      expect(r.exitCode).toBe(4);
+      expect(r.errs.map((e) => (e as { messageKey?: { key: string } }).messageKey?.key)).toEqual(['bank.import.nothing_new']);
+      expect((r.errs[0] as Error).message).toContain(
+        'Nothing new was stored: all 2 movements of the file are already in BBVA MXN by native bank id, ' +
+          `in julio-banco.csv (2026-07-01..2026-07-31, ${ST}). No statement was created`
+      );
+      expect(r.out).toBe('');
+      expect(r.sql.filter((s) => /INSERT INTO audit_log/.test(s.text))).toEqual([]);
+    });
+
+    it('--json carries the verdict and the counts as a row, and still exits 4', async () => {
+      const r = await run(['bank', 'statement', 'import', again, '--account', ACC, '--json'], respAllDuplicates);
+      expect(r.exitCode).toBe(4);
+      const { count, rows } = JSON.parse(r.out) as { count: number; rows: Array<Record<string, unknown>> };
+      expect(count).toBe(1);
+      expect(rows[0]).toMatchObject({
+        statement_id: '', stored: false, file: 'julio-otra-descarga.csv', account: 'BBVA MXN',
+        read: 2, imported: 0, duplicated: 2, dry_run: false,
+        existing_statements: [{ id: ST, file: 'julio-banco.csv', periodStart: '2026-07-01', periodEnd: '2026-07-31' }],
+      });
+      expect((rows[0]['skipped'] as Array<{ reference: string }>).map((x) => x.reference)).toEqual(['R-1', 'R-2']);
+    });
+
+    it('a stored file says stored: true in --json', async () => {
+      const r = await run(['bank', 'statement', 'import', archivo, '--account', ACC, '--json'], respImport);
+      expect(r.exitCode).toBe(0);
+      expect((JSON.parse(r.out) as { rows: Array<Record<string, unknown>> }).rows.map((x) => [x['file'], x['stored'], x['imported']]))
+        .toEqual([['julio.csv', true, 2]]);
+    });
   });
 });
 
@@ -1386,10 +1651,10 @@ describe('bank transaction reclassify', () => {
     );
     expect(race.exitCode).not.toBe(0);
     const said = (r: { errs: unknown[] }) => r.errs.map(String).join('\n');
-    expect(said(sign)).toMatch(/exige un importe/);
-    expect(said(matched)).toMatch(/está cotejado/);
+    expect(said(sign)).toMatch(/requires an amount/);
+    expect(said(matched)).toMatch(/is matched/);
     expect(said(posted)).toMatch(/P-0007/);
-    expect(said(race)).toMatch(/cambió mientras/);
+    expect(said(race)).toMatch(/changed while/);
     for (const r of [sign, matched, posted, race]) {
       expect(r.sql.some((s) => /INSERT INTO audit_log/.test(s.text))).toBe(false);
     }
@@ -1500,7 +1765,8 @@ const lectorCotejo =
     }
     if (/SELECT entity_id FROM bank_accounts/.test(text)) return filas([{ entity_id: 'E1' }]);
     if (/SELECT bt\.\*, ba\.entity_id/.test(text)) return filas([bancoTx]);
-    if (/SELECT bt\.\*\s+FROM bank_transactions/.test(text)) return filas([bancoTx]);
+    // MNE-001-325 part 2b: the listing also reads the account's currency.
+    if (/SELECT bt\.\*(, ba\.currency_code AS account_currency)?\s+FROM bank_transactions/.test(text)) return filas([bancoTx]);
     if (/FOR UPDATE OF bt/.test(text)) return filas([bancoTx]);
     if (/FROM invoices/.test(text) || /FROM bills/.test(text)) return filas([]);
     if (/'journal_entry_line' as type/.test(text)) {
@@ -1802,7 +2068,7 @@ describe('bank match create · el grupo explícito', () => {
       lectorCotejo()
     );
     expect(r.exitCode).toBe(4);
-    expect((r.errs[0] as Error).message).toMatch(/dos veces/);
+    expect((r.errs[0] as Error).message).toMatch(/appears twice/);
   });
 });
 
@@ -2005,8 +2271,9 @@ const mundo =
     if (/FROM bank_statements s/.test(text)) {
       return filas(over.extractos ?? [extractoDeSesion()]);
     }
+    // The book balance is report-service's reader since MNE-001-621, and its column is `balance`.
     if (/FROM journal_entry_lines l/.test(text)) {
-      return filas([{ saldo: over.saldoLibros ?? '750.0000' }]);
+      return filas([{ balance: over.saldoLibros ?? '750.0000' }]);
     }
     if (/COALESCE\(SUM\(bt\.amount\), 0\)/.test(text)) {
       return filas([over.sinExplicar ?? { cuantos: '0', importe: '0.0000' }]);
@@ -2052,7 +2319,7 @@ describe('bank reconciliation status · el desglose de los dos lados', () => {
     expect(r.out, 'un cero aquí sería exactamente el defecto histórico').not.toMatch(
       /VARIACIÓN\s+0\.00/
     );
-    expect(r.out).toMatch(/nadie restó nada/);
+    expect(r.out).toMatch(/A zero here would mean "nobody subtracted anything"/);
   });
 
   it('NUNCA lee `variance` de la columna como la respuesta', async () => {
@@ -2304,7 +2571,7 @@ describe('bank adjustment create · nace borrador y espera a una persona', () =>
       mundo()
     );
     expect(r.exitCode).toBe(4);
-    expect((r.errs[0] as Error).message).toMatch(/tiene que ser negativo/);
+    expect((r.errs[0] as Error).message).toMatch(/must be negative/);
     expect(r.sql.filter((s) => /INSERT INTO reconciliation_adjustments/.test(s.text))).toEqual([]);
   });
 
@@ -3107,9 +3374,9 @@ describe('bank fee post · la comisión y su IVA que NO se acredita todavía', (
     );
     expect(r.errs).toEqual([]);
     expect(r.exitCode).toBe(0);
-    // El IVA se DESPEJA del total, no se calcula sobre él: 35 / 1.16 = 30.1724.
-    expect(r.out).toMatch(/comision_bancaria\s+30\.1724/);
-    expect(r.out).toMatch(/iva_pendiente_acreditar\s+4\.8276/);
+    // El IVA se DESPEJA del total, no se calcula sobre él: 35 / 1.16 = 30.1724… → 30.17 al centavo (MNE-001-862).
+    expect(r.out).toMatch(/comision_bancaria\s+30\.1700/);
+    expect(r.out).toMatch(/iva_pendiente_acreditar\s+4\.8300/);
     expect(r.out).toMatch(/BBVA MXN\s+35\.0000/);
     // Los CUATRO decimales de la columna, nunca dos.
     expect(r.out).not.toMatch(/30\.17\b(?!\d)/);
@@ -3168,7 +3435,7 @@ describe('bank fee post · la comisión y su IVA que NO se acredita todavía', (
       mundoDeComisiones({ movimientos: [cargo()] })
     );
     // El asiento se ve entero aunque no vaya a quedarse.
-    expect(r.out).toMatch(/comision_bancaria\s+30\.1724/);
+    expect(r.out).toMatch(/comision_bancaria\s+30\.1700/);
     expect(r.out).toMatch(/entry \(dry run\)/);
     // Y se creó de verdad, una sola vez: el ensayo ES el camino real, deshecho.
     expect(motor.asientos.length, 'sin vista previa aparte: en ensayo hay un solo recorrido')
@@ -3406,6 +3673,51 @@ describe('I7 · el piloto bilingüe: la misma hoja en los dos locales', () => {
     expect(r.out).toMatch(/statement balance\s+750\.00/);
     expect(r.out).toMatch(/VARIANCE\s+-70\.00/);
     expect(r.out).not.toMatch(/saldo del extracto/);
+  });
+
+  // MNE-001-858: a finding of the arithmetic follows the reader. One that the
+  // service puts inside its own Spanish sentence stays Spanish, whole.
+  describe('the findings of the arithmetic', () => {
+    type Sheet = { findings: { code: string; detail: string }[]; blockers: { code: string; detail: string }[] };
+    const unexplained = { sinExplicar: { cuantos: '2', importe: '-50.0000' } };
+    const spanish =
+      '2 movimiento(s) del extracto sin cotejo y sin partida que los explique. Qué hacer con ellos lo decide la ' +
+      'política `linea_banco_sin_partida_al_cierre`.';
+    const sheet = async (locale: string, world: typeof responder = mundo(unexplained)): Promise<Sheet> => {
+      const r = await withLocale(locale, () => run(['bank', 'reconciliation', 'status', SES, '--json'], world));
+      return (JSON.parse(r.out) as { rows: Sheet[] }).rows[0];
+    };
+
+    it('reads English with en-US and the Spanish of before with es-MX, in the JSON and on the sheet', async () => {
+      expect((await sheet('en-US')).findings).toEqual([{
+        code: 'linea-de-banco-sin-explicar',
+        detail:
+          '2 statement movement(s) with no match and no item that explains them. What to do with them is decided ' +
+          'by the policy `linea_banco_sin_partida_al_cierre`.',
+      }]);
+      expect((await sheet('es-MX')).findings).toEqual([{ code: 'linea-de-banco-sin-explicar', detail: spanish }]);
+
+      const undated = (locale: string) =>
+        withLocale(locale, () => run(['bank', 'reconciliation', 'status', SES], mundo({ partidas: [partidaFila()] })));
+      expect((await undated('en-US')).out).toContain('[partida-sin-fechar] 1 open item(s) with no expected date.');
+      expect((await undated('es-MX')).out).toContain('[partida-sin-fechar] 1 partida(s) abierta(s) sin fecha esperada.');
+    });
+
+    it('inside the Spanish sentence of a policy it stays Spanish, whatever the reader', async () => {
+      const [carried] = (await sheet('en-US')).blockers;
+      expect(carried.detail).toBe(
+        `${spanish} Con "partida_conciliatoria" no hace falta que nadie diga qué son: \`bank reconciliation run\` las ` +
+          'levanta y las tipifica por su signo. Lo que sí hace falta después es fecharlas y asignarles responsable, y ' +
+          'eso no lo puede inventar el programa.'
+      );
+      const suspense = mundo(unexplained);
+      const [parked] = (await sheet('en-US', (text, params) =>
+        /FROM policy_decisions/.test(text) && params[1] === 'linea_banco_sin_partida_al_cierre'
+          ? filas([{ key: params[1], status: 'resolved', resolved_value: 'suspenso', question: 'q', resolution_notes: null, default_value: null }])
+          : suspense(text)
+      )).blockers;
+      expect(parked.detail).toMatch(/^2 movimiento\(s\) del extracto .*`\. La política de este despacho es "suspenso"/);
+    });
   });
 
   it('el TIPO de una partida NO se traduce: es el valor del CHECK de la 053', async () => {

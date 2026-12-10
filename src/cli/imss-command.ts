@@ -30,7 +30,8 @@ import { describeOption } from './kernel/help.js';
 // ============================================================
 // mnemosine imss sua export · imss sua exportar — MNE-001-070 (#306, part 4/4)
 //
-// The month's SUA import file, built by the SAME generator as POST
+// The month's quota reconciliation sheet (MNE-001-929: it is not the SUA
+// import file, and the SUA does not import it), built by the SAME generator as POST
 // /v1/payroll/sua (sua-generator.ts): this leaf adds no peso. The generator
 // sums the approved paychecks of the month and checks the employer IMSS and
 // INFONAVIT totals against employer_tax_liabilities, the figure the approval
@@ -38,7 +39,8 @@ import { describeOption } from './kernel/help.js';
 // records nothing. A successful export records ONE draft `sua` filing per
 // entity and month in tax_form_filings (a re-export refreshes it), and only
 // after the file was written; --dry-run builds and checks and records
-// nothing. Nothing is sent to the IMSS: a person loads the file into the SUA.
+// nothing. Nothing is sent to the IMSS, and the file is not for the SUA to
+// import: a person checks the month's quotas with it.
 //
 // SECURITY: the file carries the NSS, RFC and CURP of the whole roll, which
 // is what the IMSS asks for. Hence agent ✗ (catalog: bulk identifiers), a
@@ -68,7 +70,7 @@ interface SuaExportOpts {
   dryRun?: boolean;
 }
 
-/** `--period 2026-07` → year and month; the SUA is monthly, so no month 13. */
+/** `--period 2026-07` → year and month; the sheet is monthly, so no month 13. */
 export function suaMonth(period: string | undefined): { year: number; month: number } {
   const m = /^(\d{4})-(\d{2})$/.exec(period ?? '');
   const month = m ? Number(m[2]) : 0;
@@ -104,7 +106,7 @@ export function suaFindingRow(h: HallazgoSua): Record<string, string | boolean |
 }
 
 /**
- * Writes the SUA file. Without --yes the open itself refuses an existing
+ * Writes the reconciliation sheet. Without --yes the open itself refuses an existing
  * file ('wx'), so nothing created between a check and the write is lost; and
  * the mode is forced to 0600 afterwards, because `mode` only applies when the
  * file is created and --yes over an older 0644 file would leave the whole
@@ -136,12 +138,12 @@ export function assertSuaDestination(opts: { output?: string; dryRun?: boolean }
 
 const EXAMPLES = `
 Examples:
-  # The July file, written where the SUA will import it from.
-  mnemosine imss sua export --period 2026-07 -o SUA_2026-07.txt
+  # The July reconciliation sheet, written to a file. The SUA does not import it.
+  mnemosine imss sua export --period 2026-07 -o cotejo_cuotas_2026-07.txt
   # Without -o the file goes to stdout, byte for byte, so it can be diffed.
-  mnemosine imss sua export --period 2026-07 > SUA_2026-07.txt
+  mnemosine imss sua export --period 2026-07 > cotejo_cuotas_2026-07.txt
   # What was exported, as JSON, for a script.
-  mnemosine imss sua export --period 2026-07 -o SUA_2026-07.txt --json
+  mnemosine imss sua export --period 2026-07 -o cotejo_cuotas_2026-07.txt --json
   # Build and check the month without writing the file or recording it.
   mnemosine imss sua export --period 2026-07 --dry-run
 `;
@@ -161,7 +163,7 @@ export function registerImssCommand(program: Command, deps: ImssCommandDeps): vo
   declareRisk(exp, {
     risk: 'escritura',
     agent: false,
-    writes: 'tax_form_filings (one draft sua row per entity and month, refreshed on re-export) and the file named by -o; nothing is sent to the IMSS',
+    writes: 'tax_form_filings (one draft sua row per entity and month, refreshed on re-export) and the reconciliation sheet named by -o; nothing is sent to the IMSS',
   });
   exp.addHelpText('after', EXAMPLES);
   exp.action(async (opts: SuaExportOpts) => {
