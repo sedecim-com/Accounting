@@ -65,7 +65,7 @@ import type { CashDeductibilityFinding } from '../../src/services/ap/cash-deduct
 const APPROVE_FINDING: CashDeductibilityFinding = {
   code: 'cash_over_limit_deductibility_at_risk',
   billNumber: 'B-CLI-528', amount: '3500.00', limit: '2000.00', onDate: '2026-04-20',
-  sourceUrl: null, source: 'bill_approve', draftIds: [],
+  sourceUrl: null, source: 'bill_approve', draftIds: [], measuredBy: 'operation',
   messageKey: 'cash_limit.finding.at_approve',
   messageParams: { bill: 'B-CLI-528', amount: '3500.00', date: '2026-04-20', limit: '2000.00' },
 };

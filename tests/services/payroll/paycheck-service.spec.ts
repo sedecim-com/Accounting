@@ -173,6 +173,8 @@ function policies(treatment: string, decided: boolean): void {
           ? { key, value: 'truncated_to_hundredths', defined: true, question: 'q', rationale: null }
         : key === 'imss_old_age_minimum_wage_area'
           ? { key, value: 'employer_registration_area', defined: false, question: 'q', rationale: null }
+        : key === 'imss_quota_rounding'
+          ? { key, value: 'per_branch_to_the_cent', defined: true, question: 'q', rationale: null }
         : key === 'separate_payment_isr'
           ? { key, value: 'period_accumulated_base', defined: false, question: 'q', rationale: null }
         : { key, value: treatment, defined: decided, question: 'q', rationale: null }
@@ -530,6 +532,7 @@ describe('the subsidy rounding is the entity policy (#298)', () => {
       value: key === 'subsidio_al_empleo_redondeo' ? 'diario_al_centavo'
         : key === 'imss_old_age_band_edge' ? 'above_upper_edge'
         : key === 'imss_old_age_minimum_wage_area' ? 'employer_registration_area'
+        : key === 'imss_quota_rounding' ? 'total_to_the_cent'
         : key === 'separate_payment_isr' ? 'period_accumulated_base' : 'cuenta_por_cobrar_fisco',
       defined: true, question: 'q', rationale: null,
     }));
@@ -588,6 +591,26 @@ describe('the minimum wage of the old-age band is the area of the employer regis
   });
 });
 
+describe('how the IMSS quotas reach the cent is the entity policy (MNE-001-945)', () => {
+  it('reads imss_quota_rounding once for the entity and hands it to both IMSS engines', async () => {
+    const seen: Array<[string, string | undefined]> = [];
+    for (const side of ['imss_employee', 'imss_employer'] as const) {
+      calculadoras.set(`MX:${side}`, {
+        jurisdiction: 'MX',
+        taxType: side,
+        calculate: async (input): Promise<TaxOutput> => {
+          seen.push([side, input.imss_quota_rounding]);
+          return { jurisdiction: 'MX', tax_type: side, tax_amount: 100, taxable_wages_used: 7500 };
+        },
+      });
+    }
+    await calculatePaycheck(ENTRADA);
+    const reads = mockGetPolicy.mock.calls.filter(([, key]) => key === 'imss_quota_rounding');
+    expect(reads).toEqual([[{ tenantId: 'tenant-1', entityId: 'ent-1' }, 'imss_quota_rounding', undefined]]);
+    expect(seen).toEqual([['imss_employee', 'per_branch_to_the_cent'], ['imss_employer', 'per_branch_to_the_cent']]);
+  });
+});
+
 describe('another paycheck of the period already caused the subsidy (#430, MNE-001-398)', () => {
   it('recomputes on the combined income and credits only the difference', async () => {
     mockGetPolicy.mockImplementation(async (_ctx: unknown, key: string) => ({
@@ -596,6 +619,7 @@ describe('another paycheck of the period already caused the subsidy (#430, MNE-0
         : key === 'employment_subsidy_separate_run' ? 'recompute_on_combined_income'
         : key === 'imss_old_age_band_edge' ? 'above_upper_edge'
         : key === 'imss_old_age_minimum_wage_area' ? 'employer_registration_area'
+        : key === 'imss_quota_rounding' ? 'total_to_the_cent'
         : key === 'separate_payment_isr' ? 'period_accumulated_base' : 'cuenta_por_cobrar_fisco',
       defined: false, question: 'q', rationale: null,
     }));
@@ -627,6 +651,7 @@ describe('another paycheck of the period already caused the subsidy (#430, MNE-0
         : key === 'employment_subsidy_separate_run' ? 'none_on_separate_paycheck'
         : key === 'imss_old_age_band_edge' ? 'above_upper_edge'
         : key === 'imss_old_age_minimum_wage_area' ? 'employer_registration_area'
+        : key === 'imss_quota_rounding' ? 'total_to_the_cent'
         : key === 'separate_payment_isr' ? 'period_accumulated_base' : 'cuenta_por_cobrar_fisco',
       defined: false, question: 'q', rationale: null,
     }));
@@ -754,6 +779,7 @@ describe('the ISR of a paycheck that shares its period follows separate_payment_
         : key === 'employment_subsidy_separate_run' ? 'recompute_on_combined_income'
         : key === 'imss_old_age_band_edge' ? 'above_upper_edge'
         : key === 'imss_old_age_minimum_wage_area' ? 'employer_registration_area'
+        : key === 'imss_quota_rounding' ? 'total_to_the_cent'
         : key === 'separate_payment_isr' ? treatment : 'cuenta_por_cobrar_fisco',
       defined: key === 'separate_payment_isr', question: 'q', rationale: null,
     }));

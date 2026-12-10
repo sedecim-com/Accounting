@@ -22,7 +22,12 @@ import type { SectionContext, SectionStatus, SetupSection } from './section.js';
  * session asked for is the tenant the connection actually applies — and not
  * the mechanism its label mentions. See `CheckIdentity` in doctor-service.
  */
-const RLS_CONTEXT: CheckIdentity = { id: 'tenant-context-applied', name: 'RLS context' };
+export const RLS_CONTEXT: CheckIdentity = {
+  id: 'tenant-context-applied',
+  get name(): string {
+    return t('doctor.check.tenant_context_applied');
+  },
+};
 
 /**
  * Writes/updates a variable in .env without touching the rest of the file.

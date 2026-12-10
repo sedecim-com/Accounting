@@ -6037,7 +6037,7 @@
       "es": "{RFC}{AAAA}{MM}B{N|C}.XML",
       "en": null,
       "keptBecause": "authority-field",
-      "why": "WHY REBAJADO POR EL COTEJO, y con razón: la versión anterior afirmaba «es el nombre que el SAT exige», y el propio código dice lo contrario dos líneas más arriba — `balanza-xml.ts:174-175`: «Nombre con el que se entrega el archivo: RFC + Anio + Mes + «B» + tipo. / «B» de balanza; el catálogo usa «CT». NO VERIFICADO contra la guía oficial.» Lo que el árbol SÍ sostiene: es el nombre de ENTREGA, casa contra lo que espera el portal, y la forma (RFC + año + mes + sufijo + `.XML` en mayúsculas) y las letras `N`/`C` de `tipoEnvio` no son vocabulario nuestro. Se conserva sin traducir por eso, no por una tabla del SAT que nadie ha cotejado: mientras el sufijo siga sin verificar, cambiarlo añade una segunda variable desconocida a un nombre que ya tiene una. QUÉ SE RECALCULA SI SE TOCA: el hash NO — `hashDelXml` (src/services/sat/anexo24/artefactos.ts:59-61, CITA CORREGIDA: la entrada decía 57-59, y 57 está en blanco) es sha256 sobre los bytes del XML y el nombre del archivo nunca entra en él, así que `sat_anexo24_artefactos.hash_sha256` seguiría idéntico. Ése es justo el peligro: nada en la base cambia, ninguna prueba se pone roja, y el rechazo llega en el portal cuando el contador sube el archivo del mes — con el hash de la base certificando unos bytes que nunca se entregaron."
+      "why": "VERIFIED ON 2026-12-09 (MNE-001-905, #608): the suffix BN and BC is the one the SAT's FAQ on electronic accounting, question 5, gives (https://www.gob.mx/sat/acciones-y-programas/contabilidad_electronica_preguntas_buzon; quoted in src/ai/docs/mexico-cfdi.md and src/services/sat/anexo24/delivery.ts), so the «NO VERIFICADO» quoted below is gone from the code; it is still kept untranslated, now because the SAT names it. What follows is the earlier record. WHY REBAJADO POR EL COTEJO, y con razón: la versión anterior afirmaba «es el nombre que el SAT exige», y el propio código dice lo contrario dos líneas más arriba — `balanza-xml.ts:174-175`: «Nombre con el que se entrega el archivo: RFC + Anio + Mes + «B» + tipo. / «B» de balanza; el catálogo usa «CT». NO VERIFICADO contra la guía oficial.» Lo que el árbol SÍ sostiene: es el nombre de ENTREGA, casa contra lo que espera el portal, y la forma (RFC + año + mes + sufijo + `.XML` en mayúsculas) y las letras `N`/`C` de `tipoEnvio` no son vocabulario nuestro. Se conserva sin traducir por eso, no por una tabla del SAT que nadie ha cotejado: mientras el sufijo siga sin verificar, cambiarlo añade una segunda variable desconocida a un nombre que ya tiene una. QUÉ SE RECALCULA SI SE TOCA: el hash NO — `hashDelXml` (src/services/sat/anexo24/artefactos.ts:59-61, CITA CORREGIDA: la entrada decía 57-59, y 57 está en blanco) es sha256 sobre los bytes del XML y el nombre del archivo nunca entra en él, así que `sat_anexo24_artefactos.hash_sha256` seguiría idéntico. Ése es justo el peligro: nada en la base cambia, ninguna prueba se pone roja, y el rechazo llega en el portal cuando el contador sube el archivo del mes — con el hash de la base certificando unos bytes que nunca se entregaron."
     },
     {
       "class": "sealed-artifact",
@@ -6061,7 +6061,7 @@
       "es": "{RFC}{AAAA}{MM}XC.XML",
       "en": null,
       "keptBecause": "authority-field",
-      "why": "WHERE CORREGIDO POR EL COTEJO Y VERIFICADO: el parámetro NO admite 'cuentas'. Su tipo es `clase: 'folios' | 'accounts'` (polizas-auxiliar-xml.ts:273) y el alias público también (`export type ClaseDeAuxiliar = 'folios' | 'accounts';`, polizas-service.ts:1049); `grep -rn \"'cuentas'\" src/services/sat/anexo24/` no devuelve nada y la prueba llama `nombreDelArchivoAuxiliar({...}, 'accounts')` (tests/sat/anexo24/polizas-xml.spec.ts:464). O sea: el DISCRIMINANTE ya está en inglés y aquí no queda trabajo español; lo único de esta entrada es el sufijo `XC` del nombre de entrega del auxiliar de cuentas (`AuxiliarCtas`). Va como entrada aparte de `XF` aunque las produzca la misma función, porque son dos entregas distintas con dos sufijos distintos y un renombrado que tratara la función como una sola cosa podría unificarlas. Y como sus tres hermanas, el sufijo está marcado NO VERIFICADO contra la guía oficial (polizas-auxiliar-xml.ts:268-269): se conserva porque casa contra lo que espera el portal, no porque nadie haya leído la guía. QUÉ SE RECALCULA: nada — el nombre no entra en `hashDelXml`; la base no nota el cambio y el rechazo ocurre en el portal."
+      "why": "VERIFIED ON 2026-12-09 (MNE-001-905, #608): the suffix XC is the one the SAT's FAQ on electronic accounting, question 5, gives (https://www.gob.mx/sat/acciones-y-programas/contabilidad_electronica_preguntas_buzon; quoted in src/ai/docs/mexico-cfdi.md and src/services/sat/anexo24/delivery.ts), so the «NO VERIFICADO» quoted below is gone from the code; it is still kept untranslated, now because the SAT names it. What follows is the earlier record. WHERE CORREGIDO POR EL COTEJO Y VERIFICADO: el parámetro NO admite 'cuentas'. Su tipo es `clase: 'folios' | 'accounts'` (polizas-auxiliar-xml.ts:273) y el alias público también (`export type ClaseDeAuxiliar = 'folios' | 'accounts';`, polizas-service.ts:1049); `grep -rn \"'cuentas'\" src/services/sat/anexo24/` no devuelve nada y la prueba llama `nombreDelArchivoAuxiliar({...}, 'accounts')` (tests/sat/anexo24/polizas-xml.spec.ts:464). O sea: el DISCRIMINANTE ya está en inglés y aquí no queda trabajo español; lo único de esta entrada es el sufijo `XC` del nombre de entrega del auxiliar de cuentas (`AuxiliarCtas`). Va como entrada aparte de `XF` aunque las produzca la misma función, porque son dos entregas distintas con dos sufijos distintos y un renombrado que tratara la función como una sola cosa podría unificarlas. Y como sus tres hermanas, el sufijo está marcado NO VERIFICADO contra la guía oficial (polizas-auxiliar-xml.ts:268-269): se conserva porque casa contra lo que espera el portal, no porque nadie haya leído la guía. QUÉ SE RECALCULA: nada — el nombre no entra en `hashDelXml`; la base no nota el cambio y el rechazo ocurre en el portal."
     },
     {
       "class": "sealed-artifact",
@@ -6069,7 +6069,7 @@
       "es": "{RFC}{AAAA}{MM}XF.XML",
       "en": null,
       "keptBecause": "authority-field",
-      "why": "`XF` es el sufijo del archivo de entrega del auxiliar de folios (el reporte `RepAuxFol` del Anexo 24). MISMA REBAJA QUE SUS DOS HERMANOS, que el cotejo no marcó pero el árbol impone igual: `polizas-auxiliar-xml.ts:268-269` dice «Nombre del archivo: RFC + Anio + Mes + «XF» (folios) o «XC» (cuentas). / NO VERIFICADO contra la guía oficial, igual que sus hermanos de F07b.» Es una etiqueta de dos letras que no describe nada en español, así que no hay nada que traducir salvo por error, y sin cotejo de la guía tocarla es apostar a ciegas. QUÉ SE RECALCULA: nada. El nombre del archivo es posterior al hash y ajeno a él, de modo que un cambio aquí no mueve `hash_sha256` ni `yaExistia` ni el `diff`; sólo hace que el SAT rechace el envío sin que el sistema se entere."
+      "why": "VERIFIED ON 2026-12-09 (MNE-001-905, #608): the suffix XF is the one the SAT's FAQ on electronic accounting, question 5, gives (https://www.gob.mx/sat/acciones-y-programas/contabilidad_electronica_preguntas_buzon; quoted in src/ai/docs/mexico-cfdi.md and src/services/sat/anexo24/delivery.ts), so the «NO VERIFICADO» quoted below is gone from the code; it is still kept untranslated, now because the SAT names it. What follows is the earlier record. `XF` es el sufijo del archivo de entrega del auxiliar de folios (el reporte `RepAuxFol` del Anexo 24). MISMA REBAJA QUE SUS DOS HERMANOS, que el cotejo no marcó pero el árbol impone igual: `polizas-auxiliar-xml.ts:268-269` dice «Nombre del archivo: RFC + Anio + Mes + «XF» (folios) o «XC» (cuentas). / NO VERIFICADO contra la guía oficial, igual que sus hermanos de F07b.» Es una etiqueta de dos letras que no describe nada en español, así que no hay nada que traducir salvo por error, y sin cotejo de la guía tocarla es apostar a ciegas. QUÉ SE RECALCULA: nada. El nombre del archivo es posterior al hash y ajeno a él, de modo que un cambio aquí no mueve `hash_sha256` ni `yaExistia` ni el `diff`; sólo hace que el SAT rechace el envío sin que el sistema se entere."
     },
     {
       "class": "sealed-artifact",
@@ -6093,7 +6093,7 @@
       "es": "{RFC}{AAAA}{MM}PL.XML",
       "en": null,
       "keptBecause": "authority-field",
-      "why": "WHY REBAJADO POR EL COTEJO: no se puede decir «el sufijo PL identifica ante el SAT» cuando el comentario de la propia función lo declara no comprobado — `polizas-xml.ts:605-606`: «PL» de pólizas, como «B» es de balanza y «CT» de catálogo. NO VERIFICADO / contra la guía oficial, igual que sus dos hermanos de F07b.» Lo que se sostiene: es el nombre de ENTREGA del archivo de pólizas del periodo y casa contra lo que espera el portal. Traducirlo (a `JE`, por coherencia con `journal_entry`) es exactamente el renombrado «de limpieza» que este tramo existe para impedir, y lo es MÁS aún estando sin verificar. QUÉ SE RECALCULA: nada — el nombre no entra en `hashDelXml` (artefactos.ts:59-61), así que la fila archivada, su `hash_sha256` y la unicidad `UNIQUE (entity_id, tipo, anio, mes, tipo_envio, hash_sha256)` (062:80) quedan intactas y mudas. El fallo aparece sólo en la ventanilla."
+      "why": "VERIFIED ON 2026-12-09 (MNE-001-905, #608): the suffix PL is the one the SAT's FAQ on electronic accounting, question 5, gives (https://www.gob.mx/sat/acciones-y-programas/contabilidad_electronica_preguntas_buzon; quoted in src/ai/docs/mexico-cfdi.md and src/services/sat/anexo24/delivery.ts), so the «NO VERIFICADO» quoted below is gone from the code; it is still kept untranslated, now because the SAT names it. What follows is the earlier record. WHY REBAJADO POR EL COTEJO: no se puede decir «el sufijo PL identifica ante el SAT» cuando el comentario de la propia función lo declara no comprobado — `polizas-xml.ts:605-606`: «PL» de pólizas, como «B» es de balanza y «CT» de catálogo. NO VERIFICADO / contra la guía oficial, igual que sus dos hermanos de F07b.» Lo que se sostiene: es el nombre de ENTREGA del archivo de pólizas del periodo y casa contra lo que espera el portal. Traducirlo (a `JE`, por coherencia con `journal_entry`) es exactamente el renombrado «de limpieza» que este tramo existe para impedir, y lo es MÁS aún estando sin verificar. QUÉ SE RECALCULA: nada — el nombre no entra en `hashDelXml` (artefactos.ts:59-61), así que la fila archivada, su `hash_sha256` y la unicidad `UNIQUE (entity_id, tipo, anio, mes, tipo_envio, hash_sha256)` (062:80) quedan intactas y mudas. El fallo aparece sólo en la ventanilla."
     },
     {
       "class": "sealed-artifact",
@@ -6553,6 +6553,30 @@
     },
     {
       "class": "policy-key",
+      "where": "cash_limit_measured_by",
+      "es": "cash_limit_measured_by",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English (MNE-001-962): whether cash above the LISR art. 27 fr. III limit is measured by the expense it settles or by each payment."
+    },
+    {
+      "class": "policy-value",
+      "where": "cash_limit_measured_by/operation",
+      "es": "operation",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English: the cash is measured against the total of the bills it settles, never less than the payment."
+    },
+    {
+      "class": "policy-value",
+      "where": "cash_limit_measured_by/payment",
+      "es": "payment",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English: each cash payment is measured by itself."
+    },
+    {
+      "class": "policy-key",
       "where": "anexo24_voucher_money_without_trace",
       "es": "anexo24_voucher_money_without_trace",
       "en": null,
@@ -6694,6 +6718,30 @@
       "en": null,
       "keptBecause": "identical-in-both",
       "why": "Born in English: the bank line is what the bank took or credited, stated with --bank-amount; the gap is realized FX."
+    },
+    {
+      "class": "policy-key",
+      "where": "role_repoint_with_history",
+      "es": "role_repoint_with_history",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English (MNE-001-956): whether `account role set` repoints a role away from an account that keeps a balance or open documents."
+    },
+    {
+      "class": "policy-value",
+      "where": "role_repoint_with_history/refuse",
+      "es": "refuse",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English: the repoint is refused and nothing is written."
+    },
+    {
+      "class": "policy-value",
+      "where": "role_repoint_with_history/warn",
+      "es": "warn",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English: the repoint is made, and the balance and open documents left behind are reported."
     },
     {
       "class": "policy-key",
@@ -6999,6 +7047,30 @@
     },
     {
       "class": "policy-key",
+      "where": "non_deductible_vat_correction",
+      "es": "non_deductible_vat_correction",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English (MNE-001-907): whether the census of bills reclassified as non-deductible whose VAT a payment left in 1130 also proposes their correcting drafts."
+    },
+    {
+      "class": "policy-value",
+      "where": "non_deductible_vat_correction/list_only",
+      "es": "list_only",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English: the census names the bills and nothing is written."
+    },
+    {
+      "class": "policy-value",
+      "where": "non_deductible_vat_correction/draft_correction",
+      "es": "draft_correction",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English: a person's request writes one draft per bill for review."
+    },
+    {
+      "class": "policy-key",
       "where": "imss_old_age_band_edge",
       "es": "imss_old_age_band_edge",
       "en": null,
@@ -7044,6 +7116,30 @@
       "en": null,
       "keptBecause": "identical-in-both",
       "why": "Born in English: the general-zone minimum wage for every worker, whatever the registration's area."
+    },
+    {
+      "class": "policy-key",
+      "where": "imss_quota_rounding",
+      "es": "imss_quota_rounding",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English (MNE-001-945): how the IMSS quotas of a paycheck reach the cent, the side's total or each branch first; no official text fixes the SUA's rule."
+    },
+    {
+      "class": "policy-value",
+      "where": "imss_quota_rounding/total_to_the_cent",
+      "es": "total_to_the_cent",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English: the branches are added unrounded and each side's total goes half-up to the cent."
+    },
+    {
+      "class": "policy-value",
+      "where": "imss_quota_rounding/per_branch_to_the_cent",
+      "es": "per_branch_to_the_cent",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English: each branch goes half-up to the cent first, and the total is their sum."
     }
   ]
 }

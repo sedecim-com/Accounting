@@ -777,7 +777,7 @@ export function registerBillCommand(program: Command, deps: BillCommandDeps): vo
   declareRisk(approve, {
     risk: 'irreversible',
     agent: false,
-    llave: { innecesaria: 'approval is already idempotent behind the bill status and its journal_entry_id' },
+    llave: { innecesaria: t('bill.approve.key_unneeded') },
     writes: 'bills.status, journal_entries',
   });
   approve.addHelpText('after', EJEMPLOS.approve);

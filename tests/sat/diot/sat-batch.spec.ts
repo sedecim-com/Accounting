@@ -258,6 +258,70 @@ describe('the SAT batch file (2025 layout)', () => {
   });
 });
 
+// ============================================================
+// MNE-001-918 (#1075) · THE IVA PAID AND NOT CREDITABLE GOES IN ITS §3.4 BOX
+//
+// SAT instructivo, Enero 2025, re-read 2026-12-09: §3.4 «IVA no acreditable»
+// gives each group four boxes (proportion, «no cumple con requisitos»,
+// exempt, not subject); the 16 % group is fields 36–39, so «no cumple con
+// requisitos» is field 37; the import of intangibles and services, 44–47, so
+// 45. Hand figures: the meal of 2,000.00 + 320.00 credits 27.20 and not
+// 292.80 → 12 = 2000, 22 = 27, 37 = 320 − 27 = 293.
+// ============================================================
+
+describe('the IVA not creditable (MNE-001-918, §3.4)', () => {
+  const doc = (iva: string, notCreditable: string, base: string) => ({
+    billId: `b-${base}`, billNumber: `BILL-${base}`, metodo: 'PUE' as const, origenDelMetodo: 'cfdi', ivaPagado: iva,
+    ivaRetenido: '0.0000', nonCreditableVat: notCreditable,
+    desglose: { ...desgloseCero(), tasa16: { base, iva } },
+  });
+  const national = (docs: ReturnType<typeof doc>[]): DiotConstruida => {
+    const d = diot();
+    d.renglones = [d.renglones[0]];
+    d.renglones[0].desglose = docs.reduce(
+      (acc, x) => ({ ...acc, tasa16: { base: String(Number(acc.tasa16.base) + Number(x.desglose.tasa16.base)), iva: String(Number(acc.tasa16.iva) + Number(x.desglose.tasa16.iva)) } }),
+      desgloseCero()
+    );
+    d.renglones[0].ivaRetenido = '0.0000';
+    d.renglones[0].documentos = docs;
+    return d;
+  };
+  const fieldsOf = (d: DiotConstruida, i = 0) => SERIALIZADOR_SAT.serializar(d).split('\r\n')[i].split('|');
+
+  it('the meal: 2000 of acts, 27 creditable in field 22 and 293 in field 37; the other §3.4 boxes stay empty', () => {
+    const f = fieldsOf(national([doc('27.2000', '292.8000', '2000.0000')]));
+    expect([f[11], f[21], f[36]]).toEqual(['2000', '27', '293']);
+    expect(f.slice(27, 47).filter((x, i) => i !== 9 && x !== '')).toEqual([]);
+    expect(f).toHaveLength(54);
+  });
+
+  it('the two boxes add to the rounded IVA paid: 27.50 + 292.50 writes 27 and 293', () => {
+    const f = fieldsOf(national([doc('27.5000', '292.5000', '2000.0000')]));
+    expect([f[21], f[36]]).toEqual(['27', '293']);
+  });
+
+  it('a non-deductible bill: 0 creditable and its whole IVA in field 37; documents of one record add before rounding', () => {
+    const f = fieldsOf(national([doc('0.0000', '800.0000', '5000.0000'), doc('0.0000', '400.0000', '2500.0000')]));
+    expect([f[11], f[21], f[36]]).toEqual(['7500', '0', '1200']);
+  });
+
+  it('a foreign supplier: field 45, the import of intangibles and services, beside fields 16 and 26', () => {
+    const d = diot();
+    d.renglones = [d.renglones[1]];
+    d.renglones[0].desglose = { ...desgloseCero(), tasa16: { base: '5000.0000', iva: '0.0000' } };
+    d.renglones[0].documentos = [doc('0.0000', '800.0000', '5000.0000')];
+    const f = fieldsOf(d);
+    expect([f[15], f[25], f[44], f[36]]).toEqual(['5000', '0', '800', '']);
+  });
+
+  it('a month that undid the payment nets negative: refused, field 37 named with the others', () => {
+    const d = national([doc('-13.6000', '-146.4000', '-1000.0000')]);
+    const { refusals } = serializeSatBatch(d, { proportion: 'taxed_only' });
+    expect(refusals).toHaveLength(1);
+    expect(refusals[0].message.lists?.fields.items.map((i) => i.params?.field)).toEqual([12, 22, 37]);
+  });
+});
+
 describe('diot_creditable_iva_proportion findings', () => {
   it('blocks the default when the ledger has exempt revenue, whether answered or not', () => {
     for (const defined of [true, false]) {
