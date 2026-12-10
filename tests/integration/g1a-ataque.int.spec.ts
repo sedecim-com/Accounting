@@ -234,6 +234,10 @@ describe('rehacer el arrastre cuando la corrección deja la cuenta en CERO', () 
 // de leer la política y ANTES de la comprobación de residuo. El periodo pasa
 // a hard_close con el ejercicio ENTERO sin barrer, sin error y sin aviso, que
 // es precisamente el caso para el que se escribió severidad_resultado_sin_barrer.
+//
+// MNE-001-867 (#1068): the close finds its accounts by role, so the attack is
+// now a chart without the income-summary role (the system flag no longer
+// decides anything), and the refusal names the role.
 // ============================================================
 
 describe('el cierre sin cuentas de sistema', () => {
@@ -242,18 +246,14 @@ describe('el cierre sin cuentas de sistema', () => {
     enterTenant(f.tenantId);
     await poblarEjercicio(f);
 
-    // El catálogo pierde la marca de sistema de la 3900 — un catálogo tocado a
-    // mano, o migrado desde otro sistema, llega así.
-    await query('UPDATE accounts SET is_system_account = false WHERE entity_id = $1 AND code = $2', [
-      f.entityId,
-      '3900',
-    ]);
+    // The chart has no income-summary role: a migrated chart arrives this way.
+    await query(`DELETE FROM account_roles WHERE entity_id = $1 AND role = 'resumen_de_resultados'`, [f.entityId]);
 
     await acceptSealOverUnsealedMonths(f);
     await softClosePeriod(f.periodos[12], f.entityId, f.userId);
     await expect(
       hardClosePeriod(f.periodos[12], f.entityId, f.userId, 'cierre sin resumen')
-    ).rejects.toThrow(/RESULTADO_SIN_BARRER|did not leave the fiscal year at zero/i);
+    ).rejects.toThrow(/"resumen_de_resultados"[\s\S]*account role set resumen_de_resultados/);
 
     const { rows } = await query<{ status: string }>(
       'SELECT status FROM fiscal_periods WHERE id = $1',
