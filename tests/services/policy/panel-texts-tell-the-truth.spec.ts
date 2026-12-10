@@ -646,6 +646,36 @@ describe('role_repoint_with_history — the text names its reader, the default r
   });
 });
 
+// MNE-001-866 (#1066). What the close does with a foreign balance on a
+// balance-sheet account nobody marked as monetary or not. The text names its
+// reader and says when it reads; the default warns and moves no figure.
+describe('fx_revaluation_unmarked_account — the text names its reader, the default warns, and it cites what the corpus carries', () => {
+  const s = spec('fx_revaluation_unmarked_account');
+
+  it('fx-revaluation.ts reads it only when an unmarked balance exists, and knows its two values; the default is warn', () => {
+    expect(s.impact).toMatch(/fx-revaluation\.ts reads it only when such a balance exists/);
+    expect(s.impact).toMatch(/account set <code> monetary=true/);
+    const files = sourcesNamed('fx-revaluation.ts');
+    expect(files).toHaveLength(1);
+    const reader = fs.readFileSync(files[0], 'utf8');
+    expect(reader).toMatch(/UNMARKED_POLICY = 'fx_revaluation_unmarked_account'/);
+    expect(reader).toMatch(/UNMARKED_VALUES: ReadonlySet<string> = new Set\(\['warn', 'block'\]\)/);
+    expect(reader.match(/getPolicy\(ctx, UNMARKED_POLICY, client\)/g)).toHaveLength(1);
+    expect(s.defaultValue).toBe('warn');
+    expect(s.options.map((o) => o.value)).toEqual(['warn', 'block']);
+    expect(s.ifSkipped).toMatch(/I list them and revalue the rest/);
+  });
+
+  it('cites NIF B-15 as the accounting manual carries it, the same in English and in Spanish', () => {
+    const manual = fs.readFileSync(path.join(ROOT, 'src/ai/docs/nif-registro.md'), 'utf8');
+    expect(manual).toMatch(/- Partidas NO monetarias \(inventario, PPyE comprados en USD\) se quedan al/);
+    const norms = (text: string): string[] => [...new Set([...text.matchAll(/\b(NIF [A-E]-\d+|ADR-\d+|CFF|LISR|LIVA)\b/g)].map((m) => m[1]))].sort();
+    expect(s.defaultRationale).toBe(t('policy.fx_revaluation_unmarked_account.rationale', {}, 'en'));
+    expect(norms(s.defaultRationale)).toEqual(['ADR-0006', 'NIF B-15']);
+    expect(norms(t('policy.fx_revaluation_unmarked_account.rationale', {}, 'es'))).toEqual(['ADR-0006', 'NIF B-15']);
+  });
+});
+
 // MNE-001-878 (#111), part 4. In which period the correction of benefits paid
 // to wages while provisioned is dated. The text names its reader and its
 // door, and cites NIF B-1 only as the corpus carries it.

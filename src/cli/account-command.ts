@@ -170,6 +170,8 @@ Examples:
   mnemosine account set 1120 control-account=true require-subsidiary=true
   # Restrict the dollar bank account to USD, validating before writing.
   mnemosine account set 1112 currency=USD --dry-run
+  # A dollar advance is not a monetary item: it keeps its historical rate at the close.
+  mnemosine account set 1150 monetary=false
 `,
   balanceShow: `
 Examples:
@@ -514,7 +516,7 @@ export function registerAccountCommand(program: Command, deps: AccountCommandDep
         `${deps.palette.green('✔')} ${updated.code}: ` +
           `allow_manual=${updated.allow_manual_entries} header=${updated.is_header} ` +
           `control=${updated.is_control_account} require_subsidiary=${updated.require_subsidiary} ` +
-          `currency=${updated.currency_code ?? '—'}\n`
+          `currency=${updated.currency_code ?? '—'} monetary=${updated.fx_monetary ?? '—'}\n`
       );
     })
   );
@@ -953,6 +955,7 @@ export function parseGovernancePairs(pairs: string[]): GovernanceFlags {
     'control-account': 'is_control_account',
     'require-subsidiary': 'require_subsidiary',
     'currency': 'currency_code',
+    'monetary': 'fx_monetary',
   };
   const flags: GovernanceFlags = {};
   for (const par of pairs) {
@@ -966,6 +969,9 @@ export function parseGovernancePairs(pairs: string[]): GovernanceFlags {
     }
     if (campo === 'currency_code') {
       flags.currency_code = valor === '' ? null : valor.toUpperCase();
+    } else if (campo === 'fx_monetary' && valor === '') {
+      // MNE-001-866: empty clears the mark, back to «nobody said».
+      flags.fx_monetary = null;
     } else if (valor === 'true' || valor === 'false') {
       flags[campo] = valor === 'true';
     } else {

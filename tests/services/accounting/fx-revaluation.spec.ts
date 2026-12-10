@@ -87,7 +87,7 @@ describe('MNE-001-083 · the closing revaluation arithmetic (NIF B-15)', () => {
   it('prints one row per account and currency', () => {
     const rows = revaluationRows({
       periodId: 'p', periodName: 'Agosto', closingDate: '2026-08-31', reversalDate: '2026-09-01',
-      rates: [], gain: '700.0000', loss: '0.0000', alreadyRun: null, sequence: 1, entry: null, reversal: null,
+      rates: [], gain: '700.0000', loss: '0.0000', alreadyRun: null, sequence: 1, entry: null, reversal: null, unmarked: [],
       lines: [{
         accountId: 'a', accountCode: '1150', currency: 'USD', foreignBalance: '1000.0000',
         bookBalance: '17500.0000', rate: '18.2', revaluedBalance: '18200.0000', alreadyPosted: '0.0000',
@@ -239,5 +239,70 @@ describe('MNE-001-617 · the foreign balances and the marker check read report-s
     expect(vi.mocked(queryRevaluationNetByAccount).mock.calls).toEqual([[ENTITY, ['je-r1'], client]]);
     // Refused before the balances are read.
     expect(queryForeignBalancesByAccount).not.toHaveBeenCalled();
+  });
+});
+
+describe('MNE-001-866 · a foreign balance on an account nobody marked is listed apart, and the panel says what the close does', () => {
+  const ENTITY = 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee';
+  const CTX = { tenantId: 'ten-1', entityId: ENTITY };
+  const PERIOD = { id: 'per-aug', period_name: 'Agosto 2026', period_type: 'regular', status: 'open', end_date: '2026-08-31' };
+  // By hand: a marked loan of USD 10,000.00 at 18.50 (credit balance −185,000.00) and an
+  // unmarked liability of USD 2,000.00 at 18.50 (−37,000.00). At 19.00 the loan is
+  // −190,000.00: a loss of 5,000.00. The unmarked one is listed, never revalued.
+  const LOAN = { account_id: 'acc-2510', code: '2510', currency: 'USD', foreign: '-10000.0000', book: '-185000.0000', scope: 'revalued' };
+  const OTHER = { account_id: 'acc-2520', code: '2520', currency: 'USD', foreign: '-2000.0000', book: '-37000.0000', scope: 'unmarked' };
+
+  function fakeClient(foreign: unknown[], answer: string | null) {
+    const seen: string[] = [];
+    const q = vi.fn(async (text: string) => {
+      const s = String(text);
+      seen.push(s);
+      if (s.includes('FROM fiscal_periods WHERE id = $1')) return { rows: [PERIOD] };
+      if (s.includes('FROM fx_revaluation_runs')) return { rows: [] };
+      if (s.includes('SELECT id FROM journal_entries')) return { rows: [] };
+      if (s.includes('functional_currency FROM legal_entities')) return { rows: [{ functional_currency: 'MXN' }] };
+      if (s.includes('AS foreign')) return { rows: foreign };
+      if (s.includes('FROM policy_decisions')) {
+        return { rows: [answer === null ? { asked_jurisdiction: 'MX' } : {
+          asked_jurisdiction: 'MX', key: 'fx_revaluation_unmarked_account', status: 'resolved', resolved_value: answer,
+          entity_id: null, jurisdiction: null, tenant_id: 'ten-1',
+        }] };
+      }
+      throw new Error(`unexpected statement: ${s.slice(0, 80)}`);
+    });
+    vi.mocked(withTransaction).mockImplementation(async (fn) => fn({ query: q } as unknown as import('pg').PoolClient));
+    return seen;
+  }
+
+  it('with nothing but an unmarked balance, the default (warn) lists it, revalues nothing and asks no rate', async () => {
+    const seen = fakeClient([OTHER], null);
+    const run = await revalueForeignBalances(CTX, 'per-aug', 'usr-1', { dryRun: true });
+    expect(run.lines).toEqual([]);
+    expect(run.unmarked).toEqual([
+      { accountId: 'acc-2520', accountCode: '2520', currency: 'USD', foreignBalance: '-2000.0000', bookBalance: '-37000.0000' },
+    ]);
+    expect(seen.filter((s) => s.includes('FROM policy_decisions'))).toHaveLength(1);
+    expect(seen.some((s) => s.includes('exchange_rates'))).toBe(false);
+  });
+
+  it('under block the run is refused, dry run included, naming each unmarked account', async () => {
+    fakeClient([LOAN, OTHER], 'block');
+    await expect(revalueForeignBalances(CTX, 'per-aug', 'usr-1', { dryRun: true })).rejects.toMatchObject({
+      code: 'FX_REVALUATION_UNMARKED_ACCOUNT',
+      messageKey: { key: 'error.FX_REVALUATION_UNMARKED_ACCOUNT', params: { period: 'Agosto 2026', accounts: '2520 USD -2000.0000' } },
+    });
+  });
+
+  it('nothing unmarked reads no key', async () => {
+    const seen = fakeClient([], 'block');
+    const run = await revalueForeignBalances(CTX, 'per-aug', 'usr-1', { dryRun: true });
+    expect(run.unmarked).toEqual([]);
+    expect(seen.some((s) => s.includes('FROM policy_decisions'))).toBe(false);
+  });
+
+  it('the key is in the panel, warn by default, with block as its other option', () => {
+    const spec = POLICY_CATALOG.find((p) => p.key === 'fx_revaluation_unmarked_account');
+    expect(spec?.defaultValue).toBe('warn');
+    expect(spec?.options.map((o) => o.value)).toEqual(['warn', 'block']);
   });
 });

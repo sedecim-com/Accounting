@@ -28,7 +28,8 @@ import {
 // `revalueForeignBalances`. IRREVERSIBLE and human-only: it posts an adjusting
 // entry and its day-1 mirror to the ledger of migration 041. --dry-run
 // computes everything the post needs (the rate, the next open period) and
-// writes nothing. The idempotency key is unnecessary: the run's own marker
+// writes nothing. A foreign balance on an account nobody marked as monetary
+// or not is listed apart on stderr (MNE-001-866). The idempotency key is unnecessary: the run's own marker
 // (fx_revaluation_runs) subtracts what earlier runs of the period posted, so
 // running it again posts only what moved since, or nothing.
 //
@@ -99,6 +100,21 @@ function summary(run: RevaluationRun): string {
   });
 }
 
+/** The foreign balances nobody marked as monetary or not, one line each (MNE-001-866). */
+export function unmarkedNote(run: RevaluationRun): string {
+  return [
+    t('closing.fx.revalue.unmarked', { count: run.unmarked.length }),
+    ...run.unmarked.map((u) =>
+      t('closing.fx.revalue.unmarked_line', {
+        account: u.accountCode,
+        currency: u.currency,
+        foreign: u.foreignBalance,
+        book: u.bookBalance,
+      })
+    ),
+  ].join('\n');
+}
+
 export function registerClosingFx(
   closing: Command,
   deps: { palette: Palette; home?: string },
@@ -131,6 +147,8 @@ export function registerClosingFx(
 
       // The plan first, always: a posted entry cannot be looked at before.
       const plan = await revalueForeignBalances(scope, period.id, userId, { dryRun: true });
+      // MNE-001-866: the accounts nobody marked, apart and on stderr, whatever happens next.
+      if (plan.unmarked.length > 0) err.write(c.yellow(`${unmarkedNote(plan)}\n`));
       if (plan.alreadyRun) {
         err.write(
           c.dim(`${t('closing.fx.revalue.already_run', { period: plan.periodName, sequence: plan.alreadyRun.sequence })}\n`)

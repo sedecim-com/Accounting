@@ -233,6 +233,18 @@ export const EN = {
   'error.LINE_FINER_THAN_MINOR_UNIT':
     'Line {line} of "{description}" states {amount}, finer than the minor unit of {currency} ({decimals} decimals). Nothing was posted: the ledger books {currency} at its minor unit, so whatever prepared this entry must state each amount at that unit.',
   // ---- end of MNE-001-862 part 2g ----
+  // ---- MNE-001-866 · the revaluation reaches every marked monetary account, fx-revaluation.ts, posting.ts and account-service.ts (issue #1066) ----
+  'error.LINE_WITHOUT_ORIGIN_ON_MONETARY_ACCOUNT':
+    'Line {line} of "{description}" posts to {account}, marked as a monetary item in {currency}, and states {stated, select, none {no amount in a foreign currency} other {its amount in {stated}}}. Nothing was posted: every line on {account} carries its amount in {currency} and its exchange rate, which the closing revaluation measures. State them or, if it is not a monetary item, declare it with account set {account} monetary=false.',
+  'error.FX_REVALUATION_UNMARKED_ACCOUNT':
+    '{period} has a balance in a foreign currency on accounts nobody marked as monetary or not: {accounts}. The firm answers block to fx_revaluation_unmarked_account, so nothing was posted. Mark each with account set <code> monetary=true (revalued at the closing rate) or monetary=false (kept at its historical rate), and run it again.',
+  'error.VALIDATION_ERROR.account_monetary_needs_currency':
+    '{code} cannot be marked monetary without its currency: give it in the same command, account set {code} currency=USD monetary=true.',
+  'error.VALIDATION_ERROR.account_monetary_in_functional_currency':
+    '{code} is kept in {currency}, the currency of the books: only an account in a foreign currency is revalued at the close.',
+  'error.VALIDATION_ERROR.account_monetary_not_balance_sheet':
+    '{code} is {type}: only an asset or a liability is a monetary item (NIF B-15). Income, expense and equity keep the rate they were born with.',
+  // ---- end of MNE-001-866 ----
   // ---- MNE-001-864 · a hand entry keeps its foreign origin, journal-entry-service.ts and entry-command.ts (issue #1066) ----
   'error.VALIDATION_ERROR.entry_line_origin_incomplete':
     'Line {line}: a line in another currency states its currency, its amount in that currency and its exchange rate together; {missing} is missing. Give the three, or none for a line in the currency of the books.',
@@ -2848,6 +2860,23 @@ export const EN = {
     'I reverse it on day 1 of the next period.',
   'policy.fx_revaluation_reversal.option.reverse_on_day_one':
     'Reverse it on day 1 of the next period',
+
+  'policy.fx_revaluation_unmarked_account.question':
+    'A balance-sheet account holds a balance in a foreign currency and nobody marked it as monetary or not: what does the closing revaluation do?',
+  'policy.fx_revaluation_unmarked_account.impact':
+    'Governs closing fx revalue and the revaluation step of the close; fx-revaluation.ts reads it only when such a balance exists. The revaluation takes to the closing rate the receivable, payable and bank accounts and every account marked with account set <code> monetary=true, in its currency; an account declared with monetary=false keeps its historical rate. With "warn" the run lists each unmarked account apart and revalues the rest. With "block" the run, its dry run included, is refused naming each one until someone marks it.',
+  'policy.fx_revaluation_unmarked_account.rationale':
+    'NIF B-15, as the accounting manual of this system carries it, takes monetary items to the closing rate and leaves non-monetary ones, such as an advance paid in dollars, at their historical rate. Whether an account is monetary is a fact only the firm knows. Warning moves no figure for an account nobody declared monetary and still names it, the conservative option of ADR-0006; stopping the close until every foreign balance is declared is the stricter practice.',
+  'policy.fx_revaluation_unmarked_account.why':
+    'Firms differ: some want the close to go on and review the list of accounts nobody declared, others want no close at all while a balance in a foreign currency is not declared monetary or not.',
+  'policy.fx_revaluation_unmarked_account.what':
+    'With "warn" I list each unmarked account apart and revalue the rest. With "block" I refuse the revaluation and name each one.',
+  'policy.fx_revaluation_unmarked_account.if_skipped':
+    'I list them and revalue the rest.',
+  'policy.fx_revaluation_unmarked_account.option.warn':
+    'Warn: list each unmarked account and revalue the rest',
+  'policy.fx_revaluation_unmarked_account.option.block':
+    'Block: refuse the revaluation until each one is marked',
 
   'policy.fx_conversion_cent_difference.question':
     'A foreign-currency document is converted line by line and its lines miss its converted total by a cent: where does that cent go?',
@@ -8486,7 +8515,7 @@ export const EN = {
     'No census of {direction} CFDI covers this month: it is not loaded, which is not the same as nothing having been {direction}. Load it with `ingest --kind metadata`.',
   'help.closing.fx.description': 'Foreign currency at the close',
   'help.closing.fx.revalue.description':
-    'Revalue the foreign-currency receivables, payables and banks at the closing rate, and reverse it on day 1 of the next period. It belongs after the soft close; a later run posts only what moved since',
+    'Revalue the foreign-currency receivables, payables, banks and accounts marked monetary at the closing rate, and reverse it on day 1 of the next period. It belongs after the soft close; a later run posts only what moved since',
   'help.closing.fx.revalue.argument.period': 'period to revalue: 2026-08, its id, or part of its name',
 
   'closing.fx.revalue.already_run':
@@ -8504,6 +8533,10 @@ export const EN = {
   'closing.fx.revalue.aborted_no_tty':
     'Nothing was posted: there is no terminal to confirm on. Add -y, or --dry-run to look first.',
   'closing.fx.revalue.posted': '✔ {entry} on {closingDate}, reversed by {reversal} on {reversalDate}.',
+  'closing.fx.revalue.unmarked':
+    '{count, plural, one {# account holds a balance in a foreign currency and nobody marked it as monetary or not: it is not revalued.} other {# accounts hold a balance in a foreign currency and nobody marked them as monetary or not: they are not revalued.}} Mark each with account set <code> monetary=true, or monetary=false if it is not a monetary item.',
+  'closing.fx.revalue.unmarked_line':
+    '  {account} {currency} {foreign} (book {book})',
   'help.bill.rule.description': 'Firm processing rules: what codes an incoming CFDI with no model involved',
   'help.bill.rule.create.description':
     'Create a processing rule (conditions → actions) that the next ingest applies',
@@ -9181,7 +9214,7 @@ export const EN = {
   'help.account.archive.option.dry_run': 'run the checks and report, without writing',
   'help.account.set.description': 'Set the governance flags of an account (who may post to it, and how)',
   'help.account.set.argument.code': 'account code or id',
-  'help.account.set.argument.pairs': 'key=value: allow-manual, header, control-account, require-subsidiary, currency',
+  'help.account.set.argument.pairs': 'key=value: allow-manual, header, control-account, require-subsidiary, currency, monetary',
   'help.account.set.option.dry_run': 'validate and report, without writing',
   'help.account.set.option.reason': 'why these flags change; recorded in the audit trail',
   'help.account.balance.description': 'Balances of one account, decomposed by fiscal period',
