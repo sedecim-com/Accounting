@@ -85,6 +85,8 @@ export async function ensureEntityAccounting(
     const jurisdiction = { incorporation_country: pais, accounting_standard: datos[0]?.accounting_standard };
     const stratum = fiscalStratumOf(jurisdiction);
     const esMexicana = stratum === 'MX';
+    // MNE-001-988: a US entity is born without the creditable-tax role, which its bills no longer post to.
+    const taxIsCost = stratum === 'US';
 
     // QUÉ recibe una entidad no mexicana es criterio del despacho, no del
     // código: puede querer el catálogo de la casa para que postee desde el
@@ -137,7 +139,7 @@ export async function ensureEntityAccounting(
       'SELECT COUNT(*)::text AS n FROM account_roles WHERE entity_id = $1',
       [entityId]
     );
-    const roles = await seedAccountRoles(entityId, tenantId, createdBy, { client, esMexicana });
+    const roles = await seedAccountRoles(entityId, tenantId, createdBy, { client, esMexicana, purchaseTaxIsCost: taxIsCost });
 
     // MNE-001-147 (#309): an entity seeded right now is born with the
     // withholding layout the panel chose. Only then: with no roles before this

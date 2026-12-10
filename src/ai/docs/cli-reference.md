@@ -2265,7 +2265,7 @@ Set the governance flags of an account (who may post to it, and how)
 Arguments:
   code                     account code or id
   pairs                    key=value: allow-manual, header, control-account,
-                           require-subsidiary, currency
+                           require-subsidiary, currency, monetary
 
 Options:
   -e, --entity <idOrName>  legal entity to operate on (defaults to the active
@@ -2282,6 +2282,8 @@ Examples:
   mnemosine account set 1120 control-account=true require-subsidiary=true
   # Restrict the dollar bank account to USD, validating before writing.
   mnemosine account set 1112 currency=USD --dry-run
+  # A dollar advance is not a monetary item: it keeps its historical rate at the close.
+  mnemosine account set 1150 monetary=false
 ```
 
 ### `mnemosine account balance` (alias: saldo)
@@ -8300,10 +8302,11 @@ Options:
 
 Commands:
   revalue|revaluar [options] <period>  Revalue the foreign-currency receivables,
-                                       payables and banks at the closing rate,
-                                       and reverse it on day 1 of the next
-                                       period. It belongs after the soft close;
-                                       a later run posts only what moved since
+                                       payables, banks and accounts marked
+                                       monetary at the closing rate, and reverse
+                                       it on day 1 of the next period. It
+                                       belongs after the soft close; a later run
+                                       posts only what moved since
   help [command]                       display help for command
 ```
 
@@ -8312,9 +8315,9 @@ Commands:
 ```
 Usage: mnemosine closing fx revalue|revaluar [options] <period>
 
-Revalue the foreign-currency receivables, payables and banks at the closing
-rate, and reverse it on day 1 of the next period. It belongs after the soft
-close; a later run posts only what moved since
+Revalue the foreign-currency receivables, payables, banks and accounts marked
+monetary at the closing rate, and reverse it on day 1 of the next period. It
+belongs after the soft close; a later run posts only what moved since
 
 Arguments:
   period                                   period to revalue: 2026-08, its id, or part of its name
@@ -9239,7 +9242,7 @@ Options:
   -u, --user <email>                       acting user, for attribution and permissions
   --format <table|json|ndjson|csv|tsv|md>  output format (default: "table")
   --json                                   shorthand for --format json
-  -o, --output <path>                      write the CtaCatalogo XML to this path (the artifact store keeps its own copy)
+  -o, --output <path>                      write the CtaCatalogo XML to this path, or the ZIP the SAT asks for if it ends in .zip (the artifact store keeps its own copy)
   --fields [names]                         comma-separated columns; with no value, lists the available ones
   -q, --quiet                              identifiers only, one per line, for piping
   --period <YYYY-MM>                       month the catalog declares (Mes and Anio of its header)
@@ -9277,7 +9280,7 @@ Options:
   --period <expr>                          month of the archived catalog: YYYY-MM
   --format <table|json|ndjson|csv|tsv|md>  output format (default: "table")
   --json                                   shorthand for --format json
-  -o, --output <path>                      also write the sealed XML to this path
+  -o, --output <path>                      also write the sealed XML to this path, or the ZIP the SAT asks for if it ends in .zip
   --fields [names]                         comma-separated columns; with no value, lists the available ones
   -q, --quiet                              identifiers only, one per line, for piping
   -y, --yes                                skip the confirmation prompt
@@ -9326,7 +9329,7 @@ Options:
   -u, --user <email>                       acting user, for attribution and permissions
   --format <table|json|ndjson|csv|tsv|md>  output format (default: "table")
   --json                                   shorthand for --format json
-  -o, --output <path>                      write the Balanza XML to this path (the artifact store keeps its own copy)
+  -o, --output <path>                      write the Balanza XML to this path, or the ZIP the SAT asks for if it ends in .zip (the artifact store keeps its own copy)
   --fields [names]                         comma-separated columns; with no value, lists the available ones
   -q, --quiet                              identifiers only, one per line, for piping
   --period <expr>                          period to declare: 2026-02, its name, or the fiscal period id
@@ -9404,7 +9407,7 @@ Options:
   --closing                                the year-end balance, archived as month 13
   --format <table|json|ndjson|csv|tsv|md>  output format (default: "table")
   --json                                   shorthand for --format json
-  -o, --output <path>                      also write the sealed XML to this path
+  -o, --output <path>                      also write the sealed XML to this path, or the ZIP the SAT asks for if it ends in .zip
   --fields [names]                         comma-separated columns; with no value, lists the available ones
   -q, --quiet                              identifiers only, one per line, for piping
   -y, --yes                                skip the confirmation prompt
@@ -9448,7 +9451,7 @@ Options:
   -u, --user <email>                       acting user, for attribution and permissions
   --format <table|json|ndjson|csv|tsv|md>  output format (default: "table")
   --json                                   shorthand for --format json
-  -o, --output <path>                      write the XML to this path (the artifact store keeps its own copy)
+  -o, --output <path>                      write the XML to this path, or the ZIP the SAT asks for if it ends in .zip (the artifact store keeps its own copy)
   --fields [names]                         comma-separated columns; with no value, lists the available ones
   -q, --quiet                              identifiers only, one per line, for piping
   --period <expr>                          period to declare: 2026-02, its name, or the fiscal period id; with --closing, the fiscal year (2026)
@@ -9509,7 +9512,7 @@ Options:
   -u, --user <email>                       acting user, for attribution and permissions
   --format <table|json|ndjson|csv|tsv|md>  output format (default: "table")
   --json                                   shorthand for --format json
-  -o, --output <path>                      write the XML to this path (the artifact store keeps its own copy)
+  -o, --output <path>                      write the XML to this path, or the ZIP the SAT asks for if it ends in .zip (the artifact store keeps its own copy)
   --fields [names]                         comma-separated columns; with no value, lists the available ones
   -q, --quiet                              identifiers only, one per line, for piping
   --period <expr>                          period to declare: 2026-02, its name, or the fiscal period id; with --closing, the fiscal year (2026)
@@ -12168,7 +12171,8 @@ Options:
   --account <code>         revenue account, by code or id, of every concept with
                            no account of its own
   --json                   one row: invoice number, status, amount due, entry
-                           number and dry_run
+                           number and dry_run; for an issued credit note, also
+                           its number
   -y, --yes                skip the confirmation prompt
   --dry-run                compute and show the full effect; write nothing and
                            call nothing external

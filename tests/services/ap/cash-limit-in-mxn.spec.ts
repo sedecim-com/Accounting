@@ -121,6 +121,8 @@ describe('cashLimitFinding measures another currency in pesos (MNE-001-1053)', (
       code: 'cash_over_limit_deductibility_at_risk',
       billNumber: 'BILL-1053',
       amount: '2500.00',
+      // MNE-001-962: the mock answers every key with `signal`, so the measure falls to its default.
+      measuredBy: 'operation',
       limit: '2000.00',
       onDate: DAY,
       sourceUrl: 'https://www.diputados.gob.mx/LeyesBiblio/pdf/LISR.pdf',

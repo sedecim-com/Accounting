@@ -1,5 +1,6 @@
 import { ValidationError } from '../../../utils/errors.js';
 import { serializar, type Atributo, type NodoXml } from './xml.js';
+import { deliveryXmlName } from './delivery.js';
 import {
   atributosDeCabecera,
   assertOnOfficialLists,
@@ -276,13 +277,10 @@ export function construirAuxiliarCuentasXml(d: DatosDeAuxiliarCuentas): string {
   return serializar(nodoDeAuxiliarCuentas(d));
 }
 
-/**
- * Nombre del archivo: RFC + Anio + Mes + «XF» (folios) o «XC» (cuentas).
- * NO VERIFICADO contra la guía oficial, igual que sus hermanos de F07b.
- */
+/** The SAT name of the file: RFC + year + month + XF (folios) or XC (accounts); the source is in delivery.ts. */
 export function nombreDelArchivoAuxiliar(
   d: { rfc: string; anio: number; mes: string },
   clase: 'folios' | 'accounts'
 ): string {
-  return `${d.rfc}${d.anio}${d.mes}${clase === 'folios' ? 'XF' : 'XC'}.XML`;
+  return deliveryXmlName({ rfc: d.rfc, year: d.anio, month: d.mes }, clase === 'folios' ? 'folioSubledger' : 'accountSubledger');
 }

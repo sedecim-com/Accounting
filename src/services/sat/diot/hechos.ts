@@ -152,8 +152,8 @@ import { getPolicy, type PolicyContext } from '../../policy/policy-service.js';
 // in a description. Such a bill is declared by its payments, whatever its
 // method, since the DIOT reports what was paid; the month credits nothing for
 // it, as the ledger did, and the fact carries the share of its header IVA the
-// month paid as `nonCreditableVat`. `DIOT-IVA-NOT-CREDITABLE` names it: the
-// boxes of non-creditable IVA of the file are MNE-001-918's.
+// month paid as `nonCreditableVat`. `DIOT-IVA-NOT-CREDITABLE` names it, and the
+// file declares it in its §3.4 box (MNE-001-918, sat-batch.ts).
 //
 // MNE-001-908 · A restaurant meal split by LISR art. 28 fr. XX debits both the
 // non-deductible expense and 1135: only the deductible share of its IVA was

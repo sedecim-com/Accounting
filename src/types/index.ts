@@ -251,6 +251,12 @@ export interface Account {
   require_subsidiary: boolean;
   entity_id: string;
   currency_code: string | null;
+  /**
+   * MNE-001-866 · NIF B-15, migration 369: true, a monetary item in
+   * `currency_code`, revalued at the close; false, declared non-monetary;
+   * null, nobody said.
+   */
+  fx_monetary?: boolean | null;
   tax_line_id: string | null;
   // Códigos de NORMA CONTABLE: cómo se PRESENTA la cuenta bajo cada juego de
   // normas. Los tres son hermanos desde la 001 y no tienen nada que ver con

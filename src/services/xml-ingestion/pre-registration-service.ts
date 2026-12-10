@@ -34,6 +34,7 @@ import { TIPO_RELACION, exchangeRateMissing, extractPagosCompletos, hasRelation,
 import type { ReceivedRelation } from './cfdi-classifier.js';
 import { ligarPagoREP, type ResultadoREP } from './rep-linkage.js';
 import { postReceivedCreditNote } from './received-credit-note-posting.js';
+import { postIssuedCreditNote } from './issued-credit-note.js';
 import { standingSubstitute, substitutedChain, substitutionLinks } from './substitution-chain.js';
 import { SATValidationService } from './sat-validation.js';
 import { noteBillCfdiAlreadyCancelled } from '../ap/bill-cfdi-cancellation.js';
@@ -211,7 +212,10 @@ export interface IssuedCfdiPosting {
   dryRun: boolean;
   tenantId: string;
   preRegistrationId: string;
+  /** The customer invoice the CFDI became; for an issued credit note, the invoice it names. */
   invoice: { id: string; number: string; status: string; amountDue: string };
+  /** MNE-001-897: an issued type E becomes this customer credit note, issued and not applied. */
+  creditNote?: { id: string; number: string; status: string; total: string };
   entry: { id: string; number: string };
   /** The entry's lines, read back inside the transaction: under `dryRun`, the rows that were rolled back. */
   lines: Array<{ accountCode: string; accountName: string; debit: string | null; credit: string | null; description: string }>;
@@ -219,6 +223,20 @@ export interface IssuedCfdiPosting {
   references: Array<{ line: number; accountCode: string; accountName: string }>;
   /** The classifier's warnings: this door stores none, so the caller prints them. */
   warnings: string[];
+}
+
+/** The entry's lines as the hand door returns them, read back inside its transaction. */
+async function entryLinesOf(client: pg.PoolClient, entryId: string, entityId: string): Promise<IssuedCfdiPosting['lines']> {
+  const { rows } = await client.query<IssuedCfdiPosting['lines'][number]>(
+    `SELECT a.code AS "accountCode", a.name AS "accountName", l.debit_amount::text AS debit,
+            l.credit_amount::text AS credit, l.description
+       FROM journal_entry_lines l
+       JOIN journal_entries je ON je.id = l.journal_entry_id AND je.entity_id = $2
+       JOIN accounts a ON a.id = l.account_id
+      WHERE l.journal_entry_id = $1 ORDER BY l.line_number`,
+    [entryId, entityId]
+  );
+  return rows;
 }
 
 /** Internal sentinel: unwinds the transaction after computing a dry run. */
@@ -1610,6 +1628,10 @@ export class PreRegistrationService {
    * It is not a case of processToAccounting on purpose: that would open the
    * REST routes, the scheduled batch and `bill inbox run` to issued rows.
    *
+   * An issued type E (a `credit_note` pre-registration) is registered as the
+   * customer credit note of the one invoice it names (issued-credit-note.ts,
+   * MNE-001-897), in the same transaction and with the same dry run.
+   *
    * NOTE: it writes nothing on the pool: no classifier trail and no stored
    * warning. A refusal leaves only its message; warnings go to the caller.
    *
@@ -1664,8 +1686,20 @@ export class PreRegistrationService {
     if (cfdiDirection(String(preReg.entity_rfc), String(preReg.x_emisor_rfc), String(preReg.x_receptor_rfc)) !== 'issued') {
       throw unsupported('received', preRegistrationId);
     }
-    if (preReg.document_type !== 'invoice') throw unsupported('document_type', String(preReg.document_type));
+    // MNE-001-897: an issued type E is born a credit_note pre-registration; this door registers it as one.
+    const creditNote = preReg.document_type === 'credit_note';
+    if (preReg.document_type !== 'invoice' && !creditNote) throw unsupported('document_type', String(preReg.document_type));
     if (preReg.result_id || !['ready', 'draft', 'error'].includes(String(preReg.status))) {
+      if (preReg.result_type === 'credit_note') {
+        const note = await client.query<{ credit_note_number: string; status: string }>(
+          `SELECT credit_note_number, status FROM credit_notes WHERE id = $1 AND entity_id = $2`,
+          [preReg.result_id, entityId]
+        );
+        throw new AccountingError('ISSUED_CFDI_NOT_OPEN', {
+          key: 'error.ISSUED_CFDI_NOT_OPEN.credit_note',
+          params: { uuid, note: note.rows[0]?.credit_note_number ?? String(preReg.result_id), status: note.rows[0]?.status ?? 'none' },
+        });
+      }
       const invoice = await client.query<{ invoice_number: string }>(
         `SELECT invoice_number FROM invoices WHERE id = $1 AND entity_id = $2`,
         [preReg.result_type === 'invoice' ? preReg.result_id : null, entityId]
@@ -1684,6 +1718,18 @@ export class PreRegistrationService {
     );
     if (draft.rows.length > 0) {
       throw new AccountingError('ISSUED_CFDI_DRAFT_IN_REVIEW', { key: 'error.ISSUED_CFDI_DRAFT_IN_REVIEW', params: { uuid } });
+    }
+    if (creditNote) {
+      const posted = await postIssuedCreditNote(client, {
+        id: preRegistrationId, entityId, xmlDocumentId: String(preReg.xml_document_id),
+        documentDate: preReg.document_date as Date, entityRfc: String(preReg.entity_rfc),
+        functionalCurrency: String(preReg.functional_currency),
+      }, userId);
+      return {
+        dryRun: opts.dryRun === true, tenantId: String(preReg.tenant_id), preRegistrationId,
+        invoice: posted.invoice, creditNote: posted.creditNote, entry: posted.entry,
+        lines: await entryLinesOf(client, posted.entry.id, entityId), references: [], warnings: [],
+      };
     }
     if (preReg.currency_code !== preReg.functional_currency) throw unsupported('currency', String(preReg.currency_code));
 
@@ -1775,15 +1821,6 @@ export class PreRegistrationService {
       `SELECT status, amount_due::text AS "amountDue" FROM invoices WHERE id = $1 AND entity_id = $2`,
       [invoice.invoiceId, entityId]
     );
-    const entryLines = await client.query<IssuedCfdiPosting['lines'][number]>(
-      `SELECT a.code AS "accountCode", a.name AS "accountName", l.debit_amount::text AS debit,
-              l.credit_amount::text AS credit, l.description
-         FROM journal_entry_lines l
-         JOIN journal_entries je ON je.id = l.journal_entry_id AND je.entity_id = $2
-         JOIN accounts a ON a.id = l.account_id
-        WHERE l.journal_entry_id = $1 ORDER BY l.line_number`,
-      [entry.id, entityId]
-    );
     const held = lines.filter((l) => l.previous_account_id);
     const previous = await client.query<{ id: string; code: string; name: string }>(
       `SELECT id::text, code, name FROM accounts WHERE id::text = ANY($1::text[]) AND entity_id = $2`,
@@ -1799,7 +1836,7 @@ export class PreRegistrationService {
       preRegistrationId,
       invoice: { id: invoice.invoiceId, number: invoice.invoiceNumber, ...born.rows[0] },
       entry: { id: entry.id, number: entry.entry_number },
-      lines: entryLines.rows,
+      lines: await entryLinesOf(client, entry.id, entityId),
       references,
       warnings: plan.avisos,
     };
