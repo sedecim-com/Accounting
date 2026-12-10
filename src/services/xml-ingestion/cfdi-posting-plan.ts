@@ -58,6 +58,15 @@ const ROLES_DE_GASTO = new Set<AccountRole>([
 const OPENED_BY_LINE = new Set<AccountRole>([...ROLES_DE_GASTO].filter((role) => role !== 'gasto_no_deducible'));
 
 /**
+ * MNE-001-1001 · The roles an answer moves the expense to that sit on the
+ * balance sheet. Opened by line, a line coded to an expense account (the
+ * vendor's coding of an expense, 6100) takes the account of the role: the
+ * answer says the purchase is an asset, and its amount lands where the role
+ * says. A line coded to any other account keeps it, and MNE-001-906 judges it.
+ */
+const OFF_EXPENSE = new Set<AccountRole>(['gasto_anticipado', 'inventario', 'activo_fijo']);
+
+/**
  * The one expense role of a classification and its account code, or why there
  * is none. Read under `received_line_without_account = role_generic_account`
  * (MNE-001-553, #684): a line nobody coded takes that account only when the
@@ -125,6 +134,12 @@ export interface PlanDeAsiento {
    */
   openedOffRoleAccount?: Partial<Record<AccountRole, string>>;
   /**
+   * MNE-001-1001: the document lines this plan moved off their expense account
+   * onto the account of a balance-sheet role, with that account's id. The door
+   * writes the bill's lines the same way, since a credit note reverses them.
+   */
+  movedToRoleAccount?: Array<{ line_number: number; account_id: string }>;
+  /**
    * Set when `revenueLines` was asked for and the concepts' nets differ from
    * the CFDI's revenue (SubTotal − Descuento) by more than 0.01: the revenue
    * line was left whole.
@@ -181,6 +196,15 @@ async function resolverCuentas(
     [entityId, [...new Set(codigos)]]
   );
   return new Map(r.rows.map((x) => [x.code, x.id]));
+}
+
+/** The ids among `ids` of the entity's expense accounts. */
+async function expenseAccounts(entityId: string, ids: string[]): Promise<Set<string>> {
+  const r = await query<{ id: string }>(
+    `SELECT a.id FROM accounts a WHERE a.entity_id = $1 AND a.id = ANY($2::uuid[]) AND a.account_type = 'expense'`,
+    [entityId, [...new Set(ids)]]
+  );
+  return new Set(r.rows.map((x) => x.id));
 }
 
 export async function planearAsiento(opts: OpcionesPlan): Promise<PlanDeAsiento> {
@@ -293,6 +317,7 @@ export async function planearAsiento(opts: OpcionesPlan): Promise<PlanDeAsiento>
 
   const lineas: LineaAsiento[] = [];
   const openedOffRoleAccount: Partial<Record<AccountRole, string>> = {};
+  const movedToRoleAccount: Array<{ line_number: number; account_id: string }> = [];
   for (const propuesta of clasificacion.lines) {
     if (revenueNets && propuesta === revenue[0]) {
       const roleAccount = propuesta.accountCode ? porCodigo.get(propuesta.accountCode) : undefined;
@@ -319,12 +344,19 @@ export async function planearAsiento(opts: OpcionesPlan): Promise<PlanDeAsiento>
       // La línea de gasto se abre en los renglones del documento; cada uno
       // conserva su cuenta y su centro de costo.
       const roleAccount = propuesta.accountCode ? porCodigo.get(propuesta.accountCode) : undefined;
-      if (propuesta.accountCode && opts.renglones.some((r) => cuentaDe(r) !== roleAccount)) {
+      const coded = opts.renglones.map((r) => cuentaDe(r) as string);
+      const expense =
+        roleAccount && OFF_EXPENSE.has(propuesta.role) && coded.some((a) => a !== roleAccount)
+          ? await expenseAccounts(opts.entityId, coded)
+          : new Set<string>();
+      const accounts = coded.map((a) => (expense.has(a) ? (roleAccount as string) : a));
+      if (propuesta.accountCode && accounts.some((a) => a !== roleAccount)) {
         openedOffRoleAccount[propuesta.role] = propuesta.accountCode;
       }
       for (const [i, r] of opts.renglones.entries()) {
+        if (accounts[i] !== coded[i]) movedToRoleAccount.push({ line_number: r.line_number, account_id: accounts[i] });
         lineas.push({
-          account_id: cuentaDe(r) as string,
+          account_id: accounts[i],
           debit_amount: lineAmounts[i].toFixed(4),
           credit_amount: null,
           description: r.descripcion,
@@ -343,7 +375,7 @@ export async function planearAsiento(opts: OpcionesPlan): Promise<PlanDeAsiento>
   }
 
   return {
-    clasificacion, lineas, cuentasFaltantes, desglose, avisos, openedOffRoleAccount,
+    clasificacion, lineas, cuentasFaltantes, desglose, avisos, openedOffRoleAccount, movedToRoleAccount,
     ...(revenueLinesMismatch ? { revenueLinesMismatch } : {}),
   };
 }
