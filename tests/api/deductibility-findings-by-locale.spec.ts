@@ -62,7 +62,7 @@ const VENDOR = '33333333-3333-4333-8333-333333333333';
 const APPROVE_FINDING: CashDeductibilityFinding = {
   code: 'cash_over_limit_deductibility_at_risk',
   billNumber: 'B-TEST-1', amount: '4321.00', limit: '2000.00', onDate: '2026-03-15',
-  sourceUrl: null, source: 'bill_approve', draftIds: [],
+  sourceUrl: null, source: 'bill_approve', draftIds: [], measuredBy: 'operation',
   messageKey: 'cash_limit.finding.at_approve',
   messageParams: { bill: 'B-TEST-1', amount: '4321.00', date: '2026-03-15', limit: '2000.00' },
 };

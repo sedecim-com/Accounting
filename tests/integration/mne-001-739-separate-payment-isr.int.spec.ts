@@ -206,7 +206,8 @@ describe('the ISR of a payment made apart follows the panel key separate_payment
       // MNE-001-1052 adds one per run, whatever its paychecks: the check that
       // every worker with the employer registration has an SBC. MNE-001-1117 adds one
       // more per run: the check that every US worker has a work state.
-      expect({ ordinary, apart }).toEqual({ ordinary: 89, apart: 106 });
+      // MNE-001-945 adds four per run: the panel key imss_quota_rounding.
+      expect({ ordinary, apart }).toEqual({ ordinary: 93, apart: 110 });
     });
   });
 

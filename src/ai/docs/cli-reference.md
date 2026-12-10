@@ -9242,7 +9242,7 @@ Options:
   -u, --user <email>                       acting user, for attribution and permissions
   --format <table|json|ndjson|csv|tsv|md>  output format (default: "table")
   --json                                   shorthand for --format json
-  -o, --output <path>                      write the CtaCatalogo XML to this path (the artifact store keeps its own copy)
+  -o, --output <path>                      write the CtaCatalogo XML to this path, or the ZIP the SAT asks for if it ends in .zip (the artifact store keeps its own copy)
   --fields [names]                         comma-separated columns; with no value, lists the available ones
   -q, --quiet                              identifiers only, one per line, for piping
   --period <YYYY-MM>                       month the catalog declares (Mes and Anio of its header)
@@ -9280,7 +9280,7 @@ Options:
   --period <expr>                          month of the archived catalog: YYYY-MM
   --format <table|json|ndjson|csv|tsv|md>  output format (default: "table")
   --json                                   shorthand for --format json
-  -o, --output <path>                      also write the sealed XML to this path
+  -o, --output <path>                      also write the sealed XML to this path, or the ZIP the SAT asks for if it ends in .zip
   --fields [names]                         comma-separated columns; with no value, lists the available ones
   -q, --quiet                              identifiers only, one per line, for piping
   -y, --yes                                skip the confirmation prompt
@@ -9329,7 +9329,7 @@ Options:
   -u, --user <email>                       acting user, for attribution and permissions
   --format <table|json|ndjson|csv|tsv|md>  output format (default: "table")
   --json                                   shorthand for --format json
-  -o, --output <path>                      write the Balanza XML to this path (the artifact store keeps its own copy)
+  -o, --output <path>                      write the Balanza XML to this path, or the ZIP the SAT asks for if it ends in .zip (the artifact store keeps its own copy)
   --fields [names]                         comma-separated columns; with no value, lists the available ones
   -q, --quiet                              identifiers only, one per line, for piping
   --period <expr>                          period to declare: 2026-02, its name, or the fiscal period id
@@ -9407,7 +9407,7 @@ Options:
   --closing                                the year-end balance, archived as month 13
   --format <table|json|ndjson|csv|tsv|md>  output format (default: "table")
   --json                                   shorthand for --format json
-  -o, --output <path>                      also write the sealed XML to this path
+  -o, --output <path>                      also write the sealed XML to this path, or the ZIP the SAT asks for if it ends in .zip
   --fields [names]                         comma-separated columns; with no value, lists the available ones
   -q, --quiet                              identifiers only, one per line, for piping
   -y, --yes                                skip the confirmation prompt
@@ -9451,7 +9451,7 @@ Options:
   -u, --user <email>                       acting user, for attribution and permissions
   --format <table|json|ndjson|csv|tsv|md>  output format (default: "table")
   --json                                   shorthand for --format json
-  -o, --output <path>                      write the XML to this path (the artifact store keeps its own copy)
+  -o, --output <path>                      write the XML to this path, or the ZIP the SAT asks for if it ends in .zip (the artifact store keeps its own copy)
   --fields [names]                         comma-separated columns; with no value, lists the available ones
   -q, --quiet                              identifiers only, one per line, for piping
   --period <expr>                          period to declare: 2026-02, its name, or the fiscal period id; with --closing, the fiscal year (2026)
@@ -9512,7 +9512,7 @@ Options:
   -u, --user <email>                       acting user, for attribution and permissions
   --format <table|json|ndjson|csv|tsv|md>  output format (default: "table")
   --json                                   shorthand for --format json
-  -o, --output <path>                      write the XML to this path (the artifact store keeps its own copy)
+  -o, --output <path>                      write the XML to this path, or the ZIP the SAT asks for if it ends in .zip (the artifact store keeps its own copy)
   --fields [names]                         comma-separated columns; with no value, lists the available ones
   -q, --quiet                              identifiers only, one per line, for piping
   --period <expr>                          period to declare: 2026-02, its name, or the fiscal period id; with --closing, the fiscal year (2026)

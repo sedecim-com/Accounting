@@ -20,8 +20,8 @@ import { recordVendorPayment } from '../../src/services/payments/payment-service
 //
 // `moved` was seeded with the Mexican chart and then declared off Mexican
 // books, as T11b of mne-001-489 does: it has 1130 and 1135. `born` was
-// seeded off Mexican books: its neutral chart has 1136 for the tax of a
-// purchase and no role for a parked one.
+// seeded off Mexican books, of the United States: since MNE-001-988 its
+// neutral chart has no 1136 and no role for the tax of a purchase.
 // ============================================================
 
 // MNE-001-325: an entity off Mexican books reads its capitalization line in
@@ -137,12 +137,16 @@ describe('an entity that does not keep Mexican books', () => {
     expect(await held(moved, '1135')).toBe('0.00');
   }, 120_000);
 
-  it('seeded with the neutral chart, which has no role for parked VAT, the bill posts its VAT to 1136 instead of waiting', async () => {
+  // MNE-001-988: born of the United States, it has no creditable-tax role (its purchase tax is cost of the
+  // line), so the inbox's classifier, which still routes a CFDI's VAT to that role, holds the CFDI by key
+  // instead of posting it to an account nothing credits. The document waits for a person.
+  it('born of the United States, with no creditable-tax role, the inbox holds a CFDI with VAT and posts nothing', async () => {
     expect(born.f.roles.iva_pendiente_acreditar).toBeUndefined();
+    expect(born.f.roles.iva_acreditable).toBeUndefined();
     for (const method of ['PPD', 'PUE'] as const) {
-      const bill = await inbox(born, method);
-      expect(await billEntry(born, bill.id)).toEqual(['1136 1280.0000/0', '2110 0/9280.0000', '6100 8000.0000/0']);
+      await expect(inbox(born, method)).rejects.toMatchObject({ code: 'CFDI_REQUIERE_DECISION', message: expect.stringMatching(/iva_acreditable/) as string });
     }
+    expect(await held(born, '1136')).toBe('0.00');
   }, 120_000);
 });
 

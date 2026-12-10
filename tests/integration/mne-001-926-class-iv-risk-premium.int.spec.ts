@@ -109,7 +109,7 @@ async function riskOfTheFortnight(): Promise<string> {
   const out = await new MexicoImssEmployerCalculator().calculate({
     taxable_wages: 0, pay_frequency: 'quincenal', tax_year: 2026, sbc_daily: 874.42, riesgo_puesto: '04',
     days_in_period: 15, period_start: '2026-11-01', period_end: '2026-11-15', pay_date: '2026-11-15',
-    imss_old_age_band_edge: 'above_upper_edge',
+    imss_old_age_band_edge: 'above_upper_edge', imss_quota_rounding: 'total_to_the_cent',
     imss_minimum_wage_area: { zone: 'general', rule: 'general_zone', declared: false },
     imss_risk_premiums: {
       registration: 'A1234567890',

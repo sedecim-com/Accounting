@@ -19,6 +19,7 @@ import {
 } from '../services/sat/anexo24/polizas-xml.js';
 import type { HallazgoPoliza } from '../services/sat/anexo24/polizas-invariantes.js';
 import type { ArtefactoArchivado } from '../services/sat/anexo24/artefactos.js';
+import { zipNameOf } from '../services/sat/anexo24/delivery.js';
 import type { renderHallazgos } from './e-accounting-command.js';
 import { describeOption } from './kernel/help.js';
 import type { Palette } from './palette.js';
@@ -99,7 +100,7 @@ export interface RequestFileHelpers {
   palette: Palette;
   run: (fn: () => Promise<ExitCodeValue | void>) => Promise<void>;
   scopeForWrite: (opts: RequestFileOpts) => Promise<{ tenantId: string; entityId: string }>;
-  writeXml: (target: string, xml: string, opts: { yes?: boolean }) => Promise<void>;
+  writeXml: (target: string, xml: string, opts: { yes?: boolean }, fileName: string) => Promise<void>;
   emitReceipt: (row: Row, opts: RequestFileOpts) => void;
   readable: (opts: RequestFileOpts) => boolean;
   unsealedNotice: (c: Palette) => string;
@@ -200,6 +201,7 @@ function commonReceipt(
   return {
     hash: file.hash,
     file: file.nombre,
+    sat_zip_name: zipNameOf(file.nombre),
     rfc: meta.rfc,
     year: meta.anio,
     month: meta.mes,
@@ -379,7 +381,7 @@ export function registerRequestFileLeaves(family: Command, h: RequestFileHelpers
       // Only a deliverable file reaches the disk: a blocked one written there
       // is the file someone seals by mistake three weeks later.
       if (opts.output !== undefined && !dryRun && p.puedeEntregarse) {
-        await h.writeXml(opts.output, p.xml, opts);
+        await h.writeXml(opts.output, p.xml, opts, p.nombre);
       }
 
       if (!h.readable(opts)) {
@@ -450,7 +452,7 @@ export function registerRequestFileLeaves(family: Command, h: RequestFileHelpers
 
       const target = targetOf(opts, dryRun, a.deliverable);
       // As with the vouchers: only a deliverable file reaches the disk.
-      if (opts.output !== undefined && !dryRun && a.deliverable) await h.writeXml(opts.output, a.xml, opts);
+      if (opts.output !== undefined && !dryRun && a.deliverable) await h.writeXml(opts.output, a.xml, opts, a.nombre);
 
       if (!h.readable(opts)) {
         h.emitReceipt(subledgerReceipt(a, request, target, h.stepsToFile), opts);

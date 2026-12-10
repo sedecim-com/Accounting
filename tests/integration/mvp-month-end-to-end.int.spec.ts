@@ -1353,8 +1353,15 @@ describe('MVP month end to end: December 2025 of a synthetic SME, through the CL
       // The seeded chart sends local taxes to 6100, with the rest of the
       // expense. The firm opens a leaf for them and points the role at it.
       ok(['account', 'create', LODGING_TAX_ACCOUNT, 'Impuesto sobre Hospedaje', '--type', 'expense', '--parent', '6100']);
-      expect(ok(['account', 'role', 'set', 'impuestos_locales_gasto', LODGING_TAX_ACCOUNT]).out)
-        .toContain(`impuestos_locales_gasto → ${LODGING_TAX_ACCOUNT}`);
+      // MNE-001-956: 6100 already carries December's expenses, so by default
+      // (role_repoint_with_history = refuse) the role stays; the firm answers warn.
+      const refused = mnemosine(['account', 'role', 'set', 'impuestos_locales_gasto', LODGING_TAX_ACCOUNT]);
+      expect(refused.status).not.toBe(0);
+      expect(refused.err).toContain('The role impuestos_locales_gasto points to 6100');
+      ok(['pending', 'define', 'role_repoint_with_history', 'warn'], 'ingest');
+      const repointed = ok(['account', 'role', 'set', 'impuestos_locales_gasto', LODGING_TAX_ACCOUNT]);
+      expect(repointed.out).toContain(`impuestos_locales_gasto → ${LODGING_TAX_ACCOUNT}`);
+      expect(repointed.err).toContain('6100 keeps a balance of');
       ok(['vendor', 'create', HOTEL_NAME, '--tax-id', HOTEL_RFC]);
       const lodging = receivedCfdi('hospedaje-ish-4001.xml',
         { file: 'lodging-2025-12-09.xml', date: '2025-12-09', uuid: LODGING_UUID });

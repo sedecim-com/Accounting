@@ -218,6 +218,10 @@ export const EN = {
   'error.ALREADY_VOID': 'Journal entry is already voided',
   // vat-overcredit.ts
   'error.POLICY_VALUE_UNKNOWN': '{policy} = "{value}" is not a value this system knows ({known}); nothing was posted.',
+  // MNE-001-956 · `account role set` away from an account with history, under role_repoint_with_history = refuse.
+  // `qualifier` is '' or '[q]'; `side` is debit, credit or zero.
+  'error.VALIDATION_ERROR.account_role.repoint_has_history':
+    "The role {role}{qualifier} points to {code}, which still has a balance of {balance}{side, select, debit { debit} credit { credit} other {}} and {documents} open {documents, plural, one {document} other {documents}} posted through it. Several reads find a document's amounts by the role as it is mapped today, and would stop finding those on {code}; the firm answers refuse to role_repoint_with_history. Nothing was written. Wait until {code} is settled or, to repoint over it, answer `mnemosine pending define role_repoint_with_history warn`.",
 
   // ---- MNE-001-862 · a hand entry is stated at the minor unit of the functional currency, journal-entry-service.ts (issue #1066) ----
   'error.VALIDATION_ERROR.entry_line_minor_unit':
@@ -430,6 +434,11 @@ export const EN = {
   'error.VALIDATION_ERROR.vendor_amount_minor_unit':
     '{amount} is finer than the minor unit of {currency} ({decimals} decimals). A payment to a vendor, what it applies and the discount it takes are stated at the minor unit and are not rounded to fit: correct the amount.',
   // ---- end of MNE-001-862 part 2d ----
+
+  // ---- MNE-001-988 · sales tax paid on a purchase is cost of the bill's lines, purchase-tax-cost.ts (issue #124) ----
+  'error.PURCHASE_TAX_WITHOUT_BASE':
+    '{document} carries {tax} of tax and its lines add up to zero or less. Nothing was posted: the sales tax of a purchase is part of the cost of its lines, split by their amounts, so give the bill the lines it pays for.',
+  // ---- end of MNE-001-988 ----
 
   // ---- MNE-001-1020 · a statement movement finer than the minor unit of its account's currency is refused at import, bank-statement-service.ts and routes/bank-reconciliation.ts (issue #1066) ----
   'error.VALIDATION_ERROR.bank_movement_minor_unit':
@@ -2903,6 +2912,22 @@ export const EN = {
   'policy.fx_payment_through_other_currency_account.option.bank_amount':
     'Record what the bank took or credited, stated with --bank-amount; the gap is realized exchange difference',
 
+  'policy.role_repoint_with_history.question':
+    'A role is repointed with `account role set` away from an account that still has a balance or open documents posted through it: is the repoint made?',
+  'policy.role_repoint_with_history.impact':
+    'Governs `account role set` when the role already points to another account; account-roles-service.ts reads it only when the account the role leaves has a posted balance other than zero or open documents (invoices and vendor bills still owed whose own entry has a line on that account). With "refuse" the repoint is not made, nothing is written, and the message gives that balance and how many documents. With "warn" the repoint is made, and the output and the audit row give the same figures. Several reads find a document\'s amounts by the role as it is mapped today, not as it was when the document posted: after such a repoint an earlier bill no longer sees its credit note on the payable, so `payment unapply` refuses it as closed short, and paying it releases no VAT from the pending account. A role mapped for the first time, a new qualified variant, and a repoint to the account the role already uses are never refused. The balance is the whole account\'s, even when another role shares it.',
+  'policy.role_repoint_with_history.rationale':
+    'No standard decides this: it is control over the mapping that steers posting. The documents already posted keep their lines on the old account, and the reads that look for them by role stop finding them there. Refusing writes nothing until the old account is settled or a person chooses to repoint over it: the conservative option of ADR-0006, and the only one that cannot leave a document unseen without someone deciding it.',
+  'policy.role_repoint_with_history.why':
+    'Some firms repoint a role only onto a clean account; others move it mid-year to a subaccount and clear the old one by hand. Until you choose, I refuse a repoint that leaves a balance or open documents behind.',
+  'policy.role_repoint_with_history.what':
+    'With "refuse" I refuse the repoint and give the balance and the open documents the old account keeps. With "warn" I repoint it, give the same figures, and keep them in the audit row.',
+  'policy.role_repoint_with_history.if_skipped': 'I refuse a repoint that leaves a balance or open documents behind.',
+  'policy.role_repoint_with_history.option.refuse':
+    'Refuse the repoint while the account it leaves has a balance or open documents',
+  'policy.role_repoint_with_history.option.warn':
+    'Repoint it, and give the balance and the open documents it leaves behind',
+
   'policy.received_cfdi_exchange_rate.question':
     'A vendor\'s CFDI arrives in a currency other than the one the books are kept in: at which exchange rate is it recorded?',
   'policy.received_cfdi_exchange_rate.impact':
@@ -3313,6 +3338,23 @@ export const EN = {
   'policy.imss_old_age_minimum_wage_area.option.general_zone':
     'The general-zone minimum for every worker, whatever the registration\'s area',
 
+  'policy.imss_quota_rounding.question':
+    'When the IMSS quotas of a paycheck are taken to the cent, is the total of each side rounded, or each branch first?',
+  'policy.imss_quota_rounding.impact':
+    'It decides the IMSS quota withheld from the worker and the employer\'s IMSS quota of every Mexican paycheck, and with them the net pay, the payroll entry, the employer liability and the quota reconciliation sheet, by a cent or two. Read by imss-quota-rounding.ts for both IMSS engines. With "total_to_the_cent" the branches are added unrounded and each side\'s total goes half-up to the cent, the figure before this key. With "per_branch_to_the_cent" each branch goes half-up to the cent first and the total is their sum. For 1 to 15 November 2026 an SBC of 330.57 pays 117.77 and 1,007.03 with the first and 117.76 and 1,007.02 with the second. Either way the arithmetic is decimal, never binary floating point. Paychecks already calculated are not changed.',
+  'policy.imss_quota_rounding.rationale':
+    'LSS art. 39 has the employer determine the quotas with the program the IMSS authorizes, and no official text read for this key says how that program takes each branch to the cent. CFF art. 20 counts the fractions of the peso while a contribution is determined and adjusts only the payment. So the default rounds once, on each side\'s total: it keeps every fraction until the end and is the figure the engine gave before this key, so choosing nothing changes nothing (ADR-0006).',
+  'policy.imss_quota_rounding.why':
+    'The SUA cédula shows one amount for each branch and worker and adds them, and the IMSS admits differences of cents between the cédula and the summary, but neither the law nor the SUA manual says whether a branch is rounded before it is added, nor how. If your SUA cédula shows a different cent from your payslips, choose the rule that matches it.',
+  'policy.imss_quota_rounding.what':
+    'For each Mexican paycheck I compute every branch of the worker\'s and the employer\'s IMSS quota in decimal, over the days of the period, and take them to the cent by this rule. The calculation note of each IMSS row lists the branches and the total. Each branch is settled once per paycheck; the SUA settles a month (a bimester for retirement and old age), so two fortnights can still differ from the cédula by a cent.',
+  'policy.imss_quota_rounding.if_skipped':
+    'I round each side\'s total, as before, and no figure changes.',
+  'policy.imss_quota_rounding.option.total_to_the_cent':
+    'The branches are added unrounded and each side\'s total goes half-up to the cent',
+  'policy.imss_quota_rounding.option.per_branch_to_the_cent':
+    'Each branch goes half-up to the cent first, and the total is their sum',
+
   'policy.filing_rounding_to_pesos.question':
     'In the monthly tax workpaper, which figures do you adjust to whole pesos: every line you capture, or only the amount payable?',
   'policy.filing_rounding_to_pesos.impact':
@@ -3487,6 +3529,22 @@ export const EN = {
     'Today, in the open period: no month already reported changes',
   'policy.benefit_payment_correction_period.option.last_payment_month':
     'The last day of the month of the latest payment corrected, if that month is open',
+  'policy.non_deductible_vat_correction.question':
+    'A bill reclassified as non-deductible whose VAT a payment left credited in 1130: do I only list it, or also propose its correcting draft?',
+  'policy.non_deductible_vat_correction.impact':
+    'It governs `npm run correct:non-deductible-vat`; non-deductible-vat-correction.ts reads it for each request. The census lists each bill the AP door reclassified to the non-deductible expense (cash above the LISR art. 27 fr. III limit) whose VAT its payments released to 1130 anyway, with the month the IVA workpaper credited it and whether that month\'s return is filed, and writes nothing under either answer. With "list_only" a request for drafts is refused and nothing is written. With "draft_correction" a person\'s request writes one draft per bill for `mnemosine review`, DR 1135 / CR 1130, dated the day of its last release, or as cfdi_periodo_cerrado says when that period is not open or its month is filed; nothing is posted and no period is reopened. The complementary return of a filed month is named, never filed.',
+  'policy.non_deductible_vat_correction.rationale':
+    'The VAT of an expense that is not deductible is not creditable (LIVA art. 5o. fr. I; LISR art. 27 fr. III for cash above the limit), so the correction is due; but it moves the ledger of months that may already be declared, and only a person weighs that against a complementary return. Listing writes nothing, the conservative option of ADR-0006.',
+  'policy.non_deductible_vat_correction.why':
+    'The correction changes the VAT ledger of months your firm may have already declared, and I cannot tell whether you want it proposed now or prefer to settle those months with a complementary return first.',
+  'policy.non_deductible_vat_correction.what':
+    'With "list_only" I name each bill, its VAT in 1130 and the month it was credited, and write nothing. With "draft_correction" I also propose, when a person asks, one draft per bill; a person posts it in review.',
+  'policy.non_deductible_vat_correction.if_skipped':
+    'I only list the bills: nothing is drafted.',
+  'policy.non_deductible_vat_correction.option.list_only':
+    'List the bills and write nothing',
+  'policy.non_deductible_vat_correction.option.draft_correction':
+    'Propose one draft per bill for a person to post in review',
   'payroll.benefit_correction.draft_pending':
     'A correction of benefits paid to wages already awaits review for this entity: draft {draft}. Approve or reject it in mnemosine review; a second one would correct the same payments twice. Nothing was written.',
   'payroll.benefit_correction.nothing_left':
@@ -3710,6 +3768,21 @@ export const EN = {
     'Signal it and propose the non-deductible reclassification as a draft',
   'policy.cash_over_limit_outside_ingestion.option.ignore': 'Say nothing',
 
+  // MNE-001-962 · cash over the LISR art. 27 fr. III limit, measured per operation or per payment.
+  'policy.cash_limit_measured_by.question':
+    'Is cash above the LISR art. 27 fr. III limit measured by the whole expense it settles, or by each payment?',
+  'policy.cash_limit_measured_by.impact':
+    'Governs the finding of `payment create --method cash`; cash-deductibility.ts reads it on each cash payment. With "operation" the cash is measured against the total of the bills it settles (never less than the payment), so a 5,000.00 bill paid in cash in 1,900.00, 1,900.00 and 1,200.00 is signalled on every payment, naming the bill and its 5,000.00. With "payment" each cash payment is measured by itself, and those three are silent. The CFDI ingestion and `bill approve` measure the CFDI\'s total, which for FormaPago 01 is one payment of the whole, so they read the same under either answer. What happens with the finding is `cash_over_limit_outside_ingestion`; nothing is posted.',
+  'policy.cash_limit_measured_by.rationale':
+    'LISR art. 27 fr. III denies the deduction of cash payments above the limit, and LIVA art. 5 fr. I the IVA credit with it. An expense split into cash payments under the limit is what the rule exists to stop, so measuring the whole expense is the conservative reading (ADR-0006), and it is the figure the CFDI ingestion already measures: the two doors agree. It only warns, and the books keep what was posted (NIF A-1).',
+  'policy.cash_limit_measured_by.why':
+    'The law speaks of payments above the limit; some firms read it as each payment, others as the whole expense paid in cash. The answer decides whether splitting a bill into small cash payments is warned.',
+  'policy.cash_limit_measured_by.what':
+    'With "operation" I compare the total of the expense the cash settles with the limit in force on the payment date and warn at the first payment; with "payment" I compare each payment by itself.',
+  'policy.cash_limit_measured_by.if_skipped': 'I measure the whole expense the cash settles.',
+  'policy.cash_limit_measured_by.option.operation': 'By the whole expense the cash settles, warning from the first payment',
+  'policy.cash_limit_measured_by.option.payment': 'By each cash payment on its own',
+
   // MNE-001-345 · the finding text of LISR art. 27 fr. III cash above the limit.
   'cash_limit.finding.at_approve':
     '{bill}: the CFDI declares payment in cash for {amount} MXN (dated {date}), above the {limit} limit of LISR art. 27 fr. III: the deduction and the IVA credit (LIVA art. 5 fr. I) are at risk if it was really paid in cash. Nothing was reclassified.',
@@ -3717,6 +3790,11 @@ export const EN = {
     '{bill}: {amount} MXN paid in cash on {date} exceeds the {limit} limit of LISR art. 27 fr. III: the deduction and the IVA credit (LIVA art. 5 fr. I) are at risk. Nothing was reclassified.',
   'cash_limit.finding.unavailable':
     '{bill}: paid in cash on {date}, but no vigencia of the LISR art. 27 fr. III limit covers that date, so it could not be judged. Seed the legal parameter and review it.',
+  // MNE-001-962 · measured per operation: the expense's total, larger than this payment.
+  'cash_limit.finding.at_payment_operation':
+    '{bill}: {paid} MXN paid in cash on {date} settles an expense of {amount} MXN, above the {limit} limit of LISR art. 27 fr. III measured per operation (cash_limit_measured_by = operation): the deduction and the IVA credit (LIVA art. 5 fr. I) are at risk. Nothing was reclassified.',
+  'cash_limit.finding.at_payment_operation_converted':
+    '{bill}: {paid} MXN paid in cash on {date} settles an expense of {original} {currency}, {amount} MXN at {rate} (the rate the payment is booked at), above the {limit} limit of LISR art. 27 fr. III measured per operation (cash_limit_measured_by = operation): the deduction and the IVA credit (LIVA art. 5 fr. I) are at risk. Nothing was reclassified.',
   'cash_limit.finding.draft_proposed': 'A reclassification draft was left in the review queue ({count}).',
   'cash_limit.finding.draft_failed': 'The reclassification draft could not be proposed: {reason}.',
 
@@ -5835,9 +5913,9 @@ export const EN = {
   /** Step 2: the seal, outside the system or under sellar_con_custodia. */
   'fiscal_mx.e_accounting.unsealed.step_seal':
     'Seal it with the taxpayer\'s e.firma: outside this system or, if the firm declared sellar_con_custodia, with this family\'s seal leaf. No one will ask you for the e.firma by chat.',
-  /** Step 3: the upload, which no command does. */
+  /** Step 3: the ZIP (`-o NAME.zip` writes it, MNE-001-905) and the upload, which no command does. */
   'fiscal_mx.e_accounting.unsealed.step_upload':
-    'Compress it and upload it yourself through the Buzón Tributario (Contabilidad electrónica).',
+    'Compress it into a .zip named as the SAT asks (sat_zip_name in the receipt; -o with that name writes it) and upload it yourself through the Buzón Tributario (Contabilidad electrónica).',
   /** Step 4: the acknowledgements, the only proof of filing. */
   'fiscal_mx.e_accounting.unsealed.step_acknowledgements':
     'Keep the acknowledgement of receipt and, later, the one of acceptance or rejection: it is the only proof that it was filed.',
@@ -5901,6 +5979,9 @@ export const EN = {
   /** The overwrite was declined. */
   'fiscal_mx.e_accounting.output.kept':
     'Nothing was written: {target} is kept as it was. Use another path, or --yes if you really want to replace it.',
+  /** `-o` wrote a .zip whose own name is not the SAT's (MNE-001-905): written all the same, the person may rename it. */
+  'fiscal_mx.e_accounting.output.zip_name_differs':
+    '{target} is not named as the SAT asks for this file: {expected}. Rename it before you upload it.',
 
   // MNE-001-226: diot (generate, check, export: the not-filed block, the header and totals, the verdicts).
   /** The warning of every diot leaf: the DIOT was not filed, and the output is not the return. */
@@ -5951,6 +6032,9 @@ export const EN = {
   /** The envelope of `diot check --json`, on stderr. */
   'fiscal_mx.diot.check.envelope':
     '{rfc} · DIOT {month}/{year} · {parties, plural, one {# third party} other {# third parties}} · creditable IVA paid {amount} · checks: {checks}',
+  /** MNE-001-918 · `diot check` when the month paid IVA it may not credit; amounts already formatted. */
+  'fiscal_mx.diot.check.vat_paid_tie':
+    'IVA paid in the month {paid} = {creditable} creditable, which ties to the creditable IVA account, + {notCreditable} not creditable, which the SAT file declares in field 37 (§3.4; field 45 for a foreign supplier).',
   /** `diot check` with no findings. */
   'fiscal_mx.diot.check.clean':
     'no findings: the DIOT passes the {count, plural, one {# check} other {# checks}} asked for.',
@@ -5972,6 +6056,8 @@ export const EN = {
   'fiscal_mx.diot.totals.other': 'other ({label})',
   /** The creditable IVA paid in the month; the amount is padded after it at the call site. */
   'fiscal_mx.diot.totals.creditable_paid': 'Creditable IVA paid in the month',
+  /** MNE-001-918 · The IVA paid in the month that is not creditable, shown only when there is some; the amount is padded after it. */
+  'fiscal_mx.diot.totals.not_creditable_paid': 'Non-creditable IVA paid',
   /** The IVA withheld from third parties; the amount is padded after it at the call site. */
   'fiscal_mx.diot.totals.withheld': 'IVA withheld from third parties',
   /** Under the totals: tie them out before capturing. */
@@ -6531,12 +6617,12 @@ export const EN = {
     'The answer {decision} = {answer} is kept and the CFDI stays held: the entry that takes its amount to account {account}, the one of the role {role}, is not built yet (a pending task), and its lines are coded to other accounts. Code each line to {account} with `mnemosine bill inbox edit {id} --line <n> --account {account}` and run it again. Nothing was posted.',
   /** `DIOT-IVA-NOT-CREDITABLE` (MNE-001-906): a notice of the DIOT and of the IVA paper; `iva` is the month's share, four decimals. */
   'diot.finding.vat_not_creditable':
-    'Bill {billNumber}: {iva} of IVA paid this month is not creditable. Its entry took the IVA to the non-deductible expense with the expense itself (LIVA art. 5o. fr. I), so the month credits 0.00 for it, as the ledger did. The DIOT declares the value of its acts with no creditable IVA; the boxes of non-creditable IVA are not filled yet (a pending task), so the file does not declare the {iva}.',
+    'Bill {billNumber}: {iva} of IVA paid this month is not creditable. Its entry took the IVA to the non-deductible expense with the expense itself (LIVA art. 5o. fr. I), so the month credits 0.00 for it, as the ledger did. The DIOT declares the value of its acts with no creditable IVA, and the SAT file declares the {iva} as IVA not creditable for not meeting the requisites: field 37 of the 2025 layout, §3.4 (field 45 for a foreign supplier).',
   // ==== end of MNE-001-906 ====
   // ==== MNE-001-908 · a restaurant meal split by LISR art. 28 fr. XX (issue #1075) ====
   /** `DIOT-IVA-NOT-CREDITABLE` on a split meal: `iva` is the month's share the entry did not park, `credited` what the month credits; four decimals. */
   'diot.finding.vat_partly_not_creditable':
-    'Bill {billNumber}: {iva} of IVA paid this month is not creditable. Its entry split the meal by LISR art. 28 fr. XX and parked only the IVA of the deductible share (LIVA art. 5o. fr. I), so the month credits {credited} for it, as the ledger did; the rest went to the non-deductible expense. The boxes of non-creditable IVA of the DIOT are not filled yet (a pending task), so the file does not declare the {iva}.',
+    'Bill {billNumber}: {iva} of IVA paid this month is not creditable. Its entry split the meal by LISR art. 28 fr. XX and parked only the IVA of the deductible share (LIVA art. 5o. fr. I), so the month credits {credited} for it, as the ledger did; the rest went to the non-deductible expense. The SAT file declares the {iva} as IVA not creditable for not meeting the requisites: field 37 of the 2025 layout, §3.4 (field 45 for a foreign supplier).',
   // ==== end of MNE-001-908 ====
   // ---- MNE-001-1054 · a split meal paid in parts before MNE-001-1031: census and correcting draft (issue #1075) ----
   'ap.split_meal_correction.draft_pending':
@@ -6556,6 +6642,16 @@ export const EN = {
   'ap.split_meal_correction.entity_unknown':
     'The entity does not exist in this tenant. Nothing was written.',
   // ---- end of MNE-001-1054 ----
+  // ---- MNE-001-907 · the VAT of a bill reclassified as non-deductible that a payment left in 1130 (issue #1075) ----
+  'ap.non_deductible_vat_correction.list_only':
+    'The panel key {key} says list_only: the census names the bills and writes nothing. For a draft per bill, a person answers it first: mnemosine pending define {key} draft_correction. Nothing was written.',
+  'ap.non_deductible_vat_correction.nothing_to_draft':
+    'Nothing to draft. Of the {named} bills the census names, {pending} already have a correction awaiting mnemosine review and {blocked} cannot be dated: their period is not open or their month is filed, and cfdi_periodo_cerrado does not say periodo_actual. The rest have no VAT in 1130 to correct yet. Nothing was written.',
+  'ap.non_deductible_vat_correction.reason_required':
+    'A correction needs its reason: say why it is asked for (--reason). Nothing was written.',
+  'ap.non_deductible_vat_correction.entity_unknown':
+    'The entity does not exist in this tenant. Nothing was written.',
+  // ---- end of MNE-001-907 ----
 
   // ---- MNE-001-894 · a received CFDI in a currency other than the entity's: held, or converted at the rate the firm chose (issue #1073) ----
   /** Every door that turns a received CFDI into a bill: `rate` is the CFDI's TipoCambio, `stated` is `no` when it carries none, `functional` the entity's currency. */
@@ -6695,6 +6791,8 @@ export const EN = {
     'Note: beginning_balance is only seeded at the hard close; in open periods it reads the activity, not the cumulative balance.',
   /** `account role set` / `seed` / `sync`. */
   'ledger.account.role.set.would_point': 'The role {role}{qualifier} would point to {code} {name}',
+  'ledger.account.role.set.left_history':
+    '{code} keeps a balance of {balance}{side, select, debit { debit} credit { credit} other {}} and {documents} open {documents, plural, one {document} other {documents}} posted through it (role_repoint_with_history = warn): the reads by role no longer find them there.',
   'ledger.account.role.seed.done':
     '{roles, plural, one {# role mapped} other {# roles mapped}}, {accounts, plural, one {# base account created} other {# base accounts created}}',
   'ledger.account.role.seed.unmapped': ' — unmapped: {roles}',
@@ -8067,6 +8165,40 @@ export const EN = {
   /** The heading of the key block that `lineKeysHelp` adds to `--help`. */
   'cli.line.keys_heading': 'Keys accepted in --line (key=value pairs separated by ";"; "_" and "-" are the same):',
   // ==== end of I8b · line-spec ====
+  // ==== I8b · run-time strings by key, family ap, bank and assets (MNE-001-842, issue #150) ====
+  // `bank`, `bill rule`, `asset`, `prepaid`, and the `innecesaria` reasons of `bill approve` and `payment trace record`:
+  // their English byte for byte (every "(s)" plural included). Flags, commands, rule types, statuses and amounts are parameters.
+  /** The whole-number parsers of `bank` and `asset`; `prepaid` reuses `cli.flag.error_not_whole_number`. */
+  'cli.flag.error_not_whole_from_one': '{name} must be a whole number of 1 or more; got "{value}".',
+  'cli.flag.error_not_whole_from_zero': '{name} must be a whole number of 0 or more; got "{value}".',
+  'bank.parse.confidence_invalid': '{name} must be a confidence between 0 and 1 (0.85, not 85); got "{value}".',
+  'bank.parse.adjust_invalid': '--adjust must be "<concept>=<amount>", e.g. --adjust "bank fee=-35.00"; got "{value}".',
+  'bank.statement.show.chain_closes': 'Balance chain closes.',
+  'bank.statement.show.chain_off': 'Balance chain off by {difference}: {opening} + {sum} = {expected}, document says {declared}.',
+  'bank.statement.check.title': 'Statement integrity',
+  'bank.statement.check.scope': '· {statements} statement(s) · {checks} check(s): {names}',
+  'bank.statement.check.clean': '{warnings} warning(s), no blocking finding.',
+  'bank.statement.check.findings': '{blocking} blocking finding(s) and {warnings} warning(s).',
+  'bank.transaction.show.no_match': 'No live match. `bank match preview` says what the engine would propose.',
+  'bank.item.assign.would': 'Would assign',
+  'bank.item.correct.would': 'Would reclassify as {type}',
+  'bank.item.correct.contribution': 'with contribution {amount}',
+  'bill.rule.when_missing': 'A rule needs at least one --when "<field> <operator> <value>".',
+  'bill.rule.then_missing': 'A rule needs at least one --then "<action>=<value>".',
+  'bill.rule.priority_invalid': '--priority must be an integer; got "{value}".',
+  'bill.rule.account_not_postable': 'Account {code} is not postable (header or inactive).',
+  'bill.rule.dry_run': 'Dry run: nothing written.',
+  'bill.rule.created': 'rule {name}',
+  'bill.rule.created_detail': '· priority {priority} · {id}',
+  'bill.rule.next_ingest': 'The next `mnemosine ingest` applies it.',
+  'bill.rule.type_unknown': '--type is one of {types}; got "{value}".',
+  'bill.rule.status_unknown': '--status is active or inactive; got "{value}".',
+  /** Why `bill approve` and `payment trace record` need no idempotency key. */
+  'bill.approve.key_unneeded': 'approval is already idempotent behind the bill status and its journal_entry_id',
+  'payment.trace.key_unneeded': 'only empty fields are filled: a repeat finds them filled and reports them unchanged',
+  'assets.asset.category_seed.no_asset_account': '"{category}" has no asset account in this chart',
+  'assets.asset.category_seed.account_missing': 'account {code} is missing, so depreciation has nowhere to post',
+  // ==== end of I8b · ap, bank and assets ====
   // ==== W1 · the browser board (issue #117) ========================
   // The keys of the web gateway's browser program, src/gateway/app. That
   // program imports this file and es.ts as modules, so what is written here is
@@ -10350,7 +10482,7 @@ export const EN = {
   'help.e_accounting.catalog.generate.description':
     'Build and archive the CtaCatalogo 1.3 XML (NumCta, Desc, SubCtaDe, Nivel, Natur, CodAgrup) with its hash',
   'help.e_accounting.catalog.generate.option.output':
-    'write the CtaCatalogo XML to this path (the artifact store keeps its own copy)',
+    'write the CtaCatalogo XML to this path, or the ZIP the SAT asks for if it ends in .zip (the artifact store keeps its own copy)',
   'help.e_accounting.catalog.generate.option.period': 'month the catalog declares (Mes and Anio of its header)',
   'help.e_accounting.catalog.generate.option.dry_run':
     'build it and show the verdict; archive nothing and write no file',
@@ -10359,7 +10491,7 @@ export const EN = {
   'help.e_accounting.balance.generate.description':
     "Build and archive the period's trial balance XML (SaldoIni, Debe, Haber, SaldoFin) with its hash",
   'help.e_accounting.balance.generate.option.output':
-    'write the Balanza XML to this path (the artifact store keeps its own copy)',
+    'write the Balanza XML to this path, or the ZIP the SAT asks for if it ends in .zip (the artifact store keeps its own copy)',
   'help.e_accounting.balance.generate.option.period': 'period to declare: 2026-02, its name, or the fiscal period id',
   'help.e_accounting.balance.generate.option.type': 'envelope type: N normal, C amended (needs --modified)',
   'help.e_accounting.balance.generate.option.closing': 'the year-end balance, filed as month 13 — not December again',
@@ -10998,8 +11130,6 @@ export const EN = {
   // their one Spanish label, and the verdict of renderDoctor. `id` and `level`
   // are the machine's and stay out of the catalogue; commands, tables and
   // Postgres words inside the prose are typed or matched, so they stay as written.
-  /** The label of `conflicting-permissions`; it must share no word with the id. */
-  'doctor.check.permission_conflicts': 'Segregation of duties (user access)',
   'doctor.summary.title': 'Mnemosine health check',
   'doctor.summary.fail': 'There are failures that prevent operation. Resolve them in the order shown.',
   'doctor.summary.warn': 'Operational with warnings.',
@@ -11107,6 +11237,59 @@ export const EN = {
   'doctor.legal_parameters.fix':
     'mnemosine legal-parameter import <file.json> --source <official URL>  (each row with its date of entry; see what is loaded with mnemosine legal-parameter list)',
   // ---- end of MNE-001-328 ----
+  // ==== doctor and init name each check by a key of its id (MNE-001-813, issue #153, part 1) ====
+  //
+  // `doctor.check.<id>` is the label of the check whose id is <id>, hyphens
+  // as underscores: the key follows the identity, never the prose, so a label
+  // can change in any language without renaming what it labels. One namespace
+  // for doctor's checks, its lookup tables and init's own: the ids are unique
+  // across the three. Then the details that init's infrastructure step prints
+  // itself, which are doctor's: the database and the migrations.
+  'doctor.check.database_connection': 'Database',
+  'doctor.check.migrations_applied': 'Migrations',
+  'doctor.check.active_legal_entities': 'Legal entities',
+  'doctor.check.account_roles_seeded': 'Account roles',
+  'doctor.check.withholding_roles_follow_layout': 'Withholding accounts',
+  'doctor.check.cli_surface_baseline': 'CLI consistency',
+  'doctor.check.database_transport_security': 'Connection transport',
+  'doctor.check.rls_enforced_on_connection': 'Tenant isolation',
+  'doctor.check.work_awaiting_a_human': 'Pending work',
+  'doctor.check.fiscal_credential_expiry': 'Fiscal credentials',
+  'doctor.check.default_provider_usable': 'Model provider',
+  'doctor.check.encryption_key_strength': 'Encryption key',
+  'doctor.check.global_contalink_key_unread': 'Retired Contalink key',
+  'doctor.check.unreachable_capability': 'Orphaned capability',
+  'doctor.check.balances_match_posted_lines': 'Ledger integrity',
+  'doctor.check.periods_left_open': 'Reopened periods',
+  /** The label of `conflicting-permissions`; it must share no word with the id. */
+  'doctor.check.conflicting_permissions': 'Segregation of duties (user access)',
+  'doctor.check.bank_statement_lines_present': 'Bank statements complete',
+  'doctor.check.guarantee_triggers_always_on': 'Guarantee triggers sealed',
+  'doctor.check.auditor_role_privileges': 'Auditor role',
+  'doctor.check.contradicting_precedents': 'Memory conflicts',
+  'doctor.check.precedents_outside_digest': 'Memory in the prompt',
+  'doctor.check.precedent_contradicts_policy': 'Memory vs policy panel',
+  /** The program's own name; the Spanish label says what it is. */
+  'doctor.check.anexo24_xsd_validator_on_path': 'xmllint',
+  'doctor.check.legal_parameters_in_force_today': 'Legal parameters',
+  'doctor.check.payroll_account_mapping': 'Payroll GL mapping',
+  'doctor.check.sat_code_mappings': 'SAT product-code mapping',
+  'doctor.check.employer_tax_liabilities': 'Employer tax liabilities (USA)',
+  'doctor.check.tenant_context_applied': 'RLS context',
+  'doctor.check.open_fiscal_periods': 'Fiscal year',
+  'doctor.check.active_users_and_owner': 'Users',
+  'doctor.check.policy_panel_seeded': 'Policy catalog',
+  'doctor.check.booking_policies_on_defaults': 'High-impact policies',
+  'doctor.check.books_have_entries': 'Accounting data',
+  'doctor.check.opening_balance_unapproved': 'Onboarding draft',
+  /** `message` is the driver's, untranslated; `command` starts the database. */
+  'doctor.database.no_connection': 'no connection: {message}',
+  'doctor.database.fix': 'Check DATABASE_URL in .env and that PostgreSQL is running ({command})',
+  'doctor.migrations.unreadable': 'could not read {dir}',
+  /** `list` is the first three file names; `truncated` is yes when there are more. */
+  'doctor.migrations.unapplied': '{count} unapplied: {list}{truncated, select, yes {…} other {}}',
+  'doctor.migrations.ok': '{count} applied',
+  // ==== end of doctor and init by key, part 1 ====
   // ==== NVIDIA's hosted trial (MNE-001-448, #644 P8) ====
   // The terms init, chat and ask print before a session on the hosted catalog,
   // and the refusals of src/ai/providers/trial-endpoint.ts.
@@ -11273,7 +11456,8 @@ export const EN = {
   'help.e_accounting.request.option.order_number': 'audit order number (NumOrden), required with AF and FC: ABC1234567/26',
   'help.e_accounting.request.option.procedure_number': 'filing number (NumTramite), required with DE and CO: DE202600000009',
   'help.e_accounting.request.option.dry_run': 'build it and show the verdict; archive nothing and write no file',
-  'help.e_accounting.request.option.output': 'write the XML to this path (the artifact store keeps its own copy)',
+  'help.e_accounting.request.option.output':
+    'write the XML to this path, or the ZIP the SAT asks for if it ends in .zip (the artifact store keeps its own copy)',
   'help.e_accounting.request.option.yes': 'skip the overwrite prompt when -o names an existing file',
   'e_accounting.request.type_missing':
     'Say which request the file answers with --request-type ({types}). Vouchers and auxiliaries are delivered on request, never on your own, and the file states which request it answers: there is no default.',
@@ -11414,7 +11598,7 @@ export const EN = {
   // --- end of MNE-001-667 ---
   'help.e_accounting.seal.option.type': 'envelope type of the archived balance: N normal, C amended',
   'help.e_accounting.seal.option.closing': 'the year-end balance, archived as month 13',
-  'help.e_accounting.seal.option.output': 'also write the sealed XML to this path',
+  'help.e_accounting.seal.option.output': 'also write the sealed XML to this path, or the ZIP the SAT asks for if it ends in .zip',
 
   // ==== MNE-001-418 · help by key, cfdi post (issue #620) ====
   'help.cfdi.post.description':

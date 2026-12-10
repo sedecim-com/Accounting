@@ -11,6 +11,7 @@ import {
 import { MINIMUM_WAGE_PARAMETER_OF } from './minimum-wage-zone.js';
 import { contributionMonths, getTaxParameters, requiredParameter, requiredRates } from '../tax-engine/tax-tables.js';
 import { riskPremiumStretches } from './risk-premium.js';
+import { IMSS_QUOTA_ROUNDING_POLICY, settleBranches, type ImssQuotaRounding } from './imss-quota-rounding.js';
 
 // ============================================================
 // MX — IMSS employer/employee contributions (cuotas obrero-patronales)
@@ -32,7 +33,24 @@ import { riskPremiumStretches } from './risk-premium.js';
 // (`readEmployerRiskPremiums`) and passed in the input. Without it the quota
 // is not calculated: no class, and no class I, stands in for it. The five
 // class means of `tax_parameters` stay for `entity risk-premium add --class`.
+//
+// Every branch is computed in Decimal and reaches the cent by the entity's
+// policy `imss_quota_rounding` (#1076, MNE-001-945): the side's total, or each
+// branch first. No official text fixes how the SUA rounds a branch; see
+// ./imss-quota-rounding.ts. The breakdown and the last note state the branches.
 // ============================================================
+
+/** The rounding rule the caller read (`readImssQuotaRounding`); the engine never picks one. */
+function requiredRounding(input: TaxInput): ImssQuotaRounding {
+  if (!input.imss_quota_rounding) {
+    throw new Error(
+      `The IMSS quota needs the policy ${IMSS_QUOTA_ROUNDING_POLICY}: no official text says how the SUA takes ` +
+        'each branch to the cent, so the entity decides, not this calculator. Read it with readImssQuotaRounding ' +
+        'and pass it in the input.'
+    );
+  }
+  return input.imss_quota_rounding;
+}
 
 interface ImssEmployerRates {
   enfermedades_maternidad_fija: number;
@@ -67,18 +85,19 @@ export class MexicoImssEmployeeCalculator implements ITaxCalculator {
       return { jurisdiction: 'MX', tax_type: this.taxType, tax_amount: 0, taxable_wages_used: 0 };
     }
 
-    const breakdown: Record<string, number> = {};
-    const add = (k: string, v: number): void => { breakdown[k] = (breakdown[k] ?? 0) + v; };
-    let taxableUsed = 0;
+    const rounding = requiredRounding(input);
+    const branches: Record<string, Decimal> = {};
+    const add = (k: string, v: Decimal): void => { branches[k] = (branches[k] ?? new Decimal(0)).plus(v); };
+    let taxableUsed = new Decimal(0);
     const notes: string[] = [];
 
     // Each month's days with that month's UMA (#242): see `contributionMonths`.
     for (const { tax_year, date, days } of contributionMonths(input, 15)) {
       const params = await getTaxParameters('MX', tax_year, date);
-      const uma = requiredParameter(params, 'uma_daily', 'MX', tax_year);
-      const topeSbc = uma * 25;
-      const sbcCapped = Math.min(sbc_daily, topeSbc);
-      const excedente3uma = Math.max(0, sbcCapped - 3 * uma);
+      const uma = new Decimal(requiredParameter(params, 'uma_daily', 'MX', tax_year));
+      const topeSbc = uma.times(25);
+      const sbcCapped = Decimal.min(sbc_daily, topeSbc);
+      const excedente3uma = Decimal.max(0, sbcCapped.minus(uma.times(3)));
 
       // LAS CINCO CUOTAS OBRERAS, TODAS OBLIGATORIAS (T20 punto 1 · #127).
       //
@@ -86,30 +105,32 @@ export class MexicoImssEmployeeCalculator implements ITaxCalculator {
       // retención de CERO con `days_worked` correctos: un recibo creíble y
       // falso. Ahora falta una y no hay cuota: se nombra cuál.
       const ee = requiredRates(params, 'imss_employee', RAMOS_OBRERO, tax_year);
+      const onCapped = (rate: number): Decimal => sbcCapped.times(rate).times(days);
 
       // Sickness and maternity (enfermedades y maternidad, employee): quota on the excess over 3 UMA
-      add('em_excedente', excedente3uma * ee.enfermedades_maternidad * days);
+      add('em_excedente', excedente3uma.times(ee.enfermedades_maternidad).times(days));
       // Cash benefits (prestaciones en dinero)
-      add('prestaciones_dinero', sbcCapped * ee.prestaciones_dinero * days);
+      add('prestaciones_dinero', onCapped(ee.prestaciones_dinero));
       // Medical expenses for pensioners (gastos medicos pensionados)
-      add('gmp', sbcCapped * ee.gastos_medicos_pensionados * days);
+      add('gmp', onCapped(ee.gastos_medicos_pensionados));
       // Disability and life (invalidez y vida)
-      add('invalidez_vida', sbcCapped * ee.invalidez_vida * days);
+      add('invalidez_vida', onCapped(ee.invalidez_vida));
       // Severance and old age (cesantia y vejez)
-      add('cesantia_vejez', sbcCapped * ee.cesantia_vejez * days);
+      add('cesantia_vejez', onCapped(ee.cesantia_vejez));
 
-      taxableUsed += sbcCapped * days;
+      taxableUsed = taxableUsed.plus(sbcCapped.times(days));
       notes.push(`Daily SBC ${sbc_daily.toFixed(2)}, cap ${topeSbc.toFixed(2)}, days ${days}`);
     }
 
-    const total = Object.values(breakdown).reduce((a, b) => a + b, 0);
+    const settled = settleBranches(branches, rounding);
+    notes.push(settled.note);
 
     return {
       jurisdiction: 'MX',
       tax_type: this.taxType,
-      tax_amount: Math.round(total * 100) / 100,
-      taxable_wages_used: taxableUsed,
-      breakdown,
+      tax_amount: settled.total.toNumber(),
+      taxable_wages_used: taxableUsed.toNumber(),
+      breakdown: settled.branches,
       notes: notes.join('; '),
     };
   }
@@ -149,35 +170,36 @@ export class MexicoImssEmployerCalculator implements ITaxCalculator {
       );
     }
 
-    const breakdown: Record<string, number> = {};
-    const add = (k: string, v: number): void => { breakdown[k] = (breakdown[k] ?? 0) + v; };
-    let taxableUsed = 0;
+    const rounding = requiredRounding(input);
+    const branches: Record<string, Decimal> = {};
+    const add = (k: string, v: Decimal): void => { branches[k] = (branches[k] ?? new Decimal(0)).plus(v); };
+    let taxableUsed = new Decimal(0);
     const notes: string[] = [];
 
     // Each month's days with that month's UMA (#242): see `contributionMonths`.
     for (const { tax_year, date, days } of contributionMonths(input, 15)) {
       const params = await getTaxParameters('MX', tax_year, date);
-      const uma = requiredParameter(params, 'uma_daily', 'MX', tax_year);
-      const topeSbc = uma * 25;
-      const sbcCapped = Math.min(sbc_daily, topeSbc);
-      const excedente3uma = Math.max(0, sbcCapped - 3 * uma);
+      const uma = new Decimal(requiredParameter(params, 'uma_daily', 'MX', tax_year));
+      const sbcCapped = Decimal.min(sbc_daily, uma.times(25));
+      const excedente3uma = Decimal.max(0, sbcCapped.minus(uma.times(3)));
       // NOTE(#296): an absent block or rate throws, as the employee side does
       // since #200. `|| {}` plus `|| 0` per rate gave an employer quota of 0.00
       // that reached the journal entry and the SUA as if it were the obligation.
       const er = requiredRates(params, 'imss_employer', EMPLOYER_RATE_KEYS, tax_year);
+      const onCapped = (rate: Decimal.Value): Decimal => sbcCapped.times(rate).times(days);
 
       // EM fixed daily quota (cuota fija): 20.4% of UMA * days
-      add('em_fija', uma * er.enfermedades_maternidad_fija * days);
+      add('em_fija', uma.times(er.enfermedades_maternidad_fija).times(days));
       // EM excess over 3 UMA
-      add('em_excedente', excedente3uma * er.enfermedades_maternidad_excedente * days);
+      add('em_excedente', excedente3uma.times(er.enfermedades_maternidad_excedente).times(days));
       // Cash benefits (prestaciones en dinero)
-      add('prestaciones_dinero', sbcCapped * er.prestaciones_dinero * days);
+      add('prestaciones_dinero', onCapped(er.prestaciones_dinero));
       // GMP
-      add('gmp', sbcCapped * er.gastos_medicos_pensionados * days);
+      add('gmp', onCapped(er.gastos_medicos_pensionados));
       // Disability and life (invalidez y vida)
-      add('invalidez_vida', sbcCapped * er.invalidez_vida * days);
+      add('invalidez_vida', onCapped(er.invalidez_vida));
       // Daycare and social benefits (guarderias y prestaciones sociales)
-      add('guarderias', sbcCapped * er.guarderias * days);
+      add('guarderias', onCapped(er.guarderias));
       // Severance and old age (cesantia y vejez): the rate of the SBC band, on
       // the date of the stretch (#661). Nothing here falls back to a figure: a
       // missing rule, date, minimum wage or table row is named.
@@ -198,7 +220,7 @@ export class MexicoImssEmployerCalculator implements ITaxCalculator {
       // Work risk (riesgo de trabajo): each day at the registration's premium in force that day.
       for (const piece of riskPremiumStretches(riskPremiums, date, days)) {
         const w = piece.window;
-        add('riesgo_trabajo', new Decimal(sbcCapped).times(w.premiumPercent).div(100).times(piece.days).toNumber());
+        add('riesgo_trabajo', sbcCapped.times(w.premiumPercent).div(100).times(piece.days));
         notes.push(
           `Work risk premium ${w.premiumPercent} % of registration ${riskPremiums.registration} ` +
             `(${w.kind} in force ${w.from} to ${w.to}), ${piece.days} days`
@@ -215,26 +237,27 @@ export class MexicoImssEmployerCalculator implements ITaxCalculator {
       const minimumWage = requiredParameter(params, MINIMUM_WAGE_PARAMETER_OF[area.zone], 'MX', tax_year);
       const band = placeOldAgeBand({ sbc: sbcCapped, uma, minimumWage, edge });
       const oldAge = await legalParameterAt('MX', OLD_AGE_EMPLOYER_RATE_PREFIX + band.suffix, date);
-      add('cesantia_vejez', new Decimal(sbcCapped).times(oldAge.value).times(days).toNumber());
+      add('cesantia_vejez', onCapped(oldAge.value));
       notes.push(
         `Old age (cesantía y vejez) from ${date}, ${days} days: band «${band.asPrinted}» at ` +
           `${new Decimal(oldAge.value).times(100).toFixed(3)} %, UMA ${uma.toFixed(2)}, ` +
           `minimum wage ${minimumWage.toFixed(2)} (${describeMinimumWageArea(area)}), edge rule ${edge}`
       );
       // Retirement (SAR) — 2% paid directly to the AFORE
-      add('retiro', sbcCapped * er.retiro * days);
+      add('retiro', onCapped(er.retiro));
 
-      taxableUsed += sbcCapped * days;
+      taxableUsed = taxableUsed.plus(sbcCapped.times(days));
     }
 
-    const total = Object.values(breakdown).reduce((a, b) => a + b, 0);
+    const settled = settleBranches(branches, rounding);
+    notes.push(settled.note);
 
     return {
       jurisdiction: 'MX',
       tax_type: this.taxType,
-      tax_amount: Math.round(total * 100) / 100,
-      taxable_wages_used: taxableUsed,
-      breakdown,
+      tax_amount: settled.total.toNumber(),
+      taxable_wages_used: taxableUsed.toNumber(),
+      breakdown: settled.branches,
       notes: notes.join('; '),
     };
   }

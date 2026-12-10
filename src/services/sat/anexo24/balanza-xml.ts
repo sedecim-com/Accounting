@@ -3,6 +3,7 @@ import { isRealCalendarDate } from '../../../utils/calendar-date.js';
 import { ValidationError } from '../../../utils/errors.js';
 import { importesDeclarados, type CuentaDeBalanza, type ImportesDeclarados } from './balanza-invariantes.js';
 import { serializar, type Atributo, type NodoXml } from './xml.js';
+import { deliveryXmlName } from './delivery.js';
 
 // ============================================================
 // F07b · EL XML DE LA BalanzaComprobacion 1.3
@@ -74,7 +75,7 @@ const AMOUNT_MIN_EXCLUSIVE = new Decimal('-9999999999999999999999.99');
  */
 export const MES_DE_CIERRE = '13';
 
-/** Rango de ejercicios que el esquema admite en Anio. NO VERIFICADO. */
+/** The range of Anio: minInclusive and maxInclusive of the five vendored SAT XSDs (tests/sat/anexo24/delivery.spec.ts). */
 export const ANIO_MINIMO = 2015;
 export const ANIO_MAXIMO = 2099;
 
@@ -208,12 +209,9 @@ export function construirBalanzaXml(d: DatosDeBalanza): string {
   return serializar(nodoDeBalanza(d));
 }
 
-/**
- * Nombre con el que se entrega el archivo: RFC + Anio + Mes + «B» + tipo.
- * «B» de balanza; el catálogo usa «CT». NO VERIFICADO contra la guía oficial.
- */
+/** The SAT name of the file: RFC + year + month + BN (normal) or BC (amended); the source is in delivery.ts. */
 export function nombreDelArchivo(
   d: Pick<DatosDeBalanza, 'rfc' | 'anio' | 'mes' | 'tipoEnvio'>
 ): string {
-  return `${d.rfc}${d.anio}${d.mes}B${d.tipoEnvio}.XML`;
+  return deliveryXmlName({ rfc: d.rfc, year: d.anio, month: d.mes }, d.tipoEnvio === 'C' ? 'trialBalanceAmended' : 'trialBalanceNormal');
 }
