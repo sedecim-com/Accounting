@@ -66,7 +66,7 @@ describe('the surface obeys the kernel', () => {
     // F01: un hijo puede ser un SUBGRUPO-sustantivo (entry line …) — su alias
     // es el sustantivo español y sus hojas siguen la regla del verbo.
     // `year carry-forward` · `ejercicio arrastre` is the name the catalogue fixed (MNE-001-645).
-    const SUBGRUPOS: Record<string, string> = { line: 'renglon', 'carry-forward': 'arrastre' };
+    const SUBGRUPOS: Record<string, string> = { line: 'renglon', trace: 'rastro', 'carry-forward': 'arrastre' };
     const program = build();
     for (const family of ['entry', 'period', 'year']) {
       for (const sub of find(family, program).commands) {
