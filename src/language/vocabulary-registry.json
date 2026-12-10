@@ -6700,6 +6700,30 @@
     },
     {
       "class": "policy-key",
+      "where": "role_repoint_with_history",
+      "es": "role_repoint_with_history",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English (MNE-001-956): whether `account role set` repoints a role away from an account that keeps a balance or open documents."
+    },
+    {
+      "class": "policy-value",
+      "where": "role_repoint_with_history/refuse",
+      "es": "refuse",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English: the repoint is refused and nothing is written."
+    },
+    {
+      "class": "policy-value",
+      "where": "role_repoint_with_history/warn",
+      "es": "warn",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English: the repoint is made, and the balance and open documents left behind are reported."
+    },
+    {
+      "class": "policy-key",
       "where": "received_cfdi_exchange_rate",
       "es": "received_cfdi_exchange_rate",
       "en": null,

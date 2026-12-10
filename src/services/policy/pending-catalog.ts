@@ -2289,6 +2289,31 @@ export const POLICY_CATALOG: PolicySpec[] = [
     priority: 57,
   },
   {
+    // MNE-001-956 (#101) · A role repointed away from an account that still has a balance or open
+    // documents. Reader: `setAccountRole` (account-roles-service.ts), once per repoint, only when the
+    // account it leaves has history; any value it does not know fails closed.
+    key: 'role_repoint_with_history',
+    textKey: 'role_repoint_with_history',
+    category: 'contable',
+    question:
+      'A role is repointed with `account role set` away from an account that still has a balance or open documents posted through it: is the repoint made?',
+    impact:
+      'Governs `account role set` when the role already points to another account; account-roles-service.ts reads it only when the account the role leaves has a posted balance other than zero or open documents (invoices and vendor bills still owed whose own entry has a line on that account). With "refuse" the repoint is not made, nothing is written, and the message gives that balance and how many documents. With "warn" the repoint is made, and the output and the audit row give the same figures. Several reads find a document\'s amounts by the role as it is mapped today, not as it was when the document posted: after such a repoint an earlier bill no longer sees its credit note on the payable, so `payment unapply` refuses it as closed short, and paying it releases no VAT from the pending account. A role mapped for the first time, a new qualified variant, and a repoint to the account the role already uses are never refused. The balance is the whole account\'s, even when another role shares it.',
+    options: [
+      { value: 'refuse', label: 'Refuse the repoint while the account it leaves has a balance or open documents' },
+      { value: 'warn', label: 'Repoint it, and give the balance and the open documents it leaves behind' },
+    ],
+    defaultValue: 'refuse',
+    defaultRationale:
+      'No standard decides this: it is control over the mapping that steers posting. The documents already posted keep their lines on the old account, and the reads that look for them by role stop finding them there. Refusing writes nothing until the old account is settled or a person chooses to repoint over it: the conservative option of ADR-0006, and the only one that cannot leave a document unseen without someone deciding it.',
+    whyAsking:
+      'Some firms repoint a role only onto a clean account; others move it mid-year to a subaccount and clear the old one by hand. Until you choose, I refuse a repoint that leaves a balance or open documents behind.',
+    whatIDo:
+      'With "refuse" I refuse the repoint and give the balance and the open documents the old account keeps. With "warn" I repoint it, give the same figures, and keep them in the audit row.',
+    ifSkipped: 'I refuse a repoint that leaves a balance or open documents behind.',
+    priority: 57,
+  },
+  {
     // MNE-001-894 (#1073) · The rate a received CFDI in another currency is born at. Reader:
     // `receivedFxOf` (pre-registration-service.ts), once for each such CFDI, at both doors that
     // turn one into a bill; any value it does not know holds the CFDI, as `hold` does.

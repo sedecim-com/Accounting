@@ -215,6 +215,10 @@ export const EN = {
   'error.ALREADY_VOID': 'Journal entry is already voided',
   // vat-overcredit.ts
   'error.POLICY_VALUE_UNKNOWN': '{policy} = "{value}" is not a value this system knows ({known}); nothing was posted.',
+  // MNE-001-956 · `account role set` away from an account with history, under role_repoint_with_history = refuse.
+  // `qualifier` is '' or '[q]'; `side` is debit, credit or zero.
+  'error.VALIDATION_ERROR.account_role.repoint_has_history':
+    "The role {role}{qualifier} points to {code}, which still has a balance of {balance}{side, select, debit { debit} credit { credit} other {}} and {documents} open {documents, plural, one {document} other {documents}} posted through it. Several reads find a document's amounts by the role as it is mapped today, and would stop finding those on {code}; the firm answers refuse to role_repoint_with_history. Nothing was written. Wait until {code} is settled or, to repoint over it, answer `mnemosine pending define role_repoint_with_history warn`.",
 
   // ---- MNE-001-862 · a hand entry is stated at the minor unit of the functional currency, journal-entry-service.ts (issue #1066) ----
   'error.VALIDATION_ERROR.entry_line_minor_unit':
@@ -2875,6 +2879,22 @@ export const EN = {
     'Refuse it: the money goes through an account in its own currency',
   'policy.fx_payment_through_other_currency_account.option.bank_amount':
     'Record what the bank took or credited, stated with --bank-amount; the gap is realized exchange difference',
+
+  'policy.role_repoint_with_history.question':
+    'A role is repointed with `account role set` away from an account that still has a balance or open documents posted through it: is the repoint made?',
+  'policy.role_repoint_with_history.impact':
+    'Governs `account role set` when the role already points to another account; account-roles-service.ts reads it only when the account the role leaves has a posted balance other than zero or open documents (invoices and vendor bills still owed whose own entry has a line on that account). With "refuse" the repoint is not made, nothing is written, and the message gives that balance and how many documents. With "warn" the repoint is made, and the output and the audit row give the same figures. Several reads find a document\'s amounts by the role as it is mapped today, not as it was when the document posted: after such a repoint an earlier bill no longer sees its credit note on the payable, so `payment unapply` refuses it as closed short, and paying it releases no VAT from the pending account. A role mapped for the first time, a new qualified variant, and a repoint to the account the role already uses are never refused. The balance is the whole account\'s, even when another role shares it.',
+  'policy.role_repoint_with_history.rationale':
+    'No standard decides this: it is control over the mapping that steers posting. The documents already posted keep their lines on the old account, and the reads that look for them by role stop finding them there. Refusing writes nothing until the old account is settled or a person chooses to repoint over it: the conservative option of ADR-0006, and the only one that cannot leave a document unseen without someone deciding it.',
+  'policy.role_repoint_with_history.why':
+    'Some firms repoint a role only onto a clean account; others move it mid-year to a subaccount and clear the old one by hand. Until you choose, I refuse a repoint that leaves a balance or open documents behind.',
+  'policy.role_repoint_with_history.what':
+    'With "refuse" I refuse the repoint and give the balance and the open documents the old account keeps. With "warn" I repoint it, give the same figures, and keep them in the audit row.',
+  'policy.role_repoint_with_history.if_skipped': 'I refuse a repoint that leaves a balance or open documents behind.',
+  'policy.role_repoint_with_history.option.refuse':
+    'Refuse the repoint while the account it leaves has a balance or open documents',
+  'policy.role_repoint_with_history.option.warn':
+    'Repoint it, and give the balance and the open documents it leaves behind',
 
   'policy.received_cfdi_exchange_rate.question':
     'A vendor\'s CFDI arrives in a currency other than the one the books are kept in: at which exchange rate is it recorded?',
@@ -6739,6 +6759,8 @@ export const EN = {
     'Note: beginning_balance is only seeded at the hard close; in open periods it reads the activity, not the cumulative balance.',
   /** `account role set` / `seed` / `sync`. */
   'ledger.account.role.set.would_point': 'The role {role}{qualifier} would point to {code} {name}',
+  'ledger.account.role.set.left_history':
+    '{code} keeps a balance of {balance}{side, select, debit { debit} credit { credit} other {}} and {documents} open {documents, plural, one {document} other {documents}} posted through it (role_repoint_with_history = warn): the reads by role no longer find them there.',
   'ledger.account.role.seed.done':
     '{roles, plural, one {# role mapped} other {# roles mapped}}, {accounts, plural, one {# base account created} other {# base accounts created}}',
   'ledger.account.role.seed.unmapped': ' — unmapped: {roles}',
