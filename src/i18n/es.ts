@@ -9809,6 +9809,31 @@ export const ES: Record<keyof typeof EN, string> = {
   'help.entry.void.description':
     'Anula una póliza: un borrador queda anulado y una contabilizada recibe su espejo ligado',
   'help.entry.void.argument.number': 'número o id de la póliza',
+  // ---- MNE-001-875 · entry support, entry-support-command.ts (issue #1068) ----
+  'help.entry.support.description':
+    'Los comprobantes de una póliza: liga un CFDI que la entidad tiene, lista las ligas y las pólizas manuales sin ninguno',
+  'help.entry.support.add.description':
+    'Liga un CFDI que la entidad tiene a una póliza, contabilizada o no; el XML de pólizas del Anexo 24 lo declara como CompNal',
+  'help.entry.support.add.argument.entry': 'número o id de la póliza',
+  'help.entry.support.add.option.cfdi': 'UUID de un CFDI que la entidad tiene (antes ingresa su XML con `mnemosine ingest`)',
+  'help.entry.support.add.option.json': 'salida JSON',
+  'help.entry.support.list.description':
+    'Los CFDI ligados a las pólizas; con --missing, las pólizas manuales contabilizadas sin ninguno',
+  'help.entry.support.list.option.missing': 'lista las pólizas manuales contabilizadas sin CFDI ligado',
+  'help.entry.support.list.option.period': 'sólo las pólizas de este periodo (2026-03, o el id de un periodo)',
+  'help.entry.support.list.option.entry': 'sólo los CFDI ligados a esta póliza (número o id)',
+  'help.entry.support.add.footer':
+    'Ejemplos:\n' +
+    '  Una póliza manual por la factura de un proveedor: primero mira, luego liga el CFDI que el despacho ingresó:\n' +
+    '    mnemosine entry support add JE-2026-00042 --cfdi 5FB2822E-396D-4725-8521-CDC4BDD20CCF --dry-run\n' +
+    '    mnemosine entry support add JE-2026-00042 --cfdi 5FB2822E-396D-4725-8521-CDC4BDD20CCF',
+  'help.entry.support.list.footer':
+    'Ejemplos:\n' +
+    '  Las pólizas manuales contabilizadas de marzo sin CFDI ligado:\n' +
+    '    mnemosine entry support list --missing --period 2026-03\n' +
+    '  Los CFDI ligados a una póliza:\n' +
+    '    mnemosine entry support list --entry JE-2026-00042',
+  // ---- end of MNE-001-875 ----
 
   // ==== MNE-001-426 · help by key, batch and fx (issue #314) ====
   //
@@ -10535,6 +10560,30 @@ export const ES: Record<keyof typeof EN, string> = {
     'generar.',
   'anexo24.voucher.origin.received_credit_note': 'la nota de crédito recibida',
   'anexo24.voucher.origin.payroll_receipt': 'el recibo de nómina del trabajador {employee}',
+  // ---- MNE-001-875 · entry support (issue #1068) ----
+  'anexo24.voucher.origin.linked_support': 'el soporte ligado a la póliza',
+  'entry_support.key_unneeded': 'una póliza y un CFDI se ligan una vez: un reintento encuentra la liga y no escribe nada',
+  'entry_support.cfdi_required': 'Di qué CFDI soporta la póliza: --cfdi <uuid>.',
+  'entry_support.missing_with_entry':
+    '--missing lista las pólizas manuales sin CFDI, y --entry los CFDI de una póliza: pide una de las dos.',
+  'entry_support.question':
+    '¿Ligar el CFDI {uuid} ({rfc}, {total} {currency}) a {entry}? Ningún comando quita una liga todavía.',
+  'entry_support.added':
+    '{entry} ya lleva el CFDI {uuid} ({rfc}, {total} {currency}); el XML de pólizas del Anexo 24 lo declara como CompNal de la póliza.',
+  'entry_support.would_add':
+    'Ensayo: {entry} llevaría el CFDI {uuid} ({rfc}, {total} {currency}). No se escribió nada.',
+  'entry_support.already': '{entry} ya llevaba el CFDI {uuid}: no se escribió nada.',
+  'error.VALIDATION_ERROR.entry_support.void':
+    '{entry} está anulada: una póliza anulada no soporta ninguna operación, así que no se le liga ningún CFDI.',
+  'error.VALIDATION_ERROR.entry_support.origin_declares_cfdi':
+    '{entry} nació de un documento ({source}) cuyo propio CFDI ya declara el XML de pólizas del Anexo 24. Sólo una póliza sin documento de origen recibe un CFDI a mano; no se ligó nada.',
+  'error.VALIDATION_ERROR.entry_support.uuid_shape':
+    '«{uuid}» no es un UUID de CFDI (8-4-4-4-12 caracteres hexadecimales); no se ligó nada.',
+  'error.VALIDATION_ERROR.entry_support.cfdi_cancelled':
+    'El SAT reporta cancelado el CFDI {uuid}: un CFDI cancelado no soporta ninguna póliza, así que no se ligó nada.',
+  'error.RESOURCE_NOT_FOUND.entry_support.cfdi':
+    'Esta entidad no tiene el CFDI {uuid}. Primero ingresa su XML con `mnemosine ingest <archivo> --no-auto-post` y luego lígalo; no se ligó nada.',
+  // ---- end of MNE-001-875 ----
   // --- e-accounting balance · the builder's own rules (MNE-001-775, #608) ---
   'anexo24.balance.rfc':
     'El RFC de la entidad «{rfc}» no es uno que el XSD del SAT (BalanzaComprobacion_1_3.xsd) acepte: 3 o 4 ' +

@@ -202,6 +202,9 @@ describe('the locality baseline', () => {
       ask: local(),
       chat: local({ interactive: true }),
       completion: local(),
+      // MNE-001-875 · they read and write the database only.
+      'entry support add': local({ remote: 'server' }),
+      'entry support list': local({ remote: 'server', file_outputs: ['output'] }),
       init: local({ interactive: true }),
       lang: local(),
       login: local({ interactive: true }),

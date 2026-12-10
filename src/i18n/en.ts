@@ -10793,6 +10793,31 @@ export const EN = {
   'help.entry.reverse.option.date': 'date of the mirror entry (YYYY-MM-DD); defaults to today',
   'help.entry.void.description': 'Annul an entry: a draft is marked void, a posted one gets its linked mirror',
   'help.entry.void.argument.number': 'entry number or id',
+  // ---- MNE-001-875 · entry support, entry-support-command.ts (issue #1068) ----
+  'help.entry.support.description':
+    'The vouchers of an entry: link a CFDI this entity holds, list the links and the hand entries with none',
+  'help.entry.support.add.description':
+    'Link a CFDI this entity holds to an entry, posted or not; the Anexo 24 journal file declares it as a CompNal',
+  'help.entry.support.add.argument.entry': 'entry number or id',
+  'help.entry.support.add.option.cfdi': 'UUID of a CFDI this entity holds (ingest its XML first with `mnemosine ingest`)',
+  'help.entry.support.add.option.json': 'JSON output',
+  'help.entry.support.list.description':
+    'The CFDI linked to the entries; with --missing, the posted hand entries with none linked',
+  'help.entry.support.list.option.missing': 'list the posted hand entries with no CFDI linked',
+  'help.entry.support.list.option.period': 'only the entries of this period (2026-03, or a period id)',
+  'help.entry.support.list.option.entry': 'only the CFDI linked to this entry (number or id)',
+  'help.entry.support.add.footer':
+    'Examples:\n' +
+    "  A hand entry for a vendor's invoice: look first, then link the CFDI the firm ingested:\n" +
+    '    mnemosine entry support add JE-2026-00042 --cfdi 5FB2822E-396D-4725-8521-CDC4BDD20CCF --dry-run\n' +
+    '    mnemosine entry support add JE-2026-00042 --cfdi 5FB2822E-396D-4725-8521-CDC4BDD20CCF',
+  'help.entry.support.list.footer':
+    'Examples:\n' +
+    '  The posted hand entries of March with no CFDI linked:\n' +
+    '    mnemosine entry support list --missing --period 2026-03\n' +
+    '  The CFDI linked to one entry:\n' +
+    '    mnemosine entry support list --entry JE-2026-00042',
+  // ---- end of MNE-001-875 ----
 
   // ==== MNE-001-426 · help by key, batch and fx (issue #314) ====
   //
@@ -11563,6 +11588,30 @@ export const EN = {
   // The origin of a CFDI left out for its counterparty RFC, named inside that finding's reason (MNE-001-896).
   'anexo24.voucher.origin.received_credit_note': 'the received credit note',
   'anexo24.voucher.origin.payroll_receipt': 'the payroll receipt of worker {employee}',
+  // ---- MNE-001-875 · entry support (issue #1068) ----
+  'anexo24.voucher.origin.linked_support': 'the support linked to the entry',
+  'entry_support.key_unneeded': 'an entry and a CFDI are linked once: a retry finds the link and writes nothing',
+  'entry_support.cfdi_required': 'Say which CFDI supports the entry: --cfdi <uuid>.',
+  'entry_support.missing_with_entry':
+    '--missing lists the hand entries with no CFDI, and --entry the CFDI of one entry: ask for one of the two.',
+  'entry_support.question':
+    'Link the CFDI {uuid} ({rfc}, {total} {currency}) to {entry}? No command removes a link yet.',
+  'entry_support.added':
+    '{entry} now carries the CFDI {uuid} ({rfc}, {total} {currency}); the Anexo 24 journal file declares it as a CompNal of the entry.',
+  'entry_support.would_add':
+    'Dry run: {entry} would carry the CFDI {uuid} ({rfc}, {total} {currency}). Nothing was written.',
+  'entry_support.already': '{entry} already carries the CFDI {uuid}: nothing was written.',
+  'error.VALIDATION_ERROR.entry_support.void':
+    '{entry} is void: a void entry supports no operation, so no CFDI is linked to it.',
+  'error.VALIDATION_ERROR.entry_support.origin_declares_cfdi':
+    '{entry} was born of a document ({source}) whose own CFDI the Anexo 24 journal file already declares. Only an entry with no document of origin takes a CFDI by hand; nothing was linked.',
+  'error.VALIDATION_ERROR.entry_support.uuid_shape':
+    '"{uuid}" is not a CFDI UUID (8-4-4-4-12 hexadecimal characters); nothing was linked.',
+  'error.VALIDATION_ERROR.entry_support.cfdi_cancelled':
+    'The SAT reports the CFDI {uuid} cancelled: a cancelled CFDI supports no entry, so nothing was linked.',
+  'error.RESOURCE_NOT_FOUND.entry_support.cfdi':
+    'This entity holds no CFDI {uuid}. Ingest its XML first with `mnemosine ingest <file> --no-auto-post`, then link it; nothing was linked.',
+  // ---- end of MNE-001-875 ----
   // --- e-accounting balance · the builder's own rules (MNE-001-775, #608) ---
   'anexo24.balance.rfc':
     'The entity RFC «{rfc}» is not one the SAT XSD (BalanzaComprobacion_1_3.xsd) accepts: 3 or 4 letters, the ' +
