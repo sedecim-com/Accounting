@@ -49,6 +49,13 @@ describe('parseGovernancePairs — vocabulario cerrado, valores estrictos', () =
     expect(parseGovernancePairs(['currency='])).toEqual({ currency_code: null });
     expect(parseGovernancePairs(['currency=usd'])).toEqual({ currency_code: 'USD' });
   });
+
+  it('MNE-001-866 · monetary=true marks, monetary=false declares it is not, and monetary= clears the mark', () => {
+    expect(parseGovernancePairs(['currency=usd', 'monetary=true'])).toEqual({ currency_code: 'USD', fx_monetary: true });
+    expect(parseGovernancePairs(['monetary=false'])).toEqual({ fx_monetary: false });
+    expect(parseGovernancePairs(['monetary='])).toEqual({ fx_monetary: null });
+    expect(() => parseGovernancePairs(['monetary=yes'])).toThrow(/use true or false/);
+  });
 });
 
 describe('setAccountGovernance — el CHECK de la 001, antes del UPDATE', () => {

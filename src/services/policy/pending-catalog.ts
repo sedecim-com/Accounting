@@ -2028,7 +2028,9 @@ export const POLICY_CATALOG: PolicySpec[] = [
       '3300 already exists in the seeded chart and nothing writes to it.',
     whyAsking:
       'After closing December, your balance sheet either still shows what this year earned or folds it into the accumulated total. That is a presentation decision, and it is yours.',
-    whatIDo: 'I close the year into 3300 and leave the move to 3200 as a separate, audited act.',
+    whatIDo:
+      'I close the year into the account of the role resultado_del_ejercicio (3300 in the seeded chart) and ' +
+      'leave the move to retained earnings as a separate, audited act.',
     ifSkipped: 'I use the two-step route through «Result of the Period».',
     priority: 25,
     // MNE-001-324: the first key with a default by jurisdiction. A corporation
@@ -2233,6 +2235,32 @@ export const POLICY_CATALOG: PolicySpec[] = [
       'Reversing or keeping the revaluation are both legitimate under NIF B-15; which one is right depends on how payments measure the realised difference.',
     whatIDo: 'I post the mirror of the revaluation on day 1 of the next period.',
     ifSkipped: 'I reverse it on day 1 of the next period.',
+    priority: 57,
+  },
+  {
+    // MNE-001-866 (#1066) · What the close does with a foreign balance on a
+    // balance-sheet account nobody marked (accounts.fx_monetary NULL, migration
+    // 369). Reader: `unmarkedAccounts` (fx-revaluation.ts), only when such a
+    // balance exists; any other value fails closed.
+    key: 'fx_revaluation_unmarked_account',
+    textKey: 'fx_revaluation_unmarked_account',
+    category: 'contable',
+    question:
+      'A balance-sheet account holds a balance in a foreign currency and nobody marked it as monetary or not: what does the closing revaluation do?',
+    impact:
+      'Governs closing fx revalue and the revaluation step of the close; fx-revaluation.ts reads it only when such a balance exists. The revaluation takes to the closing rate the receivable, payable and bank accounts and every account marked with account set <code> monetary=true, in its currency; an account declared with monetary=false keeps its historical rate. With "warn" the run lists each unmarked account apart and revalues the rest. With "block" the run, its dry run included, is refused naming each one until someone marks it.',
+    options: [
+      { value: 'warn', label: 'Warn: list each unmarked account and revalue the rest' },
+      { value: 'block', label: 'Block: refuse the revaluation until each one is marked' },
+    ],
+    defaultValue: 'warn',
+    defaultRationale:
+      'NIF B-15, as the accounting manual of this system carries it, takes monetary items to the closing rate and leaves non-monetary ones, such as an advance paid in dollars, at their historical rate. Whether an account is monetary is a fact only the firm knows. Warning moves no figure for an account nobody declared monetary and still names it, the conservative option of ADR-0006; stopping the close until every foreign balance is declared is the stricter practice.',
+    whyAsking:
+      'Firms differ: some want the close to go on and review the list of accounts nobody declared, others want no close at all while a balance in a foreign currency is not declared monetary or not.',
+    whatIDo:
+      'With "warn" I list each unmarked account apart and revalue the rest. With "block" I refuse the revaluation and name each one.',
+    ifSkipped: 'I list them and revalue the rest.',
     priority: 57,
   },
   {

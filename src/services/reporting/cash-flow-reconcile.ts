@@ -175,11 +175,21 @@ export type TratoDelResiduo = 'sin_residuo' | 'nombrado' | 'bloqueado' | 'silenc
  * sospechoso de 50 000 deja 15 000 que NADIE de la lista explica, y esa
  * segunda cifra es la que dice si hay que seguir buscando o no.
  *
- * La aritmética vale bajo un supuesto que hay que decir en voz alta: que
- * cada sospechoso «sin reclamar» falta ENTERO del estado. Si el estado sí lo
- * contaba en alguna sección —la clasificación de aquí y la que usó el motor
- * al armarse no están garantizadas iguales—, la cobertura sobreestima. Por
- * eso viaja junto a la lista y con el mismo rótulo: son sospechosos.
+ * Each suspect counts with the sign its motive gives the residue, which is
+ * the derived net minus the actual movement (MNE-001-816). The two motives
+ * are `sin_reclamar` and `doble_conteo`, on each suspect:
+ *
+ *   unclaimed: the cash moved and no section counts it. It is missing from
+ *   the derived net, so a movement of e pushes the residue by −e.
+ *   counted twice: the cash moved once and the statement counts it twice, by
+ *   the ledger and by the fixed-asset table. It is in the derived net once
+ *   too often, so a movement of e pushes the residue by +e.
+ *
+ * The arithmetic holds under an assumption said out loud: each unclaimed
+ * suspect is missing WHOLE from the statement, and each double count is in it
+ * exactly twice. The classification here and the one the engine used are not
+ * guaranteed equal; when they differ, the coverage misleads. That is why it
+ * travels with the list and under the same label: they are suspects.
  */
 export interface CoberturaDeSospechosos {
   /** Cuánto del residuo explican los listados, en unidades del residuo. */
@@ -574,12 +584,15 @@ export async function conciliarFlujoDeEfectivo(
     });
     conciliacion.candidatos = sospechosos;
 
-    // El residuo es `derivado − real`, así que un movimiento de efectivo que
-    // el estado no contó entra al residuo CON EL SIGNO CAMBIADO: 50 000 que
-    // entraron al banco sin que ninguna sección los reclame empujan el
-    // residuo 50 000 hacia abajo. Por eso lo explicado es la suma negada.
-    const suma = sospechosos.reduce((acc, s) => acc.plus(s.efecto_en_efectivo), new Decimal(0));
-    const explicado = suma.negated();
+    // The residue is derived minus actual. 50 000 that reached the bank with
+    // no section claiming them push it 50 000 down: the effect with its sign
+    // flipped. A purchase of 30 000 the statement counts twice pushes it
+    // 30 000 down too: the effect as it is. The rule per motive is on the
+    // coverage type, above.
+    const explicado = sospechosos.reduce((acc, s) => {
+      const effect = new Decimal(s.efecto_en_efectivo);
+      return acc.plus(s.motivo === 'doble_conteo' ? effect : effect.negated());
+    }, new Decimal(0));
     conciliacion.cobertura = {
       explicado: money(explicado),
       sin_explicar: money(importe.minus(explicado)),
