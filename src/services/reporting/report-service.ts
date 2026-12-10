@@ -2011,7 +2011,7 @@ export async function queryEntryEffectByCounterpart(
 // outside that transaction would not be serialised with a second run of the
 // same period. Neither reads a policy, so nothing here leaves the transaction.
 // Each keeps inside the statement what decides WHICH lines are summed (the
-// receivable, payable and bank scope; the gain and loss accounts left out):
+// receivable, payable, bank and marked scope; the gain and loss accounts left out):
 // taking it out would cost a second query.
 // ------------------------------------------------------------
 
@@ -2023,15 +2023,25 @@ export interface ForeignBalanceRow {
   foreign: string;
   /** Its functional value in the books, debit positive. */
   book: string;
+  /**
+   * MNE-001-866: 'revalued', an account the revaluation measures; 'unmarked',
+   * a balance-sheet account nobody marked as monetary or not (fx_monetary
+   * NULL), listed apart and never revalued.
+   */
+  scope: 'revalued' | 'unmarked';
 }
 
 /**
- * The foreign balances of receivables, payables and banks at the period's last
- * day, per account and currency (MNE-001-083): the lines of the entity's
- * receivable, payable and bank role accounts and of every bank account's GL
- * account, tagged with a currency other than the functional one, on posted
- * entries dated up to the cut. The FX columns give the foreign balance and the
- * functional ones its book value.
+ * The foreign balances at the period's last day, per account and currency
+ * (MNE-001-083): the lines tagged with a currency other than the functional
+ * one, on posted entries dated up to the cut. The FX columns give the foreign
+ * balance and the functional ones its book value. Revalued: the entity's
+ * receivable, payable and bank role accounts, every bank account's GL account
+ * and, since MNE-001-866, every account marked monetary (fx_monetary TRUE,
+ * migration 369). In the same statement, as 'unmarked': the asset and
+ * liability accounts nobody marked (fx_monetary NULL). Income, expense and
+ * equity lines carry their document's origin and are not monetary items; an
+ * account declared non-monetary (FALSE) is neither.
  */
 export async function queryForeignBalancesByAccount(
   entityId: string,
@@ -2039,23 +2049,32 @@ export async function queryForeignBalancesByAccount(
   functional: string,
   client?: pg.PoolClient
 ): Promise<ForeignBalanceRow[]> {
-  const text = `WITH scope AS (
+  const text = `WITH revalued AS (
        SELECT account_id FROM account_roles
         WHERE entity_id = $1 AND role IN ('cxc', 'cxp', 'banco')
        UNION
        SELECT gl_account_id FROM bank_accounts WHERE entity_id = $1
+       UNION
+       SELECT id FROM accounts WHERE entity_id = $1 AND fx_monetary IS TRUE
+     ),
+     candidates AS (
+       SELECT a.id, a.code, a.id IN (SELECT account_id FROM revalued) AS revalued
+         FROM accounts a
+        WHERE a.entity_id = $1
+          AND (a.id IN (SELECT account_id FROM revalued)
+               OR (a.fx_monetary IS NULL AND a.account_type IN ('asset', 'liability', 'contra_asset', 'contra_liability')))
      )
-     SELECT l.account_id, a.code, l.currency_code AS currency,
+     SELECT l.account_id, c.code, l.currency_code AS currency,
             SUM(COALESCE(l.foreign_debit, 0) - COALESCE(l.foreign_credit, 0))::text AS foreign,
-            SUM(COALESCE(l.debit_amount, 0) - COALESCE(l.credit_amount, 0))::text AS book
+            SUM(COALESCE(l.debit_amount, 0) - COALESCE(l.credit_amount, 0))::text AS book,
+            CASE WHEN c.revalued THEN 'revalued' ELSE 'unmarked' END AS scope
        FROM journal_entry_lines l
        JOIN journal_entries je ON je.id = l.journal_entry_id
-       JOIN accounts a ON a.id = l.account_id AND a.entity_id = je.entity_id
+       JOIN candidates c ON c.id = l.account_id
       WHERE je.entity_id = $1 AND je.status = 'posted' AND je.entry_date <= $2::date
-        AND l.account_id IN (SELECT account_id FROM scope)
         AND l.currency_code IS NOT NULL AND l.currency_code <> $3
-      GROUP BY l.account_id, a.code, l.currency_code
-      ORDER BY a.code, l.currency_code`;
+      GROUP BY l.account_id, c.code, l.currency_code, c.revalued
+      ORDER BY c.code, l.currency_code`;
   const values = [entityId, closingDate, functional];
   const r = client
     ? await client.query<ForeignBalanceRow>(text, values)

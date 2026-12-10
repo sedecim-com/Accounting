@@ -377,6 +377,10 @@ export async function construirDiot(opciones: OpcionesDiot): Promise<DiotConstru
       desglose: desgloseTotal,
       ivaRetenido: retenidoTotal.toDecimalPlaces(DECIMALES_DIOT).toFixed(DECIMALES_DIOT),
       ivaAcreditablePagado: ivaDelDesglose(desgloseTotal),
+      nonCreditableVat: renglones
+        .flatMap((r) => r.documentos)
+        .reduce((acc, d) => acc.plus(d.nonCreditableVat ?? '0'), new Decimal(0))
+        .toFixed(DECIMALES_DIOT),
       terceros: renglones.length,
       documentos: renglones.reduce((n, r) => n + r.documentos.length, 0),
     };

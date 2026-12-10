@@ -268,7 +268,10 @@ mnemosine e-accounting catalog generate --period 2026-08 --dry-run
 mnemosine e-accounting catalog generate --period 2026-08 -o catalogo-2026-08.xml --yes
 mnemosine e-accounting balance check --period 2026-08
 mnemosine e-accounting balance generate --period 2026-08 --dry-run
+mnemosine e-accounting balance generate --period 2026-08 -o AAA010101AAA202608BN.zip --yes
 ```
+
+Si la ruta de `-o` termina en `.zip`, el sistema escribe el ZIP que se sube al Buzón Tributario, con el XML dentro, y el recibo dice en `sat_zip_name` el nombre que pide el SAT: RFC, año, mes y la clave del archivo (CT catálogo, BN o BC balanza normal o complementaria, PL pólizas, XC y XF auxiliares), según la pregunta 5 de las preguntas frecuentes de contabilidad electrónica del SAT. Si el ZIP lleva otro nombre, se escribe igual y el sistema avisa cuál espera el SAT.
 
 La balanza complementaria es `--type C --modified <fecha>`, y la de cierre del ejercicio, `--period 2026 --closing` (mes 13, no diciembre otra vez).
 

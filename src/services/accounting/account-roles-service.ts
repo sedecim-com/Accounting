@@ -1,7 +1,12 @@
+import type pg from 'pg';
+import type Decimal from 'decimal.js';
 import { v4 as uuidv4 } from 'uuid';
 import { query, withTransaction } from '../../database/connection.js';
-import { NotFoundError, ValidationError } from '../../utils/errors.js';
+import { AccountingError, NotFoundError, ValidationError } from '../../utils/errors.js';
 import { registrarAuditoria } from '../audit/audit-log.js';
+import { OPEN_INVOICE_STATUSES } from '../ar/customer-service.js';
+import { getPolicy } from '../policy/policy-service.js';
+import { PAYABLE_OPEN_STATUSES, queryAccountBalance } from '../reporting/report-service.js';
 import { ROLE_MAP } from '../xml-ingestion/account-roles-seed.js';
 import type { AccountRole } from '../xml-ingestion/cfdi-taxonomy.js';
 
@@ -16,6 +21,10 @@ import type { AccountRole } from '../xml-ingestion/cfdi-taxonomy.js';
 // seedAccountRoles nunca sobreescribe una elección manual (sembrar es
 // completar lo que falta); `role set` SÍ sobreescribe — son actos
 // distintos y esa diferencia es la razón de este módulo.
+//
+// MNE-001-956: before it overwrites, `role set` looks at the account the
+// role leaves (`guardRepoint`); with a balance or open documents there, the
+// key role_repoint_with_history decides whether it refuses or warns.
 //
 // La unicidad real son DOS índices parciales (018): (entity, role)
 // con qualifier NULL y (entity, role, qualifier) con qualifier no
@@ -79,7 +88,25 @@ export interface SetRoleResult {
   account_code: string;
   /** 'reapuntado' si ya existía y cambió de cuenta; 'creado' si es variante nueva. */
   accion: 'reapuntado' | 'creado';
+  /**
+   * MNE-001-956: what the account the role left still holds, when the repoint
+   * went ahead over it under `role_repoint_with_history` = warn; null otherwise.
+   */
+  left_behind: LeftBehind | null;
 }
+
+/** The account a role leaves, as the guard of `role set` reads it (MNE-001-956). */
+export interface LeftBehind {
+  account_code: string;
+  /** Lifetime posted balance, absolute, at two decimals or at its own scale below the cent. */
+  balance: string;
+  side: 'debit' | 'credit' | 'zero';
+  /** Invoices and vendor bills still owed whose own posted entry has a line on the account. */
+  open_documents: number;
+}
+
+const REPOINT_POLICY = 'role_repoint_with_history';
+const REPOINT_VALUES = ['refuse', 'warn'];
 
 export interface SetRoleOptions {
   qualifier?: string | null;
@@ -134,6 +161,9 @@ export async function setAccountRole(
       [entityId, role, qualifier]
     );
     const previo = antes.rows[0] ?? null;
+    const leftBehind = previo && previo.account_id !== accountId
+      ? await guardRepoint(client, { entityId, tenantId, role, qualifier, accountId: previo.account_id })
+      : null;
 
     let filaId: string;
     if (previo) {
@@ -166,7 +196,10 @@ export async function setAccountRole(
       oldValues: previo
         ? { role, qualifier, account_id: previo.account_id, notes: previo.notes }
         : null,
-      newValues: { role, qualifier, account_id: accountId, notes: opts.notes ?? previo?.notes ?? null },
+      newValues: {
+        role, qualifier, account_id: accountId, notes: opts.notes ?? previo?.notes ?? null,
+        ...(leftBehind ? { left_behind: leftBehind } : {}),
+      },
       reason: opts.reason ?? null,
     });
 
@@ -175,6 +208,77 @@ export async function setAccountRole(
       qualifier,
       account_code: cuenta.rows[0].code,
       accion: previo ? 'reapuntado' : 'creado',
+      left_behind: leftBehind,
     };
   });
+}
+
+/** The document's own posted, unreversed entry has a line on the account ($2). */
+const LINE_ON_ACCOUNT = (alias: string) =>
+  `SELECT 1 FROM journal_entries je
+     JOIN journal_entry_lines l ON l.journal_entry_id = je.id
+    WHERE je.id = ${alias}.journal_entry_id AND je.entity_id = $1
+      AND je.status = 'posted' AND je.reversed_by_entry_id IS NULL AND l.account_id = $2`;
+
+/**
+ * MNE-001-956 · THE ACCOUNT A ROLE LEAVES. Several reads find a document's
+ * amounts by the role as it is mapped TODAY (`writtenOffOf`, `ivaStillParked`,
+ * `openInvoicedAdvance`, `vatKeptByReversal`), so the lines already posted on
+ * the old account stop being found the moment the role moves. When that
+ * account has a balance or open documents, `role_repoint_with_history`
+ * decides: refuse (the default) throws and nothing is written; warn returns
+ * what is left, for the output and the audit row. Read on the repoint's own
+ * transaction, after the lock.
+ *
+ * NOTE: a ledger line does not record which role chose its account, so "open
+ * documents posted through the role" is read as invoices and vendor bills still
+ * owed whose own posted, unreversed entry has a line on the account. The balance
+ * is the whole account's, even when another role or variant shares it.
+ */
+async function guardRepoint(
+  client: pg.PoolClient,
+  r: { entityId: string; tenantId: string; role: string; qualifier: string | null; accountId: string }
+): Promise<LeftBehind | null> {
+  const balance = await queryAccountBalance(r.entityId, r.accountId, client);
+  const docs = await client.query<{ code: string; documents: number }>(
+    `SELECT a.code,
+            ((SELECT COUNT(*) FROM invoices i
+               WHERE i.entity_id = $1 AND i.status = ANY($3::text[]) AND i.amount_due > 0
+                 AND EXISTS (${LINE_ON_ACCOUNT('i')}))
+           + (SELECT COUNT(*) FROM bills b
+               WHERE b.entity_id = $1 AND b.status = ANY($4::text[]) AND b.amount_due > 0
+                 AND EXISTS (${LINE_ON_ACCOUNT('b')})))::int AS documents
+       FROM accounts a
+      WHERE a.id = $2 AND a.entity_id = $1`,
+    [r.entityId, r.accountId, [...OPEN_INVOICE_STATUSES], [...PAYABLE_OPEN_STATUSES]]
+  );
+  const { code, documents } = docs.rows[0];
+  if (balance.isZero() && documents === 0) return null;
+
+  const left: LeftBehind = {
+    account_code: code,
+    balance: shown(balance.abs()),
+    side: balance.isZero() ? 'zero' : balance.isPositive() ? 'debit' : 'credit',
+    open_documents: documents,
+  };
+  const policy = await getPolicy({ tenantId: r.tenantId, entityId: r.entityId }, REPOINT_POLICY, client);
+  if (policy.value === 'warn') return left;
+  if (policy.value !== 'refuse') {
+    throw new AccountingError('POLICY_VALUE_UNKNOWN', {
+      key: 'error.POLICY_VALUE_UNKNOWN',
+      params: { policy: REPOINT_POLICY, value: policy.value, known: REPOINT_VALUES.join(', ') },
+    });
+  }
+  throw new ValidationError({
+    key: 'error.VALIDATION_ERROR.account_role.repoint_has_history',
+    params: {
+      role: r.role, qualifier: r.qualifier ? `[${r.qualifier}]` : '', code,
+      balance: left.balance, side: left.side, documents,
+    },
+  });
+}
+
+/** Two decimals, or the amount's own scale when it holds a fraction of a cent. */
+function shown(amount: Decimal): string {
+  return amount.toFixed(Math.max(2, amount.decimalPlaces()));
 }

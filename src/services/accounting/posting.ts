@@ -91,6 +91,51 @@ function refuseFinerThanMinorUnit(
   });
 }
 
+/** An account marked monetary in its currency, as the period statement brings it (MNE-001-866). */
+interface MonetaryAccount {
+  id: string;
+  code: string;
+  currency: string;
+}
+
+/**
+ * The closing revaluation's `source_type` (FX_REVALUATION_SOURCE in
+ * fx-revaluation.ts, which imports this module): its lines move the
+ * functional value only, by design. No hand door, REST route or AI approval
+ * sets a source type.
+ */
+const REVALUATION_SOURCE = 'fx_revaluation';
+
+/**
+ * MNE-001-866 · A LINE ON A MONETARY ACCOUNT CARRIES ITS AMOUNT IN THE ACCOUNT'S
+ * CURRENCY. The closing revaluation measures a marked account from its lines'
+ * FX columns (NIF B-15); a line without them, or in another currency, is a
+ * balance it cannot measure, so it is refused, naming it. Exempt, by marks
+ * only the engine sets, as in `refuseFinerThanMinorUnit`: the mirror of a
+ * posted entry, the revaluation's own entry, and a line of the sub-cent
+ * adjustment, whose job is the functional fraction alone.
+ */
+function refuseLineWithoutOriginOnMonetary(
+  entityId: string,
+  description: string,
+  lines: readonly JournalEntryLineInput[],
+  monetary: readonly MonetaryAccount[],
+  options?: { isReversal?: boolean; reference?: string; sourceType?: string }
+): void {
+  if (monetary.length === 0 || options?.isReversal || options?.sourceType === REVALUATION_SOURCE) return;
+  const adjustment = options?.reference === subcentAdjustmentReference(entityId);
+  const marked = new Map(monetary.map((a) => [a.id, a]));
+  lines.forEach((line, i) => {
+    const account = marked.get(line.account_id);
+    if (!account || line.currency_code === account.currency) return;
+    if (adjustment && line.tags?.producer === SUBCENT_ADJUSTMENT_PRODUCER) return;
+    throw new AccountingError('LINE_WITHOUT_ORIGIN_ON_MONETARY_ACCOUNT', {
+      key: 'error.LINE_WITHOUT_ORIGIN_ON_MONETARY_ACCOUNT',
+      params: { line: i + 1, account: account.code, currency: account.currency, stated: line.currency_code ?? 'none', description },
+    });
+  });
+}
+
 // Attestations are fire-and-forget but must survive process shutdown: the
 // registry lets short-lived callers (the CLI) drain in-flight attestations
 // before closing the pool instead of silently losing them.
@@ -278,9 +323,14 @@ export async function createJournalEntry(
     const entryDay = toCalendarDate(entryDate);
 
     // Find the fiscal period for the entry date. The same statement brings the
-    // entity's functional currency, which every line is judged by (MNE-001-862).
-    const periodResult = await client.query<{ id: string; functional_currency: string }>(
-      `SELECT fp.id, le.functional_currency FROM fiscal_periods fp
+    // entity's functional currency, which every line is judged by (MNE-001-862),
+    // and the entity's accounts marked monetary (MNE-001-866): a handful at most.
+    const periodResult = await client.query<{ id: string; functional_currency: string; monetary?: MonetaryAccount[] }>(
+      `SELECT fp.id, le.functional_currency,
+              (SELECT COALESCE(json_agg(json_build_object('id', a.id, 'code', a.code, 'currency', TRIM(a.currency_code))), '[]'::json)
+                 FROM accounts a
+                WHERE a.entity_id = fp.entity_id AND a.fx_monetary IS TRUE) AS monetary
+       FROM fiscal_periods fp
        JOIN legal_entities le ON le.id = fp.entity_id
        WHERE fp.entity_id = $1
        AND fp.start_date <= $2::date AND fp.end_date >= $2::date
@@ -315,6 +365,7 @@ export async function createJournalEntry(
       lines.forEach((line, i) => verificarOrigenFx(line, monedaFuncional, i + 1, options?.isReversal));
     }
     refuseFinerThanMinorUnit(entityId, description, lines, monedaFuncional, options);
+    refuseLineWithoutOriginOnMonetary(entityId, description, lines, periodResult.rows[0].monetary ?? [], options);
 
     // Generate entry number (atomic per-entity counter; the row lock it
     // takes lives until this transaction commits, so concurrent posts can

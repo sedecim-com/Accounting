@@ -957,12 +957,17 @@ async function takeStep(
         // Gain and loss are two figures, and the conductor adds none: they
         // travel in the detail, and the entries in the step's record.
         amount: null,
-        detail: r.entry
+        detail:
+          (r.entry
           ? `revaluation ${r.sequence} posted at the ${r.closingDate} rate: gain ${r.gain}, loss ${r.loss}; ` +
             `reversed on ${r.reversalDate}`
           : r.alreadyRun
             ? `already revalued (run ${r.alreadyRun.sequence}); nothing moved since`
-            : 'no foreign-currency balance to revalue',
+            : 'no foreign-currency balance to revalue') +
+          // MNE-001-866: under warn the accounts nobody marked are named, not revalued.
+          (r.unmarked.length > 0
+            ? `; not marked as monetary or not, so not revalued: ${r.unmarked.map((u) => `${u.accountCode} ${u.currency}`).join(', ')}`
+            : ''),
       };
     }
     case 'verify-checklist': {

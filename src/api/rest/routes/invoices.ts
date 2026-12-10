@@ -199,8 +199,20 @@ router.post('/:id/payments', declararRiesgoRuta({ riesgo: 'irreversible', escrib
   payment_method: z.string(),
   bank_account_id: uuidString().optional(),
   reference_number: z.string().optional(),
-}).partial({ amount: true, reference: true })), asyncHandler(async (req: Request, res: Response) => {
-  const { payment_date, payment_amount, payment_method, reference_number, bank_account_id } = req.body;
+  // CONTRACT (MNE-001-634): the payer's side of the Anexo 24 payment node, the
+  // four options of `receipt record` (#611). No rule here: recordCustomerPayment
+  // refuses them by its own keys, as it does for the CLI.
+  check_number: z.string().optional(),
+  payer_bank: z.string().optional(),
+  payer_account: z.string().optional(),
+  payer_foreign_bank: z.string().optional(),
+  // CONTRACT (MNE-001-634): an unknown key is refused naming it, not dropped:
+  // a misspelled trace field used to answer 201 with the receipt untraced.
+}).partial({ amount: true, reference: true }).strict()), asyncHandler(async (req: Request, res: Response) => {
+  const {
+    payment_date, payment_amount, payment_method, reference_number, bank_account_id,
+    check_number, payer_bank, payer_account, payer_foreign_bank,
+  } = req.body;
 
   // Una sola implementación, compartida con `mnemosine invoice collect`.
   // El servicio lee la factura ACOTADA POR ENTIDAD: antes esta ruta hacía
@@ -215,6 +227,10 @@ router.post('/:id/payments', declararRiesgoRuta({ riesgo: 'irreversible', escrib
       paymentMethod: payment_method,
       referenceNumber: reference_number || null,
       bankAccountId: bank_account_id || null,
+      checkNumber: check_number ?? null,
+      payerAccount: payer_account ?? null,
+      payerBankCode: payer_bank ?? null,
+      payerForeignBank: payer_foreign_bank ?? null,
       applications: [{ documentId: req.params.id, amountApplied: String(payment_amount) }],
     },
     req.user!.user_id

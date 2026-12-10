@@ -1,5 +1,6 @@
 import { ValidationError } from '../../../utils/errors.js';
 import { serializar, type Atributo, type NodoXml } from './xml.js';
+import { deliveryXmlName } from './delivery.js';
 import {
   FOREIGN_BANK_CODE,
   officialEnumeration,
@@ -864,12 +865,7 @@ export function construirPolizasXml(d: DatosDePolizas, opts: JournalBuildOptions
   return serializar(nodoDePolizas(d, opts));
 }
 
-/**
- * Nombre con el que se entrega el archivo: RFC + Anio + Mes + «PL».
- *
- * «PL» de pólizas, como «B» es de balanza y «CT» de catálogo. NO VERIFICADO
- * contra la guía oficial, igual que sus dos hermanos de F07b.
- */
+/** The SAT name of the file: RFC + year + month + PL; the source is in delivery.ts. */
 export function nombreDelArchivoDePolizas(d: Pick<DatosDePolizas, 'rfc' | 'anio' | 'mes'>): string {
-  return `${d.rfc}${d.anio}${d.mes}PL.XML`;
+  return deliveryXmlName({ rfc: d.rfc, year: d.anio, month: d.mes }, 'journal');
 }

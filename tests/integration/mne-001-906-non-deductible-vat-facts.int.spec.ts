@@ -220,14 +220,16 @@ describe('the DIOT and the IVA paper follow the ledger', () => {
     expect(noticesOf(oct.findings, bills.halves.id)).toEqual([NOT_CREDITABLE]);
   });
 
-  it('the file is not refused: the vendor\'s record carries 7,500 of acts at 16 % and 0 of creditable IVA', () => {
+  it('the file is not refused: the vendor\'s record carries 7,500 of acts at 16 %, 0 of creditable IVA and 1,200 not creditable (MNE-001-918)', () => {
     const { file, refusals } = serializeSatBatch(months[9].diot, { proportion: 'taxed_only' });
     expect(refusals).toEqual([]);
     const records = file.split(/\r?\n/).filter(Boolean).map((line) => line.split('|'));
     const of = (rfc: string) => records.find((r) => r[2] === rfc)!;
-    // Fields 12 and 22 of the layout: value of the acts paid at 16 % and its creditable IVA.
-    expect([of('LIM040404LM8')[11], of('LIM040404LM8')[21]]).toEqual(['7500', '0']);
-    expect([of('SIN060101AB1')[11], of('SIN060101AB1')[21]]).toEqual(['3500', '560']);
+    // Fields 12, 22 and 37 of the layout: value of the acts paid at 16 %, its creditable IVA, and the
+    // IVA that does not meet the requisites (§3.4): 800.00 + the half's 400.00.
+    expect([of('LIM040404LM8')[11], of('LIM040404LM8')[21], of('LIM040404LM8')[36]]).toEqual(['7500', '0', '1200']);
+    expect([of('SIN060101AB1')[11], of('SIN060101AB1')[21], of('SIN060101AB1')[36]]).toEqual(['3500', '560', '']);
+    expect(months[9].diot.totales.nonCreditableVat).toBe('1200.0000');
   });
 });
 

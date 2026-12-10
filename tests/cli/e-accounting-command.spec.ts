@@ -3,6 +3,8 @@ import { Command } from 'commander';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
+import { createHash } from 'node:crypto';
+import { readZip } from '../../src/services/sat-census/zip-reader.js';
 import {
   registerEAccountingCommand,
   mesDelCatalogo,
@@ -65,6 +67,7 @@ vi.mock('../../src/services/sat/anexo24/seal.js', () => ({
       xml: '<sealed/>',
       sealedFrom: 'art-unsealed',
       sourceHash: 's'.repeat(64),
+      fileName: 'AAA010101AAA202607CT.XML',
       certificateNumber: '00001000000000000145',
       artifact: { id: 'art-sealed', hash_sha256: 'h'.repeat(64), bytes: 9, generado_en: '', yaExistia: false },
     });
@@ -1022,7 +1025,8 @@ describe('I8.7 · the e-accounting leaves speak by key (MNE-001-225)', () => {
       'Review the XML: it is the document you are going to file, and once it is sealed it is not touched again.',
       "Seal it with the taxpayer's e.firma: outside this system or, if the firm declared sellar_con_custodia, " +
         "with this family's seal leaf. No one will ask you for the e.firma by chat.",
-      'Compress it and upload it yourself through the Buzón Tributario (Contabilidad electrónica).',
+      'Compress it into a .zip named as the SAT asks (sat_zip_name in the receipt; -o with that name writes it) ' +
+        'and upload it yourself through the Buzón Tributario (Contabilidad electrónica).',
       'Keep the acknowledgement of receipt and, later, the one of acceptance or rejection: it is the only proof ' +
         'that it was filed.',
     ]);
@@ -1054,7 +1058,8 @@ describe('I8.7 · the e-accounting leaves speak by key (MNE-001-225)', () => {
     expect(r.out).toContain('  destino (almacén de artefactos)\n');
     expect(r.err).toContain('  ⚠ ESTE ARCHIVO NO VA SELLADO Y NO SE PRESENTÓ NADA ANTE EL SAT.\n');
     expect(r.err).toContain(
-      '    3. Comprímelo y transmítelo tú por el Buzón Tributario (Contabilidad electrónica).\n'
+      '    3. Comprímelo en un .zip con el nombre que pide el SAT (sat_zip_name en el recibo; -o con ese nombre lo ' +
+        'escribe) y transmítelo tú por el Buzón Tributario (Contabilidad electrónica).\n'
     );
   });
 
@@ -1066,7 +1071,8 @@ describe('I8.7 · the e-accounting leaves speak by key (MNE-001-225)', () => {
     const receipt = (JSON.parse(r.out) as { rows: Array<Record<string, unknown>> }).rows[0];
     expect(receipt['destino']).toBe('(dry run: nothing was written)');
     expect((receipt['falta_para_presentar'] as string[])[2]).toBe(
-      'Compress it and upload it yourself through the Buzón Tributario (Contabilidad electrónica).'
+      'Compress it into a .zip named as the SAT asks (sat_zip_name in the receipt; -o with that name writes it) ' +
+        'and upload it yourself through the Buzón Tributario (Contabilidad electrónica).'
     );
     expect(r.err).toContain('  --dry-run: no se archivó nada y no se escribió ningún archivo.\n');
   });
@@ -1077,7 +1083,7 @@ describe('I8.7 · the e-accounting leaves speak by key (MNE-001-225)', () => {
       'e-accounting', 'catalog', 'generate', '--period', '2026-02', '--fields', 'destino,falta_para_presentar', ...E,
     ]);
     expect(r.out).toContain('(almacén de artefactos)');
-    expect(r.out).toContain('Comprímelo y transmítelo tú');
+    expect(r.out).toContain('Comprímelo en un .zip con el nombre que pide el SAT');
     expect(r.out).not.toContain('(artifact store)');
   });
 
@@ -1345,5 +1351,71 @@ describe('I8.7 · the e-accounting leaves speak by key (MNE-001-225)', () => {
         'sat_anexo24_artefactos (the archived XML with its hash, UNSEALED); no journal entry, nothing sent to the authority'
       );
     }
+  });
+});
+
+// ============================================================
+// MNE-001-905 (#608) · the ZIP the SAT asks for. Its FAQ on electronic
+// accounting, question 5: the file is named «RFC Ejercicio Periodo Clave
+// Extensión», and «Caracteres zip que identifican un archivo comprimido».
+// `-o` ending in .zip writes that ZIP with the XML inside under its SAT name;
+// the receipt's hash stays the XML's.
+// ============================================================
+
+describe('-o NAME.zip writes the ZIP the SAT asks for (MNE-001-905)', () => {
+  const sha = (b: Buffer | string) => createHash('sha256').update(b).digest('hex');
+
+  it('the catalog receipt names its file (CT) and its zip, as the balance does', () => {
+    const row = reciboDeCatalogo(catalogo() as never, '/tmp/x.xml');
+    expect(row.archivo).toBe('AAA010101AAA202602CT.XML');
+    expect(row.sat_zip_name).toBe('AAA010101AAA202602CT.zip');
+    expect(reciboDeBalanza(balanza() as never, '(artifact store)').sat_zip_name).toBe('AAA010101AAA202602BN.zip');
+  });
+
+  it('catalog generate: one entry, the XML under its SAT name, whose hash is the receipt hash', async () => {
+    mundo.catalogo = catalogo({ hash: sha(XML_CATALOGO) });
+    const target = path.join(tmpRaiz, 'zip', 'AAA010101AAA202602CT.zip');
+    const r = await correr([
+      'e-accounting', 'catalog', 'generate', '--period', '2026-02', '-o', target, '--json', ...E,
+    ]);
+    expect(r.exitCode).toBe(ExitCode.OK);
+    const entries = readZip(fs.readFileSync(target));
+    expect(entries.map((e) => e.name)).toEqual(['AAA010101AAA202602CT.XML']);
+    expect(entries[0].data.toString('utf8')).toBe(XML_CATALOGO);
+    const row = (JSON.parse(r.out) as { rows: Array<Record<string, unknown>> }).rows[0];
+    expect(row.hash).toBe(sha(entries[0].data));
+    expect(row.destino).toBe(target);
+    expect(r.err).not.toContain(t('fiscal_mx.e_accounting.output.zip_name_differs', {
+      target, expected: 'AAA010101AAA202602CT.zip',
+    }));
+  });
+
+  it('balance generate to a zip of another name writes it and says the SAT name', async () => {
+    const target = path.join(tmpRaiz, 'zip', 'balanza-febrero.ZIP');
+    const r = await correr([
+      'e-accounting', 'balance', 'generate', '--period', '2026-02', '-o', target, ...E,
+    ]);
+    expect(r.exitCode).toBe(ExitCode.OK);
+    expect(readZip(fs.readFileSync(target)).map((e) => e.name)).toEqual(['AAA010101AAA202602BN.XML']);
+    expect(r.err).toContain(
+      `${target} is not named as the SAT asks for this file: AAA010101AAA202602BN.zip. Rename it before you upload it.`
+    );
+  });
+
+  it('a path that does not end in .zip still gets the XML itself', async () => {
+    const target = path.join(tmpRaiz, 'zip', 'AAA010101AAA202602BN.XML');
+    await correr(['e-accounting', 'balance', 'generate', '--period', '2026-02', '-o', target, ...E]);
+    expect(fs.readFileSync(target, 'utf8')).toBe(XML_BALANZA);
+  });
+
+  it('catalog seal -o NAME.zip zips the sealed XML under the archived file name', async () => {
+    const target = path.join(tmpRaiz, 'zip', 'AAA010101AAA202607CT.zip');
+    const r = await correr(['e-accounting', 'catalog', 'seal', '--period', '2026-07', '-o', target, '--json', ...E]);
+    expect(r.exitCode).toBe(ExitCode.OK);
+    const entries = readZip(fs.readFileSync(target));
+    expect(entries.map((e) => [e.name, e.data.toString('utf8')])).toEqual([['AAA010101AAA202607CT.XML', '<sealed/>']]);
+    expect((JSON.parse(r.out) as { rows: Array<Record<string, unknown>> }).rows[0].sat_zip_name).toBe(
+      'AAA010101AAA202607CT.zip'
+    );
   });
 });
