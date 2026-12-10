@@ -208,14 +208,26 @@ export async function stageEntryImport(
         entrada.fileHash, entrada.lote.filas.length, entrada.lote.invalidas, createdBy,
       ]
     );
-    for (const fila of entrada.lote.filas) {
-      await client.query(
-        `INSERT INTO journal_entry_import_rows (id, tenant_id, batch_id, row_number, payload, parse_error)
-         VALUES ($1, $2, $3, $4, $5, $6)`,
-        [uuidv4(), ctx.tenantId, batchId, fila.row_number,
-         JSON.stringify(fila.payload ?? {}), fila.parse_error]
-      );
-    }
+    // NOTE: every row in ONE statement, not one per row (MNE-001-771): a
+    // file of N rows used to cost N round trips. `unnest` of parallel arrays
+    // keeps six bind parameters whatever N is (a multi-row VALUES hits the
+    // 65,535-parameter limit near 10,900 rows). The payload travels as text
+    // and is cast to jsonb per row, the same conversion the column made on
+    // each single insert, so what Postgres refused then it refuses now and the
+    // whole stage rolls back.
+    const rows = entrada.lote.filas;
+    await client.query(
+      `INSERT INTO journal_entry_import_rows (id, tenant_id, batch_id, row_number, payload, parse_error)
+       SELECT r.id, $1, $2, r.row_number, r.payload::jsonb, r.parse_error
+         FROM unnest($3::uuid[], $4::int[], $5::text[], $6::text[]) AS r(id, row_number, payload, parse_error)`,
+      [
+        ctx.tenantId, batchId,
+        rows.map(() => uuidv4()),
+        rows.map((r) => r.row_number),
+        rows.map((r) => JSON.stringify(r.payload ?? {})),
+        rows.map((r) => r.parse_error),
+      ]
+    );
   });
   return { batchId, validas: entrada.lote.validas, invalidas: entrada.lote.invalidas };
 }

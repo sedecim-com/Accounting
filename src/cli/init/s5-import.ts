@@ -56,10 +56,17 @@ export const XML_FIRST_RUN_CAP = 50;
  * unapproved, which is a different problem with a different remedy. See
  * `CheckIdentity` in doctor-service for why the id is not the label.
  */
-const ACCOUNTING_DATA: CheckIdentity = { id: 'books-have-entries', name: 'Accounting data' };
-const ONBOARDING_DRAFT: CheckIdentity = {
+export const ACCOUNTING_DATA: CheckIdentity = {
+  id: 'books-have-entries',
+  get name(): string {
+    return t('doctor.check.books_have_entries');
+  },
+};
+export const ONBOARDING_DRAFT: CheckIdentity = {
   id: 'opening-balance-unapproved',
-  name: 'Onboarding draft',
+  get name(): string {
+    return t('doctor.check.opening_balance_unapproved');
+  },
 };
 
 /** Commands the step names; never translated. */

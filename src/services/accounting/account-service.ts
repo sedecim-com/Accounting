@@ -573,7 +573,15 @@ export interface GovernanceFlags {
   require_subsidiary?: boolean;
   /** null limpia la restricción de moneda. */
   currency_code?: string | null;
+  /**
+   * MNE-001-866 · NIF B-15: true, a monetary item in `currency_code`, revalued
+   * at the close; false, declared non-monetary; null, nobody said.
+   */
+  fx_monetary?: boolean | null;
 }
+
+/** The account types a monetary item can be: the balance sheet's, assets and liabilities with their contras. */
+const MONETARY_TYPES: ReadonlySet<string> = new Set(['asset', 'liability', 'contra_asset', 'contra_liability']);
 
 export async function setAccountGovernance(
   id: string,
@@ -584,7 +592,7 @@ export async function setAccountGovernance(
   const keys = Object.keys(flags) as (keyof GovernanceFlags)[];
   if (keys.length === 0) {
     throw new ValidationError(
-      'Ninguna bandera de gobierno dada. Una de: allow-manual, header, control-account, require-subsidiary, currency.'
+      'Ninguna bandera de gobierno dada. Una de: allow-manual, header, control-account, require-subsidiary, currency, monetary.'
     );
   }
   if (flags.currency_code != null && !/^[A-Z]{3}$/.test(flags.currency_code)) {
@@ -607,6 +615,32 @@ export async function setAccountGovernance(
       throw new ValidationError(
         'Una cuenta agrupadora (header=true) no puede aceptar pólizas manuales: fija también allow-manual=false.'
       );
+    }
+
+    // MNE-001-866: a monetary mark is checked on the RESULTING state too: its
+    // currency, a foreign one, and an account of the balance sheet. The CHECK
+    // of 369 holds the first in the database as well.
+    if ((flags.fx_monetary ?? cuenta.fx_monetary) === true) {
+      const currency = flags.currency_code !== undefined ? flags.currency_code : cuenta.currency_code;
+      if (currency == null) {
+        throw new ValidationError({ key: 'error.VALIDATION_ERROR.account_monetary_needs_currency', params: { code: cuenta.code } });
+      }
+      const functional = await client.query<{ functional_currency: string }>(
+        'SELECT functional_currency FROM legal_entities WHERE id = $1',
+        [cuenta.entity_id]
+      );
+      if (currency.trim() === functional.rows[0]?.functional_currency) {
+        throw new ValidationError({
+          key: 'error.VALIDATION_ERROR.account_monetary_in_functional_currency',
+          params: { code: cuenta.code, currency: currency.trim() },
+        });
+      }
+      if (!MONETARY_TYPES.has(cuenta.account_type)) {
+        throw new ValidationError({
+          key: 'error.VALIDATION_ERROR.account_monetary_not_balance_sheet',
+          params: { code: cuenta.code, type: cuenta.account_type },
+        });
+      }
     }
 
     const sets: string[] = [];

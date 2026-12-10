@@ -46,9 +46,9 @@ export type CheckLevel = 'ok' | 'warn' | 'fail';
  *
  * The id is kebab-case English, and it names what the check MEASURES rather
  * than how the check says it. That distinction is the whole point: `name` is
- * prose — the once-Spanish label of `permissionConflicts` already comes from
- * the i18n catalogue (MNE-001-475), the rest is headed there — and translating
- * a label must not rename the thing it labels.
+ * prose — every label comes from the i18n catalogue, by a key of its id
+ * (`doctor.check.<id>`, MNE-001-813) — and translating a label must not rename
+ * the thing it labels.
  * Deriving the id from the label with a slugify would tie the identity back to
  * the prose, which is exactly the defect #253 closed one layer up, where a
  * report's key had been its translated title.
@@ -83,41 +83,37 @@ export interface CheckResult {
  * test can enumerate it. The lookup-table checks are the one exception: their
  * identity already exists as the table they interrogate, so it lives in
  * `LOOKUP_TABLES` next to that table instead of being copied here.
+ *
+ * Each `name` is a getter over `doctor.check.<id with _>` (MNE-001-813), so
+ * every spread of an identity reads the label in the language of the run,
+ * while the id stays a literal: the key follows the identity, never the prose.
  */
 export const CHECK_IDENTITIES = {
-  database: { id: 'database-connection', name: 'Database' },
-  migrations: { id: 'migrations-applied', name: 'Migrations' },
-  entities: { id: 'active-legal-entities', name: 'Legal entities' },
-  accountRoles: { id: 'account-roles-seeded', name: 'Account roles' },
-  withholdingAccounts: { id: 'withholding-roles-follow-layout', name: 'Withholding accounts' },
-  cliConsistency: { id: 'cli-surface-baseline', name: 'CLI consistency' },
-  connectionTransport: { id: 'database-transport-security', name: 'Connection transport' },
-  tenantIsolation: { id: 'rls-enforced-on-connection', name: 'Tenant isolation' },
-  pendingWork: { id: 'work-awaiting-a-human', name: 'Pending work' },
-  credentials: { id: 'fiscal-credential-expiry', name: 'Fiscal credentials' },
-  modelProvider: { id: 'default-provider-usable', name: 'Model provider' },
-  encryptionKey: { id: 'encryption-key-strength', name: 'Encryption key' },
-  retiredContalinkKey: { id: 'global-contalink-key-unread', name: 'Retired Contalink key' },
-  orphanedCapability: { id: 'unreachable-capability', name: 'Orphaned capability' },
-  ledgerIntegrity: { id: 'balances-match-posted-lines', name: 'Ledger integrity' },
-  reopenedPeriods: { id: 'periods-left-open', name: 'Reopened periods' },
-  permissionConflicts: {
-    id: 'conflicting-permissions',
-    // The one label that was Spanish prose. A getter, so each spread of this
-    // identity reads it in the language of the run, while the id stays a
-    // literal (MNE-001-475). The other labels are English and wait their turn.
-    get name(): string {
-      return t('doctor.check.permission_conflicts');
-    },
-  },
-  bankStatements: { id: 'bank-statement-lines-present', name: 'Bank statements complete' },
-  guaranteeTriggers: { id: 'guarantee-triggers-always-on', name: 'Guarantee triggers sealed' },
-  auditorRole: { id: 'auditor-role-privileges', name: 'Auditor role' },
-  memoryConflicts: { id: 'contradicting-precedents', name: 'Memory conflicts' },
-  memoryVisibility: { id: 'precedents-outside-digest', name: 'Memory in the prompt' },
-  memoryVsPolicies: { id: 'precedent-contradicts-policy', name: 'Memory vs policy panel' },
-  xsdValidator: { id: 'anexo24-xsd-validator-on-path', name: 'xmllint' },
-  legalParameters: { id: 'legal-parameters-in-force-today', name: 'Legal parameters' },
+  database: { id: 'database-connection', get name(): string { return t('doctor.check.database_connection'); } },
+  migrations: { id: 'migrations-applied', get name(): string { return t('doctor.check.migrations_applied'); } },
+  entities: { id: 'active-legal-entities', get name(): string { return t('doctor.check.active_legal_entities'); } },
+  accountRoles: { id: 'account-roles-seeded', get name(): string { return t('doctor.check.account_roles_seeded'); } },
+  withholdingAccounts: { id: 'withholding-roles-follow-layout', get name(): string { return t('doctor.check.withholding_roles_follow_layout'); } },
+  cliConsistency: { id: 'cli-surface-baseline', get name(): string { return t('doctor.check.cli_surface_baseline'); } },
+  connectionTransport: { id: 'database-transport-security', get name(): string { return t('doctor.check.database_transport_security'); } },
+  tenantIsolation: { id: 'rls-enforced-on-connection', get name(): string { return t('doctor.check.rls_enforced_on_connection'); } },
+  pendingWork: { id: 'work-awaiting-a-human', get name(): string { return t('doctor.check.work_awaiting_a_human'); } },
+  credentials: { id: 'fiscal-credential-expiry', get name(): string { return t('doctor.check.fiscal_credential_expiry'); } },
+  modelProvider: { id: 'default-provider-usable', get name(): string { return t('doctor.check.default_provider_usable'); } },
+  encryptionKey: { id: 'encryption-key-strength', get name(): string { return t('doctor.check.encryption_key_strength'); } },
+  retiredContalinkKey: { id: 'global-contalink-key-unread', get name(): string { return t('doctor.check.global_contalink_key_unread'); } },
+  orphanedCapability: { id: 'unreachable-capability', get name(): string { return t('doctor.check.unreachable_capability'); } },
+  ledgerIntegrity: { id: 'balances-match-posted-lines', get name(): string { return t('doctor.check.balances_match_posted_lines'); } },
+  reopenedPeriods: { id: 'periods-left-open', get name(): string { return t('doctor.check.periods_left_open'); } },
+  permissionConflicts: { id: 'conflicting-permissions', get name(): string { return t('doctor.check.conflicting_permissions'); } },
+  bankStatements: { id: 'bank-statement-lines-present', get name(): string { return t('doctor.check.bank_statement_lines_present'); } },
+  guaranteeTriggers: { id: 'guarantee-triggers-always-on', get name(): string { return t('doctor.check.guarantee_triggers_always_on'); } },
+  auditorRole: { id: 'auditor-role-privileges', get name(): string { return t('doctor.check.auditor_role_privileges'); } },
+  memoryConflicts: { id: 'contradicting-precedents', get name(): string { return t('doctor.check.contradicting_precedents'); } },
+  memoryVisibility: { id: 'precedents-outside-digest', get name(): string { return t('doctor.check.precedents_outside_digest'); } },
+  memoryVsPolicies: { id: 'precedent-contradicts-policy', get name(): string { return t('doctor.check.precedent_contradicts_policy'); } },
+  xsdValidator: { id: 'anexo24-xsd-validator-on-path', get name(): string { return t('doctor.check.anexo24_xsd_validator_on_path'); } },
+  legalParameters: { id: 'legal-parameters-in-force-today', get name(): string { return t('doctor.check.legal_parameters_in_force_today'); } },
 } as const satisfies Record<string, CheckIdentity>;
 
 export interface DoctorReport {
@@ -195,8 +191,8 @@ export async function checkDatabase(): Promise<CheckResult> {
     return {
       ...CHECK_IDENTITIES.database,
       level: 'fail',
-      detail: `no connection: ${(err as Error).message}`,
-      fix: 'Check DATABASE_URL in .env and that PostgreSQL is running (docker compose up -d postgres)',
+      detail: t('doctor.database.no_connection', { message: (err as Error).message }),
+      fix: t('doctor.database.fix', { command: 'docker compose up -d postgres' }),
     };
   }
 }
@@ -210,7 +206,7 @@ export async function checkMigrations(deps: DoctorDeps): Promise<CheckResult> {
   try {
     onDisk = fs.readdirSync(dir).filter((f) => f.endsWith('.sql'));
   } catch {
-    return { ...CHECK_IDENTITIES.migrations, level: 'warn', detail: `could not read ${dir}` };
+    return { ...CHECK_IDENTITIES.migrations, level: 'warn', detail: t('doctor.migrations.unreadable', { dir }) };
   }
 
   const applied = await query<{ filename: string }>('SELECT filename FROM public.migrations');
@@ -221,11 +217,13 @@ export async function checkMigrations(deps: DoctorDeps): Promise<CheckResult> {
     return {
       ...CHECK_IDENTITIES.migrations,
       level: 'fail',
-      detail: `${missing.length} unapplied: ${missing.slice(0, 3).join(', ')}${missing.length > 3 ? '…' : ''}`,
+      detail: t('doctor.migrations.unapplied', {
+        count: missing.length, list: missing.slice(0, 3).join(', '), truncated: missing.length > 3 ? 'yes' : 'no',
+      }),
       fix: 'npm run migrate',
     };
   }
-  return { ...CHECK_IDENTITIES.migrations, level: 'ok', detail: `${appliedSet.size} applied` };
+  return { ...CHECK_IDENTITIES.migrations, level: 'ok', detail: t('doctor.migrations.ok', { count: appliedSet.size }) };
 }
 
 export async function checkEntities(): Promise<CheckResult> {
@@ -387,7 +385,10 @@ interface LookupTableSpec {
    */
   id: string;
   table: string;
-  /** The label a human reads. Prose: localizable, and never the identity. */
+  /**
+   * The label a human reads. Prose, and never the identity: a getter over
+   * `doctor.check.<id with _>`, read in the language of the run (MNE-001-813).
+   */
   label: string;
   /** Nothing to configure unless this returns rows for the entity. */
   appliesWhen?: { table: string; where?: string };
@@ -406,7 +407,9 @@ export const LOOKUP_TABLES: LookupTableSpec[] = [
   {
     id: 'payroll-account-mapping',
     table: 'payroll_account_mapping',
-    label: 'Payroll GL mapping',
+    get label(): string {
+      return t('doctor.check.payroll_account_mapping');
+    },
     appliesWhen: { table: 'employees', where: "status = 'active'" },
     requiredKeys: { column: 'bucket', values: REQUIRED_BUCKETS },
     level: 'fail',
@@ -416,7 +419,9 @@ export const LOOKUP_TABLES: LookupTableSpec[] = [
   {
     id: 'sat-code-mappings',
     table: 'sat_code_mappings',
-    label: 'SAT product-code mapping',
+    get label(): string {
+      return t('doctor.check.sat_code_mappings');
+    },
     appliesWhen: { table: 'xml_documents' },
     level: 'warn',
     breaks:
@@ -438,7 +443,9 @@ export const LOOKUP_TABLES: LookupTableSpec[] = [
     // forma declare cero impuesto patronal, que es un dato falso ante el IRS.
     id: 'employer-tax-liabilities',
     table: 'employer_tax_liabilities',
-    label: 'Employer tax liabilities (USA)',
+    get label(): string {
+      return t('doctor.check.employer_tax_liabilities');
+    },
     appliesWhen: { table: 'employees', where: "country_code = 'US' AND status = 'active'" },
     level: 'fail',
     breaks:

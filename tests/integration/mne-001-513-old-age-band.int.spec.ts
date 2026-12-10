@@ -31,7 +31,7 @@ describe('the employer old-age quota of a quincena of March 2026, from the migra
     const out = await new MexicoImssEmployerCalculator().calculate({
       pay_frequency: 'quincenal', tax_year: 2026, taxable_wages: 0, sbc_daily: sbc,
       period_start: '2026-03-01', period_end: '2026-03-15', imss_old_age_band_edge: edge,
-      imss_minimum_wage_area: area,
+      imss_minimum_wage_area: area, imss_quota_rounding: 'total_to_the_cent',
       // The registration's work-risk premium, read as the run reads it (MNE-001-927).
       imss_risk_premiums: await readEmployerRiskPremiums({
         tenantId: f.tenantId, entityId: f.entityId, payRunId: 'none', from: '2026-03-01', to: '2026-03-15',

@@ -414,6 +414,9 @@ describe('ataque 5 · la fila de auditoría del reapunte no se puede reescribir'
     enterTenant(f.tenantId);
     const antes = f.roles.cxc;
     const destino = f.cuentas['1130'] ?? f.cuentas['1120'];
+    // MNE-001-956: the earlier attacks left a balance on the cxc account, which
+    // `role_repoint_with_history` = refuse (the default) would keep the role on.
+    await resolvePolicy(ctxDe(f), 'role_repoint_with_history', 'warn', 'ataque@test');
     await setAccountRole(f.entityId, f.tenantId, 'cxc', destino, {
       userId: f.userId, reason: 'ataque: reapunte investigable',
     });

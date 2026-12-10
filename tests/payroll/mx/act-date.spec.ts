@@ -100,6 +100,7 @@ const straddling = {
   pay_frequency: 'weekly' as const,
   tax_year: 2026,
   sbc_daily: 5000, // above 25 UMA in both months, so the cap shows the UMA used
+  imss_quota_rounding: 'total_to_the_cent' as const,
   days_in_period: 7,
   period_start: '2026-01-29',
   period_end: '2026-02-04',
@@ -131,7 +132,7 @@ describe('IMSS and INFONAVIT go by the contribution days of each month', () => {
   it('the employer quota too', async () => {
     const out = await new MexicoImssEmployerCalculator().calculate({
       ...straddling,
-      imss_old_age_band_edge: 'above_upper_edge', imss_minimum_wage_area: { zone: 'general', rule: 'general_zone', declared: true },
+      imss_old_age_band_edge: 'above_upper_edge', imss_minimum_wage_area: { zone: 'general', rule: 'general_zone', declared: true }, imss_quota_rounding: 'total_to_the_cent',
       imss_risk_premiums: { registration: 'A1234567890', windows: [{ seq: 1, kind: 'class_mean', riskClass: 1, premiumPercent: '0.50000', from: '2020-01-01', to: '2030-02-28', source: 'synthetic' }] },
     });
     expect(out.taxable_wages_used).toBeCloseTo(CAPPED_DAYS, 6);

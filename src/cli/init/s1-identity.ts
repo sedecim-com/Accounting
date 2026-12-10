@@ -27,7 +27,12 @@ type Country = keyof typeof CATALOGS;
  * what is actually measured, which is whether any period is open to post into.
  * See `CheckIdentity` in doctor-service for why the two are not the same word.
  */
-const FISCAL_YEAR: CheckIdentity = { id: 'open-fiscal-periods', name: 'Fiscal year' };
+export const FISCAL_YEAR: CheckIdentity = {
+  id: 'open-fiscal-periods',
+  get name(): string {
+    return t('doctor.check.open_fiscal_periods');
+  },
+};
 
 export interface IdentidadDeps {
   cwd?: string;

@@ -1232,8 +1232,10 @@ export const E0_0: Criterio[] = [
       },
       {
         archivo: 'src/ai/doctor-service.ts',
-        de: "  database: { id: 'database-connection', name: 'Database' },",
-        a: "  database: { id: 'Database'.toLowerCase().replace(/ /g, '-'), name: 'Database' },",
+        de: "  database: { id: 'database-connection', get name(): string { return t('doctor.check.database_connection'); } },",
+        a:
+          "  database: { id: t('doctor.check.database_connection').toLowerCase().replace(/ /g, '-'), " +
+          "get name(): string { return t('doctor.check.database_connection'); } },",
         porque:
           'id-calculado-del-rótulo: la llave vuelve a ser la prosa con otro disfraz, que es el defecto que #253 cerró en los informes',
       },
@@ -2226,8 +2228,8 @@ export const E0_0: Criterio[] = [
     //
     // MNE-001-614 is that part 2: `bill` and its CFDI inbox, 40 Spanish
     // strings and 34 English ones without a key. The `innecesaria` reason of
-    // `bill approve` is risk metadata: English in place, it is the one string
-    // the file leaves in the without-key lane, as payment's did. Every
+    // `bill approve` is risk metadata no screen prints; since MNE-001-842 it
+    // and payment's are keys read at registration, outside this block. Every
     // «(s)» is an ICU plural, the approvable statuses are a nested key, and
     // the `detail` column of `bill inbox run` follows the person's language.
     enunciado:

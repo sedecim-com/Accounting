@@ -380,6 +380,12 @@ export const ROLE_MAP: Record<AccountRole, string> = {
   perdida_cambiaria: '6320',
   perdida_baja_activo: '6330',
   utilidad_venta_activo: '4330',
+  // The annual close (MNE-001-867): 3900, 3300 and 3200 of the universal
+  // stratum, so every entity gets them. Never 3100 «Capital Social»: share
+  // capital only moves by a corporate act (NIF C-11).
+  resumen_de_resultados: '3900',
+  resultado_del_ejercicio: '3300',
+  resultados_acumulados: '3200',
 };
 
 /**
@@ -430,6 +436,8 @@ const CODIGOS_FISCALES_MX = new Set([
  * —iva_trasladado e iva_acreditable— NO están aquí a propósito: el motor los
  * pide en cuanto una factura trae impuesto, venga de donde venga, así que una
  * entidad no mexicana los conserva apuntando al estrato fiscal neutro.
+ * MNE-001-988: except the creditable one on a United States entity
+ * (`rolesPara`): the tax of its purchases is cost, and nothing asks for it.
  */
 const ROLES_FISCALES_MX: readonly AccountRole[] = [
   'iva_trasladado_no_cobrado',
@@ -485,11 +493,12 @@ export function cuentasRequeridasPara(esMexicana: boolean): AccountSpec[] {
  * nuevo de la taxonomía. Una segunda lista escrita a mano perdería esa
  * garantía y se desincronizaría en el primer rol que alguien añada.
  */
-export function rolesPara(esMexicana: boolean): Partial<Record<AccountRole, string>> {
+export function rolesPara(esMexicana: boolean, purchaseTaxIsCost = false): Partial<Record<AccountRole, string>> {
   if (esMexicana) return ROLE_MAP;
   const salida: Partial<Record<AccountRole, string>> = {};
   for (const [rol, codigo] of Object.entries(ROLE_MAP) as [AccountRole, string][]) {
     if (ROLES_FISCALES_MX.includes(rol)) continue;
+    if (purchaseTaxIsCost && rol === 'iva_acreditable') continue;
     salida[rol] = ROLES_NEUTROS[rol] ?? codigo;
   }
   return salida;
@@ -518,8 +527,9 @@ export async function seedAccountRoles(
   createdBy: string,
   /** Corre dentro de la transacción del llamador en vez de abrir una propia:
    *  el alta de entidad siembra catálogo y roles en un solo acto.
-   *  `esMexicana` por omisión true: ante la duda, contabilidad mexicana. */
-  options?: { client?: pg.PoolClient; esMexicana?: boolean }
+   *  `esMexicana` por omisión true: ante la duda, contabilidad mexicana.
+   *  `purchaseTaxIsCost` (MNE-001-988): without the creditable-tax role. */
+  options?: { client?: pg.PoolClient; esMexicana?: boolean; purchaseTaxIsCost?: boolean }
 ): Promise<SeedResult> {
   const esMexicana = options?.esMexicana ?? true;
   const run = async (client: pg.PoolClient): Promise<SeedResult> => {
@@ -551,7 +561,7 @@ export async function seedAccountRoles(
 
     let rolesMapped = 0;
     const unmapped: SeedResult['unmapped'] = [];
-    for (const [role, code] of Object.entries(rolesPara(esMexicana))) {
+    for (const [role, code] of Object.entries(rolesPara(esMexicana, options?.purchaseTaxIsCost))) {
       const accountId = byCode.get(code);
       if (!accountId) {
         unmapped.push({ role, code });

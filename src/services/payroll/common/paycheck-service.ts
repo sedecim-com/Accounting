@@ -57,6 +57,7 @@ import {
   type EmploymentSubsidyExcessRule,
 } from '../mx/employment-subsidy.js';
 import { readOldAgeBandEdge, readOldAgeMinimumWageArea } from '../mx/old-age-band.js';
+import { readImssQuotaRounding, type ImssQuotaRounding } from '../mx/imss-quota-rounding.js';
 import {
   readSeparatePaymentIsr,
   isrOfPaycheckInPeriod,
@@ -129,6 +130,8 @@ export interface PaycheckInput {
 /** What the paychecks of one run share, filled by the first paycheck that reads it. */
 export interface RunReadings {
   riskPremiums?: EmployerRiskPremiums;
+  /** How the entity's IMSS quotas reach the cent (MNE-001-945). */
+  imssQuotaRounding?: ImssQuotaRounding;
   /** The Social Security wage base on the run's pay date (MNE-001-275). */
   ssWageBase?: number;
   /** The FUTA wage base and net rate on the run's pay date (MNE-001-327). */
@@ -994,11 +997,19 @@ export async function calculatePaycheck(
       });
     }
 
+    // How both IMSS quotas reach the cent: the side's total or each branch
+    // first. No official text says how the SUA rounds a branch, so the entity's
+    // policy decides (MNE-001-945), read once per run; the engines refuse without it.
+    const imssQuotaRounding = (run.imssQuotaRounding ??= await readImssQuotaRounding({
+      tenantId: input.tenant_id,
+      entityId: period.entity_id,
+    }));
+
     // IMSS employee
     const imssEeCalc = taxRegistry.getRequired('MX', 'imss_employee');
     // The IMSS engines derive their base from `sbc_daily`, not `taxable_wages`.
     const imssEe = leftInPeriod(
-      await imssEeCalc.calculate({ ...baseTaxInput, taxable_wages: 0 }),
+      await imssEeCalc.calculate({ ...baseTaxInput, taxable_wages: 0, imss_quota_rounding: imssQuotaRounding }),
       otherRuns.imssEmployee,
       otherRuns.contributionBase
     );
@@ -1037,6 +1048,7 @@ export async function calculatePaycheck(
     const imssErOfPeriod = await imssErCalc.calculate({
       ...baseTaxInput,
       taxable_wages: 0,
+      imss_quota_rounding: imssQuotaRounding,
       imss_old_age_band_edge: oldAgeBandEdge,
       imss_minimum_wage_area: minimumWageArea,
       imss_risk_premiums: run.riskPremiums,
