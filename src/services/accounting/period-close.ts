@@ -1935,12 +1935,13 @@ export function barrerCuentasDeResultados(
 }
 
 /**
- * Dónde aterriza el resultado del ejercicio, según el panel.
+ * Where the result of the year lands, by the panel: the ROLE whose account
+ * takes it (MNE-001-867), not a code.
  *
- * SOLO el literal 'directo_a_acumulados' funde el año con los anteriores. El
- * defecto y cualquier valor desconocido van por los dos pasos: la 3300
- * conserva identificable lo que ESTE ejercicio ganó hasta que la asamblea
- * resuelva, que es el único camino reversible de los dos.
+ * ONLY the literal 'directo_a_acumulados' merges the year with the earlier
+ * ones. The default and any unknown value go the two-step way: the result of
+ * the year (3300 in the seeded chart) keeps what THIS year earned
+ * identifiable until the asamblea resolves, the only reversible way of the two.
  */
 /**
  * UN VALOR QUE EL PANEL NO CONOCE NO PASA EN SILENCIO.
@@ -1963,12 +1964,42 @@ function avisarValorDesconocido(clave: string, valor: string, elegido: string): 
   );
 }
 
-export function codigoDestinoDelResultado(valorDelPanel: string): '3200' | '3300' {
-  if (valorDelPanel === 'directo_a_acumulados') return '3200';
+export type YearResultDestinationRole = 'resultado_del_ejercicio' | 'resultados_acumulados';
+
+export function yearResultDestinationRole(valorDelPanel: string): YearResultDestinationRole {
+  if (valorDelPanel === 'directo_a_acumulados') return 'resultados_acumulados';
   if (valorDelPanel !== 'dos_pasos_hasta_asamblea') {
     avisarValorDesconocido('destino_del_resultado_del_ejercicio', valorDelPanel, 'dos_pasos_hasta_asamblea');
   }
-  return '3300';
+  return 'resultado_del_ejercicio';
+}
+
+/** The income summary the year's revenue and expenses are closed to (MNE-001-867). */
+const INCOME_SUMMARY_ROLE = 'resumen_de_resultados';
+
+/**
+ * MNE-001-867 (#1068). The accounts the three roles of the close point to, by
+ * role, in the close's own transaction. The account must be of the same
+ * entity: a role row is data a person wrote with `account role set`.
+ *
+ * NOTE: the tenant is the entity's own (legal_entities), not the one of the
+ * async context: a caller that seals with a stale context, as the plan's
+ * behaviour harness does, would otherwise find no role at all.
+ */
+async function closeAccountsByRole(
+  client: pg.PoolClient,
+  entityId: string
+): Promise<Map<string, string>> {
+  const r = await client.query<{ role: string; account_id: string }>(
+    `SELECT ar.role, ar.account_id
+       FROM account_roles ar
+       JOIN legal_entities le ON le.id = ar.entity_id AND le.tenant_id = ar.tenant_id
+       JOIN accounts a ON a.id = ar.account_id AND a.entity_id = ar.entity_id
+      WHERE ar.entity_id = $1 AND ar.qualifier IS NULL
+        AND ar.role = ANY($2::text[])`,
+    [entityId, [INCOME_SUMMARY_ROLE, 'resultado_del_ejercicio', 'resultados_acumulados']]
+  );
+  return new Map(r.rows.map((row) => [row.role, row.account_id]));
 }
 
 export type AccionDeRecierre = 'reversar' | 'incremental' | 'prohibir';
@@ -2029,83 +2060,43 @@ async function generateClosingEntries(
 ): Promise<AsientosDeCierreAnual> {
   const resultado: AsientosDeCierreAnual = { ids: [], reversas: [], avisos: [] };
 
-  // Income Summary (3900 "Resumen de Ingresos y Gastos"), Retained
-  // Earnings (3200 "Resultado de Ejercicios Anteriores") y Resultado del
-  // Ejercicio (3300, el destino de dos pasos).
-  // Resolution is by CODE: both are equity, so matching on account_type
-  // picked the SAME account twice and the Income Summary → Retained
-  // Earnings entry debited and credited itself. The code must be 3200, not
-  // 3100: 3100 is "Capital Social", and sweeping the year's result into
-  // share capital both misstates equity and violates NIF C-11 (capital
-  // social only moves by formal corporate acts).
-  // Por CÓDIGO y no por ROL a propósito: la taxonomía de roles (AccountRole)
-  // no tiene ninguno de capital —ni resultado, ni acumulados, ni resumen—, y
-  // añadirlo es tocar cfdi-taxonomy, fuera de este alcance.
-  // La 3300 se siembra SIN is_system_account, así que su rama del OR no puede
-  // exigirlo; las otras dos lo conservan.
-  const systemAccounts = await client.query<{ id: string; code: string }>(
-    `SELECT id, code FROM accounts
-     WHERE entity_id = $1
-     AND ((is_system_account = true AND code IN ('3900', '3200'))
-          OR code = '3300')`,
-    [entityId]
-  );
-
-  const incomeSummaryId = systemAccounts.rows.find((a) => a.code === '3900')?.id;
-  const retainedEarningsId = systemAccounts.rows.find((a) => a.code === '3200')?.id;
-  const resultadoDelEjercicioId = systemAccounts.rows.find((a) => a.code === '3300')?.id;
-
   // Las tres políticas se leen DENTRO de la transacción del cierre (el
   // cliente del llamador): getPolicy sin cliente toma una segunda conexión
   // del pool y el cierre ya tiene la suya tomada y en transacción.
-  //
-  // Se leen ANTES de decidir si hay cuentas puente porque la del residuo
-  // gobierna también el camino en que NO las hay (ver justo debajo).
   const ctxPanel = { tenantId: await inquilinoDe(client, entityId), entityId };
   const polDestino = await getPolicy(ctxPanel, 'destino_del_resultado_del_ejercicio', client);
   const polRecierre = await getPolicy(ctxPanel, 'cierre_recierre_de_periodo_reabierto', client);
   const polResiduo = await getPolicy(ctxPanel, 'severidad_resultado_sin_barrer', client);
 
-  // SIN CUENTAS PUENTE NO HAY BARRIDO, Y ESO NO ES UN CIERRE.
-  //
-  // Este `return` estaba ANTES de la comprobación de residuo, así que un
-  // catálogo sin la marca de sistema en la 3900 —uno tocado a mano, o
-  // migrado desde otro sistema— hacía que el cierre no emitiera una sola
-  // línea y el periodo pasara igualmente a 'hard_close': el ejercicio entero
-  // sin barrer, sin error y sin aviso, con `closing_entries: 0` como único
-  // vestigio en el rastro. Es exactamente el caso para el que se escribió
-  // severidad_resultado_sin_barrer, y quedaba detrás de la puerta.
-  //
-  // Ahora el residuo decide: un ejercicio sin actividad de resultados cierra
-  // sin ruido, y uno con actividad se detiene nombrando lo que no barrió.
-  if (!incomeSummaryId || !retainedEarningsId) {
-    logger.warn(
-      'Cierre anual: la entidad no tiene resueltas sus cuentas puente (3900 «Resumen de Ingresos y Gastos» y 3200 «Resultado de Ejercicios Anteriores», ambas con is_system_account); no se emite barrido.',
-      { entity_id: entityId, fiscal_period_id: periodId }
-    );
-    await verificarQueElEjercicioBarrio(
-      client,
-      entityId,
-      periodId,
-      polResiduo.value,
-      resultado.avisos
-    );
-    return resultado;
-  }
+  // MNE-001-867 (#1068). THE ACCOUNTS OF THE CLOSE COME BY ROLE, not by code.
+  // Up to this change the sweep looked for 3900 and 3200 with
+  // is_system_account and for 3300 as it was: a migrated client that keeps
+  // its result of the year in 304.01 saw it land on the seeded 3300, outside
+  // its Anexo 24 catalogue. Migration 368 pointed the three roles at exactly
+  // those accounts, so an entity that did not repoint them closes as before.
+  // Retained earnings is never 3100 «Capital Social» (NIF C-11): ROLE_MAP
+  // seeds it on 3200.
+  const closeAccounts = await closeAccountsByRole(client, entityId);
+  const destinationRole = yearResultDestinationRole(polDestino.value);
+  const incomeSummaryId = closeAccounts.get(INCOME_SUMMARY_ROLE);
+  const destinoId = closeAccounts.get(destinationRole);
+  const nombreDestino = destinationRole === 'resultado_del_ejercicio' ? 'Result of the Period' : 'Retained Earnings';
 
-  // El destino pedido puede no existir en un catálogo antiguo; entonces se
-  // cae a 3200 y se dice, en vez de dejar el cierre sin contrapartida.
-  const codigoPedido = codigoDestinoDelResultado(polDestino.value);
-  if (codigoPedido === '3300' && !resultadoDelEjercicioId) {
-    logger.warn(
-      'Cierre anual: la política pide barrer a 3300 «Resultado del Ejercicio» y la entidad no la tiene en su catálogo; se usa 3200.',
-      { entity_id: entityId, fiscal_period_id: periodId }
-    );
+  // WITHOUT THE ROLE THERE IS NO SWEEP, AND THAT IS NOT A CLOSE.
+  //
+  // It used to log, sweep nothing and let the seal die later with
+  // RESULTADO_SIN_BARRER, which named the income accounts and not the cause;
+  // a missing 3300 fell back to 3200 with a log line only. Now the role the
+  // close needs, and is missing, is named with its remedy, and the whole
+  // close rolls back. A year with nothing to sweep needs no bridge and seals
+  // as before.
+  if (!incomeSummaryId || !destinoId) {
+    if ((await unsweptBalances(client, entityId, periodId)).length === 0) return resultado;
+    throw new AccountingError('MISSING_ROLE_ACCOUNT', {
+      key: 'error.MISSING_ROLE_ACCOUNT.year_end_close',
+      params: { role: incomeSummaryId ? destinationRole : INCOME_SUMMARY_ROLE },
+    });
   }
-  const destinoId =
-    codigoPedido === '3300' ? (resultadoDelEjercicioId ?? retainedEarningsId) : retainedEarningsId;
-  const codigoDestino = destinoId === resultadoDelEjercicioId ? '3300' : '3200';
-  const nombreDestino = codigoDestino === '3300' ? 'Result of the Period' : 'Retained Earnings';
 
   // 0. EL CIERRE ANTERIOR, SI LO HAY.
   //
@@ -2275,19 +2266,13 @@ async function generateClosingEntries(
   return resultado;
 }
 
-/**
- * Tras emitir, ninguna cuenta de resultados del ejercicio puede conservar
- * saldo. Con 'bloquear_cierre' (el defecto) la excepción revierte la
- * transacción ENTERA del cierre duro y nombra las cuentas con su saldo.
- */
-export async function verificarQueElEjercicioBarrio(
+/** The revenue and expense accounts that keep a balance over the fiscal year of `periodId`. */
+async function unsweptBalances(
   client: pg.PoolClient,
   entityId: string,
-  periodId: string,
-  valorDelPanel: string,
-  avisos: string[]
-): Promise<void> {
-  const residuos = await client.query<{ code: string; name: string; balance: string }>(
+  periodId: string
+): Promise<Array<{ code: string; name: string; balance: string }>> {
+  const r = await client.query<{ code: string; name: string; balance: string }>(
     `SELECT a.code, a.name, SUM(ab.debit_total - ab.credit_total)::text as balance
      FROM account_balances ab
      JOIN accounts a ON a.id = ab.account_id
@@ -2300,25 +2285,41 @@ export async function verificarQueElEjercicioBarrio(
      ORDER BY a.code`,
     [entityId, periodId]
   );
-  if (residuos.rows.length === 0) return;
+  return r.rows;
+}
 
-  const detalle = residuos.rows
+/**
+ * Tras emitir, ninguna cuenta de resultados del ejercicio puede conservar
+ * saldo. Con 'bloquear_cierre' (el defecto) la excepción revierte la
+ * transacción ENTERA del cierre duro y nombra las cuentas con su saldo.
+ */
+export async function verificarQueElEjercicioBarrio(
+  client: pg.PoolClient,
+  entityId: string,
+  periodId: string,
+  valorDelPanel: string,
+  avisos: string[]
+): Promise<void> {
+  const residuos = await unsweptBalances(client, entityId, periodId);
+  if (residuos.length === 0) return;
+
+  const detalle = residuos
     .map((r) => `${r.code} ${r.name}: ${new Decimal(r.balance).toFixed(4)}`)
     .join('; ');
 
   if (severidadDeResultadoSinBarrer(valorDelPanel) === 'bloquear') {
-    const onlyFraction = await allBelowMinorUnit(client, entityId, residuos.rows);
+    const onlyFraction = await allBelowMinorUnit(client, entityId, residuos);
     throw new AccountingError(
       'RESULTADO_SIN_BARRER',
       {
         key: onlyFraction ? 'error.RESULTADO_SIN_BARRER.subcent' : 'error.RESULTADO_SIN_BARRER',
-        params: { count: residuos.rows.length, detail: detalle },
+        params: { count: residuos.length, detail: detalle },
       }
     );
   }
 
   const aviso =
-    `El cierre dejó ${residuos.rows.length} cuenta(s) de resultados con saldo (${detalle}): ` +
+    `El cierre dejó ${residuos.length} cuenta(s) de resultados con saldo (${detalle}): ` +
     'revisa el barrido antes de firmar los estados del ejercicio.';
   avisos.push(aviso);
   logger.warn(aviso, { entity_id: entityId, fiscal_period_id: periodId });

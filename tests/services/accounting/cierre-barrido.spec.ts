@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import Decimal from 'decimal.js';
 import {
   barrerCuentasDeResultados,
-  codigoDestinoDelResultado,
+  yearResultDestinationRole,
   accionDeRecierre,
   severidadDeResultadoSinBarrer,
   verificarQueElEjercicioBarrio,
@@ -297,11 +297,11 @@ describe('el ejercicio completo del reconocimiento', () => {
 
 describe('las políticas del cierre, leídas por su literal', () => {
   it('el destino del resultado: sólo un literal funde el año con los anteriores', () => {
-    expect(codigoDestinoDelResultado('directo_a_acumulados')).toBe('3200');
-    expect(codigoDestinoDelResultado('dos_pasos_hasta_asamblea')).toBe('3300');
+    expect(yearResultDestinationRole('directo_a_acumulados')).toBe('resultados_acumulados');
+    expect(yearResultDestinationRole('dos_pasos_hasta_asamblea')).toBe('resultado_del_ejercicio');
     // Desconocido → el camino reversible.
-    expect(codigoDestinoDelResultado('lo_que_sea')).toBe('3300');
-    expect(codigoDestinoDelResultado('')).toBe('3300');
+    expect(yearResultDestinationRole('lo_que_sea')).toBe('resultado_del_ejercicio');
+    expect(yearResultDestinationRole('')).toBe('resultado_del_ejercicio');
   });
 
   it('el recierre: desconocido cae en incremental, que no escribe por su cuenta', () => {

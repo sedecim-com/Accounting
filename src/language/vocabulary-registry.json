@@ -1915,6 +1915,27 @@
       "why": "4330 «Utilidad en Venta de Activo Fijo» (account-roles-seed.ts, MNE-001-879 part 3): what the sale of an asset brings above its book value, credited by the draft of `asset dispose --proceeds`. The mirror of `perdida_baja_activo` → `asset_disposal_loss`; Spanish-named like its siblings."
     },
     {
+      "class": "account-role",
+      "where": "account_roles.role",
+      "es": "resumen_de_resultados",
+      "en": "income_summary",
+      "why": "3900 «Resumen de Ingresos y Gastos» (account-roles-seed.ts, MNE-001-867): the bridge the annual close sweeps revenue and expenses to before it moves the net to the destination. «Income Summary» is the name the close already wrote in English (period-close.ts, «Close Income Summary»); Spanish-named like its siblings."
+    },
+    {
+      "class": "account-role",
+      "where": "account_roles.role",
+      "es": "resultado_del_ejercicio",
+      "en": "year_result",
+      "why": "3300 «Resultado del Ejercicio» (account-roles-seed.ts, MNE-001-867): where the two-step close leaves what THIS year earned until the asamblea resolves. `year_result` is the English this registry already gave to the same «resultado del ejercicio» in the panel key `destino_del_resultado_del_ejercicio` → `year_result_destination`; Spanish-named like its siblings."
+    },
+    {
+      "class": "account-role",
+      "where": "account_roles.role",
+      "es": "resultados_acumulados",
+      "en": "retained_earnings",
+      "why": "3200 «Resultado de Ejercicios Anteriores» (account-roles-seed.ts, MNE-001-867): the earned capital of the years before, where `directo_a_acumulados` closes the year. «Retained Earnings» is what the close already wrote in English (period-close.ts) and the subtype the chart gives 3200; Spanish-named like its siblings."
+    },
+    {
       "class": "as-const",
       "where": "src/ai/doctor-service.ts:IVA_ROLES",
       "es": "iva_acreditable",

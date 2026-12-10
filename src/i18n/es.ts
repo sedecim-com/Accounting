@@ -98,6 +98,8 @@ export const ES: Record<keyof typeof EN, string> = {
     'No se pudo determinar el inquilino de la entidad {entity}: el cierre no se registra sin rastro.',
   'error.CIERRE_YA_EMITIDO':
     'El periodo ya emitió su cierre ({entries}) y la política cierre_recierre_de_periodo_reabierto lo prohíbe volver a cerrar: corrígelo por reclasificación explícita, o cambia la política en mnemosine pending.',
+  'error.MISSING_ROLE_ACCOUNT.year_end_close':
+    'El cierre anual no puede barrer el ejercicio: no hay cuenta mapeada al rol "{role}" en esta entidad, {role, select, resumen_de_resultados {el resumen que recibe los ingresos y gastos del año} resultado_del_ejercicio {el resultado del ejercicio, adonde lo manda la política destino_del_resultado_del_ejercicio} resultados_acumulados {los resultados acumulados, adonde la política destino_del_resultado_del_ejercicio manda el año} other {una cuenta del cierre}}. El cierre se revirtió y el periodo sigue en cierre suave. Apunta el rol a la cuenta del catálogo que lo lleva con: mnemosine account role set {role} <código>, y vuelve a cerrar.',
   'error.RESULTADO_SIN_BARRER':
     'El cierre no dejó el ejercicio en cero: {count} cuenta(s) de resultados conservan saldo ({detail}). El cierre se revirtió entero y el periodo sigue abierto: un saldo que sobrevive al cierre siembra mal el ejercicio siguiente. Si el despacho prefiere que esto sólo avise, la política es severidad_resultado_sin_barrer.',
   'error.RESULTADO_SIN_BARRER.subcent':
@@ -2399,7 +2401,7 @@ export const ES: Record<keyof typeof EN, string> = {
   'policy.year_result_destination.why':
     'Después de cerrar diciembre, tu balance general o sigue mostrando lo que ganó este año o lo suma al total acumulado. Es una decisión de presentación, y es tuya.',
   'policy.year_result_destination.what':
-    'Cierro el ejercicio en 3300 y dejo el traspaso a 3200 como un acto aparte y auditado.',
+    'Cierro el ejercicio en la cuenta del rol resultado_del_ejercicio (3300 en el catálogo sembrado) y dejo el traspaso a «Resultado de Ejercicios Anteriores» como un acto aparte y auditado.',
   'policy.year_result_destination.if_skipped':
     'Uso la ruta de dos pasos por «Resultado del Ejercicio».',
   'policy.year_result_destination.option.dos_pasos_hasta_asamblea':
