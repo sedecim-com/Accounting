@@ -178,6 +178,22 @@ describe('T3 · the row is insert-only, and isolated by tenant', () => {
     expect(r.rows[0]).toMatchObject({ rls: true, forced: true });
     expect(r.rows[0].qual).toContain('tenant_id = app_current_tenant()');
   });
+
+  it('the append_only arrays leave mnemosine_app SELECT and INSERT only — or say the role is not here', async () => {
+    const role = await query(`SELECT 1 FROM pg_roles WHERE rolname = 'mnemosine_app'`);
+    if (role.rows.length === 0) {
+      // No role, no privilege to read: criterion E0.3 alone guards the two arrays here.
+      expect(role.rows, 'mnemosine_app does not exist in this cluster').toHaveLength(0);
+      return;
+    }
+    const r = await query<{ can_update: boolean; can_delete: boolean; can_insert: boolean; can_select: boolean }>(
+      `SELECT has_table_privilege('mnemosine_app', 'public.journal_entry_payment_traces', 'UPDATE') AS can_update,
+              has_table_privilege('mnemosine_app', 'public.journal_entry_payment_traces', 'DELETE') AS can_delete,
+              has_table_privilege('mnemosine_app', 'public.journal_entry_payment_traces', 'INSERT') AS can_insert,
+              has_table_privilege('mnemosine_app', 'public.journal_entry_payment_traces', 'SELECT') AS can_select`
+    );
+    expect(r.rows[0]).toEqual({ can_update: false, can_delete: false, can_insert: true, can_select: true });
+  });
 });
 
 describe('T4 · a hard-closed month, and two records at once', () => {

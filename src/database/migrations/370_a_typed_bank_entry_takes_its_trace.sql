@@ -1,5 +1,5 @@
 -- ============================================================
--- 344 · A TYPED BANK ENTRY TAKES ITS TRACE (#612 · MNE-001-595)
+-- 370 · A TYPED BANK ENTRY TAKES ITS TRACE (#612 · MNE-001-595)
 --
 -- The Anexo 24 journal file declares, inside a voucher that moves money, the
 -- instrument that moved it (PolizasPeriodo 1.3: Cheque or Transferencia, with
@@ -16,15 +16,19 @@
 -- So the trace gets its own row: one per entry, written once by
 -- `entry trace record` from the evidence (the CEP, the cheque stub), with a
 -- reason in audit_log. The owner chose this route and authorised this
--- migration on #612 (comment 7118732138, 24 Nov 2026).
+-- migration on #612 (comment 7118732138, 24 Nov 2026), as «344»; that number
+-- went to MNE-001-677, so it takes the next free one, as the backlog says.
 --
 -- INSERT-ONLY, ENFORCED: the trigger below refuses UPDATE, DELETE and
 -- TRUNCATE for everyone. A recorded trace is not corrected here (out of
 -- scope, as on #612): a voucher keeps saying where the money went then.
 --
 -- tenant_id and entity_id: the direct loop of rls-policies.sql gives the
--- table its tenant_isolation policy, with no edit there. The columns, their
--- limits and their CHECK repeat vendor_payments' (064) and the XSD's.
+-- table its tenant_isolation policy. The table is listed in the append_only
+-- arrays of rls-policies.sql and scripts/provision-roles.sql, as the owner
+-- authorised on #612 (comment 7120158357), so mnemosine_app keeps SELECT and
+-- INSERT only. The columns, their limits and their CHECK repeat
+-- vendor_payments' (064) and the XSD's.
 --
 -- CONTRACT: schema, compatible. One new table; no existing row moves.
 -- ============================================================

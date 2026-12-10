@@ -14,7 +14,7 @@ import { assertRastroDePago } from './payment-service.js';
 // `warn` its voucher went out with no node, and the remedy it named (capture
 // it as a payment) meant paying a second time. The owner chose the command over
 // re-recording the purchase (route B, #612 comment 7118732138): the trace gets
-// a row of its own (migration 344), written once from the evidence.
+// a row of its own (migration 370), written once from the evidence.
 //
 // WHAT IT IS NOT. It writes no figure: no entry is created, changed or
 // reversed, which is why it runs in any period state, with no `--force`, as

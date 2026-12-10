@@ -415,7 +415,7 @@ async function cobrosDeClientes(
   return new Map(r.rows.map((x) => [x.id, x]));
 }
 
-/** MNE-001-595 · the trace `entry trace record` kept for a typed bank entry (344). */
+/** MNE-001-595 · the trace `entry trace record` kept for a typed bank entry (370). */
 interface EntryTraceRow {
   id: string;
   journal_entry_id: string;

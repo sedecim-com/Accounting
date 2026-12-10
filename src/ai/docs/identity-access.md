@@ -59,7 +59,9 @@ entity is resolved, its tenant becomes the context automatically.
   provisional ISR), `sat_download_packages` (the SAT packages exactly as
   delivered, the only copy once they expire) and the record of filed returns
   — `filed_tax_returns`, `filed_tax_return_credits` and `tax_balance_uses`,
-  where an amended return is a new row linked to the one it replaces —, where UPDATE, DELETE and TRUNCATE are revoked and a trigger
+  where an amended return is a new row linked to the one it replaces — and
+  `journal_entry_payment_traces` (the trace `entry trace record` gives a typed
+  bank entry, kept as recorded; MNE-001-595), where UPDATE, DELETE and TRUNCATE are revoked and a trigger
   refuses them anyway, reaching the schema owner too. A correction there is a
   new row, never a rewrite. The two layers live in different places: the
   trigger is created by the table's migration and nothing re-creates it if
