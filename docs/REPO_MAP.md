@@ -128,6 +128,7 @@ Fuera de `src/`: `tests/` (unitarias por módulo, `tests/integration/` contra Po
 - `src/services/sat/diot/hechos.ts`
 - `src/services/xml-ingestion/pre-registration-service.ts`
 - `tests/accounting/opening-balance.spec.ts`
+- `tests/accounting/sat-chart-import.spec.ts`
 - `tests/ai/doctor-service.spec.ts`
 - `tests/ai/eval/arnes-cableado.spec.ts`
 - `tests/ai/ingest-service.spec.ts`

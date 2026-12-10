@@ -32,6 +32,11 @@ vi.mock('../../src/services/accounting/fx-revaluation.js', async (importOriginal
 vi.mock('../../src/services/policy/policy-service.js', () => ({
   getPolicy: vi.fn(),
 }));
+// MNE-001-954: the archive writes through the transaction's client, which is a stub here.
+vi.mock('../../src/services/accounting/source-file-archive.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../src/services/accounting/source-file-archive.js')>()),
+  archiveSourceFile: vi.fn(async () => ({ archived: true })),
+}));
 // MNE-001-616: the penny check reads the ledger through report-service. The
 // real helper runs (its SQL reaches the mocked `query`), wrapped in a spy so a
 // test can say which layer was asked, with what, and how many times.
@@ -73,6 +78,8 @@ import {
 import { getPolicy } from '../../src/services/policy/policy-service.js';
 import { queryLedgerNetsWithoutReversalPairs } from '../../src/services/reporting/report-service.js';
 import { closingRate } from '../../src/services/accounting/fx-revaluation.js';
+import { archiveSourceFile } from '../../src/services/accounting/source-file-archive.js';
+import { createHash } from 'node:crypto';
 
 const mockQuery = query as unknown as Mock;
 const ledgerReader = queryLedgerNetsWithoutReversalPairs as unknown as Mock;
@@ -1833,5 +1840,56 @@ describe('importOpeningBalance · --foreign-balances (MNE-001-865)', () => {
     expect(r.escrito).toBe(false);
     expect(r.findings).toContainEqual(expect.objectContaining({ regla: 'APE-FX-CURRENCY', severidad: 'bloquea', numCta: '1110' }));
     expect(mockCrear).not.toHaveBeenCalled();
+  });
+});
+
+// MNE-001-954 · #1078: the balanza the opening was built from is kept by its
+// bytes, in the load's transaction, and the load's audit row names it.
+describe('importOpeningBalance · keeps the file it was built from', () => {
+  const mockArchive = archiveSourceFile as unknown as Mock;
+  const sha = (b: Buffer) => createHash('sha256').update(b).digest('hex');
+
+  it('archives the bytes handed in, with their sha256, before the commit', async () => {
+    const order: string[] = [];
+    mockTx.mockImplementation(async (fn: (c: unknown) => Promise<unknown>) => {
+      const r = await fn({ stub: 'tx' });
+      order.push('commit');
+      return r;
+    });
+    mockArchive.mockImplementation(async () => {
+      order.push('archive');
+      return { archived: true };
+    });
+    const bytes = Buffer.from(XML_SIMPLE, 'utf8');
+    const r = await importOpeningBalance(CTX, { ...OPTS, xml: bytes });
+    expect(r.escrito).toBe(true);
+    expect(mockArchive).toHaveBeenCalledTimes(1);
+    const [client, scope, kind, file, userId] = mockArchive.mock.calls[0] as [unknown, unknown, string, { bytes: Buffer; sha256: string }, string];
+    expect(client).toEqual({ stub: 'tx' });
+    expect(scope).toEqual({ tenantId: 'tenant-1', entityId: 'ent-1' });
+    expect(kind).toBe('trial_balance');
+    expect(file.bytes).toBe(bytes);
+    expect(file.sha256).toBe(sha(bytes));
+    expect(userId).toBe('user-1');
+    expect(order).toEqual(['archive', 'commit']);
+  });
+
+  it('the audit row of the load carries the fingerprint', async () => {
+    await importOpeningBalance(CTX, OPTS);
+    const audited = mockAudit.mock.calls[0][1] as { newValues: Record<string, unknown> };
+    expect(audited.newValues.source_sha256).toBe(sha(Buffer.from(XML_SIMPLE, 'utf8')));
+  });
+
+  it('a dry run keeps nothing', async () => {
+    const r = await importOpeningBalance(CTX, { ...OPTS, dryRun: true });
+    expect(r.escrito).toBe(false);
+    expect(mockArchive).not.toHaveBeenCalled();
+  });
+
+  it('a refused load keeps nothing', async () => {
+    conBase({ cuentas: [cuenta({ code: '1110' })] });
+    const r = await importOpeningBalance(CTX, OPTS);
+    expect(r.escrito).toBe(false);
+    expect(mockArchive).not.toHaveBeenCalled();
   });
 });

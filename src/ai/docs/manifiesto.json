@@ -154,7 +154,7 @@
     "src/cli/bank-command.ts": "1c512694833a187201f826ffcf9b36d31e7fb75e",
     "src/services/webhooks/webhook-service.ts": "93fe9a9747ce70793af6fe399862a51ad7a26528",
     "src/services/integrations/index.ts": "dbc0e6ce18781390ac18dfab30d2f70576156225",
-    "src/database/rls-policies.sql": "1d59aacb2312e9a92bd97b2fc29800288a47ca7b",
+    "src/database/rls-policies.sql": "57ad0ad8d269097b8154d3ec744bb7c45c88d913",
     "src/services/fiscal-credentials/service.ts": "fcdc2c3a961ef32b006b6a3de89bf9409ff029a9",
     "src/services/reporting/report-service.ts": "1251addb9b9eca7fcee06699ff1a4fedd16a4279",
     "src/services/ar/invoice-service.ts": "948a5f5379861c01f94325f9dfc8b81fbc80edaa",

@@ -2,6 +2,7 @@ import { v4 as uuidv4 } from 'uuid';
 import { query, withTransaction } from '../../database/connection.js';
 import { ValidationError } from '../../utils/errors.js';
 import { registrarAuditoria, tenantDe } from '../audit/audit-log.js';
+import { archiveSourceFile, sourceFileOf, sourceText } from './source-file-archive.js';
 import type { PolicyContext } from '../policy/policy-service.js';
 import { assertSatTaxpayer } from '../jurisdiction/jurisdiction.js';
 import {
@@ -697,8 +698,11 @@ export function planSatChartImport(
 
 export interface ImportSatChartOptions {
   entityId: string;
-  /** El texto del CtaCatalogo, tal como salió del sistema de origen. */
-  xml: string;
+  /**
+   * El texto del CtaCatalogo, tal como salió del sistema de origen.
+   * MNE-001-954: as a Buffer, the file's bytes, which an import keeps with their sha256.
+   */
+  xml: string | Buffer;
   userId: string;
   /** Corre todo y NO escribe. */
   dryRun?: boolean;
@@ -769,7 +773,8 @@ export async function importSatChart(
   assertSatTaxpayer(fila, 'catalogo');
   const rfc = fila.tax_id.trim().toUpperCase();
 
-  const lectura = readCtaCatalogo(opts.xml);
+  const source = sourceFileOf(opts.xml);
+  const lectura = readCtaCatalogo(sourceText(opts.xml));
 
   if (lectura.header.rfc !== rfc) {
     throw new ValidationError(
@@ -844,6 +849,11 @@ export async function importSatChart(
     const tenantId = await tenantDe(client, opts.entityId);
     const porCodigo = new Map(existentes.rows.map((e) => [e.code, e.id]));
     const escritas: string[] = [];
+    // MNE-001-954: the file the accounts come from, kept once per entity,
+    // under the tenant the entity query above bound it to.
+    await archiveSourceFile(
+      client, { tenantId: ctx.tenantId, entityId: opts.entityId }, 'chart_of_accounts', source, opts.userId
+    );
 
     for (const c of plan.aCrear) {
       // El id del padre NUNCA se deja en null «por si acaso»: colgar de la
@@ -935,6 +945,8 @@ export async function importSatChart(
           codigo_agrupador_sat: c.codAgrup === '' ? null : c.codAgrup,
           parent_code: c.parentCode,
           origen: `xml-sat:CtaCatalogo:${base.anio}-${base.mes}`,
+          // MNE-001-954: the key to the file's bytes in migration_source_files.
+          source_sha256: source.sha256,
         },
         reason: opts.reason ?? null,
       });
