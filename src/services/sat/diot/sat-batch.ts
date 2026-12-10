@@ -284,6 +284,20 @@ function record(r: RenglonDiot, refuse: (m: KeyedText) => void): string[] {
     taxed(11, 21, d.tasa16.base, d.tasa16.iva);
     amount(49, d.exento.base);
   }
+  // MNE-001-918 · The IVA the month paid and may not credit (MNE-001-906, -908)
+  // fails a requisite of LIVA art. 5o. fr. I. §3.4 (re-read 2026-12-09, quoted
+  // in payables.md) gives each group four boxes: proportion, does not meet the
+  // requisites, exempt, not subject. Field 37 is the second box of the 16 %
+  // group; 45, of the import of intangibles and services. Only the 16 % group:
+  // other rates are refused above. The box closes the record to the rounded
+  // IVA paid, so fields 22 and 37 add to it and 22 stays what the month credits.
+  const notCreditable = r.documentos.reduce((s, x) => s.plus(x.nonCreditableVat ?? '0'), new Decimal(0));
+  if (!notCreditable.isZero()) {
+    const box = t.tipoTercero === '05' ? 44 : 36;
+    amount(box, notCreditable.isNegative()
+      ? notCreditable.toFixed(DECIMALES_DIOT)
+      : new Decimal(toWholeUnits(notCreditable.plus(d.tasa16.iva).toFixed(DECIMALES_DIOT))).minus(toWholeUnits(d.tasa16.iva)).toFixed(0));
+  }
   if (t.tipoTercero === '05') {
     // Field 51 is for DOMESTIC 0 % acts (LIVA art. 2-A). An untaxed bill from a
     // non-resident belongs in field 53 (not subject: no establishment in

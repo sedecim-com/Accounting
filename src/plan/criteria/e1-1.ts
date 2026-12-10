@@ -260,7 +260,7 @@ export const E1_1: Criterio[] = [
     mutantes: [
       {
         archivo: 'src/services/accounting/chart-seed.ts',
-        de: "case 'US': return [...CATALOGO_UNIVERSAL, ...US_FISCAL_STRATUM, ...US_PURCHASE_TAX_UNTIL_988];",
+        de: "case 'US': return [...CATALOGO_UNIVERSAL, ...US_FISCAL_STRATUM];",
         a: "case 'US': return [...CATALOGO_UNIVERSAL, ...ESTRATO_FISCAL_NEUTRO];",
         porque: 'a US entity is seeded neutral again: no account for its federal or state income tax',
       },

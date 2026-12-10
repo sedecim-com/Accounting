@@ -99,6 +99,7 @@ import {
   importAccountMappings,
 } from '../../src/services/accounting/account-service.js';
 import { seedAccountRoles } from '../../src/services/xml-ingestion/account-roles-seed.js';
+import { setAccountRole } from '../../src/services/accounting/account-roles-service.js';
 import { censusWithholdingLayout, describeWithholdingPlan, hasWork } from '../../src/services/accounting/withholding-accounts.js';
 
 type Localized = Error & { localized?: (l?: 'es' | 'en') => string };
@@ -162,6 +163,12 @@ const plan = (lines: string[], work: boolean) => () => {
   vi.mocked(censusWithholdingLayout).mockResolvedValue([{ entityName: 'Entidad Sintetica SA', layout: 'grouped', blocked: false }] as never);
   vi.mocked(describeWithholdingPlan).mockReturnValue(lines);
   vi.mocked(hasWork).mockReturnValue(work);
+};
+const repointed = (balance: string, side: string, documents: number) => () => {
+  vi.mocked(setAccountRole).mockResolvedValue({
+    role: 'cxp', qualifier: null, account_code: '2110-01', accion: 'reapuntado',
+    left_behind: { account_code: '2110', balance, side, open_documents: documents },
+  } as never);
 };
 const IMPORTED = [
   { code: '1130', resultado: 'aplicado' },
@@ -400,6 +407,12 @@ const CASES: Case[] = [
   // ---- account role ----
   { key: 'ledger.account.role.set.would_point', argv: ['account', 'role', 'set', 'banco', '1111', '--qualifier', 'MXN', '--dry-run'], where: 'out',
     en: 'The role banco[MXN] would point to 1111 Bancos (dry-run: nothing was written)\n', es: 'El rol banco[MXN] apuntaría a 1111 Bancos (dry-run: nada se escribió)\n' },
+  // MNE-001-956: under role_repoint_with_history = warn, what the old account keeps, on stderr.
+  { key: 'ledger.account.role.set.left_history', argv: ['account', 'role', 'set', 'cxp', '2110-01'], where: 'err', setup: repointed('2320.00', 'credit', 1),
+    en: '2110 keeps a balance of 2320.00 credit and 1 open document posted through it (role_repoint_with_history = warn): the reads by role no longer find them there.\n',
+    es: '2110 conserva un saldo de 2320.00 acreedor y 1 documento abierto posteado por ella (role_repoint_with_history = warn): las lecturas por rol ya no los encuentran ahí.\n' },
+  { key: 'ledger.account.role.set.left_history', argv: ['account', 'role', 'set', 'cxp', '2110-01'], where: 'err', setup: repointed('0.00', 'zero', 2),
+    en: '2110 keeps a balance of 0.00 and 2 open documents posted through it', es: '2110 conserva un saldo de 0.00 y 2 documentos abiertos posteados por ella' },
   { key: 'ledger.account.role.seed.done', argv: ['account', 'role', 'seed'], where: 'out',
     setup: () => { vi.mocked(seedAccountRoles).mockResolvedValue({ rolesMapped: 1, accountsCreated: ['1111', '2110'], unmapped: [] } as never); },
     en: '✔ 1 role mapped, 2 base accounts created\n', es: '✔ 1 rol mapeado, 2 cuentas base creadas\n' },

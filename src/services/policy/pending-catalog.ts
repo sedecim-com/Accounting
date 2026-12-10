@@ -2289,6 +2289,31 @@ export const POLICY_CATALOG: PolicySpec[] = [
     priority: 57,
   },
   {
+    // MNE-001-956 (#101) · A role repointed away from an account that still has a balance or open
+    // documents. Reader: `setAccountRole` (account-roles-service.ts), once per repoint, only when the
+    // account it leaves has history; any value it does not know fails closed.
+    key: 'role_repoint_with_history',
+    textKey: 'role_repoint_with_history',
+    category: 'contable',
+    question:
+      'A role is repointed with `account role set` away from an account that still has a balance or open documents posted through it: is the repoint made?',
+    impact:
+      'Governs `account role set` when the role already points to another account; account-roles-service.ts reads it only when the account the role leaves has a posted balance other than zero or open documents (invoices and vendor bills still owed whose own entry has a line on that account). With "refuse" the repoint is not made, nothing is written, and the message gives that balance and how many documents. With "warn" the repoint is made, and the output and the audit row give the same figures. Several reads find a document\'s amounts by the role as it is mapped today, not as it was when the document posted: after such a repoint an earlier bill no longer sees its credit note on the payable, so `payment unapply` refuses it as closed short, and paying it releases no VAT from the pending account. A role mapped for the first time, a new qualified variant, and a repoint to the account the role already uses are never refused. The balance is the whole account\'s, even when another role shares it.',
+    options: [
+      { value: 'refuse', label: 'Refuse the repoint while the account it leaves has a balance or open documents' },
+      { value: 'warn', label: 'Repoint it, and give the balance and the open documents it leaves behind' },
+    ],
+    defaultValue: 'refuse',
+    defaultRationale:
+      'No standard decides this: it is control over the mapping that steers posting. The documents already posted keep their lines on the old account, and the reads that look for them by role stop finding them there. Refusing writes nothing until the old account is settled or a person chooses to repoint over it: the conservative option of ADR-0006, and the only one that cannot leave a document unseen without someone deciding it.',
+    whyAsking:
+      'Some firms repoint a role only onto a clean account; others move it mid-year to a subaccount and clear the old one by hand. Until you choose, I refuse a repoint that leaves a balance or open documents behind.',
+    whatIDo:
+      'With "refuse" I refuse the repoint and give the balance and the open documents the old account keeps. With "warn" I repoint it, give the same figures, and keep them in the audit row.',
+    ifSkipped: 'I refuse a repoint that leaves a balance or open documents behind.',
+    priority: 57,
+  },
+  {
     // MNE-001-894 (#1073) · The rate a received CFDI in another currency is born at. Reader:
     // `receivedFxOf` (pre-registration-service.ts), once for each such CFDI, at both doors that
     // turn one into a bill; any value it does not know holds the CFDI, as `hold` does.
@@ -3057,6 +3082,34 @@ export const POLICY_CATALOG: PolicySpec[] = [
     ifSkipped: 'I use the minimum of the area of the employer registration, which is the entity\'s declared zone, or the general minimum while none is declared.',
     priority: 42,
   },
+  // #1076 · MNE-001-945. No official text says how the SUA takes each branch of
+  // the IMSS quota to the cent (LSS art. 39 delegates the determination to the
+  // SUA; its global payment manual lays out the sheet by branch, with no rule).
+  // Read by `readImssQuotaRounding` (payroll/mx/imss-quota-rounding.ts); the
+  // default is the figure before this key, under the owner's standing rule.
+  {
+    key: 'imss_quota_rounding',
+    textKey: 'imss_quota_rounding',
+    jurisdictions: MEXICO_ONLY,
+    category: 'fiscal',
+    question:
+      'When the IMSS quotas of a paycheck are taken to the cent, is the total of each side rounded, or each branch first?',
+    impact:
+      'It decides the IMSS quota withheld from the worker and the employer\'s IMSS quota of every Mexican paycheck, and with them the net pay, the payroll entry, the employer liability and the quota reconciliation sheet, by a cent or two. Read by imss-quota-rounding.ts for both IMSS engines. With "total_to_the_cent" the branches are added unrounded and each side\'s total goes half-up to the cent, the figure before this key. With "per_branch_to_the_cent" each branch goes half-up to the cent first and the total is their sum. For 1 to 15 November 2026 an SBC of 330.57 pays 117.77 and 1,007.03 with the first and 117.76 and 1,007.02 with the second. Either way the arithmetic is decimal, never binary floating point. Paychecks already calculated are not changed.',
+    options: [
+      { value: 'total_to_the_cent', label: 'The branches are added unrounded and each side\'s total goes half-up to the cent' },
+      { value: 'per_branch_to_the_cent', label: 'Each branch goes half-up to the cent first, and the total is their sum' },
+    ],
+    defaultValue: 'total_to_the_cent',
+    defaultRationale:
+      'LSS art. 39 has the employer determine the quotas with the program the IMSS authorizes, and no official text read for this key says how that program takes each branch to the cent. CFF art. 20 counts the fractions of the peso while a contribution is determined and adjusts only the payment. So the default rounds once, on each side\'s total: it keeps every fraction until the end and is the figure the engine gave before this key, so choosing nothing changes nothing (ADR-0006).',
+    whyAsking:
+      'The SUA cédula shows one amount for each branch and worker and adds them, and the IMSS admits differences of cents between the cédula and the summary, but neither the law nor the SUA manual says whether a branch is rounded before it is added, nor how. If your SUA cédula shows a different cent from your payslips, choose the rule that matches it.',
+    whatIDo:
+      'For each Mexican paycheck I compute every branch of the worker\'s and the employer\'s IMSS quota in decimal, over the days of the period, and take them to the cent by this rule. The calculation note of each IMSS row lists the branches and the total. Each branch is settled once per paycheck; the SUA settles a month (a bimester for retirement and old age), so two fortnights can still differ from the cédula by a cent.',
+    ifSkipped: 'I round each side\'s total, as before, and no figure changes.',
+    priority: 42,
+  },
   // #308 · MNE-001-058. Decided by the owner in MNE-001-004. Read by
   // `readFilingRounding` (fiscal/iva-workpaper.ts). The adjustment itself is
   // not an option: CFF art. 20 fixes it (1–50 cents down, 51–99 up).
@@ -3376,6 +3429,33 @@ export const POLICY_CATALOG: PolicySpec[] = [
     priority: 45,
   },
   {
+    // MNE-001-907 (#1075) · Whether the census of bills reclassified as
+    // non-deductible whose VAT a payment left in 1130 also proposes their
+    // correcting drafts. Reader: `draftNonDeductibleVatCorrection`
+    // (accounting/non-deductible-vat-correction.ts).
+    key: 'non_deductible_vat_correction',
+    textKey: 'non_deductible_vat_correction',
+    jurisdictions: MEXICO_ONLY,
+    category: 'contable',
+    question:
+      'A bill reclassified as non-deductible whose VAT a payment left credited in 1130: do I only list it, or also propose its correcting draft?',
+    impact:
+      'It governs `npm run correct:non-deductible-vat`; non-deductible-vat-correction.ts reads it for each request. The census lists each bill the AP door reclassified to the non-deductible expense (cash above the LISR art. 27 fr. III limit) whose VAT its payments released to 1130 anyway, with the month the IVA workpaper credited it and whether that month\'s return is filed, and writes nothing under either answer. With "list_only" a request for drafts is refused and nothing is written. With "draft_correction" a person\'s request writes one draft per bill for `mnemosine review`, DR 1135 / CR 1130, dated the day of its last release, or as cfdi_periodo_cerrado says when that period is not open or its month is filed; nothing is posted and no period is reopened. The complementary return of a filed month is named, never filed.',
+    options: [
+      { value: 'list_only', label: 'List the bills and write nothing' },
+      { value: 'draft_correction', label: 'Propose one draft per bill for a person to post in review' },
+    ],
+    defaultValue: 'list_only',
+    defaultRationale:
+      'The VAT of an expense that is not deductible is not creditable (LIVA art. 5o. fr. I; LISR art. 27 fr. III for cash above the limit), so the correction is due; but it moves the ledger of months that may already be declared, and only a person weighs that against a complementary return. Listing writes nothing, the conservative option of ADR-0006.',
+    whyAsking:
+      'The correction changes the VAT ledger of months your firm may have already declared, and I cannot tell whether you want it proposed now or prefer to settle those months with a complementary return first.',
+    whatIDo:
+      'With "list_only" I name each bill, its VAT in 1130 and the month it was credited, and write nothing. With "draft_correction" I also propose, when a person asks, one draft per bill; a person posts it in review.',
+    ifSkipped: 'I only list the bills: nothing is drafted.',
+    priority: 45,
+  },
+  {
     // T13 · Se añade al final, que es donde crece el catálogo.
     //
     // LA MITAD QUE NO SE PREGUNTA. La balanza y el estado de resultados
@@ -3574,6 +3654,42 @@ export const POLICY_CATALOG: PolicySpec[] = [
     whatIDo:
       'I compare the cash against the limit in force on the payment date and report it; with "draft_reclassification" I leave a draft in the review queue.',
     ifSkipped: 'I signal it and change nothing.',
+    priority: 42,
+  },
+  {
+    // MNE-001-962 (#1075) · LISR art. 27 fr. III speaks of cash payments above
+    // the limit; whether a bill settled in several cash payments is judged by
+    // its total or by each payment is a fork of accepted practice (reviewer 06
+    // of 27 Nov 2026, finding G19). Reader: `cashLimitFinding`
+    // (cash-deductibility.ts), through CASH_MEASURE_KEY.
+    key: 'cash_limit_measured_by',
+    textKey: 'cash_limit_measured_by',
+    jurisdictions: MEXICO_ONLY,
+    category: 'fiscal',
+    question: 'Is cash above the LISR art. 27 fr. III limit measured by the whole expense it settles, or by each payment?',
+    impact:
+      'Governs the finding of `payment create --method cash`; cash-deductibility.ts reads it on each cash payment. ' +
+      'With "operation" the cash is measured against the total of the bills it settles (never less than the payment), ' +
+      'so a 5,000.00 bill paid in cash in 1,900.00, 1,900.00 and 1,200.00 is signalled on every payment, naming the ' +
+      'bill and its 5,000.00. With "payment" each cash payment is measured by itself, and those three are silent. ' +
+      'The CFDI ingestion and `bill approve` measure the CFDI\'s total, which for FormaPago 01 is one payment of the ' +
+      'whole, so they read the same under either answer. What happens with the finding is `cash_over_limit_outside_ingestion`; ' +
+      'nothing is posted.',
+    options: [
+      { value: 'operation', label: 'By the whole expense the cash settles, warning from the first payment' },
+      { value: 'payment', label: 'By each cash payment on its own' },
+    ],
+    defaultValue: 'operation',
+    defaultRationale:
+      'LISR art. 27 fr. III denies the deduction of cash payments above the limit, and LIVA art. 5 fr. I the IVA ' +
+      'credit with it. An expense split into cash payments under the limit is what the rule exists to stop, so ' +
+      'measuring the whole expense is the conservative reading (ADR-0006), and it is the figure the CFDI ingestion ' +
+      'already measures: the two doors agree. It only warns, and the books keep what was posted (NIF A-1).',
+    whyAsking:
+      'The law speaks of payments above the limit; some firms read it as each payment, others as the whole expense paid in cash. The answer decides whether splitting a bill into small cash payments is warned.',
+    whatIDo:
+      'With "operation" I compare the total of the expense the cash settles with the limit in force on the payment date and warn at the first payment; with "payment" I compare each payment by itself.',
+    ifSkipped: 'I measure the whole expense the cash settles.',
     priority: 42,
   },
   {

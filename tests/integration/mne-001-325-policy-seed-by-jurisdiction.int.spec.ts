@@ -100,10 +100,10 @@ afterAll(async () => {
 });
 
 describe('the seed takes only the keys that apply in the tenant’s jurisdictions', () => {
-  it('a tenant whose only entity is of the United States gets the 48 universal keys and the three of the United States (MNE-001-979, MNE-001-977, MNE-001-981), and no rep_*', async () => {
-    expect(US_KEYS).toHaveLength(51);
+  it('a tenant whose only entity is of the United States gets the 49 universal keys and the three of the United States (MNE-001-979, MNE-001-977, MNE-001-981), and no rep_*', async () => {
+    expect(US_KEYS).toHaveLength(52);
     const r = await seedPolicies({ tenantId: usOnly.tenantId });
-    expect(r.inserted).toBe(51);
+    expect(r.inserted).toBe(52);
     const keys = await keysOf(usOnly.tenantId, null);
     expect([...keys].sort()).toEqual(US_KEYS);
     expect(keys.filter((k) => k.startsWith('rep_'))).toEqual([]);
@@ -113,16 +113,16 @@ describe('the seed takes only the keys that apply in the tenant’s jurisdiction
 
   it('a tenant with a Mexican entity gets the whole catalog, its US sister notwithstanding', async () => {
     const r = await seedPolicies({ tenantId: mx.tenantId });
-    expect(r.inserted).toBe(117);
+    expect(r.inserted).toBe(121);
     expect([...(await keysOf(mx.tenantId, null))].sort()).toEqual(ALL_KEYS);
   });
 
   it('an entity seed takes that entity’s jurisdiction, and a given jurisdiction is believed', async () => {
     const t4 = await crearInquilino('MNE-001-325 · entity and jurisdiction seeds', { pais: 'US' });
-    expect((await seedPolicies({ tenantId: t4.tenantId, entityId: t4.entityId })).inserted).toBe(51);
+    expect((await seedPolicies({ tenantId: t4.tenantId, entityId: t4.entityId })).inserted).toBe(52);
     expect([...(await keysOf(t4.tenantId, t4.entityId))].sort()).toEqual(US_KEYS);
     expect(await keysOf(t4.tenantId, null)).toEqual([]);
-    expect((await seedPolicies({ tenantId: t4.tenantId, jurisdiction: 'MX' })).inserted).toBe(114);
+    expect((await seedPolicies({ tenantId: t4.tenantId, jurisdiction: 'MX' })).inserted).toBe(118);
   });
 
   it('a Mexican entity added later brings the Mexican keys on the next seed, and no answer moves', async () => {
@@ -130,7 +130,7 @@ describe('the seed takes only the keys that apply in the tenant’s jurisdiction
     await seedPolicies({ tenantId: t5.tenantId });
     await resolvePolicy({ tenantId: t5.tenantId }, 'zona_horaria', 'America/New_York', 'it');
     await crearEntidadHermana(t5, 'Mexican sister');
-    expect((await seedPolicies({ tenantId: t5.tenantId })).inserted).toBe(66);
+    expect((await seedPolicies({ tenantId: t5.tenantId })).inserted).toBe(69);
     const z = await query<{ status: string; resolved_value: string }>(
       `SELECT status, resolved_value FROM policy_decisions WHERE tenant_id = $1 AND key = 'zona_horaria'`,
       [t5.tenantId]
@@ -140,7 +140,7 @@ describe('the seed takes only the keys that apply in the tenant’s jurisdiction
 
   it('every key reads what it read before for a US entity: the filter hides, it decides nothing', async () => {
     await seedPolicies({ tenantId: usTwin.tenantId, jurisdiction: 'MX' });
-    expect(await keysOf(usTwin.tenantId, null)).toHaveLength(114);
+    expect(await keysOf(usTwin.tenantId, null)).toHaveLength(118);
     for (const spec of POLICY_CATALOG) {
       const filtered = await getPolicy({ tenantId: usOnly.tenantId, entityId: usOnly.entityId }, spec.key);
       const whole = await getPolicy({ tenantId: usTwin.tenantId, entityId: usTwin.entityId }, spec.key);

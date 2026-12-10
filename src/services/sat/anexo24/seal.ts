@@ -10,6 +10,7 @@ import {
 } from '../../fiscal-credentials/certificate.js';
 import { certificateBase64, wipeRsaPrivateKey } from '../../sat-download/ws-security.js';
 import { archivarArtefacto, type ArtefactoArchivado } from './artefactos.js';
+import { deliveryXmlName } from './delivery.js';
 import { documentElements, originalString, type SealableDocument } from './original-string.js';
 import { validateAgainstOfficialXsd, type OfficialSchema } from './official-xsd.js';
 
@@ -128,6 +129,8 @@ export interface SealedDocument {
   sourceHash: string;
   certificateNumber: string;
   artifact: ArtefactoArchivado;
+  /** The SAT name of the XML (delivery.ts), for `-o NAME.zip`. */
+  fileName: string;
 }
 
 /** The refusal under any value but sellar_con_custodia: said by key, before any credential is read. */
@@ -225,7 +228,9 @@ export async function sealArchivedDocument(req: SealRequest): Promise<SealedDocu
     generadoPor: req.userId,
     sealedFrom: source.id,
   });
-  return { xml, sealedFrom: source.id, sourceHash: source.hash_sha256, certificateNumber, artifact };
+  const kind = req.document === 'catalogo' ? 'chart' : req.envelopeType === 'C' ? 'trialBalanceAmended' : 'trialBalanceNormal';
+  const fileName = deliveryXmlName({ rfc: source.rfc, year: req.year, month: req.month }, kind);
+  return { xml, sealedFrom: source.id, sourceHash: source.hash_sha256, certificateNumber, artifact, fileName };
 }
 
 /** Whether the unsealed document with these bytes has a sealed copy archived. */

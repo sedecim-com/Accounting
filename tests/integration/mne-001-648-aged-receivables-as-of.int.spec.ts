@@ -199,9 +199,9 @@ describe('MNE-001-648 · the same reading over REST and for the agent', () => {
       expect(current.balance_basis).toBe('current');
       expect(current.total_book_amount_due).toBe('17700.0000');
 
-      // Payables still read today's balances under a date, and say so (MNE-001-649).
+      // Payables read a stated date the same way since MNE-001-649.
       const payables = await pedir(s, 'GET', `/v1/reports/aged-payables?entity_id=${f.entityId}&as_of_date=${CUTOFF}`);
-      expect((payables.body.data as { balance_basis: string }).balance_basis).toBe('current');
+      expect((payables.body.data as { balance_basis: string }).balance_basis).toBe('as_of_date');
     } finally {
       await s.cerrar();
     }
@@ -219,6 +219,6 @@ describe('MNE-001-648 · the same reading over REST and for the agent', () => {
     expect(current).toContain('"balance_basis":"current"');
     expect(current).toContain('"total_due":"17700.00"');
     const payables = buildReportTools(ctx).find((t) => t.name === 'get_aged_payables') as unknown as typeof tool;
-    expect(await payables.run({ as_of_date: CUTOFF })).toContain('"balance_basis":"current"');
+    expect(await payables.run({ as_of_date: CUTOFF })).toContain('"balance_basis":"as_of_date"');
   });
 });

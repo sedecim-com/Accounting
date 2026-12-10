@@ -607,6 +607,15 @@ export function registerAccountCommand(program: Command, deps: AccountCommandDep
         `${deps.palette.green('✔')} ${res.role}${res.qualifier ? `[${res.qualifier}]` : ''} → ` +
           `${res.account_code} (${res.accion})\n`
       );
+      // MNE-001-956: under role_repoint_with_history = warn, what the old account keeps.
+      if (res.left_behind) {
+        const left = res.left_behind;
+        process.stderr.write(
+          deps.palette.yellow(t('ledger.account.role.set.left_history', {
+            code: left.account_code, balance: left.balance, side: left.side, documents: left.open_documents,
+          })) + '\n'
+        );
+      }
     })
   );
 

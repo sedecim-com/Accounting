@@ -685,7 +685,7 @@ export function registerReportCommand(program: Command, deps: ReportCommandDeps)
         const stated = opts.asOf ?? range?.end_date ?? opts.until;
         const asOf = stated ?? today();
 
-        // MNE-001-648: a stated date is read as that date, as `customer show --as-of` does.
+        // MNE-001-648 and 649: a stated date is read as that date, as `customer show --as-of` does.
         const aging = isAr
           ? await getAgedReceivables(ctx.entityId, {
               asOfDate: asOf, order: 'overdue', limit: pageLimit(opts), offset: opts.offset,
@@ -693,6 +693,7 @@ export function registerReportCommand(program: Command, deps: ReportCommandDeps)
             })
           : await getAgedPayables(ctx.entityId, {
               asOfDate: asOf, order: 'overdue', limit: pageLimit(opts), offset: opts.offset,
+              reconstruct: stated !== undefined,
             });
 
         const rows: Row[] = aging.rows.map((r) => {
@@ -749,13 +750,6 @@ export function registerReportCommand(program: Command, deps: ReportCommandDeps)
               book: aging.total_book_amount_due, functional: ctx.currency, count: aging.total,
             })
           );
-        }
-
-        // The limit of a listing that read today's balances (payables, until
-        // MNE-001-649), said out loud rather than left for an auditor to
-        // discover: the cutoff aged the DUE DATE only.
-        if (aging.balance_basis === 'current' && asOf !== today()) {
-          warn(t('report.aging.as_of_due_dates_only', { date: asOf }));
         }
       })
     );

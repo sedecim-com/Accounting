@@ -19,6 +19,7 @@ import { getPolicy } from '../policy/policy-service.js';
 import { resolvePeriod } from '../accounting/fiscal-calendar-service.js';
 import { IEPS_DUE_ROLE, IEPS_MOVE_TAG, IEPS_UNCOLLECTED_ROLE } from '../accounting/ieps-roles.js';
 import { NEVER_RECEIVABLE_STATUSES, amountDueAsOfSql, voidedAfterSql } from '../ar/customer-service.js';
+import { NEVER_PAYABLE_STATUSES, billAmountDueAsOfSql } from '../ap/bill-amount-due-as-of.js';
 import { HELD_RESTITUTION_TAG } from '../payments/customer-advance.js';
 import { sqlKeepsMexicanBooks } from '../jurisdiction/jurisdiction.js';
 import { minorUnitDecimalsSql } from '../fx/conversion.js';
@@ -2651,7 +2652,7 @@ export const PAYABLE_OPEN_STATUSES = ['approved', 'posted', 'partially_paid'] as
  *   issued on or before it still owed at the end of that day, by the one
  *   definition `customer show --as-of` binds (`amountDueAsOfSql`), in one
  *   statement. A document voided after the cutoff was a receivable that day
- *   (`voidedAfterSql`). Payables still read CURRENT only (MNE-001-649).
+ *   (`voidedAfterSql`). Payables read the same way (`queryAgedPayableRows`).
  *
  * MNE-001-647: a row is in its document's currency and says which, and
  * `book_amount_due` is that balance in the functional currency, at the rate
@@ -2699,16 +2700,41 @@ export async function queryAgedReceivableRows(
   return result.rows;
 }
 
+/**
+ * The payables twin of `queryAgedReceivableRows`, with the same two readings.
+ * AS OF THE CUTOFF (`reconstruct`, MNE-001-649) reads what each bill dated on
+ * or before it still owed at the end of that day (`billAmountDueAsOfSql`),
+ * and a bill voided after the cutoff at what it owed then, in one statement.
+ */
 export async function queryAgedPayableRows(
   entityId: string,
-  opts: { asOfDate: string; order?: AgingOrder }
+  opts: { asOfDate: string; order?: AgingOrder; reconstruct?: boolean }
 ): Promise<AgedPayableRow[]> {
   const orderBy = opts.order === 'overdue' ? 'days_overdue DESC, v.company_name' : 'v.company_name, b.due_date';
+  const columns = `v.id as vendor_id, v.company_name as vendor_name, v.vendor_number,
+      b.id as bill_id, b.bill_number, b.bill_date, b.due_date,
+      b.currency_code, b.total_amount`;
+  if (opts.reconstruct) {
+    // OFFSET 0, as for receivables: the balance of the day runs once per bill.
+    const dated = await query<AgedPayableRow>(
+      `SELECT
+      ${columns}, d.amount_due,
+      ${bookAmountDueSql('b', '$1', 'd.amount_due')} as book_amount_due,
+      ($2::date - b.due_date) as days_overdue
+    FROM bills b
+    JOIN vendors v ON v.id = b.vendor_id
+    CROSS JOIN LATERAL (SELECT ${billAmountDueAsOfSql('$2')} AS amount_due OFFSET 0) d
+    WHERE b.entity_id = $1 AND b.bill_date <= $2::date
+      AND (b.status <> ALL($3::text[]) OR (b.status = 'void' AND ${voidedAfterSql('$2', 'b')}))
+      AND d.amount_due > 0
+    ORDER BY ${orderBy}`,
+      [entityId, opts.asOfDate, [...NEVER_PAYABLE_STATUSES]]
+    );
+    return dated.rows;
+  }
   const result = await query<AgedPayableRow>(
     `SELECT
-      v.id as vendor_id, v.company_name as vendor_name, v.vendor_number,
-      b.id as bill_id, b.bill_number, b.bill_date, b.due_date,
-      b.currency_code, b.total_amount, b.amount_due,
+      ${columns}, b.amount_due,
       ${bookAmountDueSql('b', '$1')} as book_amount_due,
       ($2::date - b.due_date) as days_overdue
     FROM bills b
@@ -2807,13 +2833,14 @@ export async function getAgedReceivables(
 
 export async function getAgedPayables(
   entityId: string,
-  opts: AgingOptions
+  /** `reconstruct`: read the balances of `asOfDate` (MNE-001-649), as `getAgedReceivables` does. */
+  opts: AgingOptions & { reconstruct?: boolean }
 ): Promise<AgingReport<AgedPayableRow>> {
   const all = await queryAgedPayableRows(entityId, opts);
   return {
     entity_id: entityId,
     as_of_date: opts.asOfDate,
-    balance_basis: 'current',
+    balance_basis: opts.reconstruct ? 'as_of_date' : 'current',
     rows: paginate(all, opts.limit, opts.offset),
     total: all.length,
     ...totalAging(all, opts.scale),

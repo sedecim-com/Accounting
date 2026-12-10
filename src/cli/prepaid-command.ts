@@ -1404,7 +1404,7 @@ function enteroPositivo(nombre: string) {
   return (valor: string): number => {
     const n = Number(valor);
     if (!Number.isSafeInteger(n) || n < 0) {
-      throw new InvalidArgumentError(`${nombre} must be a non-negative whole number; got "${valor}".`);
+      throw new InvalidArgumentError(t('cli.flag.error_not_whole_number', { name: nombre, value: valor }));
     }
     return n;
   };

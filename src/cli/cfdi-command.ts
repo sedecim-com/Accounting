@@ -371,6 +371,7 @@ export function registerCfdiCommand(program: Command, deps: CfdiCommandDeps): vo
 
   // ---- cfdi post ---------------------------------------------------
   // MNE-001-418 (#620): the hand door of an issued CFDI, postIssuedCfdiByHand. It asks no model.
+  // MNE-001-897 (#1074): an issued type E goes through it as the customer credit note of its invoice.
   const post = describeCommand(cfdi.command('post').alias('contabilizar'), 'help.cfdi.post.description');
   argumentByKey(post, '<uuid>', 'help.cfdi.post.argument.uuid');
   withContext(post);
@@ -380,7 +381,7 @@ export function registerCfdiCommand(program: Command, deps: CfdiCommandDeps): vo
     risk: 'irreversible',
     agent: false,
     llave: { innecesaria: t('fiscal_mx.cfdi.post.key_unneeded') },
-    writes: 'invoices + invoice_lines + journal_entries + account_balances + pre_registrations + xml_documents',
+    writes: 'invoices + invoice_lines + credit_notes + journal_entries + account_balances + pre_registrations + xml_documents',
   });
   post.addHelpText('after', EJEMPLOS.post);
   post.action((uuid: string, opts: CommonOpts & { account?: string; yes?: boolean; user?: string }) =>
@@ -425,15 +426,17 @@ export function registerCfdiCommand(program: Command, deps: CfdiCommandDeps): vo
           [{
             invoice_number: r.invoice.number, status: r.invoice.status, amount_due: r.invoice.amountDue,
             entry_number: r.entry.number, dry_run: r.dryRun,
+            ...(r.creditNote ? { credit_note_number: r.creditNote.number } : {}),
           }],
           { json: true }
         );
         return;
       }
       const said = { uuid: doc.cfdi_uuid, rfc: doc.receptor_rfc, invoice: r.invoice.number, entry: r.entry.number, due: r.invoice.amountDue };
-      process.stdout.write(
-        dryRun ? `${deps.palette.bold(t('cfdi.post.would_post', said))}\n` : `${deps.palette.green('✔')} ${t('cfdi.post.posted', said)}\n`
-      );
+      const headline = r.creditNote
+        ? t(dryRun ? 'cfdi.post.would_post_credit_note' : 'cfdi.post.posted_credit_note', { ...said, note: r.creditNote.number })
+        : t(dryRun ? 'cfdi.post.would_post' : 'cfdi.post.posted', said);
+      process.stdout.write(dryRun ? `${deps.palette.bold(headline)}\n` : `${deps.palette.green('✔')} ${headline}\n`);
       render(
         r.lines.map((l) => ({ account: l.accountCode, name: l.accountName, debit: l.debit ?? '', credit: l.credit ?? '' })),
         { format: 'table', numeric: ['debit', 'credit'] }
@@ -442,8 +445,13 @@ export function registerCfdiCommand(program: Command, deps: CfdiCommandDeps): vo
       for (const ref of r.references) {
         note(t('cfdi.post.previous_account', { line: ref.line, code: ref.accountCode, name: ref.accountName }));
       }
+      // A note has no concept to code: its dry run ends at the headline and the entry.
       if (dryRun) {
-        note(t('cfdi.post.nothing_written', { id: r.preRegistrationId }));
+        if (!r.creditNote) note(t('cfdi.post.nothing_written', { id: r.preRegistrationId }));
+        return;
+      }
+      if (r.creditNote) {
+        note(t('cfdi.post.credit_note_next', { note: r.creditNote.number, invoice: r.invoice.number, total: r.creditNote.total }));
         return;
       }
       const parked = method === 'PPD' && (await (deps.parkedReceipts ?? listRepAparcados)(ctx.entityId, 1)).length > 0;
