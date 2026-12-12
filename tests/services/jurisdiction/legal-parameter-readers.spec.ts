@@ -33,6 +33,7 @@ const CALL_SITES: Record<string, readonly string[]> = {
   'src/services/payroll/mx/isr-calculator.ts': ['src/services/payroll/mx/isr-calculator.ts'],
   'src/services/payroll/mx/isr-exemption.ts': ['src/services/payroll/mx/isr-exemption.ts'],
   'src/services/payroll/mx/separation-isr.ts': ['src/services/payroll/mx/separation-isr.ts'],
+  'src/services/payroll/mx/social-welfare-exemption.ts': ['src/services/payroll/mx/social-welfare-exemption.ts'],
   'src/services/payroll/usa/federal/fica-calculator.ts': ['src/services/payroll/usa/federal/fica-calculator.ts'],
   'src/services/payroll/usa/federal/fit-calculator.ts': ['src/services/payroll/usa/federal/fit-calculator.ts'],
   'src/services/payroll/usa/federal/futa-calculator.ts': ['src/services/payroll/usa/federal/futa-calculator.ts'],
@@ -68,7 +69,8 @@ describe('LEGAL_PARAMETER_READERS', () => {
   it('lists each (jurisdiction, key) once', () => {
     const ids = LEGAL_PARAMETER_READERS.map((r) => `${r.jurisdiction}|${r.key}`);
     expect(new Set(ids).size).toBe(ids.length);
-    // Counted by hand from the readers: 2 floors, 6 depreciation rates, 5 art. 93 figures, the separation cap,
+    // Counted by hand from the readers: 2 floors, 6 depreciation rates, 7 art. 93 figures (the PTU and Sunday
+    // premium caps of migration 375 among them), the two social-welfare figures of 375, the separation cap,
     // 4 of the subsidy, 8 old-age bands, 5 withholdings, 2 of LISR 27-III/28-XX, the corporate rate, the PTU,
     // 2 of the INFONAVIT credit (the damage insurance, the minimum-wage ceiling), the 2 border-region rates of MNE-001-922,
     // 33 US (the Social Security wage base, the six FICA rates of MNE-001-514, two of the 1099-NEC, three of FUTA,
@@ -77,7 +79,7 @@ describe('LEGAL_PARAMETER_READERS', () => {
     // the two flat rates of supplemental wages and the threshold of the mandatory one, of MNE-001-977;
     // the two de minimis figures of Form 941 line 16, MNE-001-980;
     // the four of the FUTA credit reduction of MNE-001-981: the year's list and the rates of CA, NY and VI).
-    expect(ids.length).toBe(72);
+    expect(ids.length).toBe(76);
   });
 
   it('every key is spelled in the file that reads it (whole, or as a quoted prefix and its last segment)', () => {

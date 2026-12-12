@@ -3145,19 +3145,19 @@ export const ES: Record<keyof typeof EN, string> = {
   'policy.overtime_isr_exemption.question':
     '¿Aplicas a las horas extra que pagas la exención de ISR del art. 93 fr. I de la LISR?',
   'policy.overtime_isr_exemption.impact':
-    'Mueve el ISR retenido en cada recibo con horas extra, y la parte exenta que declara el CFDI de nómina. "exempt_by_law" exenta el 50 % de las horas dobles dentro del límite semanal de la LFT, hasta 5 UMA diarias de la fecha de pago por cada semana del periodo; las horas triples van como una percepción aparte y gravan completas. "taxed_in_full" grava todas las horas extra.',
+    'Mueve el ISR retenido en cada recibo con horas extra, y la parte exenta que declara el CFDI de nómina. "exempt_by_law" exenta el 50 % de las horas dobles dentro del límite semanal de la LFT, hasta 5 UMA diarias de la fecha de pago por cada semana del periodo; las horas triples van como una percepción aparte y gravan completas. El pago por un día de descanso trabajado sin disfrutar de otro en sustitución (percepción `rest_day_worked`) tiene el mismo 50 % y comparte las mismas 5 UMA por semana. "taxed_in_full" grava todas las horas extra y todo día de descanso trabajado.',
   'policy.overtime_isr_exemption.rationale':
     'El art. 93 fr. I de la LISR exenta el 50 % del tiempo extraordinario dentro del límite de la ley laboral (art. 66 de la LFT, fechado por la reforma del DOF 01-05-2026), hasta 5 veces el salario mínimo (la UMA desde el DOF 27-01-2016) por cada semana de servicios. Retener sobre la mitad exenta le retiene de más al trabajador cada periodo. Gravarlas completas es para un despacho que no puede acreditar que las horas se trabajaron, donde el SAT rechazaría la exención.',
   'policy.overtime_isr_exemption.why':
     'La ley exenta una parte de las horas extra, pero sólo de las que de verdad se trabajaron y se registraron. Un despacho con control de asistencia aplica la exención; uno sin él puede preferir retener sobre todas.',
   'policy.overtime_isr_exemption.what':
-    'Con "exempt_by_law" separo cada renglón de horas extra en su parte exenta y su parte gravada y calculo el ISR sobre la gravada. Cada renglón de horas extra debe traer sus `hours`: un renglón sin ellas, o unas horas que, sumadas a los demás renglones y corridas del mismo periodo, pasan el límite semanal de la LFT, detienen la corrida antes de escribir ningún recibo. Con "taxed_in_full" el renglón entero grava y no hacen falta las horas.',
+    'Con "exempt_by_law" separo cada renglón de horas extra en su parte exenta y su parte gravada y calculo el ISR sobre la gravada. Cada renglón de horas extra debe traer sus `hours`: un renglón sin ellas, o unas horas que, sumadas a los demás renglones y corridas del mismo periodo, pasan el límite semanal de la LFT, detienen la corrida antes de escribir ningún recibo. Un renglón `rest_day_worked` no necesita horas ni consume ese límite; su mitad exenta sale del mismo tope semanal que las horas extra. Con "taxed_in_full" el renglón entero grava y no hacen falta las horas.',
   'policy.overtime_isr_exemption.if_skipped':
     'Aplico la exención de la ley.',
   'policy.overtime_isr_exemption.option.exempt_by_law':
     'Exentarlas como dice el art. 93 fr. I de la LISR: la mitad, hasta 5 UMA por semana',
   'policy.overtime_isr_exemption.option.taxed_in_full':
-    'Gravar todas las horas extra, sin exención',
+    'Gravar todas las horas extra y los días de descanso trabajados, sin exención',
 
   'policy.overtime_exempt_weeks.question':
     '¿Cuántas semanas de servicios cuenta un periodo de pago para el tope de horas extra del art. 93 fr. I de la LISR (5 UMA por semana)?',
@@ -3175,6 +3175,40 @@ export const ES: Record<keyof typeof EN, string> = {
     'Los días de calendario del periodo / 7: una quincena son 15/7 semanas',
   'policy.overtime_exempt_weeks.option.whole_weeks_of_period':
     'Sólo las semanas completas del periodo: una quincena son 2 semanas, un mes 4',
+
+  'policy.social_welfare_annual_uma.question':
+    'Para el tope de la previsión social del art. 93 de la LISR (7 y 1 UMA "elevado al año"), ¿cómo se eleva la UMA al año?',
+  'policy.social_welfare_annual_uma.impact':
+    'Mueve la parte exenta de cada percepción `social_welfare` de un trabajador cerca del tope o por encima; la lee social-welfare-exemption.ts. Con "smaller_of_both" el año es el menor entre la UMA diaria × 365 y la UMA anual que publica el INEGI: en 2026 es 42,794.64, así que el límite es 299,562.48 y el piso 42,794.64. Con "daily_times_365" es 117.31 × 365 = 42,818.15: un límite de 299,727.05 y un piso de 42,818.15.',
+  'policy.social_welfare_annual_uma.rationale':
+    'El art. 93 de la LISR limita la exención de la previsión social con el salario mínimo "elevado al año", y desde 2016 el salario mínimo como unidad es la UMA, cuyo valor anual la LDVUMA (art. 4) fija como el mensual × 12, el diario × 30.4 × 12. Elevar la UMA diaria a un año de 365 días es la otra lectura honesta. La opción por omisión toma el año menor, que deja menos margen y retiene más (ADR-0006).',
+  'policy.social_welfare_annual_uma.why':
+    'La ley eleva el salario mínimo al año, y la UMA tiene un valor anual publicado de 364.8 días: dos cifras caben en las palabras.',
+  'policy.social_welfare_annual_uma.what':
+    'En la fecha de pago multiplico el 7 y el 1 de la ley por el año que da esta respuesta, y con ellos topo la previsión social exenta del año de calendario.',
+  'policy.social_welfare_annual_uma.if_skipped':
+    'Tomo el menor de los dos años, que retiene más.',
+  'policy.social_welfare_annual_uma.option.smaller_of_both':
+    'El menor entre la UMA diaria × 365 y la UMA anual que publica el INEGI',
+  'policy.social_welfare_annual_uma.option.daily_times_365':
+    'La UMA diaria × 365',
+
+  'policy.social_welfare_year_income.question':
+    'Para el tope de la previsión social del art. 93 de la LISR, ¿qué ingreso del año mide un recibo contra las 7 UMA?',
+  'policy.social_welfare_year_income.impact':
+    'Mueve la parte exenta de cada percepción `social_welfare`; la lee social-welfare-exemption.ts. El año exenta hasta el mayor entre 1 UMA anual y 7 UMA anuales menos el ingreso del año. Con "greater_of_annual_salary_and_year_to_date" ese ingreso es el mayor entre el annual_salary del contrato y lo acumulado del año con este recibo: un trabajador de 600,000.00 al año tiene 1 UMA anual exenta en el año (42,794.64 con la UMA de 2026) desde el primer recibo. Con "year_to_date" es sólo lo acumulado del año con este recibo: al principio del año sus 50,000.00 de previsión social quedan exentos completos, y la diferencia queda para el cierre del año.',
+  'policy.social_welfare_year_income.rationale':
+    'El art. 93 de la LISR pone el tope sobre el ingreso del año, que ningún recibo conoce antes de diciembre. Más ingreso deja menos margen, así que la opción por omisión cuenta el mayor entre lo que el contrato dice que paga el año y lo que el año ha pagado: nunca exenta más que lo acumulado solo, y retiene más al principio del año (ADR-0006).',
+  'policy.social_welfare_year_income.why':
+    'El tope es anual y la nómina no: un recibo de enero tiene que estimar el año.',
+  'policy.social_welfare_year_income.what':
+    'Para cada renglón social_welfare sumo las percepciones del año de calendario del trabajador distintas de la previsión social y las de este recibo, tomo el mayor entre eso y annual_salary con la opción por omisión, y exento lo que queda del margen del año.',
+  'policy.social_welfare_year_income.if_skipped':
+    'Mido el mayor entre el sueldo del contrato y lo acumulado del año, que retiene más.',
+  'policy.social_welfare_year_income.option.greater_of_annual_salary_and_year_to_date':
+    'El mayor entre el sueldo anual del contrato y lo acumulado del año con este recibo',
+  'policy.social_welfare_year_income.option.year_to_date':
+    'Sólo lo acumulado del año con este recibo',
 
   'policy.isn_taxing_state.question':
     'Para el impuesto sobre nómina (ISN), ¿a qué estado pertenece un trabajador: al estado donde se presta el trabajo, o al del domicilio fiscal del despacho?',
@@ -7427,6 +7461,11 @@ export const ES: Record<keyof typeof EN, string> = {
     '{count} documento(s) de clientes dicen "ivaPending": false, {tax} de IVA que el sistema anterior ya había ' +
     'causado: conservan su tasa, la apertura no aparca ese IVA, y cobrarlos no causa nada: {documents}.',
   // ---- end of MNE-001-946 ----
+  // ---- MNE-001-1005 (#1078): an open payable whose IVA the previous system already credited ----
+  'migration.opening.payable_iva_settled':
+    '{count} documento(s) de proveedores dicen "ivaPending": false, {tax} de IVA que el sistema anterior ya había ' +
+    'acreditado: conservan su tasa, la apertura no aparca ese IVA, y pagarlos no acredita nada: {documents}.',
+  // ---- end of MNE-001-1005 ----
   // ---- MNE-001-865 (#1078): the origin of a balance in another currency, --foreign-balances ----
   'migration.foreign_balances_not_array':
     '--foreign-balances espera un arreglo JSON: un objeto por cuenta, con account, currency y foreignAmount.',

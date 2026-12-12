@@ -231,8 +231,8 @@ const block = (rule: string, account: string, message: string): OpeningFinding =
   mensaje: message,
 });
 
-/** A finding written by key (as `opening-balance.ts` writes its own): the surface renders it. */
-const keyed = (
+/** A finding written by key (as `opening-balance.ts` writes its own): the surface renders it. Shared with `ap/opening-bills.ts`. */
+export const keyed = (
   rule: string,
   severity: OpeningFinding['severidad'],
   account: string,

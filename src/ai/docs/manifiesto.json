@@ -14,8 +14,7 @@
       "src/services/xml-ingestion/cfdi-taxonomy.ts",
       "src/services/integrations/mexico/pac/pac-router.ts",
       "src/api/rest/routes/invoices.ts",
-      "src/ai/ingest-service.ts",
-      "src/services/jurisdiction/border-region.ts"
+      "src/ai/ingest-service.ts"
     ],
     "receivables.md": [
       "src/services/ar/invoice-service.ts",
@@ -131,7 +130,7 @@
     "src/services/accounting/validation.ts": "e4208d85f2037fdca382e25db68be452c03fac18",
     "src/services/accounting/fiscal-calendar-service.ts": "2c553b37b452654d139b0e739cbc10498340cc40",
     "src/cli/entry-command.ts": "e12d3565f2a7ebdd1c506160e3f8e1bc56f386a5",
-    "src/services/accounting/iva-cash-basis.ts": "afa65e8d64b4615a41ddd0e44e74df8e757bc328",
+    "src/services/accounting/iva-cash-basis.ts": "2b2d49b69413f9b28126409c3c0edf80094d3d22",
     "src/services/xml-ingestion/cfdi-taxonomy.ts": "150a12f8b4a4104d9556227146585e8900cbe169",
     "src/services/integrations/mexico/pac/pac-router.ts": "e51f69e09c6cd2906d8174e81291114019f2d27e",
     "src/api/rest/routes/invoices.ts": "2967d00f3144a1ae99624ee64374ccfba9a8b774",
@@ -189,11 +188,10 @@
     "src/services/payroll/common/gl-posting-service.ts": "1ed668061f7b7c8a5fc4de5aeea2f1e8bdb90dac",
     "src/services/payroll/common/benefit-payment.ts": "655d8e81680ea06d9e8869efdf0741d3ff6781dc",
     "src/services/assets/depreciation-math.ts": "edebf07cd43cd047190f46a6a03b31706d304dbc",
-    "src/services/policy/pending-catalog.ts": "57c1dfec6ea5e8b03623bd9cb09f65627bd11c26",
+    "src/services/policy/pending-catalog.ts": "1a2a7a95042bff5ff1f3807e50f3777eda7e8539",
     "src/services/payroll/usa/garnishments/garnishment-engine.ts": "5b9caac7cee198f743658331c289c6ca116e003d",
     "src/services/payroll/common/pay-run-service.ts": "e4d81ae34f234a3ffc8b43187ea3008b07febab5",
-    "src/services/payroll/common/paycheck-service.ts": "795209c523f2726253b38bc84570a4a739c7cd1f",
-    "src/services/payroll/mx/cfdi-nomina-generator.ts": "e7aad1d9a98729bc05025563b9b9fb00a40e7862",
-    "src/services/jurisdiction/border-region.ts": "6d4c12f039073849be3315ee63eaf4a960dc3d67"
+    "src/services/payroll/common/paycheck-service.ts": "4af7f678d3a64c504367cdb65dc3dd50b7b642ca",
+    "src/services/payroll/mx/cfdi-nomina-generator.ts": "e7aad1d9a98729bc05025563b9b9fb00a40e7862"
   }
 }
