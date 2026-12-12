@@ -69,6 +69,7 @@ import { confirmarConReintento, noEntendi, yesNoPrompt } from './kernel/confirma
 import { registerEntrySupportCommands } from './entry-support-command.js';
 import { isKeyValueLine, lineKeysHelp, parseKeyValueLine, SIDE_ALIASES, type LineGrammar } from './kernel/line-spec.js';
 import { AppError } from '../utils/errors.js';
+import { registerEntryTraceRecord } from './entry-trace-command.js';
 import { t, type MessageParams, type TranslationKey } from '../i18n/index.js';
 
 /** A question to confirm, by key (MNE-001-626). */
@@ -1199,6 +1200,17 @@ export function registerEntryCommand(program: Command, deps: EntryCommandDeps): 
       );
     })
   );
+
+  // ---- entry trace record (MNE-001-595) ------------------------------
+  registerEntryTraceRecord(entry, {
+    run: (fn) => run(fn),
+    writeEntityOf: async (opts: CommonOpts) => {
+      bootstrapTenant(opts.tenant);
+      return requireExplicitEntity({ entity: opts.entity }, { home: deps.home });
+    },
+    confirmOrAbort,
+    palette: deps.palette,
+  });
 
   // ---- entry support add|list (MNE-001-875) ---------------------------
   registerEntrySupportCommands(entry, { run, entityOf, announceTarget, confirmOrAbort, palette: deps.palette });

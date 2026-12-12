@@ -67,7 +67,7 @@ describe('the surface obeys the kernel', () => {
     // es el sustantivo español y sus hojas siguen la regla del verbo.
     // `year carry-forward` · `ejercicio arrastre` is the name the catalogue fixed (MNE-001-645).
     // `entry support` · `poliza soporte` is the catalogue's name too (MNE-001-875).
-    const SUBGRUPOS: Record<string, string> = { line: 'renglon', 'carry-forward': 'arrastre', support: 'soporte' };
+    const SUBGRUPOS: Record<string, string> = { line: 'renglon', trace: 'rastro', 'carry-forward': 'arrastre', support: 'soporte' };
     const program = build();
     for (const family of ['entry', 'period', 'year']) {
       for (const sub of find(family, program).commands) {

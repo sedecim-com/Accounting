@@ -4357,6 +4357,39 @@ export const ES: Record<keyof typeof EN, string> = {
     'El periodo {period} está en {status}: no cambia ninguna cifra del mayor; un archivo de pólizas generado ahora declarará este dato.',
   'payment.trace.archived_files':
     '{count, plural, one {# archivo de pólizas} other {# archivos de pólizas}} de {period} se archivaron antes de este complemento: se quedan como están, y uno generado ahora será distinto de ellos.',
+  // MNE-001-595 (#612): the trace of a typed bank entry, recorded once with its evidence.
+  'entry.trace.method': '--method es transfer o check: cómo salió el dinero de la cuenta bancaria. No se escribió nada.',
+  'entry.trace.transfer_fields':
+    'Una transferencia dice a dónde fue el dinero: --to-account y --to-bank (o --to-foreign-bank si el banco es extranjero), y sin --check-number. No se escribió nada.',
+  'entry.trace.check_fields':
+    'Un cheque se registra sólo con su --check-number: el banco emisor y la cuenta de origen son los de la cuenta bancaria que nombra --bank. No se escribió nada.',
+  'entry.trace.beneficiary_required':
+    'El nodo de pago del archivo de pólizas exige su beneficiario: da --beneficiary "<nombre>" como lo nombra la evidencia. No se escribió nada.',
+  'entry.trace.rfc_invalid':
+    '«{rfc}» no es un RFC (12 caracteres para una persona moral, 13 para una física), y el nodo de pago exige el del beneficiario. No se escribió nada.',
+  'entry.trace.reason_required':
+    'Registrar el rastro de una póliza exige --reason "<por qué>", nombrando la evidencia de donde sale: se escribe en la bitácora.',
+  'entry.trace.not_posted':
+    'La póliza {number} está en «{status}»: sólo una póliza contabilizada es comprobante del archivo de pólizas. No se escribió nada.',
+  'entry.trace.mirror': 'La póliza {number} es el espejo de una reversa: no lleva rastro propio. No se escribió nada.',
+  'entry.trace.has_source':
+    'La póliza {number} viene de {source}: su rastro es de ese registro (un pago con `payment trace record`, un cobro con `receipt trace record`). Este comando sólo toma una póliza tecleada sin origen. No se escribió nada.',
+  'entry.trace.no_bank': 'La póliza {number} no mueve ninguna cuenta bancaria, así que su comprobante no declara nodo de pago. No se escribió nada.',
+  'entry.trace.two_banks':
+    'La póliza {number} mueve dos cuentas bancarias ({accounts}): un traspaso entre cuentas propias tiene dos lados y no es este comando. No se escribió nada.',
+  'entry.trace.bank_not_in_entry':
+    'La póliza {number} movió {moved}; «{account}» postea a {candidate}. Registrarla haría que el comprobante declarara un banco que el mayor no movió. No se escribió nada.',
+  'entry.trace.money_in':
+    'La póliza {number} metió dinero a {moved}: este comando registra el rastro del dinero que salió, una transferencia enviada o un cheque girado. No se escribió nada.',
+  'entry.trace.already_recorded':
+    'La póliza {number} ya tiene un rastro con otros valores: un rastro registrado se queda como se registró, y corregirlo no es este comando. No se escribió nada.',
+  'entry.trace.race': '{number} recibió un rastro mientras se registraba éste; no se escribió nada.',
+  'entry.trace.would_record': 'Registraría el rastro de {number}: {fields}',
+  'entry.trace.confirm': '¿Registrar el rastro {fields} en {number}? Se queda como se registra, y no se postea nada en el mayor.',
+  'entry.trace.recorded': '{number}: rastro registrado ({fields}); no se posteó nada',
+  'entry.trace.unchanged': '{number} ya tiene este rastro; no se escribió nada',
+  'entry.trace.dry_run': 'Ensayo: no se escribió nada.',
+  'entry.trace.key_unneeded': 'un rastro por póliza: un reintento con los mismos valores lo encuentra y lo reporta sin cambio',
   'receipt.advance.cfdi_owed':
     'no se debe: un anticipo se documenta con el CFDI de anticipo que emite el cliente (Anexo 20, Apéndice 6), no con un REP',
   'receipt.advance.invoice_already_booked':
@@ -5783,7 +5816,7 @@ export const ES: Record<keyof typeof EN, string> = {
   'error.CFDI_REQUIERE_DECISION.answer_not_followed':
     'La respuesta {decision} = {answer} queda guardada y el CFDI sigue detenido: la póliza que se le propone no tiene renglón en el rol {role}, que es el que la respuesta nombra, así que contabilizarla la ignoraría. No se contabilizó nada.',
   'error.CFDI_REQUIERE_DECISION.answer_entry_not_built':
-    'La respuesta {decision} = {answer} queda guardada y el CFDI sigue detenido: la póliza que lleva su importe a la cuenta {account}, la del rol {role}, todavía no se construye (tarea pendiente), y sus renglones están codificados a otras cuentas. Codifica cada renglón a la {account} con `mnemosine bill inbox edit {id} --line <n> --account {account}` y córrelo de nuevo. No se contabilizó nada.',
+    'La respuesta {decision} = {answer} queda guardada y el CFDI sigue detenido: un renglón está codificado a una cuenta que no es la {account}, la del rol {role}, ni una cuenta de gasto (un renglón codificado a una cuenta de gasto pasa solo a la {account}), así que su importe no caería donde la respuesta dice. Codifícalo a la {account} con `mnemosine bill inbox edit {id} --line <n> --account {account}` y córrelo de nuevo. No se contabilizó nada.',
   'diot.finding.vat_not_creditable':
     'Gasto {billNumber}: {iva} de IVA pagado este mes no son acreditables. Su póliza llevó el IVA al gasto no deducible junto con el gasto (LIVA art. 5o. fr. I), así que el mes acredita 0.00 por él, como el mayor. La DIOT declara el valor de sus actos sin IVA acreditable, y el archivo del SAT declara los {iva} como IVA no acreditable por no cumplir con requisitos: campo 37 del formato 2025, §3.4 (el 45 si el proveedor es extranjero).',
   // ==== end of MNE-001-906 ====
@@ -9809,6 +9842,26 @@ export const ES: Record<keyof typeof EN, string> = {
   'help.entry.void.description':
     'Anula una póliza: un borrador queda anulado y una contabilizada recibe su espejo ligado',
   'help.entry.void.argument.number': 'número o id de la póliza',
+  // MNE-001-595 (#612): the trace of a typed bank entry.
+  'help.entry.trace.description': 'El rastro de pago de un asiento de banco tecleado: la transferencia o el cheque que movió su dinero',
+  'help.entry.trace.record.description':
+    'Registra el rastro de una póliza contabilizada tecleada sin pago detrás, con su evidencia: una vez, auditado, sin postear nada',
+  'help.entry.trace.record.argument.entry': 'número o id de la póliza',
+  'help.entry.trace.record.option.bank': 'cuenta bancaria (nombre o id) de la que salió el dinero; debe postear a la cuenta de mayor que movió la póliza',
+  'help.entry.trace.record.option.method': 'cómo salió el dinero: transfer o check',
+  'help.entry.trace.record.option.to_account': 'cuenta que recibió la transferencia (CtaDest del comprobante del SAT)',
+  'help.entry.trace.record.option.to_bank': 'clave del banco destino en el catálogo c_Banco del SAT (3 dígitos)',
+  'help.entry.trace.record.option.to_foreign_bank': 'nombre del banco destino cuando es extranjero',
+  'help.entry.trace.record.option.check_number': 'número de cheque; sólo con --method check',
+  'help.entry.trace.record.option.beneficiary': 'quién recibió el dinero (Benef del comprobante del SAT)',
+  'help.entry.trace.record.option.beneficiary_rfc': 'RFC de quien recibió el dinero (RFC del comprobante del SAT)',
+  'help.entry.trace.record.option.json': 'salida JSON',
+  'help.entry.trace.record.footer':
+    'Ejemplos:\n' +
+    '  Una compra pagada por SPEI y tecleada como póliza: dale la transferencia de su CEP.\n' +
+    '    mnemosine entry trace record JE-2025-00012 --bank "Operativa BBVA" --method transfer --to-account 014180000000002228 --to-bank 014 --beneficiary "Equipos Sinteticos SA de CV" --beneficiary-rfc ESI010101AB1 --reason "CEP del SPEI"\n' +
+    '  Un cheque: su número; nuestra cuenta bancaria da el banco emisor y la cuenta de origen.\n' +
+    '    mnemosine entry trace record JE-2025-00013 --bank "Operativa BBVA" --method check --check-number 000123 --beneficiary "Equipos Sinteticos SA de CV" --beneficiary-rfc ESI010101AB1 --dry-run',
   // ---- MNE-001-875 · entry support, entry-support-command.ts (issue #1068) ----
   'help.entry.support.description':
     'Los comprobantes de una póliza: liga un CFDI que la entidad tiene, lista las ligas y las pólizas manuales sin ninguno',
@@ -10560,6 +10613,7 @@ export const ES: Record<keyof typeof EN, string> = {
     'generar.',
   'anexo24.voucher.origin.received_credit_note': 'la nota de crédito recibida',
   'anexo24.voucher.origin.payroll_receipt': 'el recibo de nómina del trabajador {employee}',
+  'anexo24.voucher.entry_trace_remedy': 'Si salió por transferencia o cheque, dale su rastro (`{command}`) y vuelve a generar.',
   // ---- MNE-001-875 · entry support (issue #1068) ----
   'anexo24.voucher.origin.linked_support': 'el soporte ligado a la póliza',
   'entry_support.key_unneeded': 'una póliza y un CFDI se ligan una vez: un reintento encuentra la liga y no escribe nada',

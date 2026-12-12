@@ -205,6 +205,8 @@ describe('the locality baseline', () => {
       // MNE-001-875 · they read and write the database only.
       'entry support add': local({ remote: 'server' }),
       'entry support list': local({ remote: 'server', file_outputs: ['output'] }),
+      // MNE-001-595: a new leaf declares its locality. It only writes the database, and --yes answers its confirmation.
+      'entry trace record': local({ remote: 'server' }),
       init: local({ interactive: true }),
       lang: local(),
       login: local({ interactive: true }),

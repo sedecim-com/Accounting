@@ -24,6 +24,7 @@ import { MEMORANDUM_DOCTRINE } from '../../src/services/accounting/sat-agrupador
 import { query, withTransaction } from '../../src/database/connection.js';
 import { registrarAuditoria } from '../../src/services/audit/audit-log.js';
 import { ValidationError } from '../../src/utils/errors.js';
+import { createHash } from 'node:crypto';
 
 const mockQuery = query as unknown as Mock;
 const mockTx = withTransaction as unknown as Mock;
@@ -963,5 +964,66 @@ describe('el informe, que es lo que lee quien migra', () => {
       { entityId: 'e1', userId: 'u1', xml: archivo([{ numCta: 'Z', codAgrup: '' }]) }
     );
     expect(renderSatChartImportReport(r)).toContain('NADA ESCRITO: ver los hallazgos');
+  });
+});
+
+// MNE-001-954 · #1078: the CatalogoCuentas the chart was built from is kept by
+// its bytes, in the transaction that creates the accounts, and each account's
+// audit row names it.
+describe('importSatChart · keeps the file it was built from', () => {
+  const sha = (b: Buffer) => createHash('sha256').update(b).digest('hex');
+  const xml = archivo([{ numCta: '100', codAgrup: '101', nivel: 1 }]);
+
+  /** A transaction client that answers every statement and remembers it. */
+  function recordingTransaction(): { statements: Array<[string, unknown[]]> } {
+    const statements: Array<[string, unknown[]]> = [];
+    mockTx.mockReset();
+    mockTx.mockImplementation(async (fn: (c: unknown) => Promise<unknown>) =>
+      fn({
+        query: vi.fn(async (sql: string, params: unknown[]) => {
+          statements.push([sql, params]);
+          return sql.includes('INSERT INTO accounts')
+            ? { rows: [{ id: `new-${String(params[1])}` }], rowCount: 1 }
+            : { rows: [], rowCount: 1 };
+        }),
+      })
+    );
+    return { statements };
+  }
+
+  beforeEach(() => {
+    mockAudit.mockReset();
+  });
+
+  it('archives the bytes handed in, with their sha256, for this tenant and entity', async () => {
+    conBase([]);
+    const { statements } = recordingTransaction();
+    const bytes = Buffer.from(xml, 'utf8');
+    const r = await importSatChart({ tenantId: 't1' }, { entityId: 'e1', xml: bytes, userId: 'u1' });
+    expect(r.escrito).toBe(true);
+    const archived = statements.filter(([s]) => s.includes('INSERT INTO migration_source_files'));
+    expect(archived).toHaveLength(1);
+    // The tenant the entity query bound, not the session's: the two agree in production.
+    expect(archived[0][1]).toEqual(['t1', 'e1', 'chart_of_accounts', bytes, sha(bytes), bytes.length, 'u1']);
+    expect(mockAudit.mock.calls[0][1]).toMatchObject({
+      entityType: 'account',
+      newValues: { code: '100', source_sha256: sha(bytes) },
+    });
+  });
+
+  it('a dry run keeps nothing', async () => {
+    conBase([]);
+    const { statements } = recordingTransaction();
+    await importSatChart({ tenantId: 't1' }, { entityId: 'e1', xml, userId: 'u1', dryRun: true });
+    expect(statements).toEqual([]);
+    expect(mockTx).not.toHaveBeenCalled();
+  });
+
+  it('a chart that creates nothing keeps nothing: no account cites it', async () => {
+    conBase([existente({ code: '100' })]);
+    const { statements } = recordingTransaction();
+    const r = await importSatChart({ tenantId: 't1' }, { entityId: 'e1', xml, userId: 'u1' });
+    expect(r.creadas).toEqual([]);
+    expect(statements).toEqual([]);
   });
 });

@@ -118,13 +118,17 @@ export function registerAnexo24MigrationCommands(program: Command, deps: Anexo24
     return requireExplicitEntity({ entity: opts.entity }, { home: deps.home });
   };
 
-  const readFile = (file: string): string => {
+  // MNE-001-954: the chart and the trial balance reach their services as the
+  // file's bytes, which a load keeps with their sha256: a decoded string would
+  // give another fingerprint for a file that is not UTF-8.
+  const readBytes = (file: string): Buffer => {
     try {
-      return readFileSync(file, 'utf8');
+      return readFileSync(file);
     } catch {
       throw usageError({ key: 'migration.file_unreadable', params: { file } });
     }
   };
+  const readFile = (file: string): string => readBytes(file).toString('utf8');
 
   // A human reads the report as text; a machine gets the whole report as ONE
   // nested document, through the kernel's --format/--json/-o contract.
@@ -208,7 +212,7 @@ export function registerAnexo24MigrationCommands(program: Command, deps: Anexo24
   chartImport.addHelpText('after', EXAMPLES.chartImport);
   // Creating accounts is a write, not a posting: a wrong account is archived.
   // The agent is still closed, as the catalog row says.
-  declareRisk(chartImport, { risk: 'escritura', agent: false, writes: 'accounts' });
+  declareRisk(chartImport, { risk: 'escritura', agent: false, writes: 'accounts + migration_source_files (the file, once)' });
   chartImport.action((file: string, opts: Opts, cmd: Command) =>
     run(async () => {
       const { dryRun } = gateMutation(cmd, opts as Record<string, unknown>);
@@ -216,7 +220,7 @@ export function registerAnexo24MigrationCommands(program: Command, deps: Anexo24
       const reviewer = await resolveReviewer(ctx.tenantId, opts.user);
       const base = {
         entityId: ctx.entityId,
-        xml: readFile(file),
+        xml: readBytes(file),
         userId: reviewer.userId,
         parcial: opts.partial === true,
         reason: opts.reason ?? null,
@@ -259,7 +263,7 @@ export function registerAnexo24MigrationCommands(program: Command, deps: Anexo24
       'journal_entries + journal_entry_lines (ONE opening entry, posted; ' +
       'a locked draft when the panel key for the opening load mode says so); with --subledger ' +
       'and a posted opening, also invoices + invoice_lines + customers and bills + bill_lines + vendors ' +
-      'for its open documents',
+      'for its open documents; migration_source_files (the trial balance file, once)',
     llave: {
       innecesaria:
         'the ledger refuses a second live opening for the same entity and date ' +
@@ -289,7 +293,7 @@ export function registerAnexo24MigrationCommands(program: Command, deps: Anexo24
       }
       const base = {
         entityId: ctx.entityId,
-        xml: readFile(file),
+        xml: readBytes(file),
         userId: reviewer.userId,
         documentos: openDocuments,
         ...(foreignBalances === undefined ? {} : { foreignBalances }),
