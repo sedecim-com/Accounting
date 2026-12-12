@@ -13,7 +13,7 @@ Notes for the agent:
   config file (./mnemosine.config.json before ~/.mnemosine/config.json).
 - It is listed only on the root help below, but the long spelling
   `--tenant <uuid>` is taken before AND after any subcommand. The short
-  spelling is `-T` at the root and `-t` on the 283 of 447 subcommands
+  spelling is `-T` at the root and `-t` on the 284 of 449 subcommands
   that declare it; the rest answer `-t` with "unknown option", so prefer the
   long spelling and you never have to check.
 - A tenant that is not a UUID exits 2, whichever of the three sources
@@ -2786,6 +2786,7 @@ Commands:
   post|contabilizar [options] <number>      Post ONE entry to the ledger: validates the seven rules, then moves balances
   reverse|reversar [options] <number>       Create the linked posted mirror of an entry (NIF B-1: correct by reversal)
   void|anular [options] <number>            Annul an entry: a draft is marked void, a posted one gets its linked mirror
+  trace|rastro                              The payment trace of a typed bank entry: the transfer or cheque that moved its money
   help [command]                            display help for command
 ```
 
@@ -3209,6 +3210,68 @@ Examples:
   mnemosine entry void JE-2026-00043 --reason "Capturada por duplicado"
   # A POSTED one gets its linked mirror instead; --dry-run says which of the two happens.
   mnemosine entry void JE-2026-00042 --dry-run
+```
+
+### `mnemosine entry trace` (alias: rastro)
+
+```
+Usage: mnemosine entry trace|rastro [options] [command]
+
+The payment trace of a typed bank entry: the transfer or cheque that moved its
+money
+
+Options:
+  -h, --help                          display help for command
+
+Commands:
+  record|registrar [options] <entry>  Record the trace of a posted entry typed
+                                      with no payment behind it, from its
+                                      evidence: once, audited, posting nothing
+  help [command]                      display help for command
+```
+
+#### `mnemosine entry trace record` (alias: registrar)
+
+```
+Usage: mnemosine entry trace record|registrar [options] <entry>
+
+Record the trace of a posted entry typed with no payment behind it, from its
+evidence: once, audited, posting nothing
+
+Arguments:
+  entry                     entry number or id
+
+Options:
+  -e, --entity <idOrName>   legal entity to operate on (defaults to the active
+                            one)
+  -t, --tenant <id>         tenant (firm) whose data to scope to
+  -u, --user <email>        acting user, for attribution and permissions
+  --bank <account>          bank account (name or id) the money went out of; it
+                            must post to the ledger account the entry moved
+  --method <method>         how the money went out: transfer or check
+  --to-account <number>     account that received the transfer (CtaDest of the
+                            SAT voucher)
+  --to-bank <code>          destination bank key from the SAT c_Banco catalogue
+                            (3 digits)
+  --to-foreign-bank <name>  destination bank name when it is a foreign one
+  --check-number <number>   cheque number; only with --method check
+  --beneficiary <name>      who received the money (Benef of the SAT voucher)
+  --beneficiary-rfc <rfc>   RFC of whoever received the money (RFC of the SAT
+                            voucher)
+  --reason <text>           justification recorded in the audit trail (required)
+  --json                    JSON output
+  -y, --yes                 skip the confirmation prompt
+  --dry-run                 compute and show the full effect; write nothing and
+                            call nothing external
+  --idempotency-key <key>   not needed: this command already deduplicates on the
+                            state it writes; accepted and ignored
+  -h, --help                display help for command
+
+Examples:
+  A purchase paid by SPEI and typed as an entry: give it the transfer from its CEP.
+    mnemosine entry trace record JE-2025-00012 --bank "Operativa BBVA" --method transfer --to-account 014180000000002228 --to-bank 014 --beneficiary "Equipos Sinteticos SA de CV" --beneficiary-rfc ESI010101AB1 --reason "CEP of the SPEI"
+  A check: its number; our bank account gives the issuing bank and the origin account.
+    mnemosine entry trace record JE-2025-00013 --bank "Operativa BBVA" --method check --check-number 000123 --beneficiary "Equipos Sinteticos SA de CV" --beneficiary-rfc ESI010101AB1 --dry-run
 ```
 
 ## `mnemosine period` (alias: periodo)

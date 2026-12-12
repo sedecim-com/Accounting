@@ -382,6 +382,50 @@ describe('imss_quota_rounding — the text says no official rule exists, and the
   });
 });
 
+// MNE-001-942 (#1076). The monthly income of a weekly or fortnightly paycheck,
+// which the subsidy decree does not define. The text names its reader, says it
+// is asked only when the two answers differ, gives both figures, and the
+// corpus carries the paragraphs it rests on.
+describe('employment_subsidy_eligibility_base — the text says no official rule exists, and the default withholds more', () => {
+  const s = spec('employment_subsidy_eligibility_base');
+
+  it('names isr-calculator.ts as where it is asked, and employment-subsidy.ts reads the key', () => {
+    expect(s.impact).toMatch(/Asked by isr-calculator\.ts only when the two answers fall on different sides of the cap/);
+    const reader = fs.readFileSync(sourcesNamed('employment-subsidy.ts')[0], 'utf8');
+    expect(reader).toMatch(/EMPLOYMENT_SUBSIDY_ELIGIBILITY_BASE_POLICY = 'employment_subsidy_eligibility_base'/);
+    expect(reader).toMatch(/getPolicy\(ctx, EMPLOYMENT_SUBSIDY_ELIGIBILITY_BASE_POLICY, client\)/);
+    const engine = fs.readFileSync(sourcesNamed('isr-calculator.ts')[0], 'utf8');
+    expect(engine).toMatch(/byPeriods\.greaterThan\(cap\.value\) !== byDays\.greaterThan\(cap\.value\)/);
+  });
+
+  it('the default is the larger income, and the example gives the figure of each answer', async () => {
+    const { EMPLOYMENT_SUBSIDY_ELIGIBILITY_BASES } = await import('../../../src/services/payroll/mx/employment-subsidy.js');
+    expect(s.defaultValue).toBe('period_wage_over_days_times_30_4');
+    expect(s.options.map((o) => o.value)).toEqual([...EMPLOYMENT_SUBSIDY_ELIGIBILITY_BASES]);
+    expect(s.defaultRationale).toMatch(/credits less and withholds more/);
+    expect(s.impact).toMatch(/5,700\.00 is 11,552\.00 a month with the first, over the cap of 11,492\.66, and 11,400\.00 with the second, which gives 264\.30/);
+    expect(new Decimal(5700).dividedBy(15).times('30.4').toFixed(2)).toBe('11552.00');
+  });
+
+  it('the corpus quotes the paragraphs it rests on, with the edition and the day they were read', () => {
+    const manual = fs.readFileSync(path.join(ROOT, 'src/ai/docs/payroll.md'), 'utf8');
+    expect(manual).toContain(
+      '«Cuando los pagos por salarios sean por periodos menores a un mes, la cantidad del subsidio para el empleo que ' +
+        'corresponda a la persona trabajadora, no podrá exceder el monto mensual máximo'
+    );
+    expect(manual).toMatch(/MNE-001-942; DOF 31-12-2025, codigo=5777649, read 2026-12-09/);
+    expect(manual).toMatch(/NEVER present either answer as the decree's/);
+  });
+
+  it('cites no norm it does not carry, in English and in Spanish', () => {
+    const norms = (text: string): string[] =>
+      [...new Set([...text.matchAll(/\b(LISR|RLISR|CFF|LFT|LSS|RMF|NIF [A-E]-\d+)\b/g)].map((m) => m[1]))].sort();
+    expect(s.defaultRationale).toBe(t('policy.employment_subsidy_eligibility_base.rationale', {}, 'en'));
+    expect(norms(s.defaultRationale)).toEqual([]);
+    expect(norms(t('policy.employment_subsidy_eligibility_base.rationale', {}, 'es'))).toEqual([]);
+  });
+});
+
 // MNE-001-754 (#855). The month an undone vendor payment leaves the papers.
 // The text names its reader, says the two callers read it once a month, and
 // cites LIVA art. 5 fr. III only for what the corpus carries of it.

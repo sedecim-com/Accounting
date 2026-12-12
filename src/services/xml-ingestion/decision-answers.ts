@@ -92,7 +92,8 @@ export interface EntryToJudge {
  * `off_role_account`: the classifier follows the answer, but the posting plan
  * opens that role into the document's lines and at least one is coded to an
  * account that is not the role's, so the amount would not land where the answer
- * says. Coding the lines to that account releases it.
+ * says. Coding the lines to that account releases it. MNE-001-1001: a line coded
+ * to an expense account no longer counts, since the plan takes it to the role's.
  *
  * An answer that names the plain expense role asks for no change: it is judged
  * only when no other answer moves the expense, and never by the lines' accounts,

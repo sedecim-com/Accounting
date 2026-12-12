@@ -580,6 +580,73 @@ describe('--show-candidates: quién pudo dejar el residuo', () => {
     expect(c.cobertura).toEqual({ explicado: '3000.0000', sin_explicar: '0.0000' });
   });
 
+  it('tied counterparts of one entry come out in account-code order, whatever the limit cuts (MNE-001-817)', async () => {
+    const f = await crearInquilino('Sospechosos empate');
+    enterTenant(f.tenantId);
+
+    // Twelve equity accounts, 3701 to 3712, created against code order.
+    const codes = Array.from({ length: 12 }, (_, i) => String(3701 + i));
+    const ids: Record<string, string> = {};
+    for (const code of [...codes].reverse()) {
+      const r = await query<{ id: string }>(
+        `INSERT INTO accounts (id, code, name, account_type, fs_category,
+           entity_id, normal_balance, is_active, created_by)
+         VALUES (uuid_generate_v4(), $1, $2, 'equity', 'equity', $3, 'credit', true, $4)
+         RETURNING id`,
+        [code, `Reserva ${code}`, f.entityId, f.userId]
+      );
+      ids[code] = r.rows[0].id;
+    }
+
+    // By hand: one bank payment of 1 200.00 over twelve equity lines of
+    // 100.00 each. Each counterpart takes 1 200 × 100 / 1 200 = 100.0000 of
+    // the effect, so the twelve rows tie on |effect|, date and entry number,
+    // the whole ORDER BY of the read before this task. The lines also go in
+    // against code order.
+    await createJournalEntry(
+      f.entityId,
+      fechaEnPeriodo(1, 15),
+      JournalEntryType.STANDARD,
+      'Reembolso de reservas',
+      [
+        ...[...codes].reverse().map((code) => ({
+          account_id: ids[code],
+          debit_amount: '100.0000',
+          credit_amount: null,
+          description: code,
+        })),
+        { account_id: f.cuentas['1111'], debit_amount: null, credit_amount: '1200.0000', description: 'Salida de banco' },
+      ],
+      f.userId,
+      { autoPost: true }
+    );
+
+    const read = (limit: number) =>
+      conciliarFlujoDeEfectivo(f.entityId, {
+        startDate: ENERO.desde,
+        endDate: ENERO.hasta,
+        derivado: derivado('0.0000'),
+        candidatos: limit,
+      });
+
+    // Every row keeps its figure and its motive; only the order is fixed.
+    const all = await read(12);
+    expect(all.candidatos!.map((s) => [s.counterpart_code, s.efecto_en_efectivo, s.motivo])).toEqual(
+      codes.map((code) => [code, '-100.0000', 'sin_reclamar'])
+    );
+    expect(all.residuo.importe).toBe('1200.0000');
+    expect(all.cobertura).toEqual({ explicado: '1200.0000', sin_explicar: '0.0000' });
+
+    // A limit that cuts between the tied rows keeps the lowest codes, every
+    // time: limit 1 asks the read for 4 rows, limit 2 for 8.
+    for (let run = 0; run < 3; run++) {
+      const one = await read(1);
+      expect(one.candidatos!.map((s) => s.counterpart_code)).toEqual(['3701']);
+      expect(one.cobertura).toEqual({ explicado: '100.0000', sin_explicar: '1100.0000' });
+      expect((await read(2)).candidatos!.map((s) => s.counterpart_code)).toEqual(['3701', '3702']);
+    }
+  });
+
   it('dice cuánto NO explican: una cobertura parcial no se lee como completa', async () => {
     const f = await crearInquilino('Sospechosos cobertura parcial');
     enterTenant(f.tenantId);

@@ -1,4 +1,4 @@
-import type { EmploymentSubsidyRounding } from '../mx/employment-subsidy.js';
+import type { EmploymentSubsidyRounding, EmploymentSubsidyEligibilityBase } from '../mx/employment-subsidy.js';
 import type { OldAgeBandEdge, OldAgeMinimumWageArea } from '../mx/old-age-band.js';
 import type { EmployerRiskPremiums } from '../mx/risk-premium.js';
 import type { ImssQuotaRounding } from '../mx/imss-quota-rounding.js';
@@ -61,6 +61,12 @@ export interface TaxInput {
   // How the employment subsidy is rounded: a policy of the entity, read by
   // the caller (`readEmploymentSubsidyRounding`), never chosen by the engine.
   employment_subsidy_rounding?: EmploymentSubsidyRounding;
+  // The monthly income of a period shorter than a month, against the subsidy's
+  // cap (MNE-001-942): the answer, or its reader, which the engine calls only
+  // when the two answers fall on different sides of the cap.
+  employment_subsidy_eligibility_base?:
+    | EmploymentSubsidyEligibilityBase
+    | (() => Promise<EmploymentSubsidyEligibilityBase>);
   // How an SBC meets the edge of a band of the employer old-age quota: a
   // policy of the entity too, read by the caller (`readOldAgeBandEdge`).
   imss_old_age_band_edge?: OldAgeBandEdge;

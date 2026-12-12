@@ -156,6 +156,28 @@ describe('the gesture: --dry-run, then --yes', () => {
     expect(m.importOpeningBalance.mock.calls[0][1]).not.toHaveProperty('chartXml');
   });
 
+  // MNE-001-954 · #1078: the services archive the file as it is on disk, so
+  // the CLI hands them its bytes, not a decoded string: a file that is not
+  // UTF-8 would come back from a string with other bytes and another sha256.
+  it('chart import and opening-balance import hand the services the file bytes, the same to the preview and the apply', async () => {
+    const latin1 = path.join(path.dirname(FILE), 'latin1.xml');
+    const bytes = Buffer.from([0x3c, 0x61, 0x20, 0x62, 0x3d, 0x22, 0xed, 0x22, 0x2f, 0x3e]); // <a b="í"/> in ISO-8859-1
+    writeFileSync(latin1, bytes);
+    m.importOpeningBalance.mockResolvedValueOnce(opening(false)).mockResolvedValueOnce(opening(true));
+    expect(await build().run('opening-balance', 'import', latin1, '--yes')).toBe(0);
+    const opened = m.importOpeningBalance.mock.calls.map((c) => (c[1] as { xml: unknown }).xml);
+    expect(opened).toHaveLength(2);
+    for (const xml of opened) expect(Buffer.isBuffer(xml) && xml.equals(bytes)).toBe(true);
+
+    m.importSatChart
+      .mockResolvedValueOnce({ puedeImportarse: true, completa: true, escrito: false, aCrear: [] })
+      .mockResolvedValueOnce({ puedeImportarse: true, completa: true, escrito: true, aCrear: [] });
+    expect(await build().run('chart', 'import', latin1, '--yes')).toBe(0);
+    const charted = m.importSatChart.mock.calls.map((c) => (c[1] as { xml: unknown }).xml);
+    expect(charted).toHaveLength(2);
+    for (const xml of charted) expect(Buffer.isBuffer(xml) && xml.equals(bytes)).toBe(true);
+  });
+
   // MNE-001-865 · #1078: the balances in another currency, per account.
   it('--foreign-balances reaches the preview and the apply as the same array; a file that is not one exits 2', async () => {
     const dollars = path.join(path.dirname(FILE), 'dollars.json');
