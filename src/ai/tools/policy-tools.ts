@@ -320,7 +320,7 @@ export const TOPE_DEL_PANEL = 30000;
 /**
  * A free-text value cannot make a compact row unpredictable in size. Catalog
  * values average 10 characters; only a typed answer reaches this. At 120 the
- * worst case (every key a long typed answer) stopped fitting TOPE_DEL_PANEL at
+ * worst case (every key a long typed answer) stopped fitting the panel budget at
  * 123 keys (MNE-001-1004); at 80 it fits again, with room for the keys still
  * to come (tests/ai/tools/policy-tools.spec.ts checks it on the whole catalog).
  */
