@@ -5,6 +5,7 @@ import { legalParameterAt } from '../../jurisdiction/legal-parameters.js';
 import { getPolicy } from '../../policy/policy-service.js';
 import { getTaxParameters, requiredParameter } from '../tax-engine/tax-tables.js';
 import { earnsTheMinimumWage } from './minimum-wage-worker.js';
+import { SOCIAL_WELFARE_EARNING, socialWelfareRoom } from './social-welfare-exemption.js';
 
 // ============================================================
 // THE EXEMPT PART OF AN EARNING (LISR art. 93 · #297, MNE-001-062)
@@ -40,6 +41,17 @@ export const YEAR_END_BONUS_EXEMPT_CAP_KEY = 'income_tax.exempt_cap.aguinaldo_um
 
 /** The art. 93 fr. XIV cap for the vacation premium, in daily UMA per calendar year. */
 export const VACATION_PREMIUM_EXEMPT_CAP_KEY = 'income_tax.exempt_cap.vacation_premium_uma';
+/**
+ * The art. 93 fr. XIV cap for the PTU, in daily UMA per calendar year
+ * (migration 375). The earning type `ptu` is named here first: the PTU run of
+ * MNE-001-943 (#1419) must write its lines with this same type.
+ */
+export const PTU_EXEMPT_CAP_KEY = 'income_tax.exempt_cap.ptu_uma';
+export const PTU_EARNING = 'ptu';
+
+/** The art. 93 fr. XIV cap for the Sunday premium, in daily UMA per Sunday worked (migration 375). */
+export const SUNDAY_PREMIUM_EXEMPT_CAP_KEY = 'income_tax.exempt_cap.sunday_premium_uma_per_sunday';
+export const SUNDAY_PREMIUM_EARNING = 'sunday_premium';
 
 /**
  * The earning types with a cap of their own (see migration 008), and the key
@@ -48,6 +60,7 @@ export const VACATION_PREMIUM_EXEMPT_CAP_KEY = 'income_tax.exempt_cap.vacation_p
 const EXEMPT_CAP_BY_EARNING_TYPE: Readonly<Record<string, string>> = {
   aguinaldo: YEAR_END_BONUS_EXEMPT_CAP_KEY,
   prima_vacacional: VACATION_PREMIUM_EXEMPT_CAP_KEY,
+  [PTU_EARNING]: PTU_EXEMPT_CAP_KEY,
 };
 
 /** The two parts of one earning for ISR. They always add up to its amount. */
@@ -77,6 +90,8 @@ export interface IsrExemptionContext {
   entityId: string;
   /** Calendar days of the pay period, inclusive: the weeks of service of fr. I. */
   periodDays: number;
+  /** 'YYYY-MM-DD', the first day of the pay period: the Sundays of fr. XIV are counted from it. */
+  periodStart?: string;
   /**
    * `employees.annual_salary`, the contractual wage: whether the worker earns
    * the minimum wage of their zone (fr. I, first sentence). Absent = unknown,
@@ -132,6 +147,7 @@ export async function isrPartsOf(
   const rooms = new Map<string, Decimal>();
   const parts: IsrParts[] = [];
   let overtime: OvertimeLaw | null = null;
+  let sundays: SundayLaw | null = null;
   for (const e of earnings) {
     const capKey = Object.hasOwn(EXEMPT_CAP_BY_EARNING_TYPE, e.earning_type)
       ? EXEMPT_CAP_BY_EARNING_TYPE[e.earning_type]
@@ -153,6 +169,15 @@ export async function isrPartsOf(
       const p = overtimeParts(e, overtime);
       overtime.room = overtime.room.minus(p.exempt);
       parts.push(p);
+    } else if (mx && e.earning_type === SUNDAY_PREMIUM_EARNING) {
+      sundays ??= await sundayLaw(mx);
+      parts.push(splitAgainstCap(e.amount, sundays.left > 0 ? sundays.cap : 0));
+      sundays.left -= 1;
+    } else if (mx && e.earning_type === SOCIAL_WELFARE_EARNING) {
+      const left = rooms.get(e.earning_type) ?? (await socialWelfareRoom(mx, earnings));
+      const welfare = splitAgainstCap(e.amount, left);
+      rooms.set(e.earning_type, left.minus(welfare.exempt));
+      parts.push(welfare);
     } else {
       parts.push({ exempt: new Decimal(0), taxable: new Decimal(e.amount) });
     }
@@ -324,6 +349,59 @@ function overtimeParts(e: IsrEarning, law: OvertimeLaw): IsrParts {
     }
   }
   return splitAgainstCap(e.amount, Decimal.min(law.room, new Decimal(e.amount).times(law.share).toDecimalPlaces(2)));
+}
+
+// ── LISR ART. 93 FR. XIV · THE SUNDAY PREMIUM (MNE-001-937) ──
+//
+// Fr. XIV exempts the Sunday premium up to one minimum wage for each Sunday
+// worked (text in src/ai/docs/payroll.md, read 2026-12-12): one daily UMA of
+// the payment date per Sunday (migration 375).
+//
+// No column says how many Sundays a line pays, so ONE LINE IS ONE SUNDAY,
+// each with its own UMA (not pooled), and a period exempts no more lines than
+// the Sundays in its calendar, counting the Sunday-premium lines of the other
+// runs of the same period. A line beyond them is taxed whole. Two Sundays in
+// one line get one UMA: the reading that can only withhold more.
+interface SundayLaw {
+  cap: Decimal;
+  left: number;
+}
+
+async function sundayLaw(mx: IsrExemptionContext): Promise<SundayLaw> {
+  if (!mx.periodStart) {
+    throw new AccountingError(
+      'SUNDAY_PREMIUM_PERIOD_UNKNOWN',
+      'A Sunday premium needs the period start to count the Sundays of the period (LISR art. 93 fr. XIV), and this paycheck has none.'
+    );
+  }
+  const year = Number(mx.payDate.slice(0, 4));
+  const cap = await legalParameterAt('MX', SUNDAY_PREMIUM_EXEMPT_CAP_KEY, mx.payDate);
+  const params = await getTaxParameters('MX', year, mx.payDate);
+  const uma = requiredParameter(params, 'uma_daily', 'MX', year);
+  const r = await query<{ sundays: string }>(
+    `SELECT COUNT(*) AS sundays
+       FROM paycheck_earnings pe
+       JOIN paychecks p ON p.id = pe.paycheck_id
+       JOIN pay_runs pr ON pr.id = p.pay_run_id
+      WHERE p.tenant_id = $1
+        AND p.employee_id = $2
+        AND pe.earning_type = 'sunday_premium'
+        AND pr.status IN ('calculated', 'approved', 'paid')
+        AND pr.id <> $3
+        AND pr.pay_period_id = (SELECT pay_period_id FROM pay_runs WHERE id = $3 AND tenant_id = $1)`,
+    [mx.tenantId, mx.employeeId, mx.payRunId]
+  );
+  return {
+    cap: new Decimal(cap.value).times(String(uma)).toDecimalPlaces(2),
+    left: sundaysIn(mx.periodStart, mx.periodDays) - Number(r.rows[0]?.sundays ?? 0),
+  };
+}
+
+/** The Sundays among `days` calendar days from `start` ('YYYY-MM-DD'), inclusive. */
+function sundaysIn(start: string, days: number): number {
+  const first = new Date(`${start}T00:00:00Z`).getUTCDay();
+  const toFirstSunday = (7 - first) % 7;
+  return days > toFirstSunday ? Math.floor((days - 1 - toFirstSunday) / 7) + 1 : 0;
 }
 
 /** An earning row as stored: its flag, and the parts written since migration 094. */

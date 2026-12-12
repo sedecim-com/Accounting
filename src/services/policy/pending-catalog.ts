@@ -3344,6 +3344,56 @@ export const POLICY_CATALOG: PolicySpec[] = [
     ifSkipped: 'I count the period\'s days / 7.',
     priority: 42,
   },
+  // #1466 · MNE-001-937. LISR art. 93 caps social welfare by the minimum wage
+  // raised to the year, and since 2016 the UMA has a published annual value
+  // (LDVUMA art. 4: × 30.4 × 12) besides the daily × 365. Reader:
+  // `socialWelfareRoom` in payroll/mx/social-welfare-exemption.ts.
+  {
+    key: 'social_welfare_annual_uma',
+    textKey: 'social_welfare_annual_uma',
+    jurisdictions: MEXICO_ONLY,
+    category: 'fiscal',
+    question: 'For the social-welfare cap of LISR art. 93 (7 and 1 UMA "elevado al año"), how is the UMA raised to the year?',
+    impact:
+      'It moves the exempt part of every `social_welfare` earning of a worker near or past the cap; read by social-welfare-exemption.ts. With "smaller_of_both" the year is the smaller of the daily UMA × 365 and the annual UMA INEGI publishes: in 2026 that is 42,794.64, so the limit is 299,562.48 and the floor 42,794.64. With "daily_times_365" it is 117.31 × 365 = 42,818.15: a limit of 299,727.05 and a floor of 42,818.15.',
+    options: [
+      { value: 'smaller_of_both', label: 'The smaller of the daily UMA × 365 and the annual UMA INEGI publishes' },
+      { value: 'daily_times_365', label: 'The daily UMA × 365' },
+    ],
+    defaultValue: 'smaller_of_both',
+    defaultRationale:
+      'LISR art. 93 limits the social-welfare exemption by the minimum wage "elevado al año", and since 2016 the minimum wage as a unit is the UMA, whose annual value the LDVUMA (art. 4) sets as the monthly value × 12, the daily × 30.4 × 12. Raising the daily UMA to a year of 365 days is the other honest reading. The default takes the smaller year, which leaves less room and withholds more (ADR-0006).',
+    whyAsking:
+      'The law raises the minimum wage to the year, and the UMA has a published annual value of 364.8 days, so two figures fit the words.',
+    whatIDo:
+      'On the payment date I multiply the 7 and the 1 of the law by the year this answer gives, and with them cap the social welfare exempt in the calendar year.',
+    ifSkipped: 'I take the smaller of the two years, which withholds more.',
+    priority: 42,
+  },
+  // #1466 · MNE-001-937. The cap is on the income of the year, which a paycheck
+  // does not know yet. Reader: `socialWelfareRoom`.
+  {
+    key: 'social_welfare_year_income',
+    textKey: 'social_welfare_year_income',
+    jurisdictions: MEXICO_ONLY,
+    category: 'fiscal',
+    question: 'For the social-welfare cap of LISR art. 93, which income of the year does a paycheck measure against the 7 UMA?',
+    impact:
+      'It moves the exempt part of every `social_welfare` earning; read by social-welfare-exemption.ts. The year exempts up to the greater of 1 annual UMA and 7 annual UMA less the year\'s income. With "greater_of_annual_salary_and_year_to_date" that income is the greater of the employee\'s contractual annual_salary and the year to date with this paycheck: a worker of 600,000.00 a year has 1 annual UMA exempt in the year (42,794.64 with the UMA of 2026) from the first paycheck on. With "year_to_date" it is the year to date with this paycheck alone: early in the year that worker\'s 50,000.00 of social welfare is all exempt, and the difference is left for the year\'s end.',
+    options: [
+      { value: 'greater_of_annual_salary_and_year_to_date', label: 'The greater of the contractual annual salary and the year to date with this paycheck' },
+      { value: 'year_to_date', label: 'The year to date with this paycheck only' },
+    ],
+    defaultValue: 'greater_of_annual_salary_and_year_to_date',
+    defaultRationale:
+      'LISR art. 93 sets the cap on the income of the year, which no paycheck knows before December. More income leaves less room, so the default counts the greater of what the contract says the year pays and what the year has paid so far: it never exempts more than the year to date alone, and withholds more early in the year (ADR-0006).',
+    whyAsking:
+      'The cap is annual and the payroll is not: a paycheck in January has to estimate the year.',
+    whatIDo:
+      'For each social_welfare line I add the employee\'s earnings of the calendar year other than social welfare and this paycheck\'s, take the greater of that and annual_salary under the default, and exempt what is left of the year\'s room.',
+    ifSkipped: 'I measure the greater of the contractual salary and the year to date, which withholds more.',
+    priority: 42,
+  },
   {
     key: 'isn_estado_que_causa',
     textKey: 'isn_taxing_state',
