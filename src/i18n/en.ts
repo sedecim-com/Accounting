@@ -3500,7 +3500,7 @@ export const EN = {
   'policy.social_welfare_year_income.rationale':
     'LISR art. 93 sets the cap on the income of the year, which no paycheck knows before December. More income leaves less room, so the default counts the greater of what the contract says the year pays and what the year has paid so far: it never exempts more than the year to date alone, and withholds more early in the year (ADR-0006).',
   'policy.social_welfare_year_income.why':
-    'The cap is annual and the payroll is not: a paycheck in January has to estimate the year.',
+    'The cap is annual and the payroll is not: a paycheck in January has to estimate the income of the whole year, and the two usual estimates exempt different amounts until December.',
   'policy.social_welfare_year_income.what':
     'For each social_welfare line I add the employee\'s earnings of the calendar year other than social welfare and this paycheck\'s, take the greater of that and annual_salary under the default, and exempt what is left of the year\'s room.',
   'policy.social_welfare_year_income.if_skipped':
