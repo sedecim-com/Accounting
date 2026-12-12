@@ -1,4 +1,4 @@
-import { describe, it, expect, afterAll } from 'vitest';
+import { describe, it, expect, afterAll, vi } from 'vitest';
 import Decimal from 'decimal.js';
 import {
   acceptSealOverUnsealedMonths,
@@ -25,6 +25,7 @@ import {
 } from '../../src/services/reporting/report-service.js';
 import { seedPolicies, resolvePolicy } from '../../src/services/policy/policy-service.js';
 import { JournalEntryType } from '../../src/types/index.js';
+import { logger } from '../../src/utils/logger.js';
 
 // ============================================================
 // G1a · EL ATAQUE. Lo que aquí se firma es el capital contable de un
@@ -398,6 +399,40 @@ describe('el residuo más pequeño que se puede firmar', () => {
       [f.entityId]
     );
     expect(rows[0].n).toBe('0');
+  });
+
+  it('MNE-001-1023: a firm that answered «tolerancia» before the option left the panel still stops, and the answer is named', async () => {
+    const f = await crearInquilino('Ataque tolerancia retirada');
+    enterTenant(f.tenantId);
+    // 4200 holds 100.0001 from before: the sweep posts 100.00 and leaves 0.0001.
+    await asiento(f, 12, 'Servicio', f.cuentas['1111'], f.cuentas['4200'], '100.0000');
+    await insertLegacyPostedEntry({
+      entityId: f.entityId, date: '2026-12-10', entryType: JournalEntryType.STANDARD, description: 'Fracción heredada',
+      lines: [
+        { account_id: f.cuentas['1111'], debit_amount: '0.0001', credit_amount: null, description: 'Fracción heredada' },
+        { account_id: f.cuentas['4200'], debit_amount: null, credit_amount: '0.0001', description: 'Fracción heredada' },
+      ],
+      userId: f.userId,
+    });
+    await acceptSealOverUnsealedMonths(f);
+    // The answer the panel offered until MNE-001-1023, kept in the firm's row.
+    await resolvePolicy({ tenantId: f.tenantId, entityId: f.entityId }, 'severidad_resultado_sin_barrer', 'tolerancia', f.userId);
+    await softClosePeriod(f.periodos[12], f.entityId, f.userId);
+
+    const warn = vi.spyOn(logger, 'warn');
+    try {
+      await expect(hardClosePeriod(f.periodos[12], f.entityId, f.userId)).rejects.toThrow(/4200 [^;]*: -0\.0001/);
+      const named = (warn.mock.calls as unknown[][]).map((c) => String(c[0])).filter((m) => m.includes('"tolerancia"'));
+      expect(named).toHaveLength(1);
+      expect(named[0]).toContain('severidad_resultado_sin_barrer');
+      expect(named[0]).toContain('"bloquear_cierre"');
+    } finally {
+      warn.mockRestore();
+    }
+    // The whole close rolled back: nothing swept, the period is not sealed.
+    expect(await saldoDelEjercicio(f, f.cuentas['4200'])).toBe('-100.0001');
+    const { rows } = await query<{ status: string }>('SELECT status FROM fiscal_periods WHERE id = $1', [f.periodos[12]]);
+    expect(rows[0].status).not.toBe('hard_close');
   });
 
   it('cuatro decimales que suman distinto según el orden salen iguales', async () => {
