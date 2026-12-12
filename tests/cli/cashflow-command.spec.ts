@@ -42,6 +42,7 @@ vi.mock('../../src/services/reporting/report-service.js', () => ({
     start_date: '2026-07-01',
     end_date: '2026-07-31',
   })),
+  comparedPeriodRange: vi.fn(),
 }));
 
 vi.mock('../../src/services/reporting/cash-flow-service.js', () => ({
@@ -75,6 +76,7 @@ import type {
 import type { MovimientoRealDeEfectivo } from '../../src/services/reporting/cash-flow-reconcile.js';
 import * as motor from '../../src/services/reporting/cash-flow-service.js';
 import * as amarre from '../../src/services/reporting/cash-flow-reconcile.js';
+import * as informes from '../../src/services/reporting/report-service.js';
 import type { CliError } from '../../src/cli/kernel/cli-error.js';
 import { LOCALE_ENV_VAR } from '../../src/i18n/locale.js';
 
@@ -767,5 +769,39 @@ describe('I8.1 · cashflow reconcile in es-MX', () => {
   it('--gross refuses in Spanish', async () => {
     const r = await correr(['cashflow', 'generate', '--period', '2026-07', '--gross']);
     expect((r.errs[0] as CliError).localized('es')).toContain('BRUTOS');
+  });
+});
+
+// ============================================================
+// MNE-001-872 (#1067) · LA COLUMNA COMPARATIVA
+// ============================================================
+
+describe('cashflow generate --compare', () => {
+  it('June beside July, each row with its compared amount and change, the tie included', async () => {
+    vi.mocked(informes.comparedPeriodRange).mockResolvedValue({
+      basis: 'prior-period', start_date: '2026-06-01', end_date: '2026-06-30', available: true,
+    });
+    vi.mocked(motor.getCashFlowStatement)
+      .mockResolvedValueOnce(estado())
+      .mockResolvedValueOnce(estado({ net_income: '20000.0000', operating_activities: { ...estado().operating_activities, net_income: '20000.0000' } }));
+    vi.mocked(amarre.movimientoRealDeEfectivo)
+      .mockResolvedValueOnce(efectivo())
+      .mockResolvedValueOnce(efectivo({ saldo_inicial: '90000.0000', saldo_final: '100000.0000', variacion: '10000.0000' }));
+    const r = await correr(['cashflow', 'generate', '--period', '2026-07', '--compare', 'prior-period', '--json']);
+    expect(vi.mocked(motor.getCashFlowStatement).mock.calls[1][1]).toEqual({ startDate: '2026-06-01', endDate: '2026-06-30', metodo: undefined });
+    expect(vi.mocked(amarre.movimientoRealDeEfectivo).mock.calls[1][1]).toEqual({ startDate: '2026-06-01', endDate: '2026-06-30' });
+    const rows = (JSON.parse(r.out) as { rows: Array<Record<string, string>> }).rows;
+    const byName = (name: string) => rows.find((x) => x.name === name)!;
+    expect([byName('Net income').amount, byName('Net income').prior_amount, byName('Net income').change_amount]).toEqual([
+      '30000.0000', '20000.0000', '10000.0000',
+    ]);
+    expect(byName('Cash and equivalents, opening balance').prior_amount).toBe('90000.0000');
+    expect(r.err).toContain('Comparative column (prior-period): 2026-06-01 → 2026-06-30');
+  });
+
+  it('an unknown basis is refused before the engine runs', async () => {
+    const r = await correr(['cashflow', 'generate', '--period', '2026-07', '--compare', 'ytd']);
+    expect(r.code).toBe(2);
+    expect(motor.getCashFlowStatement).not.toHaveBeenCalled();
   });
 });

@@ -23,6 +23,7 @@ import { NEVER_PAYABLE_STATUSES, billAmountDueAsOfSql } from '../ap/bill-amount-
 import { HELD_RESTITUTION_TAG } from '../payments/customer-advance.js';
 import { sqlKeepsMexicanBooks } from '../jurisdiction/jurisdiction.js';
 import { minorUnitDecimalsSql } from '../fx/conversion.js';
+import { comparedRange, dayBefore, priorPeriodCutoff, yearEarlier, type CompareBasis } from './comparative.js';
 
 // ============================================================
 // REPORTING — domain service
@@ -1731,6 +1732,60 @@ export async function getIncomeStatement(
     net_income: new Decimal(revenue.total).minus(new Decimal(expenses.total)).toFixed(scale),
     ...(closing ? { closing } : {}),
   };
+}
+
+// ------------------------------------------------------------
+// THE COMPARED DATES (MNE-001-872, #1067)
+//
+// The figures of the comparative column come from the statement functions
+// above, called again with these dates (comparative.ts says why). What is
+// read here is the fiscal calendar only: which annual close a balance sheet
+// compares with, and whether the books reach the compared dates at all.
+// ------------------------------------------------------------
+
+/** The compared dates of a statement; `available` false when no fiscal year of the entity reaches them. */
+export interface ComparedPeriod {
+  basis: CompareBasis;
+  start_date?: string;
+  end_date?: string;
+  as_of_date?: string;
+  available: boolean;
+}
+
+async function fiscalYearBounds(entityId: string, before: string): Promise<{ first_start: string | null; prior_end: string | null }> {
+  const r = await query<{ first_start: string | null; prior_end: string | null }>(
+    `SELECT MIN(start_date)::text AS first_start,
+            (MAX(end_date) FILTER (WHERE end_date < $2))::text AS prior_end
+       FROM fiscal_years WHERE entity_id = $1`,
+    [entityId, before]
+  );
+  return r.rows[0] ?? { first_start: null, prior_end: null };
+}
+
+/** A balance sheet's compared cutoff: under `prior-year`, the close of the last fiscal year ended before it (NIF B-9). */
+export async function comparedCutoff(
+  entityId: string,
+  basis: CompareBasis,
+  asOfDate: string,
+  startDate?: string
+): Promise<ComparedPeriod> {
+  const { first_start, prior_end } = await fiscalYearBounds(entityId, asOfDate);
+  const cutoff =
+    basis === 'prior-year'
+      ? (prior_end ?? (first_start ? dayBefore(first_start) : yearEarlier(asOfDate)))
+      : priorPeriodCutoff(asOfDate, startDate);
+  return { basis, as_of_date: cutoff, available: first_start !== null && first_start <= cutoff };
+}
+
+/** A period statement's compared range; available when a fiscal year of the entity begins by its end. */
+export async function comparedPeriodRange(
+  entityId: string,
+  basis: CompareBasis,
+  range: { startDate: string; endDate: string }
+): Promise<ComparedPeriod> {
+  const { startDate, endDate } = comparedRange(basis, range);
+  const { first_start } = await fiscalYearBounds(entityId, endDate);
+  return { basis, start_date: startDate, end_date: endDate, available: first_start !== null && first_start <= endDate };
 }
 
 // ------------------------------------------------------------
