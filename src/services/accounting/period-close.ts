@@ -2025,15 +2025,25 @@ export function accionDeRecierre(valorDelPanel: string): AccionDeRecierre {
 /**
  * Qué peso tiene una cuenta de resultados que sobrevive al barrido.
  *
- * 'tolerancia' bloquea igual que 'bloquear_cierre': la opción del panel
- * promete «hasta la tolerancia de cierre de la entidad» y esa cifra NO existe
- * —`closing_tolerance` es de las sesiones de conciliación, otro dominio—, así
- * que la tolerancia efectiva es cero. Un valor desconocido AVISA, por el mismo
- * criterio defensivo de severidadDeLineaSinPartida: un valor raro no congela
- * el cierre de un despacho.
+ * MNE-001-1023 (#1066): 'tolerancia' left the panel. It promised «up to the
+ * entity's closing tolerance» and that figure does not exist
+ * (`closing_tolerance` belongs to the reconciliation sessions), so it always
+ * blocked like 'bloquear_cierre'. A firm that answered it before keeps the
+ * answer in its row: it still blocks, and the warning names it and how to
+ * answer again. Un valor desconocido AVISA, por el mismo criterio defensivo de
+ * severidadDeLineaSinPartida: un valor raro no congela el cierre de un despacho.
  */
 export function severidadDeResultadoSinBarrer(valorDelPanel: string): 'bloquear' | 'avisar' {
-  if (valorDelPanel === 'bloquear_cierre' || valorDelPanel === 'tolerancia') return 'bloquear';
+  if (valorDelPanel === 'bloquear_cierre') return 'bloquear';
+  if (valorDelPanel === 'tolerancia') {
+    logger.warn(
+      'The policy severidad_resultado_sin_barrer holds "tolerancia", an option the panel no longer offers: ' +
+        'the closing tolerance it promised never existed. It reads as "bloquear_cierre", as it always did. ' +
+        'Answer it again: mnemosine pending reopen severidad_resultado_sin_barrer, then ' +
+        'mnemosine pending define severidad_resultado_sin_barrer'
+    );
+    return 'bloquear';
+  }
   if (valorDelPanel !== 'avisar') {
     avisarValorDesconocido('severidad_resultado_sin_barrer', valorDelPanel, 'avisar');
   }

@@ -2782,8 +2782,6 @@ export const EN = {
     'Fail: the hard close rolls back and the period stays open',
   'policy.unswept_pl_accounts_severity.option.avisar':
     'Warn: the close completes and the residue is reported with its remedy',
-  'policy.unswept_pl_accounts_severity.option.tolerancia':
-    'Accept up to the entity\'s closing tolerance and fail above it',
 
   'policy.year_seal_with_unsealed_months.question':
     'Can a fiscal year be sealed while another of its periods is not hard-closed?',

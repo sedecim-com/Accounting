@@ -2470,8 +2470,6 @@ export const ES: Record<keyof typeof EN, string> = {
     'Fallar: el cierre duro se deshace y el periodo sigue abierto',
   'policy.unswept_pl_accounts_severity.option.avisar':
     'Avisar: el cierre se completa y el residuo se reporta con su remedio',
-  'policy.unswept_pl_accounts_severity.option.tolerancia':
-    'Aceptar hasta la tolerancia de cierre de la entidad y fallar por encima de ella',
 
   'policy.year_seal_with_unsealed_months.question':
     '¿Se puede sellar un ejercicio mientras otro de sus periodos no está en cierre duro?',
