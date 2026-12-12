@@ -2571,6 +2571,22 @@ export const ES: Record<keyof typeof EN, string> = {
     'Avisar: listar cada cuenta sin marca y revaluar las demás',
   'policy.fx_revaluation_unmarked_account.option.block':
     'Detener: negar la revaluación hasta que cada una esté marcada',
+  'policy.fx_revaluation_missing_at_close.question':
+    'Un mes termina con saldo en moneda extranjera y nadie corrió su revaluación de cierre: ¿se puede cerrar?',
+  'policy.fx_revaluation_missing_at_close.impact':
+    'Rige la casilla fx-revalued del checklist del cierre; period-close.ts la lee en todo mes regular que no esté sellado, y close y close --hard leen el checklist. La casilla está en rojo mientras una cuenta de clientes, proveedores o bancos, o una cuenta marcada monetaria, tiene saldo en moneda extranjera al último día del mes y ninguna corrida de closing fx revalue (o del paso revalue-fx de closing run) está viva para ese mes; un saldo que ya está al tipo de cierre no cuenta. Con "block" el cierre suave y el cierre duro se niegan nombrando cada saldo. Con "warn" pasan y el checklist avisa. Una entidad sin nada en moneda extranjera ve la casilla en verde con cualquiera de las dos respuestas.',
+  'policy.fx_revaluation_missing_at_close.rationale':
+    'La NIF B-15, como la trae el manual contable de este sistema, revalúa las partidas monetarias (bancos, clientes y proveedores en moneda extranjera) al tipo de cierre, con la diferencia a resultados como utilidad o pérdida cambiaria. Un mes sellado sin esa corrida las presenta a su tipo histórico, y el sello sólo se deshace reabriendo el mes. Negar el cierre hasta que la revaluación se corra, salvo que el despacho conteste otra cosa, es la opción conservadora de ADR-0006; avisar es para un despacho que corre la revaluación aparte y revisa lo que el checklist nombra.',
+  'policy.fx_revaluation_missing_at_close.why':
+    'closing run revalúa cada mes antes de cerrarlo; un despacho que cierra sólo con close puede correr la revaluación aparte, o no en cada cierre. Necesito saber si un mes con saldos en moneda extranjera y sin revaluación se puede cerrar.',
+  'policy.fx_revaluation_missing_at_close.what':
+    'Con "block" niego el cierre de ese mes y nombro cada saldo con su tipo de cierre. Con "warn" lo cierro y el checklist los nombra.',
+  'policy.fx_revaluation_missing_at_close.if_skipped':
+    'Niego el cierre de un mes cuyos saldos en moneda extranjera no se revaluaron.',
+  'policy.fx_revaluation_missing_at_close.option.block':
+    'Detener: negar el cierre hasta que se corra la revaluación',
+  'policy.fx_revaluation_missing_at_close.option.warn':
+    'Avisar: cerrarlo y nombrar los saldos sin revaluar',
 
   'policy.fx_conversion_cent_difference.question':
     'Un documento en moneda extranjera se convierte renglón por renglón y sus renglones no suman su total convertido por un centavo: ¿a dónde va ese centavo?',
@@ -3256,6 +3272,22 @@ export const ES: Record<keyof typeof EN, string> = {
     'Hoy, en el periodo abierto: no cambia ningún mes ya reportado',
   'policy.benefit_payment_correction_period.option.last_payment_month':
     'El último día del mes del pago más reciente que se corrige, si ese mes está abierto',
+  'policy.benefit_accrual_missing_at_close.question':
+    'Un mes termina con aguinaldo, vacaciones o prima vacacional por devengar de sus trabajadores: ¿se puede cerrar?',
+  'policy.benefit_accrual_missing_at_close.impact':
+    'Rige la casilla benefits-accrued del checklist del cierre; period-close.ts la lee en todo mes regular que no esté sellado, y close y close --hard leen el checklist. La casilla está en rojo mientras la cédula del mes, la que postean payroll accrue y el paso accrue-benefits de closing run, todavía tiene un trabajador por devengar o uno cuya ficha impide el devengo. Con "block" el cierre suave y el cierre duro se niegan nombrándolos. Con "warn" pasan y el checklist avisa. Una entidad sin trabajadores en México, o un despacho que contesta expense_on_payment a benefit_payment_against_provision, ve la casilla en verde con cualquiera de las dos respuestas.',
+  'policy.benefit_accrual_missing_at_close.rationale':
+    'La NIF D-3, como la trae el manual contable de este sistema, devenga el aguinaldo, las vacaciones y la prima vacacional durante el año, mes a mes, no de golpe en diciembre (NIF A-1, capítulo 20, devengación). Un mes sellado sin su devengo subestima su gasto y su pasivo, y el sello sólo se deshace reabriendo el mes. Negar el cierre hasta que el devengo se postee, salvo que el despacho conteste otra cosa, es la opción conservadora de ADR-0006; avisar es para un despacho que corre el devengo aparte y revisa lo que el checklist nombra.',
+  'policy.benefit_accrual_missing_at_close.why':
+    'closing run devenga estas prestaciones cada mes antes de cerrarlo; un despacho que cierra sólo con close puede correr payroll accrue aparte, o no en cada cierre. Necesito saber si un mes con prestaciones por devengar se puede cerrar.',
+  'policy.benefit_accrual_missing_at_close.what':
+    'Con "block" niego el cierre de ese mes y nombro a los trabajadores por devengar. Con "warn" lo cierro y el checklist los nombra.',
+  'policy.benefit_accrual_missing_at_close.if_skipped':
+    'Niego el cierre de un mes cuyas prestaciones siguen por devengar.',
+  'policy.benefit_accrual_missing_at_close.option.block':
+    'Detener: negar el cierre hasta que se postee el devengo',
+  'policy.benefit_accrual_missing_at_close.option.warn':
+    'Avisar: cerrarlo y nombrar a los trabajadores por devengar',
   'policy.non_deductible_vat_correction.question':
     'Un gasto reclasificado como no deducible cuyo IVA un pago dejó acreditado en la 1130: ¿sólo lo listo, o además propongo su borrador de corrección?',
   'policy.non_deductible_vat_correction.impact':

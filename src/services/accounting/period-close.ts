@@ -21,6 +21,9 @@ import { LIVE_ROW, assetsOutOfUseNote, metodoDeLaBase, unitsOfProductionNote, ty
 import { queryAccumulatedBalances } from '../reporting/report-service.js';
 import { DEFAULT_FUNCTIONAL_CURRENCY, atMinorUnit, minorUnitDecimals } from '../fx/conversion.js';
 import { functionalCurrencyOf } from './moneda-origen.js';
+import { unrevaluedBalancesAtClose, type UnrevaluedBalance } from './fx-revaluation.js';
+import { planMonthlyProvisions, type ProvisionPlan } from '../accruals/provisions-run.js';
+import { BENEFIT_PAYMENT_POLICY } from '../payroll/common/benefit-payment.js';
 import { AccountingError, NotFoundError } from '../../utils/errors.js';
 import { logger } from '../../utils/logger.js';
 import { DepreciationMethod, FiscalPeriodStatus } from '../../types/index.js';
@@ -73,6 +76,8 @@ export const CLOSE_CHECK_CODES = [
   'depreciation-posted',
   'prepaid-amortized',
   'deferred-revenue-recognized',
+  'benefits-accrued',
+  'fx-revalued',
   'trial-balance',
   'ledger-integrity',
   'rep-parked',
@@ -102,6 +107,8 @@ export const CLOSE_CHECK_ITEMS: Readonly<Record<CloseCheckCode, string>> = {
   'depreciation-posted': 'Depreciation calculated and posted',
   'prepaid-amortized': 'Prepaid expenses amortized for the period',
   'deferred-revenue-recognized': 'Deferred revenue recognized and backed for the period',
+  'benefits-accrued': 'Employee benefits accrued for the period',
+  'fx-revalued': 'Foreign-currency balances revalued at the closing rate',
   'trial-balance': 'Trial balance balanced',
   'ledger-integrity': 'Ledger passes its blocking checks',
   'rep-parked': 'Parked payment receipts (REP) resolved',
@@ -152,6 +159,86 @@ export function severidadDelAgrupadorFaltante(valorDelPanel: string): CloseCheck
  */
 export function severityOfMissingAccrual(policyValue: string): CloseCheckSeverity {
   return policyValue === 'bloquear' ? 'blocking' : 'warning';
+}
+
+/**
+ * MNE-001-957 (#1068). The weight of a close run's step that nobody ran:
+ * `fx_revaluation_missing_at_close` and `benefit_accrual_missing_at_close`
+ * answer it. Only the literal 'warn' warns; any other value falls on the
+ * default, which blocks, and says so (as `yearSealNeedsSealedMonths`).
+ */
+export function severityOfMissingCloseStep(policyKey: string, policyValue: string): CloseCheckSeverity {
+  if (policyValue === 'warn') return 'warning';
+  if (policyValue !== 'block') avisarValorDesconocido(policyKey, policyValue, 'block');
+  return 'blocking';
+}
+
+/** How many balances or workers a box names before summing up the rest with «+N». */
+const NAMED_IN_A_BOX = 5;
+
+/**
+ * MNE-001-957. The `fx-revalued` box, apart and without a database: red
+ * while a foreign balance stands at the period's end with no live run of
+ * `closing fx revalue` (NIF B-15: monetary items at the closing rate). An
+ * entity with nothing in a foreign currency sees it green.
+ */
+export function fxRevaluedBox(unrevalued: readonly UnrevaluedBalance[], policyValue: string, periodEnd: string): PeriodCloseChecklistItem {
+  const named = unrevalued
+    .slice(0, NAMED_IN_A_BOX)
+    .map((b) => `${b.accountCode} ${b.currency} ${b.foreignBalance} (book ${b.bookBalance}, ${b.rate ? `rate ${b.rate}` : 'no closing rate'})`)
+    .join('; ');
+  const more = unrevalued.length > NAMED_IN_A_BOX ? ` (+${unrevalued.length - NAMED_IN_A_BOX})` : '';
+  return {
+    codigo: 'fx-revalued',
+    item: CLOSE_CHECK_ITEMS['fx-revalued'],
+    is_complete: unrevalued.length === 0,
+    severity: severityOfMissingCloseStep('fx_revaluation_missing_at_close', policyValue),
+    details:
+      unrevalued.length > 0
+        ? `${unrevalued.length} foreign-currency balance(s) at ${periodEnd} with no revaluation run: ${named}${more} (closing fx revalue)`
+        : undefined,
+  };
+}
+
+/**
+ * MNE-001-957. The `benefits-accrued` box, apart and without a database: red
+ * while the month's accrual plan (the one `payroll accrue` and the close run
+ * post) still has a worker to accrue, or a worker whose record stops it (NIF
+ * D-3: aguinaldo, vacations and their premium accrue month by month). An
+ * entity without employees sees it green. `plan` is null for a firm that
+ * answered `expense_on_payment` to `benefit_payment_against_provision`: the
+ * panel already says it does not accrue, so nothing is owed and the box says
+ * why instead of asking twice.
+ */
+export function benefitsAccruedBox(
+  plan: Pick<ProvisionPlan, 'rows' | 'errors' | 'total' | 'periodo'> | null,
+  policyValue: string
+): PeriodCloseChecklistItem {
+  const severity = severityOfMissingCloseStep('benefit_accrual_missing_at_close', policyValue);
+  if (plan === null) {
+    return {
+      codigo: 'benefits-accrued',
+      item: CLOSE_CHECK_ITEMS['benefits-accrued'],
+      is_complete: true,
+      severity,
+      details: 'the firm expenses these benefits when paid (benefit_payment_against_provision = expense_on_payment): nothing accrues',
+    };
+  }
+  const details = [
+    plan.rows.length > 0
+      ? `${plan.rows.length} employee(s) still to accrue in ${plan.periodo.nombre}, ${plan.total} in all (payroll accrue)`
+      : null,
+    plan.errors.length > 0
+      ? `${plan.errors.length} employee(s) whose record stops the accrual: ${plan.errors.slice(0, NAMED_IN_A_BOX).join('; ')}`
+      : null,
+  ].filter((d): d is string => d !== null);
+  return {
+    codigo: 'benefits-accrued',
+    item: CLOSE_CHECK_ITEMS['benefits-accrued'],
+    is_complete: details.length === 0,
+    severity,
+    details: details.length > 0 ? details.join('; ') : undefined,
+  };
 }
 
 export interface PeriodCloseChecklistItem {
@@ -649,10 +736,10 @@ export async function getPeriodCloseStatus(
   // por pertenencia, como toda la serie TEN. La misma consulta resuelve el
   // inquilino, que varias casillas leen del panel de políticas (línea de
   // banco sin explicar, REP) y todas comparten.
-  const dueno = await q<{ tenant_id: string; end_date: string; status: string; closes_year: boolean }>(
+  const dueno = await q<{ tenant_id: string; end_date: string; status: string; period_type: string; closes_year: boolean }>(
     // `closes_year`: the definition the seal uses to decide that it sweeps,
     // the highest period_number of the fiscal year (MNE-001-661).
-    `SELECT le.tenant_id, to_char(fp.end_date, 'YYYY-MM-DD') AS end_date, fp.status,
+    `SELECT le.tenant_id, to_char(fp.end_date, 'YYYY-MM-DD') AS end_date, fp.status, fp.period_type,
             NOT EXISTS (SELECT 1 FROM fiscal_periods later
                          WHERE later.entity_id = fp.entity_id AND later.fiscal_year_id = fp.fiscal_year_id
                            AND later.period_number > fp.period_number) AS closes_year
@@ -1109,6 +1196,32 @@ export async function getPeriodCloseStatus(
     (prepaidCheck.severity === 'blocking' ? blocking_issues : warnings).push(
       `${prepaidCheck.item}: ${prepaidCheck.details}`
     );
+  }
+
+  // 4d. MNE-001-957 (#1068) · THE TWO STEPS `closing run` TAKES AND `close`
+  // DID NOT ASK FOR: the month's benefit accrual (NIF D-3) and the closing
+  // revaluation (NIF B-15). Each weighs as its panel key says, block by
+  // default. Only on a month the engines can post in: a regular period that
+  // is not sealed. Period 13 accrues and revalues nothing (its month did),
+  // and a sealed month takes no entry, so neither has these boxes.
+  if (dueno.rows[0].period_type === 'regular' && !['hard_close', 'locked'].includes(dueno.rows[0].status)) {
+    const benefitsPolicy = await getPolicy(ctxPanel, 'benefit_accrual_missing_at_close', client);
+    const fxPolicy = await getPolicy(ctxPanel, 'fx_revaluation_missing_at_close', client);
+    const accrues = (await getPolicy(ctxPanel, BENEFIT_PAYMENT_POLICY, client)).value !== 'expense_on_payment';
+    // Through the pool, like the prepaid box: the plan reads committed data.
+    const benefitsBox = benefitsAccruedBox(
+      accrues ? await planMonthlyProvisions(entityId, periodId) : null,
+      benefitsPolicy.value
+    );
+    const fxBox = fxRevaluedBox(
+      await unrevaluedBalancesAtClose(ctxPanel, { id: periodId, end: finDelPeriodo }, client),
+      fxPolicy.value,
+      finDelPeriodo
+    );
+    for (const box of [benefitsBox, fxBox]) {
+      checklist.push(box);
+      if (!box.is_complete) (box.severity === 'blocking' ? blocking_issues : warnings).push(`${box.item}: ${box.details}`);
+    }
   }
 
   // 5. THE TRIAL BALANCE, AGAINST THE LEDGER (MNE-001-049, #99).
