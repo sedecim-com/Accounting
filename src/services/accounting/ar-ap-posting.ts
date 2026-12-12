@@ -22,6 +22,7 @@ import {
   ivaTreatmentNote,
   vatNotCredited,
   vatKeptCreditableByReclass,
+  notesTakenFromInvoice,
   type MetodoPagoDecision,
 } from './iva-cash-basis.js';
 import { iepsCausedBy, iepsCausedByReceipt, iepsMoveLines, type IepsMove } from './ieps-cash-basis.js';
@@ -1041,7 +1042,10 @@ async function ivaReclassLines(
     const dueAt = fx && item.documentAmount
       ? { amount: convertirAFuncional(item.documentAmount, fx.paymentRate), foreign: item.documentAmount }
       : null;
-    const amountOf = (r: { role: string }): string => (r === due && dueAt ? dueAt.amount : item.amount);
+    // MNE-001-955 part 2: the cent no original reproduces leaves the pending account on its own line, below.
+    const rounding = new Decimal(item.rounding ?? '0');
+    const amountOf = (r: { role: string }): string =>
+      r === due && dueAt ? dueAt.amount : r === pending ? new Decimal(item.amount).minus(rounding).toFixed(4) : item.amount;
     const originOf = (r: { role: string }, side: 'foreign_debit' | 'foreign_credit'): Partial<JeLine> =>
       fx && r === due && dueAt
         ? { currency_code: fx.moneda, exchange_rate: fx.paymentRate, [side]: dueAt.foreign }
@@ -1062,6 +1066,16 @@ async function ivaReclassLines(
       description: note(credited),
       ...originOf(credited, 'foreign_credit'),
     });
+    if (!rounding.isZero()) {
+      // Issued side: 2125 is emptied by a debit, so a positive rounding is one more debit on it.
+      const more = (side === 'issued') === rounding.greaterThan(0);
+      lines.push({
+        account_id: pending.id,
+        debit_amount: more ? rounding.abs().toFixed(4) : null,
+        credit_amount: more ? null : rounding.abs().toFixed(4),
+        description: `IVA rounding at ${item.tasa} on ${event}, after the credit notes - ${tail}`,
+      });
+    }
   }
   return {
     lines,
@@ -1399,7 +1413,9 @@ async function foreignReceiptLines(
  * the tranches add up to the whole whatever the split. On the tranche that
  * collects the invoice in full, it is instead what the receivable still
  * holds: the debit it was born with (the sum of its rounded lines,
- * MNE-001-081) minus the telescoped earlier tranches.
+ * MNE-001-081) minus the telescoped earlier tranches and, since MNE-001-955
+ * part 2, minus what its credit notes took; with them the cash settles the
+ * whole, and the cent the two halves miss it by goes to the realized difference.
  */
 async function receivableCredit(
   client: pg.PoolClient,
@@ -1411,9 +1427,12 @@ async function receivableCredit(
   const prior = new Decimal(app.priorApplied ?? '0');
   const cumulative = prior.plus(app.aplicado);
   const atRate = (x: Decimal): Decimal => new Decimal(convertirAFuncional(x.toFixed(4), app.tasaHistorica, functional));
-  if (app.documentTotal !== undefined && cumulative.equals(app.documentTotal)) {
+  // MNE-001-955 part 2: a credit note took q(note × rate) off the receivable (`functional`, debit-positive, so
+  // negative here), and with it the cash closes the invoice; the cent its halves miss the whole by goes too.
+  const notes = await notesTakenFromInvoice(client, entityId, app.billId, 'cxc');
+  if (app.documentTotal !== undefined && cumulative.plus(notes.total).equals(app.documentTotal)) {
     const bornDebit = await queryInvoiceEntryNetOnAccount(entityId, app.billId, arAccount, client);
-    if (bornDebit) return new Decimal(bornDebit).minus(atRate(prior)).toFixed(4);
+    if (bornDebit) return new Decimal(bornDebit).plus(notes.functional).minus(atRate(prior)).toFixed(4);
   }
   return atRate(cumulative).minus(atRate(prior)).toFixed(4);
 }

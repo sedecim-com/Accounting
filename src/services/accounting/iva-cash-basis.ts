@@ -598,6 +598,45 @@ export interface ReclassItem {
    * arts. 1-B, 5-III and 11) and art. 20 CFF converts it at that day's rate.
    */
   documentAmount?: string;
+  /**
+   * MNE-001-955 part 2 · in the books' currency, signed: the part of `amount`
+   * that no honest original reproduces, on a tranche that closes an invoice a
+   * credit note also lowered. It leaves the pending account on a line of its
+   * own, without FX columns; the original amount at the rate is the rest.
+   */
+  rounding?: string;
+}
+
+/**
+ * MNE-001-955 part 2 · What the posted, unreversed credit notes on an invoice
+ * took: their total in the invoice's currency, and what their entries moved on
+ * the account of `role`, debit-positive, in the books' currency and in the
+ * invoice's. A note in another currency posts at its invoice's rate, so the
+ * tranche that closes the invoice settles what is left after them.
+ */
+export async function notesTakenFromInvoice(
+  client: pg.PoolClient,
+  entityId: string,
+  invoiceId: string,
+  role: string
+): Promise<{ total: Decimal; functional: Decimal; foreign: Decimal }> {
+  const { rows: [r] } = await client.query<{ total: string; functional: string; foreign: string }>(
+    `WITH notes AS (
+       SELECT cn.total_amount, je.id AS entry_id
+         FROM credit_notes cn
+         JOIN journal_entries je ON je.id = cn.journal_entry_id AND je.entity_id = $1
+                                AND je.status = 'posted' AND je.reversed_by_entry_id IS NULL
+        WHERE cn.entity_id = $1 AND cn.invoice_id = $2)
+     SELECT (SELECT COALESCE(SUM(total_amount), 0) FROM notes)::text AS total,
+            COALESCE(SUM(COALESCE(l.debit_amount, 0) - COALESCE(l.credit_amount, 0)), 0)::text AS functional,
+            COALESCE(SUM(COALESCE(l.foreign_debit, 0) - COALESCE(l.foreign_credit, 0)), 0)::text AS foreign
+       FROM notes n
+       JOIN journal_entry_lines l ON l.journal_entry_id = n.entry_id
+       JOIN account_roles ar ON ar.account_id = l.account_id AND ar.entity_id = $1
+                            AND ar.qualifier IS NULL AND ar.role = $3`,
+    [entityId, invoiceId, role]
+  );
+  return { total: new Decimal(r?.total ?? '0'), functional: new Decimal(r?.functional ?? '0'), foreign: new Decimal(r?.foreign ?? '0') };
 }
 
 interface AppliedDocumentRow {
@@ -1123,6 +1162,9 @@ export async function ivaReclassificationsFor(
     // MNE-001-1055: the cumulative target of the payments before this one, in
     // the functional currency, which the cap below nets.
     let before: Decimal;
+    // The tranche's IVA in the document's currency: the pro rata, unless it closes after a note (below).
+    let docAmount = amount;
+    let closesAfterNotes = false;
     if (tasa) {
       const acumulado = (aplicado: Decimal): Decimal =>
         // MNE-001-862: the posting's own conversion, at the minor unit, so the
@@ -1140,6 +1182,19 @@ export async function ivaReclassificationsFor(
         );
       before = acumulado(priorApplied);
       enFuncional = acumulado(priorApplied.plus(appliedNow)).minus(before);
+      // MNE-001-955 part 2: a credit note took its own IVA out of 2125 at the invoice's rate, which is not
+      // the invoice's pro rata to the cent. The tranche that, with the notes, settles the whole invoice
+      // releases what 2125 still holds of it, in both currencies, so nothing stays behind.
+      const notes = side === 'issued'
+        ? await notesTakenFromInvoice(client, entityId, row.document_id, reclassRoles('issued').from)
+        : null;
+      if (notes && notes.total.greaterThan(0) && priorApplied.plus(appliedNow).plus(notes.total).equals(row.total_amount)) {
+        closesAfterNotes = true;
+        enFuncional = acumulado(new Decimal(row.total_amount)).minus(notes.functional).minus(before);
+        docAmount = new Decimal(row.tax_amount).minus(notes.foreign).minus(ivaToReclassify({
+          ivaTotal: row.tax_amount, documentTotal: row.total_amount, priorApplied: '0', appliedNow: priorApplied.toFixed(SCALE),
+        })).toFixed(SCALE);
+      }
     } else {
       enFuncional = new Decimal(
         side === 'received' ? await receivedReleaseAtSettlement(client, entityId, row.document_id, amount) : amount
@@ -1188,10 +1243,12 @@ export async function ivaReclassificationsFor(
       // producto no casaba, y el motor —con razón— tumbaba el pago entero
       // con FX_CONVERSION_NO_CASA). Esa línea va sin columnas FX: funcional
       // por declaración, y cuadra.
-      ...(tasa && releasable.equals(convertirImporte(amount, tasa))
-        ? { importeOriginal: amount, tasa }
-        : {}),
-      ...(tasa && releasable.equals(enFuncional) ? { documentAmount: amount } : {}),
+      ...(tasa && releasable.equals(convertirImporte(docAmount, tasa))
+        ? { importeOriginal: docAmount, tasa }
+        : tasa && closesAfterNotes && releasable.equals(enFuncional)
+          ? { importeOriginal: docAmount, tasa, rounding: releasable.minus(convertirImporte(docAmount, tasa)).toFixed(SCALE) }
+          : {}),
+      ...(tasa && releasable.equals(enFuncional) ? { documentAmount: docAmount } : {}),
     });
   }
   return items;

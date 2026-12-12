@@ -253,3 +253,144 @@ describe('MNE-001-955 part 2 · what still refuses, by key, posting nothing', ()
     expect((await arReconcile(f.entityId)).balanced).toBe(true);
   });
 });
+
+// ============================================================
+// The rounding a note leaves on the receivable. The note credits q(note × rate) and the cash credits
+// q(cash × rate), telescoped over its tranches; the invoice was born at q(total × rate). The two halves can
+// miss the whole by a cent, and the tranche that closes the invoice must take what the receivable still
+// holds, so the cent lands on 4320 / 6320 and never stays on 1120. Hand figures per case below.
+// ============================================================
+describe('MNE-001-955 part 2 · after a note and the last collection, the invoice leaves nothing on 1120 or 2125', () => {
+  const RATES: Array<[string, string]> = [
+    ['2026-07-01', '17.4567'], ['2026-07-10', '18.1000'], ['2026-07-20', '18.3000'],
+    ['2026-08-03', '17.4003'], ['2026-08-10', '18.1000'], ['2026-08-20', '18.3000'],
+  ];
+  beforeAll(async () => {
+    for (const [day, rate] of RATES) {
+      await fijarTipo({ par: exigirPar('USD/MXN'), fecha: day, tasa: rate, fuente: 'dof', creadoPor: f.userId });
+    }
+  });
+
+  /** A USD invoice of `subtotal` + `vat`, issued on `day` at that day's rate. */
+  async function invoiceOn(day: string, subtotal: string, vat: string, terms: 'PUE' | 'PPD'): Promise<{ id: string; entry: string }> {
+    const id = uuidv4();
+    const total = (Number(subtotal) + Number(vat)).toFixed(2);
+    await query(
+      `INSERT INTO invoices (id, entity_id, invoice_number, customer_id, subtotal, tax_amount,
+         total_amount, amount_due, currency_code, exchange_rate, invoice_date, due_date, status, terms, created_by)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$7,'USD','1.0000000000',$8,$8,'draft',$9,$10)`,
+      [id, f.entityId, `INV-955R-${id.slice(0, 8)}`, customerId, subtotal, vat, total, day, terms, f.userId]
+    );
+    await query(
+      `INSERT INTO invoice_lines (id, invoice_id, line_number, description, quantity, unit_price,
+         revenue_account_id, tax_amount, line_amount, total_amount)
+       VALUES ($1,$2,1,'Servicio exportado',1,$3,$4,$5,$3,$6)`,
+      [uuidv4(), id, subtotal, f.cuentas['4100'], vat, total]
+    );
+    await issueInvoice(id, f.userId, { entityId: f.entityId });
+    return { id, entry: await entryOfInvoice(id) };
+  }
+
+  /** A note on `invoiceId` dated `day`, issued and applied whole; its entry. */
+  async function noteOn(invoiceId: string, day: string, subtotal: string, vat: string): Promise<string> {
+    const note = await createCreditNote(
+      { entity_id: f.entityId, invoice_id: invoiceId, type: 'descuento', subtotal, tax_amount: vat, credit_date: day },
+      f.userId
+    );
+    const issued = await issueCreditNote(f.entityId, note.id, f.userId);
+    const total = (Number(subtotal) + Number(vat)).toFixed(2);
+    await applyCreditNote(f.entityId, note.id, [{ invoiceId, amount: total }], f.userId);
+    return issued.journalEntry!.id;
+  }
+
+  /** `amount` collected on `day` at that day's rate; its entry. */
+  async function collectOn(invoiceId: string, day: string, amount: string): Promise<string> {
+    const r = await recordCustomerPayment(
+      {
+        entityId: f.entityId, paymentAmount: amount, paymentDate: day, paymentMethod: 'spei',
+        bankAccountId: null, applications: [{ documentId: invoiceId, amountApplied: amount }],
+      },
+      f.userId
+    );
+    return r.journalEntry!.id;
+  }
+
+  /** What `role` holds of `entries`, in pesos and in dollars. */
+  async function heldOn(role: string, entries: string[]): Promise<{ mxn: string; usd: string }> {
+    const { rows: [r] } = await query<{ mxn: string; usd: string }>(
+      `SELECT COALESCE(SUM(COALESCE(l.debit_amount, 0) - COALESCE(l.credit_amount, 0)), 0)::numeric(19,2)::text AS mxn,
+              COALESCE(SUM(COALESCE(l.foreign_debit, 0) - COALESCE(l.foreign_credit, 0)), 0)::numeric(19,2)::text AS usd
+         FROM journal_entry_lines l
+        WHERE l.journal_entry_id = ANY($1::uuid[]) AND l.account_id = $2`,
+      [entries, f.roles[role]]
+    );
+    return r;
+  }
+
+  /** How many lines the entries put on the FX accounts. */
+  async function fxLines(entries: string[]): Promise<number> {
+    const fx = await query<{ n: number }>(
+      `SELECT count(*)::int AS n FROM journal_entry_lines l
+        WHERE l.journal_entry_id = ANY($1::uuid[]) AND l.account_id = ANY($2::uuid[])`,
+      [entries, [f.roles.utilidad_cambiaria, f.roles.perdida_cambiaria]]
+    );
+    return fx.rows[0].n;
+  }
+
+  it('(a) PPD 33.33 + 5.33 at 17.4567, a note of 11.11 + 1.78, then 10.00 at 18.10 and 15.77 at 18.30', async () => {
+    // Born: 1120 DR 674.88 (q(38.66 × 17.4567) = q(674.876022)), 2125 CR 93.04 (q(5.33 × 17.4567)).
+    // Note: 1120 CR 225.02 (q(12.89 × 17.4567)), 2125 DR 31.07 (q(1.78 × 17.4567)).
+    // Cash: 1120 CR 174.57 + 275.29 (telescoped to q(25.77 × 17.4567) = 449.86); 674.88 − 225.02 − 449.86 = 0.
+    const invoice = await invoiceOn('2026-07-01', '33.33', '5.33', 'PPD');
+    const note = await noteOn(invoice.id, '2026-07-05', '11.11', '1.78');
+    const first = await collectOn(invoice.id, '2026-07-10', '10.00');
+    const last = await collectOn(invoice.id, '2026-07-20', '15.77');
+    const entries = [invoice.entry, note, first, last];
+    expect(await heldOn('cxc', entries)).toEqual({ mxn: '0.00', usd: '0.00' });
+    expect(await heldOn('iva_trasladado_no_cobrado', entries)).toEqual({ mxn: '0.00', usd: '0.00' });
+    expect(await fxLines([first, last])).toBeGreaterThan(0);
+  });
+
+  it('(b) PUE 100.00 + 16.00 at 17.4003, a note of 33.33 + 5.33, then 40.00 and 37.34: the cent leaves 1120 into the realized difference', async () => {
+    // Born: 1120 DR q(116 × 17.4003) = q(2,018.4348) = 2,018.43.
+    // Note: 1120 CR q(38.66 × 17.4003) = q(672.695598) = 672.70.
+    // Cash: q(40 × 17.4003) = 696.01, then q(77.34 × 17.4003) − 696.01 = q(1,345.739202) − 696.01 = 649.73.
+    // 672.70 + 696.01 + 649.73 = 2,018.44: telescoping the cash alone would leave 1120 at −0.01.
+    const invoice = await invoiceOn('2026-08-03', '100.00', '16.00', 'PUE');
+    const note = await noteOn(invoice.id, '2026-08-05', '33.33', '5.33');
+    const first = await collectOn(invoice.id, '2026-08-10', '40.00');
+    const last = await collectOn(invoice.id, '2026-08-20', '37.34');
+    const entries = [invoice.entry, note, first, last];
+    expect(await heldOn('cxc', entries)).toEqual({ mxn: '0.00', usd: '0.00' });
+    // 2120 keeps the invoice's VAT less the note's, each at 17.4003: q(16 × r) − q(5.33 × r) = 278.40 − 92.74.
+    expect(await heldOn('iva_trasladado', entries)).toEqual({ mxn: '-185.66', usd: '-10.67' });
+    // The last tranche: CR 1120 649.73 (USD 37.34 @ 17.4003), and DR 1120 0.01 without origin, because 1120 holds
+    // 2,018.43 − 672.70 − 696.01 = 649.72; the bank's q(37.34 × 18.30) = 683.32 less 649.72 is 33.60 of gain.
+    expect(await linesOf(last)).toEqual(expect.arrayContaining([
+      '1120 CR 649.73 USD 37.34 @ 17.4003', '1120 DR 0.01', '4320 CR 33.60',
+    ]));
+  });
+
+  it('(c) as (a), with the note after the first collection, while the rest of its VAT is still parked', async () => {
+    const invoice = await invoiceOn('2026-07-01', '33.33', '5.33', 'PPD');
+    const first = await collectOn(invoice.id, '2026-07-10', '10.00');
+    const note = await noteOn(invoice.id, '2026-07-12', '11.11', '1.78');
+    const last = await collectOn(invoice.id, '2026-07-20', '15.77');
+    const entries = [invoice.entry, first, note, last];
+    expect(await heldOn('cxc', entries)).toEqual({ mxn: '0.00', usd: '0.00' });
+    expect(await heldOn('iva_trasladado_no_cobrado', entries)).toEqual({ mxn: '0.00', usd: '0.00' });
+  });
+
+  it('(d) as (a), collected 1.12 then 24.65: 2125 still holds 59.27, which no USD amount at 17.4567 reproduces', async () => {
+    // 2125 after the note and 1.12: 93.04 − 31.07 − q(0.1544 × 17.4567) = 93.04 − 31.07 − 2.70 = 59.27 (USD
+    // 5.33 − 1.78 − 0.1544 = 3.3956). q(3.3956 × 17.4567) = q(59.2760) = 59.28: DR 59.28 with its origin, CR 0.01 without.
+    const invoice = await invoiceOn('2026-07-01', '33.33', '5.33', 'PPD');
+    const note = await noteOn(invoice.id, '2026-07-05', '11.11', '1.78');
+    const first = await collectOn(invoice.id, '2026-07-10', '1.12');
+    const last = await collectOn(invoice.id, '2026-07-20', '24.65');
+    const entries = [invoice.entry, note, first, last];
+    expect(await heldOn('cxc', entries)).toEqual({ mxn: '0.00', usd: '0.00' });
+    expect(await heldOn('iva_trasladado_no_cobrado', entries)).toEqual({ mxn: '0.00', usd: '0.00' });
+    expect(await linesOf(last)).toEqual(expect.arrayContaining(['2125 DR 59.28 USD 3.40 @ 17.4567', '2125 CR 0.01']));
+  });
+});
