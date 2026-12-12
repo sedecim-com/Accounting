@@ -6721,6 +6721,30 @@
     },
     {
       "class": "policy-key",
+      "where": "fx_revaluation_missing_at_close",
+      "es": "fx_revaluation_missing_at_close",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English (MNE-001-957): whether a month with a foreign balance and no live revaluation run can be closed."
+    },
+    {
+      "class": "policy-value",
+      "where": "fx_revaluation_missing_at_close/block",
+      "es": "block",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English: the close is refused until the revaluation is run."
+    },
+    {
+      "class": "policy-value",
+      "where": "fx_revaluation_missing_at_close/warn",
+      "es": "warn",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English: the month closes and the checklist names the balances not revalued."
+    },
+    {
+      "class": "policy-key",
       "where": "fx_payment_through_other_currency_account",
       "es": "fx_payment_through_other_currency_account",
       "en": null,
@@ -7116,6 +7140,30 @@
       "en": null,
       "keptBecause": "identical-in-both",
       "why": "Born in English: dated the last day of the month of the latest payment it corrects, if that month is open."
+    },
+    {
+      "class": "policy-key",
+      "where": "benefit_accrual_missing_at_close",
+      "es": "benefit_accrual_missing_at_close",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English (MNE-001-957): whether a month with benefits still to accrue can be closed."
+    },
+    {
+      "class": "policy-value",
+      "where": "benefit_accrual_missing_at_close/block",
+      "es": "block",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English: the close is refused until the accrual is posted."
+    },
+    {
+      "class": "policy-value",
+      "where": "benefit_accrual_missing_at_close/warn",
+      "es": "warn",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English: the month closes and the checklist names the workers still to accrue."
     },
     {
       "class": "policy-key",

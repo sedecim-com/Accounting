@@ -121,6 +121,11 @@ beforeAll(async () => {
   f = await crearInquilino('MNE-001-862 pesos to the cent');
   enterTenant(f.tenantId);
   await seedPolicies({ tenantId: f.tenantId });
+  // MNE-001-957: January closes with its dollars unrevalued, which the close
+  // now refuses by default. This file measures the cents of the trial
+  // balance, not the revaluation (which would move February's figures), so
+  // the firm answers that a month with foreign balances closes with a warning.
+  await resolvePolicy({ tenantId: f.tenantId }, 'fx_revaluation_missing_at_close', 'warn', f.userId);
   for (const [day, rate] of [[JAN, '17.1141'], [FEB, '17.0950'], [MAR, '17.1141']]) {
     await fijarTipo({ par: exigirPar('USD/MXN'), fecha: day, tasa: rate, fuente: 'dof', creadoPor: f.userId });
   }

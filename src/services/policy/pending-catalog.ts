@@ -2264,6 +2264,31 @@ export const POLICY_CATALOG: PolicySpec[] = [
     priority: 57,
   },
   {
+    // MNE-001-957 (#1068) · A month closed with `close` with a foreign balance
+    // nobody revalued. Reader: `getPeriodCloseStatus` (period-close.ts), box
+    // fx-revalued, through `severityOfMissingCloseStep`.
+    key: 'fx_revaluation_missing_at_close',
+    textKey: 'fx_revaluation_missing_at_close',
+    category: 'contable',
+    question:
+      'A month ends with a balance in a foreign currency and no closing revaluation was run for it: can it be closed?',
+    impact:
+      'Governs the box fx-revalued of the close checklist; period-close.ts reads it for every regular month that is not sealed, and close and close --hard both read the checklist. The box is red while a receivable, payable or bank account, or an account marked monetary, holds a balance in a foreign currency at the month\'s last day and no run of closing fx revalue (or of the revalue-fx step of closing run) is live for that month; a balance already at the closing rate does not count. With "block" the soft close and the hard close are refused naming each balance. With "warn" they go through and the checklist warns. An entity with nothing in a foreign currency sees the box green under either answer.',
+    options: [
+      { value: 'block', label: 'Block: refuse the close until the revaluation is run' },
+      { value: 'warn', label: 'Warn: close it and name the balances not revalued' },
+    ],
+    defaultValue: 'block',
+    defaultRationale:
+      'NIF B-15, as the accounting manual of this system carries it, revalues monetary items (banks, customers and suppliers in a foreign currency) at the closing rate, with the difference to results as exchange gain or loss. A month sealed without that run states them at their historical rates, and the seal is undone only by reopening the month. Refusing the close until the revaluation is run, unless the firm answers otherwise, is the conservative option of ADR-0006; warning is for a firm that runs the revaluation apart and reviews what the checklist names.',
+    whyAsking:
+      'closing run revalues every month before it closes it; a firm that closes with close alone may run the revaluation apart, or not at every close. I need to know whether a month with foreign balances and no revaluation can be closed.',
+    whatIDo:
+      'With "block" I refuse the close of such a month and name each balance with its closing rate. With "warn" I close it and the checklist names them.',
+    ifSkipped: 'I refuse to close a month whose foreign balances were not revalued.',
+    priority: 57,
+  },
+  {
     // MNE-001-862 (#1066) · The cent between a foreign document's converted
     // lines and its converted total. Readers: `conversionCentLine`
     // (ar-ap-posting.ts), only when there is a cent; and, for what the fractions of
@@ -3479,6 +3504,32 @@ export const POLICY_CATALOG: PolicySpec[] = [
     whatIDo:
       'With "current_period" I date the draft today. With "last_payment_month" I date it the last day of the month of the latest payment it corrects. If that day is not in an open period I refuse and write nothing.',
     ifSkipped: 'The draft is dated today, in the open period.',
+    priority: 45,
+  },
+  {
+    // MNE-001-957 (#1068) · A month closed with `close` with benefits still to
+    // accrue. Reader: `getPeriodCloseStatus` (period-close.ts), box
+    // benefits-accrued, through `severityOfMissingCloseStep`.
+    key: 'benefit_accrual_missing_at_close',
+    textKey: 'benefit_accrual_missing_at_close',
+    jurisdictions: MEXICO_ONLY,
+    category: 'contable',
+    question:
+      'A month ends with aguinaldo, vacations or vacation premium still to accrue for its workers: can it be closed?',
+    impact:
+      'Governs the box benefits-accrued of the close checklist; period-close.ts reads it for every regular month that is not sealed, and close and close --hard both read the checklist. The box is red while the month\'s accrual plan, the one payroll accrue and the accrue-benefits step of closing run post, still has a worker to accrue or a worker whose record stops the accrual. With "block" the soft close and the hard close are refused naming them. With "warn" they go through and the checklist warns. An entity without workers in Mexico, or a firm that answers expense_on_payment to benefit_payment_against_provision, sees the box green under either answer.',
+    options: [
+      { value: 'block', label: 'Block: refuse the close until the accrual is posted' },
+      { value: 'warn', label: 'Warn: close it and name the workers still to accrue' },
+    ],
+    defaultValue: 'block',
+    defaultRationale:
+      'NIF D-3, as the accounting manual of this system carries it, accrues aguinaldo, vacations and vacation premium during the year, month by month, not all at once in December (NIF A-1, chapter 20, accrual). A month sealed without its accrual understates its expense and its liability, and the seal is undone only by reopening the month. Refusing the close until the accrual is posted, unless the firm answers otherwise, is the conservative option of ADR-0006; warning is for a firm that runs the accrual apart and reviews what the checklist names.',
+    whyAsking:
+      'closing run accrues these benefits every month before it closes it; a firm that closes with close alone may run payroll accrue apart, or not at every close. I need to know whether a month with benefits still to accrue can be closed.',
+    whatIDo:
+      'With "block" I refuse the close of such a month and name the workers still to accrue. With "warn" I close it and the checklist names them.',
+    ifSkipped: 'I refuse to close a month whose benefits are still to accrue.',
     priority: 45,
   },
   {

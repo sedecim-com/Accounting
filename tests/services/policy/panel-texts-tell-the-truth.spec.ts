@@ -15,7 +15,13 @@ import { effectiveInvestmentBase } from '../../../src/services/assets/depreciati
 import { REQUIRED_ACCOUNTS, ROLE_MAP } from '../../../src/services/xml-ingestion/account-roles-seed.js';
 import { CATALOGO_UNIVERSAL } from '../../../src/services/accounting/chart-seed.js';
 import { t } from '../../../src/i18n/index.js';
-import { yearMonthsSealedBox, yearSealNeedsSealedMonths } from '../../../src/services/accounting/period-close.js';
+import {
+  benefitsAccruedBox,
+  fxRevaluedBox,
+  severityOfMissingCloseStep,
+  yearMonthsSealedBox,
+  yearSealNeedsSealedMonths,
+} from '../../../src/services/accounting/period-close.js';
 import { ACCRUED_BENEFITS } from '../../../src/services/payroll/common/benefit-payment.js';
 
 // ============================================================
@@ -1002,5 +1008,69 @@ describe('us_futa_credit_reduction_accrual — the text names its reader and cit
       expect(text).toMatch(/IRC §3302\(c\)\(2\)/);
       expect(text).toMatch(/Schedule A \(Form 940\)/);
     }
+  });
+});
+
+// MNE-001-957 (#1068). The two boxes of the close checklist for the steps
+// `closing run` takes and `close` did not ask for. Each text names the box
+// and its reader, says what each answer does to close and close --hard, and
+// cites only what the corpus carries.
+describe('fx_revaluation_missing_at_close and benefit_accrual_missing_at_close — the text says what the boxes do, and cites what the corpus carries', () => {
+  const fx = spec('fx_revaluation_missing_at_close');
+  const benefits = spec('benefit_accrual_missing_at_close');
+  const closeSource = (): string => fs.readFileSync(path.join(ROOT, 'src/services/accounting/period-close.ts'), 'utf8');
+  const corpus = (file: string): string => fs.readFileSync(path.join(ROOT, 'src/ai/docs', file), 'utf8');
+  const norms = (text: string): string[] =>
+    [...new Set([...text.matchAll(/\b(NIF [A-E]-\d+|ADR-\d+|NIIF|IFRS|CFF|LISR|LIVA|LFT)\b/g)].map((m) => m[1]))].sort();
+  const usd = [{ accountCode: '1111', currency: 'USD', foreignBalance: '10000.0000', bookBalance: '175000.0000', rate: '18.2000' }];
+  const pending = {
+    rows: [{}] as never, errors: [], total: '2972.6100',
+    periodo: { nombre: 'October 2026' } as never,
+  };
+
+  it('the close reads both keys, block is the default and blocks, warn warns', () => {
+    for (const s of [fx, benefits]) {
+      expect(readsKey(path.join(ROOT, 'src/services/accounting/period-close.ts'), s.key)).toBe(true);
+      expect(s.defaultValue).toBe('block');
+      expect(s.options.map((o) => o.value)).toEqual(['block', 'warn']);
+      expect(severityOfMissingCloseStep(s.key, s.defaultValue)).toBe('blocking');
+      expect(severityOfMissingCloseStep(s.key, 'warn')).toBe('warning');
+    }
+    expect(closeSource()).toMatch(/severity: severityOfMissingCloseStep\('fx_revaluation_missing_at_close', policyValue\)/);
+    expect(closeSource()).toMatch(/severityOfMissingCloseStep\('benefit_accrual_missing_at_close', policyValue\)/);
+  });
+
+  it('says what the box is and what each answer does, which is what the boxes do', () => {
+    expect(fx.impact).toMatch(/Governs the box fx-revalued of the close checklist/);
+    expect(fx.impact).toMatch(/a balance already at the closing rate does not count/);
+    expect(fxRevaluedBox(usd, 'block', '2026-10-31')).toMatchObject({ codigo: 'fx-revalued', is_complete: false, severity: 'blocking' });
+    expect(fxRevaluedBox(usd, 'warn', '2026-10-31').severity).toBe('warning');
+    expect(fxRevaluedBox([], 'block', '2026-10-31').is_complete).toBe(true);
+    expect(benefits.impact).toMatch(/Governs the box benefits-accrued of the close checklist/);
+    expect(benefits.impact).toMatch(/a firm that answers expense_on_payment to benefit_payment_against_provision, sees the box green/);
+    expect(benefitsAccruedBox(pending, 'block')).toMatchObject({ codigo: 'benefits-accrued', is_complete: false, severity: 'blocking' });
+    expect(benefitsAccruedBox(pending, 'warn').severity).toBe('warning');
+    expect(benefitsAccruedBox(null, 'block').is_complete).toBe(true);
+    for (const s of [fx, benefits]) {
+      expect(s.impact).toMatch(/With "block" the soft close and the hard close are refused naming/);
+      expect(s.impact).toMatch(/With "warn" they go through and the checklist warns/);
+    }
+  });
+
+  it('the benefits key is Mexican only, the revaluation one universal', () => {
+    expect(benefits.jurisdictions?.US?.applies).toBe(false);
+    expect(fx.jurisdictions).toBeUndefined();
+  });
+
+  it('cites NIF B-15 and NIF D-3 as the accounting manual carries them, the same in English and in Spanish', () => {
+    const manual = corpus('nif-registro.md');
+    expect(manual).toMatch(/## B-15 — Moneda extranjera[\s\S]*partidas monetarias \(bancos, clientes, proveedores en USD\) se\s+revalúan al tipo de cierre/);
+    expect(manual).toMatch(/## D-3 — Beneficios a los empleados[\s\S]*se devengan DURANTE el año\s+\(provisión mensual\), no de golpe en diciembre \(NIF A-1, cap\. 20, devengación\)/);
+    expect(fx.defaultRationale).toBe(t('policy.fx_revaluation_missing_at_close.rationale', {}, 'en'));
+    expect(benefits.defaultRationale).toBe(t('policy.benefit_accrual_missing_at_close.rationale', {}, 'en'));
+    expect(norms(fx.defaultRationale)).toEqual(['ADR-0006', 'NIF B-15']);
+    expect(norms(t('policy.fx_revaluation_missing_at_close.rationale', {}, 'es'))).toEqual(['ADR-0006', 'NIF B-15']);
+    expect(norms(benefits.defaultRationale)).toEqual(['ADR-0006', 'NIF A-1', 'NIF D-3']);
+    expect(norms(t('policy.benefit_accrual_missing_at_close.rationale', {}, 'es'))).toEqual(['ADR-0006', 'NIF A-1', 'NIF D-3']);
   });
 });
