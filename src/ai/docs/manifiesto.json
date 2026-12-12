@@ -156,7 +156,7 @@
     "src/services/integrations/index.ts": "dbc0e6ce18781390ac18dfab30d2f70576156225",
     "src/database/rls-policies.sql": "f5cc14214132acd84edf0cabb97596a92f027999",
     "src/services/fiscal-credentials/service.ts": "fcdc2c3a961ef32b006b6a3de89bf9409ff029a9",
-    "src/services/reporting/report-service.ts": "e83fa012f86f6cb8b0f4c1701bb77e7bfc960fb6",
+    "src/services/reporting/report-service.ts": "022c1ebe9a1b370cf7a0afd147763c14240372d7",
     "src/services/ar/invoice-service.ts": "948a5f5379861c01f94325f9dfc8b81fbc80edaa",
     "src/services/ar/customer-service.ts": "8e15be65485509ca9e4871058a4eb9b37ac34ce5",
     "src/services/ar/credit-note-service.ts": "f7b55279c0798616ccc3e2cfe56b9dacb9b60fe2",
