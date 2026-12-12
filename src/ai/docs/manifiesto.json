@@ -126,10 +126,10 @@
     "niif-pymes-convergencia.md": "describe NORMAS EXTERNAS (IFRS / NIF mexicanas), no este código: su fuente de verdad es el registro normativo y no src/, así que un hash de código no diría nada sobre él"
   },
   "hashes": {
-    "src/services/accounting/posting.ts": "94cef66c268a9f7f811d21218051b70d64cdd16e",
+    "src/services/accounting/posting.ts": "5aac72067b576daae9d867dbf6b6fe435be8bdb3",
     "src/services/accounting/validation.ts": "e4208d85f2037fdca382e25db68be452c03fac18",
     "src/services/accounting/fiscal-calendar-service.ts": "2c553b37b452654d139b0e739cbc10498340cc40",
-    "src/cli/entry-command.ts": "e12d3565f2a7ebdd1c506160e3f8e1bc56f386a5",
+    "src/cli/entry-command.ts": "134993e676dd9b3a16f5e9dcef0c14f41e29d925",
     "src/services/accounting/iva-cash-basis.ts": "afa65e8d64b4615a41ddd0e44e74df8e757bc328",
     "src/services/xml-ingestion/cfdi-taxonomy.ts": "150a12f8b4a4104d9556227146585e8900cbe169",
     "src/services/integrations/mexico/pac/pac-router.ts": "e51f69e09c6cd2906d8174e81291114019f2d27e",

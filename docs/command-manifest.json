@@ -4265,6 +4265,7 @@
         {"name":"number","type":"string","required":true}
       ],
       "options": [
+        {"name":"date","flags":"--date <date>","type":"string","required":false},
         {"name":"dryRun","flags":"--dry-run","type":"boolean","required":false},
         {"name":"entity","flags":"-e, --entity <idOrName>","type":"string","required":false},
         {"name":"idempotencyKey","flags":"--idempotency-key <key>","type":"string","required":false},
