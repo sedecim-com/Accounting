@@ -45,7 +45,10 @@ export type DocumentSide = 'issued' | 'received';
 
 /** Where the MetodoPago came from, most authoritative first. */
 export type MetodoPagoOrigin =
-  /** MNE-001-946 · The opening load said whether the IVA of a migrated invoice is pending (`invoices.opening_iva_pending`). */
+  /**
+   * MNE-001-946 · The opening load said whether the IVA of a migrated invoice is pending (`invoices.opening_iva_pending`);
+   * MNE-001-1005 · of a migrated bill (`bills.opening_iva_pending`, migration 374).
+   */
   | 'opening'
   /** A MetodoPago carried by the document row itself. */
   | 'document'
@@ -489,24 +492,37 @@ async function invoiceMethodFacts(
 }
 
 /**
- * metodo_pago of the CFDI a bill came from. A bill has no cfdi_uuid column,
- * so the link runs through the pre-registration that produced it.
+ * What decides the method of a bill, read in ONE statement.
+ *
+ * `metodo_pago`: of the CFDI the bill came from. A bill has no cfdi_uuid
+ * column, so the link runs through the pre-registration that produced it.
+ *
+ * `opening` (MNE-001-1005, migration 374): what the opening load said of a
+ * bill it created, `bills.opening_iva_pending`. Pending is PPD: its IVA waits
+ * in the opening's pending account and is credited when paid (LIVA art. 5
+ * fr. III). Not pending, the previous system had already credited it, which
+ * is what this engine calls PUE: it parked nothing, so the DIOT declares it
+ * in the month of its own date and never in the month it is paid. NULL, a
+ * bill loaded before the column or not of an opening, gets no word here.
  */
-async function cfdiMetodoPagoByBill(
+async function billMethodFacts(
   client: pg.PoolClient,
   entityId: string,
   billId: string
-): Promise<string | null> {
-  const { rows } = await client.query<{ metodo_pago: string | null }>(
-    `SELECT x.metodo_pago
-       FROM pre_registrations p
-       JOIN xml_documents x ON x.id = p.xml_document_id
-      WHERE p.bill_id = $1 AND p.entity_id = $2
-      ORDER BY p.created_at DESC
-      LIMIT 1`,
+): Promise<{ cfdi: string | null; opening: MetodoPago | null }> {
+  const { rows } = await client.query<{ metodo_pago: string | null; opening: MetodoPago | null }>(
+    `SELECT (SELECT x.metodo_pago
+               FROM pre_registrations p
+               JOIN xml_documents x ON x.id = p.xml_document_id
+              WHERE p.bill_id = $1 AND p.entity_id = $2
+              ORDER BY p.created_at DESC
+              LIMIT 1) AS metodo_pago,
+            (SELECT CASE WHEN b.opening_iva_pending THEN 'PPD'
+                         WHEN b.opening_iva_pending IS FALSE THEN 'PUE' END
+               FROM bills b WHERE b.id = $1 AND b.entity_id = $2) AS opening`,
     [billId, entityId]
   );
-  return rows[0]?.metodo_pago ?? null;
+  return { cfdi: rows[0]?.metodo_pago ?? null, opening: rows[0]?.opening ?? null };
 }
 
 export interface InvoiceMetodoSource {
@@ -560,12 +576,16 @@ export async function resolveBillMetodoPago(
   client: pg.PoolClient,
   bill: BillMetodoSource
 ): Promise<MetodoPagoDecision> {
-  const decision = decideMetodoPago('received', {
-    documentMetodoPago: (bill as { cfdi_metodo_pago?: unknown }).cfdi_metodo_pago,
-    cfdiMetodoPago: await cfdiMetodoPagoByBill(client, bill.entity_id, bill.id),
-    terms: bill.terms,
-    memo: bill.memo,
-  });
+  const facts = await billMethodFacts(client, bill.entity_id, bill.id);
+  // As on the issued side: the opening's word goes ahead of the CFDI's.
+  const decision: MetodoPagoDecision = facts.opening !== null
+    ? { metodo: facts.opening, origin: 'opening', assumed: false }
+    : decideMetodoPago('received', {
+        documentMetodoPago: (bill as { cfdi_metodo_pago?: unknown }).cfdi_metodo_pago,
+        cfdiMetodoPago: facts.cfdi,
+        terms: bill.terms,
+        memo: bill.memo,
+      });
   warnIfAssumed('bill', bill.bill_number ?? bill.id, decision);
   return decision;
 }
@@ -728,21 +748,22 @@ export async function ivaStillParked(
   // MNE-001-946: the same for an invoice, unless the load said the previous
   // system had already caused its IVA (`opening_iva_pending` false, migration
   // 348): that one parked none. NULL is an invoice loaded before the column.
+  // MNE-001-1005: and for a bill whose IVA the previous system had already
+  // credited (`bills.opening_iva_pending` false, migration 374).
   // MNE-001-865: a document in another currency parked its IVA in the
   // functional currency at its rate, rounded as the posting is (the same
   // weighing as bookAmountDueSql, joined here instead of a subquery).
-  const migrated = side === 'received'
-    ? { table: 'bills', pending: '' }
-    : { table: 'invoices', pending: ' AND b.opening_iva_pending IS NOT FALSE' };
+  const migrated = side === 'received' ? 'bills' : 'invoices';
   const fromOpening =
     ` + COALESCE((SELECT SUM(CASE WHEN b.currency_code IS NULL OR b.currency_code = le.functional_currency THEN b.tax_amount
                                   ELSE ROUND(b.tax_amount * b.exchange_rate,
                                              ${minorUnitDecimalsSql('le.functional_currency')}) END)
-                    FROM ${migrated.table} b
+                    FROM ${migrated} b
                     JOIN legal_entities le ON le.id = b.entity_id
                     JOIN journal_entries jo ON jo.id = b.journal_entry_id AND jo.entity_id = b.entity_id
                    WHERE b.id = $3 AND b.entity_id = $1 AND jo.source_type = 'opening_balance'
-                     AND jo.status = 'posted' AND jo.reversed_by_entry_id IS NULL${migrated.pending}), 0)`;
+                     AND jo.status = 'posted' AND jo.reversed_by_entry_id IS NULL
+                     AND b.opening_iva_pending IS NOT FALSE), 0)`;
   const { rows } = await client.query<{ parked: string }>(
     `SELECT (COALESCE(SUM(
               CASE WHEN a.normal_balance = 'debit'

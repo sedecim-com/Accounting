@@ -7212,6 +7212,54 @@
       "en": null,
       "keptBecause": "identical-in-both",
       "why": "Born in English: each branch goes half-up to the cent first, and the total is their sum."
+    },
+    {
+      "class": "policy-key",
+      "where": "social_welfare_annual_uma",
+      "es": "social_welfare_annual_uma",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English (MNE-001-937): how the UMA is raised to the year for the social-welfare cap of LISR art. 93."
+    },
+    {
+      "class": "policy-value",
+      "where": "social_welfare_annual_uma/smaller_of_both",
+      "es": "smaller_of_both",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English: the smaller of the daily UMA × 365 and the published annual UMA."
+    },
+    {
+      "class": "policy-value",
+      "where": "social_welfare_annual_uma/daily_times_365",
+      "es": "daily_times_365",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English: the daily UMA × 365."
+    },
+    {
+      "class": "policy-key",
+      "where": "social_welfare_year_income",
+      "es": "social_welfare_year_income",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English (MNE-001-937): which income of the year a paycheck measures against the social-welfare cap of LISR art. 93."
+    },
+    {
+      "class": "policy-value",
+      "where": "social_welfare_year_income/greater_of_annual_salary_and_year_to_date",
+      "es": "greater_of_annual_salary_and_year_to_date",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English: the greater of the contractual annual salary and the year to date with this paycheck."
+    },
+    {
+      "class": "policy-value",
+      "where": "social_welfare_year_income/year_to_date",
+      "es": "year_to_date",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English: the year to date with this paycheck only."
     }
   ]
 }

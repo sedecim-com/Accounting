@@ -426,6 +426,61 @@ describe('employment_subsidy_eligibility_base — the text says no official rule
   });
 });
 
+// MNE-001-937 (#1466). The social-welfare cap of LISR art. 93: two readings
+// the law leaves open, each defaulting to the one that withholds more. The
+// texts name their reader and cite only the LISR, which the corpus carries.
+describe('social_welfare_annual_uma and social_welfare_year_income — the texts name their reader, and the defaults withhold more', () => {
+  const annual = spec('social_welfare_annual_uma');
+  const income = spec('social_welfare_year_income');
+  const source = (): string => {
+    const file = sourcesNamed('social-welfare-exemption.ts');
+    expect(file).toHaveLength(1);
+    return fs.readFileSync(file[0], 'utf8');
+  };
+
+  it('names social-welfare-exemption.ts as their reader, and that file reads both keys', () => {
+    expect(annual.impact).toMatch(/read by social-welfare-exemption\.ts/);
+    expect(income.impact).toMatch(/read by social-welfare-exemption\.ts/);
+    const src = source();
+    expect(src).toMatch(/SOCIAL_WELFARE_ANNUAL_UMA_POLICY = 'social_welfare_annual_uma'/);
+    expect(src).toMatch(/SOCIAL_WELFARE_YEAR_INCOME_POLICY = 'social_welfare_year_income'/);
+    expect(src).toMatch(/getPolicy\(ctx, SOCIAL_WELFARE_ANNUAL_UMA_POLICY\)/);
+    expect(src).toMatch(/getPolicy\(ctx, SOCIAL_WELFARE_YEAR_INCOME_POLICY\)/);
+  });
+
+  it('the options are the reader\'s, and each default is the reading that withholds more', async () => {
+    const m = await import('../../../src/services/payroll/mx/social-welfare-exemption.js');
+    expect(annual.options.map((o) => o.value)).toEqual([...m.SOCIAL_WELFARE_ANNUAL_UMAS]);
+    expect(income.options.map((o) => o.value)).toEqual([...m.SOCIAL_WELFARE_YEAR_INCOMES]);
+    expect(annual.defaultValue).toBe('smaller_of_both');
+    expect(income.defaultValue).toBe('greater_of_annual_salary_and_year_to_date');
+    expect(annual.defaultRationale).toMatch(/withholds more/);
+    expect(income.defaultRationale).toMatch(/withholds more/);
+    // The figures the impact gives: 7 × 42,794.64 and 117.31 × 365.
+    expect(new Decimal('42794.64').times(7).toFixed(2)).toBe('299562.48');
+    expect(new Decimal('117.31').times(365).toFixed(2)).toBe('42818.15');
+    expect(new Decimal('42818.15').times(7).toFixed(2)).toBe('299727.05');
+    expect(annual.impact).toMatch(/299,562\.48[\s\S]*42,818\.15[\s\S]*299,727\.05/);
+  });
+
+  it('the corpus quotes the LISR paragraph and LDVUMA art. 4 that make the two readings', () => {
+    const manual = fs.readFileSync(path.join(ROOT, 'src/ai/docs/payroll.md'), 'utf8');
+    expect(manual).toContain('siete veces el salario mínimo general del área geográfica del contribuyente, elevado al año');
+    expect(manual).toContain('III. El valor anual será el producto de multiplicar el valor mensual de la UMA por 12.»');
+    expect(manual).toContain('II. El valor mensual será el producto de multiplicar el valor diario de la UMA por 30.4.');
+  });
+
+  it('cite the same norms in English and in Spanish, and no other', () => {
+    const norms = (text: string): string[] =>
+      [...new Set([...text.matchAll(/\b(LISR|RLISR|CFF|LFT|LSS|RMF|LDVUMA|NIF [A-E]-\d+)\b/g)].map((x) => x[1]))].sort();
+    for (const [s, key, cited] of [[annual, 'social_welfare_annual_uma', ['LDVUMA', 'LISR']], [income, 'social_welfare_year_income', ['LISR']]] as const) {
+      expect(s.defaultRationale).toBe(t(`policy.${key}.rationale`, {}, 'en'));
+      expect(norms(s.defaultRationale)).toEqual(cited);
+      expect(norms(t(`policy.${key}.rationale`, {}, 'es'))).toEqual(cited);
+    }
+  });
+});
+
 // MNE-001-754 (#855). The month an undone vendor payment leaves the papers.
 // The text names its reader, says the two callers read it once a month, and
 // cites LIVA art. 5 fr. III only for what the corpus carries of it.

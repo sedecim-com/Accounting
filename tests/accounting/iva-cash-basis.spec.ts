@@ -28,6 +28,7 @@ import {
   entityUsesCashBasisIva,
   discountVatShare,
   resolveInvoiceMetodoPago,
+  resolveBillMetodoPago,
 } from '../../src/services/accounting/iva-cash-basis.js';
 import { queryIssuedInvoiceVatTaken } from '../../src/services/reporting/report-service.js';
 
@@ -201,6 +202,34 @@ describe('resolveInvoiceMetodoPago: the opening says whether a migrated invoice 
   });
 });
 
+describe('resolveBillMetodoPago: the opening says whether a migrated bill\'s IVA was already credited (MNE-001-1005)', () => {
+  const BILL = { id: 'bill-1', entity_id: 'ent-1', bill_number: 'BILL-2025-00001', terms: null, memo: null };
+  const reader = (opening: 'PPD' | 'PUE' | null, cfdi: string | null = null) => ({
+    query: vi.fn<(sql: string, params?: unknown[]) => Promise<{ rows: unknown[] }>>(
+      async () => ({ rows: [{ metodo_pago: cfdi, opening }] })
+    ),
+  });
+
+  it('credited before the opening reads PUE, pending PPD, ahead of the CFDI, in the ONE statement that reads both', async () => {
+    const credited = reader('PUE', 'PPD');
+    expect(await resolveBillMetodoPago(credited as never, BILL)).toEqual({ metodo: 'PUE', origin: 'opening', assumed: false });
+    expect(credited.query).toHaveBeenCalledTimes(1);
+    expect(credited.query.mock.calls[0][1]).toEqual(['bill-1', 'ent-1']);
+    expect(await resolveBillMetodoPago(reader('PPD', 'PUE') as never, BILL)).toEqual({ metodo: 'PPD', origin: 'opening', assumed: false });
+    const sql = String(credited.query.mock.calls[0][0]).replace(/\s+/g, ' ');
+    expect(sql).toContain("CASE WHEN b.opening_iva_pending THEN 'PPD' WHEN b.opening_iva_pending IS FALSE THEN 'PUE' END");
+    expect(sql).toContain('FROM bills b WHERE b.id = $1 AND b.entity_id = $2');
+  });
+
+  it('a bill the opening says nothing of (NULL) is decided as before: CFDI, then terms, then the conservative PPD', async () => {
+    expect(await resolveBillMetodoPago(reader(null, 'PUE') as never, BILL)).toEqual({ metodo: 'PUE', origin: 'cfdi', assumed: false });
+    expect(await resolveBillMetodoPago(reader(null) as never, { ...BILL, terms: 'PUE' }))
+      .toEqual({ metodo: 'PUE', origin: 'terms', assumed: false });
+    expect(await resolveBillMetodoPago({ query: vi.fn(async () => ({ rows: [] })) } as never, BILL))
+      .toEqual({ metodo: 'PPD', origin: 'default', assumed: true });
+  });
+});
+
 // ============================================================
 // WHICH ROLE — THE TAXONOMY ANSWERS
 // ============================================================
@@ -355,10 +384,15 @@ describe('ivaStillParked — you cannot release what was never parked', () => {
     expect(sql).toContain("WHERE b.id = $3 AND b.entity_id = $1 AND jo.source_type = 'opening_balance'");
     // false parked none; NULL, an invoice loaded before migration 348, counts like true.
     expect(sql).toContain("jo.status = 'posted' AND jo.reversed_by_entry_id IS NULL AND b.opening_iva_pending IS NOT FALSE");
-    // The received side keeps its statement: a bill has no such column.
-    const c2 = client('0');
-    await ivaStillParked(c2 as never, 'received', ENTITY, DOC);
-    expect(String(c2.query.mock.calls[0][0])).not.toContain('opening_iva_pending');
+  });
+
+  it('a bill migrated with the opening counts its tax_amount unless the load said the previous system already credited it (MNE-001-1005)', async () => {
+    const c = client('800.0000');
+    expect(await ivaStillParked(c as never, 'received', ENTITY, DOC)).toBe('800.0000');
+    const sql = String(c.query.mock.calls[0][0]).replace(/\s+/g, ' ');
+    expect(sql).toContain('FROM bills b JOIN legal_entities le ON le.id = b.entity_id');
+    // false parked none; NULL, a bill loaded before migration 374, counts like true.
+    expect(sql).toContain("jo.status = 'posted' AND jo.reversed_by_entry_id IS NULL AND b.opening_iva_pending IS NOT FALSE");
   });
 
   it('scopes every leg to the entity', async () => {
