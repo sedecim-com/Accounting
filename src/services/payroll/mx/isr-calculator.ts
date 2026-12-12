@@ -5,8 +5,11 @@ import { legalParameterAt } from '../../jurisdiction/legal-parameters.js';
 import { toCalendarDate } from '../../../utils/calendar-date.js';
 import {
   EMPLOYMENT_SUBSIDY_ROUNDING_POLICY,
+  EMPLOYMENT_SUBSIDY_ELIGIBILITY_BASE_POLICY,
+  DAYS_PER_MONTH,
   employmentSubsidyForPeriod,
   subsidyDaysInPeriod,
+  type EmploymentSubsidyEligibilityBase,
 } from './employment-subsidy.js';
 
 // ============================================================
@@ -93,19 +96,29 @@ export class MexicoIsrCalculator implements ITaxCalculator {
 // ============================================================
 
 /**
- * Cuántos periodos de éstos caben en un MES, para llevar el sueldo del
- * periodo a la base MENSUAL con la que se compara el tope de ingresos del
- * subsidio.
- *
- * SE DERIVA DE `periodsPerYear`, Y ESO ES DELIBERADO. El IMPORTE del subsidio
- * ya no pasa por aquí: el decreto lo prorratea por días entre 30.4, y eso vive
- * en `employmentSubsidyForPeriod` (#298). Lo que queda es la base de la
- * elegibilidad, que este repositorio ya tenía medida como 24 quincenas al año
- * ⇒ media mensualidad; si el tope se compara contra el sueldo × 30.4 / días
- * del periodo es una pregunta que #298 no decidió, y este tramo no la cambia.
+ * How many periods of this frequency fit in a month: periods per year ÷ 12
+ * (24 fortnights a year, two a month). One of the two answers of the panel
+ * key `employment_subsidy_eligibility_base` (see `monthlyIncomeForEligibility`).
  */
 export function periodosPorMes(freq: PayFrequency): number {
   return periodsPerYear(freq) / 12;
+}
+
+/**
+ * The monthly income a paycheck's wage is compared with the subsidy's cap on,
+ * by the answer of `employment_subsidy_eligibility_base` (#1076, MNE-001-942;
+ * see ./employment-subsidy.ts). A monthly paycheck is its own wage under both.
+ */
+export function monthlyIncomeForEligibility(
+  wage: Decimal.Value,
+  freq: PayFrequency,
+  base: EmploymentSubsidyEligibilityBase
+): Decimal {
+  const days = subsidyDaysInPeriod(freq);
+  if (days === null || base === 'period_wage_times_periods_per_month') {
+    return new Decimal(wage).times(periodosPorMes(freq));
+  }
+  return new Decimal(wage).dividedBy(days).times(DAYS_PER_MONTH);
 }
 
 /** The three `legal_parameters` keys the 2026 subsidy is computed from. */
@@ -150,9 +163,26 @@ export class MexicoSubsidioEmpleoCalculator implements ITaxCalculator {
     if (taxable_wages <= 0) return none;
 
     const cap = await legalParameterAt('MX', EMPLOYMENT_SUBSIDY_LAW.incomeCap, onDate);
-    const monthlyBase = new Decimal(taxable_wages).times(periodosPorMes(pay_frequency));
+    // THE MONTHLY INCOME OF A SHORTER PERIOD IS THE PANEL'S (MNE-001-942),
+    // asked only when its two answers fall on different sides of the cap.
+    const byPeriods = monthlyIncomeForEligibility(taxable_wages, pay_frequency, 'period_wage_times_periods_per_month');
+    const byDays = monthlyIncomeForEligibility(taxable_wages, pay_frequency, 'period_wage_over_days_times_30_4');
+    let basis: EmploymentSubsidyEligibilityBase | null = null;
+    if (byPeriods.greaterThan(cap.value) !== byDays.greaterThan(cap.value)) {
+      const answer = input.employment_subsidy_eligibility_base;
+      if (!answer) {
+        throw new Error(
+          `The employment subsidy needs the policy ${EMPLOYMENT_SUBSIDY_ELIGIBILITY_BASE_POLICY}: a wage of ` +
+            `${taxable_wages} is ${byPeriods.toFixed(2)} or ${byDays.toFixed(2)} a month, on either side of the cap, ` +
+            'and the decree does not say which. Pass it, or its reader, in the input.'
+        );
+      }
+      basis = typeof answer === 'function' ? await answer() : answer;
+    }
+    const monthlyBase = basis === 'period_wage_over_days_times_30_4' ? byDays : byPeriods;
+    const basisTag = basis === null ? '' : ` [${basis}]`;
     if (monthlyBase.greaterThan(cap.value)) {
-      return { ...none, notes: `Subsidio al empleo: ingreso mensual ${monthlyBase.toFixed(2)} sobre el tope ${cap.value}` };
+      return { ...none, notes: `Subsidio al empleo: ingreso mensual ${monthlyBase.toFixed(2)} sobre el tope ${cap.value}${basisTag}` };
     }
 
     const uma = await legalParameterAt('MX', EMPLOYMENT_SUBSIDY_LAW.umaMonthly, onDate);
@@ -168,7 +198,10 @@ export class MexicoSubsidioEmpleoCalculator implements ITaxCalculator {
         `Subsidio al empleo (credit against ISR): ${new Decimal(rate.value).toString()} × UMA mensual ` +
         `${new Decimal(uma.value).toFixed(2)} = ${monthly.toFixed(2)} al mes` +
         (days === null ? '' : `, × ${days} / 30.4`) +
-        ` [${rounding}]`,
+        ` [${rounding}]` +
+        (basis === null ? '' : ` · monthly income ${monthlyBase.toFixed(2)}${basisTag}`),
+      // The monthly amount, which the monthly ceiling of the paycheck is measured against.
+      breakdown: { monthly: monthly.toNumber() },
     };
   }
 }
