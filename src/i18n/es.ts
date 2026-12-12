@@ -7448,6 +7448,11 @@ export const ES: Record<keyof typeof EN, string> = {
     '{count} documento(s) de clientes dicen "ivaPending": false, {tax} de IVA que el sistema anterior ya había ' +
     'causado: conservan su tasa, la apertura no aparca ese IVA, y cobrarlos no causa nada: {documents}.',
   // ---- end of MNE-001-946 ----
+  // ---- MNE-001-1005 (#1078): an open payable whose IVA the previous system already credited ----
+  'migration.opening.payable_iva_settled':
+    '{count} documento(s) de proveedores dicen "ivaPending": false, {tax} de IVA que el sistema anterior ya había ' +
+    'acreditado: conservan su tasa, la apertura no aparca ese IVA, y pagarlos no acredita nada: {documents}.',
+  // ---- end of MNE-001-1005 ----
   // ---- MNE-001-865 (#1078): the origin of a balance in another currency, --foreign-balances ----
   'migration.foreign_balances_not_array':
     '--foreign-balances espera un arreglo JSON: un objeto por cuenta, con account, currency y foreignAmount.',
