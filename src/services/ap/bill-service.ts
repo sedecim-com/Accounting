@@ -688,7 +688,8 @@ class VoidDryRunRollback extends Error {
  * payment posted is touched: a bill with a live application is refused, and
  * `payment unapply`, which the refusal names, puts back in 1135 the VAT that
  * payment released. A bill a received credit note lowered is refused by the
- * note's UUID, since that note has no undo yet; so is one with a VAT
+ * note's UUID, named first: `vendor-credit unapply` gives the bill back what
+ * the note took (MNE-001-1000). So is one with a VAT
  * over-credit correction standing, and one born from the opening balance,
  * whose entry is the whole opening's.
  * An entry somebody already reversed by hand gets no second mirror: the bill
@@ -730,7 +731,7 @@ export async function voidBill(id: string, userId: string, opts: VoidBillOptions
             AND n.status = 'posted' AND n.reversed_by_entry_id IS NULL`,
         [id, opts.entityId, VENDOR_CREDIT_NOTE_SOURCE, VAT_OVERCREDIT_CORRECTION_SOURCE]
       );
-      // The note first: it has no undo, so unapplying payments would not open the way.
+      // The note first: undone (`vendor-credit unapply`, MNE-001-1000), it can leave a payment's application to undo next.
       if (live.notes) throw new ConflictError({ key: 'bill.void.credit_note', params: { bill, notes: live.notes } });
       if (live.applications > 0 || live.corrections > 0) {
         throw new ConflictError({

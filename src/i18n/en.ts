@@ -10151,7 +10151,7 @@ export const EN = {
     '{bill} is not owed whole: {applications, plural, =0 {no payment application} one {# payment application} other {# payment applications}} and {corrections, plural, =0 {no VAT over-credit correction} one {# VAT over-credit correction} other {# VAT over-credit corrections}} still stand on it. Undo each application first with `payment unapply <payment> --bill {bill} --reason "<why>"`; a correction is undone by reversing its entry. Nothing was written.',
   /** `notes`: the UUID of each received credit note whose entry stands. */
   'bill.void.credit_note':
-    '{bill} was lowered by a received credit note that still stands ({notes}). Undoing a received credit note is not built yet, so this bill cannot be voided. Nothing was written.',
+    '{bill} was lowered by a received credit note that still stands ({notes}). Undo its application first with `vendor-credit unapply <note> --bill {bill} --reason "<why>"`, one note at a time. Nothing was written.',
   'bill.void.not_voidable': '{bill} is {status}: what can be voided is a draft, or an approved bill that is owed whole. Nothing was written.',
   'bill.void.opening':
     '{bill} came in with the opening balance and shares its entry: voiding it would reverse the whole opening. Reverse the opening and load it again without this document. Nothing was written.',
@@ -10184,13 +10184,52 @@ export const EN = {
   'help.bill.void.option.json': 'JSON output',
   'help.bill.void.footer':
     'A draft never reached the ledger: it only goes to void. An approved bill that is owed whole also gets the mirror of its entry, dated by the panel key bill_void_mirror_date.\n' +
-    'It is refused with a payment applied (undo it first with `payment unapply`), with a received credit note applied, and for a bill that came in with the opening balance. It cancels nothing before the SAT.\n' +
+    'It is refused with a payment applied (undo it first with `payment unapply`), with a received credit note applied (undo it first with `vendor-credit unapply`), and for a bill that came in with the opening balance. It cancels nothing before the SAT.\n' +
     '\nExamples:\n' +
     '  The vendor cancelled the CFDI: show the mirror it would post, writing nothing:\n' +
     '    mnemosine bill void BILL-2026-00007 --reason "CFDI cancelled by the vendor" --dry-run\n' +
     '  Void it: the mirror, the bill at void with nothing due, and the audit row:\n' +
     '    mnemosine bill void BILL-2026-00007 --reason "CFDI cancelled by the vendor"',
   // ---- end of MNE-001-947 ----
+  // ---- MNE-001-1000 · vendor-credit unapply: undo a received credit note's application (issue #1079) ----
+  /** The refusals of `unapplyReceivedCreditNote`. `note` is the note's UUID; `bill`, the bill's number. */
+  'vendor_credit.unapply.no_reason': 'Say why the note is undone: the reason goes to the audit trail. Nothing was written.',
+  'vendor_credit.unapply.no_standing_note':
+    'No received credit note {note} stands on {bill}: it was never applied to this bill, or its application was already undone. Nothing was written.',
+  'vendor_credit.unapply.future_date': 'An undo cannot be dated in the future ({date}). Nothing was written.',
+  'vendor_credit.unapply.before_note':
+    'The note {note} was posted on {bill} on {noteDay}: an undo dated {date} would take it back before it happened. Nothing was written.',
+  'vendor_credit.unapply.bill_status':
+    '{bill} is {status}: a note is undone only on a bill that is approved, posted, partially paid or paid. Nothing was written.',
+  'vendor_credit.unapply.closed_short':
+    '{bill} was closed short after the note ({amount} written off): no row stores that write-off, so giving the note back would leave it unexplained. Nothing was written.',
+  'vendor_credit.unapply.race': '{bill} changed while the note {note} was being undone; nothing was written.',
+  /** `vendor-credit unapply`: the question, the receipt and the notices. Amounts are at the cent. */
+  'ap.vendor_credit.unapply.confirm':
+    'Undo the received credit note {note} on {bill}? The mirror of its entry is posted on {date} and the bill owes {amount} more: {before} → {after}. This cannot be undone.',
+  'ap.vendor_credit.unapply.no_terminal':
+    'This undoes a credit note and there is no terminal to confirm at. Re-run with --yes when you mean it, or with --dry-run to see the mirror.',
+  'ap.vendor_credit.unapply.result':
+    '{mode, select, dry_run {Would undo the note {note} on {bill}} other {Note {note} undone on {bill}}} · owed {before} → {after} · mirror {entry} dated {date}',
+  'ap.vendor_credit.unapply.key_not_needed':
+    '--idempotency-key was not needed: a note already undone is not undone again.',
+  'ap.vendor_credit.unapply.dry_run': 'Dry run: nothing was written.',
+  'help.vendor_credit.description': 'Received credit notes (a vendor\'s CFDI type E) and their application to bills',
+  'help.vendor_credit.unapply.description':
+    'Undo a received credit note\'s application on a bill: the mirror of its entry, and the bill owes what the note took, with its VAT',
+  'help.vendor_credit.unapply.argument.note': 'UUID of the received credit note (its CFDI)',
+  'help.vendor_credit.unapply.option.bill': 'the bill the note lowered: bill number, vendor invoice number or id',
+  'help.vendor_credit.unapply.option.reason': 'why it is undone; it goes to the mirror and to the audit trail',
+  'help.vendor_credit.unapply.option.date': 'date of the undo and of its mirror (YYYY-MM-DD, default today); never before the note',
+  'help.vendor_credit.unapply.option.json': 'JSON output',
+  'help.vendor_credit.unapply.footer':
+    'The mirror takes back every line of the note\'s entry: the cost, the VAT it took out of 1135 and the VAT it took out of 1130. The bill owes the note\'s total again, never above its own total, and can then be voided with `bill void`. It cancels nothing before the SAT.\n' +
+    '\nExamples:\n' +
+    '  See the mirror it would post, writing nothing:\n' +
+    '    mnemosine vendor-credit unapply 9F2C61B8-4E0A-4C5B-9D1E-2B7A3C4D5E6F --bill BILL-2026-00007 --reason "Note cancelled by the vendor" --dry-run\n' +
+    '  Undo it on the last day of September:\n' +
+    '    mnemosine vendor-credit unapply 9F2C61B8-4E0A-4C5B-9D1E-2B7A3C4D5E6F --bill BILL-2026-00007 --reason "Note cancelled by the vendor" --date 2026-09-30',
+  // ---- end of MNE-001-1000 ----
   'help.vendor.description': 'Vendor master: who we owe money to, on what terms, under which tax id',
   'help.vendor.list.description': 'List vendors, filtered by state, 1099 flag or a missing tax id',
   'help.vendor.list.argument.search': 'match against company name or vendor number',

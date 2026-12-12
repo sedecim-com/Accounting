@@ -146,6 +146,7 @@ import { registerBillCommand } from './bill-command.js';
 import { registerCustomerCommand } from './customer-command.js';
 import { registerInvoiceCommand } from './invoice-command.js';
 import { registerPaymentCommands } from './payment-command.js';
+import { registerVendorCreditCommand } from './vendor-credit-command.js';
 import { registerReceiptCommand } from './receipt-command.js';
 import { registerCreditNoteCommand } from './credit-note-command.js';
 import { registerArCommand } from './ar-command.js';
@@ -3613,6 +3614,7 @@ registerTenantCommand(program, { palette: c, shutdown, reportError });
 // The prompt goes to stderr: `user create --json | jq` keeps a clean stdout.
 registerUserCommand(program, { palette: c, shutdown, reportError, readSecret: (p) => readSecretFromTty(p, stderr) });
 registerPaymentCommands(program, { palette: c, shutdown, reportError });
+registerVendorCreditCommand(program, { palette: c, shutdown, reportError });
 registerAccountCommand(program, { palette: c, shutdown, reportError });
 registerAnexo24MigrationCommands(program, { palette: c, shutdown, reportError });
 registerEntryCommand(program, { palette: c, shutdown, reportError });
