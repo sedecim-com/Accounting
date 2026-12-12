@@ -3291,6 +3291,23 @@ export const EN = {
   'policy.employment_subsidy_separate_run.option.none_on_separate_paycheck':
     'None on the separate paycheck: a run other than the regular one, or a paycheck that pays only aguinaldo, carries no subsidy; the regular paycheck keeps its own',
 
+  'policy.employment_subsidy_eligibility_base.question':
+    'For a weekly or fortnightly paycheck, which monthly income is compared with the cap of the employment subsidy?',
+  'policy.employment_subsidy_eligibility_base.impact':
+    'It decides whether a weekly or fortnightly paycheck carries the employment subsidy, and with it the ISR withheld, the net pay and the payroll CFDI. Asked by isr-calculator.ts only when the two answers fall on different sides of the cap; read by readEmploymentSubsidyEligibilityBase (employment-subsidy.ts). With "period_wage_over_days_times_30_4" the wage is divided by the days of the period and multiplied by 30.4; with "period_wage_times_periods_per_month" it is multiplied by the periods of a month (2 fortnights, 52/12 weeks), the figure before this key. A fortnight of 5,700.00 is 11,552.00 a month with the first, over the cap of 11,492.66, and 11,400.00 with the second, which gives 264.30 of subsidy in 2026. Paychecks already calculated are not changed.',
+  'policy.employment_subsidy_eligibility_base.rationale':
+    'The subsidy decree (DOF 31-12-2025) measures the cap on the monthly income of the calendar month and prorates only the amount of a shorter period (÷ 30.4 × its days); no official text read for this key says how a weekly or fortnightly wage becomes that monthly income before the month ends. So the default takes the decree\'s own divisor, 30.4, which always gives the larger income: it credits less and withholds more (ADR-0006).',
+  'policy.employment_subsidy_eligibility_base.why':
+    'The decree prorates the amount of the subsidy by 30.4 days but does not say how to measure the income against the cap before the month ends. For a wage close to the cap the two readings disagree: 5,700.00 a fortnight is under the cap counting two fortnights a month and over it counting 30.4 days.',
+  'policy.employment_subsidy_eligibility_base.what':
+    'For a weekly or fortnightly paycheck I compute its monthly income both ways. When both are under the cap or both over it, I do not ask. When they disagree, I use your answer and name it in the note of the subsidy row. A monthly paycheck is its own monthly income either way.',
+  'policy.employment_subsidy_eligibility_base.if_skipped':
+    'I take the wage over the days of the period times 30.4, the larger income: fewer paychecks carry the subsidy.',
+  'policy.employment_subsidy_eligibility_base.option.period_wage_over_days_times_30_4':
+    'The wage ÷ the days of the period × 30.4, the divisor the decree prorates the amount with',
+  'policy.employment_subsidy_eligibility_base.option.period_wage_times_periods_per_month':
+    'The wage × the periods of a month (2 fortnights, 52/12 weeks), as before this key',
+
   'policy.separate_payment_isr.question':
     'When a worker gets a second paycheck in the same pay period (an aguinaldo paid in its own run, for example), on what base is its ISR withheld?',
   'policy.separate_payment_isr.impact':
@@ -4768,6 +4785,39 @@ export const EN = {
     'The period {period} is in {status}: no ledger figure changes; a journal file generated now will declare this datum.',
   'payment.trace.archived_files':
     '{count, plural, one {# journal file} other {# journal files}} of {period} were archived before this completion: they are kept as they are, and one generated now will differ from them.',
+  // MNE-001-595 (#612): the trace of a typed bank entry, recorded once from its evidence.
+  'entry.trace.method': '--method is transfer or check: how the money left the bank account. Nothing was written.',
+  'entry.trace.transfer_fields':
+    'A transfer names where the money went: --to-account and --to-bank (or --to-foreign-bank for a foreign bank), and no --check-number. Nothing was written.',
+  'entry.trace.check_fields':
+    'A cheque is recorded by its --check-number alone: the issuing bank and the origin account are those of the bank account named by --bank. Nothing was written.',
+  'entry.trace.beneficiary_required':
+    'The payment node of the journal file requires its beneficiary: give --beneficiary "<name>" as the evidence names them. Nothing was written.',
+  'entry.trace.rfc_invalid':
+    '"{rfc}" is not an RFC (12 characters for a company, 13 for a person), and the payment node requires the beneficiary\'s. Nothing was written.',
+  'entry.trace.reason_required':
+    'Recording the trace of an entry requires --reason "<why>", naming the evidence it comes from: it is written to the audit trail.',
+  'entry.trace.not_posted':
+    'The entry {number} is "{status}": only a posted entry is a voucher of the journal file. Nothing was written.',
+  'entry.trace.mirror': 'The entry {number} is the mirror of a reversal: it takes no trace of its own. Nothing was written.',
+  'entry.trace.has_source':
+    'The entry {number} comes from {source}: its trace belongs to that record (a payment with `payment trace record`, a receipt with `receipt trace record`). This command takes only an entry typed with no source. Nothing was written.',
+  'entry.trace.no_bank': 'The entry {number} moves no bank account, so its voucher declares no payment node. Nothing was written.',
+  'entry.trace.two_banks':
+    'The entry {number} moves two bank accounts ({accounts}): a transfer between own accounts has two sides and is not this command. Nothing was written.',
+  'entry.trace.bank_not_in_entry':
+    'The entry {number} moved {moved}; "{account}" posts to {candidate}. Recording it would make the voucher declare a bank the ledger did not move. Nothing was written.',
+  'entry.trace.money_in':
+    'The entry {number} brought money into {moved}: this command records the trace of money that went out, a transfer sent or a cheque issued. Nothing was written.',
+  'entry.trace.already_recorded':
+    'The entry {number} already has a trace with other values: a recorded trace is kept as recorded, and correcting it is not this command. Nothing was written.',
+  'entry.trace.race': '{number} got a trace while this one was being recorded; nothing was written.',
+  'entry.trace.would_record': 'Would record the trace of {number}: {fields}',
+  'entry.trace.confirm': 'Record the trace {fields} on {number}? It is kept as recorded, and nothing posts to the ledger.',
+  'entry.trace.recorded': '{number}: trace recorded ({fields}); nothing was posted',
+  'entry.trace.unchanged': '{number} already has this trace; nothing was written',
+  'entry.trace.dry_run': 'Dry run: nothing was written.',
+  'entry.trace.key_unneeded': 'one trace per entry: a repeat with the same values finds it and reports it unchanged',
   'receipt.advance.cfdi_owed':
     'none owed: an advance is documented by the advance CFDI the client issues (Anexo 20, Apéndice 6), not by a REP',
   'receipt.advance.invoice_already_booked':
@@ -6620,7 +6670,7 @@ export const EN = {
   'error.CFDI_REQUIERE_DECISION.answer_not_followed':
     'The answer {decision} = {answer} is kept and the CFDI stays held: the entry proposed for it has no line on the role {role}, which the answer names, so posting it would ignore the answer. Nothing was posted.',
   'error.CFDI_REQUIERE_DECISION.answer_entry_not_built':
-    'The answer {decision} = {answer} is kept and the CFDI stays held: the entry that takes its amount to account {account}, the one of the role {role}, is not built yet (a pending task), and its lines are coded to other accounts. Code each line to {account} with `mnemosine bill inbox edit {id} --line <n> --account {account}` and run it again. Nothing was posted.',
+    'The answer {decision} = {answer} is kept and the CFDI stays held: a line is coded to an account that is neither {account}, the account of the role {role}, nor an expense account (a line coded to an expense account takes {account} by itself), so its amount would not land where the answer says. Code it to {account} with `mnemosine bill inbox edit {id} --line <n> --account {account}` and run it again. Nothing was posted.',
   /** `DIOT-IVA-NOT-CREDITABLE` (MNE-001-906): a notice of the DIOT and of the IVA paper; `iva` is the month's share, four decimals. */
   'diot.finding.vat_not_creditable':
     'Bill {billNumber}: {iva} of IVA paid this month is not creditable. Its entry took the IVA to the non-deductible expense with the expense itself (LIVA art. 5o. fr. I), so the month credits 0.00 for it, as the ledger did. The DIOT declares the value of its acts with no creditable IVA, and the SAT file declares the {iva} as IVA not creditable for not meeting the requisites: field 37 of the 2025 layout, §3.4 (field 45 for a foreign supplier).',
@@ -10802,6 +10852,51 @@ export const EN = {
   'help.entry.reverse.option.date': 'date of the mirror entry (YYYY-MM-DD); defaults to today',
   'help.entry.void.description': 'Annul an entry: a draft is marked void, a posted one gets its linked mirror',
   'help.entry.void.argument.number': 'entry number or id',
+  // MNE-001-595 (#612): the trace of a typed bank entry.
+  'help.entry.trace.description': 'The payment trace of a typed bank entry: the transfer or cheque that moved its money',
+  'help.entry.trace.record.description':
+    'Record the trace of a posted entry typed with no payment behind it, from its evidence: once, audited, posting nothing',
+  'help.entry.trace.record.argument.entry': 'entry number or id',
+  'help.entry.trace.record.option.bank': 'bank account (name or id) the money went out of; it must post to the ledger account the entry moved',
+  'help.entry.trace.record.option.method': 'how the money went out: transfer or check',
+  'help.entry.trace.record.option.to_account': 'account that received the transfer (CtaDest of the SAT voucher)',
+  'help.entry.trace.record.option.to_bank': 'destination bank key from the SAT c_Banco catalogue (3 digits)',
+  'help.entry.trace.record.option.to_foreign_bank': 'destination bank name when it is a foreign one',
+  'help.entry.trace.record.option.check_number': 'cheque number; only with --method check',
+  'help.entry.trace.record.option.beneficiary': 'who received the money (Benef of the SAT voucher)',
+  'help.entry.trace.record.option.beneficiary_rfc': 'RFC of whoever received the money (RFC of the SAT voucher)',
+  'help.entry.trace.record.option.json': 'JSON output',
+  'help.entry.trace.record.footer':
+    'Examples:\n' +
+    '  A purchase paid by SPEI and typed as an entry: give it the transfer from its CEP.\n' +
+    '    mnemosine entry trace record JE-2025-00012 --bank "Operativa BBVA" --method transfer --to-account 014180000000002228 --to-bank 014 --beneficiary "Equipos Sinteticos SA de CV" --beneficiary-rfc ESI010101AB1 --reason "CEP of the SPEI"\n' +
+    '  A check: its number; our bank account gives the issuing bank and the origin account.\n' +
+    '    mnemosine entry trace record JE-2025-00013 --bank "Operativa BBVA" --method check --check-number 000123 --beneficiary "Equipos Sinteticos SA de CV" --beneficiary-rfc ESI010101AB1 --dry-run',
+  // ---- MNE-001-875 · entry support, entry-support-command.ts (issue #1068) ----
+  'help.entry.support.description':
+    'The vouchers of an entry: link a CFDI this entity holds, list the links and the hand entries with none',
+  'help.entry.support.add.description':
+    'Link a CFDI this entity holds to an entry, posted or not; the Anexo 24 journal file declares it as a CompNal',
+  'help.entry.support.add.argument.entry': 'entry number or id',
+  'help.entry.support.add.option.cfdi': 'UUID of a CFDI this entity holds (ingest its XML first with `mnemosine ingest`)',
+  'help.entry.support.add.option.json': 'JSON output',
+  'help.entry.support.list.description':
+    'The CFDI linked to the entries; with --missing, the posted hand entries with none linked',
+  'help.entry.support.list.option.missing': 'list the posted hand entries with no CFDI linked',
+  'help.entry.support.list.option.period': 'only the entries of this period (2026-03, or a period id)',
+  'help.entry.support.list.option.entry': 'only the CFDI linked to this entry (number or id)',
+  'help.entry.support.add.footer':
+    'Examples:\n' +
+    "  A hand entry for a vendor's invoice: look first, then link the CFDI the firm ingested:\n" +
+    '    mnemosine entry support add JE-2026-00042 --cfdi 5FB2822E-396D-4725-8521-CDC4BDD20CCF --dry-run\n' +
+    '    mnemosine entry support add JE-2026-00042 --cfdi 5FB2822E-396D-4725-8521-CDC4BDD20CCF',
+  'help.entry.support.list.footer':
+    'Examples:\n' +
+    '  The posted hand entries of March with no CFDI linked:\n' +
+    '    mnemosine entry support list --missing --period 2026-03\n' +
+    '  The CFDI linked to one entry:\n' +
+    '    mnemosine entry support list --entry JE-2026-00042',
+  // ---- end of MNE-001-875 ----
 
   // ==== MNE-001-426 · help by key, batch and fx (issue #314) ====
   //
@@ -11572,6 +11667,31 @@ export const EN = {
   // The origin of a CFDI left out for its counterparty RFC, named inside that finding's reason (MNE-001-896).
   'anexo24.voucher.origin.received_credit_note': 'the received credit note',
   'anexo24.voucher.origin.payroll_receipt': 'the payroll receipt of worker {employee}',
+  'anexo24.voucher.entry_trace_remedy': 'If it went out by transfer or check, give it its trace (`{command}`) and generate again.',
+  // ---- MNE-001-875 · entry support (issue #1068) ----
+  'anexo24.voucher.origin.linked_support': 'the support linked to the entry',
+  'entry_support.key_unneeded': 'an entry and a CFDI are linked once: a retry finds the link and writes nothing',
+  'entry_support.cfdi_required': 'Say which CFDI supports the entry: --cfdi <uuid>.',
+  'entry_support.missing_with_entry':
+    '--missing lists the hand entries with no CFDI, and --entry the CFDI of one entry: ask for one of the two.',
+  'entry_support.question':
+    'Link the CFDI {uuid} ({rfc}, {total} {currency}) to {entry}? No command removes a link yet.',
+  'entry_support.added':
+    '{entry} now carries the CFDI {uuid} ({rfc}, {total} {currency}); the Anexo 24 journal file declares it as a CompNal of the entry.',
+  'entry_support.would_add':
+    'Dry run: {entry} would carry the CFDI {uuid} ({rfc}, {total} {currency}). Nothing was written.',
+  'entry_support.already': '{entry} already carries the CFDI {uuid}: nothing was written.',
+  'error.VALIDATION_ERROR.entry_support.void':
+    '{entry} is void: a void entry supports no operation, so no CFDI is linked to it.',
+  'error.VALIDATION_ERROR.entry_support.origin_declares_cfdi':
+    '{entry} was born of a document ({source}) whose own CFDI the Anexo 24 journal file already declares. Only an entry with no document of origin takes a CFDI by hand; nothing was linked.',
+  'error.VALIDATION_ERROR.entry_support.uuid_shape':
+    '"{uuid}" is not a CFDI UUID (8-4-4-4-12 hexadecimal characters); nothing was linked.',
+  'error.VALIDATION_ERROR.entry_support.cfdi_cancelled':
+    'The SAT reports the CFDI {uuid} cancelled: a cancelled CFDI supports no entry, so nothing was linked.',
+  'error.RESOURCE_NOT_FOUND.entry_support.cfdi':
+    'This entity holds no CFDI {uuid}. Ingest its XML first with `mnemosine ingest <file> --no-auto-post`, then link it; nothing was linked.',
+  // ---- end of MNE-001-875 ----
   // --- e-accounting balance · the builder's own rules (MNE-001-775, #608) ---
   'anexo24.balance.rfc':
     'The entity RFC «{rfc}» is not one the SAT XSD (BalanzaComprobacion_1_3.xsd) accepts: 3 or 4 letters, the ' +
