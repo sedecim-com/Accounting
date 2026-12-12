@@ -2973,6 +2973,23 @@ export const ES: Record<keyof typeof EN, string> = {
   'policy.employment_subsidy_separate_run.option.none_on_separate_paycheck':
     'Ninguno en el recibo aparte: una corrida que no es la ordinaria, o un recibo que sólo paga aguinaldo, no lleva subsidio; el recibo ordinario conserva el suyo',
 
+  'policy.employment_subsidy_eligibility_base.question':
+    'En un recibo semanal o quincenal, ¿qué ingreso mensual se compara con el tope del subsidio al empleo?',
+  'policy.employment_subsidy_eligibility_base.impact':
+    'Decide si un recibo semanal o quincenal lleva el subsidio al empleo, y con él el ISR retenido, el neto a pagar y el CFDI de nómina. isr-calculator.ts la pregunta sólo cuando las dos respuestas quedan a distintos lados del tope; la lee readEmploymentSubsidyEligibilityBase (employment-subsidy.ts). Con "period_wage_over_days_times_30_4" el sueldo se divide entre los días del periodo y se multiplica por 30.4; con "period_wage_times_periods_per_month" se multiplica por los periodos de un mes (2 quincenas, 52/12 semanas), la cifra de antes de esta clave. Una quincena de 5,700.00 son 11,552.00 al mes con la primera, sobre el tope de 11,492.66, y 11,400.00 con la segunda, que da 264.30 de subsidio en 2026. Los recibos ya calculados no cambian.',
+  'policy.employment_subsidy_eligibility_base.rationale':
+    'El decreto del subsidio (DOF 31-12-2025) mide el tope sobre el ingreso mensual del mes de calendario y sólo prorratea el importe de un periodo menor (÷ 30.4 × sus días); ningún texto oficial leído para esta clave dice cómo un sueldo semanal o quincenal se vuelve ese ingreso mensual antes de que termine el mes. Por eso la opción por omisión toma el divisor del propio decreto, 30.4, que siempre da el ingreso mayor: acredita menos y retiene más (ADR-0006).',
+  'policy.employment_subsidy_eligibility_base.why':
+    'El decreto prorratea el importe del subsidio entre 30.4 días, pero no dice cómo medir el ingreso contra el tope antes de que termine el mes. Con un sueldo cercano al tope las dos lecturas no coinciden: 5,700.00 por quincena queda bajo el tope contando dos quincenas al mes y sobre él contando 30.4 días.',
+  'policy.employment_subsidy_eligibility_base.what':
+    'En un recibo semanal o quincenal calculo su ingreso mensual de las dos maneras. Si ambos quedan bajo el tope o ambos sobre él, no pregunto. Si no coinciden, uso tu respuesta y la nombro en la nota del renglón del subsidio. Un recibo mensual es su propio ingreso mensual en cualquier caso.',
+  'policy.employment_subsidy_eligibility_base.if_skipped':
+    'Tomo el sueldo entre los días del periodo por 30.4, el ingreso mayor: menos recibos llevan el subsidio.',
+  'policy.employment_subsidy_eligibility_base.option.period_wage_over_days_times_30_4':
+    'El sueldo ÷ los días del periodo × 30.4, el divisor con que el decreto prorratea el importe',
+  'policy.employment_subsidy_eligibility_base.option.period_wage_times_periods_per_month':
+    'El sueldo × los periodos de un mes (2 quincenas, 52/12 semanas), como antes de esta clave',
+
   'policy.separate_payment_isr.question':
     'Cuando un trabajador recibe un segundo recibo en el mismo periodo de pago (un aguinaldo pagado en su propia corrida, por ejemplo), ¿sobre qué base se le retiene el ISR?',
   'policy.separate_payment_isr.impact':
