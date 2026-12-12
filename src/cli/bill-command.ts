@@ -30,6 +30,7 @@ import {
   type BillLineInput,
 } from '../services/ap/bill-service.js';
 import { resolveVendor, dueDateFrom } from '../services/ap/vendor-service.js';
+import type { DuplicateVendorInvoice } from '../services/ap/vendor-invoice-guard.js';
 import { resolveAccount } from '../services/accounting/account-service.js';
 import { eligibleSuggestions, uncodedLines, type CodableLine } from '../services/xml-ingestion/expense-line-account.js';
 import { attestEntryAsync } from '../services/accounting/posting.js';
@@ -704,7 +705,7 @@ export function registerBillCommand(program: Command, deps: BillCommandDeps): vo
           currency_code: opts.currency ?? (fromFile.currency_code as string | undefined) ?? vendorRow.currency_code,
           terms,
           description: opts.description ?? (fromFile.description as string | undefined) ?? null,
-        });
+        }, { onDuplicateVendorInvoice: (d) => process.stderr.write(deps.palette.yellow(`  ${duplicateInvoiceNotice(d)}\n`)) });
 
         if (opts.json) {
           render([created as unknown as Record<string, unknown>], { json: true });
@@ -820,6 +821,8 @@ export function registerBillCommand(program: Command, deps: BillCommandDeps): vo
         // The signal comes BEFORE the question: once posted, the entry cannot be
         // reclassified from here (`bill void` takes the whole bill back, never one line).
         for (const w of preview.deductibilityFindings) process.stderr.write(deps.palette.yellow(`${cashFindingMessage(w, getLanguage())}\n`));
+        // MNE-001-953: under `warn`, the bills of the vendor with the same invoice number, before the question too.
+        if (preview.duplicateInvoice) process.stderr.write(deps.palette.yellow(`${duplicateInvoiceNotice(preview.duplicateInvoice)}\n`));
 
         if (opts.dryRun) {
           process.stderr.write(deps.palette.dim(`${t('ap.bill.dry_run')}\n`));
@@ -1424,6 +1427,11 @@ function asLedgerRefusal(err: unknown, billNumber: string): unknown {
     return blockedByState({ key: 'ap.bill.approve.missing_role', params: { bill: billNumber, message } });
   }
   return err;
+}
+
+/** MNE-001-953: what `bill create` and `bill approve` say when `duplicate_vendor_bill = warn` lets a repeated invoice number in. */
+function duplicateInvoiceNotice(d: DuplicateVendorInvoice): string {
+  return t('ap.bill.duplicate_vendor_invoice.notice', { invoice: d.invoiceNumber, vendor: d.vendor, bills: d.bills.join(', ') });
 }
 
 /** Reads --from-file, tolerating the `@file.json` spelling the catalog uses. */

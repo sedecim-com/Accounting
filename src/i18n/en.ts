@@ -8812,6 +8812,13 @@ export const EN = {
     'ask the vendor for the CFDI that replaces it; whether to correct what was already declared is the accountant\'s call, and nothing was reversed',
   'ap.check.cancelled_cfdi_paid.none': 'none',
   'ap.check.paid_bill_line': '{bill} · {vendor} · {uuid} · paid {amount} {currency} · noted {noted}',
+  /** MNE-001-953: the third probe of `ap check`, a vendor invoice booked more than once. `match` says what repeats. */
+  'ap.check.duplicate_bill.found':
+    'live bills that look like one vendor invoice booked twice (the same UUID, the same vendor and folio, or the same vendor, day and amount): ' +
+    'void the one captured by mistake with `bill void`; nothing was voided here',
+  'ap.check.duplicate_bill.none': 'none',
+  'ap.check.duplicate_bill_line':
+    '{bill} ({id}) · {vendor} · {match, select, uuid {UUID {key}} vendor_invoice {invoice {key}} other {dated {key}}} · {total} {currency} · as {others}',
   'ap.check.summary':
     '{blocking, plural, one {# blocking} other {# blocking}} · {warnings, plural, one {# warning} other {# warnings}}',
   'help.cashflow.description': 'Statement of cash flows (NIF B-2 / ASC 230): build it, and tie it to real cash',
@@ -10191,6 +10198,27 @@ export const EN = {
     '  Void it: the mirror, the bill at void with nothing due, and the audit row:\n' +
     '    mnemosine bill void BILL-2026-00007 --reason "CFDI cancelled by the vendor"',
   // ---- end of MNE-001-947 ----
+  // ---- MNE-001-953 (#1079): one vendor invoice, one bill ----
+  /** `bills`: the live bills of the vendor that already carry the invoice number, comma-separated. */
+  'bill.duplicate_vendor_invoice.refused':
+    'Invoice {invoice} of {vendor} is already booked as {bills}: a vendor invoice enters the books once. If that bill was the mistake, void it first (`mnemosine bill void <bill> --reason "<why>"`); if the vendor really used the folio twice, answer duplicate_vendor_bill = warn (`mnemosine pending define duplicate_vendor_bill warn`). Nothing was written.',
+  'ap.bill.duplicate_vendor_invoice.notice':
+    'Notice: invoice {invoice} of {vendor} is also on {bills}, and duplicate_vendor_bill = warn let it in. `mnemosine ap check --check duplicate-bill` lists every pair.',
+  'policy.duplicate_vendor_bill.question': 'A bill carries the folio of a live bill of the same vendor: is it refused, or does it enter with a notice?',
+  'policy.duplicate_vendor_bill.impact':
+    'Governs `bill create`, `bill approve` and their REST routes, and the inbox when a CFDI\'s Serie+Folio is already on a bill of its issuer captured by hand; vendor-invoice-guard.ts reads it once for each bill that meets another. The same folio is the same vendor and the same letters and digits in upper case (F-881, f 881 and F881 are one); a void bill and a bill with no folio are never compared. ' +
+    'With "refuse" the bill is not written, or not approved, and the refusal names the other bill. With "warn" it enters, `bill create` and `bill approve` say which bill already carries the folio, and `ap check --check duplicate-bill` lists the pair until one is voided.',
+  'policy.duplicate_vendor_bill.rationale':
+    'A liability is a present obligation that comes from a past event (NIF A-1, cap. 50, as the framework manual of this system carries it); a second bill for the same vendor invoice books a payable and an expense that no event is behind, and refusing it before it is written is the conservative option of ADR-0006. ' +
+    'Letting it in with a notice is also accepted for a vendor that really reuses its folios; the review then falls to `ap check`.',
+  'policy.duplicate_vendor_bill.why':
+    'Some vendors number every invoice once, and a repeated folio is a double capture; others restart their numbering or reuse a folio across series, and a firm that buys from them wants the bill to enter and be reviewed.',
+  'policy.duplicate_vendor_bill.what':
+    'With "refuse" I write nothing and name the bill that already carries the folio. With "warn" I write the bill and tell you which one carries the same folio.',
+  'policy.duplicate_vendor_bill.if_skipped': 'I refuse the bill and name the one that already carries its folio.',
+  'policy.duplicate_vendor_bill.option.refuse': 'Refuse it and name the bill that already carries the folio',
+  'policy.duplicate_vendor_bill.option.warn': 'Let it in with a notice; `ap check` lists the pair',
+  // ---- end of MNE-001-953 ----
   'help.vendor.description': 'Vendor master: who we owe money to, on what terms, under which tax id',
   'help.vendor.list.description': 'List vendors, filtered by state, 1099 flag or a missing tax id',
   'help.vendor.list.argument.search': 'match against company name or vendor number',

@@ -3908,6 +3908,32 @@ export const POLICY_CATALOG: PolicySpec[] = [
     priority: 62,
   },
   {
+    // MNE-001-953 (#1079) · A bill that carries the invoice number of a live bill of
+    // the same vendor. Reader: `guardVendorInvoice` (ap/vendor-invoice-guard.ts), for
+    // `bill create`, `bill approve`, their REST routes and the inbox.
+    key: 'duplicate_vendor_bill',
+    textKey: 'duplicate_vendor_bill',
+    category: 'contable',
+    question: 'A bill carries the folio of a live bill of the same vendor: is it refused, or does it enter with a notice?',
+    impact:
+      'Governs `bill create`, `bill approve` and their REST routes, and the inbox when a CFDI\'s Serie+Folio is already on a bill of its issuer captured by hand; vendor-invoice-guard.ts reads it once for each bill that meets another. The same folio is the same vendor and the same letters and digits in upper case (F-881, f 881 and F881 are one); a void bill and a bill with no folio are never compared. ' +
+      'With "refuse" the bill is not written, or not approved, and the refusal names the other bill. With "warn" it enters, `bill create` and `bill approve` say which bill already carries the folio, and `ap check --check duplicate-bill` lists the pair until one is voided.',
+    options: [
+      { value: 'refuse', label: 'Refuse it and name the bill that already carries the folio' },
+      { value: 'warn', label: 'Let it in with a notice; `ap check` lists the pair' },
+    ],
+    defaultValue: 'refuse',
+    defaultRationale:
+      'A liability is a present obligation that comes from a past event (NIF A-1, cap. 50, as the framework manual of this system carries it); a second bill for the same vendor invoice books a payable and an expense that no event is behind, and refusing it before it is written is the conservative option of ADR-0006. ' +
+      'Letting it in with a notice is also accepted for a vendor that really reuses its folios; the review then falls to `ap check`.',
+    whyAsking:
+      'Some vendors number every invoice once, and a repeated folio is a double capture; others restart their numbering or reuse a folio across series, and a firm that buys from them wants the bill to enter and be reviewed.',
+    whatIDo:
+      'With "refuse" I write nothing and name the bill that already carries the folio. With "warn" I write the bill and tell you which one carries the same folio.',
+    ifSkipped: 'I refuse the bill and name the one that already carries its folio.',
+    priority: 62,
+  },
+  {
     // MNE-001-879 (#1069) · Which months an asset is depreciated through
     // before `asset dispose` takes it off the books. The draft is the same
     // under either answer; the answer moves one month between depreciation
