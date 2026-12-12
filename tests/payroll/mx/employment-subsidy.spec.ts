@@ -30,6 +30,9 @@ import {
   EMPLOYMENT_SUBSIDY_EXCESS_LAW,
   applyEmploymentSubsidy,
   readEmploymentSubsidyExcessRule,
+  subsidyWithinMonthlyCeiling,
+  readEmploymentSubsidyEligibilityBase,
+  EMPLOYMENT_SUBSIDY_ELIGIBILITY_BASE_POLICY,
   type EmploymentSubsidyRounding,
 } from '../../../src/services/payroll/mx/employment-subsidy.js';
 import {
@@ -288,7 +291,9 @@ describe('the subsidy of a later paycheck of the same period', () => {
         contribution_base: '1500.00',
       }],
     });
-    const r = await otherPaychecksInPeriod({ tenantId: 't', employeeId: 'emp', payRunId: 'run', payPeriodId: 'per' });
+    const r = await otherPaychecksInPeriod({
+      tenantId: 't', employeeId: 'emp', payRunId: 'run', payPeriodId: 'per', payDate: '2026-10-30',
+    });
     expect([r.paychecks, r.taxableIsr.toFixed(2), r.subsidy.toFixed(2)]).toEqual([1, '1500.00', '264.30']);
     // MNE-001-658: the same read brings what those paychecks charged of IMSS and INFONAVIT.
     expect([r.imssEmployee, r.imssEmployer, r.infonavitEmployer, r.infonavitCredit, r.contributionBase].map((d) => d.toFixed(2)))
@@ -299,7 +304,7 @@ describe('the subsidy of a later paycheck of the same period', () => {
     expect(sql).toMatch(/p\.tenant_id = \$1/);
     expect(sql).toMatch(/pr\.id <> \$4/);
     expect(sql).toMatch(/pr\.status IN \('calculated', 'approved', 'paid'\)/);
-    expect(args).toEqual(['t', 'emp', 'per', 'run', 'imss_worker_quota_absorbed']);
+    expect(args).toEqual(['t', 'emp', 'per', 'run', 'imss_worker_quota_absorbed', '2026-10-30']);
   });
 
   // MNE-001-924 (LSS art. 36). The worker's quota an earlier paycheck's employer paid is stored on
@@ -311,7 +316,9 @@ describe('the subsidy of a later paycheck of the same period', () => {
         imss_quota_absorbed: '117.77', infonavit_employer: '247.93', infonavit_credit: '0', contribution_base: '4958.55',
       }],
     });
-    const r = await otherPaychecksInPeriod({ tenantId: 't', employeeId: 'emp', payRunId: 'run', payPeriodId: 'per' });
+    const r = await otherPaychecksInPeriod({
+      tenantId: 't', employeeId: 'emp', payRunId: 'run', payPeriodId: 'per', payDate: '2026-11-15',
+    });
     expect([r.imssEmployee.toFixed(2), r.imssEmployer.toFixed(2)]).toEqual(['117.77', '1007.03']);
     const [sql] = mockQuery.mock.calls.at(-1) as [string, unknown[]];
     expect(sql).toMatch(/SUM\(\(p\.calculation_details ->> \$5\)::numeric\)/);
@@ -413,5 +420,103 @@ describe('the subsidy in excess of the ISR, by the rule of the payment date', ()
     }
     expect(sql).toContain('ON CONFLICT (jurisdiction, key, effective_from) DO NOTHING');
     expect(sql).not.toMatch(/DO UPDATE|DELETE|ALTER|CREATE/);
+  });
+});
+
+/**
+ * ONE MONTHLY AMOUNT A CALENDAR MONTH, AND THE MONTHLY INCOME OF A SHORTER
+ * PERIOD (#1076, MNE-001-942).
+ *
+ * Decree DOF 31-12-2025, Artículo Segundo, fourth paragraph: with periods
+ * shorter than a month the subsidy «no podrá exceder el monto mensual
+ * máximo». The decree does not say how a weekly or fortnightly wage becomes
+ * the monthly income the cap is measured on: that is the panel key
+ * `employment_subsidy_eligibility_base`.
+ */
+describe('the monthly ceiling (decree art. Segundo, fourth paragraph)', () => {
+  it('the fifth weekly paycheck of October 2026 causes only what the month has left: 42.29', () => {
+    // 535.65 × 7 / 30.4 = 123.3404 → 123.34; four of them are 493.36.
+    const fifth = subsidyWithinMonthlyCeiling({ subsidy: '123.34', monthly: '535.65', causedInMonth: '493.36' });
+    expect(fifth.toFixed(2)).toBe('42.29');
+  });
+
+  it('a month already at its amount causes nothing more, and never a negative figure', () => {
+    expect(subsidyWithinMonthlyCeiling({ subsidy: '123.34', monthly: '535.65', causedInMonth: '535.65' }).toFixed(2)).toBe('0.00');
+    expect(subsidyWithinMonthlyCeiling({ subsidy: '123.34', monthly: '535.65', causedInMonth: '616.70' }).toFixed(2)).toBe('0.00');
+  });
+
+  it('a month with room leaves the subsidy as it is: two fortnights are 528.60', () => {
+    expect(subsidyWithinMonthlyCeiling({ subsidy: '264.30', monthly: '535.65', causedInMonth: '264.30' }).toFixed(2)).toBe('264.30');
+  });
+
+  it('the period read brings the subsidy of the calendar month of the payment date, in the same statement', async () => {
+    mockQuery.mockResolvedValueOnce({ rows: [{ paychecks: 0, subsidy_in_month: '493.36' }] });
+    const r = await otherPaychecksInPeriod({
+      tenantId: 't', employeeId: 'emp', payRunId: 'run', payPeriodId: 'per', payDate: '2026-10-30',
+    });
+    expect(r.subsidyInMonth.toFixed(2)).toBe('493.36');
+    expect(r.subsidy.toFixed(2)).toBe('0.00');
+    expect(mockQuery).toHaveBeenCalledTimes(1);
+    const [sql] = mockQuery.mock.calls.at(-1) as [string, unknown[]];
+    const month = sql.slice(sql.indexOf('subsidy_in_month') - 700, sql.indexOf('subsidy_in_month'));
+    expect(month).toMatch(/SUM\(m\.subsidio_empleo\)/);
+    expect(month).toMatch(/m\.tenant_id = \$1/);
+    expect(month).toMatch(/m\.employee_id = \$2/);
+    expect(month).toMatch(/mr\.id <> \$4/);
+    expect(month).toMatch(/mr\.status IN \('calculated', 'approved', 'paid'\)/);
+    expect(month).toMatch(/mp\.pay_date >= date_trunc\('month', \$6::date\)/);
+    expect(month).toMatch(/mp\.pay_date < date_trunc\('month', \$6::date\) \+ interval '1 month'/);
+  });
+});
+
+describe('the monthly income of a period shorter than a month is the panel key employment_subsidy_eligibility_base', () => {
+  const withBase = (wages: number, base: unknown): TaxInput => ({
+    ...input(wages, 'quincenal', '2026-11-15'),
+    employment_subsidy_eligibility_base: base as TaxInput['employment_subsidy_eligibility_base'],
+  });
+
+  it('5,700.00 a fortnight: 11,552.00 by the default, over the cap; 11,400.00 by the periods, under it', async () => {
+    expect((await calc.calculate(withBase(5700, 'period_wage_over_days_times_30_4'))).tax_amount).toBe(0);
+    expect((await calc.calculate(withBase(5700, 'period_wage_times_periods_per_month'))).tax_amount).toBe(264.3);
+  });
+
+  it('the note names the answer and the income it measured', async () => {
+    const out = await calc.calculate(withBase(5700, 'period_wage_over_days_times_30_4'));
+    expect(out.notes).toMatch(/11552\.00/);
+    expect(out.notes).toMatch(/\[period_wage_over_days_times_30_4\]/);
+  });
+
+  it('the key is asked only when its two answers fall on different sides of the cap', async () => {
+    const reader = vi.fn(async () => 'period_wage_over_days_times_30_4' as const);
+    // 3,000.00: 6,000.00 and 6,080.00, both under; 5,800.00: 11,600.00 and 11,754.67, both over.
+    expect((await calc.calculate(withBase(3000, reader))).tax_amount).toBe(264.3);
+    expect((await calc.calculate(withBase(5800, reader))).tax_amount).toBe(0);
+    expect(reader).not.toHaveBeenCalled();
+    expect((await calc.calculate(withBase(5700, reader))).tax_amount).toBe(0);
+    expect(reader).toHaveBeenCalledTimes(1);
+  });
+
+  it('asked and not given, the engine refuses instead of choosing', async () => {
+    await expect(calc.calculate(input(5700, 'quincenal', '2026-11-15'))).rejects.toThrow(/employment_subsidy_eligibility_base/);
+  });
+
+  it('the eligible output carries the monthly amount the ceiling is measured against', async () => {
+    const out = await calc.calculate(input(2000, 'weekly', '2026-10-30'));
+    expect(out.tax_amount).toBe(123.34);
+    expect(out.breakdown?.monthly).toBe(535.65);
+  });
+
+  it('the reader is closed on declaring: an unknown value is named', async () => {
+    mockGetPolicy.mockResolvedValueOnce({ key: EMPLOYMENT_SUBSIDY_ELIGIBILITY_BASE_POLICY, value: 'period_wage_times_periods_per_month' });
+    await expect(readEmploymentSubsidyEligibilityBase({ tenantId: 't', entityId: 'e' })).resolves.toBe('period_wage_times_periods_per_month');
+    mockGetPolicy.mockResolvedValueOnce({ key: EMPLOYMENT_SUBSIDY_ELIGIBILITY_BASE_POLICY, value: 'by_the_month' });
+    await expect(readEmploymentSubsidyEligibilityBase({ tenantId: 't', entityId: 'e' })).rejects.toThrow(AccountingError);
+  });
+
+  it('the catalog declares it for Mexico only, with the conservative default', () => {
+    const s = POLICY_CATALOG.find((p) => p.key === EMPLOYMENT_SUBSIDY_ELIGIBILITY_BASE_POLICY);
+    expect(s?.defaultValue).toBe('period_wage_over_days_times_30_4');
+    expect(s?.options.map((o) => o.value)).toEqual(['period_wage_over_days_times_30_4', 'period_wage_times_periods_per_month']);
+    expect(s?.jurisdictions?.US?.applies).toBe(false);
   });
 });

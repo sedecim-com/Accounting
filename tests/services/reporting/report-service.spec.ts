@@ -1422,8 +1422,11 @@ describe('the residue suspects read (MNE-001-434)', () => {
     );
     expect(s).toContain('SUM(c.effect)::text AS effect');
     expect(s).toContain('MIN(ar.role) AS counterpart_role');
+    // The order is total (MNE-001-817): the counterparts of one entry tie on
+    // the first three keys, so the account code, unique per entity, breaks the
+    // tie in bytes and LIMIT keeps the same rows every time.
     expect(s).toMatch(
-      /GROUP BY je\.entry_number, je\.entry_date::text, je\.description, a\.code, a\.name, a\.account_type, a\.account_subtype, a\.fs_category ORDER BY ABS\(SUM\(c\.effect\)\) DESC, je\.entry_date::text, je\.entry_number LIMIT \$5$/
+      /GROUP BY je\.entry_number, je\.entry_date::text, je\.description, a\.code, a\.name, a\.account_type, a\.account_subtype, a\.fs_category ORDER BY ABS\(SUM\(c\.effect\)\) DESC, je\.entry_date::text, je\.entry_number, a\.code COLLATE "C" LIMIT \$5$/
     );
     expect(params(0)).toEqual([ENTITY, '2026-01-01', '2026-01-31', ['id-1110', 'id-1111'], 40]);
   });

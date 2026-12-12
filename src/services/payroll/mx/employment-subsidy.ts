@@ -204,6 +204,12 @@ export interface OtherPaychecksInPeriod {
   infonavitCredit: Decimal;
   /** The SBC base those quotas were charged on (`paychecks.taxable_wages_imss`). */
   contributionBase: Decimal;
+  /**
+   * The subsidy caused by the worker's other paychecks paid in the same
+   * calendar month, those of this period included (MNE-001-942): what the
+   * monthly ceiling has already spent.
+   */
+  subsidyInMonth: Decimal;
 }
 
 /**
@@ -223,8 +229,10 @@ export const CONTRIBUTIONS_ELSEWHERE_DETAIL = 'contributions_charged_by_other_pa
 export const IMSS_WORKER_QUOTA_ABSORBED = 'imss_worker_quota_absorbed';
 
 /**
- * Reads the employee's paychecks of the other runs of the same pay period.
- * The run being calculated is left out, and only runs that count are read.
+ * Reads the employee's paychecks of the other runs of the same pay period,
+ * and the subsidy of those paid in the calendar month of `payDate`. The run
+ * being calculated is left out, and only runs that count are read. One
+ * statement.
  *
  * Scope: tenant and employee in the SQL; the period is the run's own, which
  * the caller resolved inside the tenant and the entity.
@@ -234,6 +242,8 @@ export async function otherPaychecksInPeriod(ctx: {
   employeeId: string;
   payRunId: string;
   payPeriodId: string;
+  /** The period's payment date: its calendar month is the subsidy's (MNE-001-942). */
+  payDate: string;
 }): Promise<OtherPaychecksInPeriod> {
   const r = await query<{
     paychecks: number;
@@ -246,6 +256,7 @@ export async function otherPaychecksInPeriod(ctx: {
     infonavit_employer: string;
     infonavit_credit: string;
     contribution_base: string;
+    subsidy_in_month: string;
   }>(
     `SELECT COUNT(*)::int AS paychecks,
             COALESCE(SUM(p.taxable_wages_isr), 0) AS taxable,
@@ -256,7 +267,17 @@ export async function otherPaychecksInPeriod(ctx: {
             COALESCE(SUM((p.calculation_details ->> $5)::numeric), 0) AS imss_quota_absorbed,
             COALESCE(SUM(p.infonavit_employer), 0) AS infonavit_employer,
             COALESCE(SUM(p.infonavit_withheld), 0) AS infonavit_credit,
-            COALESCE(SUM(p.taxable_wages_imss), 0) AS contribution_base
+            COALESCE(SUM(p.taxable_wages_imss), 0) AS contribution_base,
+            COALESCE((SELECT SUM(m.subsidio_empleo)
+                        FROM paychecks m
+                        JOIN pay_runs mr ON mr.id = m.pay_run_id AND mr.tenant_id = m.tenant_id
+                        JOIN pay_periods mp ON mp.id = mr.pay_period_id AND mp.tenant_id = mr.tenant_id
+                       WHERE m.tenant_id = $1
+                         AND m.employee_id = $2
+                         AND mr.id <> $4
+                         AND mr.status IN ('calculated', 'approved', 'paid')
+                         AND mp.pay_date >= date_trunc('month', $6::date)
+                         AND mp.pay_date < date_trunc('month', $6::date) + interval '1 month'), 0) AS subsidy_in_month
        FROM paychecks p
        JOIN pay_runs pr ON pr.id = p.pay_run_id AND pr.tenant_id = p.tenant_id
       WHERE p.tenant_id = $1
@@ -264,7 +285,7 @@ export async function otherPaychecksInPeriod(ctx: {
         AND pr.pay_period_id = $3
         AND pr.id <> $4
         AND pr.status IN ('calculated', 'approved', 'paid')`,
-    [ctx.tenantId, ctx.employeeId, ctx.payPeriodId, ctx.payRunId, IMSS_WORKER_QUOTA_ABSORBED]
+    [ctx.tenantId, ctx.employeeId, ctx.payPeriodId, ctx.payRunId, IMSS_WORKER_QUOTA_ABSORBED, ctx.payDate]
   );
   const row = r.rows[0];
   const absorbed = new Decimal(row?.imss_quota_absorbed ?? 0);
@@ -278,6 +299,7 @@ export async function otherPaychecksInPeriod(ctx: {
     infonavitEmployer: new Decimal(row?.infonavit_employer ?? 0),
     infonavitCredit: new Decimal(row?.infonavit_credit ?? 0),
     contributionBase: new Decimal(row?.contribution_base ?? 0),
+    subsidyInMonth: new Decimal(row?.subsidy_in_month ?? 0),
   };
 }
 
@@ -316,6 +338,93 @@ export function subsidyOfPaycheckInPeriod(args: {
   // paycheck of the period from getting it twice.
   const difference = new Decimal(recompute ? args.onCombinedIncome : args.own).minus(args.alreadyCaused);
   return difference.greaterThan(0) ? difference : new Decimal(0);
+}
+
+// ============================================================
+// ONE MONTHLY AMOUNT A CALENDAR MONTH, HOWEVER MANY PAY DATES IT HAS
+// (#1076, MNE-001-942)
+//
+// Decree DOF 01-05-2024, second article, fourth paragraph as reformed on DOF
+// 31-12-2025 (quoted in src/ai/docs/payroll.md): with pay periods shorter
+// than a month, what the worker receives may not exceed the monthly maximum.
+// The subsidy is applied against the ISR of the calendar month (first
+// paragraph), and a paycheck belongs to the month of its payment date, as for
+// the tariff (#242). Each weekly paycheck used to cause 123.34 with no look at
+// the month, so a month with five pay dates caused 616.70 against 535.65. The
+// law fixes the ceiling, so it is not a panel key. It is applied after the
+// rule of the period (#430) as a minimum, never subtracted twice.
+// ============================================================
+
+/**
+ * The key of `paychecks.calculation_details` under which a paycheck records
+ * that the monthly ceiling cut its subsidy. Persisted: never rename it.
+ */
+export const EMPLOYMENT_SUBSIDY_MONTHLY_CEILING_DETAIL = 'employment_subsidy_monthly_ceiling';
+
+/**
+ * The subsidy a paycheck of a period shorter than a month may still cause:
+ * at most the monthly amount less what the worker's other paychecks paid in
+ * the same calendar month already caused, and never less than zero.
+ */
+export function subsidyWithinMonthlyCeiling(args: {
+  subsidy: Decimal.Value;
+  monthly: Decimal.Value;
+  causedInMonth: Decimal.Value;
+}): Decimal {
+  const room = new Decimal(args.monthly).minus(args.causedInMonth);
+  return Decimal.max(0, Decimal.min(args.subsidy, room));
+}
+
+// ============================================================
+// THE MONTHLY INCOME OF A PERIOD SHORTER THAN A MONTH (#1076, MNE-001-942)
+//
+// The decree grants the subsidy to whoever's monthly income, the ISR base of
+// the calendar month, does not exceed the cap (11,492.66 in 2026). It says
+// how to prorate the AMOUNT of a shorter period (÷ 30.4 × its days), not
+// how a weekly or fortnightly wage becomes a monthly income before the month
+// ends, and no official text read on 2026-12-09 settles it. So it is the
+// policy `employment_subsidy_eligibility_base` (AGENTS.md invariant 6, the
+// owner's rule of 17 Nov 2026):
+//
+//   · period_wage_over_days_times_30_4 (default): the wage ÷ the period's
+//     days (7, 15) × 30.4, the divisor the decree prorates the amount with.
+//     It is always the larger income, so it credits less and withholds more:
+//     5,700.00 a fortnight is 11,552.00, over the cap.
+//   · period_wage_times_periods_per_month: the wage × periods per year ÷ 12,
+//     the figure before this key: 11,400.00, under it (264.30 of subsidy).
+//
+// The engine asks it only when the two answers fall on different sides of
+// the cap (`MexicoSubsidioEmpleoCalculator`), so most paychecks never read it.
+// ============================================================
+
+/** The policy that decides the monthly income of a shorter period. Its values are persisted. */
+export const EMPLOYMENT_SUBSIDY_ELIGIBILITY_BASE_POLICY = 'employment_subsidy_eligibility_base';
+
+export const EMPLOYMENT_SUBSIDY_ELIGIBILITY_BASES = [
+  'period_wage_over_days_times_30_4',
+  'period_wage_times_periods_per_month',
+] as const;
+
+export type EmploymentSubsidyEligibilityBase = (typeof EMPLOYMENT_SUBSIDY_ELIGIBILITY_BASES)[number];
+
+/** Closed on declaring, like `readEmploymentSubsidyRounding`. */
+export async function readEmploymentSubsidyEligibilityBase(
+  ctx: { tenantId: string; entityId?: string },
+  client?: pg.PoolClient
+): Promise<EmploymentSubsidyEligibilityBase> {
+  const policy = await getPolicy(ctx, EMPLOYMENT_SUBSIDY_ELIGIBILITY_BASE_POLICY, client);
+  const value = EMPLOYMENT_SUBSIDY_ELIGIBILITY_BASES.find((b) => b === policy.value);
+  if (!value) {
+    throw new AccountingError('EMPLOYMENT_SUBSIDY_ELIGIBILITY_BASE_UNKNOWN', {
+      key: 'error.POLICY_VALUE_UNKNOWN.payroll_reader',
+      params: {
+        policy: EMPLOYMENT_SUBSIDY_ELIGIBILITY_BASE_POLICY,
+        value: policy.value,
+        known: EMPLOYMENT_SUBSIDY_ELIGIBILITY_BASES.join(', '),
+      },
+    });
+  }
+  return value;
 }
 
 // ============================================================

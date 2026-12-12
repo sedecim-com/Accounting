@@ -254,9 +254,11 @@ describe('the same verb answers any blocking decision whose options say where th
 
   it('«activo_fijo» is held while the lines are coded to another account, and posts once they are coded to the role\'s', async () => {
     const doc = await upload(large());
+    // MNE-001-1001: a line coded to an expense account (6100) takes 1210 by itself; 1140 is not one.
+    await codePreRegistration(f.entityId, doc.id, { line: { lineNumber: 1, accountId: f.cuentas['1140'] } });
     await expect(run(doc.id)).rejects.toMatchObject({ code: 'CFDI_REQUIERE_DECISION' });
     await answerHeldDecision(f.entityId, doc.id, { decision: 'gasto_vs_activo', answer: 'activo_fijo' }, f.userId);
-    // The plan opens the expense line into the document's coded lines: 6100 here, not the role's 1210.
+    // The plan opens the expense line into the document's coded lines: 1140 here, not the role's 1210.
     await expect(run(doc.id)).rejects.toMatchObject({
       code: 'CFDI_REQUIERE_DECISION',
       messageKey: {

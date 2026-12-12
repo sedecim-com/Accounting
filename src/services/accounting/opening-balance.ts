@@ -3,6 +3,7 @@ import { query, withTransaction } from '../../database/connection.js';
 import { ValidationError } from '../../utils/errors.js';
 import type { MessageParams, TranslationKey } from '../../i18n/index.js';
 import { registrarAuditoria, tenantDe } from '../audit/audit-log.js';
+import { archiveSourceFile, sourceFileOf, sourceText } from './source-file-archive.js';
 import { JournalEntryType } from '../../types/index.js';
 import { getPolicy, type PolicyContext } from '../policy/policy-service.js';
 import { assertSatTaxpayer } from '../jurisdiction/jurisdiction.js';
@@ -1108,8 +1109,11 @@ function descripcionDeDocumento(
 
 export interface ImportOpeningBalanceOptions {
   entityId: string;
-  /** El texto de la BalanzaComprobacion, tal como salió del sistema de origen. */
-  xml: string;
+  /**
+   * El texto de la BalanzaComprobacion, tal como salió del sistema de origen.
+   * MNE-001-954: as a Buffer, the file's bytes, which a load keeps with their sha256.
+   */
+  xml: string | Buffer;
   userId: string;
   /** El auxiliar abierto de las cuentas de control, documento a documento. */
   documentos?: readonly OpeningDocument[];
@@ -1220,7 +1224,8 @@ export async function importOpeningBalance(
   assertSatTaxpayer(fila, 'balanza');
   const rfc = fila.tax_id.trim().toUpperCase();
 
-  const lectura = readBalanzaComprobacion(opts.xml);
+  const source = sourceFileOf(opts.xml);
+  const lectura = readBalanzaComprobacion(sourceText(opts.xml));
   if (lectura.header.rfc !== rfc) {
     throw new ValidationError(
       `La balanza es del RFC ${lectura.header.rfc} y "${fila.name}" es ${rfc}. No se carga: posar los ` +
@@ -1439,6 +1444,8 @@ export async function importOpeningBalance(
         fiscal_year: ejercicio.yearNumber,
         entry_date: ejercicio.startDate,
         origen: `xml-sat:BalanzaComprobacion:${lectura.header.anio}-${lectura.header.mes}`,
+        // MNE-001-954: the key to the file's bytes in migration_source_files.
+        source_sha256: source.sha256,
         rfc,
         cuentas: plan.lines.length,
         documentos_de_auxiliar: plan.lines.filter((l) => l.documento !== undefined).length,
@@ -1459,6 +1466,9 @@ export async function importOpeningBalance(
       },
       reason: opts.reason ?? null,
     });
+    // MNE-001-954: the file this opening was built from, kept once per entity,
+    // under the tenant the entity query above bound it to.
+    await archiveSourceFile(client, { tenantId: ctx.tenantId, entityId: opts.entityId }, 'trial_balance', source, opts.userId);
     await writeOpeningInvoices(client, opts.entityId, opts.userId, entry.id, arInvoicePlan.drafts);
     await writeOpeningBills(client, opts.entityId, opts.userId, entry.id, apBillPlan);
 
