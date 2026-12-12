@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { clienteFalso, type ClienteFalso, type ReglaConsulta } from '../helpers/fake-pg.js';
 import { asientoFalso, lineaFalsa, ID } from '../helpers/entidades.js';
 import type { JournalEntry } from '../../src/types/index.js';
@@ -25,9 +25,11 @@ vi.mock('../../src/database/connection.js', () => ({
 // F01: el maker-checker lee la política del panel dentro de postJournalEntry;
 // el arnés la deja en 'off' (el default de la casa) para que estas pruebas
 // midan lo suyo. El propio maker-checker tiene sus pruebas aparte.
+// MNE-001-876: a mirror with no date takes the entity's day, so the zone
+// answers with the panel's default.
 vi.mock('../../src/services/policy/policy-service.js', () => ({
   getPolicy: vi.fn(async (_ctx: unknown, key: string) => ({
-    key, value: 'off', defined: false, question: '', rationale: '',
+    key, value: key === 'zona_horaria' ? 'America/Mexico_City' : 'off', defined: false, question: '', rationale: '',
   })),
 }));
 
@@ -521,6 +523,68 @@ describe('voidJournalEntry · el estado void es solo para borradores', () => {
 // pudo ganarle al posteo mientras el asiento estaba en vuelo— y las dos de
 // asiento inexistente son la última línea entre una reversa y un NULL.
 // ============================================================
+// MNE-001-876 (#1068) · The mirror's day with a fixed clock and zone. 18:30 on
+// January 31st in Mexico City is 00:30 on February 1st in UTC, where the
+// process runs: the mirror takes the entity's day, or the one it is given.
+describe('MNE-001-876 · the mirror of a void takes the entity\'s day', () => {
+  const EVENING_IN_MEXICO_CITY = new Date('2026-02-01T00:30:00Z');
+  const originalTz = process.env.TZ;
+  afterEach(() => {
+    vi.useRealTimers();
+    process.env.TZ = originalTz;
+  });
+
+  const voiding = (periods: unknown[] = [{ id: ID.periodo, functional_currency: 'MXN' }]): ClienteFalso => {
+    const posted = asientoFalso({ status: 'posted' } as Partial<JournalEntry>);
+    return clienteFalso([
+      AUDITORIA,
+      { cuando: /FOR UPDATE/, responde: { rows: [posted] } },
+      { cuando: /SELECT \* FROM journal_entry_lines WHERE journal_entry_id/, responde: { rows: LINEAS_BD } },
+      { cuando: /FROM fiscal_periods/, responde: { rows: periods } },
+      { cuando: /INSERT INTO entity_sequences/, responde: { rows: [{ value: '12' }] } },
+      { cuando: /INSERT INTO journal_entries/, responde: {} },
+      { cuando: /INSERT INTO journal_entry_lines/, responde: {} },
+      { cuando: /UPDATE journal_entries SET status = 'posted'/, responde: {} },
+      { cuando: /INSERT INTO account_balances/, responde: {} },
+      { cuando: /UPDATE journal_entries SET reversed_by_entry_id/, responde: {} },
+      { cuando: /UPDATE journal_entries SET notes/, responde: {} },
+      { cuando: /SELECT \* FROM journal_entries WHERE id = \$1$/, responde: { rows: [posted] } },
+    ]);
+  };
+  const dayAsked = (cf: ClienteFalso): unknown => cf.coincidencias(/FROM fiscal_periods/)[0]?.params[1];
+  const atEvening = (): void => {
+    process.env.TZ = 'UTC';
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(EVENING_IN_MEXICO_CITY);
+  };
+
+  it('with no date, the mirror is booked on 2026-01-31, not on the process clock\'s 2026-02-01', async () => {
+    atEvening();
+    const cf = voiding();
+    await voidJournalEntryInTx(cf.client, ID.asiento, ID.usuario, 'Captured twice');
+    expect(dayAsked(cf)).toBe('2026-01-31');
+  });
+
+  it('with a date, the mirror is booked that day', async () => {
+    atEvening();
+    const cf = voiding();
+    await voidJournalEntryInTx(cf.client, ID.asiento, ID.usuario, 'Captured twice', '2026-01-15');
+    expect(dayAsked(cf)).toBe('2026-01-15');
+  });
+
+  it('a day no open period takes is refused by key, naming the day and the entry, before anything is written', async () => {
+    atEvening();
+    const cf = voiding([]);
+    const err = (await voidJournalEntryInTx(cf.client, ID.asiento, ID.usuario, 'Captured twice').catch((e: unknown) => e)) as AccountingError;
+    expect(err.code).toBe('PERIOD_CLOSED');
+    expect(err.messageKey).toEqual({ key: 'error.PERIOD_CLOSED.mirror', params: { entry: 'JE-2026-00007', date: '2026-01-31' } });
+    expect(err.localized('es')).toBe(
+      'El espejo de JE-2026-00007 llevaría fecha 2026-01-31, y ningún periodo fiscal abierto toma esa fecha; no se aplicó nada. Dale una fecha de un periodo abierto, o reabre el periodo.'
+    );
+    expect(cf.coincidencias(/INSERT INTO journal_entries|UPDATE journal_entries/)).toHaveLength(0);
+  });
+});
+
 describe('las guardas de posting.ts', () => {
   /** Igual que reglas(), pero con el candado del periodo bajo control. */
   function reglasConPeriodo(periodo: { rows: Array<{ status: string; period_name: string }> }) {

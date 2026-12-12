@@ -204,6 +204,9 @@ export const EN = {
   'error.PERIOD_NOT_SOFT_CLOSED': 'Period must be in soft_close status before hard close',
   // posting.ts
   'error.PERIOD_CLOSED.no_open_period': 'No open fiscal period found for the entry date',
+  /** MNE-001-876: the mirror of a reversal or a void; `date` may be the entity's today, typed by nobody. */
+  'error.PERIOD_CLOSED.mirror':
+    'The mirror of {entry} would be dated {date}, and no open fiscal period takes that date; nothing was posted. Give it a date in an open period, or reopen the period.',
   'error.VALIDATION_FAILED': 'Validation failed: {errors}',
   'error.ENTRY_NOT_FOUND': 'Journal entry not found',
   'error.ALREADY_POSTED.post': 'Journal entry is already posted',
@@ -7037,6 +7040,7 @@ export const EN = {
   'ledger.entry.void.effect_draft':
     "{number} is '{status}' and never reached the ledger, so it is marked void. Its number is kept and never reused.",
   'ledger.entry.void.would_void': 'Would void {number}',
+  'ledger.entry.void.mirror_dated': 'The mirror is dated {date}.',
   'ledger.entry.void.question': 'Void {number} ({total})?',
   'ledger.entry.void.recorded': '{number} annulled {state}',
   'ledger.entry.void.state': "(now '{status}')",
@@ -10871,6 +10875,8 @@ export const EN = {
   'help.entry.reverse.option.date': 'date of the mirror entry (YYYY-MM-DD); defaults to today',
   'help.entry.void.description': 'Annul an entry: a draft is marked void, a posted one gets its linked mirror',
   'help.entry.void.argument.number': 'entry number or id',
+  'help.entry.void.option.date':
+    "date of the mirror of a POSTED entry (YYYY-MM-DD); defaults to today in the entity's time zone",
   // MNE-001-595 (#612): the trace of a typed bank entry.
   'help.entry.trace.description': 'The payment trace of a typed bank entry: the transfer or cheque that moved its money',
   'help.entry.trace.record.description':

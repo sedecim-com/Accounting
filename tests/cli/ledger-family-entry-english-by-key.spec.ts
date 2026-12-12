@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Command } from 'commander';
+import { createHash } from 'node:crypto';
 
 // ============================================================
 // I8.9 · the ledger family speaks by key: entry's English (MNE-001-626, #271)
@@ -42,11 +43,13 @@ vi.mock('../../src/services/accounting/posting.js', () => ({
   reverseJournalEntry: vi.fn(async () => ({ entry_number: 'JE-0043' })),
   voidJournalEntry: vi.fn(async () => ({ entry_number: 'JE-0042', status: 'void' })),
 }));
-const keyStore = { repetido: false, resultado: undefined as unknown };
+const keyStore = { repetido: false, resultado: undefined as unknown, asked: undefined as { payloadHash?: string } | undefined };
 vi.mock('../../src/services/idempotency/idempotency-store.js', async (original) => ({
   ...(await original<Record<string, unknown>>()),
-  conLlave: vi.fn(async (_c: unknown, _k: unknown, fn: () => Promise<unknown>) =>
-    keyStore.repetido ? { repetido: true, resultado: keyStore.resultado } : { repetido: false, resultado: await fn() }),
+  conLlave: vi.fn(async (_c: unknown, k: { payloadHash?: string }, fn: () => Promise<unknown>) => {
+    keyStore.asked = k;
+    return keyStore.repetido ? { repetido: true, resultado: keyStore.resultado } : { repetido: false, resultado: await fn() };
+  }),
 }));
 
 import { registerEntryCommand } from '../../src/cli/entry-command.js';
@@ -132,6 +135,7 @@ type Case = {
 async function run(c: Pick<Case, 'argv' | 'setup' | 'noEntity'>, lang: 'en' | 'es') {
   vi.clearAllMocks();
   keyStore.repetido = false;
+  keyStore.asked = undefined;
   (process.stdin as { isTTY?: boolean }).isTTY = false;
   c.setup?.();
   if (lang === 'es') setLanguage('es');
@@ -312,6 +316,11 @@ const CASES: Case[] = [
     en: `\n  ${VOID_POSTED_EN}\n\n`, es: `\n  ${VOID_POSTED_ES}\n\n` },
   { key: 'ledger.entry.void.effect_draft', argv: ['entry', 'void', 'JE-0042', ...REASON, '--dry-run'], where: 'out', setup: target(),
     en: `\n  ${VOID_DRAFT_EN}\n\n`, es: `\n  ${VOID_DRAFT_ES}\n\n` },
+  // MNE-001-876: the mirror's day, the entity's today (2026-08-01 here) or --date.
+  { key: 'ledger.entry.void.mirror_dated', argv: ['entry', 'void', 'JE-0042', ...REASON, '--dry-run'], where: 'out', setup: posted(),
+    en: `${VOID_POSTED_EN}\n\n  The mirror is dated 2026-08-01.\n\n`, es: `${VOID_POSTED_ES}\n\n  El espejo lleva fecha 2026-08-01.\n\n` },
+  { key: 'ledger.entry.void.mirror_dated', argv: ['entry', 'void', 'JE-0042', ...REASON, '--date', '2026-07-15', '--dry-run'], where: 'out',
+    setup: posted(), en: '  The mirror is dated 2026-07-15.\n', es: '  El espejo lleva fecha 2026-07-15.\n' },
   { key: 'ledger.entry.void.question', argv: ['entry', 'void', 'JE-0042', ...REASON], where: 'error', setup: target(),
     en: `Void JE-0042 (100.00)?${NO_TERMINAL_EN}`, es: `¿Anular JE-0042 (100.00)?${NO_TERMINAL_ES}` },
   { key: 'ledger.entry.void.recorded', argv: ['entry', 'void', 'JE-0042', ...REASON, '--yes'], where: 'out', setup: target(),
@@ -339,6 +348,27 @@ describe("I8.9 · entry's English speaks by key (MNE-001-626)", () => {
     expect(keys.length).toBeGreaterThan(0);
     expect(new Set(CASES.map((c) => c.key).filter((k) => ours.test(k)))).toEqual(new Set(keys));
     for (const c of CASES) expect(EN, c.key).toHaveProperty([c.key]);
+  });
+
+  it('MNE-001-876 · entry void --date hands the day to the service and into the key, as entry reverse does', async () => {
+    const { voidJournalEntry } = await import('../../src/services/accounting/posting.js');
+    // The store's hash: sha256 of the parts joined by «|».
+    const sha = (text: string): string => createHash('sha256').update(text).digest('hex');
+    const hashOf = (): unknown => keyStore.asked?.payloadHash;
+
+    await run({ argv: ['entry', 'void', 'JE-0042', ...REASON, '--yes', '--date', '2026-07-15'], setup: posted() }, 'en');
+    expect(vi.mocked(voidJournalEntry).mock.calls[0]?.[3]).toEqual({ mirrorDate: '2026-07-15' });
+    expect(hashOf()).toBe(sha('J42|void|2026-07-15'));
+
+    // Without --date the service takes the entity's day, and the key hashes as it did before the option.
+    await run({ argv: ['entry', 'void', 'JE-0042', ...REASON, '--yes'], setup: posted() }, 'en');
+    expect(vi.mocked(voidJournalEntry).mock.calls[0]?.[3]).toEqual({ mirrorDate: undefined });
+    expect(hashOf()).toBe(sha('J42|void'));
+
+    // A day that does not exist is refused before the question, and nothing is voided.
+    const bad = await run({ argv: ['entry', 'void', 'JE-0042', ...REASON, '--yes', '--date', '2026-02-30'], setup: posted() }, 'en');
+    expect(bad.code).toBe(4);
+    expect(voidJournalEntry).not.toHaveBeenCalled();
   });
 
   it('a refusal keeps its message and params in English under es-MX, so the --json error envelope does not change', async () => {
