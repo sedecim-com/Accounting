@@ -208,9 +208,11 @@ export async function contarAsientosDeCierre(
 export async function avisoDeCierreEnRango(
   entityId: string,
   rango: RangoConsultado,
-  informe: 'trial-balance' | 'income-statement'
+  informe: 'trial-balance' | 'income-statement',
+  /** MNE-001-777: the criterion the report already read; without it, it is read here. */
+  known?: CriterioDeCierre
 ): Promise<AvisoDeCierre | null> {
-  const criterio = await criterioDeCierreEnInformes(entityId);
+  const criterio = known ?? (await criterioDeCierreEnInformes(entityId));
   const entries = await contarAsientosDeCierre(entityId, rango);
   if (entries === 0) return null;
 
