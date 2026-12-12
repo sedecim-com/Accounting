@@ -235,6 +235,10 @@ export enum AuditAction {
 // CORE INTERFACES
 // ============================================================
 
+/** The three sections of the statement of cash flows an account can declare (MNE-001-873). */
+export const CASH_FLOW_ACTIVITIES = ['operating', 'investing', 'financing'] as const;
+export type CashFlowActivity = (typeof CASH_FLOW_ACTIVITIES)[number];
+
 export interface Account {
   id: string;
   code: string;
@@ -257,6 +261,11 @@ export interface Account {
    * null, nobody said.
    */
   fx_monetary?: boolean | null;
+  /**
+   * MNE-001-873 · migration 373: the cash-flow section of the account's
+   * movement; null keeps the rule by type and fs_category.
+   */
+  cash_flow_activity?: CashFlowActivity | null;
   tax_line_id: string | null;
   // Códigos de NORMA CONTABLE: cómo se PRESENTA la cuenta bajo cada juego de
   // normas. Los tres son hermanos desde la 001 y no tienen nada que ver con

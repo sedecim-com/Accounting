@@ -53,8 +53,9 @@ async function es(...argv: string[]): Promise<string> {
 const sec = (total: string, lines: unknown[] = []) => ({ total, lines });
 const line = (code: string, name: string, amount: string) => ({ account_id: `a-${code}`, code, name, renglon: 'capital_de_trabajo', neto: amount, amount });
 const statement = (over: Record<string, unknown> = {}) => ({ method: 'indirect', policies: { metodo: 'indirecto', cuentasDeEfectivo: 'rol', descuadre: 'avisar', sinClasificar: 'avisar' },
-  operating_activities: { net_income: '30000.0000', non_cash: sec('0.0000'), working_capital: sec('-2000.0000', [line('1120', 'Clientes', '-2000.0000')]), total: '28000.0000' },
-  investing_activities: sec('0.0000'), financing_activities: sec('0.0000'), unclassified: sec('0.0000'), net_cash_flow: '28000.0000', non_cash_transactions: [],
+  operating_activities: { net_income: '30000.0000', non_cash: sec('0.0000'), working_capital: sec('-2000.0000', [line('1120', 'Clientes', '-2000.0000')]), fx_effect_adjustment: '0.0000', total: '28000.0000' },
+  investing_activities: sec('0.0000'), financing_activities: sec('0.0000'), unclassified: sec('0.0000'), net_cash_flow: '28000.0000',
+  fx_effect_on_cash: sec('0.0000'), net_change_in_cash: '28000.0000', non_cash_transactions: [],
   cash_accounts: [{ code: '1110' }], self_check: { all_classified: true, note: '' }, ...over });
 const cash = (moved = '28000.0000') => ({ saldo_inicial: '100000.0000', saldo_final: '128000.0000', variacion: moved });
 const range = (matched: boolean) => ({ period_name: '2026-07', fiscal_period_id: matched ? 'fp1' : null, matched_fiscal_period: matched, start_date: '2026-07-01', end_date: '2026-07-31' });

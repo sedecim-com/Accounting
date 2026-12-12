@@ -245,6 +245,12 @@ export const EN = {
   'error.VALIDATION_ERROR.account_monetary_not_balance_sheet':
     '{code} is {type}: only an asset or a liability is a monetary item (NIF B-15). Income, expense and equity keep the rate they were born with.',
   // ---- end of MNE-001-866 ----
+  // ---- MNE-001-873 · an account states its cash-flow activity, account-service.ts (issue #1067) ----
+  'error.VALIDATION_ERROR.account_cash_flow_activity_unknown':
+    'Unknown cash-flow activity "{value}": one of {known}, or empty to go back to the rule by category.',
+  'error.VALIDATION_ERROR.account_cash_flow_activity_not_balance_sheet':
+    '{code} is {type}: only an asset or a liability states its cash-flow activity. Income and expense make up net income, the first line of the statement, and equity is financing already.',
+  // ---- end of MNE-001-873 ----
   // ---- MNE-001-864 · a hand entry keeps its foreign origin, journal-entry-service.ts and entry-command.ts (issue #1066) ----
   'error.VALIDATION_ERROR.entry_line_origin_incomplete':
     'Line {line}: a line in another currency states its currency, its amount in that currency and its exchange rate together; {missing} is missing. Give the three, or none for a line in the currency of the books.',
@@ -6836,6 +6842,7 @@ export const EN = {
   'ledger.account.set.pair_unreadable': 'Unreadable pair "{pair}": key=value is expected.',
   'ledger.account.set.key_unknown': 'Unknown key "{key}". Valid: {keys}.',
   'ledger.account.set.value_unreadable': 'Unreadable value "{value}" for {key}: use true or false.',
+  'ledger.account.set.activity_unreadable': 'Unreadable value "{value}" for {key}: use operating, investing or financing, or leave it empty to clear it.',
   /** `account balance show`, when a period is open. */
   'ledger.account.balance.open_period_note':
     'Note: beginning_balance is only seeded at the hard close; in open periods it reads the activity, not the cumulative balance.',
@@ -7879,6 +7886,8 @@ export const EN = {
   'report.cashflow.row.operating_total': 'Net cash from operating activities',
   'report.cashflow.row.investing_total': 'Net cash from investing activities',
   'report.cashflow.row.financing_total': 'Net cash from financing activities',
+  'report.cashflow.row.fx_effect_adjustment': 'Exchange-rate effect on cash, presented after the three activities',
+  'report.cashflow.row.fx_effect': 'Effect of exchange-rate changes on cash',
   'report.cashflow.row.net_change': 'Net change in cash',
   'report.cashflow.row.unclassified_total': 'Total unclassified (outside every section, and outside the net above)',
   'report.cashflow.row.cash_opening': 'Cash and equivalents, opening balance',
@@ -9264,7 +9273,7 @@ export const EN = {
   'help.account.archive.option.dry_run': 'run the checks and report, without writing',
   'help.account.set.description': 'Set the governance flags of an account (who may post to it, and how)',
   'help.account.set.argument.code': 'account code or id',
-  'help.account.set.argument.pairs': 'key=value: allow-manual, header, control-account, require-subsidiary, currency, monetary',
+  'help.account.set.argument.pairs': 'key=value: allow-manual, header, control-account, require-subsidiary, currency, monetary, cash-flow-activity',
   'help.account.set.option.dry_run': 'validate and report, without writing',
   'help.account.set.option.reason': 'why these flags change; recorded in the audit trail',
   'help.account.balance.description': 'Balances of one account, decomposed by fiscal period',
@@ -10863,6 +10872,31 @@ export const EN = {
     '    mnemosine entry trace record JE-2025-00012 --bank "Operativa BBVA" --method transfer --to-account 014180000000002228 --to-bank 014 --beneficiary "Equipos Sinteticos SA de CV" --beneficiary-rfc ESI010101AB1 --reason "CEP of the SPEI"\n' +
     '  A check: its number; our bank account gives the issuing bank and the origin account.\n' +
     '    mnemosine entry trace record JE-2025-00013 --bank "Operativa BBVA" --method check --check-number 000123 --beneficiary "Equipos Sinteticos SA de CV" --beneficiary-rfc ESI010101AB1 --dry-run',
+  // ---- MNE-001-875 · entry support, entry-support-command.ts (issue #1068) ----
+  'help.entry.support.description':
+    'The vouchers of an entry: link a CFDI this entity holds, list the links and the hand entries with none',
+  'help.entry.support.add.description':
+    'Link a CFDI this entity holds to an entry, posted or not; the Anexo 24 journal file declares it as a CompNal',
+  'help.entry.support.add.argument.entry': 'entry number or id',
+  'help.entry.support.add.option.cfdi': 'UUID of a CFDI this entity holds (ingest its XML first with `mnemosine ingest`)',
+  'help.entry.support.add.option.json': 'JSON output',
+  'help.entry.support.list.description':
+    'The CFDI linked to the entries; with --missing, the posted hand entries with none linked',
+  'help.entry.support.list.option.missing': 'list the posted hand entries with no CFDI linked',
+  'help.entry.support.list.option.period': 'only the entries of this period (2026-03, or a period id)',
+  'help.entry.support.list.option.entry': 'only the CFDI linked to this entry (number or id)',
+  'help.entry.support.add.footer':
+    'Examples:\n' +
+    "  A hand entry for a vendor's invoice: look first, then link the CFDI the firm ingested:\n" +
+    '    mnemosine entry support add JE-2026-00042 --cfdi 5FB2822E-396D-4725-8521-CDC4BDD20CCF --dry-run\n' +
+    '    mnemosine entry support add JE-2026-00042 --cfdi 5FB2822E-396D-4725-8521-CDC4BDD20CCF',
+  'help.entry.support.list.footer':
+    'Examples:\n' +
+    '  The posted hand entries of March with no CFDI linked:\n' +
+    '    mnemosine entry support list --missing --period 2026-03\n' +
+    '  The CFDI linked to one entry:\n' +
+    '    mnemosine entry support list --entry JE-2026-00042',
+  // ---- end of MNE-001-875 ----
 
   // ==== MNE-001-426 · help by key, batch and fx (issue #314) ====
   //
@@ -11634,6 +11668,30 @@ export const EN = {
   'anexo24.voucher.origin.received_credit_note': 'the received credit note',
   'anexo24.voucher.origin.payroll_receipt': 'the payroll receipt of worker {employee}',
   'anexo24.voucher.entry_trace_remedy': 'If it went out by transfer or check, give it its trace (`{command}`) and generate again.',
+  // ---- MNE-001-875 · entry support (issue #1068) ----
+  'anexo24.voucher.origin.linked_support': 'the support linked to the entry',
+  'entry_support.key_unneeded': 'an entry and a CFDI are linked once: a retry finds the link and writes nothing',
+  'entry_support.cfdi_required': 'Say which CFDI supports the entry: --cfdi <uuid>.',
+  'entry_support.missing_with_entry':
+    '--missing lists the hand entries with no CFDI, and --entry the CFDI of one entry: ask for one of the two.',
+  'entry_support.question':
+    'Link the CFDI {uuid} ({rfc}, {total} {currency}) to {entry}? No command removes a link yet.',
+  'entry_support.added':
+    '{entry} now carries the CFDI {uuid} ({rfc}, {total} {currency}); the Anexo 24 journal file declares it as a CompNal of the entry.',
+  'entry_support.would_add':
+    'Dry run: {entry} would carry the CFDI {uuid} ({rfc}, {total} {currency}). Nothing was written.',
+  'entry_support.already': '{entry} already carries the CFDI {uuid}: nothing was written.',
+  'error.VALIDATION_ERROR.entry_support.void':
+    '{entry} is void: a void entry supports no operation, so no CFDI is linked to it.',
+  'error.VALIDATION_ERROR.entry_support.origin_declares_cfdi':
+    '{entry} was born of a document ({source}) whose own CFDI the Anexo 24 journal file already declares. Only an entry with no document of origin takes a CFDI by hand; nothing was linked.',
+  'error.VALIDATION_ERROR.entry_support.uuid_shape':
+    '"{uuid}" is not a CFDI UUID (8-4-4-4-12 hexadecimal characters); nothing was linked.',
+  'error.VALIDATION_ERROR.entry_support.cfdi_cancelled':
+    'The SAT reports the CFDI {uuid} cancelled: a cancelled CFDI supports no entry, so nothing was linked.',
+  'error.RESOURCE_NOT_FOUND.entry_support.cfdi':
+    'This entity holds no CFDI {uuid}. Ingest its XML first with `mnemosine ingest <file> --no-auto-post`, then link it; nothing was linked.',
+  // ---- end of MNE-001-875 ----
   // --- e-accounting balance · the builder's own rules (MNE-001-775, #608) ---
   'anexo24.balance.rfc':
     'The entity RFC «{rfc}» is not one the SAT XSD (BalanzaComprobacion_1_3.xsd) accepts: 3 or 4 letters, the ' +

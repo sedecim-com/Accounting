@@ -94,10 +94,13 @@ import {
 // not declare is named by the check `origin-cfdi-without-node` (RMF 2026 rule
 // 2.8.1.5, section III).
 //
-// Lo que ese camino NO alcanza —una póliza manual con un CFDI pegado a mano,
-// un asiento con dos comprobantes de distinta contraparte— se queda sin nodo y
-// SE DICE, con el número de póliza. Es exactamente el hueco que `cfdi link
-// add` viene a tapar, y decirlo es mejor que fabricar una liga que no existe.
+// MNE-001-875: a CFDI a person linked to the entry with `entry support add`
+// (journal_entry_supports, migration 372) is declared as well, read from the
+// CFDI this entity holds; that is how a hand entry gets its CompNal.
+//
+// Lo que ese camino NO alcanza —un asiento con dos comprobantes de distinta
+// contraparte que nadie ligó— se queda sin nodo y SE DICE, con el número de
+// póliza, y decirlo es mejor que fabricar una liga que no existe.
 //
 // ── LA FRONTERA DE ENTIDAD, DENTRO DEL SQL ──────────────────────────────
 //
@@ -937,6 +940,15 @@ function rateAttribute(currency: string, rate: string | null): string | undefine
   return currency === 'MXN' || rate === null ? undefined : new Decimal(rate).toString();
 }
 
+/**
+ * MNE-001-875 · The origins whose voucher already declares the CFDI of its own
+ * document, read by `soporteDe` below: `entry support add` refuses them, so a
+ * CFDI is never linked twice to one voucher.
+ */
+export const SOURCES_WITH_OWN_CFDI: readonly string[] = [
+  'bill', 'invoice', 'credit_note', VENDOR_CREDIT_NOTE_SOURCE, 'pay_run', 'vendor_payment', 'customer_payment',
+];
+
 /** The source types whose document carries the voucher's own CFDI. */
 type DocumentSource = 'bill' | 'invoice' | 'credit_note';
 const DOCUMENT_SOURCES: readonly string[] = ['bill', 'invoice', 'credit_note'];
@@ -991,6 +1003,42 @@ async function receivedCreditNoteRows(entityId: string, uuids: readonly string[]
     [entityId, uuids.map((u) => u.toUpperCase())]
   );
   return new Map(r.rows.map((x) => [x.cfdi_uuid.toUpperCase(), x]));
+}
+
+/** MNE-001-875 · A CFDI linked to an entry by hand, as the file reads it. */
+interface LinkedCfdiRow extends FilaDeDocumento {
+  cfdi_uuid: string;
+  cancelled: boolean;
+}
+
+/**
+ * MNE-001-875 · The CFDI linked to each entry with `entry support add`, by
+ * entry id. The link, the entry and the CFDI are all of this entity, in the
+ * SQL. The counterparty is the CFDI's other party: its issuer, unless the
+ * issuer is this entity. The UUID is written upper case, as the SAT's
+ * TimbreFiscalDigital writes it.
+ */
+async function linkedCfdiRows(entityId: string, entryIds: readonly string[]): Promise<Map<string, LinkedCfdiRow[]>> {
+  if (entryIds.length === 0) return new Map();
+  const r = await query<LinkedCfdiRow & { journal_entry_id: string }>(
+    `SELECT s.journal_entry_id::text AS journal_entry_id, upper(btrim(x.cfdi_uuid)) AS cfdi_uuid,
+            x.total::text AS total, x.moneda AS currency_code, x.tipo_cambio::text AS tipo_cambio,
+            CASE WHEN upper(btrim(x.emisor_rfc)) = upper(btrim(le.tax_id)) THEN x.receptor_rfc ELSE x.emisor_rfc END
+              AS contraparte_rfc,
+            (x.sat_validation_status = 'cancelled') AS cancelled
+       FROM journal_entry_supports s
+       JOIN journal_entries je ON je.id = s.journal_entry_id AND je.entity_id = $1
+       JOIN xml_documents x ON x.id = s.xml_document_id AND x.entity_id = $1
+       JOIN legal_entities le ON le.id = s.entity_id
+      WHERE s.entity_id = $1 AND s.journal_entry_id = ANY($2::uuid[])
+      ORDER BY s.journal_entry_id, s.linked_at, x.cfdi_uuid COLLATE "C"`,
+    [entityId, [...entryIds]]
+  );
+  const byEntry = new Map<string, LinkedCfdiRow[]>();
+  for (const { journal_entry_id, ...row } of r.rows) {
+    byEntry.set(journal_entry_id, [...(byEntry.get(journal_entry_id) ?? []), row]);
+  }
+  return byEntry;
 }
 
 /**
@@ -1105,6 +1153,8 @@ interface Lectura {
   cobros: Map<string, FilaDePago>;
   /** MNE-001-595 · the traces of typed entries, by entry id. */
   entryTraces: Map<string, EntryTraceRow>;
+  /** MNE-001-875 · by entry id. */
+  linkedCfdis: Map<string, LinkedCfdiRow[]>;
 }
 
 /** Los `source_id` de las pólizas cuyo origen es de un tipo dado. */
@@ -1137,7 +1187,7 @@ async function leer(entityId: string, opts: OpcionesDePolizas): Promise<Lectura>
   const noteUuids = filas.flatMap((f) =>
     f.source_type === VENDOR_CREDIT_NOTE_SOURCE && f.reference !== null ? [f.reference.trim()] : []
   );
-  const [dinero, control, bancos, catalogoBancos, gastos, facturas, creditNotes, receivedNotes, payrollReceipts, pagos, cobros, entryTraces] =
+  const [dinero, control, bancos, catalogoBancos, gastos, facturas, creditNotes, receivedNotes, payrollReceipts, pagos, cobros, entryTraces, linkedCfdis] =
     await Promise.all([
       cuentasDeDinero(entityId),
       cuentasDeControl(entityId),
@@ -1151,10 +1201,11 @@ async function leer(entityId: string, opts: OpcionesDePolizas): Promise<Lectura>
       pagosAProveedores(entityId, origenes(filas, 'vendor_payment')),
       cobrosDeClientes(entityId, origenes(filas, 'customer_payment')),
       entryTracesOf(entityId, filas.filter((f) => f.source_type === null && !f.is_reversal).map((f) => f.id)),
+      linkedCfdiRows(entityId, filas.map((f) => f.id)),
     ]);
   return {
     e, periodo, filas, renglones, dinero, control, bancos, catalogoBancos,
-    gastos, facturas, creditNotes, receivedNotes, payrollReceipts, pagos, cobros, entryTraces,
+    gastos, facturas, creditNotes, receivedNotes, payrollReceipts, pagos, cobros, entryTraces, linkedCfdis,
   };
 }
 
@@ -1242,7 +1293,29 @@ export function rfcDeclarable(crudo: string | null): string | null {
   return RFC_PATTERN.test(rfc) ? rfc : null;
 }
 
+/**
+ * MNE-001-875 · The support of a voucher: what its origin carries, then each
+ * CFDI linked to it by hand that the origin does not already declare. A linked
+ * CFDI the SAT reports cancelled supports nothing: it gets no node and stays
+ * a CFDI of the voucher, so `origin-cfdi-without-node` names it.
+ */
 function soporteDe(f: FilaDePoliza, L: Lectura, sanear: Saneador = SANEADOR_MUDO): Soporte {
+  const origin = originSupport(f, L, sanear);
+  const declared = new Set((origin.originCfdis ?? []).map((u) => u.toUpperCase()));
+  const linked = (L.linkedCfdis.get(f.id) ?? []).filter((d) => !declared.has(d.cfdi_uuid));
+  if (linked.length === 0) return origin;
+  // NOTE: the reason it joins is Spanish prose, so the noun is rendered in Spanish too.
+  const who = textIn({ key: 'anexo24.voucher.origin.linked_support' }, 'es');
+  const extra = supportOfCfdis(linked.filter((d) => !d.cancelled).map((d) => originCfdi(d, who)));
+  return {
+    ...origin,
+    comprobantes: [...origin.comprobantes, ...extra.comprobantes],
+    dropped: [...(origin.dropped ?? []), ...(extra.dropped ?? [])],
+    originCfdis: [...(origin.originCfdis ?? []), ...linked.map((d) => d.cfdi_uuid)],
+  };
+}
+
+function originSupport(f: FilaDePoliza, L: Lectura, sanear: Saneador): Soporte {
   if (f.source_type !== null && DOCUMENT_SOURCES.includes(f.source_type)) {
     if (f.source_id === null) return { comprobantes: [] };
     const source = f.source_type as DocumentSource;

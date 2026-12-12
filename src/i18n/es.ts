@@ -191,6 +191,12 @@ export const ES: Record<keyof typeof EN, string> = {
   'error.VALIDATION_ERROR.account_monetary_not_balance_sheet':
     '{code} es {type}: sólo un activo o un pasivo es partida monetaria (NIF B-15). Ingresos, gastos y capital conservan el tipo con el que nacieron.',
   // ---- end of MNE-001-866 ----
+  // ---- MNE-001-873 · an account states its cash-flow activity, account-service.ts (issue #1067) ----
+  'error.VALIDATION_ERROR.account_cash_flow_activity_unknown':
+    'Actividad de flujo de efectivo desconocida "{value}": una de {known}, o vacía para volver a la regla por categoría.',
+  'error.VALIDATION_ERROR.account_cash_flow_activity_not_balance_sheet':
+    '{code} es {type}: sólo un activo o un pasivo declara su actividad en el flujo de efectivo. Ingresos y gastos forman la utilidad neta, el primer renglón del estado, y el capital ya es financiamiento.',
+  // ---- end of MNE-001-873 ----
 
   // ---- MNE-001-864 · a hand entry keeps its foreign origin; see en.ts ----
   'error.VALIDATION_ERROR.entry_line_origin_incomplete':
@@ -5974,6 +5980,7 @@ export const ES: Record<keyof typeof EN, string> = {
   'ledger.account.set.pair_unreadable': 'Par ilegible "{pair}": se espera clave=valor.',
   'ledger.account.set.key_unknown': 'Clave desconocida "{key}". Válidas: {keys}.',
   'ledger.account.set.value_unreadable': 'Valor ilegible "{value}" para {key}: usa true o false.',
+  'ledger.account.set.activity_unreadable': 'Valor ilegible "{value}" para {key}: usa operating, investing o financing, o déjalo vacío para limpiarla.',
   'ledger.account.balance.open_period_note':
     'Nota: beginning_balance solo se siembra en el cierre duro; en periodos abiertos lee la actividad, no el acumulado.',
   'ledger.account.role.set.would_point': 'El rol {role}{qualifier} apuntaría a {code} {name}',
@@ -6928,6 +6935,8 @@ export const ES: Record<keyof typeof EN, string> = {
   'report.cashflow.row.operating_total': 'Flujo neto de actividades de operación',
   'report.cashflow.row.investing_total': 'Flujo neto de actividades de inversión',
   'report.cashflow.row.financing_total': 'Flujo neto de actividades de financiamiento',
+  'report.cashflow.row.fx_effect_adjustment': 'Efecto cambiario sobre el efectivo, presentado después de las tres actividades',
+  'report.cashflow.row.fx_effect': 'Efecto de las variaciones en el tipo de cambio sobre el efectivo',
   'report.cashflow.row.net_change': 'Cambio neto en el efectivo',
   'report.cashflow.row.unclassified_total': 'Total sin clasificar (fuera de toda sección, y fuera del neto de arriba)',
   'report.cashflow.row.cash_opening': 'Efectivo y equivalentes, saldo inicial',
@@ -8248,7 +8257,7 @@ export const ES: Record<keyof typeof EN, string> = {
   'help.account.set.description':
     'Fija las banderas de gobierno de una cuenta (quién puede contabilizar en ella, y cómo)',
   'help.account.set.argument.code': 'código o id de la cuenta',
-  'help.account.set.argument.pairs': 'clave=valor: allow-manual, header, control-account, require-subsidiary, currency, monetary',
+  'help.account.set.argument.pairs': 'clave=valor: allow-manual, header, control-account, require-subsidiary, currency, monetary, cash-flow-activity',
   'help.account.set.option.dry_run': 'valida e informa, sin escribir nada',
   'help.account.set.option.reason': 'por qué cambian estas banderas; queda en el rastro de auditoría',
   'help.account.balance.description': 'Saldos de una cuenta, descompuestos por periodo fiscal',
@@ -9879,6 +9888,31 @@ export const ES: Record<keyof typeof EN, string> = {
     '    mnemosine entry trace record JE-2025-00012 --bank "Operativa BBVA" --method transfer --to-account 014180000000002228 --to-bank 014 --beneficiary "Equipos Sinteticos SA de CV" --beneficiary-rfc ESI010101AB1 --reason "CEP del SPEI"\n' +
     '  Un cheque: su número; nuestra cuenta bancaria da el banco emisor y la cuenta de origen.\n' +
     '    mnemosine entry trace record JE-2025-00013 --bank "Operativa BBVA" --method check --check-number 000123 --beneficiary "Equipos Sinteticos SA de CV" --beneficiary-rfc ESI010101AB1 --dry-run',
+  // ---- MNE-001-875 · entry support, entry-support-command.ts (issue #1068) ----
+  'help.entry.support.description':
+    'Los comprobantes de una póliza: liga un CFDI que la entidad tiene, lista las ligas y las pólizas manuales sin ninguno',
+  'help.entry.support.add.description':
+    'Liga un CFDI que la entidad tiene a una póliza, contabilizada o no; el XML de pólizas del Anexo 24 lo declara como CompNal',
+  'help.entry.support.add.argument.entry': 'número o id de la póliza',
+  'help.entry.support.add.option.cfdi': 'UUID de un CFDI que la entidad tiene (antes ingresa su XML con `mnemosine ingest`)',
+  'help.entry.support.add.option.json': 'salida JSON',
+  'help.entry.support.list.description':
+    'Los CFDI ligados a las pólizas; con --missing, las pólizas manuales contabilizadas sin ninguno',
+  'help.entry.support.list.option.missing': 'lista las pólizas manuales contabilizadas sin CFDI ligado',
+  'help.entry.support.list.option.period': 'sólo las pólizas de este periodo (2026-03, o el id de un periodo)',
+  'help.entry.support.list.option.entry': 'sólo los CFDI ligados a esta póliza (número o id)',
+  'help.entry.support.add.footer':
+    'Ejemplos:\n' +
+    '  Una póliza manual por la factura de un proveedor: primero mira, luego liga el CFDI que el despacho ingresó:\n' +
+    '    mnemosine entry support add JE-2026-00042 --cfdi 5FB2822E-396D-4725-8521-CDC4BDD20CCF --dry-run\n' +
+    '    mnemosine entry support add JE-2026-00042 --cfdi 5FB2822E-396D-4725-8521-CDC4BDD20CCF',
+  'help.entry.support.list.footer':
+    'Ejemplos:\n' +
+    '  Las pólizas manuales contabilizadas de marzo sin CFDI ligado:\n' +
+    '    mnemosine entry support list --missing --period 2026-03\n' +
+    '  Los CFDI ligados a una póliza:\n' +
+    '    mnemosine entry support list --entry JE-2026-00042',
+  // ---- end of MNE-001-875 ----
 
   // ==== MNE-001-426 · help by key, batch and fx (issue #314) ====
   //
@@ -10606,6 +10640,30 @@ export const ES: Record<keyof typeof EN, string> = {
   'anexo24.voucher.origin.received_credit_note': 'la nota de crédito recibida',
   'anexo24.voucher.origin.payroll_receipt': 'el recibo de nómina del trabajador {employee}',
   'anexo24.voucher.entry_trace_remedy': 'Si salió por transferencia o cheque, dale su rastro (`{command}`) y vuelve a generar.',
+  // ---- MNE-001-875 · entry support (issue #1068) ----
+  'anexo24.voucher.origin.linked_support': 'el soporte ligado a la póliza',
+  'entry_support.key_unneeded': 'una póliza y un CFDI se ligan una vez: un reintento encuentra la liga y no escribe nada',
+  'entry_support.cfdi_required': 'Di qué CFDI soporta la póliza: --cfdi <uuid>.',
+  'entry_support.missing_with_entry':
+    '--missing lista las pólizas manuales sin CFDI, y --entry los CFDI de una póliza: pide una de las dos.',
+  'entry_support.question':
+    '¿Ligar el CFDI {uuid} ({rfc}, {total} {currency}) a {entry}? Ningún comando quita una liga todavía.',
+  'entry_support.added':
+    '{entry} ya lleva el CFDI {uuid} ({rfc}, {total} {currency}); el XML de pólizas del Anexo 24 lo declara como CompNal de la póliza.',
+  'entry_support.would_add':
+    'Ensayo: {entry} llevaría el CFDI {uuid} ({rfc}, {total} {currency}). No se escribió nada.',
+  'entry_support.already': '{entry} ya llevaba el CFDI {uuid}: no se escribió nada.',
+  'error.VALIDATION_ERROR.entry_support.void':
+    '{entry} está anulada: una póliza anulada no soporta ninguna operación, así que no se le liga ningún CFDI.',
+  'error.VALIDATION_ERROR.entry_support.origin_declares_cfdi':
+    '{entry} nació de un documento ({source}) cuyo propio CFDI ya declara el XML de pólizas del Anexo 24. Sólo una póliza sin documento de origen recibe un CFDI a mano; no se ligó nada.',
+  'error.VALIDATION_ERROR.entry_support.uuid_shape':
+    '«{uuid}» no es un UUID de CFDI (8-4-4-4-12 caracteres hexadecimales); no se ligó nada.',
+  'error.VALIDATION_ERROR.entry_support.cfdi_cancelled':
+    'El SAT reporta cancelado el CFDI {uuid}: un CFDI cancelado no soporta ninguna póliza, así que no se ligó nada.',
+  'error.RESOURCE_NOT_FOUND.entry_support.cfdi':
+    'Esta entidad no tiene el CFDI {uuid}. Primero ingresa su XML con `mnemosine ingest <archivo> --no-auto-post` y luego lígalo; no se ligó nada.',
+  // ---- end of MNE-001-875 ----
   // --- e-accounting balance · the builder's own rules (MNE-001-775, #608) ---
   'anexo24.balance.rfc':
     'El RFC de la entidad «{rfc}» no es uno que el XSD del SAT (BalanzaComprobacion_1_3.xsd) acepte: 3 o 4 ' +

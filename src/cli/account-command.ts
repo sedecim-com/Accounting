@@ -45,6 +45,7 @@ import {
 import { conLlave, hashDeCarga } from '../services/idempotency/idempotency-store.js';
 import { resolveReviewer } from '../ai/draft-service.js';
 import type { Palette } from './palette.js';
+import { CASH_FLOW_ACTIVITIES, type CashFlowActivity } from '../types/index.js';
 import {
   declareRisk,
   gateMutation,
@@ -516,7 +517,8 @@ export function registerAccountCommand(program: Command, deps: AccountCommandDep
         `${deps.palette.green('✔')} ${updated.code}: ` +
           `allow_manual=${updated.allow_manual_entries} header=${updated.is_header} ` +
           `control=${updated.is_control_account} require_subsidiary=${updated.require_subsidiary} ` +
-          `currency=${updated.currency_code ?? '—'} monetary=${updated.fx_monetary ?? '—'}\n`
+          `currency=${updated.currency_code ?? '—'} monetary=${updated.fx_monetary ?? '—'} ` +
+          `cash_flow_activity=${updated.cash_flow_activity ?? '—'}\n`
       );
     })
   );
@@ -956,6 +958,7 @@ export function parseGovernancePairs(pairs: string[]): GovernanceFlags {
     'require-subsidiary': 'require_subsidiary',
     'currency': 'currency_code',
     'monetary': 'fx_monetary',
+    'cash-flow-activity': 'cash_flow_activity',
   };
   const flags: GovernanceFlags = {};
   for (const par of pairs) {
@@ -969,6 +972,13 @@ export function parseGovernancePairs(pairs: string[]): GovernanceFlags {
     }
     if (campo === 'currency_code') {
       flags.currency_code = valor === '' ? null : valor.toUpperCase();
+    } else if (campo === 'cash_flow_activity') {
+      // MNE-001-873: one of the three sections, or empty to go back to the rule by category.
+      const activity = valor.toLowerCase();
+      if (activity !== '' && !(CASH_FLOW_ACTIVITIES as readonly string[]).includes(activity)) {
+        throw usageError({ key: 'ledger.account.set.activity_unreadable', params: { value: valor, key: clave } });
+      }
+      flags.cash_flow_activity = activity === '' ? null : (activity as CashFlowActivity);
     } else if (campo === 'fx_monetary' && valor === '') {
       // MNE-001-866: empty clears the mark, back to «nobody said».
       flags.fx_monetary = null;
