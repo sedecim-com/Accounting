@@ -139,7 +139,7 @@ const COMPACT_MANDATE =
   ' This list is compact: every key with status and value. Before you rely on a key or ask ' +
   "about one, call again with `keys` to read its question, its options and the firm's full " +
   'note. `has_notes` marks a key whose note you have not read yet; `value_trimmed` marks a ' +
-  'value cut to 120 characters here.';
+  'value cut to 80 characters here.';
 
 const KEYED_MANDATE =
   MANDATO +
@@ -865,7 +865,7 @@ describe('the panel fits its size budget and says what it leaves out (#747)', ()
     ];
     mockPanel(rows);
     const [trimmed, plain] = (await correr()).policies;
-    expect(trimmed.value).toBe('v'.repeat(120));
+    expect(trimmed.value).toBe('v'.repeat(80));
     expect(trimmed.value_trimmed).toBe(true);
     expect(plain.value).toBe('no');
     expect(plain.value_trimmed).toBeUndefined();
@@ -878,7 +878,7 @@ describe('the panel fits its size budget and says what it leaves out (#747)', ()
 
   it('5,000-character values on every key: the list still arrives whole', async () => {
     // This panel used to be cut by the result cap. The value is the criterion,
-    // so the list keeps its first 120 characters and flags the rest.
+    // so the list keeps its first 80 characters and flags the rest.
     mockPanel(catalogRows(0, { status: 'resolved', resolved_value: 'v'.repeat(5000) }));
     const output = (await embarcada().run({})) as string;
     expect(output).not.toContain('result truncated at');

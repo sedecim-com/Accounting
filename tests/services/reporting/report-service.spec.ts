@@ -122,7 +122,7 @@ import { amountDueAsOfSql, voidedAfterSql } from '../../../src/services/ar/custo
 import { billAmountDueAsOfSql } from '../../../src/services/ap/bill-amount-due-as-of.js';
 import { sqlKeepsMexicanBooks } from '../../../src/services/jurisdiction/jurisdiction.js';
 import { getPolicy } from '../../../src/services/policy/policy-service.js';
-import { criterioDeCierreEnInformes, predicadoSinCierre } from '../../../src/services/reporting/criterio-cierre.js';
+import { avisoDeCierreEnRango, criterioDeCierreEnInformes, predicadoSinCierre } from '../../../src/services/reporting/criterio-cierre.js';
 import { criterioDeCuentasArchivadas } from '../../../src/services/reporting/criterio-archivadas.js';
 import { ValidationError } from '../../../src/utils/errors.js';
 import { minorUnitDecimalsSql } from '../../../src/services/fx/conversion.js';
@@ -686,6 +686,24 @@ describe('getTrialBalance — el saldo inicial que el Anexo 24 exige', () => {
     expect(report.inicial!.descuadres).toEqual([]);
     // Y `ending_balance` sigue siendo lo que era: el movimiento neto del rango.
     expect(fila.ending_balance).toBe('20');
+  });
+
+  // MNE-001-777: the rows, the opening and the closing balances and the notice read it once each before.
+  it('reads the closing criterion once and hands it to the rows, both balances and the notice', async () => {
+    vi.mocked(avisoDeCierreEnRango).mockClear();
+    conRango({ filas: [tbRow('1120', '30', '10')], previo: null });
+    await getTrialBalance(ENTITY, MARZO);
+    expect(criterioDeCierreEnInformes).toHaveBeenCalledTimes(1);
+    const read: unknown = await vi.mocked(criterioDeCierreEnInformes).mock.results[0].value;
+    expect(vi.mocked(avisoDeCierreEnRango).mock.calls).toEqual([[ENTITY, MARZO, 'trial-balance', read]]);
+  });
+
+  it('with the policy ignored, only the notice reads it, as before', async () => {
+    vi.mocked(avisoDeCierreEnRango).mockClear();
+    conRango({ filas: [tbRow('1120', '30', '10')], previo: null });
+    await getTrialBalance(ENTITY, { ...MARZO, ignoreClosingPolicy: true });
+    expect(criterioDeCierreEnInformes).not.toHaveBeenCalled();
+    expect(vi.mocked(avisoDeCierreEnRango).mock.calls[0][3]).toBeUndefined();
   });
 
   it('el SaldoFin se pide aparte: no se recompone, y por eso puede acusar', async () => {

@@ -6800,6 +6800,30 @@
       "why": "Born in English: the rate fuente_tipo_cambio published for the CFDI's date; with none, the CFDI waits."
     },
     {
+      "class": "policy-key",
+      "where": "capitalized_purchase_not_deductible",
+      "es": "capitalized_purchase_not_deductible",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English (MNE-001-1004): where the IVA of a purchase answered both as an asset or inventory and as non-deductible goes."
+    },
+    {
+      "class": "policy-value",
+      "where": "capitalized_purchase_not_deductible/hold",
+      "es": "hold",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English: none is posted until the firm chooses; the CFDI waits in the inbox naming both answers."
+    },
+    {
+      "class": "policy-value",
+      "where": "capitalized_purchase_not_deductible/vat_to_non_deductible_expense",
+      "es": "vat_to_non_deductible_expense",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English: the asset or the inventory at its price, its IVA to the non-deductible expense."
+    },
+    {
       "class": "policy-value",
       "where": "withholding_accounts_existing/warn",
       "es": "warn",

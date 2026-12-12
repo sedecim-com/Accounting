@@ -856,6 +856,39 @@ describe('received_cfdi_exchange_rate — the text names its reader, the default
   });
 });
 
+// MNE-001-1004 (#1073). Where the IVA of a purchase answered both as an asset
+// or inventory and as non-deductible goes. The text names its reader, which
+// reads the key only for a CFDI with two answers; the default posts nothing.
+describe('capitalized_purchase_not_deductible — the text names its reader, the default holds, and it cites what the corpus carries', () => {
+  const s = spec('capitalized_purchase_not_deductible');
+
+  it('pre-registration-service.ts reads it for a CFDI with two answers or more, and answeredRole knows its one posting answer', () => {
+    expect(s.impact).toMatch(/pre-registration-service\.ts reads it once for each CFDI with two answers or more/);
+    const [door] = sourcesNamed('pre-registration-service.ts').map((p) => fs.readFileSync(p, 'utf8'));
+    expect(door.match(/getPolicy\(ctx, 'capitalized_purchase_not_deductible'\)/g)).toHaveLength(1);
+    expect(door).toMatch(/Object\.keys\(answeredHere\)\.length > 1 \? \(await getPolicy/);
+    const [reader] = sourcesNamed('decision-answers.ts').map((p) => fs.readFileSync(p, 'utf8'));
+    expect(reader).toMatch(/CAPITALIZED_NOT_DEDUCTIBLE_KEY = 'capitalized_purchase_not_deductible'/);
+    expect(reader).toContain("capitalizedNotDeductible === 'vat_to_non_deductible_expense'");
+    expect(reader).not.toMatch(/=== 'hold'/);
+    expect(s.defaultValue).toBe('hold');
+    expect(s.options.map((o) => o.value)).toEqual(['hold', 'vat_to_non_deductible_expense']);
+    expect(s.ifSkipped).toMatch(/none is posted/);
+  });
+
+  it('cites LIVA art. 5o. fr. I, and IAS 16 and IAS 2 for what the corpus carries of them, the same in English and in Spanish', () => {
+    const ifrs = fs.readFileSync(path.join(ROOT, 'src/ai/docs/niif-activos.md'), 'utf8');
+    expect(ifrs).toMatch(/## NIC 2 \/ IAS 2[\s\S]*más aranceles e impuestos no recuperables/);
+    expect(ifrs).toMatch(/## NIC 16 \/ IAS 16[\s\S]*más aranceles e impuestos no recuperables/);
+    const norms = (text: string): string[] =>
+      [...new Set([...text.matchAll(/\b(IAS \d+|ADR-\d+|LIVA art\. 5o\. fr\. I)\b/g)].map((m) => m[1]))].sort();
+    expect(s.defaultRationale).toBe(t('policy.capitalized_purchase_not_deductible.rationale', {}, 'en'));
+    expect(s.impact).toBe(t('policy.capitalized_purchase_not_deductible.impact', {}, 'en'));
+    expect(norms(s.defaultRationale)).toEqual(['ADR-0006', 'IAS 16', 'IAS 2', 'LIVA art. 5o. fr. I']);
+    expect(norms(t('policy.capitalized_purchase_not_deductible.rationale', {}, 'es'))).toEqual(['ADR-0006', 'IAS 16', 'IAS 2', 'LIVA art. 5o. fr. I']);
+  });
+});
+
 // MNE-001-879 (#1069). Which months an asset is depreciated through before
 // `asset dispose` takes it off the books. The text names its reader and cites
 // NIF C-6 and IAS 16 only for what the corpus carries of them.
