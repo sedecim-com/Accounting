@@ -18,7 +18,8 @@ import { earnsTheMinimumWage } from './minimum-wage-worker.js';
 // Each earning now carries both parts. The same fraction exempts the vacation
 // premium up to 15 UMA a year, a cap of its own (MNE-001-063). Overtime
 // (fr. I, MNE-001-110) has a cap of another shape, per week of the period and
-// not per year: see `overtimeParts` below.
+// not per year: see `overtimeParts` below. The rest day worked shares it
+// (MNE-001-937).
 //
 // WHERE EACH NUMBER COMES FROM.
 //   · The cap, in UMA, is law with a validity date: `legal_parameters`, keys
@@ -90,6 +91,12 @@ export const OVERTIME_EXEMPT_SHARE_KEY = 'income_tax.exempt_share.overtime';
 export const OVERTIME_EXEMPT_CAP_KEY = 'income_tax.exempt_cap.overtime_uma_per_week';
 /** LFT art. 66: the double-paid overtime hours a week; dated by the reform of DOF 01-05-2026. */
 export const OVERTIME_WEEKLY_HOURS_KEY = 'labor.overtime.double_hours_per_week';
+/**
+ * LISR art. 93 fr. I: the pay for work on a rest day with no other day in its
+ * place. Fr. I exempts it with the overtime's 50 % and under the same 5 UMA
+ * a week, so it reads the overtime's law and shares its room (MNE-001-937).
+ */
+export const REST_DAY_WORKED_EARNING = 'rest_day_worked';
 /** The panel key: whether the firm applies the fr. I exemption at all. */
 export const OVERTIME_POLICY_KEY = 'overtime_isr_exemption';
 export const OVERTIME_POLICIES = ['exempt_by_law', 'taxed_in_full'] as const;
@@ -137,6 +144,11 @@ export async function isrPartsOf(
       rooms.set(e.earning_type, room.minus(p.exempt));
       parts.push(p);
     } else if (mx && e.earning_type === 'overtime') {
+      overtime ??= await overtimeLaw(mx);
+      const p = overtimeParts(e, overtime);
+      overtime.room = overtime.room.minus(p.exempt);
+      parts.push(p);
+    } else if (mx && e.earning_type === REST_DAY_WORKED_EARNING) {
       overtime ??= await overtimeLaw(mx);
       const p = overtimeParts(e, overtime);
       overtime.room = overtime.room.minus(p.exempt);
@@ -193,9 +205,14 @@ interface OvertimeLaw {
 // still bind it: the reading that can only tax more. See `earnsTheMinimumWage`
 // (minimum-wage-worker.ts), which the ISR withholding of art. 96 reads too.
 //
-// FIXME(#125): work on a rest day with no substitute day, which shares this
-// same 50 % and this same 5 UMA cap, is NOT exempted: no earning type carries
-// it yet, so it is taxed whole (over-withholding).
+// THE REST DAY WORKED (MNE-001-937). Work on a rest day with no other day
+// enjoyed in its place is in both sentences of fr. I, next to the overtime,
+// under one exemption and one cap: the 50 %, the 5 UMA a week and the
+// panel's answer are the overtime's, and both earnings consume ONE room, in
+// this paycheck and across the other runs of the period. Its line needs no `hours`: the dated weekly limit read above
+// (OVERTIME_WEEKLY_HOURS_KEY) is a limit of double-paid overtime hours, and a
+// rest day takes none of it. Text in src/ai/docs/payroll.md, read 2026-12-12
+// (last reform DOF 13-11-2026).
 async function overtimeLaw(mx: IsrExemptionContext): Promise<OvertimeLaw> {
   const answer = await getPolicy({ tenantId: mx.tenantId, entityId: mx.entityId }, OVERTIME_POLICY_KEY);
   const policy = OVERTIME_POLICIES.find((p) => p === answer.value);
@@ -252,7 +269,8 @@ async function weeksOfService(mx: IsrExemptionContext): Promise<Decimal> {
 
 /**
  * What OTHER runs of the same pay period already used for this employee: the
- * exempt overtime and its hours. The cap and the LFT limit are per week of
+ * exempt part of fr. I (overtime and rest day worked, one room) and the
+ * overtime hours. The cap and the LFT limit are per week of
  * service, and an off-cycle, correction, bonus or final run of the same
  * period pays the same weeks. The run being calculated is left out, and only
  * runs that count are read, the statuses `exemptRoom` reads.
@@ -262,13 +280,14 @@ async function weeksOfService(mx: IsrExemptionContext): Promise<Decimal> {
  */
 async function overtimeUsedByOtherRuns(mx: IsrExemptionContext): Promise<{ exempt: Decimal; hours: Decimal }> {
   const r = await query<{ exempt: string; hours: string }>(
-    `SELECT COALESCE(SUM(pe.isr_exempt_amount), 0) AS exempt, COALESCE(SUM(pe.hours), 0) AS hours
+    `SELECT COALESCE(SUM(pe.isr_exempt_amount), 0) AS exempt,
+            COALESCE(SUM(pe.hours) FILTER (WHERE pe.earning_type = 'overtime'), 0) AS hours
        FROM paycheck_earnings pe
        JOIN paychecks p ON p.id = pe.paycheck_id
        JOIN pay_runs pr ON pr.id = p.pay_run_id
       WHERE p.tenant_id = $1
         AND p.employee_id = $2
-        AND pe.earning_type = 'overtime'
+        AND pe.earning_type IN ('overtime', 'rest_day_worked')
         AND pr.status IN ('calculated', 'approved', 'paid')
         AND pr.id <> $3
         AND pr.pay_period_id = (SELECT pay_period_id FROM pay_runs WHERE id = $3 AND tenant_id = $1)`,
@@ -278,12 +297,12 @@ async function overtimeUsedByOtherRuns(mx: IsrExemptionContext): Promise<{ exemp
 }
 
 /**
- * One overtime line against the law: its hours are taken from what is left
- * of the period's limit, and its exempt share is capped by what is left of
- * the period's room.
+ * One fr. I line against the law: an overtime line's hours are taken from
+ * what is left of the period's limit, and the exempt share of any fr. I line
+ * is capped by what is left of the period's room.
  */
 function overtimeParts(e: IsrEarning, law: OvertimeLaw): IsrParts {
-  if (law.policy === 'exempt_by_law') {
+  if (law.policy === 'exempt_by_law' && e.earning_type === 'overtime') {
     const hours: unknown = e.hours;
     if (typeof hours !== 'number' || !Number.isFinite(hours) || hours < 0) {
       throw new ValidationError(

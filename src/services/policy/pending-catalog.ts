@@ -3295,10 +3295,11 @@ export const POLICY_CATALOG: PolicySpec[] = [
       'It moves the ISR withheld on every paycheck with overtime, and the exempt part the payroll CFDI declares. ' +
       '"exempt_by_law" exempts 50 % of the double-paid hours within the LFT weekly limit, up to 5 daily UMA of the ' +
       'payment date per week of the period; triple-paid hours go as an earning of their own and are taxed whole. ' +
-      '"taxed_in_full" taxes all overtime.',
+      'The pay for a rest day worked with no other day in its place (earning `rest_day_worked`) has the same 50 % ' +
+      'and shares the same 5 UMA a week. "taxed_in_full" taxes all overtime and every rest day worked.',
     options: [
       { value: 'exempt_by_law', label: 'Exempt it as LISR art. 93 fr. I says: half, up to 5 UMA a week' },
-      { value: 'taxed_in_full', label: 'Tax all overtime, with no exemption' },
+      { value: 'taxed_in_full', label: 'Tax all overtime and rest days worked, with no exemption' },
     ],
     defaultValue: 'exempt_by_law',
     defaultRationale:
@@ -3313,7 +3314,8 @@ export const POLICY_CATALOG: PolicySpec[] = [
       'With "exempt_by_law" I split each overtime line into its exempt and taxable part and compute the ISR on the ' +
       'taxable one. Every overtime line must carry its `hours`: a line without them, or hours that, added to the ' +
       'other lines and runs of the same period, pass the LFT weekly limit, stop the run before any paycheck is ' +
-      'written. With "taxed_in_full" the whole line is taxed and no hours are needed.',
+      'written. A `rest_day_worked` line needs no hours and uses none of that limit; its exempt half comes out ' +
+      'of the same weekly room as the overtime. With "taxed_in_full" the whole line is taxed and no hours are needed.',
     ifSkipped: 'I apply the exemption of the law.',
     priority: 42,
   },
