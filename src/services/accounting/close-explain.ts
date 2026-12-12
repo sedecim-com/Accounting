@@ -24,6 +24,7 @@ import { listPaymentsAwaitingRep, watchedAtClose } from './rep-expected.js';
 import { unrevaluedBalancesAtClose } from './fx-revaluation.js';
 import { planMonthlyProvisions } from '../accruals/provisions-run.js';
 import { BENEFIT_PAYMENT_POLICY } from '../payroll/common/benefit-payment.js';
+import type { MessageParams } from '../../i18n/index.js';
 
 // ============================================================
 // F06b · `closing explain <codigo>` — LOS RENGLONES OFENSORES
@@ -42,8 +43,12 @@ import { BENEFIT_PAYMENT_POLICY } from '../payroll/common/benefit-payment.js';
 // completitud del registro.
 // ============================================================
 
-/** Un renglón ofensor: columnas planas, dinero como CADENA, fechas ISO. */
-export type RenglonOfensor = Record<string, string | number | boolean | null>;
+/**
+ * Un renglón ofensor: columnas planas, dinero como CADENA, fechas ISO. The one
+ * value that is not flat is `detail_params`, which a row from a keyed finding
+ * carries beside its `detail_key` (MNE-001-782): the leaf paints the text.
+ */
+export type RenglonOfensor = Record<string, string | number | boolean | null | MessageParams>;
 
 export interface ExplicacionDeCierre {
   codigo: CloseCheckCode;
@@ -396,7 +401,10 @@ const RUNNERS: Record<CloseCheckCode, Runner> = {
   },
 
   // Espejo de la casilla 5b: los hallazgos BLOQUEANTES de runLedgerChecks,
-  // que ya vienen como renglones señalables.
+  // que ya vienen como renglones señalables. A finding whose text is a
+  // catalogue key keeps that key and its params (MNE-001-782), so the leaf
+  // paints it in the reader's language; one without a key is the same three
+  // fields as before.
   'ledger-integrity': async (entityId, periodId, limit) => {
     const hallazgos = await runLedgerChecks(entityId, undefined, { period: periodId, closing: periodId });
     const bloqueantes = hallazgos.filter((h) => h.severity === 'blocking');
@@ -406,6 +414,7 @@ const RUNNERS: Record<CloseCheckCode, Runner> = {
         check: h.check,
         referencia: h.referencia,
         detalle: h.detalle,
+        ...(h.detail_key ? { detail_key: h.detail_key, detail_params: h.detail_params ?? {} } : {}),
       })),
     };
   },
