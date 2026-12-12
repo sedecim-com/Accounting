@@ -66,6 +66,7 @@ import {
   type ExitCodeValue,
 } from './kernel/index.js';
 import { confirmarConReintento, noEntendi, yesNoPrompt } from './kernel/confirmacion.js';
+import { registerEntrySupportCommands } from './entry-support-command.js';
 import { isKeyValueLine, lineKeysHelp, parseKeyValueLine, SIDE_ALIASES, type LineGrammar } from './kernel/line-spec.js';
 import { AppError } from '../utils/errors.js';
 import { registerEntryTraceRecord } from './entry-trace-command.js';
@@ -1210,6 +1211,9 @@ export function registerEntryCommand(program: Command, deps: EntryCommandDeps): 
     confirmOrAbort,
     palette: deps.palette,
   });
+
+  // ---- entry support add|list (MNE-001-875) ---------------------------
+  registerEntrySupportCommands(entry, { run, entityOf, announceTarget, confirmOrAbort, palette: deps.palette });
 }
 
 /** One rendering of a validation verdict, shared by check, create and post. */

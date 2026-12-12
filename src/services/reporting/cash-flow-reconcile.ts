@@ -127,6 +127,12 @@ export interface FlujoDerivado {
   investing_activities: { total: string };
   financing_activities: { total: string };
   /**
+   * MNE-001-873 · the effect of exchange-rate changes on cash, outside the
+   * three activities. It moves cash in the ledger, so the net under contrast
+   * adds it; a statement without it counts zero.
+   */
+  fx_effect_on_cash?: { total: string };
+  /**
    * La autocomprobación del motor, si viene. Este módulo COTEJA el neto contra
    * el efectivo real y por eso no ve la cuenta que se movió sin caer en ninguna
    * sección cuando sus importes se compensan: el neto ata igual. Pero ésta es
@@ -137,7 +143,7 @@ export interface FlujoDerivado {
 }
 
 export interface Residuo {
-  /** Neto del estado: operación + inversión + financiamiento. */
+  /** The statement's net: operating + investing + financing + the exchange-rate effect on cash. */
   derivado: string;
   /** Variación real de caja y bancos en el mayor. */
   real: string;
@@ -494,7 +500,8 @@ export async function conciliarFlujoDeEfectivo(
 
   const derivado = cero(opts.derivado.operating_activities.total)
     .plus(cero(opts.derivado.investing_activities.total))
-    .plus(cero(opts.derivado.financing_activities.total));
+    .plus(cero(opts.derivado.financing_activities.total))
+    .plus(cero(opts.derivado.fx_effect_on_cash?.total));
   const real = new Decimal(efectivo.variacion);
   const importe = derivado.minus(real);
   const cuadra = importe.isZero();

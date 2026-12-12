@@ -193,6 +193,8 @@ const ROW_KEYS: readonly TranslationKey[] = [
   'report.cashflow.row.operating_total',
   'report.cashflow.row.investing_total',
   'report.cashflow.row.financing_total',
+  'report.cashflow.row.fx_effect_adjustment',
+  'report.cashflow.row.fx_effect',
   'report.cashflow.row.net_change',
   'report.cashflow.row.unclassified_total',
   'report.cashflow.row.cash_opening',
@@ -230,17 +232,28 @@ function filasDeSeccion(section: string, s: SeccionDeFlujo, rotulo: string, tipo
  * `unclassified` se imprime cuando existe y NO entra en ningún total: son las
  * cuentas que el motor no supo clasificar, y son exactamente el residuo. Por
  * eso salen con nombre y apellido en vez de absorberse en un renglón.
+ *
+ * The effect of exchange-rate changes on cash (MNE-001-873) is printed when
+ * there is one: operating takes it out in a named row, and its section comes
+ * after the three activities and before the net change, which adds it. With
+ * no revaluation of cash in the range neither row is printed, as with
+ * `unclassified`.
  */
 export function filasDelEstado(estado: CashFlowStatement): Row[] {
   const op = estado.operating_activities;
+  const withEffect = estado.fx_effect_on_cash.lines.length > 0;
   const rows: Row[] = [
     { section: 'operating', line: 'account', code: '', name: stored('report.net_income'), amount: op.net_income },
     ...filasDeSeccion('operating', op.non_cash, stored('report.cashflow.row.non_cash_total'), 'subtotal'),
     ...filasDeSeccion('operating', op.working_capital, stored('report.cashflow.row.working_capital_total'), 'subtotal'),
+    ...(withEffect
+      ? [{ section: 'operating', line: 'adjustment', code: '', name: stored('report.cashflow.row.fx_effect_adjustment'), amount: op.fx_effect_adjustment }]
+      : []),
     { section: 'operating', line: 'total', code: '', name: stored('report.cashflow.row.operating_total'), amount: op.total },
     ...filasDeSeccion('investing', estado.investing_activities, stored('report.cashflow.row.investing_total'), 'total'),
     ...filasDeSeccion('financing', estado.financing_activities, stored('report.cashflow.row.financing_total'), 'total'),
-    { section: '', line: 'total', code: '', name: stored('report.cashflow.row.net_change'), amount: estado.net_cash_flow },
+    ...(withEffect ? filasDeSeccion('fx_effect', estado.fx_effect_on_cash, stored('report.cashflow.row.fx_effect'), 'total') : []),
+    { section: '', line: 'total', code: '', name: stored('report.cashflow.row.net_change'), amount: estado.net_change_in_cash },
   ];
   if (estado.unclassified.lines.length > 0) {
     rows.push(...filasDeSeccion('unclassified', estado.unclassified, stored('report.cashflow.row.unclassified_total'), 'subtotal'));
@@ -248,9 +261,14 @@ export function filasDelEstado(estado: CashFlowStatement): Row[] {
   return rows;
 }
 
-/** El residuo del estado contra el mayor: derivado − real, el mismo orden que `conciliarFlujoDeEfectivo`. */
+/**
+ * The statement's residue against the ledger: derived − actual, the same order
+ * as `conciliarFlujoDeEfectivo`. The derived figure is the net change in cash,
+ * the three activities plus the exchange-rate effect (MNE-001-873): the
+ * revaluation of a dollar bank moved the ledger and is not a flow.
+ */
 export function residuoDe(estado: CashFlowStatement, efectivo: MovimientoRealDeEfectivo): string {
-  return new Decimal(estado.net_cash_flow).minus(new Decimal(efectivo.variacion)).toFixed(4);
+  return new Decimal(estado.net_change_in_cash).minus(new Decimal(efectivo.variacion)).toFixed(4);
 }
 
 /**
@@ -424,13 +442,13 @@ Examples:
         // sólo mira la última línea de stderr se llevaba «amarra».
         const sinSeccion = estado.self_check && !estado.self_check.all_classified;
         if (sinSeccion) {
-          warn(t('report.cashflow.ties_unclassified', { net: estado.net_cash_flow, note: estado.self_check?.note ?? '' }));
+          warn(t('report.cashflow.ties_unclassified', { net: estado.net_change_in_cash, note: estado.self_check?.note ?? '' }));
           return checkExitCode({ blocking: 0, warning: 1 });
         }
         note(t('report.cashflow.ties'));
         return ExitCode.OK;
       }
-      const frase = t('report.cashflow.untied', { net: estado.net_cash_flow, movement: efectivo.variacion, residue: residuo.toFixed(4) });
+      const frase = t('report.cashflow.untied', { net: estado.net_change_in_cash, movement: efectivo.variacion, residue: residuo.toFixed(4) });
       const policy = { sentence: frase, policy: 'flujo_efectivo_descuadre', value: estado.policies.descuadre };
       switch (estado.policies.descuadre) {
         case 'bloquear':

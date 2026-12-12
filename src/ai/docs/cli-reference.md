@@ -13,7 +13,7 @@ Notes for the agent:
   config file (./mnemosine.config.json before ~/.mnemosine/config.json).
 - It is listed only on the root help below, but the long spelling
   `--tenant <uuid>` is taken before AND after any subcommand. The short
-  spelling is `-T` at the root and `-t` on the 284 of 449 subcommands
+  spelling is `-T` at the root and `-t` on the 286 of 452 subcommands
   that declare it; the rest answer `-t` with "unknown option", so prefer the
   long spelling and you never have to check.
 - A tenant that is not a UUID exits 2, whichever of the three sources
@@ -2265,7 +2265,8 @@ Set the governance flags of an account (who may post to it, and how)
 Arguments:
   code                     account code or id
   pairs                    key=value: allow-manual, header, control-account,
-                           require-subsidiary, currency, monetary
+                           require-subsidiary, currency, monetary,
+                           cash-flow-activity
 
 Options:
   -e, --entity <idOrName>  legal entity to operate on (defaults to the active
@@ -2787,6 +2788,7 @@ Commands:
   reverse|reversar [options] <number>       Create the linked posted mirror of an entry (NIF B-1: correct by reversal)
   void|anular [options] <number>            Annul an entry: a draft is marked void, a posted one gets its linked mirror
   trace|rastro                              The payment trace of a typed bank entry: the transfer or cheque that moved its money
+  support|soporte                           The vouchers of an entry: link a CFDI this entity holds, list the links and the hand entries with none
   help [command]                            display help for command
 ```
 
@@ -3272,6 +3274,88 @@ Examples:
     mnemosine entry trace record JE-2025-00012 --bank "Operativa BBVA" --method transfer --to-account 014180000000002228 --to-bank 014 --beneficiary "Equipos Sinteticos SA de CV" --beneficiary-rfc ESI010101AB1 --reason "CEP of the SPEI"
   A check: its number; our bank account gives the issuing bank and the origin account.
     mnemosine entry trace record JE-2025-00013 --bank "Operativa BBVA" --method check --check-number 000123 --beneficiary "Equipos Sinteticos SA de CV" --beneficiary-rfc ESI010101AB1 --dry-run
+```
+
+### `mnemosine entry support` (alias: soporte)
+
+```
+Usage: mnemosine entry support|soporte [options] [command]
+
+The vouchers of an entry: link a CFDI this entity holds, list the links and the
+hand entries with none
+
+Options:
+  -h, --help                     display help for command
+
+Commands:
+  add|agregar [options] <entry>  Link a CFDI this entity holds to an entry,
+                                 posted or not; the Anexo 24 journal file
+                                 declares it as a CompNal
+  list|listar [options]          The CFDI linked to the entries; with --missing,
+                                 the posted hand entries with none linked
+  help [command]                 display help for command
+```
+
+#### `mnemosine entry support add` (alias: agregar)
+
+```
+Usage: mnemosine entry support add|agregar [options] <entry>
+
+Link a CFDI this entity holds to an entry, posted or not; the Anexo 24 journal
+file declares it as a CompNal
+
+Arguments:
+  entry                    entry number or id
+
+Options:
+  -e, --entity <idOrName>  legal entity to operate on (defaults to the active
+                           one)
+  -t, --tenant <id>        tenant (firm) whose data to scope to
+  -u, --user <email>       acting user, for attribution and permissions
+  --cfdi <uuid>            UUID of a CFDI this entity holds (ingest its XML
+                           first with `mnemosine ingest`)
+  --json                   JSON output
+  -y, --yes                skip the confirmation prompt
+  --dry-run                compute and show the full effect; write nothing and
+                           call nothing external
+  --idempotency-key <key>  not needed: this command already deduplicates on the
+                           state it writes; accepted and ignored
+  -h, --help               display help for command
+
+Examples:
+  A hand entry for a vendor's invoice: look first, then link the CFDI the firm ingested:
+    mnemosine entry support add JE-2026-00042 --cfdi 5FB2822E-396D-4725-8521-CDC4BDD20CCF --dry-run
+    mnemosine entry support add JE-2026-00042 --cfdi 5FB2822E-396D-4725-8521-CDC4BDD20CCF
+```
+
+#### `mnemosine entry support list` (alias: listar)
+
+```
+Usage: mnemosine entry support list|listar [options]
+
+The CFDI linked to the entries; with --missing, the posted hand entries with
+none linked
+
+Options:
+  -e, --entity <idOrName>                  legal entity to operate on (defaults to the active one)
+  -t, --tenant <id>                        tenant (firm) whose data to scope to
+  -u, --user <email>                       acting user, for attribution and permissions
+  --format <table|json|ndjson|csv|tsv|md>  output format (default: "table")
+  --json                                   shorthand for --format json
+  -o, --output <path>                      write to a file instead of stdout
+  --fields [names]                         comma-separated columns; with no value, lists the available ones
+  -q, --quiet                              identifiers only, one per line, for piping
+  -n, --limit <n>                          maximum rows to return
+  --missing                                list the posted hand entries with no CFDI linked
+  --period <expr>                          only the entries of this period (2026-03, or a period id)
+  --entry <number>                         only the CFDI linked to this entry (number or id)
+  -h, --help                               display help for command
+
+Examples:
+  The posted hand entries of March with no CFDI linked:
+    mnemosine entry support list --missing --period 2026-03
+  The CFDI linked to one entry:
+    mnemosine entry support list --entry JE-2026-00042
 ```
 
 ## `mnemosine period` (alias: periodo)

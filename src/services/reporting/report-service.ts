@@ -1762,6 +1762,8 @@ export interface PeriodAccountMovementRow {
   account_type: string;
   account_subtype: string | null;
   fs_category: string | null;
+  /** The section the account declares (migration 373, MNE-001-873); null keeps the rule by category. */
+  cash_flow_activity?: string | null;
   debit_total: string;
   credit_total: string;
 }
@@ -1782,7 +1784,7 @@ export async function queryPeriodMovementByAccount(
 
   const r = await query<PeriodAccountMovementRow>(
     `SELECT a.id AS account_id, a.code, a.name,
-            a.account_type, a.account_subtype, a.fs_category,
+            a.account_type, a.account_subtype, a.fs_category, a.cash_flow_activity,
             COALESCE(SUM(COALESCE(jel.debit_amount, 0)), 0)::text AS debit_total,
             COALESCE(SUM(COALESCE(jel.credit_amount, 0)), 0)::text AS credit_total
        FROM accounts a
@@ -1796,11 +1798,54 @@ export async function queryPeriodMovementByAccount(
          ON jel.account_id = a.id
       WHERE a.entity_id = $1
         AND NOT (a.id = ANY($4::uuid[]))
-      GROUP BY a.id, a.code, a.name, a.account_type, a.account_subtype, a.fs_category
+      GROUP BY a.id, a.code, a.name, a.account_type, a.account_subtype, a.fs_category, a.cash_flow_activity
      HAVING COALESCE(SUM(COALESCE(jel.debit_amount, 0)), 0) <> 0
          OR COALESCE(SUM(COALESCE(jel.credit_amount, 0)), 0) <> 0
       ORDER BY a.code`,
     [entityId, opts.startDate, opts.endDate, [...opts.excludeAccountIds]]
+  );
+  return r.rows;
+}
+
+/**
+ * MNE-001-873 · posted debits and credits on `accountIds` from the entries
+ * whose source_type is `sourceType`, and from the entries that reverse one of
+ * them, in the range: what the closing revaluation (`fx_revaluation`) and its
+ * day-1 mirror moved on the cash accounts, the effect of exchange-rate
+ * changes on cash. The mirror carries no source_type of its own and is found
+ * by `reverses_entry_id`, as fx-revaluation.ts says. Only the accounts that
+ * moved; both entries are bound to the entity, the original's too.
+ */
+export async function queryMovementFromSourceOnAccounts(
+  entityId: string,
+  opts: { startDate: string; endDate: string; accountIds: readonly string[]; sourceType: string }
+): Promise<PeriodAccountMovementRow[]> {
+  if (opts.accountIds.length === 0) return [];
+  const r = await query<PeriodAccountMovementRow>(
+    `SELECT a.id AS account_id, a.code, a.name,
+            a.account_type, a.account_subtype, a.fs_category, a.cash_flow_activity,
+            COALESCE(SUM(COALESCE(jel.debit_amount, 0)), 0)::text AS debit_total,
+            COALESCE(SUM(COALESCE(jel.credit_amount, 0)), 0)::text AS credit_total
+       FROM accounts a
+       JOIN (journal_entry_lines jel
+             JOIN journal_entries je
+               ON je.id = jel.journal_entry_id
+              AND je.entity_id = $1
+              AND je.status = 'posted'
+              AND je.entry_date BETWEEN $2 AND $3)
+         ON jel.account_id = a.id
+      WHERE a.entity_id = $1
+        AND a.id = ANY($4::uuid[])
+        AND (je.source_type = $5
+             OR EXISTS (SELECT 1 FROM journal_entries o
+                         WHERE o.id = je.reverses_entry_id
+                           AND o.entity_id = $1
+                           AND o.source_type = $5))
+      GROUP BY a.id, a.code, a.name, a.account_type, a.account_subtype, a.fs_category, a.cash_flow_activity
+     HAVING COALESCE(SUM(COALESCE(jel.debit_amount, 0)), 0) <> 0
+         OR COALESCE(SUM(COALESCE(jel.credit_amount, 0)), 0) <> 0
+      ORDER BY a.code`,
+    [entityId, opts.startDate, opts.endDate, [...opts.accountIds], opts.sourceType]
   );
   return r.rows;
 }
