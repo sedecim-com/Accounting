@@ -4,6 +4,7 @@ import { v4 as uuidv4 } from 'uuid';
 import { query, closeDatabase } from '../../src/database/connection.js';
 import { registerPeriodCommand } from '../../src/cli/period-command.js';
 import { archivarArtefacto } from '../../src/services/sat/anexo24/artefactos.js';
+import { restorePeriodStatus } from '../../src/services/accounting/fiscal-calendar-service.js';
 import { resetLanguage, setLanguage } from '../../src/i18n/index.js';
 import { crearEntidadHermana, crearInquilino, type Fixture } from './helpers/tenant-fixture.js';
 
@@ -115,6 +116,21 @@ beforeAll(async () => {
 }, 180_000);
 
 afterAll(async () => {
+  // The real reopens above leave their months open. `doctor` reads reopened
+  // periods across the whole database (aud3-silencios checks it comes back
+  // to «none left open»), so each month this file reopened goes back to a
+  // close, with the audit row a close writes.
+  const reopened = await query<{ id: string; entity_id: string }>(
+    `SELECT fp.id, fp.entity_id FROM fiscal_periods fp
+       JOIN legal_entities le ON le.id = fp.entity_id
+      WHERE le.tenant_id = $1 AND fp.status = 'open'
+        AND EXISTS (SELECT 1 FROM audit_log a
+                     WHERE a.entity_type = 'fiscal_period' AND a.entity_id = fp.id AND a.action = 'reopen')`,
+    [f.tenantId]
+  );
+  for (const p of reopened.rows) {
+    await restorePeriodStatus(p.entity_id, p.id, 'soft_close', f.userId, 'MNE-001-951 test teardown');
+  }
   resetLanguage();
   await closeDatabase();
 });
