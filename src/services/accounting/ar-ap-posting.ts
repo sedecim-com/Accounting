@@ -504,8 +504,54 @@ interface CreditNoteRow {
   subtotal: string;
   tax_amount: string;
   total_amount: string;
+  currency_code: string;
   credit_date: Date | string;
   journal_entry_id: string | null;
+}
+
+/** The rate a note in another currency than the books' posts at, and what it reads. */
+interface CreditNoteFx {
+  currency: string;
+  functional: string;
+  rate: string;
+  invoice: string;
+}
+
+/**
+ * MNE-001-955 part 2 · A note in another currency than the books' posts at its
+ * INVOICE's rate (invoices.exchange_rate, written back by MNE-001-081), never
+ * at the rate of its own day: the receivable it lowers was born at that rate,
+ * and applying the note takes off the invoice's book value at that rate
+ * (`ar reconcile`, MNE-001-112), so the two meet and the note realizes no
+ * difference. Null in the books' currency. Refused by key, posting nothing: a
+ * note with no invoice (it has no rate), an advance note (the advance it
+ * debits stays at the rate it was collected at: NIF D-1 as the corpus states
+ * it among the CINIF improvements of 2026-2028), and an invoice never posted
+ * converted (its 1.0 capture rate is no rate).
+ */
+async function creditNoteFx(client: pg.PoolClient, note: CreditNoteRow): Promise<CreditNoteFx | null> {
+  const functional = await functionalCurrencyOf(client, note.entity_id);
+  if (note.currency_code === functional) return null;
+  const params = { note: note.credit_note_number, currency: note.currency_code, functional };
+  if (!note.invoice_id) {
+    throw new AccountingError('FX_CREDIT_NOTE_NOT_WIRED', { key: 'error.FX_CREDIT_NOTE_NOT_WIRED.no_invoice', params });
+  }
+  if (note.type === 'anticipo') {
+    throw new AccountingError('FX_CREDIT_NOTE_NOT_WIRED', { key: 'error.FX_CREDIT_NOTE_NOT_WIRED.advance', params });
+  }
+  const { rows: [invoice] } = await client.query<{ invoice_number: string; rate: string | null; posted: boolean }>(
+    `SELECT invoice_number, exchange_rate::text AS rate, journal_entry_id IS NOT NULL AS posted
+       FROM invoices WHERE id = $1 AND entity_id = $2`,
+    [note.invoice_id, note.entity_id]
+  );
+  const rate = new Decimal(invoice?.rate ?? '0');
+  if (!invoice?.posted || !rate.greaterThan(0) || rate.equals(1)) {
+    throw new AccountingError('FX_CREDIT_NOTE_NOT_WIRED', {
+      key: 'error.FX_CREDIT_NOTE_NOT_WIRED.invoice_rate',
+      params: { ...params, invoice: invoice?.invoice_number ?? note.invoice_id, rate: invoice?.rate ?? 'none' },
+    });
+  }
+  return { currency: note.currency_code, functional, rate: rate.toString(), invoice: invoice.invoice_number };
 }
 
 /**
@@ -553,6 +599,11 @@ export async function postCreditNoteEntry(
 ): Promise<JournalEntry | null> {
   if (note.journal_entry_id) return null; // already posted (idempotent)
   if (!new Decimal(note.total_amount).greaterThan(0)) return null;
+  const fx = await creditNoteFx(client, note);
+  // In the books' currency a figure posts as it is; in another, at the invoice's rate, keeping its origin.
+  const atRate = (amount: string): string => (fx ? convertirAFuncional(amount, fx.rate, fx.functional) : amount);
+  const origin = (side: 'foreign_debit' | 'foreign_credit', amount: string): Partial<JeLine> =>
+    fx ? { currency_code: fx.currency, [side]: new Decimal(amount).toFixed(4), exchange_rate: fx.rate } : {};
 
   const cashBasis = await entityUsesCashBasisIva(client, note.entity_id);
   let metodo: MetodoPagoDecision | null = null;
@@ -574,7 +625,7 @@ export async function postCreditNoteEntry(
   }
   const ivaRole = metodo ? ivaRoleFor('issued', metodo.metodo) : 'iva_trasladado';
   const isAdvance = note.type === 'anticipo';
-  const tax = new Decimal(note.tax_amount || '0');
+  const tax = new Decimal(atRate(note.tax_amount || '0'));
   // MNE-001-575: on a PPD invoice, 2125 only up to what it still has parked.
   const parked = ivaRole === 'iva_trasladado_no_cobrado' && note.invoice_id && tax.greaterThan(0)
     ? await issuedVatStillParked(client, note.entity_id, note.invoice_id)
@@ -592,6 +643,18 @@ export async function postCreditNoteEntry(
   const fromHeld = heldShares.reduce((sum, h) => sum.plus(h.share), new Decimal(0));
   const fromKeptCashed = new Decimal(split.fromKept).minus(fromHeld);
   const fromKept = fromKeptCashed.greaterThan(0);
+  // MNE-001-955 part 2: in another currency only VAT still parked leaves, at the invoice's rate, as it was parked.
+  // VAT a collection caused (at its own day's rate) or that cash kept on account holds is given back at a rate
+  // nobody has decided yet, so that note is refused, by key, and nothing posts.
+  if (fx && (new Decimal(split.fromCreditable).greaterThan(0) || cashedHolds.length + heldHolds.length > 0 || parked?.estimated)) {
+    throw new AccountingError('FX_CREDIT_NOTE_NOT_WIRED', {
+      key: 'error.FX_CREDIT_NOTE_NOT_WIRED.vat_caused',
+      params: {
+        note: note.credit_note_number, invoice: fx.invoice, currency: fx.currency, functional: fx.functional,
+        vat: tax.toFixed(2), parked: new Decimal(split.fromPending).toFixed(2),
+      },
+    });
+  }
   const roles = await roleAccounts(client, note.entity_id, [
     'cxc', ivaRole, 'iva_trasladado', isAdvance ? 'anticipo_clientes' : 'devolucion_ventas',
     ...(fromKept && !isAdvance ? ['anticipo_clientes'] : []),
@@ -601,19 +664,21 @@ export async function postCreditNoteEntry(
     {
       // Each role is asked for by name: the plan's criteria read these calls.
       account_id: isAdvance ? requireRole(roles, 'anticipo_clientes') : requireRole(roles, 'devolucion_ventas'),
-      debit_amount: note.subtotal,
+      debit_amount: atRate(note.subtotal),
       credit_amount: null,
       description: `Credit note ${note.credit_note_number}`,
+      ...origin('foreign_debit', note.subtotal),
     },
   ];
   if (new Decimal(split.fromPending).greaterThan(0)) {
     jeLines.push({
       account_id: requireRole(roles, ivaRole),
-      debit_amount: parked ? split.fromPending : note.tax_amount,
+      debit_amount: parked ? split.fromPending : tax.toFixed(4),
       credit_amount: null,
       description: metodo
         ? `IVA reversed ${describeMetodo(metodo)}${parked ? ' while still parked' : ''} - Credit note ${note.credit_note_number}`
         : `IVA reversed - Credit note ${note.credit_note_number} · no linked invoice: PUE assumed`,
+      ...origin('foreign_debit', note.tax_amount),
     });
   }
   for (const h of heldShares) {
@@ -655,18 +720,31 @@ export async function postCreditNoteEntry(
       });
     });
   }
-  jeLines.push({
+  const receivable: JeLine = {
     account_id: requireRole(roles, 'cxc'),
     debit_amount: null,
-    credit_amount: note.total_amount,
+    credit_amount: atRate(note.total_amount),
     description: `AR credit ${note.credit_note_number}`,
-  });
+    ...origin('foreign_credit', note.total_amount),
+  };
+  jeLines.push(receivable);
+  if (fx) {
+    // The subtotal and the VAT are each rounded to the cent: the cent they may miss the total by is the
+    // invoice's rule (fx_conversion_cent_difference), read with the receivable first and the base as its line.
+    const cent = await conversionCentLine(client, note.entity_id, [receivable, ...jeLines.slice(0, -1)], 1, `Credit note ${note.credit_note_number}`);
+    if (cent) jeLines.push(cent);
+  }
 
   const entry = await createJournalEntry(
     note.entity_id,
     note.credit_date,
     JournalEntryType.AUTO_INVOICE,
-    withAssumptionNote(`Credit note ${note.credit_note_number}`, metodo),
+    withAssumptionNote(
+      fx
+        ? `Credit note ${note.credit_note_number} · ${fx.currency} ${note.total_amount} @ ${fx.rate} (the rate of invoice ${fx.invoice})`
+        : `Credit note ${note.credit_note_number}`,
+      metodo
+    ),
     jeLines,
     userId,
     { autoPost: true, client, sourceType: 'credit_note', sourceId: note.id, reference: note.credit_note_number }

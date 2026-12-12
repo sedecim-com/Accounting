@@ -966,9 +966,9 @@ async function documentosDePolizas(
 ): Promise<Map<string, FilaDeDocumento>> {
   if (ids.length === 0) return new Map();
   // A credit note's own stamped CFDI (type E, migration 049) is the voucher's
-  // CompNal exactly as an invoice's is; its counterparty is the customer. It
-  // keeps no rate: a note in another currency is refused when issued
-  // (FX_CREDIT_NOTE_NOT_WIRED, credit-note-service.ts), so it has no TipCamb.
+  // CompNal exactly as an invoice's is; its counterparty is the customer. A
+  // note in another currency posts at its invoice's rate (MNE-001-955 part 2,
+  // postCreditNoteEntry), so its TipCamb is that rate, the one its entry used.
   const sql =
     tipo === 'bill'
       ? `SELECT b.id::text AS id, b.cfdi_uuid, b.total_amount::text AS total, b.currency_code,
@@ -981,8 +981,9 @@ async function documentosDePolizas(
            FROM invoices i JOIN customers c ON c.id = i.customer_id AND c.entity_id = $1
           WHERE i.id = ANY($2::uuid[]) AND i.entity_id = $1`
         : `SELECT n.id::text AS id, n.cfdi_uuid, n.total_amount::text AS total, n.currency_code,
-                c.tax_id AS contraparte_rfc, NULL::text AS tipo_cambio
+                c.tax_id AS contraparte_rfc, i.exchange_rate::text AS tipo_cambio
            FROM credit_notes n JOIN customers c ON c.id = n.customer_id AND c.entity_id = $1
+           LEFT JOIN invoices i ON i.id = n.invoice_id AND i.entity_id = $1
           WHERE n.id = ANY($2::uuid[]) AND n.entity_id = $1`;
   const r = await query<FilaDeDocumento & { id: string }>(sql, [entityId, [...ids]]);
   return new Map(r.rows.map((x) => [x.id, x]));

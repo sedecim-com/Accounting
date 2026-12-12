@@ -86,6 +86,16 @@ export const EN = {
     "{bill} is in {currency} and the books in {functional}, but its exchange_rate is {rate, select, none {null} other {{rate}}} (the capture default). Record the document's exchange rate before approving it: without it the liability would be posted unconverted and lose its origin (NIF B-15).",
   'error.FX_AR_ON_ACCOUNT_NOT_WIRED':
     "{payment} leaves {amount} {currency} on the customer's account: a balance on account in another currency is not yet applied or unapplied with conversion.",
+  // MNE-001-955 part 2 · `credit-note issue` (and `cfdi post`) of a note in another currency than the books': it
+  // posts at its invoice's rate; these are the notes that have no such rate, or whose VAT was caused at another.
+  'error.FX_CREDIT_NOTE_NOT_WIRED.no_invoice':
+    "Credit note {note} is in {currency} and names no invoice. A note in a currency other than the books' ({functional}) posts at the rate of the invoice it credits, and this one has none: nothing was posted. Create it again with --invoice <the invoice it credits>.",
+  'error.FX_CREDIT_NOTE_NOT_WIRED.advance':
+    "Credit note {note} applies an advance in {currency}. The advance it debits keeps the rate it was collected at, not its invoice's, and an advance note in a currency other than the books' ({functional}) is not posted yet: nothing was posted.",
+  'error.FX_CREDIT_NOTE_NOT_WIRED.invoice_rate':
+    'Credit note {note} is in {currency} and credits invoice {invoice}, which carries no rate of its own ({rate}): it was never posted converted, so there is no rate to post the note at. Nothing was posted; issue the invoice first.',
+  'error.FX_CREDIT_NOTE_NOT_WIRED.vat_caused':
+    "Credit note {note} gives back {vat} {functional} of VAT at the rate of invoice {invoice}, and only {parked} {functional} of it is still parked, uncollected: the rest was caused by a collection at that day's rate, or is held with cash on account. Which rate gives VAT already caused back in {currency} is not decided yet, so the note is not posted: nothing was posted.",
   'error.WRITE_OFF_ACCOUNT_UNRESOLVED':
     'A short payment writes off a balance and nobody said which account it goes to. The policy `pago_corto_residual` decides it; posting without it would leave the entry unbalanced.',
   // fiscal-calendar-service.ts
@@ -4632,10 +4642,9 @@ export const EN = {
   'credit_note.received.closed_period': 'Credit note {note} is dated {date}, in a period that is closed. It waits until the closed-period policy is answered: mnemosine pending define cfdi_periodo_cerrado periodo_actual',
   // ---- MNE-001-897 · an issued type E posted by `cfdi post` as a customer credit note (issue #1074) ----
   'credit_note.issued.refusal.not_credit_note': 'CFDI {note} is type {type} with TipoRelacion {relation}. Only a type E with TipoRelacion 01 (credit note) or 03 (return) is posted as a customer credit note.',
-  'credit_note.issued.refusal.note_foreign_currency': 'Credit note {note} is in {currency} and the books are kept in {functional}. An issued credit note is posted only in the books\' currency; this one waits for a person.',
   'credit_note.issued.refusal.other_taxes': 'Credit note {note} carries a tax other than transferred VAT (IEPS, a local tax or a withholding). It waits for a person.',
   'credit_note.issued.refusal.related_invoices': 'Credit note {note} has to name exactly one customer invoice of this entity among its related CFDI, and it names {count}. Post its invoice first, or record the note by hand with: mnemosine credit-note create',
-  'credit_note.issued.refusal.invoice_foreign_currency': 'Invoice {invoice} is in {currency}. Credit note {note} is posted only when it and its invoice are in the books\' currency; it waits for a person.',
+  'credit_note.issued.refusal.other_currency': 'Credit note {note} is in {currency} and invoice {invoice} is in {invoiceCurrency}. A credit note posts in its invoice\'s currency, at its invoice\'s rate; this one waits for a person.',
   'credit_note.issued.refusal.other_customer': 'Credit note {note} is issued to {receiver}, and invoice {invoice} belongs to the customer with RFC {customer}. A credit note lowers only an invoice of its own customer.',
   'credit_note.issued.refusal.invoice_not_posted': 'Invoice {invoice} is "{status}" and has no entry in the ledger. Credit note {note} is posted only against an invoice that is.',
   'credit_note.issued.refusal.exceeds_invoice': 'Credit note {note} is for {total} and invoice {invoice} is for {invoiced}. A credit note larger than its invoice is not posted.',

@@ -11,14 +11,17 @@ import { noteVat } from './received-credit-note.js';
 // THE ISSUED CREDIT NOTE THAT ARRIVES AS A CFDI (MNE-001-897, #1074)
 //
 // A type E the entity issued, with TipoRelacion 01 (credit note) or 03
-// (return) on one live customer invoice of the same customer, in the books'
-// currency, is registered by `cfdi post` through the receivables door:
+// (return) on one live customer invoice of the same customer, in that
+// invoice's currency, is registered by `cfdi post` through the receivables door:
 // `createCreditNote` with its CFDI's UUID, then `issueCreditNote`, in the
 // caller's transaction. Where its VAT leaves (2125 while the invoice still
 // parks it, 2120 once caused) is that door's rule (postCreditNoteEntry), not
 // a second one here (LIVA art. 7). The note is issued, not applied: issued and
 // unapplied it is the customer's credit balance, and `credit-note apply` takes
 // it to the invoice. Every other case waits for a person, its reason by key.
+// MNE-001-955 part 2: a note in another currency than the books' posts at its
+// invoice's rate, not at the TipoCambio of its own CFDI, as that door posts it;
+// the notes that door refuses in another currency are refused here the same way.
 // ============================================================
 
 /** A customer invoice of the entity whose UUID the note names among its related CFDI. */
@@ -36,7 +39,7 @@ export interface RelatedInvoice {
 }
 
 type RefusalReason =
-  | 'not_credit_note' | 'note_foreign_currency' | 'other_taxes' | 'related_invoices' | 'invoice_foreign_currency'
+  | 'not_credit_note' | 'other_taxes' | 'related_invoices' | 'other_currency'
   | 'other_customer' | 'invoice_not_posted' | 'exceeds_invoice' | 'vat_out_of_proportion';
 
 const CENT = new Decimal('0.01');
@@ -48,8 +51,7 @@ const rfc = (value: string | null | undefined): string => (value ?? '').trim().t
  */
 export function issuedCreditNoteRefusal(
   note: CfdiFacts,
-  invoices: readonly RelatedInvoice[],
-  functionalCurrency: string
+  invoices: readonly RelatedInvoice[]
 ): ErrorMessageKey | null {
   const refuse = (reason: RefusalReason, params: Record<string, string | number> = {}): ErrorMessageKey => ({
     key: `credit_note.issued.refusal.${reason}`,
@@ -64,17 +66,14 @@ export function issuedCreditNoteRefusal(
   if (note.tipo !== 'E' || !creditNote) {
     return refuse('not_credit_note', { type: note.tipo, relation: relations.join(', ') || '-' });
   }
-  if (note.moneda !== functionalCurrency) {
-    return refuse('note_foreign_currency', { currency: note.moneda, functional: functionalCurrency });
-  }
   const otherTaxes = [note.iepsTrasladado, note.impuestosLocalesTrasladados, note.isrRetenido, note.ivaRetenido, note.impuestosLocalesRetenidos];
   if (otherTaxes.some((amount) => amount !== 0)) return refuse('other_taxes');
 
   const [invoice] = invoices;
   if (!invoice || invoices.length !== 1) return refuse('related_invoices', { count: invoices.length });
   const named = { invoice: invoice.invoiceNumber };
-  if (invoice.currency !== functionalCurrency) {
-    return refuse('invoice_foreign_currency', { ...named, currency: invoice.currency });
+  if (invoice.currency.trim() !== note.moneda) {
+    return refuse('other_currency', { ...named, currency: note.moneda, invoiceCurrency: invoice.currency.trim() });
   }
   if (rfc(invoice.customerRfc) !== rfc(note.receptorRfc)) {
     return refuse('other_customer', { ...named, receiver: note.receptorRfc, customer: invoice.customerRfc ?? '-' });
@@ -108,7 +107,7 @@ export interface IssuedCreditNotePosting {
  */
 export async function postIssuedCreditNote(
   client: pg.PoolClient,
-  preReg: { id: string; entityId: string; xmlDocumentId: string; documentDate: Date | string; entityRfc: string; functionalCurrency: string },
+  preReg: { id: string; entityId: string; xmlDocumentId: string; documentDate: Date | string; entityRfc: string },
   userId: string
 ): Promise<IssuedCreditNotePosting> {
   const { entityId } = preReg;
@@ -128,7 +127,7 @@ export async function postIssuedCreditNote(
       ORDER BY i.invoice_number`,
     [entityId, relatedUuids(note).map((uuid) => uuid.toUpperCase())]
   );
-  const refusal = issuedCreditNoteRefusal(note, invoices, preReg.functionalCurrency);
+  const refusal = issuedCreditNoteRefusal(note, invoices);
   if (refusal) throw new AccountingError('CFDI_REQUIERE_DECISION', refusal);
   const [invoice] = invoices;
 

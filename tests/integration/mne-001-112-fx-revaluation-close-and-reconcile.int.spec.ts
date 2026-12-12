@@ -374,9 +374,11 @@ describe('MNE-001-112 review · credit notes in a foreign currency', () => {
     invoice = await usdInvoice(k, DAY, '1000');
   });
 
-  it('issuing one is refused, and nothing reaches the ledger', async () => {
+  it('issuing one with no invoice is refused (it has no rate to post at), and nothing reaches the ledger', async () => {
+    // MNE-001-955 part 2: one on its invoice posts at the invoice's rate (mne-001-955-fx-credit-note.int.spec.ts).
+    const customer = (await query<{ id: string }>('SELECT customer_id AS id FROM invoices WHERE id = $1', [invoice])).rows[0].id;
     const note = await createCreditNote(
-      { entity_id: k.entityId, invoice_id: invoice, type: 'descuento', subtotal: '100', credit_date: DAY },
+      { entity_id: k.entityId, customer_id: customer, type: 'descuento', subtotal: '100', credit_date: DAY },
       k.userId
     );
     const before = await query(`SELECT 1 FROM journal_entries WHERE entity_id = $1`, [k.entityId]);
@@ -389,7 +391,7 @@ describe('MNE-001-112 review · credit notes in a foreign currency', () => {
   });
 
   it('ar reconcile weighs an unapplied USD note at its invoice rate, before and after applying it', async () => {
-    // A note posted converted (USD 100 × 17.50), as it will be once it converts at birth.
+    // A note posted converted (USD 100 × 17.50), as postCreditNoteEntry posts it since MNE-001-955 part 2.
     const note = await createCreditNote(
       { entity_id: k.entityId, invoice_id: invoice, type: 'descuento', subtotal: '100', credit_date: DAY },
       k.userId
