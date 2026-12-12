@@ -72,7 +72,7 @@ describe('MNE-001-777 · the inbox writes the trail with the tenant it already r
     );
   }, 240_000);
 
-  it('a received CFDI posts in 122 statements, the trail carries the entity tenant, and the entry is the same', async () => {
+  it('a received CFDI posts in 124 statements, the trail carries the entity tenant, and the entry is the same', async () => {
     enterTenant(f.tenantId);
     const uuid = uuidv4().toUpperCase();
     const up = await svc.processXMLUpload(
@@ -86,7 +86,10 @@ describe('MNE-001-777 · the inbox writes the trail with the tenant it already r
     const trail = sql.findIndex((s) => s.startsWith('INSERT INTO cfdi_classifications'));
     expect(trail).toBeGreaterThan(0);
     expect(sql.slice(0, trail).filter((s) => s === 'SELECT tenant_id FROM legal_entities WHERE id = $1')).toEqual([]);
-    expect(sql).toHaveLength(122);
+    // 124 since MNE-001-953: the inbox's last door now takes the folio's
+    // advisory lock and looks for a live bill of the same vendor and folio
+    // (two statements inside its transaction).
+    expect(sql).toHaveLength(124);
 
     const [row] = (await query<{ tenant_id: string; status: string; case_id: string }>(
       `SELECT tenant_id, status, case_id FROM cfdi_classifications WHERE entity_id = $1 AND cfdi_uuid = $2`,
