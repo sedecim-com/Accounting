@@ -11,6 +11,8 @@ import { ValidationError } from '../../utils/errors.js';
 //   csv    — una LÍNEA de póliza por renglón, agrupadas por clave:
 //            entry_key,entry_date,description,account_code,debit,credit[,line_description
 //            [,currency,foreign_amount,exchange_rate]] (MNE-001-864: the line's foreign origin)
+//   Both also read what `entry export` writes (MNE-001-1025): its csv by
+//   the names of its header, its ndjson rows grouped back into entries.
 //
 // Los layouts propietarios (contpaqi, aspel, iif, sat-polizas) se
 // RECHAZAN con mensaje: un parser de formato propietario sin fixtures
@@ -76,40 +78,93 @@ export function parseNdjson(contenido: string): LoteParseado {
       filas.push({ row_number: n, payload: null, parse_error: `JSON ilegible: ${(err as Error).message}` });
     }
   }
+  // MNE-001-1025: `entry export --format ndjson` writes one object per LINE;
+  // a file made only of those is grouped back into its entries, like the csv.
+  const isExportRow = (p: Record<string, unknown> | null) => p !== null && 'entry_number' in p && 'account_code' in p && !('lines' in p);
+  if (filas.length > 0 && filas.every((f) => isExportRow(f.payload))) {
+    return groupLines(filas.map((f) => rowByName(f.payload as Record<string, unknown>)));
+  }
   return resumen(filas);
 }
 
-export function parseCsvEntradas(contenido: string): LoteParseado {
-  // entry_key,entry_date,description,account_code,debit,credit[,line_description[,currency,foreign_amount,exchange_rate]]
-  const lineas = contenido.replace(/^﻿/, '').split(/\r?\n/).filter((l) => l.trim() !== '');
-  const grupos = new Map<string, { date: string; description: string; lines: Record<string, unknown>[]; errores: string[] }>();
-  const orden: string[] = [];
+/** The positional csv layout: entry_key,entry_date,description,account_code,debit,credit[,line_description[,currency,foreign_amount,exchange_rate]]. */
+const POSITIONAL_COLUMNS = [
+  'entry_key', 'entry_date', 'description', 'account_code', 'debit', 'credit',
+  'line_description', 'currency', 'foreign_amount', 'exchange_rate',
+];
+/** The names `entry export` writes that the positional layout calls otherwise. */
+const EXPORT_NAMES: Record<string, string> = { entry_number: 'entry_key', debit_amount: 'debit', credit_amount: 'credit' };
 
-  for (const [idx, cruda] of lineas.entries()) {
-    const celdas = cruda.split(',').map((c) => c.trim().replace(/^"(.*)"$/, '$1'));
-    if (idx === 0 && /^entry_key/i.test(celdas[0])) continue;
-    if (celdas.length < 6) continue;
-    const [key, fecha, descripcion, cuenta, debit, credit, lineDesc, currency, foreignAmount, exchangeRate] = celdas;
-    if (!grupos.has(key)) {
-      grupos.set(key, { date: fecha, description: descripcion, lines: [], errores: [] });
-      orden.push(key);
+/** A row of `entry export`, by the names of the positional layout; a JSON null is an empty cell. */
+function rowByName(row: Record<string, unknown>): Record<string, string> {
+  return Object.fromEntries(
+    Object.entries(row).map(([k, v]) => [EXPORT_NAMES[k] ?? k, v == null ? '' : typeof v === 'string' ? v : JSON.stringify(v)])
+  );
+}
+
+/** One csv line split as RFC 4180: a quoted cell keeps its commas, and `""` inside it is one quote. */
+function splitCsvLine(line: string): string[] {
+  const cells: string[] = [];
+  let cell = '';
+  let quoted = false;
+  for (let i = 0; i < line.length; i++) {
+    const c = line[i];
+    if (quoted && c === '"' && line[i + 1] === '"') {
+      cell += '"';
+      i++;
+    } else if (c === '"' && (quoted || cell.trim() === '')) {
+      quoted = !quoted;
+    } else if (c === ',' && !quoted) {
+      cells.push(cell.trim());
+      cell = '';
+    } else {
+      cell += c;
     }
-    const g = grupos.get(key)!;
-    if (g.date !== fecha) g.errores.push(`fechas mezcladas en la clave ${key} (${g.date} vs ${fecha})`);
+  }
+  cells.push(cell.trim());
+  return cells;
+}
+
+export function parseCsvEntradas(contenido: string): LoteParseado {
+  const lineas = contenido.replace(/^\uFEFF/, '').split(/\r?\n/).filter((l) => l.trim() !== '');
+  let columns = POSITIONAL_COLUMNS;
+  const records: Record<string, string>[] = [];
+  for (const [idx, cruda] of lineas.entries()) {
+    const celdas = splitCsvLine(cruda);
+    if (idx === 0 && /^entry_key/i.test(celdas[0])) continue;
+    // MNE-001-1025: the header `entry export` writes is read by NAME. Any other
+    // header, or none, keeps the positional reading of the documented layout.
+    if (idx === 0 && celdas[0] === 'entry_number') {
+      columns = celdas.map((c) => EXPORT_NAMES[c] ?? c);
+      continue;
+    }
+    if (celdas.length < 6) continue;
+    records.push(Object.fromEntries(columns.map((c, i) => [c, celdas[i] ?? ''])));
+  }
+  return groupLines(records);
+}
+
+/** Rows of one entry LINE each, by column name, grouped into entries by their key in first-seen order. */
+function groupLines(records: Record<string, string>[]): LoteParseado {
+  const groups = new Map<string, { date: string; description: string; lines: Record<string, unknown>[]; errores: string[] }>();
+  for (const r of records) {
+    const key = r.entry_key;
+    if (!groups.has(key)) groups.set(key, { date: r.entry_date, description: r.description, lines: [], errores: [] });
+    const g = groups.get(key)!;
+    if (g.date !== r.entry_date) g.errores.push(`fechas mezcladas en la clave ${key} (${g.date} vs ${r.entry_date})`);
     g.lines.push({
-      account: cuenta,
-      debit: debit === '' ? null : debit,
-      credit: credit === '' ? null : credit,
-      description: lineDesc ?? '',
+      account: r.account_code,
+      debit: r.debit || null,
+      credit: r.credit || null,
+      description: r.line_description ?? '',
       // An empty cell is no origin: the line is in the currency of the books.
-      currency: currency || null,
-      foreign_amount: foreignAmount || null,
-      exchange_rate: exchangeRate || null,
+      currency: r.currency || null,
+      foreign_amount: r.foreign_amount || null,
+      exchange_rate: r.exchange_rate || null,
     });
   }
 
-  const filas: FilaImportada[] = orden.map((key, i) => {
-    const g = grupos.get(key)!;
+  const filas: FilaImportada[] = [...groups].map(([key, g], i) => {
     const payload = { entry_key: key, date: g.date, description: g.description, lines: g.lines };
     const error = g.errores[0] ?? validarPoliza(payload);
     return { row_number: i + 1, payload, parse_error: error };
@@ -153,14 +208,26 @@ export async function stageEntryImport(
         entrada.fileHash, entrada.lote.filas.length, entrada.lote.invalidas, createdBy,
       ]
     );
-    for (const fila of entrada.lote.filas) {
-      await client.query(
-        `INSERT INTO journal_entry_import_rows (id, tenant_id, batch_id, row_number, payload, parse_error)
-         VALUES ($1, $2, $3, $4, $5, $6)`,
-        [uuidv4(), ctx.tenantId, batchId, fila.row_number,
-         JSON.stringify(fila.payload ?? {}), fila.parse_error]
-      );
-    }
+    // NOTE: every row in ONE statement, not one per row (MNE-001-771): a
+    // file of N rows used to cost N round trips. `unnest` of parallel arrays
+    // keeps six bind parameters whatever N is (a multi-row VALUES hits the
+    // 65,535-parameter limit near 10,900 rows). The payload travels as text
+    // and is cast to jsonb per row, the same conversion the column made on
+    // each single insert, so what Postgres refused then it refuses now and the
+    // whole stage rolls back.
+    const rows = entrada.lote.filas;
+    await client.query(
+      `INSERT INTO journal_entry_import_rows (id, tenant_id, batch_id, row_number, payload, parse_error)
+       SELECT r.id, $1, $2, r.row_number, r.payload::jsonb, r.parse_error
+         FROM unnest($3::uuid[], $4::int[], $5::text[], $6::text[]) AS r(id, row_number, payload, parse_error)`,
+      [
+        ctx.tenantId, batchId,
+        rows.map(() => uuidv4()),
+        rows.map((r) => r.row_number),
+        rows.map((r) => JSON.stringify(r.payload ?? {})),
+        rows.map((r) => r.parse_error),
+      ]
+    );
   });
   return { batchId, validas: entrada.lote.validas, invalidas: entrada.lote.invalidas };
 }

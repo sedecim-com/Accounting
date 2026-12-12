@@ -106,6 +106,7 @@ Fuera de `src/`: `tests/` (unitarias por módulo, `tests/integration/` contra Po
 - `src/services/accounting/journal-entry-service.ts`
 - `src/services/accounting/opening-balance.ts`
 - `src/services/accounting/period-close.ts`
+- `src/services/accounting/posting.ts`
 - `src/services/accounting/sat-agrupadores-catalogo.ts`
 - `src/services/accruals/provisions-run.ts`
 - `src/services/ar/invoice-service.ts`
@@ -128,6 +129,7 @@ Fuera de `src/`: `tests/` (unitarias por módulo, `tests/integration/` contra Po
 - `src/services/sat/diot/hechos.ts`
 - `src/services/xml-ingestion/pre-registration-service.ts`
 - `tests/accounting/opening-balance.spec.ts`
+- `tests/accounting/sat-chart-import.spec.ts`
 - `tests/ai/doctor-service.spec.ts`
 - `tests/ai/eval/arnes-cableado.spec.ts`
 - `tests/ai/ingest-service.spec.ts`
@@ -150,4 +152,5 @@ Fuera de `src/`: `tests/` (unitarias por módulo, `tests/integration/` contra Po
 - `tests/integration/ing3-issued-cfdi-to-ar.int.spec.ts`
 - `tests/integration/mvp-month-end-to-end.int.spec.ts`
 - `tests/integration/o1-balanza-de-apertura.int.spec.ts`
+- `tests/services/policy/panel-texts-tell-the-truth.spec.ts`
 - `tests/services/reporting/report-service.spec.ts`

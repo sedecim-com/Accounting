@@ -401,6 +401,15 @@ mnemosine account list --type equity
 
 Si no están, o no están marcadas como cuentas de sistema, dales de alta o márcalas antes de cerrar: el cierre duro del periodo 13 se va a detener hasta que el resultado se pueda barrer. Si el panel lo dejó en aviso, el cierre termina y el balance de enero arrastra ingresos y gastos del año anterior.
 
+**Si lo que queda es una fracción de centavo, el cierre lo dice y nombra la salida.** El barrido asienta centavos enteros, así que una cuenta de resultados con una fracción registrada antes a cuatro decimales (por ejemplo, 100.0001) conserva esa fracción y el cierre duro se detiene igual que con cualquier otro saldo. Cuando todo lo que queda es menor que la unidad mínima de la moneda, el error lo dice y nombra los dos comandos que la quitan: `ledger subcent list` muestra cada cuenta con fracción, y `ledger subcent correct` deja una póliza de ajuste en borrador. Una persona la revisa y la aplica con `entry post`, y entonces el cierre pasa. Si alguna cuenta conserva un centavo o más, el error es el de siempre.
+
+```bash
+mnemosine ledger subcent list
+mnemosine ledger subcent correct
+mnemosine entry post <póliza>
+mnemosine close --period "Year-end adjustments 2026" --hard
+```
+
 ---
 
 ## Qué se puede reabrir y qué no

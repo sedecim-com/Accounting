@@ -5,6 +5,8 @@ import {
   contarHallazgos,
   correrVerificaciones,
   estadoDeBanco,
+  nationalUuids,
+  originCfdiWithoutNode,
   POLIZA_CHECK_NAMES,
   textoNormalizado,
   polizaConDineroSinRastro,
@@ -430,6 +432,55 @@ describe('el texto que hubo que limpiar', () => {
     expect(hs[0].severity).toBe('warning');
     expect(hs[0].referencia).toBe('JE-4');
     expect(hs[0].detalle).toContain('Pago de renta');
+  });
+});
+
+describe('MNE-001-896 · a CFDI the origin carries and the voucher does not declare', () => {
+  const UUID = '0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d';
+  const OTHER = 'ffffffff-4e5f-4a6b-8c7d-9e0f1a2b3c4d';
+  const declaring = (uuid: string) =>
+    p({
+      numUnIdenPol: 'JE-7',
+      transacciones: [
+        t({ numCta: '2110', comprobantes: [{ clase: 'nacional', uuid, rfc: 'AAA010101AAA', montoTotal: '58.00' }] }),
+        t({ numCta: '6100', debe: '0.00', haber: '58.00' }),
+      ],
+    });
+  const declared = (ps: readonly ReturnType<typeof p>[]) =>
+    ps.map((x) => nationalUuids(x.numUnIdenPol, x.transacciones.flatMap((y) => y.comprobantes ?? [])));
+
+  it('names the voucher and the UUID left out, as a warning: the file is valid without the node', () => {
+    const hs = originCfdiWithoutNode(declared([p({ numUnIdenPol: 'JE-7' })]), [{ numUnIdenPol: 'JE-7', uuids: [UUID] }], []);
+    expect(hs.map((h) => [h.check, h.severity, h.referencia])).toEqual([['origin-cfdi-without-node', 'warning', 'JE-7']]);
+    expect(hs[0].detalle).toContain(UUID);
+    expect(hs[0].messageKey).toEqual({ key: 'anexo24.voucher.origin_cfdi_without_node', params: { count: 1, uuids: UUID } });
+  });
+
+  it('a voucher that declares it, in any case of the UUID, says nothing', () => {
+    expect(originCfdiWithoutNode(declared([declaring(UUID.toUpperCase())]), [{ numUnIdenPol: 'JE-7', uuids: [UUID] }], [])).toEqual([]);
+  });
+
+  it('only the UUIDs left out are named, once per voucher', () => {
+    const hs = originCfdiWithoutNode(declared([declaring(UUID)]), [{ numUnIdenPol: 'JE-7', uuids: [UUID, OTHER] }], []);
+    expect(hs).toHaveLength(1);
+    expect(hs[0].detalle).toContain(OTHER);
+    expect(hs[0].detalle).not.toContain(UUID);
+  });
+
+  it('a CFDI already named for its RFC is not named twice', () => {
+    const explained = [{ numUnIdenPol: 'JE-7', motivo: 'RFC «XAXX»', uuid: UUID.toUpperCase() }];
+    expect(originCfdiWithoutNode(declared([p({ numUnIdenPol: 'JE-7' })]), [{ numUnIdenPol: 'JE-7', uuids: [UUID] }], explained)).toEqual([]);
+  });
+
+  it('runs by default in the orchestrator, and before xsd', () => {
+    const ctx = {
+      polizas: [p({ numUnIdenPol: 'JE-7' })],
+      originCfdis: [{ numUnIdenPol: 'JE-7', uuids: [UUID] }],
+      sinRastro: [], sinComprobante: [], bancos: CON_CATALOGO, validarUuids: false, normalizados: [],
+    };
+    expect(correrVerificaciones(ctx).map((h) => h.check)).toEqual(['origin-cfdi-without-node']);
+    expect(correrVerificaciones(ctx, ['poliza-cuadra'])).toEqual([]);
+    expect(POLIZA_CHECK_NAMES.indexOf('origin-cfdi-without-node')).toBe(POLIZA_CHECK_NAMES.length - 2);
   });
 });
 

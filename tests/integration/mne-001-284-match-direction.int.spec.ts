@@ -4,7 +4,8 @@ import { query, closeDatabase } from '../../src/database/connection.js';
 import { crearInquilino, fechaEnPeriodo, type Fixture } from './helpers/tenant-fixture.js';
 import { levantar, pedir, sesionDe } from './helpers/servidor.js';
 import { olvidarAlcances, entityScope } from '../../src/database/scope.js';
-import { drainAttestations } from '../../src/services/accounting/posting.js';
+import { createJournalEntry, drainAttestations } from '../../src/services/accounting/posting.js';
+import { JournalEntryType } from '../../src/types/index.js';
 import { findBestMatch } from '../../src/services/banking/matching.js';
 import bankReconciliationRouter from '../../src/api/rest/routes/bank-reconciliation.js';
 
@@ -56,19 +57,25 @@ function bankGl(): string {
 }
 
 // A posted entry with a DEBIT on the bank's GL account (a deposit booked in the books).
+//
+// MNE-001-1007: posted by the engine, never by hand. A hand-written posted
+// entry left account_balances short of its lines and no 'post' row in
+// audit_log, on the database the whole run shares; any later spec that asks
+// checkLedgerIntegrity (mayor-inviolable) then read 'fail'. The engine writes
+// the balances and the audit trail with the entry, and refuses the header
+// account the hand-written entry credited.
 async function bankDebitLine(amount: string): Promise<string> {
-  const id = uuidv4();
-  const other = Object.values(f.cuentas).find((c) => c !== bankGl())!;
-  await query(
-    `INSERT INTO journal_entries (id, entry_number, entry_type, entity_id, fiscal_period_id,
-       entry_date, posted_date, status, total_debits, total_credits, description, created_by, posted_by)
-     VALUES ($1, $2, 'standard', $3, $4, $5::date, $5::date, 'posted', $6, $6, 'Deposit in books', $7, $7)`,
-    [id, `DIR-${id.slice(0, 8)}`, f.entityId, f.periodos[8], date(), amount, f.userId]
+  const entry = await createJournalEntry(
+    f.entityId, date(), JournalEntryType.STANDARD, 'Deposit in books',
+    [
+      { account_id: bankGl(), debit_amount: amount, credit_amount: null, description: 'deposit' },
+      { account_id: f.roles.cxc, debit_amount: null, credit_amount: amount, description: 'deposit' },
+    ],
+    f.userId, { autoPost: true }
   );
   const line = await query<{ id: string }>(
-    `INSERT INTO journal_entry_lines (journal_entry_id, line_number, account_id, debit_amount, credit_amount)
-     VALUES ($1, 1, $2, $3, NULL), ($1, 2, $4, NULL, $3) RETURNING id`,
-    [id, bankGl(), amount, other]
+    `SELECT id FROM journal_entry_lines WHERE journal_entry_id = $1 AND line_number = 1`,
+    [entry.id]
   );
   return line.rows[0].id;
 }

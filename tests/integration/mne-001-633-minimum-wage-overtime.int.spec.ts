@@ -166,6 +166,8 @@ describe('the overtime of a worker who earns the minimum wage of their zone is e
     // MNE-001-927 adds four round trips to each: the work-risk premium of the
     // registration, one statement through `query`; a run reads it once for all
     // its paychecks, these paychecks are calculated one by one.
-    expect({ rich, poor }).toEqual({ rich: 99, poor: 112 });
+    // MNE-001-945 adds four more to each, for the same reason: the panel key
+    // imss_quota_rounding, one policy read per run.
+    expect({ rich, poor }).toEqual({ rich: 103, poor: 116 });
   });
 });

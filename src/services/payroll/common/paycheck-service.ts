@@ -55,8 +55,14 @@ import {
   applyEmploymentSubsidy,
   readEmploymentSubsidyExcessRule,
   type EmploymentSubsidyExcessRule,
+  readEmploymentSubsidyEligibilityBase,
+  type EmploymentSubsidyEligibilityBase,
+  subsidyDaysInPeriod,
+  subsidyWithinMonthlyCeiling,
+  EMPLOYMENT_SUBSIDY_MONTHLY_CEILING_DETAIL,
 } from '../mx/employment-subsidy.js';
 import { readOldAgeBandEdge, readOldAgeMinimumWageArea } from '../mx/old-age-band.js';
+import { readImssQuotaRounding, type ImssQuotaRounding } from '../mx/imss-quota-rounding.js';
 import {
   readSeparatePaymentIsr,
   isrOfPaycheckInPeriod,
@@ -129,6 +135,8 @@ export interface PaycheckInput {
 /** What the paychecks of one run share, filled by the first paycheck that reads it. */
 export interface RunReadings {
   riskPremiums?: EmployerRiskPremiums;
+  /** How the entity's IMSS quotas reach the cent (MNE-001-945). */
+  imssQuotaRounding?: ImssQuotaRounding;
   /** The Social Security wage base on the run's pay date (MNE-001-275). */
   ssWageBase?: number;
   /** The FUTA wage base and net rate on the run's pay date (MNE-001-327). */
@@ -473,6 +481,54 @@ export async function checkContributionBases(
 }
 
 /**
+ * Refuses a run whose US workers have no work state, WITHOUT writing anything
+ * (#1084, MNE-001-1117).
+ *
+ * `calculatePaycheck` reads the state income tax, the SDI, the SUTA and the
+ * local tax from `employees.work_state`; with none (or a blank one) it wrote
+ * FIT, FICA and FUTA and not one state row, with no word. No case of the law
+ * leaves a US paycheck without a state: a citizen working abroad for an
+ * American employer still owes FUTA (IRS, «U.S. citizens and resident aliens
+ * employed abroad – FUTA»), and the credit reduction reads the state. ONE
+ * query for the whole run, bounded by the tenant and the run's entity; ONE
+ * refusal naming each worker with `employee edit <n> --work-state <key>`.
+ */
+export async function checkUsWorkStates(
+  client: PoolClient,
+  tenantId: string,
+  payRunId: string,
+  employeeIds: readonly string[]
+): Promise<void> {
+  const { rows } = await client.query<{ employee_number: string }>(
+    `SELECT e.employee_number
+       FROM employees e
+      WHERE e.tenant_id = $1 AND e.id = ANY($3::uuid[]) AND e.country_code = 'US'
+        AND e.entity_id = (SELECT ps.entity_id FROM pay_runs r
+                             JOIN pay_periods pp ON pp.id = r.pay_period_id
+                             JOIN pay_schedules ps ON ps.id = pp.pay_schedule_id
+                            WHERE r.id = $2 AND r.tenant_id = $1)
+        AND NULLIF(btrim(e.work_state), '') IS NULL
+      ORDER BY e.employee_number COLLATE "C"`,
+    [tenantId, payRunId, employeeIds]
+  );
+  if (rows.length === 0) return;
+  throw new ValidationError(
+    {
+      key: 'error.VALIDATION_ERROR.payroll.us_work_state_missing',
+      params: { run: payRunId },
+      lists: {
+        missing: {
+          join: '; ',
+          items: rows.map((r): KeyedText => ({ key: 'payroll.us.employee_work_state', params: { employee: r.employee_number } })),
+        },
+      },
+    },
+    'employee_inputs',
+    { employees: rows.map((r) => r.employee_number) }
+  );
+}
+
+/**
  * Calculates one paycheck and writes it with its earnings, deductions and taxes.
  *
  * `tx` is the transaction of the run being calculated (MNE-001-657): the
@@ -615,6 +671,8 @@ export async function calculatePaycheck(
   let minimumWageIsrRecord: Record<string, string | number | null> | null = null;
   // How the FIT of supplemental wages was withheld, and why (MNE-001-977).
   let supplementalWagesRecord: SupplementalWagesDetail | null = null;
+  // The subsidy the monthly ceiling cut, and why (MNE-001-942).
+  let employmentSubsidyMonthlyCeiling: Record<string, string> | null = null;
 
   if (emp.country_code === 'US') {
     // FIT, by Pub 15-T Worksheet 1A with the amounts of lines 1g and 1k of the pay date: one read per run (MNE-001-976).
@@ -754,6 +812,7 @@ export async function calculatePaycheck(
       employeeId: input.employee_id,
       payRunId: scope.run.id,
       payPeriodId: scope.run.pay_period_id,
+      payDate: toCalendarDate(period.pay_date),
     });
     const separate = isSeparatePaycheck(scope.run.run_type, input.earnings);
 
@@ -835,9 +894,14 @@ export async function calculatePaycheck(
       tenantId: input.tenant_id,
       entityId: period.entity_id,
     });
+    // The monthly income of a weekly or fortnightly wage is the entity's policy
+    // (MNE-001-942): the engine calls this only when the answers disagree.
+    let eligibilityBase: Promise<EmploymentSubsidyEligibilityBase> | undefined;
     const subsidyInput = {
       ...baseTaxInput,
       employment_subsidy_rounding: employmentSubsidyRounding,
+      employment_subsidy_eligibility_base: () =>
+        (eligibilityBase ??= readEmploymentSubsidyEligibilityBase({ tenantId: input.tenant_id, entityId: period.entity_id }, tx)),
     };
     const ownSubsidy = await subCalc.calculate({ ...subsidyInput, taxable_wages: taxableIsr });
     // ONE SUBSIDY PER PERIOD (#430, MNE-001-398): an aguinaldo paid in its own
@@ -868,10 +932,38 @@ export async function calculatePaycheck(
       if (otherRuns.paychecks > 0 || !amount.equals(ownSubsidy.tax_amount)) {
         sub = {
           ...ownSubsidy,
+          breakdown: (combined ?? ownSubsidy).breakdown,
           tax_amount: amount.toNumber(),
           notes:
             `${(combined ?? ownSubsidy).notes ?? 'Subsidio al empleo'} · otros recibos del periodo ya causaron ` +
             `${otherRuns.subsidy.toFixed(2)}${separate ? ' · recibo aparte' : ''} [${treatment}]`,
+        };
+      }
+    }
+    // ONE MONTHLY AMOUNT A CALENDAR MONTH (decree, second article, fourth
+    // paragraph · #1076, MNE-001-942): a weekly or fortnightly paycheck causes
+    // at most what the worker's other paychecks paid that month left of it.
+    if (otherRuns.subsidyInMonth.greaterThan(0) && sub.tax_amount > 0 && subsidyDaysInPeriod(period.frequency) !== null) {
+      const monthly = sub.breakdown?.monthly;
+      if (monthly === undefined) {
+        throw new Error('The employment subsidy engine returned a subsidy without its monthly amount: the ceiling cannot be measured.');
+      }
+      const caused = subsidyWithinMonthlyCeiling({ subsidy: sub.tax_amount, monthly, causedInMonth: otherRuns.subsidyInMonth });
+      if (!caused.equals(sub.tax_amount)) {
+        const month = toCalendarDate(period.pay_date).slice(0, 7);
+        employmentSubsidyMonthlyCeiling = {
+          month,
+          monthly: new Decimal(monthly).toFixed(2),
+          caused_by_other_paychecks_of_month: otherRuns.subsidyInMonth.toFixed(2),
+          before_ceiling: new Decimal(sub.tax_amount).toFixed(2),
+          caused: caused.toFixed(2),
+        };
+        sub = {
+          ...sub,
+          tax_amount: caused.toNumber(),
+          notes:
+            `${sub.notes ?? 'Employment subsidy'} · monthly ceiling ${new Decimal(monthly).toFixed(2)}: other paychecks ` +
+            `paid in ${month} already caused ${otherRuns.subsidyInMonth.toFixed(2)}`,
         };
       }
     }
@@ -946,11 +1038,19 @@ export async function calculatePaycheck(
       });
     }
 
+    // How both IMSS quotas reach the cent: the side's total or each branch
+    // first. No official text says how the SUA rounds a branch, so the entity's
+    // policy decides (MNE-001-945), read once per run; the engines refuse without it.
+    const imssQuotaRounding = (run.imssQuotaRounding ??= await readImssQuotaRounding({
+      tenantId: input.tenant_id,
+      entityId: period.entity_id,
+    }));
+
     // IMSS employee
     const imssEeCalc = taxRegistry.getRequired('MX', 'imss_employee');
     // The IMSS engines derive their base from `sbc_daily`, not `taxable_wages`.
     const imssEe = leftInPeriod(
-      await imssEeCalc.calculate({ ...baseTaxInput, taxable_wages: 0 }),
+      await imssEeCalc.calculate({ ...baseTaxInput, taxable_wages: 0, imss_quota_rounding: imssQuotaRounding }),
       otherRuns.imssEmployee,
       otherRuns.contributionBase
     );
@@ -989,6 +1089,7 @@ export async function calculatePaycheck(
     const imssErOfPeriod = await imssErCalc.calculate({
       ...baseTaxInput,
       taxable_wages: 0,
+      imss_quota_rounding: imssQuotaRounding,
       imss_old_age_band_edge: oldAgeBandEdge,
       imss_minimum_wage_area: minimumWageArea,
       imss_risk_premiums: run.riskPremiums,
@@ -1152,6 +1253,7 @@ export async function calculatePaycheck(
     ...(separatePaymentIsr ? { [SEPARATE_PAYMENT_ISR_DETAIL]: separatePaymentIsr } : {}),
     ...(minimumWageIsrRecord ? { [MINIMUM_WAGE_ISR_DETAIL]: minimumWageIsrRecord } : {}),
     ...(supplementalWagesRecord ? { [US_SUPPLEMENTAL_WAGES_DETAIL]: supplementalWagesRecord } : {}),
+    ...(employmentSubsidyMonthlyCeiling ? { [EMPLOYMENT_SUBSIDY_MONTHLY_CEILING_DETAIL]: employmentSubsidyMonthlyCeiling } : {}),
     ...(garnishmentOrders ? { garnishment_orders: garnishmentOrders } : {}),
   };
 

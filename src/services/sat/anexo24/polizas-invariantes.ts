@@ -1,5 +1,5 @@
 import Decimal from 'decimal.js';
-import type { KeyedText } from '../../../utils/errors.js';
+import { textIn, type KeyedText } from '../../../utils/errors.js';
 import { DECIMALES_IMPORTE_ANEXO24 } from './xml.js';
 import { FOREIGN_BANK_CODE } from './official-enumerations.js';
 import { officialXsdRefusal, type OfficialSchema } from './official-xsd.js';
@@ -9,6 +9,7 @@ import {
   offListValuesOfPayment,
   offListValuesOfVoucher,
   PREFIJO_POLIZAS,
+  type Comprobante,
   type NodoDePago,
   type Poliza,
   type Transaccion,
@@ -72,6 +73,7 @@ export const POLIZA_CHECK_NAMES = [
   'comprobante-sin-rfc-usable',
   'renglon-con-un-solo-lado',
   'texto-normalizado',
+  'origin-cfdi-without-node',
   'xsd',
 ] as const;
 // NOTE: 'xsd' (MNE-001-667, #608) is the SAT's own schema over the finished
@@ -164,6 +166,12 @@ export interface UntracedMoney {
    * sent back to the command that captures one: paying again posts twice.
    */
   completedBy?: string;
+  /**
+   * MNE-001-595 · The command line that gives a typed bank entry (no source,
+   * not a mirror) the trace of its transfer or check, named by its number.
+   * Absent on money with a source, such as a bank fee from reconciliation.
+   */
+  entryTraceRecord?: string;
 }
 
 /** Lo que una verificación necesita saber y no puede deducir del árbol. */
@@ -190,13 +198,34 @@ export interface ContextoDePolizas {
    * la contraparte no tiene forma de RFC, con el porqué. Lo resuelve el
    * servicio, que es quien lee `vendors.tax_id`; aquí se convierte en aviso.
    */
-  sinComprobante: readonly { numUnIdenPol: string; motivo: string }[];
+  sinComprobante: readonly DroppedCfdi[];
+  /**
+   * MNE-001-896 · The UUIDs each voucher's origin carries: the document's own
+   * CFDI, the REP of a payment, the received credit note, every stamped
+   * receipt of a pay run. The service reads them; here they are compared with
+   * the nodes the voucher declares. Absent: nothing to compare.
+   */
+  originCfdis?: readonly VoucherCfdis[];
   /**
    * Los textos a los que hubo que quitarles un salto de línea o una racha de
    * espacios para que pudieran viajar en un atributo. Lo hace el servicio, que
    * es quien tiene el dato crudo; aquí se convierte en aviso.
    */
   normalizados: readonly { numUnIdenPol: string; campo: string; texto: string }[];
+}
+
+/** CFDI of one voucher, by UUID: the ones its origin carries, or the ones it declares. */
+export interface VoucherCfdis {
+  numUnIdenPol: string;
+  uuids: readonly string[];
+}
+
+/** A CFDI that exists and is left out of the file, with the reason (the RFC check's input). */
+export interface DroppedCfdi {
+  numUnIdenPol: string;
+  motivo: string;
+  /** MNE-001-896 · So `origin-cfdi-without-node` does not name it a second time. */
+  uuid?: string;
 }
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -248,6 +277,12 @@ export function polizaCuadra(polizas: readonly Poliza[]): HallazgoPoliza[] {
   return hs;
 }
 
+/** MNE-001-595 · what a typed bank entry is told: the command that gives it its trace. */
+const entryTraceRemedy = (s: UntracedMoney): string =>
+  s.entryTraceRecord !== undefined
+    ? ` ${textIn({ key: 'anexo24.voucher.entry_trace_remedy', params: { command: s.entryTraceRecord } }, 'es')}`
+    : '';
+
 /**
  * LA PÓLIZA MUEVE DINERO Y NO DICE POR DÓNDE.
  *
@@ -269,7 +304,8 @@ export function polizaConDineroSinRastro(
         s.numUnIdenPol,
         `Mueve dinero y sale SIN nodo de pago: ${s.motivo}. El despacho contestó \`warn\` en ` +
           `anexo24_voucher_money_without_trace. El XSD pide Transferencia en todo traspaso entre ` +
-          `cuentas propias; si ésta lo es, captúralo como pago y vuelve a generar.`
+          `cuentas propias; si ésta lo es, captúralo como pago y vuelve a generar.` +
+          entryTraceRemedy(s)
       );
     }
     // A payee datum lives on the counterparty record and a bank code on the
@@ -304,7 +340,7 @@ export function polizaConDineroSinRastro(
       s.numUnIdenPol,
       `Mueve dinero y no lleva el nodo de pago que el Anexo 24 exige: ${s.motivo}. Sin ese nodo la ` +
         `autoridad no puede seguir el movimiento hasta el banco, que es exactamente para lo que ` +
-        `pidió las pólizas.${remedy}` +
+        `pidió las pólizas.${remedy}${entryTraceRemedy(s)}` +
         (s.withoutRegisteredPayment === true
           ? ` Si ningún instrumento de pago lo movió (una comisión que el banco cargó), el ` +
             `tratamiento es de la política anexo24_voucher_money_without_trace.`
@@ -509,6 +545,49 @@ export function comprobanteSinRfcUsable(
 }
 
 /**
+ * `origin-cfdi-without-node` · MNE-001-896 (#608). RMF 2026 rule 2.8.1.5
+ * section III: the vouchers carry the UUID of each CFDI behind the operation.
+ * A voucher whose origin carries a CFDI that none of its nodes declares, and
+ * that no other finding explains (the RFC check names the one left out for
+ * its counterparty), is named with the UUIDs left out.
+ *
+ * A WARNING, like that sibling: the XSD accepts a voucher with no CompNal, so
+ * the file is valid and goes out; what it lacks is the support the authority
+ * cross-checks, and the accountant reads that before handing it over. It is
+ * also the net under the service: an origin it learns to read and a node it
+ * fails to hang show up here instead of leaving the file in silence.
+ *
+ * `declared` holds the UUIDs each voucher declares, so the auxiliary of
+ * vouchers by CFDI, whose detail carries its nodes directly, is judged the
+ * same way.
+ */
+export function originCfdiWithoutNode(
+  declared: readonly VoucherCfdis[],
+  origin: readonly VoucherCfdis[],
+  explained: readonly DroppedCfdi[]
+): HallazgoPoliza[] {
+  const key = (voucher: string, uuid: string): string => `${voucher} ${uuid.toUpperCase()}`;
+  const known = new Set([
+    ...declared.flatMap((d) => d.uuids.map((uuid) => key(d.numUnIdenPol, uuid))),
+    ...explained.flatMap((e) => (e.uuid !== undefined ? [key(e.numUnIdenPol, e.uuid)] : [])),
+  ]);
+  return origin.flatMap((o) => {
+    const missing = o.uuids.filter((uuid) => !known.has(key(o.numUnIdenPol, uuid)));
+    if (missing.length === 0) return [];
+    const messageKey: KeyedText = {
+      key: 'anexo24.voucher.origin_cfdi_without_node',
+      params: { count: missing.length, uuids: missing.join(', ') },
+    };
+    return [{ ...hallazgo('origin-cfdi-without-node', 'warning', o.numUnIdenPol, textIn(messageKey, 'en')), messageKey }];
+  });
+}
+
+/** The UUIDs of the CFDI nodes (CompNal) among `nodes`, for one voucher. */
+export function nationalUuids(numUnIdenPol: string, nodes: readonly Comprobante[]): VoucherCfdis {
+  return { numUnIdenPol, uuids: nodes.flatMap((c) => (c.clase === 'nacional' ? [c.uuid] : [])) };
+}
+
+/**
  * UN RENGLÓN CARGA O ABONA, NO LAS DOS NI NINGUNA.
  *
  * En el libro esto lo garantiza un CHECK (001:284). En el archivo no hay
@@ -617,6 +696,12 @@ export function correrVerificaciones(
   }
   if (checks.includes('renglon-con-un-solo-lado')) hs.push(...renglonConUnSoloLado(ctx.polizas));
   if (checks.includes('texto-normalizado')) hs.push(...textoNormalizado(ctx.normalizados));
+  if (checks.includes('origin-cfdi-without-node')) {
+    const declared = ctx.polizas.map((p) =>
+      nationalUuids(p.numUnIdenPol, p.transacciones.flatMap((t) => t.comprobantes ?? []))
+    );
+    hs.push(...originCfdiWithoutNode(declared, ctx.originCfdis ?? [], ctx.sinComprobante));
+  }
   return hs;
 }
 

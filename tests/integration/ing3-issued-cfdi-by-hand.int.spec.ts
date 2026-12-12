@@ -339,7 +339,9 @@ describe('an issued CFDI coded by hand becomes a customer invoice with its entry
       refusal: /not in this entity's customer catalog.*mnemosine customer create --name '.*' --tax-id 'GAL150623QK8'.*run the command again/,
     },
     { name: 'a CFDI the entity received', received: true, refusal: /received.*mnemosine bill inbox run [0-9a-f-]{36}/ },
-    { name: 'an issued credit note', edits: [swap('TipoDeComprobante="I"', 'TipoDeComprobante="E"')], refusal: /credit_note, not a sale invoice/ },
+    // MNE-001-897: an issued type E now goes through the credit-note door, which refuses one with no TipoRelacion 01 or 03.
+    { name: 'an issued credit note with no relation', edits: [swap('TipoDeComprobante="I"', 'TipoDeComprobante="E"')], refusal: /type E with TipoRelacion -\. Only a type E with TipoRelacion 01/ },
+    { name: 'an issued transfer (type T)', edits: [swap('TipoDeComprobante="I"', 'TipoDeComprobante="T"')], refusal: /type T with TipoRelacion -/ },
     { name: 'a CFDI in USD', edits: [swap('Moneda="MXN"', 'Moneda="USD" TipoCambio="18.50"')], refusal: /USD.*does not convert/ },
     { name: 'an advance', edits: [swap('Descripcion="Consultoria', 'Descripcion="Anticipo de consultoria')], refusal: /advance/ },
     { name: 'an invoice that applies an advance (TipoRelacion 07)', edits: [related('07', uuidv4())], refusal: /TipoRelacion 07/ },

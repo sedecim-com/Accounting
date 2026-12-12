@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import Decimal from 'decimal.js';
 import {
   barrerCuentasDeResultados,
-  codigoDestinoDelResultado,
+  yearResultDestinationRole,
   accionDeRecierre,
   severidadDeResultadoSinBarrer,
   verificarQueElEjercicioBarrio,
@@ -10,6 +10,7 @@ import {
   type SaldoDeResultados,
 } from '../../../src/services/accounting/period-close.js';
 import { clienteFalso } from '../../helpers/fake-pg.js';
+import { AccountingError } from '../../../src/utils/errors.js';
 
 // ============================================================
 // G1a · LA ARITMÉTICA DEL BARRIDO ANUAL, SIN BASE DE DATOS.
@@ -296,11 +297,11 @@ describe('el ejercicio completo del reconocimiento', () => {
 
 describe('las políticas del cierre, leídas por su literal', () => {
   it('el destino del resultado: sólo un literal funde el año con los anteriores', () => {
-    expect(codigoDestinoDelResultado('directo_a_acumulados')).toBe('3200');
-    expect(codigoDestinoDelResultado('dos_pasos_hasta_asamblea')).toBe('3300');
+    expect(yearResultDestinationRole('directo_a_acumulados')).toBe('resultados_acumulados');
+    expect(yearResultDestinationRole('dos_pasos_hasta_asamblea')).toBe('resultado_del_ejercicio');
     // Desconocido → el camino reversible.
-    expect(codigoDestinoDelResultado('lo_que_sea')).toBe('3300');
-    expect(codigoDestinoDelResultado('')).toBe('3300');
+    expect(yearResultDestinationRole('lo_que_sea')).toBe('resultado_del_ejercicio');
+    expect(yearResultDestinationRole('')).toBe('resultado_del_ejercicio');
   });
 
   it('el recierre: desconocido cae en incremental, que no escribe por su cuenta', () => {
@@ -380,5 +381,77 @@ describe('verificarQueElEjercicioBarrio — el centinela que faltaba', () => {
     expect(consulta.sql).toContain('ab.entity_id = $1');
     expect(consulta.sql).toContain('fp.fiscal_year_id =');
     expect(consulta.params).toEqual([ENTIDAD, PERIODO]);
+  });
+});
+
+// MNE-001-1024 (#1066): since MNE-001-862 part 2f the sweep posts whole cents,
+// so a fraction an account posted at four decimals before stays on it and the
+// close stops. When ALL that is left is below the minor unit, the refusal says
+// so and names the two commands of MNE-001-863 that take it out.
+describe('MNE-001-1024 · a refusal left only by a fraction of a cent says so', () => {
+  const ENTITY = '11111111-1111-1111-1111-111111111111';
+  const PERIOD = '22222222-2222-2222-2222-222222222222';
+
+  const harness = (rows: unknown[], currency = 'MXN') =>
+    clienteFalso([
+      { cuando: /FROM account_balances ab/, responde: { rows } },
+      { cuando: /FROM legal_entities/, responde: { rows: [{ functional_currency: currency }] } },
+    ]);
+
+  const refusal = async (rows: unknown[], currency?: string) => {
+    const h = harness(rows, currency);
+    const err = await verificarQueElEjercicioBarrio(h.client, ENTITY, PERIOD, 'bloquear_cierre', []).catch(
+      (e: unknown) => e
+    );
+    expect(err).toBeInstanceOf(AccountingError);
+    return { err: err as AccountingError, h };
+  };
+
+  it('4200 at -0.0001 and 6100 at 0.0040, in pesos: the same code, the sub-cent key, both commands, both languages', async () => {
+    const { err } = await refusal([
+      { code: '4200', name: 'Otros ingresos', balance: '-0.0001' },
+      { code: '6100', name: 'Gastos de administración', balance: '0.0040' },
+    ]);
+    expect(err.code).toBe('RESULTADO_SIN_BARRER');
+    expect(err.messageKey?.key).toBe('error.RESULTADO_SIN_BARRER.subcent');
+    expect(err.message).toContain('4200 Otros ingresos: -0.0001');
+    expect(err.message).toContain('6100 Gastos de administración: 0.0040');
+    for (const text of [err.message, err.localized('es')]) {
+      expect(text).toContain('mnemosine ledger subcent list');
+      expect(text).toContain('mnemosine ledger subcent correct');
+    }
+    expect(err.message).toMatch(/fraction of a cent/);
+    expect(err.localized('es')).toMatch(/fracción de centavo/);
+  });
+
+  it('a fraction beside a balance the sweep did not reach: today\'s text, unchanged', async () => {
+    const { err } = await refusal([
+      { code: '4200', name: 'Otros ingresos', balance: '-0.0001' },
+      { code: '6100', name: 'Gastos de administración', balance: '10.0040' },
+    ]);
+    expect(err.messageKey?.key).toBe('error.RESULTADO_SIN_BARRER');
+    expect(err.message).not.toContain('ledger subcent');
+  });
+
+  it('a whole cent is not a fraction: 0.0100 keeps today\'s text', async () => {
+    const { err } = await refusal([{ code: '6100', name: 'Gastos de administración', balance: '0.0100' }]);
+    expect(err.messageKey?.key).toBe('error.RESULTADO_SIN_BARRER');
+  });
+
+  it('the unit is the entity\'s currency: half a yen is below the yen', async () => {
+    const { err } = await refusal([{ code: '6100', name: 'Gastos', balance: '0.5000' }], 'JPY');
+    expect(err.messageKey?.key).toBe('error.RESULTADO_SIN_BARRER.subcent');
+  });
+
+  it('a residue of a whole unit or more reads no currency: the refusal costs no extra statement', async () => {
+    const { h } = await refusal([{ code: '4400', name: 'Devoluciones', balance: '4000.0000' }]);
+    expect(h.coincidencias(/FROM legal_entities/)).toHaveLength(0);
+  });
+
+  it("with 'avisar' a fraction still only warns", async () => {
+    const warnings: string[] = [];
+    const { client } = harness([{ code: '4200', name: 'Otros ingresos', balance: '-0.0001' }]);
+    await verificarQueElEjercicioBarrio(client, ENTITY, PERIOD, 'avisar', warnings);
+    expect(warnings).toHaveLength(1);
   });
 });

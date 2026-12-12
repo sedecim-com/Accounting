@@ -207,7 +207,8 @@ export const ESTRATO_FISCAL_MX: ChartAccountSpec[] = [
 
 /**
  * El mínimo fiscal de una entidad NO mexicana.
- * MNE-001-329: nor of the United States, which gets US_FISCAL_STRATUM below.
+ * MNE-001-329: nor of the United States, which gets US_FISCAL_STRATUM below
+ * (without 1136: MNE-001-988 makes its purchase tax cost of the lines).
  *
  * No es un plan de cuentas estadounidense: el plan de cierre declara el carril
  * de EE. UU. «deliberadamente somero», y un catálogo US GAAP completo es
@@ -247,9 +248,9 @@ export const ESTRATO_FISCAL_NEUTRO: ChartAccountSpec[] = [
  * statutory language of the US package (en-US), as the US payroll accounts;
  * no published chart is followed and no figure of law is involved.
  *
- * No creditable purchase tax: MNE-001-988 makes the sales tax of a purchase
- * part of its cost. Until that lands, `catalogoBasePara` still gives a US
- * entity 1136, which develop's `postBillEntry` posts to.
+ * No creditable purchase tax: the sales tax a US entity pays on a purchase is
+ * not recovered, it is cost of what it bought (IRS Pub. 334, «Sales tax»), and
+ * `postBillEntry` puts it into the cost of the bill's lines (MNE-001-988).
  */
 export const US_FISCAL_STRATUM: ChartAccountSpec[] = [
     ...ESTRATO_FISCAL_NEUTRO.filter((c) => c.code !== '1136'),
@@ -257,9 +258,6 @@ export const US_FISCAL_STRATUM: ChartAccountSpec[] = [
     { code: '2132', name: 'State Income Tax Payable', type: 'liability', sub: 'current_liability', fs: 'current_liabilities', balance: 'credit', parent: '2100' },
     { code: '6420', name: 'Income Tax Expense', type: 'expense', sub: 'other_expense', fs: 'tax', balance: 'debit', parent: '6000' },
 ];
-
-/** Until MNE-001-988 (#1148): the account a US bill's tax still posts to. That task removes this line. */
-const US_PURCHASE_TAX_UNTIL_988 = ESTRATO_FISCAL_NEUTRO.filter((c) => c.code === '1136');
 
 /**
  * El catálogo mexicano completo, que es lo que este nombre significó siempre.
@@ -280,7 +278,7 @@ export const BASE_CHART_MX: ChartAccountSpec[] = [...CATALOGO_UNIVERSAL, ...ESTR
 export function catalogoBasePara(jurisdiction: EntityWithJurisdiction): ChartAccountSpec[] {
   switch (fiscalStratumOf(jurisdiction)) {
     case 'MX': return BASE_CHART_MX;
-    case 'US': return [...CATALOGO_UNIVERSAL, ...US_FISCAL_STRATUM, ...US_PURCHASE_TAX_UNTIL_988];
+    case 'US': return [...CATALOGO_UNIVERSAL, ...US_FISCAL_STRATUM];
     case 'neutral': return [...CATALOGO_UNIVERSAL, ...ESTRATO_FISCAL_NEUTRO];
   }
 }

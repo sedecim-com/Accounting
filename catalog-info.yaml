@@ -95,6 +95,10 @@ provides:
     # CONTRACT (MNE-001-1053): a finding on an amount in another currency carries
     # `original` {amount, currency, rate} and `amount` in MXN at that rate; with no
     # rate to MXN its code is `cash_limit_no_peso_rate` and `amount` and `limit` are null.
+    # CONTRACT (MNE-001-962, compatible): every finding carries `measuredBy`
+    # (`operation` | `payment`, the panel key `cash_limit_measured_by`); `amount` is what
+    # was measured, and under `operation` a cash payment smaller than the bills it
+    # settles is measured by their total, with `paid` (that payment in MXN) beside it.
     # CONTRACT (MNE-001-1151, compatible): POST /v1/bills/payments accepts an optional
     # `bank_amount` (string or number), what the bank moved in the books' currency for a
     # foreign-currency payment through a bank account kept in it, when the firm answers
@@ -109,6 +113,17 @@ provides:
     # in the entity's functional currency, and states its lines at that currency's minor
     # unit; it used to be USD whatever the entity kept its books in. An entity kept in USD
     # answers as before, a stated currency is kept, and no stored invoice changes.
+    # CONTRACT (MNE-001-634): POST /v1/invoices/:id/payments accepts the optional strings
+    # `check_number`, `payer_bank` (a c_Banco code), `payer_account` and
+    # `payer_foreign_bank`, the payer's side of the Anexo 24 payment node that
+    # `receipt record --check-number/--payer-bank/--payer-account/--payer-foreign-bank`
+    # captures (#611), stored on the receipt by the same service. It answers 422
+    # VALIDATION_ERROR with that service's keys: a cheque number on another method or
+    # over 20 characters, a code off c_Banco, a national and a foreign bank together, an
+    # account with no bank, payer data on a receipt that is not a cheque or a transfer, an
+    # account over 50 or a name over 150 characters. Not compatible for one case: the body
+    # used to keep an unknown key and ignore it (`x-claves-desconocidas: conservadas`); it
+    # is now refused with 422 naming it (`additionalProperties: false`).
     # CONTRACT: a received CFDI's line is no longer suggested a control account (payables,
     # receivables, a bank, VAT, withholdings, one closed to manual entries), and an issuer
     # with no vendor gets no suggestion at all, where it used to inherit the entity's most
@@ -324,6 +339,15 @@ provides:
     # CONTRACT: the same holds for `voucher generate` and `subledger generate`, each against
     # its own schema (PolizasPeriodo, AuxiliarCtas, AuxiliarFolios 1.3): the verdict is the
     # blocking finding `xsd`, the leaf exits 4 and writes no file (#608, MNE-001-667).
+    # CONTRACT: the Polizas XML and the folio auxiliary declare the CFDI of a received credit
+    # note and of each stamped payroll receipt of a pay run, with TipCamb next to Moneda when
+    # the document has a rate; a voucher whose origin carries a CFDI the file does not declare
+    # gets the warning `origin-cfdi-without-node` (#608, MNE-001-896).
+    # CONTRACT: the files are named as the SAT's FAQ on electronic accounting, question 5,
+    # says (RFC + year + month + CT|BN|BC|PL|XC|XF; source in src/services/sat/anexo24/delivery.ts),
+    # and every generate and seal receipt carries `sat_zip_name`. `-o` ending in .zip writes
+    # that ZIP, one entry: the XML under its SAT name; the receipt's hash stays the XML's
+    # (#608, MNE-001-905).
     # CONTRACT: `diot export --layout sat` writes the DIOT batch .txt the SAT portal
     # uploads: 54 pipe-separated fields per third party, whole pesos, UTF-8, CRLF between
     # records, per the SAT instructivo of January 2025 cited in
@@ -334,6 +358,10 @@ provides:
     # panel key vendor_undo_iva_month = payment_month the undone application counts in no
     # month instead, so the payment's month declares less and no month nets negative
     # (MNE-001-754).
+    # CONTRACT: the IVA a month paid and may not credit (a non-deductible expense,
+    # MNE-001-906; the non-deductible share of a meal, MNE-001-908) goes in §3.4 field 37,
+    # «no cumple con requisitos» at 16 % (field 45 for a foreign supplier); fields 22 and
+    # 37 add to the record's IVA paid in whole pesos (MNE-001-918).
     # CONTRACT: the agent is told to write the entry and line descriptions of an
     # entity that keeps Mexican books in Spanish, whatever language it answers
     # in, because they become the Concepto of the Anexo 24 Polizas XML (#654,
@@ -344,6 +372,14 @@ provides:
     # descriptions has no letter, or, on those books, does not read as Spanish
     # by the word lists of src/ai/description-language.ts; no policy skips it
     # (MNE-001-486, #683).
+    # CONTRACT: a line's foreign-currency origin crosses three more doors (MNE-001-1025,
+    # #1066). The agent's `draft_journal_entry` takes optional `currency`,
+    # `foreign_amount` and `exchange_rate` per line (tests/ai/tools/tool-schemas.golden.json),
+    # checked as `entry create` checks them. `entry export` APPENDS three columns,
+    # `currency`, `foreign_amount`, `exchange_rate`, after `line_description`: no column
+    # is removed, renamed or moved. `entry import` reads the export's own csv header by
+    # name and its ndjson rows; an `entry_key` csv reads by position as before.
+    # `entry line list` adds the same three fields. Rollback: revert; nothing is migrated.
 
 consumes: []                     # ningún contrato de otro repo de Sedecim hoy. Lo externo va en `external`
 

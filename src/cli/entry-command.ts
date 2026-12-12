@@ -68,6 +68,7 @@ import {
 import { confirmarConReintento, noEntendi, yesNoPrompt } from './kernel/confirmacion.js';
 import { isKeyValueLine, lineKeysHelp, parseKeyValueLine, SIDE_ALIASES, type LineGrammar } from './kernel/line-spec.js';
 import { AppError } from '../utils/errors.js';
+import { registerEntryTraceRecord } from './entry-trace-command.js';
 import { t, type MessageParams, type TranslationKey } from '../i18n/index.js';
 
 /** A question to confirm, by key (MNE-001-626). */
@@ -763,19 +764,26 @@ export function registerEntryCommand(program: Command, deps: EntryCommandDeps): 
         ...filtros,
         limit: opts.all ? total : (opts.limit ?? 50),
         offset: opts.offset,
+        withOrigin: true,
       });
-      render(
-        rows.map((r) => ({
-          entry_number: r.entry_number,
-          entry_date: r.entry_date,
-          line_number: r.line_number,
-          debit_amount: r.debit_amount,
-          credit_amount: r.credit_amount,
-          line_description: r.line_description,
-          entry_description: r.entry_description,
-        })),
-        { ...opts, total, idField: 'entry_number' }
-      );
+      const shown = rows.map((r) => ({
+        entry_number: r.entry_number,
+        entry_date: r.entry_date,
+        line_number: r.line_number,
+        debit_amount: r.debit_amount,
+        credit_amount: r.credit_amount,
+        line_description: r.line_description,
+        entry_description: r.entry_description,
+        // MNE-001-1025: the line's foreign origin, its amount on the line's own side.
+        currency: r.currency_code ?? null,
+        foreign_amount: r.foreign_debit ?? r.foreign_credit ?? null,
+        exchange_rate: r.exchange_rate ?? null,
+      }));
+      // As `entry show`: a terminal sees the three columns only when a line on the page has an origin.
+      const fields = legible(opts) && shown.length > 0 && !rows.some((r) => r.currency_code)
+        ? Object.keys(shown[0]).slice(0, 7).join(',')
+        : opts.fields;
+      render(shown, { ...opts, fields, total, idField: 'entry_number' });
     })
   );
 
@@ -1191,6 +1199,17 @@ export function registerEntryCommand(program: Command, deps: EntryCommandDeps): 
       );
     })
   );
+
+  // ---- entry trace record (MNE-001-595) ------------------------------
+  registerEntryTraceRecord(entry, {
+    run: (fn) => run(fn),
+    writeEntityOf: async (opts: CommonOpts) => {
+      bootstrapTenant(opts.tenant);
+      return requireExplicitEntity({ entity: opts.entity }, { home: deps.home });
+    },
+    confirmOrAbort,
+    palette: deps.palette,
+  });
 }
 
 /** One rendering of a validation verdict, shared by check, create and post. */

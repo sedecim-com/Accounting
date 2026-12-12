@@ -127,12 +127,12 @@ beforeAll(async () => {
   periods.july = await period(monthly, '2026-07-01', '2026-07-31', '2026-07-31', 2026);
   periods.mid = await period(offCycle, '2026-07-01', '2026-07-15', '2026-07-15', 2026);
   periods.dec = await period(monthly, '2026-12-01', '2026-12-31', '2027-01-02', 2026);
-  emp.A = await usEmployee('US-978-A', null);
-  emp.B = await usEmployee('US-978-B', null);
-  emp.C = await usEmployee('US-978-C', null);
+  emp.A = await usEmployee('US-978-A', 'TX');
+  emp.B = await usEmployee('US-978-B', 'TX');
+  emp.C = await usEmployee('US-978-C', 'TX');
   emp.D = await usEmployee('US-978-D', 'TX');
-  emp.E = await usEmployee('US-978-E', null);
-  emp.F = await usEmployee('US-978-F', null);
+  emp.E = await usEmployee('US-978-E', 'TX');
+  emp.F = await usEmployee('US-978-F', 'TX');
 
   runs.june = await newRun(periods.june, 'regular');
   await calculate(runs.june, [['A', 6000], ['B', 180000], ['C', 196000], ['D', 8000], ['E', 6000], ['F', 7000]]);

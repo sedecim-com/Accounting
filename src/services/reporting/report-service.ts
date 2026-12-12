@@ -19,6 +19,7 @@ import { getPolicy } from '../policy/policy-service.js';
 import { resolvePeriod } from '../accounting/fiscal-calendar-service.js';
 import { IEPS_DUE_ROLE, IEPS_MOVE_TAG, IEPS_UNCOLLECTED_ROLE } from '../accounting/ieps-roles.js';
 import { NEVER_RECEIVABLE_STATUSES, amountDueAsOfSql, voidedAfterSql } from '../ar/customer-service.js';
+import { NEVER_PAYABLE_STATUSES, billAmountDueAsOfSql } from '../ap/bill-amount-due-as-of.js';
 import { HELD_RESTITUTION_TAG } from '../payments/customer-advance.js';
 import { sqlKeepsMexicanBooks } from '../jurisdiction/jurisdiction.js';
 import { minorUnitDecimalsSql } from '../fx/conversion.js';
@@ -2006,7 +2007,7 @@ export async function queryEntryEffectByCounterpart(
 // outside that transaction would not be serialised with a second run of the
 // same period. Neither reads a policy, so nothing here leaves the transaction.
 // Each keeps inside the statement what decides WHICH lines are summed (the
-// receivable, payable and bank scope; the gain and loss accounts left out):
+// receivable, payable, bank and marked scope; the gain and loss accounts left out):
 // taking it out would cost a second query.
 // ------------------------------------------------------------
 
@@ -2018,15 +2019,25 @@ export interface ForeignBalanceRow {
   foreign: string;
   /** Its functional value in the books, debit positive. */
   book: string;
+  /**
+   * MNE-001-866: 'revalued', an account the revaluation measures; 'unmarked',
+   * a balance-sheet account nobody marked as monetary or not (fx_monetary
+   * NULL), listed apart and never revalued.
+   */
+  scope: 'revalued' | 'unmarked';
 }
 
 /**
- * The foreign balances of receivables, payables and banks at the period's last
- * day, per account and currency (MNE-001-083): the lines of the entity's
- * receivable, payable and bank role accounts and of every bank account's GL
- * account, tagged with a currency other than the functional one, on posted
- * entries dated up to the cut. The FX columns give the foreign balance and the
- * functional ones its book value.
+ * The foreign balances at the period's last day, per account and currency
+ * (MNE-001-083): the lines tagged with a currency other than the functional
+ * one, on posted entries dated up to the cut. The FX columns give the foreign
+ * balance and the functional ones its book value. Revalued: the entity's
+ * receivable, payable and bank role accounts, every bank account's GL account
+ * and, since MNE-001-866, every account marked monetary (fx_monetary TRUE,
+ * migration 369). In the same statement, as 'unmarked': the asset and
+ * liability accounts nobody marked (fx_monetary NULL). Income, expense and
+ * equity lines carry their document's origin and are not monetary items; an
+ * account declared non-monetary (FALSE) is neither.
  */
 export async function queryForeignBalancesByAccount(
   entityId: string,
@@ -2034,23 +2045,32 @@ export async function queryForeignBalancesByAccount(
   functional: string,
   client?: pg.PoolClient
 ): Promise<ForeignBalanceRow[]> {
-  const text = `WITH scope AS (
+  const text = `WITH revalued AS (
        SELECT account_id FROM account_roles
         WHERE entity_id = $1 AND role IN ('cxc', 'cxp', 'banco')
        UNION
        SELECT gl_account_id FROM bank_accounts WHERE entity_id = $1
+       UNION
+       SELECT id FROM accounts WHERE entity_id = $1 AND fx_monetary IS TRUE
+     ),
+     candidates AS (
+       SELECT a.id, a.code, a.id IN (SELECT account_id FROM revalued) AS revalued
+         FROM accounts a
+        WHERE a.entity_id = $1
+          AND (a.id IN (SELECT account_id FROM revalued)
+               OR (a.fx_monetary IS NULL AND a.account_type IN ('asset', 'liability', 'contra_asset', 'contra_liability')))
      )
-     SELECT l.account_id, a.code, l.currency_code AS currency,
+     SELECT l.account_id, c.code, l.currency_code AS currency,
             SUM(COALESCE(l.foreign_debit, 0) - COALESCE(l.foreign_credit, 0))::text AS foreign,
-            SUM(COALESCE(l.debit_amount, 0) - COALESCE(l.credit_amount, 0))::text AS book
+            SUM(COALESCE(l.debit_amount, 0) - COALESCE(l.credit_amount, 0))::text AS book,
+            CASE WHEN c.revalued THEN 'revalued' ELSE 'unmarked' END AS scope
        FROM journal_entry_lines l
        JOIN journal_entries je ON je.id = l.journal_entry_id
-       JOIN accounts a ON a.id = l.account_id AND a.entity_id = je.entity_id
+       JOIN candidates c ON c.id = l.account_id
       WHERE je.entity_id = $1 AND je.status = 'posted' AND je.entry_date <= $2::date
-        AND l.account_id IN (SELECT account_id FROM scope)
         AND l.currency_code IS NOT NULL AND l.currency_code <> $3
-      GROUP BY l.account_id, a.code, l.currency_code
-      ORDER BY a.code, l.currency_code`;
+      GROUP BY l.account_id, c.code, l.currency_code, c.revalued
+      ORDER BY c.code, l.currency_code`;
   const values = [entityId, closingDate, functional];
   const r = client
     ? await client.query<ForeignBalanceRow>(text, values)
@@ -2480,6 +2500,11 @@ export interface LedgerQueryRow {
   line_description: string | null;
   cost_center_id: string | null;
   project_id: string | null;
+  /** MNE-001-1025: the line's foreign origin (NIF B-15), only when asked for (`withOrigin`); null when it has none. */
+  currency_code?: string | null;
+  foreign_debit?: string | null;
+  foreign_credit?: string | null;
+  exchange_rate?: string | null;
 }
 
 export interface LedgerFilters {
@@ -2504,16 +2529,22 @@ function ledgerWhere(entityId: string, filters: LedgerFilters): { where: string;
 /** Rows only. The count is a separate call because not every caller pays for it. */
 export async function queryLedgerRows(
   entityId: string,
-  filters: LedgerFilters & { limit: number; offset?: number }
+  filters: LedgerFilters & {
+    limit: number;
+    offset?: number;
+    /** MNE-001-1025: also the four FX columns. Opt-in, so the general ledger and the auxiliary keep their shape. */
+    withOrigin?: boolean;
+  }
 ): Promise<LedgerQueryRow[]> {
   const { where, params } = ledgerWhere(entityId, filters);
   const i = params.length + 1;
+  const origin = filters.withOrigin ? ', jel.currency_code, jel.foreign_debit, jel.foreign_credit, jel.exchange_rate' : '';
   const result = await query<LedgerQueryRow>(
     `SELECT
       a.id as account_id, a.code as account_code, a.name as account_name,
       je.id as journal_entry_id, je.entry_number, je.entry_date, je.entry_type, je.description as entry_description,
       jel.line_number, jel.debit_amount, jel.credit_amount, jel.description as line_description,
-      jel.cost_center_id, jel.project_id
+      jel.cost_center_id, jel.project_id${origin}
      FROM journal_entry_lines jel
      JOIN journal_entries je ON je.id = jel.journal_entry_id
      JOIN accounts a ON a.id = jel.account_id
@@ -2640,7 +2671,7 @@ export const PAYABLE_OPEN_STATUSES = ['approved', 'posted', 'partially_paid'] as
  *   issued on or before it still owed at the end of that day, by the one
  *   definition `customer show --as-of` binds (`amountDueAsOfSql`), in one
  *   statement. A document voided after the cutoff was a receivable that day
- *   (`voidedAfterSql`). Payables still read CURRENT only (MNE-001-649).
+ *   (`voidedAfterSql`). Payables read the same way (`queryAgedPayableRows`).
  *
  * MNE-001-647: a row is in its document's currency and says which, and
  * `book_amount_due` is that balance in the functional currency, at the rate
@@ -2688,16 +2719,41 @@ export async function queryAgedReceivableRows(
   return result.rows;
 }
 
+/**
+ * The payables twin of `queryAgedReceivableRows`, with the same two readings.
+ * AS OF THE CUTOFF (`reconstruct`, MNE-001-649) reads what each bill dated on
+ * or before it still owed at the end of that day (`billAmountDueAsOfSql`),
+ * and a bill voided after the cutoff at what it owed then, in one statement.
+ */
 export async function queryAgedPayableRows(
   entityId: string,
-  opts: { asOfDate: string; order?: AgingOrder }
+  opts: { asOfDate: string; order?: AgingOrder; reconstruct?: boolean }
 ): Promise<AgedPayableRow[]> {
   const orderBy = opts.order === 'overdue' ? 'days_overdue DESC, v.company_name' : 'v.company_name, b.due_date';
+  const columns = `v.id as vendor_id, v.company_name as vendor_name, v.vendor_number,
+      b.id as bill_id, b.bill_number, b.bill_date, b.due_date,
+      b.currency_code, b.total_amount`;
+  if (opts.reconstruct) {
+    // OFFSET 0, as for receivables: the balance of the day runs once per bill.
+    const dated = await query<AgedPayableRow>(
+      `SELECT
+      ${columns}, d.amount_due,
+      ${bookAmountDueSql('b', '$1', 'd.amount_due')} as book_amount_due,
+      ($2::date - b.due_date) as days_overdue
+    FROM bills b
+    JOIN vendors v ON v.id = b.vendor_id
+    CROSS JOIN LATERAL (SELECT ${billAmountDueAsOfSql('$2')} AS amount_due OFFSET 0) d
+    WHERE b.entity_id = $1 AND b.bill_date <= $2::date
+      AND (b.status <> ALL($3::text[]) OR (b.status = 'void' AND ${voidedAfterSql('$2', 'b')}))
+      AND d.amount_due > 0
+    ORDER BY ${orderBy}`,
+      [entityId, opts.asOfDate, [...NEVER_PAYABLE_STATUSES]]
+    );
+    return dated.rows;
+  }
   const result = await query<AgedPayableRow>(
     `SELECT
-      v.id as vendor_id, v.company_name as vendor_name, v.vendor_number,
-      b.id as bill_id, b.bill_number, b.bill_date, b.due_date,
-      b.currency_code, b.total_amount, b.amount_due,
+      ${columns}, b.amount_due,
       ${bookAmountDueSql('b', '$1')} as book_amount_due,
       ($2::date - b.due_date) as days_overdue
     FROM bills b
@@ -2796,13 +2852,14 @@ export async function getAgedReceivables(
 
 export async function getAgedPayables(
   entityId: string,
-  opts: AgingOptions
+  /** `reconstruct`: read the balances of `asOfDate` (MNE-001-649), as `getAgedReceivables` does. */
+  opts: AgingOptions & { reconstruct?: boolean }
 ): Promise<AgingReport<AgedPayableRow>> {
   const all = await queryAgedPayableRows(entityId, opts);
   return {
     entity_id: entityId,
     as_of_date: opts.asOfDate,
-    balance_basis: 'current',
+    balance_basis: opts.reconstruct ? 'as_of_date' : 'current',
     rows: paginate(all, opts.limit, opts.offset),
     total: all.length,
     ...totalAging(all, opts.scale),

@@ -70,7 +70,7 @@ const quota = (
   new MexicoImssEmployerCalculator().calculate({
     pay_frequency: 'quincenal', tax_year: Number(end.slice(0, 4)), taxable_wages: 0,
     sbc_daily: sbc, period_start: start, period_end: end, imss_old_age_band_edge: edge ?? undefined,
-    imss_minimum_wage_area: area ?? undefined, imss_risk_premiums: NO_RISK,
+    imss_minimum_wage_area: area ?? undefined, imss_risk_premiums: NO_RISK, imss_quota_rounding: 'total_to_the_cent',
   });
 const oldAge = async (...args: Parameters<typeof quota>): Promise<number | undefined> =>
   (await quota(...args)).breakdown?.cesantia_vejez;
@@ -157,7 +157,7 @@ describe('what is missing is named, never 3.150 %, zero or 315.04', () => {
     await expect(
       new MexicoImssEmployerCalculator().calculate({
         pay_frequency: 'quincenal', tax_year: 2026, taxable_wages: 0, sbc_daily: 400, days_in_period: 15,
-        imss_old_age_band_edge: 'above_upper_edge', imss_minimum_wage_area: UNDECLARED, imss_risk_premiums: NO_RISK,
+        imss_old_age_band_edge: 'above_upper_edge', imss_minimum_wage_area: UNDECLARED, imss_risk_premiums: NO_RISK, imss_quota_rounding: 'total_to_the_cent',
       })
     ).rejects.toThrow(/period_start/);
     await expect(quota(400, ...MARCH, null)).rejects.toThrow(/imss_old_age_band_edge/);
@@ -176,7 +176,7 @@ describe('what is missing is named, never 3.150 %, zero or 315.04', () => {
     expect(await oldAge(400, ...MARCH)).toBe(381.66);
     const employee = await new MexicoImssEmployeeCalculator().calculate({
       pay_frequency: 'quincenal', tax_year: 2026, taxable_wages: 0, sbc_daily: 400,
-      period_start: MARCH[0], period_end: MARCH[1],
+      period_start: MARCH[0], period_end: MARCH[1], imss_quota_rounding: 'total_to_the_cent',
     });
     expect(employee.tax_amount).toBe(67.5);
   });

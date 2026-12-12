@@ -1,6 +1,7 @@
-import type { EmploymentSubsidyRounding } from '../mx/employment-subsidy.js';
+import type { EmploymentSubsidyRounding, EmploymentSubsidyEligibilityBase } from '../mx/employment-subsidy.js';
 import type { OldAgeBandEdge, OldAgeMinimumWageArea } from '../mx/old-age-band.js';
 import type { EmployerRiskPremiums } from '../mx/risk-premium.js';
+import type { ImssQuotaRounding } from '../mx/imss-quota-rounding.js';
 import type { UsFutaFigures } from '../usa/federal/futa-calculator.js';
 import type { UsFicaRates } from '../usa/federal/fica-calculator.js';
 import type { UsFitWorksheetFigures } from '../usa/federal/fit-calculator.js';
@@ -60,12 +61,21 @@ export interface TaxInput {
   // How the employment subsidy is rounded: a policy of the entity, read by
   // the caller (`readEmploymentSubsidyRounding`), never chosen by the engine.
   employment_subsidy_rounding?: EmploymentSubsidyRounding;
+  // The monthly income of a period shorter than a month, against the subsidy's
+  // cap (MNE-001-942): the answer, or its reader, which the engine calls only
+  // when the two answers fall on different sides of the cap.
+  employment_subsidy_eligibility_base?:
+    | EmploymentSubsidyEligibilityBase
+    | (() => Promise<EmploymentSubsidyEligibilityBase>);
   // How an SBC meets the edge of a band of the employer old-age quota: a
   // policy of the entity too, read by the caller (`readOldAgeBandEdge`).
   imss_old_age_band_edge?: OldAgeBandEdge;
   // Which minimum wage measures the «1.00 SM» band: the area of the employer
   // registration or the general zone, read by the caller (`readOldAgeMinimumWageArea`).
   imss_minimum_wage_area?: OldAgeMinimumWageArea;
+  // How the IMSS quotas reach the cent: the side's total or each branch first
+  // (MNE-001-945), a policy read by the caller (`readImssQuotaRounding`).
+  imss_quota_rounding?: ImssQuotaRounding;
   // The work-risk premium of the employer registration, by window (MNE-001-927):
   // read once per run by the caller (`readEmployerRiskPremiums`).
   imss_risk_premiums?: EmployerRiskPremiums;

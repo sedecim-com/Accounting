@@ -39,7 +39,12 @@ function passwordRefusal(password: string): string | null {
  * it is whether anybody is there to attribute a review to, and whether one of
  * them owns the install. See `CheckIdentity` in doctor-service.
  */
-const USERS: CheckIdentity = { id: 'active-users-and-owner', name: 'Users' };
+export const USERS: CheckIdentity = {
+  id: 'active-users-and-owner',
+  get name(): string {
+    return t('doctor.check.active_users_and_owner');
+  },
+};
 
 export class UsuariosSection implements SetupSection {
   readonly id = 'usuarios' as const;

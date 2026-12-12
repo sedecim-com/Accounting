@@ -7,7 +7,8 @@ import { legalParameterAt, LegalParameterUnavailableError, notInForce } from '..
 // ============================================================
 // MX — INFONAVIT
 // Two components:
-//   1. Employer contribution: 5% of SBC (capped at 25 UMA)
+//   1. Employer contribution: 5% of SBC (capped at 25 UMA), in Decimal and
+//      half-up to the cent (MNE-001-945)
 //   2. Employee credit discount (if has active credit), MNE-001-925:
 //      - 'factor': rate × the SBC of art. 29 fr. II × days (art. 29 fr. III),
 //                  the SBC with NO upper limit on the salary
@@ -78,24 +79,27 @@ export class MexicoInfonavitEmployerCalculator implements ITaxCalculator {
       return { jurisdiction: 'MX', tax_type: this.taxType, tax_amount: 0, taxable_wages_used: 0 };
     }
 
-    let amount = 0;
-    let taxableUsed = 0;
+    // In Decimal and half-up (MNE-001-945): `number` held 301.78 × 15 × 5 % =
+    // 226.335 as 226.33499999999998 and rounded it to 226.33. One branch, so
+    // the policy imss_quota_rounding gives the same cent either way.
+    let amount = new Decimal(0);
+    let taxableUsed = new Decimal(0);
     let rate = 0;
     // Each month's days with that month's UMA (#242): see `contributionMonths`.
     for (const { tax_year, date, days } of contributionMonths(input, 15)) {
       const params = await getTaxParameters('MX', tax_year, date);
       const uma = requiredParameter(params, 'uma_daily', 'MX', tax_year);
       rate = requiredParameter(params, 'infonavit_employer_rate', 'MX', tax_year);
-      const sbcCapped = Math.min(sbc_daily, uma * 25);
-      amount += sbcCapped * rate * days;
-      taxableUsed += sbcCapped * days;
+      const sbcCapped = Decimal.min(sbc_daily, new Decimal(uma).times(25));
+      amount = amount.plus(sbcCapped.times(rate).times(days));
+      taxableUsed = taxableUsed.plus(sbcCapped.times(days));
     }
 
     return {
       jurisdiction: 'MX',
       tax_type: this.taxType,
-      tax_amount: Math.round(amount * 100) / 100,
-      taxable_wages_used: taxableUsed,
+      tax_amount: amount.toDecimalPlaces(2, Decimal.ROUND_HALF_UP).toNumber(),
+      taxable_wages_used: taxableUsed.toNumber(),
       rate_applied: rate,
       notes: `Employer contribution 5% on SBC capped at 25 UMA`,
     };

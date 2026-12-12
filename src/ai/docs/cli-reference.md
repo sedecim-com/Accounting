@@ -13,7 +13,7 @@ Notes for the agent:
   config file (./mnemosine.config.json before ~/.mnemosine/config.json).
 - It is listed only on the root help below, but the long spelling
   `--tenant <uuid>` is taken before AND after any subcommand. The short
-  spelling is `-T` at the root and `-t` on the 283 of 447 subcommands
+  spelling is `-T` at the root and `-t` on the 284 of 449 subcommands
   that declare it; the rest answer `-t` with "unknown option", so prefer the
   long spelling and you never have to check.
 - A tenant that is not a UUID exits 2, whichever of the three sources
@@ -2265,7 +2265,7 @@ Set the governance flags of an account (who may post to it, and how)
 Arguments:
   code                     account code or id
   pairs                    key=value: allow-manual, header, control-account,
-                           require-subsidiary, currency
+                           require-subsidiary, currency, monetary
 
 Options:
   -e, --entity <idOrName>  legal entity to operate on (defaults to the active
@@ -2282,6 +2282,8 @@ Examples:
   mnemosine account set 1120 control-account=true require-subsidiary=true
   # Restrict the dollar bank account to USD, validating before writing.
   mnemosine account set 1112 currency=USD --dry-run
+  # A dollar advance is not a monetary item: it keeps its historical rate at the close.
+  mnemosine account set 1150 monetary=false
 ```
 
 ### `mnemosine account balance` (alias: saldo)
@@ -2784,6 +2786,7 @@ Commands:
   post|contabilizar [options] <number>      Post ONE entry to the ledger: validates the seven rules, then moves balances
   reverse|reversar [options] <number>       Create the linked posted mirror of an entry (NIF B-1: correct by reversal)
   void|anular [options] <number>            Annul an entry: a draft is marked void, a posted one gets its linked mirror
+  trace|rastro                              The payment trace of a typed bank entry: the transfer or cheque that moved its money
   help [command]                            display help for command
 ```
 
@@ -3207,6 +3210,68 @@ Examples:
   mnemosine entry void JE-2026-00043 --reason "Capturada por duplicado"
   # A POSTED one gets its linked mirror instead; --dry-run says which of the two happens.
   mnemosine entry void JE-2026-00042 --dry-run
+```
+
+### `mnemosine entry trace` (alias: rastro)
+
+```
+Usage: mnemosine entry trace|rastro [options] [command]
+
+The payment trace of a typed bank entry: the transfer or cheque that moved its
+money
+
+Options:
+  -h, --help                          display help for command
+
+Commands:
+  record|registrar [options] <entry>  Record the trace of a posted entry typed
+                                      with no payment behind it, from its
+                                      evidence: once, audited, posting nothing
+  help [command]                      display help for command
+```
+
+#### `mnemosine entry trace record` (alias: registrar)
+
+```
+Usage: mnemosine entry trace record|registrar [options] <entry>
+
+Record the trace of a posted entry typed with no payment behind it, from its
+evidence: once, audited, posting nothing
+
+Arguments:
+  entry                     entry number or id
+
+Options:
+  -e, --entity <idOrName>   legal entity to operate on (defaults to the active
+                            one)
+  -t, --tenant <id>         tenant (firm) whose data to scope to
+  -u, --user <email>        acting user, for attribution and permissions
+  --bank <account>          bank account (name or id) the money went out of; it
+                            must post to the ledger account the entry moved
+  --method <method>         how the money went out: transfer or check
+  --to-account <number>     account that received the transfer (CtaDest of the
+                            SAT voucher)
+  --to-bank <code>          destination bank key from the SAT c_Banco catalogue
+                            (3 digits)
+  --to-foreign-bank <name>  destination bank name when it is a foreign one
+  --check-number <number>   cheque number; only with --method check
+  --beneficiary <name>      who received the money (Benef of the SAT voucher)
+  --beneficiary-rfc <rfc>   RFC of whoever received the money (RFC of the SAT
+                            voucher)
+  --reason <text>           justification recorded in the audit trail (required)
+  --json                    JSON output
+  -y, --yes                 skip the confirmation prompt
+  --dry-run                 compute and show the full effect; write nothing and
+                            call nothing external
+  --idempotency-key <key>   not needed: this command already deduplicates on the
+                            state it writes; accepted and ignored
+  -h, --help                display help for command
+
+Examples:
+  A purchase paid by SPEI and typed as an entry: give it the transfer from its CEP.
+    mnemosine entry trace record JE-2025-00012 --bank "Operativa BBVA" --method transfer --to-account 014180000000002228 --to-bank 014 --beneficiary "Equipos Sinteticos SA de CV" --beneficiary-rfc ESI010101AB1 --reason "CEP of the SPEI"
+  A check: its number; our bank account gives the issuing bank and the origin account.
+    mnemosine entry trace record JE-2025-00013 --bank "Operativa BBVA" --method check --check-number 000123 --beneficiary "Equipos Sinteticos SA de CV" --beneficiary-rfc ESI010101AB1 --dry-run
 ```
 
 ## `mnemosine period` (alias: periodo)
@@ -8300,10 +8365,11 @@ Options:
 
 Commands:
   revalue|revaluar [options] <period>  Revalue the foreign-currency receivables,
-                                       payables and banks at the closing rate,
-                                       and reverse it on day 1 of the next
-                                       period. It belongs after the soft close;
-                                       a later run posts only what moved since
+                                       payables, banks and accounts marked
+                                       monetary at the closing rate, and reverse
+                                       it on day 1 of the next period. It
+                                       belongs after the soft close; a later run
+                                       posts only what moved since
   help [command]                       display help for command
 ```
 
@@ -8312,9 +8378,9 @@ Commands:
 ```
 Usage: mnemosine closing fx revalue|revaluar [options] <period>
 
-Revalue the foreign-currency receivables, payables and banks at the closing
-rate, and reverse it on day 1 of the next period. It belongs after the soft
-close; a later run posts only what moved since
+Revalue the foreign-currency receivables, payables, banks and accounts marked
+monetary at the closing rate, and reverse it on day 1 of the next period. It
+belongs after the soft close; a later run posts only what moved since
 
 Arguments:
   period                                   period to revalue: 2026-08, its id, or part of its name
@@ -9239,7 +9305,7 @@ Options:
   -u, --user <email>                       acting user, for attribution and permissions
   --format <table|json|ndjson|csv|tsv|md>  output format (default: "table")
   --json                                   shorthand for --format json
-  -o, --output <path>                      write the CtaCatalogo XML to this path (the artifact store keeps its own copy)
+  -o, --output <path>                      write the CtaCatalogo XML to this path, or the ZIP the SAT asks for if it ends in .zip (the artifact store keeps its own copy)
   --fields [names]                         comma-separated columns; with no value, lists the available ones
   -q, --quiet                              identifiers only, one per line, for piping
   --period <YYYY-MM>                       month the catalog declares (Mes and Anio of its header)
@@ -9277,7 +9343,7 @@ Options:
   --period <expr>                          month of the archived catalog: YYYY-MM
   --format <table|json|ndjson|csv|tsv|md>  output format (default: "table")
   --json                                   shorthand for --format json
-  -o, --output <path>                      also write the sealed XML to this path
+  -o, --output <path>                      also write the sealed XML to this path, or the ZIP the SAT asks for if it ends in .zip
   --fields [names]                         comma-separated columns; with no value, lists the available ones
   -q, --quiet                              identifiers only, one per line, for piping
   -y, --yes                                skip the confirmation prompt
@@ -9326,7 +9392,7 @@ Options:
   -u, --user <email>                       acting user, for attribution and permissions
   --format <table|json|ndjson|csv|tsv|md>  output format (default: "table")
   --json                                   shorthand for --format json
-  -o, --output <path>                      write the Balanza XML to this path (the artifact store keeps its own copy)
+  -o, --output <path>                      write the Balanza XML to this path, or the ZIP the SAT asks for if it ends in .zip (the artifact store keeps its own copy)
   --fields [names]                         comma-separated columns; with no value, lists the available ones
   -q, --quiet                              identifiers only, one per line, for piping
   --period <expr>                          period to declare: 2026-02, its name, or the fiscal period id
@@ -9404,7 +9470,7 @@ Options:
   --closing                                the year-end balance, archived as month 13
   --format <table|json|ndjson|csv|tsv|md>  output format (default: "table")
   --json                                   shorthand for --format json
-  -o, --output <path>                      also write the sealed XML to this path
+  -o, --output <path>                      also write the sealed XML to this path, or the ZIP the SAT asks for if it ends in .zip
   --fields [names]                         comma-separated columns; with no value, lists the available ones
   -q, --quiet                              identifiers only, one per line, for piping
   -y, --yes                                skip the confirmation prompt
@@ -9448,7 +9514,7 @@ Options:
   -u, --user <email>                       acting user, for attribution and permissions
   --format <table|json|ndjson|csv|tsv|md>  output format (default: "table")
   --json                                   shorthand for --format json
-  -o, --output <path>                      write the XML to this path (the artifact store keeps its own copy)
+  -o, --output <path>                      write the XML to this path, or the ZIP the SAT asks for if it ends in .zip (the artifact store keeps its own copy)
   --fields [names]                         comma-separated columns; with no value, lists the available ones
   -q, --quiet                              identifiers only, one per line, for piping
   --period <expr>                          period to declare: 2026-02, its name, or the fiscal period id; with --closing, the fiscal year (2026)
@@ -9509,7 +9575,7 @@ Options:
   -u, --user <email>                       acting user, for attribution and permissions
   --format <table|json|ndjson|csv|tsv|md>  output format (default: "table")
   --json                                   shorthand for --format json
-  -o, --output <path>                      write the XML to this path (the artifact store keeps its own copy)
+  -o, --output <path>                      write the XML to this path, or the ZIP the SAT asks for if it ends in .zip (the artifact store keeps its own copy)
   --fields [names]                         comma-separated columns; with no value, lists the available ones
   -q, --quiet                              identifiers only, one per line, for piping
   --period <expr>                          period to declare: 2026-02, its name, or the fiscal period id; with --closing, the fiscal year (2026)
@@ -10731,7 +10797,7 @@ Options:
   -q, --quiet                              identifiers only, one per line, for piping
   --postal-code <cp>                       postal code of the fiscal address, as on the tax status certificate (5 digits)
   --risk-class <class>                     work risk class, 1 to 5 (99 if it does not apply)
-  --work-state <key>                       the SAT's key of the state where the employee works: JAL, CMX, NLE…
+  --work-state <key>                       the state where the employee works: the SAT's key for a Mexican employee (JAL, CMX, NLE…), the two-letter code for a US one (TX, CA, NY…)
   --sbc <amount>                           integrated daily wage (SBC), such as 524.66: the base of the IMSS quotas and the SalarioDiarioIntegrado of the payroll CFDI
   --file <path>                            JSON object with "rfc", "curp" and/or "nss": identifiers never go on the command line
   --w4 <path>                              JSON file with the Form W-4 the employee furnished; it replaces the one on file from its effective_from (default: today), and the audit trail keeps the old one
@@ -11792,7 +11858,9 @@ Options:
 Commands:
   list|listar [options]       Each account whose balance holds a fraction of a
                               cent, with the fraction and the months whose
-                              rounded trial balance does not square; reads only
+                              rounded trial balance does not square, and each
+                              parent account whose months fail only with its
+                              subaccounts summed; reads only
   correct|corregir [options]  Leaves ONE adjusting draft, a line per account, in
                               the first period that still admits entries; a
                               person posts it with entry post
@@ -11805,7 +11873,8 @@ Commands:
 Usage: mnemosine ledger subcent list|listar [options]
 
 Each account whose balance holds a fraction of a cent, with the fraction and the
-months whose rounded trial balance does not square; reads only
+months whose rounded trial balance does not square, and each parent account
+whose months fail only with its subaccounts summed; reads only
 
 Options:
   -e, --entity <idOrName>                  legal entity to operate on (defaults to the active one)
@@ -12165,7 +12234,8 @@ Options:
   --account <code>         revenue account, by code or id, of every concept with
                            no account of its own
   --json                   one row: invoice number, status, amount due, entry
-                           number and dry_run
+                           number and dry_run; for an issued credit note, also
+                           its number
   -y, --yes                skip the confirmation prompt
   --dry-run                compute and show the full effect; write nothing and
                            call nothing external

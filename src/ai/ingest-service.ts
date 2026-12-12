@@ -91,6 +91,7 @@ export interface IngestFileResult {
   /**
    * #692: a received credit note. No model drafts it and there is nothing to
    * code: `bill inbox run` posts it against its bill. Status is 'blocked'.
+   * MNE-001-897: an issued one too, which `cfdi post` registers.
    */
   toInbox?: boolean;
 }
@@ -102,7 +103,7 @@ export interface IngestReport {
   toCode: number;
   /** MNE-001-418: how many of `toCode` the entity issued. */
   issuedToCode: number;
-  /** #692: how many received credit notes wait for `bill inbox run`; they carry no question. */
+  /** #692: how many credit notes wait for `bill inbox run` (received) or `cfdi post` (issued); they carry no question. */
   toInbox: number;
 }
 
@@ -357,6 +358,12 @@ export async function ingestCfdiFiles(opts: {
     // their reason at that door. A test double carries no direction.
     if (upload.preRegistration.document_type === 'credit_note' && upload.direction !== 'issued') {
       return { file: name, status: 'blocked', toInbox: true, detail: t('ingest.received_credit_note_to_inbox') };
+    }
+    // MNE-001-897 (#1074): nor an issued one. Its draft could never be approved (the approval asks for a bill);
+    // `cfdi post` registers it as the customer credit note of its invoice, or names why it waits.
+    if (upload.preRegistration.document_type === 'credit_note' && upload.direction === 'issued') {
+      const uuid = String(upload.xmlDocument.cfdi_uuid);
+      return { file: name, status: 'blocked', toInbox: true, detail: t('ingest.issued_credit_note_to_post', { uuid }) };
     }
 
     // ING-3 (#320): an issued CFDI (its REP aside, handled above) reaches the
@@ -961,6 +968,8 @@ export interface IngestPreviewRow {
 /** Where the real run would send a CFDI of this type and direction; the same order as `classify`. */
 export function previewRoute(cfdiType: string, direction: CfdiDirection, thresholds: IngestThresholds): string {
   if (cfdiType === 'P') return 'REP: would link to its payment deterministically (procesarREP)';
+  // MNE-001-897: every issued type but I and P is a `credit_note` pre-registration, and `cfdi post` takes it.
+  if (direction === 'issued' && cfdiType !== 'I') return t('ingest.preview.route.issued_credit_note');
   if (direction === 'issued') {
     return 'issued by this entity: AI classification → sale draft; approving it creates the customer invoice (AR), never a vendor bill';
   }
