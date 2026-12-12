@@ -11,6 +11,7 @@ import {
   identityRfc,
   inFunctional,
   ivaInsideOpenBalance,
+  keyed,
   parseIvaRate,
 } from '../ar/opening-invoices.js';
 import { noteBillCfdiAlreadyCancelled } from './bill-cfdi-cancellation.js';
@@ -64,6 +65,12 @@ import { noteBillCfdiAlreadyCancelled } from './bill-cfdi-cancellation.js';
 // rate is governed by the panel key `opening_payable_iva`. The IVA the
 // documents carry must be in the opening's pending-IVA account, or a payment
 // would release IVA the ledger never parked (APE-CXP-IVA-SIN-SALDO).
+// MNE-001-1005: a document whose IVA the previous system had already
+// credited says `ivaPending: false`, as a receivable does (MNE-001-946): it
+// keeps its true rate, base and IVA, needs nothing parked, a warning of its
+// own names it, and the bill says so in its own column
+// (`bills.opening_iva_pending`, migration 374), so a payment releases nothing
+// for it (iva-cash-basis.ts).
 //
 // RELOAD (087). A reload after voiding the opening takes over the untouched
 // bills of the reversed one that it brings again (same folio, same vendor)
@@ -104,6 +111,8 @@ export interface OpeningBillDraft {
   /** `bill_lines.tax_rate`, as a percent ('16.00'); null when exempt. */
   taxRatePct: string | null;
   factorType: 'tasa' | 'exento';
+  /** false when the document says the previous system already credited its IVA (`ivaPending: false`). */
+  ivaPending: boolean;
   currency: string;
   /** MNE-001-865: the rate of a bill in another currency; null in the functional one. */
   exchangeRate: string | null;
@@ -309,6 +318,7 @@ export function planOpeningBills(
       dueDate: d.vencimiento === undefined || d.vencimiento === '' ? d.fecha : d.vencimiento,
       amount: held.amount.toFixed(4),
       ...ivaInsideOpenBalance(held.amount, rate),
+      ivaPending: d.ivaPending !== false,
       currency: held.currency,
       exchangeRate: held.exchangeRate,
       cfdiUuid: uuid,
@@ -328,9 +338,22 @@ export function planOpeningBills(
     });
   }
 
+  const taxOf = (x: OpeningBillDraft) => inFunctional(x.tax, x.exchangeRate, ctx.functionalCurrency);
+  // What the file states as credited before the opening is named: no payment will credit it.
+  const settled = drafts.filter((x) => !x.ivaPending);
+  if (settled.length > 0) {
+    findings.push(
+      keyed('APE-CXP-IVA-YA-ACREDITADO', 'aviso', docs[0].code, 'migration.opening.payable_iva_settled', {
+        count: settled.length,
+        tax: settled.reduce((acc, x) => acc.plus(taxOf(x)), new Decimal(0)).toFixed(2),
+        documents: settled.map((x) => x.vendorInvoiceNumber).join(', '),
+      })
+    );
+  }
+
   // The IVA the bills release when paid has to be parked in the opening:
   // otherwise each payment credits the pending-IVA account below zero.
-  const tax = drafts.reduce((acc, x) => acc.plus(inFunctional(x.tax, x.exchangeRate, ctx.functionalCurrency)), new Decimal(0));
+  const tax = drafts.reduce((acc, x) => acc.plus(x.ivaPending ? taxOf(x) : 0), new Decimal(0));
   const parked = plan.lines
     .filter((l) => l.code === ctx.pendingIvaCode)
     .reduce((acc, l) => acc.plus(l.debit ?? 0).minus(l.credit ?? 0), new Decimal(0));
@@ -346,7 +369,8 @@ export function planOpeningBills(
               `rol "iva_pendiente_acreditar". `) +
           `Cada pago liberaría IVA que el mayor nunca aparcó. Apunta el rol a la cuenta de IVA ` +
           `pendiente de la balanza (mnemosine account role set iva_pendiente_acreditar <cuenta>) o ` +
-          `corrige la tasa de los documentos.`
+          `corrige la tasa de los documentos. Un documento cuyo IVA ya acreditó el sistema anterior dice ` +
+          `"ivaPending": false: conserva su tasa, y no se aparca ni se libera nada por él.`
       )
     );
   }
@@ -498,9 +522,10 @@ export async function writeOpeningBills(
                 currency_code = $3, exchange_rate = $13, bill_date = $4, due_date = $5, cfdi_uuid = $6,
                 cfdi_cancellation_noted_at = CASE WHEN lower(cfdi_uuid) IS NOT DISTINCT FROM lower($12::text)
                                                   THEN cfdi_cancellation_noted_at END,
-                journal_entry_id = $7, updated_at = NOW()
+                journal_entry_id = $7, opening_iva_pending = $14, updated_at = NOW()
           WHERE id = $11 AND entity_id = $8 AND status = 'approved' AND amount_paid = 0`,
-        [...values, d.replacesId, d.cfdiUuid, d.exchangeRate ?? '1']
+        // $14: whether its IVA is pending, what a payment's release and the DIOT read (migration 374).
+        [...values, d.replacesId, d.cfdiUuid, d.exchangeRate ?? '1', d.ivaPending]
       );
       if (r.rowCount !== 1) {
         throw new ConflictError(
@@ -514,12 +539,12 @@ export async function writeOpeningBills(
       const inserted = await client.query<{ id: string }>(
         `INSERT INTO bills (vendor_id, subtotal, tax_amount, total_amount, amount_due, currency_code, bill_date,
                             due_date, cfdi_uuid, journal_entry_id, entity_id, bill_number,
-                            vendor_invoice_number, status, approved_by, approved_at, description, created_by,
-                            exchange_rate)
-         VALUES ($1, $9, $10, $2, $2, $3, $4, $5, $6, $7, $8, $11, $12, 'approved', $13, NOW(), $14, $13, $15)
+                            opening_iva_pending, vendor_invoice_number, status, approved_by, approved_at,
+                            description, created_by, exchange_rate)
+         VALUES ($1, $9, $10, $2, $2, $3, $4, $5, $6, $7, $8, $11, $16, $12, 'approved', $13, NOW(), $14, $13, $15)
          RETURNING id`,
         [...values, billNumber, d.vendorInvoiceNumber, userId, `Open at the opening balance · ${d.accountCode}`,
-         d.exchangeRate ?? '1']
+         d.exchangeRate ?? '1', d.ivaPending]
       );
       billId = inserted.rows[0].id;
     }

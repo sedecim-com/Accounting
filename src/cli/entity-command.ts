@@ -15,6 +15,7 @@ import {
   setEntityMinimumWageZone,
 } from '../services/payroll/mx/minimum-wage-zone.js';
 import { MINIMUM_WAGE_ZONES } from '../database/enums.js';
+import { declareBorderRegion, parseBorderRegionDeclaration } from '../services/jurisdiction/border-region.js';
 import { registerEntityRiskPremium } from './entity-risk-premium-command.js';
 import type { Palette } from './palette.js';
 import {
@@ -354,24 +355,32 @@ export function registerEntityCommand(program: Command, deps: EntityCommandDeps)
   optionByKey(edit, '--tax-postal-code <cp>', 'help.entity.edit.option.tax_postal_code');
   optionByKey(edit, '--imss-registration <number>', 'help.entity.edit.option.imss_registration');
   optionByKey(edit, '--minimum-wage-zone <zone>', 'help.entity.option.minimum_wage_zone', ZONE_PARAMS);
+  optionByKey(edit, '--border-region <region>', 'help.entity.edit.option.border_region');
+  optionByKey(edit, '--border-region-from <date>', 'help.entity.edit.option.border_region_from');
+  optionByKey(edit, '--border-region-evidence <text>', 'help.entity.edit.option.border_region_evidence');
   optionByKey(edit, '--reason <text>', 'help.entity.edit.option.reason');
   optionByKey(edit, '--json', 'help.entity.edit.option.json');
-  declareRisk(edit, { risk: 'escritura', agent: false, writes: 'legal_entities.tax_regime/tax_postal_code/imss_registro_patronal/minimum_wage_zone' });
+  declareRisk(edit, { risk: 'escritura', agent: false, writes: 'legal_entities.tax_regime/tax_postal_code/imss_registro_patronal/minimum_wage_zone/border_region' });
   edit.addHelpText('after', EXAMPLES.edit);
   edit.action((idOrName: string, _opts: ListOpts, command: Command) =>
     run(async () => {
       const opts = globalsOf<ListOpts & {
         taxRegime?: string; taxPostalCode?: string; imssRegistration?: string; minimumWageZone?: string; reason?: string; json?: boolean;
+        borderRegion?: string; borderRegionFrom?: string; borderRegionEvidence?: string;
       }>(command);
       bootstrapTenant(opts.tenant);
       if (opts.minimumWageZone !== undefined) parseMinimumWageZone(opts.minimumWageZone);
+      const border = opts.borderRegion === undefined
+        ? undefined
+        : { region: opts.borderRegion, from: opts.borderRegionFrom, evidence: opts.borderRegionEvidence };
+      if (border) parseBorderRegionDeclaration(border);
       const { ctx } = await resolveActiveEntity({ entity: idOrName }, { home: deps.home });
       const reviewer = await resolveReviewer(ctx.tenantId, opts.user);
       const audit = { userId: reviewer.userId, tenantId: ctx.tenantId, reason: opts.reason };
       // The zone is a payroll datum with its own writer. The fiscal profile is
       // written first, and only when one of its flags is given (or to say that
       // nothing was), so a refused regime leaves the zone untouched too.
-      const zoneOnly = opts.minimumWageZone !== undefined && opts.taxRegime === undefined &&
+      const zoneOnly = (opts.minimumWageZone !== undefined || border !== undefined) && opts.taxRegime === undefined &&
         opts.taxPostalCode === undefined && opts.imssRegistration === undefined;
       const profile = zoneOnly
         ? undefined
@@ -384,8 +393,9 @@ export function registerEntityCommand(program: Command, deps: EntityCommandDeps)
       const zone = opts.minimumWageZone === undefined
         ? undefined
         : await setEntityMinimumWageZone(ctx.entityId, ctx.tenantId, opts.minimumWageZone, audit);
+      const region = border === undefined ? undefined : await declareBorderRegion(ctx.entityId, ctx.tenantId, border, audit);
       if (opts.json) {
-        render([{ id: ctx.entityId, ...profile, ...zone }], { json: true });
+        render([{ id: ctx.entityId, ...profile, ...zone, ...region }], { json: true });
         return;
       }
       const p = deps.palette;
@@ -400,6 +410,9 @@ export function registerEntityCommand(program: Command, deps: EntityCommandDeps)
       }
       if (zone) {
         process.stdout.write(`${p.green('✔')} ${t('platform.entity.edit.zone_updated', { name: p.bold(ctx.entityName), zone: zone.minimum_wage_zone })}\n`);
+      }
+      if (region) {
+        process.stdout.write(`${p.green('✔')} ${t('platform.entity.edit.border_region_updated', { name: p.bold(ctx.entityName), region: region.border_region, from: region.border_region_from })}\n`);
       }
     })
   );

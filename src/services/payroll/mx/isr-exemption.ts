@@ -5,6 +5,7 @@ import { legalParameterAt } from '../../jurisdiction/legal-parameters.js';
 import { getPolicy } from '../../policy/policy-service.js';
 import { getTaxParameters, requiredParameter } from '../tax-engine/tax-tables.js';
 import { earnsTheMinimumWage } from './minimum-wage-worker.js';
+import { SOCIAL_WELFARE_EARNING, socialWelfareRoom } from './social-welfare-exemption.js';
 
 // ============================================================
 // THE EXEMPT PART OF AN EARNING (LISR art. 93 · #297, MNE-001-062)
@@ -18,7 +19,8 @@ import { earnsTheMinimumWage } from './minimum-wage-worker.js';
 // Each earning now carries both parts. The same fraction exempts the vacation
 // premium up to 15 UMA a year, a cap of its own (MNE-001-063). Overtime
 // (fr. I, MNE-001-110) has a cap of another shape, per week of the period and
-// not per year: see `overtimeParts` below.
+// not per year: see `overtimeParts` below. The rest day worked shares it
+// (MNE-001-937).
 //
 // WHERE EACH NUMBER COMES FROM.
 //   · The cap, in UMA, is law with a validity date: `legal_parameters`, keys
@@ -39,6 +41,17 @@ export const YEAR_END_BONUS_EXEMPT_CAP_KEY = 'income_tax.exempt_cap.aguinaldo_um
 
 /** The art. 93 fr. XIV cap for the vacation premium, in daily UMA per calendar year. */
 export const VACATION_PREMIUM_EXEMPT_CAP_KEY = 'income_tax.exempt_cap.vacation_premium_uma';
+/**
+ * The art. 93 fr. XIV cap for the PTU, in daily UMA per calendar year
+ * (migration 375). The earning type `ptu` is named here first: the PTU run of
+ * MNE-001-943 (#1419) must write its lines with this same type.
+ */
+export const PTU_EXEMPT_CAP_KEY = 'income_tax.exempt_cap.ptu_uma';
+export const PTU_EARNING = 'ptu';
+
+/** The art. 93 fr. XIV cap for the Sunday premium, in daily UMA per Sunday worked (migration 375). */
+export const SUNDAY_PREMIUM_EXEMPT_CAP_KEY = 'income_tax.exempt_cap.sunday_premium_uma_per_sunday';
+export const SUNDAY_PREMIUM_EARNING = 'sunday_premium';
 
 /**
  * The earning types with a cap of their own (see migration 008), and the key
@@ -47,6 +60,7 @@ export const VACATION_PREMIUM_EXEMPT_CAP_KEY = 'income_tax.exempt_cap.vacation_p
 const EXEMPT_CAP_BY_EARNING_TYPE: Readonly<Record<string, string>> = {
   aguinaldo: YEAR_END_BONUS_EXEMPT_CAP_KEY,
   prima_vacacional: VACATION_PREMIUM_EXEMPT_CAP_KEY,
+  [PTU_EARNING]: PTU_EXEMPT_CAP_KEY,
 };
 
 /** The two parts of one earning for ISR. They always add up to its amount. */
@@ -76,6 +90,8 @@ export interface IsrExemptionContext {
   entityId: string;
   /** Calendar days of the pay period, inclusive: the weeks of service of fr. I. */
   periodDays: number;
+  /** 'YYYY-MM-DD', the first day of the pay period: the Sundays of fr. XIV are counted from it. */
+  periodStart?: string;
   /**
    * `employees.annual_salary`, the contractual wage: whether the worker earns
    * the minimum wage of their zone (fr. I, first sentence). Absent = unknown,
@@ -90,6 +106,12 @@ export const OVERTIME_EXEMPT_SHARE_KEY = 'income_tax.exempt_share.overtime';
 export const OVERTIME_EXEMPT_CAP_KEY = 'income_tax.exempt_cap.overtime_uma_per_week';
 /** LFT art. 66: the double-paid overtime hours a week; dated by the reform of DOF 01-05-2026. */
 export const OVERTIME_WEEKLY_HOURS_KEY = 'labor.overtime.double_hours_per_week';
+/**
+ * LISR art. 93 fr. I: the pay for work on a rest day with no other day in its
+ * place. Fr. I exempts it with the overtime's 50 % and under the same 5 UMA
+ * a week, so it reads the overtime's law and shares its room (MNE-001-937).
+ */
+export const REST_DAY_WORKED_EARNING = 'rest_day_worked';
 /** The panel key: whether the firm applies the fr. I exemption at all. */
 export const OVERTIME_POLICY_KEY = 'overtime_isr_exemption';
 export const OVERTIME_POLICIES = ['exempt_by_law', 'taxed_in_full'] as const;
@@ -125,6 +147,7 @@ export async function isrPartsOf(
   const rooms = new Map<string, Decimal>();
   const parts: IsrParts[] = [];
   let overtime: OvertimeLaw | null = null;
+  let sundays: SundayLaw | null = null;
   for (const e of earnings) {
     const capKey = Object.hasOwn(EXEMPT_CAP_BY_EARNING_TYPE, e.earning_type)
       ? EXEMPT_CAP_BY_EARNING_TYPE[e.earning_type]
@@ -141,6 +164,20 @@ export async function isrPartsOf(
       const p = overtimeParts(e, overtime);
       overtime.room = overtime.room.minus(p.exempt);
       parts.push(p);
+    } else if (mx && e.earning_type === REST_DAY_WORKED_EARNING) {
+      overtime ??= await overtimeLaw(mx);
+      const p = overtimeParts(e, overtime);
+      overtime.room = overtime.room.minus(p.exempt);
+      parts.push(p);
+    } else if (mx && e.earning_type === SUNDAY_PREMIUM_EARNING) {
+      sundays ??= await sundayLaw(mx);
+      parts.push(splitAgainstCap(e.amount, sundays.left > 0 ? sundays.cap : 0));
+      sundays.left -= 1;
+    } else if (mx && e.earning_type === SOCIAL_WELFARE_EARNING) {
+      const left = rooms.get(e.earning_type) ?? (await socialWelfareRoom(mx, earnings));
+      const welfare = splitAgainstCap(e.amount, left);
+      rooms.set(e.earning_type, left.minus(welfare.exempt));
+      parts.push(welfare);
     } else {
       parts.push({ exempt: new Decimal(0), taxable: new Decimal(e.amount) });
     }
@@ -193,9 +230,14 @@ interface OvertimeLaw {
 // still bind it: the reading that can only tax more. See `earnsTheMinimumWage`
 // (minimum-wage-worker.ts), which the ISR withholding of art. 96 reads too.
 //
-// FIXME(#125): work on a rest day with no substitute day, which shares this
-// same 50 % and this same 5 UMA cap, is NOT exempted: no earning type carries
-// it yet, so it is taxed whole (over-withholding).
+// THE REST DAY WORKED (MNE-001-937). Work on a rest day with no other day
+// enjoyed in its place is in both sentences of fr. I, next to the overtime,
+// under one exemption and one cap: the 50 %, the 5 UMA a week and the
+// panel's answer are the overtime's, and both earnings consume ONE room, in
+// this paycheck and across the other runs of the period. Its line needs no `hours`: the dated weekly limit read above
+// (OVERTIME_WEEKLY_HOURS_KEY) is a limit of double-paid overtime hours, and a
+// rest day takes none of it. Text in src/ai/docs/payroll.md, read 2026-12-12
+// (last reform DOF 13-11-2026).
 async function overtimeLaw(mx: IsrExemptionContext): Promise<OvertimeLaw> {
   const answer = await getPolicy({ tenantId: mx.tenantId, entityId: mx.entityId }, OVERTIME_POLICY_KEY);
   const policy = OVERTIME_POLICIES.find((p) => p === answer.value);
@@ -252,7 +294,8 @@ async function weeksOfService(mx: IsrExemptionContext): Promise<Decimal> {
 
 /**
  * What OTHER runs of the same pay period already used for this employee: the
- * exempt overtime and its hours. The cap and the LFT limit are per week of
+ * exempt part of fr. I (overtime and rest day worked, one room) and the
+ * overtime hours. The cap and the LFT limit are per week of
  * service, and an off-cycle, correction, bonus or final run of the same
  * period pays the same weeks. The run being calculated is left out, and only
  * runs that count are read, the statuses `exemptRoom` reads.
@@ -262,13 +305,14 @@ async function weeksOfService(mx: IsrExemptionContext): Promise<Decimal> {
  */
 async function overtimeUsedByOtherRuns(mx: IsrExemptionContext): Promise<{ exempt: Decimal; hours: Decimal }> {
   const r = await query<{ exempt: string; hours: string }>(
-    `SELECT COALESCE(SUM(pe.isr_exempt_amount), 0) AS exempt, COALESCE(SUM(pe.hours), 0) AS hours
+    `SELECT COALESCE(SUM(pe.isr_exempt_amount), 0) AS exempt,
+            COALESCE(SUM(pe.hours) FILTER (WHERE pe.earning_type = 'overtime'), 0) AS hours
        FROM paycheck_earnings pe
        JOIN paychecks p ON p.id = pe.paycheck_id
        JOIN pay_runs pr ON pr.id = p.pay_run_id
       WHERE p.tenant_id = $1
         AND p.employee_id = $2
-        AND pe.earning_type = 'overtime'
+        AND pe.earning_type IN ('overtime', 'rest_day_worked')
         AND pr.status IN ('calculated', 'approved', 'paid')
         AND pr.id <> $3
         AND pr.pay_period_id = (SELECT pay_period_id FROM pay_runs WHERE id = $3 AND tenant_id = $1)`,
@@ -278,12 +322,12 @@ async function overtimeUsedByOtherRuns(mx: IsrExemptionContext): Promise<{ exemp
 }
 
 /**
- * One overtime line against the law: its hours are taken from what is left
- * of the period's limit, and its exempt share is capped by what is left of
- * the period's room.
+ * One fr. I line against the law: an overtime line's hours are taken from
+ * what is left of the period's limit, and the exempt share of any fr. I line
+ * is capped by what is left of the period's room.
  */
 function overtimeParts(e: IsrEarning, law: OvertimeLaw): IsrParts {
-  if (law.policy === 'exempt_by_law') {
+  if (law.policy === 'exempt_by_law' && e.earning_type === 'overtime') {
     const hours: unknown = e.hours;
     if (typeof hours !== 'number' || !Number.isFinite(hours) || hours < 0) {
       throw new ValidationError(
@@ -305,6 +349,59 @@ function overtimeParts(e: IsrEarning, law: OvertimeLaw): IsrParts {
     }
   }
   return splitAgainstCap(e.amount, Decimal.min(law.room, new Decimal(e.amount).times(law.share).toDecimalPlaces(2)));
+}
+
+// ── LISR ART. 93 FR. XIV · THE SUNDAY PREMIUM (MNE-001-937) ──
+//
+// Fr. XIV exempts the Sunday premium up to one minimum wage for each Sunday
+// worked (text in src/ai/docs/payroll.md, read 2026-12-12): one daily UMA of
+// the payment date per Sunday (migration 375).
+//
+// No column says how many Sundays a line pays, so ONE LINE IS ONE SUNDAY,
+// each with its own UMA (not pooled), and a period exempts no more lines than
+// the Sundays in its calendar, counting the Sunday-premium lines of the other
+// runs of the same period. A line beyond them is taxed whole. Two Sundays in
+// one line get one UMA: the reading that can only withhold more.
+interface SundayLaw {
+  cap: Decimal;
+  left: number;
+}
+
+async function sundayLaw(mx: IsrExemptionContext): Promise<SundayLaw> {
+  if (!mx.periodStart) {
+    throw new AccountingError(
+      'SUNDAY_PREMIUM_PERIOD_UNKNOWN',
+      'A Sunday premium needs the period start to count the Sundays of the period (LISR art. 93 fr. XIV), and this paycheck has none.'
+    );
+  }
+  const year = Number(mx.payDate.slice(0, 4));
+  const cap = await legalParameterAt('MX', SUNDAY_PREMIUM_EXEMPT_CAP_KEY, mx.payDate);
+  const params = await getTaxParameters('MX', year, mx.payDate);
+  const uma = requiredParameter(params, 'uma_daily', 'MX', year);
+  const r = await query<{ sundays: string }>(
+    `SELECT COUNT(*) AS sundays
+       FROM paycheck_earnings pe
+       JOIN paychecks p ON p.id = pe.paycheck_id
+       JOIN pay_runs pr ON pr.id = p.pay_run_id
+      WHERE p.tenant_id = $1
+        AND p.employee_id = $2
+        AND pe.earning_type = 'sunday_premium'
+        AND pr.status IN ('calculated', 'approved', 'paid')
+        AND pr.id <> $3
+        AND pr.pay_period_id = (SELECT pay_period_id FROM pay_runs WHERE id = $3 AND tenant_id = $1)`,
+    [mx.tenantId, mx.employeeId, mx.payRunId]
+  );
+  return {
+    cap: new Decimal(cap.value).times(String(uma)).toDecimalPlaces(2),
+    left: sundaysIn(mx.periodStart, mx.periodDays) - Number(r.rows[0]?.sundays ?? 0),
+  };
+}
+
+/** The Sundays among `days` calendar days from `start` ('YYYY-MM-DD'), inclusive. */
+function sundaysIn(start: string, days: number): number {
+  const first = new Date(`${start}T00:00:00Z`).getUTCDay();
+  const toFirstSunday = (7 - first) % 7;
+  return days > toFirstSunday ? Math.floor((days - 1 - toFirstSunday) / 7) + 1 : 0;
 }
 
 /** An earning row as stored: its flag, and the parts written since migration 094. */

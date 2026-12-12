@@ -3032,7 +3032,7 @@ export const E4_1: Criterio[] = [
     paquete: 'E4.1',
     id: 'vacation-premium-exempt-and-cfdi-states-the-split',
     enunciado:
-      'The vacation premium is taxed only above 15 UMA a year (LISR art. 93 fr. XIV), and the payroll CFDI declares the exempt and taxable parts the ISR was computed with',
+      'The vacation premium is taxed only above 15 UMA a year (LISR art. 93 fr. XIV), and the payroll CFDI declares the exempt and taxable parts the ISR was computed with; the PTU (15 UMA a year), the Sunday premium (1 UMA per Sunday) and social welfare (its annual cap) are split the same way',
     mutantes: [
       {
         archivo: 'src/services/payroll/mx/isr-exemption.ts',
@@ -3060,6 +3060,30 @@ export const E4_1: Criterio[] = [
         a: 'return { exempt: new Decimal(0), taxable: new Decimal(row.amount) };',
         porque:
           'THE LITERAL OF #297: the payroll CFDI declares every perception with no exempt part, and contradicts the ISR withheld on it',
+      },
+      {
+        archivo: 'src/services/payroll/mx/isr-exemption.ts',
+        de: '  [PTU_EARNING]: PTU_EXEMPT_CAP_KEY,',
+        a: '',
+        porque: 'THE DEFECT OF MNE-001-937 FOR THE PTU: it loses its 15 UMA and is taxed whole again, on the one paycheck of May the worker reads most closely',
+      },
+      {
+        archivo: 'src/services/payroll/mx/isr-exemption.ts',
+        de: 'parts.push(splitAgainstCap(e.amount, sundays.left > 0 ? sundays.cap : 0));',
+        a: 'parts.push(splitAgainstCap(e.amount, sundays.cap));',
+        porque: 'every Sunday-premium line gets its UMA, beyond the Sundays of the period: splitting one Sunday in lines exempts it twice, and ISR is under-withheld',
+      },
+      {
+        archivo: 'src/services/payroll/mx/social-welfare-exemption.ts',
+        de: 'return Decimal.max(capMxn, limitMxn.minus(income)).minus(r.rows[0]?.used ?? 0);',
+        a: 'return limitMxn.minus(r.rows[0]?.used ?? 0);',
+        porque: 'social welfare is exempt up to 7 annual UMA whatever the year\'s income: a worker past the limit keeps the whole exemption instead of 1 annual UMA, and ISR is under-withheld',
+      },
+      {
+        archivo: 'src/database/migrations/375_the_ptu_sunday_premium_and_social_welfare_caps_come_from_art_93.sql',
+        de: "('MX', 'income_tax.exempt_cap.ptu_uma', '2016-01-28', '15.0000', 'UMA',",
+        a: "('MX', 'income_tax.exempt_cap.ptu_uma', '2016-01-28', '30.0000', 'UMA',",
+        porque: 'the PTU is given the 30 UMA of the aguinaldo: twice the exemption the law allows, and ISR under-withheld',
       },
     ],
     evaluar: () => {
@@ -3089,6 +3113,26 @@ export const E4_1: Criterio[] = [
         return falla('nothing declares the stored parts: the payroll CFDI invents its exempt amounts again');
       }
 
+      // MNE-001-937: the PTU, the Sunday premium and social welfare.
+      if (!/\[PTU_EARNING\]: PTU_EXEMPT_CAP_KEY,/.test(src)) {
+        return falla('the PTU has no cap of its own: it is taxed whole again (MNE-001-937)');
+      }
+      if (!/parts\.push\(splitAgainstCap\(e\.amount, sundays\.left > 0 \? sundays\.cap : 0\)\);/.test(src)) {
+        return falla('the Sunday premium is not held to one UMA per Sunday of the period (MNE-001-937)');
+      }
+      const welfare = 'src/services/payroll/mx/social-welfare-exemption.ts';
+      if (!existe(welfare) || !/return Decimal\.max\(capMxn, limitMxn\.minus\(income\)\)\.minus\(r\.rows\[0\]\?\.used \?\? 0\);/.test(codigoDe(welfare))) {
+        return falla('the social-welfare room no longer falls to 1 annual UMA past the income limit (MNE-001-937)');
+      }
+      const caps = 'src/database/migrations/375_the_ptu_sunday_premium_and_social_welfare_caps_come_from_art_93.sql';
+      if (!existe(caps) || !/'income_tax\.exempt_cap\.ptu_uma', '2016-01-28', '15\.0000', 'UMA',/.test(sinProsa(crudoDe(caps)))) {
+        return falla('migration 375 no longer seeds the PTU cap as 15 UMA with its date');
+      }
+      if (!existe('tests/payroll/mx/fraction-xiv-and-social-welfare-exemption.spec.ts') ||
+          !existe('tests/integration/mne-001-937-ptu-sunday-premium-social-welfare.int.spec.ts')) {
+        return falla('no test runs the PTU, Sunday premium and social-welfare caps (MNE-001-937)');
+      }
+
       const unit = 'tests/payroll/mx/vacation-premium-exemption.spec.ts';
       if (!existe(unit) || !/1759\.65/.test(crudoDe(unit)) || !existe('tests/payroll/mx/payroll-cfdi-exempt-amounts.spec.ts')) {
         return falla('no unit test pins 15 × 117.31 for the premium or the CFDI figures');
@@ -3102,7 +3146,7 @@ export const E4_1: Criterio[] = [
     paquete: 'E4.1',
     id: 'overtime-exempt-by-fraction-one-as-the-panel-says',
     enunciado:
-      'Overtime is exempt by half, up to 5 UMA of the payment date per week of the period and within the dated LFT limit (LISR art. 93 fr. I), and in full for a worker who earns the minimum wage of their zone, unless the panel key overtime_isr_exemption says to tax it whole',
+      'Overtime is exempt by half, up to 5 UMA of the payment date per week of the period and within the dated LFT limit (LISR art. 93 fr. I), and in full for a worker who earns the minimum wage of their zone, unless the panel key overtime_isr_exemption says to tax it whole; the rest day worked shares that exemption and its room',
     mutantes: [
       {
         archivo: 'src/services/payroll/mx/isr-exemption.ts',
@@ -3160,6 +3204,20 @@ export const E4_1: Criterio[] = [
         porque:
           'THE DEFECT OF MNE-001-633, made worse: the overtime of a worker who earns the minimum wage of their zone is taxed whole, while fr. I exempts all of it',
       },
+      {
+        archivo: 'src/services/payroll/mx/isr-exemption.ts',
+        de: '} else if (mx && e.earning_type === REST_DAY_WORKED_EARNING) {',
+        a: "} else if (mx && e.earning_type === 'rest_day_worked_by_law') {",
+        porque:
+          'THE DEFECT OF MNE-001-937: the rest day worked falls back to the plain branch and is taxed whole, while fr. I exempts it in the same words as the overtime',
+      },
+      {
+        archivo: 'src/services/payroll/mx/isr-exemption.ts',
+        de: "AND pe.earning_type IN ('overtime', 'rest_day_worked')",
+        a: "AND pe.earning_type = 'overtime'",
+        porque:
+          'the rest day exempted in an off-cycle run of the period stops coming off the room it shares with the overtime: the same weeks get the 5 UMA twice, and ISR is under-withheld',
+      },
     ],
     evaluar: () => {
       // #297 (MNE-001-110). Fraction I: half the double-paid overtime, capped
@@ -3190,6 +3248,13 @@ export const E4_1: Criterio[] = [
           !/annualSalary: emp\.annual_salary,/.test(codigoDe('src/services/payroll/common/paycheck-service.ts'))) {
         return falla('the overtime of a worker who earns the minimum wage of their zone is no longer exempt in full (fr. I, first sentence, MNE-001-633)');
       }
+      if (!/\} else if \(mx && e\.earning_type === REST_DAY_WORKED_EARNING\) \{/.test(src) ||
+          !/export const REST_DAY_WORKED_EARNING = 'rest_day_worked';/.test(src)) {
+        return falla('the rest day worked has no fr. I branch: it is taxed whole again (MNE-001-937)');
+      }
+      if (!/AND pe\.earning_type IN \('overtime', 'rest_day_worked'\)/.test(src)) {
+        return falla('the rest day worked of other runs of the period no longer shares the overtime room (MNE-001-937)');
+      }
       if (!/getPolicy\(\{ tenantId: mx\.tenantId, entityId: mx\.entityId \}, OVERTIME_POLICY_KEY\)/.test(src)) {
         return falla('the overtime_isr_exemption key has no reader: the panel decides nothing');
       }
@@ -3209,8 +3274,9 @@ export const E4_1: Criterio[] = [
       if (!existe(unit) || !/1256\.89/.test(crudoDe(unit))) {
         return falla('no unit test pins 5 × 117.31 × 15/7 for a quincena of overtime');
       }
-      return existe('tests/integration/mne-001-110-overtime-exemption.int.spec.ts')
-        ? ok('overtime is split by half against 5 UMA a week of the payment date, within the dated LFT limit, as the panel says')
+      return existe('tests/integration/mne-001-110-overtime-exemption.int.spec.ts') &&
+        existe('tests/integration/mne-001-937-rest-day-worked-exemption.int.spec.ts')
+        ? ok('overtime and the rest day worked are split by half against one room of 5 UMA a week of the payment date, overtime within the dated LFT limit, as the panel says')
         : falla('no test RUNS the overtime exemption against a migrated database');
     },
   },

@@ -3747,6 +3747,9 @@
         {"name":"idOrName","type":"string","required":true}
       ],
       "options": [
+        {"name":"borderRegion","flags":"--border-region <region>","type":"string","required":false},
+        {"name":"borderRegionEvidence","flags":"--border-region-evidence <text>","type":"string","required":false},
+        {"name":"borderRegionFrom","flags":"--border-region-from <date>","type":"string","required":false},
         {"name":"entity","flags":"-e, --entity <idOrName>","type":"string","required":false},
         {"name":"imssRegistration","flags":"--imss-registration <number>","type":"string","required":false},
         {"name":"json","flags":"--json","type":"boolean","required":false},
