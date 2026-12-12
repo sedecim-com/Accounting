@@ -4,7 +4,7 @@ vi.mock('../../../src/database/connection.js', () => ({ query: vi.fn(), withTran
 
 import { DECISIONS, getDecision } from '../../../src/services/xml-ingestion/cfdi-decisions.js';
 import {
-  answerablePending, answeredPerDocument, answerWithoutEntry, documentAnswers, optionsText,
+  answerablePending, answeredPerDocument, answeredRole, answerWithoutEntry, documentAnswers, optionsText,
 } from '../../../src/services/xml-ingestion/decision-answers.js';
 
 // MNE-001-906 (#1075), part 1: which decisions a person answers for one CFDI,
@@ -59,14 +59,9 @@ describe('an answer the entry cannot honour yet keeps the CFDI held', () => {
   it('«no_deducible» is judged like any other answer: posted when the entry carries its role, held when it does not', () => {
     const nonDeductibleEntry = judged(['gasto_no_deducible', 'cxp']);
     expect(answerWithoutEntry({ efectivo_no_deducible: 'no_deducible' }, nonDeductibleEntry)).toBeNull();
-    expect(answerWithoutEntry({ efectivo_no_deducible: 'no_deducible', combustible_efectivo: 'gasto' }, nonDeductibleEntry)).toBeNull();
-    // The classifier followed an earlier «gasto»: the entry would credit the IVA of an expense answered non-deductible.
-    expect(answerWithoutEntry({ efectivo_no_deducible: 'gasto', combustible_efectivo: 'no_deducible' }, expenseEntry)).toEqual({
+    expect(answerWithoutEntry({ combustible_efectivo: 'no_deducible' }, expenseEntry)).toEqual({
       decision: 'combustible_efectivo', answer: 'no_deducible', role: 'gasto_no_deducible', why: 'not_followed',
     });
-    // An asset bought in cash above the limit: two answers that move the expense, and one entry.
-    expect(answerWithoutEntry({ gasto_vs_activo: 'activo_fijo', efectivo_no_deducible: 'no_deducible' }, judged(['activo_fijo', 'iva_pendiente_acreditar', 'cxp'])))
-      .toMatchObject({ decision: 'efectivo_no_deducible', why: 'not_followed' });
   });
 
   it('an answer whose role has no line in the entry the classifier proposes', () => {
@@ -99,5 +94,69 @@ describe('an answer the entry cannot honour yet keeps the CFDI held', () => {
     expect(answerWithoutEntry({}, expenseEntry)).toBeNull();
     // A value the decision does not offer names no role: the verb refuses it before it is stored.
     expect(answerWithoutEntry({ efectivo_no_deducible: 'deducible' }, expenseEntry)).toBeNull();
+  });
+});
+
+// MNE-001-1004 (#1073): every answer of a CFDI counts, not only the first one in the order of DECISIONS.
+describe('what the answers of one CFDI ask together', () => {
+  it('answers that agree give one role, whatever their order', () => {
+    expect(answeredRole({ gasto_vs_activo: 'gasto', efectivo_no_deducible: 'no_deducible' })).toEqual({ role: 'gasto_no_deducible' });
+    expect(answeredRole({ efectivo_no_deducible: 'no_deducible', gasto_vs_activo: 'gasto' })).toEqual({ role: 'gasto_no_deducible' });
+    expect(answeredRole({ efectivo_no_deducible: 'gasto', gasto_vs_activo: 'activo_fijo' })).toEqual({ role: 'activo_fijo' });
+    expect(answeredRole({ efectivo_no_deducible: 'no_deducible', combustible_efectivo: 'no_deducible' })).toEqual({ role: 'gasto_no_deducible' });
+    expect(answeredRole({ efectivo_no_deducible: 'gasto', combustible_efectivo: 'gasto' })).toEqual({ role: 'gasto' });
+    expect(answeredRole({})).toEqual({ role: null });
+  });
+
+  it('only the decisions answered per document count: the firm\'s panel answers are not among them', () => {
+    expect(answeredRole({ consumo_restaurante: 'no_deducible', ieps_acreditable: 'acreditable' })).toEqual({ role: null });
+    expect(answeredRole({ gasto_vs_activo: 'activo_fijo', ieps_acreditable: 'acreditable' })).toEqual({ role: 'activo_fijo' });
+  });
+
+  it('«gasto» to a decision that offered the role another answer chose contradicts it: a combination, with no key', () => {
+    expect(answeredRole({ efectivo_no_deducible: 'gasto', combustible_efectivo: 'no_deducible' })).toEqual({
+      combination: 'efectivo_no_deducible = gasto, combustible_efectivo = no_deducible',
+    });
+    expect(answeredRole({ efectivo_no_deducible: 'no_deducible', combustible_efectivo: 'gasto' })).toEqual({
+      combination: 'efectivo_no_deducible = no_deducible, combustible_efectivo = gasto',
+    });
+  });
+
+  it('an asset or an inventory answered non-deductible follows capitalized_purchase_not_deductible, and holds by default', () => {
+    const asset = { gasto_vs_activo: 'activo_fijo', efectivo_no_deducible: 'no_deducible' };
+    const held = { combination: 'gasto_vs_activo = activo_fijo, efectivo_no_deducible = no_deducible', panelKey: 'capitalized_purchase_not_deductible' };
+    expect(answeredRole(asset)).toEqual(held);
+    expect(answeredRole(asset, 'hold')).toEqual(held);
+    expect(answeredRole(asset, 'not_a_value')).toEqual(held);
+    expect(answeredRole(asset, 'vat_to_non_deductible_expense')).toEqual({ role: 'activo_fijo', vatToNonDeductible: true });
+    expect(answeredRole({ gasto_vs_activo: 'inventario', combustible_efectivo: 'no_deducible' }, 'vat_to_non_deductible_expense'))
+      .toEqual({ role: 'inventario', vatToNonDeductible: true });
+  });
+
+  it('any other two roles have no entry: a combination, with no key', () => {
+    expect(answeredRole({ gasto_vs_activo: 'activo_fijo', anticipo_o_gasto: 'anticipo' }, 'vat_to_non_deductible_expense')).toEqual({
+      combination: 'gasto_vs_activo = activo_fijo, anticipo_o_gasto = anticipo',
+    });
+    expect(answeredRole({ efectivo_no_deducible: 'no_deducible', por_cuenta_terceros: 'cxc_tercero' })).toEqual({
+      combination: 'efectivo_no_deducible = no_deducible, por_cuenta_terceros = cxc_tercero',
+    });
+  });
+
+  it('the door holds a combination naming every answer, and the key when the key decides', () => {
+    const entry = { lineRoles: new Set(['activo_fijo', 'iva_pendiente_acreditar', 'cxp']), openedOffRoleAccount: {} };
+    const asset = { gasto_vs_activo: 'activo_fijo', efectivo_no_deducible: 'no_deducible' };
+    expect(answerWithoutEntry(asset, entry)).toEqual({
+      why: 'combination',
+      answers: 'gasto_vs_activo = activo_fijo, efectivo_no_deducible = no_deducible',
+      panelKey: 'capitalized_purchase_not_deductible',
+    });
+    expect(answerWithoutEntry({ efectivo_no_deducible: 'gasto', combustible_efectivo: 'no_deducible' }, entry)).toEqual({
+      why: 'combination', answers: 'efectivo_no_deducible = gasto, combustible_efectivo = no_deducible',
+    });
+    // Under the key's answer the entry carries both roles, and nothing is held.
+    const followed = { lineRoles: new Set(['activo_fijo', 'gasto_no_deducible', 'cxp']), openedOffRoleAccount: {}, capitalizedNotDeductible: 'vat_to_non_deductible_expense' };
+    expect(answerWithoutEntry(asset, followed)).toBeNull();
+    // A purchase with no IVA has no line of IVA to send to 6900: the asset's entry follows both answers.
+    expect(answerWithoutEntry(asset, { ...followed, lineRoles: new Set(['activo_fijo', 'cxp']) })).toBeNull();
   });
 });

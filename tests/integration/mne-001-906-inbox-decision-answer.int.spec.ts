@@ -216,13 +216,13 @@ describe('the same verb answers any blocking decision whose options say where th
       'efectivo_no_deducible:gasto', 'combustible_efectivo:?',
     ]);
 
-    // The classifier follows the first answer only (a finding): «gasto» then «no_deducible» would credit
-    // the IVA of an expense answered non-deductible, so the door holds it.
+    // MNE-001-1004: «deductible, the payment form is wrong» and «non-deductible» about the same cash
+    // payment contradict each other, so the door holds the CFDI naming both answers.
     await answerHeldDecision(f.entityId, doc.id, { decision: 'combustible_efectivo', answer: 'no_deducible' }, f.userId);
     await expect(run(doc.id)).rejects.toMatchObject({
       messageKey: {
-        key: 'error.CFDI_REQUIERE_DECISION.answer_not_followed',
-        params: { decision: 'combustible_efectivo', answer: 'no_deducible', role: 'gasto_no_deducible' },
+        key: 'error.CFDI_REQUIERE_DECISION.answers_combination_not_built',
+        params: { answers: 'efectivo_no_deducible = gasto, combustible_efectivo = no_deducible', panelKey: 'none', id: doc.id },
       },
     });
     expect(await entryOf(doc.id)).toEqual([]);

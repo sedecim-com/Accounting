@@ -127,6 +127,8 @@ export interface PlanDeAsiento {
    * service; the door reads them to hold an answer whose entry does not exist yet.
    */
   documentAnswers?: Record<string, string>;
+  /** MNE-001-1004: the firm's answer to `capitalized_purchase_not_deductible`, read with `documentAnswers` when they are two or more. */
+  capitalizedNotDeductible?: string;
   /**
    * MNE-001-906: the expense roles this plan opened into the document's lines
    * with at least one line coded to an account other than the role's own, and

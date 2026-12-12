@@ -2933,6 +2933,22 @@ export const EN = {
     'Refuse the repoint while the account it leaves has a balance or open documents',
   'policy.role_repoint_with_history.option.warn':
     'Repoint it, and give the balance and the open documents it leaves behind',
+  'policy.capitalized_purchase_not_deductible.question':
+    'A vendor\'s CFDI that a person answered as a fixed asset or inventory and also as non-deductible: where does its IVA, which is not creditable, go?',
+  'policy.capitalized_purchase_not_deductible.impact':
+    'Governs a received CFDI that a person answered in the inbox (`bill inbox answer`) as a fixed asset or inventory (gasto_vs_activo) and as non-deductible (efectivo_no_deducible, combustible_efectivo); pre-registration-service.ts reads it once for each CFDI with two answers or more. With "hold" none is posted: the CFDI waits in the inbox naming both answers and this key. With "vat_to_non_deductible_expense" the asset or the inventory takes the price before IVA, and the IVA is one debit to the non-deductible expense (6900), which the DIOT reads as not creditable.',
+  'policy.capitalized_purchase_not_deductible.rationale':
+    'The IVA of a purchase that is not deductible is not creditable (LIVA art. 5o. fr. I). IAS 16 and IAS 2, as the accounting manual of this system carries them, put non-recoverable taxes in the cost of the asset or the inventory; many firms take that IVA to the non-deductible expense instead. The first is not offered yet: the DIOT reads an IVA that is not creditable from the debit to the non-deductible expense. Holding posts nothing the firm did not choose: the conservative option of ADR-0006.',
+  'policy.capitalized_purchase_not_deductible.why':
+    'Firms differ on where the IVA of an asset bought in cash above the limit goes. Until you choose, I post none: before this key such a CFDI took the first answer only and waited.',
+  'policy.capitalized_purchase_not_deductible.what':
+    'With "hold" I leave the CFDI in the inbox and name both answers. With "vat_to_non_deductible_expense" I post the asset or the inventory at its price and its IVA to the non-deductible expense, and warn that the purchase itself is not deductible either.',
+  'policy.capitalized_purchase_not_deductible.if_skipped':
+    'I hold every CFDI answered both as an asset or inventory and as non-deductible: none is posted.',
+  'policy.capitalized_purchase_not_deductible.option.hold':
+    'Hold it: post none until the firm chooses',
+  'policy.capitalized_purchase_not_deductible.option.vat_to_non_deductible_expense':
+    'The asset or the inventory at its price; its IVA to the non-deductible expense',
 
   'policy.received_cfdi_exchange_rate.question':
     'A vendor\'s CFDI arrives in a currency other than the one the books are kept in: at which exchange rate is it recorded?',
@@ -6671,6 +6687,9 @@ export const EN = {
     'The answer {decision} = {answer} is kept and the CFDI stays held: the entry proposed for it has no line on the role {role}, which the answer names, so posting it would ignore the answer. Nothing was posted.',
   'error.CFDI_REQUIERE_DECISION.answer_entry_not_built':
     'The answer {decision} = {answer} is kept and the CFDI stays held: a line is coded to an account that is neither {account}, the account of the role {role}, nor an expense account (a line coded to an expense account takes {account} by itself), so its amount would not land where the answer says. Code it to {account} with `mnemosine bill inbox edit {id} --line <n> --account {account}` and run it again. Nothing was posted.',
+  /** MNE-001-1004: `answers` is every answer of the CFDI, `decision = value, …`; `panelKey` the key that decides them, or `none`. */
+  'error.CFDI_REQUIERE_DECISION.answers_combination_not_built':
+    'The answers {answers} are kept and the CFDI stays held: {panelKey, select, none {no entry follows all of them together (two answers about the same fact that contradict each other, or two places for the expense at once). Change one with `mnemosine bill inbox answer {id} <decision> <value>` and run it again} other {a purchase answered as an asset or inventory and as non-deductible has an IVA that is not creditable, and where it goes is the firm\'s answer to {panelKey}, which holds it by default. Choose with `mnemosine pending define {panelKey} vat_to_non_deductible_expense`, or change an answer with `mnemosine bill inbox answer {id} <decision> <value>`, and run it again}}. Nothing was posted.',
   /** `DIOT-IVA-NOT-CREDITABLE` (MNE-001-906): a notice of the DIOT and of the IVA paper; `iva` is the month's share, four decimals. */
   'diot.finding.vat_not_creditable':
     'Bill {billNumber}: {iva} of IVA paid this month is not creditable. Its entry took the IVA to the non-deductible expense with the expense itself (LIVA art. 5o. fr. I), so the month credits 0.00 for it, as the ledger did. The DIOT declares the value of its acts with no creditable IVA, and the SAT file declares the {iva} as IVA not creditable for not meeting the requisites: field 37 of the 2025 layout, §3.4 (field 45 for a foreign supplier).',

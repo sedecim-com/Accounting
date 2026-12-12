@@ -20,7 +20,7 @@ import { CODABLE_STATUSES } from './pre-registration-coding.js';
 // ONE RULE SAYS WHICH DECISIONS, read from the decision's own options: a
 // blocking decision is answered per document when EVERY option names the role
 // it posts to, because that is the only kind of answer the classifier turns
-// into an entry (`resolveRoleOverride`). The decisions whose options carry no
+// into an entry (`answeredRole`). The decisions whose options carry no
 // role (a new vendor, a closed period, a cancelled CFDI) are refused: the
 // classifier only asks whether an answer exists, so «do not record» would
 // release the CFDI and post it.
@@ -64,14 +64,22 @@ export const optionsText = (pending: TrailDecision[]): string =>
   pending.map((d) => `${d.id} = ${(d.options ?? []).map((o) => o.value).join(' | ')}`).join('; ');
 
 /** An answer that is kept while the CFDI stays held, and why its entry cannot be posted yet. */
-export interface AnswerWithoutEntry {
-  decision: string;
-  answer: string;
-  role: string;
-  why: 'not_followed' | 'off_role_account';
-  /** `off_role_account`: the code of the account of the role, where the amount should land. */
-  account?: string;
-}
+export type AnswerWithoutEntry =
+  | {
+      decision: string;
+      answer: string;
+      role: string;
+      why: 'not_followed' | 'off_role_account';
+      /** `off_role_account`: the code of the account of the role, where the amount should land. */
+      account?: string;
+    }
+  | {
+      why: 'combination';
+      /** Every answer, as `decision = value, …`. */
+      answers: string;
+      /** The panel key that decides this combination, when one does. */
+      panelKey?: string;
+    };
 
 /** What the door would post, as far as an answer is judged against it. */
 export interface EntryToJudge {
@@ -79,6 +87,53 @@ export interface EntryToJudge {
   lineRoles: ReadonlySet<string>;
   /** `PlanDeAsiento.openedOffRoleAccount`: roles whose amount the plan put on other accounts. */
   openedOffRoleAccount: Readonly<Record<string, string | undefined>>;
+  /** MNE-001-1004: the firm's answer to `capitalized_purchase_not_deductible`, when it was read. */
+  capitalizedNotDeductible?: string;
+}
+
+/** MNE-001-1004: the panel key for a purchase answered both capitalized and non-deductible. */
+export const CAPITALIZED_NOT_DEDUCTIBLE_KEY = 'capitalized_purchase_not_deductible';
+
+/** The roles that put a purchase on the balance sheet, whose IVA the key decides when it is not creditable. */
+const CAPITALIZED = new Set(['activo_fijo', 'inventario']);
+
+/** What the answers of one CFDI ask of its expense line, together, or the combination no entry follows. */
+export type AnsweredRole = { role: string | null; vatToNonDeductible?: true } | { combination: string; panelKey?: string };
+
+/**
+ * MNE-001-1004 · Every answer per document counts, whatever the order of the
+ * questions. The answers that move the expense agree on one role, or they do
+ * not:
+ *
+ * - one role, or none: that role; answers that keep the plain expense: that one; no answer: null.
+ * - the plain expense, answered to a decision that offered the role another answer chose
+ *   (deductible, «the payment form is wrong», against non-deductible): the
+ *   answers contradict each other, and the CFDI waits naming them.
+ * - an asset or an inventory answered non-deductible: its IVA is not creditable
+ *   (LIVA art. 5o. fr. I), and where it goes is the firm's answer to
+ *   `capitalized_purchase_not_deductible`. Any value but
+ *   `vat_to_non_deductible_expense` holds, as its default `hold` does.
+ * - any other two roles (an advance and an asset): no entry follows both.
+ *
+ * Only the decisions answered per document count: a panel answer the
+ * classifier also takes (the firm's policy on restaurant meals) is not a
+ * person's answer for this CFDI.
+ */
+export function answeredRole(answers: Record<string, string>, capitalizedNotDeductible?: string): AnsweredRole {
+  const asked = Object.entries(answers).flatMap(([decision, answer]) => {
+    const d = getDecision(decision);
+    const role = answeredPerDocument(d) ? d.options.find((o) => o.value === answer)?.role : undefined;
+    return d && role ? [{ decision, answer, role, offered: d.options.map((o) => o.role) }] : [];
+  });
+  const moves = [...new Set(asked.map((a) => a.role).filter((r) => r !== 'gasto'))];
+  const refused = asked.some((a) => a.role === 'gasto' && a.offered.some((r) => r !== undefined && moves.includes(r)));
+  if (!refused && moves.length <= 1) return { role: moves[0] ?? (asked.length > 0 ? 'gasto' : null) };
+  const combination = asked.map((a) => `${a.decision} = ${a.answer}`).join(', ');
+  const capitalized = moves.length === 2 && moves.includes('gasto_no_deducible') ? moves.find((r) => CAPITALIZED.has(r)) : undefined;
+  if (refused || !capitalized) return { combination };
+  return capitalizedNotDeductible === 'vat_to_non_deductible_expense'
+    ? { role: capitalized, vatToNonDeductible: true }
+    : { combination, panelKey: CAPITALIZED_NOT_DEDUCTIBLE_KEY };
 }
 
 /**
@@ -87,7 +142,7 @@ export interface EntryToJudge {
  * before the answer existed.
  *
  * `not_followed`: no line of the classifier sits on the role the answer names.
- * It follows one answer per CFDI, and only on a case that has an expense line.
+ * The classifier moves only the expense line, so a case with none follows no answer.
  *
  * `off_role_account`: the classifier follows the answer, but the posting plan
  * opens that role into the document's lines and at least one is coded to an
@@ -102,13 +157,22 @@ export interface EntryToJudge {
  * MNE-001-906, part 2: «non-deductible» is judged like any other answer since
  * its entry exists (cfdi-classifier.ts takes the IVA with the expense, and the
  * plan posts that role to its own account).
+ *
+ * `combination` (MNE-001-1004): the answers together have no entry
+ * (`answeredRole`), and the CFDI waits naming all of them.
  */
 export function answerWithoutEntry(answers: Record<string, string>, entry: EntryToJudge): AnswerWithoutEntry | null {
+  const together = answeredRole(answers, entry.capitalizedNotDeductible);
+  if ('combination' in together) {
+    return { why: 'combination', answers: together.combination, ...(together.panelKey ? { panelKey: together.panelKey } : {}) };
+  }
   const asked = Object.entries(answers).flatMap(([decision, answer]) => {
     const role = getDecision(decision)?.options.find((o) => o.value === answer)?.role;
     return role ? [{ decision, answer, role }] : [];
   });
-  const moves = asked.filter((a) => a.role !== 'gasto');
+  // Under `vat_to_non_deductible_expense` the non-deductible answer is the IVA's line, which a CFDI with no IVA has not.
+  const vatOnly = 'vatToNonDeductible' in together ? 'gasto_no_deducible' : null;
+  const moves = asked.filter((a) => a.role !== 'gasto' && a.role !== vatOnly);
   const unmet = (moves.length > 0 ? moves : asked).find((a) => !entry.lineRoles.has(a.role));
   if (unmet) return { ...unmet, why: 'not_followed' };
   const off = moves.find((a) => entry.openedOffRoleAccount[a.role] !== undefined);

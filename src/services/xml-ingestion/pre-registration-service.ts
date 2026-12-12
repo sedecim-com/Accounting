@@ -916,6 +916,7 @@ export class PreRegistrationService {
       ? answerWithoutEntry(plan.documentAnswers ?? {}, {
           lineRoles: new Set(plan.clasificacion.lines.map((l) => l.role)),
           openedOffRoleAccount: plan.openedOffRoleAccount ?? {},
+          capitalizedNotDeductible: plan.capitalizedNotDeductible,
         })
       : null;
     await this.guardarClasificacion(preReg, plan, awaited !== null);
@@ -935,6 +936,13 @@ export class PreRegistrationService {
             }
           : motivo
       );
+    }
+    if (awaited?.why === 'combination') {
+      // MNE-001-1004: the answers together have no entry; the refusal names them all.
+      throw new AccountingError('CFDI_REQUIERE_DECISION', {
+        key: 'error.CFDI_REQUIERE_DECISION.answers_combination_not_built',
+        params: { answers: awaited.answers, panelKey: awaited.panelKey ?? 'none', id: String(preReg.id) },
+      });
     }
     if (awaited) {
       const { why, decision, answer, role, account } = awaited;
@@ -1117,6 +1125,9 @@ export class PreRegistrationService {
         });
     const answeredHere = documentAnswers(doc.rows[0].decisions);
     const answers: Record<string, string> = { ...answeredHere };
+    // MNE-001-1004: read only for a CFDI with two answers or more, the only one it can decide.
+    const capitalizedNotDeductible =
+      Object.keys(answeredHere).length > 1 ? (await getPolicy(ctx, 'capitalized_purchase_not_deductible')).value : undefined;
     if (polRestaurantes.defined) answers.consumo_restaurante = polRestaurantes.value;
     if (polIeps.defined) answers.ieps_acreditable = polIeps.value;
     if (withholdingMismatch.defined) answers.withholding_mismatch = withholdingMismatch.value;
@@ -1164,9 +1175,11 @@ export class PreRegistrationService {
         inventoryPolicy: polInventarios.value,
         prepaidThreshold: prepaid.amount,
         unwithheldFees: unwithheldFees.value,
+        capitalizedNotDeductible,
       },
     });
     plan.documentAnswers = answeredHere;
+    plan.capitalizedNotDeductible = capitalizedNotDeductible;
     const unconverted = [
       ['umbral_capitalizacion_mxn', capitalizationLine, capitalization, 'gasto_vs_activo'],
       ['umbral_anticipado_mxn', prepaidLine, prepaid, 'gasto_vs_anticipado'],

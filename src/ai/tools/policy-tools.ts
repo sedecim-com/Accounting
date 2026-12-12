@@ -319,9 +319,12 @@ export const TOPE_DEL_PANEL = 30000;
 
 /**
  * A free-text value cannot make a compact row unpredictable in size. Catalog
- * values average 10 characters; only a typed answer reaches this.
+ * values average 10 characters; only a typed answer reaches this. At 120 the
+ * worst case (every key a long typed answer) stopped fitting the panel budget at
+ * 123 keys (MNE-001-1004); at 80 it fits again, with room for the keys still
+ * to come (tests/ai/tools/policy-tools.spec.ts checks it on the whole catalog).
  */
-const COMPACT_VALUE_CHARS = 120;
+const COMPACT_VALUE_CHARS = 80;
 
 const COMPACT_SUFFIX =
   ' This list is compact: every key with status and value. Before you rely on a key or ask ' +
