@@ -10,6 +10,7 @@ import {
   getPeriodDetail,
   openPeriod,
   reopenClosedPeriod,
+  lockPeriod,
   listFiscalYears,
   getFiscalYear,
   createFiscalYear,
@@ -18,8 +19,14 @@ import {
   PERIOD_STATUSES,
 } from '../services/accounting/fiscal-calendar-service.js';
 import { conLlave, hashDeCarga } from '../services/idempotency/idempotency-store.js';
+import {
+  complementaryMayBeDue,
+  periodFiledRecord,
+  type PeriodFiledRecord,
+} from '../services/accounting/period-filed-record.js';
+import { entityScope } from '../database/scope.js';
 import { AccountingError } from '../utils/errors.js';
-import { t } from '../i18n/index.js';
+import { t, type TranslationKey } from '../i18n/index.js';
 import { day, translateDomainError } from './entry-command.js';
 import type { Palette } from './palette.js';
 import {
@@ -95,6 +102,76 @@ export function reopenRemedy(periodName: string, previousStatus: string): string
   return previousStatus === 'hard_close'
     ? [t('ledger.period.remedy.close_again', { close }), t('ledger.period.remedy.seal', { close })]
     : [t('ledger.period.remedy.close_again', { close })];
+}
+
+/**
+ * The stored values a reopen names, each with its key; one this list does not
+ * know is shown as stored rather than hidden.
+ */
+const FILED_NAMES: Readonly<Record<string, Readonly<Record<string, TranslationKey>>>> = {
+  obligation: {
+    iva_monthly: 'ledger.period.reopen.filed.obligation.iva_monthly',
+    isr_provisional: 'ledger.period.reopen.filed.obligation.isr_provisional',
+  },
+  return_type: {
+    original: 'ledger.period.reopen.filed.return_type.original',
+    amended: 'ledger.period.reopen.filed.return_type.amended',
+  },
+  kind: {
+    catalogo: 'ledger.period.reopen.filed.kind.catalogo',
+    balanza: 'ledger.period.reopen.filed.kind.balanza',
+    poliza: 'ledger.period.reopen.filed.kind.poliza',
+    auxiliar_folios: 'ledger.period.reopen.filed.kind.auxiliar_folios',
+    auxiliar_cuentas: 'ledger.period.reopen.filed.kind.auxiliar_cuentas',
+  },
+  submission: {
+    N: 'ledger.period.reopen.filed.submission.N',
+    C: 'ledger.period.reopen.filed.submission.C',
+  },
+};
+
+function named(field: keyof typeof FILED_NAMES, value: string): string {
+  const key = FILED_NAMES[field][value];
+  return key ? t(key) : value;
+}
+
+/**
+ * What of the period already left the system, one line each, and what that
+ * means for a reopen (MNE-001-951). Empty when nothing was filed or generated:
+ * a month that never went out reopens with no notice.
+ */
+export function filedRecordLines(periodName: string, record: PeriodFiledRecord): string[] {
+  const items = [
+    ...record.filed_returns.map((r) =>
+      t('ledger.period.reopen.filed.return', {
+        obligation: named('obligation', r.obligation),
+        type: named('return_type', r.return_type),
+        month: r.period,
+        filed_on: r.filed_on,
+        acknowledgement: r.acknowledgement,
+      })
+    ),
+    ...record.anexo24_files.map((a) =>
+      t('ledger.period.reopen.filed.anexo24', {
+        kind: named('kind', a.kind),
+        year: String(a.year),
+        month: String(a.month).padStart(2, '0'),
+        submission: named('submission', a.submission),
+        sealed: a.sealed ? t('ledger.period.reopen.filed.sealed') : '',
+        generated_at: a.generated_at.slice(0, 10),
+      })
+    ),
+    ...record.closing_packs.map((c) =>
+      t('ledger.period.reopen.filed.pack', { seal: `${c.seal.slice(0, 12)}…`, generated_at: c.generated_at.slice(0, 10) })
+    ),
+  ];
+  if (items.length === 0) return [];
+  return [
+    t('ledger.period.reopen.filed.heading', { period: periodName }),
+    ...items.map((line) => `  · ${line}`),
+    ...(complementaryMayBeDue(record) ? [t('ledger.period.reopen.filed.complementary')] : []),
+    ...(record.closing_packs.length > 0 ? [t('ledger.period.reopen.filed.pack_stale')] : []),
+  ];
 }
 
 function periodRow(row: Record<string, unknown>): Record<string, unknown> {
@@ -217,7 +294,11 @@ Examples:
   # reopens, so it also takes --force. A 'locked' month never reopens, not even
   # with it: the information already left the system.
   mnemosine period reopen "December 2026" --force --reason "Ajuste pedido por el auditor externo"
+  # Before it writes, it names each return recorded as filed, each Anexo 24 file
+  # and the closing pack of the month; as JSON, for a script.
+  mnemosine period reopen 2026-10 --force --reason "CFDI de CFE de octubre" --dry-run --json
 `,
+
   yearCreate: `
 Examples:
   # Create a fiscal year: twelve monthly periods and the year-end adjustment period (13).
@@ -424,6 +505,7 @@ export function registerPeriodCommand(program: Command, deps: PeriodCommandDeps)
   );
   withContext(reopen);
   withForce(reopen);
+  optionByKey(reopen, '--json', 'cli.flag.json');
   // Irreversible por CATÁLOGO, no por capricho: técnicamente se vuelve a
   // cerrar, pero mientras está abierto acepta posteos que cambian lo que el
   // cierre anterior afirmó — y el kernel añade --dry-run, --yes,
@@ -491,13 +573,43 @@ export function registerPeriodCommand(program: Command, deps: PeriodCommandDeps)
           throw blockedByState({ key: 'ledger.period.reopen.hard_close', params: { period: target.period_name } });
         }
 
+        // MNE-001-951: what of this month already left the system, named
+        // BEFORE anything is written. It warns, it does not refuse: a filed
+        // month can need a correction, and whether a complementary is owed
+        // depends on what the correction changes.
+        const filed = await periodFiledRecord(entityScope(ctx.tenantId, ctx.entityId), target.id);
+        const filedLines = filedRecordLines(target.period_name, filed);
+        const jsonRow = (dry: boolean, extra: Record<string, unknown> = {}) => ({
+          period: target.period_name,
+          period_id: target.id,
+          previous_status: estado,
+          status: dry ? estado : 'open',
+          dry_run: dry,
+          ...extra,
+          ...filed,
+          complementary_may_be_due: complementaryMayBeDue(filed),
+        });
+
         if (dryRun) {
+          if (opts.json) {
+            render([jsonRow(true)], { json: true });
+            return;
+          }
           process.stdout.write(
             `\n${deps.palette.bold(t('ledger.period.reopen.would_reopen', { period: target.period_name }))} ` +
               `${deps.palette.dim(`(${target.status} → open, ${day(target.start_date)} → ${day(target.end_date)})`)}\n` +
+              filedLines.map((line) => `${deps.palette.yellow(line)}\n`).join('') +
               deps.palette.dim(`  ${t('ledger.period.reopen.dry_run')}\n\n`)
           );
           return;
+        }
+
+        // Named before the question and before the write; with --json the
+        // data goes to stdout at the end, so the notice goes to stderr.
+        if (filedLines.length > 0) {
+          (opts.json ? process.stderr : process.stdout).write(
+            filedLines.map((line) => `${deps.palette.yellow(line)}\n`).join('')
+          );
         }
 
         // Reabrir cambia lo que un cierre ya afirmó: siempre se confirma, y
@@ -562,6 +674,11 @@ export function registerPeriodCommand(program: Command, deps: PeriodCommandDeps)
           return;
         }
 
+        if (opts.json) {
+          render([jsonRow(false, { reopened_by: reviewer.email })], { json: true });
+          return;
+        }
+
         process.stdout.write(
           `${deps.palette.green('✔')} ${t('ledger.period.reopen.done', { period: deps.palette.bold(acto.resultado.period_name) })} ` +
             `${deps.palette.dim(
@@ -573,6 +690,123 @@ export function registerPeriodCommand(program: Command, deps: PeriodCommandDeps)
                 .map((line) => `  ${line}\n`)
                 .join('')
             )
+        );
+      })
+  );
+
+  // ---- period lock -------------------------------------------------
+  //
+  // MNE-001-951: the writer 'locked' never had. Only from hard_close, with a
+  // reason, an audit row and a confirmation; nothing leaves 'locked', and no
+  // leaf unlocks (catalogue row `period unlock`, which needs an owner decision
+  // on who may). It writes the database only: remote 'server'.
+  const lock = describeCommand(
+    argumentByKey(period.command('lock').alias('bloquear'), '<name>', 'help.period.lock.argument.name'),
+    'help.period.lock.description'
+  );
+  withContext(lock);
+  optionByKey(lock, '--reason <text>', 'help.period.lock.option.reason');
+  optionByKey(lock, '--json', 'cli.flag.json');
+  declareRisk(lock, {
+    risk: 'irreversible',
+    llave: { scope: 'period-lock' },
+    remote: 'server',
+    writes: "fiscal_periods.status (hard_close → locked); audit_log action 'close' with its reason",
+  });
+  lock.addHelpText('after', () => `\n${t('help.period.lock.footer')}\n`);
+  lock.action(
+    (
+      name: string,
+      opts: CommonOpts & { reason?: string; dryRun?: boolean; yes?: boolean; idempotencyKey?: string }
+    ) =>
+      run(async () => {
+        bootstrapTenant(opts.tenant);
+        const { dryRun, reason } = gateMutation(lock, { ...opts });
+        if (!dryRun && (reason ?? '').trim() === '') {
+          throw usageError({ key: 'ledger.period.lock.reason_required' });
+        }
+        const ctx = await requireExplicitEntity({ entity: opts.entity }, { home: deps.home });
+        announceTarget(deps, opts, ctx);
+        const target = await resolvePeriod(ctx.entityId, name);
+
+        // The service's guards, replicated so a dry run fails where the real
+        // one would; the service checks again under FOR UPDATE.
+        const state = target.status as string;
+        if (state === 'locked') {
+          throw blockedByState({ key: 'error.PERIOD_LOCKED.already', params: { period: target.period_name } });
+        }
+        if (state !== 'hard_close') {
+          throw blockedByState({
+            key: 'error.PERIOD_NOT_CLOSED.lock',
+            params: { period: target.period_name, status: state },
+          });
+        }
+        const row = (dry: boolean, extra: Record<string, unknown> = {}) => ({
+          period: target.period_name,
+          period_id: target.id,
+          previous_status: state,
+          status: 'locked',
+          dry_run: dry,
+          ...extra,
+        });
+
+        if (dryRun) {
+          if (opts.json) {
+            render([row(true)], { json: true });
+            return;
+          }
+          process.stdout.write(
+            `\n${deps.palette.bold(t('ledger.period.lock.would_lock', { period: target.period_name }))} ` +
+              `${deps.palette.dim(`(${state} → locked, ${day(target.start_date)} → ${day(target.end_date)})`)}\n` +
+              deps.palette.dim(`  ${t('ledger.period.lock.dry_run')}\n\n`)
+          );
+          return;
+        }
+
+        if (!opts.yes) {
+          const question = { key: 'ledger.period.lock.question', params: { period: target.period_name } } as const;
+          if (!stdin.isTTY) {
+            throw abortedByUser({ key: 'ap.payment.confirm.no_terminal', params: { question } });
+          }
+          const rl = readline.createInterface({ input: stdin, output: stdout });
+          const answer = await confirmarConReintento(
+            (p) => rl.question(p).catch(() => null),
+            deps.palette.cyan(yesNoPrompt(t(question.key, question.params)))
+          );
+          rl.close();
+          if (answer.incomprendida !== undefined) {
+            process.stderr.write(`${t('bank.confirm.taken_as_no', { reason: noEntendi(answer.incomprendida) })}\n`);
+          }
+          if (!answer.si) {
+            process.stdout.write(`${t('ledger.period.lock.cancelled')}\n`);
+            return;
+          }
+        }
+
+        const reviewer = await resolveReviewer(ctx.tenantId, opts.user);
+        const outcome = await conLlave(
+          { tenantId: ctx.tenantId, entityId: ctx.entityId },
+          { scope: 'period-lock', clave: opts.idempotencyKey, payloadHash: hashDeCarga(target.id) },
+          async () => {
+            const locked = await lockPeriod(ctx.entityId, target.id, reviewer.userId, reason ?? '');
+            return { period_name: locked.period_name };
+          }
+        );
+
+        if (outcome.repetido) {
+          process.stdout.write(
+            `${t('ledger.period.lock.idempotency_hit', { key: opts.idempotencyKey ?? '', period: outcome.resultado.period_name })}\n`
+          );
+          return;
+        }
+        if (opts.json) {
+          render([row(false, { locked_by: reviewer.email })], { json: true });
+          return;
+        }
+        process.stdout.write(
+          `${deps.palette.green('✔')} ${t('ledger.period.lock.done', { period: deps.palette.bold(outcome.resultado.period_name) })} ` +
+            `${deps.palette.dim(t('ledger.period.lock.done_detail', { email: reviewer.email }))}\n` +
+            deps.palette.dim(`  ${t('ledger.period.lock.never_opens')}\n`)
         );
       })
   );

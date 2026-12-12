@@ -71,10 +71,17 @@ vi.mock('../../src/services/accounting/fiscal-calendar-service.js', async (origi
   getPeriodDetail: vi.fn(),
   openPeriod: vi.fn(),
   reopenClosedPeriod: vi.fn(),
+  lockPeriod: vi.fn(),
   listFiscalYears: vi.fn(async () => []),
   getFiscalYear: vi.fn(),
   createFiscalYear: vi.fn(async () => ({ yearNumber: 2027, fiscalYearId: 'Y1', periods: 13 })),
   carryForwardIntoYear: vi.fn(),
+}));
+// MNE-001-951: `period reopen` reads what of the month was filed before it
+// writes; a month with nothing filed prints exactly what it printed before.
+vi.mock('../../src/services/accounting/period-filed-record.js', async (original) => ({
+  ...(await original<Record<string, unknown>>()),
+  periodFiledRecord: vi.fn(async () => ({ filed_returns: [], anexo24_files: [], closing_packs: [] })),
 }));
 const keyStore = { repetido: false, resultado: undefined as unknown };
 vi.mock('../../src/services/idempotency/idempotency-store.js', async (original) => ({
@@ -118,9 +125,11 @@ import {
   getPeriodDetail,
   listFiscalYears,
   openPeriod,
+  lockPeriod,
   reopenClosedPeriod,
   resolvePeriod,
 } from '../../src/services/accounting/fiscal-calendar-service.js';
+import { periodFiledRecord } from '../../src/services/accounting/period-filed-record.js';
 
 type Localized = Error & { localized?: (l?: 'es' | 'en') => string };
 const pass = (s: string) => s;
@@ -223,6 +232,32 @@ const reopened = (previous: string) => () => {
   target({ status: previous })();
   vi.mocked(reopenClosedPeriod).mockResolvedValue({ period: { period_name: 'July 2026' }, previousStatus: previous } as never);
 };
+/** MNE-001-951: July with two returns, the five Anexo 24 kinds and its closing pack. */
+const FILED = {
+  filed_returns: [
+    { obligation: 'iva_monthly', period: '2026-07', return_type: 'original', filed_on: '2026-08-17', acknowledgement: 'OP-SYN-0701' },
+    { obligation: 'isr_provisional', period: '2026-07', return_type: 'amended', filed_on: '2026-08-20', acknowledgement: 'OP-SYN-0702' },
+  ],
+  anexo24_files: [
+    { kind: 'catalogo', year: 2026, month: 7, submission: 'N', sealed: false, generated_at: '2026-08-03T10:00:00Z', sha256: 'c'.repeat(64) },
+    { kind: 'balanza', year: 2026, month: 7, submission: 'C', sealed: true, generated_at: '2026-08-04T10:00:00Z', sha256: 'b'.repeat(64) },
+    { kind: 'poliza', year: 2026, month: 7, submission: 'N', sealed: false, generated_at: '2026-08-04T10:00:00Z', sha256: 'd'.repeat(64) },
+    { kind: 'auxiliar_folios', year: 2026, month: 7, submission: 'N', sealed: false, generated_at: '2026-08-04T10:00:00Z', sha256: 'e'.repeat(64) },
+    { kind: 'auxiliar_cuentas', year: 2026, month: 7, submission: 'N', sealed: false, generated_at: '2026-08-04T10:00:00Z', sha256: 'f'.repeat(64) },
+  ],
+  closing_packs: [{ seal: 'ab'.repeat(32), generated_at: '2026-08-05T10:00:00Z' }],
+};
+const filed = () => {
+  target()();
+  vi.mocked(periodFiledRecord).mockResolvedValue(FILED);
+};
+const lockable = (over: Record<string, unknown> = {}) => () => {
+  target({ status: 'hard_close', ...over })();
+  vi.mocked(lockPeriod).mockResolvedValue({ period_name: 'July 2026' } as never);
+};
+const REOPEN_DRY = ['period', 'reopen', 'July 2026', '--reason', 'ajuste', '--dry-run'];
+const LOCK = ['period', 'lock', 'July 2026'];
+
 const detail = (over: Record<string, unknown> = {}) => () => {
   vi.mocked(getPeriodDetail).mockResolvedValue({
     ...PERIOD, period_number: 7, period_type: 'regular', year_number: 2026, overdue: true,
@@ -281,6 +316,7 @@ async function run(c: Pick<Case, 'argv' | 'setup' | 'tty' | 'noEntity'>, lang: '
   vi.mocked(getAccountBalanceByPeriod).mockResolvedValue([]);
   vi.mocked(listEntriesWithLines).mockResolvedValue([]);
   vi.mocked(listFiscalYears).mockResolvedValue([]);
+  vi.mocked(periodFiledRecord).mockResolvedValue({ filed_returns: [], anexo24_files: [], closing_packs: [] });
   c.setup?.();
   if (lang === 'es') setLanguage('es');
   out = '';
@@ -571,6 +607,84 @@ const CASES: Case[] = [
   { key: 'ledger.period.remedy.seal', argv: ['period', 'reopen', 'July 2026', '--reason', 'ajuste', '--yes', '--force'], where: 'out', setup: reopened('hard_close'),
     en: '    then seal it, which redoes its carry-forward: mnemosine close --period "July 2026" --hard\n',
     es: '    y luego séllalo, que rehace su arrastre: mnemosine close --period "July 2026" --hard\n' },
+
+  // ---- period reopen names what of the month left the system (MNE-001-951) ----
+  { key: 'ledger.period.reopen.filed.heading', argv: REOPEN_DRY, where: 'out', setup: filed,
+    en: '\nJuly 2026 already left the system; reopening it does not change what went out:\n',
+    es: '\nJuly 2026 ya salió del sistema; reabrirlo no cambia lo que se entregó:\n' },
+  { key: 'ledger.period.reopen.filed.return', argv: REOPEN_DRY, where: 'out', setup: filed,
+    en: '  · Monthly IVA return (original) for 2026-07, filed 2026-08-17, acknowledgement OP-SYN-0701\n',
+    es: '  · declaración de IVA mensual (normal) de 2026-07, presentada el 2026-08-17, acuse OP-SYN-0701\n' },
+  { key: 'ledger.period.reopen.filed.obligation.iva_monthly', argv: REOPEN_DRY, where: 'out', setup: filed,
+    en: '· Monthly IVA return', es: '· declaración de IVA mensual (' },
+  { key: 'ledger.period.reopen.filed.obligation.isr_provisional', argv: REOPEN_DRY, where: 'out', setup: filed,
+    en: '  · Provisional ISR return (complementary) for 2026-07, filed 2026-08-20, acknowledgement OP-SYN-0702\n',
+    es: '  · declaración de pago provisional de ISR (complementaria) de 2026-07, presentada el 2026-08-20, acuse OP-SYN-0702\n' },
+  { key: 'ledger.period.reopen.filed.return_type.original', argv: REOPEN_DRY, where: 'out', setup: filed,
+    en: 'IVA return (original) for', es: 'IVA mensual (normal) de' },
+  { key: 'ledger.period.reopen.filed.return_type.amended', argv: REOPEN_DRY, where: 'out', setup: filed,
+    en: 'ISR return (complementary) for', es: 'ISR (complementaria) de' },
+  { key: 'ledger.period.reopen.filed.anexo24', argv: REOPEN_DRY, where: 'out', setup: filed,
+    en: '  · Anexo 24 chart of accounts 2026-07 (regular), generated 2026-08-03\n',
+    es: '  · Anexo 24: catálogo de cuentas 2026-07 (normal), generado el 2026-08-03\n' },
+  { key: 'ledger.period.reopen.filed.kind.catalogo', argv: REOPEN_DRY, where: 'out', setup: filed,
+    en: 'Anexo 24 chart of accounts 2026-07', es: 'Anexo 24: catálogo de cuentas 2026-07' },
+  { key: 'ledger.period.reopen.filed.kind.balanza', argv: REOPEN_DRY, where: 'out', setup: filed,
+    en: '  · Anexo 24 trial balance 2026-07 (complementary), sealed with the e.firma, generated 2026-08-04\n',
+    es: '  · Anexo 24: balanza de comprobación 2026-07 (complementaria), sellado con la e.firma, generado el 2026-08-04\n' },
+  { key: 'ledger.period.reopen.filed.kind.poliza', argv: REOPEN_DRY, where: 'out', setup: filed,
+    en: 'Anexo 24 journal entries 2026-07', es: 'Anexo 24: pólizas del periodo 2026-07' },
+  { key: 'ledger.period.reopen.filed.kind.auxiliar_folios', argv: REOPEN_DRY, where: 'out', setup: filed,
+    en: 'Anexo 24 voucher auxiliary 2026-07', es: 'Anexo 24: auxiliar de folios 2026-07' },
+  { key: 'ledger.period.reopen.filed.kind.auxiliar_cuentas', argv: REOPEN_DRY, where: 'out', setup: filed,
+    en: 'Anexo 24 account auxiliary 2026-07', es: 'Anexo 24: auxiliar de cuenta 2026-07' },
+  { key: 'ledger.period.reopen.filed.submission.N', argv: REOPEN_DRY, where: 'out', setup: filed,
+    en: 'chart of accounts 2026-07 (regular),', es: 'catálogo de cuentas 2026-07 (normal),' },
+  { key: 'ledger.period.reopen.filed.submission.C', argv: REOPEN_DRY, where: 'out', setup: filed,
+    en: 'trial balance 2026-07 (complementary),', es: 'balanza de comprobación 2026-07 (complementaria),' },
+  { key: 'ledger.period.reopen.filed.sealed', argv: REOPEN_DRY, where: 'out', setup: filed,
+    en: '(complementary), sealed with the e.firma, generated', es: '(complementaria), sellado con la e.firma, generado' },
+  { key: 'ledger.period.reopen.filed.pack', argv: REOPEN_DRY, where: 'out', setup: filed,
+    en: '  · closing pack abababababab…, generated 2026-08-05\n', es: '  · expediente de cierre abababababab…, generado el 2026-08-05\n' },
+  { key: 'ledger.period.reopen.filed.complementary', argv: REOPEN_DRY, where: 'out', setup: filed,
+    en: 'If the correction changes a figure already filed, a complementary return may be owed for the returns above, and the Anexo 24 files go again as complementary (C). Nothing is filed with the SAT from here; an amended return is recorded with `mnemosine filing correct`.\n',
+    es: 'Si la corrección cambia una cifra ya presentada, puede deberse una declaración complementaria de las de arriba, y los archivos del Anexo 24 se envían de nuevo como complementarios (C). Desde aquí no se presenta nada ante el SAT; la complementaria se registra con `mnemosine filing correct`.\n' },
+  { key: 'ledger.period.reopen.filed.pack_stale', argv: REOPEN_DRY, where: 'out', setup: filed,
+    en: 'The closing pack stops matching the books once a figure changes: issue it again after re-closing.\n  (dry-run',
+    es: 'El expediente de cierre deja de coincidir con los libros en cuanto cambie una cifra: emítelo de nuevo después de volver a cerrar.\n  (dry-run' },
+
+  // ---- period lock (MNE-001-951) ----
+  { key: 'ledger.period.lock.reason_required', argv: [...LOCK, '--yes'], where: 'error', setup: lockable(),
+    en: '--reason is required: locking a period stays in the audit trail with its reason.',
+    es: '--reason es obligatorio: bloquear un periodo queda en el rastro de auditoría con su motivo.' },
+  { key: 'ledger.period.lock.would_lock', argv: [...LOCK, '--dry-run'], where: 'out', setup: lockable(),
+    en: '\nWould lock July 2026 (hard_close → locked, 2026-07-01 → 2026-07-31)\n',
+    es: '\nBloquearía July 2026 (hard_close → locked, 2026-07-01 → 2026-07-31)\n' },
+  { key: 'ledger.period.lock.dry_run', argv: [...LOCK, '--dry-run'], where: 'out', setup: lockable(),
+    en: '  (dry-run: nothing was written; the lock would be recorded in the audit trail)\n\n',
+    es: '  (dry-run: nada se escribió; el bloqueo quedaría en el rastro de auditoría)\n\n' },
+  { key: 'ledger.period.lock.question', argv: [...LOCK, '--reason', 'presentado'], where: 'error', setup: lockable(), prefix: true,
+    en: 'Lock July 2026 (hard_close → locked)? It never opens again.', es: '¿Bloquear July 2026 (hard_close → locked)? No vuelve a abrirse.' },
+  { key: 'ledger.period.lock.cancelled', argv: [...LOCK, '--reason', 'presentado'], where: 'out', setup: lockable(), tty: true,
+    en: 'Cancelled.\n', es: 'Cancelado.\n' },
+  { key: 'ledger.period.lock.idempotency_hit', argv: [...LOCK, '--reason', 'presentado', '--yes', '--idempotency-key', 'K1'], where: 'out',
+    setup: () => { lockable()(); keyStore.repetido = true; keyStore.resultado = { period_name: 'July 2026' }; },
+    en: '↩ Idempotency hit: key "K1" already locked July 2026. Nothing was executed again.\n',
+    es: '↩ Idempotency hit: la llave "K1" ya bloqueó July 2026. Nada se ejecutó otra vez.\n' },
+  { key: 'ledger.period.lock.done', argv: [...LOCK, '--reason', 'presentado', '--yes'], where: 'out', setup: lockable(),
+    en: '✔ July 2026 is locked (was hard_close, by contador@example.test; reason recorded)\n',
+    es: '✔ July 2026 quedó bloqueado (estaba en hard_close, por contador@example.test; motivo registrado)\n' },
+  { key: 'ledger.period.lock.done_detail', argv: [...LOCK, '--reason', 'presentado', '--yes'], where: 'out', setup: lockable(),
+    en: '(was hard_close, by contador@example.test; reason recorded)', es: '(estaba en hard_close, por contador@example.test; motivo registrado)' },
+  { key: 'ledger.period.lock.never_opens', argv: [...LOCK, '--reason', 'presentado', '--yes'], where: 'out', setup: lockable(),
+    en: '  It never opens again: a correction goes in the nearest open period.\n',
+    es: '  No vuelve a abrirse: una corrección va en el periodo abierto más próximo.\n' },
+  { key: 'error.PERIOD_NOT_CLOSED.lock', argv: [...LOCK, '--reason', 'presentado', '--yes'], where: 'error', setup: lockable({ status: 'soft_close' }),
+    en: "July 2026 is 'soft_close': only a period in hard close is locked. Seal it first with: mnemosine close --period \"July 2026\" --hard",
+    es: "July 2026 está 'soft_close': sólo se bloquea un periodo en cierre duro. Séllalo primero con: mnemosine close --period \"July 2026\" --hard" },
+  { key: 'error.PERIOD_LOCKED.already', argv: [...LOCK, '--reason', 'presentado', '--yes'], where: 'error', setup: lockable({ status: 'locked' }),
+    en: 'July 2026 is already locked: nothing to do, and a locked period never opens again.',
+    es: 'July 2026 ya está bloqueado: no hay nada que hacer, y un periodo bloqueado no vuelve a abrirse.' },
 
   // ---- year ----
   { key: 'ledger.period.year.status_unknown', argv: ['year', 'list', '--status', 'future'], where: 'error',

@@ -88,6 +88,7 @@ Fuera de `src/`: `tests/` (unitarias por módulo, `tests/integration/` contra Po
 - `src/cli/mnemosine.ts`
 - `src/cli/payment-command.ts`
 - `src/cli/payroll-isn-command.ts`
+- `src/cli/period-command.ts`
 - `src/cli/prepaid-command.ts`
 - `src/cli/receipt-command.ts`
 - `src/i18n/en.ts`
@@ -102,6 +103,7 @@ Fuera de `src/`: `tests/` (unitarias por módulo, `tests/integration/` contra Po
 - `src/services/accounting/account-service.ts`
 - `src/services/accounting/ar-ap-posting.ts`
 - `src/services/accounting/closing-conductor.ts`
+- `src/services/accounting/fiscal-calendar-service.ts`
 - `src/services/accounting/iva-cash-basis.ts`
 - `src/services/accounting/journal-entry-service.ts`
 - `src/services/accounting/opening-balance.ts`

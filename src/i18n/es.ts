@@ -64,6 +64,10 @@ export const ES: Record<keyof typeof EN, string> = {
     "{period} está 'locked': su información ya salió del sistema y no se reabre. La corrección va en el periodo abierto más próximo.",
   'error.PERIOD_NOT_CLOSED': "{period} está '{status}': esta operación es sólo para periodos cerrados.",
   'error.INVALID_STATUS': "Sólo se restaura a 'soft_close' o 'hard_close'; se pidió '{status}'.",
+  'error.REASON_REQUIRED.lock': 'Bloquear un periodo exige un motivo: queda en el rastro de auditoría.',
+  'error.PERIOD_LOCKED.already': '{period} ya está bloqueado: no hay nada que hacer, y un periodo bloqueado no vuelve a abrirse.',
+  'error.PERIOD_NOT_CLOSED.lock':
+    "{period} está '{status}': sólo se bloquea un periodo en cierre duro. Séllalo primero con: mnemosine close --period \"{period}\" --hard",
   'error.PERIOD_NOT_OPEN.restore': 'No se pudo restaurar el periodo {period}: ya no estaba abierto.',
   'error.YEAR_RESEAL_NOT_SWEPT':
     '{period} sella el ejercicio, y {count, plural, one {una póliza contabilizada} other {# pólizas contabilizadas}} después de su barrido {count, plural, one {movió} other {movieron}} ingresos o gastos: {entries}. Devolverlo aquí a cierre duro sellaría el ejercicio otra vez sin barrer{count, plural, one {la} other {las}}, así que {period} se queda abierto. Séllalo con el cierre duro, que barre lo que llegó tarde según la política cierre_recierre_de_periodo_reabierto: mnemosine close --period "{period}", y otra vez con --hard.',
@@ -6182,6 +6186,37 @@ export const ES: Record<keyof typeof EN, string> = {
   'ledger.period.reopen.done_detail': '(estaba {previous}, por {email}; motivo registrado)',
   'ledger.period.reopen.stale':
     'Los estados financieros o declaraciones derivados de este periodo quedaron desactualizados: regéneralos después de volver a cerrarlo.',
+  'ledger.period.reopen.filed.heading': '{period} ya salió del sistema; reabrirlo no cambia lo que se entregó:',
+  'ledger.period.reopen.filed.return':
+    'declaración de {obligation} ({type}) de {month}, presentada el {filed_on}, acuse {acknowledgement}',
+  'ledger.period.reopen.filed.anexo24': 'Anexo 24: {kind} {year}-{month} ({submission}){sealed}, generado el {generated_at}',
+  'ledger.period.reopen.filed.sealed': ', sellado con la e.firma',
+  'ledger.period.reopen.filed.pack': 'expediente de cierre {seal}, generado el {generated_at}',
+  'ledger.period.reopen.filed.complementary':
+    'Si la corrección cambia una cifra ya presentada, puede deberse una declaración complementaria de las de arriba, y los archivos del Anexo 24 se envían de nuevo como complementarios (C). Desde aquí no se presenta nada ante el SAT; la complementaria se registra con `mnemosine filing correct`.',
+  'ledger.period.reopen.filed.pack_stale':
+    'El expediente de cierre deja de coincidir con los libros en cuanto cambie una cifra: emítelo de nuevo después de volver a cerrar.',
+  'ledger.period.reopen.filed.obligation.iva_monthly': 'IVA mensual',
+  'ledger.period.reopen.filed.obligation.isr_provisional': 'pago provisional de ISR',
+  'ledger.period.reopen.filed.return_type.original': 'normal',
+  'ledger.period.reopen.filed.return_type.amended': 'complementaria',
+  'ledger.period.reopen.filed.kind.catalogo': 'catálogo de cuentas',
+  'ledger.period.reopen.filed.kind.balanza': 'balanza de comprobación',
+  'ledger.period.reopen.filed.kind.poliza': 'pólizas del periodo',
+  'ledger.period.reopen.filed.kind.auxiliar_folios': 'auxiliar de folios',
+  'ledger.period.reopen.filed.kind.auxiliar_cuentas': 'auxiliar de cuenta',
+  'ledger.period.reopen.filed.submission.N': 'normal',
+  'ledger.period.reopen.filed.submission.C': 'complementaria',
+  'ledger.period.lock.reason_required': '--reason es obligatorio: bloquear un periodo queda en el rastro de auditoría con su motivo.',
+  'ledger.period.lock.would_lock': 'Bloquearía {period}',
+  'ledger.period.lock.dry_run': '(dry-run: nada se escribió; el bloqueo quedaría en el rastro de auditoría)',
+  'ledger.period.lock.question': '¿Bloquear {period} (hard_close → locked)? No vuelve a abrirse.',
+  'ledger.period.lock.cancelled': 'Cancelado.',
+  'ledger.period.lock.idempotency_hit':
+    '↩ Idempotency hit: la llave "{key}" ya bloqueó {period}. Nada se ejecutó otra vez.',
+  'ledger.period.lock.done': '{period} quedó bloqueado',
+  'ledger.period.lock.done_detail': '(estaba en hard_close, por {email}; motivo registrado)',
+  'ledger.period.lock.never_opens': 'No vuelve a abrirse: una corrección va en el periodo abierto más próximo.',
   'ledger.period.year.status_unknown': "--status \"{value}\" desconocido. Un ejercicio está 'open' o 'closed'.",
   'ledger.period.year.one_status': "Un ejercicio está 'open' o 'closed': pasa un --status, o ninguno.",
   'ledger.period.year.not_a_year': '"{value}" no es un año de cuatro dígitos.',
@@ -7449,7 +7484,7 @@ export const ES: Record<keyof typeof EN, string> = {
     'cambio sigue la política opening_fx_rate',
   // ---- end of MNE-001-865 ----
   // ==== MNE-001-093 · help by key, pilot family `period` (issue #314) ====
-  'help.period.description': 'Periodos contables: cuáles existen, en qué estado está cada uno y cómo abrir uno futuro',
+  'help.period.description': 'Periodos contables: cuáles existen, en qué estado está cada uno, cómo abrir uno futuro y cómo bloquear uno ya declarado',
   'help.period.list.description': 'Lista todos los periodos con su estado, sus fechas y la marca de vencido',
   'help.period.list.option.year': 'sólo los periodos de este ejercicio fiscal',
   'help.period.show.description':
@@ -7461,6 +7496,15 @@ export const ES: Record<keyof typeof EN, string> = {
   'help.period.reopen.description':
     'Reabre un periodo cerrado para que una corrección se registre en el mes al que pertenece',
   'help.period.reopen.argument.name': 'nombre del periodo, AAAA-MM o id',
+  'help.period.lock.description': 'Bloquea un periodo en cierre duro cuyas declaraciones ya se presentaron: no vuelve a abrirse',
+  'help.period.lock.argument.name': 'nombre del periodo, AAAA-MM o id',
+  'help.period.lock.option.reason': 'por qué se bloquea; queda en el rastro de auditoría',
+  'help.period.lock.footer':
+    'Ejemplos:\n' +
+    '  Bloquea un mes en cierre duro una vez presentadas sus declaraciones: no vuelve a abrirse.\n' +
+    '    mnemosine period lock 2026-10 --reason "IVA e ISR de octubre presentados el 17 de noviembre"\n' +
+    '  Mira antes la transición: no se escribe ni se registra nada.\n' +
+    '    mnemosine period lock 2026-10 --dry-run',
   // ==== MNE-001-093 · help by key, the families merged from main (issue #314) ====
   'help.tenant.description': 'Crea y lista los despachos (inquilinos) de esta instalación',
   'help.tenant.list.description': 'Lista los despachos de esta instalación, incluidos los archivados',
