@@ -5,6 +5,7 @@ import { classifyXml, type Classification, type ProposedLine, type SubstitutedBi
 import type { AccountRole } from './cfdi-taxonomy.js';
 import { NO_ELIGIBLE_SUGGESTION, pickLineAccount } from './expense-line-account.js';
 import type { ErrorMessageKey } from '../../utils/errors.js';
+import type { BorderRegionDeclaration } from '../jurisdiction/border-region.js';
 
 // ============================================================
 // DEL VEREDICTO AL ASIENTO.
@@ -178,6 +179,8 @@ export interface OpcionesPlan {
   substitutedBill?: SubstitutedBill;
   /** MNE-001-1027: the received invoice that substitutes this one; see `ClassifyOptions.substitutedBy`. */
   substitutedBy?: string;
+  /** MNE-001-922: the border region the entity declared; null, none. */
+  borderRegion?: BorderRegionDeclaration | null;
   /**
    * Opens the revenue line of an issued sale by concept. Each credit goes to
    * the first account that exists: the line's `account_id`, `callerAccountId`,
@@ -223,6 +226,7 @@ export async function planearAsiento(opts: OpcionesPlan): Promise<PlanDeAsiento>
     foreignRate: opts.foreignRate,
     substitutedBill: opts.substitutedBill,
     substitutedBy: opts.substitutedBy,
+    borderRegion: opts.borderRegion,
   });
 
   const avisos = [...clasificacion.warnings];

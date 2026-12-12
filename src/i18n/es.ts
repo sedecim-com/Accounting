@@ -656,6 +656,18 @@ export const ES: Record<keyof typeof EN, string> = {
     'El parámetro legal {key} de {jurisdiction} no tiene cifra vigente al {date}, la fecha del hecho: {gap, select, never_loaded {nunca se cargó ninguna fila} not_yet_in_force {la fila cargada empieza después} repealed {está derogado y sin sustituto} other {su fila no guarda una cifra}}. No se supone ninguna cifra. Carga la ley con `{command}`; una fila cargada a mano se corrige con su fuente oficial. No se escribió nada.',
   // ---- end of MNE-001-326 ----
 
+  // ---- MNE-001-922 · a CFDI at 8 % outside the border decrees, and the region an entity declares (issue #1465) ----
+  'error.BORDER_RATE_NOT_IN_FORCE':
+    'El CFDI del {date} trae IVA al 8 %, la tasa del decreto de estímulos fiscales de la región fronteriza {region, select, northern {norte} southern {sur} other {norte o sur}}, y ningún texto de ese decreto la concede en esa fecha: {gap, select, ended {su vigencia terminó el {ended} ({source})} not_in_force {aún no empezaba, o sus filas no están cargadas (`npm run migrate`)} other {su fila no guarda una cifra ({source})}}. Un CFDI al 8 % fuera de la vigencia del decreto no se registra. Si el DOF publicó una prórroga, cárgala desde ese decreto y vuelve a correr este CFDI. No se escribió nada.',
+  'error.BORDER_REGION_NOT_DECLARED':
+    'El CFDI del {date} es una venta al 8 %, la tasa de la región fronteriza, y la entidad {declared, select, undeclared {no ha declarado su región fronteriza} none {declaró que no está en ninguna región fronteriza} other {declaró la región fronteriza {declared, select, northern {norte} other {sur}} sólo desde el {from}}}: los decretos dan el crédito a las ventas desde establecimientos en su región, con el aviso que piden. Decláralo con `mnemosine entity edit <entidad> --border-region <northern|southern> --border-region-from <fecha> --border-region-evidence <aviso>` y vuelve a correr este CFDI. No se escribió nada.',
+  'error.VALIDATION_ERROR.border_region.unknown': 'Región fronteriza desconocida "{value}": usa una de {allowed}. No se escribió nada.',
+  'error.VALIDATION_ERROR.border_region.from':
+    'La región fronteriza se declara con la fecha real (AAAA-MM-DD) desde la que aplica, y "{value}" no lo es. No se escribió nada.',
+  'error.VALIDATION_ERROR.border_region.evidence':
+    'La región fronteriza {region, select, northern {norte} other {sur}} se declara con su evidencia: el folio o la fecha del aviso que pide el decreto. No se escribió nada.',
+  // ---- end of MNE-001-922 ----
+
   // ---- MNE-001-328 · legal-parameter import: a row of the file, its source, and an overlap with the law loaded (issue #123) ----
   'error.VALIDATION_ERROR.legal_parameter.file_not_list': 'El archivo no es una lista: escribe un arreglo JSON de filas, cada una con jurisdiction, key, effective_from, value y unit. No se escribió nada.',
   'error.VALIDATION_ERROR.legal_parameter.file_empty': 'El archivo no tiene filas: no hay nada que importar. No se escribió nada.',
@@ -7096,6 +7108,7 @@ export const ES: Record<keyof typeof EN, string> = {
   'platform.entity.edit.profile_updated': 'Perfil fiscal de {name} actualizado',
   'platform.entity.edit.profile_detail': '(régimen {regime}, código postal {postalCode})',
   'platform.entity.edit.zone_updated': 'Zona de salario mínimo de {name}: {zone}',
+  'platform.entity.edit.border_region_updated': 'Región fronteriza de {name}: {region} desde el {from}',
   'platform.entity.archive.pin_cleared': 'era la entidad fijada; se quitó la fijación',
   'platform.entity.unset.done': 'Se quitó la fijación de {name}.',
   'platform.entity.unset.none': 'No había entidad fijada.',
@@ -10019,6 +10032,9 @@ export const ES: Record<keyof typeof EN, string> = {
   'help.entity.edit.option.tax_regime': 'clave de c_RegimenFiscal: 601, 612, 626…',
   'help.entity.edit.option.tax_postal_code': 'código postal del domicilio fiscal (5 dígitos)',
   'help.entity.edit.option.reason': 'justificación que queda en el rastro de auditoría',
+  'help.entity.edit.option.border_region': 'northern, southern o none: la región fronteriza del crédito de IVA al 8 % (decretos de estímulos, DOF 31-12-2018 y 30-12-2020), con --border-region-from',
+  'help.entity.edit.option.border_region_from': 'primer día en que aplica la región fronteriza declarada (AAAA-MM-DD)',
+  'help.entity.edit.option.border_region_evidence': 'evidencia de la región norte o sur: el folio o la fecha del aviso del decreto',
   'help.entity.edit.option.json': 'salida en JSON',
   'help.entity.archive.description': 'Archiva una entidad (nunca la borra: su contabilidad tiene que sobrevivir)',
   'help.entity.archive.argument.id_or_name': 'entidad que se archiva',

@@ -18,6 +18,12 @@ export interface LegalParameterReaderKey {
   key: string;
   /** The file under src/ that spells the key for its reader. */
   readBy: string;
+  /**
+   * MNE-001-922 · The law that grants it has an end date, and its repeal row is
+   * an answer the reader gives (a refusal by key), not a gap: `doctor` does not
+   * fail on it. Absent, a repealed key with a reader is a gap.
+   */
+  endsByLaw?: true;
 }
 
 const MX = (readBy: string, keys: readonly string[]): LegalParameterReaderKey[] =>
@@ -79,6 +85,10 @@ export const LEGAL_PARAMETER_READERS: readonly LegalParameterReaderKey[] = Objec
   ]),
   ...MX('src/services/fiscal/provisional-income-tax-inputs.ts', ['income_tax.corporate_rate']),
   ...MX('src/services/accruals/ptu.ts', ['ptu.rate']),
+  // The 8 % of the border-region incentive decrees, read on a CFDI's date; they end on a date (migration 376).
+  ...MX('src/services/jurisdiction/border-region.ts', ['vat.border_rate.northern', 'vat.border_rate.southern']).map(
+    (r): LegalParameterReaderKey => ({ ...r, endsByLaw: true })
+  ),
   ...US('src/services/payroll/usa/federal/fica-calculator.ts', [
     'ss.wage_base',
     'ss.rate_employee',

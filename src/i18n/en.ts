@@ -801,6 +801,19 @@ export const EN = {
     'The legal parameter {key} of {jurisdiction} has no figure in force on {date}, the date of the fact: {gap, select, never_loaded {no row of it was ever loaded} not_yet_in_force {the row loaded starts later} repealed {it is repealed with no replacement} other {its row does not hold a figure}}. No figure is assumed. Load the law with `{command}`; a row loaded by hand is corrected from its official source. Nothing was written.',
   // ---- end of MNE-001-326 ----
 
+  // ---- MNE-001-922 · a CFDI at 8 % outside the border decrees, and the region an entity declares (issue #1465) ----
+  // `region`, `gap` and `declared` are the service's (border-region.ts); dates and URLs are data, never translated.
+  'error.BORDER_RATE_NOT_IN_FORCE':
+    'The CFDI of {date} carries VAT at 8 %, the rate of the border-region incentive decree {region, select, northern {of the northern region} southern {of the southern region} other {of the northern or the southern region}}, and no text of that decree grants it on that date: {gap, select, ended {its validity ended on {ended} ({source})} not_in_force {it had not begun, or its rows are not loaded (`npm run migrate`)} other {its row does not hold a figure ({source})}}. A CFDI at 8 % outside the validity of the decree is not posted. If the DOF published an extension, load it from that decree and run this CFDI again. Nothing was written.',
+  'error.BORDER_REGION_NOT_DECLARED':
+    'The CFDI of {date} is a sale at 8 %, the border-region rate, and the entity {declared, select, undeclared {has not declared its border region} none {declared that it is in no border region} other {declared the {declared} border region only from {from}}}: the decrees grant the credit to sales from establishments in their region, with the aviso they require. Declare it with `mnemosine entity edit <entity> --border-region <northern|southern> --border-region-from <date> --border-region-evidence <aviso>` and run this CFDI again. Nothing was written.',
+  'error.VALIDATION_ERROR.border_region.unknown': 'Unknown border region "{value}": use one of {allowed}. Nothing was written.',
+  'error.VALIDATION_ERROR.border_region.from':
+    'The border region is declared with the real date (YYYY-MM-DD) from which it applies, and "{value}" is not one. Nothing was written.',
+  'error.VALIDATION_ERROR.border_region.evidence':
+    'The {region} border region is declared with its evidence: the folio or the date of the aviso the decree requires. Nothing was written.',
+  // ---- end of MNE-001-922 ----
+
   // ---- MNE-001-328 · legal-parameter import: a row of the file, its source, and an overlap with the law loaded (issue #123) ----
   // `row` counts from 1. Keys, dates, units and field names are data, never translated.
   'error.VALIDATION_ERROR.legal_parameter.file_not_list': 'The file is not a list: write a JSON array of rows, each with jurisdiction, key, effective_from, value and unit. Nothing was written.',
@@ -8071,6 +8084,7 @@ export const EN = {
   'platform.entity.edit.profile_updated': '{name} fiscal profile updated',
   'platform.entity.edit.profile_detail': '(regime {regime}, postal code {postalCode})',
   'platform.entity.edit.zone_updated': '{name} minimum wage zone: {zone}',
+  'platform.entity.edit.border_region_updated': '{name} border region: {region} from {from}',
   'platform.entity.archive.pin_cleared': 'it was the pinned entity; the pin was cleared',
   'platform.entity.unset.done': 'Unpinned {name}.',
   'platform.entity.unset.none': 'No entity was pinned.',
@@ -11009,6 +11023,9 @@ export const EN = {
   'help.entity.edit.option.tax_regime': 'c_RegimenFiscal code: 601, 612, 626…',
   'help.entity.edit.option.tax_postal_code': 'fiscal address postal code (5 digits)',
   'help.entity.edit.option.reason': 'justification recorded in the audit trail',
+  'help.entity.edit.option.border_region': 'northern, southern or none: the border region of the 8 % VAT credit (incentive decrees, DOF 31-12-2018 and 30-12-2020), with --border-region-from',
+  'help.entity.edit.option.border_region_from': 'first day the declared border region applies (YYYY-MM-DD)',
+  'help.entity.edit.option.border_region_evidence': 'evidence of a northern or southern region: the folio or date of the decree\'s aviso',
   'help.entity.edit.option.json': 'JSON output',
   'help.entity.archive.description': 'Archive an entity (never deletes: its ledger has to survive)',
   'help.entity.archive.argument.id_or_name': 'entity to archive',
