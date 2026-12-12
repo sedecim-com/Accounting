@@ -554,6 +554,20 @@ export const E2_1: Criterio[] = [
           'the route still calls the scoped reader but feeds it a key that is not the validated entity: the predicate stays written and bounds nothing',
       },
       {
+        archivo: 'src/api/rest/routes/payroll.ts',
+        de: '}, entityScope(req.tenantId!, req.entityId!));',
+        a: "}, { kind: 'tenant', tenantId: req.tenantId! });",
+        porque:
+          'MNE-001-777: POST /pay-runs hands createPayRun a tenant scope; with the route no longer reading the period, a run is created over the sister entity period',
+      },
+      {
+        archivo: 'src/services/payroll/common/pay-run-service.ts',
+        de: "const entity = scope.kind === 'entity' ? ` AND ${periodoEnEntidad('pay_periods.id', 3)}` : '';",
+        a: "const entity = '';",
+        porque:
+          "MNE-001-777: the read that locks the period drops the entity path, and it is the only one left: a run of this tenant hangs on the sister entity's period",
+      },
+      {
         archivo: 'src/services/payroll/mx/finiquito-calculator.ts',
         de: "WHERE id = $1 AND tenant_id = $2${porEntidad ? ' AND entity_id = $3' : ''}",
         a: 'WHERE id = $1 AND tenant_id = $2',
@@ -673,11 +687,29 @@ export const E2_1: Criterio[] = [
       // shared with `payslip show`. The check moves with it: the route must
       // hand the validated entity to getPaycheck, and the service must keep
       // the path predicate inside the paychecks WHERE.
+      //
+      // MNE-001-777: creating a run over a period is bounded once, by the
+      // service, in the read that locks the period (MNE-001-068); the route
+      // read the same period with the same predicate before it. So the route
+      // must hand the validated entity to createPayRun, and createPayRun must
+      // keep the path predicate in that read, instead of a second use here.
       const rt = codigoDe(rutas);
-      const usos = (rt.match(/corridaEnEntidad\(|periodoEnEntidad\(/g) ?? []).length;
-      if (usos < 2) {
+      if (!rt.includes('corridaEnEntidad(')) {
         return falla(
-          `las rutas de nómina sólo usan ${usos} de los 2 predicados de camino: leer la corrida y crear sobre un periodo ajeno vuelven a no acotar por entidad`
+          'las rutas de nómina dejaron de usar corridaEnEntidad: leer la corrida vuelve a no acotar por entidad'
+        );
+      }
+      if (!/createPayRun\(\{[\s\S]{0,200}?\}, entityScope\(req\.tenantId!, req\.entityId!\)\)/.test(rt)) {
+        return falla(
+          'POST /pay-runs no longer hands the validated entity to createPayRun: a run is created over the sister entity period'
+        );
+      }
+      if (
+        !r.includes("const entity = scope.kind === 'entity' ? ` AND ${periodoEnEntidad('pay_periods.id', 3)}` : '';") ||
+        !r.includes('SELECT tax_year FROM pay_periods WHERE id = $1 AND tenant_id = $2${entity}')
+      ) {
+        return falla(
+          "createPayRun no longer bounds the period by the entity path in the read that locks it: the run hangs on the sister entity's period"
         );
       }
       if (!rt.includes('getPaycheck(req.params.id, entityScope(req.user!.tenant_id, req.entityId!))')) {

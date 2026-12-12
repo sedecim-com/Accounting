@@ -9,6 +9,7 @@ import {
   criterioDeCierreEnInformes,
   predicadoSinCierre,
   type AvisoDeCierre,
+  type CriterioDeCierre,
   type RangoConsultado,
 } from './criterio-cierre.js';
 import {
@@ -351,7 +352,9 @@ export async function queryTrialBalanceRows(
   // A caller inside a transaction passes its client, so the balance reads the
   // same snapshot as the rest of its work and does not take a second
   // pooled connection while it holds the first (MNE-001-058).
-  client?: pg.PoolClient
+  client?: pg.PoolClient,
+  /** MNE-001-777: the closing criterion the caller already read; without it, it is read here. */
+  closingPolicy?: CriterioDeCierre
 ): Promise<TrialBalanceQueryRow[]> {
   const params: unknown[] = [entityId];
   let where = 'WHERE a.entity_id = $1';
@@ -369,7 +372,7 @@ export async function queryTrialBalanceRows(
   // balanza con el mayor— y quien la publica añade la nota que lo dice.
   const criterio = filters.ignoreClosingPolicy
     ? null
-    : await criterioDeCierreEnInformes(entityId, client);
+    : closingPolicy ?? (await criterioDeCierreEnInformes(entityId, client));
   const closingFilter =
     filters.excludeClosingEntries || (criterio && !criterio.enBalanza) ? predicadoSinCierre() : '';
   // Unidos sin dejar un hueco cuando uno de los dos falta: los predicados del
@@ -552,6 +555,8 @@ export async function queryAccumulatedBalances(
      * transaction — that combination is refused, not silently half-honoured.
      */
     client?: pg.PoolClient;
+    /** MNE-001-777: the closing criterion the caller already read; without it, it is read here. */
+    closingPolicy?: CriterioDeCierre;
   } = {}
 ): Promise<AccumulatedBalanceRow[]> {
   if (filters.client && !filters.ignoreClosingPolicy) {
@@ -573,7 +578,7 @@ export async function queryAccumulatedBalances(
   }
   const criterio = filters.ignoreClosingPolicy
     ? null
-    : await criterioDeCierreEnInformes(entityId);
+    : filters.closingPolicy ?? (await criterioDeCierreEnInformes(entityId));
   const closingFilter = criterio && !criterio.enBalanza ? predicadoSinCierre() : '';
   let accountFilter = '';
   if (filters.accountId !== undefined) {
@@ -967,7 +972,8 @@ function unbalancedRows(rows: readonly TrialBalanceReportRow[]): DescuadreDeCuen
 async function conSaldoInicial(
   entityId: string,
   opts: TrialBalanceOptions,
-  filas: TrialBalanceQueryRow[]
+  filas: TrialBalanceQueryRow[],
+  closingPolicy?: CriterioDeCierre
 ): Promise<{ rows: TrialBalanceReportRow[]; inicial: AvisoDeSaldoInicial } | null> {
   const rango = await rangoDeLaBalanza(entityId, opts);
   if (!rango) return null;
@@ -1001,7 +1007,7 @@ async function conSaldoInicial(
       await queryAccumulatedBalances(
         entityId,
         { date: rango.desde, inclusive: false, periodId: rango.fiscal_period_id },
-        opts
+        { ...opts, closingPolicy }
       )
     );
   }
@@ -1010,7 +1016,7 @@ async function conSaldoInicial(
     await queryAccumulatedBalances(
       entityId,
       { date: rango.hasta, inclusive: true, periodId: rango.fiscal_period_id },
-      opts
+      { ...opts, closingPolicy }
     )
   );
 
@@ -1249,14 +1255,18 @@ export async function getTrialBalance(
   // levels' money before anyone could add it to their parents.
   const { maxLevel, ...queryOpts } = opts;
   const rollUp = opts.rollUp === true || maxLevel !== undefined;
-  const all = await queryTrialBalanceRows(entityId, queryOpts);
+  // MNE-001-777: the closing criterion is read once for the whole report and handed to the
+  // rows, the opening and closing balances and the notice, which read it once each before.
+  // Ignored, it is read only by the notice, as before.
+  const closingPolicy = queryOpts.ignoreClosingPolicy ? undefined : await criterioDeCierreEnInformes(entityId);
+  const all = await queryTrialBalanceRows(entityId, queryOpts, undefined, closingPolicy);
 
   // El saldo inicial se resuelve ANTES de recortar: `--exclude-zero` tiene que
   // poder mirar las cuatro columnas. Una cuenta sin movimiento en el mes pero
   // con saldo arrastrado es exactamente la que el Anexo 24 necesita —el SAT
   // recalcula sobre su SaldoIni— y la que la versión anterior del filtro
   // dejaba fuera por tener el movimiento en cero.
-  const cuatroColumnas = await conSaldoInicial(entityId, queryOpts, all);
+  const cuatroColumnas = await conSaldoInicial(entityId, queryOpts, all, closingPolicy);
   let filas: TrialBalanceReportRow[] = cuatroColumnas?.rows ?? all;
   // Footed over the OWN figures: rolled rows would count each amount once
   // per level of the tree.
@@ -1284,7 +1294,7 @@ export async function getTrialBalance(
     ? matched.slice(offset)
     : matched.slice(offset, offset + opts.limit);
 
-  const closing = await avisoDeCierreEnRango(entityId, opts, 'trial-balance');
+  const closing = await avisoDeCierreEnRango(entityId, opts, 'trial-balance', closingPolicy);
   return {
     entity_id: entityId,
     rows,
