@@ -8422,6 +8422,11 @@ export const EN = {
     '{count} customer document(s) say "ivaPending": false, {tax} of IVA the previous system had already caused: ' +
     'they keep their rate, the opening parks none of that IVA, and collecting them causes none: {documents}.',
   // ---- end of MNE-001-946 ----
+  // ---- MNE-001-1005 (#1078): an open payable whose IVA the previous system already credited ----
+  'migration.opening.payable_iva_settled':
+    '{count} vendor document(s) say "ivaPending": false, {tax} of IVA the previous system had already credited: ' +
+    'they keep their rate, the opening parks none of that IVA, and paying them credits none: {documents}.',
+  // ---- end of MNE-001-1005 ----
   // ---- MNE-001-865 (#1078): the origin of a balance in another currency, --foreign-balances ----
   'migration.foreign_balances_not_array':
     '--foreign-balances expects a JSON array: one object per account, with account, currency and foreignAmount.',
