@@ -9162,7 +9162,7 @@ export const ES: Record<keyof typeof EN, string> = {
     '{bill} no se debe entero: {applications, plural, =0 {ninguna aplicación de pago} one {# aplicación de pago} other {# aplicaciones de pago}} y {corrections, plural, =0 {ninguna corrección de IVA acreditado de más} one {# corrección de IVA acreditado de más} other {# correcciones de IVA acreditado de más}} siguen vivas sobre él. Deshaz primero cada aplicación con `payment unapply <pago> --bill {bill} --reason "<por qué>"`; una corrección se deshace revirtiendo su póliza. No se escribió nada.',
   /** `notes`: the UUID of each received credit note whose entry stands. */
   'bill.void.credit_note':
-    '{bill} fue bajado por una nota de crédito recibida que sigue viva ({notes}). Deshacer una nota de crédito recibida todavía no está construido, así que este gasto no se puede anular. No se escribió nada.',
+    '{bill} fue bajado por una nota de crédito recibida que sigue viva ({notes}). Deshaz primero su aplicación con `vendor-credit unapply <nota> --bill {bill} --reason "<motivo>"`, una nota a la vez. No se escribió nada.',
   'bill.void.not_voidable': '{bill} está en {status}: lo que se puede anular es un borrador, o un gasto aprobado que se debe entero. No se escribió nada.',
   'bill.void.opening':
     '{bill} entró con el saldo de apertura y comparte su póliza: anularlo revertiría toda la apertura. Revierte la apertura y cárgala otra vez sin este documento. No se escribió nada.',
@@ -9195,13 +9195,50 @@ export const ES: Record<keyof typeof EN, string> = {
   'help.bill.void.option.json': 'salida en JSON',
   'help.bill.void.footer':
     'Un borrador nunca llegó al mayor: sólo pasa a anulado. Un gasto aprobado que se debe entero recibe además el espejo de su póliza, con la fecha que decide la clave del panel bill_void_mirror_date.\n' +
-    'Se niega con un pago aplicado (deshazlo primero con `payment unapply`), con una nota de crédito recibida aplicada y con un gasto que entró con el saldo de apertura. No cancela nada ante el SAT.\n' +
+    'Se niega con un pago aplicado (deshazlo primero con `payment unapply`), con una nota de crédito recibida aplicada (deshazla primero con `vendor-credit unapply`) y con un gasto que entró con el saldo de apertura. No cancela nada ante el SAT.\n' +
     '\nEjemplos:\n' +
     '  El proveedor canceló el CFDI: ver el espejo que se postearía, sin escribir nada:\n' +
     '    mnemosine bill void BILL-2026-00007 --reason "CFDI cancelado por el proveedor" --dry-run\n' +
     '  Anularlo: el espejo, el gasto anulado con saldo cero y su registro de auditoría:\n' +
     '    mnemosine bill void BILL-2026-00007 --reason "CFDI cancelado por el proveedor"',
   // ---- end of MNE-001-947 ----
+  // ---- MNE-001-1000 · vendor-credit unapply: undo a received credit note's application (issue #1079) ----
+  'vendor_credit.unapply.no_reason': 'Di por qué se deshace la nota: el motivo va al rastro de auditoría. No se escribió nada.',
+  'vendor_credit.unapply.no_standing_note':
+    'No hay una nota de crédito recibida {note} viva sobre {bill}: nunca se aplicó a este gasto, o su aplicación ya se deshizo. No se escribió nada.',
+  'vendor_credit.unapply.future_date': 'Deshacer una nota no puede llevar una fecha futura ({date}). No se escribió nada.',
+  'vendor_credit.unapply.before_note':
+    'La nota {note} se contabilizó sobre {bill} el {noteDay}: deshacerla con fecha {date} la quitaría antes de que existiera. No se escribió nada.',
+  'vendor_credit.unapply.bill_status':
+    '{bill} está en {status}: una nota sólo se deshace sobre un gasto aprobado, contabilizado, pagado en parte o pagado. No se escribió nada.',
+  'vendor_credit.unapply.closed_short':
+    '{bill} se cerró con un pago corto después de la nota ({amount} condonado): ninguna fila guarda esa condonación, así que devolver la nota la dejaría sin explicar. No se escribió nada.',
+  'vendor_credit.unapply.race': '{bill} cambió mientras se deshacía la nota {note}; no se escribió nada.',
+  'ap.vendor_credit.unapply.confirm':
+    '¿Deshacer la nota de crédito recibida {note} sobre {bill}? Se contabiliza el espejo de su póliza con fecha {date} y el gasto vuelve a deber {amount}: {before} → {after}. Esto no se puede deshacer.',
+  'ap.vendor_credit.unapply.no_terminal':
+    'Esto deshace una nota de crédito y no hay terminal donde confirmarlo. Vuelve a correrlo con --yes cuando lo quieras, o con --dry-run para ver el espejo.',
+  'ap.vendor_credit.unapply.result':
+    '{mode, select, dry_run {Se desharía la nota {note} sobre {bill}} other {Nota {note} deshecha sobre {bill}}} · saldo {before} → {after} · espejo {entry} con fecha {date}',
+  'ap.vendor_credit.unapply.key_not_needed':
+    'No hacía falta --idempotency-key: una nota ya deshecha no se deshace otra vez.',
+  'ap.vendor_credit.unapply.dry_run': 'Ensayo: no se escribió nada.',
+  'help.vendor_credit.description': 'Notas de crédito recibidas (el CFDI tipo E de un proveedor) y su aplicación a los gastos',
+  'help.vendor_credit.unapply.description':
+    'Deshace la aplicación de una nota de crédito recibida sobre un gasto: el espejo de su póliza, y el gasto vuelve a deber lo que la nota le bajó, con su IVA',
+  'help.vendor_credit.unapply.argument.note': 'UUID de la nota de crédito recibida (su CFDI)',
+  'help.vendor_credit.unapply.option.bill': 'el gasto que la nota bajó: número del gasto, folio del proveedor o id',
+  'help.vendor_credit.unapply.option.reason': 'por qué se deshace; va al espejo y al rastro de auditoría',
+  'help.vendor_credit.unapply.option.date': 'fecha del acto y de su espejo (AAAA-MM-DD, por omisión hoy); nunca antes de la nota',
+  'help.vendor_credit.unapply.option.json': 'salida JSON',
+  'help.vendor_credit.unapply.footer':
+    'El espejo devuelve cada renglón de la póliza de la nota: el costo, el IVA que sacó de 1135 y el que sacó de 1130. El gasto vuelve a deber el total de la nota, nunca más que su propio total, y después se puede anular con `bill void`. No cancela nada ante el SAT.\n' +
+    '\nEjemplos:\n' +
+    '  Ver el espejo que se postearía, sin escribir nada:\n' +
+    '    mnemosine vendor-credit unapply 9F2C61B8-4E0A-4C5B-9D1E-2B7A3C4D5E6F --bill BILL-2026-00007 --reason "Nota cancelada por el proveedor" --dry-run\n' +
+    '  Deshacerla el último día de septiembre:\n' +
+    '    mnemosine vendor-credit unapply 9F2C61B8-4E0A-4C5B-9D1E-2B7A3C4D5E6F --bill BILL-2026-00007 --reason "Nota cancelada por el proveedor" --date 2026-09-30',
+  // ---- end of MNE-001-1000 ----
   'help.vendor.description':
     'Catálogo de proveedores: a quién le debemos, en qué condiciones de pago y con qué identificador fiscal',
   'help.vendor.list.description':

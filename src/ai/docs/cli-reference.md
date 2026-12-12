@@ -13,7 +13,7 @@ Notes for the agent:
   config file (./mnemosine.config.json before ~/.mnemosine/config.json).
 - It is listed only on the root help below, but the long spelling
   `--tenant <uuid>` is taken before AND after any subcommand. The short
-  spelling is `-T` at the root and `-t` on the 286 of 452 subcommands
+  spelling is `-T` at the root and `-t` on the 287 of 454 subcommands
   that declare it; the rest answer `-t` with "unknown option", so prefer the
   long spelling and you never have to check.
 - A tenant that is not a UUID exits 2, whichever of the three sources
@@ -76,6 +76,7 @@ Commands:
   tenant|despacho                        Create and list the firms (tenants) of this installation
   user|usuario                           Create, list and archive the logins of a firm, without a terminal
   payment|pago                           Vendor payments: record cash that already left the bank and settle the bill it pays
+  vendor-credit|nota-credito-proveedor   Received credit notes (a vendor's CFDI type E) and their application to bills
   account|cuenta                         Chart of accounts: inspect, create and retire accounts
   chart|catalogo                         Chart of accounts: bring a firm catalog in
   opening-balance|saldo-inicial          Opening balances migrated from the Anexo 24 trial balance of the previous system
@@ -2067,6 +2068,63 @@ Examples:
   mnemosine payment trace record VPMT-2026-00002 --check-number 000123 --reason "Cheque stub on file"
   # Paid without --bank: link the account it went out of; it must post to the ledger account the entry moved.
   mnemosine payment trace record VPMT-2026-00003 --bank "Operativa BBVA" --reason "November bank statement"
+```
+
+## `mnemosine vendor-credit` (alias: nota-credito-proveedor)
+
+```
+Usage: mnemosine vendor-credit|nota-credito-proveedor [options] [command]
+
+Received credit notes (a vendor's CFDI type E) and their application to bills
+
+Options:
+  -h, --help                           display help for command
+
+Commands:
+  unapply|desaplicar [options] <note>  Undo a received credit note's application
+                                       on a bill: the mirror of its entry, and
+                                       the bill owes what the note took, with
+                                       its VAT
+  help [command]                       display help for command
+```
+
+### `mnemosine vendor-credit unapply` (alias: desaplicar)
+
+```
+Usage: mnemosine vendor-credit unapply|desaplicar [options] <note>
+
+Undo a received credit note's application on a bill: the mirror of its entry,
+and the bill owes what the note took, with its VAT
+
+Arguments:
+  note                     UUID of the received credit note (its CFDI)
+
+Options:
+  --bill <ref>             the bill the note lowered: bill number, vendor
+                           invoice number or id
+  --reason <text>          why it is undone; it goes to the mirror and to the
+                           audit trail
+  --date <date>            date of the undo and of its mirror (YYYY-MM-DD,
+                           default today); never before the note
+  --json                   JSON output
+  -e, --entity <idOrName>  legal entity to operate on (defaults to the active
+                           one)
+  -t, --tenant <id>        tenant (firm) whose data to scope to
+  -u, --user <email>       acting user, for attribution and permissions
+  -y, --yes                skip the confirmation prompt
+  --dry-run                compute and show the full effect; write nothing and
+                           call nothing external
+  --idempotency-key <key>  not needed: this command already deduplicates on the
+                           state it writes; accepted and ignored
+  -h, --help               display help for command
+
+The mirror takes back every line of the note's entry: the cost, the VAT it took out of 1135 and the VAT it took out of 1130. The bill owes the note's total again, never above its own total, and can then be voided with `bill void`. It cancels nothing before the SAT.
+
+Examples:
+  See the mirror it would post, writing nothing:
+    mnemosine vendor-credit unapply 9F2C61B8-4E0A-4C5B-9D1E-2B7A3C4D5E6F --bill BILL-2026-00007 --reason "Note cancelled by the vendor" --dry-run
+  Undo it on the last day of September:
+    mnemosine vendor-credit unapply 9F2C61B8-4E0A-4C5B-9D1E-2B7A3C4D5E6F --bill BILL-2026-00007 --reason "Note cancelled by the vendor" --date 2026-09-30
 ```
 
 ## `mnemosine account` (alias: cuenta)
@@ -4358,7 +4416,7 @@ Options:
   -h, --help               display help for command
 
 A draft never reached the ledger: it only goes to void. An approved bill that is owed whole also gets the mirror of its entry, dated by the panel key bill_void_mirror_date.
-It is refused with a payment applied (undo it first with `payment unapply`), with a received credit note applied, and for a bill that came in with the opening balance. It cancels nothing before the SAT.
+It is refused with a payment applied (undo it first with `payment unapply`), with a received credit note applied (undo it first with `vendor-credit unapply`), and for a bill that came in with the opening balance. It cancels nothing before the SAT.
 
 Examples:
   The vendor cancelled the CFDI: show the mirror it would post, writing nothing:

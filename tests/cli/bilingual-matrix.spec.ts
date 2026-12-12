@@ -113,6 +113,8 @@ const TOP_LEVEL: Record<string, string> = {
   receipt: 'cobro',
   // F03: la otra mitad del ciclo de cobro y los controles de la cartera.
   'credit-note': 'nota-credito',
+  // MNE-001-1000: the received credit note; CxP qualifies its alias (docs/cli-command-catalog.md).
+  'vendor-credit': 'nota-credito-proveedor',
   ar: 'cxc',
   // F04: el gemelo de `ar` del lado del pasivo — cuadra el subdiario de
   // proveedores contra su cuenta de control y enseña los asientos manuales
@@ -283,6 +285,7 @@ const SUBCOMMANDS: Record<string, Record<string, string>> = {
   // MNE-001-511: `cause` qualifies `receipt`, as `rate` qualifies `fx`.
   'receipt cause': { record: 'registrar' },
   'credit-note': { create: 'crear', show: 'ver', list: 'listar', issue: 'emitir', apply: 'aplicar' },
+  'vendor-credit': { unapply: 'desaplicar' },
   ar: { reconcile: 'conciliar', check: 'verificar' },
   ap: { reconcile: 'conciliar' },
   // R4: `rate` es calificador de `fx`, como `statement` lo es de `bank`.
@@ -429,7 +432,7 @@ describe('Spanish surface is complete', () => {
 
   // Every accounting family added on the kernel: one assertion, so a new family
   // only has to appear in SUBCOMMANDS to be held to the bilingual policy.
-  it.each(['entry', 'period', 'year', 'vendor', 'bill', 'customer', 'invoice', 'report', 'outbox', 'question', 'receipt', 'receipt cause', 'credit-note', 'ar', 'backup', 'bank', 'prepaid', 'deferred-revenue', 'payroll', 'pay-run', 'pay-schedule', 'pay-period', 'garnishment', 'employee', 'payslip', 'imss sua', 'annual', 'annual figure', 'annual income-tax', 'ptu', 'filing', 'w2', 'web', 'tenant', 'user'])(
+  it.each(['entry', 'period', 'year', 'vendor', 'bill', 'customer', 'invoice', 'report', 'outbox', 'question', 'receipt', 'receipt cause', 'credit-note', 'vendor-credit', 'ar', 'backup', 'bank', 'prepaid', 'deferred-revenue', 'payroll', 'pay-run', 'pay-schedule', 'pay-period', 'garnishment', 'employee', 'payslip', 'imss sua', 'annual', 'annual figure', 'annual income-tax', 'ptu', 'filing', 'w2', 'web', 'tenant', 'user'])(
     '%s subcommands are bilingual',
     (family) => {
       const text = help(...family.split(' '));

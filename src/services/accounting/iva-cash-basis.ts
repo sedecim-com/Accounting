@@ -708,6 +708,10 @@ async function billsAppliedBy(
  * MNE-001-1160: the same for a VAT reclass (iva-ppd-reclass.ts). Reversed, it
  * gave its VAT back to 1130, and counting it let the next payment release from
  * 1135 what was no longer there.
+ *
+ * MNE-001-1000: the same for a received credit note. Undone (`vendor-credit
+ * unapply`), its mirror gave the note's VAT back to 1135, and counting the
+ * note let the next payment leave that VAT there.
  */
 export async function ivaStillParked(
   client: pg.PoolClient,
@@ -772,7 +776,7 @@ export async function ivaStillParked(
         AND (je.source_id = $3 OR je.source_id IN (
               SELECT j2.id FROM journal_entries j2
                WHERE j2.source_id = $3 AND j2.entity_id = $1))`,
-    [entityId, from, documentId, sourceTypes, [VAT_OVERCREDIT_CORRECTION_SOURCE, 'iva_reclass']]
+    [entityId, from, documentId, sourceTypes, [VAT_OVERCREDIT_CORRECTION_SOURCE, 'iva_reclass', VENDOR_CREDIT_NOTE_SOURCE]]
   );
   const parked = new Decimal(rows[0]?.parked ?? '0');
 
