@@ -3445,19 +3445,19 @@ export const EN = {
   'policy.overtime_isr_exemption.question':
     'Do you apply the ISR exemption of LISR art. 93 fr. I to the overtime you pay?',
   'policy.overtime_isr_exemption.impact':
-    'It moves the ISR withheld on every paycheck with overtime, and the exempt part the payroll CFDI declares. "exempt_by_law" exempts 50 % of the double-paid hours within the LFT weekly limit, up to 5 daily UMA of the payment date per week of the period; triple-paid hours go as an earning of their own and are taxed whole. "taxed_in_full" taxes all overtime.',
+    'It moves the ISR withheld on every paycheck with overtime, and the exempt part the payroll CFDI declares. "exempt_by_law" exempts 50 % of the double-paid hours within the LFT weekly limit, up to 5 daily UMA of the payment date per week of the period; triple-paid hours go as an earning of their own and are taxed whole. The pay for a rest day worked with no other day in its place (earning `rest_day_worked`) has the same 50 % and shares the same 5 UMA a week. "taxed_in_full" taxes all overtime and every rest day worked.',
   'policy.overtime_isr_exemption.rationale':
     'LISR art. 93 fr. I exempts 50 % of overtime pay within the labour-law limit (LFT art. 66, dated by the reform of DOF 01-05-2026), up to 5 times the minimum wage (the UMA since DOF 27-01-2016) per week of service. Withholding on the exempt half over-withholds the worker every period. Taxing it whole is for a firm that cannot evidence the overtime was worked, where the SAT would reject the exemption.',
   'policy.overtime_isr_exemption.why':
     'The law exempts part of the overtime, but only overtime that was really worked and recorded. A firm with time records applies the exemption; one without them may prefer to withhold on all of it.',
   'policy.overtime_isr_exemption.what':
-    'With "exempt_by_law" I split each overtime line into its exempt and taxable part and compute the ISR on the taxable one. Every overtime line must carry its `hours`: a line without them, or hours that, added to the other lines and runs of the same period, pass the LFT weekly limit, stop the run before any paycheck is written. With "taxed_in_full" the whole line is taxed and no hours are needed.',
+    'With "exempt_by_law" I split each overtime line into its exempt and taxable part and compute the ISR on the taxable one. Every overtime line must carry its `hours`: a line without them, or hours that, added to the other lines and runs of the same period, pass the LFT weekly limit, stop the run before any paycheck is written. A `rest_day_worked` line needs no hours and uses none of that limit; its exempt half comes out of the same weekly room as the overtime. With "taxed_in_full" the whole line is taxed and no hours are needed.',
   'policy.overtime_isr_exemption.if_skipped':
     'I apply the exemption of the law.',
   'policy.overtime_isr_exemption.option.exempt_by_law':
     'Exempt it as LISR art. 93 fr. I says: half, up to 5 UMA a week',
   'policy.overtime_isr_exemption.option.taxed_in_full':
-    'Tax all overtime, with no exemption',
+    'Tax all overtime and rest days worked, with no exemption',
 
   'policy.overtime_exempt_weeks.question':
     'How many weeks of service does a pay period count for the overtime cap of LISR art. 93 fr. I (5 UMA per week)?',
@@ -3475,6 +3475,40 @@ export const EN = {
     'The period\'s calendar days / 7: a quincena is 15/7 weeks',
   'policy.overtime_exempt_weeks.option.whole_weeks_of_period':
     'Only the whole weeks in the period: a quincena is 2 weeks, a month 4',
+
+  'policy.social_welfare_annual_uma.question':
+    'For the social-welfare cap of LISR art. 93 (7 and 1 UMA "elevado al año"), how is the UMA raised to the year?',
+  'policy.social_welfare_annual_uma.impact':
+    'It moves the exempt part of every `social_welfare` earning of a worker near or past the cap; read by social-welfare-exemption.ts. With "smaller_of_both" the year is the smaller of the daily UMA × 365 and the annual UMA INEGI publishes: in 2026 that is 42,794.64, so the limit is 299,562.48 and the floor 42,794.64. With "daily_times_365" it is 117.31 × 365 = 42,818.15: a limit of 299,727.05 and a floor of 42,818.15.',
+  'policy.social_welfare_annual_uma.rationale':
+    'LISR art. 93 limits the social-welfare exemption by the minimum wage "elevado al año", and since 2016 the minimum wage as a unit is the UMA, whose annual value the LDVUMA (art. 4) sets as the monthly value × 12, the daily × 30.4 × 12. Raising the daily UMA to a year of 365 days is the other honest reading. The default takes the smaller year, which leaves less room and withholds more (ADR-0006).',
+  'policy.social_welfare_annual_uma.why':
+    'The law raises the minimum wage to the year, and the UMA has a published annual value of 364.8 days, so two figures fit the words.',
+  'policy.social_welfare_annual_uma.what':
+    'On the payment date I multiply the 7 and the 1 of the law by the year this answer gives, and with them cap the social welfare exempt in the calendar year.',
+  'policy.social_welfare_annual_uma.if_skipped':
+    'I take the smaller of the two years, which withholds more.',
+  'policy.social_welfare_annual_uma.option.smaller_of_both':
+    'The smaller of the daily UMA × 365 and the annual UMA INEGI publishes',
+  'policy.social_welfare_annual_uma.option.daily_times_365':
+    'The daily UMA × 365',
+
+  'policy.social_welfare_year_income.question':
+    'For the social-welfare cap of LISR art. 93, which income of the year does a paycheck measure against the 7 UMA?',
+  'policy.social_welfare_year_income.impact':
+    'It moves the exempt part of every `social_welfare` earning; read by social-welfare-exemption.ts. The year exempts up to the greater of 1 annual UMA and 7 annual UMA less the year\'s income. With "greater_of_annual_salary_and_year_to_date" that income is the greater of the employee\'s contractual annual_salary and the year to date with this paycheck: a worker of 600,000.00 a year has 1 annual UMA exempt in the year (42,794.64 with the UMA of 2026) from the first paycheck on. With "year_to_date" it is the year to date with this paycheck alone: early in the year that worker\'s 50,000.00 of social welfare is all exempt, and the difference is left for the year\'s end.',
+  'policy.social_welfare_year_income.rationale':
+    'LISR art. 93 sets the cap on the income of the year, which no paycheck knows before December. More income leaves less room, so the default counts the greater of what the contract says the year pays and what the year has paid so far: it never exempts more than the year to date alone, and withholds more early in the year (ADR-0006).',
+  'policy.social_welfare_year_income.why':
+    'The cap is annual and the payroll is not: a paycheck in January has to estimate the income of the whole year, and the two usual estimates exempt different amounts until December.',
+  'policy.social_welfare_year_income.what':
+    'For each social_welfare line I add the employee\'s earnings of the calendar year other than social welfare and this paycheck\'s, take the greater of that and annual_salary under the default, and exempt what is left of the year\'s room.',
+  'policy.social_welfare_year_income.if_skipped':
+    'I measure the greater of the contractual salary and the year to date, which withholds more.',
+  'policy.social_welfare_year_income.option.greater_of_annual_salary_and_year_to_date':
+    'The greater of the contractual annual salary and the year to date with this paycheck',
+  'policy.social_welfare_year_income.option.year_to_date':
+    'The year to date with this paycheck only',
 
   'policy.isn_taxing_state.question':
     'For the state payroll tax (ISN), which state does a worker belong to: the one where the work is performed, or the one of the firm\'s tax domicile?',
@@ -8418,6 +8452,11 @@ export const EN = {
     '{count} customer document(s) say "ivaPending": false, {tax} of IVA the previous system had already caused: ' +
     'they keep their rate, the opening parks none of that IVA, and collecting them causes none: {documents}.',
   // ---- end of MNE-001-946 ----
+  // ---- MNE-001-1005 (#1078): an open payable whose IVA the previous system already credited ----
+  'migration.opening.payable_iva_settled':
+    '{count} vendor document(s) say "ivaPending": false, {tax} of IVA the previous system had already credited: ' +
+    'they keep their rate, the opening parks none of that IVA, and paying them credits none: {documents}.',
+  // ---- end of MNE-001-1005 ----
   // ---- MNE-001-865 (#1078): the origin of a balance in another currency, --foreign-balances ----
   'migration.foreign_balances_not_array':
     '--foreign-balances expects a JSON array: one object per account, with account, currency and foreignAmount.',

@@ -113,7 +113,7 @@ describe('the seed takes only the keys that apply in the tenant’s jurisdiction
 
   it('a tenant with a Mexican entity gets the whole catalog, its US sister notwithstanding', async () => {
     const r = await seedPolicies({ tenantId: mx.tenantId });
-    expect(r.inserted).toBe(123);
+    expect(r.inserted).toBe(125);
     expect([...(await keysOf(mx.tenantId, null))].sort()).toEqual(ALL_KEYS);
   });
 
@@ -122,7 +122,7 @@ describe('the seed takes only the keys that apply in the tenant’s jurisdiction
     expect((await seedPolicies({ tenantId: t4.tenantId, entityId: t4.entityId })).inserted).toBe(54);
     expect([...(await keysOf(t4.tenantId, t4.entityId))].sort()).toEqual(US_KEYS);
     expect(await keysOf(t4.tenantId, null)).toEqual([]);
-    expect((await seedPolicies({ tenantId: t4.tenantId, jurisdiction: 'MX' })).inserted).toBe(120);
+    expect((await seedPolicies({ tenantId: t4.tenantId, jurisdiction: 'MX' })).inserted).toBe(122);
   });
 
   it('a Mexican entity added later brings the Mexican keys on the next seed, and no answer moves', async () => {
@@ -130,7 +130,7 @@ describe('the seed takes only the keys that apply in the tenant’s jurisdiction
     await seedPolicies({ tenantId: t5.tenantId });
     await resolvePolicy({ tenantId: t5.tenantId }, 'zona_horaria', 'America/New_York', 'it');
     await crearEntidadHermana(t5, 'Mexican sister');
-    expect((await seedPolicies({ tenantId: t5.tenantId })).inserted).toBe(69);
+    expect((await seedPolicies({ tenantId: t5.tenantId })).inserted).toBe(71);
     const z = await query<{ status: string; resolved_value: string }>(
       `SELECT status, resolved_value FROM policy_decisions WHERE tenant_id = $1 AND key = 'zona_horaria'`,
       [t5.tenantId]
@@ -140,7 +140,7 @@ describe('the seed takes only the keys that apply in the tenant’s jurisdiction
 
   it('every key reads what it read before for a US entity: the filter hides, it decides nothing', async () => {
     await seedPolicies({ tenantId: usTwin.tenantId, jurisdiction: 'MX' });
-    expect(await keysOf(usTwin.tenantId, null)).toHaveLength(120);
+    expect(await keysOf(usTwin.tenantId, null)).toHaveLength(122);
     for (const spec of POLICY_CATALOG) {
       const filtered = await getPolicy({ tenantId: usOnly.tenantId, entityId: usOnly.entityId }, spec.key);
       const whole = await getPolicy({ tenantId: usTwin.tenantId, entityId: usTwin.entityId }, spec.key);
