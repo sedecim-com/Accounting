@@ -6949,6 +6949,9 @@ export const ES: Record<keyof typeof EN, string> = {
   'report.trial_balance.out_of_balance': '{footing}   DESCUADRADA por {difference}',
   'report.balance_sheet.unbalanced': 'El balance general no cuadra: activo {assets} contra pasivo más capital {total}, una diferencia de {difference}. El propio mayor es inconsistente a esta fecha; corre `mnemosine entry check` y concilia los auxiliares antes de confiar en cualquier estado.',
   'report.income_statement.period_required': 'Un estado de resultados cubre un periodo. Pasa --period <expr>, o --since y --until juntos.',
+  'report.compare.unknown': 'La columna comparativa se compara con prior-year o prior-period; se recibió "{value}".',
+  'report.compare.scope': 'Columna comparativa ({basis}): {dates}',
+  'report.compare.unavailable': 'Columna comparativa ({basis}): ningún ejercicio de la entidad alcanza {dates}, así que la columna sale vacía.',
   'report.general_ledger.page_totals': 'Cargos de la página {debits}   abonos de la página {credits}   ({shown} de {total, plural, one {# movimiento} other {# movimientos}})',
   'report.view.scope': 'totales de cada vista contra el mayor vivo',
   'report.view.stale': 'Al menos una vista ya no coincide con el mayor. El disparador de refresco sólo se activa cuando un asiento queda contabilizado, así que las migraciones y las cargas masivas dejan atrás a las vistas. Reconstrúyelas con `mnemosine report view sync`.',
@@ -7422,6 +7425,11 @@ export const ES: Record<keyof typeof EN, string> = {
     '{count} documento(s) de clientes dicen "ivaPending": false, {tax} de IVA que el sistema anterior ya había ' +
     'causado: conservan su tasa, la apertura no aparca ese IVA, y cobrarlos no causa nada: {documents}.',
   // ---- end of MNE-001-946 ----
+  // ---- MNE-001-1005 (#1078): an open payable whose IVA the previous system already credited ----
+  'migration.opening.payable_iva_settled':
+    '{count} documento(s) de proveedores dicen "ivaPending": false, {tax} de IVA que el sistema anterior ya había ' +
+    'acreditado: conservan su tasa, la apertura no aparca ese IVA, y pagarlos no acredita nada: {documents}.',
+  // ---- end of MNE-001-1005 ----
   // ---- MNE-001-865 (#1078): the origin of a balance in another currency, --foreign-balances ----
   'migration.foreign_balances_not_array':
     '--foreign-balances espera un arreglo JSON: un objeto por cuenta, con account, currency y foreignAmount.',
@@ -7818,6 +7826,8 @@ export const ES: Record<keyof typeof EN, string> = {
     'método con el que se arma el estado (por omisión, la política `flujo_efectivo_metodo`)',
   'help.cashflow.generate.option.gross':
     'presenta cobros y pagos brutos en vez de netos (NIF B-2 §40 / ASC 230-10-45-7); se rechaza con su razón — estos libros no lo sostienen',
+  'help.cashflow.generate.option.compare':
+    'añade la columna comparativa y la variación: prior-year (por omisión, el mismo periodo del año anterior) o prior-period (el periodo de igual duración inmediato anterior)',
   'help.cashflow.reconcile.description':
     'Concilia el estado de flujos de efectivo derivado contra el movimiento real de efectivo y equivalentes, e imprime el residuo en vez de absorberlo',
   'help.cashflow.reconcile.option.show_candidates':
@@ -9637,8 +9647,12 @@ export const ES: Record<keyof typeof EN, string> = {
   'help.report.trial_balance.show.option.exclude_zero': 'omite las cuentas cuyo saldo final es exactamente cero',
   'help.report.balance_sheet.description': 'Balance general',
   'help.report.balance_sheet.show.description': 'Activo, pasivo y capital a una fecha de corte, con su signo natural',
+  'help.report.balance_sheet.show.option.compare':
+    'añade la columna comparativa y la variación: prior-year (por omisión, el cierre del ejercicio anterior) o prior-period (el cierre del periodo anterior)',
   'help.report.income_statement.description': 'Estado de resultados',
   'help.report.income_statement.show.description': 'Ingresos, gastos y utilidad neta de un periodo',
+  'help.report.income_statement.show.option.compare':
+    'añade la columna comparativa y la variación: prior-year (por omisión, el mismo periodo del año anterior) o prior-period (el periodo de igual duración inmediato anterior)',
   'help.report.general_ledger.description': 'Detalle del mayor general',
   'help.report.general_ledger.show.description': 'Los movimientos contabilizados renglón por renglón, filtrables por cuenta y fecha',
   'help.report.general_ledger.show.option.account': 'sólo una cuenta (código o id)',

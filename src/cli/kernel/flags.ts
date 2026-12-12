@@ -385,6 +385,10 @@ export const FLAG_DICTIONARY: Record<string, string | null> = {
   // `--expanded`, que son otra promesa: enseñar más renglones no es dejar de
   // compensar entradas contra salidas.
   '--gross': null,
+  // MNE-001-872: the comparative column of balance-sheet, income-statement and
+  // cashflow generate, `--compare [prior-year|prior-period]`. One spelling for
+  // the three statements, frozen before it reappears as `--comparative`.
+  '--compare': null,
   // `cashflow reconcile --show-candidates`: los movimientos que PODRÍAN
   // explicar el residuo. El plural va en el sustantivo y no en el verbo, y el
   // nombre dice lo que la lista es —candidatos, no un veredicto—. La declara
