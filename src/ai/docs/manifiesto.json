@@ -179,7 +179,7 @@
     "src/ai/tools/question-tools.ts": "b8992141a7297cdd8ca366ed72472fde2b584da0",
     "src/ai/memory-service.ts": "51ffab1e042294ece8d9976beadedbe694d60dfc",
     "src/services/accruals/ptu.ts": "e2c4b2f61d2fa057d696bce4b73b4ec2ac7a568d",
-    "src/services/accruals/provisions-run.ts": "d5dd35c7fffbe84ff1668eb43e113b0ecd7ed408",
+    "src/services/accruals/provisions-run.ts": "862d9771bf4a5b1c5b722c75e56b2707516e8c6d",
     "src/services/accruals/amortization-run.ts": "469fb339f91c0c2a6b7890c3931b762837a3c9ad",
     "src/services/accruals/prepaid-service.ts": "a9acd81ca1f1a85dd78fa62641745830dbd74cbd",
     "src/services/assets/depreciation.ts": "1fbb8cca4cc7b3b524317011c12e76faa944e149",
