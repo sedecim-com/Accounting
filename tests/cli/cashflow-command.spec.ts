@@ -114,6 +114,7 @@ function estado(over: Partial<CashFlowStatement> = {}): CashFlowStatement {
       working_capital: seccion('-2000.0000', [
         linea('1120', 'Clientes', '2000.0000', '-2000.0000'),
       ]),
+      fx_effect_adjustment: '0.0000',
       total: '33000.0000',
     },
     investing_activities: seccion('-10000.0000', [
@@ -124,6 +125,8 @@ function estado(over: Partial<CashFlowStatement> = {}): CashFlowStatement {
     ]),
     unclassified: seccion('0.0000', []),
     net_cash_flow: '73000.0000',
+    fx_effect_on_cash: seccion('0.0000', []),
+    net_change_in_cash: '73000.0000',
     non_cash_transactions: [],
     cash_accounts: [{ id: 'a1', code: '1110', name: 'Caja y Bancos' }],
     self_check: {
@@ -379,6 +382,37 @@ describe('filasDelEstado — el documento, subtotales incluidos', () => {
   });
 });
 
+describe('MNE-001-873 · el efecto cambiario sobre el efectivo, en su renglón', () => {
+  const withEffect = estado({
+    operating_activities: { ...estado().operating_activities, fx_effect_adjustment: '-5000.0000', total: '28000.0000' },
+    fx_effect_on_cash: seccion('5000.0000', [linea('1112', 'Banco en dólares', '5000.0000', '5000.0000')]),
+    net_cash_flow: '68000.0000',
+    net_change_in_cash: '73000.0000',
+  });
+  const rows = filasDelEstado(withEffect);
+  const names = rows.map((f) => f.name);
+
+  it('sale después de las tres actividades y antes del cambio neto, que lo suma', () => {
+    const effect = rows.find((f) => f.name === 'Effect of exchange-rate changes on cash');
+    expect(effect).toMatchObject({ section: 'fx_effect', line: 'total', amount: '5000.0000' });
+    expect(names.indexOf('Effect of exchange-rate changes on cash')).toBeGreaterThan(names.indexOf('Net cash from financing activities'));
+    expect(names.indexOf('Effect of exchange-rate changes on cash')).toBeLessThan(names.indexOf('Net change in cash'));
+    expect(rows.find((f) => f.name === 'Net change in cash')?.amount).toBe('73000.0000');
+    expect(rows.find((f) => f.code === '1112')).toMatchObject({ section: 'fx_effect', amount: '5000.0000' });
+  });
+
+  it('la operación lo descuenta de la utilidad en un renglón con nombre', () => {
+    const adjustment = rows.find((f) => f.name === 'Exchange-rate effect on cash, presented after the three activities');
+    expect(adjustment).toMatchObject({ section: 'operating', amount: '-5000.0000' });
+  });
+
+  it('sin efecto no imprime ninguno de los dos renglones', () => {
+    const without = filasDelEstado(estado()).map((f) => f.section);
+    expect(without).not.toContain('fx_effect');
+    expect(filasDelEstado(estado()).some((f) => f.line === 'adjustment')).toBe(false);
+  });
+});
+
 describe('el amarre visible', () => {
   it('inicio, movimiento y final salen como filas, no como una nota', () => {
     const filas = filasDelAmarre(estado(), efectivo());
@@ -395,7 +429,14 @@ describe('el amarre visible', () => {
     // Si las dos hojas restaran al revés, un lector vería el mismo descuadre
     // con el signo cambiado según qué comando corrió.
     expect(residuoDe(estado(), efectivo({ variacion: '8000.0000' }))).toBe('65000.0000');
-    expect(residuoDe(estado({ net_cash_flow: '0.0000' }), efectivo())).toBe('-73000.0000');
+    expect(residuoDe(estado({ net_cash_flow: '0.0000', net_change_in_cash: '0.0000' }), efectivo())).toBe('-73000.0000');
+  });
+
+  it('MNE-001-873 · el residuo cuenta el efecto cambiario: flujos + efecto − movimiento del mayor', () => {
+    // 73 000 de flujos y 5 000 de revaluación del banco en dólares: el mayor
+    // se movió 78 000, y el estado que los suma ata en cero.
+    const withEffect = estado({ fx_effect_on_cash: seccion('5000.0000', []), net_change_in_cash: '78000.0000' });
+    expect(residuoDe(withEffect, efectivo({ variacion: '78000.0000' }))).toBe('0.0000');
   });
 
   it('el saldo inicial y el final se imprimen aunque la política sea «silencio»', () => {

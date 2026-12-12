@@ -11,6 +11,7 @@ import { ROLES_DE_EFECTIVO, SUBTIPOS_DE_EFECTIVO, type ViaDeEfectivo } from './c
 import {
   LEDGER_SCALE,
   queryEntryMovementsTouching,
+  queryMovementFromSourceOnAccounts,
   queryPeriodMovementByAccount,
   type EntryAccountMovementRow,
   type PeriodAccountMovementRow,
@@ -73,6 +74,13 @@ import {
 // MONEY IS A STRING, como en report-service.ts: Decimal para la aritmética y
 // .toFixed(scale) al salir. Ningún importe es un número de JS en ningún punto.
 // ============================================================
+
+/**
+ * The closing revaluation's `source_type` (FX_REVALUATION_SOURCE in
+ * fx-revaluation.ts). Written here, as posting.ts writes it, so the statement
+ * does not load the revaluation engine to read one word (MNE-001-873).
+ */
+const FX_REVALUATION_SOURCE = 'fx_revaluation';
 
 // ------------------------------------------------------------
 // LAS TRES POLÍTICAS
@@ -429,6 +437,13 @@ export type RenglonDeFlujo =
   | 'financiamiento'
   | 'sin_clasificar';
 
+/** The section each declared activity names (migration 373's CHECK holds the three words). */
+const DECLARED_SECTION: Readonly<Record<string, RenglonDeFlujo>> = {
+  operating: 'capital_de_trabajo',
+  investing: 'inversion',
+  financing: 'financiamiento',
+};
+
 /**
  * La clasificación se hace por COLUMNAS ESTRUCTURALES, nunca por el nombre.
  *
@@ -448,9 +463,15 @@ export type RenglonDeFlujo =
  *     monetaria ANTES de mirar su categoría, porque la depreciación acumulada
  *     vive en `non_current_assets` y por categoría caería en inversión, donde
  *     fingiría una entrada de efectivo por la depreciación del año.
- *  3. Capital y deuda de largo plazo son financiamiento.
- *  4. El activo no circulante es inversión.
- *  5. El circulante —de los dos lados— es capital de trabajo.
+ *  3. The activity the account DECLARES (`account set <code>
+ *     cash-flow-activity=…`, migration 373, MNE-001-873) wins over its
+ *     category: a 90-day bank loan is a current liability and a financing
+ *     flow, and the firm knows it, not the category. Only an asset or a
+ *     liability declares one (account-service.ts), so the two rules above
+ *     never see it.
+ *  4. Capital y deuda de largo plazo son financiamiento.
+ *  5. El activo no circulante es inversión.
+ *  6. El circulante —de los dos lados— es capital de trabajo.
  *
  * Lo que no encaja NO se acomoda: cae en `sin_clasificar`, que es el renglón
  * que después aparece con nombre en el residuo. Una cuenta sin `fs_category`
@@ -458,10 +479,12 @@ export type RenglonDeFlujo =
  * volver a inventar.
  */
 export function clasificarCuenta(
-  c: Pick<MovimientoDeCuenta, 'account_type' | 'fs_category'>
+  c: Pick<MovimientoDeCuenta, 'account_type' | 'fs_category' | 'cash_flow_activity'>
 ): RenglonDeFlujo {
   if (c.account_type === 'revenue' || c.account_type === 'expense') return 'resultado';
   if (c.account_type === 'contra_asset') return 'no_monetario';
+  const declared = c.cash_flow_activity ? DECLARED_SECTION[c.cash_flow_activity] : undefined;
+  if (declared) return declared;
   if (c.account_type === 'equity' || c.account_type === 'contra_equity') return 'financiamiento';
   switch (c.fs_category) {
     case 'long_term_liabilities':
@@ -635,14 +658,28 @@ export interface FlujoIndirecto {
     net_income: string;
     non_cash: SeccionDeFlujo;
     working_capital: SeccionDeFlujo;
+    /**
+     * MNE-001-873 · −(exchange-rate effect on cash): the revaluation of
+     * foreign-currency cash is inside net income and is not an operating flow,
+     * so it leaves operating here and is presented in its own line below.
+     */
+    fx_effect_adjustment: string;
     total: string;
   };
   investing_activities: SeccionDeFlujo;
   financing_activities: SeccionDeFlujo;
   /** Lo que el motor no supo clasificar. NO entra en `net_cash_flow`. */
   unclassified: SeccionDeFlujo;
-  /** Operación + inversión + financiamiento. Lo que el estado publica. */
+  /** Operating + investing + financing: the flows of the three activities. */
   net_cash_flow: string;
+  /**
+   * MNE-001-873 · the effect of exchange-rate changes on cash, per cash
+   * account: what the closing revaluation and its day-1 mirror moved on them.
+   * Outside the three activities.
+   */
+  fx_effect_on_cash: SeccionDeFlujo;
+  /** `net_cash_flow` + the exchange-rate effect: the change of cash in the ledger. */
+  net_change_in_cash: string;
 }
 
 function seccion(lineas: LineaDeFlujo[], scale: number): SeccionDeFlujo {
@@ -662,10 +699,24 @@ function seccion(lineas: LineaDeFlujo[], scale: number): SeccionDeFlujo {
  * saldo acreedor —su neto cargo-positivo es negativo— y el gasto de saldo
  * deudor, así que la misma resta produce ingresos − gastos sin un signo
  * especial para cada sección.
+ *
+ * THE EXCHANGE-RATE EFFECT (MNE-001-873). `cashRevaluation` is what the
+ * revaluation moved on the CASH accounts, debit-positive. Its counterpart, the
+ * exchange gain or loss, is already in net income, and by the double-entry
+ * identity the statement counted it as an operating flow. No money came in or
+ * went out: the dollars already held changed value. NIF B-2 asks for a
+ * separate line for the conversion effect on cash, as the corpus says in the
+ * convergence manual (niif-pymes-convergencia.md, the NIF B-2 ↔ IAS 7 row),
+ * and IAS 7, which it converges with, presents that effect outside the three
+ * activities, as the IAS 7 section of the corpus says under foreign currency
+ * (niif-marco-presentacion.md). So operating takes it out in a named line and the
+ * statement adds it after the three activities: the net change in cash is
+ * still the ledger's, to the cent.
  */
 export function construirIndirecto(
   movimientos: MovimientoDeCuenta[],
-  scale: number = LEDGER_SCALE
+  scale: number = LEDGER_SCALE,
+  cashRevaluation: MovimientoDeCuenta[] = []
 ): FlujoIndirecto {
   const cubos: Record<RenglonDeFlujo, LineaDeFlujo[]> = {
     resultado: [],
@@ -701,9 +752,28 @@ export function construirIndirecto(
   const financing = seccion(cubos.financiamiento, scale);
   const unclassified = seccion(cubos.sin_clasificar, scale);
 
+  // A revalued cash account adds its net as it is: a debit to the dollar bank
+  // is more cash.
+  const fxEffect = seccion(
+    cashRevaluation
+      .filter((m) => !netoDe(m).isZero())
+      .map((m) => ({
+        account_id: m.account_id,
+        code: m.code,
+        name: m.name,
+        renglon: 'no_monetario' as const,
+        neto: netoDe(m).toFixed(scale),
+        amount: netoDe(m).toFixed(scale),
+      })),
+    scale
+  );
+  const fxAdjustment = new Decimal(fxEffect.total).negated();
+
   const operatingTotal = new Decimal(netIncome)
     .plus(new Decimal(nonCash.total))
-    .plus(new Decimal(workingCapital.total));
+    .plus(new Decimal(workingCapital.total))
+    .plus(fxAdjustment);
+  const netCashFlow = operatingTotal.plus(new Decimal(investing.total)).plus(new Decimal(financing.total));
 
   return {
     net_income: netIncome,
@@ -711,15 +781,15 @@ export function construirIndirecto(
       net_income: netIncome,
       non_cash: nonCash,
       working_capital: workingCapital,
+      fx_effect_adjustment: fxAdjustment.toFixed(scale),
       total: operatingTotal.toFixed(scale),
     },
     investing_activities: investing,
     financing_activities: financing,
     unclassified,
-    net_cash_flow: operatingTotal
-      .plus(new Decimal(investing.total))
-      .plus(new Decimal(financing.total))
-      .toFixed(scale),
+    net_cash_flow: netCashFlow.toFixed(scale),
+    fx_effect_on_cash: fxEffect,
+    net_change_in_cash: netCashFlow.plus(new Decimal(fxEffect.total)).toFixed(scale),
   };
 }
 
@@ -944,7 +1014,16 @@ export async function getCashFlowStatement(
     scale
   );
 
-  const flujo = construirIndirecto(movimientos, scale);
+  // MNE-001-873 · what the closing revaluation and its mirror moved on cash:
+  // the exchange-rate effect, which leaves operating for its own line.
+  const cashRevaluation = await queryMovementFromSourceOnAccounts(entityId, {
+    startDate: opts.startDate,
+    endDate: opts.endDate,
+    accountIds: cashAccountIds,
+    sourceType: FX_REVALUATION_SOURCE,
+  });
+
+  const flujo = construirIndirecto(movimientos, scale, cashRevaluation);
   const autoComprobacion = autoComprobar(flujo, scale);
 
   const closing = await avisoDeCierreEnRango(

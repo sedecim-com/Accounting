@@ -2265,7 +2265,8 @@ Set the governance flags of an account (who may post to it, and how)
 Arguments:
   code                     account code or id
   pairs                    key=value: allow-manual, header, control-account,
-                           require-subsidiary, currency, monetary
+                           require-subsidiary, currency, monetary,
+                           cash-flow-activity
 
 Options:
   -e, --entity <idOrName>  legal entity to operate on (defaults to the active

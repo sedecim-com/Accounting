@@ -17,7 +17,7 @@ import type {
   ContextoValidacionAgrupador,
   ResultadoValidacionAgrupador,
 } from './sat-agrupadores.js';
-import type { Account } from '../../types/index.js';
+import { CASH_FLOW_ACTIVITIES, type Account, type CashFlowActivity } from '../../types/index.js';
 
 // ============================================================
 // CHART OF ACCOUNTS — domain service
@@ -578,7 +578,19 @@ export interface GovernanceFlags {
    * at the close; false, declared non-monetary; null, nobody said.
    */
   fx_monetary?: boolean | null;
+  /**
+   * MNE-001-873: the cash-flow section of the account's movement; null clears
+   * it, back to the rule by type and category.
+   */
+  cash_flow_activity?: CashFlowActivity | null;
 }
+
+/**
+ * MNE-001-873: the account types that can state a cash-flow activity. Income
+ * and expense compose net income, the first line of the indirect method; a
+ * contra-asset is a valuation that moves no cash; equity is financing already.
+ */
+const ACTIVITY_TYPES: ReadonlySet<string> = new Set(['asset', 'liability', 'contra_liability']);
 
 /** The account types a monetary item can be: the balance sheet's, assets and liabilities with their contras. */
 const MONETARY_TYPES: ReadonlySet<string> = new Set(['asset', 'liability', 'contra_asset', 'contra_liability']);
@@ -592,11 +604,17 @@ export async function setAccountGovernance(
   const keys = Object.keys(flags) as (keyof GovernanceFlags)[];
   if (keys.length === 0) {
     throw new ValidationError(
-      'Ninguna bandera de gobierno dada. Una de: allow-manual, header, control-account, require-subsidiary, currency, monetary.'
+      'Ninguna bandera de gobierno dada. Una de: allow-manual, header, control-account, require-subsidiary, currency, monetary, cash-flow-activity.'
     );
   }
   if (flags.currency_code != null && !/^[A-Z]{3}$/.test(flags.currency_code)) {
     throw new ValidationError(`Moneda ilegible "${flags.currency_code}": tres letras (MXN, USD) o vacía para limpiar.`);
+  }
+  if (flags.cash_flow_activity != null && !(CASH_FLOW_ACTIVITIES as readonly string[]).includes(flags.cash_flow_activity)) {
+    throw new ValidationError({
+      key: 'error.VALIDATION_ERROR.account_cash_flow_activity_unknown',
+      params: { value: String(flags.cash_flow_activity), known: CASH_FLOW_ACTIVITIES.join(', ') },
+    });
   }
 
   return withTransaction(async (client) => {
@@ -641,6 +659,13 @@ export async function setAccountGovernance(
           params: { code: cuenta.code, type: cuenta.account_type },
         });
       }
+    }
+
+    if (flags.cash_flow_activity != null && !ACTIVITY_TYPES.has(cuenta.account_type)) {
+      throw new ValidationError({
+        key: 'error.VALIDATION_ERROR.account_cash_flow_activity_not_balance_sheet',
+        params: { code: cuenta.code, type: cuenta.account_type },
+      });
     }
 
     const sets: string[] = [];
