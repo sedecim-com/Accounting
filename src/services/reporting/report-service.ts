@@ -1943,9 +1943,13 @@ export interface EntryEffectByCounterpartRow {
  * (jel JOIN je) pair, with the range inside the JOIN, keeps draft and void
  * lines out; the entity is bound on the entry's side, the account's and the
  * role's. The tie-break orders by `entry_date::text`, the same expression the
- * GROUP BY holds: Postgres rejects a bare `entry_date` there. `limit` is the
- * row limit as given; the caller filters the rows and asks for more than it
- * keeps.
+ * GROUP BY holds: Postgres rejects a bare `entry_date` there. The order is
+ * total (MNE-001-817): the counterparts of one entry with equal parts tie on
+ * effect, date and entry number, and a tie leaves Postgres free to return
+ * them in any order, so LIMIT and the caller's cut would keep different rows
+ * from one run to the next. The account code, unique per entity, breaks that
+ * tie, compared in bytes (`COLLATE "C"`). `limit` is the row limit as given;
+ * the caller filters the rows and asks for more than it keeps.
  */
 export async function queryEntryEffectByCounterpart(
   entityId: string,
@@ -1991,7 +1995,7 @@ export async function queryEntryEffectByCounterpart(
        LEFT JOIN account_roles ar ON ar.account_id = a.id AND ar.entity_id = $1
       GROUP BY je.entry_number, je.entry_date::text, je.description,
                a.code, a.name, a.account_type, a.account_subtype, a.fs_category
-      ORDER BY ABS(SUM(c.effect)) DESC, je.entry_date::text, je.entry_number
+      ORDER BY ABS(SUM(c.effect)) DESC, je.entry_date::text, je.entry_number, a.code COLLATE "C"
       LIMIT $5`,
     [entityId, opts.startDate, opts.endDate, [...opts.accountIds], opts.limit]
   );
