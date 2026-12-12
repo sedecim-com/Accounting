@@ -3200,7 +3200,7 @@ export const ES: Record<keyof typeof EN, string> = {
   'policy.social_welfare_year_income.rationale':
     'El art. 93 de la LISR pone el tope sobre el ingreso del año, que ningún recibo conoce antes de diciembre. Más ingreso deja menos margen, así que la opción por omisión cuenta el mayor entre lo que el contrato dice que paga el año y lo que el año ha pagado: nunca exenta más que lo acumulado solo, y retiene más al principio del año (ADR-0006).',
   'policy.social_welfare_year_income.why':
-    'El tope es anual y la nómina no: un recibo de enero tiene que estimar el año.',
+    'El tope es anual y la nómina no: un recibo de enero tiene que estimar el ingreso de todo el año, y las dos estimaciones usuales exentan importes distintos hasta diciembre.',
   'policy.social_welfare_year_income.what':
     'Para cada renglón social_welfare sumo las percepciones del año de calendario del trabajador distintas de la previsión social y las de este recibo, tomo el mayor entre eso y annual_salary con la opción por omisión, y exento lo que queda del margen del año.',
   'policy.social_welfare_year_income.if_skipped':
