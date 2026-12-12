@@ -7800,6 +7800,13 @@ export const ES: Record<keyof typeof EN, string> = {
     'pide al proveedor el CFDI que lo sustituye; si hay que corregir lo ya declarado lo decide el contador, y no se revirtió nada',
   'ap.check.cancelled_cfdi_paid.none': 'ninguna',
   'ap.check.paid_bill_line': '{bill} · {vendor} · {uuid} · pagó {amount} {currency} · marcada el {noted}',
+  /** MNE-001-953: the third probe of `ap check`, a vendor invoice booked more than once. `match` says what repeats. */
+  'ap.check.duplicate_bill.found':
+    'gastos vivos que parecen una misma factura de proveedor registrada dos veces (el mismo UUID, el mismo proveedor y folio, o el mismo proveedor, día e importe): ' +
+    'anula con `bill void` el que se capturó por error; aquí no se anuló nada',
+  'ap.check.duplicate_bill.none': 'ninguno',
+  'ap.check.duplicate_bill_line':
+    '{bill} ({id}) · {vendor} · {match, select, uuid {UUID {key}} vendor_invoice {folio {key}} other {con fecha {key}}} · {total} {currency} · como {others}',
   'ap.check.summary':
     '{blocking, plural, one {# bloqueante} other {# bloqueantes}} · {warnings, plural, one {# aviso} other {# avisos}}',
   'help.cashflow.description':
@@ -9202,6 +9209,27 @@ export const ES: Record<keyof typeof EN, string> = {
     '  Anularlo: el espejo, el gasto anulado con saldo cero y su registro de auditoría:\n' +
     '    mnemosine bill void BILL-2026-00007 --reason "CFDI cancelado por el proveedor"',
   // ---- end of MNE-001-947 ----
+  // ---- MNE-001-953 (#1079): one vendor invoice, one bill ----
+  /** `bills`: the live bills of the vendor that already carry the number, comma-separated. */
+  'bill.duplicate_vendor_invoice.refused':
+    'El folio {invoice} de {vendor} ya está registrado como {bills}: una factura de proveedor entra una sola vez a los libros. Si ese gasto fue el error, anúlalo primero (`mnemosine bill void <gasto> --reason "<por qué>"`); si el proveedor de verdad usó el folio dos veces, contesta duplicate_vendor_bill = warn (`mnemosine pending define duplicate_vendor_bill warn`). No se escribió nada.',
+  'ap.bill.duplicate_vendor_invoice.notice':
+    'Aviso: el folio {invoice} de {vendor} también está en {bills}, y duplicate_vendor_bill = warn lo dejó entrar. `mnemosine ap check --check duplicate-bill` lista cada par.',
+  'policy.duplicate_vendor_bill.question': 'Un gasto lleva el folio de otro gasto vivo del mismo proveedor: ¿se niega, o entra con un aviso?',
+  'policy.duplicate_vendor_bill.impact':
+    'Gobierna `bill create`, `bill approve` y sus rutas REST, y la bandeja cuando la Serie+Folio de un CFDI ya está en un gasto de su emisor capturado a mano; vendor-invoice-guard.ts la lee una vez por cada gasto que se topa con otro. El mismo folio es el mismo proveedor y las mismas letras y dígitos en mayúsculas (F-881, f 881 y F881 son uno); un gasto anulado y uno sin folio nunca se comparan. ' +
+    'Con "refuse" el gasto no se escribe, o no se aprueba, y la negativa nombra el otro gasto. Con "warn" entra, `bill create` y `bill approve` dicen qué gasto ya lleva el folio, y `ap check --check duplicate-bill` lista el par hasta que uno se anule.',
+  'policy.duplicate_vendor_bill.rationale':
+    'Un pasivo es una obligación presente que proviene de un evento pasado (NIF A-1, cap. 50, como la lleva el manual del marco conceptual de este sistema); un segundo gasto por la misma factura de proveedor registra un pasivo y un gasto sin evento detrás, y negarlo antes de escribirlo es la opción conservadora del ADR-0006. ' +
+    'Dejarlo entrar con un aviso también se acepta para un proveedor que de verdad repite sus folios; la revisión queda entonces en `ap check`.',
+  'policy.duplicate_vendor_bill.why':
+    'Hay proveedores que numeran cada factura una sola vez, y un folio repetido es una captura doble; otros reinician su numeración o repiten un folio entre series, y un despacho que les compra quiere que el gasto entre y se revise.',
+  'policy.duplicate_vendor_bill.what':
+    'Con "refuse" no escribo nada y nombro el gasto que ya lleva el folio. Con "warn" escribo el gasto y te digo cuál lleva el mismo folio.',
+  'policy.duplicate_vendor_bill.if_skipped': 'Niego el gasto y nombro el que ya lleva su folio.',
+  'policy.duplicate_vendor_bill.option.refuse': 'Negarlo y nombrar el gasto que ya lleva el folio',
+  'policy.duplicate_vendor_bill.option.warn': 'Dejarlo entrar con un aviso; `ap check` lista el par',
+  // ---- end of MNE-001-953 ----
   'help.vendor.description':
     'Catálogo de proveedores: a quién le debemos, en qué condiciones de pago y con qué identificador fiscal',
   'help.vendor.list.description':

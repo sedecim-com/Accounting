@@ -552,6 +552,42 @@ describe('bill_void_mirror_date — the text names its reader and cites only wha
   });
 });
 
+// MNE-001-953 (#1079). A bill that carries the folio of a live bill of the
+// same vendor. The text names its reader, the doors that call it, and cites
+// only what the corpus carries.
+describe('duplicate_vendor_bill — the text names its reader and its doors, and cites only what the corpus carries', () => {
+  const s = spec('duplicate_vendor_bill');
+  const read = (...file: string[]): string => fs.readFileSync(path.join(ROOT, ...file), 'utf8');
+
+  it('names vendor-invoice-guard.ts as its reader, which reads it once, refuses unless the answer is warn, and the default is refuse', () => {
+    expect(s.impact).toMatch(/vendor-invoice-guard\.ts reads it once for each bill that meets another/);
+    const reader = read('src/services/ap/vendor-invoice-guard.ts');
+    expect(reader).toMatch(/DUPLICATE_VENDOR_BILL_KEY = 'duplicate_vendor_bill'/);
+    expect(reader.match(/getPolicy\([^)]*DUPLICATE_VENDOR_BILL_KEY, client\)/g)).toHaveLength(1);
+    expect(reader).toMatch(/if \(answer\.value === 'warn'\) return found;\n {2}throw new ConflictError/);
+    expect(s.defaultValue).toBe('refuse');
+    expect(s.options.map((o) => o.value)).toEqual(['refuse', 'warn']);
+    expect(s.jurisdictions).toBeUndefined();
+  });
+
+  it('the doors it names call the guard: bill create and approve, and the inbox against bills with no UUID', () => {
+    expect(s.impact).toMatch(/`bill create`, `bill approve` and their REST routes, and the inbox/);
+    const bills = read('src/services/ap/bill-service.ts');
+    expect(bills.match(/await guardVendorInvoice\(client, \{/g)).toHaveLength(2);
+    expect(read('src/services/xml-ingestion/pre-registration-service.ts')).toMatch(/await guardVendorInvoice\(db, \{[\s\S]{0,160}withoutUuidOnly: true/);
+  });
+
+  it('cites NIF A-1 cap. 50 where the framework manual carries it, the same norm in both languages, and no RCFF', () => {
+    expect(read('src/ai/docs/nif-marco.md')).toMatch(/## Elementos básicos \(cap\. 50[\s\S]*\*\*Pasivo\*\*: obligación presente[\s\S]*proveniente de eventos pasados/);
+    expect(s.defaultRationale).toBe(t('policy.duplicate_vendor_bill.rationale', {}, 'en'));
+    expect(s.impact).toBe(t('policy.duplicate_vendor_bill.impact', {}, 'en'));
+    for (const text of [s.defaultRationale, t('policy.duplicate_vendor_bill.rationale', {}, 'es')]) {
+      expect(text).toMatch(/NIF A-1, cap\. 50/);
+      expect(text).not.toMatch(/RCFF|LISR|LIVA|CFF/);
+    }
+  });
+});
+
 // MNE-001-909 (#1075). The month the IVA withheld to a vendor is credited.
 // The text names its reader and cites LIVA art. 5o. fr. IV for what the
 // payables manual carries of it, from the official text and with its source.

@@ -99,6 +99,15 @@ provides:
     # (`operation` | `payment`, the panel key `cash_limit_measured_by`); `amount` is what
     # was measured, and under `operation` a cash payment smaller than the bills it
     # settles is measured by their total, with `paid` (that payment in MXN) beside it.
+    # CONTRACT (MNE-001-953): POST /v1/bills and POST /v1/bills/:id/approve answer 409
+    # RESOURCE_ALREADY_EXISTS, key `bill.duplicate_vendor_invoice.refused`, when a live bill
+    # (not void or cancelled) of the same vendor carries the same vendor_invoice_number,
+    # compared by its letters and digits in upper case, under the panel key
+    # duplicate_vendor_bill = refuse (the default). Under `warn` the bill is created or
+    # approved and `meta.duplicate_vendor_invoice` is {invoiceNumber, vendor, bills}.
+    # POST /v1/pre-registrations/{id}/process refuses the same way a CFDI whose Serie+Folio
+    # is on a bill of its issuer that has no UUID. A body that used to create a second bill
+    # for one vendor invoice is now refused.
     # CONTRACT (MNE-001-1151, compatible): POST /v1/bills/payments accepts an optional
     # `bank_amount` (string or number), what the bank moved in the books' currency for a
     # foreign-currency payment through a bank account kept in it, when the firm answers
