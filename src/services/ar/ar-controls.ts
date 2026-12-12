@@ -101,8 +101,9 @@ export async function arReconcile(entityId: string): Promise<ArReconcileResult> 
   // balance at its invoice's rate: applying it lowers that invoice's book
   // value at that rate, so the note must hold the same figure until then. A
   // foreign note without an invoice has no rate to read and stays at face:
-  // issuing one is refused (FX_CREDIT_NOTE_NOT_WIRED), so only a note issued
-  // before that refusal can be here, and it was posted at face.
+  // issuing one is still refused (FX_CREDIT_NOTE_NOT_WIRED; one on its invoice
+  // posts at that rate since MNE-001-955 part 2), so only a note issued before
+  // that refusal can be here, and it was posted at face.
   const notas = await query<{ currency: string; functional: boolean; foreign: string; book: string }>(
     `SELECT cn.currency_code AS currency,
             (cn.currency_code = le.functional_currency) AS functional,

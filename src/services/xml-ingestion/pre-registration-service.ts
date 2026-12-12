@@ -1753,7 +1753,6 @@ export class PreRegistrationService {
       const posted = await postIssuedCreditNote(client, {
         id: preRegistrationId, entityId, xmlDocumentId: String(preReg.xml_document_id),
         documentDate: preReg.document_date as Date, entityRfc: String(preReg.entity_rfc),
-        functionalCurrency: String(preReg.functional_currency),
       }, userId);
       return {
         dryRun: opts.dryRun === true, tenantId: String(preReg.tenant_id), preRegistrationId,
