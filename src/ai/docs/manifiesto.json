@@ -128,7 +128,7 @@
   "hashes": {
     "src/services/accounting/posting.ts": "94cef66c268a9f7f811d21218051b70d64cdd16e",
     "src/services/accounting/validation.ts": "e4208d85f2037fdca382e25db68be452c03fac18",
-    "src/services/accounting/fiscal-calendar-service.ts": "2c553b37b452654d139b0e739cbc10498340cc40",
+    "src/services/accounting/fiscal-calendar-service.ts": "5273579e0b459855d88327478cc11f412fa1b850",
     "src/cli/entry-command.ts": "e12d3565f2a7ebdd1c506160e3f8e1bc56f386a5",
     "src/services/accounting/iva-cash-basis.ts": "afa65e8d64b4615a41ddd0e44e74df8e757bc328",
     "src/services/xml-ingestion/cfdi-taxonomy.ts": "150a12f8b4a4104d9556227146585e8900cbe169",

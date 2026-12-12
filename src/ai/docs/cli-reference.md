@@ -13,7 +13,7 @@ Notes for the agent:
   config file (./mnemosine.config.json before ~/.mnemosine/config.json).
 - It is listed only on the root help below, but the long spelling
   `--tenant <uuid>` is taken before AND after any subcommand. The short
-  spelling is `-T` at the root and `-t` on the 286 of 452 subcommands
+  spelling is `-T` at the root and `-t` on the 287 of 453 subcommands
   that declare it; the rest answer `-t` with "unknown option", so prefer the
   long spelling and you never have to check.
 - A tenant that is not a UUID exits 2, whichever of the three sources
@@ -80,7 +80,7 @@ Commands:
   chart|catalogo                         Chart of accounts: bring a firm catalog in
   opening-balance|saldo-inicial          Opening balances migrated from the Anexo 24 trial balance of the previous system
   entry|poliza                           Journal entries: draft, inspect, validate, post, reverse and void
-  period|periodo                         Fiscal periods: what exists, what state it is in, and opening a future one
+  period|periodo                         Fiscal periods: what exists, what state it is in, opening a future one and locking a filed one
   year|ejercicio                         Fiscal years: the calendar an entity keeps its books in
   vendor|proveedor                       Vendor master: who we owe money to, on what terms, under which tax id
   bill|factura-proveedor                 Vendor bills: capture, code, inspect and approve what we owe
@@ -3363,7 +3363,8 @@ Examples:
 ```
 Usage: mnemosine period|periodo [options] [command]
 
-Fiscal periods: what exists, what state it is in, and opening a future one
+Fiscal periods: what exists, what state it is in, opening a future one and
+locking a filed one
 
 Options:
   -h, --help                       display help for command
@@ -3377,6 +3378,8 @@ Commands:
                                    in it
   reopen|reabrir [options] <name>  Reopen a closed period so a correction can
                                    land in the month it belongs to
+  lock|bloquear [options] <name>   Lock a hard-closed period whose returns were
+                                   filed: it never opens again
   help [command]                   display help for command
 ```
 
@@ -3483,6 +3486,7 @@ Options:
   -u, --user <email>       acting user, for attribution and permissions
   --force                  override a blocking validation (closed period, lock
                            date, duplicate); requires --reason
+  --json                   shorthand for --format json
   -y, --yes                skip the confirmation prompt
   --dry-run                compute and show the full effect; write nothing and
                            call nothing external
@@ -3501,6 +3505,40 @@ Examples:
   # reopens, so it also takes --force. A 'locked' month never reopens, not even
   # with it: the information already left the system.
   mnemosine period reopen "December 2026" --force --reason "Ajuste pedido por el auditor externo"
+  # Before it writes, it names each return recorded as filed, each Anexo 24 file
+  # and the closing pack of the month; as JSON, for a script.
+  mnemosine period reopen 2026-10 --force --reason "CFDI de CFE de octubre" --dry-run --json
+```
+
+### `mnemosine period lock` (alias: bloquear)
+
+```
+Usage: mnemosine period lock|bloquear [options] <name>
+
+Lock a hard-closed period whose returns were filed: it never opens again
+
+Arguments:
+  name                     period name, YYYY-MM, or id
+
+Options:
+  -e, --entity <idOrName>  legal entity to operate on (defaults to the active
+                           one)
+  -t, --tenant <id>        tenant (firm) whose data to scope to
+  -u, --user <email>       acting user, for attribution and permissions
+  --reason <text>          why it is being locked; recorded in the audit trail
+  --json                   shorthand for --format json
+  -y, --yes                skip the confirmation prompt
+  --dry-run                compute and show the full effect; write nothing and
+                           call nothing external
+  --idempotency-key <key>  client dedupe key, stored on success: a retry with
+                           the same key and payload returns the recorded result
+  -h, --help               display help for command
+
+Examples:
+  Lock a hard-closed month once its returns are filed: it never opens again.
+    mnemosine period lock 2026-10 --reason "IVA e ISR de octubre presentados el 17 de noviembre"
+  See the transition first: nothing is written and nothing is recorded.
+    mnemosine period lock 2026-10 --dry-run
 ```
 
 ## `mnemosine year` (alias: ejercicio)
