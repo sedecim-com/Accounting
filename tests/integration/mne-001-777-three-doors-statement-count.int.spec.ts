@@ -2,6 +2,7 @@ import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
 import pg from 'pg';
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { v4 as uuidv4 } from 'uuid';
 import { Router } from 'express';
 import { query, closeDatabase, enterTenant } from '../../src/database/connection.js';
@@ -35,18 +36,34 @@ import { negotiateLocale } from '../../src/api/rest/middleware/locale.js';
 
 const text = (c: unknown[]): string => (typeof c[0] === 'string' ? c[0] : String((c[0] as { text?: string }).text));
 
+// Only the statements sent from inside the measured door count. The spy used
+// to record every query the process sent while the door ran, so work started
+// earlier and still running in the background (an attestation, four statements
+// under the tenant) could land inside a count when the runner was loaded: CI
+// once saw 80 instead of 76. The door runs inside an AsyncLocalStorage scope,
+// and a query is recorded only when it is sent from that scope; anything the
+// door itself starts inherits the scope and still counts. A door reached over
+// HTTP runs in the server's own context, so the test server enters the scope
+// for the requests sent while a count is open.
+const door = new AsyncLocalStorage<true>();
+let measuring = false;
+
 async function counted<T>(fn: () => Promise<T>): Promise<{ sql: string[]; value: T }> {
-  const spy = vi.spyOn(pg.Client.prototype, 'query');
-  let value!: T;
-  let sql: string[];
+  const original = pg.Client.prototype.query;
+  const sql: string[] = [];
+  function recording(this: pg.Client, ...args: unknown[]): unknown {
+    if (door.getStore()) sql.push(text(args).replace(/\s+/g, ' ').trim());
+    return (original as (...a: unknown[]) => unknown).apply(this, args);
+  }
+  const spy = vi.spyOn(pg.Client.prototype, 'query').mockImplementation(recording as never);
+  measuring = true;
   try {
-    value = await fn();
+    const value = await door.run(true, fn);
+    return { sql, value };
   } finally {
-    // Read before restoring: restoring clears the recorded calls.
-    sql = spy.mock.calls.map((c) => text(c as unknown[]).replace(/\s+/g, ' ').trim());
+    measuring = false;
     spy.mockRestore();
   }
-  return { sql, value };
 }
 
 afterAll(async () => {
@@ -152,7 +169,7 @@ describe('MNE-001-777 · POST /v1/payroll/pay-runs reads the period once', () =>
     schedule = await newSchedule(f);
     siblingSchedule = await newSchedule(sibling);
     const payroll = Router();
-    payroll.use(negotiateLocale, payrollRouter);
+    payroll.use((_req, _res, next) => (measuring ? door.run(true, next) : next()), negotiateLocale, payrollRouter);
     srv = await levantar([['/v1/payroll', payroll]], { ...sesionDe(f), permissions: ['payroll:read', 'payroll:create'] });
     await drainAttestations(60_000);
   }, 180_000);
@@ -256,5 +273,20 @@ describe('MNE-001-777 · balance generate and check read each value once', () =>
       ['cuentas-en-catalogo', 'warning', true],
     ]);
     expect(b.meta).toMatchObject({ cuentas: 86, criterio_niveles: 'jerarquia_completa', criterio_sellado: 'nunca_sellar_en_el_sistema' });
+  });
+
+  it('a statement another task sends while a door runs is not counted', async () => {
+    enterTenant(f.tenantId);
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => { release = resolve; });
+    // Started outside the door, like an attestation still in flight.
+    const background = (async () => { await gate; await query(`SELECT 'outside the door'`); })();
+    const c = await counted(async () => {
+      release();
+      await background;
+      return query(`SELECT 'inside the door'`);
+    });
+    expect(c.sql.filter((s) => s.includes('outside the door'))).toEqual([]);
+    expect(c.sql.filter((s) => s.includes('inside the door'))).toHaveLength(1);
   });
 });
