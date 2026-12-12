@@ -9,13 +9,18 @@ import {
   getGeneralLedger,
   getAgedReceivables,
   getAgedPayables,
+  comparedCutoff,
+  comparedPeriodRange,
   type AgedReceivableRow,
+  type BalanceSheetReport,
+  type IncomeStatementReport,
   type AgedPayableRow,
 } from '../../../services/reporting/report-service.js';
 import {
   getCashFlowStatement,
   type MetodoDeFlujo,
 } from '../../../services/reporting/cash-flow-service.js';
+import { compareBasisOf, type CompareBasis } from '../../../services/reporting/comparative.js';
 import { toCsv, csvAttachment } from '../../../utils/csv.js';
 import { localizedSection, reportGroupLabel } from '../../../i18n/report-labels.js';
 import type { Language } from '../../../i18n/index.js';
@@ -59,6 +64,39 @@ function declaringLanguage(res: Response): Language {
   res.vary('Accept-Language');
   return responseLanguage(res);
 }
+
+/**
+ * `?compare=prior-year|prior-period` (MNE-001-872); a bare `?compare` is the
+ * prior year (comparative.ts says why). Checked before the ledger is read.
+ * The answer gains `comparative`: the compared dates, `available`, and the
+ * prior `statement` in the same shape as `data`, read by the same service, or
+ * null when no fiscal year of the entity reaches the compared dates.
+ */
+function compareAsked(value: unknown): CompareBasis | undefined {
+  const basis = compareBasisOf(value);
+  if (basis === null) throw new ValidationError({ key: 'report.compare.unknown', params: { value: String(value) } });
+  return basis;
+}
+
+// The prior statement, labelled as the handlers below label the current one.
+// The current one stays written out in its handler, where the E2.2 criterion
+// reads each section's labelling.
+const priorBalanceSheet = (prior: BalanceSheetReport, language: Language) => ({
+  assets: localizedSection(prior.assets, language),
+  liabilities: localizedSection(prior.liabilities, language),
+  equity: localizedSection(prior.equity, language),
+  earned_capital: { ...prior.earned_capital, name: reportGroupLabel(prior.earned_capital.key, language) },
+  total_liabilities_and_equity: prior.total_liabilities_and_equity,
+  out_of_balance: prior.out_of_balance,
+  is_balanced: prior.is_balanced,
+});
+
+const priorIncomeStatement = (prior: IncomeStatementReport, language: Language) => ({
+  revenue: localizedSection(prior.revenue, language),
+  expenses: localizedSection(prior.expenses, language),
+  net_income: prior.net_income,
+  ...(prior.closing ? { closing_entries: prior.closing } : {}),
+});
 
 /**
  * Columns of the CSV rendering of the trial balance, in order.
@@ -185,14 +223,18 @@ router.get('/balance-sheet', requirePermission('reports:read'), requireEntityAcc
   const entityId = entity_id as string || req.entityId;
 
   if (!entityId || !as_of_date) throw new ValidationError('entity_id and as_of_date are required');
+  const basis = compareAsked(req.query.compare);
 
   const report = await getBalanceSheet(entityId, { asOfDate: as_of_date as string });
   const language = declaringLanguage(res);
+  const compared = basis && (await comparedCutoff(entityId, basis, as_of_date as string));
+  const prior = compared?.available ? await getBalanceSheet(entityId, { asOfDate: compared.as_of_date! }) : null;
 
   res.json({
     data: {
       entity_id: entityId,
       as_of_date,
+      ...(compared ? { comparative: { ...compared, statement: prior && priorBalanceSheet(prior, language) } } : {}),
       assets: localizedSection(report.assets, language),
       liabilities: localizedSection(report.liabilities, language),
       equity: localizedSection(report.equity, language),
@@ -217,17 +259,23 @@ router.get('/income-statement', requirePermission('reports:read'), requireEntity
   const entityId = entity_id as string || req.entityId;
 
   if (!entityId || !start_date || !end_date) throw new ValidationError('entity_id, start_date, end_date are required');
+  const basis = compareAsked(req.query.compare);
 
   const report = await getIncomeStatement(entityId, {
     startDate: start_date as string,
     endDate: end_date as string,
   });
   const language = declaringLanguage(res);
+  const compared = basis && (await comparedPeriodRange(entityId, basis, { startDate: start_date as string, endDate: end_date as string }));
+  const prior = compared?.available
+    ? await getIncomeStatement(entityId, { startDate: compared.start_date!, endDate: compared.end_date! })
+    : null;
 
   res.json({
     data: {
       entity_id: entityId,
       start_date, end_date,
+      ...(compared ? { comparative: { ...compared, statement: prior && priorIncomeStatement(prior, language) } } : {}),
       revenue: localizedSection(report.revenue, language),
       expenses: localizedSection(report.expenses, language),
       net_income: report.net_income,
@@ -361,14 +409,20 @@ router.get('/cash-flow', requirePermission('reports:read'), requireEntityAccess,
   const entityId = entity_id as string || req.entityId;
 
   if (!entityId || !start_date || !end_date) throw new ValidationError('entity_id, start_date, end_date are required');
+  const basis = compareAsked(req.query.compare);
+  const chosenMethod = method ? { metodo: metodoPedido(method as string) } : {};
 
   const statement = await getCashFlowStatement(entityId, {
     startDate: start_date as string,
     endDate: end_date as string,
-    ...(method ? { metodo: metodoPedido(method as string) } : {}),
+    ...chosenMethod,
   });
+  const compared = basis && (await comparedPeriodRange(entityId, basis, { startDate: start_date as string, endDate: end_date as string }));
+  const prior = compared?.available
+    ? await getCashFlowStatement(entityId, { startDate: compared.start_date!, endDate: compared.end_date!, ...chosenMethod })
+    : null;
 
-  res.json({ data: statement, meta: meta(req) });
+  res.json({ data: { ...statement, ...(compared ? { comparative: { ...compared, statement: prior } } : {}) }, meta: meta(req) });
 }));
 
 // GET /v1/reports/general-ledger

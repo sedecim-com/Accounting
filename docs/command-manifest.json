@@ -2350,6 +2350,7 @@
       "arguments": [],
       "options": [
         {"name":"asOf","flags":"--as-of <date>","type":"string","required":false},
+        {"name":"compare","flags":"--compare [basis]","type":"boolean|string","required":false},
         {"name":"dateBasis","flags":"--date-basis <document|posting|value>","type":"string","required":false,"choices":["document","posting","value"],"default":"posting"},
         {"name":"entity","flags":"-e, --entity <idOrName>","type":"string","required":false},
         {"name":"fields","flags":"--fields [names]","type":"boolean|string","required":false},
@@ -6755,6 +6756,7 @@
       "options": [
         {"name":"all","flags":"-a, --all","type":"boolean","required":false},
         {"name":"asOf","flags":"--as-of <date>","type":"string","required":false},
+        {"name":"compare","flags":"--compare [basis]","type":"boolean|string","required":false},
         {"name":"dateBasis","flags":"--date-basis <document|posting|value>","type":"string","required":false,"choices":["document","posting","value"],"default":"posting"},
         {"name":"entity","flags":"-e, --entity <idOrName>","type":"string","required":false},
         {"name":"fields","flags":"--fields [names]","type":"boolean|string","required":false},
@@ -6816,6 +6818,7 @@
       "options": [
         {"name":"all","flags":"-a, --all","type":"boolean","required":false},
         {"name":"asOf","flags":"--as-of <date>","type":"string","required":false},
+        {"name":"compare","flags":"--compare [basis]","type":"boolean|string","required":false},
         {"name":"dateBasis","flags":"--date-basis <document|posting|value>","type":"string","required":false,"choices":["document","posting","value"],"default":"posting"},
         {"name":"entity","flags":"-e, --entity <idOrName>","type":"string","required":false},
         {"name":"fields","flags":"--fields [names]","type":"boolean|string","required":false},

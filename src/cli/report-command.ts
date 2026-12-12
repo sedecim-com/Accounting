@@ -9,9 +9,15 @@ import {
   getGeneralLedger,
   getAgedReceivables,
   getAgedPayables,
+  comparedCutoff,
+  comparedPeriodRange,
+  type BalanceSheetReport,
+  type ComparedPeriod,
+  type IncomeStatementReport,
   type PeriodRange,
   type TrialBalanceOptions,
 } from '../services/reporting/report-service.js';
+import { compareBasisOf, withComparative, type CompareBasis } from '../services/reporting/comparative.js';
 import {
   refreshReportingViews,
   getReportingViewStatus,
@@ -145,8 +151,80 @@ interface CommonOpts {
   until?: string;
   asOf?: string;
   dateBasis?: string;
+  /** `--compare [basis]` (MNE-001-872): true when given bare. */
+  compare?: string | boolean;
 }
 
+
+/**
+ * The balance sheet as rows. A balance sheet is its subtotals. They travel in
+ * band, tagged by `line`, so csv, json and the table all carry the same
+ * statement. A function of the report alone, so the comparative column is
+ * built from the prior report by the same code (MNE-001-872).
+ */
+function balanceSheetRows(bs: BalanceSheetReport): Row[] {
+  const rows: Row[] = [];
+  for (const section of [bs.assets, bs.liabilities, bs.equity]) {
+    for (const sub of section.subsections) {
+      for (const account of sub.accounts) {
+        rows.push({
+          // The KEY, not the label: csv and json must not change with the
+          // reader's language. Only the table renders it, through the
+          // kernel's `labelled` hook (I11 · #153).
+          section: section.key,
+          category: sub.key,
+          code: account.code,
+          name: account.name,
+          amount: account.balance,
+          line: 'account',
+        });
+      }
+      rows.push({
+        section: section.key, category: sub.key, code: '',
+        name: '', amount: sub.total, line: 'subtotal',
+      });
+      // Earned capital spans three subsections (NIF C-11): its total
+      // follows the last of them. Its own `line`, so a script that sums
+      // the subtotals does not count it twice (MNE-001-652).
+      if (section === bs.equity && sub.key === bs.earned_capital.subsections.at(-1)) {
+        rows.push({
+          section: section.key, category: bs.earned_capital.key, code: '',
+          name: '', amount: bs.earned_capital.total, line: 'group',
+        });
+      }
+    }
+    rows.push({
+      section: section.key, category: '', code: '',
+      name: '', amount: section.total, line: 'total',
+    });
+  }
+  rows.push({
+    section: '', category: '', code: '',
+    name: '',
+    amount: bs.total_liabilities_and_equity,
+    line: 'total',
+  });
+  return rows;
+}
+
+/** The income statement as rows: each section's accounts, its total, and the net (MNE-001-872 reuses it for the prior report). */
+function incomeStatementRows(is: IncomeStatementReport): Row[] {
+  const rows: Row[] = [];
+  for (const section of [is.revenue, is.expenses]) {
+    for (const account of section.accounts) {
+      rows.push({
+        section: section.key, code: account.code, name: account.name,
+        amount: account.amount, line: 'account',
+      });
+    }
+    rows.push({
+      section: section.key, code: '', name: '',
+      amount: section.total, line: 'total',
+    });
+  }
+  rows.push({ section: '', code: '', name: '', amount: is.net_income, line: 'total' });
+  return rows;
+}
 
 function today(): string {
   return isoDate(new Date());
@@ -305,6 +383,18 @@ export function registerReportCommand(program: Command, deps: ReportCommandDeps)
   const header = (ctx: AgentContext, title: string, scope: string) =>
     note(`${title} · ${ctx.entityName} · ${ctx.currency} · ${scope}`);
 
+  /** `--compare` checked before the database is touched: an unknown basis is a usage error. */
+  const compareOf = (opts: CommonOpts): CompareBasis | undefined => {
+    const basis = compareBasisOf(opts.compare);
+    if (basis === null) throw usageError({ key: 'report.compare.unknown', params: { value: String(opts.compare) } });
+    return basis;
+  };
+  /** Which dates the comparative column holds, or that it is empty and why. */
+  const comparedNote = (c: ComparedPeriod) => {
+    const dates = c.as_of_date ?? `${c.start_date} → ${c.end_date}`;
+    note(t(c.available ? 'report.compare.scope' : 'report.compare.unavailable', { basis: c.basis, dates }));
+  };
+
   // ---- report trial-balance show -----------------------------------
   const trialBalance = describeCommand(report.command('trial-balance').alias('balanza'), 'help.report.trial_balance.description');
   const tbShow = describeCommand(trialBalance.command('show').alias('ver'), 'help.report.trial_balance.show.description');
@@ -438,10 +528,12 @@ export function registerReportCommand(program: Command, deps: ReportCommandDeps)
   const balanceSheet = describeCommand(report.command('balance-sheet').alias('balance'), 'help.report.balance_sheet.description');
   const bsShow = describeCommand(balanceSheet.command('show').alias('ver'), 'help.report.balance_sheet.show.description');
   withOutput(withSelection(withTime(withContext(bsShow))));
+  optionByKey(bsShow, '--compare [basis]', 'help.report.balance_sheet.show.option.compare');
   declareRisk(bsShow, { risk: 'lectura', agent: true });
   bsShow.addHelpText('after', EJEMPLOS.balanceSheet);
   bsShow.action((opts: CommonOpts) =>
     run(async () => {
+      const basis = compareOf(opts);
       const ctx = await entityOf(opts);
       rejectStatus(opts, 'report balance-sheet show');
       const range = await windowOf(ctx, opts);
@@ -449,51 +541,16 @@ export function registerReportCommand(program: Command, deps: ReportCommandDeps)
 
       const bs = await getBalanceSheet(ctx.entityId, { asOfDate: asOf });
 
-      // A balance sheet is its subtotals. They travel in band, tagged by
-      // `line`, so csv, json and the table all carry the same statement.
-      const rows: Row[] = [];
-      for (const section of [bs.assets, bs.liabilities, bs.equity]) {
-        for (const sub of section.subsections) {
-          for (const account of sub.accounts) {
-            rows.push({
-              // The KEY, not the label: csv and json must not change with the
-              // reader's language. Only the table renders it, through the
-              // kernel's `labelled` hook (I11 · #153).
-              section: section.key,
-              category: sub.key,
-              code: account.code,
-              name: account.name,
-              amount: account.balance,
-              line: 'account',
-            });
-          }
-          rows.push({
-            section: section.key, category: sub.key, code: '',
-            name: '', amount: sub.total, line: 'subtotal',
-          });
-          // Earned capital spans three subsections (NIF C-11): its total
-          // follows the last of them. Its own `line`, so a script that sums
-          // the subtotals does not count it twice (MNE-001-652).
-          if (section === bs.equity && sub.key === bs.earned_capital.subsections.at(-1)) {
-            rows.push({
-              section: section.key, category: bs.earned_capital.key, code: '',
-              name: '', amount: bs.earned_capital.total, line: 'group',
-            });
-          }
-        }
-        rows.push({
-          section: section.key, category: '', code: '',
-          name: '', amount: section.total, line: 'total',
-        });
+      let rows = balanceSheetRows(bs);
+      // The comparative column: the same service at the compared cutoff, never a stored copy.
+      const compared = basis && (await comparedCutoff(ctx.entityId, basis, asOf, range?.start_date ?? opts.since));
+      if (compared) {
+        const prior = compared.available ? await getBalanceSheet(ctx.entityId, { asOfDate: compared.as_of_date! }) : null;
+        rows = withComparative(rows, prior && balanceSheetRows(prior));
       }
-      rows.push({
-        section: '', category: '', code: '',
-        name: '',
-        amount: bs.total_liabilities_and_equity,
-        line: 'total',
-      });
 
       header(ctx, t('report.title.balance_sheet'), t('report.scope.as_of', { date: asOf }));
+      if (compared) comparedNote(compared);
       render(pageOf(rows, opts), {
         ...opts,
         total: rows.length,
@@ -536,10 +593,12 @@ export function registerReportCommand(program: Command, deps: ReportCommandDeps)
   );
   const isShow = describeCommand(incomeStatement.command('show').alias('ver'), 'help.report.income_statement.show.description');
   withOutput(withSelection(withTime(withContext(isShow))));
+  optionByKey(isShow, '--compare [basis]', 'help.report.income_statement.show.option.compare');
   declareRisk(isShow, { risk: 'lectura', agent: true });
   isShow.addHelpText('after', EJEMPLOS.incomeStatement);
   isShow.action((opts: CommonOpts) =>
     run(async () => {
+      const basis = compareOf(opts);
       const ctx = await entityOf(opts);
       rejectStatus(opts, 'report income-statement show');
       const range = await windowOf(ctx, opts);
@@ -554,22 +613,17 @@ export function registerReportCommand(program: Command, deps: ReportCommandDeps)
 
       const is = await getIncomeStatement(ctx.entityId, { startDate, endDate });
 
-      const rows: Row[] = [];
-      for (const section of [is.revenue, is.expenses]) {
-        for (const account of section.accounts) {
-          rows.push({
-            section: section.key, code: account.code, name: account.name,
-            amount: account.amount, line: 'account',
-          });
-        }
-        rows.push({
-          section: section.key, code: '', name: '',
-          amount: section.total, line: 'total',
-        });
+      let rows = incomeStatementRows(is);
+      const compared = basis && (await comparedPeriodRange(ctx.entityId, basis, { startDate, endDate }));
+      if (compared) {
+        const prior = compared.available
+          ? await getIncomeStatement(ctx.entityId, { startDate: compared.start_date!, endDate: compared.end_date! })
+          : null;
+        rows = withComparative(rows, prior && incomeStatementRows(prior));
       }
-      rows.push({ section: '', code: '', name: '', amount: is.net_income, line: 'total' });
 
       header(ctx, t('report.title.income_statement'), `${startDate} → ${endDate}`);
+      if (compared) comparedNote(compared);
       render(pageOf(rows, opts), {
         ...opts,
         total: rows.length,

@@ -1,7 +1,8 @@
 import type { Command } from 'commander';
 import Decimal from 'decimal.js';
 import { bootstrapTenant, type AgentContext } from '../ai/context.js';
-import { resolvePeriodRange } from '../services/reporting/report-service.js';
+import { comparedPeriodRange, resolvePeriodRange } from '../services/reporting/report-service.js';
+import { compareBasisOf, withComparative } from '../services/reporting/comparative.js';
 import {
   getCashFlowStatement,
   type CashFlowStatement,
@@ -105,6 +106,8 @@ interface GenerateOpts {
   dateBasis?: string;
   method?: string;
   gross?: boolean;
+  /** `--compare [basis]` (MNE-001-872): true when given bare. */
+  compare?: string | boolean;
 }
 
 /** Rango del estado, ya resuelto, con la frase que lo describe al lector. */
@@ -354,6 +357,7 @@ export function registerCashFlowCommand(program: Command, deps: CashFlowCommandD
   withOutput(withTime(withContext(generate)));
   optionByKey(generate, '--method <indirect|direct>', 'help.cashflow.generate.option.method');
   optionByKey(generate, '--gross', 'help.cashflow.generate.option.gross');
+  optionByKey(generate, '--compare [basis]', 'help.cashflow.generate.option.compare');
   declareRisk(generate, { risk: 'lectura', agent: true });
 
   generate.addHelpText(
@@ -375,6 +379,8 @@ Examples:
       // servirse con ninguna cifra que traigamos.
       const metodo = metodoPedido(opts.method);
       if (opts.gross) rechazarGross();
+      const basis = compareBasisOf(opts.compare);
+      if (basis === null) throw usageError({ key: 'report.compare.unknown', params: { value: String(opts.compare) } });
 
       const ctx = await entityOf(opts);
       const { startDate, endDate, scope } = await rangoDeFlujo(ctx.entityId, opts, note);
@@ -403,8 +409,19 @@ Examples:
       // que poder atarse con la del estado de resultados.
       if (estado.closing) note(estado.closing.note);
 
-      const rows = [...filasDelEstado(estado), ...filasDelAmarre(estado, efectivo)];
-      render(rows, { ...opts, idField: 'name', total: rows.length, numeric: ['amount'], labelled: { name: rowLabel } });
+      let rows = [...filasDelEstado(estado), ...filasDelAmarre(estado, efectivo)];
+      // The comparative column (MNE-001-872): the same two engines over the
+      // compared range, so the prior statement carries its own tie as well.
+      if (basis) {
+        const compared = await comparedPeriodRange(ctx.entityId, basis, { startDate, endDate });
+        const range = { startDate: compared.start_date!, endDate: compared.end_date! };
+        const prior = compared.available ? await getCashFlowStatement(ctx.entityId, { ...range, metodo }) : null;
+        const priorRows = prior && [...filasDelEstado(prior), ...filasDelAmarre(prior, await movimientoRealDeEfectivo(ctx.entityId, range))];
+        rows = withComparative(rows, priorRows);
+        const dates = `${range.startDate} → ${range.endDate}`;
+        note(t(compared.available ? 'report.compare.scope' : 'report.compare.unavailable', { basis, dates }));
+      }
+      render(rows, { ...opts, idField: 'name', total: rows.length, numeric: basis ? ['amount', 'prior_amount', 'change_amount'] : ['amount'], labelled: { name: rowLabel } });
 
       // LAS OPERACIONES QUE NO MOVIERON EFECTIVO SE REVELAN, NO SE OMITEN.
       // NIF B-2 y ASC 230-10-50-3 las excluyen del cuerpo del estado y piden

@@ -7891,6 +7891,10 @@ export const EN = {
   'report.trial_balance.out_of_balance': '{footing}   OUT OF BALANCE by {difference}',
   'report.balance_sheet.unbalanced': 'The balance sheet does not balance: assets {assets} vs liabilities plus equity {total} — out by {difference}. The ledger itself is inconsistent at this date; run `mnemosine entry check` and reconcile the subledgers before relying on any statement.',
   'report.income_statement.period_required': 'An income statement covers a period. Pass --period <expr>, or both --since and --until.',
+  /** MNE-001-872 · the comparative column. `dates` is a cutoff or a range «start → end». */
+  'report.compare.unknown': 'The comparative column compares with prior-year or prior-period; got "{value}".',
+  'report.compare.scope': 'Comparative column ({basis}): {dates}',
+  'report.compare.unavailable': 'Comparative column ({basis}): no fiscal year of this entity reaches {dates}, so the column is empty.',
   'report.general_ledger.page_totals': 'Page debits {debits}   page credits {credits}   ({shown} of {total} movements)',
   'report.view.scope': 'view totals vs the live ledger',
   'report.view.stale': 'At least one view no longer agrees with the ledger. The refresh trigger fires only when an entry becomes posted, so migrations and bulk loads leave the views behind. Rebuild them with `mnemosine report view sync`.',
@@ -8820,6 +8824,8 @@ export const EN = {
     'method to build the statement with (default: the `flujo_efectivo_metodo` policy)',
   'help.cashflow.generate.option.gross':
     'present gross receipts and payments instead of net (NIF B-2 §40 / ASC 230-10-45-7); refused with a reason — these books cannot support it',
+  'help.cashflow.generate.option.compare':
+    'add the comparative column and the change: prior-year (the default, the same period a year earlier) or prior-period (the period of the same length just before)',
   'help.cashflow.reconcile.description':
     'Reconcile the derived statement of cash flows against the real movement of cash and equivalents, and print the residue instead of absorbing it',
   'help.cashflow.reconcile.option.show_candidates':
@@ -10618,8 +10624,12 @@ export const EN = {
   'help.report.trial_balance.show.option.exclude_zero': 'omit accounts whose ending balance is exactly zero',
   'help.report.balance_sheet.description': 'Balance sheet',
   'help.report.balance_sheet.show.description': 'Assets, liabilities and equity at a cutoff date, in natural sign',
+  'help.report.balance_sheet.show.option.compare':
+    'add the comparative column and the change: prior-year (the default, the close of the prior fiscal year) or prior-period (the close of the period before)',
   'help.report.income_statement.description': 'Income statement',
   'help.report.income_statement.show.description': 'Revenue, expenses and net income for a period',
+  'help.report.income_statement.show.option.compare':
+    'add the comparative column and the change: prior-year (the default, the same period a year earlier) or prior-period (the period of the same length just before)',
   'help.report.general_ledger.description': 'General ledger detail',
   'help.report.general_ledger.show.description': 'Posted movements line by line, filterable by account and date',
   'help.report.general_ledger.show.option.account': 'restrict to one account (code or id)',
