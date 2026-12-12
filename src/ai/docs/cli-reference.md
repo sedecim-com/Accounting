@@ -1504,24 +1504,33 @@ Set the tax regime, fiscal postal code, IMSS employer registration or
 minimum-wage zone of an entity
 
 Arguments:
-  idOrName                      entity id, tax id, or a fragment of the name
+  idOrName                         entity id, tax id, or a fragment of the name
 
 Options:
-  -e, --entity <idOrName>       legal entity to operate on (defaults to the
-                                active one)
-  -t, --tenant <id>             tenant (firm) whose data to scope to
-  -u, --user <email>            acting user, for attribution and permissions
-  --tax-regime <code>           c_RegimenFiscal code: 601, 612, 626…
-  --tax-postal-code <cp>        fiscal address postal code (5 digits)
-  --imss-registration <number>  IMSS employer registration (registro patronal),
-                                11 characters; the payroll CFDI states it
-  --minimum-wage-zone <zone>    general | northern_border: minimum-wage area of
-                                the workplace, which caps the seniority premium
-                                (LFT art. 486)
-  --reason <text>               justification recorded in the audit trail
-  --json                        JSON output
-  -y, --yes                     skip the confirmation prompt
-  -h, --help                    display help for command
+  -e, --entity <idOrName>          legal entity to operate on (defaults to the
+                                   active one)
+  -t, --tenant <id>                tenant (firm) whose data to scope to
+  -u, --user <email>               acting user, for attribution and permissions
+  --tax-regime <code>              c_RegimenFiscal code: 601, 612, 626…
+  --tax-postal-code <cp>           fiscal address postal code (5 digits)
+  --imss-registration <number>     IMSS employer registration (registro
+                                   patronal), 11 characters; the payroll CFDI
+                                   states it
+  --minimum-wage-zone <zone>       general | northern_border: minimum-wage area
+                                   of the workplace, which caps the seniority
+                                   premium (LFT art. 486)
+  --border-region <region>         northern, southern or none: the border region
+                                   of the 8 % VAT credit (incentive decrees, DOF
+                                   31-12-2018 and 30-12-2020), with
+                                   --border-region-from
+  --border-region-from <date>      first day the declared border region applies
+                                   (YYYY-MM-DD)
+  --border-region-evidence <text>  evidence of a northern or southern region:
+                                   the folio or date of the decree's aviso
+  --reason <text>                  justification recorded in the audit trail
+  --json                           JSON output
+  -y, --yes                        skip the confirmation prompt
+  -h, --help                       display help for command
 
 Examples:
   # Declare the regime of an entity created without it.

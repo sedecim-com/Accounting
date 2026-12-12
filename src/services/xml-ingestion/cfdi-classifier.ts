@@ -18,6 +18,7 @@ import {
   WITHHOLDING_MISMATCH_POLICIES, type LegalParameterReader,
 } from './withholding-law.js';
 import { answeredRole } from './decision-answers.js';
+import { assertBorderRateInForce, type BorderRateReader, type BorderRegionDeclaration } from '../jurisdiction/border-region.js';
 
 // ============================================================
 // CFDI CLASSIFIER
@@ -155,6 +156,10 @@ export interface ClassifyOptions {
   substitutedBill?: SubstitutedBill;
   /** MNE-001-1027: the UUID of a received invoice that substitutes this one (its node 04 names it), as the door found it. */
   substitutedBy?: string;
+  /** MNE-001-922: the border region the entity declared, as the door read it. Absent or null, none declared. */
+  borderRegion?: BorderRegionDeclaration | null;
+  /** MNE-001-922: where the rows of the 8 % are read; Postgres' `legal_parameters` by default. */
+  readBorderRate?: BorderRateReader;
 }
 
 /** What the door read of a received invoice's substitutions, for the classifier's hold. */
@@ -430,6 +435,13 @@ export async function classifyParsed(
   if (foreign && opts.foreignRate && facts.direction === 'recibido') {
     const { rate, basis } = opts.foreignRate;
     facts.subtotalInBooks = { amount: convertirImporte(new Decimal(facts.subtotal).toString(), rate, functional), currency: functional, rate, basis };
+  }
+
+  // ── MNE-001-922: VAT at 8 % exists only while the border decrees grant it, on the CFDI's date.
+  if (facts.ivaTrasladado8 > 0 && facts.direction !== 'ajeno') {
+    await assertBorderRateInForce(
+      { direction: facts.direction, date: toCalendarDate(facts.fecha) }, opts.borderRegion, opts.readBorderRate
+    );
   }
 
   // ── Decisions applicable given the facts + those from external context

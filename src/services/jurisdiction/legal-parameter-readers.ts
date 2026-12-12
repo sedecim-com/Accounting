@@ -18,6 +18,12 @@ export interface LegalParameterReaderKey {
   key: string;
   /** The file under src/ that spells the key for its reader. */
   readBy: string;
+  /**
+   * MNE-001-922 · The law that grants it has an end date, and its repeal row is
+   * an answer the reader gives (a refusal by key), not a gap: `doctor` does not
+   * fail on it. Absent, a repealed key with a reader is a gap.
+   */
+  endsByLaw?: true;
 }
 
 const MX = (readBy: string, keys: readonly string[]): LegalParameterReaderKey[] =>
@@ -44,6 +50,13 @@ export const LEGAL_PARAMETER_READERS: readonly LegalParameterReaderKey[] = Objec
     'income_tax.exempt_share.overtime',
     'income_tax.exempt_cap.overtime_uma_per_week',
     'labor.overtime.double_hours_per_week',
+    'income_tax.exempt_cap.ptu_uma',
+    'income_tax.exempt_cap.sunday_premium_uma_per_sunday',
+  ]),
+  // LISR art. 93, the paragraph after the fractions: the social-welfare cap (migration 375).
+  ...MX('src/services/payroll/mx/social-welfare-exemption.ts', [
+    'income_tax.social_welfare.income_limit_annual_uma',
+    'income_tax.exempt_cap.social_welfare_annual_uma',
   ]),
   ...MX('src/services/payroll/mx/separation-isr.ts', ['income_tax.exempt_cap.separation_uma_per_year_of_service']),
   // The employment subsidy of the 2026 decree and its excess over the ISR.
@@ -79,6 +92,10 @@ export const LEGAL_PARAMETER_READERS: readonly LegalParameterReaderKey[] = Objec
   ]),
   ...MX('src/services/fiscal/provisional-income-tax-inputs.ts', ['income_tax.corporate_rate']),
   ...MX('src/services/accruals/ptu.ts', ['ptu.rate']),
+  // The 8 % of the border-region incentive decrees, read on a CFDI's date; they end on a date (migration 376).
+  ...MX('src/services/jurisdiction/border-region.ts', ['vat.border_rate.northern', 'vat.border_rate.southern']).map(
+    (r): LegalParameterReaderKey => ({ ...r, endsByLaw: true })
+  ),
   ...US('src/services/payroll/usa/federal/fica-calculator.ts', [
     'ss.wage_base',
     'ss.rate_employee',

@@ -101,7 +101,7 @@ const billOf = async (fx: Fixture, u: string): Promise<string> =>
 const draft = (u: string | null, replacesId: string | null = null): OpeningBillDraft => ({
   accountCode: '2110', accountId: a.cuentas['2110'], vendorInvoiceNumber: `F-601-${uuidv4().slice(0, 6)}`,
   vendorName: 'Servicios Integrales SA', vendorRfc: 'SIN060101AB1', date: '2026-01-01', dueDate: '2026-01-31',
-  amount: '1160.00', subtotal: '1000.00', tax: '160.00', taxRatePct: '16.00', factorType: 'tasa', currency: 'MXN',
+  amount: '1160.00', subtotal: '1000.00', tax: '160.00', taxRatePct: '16.00', factorType: 'tasa', ivaPending: true, currency: 'MXN',
   exchangeRate: null, cfdiUuid: u, replacesId,
 });
 const writeOpening = (drafts: OpeningBillDraft[]) =>
