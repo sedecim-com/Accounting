@@ -642,6 +642,8 @@ export const ES: Record<keyof typeof EN, string> = {
   // ---- MNE-001-728 · I9 by folder, part 5: the refusals of src/services/xml-ingestion; see en.ts ----
   'error.PROVEEDOR_NUEVO_SIN_AUTORIZAR':
     'El CFDI lo emite "{name}" (RFC {rfc}), que no existe en el catálogo de proveedores de esta entidad. Contabilizarlo aquí daría de alta la contraparte con el nombre y el RFC que trae el XML —dato maestro escrito por un tercero, sin que ninguna persona lo apruebe— y acto seguido reconocería el pasivo en el mayor. Dos salidas: da de alta al proveedor tú, con `mnemosine vendor create --tax-id {rfc}`, y vuelve a ejecutar (el pre-registro lo encontrará por RFC); o repite la orden con --allow-new-vendor si aceptas crearlo tal como viene en el comprobante.',
+  'error.PROVEEDOR_NUEVO_SIN_AUTORIZAR.similar_vendor':
+    'El CFDI lo emite "{name}" (RFC {rfc}), que no existe en el catálogo de proveedores de esta entidad. El proveedor {number} «{similar}» ({similarRfc, select, none {sin RFC registrado} other {RFC {similarRfc}}}) tiene un nombre parecido, pero lo que identifica al emisor es el RFC del CFDI, así que no se le cargó nada. Si es la misma empresa y su RFC registrado está mal o falta, corrígelo con `mnemosine vendor tax set {number} --tax-id {rfc} --reason <motivo>` y vuelve a ejecutar. Si no, da de alta al emisor con `mnemosine vendor create --tax-id {rfc}` y vuelve a ejecutar, o repite la orden con --allow-new-vendor si aceptas crearlo tal como viene en el comprobante.',
   'error.AP_ACCOUNT_MISSING':
     'La entidad no tiene cuenta para el rol "cxp" (proveedores). Siembra la contabilidad con: mnemosine init --section identity',
   'error.MISSING_ROLE_ACCOUNT.seed_identity':

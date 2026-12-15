@@ -783,6 +783,8 @@ export const EN = {
   // pre-registration-service.ts
   'error.PROVEEDOR_NUEVO_SIN_AUTORIZAR':
     'The CFDI is issued by "{name}" (RFC {rfc}), who is not in this entity\'s vendor catalog. Posting it here would register the counterparty with the name and RFC the XML carries (master data written by a third party, approved by no one) and then recognize the liability in the ledger. Two ways out: register the vendor yourself with `mnemosine vendor create --tax-id {rfc}` and run again (the pre-registration will find it by RFC); or repeat the command with --allow-new-vendor if you accept creating it as the receipt states it.',
+  'error.PROVEEDOR_NUEVO_SIN_AUTORIZAR.similar_vendor':
+    'The CFDI is issued by "{name}" (RFC {rfc}), who is not in this entity\'s vendor catalog. Vendor {number} «{similar}» ({similarRfc, select, none {no RFC on file} other {RFC {similarRfc}}}) has a similar name, but the RFC on the CFDI is what identifies its issuer, so nothing was booked to it. If it is the same company and its RFC on file is wrong or missing, correct it with `mnemosine vendor tax set {number} --tax-id {rfc} --reason <why>` and run again. Otherwise register the issuer with `mnemosine vendor create --tax-id {rfc}` and run again, or repeat the command with --allow-new-vendor if you accept creating it as the receipt states it.',
   'error.AP_ACCOUNT_MISSING':
     'The entity has no account for the role "cxp" (vendors). Seed the books with: mnemosine init --section identity',
   'error.MISSING_ROLE_ACCOUNT.seed_identity':
