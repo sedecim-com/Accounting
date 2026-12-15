@@ -15,14 +15,19 @@ vi.mock('../../src/services/accounting/posting.js', () => ({
 vi.mock('../../src/services/ar/opening-invoices.js', () => ({
   openingReceivableIvaPolicy: (value: string) => (value === 'assume_zero_rate' ? value : 'require_rate'),
   prepareOpeningInvoices: vi.fn(),
-  skippedUnderDraftMode: vi.fn(),
   writeOpeningInvoices: vi.fn(),
+  keyed: (rule: string, severity: string, account: string, key: string, params: object) =>
+    ({ regla: rule, severidad: severity, numCta: account, mensaje: `${key} ${JSON.stringify(params)}`, messageKey: { key, params } }),
 }));
 vi.mock('../../src/services/ap/opening-bills.js', () => ({
   openingPayableIvaPolicy: (value: string) => (value === 'assume_zero_rate' ? value : 'require_rate'),
   prepareOpeningBills: vi.fn(),
-  payablesSkippedUnderDraftMode: vi.fn(),
   writeOpeningBills: vi.fn(),
+}));
+// #1510: the draft keeps its documents through the transaction's client, which is a stub here.
+vi.mock('../../src/services/accounting/opening-draft-documents.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../src/services/accounting/opening-draft-documents.js')>()),
+  keepDraftOpeningDocuments: vi.fn(),
 }));
 // MNE-001-865: the cut day's closing rate, read under opening_fx_rate = closing_rate_at_cutoff.
 vi.mock('../../src/services/accounting/fx-revaluation.js', async (importOriginal) => ({
@@ -65,16 +70,9 @@ import { query, withTransaction } from '../../src/database/connection.js';
 import { registrarAuditoria } from '../../src/services/audit/audit-log.js';
 import { createJournalEntry, attestEntryAsync } from '../../src/services/accounting/posting.js';
 import { ValidationError } from '../../src/utils/errors.js';
-import {
-  prepareOpeningInvoices,
-  skippedUnderDraftMode,
-  writeOpeningInvoices,
-} from '../../src/services/ar/opening-invoices.js';
-import {
-  payablesSkippedUnderDraftMode,
-  prepareOpeningBills,
-  writeOpeningBills,
-} from '../../src/services/ap/opening-bills.js';
+import { prepareOpeningInvoices, writeOpeningInvoices } from '../../src/services/ar/opening-invoices.js';
+import { prepareOpeningBills, writeOpeningBills } from '../../src/services/ap/opening-bills.js';
+import { keepDraftOpeningDocuments } from '../../src/services/accounting/opening-draft-documents.js';
 import { getPolicy } from '../../src/services/policy/policy-service.js';
 import { queryLedgerNetsWithoutReversalPairs } from '../../src/services/reporting/report-service.js';
 import { closingRate } from '../../src/services/accounting/fx-revaluation.js';
@@ -89,11 +87,10 @@ const mockCrear = createJournalEntry as unknown as Mock;
 const mockAtestar = attestEntryAsync as unknown as Mock;
 const mockPrepareInvoices = prepareOpeningInvoices as unknown as Mock;
 const mockWriteInvoices = writeOpeningInvoices as unknown as Mock;
-const mockSkippedUnderDraft = skippedUnderDraftMode as unknown as Mock;
 const mockPolicy = getPolicy as unknown as Mock;
 const mockPrepareBills = prepareOpeningBills as unknown as Mock;
 const mockWriteBills = writeOpeningBills as unknown as Mock;
-const mockBillsSkippedUnderDraft = payablesSkippedUnderDraftMode as unknown as Mock;
+const mockKeepDraftOpeningDocuments = keepDraftOpeningDocuments as unknown as Mock;
 /** What `apertura_modo_de_carga` answers in the test at hand. */
 const loadModeIs = (value: string) =>
   mockPolicy.mockResolvedValue({ key: 'apertura_modo_de_carga', value, defined: true });
@@ -942,9 +939,7 @@ beforeEach(() => {
   mockTx.mockImplementation(async (fn: (c: unknown) => Promise<unknown>) => fn({}));
   mockCrear.mockResolvedValue({ id: 'je-1', entry_number: 'JE-2026-0001' });
   mockPrepareInvoices.mockResolvedValue({ drafts: [], findings: [] });
-  mockSkippedUnderDraft.mockReturnValue({ drafts: [], findings: [] });
   mockPrepareBills.mockResolvedValue({ drafts: [], findings: [] });
-  mockBillsSkippedUnderDraft.mockReturnValue({ drafts: [], findings: [] });
   loadModeIs('contabilizar');
   conBase();
 });
@@ -1642,18 +1637,35 @@ describe('importOpeningBalance · the AR invoices of the opening (MNE-001-022)',
     expect(mockWriteInvoices).not.toHaveBeenCalled();
   });
 
-  it('under borrador no invoice is planned or written: the skip is reported instead', async () => {
+  it('under borrador they are planned but not written: the plan is kept on the draft for entry post (#1510)', async () => {
     loadModeIs('borrador');
-    const warning = { regla: 'APE-CXC-BORRADOR', severidad: 'aviso', numCta: '1110', mensaje: 'borrador' };
-    mockSkippedUnderDraft.mockReturnValue({ drafts: [], findings: [warning] });
+    const tx = { tx: true };
+    mockTx.mockImplementation(async (fn: (c: unknown) => Promise<unknown>) => fn(tx));
+    const invoices = { drafts: [{ number: 'A-1', accountCode: '1110' }, { number: 'A-2', accountCode: '1110' }], findings: [] };
+    mockPrepareInvoices.mockResolvedValue(invoices);
     const r = await importOpeningBalance(CTX, OPTS);
     expect(r.escrito).toBe(true);
     expect(r.loadMode).toBe('draft');
-    expect(mockPrepareInvoices).not.toHaveBeenCalled();
-    expect(mockSkippedUnderDraft).toHaveBeenCalledWith(expect.objectContaining({ lines: r.lines }));
-    expect(mockWriteInvoices).toHaveBeenCalledWith(expect.anything(), 'ent-1', 'user-1', 'je-1', []);
-    expect(r.findings).toContainEqual(warning);
-    expect(r.arInvoices).toBe(0);
+    expect(mockPrepareInvoices).toHaveBeenCalledWith('ent-1', expect.objectContaining({ lines: r.lines }), 'require_rate');
+    expect(mockWriteInvoices).toHaveBeenCalledWith(tx, 'ent-1', 'user-1', 'je-1', []);
+    expect(mockKeepDraftOpeningDocuments).toHaveBeenCalledWith(tx, 'ent-1', 'je-1', {
+      ar: invoices, ap: { drafts: [], findings: [] },
+    });
+    expect(r.findings).toContainEqual(expect.objectContaining({
+      regla: 'APE-CXC-BORRADOR', severidad: 'aviso', numCta: '1110',
+      messageKey: { key: 'migration.opening.receivables_on_post', params: { count: 2 } },
+    }));
+    expect(r.arInvoices).toBe(2);
+    const auditEntry = mockAudit.mock.calls[0][1] as { newValues: Record<string, unknown> };
+    expect(auditEntry.newValues.ar_invoices).toBe(2);
+    expect(renderOpeningBalanceReport(r, t)).toContain(t('migration.opening.report.receivables_on_post', { count: 2 }));
+    expect(renderOpeningBalanceReport(r, t)).not.toContain('factura(s) de clientes entran');
+  });
+
+  it('under contabilizar nothing is kept on the entry: the documents were written with it', async () => {
+    mockPrepareInvoices.mockResolvedValue({ drafts: DRAFTS, findings: [] });
+    await importOpeningBalance(CTX, OPTS);
+    expect(mockKeepDraftOpeningDocuments).not.toHaveBeenCalled();
   });
 
   it('a warning is reported and does not stop the load', async () => {
@@ -1712,16 +1724,35 @@ describe('importOpeningBalance · the AP bills of the opening (MNE-001-023)', ()
     expect(mockWriteBills).not.toHaveBeenCalled();
   });
 
-  it('under borrador no bill is planned: the skip is reported instead', async () => {
+  it('under borrador they are planned, none is written or voided, and the plan waits on the draft (#1510)', async () => {
     loadModeIs('borrador');
-    const warning = { regla: 'APE-CXP-BORRADOR', severidad: 'aviso', numCta: '2110', mensaje: 'borrador' };
-    mockBillsSkippedUnderDraft.mockReturnValue({ drafts: [], findings: [warning] });
+    const tx = { tx: true };
+    mockTx.mockImplementation(async (fn: (c: unknown) => Promise<unknown>) => fn(tx));
+    const bills = { drafts: DRAFTS.map((d) => ({ ...d, accountCode: '2110' })), findings: [], voids: ['stale-1'] };
+    mockPrepareBills.mockResolvedValue(bills);
     const r = await importOpeningBalance(CTX, OPTS);
     expect(r.escrito).toBe(true);
-    expect(mockPrepareBills).not.toHaveBeenCalled();
-    expect(r.findings).toContainEqual(warning);
-    expect(r.apBills).toBe(0);
-    expect(renderOpeningBalanceReport(r)).not.toContain('factura(s) de proveedores');
+    expect(mockWriteBills).toHaveBeenCalledWith(tx, 'ent-1', 'user-1', 'je-1', { drafts: [], findings: [], voids: [] });
+    expect(mockKeepDraftOpeningDocuments).toHaveBeenCalledWith(tx, 'ent-1', 'je-1', {
+      ar: { drafts: [], findings: [] }, ap: bills,
+    });
+    expect(r.findings).toContainEqual(expect.objectContaining({
+      regla: 'APE-CXP-BORRADOR', severidad: 'aviso', numCta: '2110',
+      messageKey: { key: 'migration.opening.payables_on_post', params: { count: 3 } },
+    }));
+    expect(r.apBills).toBe(3);
+    expect(renderOpeningBalanceReport(r, t)).toContain(t('migration.opening.report.payables_on_post', { count: 3 }));
+  });
+
+  it('under borrador a blocking finding of the bills stops the draft too: no entry, nothing kept', async () => {
+    loadModeIs('borrador');
+    const blocking = { regla: 'APE-CXP-SIN-TASA', severidad: 'bloquea', numCta: '2110', mensaje: 'tasa' };
+    mockPrepareBills.mockResolvedValue({ drafts: [], findings: [blocking], voids: [] });
+    const r = await importOpeningBalance(CTX, OPTS);
+    expect(r.escrito).toBe(false);
+    expect(r.findings).toContainEqual(blocking);
+    expect(mockCrear).not.toHaveBeenCalled();
+    expect(mockKeepDraftOpeningDocuments).not.toHaveBeenCalled();
   });
 });
 

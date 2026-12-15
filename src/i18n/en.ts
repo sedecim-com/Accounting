@@ -8484,6 +8484,24 @@ export const EN = {
   'migration.opening.confirm_draft':
     'Leave the opening of fiscal year {year} on {date} as a DRAFT (Debit {debit} · Credit {credit})? ' +
     'It stays out of the ledger until you apply it with `entry post`.',
+  // ---- Decision review #1510: a draft opening writes its documents when it is posted ----
+  'migration.opening.receivables_on_post':
+    'The opening stays a DRAFT (apertura_modo_de_carga = borrador): {count, plural, one {its customer document becomes ' +
+    'an invoice} other {its # customer documents become invoices}} when `entry post` applies it, in the same act, and ' +
+    'not before: an invoice hanging from an entry not yet posted could be collected before its balance is in the ledger.',
+  'migration.opening.payables_on_post':
+    'The opening stays a DRAFT (apertura_modo_de_carga = borrador): {count, plural, one {its vendor document becomes ' +
+    'a bill} other {its # vendor documents become bills}} when `entry post` applies it, in the same act, and not ' +
+    'before: a bill hanging from an entry not yet posted could be paid before its liability is in the ledger.',
+  'migration.opening.report.receivables_on_post':
+    '{count, plural, one {1 customer invoice enters} other {# customer invoices enter}} the AR subledger when ' +
+    '`entry post` applies the draft, linked to the opening.',
+  'migration.opening.report.payables_on_post':
+    '{count, plural, one {1 vendor bill enters} other {# vendor bills enter}} the AP subledger when ' +
+    '`entry post` applies the draft, linked to the opening.',
+  'migration.opening.draft_documents_not_kept':
+    'The opening draft changed while the load was writing it; nothing was written.',
+  // ---- end of #1510 ----
   'migration.check.as_of': 'As of {date} · {comparison}',
   // ---- MNE-001-419 (#621): what --chart refuses ----
   'migration.chart_option.other_rfc':
