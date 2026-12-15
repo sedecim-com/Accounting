@@ -2481,21 +2481,21 @@ export const EN = {
     'No rule: the chart is the firm’s business',
 
   'policy.anexo24_levels_to_report.question':
-    'Which levels of the chart go into the Anexo 24 catalogue?',
+    'Which accounts of the chart go into the Anexo 24 catalogue, trial balance and accounts auxiliary?',
   'policy.anexo24_levels_to_report.impact':
-    'The file declares the hierarchy through SubCtaDe and Nivel. Filing only the top levels hides the detail the authority uses to follow an entry; filing everything exposes a chart that may carry internal analytical accounts.',
+    'The file declares the hierarchy through SubCtaDe and Nivel. The legal minimum is each cuenta de mayor with its first-level subaccounts, deeper levels rolled up into them; rubros such as Activo or Activo Circulante are not cuentas de mayor. Filing everything exposes a chart that may carry internal analytical accounts.',
   'policy.anexo24_levels_to_report.rationale':
-    'The catalogue is the map the authority reads the balance and the entries against, so an account that appears in either must appear here. Trimming it creates references the file cannot resolve, and the hierarchy is precisely what SubCtaDe exists to carry.',
+    'RMF 2026 rule 2.8.1.5 fr. I sends the catalogue at least at the level of cuenta de mayor and first-level subaccount, and says rubros such as activo or activo a corto plazo are not cuentas de mayor; fr. II asks the trial balance for every account, and the SAT FAQ on electronic accounting gives both files that two-level floor (q. 2) and names the accounts with balances or movements in the period (q. 10). The full hierarchy is always at or above the floor, and the catalogue is the map the authority reads the balance and the entries against: every account either names is in it, with the SubCtaDe that carries its hierarchy.',
   'policy.anexo24_levels_to_report.why':
-    'The file has to declare the hierarchy of your chart, and how deep it goes decides whether a later filing can reference an account this catalogue never mentioned.',
+    'The SAT asks at least for your cuentas de mayor and their first subaccounts, and rubros like Activo or Activo Circulante do not count. Whether you file that minimum or more is your criterion.',
   'policy.anexo24_levels_to_report.what':
-    'I include the whole chart with its parent-child structure.',
+    'I file the accounts your answer names in the catalogue, the trial balance and the accounts auxiliary, and roll what is left out into the account it hangs from.',
   'policy.anexo24_levels_to_report.if_skipped':
     'I include every account with its hierarchy.',
   'policy.anexo24_levels_to_report.option.jerarquia_completa':
     'Every account, with its parent and level',
-  'policy.anexo24_levels_to_report.option.hasta_nivel_2':
-    'Only rubros and first-level accounts',
+  'policy.anexo24_levels_to_report.option.hasta_subcuenta_primer_nivel':
+    'The legal minimum: cuentas de mayor and their first-level subaccounts, deeper levels rolled up',
   'policy.anexo24_levels_to_report.option.las_que_se_mueven':
     'Only accounts with posted movement, plus their parents',
 

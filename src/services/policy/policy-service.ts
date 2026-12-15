@@ -450,6 +450,15 @@ export async function getPolicy(
   return (await readPolicy(ctx, key, client)).effective;
 }
 
+/**
+ * The option an answer stands for today: a retired option is read as the one
+ * that replaced it (`PolicySpec.retiredOptions`, decision review #1514), any
+ * other value as it is.
+ */
+export function currentOption(spec: PolicySpec | undefined, value: string): string {
+  return spec?.retiredOptions?.find((r) => r.retired === value)?.readAs ?? value;
+}
+
 /** The currency an amount key is read in for a jurisdiction; nothing for any other key (MNE-001-325). */
 function currencyIn(spec: PolicySpec | undefined, asked: string | null): Pick<EffectivePolicy, 'currency'> {
   if (spec?.denomination !== 'legal_currency') return {};
@@ -527,7 +536,7 @@ async function readPolicy(
   if (row?.status === 'resolved' && row.resolved_value !== null) {
     validarDominio(spec, row.resolved_value);
     return { asked, effective: {
-      key, value: row.resolved_value, defined: true,
+      key, value: currentOption(spec, row.resolved_value), defined: true,
       question: policyWording(row).question,
       // The reviewer's note is STATE — what someone wrote when resolving — so
       // it stays on the row.
@@ -815,6 +824,8 @@ export async function resolvePolicy(
   notes?: string
 ): Promise<string[]> {
   const spec = getPolicySpec(key);
+  // A retired option is filed as the one that replaced it (decision review #1514).
+  value = currentOption(spec, value);
 
   // UNA RESPUESTA EN BLANCO NO ES UNA RESPUESTA, y hasta hoy sí lo era.
   //
