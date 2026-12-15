@@ -56,7 +56,9 @@ const mealXml = (day: string) =>
     .replace('Base="3500.00"', 'Base="2000.00"')
     .replace('Importe="560.00"', 'Importe="320.00"')
     // Invoice data matched by the Spanish-language rules: it stays in Spanish.
-    .replace(/Descripcion="[^"]*"/, 'Descripcion="Consumo de alimentos en restaurante"');
+    .replace(/Descripcion="[^"]*"/, 'Descripcion="Consumo de alimentos en restaurante"')
+    // Keyed 90101501 (Restaurantes): a meal only its description names is asked, not split (decision review #1507).
+    .replace('ClaveProdServ="76111501"', 'ClaveProdServ="90101501"');
 
 let f: Fixture;
 const classify = (xml: string) =>
