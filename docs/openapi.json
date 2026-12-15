@@ -4798,7 +4798,7 @@
         "x-exige-marcha-seca": false,
         "x-exige-compuerta-en-vivo": false,
         "x-exige-llave-de-idempotencia": false,
-        "x-escribe": "invoices + invoice_lines (borrador)",
+        "x-escribe": "invoices + invoice_lines (draft); with no currency_code, in the customer's currency, or the entity's if the customer keeps none",
         "x-permisos-requeridos": [
           "invoices:create"
         ],
