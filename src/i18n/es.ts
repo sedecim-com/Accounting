@@ -57,6 +57,15 @@ export const ES: Record<keyof typeof EN, string> = {
     '{bill} está en {currency} y los libros en {functional}, pero su exchange_rate es {rate, select, none {nulo} other {{rate}}} (el default de captura). Registra el tipo de cambio del documento antes de aprobarlo: sin él el pasivo se asentaría sin convertir y perdería su origen (NIF B-15).',
   'error.FX_AR_ON_ACCOUNT_NOT_WIRED':
     '{payment} deja {amount} {currency} a cuenta del cliente: un saldo a cuenta en otra moneda todavía no se aplica ni se desaplica convertido.',
+  // MNE-001-955 part 2; see en.ts
+  'error.FX_CREDIT_NOTE_NOT_WIRED.no_invoice':
+    'La nota de crédito {note} está en {currency} y no nombra factura. Una nota en una moneda distinta de la de los libros ({functional}) se contabiliza al tipo de cambio de la factura que acredita, y ésta no tiene: no se contabilizó nada. Créala de nuevo con --invoice <la factura que acredita>.',
+  'error.FX_CREDIT_NOTE_NOT_WIRED.advance':
+    'La nota de crédito {note} aplica un anticipo en {currency}. El anticipo que carga conserva el tipo de cambio al que se cobró, no el de su factura, y una nota de anticipo en una moneda distinta de la de los libros ({functional}) todavía no se contabiliza: no se contabilizó nada.',
+  'error.FX_CREDIT_NOTE_NOT_WIRED.invoice_rate':
+    'La nota de crédito {note} está en {currency} y acredita la factura {invoice}, que no trae tipo de cambio propio ({rate}): nunca se contabilizó convertida, así que no hay tipo al cual contabilizar la nota. No se contabilizó nada; emite primero la factura.',
+  'error.FX_CREDIT_NOTE_NOT_WIRED.vat_caused':
+    'La nota de crédito {note} devuelve {vat} {functional} de IVA al tipo de cambio de la factura {invoice}, y sólo {parked} {functional} siguen aparcados, sin cobrar: el resto lo causó un cobro al tipo de su día, o lo retiene efectivo a cuenta. A qué tipo se devuelve en {currency} un IVA ya causado no está decidido, así que la nota no se contabiliza: no se contabilizó nada.',
   'error.WRITE_OFF_ACCOUNT_UNRESOLVED':
     'Hay un pago corto que condona saldo y nadie dijo a qué cuenta va. La decide la política `pago_corto_residual`; postear sin ella dejaría el asiento descuadrado.',
   'error.REASON_REQUIRED': 'Reabrir un periodo cerrado exige un motivo: queda en el rastro de auditoría.',
@@ -4227,10 +4236,9 @@ export const ES: Record<keyof typeof EN, string> = {
   'credit_note.received.refusal.capitalised_line': 'El gasto {bill} tiene un renglón en una cuenta con el rol {role}. La nota de crédito {note} bajaría un activo y no un gasto; espera a una persona.',
   'credit_note.received.closed_period': 'La nota de crédito {note} tiene fecha {date}, en un periodo que está cerrado. Espera a que se conteste la política del periodo cerrado: mnemosine pending define cfdi_periodo_cerrado periodo_actual',
   'credit_note.issued.refusal.not_credit_note': 'El CFDI {note} es tipo {type} con TipoRelacion {relation}. Sólo un tipo E con TipoRelacion 01 (nota de crédito) o 03 (devolución) se contabiliza como nota de crédito de cliente.',
-  'credit_note.issued.refusal.note_foreign_currency': 'La nota de crédito {note} está en {currency} y los libros se llevan en {functional}. Una nota emitida se contabiliza sólo en la moneda de los libros; ésta espera a una persona.',
   'credit_note.issued.refusal.other_taxes': 'La nota de crédito {note} lleva un impuesto distinto del IVA trasladado (IEPS, un impuesto local o una retención). Espera a una persona.',
   'credit_note.issued.refusal.related_invoices': 'La nota de crédito {note} tiene que nombrar exactamente una factura de cliente de esta entidad entre sus CFDI relacionados, y nombra {count}. Contabiliza primero su factura, o registra la nota a mano con: mnemosine credit-note create',
-  'credit_note.issued.refusal.invoice_foreign_currency': 'La factura {invoice} está en {currency}. La nota de crédito {note} se contabiliza sólo cuando ella y su factura están en la moneda de los libros; espera a una persona.',
+  'credit_note.issued.refusal.other_currency': 'La nota de crédito {note} está en {currency} y la factura {invoice} está en {invoiceCurrency}. Una nota de crédito se contabiliza en la moneda de su factura, al tipo de cambio de ésta; ésta espera a una persona.',
   'credit_note.issued.refusal.other_customer': 'La nota de crédito {note} se emitió a {receiver}, y la factura {invoice} es del cliente con RFC {customer}. Una nota de crédito sólo baja una factura de su propio cliente.',
   'credit_note.issued.refusal.invoice_not_posted': 'La factura {invoice} está en "{status}" y no tiene póliza en el mayor. La nota de crédito {note} sólo se contabiliza contra una factura que la tenga.',
   'credit_note.issued.refusal.exceeds_invoice': 'La nota de crédito {note} es por {total} y la factura {invoice} es por {invoiced}. Una nota de crédito mayor que su factura no se contabiliza.',
