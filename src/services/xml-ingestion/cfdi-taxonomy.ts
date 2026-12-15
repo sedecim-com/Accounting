@@ -27,6 +27,9 @@ export type AccountRole =
   | 'iva_trasladado' | 'iva_trasladado_no_cobrado'
   // Purchases, expenses and assets
   | 'gasto' | 'gasto_no_deducible' | 'gasto_anticipado' | 'inventario' | 'activo_fijo'
+  // Cost of sales (#1508): where a purchase from a vendor that supplies merchandise
+  // for resale posts on direct-cost books (LISR art. 39; Anexo 24, 501).
+  | 'costo_ventas'
   | 'devolucion_compras' | 'anticipo_proveedores' | 'cxp'
   // Creditable VAT. Under PPD it is credited when PAYING (with the REP), not on receipt.
   | 'iva_acreditable' | 'iva_pendiente_acreditar'

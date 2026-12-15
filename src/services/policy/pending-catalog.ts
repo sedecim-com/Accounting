@@ -551,7 +551,12 @@ export const POLICY_CATALOG: PolicySpec[] = [
       'If not, they go straight to cost. Changes the entry for every purchase of merchandise or raw materials.',
     options: [
       { value: 'perpetuos', label: 'Yes: purchases to inventory, cost on sale' },
-      { value: 'directo', label: 'No: purchases straight to cost of sales' },
+      // #1508: what this option does, not what it promised: only a vendor marked
+      // `supplies_merchandise` reaches 5100 (cfdi-classifier.ts).
+      {
+        value: 'directo',
+        label: 'No: a purchase from a vendor marked as a merchandise supplier goes to cost of sales (5100); any other, to its expense account',
+      },
     ],
     defaultValue: 'directo',
     defaultRationale: 'Asked case by case while undefined; the default avoids inventing inventories.',

@@ -1058,12 +1058,23 @@ export class PreRegistrationService {
     if (!preReg.xml_document_id) return null;
 
     // MNE-001-906: the answers a person gave for this CFDI ride on the read of its XML, from its trail.
-    const doc = await query<{ xml_content: string; sat_validation_status: string | null; decisions: unknown; moneda: string }>(
-      `SELECT x.xml_content, x.sat_validation_status, cc.decisions, x.moneda
+    // #1508: so does whether its vendor supplies merchandise for resale: the pre-registration's
+    // vendor when it has one, else the one active vendor whose tax id is the issuer's RFC (two
+    // under one RFC, a generic one, say no).
+    const doc = await query<{
+      xml_content: string; sat_validation_status: string | null; decisions: unknown; moneda: string;
+      supplies_merchandise: boolean;
+    }>(
+      `SELECT x.xml_content, x.sat_validation_status, cc.decisions, x.moneda,
+              (SELECT count(*) = 1 AND bool_and(v.supplies_merchandise)
+                 FROM vendors v
+                WHERE v.entity_id = x.entity_id AND v.is_active = true
+                  AND (v.id = $2::uuid OR ($2::uuid IS NULL AND UPPER(TRIM(v.tax_id)) = UPPER(TRIM(x.emisor_rfc))))
+              ) IS TRUE AS supplies_merchandise
          FROM xml_documents x
          LEFT JOIN cfdi_classifications cc ON cc.entity_id = x.entity_id AND cc.cfdi_uuid = x.cfdi_uuid
         WHERE x.id = $1`,
-      [preReg.xml_document_id]
+      [preReg.xml_document_id, preReg.vendor_id ?? null]
     );
     if (doc.rows.length === 0 || !doc.rows[0].xml_content) return null;
 
@@ -1170,6 +1181,7 @@ export class PreRegistrationService {
       cuentaGastoPorDefecto: (preReg.default_account_id as string) ?? null,
       // El proveedor ya quedó resuelto o creado antes de llegar aquí.
       vendorExists: true,
+      merchandiseVendor: doc.rows[0].supplies_merchandise,
       periodOpen: fechaContableHoy ? true : periodOpen,
       satStatus: mapearEstadoSat(doc.rows[0].sat_validation_status),
       answers,

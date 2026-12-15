@@ -157,6 +157,14 @@ Examples:
 `,
 } as const;
 
+/** #1508: `--supplies-merchandise yes|no` of `vendor edit`. */
+function yesOrNo(value: string): boolean {
+  const v = value.trim().toLowerCase();
+  if (v === 'yes' || v === 'y' || v === 'si' || v === 'sí') return true;
+  if (v === 'no' || v === 'n') return false;
+  throw usageError({ key: 'ap.vendor.edit.supplies_merchandise_unknown', params: { value } });
+}
+
 export function registerVendorCommand(program: Command, deps: VendorCommandDeps): void {
   const vendor = describeCommand(program.command('vendor').alias('proveedor'), 'help.vendor.description');
 
@@ -261,6 +269,7 @@ export function registerVendorCommand(program: Command, deps: VendorCommandDeps)
   optionByKey(create, '--currency <code>', 'help.vendor.create.option.currency');
   optionByKey(create, '--default-account <code>', 'help.vendor.create.option.default_account');
   optionByKey(create, '--1099', 'help.vendor.create.option.is_1099');
+  optionByKey(create, '--supplies-merchandise', 'help.vendor.create.option.supplies_merchandise');
   optionByKey(create, '--json', 'help.vendor.create.option.json');
   declareRisk(create, { risk: 'escritura', agent: false, writes: 'vendors' });
   create.addHelpText('after', EJEMPLOS.create);
@@ -269,7 +278,7 @@ export function registerVendorCommand(program: Command, deps: VendorCommandDeps)
       name: string,
       opts: CommonOpts & {
         taxId?: string; taxIdType?: string; contact?: string; email?: string; phone?: string;
-        terms?: string; currency?: string; defaultAccount?: string;
+        terms?: string; currency?: string; defaultAccount?: string; suppliesMerchandise?: boolean;
       }
     ) =>
       run(async () => {
@@ -332,6 +341,7 @@ export function registerVendorCommand(program: Command, deps: VendorCommandDeps)
           // existed.
           currency_code: opts.currency ?? ctx.currency,
           is_1099_vendor: raw['1099'] === true,
+          supplies_merchandise: opts.suppliesMerchandise === true,
         });
 
         if (opts.json) {
@@ -361,6 +371,7 @@ export function registerVendorCommand(program: Command, deps: VendorCommandDeps)
   optionByKey(edit, '--email <address>', 'help.vendor.edit.option.email');
   optionByKey(edit, '--phone <number>', 'help.vendor.edit.option.phone');
   optionByKey(edit, '--notes <text>', 'help.vendor.edit.option.notes');
+  optionByKey(edit, '--supplies-merchandise <yes|no>', 'help.vendor.edit.option.supplies_merchandise');
   optionByKey(edit, '--reason <text>', 'help.vendor.edit.option.reason');
   declareRisk(edit, { risk: 'escritura', agent: false, writes: 'vendors' });
   edit.addHelpText('after', EJEMPLOS.edit);
@@ -369,6 +380,7 @@ export function registerVendorCommand(program: Command, deps: VendorCommandDeps)
       ref: string,
       opts: CommonOpts & {
         name?: string; contact?: string; email?: string; phone?: string; notes?: string; reason?: string;
+        suppliesMerchandise?: string;
       }
     ) =>
       run(async () => {
@@ -380,6 +392,7 @@ export function registerVendorCommand(program: Command, deps: VendorCommandDeps)
           ...(opts.email !== undefined ? { email: opts.email } : {}),
           ...(opts.phone !== undefined ? { phone: opts.phone } : {}),
           ...(opts.notes !== undefined ? { notes: opts.notes } : {}),
+          ...(opts.suppliesMerchandise !== undefined ? { supplies_merchandise: yesOrNo(opts.suppliesMerchandise) } : {}),
         };
         if (Object.keys(patch).length === 0) {
           throw usageError({ key: 'ap.vendor.edit.nothing_to_change' });

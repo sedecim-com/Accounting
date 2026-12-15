@@ -174,6 +174,13 @@ export interface ClassifyOptions {
   borderRegion?: BorderRegionDeclaration | null;
   /** MNE-001-922: where the rows of the 8 % are read; Postgres' `legal_parameters` by default. */
   readBorderRate?: BorderRateReader;
+  /**
+   * #1508: `true` when the door read that the issuer is a vendor marked as a
+   * supplier of merchandise for resale. On perpetual inventories the inventory
+   * question is asked whatever the amount; on direct-cost books the expense line
+   * posts to cost of sales. Absent, neither.
+   */
+  merchandiseVendor?: boolean;
 }
 
 /** What the door read of a received invoice's substitutions, for the classifier's hold. */
@@ -458,6 +465,9 @@ export async function classifyParsed(
     );
   }
 
+  // ── #1508: the door's read of the vendor rides on the facts, as the questions read them.
+  if (opts.merchandiseVendor === true && facts.direction === 'recibido') facts.vendorSuppliesMerchandise = true;
+
   // ── Decisions applicable given the facts + those from external context
   const effectiveThresholds = opts.thresholds ?? DEFAULT_THRESHOLDS;
   const caseDecisions = matched.decisions ?? [];
@@ -517,8 +527,16 @@ export async function classifyParsed(
     Object.fromEntries(points.filter((d) => d.id in answers).map((d) => [d.id, answers[d.id]])),
     effectiveThresholds.capitalizedNotDeductible
   );
-  const roleOverride =
+  const answeredOverride =
     'combination' in byDocument ? null : ((byDocument.role as AccountRole | null) ?? resolveRoleOverride(points, answers));
+  // #1508 · On direct-cost books (the inventory key) a purchase from a vendor that supplies
+  // merchandise for resale is cost of sales (LISR art. 39; Anexo 24, 501), not 6100. Only
+  // while no answer names a role: what a person answered for this CFDI is what posts. A meal
+  // is never merchandise, and keeps its split.
+  const directCost =
+    answeredOverride === null && !('combination' in byDocument) && facts.vendorSuppliesMerchandise === true &&
+    effectiveThresholds.inventoryPolicy === 'directo' && !points.some((d) => d.id === 'consumo_restaurante');
+  const roleOverride: AccountRole | null = directCost ? 'costo_ventas' : answeredOverride;
   // An asset or an inventory answered non-deductible, under `vat_to_non_deductible_expense`:
   // the purchase keeps its price and its IVA, not creditable (LIVA art. 5o. fr. I), is one
   // debit to the non-deductible expense, as the split meal's below.
@@ -597,7 +615,9 @@ export async function classifyParsed(
           ? vatIntoCost
             ? 'Purchase with its VAT, which this entity does not recover: it is cost of the purchase'
             : 'Non-deductible expense with its VAT, which is not creditable (LIVA art. 5-I)'
-          : released ? released.description : t.description,
+          : directCost && t.role === 'gasto'
+            ? 'Merchandise purchase to cost of sales (lleva_inventarios = directo)'
+            : released ? released.description : t.description,
       ...(split && t.role === 'gasto' ? { shareOfConcepts: mealRate } : {}),
       ...(withItsVat && vatIntoCost ? { vatInCost: vatWithExpense.toFixed(2) } : {}),
     });

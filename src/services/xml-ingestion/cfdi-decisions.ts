@@ -223,6 +223,14 @@ export function lawFiguresNeeded(
   return needed;
 }
 
+/**
+ * #1508 · A received CFDI of a vendor marked as a supplier of merchandise for resale, on
+ * an entity that keeps perpetual inventories (LISR art. 76 fr. XIV): the purchase may be
+ * inventory at any amount, so the threshold does not decide whether it is asked.
+ */
+const merchandiseOnPerpetual = (f: CfdiFacts, t: PolicyThresholds): boolean =>
+  f.vendorSuppliesMerchandise === true && t.inventoryPolicy === 'perpetuos';
+
 /** c_ClaveProdServ keys that usually indicate a fixed asset (SAT chapters). */
 const ACTIVO_FIJO_PREFIXES = ['4321', '5611', '5612', '2411', '2513', '4610', '3910'];
 /**
@@ -241,10 +249,13 @@ export const DECISIONS: DecisionPoint[] = [
     id: 'gasto_vs_activo',
     severity: 'blocking',
     question: 'Is this disbursement capitalized as a fixed asset or recorded as a period expense?',
-    context: (f) =>
+    context: (f, t = DEFAULT_THRESHOLDS) =>
       `${f.emisorNombre} · ${subtotalText(f)} · "${f.conceptosDescripcion.slice(0, 160)}"\n` +
-      `The amount exceeds the effective capitalization threshold ` +
-      `or the product key suggests a fixed-asset good.\n` +
+      (merchandiseOnPerpetual(f, t)
+        ? `The vendor is marked as a supplier of merchandise for resale and lleva_inventarios is perpetuos: ` +
+          `inventory is offered whatever the amount (LISR art. 76 fr. XIV).\n`
+        : `The amount exceeds the effective capitalization threshold ` +
+          `or the product key suggests a fixed-asset good.\n`) +
       `Note: capitalizing books the amount to the fixed-asset account. To depreciate it, ` +
       `register the asset card afterwards (mnemosine asset create --contabilizacion ya_contabilizado) ` +
       `and the monthly run will pick it up: the deduction does not appear without the card.`,
@@ -266,13 +277,18 @@ export const DECISIONS: DecisionPoint[] = [
       { value: 'inventario', label: 'Inventory (good for resale)', role: 'inventario' },
     ],
     topic: (f) => `clasificacion_desembolso:${f.emisorRfc}`,
+    // #1508: a vendor of merchandise raises it whatever the amount on perpetual inventories, and
+    // on direct-cost books the amount alone no longer does: its purchase is cost of sales (cfdi-classifier.ts).
     applies: (f, t = DEFAULT_THRESHOLDS) =>
       f.direction === 'recibido' &&
       f.tipo === 'I' &&
-      (thresholdSubtotal(f) >= t.capitalizationThreshold ||
+      (merchandiseOnPerpetual(f, t) ||
+        (thresholdSubtotal(f) >= t.capitalizationThreshold &&
+          !(f.vendorSuppliesMerchandise === true && t.inventoryPolicy === 'directo')) ||
         f.clavesProdServ.some((c) => ACTIVO_FIJO_PREFIXES.some((p) => c.startsWith(p)))),
     basis:
-      'LISR arts. 31-38 (investments and depreciation). The threshold is company policy. ' +
+      'LISR arts. 31-38 (investments and depreciation); LISR art. 76 fr. XIV (perpetual inventory control). ' +
+      'The threshold is company policy. ' +
       'The depreciation engine exists (services/assets/depreciation.ts) but has no caller and ' +
       'no way to register an asset, so capitalizing here is a posting, not a schedule.',
   },
