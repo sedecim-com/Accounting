@@ -104,6 +104,10 @@ export const EN = {
     "{period} is 'locked': its information has already left the system and it is not reopened. The correction goes in the nearest open period.",
   'error.PERIOD_NOT_CLOSED': "{period} is '{status}': this operation is only for closed periods.",
   'error.INVALID_STATUS': "A period is restored only to 'soft_close' or 'hard_close'; '{status}' was asked for.",
+  'error.REASON_REQUIRED.lock': 'Locking a period requires a reason: it stays in the audit trail.',
+  'error.PERIOD_LOCKED.already': '{period} is already locked: nothing to do, and a locked period never opens again.',
+  'error.PERIOD_NOT_CLOSED.lock':
+    "{period} is '{status}': only a period in hard close is locked. Seal it first with: mnemosine close --period \"{period}\" --hard",
   'error.PERIOD_NOT_OPEN.restore': 'Period {period} could not be restored: it was no longer open.',
   /** `restorePeriodStatus` to hard_close of a year's last period (MNE-001-781): `entries`, the folios posted after its sweep. */
   'error.YEAR_RESEAL_NOT_SWEPT':
@@ -3486,6 +3490,40 @@ export const EN = {
     'The period\'s calendar days / 7: a quincena is 15/7 weeks',
   'policy.overtime_exempt_weeks.option.whole_weeks_of_period':
     'Only the whole weeks in the period: a quincena is 2 weeks, a month 4',
+
+  'policy.social_welfare_annual_uma.question':
+    'For the social-welfare cap of LISR art. 93 (7 and 1 UMA "elevado al año"), how is the UMA raised to the year?',
+  'policy.social_welfare_annual_uma.impact':
+    'It moves the exempt part of every `social_welfare` earning of a worker near or past the cap; read by social-welfare-exemption.ts. With "smaller_of_both" the year is the smaller of the daily UMA × 365 and the annual UMA INEGI publishes: in 2026 that is 42,794.64, so the limit is 299,562.48 and the floor 42,794.64. With "daily_times_365" it is 117.31 × 365 = 42,818.15: a limit of 299,727.05 and a floor of 42,818.15.',
+  'policy.social_welfare_annual_uma.rationale':
+    'LISR art. 93 limits the social-welfare exemption by the minimum wage "elevado al año", and since 2016 the minimum wage as a unit is the UMA, whose annual value the LDVUMA (art. 4) sets as the monthly value × 12, the daily × 30.4 × 12. Raising the daily UMA to a year of 365 days is the other honest reading. The default takes the smaller year, which leaves less room and withholds more (ADR-0006).',
+  'policy.social_welfare_annual_uma.why':
+    'The law raises the minimum wage to the year, and the UMA has a published annual value of 364.8 days, so two figures fit the words.',
+  'policy.social_welfare_annual_uma.what':
+    'On the payment date I multiply the 7 and the 1 of the law by the year this answer gives, and with them cap the social welfare exempt in the calendar year.',
+  'policy.social_welfare_annual_uma.if_skipped':
+    'I take the smaller of the two years, which withholds more.',
+  'policy.social_welfare_annual_uma.option.smaller_of_both':
+    'The smaller of the daily UMA × 365 and the annual UMA INEGI publishes',
+  'policy.social_welfare_annual_uma.option.daily_times_365':
+    'The daily UMA × 365',
+
+  'policy.social_welfare_year_income.question':
+    'For the social-welfare cap of LISR art. 93, which income of the year does a paycheck measure against the 7 UMA?',
+  'policy.social_welfare_year_income.impact':
+    'It moves the exempt part of every `social_welfare` earning; read by social-welfare-exemption.ts. The year exempts up to the greater of 1 annual UMA and 7 annual UMA less the year\'s income. With "greater_of_annual_salary_and_year_to_date" that income is the greater of the employee\'s contractual annual_salary and the year to date with this paycheck: a worker of 600,000.00 a year has 1 annual UMA exempt in the year (42,794.64 with the UMA of 2026) from the first paycheck on. With "year_to_date" it is the year to date with this paycheck alone: early in the year that worker\'s 50,000.00 of social welfare is all exempt, and the difference is left for the year\'s end.',
+  'policy.social_welfare_year_income.rationale':
+    'LISR art. 93 sets the cap on the income of the year, which no paycheck knows before December. More income leaves less room, so the default counts the greater of what the contract says the year pays and what the year has paid so far: it never exempts more than the year to date alone, and withholds more early in the year (ADR-0006).',
+  'policy.social_welfare_year_income.why':
+    'The cap is annual and the payroll is not: a paycheck in January has to estimate the income of the whole year, and the two usual estimates exempt different amounts until December.',
+  'policy.social_welfare_year_income.what':
+    'For each social_welfare line I add the employee\'s earnings of the calendar year other than social welfare and this paycheck\'s, take the greater of that and annual_salary under the default, and exempt what is left of the year\'s room.',
+  'policy.social_welfare_year_income.if_skipped':
+    'I measure the greater of the contractual salary and the year to date, which withholds more.',
+  'policy.social_welfare_year_income.option.greater_of_annual_salary_and_year_to_date':
+    'The greater of the contractual annual salary and the year to date with this paycheck',
+  'policy.social_welfare_year_income.option.year_to_date':
+    'The year to date with this paycheck only',
 
   'policy.isn_taxing_state.question':
     'For the state payroll tax (ISN), which state does a worker belong to: the one where the work is performed, or the one of the firm\'s tax domicile?',
@@ -7091,6 +7129,39 @@ export const EN = {
   'ledger.period.reopen.done_detail': '(was {previous}, by {email}; reason recorded)',
   'ledger.period.reopen.stale':
     'Statements or filings derived from this period are now stale: regenerate them after re-closing.',
+  /** `period reopen` names what of the month already left the system (MNE-001-951). */
+  'ledger.period.reopen.filed.heading': '{period} already left the system; reopening it does not change what went out:',
+  'ledger.period.reopen.filed.return':
+    '{obligation} return ({type}) for {month}, filed {filed_on}, acknowledgement {acknowledgement}',
+  'ledger.period.reopen.filed.anexo24': 'Anexo 24 {kind} {year}-{month} ({submission}){sealed}, generated {generated_at}',
+  'ledger.period.reopen.filed.sealed': ', sealed with the e.firma',
+  'ledger.period.reopen.filed.pack': 'closing pack {seal}, generated {generated_at}',
+  'ledger.period.reopen.filed.complementary':
+    'If the correction changes a figure already filed, a complementary return may be owed for the returns above, and the Anexo 24 files go again as complementary (C). Nothing is filed with the SAT from here; an amended return is recorded with `mnemosine filing correct`.',
+  'ledger.period.reopen.filed.pack_stale':
+    'The closing pack stops matching the books once a figure changes: issue it again after re-closing.',
+  'ledger.period.reopen.filed.obligation.iva_monthly': 'Monthly IVA',
+  'ledger.period.reopen.filed.obligation.isr_provisional': 'Provisional ISR',
+  'ledger.period.reopen.filed.return_type.original': 'original',
+  'ledger.period.reopen.filed.return_type.amended': 'complementary',
+  'ledger.period.reopen.filed.kind.catalogo': 'chart of accounts',
+  'ledger.period.reopen.filed.kind.balanza': 'trial balance',
+  'ledger.period.reopen.filed.kind.poliza': 'journal entries',
+  'ledger.period.reopen.filed.kind.auxiliar_folios': 'voucher auxiliary',
+  'ledger.period.reopen.filed.kind.auxiliar_cuentas': 'account auxiliary',
+  'ledger.period.reopen.filed.submission.N': 'regular',
+  'ledger.period.reopen.filed.submission.C': 'complementary',
+  /** `period lock` (MNE-001-951). `period` arrives in bold in `done`. */
+  'ledger.period.lock.reason_required': '--reason is required: locking a period stays in the audit trail with its reason.',
+  'ledger.period.lock.would_lock': 'Would lock {period}',
+  'ledger.period.lock.dry_run': '(dry-run: nothing was written; the lock would be recorded in the audit trail)',
+  'ledger.period.lock.question': 'Lock {period} (hard_close → locked)? It never opens again.',
+  'ledger.period.lock.cancelled': 'Cancelled.',
+  'ledger.period.lock.idempotency_hit':
+    '↩ Idempotency hit: key "{key}" already locked {period}. Nothing was executed again.',
+  'ledger.period.lock.done': '{period} is locked',
+  'ledger.period.lock.done_detail': '(was hard_close, by {email}; reason recorded)',
+  'ledger.period.lock.never_opens': 'It never opens again: a correction goes in the nearest open period.',
   /** `year list`, `year show` and `year create`. */
   'ledger.period.year.status_unknown': "Unknown --status \"{value}\". A fiscal year is 'open' or 'closed'.",
   'ledger.period.year.one_status': "A fiscal year is either 'open' or 'closed': pass one --status, or none.",
@@ -8478,7 +8549,7 @@ export const EN = {
   // Key format decided on 2026-09-26 (#152): help.<cmd>[.<sub>…].description,
   // .option.<flag> and .argument.<name>, in snake_case; generic flags reuse
   // cli.flag.*. The lane `help-descriptions-without-key` counts what is left.
-  'help.period.description': 'Fiscal periods: what exists, what state it is in, and opening a future one',
+  'help.period.description': 'Fiscal periods: what exists, what state it is in, opening a future one and locking a filed one',
   'help.period.list.description': 'List every period with its state, dates and overdue mark',
   'help.period.list.option.year': 'only periods of this fiscal year',
   'help.period.show.description':
@@ -8490,6 +8561,15 @@ export const EN = {
   'help.period.reopen.description':
     'Reopen a closed period so a correction can land in the month it belongs to',
   'help.period.reopen.argument.name': 'period name, YYYY-MM, or id',
+  'help.period.lock.description': 'Lock a hard-closed period whose returns were filed: it never opens again',
+  'help.period.lock.argument.name': 'period name, YYYY-MM, or id',
+  'help.period.lock.option.reason': 'why it is being locked; recorded in the audit trail',
+  'help.period.lock.footer':
+    'Examples:\n' +
+    '  Lock a hard-closed month once its returns are filed: it never opens again.\n' +
+    '    mnemosine period lock 2026-10 --reason "IVA e ISR de octubre presentados el 17 de noviembre"\n' +
+    '  See the transition first: nothing is written and nothing is recorded.\n' +
+    '    mnemosine period lock 2026-10 --dry-run',
   // ==== MNE-001-093 · help by key, the families merged from main (issue #314) ====
   //
   // Same format as `period`: help.<cmd>[.<sub>…].description, .option.<flag>
