@@ -818,6 +818,19 @@ export const EN = {
     'The legal parameter {key} of {jurisdiction} has no figure in force on {date}, the date of the fact: {gap, select, never_loaded {no row of it was ever loaded} not_yet_in_force {the row loaded starts later} repealed {it is repealed with no replacement} other {its row does not hold a figure}}. No figure is assumed. Load the law with `{command}`; a row loaded by hand is corrected from its official source. Nothing was written.',
   // ---- end of MNE-001-326 ----
 
+  // ---- MNE-001-922 · a CFDI at 8 % outside the border decrees, and the region an entity declares (issue #1465) ----
+  // `region`, `gap` and `declared` are the service's (border-region.ts); dates and URLs are data, never translated.
+  'error.BORDER_RATE_NOT_IN_FORCE':
+    'The CFDI of {date} carries VAT at 8 %, the rate of the border-region incentive decree {region, select, northern {of the northern region} southern {of the southern region} other {of the northern or the southern region}}, and no text of that decree grants it on that date: {gap, select, ended {its validity ended on {ended} ({source})} not_in_force {it had not begun, or its rows are not loaded (`npm run migrate`)} other {its row does not hold a figure ({source})}}. A CFDI at 8 % outside the validity of the decree is not posted. If the DOF published an extension, load it from that decree and run this CFDI again. Nothing was written.',
+  'error.BORDER_REGION_NOT_DECLARED':
+    'The CFDI of {date} is a sale at 8 %, the border-region rate, and the entity {declared, select, undeclared {has not declared its border region} none {declared that it is in no border region} other {declared the {declared} border region only from {from}}}: the decrees grant the credit to sales from establishments in their region, with the aviso they require. Declare it with `mnemosine entity edit <entity> --border-region <northern|southern> --border-region-from <date> --border-region-evidence <aviso>` and run this CFDI again. Nothing was written.',
+  'error.VALIDATION_ERROR.border_region.unknown': 'Unknown border region "{value}": use one of {allowed}. Nothing was written.',
+  'error.VALIDATION_ERROR.border_region.from':
+    'The border region is declared with the real date (YYYY-MM-DD) from which it applies, and "{value}" is not one. Nothing was written.',
+  'error.VALIDATION_ERROR.border_region.evidence':
+    'The {region} border region is declared with its evidence: the folio or the date of the aviso the decree requires. Nothing was written.',
+  // ---- end of MNE-001-922 ----
+
   // ---- MNE-001-328 · legal-parameter import: a row of the file, its source, and an overlap with the law loaded (issue #123) ----
   // `row` counts from 1. Keys, dates, units and field names are data, never translated.
   'error.VALIDATION_ERROR.legal_parameter.file_not_list': 'The file is not a list: write a JSON array of rows, each with jurisdiction, key, effective_from, value and unit. Nothing was written.',
@@ -8156,6 +8169,7 @@ export const EN = {
   'platform.entity.edit.profile_updated': '{name} fiscal profile updated',
   'platform.entity.edit.profile_detail': '(regime {regime}, postal code {postalCode})',
   'platform.entity.edit.zone_updated': '{name} minimum wage zone: {zone}',
+  'platform.entity.edit.border_region_updated': '{name} border region: {region} from {from}',
   'platform.entity.archive.pin_cleared': 'it was the pinned entity; the pin was cleared',
   'platform.entity.unset.done': 'Unpinned {name}.',
   'platform.entity.unset.none': 'No entity was pinned.',
@@ -8911,6 +8925,13 @@ export const EN = {
     'ask the vendor for the CFDI that replaces it; whether to correct what was already declared is the accountant\'s call, and nothing was reversed',
   'ap.check.cancelled_cfdi_paid.none': 'none',
   'ap.check.paid_bill_line': '{bill} · {vendor} · {uuid} · paid {amount} {currency} · noted {noted}',
+  /** MNE-001-953: the third probe of `ap check`, a vendor invoice booked more than once. `match` says what repeats. */
+  'ap.check.duplicate_bill.found':
+    'live bills that look like one vendor invoice booked twice (the same UUID, the same vendor and folio, or the same vendor, day and amount): ' +
+    'void the one captured by mistake with `bill void`; nothing was voided here',
+  'ap.check.duplicate_bill.none': 'none',
+  'ap.check.duplicate_bill_line':
+    '{bill} ({id}) · {vendor} · {match, select, uuid {UUID {key}} vendor_invoice {invoice {key}} other {dated {key}}} · {total} {currency} · as {others}',
   'ap.check.summary':
     '{blocking, plural, one {# blocking} other {# blocking}} · {warnings, plural, one {# warning} other {# warnings}}',
   'help.cashflow.description': 'Statement of cash flows (NIF B-2 / ASC 230): build it, and tie it to real cash',
@@ -10292,6 +10313,27 @@ export const EN = {
     '  Void it: the mirror, the bill at void with nothing due, and the audit row:\n' +
     '    mnemosine bill void BILL-2026-00007 --reason "CFDI cancelled by the vendor"',
   // ---- end of MNE-001-947 ----
+  // ---- MNE-001-953 (#1079): one vendor invoice, one bill ----
+  /** `bills`: the live bills of the vendor that already carry the invoice number, comma-separated. */
+  'bill.duplicate_vendor_invoice.refused':
+    'Invoice {invoice} of {vendor} is already booked as {bills}: a vendor invoice enters the books once. If that bill was the mistake, void it first (`mnemosine bill void <bill> --reason "<why>"`); if the vendor really used the folio twice, answer duplicate_vendor_bill = warn (`mnemosine pending define duplicate_vendor_bill warn`). Nothing was written.',
+  'ap.bill.duplicate_vendor_invoice.notice':
+    'Notice: invoice {invoice} of {vendor} is also on {bills}, and duplicate_vendor_bill = warn let it in. `mnemosine ap check --check duplicate-bill` lists every pair.',
+  'policy.duplicate_vendor_bill.question': 'A bill carries the folio of a live bill of the same vendor: is it refused, or does it enter with a notice?',
+  'policy.duplicate_vendor_bill.impact':
+    'Governs `bill create`, `bill approve` and their REST routes, and the inbox when a CFDI\'s Serie+Folio is already on a bill of its issuer captured by hand; vendor-invoice-guard.ts reads it once for each bill that meets another. The same folio is the same vendor and the same letters and digits in upper case (F-881, f 881 and F881 are one); a void bill and a bill with no folio are never compared. ' +
+    'With "refuse" the bill is not written, or not approved, and the refusal names the other bill. With "warn" it enters, `bill create` and `bill approve` say which bill already carries the folio, and `ap check --check duplicate-bill` lists the pair until one is voided.',
+  'policy.duplicate_vendor_bill.rationale':
+    'A liability is a present obligation that comes from a past event (NIF A-1, cap. 50, as the framework manual of this system carries it); a second bill for the same vendor invoice books a payable and an expense that no event is behind, and refusing it before it is written is the conservative option of ADR-0006. ' +
+    'Letting it in with a notice is also accepted for a vendor that really reuses its folios; the review then falls to `ap check`.',
+  'policy.duplicate_vendor_bill.why':
+    'Some vendors number every invoice once, and a repeated folio is a double capture; others restart their numbering or reuse a folio across series, and a firm that buys from them wants the bill to enter and be reviewed.',
+  'policy.duplicate_vendor_bill.what':
+    'With "refuse" I write nothing and name the bill that already carries the folio. With "warn" I write the bill and tell you which one carries the same folio.',
+  'policy.duplicate_vendor_bill.if_skipped': 'I refuse the bill and name the one that already carries its folio.',
+  'policy.duplicate_vendor_bill.option.refuse': 'Refuse it and name the bill that already carries the folio',
+  'policy.duplicate_vendor_bill.option.warn': 'Let it in with a notice; `ap check` lists the pair',
+  // ---- end of MNE-001-953 ----
   'help.vendor.description': 'Vendor master: who we owe money to, on what terms, under which tax id',
   'help.vendor.list.description': 'List vendors, filtered by state, 1099 flag or a missing tax id',
   'help.vendor.list.argument.search': 'match against company name or vendor number',
@@ -11143,6 +11185,9 @@ export const EN = {
   'help.entity.edit.option.tax_regime': 'c_RegimenFiscal code: 601, 612, 626…',
   'help.entity.edit.option.tax_postal_code': 'fiscal address postal code (5 digits)',
   'help.entity.edit.option.reason': 'justification recorded in the audit trail',
+  'help.entity.edit.option.border_region': 'northern, southern or none: the border region of the 8 % VAT credit (incentive decrees, DOF 31-12-2018 and 30-12-2020), with --border-region-from',
+  'help.entity.edit.option.border_region_from': 'first day the declared border region applies (YYYY-MM-DD)',
+  'help.entity.edit.option.border_region_evidence': 'evidence of a northern or southern region: the folio or date of the decree\'s aviso',
   'help.entity.edit.option.json': 'JSON output',
   'help.entity.archive.description': 'Archive an entity (never deletes: its ledger has to survive)',
   'help.entity.archive.argument.id_or_name': 'entity to archive',

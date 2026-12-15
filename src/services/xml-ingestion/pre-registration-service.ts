@@ -58,7 +58,9 @@ function tipoDocumentoDe(tipo: string | undefined, direction: CfdiDirection): st
 import { RulesEngine, autoRuleRequiring, Rule, RuleActions, RuleEvaluationResult } from './rules-engine.js';
 import { AccountingError, AppError, NotFoundError, ValidationError, type ErrorMessageKey } from '../../utils/errors.js';
 import { nextEntityNumber, nextVendorNumber, type Queryable } from '../../utils/sequence.js';
+import { guardVendorInvoice } from '../ap/vendor-invoice-guard.js';
 import { safeErrorLog } from '../../utils/safe-error-log.js';
+import type { BorderRegionDeclaration } from '../jurisdiction/border-region.js';
 
 /**
  * Which side of the operation the entity is on (ING-3 · #320). The RFC of the
@@ -1069,8 +1071,11 @@ export class PreRegistrationService {
     // asking the entity before parking its VAT costs no statement; MNE-001-1056 asks `purchaseTaxIsCost` of them too.
     const entidad = await query<{
       tax_id: string; tenant_id: string; incorporation_country: string; accounting_standard: string; functional_currency: string;
+      border_region: BorderRegionDeclaration['region'] | null; border_region_from: string | null;
     }>(
-      `SELECT tax_id, tenant_id, incorporation_country, accounting_standard, functional_currency FROM legal_entities WHERE id = $1`,
+      `SELECT tax_id, tenant_id, incorporation_country, accounting_standard, functional_currency,
+              border_region, to_char(border_region_from, 'YYYY-MM-DD') AS border_region_from
+         FROM legal_entities WHERE id = $1`,
       [preReg.entity_id]
     );
     if (entidad.rows.length === 0) {
@@ -1172,6 +1177,8 @@ export class PreRegistrationService {
       // MNE-001-1056: on an entity of the United States the VAT of a received CFDI is cost of its lines.
       purchaseTaxIsCost: purchaseTaxIsCost(entidad.rows[0]),
       functionalCurrency: entidad.rows[0].functional_currency,
+      borderRegion: entidad.rows[0].border_region && entidad.rows[0].border_region_from
+        ? { region: entidad.rows[0].border_region, from: entidad.rows[0].border_region_from } : null,
       ...(fx ? { foreignRate: { rate: fx.rate, basis: fx.basis } } : {}),
       ...related,
       thresholds: {
@@ -2192,7 +2199,7 @@ export async function convertedEntry<L extends DocumentCurrencyLine>(
 }
 
 async function insertarFacturaDePreRegistro(
-  db: Queryable,
+  db: pg.PoolClient,
   preReg: Record<string, unknown>,
   userId: string,
   opciones: OpcionesDeProceso,
@@ -2265,6 +2272,10 @@ async function insertarFacturaDePreRegistro(
   }
 
   if (!vendorId) throw new ValidationError('Vendor is required to create a bill');
+  // MNE-001-953: a bill of this issuer captured by hand with the same number refuses the CFDI; two CFDIs are the UUID guard's.
+  await guardVendorInvoice(db, {
+    entityId: preReg.entity_id as string, vendorId, invoiceNumber: preReg.external_reference as string | null, withoutUuidOnly: true,
+  });
 
   const billId = uuidv4();
   // MNE-001-399: one counter shared with `bill create`, series = the CFDI's

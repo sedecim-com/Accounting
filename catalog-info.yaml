@@ -107,6 +107,15 @@ provides:
     # PERIOD_CLOSED with the key `error.PERIOD_CLOSED.mirror`, naming the day and the
     # entry. The field used to be dropped as an unknown key; a draft gets no mirror, so
     # there it is still ignored.
+    # CONTRACT (MNE-001-953): POST /v1/bills and POST /v1/bills/:id/approve answer 409
+    # RESOURCE_ALREADY_EXISTS, key `bill.duplicate_vendor_invoice.refused`, when a live bill
+    # (not void or cancelled) of the same vendor carries the same vendor_invoice_number,
+    # compared by its letters and digits in upper case, under the panel key
+    # duplicate_vendor_bill = refuse (the default). Under `warn` the bill is created or
+    # approved and `meta.duplicate_vendor_invoice` is {invoiceNumber, vendor, bills}.
+    # POST /v1/pre-registrations/{id}/process refuses the same way a CFDI whose Serie+Folio
+    # is on a bill of its issuer that has no UUID. A body that used to create a second bill
+    # for one vendor invoice is now refused.
     # CONTRACT (MNE-001-1151, compatible): POST /v1/bills/payments accepts an optional
     # `bank_amount` (string or number), what the bank moved in the books' currency for a
     # foreign-currency payment through a bank account kept in it, when the firm answers
@@ -135,7 +144,7 @@ provides:
     # CONTRACT (decision review #1516, compatible): POST /v1/vendors and PATCH
     # /v1/vendors/:id accept the vendor's DIOT identity: `tipo_tercero`, `tipo_operacion`,
     # `id_fiscal_extranjero`, `pais_residencia`, `nacionalidad` and the new
-    # `foreign_tax_jurisdiction` (migration 376), strings or null (null clears). The pair is
+    # `foreign_tax_jurisdiction` (migration 377), strings or null (null clears). The pair is
     # checked against §3.1 of the SAT DIOT instructions of January 2025 and the country
     # against its §5 catalogue; a refusal answers 422 VALIDATION_ERROR with a key under
     # `error.VALIDATION_ERROR.vendor.diot.`. These keys used to be dropped as unknown.
