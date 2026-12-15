@@ -31,9 +31,12 @@ describe('el sello de las garantías', () => {
   // El número NO se relaja cuando crece: se sube diciendo qué entró. La
   // décima la trae la 067 (nómina) — un disparador que impide dos vigencias
   // solapadas del mismo estado, porque con ellas el ISN del mes sería
-  // ambiguo. Contar es la mitad de la prueba; la otra mitad es que cada una
-  // esté en ALWAYS, y eso vale igual para la que acaba de llegar.
-  it('las diez garantías del esquema están marcadas y en ALWAYS', async () => {
+  // ambiguo. La undécima y la duodécima las trae la 377 (MNE-001-1464): el
+  // subledger de inventario sólo crece y TRUNCATE no lo vacía, porque un
+  // costo se corrige con un renglón de recosteo, nunca reescribiéndolo.
+  // Contar es la mitad de la prueba; la otra mitad es que cada una esté en
+  // ALWAYS, y eso vale igual para las que acaban de llegar.
+  it('las doce garantías del esquema están marcadas y en ALWAYS', async () => {
     const r = await query<{ relname: string; tgname: string; tgenabled: string }>(
       `SELECT c.relname, t.tgname, t.tgenabled
          FROM pg_trigger t
@@ -41,10 +44,11 @@ describe('el sello de las garantías', () => {
          JOIN pg_description d ON d.objoid = t.oid AND d.classoid = 'pg_trigger'::regclass
         WHERE d.description LIKE 'garantia-sellada:%' AND NOT t.tgisinternal`
     );
-    // El mayor (4), la bitácora (2), las credenciales fiscales (2) y el hash
-    // del extracto (1). Si alguien añade una garantía y la sella, este número
+    // El mayor (4), la bitácora (2), las credenciales fiscales (2), el hash
+    // del extracto (1), las vigencias del ISN (1) y el subledger de
+    // inventario (2). Si alguien añade una garantía y la sella, este número
     // sube y esta prueba se actualiza a conciencia: es un censo, no un tope.
-    expect(r.rows).toHaveLength(10);
+    expect(r.rows).toHaveLength(12);
     expect(r.rows.every((t) => t.tgenabled === 'A')).toBe(true);
   });
 
