@@ -221,12 +221,18 @@ describe('createInvoice', () => {
     lines: [{ unit_price: '1500', quantity: '2', tax_rate: '16', revenue_account_id: 'acct-1' }],
   };
 
-  /** Every statement answers one row; the entity's says its functional currency, or there is none. */
-  const arrange = (functional: string | null = 'USD') =>
+  /**
+   * Every statement answers one row; the entity's says its functional currency,
+   * or there is none, and the customer's says its currency (absent: a row with
+   * no currency; `false`: no customer of that entity at all).
+   */
+  const arrange = (functional: string | null = 'USD', customer: string | null | false = null) =>
     client.query.mockImplementation(async (text: string) =>
       String(text).includes('FROM legal_entities')
         ? { rows: functional ? [{ functional_currency: functional }] : [] }
-        : { rows: [{ id: 'new' }] }
+        : String(text).includes('FROM customers')
+          ? { rows: customer === false ? [] : [{ currency_code: customer }] }
+          : { rows: [{ id: 'new' }] }
     );
 
   it('refuses an invoice with no lines', async () => {
@@ -367,6 +373,81 @@ describe('createInvoice', () => {
     await createInvoice({ ...base, currency_code: 'USD' });
     expect(written('INSERT INTO invoices ')[0][8]).toBe('USD');
     expect(client.query.mock.calls.some((c) => String(c[0]).includes('FROM legal_entities'))).toBe(false);
+  });
+
+  const reads = (table: string) => client.query.mock.calls.filter((c) => String(c[0]).includes(`FROM ${table}`));
+
+  describe('MNE-001-1166: without a currency the invoice takes its customer\'s, and only then its entity\'s', () => {
+    it('a dollar customer of a peso entity gets a draft in dollars, and the entity is not read for it', async () => {
+      arrange('MXN', 'USD');
+      await createInvoice(base);
+      expect(written('INSERT INTO invoices ')[0][8]).toBe('USD');
+      expect(reads('legal_entities')).toHaveLength(0);
+    });
+
+    it('the customer is read inside the entity, in the same statement', async () => {
+      arrange('MXN', 'USD');
+      await createInvoice(base);
+      const [read] = reads('customers');
+      expect(String(read[0]).replace(/\s+/g, ' ')).toMatch(/WHERE id = \$1 AND entity_id = \$2/);
+      expect(read[1]).toEqual([CUSTOMER, ENTITY]);
+    });
+
+    it('and its lines are stated at the minor unit of the customer\'s currency', async () => {
+      arrange('MXN', 'JPY');
+      // 100.5 → 101 yen, and 10 % of 101 = 10.1 → 10; in pesos it would have been 100.50 and 10.05.
+      await createInvoice({ ...base, currency_code: null, lines: [{ unit_price: '100.5', tax_rate: '10', revenue_account_id: 'a' }] });
+      expect(written('INSERT INTO invoices ')[0].slice(4, 9)).toEqual(['101.0000', '10.0000', '111.0000', '111.0000', 'JPY']);
+    });
+
+    it.each([
+      ['null', null],
+      ['empty', ''],
+      ['blank (a CHAR(3) of spaces)', '   '],
+    ])('a customer whose currency is %s leaves the entity\'s', async (_label, currency) => {
+      arrange('MXN', currency);
+      await createInvoice(base);
+      expect(written('INSERT INTO invoices ')[0][8]).toBe('MXN');
+      expect(reads('legal_entities')[0][1]).toEqual([ENTITY]);
+    });
+
+    it('a customer the entity does not have leaves the entity\'s', async () => {
+      arrange('MXN', false);
+      await createInvoice(base);
+      expect(written('INSERT INTO invoices ')[0][8]).toBe('MXN');
+    });
+
+    it.each([
+      ['absent', undefined],
+      ['null', null],
+      ['empty', ''],
+      ['blank', '   '],
+    ])('a stated currency that is %s counts as none', async (_label, currency) => {
+      arrange('MXN', 'USD');
+      await createInvoice({ ...base, currency_code: currency });
+      expect(written('INSERT INTO invoices ')[0][8]).toBe('USD');
+    });
+
+    it('a stated currency reads neither the customer nor the entity', async () => {
+      arrange('MXN', 'USD');
+      await createInvoice({ ...base, currency_code: 'EUR' });
+      expect(written('INSERT INTO invoices ')[0][8]).toBe('EUR');
+      expect(reads('customers')).toHaveLength(0);
+      expect(reads('legal_entities')).toHaveLength(0);
+    });
+
+    it('the currency is settled before the folio is drawn', async () => {
+      arrange('MXN', 'USD');
+      const folios = vi.mocked(nextEntityNumber);
+      folios.mockClear();
+      let customerReadFirst = false;
+      folios.mockImplementationOnce(async () => {
+        customerReadFirst = reads('customers').length === 1;
+        return 'INV-2026-00007';
+      });
+      await createInvoice(base);
+      expect(customerReadFirst).toBe(true);
+    });
   });
 
   it('MNE-001-1022: with no entity to take the currency from, it refuses by key before drawing a folio', async () => {
