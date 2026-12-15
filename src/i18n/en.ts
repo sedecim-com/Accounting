@@ -8550,6 +8550,13 @@ export const EN = {
     '{count} customer document(s) say "ivaPending": false, {tax} of IVA the previous system had already caused: ' +
     'they keep their rate, the opening parks none of that IVA, and collecting them causes none: {documents}.',
   // ---- end of MNE-001-946 ----
+  // ---- #1510: a reload voids the untouched invoices of the reversed opening it no longer brings ----
+  'migration.opening.receivable_orphans_voided':
+    'The reversed opening left {count} uncollected customer invoice(s) that this load does not bring again; ' +
+    'they are voided in the same act, so that nobody collects a receivable that was reversed: {documents}.',
+  'migration.opening.receivable_orphan_changed':
+    'A customer invoice of the reversed opening changed while the opening was loading; nothing was written.',
+  // ---- end of #1510 ----
   // ---- MNE-001-1005 (#1078): an open payable whose IVA the previous system already credited ----
   'migration.opening.payable_iva_settled':
     '{count} vendor document(s) say "ivaPending": false, {tax} of IVA the previous system had already credited: ' +
