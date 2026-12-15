@@ -281,7 +281,7 @@ npm run mnemosine -- bill approve F-0001
 
 **Qué vas a ver.** Una confirmación con el número de la factura, su importe y su moneda. Contesta `y`.
 
-**Qué hacer si sale distinto.** Una factura ya aprobada **no se puede editar**, pero sí anular mientras se deba entera: `bill void <factura> --reason "..."` enseña la póliza espejo, pregunta, y al contestar `y` la contabiliza y deja la factura anulada; después capturas otra. Si ya tiene pagos aplicados, primero se desaplican con `payment unapply`; si la bajó una nota de crédito recibida o entró con los saldos de apertura, el sistema se niega y dice por qué. Quedan tres asientos y dos facturas para un solo documento; es feo, pero es el rastro correcto.
+**Qué hacer si sale distinto.** Una factura ya aprobada **no se puede editar**, pero sí anular mientras se deba entera: `bill void <factura> --reason "..."` enseña la póliza espejo, pregunta, y al contestar `y` la contabiliza y deja la factura anulada; después capturas otra. Si ya tiene pagos aplicados, primero se desaplican con `payment unapply`; si la bajó una nota de crédito recibida, primero se deshace con `vendor-credit unapply`; si entró con los saldos de apertura, el sistema se niega y dice por qué. Quedan tres asientos y dos facturas para un solo documento; es feo, pero es el rastro correcto.
 
 ### Una factura de cliente
 
