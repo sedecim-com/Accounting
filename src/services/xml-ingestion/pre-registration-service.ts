@@ -14,6 +14,7 @@ import { thresholdsInDocumentCurrency, type DocumentThreshold } from './threshol
 import { toCalendarDate } from '../../utils/calendar-date.js';
 import { getPolicySpec } from '../policy/pending-catalog.js';
 import { keepsMexicanBooks } from '../jurisdiction/jurisdiction.js';
+import { purchaseTaxIsCost } from '../accounting/purchase-tax-cost.js';
 import {
   decideMetodoPago,
   entityUsesCashBasisIva,
@@ -1065,7 +1066,7 @@ export class PreRegistrationService {
     if (doc.rows.length === 0 || !doc.rows[0].xml_content) return null;
 
     // MNE-001-742: the two columns of `keepsMexicanBooks` ride on the read this door already made, so
-    // asking the entity before parking its VAT costs no statement.
+    // asking the entity before parking its VAT costs no statement; MNE-001-1056 asks `purchaseTaxIsCost` of them too.
     const entidad = await query<{
       tax_id: string; tenant_id: string; incorporation_country: string; accounting_standard: string; functional_currency: string;
     }>(
@@ -1155,6 +1156,7 @@ export class PreRegistrationService {
         descripcion: l.descripcion,
         importe: l.importe,
         discount: l.descuento,
+        vat: sumTax(l.impuestos?.traslados, '002').toNumber(),
         account_id: l.account_id ?? null,
         suggested_account_id: l.suggested_account_id,
         cost_center_id: l.cost_center_id,
@@ -1167,6 +1169,8 @@ export class PreRegistrationService {
       satStatus: mapearEstadoSat(doc.rows[0].sat_validation_status),
       answers,
       cashBasisVat: keepsMexicanBooks(entidad.rows[0].incorporation_country, entidad.rows[0].accounting_standard),
+      // MNE-001-1056: on an entity of the United States the VAT of a received CFDI is cost of its lines.
+      purchaseTaxIsCost: purchaseTaxIsCost(entidad.rows[0]),
       functionalCurrency: entidad.rows[0].functional_currency,
       ...(fx ? { foreignRate: { rate: fx.rate, basis: fx.basis } } : {}),
       ...related,

@@ -84,6 +84,9 @@ const createJournalEntrySchema = z.object({
 
 const voidJeSchema = z.object({
   reason: boundedString({ min: 1 }, { min: schemaMessage('error.VALIDATION_ERROR.schema.void_reason_required') }),
+  // MNE-001-876: the day of the mirror a posted entry gets, as the reverse
+  // route's; without it, the entity's day. A draft gets no mirror.
+  reversal_date: z.string().regex(/^\d{4}-\d{2}-\d{2}/).optional(),
 });
 
 const reverseJeSchema = z.object({
@@ -282,9 +285,9 @@ router.post(
   requireEntityAccess,
   validateBody(voidJeSchema),
   asyncHandler(async (req: Request, res: Response) => {
-    const { reason } = req.body;
+    const { reason, reversal_date } = req.body;
     await assertEntryAccess(req, req.params.id);
-    const entry = await voidJournalEntry(req.params.id, req.user!.user_id, reason);
+    const entry = await voidJournalEntry(req.params.id, req.user!.user_id, reason, { mirrorDate: reversal_date });
     res.json({
       data: entry,
       meta: {
