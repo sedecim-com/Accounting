@@ -280,6 +280,11 @@ const CASES: Case[] = [
   { key: 'ap.bill.approve.no_entry', argv: ['bill', 'approve', 'BILL-9', '--dry-run'], where: 'err', setup: approving({ ...ENTRY, entry: null }),
     en: 'BILL-2026-00007 produces no journal entry (already posted, or a zero total).\n',
     es: 'BILL-2026-00007 no produce asiento (ya estaba contabilizada, o su total es cero).\n' },
+  // MNE-001-953: under duplicate_vendor_bill = warn the preview names the bills with the same folio, before the question.
+  { key: 'ap.bill.duplicate_vendor_invoice.notice', argv: ['bill', 'approve', 'BILL-9', '--dry-run'], where: 'err',
+    setup: approving({ ...ENTRY, duplicateInvoice: { invoiceNumber: 'F-881', vendor: 'Papeleria Sintetica', bills: ['BILL-2026-00001'] } }),
+    en: 'Notice: invoice F-881 of Papeleria Sintetica is also on BILL-2026-00001, and duplicate_vendor_bill = warn let it in. `mnemosine ap check --check duplicate-bill` lists every pair.\n',
+    es: 'Aviso: el folio F-881 de Papeleria Sintetica también está en BILL-2026-00001, y duplicate_vendor_bill = warn lo dejó entrar. `mnemosine ap check --check duplicate-bill` lista cada par.\n' },
   { key: 'ap.bill.approve.no_terminal', argv: ['bill', 'approve', 'BILL-9'], where: 'error', setup: approving(ENTRY),
     en: 'This posts to the ledger and there is no terminal to confirm at. Re-run with --yes when you mean it, or with --dry-run to see the entry.',
     es: 'Esto contabiliza en el mayor y no hay terminal donde confirmar. Re-ejecuta con --yes cuando lo tengas decidido, o con --dry-run para ver el asiento.' },
