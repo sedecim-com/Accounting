@@ -246,6 +246,8 @@ describe('the same road for any answer that makes the expense non-deductible', (
     // Fixture description stays in Spanish: it is invoice data matched by the Spanish-language rules.
     const xml = GOLDEN.replace('UUID="11A1A1A1-0001-4A01-8A01-A1A1A1A1A001"', `UUID="${uuidv4().toUpperCase()}"`)
       .replace('Descripcion="Servicio mensual de limpieza de oficinas - agosto 2026"', 'Descripcion="Consumo de alimentos en restaurante"')
+      // Keyed 90101501 (Restaurantes): a meal only its description names is asked, not split (decision review #1507).
+      .replace('ClaveProdServ="76111501"', 'ClaveProdServ="90101501"')
       .replace('SubTotal="3500.00" Total="4060.00"', 'SubTotal="2000.00" Total="2320.00"')
       .replace('ValorUnitario="3500.00" Importe="3500.00"', 'ValorUnitario="2000.00" Importe="2000.00"')
       .replace('TotalImpuestosTrasladados="560.00"', 'TotalImpuestosTrasladados="320.00"')
