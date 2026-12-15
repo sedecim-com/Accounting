@@ -312,7 +312,7 @@ describe('what is refused, and nothing is written', () => {
     const before = await entries();
     const refusal = await voided(b.id).catch((e: Error) => e);
     expect(refusal).toMatchObject(refusedBy('bill.void.credit_note'));
-    expect((refusal as Error).message).toContain(`a received credit note that still stands (${noteUuid}). Undoing a received credit note is not built yet`);
+    expect((refusal as Error).message).toContain(`a received credit note that still stands (${noteUuid}). Undo its application first with \`vendor-credit unapply <note> --bill `);
     expect(await entries()).toBe(before);
     expect(await billRow(b.id)).toEqual({ status: 'posted', due: '6960.0000' });
   }, 90_000);
