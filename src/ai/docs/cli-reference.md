@@ -2407,8 +2407,8 @@ Repoint a role to another account, or create a qualified variant
 
 Arguments:
   role                     one of: activo_fijo, anticipo_clientes,
-                           anticipo_proveedores, banco, comision_bancaria, cxc…
-                           (see role list)
+                           anticipo_proveedores, banco, comision_bancaria,
+                           costo_ventas… (see role list)
   code                     account code the role should point to
 
 Options:
@@ -3828,6 +3828,10 @@ Options:
                             functional currency)
   --default-account <code>  default expense account, by code
   --1099                    flag the vendor for a US information return
+  --supplies-merchandise    the vendor supplies merchandise for resale: its CFDI
+                            is asked for inventory under lleva_inventarios =
+                            perpetuos, and posts to cost of sales (5100) under
+                            directo
   --json                    JSON output
   -y, --yes                 skip the confirmation prompt
   -h, --help                display help for command
@@ -3847,21 +3851,25 @@ Usage: mnemosine vendor edit|editar [options] <vendor>
 Change the non-banking, non-fiscal details of a vendor, leaving an audit row
 
 Arguments:
-  vendor                   vendor number, name or id
+  vendor                           vendor number, name or id
 
 Options:
-  -e, --entity <idOrName>  legal entity to operate on (defaults to the active
-                           one)
-  -t, --tenant <id>        tenant (firm) whose data to scope to
-  -u, --user <email>       acting user, for attribution and permissions
-  --name <text>            new company name
-  --contact <name>         new contact person
-  --email <address>        new email
-  --phone <number>         new phone
-  --notes <text>           replace the notes
-  --reason <text>          why the change was made; recorded in the audit trail
-  -y, --yes                skip the confirmation prompt
-  -h, --help               display help for command
+  -e, --entity <idOrName>          legal entity to operate on (defaults to the
+                                   active one)
+  -t, --tenant <id>                tenant (firm) whose data to scope to
+  -u, --user <email>               acting user, for attribution and permissions
+  --name <text>                    new company name
+  --contact <name>                 new contact person
+  --email <address>                new email
+  --phone <number>                 new phone
+  --notes <text>                   replace the notes
+  --supplies-merchandise <yes|no>  yes or no: whether the vendor supplies
+                                   merchandise for resale (inventory under
+                                   perpetuos, cost of sales under directo)
+  --reason <text>                  why the change was made; recorded in the
+                                   audit trail
+  -y, --yes                        skip the confirmation prompt
+  -h, --help                       display help for command
 
 Examples:
   # Contact data, with the reason that lands in the audit row.
