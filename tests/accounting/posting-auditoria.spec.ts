@@ -35,9 +35,11 @@ vi.mock('../../src/database/connection.js', () => ({
 // F01: el maker-checker lee la política del panel dentro de postJournalEntry;
 // el arnés la deja en 'off' (el default de la casa) para que estas pruebas
 // midan lo suyo. El propio maker-checker tiene sus pruebas aparte.
+// MNE-001-876: a mirror with no date takes the entity's day, so the zone
+// answers with the panel's default.
 vi.mock('../../src/services/policy/policy-service.js', () => ({
   getPolicy: vi.fn(async (_ctx: unknown, key: string) => ({
-    key, value: 'off', defined: false, question: '', rationale: '',
+    key, value: key === 'zona_horaria' ? 'America/Mexico_City' : 'off', defined: false, question: '', rationale: '',
   })),
 }));
 
