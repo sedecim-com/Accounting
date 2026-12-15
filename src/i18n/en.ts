@@ -1153,9 +1153,9 @@ export const EN = {
   'error.DIOT_NO_ENTREGABLE.sat_batch.country':
     '{who}: the country "{country}" is not a three-letter key of the layout\'s country catalogue (§5, e.g. USA; ZZZ for other). Correct the vendor\'s country of residence.',
   'error.DIOT_NO_ENTREGABLE.sat_batch.country_other':
-    '{who}: country ZZZ (Otro) requires the jurisdiction to be specified, and the record does not have it.',
+    '{who}: country ZZZ (Otro) requires the place of the tax jurisdiction (§3.1), and the vendor has none: set it with `vendor edit --other-jurisdiction`.',
   'error.DIOT_NO_ENTREGABLE.sat_batch.too_long':
-    '{who}: the tax identification exceeds 40 characters or the name 300 (§3.1).',
+    '{who}: the tax identification exceeds 40 characters, or the name or the place of the jurisdiction 300 (§3.1).',
   'error.DIOT_NO_ENTREGABLE.sat_batch.too_wide':
     '{who}: the amount {amount} does not fit in a numeric field of {digits} positions.',
   'error.DIOT_NO_ENTREGABLE.sat_batch.iva_without_acts':
@@ -1194,12 +1194,11 @@ export const EN = {
     'The policy {policy} is set to "{value}", which is not {allowed}. Stopping is preferred to inventing an equivalence: the catalogue is set by the authority.',
   'diot.finding.operation_type_by_default':
     'The vendor {name} is declared with operation type {operation} by default: it has none on file. Refine it if its operation is another of those the catalogue accepts (§3.1: {allowed}).',
-  /** `missing`: the items `.tax_id`, `.country`, `.nationality`, joined with ', '. */
+  /** `missing`: the items `.tax_id` and `.country`, joined with ', '. Nationality is not a field of the 2025 layout. */
   'diot.finding.foreign_incomplete':
-    'The vendor {name} is declared as a foreign third party (05) and is missing: {missing}. The layout asks for all three, and the authority rejects an incomplete type 05 row when it receives the file, once the deadline has run.',
+    'The vendor {name} is declared as a foreign third party (05) and is missing: {missing}. The layout asks for both, and the authority rejects an incomplete type 05 row when it receives the file, once the deadline has run.',
   'diot.finding.foreign_incomplete.tax_id': 'tax identification number',
   'diot.finding.foreign_incomplete.country': 'country of residence',
-  'diot.finding.foreign_incomplete.nationality': 'nationality',
   'diot.finding.global_with_rfc':
     'The vendor {name} is marked as a global third party (15) and has the RFC {rfc} on file. Type 15 declares operations with no identifiable counterparty: it is declared with the generic {generic} and its real RFC does not travel. Check whether the third-party type is the right one.',
   'diot.finding.no_rfc_declared_global':
@@ -6505,7 +6504,7 @@ export const EN = {
   'ap.vendor.create.no_tax_id':
     'No tax id on file. A received CFDI cannot be matched to this vendor and it cannot appear in a DIOT or a 1099.',
   'ap.vendor.edit.nothing_to_change':
-    'Nothing to change. Pass --name, --contact, --email, --phone or --notes. Payment terms are `vendor terms set`; bank details are not editable from here.',
+    'Nothing to change. Pass --name, --contact, --email, --phone, --notes or a --diot-*, --foreign-tax-id, --country, --other-jurisdiction or --nationality flag. Payment terms are `vendor terms set`; bank details are not editable from here.',
   'ap.vendor.edit.done': '{number} updated ({fields})',
   'ap.vendor.terms.nothing_to_set': 'Nothing to set. Pass --terms, --currency, or both.',
   /** How `vendor terms set` read the terms. `net` and `discount` are `none` when the terms have neither. */
@@ -10315,7 +10314,8 @@ export const EN = {
   'help.vendor.create.option.default_account': 'default expense account, by code',
   'help.vendor.create.option.is_1099': 'flag the vendor for a US information return',
   'help.vendor.create.option.json': 'JSON output',
-  'help.vendor.edit.description': 'Change the non-banking, non-fiscal details of a vendor, leaving an audit row',
+  'help.vendor.edit.description':
+    'Change the non-banking details of a vendor and its DIOT identity (the tax id is `vendor tax set`), leaving an audit row',
   'help.vendor.edit.argument.vendor': 'vendor number, name or id',
   'help.vendor.edit.option.name': 'new company name',
   'help.vendor.edit.option.contact': 'new contact person',
@@ -10335,6 +10335,32 @@ export const EN = {
     "Changing a customer's RFC requires a reason (--reason): it is written to the audit trail with the old and the new value. Nothing was written.",
   'error.RESOURCE_ALREADY_EXISTS.customer.tax_id_taken':
     'The RFC {taxId} already belongs to customer {number} {name} of this entity. Two customers with one RFC are one taxpayer twice: correct the right record. Nothing was written.',
+  // ==== Decision review #1516 · the DIOT identity of a vendor, written by vendor create|edit and REST ====
+  'help.vendor.diot.option.party_type':
+    'DIOT third-party type: 04 national, 05 foreign, 15 global; none = not declared (04 is inferred from a valid RFC)',
+  'help.vendor.diot.option.operation_type':
+    'DIOT operation type (§3.1): 04 takes 02, 03, 06, 08 or 85; 05 takes 02, 03 or 07; 15 takes none (87 is implied); none = not declared',
+  'help.vendor.diot.option.foreign_tax_id': "a foreign supplier's tax identification number, up to 40 characters",
+  'help.vendor.diot.option.country': 'country of tax residence, a key of the DIOT §5 catalogue (USA, CAN, DEU…; ZZZ for other)',
+  'help.vendor.diot.option.other_jurisdiction': 'with --country ZZZ only: the place of the tax jurisdiction, up to 300 characters',
+  'help.vendor.diot.option.nationality': 'nationality, optional: the 2025 DIOT layout does not ask for it',
+  'error.VALIDATION_ERROR.vendor.diot.party_type_unknown':
+    'The DIOT third-party type "{value}" is not one of {allowed} (§3.1). Nothing was written.',
+  'error.VALIDATION_ERROR.vendor.diot.operation_type_unknown':
+    'The DIOT operation type "{value}" is not one of {allowed} (§3.1). Nothing was written.',
+  'error.VALIDATION_ERROR.vendor.diot.global_operation':
+    'A global third party (15) is declared with operation 87, which follows from its type: leave its operation type empty instead of {operation}. Nothing was written.',
+  'error.VALIDATION_ERROR.vendor.diot.operation_not_allowed':
+    'Third-party type {partyType} does not take operation type {operation}: the 2025 DIOT layout accepts {allowed} for it (§3.1). Nothing was written.',
+  'error.VALIDATION_ERROR.vendor.diot.too_long': '{field} holds at most {max} characters. Nothing was written.',
+  'error.VALIDATION_ERROR.vendor.diot.country_unknown':
+    'The country "{country}" is not a key of the DIOT country catalogue (§5, e.g. USA; ZZZ for other). Nothing was written.',
+  'error.VALIDATION_ERROR.vendor.diot.jurisdiction_missing':
+    'Country ZZZ (Other) needs the place of the tax jurisdiction (§3.1): pass it with --other-jurisdiction. Nothing was written.',
+  'error.VALIDATION_ERROR.vendor.diot.jurisdiction_without_zzz':
+    'The place of the tax jurisdiction goes only with country ZZZ (§3.1), and the country is "{country}": clear it, or set the country to ZZZ. Nothing was written.',
+  'error.VALIDATION_ERROR.vendor.diot.foreign_incomplete':
+    'A foreign third party (05) is declared with its tax identification number and its country (§3.1): both are needed. Nothing was written.',
   // ==== MNE-001-664 · the tax id of a vendor is corrected (issue #607) ====
   'error.VALIDATION_ERROR.vendor.tax_id_reason_required':
     "Correcting a vendor's tax id requires a reason: it is written to the audit trail with the old and the new value. Nothing was written.",

@@ -9532,6 +9532,48 @@
                   },
                   "is_1099_vendor": {
                     "type": "boolean"
+                  },
+                  "tipo_tercero": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 2
+                  },
+                  "tipo_operacion": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 2
+                  },
+                  "id_fiscal_extranjero": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 40
+                  },
+                  "pais_residencia": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 3
+                  },
+                  "nacionalidad": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 100
+                  },
+                  "foreign_tax_jurisdiction": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 300
                   }
                 },
                 "required": [
@@ -9666,6 +9708,48 @@
                   },
                   "notes": {
                     "type": "string"
+                  },
+                  "tipo_tercero": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 2
+                  },
+                  "tipo_operacion": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 2
+                  },
+                  "id_fiscal_extranjero": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 40
+                  },
+                  "pais_residencia": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 3
+                  },
+                  "nacionalidad": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 100
+                  },
+                  "foreign_tax_jurisdiction": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 300
                   }
                 },
                 "additionalProperties": true,

@@ -4,6 +4,7 @@ import { baseDelDesglose, sumarDesgloses, DECIMALES_DIOT } from './desglose.js';
 import type { DiotConstruida, RenglonDiot } from './modelo.js';
 import { RFC_GENERICO_EXTRANJERO, RFC_GENERICO_NACIONAL } from './rfc.js';
 import { OPERATIONS_BY_PARTY_TYPE } from './tercero.js';
+import { DIOT_COUNTRY_KEYS, OTHER_COUNTRY } from './countries.js';
 
 // ============================================================
 // MNE-001-055 · #307 · THE DIOT BATCH FILE THE SAT RECEIVES
@@ -126,14 +127,9 @@ export function layoutForYear(year: number): SatBatchLayout | null {
 /** Operation types §3.1 accepts for each third-party type (2025 layout). */
 const OPERATIONS: Readonly<Record<string, readonly string[]>> = OPERATIONS_BY_PARTY_TYPE;
 
-/** Country key "ZZZ (Otro)" needs a free-text jurisdiction the vendor record does not hold. */
-const OTHER_COUNTRY = 'ZZZ';
 const SEP = '|';
 const EOL = '\r\n';
 const MAX_DIGITS = 14;
-
-/** Country keys of §5 are three uppercase letters (USA, CAN, … and ZZZ for other). */
-const COUNTRY_KEY = /^[A-Z]{3}$/;
 
 /** A reason one third party cannot be written. Collected, never thrown one by one. */
 export interface SatBatchRefusal {
@@ -228,12 +224,15 @@ function record(r: RenglonDiot, refuse: (m: KeyedText) => void): string[] {
     f[3] = clean(t.idFiscalExtranjero ?? '');
     f[4] = clean(t.nombre);
     f[5] = (t.paisResidencia ?? '').trim().toUpperCase();
-    if (!COUNTRY_KEY.test(f[5])) {
+    // §3.1 field 7, the place of the tax jurisdiction: required with key ZZZ
+    // (other) and empty with any other key (decision review #1516).
+    if (!DIOT_COUNTRY_KEYS.has(f[5])) {
       refuse({ key: 'error.DIOT_NO_ENTREGABLE.sat_batch.country', params: { who, country: f[5] } });
     } else if (f[5] === OTHER_COUNTRY) {
-      refuse({ key: 'error.DIOT_NO_ENTREGABLE.sat_batch.country_other', params: { who } });
+      f[6] = clean(t.foreignJurisdiction ?? '');
+      if (f[6] === '') refuse({ key: 'error.DIOT_NO_ENTREGABLE.sat_batch.country_other', params: { who } });
     }
-    if (f[3].length > 40 || f[4].length > 300) {
+    if (f[3].length > 40 || f[4].length > 300 || f[6].length > 300) {
       refuse({ key: 'error.DIOT_NO_ENTREGABLE.sat_batch.too_long', params: { who } });
     }
   } else {
