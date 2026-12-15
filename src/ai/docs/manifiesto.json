@@ -128,7 +128,7 @@
   "hashes": {
     "src/services/accounting/posting.ts": "5aac72067b576daae9d867dbf6b6fe435be8bdb3",
     "src/services/accounting/validation.ts": "e4208d85f2037fdca382e25db68be452c03fac18",
-    "src/services/accounting/fiscal-calendar-service.ts": "2c553b37b452654d139b0e739cbc10498340cc40",
+    "src/services/accounting/fiscal-calendar-service.ts": "5273579e0b459855d88327478cc11f412fa1b850",
     "src/cli/entry-command.ts": "134993e676dd9b3a16f5e9dcef0c14f41e29d925",
     "src/services/accounting/iva-cash-basis.ts": "3bf492d2eb9ad47012621ce1c13968ad88dccac7",
     "src/services/xml-ingestion/cfdi-taxonomy.ts": "150a12f8b4a4104d9556227146585e8900cbe169",
@@ -161,7 +161,7 @@
     "src/services/ar/customer-service.ts": "8e15be65485509ca9e4871058a4eb9b37ac34ce5",
     "src/services/ar/credit-note-service.ts": "5c812fe744c8009a354d588aee1a82ffc3cd3a5a",
     "src/services/ar/ar-controls.ts": "5d3d44da8fcbdbbadced098cc4cbe253379c156b",
-    "src/services/accounting/ar-ap-posting.ts": "c118ef3455c87ff83e97e84db14329cd129ffa80",
+    "src/services/accounting/ar-ap-posting.ts": "d4c6d63fcb963cbfe8fcbc4ed09d8676382ed7e4",
     "src/ai/providers/index.ts": "a1eb62c57a08de42feb868c7ede22a3ca60e9503",
     "src/ai/providers/config.ts": "9a33e2eb753f789e71a1d0052a52ad7f6a96b416",
     "src/ai/draft-service.ts": "e366d3c3e9fd399426829c33e4700269922f67be",
