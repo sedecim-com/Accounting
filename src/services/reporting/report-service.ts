@@ -1968,6 +1968,66 @@ export async function queryEntryMovementsTouching(
   return r.rows;
 }
 
+/** One line of an asset disposal, with the columns the statement classifies by. */
+export interface DisposalMovementRow extends EntryAccountMovementRow {
+  account_type: string;
+  account_subtype: string | null;
+  fs_category: string | null;
+  cash_flow_activity: string | null;
+}
+
+/**
+ * Decision review #1504 · debits and credits per posted entry and account,
+ * leaving out `excludeAccountIds` (the cash), of the entries in the range that
+ * dispose of an asset and of the entries that reverse one (`asset restore`).
+ *
+ * An entry disposes of an asset when the draft its `source_id` names was
+ * produced by `producer` (ASSET_DISPOSAL_PRODUCER, asset-disposal-link.ts),
+ * posted that very entry and carries the stored reference of an asset of the
+ * entity: the test `disposedAssetOfEntry` makes there, without asking whether
+ * the asset is still disposed, since a statement reads what was posted in its
+ * range. The mirror carries no draft of its own and is found by
+ * `reverses_entry_id`, as in queryMovementFromSourceOnAccounts; every row is
+ * bound to the entity, the original's too.
+ */
+export async function queryAssetDisposalMovements(
+  entityId: string,
+  opts: { startDate: string; endDate: string; excludeAccountIds: readonly string[]; producer: string }
+): Promise<DisposalMovementRow[]> {
+  const r = await query<DisposalMovementRow>(
+    `SELECT jel.journal_entry_id AS entry_id, je.entry_number,
+            je.entry_date::text AS entry_date, je.description,
+            a.id AS account_id, a.code, a.name,
+            a.account_type, a.account_subtype, a.fs_category, a.cash_flow_activity,
+            COALESCE(SUM(COALESCE(jel.debit_amount, 0)), 0)::text AS debit_total,
+            COALESCE(SUM(COALESCE(jel.credit_amount, 0)), 0)::text AS credit_total
+       FROM accounts a
+       JOIN (journal_entry_lines jel
+             JOIN journal_entries je
+               ON je.id = jel.journal_entry_id
+              AND je.entity_id = $1
+              AND je.status = 'posted'
+              AND je.entry_date BETWEEN $2 AND $3)
+         ON jel.account_id = a.id
+      WHERE a.entity_id = $1
+        AND NOT (a.id = ANY($4::uuid[]))
+        AND EXISTS (SELECT 1 FROM journal_entries o
+                      JOIN ai_drafts d
+                        ON d.id = o.source_id AND d.entity_id = $1
+                       AND d.ai_model = $5 AND d.journal_entry_id = o.id
+                      JOIN fixed_assets fa
+                        ON fa.entity_id = $1 AND d.payload ->> 'reference' = 'asset-dispose:' || fa.id::text
+                     WHERE o.id = COALESCE(je.reverses_entry_id, je.id)
+                       AND o.entity_id = $1
+                       AND o.source_type = 'ai_draft')
+      GROUP BY jel.journal_entry_id, je.entry_number, je.entry_date, je.description,
+               a.id, a.code, a.name, a.account_type, a.account_subtype, a.fs_category, a.cash_flow_activity
+      ORDER BY je.entry_date, je.entry_number COLLATE "C", a.code COLLATE "C"`,
+    [entityId, opts.startDate, opts.endDate, [...opts.excludeAccountIds], opts.producer]
+  );
+  return r.rows;
+}
+
 export interface OpeningAndMovementRow {
   /** Accumulated posted balance (debit − credit) before `startDate`. */
   opening: string;

@@ -97,6 +97,7 @@ import {
   queryEntryMovementsTouching,
   queryOpeningAndMovement,
   queryEntryEffectByCounterpart,
+  queryAssetDisposalMovements,
   queryForeignBalancesByAccount,
   queryRevaluationNetByAccount,
   queryIepsParkedByInvoice, queryIepsMovedForInvoice, queryIepsKeptOnAccount, queryIepsTakenByRows,
@@ -1444,6 +1445,35 @@ describe('the residue suspects read (MNE-001-434)', () => {
     mockQuery.mockResolvedValueOnce({ rows: [] });
     await queryEntryEffectByCounterpart(ENTITY, OPTS);
     expect(sql(0)).not.toContain('COALESCE(SUM(COALESCE(jel.debit_amount, 0) - COALESCE(jel.credit_amount, 0))');
+  });
+});
+
+describe('decision review #1504 · the lines of the asset disposals of a range', () => {
+  it('one statement: the entries of an approved disposal draft and their mirrors, cash left out, bound to the entity', async () => {
+    const ROW = {
+      entry_id: 'je-9', entry_number: 'PD-0009', entry_date: '2026-09-15', description: 'Sale of AF-0001',
+      account_id: 'id-1290', code: '1290', name: 'Depreciación Acumulada', account_type: 'contra_asset',
+      account_subtype: null, fs_category: 'non_current_assets', cash_flow_activity: null,
+      debit_total: '80000.0000', credit_total: '0.0000',
+    };
+    mockQuery.mockResolvedValueOnce({ rows: [ROW] });
+    const r = await queryAssetDisposalMovements(ENTITY, {
+      startDate: '2026-09-01', endDate: '2026-09-30', excludeAccountIds: ['id-1111'], producer: 'mnemosine/asset-disposal',
+    });
+    expect(r).toEqual([ROW]);
+    expect(mockQuery).toHaveBeenCalledTimes(1);
+    const s = sql(0);
+    // The inner (jel JOIN je) pair, posted, in the range, the cash left out.
+    expect(s).toContain(
+      "JOIN (journal_entry_lines jel JOIN journal_entries je ON je.id = jel.journal_entry_id AND je.entity_id = $1 AND je.status = 'posted' AND je.entry_date BETWEEN $2 AND $3) ON jel.account_id = a.id WHERE a.entity_id = $1 AND NOT (a.id = ANY($4::uuid[]))"
+    );
+    // The entry, or the one it reverses, was posted by a draft of the producer
+    // with the stored reference of an asset of the entity.
+    expect(s).toContain(
+      "EXISTS (SELECT 1 FROM journal_entries o JOIN ai_drafts d ON d.id = o.source_id AND d.entity_id = $1 AND d.ai_model = $5 AND d.journal_entry_id = o.id JOIN fixed_assets fa ON fa.entity_id = $1 AND d.payload ->> 'reference' = 'asset-dispose:' || fa.id::text WHERE o.id = COALESCE(je.reverses_entry_id, je.id) AND o.entity_id = $1 AND o.source_type = 'ai_draft')"
+    );
+    expect(s).toMatch(/ORDER BY je\.entry_date, je\.entry_number COLLATE "C", a\.code COLLATE "C"$/);
+    expect(params(0)).toEqual([ENTITY, '2026-09-01', '2026-09-30', ['id-1111'], 'mnemosine/asset-disposal']);
   });
 });
 
