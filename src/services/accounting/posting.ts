@@ -2,6 +2,7 @@ import { v4 as uuidv4 } from 'uuid';
 import { toCalendarDate } from '../../utils/calendar-date.js';
 import { registrarAuditoria } from '../audit/audit-log.js';
 import { getPolicy } from '../policy/policy-service.js';
+import { todayFor } from '../policy/today.js';
 import type pg from 'pg';
 import { withTransaction, currentTenant } from '../../database/connection.js';
 import { traeCamposFx, verificarOrigenFx, finerThanMinorUnit, minorUnitDecimals } from '../fx/conversion.js';
@@ -343,7 +344,11 @@ export async function createJournalEntry(
     if (periodResult.rows.length === 0) {
       throw new AccountingError(
         ErrorCodes.PERIOD_CLOSED,
-        { key: 'error.PERIOD_CLOSED.no_open_period' }
+        // MNE-001-876: a mirror's day may be one nobody typed (the entity's
+        // today), so its refusal names the day and the entry it mirrors.
+        options?.isReversal
+          ? { key: 'error.PERIOD_CLOSED.mirror', params: { entry: options.reference ?? '', date: entryDay } }
+          : { key: 'error.PERIOD_CLOSED.no_open_period' }
       );
     }
 
@@ -890,7 +895,7 @@ export async function reverseJournalEntry(
       entry,
       userId,
       description,
-      options?.reversalDate ?? new Date()
+      options?.reversalDate ?? (await mirrorDay(client, entry.entity_id))
     );
     const followUps = await reversalFollowUps(client, entry, created, userId);
 
@@ -904,6 +909,16 @@ export async function reverseJournalEntry(
     for (const id of info.entryIds) attestEntryAsync(info.tenantId, info.entityId, id);
   }
   return reversal;
+}
+
+/**
+ * MNE-001-876 · The day a mirror takes when its caller names none: the
+ * entity's day by `zona_horaria` (#242), never the process clock. `new Date()`,
+ * read by its local fields, booked the mirror of a void typed at 18:30 on
+ * January 31st in Mexico City, on a server in UTC, on February 1st.
+ */
+async function mirrorDay(client: pg.PoolClient, entityId: string): Promise<string> {
+  return todayFor({ tenantId: await tenantParaAuditoria(client, entityId), entityId }, { client });
 }
 
 /**
@@ -950,12 +965,15 @@ async function reversalFollowUps(
  *   a posted entry to 'void' (the old behavior) made mv_trial_balance /
  *   mv_account_balance_summary — which filter status='posted' — diverge
  *   from account_balances. "Annulled" is expressed by reversed_by_entry_id.
+ * `mirrorDate` dates that mirror (MNE-001-876); without it, the entity's day.
+ * A draft gets no mirror, so the date has nothing to date there.
  */
 export async function voidJournalEntryInTx(
   client: pg.PoolClient,
   entryId: string,
   userId: string,
-  reason: string
+  reason: string,
+  mirrorDate?: Date | string
 ): Promise<{ entry: JournalEntry; reversal: JournalEntry | null; followUps: JournalEntry[] }> {
   const entryResult = await client.query<JournalEntry>(
     'SELECT * FROM journal_entries WHERE id = $1 FOR UPDATE',
@@ -981,7 +999,7 @@ export async function voidJournalEntryInTx(
       entry,
       userId,
       `Reversal of ${entry.entry_number}: ${reason}`,
-      new Date()
+      mirrorDate ?? (await mirrorDay(client, entry.entity_id))
     );
     followUps = await reversalFollowUps(client, entry, reversal, userId);
     await client.query(
@@ -1022,14 +1040,15 @@ export async function voidJournalEntryInTx(
 export async function voidJournalEntry(
   entryId: string,
   userId: string,
-  reason: string
+  reason: string,
+  options?: { mirrorDate?: Date | string }
 ): Promise<JournalEntry> {
   const attest: { info: { tenantId: string; entityId: string; entryIds: string[] } | null } = {
     info: null,
   };
 
   const result = await withTransaction(async (client) => {
-    const { entry, reversal, followUps } = await voidJournalEntryInTx(client, entryId, userId, reason);
+    const { entry, reversal, followUps } = await voidJournalEntryInTx(client, entryId, userId, reason, options?.mirrorDate);
     if (reversal) {
       const tenantId = await resolveTenantId(client, entry.entity_id);
       if (tenantId) {

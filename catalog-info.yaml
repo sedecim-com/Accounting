@@ -99,6 +99,14 @@ provides:
     # (`operation` | `payment`, the panel key `cash_limit_measured_by`); `amount` is what
     # was measured, and under `operation` a cash payment smaller than the bills it
     # settles is measured by their total, with `paid` (that payment in MXN) beside it.
+    # CONTRACT (MNE-001-876, compatible): POST /v1/journal-entries/:id/void accepts an
+    # optional `reversal_date` (YYYY-MM-DD), the day of the mirror a posted entry gets, as
+    # POST /v1/journal-entries/:id/reverse does. Without it the mirror of both routes takes
+    # the entity's day (`zona_horaria`), not the server's clock: a void at 18:30 on Jan 31
+    # in Mexico City no longer lands on Feb 1. A day no open period takes answers 422
+    # PERIOD_CLOSED with the key `error.PERIOD_CLOSED.mirror`, naming the day and the
+    # entry. The field used to be dropped as an unknown key; a draft gets no mirror, so
+    # there it is still ignored.
     # CONTRACT (MNE-001-1151, compatible): POST /v1/bills/payments accepts an optional
     # `bank_amount` (string or number), what the bank moved in the books' currency for a
     # foreign-currency payment through a bank account kept in it, when the firm answers
