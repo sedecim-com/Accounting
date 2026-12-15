@@ -7018,6 +7018,7 @@ export const ES: Record<keyof typeof EN, string> = {
   'report.trial_balance.balanced': '{footing}   cuadra',
   'report.trial_balance.out_of_balance': '{footing}   DESCUADRADA por {difference}',
   'report.balance_sheet.unbalanced': 'El balance general no cuadra: activo {assets} contra pasivo más capital {total}, una diferencia de {difference}. El propio mayor es inconsistente a esta fecha; corre `mnemosine entry check` y concilia los auxiliares antes de confiar en cualquier estado.',
+  'report.balance_sheet.unswept_prior_years': 'El resultado {count, plural, one {del ejercicio} other {de los ejercicios}} {years} ({amount}) no se ha traspasado con su asiento de cierre, así que se presenta aparte de la utilidad (pérdida) del ejercicio. Registra el cierre de {count, plural, one {ese ejercicio} other {esos ejercicios}}.',
   'report.income_statement.period_required': 'Un estado de resultados cubre un periodo. Pasa --period <expr>, o --since y --until juntos.',
   'report.compare.unknown': 'La columna comparativa se compara con prior-year o prior-period; se recibió "{value}".',
   'report.compare.scope': 'Columna comparativa ({basis}): {dates}',
@@ -10323,6 +10324,7 @@ export const ES: Record<keyof typeof EN, string> = {
   'report.section.expenses': 'Gastos',
   // Both words, always. The label does not depend on the sign.
   'report.section.result_of_the_period': 'Utilidad (pérdida) del ejercicio',
+  'report.section.unswept_prior_years': 'Resultados de ejercicios anteriores sin traspasar',
   'report.category.current_assets': 'Activo circulante',
   'report.category.non_current_assets': 'Activo no circulante',
   'report.category.current_liabilities': 'Pasivo a corto plazo',

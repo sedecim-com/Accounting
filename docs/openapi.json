@@ -11432,7 +11432,7 @@
         "properties": {
           "key": {
             "type": "string",
-            "description": "THE IDENTITY — GROUP, MATCH, PERSIST AND COMPARE BY THIS. It does not change with Accept-Language: the same section answers the same `key` to a Spanish and to an English request. Top-level sections use one of `assets`, `liabilities`, `equity`, `revenue`, `expenses`; subsections use the stored `fs_category` of the accounts under them (`other` when an account has none), plus `result_of_the_period`, which sits among the subsections of equity."
+            "description": "THE IDENTITY — GROUP, MATCH, PERSIST AND COMPARE BY THIS. It does not change with Accept-Language: the same section answers the same `key` to a Spanish and to an English request. Top-level sections use one of `assets`, `liabilities`, `equity`, `revenue`, `expenses`; subsections use the stored `fs_category` of the accounts under them (`other` when an account has none), plus `result_of_the_period` and `unswept_prior_years`, which sit among the subsections of equity."
           },
           "name": {
             "type": "string",
