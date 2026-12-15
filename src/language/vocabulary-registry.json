@@ -6233,6 +6233,38 @@
     },
     {
       "class": "policy-key",
+      "where": "received_credit_note_spread",
+      "es": "received_credit_note_spread",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English (MNE-001-898): how a received credit note that names several bills is spread over them."
+    },
+    {
+      "class": "policy-value",
+      "where": "received_credit_note_spread/hold",
+      "es": "hold",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English: the note waits and names its bills."
+    },
+    {
+      "class": "policy-value",
+      "where": "received_credit_note_spread/pro_rata_by_total",
+      "es": "pro_rata_by_total",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English: each bill takes a share in proportion to its total."
+    },
+    {
+      "class": "policy-value",
+      "where": "received_credit_note_spread/oldest_first",
+      "es": "oldest_first",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English: the oldest bill takes all it owes first."
+    },
+    {
+      "class": "policy-key",
       "where": "rep_voided_document",
       "es": "rep_voided_document",
       "en": null,
