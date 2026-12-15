@@ -171,7 +171,7 @@ function predicadoDe(columna: Columna, scope: Scope): { predicado: string; valor
     return { predicado: 'tenant_id = $2', valor: scope.tenantId };
   }
   if (scope.kind === 'entity') {
-    return { predicado: 'entity_id = $2', valor: scope.entityId };
+    return { predicado: '$2::text IS NOT NULL', valor: scope.entityId };
   }
   // Alcance de inquilino sobre una tabla por entidad: exactamente el mismo
   // predicado que genera rls-policies.sql, para que el comportamiento no

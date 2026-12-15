@@ -29,10 +29,12 @@ import {
 // The accountant attests a figure read off an annual return ALREADY FILED:
 // the profit coefficient, without which the provisional ISR of `filing
 // workpaper generate` blocks (ISR-WP-NO-COEFFICIENT), or the pending tax
-// losses, with the INPC month they are updated through. The row keeps the
-// return as its source and the user who captured it. Nothing is filed or
-// overwritten: the table is append-only (migration 166), so an amendment is a
-// new capture and the reader takes the latest.
+// losses, with the INPC month they are updated through. From 2027 also the
+// return's accumulable income and authorized deductions, which the deduction
+// control of the LISR reform of DOF 13-11-2026 reads (#1486, migration 375).
+// The row keeps the return as its source and the user who captured it.
+// Nothing is filed or overwritten: both tables are append-only, so an
+// amendment is a new capture and the reader takes the latest.
 //
 // EVERY REFUSAL IS THE LEAF'S, IN WORDS, BEFORE ANY QUERY: exit 2 for a flag
 // missing or malformed, then exit 4 for a rule of the return itself. Only the
@@ -54,8 +56,8 @@ interface Opts {
   updatedThrough?: string;
 }
 
-/** The persisted kinds (migration 166) this leaf records; an identifier is never respelled. */
-const KINDS = ['profit_coefficient', 'pending_tax_losses'] as const;
+/** The persisted kinds (migrations 166 and 375) this leaf records; an identifier is never respelled. */
+const KINDS = ['profit_coefficient', 'pending_tax_losses', 'accumulable_income', 'authorized_deductions'] as const;
 /** DECIMAL(19,4): at most fifteen digits before the point and four after. */
 const VALUE = /^(\d{1,15})(?:\.(\d{1,4}))?$/;
 /** The CHECK of source_fiscal_year in migration 166. */
@@ -131,7 +133,10 @@ export function registerAnnualFigureCommand(program: Command, deps: AnnualFigure
   optionByKey(record, '--updated-through <yyyy-mm>', 'help.annual.figure.record.option.updated_through');
   optionByKey(record, '--dry-run', 'cli.flag.dry_run');
   // Not open to the agent: this table is not a review queue.
-  declareRisk(record, { risk: 'escritura', agent: false, writes: 'income_tax_annual_inputs (one row per capture, append-only)' });
+  declareRisk(record, {
+    risk: 'escritura', agent: false,
+    writes: 'income_tax_annual_inputs or income_tax_annual_return_totals (one row per capture, append-only)',
+  });
   record.addHelpText('after', helpFooter);
   record.action(async (opts: Opts, cmd: Command) => {
     try {

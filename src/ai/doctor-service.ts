@@ -467,6 +467,8 @@ export const LOOKUP_TABLES: LookupTableSpec[] = [
  * @param today 'YYYY-MM-DD', the calendar date where doctor runs.
  */
 export async function checkLegalParametersInForce(today: string): Promise<CheckResult> {
+  // A key whose law starts later is read from its `readFrom` on (#1486): before that day no row is due.
+  const readers = LEGAL_PARAMETER_READERS.filter((p) => p.readFrom === undefined || p.readFrom <= today);
   const r = await query<{ jurisdiction: string; key: string; value: string | null; since: string | null; first_from: string | null }>(
     `SELECT w.jurisdiction, w.key, cur.value, to_char(cur.effective_from, 'YYYY-MM-DD') AS since,
             to_char(first.effective_from, 'YYYY-MM-DD') AS first_from
@@ -482,7 +484,7 @@ export async function checkLegalParametersInForce(today: string): Promise<CheckR
       WHERE w.jurisdiction IN (SELECT ${sqlFiscalJurisdiction('e')} FROM legal_entities e
                                 WHERE e.is_active = true)
       ORDER BY w.n`,
-    [LEGAL_PARAMETER_READERS.map((p) => p.jurisdiction), LEGAL_PARAMETER_READERS.map((p) => p.key), today]
+    [readers.map((p) => p.jurisdiction), readers.map((p) => p.key), today]
   );
   if (r.rows.length === 0) {
     return { ...CHECK_IDENTITIES.legalParameters, level: 'ok', detail: t('doctor.legal_parameters.no_entity') };

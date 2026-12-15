@@ -3282,6 +3282,51 @@ export const POLICY_CATALOG: PolicySpec[] = [
       'I leave the returns out of the nominal income, as a deduction of the annual return.',
     priority: 43,
   },
+  // #1486. Read by `readDeductionControlExclusion` (fiscal/deduction-control.ts),
+  // only from the payments the LISR reform of DOF 13-11-2026 reaches (2027 on).
+  {
+    key: 'isr_deduction_control_exclusion',
+    textKey: 'isr_deduction_control_exclusion',
+    jurisdictions: MEXICO_ONLY,
+    category: 'fiscal',
+    question:
+      'Is the company outside the deduction control of LISR Chapter X (art. 78-E), so that its provisional ISR ' +
+      'keeps the coefficient of art. 14 and applies its pending losses in full?',
+    impact:
+      'From the January 2027 payment, a company with accumulable income above 50 million pesos multiplies its ' +
+      '2027 coefficient by 1.0658 or 2.6162 (decree of DOF 13-11-2026, Artículo Segundo fr. I) and applies its ' +
+      'pending losses only up to half of the provisional profit (art. 78-D). An exclusion takes both out, and ' +
+      'the payment is lower.',
+    options: [
+      { value: 'none', label: 'None: the company is subject to the deduction control once it passes the threshold' },
+      { value: 'fr_iv_bankruptcy', label: 'Art. 78-E fr. IV: declared bankrupt under the Ley de Concursos Mercantiles' },
+      { value: 'fr_vi_under_five_years', label: 'Art. 78-E fr. VI: fewer than five fiscal years since its RFC registration, and not the successor of an earlier company with the same owners' },
+      { value: 'fr_vii_merger_or_split', label: 'Art. 78-E fr. VII: subsists or arose from a merger or a split, within the five years of fr. VI' },
+      { value: 'fr_viii_insurer', label: 'Art. 78-E fr. VIII: an insurance institution, in the operations of its object' },
+      { value: 'fr_ix_fuel_retailer', label: 'Art. 78-E fr. IX: sells, distributes or markets gasoline and diesel with the permit of art. 76 fr. II b) of the Ley del Sector Hidrocarburos' },
+    ],
+    defaultValue: 'none',
+    defaultRationale:
+      'LISR art. 78-E (DOF 13-11-2026) lists who is outside Chapter X, and the decree\'s Artículo Segundo fr. I ' +
+      'sends its own rule to the same list. Whether a company is in one of its fractions is a fact the books do ' +
+      'not hold (a bankruptcy ruling, the RFC registration date and who owned the company it succeeds, a merger, ' +
+      'an insurance licence, a fuel permit). None computes the higher payment: an exclusion that does not hold ' +
+      'leaves the payment short, with update and surcharges (CFF arts. 17-A and 21), while a payment that was ' +
+      'too high is on account of the year\'s tax (LISR art. 14, first paragraph; ADR-0006). Fractions I to III (the coordinated and the ' +
+      'agricultural regimes, maquila) are regimes this product does not keep, and fr. V excludes only the ' +
+      'benefit it names, not the company.',
+    whyAsking:
+      'Art. 78-E takes some companies out of the deduction control of Chapter X (the bankrupt, the recently ' +
+      'registered, those born of a merger or a split, insurers, fuel retailers), and each of those facts lives ' +
+      'outside the books: only the firm knows whether its company is one of them.',
+    whatIDo:
+      'From 2027, with none, the provisional ISR workpaper reads the accumulable income and the authorized ' +
+      'deductions captured with annual figure record, and applies the coefficient factor and the loss cap when ' +
+      'the company passes 50 million pesos. With an exclusion it computes with art. 14 alone and says so in a ' +
+      'warning.',
+    ifSkipped: 'I treat the company as subject to the deduction control once it passes the threshold.',
+    priority: 44,
+  },
   // #297 · MNE-001-110. Decided by the owner in MNE-001-109: the exemption of
   // the law, configurable. Reader: `overtimeLaw` in payroll/mx/isr-exemption.ts,
   // only when a paycheck carries an `overtime` earning.

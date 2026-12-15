@@ -27,9 +27,17 @@ import { legalParameterAt, type LegalParameterInForce } from '../jurisdiction/le
 //
 // The calculation itself is MNE-001-059; this module only keeps and reads
 // the inputs, and fails closed on what it cannot vouch for.
+//
+// TWO TOTALS OF THE RETURN, its accumulable income and its authorized
+// deductions, are captured the same way for the deduction control of the
+// LISR reform of DOF 13-11-2026 (#1486), in a table of their own (migration
+// 375): the 2027 test reads them from the last return actually FILED by the
+// payment's due date, art. 78-D from the previous year's return.
 // ============================================================
 
-export type IncomeTaxInputKind = 'profit_coefficient' | 'pending_tax_losses';
+/** The totals of an annual return the deduction control reads (migration 375). */
+export type AnnualReturnTotalKind = 'accumulable_income' | 'authorized_deductions';
+export type IncomeTaxInputKind = 'profit_coefficient' | 'pending_tax_losses' | AnnualReturnTotalKind;
 
 /** The legal_parameters key of the corporate rate (LISR art. 9). */
 export const CORPORATE_INCOME_TAX_RATE_KEY = 'income_tax.corporate_rate';
@@ -77,7 +85,8 @@ export interface ProvisionalPayment {
   month: number;
 }
 
-const KINDS: readonly IncomeTaxInputKind[] = ['profit_coefficient', 'pending_tax_losses'];
+const RETURN_TOTALS: readonly IncomeTaxInputKind[] = ['accumulable_income', 'authorized_deductions'];
+const KINDS: readonly IncomeTaxInputKind[] = ['profit_coefficient', 'pending_tax_losses', ...RETURN_TOTALS];
 const DECIMAL_4 = /^\d+(\.\d{1,4})?$/;
 /** DECIMAL(19,4): fifteen digits before the point (migration 166). */
 const MAX_INTEGER_DIGITS = 15;
@@ -103,25 +112,28 @@ export async function recordIncomeTaxInput(
   client?: pg.PoolClient
 ): Promise<IncomeTaxInput> {
   assertCapture(capture);
+  // A total of the return has no INPC month: its table (375) has no such column.
+  const total = RETURN_TOTALS.includes(capture.kind);
+  const who = total ? '$8' : '$9';
   const r = await run(client)<Partial<IncomeTaxInput> & { entityFound: boolean }>(
     `WITH le AS (
        SELECT id FROM legal_entities WHERE id = $1 AND tenant_id = $2
      ), who AS (
-       SELECT id FROM users WHERE id = $9::uuid AND tenant_id = $2
+       SELECT id FROM users WHERE id = ${who}::uuid AND tenant_id = $2
      ), ins AS (
-       INSERT INTO income_tax_annual_inputs
+       INSERT INTO ${total ? 'income_tax_annual_return_totals' : 'income_tax_annual_inputs'}
          (entity_id, kind, value, source_fiscal_year, source_filed_on, source_document,
-          updated_through, recorded_by)
-       SELECT le.id, $3, $4::numeric, $5, $6::date, $7, $8::date, (SELECT id FROM who)
+          ${total ? '' : 'updated_through, '}recorded_by)
+       SELECT le.id, $3, $4::numeric, $5, $6::date, $7, ${total ? '' : '$8::date, '}(SELECT id FROM who)
          FROM le
-        WHERE $9::uuid IS NULL OR EXISTS (SELECT 1 FROM who)
-       RETURNING ${COLUMNS}
+        WHERE ${who}::uuid IS NULL OR EXISTS (SELECT 1 FROM who)
+       RETURNING ${total ? TOTAL_COLUMNS : COLUMNS}
      )
      SELECT EXISTS (SELECT 1 FROM le) AS "entityFound", ins.*
        FROM (SELECT 1) AS one LEFT JOIN ins ON true`,
     [scope.entityId, scope.tenantId, capture.kind, capture.value, capture.sourceFiscalYear,
      capture.sourceFiledOn, capture.sourceDocument.trim(),
-     capture.updatedThrough ? `${capture.updatedThrough}-01` : null, capture.recordedBy ?? null]
+     ...(total ? [] : [capture.updatedThrough ? `${capture.updatedThrough}-01` : null]), capture.recordedBy ?? null]
   );
   const row = r.rows[0];
   if (!row?.entityFound) throw new NotFoundError('Entity', scope.entityId);
@@ -172,6 +184,60 @@ export async function incomeTaxInputForPayment(
   return row.id ? (row as IncomeTaxInput) : null;
 }
 
+/**
+ * A total of the return of `fiscalYear` (the latest capture of it), or null
+ * when none was captured. Art. 78-D reads the previous year's accumulable
+ * income from the same return the pending losses come from.
+ */
+export async function annualReturnTotalOf(
+  scope: EntityScope,
+  kind: AnnualReturnTotalKind,
+  fiscalYear: number,
+  client?: pg.PoolClient
+): Promise<IncomeTaxInput | null> {
+  const r = await run(client)<Partial<IncomeTaxInput>>(
+    `SELECT t.* FROM legal_entities le
+       LEFT JOIN LATERAL (
+         SELECT ${TOTAL_COLUMNS} FROM income_tax_annual_return_totals
+          WHERE entity_id = le.id AND kind = $3 AND source_fiscal_year = $4
+          ORDER BY seq DESC LIMIT 1
+       ) t ON true
+      WHERE le.id = $1 AND le.tenant_id = $2`,
+    [scope.entityId, scope.tenantId, kind, fiscalYear]
+  );
+  if (r.rows.length === 0) throw new NotFoundError('Entity', scope.entityId);
+  const row = r.rows[0];
+  return row.id ? (row as IncomeTaxInput) : null;
+}
+
+/**
+ * The fiscal year of the last annual return the entity had FILED by the
+ * payment's due date, or null when no capture says one was: the last annual
+ * return filed, which the decree of DOF 13-11-2026 (second article, fr. I)
+ * tests. Unlike art. 14 fr. I, a return only due does not count. Every
+ * capture names its return and when it was filed, so any of them, of either
+ * table, witnesses that the return was filed; the newest fiscal year wins.
+ */
+export async function lastFiledAnnualReturnYear(
+  scope: EntityScope,
+  payment: ProvisionalPayment,
+  client?: pg.PoolClient
+): Promise<number | null> {
+  const r = await run(client)<{ year: number | null }>(
+    `SELECT (SELECT max(source_fiscal_year) FROM (
+               SELECT source_fiscal_year, source_filed_on FROM income_tax_annual_inputs WHERE entity_id = le.id
+               UNION ALL
+               SELECT source_fiscal_year, source_filed_on FROM income_tax_annual_return_totals WHERE entity_id = le.id
+             ) f
+             WHERE f.source_fiscal_year < $3 AND f.source_filed_on <= $4::date) AS year
+       FROM legal_entities le
+      WHERE le.id = $1 AND le.tenant_id = $2`,
+    [scope.entityId, scope.tenantId, payment.fiscalYear, provisionalPaymentDueOn(payment)]
+  );
+  if (r.rows.length === 0) throw new NotFoundError('Entity', scope.entityId);
+  return r.rows[0].year;
+}
+
 /** The 17th of the month after the one the payment covers (LISR art. 14). */
 export function provisionalPaymentDueOn(p: ProvisionalPayment): string {
   if (!Number.isInteger(p.fiscalYear) || !Number.isInteger(p.month) || p.month < 1 || p.month > 12) {
@@ -199,6 +265,11 @@ export function corporateIncomeTaxRateAt(
 const COLUMNS = `id, kind, value::text AS value, source_fiscal_year AS "sourceFiscalYear",
        to_char(source_filed_on, 'YYYY-MM-DD') AS "sourceFiledOn", source_document AS "sourceDocument",
        to_char(updated_through, 'YYYY-MM') AS "updatedThrough",
+       to_char(recorded_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS "recordedAt"`;
+
+const TOTAL_COLUMNS = `id, kind, value::text AS value, source_fiscal_year AS "sourceFiscalYear",
+       to_char(source_filed_on, 'YYYY-MM-DD') AS "sourceFiledOn", source_document AS "sourceDocument",
+       NULL::text AS "updatedThrough",
        to_char(recorded_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS "recordedAt"`;
 
 function run(client?: pg.PoolClient) {
