@@ -253,9 +253,10 @@ router.post('/:id/payments', declararRiesgoRuta({ riesgo: 'irreversible', escrib
 
 // POST /v1/invoices/:id/void
 // NIF B-1: the invoice's GL entry is annulled by a linked reversal, in the
-// same transaction as the status change. The stamped-CFDI and applied-cash
-// guards the service states are opted out of here on purpose: this endpoint
-// has never enforced them and its contract is unchanged.
+// same transaction as the status change. The guards are voidInvoice's, the
+// same `invoice void` meets (decision review #1513): 409 by key while the
+// CFDI is not recorded cancelled or cash is applied. This route opted out of
+// them until 15 Dec 2026 and reversed income a CFDI in force still supported.
 //
 // The reason IS required, and is not cosmetic: voidInvoice persists it in the
 // reversal's description, in the original entry's notes and in the audit
@@ -265,8 +266,6 @@ router.post('/:id/void', declararRiesgoRuta({ riesgo: 'irreversible', escribe: '
   const { reason } = req.body as { reason: string };
   const { invoice, attest } = await voidInvoice(req.params.id, req.user!.user_id, {
     entityId: req.entityId!,
-    allowStamped: true,
-    allowApplied: true,
     reason,
   });
   if (attest && req.tenantId) attestEntryAsync(req.tenantId, attest.entityId, attest.entryId);

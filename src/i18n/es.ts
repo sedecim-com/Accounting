@@ -1038,6 +1038,11 @@ export const ES: Record<keyof typeof EN, string> = {
     'Faltan cuentas para el activo ({fields}) y la categoría "{name}" no las trae por omisión. Pásalas en el alta o complétale las cuentas a la categoría.',
   'error.VALIDATION_ERROR.asset.accounts_rejected':
     'Estas cuentas no están en el catálogo de esta entidad, o son de encabezado y no admiten movimientos: {fields}.',
+  // invoice-service.ts voidInvoice: the one rule of `invoice void` and POST /v1/invoices/:id/void (#1513).
+  'error.RESOURCE_ALREADY_EXISTS.invoice.void_cfdi_in_force':
+    '{number} lleva el CFDI {uuid}, que no consta como cancelado: todavía ampara el ingreso (LISR art. 17). Cancela el CFDI ante el SAT, con la aceptación del receptor y su motivo (CFF art. 29-A), registra la cancelación con `cfdi status sync` y después anula la factura; o emite una nota de crédito.',
+  'error.RESOURCE_ALREADY_EXISTS.invoice.void_cash_applied':
+    '{number} tiene {applied} de cobro aplicado. Desaplica el cobro antes de anular la factura.',
   'error.RESOURCE_ALREADY_EXISTS.asset.number_taken': 'Ya hay un activo con el número "{number}" en esta entidad.',
   'error.VALIDATION_ERROR.depreciation.policy_base_unknown':
     'La política `base_depreciacion` vale "{value}", que no es ninguna de las dos bases posibles ({known}). Corrígela con `mnemosine pending reopen base_depreciacion` (si ya estaba definida) y luego `mnemosine pending define base_depreciacion` antes de correr la depreciación.',
@@ -8981,7 +8986,7 @@ export const ES: Record<keyof typeof EN, string> = {
   'help.invoice.issue.argument.ref': 'folio de la factura o id',
   'help.invoice.issue.option.json': 'salida en JSON',
   'help.invoice.void.description':
-    'Anula una factura local y revierte su póliza; se niega si está timbrada o cobrada',
+    'Anula una factura local y revierte su póliza; se niega si su CFDI no consta cancelado o tiene cobro aplicado',
   'help.invoice.void.argument.ref': 'folio de la factura o id',
   'help.invoice.void.option.json': 'salida en JSON',
   'help.invoice.edit.description':

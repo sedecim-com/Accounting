@@ -484,48 +484,82 @@ describe('voidInvoice', () => {
     id: INVOICE, entity_id: ENTITY, invoice_number: 'INV-2026-00002',
     status: 'void', journal_entry_id: 'je-1',
   };
+  const guardRow = (o: Partial<{ cfdi_uuid: string | null; cfdi_status: string | null; applied: string }> = {}) => ({
+    rows: [{ invoice_number: 'INV-2026-00002', cfdi_uuid: null, cfdi_status: null, applied: '0', ...o }],
+  });
+  /** The guard finds nothing to refuse: no CFDI, no cash applied. */
+  const clear = () => mockQuery.mockResolvedValueOnce(guardRow());
+  const keyOf = (err: unknown) => (err as ConflictError).messageKey;
 
-  it('refuses a stamped invoice and points at the cancellation that is real', async () => {
-    mockQuery.mockResolvedValueOnce({
-      rows: [{ cfdi_uuid: 'UUID-1', cfdi_status: 'stamped', applied: '0' }],
+  it('refuses a stamped invoice by key, and touches nothing (#1513)', async () => {
+    mockQuery.mockResolvedValueOnce(guardRow({ cfdi_uuid: 'UUID-1', cfdi_status: 'stamped' }));
+    const err: unknown = await voidInvoice(INVOICE, USER, { entityId: ENTITY }).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(ConflictError);
+    expect(keyOf(err)).toEqual({
+      key: 'error.RESOURCE_ALREADY_EXISTS.invoice.void_cfdi_in_force',
+      params: { number: 'INV-2026-00002', uuid: 'UUID-1' },
     });
-    await expect(voidInvoice(INVOICE, USER, { entityId: ENTITY })).rejects.toThrow(
-      expect.objectContaining({ name: 'ConflictError', message: expect.stringContaining('SAT') })
-    );
     expect(client.query).not.toHaveBeenCalled();
   });
 
-  it('refuses an invoice with cash applied to it', async () => {
-    mockQuery.mockResolvedValueOnce({
-      rows: [{ cfdi_uuid: null, cfdi_status: null, applied: '500.0000' }],
-    });
-    await expect(voidInvoice(INVOICE, USER, { entityId: ENTITY })).rejects.toThrow(
-      expect.objectContaining({ name: 'ConflictError', message: expect.stringContaining('500.0000') })
-    );
+  it('refuses an invoice marked stamped with no UUID, and one with a UUID in any state but cancelled', async () => {
+    for (const row of [
+      { cfdi_uuid: null, cfdi_status: 'stamped' },
+      { cfdi_uuid: 'UUID-1', cfdi_status: 'pending' },
+      { cfdi_uuid: 'UUID-1', cfdi_status: 'failed' },
+      { cfdi_uuid: 'UUID-1', cfdi_status: null },
+    ]) {
+      mockQuery.mockResolvedValueOnce(guardRow(row));
+      const err: unknown = await voidInvoice(INVOICE, USER, { entityId: ENTITY }).catch((e: unknown) => e);
+      expect(keyOf(err)?.key, JSON.stringify(row)).toBe('error.RESOURCE_ALREADY_EXISTS.invoice.void_cfdi_in_force');
+    }
+    expect(client.query).not.toHaveBeenCalled();
   });
 
-  it('skips the guard entirely for the HTTP surface, which never had one', async () => {
+  it('voids an invoice whose CFDI is recorded cancelled', async () => {
+    mockQuery.mockResolvedValueOnce(guardRow({ cfdi_uuid: 'UUID-1', cfdi_status: 'cancelled' }));
     client.query.mockResolvedValue({ rows: [voided] });
     mockVoidJe.mockResolvedValue({ entry: {}, reversal: { id: 'rev-1' } });
-    await voidInvoice(INVOICE, USER, { entityId: ENTITY, allowStamped: true, allowApplied: true });
-    expect(mockQuery).not.toHaveBeenCalled(); // no pre-flight read at all
+    const result = await voidInvoice(INVOICE, USER, { entityId: ENTITY });
+    expect(result.reversalEntryId).toBe('rev-1');
+  });
+
+  it('refuses an invoice with cash applied to it, by key and at the cent', async () => {
+    mockQuery.mockResolvedValueOnce(guardRow({ applied: '500.0000' }));
+    const err: unknown = await voidInvoice(INVOICE, USER, { entityId: ENTITY }).catch((e: unknown) => e);
+    expect(keyOf(err)).toEqual({
+      key: 'error.RESOURCE_ALREADY_EXISTS.invoice.void_cash_applied',
+      params: { number: 'INV-2026-00002', applied: '500.00' },
+    });
+    expect(client.query).not.toHaveBeenCalled();
+  });
+
+  it('reads the guard in the caller\'s entity, and counts only allocations still applied', async () => {
+    clear();
+    client.query.mockResolvedValue({ rows: [voided] });
+    mockVoidJe.mockResolvedValue({ entry: {}, reversal: { id: 'rev-1' } });
+    await voidInvoice(INVOICE, USER, { entityId: ENTITY });
+    expect(sql(0)).toMatch(/i\.id = \$1 AND i\.entity_id = \$2/);
+    expect(sql(0)).toMatch(/pa\.unapplied_at IS NULL/);
+    expect(params(0)).toEqual([INVOICE, ENTITY]);
   });
 
   it('annuls the ledger entry with a linked reversal, in the same transaction', async () => {
+    clear();
     client.query.mockResolvedValue({ rows: [voided] });
     mockVoidJe.mockResolvedValue({ entry: {}, reversal: { id: 'rev-1' } });
-    const result = await voidInvoice(INVOICE, USER, { entityId: ENTITY, allowStamped: true, allowApplied: true });
+    const result = await voidInvoice(INVOICE, USER, { entityId: ENTITY });
     expect(mockVoidJe).toHaveBeenCalledWith(client, 'je-1', USER, 'Invoice INV-2026-00002 voided');
     expect(result.reversalEntryId).toBe('rev-1');
     expect(result.attest).toEqual({ entityId: ENTITY, entryId: 'rev-1' });
   });
 
   it('refuses an invoice migrated with the opening: reversing its entry would undo the whole opening', async () => {
+    clear();
     client.query.mockImplementation(async (text: string) =>
       /FROM journal_entries/.test(text) ? { rows: [{ source_type: 'opening_balance' }] } : { rows: [voided] }
     );
-    const err: unknown = await voidInvoice(INVOICE, USER, { entityId: ENTITY, allowStamped: true, allowApplied: true })
-      .catch((e: unknown) => e);
+    const err: unknown = await voidInvoice(INVOICE, USER, { entityId: ENTITY }).catch((e: unknown) => e);
     expect(err).toBeInstanceOf(ConflictError);
     expect((err as Error).message).toContain('credit note');
     expect(mockVoidJe).not.toHaveBeenCalled();
@@ -533,42 +567,43 @@ describe('voidInvoice', () => {
   });
 
   it('carries the reason into the reversal when one was given', async () => {
+    clear();
     client.query.mockResolvedValue({ rows: [voided] });
     mockVoidJe.mockResolvedValue({ entry: {}, reversal: { id: 'rev-1' } });
-    await voidInvoice(INVOICE, USER, { entityId: ENTITY, allowStamped: true, allowApplied: true, reason: 'billed twice' });
+    await voidInvoice(INVOICE, USER, { entityId: ENTITY, reason: 'billed twice' });
     expect(mockVoidJe).toHaveBeenCalledWith(
       client, 'je-1', USER, 'Invoice INV-2026-00002 voided: billed twice'
     );
   });
 
   it('keeps the historical guard in SQL: a paid or void invoice is not found', async () => {
+    clear();
     client.query.mockResolvedValue({ rows: [] });
-    await expect(
-      voidInvoice(INVOICE, USER, { entityId: ENTITY, allowStamped: true, allowApplied: true })
-    ).rejects.toThrow(NotFoundError);
+    await expect(voidInvoice(INVOICE, USER, { entityId: ENTITY })).rejects.toThrow(NotFoundError);
     expect(txSql(0)).toMatch(/status NOT IN \('paid', 'void'\)/);
   });
 
   it('does nothing to the ledger for an invoice that never reached it', async () => {
+    clear();
     client.query.mockResolvedValue({ rows: [{ ...voided, journal_entry_id: null }] });
-    const result = await voidInvoice(INVOICE, USER, { entityId: ENTITY, allowStamped: true, allowApplied: true });
+    const result = await voidInvoice(INVOICE, USER, { entityId: ENTITY });
     expect(mockVoidJe).not.toHaveBeenCalled();
     expect(result.reversalEntryId).toBeNull();
   });
 
   it('computes the reversal and throws it away, for --dry-run', async () => {
+    clear();
     client.query.mockResolvedValue({ rows: [voided] });
     mockVoidJe.mockResolvedValue({ entry: {}, reversal: { id: 'rev-1' } });
-    const result = await voidInvoice(INVOICE, USER, {
-      entityId: ENTITY, allowStamped: true, allowApplied: true, dryRun: true,
-    });
+    const result = await voidInvoice(INVOICE, USER, { entityId: ENTITY, dryRun: true });
     expect(result.dryRun).toBe(true);
     expect(result.reversalEntryId).toBe('rev-1');
   });
 
-  it('throws NotFound when the guard cannot find the invoice at all', async () => {
+  it('throws NotFound when the guard cannot find the invoice in the entity', async () => {
     mockQuery.mockResolvedValueOnce({ rows: [] });
     await expect(voidInvoice(INVOICE, USER, { entityId: ENTITY })).rejects.toThrow(NotFoundError);
+    expect(client.query).not.toHaveBeenCalled();
   });
 });
 

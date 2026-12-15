@@ -583,16 +583,7 @@ export interface VoidInvoiceOptions {
    * el tipo, un llamador sin alcance no compila.
    */
   entityId: string;
-  /**
-   * Allow voiding an invoice that carries a CFDI UUID. Locally voiding a
-   * stamped document does not cancel it before the SAT, so the default is
-   * to refuse and point at `cfdi cancel`. The HTTP route passes true to
-   * keep the behaviour it has always had.
-   */
-  allowStamped?: boolean;
-  /** Allow voiding an invoice with cash applied to it. Same reasoning. */
-  allowApplied?: boolean;
-  /** Recorded on the reversal; the HTTP route passes none, as before. */
+  /** Recorded on the reversal, in the original entry's notes and in the audit row. */
   reason?: string;
   dryRun?: boolean;
 }
@@ -621,32 +612,46 @@ export async function voidInvoice(
   userId: string,
   opts: VoidInvoiceOptions
 ): Promise<VoidInvoiceResult> {
+  // ONE DOOR, ONE RULE (decision review #1513, 15 Dec 2026). `invoice void`
+  // and POST /v1/invoices/:id/void both land here, and neither may opt out:
+  // the route used to, and reversed the revenue and output VAT of invoices
+  // whose CFDI was still in force.
+  //
+  // A CFDI in force still supports the income (LISR art. 17 fr. I a: the
+  // income is obtained when the CFDI is issued), and only the SAT cancels it,
+  // with the receiver's acceptance and a stated reason (CFF art. 29-A). So an
+  // invoice with a UUID is voided only once its CFDI is recorded cancelled
+  // (`cfdi status sync` or the census, through markInvoiceCfdiCancelled).
+  // Cash applied is unapplied first; an allocation already unapplied is
+  // history (`unapplied_at`), not cash on the invoice.
+  //
   // The guard reads before the transaction opens, so a payment applied in the
   // same instant could still slip past it. That window is the same one the
   // cash-application path already lives with (it does not lock the invoice
   // either), and closing it belongs with that family, not here.
-  if (!opts.allowStamped || !opts.allowApplied) {
-    const guard = await query<{ cfdi_uuid: string | null; cfdi_status: string | null; applied: string }>(
-      `SELECT i.cfdi_uuid, i.cfdi_status,
-              COALESCE((SELECT SUM(pa.amount_applied) FROM payment_allocations pa
-                        WHERE pa.invoice_id = i.id), 0)::text AS applied
-       FROM invoices i WHERE i.id = $1`,
-      [invoiceId]
-    );
-    if (guard.rows.length === 0) throw new NotFoundError('Invoice', invoiceId);
-    const { cfdi_uuid: uuid, cfdi_status: cfdiStatus, applied } = guard.rows[0];
+  const guard = await query<{
+    invoice_number: string; cfdi_uuid: string | null; cfdi_status: string | null; applied: string;
+  }>(
+    `SELECT i.invoice_number, i.cfdi_uuid, i.cfdi_status,
+            COALESCE((SELECT SUM(pa.amount_applied) FROM payment_allocations pa
+                      WHERE pa.invoice_id = i.id AND pa.unapplied_at IS NULL), 0)::text AS applied
+       FROM invoices i WHERE i.id = $1 AND i.entity_id = $2`,
+    [invoiceId, opts.entityId]
+  );
+  if (guard.rows.length === 0) throw new NotFoundError('Invoice', invoiceId);
+  const { invoice_number: number, cfdi_uuid: uuid, cfdi_status: cfdiStatus, applied } = guard.rows[0];
 
-    if (!opts.allowStamped && (uuid || cfdiStatus === 'stamped')) {
-      throw new ConflictError(
-        `Invoice carries CFDI ${uuid ?? '(stamped)'}. Voiding it here would not cancel it ` +
-          'before the SAT; cancel the CFDI with its SAT reason code first.'
-      );
-    }
-    if (!opts.allowApplied && new Decimal(applied).greaterThan(0)) {
-      throw new ConflictError(
-        `Invoice has ${applied} of cash applied to it. Unapply the payment before voiding.`
-      );
-    }
+  if ((uuid || cfdiStatus === 'stamped') && cfdiStatus !== 'cancelled') {
+    throw new ConflictError({
+      key: 'error.RESOURCE_ALREADY_EXISTS.invoice.void_cfdi_in_force',
+      params: { number, uuid: uuid ?? '-' },
+    });
+  }
+  if (new Decimal(applied).greaterThan(0)) {
+    throw new ConflictError({
+      key: 'error.RESOURCE_ALREADY_EXISTS.invoice.void_cash_applied',
+      params: { number, applied: new Decimal(applied).toFixed(2) },
+    });
   }
 
   try {

@@ -1259,6 +1259,11 @@ export const EN = {
     'The asset is missing accounts ({fields}) and the class "{name}" has no defaults for them. Pass them with the registration or complete the class\'s accounts.',
   'error.VALIDATION_ERROR.asset.accounts_rejected':
     'These accounts are not in this entity\'s chart, or are header accounts that take no postings: {fields}.',
+  // invoice-service.ts voidInvoice: the one rule of `invoice void` and POST /v1/invoices/:id/void (#1513).
+  'error.RESOURCE_ALREADY_EXISTS.invoice.void_cfdi_in_force':
+    "{number} carries CFDI {uuid}, which is not recorded as cancelled: it still supports the income (LISR art. 17). Cancel the CFDI before the SAT, with the receiver's acceptance and its reason (CFF art. 29-A), record the cancellation with `cfdi status sync`, and then void the invoice; or issue a credit note.",
+  'error.RESOURCE_ALREADY_EXISTS.invoice.void_cash_applied':
+    '{number} has {applied} of cash applied to it. Unapply the receipt before voiding the invoice.',
   'error.RESOURCE_ALREADY_EXISTS.asset.number_taken': 'There is already an asset numbered "{number}" in this entity.',
   // depreciation.ts: the guards before the run
   'error.VALIDATION_ERROR.depreciation.policy_base_unknown':
@@ -9986,7 +9991,7 @@ export const EN = {
   'help.invoice.issue.argument.ref': 'invoice number or id',
   'help.invoice.issue.option.json': 'JSON output',
   'help.invoice.void.description':
-    'Void a local invoice and reverse its ledger entry; refuses a stamped or paid one',
+    'Void a local invoice and reverse its ledger entry; refuses one whose CFDI is not recorded cancelled or with cash applied',
   'help.invoice.void.argument.ref': 'invoice number or id',
   'help.invoice.void.option.json': 'JSON output',
   'help.invoice.edit.description':
