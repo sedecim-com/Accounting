@@ -485,13 +485,13 @@ export function paymentOfTrace(
  *
  * NOTE: `28` is the CFDI's c_FormaPago for a debit card, and it is not on
  * c_MetPagos in CatalogosParaEsqContE.xsd (01-17, 98, 99), so it made every
- * journal file with a debit-card payment invalid (#404). The vendored XSD
- * carries the codes without their descriptions, so it cannot settle which
- * listed code a debit card is. `99` (Otros) is the residual code and makes
- * no claim about the instrument; `04` is credit card and would be false.
- * Whether `03` (a debit card moves funds electronically from the account) or
- * `07` fits better is an accounting choice left open for the owner: it
- * belongs in the policy panel with all three options, not decided here.
+ * journal file with a debit-card payment invalid (#404). Section H of the
+ * Anexo 24 RMF 2026, the catalogue of payment methods (read on the SAT's
+ * site and quoted in mexico-cfdi.md), names no debit card either: 03 is a
+ * transfer, 04 credit cards (false for a debit card), 07 digital cards and
+ * 99 the residual code. So the debit card's code is the panel's
+ * (`anexo24_debit_card_method`, MNE-001-959); `debit_card` here is only its
+ * default, 99, which makes no claim about the instrument.
  */
 export const METODO_A_SAT: Readonly<Record<string, string>> = {
   cash: '01',
@@ -503,6 +503,21 @@ export const METODO_A_SAT: Readonly<Record<string, string>> = {
   debit_card: '99',
   other: '99',
 };
+
+/** The panel key that chooses the c_MetPagos code of a debit-card payment (MNE-001-959). */
+export const DEBIT_CARD_MET_PAGOS_KEY = 'anexo24_debit_card_method';
+
+/**
+ * The codes the key offers, each on the XSD's list: 99 the residual code
+ * (the default), 03 transfer (the card moves funds out of the account) and
+ * 07 digital cards. No other code is offered: each names another instrument.
+ */
+export const DEBIT_CARD_MET_PAGOS = ['99', '03', '07'] as const;
+
+/** A value outside the offered codes (written straight into the table) falls back to the default. */
+export function debitCardMetPago(answer: string): string {
+  return (DEBIT_CARD_MET_PAGOS as readonly string[]).includes(answer) ? answer : METODO_A_SAT.debit_card;
+}
 
 /** Where the missing datum lives, which decides the remedy the finding prescribes. */
 export type RemedyCause = Pick<
@@ -572,7 +587,9 @@ export function rastroDePago(
   sentido: 'sale' | 'entra',
   banco: FilaDeCuentaBancaria | undefined,
   sanear: Saneador,
-  numUnIdenPol: string
+  numUnIdenPol: string,
+  /** The panel's code for a debit card (`debitCardMetPago`); 99 when the caller read none. */
+  debitCardCode: string = METODO_A_SAT.debit_card
 ): RastroResuelto {
   const monto = importeAnexo24(p.payment_amount).texto;
   const moneda = p.currency_code;
@@ -904,7 +921,7 @@ export function rastroDePago(
   return {
     pago: {
       clase: 'otro',
-      metPagoPol: METODO_A_SAT[p.payment_method] ?? '99',
+      metPagoPol: p.payment_method === 'debit_card' ? debitCardCode : (METODO_A_SAT[p.payment_method] ?? '99'),
       fecha: p.payment_date,
       benef: emittedBenef(),
       rfc: rfcBenef,
@@ -1156,6 +1173,8 @@ interface Lectura {
   entryTraces: Map<string, EntryTraceRow>;
   /** MNE-001-875 · by entry id. */
   linkedCfdis: Map<string, LinkedCfdiRow[]>;
+  /** MNE-001-959 · the c_MetPagos code the panel gives a debit-card payment. */
+  debitCardCode: string;
 }
 
 /** Los `source_id` de las pólizas cuyo origen es de un tipo dado. */
@@ -1188,7 +1207,7 @@ async function leer(entityId: string, opts: OpcionesDePolizas): Promise<Lectura>
   const noteUuids = filas.flatMap((f) =>
     f.source_type === VENDOR_CREDIT_NOTE_SOURCE && f.reference !== null ? [f.reference.trim()] : []
   );
-  const [dinero, control, bancos, catalogoBancos, gastos, facturas, creditNotes, receivedNotes, payrollReceipts, pagos, cobros, entryTraces, linkedCfdis] =
+  const [dinero, control, bancos, catalogoBancos, gastos, facturas, creditNotes, receivedNotes, payrollReceipts, pagos, cobros, entryTraces, linkedCfdis, debitCardCode] =
     await Promise.all([
       cuentasDeDinero(entityId),
       cuentasDeControl(entityId),
@@ -1203,10 +1222,11 @@ async function leer(entityId: string, opts: OpcionesDePolizas): Promise<Lectura>
       cobrosDeClientes(entityId, origenes(filas, 'customer_payment')),
       entryTracesOf(entityId, filas.filter((f) => f.source_type === null && !f.is_reversal).map((f) => f.id)),
       linkedCfdiRows(entityId, filas.map((f) => f.id)),
+      debitCardCodeOf(entityId, e.tenant_id),
     ]);
   return {
     e, periodo, filas, renglones, dinero, control, bancos, catalogoBancos,
-    gastos, facturas, creditNotes, receivedNotes, payrollReceipts, pagos, cobros, entryTraces, linkedCfdis,
+    gastos, facturas, creditNotes, receivedNotes, payrollReceipts, pagos, cobros, entryTraces, linkedCfdis, debitCardCode,
   };
 }
 
@@ -1372,7 +1392,8 @@ function originSupport(f: FilaDePoliza, L: Lectura, sanear: Saneador): Soporte {
       f.source_type === 'vendor_payment' ? 'sale' : 'entra',
       banco,
       sanear,
-      f.entry_number
+      f.entry_number,
+      L.debitCardCode
     );
     const comprobantes: Comprobante[] = [];
     const rfc = rfcDeclarable(p.contraparte_rfc);
@@ -1911,6 +1932,16 @@ async function untracedMoneyOf(entityId: string, tenantId: string): Promise<Untr
   return (UNTRACED_MONEY_TREATMENTS as readonly string[]).includes(value)
     ? (value as UntracedMoneyTreatment)
     : 'block';
+}
+
+/**
+ * The firm's answer to `anexo24_debit_card_method`, read with the entity in
+ * the context like the sealing policy, once per file. A value outside the
+ * offered codes falls back to 99, which claims no instrument.
+ */
+async function debitCardCodeOf(entityId: string, tenantId: string): Promise<string> {
+  const ctx = { tenantId: currentTenant() ?? tenantId, entityId };
+  return debitCardMetPago((await getPolicy(ctx, 'anexo24_debit_card_method')).value);
 }
 
 async function archivarSiProcede(

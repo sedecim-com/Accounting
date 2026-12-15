@@ -91,8 +91,10 @@ beforeAll(async () => {
   await pay('V-NOTIN', '1000.00', '2025-06-01');
   await pay('V-LOW', '599.99', '2025-06-01');
   await pay('V-NOFLAG', '9000.00', '2025-06-01');
-  // Excluded kinds for V-EXCL: card, void, foreign currency.
+  // Excluded kinds for V-EXCL: card (credit or debit, MNE-001-959), void, foreign currency.
   await pay('V-EXCL', '9000.00', '2025-06-01', { method: 'credit_card' });
+  await pay('V-EXCL', '9000.00', '2025-06-01', { method: 'debit_card' });
+  await pay('V-EXCL', '9000.00', '2025-06-01', { method: 'debit_card', ccy: 'EUR' });
   await pay('V-EXCL', '9000.00', '2025-06-01', { status: 'void' });
   await pay('V-EXCL', '9000.00', '2025-06-01', { status: 'reversed' });
   await pay('V-EXCL', '9000.00', '2025-06-01', { ccy: 'EUR' });

@@ -623,3 +623,28 @@ describe('an own account marked as at a foreign bank goes out as 999 with its na
     expect(r.missingOnBankAccount).toBe('la cuenta bancaria «Cuenta en Nueva York» (id ba-f)');
   });
 });
+
+describe('the c_MetPagos code of a card payment (MNE-001-959)', () => {
+  const card = (method: string): Payment => payment({ payment_method: method, payment_amount: '1160.0000' });
+
+  it('a debit card declares 99 unless the caller passes the panel\'s code, in the OtrMetodoPago node', () => {
+    expect(rastroDePago(card('debit_card'), 'sale', account(), passThrough, ENTRY).pago).toMatchObject({
+      clase: 'otro', metPagoPol: '99', monto: '1160.00',
+    });
+    expect(rastroDePago(card('debit_card'), 'sale', account(), passThrough, ENTRY, '07').pago).toMatchObject({
+      clase: 'otro', metPagoPol: '07',
+    });
+  });
+
+  it('a collection by debit card follows the same answer: the code describes the instrument, not the direction', () => {
+    expect(rastroDePago(card('debit_card'), 'entra', account(), passThrough, ENTRY, '03').pago).toMatchObject({
+      clase: 'otro', metPagoPol: '03',
+    });
+  });
+
+  it('the panel\'s code moves no other method: credit card 04, cash 01, other 99', () => {
+    for (const [method, code] of [['credit_card', '04'], ['cash', '01'], ['other', '99']] as const) {
+      expect(rastroDePago(card(method), 'sale', account(), passThrough, ENTRY, '03').pago).toMatchObject({ metPagoPol: code });
+    }
+  });
+});

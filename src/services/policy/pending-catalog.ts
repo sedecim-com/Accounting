@@ -1634,6 +1634,37 @@ export const POLICY_CATALOG: PolicySpec[] = [
     priority: 26,
   },
   {
+    // MNE-001-959 (#1394), from finding G20 of the review of 27 Nov 2026.
+    // Section H of the Anexo 24 lists no debit card, so which code describes
+    // one is the firm's call. Reader: `debitCardCodeOf`, once per file.
+    key: 'anexo24_debit_card_method',
+    textKey: 'anexo24_debit_card_method',
+    jurisdictions: MEXICO_ONLY,
+    category: 'contable',
+    question: 'A payment to a vendor or a collection from a customer by debit card goes into the Anexo 24 vouchers file: which c_MetPagos code does it declare?',
+    impact:
+      'Decides the MetPagoPol of the OtrMetodoPago node of each debit-card payment and collection in `e-accounting voucher generate`; ' +
+      'polizas-service.ts reads it once per file. Only the code changes: the node, its beneficiary, RFC and amount stay ' +
+      'the same, and every other method keeps its code (credit card 04, cash 01). Nothing is posted.',
+    options: [
+      { value: '99', label: 'Otros (99): the residual code, which names no instrument' },
+      { value: '03', label: 'Transferencia (03): the card moves the funds out of the account' },
+      { value: '07', label: 'Digital cards, Tarjetas digitales (07)' },
+    ],
+    defaultValue: '99',
+    defaultRationale:
+      'Section H of the Anexo 24 RMF 2026 ("Catálogo de métodos de pago") has no code for a debit card: 03 is ' +
+      '"Transferencia", 04 "Tarjetas de crédito", 07 "Tarjetas digitales" and 99 "Otros". 99 claims nothing about ' +
+      'the instrument, so it is the conservative answer (ADR-0006) and what the file declared before this key. 04 is ' +
+      'not offered: it would declare a credit card. LISR art. 27 fr. III names the debit card among the ways to pay ' +
+      'above 2,000.00; the code does not change that, it only describes the payment to the authority.',
+    whyAsking:
+      'The SAT catalogue of the vouchers file has no debit card. Some firms declare it as a transfer, because the money leaves the account; others as a digital card; "Otros" claims neither.',
+    whatIDo: 'I put your code in the MetPagoPol of every debit-card payment and collection in the vouchers file, and leave every other method as it is.',
+    ifSkipped: 'I declare 99 (Otros).',
+    priority: 26,
+  },
+  {
     key: 'anexo24_niveles_a_presentar',
     textKey: 'anexo24_levels_to_report',
     jurisdictions: MEXICO_ONLY,

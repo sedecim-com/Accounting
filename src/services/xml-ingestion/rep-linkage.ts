@@ -97,14 +97,15 @@ function fechaDelPago(pago: PagoREP, fechaCfdi: Date): Date {
  * document without money, and a node that states one, or none, waits for a
  * person (`ownAccountOf`).
  *
- * The two sides do not admit the same values (AP has no debit_card).
+ * Both sides keep form 28 as debit_card: vendor_payments admits it since
+ * migration 375 (MNE-001-959), so a debit card is no longer stored as other.
  */
 const FORMA_PAGO: Partial<Record<string, { ap: string; ar: string }>> = {
   '01': { ap: 'cash', ar: 'cash' },
   '02': { ap: 'check', ar: 'check' },
   '03': { ap: 'spei', ar: 'spei' },
   '04': { ap: 'credit_card', ar: 'credit_card' },
-  '28': { ap: 'other', ar: 'debit_card' },
+  '28': { ap: 'debit_card', ar: 'debit_card' },
 };
 const CASH_FORM = '01';
 

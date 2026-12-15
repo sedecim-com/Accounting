@@ -2443,6 +2443,24 @@ export const EN = {
     'Refuse the file until each one has a registered payment with its trace',
   'policy.anexo24_voucher_money_without_trace.option.warn':
     'Deliver the file without the payment node and list the vouchers',
+  'policy.anexo24_debit_card_method.question':
+    'A payment to a vendor or a collection from a customer by debit card goes into the Anexo 24 vouchers file: which c_MetPagos code does it declare?',
+  'policy.anexo24_debit_card_method.impact':
+    'Decides the MetPagoPol of the OtrMetodoPago node of each debit-card payment and collection in `e-accounting voucher generate`; polizas-service.ts reads it once per file. Only the code changes: the node, its beneficiary, RFC and amount stay the same, and every other method keeps its code (credit card 04, cash 01). Nothing is posted.',
+  'policy.anexo24_debit_card_method.rationale':
+    'Section H of the Anexo 24 RMF 2026 ("Catálogo de métodos de pago") has no code for a debit card: 03 is "Transferencia", 04 "Tarjetas de crédito", 07 "Tarjetas digitales" and 99 "Otros". 99 claims nothing about the instrument, so it is the conservative answer (ADR-0006) and what the file declared before this key. 04 is not offered: it would declare a credit card. LISR art. 27 fr. III names the debit card among the ways to pay above 2,000.00; the code does not change that, it only describes the payment to the authority.',
+  'policy.anexo24_debit_card_method.why':
+    'The SAT catalogue of the vouchers file has no debit card. Some firms declare it as a transfer, because the money leaves the account; others as a digital card; "Otros" claims neither.',
+  'policy.anexo24_debit_card_method.what':
+    'I put your code in the MetPagoPol of every debit-card payment and collection in the vouchers file, and leave every other method as it is.',
+  'policy.anexo24_debit_card_method.if_skipped':
+    'I declare 99 (Otros).',
+  'policy.anexo24_debit_card_method.option.99':
+    'Otros (99): the residual code, which names no instrument',
+  'policy.anexo24_debit_card_method.option.03':
+    'Transferencia (03): the card moves the funds out of the account',
+  'policy.anexo24_debit_card_method.option.07':
+    'Digital cards, Tarjetas digitales (07)',
 
   'policy.chart_parent_child_coherence.question':
     'May a subaccount sit in a different section of the statements than its parent?',
@@ -10407,7 +10425,7 @@ export const EN = {
   'help.payment.create.argument.bill': 'bill number, vendor invoice number or id',
   'help.payment.create.option.amount': 'amount, in the document currency',
   'help.payment.create.option.date': 'value date (YYYY-MM-DD); defaults to today',
-  'help.payment.create.option.method': 'cash, check, ach, wire, spei, credit_card or other',
+  'help.payment.create.option.method': 'cash, check, ach, wire, spei, credit_card, debit_card or other',
   'help.payment.create.option.bank': "bank account name or id; without it the entity's `banco` role is used",
   'help.payment.create.option.json': 'JSON output',
   'help.payment.create.option.check_number': 'cheque number; only valid with --method check',

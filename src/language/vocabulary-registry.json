@@ -6600,6 +6600,38 @@
       "why": "Born in English: deliver without the payment node and name each voucher."
     },
     {
+      "class": "policy-key",
+      "where": "anexo24_debit_card_method",
+      "es": "anexo24_debit_card_method",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English (MNE-001-959): the c_MetPagos code a debit-card payment declares in the Anexo 24 vouchers file. «Anexo 24» stays as the RMF annex identifier."
+    },
+    {
+      "class": "policy-value",
+      "where": "anexo24_debit_card_method/99",
+      "es": "99",
+      "en": null,
+      "keptBecause": "authority-field",
+      "why": "The code 99 «Otros» of the Anexo 24 catalogue of payment methods (section H; c_MetPagos in CatalogosParaEsqContE.xsd), not a number of ours: `debitCardMetPago` (polizas-service.ts) writes it as is into MetPagoPol, and the XSD rejects any other spelling."
+    },
+    {
+      "class": "policy-value",
+      "where": "anexo24_debit_card_method/03",
+      "es": "03",
+      "en": null,
+      "keptBecause": "authority-field",
+      "why": "The code 03 «Transferencia» of the Anexo 24 catalogue of payment methods (section H; c_MetPagos in CatalogosParaEsqContE.xsd), not a number of ours: `debitCardMetPago` (polizas-service.ts) writes it as is into MetPagoPol, and the XSD rejects any other spelling."
+    },
+    {
+      "class": "policy-value",
+      "where": "anexo24_debit_card_method/07",
+      "es": "07",
+      "en": null,
+      "keptBecause": "authority-field",
+      "why": "The code 07 «Tarjetas digitales» of the Anexo 24 catalogue of payment methods (section H; c_MetPagos in CatalogosParaEsqContE.xsd), not a number of ours: `debitCardMetPago` (polizas-service.ts) writes it as is into MetPagoPol, and the XSD rejects any other spelling."
+    },
+    {
       "class": "policy-value",
       "where": "withholding_accounts_layout/per_tax",
       "es": "per_tax",

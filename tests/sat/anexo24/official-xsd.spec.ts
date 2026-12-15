@@ -29,7 +29,13 @@ import {
   parseEnumerations,
   OFFICIAL_ENUMERATIONS_XSD,
 } from '../../../src/services/sat/anexo24/official-enumerations.js';
-import { METODO_A_SAT, rastroDePago, rfcDeclarable } from '../../../src/services/sat/anexo24/polizas-service.js';
+import {
+  DEBIT_CARD_MET_PAGOS,
+  METODO_A_SAT,
+  debitCardMetPago,
+  rastroDePago,
+  rfcDeclarable,
+} from '../../../src/services/sat/anexo24/polizas-service.js';
 import { ValidationError } from '../../../src/utils/errors.js';
 import { encrypt } from '../../../src/utils/encryption.js';
 import {
@@ -546,6 +552,14 @@ describe('the closed lists are read from CatalogosParaEsqContE.xsd, not copied',
   it('every payment method the system records maps to a code on c_MetPagos', () => {
     const offList = Object.entries(METODO_A_SAT).filter(([, code]) => !officialEnumeration('c_MetPagos').has(code));
     expect(offList).toEqual([]);
+  });
+
+  it('every code the panel offers a debit card is on c_MetPagos, 99 first, and 04 (credit cards) is not among them (MNE-001-959)', () => {
+    expect([...DEBIT_CARD_MET_PAGOS]).toEqual(['99', '03', '07']);
+    expect(DEBIT_CARD_MET_PAGOS.filter((code) => !officialEnumeration('c_MetPagos').has(code))).toEqual([]);
+    expect(METODO_A_SAT.debit_card).toBe('99');
+    // An answer written straight into the table falls back to the default.
+    expect(['99', '03', '07', '04', '28', ''].map(debitCardMetPago)).toEqual(['99', '03', '07', '99', '99', '99']);
   });
 
   it('an unknown list is a setup error, not an empty list', () => {

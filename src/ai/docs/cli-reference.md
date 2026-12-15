@@ -1850,8 +1850,8 @@ Arguments:
 Options:
   --amount <amount>         amount, in the document currency
   --date <date>             value date (YYYY-MM-DD); defaults to today
-  --method <method>         cash, check, ach, wire, spei, credit_card or other
-                            (default: "spei")
+  --method <method>         cash, check, ach, wire, spei, credit_card,
+                            debit_card or other (default: "spei")
   --bank <account>          bank account name or id; without it the entity's
                             `banco` role is used
   --json                    JSON output

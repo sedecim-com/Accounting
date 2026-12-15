@@ -1004,3 +1004,36 @@ describe('us_futa_credit_reduction_accrual — the text names its reader and cit
     }
   });
 });
+
+describe('anexo24_debit_card_method — the text names its reader and cites what the corpus carries (MNE-001-959)', () => {
+  const s = spec('anexo24_debit_card_method');
+
+  it('names polizas-service.ts as its reader, once per file; the default is 99 and the options are the XSD codes it lists', () => {
+    expect(s.impact).toMatch(/polizas-service\.ts reads it once per file/);
+    const [reader] = sourcesNamed('polizas-service.ts').map((p) => fs.readFileSync(p, 'utf8'));
+    expect(readsKey(sourcesNamed('polizas-service.ts')[0], 'anexo24_debit_card_method')).toBe(true);
+    expect(reader.match(/getPolicy\(ctx, 'anexo24_debit_card_method'\)/g)).toHaveLength(1);
+    expect(s.defaultValue).toBe('99');
+    expect(s.options.map((o) => o.value)).toEqual(['99', '03', '07']);
+    expect(s.jurisdictions).toEqual({ US: { applies: false } });
+  });
+
+  it('cites section H of the Anexo 24 where mexico-cfdi.md carries it, the same in English and in Spanish', () => {
+    const manual = fs.readFileSync(path.join(ROOT, 'src/ai/docs/mexico-cfdi.md'), 'utf8');
+    expect(manual).toContain('«H. Catálogo de métodos de pago»');
+    expect(manual).toContain('03 Transferencia, 04 Tarjetas de crédito');
+    expect(manual).toContain('07 Tarjetas digitales');
+    expect(manual).toContain('99 Otros');
+    const payables = fs.readFileSync(path.join(ROOT, 'src/ai/docs/payables.md'), 'utf8');
+    expect(payables).toContain('tarjeta de crédito, de débito, de servicios');
+    expect(s.defaultRationale).toBe(t('policy.anexo24_debit_card_method.rationale', {}, 'en'));
+    expect(s.impact).toBe(t('policy.anexo24_debit_card_method.impact', {}, 'en'));
+    for (const lang of ['en', 'es'] as const) {
+      const text = t('policy.anexo24_debit_card_method.rationale', {}, lang);
+      expect(text).toMatch(/ADR-0006/);
+      expect(text).toMatch(/Anexo 24 (RMF|de la RMF) 2026/);
+      expect(text).toMatch(/LISR art\. 27 fr\. III/);
+      expect(text).toMatch(/04 .*(credit card|tarjeta de crédito)/);
+    }
+  });
+});

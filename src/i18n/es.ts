@@ -2129,6 +2129,24 @@ export const ES: Record<keyof typeof EN, string> = {
     'Rechazar el archivo hasta que cada una tenga un pago registrado con su rastro',
   'policy.anexo24_voucher_money_without_trace.option.warn':
     'Entregar el archivo sin nodo de pago y listar las pólizas',
+  'policy.anexo24_debit_card_method.question':
+    'Un pago a proveedor o un cobro a cliente con tarjeta de débito entra al archivo de pólizas del Anexo 24: ¿qué código de c_MetPagos declara?',
+  'policy.anexo24_debit_card_method.impact':
+    'Decide el MetPagoPol del nodo OtrMetodoPago de cada pago y cada cobro con tarjeta de débito en `e-accounting voucher generate`; polizas-service.ts la lee una vez por archivo. Sólo cambia el código: el nodo, su beneficiario, RFC e importe son los mismos, y todo otro método conserva su código (tarjeta de crédito 04, efectivo 01). No se contabiliza nada.',
+  'policy.anexo24_debit_card_method.rationale':
+    'El apartado H del Anexo 24 de la RMF 2026 («Catálogo de métodos de pago») no tiene clave para la tarjeta de débito: 03 es «Transferencia», 04 «Tarjetas de crédito», 07 «Tarjetas digitales» y 99 «Otros». 99 no afirma nada sobre el instrumento, así que es la respuesta conservadora (ADR-0006) y lo que el archivo declaraba antes de esta clave. 04 no se ofrece: declararía una tarjeta de crédito. La LISR art. 27 fr. III nombra la tarjeta de débito entre las formas de pagar por encima de 2,000.00; el código no cambia eso, sólo describe el pago ante la autoridad.',
+  'policy.anexo24_debit_card_method.why':
+    'El catálogo del SAT para el archivo de pólizas no tiene tarjeta de débito. Unos despachos la declaran como transferencia, porque el dinero sale de la cuenta; otros como tarjeta digital; «Otros» no afirma ninguna de las dos.',
+  'policy.anexo24_debit_card_method.what':
+    'Pongo tu código en el MetPagoPol de cada pago y cada cobro con tarjeta de débito del archivo de pólizas, y dejo todo otro método como está.',
+  'policy.anexo24_debit_card_method.if_skipped':
+    'Declaro 99 (Otros).',
+  'policy.anexo24_debit_card_method.option.99':
+    'Otros (99): la clave residual, que no nombra instrumento',
+  'policy.anexo24_debit_card_method.option.03':
+    'Transferencia (03): la tarjeta saca los fondos de la cuenta',
+  'policy.anexo24_debit_card_method.option.07':
+    'Tarjetas digitales (07)',
 
   'policy.chart_parent_child_coherence.question':
     '¿Una subcuenta puede estar en una sección de los estados distinta de la de su cuenta padre?',
@@ -9415,7 +9433,7 @@ export const ES: Record<keyof typeof EN, string> = {
   'help.payment.create.argument.bill': 'número propio, folio del proveedor o id',
   'help.payment.create.option.amount': 'importe, en la moneda del documento',
   'help.payment.create.option.date': 'fecha valor (AAAA-MM-DD); por omisión, hoy',
-  'help.payment.create.option.method': 'forma de pago, una de: cash, check, ach, wire, spei, credit_card, other',
+  'help.payment.create.option.method': 'forma de pago, una de: cash, check, ach, wire, spei, credit_card, debit_card, other',
   'help.payment.create.option.bank':
     'nombre o id de la cuenta bancaria; sin ella se usa la cuenta con el rol `banco` de la entidad',
   'help.payment.create.option.json': 'salida en JSON',
