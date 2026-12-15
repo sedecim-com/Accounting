@@ -4,7 +4,8 @@ import { CFDIParser, type CFDIParsed } from './cfdi-parser.js';
 import { TIPO_RELACION, extractFacts, hasRelation, relatedUuids, type CfdiFacts } from './cfdi-facts.js';
 import { matchCase, type AccountRole, type CfdiCase } from './cfdi-taxonomy.js';
 import {
-  decisionsFor, getDecision, lawFigure, lawFiguresNeeded, restaurantShare, DEFAULT_THRESHOLDS, LAW_KEYS, RESTAURANT_SPLIT,
+  decisionsFor, getDecision, isBarBill, lawFigure, lawFiguresNeeded, restaurantShare, DEFAULT_THRESHOLDS, FOOD_TO_CONFIRM, LAW_KEYS,
+  RESTAURANT_SPLIT,
   type DecisionPoint, type LawFigureName, type LawFigures, type PolicyThresholds,
 } from './cfdi-decisions.js';
 import { legalParameterAt, LegalParameterUnavailableError, notInForce } from '../jurisdiction/legal-parameters.js';
@@ -517,8 +518,21 @@ export async function classifyParsed(
     Object.fromEntries(points.filter((d) => d.id in answers).map((d) => [d.id, answers[d.id]])),
     effectiveThresholds.capitalizedNotDeductible
   );
-  const roleOverride =
+  const answeredOverride =
     'combination' in byDocument ? null : ((byDocument.role as AccountRole | null) ?? resolveRoleOverride(points, answers));
+  // Decision review #1507 · A bar is never deductible (LISR art. 28 fr. XX): its expense,
+  // with its VAT, goes to the non-deductible role whatever answer kept it as an expense.
+  // An answer that makes it something else (an asset, an advance, a third party's) keeps
+  // its road, and a combination no entry follows is still held by the door.
+  const barBill = isBarBill(facts) && !('combination' in byDocument) && (answeredOverride === null || answeredOverride === 'gasto');
+  const roleOverride: AccountRole | null = barBill ? 'gasto_no_deducible' : answeredOverride;
+  if (barBill) {
+    warnings.push(
+      'Bar consumption (c_ClaveProdServ 90101502) is never deductible (LISR art. 28 fr. XX: «En ningún caso los consumos ' +
+        'en bares serán deducibles»): the CFDI, with its VAT, which is not creditable (LIVA art. 5o. fr. I), posts to the ' +
+        'non-deductible expense. If it also bills a restaurant meal, ask the vendor for a separate CFDI for the meal.'
+    );
+  }
   // An asset or an inventory answered non-deductible, under `vat_to_non_deductible_expense`:
   // the purchase keeps its price and its IVA, not creditable (LIVA art. 5o. fr. I), is one
   // debit to the non-deductible expense, as the split meal's below.
@@ -549,10 +563,13 @@ export async function classifyParsed(
   // non-deductible share is not creditable (LIVA art. 5o. fr. I: IVA is creditable
   // in the proportion in which the expense is deductible). Each share is cut at the
   // cent and the rest is the difference, so the parts add up to the CFDI exactly.
-  // Another answer that moves the expense wins: no split.
+  // Another answer that moves the expense wins: no split. Decision review #1507: food
+  // that is not a restaurant meal by its key is split only on a person's split_85.
+  const mealAnswer = points.some((d) => d.id === 'consumo_restaurante')
+    ? (answers.consumo_restaurante ?? effectiveThresholds.restaurantPolicy)
+    : points.some((d) => d.id === FOOD_TO_CONFIRM) ? answers[FOOD_TO_CONFIRM] : undefined;
   const mealRate =
-    points.some((d) => d.id === 'consumo_restaurante') &&
-    (answers.consumo_restaurante ?? effectiveThresholds.restaurantPolicy) === RESTAURANT_SPLIT &&
+    mealAnswer === RESTAURANT_SPLIT &&
     (roleOverride === null || roleOverride === 'gasto')
       ? lawFigure(lisr, 'restaurantRate').value
       : null;
