@@ -46,7 +46,7 @@ import { confirmarConReintento, noEntendi, yesNoPrompt } from './kernel/confirma
 import { translateDomainError } from './entry-command.js';
 import type { Palette } from './palette.js';
 import { registerClosingFx } from './closing-fx-command.js';
-import { t } from '../i18n/index.js';
+import { t, type MessageParams, type TranslationKey } from '../i18n/index.js';
 import {
   abortedByUser,
   blockedByState,
@@ -348,6 +348,19 @@ function writeDossierDraft(destination: string, pack: ClosingPack): string {
  * el mismo criterio que la hoja `close`, porque las dos superficies tienen
  * que contestar sobre EL MISMO mes o una previsualización no previsualiza.
  */
+/**
+ * MNE-001-782. A row of `closing explain` that comes from a keyed finding has
+ * its text painted here, at the edge, in the reader's language, as `ledger
+ * check` paints the same finding; `detail_key` and `detail_params` stay on the
+ * row. A row without a key comes back as it came.
+ */
+export function paintKeyedRow(row: Row): Row {
+  const { detail_key: key, detail_params: params } = row;
+  return typeof key === 'string'
+    ? { ...row, detalle: t(key as TranslationKey, (params ?? {}) as MessageParams) }
+    : row;
+}
+
 async function periodoOMasViejo(ctx: AgentContext, nombre?: string): Promise<ClosablePeriod> {
   const periodos = await listClosablePeriods(ctx);
   if (periodos.length === 0) {
@@ -708,6 +721,7 @@ export function registerClosingCommand(program: Command, deps: ClosingCommandDep
           limit: opts.limit,
         });
 
+        const rows = explicacion.renglones.map(paintKeyedRow);
         if (!legible(opts)) {
           // Los renglones SON las filas — un csv de ofensores con `-o` es el
           // anexo que pide un auditor. El total real viaja en el sobre
@@ -715,7 +729,7 @@ export function registerClosingCommand(program: Command, deps: ClosingCommandDep
           // remedy travels IN each row (#99): as a stderr note only, the csv
           // annex and the json a script reads lost it.
           render(
-            explicacion.renglones.map((r) => ({ ...r, fix_with: explicacion.remedio })),
+            rows.map((r) => ({ ...r, fix_with: explicacion.remedio })),
             { ...opts, total: explicacion.total }
           );
           if (explicacion.total > 0) {
@@ -734,7 +748,8 @@ export function registerClosingCommand(program: Command, deps: ClosingCommandDep
           return ExitCode.OK;
         }
         out.write('\n');
-        render(explicacion.renglones, {
+        // A person reads the text: the key and its params stay in the machine formats.
+        render(rows.map(({ detail_key: _key, detail_params: _params, ...r }) => r), {
           format: 'table',
           total: explicacion.total,
         });

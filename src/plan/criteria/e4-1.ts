@@ -3102,7 +3102,7 @@ export const E4_1: Criterio[] = [
     paquete: 'E4.1',
     id: 'overtime-exempt-by-fraction-one-as-the-panel-says',
     enunciado:
-      'Overtime is exempt by half, up to 5 UMA of the payment date per week of the period and within the dated LFT limit (LISR art. 93 fr. I), and in full for a worker who earns the minimum wage of their zone, unless the panel key overtime_isr_exemption says to tax it whole',
+      'Overtime is exempt by half, up to 5 UMA of the payment date per week of the period and within the dated LFT limit (LISR art. 93 fr. I), and in full for a worker who earns the minimum wage of their zone, unless the panel key overtime_isr_exemption says to tax it whole; the rest day worked shares that exemption and its room',
     mutantes: [
       {
         archivo: 'src/services/payroll/mx/isr-exemption.ts',
@@ -3160,6 +3160,20 @@ export const E4_1: Criterio[] = [
         porque:
           'THE DEFECT OF MNE-001-633, made worse: the overtime of a worker who earns the minimum wage of their zone is taxed whole, while fr. I exempts all of it',
       },
+      {
+        archivo: 'src/services/payroll/mx/isr-exemption.ts',
+        de: '} else if (mx && e.earning_type === REST_DAY_WORKED_EARNING) {',
+        a: "} else if (mx && e.earning_type === 'rest_day_worked_by_law') {",
+        porque:
+          'THE DEFECT OF MNE-001-937: the rest day worked falls back to the plain branch and is taxed whole, while fr. I exempts it in the same words as the overtime',
+      },
+      {
+        archivo: 'src/services/payroll/mx/isr-exemption.ts',
+        de: "AND pe.earning_type IN ('overtime', 'rest_day_worked')",
+        a: "AND pe.earning_type = 'overtime'",
+        porque:
+          'the rest day exempted in an off-cycle run of the period stops coming off the room it shares with the overtime: the same weeks get the 5 UMA twice, and ISR is under-withheld',
+      },
     ],
     evaluar: () => {
       // #297 (MNE-001-110). Fraction I: half the double-paid overtime, capped
@@ -3190,6 +3204,13 @@ export const E4_1: Criterio[] = [
           !/annualSalary: emp\.annual_salary,/.test(codigoDe('src/services/payroll/common/paycheck-service.ts'))) {
         return falla('the overtime of a worker who earns the minimum wage of their zone is no longer exempt in full (fr. I, first sentence, MNE-001-633)');
       }
+      if (!/\} else if \(mx && e\.earning_type === REST_DAY_WORKED_EARNING\) \{/.test(src) ||
+          !/export const REST_DAY_WORKED_EARNING = 'rest_day_worked';/.test(src)) {
+        return falla('the rest day worked has no fr. I branch: it is taxed whole again (MNE-001-937)');
+      }
+      if (!/AND pe\.earning_type IN \('overtime', 'rest_day_worked'\)/.test(src)) {
+        return falla('the rest day worked of other runs of the period no longer shares the overtime room (MNE-001-937)');
+      }
       if (!/getPolicy\(\{ tenantId: mx\.tenantId, entityId: mx\.entityId \}, OVERTIME_POLICY_KEY\)/.test(src)) {
         return falla('the overtime_isr_exemption key has no reader: the panel decides nothing');
       }
@@ -3209,8 +3230,9 @@ export const E4_1: Criterio[] = [
       if (!existe(unit) || !/1256\.89/.test(crudoDe(unit))) {
         return falla('no unit test pins 5 × 117.31 × 15/7 for a quincena of overtime');
       }
-      return existe('tests/integration/mne-001-110-overtime-exemption.int.spec.ts')
-        ? ok('overtime is split by half against 5 UMA a week of the payment date, within the dated LFT limit, as the panel says')
+      return existe('tests/integration/mne-001-110-overtime-exemption.int.spec.ts') &&
+        existe('tests/integration/mne-001-937-rest-day-worked-exemption.int.spec.ts')
+        ? ok('overtime and the rest day worked are split by half against one room of 5 UMA a week of the payment date, overtime within the dated LFT limit, as the panel says')
         : falla('no test RUNS the overtime exemption against a migrated database');
     },
   },
