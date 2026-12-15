@@ -135,6 +135,7 @@ Fuera de `src/`: `tests/` (unitarias por módulo, `tests/integration/` contra Po
 - `tests/ai/ingest-service.spec.ts`
 - `tests/ai/memoria-en-conflicto.spec.ts`
 - `tests/ai/tools/policy-tools.spec.ts`
+- `tests/cli/assets-family-by-key.spec.ts`
 - `tests/cli/bank-command.spec.ts`
 - `tests/cli/diot-command.spec.ts`
 - `tests/cli/e-accounting-command.spec.ts`

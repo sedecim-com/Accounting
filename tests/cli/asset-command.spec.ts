@@ -58,7 +58,7 @@ let violations: ReturnType<typeof auditProgram>;
  */
 const risks = new Map<string, ReturnType<typeof riskOf>>();
 
-const LEAVES = ['asset create', 'asset edit', 'asset retire', 'asset dispose', 'asset restore', 'asset category seed', 'depreciation run', 'depreciation post'];
+const LEAVES = ['asset create', 'asset edit', 'asset retire', 'asset dispose', 'asset restore', 'asset book diff', 'asset category seed', 'depreciation run', 'depreciation post'];
 
 beforeAll(() => {
   program = new Command('mnemosine');
@@ -91,7 +91,7 @@ describe('the rulebook', () => {
     expect(violations).toEqual([]);
   });
 
-  it('ships exactly the declared leaves (three of phase 1, category seed of #322, asset edit and asset retire of MNE-001-880, asset dispose and asset restore of MNE-001-879) and no invented surface', () => {
+  it('ships exactly the declared leaves (three of phase 1, category seed of #322, asset edit and asset retire of MNE-001-880, asset dispose and asset restore of MNE-001-879, asset book diff of MNE-001-885) and no invented surface', () => {
     const hojas: string[] = [];
     const walk = (cmd: Command, prefix: string[]) => {
       const path = [...prefix, cmd.name()];
@@ -117,6 +117,8 @@ describe('the bilingual surface', () => {
   const ALIASES: Record<string, string> = {
     asset: 'activo',
     'asset create': 'crear',
+    'asset book': 'libro',
+    'asset book diff': 'comparar',
     'asset category': 'categoria',
     'asset category seed': 'sembrar',
     depreciation: 'depreciacion',
@@ -277,6 +279,12 @@ describe('the flags the catalog names', () => {
     expect(risks.get('asset restore')?.writes).toBe(
       'a reversing journal_entry of the disposal, posted + account_balances; fixed_assets back to the state it had before the disposal; audit_log'
     );
+  });
+
+  it('`asset book diff` compares the two books: a read the agent may call, on the verb `diff` (MNE-001-885 part 2)', () => {
+    expect(VERBS.diff).toBe('comparar');
+    expect(longs('asset book diff')).toEqual(expect.arrayContaining(['--as-of', '--entity', '--format', '--output']));
+    expect(risks.get('asset book diff')).toMatchObject({ risk: 'lectura', agentAllowed: true });
   });
 
   it('never claims -m for the asset model: that letter is the AI model', () => {

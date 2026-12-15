@@ -49,9 +49,9 @@ deja de escribirse es el RECUENTO. La pregunta distinta
 
 ### Cuánto de este catálogo existe ya
 
-El binario ejecuta hoy **325 comandos** repartidos en **83 familias** de primer nivel. De las **1667** filas del catálogo, **308** (18.5 %) ya se pueden invocar.
+El binario ejecuta hoy **326 comandos** repartidos en **83 familias** de primer nivel. De las **1667** filas del catálogo, **309** (18.5 %) ya se pueden invocar.
 
-Del motor que cada comando necesita, **342** filas lo declaran completo, **373** a medias y **952** inexistente.
+Del motor que cada comando necesita, **342** filas lo declaran completo, **374** a medias y **951** inexistente.
 
 **Fase 1** —«sin esto no se puede llevar una contabilidad completa desde el CLI»— son **401** filas, de las que **230** ya se teclean.
 
@@ -73,9 +73,9 @@ Contadas por COMANDO, las 1667 filas son **1645 rutas únicas**: **17 rutas** es
 | `entity` | 13 | 9 |
 | `cfdi` | 46 | 8 |
 | `report` | 32 | 8 |
+| `asset` | 67 | 7 |
 | `closing` | 37 | 7 |
 | `e-accounting` | 12 | 7 |
-| `asset` | 67 | 6 |
 | `period` | 15 | 6 |
 
 **1 de 604** citas `archivo:línea` ya no resuelven — 1 a archivos que se borraron (src/services/integrations/email/sendgrid-adapter.ts).
@@ -1399,7 +1399,7 @@ Cuatro hallazgos de la verificación cambian el diseño y hay que decirlos antes
 | `mnemosine asset category archive <id>` · `activo categoria archivar` | Retira una categoría del uso activo e impide asignarla a activos nuevos, sin tocar los existentes ni su historia | `--reason`, `--dry-run` | 🟡 src/database/migrations/003_banking_assets_inventory.sql:126 (`is_active BOOLEAN NOT NULL DEFAULT true`) | escritura | ✓ | 2 |
 | `mnemosine asset book create <code>` · `activo libro crear` | Declara un libro de depreciación (`contable`, `fiscal-mx`, `fiscal-us`, `ifrs`) y cuál de ellos contabiliza al GL | `--posting`, `--convention`, `--proration`, `--currency`, `--dry-run`, `--yes`, `--idempotency-key` | ❌ `fixed_assets` sólo tiene `book_depreciation_method` y `tax_depreciation_method` sueltos (003:145); no hay tabla de libros, ni marca de cuál postea, ni valores financieros por (activo, libro) | escritura | ✗ | 2 |
 | `mnemosine asset book list` · `activo libro listar` | Lista los libros de la entidad, cuál postea y el último periodo corrido en cada uno | `--json` | ❌ depende de la tabla de libros y de la tabla de corridas | lectura | ✓ | 2 |
-| `mnemosine asset book diff` · `activo libro comparar` | Diferencia temporal por activo y por clase entre dos libros, insumo de NIF D-4 / ASC 740 | `--vs`, `--as-of`, `--by-class`, `--format`, `--output` | ❌ | lectura | ✓ | 2 |
+| `mnemosine asset book diff` · `activo libro comparar` | Diferencia temporal por activo y por clase entre dos libros, insumo de NIF D-4 / ASC 740 | `--vs`, `--as-of`, `--by-class`, `--format`, `--output` | 🟡 **hecha en MNE-001-885 (#1069), parte 2**, por activo: `assetBookDiff` (src/services/assets/asset-book-diff.ts) suma, hasta `--as-of`, los renglones vivos del libro que contabiliza el panel (`base_depreciacion`) y, en los mismos meses, los renglones sin contabilizar que cada corrida escribe del otro (parte 1), e imprime contable, fiscal y diferencia (fiscal − contable). Un mes reversado y no vuelto a correr no entra en ninguna columna; pasado el fin del calendario contabilizado, el otro libro sigue contando; nombra los meses sin renglón del otro libro y el activo con renglones contabilizados en el libro que el panel ya no contabiliza; deja fuera el activo dado de baja a la fecha. Falta: `--vs` y `--by-class` (hoy hay dos libros y no hay tabla de libros) | lectura | ✓ | 2 |
 | `mnemosine asset map set <category>` · `activo mapeo fijar` | Fija el mapeo cuenta-rol de una categoría: activo 15x, depreciación acumulada 171.xx, deterioro 172.xx, gasto 613.xx o costo 504.xx | `--role`, `--account`, `--dry-run` | 🟡 src/database/migrations/015_account_roles.sql:9 (`account_roles(entity_id, role, qualifier)` — el `qualifier` es la dimensión de categoría) · 018_fix_account_roles_unique.sql:33 (unicidad parcial). **Los roles `depreciacion_acumulada`, `deterioro` y `costo_produccion` no existen en `ROLE_MAP` (account-roles-seed.ts:119) y hay que añadirlos** | escritura | ✓ | 2 |
 | `mnemosine asset map check` · `activo mapeo verificar` | Verifica que toda categoría tenga las tres cuentas resueltas y que el agrupador declarado coincida con el Anexo 24 | `--check`, `--strict`, `--json` | ❌ la mitad de cuentas se puede validar contra `account_roles` (015:9), pero el catálogo Anexo 24 no existe en el repo | lectura | ✓ | 2 |
 | `mnemosine inpc import --file <path>` · `inpc importar` | Carga la tabla mensual del INPC publicada por INEGI/DOF como dato de referencia de la instalación, de forma idempotente por mes | `--file`, `--source`, `--dry-run`, `--idempotency-key` | ❌ verificado: la cadena "INPC" sólo aparece en cinco líneas de prosa de `src/ai/docs/*.md`; no hay tabla, ni carga, ni cálculo | escritura | ✓ | 2 |
