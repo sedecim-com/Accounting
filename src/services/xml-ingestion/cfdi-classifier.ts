@@ -41,6 +41,12 @@ export interface ProposedLine {
    * the line by concept at that share. Absent, the line carries them whole.
    */
   shareOfConcepts?: string;
+  /**
+   * MNE-001-1056: the VAT of the CFDI this expense line carries in its debit,
+   * before any share of it, on an entity whose purchase tax is cost. The
+   * posting plan opens the line by concept with each concept's own VAT.
+   */
+  vatInCost?: string;
 }
 
 export interface PendingDecision {
@@ -141,6 +147,14 @@ export interface ClassifyOptions {
    * used as written.
    */
   cashBasisVat?: boolean;
+  /**
+   * MNE-001-1056: `true` when the caller has read that the entity's purchase
+   * tax is cost (`purchaseTaxIsCost`: an entity of the United States). The VAT
+   * of a received CFDI is then not recovered: it joins the expense line, as
+   * `bill approve` puts sales tax into the cost of a bill's lines, and no line
+   * asks a creditable-tax role. Absent, the VAT keeps its role.
+   */
+  purchaseTaxIsCost?: boolean;
   /** Policy-resolved thresholds; without them the defaults are used. */
   thresholds?: PolicyThresholds;
   /** Where the withholding rates are read; Postgres' `legal_parameters` by default. */
@@ -508,18 +522,23 @@ export async function classifyParsed(
   // An asset or an inventory answered non-deductible, under `vat_to_non_deductible_expense`:
   // the purchase keeps its price and its IVA, not creditable (LIVA art. 5o. fr. I), is one
   // debit to the non-deductible expense, as the split meal's below.
-  const vatApart = 'vatToNonDeductible' in byDocument;
+  // MNE-001-1056: on an entity whose purchase tax is cost the VAT is cost of the purchase, whatever the answer.
+  const vatIntoCost = opts.purchaseTaxIsCost === true && facts.direction === 'recibido';
+  const vatApart = 'vatToNonDeductible' in byDocument && !vatIntoCost;
 
   // MNE-001-906 · The IVA of an expense that is not deductible is not creditable
   // (LIVA art. 5o. fr. I). When an answer sends the expense line to the
   // non-deductible role, the IVA the CFDI transfers joins that line and no line
   // reaches an IVA role: one debit, as the AP door's draft moves both
   // (cash-deductibility.ts). Withholdings, IEPS and local taxes keep their lines.
+  // MNE-001-1056: the same on an entity whose purchase tax is cost, where the
+  // VAT is no credit at all: it joins the expense line, whichever role an answer
+  // gives that line, and a meal under split_85 splits it with the line.
   const receivedVat = reclassRoles('received');
   const isReceivedVat = (t: (typeof matched.posting)[number]): boolean =>
     t.side === 'debit' && (t.role === receivedVat.from || t.role === receivedVat.to);
   const vatWithExpense =
-    roleOverride === 'gasto_no_deducible' && matched.posting.some((t) => t.role === 'gasto')
+    (roleOverride === 'gasto_no_deducible' || vatIntoCost) && matched.posting.some((t) => t.role === 'gasto')
       ? matched.posting.filter(isReceivedVat).reduce((sum, t) => sum.plus(t.amount(facts)), new Decimal(0))
       : null;
 
@@ -572,12 +591,15 @@ export async function classifyParsed(
       accountName: acct?.name ?? null,
       debit: t.side === 'debit' ? round2(amount) : null,
       credit: t.side === 'credit' ? round2(amount) : null,
-      description: withItsVat
-        ? 'Non-deductible expense with its VAT, which is not creditable (LIVA art. 5-I)'
-        : split && t.role === 'gasto'
-          ? `Deductible share of the meal, ${mealRate} (LISR art. 28 fr. XX)`
+      description: split && t.role === 'gasto'
+        ? `Deductible share of the meal, ${mealRate} (LISR art. 28 fr. XX)`
+        : withItsVat
+          ? vatIntoCost
+            ? 'Purchase with its VAT, which this entity does not recover: it is cost of the purchase'
+            : 'Non-deductible expense with its VAT, which is not creditable (LIVA art. 5-I)'
           : released ? released.description : t.description,
       ...(split && t.role === 'gasto' ? { shareOfConcepts: mealRate } : {}),
+      ...(withItsVat && vatIntoCost ? { vatInCost: vatWithExpense.toFixed(2) } : {}),
     });
   }
   if ((mealRate !== null || vatApart) && notDeductibleApart.greaterThan(0)) {

@@ -6,6 +6,7 @@ import type { AccountRole } from './cfdi-taxonomy.js';
 import { NO_ELIGIBLE_SUGGESTION, pickLineAccount } from './expense-line-account.js';
 import type { ErrorMessageKey } from '../../utils/errors.js';
 import type { BorderRegionDeclaration } from '../jurisdiction/border-region.js';
+import { spreadTaxOverLines } from '../accounting/purchase-tax-cost.js';
 
 // ============================================================
 // DEL VEREDICTO AL ASIENTO.
@@ -92,6 +93,8 @@ export interface RenglonDocumento {
   importe: number;
   /** The concept's own Descuento; only the revenue opening reads it. */
   discount?: number;
+  /** MNE-001-1056: the concept's own VAT (002 transfers); only an expense line that carries the VAT reads it. */
+  vat?: number;
   account_id?: string | null;
   suggested_account_id?: string | null;
   cost_center_id?: string;
@@ -171,6 +174,8 @@ export interface OpcionesPlan {
   thresholds?: PolicyThresholds;
   /** MNE-001-742: `false` on an entity that does not keep Mexican books; see `ClassifyOptions.cashBasisVat`. */
   cashBasisVat?: boolean;
+  /** MNE-001-1056: `true` on an entity whose purchase tax is cost; see `ClassifyOptions.purchaseTaxIsCost`. */
+  purchaseTaxIsCost?: boolean;
   /** MNE-001-894: the entity's functional currency; see `ClassifyOptions.functionalCurrency`. */
   functionalCurrency?: string;
   /** MNE-001-894: the rate the door converts a received CFDI in another currency at; see `ClassifyOptions.foreignRate`. */
@@ -222,6 +227,7 @@ export async function planearAsiento(opts: OpcionesPlan): Promise<PlanDeAsiento>
     answers: opts.answers,
     thresholds: opts.thresholds,
     cashBasisVat: opts.cashBasisVat,
+    purchaseTaxIsCost: opts.purchaseTaxIsCost,
     functionalCurrency: opts.functionalCurrency,
     foreignRate: opts.foreignRate,
     substitutedBill: opts.substitutedBill,
@@ -254,11 +260,19 @@ export async function planearAsiento(opts: OpcionesPlan): Promise<PlanDeAsiento>
   // each concept at that share. The cut is cumulative, at the cent, so the parts add up to the share
   // of the concepts' sum, which is the line's own amount when the concepts add up to the CFDI.
   const share = lineasGasto.length === 1 ? lineasGasto[0].shareOfConcepts : undefined;
+  // MNE-001-1056: the VAT an expense line carries as cost rides on each concept, by the concept's own
+  // VAT (by its amount when no concept states one), the cent on the largest, before any share.
+  const vatInCost = lineasGasto.reduce((s, l) => s.plus(l.vatInCost ?? 0), new Decimal(0));
+  const conceptBases = opts.renglones.map((r) => new Decimal(r.importe));
+  const vatShares = vatInCost.greaterThan(0) && conceptBases.reduce((s, i) => s.plus(i), new Decimal(0)).greaterThan(0)
+    ? spreadTaxOverLines(conceptBases, vatInCost, 2, opts.referencia, opts.renglones.map((r) => r.vat ?? 0))
+    : null;
+  const conceptAmounts = conceptBases.map((i, k) => (vatShares ? i.plus(vatShares[k]) : i));
   let running = new Decimal(0);
-  const lineAmounts = opts.renglones.map((r) => {
-    if (!share) return new Decimal(r.importe);
+  const lineAmounts = conceptAmounts.map((amount) => {
+    if (!share) return amount;
     const before = running.times(share).toDecimalPlaces(2);
-    running = running.plus(r.importe);
+    running = running.plus(amount);
     return running.times(share).toDecimalPlaces(2).minus(before);
   });
   const sumaRenglones = lineAmounts.reduce((s, i) => s.plus(i), new Decimal(0));
