@@ -2375,9 +2375,43 @@ export async function queryIepsTakenByRows(
 // ------------------------------------------------------------
 
 /**
+ * SQL: a bank account's GL line in the account's own currency, debit-positive
+ * (`amount`), and the condition that keeps only the lines that count in that
+ * currency (`counts`). `line` and `bank` are the aliases of
+ * `journal_entry_lines` and `bank_accounts`, `entityParam` the placeholder of
+ * the entity id (the functional currency is read in the SQL, as in
+ * `bookAmountDueSql`).
+ *
+ * Decision review #1501 · RCFF art. 33 apartado A fr. IV and apartado B fr.
+ * XIV: deposits and withdrawals are reconciled against the bank's statement,
+ * and a foreign-currency account's statement is in that currency. Such an
+ * account reads its lines' foreign columns in its own currency; a line with no
+ * foreign amount in it (the closing revaluation, which moves only the
+ * functional book value) is no money the bank moved and is left out. An
+ * account in the functional currency reads the functional columns, as before.
+ * One expression for the book balance and both book-item readers, so the
+ * three never weigh a line differently.
+ */
+export function bankLineInAccountCurrencySql(
+  line: string,
+  bank: string,
+  entityParam: string
+): { amount: string; counts: string } {
+  const functional = `(SELECT functional_currency FROM legal_entities WHERE id = ${entityParam})`;
+  return {
+    amount:
+      `CASE WHEN ${bank}.currency_code = ${functional} ` +
+      `THEN COALESCE(${line}.debit_amount, 0) - COALESCE(${line}.credit_amount, 0) ` +
+      `ELSE COALESCE(${line}.foreign_debit, 0) - COALESCE(${line}.foreign_credit, 0) END`,
+    counts: `(${bank}.currency_code = ${functional} OR ${line}.currency_code = ${bank}.currency_code)`,
+  };
+}
+
+/**
  * The book balance of a bank account up to a date: the posted lines on its
  * GL account, debit-positive and cumulative (not the period's movement, since
- * the bank's balance is cumulative too), closing entries included.
+ * the bank's balance is cumulative too), closing entries included. In the
+ * account's own currency (`bankLineInAccountCurrencySql`, #1501).
  *
  * Both ends are bound to the entity, as in book-items: the link between the
  * bank account and the ledger is `gl_account_id`, and a mis-captured mapping
@@ -2395,13 +2429,15 @@ export async function queryBankBookBalanceAsOf(
   asOf: string,
   client?: pg.PoolClient
 ): Promise<string> {
-  const text = `SELECT COALESCE(SUM(COALESCE(l.debit_amount, 0) - COALESCE(l.credit_amount, 0)), 0)::text AS balance
+  const inAccountCurrency = bankLineInAccountCurrencySql('l', 'ba', '$2');
+  const text = `SELECT COALESCE(SUM(${inAccountCurrency.amount}), 0)::text AS balance
                  FROM journal_entry_lines l
                  JOIN journal_entries j ON j.id = l.journal_entry_id
                  JOIN bank_accounts ba ON ba.gl_account_id = l.account_id
                 WHERE ba.id = $1 AND ba.entity_id = $2 AND j.entity_id = $2
                   AND j.status = 'posted'
-                  AND j.entry_date <= $3::date`;
+                  AND j.entry_date <= $3::date
+                  AND ${inAccountCurrency.counts}`;
   const values = [bankAccountId, entityId, asOf];
   const r = client
     ? await client.query<{ balance: string }>(text, values)

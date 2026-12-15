@@ -1655,12 +1655,17 @@ describe('the bank reconciliation and fee VAT reads (MNE-001-621)', () => {
     return { clientQuery, client: { query: clientQuery } as never };
   };
   const call = (clientQuery: Mock) => clientQuery.mock.calls[0] as [string, unknown[]];
+  // #1501: in the account's own currency; a foreign account reads the foreign
+  // columns of the lines in its currency, a functional one as before.
+  const FUNCTIONAL = '(SELECT functional_currency FROM legal_entities WHERE id = $2)';
   const BOOK_BALANCE =
-    'SELECT COALESCE(SUM(COALESCE(l.debit_amount, 0) - COALESCE(l.credit_amount, 0)), 0)::text AS balance ' +
+    `SELECT COALESCE(SUM(CASE WHEN ba.currency_code = ${FUNCTIONAL} ` +
+    'THEN COALESCE(l.debit_amount, 0) - COALESCE(l.credit_amount, 0) ' +
+    'ELSE COALESCE(l.foreign_debit, 0) - COALESCE(l.foreign_credit, 0) END), 0)::text AS balance ' +
     'FROM journal_entry_lines l JOIN journal_entries j ON j.id = l.journal_entry_id ' +
     'JOIN bank_accounts ba ON ba.gl_account_id = l.account_id ' +
     "WHERE ba.id = $1 AND ba.entity_id = $2 AND j.entity_id = $2 AND j.status = 'posted' " +
-    'AND j.entry_date <= $3::date';
+    `AND j.entry_date <= $3::date AND (ba.currency_code = ${FUNCTIONAL} OR l.currency_code = ba.currency_code)`;
   const FEE_VAT_PARKED =
     'SELECT COALESCE(SUM(COALESCE(l.debit_amount, 0) - COALESCE(l.credit_amount, 0)), 0)::text AS parked ' +
     'FROM journal_entry_lines l JOIN journal_entries je ON je.id = l.journal_entry_id ' +

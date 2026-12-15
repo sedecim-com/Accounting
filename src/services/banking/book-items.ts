@@ -1,6 +1,7 @@
 import type pg from 'pg';
 import { query } from '../../database/connection.js';
 import { ValidationError } from '../../utils/errors.js';
+import { bankLineInAccountCurrencySql } from '../reporting/report-service.js';
 
 // ============================================================
 // EL OTRO LADO DEL COTEJO (F05b)
@@ -109,6 +110,8 @@ export async function listarPartidasDeLibros(
     condiciones.push(`AND (CURRENT_DATE - je.entry_date) > $${params.length}::int`);
   }
 
+  // #1501: in the account's own currency, as the book balance reads it.
+  const inAccountCurrency = bankLineInAccountCurrencySql('jel', 'ba', '$1');
   const r = await query<FilaPartida>(
     // LA ENTIDAD ACOTA LOS DOS EXTREMOS DEL JOIN, no uno.
     //
@@ -126,7 +129,7 @@ export async function listarPartidasDeLibros(
             je.id                                         AS entry_id,
             je.entry_number,
             to_char(je.entry_date, 'YYYY-MM-DD')          AS fecha,
-            (COALESCE(jel.debit_amount, 0) - COALESCE(jel.credit_amount, 0))::text AS importe,
+            (${inAccountCurrency.amount})::text AS importe,
             COALESCE(NULLIF(jel.description, ''), je.description, '') AS descripcion,
             (CURRENT_DATE - je.entry_date)::int           AS antiguedad_dias,
             jel.is_reconciled                             AS sellada
@@ -138,6 +141,7 @@ export async function listarPartidasDeLibros(
         AND ba.id = $2
         AND je.status = 'posted'
         AND jel.is_reconciled = false
+        AND ${inAccountCurrency.counts}
         ${condiciones.join('\n        ')}
       ORDER BY je.entry_date ASC, je.entry_number ASC, jel.line_number ASC`,
     params
