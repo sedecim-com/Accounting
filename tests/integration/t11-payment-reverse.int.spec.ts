@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeAll, afterAll } from 'vitest';
+import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
 import { Command } from 'commander';
 import { v4 as uuidv4 } from 'uuid';
 import Decimal from 'decimal.js';
@@ -314,5 +314,123 @@ describe('payment reverse from the terminal', () => {
       [paymentId]
     );
     expect(mirrors.rows).toHaveLength(1);
+  }, 120_000);
+});
+
+/**
+ * MNE-001-745 · With no `--date`, a reversal is dated today in the entity's
+ * zone (`zona_horaria`, default America/Mexico_City), never the process
+ * clock, as `payment apply` and `payment unapply` are since MNE-001-678. The
+ * process runs in UTC, as the server does, at 01:00 on September 1st: 19:00 on
+ * August 31st in Mexico City. Read with `toCalendarDate(new Date())`, the
+ * reversal took September 1st, moving the mirror out of the payment's month,
+ * and a reversal dated September 1st was not refused as future. Only `Date`
+ * is faked: pg's timers keep running.
+ */
+describe('MNE-001-745 · payment reverse at 19:00 on August 31st in Mexico City, on a UTC process', () => {
+  const EVENING_IN_MEXICO_CITY = new Date('2026-09-01T01:00:00Z');
+  const originalTz = process.env.TZ;
+
+  async function atEveningInMexicoCity<T>(body: () => Promise<T>): Promise<T> {
+    process.env.TZ = 'UTC';
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(EVENING_IN_MEXICO_CITY);
+    try {
+      return await body();
+    } finally {
+      vi.useRealTimers();
+      process.env.TZ = originalTz;
+    }
+  }
+
+  /** The mirror of each entry of the payment: its day and its period. */
+  async function mirrorsOf(paymentId: string) {
+    const r = await query<{ day: string; period: string }>(
+      `SELECT to_char(m.entry_date, 'YYYY-MM-DD') AS day, m.fiscal_period_id::text AS period
+         FROM journal_entries je JOIN journal_entries m ON m.id = je.reversed_by_entry_id
+        WHERE je.source_id = $1 AND je.entity_id = $2
+        ORDER BY je.created_at`,
+      [paymentId, f.entityId]
+    );
+    return r.rows;
+  }
+
+  it('with no date it takes August 31st: the mirror stays in August and the closed row and the payment carry that day', async () => {
+    const { billId, vendorId } = await approvedBill(f, '1000.00', '160.00');
+    const paymentId = await paidWithBill(f, billId, vendorId, '1160.00');
+
+    const r = await atEveningInMexicoCity(() =>
+      reverseVendorPayment(f.entityId, paymentId, { reason: 'Transferencia devuelta' }, f.userId)
+    );
+
+    expect(r.date).toBe('2026-08-31');
+    expect(await mirrorsOf(paymentId)).toEqual([{ day: '2026-08-31', period: f.periodos[8] }]);
+    expect(await paymentRow(paymentId)).toEqual({ status: 'reversed', reversed_on: '2026-08-31' });
+    const row = await query<{ d: string }>(
+      `SELECT to_char(unapplied_at, 'YYYY-MM-DD') AS d FROM payment_applications WHERE payment_id = $1`,
+      [paymentId]
+    );
+    expect(row.rows).toEqual([{ d: '2026-08-31' }]);
+    for (const [code, net] of Object.entries(await netLeftOf(paymentId))) expect(net, `account ${code}`).toBe('0.00');
+  }, 120_000);
+
+  it('September 1st is still the future in Mexico City: refused, and nothing is written', async () => {
+    const { billId, vendorId } = await approvedBill(f, '1000.00', '160.00');
+    const paymentId = await paidWithBill(f, billId, vendorId, '1160.00');
+
+    await atEveningInMexicoCity(() =>
+      expect(
+        reverseVendorPayment(f.entityId, paymentId, { reason: 'x', date: '2026-09-01' }, f.userId)
+      ).rejects.toThrow(/future \(2026-09-01\)/)
+    );
+
+    expect(await paymentRow(paymentId)).toEqual({ status: 'completed', reversed_on: null });
+    expect(await mirrorsOf(paymentId)).toEqual([]);
+    expect(await billRow(billId)).toMatchObject({ amount_due: '0.0000', status: 'paid' });
+  }, 120_000);
+
+  it('the terminal with no --date previews and writes August 31st', async () => {
+    const plain = {
+      dim: (x: string) => x, bold: (x: string) => x, cyan: (x: string) => x,
+      red: (x: string) => x, green: (x: string) => x, yellow: (x: string) => x,
+    };
+    const { billId, vendorId } = await approvedBill(f, '500.00', '80.00');
+    const paymentId = await paidWithBill(f, billId, vendorId, '580.00');
+    const pay = (await query<{ n: string }>(
+      'SELECT payment_number AS n FROM vendor_payments WHERE id = $1 AND entity_id = $2', [paymentId, f.entityId]
+    )).rows[0].n;
+
+    const cli = async (argv: string[]): Promise<{ exitCode?: number; out: string }> => {
+      let exitCode: number | undefined;
+      const out: string[] = [];
+      const write = process.stdout.write.bind(process.stdout);
+      const writeErr = process.stderr.write.bind(process.stderr);
+      process.stdout.write = ((c: string | Uint8Array) => { out.push(String(c)); return true; }) as typeof process.stdout.write;
+      process.stderr.write = ((c: string | Uint8Array) => { out.push(String(c)); return true; }) as typeof process.stderr.write;
+      try {
+        const p = new Command('mnemosine');
+        registerPaymentCommands(p, {
+          palette: plain,
+          shutdown: (c: number) => { exitCode = c; },
+          reportError: (e: unknown) => { out.push(`${(e as Error).message}\n`); },
+        });
+        await p.parseAsync(['node', 'mnemosine', ...argv, '-e', f.entityId, '-t', f.tenantId, '-y']);
+      } finally {
+        process.stdout.write = write;
+        process.stderr.write = writeErr;
+      }
+      return { exitCode, out: out.join('') };
+    };
+    const args = ['payment', 'reverse', pay, '--reason', 'Duplicate SPEI transfer returned'];
+
+    const dry = await atEveningInMexicoCity(() => cli([...args, '--dry-run']));
+    expect(dry.exitCode, dry.out).toBe(0);
+    expect(dry.out).toContain(`Would reverse ${pay} on 2026-08-31`);
+
+    const real = await atEveningInMexicoCity(() => cli([...args, '--json']));
+    expect(real.exitCode, real.out).toBe(0);
+    expect(real.out).toContain('"date": "2026-08-31"');
+    expect(await paymentRow(paymentId)).toEqual({ status: 'reversed', reversed_on: '2026-08-31' });
+    expect(await mirrorsOf(paymentId)).toEqual([{ day: '2026-08-31', period: f.periodos[8] }]);
   }, 120_000);
 });
