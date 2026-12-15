@@ -35,6 +35,7 @@ function line(overrides: Partial<JournalEntryLine>): JournalEntryLine {
 function mockRuleQueries(opts: {
   accounts?: Array<Record<string, unknown>>;
   periodStatus?: string;
+  coversDate?: boolean;
 } = {}) {
   const accounts = opts.accounts ?? [
     { id: 'acc-1', code: '6100', account_type: 'expense', normal_balance: 'debit', is_active: true, is_header: false, allow_manual_entries: true },
@@ -43,7 +44,9 @@ function mockRuleQueries(opts: {
   mockQuery.mockImplementation((sql?: unknown) => {
     const q = typeof sql === 'string' ? sql : '';
     if (q.includes('FROM fiscal_periods')) {
-      return Promise.resolve({ rows: [{ status: opts.periodStatus ?? 'open' }] });
+      return Promise.resolve({
+        rows: [{ status: opts.periodStatus ?? 'open', period_name: 'Periodo 1/2026', covers_date: opts.coversDate ?? true }],
+      });
     }
     return Promise.resolve({ rows: accounts });
   });
@@ -258,6 +261,26 @@ describe('periodStatusRule — estado del periodo fiscal', () => {
     mockRuleQueries({ periodStatus: 'open' });
     const result = await validateJournalEntry(ENTRY, balanceado);
     expect(result.warnings.filter((w) => /period/i.test(w))).toHaveLength(0);
+  });
+
+  // #1503 · posting accumulates by fiscal_period_id: a date outside it books another month.
+  it('BLOQUEA si la fecha del asiento cae fuera de su periodo, citando RCFF art. 33', async () => {
+    mockRuleQueries({ periodStatus: 'open', coversDate: false });
+    const result = await validateJournalEntry(
+      { ...ENTRY, entry_date: '2026-02-03' } as unknown as JournalEntry, balanceado
+    );
+    expect(result.isValid).toBe(false);
+    expect(result.errors.some((e) => e.includes('2026-02-03') && e.includes('RCFF art. 33'))).toBe(true);
+    const periodSql = mockQuery.mock.calls.find(([sql]) => String(sql).includes('FROM fiscal_periods'));
+    expect(periodSql?.[1]).toEqual(['fp-1', '2026-02-03']);
+  });
+
+  it('no objeta la fecha cuando el periodo la contiene', async () => {
+    mockRuleQueries({ periodStatus: 'open', coversDate: true });
+    const result = await validateJournalEntry(
+      { ...ENTRY, entry_date: '2026-01-20' } as unknown as JournalEntry, balanceado
+    );
+    expect(result.errors.filter((e) => /outside/.test(e))).toHaveLength(0);
   });
 });
 
