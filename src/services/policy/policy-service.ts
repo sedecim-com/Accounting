@@ -534,9 +534,11 @@ async function readPolicy(
   const spec = getPolicySpec(key);
 
   if (row?.status === 'resolved' && row.resolved_value !== null) {
+    // A retired option is read as the one that replaced it (decision review #1514).
+    row.resolved_value = currentOption(spec, row.resolved_value);
     validarDominio(spec, row.resolved_value);
     return { asked, effective: {
-      key, value: currentOption(spec, row.resolved_value), defined: true,
+      key, value: row.resolved_value, defined: true,
       question: policyWording(row).question,
       // The reviewer's note is STATE — what someone wrote when resolving — so
       // it stays on the row.
