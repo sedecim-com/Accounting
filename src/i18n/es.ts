@@ -734,6 +734,8 @@ export const ES: Record<keyof typeof EN, string> = {
     'La política {policy} vale "{value}" y este lector sólo entiende {known}. Corrígela en mnemosine pending.',
   'error.VALIDATION_ERROR.payroll.termination_reason':
     'termination_reason inválido o ausente: se esperaba {known}. Decide si hay prima de antigüedad, que en un trabajador antiguo es la prestación más grande del finiquito, así que no tiene valor por omisión.',
+  'error.VALIDATION_ERROR.payroll.vacation_days_taken':
+    'vacation_days_taken_current_year vale {value}: tiene que ser un número de días, cero o más. Una cuenta negativa pagaría días de vacaciones que nadie devengó.',
   // ---- MNE-001-815 · I9 by folder, part 7b: the findings and notes of src/services/payroll; see en.ts ----
   'payroll.finding.isn_sin_estado_en_el_trabajador':
     '{count} recibo(s) del periodo {start} a {end} suman {base} sin estado que los cause: el ISN de esa base no se puede calcular ni declarar. Captura el estado de trabajo del trabajador, o cambia la política isn_estado_que_causa a domicilio_fiscal si tu criterio es declararlo todo en el domicilio de la entidad.',

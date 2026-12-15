@@ -965,11 +965,14 @@ describe('LFT art. 87 — el aguinaldo tiene que mirar la fecha de alta', () => 
     //   salario   16 días × 500                     = 8.000,0000
     //   aguinaldo                                    = 3.780,8219
     //   prima     12 × 184/365 × 500 × 0,25          =   756,1644
+    //   vacaciones 12 × 184/365 × 500 (#1509)        = 3.024,6575
+    //   total                                         = 15.561,6438
     expect(f.salary_pending_days).toBe(16);
     expect(f.salary_pending_amount).toBe('8000.0000');
     expect(f.prima_vacacional_days).toBe('6.0493');
     expect(f.prima_vacacional_amount).toBe('756.1644');
-    expect(f.total).toBe('12536.9863');
+    expect(f.vacation_proportional_amount).toBe('3024.6575');
+    expect(f.total).toBe('15561.6438');
   }, 120_000);
 });
 
@@ -1040,14 +1043,16 @@ describe('los céntimos que un float redondea mal', () => {
     //   salario    3 × 275,0275                          =   825,0825
     //   aguinaldo  15 × 90/365 × 275,0275 = 371.287,125/365 = 1.017,2250
     //   prima      12 × 90/365 × 275,0275 × 0,25         =   203,4450
-    //   total                                             = 2.045,7525
+    //   vacaciones 12 × 90/365 × 275,0275 (#1509)         =   813,7800
+    //   total                                             = 2.859,5325
     expect(f.salary_pending_days).toBe(3);
     expect(f.salary_pending_amount).toBe('825.0825');
     expect(f.aguinaldo_days).toBe('3.6986');
     expect(f.aguinaldo_amount).toBe('1017.2250');
     expect(f.prima_vacacional_days).toBe('2.9589');
     expect(f.prima_vacacional_amount).toBe('203.4450');
-    expect(f.total).toBe('2045.7525');
+    expect(f.vacation_proportional_amount).toBe('813.7800');
+    expect(f.total).toBe('2859.5325');
 
     // LO QUE HACÍA EL CÓDIGO ANTERIOR, reproducido aquí con los MISMOS
     // números: coma flotante y `Math.round(x * 100) / 100`. No es un redondeo
@@ -1064,16 +1069,16 @@ describe('los céntimos que un float redondea mal', () => {
     // Y todos los importes salen como CADENA de cuatro decimales, no como number.
     for (const v of [
       f.salary_pending_amount, f.aguinaldo_amount, f.prima_vacacional_amount,
-      f.vacation_pending_amount, f.total, f.basis.daily_wage,
+      f.vacation_proportional_amount, f.vacation_pending_amount, f.total, f.basis.daily_wage,
     ]) {
       expect(typeof v).toBe('string');
       expect(v).toMatch(/^-?\d+\.\d{4}$/);
     }
 
-    // El total es la suma EXACTA de los cuatro conceptos que el recibo enumera.
+    // El total es la suma EXACTA de los conceptos que el recibo enumera.
     const suma = [
-      f.salary_pending_amount, f.aguinaldo_amount,
-      f.prima_vacacional_amount, f.vacation_pending_amount,
+      f.salary_pending_amount, f.aguinaldo_amount, f.prima_vacacional_amount,
+      f.vacation_proportional_amount, f.vacation_pending_amount, f.vacation_pending_premium_amount,
     ].reduce((s, x) => s.plus(x), new Decimal(0));
     expect(suma.toFixed(4)).toBe(f.total);
   }, 120_000);
