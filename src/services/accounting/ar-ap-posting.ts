@@ -363,8 +363,9 @@ export async function postInvoiceEntry(
  *
  * MNE-001-988: on an entity of the United States the tax is no IVA and is not
  * recovered: it is cost of the lines (IRS Pub. 334, «Sales tax»), split by
- * their amounts with the cent on the largest (`spreadTaxOverLines`), and no
- * tax line is posted.
+ * each line's own tax, or by their amounts when no line states one, with the
+ * cent on the largest (`spreadTaxOverLines`, MNE-001-1057), and no tax line is
+ * posted.
  */
 export async function postBillEntry(
   client: pg.PoolClient,
@@ -435,7 +436,8 @@ export async function postBillEntry(
       );
   const costs = taxIsCost && hasTax
     ? spreadTaxOverLines(
-        documentAmounts, bill.tax_amount, minorUnitDecimals(bill.currency_code || funcional), bill.bill_number
+        documentAmounts, bill.tax_amount, minorUnitDecimals(bill.currency_code || funcional), bill.bill_number,
+        lines.map((line) => line.tax_amount ?? 0)
       ).map((share, i) => new Decimal(documentAmounts[i]).plus(share).toFixed(4))
     : documentAmounts;
   const cargos: JeLine[] = lines.map((line, i) => ({
