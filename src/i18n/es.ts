@@ -4303,6 +4303,15 @@ export const ES: Record<keyof typeof EN, string> = {
     '{invoice} es del {invoiceDate}: el efectivo aplicado el {date} la saldaría antes de que existiera la venta. Fecha la aplicación el {invoiceDate} o después. No se aplicó nada.',
   'credit_note.advance.exceeds_invoiced_advance':
     'La nota de crédito {note} aplica un anticipo de {requested}, y el cliente {customer} tiene {available} en facturas de anticipo sin aplicar. No se posteó nada. El saldo a cuenta se aplica con `receipt apply`; un anticipo registrado con una póliza se aplica con una póliza.',
+  // #1513 (LIVA art. 7o.): a hand credit note takes the VAT of the price it lowers, and never more than the invoice has left.
+  'credit_note.create.vat_out_of_proportion':
+    'Nota de crédito de {subtotal} sobre la factura {invoice}: se dio un IVA de {vat}, y en la proporción de la factura {invoice} ({invoiceVat} de IVA sobre {invoiceSubtotal}) lleva {expected}. Una devolución o un descuento baja el IVA del precio que baja: omite --tax para tomar {expected}, o escribe uno a no más de 0.01 de él. No se escribió nada.',
+  'credit_note.create.exceeds_invoice_left':
+    'Una nota de crédito de {total} no cabe en la factura {invoice}: la factura es por {invoiced}, las notas de crédito que ya tiene suman {credited} y le quedan {left} por acreditar. Una nota de crédito nunca baja una factura más de lo que le queda. No se escribió nada.',
+  'credit_note.create.tax_required':
+    'Una nota de crédito sin factura ligada necesita su IVA explícito (--tax, 0 si no lleva): sin factura no hay proporción de la cual tomarlo. No se escribió nada.',
+  'credit_note.create.vat_without_relation':
+    'Una nota de crédito que devuelve {vat} de IVA tiene que decir qué operación baja: lígala a su factura con --invoice <ref>, o nombra el CFDI original con --relates-to <uuid>. Sin ninguna de las dos, su IVA es 0. No se escribió nada.',
   // MNE-001-489 (#692): why a received credit note waits for a person.
   'credit_note.received.refusal.not_received': 'El CFDI {note} es de {issuer} para {receiver}: la entidad no es su receptor. Sólo una nota de crédito que un proveedor le emitió a la entidad se contabiliza contra un gasto.',
   'credit_note.received.refusal.not_credit_note': 'El CFDI {note} es tipo {type} con TipoRelacion {relation}. Sólo un tipo E con TipoRelacion 01 (nota de crédito) o 03 (devolución) se contabiliza contra un gasto.',
@@ -9192,7 +9201,8 @@ export const ES: Record<keyof typeof EN, string> = {
     'Crea una nota de crédito en BORRADOR, ligada a su factura (vínculo fiscal) o suelta con un cliente explícito',
   'help.credit_note.create.option.type': 'uno de: {types}',
   'help.credit_note.create.option.amount': 'subtotal del crédito, antes de impuestos',
-  'help.credit_note.create.option.tax': 'parte de impuesto (IVA) del crédito',
+  'help.credit_note.create.option.tax':
+    'impuesto (IVA) del crédito; con --invoice, por omisión el de la proporción de la factura, y a lo más 0.01 distinto; sin ella, es obligatorio (en libros mexicanos, 0 salvo que --relates-to nombre el CFDI)',
   'help.credit_note.create.option.invoice':
     'la factura que acredita esta nota (recomendado: de ella depende el lado del IVA)',
   'help.credit_note.create.option.customer': 'el cliente, cuando no hay factura ligada',

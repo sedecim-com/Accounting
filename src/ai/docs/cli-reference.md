@@ -5966,7 +5966,10 @@ Options:
   -u, --user <email>       acting user, for attribution and permissions
   --type <type>            one of: devolucion, descuento, correccion, anticipo
   --amount <amount>        subtotal of the credit, before tax
-  --tax <amount>           tax (IVA) portion of the credit (default: "0")
+  --tax <amount>           tax (IVA) of the credit; with --invoice it defaults
+                           to the invoice's proportion and may differ from it by
+                           0.01 at most; without, it is required (on Mexican
+                           books, 0 unless --relates-to names the CFDI)
   --invoice <ref>          the invoice this note credits (recommended: it drives
                            the IVA side)
   --customer <ref>         customer, when there is no linked invoice
@@ -5980,8 +5983,8 @@ Options:
   -h, --help               display help for command
 
 Examples:
-  # A return tied to its invoice: the link is what drives the IVA side.
-  mnemosine credit-note create --type devolucion --invoice INV-2026-00042 --amount 5000.00 --tax 800.00 --memo "Devolucion de 4 piezas"
+  # A return tied to its invoice: with no --tax it takes the invoice's IVA proportion (5000.00 at 16 % -> 800.00).
+  mnemosine credit-note create --type devolucion --invoice INV-2026-00042 --amount 5000.00 --memo "Devolucion de 4 piezas"
   # A discount when the original invoice is not in the system, only its CFDI.
   mnemosine credit-note create --type descuento --customer "Grupo Alameda" --amount 2500.00 --tax 400.00 --relates-to 3F2504E0-4F89-11D3-9A0C-0305E82C3301
 ```

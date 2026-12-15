@@ -4710,6 +4710,15 @@ export const EN = {
     '{invoice} is dated {invoiceDate}: cash applied on {date} would settle it before the sale existed. Date the application {invoiceDate} or later. Nothing was applied.',
   'credit_note.advance.exceeds_invoiced_advance':
     'Credit note {note} applies an advance of {requested}, and customer {customer} has {available} in advance invoices not yet applied. Nothing was posted. Cash on account is applied with `receipt apply`; an advance booked by a journal entry is applied by a journal entry.',
+  // #1513 (LIVA art. 7o.): a hand credit note takes the VAT of the price it lowers, and never more than the invoice has left.
+  'credit_note.create.vat_out_of_proportion':
+    'Credit note of {subtotal} on invoice {invoice}: {vat} of VAT was given, and in the proportion of invoice {invoice} ({invoiceVat} of VAT on {invoiceSubtotal}) it carries {expected}. A return or a discount lowers the VAT of the price it lowers: leave --tax out to take {expected}, or type one within 0.01 of it. Nothing was written.',
+  'credit_note.create.exceeds_invoice_left':
+    'A credit note of {total} does not fit on invoice {invoice}: the invoice is for {invoiced}, the credit notes already on it total {credited}, and {left} is left to credit. A credit note never lowers an invoice by more than it has left. Nothing was written.',
+  'credit_note.create.tax_required':
+    'A credit note with no linked invoice needs its VAT stated (--tax, 0 when it carries none): with no invoice there is no proportion to take it from. Nothing was written.',
+  'credit_note.create.vat_without_relation':
+    'A credit note that gives back {vat} of VAT has to say which operation it lowers: link it to its invoice with --invoice <ref>, or name the original CFDI with --relates-to <uuid>. Without either, its VAT is 0. Nothing was written.',
   // MNE-001-489 (#692): why a received credit note waits for a person.
   'credit_note.received.refusal.not_received': 'CFDI {note} is from {issuer} to {receiver}: the entity is not its receiver. Only a credit note a vendor issued to the entity is posted against a bill.',
   'credit_note.received.refusal.not_credit_note': 'CFDI {note} is type {type} with TipoRelacion {relation}. Only a type E with TipoRelacion 01 (credit note) or 03 (return) is posted against a bill.',
@@ -10193,7 +10202,8 @@ export const EN = {
     'Create a DRAFT credit note, linked to its invoice (fiscal tie) or standalone with an explicit customer',
   'help.credit_note.create.option.type': 'one of: {types}',
   'help.credit_note.create.option.amount': 'subtotal of the credit, before tax',
-  'help.credit_note.create.option.tax': 'tax (IVA) portion of the credit',
+  'help.credit_note.create.option.tax':
+    'tax (IVA) of the credit; with --invoice it defaults to the invoice\'s proportion and may differ from it by 0.01 at most; without, it is required (on Mexican books, 0 unless --relates-to names the CFDI)',
   'help.credit_note.create.option.invoice': 'the invoice this note credits (recommended: it drives the IVA side)',
   'help.credit_note.create.option.customer': 'customer, when there is no linked invoice',
   'help.credit_note.create.option.relates_to': 'UUID of the original CFDI, when the invoice is not in the system',
