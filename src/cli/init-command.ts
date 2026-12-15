@@ -95,6 +95,14 @@ export function makeSectionContext(
     return answer === '' ? (fallback ?? null) : answer;
   };
 
+  // NOTE: unlike askText, an empty line stays '' here: the policy card reads
+  // Enter as «keep the default» and only null (end of input) as «stop».
+  const askLine = async (prompt: string): Promise<string | null> => {
+    if (nonInteractive) return null;
+    const raw = await questionUntilClosed(rl, prompt);
+    return raw === null ? null : raw.trim();
+  };
+
   const askSecret = async (prompt: string): Promise<string | null> => {
     // A secret is never invented nor taken from a default.
     if (nonInteractive) return null;
@@ -108,7 +116,30 @@ export function makeSectionContext(
     return /^s|^y/i.test(raw);
   };
 
-  return { rl, flags, print, askText, askSecret, confirm };
+  return { rl, flags, print, askText, askLine, askSecret, confirm };
+}
+
+/**
+ * `rl.question`, or null once the interface closes. On Node 22 a question
+ * still pending when the input ends (Ctrl+D, a closed pipe) never settles,
+ * so end of input is taken from the 'close' event; a question asked after
+ * the close rejects, and that is null too.
+ */
+function questionUntilClosed(rl: readline.Interface, prompt: string): Promise<string | null> {
+  return new Promise((resolve) => {
+    const onClose = () => resolve(null);
+    rl.once('close', onClose);
+    rl.question(prompt).then(
+      (answer) => {
+        rl.removeListener('close', onClose);
+        resolve(answer);
+      },
+      () => {
+        rl.removeListener('close', onClose);
+        resolve(null);
+      }
+    );
+  });
 }
 
 /**
