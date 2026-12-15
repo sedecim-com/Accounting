@@ -19,7 +19,7 @@ algo, y para saber qué NO se valida solo (y por tanto exige tu criterio).
 |---|---|---|
 | `balance` | Cargos = abonos, igualdad EXACTA (sin tolerancia) | NIF A-1, cap. 20, dualidad económica. El CHECK de la BD también lo exige al postear |
 | `lineAmount` | Cada línea tiene exactamente uno de cargo/abono, y positivo | Partida doble bien formada |
-| `periodStatus` | No se postea a periodos hard_close/locked | NIF A-1, cap. 20, devengación + control interno de cierre |
+| `periodStatus` | No se postea a periodos hard_close/locked, ni un asiento cuya fecha cae fuera de su periodo (#1503) | NIF A-1, cap. 20, devengación + control interno de cierre; RCFF art. 33, apartado B, fr. I: el asiento se efectúa en el mes de la operación |
 | `accountPermission` | La cuenta existe, está activa, no es de agrupación, acepta pólizas manuales | Integridad del catálogo |
 | `currency` | Moneda extranjera exige tipo de cambio y montos en ambas monedas, conversión aritméticamente correcta | NIF B-15: reconocimiento al tipo de cambio histórico de la fecha de transacción |
 
