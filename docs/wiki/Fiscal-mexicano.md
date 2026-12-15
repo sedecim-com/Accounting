@@ -192,7 +192,8 @@ Hay escenarios donde el **mismo XML** admite varios registros válidos según in
 |---|---|---|
 | `efectivo_no_deducible` — pago en efectivo por encima del límite | LISR 27 fr. III; LIVA 5 fr. I | bloqueante |
 | `combustible_efectivo` — combustible en efectivo, sin importar el monto | LISR 27 fr. III | bloqueante |
-| `consumo_restaurante` — sólo el 8.5 % es deducible | LISR 28 fr. XX | consultiva |
+| `consumo_restaurante` — sólo el 8.5 % es deducible (clave de restaurante de la clase 9010) | LISR 28 fr. XX | consultiva |
+| `food_service_kind` — banquete, cáterin o cafetería (901016xx, 901017xx), o una comida que sólo nombra la descripción: no se parte sin respuesta | LISR 28 fr. XX y XXI | bloqueante |
 | `gasto_vs_activo` — capitalizar o mandar a resultados | LISR 31-38 (el umbral es política de la empresa, no regla del SAT) | bloqueante |
 | `anticipo_o_gasto` — anticipo o gasto ya devengado | Guía de llenado del Anexo 20, apéndice 6 | bloqueante |
 | `ieps_acreditable` — acreditable o parte del costo | LIEPS art. 4 | consultiva |
@@ -203,6 +204,8 @@ Hay escenarios donde el **mismo XML** admite varios registros válidos según in
 | `proveedor_nuevo` — dar de alta al emisor | control interno | bloqueante |
 
 Una decisión `blocking` impide postear; una `advisory` deja postear con su valor por omisión pero conviene confirmarla.
+
+Un bar (clave 90101502) no es una decisión: «En ningún caso los consumos en bares serán deducibles» (LISR 28 fr. XX), así que el CFDI entero, con su IVA, va al gasto no deducible (revisión de decisiones #1507).
 
 Los umbrales no están cableados: los resuelve el **panel de políticas** ([`pending-catalog.ts`](https://github.com/sedecim-com/Accounting/blob/main/src/services/policy/pending-catalog.ts)) y se inyectan en el clasificador. Que esa inyección existiera y nadie la usara era un fallo real: el despacho contestaba `umbral_capitalizacion_mxn` y no cambiaba nada. Hoy `lleva_inventarios` gobierna incluso qué **opciones** se ofrecen: sólo con el valor literal `perpetuos` aparece la opción de inventario, para que un despacho a costo directo no acabe con compras capitalizadas por un clic distraído.
 
