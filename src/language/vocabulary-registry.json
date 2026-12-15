@@ -6377,6 +6377,30 @@
     },
     {
       "class": "policy-key",
+      "where": "duplicate_vendor_bill",
+      "es": "duplicate_vendor_bill",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English (MNE-001-953): what a bill does when a live bill of the same vendor already carries its folio."
+    },
+    {
+      "class": "policy-value",
+      "where": "duplicate_vendor_bill/refuse",
+      "es": "refuse",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English: the bill is not written, or not approved, and the refusal names the other bill."
+    },
+    {
+      "class": "policy-value",
+      "where": "duplicate_vendor_bill/warn",
+      "es": "warn",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English: the bill enters with a notice, and ap check lists the pair."
+    },
+    {
+      "class": "policy-key",
       "where": "asset_disposal_month_depreciation",
       "es": "asset_disposal_month_depreciation",
       "en": null,

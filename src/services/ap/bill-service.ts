@@ -13,6 +13,7 @@ import { todayFor } from '../policy/today.js';
 import { VENDOR_CREDIT_NOTE_SOURCE } from '../xml-ingestion/received-credit-note.js';
 import { billCfdiPaidInCash, cashLimitFinding, type CashDeductibilityFinding } from './cash-deductibility.js';
 import { parsePaymentTerms } from './vendor-service.js';
+import { guardVendorInvoice, type DuplicateVendorInvoice } from './vendor-invoice-guard.js';
 import type { Bill, BillLine, JournalEntry, JournalEntryLine } from '../../types/index.js';
 import { registrarAuditoria, tenantDe } from '../audit/audit-log.js';
 
@@ -367,10 +368,19 @@ export function computeBill(lines: BillLineInput[]): ComputedBill {
   };
 }
 
-export async function createBill(input: CreateBillInput): Promise<Bill> {
+export interface CreateBillOptions {
+  /** Under `duplicate_vendor_bill = warn`, the live bills of the vendor that already carry its invoice number (MNE-001-953). */
+  onDuplicateVendorInvoice?: (duplicate: DuplicateVendorInvoice) => void;
+}
+
+export async function createBill(input: CreateBillInput, opts: CreateBillOptions = {}): Promise<Bill> {
   const computed = computeBill(input.lines);
 
   return withTransaction(async (client) => {
+    // MNE-001-953: a vendor's invoice number enters once; `refuse` throws here, before any write.
+    const duplicate = await guardVendorInvoice(client, {
+      entityId: input.entity_id, vendorId: input.vendor_id, invoiceNumber: input.vendor_invoice_number,
+    });
     const billNumber = await nextEntityNumber(client, input.entity_id, 'bill', 'BILL', input.bill_date);
     const billId = uuidv4();
 
@@ -405,6 +415,7 @@ export async function createBill(input: CreateBillInput): Promise<Bill> {
     }
 
     const result = await client.query<Bill>('SELECT * FROM bills WHERE id = $1', [billId]);
+    if (duplicate) opts.onDuplicateVendorInvoice?.(duplicate);
     return result.rows[0];
   });
 }
@@ -487,6 +498,8 @@ export interface ApproveBillResult {
    * unchanged and the reviewer decides on the reclassification.
    */
   deductibilityFindings: CashDeductibilityFinding[];
+  /** MNE-001-953 · under `duplicate_vendor_bill = warn`, the live bills of the vendor with the same invoice number. */
+  duplicateInvoice: DuplicateVendorInvoice | null;
   /** True when everything above was computed and then rolled back. */
   dryRun: boolean;
 }
@@ -559,6 +572,10 @@ export async function approveBill(
       );
       if (result.rows.length === 0) throw new NotFoundError('Bill', id);
       const approved = result.rows[0];
+      // MNE-001-953: the key is read again at approval, so a draft that entered under `warn` meets today's answer.
+      const duplicateInvoice = await guardVendorInvoice(client, {
+        entityId: opts.entityId, vendorId: approved.vendor_id, invoiceNumber: approved.vendor_invoice_number, billId: approved.id,
+      });
 
       const linesResult = await client.query<BillLine>(
         'SELECT * FROM bill_lines WHERE bill_id = $1 ORDER BY line_number',
@@ -619,6 +636,7 @@ export async function approveBill(
         entryLines,
         attestation: entry ? { entityId: approved.entity_id, entryId: entry.id } : null,
         deductibilityFindings,
+        duplicateInvoice,
       };
       // Everything above really happened; throwing is what undoes it. A
       // preview that ran the engine cannot disagree with the engine.
