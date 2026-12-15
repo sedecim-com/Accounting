@@ -3659,7 +3659,9 @@ async function vendorEventDay(
  * III and 1o.-B) lands in that day's month. It is refused after today, before
  * the payment's last posted event, before the day the bank cashed it when it
  * was paid by check (MNE-001-746), before the date of a bill it pays and in a
- * period that takes no entry.
+ * period that takes no entry. A payment in another currency than the
+ * functional one is refused (decision review #1506): its entry does not
+ * convert yet.
  */
 export async function applyVendorPayment(
   entityId: string,
@@ -3689,6 +3691,19 @@ export async function applyVendorPayment(
 
   const correr = async (client: pg.PoolClient): Promise<ResultadoAplicacionProveedor> => {
     const pago = await pagoProveedorParaEscribir(client, entityId, paymentId);
+    // Decision review #1506: the cash on account of a foreign payment is an
+    // advance booked at the payment's rate, and each bill was booked at its
+    // own (NIF B-15, IFRIC 22). `postVendorApplicationEntry` posts the
+    // document amounts unconverted, as if they were in the functional
+    // currency: refused by name until the application converts, as the
+    // unapply is.
+    const functional = await functionalCurrencyOf(client, entityId);
+    if (pago.currency_code !== functional) {
+      throw new ValidationError({
+        key: 'payment.apply.foreign_currency',
+        params: { payment: pago.payment_number, currency: pago.currency_code, functional },
+      });
+    }
     assertAtMinorUnit('proveedor', pago.currency_code, aplicaciones.flatMap((a) => [a.amountApplied, a.discountAmount]));
     const tenantId = await tenantDe(client, entityId);
     const { date, today } = await vendorEventDay(client, { tenantId, entityId }, opts.date);
@@ -3903,9 +3918,8 @@ export async function applyVendorPayment(
         payment_amount: pago.payment_amount, payment_date: pago.payment_date,
         bank_account_id: pago.bank_account_id, journal_entry_id: null,
         // MNE-001-508: a cheque not cashed yet credits no IVA; its cashing does.
-        holdsIvaUntilCashed:
-          pago.payment_method === 'check' && pago.check_cleared_tx_id === null &&
-          pago.currency_code === (await functionalCurrencyOf(client, entityId)),
+        // The payment is in the functional currency: a foreign one is refused above.
+        holdsIvaUntilCashed: pago.payment_method === 'check' && pago.check_cleared_tx_id === null,
       },
       posteriores,
       userId,
