@@ -3,18 +3,18 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 // ============================================================
-// MNE-001-925 part 3 · Migration 380 loads the UMI a credit in «veces» is
+// MNE-001-925 part 3 · Migration 375 loads the UMI a credit in «veces» is
 // converted with: the «Valor INFONAVIT» table (ValINF) of the IMSS's SUA 3.7.1,
 // 100.81 a day from 2024-01-01, 2025-01-01 and 2026-01-01, INSERT only, and no
 // row for 2027, which no authority has published.
 // ============================================================
 
-const FILE = 'src/database/migrations/380_the_infonavit_umi_comes_from_the_imss_sua_table.sql';
+const FILE = 'src/database/migrations/375_the_infonavit_umi_comes_from_the_imss_sua_table.sql';
 const sql = (): string => readFileSync(join(process.cwd(), FILE), 'utf8');
 const body = (): string => sql().split('\n').filter((l) => !l.startsWith('--')).join('\n');
 const SUA_371 = 'https://www.imss.gob.mx/sites/all/statics/pdf/sua/VersionSUA371.exe';
 
-describe('migration 380 · the UMI of the INFONAVIT credit in «veces»', () => {
+describe('migration 375 · the UMI of the INFONAVIT credit in «veces»', () => {
   it.each(['2024-01-01', '2025-01-01', '2026-01-01'])('loads infonavit.umi_daily from %s: 100.81 pesos a day', (from) => {
     const flat = body().replace(/\s+/g, ' ');
     expect(flat).toContain(`('MX', 'infonavit.umi_daily', '${from}', '100.8100', 'MXN', '${SUA_371}',`);
