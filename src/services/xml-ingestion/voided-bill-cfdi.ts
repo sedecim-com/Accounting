@@ -1,7 +1,6 @@
 import type pg from 'pg';
 import { query } from '../../database/connection.js';
-import { t } from '../../i18n/index.js';
-import { ConflictError, NotFoundError, ValidationError } from '../../utils/errors.js';
+import { AccountingError, ConflictError, NotFoundError, ValidationError } from '../../utils/errors.js';
 import { registrarAuditoria } from '../audit/audit-log.js';
 
 // ============================================================
@@ -76,13 +75,15 @@ export async function freeCfdiOfVoidedBill(client: pg.PoolClient, v: VoidedBill)
   );
   for (const row of rows) {
     const status = row.cancelled ? 'rejected' : 'draft';
-    const why = t(row.cancelled ? 'inbox.voided_bill.cancelled' : 'inbox.voided_bill.waiting',
-      { bill: v.bill, reason: v.reason, id: row.id }, 'en');
+    // Stored as the inbox stores every reason a CFDI waits on: the English message of its keyed
+    // refusal (`reasonText`). No service resolves text in a reader's language (E4.2).
+    const key = row.cancelled ? 'inbox.voided_bill.cancelled' : 'inbox.voided_bill.waiting';
+    const why = new AccountingError('CFDI_REQUIERE_DECISION', { key, params: { bill: v.bill, reason: v.reason, id: row.id } }).message;
     const freed = await client.query(
       `UPDATE pre_registrations
           SET status = $3, validation_status = 'needs_review', error_message = $4, error_details = $5::jsonb, updated_at = NOW()
         WHERE id = $1 AND entity_id = $2 AND status = 'completed' AND bill_id = $6`,
-      [row.id, v.entityId, status, why, JSON.stringify({ motivo: why, voided_bill: { id: v.billId, number: v.bill } }), v.billId]
+      [row.id, v.entityId, status, why, JSON.stringify({ motivo: why, key, voided_bill: { id: v.billId, number: v.bill } }), v.billId]
     );
     if (freed.rowCount !== 1) throw new ConflictError({ key: 'bill.void.race', params: { bill: v.bill } });
     await client.query(

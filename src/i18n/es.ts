@@ -5828,6 +5828,18 @@ export const ES: Record<keyof typeof EN, string> = {
   'ap.bill.inbox.run.detail.rejected': 'rechazado',
   'ap.bill.inbox.run.detail.scheduled': 'programado en el lote {batch}',
   'ap.bill.inbox.run.detail.voided_by_id': 'su gasto {bill} se anuló: se vuelve a procesar sólo por su id, con --reason',
+  'ap.bill.inbox.run.vanished': 'desapareció de la bandeja mientras se procesaba',
+  'ap.bill.inbox.run.not_a_bill':
+    'es un pre-registro de tipo "{type}", no una factura de proveedor ni su nota de crédito. `bill inbox run` sólo contabiliza gastos y las notas que los bajan; un complemento de pago emitido registraría COBROS DE CLIENTES, que no es lo que este comando dice hacer.',
+  'ap.bill.inbox.run.type_unknown': 'desconocido',
+  'ap.bill.inbox.run.needs_approval':
+    'requiere aprobación previa y está en "{state}". Apruébalo primero: `bill inbox run <id> --action approve`.',
+  'ap.bill.inbox.run.not_pending': 'no estaba pendiente de aprobación (o no requiere aprobación, o ya se rechazó)',
+  'ap.bill.inbox.run.not_rejectable':
+    'ya está contabilizado o ya estaba rechazado: lo contabilizado no se rechaza, se reversa',
+  'ap.bill.inbox.run.not_schedulable': 'está completado o rechazado: ya no se programa',
+
+  // ==== end of I8.8 ====
   // ---- MNE-001-1011 (#1442): the CFDI of a voided bill ----
   'inbox.voided_bill.waiting':
     'Su gasto {bill} se anuló ({reason}). Vuelve a procesarlo por su id, con un motivo: `mnemosine bill inbox run {id} --reason "<por qué>"`.',
@@ -5845,18 +5857,6 @@ export const ES: Record<keyof typeof EN, string> = {
   'inbox.reprocess.live_bill':
     'El CFDI {uuid} ya está registrado en {bills}, que está vivo: volver a procesarlo lo registraría dos veces. No se escribió nada.',
   // ---- end of MNE-001-1011 ----
-  'ap.bill.inbox.run.vanished': 'desapareció de la bandeja mientras se procesaba',
-  'ap.bill.inbox.run.not_a_bill':
-    'es un pre-registro de tipo "{type}", no una factura de proveedor ni su nota de crédito. `bill inbox run` sólo contabiliza gastos y las notas que los bajan; un complemento de pago emitido registraría COBROS DE CLIENTES, que no es lo que este comando dice hacer.',
-  'ap.bill.inbox.run.type_unknown': 'desconocido',
-  'ap.bill.inbox.run.needs_approval':
-    'requiere aprobación previa y está en "{state}". Apruébalo primero: `bill inbox run <id> --action approve`.',
-  'ap.bill.inbox.run.not_pending': 'no estaba pendiente de aprobación (o no requiere aprobación, o ya se rechazó)',
-  'ap.bill.inbox.run.not_rejectable':
-    'ya está contabilizado o ya estaba rechazado: lo contabilizado no se rechaza, se reversa',
-  'ap.bill.inbox.run.not_schedulable': 'está completado o rechazado: ya no se programa',
-
-  // ==== end of I8.8 ====
   // ==== MNE-001-906 · bill inbox answer: a person answers a held CFDI, per document; see en.ts ====
   'help.bill.inbox.answer.description':
     'Contesta, para un CFDI detenido, una decisión que su corrida espera; `bill inbox run` lo contabiliza después',

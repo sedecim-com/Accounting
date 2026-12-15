@@ -6657,6 +6657,19 @@ export const EN = {
   'ap.bill.inbox.run.detail.scheduled': 'scheduled in batch {batch}',
   /** MNE-001-1011: a batch never processes again the CFDI of a voided bill; a person names it by its id. */
   'ap.bill.inbox.run.detail.voided_by_id': 'its bill {bill} was voided: it is processed again only by its id, with --reason',
+  /** The refusals of one row. `type` is the pre-registration's document type, or the unknown one. */
+  'ap.bill.inbox.run.vanished': 'it disappeared from the inbox while it was being processed',
+  'ap.bill.inbox.run.not_a_bill':
+    'it is a pre-registration of type "{type}", not a vendor bill nor its credit note. `bill inbox run` only posts expenses and the notes that lower them; an issued payment complement would record CUSTOMER RECEIPTS, which is not what this command says it does.',
+  'ap.bill.inbox.run.type_unknown': 'unknown',
+  'ap.bill.inbox.run.needs_approval':
+    'it requires a prior approval and is at "{state}". Approve it first: `bill inbox run <id> --action approve`.',
+  'ap.bill.inbox.run.not_pending': 'it was not pending approval (or it needs no approval, or it was already rejected)',
+  'ap.bill.inbox.run.not_rejectable':
+    'it is already posted or was already rejected: what is posted is not rejected, it is reversed',
+  'ap.bill.inbox.run.not_schedulable': 'it is completed or rejected: it is no longer scheduled',
+
+  // ==== end of I8.8 ====
   // ---- MNE-001-1011 (#1442): the CFDI of a voided bill ----
   /** Stored in pre_registrations.error_message (English, as new reasons are). `id` is the pre-registration. */
   'inbox.voided_bill.waiting':
@@ -6675,19 +6688,6 @@ export const EN = {
   'inbox.reprocess.live_bill':
     'CFDI {uuid} is already booked on {bills}, which is live: processing it again would book it twice. Nothing was written.',
   // ---- end of MNE-001-1011 ----
-  /** The refusals of one row. `type` is the pre-registration's document type, or the unknown one. */
-  'ap.bill.inbox.run.vanished': 'it disappeared from the inbox while it was being processed',
-  'ap.bill.inbox.run.not_a_bill':
-    'it is a pre-registration of type "{type}", not a vendor bill nor its credit note. `bill inbox run` only posts expenses and the notes that lower them; an issued payment complement would record CUSTOMER RECEIPTS, which is not what this command says it does.',
-  'ap.bill.inbox.run.type_unknown': 'unknown',
-  'ap.bill.inbox.run.needs_approval':
-    'it requires a prior approval and is at "{state}". Approve it first: `bill inbox run <id> --action approve`.',
-  'ap.bill.inbox.run.not_pending': 'it was not pending approval (or it needs no approval, or it was already rejected)',
-  'ap.bill.inbox.run.not_rejectable':
-    'it is already posted or was already rejected: what is posted is not rejected, it is reversed',
-  'ap.bill.inbox.run.not_schedulable': 'it is completed or rejected: it is no longer scheduled',
-
-  // ==== end of I8.8 ====
   // ==== MNE-001-906 · bill inbox answer: a person answers a held CFDI, per document (issue #1075) ====
   // Decision ids, option values and commands are parameters or literals, never translated.
   'help.bill.inbox.answer.description':
