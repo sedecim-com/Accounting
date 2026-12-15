@@ -30,13 +30,24 @@ export interface W3Data {
   box_8_allocated_tips: number;
   box_10_dependent_care: number;
   box_11_nonqualified: number;
-  box_12a_deferred: number;  // 401(k) etc.
+  box_12a_deferred: number;  // the W-2s' box 12 codes in W3_BOX_12A_CODES
   box_14_third_party_sick: number;
   box_16_state_wages: number;
   box_17_state_tax: number;
   box_18_local_wages: number;
   box_19_local_tax: number;
 }
+
+/**
+ * The W-2 box 12 codes whose amounts W-3 box 12a totals. General Instructions
+ * for Forms W-2 and W-3 (2026), https://www.irs.gov/pub/irs-pdf/iw2w3.pdf, read
+ * 2026-12-15, Box 12a—Deferred compensation: «Enter the total of all amounts
+ * reported with codes D through H, S, Y, AA, BB, and EE in box 12 on Forms
+ * W-2. Do not enter a code.» The rest, W and DD among the codes the W-2
+ * writes, are «not reported on Form W-3». Decision review #1515: only D was
+ * summed, so a Roth 401(k) (AA) was left out.
+ */
+export const W3_BOX_12A_CODES: readonly string[] = ['D', 'E', 'F', 'G', 'H', 'S', 'Y', 'AA', 'BB', 'EE'];
 
 /** At most this many workers are named in the refusal; the rest are counted. */
 const NAMED = 10;
@@ -111,7 +122,7 @@ export async function readW3(
        COALESCE(SUM((data->>'box_5_medicare_wages')::numeric), 0) AS box5,
        COALESCE(SUM((data->>'box_6_medicare_withheld')::numeric), 0) AS box6,
        COALESCE(SUM(COALESCE((
-         SELECT SUM((b->>'amount')::numeric) FROM jsonb_array_elements(data->'box_12') b WHERE b->>'code' = 'D'
+         SELECT SUM((b->>'amount')::numeric) FROM jsonb_array_elements(data->'box_12') b WHERE b->>'code' = ANY($4::text[])
        ), 0)), 0) AS box12a,
        COALESCE(SUM((data->>'box_16_state_wages')::numeric), 0) AS box16,
        COALESCE(SUM((data->>'box_17_state_tax')::numeric), 0) AS box17,
@@ -119,7 +130,7 @@ export async function readW3(
        COALESCE(SUM((data->>'box_19_local_tax')::numeric), 0) AS box19
      FROM tax_form_filings
      WHERE tenant_id = $1 AND entity_id = $2 AND form_type = 'w2' AND tax_year = $3 AND superseded_by IS NULL`,
-    [tenantId, entityId, taxYear]
+    [tenantId, entityId, taxYear, W3_BOX_12A_CODES]
   );
   const t = totals.rows[0];
 
