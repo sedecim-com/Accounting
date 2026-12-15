@@ -97,7 +97,8 @@ answer you · `outbox` external writes · `close` month end · `pending` to-do b
 `year create` another fiscal year · `sat cred add|status|audit|revoke` e.firma ·
 `legal-parameter list|import` the law's figures with their validity and source
 (import needs `--source <official URL>`; doctor fails when a figure the system
-reads has no row in force today; a figure of a law that starts later, such as the
+reads has no row in force today, except the 8 % of the border region, whose decree ends on a date and
+whose CFDIs are refused by key after it; a figure of a law that starts later, such as the
 50 million threshold of LISR art. 78-D, is asked for from its first day, #1486) · `doctor` system health. The exact surface (every flag, every alias) is the
 `cli-reference` doc — read it before quoting a flag you are unsure of.
 Spanish aliases: configurar (init), alta (onboard), ingesta (ingest), revisar
