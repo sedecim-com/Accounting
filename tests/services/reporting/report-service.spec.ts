@@ -2580,6 +2580,21 @@ describe('the bank account book balance reads (MNE-001-620)', () => {
     expect(mockQuery).not.toHaveBeenCalled();
   });
 
+  it('with the bank account\'s alias, the book balance is read in that account\'s currency (#1501)', () => {
+    const functional = '(SELECT functional_currency FROM legal_entities WHERE id = b.entity_id)';
+    expect(postedBalanceOnAccountSql('b.gl_account_id', 'b.entity_id', 'b')).toBe(
+      `SELECT COALESCE(SUM(CASE WHEN b.currency_code = ${functional} ` +
+        'THEN COALESCE(l.debit_amount, 0) - COALESCE(l.credit_amount, 0) ' +
+        'ELSE COALESCE(l.foreign_debit, 0) - COALESCE(l.foreign_credit, 0) END), 0) AS saldo\n' +
+        '        FROM journal_entry_lines l\n' +
+        '        JOIN journal_entries j ON j.id = l.journal_entry_id\n' +
+        '       WHERE l.account_id = b.gl_account_id\n' +
+        '         AND j.entity_id = b.entity_id\n' +
+        "         AND j.status = 'posted'\n" +
+        `         AND (b.currency_code = ${functional} OR l.currency_code = b.currency_code)`
+    );
+  });
+
   it('the posted lines on an account: count and debit-positive net of posted entries, on the caller\'s client', async () => {
     // By hand: Dr 1 000.00 and Cr 250.00 posted on the account, 2 lines, 750.0000.
     const row = { lines: '2', balance: '750.0000' };

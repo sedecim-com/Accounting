@@ -20,7 +20,7 @@ import {
 } from '../accounting/posting.js';
 import { JournalEntryType, type JournalEntry } from '../../types/index.js';
 import { getPolicy } from '../policy/policy-service.js';
-import { queryBankBookBalanceAsOf } from '../reporting/report-service.js';
+import { bankLineInAccountCurrencySql, queryBankBookBalanceAsOf } from '../reporting/report-service.js';
 import { sellarPartidas } from './book-items.js';
 import { correrCotejo, liberarPartidas as releaseGroupSeal, type ResultadoCorrida } from './match-service.js';
 import {
@@ -3002,13 +3002,16 @@ async function reversePostedAdjustments(
   // 3b. The entry and its mirror against the bank's ledger account, sealed as
   // one group. Only when they cancel: a lone mirror is not explained by
   // anything and must stay visible.
+  // #1501: in the account's own currency, as the book items read the lines.
+  const looseInAccountCurrency = bankLineInAccountCurrencySql('jel', 'ba', '$2');
   const loose = await client.query<{ id: string; amount: string }>(
-    `SELECT jel.id, (COALESCE(jel.debit_amount, 0) - COALESCE(jel.credit_amount, 0))::text AS amount
+    `SELECT jel.id, (${looseInAccountCurrency.amount})::text AS amount
        FROM journal_entry_lines jel
        JOIN journal_entries je ON je.id = jel.journal_entry_id
        JOIN bank_accounts ba ON ba.gl_account_id = jel.account_id AND ba.entity_id = je.entity_id
       WHERE je.id = ANY($1::uuid[]) AND je.entity_id = $2 AND ba.id = $3
         AND je.status = 'posted' AND jel.is_reconciled = false
+        AND ${looseInAccountCurrency.counts}
       ORDER BY jel.id`,
     [pairs, entityId, session.bank_account_id]
   );
@@ -3467,13 +3470,16 @@ export async function contabilizarSesion(
     let cotejosEscritos = 0;
     let grupoDelSello: string | null = null;
     if (idsDeAsiento.length > 0) {
+      // #1501: the books' sum is weighed against the adjustments' amounts,
+      // which are in the account's currency, so the lines are read in it too.
+      const sealInAccountCurrency = bankLineInAccountCurrencySql('jel', 'ba', '$2');
       const lineas = await client.query<{ id: string; journal_entry_id: string; importe: string }>(
         // LA FRONTERA, DENTRO DEL SQL Y POR LOS DOS LADOS: el asiento lleva
         // `entity_id` y la cuenta bancaria también, y el vínculo entre ellas es
         // `gl_account_id`. Un mapeo mal capturado convertiría esto en un sello
         // sobre los libros de otra entidad.
         `SELECT jel.id, jel.journal_entry_id,
-                (COALESCE(jel.debit_amount, 0) - COALESCE(jel.credit_amount, 0))::text AS importe
+                (${sealInAccountCurrency.amount})::text AS importe
            FROM journal_entry_lines jel
            JOIN journal_entries je ON je.id = jel.journal_entry_id
            JOIN bank_accounts ba ON ba.gl_account_id = jel.account_id AND ba.entity_id = je.entity_id
@@ -3482,6 +3488,7 @@ export async function contabilizarSesion(
             AND ba.id = $3
             AND je.status = 'posted'
             AND jel.is_reconciled = false
+            AND ${sealInAccountCurrency.counts}
           ORDER BY jel.id`,
         [idsDeAsiento, entityId, sesion.bank_account_id]
       );

@@ -3313,7 +3313,9 @@ SELECT le.tenant_id, b.id AS bill_id, b.entity_id, le.name AS entity_name, b.bil
  * projection reads by the alias it had there. `accountSql` and `entitySql` are
  * the caller's expressions for the account and the entity the entries belong
  * to (for that projection, `b.gl_account_id` and `b.entity_id`). An account
- * without posted lines reads as zero.
+ * without posted lines reads as zero. With `bankAlias`, the alias of the
+ * `bank_accounts` row whose GL account it is, the balance is read in that bank
+ * account's currency (`bankLineInAccountCurrencySql`, #1501).
  *
  * COALESCE per side, not over the difference: migration 001 makes
  * `debit_amount` and `credit_amount` mutually exclusive by CHECK, so a credit
@@ -3321,7 +3323,19 @@ SELECT le.tenant_id, b.id AS bill_id, b.entity_id, le.name AS entity_name, b.bil
  * skips. Subtracting that way read zero for any account with movements, the
  * worst way to be wrong: it looks like a balance.
  */
-export function postedBalanceOnAccountSql(accountSql: string, entitySql: string): string {
+export function postedBalanceOnAccountSql(accountSql: string, entitySql: string, bankAlias?: string): string {
+  if (bankAlias !== undefined) {
+    // #1501: as a bank account's balance, in the account's own currency, the
+    // one its statement and `current_balance` are in.
+    const inAccountCurrency = bankLineInAccountCurrencySql('l', bankAlias, entitySql);
+    return `SELECT COALESCE(SUM(${inAccountCurrency.amount}), 0) AS saldo
+        FROM journal_entry_lines l
+        JOIN journal_entries j ON j.id = l.journal_entry_id
+       WHERE l.account_id = ${accountSql}
+         AND j.entity_id = ${entitySql}
+         AND j.status = 'posted'
+         AND ${inAccountCurrency.counts}`;
+  }
   return `SELECT COALESCE(SUM(COALESCE(l.debit_amount, 0) - COALESCE(l.credit_amount, 0)), 0) AS saldo
         FROM journal_entry_lines l
         JOIN journal_entries j ON j.id = l.journal_entry_id
