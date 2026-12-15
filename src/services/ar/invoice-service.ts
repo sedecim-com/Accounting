@@ -305,6 +305,19 @@ function lineMoney(line: InvoiceLineInput, quantity: Decimal, currency: string):
   return { lineAmount, lineTax };
 }
 
+/**
+ * The customer's currency, read inside the entity in the same statement, or
+ * null when it keeps none or the entity has no such customer (the insert's own
+ * checks answer for that one, as before).
+ */
+async function customerCurrencyOf(client: pg.PoolClient, entityId: string, customerId: string): Promise<string | null> {
+  const r = await client.query<{ currency_code: string | null }>(
+    `SELECT currency_code FROM customers WHERE id = $1 AND entity_id = $2`,
+    [customerId, entityId]
+  );
+  return r.rows[0]?.currency_code?.trim() || null;
+}
+
 export interface CreateInvoiceInput {
   entity_id: string;
   customer_id: string;
@@ -323,17 +336,23 @@ export interface CreateInvoiceInput {
  * atomic counter. Nothing is posted and nothing is stamped: the document
  * exists only here until someone issues it.
  *
- * MNE-001-1022 (#1066) · With no currency the invoice is in the entity's
- * functional currency, read before the number is drawn. It used to be 'USD',
- * so a draft posted to `POST /v1/invoices` without `currency_code` (the one
- * door that omits it: `invoice create` sends --currency or the customer's) was
- * born in dollars in a Mexican entity.
+ * MNE-001-1166 (#1296) · The currency is the one stated, else the
+ * customer's, else the entity's functional currency (owner's decision of
+ * 9 Dec 2026, #1066), settled before the number is drawn. This is the one rule
+ * for every door: `POST /v1/invoices` passes `currency_code` as sent and
+ * `invoice create` passes --currency or nothing. Before, the route fell to the
+ * entity's currency and the command copied the customer's, so a USD customer
+ * of an entity kept in MXN got MXN by one door and USD by the other.
+ * Absent, null, empty or blank counts as no currency, on the invoice and on
+ * the customer (whose CHAR(3) comes back as three spaces when it was blank).
  */
 export async function createInvoice(input: CreateInvoiceInput): Promise<Invoice> {
   if (!input.lines?.length) throw new ValidationError('At least 1 line required');
 
   return withTransaction(async (client) => {
-    const currency = input.currency_code || (await functionalCurrencyOf(client, input.entity_id));
+    const currency = input.currency_code?.trim()
+      || (await customerCurrencyOf(client, input.entity_id, input.customer_id))
+      || (await functionalCurrencyOf(client, input.entity_id));
     const invoiceNumber = await nextEntityNumber(client, input.entity_id, 'invoice', 'INV', input.invoice_date);
 
     let subtotal = new Decimal(0);
