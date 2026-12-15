@@ -34,27 +34,30 @@ function invoice(over: Partial<RelatedInvoice> = {}): RelatedInvoice {
 
 describe('issuedCreditNoteRefusal: each reason waits for a person and says why', () => {
   const said = (n: CfdiFacts, invoices: RelatedInvoice[]): [string, string] => {
-    const r = issuedCreditNoteRefusal(n, invoices, 'MXN');
+    const r = issuedCreditNoteRefusal(n, invoices);
     expect(r).not.toBeNull();
     return [r!.key, t(r!.key, r!.params)];
   };
 
-  it('a note of 01 or 03 on one live invoice of its customer, in the books\' currency, posts', () => {
-    expect(issuedCreditNoteRefusal(note(), [invoice()], 'MXN')).toBeNull();
-    expect(issuedCreditNoteRefusal(note({ relations: [{ tipoRelacion: '03', uuids: ['F7C0E1A3'] }] }), [invoice({ status: 'paid' })], 'MXN')).toBeNull();
+  it('a note of 01 or 03 on one live invoice of its customer, in that invoice\'s currency, posts', () => {
+    expect(issuedCreditNoteRefusal(note(), [invoice()])).toBeNull();
+    expect(issuedCreditNoteRefusal(note({ relations: [{ tipoRelacion: '03', uuids: ['F7C0E1A3'] }] }), [invoice({ status: 'paid' })])).toBeNull();
     // The bound is the invoice's total, inclusive; the customer's RFC is compared trimmed and in any case.
-    expect(issuedCreditNoteRefusal(note({ subtotal: 1000, total: 1160, ivaTrasladado16: 160 }), [invoice({ customerRfc: ' sin060101ab1 ' })], 'MXN')).toBeNull();
+    expect(issuedCreditNoteRefusal(note({ subtotal: 1000, total: 1160, ivaTrasladado16: 160 }), [invoice({ customerRfc: ' sin060101ab1 ' })])).toBeNull();
+    // MNE-001-955 part 2: a USD note on its USD invoice posts, at the invoice's rate (postCreditNoteEntry).
+    expect(issuedCreditNoteRefusal(note({ moneda: 'USD', esMonedaExtranjera: true, tipoCambio: 18.5 }), [invoice({ currency: 'USD' })])).toBeNull();
   });
 
   it.each<[string, Partial<CfdiFacts>, Partial<RelatedInvoice> | null, RegExp]>([
     ['not_credit_note', { relations: [{ tipoRelacion: '07', uuids: ['F7C0E1A3'] }] }, {}, /TipoRelacion 07/],
     ['not_credit_note', { relations: [{ tipoRelacion: '01', uuids: ['X'] }, { tipoRelacion: '04', uuids: ['Y'] }] }, {}, /TipoRelacion 01, 04/],
     ['not_credit_note', { tipo: 'I' }, {}, /type I/],
-    ['note_foreign_currency', { moneda: 'USD', esMonedaExtranjera: true }, {}, /in USD and the books are kept in MXN/],
     ['other_taxes', { iepsTrasladado: 8 }, {}, /IEPS/],
     ['other_taxes', { ivaRetenido: 10.67 }, {}, /withholding/],
     ['related_invoices', {}, null, /names 0/],
-    ['invoice_foreign_currency', {}, { currency: 'USD' }, /INV-2026-00001 is in USD/],
+    // MNE-001-955 part 2: the note posts in its invoice's currency, whichever the books keep.
+    ['other_currency', {}, { currency: 'USD' }, /is in MXN and invoice INV-2026-00001 is in USD/],
+    ['other_currency', { moneda: 'USD', esMonedaExtranjera: true }, {}, /is in USD and invoice INV-2026-00001 is in MXN/],
     ['other_customer', {}, { customerRfc: 'GAL150623QK8' }, /issued to SIN060101AB1.*RFC GAL150623QK8/],
     ['invoice_not_posted', {}, { posted: false, status: 'draft' }, /"draft"/],
     ['exceeds_invoice', { subtotal: 1100, total: 1276, ivaTrasladado16: 176 }, {}, /1276\.00.*1160\.00/],
@@ -73,8 +76,8 @@ describe('issuedCreditNoteRefusal: each reason waits for a person and says why',
   });
 
   it('a cent of rounding in the VAT still posts; two cents do not', () => {
-    expect(issuedCreditNoteRefusal(note({ ivaTrasladado16: 16.01, total: 116.01, subtotal: 100 }), [invoice()], 'MXN')).toBeNull();
-    expect(issuedCreditNoteRefusal(note({ ivaTrasladado16: 16.03, total: 116.03, subtotal: 100 }), [invoice()], 'MXN')?.key)
+    expect(issuedCreditNoteRefusal(note({ ivaTrasladado16: 16.01, total: 116.01, subtotal: 100 }), [invoice()])).toBeNull();
+    expect(issuedCreditNoteRefusal(note({ ivaTrasladado16: 16.03, total: 116.03, subtotal: 100 }), [invoice()])?.key)
       .toBe('credit_note.issued.refusal.vat_out_of_proportion');
   });
 });

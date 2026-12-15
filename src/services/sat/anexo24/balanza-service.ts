@@ -441,11 +441,15 @@ async function cuentasDeLaBalanza(
  *     entonces la balanza que las declara referencia cuentas no declaradas.
  */
 export async function catalogoSegunElPlanDeCuentas(
-  entityId: string
+  entityId: string,
+  /**
+   * MNE-001-777: what `prepararBalanza` already read (the taxpayer's tenant and the levels
+   * value), so the fallback of a balance does not read them again. Without it, it reads them.
+   */
+  known?: { tenantId: string; levels: string }
 ): Promise<CatalogoDeReferencia> {
-  const e = await contribuyente(entityId);
-  const ctx = contextoDePolitica(entityId, e.tenant_id);
-  const niveles = (await getPolicy(ctx, 'anexo24_niveles_a_presentar')).value;
+  const ctx = contextoDePolitica(entityId, known?.tenantId ?? (await contribuyente(entityId)).tenant_id);
+  const niveles = known?.levels ?? (await getPolicy(ctx, 'anexo24_niveles_a_presentar')).value;
   const sinAgrupador = (await getPolicy(ctx, 'anexo24_cuenta_sin_agrupador')).value;
 
   // Con `las_que_se_mueven` esta reconstrucción declara TODO el plan a
@@ -624,7 +628,8 @@ async function prepararBalanza(
   const catalogo =
     opts.catalogo !== undefined
       ? opts.catalogo
-      : (await catalogoArchivado(entityId)) ?? (await catalogoSegunElPlanDeCuentas(entityId));
+      : (await catalogoArchivado(entityId)) ??
+        (await catalogoSegunElPlanDeCuentas(entityId, { tenantId: e.tenant_id, levels: criterioNiveles }));
 
   const tipo: TipoEnvio = opts.tipo ?? 'N';
   return {

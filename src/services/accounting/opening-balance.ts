@@ -210,11 +210,12 @@ export interface OpeningDocument {
    */
   ivaRate?: string;
   /**
-   * Receivables (MNE-001-946): `false` when the previous system had already
-   * caused the IVA inside the open balance, so the opening holds none of it
-   * as not yet collected. The invoice keeps its true rate, and collecting it
-   * causes nothing. Omitted means pending. NOTE: a payable document does not
-   * read it yet.
+   * `false` when the previous system had already caused (a receivable,
+   * MNE-001-946) or credited (a payable, MNE-001-1005) the IVA inside the open
+   * balance, so the opening holds none of it as pending. The invoice or the
+   * bill keeps its true rate, and collecting or paying it moves no IVA; the
+   * fact lives in `opening_iva_pending` of its table (migrations 348, 374).
+   * Omitted means pending.
    */
   ivaPending?: boolean;
 }
