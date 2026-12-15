@@ -490,7 +490,7 @@ describe('decisions for the user', () => {
   it('a restaurant meal under the panel answer «no_deducible»: the whole 2,320.00 to 6900', async () => {
     // Fixture description stays in Spanish: it is invoice data matched by the Spanish-language rules.
     const c = await classify(
-      { descripcion: 'Consumo de alimentos en restaurante', subtotal: 2000, iva: 320, total: 2320 },
+      { descripcion: 'Consumo de alimentos en restaurante', claveProdServ: '90101501', subtotal: 2000, iva: 320, total: 2320 },
       { answers: { consumo_restaurante: 'no_deducible' } }
     );
     expect(entryOf(c)).toEqual(['gasto_no_deducible 6900 2320/0', 'cxp 2110 0/2320']);
@@ -498,7 +498,7 @@ describe('decisions for the user', () => {
 
   it('suggests the 8.5% split for restaurant meals', async () => {
     // Fixture description stays in Spanish: it is invoice data matched by the Spanish-language rules.
-    const c = await classify({ descripcion: 'Consumo de alimentos en restaurante', subtotal: 2000, iva: 320, total: 2320 });
+    const c = await classify({ descripcion: 'Consumo de alimentos en restaurante', claveProdServ: '90101501', subtotal: 2000, iva: 320, total: 2320 });
     const d = c.decisions.find((x) => x.id === 'consumo_restaurante');
     expect(d!.severity).toBe('advisory');
     expect(d!.default).toBe('split_85');
