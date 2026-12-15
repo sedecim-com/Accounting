@@ -68,7 +68,7 @@ export async function postReceivedCreditNote(
     if (already?.rows[0]) return { entry: already.rows[0], posted: [] as JournalEntry[] };
     // NOTE: only a note over several bills asks the key: on one bill it posts as before, whatever the answer.
     const spread = bills.length > 1
-      ? (await getPolicy(ctx, SPREAD_KEY, client)).value as ReceivedCreditNoteSpread
+      ? (await getPolicy(ctx, 'received_credit_note_spread', client)).value as ReceivedCreditNoteSpread
       : 'hold';
     const plan = planOf(note, bills, spread);
     if ('refusal' in plan) throw new AccountingError('CFDI_REQUIERE_DECISION', plan.refusal);
