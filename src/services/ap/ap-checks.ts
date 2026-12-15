@@ -2,6 +2,7 @@ import { query } from '../../database/connection.js';
 import type { TranslationKey } from '../../i18n/index.js';
 import { AccountingError } from '../../utils/errors.js';
 import { PAYABLE_OPEN_STATUSES } from '../reporting/report-service.js';
+import { invoiceNumberKeySql } from './vendor-invoice-guard.js';
 
 // ============================================================
 // THE NAMED PAYABLES CHECKS (`ap check`, MNE-001-432, #643)
@@ -32,6 +33,13 @@ import { PAYABLE_OPEN_STATUSES } from '../reporting/report-service.js';
 // cancellation, the replacement, whether the year is still open), so it only
 // names the bill and warns, like the first probe. It decides and reverses
 // nothing, so neither its level nor its scope is a panel choice.
+//
+// Its third probe, `duplicate-bill` (MNE-001-953), is the census the
+// guard of vendor-invoice-guard.ts starts from: every live bill that shares
+// with another its UUID, its vendor and invoice number, or its vendor, day, amount
+// and currency, each under the strongest of the three, with its id and the
+// bills it repeats. It is what the guard cannot refuse: what entered before
+// it, under `warn`, or through a door the guard does not compare.
 // ============================================================
 
 export type ApCheckLevel = 'clean' | 'warning' | 'blocking';
@@ -61,8 +69,23 @@ export interface ApPaidBill extends ApCheckBillBase {
   amount_paid: string;
 }
 
+/** A bill `duplicate-bill` names, under the strongest of what it repeats. */
+export interface ApDuplicateBill {
+  bill_id: string;
+  bill_number: string;
+  vendor: string;
+  match: 'uuid' | 'vendor_invoice' | 'date_amount';
+  /** The UUID in lower case, the vendor invoice number as compared (letters and digits, upper case), or the bill date. */
+  key: string;
+  /** The bill's total in its own currency, two decimals. */
+  total: string;
+  currency: string;
+  /** The other live bills of the same match, comma-separated. */
+  others: string;
+}
+
 /** Each probe carries its own amount, never one field that means two things. */
-export type ApCheckBill = ApOpenBill | ApPaidBill;
+export type ApCheckBill = ApOpenBill | ApPaidBill | ApDuplicateBill;
 
 export interface ApCheckResult {
   name: string;
@@ -138,6 +161,53 @@ const PROBES: Probe[] = [
       return {
         bills: r.rows,
         detailKey: r.rows.length ? 'ap.check.cancelled_cfdi_paid.found' : 'ap.check.cancelled_cfdi_paid.none',
+      };
+    },
+  },
+  {
+    // MNE-001-953 (#1079). Live is anything not void or cancelled: a draft
+    // repeated is caught before its approval posts it.
+    name: 'duplicate-bill',
+    severity: 'warning',
+    run: async (entityId) => {
+      const r = await query<ApDuplicateBill>(
+        `WITH live AS (
+           SELECT b.id, b.bill_number, b.vendor_id, v.company_name AS vendor, lower(b.cfdi_uuid) AS uuid,
+                  NULLIF(${invoiceNumberKeySql('b.vendor_invoice_number')}, '') AS invoice, b.bill_date, b.total_amount,
+                  COALESCE(b.currency_code, le.functional_currency) AS currency
+             FROM bills b
+             JOIN vendors v ON v.id = b.vendor_id AND v.entity_id = b.entity_id
+             JOIN legal_entities le ON le.id = b.entity_id
+            WHERE b.entity_id = $1 AND b.status NOT IN ('void', 'cancelled')
+         ), tagged AS (
+           SELECT live.*,
+                  CASE WHEN uuid IS NOT NULL AND count(*) OVER (PARTITION BY uuid) > 1 THEN 'uuid'
+                       WHEN invoice IS NOT NULL AND count(*) OVER (PARTITION BY vendor_id, invoice) > 1 THEN 'vendor_invoice'
+                       WHEN count(*) OVER (PARTITION BY vendor_id, bill_date, total_amount, currency) > 1 THEN 'date_amount'
+                  END AS match
+             FROM live
+         ), keyed AS (
+           SELECT tagged.*, CASE match WHEN 'uuid' THEN uuid WHEN 'vendor_invoice' THEN invoice ELSE bill_date::text END AS key
+             FROM tagged WHERE match IS NOT NULL
+         )
+         SELECT t.id AS bill_id, t.bill_number, t.vendor, t.match, t.key,
+                t.total_amount::numeric(19,2)::text AS total, t.currency,
+                (SELECT string_agg(o.bill_number, ', ' ORDER BY o.bill_number COLLATE "C")
+                   FROM live o
+                  WHERE o.id <> t.id
+                    AND CASE t.match
+                          WHEN 'uuid' THEN o.uuid = t.uuid
+                          WHEN 'vendor_invoice' THEN o.vendor_id = t.vendor_id AND o.invoice = t.invoice
+                          ELSE o.vendor_id = t.vendor_id AND o.bill_date = t.bill_date
+                           AND o.total_amount = t.total_amount AND o.currency = t.currency
+                        END) AS others
+           FROM keyed t
+          ORDER BY t.vendor COLLATE "C", t.match COLLATE "C", t.key COLLATE "C", t.bill_number COLLATE "C"`,
+        [entityId]
+      );
+      return {
+        bills: r.rows,
+        detailKey: r.rows.length ? 'ap.check.duplicate_bill.found' : 'ap.check.duplicate_bill.none',
       };
     },
   },
