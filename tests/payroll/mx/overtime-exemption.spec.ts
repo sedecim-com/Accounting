@@ -305,3 +305,71 @@ describe('isrPartsOf: overtime of a worker who earns the minimum wage of their z
     expect(mockQuery).not.toHaveBeenCalled();
   });
 });
+
+// ============================================================
+// THE REST DAY WORKED (MNE-001-937, #1466)
+//
+// Fr. I exempts «la prestación de servicios que se realice en los días de
+// descanso sin disfrutar de otros en sustitución» with the very words of the
+// overtime: 50 %, and «sin que esta exención exceda» 5 UMA per week of
+// service. One exemption, so one room: the rest day and the overtime share
+// the 586.55 of a week in July 2026. It was taxed whole (FIXME(#125)).
+// ============================================================
+
+describe('isrPartsOf: the rest day worked with no substitute day (LISR art. 93 fr. I)', () => {
+  it('ACCEPTANCE: half of 1 000.00 of rest day worked is exempt, where it was taxed whole', async () => {
+    law();
+    const [p] = await isrPartsOf([{ earning_type: 'rest_day_worked', amount: 1000 }], WEEK);
+    expect(p.exempt.toFixed(2)).toBe('500.00');
+    expect(p.taxable.toFixed(2)).toBe('500.00');
+    expect(mockPolicy).toHaveBeenCalledWith({ tenantId: 't-1', entityId: 'n-1' }, OVERTIME_POLICY_KEY);
+  });
+
+  it('it shares the 5 UMA of the week with the overtime: 500.00 + 86.55 = 586.55', async () => {
+    law();
+    const parts = await isrPartsOf(
+      [{ earning_type: 'overtime', amount: 1000, hours: 8 }, { earning_type: 'rest_day_worked', amount: 800 }],
+      WEEK
+    );
+    expect(parts.map((p) => p.exempt.toFixed(2))).toEqual(['500.00', '86.55']);
+    expect(parts[1].taxable.toFixed(2)).toBe('713.45');
+  });
+
+  it('it needs no hours and takes none from the LFT limit of the overtime', async () => {
+    law();
+    const parts = await isrPartsOf(
+      [{ earning_type: 'overtime', amount: 400, hours: 9 }, { earning_type: 'rest_day_worked', amount: 600 }],
+      WEEK
+    );
+    expect(parts.map((p) => p.exempt.toFixed(2))).toEqual(['200.00', '300.00']);
+  });
+
+  it('what other runs of the period exempted, overtime or rest day, comes off the same room; only overtime counts hours', async () => {
+    law({ used: { exempt: '400.00', hours: '9.00' } });
+    const [p] = await isrPartsOf([{ earning_type: 'rest_day_worked', amount: 1000 }], WEEK);
+    expect(p.exempt.toFixed(2)).toBe('186.55');
+    const [sql] = mockQuery.mock.calls.find(([s]) => /FROM paycheck_earnings/.test(String(s))) as [string, unknown[]];
+    expect(String(sql)).toMatch(/pe\.earning_type IN \('overtime', 'rest_day_worked'\)/);
+    expect(String(sql)).toMatch(/SUM\(pe\.hours\) FILTER \(WHERE pe\.earning_type = 'overtime'\)/);
+  });
+
+  it('overtime_isr_exemption=taxed_in_full taxes it whole and reads no law', async () => {
+    law({ policy: 'taxed_in_full' });
+    const [p] = await isrPartsOf([{ earning_type: 'rest_day_worked', amount: 1000 }], WEEK);
+    expect(p.taxable.toFixed(2)).toBe('1000.00');
+    expect(mockQuery).not.toHaveBeenCalled();
+  });
+
+  it('a worker who earns the minimum wage of their zone has it exempt in full (fr. I, first sentence)', async () => {
+    law();
+    const [p] = await isrPartsOf([{ earning_type: 'rest_day_worked', amount: 1260.16 }], paidDaily('315.04'));
+    expect(p.exempt.toFixed(2)).toBe('1260.16');
+  });
+
+  it('outside Mexico it keeps the all-or-nothing flag', async () => {
+    law();
+    const [p] = await isrPartsOf([{ earning_type: 'rest_day_worked', amount: 1000 }], null);
+    expect(p.taxable.toFixed(2)).toBe('1000.00');
+    expect(mockPolicy).not.toHaveBeenCalled();
+  });
+});
