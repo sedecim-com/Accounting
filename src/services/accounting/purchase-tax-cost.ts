@@ -45,22 +45,35 @@ export async function purchaseTaxPostureOf(client: pg.PoolClient, entityId: stri
 }
 
 /**
- * Each line's share of a document's tax: proportional to the line's amount,
- * half-up at `decimals`, and the cent the rounding leaves on the largest line
- * (the first of equals), so the shares add up to the tax exactly. A document
- * whose lines add up to zero or less has no base to carry it: refused.
+ * Each line's share of a document's tax, half-up at `decimals`, and the cent
+ * the rounding leaves on the line that weighs most (the first of equals), so
+ * the shares add up to the tax exactly. MNE-001-1057: a line weighs by its own
+ * tax (`lineTaxes`) when the lines state one, so on a bill that mixes taxed
+ * and untaxed lines the tax lands on the lines that caused it; only when no
+ * line states a tax does a line weigh by its amount. A document whose lines
+ * add up to zero or less has no base to carry it: refused.
  */
-export function spreadTaxOverLines(amounts: Decimal.Value[], tax: Decimal.Value, decimals: number, document: string): string[] {
-  const base = amounts.reduce<Decimal>((s, a) => s.plus(a), new Decimal(0));
+export function spreadTaxOverLines(
+  amounts: Decimal.Value[],
+  tax: Decimal.Value,
+  decimals: number,
+  document: string,
+  lineTaxes: Decimal.Value[] = []
+): string[] {
+  const sum = (list: Decimal.Value[]): Decimal => list.reduce<Decimal>((s, a) => s.plus(a), new Decimal(0));
+  const base = sum(amounts);
   if (!base.greaterThan(0)) {
     throw new AccountingError('PURCHASE_TAX_WITHOUT_BASE', {
       key: 'error.PURCHASE_TAX_WITHOUT_BASE',
       params: { document, tax: new Decimal(tax).toFixed(decimals) },
     });
   }
-  const shares = amounts.map((a) => new Decimal(tax).times(a).div(base).toDecimalPlaces(decimals, Decimal.ROUND_HALF_UP));
-  const left = new Decimal(tax).minus(shares.reduce<Decimal>((s, a) => s.plus(a), new Decimal(0)));
-  const largest = amounts.reduce<number>((at, a, i) => (new Decimal(a).greaterThan(amounts[at]) ? i : at), 0);
+  const byTax = lineTaxes.length === amounts.length && sum(lineTaxes).greaterThan(0);
+  const weights = byTax ? lineTaxes : amounts;
+  const weight = byTax ? sum(lineTaxes) : base;
+  const shares = weights.map((w) => new Decimal(tax).times(w).div(weight).toDecimalPlaces(decimals, Decimal.ROUND_HALF_UP));
+  const left = new Decimal(tax).minus(sum(shares));
+  const largest = weights.reduce<number>((at, w, i) => (new Decimal(w).greaterThan(weights[at]) ? i : at), 0);
   shares[largest] = shares[largest].plus(left);
   return shares.map((s) => s.toFixed(4));
 }
@@ -107,12 +120,13 @@ export async function censusPurchaseTaxHeld(ctx: { tenantId: string; entityId: s
 
   const held = await query<{
     bill_number: string; bill_date: string; code: string; held: string;
-    lines: Array<{ account: string; name: string; amount: string }>;
+    lines: Array<{ account: string; name: string; amount: string; tax: string }>;
   }>(
     `WITH tax AS (${taxAccounts})
      SELECT b.bill_number, b.bill_date::text AS bill_date, t.code,
             SUM(COALESCE(l.debit_amount, 0) - COALESCE(l.credit_amount, 0))::text AS held,
-            (SELECT json_agg(json_build_object('account', a.code, 'name', a.name, 'amount', bl.line_amount::text)
+            (SELECT json_agg(json_build_object('account', a.code, 'name', a.name, 'amount', bl.line_amount::text,
+                                               'tax', bl.tax_amount::text)
                              ORDER BY bl.line_number)
                FROM bill_lines bl JOIN accounts a ON a.id = bl.account_id AND a.entity_id = b.entity_id
               WHERE bl.bill_id = b.id) AS lines
@@ -143,8 +157,10 @@ export async function censusPurchaseTaxHeld(ctx: { tenantId: string; entityId: s
   const debits = new Map<string, { name: string; amount: Decimal }>();
   for (const b of held.rows) {
     const lines = b.lines ?? [];
-    const shares = spreadTaxOverLines(lines.map((l) => l.amount), b.held, decimals, b.bill_number);
+    const shares = spreadTaxOverLines(lines.map((l) => l.amount), b.held, decimals, b.bill_number, lines.map((l) => l.tax));
     lines.forEach((l, i) => {
+      // MNE-001-1057: a line that caused no tax takes none, and the draft does not name its account for nothing.
+      if (new Decimal(shares[i]).isZero()) return;
       const at = debits.get(l.account) ?? { name: l.name, amount: new Decimal(0) };
       debits.set(l.account, { name: at.name, amount: at.amount.plus(shares[i]) });
     });
