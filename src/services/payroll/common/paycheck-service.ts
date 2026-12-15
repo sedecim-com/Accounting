@@ -362,6 +362,7 @@ function isrContextOf(
         payDate: toCalendarDate(period.pay_date),
         entityId: period.entity_id,
         periodDays: daysInPeriod,
+        periodStart: toCalendarDate(period.period_start),
         annualSalary: emp.annual_salary,
       }
     : null;

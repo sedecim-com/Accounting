@@ -164,6 +164,16 @@ describe('split_85 splits the expense and its IVA at the rate of the CFDI date',
   });
 });
 
+// MNE-001-1056: on an entity whose purchase tax is cost the VAT joins the meal before the split:
+// 2,320.00 × 0.085 = 197.20 deductible, 2,122.80 to 6900, and no VAT line.
+describe('an entity whose purchase tax is cost splits the meal with its VAT in it', () => {
+  it('2,000.00 + 320.00: DR 6100 197.20 · DR 6900 2,122.80 · CR 2110 2,320.00', async () => {
+    const c = await classify(MEAL, { purchaseTaxIsCost: true, cashBasisVat: false });
+    expect(entry(c)).toEqual(['gasto 197.20/0.00', 'gasto_no_deducible 2122.80/0.00', 'cxp 0.00/2320.00']);
+    expect(c.verdict).toBe('ready');
+  });
+});
+
 describe('the other answers keep their roads', () => {
   it('no_deducible (the panel): 2,320.00 whole to 6900, no rate read (MNE-001-906)', async () => {
     const c = await classify(MEAL, { answers: { consumo_restaurante: 'no_deducible' } });
@@ -235,6 +245,20 @@ describe('the posting plan opens the deductible share by concept, at the same sh
       'account-meals 8.5000/-', 'account-travel 76.5000/-', 'account-1135 13.6000/-', 'account-6900 1061.4000/-', 'account-2110 -/1160.0000',
     ]);
     expect(p.avisos.join(' ')).not.toMatch(/no coincide/);
+  });
+
+  // MNE-001-1056: (100.01 + 16.00) × 0.085 = 9.86085 → 9.86; 1,160.00 × 0.085 = 98.60, so the second is 88.74.
+  it('with the VAT in the cost each concept opens with its own VAT at the share: 9.86 and 88.74', async () => {
+    const concepts: Array<[number, number]> = [[100.01, 16], [899.99, 144]];
+    const p = await planearAsiento({
+      entityId: 'e1', entityRfc: 'XAXX010101000', xml: xml({ concepts }), referencia: 'BILL-1056',
+      renglones: concepts.map(([a, v], i) => ({ line_number: i + 1, descripcion: `Meal ${i + 1}`, importe: a, vat: v, account_id: ['account-meals', 'account-travel'][i] })),
+      vendorExists: true, periodOpen: true, satStatus: 'vigente', cashBasisVat: false, purchaseTaxIsCost: true,
+    });
+    expect(p.desglose).toBe('abierta');
+    expect(p.lineas.map((l) => `${l.account_id} ${l.debit_amount ?? '-'}/${l.credit_amount ?? '-'}`)).toEqual([
+      'account-meals 9.8600/-', 'account-travel 88.7400/-', 'account-6900 1061.4000/-', 'account-2110 -/1160.0000',
+    ]);
   });
 
   it('the acceptance case through the plan: 170.00 on the coded account, 2,122.80 on 6900', async () => {
