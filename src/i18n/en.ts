@@ -84,8 +84,13 @@ export const EN = {
   'error.INVOICE_ALREADY_POSTED': "{invoice} already has an entry or is not this entity's: no second one is linked.",
   'error.FX_RATE_MISSING.document':
     "{bill} is in {currency} and the books in {functional}, but its exchange_rate is {rate, select, none {null} other {{rate}}} (the capture default). Record the document's exchange rate before approving it: without it the liability would be posted unconverted and lose its origin (NIF B-15).",
-  'error.FX_AR_ON_ACCOUNT_NOT_WIRED':
-    "{payment} leaves {amount} {currency} on the customer's account: a balance on account in another currency is not yet applied or unapplied with conversion.",
+  // MNE-001-955 part 3 · cash a collection in another currency leaves on account stays in it, at its rate; these still refuse.
+  'error.FX_AR_ON_ACCOUNT_NOT_WIRED.bank_amount':
+    "The receipt in {currency} leaves {amount} {currency} on the customer's account and goes through a bank account kept in another currency (--bank-amount). Whether the cash left on account takes the bank's rate or the published one is not decided yet, so nothing was recorded: apply the whole receipt to invoices in {currency}, or record it without --bank-amount into an account in {currency}.",
+  'error.FX_AR_ON_ACCOUNT_NOT_WIRED.advance_vat':
+    "The receipt in {currency} leaves {amount} {currency} on the customer's account as an advance that causes {vat} {currency} of VAT when collected (LIVA art. 1-B). An advance's VAT in another currency, and its cancellation when the advance is applied, are not posted yet, so nothing was recorded: apply the whole receipt to invoices in {currency}.",
+  'error.FX_AR_ON_ACCOUNT_NOT_WIRED.withholding':
+    "Applying {amount} {currency} of cash on account in {currency} with a customer withholding is not posted yet: the withholding would have to be converted too. Nothing was written; apply the cash without the withholding.",
   // MNE-001-955 part 2 · `credit-note issue` (and `cfdi post`) of a note in another currency than the books': it
   // posts at its invoice's rate; these are the notes that have no such rate, or whose VAT was caused at another.
   'error.FX_CREDIT_NOTE_NOT_WIRED.no_invoice':
@@ -393,8 +398,6 @@ export const EN = {
     'The advance comes in {currency} and this entity keeps its books in {functional}. I do not record it converted, because the rate and its source are decided by the firm in the policy `fuente_tipo_cambio`, not by me; and I do not record it unconverted, because it would post a figure in another currency as if it were in this one. Apply the {side, select, cliente {receipt} other {payment}} to a document in its currency, or record the advance in {functional}.',
   'error.VALIDATION_ERROR.payment.vendor_unresolved': 'The vendor of the payment could not be determined.',
   'error.VALIDATION_ERROR.payment.customer_unresolved': 'The customer of the receipt could not be determined.',
-  'error.FX_AR_ON_ACCOUNT_NOT_WIRED.receipt':
-    "The receipt in {currency} leaves {amount} on the customer's account. A balance on account in another currency cannot be applied or unapplied with conversion yet, so I do not record it: apply the whole receipt to invoices in {currency}.",
   // The documents a payment or a receipt settles
   'error.VALIDATION_ERROR.payment.bill_not_payable':
     '{bill} is "{status}" and only a bill in {payable} can be paid: its liability has to be in the ledger first.',

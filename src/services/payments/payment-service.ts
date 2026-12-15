@@ -74,6 +74,8 @@ import { VENDOR_CREDIT_NOTE_SOURCE } from '../xml-ingestion/received-credit-note
 
 /** Único estado que esta función escribe. Ver la nota de arriba. */
 const ESTADO = 'completed';
+/** MNE-001-955 part 3 · what still refuses with cash on account in another currency. */
+const FX_ON_ACCOUNT = 'FX_AR_ON_ACCOUNT_NOT_WIRED';
 
 export interface AplicacionPago {
   /** Id de la factura (cliente) o del gasto (proveedor). */
@@ -539,15 +541,7 @@ async function foreignCurrencyContext(
   const moneda = currencyOf(documentos);
   if (moneda === funcional) return null;
 
-  for (const a of apps) {
-    const th = new Decimal(a.tasaHistorica || '0');
-    if (!th.greaterThan(0) || th.equals(1)) {
-      throw new ValidationError({
-        key: 'error.VALIDATION_ERROR.payment.document_rate_missing',
-        params: { document: a.numero, currency: moneda, rate: String(a.tasaHistorica), settle },
-      });
-    }
-  }
+  for (const a of apps) assertConvertedRate(a.numero, moneda, a.tasaHistorica, settle);
   if (entrada.exchangeRate !== undefined) {
     if (!new Decimal(entrada.exchangeRate).greaterThan(0)) {
       throw new ValidationError({ key: 'error.VALIDATION_ERROR.payment.rate_not_positive', params: { rate: entrada.exchangeRate } });
@@ -560,6 +554,22 @@ async function foreignCurrencyContext(
     { de: moneda, a: funcional, fecha: entrada.paymentDate }
   );
   return { moneda, monedaFuncional: funcional, tasaPago: resolved.tasa, fuenteTasa: resolved.fuente, aplicaciones: apps };
+}
+
+/**
+ * A document in another currency still carrying the 1.0 capture rate was
+ * never converted, so it is not settled: the difference would be the
+ * conversion that never happened. MNE-001-955 part 3: nor is a receipt's cash
+ * on account applied when the receipt or its invoice carries one.
+ */
+function assertConvertedRate(document: string, currency: string, rate: string, settle: 'pagarlo' | 'cobrarlo' = 'cobrarlo'): void {
+  const th = new Decimal(rate || '0');
+  if (!th.greaterThan(0) || th.equals(1)) {
+    throw new ValidationError({
+      key: 'error.VALIDATION_ERROR.payment.document_rate_missing',
+      params: { document, currency, rate: String(rate), settle },
+    });
+  }
 }
 
 /**
@@ -972,19 +982,16 @@ export async function recordCustomerPayment(
     const fx = await foreignCurrencyContext(client, entrada, documentos, fxApps, 'cobrarlo');
     // MNE-001-1150: what the bank credited, checked as on the vendor side.
     if (entrada.bankAmount !== undefined && fx) assertBankAmount(entrada.bankAmount, fx.monedaFuncional, 'cliente');
-    // Cash left on account in another currency is refused, not converted:
-    // applying it later (`applyCustomerPayment`) and unapplying it do not
-    // convert, so an advance born here would be moved later as if its dollars
-    // were pesos. T23 refuses the pure foreign advance for the same reason.
-    if (fx) {
-      const applied = fxApps.reduce((s, a) => s.plus(a.aplicado), new Decimal(0));
-      const onAccount = new Decimal(entrada.paymentAmount).minus(applied);
-      if (onAccount.greaterThan(0)) {
-        throw new AccountingError('FX_AR_ON_ACCOUNT_NOT_WIRED', {
-          key: 'error.FX_AR_ON_ACCOUNT_NOT_WIRED.receipt',
-          params: { currency: fx.moneda, amount: onAccount.toFixed(2) },
-        });
-      }
+    // MNE-001-955 part 3: cash left on account in another currency stays in it,
+    // at the rate of this day (`foreignReceiptLines`), and `applyCustomerPayment`
+    // converts it. Through a peso account the bank's own rate would compete with
+    // that one; the panel key MNE-001-1164 adds decides it. Until then, refused.
+    const onAccount = new Decimal(entrada.paymentAmount).minus(fxApps.reduce((s, a) => s.plus(a.aplicado), new Decimal(0)));
+    if (fx && entrada.bankAmount !== undefined && onAccount.greaterThan(0)) {
+      throw new AccountingError(FX_ON_ACCOUNT, {
+        key: 'error.FX_AR_ON_ACCOUNT_NOT_WIRED.bank_amount',
+        params: { currency: fx.moneda, amount: onAccount.toFixed(2) },
+      });
     }
 
     const customerId = entrada.counterpartyId ?? invoiceCustomers[0];
@@ -1012,10 +1019,10 @@ export async function recordCustomerPayment(
       // SE REHÚSA, NO SE CONVIERTE, y es deliberado: convertir exige elegir una
       // tasa y una FUENTE, y esa es una decisión del despacho
       // (`fuente_tipo_cambio`), no un valor por omisión que esta función pueda
-      // inventarse. It is the same promise the receivables manual makes for
-      // cash left on account by a foreign-currency collection
-      // (FX_AR_ON_ACCOUNT_NOT_WIRED, above): nothing records dollars as pesos,
-      // and the advance was the door through which that promise was not kept.
+      // inventarse. Nothing records dollars as pesos, and the advance was the
+      // door through which that promise was not kept. Cash a foreign-currency
+      // collection leaves on account has the collection's rate, so it converts
+      // (MNE-001-955 part 3); this advance has no document to give it one.
       const functionalCurrency = await functionalCurrencyOf(client, entrada.entityId);
       if (advanceCurrency !== functionalCurrency) {
         throw new ValidationError({
@@ -1030,6 +1037,14 @@ export async function recordCustomerPayment(
       ...entrada.applications.flatMap((a) => [a.amountApplied, a.withholdingIsr, a.withholdingIva]),
     ]);
     const advance = await advanceSplitOf(client, entrada, documentos);
+    // MNE-001-955 part 3: an advance in another currency whose VAT is caused now
+    // (LIVA art. 1-B) would cancel it later against invoice VAT at other rates; not wired.
+    if (fx && advance && new Decimal(advance.iva).greaterThan(0)) {
+      throw new AccountingError(FX_ON_ACCOUNT, {
+        key: 'error.FX_AR_ON_ACCOUNT_NOT_WIRED.advance_vat',
+        params: { currency: fx.moneda, amount: onAccount.toFixed(2), vat: new Decimal(advance.iva).toFixed(2) },
+      });
+    }
     const advanceInvoices = advance ? await openAdvanceInvoices(client, entrada.entityId, customerId) : [];
 
     const paymentNumber = await nextEntityNumber(client, entrada.entityId, 'customer_payment', 'PMT', entrada.paymentDate);
@@ -1383,6 +1398,8 @@ interface PagoVivo {
   /** Migration 331: the bank credit that cashed the cheque; null while it has none. */
   check_cashed_tx_id: string | null;
   check_cashed_date: string | null;
+  /** The rate of the collection day in another currency, 1.0 in the functional one (MNE-001-955 part 3). */
+  exchange_rate: string;
 }
 
 /**
@@ -1410,7 +1427,7 @@ async function cobroParaEscribir(
             payment_date, bank_account_id, journal_entry_id, status, cfdi_uuid, advance_factor_type, payment_method,
             advance_tax_rate::text AS advance_tax_rate,
             advance_base_amount::text AS advance_base_amount, advance_iva_amount::text AS advance_iva_amount,
-            check_cashed_tx_id, check_cashed_date::text AS check_cashed_date
+            check_cashed_tx_id, check_cashed_date::text AS check_cashed_date, exchange_rate::text AS exchange_rate
        FROM customer_payments WHERE id = $1 AND entity_id = $2 FOR UPDATE`,
     [paymentId, entityId]
   );
@@ -1755,15 +1772,26 @@ export async function applyCustomerPayment(
     const filas: { allocId: string; invoiceId: string }[] = [];
     // MNE-001-499: a transfer row's advance was received when its source's was.
     const origin = await receivedAs(client, entityId, pago);
+    // MNE-001-955 part 3: cash on account in another currency, held at the receipt's rate, converts.
+    const functional = await functionalCurrencyOf(client, entityId);
+    const fxApps: AplicacionCambiaria[] | null = pago.currency_code.trim() === functional ? null : [];
+    if (fxApps) {
+      const withheld = aplicaciones.find((a) => new Decimal(a.withholdingIsr ?? '0').plus(a.withholdingIva ?? '0').greaterThan(0));
+      if (withheld) {
+        const params = { currency: pago.currency_code.trim(), amount: new Decimal(withheld.amountApplied).toFixed(2) };
+        throw new AccountingError(FX_ON_ACCOUNT, { key: 'error.FX_AR_ON_ACCOUNT_NOT_WIRED.withholding', params });
+      }
+      assertConvertedRate(pago.payment_number, pago.currency_code.trim(), pago.exchange_rate);
+    }
 
     for (const app of aplicaciones) {
       const r = await client.query<{
         id: string; invoice_number: string; customer_id: string; amount_due: string; status: string;
         currency_code: string; subtotal: string; tax_amount: string; total_amount: string;
-        cfdi_uuid: string | null; terms: string | null; memo: string | null; invoice_date: string;
+        cfdi_uuid: string | null; terms: string | null; memo: string | null; invoice_date: string; exchange_rate: string;
       }>(
         `SELECT id, invoice_number, customer_id, amount_due, status, currency_code,
-                subtotal, tax_amount, total_amount, cfdi_uuid, terms, memo,
+                subtotal, tax_amount, total_amount, cfdi_uuid, terms, memo, exchange_rate::text AS exchange_rate,
                 to_char(invoice_date, 'YYYY-MM-DD') AS invoice_date
            FROM invoices WHERE id = $1 AND entity_id = $2 FOR UPDATE`,
         [app.documentId, entityId]
@@ -1789,6 +1817,7 @@ export async function applyCustomerPayment(
         });
       }
       assertMoneda(inv.invoice_number, inv.currency_code, pago.currency_code);
+      if (fxApps) assertConvertedRate(inv.invoice_number, inv.currency_code, inv.exchange_rate);
       // MNE-001-460: cash cannot settle a sale before the sale exists.
       if (date < inv.invoice_date) {
         throw new ValidationError(
@@ -1968,6 +1997,12 @@ export async function applyCustomerPayment(
         memo: inv.memo,
       });
       filas.push({ allocId, invoiceId: inv.id });
+      if (fxApps) {
+        fxApps.push({
+          billId: inv.id, numero: inv.invoice_number, aplicado: aplicado.toFixed(4), descuento: '0',
+          tasaHistorica: inv.exchange_rate, priorApplied: prev.rows[0]?.aplicado ?? '0', documentTotal: inv.total_amount,
+        });
+      }
     }
 
     const { entry, ivaPorFactura } = await postReceiptApplicationEntry(
@@ -1980,7 +2015,17 @@ export async function applyCustomerPayment(
       },
       posteriores,
       userId,
-      date
+      date,
+      fxApps
+        ? {
+          fx: {
+            moneda: pago.currency_code.trim(), monedaFuncional: functional, tasaPago: pago.exchange_rate,
+            fuenteTasa: 'receipt', aplicaciones: fxApps,
+          },
+          onAccountBefore: remanente.toFixed(4),
+          allocationIds: filas.map((x) => x.allocId),
+        }
+        : undefined
     );
     // 0 included (MNE-001-459), on any entity: NULL is left to rows written
     // before anyone stored it. Invariant 3: only the live row that has not

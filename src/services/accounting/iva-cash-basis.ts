@@ -680,7 +680,8 @@ interface AppliedDocumentRow {
 async function invoicesAppliedBy(
   client: pg.PoolClient,
   entityId: string,
-  paymentId: string
+  paymentId: string,
+  allocationIds: readonly string[] | null = null
 ): Promise<AppliedDocumentRow[]> {
   const { rows } = await client.query<AppliedDocumentRow>(
     // Sólo aplicaciones VIVAS (049): una desaplicada es historia, y contarla
@@ -701,9 +702,10 @@ async function invoicesAppliedBy(
        JOIN invoices i ON i.id = pa.invoice_id
       WHERE pa.payment_id = $1 AND i.entity_id = $2
         AND pa.unapplied_at IS NULL
+        AND ($3::uuid[] IS NULL OR pa.id = ANY($3::uuid[]))
       GROUP BY pa.invoice_id, i.invoice_number, i.tax_amount, i.total_amount,
                i.terms, i.memo, i.cfdi_uuid`,
-    [paymentId, entityId]
+    [paymentId, entityId, allocationIds]
   );
   return rows;
 }
@@ -1109,11 +1111,13 @@ export async function ivaReclassificationsFor(
    * one: without converting BEFORE the cap, the comparison would mix
    * currencies and the cap would lie.
    */
-  tasasPorDocumento?: Map<string, string>
+  tasasPorDocumento?: Map<string, string>,
+  /** MNE-001-955 part 3 · issued side: the allocation rows of a later application, the only ones it releases for. */
+  allocationIds?: readonly string[]
 ): Promise<ReclassItem[]> {
   const rows =
     side === 'issued'
-      ? await invoicesAppliedBy(client, entityId, paymentId)
+      ? await invoicesAppliedBy(client, entityId, paymentId, allocationIds)
       : await billsAppliedBy(client, entityId, paymentId);
   const split = side === 'received' && rows.length > 0
     ? (await vatNotCredited(client, entityId, rows.map((r) => r.document_id))).part
