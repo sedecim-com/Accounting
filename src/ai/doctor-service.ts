@@ -487,11 +487,15 @@ export async function checkLegalParametersInForce(today: string): Promise<CheckR
   if (r.rows.length === 0) {
     return { ...CHECK_IDENTITIES.legalParameters, level: 'ok', detail: t('doctor.legal_parameters.no_entity') };
   }
+  // MNE-001-922: a key whose law ends on a date (the border decrees) answers its repeal by key at its door.
+  const endsByLaw = new Set(LEGAL_PARAMETER_READERS.filter((p) => p.endsByLaw).map((p) => `${p.jurisdiction}|${p.key}`));
   const gaps = r.rows.flatMap((row) => {
     const gap =
       row.since === null
         ? row.first_from === null ? 'never_loaded' : 'not_yet_in_force'
-        : row.value === null ? 'repealed' : isLegalFigure(row.value) ? null : 'malformed';
+        : row.value === null
+          ? endsByLaw.has(`${row.jurisdiction}|${row.key}`) ? null : 'repealed'
+          : isLegalFigure(row.value) ? null : 'malformed';
     return gap === null
       ? []
       : [t('doctor.legal_parameters.gap', {
@@ -503,7 +507,8 @@ export async function checkLegalParametersInForce(today: string): Promise<CheckR
     return {
       ...CHECK_IDENTITIES.legalParameters,
       level: 'ok',
-      detail: t('doctor.legal_parameters.ok', { count: r.rows.length, date: today, jurisdictions }),
+      // A key ended by law has no figure today: it is not counted as one that has.
+      detail: t('doctor.legal_parameters.ok', { count: r.rows.filter((row) => row.value !== null).length, date: today, jurisdictions }),
     };
   }
   return {
