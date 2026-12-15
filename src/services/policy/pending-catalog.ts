@@ -797,7 +797,7 @@ export const POLICY_CATALOG: PolicySpec[] = [
     whyAsking:
       'When your supplier sends the receipt for an invoice you paid, I can either take it as the record of that payment, or wait until someone confirms it. Firms that capture bank movements daily want to confirm; firms that book straight from CFDIs want me to take it.',
     whatIDo:
-      'With "crear_pago" I record the payment and apply it to the invoices the receipt names, which is what lets me credit the VAT that was waiting, but only when its payment form moved money: 02, 03, 04 or 28 against the bank, 01 against your one cash box. With any other form, or when you have several bank accounts and the receipt does not name which one moved, the receipt waits for a person. With "revision" I file the receipt and ask you.',
+      'With "crear_pago" I record the payment and apply it to the invoices the receipt names, which is what lets me credit the VAT that was waiting, but only when its payment form moved money: 02, 03, 04 or 28 against the bank, except that a receipt from a supplier paid by credit card moves your credit card, and 01 against your one cash box. With any other form, or when you have several bank accounts or cards (or no card for a receipt paid by card) and the receipt does not name which one moved, the receipt waits for a person. With "revision" I file the receipt and ask you.',
     ifSkipped:
       'I create the payment. If you also capture payments by hand, tell me — otherwise we could end up with the same payment twice.',
     priority: 20,
