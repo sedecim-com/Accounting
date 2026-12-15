@@ -150,7 +150,11 @@ router.get('/:id', requirePermission('invoices:read'), asyncHandler(async (req: 
 }));
 
 // POST /v1/invoices
-router.post('/', declararRiesgoRuta({ riesgo: 'escritura', escribe: 'invoices + invoice_lines (borrador)' }), requirePermission('invoices:create'), requireEntityAccess, validateBody(createInvoiceSchema), asyncHandler(async (req: Request, res: Response) => {
+// CONTRACT (MNE-001-1166): without `currency_code` (absent, null or blank) the
+// draft takes its customer's currency and, if the customer keeps none, the
+// entity's functional currency. The rule lives in createInvoice, the same one
+// `invoice create` reaches; the route passes the body as sent.
+router.post('/', declararRiesgoRuta({ riesgo: 'escritura', escribe: "invoices + invoice_lines (draft); with no currency_code, in the customer's currency, or the entity's if the customer keeps none" }), requirePermission('invoices:create'), requireEntityAccess, validateBody(createInvoiceSchema), asyncHandler(async (req: Request, res: Response) => {
   const invoice = await createInvoice({ ...req.body, created_by: req.user!.user_id });
   res.status(201).json({ data: invoice, meta: meta(req) });
 }));
