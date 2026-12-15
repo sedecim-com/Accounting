@@ -62,7 +62,9 @@ Dos provisiones NO están en esa lista, porque tienen motor. **Aguinaldo,
 vacaciones y prima vacacional** se devengan cada mes (`payroll accrue`, o
 `closing run`). La **PTU** del ejercicio tiene motor al cierre (`ptu close`):
 parte de tres cifras que captura el contador y del 10 % de `legal_parameters`
-(`ptu.rate`, migración 353), y deja un borrador. Qué hace cada motor, y qué
+(`ptu.rate`, migración 353), y deja un borrador: bruto, o con el tope por
+trabajador de la LFT art. 127 fr. VIII cuando el contador captura la cifra
+del reparto con su fuente (`--capped-amount`). Qué hace cada motor, y qué
 normas no tienen ninguno, está en la tabla «Lo que este sistema devenga, y lo
 que declara no devengar» de `nif-registro`: léela antes de decirle al usuario
 que el sistema calcula algo.
