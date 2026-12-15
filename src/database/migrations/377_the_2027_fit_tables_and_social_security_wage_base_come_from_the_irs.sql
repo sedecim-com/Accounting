@@ -1,5 +1,5 @@
 -- ============================================================
--- 376 · THE 2027 FIT TABLES AND SOCIAL SECURITY WAGE BASE COME FROM THE IRS (#1515)
+-- 377 · THE 2027 FIT TABLES AND SOCIAL SECURITY WAGE BASE COME FROM THE IRS (#1515)
 --
 -- Two sets of 2027 federal figures the US payroll needs before its first 2027 pay date.
 --
