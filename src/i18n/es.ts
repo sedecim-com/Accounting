@@ -162,6 +162,8 @@ export const ES: Record<keyof typeof EN, string> = {
   'error.CANNOT_CLOSE_PERIOD': 'No se puede cerrar el periodo: {issues}',
   'error.PERIOD_NOT_SOFT_CLOSED': 'El periodo debe estar en soft_close antes del cierre definitivo',
   'error.PERIOD_CLOSED.no_open_period': 'No hay un periodo fiscal abierto para la fecha de la póliza',
+  'error.PERIOD_CLOSED.mirror':
+    'El espejo de {entry} llevaría fecha {date}, y ningún periodo fiscal abierto toma esa fecha; no se aplicó nada. Dale una fecha de un periodo abierto, o reabre el periodo.',
   'error.VALIDATION_FAILED': 'La póliza no pasó la validación: {errors}',
   'error.ENTRY_NOT_FOUND': 'No se encontró la póliza',
   'error.ALREADY_POSTED.post': 'La póliza ya está aplicada',
@@ -2496,8 +2498,6 @@ export const ES: Record<keyof typeof EN, string> = {
     'Fallar: el cierre duro se deshace y el periodo sigue abierto',
   'policy.unswept_pl_accounts_severity.option.avisar':
     'Avisar: el cierre se completa y el residuo se reporta con su remedio',
-  'policy.unswept_pl_accounts_severity.option.tolerancia':
-    'Aceptar hasta la tolerancia de cierre de la entidad y fallar por encima de ella',
 
   'policy.year_seal_with_unsealed_months.question':
     '¿Se puede sellar un ejercicio mientras otro de sus periodos no está en cierre duro?',
@@ -6171,6 +6171,7 @@ export const ES: Record<keyof typeof EN, string> = {
   'ledger.entry.void.effect_draft':
     "{number} está '{status}' y nunca llegó al mayor, así que se marca anulada. Su número se conserva y nunca se reutiliza.",
   'ledger.entry.void.would_void': 'Anularía {number}',
+  'ledger.entry.void.mirror_dated': 'El espejo lleva fecha {date}.',
   'ledger.entry.void.question': '¿Anular {number} ({total})?',
   'ledger.entry.void.recorded': '{number} anulada {state}',
   'ledger.entry.void.state': "(ahora '{status}')",
@@ -9937,6 +9938,8 @@ export const ES: Record<keyof typeof EN, string> = {
   'help.entry.void.description':
     'Anula una póliza: un borrador queda anulado y una contabilizada recibe su espejo ligado',
   'help.entry.void.argument.number': 'número o id de la póliza',
+  'help.entry.void.option.date':
+    'fecha del espejo de una póliza CONTABILIZADA (AAAA-MM-DD); por omisión, hoy en la zona horaria de la entidad',
   // MNE-001-595 (#612): the trace of a typed bank entry.
   'help.entry.trace.description': 'El rastro de pago de un asiento de banco tecleado: la transferencia o el cheque que movió su dinero',
   'help.entry.trace.record.description':
