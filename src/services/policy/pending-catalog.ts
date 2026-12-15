@@ -2091,10 +2091,10 @@ export const POLICY_CATALOG: PolicySpec[] = [
     options: [
       { value: 'bloquear_cierre', label: 'Fail: the hard close rolls back and the period stays open' },
       { value: 'avisar', label: 'Warn: the close completes and the residue is reported with its remedy' },
-      {
-        value: 'tolerancia',
-        label: "Accept up to the entity's closing tolerance and fail above it",
-      },
+      // MNE-001-1023 (#1066): a third option, «accept up to the entity's
+      // closing tolerance», left the panel: that figure never existed and the
+      // option blocked like the first one. A stored answer still blocks and is
+      // named by its reader in period-close.ts.
     ],
     defaultValue: 'bloquear_cierre',
     defaultRationale:

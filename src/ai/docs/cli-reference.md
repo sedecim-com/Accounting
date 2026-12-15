@@ -3199,6 +3199,8 @@ Options:
                            one)
   -t, --tenant <id>        tenant (firm) whose data to scope to
   -u, --user <email>       acting user, for attribution and permissions
+  --date <date>            date of the mirror of a POSTED entry (YYYY-MM-DD);
+                           defaults to today in the entity's time zone
   -y, --yes                skip the confirmation prompt
   --dry-run                compute and show the full effect; write nothing and
                            call nothing external
@@ -3212,6 +3214,8 @@ Examples:
   mnemosine entry void JE-2026-00043 --reason "Capturada por duplicado"
   # A POSTED one gets its linked mirror instead; --dry-run says which of the two happens.
   mnemosine entry void JE-2026-00042 --dry-run
+  # The mirror takes the entity's today; --date gives it another day, as in entry reverse.
+  mnemosine entry void JE-2026-00042 --date 2026-01-31 --reason "Capturada por duplicado"
 ```
 
 ### `mnemosine entry trace` (alias: rastro)

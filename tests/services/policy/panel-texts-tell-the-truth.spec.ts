@@ -15,6 +15,8 @@ import { effectiveInvestmentBase } from '../../../src/services/assets/depreciati
 import { REQUIRED_ACCOUNTS, ROLE_MAP } from '../../../src/services/xml-ingestion/account-roles-seed.js';
 import { CATALOGO_UNIVERSAL } from '../../../src/services/accounting/chart-seed.js';
 import { t } from '../../../src/i18n/index.js';
+import { EN } from '../../../src/i18n/en.js';
+import { ES } from '../../../src/i18n/es.js';
 import {
   benefitsAccruedBox,
   fxRevaluedBox,
@@ -1072,5 +1074,26 @@ describe('fx_revaluation_missing_at_close and benefit_accrual_missing_at_close â
     expect(norms(t('policy.fx_revaluation_missing_at_close.rationale', {}, 'es'))).toEqual(['ADR-0006', 'NIF B-15']);
     expect(norms(benefits.defaultRationale)).toEqual(['ADR-0006', 'NIF A-1', 'NIF D-3']);
     expect(norms(t('policy.benefit_accrual_missing_at_close.rationale', {}, 'es'))).toEqual(['ADR-0006', 'NIF A-1', 'NIF D-3']);
+  });
+});
+
+describe('severidad_resultado_sin_barrer â€” no option promises a closing tolerance that does not exist (MNE-001-1023)', () => {
+  const s = spec('severidad_resultado_sin_barrer');
+
+  it('offers stop (the default) and warn, and nothing else', () => {
+    expect(s.options.map((o) => o.value)).toEqual(['bloquear_cierre', 'avisar']);
+    expect(s.defaultValue).toBe('bloquear_cierre');
+  });
+
+  it('neither language keeps a text for the retired option, and no option of the key speaks of a tolerance', () => {
+    const optionKeys = (dict: Record<string, string>): string[] =>
+      Object.keys(dict).filter((k) => k.startsWith('policy.unswept_pl_accounts_severity.option.'));
+    for (const dict of [EN as Record<string, string>, ES as Record<string, string>]) {
+      expect(optionKeys(dict)).toEqual([
+        'policy.unswept_pl_accounts_severity.option.bloquear_cierre',
+        'policy.unswept_pl_accounts_severity.option.avisar',
+      ]);
+      for (const k of optionKeys(dict)) expect(dict[k]).not.toMatch(/toleran/i);
+    }
   });
 });
