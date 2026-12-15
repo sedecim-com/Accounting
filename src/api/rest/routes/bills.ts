@@ -14,6 +14,7 @@ import {
   createBill,
   approveBill,
 } from '../../../services/ap/bill-service.js';
+import type { DuplicateVendorInvoice } from '../../../services/ap/vendor-invoice-guard.js';
 import type { PaginationMeta } from '../../../types/index.js';
 import { declararRiesgoRuta } from '../risk.js';
 import {
@@ -145,9 +146,12 @@ router.get('/:id', requirePermission('bills:read'), asyncHandler(async (req: Req
 
 // POST /v1/bills
 router.post('/', declararRiesgoRuta({ riesgo: 'escritura', escribe: 'bills, bill_lines' }), requirePermission('bills:create'), requireEntityAccess, validateBody(createBillSchema), asyncHandler(async (req: Request, res: Response) => {
-  const bill = await createBill({ ...req.body, created_by: req.user!.user_id });
+  // CONTRACT (MNE-001-953): an invoice number a live bill of the vendor carries answers 409 under
+  // `duplicate_vendor_bill = refuse`; under `warn` it is created and meta names those bills.
+  let duplicateInvoice: DuplicateVendorInvoice | null = null;
+  const bill = await createBill({ ...req.body, created_by: req.user!.user_id }, { onDuplicateVendorInvoice: (d) => { duplicateInvoice = d; } });
 
-  res.status(201).json({ data: bill, meta: meta(req) });
+  res.status(201).json({ data: bill, meta: { ...meta(req), ...(duplicateInvoice ? { duplicate_vendor_invoice: duplicateInvoice } : {}) } });
 }));
 
 // POST /v1/bills/:id/approve
@@ -160,7 +164,7 @@ router.post('/:id/approve', declararRiesgoRuta({ riesgo: 'irreversible', escribe
   // `approveBill` is what scopes the UPDATE. Without the second, this route
   // approved the sibling company's bill and posted into its ledger — the POST
   // one line above mounted the guard, and this one did not.
-  const { bill, attestation, deductibilityFindings } = await approveBill(req.params.id, req.user!.user_id, {
+  const { bill, attestation, deductibilityFindings, duplicateInvoice } = await approveBill(req.params.id, req.user!.user_id, {
     entityId: req.entityId!,
   });
   if (attestation && req.tenantId) {
@@ -171,7 +175,14 @@ router.post('/:id/approve', declararRiesgoRuta({ riesgo: 'irreversible', escribe
   // (MNE-001-345). Each finding's `message` is rendered in the response's
   // negotiated language, never the server's; messageKey and messageParams are
   // its identity (catalog-info.yaml, #654).
-  res.json({ data: bill, meta: { ...meta(req), deductibility_findings: deductibilityFindings.map((f) => withCashFindingMessage(f, responseLanguage(res))) } });
+  res.json({
+    data: bill,
+    meta: {
+      ...meta(req),
+      deductibility_findings: deductibilityFindings.map((f) => withCashFindingMessage(f, responseLanguage(res))),
+      ...(duplicateInvoice ? { duplicate_vendor_invoice: duplicateInvoice } : {}),
+    },
+  });
 }));
 
 // POST /v1/bills/:id/schedule-payment — WITHDRAWN

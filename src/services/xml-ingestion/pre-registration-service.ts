@@ -58,6 +58,7 @@ function tipoDocumentoDe(tipo: string | undefined, direction: CfdiDirection): st
 import { RulesEngine, autoRuleRequiring, Rule, RuleActions, RuleEvaluationResult } from './rules-engine.js';
 import { AccountingError, AppError, NotFoundError, ValidationError, type ErrorMessageKey } from '../../utils/errors.js';
 import { nextEntityNumber, nextVendorNumber, type Queryable } from '../../utils/sequence.js';
+import { guardVendorInvoice } from '../ap/vendor-invoice-guard.js';
 import { safeErrorLog } from '../../utils/safe-error-log.js';
 import type { BorderRegionDeclaration } from '../jurisdiction/border-region.js';
 
@@ -2198,7 +2199,7 @@ export async function convertedEntry<L extends DocumentCurrencyLine>(
 }
 
 async function insertarFacturaDePreRegistro(
-  db: Queryable,
+  db: pg.PoolClient,
   preReg: Record<string, unknown>,
   userId: string,
   opciones: OpcionesDeProceso,
@@ -2271,6 +2272,10 @@ async function insertarFacturaDePreRegistro(
   }
 
   if (!vendorId) throw new ValidationError('Vendor is required to create a bill');
+  // MNE-001-953: a bill of this issuer captured by hand with the same number refuses the CFDI; two CFDIs are the UUID guard's.
+  await guardVendorInvoice(db, {
+    entityId: preReg.entity_id as string, vendorId, invoiceNumber: preReg.external_reference as string | null, withoutUuidOnly: true,
+  });
 
   const billId = uuidv4();
   // MNE-001-399: one counter shared with `bill create`, series = the CFDI's
