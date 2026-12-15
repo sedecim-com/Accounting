@@ -42,3 +42,16 @@ On 2026-09-29, while reviewing the withholdings PR (#478, MNE-001-056), the owne
 - A PR that makes a systems choice configurable is sent back unless it shows that the choice is really accounting.
 - `AGENTS.md` invariant 6 points here.
 - **Revisited** if the panel grows keys whose default has to change often, which would show the rule is picking badly.
+
+## Amendment — 15 Dec 2026: the entity's administrator answers
+
+The owner, on reading the questions the decision review of 15 Dec 2026 had addressed to him (#1485, [`docs/auditorias/2026-12-15-decisiones/`](../auditorias/2026-12-15-decisiones/README.md)):
+
+> «En este caso no es a mi criterio como creador sino al criterio del administrador del sistema que lo configura para la entidad. Establece en el diseño que estas decisiones sean configurables por el usuario administrador.»
+
+("Here it is not up to me as the creator, but up to the system administrator who configures it for the entity. Set it in the design that these decisions are configurable by the administrator user.")
+
+1. **Who answers.** Where the norm leaves room to choose, the choice is answered per entity by its administrator: a user whose role on that entity carries `settings:manage`, which today means `owner` or `admin` (`src/auth/roles.ts`). The answer is recorded with who gave it and when.
+2. **What the product decides.** The product ships the options and the default. The default is still the most conservative option, under rule 1, and its rationale still cites the norm. A PR no longer asks the product owner how an entity keeps its books. Its "Open points" name the key, its options, the default and the citation, and the administrator can change the answer in the panel or in the chapter's wizard.
+3. **What still goes to the product owner.** Only scope, release planning and changes to guarded files.
+4. **Defaults the owner already set stay.** Where the review found that the norm points to another option, the wizard shows that recommendation next to the default, so that the administrator decides with the norm in view.

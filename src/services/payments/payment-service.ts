@@ -4315,8 +4315,9 @@ export interface VendorReverseResult {
  * (amount plus discount); those rows are closed on the same date, never
  * deleted, and the payment turns 'reversed' (118) with that date.
  *
- * `date` (default today) cannot be in the future nor before the payment's
- * last posted event. A bill closed short is refused, as `payment unapply`
+ * `date` (default today in the entity's zone, never the process clock,
+ * MNE-001-745) cannot be in the future nor before the payment's last posted
+ * event. A bill closed short is refused, as `payment unapply`
  * refuses it: the mirror would give the write-off back to the ledger while no
  * row says how much of it to give back to the bill.
  */
@@ -4329,11 +4330,12 @@ export async function reverseVendorPayment(
 ): Promise<VendorReverseResult> {
   const reason = args.reason.trim();
   if (!reason) throw new ValidationError('Say why the payment is reversed: the reason goes to the audit trail.');
-  const today = toCalendarDate(new Date());
-  const date = args.date === undefined ? today : toCalendarDate(args.date);
-  if (date > today) throw new ValidationError(`A reversal cannot be dated in the future (${date}).`, 'date');
 
   const run = async (client: pg.PoolClient): Promise<VendorReverseResult> => {
+    // MNE-001-745: today in the entity's zone, as `payment apply` and `payment unapply` read it.
+    const tenantId = await tenantDe(client, entityId);
+    const { date, today } = await vendorEventDay(client, { tenantId, entityId }, args.date);
+    if (date > today) throw new ValidationError(`A reversal cannot be dated in the future (${date}).`, 'date');
     const vp = await pagoProveedorParaEscribir(client, entityId, paymentId);
     await assertAfterLastEvent(client, entityId, vp, date, 'a reversal');
 
@@ -4427,7 +4429,7 @@ export async function reverseVendorPayment(
     }
 
     await registrarAuditoria(client, {
-      tenantId: await tenantDe(client, entityId),
+      tenantId,
       legalEntityId: entityId,
       userId,
       action: 'update',

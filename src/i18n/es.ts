@@ -78,6 +78,10 @@ export const ES: Record<keyof typeof EN, string> = {
     "{period} está 'locked': su información ya salió del sistema y no se reabre. La corrección va en el periodo abierto más próximo.",
   'error.PERIOD_NOT_CLOSED': "{period} está '{status}': esta operación es sólo para periodos cerrados.",
   'error.INVALID_STATUS': "Sólo se restaura a 'soft_close' o 'hard_close'; se pidió '{status}'.",
+  'error.REASON_REQUIRED.lock': 'Bloquear un periodo exige un motivo: queda en el rastro de auditoría.',
+  'error.PERIOD_LOCKED.already': '{period} ya está bloqueado: no hay nada que hacer, y un periodo bloqueado no vuelve a abrirse.',
+  'error.PERIOD_NOT_CLOSED.lock':
+    "{period} está '{status}': sólo se bloquea un periodo en cierre duro. Séllalo primero con: mnemosine close --period \"{period}\" --hard",
   'error.PERIOD_NOT_OPEN.restore': 'No se pudo restaurar el periodo {period}: ya no estaba abierto.',
   'error.YEAR_RESEAL_NOT_SWEPT':
     '{period} sella el ejercicio, y {count, plural, one {una póliza contabilizada} other {# pólizas contabilizadas}} después de su barrido {count, plural, one {movió} other {movieron}} ingresos o gastos: {entries}. Devolverlo aquí a cierre duro sellaría el ejercicio otra vez sin barrer{count, plural, one {la} other {las}}, así que {period} se queda abierto. Séllalo con el cierre duro, que barre lo que llegó tarde según la política cierre_recierre_de_periodo_reabierto: mnemosine close --period "{period}", y otra vez con --hard.',
@@ -3176,6 +3180,40 @@ export const ES: Record<keyof typeof EN, string> = {
   'policy.overtime_exempt_weeks.option.whole_weeks_of_period':
     'Sólo las semanas completas del periodo: una quincena son 2 semanas, un mes 4',
 
+  'policy.social_welfare_annual_uma.question':
+    'Para el tope de la previsión social del art. 93 de la LISR (7 y 1 UMA "elevado al año"), ¿cómo se eleva la UMA al año?',
+  'policy.social_welfare_annual_uma.impact':
+    'Mueve la parte exenta de cada percepción `social_welfare` de un trabajador cerca del tope o por encima; la lee social-welfare-exemption.ts. Con "smaller_of_both" el año es el menor entre la UMA diaria × 365 y la UMA anual que publica el INEGI: en 2026 es 42,794.64, así que el límite es 299,562.48 y el piso 42,794.64. Con "daily_times_365" es 117.31 × 365 = 42,818.15: un límite de 299,727.05 y un piso de 42,818.15.',
+  'policy.social_welfare_annual_uma.rationale':
+    'El art. 93 de la LISR limita la exención de la previsión social con el salario mínimo "elevado al año", y desde 2016 el salario mínimo como unidad es la UMA, cuyo valor anual la LDVUMA (art. 4) fija como el mensual × 12, el diario × 30.4 × 12. Elevar la UMA diaria a un año de 365 días es la otra lectura honesta. La opción por omisión toma el año menor, que deja menos margen y retiene más (ADR-0006).',
+  'policy.social_welfare_annual_uma.why':
+    'La ley eleva el salario mínimo al año, y la UMA tiene un valor anual publicado de 364.8 días: dos cifras caben en las palabras.',
+  'policy.social_welfare_annual_uma.what':
+    'En la fecha de pago multiplico el 7 y el 1 de la ley por el año que da esta respuesta, y con ellos topo la previsión social exenta del año de calendario.',
+  'policy.social_welfare_annual_uma.if_skipped':
+    'Tomo el menor de los dos años, que retiene más.',
+  'policy.social_welfare_annual_uma.option.smaller_of_both':
+    'El menor entre la UMA diaria × 365 y la UMA anual que publica el INEGI',
+  'policy.social_welfare_annual_uma.option.daily_times_365':
+    'La UMA diaria × 365',
+
+  'policy.social_welfare_year_income.question':
+    'Para el tope de la previsión social del art. 93 de la LISR, ¿qué ingreso del año mide un recibo contra las 7 UMA?',
+  'policy.social_welfare_year_income.impact':
+    'Mueve la parte exenta de cada percepción `social_welfare`; la lee social-welfare-exemption.ts. El año exenta hasta el mayor entre 1 UMA anual y 7 UMA anuales menos el ingreso del año. Con "greater_of_annual_salary_and_year_to_date" ese ingreso es el mayor entre el annual_salary del contrato y lo acumulado del año con este recibo: un trabajador de 600,000.00 al año tiene 1 UMA anual exenta en el año (42,794.64 con la UMA de 2026) desde el primer recibo. Con "year_to_date" es sólo lo acumulado del año con este recibo: al principio del año sus 50,000.00 de previsión social quedan exentos completos, y la diferencia queda para el cierre del año.',
+  'policy.social_welfare_year_income.rationale':
+    'El art. 93 de la LISR pone el tope sobre el ingreso del año, que ningún recibo conoce antes de diciembre. Más ingreso deja menos margen, así que la opción por omisión cuenta el mayor entre lo que el contrato dice que paga el año y lo que el año ha pagado: nunca exenta más que lo acumulado solo, y retiene más al principio del año (ADR-0006).',
+  'policy.social_welfare_year_income.why':
+    'El tope es anual y la nómina no: un recibo de enero tiene que estimar el ingreso de todo el año, y las dos estimaciones usuales exentan importes distintos hasta diciembre.',
+  'policy.social_welfare_year_income.what':
+    'Para cada renglón social_welfare sumo las percepciones del año de calendario del trabajador distintas de la previsión social y las de este recibo, tomo el mayor entre eso y annual_salary con la opción por omisión, y exento lo que queda del margen del año.',
+  'policy.social_welfare_year_income.if_skipped':
+    'Mido el mayor entre el sueldo del contrato y lo acumulado del año, que retiene más.',
+  'policy.social_welfare_year_income.option.greater_of_annual_salary_and_year_to_date':
+    'El mayor entre el sueldo anual del contrato y lo acumulado del año con este recibo',
+  'policy.social_welfare_year_income.option.year_to_date':
+    'Sólo lo acumulado del año con este recibo',
+
   'policy.isn_taxing_state.question':
     'Para el impuesto sobre nómina (ISN), ¿a qué estado pertenece un trabajador: al estado donde se presta el trabajo, o al del domicilio fiscal del despacho?',
   'policy.isn_taxing_state.impact':
@@ -6194,6 +6232,37 @@ export const ES: Record<keyof typeof EN, string> = {
   'ledger.period.reopen.done_detail': '(estaba {previous}, por {email}; motivo registrado)',
   'ledger.period.reopen.stale':
     'Los estados financieros o declaraciones derivados de este periodo quedaron desactualizados: regéneralos después de volver a cerrarlo.',
+  'ledger.period.reopen.filed.heading': '{period} ya salió del sistema; reabrirlo no cambia lo que se entregó:',
+  'ledger.period.reopen.filed.return':
+    'declaración de {obligation} ({type}) de {month}, presentada el {filed_on}, acuse {acknowledgement}',
+  'ledger.period.reopen.filed.anexo24': 'Anexo 24: {kind} {year}-{month} ({submission}){sealed}, generado el {generated_at}',
+  'ledger.period.reopen.filed.sealed': ', sellado con la e.firma',
+  'ledger.period.reopen.filed.pack': 'expediente de cierre {seal}, generado el {generated_at}',
+  'ledger.period.reopen.filed.complementary':
+    'Si la corrección cambia una cifra ya presentada, puede deberse una declaración complementaria de las de arriba, y los archivos del Anexo 24 se envían de nuevo como complementarios (C). Desde aquí no se presenta nada ante el SAT; la complementaria se registra con `mnemosine filing correct`.',
+  'ledger.period.reopen.filed.pack_stale':
+    'El expediente de cierre deja de coincidir con los libros en cuanto cambie una cifra: emítelo de nuevo después de volver a cerrar.',
+  'ledger.period.reopen.filed.obligation.iva_monthly': 'IVA mensual',
+  'ledger.period.reopen.filed.obligation.isr_provisional': 'pago provisional de ISR',
+  'ledger.period.reopen.filed.return_type.original': 'normal',
+  'ledger.period.reopen.filed.return_type.amended': 'complementaria',
+  'ledger.period.reopen.filed.kind.catalogo': 'catálogo de cuentas',
+  'ledger.period.reopen.filed.kind.balanza': 'balanza de comprobación',
+  'ledger.period.reopen.filed.kind.poliza': 'pólizas del periodo',
+  'ledger.period.reopen.filed.kind.auxiliar_folios': 'auxiliar de folios',
+  'ledger.period.reopen.filed.kind.auxiliar_cuentas': 'auxiliar de cuenta',
+  'ledger.period.reopen.filed.submission.N': 'normal',
+  'ledger.period.reopen.filed.submission.C': 'complementaria',
+  'ledger.period.lock.reason_required': '--reason es obligatorio: bloquear un periodo queda en el rastro de auditoría con su motivo.',
+  'ledger.period.lock.would_lock': 'Bloquearía {period}',
+  'ledger.period.lock.dry_run': '(dry-run: nada se escribió; el bloqueo quedaría en el rastro de auditoría)',
+  'ledger.period.lock.question': '¿Bloquear {period} (hard_close → locked)? No vuelve a abrirse.',
+  'ledger.period.lock.cancelled': 'Cancelado.',
+  'ledger.period.lock.idempotency_hit':
+    '↩ Idempotency hit: la llave "{key}" ya bloqueó {period}. Nada se ejecutó otra vez.',
+  'ledger.period.lock.done': '{period} quedó bloqueado',
+  'ledger.period.lock.done_detail': '(estaba en hard_close, por {email}; motivo registrado)',
+  'ledger.period.lock.never_opens': 'No vuelve a abrirse: una corrección va en el periodo abierto más próximo.',
   'ledger.period.year.status_unknown': "--status \"{value}\" desconocido. Un ejercicio está 'open' o 'closed'.",
   'ledger.period.year.one_status': "Un ejercicio está 'open' o 'closed': pasa un --status, o ninguno.",
   'ledger.period.year.not_a_year': '"{value}" no es un año de cuatro dígitos.',
@@ -7469,7 +7538,7 @@ export const ES: Record<keyof typeof EN, string> = {
     'cambio sigue la política opening_fx_rate',
   // ---- end of MNE-001-865 ----
   // ==== MNE-001-093 · help by key, pilot family `period` (issue #314) ====
-  'help.period.description': 'Periodos contables: cuáles existen, en qué estado está cada uno y cómo abrir uno futuro',
+  'help.period.description': 'Periodos contables: cuáles existen, en qué estado está cada uno, cómo abrir uno futuro y cómo bloquear uno ya declarado',
   'help.period.list.description': 'Lista todos los periodos con su estado, sus fechas y la marca de vencido',
   'help.period.list.option.year': 'sólo los periodos de este ejercicio fiscal',
   'help.period.show.description':
@@ -7481,6 +7550,15 @@ export const ES: Record<keyof typeof EN, string> = {
   'help.period.reopen.description':
     'Reabre un periodo cerrado para que una corrección se registre en el mes al que pertenece',
   'help.period.reopen.argument.name': 'nombre del periodo, AAAA-MM o id',
+  'help.period.lock.description': 'Bloquea un periodo en cierre duro cuyas declaraciones ya se presentaron: no vuelve a abrirse',
+  'help.period.lock.argument.name': 'nombre del periodo, AAAA-MM o id',
+  'help.period.lock.option.reason': 'por qué se bloquea; queda en el rastro de auditoría',
+  'help.period.lock.footer':
+    'Ejemplos:\n' +
+    '  Bloquea un mes en cierre duro una vez presentadas sus declaraciones: no vuelve a abrirse.\n' +
+    '    mnemosine period lock 2026-10 --reason "IVA e ISR de octubre presentados el 17 de noviembre"\n' +
+    '  Mira antes la transición: no se escribe ni se registra nada.\n' +
+    '    mnemosine period lock 2026-10 --dry-run',
   // ==== MNE-001-093 · help by key, the families merged from main (issue #314) ====
   'help.tenant.description': 'Crea y lista los despachos (inquilinos) de esta instalación',
   'help.tenant.list.description': 'Lista los despachos de esta instalación, incluidos los archivados',
