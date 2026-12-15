@@ -55,7 +55,7 @@ function readerOf(rows: Rows, calls: string[] = []) {
   };
 }
 
-interface Cfdi { date: string; paymentForm?: string; subtotal: number; iva: number; description?: string }
+interface Cfdi { date: string; paymentForm?: string; subtotal: number; iva: number; description?: string; key?: string }
 
 function xml(o: Cfdi): string {
   const total = o.subtotal + o.iva;
@@ -66,7 +66,7 @@ function xml(o: Cfdi): string {
   <cfdi:Emisor Rfc="SIN060101AB1" Nombre="Proveedor SA" RegimenFiscal="601"/>
   <cfdi:Receptor Rfc="XAXX010101000" Nombre="Demo Corp MX" UsoCFDI="G03" DomicilioFiscalReceptor="06600" RegimenFiscalReceptor="601"/>
   <cfdi:Conceptos>
-    <cfdi:Concepto ClaveProdServ="01010101" ClaveUnidad="E48" Descripcion="${o.description ?? 'Servicio general'}"
+    <cfdi:Concepto ClaveProdServ="${o.key ?? '01010101'}" ClaveUnidad="E48" Descripcion="${o.description ?? 'Servicio general'}"
       Cantidad="1" ValorUnitario="${o.subtotal}" Importe="${o.subtotal}" ObjetoImp="02">
       <cfdi:Impuestos><cfdi:Traslados><cfdi:Traslado Base="${o.subtotal}" Impuesto="002" TipoFactor="Tasa" TasaOCuota="0.160000" Importe="${o.iva}"/></cfdi:Traslados></cfdi:Impuestos>
     </cfdi:Concepto>
@@ -89,7 +89,8 @@ const classify = (o: Cfdi, rows: Rows, extra: Record<string, unknown> = {}, call
 
 const cash = (date: string): Cfdi => ({ date, paymentForm: '01', subtotal: 5000, iva: 800 });
 // Fixture description stays in Spanish: it is invoice data matched by the Spanish-language rules.
-const meal = (date: string): Cfdi => ({ date, subtotal: 2000, iva: 320, description: 'Consumo de alimentos en restaurante' });
+// Keyed 90101501 (Restaurantes): a meal only its description names is asked, not split (decision review #1507).
+const meal = (date: string): Cfdi => ({ date, subtotal: 2000, iva: 320, description: 'Consumo de alimentos en restaurante', key: '90101501' });
 
 /** The refusal of a figure with no row in force, as a caller sees it. */
 async function refusal(p: Promise<unknown>): Promise<AppError> {
