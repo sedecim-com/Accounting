@@ -3,7 +3,7 @@ import { v4 as uuidv4 } from 'uuid';
 import { query, closeDatabase } from '../../src/database/connection.js';
 import { crearEntidadHermana, crearInquilino, type Fixture } from './helpers/tenant-fixture.js';
 import { markBillCfdiCancelled } from '../../src/services/ap/bill-cfdi-cancellation.js';
-import { runApChecks } from '../../src/services/ap/ap-checks.js';
+import { runApChecks, type ApOpenBill, type ApPaidBill } from '../../src/services/ap/ap-checks.js';
 
 // ============================================================
 // MNE-001-432 (#643), against a real database: `ap check` names each open
@@ -78,16 +78,18 @@ afterAll(async () => {
 describe('ap check · cancelled-cfdi-open', () => {
   it('names each open bill of the entity with the mark and an amount due, with number, vendor, UUID and balance', async () => {
     const r = await runApChecks(a.entityId);
-    expect(r.results.map((x) => x.name)).toEqual(['cancelled-cfdi-open', 'cancelled-cfdi-paid']);
-    const [probe] = r.results;
+    expect(r.results.map((x) => x.name)).toEqual(['cancelled-cfdi-open', 'cancelled-cfdi-paid', 'duplicate-bill']);
+    const [open] = r.results;
+    const probe = { ...open, bills: open.bills as ApOpenBill[] };
     expect(probe).toMatchObject({ level: 'warning', count: 2 });
     expect(probe.bills.map(({ noted_on: _, ...rest }) => rest)).toEqual([
       { bill_number: 'P1-432', vendor: 'Proveedor Sintético Uno', cfdi_uuid: uuid(1), amount_due: '1160.00', currency: 'MXN' },
       { bill_number: 'P2-432', vendor: 'Proveedor Sintético Uno', cfdi_uuid: uuid(2), amount_due: '760.00', currency: 'MXN' },
     ]);
     for (const x of probe.bills) expect(x.noted_on).toMatch(/^\d{4}-\d{2}-\d{2}$/);
-    // The paid probe warns too (MNE-001-610): two warnings, no blocking.
-    expect(r).toMatchObject({ blocking: 0, warnings: 2 });
+    // The paid probe warns too (MNE-001-610), and so does duplicate-bill (MNE-001-953): the six live
+    // bills of this bench share their vendor, day and amount. Three warnings, no blocking.
+    expect(r).toMatchObject({ blocking: 0, warnings: 3 });
   });
 
   it('names the sister entity its own bill only', async () => {
@@ -98,7 +100,7 @@ describe('ap check · cancelled-cfdi-open', () => {
 
   it('is clean for an entity with no marked bill', async () => {
     const r = await runApChecks(empty.entityId);
-    expect(r.results).toHaveLength(2);
+    expect(r.results).toHaveLength(3);
     for (const probe of r.results) expect(probe).toMatchObject({ level: 'clean', count: 0, bills: [] });
     expect(r).toMatchObject({ blocking: 0, warnings: 0 });
   });
@@ -110,7 +112,8 @@ describe('ap check · cancelled-cfdi-open', () => {
 
 describe('ap check · cancelled-cfdi-paid (MNE-001-610)', () => {
   it('names each paid bill of the entity with the mark and nothing due, with number, vendor, UUID, what was paid and the day of the mark', async () => {
-    const [probe] = (await runApChecks(a.entityId, { checks: ['cancelled-cfdi-paid'] })).results;
+    const [paid] = (await runApChecks(a.entityId, { checks: ['cancelled-cfdi-paid'] })).results;
+    const probe = { ...paid, bills: paid.bills as ApPaidBill[] };
     expect(probe).toMatchObject({ name: 'cancelled-cfdi-paid', level: 'warning', count: 2 });
     expect(probe.detailKey).toBe('ap.check.cancelled_cfdi_paid.found');
     // P3 paid the whole 1,160.00; P8 was settled by a credit note, so no cash was paid.
