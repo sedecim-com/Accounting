@@ -31,11 +31,11 @@ import { legalParameterAt, type LegalParameterInForce } from '../jurisdiction/le
 // TWO TOTALS OF THE RETURN, its accumulable income and its authorized
 // deductions, are captured the same way for the deduction control of the
 // LISR reform of DOF 13-11-2026 (#1486), in a table of their own (migration
-// 375): the 2027 test reads them from the last return actually FILED by the
+// 376): the 2027 test reads them from the last return actually FILED by the
 // payment's due date, art. 78-D from the previous year's return.
 // ============================================================
 
-/** The totals of an annual return the deduction control reads (migration 375). */
+/** The totals of an annual return the deduction control reads (migration 376). */
 export type AnnualReturnTotalKind = 'accumulable_income' | 'authorized_deductions';
 export type IncomeTaxInputKind = 'profit_coefficient' | 'pending_tax_losses' | AnnualReturnTotalKind;
 
@@ -112,7 +112,7 @@ export async function recordIncomeTaxInput(
   client?: pg.PoolClient
 ): Promise<IncomeTaxInput> {
   assertCapture(capture);
-  // A total of the return has no INPC month: its table (375) has no such column.
+  // A total of the return has no INPC month: its table (376) has no such column.
   const total = RETURN_TOTALS.includes(capture.kind);
   const who = total ? '$8' : '$9';
   const r = await run(client)<Partial<IncomeTaxInput> & { entityFound: boolean }>(

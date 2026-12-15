@@ -337,7 +337,7 @@ provides:
     # leaves it ready for a person, a refused note waits with its reason, and no vendor is created.
     # CONTRACT (#1486, compatible): `annual figure record --kind` also takes
     # `accumulable_income` and `authorized_deductions`, written to the new append-only table
-    # income_tax_annual_return_totals (migration 375). From the January 2027 payment the ISR
+    # income_tax_annual_return_totals (migration 376). From the January 2027 payment the ISR
     # section of `filing workpaper generate --json` may carry `inputs.deduction_control`
     # (the LISR reform of DOF 13-11-2026: exclusion, threshold, the return and the test of the
     # decree, the art. 78-D return, the loss share) and the findings ISR-WP-NO-ACCUMULABLE-INCOME,

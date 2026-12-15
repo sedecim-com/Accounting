@@ -17,7 +17,7 @@ import type { Hallazgo } from '../../../src/services/sat/diot/index.js';
 
 // ============================================================
 // #1486 · which rule of the LISR reform reaches a payment, and what blocks it.
-// The law is read from mocked rows as legal_parameters holds them (migration 375).
+// The law is read from mocked rows as legal_parameters holds them (migration 376).
 // ============================================================
 
 const scope = entityScope('t-1486', 'e-1486');

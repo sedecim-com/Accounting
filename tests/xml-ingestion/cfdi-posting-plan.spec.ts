@@ -163,11 +163,11 @@ describe('el desglose por renglón y el clasificador se reparten el trabajo', ()
 });
 
 /** The entity's role map without one role, as on a chart that never had it. */
-function withoutRole(missing: string): void {
+function withoutRole(...missing: string[]): void {
   consultaFalsa.mockImplementation((sql: string, params: unknown[]) => {
     if (/FROM account_roles/.test(sql)) {
       return Promise.resolve({
-        rows: ROLES.filter(([r]) => r !== missing).map(([role, code, name]) => ({ role, code, name })),
+        rows: ROLES.filter(([r]) => !missing.includes(r)).map(([role, code, name]) => ({ role, code, name })),
       });
     }
     if (/FROM accounts WHERE entity_id/.test(sql)) {
@@ -200,6 +200,54 @@ describe('an entity that does not keep Mexican books parks no VAT', () => {
     const plan = await planOf(XML_PPD);
     expect(plan.clasificacion.missingRoles).toEqual([]);
     expect(planContabilizable(plan)).toMatchObject({ ok: true });
+  });
+});
+
+// MNE-001-1056: an entity whose purchase tax is cost (of the United States) recovers no VAT. The
+// 160.00 of the cleaning bill (1,000.00 + 160.00) joins the expense line, which opens by concept with
+// each concept's own VAT: 600.00 carrying all 160.00 and 400.00 carrying none is 760.00 and 400.00;
+// with no VAT stated by concept it rides on the amounts, 96.00 and 64.00 (696.00 and 464.00).
+describe('an entity whose purchase tax is cost puts the VAT of a received CFDI into its lines', () => {
+  const planOf = (xml: string, lines: Parameters<typeof planearAsiento>[0]['renglones'] = RENGLONES) => planearAsiento({
+    entityId: ENTIDAD, entityRfc: RFC_RECEPTOR, xml, renglones: lines, referencia: 'BILL',
+    vendorExists: true, periodOpen: true, satStatus: 'vigente', cashBasisVat: false, purchaseTaxIsCost: true,
+  });
+
+  it.each([['PUE', XML_PUE], ['PPD', XML_PPD]])('%s: DR the coded line 1,160.00 · CR 2110 1,160.00, and no VAT role is asked for', async (_method, xml) => {
+    withoutRole('iva_acreditable', 'iva_pendiente_acreditar');
+    const plan = await planOf(xml);
+    expect(plan.clasificacion.lines.map((l) => l.role)).toEqual(['gasto', 'cxp']);
+    expect(plan.clasificacion.lines[0]).toMatchObject({ debit: 1160, vatInCost: '160.00' });
+    expect(plan.lineas.map((l) => `${l.account_id} ${l.debit_amount ?? '-'}/${l.credit_amount ?? '-'}`)).toEqual([
+      'cuenta-gasto-limpieza 1160.0000/-', 'cuenta-2110 -/1160.0000',
+    ]);
+    expect(planContabilizable(plan)).toMatchObject({ ok: true });
+  });
+
+  it('two concepts open with their own VAT: 760.00 and 400.00, not 696.00 and 464.00', async () => {
+    const plan = await planOf(XML_PUE, [
+      { line_number: 1, descripcion: 'Taxed', importe: 600, vat: 160, account_id: 'cuenta-a' },
+      { line_number: 2, descripcion: 'Not subject', importe: 400, vat: 0, account_id: 'cuenta-b' },
+    ]);
+    expect(plan.desglose).toBe('abierta');
+    expect(plan.lineas.filter((l) => l.expense).map((l) => `${l.account_id} ${l.debit_amount}`)).toEqual(['cuenta-a 760.0000', 'cuenta-b 400.0000']);
+  });
+
+  it('with no VAT stated by concept the VAT rides on the amounts: 696.00 and 464.00', async () => {
+    const plan = await planOf(XML_PUE, [
+      { line_number: 1, descripcion: 'One', importe: 600, account_id: 'cuenta-a' },
+      { line_number: 2, descripcion: 'Two', importe: 400, account_id: 'cuenta-b' },
+    ]);
+    expect(plan.lineas.filter((l) => l.expense).map((l) => `${l.account_id} ${l.debit_amount}`)).toEqual(['cuenta-a 696.0000', 'cuenta-b 464.0000']);
+  });
+
+  it('without the option the same entity is planned as before: the 160.00 go to 1130', async () => {
+    const plan = await planearAsiento({
+      entityId: ENTIDAD, entityRfc: RFC_RECEPTOR, xml: XML_PUE, renglones: RENGLONES, referencia: 'BILL',
+      vendorExists: true, periodOpen: true, satStatus: 'vigente', cashBasisVat: false,
+    });
+    expect(plan.clasificacion.lines.map((l) => l.role)).toEqual(['gasto', 'iva_acreditable', 'cxp']);
+    expect(plan.clasificacion.lines[0].vatInCost).toBeUndefined();
   });
 });
 
