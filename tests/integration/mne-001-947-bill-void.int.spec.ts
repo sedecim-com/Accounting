@@ -184,13 +184,14 @@ describe('void_date, the default: the mirror, the bill at void and the audit row
     expect(await billRow(b.id)).toEqual({ status: 'void', due: '0.0000' });
     expect([await net('2110'), await net('1135')]).toEqual(['0.0000', '0.0000']);
 
-    // What the inbox keeps of its CFDI: registered against the void bill, and offered by no door again.
+    // What the inbox keeps of its CFDI: no longer completed, the void bill named, and offered by no door without a
+    // person's reason (MNE-001-1011, whose spec processes it again).
     const [pre] = await rows<{ status: string; bill_id: string; xml_document_id: string; xml_content: string }>(
       `SELECT p.status, p.bill_id, p.xml_document_id, x.xml_content FROM pre_registrations p
          JOIN xml_documents x ON x.id = p.xml_document_id WHERE p.entity_id = $1 AND upper(x.cfdi_uuid) = $2`,
       [f.entityId, b.uuid]
     );
-    expect({ status: pre.status, bill: pre.bill_id }).toEqual({ status: 'completed', bill: b.id });
+    expect({ status: pre.status, bill: pre.bill_id }).toEqual({ status: 'draft', bill: b.id });
     await expect(svc.processXMLUpload(f.entityId, pre.xml_content, 'manual_upload', f.userId)).rejects.toThrow(/CFDI already exists/);
     expect(await svc.reprocessXmlDocument(f.entityId, pre.xml_document_id, f.userId)).toBeNull();
   }, 90_000);
