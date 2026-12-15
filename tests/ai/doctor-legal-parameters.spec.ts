@@ -74,6 +74,20 @@ describe('checkLegalParametersInForce', () => {
     );
   });
 
+  // MNE-001-922: the border decrees end on 2026-12-31 by their own text (migration 376); the CFDI door refuses by key.
+  it('a border-region rate repealed by the end of its decree is not a gap: on 2027-01-02 doctor stays ok', async () => {
+    mockQuery.mockResolvedValue({
+      rows: [
+        inForce('MX', 'ptu.rate'),
+        { jurisdiction: 'MX', key: 'vat.border_rate.northern', value: null, since: '2027-01-01', first_from: '2019-01-01' },
+        { jurisdiction: 'MX', key: 'vat.border_rate.southern', value: null, since: '2027-01-01', first_from: '2021-01-01' },
+      ],
+    });
+    const c = await checkLegalParametersInForce('2027-01-02');
+    expect(c.level).toBe('ok');
+    expect(c.detail).toBe('1 key with a reader has a figure in force on 2027-01-02 (MX)');
+  });
+
   it('a value that is not a figure is a gap, as the reader judges it', async () => {
     mockQuery.mockResolvedValue({ rows: [{ jurisdiction: 'US', key: 'test.blank', value: '', since: '2020-01-01', first_from: '2020-01-01' }] });
     const c = await checkLegalParametersInForce(TODAY);

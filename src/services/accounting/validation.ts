@@ -1,5 +1,6 @@
 import Decimal from 'decimal.js';
 import { query } from '../../database/connection.js';
+import { toCalendarDate } from '../../utils/calendar-date.js';
 import { AccountType, FiscalPeriodStatus, NormalBalance } from '../../types/index.js';
 import type {
   JournalEntry,
@@ -163,9 +164,16 @@ const periodStatusRule: ValidationRule = {
     const errors: string[] = [];
     const warnings: string[] = [];
 
-    const result = await query<FiscalPeriod>(
-      'SELECT status FROM fiscal_periods WHERE id = $1',
-      [entry.fiscal_period_id]
+    // #1503 · The same read says whether the entry's date lies inside its
+    // period. Posting locks and accumulates by `fiscal_period_id`, so a date
+    // outside it books the movement into another month than the operation's
+    // (RCFF art. 33 apartado B fr. I) and judges the status of the wrong
+    // period: any door that moves one without the other is refused here.
+    const entryDay = entry.entry_date ? toCalendarDate(entry.entry_date) : null;
+    const result = await query<Pick<FiscalPeriod, 'status' | 'period_name'> & { covers_date: boolean | null }>(
+      `SELECT status, period_name, $2::date BETWEEN start_date AND end_date AS covers_date
+         FROM fiscal_periods WHERE id = $1`,
+      [entry.fiscal_period_id, entryDay]
     );
 
     if (result.rows.length === 0) {
@@ -174,6 +182,14 @@ const periodStatusRule: ValidationRule = {
     }
 
     const period = result.rows[0];
+
+    if (period.covers_date === false) {
+      errors.push(
+        `Entry date ${entryDay} lies outside its fiscal period ${period.period_name}: change the date ` +
+        `again so the period follows it [RCFF art. 33, apartado B, fr. I: an entry is made in the ` +
+        `month the operation takes place]`
+      );
+    }
 
     if (period.status === FiscalPeriodStatus.HARD_CLOSE || period.status === FiscalPeriodStatus.LOCKED) {
       errors.push(`Cannot post to ${period.status} period`);
