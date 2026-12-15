@@ -14,7 +14,8 @@ import {
 describe('which decisions are answered per document', () => {
   it('the blocking ones whose every option names the role it posts to, and no other', () => {
     expect(DECISIONS.filter(answeredPerDocument).map((d) => d.id)).toEqual([
-      'gasto_vs_activo', 'efectivo_no_deducible', 'combustible_efectivo', 'anticipo_o_gasto', 'por_cuenta_terceros',
+      'gasto_vs_activo', 'efectivo_no_deducible', 'food_service_kind', 'combustible_efectivo', 'anticipo_o_gasto',
+      'por_cuenta_terceros',
     ]);
   });
 
