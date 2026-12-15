@@ -104,6 +104,10 @@ export const EN = {
     "{period} is 'locked': its information has already left the system and it is not reopened. The correction goes in the nearest open period.",
   'error.PERIOD_NOT_CLOSED': "{period} is '{status}': this operation is only for closed periods.",
   'error.INVALID_STATUS': "A period is restored only to 'soft_close' or 'hard_close'; '{status}' was asked for.",
+  'error.REASON_REQUIRED.lock': 'Locking a period requires a reason: it stays in the audit trail.',
+  'error.PERIOD_LOCKED.already': '{period} is already locked: nothing to do, and a locked period never opens again.',
+  'error.PERIOD_NOT_CLOSED.lock':
+    "{period} is '{status}': only a period in hard close is locked. Seal it first with: mnemosine close --period \"{period}\" --hard",
   'error.PERIOD_NOT_OPEN.restore': 'Period {period} could not be restored: it was no longer open.',
   /** `restorePeriodStatus` to hard_close of a year's last period (MNE-001-781): `entries`, the folios posted after its sweep. */
   'error.YEAR_RESEAL_NOT_SWEPT':
@@ -214,6 +218,9 @@ export const EN = {
   'error.PERIOD_NOT_SOFT_CLOSED': 'Period must be in soft_close status before hard close',
   // posting.ts
   'error.PERIOD_CLOSED.no_open_period': 'No open fiscal period found for the entry date',
+  /** MNE-001-876: the mirror of a reversal or a void; `date` may be the entity's today, typed by nobody. */
+  'error.PERIOD_CLOSED.mirror':
+    'The mirror of {entry} would be dated {date}, and no open fiscal period takes that date; nothing was posted. Give it a date in an open period, or reopen the period.',
   'error.VALIDATION_FAILED': 'Validation failed: {errors}',
   'error.ENTRY_NOT_FOUND': 'Journal entry not found',
   'error.ALREADY_POSTED.post': 'Journal entry is already posted',
@@ -2792,8 +2799,6 @@ export const EN = {
     'Fail: the hard close rolls back and the period stays open',
   'policy.unswept_pl_accounts_severity.option.avisar':
     'Warn: the close completes and the residue is reported with its remedy',
-  'policy.unswept_pl_accounts_severity.option.tolerancia':
-    'Accept up to the entity\'s closing tolerance and fail above it',
 
   'policy.year_seal_with_unsealed_months.question':
     'Can a fiscal year be sealed while another of its periods is not hard-closed?',
@@ -7046,6 +7051,7 @@ export const EN = {
   'ledger.entry.void.effect_draft':
     "{number} is '{status}' and never reached the ledger, so it is marked void. Its number is kept and never reused.",
   'ledger.entry.void.would_void': 'Would void {number}',
+  'ledger.entry.void.mirror_dated': 'The mirror is dated {date}.',
   'ledger.entry.void.question': 'Void {number} ({total})?',
   'ledger.entry.void.recorded': '{number} annulled {state}',
   'ledger.entry.void.state': "(now '{status}')",
@@ -7089,6 +7095,39 @@ export const EN = {
   'ledger.period.reopen.done_detail': '(was {previous}, by {email}; reason recorded)',
   'ledger.period.reopen.stale':
     'Statements or filings derived from this period are now stale: regenerate them after re-closing.',
+  /** `period reopen` names what of the month already left the system (MNE-001-951). */
+  'ledger.period.reopen.filed.heading': '{period} already left the system; reopening it does not change what went out:',
+  'ledger.period.reopen.filed.return':
+    '{obligation} return ({type}) for {month}, filed {filed_on}, acknowledgement {acknowledgement}',
+  'ledger.period.reopen.filed.anexo24': 'Anexo 24 {kind} {year}-{month} ({submission}){sealed}, generated {generated_at}',
+  'ledger.period.reopen.filed.sealed': ', sealed with the e.firma',
+  'ledger.period.reopen.filed.pack': 'closing pack {seal}, generated {generated_at}',
+  'ledger.period.reopen.filed.complementary':
+    'If the correction changes a figure already filed, a complementary return may be owed for the returns above, and the Anexo 24 files go again as complementary (C). Nothing is filed with the SAT from here; an amended return is recorded with `mnemosine filing correct`.',
+  'ledger.period.reopen.filed.pack_stale':
+    'The closing pack stops matching the books once a figure changes: issue it again after re-closing.',
+  'ledger.period.reopen.filed.obligation.iva_monthly': 'Monthly IVA',
+  'ledger.period.reopen.filed.obligation.isr_provisional': 'Provisional ISR',
+  'ledger.period.reopen.filed.return_type.original': 'original',
+  'ledger.period.reopen.filed.return_type.amended': 'complementary',
+  'ledger.period.reopen.filed.kind.catalogo': 'chart of accounts',
+  'ledger.period.reopen.filed.kind.balanza': 'trial balance',
+  'ledger.period.reopen.filed.kind.poliza': 'journal entries',
+  'ledger.period.reopen.filed.kind.auxiliar_folios': 'voucher auxiliary',
+  'ledger.period.reopen.filed.kind.auxiliar_cuentas': 'account auxiliary',
+  'ledger.period.reopen.filed.submission.N': 'regular',
+  'ledger.period.reopen.filed.submission.C': 'complementary',
+  /** `period lock` (MNE-001-951). `period` arrives in bold in `done`. */
+  'ledger.period.lock.reason_required': '--reason is required: locking a period stays in the audit trail with its reason.',
+  'ledger.period.lock.would_lock': 'Would lock {period}',
+  'ledger.period.lock.dry_run': '(dry-run: nothing was written; the lock would be recorded in the audit trail)',
+  'ledger.period.lock.question': 'Lock {period} (hard_close → locked)? It never opens again.',
+  'ledger.period.lock.cancelled': 'Cancelled.',
+  'ledger.period.lock.idempotency_hit':
+    '↩ Idempotency hit: key "{key}" already locked {period}. Nothing was executed again.',
+  'ledger.period.lock.done': '{period} is locked',
+  'ledger.period.lock.done_detail': '(was hard_close, by {email}; reason recorded)',
+  'ledger.period.lock.never_opens': 'It never opens again: a correction goes in the nearest open period.',
   /** `year list`, `year show` and `year create`. */
   'ledger.period.year.status_unknown': "Unknown --status \"{value}\". A fiscal year is 'open' or 'closed'.",
   'ledger.period.year.one_status': "A fiscal year is either 'open' or 'closed': pass one --status, or none.",
@@ -8476,7 +8515,7 @@ export const EN = {
   // Key format decided on 2026-09-26 (#152): help.<cmd>[.<sub>…].description,
   // .option.<flag> and .argument.<name>, in snake_case; generic flags reuse
   // cli.flag.*. The lane `help-descriptions-without-key` counts what is left.
-  'help.period.description': 'Fiscal periods: what exists, what state it is in, and opening a future one',
+  'help.period.description': 'Fiscal periods: what exists, what state it is in, opening a future one and locking a filed one',
   'help.period.list.description': 'List every period with its state, dates and overdue mark',
   'help.period.list.option.year': 'only periods of this fiscal year',
   'help.period.show.description':
@@ -8488,6 +8527,15 @@ export const EN = {
   'help.period.reopen.description':
     'Reopen a closed period so a correction can land in the month it belongs to',
   'help.period.reopen.argument.name': 'period name, YYYY-MM, or id',
+  'help.period.lock.description': 'Lock a hard-closed period whose returns were filed: it never opens again',
+  'help.period.lock.argument.name': 'period name, YYYY-MM, or id',
+  'help.period.lock.option.reason': 'why it is being locked; recorded in the audit trail',
+  'help.period.lock.footer':
+    'Examples:\n' +
+    '  Lock a hard-closed month once its returns are filed: it never opens again.\n' +
+    '    mnemosine period lock 2026-10 --reason "IVA e ISR de octubre presentados el 17 de noviembre"\n' +
+    '  See the transition first: nothing is written and nothing is recorded.\n' +
+    '    mnemosine period lock 2026-10 --dry-run',
   // ==== MNE-001-093 · help by key, the families merged from main (issue #314) ====
   //
   // Same format as `period`: help.<cmd>[.<sub>…].description, .option.<flag>
@@ -10895,6 +10943,8 @@ export const EN = {
   'help.entry.reverse.option.date': 'date of the mirror entry (YYYY-MM-DD); defaults to today',
   'help.entry.void.description': 'Annul an entry: a draft is marked void, a posted one gets its linked mirror',
   'help.entry.void.argument.number': 'entry number or id',
+  'help.entry.void.option.date':
+    "date of the mirror of a POSTED entry (YYYY-MM-DD); defaults to today in the entity's time zone",
   // MNE-001-595 (#612): the trace of a typed bank entry.
   'help.entry.trace.description': 'The payment trace of a typed bank entry: the transfer or cheque that moved its money',
   'help.entry.trace.record.description':

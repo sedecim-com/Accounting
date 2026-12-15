@@ -211,6 +211,8 @@ describe('the locality baseline', () => {
       lang: local(),
       login: local({ interactive: true }),
       logout: local(),
+      // MNE-001-951 · it writes the database only, and --yes answers its confirmation.
+      'period lock': local({ remote: 'server' }),
       'web start': local({ file_outputs: ['output'], long_running: true }),
     });
   });
