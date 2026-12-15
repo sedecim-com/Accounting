@@ -60,7 +60,7 @@ describe('the reclassification of the catalog', () => {
     }
   });
 
-  it('71 keys are Mexican only, 52 universal, and three are of the United States only (MNE-1-979, MNE-1-977, MNE-1-981)', () => {
+  it('71 keys are Mexican only, 52 universal, and three are of the United States only (MNE-001-979, MNE-001-977, MNE-001-981)', () => {
     expect(POLICY_CATALOG).toHaveLength(126);
     expect(mexicoOnly()).toHaveLength(71);
     expect(unitedStatesOnly()).toEqual(['us_federal_deposit_schedule', 'us_supplemental_wage_method', 'us_futa_credit_reduction_accrual']);
