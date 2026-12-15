@@ -222,7 +222,7 @@ export const CASES: CfdiCase[] = [
     ],
     decisions: [
       'gasto_vs_activo', 'gasto_vs_anticipado', 'cuenta_ambigua', 'efectivo_no_deducible',
-      'consumo_restaurante', 'combustible_efectivo', 'ieps_acreditable', 'por_cuenta_terceros',
+      'consumo_restaurante', 'food_service_kind', 'combustible_efectivo', 'ieps_acreditable', 'por_cuenta_terceros',
     ],
     notes:
       'Credited to vendors and not to banks: the payment shows up when reconciling the bank ' +
