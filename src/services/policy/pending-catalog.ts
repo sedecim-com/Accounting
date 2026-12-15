@@ -3543,9 +3543,9 @@ export const POLICY_CATALOG: PolicySpec[] = [
     question:
       'The correction of benefits a pay run paid to wages while their provision held them: in which period is its entry dated?',
     impact:
-      'It dates the draft `npm run correct:benefit-payments` writes for `mnemosine review`; benefit-payment-correction.ts reads it for each request. The draft debits each provision and credits wages for what the census of those payments names, and only for payments of a fiscal year still open: a payment of a closed year is left out and named. With "current_period" the draft is dated today: the months of the payments keep the figures they reported. With "last_payment_month" it is dated the last day of the month of the latest payment it corrects. Under either answer the date must fall in an open period: if it does not, the request is refused and nothing is written; no period is reopened.',
+      'It dates the draft `npm run correct:benefit-payments` writes for `mnemosine review`; benefit-payment-correction.ts reads it for each request. The draft debits each provision and credits wages for what the census of those payments names, and only for payments of a fiscal year still open: a payment of a closed year is left out and named. One draft per fiscal year: a request corrects the earliest open year with payments and names the later ones. With "current_period" a draft of the year in course is dated today, and one of an earlier year not yet sealed the last day of its last open regular period, never in the current year: the months of the payments keep the figures they reported. With "last_payment_month" it is dated the last day of the month of the latest payment it corrects. Under either answer the date must fall in an open period: if it does not, the request is refused and nothing is written; no period is reopened.',
     options: [
-      { value: 'current_period', label: 'Today, in the open period: no month already reported changes' },
+      { value: 'current_period', label: 'Today, in the open period (an earlier year: its last open period): no month already reported changes' },
       { value: 'last_payment_month', label: 'The last day of the month of the latest payment corrected, if that month is open' },
     ],
     defaultValue: 'current_period',
@@ -3554,8 +3554,8 @@ export const POLICY_CATALOG: PolicySpec[] = [
     whyAsking:
       'The correction moves expense between months of the same year, and I cannot tell which months your firm has already reported.',
     whatIDo:
-      'With "current_period" I date the draft today. With "last_payment_month" I date it the last day of the month of the latest payment it corrects. If that day is not in an open period I refuse and write nothing.',
-    ifSkipped: 'The draft is dated today, in the open period.',
+      'With "current_period" I date the draft today, or, for a payment of an earlier year not yet sealed, the last day of its last open regular period. With "last_payment_month" I date it the last day of the month of the latest payment it corrects. If that day is not in an open period I refuse and write nothing.',
+    ifSkipped: 'The draft is dated today, in the open period; that of an earlier year, in its last open period.',
     priority: 45,
   },
   {

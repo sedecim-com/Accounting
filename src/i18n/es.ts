@@ -3318,17 +3318,17 @@ export const ES: Record<keyof typeof EN, string> = {
   'policy.benefit_payment_correction_period.question':
     'La corrección de las prestaciones que una corrida pagó a sueldos cuando su provisión las tenía: ¿en qué periodo se fecha su póliza?',
   'policy.benefit_payment_correction_period.impact':
-    'Fecha el borrador que `npm run correct:benefit-payments` escribe para `mnemosine review`; lo lee benefit-payment-correction.ts en cada solicitud. El borrador carga cada provisión y abona sueldos por lo que nombra el censo de esos pagos, y sólo por pagos de un ejercicio todavía abierto: un pago de un ejercicio cerrado se deja fuera y se nombra. Con "current_period" el borrador se fecha hoy: los meses de los pagos conservan las cifras que reportaron. Con "last_payment_month" se fecha el último día del mes del pago más reciente que corrige. Con cualquiera de las dos respuestas la fecha debe caer en un periodo abierto: si no, la solicitud se rechaza y no se escribe nada; no se reabre ningún periodo.',
+    'Fecha el borrador que `npm run correct:benefit-payments` escribe para `mnemosine review`; lo lee benefit-payment-correction.ts en cada solicitud. El borrador carga cada provisión y abona sueldos por lo que nombra el censo de esos pagos, y sólo por pagos de un ejercicio todavía abierto: un pago de un ejercicio cerrado se deja fuera y se nombra. Un borrador por ejercicio: cada solicitud corrige el ejercicio abierto más antiguo con pagos y nombra los siguientes. Con "current_period" el borrador del ejercicio en curso se fecha hoy, y el de un ejercicio anterior aún sin sellar el último día de su último periodo ordinario abierto, nunca en el ejercicio en curso: los meses de los pagos conservan las cifras que reportaron. Con "last_payment_month" se fecha el último día del mes del pago más reciente que corrige. Con cualquiera de las dos respuestas la fecha debe caer en un periodo abierto: si no, la solicitud se rechaza y no se escribe nada; no se reabre ningún periodo.',
   'policy.benefit_payment_correction_period.rationale':
     'Un error del ejercicio en curso se corrige en ese ejercicio, contra los rubros originales, y nada se edita ni se reabre (NIF B-1, como la lleva el registro de asientos de este sistema). Fechar la corrección hoy no cambia ningún mes ya reportado o cerrado, y es la opción conservadora del ADR-0006. El despacho que no ha reportado los meses afectados puede preferir la póliza junto a los pagos que corrige.',
   'policy.benefit_payment_correction_period.why':
     'La corrección mueve gasto entre meses del mismo ejercicio, y no puedo saber qué meses ya reportó tu despacho.',
   'policy.benefit_payment_correction_period.what':
-    'Con "current_period" fecho el borrador hoy. Con "last_payment_month" lo fecho el último día del mes del pago más reciente que corrige. Si ese día no está en un periodo abierto, me niego y no escribo nada.',
+    'Con "current_period" fecho el borrador hoy, o, para un pago de un ejercicio anterior aún sin sellar, el último día de su último periodo ordinario abierto. Con "last_payment_month" lo fecho el último día del mes del pago más reciente que corrige. Si ese día no está en un periodo abierto, me niego y no escribo nada.',
   'policy.benefit_payment_correction_period.if_skipped':
-    'El borrador se fecha hoy, en el periodo abierto.',
+    'El borrador se fecha hoy, en el periodo abierto; el de un ejercicio anterior, en su último periodo abierto.',
   'policy.benefit_payment_correction_period.option.current_period':
-    'Hoy, en el periodo abierto: no cambia ningún mes ya reportado',
+    'Hoy, en el periodo abierto (un ejercicio anterior: su último periodo abierto): no cambia ningún mes ya reportado',
   'policy.benefit_payment_correction_period.option.last_payment_month':
     'El último día del mes del pago más reciente que se corrige, si ese mes está abierto',
   'policy.benefit_accrual_missing_at_close.question':
@@ -3369,6 +3369,8 @@ export const ES: Record<keyof typeof EN, string> = {
     'No queda nada por corregir: el censo no nombra ningún pago de un ejercicio abierto que haya ido a sueldos cuando su provisión lo tenía{hasPosted, select, yes {; la corrección vigente es la póliza {entry}} other {}}{closedYears, plural, =0 {} one {. El censo nombra # pago de un ejercicio cerrado que aquí no se propone: su corrección va contra resultados de ejercicios anteriores} other {. El censo nombra # pagos de ejercicios cerrados que aquí no se proponen: su corrección va contra resultados de ejercicios anteriores}}. No se escribió nada.',
   'payroll.benefit_correction.period_not_open':
     'La política {key} vale {value}, que fecha la corrección el {date}, y ese día no está en un periodo abierto (periodo {period}, estado {status}). No se escribió nada: aquí nunca se escribe en un periodo cerrado ni se reabre ninguno. Contesta {key} con otra opción en mnemosine pending, o abre primero el periodo.',
+  'payroll.benefit_correction.earlier_year_not_open':
+    '{count, plural, one {El pago {entries} es} other {Los pagos {entries} son}} del ejercicio {year}, que ya terminó y no está sellado: su corrección se fecha en {year}, nunca en el ejercicio en curso, y ningún periodo ordinario de {year} está abierto para fecharla. No se escribió nada: aquí nunca se escribe en un periodo cerrado ni se reabre ninguno. Abre el último periodo de {year} y vuelve a pedirla; una vez sellado {year}, el censo {count, plural, one {lo nombra} other {los nombra}} como de un ejercicio cerrado, cuya corrección va contra resultados de ejercicios anteriores.',
   'payroll.benefit_correction.reason_required':
     'Una corrección necesita su motivo: di por qué se pide (--reason). No se escribió nada.',
   'payroll.benefit_correction.entity_unknown':
