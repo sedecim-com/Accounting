@@ -2,7 +2,7 @@ import Decimal from 'decimal.js';
 import { toCalendarDate } from '../../utils/calendar-date.js';
 import { v4 as uuidv4 } from 'uuid';
 import { query, withTransaction } from '../../database/connection.js';
-import { NotFoundError, ValidationError, AccountingError } from '../../utils/errors.js';
+import { NotFoundError, ValidationError, AccountingError, ErrorCodes } from '../../utils/errors.js';
 import { registrarAuditoria } from '../audit/audit-log.js';
 import { createJournalEntry } from './posting.js';
 import { validateJournalEntry } from './validation.js';
@@ -595,6 +595,7 @@ export async function checkDraftDocument(
     entry_type: (input.type ?? 'standard') as JournalEntryType,
     entity_id: input.entityId,
     fiscal_period_id: period.rows[0].id,
+    entry_date: input.date,
     description: input.description ?? '',
     status: 'draft',
   } as unknown as JournalEntry;
@@ -931,10 +932,30 @@ export async function updateDraftEntry(
     if (patch.description !== undefined) { sets.push(`description = $${i++}`); params.push(patch.description); }
     if (patch.reference !== undefined) { sets.push(`reference = $${i++}`); params.push(patch.reference); }
     if (patch.notes !== undefined) { sets.push(`notes = $${i++}`); params.push(patch.notes); }
+    let newPeriodId: string | null = null;
     if (patch.date !== undefined) {
       if (!DATE_RE.test(patch.date)) throw new ValidationError(`"${patch.date}" is not a date as YYYY-MM-DD.`);
-      sets.push(`entry_date = $${i++}`);
-      params.push(patch.date);
+      // #1503 · The period follows the date (RCFF art. 33 apartado B fr. I: the
+      // entry belongs to the month of the operation). Posting locks and
+      // accumulates by `fiscal_period_id`, so writing the date alone booked a
+      // draft moved to February into January, and one moved into a closed
+      // month into the old open one. Same rule as createJournalEntry (first
+      // period covering the day that is not hard_close/locked); the entry's own
+      // period wins when it still covers the day, so a draft booked into the
+      // year-end adjustment period on December 31 stays there.
+      const period = await client.query<{ id: string }>(
+        `SELECT id FROM fiscal_periods
+          WHERE entity_id = $1 AND start_date <= $2::date AND end_date >= $2::date
+            AND status NOT IN ('hard_close', 'locked')
+          ORDER BY (id = $3) DESC, period_number ASC LIMIT 1`,
+        [entityId, patch.date, entry.fiscal_period_id]
+      );
+      if (period.rows.length === 0) {
+        throw new AccountingError(ErrorCodes.PERIOD_CLOSED, { key: 'error.PERIOD_CLOSED.no_open_period' });
+      }
+      newPeriodId = period.rows[0].id;
+      sets.push(`entry_date = $${i++}`, `fiscal_period_id = $${i++}`);
+      params.push(patch.date, newPeriodId);
     }
     if (sets.length > 0) {
       // journal_entries no lleva updated_at (001): el rastro temporal de la
@@ -986,12 +1007,18 @@ export async function updateDraftEntry(
       action: 'update',
       entityType: 'journal_entries',
       entityId: entry.id,
-      oldValues: { description: entry.description, reference: entry.reference },
+      oldValues: {
+        description: entry.description,
+        reference: entry.reference,
+        ...(patch.date !== undefined
+          ? { entry_date: toCalendarDate(entry.entry_date), fiscal_period_id: entry.fiscal_period_id }
+          : {}),
+      },
       newValues: {
         ...(patch.description !== undefined ? { description: patch.description } : {}),
         ...(patch.reference !== undefined ? { reference: patch.reference } : {}),
         ...(patch.lines !== undefined ? { lines_replaced: patch.lines.length } : {}),
-        ...(patch.date !== undefined ? { entry_date: patch.date } : {}),
+        ...(patch.date !== undefined ? { entry_date: patch.date, fiscal_period_id: newPeriodId } : {}),
       },
     });
 
