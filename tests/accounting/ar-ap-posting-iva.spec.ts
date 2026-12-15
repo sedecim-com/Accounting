@@ -52,6 +52,10 @@ interface FakeState {
   updateRows?: number;
   /** Live allocations of the collection still waiting for their released IVA. */
   unreleased?: string[];
+  /** MNE-001-955 part 2 · what the invoice's posted credit notes took, per role (`notesTakenFromInvoice`). */
+  notes?: Record<string, { total: string; functional: string; foreign: string }>;
+  /** The cxc debit the invoice was born with (`queryInvoiceEntryNetOnAccount`). */
+  born?: string;
 }
 
 let state: FakeState;
@@ -64,6 +68,11 @@ function fakeClient(): pg.PoolClient {
 
     // The collection's two guarded UPDATEs (invariant 3) find their one row.
     if (/^UPDATE (customer_payments|payment_allocations)/.test(sql.trim())) return { rows: [], rowCount: state.updateRows ?? 1 };
+    if (sql.includes('WITH notes AS')) {
+      const taken = state.notes?.[String((params ?? [])[2])];
+      return { rows: taken ? [taken] : [] };
+    }
+    if (sql.includes('AS born')) return { rows: [{ born: state.born ?? null }] };
     if (sql.includes('FROM legal_entities')) {
       // The functional currency too: a document is posted at its minor unit (MNE-001-862).
       return { rows: [{ incorporation_country: state.country, accounting_standard: state.standard, functional_currency: 'MXN' }] };
@@ -709,5 +718,62 @@ describe('a foreign-currency payment converts the caused IVA at the payment rate
     // 580 × 0.50 = 290 of loss on the cash, less the 40 of extra creditable IVA.
     expect(lineFor('acct:perdida_cambiaria')!.debit_amount).toBe('250.0000');
     expect(entry?.realisedFx).toEqual({ tipo: 'perdida', montoFuncional: '250.0000' });
+  });
+});
+
+// ============================================================
+// MNE-001-955 part 2 · THE COLLECTION THAT, WITH THE CREDIT NOTES, SETTLES A
+// FOREIGN INVOICE TAKES WHAT 1120 AND 2125 STILL HOLD OF IT.
+//
+// The figures of cases (b) and (d) of mne-001-955-fx-credit-note.int.spec.ts.
+// ============================================================
+
+describe('a foreign collection that settles an invoice after its credit notes', () => {
+  const fxOf = (applied: string, rate: string, prior: string, total: string): ContextoCambiario => ({
+    moneda: 'USD',
+    monedaFuncional: 'MXN',
+    tasaPago: '18.3000000000',
+    fuenteTasa: 'dof',
+    aplicaciones: [
+      { billId: 'inv-1', numero: 'INV-001', aplicado: applied, descuento: '0', tasaHistorica: rate, priorApplied: prior, documentTotal: total },
+    ],
+  });
+  const all = () => lines() as Array<{ account_id: string; debit_amount: string | null; credit_amount: string | null; foreign_debit?: string; foreign_credit?: string }>;
+
+  it('(d) PPD 33.33 + 5.33 at 17.4567, a note of 11.11 + 1.78, 1.12 collected: 24.65 releases the 59.27 left, 59.28 in dollars and CR 0.01', async () => {
+    // 2125: 93.04 parked − 31.07 (the note) − q(0.1544 × 17.4567) = 2.70 → 59.27 left; USD 5.33 − 1.78 − 0.1544 = 3.3956,
+    // and q(3.3956 × 17.4567) = 59.28. 1120: 674.88 − 225.02 − q(1.12 × 17.4567) = 19.55 → 430.31 = q(24.65 × 17.4567).
+    state.cfdiMetodo = { 'UUID-PPD': 'PPD' };
+    state.applied = [appliedInvoice({ tax_amount: '5.3300', total_amount: '38.6600', applied_now: '24.6500', applied_total: '25.7700' })];
+    state.parked = { 'inv-1': '93.0400' };
+    state.notes = {
+      iva_trasladado_no_cobrado: { total: '12.8900', functional: '31.0700', foreign: '1.7800' },
+      cxc: { total: '12.8900', functional: '-225.0200', foreign: '-12.8900' },
+    };
+    state.born = '674.8800';
+
+    await postCustomerPaymentEntry(fakeClient(), payment({ payment_amount: '24.6500' }), USER, fxOf('24.65', '17.4567000000', '1.12', '38.66'));
+
+    const pending = all().filter((l) => l.account_id === 'acct:iva_trasladado_no_cobrado');
+    expect(pending.map((l) => [l.debit_amount, l.credit_amount, l.foreign_debit ?? null])).toEqual([
+      ['59.2800', null, '3.3956'], [null, '0.0100', null],
+    ]);
+    expect(all().filter((l) => l.account_id === 'acct:cxc').map((l) => [l.credit_amount, l.foreign_credit ?? null]))
+      .toEqual([['430.3100', '24.6500']]);
+  });
+
+  it('(b) PUE 116.00 at 17.4003, a note of 38.66, 40.00 collected: 37.34 credits 649.73 and gives back the cent 1120 does not hold', async () => {
+    // 2,018.43 born − 672.70 (the note) − 696.01 = 649.72 still held; q(37.34 × 17.4003) = 649.73.
+    state.applied = [];
+    state.notes = { cxc: { total: '38.6600', functional: '-672.7000', foreign: '-38.6600' } };
+    state.born = '2018.4300';
+
+    await postCustomerPaymentEntry(fakeClient(), payment({ payment_amount: '37.3400' }), USER, fxOf('37.34', '17.4003000000', '40.00', '116.00'));
+
+    expect(all().filter((l) => l.account_id === 'acct:cxc').map((l) => [l.debit_amount, l.credit_amount, l.foreign_credit ?? null])).toEqual([
+      [null, '649.7300', '37.3400'], ['0.0100', null, null],
+    ]);
+    // The bank's 683.32 less the 649.72 that left 1120 is the realized gain.
+    expect(lineFor('acct:utilidad_cambiaria')!.credit_amount).toBe('33.6000');
   });
 });

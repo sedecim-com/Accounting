@@ -160,6 +160,11 @@ describe('A · accept_unsealed: a sale posted to a soft-closed December after th
     expect(refusal.code).toBe('CANNOT_CLOSE_PERIOD');
     const explained = await explainCloseCheck(b.f.entityId, b.january, 'ledger-integrity');
     expect(explained.renglones).toEqual([expect.objectContaining({ check: CHECK, referencia: lateNumber })]);
+    // MNE-001-782: the row keeps the finding's key and params, so `closing explain` paints it in the reader's language.
+    expect(explained.renglones[0]).toMatchObject({
+      detail_key: 'ledger.check.year_sweep.found',
+      detail_params: { accounts: '4100' },
+    });
   });
 
   it('once the late sale is reversed the year is back to its sweep, and the next close goes through', async () => {

@@ -256,8 +256,8 @@ export const E4_2: Criterio[] = [
     mutantes: [
       {
         archivo: 'src/cli/report-command.ts',
-        de: "      rows.push({ section: '', code: '', name: '', amount: is.net_income, line: 'total' });",
-        a: "      rows.push({ section: '', code: '', name: 'Net Income', amount: is.net_income, line: 'total' });",
+        de: "  rows.push({ section: '', code: '', name: '', amount: is.net_income, line: 'total' });",
+        a: "  rows.push({ section: '', code: '', name: 'Net Income', amount: is.net_income, line: 'total' });",
         porque:
           'rotulo-ingles-con-otra-caja: la prosa vuelve a la FILA, y en mayúscula. El guardia de este rótulo era el único de los cuatro sin la bandera `i`, así que «Net Income» pasaba por delante de él mientras «Net income» moría — un rótulo se escapa cambiando una letra de caja',
       },
@@ -291,8 +291,8 @@ export const E4_2: Criterio[] = [
       },
       {
         archivo: 'src/cli/report-command.ts',
-        de: '              section: section.key,\n              category: sub.key,',
-        a: '              section: section.name,\n              category: sub.name,',
+        de: '          section: section.key,\n          category: sub.key,',
+        a: '          section: section.name,\n          category: sub.name,',
         porque:
           'la-fila-lleva-el-rotulo: csv y json volverían a cambiar con el idioma de quien lee, así que dos corridas de la misma orden darían dos documentos distintos y ningún consumidor de máquina podría agrupar por sección',
       },

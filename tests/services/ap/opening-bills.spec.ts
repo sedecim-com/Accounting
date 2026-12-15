@@ -72,8 +72,8 @@ describe('planOpeningBills', () => {
       {
         accountCode: '201-001', accountId: 'id-201-001', vendorInvoiceNumber: 'F-77', vendorName: 'Papelera del Centro',
         vendorRfc: 'PCE010101AAA', date: '2025-12-01', dueDate: '2026-01-15', amount: '9000.0000', subtotal: '9000.0000',
-        tax: '0.0000', taxRatePct: '0.00', factorType: 'tasa', currency: 'MXN', exchangeRate: null, cfdiUuid: 'U-1',
-        replacesId: null,
+        tax: '0.0000', taxRatePct: '0.00', factorType: 'tasa', ivaPending: true, currency: 'MXN', exchangeRate: null,
+        cfdiUuid: 'U-1', replacesId: null,
       },
       // Without a due date the document date stands in: `due_date` is NOT NULL.
       expect.objectContaining({ vendorInvoiceNumber: 'F-88', vendorName: 'Tornillos', vendorRfc: null, dueDate: '2025-12-01', cfdiUuid: null }),
@@ -149,6 +149,35 @@ describe('planOpeningBills', () => {
     const noRole = planOpeningBills(withIva(null), CTX);
     expect(noRole.findings).toEqual([expect.objectContaining({ regla: 'APE-CXP-IVA-SIN-SALDO', numCta: '201-001' })]);
     expect(noRole.findings[0].mensaje).toContain('ninguna cuenta tiene el rol "iva_pendiente_acreditar"');
+  });
+
+  it('MNE-001-1005: `ivaPending: false` keeps the true rate, asks nothing of the pending account, and a warning names it', () => {
+    // F-77's 1,600.00 was credited by the previous system; F-88's 800.00 is the only IVA parked on 118-001.
+    const withWord = (ivaPending: boolean | undefined) => {
+      const p = plan([
+        doc({ documento: 'F-77', importe: '11600.00', ivaRate: '0.16', ivaPending }),
+        doc({ documento: 'F-88', importe: '5800.00', ivaRate: '0.16' }),
+      ]);
+      p.lines.push({ code: '118-001', accountId: 'id-118', debit: '800.0000', credit: null, description: 'iva' });
+      return planOpeningBills(p, { ...CTX, pendingIvaCode: '118-001' });
+    };
+    const r = withWord(false);
+    expect(r.findings).toEqual([
+      {
+        regla: 'APE-CXP-IVA-YA-ACREDITADO', severidad: 'aviso', numCta: '201-001',
+        mensaje: 'migration.opening.payable_iva_settled {"count":1,"tax":"1600.00","documents":"F-77"}',
+        messageKey: { key: 'migration.opening.payable_iva_settled', params: { count: 1, tax: '1600.00', documents: 'F-77' } },
+      },
+    ]);
+    expect(r.drafts.map((d) => [d.vendorInvoiceNumber, d.subtotal, d.tax, d.taxRatePct, d.ivaPending])).toEqual([
+      ['F-77', '10000.0000', '1600.0000', '16.00', false],
+      ['F-88', '5000.0000', '800.0000', '16.00', true],
+    ]);
+    // Without the word F-77 is pending: 2,400.00 asked, 800.00 parked, and the stop names the word.
+    const without = withWord(undefined);
+    expect(rules(without)).toEqual(['APE-CXP-IVA-SIN-SALDO']);
+    expect(without.findings[0].mensaje).toContain('2400.00');
+    expect(without.findings[0].mensaje).toContain('"ivaPending": false');
   });
 
   it('a rate that is not a CFDI TasaOCuota is refused', () => {
@@ -373,8 +402,8 @@ describe('writeOpeningBills', () => {
   const draft = (p: Partial<OpeningBillDraft>): OpeningBillDraft => ({
     accountCode: '201-001', accountId: 'id-201-001', vendorInvoiceNumber: 'F-77', vendorName: 'Papelera del Centro',
     vendorRfc: null, date: '2025-12-01', dueDate: '2026-01-15', amount: '9000.0000', subtotal: '9000.0000',
-    tax: '0.0000', taxRatePct: '0.00', factorType: 'tasa', currency: 'MXN', exchangeRate: null, cfdiUuid: null,
-    replacesId: null,
+    tax: '0.0000', taxRatePct: '0.00', factorType: 'tasa', ivaPending: true, currency: 'MXN', exchangeRate: null,
+    cfdiUuid: null, replacesId: null,
     ...p,
   });
   const client = { query: vi.fn() };
@@ -398,7 +427,7 @@ describe('writeOpeningBills', () => {
         draft({ vendorInvoiceNumber: 'F-77', vendorRfc: 'PCE010101AAA' }),
         draft({
           vendorInvoiceNumber: 'F-78', vendorRfc: 'PCE010101AAA', cfdiUuid: 'U-1',
-          amount: '11600.0000', subtotal: '10000.0000', tax: '1600.0000', taxRatePct: '16.00',
+          amount: '11600.0000', subtotal: '10000.0000', tax: '1600.0000', taxRatePct: '16.00', ivaPending: false,
         }),
       ],
       voids: [],
@@ -414,8 +443,12 @@ describe('writeOpeningBills', () => {
     const bills = calls(/INSERT INTO bills/);
     expect(bills).toHaveLength(2);
     expect(bills[0][0]).toMatch(/'approved', \$13, NOW\(\)/);
+    // MNE-001-1005: whether its IVA is still pending goes to its own column (migration 374), the last parameter.
+    expect(String(bills[0][0]).replace(/\s+/g, ' ')).toContain('entity_id, bill_number, opening_iva_pending, vendor_invoice_number');
+    expect(String(bills[0][0])).toContain('$8, $11, $16, $12,');
+    expect((bills[0][1] as unknown[])[15]).toBe(true);
     expect(bills[1][1]).toEqual(['ven-1', '11600.0000', 'MXN', '2025-12-01', '2026-01-15', 'U-1', 'je-1', 'ent-1',
-      '10000.0000', '1600.0000', 'BILL-2025-00007', 'F-78', 'user-1', 'Open at the opening balance · 201-001', '1']);
+      '10000.0000', '1600.0000', 'BILL-2025-00007', 'F-78', 'user-1', 'Open at the opening balance · 201-001', '1', false]);
     // One line per bill, with the rate the DIOT breaks the paid IVA down by.
     const lines = calls(/INSERT INTO bill_lines/);
     expect(lines).toHaveLength(2);
@@ -465,8 +498,9 @@ describe('writeOpeningBills', () => {
     expect(update).toMatch(/^UPDATE bills/);
     expect(update).toContain("WHERE id = $11 AND entity_id = $8 AND status = 'approved' AND amount_paid = 0");
     expect(client.query.mock.calls[1][1]).toEqual(['ven-9', '9000.0000', 'MXN', '2025-12-01', '2026-01-15', null, 'je-2', 'ent-1',
-      '9000.0000', '0.0000', 'bill-1', null, '1']);
+      '9000.0000', '0.0000', 'bill-1', null, '1', true]);
     expect(update).toContain('currency_code = $3, exchange_rate = $13,');
+    expect(update).toContain('journal_entry_id = $7, opening_iva_pending = $14,');
     // MNE-001-601: the mark stays only for the same UUID, and the bill is measured again.
     expect(update).toContain('cfdi_cancellation_noted_at = CASE WHEN lower(cfdi_uuid) IS NOT DISTINCT FROM lower($12::text)');
     expect(calls(/SET cfdi_cancellation_noted_at = NOW\(\)/).map((c) => c[1] as unknown)).toEqual([['ent-1', 'bill-1']]);

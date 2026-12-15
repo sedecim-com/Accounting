@@ -11,7 +11,7 @@ import { t } from '../../../i18n/index.js';
 import { asyncHandler, validateBody, type RouteRequest as Request } from '../middleware/async-handler.js';
 import { AppError, NotFoundError, NotImplementedError, ValidationError } from '../../../utils/errors.js';
 import { entityScope } from '../../../database/scope.js';
-import { corridaEnEntidad, periodoEnEntidad } from '../../../services/payroll/common/alcance-nomina.js';
+import { corridaEnEntidad } from '../../../services/payroll/common/alcance-nomina.js';
 import {
   createEmployee,
   getEmployee,
@@ -287,15 +287,11 @@ router.post(
   validateBody(createPayRunSchema),
   requireEntityAccess,
   asyncHandler(async (req: Request, res: Response) => {
-    // T9c: el periodo sobre el que se crea la corrida tiene que ser de la
-    // entidad activa. Sin esto nacía con el inquilino del llamador y la entidad
-    // de la víctima, y era la munición de toda la cadena posterior.
-    const periodo = await query(
-      `SELECT 1 FROM pay_periods WHERE id = $1 AND tenant_id = $2
-          AND ${periodoEnEntidad('pay_periods.id', 3)}`,
-      [req.body.pay_period_id, req.user!.tenant_id, req.entityId!]
-    );
-    if (periodo.rows.length === 0) throw new NotFoundError('PayPeriod', String(req.body.pay_period_id));
+    // T9c: the period the run is created on must belong to the active entity,
+    // or the run was born with the caller's tenant and the victim's entity.
+    // MNE-001-777: createPayRun checks it, with the same path predicate, in the
+    // read that locks the period (MNE-001-068), and answers the same 404 for a
+    // foreign period and a missing one; this route read it once more before.
     const id = await createPayRun({
       ...req.body,
       tenant_id: req.tenantId!,

@@ -11098,6 +11098,7 @@ Options:
   -q, --quiet                              identifiers only, one per line, for piping
   --method <indirect|direct>               method to build the statement with (default: the `flujo_efectivo_metodo` policy)
   --gross                                  present gross receipts and payments instead of net (NIF B-2 §40 / ASC 230-10-45-7); refused with a reason — these books cannot support it
+  --compare [basis]                        add the comparative column and the change: prior-year (the default, the same period a year earlier) or prior-period (the period of the same length just before)
   -h, --help                               display help for command
 
 Examples:
@@ -11547,6 +11548,7 @@ Options:
   -o, --output <path>                      write to a file instead of stdout
   --fields [names]                         comma-separated columns; with no value, lists the available ones
   -q, --quiet                              identifiers only, one per line, for piping
+  --compare [basis]                        add the comparative column and the change: prior-year (the default, the close of the prior fiscal year) or prior-period (the close of the period before)
   -h, --help                               display help for command
 
 Examples:
@@ -11596,6 +11598,7 @@ Options:
   -o, --output <path>                      write to a file instead of stdout
   --fields [names]                         comma-separated columns; with no value, lists the available ones
   -q, --quiet                              identifiers only, one per line, for piping
+  --compare [basis]                        add the comparative column and the change: prior-year (the default, the same period a year earlier) or prior-period (the period of the same length just before)
   -h, --help                               display help for command
 
 Examples:
