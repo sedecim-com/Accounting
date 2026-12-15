@@ -612,8 +612,8 @@ export function descontarOperacionesSinEfectivo(
       // each side; adding the two absolute nets disclosed it at 200,000.00.
       // Its investing and financing lines are kept apart by side and the
       // amount is the larger side, which for a balanced entry with one line
-      // per side is either of them (IAS 7: the transaction is disclosed, as
-      // niif-marco-presentacion.md carries it).
+      // per side is either of them. IAS 7 discloses the transaction itself,
+      // once, as the IAS 7 section of the presentation manual in the corpus says.
       const side = sides.get(l.entry_id) ?? { debit: new Decimal(0), credit: new Decimal(0) };
       if (neto.isPositive()) side.debit = side.debit.plus(neto);
       else side.credit = side.credit.minus(neto);
@@ -656,7 +656,8 @@ export interface LineaDeFlujo {
    * Decision review #1504 · a line an asset disposal moved: in investing, the
    * accumulated depreciation released and the gain or loss, which with the
    * cost add up to the proceeds; in `non_cash`, the gain or loss taken out of
-   * net income, whose `neto` is then the movement reversed. Absent otherwise.
+   * net income, whose debit-positive net is then the movement reversed.
+   * Absent on every other line.
    */
   on_disposal?: true;
 }
@@ -716,9 +717,9 @@ export type DisposalLine = DisposalMovementRow;
  * IAS 7, in the IASB summary decision review #1504 quotes: investing is «the
  * acquisition and disposal of long-term assets», and the indirect method
  * adjusts profit for «items of income or expense associated with investing
- * or financing cash flows». The corpus carries IAS 7's sections
- * (niif-marco-presentacion.md) and NIF B-2's convergence with it
- * (niif-pymes-convergencia.md). The sale of a machine, DR bank 30,000.00 ·
+ * or financing cash flows». The corpus carries the IAS 7 section in its
+ * presentation manual, and the convergence of NIF B-2 with it in
+ * the file niif-pymes-convergencia.md. The sale of a machine, DR bank 30,000.00 ·
  * DR accumulated depreciation 80,000.00 · CR equipment 100,000.00 · CR gain
  * 10,000.00, is a 30,000.00 investing inflow and nothing in operating. Read
  * account by account it was not: the released depreciation, a contra-asset,

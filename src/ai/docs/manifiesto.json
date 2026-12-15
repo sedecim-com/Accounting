@@ -172,7 +172,7 @@
     "src/ai/tools/policy-tools.ts": "73d5c90beb88f4401ec2077165c0ab90608be6f0",
     "src/ai/doctor-service.ts": "02cc6459c2c2907c75fb133c051dcf3b5b74db35",
     "src/ai/onboarding-service.ts": "75141057b97a1f1f81e71876a3f049f72537d062",
-    "src/services/reporting/cash-flow-service.ts": "d538fc501865dd055f327171c3ef8d0444863e8a",
+    "src/services/reporting/cash-flow-service.ts": "44f5176b78611cce601e45e85c7f72e24b0b01a8",
     "src/services/reporting/cash-flow-reconcile.ts": "a2be03b84188bac8f890e85c88ccfd82d7dfe81a",
     "src/index.ts": "b7f65cb6d1623903134aabd493416384fdc7f3bb",
     "src/ai/tools/report-tools.ts": "cf23fb109b5c06d55494bd43e3f3b639cf39da0d",
