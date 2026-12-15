@@ -7,6 +7,9 @@ import { Command } from 'commander';
 
 import { query, closeDatabase } from '../../src/database/connection.js';
 import { crearInquilino, type Fixture } from './helpers/tenant-fixture.js';
+import { apartarCatalogos } from './helpers/catalogos-globales.js';
+import { issueInvoice } from '../../src/services/ar/invoice-service.js';
+import { exigirPar, fijarTipo } from '../../src/services/fx/rate-service.js';
 import { drainAttestations } from '../../src/services/accounting/posting.js';
 import { ingestCfdiFiles } from '../../src/ai/ingest-service.js';
 import type { Reviewer } from '../../src/ai/draft-service.js';
@@ -40,6 +43,8 @@ let ctx: AgentContext;
 let reviewer: Reviewer;
 let dir: string;
 const svc = new PreRegistrationService();
+
+apartarCatalogos('exchange_rates');
 
 interface Cfdi {
   type?: 'I' | 'E';
@@ -236,9 +241,9 @@ describe('an issued credit note is registered by cfdi post as the customer credi
 
   it.each<{ name: string; note: (sale: string, other: string) => Cfdi; refusal: RegExp }>([
     {
-      name: 'a note in another currency',
+      name: 'a note in another currency than its invoice',
       note: (s) => ({ ...NOTE, currency: 'USD', relation: { type: '01', uuids: [s] } }),
-      refusal: /in USD/,
+      refusal: /is in USD and invoice .* is in MXN/,
     },
     {
       name: 'a note that applies an advance (TipoRelacion 07)',
@@ -279,5 +284,39 @@ describe('an issued credit note is registered by cfdi post as the customer credi
     await expect(post(uuid)).rejects.toThrow(refusal);
     await expect(post(uuid, true)).rejects.toThrow(refusal);
     expect(await ledger()).toEqual(before);
+  });
+});
+
+// MNE-001-955 part 2 (#1066): a note in USD on its USD invoice posts at the invoice's rate, 17.50, not at the
+// 18.50 its own CFDI states: 100.00 × 17.50 = 1,750.00, 16.00 × 17.50 = 280.00, 116.00 × 17.50 = 2,030.00.
+describe('an issued credit note in another currency than the books', () => {
+  it('on its USD invoice, posted on 20 August at 17.50: DR 4400 1,750.00, DR 2120 280.00, CR 1120 2,030.00, in dollars at 17.50', async () => {
+    await fijarTipo({ par: exigirPar('USD/MXN'), fecha: '2026-08-20', tasa: '17.5000', fuente: 'dof', creadoPor: f.userId });
+    const customer = (await query<{ id: string }>(`SELECT id FROM customers WHERE entity_id = $1 AND tax_id = $2`, [f.entityId, CUSTOMER_RFC])).rows[0].id;
+    const [invoiceId, invoiceUuid] = [uuidv4(), uuidv4().toUpperCase()];
+    await query(
+      `INSERT INTO invoices (id, entity_id, invoice_number, customer_id, subtotal, tax_amount, total_amount, amount_due,
+         currency_code, exchange_rate, invoice_date, due_date, status, terms, cfdi_uuid, created_by)
+       VALUES ($1,$2,$3,$4,1000,160,1160,1160,'USD',1,'2026-08-20','2026-08-20','draft','PUE',$5,$6)`,
+      [invoiceId, f.entityId, `INV-897-USD-${invoiceId.slice(0, 8)}`, customer, invoiceUuid, f.userId]
+    );
+    await query(
+      `INSERT INTO invoice_lines (id, invoice_id, line_number, description, quantity, unit_price, revenue_account_id, tax_amount, line_amount, total_amount)
+       VALUES ($1,$2,1,'Consultoria',1,1000,$3,160,1000,1160)`,
+      [uuidv4(), invoiceId, f.cuentas['4100']]
+    );
+    await issueInvoice(invoiceId, f.userId, { entityId: f.entityId });
+
+    const note = await ingest({ ...NOTE, currency: 'USD', relation: { type: '01', uuids: [invoiceUuid] } });
+    await post(note.uuid);
+    const booked = await noteOf(note.uuid);
+    expect(booked).toMatchObject({ status: 'issued', total_amount: '116.0000', entry_status: 'posted' });
+    expect(booked.lines).toEqual(['DR 4400 1750.00', 'DR 2120 280.00', 'CR 1120 2030.00']);
+    const origins = await query<{ origin: string }>(
+      `SELECT l.currency_code || ' ' || COALESCE(l.foreign_debit, l.foreign_credit)::numeric(19,2) || ' @ ' || l.exchange_rate::numeric(19,2) AS origin
+         FROM journal_entry_lines l WHERE l.journal_entry_id = $1 ORDER BY l.line_number`,
+      [booked.entry_id]
+    );
+    expect(origins.rows.map((r) => r.origin)).toEqual(['USD 100.00 @ 17.50', 'USD 16.00 @ 17.50', 'USD 116.00 @ 17.50']);
   });
 });
