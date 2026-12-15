@@ -9076,7 +9076,7 @@ export const ES: Record<keyof typeof EN, string> = {
   'help.invoice.create.option.date': 'fecha de la factura (AAAA-MM-DD); por omisión, hoy',
   'help.invoice.create.option.due_date':
     'fecha de vencimiento; por omisión, la que resulta de las condiciones de pago del cliente',
-  'help.invoice.create.option.currency': 'moneda de facturación; por omisión, la del cliente',
+  'help.invoice.create.option.currency': 'moneda de facturación; por omisión, la del cliente o, si no tiene, la de la entidad',
   'help.invoice.create.option.terms': 'condiciones de pago que se imprimen en el documento',
   'help.invoice.create.option.memo': 'observaciones',
   'help.invoice.create.option.po_number': 'la orden de compra del cliente contra la que se factura',
