@@ -927,3 +927,47 @@ describe('MNE-001-1028 part 1 · asset dispose --cfdi-uuid speaks by key', () =>
     );
   });
 });
+
+describe('Decision review #1505 · asset dispose --proceeds --vat-treatment speaks by key', () => {
+  const SALE = [
+    'asset', 'dispose', 'AF-2026-00007', '--entity', 'ent-1', '--date', '2026-06-15', '--reason', 'Sold to a dealer',
+    '--proceeds', '50000.00', '--proceeds-account', '1111', '--vat-treatment', 'cfdi_to_follow',
+  ];
+  const draft = {
+    draft_id: 'dr-9', asset_number: 'AF-2026-00007', asset_name: 'Camioneta', date: '2026-06-15', through: '2026-05-31',
+    cost: '300000.00', accumulated: '150000.00', book_value: '150000.00', proceeds: '50000.00', proceeds_account: '1111',
+    vat: '0.00', vat_account: null, cfdi: null, vat_treatment: 'cfdi_to_follow', gain_loss: '-100000.00', unposted: [],
+  } as never;
+
+  it('passes the treatment to the service and says it after the sale, in both languages', async () => {
+    vi.mocked(disposeAsset).mockResolvedValue(draft);
+    const r = await cli(SALE);
+    expect(r.errs).toEqual([]);
+    expect(vi.mocked(disposeAsset).mock.calls.at(-1)?.[5]).toEqual({
+      client: undefined, proceeds: '50000.0000', proceedsAccount: '1111', vatTreatment: 'cfdi_to_follow',
+    });
+    expect(r.err.split('\n')[1]).toBe(
+      '  VAT treatment: taxed, its CFDI still to come. The IVA workpaper of the month of the sale names it, with its VAT ' +
+        'pending, until a CFDI is linked to this disposal.'
+    );
+    setLanguage('es');
+    expect((await cli(SALE)).err.split('\n')[1]).toBe(
+      '  Tratamiento de IVA: gravada, con su CFDI por llegar. El papel de trabajo del IVA del mes de la venta la nombra, ' +
+        'con su IVA pendiente, hasta que se ligue un CFDI a esta baja.'
+    );
+  });
+
+  it('the refusal with no treatment names LIVA art. 9o. fr. IV, in both languages', () => {
+    const p = { asset: 'AF-2026-00007' };
+    for (const language of ['en', 'es'] as const) {
+      const said = t('error.VALIDATION_ERROR.asset.dispose_vat_treatment_required', p, language);
+      expect(said).toContain('LIVA art. 9o. fr. IV');
+      expect(said).toContain('--vat-treatment exempt_land');
+      expect(said).toContain('cfdi_to_follow');
+    }
+    expect(t('error.VALIDATION_ERROR.asset.dispose_vat_treatment_unused', { ...p, treatment: 'exempt_land', reason: 'cfdi' }, 'en')).toBe(
+      "--vat-treatment exempt_land does not apply to AF-2026-00007: with --cfdi-uuid the VAT of the sale is its CFDI's. " +
+        'Leave it out. Nothing was written.'
+    );
+  });
+});

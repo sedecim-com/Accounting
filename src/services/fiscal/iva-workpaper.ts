@@ -11,7 +11,7 @@ import {
 } from '../accounting/iva-cash-basis.js';
 import { saleSources, type SaleSource } from './sale-sources.js';
 import { issuedCreditNotesOfRange, negated, type NoteGapCause } from './issued-credit-notes.js';
-import { assetSalesOfRange } from './asset-sales.js';
+import { assetSalesOfRange, salesAwaitingCfdi } from './asset-sales.js';
 import { receivedCreditNotesOfRange } from './received-credit-notes.js';
 import { bankFeesOfRange } from './bank-fee-iva.js';
 import { balancesInFavorBefore } from './filed-returns.js';
@@ -2643,6 +2643,8 @@ export async function buildIvaWorkpaper(opts: IvaWorkpaperOptions): Promise<IvaW
 
     const charged = await chargedOfMonth(client, entityId, range);
     const findings: Hallazgo[] = [...charged.findings];
+    // Decision review #1505 · a sale by --proceeds declared `cfdi_to_follow`, its VAT pending until its CFDI is linked.
+    findings.push(...(await salesAwaitingCfdi(client, entityId, range)));
 
     // MNE-001-754: read once a month; under payment_month the facts name what they count apart from the ledger.
     const undoMonth = await readVendorUndoIvaMonth(ctx, client);

@@ -1151,14 +1151,14 @@ export const ES: Record<keyof typeof EN, string> = {
     'Da de baja un activo, desechado, donado, perdido o vendido: deja en mnemosine review un borrador que cancela su costo y su depreciación acumulada y registra el resultado, pérdida sin importe, utilidad o pérdida en una venta',
   'help.asset.dispose.option.date': 'el día en que el activo salió (AAAA-MM-DD): no después de hoy, no antes de su adquisición; el borrador lleva esa fecha',
   'help.asset.dispose.footer':
-    'No se contabiliza nada: el borrador espera en mnemosine review, y cuando una persona lo aprueba el activo queda dado de baja y la corrida mensual deja de tomarlo. Qué meses se deprecian antes lo decide la clave del panel asset_disposal_month_depreciation. `asset retire` sólo saca un activo de uso y lo deja en los libros; un activo retirado se puede dar de baja aquí; una baja aprobada se deshace con `asset restore`, también una venta. Una venta carga su importe, sin IVA, a la cuenta indicada, y lleva lo que excede o le falta al valor en libros a utilidad (utilidad_venta_activo) o a pérdida (perdida_baja_activo). Con --cfdi-uuid el precio y el IVA salen del CFDI que la entidad emitió por la venta: el borrador carga el total recibido, abona el IVA a iva_trasladado y toma el CFDI, así que cfdi post no lo registrará como una segunda venta. Con --proceeds el IVA no va en la póliza. La ganancia fiscal no va en ninguna.\n' +
+    'No se contabiliza nada: el borrador espera en mnemosine review, y cuando una persona lo aprueba el activo queda dado de baja y la corrida mensual deja de tomarlo. Qué meses se deprecian antes lo decide la clave del panel asset_disposal_month_depreciation. `asset retire` sólo saca un activo de uso y lo deja en los libros; un activo retirado se puede dar de baja aquí; una baja aprobada se deshace con `asset restore`, también una venta. Una venta carga su importe, sin IVA, a la cuenta indicada, y lleva lo que excede o le falta al valor en libros a utilidad (utilidad_venta_activo) o a pérdida (perdida_baja_activo). Con --cfdi-uuid el precio y el IVA salen del CFDI que la entidad emitió por la venta: el borrador carga el total recibido, abona el IVA a iva_trasladado y toma el CFDI, así que cfdi post no lo registrará como una segunda venta. Con --proceeds el IVA no va en la póliza, y en libros mexicanos la venta declara su tratamiento con --vat-treatment: la venta de un bien usado por una empresa causa IVA (LIVA art. 9o. fr. IV), así que sólo exempt_land (el suelo, fr. I) y exempt_housing (construcciones destinadas a casa habitación, fr. II) van sin IVA, y cfdi_to_follow deja la venta nombrada en el papel de trabajo del IVA de su mes, con su IVA pendiente, hasta que se ligue su CFDI. La ganancia fiscal no va en ninguna.\n' +
     '\nEjemplos:\n' +
     '  Una camioneta perdida en un accidente; ve primero el borrador, sin escribir nada:\n' +
     '    mnemosine asset dispose AF-2026-00007 --date 2026-07-20 --reason "Pérdida total en un accidente; sin seguro" --dry-run\n' +
     '  Luego déjalo para revisión:\n' +
     '    mnemosine asset dispose AF-2026-00007 --date 2026-07-20 --reason "Pérdida total en un accidente; sin seguro"\n' +
     '  Una camioneta vendida en 400,000.00 antes de IVA, pagada a la cuenta de banco 1111:\n' +
-    '    mnemosine asset dispose AF-2026-00007 --date 2026-07-20 --proceeds 400000.00 --proceeds-account 1111 --reason "Vendida a una agencia"\n' +
+    '    mnemosine asset dispose AF-2026-00007 --date 2026-07-20 --proceeds 400000.00 --proceeds-account 1111 --vat-treatment cfdi_to_follow --reason "Vendida a una agencia"\n' +
     '  La misma venta con el CFDI que la entidad emitió por ella, que trae su IVA:\n' +
     '    mnemosine asset dispose AF-2026-00007 --date 2026-07-20 --cfdi-uuid <uuid> --proceeds-account 1111 --reason "Vendida a una agencia"',
   'policy.asset_disposal_month_depreciation.question': 'Un activo se da de baja a mitad de un mes: ¿se deprecia antes ese mes?',
@@ -1261,6 +1261,23 @@ export const ES: Record<keyof typeof EN, string> = {
   'review.draft.asset_sale_cfdi':
     'Aprobar no crea factura al cliente: el CFDI emitido {uuid} es la venta de un activo, y se cierra como esta venta · cliente {customer} ({rfc}) · método {method} · total {total}',
   // ---- end of MNE-001-1028, part 1 ----
+  // ---- Decision review #1505 · an asset sold with --proceeds on Mexican books declares its VAT treatment ----
+  'error.VALIDATION_ERROR.asset.dispose_vat_treatment_required':
+    'La venta de {asset} necesita su tratamiento de IVA: en libros mexicanos la venta de un bien usado por una empresa causa IVA (la LIVA art. 9o. fr. IV exenta los bienes muebles usados «a excepción de los enajenados por empresas»; el art. 1o. fija la tasa), y --proceeds no registra IVA. Da --vat-treatment exempt_land (el suelo, art. 9o. fr. I), exempt_housing (construcciones destinadas a casa habitación, art. 9o. fr. II) o cfdi_to_follow (gravada, con su CFDI por llegar: el papel de trabajo del IVA nombra la venta hasta que se ligue), o registra la venta con --cfdi-uuid. No se escribió nada.',
+  'error.VALIDATION_ERROR.asset.dispose_vat_treatment_invalid':
+    '«{treatment}» no es un tratamiento de IVA de la venta de {asset}: da exempt_land, exempt_housing o cfdi_to_follow. No se escribió nada.',
+  /** `reason` is cfdi, no_sale or not_mexican. */
+  'error.VALIDATION_ERROR.asset.dispose_vat_treatment_unused':
+    '--vat-treatment {treatment} no aplica a {asset}: {reason, select, cfdi {con --cfdi-uuid el IVA de la venta es el de su CFDI} no_sale {no hay venta, no hay --proceeds, cuyo IVA declarar} other {esta entidad no lleva libros mexicanos, y el tratamiento es el de la ley del IVA mexicana}}. Quítalo. No se escribió nada.',
+  /** After assets.asset.dispose.sold: the treatment the sale declared, one of exempt_land, exempt_housing, cfdi_to_follow. */
+  'assets.asset.dispose.vat_treatment':
+    '{treatment, select, exempt_land {Tratamiento de IVA: exenta, la venta del suelo (LIVA art. 9o. fr. I).} exempt_housing {Tratamiento de IVA: exenta, construcciones destinadas a casa habitación (LIVA art. 9o. fr. II).} other {Tratamiento de IVA: gravada, con su CFDI por llegar. El papel de trabajo del IVA del mes de la venta la nombra, con su IVA pendiente, hasta que se ligue un CFDI a esta baja.}}',
+  'help.asset.dispose.option.vat_treatment':
+    'con --proceeds en libros mexicanos, cómo queda la venta ante el IVA: exempt_land (LIVA art. 9o. fr. I), exempt_housing (fr. II) o cfdi_to_follow (gravada, fr. IV; su CFDI por llegar)',
+  /** IVA workpaper finding IVA-WP-ASSET-SALE-AWAITS-CFDI: `status` is pending_review or approved; `rate` the percentage of LIVA art. 1o. on `date`. */
+  'filing.workpaper.asset_sale.finding_awaiting_cfdi':
+    'La venta del activo {asset} del {date} por {proceeds} se registró con --proceeds y se declaró cfdi_to_follow: su IVA, {vat} al {rate} % (LIVA arts. 1o. y 9o. fr. IV), se causa este mes y no está ni en los libros ni en este papel hasta que se ligue un CFDI a su baja (borrador {draft}, {status, select, approved {aprobado} other {pendiente de revisión}}). Emite el CFDI de la venta (CFF art. 29); hoy la baja lo toma dándola de baja otra vez con --cfdi-uuid (antes asset restore si está aprobada, o rechaza el borrador).',
+  // ---- end of decision review #1505 ----
   // ---- MNE-001-417 · la puerta a mano de un CFDI emitido; see en.ts ----
   'error.ISSUED_CFDI_NOT_SUPPORTED':
     'El CFDI {uuid} no se contabiliza en CxC{reason, select, applies_advance {} other { a mano}}: {reason, select, received {la entidad lo recibió; contabilízalo con: mnemosine bill inbox run {detail}} document_type {es un {detail}, no una factura de venta} currency {está en {detail}, y este camino no convierte monedas} advance {es un anticipo de cliente, un pasivo y no una venta} applies_advance {aplica un anticipo (TipoRelacion 07)} other {su caso es {detail}, no una venta PUE o PPD}}. No se posteó nada.',
