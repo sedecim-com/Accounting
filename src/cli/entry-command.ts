@@ -1,5 +1,6 @@
 import * as readline from 'node:readline/promises';
 import { todayFor } from '../services/policy/today.js';
+import { toCalendarDate } from '../utils/calendar-date.js';
 import { readFileSync } from 'node:fs';
 import type { Command } from 'commander';
 import { JournalEntryStatus } from '../types/index.js';
@@ -366,6 +367,8 @@ Examples:
   mnemosine entry void JE-2026-00043 --reason "Capturada por duplicado"
   # A POSTED one gets its linked mirror instead; --dry-run says which of the two happens.
   mnemosine entry void JE-2026-00042 --dry-run
+  # The mirror takes the entity's today; --date gives it another day, as in entry reverse.
+  mnemosine entry void JE-2026-00042 --date 2026-01-31 --reason "Capturada por duplicado"
 `,
 } as const;
 
@@ -1136,18 +1139,21 @@ export function registerEntryCommand(program: Command, deps: EntryCommandDeps): 
   const voidCmd = describeCommand(entry.command('void').alias('anular'), 'help.entry.void.description');
   argumentByKey(voidCmd, '<number>', 'help.entry.void.argument.number');
   withContext(voidCmd);
+  optionByKey(voidCmd, '--date <date>', 'help.entry.void.option.date');
   declareRisk(voidCmd, {
     risk: 'irreversible',
     llave: { scope: 'entry void' },
     writes: 'journal_entries.status or a mirror entry',
   });
   voidCmd.addHelpText('after', EJEMPLOS.void);
-  voidCmd.action((number: string, opts: CommonOpts & { idempotencyKey?: string }) =>
+  voidCmd.action((number: string, opts: CommonOpts & { date?: string; idempotencyKey?: string }) =>
     run(async () => {
       const ctx = await entityOf(opts);
       announceTarget(opts, ctx);
       const target = await resolveJournalEntry(ctx.entityId, number);
       const { dryRun, reason } = gateMutation(voidCmd, opts as Record<string, unknown>);
+      // Read before anything is asked: an unreadable or impossible day is refused here, not after the question.
+      const mirrorDate = opts.date === undefined ? undefined : toCalendarDate(opts.date);
 
       if (target.status === JournalEntryStatus.VOID) {
         throw blockedByState({ key: 'ledger.entry.void.already_void', params: { number: target.entry_number } });
@@ -1165,6 +1171,10 @@ export function registerEntryCommand(program: Command, deps: EntryCommandDeps): 
         process.stdout.write(
           `\n${deps.palette.bold(t('ledger.entry.void.would_void', { number: target.entry_number }))}\n  ${effect}\n\n`
         );
+        if (posted) {
+          const date = mirrorDate ?? (await todayFor({ tenantId: ctx.tenantId, entityId: ctx.entityId }));
+          process.stdout.write(deps.palette.dim(`  ${t('ledger.entry.void.mirror_dated', { date })}\n\n`));
+        }
         return;
       }
 
@@ -1176,9 +1186,16 @@ export function registerEntryCommand(program: Command, deps: EntryCommandDeps): 
       const reviewer = await resolveReviewer(ctx.tenantId, opts.user);
       const acto = await conLlave(
         { tenantId: ctx.tenantId, entityId: ctx.entityId },
-        { scope: 'entry void', clave: opts.idempotencyKey, payloadHash: hashDeCarga(target.id, 'void') },
+        {
+          scope: 'entry void',
+          clave: opts.idempotencyKey,
+          // As in `entry reverse`, the mirror's date is part of the act. Without
+          // --date the hash is the one recorded before the option existed.
+          payloadHash: mirrorDate ? hashDeCarga(target.id, 'void', mirrorDate) : hashDeCarga(target.id, 'void'),
+        },
         async () => {
-          const result = await voidJournalEntry(target.id, reviewer.userId, reason as string);
+          // The day as text: a `Date` would be read in the process's zone (#211).
+          const result = await voidJournalEntry(target.id, reviewer.userId, reason as string, { mirrorDate });
           return { entry_number: result.entry_number, status: result.status };
         }
       );
