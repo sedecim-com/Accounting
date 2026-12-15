@@ -39,6 +39,9 @@ vi.mock('../../src/services/reporting/report-service.js', async (importOriginal)
   // really coins — a fixture with hand-typed keys would pass over a rename.
   getBalanceSheet: vi.fn(async () => balanceSheetFixture()),
   getIncomeStatement: vi.fn(async () => incomeStatementFixture()),
+  // MNE-001-872: the compared dates read the fiscal calendar; fixed here.
+  comparedCutoff: vi.fn(async () => ({ basis: 'prior-year', as_of_date: '2025-12-31', available: true })),
+  comparedPeriodRange: vi.fn(async () => ({ basis: 'prior-year', start_date: '2025-01-01', end_date: '2025-03-31', available: true })),
 }));
 
 import reportsRouter from '../../src/api/rest/routes/reports.js';
@@ -424,5 +427,30 @@ describe('the income statement, asked for in two languages', () => {
     expect(es.body.data.net_income).toEqual(en.body.data.net_income);
     expect(es.body.data.revenue!.total).toBe(en.body.data.revenue!.total);
     expect(es.body.data.revenue!.total).toMatch(/^900\.0+$/);
+  });
+});
+
+describe('?compare (MNE-001-872): the prior statement in the same shape, labelled in the same language', () => {
+  it('the income statement carries its compared range and the prior statement', async () => {
+    const es = await call(`${INCOME_STATEMENT}&compare=prior-year`, 'es');
+    expect(es.status).toBe(200);
+    const comparative = es.body.data.comparative as { basis: string; start_date: string; end_date: string; available: boolean; statement: { revenue: Section; net_income: string } };
+    expect([comparative.basis, comparative.start_date, comparative.end_date, comparative.available]).toEqual([
+      'prior-year', '2025-01-01', '2025-03-31', true,
+    ]);
+    expect(comparative.statement.revenue.name).toBe(ES.revenue);
+    expect(comparative.statement.net_income).toBe(es.body.data.net_income);
+  });
+
+  it('the balance sheet compares with the prior annual close; without ?compare nothing is added', async () => {
+    const en = await call(`${BALANCE_SHEET}&compare`, 'en');
+    const comparative = en.body.data.comparative as { as_of_date: string; statement: { assets: Section; is_balanced: boolean } };
+    expect(comparative.as_of_date).toBe('2025-12-31');
+    expect(comparative.statement.assets.name).toBe(EN.assets);
+    expect((await call(BALANCE_SHEET, 'en')).body.data).not.toHaveProperty('comparative');
+  });
+
+  it('an unknown basis is refused', async () => {
+    expect((await call(`${INCOME_STATEMENT}&compare=last-year`, 'en')).status).toBe(422);
   });
 });

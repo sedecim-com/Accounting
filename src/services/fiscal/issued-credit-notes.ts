@@ -114,7 +114,8 @@ const inRange = (d: string | null, range: RangoDelMes): boolean => d !== null &&
  * A note on a PPD invoice whose entry debited 2125 beyond the IVA of what the
  * invoice still owed on the note's day: its total less the cash (and
  * withholdings) applied by then and not undone, and less the notes before it
- * that stand, at the invoice's IVA over its total. Null when the debit fits.
+ * that stand, at the invoice's IVA over its total, valued at the invoice's
+ * rate. Null when the debit fits.
  */
 async function afterCollection(client: pg.PoolClient, entityId: string, n: NoteRow): Promise<Hallazgo | null> {
   const { rows } = await client.query<{ owed: string }>(
@@ -133,7 +134,10 @@ async function afterCollection(client: pg.PoolClient, entityId: string, n: NoteR
   );
   const owed = Decimal.max(new Decimal(rows[0]?.owed ?? (n.invoice_total as string)), 0);
   const invoiceTotal = new Decimal(n.invoice_total as string);
-  const stillParked = invoiceTotal.isZero() ? new Decimal(0) : owed.times(n.invoice_tax as string).dividedBy(invoiceTotal);
+  // MNE-001-955 part 2: owed is in the invoice's currency and the debit in the books'; 2125 parked it at the invoice's rate.
+  const stillParked = invoiceTotal.isZero()
+    ? new Decimal(0)
+    : owed.times(n.invoice_tax as string).dividedBy(invoiceTotal).times(n.invoice_rate ?? 1);
   const debited = new Decimal(n.parked);
   const excess = debited.minus(stillParked);
   if (!excess.greaterThan(CENT)) return null;
