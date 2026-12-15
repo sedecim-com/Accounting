@@ -10101,7 +10101,7 @@ export const EN = {
   'help.invoice.create.option.from_file': 'JSON array of lines instead of repeated --line',
   'help.invoice.create.option.date': 'invoice date (YYYY-MM-DD); defaults to today',
   'help.invoice.create.option.due_date': "due date; defaults to the customer's payment terms",
-  'help.invoice.create.option.currency': "billing currency; defaults to the customer's",
+  'help.invoice.create.option.currency': "billing currency; defaults to the customer's, or the entity's if the customer keeps none",
   'help.invoice.create.option.terms': 'payment terms printed on the document',
   'help.invoice.create.option.memo': 'memo',
   'help.invoice.create.option.po_number': 'the customer purchase order this bills against',
