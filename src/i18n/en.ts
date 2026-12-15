@@ -1958,7 +1958,7 @@ export const EN = {
   'policy.rep_payment_not_recorded.why':
     'When your supplier sends the receipt for an invoice you paid, I can either take it as the record of that payment, or wait until someone confirms it. Firms that capture bank movements daily want to confirm; firms that book straight from CFDIs want me to take it.',
   'policy.rep_payment_not_recorded.what':
-    'With "crear_pago" I record the payment and apply it to the invoices the receipt names, which is what lets me credit the VAT that was waiting, but only when its payment form moved money: 02, 03, 04 or 28 against the bank, except that a receipt from a supplier paid by credit card moves your credit card, and 01 against your one cash box. With any other form, or when you have several bank accounts or cards (or no card for a receipt paid by card) and the receipt does not name which one moved, the receipt waits for a person. With "revision" I file the receipt and ask you.',
+    'With "crear_pago" I record the payment and apply it to the invoices the receipt names, which is what lets me credit the VAT that was waiting, but only when its payment form moved money: 02, 03, 04 or 28 against the bank, except that a supplier receipt paid by credit card moves your credit card, and 01 against your one cash box. With any other form, or when you have several bank accounts or cards (or no card for a receipt paid by card) and the receipt does not name which one moved, the receipt waits for a person. With "revision" I file the receipt and ask you.',
   'policy.rep_payment_not_recorded.if_skipped':
     'I create the payment. If you also capture payments by hand, tell me — otherwise we could end up with the same payment twice.',
   'policy.rep_payment_not_recorded.option.crear_pago':
