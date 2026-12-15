@@ -21,6 +21,9 @@ import { getPolicy } from '../policy/policy-service.js';
 import { reconcileCensus } from '../sat-census/reconcile.js';
 import { entityScope } from '../../database/scope.js';
 import { listPaymentsAwaitingRep, watchedAtClose } from './rep-expected.js';
+import { unrevaluedBalancesAtClose } from './fx-revaluation.js';
+import { planMonthlyProvisions } from '../accruals/provisions-run.js';
+import { BENEFIT_PAYMENT_POLICY } from '../payroll/common/benefit-payment.js';
 import type { MessageParams } from '../../i18n/index.js';
 
 // ============================================================
@@ -73,6 +76,10 @@ export const REMEDIO_DE: Readonly<Record<CloseCheckCode, string>> = {
   'fees-without-withholding': 'mnemosine cfdi explain <uuid>  (and ask the vendor for a substitute CFDI with the withholding)',
   'depreciation-posted': 'mnemosine depreciation run --period <YYYY-MM>',
   'prepaid-amortized': 'mnemosine prepaid run --period <YYYY-MM>',
+  'benefits-accrued':
+    'mnemosine payroll accrue --period <YYYY-MM>  (or answer the policy benefit_accrual_missing_at_close with mnemosine pending)',
+  'fx-revalued':
+    'mnemosine closing fx revalue <period>  (or answer the policy fx_revaluation_missing_at_close with mnemosine pending)',
   'deferred-revenue-recognized':
     'mnemosine deferred-revenue run --period <YYYY-MM>  (a balance apart from its schedules: deferred-revenue create, or reverse the entry)',
   'trial-balance':
@@ -122,6 +129,21 @@ async function filas(
  * the reconcile command the remedy names; repeating that list here would be
  * a second copy to drift.
  */
+/**
+ * MNE-001-957 · The month the two engine boxes look at: its tenant and last
+ * day, or null where the checklist has no such box (period 13, a sealed one).
+ */
+async function engineMonth(entityId: string, periodId: string): Promise<{ tenantId: string; end: string } | null> {
+  const r = await query<{ tenant_id: string; end_date: string }>(
+    `SELECT le.tenant_id, to_char(fp.end_date, 'YYYY-MM-DD') AS end_date
+       FROM fiscal_periods fp JOIN legal_entities le ON le.id = fp.entity_id
+      WHERE fp.id = $2 AND fp.entity_id = $1
+        AND fp.period_type = 'regular' AND fp.status NOT IN ('hard_close', 'locked')`,
+    [entityId, periodId]
+  );
+  return r.rows[0] ? { tenantId: r.rows[0].tenant_id, end: r.rows[0].end_date } : null;
+}
+
 async function subledgerRows(entityId: string, code: SubledgerCode): ReturnType<Runner> {
   const side = await readSubledgerSide(entityId, code);
   if (side === null || side.balanced) return { total: 0, renglones: [] };
@@ -317,6 +339,45 @@ const RUNNERS: Record<CloseCheckCode, Runner> = {
       ...apart.map((b) => ({ account_id: b.accountId, ledger: b.ledger, scheduled: b.scheduled })),
     ];
     return { total: rows.length, renglones: rows.slice(0, limit) };
+  },
+
+  // Mirror of check 4d (MNE-001-957): the SAME plan the box reads, one row
+  // per worker still to accrue and one per record that stops the accrual.
+  'benefits-accrued': async (entityId, periodId, limit) => {
+    const month = await engineMonth(entityId, periodId);
+    if (!month) return { total: 0, renglones: [] };
+    const treatment = await getPolicy({ tenantId: month.tenantId, entityId }, BENEFIT_PAYMENT_POLICY);
+    if (treatment.value === 'expense_on_payment') return { total: 0, renglones: [] };
+    const plan = await planMonthlyProvisions(entityId, periodId);
+    const rows: RenglonOfensor[] = [
+      ...plan.rows.map((r) => ({
+        employee_number: r.worker.employee_number,
+        employee: r.worker.nombre,
+        aguinaldo: r.provision.aguinaldo,
+        vacaciones: r.provision.vacaciones,
+        prima_vacacional: r.provision.prima_vacacional,
+        total: r.provision.total,
+      })),
+      ...plan.errors.map((finding) => ({ finding })),
+    ];
+    return { total: rows.length, renglones: rows.slice(0, limit) };
+  },
+
+  // Mirror of check 4d (MNE-001-957): the SAME balances the box counts.
+  'fx-revalued': async (entityId, periodId, limit) => {
+    const month = await engineMonth(entityId, periodId);
+    if (!month) return { total: 0, renglones: [] };
+    const owed = await unrevaluedBalancesAtClose({ tenantId: month.tenantId, entityId }, { id: periodId, end: month.end });
+    return {
+      total: owed.length,
+      renglones: owed.slice(0, limit).map((b) => ({
+        account: b.accountCode,
+        currency: b.currency,
+        foreign_balance: b.foreignBalance,
+        book_balance: b.bookBalance,
+        closing_rate: b.rate,
+      })),
+    };
   },
 
   // The footing is an AGGREGATE: its offending row is the difference itself.
