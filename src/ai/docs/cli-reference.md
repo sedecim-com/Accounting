@@ -5045,7 +5045,8 @@ Options:
   --from-file <path>       JSON array of lines instead of repeated --line
   --date <date>            invoice date (YYYY-MM-DD); defaults to today
   --due-date <date>        due date; defaults to the customer's payment terms
-  --currency <code>        billing currency; defaults to the customer's
+  --currency <code>        billing currency; defaults to the customer's, or the
+                           entity's if the customer keeps none
   --terms <text>           payment terms printed on the document
   --memo <text>            memo
   --po-number <text>       the customer purchase order this bills against
