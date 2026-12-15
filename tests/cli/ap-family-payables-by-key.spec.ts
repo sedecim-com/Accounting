@@ -615,4 +615,12 @@ describe('I8.8 · payment unapply and reverse speak by key', () => {
     await run([...REVERSE, '--dry-run']);
     expect(out).toContain('Reversaría VPMT-2026-00020 el 2026-07-31 · JE-2026-00101\n');
   });
+
+  it('MNE-001-745 · with no --date, reverse resolves the entity\'s today once: midnight between preview and write moves neither', async () => {
+    vi.mocked(reverseVendorPayment).mockResolvedValue(REVERSED as never);
+    vi.mocked(todayFor).mockResolvedValueOnce('2026-07-31').mockResolvedValueOnce('2026-08-01');
+    await run(['payment', 'reverse', 'VPMT-2026-00020', '--reason', 'Returned', '-y']);
+    expect(vi.mocked(reverseVendorPayment).mock.calls.map((c) => c[2].date)).toEqual(['2026-07-31', '2026-07-31']);
+    expect(vi.mocked(todayFor)).toHaveBeenCalledTimes(1);
+  });
 });

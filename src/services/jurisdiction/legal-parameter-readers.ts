@@ -44,6 +44,13 @@ export const LEGAL_PARAMETER_READERS: readonly LegalParameterReaderKey[] = Objec
     'income_tax.exempt_share.overtime',
     'income_tax.exempt_cap.overtime_uma_per_week',
     'labor.overtime.double_hours_per_week',
+    'income_tax.exempt_cap.ptu_uma',
+    'income_tax.exempt_cap.sunday_premium_uma_per_sunday',
+  ]),
+  // LISR art. 93, the paragraph after the fractions: the social-welfare cap (migration 375).
+  ...MX('src/services/payroll/mx/social-welfare-exemption.ts', [
+    'income_tax.social_welfare.income_limit_annual_uma',
+    'income_tax.exempt_cap.social_welfare_annual_uma',
   ]),
   ...MX('src/services/payroll/mx/separation-isr.ts', ['income_tax.exempt_cap.separation_uma_per_year_of_service']),
   // The employment subsidy of the 2026 decree and its excess over the ISR.

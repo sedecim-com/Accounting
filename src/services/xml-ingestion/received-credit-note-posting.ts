@@ -6,6 +6,7 @@ import { AccountingError, NotFoundError } from '../../utils/errors.js';
 import { attestEntryAsync, createJournalEntry } from '../accounting/posting.js';
 import { entityUsesCashBasisIva, receivedVatStillParked, reclassRoles } from '../accounting/iva-cash-basis.js';
 import { getPolicy } from '../policy/policy-service.js';
+import { purchaseTaxIsCost } from '../accounting/purchase-tax-cost.js';
 import { CFDIParser } from './cfdi-parser.js';
 import { extractFacts, relatedUuids } from './cfdi-facts.js';
 import {
@@ -32,8 +33,10 @@ export async function postReceivedCreditNote(
   userId: string
 ): Promise<JournalEntry> {
   const entityId = preReg.entity_id;
-  const { rows: [source] } = await query<{ xml_content: string | null; tax_id: string; tenant_id: string; currency: string }>(
-    `SELECT x.xml_content, e.tax_id, e.tenant_id, e.functional_currency AS currency
+  const { rows: [source] } = await query<{
+    xml_content: string | null; tax_id: string; tenant_id: string; currency: string; incorporation_country: string; accounting_standard: string;
+  }>(
+    `SELECT x.xml_content, e.tax_id, e.tenant_id, e.functional_currency AS currency, e.incorporation_country, e.accounting_standard
        FROM xml_documents x JOIN legal_entities e ON e.id = x.entity_id
       WHERE x.id = $1 AND x.entity_id = $2`,
     [preReg.xml_document_id, entityId]
@@ -44,20 +47,25 @@ export async function postReceivedCreditNote(
 
   const { entry, posted } = await withTransaction(async (client) => {
     // The lock serialises two runs of the same note: the second finds the entry of the first.
-    const { rows: bills } = await client.query<RelatedBill & { id: string }>(
+    // MNE-001-1056: `vatInCost` says the bill's own entry put no line on a VAT account: on an entity
+    // whose purchase tax is cost, the inbox and `bill approve` put the VAT in the cost of the lines.
+    const { rows: bills } = await client.query<RelatedBill & { id: string; vatInCost: boolean }>(
       `SELECT b.id, b.bill_number AS "billNumber", v.tax_id AS "vendorRfc", b.status, b.currency_code AS currency,
               b.currency_code <> $3 AS "foreignCurrency", b.amount_due::text AS "amountDue", b.bill_date::text AS "billDate",
               b.tax_amount::text AS "taxAmount", b.total_amount::text AS "totalAmount",
               EXISTS (SELECT 1 FROM payment_applications pa WHERE pa.bill_id = b.id AND pa.unapplied_at IS NULL
                          AND pa.iva_reclass_amount IS NULL) AS "hasApplicationWithoutRelease",
-              (SELECT COALESCE(json_agg(json_build_object('accountId', bl.account_id, 'amount', bl.line_amount::text,
+              NOT EXISTS (SELECT 1 FROM journal_entry_lines l
+                            JOIN account_roles ar ON ar.account_id = l.account_id AND ar.entity_id = b.entity_id
+                           WHERE l.journal_entry_id = b.journal_entry_id AND ar.role = ANY($4::text[])) AS "vatInCost",
+              (SELECT COALESCE(json_agg(json_build_object('accountId', bl.account_id, 'amount', bl.line_amount::text, 'tax', bl.tax_amount::text,
                         'roles', ARRAY(SELECT ar.role FROM account_roles ar
                                         WHERE ar.entity_id = b.entity_id AND ar.account_id = bl.account_id))), '[]'::json)
                  FROM bill_lines bl WHERE bl.bill_id = b.id) AS lines
          FROM bills b JOIN vendors v ON v.id = b.vendor_id AND v.entity_id = b.entity_id
         WHERE b.entity_id = $1 AND upper(b.cfdi_uuid) = ANY($2::text[])
         ORDER BY b.bill_date, b.bill_number COLLATE "C" FOR UPDATE OF b`,
-      [entityId, relatedUuids(note).map((uuid) => uuid.toUpperCase()), source.currency]
+      [entityId, relatedUuids(note).map((uuid) => uuid.toUpperCase()), source.currency, Object.values(reclassRoles('received'))]
     );
     const already = bills.length === 0 ? null : await client.query<JournalEntry>(
       `SELECT * FROM journal_entries
@@ -102,14 +110,22 @@ export async function postReceivedCreditNote(
     };
     const entries: JournalEntry[] = [];
     for (const { bill, total: share, vat } of plan.shares) {
-      const split = splitNoteVat(vat, cashBasis ? await receivedVatStillParked(client, entityId, bill.id) : 0);
+      // MNE-001-1056: the note's VAT leaves where its bill's entry put it. On an entity whose purchase tax
+      // is cost, a bill whose VAT went into the cost of its lines gets it back out of them, with the rest
+      // of the note; a bill of such an entity that holds its VAT on an account (posted before) keeps the rule below.
+      const vatInCost = purchaseTaxIsCost(source) && bill.vatInCost;
+      const split = vatInCost
+        ? splitNoteVat(0, 0)
+        : splitNoteVat(vat, cashBasis ? await receivedVatStillParked(client, entityId, bill.id) : 0);
       const description = `Credit note ${note.uuid} on bill ${bill.billNumber}` +
         (bills.length > 1 ? ` (${share} of ${new Decimal(note.total).toFixed(2)}, ${SPREAD_KEY}=${spread})` : '') +
         (today ? ` (note of ${noteDay}, posted today under cfdi_periodo_cerrado=periodo_actual)` : '');
       const credits = [
         { role: pending, amount: split.fromPending },
         { role: creditable, amount: split.fromCreditable },
-        ...spreadCost(new Decimal(share).minus(vat), bill.lines, policy),
+        ...(vatInCost
+          ? spreadCost(share, bill.lines.map((l) => ({ ...l, amount: new Decimal(l.amount).plus(l.tax ?? 0).toFixed(4) })), policy)
+          : spreadCost(new Decimal(share).minus(vat), bill.lines, policy)),
       ].filter((credit) => new Decimal(credit.amount).greaterThan(0));
       const total = new Decimal(share).toFixed(4);
       entries.push(await createJournalEntry(

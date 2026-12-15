@@ -30,8 +30,11 @@ export const VENDOR_CREDIT_NOTE_SOURCE = 'vendor_credit_note';
 /** The two answers of the panel key `received_credit_note_cost`. */
 export type ReceivedCreditNoteCost = 'bill_accounts' | 'purchase_returns';
 
-/** A line of the bill: its account, its amount before tax, and the roles of that account. */
-export interface BillCostLine { accountId: string; amount: string; roles: readonly string[] }
+/**
+ * A line of the bill: its account, its amount before tax, and the roles of that account.
+ * MNE-001-1056: its own VAT, which an entity whose purchase tax is cost carries in the line's cost.
+ */
+export interface BillCostLine { accountId: string; amount: string; roles: readonly string[]; tax?: string }
 
 /** The panel key that says how a note over several bills is spread, and its three answers. */
 export const SPREAD_KEY = 'received_credit_note_spread';
