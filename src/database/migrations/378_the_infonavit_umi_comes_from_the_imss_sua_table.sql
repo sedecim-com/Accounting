@@ -1,5 +1,5 @@
 -- ============================================================
--- 377 · THE UMI OF AN INFONAVIT CREDIT IN «VECES» COMES WITH THE SCHEMA (#1076, MNE-001-925 part 3)
+-- 378 · THE UMI OF AN INFONAVIT CREDIT IN «VECES» COMES WITH THE SCHEMA (#1076, MNE-001-925 part 3)
 --
 -- A credit in «veces» (infonavit_credit_type 'vsm') is a monthly factor of the
 -- UMI. Until now it was refused by key (INFONAVIT_CREDIT_IN_TIMES_NOT_COMPUTED):

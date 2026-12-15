@@ -28,7 +28,7 @@ import {
 //                  the month owes factor × UMI, and each contribution day
 //                  carries 2 × factor × UMI / days of its bimester, as a fixed
 //                  quota does (part 3). The UMI is a row of ITS YEAR
-//                  (infonavit.umi_daily, migration 377, the INFONAVIT value
+//                  (infonavit.umi_daily, migration 378, the INFONAVIT value
 //                  table of the IMSS's SUA): a day whose year has no row is
 //                  refused by key, never converted with an earlier year's.
 //                  It was minimum wage × factor × days, about thirty times the
@@ -39,10 +39,10 @@ import {
 //      bimester. And a worker who earns the minimum wage of their zone is
 //      discounted at most 20 % of it (infonavit.minimum_wage_discount_ceiling;
 //      RIPAED art. 47, LFT art. 97 fr. III): rate × daily minimum × days.
-// The texts, quoted: src/ai/docs/payroll.md and migrations 360 and 377.
+// The texts, quoted: src/ai/docs/payroll.md and migrations 360 and 378.
 // ============================================================
 
-/** The keys of the law the credit reads (migrations 360 and 377). */
+/** The keys of the law the credit reads (migrations 360 and 378). */
 export const INFONAVIT_CREDIT_LAW_KEYS = {
   damageInsurance: 'infonavit.damage_insurance_per_bimester',
   minimumWageCeiling: 'infonavit.minimum_wage_discount_ceiling',
