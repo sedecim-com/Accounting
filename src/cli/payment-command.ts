@@ -603,7 +603,8 @@ export function registerPaymentCommands(program: Command, deps: PaymentCommandDe
       const ctx = await writeEntityOf(opts);
       const reviewer = await resolveReviewer(ctx.tenantId, opts.user);
       const vp = await resolveVendorPayment(ctx.entityId, ref);
-      const args = { reason: opts.reason, date: opts.date };
+      // MNE-001-745: resolved once, as `payment unapply` does, so midnight cannot split preview and write.
+      const args = { reason: opts.reason, date: opts.date ?? (await hoy(ctx)) };
       // Looked at BEFORE the preview, as in `payment unapply`: once reversed
       // the payment admits no event, so a retry would die in the preview.
       const key = {
