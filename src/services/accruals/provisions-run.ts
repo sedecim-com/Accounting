@@ -114,10 +114,17 @@ function fechaISO(f: Date): string {
  */
 const ROL_GASTO = 'provision_prestaciones_gasto';
 // The three provisions are named once, with the pay-run lines that debit
-// what this run credits (MNE-001-878).
-const ROL_AGUINALDO = provisionRole('aguinaldo');
-const ROL_VACACIONES = provisionRole('vacaciones');
-const ROL_PRIMA = provisionRole('prima_vacacional');
+// what this run credits (MNE-001-878). Read when needed, not when this module
+// loads: the close imports this module, and benefit-payment.ts reaches the
+// close through its own imports, so at load time provisionRole's table may
+// not exist yet (MNE-001-957).
+function provisionRoles(): { aguinaldo: string; vacaciones: string; prima: string } {
+  return {
+    aguinaldo: provisionRole('aguinaldo'),
+    vacaciones: provisionRole('vacaciones'),
+    prima: provisionRole('prima_vacacional'),
+  };
+}
 
 export interface CuentasDeProvision {
   gasto: string;
@@ -144,7 +151,8 @@ export interface CuentasDeProvision {
  * mensaje si falta un rol.
  */
 export async function cuentasDeProvisiones(entityId: string): Promise<CuentasDeProvision> {
-  const roles = [ROL_GASTO, ROL_AGUINALDO, ROL_VACACIONES, ROL_PRIMA];
+  const prov = provisionRoles();
+  const roles = [ROL_GASTO, prov.aguinaldo, prov.vacaciones, prov.prima];
   const r = await query<{ role: string; account_id: string }>(
     `SELECT role, account_id FROM account_roles
       WHERE entity_id = $1 AND role = ANY($2) AND qualifier IS NULL`,
@@ -162,9 +170,9 @@ export async function cuentasDeProvisiones(entityId: string): Promise<CuentasDeP
   }
   return {
     gasto: mapa.get(ROL_GASTO) as string,
-    aguinaldo: mapa.get(ROL_AGUINALDO) as string,
-    vacaciones: mapa.get(ROL_VACACIONES) as string,
-    prima_vacacional: mapa.get(ROL_PRIMA) as string,
+    aguinaldo: mapa.get(prov.aguinaldo) as string,
+    vacaciones: mapa.get(prov.vacaciones) as string,
+    prima_vacacional: mapa.get(prov.prima) as string,
   };
 }
 
