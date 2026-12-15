@@ -55,13 +55,14 @@ function rowsReader(rows: typeof ROWS) {
 
 interface Meal { date?: string; concepts: Array<[number, number]>; paymentForm?: string; description?: string; key?: string }
 
-/** A received PUE meal; each concept is [amount, its VAT]. */
+/** A received PUE meal, keyed 90101501 (Restaurantes) unless told; each concept is [amount, its VAT]. A meal only its
+ * description names is asked, not split (decision review #1507, bar-and-catering-meals.spec.ts). */
 function xml(m: Meal): string {
   const date = m.date ?? '2026-08-20';
   const sub = m.concepts.reduce((s, [a]) => s + a, 0);
   const iva = m.concepts.reduce((s, [, v]) => s + v, 0);
   const concept = ([a, v]: [number, number]) => `
-    <cfdi:Concepto ClaveProdServ="${m.key ?? '01010101'}" ClaveUnidad="E48" Descripcion="${m.description ?? 'Consumo de alimentos en restaurante'}"
+    <cfdi:Concepto ClaveProdServ="${m.key ?? '90101501'}" ClaveUnidad="E48" Descripcion="${m.description ?? 'Consumo de alimentos en restaurante'}"
       Cantidad="1" ValorUnitario="${a.toFixed(2)}" Importe="${a.toFixed(2)}" ObjetoImp="02">
       <cfdi:Impuestos><cfdi:Traslados><cfdi:Traslado Base="${a.toFixed(2)}" Impuesto="002" TipoFactor="Tasa" TasaOCuota="0.160000" Importe="${v.toFixed(2)}"/></cfdi:Traslados></cfdi:Impuestos>
     </cfdi:Concepto>`;

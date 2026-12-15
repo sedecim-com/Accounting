@@ -11,6 +11,9 @@ import {
   yearMonthsSealedBox,
   yearSealNeedsSealedMonths,
   nameUnsealed,
+  severityOfMissingCloseStep,
+  fxRevaluedBox,
+  benefitsAccruedBox,
 } from '../../../src/services/accounting/period-close.js';
 import {
   REMEDIO_DE,
@@ -385,5 +388,100 @@ describe('yearMonthsSealedBox (MNE-001-661, #602)', () => {
     expect(esCodigoDeCierre('year-months-sealed')).toBe(true);
     expect(REMEDIO_DE['year-months-sealed']).toMatch(/^mnemosine close --period <period> --hard/);
     expect(REMEDIO_DE['year-months-sealed']).toContain('year_seal_with_unsealed_months');
+  });
+});
+
+// ============================================================
+// MNE-001-957 (#1068) · THE TWO STEPS `closing run` TAKES, AS BOXES.
+//
+// The case of the acceptance: USD 10,000.00 in the bank at 17.5000 (book
+// 175,000.00) and October closing at 18.2000. Until `closing fx revalue`
+// runs, fx-revalued is red; under the default it blocks.
+// ============================================================
+
+describe('MNE-001-957 · severityOfMissingCloseStep', () => {
+  it("only the literal 'warn' warns; 'block' and any odd value block", () => {
+    expect(severityOfMissingCloseStep('fx_revaluation_missing_at_close', 'warn')).toBe('warning');
+    expect(severityOfMissingCloseStep('fx_revaluation_missing_at_close', 'block')).toBe('blocking');
+    expect(severityOfMissingCloseStep('benefit_accrual_missing_at_close', 'avisar')).toBe('blocking');
+    expect(severityOfMissingCloseStep('benefit_accrual_missing_at_close', '')).toBe('blocking');
+  });
+});
+
+describe('MNE-001-957 · the fx-revalued box', () => {
+  const usd = { accountCode: '1111', currency: 'USD', foreignBalance: '10000.0000', bookBalance: '175000.0000', rate: '18.2000' };
+
+  it('nothing in a foreign currency, or a live run: green, and it says with what weight it watches', () => {
+    expect(fxRevaluedBox([], 'block', '2026-10-31')).toEqual({
+      codigo: 'fx-revalued',
+      item: 'Foreign-currency balances revalued at the closing rate',
+      is_complete: true,
+      severity: 'blocking',
+      details: undefined,
+    });
+  });
+
+  it('a balance with no run is red under the default, named with its book value and closing rate', () => {
+    const box = fxRevaluedBox([usd], 'block', '2026-10-31');
+    expect(box.is_complete).toBe(false);
+    expect(box.severity).toBe('blocking');
+    expect(box.details).toBe(
+      '1 foreign-currency balance(s) at 2026-10-31 with no revaluation run: ' +
+        '1111 USD 10000.0000 (book 175000.0000, rate 18.2000) (closing fx revalue)'
+    );
+  });
+
+  it('under warn it only warns; a missing rate is said; past five balances it sums up the rest', () => {
+    expect(fxRevaluedBox([usd], 'warn', '2026-10-31').severity).toBe('warning');
+    expect(fxRevaluedBox([{ ...usd, rate: null }], 'block', '2026-10-31').details).toContain('(book 175000.0000, no closing rate)');
+    const seven = Array.from({ length: 7 }, (_, i) => ({ ...usd, accountCode: `11${i}` }));
+    expect(fxRevaluedBox(seven, 'block', '2026-10-31').details).toMatch(/^7 foreign-currency .* 114 USD 10000\.0000 \(book 175000\.0000, rate 18\.2000\) \(\+2\) \(closing fx revalue\)$/);
+  });
+
+  it('the code is in the registry, with a remedy that names the run and the policy', () => {
+    expect(esCodigoDeCierre('fx-revalued')).toBe(true);
+    expect(REMEDIO_DE['fx-revalued']).toMatch(/^mnemosine closing fx revalue <period>/);
+    expect(REMEDIO_DE['fx-revalued']).toContain('fx_revaluation_missing_at_close');
+  });
+});
+
+describe('MNE-001-957 · the benefits-accrued box', () => {
+  const october = { id: 'p10', inicio: new Date(2026, 9, 1), fin: new Date(2026, 9, 31), nombre: 'October 2026', numero: 10, tipo: 'regular', estado: 'open' };
+  const plan = (rows: number, errors: string[] = []) => ({
+    rows: Array.from({ length: rows }, () => ({}) as never),
+    errors,
+    total: rows > 0 ? '2972.6100' : '0.0000',
+    periodo: october as never,
+  });
+
+  it('nothing to accrue (no worker, or all already accrued): green', () => {
+    expect(benefitsAccruedBox(plan(0), 'block')).toMatchObject({
+      codigo: 'benefits-accrued', item: 'Employee benefits accrued for the period', is_complete: true, severity: 'blocking', details: undefined,
+    });
+  });
+
+  it('a worker still to accrue is red under the default, with the month and the amount', () => {
+    const box = benefitsAccruedBox(plan(1), 'block');
+    expect(box).toMatchObject({ is_complete: false, severity: 'blocking' });
+    expect(box.details).toBe('1 employee(s) still to accrue in October 2026, 2972.6100 in all (payroll accrue)');
+  });
+
+  it('a record that stops the accrual is red too, and under warn both only warn', () => {
+    const box = benefitsAccruedBox(plan(0, ['Trabajador E-1: sin salario']), 'warn');
+    expect(box).toMatchObject({ is_complete: false, severity: 'warning' });
+    expect(box.details).toBe('1 employee(s) whose record stops the accrual: Trabajador E-1: sin salario');
+  });
+
+  it('a firm that expenses the benefits when paid accrues nothing: green, and the box says why', () => {
+    expect(benefitsAccruedBox(null, 'block')).toMatchObject({
+      is_complete: true,
+      details: 'the firm expenses these benefits when paid (benefit_payment_against_provision = expense_on_payment): nothing accrues',
+    });
+  });
+
+  it('the code is in the registry, with a remedy that names payroll accrue and the policy', () => {
+    expect(esCodigoDeCierre('benefits-accrued')).toBe(true);
+    expect(REMEDIO_DE['benefits-accrued']).toMatch(/^mnemosine payroll accrue --period <YYYY-MM>/);
+    expect(REMEDIO_DE['benefits-accrued']).toContain('benefit_accrual_missing_at_close');
   });
 });
