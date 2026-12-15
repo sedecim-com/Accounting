@@ -313,6 +313,76 @@ export async function reopenClosedPeriod(
 }
 
 /**
+ * LOCK A FILED PERIOD: hard_close → locked (MNE-001-951, #1068).
+ *
+ * 'locked' had readers (posting refuses it, `reopenClosedPeriod` above never
+ * reopens it, the carry stops before it) and no writer. This is the writer,
+ * and the only transition into it: from 'hard_close', the close that already
+ * sealed the figures, so a locked month is one whose balances were final
+ * before it was locked. Nothing leaves 'locked'; there is no unlock.
+ *
+ * A reason is required, and goes to audit_log with the previous state. The
+ * action is 'close', the one every closing transition of a period writes (the
+ * CHECK of migration 001 admits eight actions, and 'lock' is not one of them);
+ * new_values says which.
+ */
+export async function lockPeriod(
+  entityId: string,
+  periodId: string,
+  userId: string,
+  reason: string
+): Promise<FiscalPeriod> {
+  if (!reason || reason.trim().length === 0) {
+    throw new AccountingError('REASON_REQUIRED', { key: 'error.REASON_REQUIRED.lock' });
+  }
+
+  return withTransaction(async (client) => {
+    const current = await client.query<FiscalPeriod>(
+      'SELECT * FROM fiscal_periods WHERE id = $1 AND entity_id = $2 FOR UPDATE',
+      [periodId, entityId]
+    );
+    if (current.rows.length === 0) throw new NotFoundError('Fiscal period', periodId);
+    const period = current.rows[0];
+    const status = period.status as string;
+    if (status === 'locked') {
+      throw new AccountingError('PERIOD_LOCKED', { key: 'error.PERIOD_LOCKED.already', params: { period: period.period_name } });
+    }
+    if (status !== 'hard_close') {
+      throw new AccountingError('PERIOD_NOT_CLOSED', {
+        key: 'error.PERIOD_NOT_CLOSED.lock',
+        params: { period: period.period_name, status },
+      });
+    }
+
+    const updated = await client.query<FiscalPeriod>(
+      `UPDATE fiscal_periods SET status = 'locked', updated_at = NOW()
+        WHERE id = $1 AND entity_id = $2 AND status = 'hard_close' RETURNING *`,
+      [periodId, entityId]
+    );
+    if (updated.rowCount !== 1) {
+      throw new AccountingError('PERIOD_NOT_CLOSED', {
+        key: 'error.PERIOD_NOT_CLOSED.lock',
+        params: { period: period.period_name, status },
+      });
+    }
+
+    await registrarAuditoria(client, {
+      tenantId: await inquilinoDeEntidad(client, entityId),
+      legalEntityId: entityId,
+      userId,
+      action: 'close',
+      entityType: 'fiscal_period',
+      entityId: periodId,
+      oldValues: { status: 'hard_close' },
+      newValues: { status: 'locked' },
+      reason,
+    });
+
+    return updated.rows[0];
+  });
+}
+
+/**
  * Devuelve el periodo al estado del que se le sacó. Se usa en pareja con
  * reopenClosedPeriod: reabrir sin volver a cerrar deja el ejercicio abierto
  * sin que nadie lo haya decidido.
