@@ -45,7 +45,10 @@ export type DocumentSide = 'issued' | 'received';
 
 /** Where the MetodoPago came from, most authoritative first. */
 export type MetodoPagoOrigin =
-  /** MNE-001-946 · The opening load said whether the IVA of a migrated invoice is pending (`invoices.opening_iva_pending`). */
+  /**
+   * MNE-001-946 · The opening load said whether the IVA of a migrated invoice is pending (`invoices.opening_iva_pending`);
+   * MNE-001-1005 · of a migrated bill (`bills.opening_iva_pending`, migration 374).
+   */
   | 'opening'
   /** A MetodoPago carried by the document row itself. */
   | 'document'
@@ -489,24 +492,37 @@ async function invoiceMethodFacts(
 }
 
 /**
- * metodo_pago of the CFDI a bill came from. A bill has no cfdi_uuid column,
- * so the link runs through the pre-registration that produced it.
+ * What decides the method of a bill, read in ONE statement.
+ *
+ * `metodo_pago`: of the CFDI the bill came from. A bill has no cfdi_uuid
+ * column, so the link runs through the pre-registration that produced it.
+ *
+ * `opening` (MNE-001-1005, migration 374): what the opening load said of a
+ * bill it created, `bills.opening_iva_pending`. Pending is PPD: its IVA waits
+ * in the opening's pending account and is credited when paid (LIVA art. 5
+ * fr. III). Not pending, the previous system had already credited it, which
+ * is what this engine calls PUE: it parked nothing, so the DIOT declares it
+ * in the month of its own date and never in the month it is paid. NULL, a
+ * bill loaded before the column or not of an opening, gets no word here.
  */
-async function cfdiMetodoPagoByBill(
+async function billMethodFacts(
   client: pg.PoolClient,
   entityId: string,
   billId: string
-): Promise<string | null> {
-  const { rows } = await client.query<{ metodo_pago: string | null }>(
-    `SELECT x.metodo_pago
-       FROM pre_registrations p
-       JOIN xml_documents x ON x.id = p.xml_document_id
-      WHERE p.bill_id = $1 AND p.entity_id = $2
-      ORDER BY p.created_at DESC
-      LIMIT 1`,
+): Promise<{ cfdi: string | null; opening: MetodoPago | null }> {
+  const { rows } = await client.query<{ metodo_pago: string | null; opening: MetodoPago | null }>(
+    `SELECT (SELECT x.metodo_pago
+               FROM pre_registrations p
+               JOIN xml_documents x ON x.id = p.xml_document_id
+              WHERE p.bill_id = $1 AND p.entity_id = $2
+              ORDER BY p.created_at DESC
+              LIMIT 1) AS metodo_pago,
+            (SELECT CASE WHEN b.opening_iva_pending THEN 'PPD'
+                         WHEN b.opening_iva_pending IS FALSE THEN 'PUE' END
+               FROM bills b WHERE b.id = $1 AND b.entity_id = $2) AS opening`,
     [billId, entityId]
   );
-  return rows[0]?.metodo_pago ?? null;
+  return { cfdi: rows[0]?.metodo_pago ?? null, opening: rows[0]?.opening ?? null };
 }
 
 export interface InvoiceMetodoSource {
@@ -560,12 +576,16 @@ export async function resolveBillMetodoPago(
   client: pg.PoolClient,
   bill: BillMetodoSource
 ): Promise<MetodoPagoDecision> {
-  const decision = decideMetodoPago('received', {
-    documentMetodoPago: (bill as { cfdi_metodo_pago?: unknown }).cfdi_metodo_pago,
-    cfdiMetodoPago: await cfdiMetodoPagoByBill(client, bill.entity_id, bill.id),
-    terms: bill.terms,
-    memo: bill.memo,
-  });
+  const facts = await billMethodFacts(client, bill.entity_id, bill.id);
+  // As on the issued side: the opening's word goes ahead of the CFDI's.
+  const decision: MetodoPagoDecision = facts.opening !== null
+    ? { metodo: facts.opening, origin: 'opening', assumed: false }
+    : decideMetodoPago('received', {
+        documentMetodoPago: (bill as { cfdi_metodo_pago?: unknown }).cfdi_metodo_pago,
+        cfdiMetodoPago: facts.cfdi,
+        terms: bill.terms,
+        memo: bill.memo,
+      });
   warnIfAssumed('bill', bill.bill_number ?? bill.id, decision);
   return decision;
 }
@@ -598,6 +618,45 @@ export interface ReclassItem {
    * arts. 1-B, 5-III and 11) and art. 20 CFF converts it at that day's rate.
    */
   documentAmount?: string;
+  /**
+   * MNE-001-955 part 2 · in the books' currency, signed: the part of `amount`
+   * that no honest original reproduces, on a tranche that closes an invoice a
+   * credit note also lowered. It leaves the pending account on a line of its
+   * own, without FX columns; the original amount at the rate is the rest.
+   */
+  rounding?: string;
+}
+
+/**
+ * MNE-001-955 part 2 · What the posted, unreversed credit notes on an invoice
+ * took: their total in the invoice's currency, and what their entries moved on
+ * the account of `role`, debit-positive, in the books' currency and in the
+ * invoice's. A note in another currency posts at its invoice's rate, so the
+ * tranche that closes the invoice settles what is left after them.
+ */
+export async function notesTakenFromInvoice(
+  client: pg.PoolClient,
+  entityId: string,
+  invoiceId: string,
+  role: string
+): Promise<{ total: Decimal; functional: Decimal; foreign: Decimal }> {
+  const { rows: [r] } = await client.query<{ total: string; functional: string; foreign: string }>(
+    `WITH notes AS (
+       SELECT cn.total_amount, je.id AS entry_id
+         FROM credit_notes cn
+         JOIN journal_entries je ON je.id = cn.journal_entry_id AND je.entity_id = $1
+                                AND je.status = 'posted' AND je.reversed_by_entry_id IS NULL
+        WHERE cn.entity_id = $1 AND cn.invoice_id = $2)
+     SELECT (SELECT COALESCE(SUM(total_amount), 0) FROM notes)::text AS total,
+            COALESCE(SUM(COALESCE(l.debit_amount, 0) - COALESCE(l.credit_amount, 0)), 0)::text AS functional,
+            COALESCE(SUM(COALESCE(l.foreign_debit, 0) - COALESCE(l.foreign_credit, 0)), 0)::text AS foreign
+       FROM notes n
+       JOIN journal_entry_lines l ON l.journal_entry_id = n.entry_id
+       JOIN account_roles ar ON ar.account_id = l.account_id AND ar.entity_id = $1
+                            AND ar.qualifier IS NULL AND ar.role = $3`,
+    [entityId, invoiceId, role]
+  );
+  return { total: new Decimal(r?.total ?? '0'), functional: new Decimal(r?.functional ?? '0'), foreign: new Decimal(r?.foreign ?? '0') };
 }
 
 interface AppliedDocumentRow {
@@ -728,21 +787,22 @@ export async function ivaStillParked(
   // MNE-001-946: the same for an invoice, unless the load said the previous
   // system had already caused its IVA (`opening_iva_pending` false, migration
   // 348): that one parked none. NULL is an invoice loaded before the column.
+  // MNE-001-1005: and for a bill whose IVA the previous system had already
+  // credited (`bills.opening_iva_pending` false, migration 374).
   // MNE-001-865: a document in another currency parked its IVA in the
   // functional currency at its rate, rounded as the posting is (the same
   // weighing as bookAmountDueSql, joined here instead of a subquery).
-  const migrated = side === 'received'
-    ? { table: 'bills', pending: '' }
-    : { table: 'invoices', pending: ' AND b.opening_iva_pending IS NOT FALSE' };
+  const migrated = side === 'received' ? 'bills' : 'invoices';
   const fromOpening =
     ` + COALESCE((SELECT SUM(CASE WHEN b.currency_code IS NULL OR b.currency_code = le.functional_currency THEN b.tax_amount
                                   ELSE ROUND(b.tax_amount * b.exchange_rate,
                                              ${minorUnitDecimalsSql('le.functional_currency')}) END)
-                    FROM ${migrated.table} b
+                    FROM ${migrated} b
                     JOIN legal_entities le ON le.id = b.entity_id
                     JOIN journal_entries jo ON jo.id = b.journal_entry_id AND jo.entity_id = b.entity_id
                    WHERE b.id = $3 AND b.entity_id = $1 AND jo.source_type = 'opening_balance'
-                     AND jo.status = 'posted' AND jo.reversed_by_entry_id IS NULL${migrated.pending}), 0)`;
+                     AND jo.status = 'posted' AND jo.reversed_by_entry_id IS NULL
+                     AND b.opening_iva_pending IS NOT FALSE), 0)`;
   const { rows } = await client.query<{ parked: string }>(
     `SELECT (COALESCE(SUM(
               CASE WHEN a.normal_balance = 'debit'
@@ -1123,6 +1183,9 @@ export async function ivaReclassificationsFor(
     // MNE-001-1055: the cumulative target of the payments before this one, in
     // the functional currency, which the cap below nets.
     let before: Decimal;
+    // The tranche's IVA in the document's currency: the pro rata, unless it closes after a note (below).
+    let docAmount = amount;
+    let closesAfterNotes = false;
     if (tasa) {
       const acumulado = (aplicado: Decimal): Decimal =>
         // MNE-001-862: the posting's own conversion, at the minor unit, so the
@@ -1140,6 +1203,19 @@ export async function ivaReclassificationsFor(
         );
       before = acumulado(priorApplied);
       enFuncional = acumulado(priorApplied.plus(appliedNow)).minus(before);
+      // MNE-001-955 part 2: a credit note took its own IVA out of 2125 at the invoice's rate, which is not
+      // the invoice's pro rata to the cent. The tranche that, with the notes, settles the whole invoice
+      // releases what 2125 still holds of it, in both currencies, so nothing stays behind.
+      const notes = side === 'issued'
+        ? await notesTakenFromInvoice(client, entityId, row.document_id, reclassRoles('issued').from)
+        : null;
+      if (notes && notes.total.greaterThan(0) && priorApplied.plus(appliedNow).plus(notes.total).equals(row.total_amount)) {
+        closesAfterNotes = true;
+        enFuncional = acumulado(new Decimal(row.total_amount)).minus(notes.functional).minus(before);
+        docAmount = new Decimal(row.tax_amount).minus(notes.foreign).minus(ivaToReclassify({
+          ivaTotal: row.tax_amount, documentTotal: row.total_amount, priorApplied: '0', appliedNow: priorApplied.toFixed(SCALE),
+        })).toFixed(SCALE);
+      }
     } else {
       enFuncional = new Decimal(
         side === 'received' ? await receivedReleaseAtSettlement(client, entityId, row.document_id, amount) : amount
@@ -1188,10 +1264,12 @@ export async function ivaReclassificationsFor(
       // producto no casaba, y el motor —con razón— tumbaba el pago entero
       // con FX_CONVERSION_NO_CASA). Esa línea va sin columnas FX: funcional
       // por declaración, y cuadra.
-      ...(tasa && releasable.equals(convertirImporte(amount, tasa))
-        ? { importeOriginal: amount, tasa }
-        : {}),
-      ...(tasa && releasable.equals(enFuncional) ? { documentAmount: amount } : {}),
+      ...(tasa && releasable.equals(convertirImporte(docAmount, tasa))
+        ? { importeOriginal: docAmount, tasa }
+        : tasa && closesAfterNotes && releasable.equals(enFuncional)
+          ? { importeOriginal: docAmount, tasa, rounding: releasable.minus(convertirImporte(docAmount, tasa)).toFixed(SCALE) }
+          : {}),
+      ...(tasa && releasable.equals(enFuncional) ? { documentAmount: docAmount } : {}),
     });
   }
   return items;

@@ -57,6 +57,15 @@ export const ES: Record<keyof typeof EN, string> = {
     '{bill} está en {currency} y los libros en {functional}, pero su exchange_rate es {rate, select, none {nulo} other {{rate}}} (el default de captura). Registra el tipo de cambio del documento antes de aprobarlo: sin él el pasivo se asentaría sin convertir y perdería su origen (NIF B-15).',
   'error.FX_AR_ON_ACCOUNT_NOT_WIRED':
     '{payment} deja {amount} {currency} a cuenta del cliente: un saldo a cuenta en otra moneda todavía no se aplica ni se desaplica convertido.',
+  // MNE-001-955 part 2; see en.ts
+  'error.FX_CREDIT_NOTE_NOT_WIRED.no_invoice':
+    'La nota de crédito {note} está en {currency} y no nombra factura. Una nota en una moneda distinta de la de los libros ({functional}) se contabiliza al tipo de cambio de la factura que acredita, y ésta no tiene: no se contabilizó nada. Créala de nuevo con --invoice <la factura que acredita>.',
+  'error.FX_CREDIT_NOTE_NOT_WIRED.advance':
+    'La nota de crédito {note} aplica un anticipo en {currency}. El anticipo que carga conserva el tipo de cambio al que se cobró, no el de su factura, y una nota de anticipo en una moneda distinta de la de los libros ({functional}) todavía no se contabiliza: no se contabilizó nada.',
+  'error.FX_CREDIT_NOTE_NOT_WIRED.invoice_rate':
+    'La nota de crédito {note} está en {currency} y acredita la factura {invoice}, que no trae tipo de cambio propio ({rate}): nunca se contabilizó convertida, así que no hay tipo al cual contabilizar la nota. No se contabilizó nada; emite primero la factura.',
+  'error.FX_CREDIT_NOTE_NOT_WIRED.vat_caused':
+    'La nota de crédito {note} devuelve {vat} {functional} de IVA al tipo de cambio de la factura {invoice}, y sólo {parked} {functional} siguen aparcados, sin cobrar: el resto lo causó un cobro al tipo de su día, o lo retiene efectivo a cuenta. A qué tipo se devuelve en {currency} un IVA ya causado no está decidido, así que la nota no se contabiliza: no se contabilizó nada.',
   'error.WRITE_OFF_ACCOUNT_UNRESOLVED':
     'Hay un pago corto que condona saldo y nadie dijo a qué cuenta va. La decide la política `pago_corto_residual`; postear sin ella dejaría el asiento descuadrado.',
   'error.REASON_REQUIRED': 'Reabrir un periodo cerrado exige un motivo: queda en el rastro de auditoría.',
@@ -3137,19 +3146,19 @@ export const ES: Record<keyof typeof EN, string> = {
   'policy.overtime_isr_exemption.question':
     '¿Aplicas a las horas extra que pagas la exención de ISR del art. 93 fr. I de la LISR?',
   'policy.overtime_isr_exemption.impact':
-    'Mueve el ISR retenido en cada recibo con horas extra, y la parte exenta que declara el CFDI de nómina. "exempt_by_law" exenta el 50 % de las horas dobles dentro del límite semanal de la LFT, hasta 5 UMA diarias de la fecha de pago por cada semana del periodo; las horas triples van como una percepción aparte y gravan completas. "taxed_in_full" grava todas las horas extra.',
+    'Mueve el ISR retenido en cada recibo con horas extra, y la parte exenta que declara el CFDI de nómina. "exempt_by_law" exenta el 50 % de las horas dobles dentro del límite semanal de la LFT, hasta 5 UMA diarias de la fecha de pago por cada semana del periodo; las horas triples van como una percepción aparte y gravan completas. El pago por un día de descanso trabajado sin disfrutar de otro en sustitución (percepción `rest_day_worked`) tiene el mismo 50 % y comparte las mismas 5 UMA por semana. "taxed_in_full" grava todas las horas extra y todo día de descanso trabajado.',
   'policy.overtime_isr_exemption.rationale':
     'El art. 93 fr. I de la LISR exenta el 50 % del tiempo extraordinario dentro del límite de la ley laboral (art. 66 de la LFT, fechado por la reforma del DOF 01-05-2026), hasta 5 veces el salario mínimo (la UMA desde el DOF 27-01-2016) por cada semana de servicios. Retener sobre la mitad exenta le retiene de más al trabajador cada periodo. Gravarlas completas es para un despacho que no puede acreditar que las horas se trabajaron, donde el SAT rechazaría la exención.',
   'policy.overtime_isr_exemption.why':
     'La ley exenta una parte de las horas extra, pero sólo de las que de verdad se trabajaron y se registraron. Un despacho con control de asistencia aplica la exención; uno sin él puede preferir retener sobre todas.',
   'policy.overtime_isr_exemption.what':
-    'Con "exempt_by_law" separo cada renglón de horas extra en su parte exenta y su parte gravada y calculo el ISR sobre la gravada. Cada renglón de horas extra debe traer sus `hours`: un renglón sin ellas, o unas horas que, sumadas a los demás renglones y corridas del mismo periodo, pasan el límite semanal de la LFT, detienen la corrida antes de escribir ningún recibo. Con "taxed_in_full" el renglón entero grava y no hacen falta las horas.',
+    'Con "exempt_by_law" separo cada renglón de horas extra en su parte exenta y su parte gravada y calculo el ISR sobre la gravada. Cada renglón de horas extra debe traer sus `hours`: un renglón sin ellas, o unas horas que, sumadas a los demás renglones y corridas del mismo periodo, pasan el límite semanal de la LFT, detienen la corrida antes de escribir ningún recibo. Un renglón `rest_day_worked` no necesita horas ni consume ese límite; su mitad exenta sale del mismo tope semanal que las horas extra. Con "taxed_in_full" el renglón entero grava y no hacen falta las horas.',
   'policy.overtime_isr_exemption.if_skipped':
     'Aplico la exención de la ley.',
   'policy.overtime_isr_exemption.option.exempt_by_law':
     'Exentarlas como dice el art. 93 fr. I de la LISR: la mitad, hasta 5 UMA por semana',
   'policy.overtime_isr_exemption.option.taxed_in_full':
-    'Gravar todas las horas extra, sin exención',
+    'Gravar todas las horas extra y los días de descanso trabajados, sin exención',
 
   'policy.overtime_exempt_weeks.question':
     '¿Cuántas semanas de servicios cuenta un periodo de pago para el tope de horas extra del art. 93 fr. I de la LISR (5 UMA por semana)?',
@@ -4231,10 +4240,9 @@ export const ES: Record<keyof typeof EN, string> = {
   'credit_note.received.refusal.capitalised_line': 'El gasto {bill} tiene un renglón en una cuenta con el rol {role}. La nota de crédito {note} bajaría un activo y no un gasto; espera a una persona.',
   'credit_note.received.closed_period': 'La nota de crédito {note} tiene fecha {date}, en un periodo que está cerrado. Espera a que se conteste la política del periodo cerrado: mnemosine pending define cfdi_periodo_cerrado periodo_actual',
   'credit_note.issued.refusal.not_credit_note': 'El CFDI {note} es tipo {type} con TipoRelacion {relation}. Sólo un tipo E con TipoRelacion 01 (nota de crédito) o 03 (devolución) se contabiliza como nota de crédito de cliente.',
-  'credit_note.issued.refusal.note_foreign_currency': 'La nota de crédito {note} está en {currency} y los libros se llevan en {functional}. Una nota emitida se contabiliza sólo en la moneda de los libros; ésta espera a una persona.',
   'credit_note.issued.refusal.other_taxes': 'La nota de crédito {note} lleva un impuesto distinto del IVA trasladado (IEPS, un impuesto local o una retención). Espera a una persona.',
   'credit_note.issued.refusal.related_invoices': 'La nota de crédito {note} tiene que nombrar exactamente una factura de cliente de esta entidad entre sus CFDI relacionados, y nombra {count}. Contabiliza primero su factura, o registra la nota a mano con: mnemosine credit-note create',
-  'credit_note.issued.refusal.invoice_foreign_currency': 'La factura {invoice} está en {currency}. La nota de crédito {note} se contabiliza sólo cuando ella y su factura están en la moneda de los libros; espera a una persona.',
+  'credit_note.issued.refusal.other_currency': 'La nota de crédito {note} está en {currency} y la factura {invoice} está en {invoiceCurrency}. Una nota de crédito se contabiliza en la moneda de su factura, al tipo de cambio de ésta; ésta espera a una persona.',
   'credit_note.issued.refusal.other_customer': 'La nota de crédito {note} se emitió a {receiver}, y la factura {invoice} es del cliente con RFC {customer}. Una nota de crédito sólo baja una factura de su propio cliente.',
   'credit_note.issued.refusal.invoice_not_posted': 'La factura {invoice} está en "{status}" y no tiene póliza en el mayor. La nota de crédito {note} sólo se contabiliza contra una factura que la tenga.',
   'credit_note.issued.refusal.exceeds_invoice': 'La nota de crédito {note} es por {total} y la factura {invoice} es por {invoiced}. Una nota de crédito mayor que su factura no se contabiliza.',
@@ -6976,6 +6984,9 @@ export const ES: Record<keyof typeof EN, string> = {
   'report.trial_balance.out_of_balance': '{footing}   DESCUADRADA por {difference}',
   'report.balance_sheet.unbalanced': 'El balance general no cuadra: activo {assets} contra pasivo más capital {total}, una diferencia de {difference}. El propio mayor es inconsistente a esta fecha; corre `mnemosine entry check` y concilia los auxiliares antes de confiar en cualquier estado.',
   'report.income_statement.period_required': 'Un estado de resultados cubre un periodo. Pasa --period <expr>, o --since y --until juntos.',
+  'report.compare.unknown': 'La columna comparativa se compara con prior-year o prior-period; se recibió "{value}".',
+  'report.compare.scope': 'Columna comparativa ({basis}): {dates}',
+  'report.compare.unavailable': 'Columna comparativa ({basis}): ningún ejercicio de la entidad alcanza {dates}, así que la columna sale vacía.',
   'report.general_ledger.page_totals': 'Cargos de la página {debits}   abonos de la página {credits}   ({shown} de {total, plural, one {# movimiento} other {# movimientos}})',
   'report.view.scope': 'totales de cada vista contra el mayor vivo',
   'report.view.stale': 'Al menos una vista ya no coincide con el mayor. El disparador de refresco sólo se activa cuando un asiento queda contabilizado, así que las migraciones y las cargas masivas dejan atrás a las vistas. Reconstrúyelas con `mnemosine report view sync`.',
@@ -7449,6 +7460,11 @@ export const ES: Record<keyof typeof EN, string> = {
     '{count} documento(s) de clientes dicen "ivaPending": false, {tax} de IVA que el sistema anterior ya había ' +
     'causado: conservan su tasa, la apertura no aparca ese IVA, y cobrarlos no causa nada: {documents}.',
   // ---- end of MNE-001-946 ----
+  // ---- MNE-001-1005 (#1078): an open payable whose IVA the previous system already credited ----
+  'migration.opening.payable_iva_settled':
+    '{count} documento(s) de proveedores dicen "ivaPending": false, {tax} de IVA que el sistema anterior ya había ' +
+    'acreditado: conservan su tasa, la apertura no aparca ese IVA, y pagarlos no acredita nada: {documents}.',
+  // ---- end of MNE-001-1005 ----
   // ---- MNE-001-865 (#1078): the origin of a balance in another currency, --foreign-balances ----
   'migration.foreign_balances_not_array':
     '--foreign-balances espera un arreglo JSON: un objeto por cuenta, con account, currency y foreignAmount.',
@@ -7854,6 +7870,8 @@ export const ES: Record<keyof typeof EN, string> = {
     'método con el que se arma el estado (por omisión, la política `flujo_efectivo_metodo`)',
   'help.cashflow.generate.option.gross':
     'presenta cobros y pagos brutos en vez de netos (NIF B-2 §40 / ASC 230-10-45-7); se rechaza con su razón — estos libros no lo sostienen',
+  'help.cashflow.generate.option.compare':
+    'añade la columna comparativa y la variación: prior-year (por omisión, el mismo periodo del año anterior) o prior-period (el periodo de igual duración inmediato anterior)',
   'help.cashflow.reconcile.description':
     'Concilia el estado de flujos de efectivo derivado contra el movimiento real de efectivo y equivalentes, e imprime el residuo en vez de absorberlo',
   'help.cashflow.reconcile.option.show_candidates':
@@ -9673,8 +9691,12 @@ export const ES: Record<keyof typeof EN, string> = {
   'help.report.trial_balance.show.option.exclude_zero': 'omite las cuentas cuyo saldo final es exactamente cero',
   'help.report.balance_sheet.description': 'Balance general',
   'help.report.balance_sheet.show.description': 'Activo, pasivo y capital a una fecha de corte, con su signo natural',
+  'help.report.balance_sheet.show.option.compare':
+    'añade la columna comparativa y la variación: prior-year (por omisión, el cierre del ejercicio anterior) o prior-period (el cierre del periodo anterior)',
   'help.report.income_statement.description': 'Estado de resultados',
   'help.report.income_statement.show.description': 'Ingresos, gastos y utilidad neta de un periodo',
+  'help.report.income_statement.show.option.compare':
+    'añade la columna comparativa y la variación: prior-year (por omisión, el mismo periodo del año anterior) o prior-period (el periodo de igual duración inmediato anterior)',
   'help.report.general_ledger.description': 'Detalle del mayor general',
   'help.report.general_ledger.show.description': 'Los movimientos contabilizados renglón por renglón, filtrables por cuenta y fecha',
   'help.report.general_ledger.show.option.account': 'sólo una cuenta (código o id)',
