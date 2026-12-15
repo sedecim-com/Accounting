@@ -995,9 +995,7 @@ export const EN = {
     'The EFW2 file is not produced: its record layout has not been verified against SSA Publication 42-007 (Specifications for Filing Forms W-2 Electronically), and the simplified file this system used to write does not follow it, so the SSA could reject it. Nothing was read or written, and no SSN was read. Until the layout is verified, file the W-2s with the SSA by your own means.',
   // ---- end of MNE-001-983 ----
 
-  // ---- MNE-001-925 (#1076): the INFONAVIT credit discount comes from the law, parts 1 and 2 ----
-  'error.INFONAVIT_CREDIT_IN_TIMES_NOT_COMPUTED':
-    'Employee {employee} has an INFONAVIT credit of {value} times the minimum wage, which cannot be computed yet: the Institute converts it with the UMI, and its value is not loaded from an official source. It used to be minimum wage × factor × days, about thirty times the installment. Register the credit as a fixed quota in pesos with the monthly amount the Institute states for it.',
+  // ---- MNE-001-925 (#1076): the INFONAVIT credit discount comes from the law, parts 1 to 3 ----
   'error.INFONAVIT_CREDIT_NEEDS_PERIOD':
     'An INFONAVIT credit needs the dates of the pay period: the fixed quota and the damage insurance are paid by bimester (Ley del INFONAVIT art. 35), and without the dates the days of its bimester are unknown.',
   // ---- end of MNE-001-925 ----

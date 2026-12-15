@@ -818,9 +818,7 @@ export const ES: Record<keyof typeof EN, string> = {
   'error.EFW2_LAYOUT_NOT_VERIFIED':
     'El archivo EFW2 no se produce: su formato de registros no se ha verificado contra la Publicación 42-007 de la SSA (Specifications for Filing Forms W-2 Electronically), y el archivo simplificado que este sistema escribía no la sigue, así que la SSA podría rechazarlo. No se leyó ni se escribió nada, y no se leyó ningún SSN. Mientras el formato no se verifique, presenta las W-2 ante la SSA por tus propios medios.',
   // ---- end of MNE-001-983 ----
-  // ---- MNE-001-925 (#1076): the INFONAVIT credit discount comes from the law, parts 1 and 2; see en.ts ----
-  'error.INFONAVIT_CREDIT_IN_TIMES_NOT_COMPUTED':
-    'La persona trabajadora {employee} tiene un crédito INFONAVIT de {value} veces el salario mínimo, que todavía no se puede calcular: el Instituto lo convierte con la UMI, y su valor no está cargado de una fuente oficial. Antes salía como salario mínimo × factor × días, unas treinta veces la mensualidad. Registra el crédito como cuota fija en pesos con el monto mensual que el Instituto señala para él.',
+  // ---- MNE-001-925 (#1076): the INFONAVIT credit discount comes from the law, parts 1 to 3; see en.ts ----
   'error.INFONAVIT_CREDIT_NEEDS_PERIOD':
     'Un crédito INFONAVIT necesita las fechas del periodo de pago: la cuota fija y el seguro de daños se pagan por bimestre (Ley del INFONAVIT art. 35), y sin las fechas no se conocen los días de su bimestre.',
   // ---- end of MNE-001-925 ----

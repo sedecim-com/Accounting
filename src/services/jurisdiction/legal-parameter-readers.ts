@@ -54,10 +54,12 @@ export const LEGAL_PARAMETER_READERS: readonly LegalParameterReaderKey[] = Objec
   ]),
   ...MX('src/services/payroll/mx/employment-subsidy.ts', ['employment_subsidy.excess_over_isr_paid_share']),
   // The INFONAVIT credit discount: the damage insurance a bimester and the 20 % ceiling of
-  // who earns the minimum wage (RIPAED art. 47, LFT art. 97 fr. III; migration 360).
+  // who earns the minimum wage (RIPAED art. 47, LFT art. 97 fr. III; migration 360), and the
+  // UMI a credit in times is converted with (the INFONAVIT value table of the IMSS SUA; migration 380).
   ...MX('src/services/payroll/mx/infonavit-calculator.ts', [
     'infonavit.damage_insurance_per_bimester',
     'infonavit.minimum_wage_discount_ceiling',
+    'infonavit.umi_daily',
   ]),
   // LSS: the employer old-age quota by SBC band (migration 330).
   ...MX(
