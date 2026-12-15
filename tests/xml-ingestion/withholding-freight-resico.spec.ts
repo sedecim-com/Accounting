@@ -46,6 +46,10 @@ const classify = (xml: string, read: LegalParameterReader, entityRfc = ENTITY_RF
   classifyXml(xml, {
     entityId: 'e1', entityRfc, roleMap: SEEDED, satStatus: 'vigente', vendorExists: true,
     periodOpen: true, readLegalParameter: read,
+    // MNE-001-922: an 8 % CFDI of 2026-08-05 is judged against the border decree; this is migration 376's northern row.
+    readBorderRate: async (key: string) => ({
+      jurisdiction: 'MX', key, value: '0.0800', unit: 'rate', effectiveFrom: '2019-01-01', sourceUrl: 'https://dof.gob.mx/nota_detalle.php?codigo=5547485&fecha=31/12/2018', sourceNote: null,
+    }),
   });
 const withheld = (c: Awaited<ReturnType<typeof classify>>) =>
   c.lines.filter((l) => l.role.endsWith('_retenido_por_pagar')).map((l) => [l.accountCode, l.credit]);
