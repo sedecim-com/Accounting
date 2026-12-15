@@ -80,6 +80,7 @@ import {
   queryLedgerNetsWithoutReversalPairs,
   queryInvoiceEntryNetOnAccount,
   queryHeldNoteIvaByCashedReceipt,
+  queryOpenInvoicedAdvance,
   queryIssuedInvoiceVatTaken,
   queryVatOvercreditBills,
   postedBalanceOnAccountSql,
@@ -2408,6 +2409,44 @@ describe('queryHeldNoteIvaByCashedReceipt — the held IVA a reversed note gives
     mockQuery.mockResolvedValueOnce({ rows: [] });
     expect(await queryHeldNoteIvaByCashedReceipt(ENTITY, { noteEntryId: 'note-je', mirrorEntryId: 'mirror-je' })).toEqual([]);
     expect(params(0)).toEqual([ENTITY, 'note-je', 'mirror-je']);
+  });
+});
+
+describe('queryOpenInvoicedAdvance — what an anticipo note may still apply (MNE-001-624)', () => {
+  // Moved whole from credit-note-service.ts (`openInvoicedAdvance`, MNE-001-515): the customer's invoices and credit
+  // notes, each through its own posted, unreversed entry, summed credit-first on the anticipo_clientes role.
+  const OPEN_ADVANCE =
+    'SELECT COALESCE(SUM(COALESCE(l.credit_amount, 0) - COALESCE(l.debit_amount, 0)), 0)::text AS open ' +
+    'FROM ( ' +
+    "SELECT journal_entry_id, 'invoice' AS source FROM invoices WHERE entity_id = $1 AND customer_id = $2 " +
+    'UNION ALL ' +
+    "SELECT journal_entry_id, 'credit_note' FROM credit_notes WHERE entity_id = $1 AND customer_id = $2 " +
+    ') doc ' +
+    'JOIN journal_entries je ON je.id = doc.journal_entry_id AND je.entity_id = $1 ' +
+    'AND je.source_type = doc.source ' +
+    "AND je.status = 'posted' AND je.reversed_by_entry_id IS NULL " +
+    'JOIN journal_entry_lines l ON l.journal_entry_id = je.id ' +
+    'JOIN account_roles ar ON ar.account_id = l.account_id AND ar.entity_id = $1 ' +
+    "AND ar.qualifier IS NULL AND ar.role = 'anticipo_clientes'";
+
+  it('one statement on the caller\'s transaction client, entity-scoped on both documents, the entry and the role', async () => {
+    // By hand: ADV credited 2150 by 1,000.00 and an earlier anticipo note debited it by 400.00 → 600.0000 open.
+    const clientQuery = vi.fn().mockResolvedValueOnce({ rows: [{ open: '600.0000' }] });
+    expect(await queryOpenInvoicedAdvance(ENTITY, 'cust-1', { query: clientQuery } as never)).toBe('600.0000');
+    expect(mockQuery).not.toHaveBeenCalled();
+    expect(clientQuery).toHaveBeenCalledTimes(1);
+    const [text, values] = clientQuery.mock.calls[0] as [string, unknown[]];
+    expect(String(text).replace(/\s+/g, ' ').trim()).toBe(OPEN_ADVANCE);
+    expect(values).toEqual([ENTITY, 'cust-1']);
+    expect(String(text)).not.toContain(E1_2_COUNTED_SUM);
+  });
+
+  it('reads through the pool without a client, and no row reads as zero', async () => {
+    mockQuery.mockResolvedValueOnce({ rows: [] });
+    expect(await queryOpenInvoicedAdvance(ENTITY, 'cust-1')).toBe('0');
+    expect(mockQuery).toHaveBeenCalledTimes(1);
+    expect(sql(0).trim()).toBe(OPEN_ADVANCE);
+    expect(params(0)).toEqual([ENTITY, 'cust-1']);
   });
 });
 
