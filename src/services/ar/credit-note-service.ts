@@ -420,21 +420,11 @@ export async function issueCreditNote(
       );
     }
 
-    // MNE-001-112 · FAIL CLOSED: postCreditNoteEntry does not convert yet, so
-    // a USD 100 note would credit receivables with MXN 100 while applying it
-    // lowers the invoice's book value at its rate (USD 100 × 17.50). Until the
-    // note converts at birth, as the invoice does, it is refused rather than
-    // posted wrong: the same stance as FX_AR_NOT_WIRED before MNE-001-081.
+    // MNE-001-955 part 2: a note in another currency posts at its invoice's rate (postCreditNoteEntry), which
+    // refuses by key the ones that have no such rate. An advance note is measured against the customer's advance
+    // in the books' currency only: a foreign one is refused there, before its dollars are measured as the books' money.
     const functional = await functionalCurrencyOf(client, entityId);
-    if (nota.currency_code !== functional) {
-      throw new AccountingError(
-        'FX_CREDIT_NOTE_NOT_WIRED',
-        `Credit note ${nota.credit_note_number} is in ${nota.currency_code} and the functional currency is ` +
-          `${functional}: a foreign-currency note is not converted when issued yet, and posting it ` +
-          `unconverted would unbalance receivables. Nothing was posted.`
-      );
-    }
-    if (nota.type === 'anticipo') {
+    if (nota.type === 'anticipo' && nota.currency_code === functional) {
       // The lock on the customer's row keeps two notes of one customer from
       // both passing on the same advance.
       const who = await client.query<{ customer_number: string; name: string | null }>(

@@ -22,6 +22,8 @@ vi.mock('../../src/services/reporting/report-service.js', () => ({
   getTrialBalance: vi.fn(),
   getBalanceSheet: vi.fn(),
   getIncomeStatement: vi.fn(),
+  comparedCutoff: vi.fn(),
+  comparedPeriodRange: vi.fn(),
   getGeneralLedger: vi.fn(),
   getAgedReceivables: vi.fn(),
   getAgedPayables: vi.fn(),
@@ -1400,5 +1402,88 @@ describe('report-command.ts coins no report label of its own', () => {
     // And the machine branches compose from `rows` and `cols` alone.
     expect(kernel).toContain("toDelimited(rows, cols, format === 'csv' ? ',' : '\\t')");
     expect(kernel).not.toMatch(/toDelimited\([^)]*labelled/);
+  });
+});
+
+// ============================================================
+// MNE-001-872 (#1067) · THE COMPARATIVE COLUMN
+// ============================================================
+
+describe('--compare: the prior period beside every row, read by the same service', () => {
+  const section = (key: string, total: string, accounts: Array<[string, string, string]>) => ({
+    key, name: key, total, accounts: accounts.map(([code, name, amount]) => ({ id: code, code, name, amount })),
+  });
+  const statement = (start: string, end: string, sales: string, wages: string, net: string) => ({
+    entity_id: 'ent-1', start_date: start, end_date: end,
+    revenue: section('revenue', sales, [['4100', 'Ventas', sales]]),
+    expenses: section('expenses', wages, [['5100', 'Sueldos', wages]]),
+    net_income: net,
+  });
+  const argv = ['report', 'income-statement', 'show', '--entity', 'Demo', '--since', '2026-01-01', '--until', '2026-12-31'];
+
+  it('income statement: sales 10,000.00, compared 8,000.00, change 2,000.00, in json by key', async () => {
+    vi.mocked(reportService.getIncomeStatement)
+      .mockResolvedValueOnce(statement('2026-01-01', '2026-12-31', '10000.0000', '3000.0000', '7000.0000'))
+      .mockResolvedValueOnce(statement('2025-01-01', '2025-12-31', '8000.0000', '3000.0000', '5000.0000'));
+    vi.mocked(reportService.comparedPeriodRange).mockResolvedValue({
+      basis: 'prior-year', start_date: '2025-01-01', end_date: '2025-12-31', available: true,
+    });
+    const { code, out, err } = await runCli([...argv, '--compare', '--json']);
+    expect(code).toBe(0);
+    expect(vi.mocked(reportService.comparedPeriodRange)).toHaveBeenCalledWith('ent-1', 'prior-year', {
+      startDate: '2026-01-01', endDate: '2026-12-31',
+    });
+    expect(vi.mocked(reportService.getIncomeStatement).mock.calls[1]).toEqual(['ent-1', { startDate: '2025-01-01', endDate: '2025-12-31' }]);
+    const rows = (JSON.parse(out) as { rows: Array<Record<string, string>> }).rows;
+    expect(rows.map((r) => [r.code, r.line, r.amount, r.prior_amount, r.change_amount])).toEqual([
+      ['4100', 'account', '10000.0000', '8000.0000', '2000.0000'],
+      ['', 'total', '10000.0000', '8000.0000', '2000.0000'],
+      ['5100', 'account', '3000.0000', '3000.0000', '0.0000'],
+      ['', 'total', '3000.0000', '3000.0000', '0.0000'],
+      ['', 'total', '7000.0000', '5000.0000', '2000.0000'],
+    ]);
+    expect(err).toContain('Comparative column (prior-year): 2025-01-01 → 2025-12-31');
+  });
+
+  it('balance sheet: the compared cutoff, and csv carries the two columns', async () => {
+    const bs = (cash: string) => ({
+      entity_id: 'ent-1', as_of_date: '2026-12-31',
+      assets: { key: 'assets', name: 'Assets', total: cash, subsections: [{ key: 'current_assets', name: 'Current Assets', total: cash, accounts: [{ id: 'c', code: '1110', name: 'Caja', balance: cash }] }] },
+      liabilities: { key: 'liabilities', name: 'Liabilities', total: '0.0000', subsections: [] },
+      equity: { key: 'equity', name: 'Equity', total: cash, subsections: [{ key: 'equity', name: 'Equity', total: cash, accounts: [{ id: 'k', code: '3100', name: 'Capital', balance: cash }] }] },
+      earned_capital: { key: 'earned_capital' as const, total: '0.0000', subsections: [] },
+      total_liabilities_and_equity: cash, out_of_balance: '0.0000', is_balanced: true,
+    });
+    vi.mocked(reportService.getBalanceSheet).mockResolvedValueOnce(bs('10000.0000')).mockResolvedValueOnce(bs('8000.0000'));
+    vi.mocked(reportService.comparedCutoff).mockResolvedValue({ basis: 'prior-period', as_of_date: '2026-11-30', available: true });
+    const { code, out } = await runCli(['report', 'balance-sheet', 'show', '--entity', 'Demo', '--as-of', '2026-12-31', '--compare', 'prior-period', '--format', 'csv']);
+    expect(code).toBe(0);
+    expect(vi.mocked(reportService.comparedCutoff)).toHaveBeenCalledWith('ent-1', 'prior-period', '2026-12-31', undefined);
+    expect(vi.mocked(reportService.getBalanceSheet).mock.calls[1]).toEqual(['ent-1', { asOfDate: '2026-11-30' }]);
+    const lines = out.trim().split('\n');
+    expect(lines[0]).toBe('section,category,code,name,amount,line,prior_amount,change_amount');
+    expect(lines[1]).toBe('assets,current_assets,1110,Caja,10000.0000,account,8000.0000,2000.0000');
+  });
+
+  it('without a prior fiscal year the column is empty and the note says so', async () => {
+    vi.mocked(reportService.getIncomeStatement).mockResolvedValueOnce(
+      statement('2026-01-01', '2026-12-31', '10000.0000', '3000.0000', '7000.0000')
+    );
+    vi.mocked(reportService.comparedPeriodRange).mockResolvedValue({
+      basis: 'prior-year', start_date: '2025-01-01', end_date: '2025-12-31', available: false,
+    });
+    const { code, out, err } = await runCli([...argv, '--compare', 'prior-year', '--json']);
+    expect(code).toBe(0);
+    expect(reportService.getIncomeStatement).toHaveBeenCalledTimes(1);
+    const rows = (JSON.parse(out) as { rows: Array<Record<string, string>> }).rows;
+    expect(rows.every((r) => r.prior_amount === '' && r.change_amount === '')).toBe(true);
+    expect(err).toContain('no fiscal year of this entity reaches 2025-01-01 → 2025-12-31, so the column is empty');
+  });
+
+  it('an unknown basis is a usage error, before the ledger is read', async () => {
+    const { code, err } = await runCli([...argv, '--compare', 'last-year']);
+    expect(code).toBe(2);
+    expect(err).toContain('prior-year or prior-period; got "last-year"');
+    expect(reportService.getIncomeStatement).not.toHaveBeenCalled();
   });
 });
