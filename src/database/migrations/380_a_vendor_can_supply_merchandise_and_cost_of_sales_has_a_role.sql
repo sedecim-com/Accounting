@@ -1,5 +1,5 @@
 -- ============================================================
--- 379 · A VENDOR CAN SUPPLY MERCHANDISE, AND COST OF SALES HAS A ROLE (#1508)
+-- 380 · A VENDOR CAN SUPPLY MERCHANDISE, AND COST OF SALES HAS A ROLE (#1508)
 --
 -- Decision review of 15 Dec 2026, chapter «Inventory and cost of sales». A
 -- received CFDI posted its line to role `gasto` (6100 «Gastos de
@@ -54,7 +54,7 @@ BEGIN
 
     INSERT INTO account_roles (tenant_id, entity_id, role, account_id, notes)
     SELECT le.tenant_id, le.id, 'costo_ventas', a.id,
-           'Migration 379 (#1508): cost of sales, where a merchandise purchase posts under lleva_inventarios = directo.'
+           'Migration 380 (#1508): cost of sales, where a merchandise purchase posts under lleva_inventarios = directo.'
       FROM legal_entities le
       JOIN accounts a ON a.entity_id = le.id
      WHERE le.tenant_id = t.id

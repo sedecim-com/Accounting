@@ -181,7 +181,7 @@ const LATE_ROLE_ORIGIN: Partial<Record<AccountRole, string>> = {
   resumen_de_resultados: 'MNE-001-867 (#1068)',
   resultado_del_ejercicio: 'MNE-001-867 (#1068)',
   resultados_acumulados: 'MNE-001-867 (#1068)',
-  // Migration 379 seeds it on every entity whose 5100 is an expense account.
+  // Migration 380 seeds it on every entity whose 5100 is an expense account.
   costo_ventas: 'Decision review #1508',
 };
 
