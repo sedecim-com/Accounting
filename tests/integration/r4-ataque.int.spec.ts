@@ -542,25 +542,31 @@ describe('MNE-001-082 · collecting a USD invoice recognises the realised exchan
     expect(r.diferenciaCambiaria?.montoFuncional).toBe('250.0000');
   });
 
-  it('cash left on account in dollars is refused, because applying or unapplying it later does not convert', async () => {
+  // MNE-001-955 part 3: it used to be refused; now it stays on account in dollars, at the collection's rate.
+  it('cash left on account in dollars goes to 2150 with its dollars at the collection rate (18.00 × 200 = 3,600)', async () => {
     const { invId, custId } = await issuedUsdInvoice();
-    await expect(
-      recordCustomerPayment(
-        {
-          entityId: f.entityId,
-          counterpartyId: custId,
-          paymentAmount: '1200.00',
-          currencyCode: 'USD',
-          paymentDate: new Date(`${COLLECTION_DAY}T12:00:00Z`),
-          paymentMethod: 'spei',
-          onAccount: true,
-          applications: [{ documentId: invId, amountApplied: '1000.00' }],
-        },
-        f.userId
-      )
-    ).rejects.toThrow(/on the customer's account/);
+    const r = await recordCustomerPayment(
+      {
+        entityId: f.entityId,
+        counterpartyId: custId,
+        paymentAmount: '1200.00',
+        currencyCode: 'USD',
+        paymentDate: new Date(`${COLLECTION_DAY}T12:00:00Z`),
+        paymentMethod: 'spei',
+        onAccount: true,
+        applications: [{ documentId: invId, amountApplied: '1000.00' }],
+      },
+      f.userId
+    );
+    const advance = await query<{ credit: string; foreign: string; rate: string }>(
+      `SELECT credit_amount::numeric(19,2)::text AS credit, foreign_credit::numeric(19,2)::text AS foreign,
+              exchange_rate::numeric(19,4)::text AS rate
+         FROM journal_entry_lines WHERE journal_entry_id = $1 AND account_id = $2`,
+      [r.journalEntry!.id, f.roles.anticipo_clientes]
+    );
+    expect(advance.rows).toEqual([{ credit: '3600.00', foreign: '200.00', rate: '18.0000' }]);
     const inv = await query<{ amount_due: string }>('SELECT amount_due::text FROM invoices WHERE id = $1', [invId]);
-    expect(new Decimal(inv.rows[0].amount_due).equals('1000')).toBe(true);
+    expect(new Decimal(inv.rows[0].amount_due).isZero()).toBe(true);
   });
 
   it('unapplying a USD collection is refused instead of moving dollars between AR and advances as pesos', async () => {
