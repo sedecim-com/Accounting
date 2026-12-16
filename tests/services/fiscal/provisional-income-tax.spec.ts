@@ -89,3 +89,56 @@ describe('the update of pending losses (LISR art. 57, CFF art. 17-A)', () => {
     expect(applyUpdateFactor('30000', '0.9950').toFixed(2)).toBe('30000.00');
   });
 });
+
+// #1486 · the LISR reform of DOF 13-11-2026: cumulative income 10 000 000.00,
+// coefficient 0.0500, losses 400 000.00, 30 %, no PTU (the issue's hand figures).
+const reform: ProvisionalIncomeTaxFigures = {
+  nominalIncome: '10000000.0000',
+  profitCoefficient: '0.0500',
+  ptuDeductible: '0.0000',
+  pendingLosses: '400000.0000',
+  rate: '0.3000',
+  priorProvisionalPayments: '0.0000',
+  withheldIncomeTax: '0.0000',
+};
+
+describe('the coefficient factor and the loss cap (#1486)', () => {
+  it('without them the paper is today\'s: 500 000, base 100 000, tax 30 000', () => {
+    const s = settleProvisionalIncomeTax(reform, 'cada_renglon');
+    expect(line(s, 'estimated_profit')?.cents).toBe('500000.00');
+    expect(line(s, 'taxable_base')?.cents).toBe('100000.00');
+    expect(line(s, 'tax_caused')?.cents).toBe('30000.00');
+  });
+
+  it('1.0658 and half: coefficient 0.05329 uncut, profit 532 900, losses 266 450, tax 79 935', () => {
+    for (const rounding of ['cada_renglon', 'solo_el_pago'] as const) {
+      const s = settleProvisionalIncomeTax({ ...reform, coefficientFactor: '1.0658', lossShare: '0.5000' }, rounding);
+      expect(line(s, 'estimated_profit')).toEqual({ key: 'estimated_profit', cents: '532900.00', whole: '532900' });
+      expect(line(s, 'pending_losses_applied')?.cents).toBe('266450.00');
+      expect(line(s, 'taxable_base')?.cents).toBe('266450.00');
+      expect(s.resultCents).toBe('79935.00');
+      expect(s.resultWhole).toBe('79935');
+    }
+  });
+
+  it('2.6162: coefficient 0.13081, profit 1 308 100, and the cap of 654 050 lets the 400 000 apply in full', () => {
+    const s = settleProvisionalIncomeTax({ ...reform, coefficientFactor: '2.6162', lossShare: '0.5000' }, 'cada_renglon');
+    expect(line(s, 'estimated_profit')?.cents).toBe('1308100.00');
+    expect(line(s, 'pending_losses_applied')?.cents).toBe('400000.00');
+    expect(s.resultCents).toBe('272430.00');
+  });
+
+  it('art. 78-D alone: the coefficient as captured, losses capped at 250 000, tax 75 000', () => {
+    const s = settleProvisionalIncomeTax({ ...reform, lossShare: '0.5000' }, 'cada_renglon');
+    expect(line(s, 'estimated_profit')?.cents).toBe('500000.00');
+    expect(line(s, 'pending_losses_applied')?.cents).toBe('250000.00');
+    expect(s.resultCents).toBe('75000.00');
+  });
+
+  it('the cap is a share of the profit AFTER the PTU (art. 14 fr. II a) and b)), and the pesos of the cap follow CFF art. 20', () => {
+    const s = settleProvisionalIncomeTax(
+      { ...reform, nominalIncome: '10000020.0000', ptuDeductible: '100000.0000', lossShare: '0.5000' }, 'cada_renglon');
+    // 500 001 − 100 000 = 400 001 × 0.5 = 200 000.50: 50 centavos go down to 200 000 in pesos.
+    expect(line(s, 'pending_losses_applied')).toEqual({ key: 'pending_losses_applied', cents: '200000.50', whole: '200000' });
+  });
+});
