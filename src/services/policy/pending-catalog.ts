@@ -1127,6 +1127,32 @@ export const POLICY_CATALOG: PolicySpec[] = [
     priority: 40,
   },
   {
+    // MNE-001-889 (#1419) · Whether the year-end PTU may be drafted gross of the per-worker caps of
+    // LFT art. 127 fr. VIII. Reader: `readPtuProvisionCap` (ptu.ts), once per `ptu close` that comes
+    // without --capped-amount; any value it does not know fails closed.
+    key: 'ptu_provision_cap',
+    textKey: 'ptu_provision_cap',
+    jurisdictions: MEXICO_ONLY,
+    category: 'contable',
+    question:
+      'At year end, may `ptu close` draft the gross PTU, or only the figure after the per-worker caps of LFT art. 127 fr. VIII?',
+    impact:
+      'ptu.ts reads it only when `ptu close` comes without --capped-amount. With "gross" the draft is the PTU of the year before the caps of LFT art. 127 fr. VIII (three months of the worker\'s salary or the average of what they received in the last three years, whichever favours the worker), less what the year already provisioned, and it carries the finding PTU-CAP-NOT-APPLIED. With "capped_amount_required" the close is refused, and nothing is written, until the capped figure is given with --capped-amount and its source with --cap-source. A capped figure, when given, is used under either answer: the draft books it less what the year provisioned, never above the gross PTU, and keeps the gross PTU, the capped figure and its source. The caps are per worker and this system does not distribute the PTU yet, so the capped figure comes from the firm\'s distribution sheet.',
+    options: [
+      { value: 'gross', label: 'Draft the gross PTU when no capped figure is given, and say the caps were not applied' },
+      { value: 'capped_amount_required', label: 'Refuse the close until the figure capped by LFT art. 127 fr. VIII is given with its source' },
+    ],
+    defaultValue: 'gross',
+    defaultRationale:
+      'NIF D-3, as the corpus summarises it, provisions the PTU caused in the year against that year\'s results. The caps of LFT art. 127 fr. VIII can only lower that PTU, so the gross figure is the larger liability: drafting it never understates what the year owes, and it is what every PTU draft said before this key. Once the distribution gives the capped figure, --capped-amount brings it in under either answer. Refusing the close without it leaves the year with no PTU at all until the distribution is made, so the conservative option of ADR-0006 is the gross one, said out loud by its finding.',
+    whyAsking:
+      'The caps of LFT art. 127 fr. VIII are per worker, so the capped PTU is known only once the distribution is made, and many firms make it after the close. Some provision the gross PTU and correct it then; others close only with the distribution in hand.',
+    whatIDo:
+      'With "gross" I draft the gross PTU when no capped figure is given, and say the caps were not applied. With "capped_amount_required" I refuse to draft it without the capped figure and its source.',
+    ifSkipped: 'I draft the gross PTU when no capped figure is given, and say so.',
+    priority: 40,
+  },
+  {
     key: 'dias_aguinaldo',
     textKey: 'aguinaldo_days_per_year',
     jurisdictions: MEXICO_ONLY,
