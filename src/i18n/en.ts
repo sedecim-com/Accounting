@@ -983,7 +983,7 @@ export const EN = {
     'Rates are missing in "{block}" of MX for {taxYear}: {missing}. A missing rate is not a zero rate.',
   // ---- MNE-001-976 (#91): the FIT follows Pub 15-T Worksheet 1A, part 1 ----
   'error.FIT_W4_FIELD_INVALID':
-    'The Form W-4 field {field} holds {value}, which is not what the form holds. A W-4 is a JSON object: form_year is the year printed on the form, a whole number from 1900; filing_status (Step 1(c)) is single, married_jointly, head_of_household or married_separately; multiple_jobs_box (Step 2(c)) and exempt are true or false; dependents_amount, other_income, deductions and extra_withholding (Steps 3, 4(a), 4(b) and 4(c)) are dollar amounts from 0, to the cent; allowances, a whole number from 0, exist only on a form of 2019 or earlier; effective_from is a date, YYYY-MM-DD. Correct the employee\'s W-4.',
+    'The Form W-4 field {field} holds {value}, which is not what the form holds. A W-4 is a JSON object: form_year is the year printed on the form, a whole number from 1900; filing_status (Step 1(c)) is single, married_jointly, head_of_household or married_separately; multiple_jobs_box (Step 2(c)), exempt and nonresident_alien are true or false; dependents_amount, other_income, deductions and extra_withholding (Steps 3, 4(a), 4(b) and 4(c)) are dollar amounts from 0, to the cent; allowances, a whole number from 0, exist only on a form of 2019 or earlier; effective_from is a date, YYYY-MM-DD. Correct the employee\'s W-4.',
   'error.FIT_W4_PRE_2020_FILING_STATUS':
     'A Form W-4 of 2019 or earlier states Single or Married on line 3, and Pub 15-T says not to use the head of household table for it; the employee has {status}. Record the status of line 3 (single or married_jointly), or the 2020-or-later form the employee furnished, with its form_year.',
   'error.FIT_W4_PRE_2020_FIELD':
@@ -991,13 +991,21 @@ export const EN = {
   // ---- end of MNE-001-976 ----
   // ---- MNE-001-976 (#91): the W-4 validated when captured, edited with its effective date, and the exemption claim, part 2 ----
   'error.FIT_W4_UNKNOWN_FIELD':
-    'A Form W-4 has no field {fields}. Its fields are form_year, filing_status, multiple_jobs_box, dependents_amount, other_income, deductions, extra_withholding, allowances, exempt and effective_from; a field the form does not have is refused, never dropped. Nothing was saved.',
+    'A Form W-4 has no field {fields}. Its fields are form_year, filing_status, multiple_jobs_box, dependents_amount, other_income, deductions, extra_withholding, allowances, exempt, nonresident_alien and effective_from; a field the form does not have is refused, never dropped. Nothing was saved.',
   'error.FIT_W4_EXEMPT_WITH_STEPS':
     'A Form W-4 that claims exemption from withholding cannot also carry {field}: the form says to complete only Steps 1(a), 1(b) and 5, and Pub 15 lets the employer treat such a form as invalid. Ask the employee for a valid form.',
   'error.FIT_W4_EXEMPT_NEEDS_YEAR':
     'A Form W-4 that claims exemption from withholding must state its year (form_year): the claim holds only for the year printed on the form, and Pub 15 says to begin withholding when no new form arrives by 15 February of the next one.',
   'error.FIT_W4_NOT_YET_IN_EFFECT':
     'The Form W-4 on file takes effect on {effective}, and this paycheck is paid on {payDate}: Pub 15 says not to adjust withholding for pay periods before the effective date of a new form. Pay on or after {effective}, or record the form in force on that day again with its effective_from (the audit trail keeps the one it replaced). Nothing was calculated.',
+  // ---- #1515: nonresident alien status on the W-4, and its FIT refused until the adjustment exists ----
+  'error.FIT_W4_NRA_EXEMPT':
+    'A Form W-4 that states nonresident alien status cannot claim exemption from withholding: Pub 15 (section 9) says nonresident aliens must not claim it, even if they meet both conditions. Ask the employee for a valid form.',
+  'error.FIT_W4_NRA_FILING_STATUS':
+    'A Form W-4 that states nonresident alien status withholds as single, and the employee has {status}: Pub 15 (section 9) says nonresident aliens request withholding as if they were single, regardless of their actual filing status. Record filing_status single.',
+  'error.FIT_NRA_ADJUSTMENT_NOT_APPLIED':
+    'The Form W-4 on file states nonresident alien status. Pub 15-T, «Withholding Adjustment for Nonresident Alien Employees», adds the amount of its Table 1 or Table 2 to the wages on line 1a before the federal income tax is figured, and that adjustment is not applied yet: withholding without it, as for a resident, would withhold too little. Nothing was calculated for the paycheck paid on {payDate}. Leave the employee out of this run until the adjustment exists.',
+  // ---- end of #1515 ----
   'help.employee.edit.option.w4':
     'JSON file with the Form W-4 the employee furnished; it replaces the one on file from its effective_from (default: today), and the audit trail keeps the old one',
   'payroll.employee.edit.w4_not_json': '--w4 is not valid JSON: write the Form W-4 as one JSON object. Nothing was saved.',
