@@ -3,7 +3,7 @@ import { bootstrapTenant } from '../ai/context.js';
 import { resolveReviewer } from '../ai/draft-service.js';
 import { entityScope } from '../database/scope.js';
 import { t } from '../i18n/index.js';
-import { proposePtuAtClose, type PtuFigures } from '../services/accruals/ptu.js';
+import { proposePtuAtClose, type PtuCap, type PtuFigures } from '../services/accruals/ptu.js';
 import type { Palette } from './palette.js';
 import {
   declareRisk,
@@ -24,8 +24,10 @@ import {
 //
 // The accountant types the three figures of LISR art. 9 from the annual
 // computation, with their source; the leaf proposes the PTU of the year as a
-// draft in period 13 (src/services/accruals/ptu.ts) and posts nothing. Every
-// flag is refused here, in words, before any query.
+// draft in period 13 (src/services/accruals/ptu.ts) and posts nothing. With
+// --capped-amount and --cap-source (MNE-001-889) the draft takes the PTU
+// after the per-worker caps of LFT art. 127 fr. VIII instead of the gross.
+// Every flag is refused here, in words, before any query.
 // ============================================================
 
 export interface PtuDeps {
@@ -39,11 +41,13 @@ interface Opts {
   entity?: string; tenant?: string; user?: string;
   format?: string; json?: boolean; fields?: string | boolean; quiet?: boolean; output?: string;
   year?: string; accumulableIncome?: string; authorizedDeductions?: string; nonDeductibleExemptPay?: string;
-  source?: string; dryRun?: boolean;
+  source?: string; dryRun?: boolean; cappedAmount?: string; capSource?: string;
 }
 
 /** DECIMAL(19,4): at most fifteen digits before the point and four after. */
 const FIGURE = /^(\d{1,15})(?:\.(\d{1,4}))?$/;
+/** The PTU is to the cent. */
+const CENTS = /^(\d{1,15})(?:\.(\d{1,2}))?$/;
 const FIRST_YEAR = 2000;
 const LAST_YEAR = 2200;
 
@@ -53,8 +57,21 @@ function figure(flag: string, value: string | undefined): string {
   return `${digits[1].replace(/^0+(?=\d)/, '')}.${(digits[2] ?? '').padEnd(4, '0')}`;
 }
 
-/** The flags as the year and its figures, or the refusal of the first one that fails. No query. */
-export function parsePtuClose(opts: Opts): { year: number; figures: PtuFigures } {
+/** --capped-amount and --cap-source go together, or neither does. */
+function capOf(opts: Opts): PtuCap | undefined {
+  if (opts.cappedAmount === undefined) {
+    if (opts.capSource !== undefined) throw usageError({ key: 'ptu.close.cap_source_without_amount' });
+    return undefined;
+  }
+  const digits = CENTS.exec(opts.cappedAmount);
+  if (!digits) throw usageError({ key: 'ptu.close.capped_amount_invalid', params: { value: opts.cappedAmount } });
+  const source = opts.capSource?.trim();
+  if (!source) throw usageError({ key: 'ptu.close.cap_source_required' });
+  return { amount: `${digits[1].replace(/^0+(?=\d)/, '')}.${(digits[2] ?? '').padEnd(2, '0')}`, source };
+}
+
+/** The flags as the year, its figures and the capped figure if any, or the refusal of the first one that fails. No query. */
+export function parsePtuClose(opts: Opts): { year: number; figures: PtuFigures; cap?: PtuCap } {
   const year = /^\d{4}$/.test(opts.year ?? '') ? Number(opts.year) : NaN;
   if (!(year >= FIRST_YEAR && year <= LAST_YEAR)) {
     throw usageError({ key: 'ptu.close.year_invalid', params: { value: opts.year ?? '', min: FIRST_YEAR, max: LAST_YEAR } });
@@ -64,7 +81,8 @@ export function parsePtuClose(opts: Opts): { year: number; figures: PtuFigures }
   const nonDeductibleExemptPay = figure('--non-deductible-exempt-pay', opts.nonDeductibleExemptPay);
   const source = opts.source?.trim();
   if (!source) throw usageError({ key: 'ptu.close.source_required' });
-  return { year, figures: { accumulableIncome, authorizedDeductions, nonDeductibleExemptPay, source } };
+  const cap = capOf(opts);
+  return { year, figures: { accumulableIncome, authorizedDeductions, nonDeductibleExemptPay, source }, ...(cap ? { cap } : {}) };
 }
 
 export function registerPtuCommand(program: Command, deps: PtuDeps): void {
@@ -78,6 +96,8 @@ export function registerPtuCommand(program: Command, deps: PtuDeps): void {
   optionByKey(close, '--authorized-deductions <amount>', 'help.ptu.close.option.authorized_deductions');
   optionByKey(close, '--non-deductible-exempt-pay <amount>', 'help.ptu.close.option.non_deductible_exempt_pay');
   optionByKey(close, '--source <text>', 'help.ptu.close.option.source');
+  optionByKey(close, '--capped-amount <amount>', 'help.ptu.close.option.capped_amount');
+  optionByKey(close, '--cap-source <text>', 'help.ptu.close.option.cap_source');
   optionByKey(close, '--dry-run', 'cli.flag.dry_run');
   // The figures are the accountant's attestation, so the agent does not type them.
   declareRisk(close, { risk: 'escritura', agent: false, writes: 'journal_entries (one draft per entity and year) + journal_entry_lines' });
@@ -85,12 +105,12 @@ export function registerPtuCommand(program: Command, deps: PtuDeps): void {
   close.action(async (opts: Opts, cmd: Command) => {
     try {
       const { dryRun } = gateMutation(cmd, opts as unknown as Record<string, unknown>);
-      const { year, figures } = parsePtuClose(opts);
+      const { year, figures, cap } = parsePtuClose(opts);
       // Tenant FIRST: entity resolution is bounded by it. A write never guesses the entity.
       bootstrapTenant(opts.tenant);
       const ctx = await requireExplicitEntity({ entity: opts.entity }, { home: deps.home });
       const who = await resolveReviewer(ctx.tenantId, opts.user);
-      const r = await proposePtuAtClose(entityScope(ctx.tenantId, ctx.entityId), { year, figures, userId: who.userId, dryRun });
+      const r = await proposePtuAtClose(entityScope(ctx.tenantId, ctx.entityId), { year, figures, cap, userId: who.userId, dryRun });
       const c = r.calculation;
       render(
         [{
@@ -99,6 +119,7 @@ export function registerPtuCommand(program: Command, deps: PtuDeps): void {
           non_deductible_exempt_pay: c.figures.non_deductible_exempt_pay, source: c.figures.source,
           base: c.base, rate: c.rate.value, rate_effective_from: c.rate.effective_from, ptu: c.ptu,
           provisioned: c.provisioned, adjustment: c.adjustment, provision_cap: c.provision_cap,
+          capped_amount: c.cap?.amount ?? null, cap_source: c.cap?.source ?? null,
           findings: r.findings.map((f) => f.code),
         }],
         { ...opts, idField: 'entry_number' }
