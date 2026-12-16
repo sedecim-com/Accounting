@@ -40,6 +40,10 @@ import { standingSubstitute, substitutedChain, substitutionLinks } from './subst
 import { SATValidationService } from './sat-validation.js';
 import { noteBillCfdiAlreadyCancelled } from '../ap/bill-cfdi-cancellation.js';
 import { RFC_GENERICO_EXTRANJERO, RFC_GENERICO_NACIONAL } from '../sat/diot/rfc.js';
+import {
+  claimVoidedBillCfdi, notProcessable, recordVoidedBillCfdiPosted, releaseVoidedBillCfdi,
+} from './voided-bill-cfdi.js';
+import { tenantDe } from '../audit/audit-log.js';
 
 /**
  * Tipo de comprobante del SAT → el vocabulario de `pre_registrations`.
@@ -844,8 +848,62 @@ export class PreRegistrationService {
     journalEntry?: Record<string, unknown> | null;
     paymentId?: string;
   }> {
-    await query(`UPDATE pre_registrations SET status = 'processing' WHERE id = $1`, [preReg.id]);
+    // MNE-001-1011: one guarded claim, the same single statement it always was.
+    // A row that already made a bill is not posted again: a completed bill
+    // would be booked twice (REST bulk and a batch end here too), and the CFDI
+    // of a voided bill, which keeps that bill on `bill_id`, is taken only by
+    // `reprocessVoidedBill`, with a person's reason. A credit note or a REP
+    // makes no bill and keeps its own idempotent rerun.
+    const claimed = await query(
+      `UPDATE pre_registrations SET status = 'processing' WHERE id = $1 AND bill_id IS NULL`,
+      [preReg.id]
+    );
+    if (claimed.rowCount !== 1) throw await notProcessable(preReg);
+    return this.postClaimed(preReg, userId, opciones);
+  }
 
+  /**
+   * MNE-001-1011 · A person processes again the CFDI of a bill voided by
+   * mistake, from the inbox, by the pre-registration's id and with a reason.
+   * One guarded claim (`claimVoidedBillCfdi`) takes it once, and refuses a
+   * CFDI the SAT reports cancelled or one a live bill already carries; then
+   * the same posting as any received CFDI, and an audit row that names the
+   * void bill, the new one and the reason. A failed posting puts the row back
+   * where it was, so the next try asks for a reason again.
+   */
+  async reprocessVoidedBill(
+    preReg: Record<string, unknown>,
+    userId: string,
+    reason: string,
+    options: OpcionesDeProceso = {}
+  ): Promise<{ bill?: Record<string, unknown>; journalEntry?: Record<string, unknown> | null; paymentId?: string }> {
+    const entityId = String(preReg.entity_id);
+    const claim = await claimVoidedBillCfdi(entityId, String(preReg.id), reason);
+    let result: Awaited<ReturnType<PreRegistrationService['postClaimed']>>;
+    try {
+      result = await this.postClaimed(claim.preRegistration, userId, options);
+    } catch (err) {
+      await releaseVoidedBillCfdi(entityId, claim);
+      throw err;
+    }
+    const bill = result.bill as { id: string; bill_number: string };
+    await withTransaction(async (client) => recordVoidedBillCfdiPosted(client, {
+      tenantId: await tenantDe(client, entityId), entityId, userId, reason: reason.trim(), claim,
+      bill: bill.bill_number, billId: bill.id,
+    }));
+    return result;
+  }
+
+  /** The posting of a pre-registration its caller already claimed (`processing`). */
+  private async postClaimed(
+    preReg: Record<string, unknown>,
+    userId: string,
+    options: OpcionesDeProceso
+  ): Promise<{
+    bill?: Record<string, unknown>;
+    journalEntry?: Record<string, unknown> | null;
+    paymentId?: string;
+  }> {
     try {
       // Un REP no genera póliza propia: o casa con un pago ya registrado —cuyo
       // asiento ya existe— o crea el pago, y entonces la póliza es la de ese
@@ -858,7 +916,7 @@ export class PreRegistrationService {
 
       switch (preReg.document_type) {
         case 'bill':
-          result = await this.createBillFromPreReg(preReg, userId, opciones);
+          result = await this.createBillFromPreReg(preReg, userId, options);
           break;
         case 'payment':
           result = await this.procesarREP(preReg, userId);

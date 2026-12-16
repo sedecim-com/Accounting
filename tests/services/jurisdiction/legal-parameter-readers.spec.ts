@@ -24,6 +24,7 @@ const CALL_SITES: Record<string, readonly string[]> = {
   'src/services/ap/cash-deductibility.ts': ['src/services/xml-ingestion/cfdi-decisions.ts'],
   'src/services/ap/form-1099-nec.ts': ['src/services/ap/form-1099-nec.ts'],
   'src/services/assets/asset-service.ts': ['src/services/assets/asset-service.ts'],
+  'src/services/fiscal/deduction-control.ts': ['src/services/fiscal/deduction-control.ts'],
   'src/services/fiscal/provisional-income-tax-inputs.ts': ['src/services/fiscal/provisional-income-tax-inputs.ts'],
   'src/services/jurisdiction/border-region.ts': ['src/services/jurisdiction/border-region.ts'],
   'src/services/payroll/mx/annual-parameters.ts': ['src/services/payroll/mx/isr-calculator.ts'],
@@ -72,14 +73,16 @@ describe('LEGAL_PARAMETER_READERS', () => {
     // Counted by hand from the readers: 2 floors, 6 depreciation rates, 7 art. 93 figures (the PTU and Sunday
     // premium caps of migration 375 among them), the two social-welfare figures of 375, the separation cap,
     // 4 of the subsidy, 8 old-age bands, 5 withholdings, 2 of LISR 27-III/28-XX, the corporate rate, the PTU,
-    // 2 of the INFONAVIT credit (the damage insurance, the minimum-wage ceiling), the 2 border-region rates of MNE-001-922,
+    // 3 of the INFONAVIT credit (the damage insurance, the minimum-wage ceiling, the UMI of a credit in «veces»), the 2 border-region rates of MNE-001-922,
     // 33 US (the Social Security wage base, the six FICA rates of MNE-001-514, two of the 1099-NEC, three of FUTA,
     // the federal minimum wage and six of CCPA Title III: the creditor share, the multiple, four support shares;
     // the two deposit thresholds of MNE-001-979; the three Worksheet 1A amounts of the FIT, lines 1g and 1k, of MNE-001-976;
     // the two flat rates of supplemental wages and the threshold of the mandatory one, of MNE-001-977;
     // the two de minimis figures of Form 941 line 16, MNE-001-980;
-    // the four of the FUTA credit reduction of MNE-001-981: the year's list and the rates of CA, NY and VI).
-    expect(ids.length).toBe(76);
+    // the four of the FUTA credit reduction of MNE-001-981: the year's list and the rates of CA, NY and VI),
+    // and the five of the LISR reform of DOF 13-11-2026 in the provisional ISR (#1486): two coefficient factors,
+    // the share of the profit losses may reduce, the 0.9667 test and the 50 million threshold.
+    expect(ids.length).toBe(82);
   });
 
   it('every key is spelled in the file that reads it (whole, or as a quoted prefix and its last segment)', () => {
@@ -104,6 +107,42 @@ describe('LEGAL_PARAMETER_READERS', () => {
     for (const [site, files] of Object.entries(CALL_SITES)) {
       for (const f of files) expect(named.has(f), `${site} reads keys spelled in ${f}, which the list never names`).toBe(true);
     }
+  });
+
+  /** The first `effective_from` each key has in the migrations. */
+  function firstRows(): Map<string, string> {
+    const dir = 'src/database/migrations';
+    const first = new Map<string, string>();
+    for (const f of fs.readdirSync(path.join(ROOT, dir)).filter((n) => n.endsWith('.sql'))) {
+      const sql = read(`${dir}/${f}`);
+      if (!/INSERT INTO legal_parameters/i.test(sql)) continue;
+      for (const m of sql.matchAll(/\('(MX|US)',\s*'([A-Za-z0-9_.]+)',\s*'(\d{4}-\d{2}-\d{2})'/g)) {
+        const id = `${m[1]}|${m[2]}`;
+        if (!first.has(id) || m[3] < (first.get(id) as string)) first.set(id, m[3]);
+      }
+    }
+    return first;
+  }
+
+  it('#1486 · a readFrom is never before the first row of its key, so doctor finds a figure the day it starts asking', () => {
+    const first = firstRows();
+    const dated = LEGAL_PARAMETER_READERS.filter((r) => r.readFrom !== undefined);
+    expect(dated.map((r) => r.key).sort()).toEqual(
+      ['income_tax.deduction_control.income_threshold', 'income_tax.provisional_2027.deduction_test_share']);
+    for (const r of dated) {
+      const from = first.get(`${r.jurisdiction}|${r.key}`);
+      expect(from, `${r.key} has no row in a migration`).toBeDefined();
+      expect(r.readFrom! >= from!, `${r.key} is read from ${r.readFrom}, before its first row (${from})`).toBe(true);
+    }
+  });
+
+  it('#1486 · a key whose first row is still in the future carries a readFrom, or doctor fails today', () => {
+    const today = new Date().toISOString().slice(0, 10);
+    const first = firstRows();
+    const future = LEGAL_PARAMETER_READERS
+      .filter((r) => (first.get(`${r.jurisdiction}|${r.key}`) ?? '') > today && r.readFrom === undefined)
+      .map((r) => r.key);
+    expect(future).toEqual([]);
   });
 
   it('every key a migration loads has a reader in the list', () => {

@@ -292,8 +292,17 @@ describe('ninguna traducción es la fuente copiada', () => {
 
 /** Un juego de parámetros que satisface a un mensaje, sea cual sea su forma. */
 function probeParams(message: string, key: string, count: number): MessageParams {
+  return probeParamsFrom(messageParameters(message, key), count);
+}
+
+/** Lo mismo, a partir de los parámetros ya analizados: el barrido de abajo
+ *  analiza cada mensaje una vez y no una por cuenta. */
+function probeParamsFrom(
+  parameters: ReturnType<typeof messageParameters>,
+  count: number,
+): MessageParams {
   const params: Record<string, string | number> = {};
-  for (const parameter of messageParameters(message, key)) {
+  for (const parameter of parameters) {
     if (parameter.kind === 'plural') params[parameter.name] = count;
     else if (parameter.kind === 'select') params[parameter.name] = parameter.branches[0] ?? 'other';
     else params[parameter.name] = `<${parameter.name}>`;
@@ -307,17 +316,24 @@ describe('todo mensaje se analiza y se imprime', () => {
     // idiomas: 0, 1, 2, 5, 11 y 21. Que el catálogo ENTERO se analice aquí es
     // lo que permite que el analizador de `index.ts` lance ante un mensaje roto
     // en vez de imprimirlo a medias.
+    //
+    // The sweep grows with the catalog, so it checks each rendering with plain
+    // code and asserts once on the list of faults: three `expect` per rendering
+    // made it the slowest unit test, and past 5 s on a loaded CI runner.
+    const faults: string[] = [];
     for (const language of LANGUAGES) {
       for (const key of CATALOG_KEYS) {
         const message = CATALOGS[language][key];
+        const parameters = messageParameters(message, key);
         for (const count of [0, 1, 2, 5, 11, 21]) {
-          const rendered = t(key, probeParams(message, key, count), language);
-          expect(rendered, `${language}.${key} salió vacía con count=${count}`).not.toBe('');
-          expect(rendered, `${language}.${key} dejó un hueco sin llenar`).not.toMatch(/[{}]/);
-          expect(rendered, `${language}.${key} dejó un # sin sustituir`).not.toContain('#');
+          const rendered = t(key, probeParamsFrom(parameters, count), language);
+          if (rendered === '') faults.push(`${language}.${key} salió vacía con count=${count}`);
+          if (/[{}]/.test(rendered)) faults.push(`${language}.${key} dejó un hueco sin llenar`);
+          if (rendered.includes('#')) faults.push(`${language}.${key} dejó un # sin sustituir`);
         }
       }
     }
+    expect(faults).toEqual([]);
   });
 
   it('cada rama de cada select se puede pedir por su nombre', () => {
