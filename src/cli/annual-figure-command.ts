@@ -31,7 +31,7 @@ import {
 // workpaper generate` blocks (ISR-WP-NO-COEFFICIENT), or the pending tax
 // losses, with the INPC month they are updated through. From 2027 also the
 // return's accumulable income and authorized deductions, which the deduction
-// control of the LISR reform of DOF 13-11-2026 reads (#1486, migration 378).
+// control of the LISR reform of DOF 13-11-2026 reads (#1486, migration 379).
 // The row keeps the return as its source and the user who captured it.
 // Nothing is filed or overwritten: both tables are append-only, so an
 // amendment is a new capture and the reader takes the latest.
@@ -56,7 +56,7 @@ interface Opts {
   updatedThrough?: string;
 }
 
-/** The persisted kinds (migrations 166 and 378) this leaf records; an identifier is never respelled. */
+/** The persisted kinds (migrations 166 and 379) this leaf records; an identifier is never respelled. */
 const KINDS = ['profit_coefficient', 'pending_tax_losses', 'accumulable_income', 'authorized_deductions'] as const;
 /** DECIMAL(19,4): at most fifteen digits before the point and four after. */
 const VALUE = /^(\d{1,15})(?:\.(\d{1,4}))?$/;

@@ -1,5 +1,5 @@
 -- ============================================================
--- 378 · THE PROVISIONAL INCOME TAX KNOWS THE DEDUCTION CONTROL (#1486)
+-- 379 · THE PROVISIONAL INCOME TAX KNOWS THE DEDUCTION CONTROL (#1486)
 --
 -- The LISR reform of DOF 13-11-2026, in force on 1 January 2027 (Transitorio
 -- Único), changes the monthly provisional ISR of a legal entity whose
