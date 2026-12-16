@@ -55,8 +55,13 @@ export const ES: Record<keyof typeof EN, string> = {
   'error.INVOICE_ALREADY_POSTED': '{invoice} ya tiene póliza o no es de esta entidad: no se enlaza otra.',
   'error.FX_RATE_MISSING.document':
     '{bill} está en {currency} y los libros en {functional}, pero su exchange_rate es {rate, select, none {nulo} other {{rate}}} (el default de captura). Registra el tipo de cambio del documento antes de aprobarlo: sin él el pasivo se asentaría sin convertir y perdería su origen (NIF B-15).',
-  'error.FX_AR_ON_ACCOUNT_NOT_WIRED':
-    '{payment} deja {amount} {currency} a cuenta del cliente: un saldo a cuenta en otra moneda todavía no se aplica ni se desaplica convertido.',
+  // MNE-001-955 part 3; see en.ts
+  'error.FX_AR_ON_ACCOUNT_NOT_WIRED.bank_amount':
+    'El cobro en {currency} deja {amount} {currency} a cuenta del cliente y pasa por una cuenta bancaria llevada en otra moneda (--bank-amount). Si el saldo a cuenta toma el tipo del banco o el publicado no está decidido, así que no se registró nada: aplica el cobro completo a facturas en {currency}, o regístralo sin --bank-amount en una cuenta en {currency}.',
+  'error.FX_AR_ON_ACCOUNT_NOT_WIRED.advance_vat':
+    'El cobro en {currency} deja {amount} {currency} a cuenta del cliente como anticipo que causa {vat} {currency} de IVA al cobrarse (LIVA art. 1-B). El IVA de un anticipo en otra moneda, y su cancelación al aplicar el anticipo, todavía no se contabilizan, así que no se registró nada: aplica el cobro completo a facturas en {currency}.',
+  'error.FX_AR_ON_ACCOUNT_NOT_WIRED.withholding':
+    'Aplicar {amount} {currency} de saldo a cuenta en {currency} con una retención del cliente todavía no se contabiliza: la retención también tendría que convertirse. No se escribió nada; aplica el efectivo sin la retención.',
   // MNE-001-955 part 2; see en.ts
   'error.FX_CREDIT_NOTE_NOT_WIRED.no_invoice':
     'La nota de crédito {note} está en {currency} y no nombra factura. Una nota en una moneda distinta de la de los libros ({functional}) se contabiliza al tipo de cambio de la factura que acredita, y ésta no tiene: no se contabilizó nada. Créala de nuevo con --invoice <la factura que acredita>.',
@@ -333,8 +338,6 @@ export const ES: Record<keyof typeof EN, string> = {
     'El anticipo viene en {currency} y esta entidad lleva sus libros en {functional}. No lo registro convertido porque la tasa y su fuente las decide el despacho en la política `fuente_tipo_cambio`, no yo; y no lo registro sin convertir porque asentaría una cifra de otra moneda como si fuera de ésta. Aplica el {side, select, cliente {cobro} other {pago}} a un documento en su moneda, o registra el anticipo en {functional}.',
   'error.VALIDATION_ERROR.payment.vendor_unresolved': 'No se pudo determinar el proveedor del pago.',
   'error.VALIDATION_ERROR.payment.customer_unresolved': 'No se pudo determinar el cliente del cobro.',
-  'error.FX_AR_ON_ACCOUNT_NOT_WIRED.receipt':
-    'El cobro en {currency} deja {amount} a cuenta del cliente. Un saldo a cuenta en otra moneda todavía no se puede aplicar ni desaplicar convertido, así que no lo registro: aplica el cobro completo a facturas en {currency}.',
   'error.VALIDATION_ERROR.payment.bill_not_payable':
     '{bill} está en "{status}" y sólo se puede pagar un gasto {payable}: su pasivo tiene que estar en el mayor primero.',
   'error.VALIDATION_ERROR.payment.bill_not_applicable': '{bill} está en "{status}" y sólo se puede aplicar a un gasto {payable}.',
