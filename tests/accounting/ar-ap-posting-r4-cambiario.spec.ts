@@ -21,6 +21,7 @@ import {
   postBillEntry,
   postCustomerPaymentEntry,
   postInvoiceEntry,
+  postReceiptApplicationEntry,
   postVendorPaymentEntry,
 } from '../../src/services/accounting/ar-ap-posting.js';
 import type { Bill, BillLine, Invoice, InvoiceLine } from '../../src/types/index.js';
@@ -667,10 +668,64 @@ describe('postCustomerPaymentEntry · MNE-001-082: the realised difference of a 
     ).rejects.toThrow(/already has an entry/);
   });
 
-  it('refuses a foreign-currency receipt with cash left on account instead of posting an unbalanced entry', async () => {
-    await expect(
-      postCustomerPaymentEntry(fakeClient(), pago({ payment_amount: '1200.0000' }), USER, receipt('18.0000000000'))
-    ).rejects.toThrow(/on the customer's account/);
+  // MNE-001-955 part 3: what a foreign receipt leaves on account goes to 2150 with its dollars, at its rate.
+  it('cash left on account is CR anticipo_clientes at the collection rate, with its dollars', async () => {
+    await postCustomerPaymentEntry(fakeClient(), pago({ payment_amount: '1200.0000' }), USER, receipt('18.0000000000'));
+    expect(de('acct:anticipo_clientes')).toMatchObject({
+      credit_amount: '3600.0000', currency_code: 'USD', foreign_credit: '200.0000', exchange_rate: '18.0000000000',
+    });
+    expect(de('acct:utilidad_cambiaria')?.credit_amount).toBe('500.0000');
+    cuadre();
+  });
+
+  it.each([
+    ['an advance that caused VAT', {}, { advance_iva_amount: '27.59' }, 'advance_vat'],
+    ['a bank amount into a peso account', { bankCurrency: 'MXN', bankPolicy: 'bank_amount' }, { bank_amount: '21800.00' }, 'bank_amount'],
+  ] as const)('cash on account with %s is refused by key, posting nothing', async (_name, client, over, key) => {
+    const e = await postCustomerPaymentEntry(fakeClient(client), pago({ payment_amount: '1200.0000', ...over }), USER, receipt('18.0000000000'))
+      .catch((x: unknown) => x);
+    expect(e).toMatchObject({ code: 'FX_AR_ON_ACCOUNT_NOT_WIRED', messageKey: { key: `error.FX_AR_ON_ACCOUNT_NOT_WIRED.${key}` } });
+    expect(mockCreate).not.toHaveBeenCalled();
+  });
+});
+
+describe('postReceiptApplicationEntry · MNE-001-955 part 3: cash on account in USD applied later', () => {
+  // USD 100.01 left on account at 18.3333 (1,833.51); 50.00 of it applied to an invoice born at 17.50.
+  const application = (over: Record<string, string> = {}) => [{
+    invoiceId: 'inv-2', invoiceNumber: 'INV-2', amount: '50.0000', priorApplied: '0', taxAmount: '16.0000',
+    totalAmount: '116.0000', cfdiUuid: null, terms: 'PUE', memo: null, ...over,
+  }];
+  const foreign = {
+    fx: contexto({
+      tasaPago: '18.3333000000',
+      aplicaciones: [{
+        billId: 'inv-2', numero: 'INV-2', aplicado: '50.0000', descuento: '0', tasaHistorica: '17.5000000000',
+        priorApplied: '0', documentTotal: '116.0000',
+      }],
+    }),
+    onAccountBefore: '100.0100',
+    allocationIds: ['alloc-1'],
+  };
+
+  it('2150 gives back q(100.01 r) − q(50.01 r): the truthful 916.67 and a CR 0.01 without dollars; the gap is realized', async () => {
+    await postReceiptApplicationEntry(fakeClient(), pago({ payment_amount: '216.0100' }), application(), USER, '2026-07-06', foreign);
+    const advance = lines().filter((l) => l.account_id === 'acct:anticipo_clientes');
+    expect(advance).toMatchObject([
+      { debit_amount: '916.6700', foreign_debit: '50.0000', exchange_rate: '18.3333000000', currency_code: 'USD' },
+      { debit_amount: null, credit_amount: '0.0100' },
+    ]);
+    expect(advance[1].currency_code).toBeUndefined();
+    expect(de('acct:cxc')).toMatchObject({ credit_amount: '875.0000', foreign_credit: '50.0000', exchange_rate: '17.5000000000' });
+    expect(de('acct:utilidad_cambiaria')?.credit_amount).toBe('41.6600');
+    expect(mockCreate.mock.calls[0][3]).toMatch(/realized FX gain 41\.6600 MXN/);
+    cuadre();
+  });
+
+  it('a customer withholding on it is refused by key, posting nothing', async () => {
+    const e = await postReceiptApplicationEntry(
+      fakeClient(), pago({ payment_amount: '216.0100' }), application({ withholdingIva: '1.0000' }), USER, '2026-07-06', foreign
+    ).catch((x: unknown) => x);
+    expect(e).toMatchObject({ messageKey: { key: 'error.FX_AR_ON_ACCOUNT_NOT_WIRED.withholding' } });
     expect(mockCreate).not.toHaveBeenCalled();
   });
 });
