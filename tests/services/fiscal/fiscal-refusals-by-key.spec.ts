@@ -81,9 +81,9 @@ const CASES: readonly Case[] = [
     '2026-13 no es un mes de pago provisional.',
     '2026-13 is not a provisional payment month.'],
   ['error.VALIDATION_ERROR.income_tax_input.kind',
-    { kind: 'ptu_paid', known: 'profit_coefficient, pending_tax_losses' },
-    '"ptu_paid" no es un dato del ISR provisional: profit_coefficient, pending_tax_losses.',
-    '"ptu_paid" is not an input of the provisional ISR: profit_coefficient, pending_tax_losses.'],
+    { kind: 'ptu_paid', known: 'profit_coefficient, pending_tax_losses, accumulable_income, authorized_deductions' },
+    '"ptu_paid" no es un dato del ISR provisional: profit_coefficient, pending_tax_losses, accumulable_income, authorized_deductions.',
+    '"ptu_paid" is not an input of the provisional ISR: profit_coefficient, pending_tax_losses, accumulable_income, authorized_deductions.'],
   ['error.VALIDATION_ERROR.income_tax_input.year_not_integer', {},
     'El ejercicio de la declaración fuente es un año entero.',
     'The fiscal year of the source return must be a whole number.'],
@@ -267,7 +267,7 @@ describe('the annual figures of the provisional ISR refuse by key, before any qu
 
   it.each<[string, Partial<IncomeTaxInputCapture>, string, TranslationKey, MessageParams]>([
     ['an unknown kind', { kind: 'ptu_paid' as never }, 'kind', 'error.VALIDATION_ERROR.income_tax_input.kind',
-      { kind: 'ptu_paid', known: 'profit_coefficient, pending_tax_losses' }],
+      { kind: 'ptu_paid', known: 'profit_coefficient, pending_tax_losses, accumulable_income, authorized_deductions' }],
     ['a fractional fiscal year', { sourceFiscalYear: 2025.5 }, 'sourceFiscalYear',
       'error.VALIDATION_ERROR.income_tax_input.year_not_integer', {}],
     ['a negative value', { value: '-0.1000' }, 'value', 'error.VALIDATION_ERROR.income_tax_input.value_format',
