@@ -1,5 +1,5 @@
 -- ============================================================
--- 379 · A FOREIGN VENDOR NAMES ITS OTHER JURISDICTION (decision review #1516)
+-- 380 · A FOREIGN VENDOR NAMES ITS OTHER JURISDICTION (decision review #1516)
 --
 -- The DIOT batch layout for fiscal years 2025 onward (SAT, «Instructivo para
 -- el armado del archivo de carga masiva, DIOT», Enero 2025, §3.1) gives the

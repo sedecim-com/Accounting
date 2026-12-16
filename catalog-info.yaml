@@ -146,7 +146,7 @@ provides:
     # CONTRACT (decision review #1516, compatible): POST /v1/vendors and PATCH
     # /v1/vendors/:id accept the vendor's DIOT identity: `tipo_tercero`, `tipo_operacion`,
     # `id_fiscal_extranjero`, `pais_residencia`, `nacionalidad` and the new
-    # `foreign_tax_jurisdiction` (migration 379), strings or null (null clears). The pair is
+    # `foreign_tax_jurisdiction` (migration 380), strings or null (null clears). The pair is
     # checked against §3.1 of the SAT DIOT instructions of January 2025 and the country
     # against its §5 catalogue; a refusal answers 422 VALIDATION_ERROR with a key under
     # `error.VALIDATION_ERROR.vendor.diot.`. These keys used to be dropped as unknown.
