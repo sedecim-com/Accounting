@@ -4,10 +4,11 @@ import { withTransaction } from '../../database/connection.js';
 import type { EntityScope } from '../../database/scope.js';
 import type { TranslationKey } from '../../i18n/index.js';
 import { JournalEntryType } from '../../types/index.js';
-import { NotFoundError, ValidationError, type KeyedText } from '../../utils/errors.js';
+import { AccountingError, NotFoundError, ValidationError, type KeyedText } from '../../utils/errors.js';
 import { YEAR_END_PERIOD_NUMBER } from '../accounting/fiscal-calendar-service.js';
 import { createJournalEntry } from '../accounting/posting.js';
 import { LegalParameterUnavailableError, legalParameterAt, notInForce } from '../jurisdiction/legal-parameters.js';
+import { getPolicy } from '../policy/policy-service.js';
 import { queryTrialBalanceRows } from '../reporting/report-service.js';
 
 // ============================================================
@@ -35,8 +36,20 @@ import { queryTrialBalanceRows } from '../reporting/report-service.js';
 // One live entry per entity and year: the same figures again find it, other
 // figures are refused until it is voided or reversed.
 //
-// The provision is GROSS of the art. 127 fr. VIII caps: those are per worker
-// and only the distribution computes them (out of scope).
+// THE CAP OF LFT ART. 127 FR. VIII (MNE-001-889, #1419). Each worker's share
+// is capped at three months of salary or the average received in the last
+// three years, whichever favours the worker: a cap per worker, so only the
+// distribution computes it, and this file never does. The close takes the
+// capped total as a CAPTURED figure with its source (`cap`): the accountant's
+// today, the sheet of MNE-001-943 tomorrow, through the same input. It can
+// only lower the PTU, so one above the gross is refused. The draft then books
+// the capped figure less what the year provisioned, keeps the gross `ptu`
+// beside `cap` in `calculation_metadata`, and says it in its description.
+// Without `cap` the draft is the gross one, as it was, with the finding
+// PTU-CAP-NOT-APPLIED; under the panel key `ptu_provision_cap` =
+// `capped_amount_required` it is refused instead. NIF D-3 provisions the PTU
+// caused in the year, as the corpus's manual of D-3 summarises it; that
+// manual also quotes art. 127, with its source.
 // ============================================================
 
 export const PTU_SOURCE_TYPE = 'ptu_provision';
@@ -45,6 +58,17 @@ const ROLE_EXPENSE = 'ptu_gasto';
 const ROLE_PROVISION = 'provision_ptu';
 /** c_RegimenFiscal 601, the general regime of legal entities, whose art. 9 this is. */
 const GENERAL_REGIME = '601';
+
+/** The panel key that decides whether the close may draft the gross PTU. Its values are persisted: never rename them. */
+export const PTU_PROVISION_CAP_POLICY = 'ptu_provision_cap';
+export const PTU_PROVISION_CAPS = ['gross', 'capped_amount_required'] as const;
+export type PtuProvisionCap = (typeof PTU_PROVISION_CAPS)[number];
+
+/** The PTU of the year after the per-worker caps of LFT art. 127 fr. VIII, to the cent, and where it was read. */
+export interface PtuCap {
+  amount: string;
+  source: string;
+}
 
 /** The three figures of LISR art. 9, as four-decimal strings, and where they were read. */
 export interface PtuFigures {
@@ -70,15 +94,47 @@ export function ptuAdjustment(ptu: Decimal.Value, provisioned: Decimal.Value): D
   return new Decimal(ptu).minus(provisioned).toDecimalPlaces(2, Decimal.ROUND_HALF_UP);
 }
 
+/**
+ * What the close provisions: the capped figure when one was captured, else the
+ * gross PTU. The caps only lower it, so a capped figure above the gross is
+ * refused by key.
+ */
+export function ptuToProvision(gross: Decimal.Value, cap?: PtuCap): Decimal {
+  const g = new Decimal(gross);
+  if (!cap) return g;
+  const capped = new Decimal(cap.amount);
+  if (capped.gt(g)) throw refuse('error.VALIDATION_ERROR.ptu.cap_above_gross', { capped: capped.toFixed(2), gross: g.toFixed(2) });
+  return capped;
+}
+
+/** Reads `ptu_provision_cap` for the entity. Closed on any value it does not know. */
+export async function readPtuProvisionCap(
+  ctx: { tenantId: string; entityId?: string },
+  client?: pg.PoolClient
+): Promise<PtuProvisionCap> {
+  const { value } = await getPolicy(ctx, PTU_PROVISION_CAP_POLICY, client);
+  const known = PTU_PROVISION_CAPS.find((v) => v === value);
+  if (!known) {
+    throw new AccountingError('POLICY_VALUE_UNKNOWN', {
+      key: 'error.POLICY_VALUE_UNKNOWN', params: { policy: PTU_PROVISION_CAP_POLICY, value, known: PTU_PROVISION_CAPS.join(' | ') },
+    });
+  }
+  return known;
+}
+
 export interface PtuCalculation {
   year: number;
   figures: { accumulable_income: string; authorized_deductions: string; non_deductible_exempt_pay: string; source: string };
   base: string;
   rate: { key: string; value: string; effective_from: string; source_url: string };
+  /** The gross PTU, before the caps. */
   ptu: string;
   provisioned: string;
+  /** What the draft books: the provisioned figure (gross or capped) less `provisioned`. */
   adjustment: string;
-  provision_cap: 'gross';
+  provision_cap: 'gross' | 'capped';
+  /** Only when capped: the figure after LFT art. 127 fr. VIII and its source. Drafts before MNE-001-889 lack it. */
+  cap?: PtuCap;
 }
 
 export interface PtuProposal {
@@ -88,13 +144,15 @@ export interface PtuProposal {
   findings: Array<{ code: string; text: KeyedText }>;
 }
 
-const refuse = (key: TranslationKey, params?: Record<string, string | number>): ValidationError =>
-  new ValidationError({ key, params });
+function refuse(key: TranslationKey, params?: Record<string, string | number>): ValidationError {
+  return new ValidationError({ key, params });
+}
 
-const sameFigures = (a: PtuCalculation['figures'], b: PtuCalculation['figures']): boolean =>
-  a.accumulable_income === b.accumulable_income &&
-  a.authorized_deductions === b.authorized_deductions &&
-  a.non_deductible_exempt_pay === b.non_deductible_exempt_pay;
+const sameFigures = (a: PtuCalculation, b: PtuCalculation['figures'], cap: PtuCap | undefined): boolean =>
+  a.figures.accumulable_income === b.accumulable_income &&
+  a.figures.authorized_deductions === b.authorized_deductions &&
+  a.figures.non_deductible_exempt_pay === b.non_deductible_exempt_pay &&
+  a.cap?.amount === cap?.amount;
 
 /**
  * Proposes the year's PTU as a draft. Reads, all bounded by the entity: a
@@ -104,10 +162,12 @@ const sameFigures = (a: PtuCalculation['figures'], b: PtuCalculation['figures'])
  */
 export async function proposePtuAtClose(
   scope: EntityScope,
-  input: { year: number; figures: PtuFigures; userId: string; dryRun?: boolean }
+  input: { year: number; figures: PtuFigures; userId: string; dryRun?: boolean; cap?: PtuCap }
 ): Promise<PtuProposal> {
   const { tenantId, entityId } = scope;
   const { year, figures } = input;
+  // To the cent, as the PTU is: the same figure always compares the same.
+  const cap = input.cap && { amount: new Decimal(input.cap.amount).toFixed(2), source: input.cap.source };
   const yearEnd = `${year}-12-31`;
   const captured: PtuCalculation['figures'] = {
     accumulable_income: figures.accumulableIncome,
@@ -147,6 +207,14 @@ export async function proposePtuAtClose(
     const expenseId = roles.get(ROLE_EXPENSE) as string;
     const provisionId = roles.get(ROLE_PROVISION) as string;
 
+    // The panel is read only when the close comes without the capped figure.
+    if (!cap) {
+      if ((await readPtuProvisionCap({ tenantId, entityId }, client)) === 'capped_amount_required') {
+        throw refuse('error.VALIDATION_ERROR.ptu.cap_required', { year });
+      }
+      findings.push({ code: 'PTU-CAP-NOT-APPLIED', text: { key: 'ptu.finding.cap_not_applied' } });
+    }
+
     const { rows: [live] } = await client.query<{ id: string; entry_number: string; status: string; metadata: PtuCalculation | null }>(
       `SELECT je.id, je.entry_number, je.status,
               (SELECT jel.tags->'calculation_metadata' FROM journal_entry_lines jel
@@ -158,7 +226,7 @@ export async function proposePtuAtClose(
       [entityId, PTU_SOURCE_TYPE, periodId]
     );
     if (live) {
-      if (!live.metadata || !sameFigures(live.metadata.figures, captured)) {
+      if (!live.metadata || !sameFigures(live.metadata, captured, cap)) {
         throw refuse(live.status === 'posted' ? 'error.VALIDATION_ERROR.ptu.other_figures_posted' : 'error.VALIDATION_ERROR.ptu.other_figures_draft', { entry: live.entry_number, year });
       }
       return { outcome: 'exists', calculation: live.metadata, entry: { id: live.id, number: live.entry_number, status: live.status }, findings };
@@ -177,11 +245,12 @@ export async function proposePtuAtClose(
     const provisioned = new Decimal(balance.find((b) => b.account_id === provisionId)?.credit_total ?? 0);
     const base = ptuBase(figures);
     const ptu = ptuForYear(base, rate.value);
-    const adjustment = ptuAdjustment(ptu, provisioned);
+    const adjustment = ptuAdjustment(ptuToProvision(ptu, cap), provisioned);
     const calculation: PtuCalculation = {
       year, figures: captured, base: base.toFixed(4),
       rate: { key: PTU_RATE_KEY, value: rate.value, effective_from: rate.effectiveFrom, source_url: rate.sourceUrl },
-      ptu: ptu.toFixed(2), provisioned: provisioned.toFixed(4), adjustment: adjustment.toFixed(2), provision_cap: 'gross',
+      ptu: ptu.toFixed(2), provisioned: provisioned.toFixed(4), adjustment: adjustment.toFixed(2),
+      ...(cap ? { provision_cap: 'capped' as const, cap } : { provision_cap: 'gross' as const }),
     };
     if (adjustment.isZero()) return { outcome: 'nothing_to_propose', calculation, entry: null, findings };
     if (input.dryRun) return { outcome: 'dry_run', calculation, entry: null, findings };
@@ -191,7 +260,7 @@ export async function proposePtuAtClose(
     const tags = { calculation_metadata: calculation };
     const je = await createJournalEntry(
       entityId, yearEnd, JournalEntryType.ADJUSTING,
-      `PTU of ${year} (LFT art. 120, LISR art. 9)`,
+      `PTU of ${year}${cap ? ', capped by LFT art. 127 fr. VIII' : ''} (LFT art. 120, LISR art. 9)`,
       [
         { account_id: debitId, debit_amount: amount, credit_amount: null, description: `PTU ${year}`, tags },
         { account_id: creditId, debit_amount: null, credit_amount: amount, description: `PTU ${year}`, tags },
