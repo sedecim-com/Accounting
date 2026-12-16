@@ -6734,6 +6734,8 @@ export const EN = {
   'ap.bill.inbox.run.detail.approved': 'approved',
   'ap.bill.inbox.run.detail.rejected': 'rejected',
   'ap.bill.inbox.run.detail.scheduled': 'scheduled in batch {batch}',
+  /** MNE-001-1011: a batch never processes again the CFDI of a voided bill; a person names it by its id. */
+  'ap.bill.inbox.run.detail.voided_by_id': 'its bill {bill} was voided: it is processed again only by its id, with --reason',
   /** The refusals of one row. `type` is the pre-registration's document type, or the unknown one. */
   'ap.bill.inbox.run.vanished': 'it disappeared from the inbox while it was being processed',
   'ap.bill.inbox.run.not_a_bill':
@@ -6747,6 +6749,24 @@ export const EN = {
   'ap.bill.inbox.run.not_schedulable': 'it is completed or rejected: it is no longer scheduled',
 
   // ==== end of I8.8 ====
+  // ---- MNE-001-1011 (#1442): the CFDI of a voided bill ----
+  /** Stored in pre_registrations.error_message (English, as new reasons are). `id` is the pre-registration. */
+  'inbox.voided_bill.waiting':
+    'Its bill {bill} was voided ({reason}). Process it again by its id, with a reason: `mnemosine bill inbox run {id} --reason "<why>"`.',
+  'inbox.voided_bill.cancelled':
+    'Its bill {bill} was voided ({reason}), and the SAT reports the CFDI cancelled: it is not offered again.',
+  'inbox.process.completed':
+    'Pre-registration {id} is already processed: posting its CFDI again would book it twice. Nothing was written.',
+  'inbox.process.voided_bill':
+    'Its bill {bill} was voided. Processing the CFDI again books it anew, so a person names it by its id, with a reason: `mnemosine bill inbox run {id} --reason "<why>"`. Nothing was written.',
+  'inbox.reprocess.reason_required': 'Processing again the CFDI of a voided bill needs a reason. Nothing was written.',
+  'inbox.reprocess.not_voided':
+    'Pre-registration {id} is not the CFDI of a voided bill waiting for a person (it is {status}): there is nothing to process again. Nothing was written.',
+  'inbox.reprocess.cancelled_at_sat':
+    'The SAT reports CFDI {uuid} cancelled: it is not booked again, and {bill} stays void. Nothing was written.',
+  'inbox.reprocess.live_bill':
+    'CFDI {uuid} is already booked on {bills}, which is live: processing it again would book it twice. Nothing was written.',
+  // ---- end of MNE-001-1011 ----
   // ==== MNE-001-906 · bill inbox answer: a person answers a held CFDI, per document (issue #1075) ====
   // Decision ids, option values and commands are parameters or literals, never translated.
   'help.bill.inbox.answer.description':

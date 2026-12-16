@@ -141,7 +141,7 @@
     "src/ai/external-service.ts": "0d33222b252af235e5729de6f97127ec057d2193",
     "src/ai/tools/external-tools.ts": "0c527a4c31f0ce8d481bca66182e5e904a4f7f3d",
     "src/services/integrations/accounting/contalink-adapter.ts": "9c2dfe880f5a8d890d9f39630c124aaea900eade",
-    "src/services/ap/bill-service.ts": "d96661d37bf5f87556ee074c9dc8f32580a4ab5a",
+    "src/services/ap/bill-service.ts": "b4dc42a136046cbb9cabebee6e90cedf07135bde",
     "src/services/ap/vendor-service.ts": "f3ecb05297797abe788748fd663b35fb592e64ec",
     "src/services/payments/payment-service.ts": "6c582267fe1ced6036483c0dd7d733c120f8e7c1",
     "src/services/banking/bank-statement-service.ts": "04cdfb8a3c0ed6722b149aef9b835d9b76da8892",
