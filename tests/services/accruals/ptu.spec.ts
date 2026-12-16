@@ -1,5 +1,11 @@
-import { describe, it, expect } from 'vitest';
-import { ptuAdjustment, ptuBase, ptuForYear, type PtuFigures } from '../../../src/services/accruals/ptu.js';
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+
+vi.mock('../../../src/services/policy/policy-service.js', () => ({ getPolicy: vi.fn() }));
+
+import { getPolicy } from '../../../src/services/policy/policy-service.js';
+import {
+  PTU_PROVISION_CAP_POLICY, ptuAdjustment, ptuBase, ptuForYear, ptuToProvision, readPtuProvisionCap, type PtuFigures,
+} from '../../../src/services/accruals/ptu.js';
 
 // ============================================================
 // MNE-001-298 (#111) · THE PTU OF THE YEAR, BY HAND
@@ -62,5 +68,68 @@ describe('ptuAdjustment · the PTU less what the year already provisioned', () =
 
   it('after 120,000.00 provisioned, it is −9,400.00: the excess is reversed', () => {
     expect(ptuAdjustment('110600.00', '120000.0000').toFixed(2)).toBe('-9400.00');
+  });
+});
+
+// ============================================================
+// MNE-001-889 (#1419) · THE CAPPED FIGURE OF LFT ART. 127 FR. VIII
+//
+// The case of the acceptance: the gross PTU is 110,600.00; the distribution
+// with the per-worker caps gives 80,000.00, so a gross draft would carry
+// 30,600.00 of liability that will never be paid. The capped figure is the
+// accountant's (or, later, MNE-001-943's sheet), with its source; it can
+// only lower the PTU, never raise it.
+// ============================================================
+
+describe('ptuToProvision · the gross PTU, or the capped figure captured with its source', () => {
+  const GROSS = '110600.00';
+  const SHEET = { amount: '80000.00', source: 'PTU distribution sheet 2026, v2' };
+
+  it('without a capped figure it is the gross PTU, as before', () => {
+    expect(ptuToProvision(GROSS).toFixed(2)).toBe('110600.00');
+  });
+
+  it('with the sheet\'s 80,000.00 it is 80,000.00: 30,600.00 less liability than the gross', () => {
+    const capped = ptuToProvision(GROSS, SHEET);
+    expect(capped.toFixed(2)).toBe('80000.00');
+    expect(ptuAdjustment(GROSS, '0').minus(ptuAdjustment(capped, '0')).toFixed(2)).toBe('30600.00');
+  });
+
+  it('after 96,000.00 provisioned by the months, the capped close reverses 16,000.00', () => {
+    expect(ptuAdjustment(ptuToProvision(GROSS, SHEET), '96000.0000').toFixed(2)).toBe('-16000.00');
+  });
+
+  it('a capped figure equal to the gross is taken; one cent above it is refused by key', () => {
+    expect(ptuToProvision(GROSS, { ...SHEET, amount: '110600.00' }).toFixed(2)).toBe('110600.00');
+    let err: unknown;
+    try { ptuToProvision(GROSS, { ...SHEET, amount: '110600.01' }); } catch (e) { err = e; }
+    expect((err as { messageKey?: unknown }).messageKey).toEqual({
+      key: 'error.VALIDATION_ERROR.ptu.cap_above_gross', params: { capped: '110600.01', gross: '110600.00' },
+    });
+  });
+
+  it('a year with no PTU takes no capped figure above zero', () => {
+    expect(() => ptuToProvision('0.00', SHEET)).toThrow();
+    expect(ptuToProvision('0.00', { ...SHEET, amount: '0.00' }).toFixed(2)).toBe('0.00');
+  });
+});
+
+describe('readPtuProvisionCap · the panel key ptu_provision_cap, closed on what it does not know', () => {
+  const read = vi.mocked(getPolicy);
+  beforeEach(() => read.mockReset());
+
+  it.each(['gross', 'capped_amount_required'])('reads %s as it is', async (value) => {
+    read.mockResolvedValue({ key: PTU_PROVISION_CAP_POLICY, value } as never);
+    expect(await readPtuProvisionCap({ tenantId: 't', entityId: 'e' })).toBe(value);
+    expect(read).toHaveBeenCalledWith({ tenantId: 't', entityId: 'e' }, 'ptu_provision_cap', undefined);
+  });
+
+  it('refuses any other value by key, naming the two it knows', async () => {
+    read.mockResolvedValue({ key: PTU_PROVISION_CAP_POLICY, value: 'net' } as never);
+    const err = await readPtuProvisionCap({ tenantId: 't', entityId: 'e' }).catch((e: unknown) => e);
+    expect(err).toMatchObject({
+      code: 'POLICY_VALUE_UNKNOWN',
+      messageKey: { key: 'error.POLICY_VALUE_UNKNOWN', params: { policy: 'ptu_provision_cap', value: 'net', known: 'gross | capped_amount_required' } },
+    });
   });
 });
