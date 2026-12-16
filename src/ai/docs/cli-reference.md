@@ -13,7 +13,7 @@ Notes for the agent:
   config file (./mnemosine.config.json before ~/.mnemosine/config.json).
 - It is listed only on the root help below, but the long spelling
   `--tenant <uuid>` is taken before AND after any subcommand. The short
-  spelling is `-T` at the root and `-t` on the 288 of 455 subcommands
+  spelling is `-T` at the root and `-t` on the 289 of 457 subcommands
   that declare it; the rest answer `-t` with "unknown option", so prefer the
   long spelling and you never have to check.
 - A tenant that is not a UUID exits 2, whichever of the three sources
@@ -7814,6 +7814,7 @@ Commands:
   retire|retirar [options] <asset>       Retire an asset that must not depreciate any more: the monthly run stops taking it; --undo brings it back — writes no journal entry
   dispose|dar-de-baja [options] <asset>  Take an asset off the books, scrapped, donated, lost or sold: leaves a draft in mnemosine review that cancels its cost and accumulated depreciation and books the result, a loss with no proceeds, a gain or a loss on a sale
   restore|restaurar [options] <asset>    Undo an approved disposal: reverses its entry and gives the asset back the state it had, cost and accumulated depreciation included, in one step
+  book|libro                             The two depreciation books: the one the panel posts and the one kept beside it unposted
   category|categoria                     Asset classes: useful life, LISR rate and the three default accounts
   help [command]                         display help for command
 ```
@@ -8038,6 +8039,53 @@ Examples:
     mnemosine asset restore AF-2026-00007 --date 2026-07-10 --reason "The insurer paid the repair" --dry-run
   Then undo it:
     mnemosine asset restore AF-2026-00007 --date 2026-07-10 --reason "The insurer paid the repair"
+```
+
+### `mnemosine asset book` (alias: libro)
+
+```
+Usage: mnemosine asset book|libro [options] [command]
+
+The two depreciation books: the one the panel posts and the one kept beside it
+unposted
+
+Options:
+  -h, --help               display help for command
+
+Commands:
+  diff|comparar [options]  Per asset, the book and the tax depreciation through
+                           a date, and the temporary difference between them
+                           (tax − book)
+  help [command]           display help for command
+```
+
+#### `mnemosine asset book diff` (alias: comparar)
+
+```
+Usage: mnemosine asset book diff|comparar [options]
+
+Per asset, the book and the tax depreciation through a date, and the temporary
+difference between them (tax − book)
+
+Options:
+  -e, --entity <idOrName>                  legal entity to operate on (defaults to the active one)
+  -t, --tenant <id>                        tenant (firm) whose data to scope to
+  -u, --user <email>                       acting user, for attribution and permissions
+  --format <table|json|ndjson|csv|tsv|md>  output format (default: "table")
+  --json                                   shorthand for --format json
+  -o, --output <path>                      write to a file instead of stdout
+  --fields [names]                         comma-separated columns; with no value, lists the available ones
+  -q, --quiet                              identifiers only, one per line, for piping
+  --as-of <date>                           the last day counted (YYYY-MM-DD): a month counts when it ends on or before it; today in the entity's time zone when omitted
+  -h, --help                               display help for command
+
+The book the panel posts (base_depreciacion) is read from its live rows, what the ledger holds; the other one from the rows each run writes without posting, over the same months. A month whose entry was reversed and not run again is in neither column; past the end of the posted schedule the other book keeps counting. An asset disposed of by the date is left out. Nothing is written.
+
+Examples:
+  The year, per asset:
+    mnemosine asset book diff --as-of 2026-12-31
+  As a file for the deferred-tax working paper:
+    mnemosine asset book diff --as-of 2026-12-31 --format csv -o diferencias-2026.csv
 ```
 
 ### `mnemosine asset category` (alias: categoria)
@@ -10269,7 +10317,7 @@ Options:
   -o, --output <path>                      write to a file instead of stdout
   --fields [names]                         comma-separated columns; with no value, lists the available ones
   -q, --quiet                              identifiers only, one per line, for piping
-  --kind <kind>                            which figure it is: profit_coefficient | pending_tax_losses
+  --kind <kind>                            which figure it is: profit_coefficient | pending_tax_losses | accumulable_income | authorized_deductions
   --value <figure>                         the figure as the return states it: zero or more, up to four decimals
   --year <yyyy>                            fiscal year of the annual return
   --filed-on <date>                        day the return, or its amendment, was filed (YYYY-MM-DD)
@@ -10289,6 +10337,9 @@ Examples:
     mnemosine annual figure record --kind profit_coefficient --value 0.0900 --year 2025 --filed-on 2026-05-02 --source "operation 000222" --json
   The pending tax losses of that return, updated through December 2025; zero is captured too:
     mnemosine annual figure record --kind pending_tax_losses --value 30000.00 --updated-through 2025-12 --year 2025 --filed-on 2026-03-20 --source "operation 000111"
+  The accumulable income and the authorized deductions of the 2026 return, which the 2027 payments of a company above 50 million pesos need (LISR art. 78-D, decree of DOF 13-11-2026):
+    mnemosine annual figure record --kind accumulable_income --value 60000000.00 --year 2026 --filed-on 2027-02-10 --source "operation 000333"
+    mnemosine annual figure record --kind authorized_deductions --value 57000000.00 --year 2026 --filed-on 2027-02-10 --source "operation 000333"
 ```
 
 ### `mnemosine annual income-tax` (alias: isr)
@@ -10380,16 +10431,21 @@ Options:
   --authorized-deductions <amount>         deducciones autorizadas of the year, already net of the non-deductible exempt pay
   --non-deductible-exempt-pay <amount>     the non-deductible part of exempt pay (LISR art. 28 fr. XXX), which the PTU base takes off
   --source <text>                          where the three figures were read: the annual computation or return they come from
+  --capped-amount <amount>                 the PTU of the year after the per-worker caps of LFT art. 127 fr. VIII, to the cent; the draft books it instead of the gross PTU
+  --cap-source <text>                      where the capped figure was read: the PTU distribution sheet it comes from
   --dry-run                                compute and show the full effect; write nothing and call nothing external
   -y, --yes                                skip the confirmation prompt
   -h, --help                               display help for command
 
 The base is accumulable income less authorized deductions less the non-deductible exempt pay; neither the PTU paid nor the pending losses are subtracted (LISR art. 9).
 The draft books the PTU less what the year already credited to the PTU provision, and posts nothing: review it and run `mnemosine entry post`.
+The PTU is gross of the per-worker caps of LFT art. 127 fr. VIII unless --capped-amount gives the figure after them, with its source in --cap-source; the panel key ptu_provision_cap can require it.
 
 Examples:
   See the PTU of 2026 without writing anything:
     mnemosine ptu close --year 2026 --accumulable-income 5000000 --authorized-deductions 3800000 --non-deductible-exempt-pay 94000 --source "annual computation 2026" --dry-run
+  Draft it with the figure capped by the distribution:
+    mnemosine ptu close --year 2026 --accumulable-income 5000000 --authorized-deductions 3800000 --non-deductible-exempt-pay 94000 --source "annual computation 2026" --capped-amount 80000.00 --cap-source "PTU distribution sheet 2026"
 ```
 
 ## `mnemosine legal-parameter` (alias: parametro-legal)

@@ -21,8 +21,6 @@ const SPANISH_AS_BEFORE: ReadonlyArray<readonly [TranslationKey, MessageParams, 
     'B-3 está en USD y los libros en MXN, pero su exchange_rate es nulo (el default de captura). Registra el tipo de cambio del documento antes de aprobarlo: sin él el pasivo se asentaría sin convertir y perdería su origen (NIF B-15).'],
   ['error.FX_RATE_MISSING.document', { bill: 'B-3', currency: 'USD', functional: 'MXN', rate: '1.0000' },
     'B-3 está en USD y los libros en MXN, pero su exchange_rate es 1.0000 (el default de captura). Registra el tipo de cambio del documento antes de aprobarlo: sin él el pasivo se asentaría sin convertir y perdería su origen (NIF B-15).'],
-  ['error.FX_AR_ON_ACCOUNT_NOT_WIRED', { payment: 'C-9', amount: '40.0000', currency: 'USD' },
-    'C-9 deja 40.0000 USD a cuenta del cliente: un saldo a cuenta en otra moneda todavía no se aplica ni se desaplica convertido.'],
   ['error.WRITE_OFF_ACCOUNT_UNRESOLVED', {},
     'Hay un pago corto que condona saldo y nadie dijo a qué cuenta va. La decide la política `pago_corto_residual`; postear sin ella dejaría el asiento descuadrado.'],
   // fiscal-calendar-service.ts
@@ -78,8 +76,9 @@ describe('MNE-001-154 · the Spanish twin prints what each site printed before',
 
   // 29 since MNE-001-862 part 2g: the period statement of `createJournalEntry` brings the
   // functional currency, so ENTITY_NOT_FOUND.posting has no site left and left the catalogue.
-  it('covers the 29 keys of the part, once each beyond the select case', () => {
-    expect(new Set(SPANISH_AS_BEFORE.map(([key]) => key)).size).toBe(29);
+  // 28 since MNE-001-955 part 3: cash on account in another currency posts, so FX_AR_ON_ACCOUNT_NOT_WIRED left too.
+  it('covers the 28 keys of the part, once each beyond the select case', () => {
+    expect(new Set(SPANISH_AS_BEFORE.map(([key]) => key)).size).toBe(28);
   });
 });
 

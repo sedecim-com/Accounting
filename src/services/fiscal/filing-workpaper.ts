@@ -394,6 +394,7 @@ async function isrSection(
   });
   const c = wp.coefficient;
   const loss = wp.losses;
+  const dc = wp.deductionControl;
   const inputs: Record<string, SectionInput> = {
     ptu_paid: {
       value: new Decimal(o.ptuPaidInYear ?? '0').toFixed(4),
@@ -412,6 +413,19 @@ async function isrSection(
       factor: loss.factor, applied: wp.figures.pendingLosses,
     } } : {}),
     ...(wp.rate ? { rate: { value: wp.rate.value, effectiveFrom: wp.rate.effectiveFrom, sourceUrl: wp.rate.sourceUrl } } : {}),
+    ...(dc ? { deduction_control: {
+      exclusion: dc.exclusion,
+      incomeThreshold: dc.incomeThreshold,
+      decreeReturnYear: dc.decree2027?.returnYear ?? null,
+      accumulableIncome: dc.decree2027?.accumulableIncome ?? null,
+      authorizedDeductions: dc.decree2027?.authorizedDeductions ?? null,
+      testShare: dc.decree2027?.testShare ?? null,
+      coefficientFactor: dc.decree2027?.coefficientFactor ?? null,
+      art78DReturnYear: dc.art78D?.returnYear ?? null,
+      art78DAccumulableIncome: dc.art78D?.accumulableIncome ?? null,
+      lossShare: dc.lossShare,
+      rule: 'LISR art. 78-D; decree of DOF 13-11-2026, Artículo Segundo fr. I; art. 78-E by isr_deduction_control_exclusion',
+    } } : {}),
   };
   return {
     form: 'isr',

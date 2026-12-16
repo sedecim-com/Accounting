@@ -84,8 +84,13 @@ export const EN = {
   'error.INVOICE_ALREADY_POSTED': "{invoice} already has an entry or is not this entity's: no second one is linked.",
   'error.FX_RATE_MISSING.document':
     "{bill} is in {currency} and the books in {functional}, but its exchange_rate is {rate, select, none {null} other {{rate}}} (the capture default). Record the document's exchange rate before approving it: without it the liability would be posted unconverted and lose its origin (NIF B-15).",
-  'error.FX_AR_ON_ACCOUNT_NOT_WIRED':
-    "{payment} leaves {amount} {currency} on the customer's account: a balance on account in another currency is not yet applied or unapplied with conversion.",
+  // MNE-001-955 part 3 · cash a collection in another currency leaves on account stays in it, at its rate; these still refuse.
+  'error.FX_AR_ON_ACCOUNT_NOT_WIRED.bank_amount':
+    "The receipt in {currency} leaves {amount} {currency} on the customer's account and goes through a bank account kept in another currency (--bank-amount). Whether the cash left on account takes the bank's rate or the published one is not decided yet, so nothing was recorded: apply the whole receipt to invoices in {currency}, or record it without --bank-amount into an account in {currency}.",
+  'error.FX_AR_ON_ACCOUNT_NOT_WIRED.advance_vat':
+    "The receipt in {currency} leaves {amount} {currency} on the customer's account as an advance that causes {vat} {currency} of VAT when collected (LIVA art. 1-B). An advance's VAT in another currency, and its cancellation when the advance is applied, are not posted yet, so nothing was recorded: apply the whole receipt to invoices in {currency}.",
+  'error.FX_AR_ON_ACCOUNT_NOT_WIRED.withholding':
+    "Applying {amount} {currency} of cash on account in {currency} with a customer withholding is not posted yet: the withholding would have to be converted too. Nothing was written; apply the cash without the withholding.",
   // MNE-001-955 part 2 · `credit-note issue` (and `cfdi post`) of a note in another currency than the books': it
   // posts at its invoice's rate; these are the notes that have no such rate, or whose VAT was caused at another.
   'error.FX_CREDIT_NOTE_NOT_WIRED.no_invoice':
@@ -397,8 +402,6 @@ export const EN = {
     'The advance comes in {currency} and this entity keeps its books in {functional}. I do not record it converted, because the rate and its source are decided by the firm in the policy `fuente_tipo_cambio`, not by me; and I do not record it unconverted, because it would post a figure in another currency as if it were in this one. Apply the {side, select, cliente {receipt} other {payment}} to a document in its currency, or record the advance in {functional}.',
   'error.VALIDATION_ERROR.payment.vendor_unresolved': 'The vendor of the payment could not be determined.',
   'error.VALIDATION_ERROR.payment.customer_unresolved': 'The customer of the receipt could not be determined.',
-  'error.FX_AR_ON_ACCOUNT_NOT_WIRED.receipt':
-    "The receipt in {currency} leaves {amount} on the customer's account. A balance on account in another currency cannot be applied or unapplied with conversion yet, so I do not record it: apply the whole receipt to invoices in {currency}.",
   // The documents a payment or a receipt settles
   'error.VALIDATION_ERROR.payment.bill_not_payable':
     '{bill} is "{status}" and only a bill in {payable} can be paid: its liability has to be in the ledger first.',
@@ -1015,9 +1018,7 @@ export const EN = {
     'The EFW2 file is not produced: its record layout has not been verified against SSA Publication 42-007 (Specifications for Filing Forms W-2 Electronically), and the simplified file this system used to write does not follow it, so the SSA could reject it. Nothing was read or written, and no SSN was read. Until the layout is verified, file the W-2s with the SSA by your own means.',
   // ---- end of MNE-001-983 ----
 
-  // ---- MNE-001-925 (#1076): the INFONAVIT credit discount comes from the law, parts 1 and 2 ----
-  'error.INFONAVIT_CREDIT_IN_TIMES_NOT_COMPUTED':
-    'Employee {employee} has an INFONAVIT credit of {value} times the minimum wage, which cannot be computed yet: the Institute converts it with the UMI, and its value is not loaded from an official source. It used to be minimum wage × factor × days, about thirty times the installment. Register the credit as a fixed quota in pesos with the monthly amount the Institute states for it.',
+  // ---- MNE-001-925 (#1076): the INFONAVIT credit discount comes from the law, parts 1 to 3 ----
   'error.INFONAVIT_CREDIT_NEEDS_PERIOD':
     'An INFONAVIT credit needs the dates of the pay period: the fixed quota and the damage insurance are paid by bimester (Ley del INFONAVIT art. 35), and without the dates the days of its bimester are unknown.',
   // ---- end of MNE-001-925 ----
@@ -1295,6 +1296,28 @@ export const EN = {
   'assets.depreciation.unposted_failed':
     'The {book} book was not written for {detail}. Nothing posted depends on it.',
   // ---- end of MNE-001-885 ----
+  // ---- MNE-001-885, part 2 · asset book diff: the two books per asset (issue #1069) ----
+  'help.asset.book.description': 'The two depreciation books: the one the panel posts and the one kept beside it unposted',
+  'help.asset.book.diff.description':
+    'Per asset, the book and the tax depreciation through a date, and the temporary difference between them (tax − book)',
+  'help.asset.book.diff.option.as_of':
+    'the last day counted (YYYY-MM-DD): a month counts when it ends on or before it; today in the entity\'s time zone when omitted',
+  'help.asset.book.diff.footer':
+    'The book the panel posts (base_depreciacion) is read from its live rows, what the ledger holds; the other one from the rows each run writes without posting, over the same months. A month whose entry was reversed and not run again is in neither column; past the end of the posted schedule the other book keeps counting. An asset disposed of by the date is left out. Nothing is written.\n' +
+    '\nExamples:\n' +
+    '  The year, per asset:\n' +
+    '    mnemosine asset book diff --as-of 2026-12-31\n' +
+    '  As a file for the deferred-tax working paper:\n' +
+    '    mnemosine asset book diff --as-of 2026-12-31 --format csv -o diferencias-2026.csv',
+  /** `asset book diff`: the line after the table. Amounts at the cent, as stored. */
+  'assets.book_diff.summary':
+    'As of {date} the {book} book is the one posted (base_depreciacion = {base}). Total: book {bookAmount}, tax {taxAmount}, difference (tax − book) {difference}.',
+  /** `months` lists YYYY-MM months the governing book posted and the other book has no row for. */
+  'assets.book_diff.missing':
+    '{asset}: the {book} book has no row for {months}, which the {governing} book posted, so its column leaves {count, plural, one {that month} other {those months}} out. The next depreciation run writes {count, plural, one {it} other {them}} (mnemosine depreciation post, or the close).',
+  'assets.book_diff.locked':
+    '{asset} is not compared: it posted rows on the {book} book, which the panel does not post now (base_depreciacion = {base}). The monthly run refuses it for the same reason.',
+  // ---- end of MNE-001-885, part 2 ----
   // ---- MNE-001-880 · asset edit: an asset with no live depreciation row is corrected (issue #1069) ----
   /** `asset edit`: a live row exists. `entries` names up to six of its entries, `more` counts the rest. */
   'error.VALIDATION_ERROR.asset.edit_has_posted_months':
@@ -2169,6 +2192,23 @@ export const EN = {
     'Only at year end, once taxable profit is known',
   'policy.monthly_ptu_accrual.option.si':
     'Monthly, over estimated taxable profit',
+
+  'policy.ptu_provision_cap.question':
+    'At year end, may `ptu close` draft the gross PTU, or only the figure after the per-worker caps of LFT art. 127 fr. VIII?',
+  'policy.ptu_provision_cap.impact':
+    'ptu.ts reads it only when `ptu close` comes without --capped-amount. With "gross" the draft is the PTU of the year before the caps of LFT art. 127 fr. VIII (three months of the worker\'s salary or the average of what they received in the last three years, whichever favours the worker), less what the year already provisioned, and it carries the finding PTU-CAP-NOT-APPLIED. With "capped_amount_required" the close is refused, and nothing is written, until the capped figure is given with --capped-amount and its source with --cap-source. A capped figure, when given, is used under either answer: the draft books it less what the year provisioned, never above the gross PTU, and keeps the gross PTU, the capped figure and its source. The caps are per worker and this system does not distribute the PTU yet, so the capped figure comes from the firm\'s distribution sheet.',
+  'policy.ptu_provision_cap.rationale':
+    'NIF D-3, as the corpus summarises it, provisions the PTU caused in the year against that year\'s results. The caps of LFT art. 127 fr. VIII can only lower that PTU, so the gross figure is the larger liability: drafting it never understates what the year owes, and it is what every PTU draft said before this key. Once the distribution gives the capped figure, --capped-amount brings it in under either answer. Refusing the close without it leaves the year with no PTU at all until the distribution is made, so the conservative option of ADR-0006 is the gross one, said out loud by its finding.',
+  'policy.ptu_provision_cap.why':
+    'The caps of LFT art. 127 fr. VIII are per worker, so the capped PTU is known only once the distribution is made, and many firms make it after the close. Some provision the gross PTU and correct it then; others close only with the distribution in hand.',
+  'policy.ptu_provision_cap.what':
+    'With "gross" I draft the gross PTU when no capped figure is given, and say the caps were not applied. With "capped_amount_required" I refuse to draft it without the capped figure and its source.',
+  'policy.ptu_provision_cap.if_skipped':
+    'I draft the gross PTU when no capped figure is given, and say so.',
+  'policy.ptu_provision_cap.option.gross':
+    'Draft the gross PTU when no capped figure is given, and say the caps were not applied',
+  'policy.ptu_provision_cap.option.capped_amount_required':
+    'Refuse the close until the figure capped by LFT art. 127 fr. VIII is given with its source',
 
   'policy.aguinaldo_days_per_year.question':
     'How many days of aguinaldo does the firm grant per year of service?',
@@ -3496,6 +3536,30 @@ export const EN = {
     'A deduction: the nominal income is gross, and the returns wait for the annual return',
   'policy.provisional_isr_sales_returns.option.net_of_income':
     'Net of income: the returns of the year are subtracted from the nominal income',
+  'policy.isr_deduction_control_exclusion.question':
+    'Is the company outside the deduction control of LISR Chapter X (art. 78-E), so that its provisional ISR keeps the coefficient of art. 14 and applies its pending losses in full?',
+  'policy.isr_deduction_control_exclusion.impact':
+    'From the January 2027 payment, a company with accumulable income above 50 million pesos multiplies its 2027 coefficient by 1.0658 or 2.6162 (decree of DOF 13-11-2026, Artículo Segundo fr. I) and applies its pending losses only up to half of the provisional profit (art. 78-D). An exclusion takes both out, and the payment is lower.',
+  'policy.isr_deduction_control_exclusion.rationale':
+    'LISR art. 78-E (DOF 13-11-2026) lists who is outside Chapter X, and the decree\'s Artículo Segundo fr. I sends its own rule to the same list. Whether a company is in one of its fractions is a fact the books do not hold (a bankruptcy ruling, the RFC registration date and who owned the company it succeeds, a merger, an insurance licence, a fuel permit). None computes the higher payment: an exclusion that does not hold leaves the payment short, with update and surcharges (CFF arts. 17-A and 21), while a payment that was too high is on account of the year\'s tax (LISR art. 14, first paragraph; ADR-0006). Fractions I to III (the coordinated and the agricultural regimes, maquila) are regimes this product does not keep, and fr. V excludes only the benefit it names, not the company.',
+  'policy.isr_deduction_control_exclusion.why':
+    'Art. 78-E takes some companies out of the deduction control of Chapter X (the bankrupt, the recently registered, those born of a merger or a split, insurers, fuel retailers), and each of those facts lives outside the books: only the firm knows whether its company is one of them.',
+  'policy.isr_deduction_control_exclusion.what':
+    'From 2027, with none, the provisional ISR workpaper reads the accumulable income and the authorized deductions captured with annual figure record, and applies the coefficient factor and the loss cap when the company passes 50 million pesos. With an exclusion it computes with art. 14 alone and says so in a warning.',
+  'policy.isr_deduction_control_exclusion.if_skipped':
+    'I treat the company as subject to the deduction control once it passes the threshold.',
+  'policy.isr_deduction_control_exclusion.option.none':
+    'None: the company is subject to the deduction control once it passes the threshold',
+  'policy.isr_deduction_control_exclusion.option.fr_iv_bankruptcy':
+    'Art. 78-E fr. IV: declared bankrupt under the Ley de Concursos Mercantiles',
+  'policy.isr_deduction_control_exclusion.option.fr_vi_under_five_years':
+    'Art. 78-E fr. VI: fewer than five fiscal years since its RFC registration, and not the successor of an earlier company with the same owners',
+  'policy.isr_deduction_control_exclusion.option.fr_vii_merger_or_split':
+    'Art. 78-E fr. VII: subsists or arose from a merger or a split, within the five years of fr. VI',
+  'policy.isr_deduction_control_exclusion.option.fr_viii_insurer':
+    'Art. 78-E fr. VIII: an insurance institution, in the operations of its object',
+  'policy.isr_deduction_control_exclusion.option.fr_ix_fuel_retailer':
+    'Art. 78-E fr. IX: sells, distributes or markets gasoline and diesel with the permit of art. 76 fr. II b) of the Ley del Sector Hidrocarburos',
   'policy.overtime_isr_exemption.question':
     'Do you apply the ISR exemption of LISR art. 93 fr. I to the overtime you pay?',
   'policy.overtime_isr_exemption.impact':
@@ -6750,6 +6814,8 @@ export const EN = {
   'ap.bill.inbox.run.detail.approved': 'approved',
   'ap.bill.inbox.run.detail.rejected': 'rejected',
   'ap.bill.inbox.run.detail.scheduled': 'scheduled in batch {batch}',
+  /** MNE-001-1011: a batch never processes again the CFDI of a voided bill; a person names it by its id. */
+  'ap.bill.inbox.run.detail.voided_by_id': 'its bill {bill} was voided: it is processed again only by its id, with --reason',
   /** The refusals of one row. `type` is the pre-registration's document type, or the unknown one. */
   'ap.bill.inbox.run.vanished': 'it disappeared from the inbox while it was being processed',
   'ap.bill.inbox.run.not_a_bill':
@@ -6763,6 +6829,24 @@ export const EN = {
   'ap.bill.inbox.run.not_schedulable': 'it is completed or rejected: it is no longer scheduled',
 
   // ==== end of I8.8 ====
+  // ---- MNE-001-1011 (#1442): the CFDI of a voided bill ----
+  /** Stored in pre_registrations.error_message (English, as new reasons are). `id` is the pre-registration. */
+  'inbox.voided_bill.waiting':
+    'Its bill {bill} was voided ({reason}). Process it again by its id, with a reason: `mnemosine bill inbox run {id} --reason "<why>"`.',
+  'inbox.voided_bill.cancelled':
+    'Its bill {bill} was voided ({reason}), and the SAT reports the CFDI cancelled: it is not offered again.',
+  'inbox.process.completed':
+    'Pre-registration {id} is already processed: posting its CFDI again would book it twice. Nothing was written.',
+  'inbox.process.voided_bill':
+    'Its bill {bill} was voided. Processing the CFDI again books it anew, so a person names it by its id, with a reason: `mnemosine bill inbox run {id} --reason "<why>"`. Nothing was written.',
+  'inbox.reprocess.reason_required': 'Processing again the CFDI of a voided bill needs a reason. Nothing was written.',
+  'inbox.reprocess.not_voided':
+    'Pre-registration {id} is not the CFDI of a voided bill waiting for a person (it is {status}): there is nothing to process again. Nothing was written.',
+  'inbox.reprocess.cancelled_at_sat':
+    'The SAT reports CFDI {uuid} cancelled: it is not booked again, and {bill} stays void. Nothing was written.',
+  'inbox.reprocess.live_bill':
+    'CFDI {uuid} is already booked on {bills}, which is live: processing it again would book it twice. Nothing was written.',
+  // ---- end of MNE-001-1011 ----
   // ==== MNE-001-906 · bill inbox answer: a person answers a held CFDI, per document (issue #1075) ====
   // Decision ids, option values and commands are parameters or literals, never translated.
   'help.bill.inbox.answer.description':
@@ -9242,7 +9326,10 @@ export const EN = {
     '  Its amendment, filed later: a new capture that takes over, and the earlier one stays:\n' +
     '    mnemosine annual figure record --kind profit_coefficient --value 0.0900 --year 2025 --filed-on 2026-05-02 --source "operation 000222" --json\n' +
     '  The pending tax losses of that return, updated through December 2025; zero is captured too:\n' +
-    '    mnemosine annual figure record --kind pending_tax_losses --value 30000.00 --updated-through 2025-12 --year 2025 --filed-on 2026-03-20 --source "operation 000111"',
+    '    mnemosine annual figure record --kind pending_tax_losses --value 30000.00 --updated-through 2025-12 --year 2025 --filed-on 2026-03-20 --source "operation 000111"\n' +
+    '  The accumulable income and the authorized deductions of the 2026 return, which the 2027 payments of a company above 50 million pesos need (LISR art. 78-D, decree of DOF 13-11-2026):\n' +
+    '    mnemosine annual figure record --kind accumulable_income --value 60000000.00 --year 2026 --filed-on 2027-02-10 --source "operation 000333"\n' +
+    '    mnemosine annual figure record --kind authorized_deductions --value 57000000.00 --year 2026 --filed-on 2027-02-10 --source "operation 000333"',
   'annual.figure.kind_invalid': '--kind "{value}" is not a figure this command records: use {kinds}. Nothing was written.',
   'annual.figure.value_invalid': '--value "{value}" is not valid: use zero or more, with up to fifteen digits before the point and four decimals (for example 0.0875). Nothing was written.',
   'annual.figure.year_invalid': '--year "{value}" is not valid: use the four digits of the return\'s fiscal year, from {min} to {max}. Nothing was written.',
@@ -9256,6 +9343,17 @@ export const EN = {
   'annual.figure.updated_through_after_target': '--updated-through {value} is after {target}: the losses of the {year} return are applied by the next year\'s payments, which update them to that June at most (LISR art. 57). Nothing was written.',
   'annual.figure.dry_run': 'Dry run: the capture is valid; nothing was written.',
   'annual.figure.next': 'Next: `mnemosine filing workpaper generate --period <YYYY-MM> --form isr`.',
+  // #1486 · the deduction control of the LISR reform of DOF 13-11-2026 in the provisional ISR
+  'isr_workpaper.finding.deduction_control_excluded':
+    'The company declares itself outside the deduction control (isr_deduction_control_exclusion = {exclusion}, LISR art. 78-E): the payment applies neither the coefficient factor of the decree of DOF 13-11-2026 nor the loss cap of art. 78-D.',
+  'isr_workpaper.finding.no_return_filed':
+    'No capture says which annual return was filed by {dueOn}, and the {payment} payments of a company above 50 million pesos depend on the last return filed (decree of DOF 13-11-2026, Artículo Segundo fr. I). Capture its accumulable income: `mnemosine annual figure record --kind accumulable_income --year <year>`.',
+  'isr_workpaper.finding.no_accumulable_income_filed':
+    'The accumulable income of the {year} return, the last one filed by {dueOn}, is not captured: the {payment} payments multiply the coefficient by a factor when it passes 50 million pesos (decree of DOF 13-11-2026, Artículo Segundo fr. I). Capture it, also when it is lower: `mnemosine annual figure record --kind accumulable_income --year {year}`.',
+  'isr_workpaper.finding.no_authorized_deductions':
+    'The {year} return shows accumulable income above 50 million pesos, and its authorized deductions, which decide the coefficient factor (1.0658 or 2.6162), are not captured (decree of DOF 13-11-2026, Artículo Segundo fr. I a)). Capture them: `mnemosine annual figure record --kind authorized_deductions --year {year}`.',
+  'isr_workpaper.finding.no_accumulable_income_previous':
+    'The payment applies pending losses of the {year} return, and the accumulable income of that return is not captured: above 50 million pesos, the losses reduce at most half of the profit (LISR art. 78-D). Capture it, also when it is lower: `mnemosine annual figure record --kind accumulable_income --year {year}`.',
   // ==== MNE-001-298 · ptu close (issue #111) ====
   'help.ptu.description': 'The workers\' share in profits (PTU, LFT art. 117-131)',
   'help.ptu.close.description': 'Propose the PTU of the year as a draft entry in period 13, from the three figures of LISR art. 9 with their source',
@@ -9264,26 +9362,38 @@ export const EN = {
   'help.ptu.close.option.authorized_deductions': 'deducciones autorizadas of the year, already net of the non-deductible exempt pay',
   'help.ptu.close.option.non_deductible_exempt_pay': 'the non-deductible part of exempt pay (LISR art. 28 fr. XXX), which the PTU base takes off',
   'help.ptu.close.option.source': 'where the three figures were read: the annual computation or return they come from',
+  // MNE-001-889 (#1419) · the figure capped by LFT art. 127 fr. VIII
+  'help.ptu.close.option.capped_amount': 'the PTU of the year after the per-worker caps of LFT art. 127 fr. VIII, to the cent; the draft books it instead of the gross PTU',
+  'help.ptu.close.option.cap_source': 'where the capped figure was read: the PTU distribution sheet it comes from',
   'help.ptu.close.footer':
     'The base is accumulable income less authorized deductions less the non-deductible exempt pay; neither the PTU paid nor the pending losses are subtracted (LISR art. 9).\n' +
     'The draft books the PTU less what the year already credited to the PTU provision, and posts nothing: review it and run `mnemosine entry post`.\n' +
+    'The PTU is gross of the per-worker caps of LFT art. 127 fr. VIII unless --capped-amount gives the figure after them, with its source in --cap-source; the panel key ptu_provision_cap can require it.\n' +
     '\nExamples:\n' +
     '  See the PTU of 2026 without writing anything:\n' +
-    '    mnemosine ptu close --year 2026 --accumulable-income 5000000 --authorized-deductions 3800000 --non-deductible-exempt-pay 94000 --source "annual computation 2026" --dry-run',
+    '    mnemosine ptu close --year 2026 --accumulable-income 5000000 --authorized-deductions 3800000 --non-deductible-exempt-pay 94000 --source "annual computation 2026" --dry-run\n' +
+    '  Draft it with the figure capped by the distribution:\n' +
+    '    mnemosine ptu close --year 2026 --accumulable-income 5000000 --authorized-deductions 3800000 --non-deductible-exempt-pay 94000 --source "annual computation 2026" --capped-amount 80000.00 --cap-source "PTU distribution sheet 2026"',
   'ptu.close.year_invalid': '--year "{value}" is not valid: use the four digits of the fiscal year, from {min} to {max}. Nothing was written.',
   'ptu.close.figure_invalid': '{flag} "{value}" is not valid: use zero or more, with up to fifteen digits before the point and four decimals. Nothing was written.',
   'ptu.close.source_required': 'Missing --source: say where the three figures were read. Nothing was written.',
+  'ptu.close.capped_amount_invalid': '--capped-amount "{value}" is not valid: use the PTU to the cent, zero or more, with up to fifteen digits before the point and two decimals. Nothing was written.',
+  'ptu.close.cap_source_required': 'Missing --cap-source: say where the capped figure was read (the PTU distribution sheet). Nothing was written.',
+  'ptu.close.cap_source_without_amount': '--cap-source needs --capped-amount: give the figure capped by LFT art. 127 fr. VIII that the source supports. Nothing was written.',
   'ptu.close.dry_run': 'Dry run: this is the draft the PTU would leave; nothing was written.',
   'ptu.close.proposed': 'Draft {entry} left in period 13. Nothing was posted: review it, then `mnemosine entry post {entry}`.',
   'ptu.close.exists': 'The PTU of {year} with these figures is already entry {entry} ({status}). Nothing was written.',
   'ptu.close.nothing_to_propose': 'The year already provisioned exactly this PTU: there is nothing to propose. Nothing was written.',
   'ptu.finding.regime_undeclared': 'The entity declares no tax regime: the PTU base assumes the general regime (601, LISR art. 9).',
   'ptu.finding.first_year': 'The entity has no fiscal period before {year}: if this is its first year of operations, it owes no PTU for it (LFT art. 126 fr. I).',
+  'ptu.finding.cap_not_applied': 'The PTU is gross: the per-worker caps of LFT art. 127 fr. VIII (three months of salary or the average of the last three years, whichever favours the worker) were not applied. If the distribution gives less, give it with --capped-amount and --cap-source.',
   'error.VALIDATION_ERROR.ptu.regime': 'The entity is in tax regime {regime}: the PTU base of LISR art. 9 is the general regime\'s (601). Nothing was written.',
   'error.VALIDATION_ERROR.ptu.no_adjustment_period': 'The year {year} has no open year-end adjustment period (13) to hold the draft. Nothing was written.',
   'error.VALIDATION_ERROR.ptu.roles_missing': 'No account is mapped to {roles} in this entity, so the PTU has nowhere to be booked. Add it with: npm run backfill:account-roles -- --aplicar, or map it with `mnemosine account role set`. Nothing was written.',
   'error.VALIDATION_ERROR.ptu.other_figures_draft': 'The PTU of {year} is already draft {entry}, with other figures. Void it (`mnemosine entry void {entry}`) and run this again. Nothing was written.',
   'error.VALIDATION_ERROR.ptu.other_figures_posted': 'The PTU of {year} is already posted as {entry}, with other figures. Reverse it (`mnemosine entry reverse {entry}`) and run this again. Nothing was written.',
+  'error.VALIDATION_ERROR.ptu.cap_above_gross': '--capped-amount {capped} is above the PTU of the year, {gross}: the caps of LFT art. 127 fr. VIII can only lower it. Nothing was written.',
+  'error.VALIDATION_ERROR.ptu.cap_required': 'The firm answers capped_amount_required to ptu_provision_cap: the PTU of {year} is drafted only with the figure capped by LFT art. 127 fr. VIII. Give it with --capped-amount and its source with --cap-source, or answer `mnemosine pending define ptu_provision_cap gross`. Nothing was written.',
   // ==== MNE-001-300 · annual income-tax close (issue #111) ====
   'help.annual.income_tax.description': 'The income tax of the year (LISR art. 9, NIF D-4)',
   'help.annual.income_tax.close.description': 'Propose the current income tax of the year as a draft for review, from the fiscal result with its source',

@@ -55,8 +55,13 @@ export const ES: Record<keyof typeof EN, string> = {
   'error.INVOICE_ALREADY_POSTED': '{invoice} ya tiene póliza o no es de esta entidad: no se enlaza otra.',
   'error.FX_RATE_MISSING.document':
     '{bill} está en {currency} y los libros en {functional}, pero su exchange_rate es {rate, select, none {nulo} other {{rate}}} (el default de captura). Registra el tipo de cambio del documento antes de aprobarlo: sin él el pasivo se asentaría sin convertir y perdería su origen (NIF B-15).',
-  'error.FX_AR_ON_ACCOUNT_NOT_WIRED':
-    '{payment} deja {amount} {currency} a cuenta del cliente: un saldo a cuenta en otra moneda todavía no se aplica ni se desaplica convertido.',
+  // MNE-001-955 part 3; see en.ts
+  'error.FX_AR_ON_ACCOUNT_NOT_WIRED.bank_amount':
+    'El cobro en {currency} deja {amount} {currency} a cuenta del cliente y pasa por una cuenta bancaria llevada en otra moneda (--bank-amount). Si el saldo a cuenta toma el tipo del banco o el publicado no está decidido, así que no se registró nada: aplica el cobro completo a facturas en {currency}, o regístralo sin --bank-amount en una cuenta en {currency}.',
+  'error.FX_AR_ON_ACCOUNT_NOT_WIRED.advance_vat':
+    'El cobro en {currency} deja {amount} {currency} a cuenta del cliente como anticipo que causa {vat} {currency} de IVA al cobrarse (LIVA art. 1-B). El IVA de un anticipo en otra moneda, y su cancelación al aplicar el anticipo, todavía no se contabilizan, así que no se registró nada: aplica el cobro completo a facturas en {currency}.',
+  'error.FX_AR_ON_ACCOUNT_NOT_WIRED.withholding':
+    'Aplicar {amount} {currency} de saldo a cuenta en {currency} con una retención del cliente todavía no se contabiliza: la retención también tendría que convertirse. No se escribió nada; aplica el efectivo sin la retención.',
   // MNE-001-955 part 2; see en.ts
   'error.FX_CREDIT_NOTE_NOT_WIRED.no_invoice':
     'La nota de crédito {note} está en {currency} y no nombra factura. Una nota en una moneda distinta de la de los libros ({functional}) se contabiliza al tipo de cambio de la factura que acredita, y ésta no tiene: no se contabilizó nada. Créala de nuevo con --invoice <la factura que acredita>.',
@@ -333,8 +338,6 @@ export const ES: Record<keyof typeof EN, string> = {
     'El anticipo viene en {currency} y esta entidad lleva sus libros en {functional}. No lo registro convertido porque la tasa y su fuente las decide el despacho en la política `fuente_tipo_cambio`, no yo; y no lo registro sin convertir porque asentaría una cifra de otra moneda como si fuera de ésta. Aplica el {side, select, cliente {cobro} other {pago}} a un documento en su moneda, o registra el anticipo en {functional}.',
   'error.VALIDATION_ERROR.payment.vendor_unresolved': 'No se pudo determinar el proveedor del pago.',
   'error.VALIDATION_ERROR.payment.customer_unresolved': 'No se pudo determinar el cliente del cobro.',
-  'error.FX_AR_ON_ACCOUNT_NOT_WIRED.receipt':
-    'El cobro en {currency} deja {amount} a cuenta del cliente. Un saldo a cuenta en otra moneda todavía no se puede aplicar ni desaplicar convertido, así que no lo registro: aplica el cobro completo a facturas en {currency}.',
   'error.VALIDATION_ERROR.payment.bill_not_payable':
     '{bill} está en "{status}" y sólo se puede pagar un gasto {payable}: su pasivo tiene que estar en el mayor primero.',
   'error.VALIDATION_ERROR.payment.bill_not_applicable': '{bill} está en "{status}" y sólo se puede aplicar a un gasto {payable}.',
@@ -836,9 +839,7 @@ export const ES: Record<keyof typeof EN, string> = {
   'error.EFW2_LAYOUT_NOT_VERIFIED':
     'El archivo EFW2 no se produce: su formato de registros no se ha verificado contra la Publicación 42-007 de la SSA (Specifications for Filing Forms W-2 Electronically), y el archivo simplificado que este sistema escribía no la sigue, así que la SSA podría rechazarlo. No se leyó ni se escribió nada, y no se leyó ningún SSN. Mientras el formato no se verifique, presenta las W-2 ante la SSA por tus propios medios.',
   // ---- end of MNE-001-983 ----
-  // ---- MNE-001-925 (#1076): the INFONAVIT credit discount comes from the law, parts 1 and 2; see en.ts ----
-  'error.INFONAVIT_CREDIT_IN_TIMES_NOT_COMPUTED':
-    'La persona trabajadora {employee} tiene un crédito INFONAVIT de {value} veces el salario mínimo, que todavía no se puede calcular: el Instituto lo convierte con la UMI, y su valor no está cargado de una fuente oficial. Antes salía como salario mínimo × factor × días, unas treinta veces la mensualidad. Registra el crédito como cuota fija en pesos con el monto mensual que el Instituto señala para él.',
+  // ---- MNE-001-925 (#1076): the INFONAVIT credit discount comes from the law, parts 1 to 3; see en.ts ----
   'error.INFONAVIT_CREDIT_NEEDS_PERIOD':
     'Un crédito INFONAVIT necesita las fechas del periodo de pago: la cuota fija y el seguro de daños se pagan por bimestre (Ley del INFONAVIT art. 35), y sin las fechas no se conocen los días de su bimestre.',
   // ---- end of MNE-001-925 ----
@@ -1068,6 +1069,26 @@ export const ES: Record<keyof typeof EN, string> = {
   'assets.depreciation.unposted_failed':
     'No se escribió el libro {book} de {detail}. Nada de lo contabilizado depende de él.',
   // ---- end of MNE-001-885 ----
+  // ---- MNE-001-885, part 2 · asset book diff; see en.ts ----
+  'help.asset.book.description': 'Los dos libros de depreciación: el que el panel contabiliza y el que se guarda a su lado sin contabilizar',
+  'help.asset.book.diff.description':
+    'Por activo, la depreciación contable y la fiscal hasta una fecha, y la diferencia temporal entre ellas (fiscal − contable)',
+  'help.asset.book.diff.option.as_of':
+    'el último día que cuenta (AAAA-MM-DD): un mes cuenta si termina en ese día o antes; hoy en la zona horaria de la entidad si se omite',
+  'help.asset.book.diff.footer':
+    'El libro que el panel contabiliza (base_depreciacion) se lee de sus renglones vivos, lo que tiene el mayor; el otro, de los renglones que cada corrida escribe sin contabilizar, en los mismos meses. Un mes cuya póliza se reversó y no se volvió a correr no está en ninguna columna; pasado el fin del calendario contabilizado, el otro libro sigue contando. Un activo dado de baja a la fecha queda fuera. No se escribe nada.\n' +
+    '\nEjemplos:\n' +
+    '  El año, por activo:\n' +
+    '    mnemosine asset book diff --as-of 2026-12-31\n' +
+    '  Como archivo para el papel de trabajo del impuesto diferido:\n' +
+    '    mnemosine asset book diff --as-of 2026-12-31 --format csv -o diferencias-2026.csv',
+  'assets.book_diff.summary':
+    'Al {date} el libro que se contabiliza es {book} (base_depreciacion = {base}). Total: contable {bookAmount}, fiscal {taxAmount}, diferencia (fiscal − contable) {difference}.',
+  'assets.book_diff.missing':
+    '{asset}: el libro {book} no tiene renglón de {months}, que el libro {governing} sí contabilizó, así que su columna deja fuera {count, plural, one {ese mes} other {esos meses}}. La siguiente corrida de depreciación {count, plural, one {lo escribe} other {los escribe}} (mnemosine depreciation post, o el cierre).',
+  'assets.book_diff.locked':
+    '{asset} no se compara: contabilizó renglones en el libro {book}, que el panel ya no contabiliza (base_depreciacion = {base}). La corrida mensual lo rechaza por la misma razón.',
+  // ---- end of MNE-001-885, part 2 ----
   // ---- MNE-001-880 · asset edit; see en.ts ----
   'error.VALIDATION_ERROR.asset.edit_has_posted_months':
     '{asset} no se puede editar: tiene depreciación contabilizada en {months, plural, one {# mes} other {# meses}} ({entries}{more, plural, =0 {} other { y # más}}), calculada con los valores que quieres cambiar. Reversa primero esas pólizas (mnemosine entry reverse <numero> --reason "..."): un mes reversado vuelve a deberse, y la siguiente corrida lo contabiliza con los valores corregidos. Para sacar el activo de los libros: mnemosine asset dispose. No se cambió nada.',
@@ -1854,6 +1875,23 @@ export const ES: Record<keyof typeof EN, string> = {
     'Sólo al cierre del ejercicio, cuando se conoce la utilidad fiscal',
   'policy.monthly_ptu_accrual.option.si':
     'Cada mes, sobre la utilidad fiscal estimada',
+
+  'policy.ptu_provision_cap.question':
+    '¿Al cierre, puede `ptu close` proponer la PTU bruta, o sólo la cifra con los topes por trabajador de la LFT art. 127 fr. VIII?',
+  'policy.ptu_provision_cap.impact':
+    'ptu.ts la lee sólo cuando `ptu close` llega sin --capped-amount. Con "gross" el borrador es la PTU del ejercicio antes de los topes de la LFT art. 127 fr. VIII (tres meses del salario del trabajador o el promedio de lo que recibió en los últimos tres años, lo que más le favorezca), menos lo que el ejercicio ya provisionó, y lleva el hallazgo PTU-CAP-NOT-APPLIED. Con "capped_amount_required" el cierre se niega, y no se escribe nada, hasta que se da la cifra con tope con --capped-amount y su fuente con --cap-source. Una cifra con tope, cuando se da, se usa con cualquiera de las dos respuestas: el borrador la registra menos lo que el ejercicio provisionó, nunca por encima de la PTU bruta, y guarda la PTU bruta, la cifra con tope y su fuente. Los topes son por trabajador y este sistema todavía no reparte la PTU, así que la cifra con tope sale de la cédula de reparto del despacho.',
+  'policy.ptu_provision_cap.rationale':
+    'La NIF D-3, como la resume el corpus, provisiona la PTU causada del ejercicio contra los resultados de ese ejercicio. Los topes de la LFT art. 127 fr. VIII sólo pueden bajar esa PTU, así que la cifra bruta es el pasivo mayor: proponerla nunca subestima lo que el ejercicio debe, y es lo que decía todo borrador de PTU antes de esta clave. Cuando el reparto da la cifra con tope, --capped-amount la trae con cualquiera de las dos respuestas. Negar el cierre sin ella deja al ejercicio sin PTU alguna hasta que se hace el reparto, así que la opción conservadora del ADR-0006 es la bruta, dicha en voz alta por su hallazgo.',
+  'policy.ptu_provision_cap.why':
+    'Los topes de la LFT art. 127 fr. VIII son por trabajador, así que la PTU con tope sólo se conoce cuando se hace el reparto, y muchos despachos lo hacen después del cierre. Unos provisionan la PTU bruta y la corrigen entonces; otros cierran sólo con el reparto en la mano.',
+  'policy.ptu_provision_cap.what':
+    'Con "gross" propongo la PTU bruta cuando no se da cifra con tope, y digo que no se aplicaron los topes. Con "capped_amount_required" me niego a proponerla sin la cifra con tope y su fuente.',
+  'policy.ptu_provision_cap.if_skipped':
+    'Propongo la PTU bruta cuando no se da cifra con tope, y lo digo.',
+  'policy.ptu_provision_cap.option.gross':
+    'Proponer la PTU bruta cuando no se da cifra con tope, y decir que no se aplicaron los topes',
+  'policy.ptu_provision_cap.option.capped_amount_required':
+    'Negar el cierre hasta que se dé la cifra con el tope de la LFT art. 127 fr. VIII, con su fuente',
 
   'policy.aguinaldo_days_per_year.question':
     '¿Cuántos días de aguinaldo otorga el despacho por año de servicio?',
@@ -3181,6 +3219,30 @@ export const ES: Record<keyof typeof EN, string> = {
     'Deducción: los ingresos nominales son brutos y las devoluciones esperan a la declaración anual',
   'policy.provisional_isr_sales_returns.option.net_of_income':
     'Netas del ingreso: las devoluciones del ejercicio se restan de los ingresos nominales',
+  'policy.isr_deduction_control_exclusion.question':
+    '¿La sociedad está fuera del control de deducciones del Capítulo X de la LISR (art. 78-E), de modo que su ISR provisional conserva el coeficiente del art. 14 y aplica completas sus pérdidas pendientes?',
+  'policy.isr_deduction_control_exclusion.impact':
+    'Desde el pago de enero de 2027, una sociedad con ingresos acumulables de más de 50 millones de pesos multiplica su coeficiente de 2027 por 1.0658 o 2.6162 (decreto del DOF 13-11-2026, Artículo Segundo fr. I) y aplica sus pérdidas pendientes sólo hasta la mitad de la utilidad del pago provisional (art. 78-D). Una exclusión quita las dos cosas, y el pago es menor.',
+  'policy.isr_deduction_control_exclusion.rationale':
+    'El art. 78-E de la LISR (DOF 13-11-2026) lista a quienes quedan fuera del Capítulo X, y el Artículo Segundo fr. I del decreto remite su propia regla a la misma lista. Si una sociedad cae en alguna de sus fracciones es un hecho que los libros no guardan (una sentencia de quiebra, la fecha de inscripción en el RFC y de quién era la sociedad a la que sucede, una fusión, una autorización de seguros, un permiso de combustibles). Ninguna calcula el pago mayor: una exclusión que no se sostiene deja el pago corto, con actualización y recargos (CFF arts. 17-A y 21), mientras que un pago de más queda a cuenta del impuesto del ejercicio (LISR art. 14, primer párrafo; ADR-0006). Las fracciones I a III (los regímenes de coordinados y agrícola, la maquila) son regímenes que este producto no lleva, y la fr. V excluye sólo el beneficio que nombra, no a la sociedad.',
+  'policy.isr_deduction_control_exclusion.why':
+    'El art. 78-E saca del control de deducciones del Capítulo X a algunas sociedades (las declaradas en quiebra, las de inscripción reciente, las nacidas de una fusión o una escisión, las aseguradoras, las gasolineras), y cada uno de esos hechos vive fuera de los libros: sólo el despacho sabe si la suya es una de ellas.',
+  'policy.isr_deduction_control_exclusion.what':
+    'Desde 2027, con none, el papel de trabajo del ISR provisional lee los ingresos acumulables y las deducciones autorizadas capturados con annual figure record, y aplica el factor del coeficiente y el tope de pérdidas cuando la sociedad pasa de 50 millones de pesos. Con una exclusión calcula con el art. 14 solo y lo dice en un aviso.',
+  'policy.isr_deduction_control_exclusion.if_skipped':
+    'Trato a la sociedad como sujeta al control de deducciones en cuanto pasa del umbral.',
+  'policy.isr_deduction_control_exclusion.option.none':
+    'Ninguna: la sociedad queda sujeta al control de deducciones en cuanto pasa del umbral',
+  'policy.isr_deduction_control_exclusion.option.fr_iv_bankruptcy':
+    'Art. 78-E fr. IV: declarada en quiebra en términos de la Ley de Concursos Mercantiles',
+  'policy.isr_deduction_control_exclusion.option.fr_vi_under_five_years':
+    'Art. 78-E fr. VI: menos de cinco ejercicios desde su inscripción en el RFC, y no sucede a una sociedad anterior con los mismos socios',
+  'policy.isr_deduction_control_exclusion.option.fr_vii_merger_or_split':
+    'Art. 78-E fr. VII: subsiste o surge de una fusión o una escisión, dentro de los cinco ejercicios de la fr. VI',
+  'policy.isr_deduction_control_exclusion.option.fr_viii_insurer':
+    'Art. 78-E fr. VIII: una institución de seguros, en las operaciones propias de su objeto',
+  'policy.isr_deduction_control_exclusion.option.fr_ix_fuel_retailer':
+    'Art. 78-E fr. IX: expende, distribuye o comercializa gasolinas y diésel con el permiso del art. 76 fr. II b) de la Ley del Sector Hidrocarburos',
   'policy.overtime_isr_exemption.question':
     '¿Aplicas a las horas extra que pagas la exención de ISR del art. 93 fr. I de la LISR?',
   'policy.overtime_isr_exemption.impact':
@@ -5921,6 +5983,7 @@ export const ES: Record<keyof typeof EN, string> = {
   'ap.bill.inbox.run.detail.approved': 'aprobado',
   'ap.bill.inbox.run.detail.rejected': 'rechazado',
   'ap.bill.inbox.run.detail.scheduled': 'programado en el lote {batch}',
+  'ap.bill.inbox.run.detail.voided_by_id': 'su gasto {bill} se anuló: se vuelve a procesar sólo por su id, con --reason',
   'ap.bill.inbox.run.vanished': 'desapareció de la bandeja mientras se procesaba',
   'ap.bill.inbox.run.not_a_bill':
     'es un pre-registro de tipo "{type}", no una factura de proveedor ni su nota de crédito. `bill inbox run` sólo contabiliza gastos y las notas que los bajan; un complemento de pago emitido registraría COBROS DE CLIENTES, que no es lo que este comando dice hacer.',
@@ -5933,6 +5996,23 @@ export const ES: Record<keyof typeof EN, string> = {
   'ap.bill.inbox.run.not_schedulable': 'está completado o rechazado: ya no se programa',
 
   // ==== end of I8.8 ====
+  // ---- MNE-001-1011 (#1442): the CFDI of a voided bill ----
+  'inbox.voided_bill.waiting':
+    'Su gasto {bill} se anuló ({reason}). Vuelve a procesarlo por su id, con un motivo: `mnemosine bill inbox run {id} --reason "<por qué>"`.',
+  'inbox.voided_bill.cancelled':
+    'Su gasto {bill} se anuló ({reason}), y el SAT reporta el CFDI cancelado: no se vuelve a ofrecer.',
+  'inbox.process.completed':
+    'El pre-registro {id} ya está procesado: contabilizar otra vez su CFDI lo registraría dos veces. No se escribió nada.',
+  'inbox.process.voided_bill':
+    'Su gasto {bill} se anuló. Volver a procesar el CFDI lo registra de nuevo, así que una persona lo nombra por su id, con un motivo: `mnemosine bill inbox run {id} --reason "<por qué>"`. No se escribió nada.',
+  'inbox.reprocess.reason_required': 'Volver a procesar el CFDI de un gasto anulado pide un motivo. No se escribió nada.',
+  'inbox.reprocess.not_voided':
+    'El pre-registro {id} no es el CFDI de un gasto anulado que espera a una persona (está en {status}): no hay nada que volver a procesar. No se escribió nada.',
+  'inbox.reprocess.cancelled_at_sat':
+    'El SAT reporta cancelado el CFDI {uuid}: no se registra otra vez, y {bill} sigue anulado. No se escribió nada.',
+  'inbox.reprocess.live_bill':
+    'El CFDI {uuid} ya está registrado en {bills}, que está vivo: volver a procesarlo lo registraría dos veces. No se escribió nada.',
+  // ---- end of MNE-001-1011 ----
   // ==== MNE-001-906 · bill inbox answer: a person answers a held CFDI, per document; see en.ts ====
   'help.bill.inbox.answer.description':
     'Contesta, para un CFDI detenido, una decisión que su corrida espera; `bill inbox run` lo contabiliza después',
@@ -8228,7 +8308,10 @@ export const ES: Record<keyof typeof EN, string> = {
     '  Su complementaria, presentada después: una captura nueva que queda vigente, y la anterior se conserva:\n' +
     '    mnemosine annual figure record --kind profit_coefficient --value 0.0900 --year 2025 --filed-on 2026-05-02 --source "operación 000222" --json\n' +
     '  Las pérdidas fiscales pendientes de esa declaración, actualizadas a diciembre de 2025; cero también se captura:\n' +
-    '    mnemosine annual figure record --kind pending_tax_losses --value 30000.00 --updated-through 2025-12 --year 2025 --filed-on 2026-03-20 --source "operación 000111"',
+    '    mnemosine annual figure record --kind pending_tax_losses --value 30000.00 --updated-through 2025-12 --year 2025 --filed-on 2026-03-20 --source "operación 000111"\n' +
+    '  Los ingresos acumulables y las deducciones autorizadas de la declaración de 2026, que necesitan los pagos de 2027 de una sociedad de más de 50 millones de pesos (LISR art. 78-D, decreto del DOF 13-11-2026):\n' +
+    '    mnemosine annual figure record --kind accumulable_income --value 60000000.00 --year 2026 --filed-on 2027-02-10 --source "operación 000333"\n' +
+    '    mnemosine annual figure record --kind authorized_deductions --value 57000000.00 --year 2026 --filed-on 2027-02-10 --source "operación 000333"',
   'annual.figure.kind_invalid': '--kind "{value}" no es una cifra que este comando registre: usa {kinds}. No se escribió nada.',
   'annual.figure.value_invalid': '--value "{value}" no es válido: usa cero o más, con hasta quince dígitos antes del punto y cuatro decimales (por ejemplo 0.0875). No se escribió nada.',
   'annual.figure.year_invalid': '--year "{value}" no es válido: usa los cuatro dígitos del ejercicio de la declaración, de {min} a {max}. No se escribió nada.',
@@ -8242,6 +8325,17 @@ export const ES: Record<keyof typeof EN, string> = {
   'annual.figure.updated_through_after_target': '--updated-through {value} es posterior a {target}: las pérdidas de la declaración de {year} las aplican los pagos del ejercicio siguiente, que las actualizan a lo más a ese junio (LISR art. 57). No se escribió nada.',
   'annual.figure.dry_run': 'Simulación: la captura es válida; no se escribió nada.',
   'annual.figure.next': 'Sigue: `mnemosine filing workpaper generate --period <AAAA-MM> --form isr`.',
+  // #1486 · the deduction control of the LISR reform of DOF 13-11-2026 in the provisional ISR
+  'isr_workpaper.finding.deduction_control_excluded':
+    'La sociedad se declara fuera del control de deducciones (isr_deduction_control_exclusion = {exclusion}, LISR art. 78-E): el pago no aplica el factor del coeficiente del decreto del DOF 13-11-2026 ni el tope de pérdidas del art. 78-D.',
+  'isr_workpaper.finding.no_return_filed':
+    'Ninguna captura dice qué declaración anual se había presentado al {dueOn}, y los pagos de {payment} de una sociedad de más de 50 millones de pesos dependen de la última declaración presentada (decreto del DOF 13-11-2026, Artículo Segundo fr. I). Captura sus ingresos acumulables: `mnemosine annual figure record --kind accumulable_income --year <ejercicio>`.',
+  'isr_workpaper.finding.no_accumulable_income_filed':
+    'No están capturados los ingresos acumulables de la declaración de {year}, la última presentada al {dueOn}: los pagos de {payment} multiplican el coeficiente por un factor cuando pasan de 50 millones de pesos (decreto del DOF 13-11-2026, Artículo Segundo fr. I). Captúralos, también cuando son menores: `mnemosine annual figure record --kind accumulable_income --year {year}`.',
+  'isr_workpaper.finding.no_authorized_deductions':
+    'La declaración de {year} muestra ingresos acumulables de más de 50 millones de pesos, y no están capturadas sus deducciones autorizadas, que deciden el factor del coeficiente (1.0658 o 2.6162; decreto del DOF 13-11-2026, Artículo Segundo fr. I a)). Captúralas: `mnemosine annual figure record --kind authorized_deductions --year {year}`.',
+  'isr_workpaper.finding.no_accumulable_income_previous':
+    'El pago aplica pérdidas pendientes de la declaración de {year}, y no están capturados los ingresos acumulables de esa declaración: con más de 50 millones de pesos, las pérdidas disminuyen a lo más la mitad de la utilidad (LISR art. 78-D). Captúralos, también cuando son menores: `mnemosine annual figure record --kind accumulable_income --year {year}`.',
   // ==== MNE-001-298 · ptu close (issue #111) ====
   'help.ptu.description': 'La participación de los trabajadores en las utilidades (PTU, LFT art. 117-131)',
   'help.ptu.close.description': 'Propone la PTU del ejercicio como póliza borrador en el periodo 13, desde las tres cifras del art. 9 LISR con su fuente',
@@ -8250,26 +8344,38 @@ export const ES: Record<keyof typeof EN, string> = {
   'help.ptu.close.option.authorized_deductions': 'deducciones autorizadas del ejercicio, ya sin la parte no deducible de los pagos exentos',
   'help.ptu.close.option.non_deductible_exempt_pay': 'la parte no deducible de los pagos exentos (LISR art. 28 fr. XXX), que la base de la PTU resta',
   'help.ptu.close.option.source': 'de dónde salen las tres cifras: el cálculo o la declaración anual que las contiene',
+  // MNE-001-889; see en.ts
+  'help.ptu.close.option.capped_amount': 'la PTU del ejercicio después de los topes por trabajador de la LFT art. 127 fr. VIII, al centavo; el borrador la registra en lugar de la PTU bruta',
+  'help.ptu.close.option.cap_source': 'dónde se leyó la cifra con tope: la cédula de reparto de la PTU de la que sale',
   'help.ptu.close.footer':
     'La base son los ingresos acumulables menos las deducciones autorizadas menos lo no deducible de los pagos exentos; no se restan la PTU pagada ni las pérdidas pendientes (LISR art. 9).\n' +
     'El borrador registra la PTU menos lo que el ejercicio ya abonó a la provisión de PTU, y no postea nada: revísalo y corre `mnemosine entry post`.\n' +
+    'La PTU es bruta de los topes por trabajador de la LFT art. 127 fr. VIII salvo que --capped-amount dé la cifra después de ellos, con su fuente en --cap-source; la clave del panel ptu_provision_cap puede exigirla.\n' +
     '\nEjemplos:\n' +
     '  Ver la PTU de 2026 sin escribir nada:\n' +
-    '    mnemosine ptu close --year 2026 --accumulable-income 5000000 --authorized-deductions 3800000 --non-deductible-exempt-pay 94000 --source "cálculo anual 2026" --dry-run',
+    '    mnemosine ptu close --year 2026 --accumulable-income 5000000 --authorized-deductions 3800000 --non-deductible-exempt-pay 94000 --source "cálculo anual 2026" --dry-run\n' +
+    '  Proponerla con la cifra con tope que da el reparto:\n' +
+    '    mnemosine ptu close --year 2026 --accumulable-income 5000000 --authorized-deductions 3800000 --non-deductible-exempt-pay 94000 --source "cálculo anual 2026" --capped-amount 80000.00 --cap-source "cédula de reparto de la PTU 2026"',
   'ptu.close.year_invalid': '--year "{value}" no es válido: usa los cuatro dígitos del ejercicio, de {min} a {max}. No se escribió nada.',
   'ptu.close.figure_invalid': '{flag} "{value}" no es válido: usa cero o más, con hasta quince dígitos antes del punto y cuatro decimales. No se escribió nada.',
   'ptu.close.source_required': 'Falta --source: di de dónde salen las tres cifras. No se escribió nada.',
+  'ptu.close.capped_amount_invalid': '--capped-amount "{value}" no es válido: usa la PTU al centavo, cero o más, con hasta quince dígitos antes del punto y dos decimales. No se escribió nada.',
+  'ptu.close.cap_source_required': 'Falta --cap-source: di de dónde sale la cifra con tope (la cédula de reparto de la PTU). No se escribió nada.',
+  'ptu.close.cap_source_without_amount': '--cap-source necesita --capped-amount: da la cifra con el tope de la LFT art. 127 fr. VIII que respalda esa fuente. No se escribió nada.',
   'ptu.close.dry_run': 'Ensayo: ésta es la póliza que dejaría la PTU; no se escribió nada.',
   'ptu.close.proposed': 'Póliza borrador {entry} en el periodo 13. No se posteó nada: revísala y después `mnemosine entry post {entry}`.',
   'ptu.close.exists': 'La PTU de {year} con estas cifras ya es la póliza {entry} ({status}). No se escribió nada.',
   'ptu.close.nothing_to_propose': 'El ejercicio ya provisionó exactamente esta PTU: no hay nada que proponer. No se escribió nada.',
   'ptu.finding.regime_undeclared': 'La entidad no declara su régimen fiscal: la base de la PTU asume el régimen general (601, LISR art. 9).',
   'ptu.finding.first_year': 'La entidad no tiene periodos antes de {year}: si es su primer año de funcionamiento, no reparte PTU por él (LFT art. 126 fr. I).',
+  'ptu.finding.cap_not_applied': 'La PTU es bruta: no se aplicaron los topes por trabajador de la LFT art. 127 fr. VIII (tres meses de salario o el promedio de los últimos tres años, lo que más favorezca al trabajador). Si el reparto da menos, dala con --capped-amount y --cap-source.',
   'error.VALIDATION_ERROR.ptu.regime': 'La entidad tributa en el régimen {regime}: la base de la PTU del art. 9 LISR es la del régimen general (601). No se escribió nada.',
   'error.VALIDATION_ERROR.ptu.no_adjustment_period': 'El ejercicio {year} no tiene abierto el periodo de ajustes de cierre (13) donde va el borrador. No se escribió nada.',
   'error.VALIDATION_ERROR.ptu.roles_missing': 'No hay cuenta mapeada a {roles} en esta entidad, así que la PTU no tiene dónde registrarse. Agrégala con: npm run backfill:account-roles -- --aplicar, o mapéala con `mnemosine account role set`. No se escribió nada.',
   'error.VALIDATION_ERROR.ptu.other_figures_draft': 'La PTU de {year} ya es el borrador {entry}, con otras cifras. Anúlalo (`mnemosine entry void {entry}`) y vuelve a correr esto. No se escribió nada.',
   'error.VALIDATION_ERROR.ptu.other_figures_posted': 'La PTU de {year} ya está posteada como {entry}, con otras cifras. Revérsala (`mnemosine entry reverse {entry}`) y vuelve a correr esto. No se escribió nada.',
+  'error.VALIDATION_ERROR.ptu.cap_above_gross': '--capped-amount {capped} está por encima de la PTU del ejercicio, {gross}: los topes de la LFT art. 127 fr. VIII sólo pueden bajarla. No se escribió nada.',
+  'error.VALIDATION_ERROR.ptu.cap_required': 'El despacho contesta capped_amount_required a ptu_provision_cap: la PTU de {year} sólo se propone con la cifra con el tope de la LFT art. 127 fr. VIII. Dala con --capped-amount y su fuente con --cap-source, o contesta `mnemosine pending define ptu_provision_cap gross`. No se escribió nada.',
   // ==== MNE-001-300 · annual income-tax close (issue #111) ====
   'help.annual.income_tax.description': 'El impuesto sobre la renta del ejercicio (LISR art. 9, NIF D-4)',
   'help.annual.income_tax.close.description': 'Propone el ISR causado del ejercicio como borrador para revisión, desde el resultado fiscal con su fuente',

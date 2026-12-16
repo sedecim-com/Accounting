@@ -1127,6 +1127,32 @@ export const POLICY_CATALOG: PolicySpec[] = [
     priority: 40,
   },
   {
+    // MNE-001-889 (#1419) · Whether the year-end PTU may be drafted gross of the per-worker caps of
+    // LFT art. 127 fr. VIII. Reader: `readPtuProvisionCap` (ptu.ts), once per `ptu close` that comes
+    // without --capped-amount; any value it does not know fails closed.
+    key: 'ptu_provision_cap',
+    textKey: 'ptu_provision_cap',
+    jurisdictions: MEXICO_ONLY,
+    category: 'contable',
+    question:
+      'At year end, may `ptu close` draft the gross PTU, or only the figure after the per-worker caps of LFT art. 127 fr. VIII?',
+    impact:
+      'ptu.ts reads it only when `ptu close` comes without --capped-amount. With "gross" the draft is the PTU of the year before the caps of LFT art. 127 fr. VIII (three months of the worker\'s salary or the average of what they received in the last three years, whichever favours the worker), less what the year already provisioned, and it carries the finding PTU-CAP-NOT-APPLIED. With "capped_amount_required" the close is refused, and nothing is written, until the capped figure is given with --capped-amount and its source with --cap-source. A capped figure, when given, is used under either answer: the draft books it less what the year provisioned, never above the gross PTU, and keeps the gross PTU, the capped figure and its source. The caps are per worker and this system does not distribute the PTU yet, so the capped figure comes from the firm\'s distribution sheet.',
+    options: [
+      { value: 'gross', label: 'Draft the gross PTU when no capped figure is given, and say the caps were not applied' },
+      { value: 'capped_amount_required', label: 'Refuse the close until the figure capped by LFT art. 127 fr. VIII is given with its source' },
+    ],
+    defaultValue: 'gross',
+    defaultRationale:
+      'NIF D-3, as the corpus summarises it, provisions the PTU caused in the year against that year\'s results. The caps of LFT art. 127 fr. VIII can only lower that PTU, so the gross figure is the larger liability: drafting it never understates what the year owes, and it is what every PTU draft said before this key. Once the distribution gives the capped figure, --capped-amount brings it in under either answer. Refusing the close without it leaves the year with no PTU at all until the distribution is made, so the conservative option of ADR-0006 is the gross one, said out loud by its finding.',
+    whyAsking:
+      'The caps of LFT art. 127 fr. VIII are per worker, so the capped PTU is known only once the distribution is made, and many firms make it after the close. Some provision the gross PTU and correct it then; others close only with the distribution in hand.',
+    whatIDo:
+      'With "gross" I draft the gross PTU when no capped figure is given, and say the caps were not applied. With "capped_amount_required" I refuse to draft it without the capped figure and its source.',
+    ifSkipped: 'I draft the gross PTU when no capped figure is given, and say so.',
+    priority: 40,
+  },
+  {
     key: 'dias_aguinaldo',
     textKey: 'aguinaldo_days_per_year',
     jurisdictions: MEXICO_ONLY,
@@ -3339,6 +3365,51 @@ export const POLICY_CATALOG: PolicySpec[] = [
     ifSkipped:
       'I leave the returns out of the nominal income, as a deduction of the annual return.',
     priority: 43,
+  },
+  // #1486. Read by `readDeductionControlExclusion` (fiscal/deduction-control.ts),
+  // only from the payments the LISR reform of DOF 13-11-2026 reaches (2027 on).
+  {
+    key: 'isr_deduction_control_exclusion',
+    textKey: 'isr_deduction_control_exclusion',
+    jurisdictions: MEXICO_ONLY,
+    category: 'fiscal',
+    question:
+      'Is the company outside the deduction control of LISR Chapter X (art. 78-E), so that its provisional ISR ' +
+      'keeps the coefficient of art. 14 and applies its pending losses in full?',
+    impact:
+      'From the January 2027 payment, a company with accumulable income above 50 million pesos multiplies its ' +
+      '2027 coefficient by 1.0658 or 2.6162 (decree of DOF 13-11-2026, Artículo Segundo fr. I) and applies its ' +
+      'pending losses only up to half of the provisional profit (art. 78-D). An exclusion takes both out, and ' +
+      'the payment is lower.',
+    options: [
+      { value: 'none', label: 'None: the company is subject to the deduction control once it passes the threshold' },
+      { value: 'fr_iv_bankruptcy', label: 'Art. 78-E fr. IV: declared bankrupt under the Ley de Concursos Mercantiles' },
+      { value: 'fr_vi_under_five_years', label: 'Art. 78-E fr. VI: fewer than five fiscal years since its RFC registration, and not the successor of an earlier company with the same owners' },
+      { value: 'fr_vii_merger_or_split', label: 'Art. 78-E fr. VII: subsists or arose from a merger or a split, within the five years of fr. VI' },
+      { value: 'fr_viii_insurer', label: 'Art. 78-E fr. VIII: an insurance institution, in the operations of its object' },
+      { value: 'fr_ix_fuel_retailer', label: 'Art. 78-E fr. IX: sells, distributes or markets gasoline and diesel with the permit of art. 76 fr. II b) of the Ley del Sector Hidrocarburos' },
+    ],
+    defaultValue: 'none',
+    defaultRationale:
+      'LISR art. 78-E (DOF 13-11-2026) lists who is outside Chapter X, and the decree\'s Artículo Segundo fr. I ' +
+      'sends its own rule to the same list. Whether a company is in one of its fractions is a fact the books do ' +
+      'not hold (a bankruptcy ruling, the RFC registration date and who owned the company it succeeds, a merger, ' +
+      'an insurance licence, a fuel permit). None computes the higher payment: an exclusion that does not hold ' +
+      'leaves the payment short, with update and surcharges (CFF arts. 17-A and 21), while a payment that was ' +
+      'too high is on account of the year\'s tax (LISR art. 14, first paragraph; ADR-0006). Fractions I to III (the coordinated and the ' +
+      'agricultural regimes, maquila) are regimes this product does not keep, and fr. V excludes only the ' +
+      'benefit it names, not the company.',
+    whyAsking:
+      'Art. 78-E takes some companies out of the deduction control of Chapter X (the bankrupt, the recently ' +
+      'registered, those born of a merger or a split, insurers, fuel retailers), and each of those facts lives ' +
+      'outside the books: only the firm knows whether its company is one of them.',
+    whatIDo:
+      'From 2027, with none, the provisional ISR workpaper reads the accumulable income and the authorized ' +
+      'deductions captured with annual figure record, and applies the coefficient factor and the loss cap when ' +
+      'the company passes 50 million pesos. With an exclusion it computes with art. 14 alone and says so in a ' +
+      'warning.',
+    ifSkipped: 'I treat the company as subject to the deduction control once it passes the threshold.',
+    priority: 44,
   },
   // #297 · MNE-001-110. Decided by the owner in MNE-001-109: the exemption of
   // the law, configurable. Reader: `overtimeLaw` in payroll/mx/isr-exemption.ts,
