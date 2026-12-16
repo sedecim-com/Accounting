@@ -7295,6 +7295,30 @@
     },
     {
       "class": "policy-key",
+      "where": "ptu_provision_cap",
+      "es": "ptu_provision_cap",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English (MNE-001-889): whether `ptu close` may draft the gross PTU when no figure capped by LFT art. 127 fr. VIII is given."
+    },
+    {
+      "class": "policy-value",
+      "where": "ptu_provision_cap/gross",
+      "es": "gross",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English: without a capped figure the draft is the gross PTU, with the finding PTU-CAP-NOT-APPLIED."
+    },
+    {
+      "class": "policy-value",
+      "where": "ptu_provision_cap/capped_amount_required",
+      "es": "capped_amount_required",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English: the close is refused until the capped figure is given with its source."
+    },
+    {
+      "class": "policy-key",
       "where": "social_welfare_annual_uma",
       "es": "social_welfare_annual_uma",
       "en": null,
