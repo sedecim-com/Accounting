@@ -18,6 +18,7 @@ import { editAsset, type AssetChanges } from '../services/assets/asset-edit.js';
 import { retireAsset, undoAssetRetirement } from '../services/assets/asset-retire.js';
 import { disposeAsset } from '../services/assets/asset-dispose.js';
 import { restoreDisposedAsset } from '../services/assets/asset-restore.js';
+import { assetBookDiff } from '../services/assets/asset-book-diff.js';
 import {
   exigirLibroDelPanel,
   libroQueRige,
@@ -35,6 +36,7 @@ import {
   optionByKey,
   render,
   requireExplicitEntity,
+  resolveActiveEntity,
   usageError,
   withContext,
   withNote,
@@ -55,7 +57,8 @@ import { t } from '../i18n/index.js';
 // classes. `asset edit` (MNE-001-880) corrects an asset that has no live
 // depreciation row, and `asset retire` stops one that must not depreciate
 // any more. `asset dispose` (MNE-001-879) takes one off the books as a
-// draft, and `asset restore` undoes an approved disposal. The rest of the
+// draft, and `asset restore` undoes an approved disposal. `asset book diff`
+// (MNE-001-885) compares the posted book with the one kept unposted. The rest of the
 // family —`list`, `show`, the other `category` verbs— is phase 2 and is not registered here:
 // surface the catalog puts in another phase is worse than none.
 //
@@ -748,6 +751,56 @@ export function registerAssetCommand(program: Command, deps: AssetCommandDeps): 
       if (r.cfdi) err.write(`  ${t('assets.asset.restore.cfdi', { cfdi: r.cfdi })}\n`);
       if (dryRun) err.write(deps.palette.dim(`${t('dry_run_rolled_back')}\n`));
       if (opts.idempotencyKey) err.write(deps.palette.dim(`  ${t('assets.asset.restore.key_unneeded')}\n`));
+      return ExitCode.OK;
+    })
+  );
+
+  // ---- asset book diff (MNE-001-885, part 2) ---------------------------
+  // A read: the book the panel posts beside the one each run writes without
+  // posting, per asset, and the temporary difference (NIF D-4). The agent may
+  // call it. `--vs` and `--by-class` of the catalogue row wait for a third
+  // book and for classes on the row; two books exist today.
+  const book = describeCommand(asset.command('book').alias('libro'), 'help.asset.book.description');
+  const bookDiff = describeCommand(book.command('diff').alias('comparar'), 'help.asset.book.diff.description');
+  withOutput(withContext(bookDiff));
+  optionByKey(bookDiff, '--as-of <date>', 'help.asset.book.diff.option.as_of');
+  declareRisk(bookDiff, { risk: 'lectura', agent: true, remote: 'server', fileOutputs: ['output'] });
+  bookDiff.addHelpText('after', () => `\n${t('help.asset.book.diff.footer')}\n`);
+  bookDiff.action((opts: CommonOpts & { asOf?: string }) =>
+    run(async () => {
+      const asOf = opts.asOf === undefined ? undefined : exigirFecha('--as-of', opts.asOf);
+      bootstrapTenant(opts.tenant);
+      const { ctx } = await resolveActiveEntity(
+        { entity: opts.entity },
+        { home: deps.home, warn: (m) => process.stderr.write(deps.palette.yellow(`${m}\n`)) }
+      );
+      const diff = await assetBookDiff(ctx.tenantId, ctx.entityId, asOf);
+      render(
+        diff.rows.map((r) => ({
+          asset_number: r.asset_number,
+          asset_name: r.asset_name,
+          months: r.months,
+          book_amount: r.book_amount,
+          tax_amount: r.tax_amount,
+          difference_amount: r.difference_amount,
+        })),
+        { ...opts, idField: 'asset_number', numeric: ['months', 'book_amount', 'tax_amount', 'difference_amount'] }
+      );
+      const err = process.stderr;
+      const other = diff.governing_book === 'book' ? 'tax' : 'book';
+      err.write(deps.palette.dim(`${t('assets.book_diff.summary', {
+        date: diff.as_of, book: diff.governing_book, base: diff.base,
+        bookAmount: diff.totals.book_amount, taxAmount: diff.totals.tax_amount, difference: diff.totals.difference_amount,
+      })}\n`));
+      for (const r of diff.rows.filter((x) => x.missing_months.length > 0)) {
+        err.write(deps.palette.yellow(`  ⚠ ${t('assets.book_diff.missing', {
+          asset: r.asset_number, book: other, governing: diff.governing_book,
+          count: r.missing_months.length, months: r.missing_months.join(', '),
+        })}\n`));
+      }
+      for (const number of diff.locked) {
+        err.write(deps.palette.yellow(`  ⚠ ${t('assets.book_diff.locked', { asset: number, book: other, base: diff.base })}\n`));
+      }
       return ExitCode.OK;
     })
   );

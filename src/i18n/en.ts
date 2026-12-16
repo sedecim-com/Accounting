@@ -84,8 +84,13 @@ export const EN = {
   'error.INVOICE_ALREADY_POSTED': "{invoice} already has an entry or is not this entity's: no second one is linked.",
   'error.FX_RATE_MISSING.document':
     "{bill} is in {currency} and the books in {functional}, but its exchange_rate is {rate, select, none {null} other {{rate}}} (the capture default). Record the document's exchange rate before approving it: without it the liability would be posted unconverted and lose its origin (NIF B-15).",
-  'error.FX_AR_ON_ACCOUNT_NOT_WIRED':
-    "{payment} leaves {amount} {currency} on the customer's account: a balance on account in another currency is not yet applied or unapplied with conversion.",
+  // MNE-001-955 part 3 · cash a collection in another currency leaves on account stays in it, at its rate; these still refuse.
+  'error.FX_AR_ON_ACCOUNT_NOT_WIRED.bank_amount':
+    "The receipt in {currency} leaves {amount} {currency} on the customer's account and goes through a bank account kept in another currency (--bank-amount). Whether the cash left on account takes the bank's rate or the published one is not decided yet, so nothing was recorded: apply the whole receipt to invoices in {currency}, or record it without --bank-amount into an account in {currency}.",
+  'error.FX_AR_ON_ACCOUNT_NOT_WIRED.advance_vat':
+    "The receipt in {currency} leaves {amount} {currency} on the customer's account as an advance that causes {vat} {currency} of VAT when collected (LIVA art. 1-B). An advance's VAT in another currency, and its cancellation when the advance is applied, are not posted yet, so nothing was recorded: apply the whole receipt to invoices in {currency}.",
+  'error.FX_AR_ON_ACCOUNT_NOT_WIRED.withholding':
+    "Applying {amount} {currency} of cash on account in {currency} with a customer withholding is not posted yet: the withholding would have to be converted too. Nothing was written; apply the cash without the withholding.",
   // MNE-001-955 part 2 · `credit-note issue` (and `cfdi post`) of a note in another currency than the books': it
   // posts at its invoice's rate; these are the notes that have no such rate, or whose VAT was caused at another.
   'error.FX_CREDIT_NOTE_NOT_WIRED.no_invoice':
@@ -397,8 +402,6 @@ export const EN = {
     'The advance comes in {currency} and this entity keeps its books in {functional}. I do not record it converted, because the rate and its source are decided by the firm in the policy `fuente_tipo_cambio`, not by me; and I do not record it unconverted, because it would post a figure in another currency as if it were in this one. Apply the {side, select, cliente {receipt} other {payment}} to a document in its currency, or record the advance in {functional}.',
   'error.VALIDATION_ERROR.payment.vendor_unresolved': 'The vendor of the payment could not be determined.',
   'error.VALIDATION_ERROR.payment.customer_unresolved': 'The customer of the receipt could not be determined.',
-  'error.FX_AR_ON_ACCOUNT_NOT_WIRED.receipt':
-    "The receipt in {currency} leaves {amount} on the customer's account. A balance on account in another currency cannot be applied or unapplied with conversion yet, so I do not record it: apply the whole receipt to invoices in {currency}.",
   // The documents a payment or a receipt settles
   'error.VALIDATION_ERROR.payment.bill_not_payable':
     '{bill} is "{status}" and only a bill in {payable} can be paid: its liability has to be in the ledger first.',
@@ -1300,6 +1303,28 @@ export const EN = {
   'assets.depreciation.unposted_failed':
     'The {book} book was not written for {detail}. Nothing posted depends on it.',
   // ---- end of MNE-001-885 ----
+  // ---- MNE-001-885, part 2 · asset book diff: the two books per asset (issue #1069) ----
+  'help.asset.book.description': 'The two depreciation books: the one the panel posts and the one kept beside it unposted',
+  'help.asset.book.diff.description':
+    'Per asset, the book and the tax depreciation through a date, and the temporary difference between them (tax − book)',
+  'help.asset.book.diff.option.as_of':
+    'the last day counted (YYYY-MM-DD): a month counts when it ends on or before it; today in the entity\'s time zone when omitted',
+  'help.asset.book.diff.footer':
+    'The book the panel posts (base_depreciacion) is read from its live rows, what the ledger holds; the other one from the rows each run writes without posting, over the same months. A month whose entry was reversed and not run again is in neither column; past the end of the posted schedule the other book keeps counting. An asset disposed of by the date is left out. Nothing is written.\n' +
+    '\nExamples:\n' +
+    '  The year, per asset:\n' +
+    '    mnemosine asset book diff --as-of 2026-12-31\n' +
+    '  As a file for the deferred-tax working paper:\n' +
+    '    mnemosine asset book diff --as-of 2026-12-31 --format csv -o diferencias-2026.csv',
+  /** `asset book diff`: the line after the table. Amounts at the cent, as stored. */
+  'assets.book_diff.summary':
+    'As of {date} the {book} book is the one posted (base_depreciacion = {base}). Total: book {bookAmount}, tax {taxAmount}, difference (tax − book) {difference}.',
+  /** `months` lists YYYY-MM months the governing book posted and the other book has no row for. */
+  'assets.book_diff.missing':
+    '{asset}: the {book} book has no row for {months}, which the {governing} book posted, so its column leaves {count, plural, one {that month} other {those months}} out. The next depreciation run writes {count, plural, one {it} other {them}} (mnemosine depreciation post, or the close).',
+  'assets.book_diff.locked':
+    '{asset} is not compared: it posted rows on the {book} book, which the panel does not post now (base_depreciacion = {base}). The monthly run refuses it for the same reason.',
+  // ---- end of MNE-001-885, part 2 ----
   // ---- MNE-001-880 · asset edit: an asset with no live depreciation row is corrected (issue #1069) ----
   /** `asset edit`: a live row exists. `entries` names up to six of its entries, `more` counts the rest. */
   'error.VALIDATION_ERROR.asset.edit_has_posted_months':
