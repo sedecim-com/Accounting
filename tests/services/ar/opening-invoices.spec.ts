@@ -110,6 +110,42 @@ describe('planOpeningInvoices', () => {
     expect(r.findings[0].mensaje).toContain('"1120"');
   });
 
+  it('#1510: with documents on the role account, those of another receivable account stay opening lines, under a warning that names them', () => {
+    // 105-001 (role cxc) = 116,000.00 at 16 %, parked whole on 209-001; 107-001 Deudores diversos carries two more.
+    const p = plan(
+      [
+        doc({ documento: 'A-1', importe: '116000.00', ivaRate: '0.16' }),
+        // At 16 % it would add 689.66 of IVA the opening never parked; without a rate it would block: neither counts.
+        doc({ cuenta: '107-001', documento: 'D-1', contraparte: 'Juan Perez', importe: '5000.00', ivaRate: '0.16' }),
+        doc({ cuenta: '107-001', documento: 'D-2', contraparte: 'Juan Perez', importe: '1000.00', ivaRate: undefined }),
+      ],
+      { '105-001': 'cxc', '107-001': 'cxc' }
+    );
+    const parked = { code: '209-001', accountId: 'id-209-001', debit: null, credit: '16000.0000', description: 'IVA' };
+    const r = planOpeningInvoices({ ...p, lines: [...p.lines, parked] }, CTX);
+    expect(r.drafts.map((d) => [d.accountCode, d.number, d.amount, d.iva?.tax])).toEqual([
+      ['105-001', 'A-1', '116000.0000', '16000.0000'],
+    ]);
+    expect(r.findings).toEqual([
+      expect.objectContaining({
+        regla: 'APE-CXC-FUERA-DEL-ROL', severidad: 'aviso', numCta: '107-001',
+        messageKey: {
+          key: 'migration.opening.receivable_outside_role',
+          params: { account: '107-001', roleAccount: '105-001', count: 2, documents: 'D-1, D-2' },
+        },
+      }),
+    ]);
+
+    // The block stays where it was: the role account has no document while another receivable account does.
+    const elsewhere = planOpeningInvoices(
+      plan([doc({ cuenta: '107-001', documento: 'D-1', importe: '5000.00' })], { '105-001': 'cxc', '107-001': 'cxc' }),
+      CTX
+    );
+    expect(elsewhere.findings).toEqual([
+      expect.objectContaining({ regla: 'APE-CXC-OTRA-CUENTA', severidad: 'bloquea', numCta: '107-001' }),
+    ]);
+  });
+
   it('a credit balance is not an invoice: it blocks instead of leaving the subledger short', () => {
     const r = planOpeningInvoices(plan([doc({ documento: 'NC-1', importe: '-500.00' })]), CTX);
     expect(rules(r)).toEqual(['APE-CXC-SALDO-A-FAVOR']);

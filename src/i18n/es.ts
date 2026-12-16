@@ -7547,6 +7547,13 @@ export const ES: Record<keyof typeof EN, string> = {
     'fuera del asiento y la nombra ({doctrine}).',
   'migration.opening.memorandum_excluded_header':
     'Cuentas de orden fuera del asiento, con el saldo que declara el origen ({doctrine}):',
+  // ---- Decision review #1510: receivables on another account than the receivables role's ----
+  'migration.opening.receivable_outside_role':
+    '{count, plural, one {El documento de clientes de "{account}" entra} other {Los # documentos de clientes de ' +
+    '"{account}" entran}} como renglones de la apertura, NO como facturas de clientes: el rol "cxc" apunta a "{roleAccount}", la única ' +
+    'cuenta que los cobros abonan y que `ar reconcile` concilia. Si "{account}" es la cuenta de clientes, apunta ' +
+    'el rol ahí (mnemosine account role set cxc {account}) antes de cargar: {documents}.',
+  // ---- end of #1510 ----
   // ---- MNE-001-946 (#1078): the IVA inside an open receivable of the opening ----
   'migration.opening.receivable_rate_invalid':
     '«{document}» trae ivaRate «{rate}». Se espera la TasaOCuota del CFDI (0.16, 0.08, 0) o «exento».',
