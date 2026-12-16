@@ -3504,6 +3504,30 @@ export const EN = {
     'A deduction: the nominal income is gross, and the returns wait for the annual return',
   'policy.provisional_isr_sales_returns.option.net_of_income':
     'Net of income: the returns of the year are subtracted from the nominal income',
+  'policy.isr_deduction_control_exclusion.question':
+    'Is the company outside the deduction control of LISR Chapter X (art. 78-E), so that its provisional ISR keeps the coefficient of art. 14 and applies its pending losses in full?',
+  'policy.isr_deduction_control_exclusion.impact':
+    'From the January 2027 payment, a company with accumulable income above 50 million pesos multiplies its 2027 coefficient by 1.0658 or 2.6162 (decree of DOF 13-11-2026, Artículo Segundo fr. I) and applies its pending losses only up to half of the provisional profit (art. 78-D). An exclusion takes both out, and the payment is lower.',
+  'policy.isr_deduction_control_exclusion.rationale':
+    'LISR art. 78-E (DOF 13-11-2026) lists who is outside Chapter X, and the decree\'s Artículo Segundo fr. I sends its own rule to the same list. Whether a company is in one of its fractions is a fact the books do not hold (a bankruptcy ruling, the RFC registration date and who owned the company it succeeds, a merger, an insurance licence, a fuel permit). None computes the higher payment: an exclusion that does not hold leaves the payment short, with update and surcharges (CFF arts. 17-A and 21), while a payment that was too high is on account of the year\'s tax (LISR art. 14, first paragraph; ADR-0006). Fractions I to III (the coordinated and the agricultural regimes, maquila) are regimes this product does not keep, and fr. V excludes only the benefit it names, not the company.',
+  'policy.isr_deduction_control_exclusion.why':
+    'Art. 78-E takes some companies out of the deduction control of Chapter X (the bankrupt, the recently registered, those born of a merger or a split, insurers, fuel retailers), and each of those facts lives outside the books: only the firm knows whether its company is one of them.',
+  'policy.isr_deduction_control_exclusion.what':
+    'From 2027, with none, the provisional ISR workpaper reads the accumulable income and the authorized deductions captured with annual figure record, and applies the coefficient factor and the loss cap when the company passes 50 million pesos. With an exclusion it computes with art. 14 alone and says so in a warning.',
+  'policy.isr_deduction_control_exclusion.if_skipped':
+    'I treat the company as subject to the deduction control once it passes the threshold.',
+  'policy.isr_deduction_control_exclusion.option.none':
+    'None: the company is subject to the deduction control once it passes the threshold',
+  'policy.isr_deduction_control_exclusion.option.fr_iv_bankruptcy':
+    'Art. 78-E fr. IV: declared bankrupt under the Ley de Concursos Mercantiles',
+  'policy.isr_deduction_control_exclusion.option.fr_vi_under_five_years':
+    'Art. 78-E fr. VI: fewer than five fiscal years since its RFC registration, and not the successor of an earlier company with the same owners',
+  'policy.isr_deduction_control_exclusion.option.fr_vii_merger_or_split':
+    'Art. 78-E fr. VII: subsists or arose from a merger or a split, within the five years of fr. VI',
+  'policy.isr_deduction_control_exclusion.option.fr_viii_insurer':
+    'Art. 78-E fr. VIII: an insurance institution, in the operations of its object',
+  'policy.isr_deduction_control_exclusion.option.fr_ix_fuel_retailer':
+    'Art. 78-E fr. IX: sells, distributes or markets gasoline and diesel with the permit of art. 76 fr. II b) of the Ley del Sector Hidrocarburos',
   'policy.overtime_isr_exemption.question':
     'Do you apply the ISR exemption of LISR art. 93 fr. I to the overtime you pay?',
   'policy.overtime_isr_exemption.impact':
@@ -9266,7 +9290,10 @@ export const EN = {
     '  Its amendment, filed later: a new capture that takes over, and the earlier one stays:\n' +
     '    mnemosine annual figure record --kind profit_coefficient --value 0.0900 --year 2025 --filed-on 2026-05-02 --source "operation 000222" --json\n' +
     '  The pending tax losses of that return, updated through December 2025; zero is captured too:\n' +
-    '    mnemosine annual figure record --kind pending_tax_losses --value 30000.00 --updated-through 2025-12 --year 2025 --filed-on 2026-03-20 --source "operation 000111"',
+    '    mnemosine annual figure record --kind pending_tax_losses --value 30000.00 --updated-through 2025-12 --year 2025 --filed-on 2026-03-20 --source "operation 000111"\n' +
+    '  The accumulable income and the authorized deductions of the 2026 return, which the 2027 payments of a company above 50 million pesos need (LISR art. 78-D, decree of DOF 13-11-2026):\n' +
+    '    mnemosine annual figure record --kind accumulable_income --value 60000000.00 --year 2026 --filed-on 2027-02-10 --source "operation 000333"\n' +
+    '    mnemosine annual figure record --kind authorized_deductions --value 57000000.00 --year 2026 --filed-on 2027-02-10 --source "operation 000333"',
   'annual.figure.kind_invalid': '--kind "{value}" is not a figure this command records: use {kinds}. Nothing was written.',
   'annual.figure.value_invalid': '--value "{value}" is not valid: use zero or more, with up to fifteen digits before the point and four decimals (for example 0.0875). Nothing was written.',
   'annual.figure.year_invalid': '--year "{value}" is not valid: use the four digits of the return\'s fiscal year, from {min} to {max}. Nothing was written.',
@@ -9280,6 +9307,17 @@ export const EN = {
   'annual.figure.updated_through_after_target': '--updated-through {value} is after {target}: the losses of the {year} return are applied by the next year\'s payments, which update them to that June at most (LISR art. 57). Nothing was written.',
   'annual.figure.dry_run': 'Dry run: the capture is valid; nothing was written.',
   'annual.figure.next': 'Next: `mnemosine filing workpaper generate --period <YYYY-MM> --form isr`.',
+  // #1486 · the deduction control of the LISR reform of DOF 13-11-2026 in the provisional ISR
+  'isr_workpaper.finding.deduction_control_excluded':
+    'The company declares itself outside the deduction control (isr_deduction_control_exclusion = {exclusion}, LISR art. 78-E): the payment applies neither the coefficient factor of the decree of DOF 13-11-2026 nor the loss cap of art. 78-D.',
+  'isr_workpaper.finding.no_return_filed':
+    'No capture says which annual return was filed by {dueOn}, and the {payment} payments of a company above 50 million pesos depend on the last return filed (decree of DOF 13-11-2026, Artículo Segundo fr. I). Capture its accumulable income: `mnemosine annual figure record --kind accumulable_income --year <year>`.',
+  'isr_workpaper.finding.no_accumulable_income_filed':
+    'The accumulable income of the {year} return, the last one filed by {dueOn}, is not captured: the {payment} payments multiply the coefficient by a factor when it passes 50 million pesos (decree of DOF 13-11-2026, Artículo Segundo fr. I). Capture it, also when it is lower: `mnemosine annual figure record --kind accumulable_income --year {year}`.',
+  'isr_workpaper.finding.no_authorized_deductions':
+    'The {year} return shows accumulable income above 50 million pesos, and its authorized deductions, which decide the coefficient factor (1.0658 or 2.6162), are not captured (decree of DOF 13-11-2026, Artículo Segundo fr. I a)). Capture them: `mnemosine annual figure record --kind authorized_deductions --year {year}`.',
+  'isr_workpaper.finding.no_accumulable_income_previous':
+    'The payment applies pending losses of the {year} return, and the accumulable income of that return is not captured: above 50 million pesos, the losses reduce at most half of the profit (LISR art. 78-D). Capture it, also when it is lower: `mnemosine annual figure record --kind accumulable_income --year {year}`.',
   // ==== MNE-001-298 · ptu close (issue #111) ====
   'help.ptu.description': 'The workers\' share in profits (PTU, LFT art. 117-131)',
   'help.ptu.close.description': 'Propose the PTU of the year as a draft entry in period 13, from the three figures of LISR art. 9 with their source',

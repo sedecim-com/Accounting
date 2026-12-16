@@ -157,6 +157,8 @@ describe('the provisional ISR\'s withholding — read per entry through report-s
     (queryTrialBalanceRows as unknown as Mock).mockResolvedValue([]);
     const client = clientAnswering([
       [/FROM legal_entities/, [{ tax_regime: '601' }]],
+      // #1486 · the deduction control's factors and loss share, all 1.0000 in 2026: art. 14 alone.
+      [/FROM legal_parameters/, [{ value: '1.0000', unit: 'factor', effectiveFrom: '2014-01-01', sourceUrl: 'https://example.invalid/lisr' }]],
       [/FROM account_roles/, [{ account_id: 'acc-1145', role: 'isr_retenido_a_favor' }]],
       [/customer_credit_transfer/, []],
       [/je\.reverses_entry_id, a\.code/, ledger],
