@@ -1104,6 +1104,41 @@ describe('us_futa_credit_reduction_accrual — the text names its reader and cit
   });
 });
 
+// MNE-001-889 (#1419). Whether `ptu close` may draft the gross PTU when no
+// figure capped by LFT art. 127 fr. VIII is given. The text names its reader
+// and when it reads; the default is gross; it cites LFT art. 127 fr. VIII as
+// nif-registro.md quotes it, and NIF D-3 only as the corpus summarises it.
+describe('ptu_provision_cap — the text names its reader, the default is gross, and it cites what the corpus carries', () => {
+  const s = spec('ptu_provision_cap');
+
+  it('ptu.ts reads it once, only without the capped figure, and knows its two values; the default is gross', () => {
+    expect(s.impact).toMatch(/^ptu\.ts reads it only when `ptu close` comes without --capped-amount/);
+    const files = sourcesNamed('ptu.ts').filter((f) => f.includes(path.join('services', 'accruals')));
+    expect(files).toHaveLength(1);
+    const reader = fs.readFileSync(files[0], 'utf8');
+    expect(reader).toMatch(/PTU_PROVISION_CAP_POLICY = 'ptu_provision_cap'/);
+    expect(reader).toMatch(/PTU_PROVISION_CAPS = \['gross', 'capped_amount_required'\] as const/);
+    expect(reader.match(/getPolicy\(ctx, PTU_PROVISION_CAP_POLICY, client\)/g)).toHaveLength(1);
+    expect(reader).toMatch(/if \(!cap\) \{\n\s+if \(\(await readPtuProvisionCap\(/);
+    expect(s.defaultValue).toBe('gross');
+    expect(s.options.map((o) => o.value)).toEqual(['gross', 'capped_amount_required']);
+    expect(s.ifSkipped).toMatch(/I draft the gross PTU/);
+  });
+
+  it('cites LFT art. 127 fr. VIII, NIF D-3 and ADR-0006, the same in English and in Spanish, as the corpus carries them', () => {
+    const manual = fs.readFileSync(path.join(ROOT, 'src/ai/docs/nif-registro.md'), 'utf8');
+    expect(manual).toContain('«El monto de la participación de utilidades tendrá como límite máximo tres meses del salario del trabajador o el promedio de la participación recibida en los últimos tres años; se aplicará el monto que resulte más favorable al trabajador, y»');
+    expect(manual).toMatch(/https:\/\/www\.diputados\.gob\.mx\/LeyesBiblio\/pdf\/LFT\.pdf/);
+    expect(manual).toMatch(/la causada del ejercicio se provisiona\s+contra resultados del mismo ejercicio/);
+    const norms = (text: string): string[] =>
+      [...new Set([...text.matchAll(/\b(NIF [A-E]-\d+|ADR-\d+|LFT art\. \d+(?: fr\. [IVX]+)?|LISR|CFF)\b/g)].map((m) => m[1]))].sort();
+    expect(s.defaultRationale).toBe(t('policy.ptu_provision_cap.rationale', {}, 'en'));
+    expect(s.impact).toBe(t('policy.ptu_provision_cap.impact', {}, 'en'));
+    expect(norms(s.defaultRationale)).toEqual(['ADR-0006', 'LFT art. 127 fr. VIII', 'NIF D-3']);
+    expect(norms(t('policy.ptu_provision_cap.rationale', {}, 'es'))).toEqual(['ADR-0006', 'LFT art. 127 fr. VIII', 'NIF D-3']);
+  });
+});
+
 // MNE-001-957 (#1068). The two boxes of the close checklist for the steps
 // `closing run` takes and `close` did not ask for. Each text names the box
 // and its reader, says what each answer does to close and close --hard, and
