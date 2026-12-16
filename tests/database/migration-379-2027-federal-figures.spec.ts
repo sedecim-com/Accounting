@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 // ============================================================
-// #1515 · Migration 378 loads the 2027 STANDARD and Form W-4 Step 2 checkbox schedules
+// #1515 · Migration 379 loads the 2027 STANDARD and Form W-4 Step 2 checkbox schedules
 // of Pub 15-T (2027) into tax_tables, the 2027 rows of Worksheet 1A lines 1g and 1k,
 // and the 2027 Social Security wage base of the draft Pub 15 (2027).
 //
@@ -13,7 +13,7 @@ import { join } from 'node:path';
 
 const sql = (): string =>
   readFileSync(
-    join(process.cwd(), 'src/database/migrations/378_the_2027_fit_tables_and_social_security_wage_base_come_from_the_irs.sql'),
+    join(process.cwd(), 'src/database/migrations/379_the_2027_fit_tables_and_social_security_wage_base_come_from_the_irs.sql'),
     'utf8'
   );
 const flat = (): string => sql().replace(/[ \t]+/g, ' ');
@@ -75,7 +75,7 @@ const CHECKBOX_2027: Row[] = [
   ['fit_w4_step2_checkbox', 'head_of_household', 8, 343138, null, '98680.00', '0.37'],
 ];
 
-describe('migration 378 · the 2027 schedules of Pub 15-T', () => {
+describe('migration 379 · the 2027 schedules of Pub 15-T', () => {
   it.each([...STANDARD_2027, ...CHECKBOX_2027])('%s %s bracket %i equals Pub 15-T (2027)', (type, fs, order, low, high, base, rate) => {
     const re = new RegExp(
       `\\('${type}', '${fs}', ${order}, ${low}, ${high ?? 'NULL'}, ${base.replace('.', '\\.')}, ${rate.replace('.', '\\.')}\\)`
@@ -107,7 +107,7 @@ describe('migration 378 · the 2027 schedules of Pub 15-T', () => {
   });
 });
 
-describe('migration 378 · legal_parameters from 2027-01-01', () => {
+describe('migration 379 · legal_parameters from 2027-01-01', () => {
   it.each([
     ['fit.w4_line_1g.married_jointly', '12900.0000', 'https://www.irs.gov/pub/irs-pdf/p15t.pdf'],
     ['fit.w4_line_1g.other', '8600.0000', 'https://www.irs.gov/pub/irs-pdf/p15t.pdf'],
