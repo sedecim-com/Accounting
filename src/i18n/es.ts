@@ -3185,6 +3185,30 @@ export const ES: Record<keyof typeof EN, string> = {
     'Deducción: los ingresos nominales son brutos y las devoluciones esperan a la declaración anual',
   'policy.provisional_isr_sales_returns.option.net_of_income':
     'Netas del ingreso: las devoluciones del ejercicio se restan de los ingresos nominales',
+  'policy.isr_deduction_control_exclusion.question':
+    '¿La sociedad está fuera del control de deducciones del Capítulo X de la LISR (art. 78-E), de modo que su ISR provisional conserva el coeficiente del art. 14 y aplica completas sus pérdidas pendientes?',
+  'policy.isr_deduction_control_exclusion.impact':
+    'Desde el pago de enero de 2027, una sociedad con ingresos acumulables de más de 50 millones de pesos multiplica su coeficiente de 2027 por 1.0658 o 2.6162 (decreto del DOF 13-11-2026, Artículo Segundo fr. I) y aplica sus pérdidas pendientes sólo hasta la mitad de la utilidad del pago provisional (art. 78-D). Una exclusión quita las dos cosas, y el pago es menor.',
+  'policy.isr_deduction_control_exclusion.rationale':
+    'El art. 78-E de la LISR (DOF 13-11-2026) lista a quienes quedan fuera del Capítulo X, y el Artículo Segundo fr. I del decreto remite su propia regla a la misma lista. Si una sociedad cae en alguna de sus fracciones es un hecho que los libros no guardan (una sentencia de quiebra, la fecha de inscripción en el RFC y de quién era la sociedad a la que sucede, una fusión, una autorización de seguros, un permiso de combustibles). Ninguna calcula el pago mayor: una exclusión que no se sostiene deja el pago corto, con actualización y recargos (CFF arts. 17-A y 21), mientras que un pago de más queda a cuenta del impuesto del ejercicio (LISR art. 14, primer párrafo; ADR-0006). Las fracciones I a III (los regímenes de coordinados y agrícola, la maquila) son regímenes que este producto no lleva, y la fr. V excluye sólo el beneficio que nombra, no a la sociedad.',
+  'policy.isr_deduction_control_exclusion.why':
+    'El art. 78-E saca del control de deducciones del Capítulo X a algunas sociedades (las declaradas en quiebra, las de inscripción reciente, las nacidas de una fusión o una escisión, las aseguradoras, las gasolineras), y cada uno de esos hechos vive fuera de los libros: sólo el despacho sabe si la suya es una de ellas.',
+  'policy.isr_deduction_control_exclusion.what':
+    'Desde 2027, con none, el papel de trabajo del ISR provisional lee los ingresos acumulables y las deducciones autorizadas capturados con annual figure record, y aplica el factor del coeficiente y el tope de pérdidas cuando la sociedad pasa de 50 millones de pesos. Con una exclusión calcula con el art. 14 solo y lo dice en un aviso.',
+  'policy.isr_deduction_control_exclusion.if_skipped':
+    'Trato a la sociedad como sujeta al control de deducciones en cuanto pasa del umbral.',
+  'policy.isr_deduction_control_exclusion.option.none':
+    'Ninguna: la sociedad queda sujeta al control de deducciones en cuanto pasa del umbral',
+  'policy.isr_deduction_control_exclusion.option.fr_iv_bankruptcy':
+    'Art. 78-E fr. IV: declarada en quiebra en términos de la Ley de Concursos Mercantiles',
+  'policy.isr_deduction_control_exclusion.option.fr_vi_under_five_years':
+    'Art. 78-E fr. VI: menos de cinco ejercicios desde su inscripción en el RFC, y no sucede a una sociedad anterior con los mismos socios',
+  'policy.isr_deduction_control_exclusion.option.fr_vii_merger_or_split':
+    'Art. 78-E fr. VII: subsiste o surge de una fusión o una escisión, dentro de los cinco ejercicios de la fr. VI',
+  'policy.isr_deduction_control_exclusion.option.fr_viii_insurer':
+    'Art. 78-E fr. VIII: una institución de seguros, en las operaciones propias de su objeto',
+  'policy.isr_deduction_control_exclusion.option.fr_ix_fuel_retailer':
+    'Art. 78-E fr. IX: expende, distribuye o comercializa gasolinas y diésel con el permiso del art. 76 fr. II b) de la Ley del Sector Hidrocarburos',
   'policy.overtime_isr_exemption.question':
     '¿Aplicas a las horas extra que pagas la exención de ISR del art. 93 fr. I de la LISR?',
   'policy.overtime_isr_exemption.impact':
@@ -8246,7 +8270,10 @@ export const ES: Record<keyof typeof EN, string> = {
     '  Su complementaria, presentada después: una captura nueva que queda vigente, y la anterior se conserva:\n' +
     '    mnemosine annual figure record --kind profit_coefficient --value 0.0900 --year 2025 --filed-on 2026-05-02 --source "operación 000222" --json\n' +
     '  Las pérdidas fiscales pendientes de esa declaración, actualizadas a diciembre de 2025; cero también se captura:\n' +
-    '    mnemosine annual figure record --kind pending_tax_losses --value 30000.00 --updated-through 2025-12 --year 2025 --filed-on 2026-03-20 --source "operación 000111"',
+    '    mnemosine annual figure record --kind pending_tax_losses --value 30000.00 --updated-through 2025-12 --year 2025 --filed-on 2026-03-20 --source "operación 000111"\n' +
+    '  Los ingresos acumulables y las deducciones autorizadas de la declaración de 2026, que necesitan los pagos de 2027 de una sociedad de más de 50 millones de pesos (LISR art. 78-D, decreto del DOF 13-11-2026):\n' +
+    '    mnemosine annual figure record --kind accumulable_income --value 60000000.00 --year 2026 --filed-on 2027-02-10 --source "operación 000333"\n' +
+    '    mnemosine annual figure record --kind authorized_deductions --value 57000000.00 --year 2026 --filed-on 2027-02-10 --source "operación 000333"',
   'annual.figure.kind_invalid': '--kind "{value}" no es una cifra que este comando registre: usa {kinds}. No se escribió nada.',
   'annual.figure.value_invalid': '--value "{value}" no es válido: usa cero o más, con hasta quince dígitos antes del punto y cuatro decimales (por ejemplo 0.0875). No se escribió nada.',
   'annual.figure.year_invalid': '--year "{value}" no es válido: usa los cuatro dígitos del ejercicio de la declaración, de {min} a {max}. No se escribió nada.',
@@ -8260,6 +8287,17 @@ export const ES: Record<keyof typeof EN, string> = {
   'annual.figure.updated_through_after_target': '--updated-through {value} es posterior a {target}: las pérdidas de la declaración de {year} las aplican los pagos del ejercicio siguiente, que las actualizan a lo más a ese junio (LISR art. 57). No se escribió nada.',
   'annual.figure.dry_run': 'Simulación: la captura es válida; no se escribió nada.',
   'annual.figure.next': 'Sigue: `mnemosine filing workpaper generate --period <AAAA-MM> --form isr`.',
+  // #1486 · the deduction control of the LISR reform of DOF 13-11-2026 in the provisional ISR
+  'isr_workpaper.finding.deduction_control_excluded':
+    'La sociedad se declara fuera del control de deducciones (isr_deduction_control_exclusion = {exclusion}, LISR art. 78-E): el pago no aplica el factor del coeficiente del decreto del DOF 13-11-2026 ni el tope de pérdidas del art. 78-D.',
+  'isr_workpaper.finding.no_return_filed':
+    'Ninguna captura dice qué declaración anual se había presentado al {dueOn}, y los pagos de {payment} de una sociedad de más de 50 millones de pesos dependen de la última declaración presentada (decreto del DOF 13-11-2026, Artículo Segundo fr. I). Captura sus ingresos acumulables: `mnemosine annual figure record --kind accumulable_income --year <ejercicio>`.',
+  'isr_workpaper.finding.no_accumulable_income_filed':
+    'No están capturados los ingresos acumulables de la declaración de {year}, la última presentada al {dueOn}: los pagos de {payment} multiplican el coeficiente por un factor cuando pasan de 50 millones de pesos (decreto del DOF 13-11-2026, Artículo Segundo fr. I). Captúralos, también cuando son menores: `mnemosine annual figure record --kind accumulable_income --year {year}`.',
+  'isr_workpaper.finding.no_authorized_deductions':
+    'La declaración de {year} muestra ingresos acumulables de más de 50 millones de pesos, y no están capturadas sus deducciones autorizadas, que deciden el factor del coeficiente (1.0658 o 2.6162; decreto del DOF 13-11-2026, Artículo Segundo fr. I a)). Captúralas: `mnemosine annual figure record --kind authorized_deductions --year {year}`.',
+  'isr_workpaper.finding.no_accumulable_income_previous':
+    'El pago aplica pérdidas pendientes de la declaración de {year}, y no están capturados los ingresos acumulables de esa declaración: con más de 50 millones de pesos, las pérdidas disminuyen a lo más la mitad de la utilidad (LISR art. 78-D). Captúralos, también cuando son menores: `mnemosine annual figure record --kind accumulable_income --year {year}`.',
   // ==== MNE-001-298 · ptu close (issue #111) ====
   'help.ptu.description': 'La participación de los trabajadores en las utilidades (PTU, LFT art. 117-131)',
   'help.ptu.close.description': 'Propone la PTU del ejercicio como póliza borrador en el periodo 13, desde las tres cifras del art. 9 LISR con su fuente',
