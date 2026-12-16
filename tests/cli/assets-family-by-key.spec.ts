@@ -58,6 +58,7 @@ vi.mock('../../src/services/assets/asset-edit.js', () => ({ editAsset: vi.fn() }
 vi.mock('../../src/services/assets/asset-retire.js', () => ({ retireAsset: vi.fn(), undoAssetRetirement: vi.fn() }));
 vi.mock('../../src/services/assets/asset-restore.js', () => ({ restoreDisposedAsset: vi.fn() }));
 vi.mock('../../src/services/assets/asset-dispose.js', () => ({ disposeAsset: vi.fn() }));
+vi.mock('../../src/services/assets/asset-book-diff.js', () => ({ assetBookDiff: vi.fn() }));
 vi.mock('node:readline/promises', () => ({
   createInterface: vi.fn(() => ({ question: vi.fn(async () => 'quizá'), close: vi.fn() })),
 }));
@@ -73,6 +74,7 @@ import { editAsset } from '../../src/services/assets/asset-edit.js';
 import { retireAsset, undoAssetRetirement } from '../../src/services/assets/asset-retire.js';
 import { restoreDisposedAsset } from '../../src/services/assets/asset-restore.js';
 import { disposeAsset } from '../../src/services/assets/asset-dispose.js';
+import { assetBookDiff, type BookDiff } from '../../src/services/assets/asset-book-diff.js';
 import { t } from '../../src/i18n/index.js';
 import { resetLanguage, setLanguage } from '../../src/i18n/index.js';
 import type { PlanDeDepreciacion } from '../../src/services/assets/depreciation-plan.js';
@@ -925,5 +927,85 @@ describe('MNE-001-1028 part 1 · asset dispose --cfdi-uuid speaks by key', () =>
       `Approving creates no customer invoice: issued CFDI ${UUID} is the sale of an asset, and closes as this sale · ` +
         'customer Synthetic buyer SA (SIN060101AB1) · method PUE · total 208,800.00'
     );
+  });
+});
+
+describe('MNE-001-885 part 2 · asset book diff speaks by key', () => {
+  const DIFF = ['asset', 'book', 'diff', '--entity', 'ent-1', '--as-of', '2026-12-31'];
+  const diff = (partial: Partial<BookDiff> = {}): BookDiff => ({
+    as_of: '2026-12-31',
+    governing_book: 'book',
+    base: 'vida_util_nif',
+    base_defined: false,
+    rows: [
+      {
+        asset_id: 'fa-1', asset_number: 'AF-2026-00001', asset_name: 'Equipo de cómputo', months: 12,
+        book_amount: '15625.00', tax_amount: '18750.00', difference_amount: '3125.00', missing_months: [],
+      },
+    ],
+    totals: { book_amount: '15625.00', tax_amount: '18750.00', difference_amount: '3125.00' },
+    locked: [],
+    ...partial,
+  });
+
+  it('prints the three figures per asset and the total, in both languages', async () => {
+    vi.mocked(assetBookDiff).mockResolvedValue(diff());
+    const r = await cli(DIFF);
+    expect(r.errs).toEqual([]);
+    expect(r.code).toBe(ExitCode.OK);
+    expect(vi.mocked(assetBookDiff).mock.calls.at(-1)).toEqual(['ten-1', 'ent-1', '2026-12-31']);
+    expect(r.out).toContain('AF-2026-00001');
+    expect(r.out).toMatch(/15,625\.00\s+18,750\.00\s+3,125\.00/);
+    expect(r.err).toBe(
+      'As of 2026-12-31 the book book is the one posted (base_depreciacion = vida_util_nif). ' +
+        'Total: book 15625.00, tax 18750.00, difference (tax − book) 3125.00.\n'
+    );
+    setLanguage('es');
+    expect((await cli(DIFF)).err).toBe(
+      'Al 2026-12-31 el libro que se contabiliza es book (base_depreciacion = vida_util_nif). ' +
+        'Total: contable 15625.00, fiscal 18750.00, diferencia (fiscal − contable) 3125.00.\n'
+    );
+  });
+
+  it('names the months the other book is missing and the asset it does not compare, in both languages', async () => {
+    const row = { ...diff().rows[0], missing_months: ['2026-01', '2026-02'] };
+    vi.mocked(assetBookDiff).mockResolvedValue(diff({ rows: [row], locked: ['AF-2026-00009'] }));
+    const r = await cli(DIFF);
+    expect(r.err).toContain(
+      '  ⚠ AF-2026-00001: the tax book has no row for 2026-01, 2026-02, which the book book posted, so its column ' +
+        'leaves those months out. The next depreciation run writes them (mnemosine depreciation post, or the close).\n'
+    );
+    expect(r.err).toContain(
+      '  ⚠ AF-2026-00009 is not compared: it posted rows on the tax book, which the panel does not post now ' +
+        '(base_depreciacion = vida_util_nif). The monthly run refuses it for the same reason.\n'
+    );
+    setLanguage('es');
+    const es = await cli(DIFF);
+    expect(es.err).toContain('AF-2026-00001: el libro tax no tiene renglón de 2026-01, 2026-02, que el libro book sí contabilizó');
+    expect(es.err).toContain('AF-2026-00009 no se compara: contabilizó renglones en el libro tax');
+  });
+
+  it('without --as-of the service takes the entity\'s day; a day that does not exist is a usage error', async () => {
+    vi.mocked(assetBookDiff).mockResolvedValue(diff());
+    await cli(['asset', 'book', 'diff', '--entity', 'ent-1']);
+    expect(vi.mocked(assetBookDiff).mock.calls.at(-1)).toEqual(['ten-1', 'ent-1', undefined]);
+
+    const before = vi.mocked(assetBookDiff).mock.calls.length;
+    const r = await cli(['asset', 'book', 'diff', '--entity', 'ent-1', '--as-of', '2026-02-31']);
+    expect(r.code).toBe(ExitCode.USAGE);
+    expect(vi.mocked(assetBookDiff).mock.calls.length).toBe(before);
+  });
+
+  it('is a read the agent may call, and the json keeps the money as strings', async () => {
+    vi.mocked(assetBookDiff).mockResolvedValue(diff());
+    const r = await cli([...DIFF, '--json']);
+    expect(riskOf(r.program.commands.find((c) => c.name() === 'asset')!.commands.find((c) => c.name() === 'book')!
+      .commands.find((c) => c.name() === 'diff')!)).toMatchObject({ risk: 'lectura', agent: true });
+    expect((JSON.parse(r.out) as { rows: unknown[] }).rows).toEqual([
+      {
+        asset_number: 'AF-2026-00001', asset_name: 'Equipo de cómputo', months: 12,
+        book_amount: '15625.00', tax_amount: '18750.00', difference_amount: '3125.00',
+      },
+    ]);
   });
 });
