@@ -16,6 +16,7 @@ import { parsePaymentTerms } from './vendor-service.js';
 import { guardVendorInvoice, type DuplicateVendorInvoice } from './vendor-invoice-guard.js';
 import type { Bill, BillLine, JournalEntry, JournalEntryLine } from '../../types/index.js';
 import { registrarAuditoria, tenantDe } from '../audit/audit-log.js';
+import { freeCfdiOfVoidedBill } from '../xml-ingestion/voided-bill-cfdi.js';
 
 // ============================================================
 // VENDOR BILLS — domain service
@@ -718,6 +719,10 @@ class VoidDryRunRollback extends Error {
  * no open period holds that day, the panel's closed-period key decides, and
  * only its current-period answer dates it today (`mirrorDay`). Never before
  * the entry it mirrors.
+ *
+ * THE CFDI of an inbox bill stops reading as completed: it waits for a
+ * person, the void bill named, or is rejected when the SAT cancelled it
+ * (`freeCfdiOfVoidedBill`, MNE-001-1011).
  */
 export async function voidBill(id: string, userId: string, opts: VoidBillOptions): Promise<VoidBillResult> {
   if (!opts.reason.trim()) {
@@ -805,6 +810,10 @@ export async function voidBill(id: string, userId: string, opts: VoidBillOptions
         oldValues: { status: found.status },
         newValues: { status: 'void', bill_number: bill, reversal_entry_id: mirror?.id ?? null, mirror_date: mirror?.date ?? null },
         reason: opts.reason,
+      });
+      // MNE-001-1011: the CFDI an inbox bill came from stops reading as completed, naming this bill.
+      await freeCfdiOfVoidedBill(client, {
+        tenantId: found.tenant_id, entityId: opts.entityId, billId: id, bill, userId, reason: opts.reason,
       });
 
       const lines = mirror
