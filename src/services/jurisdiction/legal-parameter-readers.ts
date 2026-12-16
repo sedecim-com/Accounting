@@ -10,6 +10,10 @@ import type { JurisdictionCode } from './jurisdiction.js';
 // legal-parameter-readers.spec.ts keeps it true: every key is spelled in the
 // file named here, every file that calls `legalParameterAt` is a known call
 // site, and every key a migration loads is listed.
+//
+// A key of a law that starts in the future has no row in force before it
+// starts, and nothing reads it before then: its `readFrom` says the first day
+// something does, and `doctor` asks for it only from that day (#1486).
 // ============================================================
 
 /** One key of `legal_parameters` that the code reads, and where it is spelled. */
@@ -18,6 +22,11 @@ export interface LegalParameterReaderKey {
   key: string;
   /** The file under src/ that spells the key for its reader. */
   readBy: string;
+  /**
+   * 'YYYY-MM-DD', the first date the reader reads the key, when its first row
+   * starts later than the code that reads it. Before it `doctor` does not ask.
+   */
+  readFrom?: string;
   /**
    * MNE-001-922 · The law that grants it has an end date, and its repeal row is
    * an answer the reader gives (a refusal by key), not a gap: `doctor` does not
@@ -94,6 +103,18 @@ export const LEGAL_PARAMETER_READERS: readonly LegalParameterReaderKey[] = Objec
   ]),
   ...MX('src/services/fiscal/provisional-income-tax-inputs.ts', ['income_tax.corporate_rate']),
   ...MX('src/services/accruals/ptu.ts', ['ptu.rate']),
+  // The LISR reform of DOF 13-11-2026 in the provisional ISR (#1486): the 2027 coefficient factors of the
+  // decree's second article, fr. I, and the share of the profit that pending losses may reduce (art. 78-D),
+  // each with a row of 1.0000 since 2014; the threshold and the 0.9667 test start on 2027-01-01.
+  ...MX('src/services/fiscal/deduction-control.ts', [
+    'income_tax.provisional_2027.coefficient_factor.within_share',
+    'income_tax.provisional_2027.coefficient_factor.above_share',
+    'income_tax.deduction_control.loss_share_of_profit',
+  ]),
+  ...MX('src/services/fiscal/deduction-control.ts', [
+    'income_tax.provisional_2027.deduction_test_share',
+    'income_tax.deduction_control.income_threshold',
+  ]).map((r) => ({ ...r, readFrom: '2027-01-01' })),
   // The 8 % of the border-region incentive decrees, read on a CFDI's date; they end on a date (migration 376).
   ...MX('src/services/jurisdiction/border-region.ts', ['vat.border_rate.northern', 'vat.border_rate.southern']).map(
     (r): LegalParameterReaderKey => ({ ...r, endsByLaw: true })
