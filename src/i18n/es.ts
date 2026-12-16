@@ -1069,6 +1069,26 @@ export const ES: Record<keyof typeof EN, string> = {
   'assets.depreciation.unposted_failed':
     'No se escribió el libro {book} de {detail}. Nada de lo contabilizado depende de él.',
   // ---- end of MNE-001-885 ----
+  // ---- MNE-001-885, part 2 · asset book diff; see en.ts ----
+  'help.asset.book.description': 'Los dos libros de depreciación: el que el panel contabiliza y el que se guarda a su lado sin contabilizar',
+  'help.asset.book.diff.description':
+    'Por activo, la depreciación contable y la fiscal hasta una fecha, y la diferencia temporal entre ellas (fiscal − contable)',
+  'help.asset.book.diff.option.as_of':
+    'el último día que cuenta (AAAA-MM-DD): un mes cuenta si termina en ese día o antes; hoy en la zona horaria de la entidad si se omite',
+  'help.asset.book.diff.footer':
+    'El libro que el panel contabiliza (base_depreciacion) se lee de sus renglones vivos, lo que tiene el mayor; el otro, de los renglones que cada corrida escribe sin contabilizar, en los mismos meses. Un mes cuya póliza se reversó y no se volvió a correr no está en ninguna columna; pasado el fin del calendario contabilizado, el otro libro sigue contando. Un activo dado de baja a la fecha queda fuera. No se escribe nada.\n' +
+    '\nEjemplos:\n' +
+    '  El año, por activo:\n' +
+    '    mnemosine asset book diff --as-of 2026-12-31\n' +
+    '  Como archivo para el papel de trabajo del impuesto diferido:\n' +
+    '    mnemosine asset book diff --as-of 2026-12-31 --format csv -o diferencias-2026.csv',
+  'assets.book_diff.summary':
+    'Al {date} el libro que se contabiliza es {book} (base_depreciacion = {base}). Total: contable {bookAmount}, fiscal {taxAmount}, diferencia (fiscal − contable) {difference}.',
+  'assets.book_diff.missing':
+    '{asset}: el libro {book} no tiene renglón de {months}, que el libro {governing} sí contabilizó, así que su columna deja fuera {count, plural, one {ese mes} other {esos meses}}. La siguiente corrida de depreciación {count, plural, one {lo escribe} other {los escribe}} (mnemosine depreciation post, o el cierre).',
+  'assets.book_diff.locked':
+    '{asset} no se compara: contabilizó renglones en el libro {book}, que el panel ya no contabiliza (base_depreciacion = {base}). La corrida mensual lo rechaza por la misma razón.',
+  // ---- end of MNE-001-885, part 2 ----
   // ---- MNE-001-880 · asset edit; see en.ts ----
   'error.VALIDATION_ERROR.asset.edit_has_posted_months':
     '{asset} no se puede editar: tiene depreciación contabilizada en {months, plural, one {# mes} other {# meses}} ({entries}{more, plural, =0 {} other { y # más}}), calculada con los valores que quieres cambiar. Reversa primero esas pólizas (mnemosine entry reverse <numero> --reason "..."): un mes reversado vuelve a deberse, y la siguiente corrida lo contabiliza con los valores corregidos. Para sacar el activo de los libros: mnemosine asset dispose. No se cambió nada.',
