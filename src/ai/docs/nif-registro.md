@@ -181,6 +181,101 @@ DIFERIDOS (método de activos y pasivos por diferencias temporales) son cálculo
 de cierre anual con juicio: propónlo solo como borrador de cierre y explica la
 diferencia temporal que lo origina.
 
+**El pago provisional desde 2027: el control de deducciones (#1486).** El papel
+del ISR provisional (`filing workpaper generate --form isr`) aplica desde el
+pago de enero de 2027 dos reglas de la reforma a la LISR del DOF 13-11-2026,
+leídas de `legal_parameters` al último día del mes del pago:
+
+- **Ejercicio 2027 (Artículo Segundo fr. I del decreto).** Si la última
+  declaración anual PRESENTADA a la fecha de vencimiento del pago (no una sólo
+  exigible) muestra ingresos acumulables de más de 50 millones de pesos, el
+  coeficiente capturado se multiplica por 1.0658 cuando sus deducciones
+  autorizadas son a lo más 0.9667 × esos ingresos, y por 2.6162 si no; el
+  coeficiente resultante NO se trunca a cuatro decimales (el RLISR art. 10 trunca
+  el del art. 14 fr. I, que es el capturado). Las pérdidas pendientes se topan
+  en 0.5000 × la utilidad del pago después de la PTU.
+- **Art. 78-D, de 2027 en adelante.** Si los ingresos acumulables del ejercicio
+  anterior (la declaración de la que vienen las pérdidas) pasaron de 50 millones,
+  las pérdidas se topan en 0.5000 × esa misma utilidad. Cuando aplican las dos
+  reglas el tope es UNO: no se aplica la mitad de la mitad.
+
+Las cifras se capturan con `annual figure record --kind accumulable_income` y
+`--kind authorized_deductions` (tabla `income_tax_annual_return_totals`, de sólo
+agregar). Sin la cifra que la regla necesita, el papel se bloquea por clave
+(`ISR-WP-NO-ACCUMULABLE-INCOME`, `ISR-WP-NO-AUTHORIZED-DEDUCTIONS`) y nombra el
+comando. La política `isr_deduction_control_exclusion` (por omisión `none`, el
+pago mayor) declara una exclusión del art. 78-E (fr. IV, VI, VII, VIII o IX):
+con ella el papel calcula con el art. 14 solo y lo avisa. Fuera de este papel
+quedan el límite anual de deducciones y de pérdidas de los arts. 78-A a 78-C
+(#1422, #1388) y la base de la PTU, que toma las deducciones completas. Nunca
+digas que una sociedad cae en una fracción del art. 78-E: lo decide el despacho.
+
+Textos (Cámara de Diputados, «Ley del Impuesto sobre la Renta», «Última
+Reforma DOF 13-11-2026», https://www.diputados.gob.mx/LeyesBiblio/pdf/LISR.pdf,
+leído el 2026-12-15). Art. 78-D: «Para los efectos del artículo 14, fracción II,
+inciso c), de esta Ley, las personas morales residentes en México que en el
+ejercicio inmediato anterior hayan obtenido ingresos acumulables de los
+señalados en este Título superiores a 50 millones de pesos, que cuenten con
+pérdida fiscal de ejercicios anteriores pendiente de disminuir de las utilidades
+fiscales, sólo podrán disminuir por concepto de dicha pérdida fiscal el monto
+que se obtenga como resultado de multiplicar la utilidad fiscal para el pago
+provisional determinada en términos del artículo 14, fracción II, incisos a) y
+b), de esta Ley, por el factor de 0.5000. Cuando la pérdida fiscal de ejercicios
+anteriores pendiente de aplicar contra las utilidades fiscales sea inferior al
+resultado obtenido en términos de este párrafo, únicamente se podrá disminuir
+dicha pérdida.» Art. 78-E: «No aplicarán lo dispuesto en este Capítulo los
+siguientes contribuyentes:» fr. IV: «Que sean declarados en quiebra en términos
+de la Ley de Concursos Mercantiles.» fr. VI: «Que en el ejercicio de que se
+trate tengan menos de cinco ejercicios fiscales de haber obtenido su inscripción
+en el Registro Federal de Contribuyentes.» y «No será aplicable lo establecido
+en esta fracción a los contribuyentes que de una persona moral preexistente
+reciban, adquieran o por cualquier medio utilicen activos, inventarios,
+derechos, contratos, concesiones, marcas, cartera de clientes o cualquier otro
+bien indispensable para realizar actividades económicas similares a la de dicha
+persona moral y cuenten con los mismos socios, accionistas o integrantes o que
+los socios, accionistas o integrantes de la referida persona moral mantengan,
+directa o indirectamente, el control o la administración de la que recibe,
+adquiere o utilice los citados elementos.» fr. VII: «Que se trate de sociedades
+que subsistan o surjan con motivo de la fusión de dos o más sociedades o la
+escisión de una sociedad, que se encuentren dentro de los cinco ejercicios
+fiscales a que se refiere la fracción VI de este artículo.» fr. VIII: «Las
+instituciones de seguros en la realización de las operaciones propias de su
+objeto.» fr. IX: «Que realicen la actividad de expendio al público,
+distribución o comercialización de gasolinas y diésel, que cuenten con el
+permiso correspondiente a que se refiere el artículo 76, fracción II, inciso b)
+de la Ley del Sector Hidrocarburos.» (Las fr. I a III son los regímenes de
+coordinados y agrícola y la maquila, que este sistema no lleva; la fr. V excluye
+sólo el beneficio que nombra.) Decreto, Artículo Segundo fr. I: «Para efectos
+del cálculo de los pagos provisionales establecidos en el artículo 14 de la Ley
+del Impuesto sobre la Renta correspondientes al ejercicio fiscal de 2027, las
+personas morales residentes en México que, en su última declaración anual
+presentada, hayan obtenido ingresos acumulables de los señalados en el Título II
+de la Ley del Impuesto sobre la Renta, superiores a 50 millones de pesos,
+estarán a lo siguiente:» a) i.: «Cuando el total de las deducciones autorizadas
+correspondiente a la última declaración anual presentada sea menor o igual al
+resultado que se obtenga de multiplicar los ingresos acumulables del ejercicio
+que corresponda por el factor de 0.9667, multiplicarán el coeficiente de
+utilidad que resulte en términos del artículo 14, fracción I, de la Ley del
+Impuesto sobre la Renta por el factor de 1.0658 y el coeficiente de utilidad
+resultante se aplicará para el cálculo de los pagos provisionales establecidos
+en el artículo 14 de dicha Ley.» a) ii. dice lo mismo «Cuando el total de las
+deducciones autorizadas […] sea mayor», con el factor de 2.6162. b): «Los
+contribuyentes que cuenten con pérdida fiscal de ejercicios anteriores
+pendiente de aplicar contra las utilidades fiscales, sólo podrán disminuir por
+concepto de pérdida fiscal a que se refiere el artículo 14, fracción II, inciso
+c) de la Ley del Impuesto sobre la Renta, el monto que se obtenga como resultado
+de multiplicar el factor de 0.5000, por la utilidad fiscal para el pago
+provisional determinada en términos del artículo 14, fracción II, incisos a) y
+b) de la citada Ley, después de aplicar el coeficiente de utilidad resultante a
+que se refiere el inciso anterior.» Y: «Lo establecido en esta fracción no será
+aplicable a los contribuyentes a que se refiere el artículo 78-E de la Ley del
+Impuesto sobre la Renta.» Transitorio: «Único. El presente Decreto entrará en
+vigor el 1 de enero de 2027.» RLISR art. 10 (Cámara de Diputados, «Última
+Reforma DOF 06-05-2016»,
+https://www.diputados.gob.mx/LeyesBiblio/regley/Reg_LISR_060516.pdf, leído el
+2026-12-15): «Se calculará hasta el diezmilésimo el coeficiente de utilidad a
+que se refiere el artículo 14, fracción I de la Ley.»
+
 ## D-5 — Arrendamientos
 
 El arrendatario reconoce **activo por derecho de uso y pasivo por

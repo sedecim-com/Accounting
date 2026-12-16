@@ -22,6 +22,8 @@ import {
   assetSalesInRange,
   untracedGainEntries,
 } from './provisional-isr-asset-sales.js';
+import { deductionControlFor, type DeductionControl } from './deduction-control.js';
+import { LegalParameterUnavailableError } from '../jurisdiction/legal-parameters.js';
 
 // ============================================================
 // THE MONTHLY WORKPAPER, PART 2/3: PROVISIONAL ISR OF A LEGAL ENTITY
@@ -30,12 +32,15 @@ import {
 // LISR art. 14, cumulative from January to the month of the payment:
 //
 //   nominal income (the ledger's revenue accounts, year to date)
-//   × profit coefficient (the annual return the law picks, MNE-001-115)
+//   × profit coefficient (the annual return the law picks, MNE-001-115),
+//     in 2027 times the factor of the decree of DOF 13-11-2026 when it
+//     applies (deduction-control.ts, #1486), not cut to four decimals
 //   = estimated profit
 //   − PTU paid in the year, in equal eighths from May to December (fr. II)
 //   − tax losses pending amortization, from the PREVIOUS year's return
 //     only, updated by INPC (art. 57), never more than what is left of the
-//     profit
+//     profit, nor, from 2027, than its share of it under art. 78-D or the
+//     decree's second article, fr. I b) (one cap when both apply)
 //   = taxable base
 //   × corporate rate (legal_parameters, in force at the end of the month)
 //   − provisional payments already made this year
@@ -92,6 +97,13 @@ export interface ProvisionalIncomeTaxFigures {
   ptuDeductible: string;
   /** Pending losses already updated to the month of application. */
   pendingLosses: string;
+  /**
+   * #1486 · the factor of the decree of DOF 13-11-2026, second article, fr. I
+   * a), when it applies: the coefficient is multiplied by it, with no cut.
+   */
+  coefficientFactor?: string;
+  /** #1486 · the share of the profit after PTU that losses may reduce (art. 78-D, fr. I b)), when a rule caps them. */
+  lossShare?: string;
   rate: string;
   priorProvisionalPayments: string;
   withheldIncomeTax: string;
@@ -113,10 +125,14 @@ const max0 = (d: Decimal): Decimal => Decimal.max(d, 0);
 
 function chain(f: ProvisionalIncomeTaxFigures, adjust: (d: Decimal.Value) => Decimal): Array<[string, Decimal]> {
   const income = adjust(f.nominalIncome);
-  const profit = adjust(income.times(f.profitCoefficient));
+  // The factored coefficient keeps every decimal of the product (#1486): RLISR
+  // art. 10 cuts to four the coefficient of art. 14 fr. I, the captured one.
+  const coefficient = new Decimal(f.profitCoefficient).times(f.coefficientFactor ?? 1);
+  const profit = adjust(income.times(coefficient));
   const ptu = adjust(f.ptuDeductible);
   const afterPtu = max0(profit.minus(ptu));
-  const losses = Decimal.min(adjust(f.pendingLosses), afterPtu);
+  const cap = f.lossShare === undefined ? afterPtu : adjust(afterPtu.times(f.lossShare));
+  const losses = Decimal.min(adjust(f.pendingLosses), cap);
   const base = afterPtu.minus(losses);
   const tax = adjust(base.times(f.rate));
   const prior = adjust(f.priorProvisionalPayments);
@@ -213,6 +229,8 @@ export interface ProvisionalIncomeTaxWorkpaper {
   coefficient: IncomeTaxInput | null;
   losses: (IncomeTaxInput & { updatedTo: string; factor: string }) | null;
   rate: { value: string; effectiveFrom: string; sourceUrl: string } | null;
+  /** #1486 · the LISR reform of DOF 13-11-2026 on this payment; null while art. 14 applies alone. */
+  deductionControl: DeductionControl | null;
   /** Revenue accounts that moved in the year, credit positive: nominal income traces to them. */
   incomeAccounts: Array<{ code: string; name: string; amount: string }>;
   /** The sales-returns accounts, debit negative; they enter the nominal income only when netted. */
@@ -338,6 +356,17 @@ export async function buildProvisionalIncomeTaxWorkpaper(
       }
     }
 
+    let deductionControl: DeductionControl | null = null;
+    try {
+      deductionControl = await deductionControlFor({
+        scope, payment, through, findings, client,
+        losses: losses ? { sourceFiscalYear: losses.sourceFiscalYear, amount: losses.value } : null,
+      });
+    } catch (e) {
+      if (!(e instanceof LegalParameterUnavailableError)) throw e;
+      block('ISR-WP-NO-DEDUCTION-CONTROL-LAW', e.message);
+    }
+
     let rate: ProvisionalIncomeTaxWorkpaper['rate'] = null;
     try {
       const r = await corporateIncomeTaxRateAt(through, client);
@@ -450,6 +479,8 @@ export async function buildProvisionalIncomeTaxWorkpaper(
       ptuDeductible: ptuDeductibleIn(month, ptuPaid).toFixed(4),
       pendingLosses: losses ? applyUpdateFactor(losses.value, losses.factor).toFixed(4) : '0.0000',
       rate: rate?.value ?? '0',
+      ...(deductionControl?.decree2027?.coefficientFactor ? { coefficientFactor: deductionControl.decree2027.coefficientFactor } : {}),
+      ...(deductionControl?.lossShare ? { lossShare: deductionControl.lossShare } : {}),
       priorProvisionalPayments: prior,
       withheldIncomeTax: withheld.toFixed(4),
     };
@@ -460,6 +491,7 @@ export async function buildProvisionalIncomeTaxWorkpaper(
       coefficient,
       losses,
       rate,
+      deductionControl,
       incomeAccounts: incomeAccounts.map((b) => ({ code: b.code, name: b.name, amount: b.amount.toFixed(4) })),
       salesReturns: {
         treatment,
