@@ -537,6 +537,11 @@ const CASES: Case[] = [
     es: 'ya está contabilizado o ya estaba rechazado: lo contabilizado no se rechaza, se reversa' },
   { key: 'ap.bill.inbox.run.detail.scheduled', argv: [...RUN, ID, '--action', 'set-batch', '--batch', 'LOTE-7'], where: 'out',
     setup: () => { responder = inbox([row()]); }, en: '  ok      scheduled in batch B1  ', es: '  ok      programado en el lote B1  ' },
+  // MNE-001-1011: a batch skips the CFDI of a voided bill; a person names it by its id.
+  { key: 'ap.bill.inbox.run.detail.voided_by_id', argv: [...RUN, '--bulk', '--query', 'status=draft', '--reason', 'otra vez', '--yes'], where: 'out',
+    setup: () => { responder = inbox([row({ status: 'draft', voided_bill: 'BILL-2026-00007' })]); },
+    en: '  skipped  its bill BILL-2026-00007 was voided: it is processed again only by its id, with --reason  ',
+    es: '  skipped  su gasto BILL-2026-00007 se anuló: se vuelve a procesar sólo por su id, con --reason  ' },
   { key: 'ap.bill.inbox.run.not_schedulable', argv: [...RUN, ID, '--action', 'set-batch', '--batch', 'LOTE-7'], where: 'out',
     setup: () => { responder = inbox([row()], { update: 0 }); },
     en: 'it is completed or rejected: it is no longer scheduled', es: 'está completado o rechazado: ya no se programa' },

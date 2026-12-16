@@ -836,9 +836,7 @@ export const ES: Record<keyof typeof EN, string> = {
   'error.EFW2_LAYOUT_NOT_VERIFIED':
     'El archivo EFW2 no se produce: su formato de registros no se ha verificado contra la Publicación 42-007 de la SSA (Specifications for Filing Forms W-2 Electronically), y el archivo simplificado que este sistema escribía no la sigue, así que la SSA podría rechazarlo. No se leyó ni se escribió nada, y no se leyó ningún SSN. Mientras el formato no se verifique, presenta las W-2 ante la SSA por tus propios medios.',
   // ---- end of MNE-001-983 ----
-  // ---- MNE-001-925 (#1076): the INFONAVIT credit discount comes from the law, parts 1 and 2; see en.ts ----
-  'error.INFONAVIT_CREDIT_IN_TIMES_NOT_COMPUTED':
-    'La persona trabajadora {employee} tiene un crédito INFONAVIT de {value} veces el salario mínimo, que todavía no se puede calcular: el Instituto lo convierte con la UMI, y su valor no está cargado de una fuente oficial. Antes salía como salario mínimo × factor × días, unas treinta veces la mensualidad. Registra el crédito como cuota fija en pesos con el monto mensual que el Instituto señala para él.',
+  // ---- MNE-001-925 (#1076): the INFONAVIT credit discount comes from the law, parts 1 to 3; see en.ts ----
   'error.INFONAVIT_CREDIT_NEEDS_PERIOD':
     'Un crédito INFONAVIT necesita las fechas del periodo de pago: la cuota fija y el seguro de daños se pagan por bimestre (Ley del INFONAVIT art. 35), y sin las fechas no se conocen los días de su bimestre.',
   // ---- end of MNE-001-925 ----
@@ -1854,6 +1852,23 @@ export const ES: Record<keyof typeof EN, string> = {
     'Sólo al cierre del ejercicio, cuando se conoce la utilidad fiscal',
   'policy.monthly_ptu_accrual.option.si':
     'Cada mes, sobre la utilidad fiscal estimada',
+
+  'policy.ptu_provision_cap.question':
+    '¿Al cierre, puede `ptu close` proponer la PTU bruta, o sólo la cifra con los topes por trabajador de la LFT art. 127 fr. VIII?',
+  'policy.ptu_provision_cap.impact':
+    'ptu.ts la lee sólo cuando `ptu close` llega sin --capped-amount. Con "gross" el borrador es la PTU del ejercicio antes de los topes de la LFT art. 127 fr. VIII (tres meses del salario del trabajador o el promedio de lo que recibió en los últimos tres años, lo que más le favorezca), menos lo que el ejercicio ya provisionó, y lleva el hallazgo PTU-CAP-NOT-APPLIED. Con "capped_amount_required" el cierre se niega, y no se escribe nada, hasta que se da la cifra con tope con --capped-amount y su fuente con --cap-source. Una cifra con tope, cuando se da, se usa con cualquiera de las dos respuestas: el borrador la registra menos lo que el ejercicio provisionó, nunca por encima de la PTU bruta, y guarda la PTU bruta, la cifra con tope y su fuente. Los topes son por trabajador y este sistema todavía no reparte la PTU, así que la cifra con tope sale de la cédula de reparto del despacho.',
+  'policy.ptu_provision_cap.rationale':
+    'La NIF D-3, como la resume el corpus, provisiona la PTU causada del ejercicio contra los resultados de ese ejercicio. Los topes de la LFT art. 127 fr. VIII sólo pueden bajar esa PTU, así que la cifra bruta es el pasivo mayor: proponerla nunca subestima lo que el ejercicio debe, y es lo que decía todo borrador de PTU antes de esta clave. Cuando el reparto da la cifra con tope, --capped-amount la trae con cualquiera de las dos respuestas. Negar el cierre sin ella deja al ejercicio sin PTU alguna hasta que se hace el reparto, así que la opción conservadora del ADR-0006 es la bruta, dicha en voz alta por su hallazgo.',
+  'policy.ptu_provision_cap.why':
+    'Los topes de la LFT art. 127 fr. VIII son por trabajador, así que la PTU con tope sólo se conoce cuando se hace el reparto, y muchos despachos lo hacen después del cierre. Unos provisionan la PTU bruta y la corrigen entonces; otros cierran sólo con el reparto en la mano.',
+  'policy.ptu_provision_cap.what':
+    'Con "gross" propongo la PTU bruta cuando no se da cifra con tope, y digo que no se aplicaron los topes. Con "capped_amount_required" me niego a proponerla sin la cifra con tope y su fuente.',
+  'policy.ptu_provision_cap.if_skipped':
+    'Propongo la PTU bruta cuando no se da cifra con tope, y lo digo.',
+  'policy.ptu_provision_cap.option.gross':
+    'Proponer la PTU bruta cuando no se da cifra con tope, y decir que no se aplicaron los topes',
+  'policy.ptu_provision_cap.option.capped_amount_required':
+    'Negar el cierre hasta que se dé la cifra con el tope de la LFT art. 127 fr. VIII, con su fuente',
 
   'policy.aguinaldo_days_per_year.question':
     '¿Cuántos días de aguinaldo otorga el despacho por año de servicio?',
@@ -5931,6 +5946,7 @@ export const ES: Record<keyof typeof EN, string> = {
   'ap.bill.inbox.run.detail.approved': 'aprobado',
   'ap.bill.inbox.run.detail.rejected': 'rechazado',
   'ap.bill.inbox.run.detail.scheduled': 'programado en el lote {batch}',
+  'ap.bill.inbox.run.detail.voided_by_id': 'su gasto {bill} se anuló: se vuelve a procesar sólo por su id, con --reason',
   'ap.bill.inbox.run.vanished': 'desapareció de la bandeja mientras se procesaba',
   'ap.bill.inbox.run.not_a_bill':
     'es un pre-registro de tipo "{type}", no una factura de proveedor ni su nota de crédito. `bill inbox run` sólo contabiliza gastos y las notas que los bajan; un complemento de pago emitido registraría COBROS DE CLIENTES, que no es lo que este comando dice hacer.',
@@ -5943,6 +5959,23 @@ export const ES: Record<keyof typeof EN, string> = {
   'ap.bill.inbox.run.not_schedulable': 'está completado o rechazado: ya no se programa',
 
   // ==== end of I8.8 ====
+  // ---- MNE-001-1011 (#1442): the CFDI of a voided bill ----
+  'inbox.voided_bill.waiting':
+    'Su gasto {bill} se anuló ({reason}). Vuelve a procesarlo por su id, con un motivo: `mnemosine bill inbox run {id} --reason "<por qué>"`.',
+  'inbox.voided_bill.cancelled':
+    'Su gasto {bill} se anuló ({reason}), y el SAT reporta el CFDI cancelado: no se vuelve a ofrecer.',
+  'inbox.process.completed':
+    'El pre-registro {id} ya está procesado: contabilizar otra vez su CFDI lo registraría dos veces. No se escribió nada.',
+  'inbox.process.voided_bill':
+    'Su gasto {bill} se anuló. Volver a procesar el CFDI lo registra de nuevo, así que una persona lo nombra por su id, con un motivo: `mnemosine bill inbox run {id} --reason "<por qué>"`. No se escribió nada.',
+  'inbox.reprocess.reason_required': 'Volver a procesar el CFDI de un gasto anulado pide un motivo. No se escribió nada.',
+  'inbox.reprocess.not_voided':
+    'El pre-registro {id} no es el CFDI de un gasto anulado que espera a una persona (está en {status}): no hay nada que volver a procesar. No se escribió nada.',
+  'inbox.reprocess.cancelled_at_sat':
+    'El SAT reporta cancelado el CFDI {uuid}: no se registra otra vez, y {bill} sigue anulado. No se escribió nada.',
+  'inbox.reprocess.live_bill':
+    'El CFDI {uuid} ya está registrado en {bills}, que está vivo: volver a procesarlo lo registraría dos veces. No se escribió nada.',
+  // ---- end of MNE-001-1011 ----
   // ==== MNE-001-906 · bill inbox answer: a person answers a held CFDI, per document; see en.ts ====
   'help.bill.inbox.answer.description':
     'Contesta, para un CFDI detenido, una decisión que su corrida espera; `bill inbox run` lo contabiliza después',
@@ -8274,26 +8307,38 @@ export const ES: Record<keyof typeof EN, string> = {
   'help.ptu.close.option.authorized_deductions': 'deducciones autorizadas del ejercicio, ya sin la parte no deducible de los pagos exentos',
   'help.ptu.close.option.non_deductible_exempt_pay': 'la parte no deducible de los pagos exentos (LISR art. 28 fr. XXX), que la base de la PTU resta',
   'help.ptu.close.option.source': 'de dónde salen las tres cifras: el cálculo o la declaración anual que las contiene',
+  // MNE-001-889; see en.ts
+  'help.ptu.close.option.capped_amount': 'la PTU del ejercicio después de los topes por trabajador de la LFT art. 127 fr. VIII, al centavo; el borrador la registra en lugar de la PTU bruta',
+  'help.ptu.close.option.cap_source': 'dónde se leyó la cifra con tope: la cédula de reparto de la PTU de la que sale',
   'help.ptu.close.footer':
     'La base son los ingresos acumulables menos las deducciones autorizadas menos lo no deducible de los pagos exentos; no se restan la PTU pagada ni las pérdidas pendientes (LISR art. 9).\n' +
     'El borrador registra la PTU menos lo que el ejercicio ya abonó a la provisión de PTU, y no postea nada: revísalo y corre `mnemosine entry post`.\n' +
+    'La PTU es bruta de los topes por trabajador de la LFT art. 127 fr. VIII salvo que --capped-amount dé la cifra después de ellos, con su fuente en --cap-source; la clave del panel ptu_provision_cap puede exigirla.\n' +
     '\nEjemplos:\n' +
     '  Ver la PTU de 2026 sin escribir nada:\n' +
-    '    mnemosine ptu close --year 2026 --accumulable-income 5000000 --authorized-deductions 3800000 --non-deductible-exempt-pay 94000 --source "cálculo anual 2026" --dry-run',
+    '    mnemosine ptu close --year 2026 --accumulable-income 5000000 --authorized-deductions 3800000 --non-deductible-exempt-pay 94000 --source "cálculo anual 2026" --dry-run\n' +
+    '  Proponerla con la cifra con tope que da el reparto:\n' +
+    '    mnemosine ptu close --year 2026 --accumulable-income 5000000 --authorized-deductions 3800000 --non-deductible-exempt-pay 94000 --source "cálculo anual 2026" --capped-amount 80000.00 --cap-source "cédula de reparto de la PTU 2026"',
   'ptu.close.year_invalid': '--year "{value}" no es válido: usa los cuatro dígitos del ejercicio, de {min} a {max}. No se escribió nada.',
   'ptu.close.figure_invalid': '{flag} "{value}" no es válido: usa cero o más, con hasta quince dígitos antes del punto y cuatro decimales. No se escribió nada.',
   'ptu.close.source_required': 'Falta --source: di de dónde salen las tres cifras. No se escribió nada.',
+  'ptu.close.capped_amount_invalid': '--capped-amount "{value}" no es válido: usa la PTU al centavo, cero o más, con hasta quince dígitos antes del punto y dos decimales. No se escribió nada.',
+  'ptu.close.cap_source_required': 'Falta --cap-source: di de dónde sale la cifra con tope (la cédula de reparto de la PTU). No se escribió nada.',
+  'ptu.close.cap_source_without_amount': '--cap-source necesita --capped-amount: da la cifra con el tope de la LFT art. 127 fr. VIII que respalda esa fuente. No se escribió nada.',
   'ptu.close.dry_run': 'Ensayo: ésta es la póliza que dejaría la PTU; no se escribió nada.',
   'ptu.close.proposed': 'Póliza borrador {entry} en el periodo 13. No se posteó nada: revísala y después `mnemosine entry post {entry}`.',
   'ptu.close.exists': 'La PTU de {year} con estas cifras ya es la póliza {entry} ({status}). No se escribió nada.',
   'ptu.close.nothing_to_propose': 'El ejercicio ya provisionó exactamente esta PTU: no hay nada que proponer. No se escribió nada.',
   'ptu.finding.regime_undeclared': 'La entidad no declara su régimen fiscal: la base de la PTU asume el régimen general (601, LISR art. 9).',
   'ptu.finding.first_year': 'La entidad no tiene periodos antes de {year}: si es su primer año de funcionamiento, no reparte PTU por él (LFT art. 126 fr. I).',
+  'ptu.finding.cap_not_applied': 'La PTU es bruta: no se aplicaron los topes por trabajador de la LFT art. 127 fr. VIII (tres meses de salario o el promedio de los últimos tres años, lo que más favorezca al trabajador). Si el reparto da menos, dala con --capped-amount y --cap-source.',
   'error.VALIDATION_ERROR.ptu.regime': 'La entidad tributa en el régimen {regime}: la base de la PTU del art. 9 LISR es la del régimen general (601). No se escribió nada.',
   'error.VALIDATION_ERROR.ptu.no_adjustment_period': 'El ejercicio {year} no tiene abierto el periodo de ajustes de cierre (13) donde va el borrador. No se escribió nada.',
   'error.VALIDATION_ERROR.ptu.roles_missing': 'No hay cuenta mapeada a {roles} en esta entidad, así que la PTU no tiene dónde registrarse. Agrégala con: npm run backfill:account-roles -- --aplicar, o mapéala con `mnemosine account role set`. No se escribió nada.',
   'error.VALIDATION_ERROR.ptu.other_figures_draft': 'La PTU de {year} ya es el borrador {entry}, con otras cifras. Anúlalo (`mnemosine entry void {entry}`) y vuelve a correr esto. No se escribió nada.',
   'error.VALIDATION_ERROR.ptu.other_figures_posted': 'La PTU de {year} ya está posteada como {entry}, con otras cifras. Revérsala (`mnemosine entry reverse {entry}`) y vuelve a correr esto. No se escribió nada.',
+  'error.VALIDATION_ERROR.ptu.cap_above_gross': '--capped-amount {capped} está por encima de la PTU del ejercicio, {gross}: los topes de la LFT art. 127 fr. VIII sólo pueden bajarla. No se escribió nada.',
+  'error.VALIDATION_ERROR.ptu.cap_required': 'El despacho contesta capped_amount_required a ptu_provision_cap: la PTU de {year} sólo se propone con la cifra con el tope de la LFT art. 127 fr. VIII. Dala con --capped-amount y su fuente con --cap-source, o contesta `mnemosine pending define ptu_provision_cap gross`. No se escribió nada.',
   // ==== MNE-001-300 · annual income-tax close (issue #111) ====
   'help.annual.income_tax.description': 'El impuesto sobre la renta del ejercicio (LISR art. 9, NIF D-4)',
   'help.annual.income_tax.close.description': 'Propone el ISR causado del ejercicio como borrador para revisión, desde el resultado fiscal con su fuente',
