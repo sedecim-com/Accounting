@@ -3919,6 +3919,13 @@
     },
     {
       "class": "policy-value",
+      "where": "lleva_inventarios/periodico",
+      "es": "periodico",
+      "en": "periodic",
+      "why": "«Periodic inventory» es el término estadounidense literal frente a «perpetual inventory», el inglés que este registro ya dio a `perpetuos`. Es la variación del RLISR art. 83 (costo de lo vendido = existencias iniciales + adquisiciones netas - existencias finales), abierta por la regla 3.3.3.2 de la RMF 2026 a hospedaje, salones de belleza y peluquerías que proporcionan bienes, y pan, pasteles y canapés (#1508)."
+    },
+    {
+      "class": "policy-value",
       "where": "lleva_inventarios/perpetuos",
       "es": "perpetuos",
       "en": "perpetual",

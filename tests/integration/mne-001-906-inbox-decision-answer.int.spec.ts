@@ -8,7 +8,7 @@ import { query, closeDatabase } from '../../src/database/connection.js';
 import { crearInquilino, type Fixture } from './helpers/tenant-fixture.js';
 import { levantar, pedir, sesionDe } from './helpers/servidor.js';
 import { drainAttestations } from '../../src/services/accounting/posting.js';
-import { seedPolicies } from '../../src/services/policy/policy-service.js';
+import { resolvePolicy, seedPolicies } from '../../src/services/policy/policy-service.js';
 import { PreRegistrationService } from '../../src/services/xml-ingestion/pre-registration-service.js';
 import { answerHeldDecision } from '../../src/services/xml-ingestion/decision-answers.js';
 import { codePreRegistration } from '../../src/services/xml-ingestion/pre-registration-coding.js';
@@ -126,6 +126,9 @@ async function vendorOf(fx: Fixture): Promise<void> {
 beforeAll(async () => {
   f = await crearInquilino('MNE-001-906 inbox answer');
   await seedPolicies({ tenantId: f.tenantId, entityId: f.entityId });
+  // #1508: the firm keeps no inventory, which the default no longer says (it is perpetuos, LISR
+  // art. 76 fr. XIV): the refusal below names the options the trail offered without inventario.
+  await resolvePolicy({ tenantId: f.tenantId, entityId: f.entityId }, 'lleva_inventarios', 'directo', 'mne-001-906@test');
   await vendorOf(f);
   other = await crearInquilino('MNE-001-906 another tenant');
   await seedPolicies({ tenantId: other.tenantId, entityId: other.entityId });

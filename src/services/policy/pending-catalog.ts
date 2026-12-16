@@ -542,30 +542,57 @@ export const POLICY_CATALOG: PolicySpec[] = [
     priority: 32,
   },
   {
+    // Decision review #1508: three options, each saying what the code does today. The
+    // default is the norm's: LISR art. 76 fr. XIV. Read by the CFDI classifier (the
+    // expense-or-asset question and the cost-of-sales road), through DEFAULT_THRESHOLDS
+    // when there is no panel to read.
     key: 'lleva_inventarios',
     textKey: 'inventory_method',
     category: 'contable',
-    question: 'Does the company keep perpetual inventories?',
+    question: 'Which inventory system does the company keep for its merchandise?',
     impact:
-      'If it does, merchandise purchases go to inventory and cost is recognized on sale. ' +
-      'If not, they go straight to cost. Changes the entry for every purchase of merchandise or raw materials.',
+      'Governs received CFDIs of merchandise. Perpetual: a CFDI from a vendor marked as a merchandise supplier, ' +
+      'whatever its amount, and any CFDI at or above the capitalization threshold are held with inventory (1140) ' +
+      'among the answers; nothing reaches 1140 without a person, and no sale posts its cost yet. ' +
+      'Periodic or no inventory control: a purchase from a vendor marked as a merchandise supplier posts to ' +
+      'cost of sales (5100) with no question, and inventory is not offered; the year-end adjustment to the ' +
+      'counted inventory is not posted yet. A vendor not marked keeps its expense account under all three.',
     options: [
-      { value: 'perpetuos', label: 'Yes: purchases to inventory, cost on sale' },
-      // #1508: what this option does, not what it promised: only a vendor marked
-      // `supplies_merchandise` reaches 5100 (cfdi-classifier.ts).
+      // #1508: no option promises what nothing posts. The cost of a sale is #1464's; the
+      // year-end adjustment to the count is MNE-001-884's.
+      {
+        value: 'perpetuos',
+        label: 'Perpetual (LISR art. 76 fr. XIV): merchandise purchases are offered to inventory (1140); the cost of a sale is not posted yet',
+      },
+      {
+        value: 'periodico',
+        label:
+          'Periodic (RLISR art. 83, only for the activities of RMF rule 3.3.3.2): a purchase from a vendor marked as a ' +
+          'merchandise supplier goes to cost of sales (5100) as a purchase of the year; the year-end adjustment to the count is not posted yet',
+      },
       {
         value: 'directo',
-        label: 'No: a purchase from a vendor marked as a merchandise supplier goes to cost of sales (5100); any other, to its expense account',
+        label: 'No inventory control: a purchase from a vendor marked as a merchandise supplier goes to cost of sales (5100); any other, to its expense account',
       },
     ],
-    defaultValue: 'directo',
-    defaultRationale: 'Asked case by case while undefined; the default avoids inventing inventories.',
+    defaultValue: 'perpetuos',
+    defaultRationale:
+      'LISR art. 76 fr. XIV requires a company to keep its inventory control under the perpetual system, and CFF ' +
+      'art. 55 fr. IV allows a presumptive assessment when the control is not kept. The default posts nothing ' +
+      'without a person: it only adds inventory to the answers of a held merchandise CFDI.',
     whyAsking:
-      "If you keep perpetual inventories, a merchandise purchase goes to inventory and the cost is recognized when you sell. If you don't, it goes straight to cost of sales. The invoice looks identical either way.",
+      'The law asks for perpetual inventories (LISR art. 76 fr. XIV). The periodic variation of RLISR art. 83 is open ' +
+      'only to the activities RMF rule 3.3.3.2 lists: lodging, beauty salons and barbershops that provide goods, and ' +
+      'bread, cakes and canapés. The invoice looks identical either way: only you know which one the company keeps.',
     whatIDo:
-      'It changes the entry for every purchase of merchandise or raw materials.',
+      'On perpetual inventories I hold each invoice from a vendor marked as a merchandise supplier, and each one at ' +
+      'or above the capitalization threshold, with inventory among its answers. On periodic inventories or none, a ' +
+      'purchase from a vendor marked as a merchandise supplier goes to cost of sales (5100). I do not post the cost ' +
+      'of a sale or the year-end adjustment to the count yet.',
     ifSkipped:
-      'I ask you case by case on each merchandise purchase, which is safe but repetitive.',
+      'I run on perpetual inventories: an invoice from a vendor marked as a merchandise supplier, or one at or above ' +
+      'the capitalization threshold, is held with inventory among its answers, and nothing reaches inventory until ' +
+      'someone answers it.',
     priority: 25,
   },
   {

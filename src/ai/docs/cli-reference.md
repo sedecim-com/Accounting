@@ -3889,7 +3889,7 @@ Options:
   --supplies-merchandise    the vendor supplies merchandise for resale: its CFDI
                             is asked for inventory under lleva_inventarios =
                             perpetuos, and posts to cost of sales (5100) under
-                            directo
+                            periodico or directo
   --json                    JSON output
   -y, --yes                 skip the confirmation prompt
   -h, --help                display help for command
@@ -3923,7 +3923,8 @@ Options:
   --notes <text>                   replace the notes
   --supplies-merchandise <yes|no>  yes or no: whether the vendor supplies
                                    merchandise for resale (inventory under
-                                   perpetuos, cost of sales under directo)
+                                   perpetuos, cost of sales under periodico or
+                                   directo)
   --reason <text>                  why the change was made; recorded in the
                                    audit trail
   -y, --yes                        skip the confirmation prompt
