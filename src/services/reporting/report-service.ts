@@ -17,6 +17,7 @@ import {
   predicadoDeCuentaEnBalanza,
 } from './criterio-archivadas.js';
 import { getPolicy } from '../policy/policy-service.js';
+import { zoneForEntity } from '../policy/today.js';
 import { resolvePeriod } from '../accounting/fiscal-calendar-service.js';
 import { IEPS_DUE_ROLE, IEPS_MOVE_TAG, IEPS_UNCOLLECTED_ROLE } from '../accounting/ieps-roles.js';
 import { NEVER_RECEIVABLE_STATUSES, amountDueAsOfSql, voidedAfterSql } from '../ar/customer-service.js';
@@ -2786,7 +2787,9 @@ export const PAYABLE_OPEN_STATUSES = ['approved', 'posted', 'partially_paid'] as
  *   issued on or before it still owed at the end of that day, by the one
  *   definition `customer show --as-of` binds (`amountDueAsOfSql`), in one
  *   statement. A document voided after the cutoff was a receivable that day
- *   (`voidedAfterSql`). Payables read the same way (`queryAgedPayableRows`).
+ *   (`voidedAfterSql`). A reversal and a credit-note application are instants,
+ *   dated on the entity's calendar (`zona_horaria`, #1504). Payables read the
+ *   same way (`queryAgedPayableRows`).
  *
  * MNE-001-647: a row is in its document's currency and says which, and
  * `book_amount_due` is that balance in the functional currency, at the rate
@@ -2810,12 +2813,12 @@ export async function queryAgedReceivableRows(
       ($2::date - i.due_date) as days_overdue
     FROM invoices i
     JOIN customers c ON c.id = i.customer_id
-    CROSS JOIN LATERAL (SELECT ${amountDueAsOfSql('$2')} AS amount_due OFFSET 0) d
+    CROSS JOIN LATERAL (SELECT ${amountDueAsOfSql('$2', '$4')} AS amount_due OFFSET 0) d
     WHERE i.entity_id = $1 AND i.invoice_date <= $2::date
       AND (i.status <> ALL($3::text[]) OR (i.status = 'void' AND ${voidedAfterSql('$2')}))
       AND d.amount_due > 0
     ORDER BY ${orderBy}`,
-      [entityId, opts.asOfDate, [...NEVER_RECEIVABLE_STATUSES]]
+      [entityId, opts.asOfDate, [...NEVER_RECEIVABLE_STATUSES], await zoneForEntity(entityId)]
     );
     return dated.rows;
   }

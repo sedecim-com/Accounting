@@ -14,6 +14,8 @@ vi.mock('../../../src/services/policy/today.js', () => ({
   todayFor: vi.fn(async () => '2026-10-31'),
   todayForEntity: vi.fn(async () => '2026-10-31'),
   todayForCustomer: vi.fn(async () => '2026-10-31'),
+  zoneFor: vi.fn(async () => 'America/Hermosillo'),
+  zoneForEntity: vi.fn(async () => 'America/Hermosillo'),
 }));
 
 vi.mock('../../../src/services/accounting/ar-ap-posting.js', () => ({ postInvoiceEntry: vi.fn() }));
@@ -131,9 +133,14 @@ describe('listInvoices', () => {
     expect(sql(1)).toMatch(/p\.status <> 'void'/);
     // The same definition customer show uses (#94): unapplications, NSF
     // reversals and credit notes, each dated.
-    expect(sql(1)).toMatch(/pa\.unapplied_at IS NULL OR pa\.unapplied_at::date >/);
-    expect(sql(1)).toMatch(/p\.status <> 'reversed' OR p\.reversed_at::date >/);
+    // A dated unapply stores its day; a reversal and a note's application are
+    // instants, read on the entity's calendar (#1504).
+    expect(sql(1)).toMatch(/pa\.unapplied_at IS NULL OR pa\.unapplied_at = p\.reversed_at OR pa\.unapplied_at::date >/);
+    expect(sql(1)).toMatch(/p\.status <> 'reversed' OR \(p\.reversed_at AT TIME ZONE \$\d+::text\)::date >/);
     expect(sql(1)).toMatch(/FROM credit_note_applications cna/);
+    expect(sql(1)).toMatch(/\(cna\.created_at AT TIME ZONE \$\d+::text\)::date <=/);
+    expect(params(1)).toContain('America/Hermosillo');
+    expect(params(0)).not.toContain('America/Hermosillo');
     // Never-receivable documents are left out, as customer show does.
     expect(sql(0)).toMatch(/i\.status <> ALL\(\$\d+::text\[\]\)/);
     expect(params(0)).toContainEqual([...NEVER_RECEIVABLE_STATUSES]);
