@@ -152,6 +152,24 @@ describe('annual figure record --kind profit_coefficient', () => {
     expect((await stored(c.entityId)).map((r) => r.value)).toEqual(['0.0000', '1.2000']);
   }, 120_000);
 
+  it('#1486 · the accumulable income and the authorized deductions go to the totals of the return, with no INPC month', async () => {
+    const d = await crearEntidadHermana(f, '#1486 · totals of the return');
+    for (const kind of ['accumulable_income', 'authorized_deductions']) {
+      const r = await cli(record({ kind, value: '60000000.00' }, ['--json']), me(d));
+      expect(r.exitCode, r.err).toBe(0);
+      expect(rowOf(r)).toMatchObject({ kind, value: '60000000.0000', source_fiscal_year: 2025, updated_through: null });
+      const late = await cli(record({ kind, 'updated-through': '2025-12' }), me(d));
+      expect(late.exitCode).toBe(2);
+      expect(late.err).toMatch(/--updated-through/);
+    }
+    expect(await stored(d.entityId)).toEqual([]);
+    const totals = await query<{ kind: string; value: string }>(
+      `SELECT kind, value::text AS value FROM income_tax_annual_return_totals WHERE entity_id = $1 ORDER BY seq`, [d.entityId]);
+    expect(totals.rows).toEqual([
+      { kind: 'accumulable_income', value: '60000000.0000' }, { kind: 'authorized_deductions', value: '60000000.0000' },
+    ]);
+  }, 120_000);
+
   it.each<[string, Record<string, string | undefined>, number, RegExp]>([
     ['no --kind', { kind: undefined }, 2, /--kind/],
     ['a kind the table does not have', { kind: 'ptu_paid' }, 2, /--kind.*ptu_paid/],
