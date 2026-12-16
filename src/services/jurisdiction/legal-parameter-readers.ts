@@ -103,7 +103,7 @@ export const LEGAL_PARAMETER_READERS: readonly LegalParameterReaderKey[] = Objec
   ]),
   ...MX('src/services/fiscal/provisional-income-tax-inputs.ts', ['income_tax.corporate_rate']),
   ...MX('src/services/accruals/ptu.ts', ['ptu.rate']),
-  // LIVA art. 1o., read on the day of an asset sale whose CFDI is still to come (decision review #1505, migration 379).
+  // LIVA art. 1o., read on the day of an asset sale whose CFDI is still to come (decision review #1505, migration 380).
   ...MX('src/services/fiscal/asset-sales.ts', ['vat.standard_rate']),
   // The LISR reform of DOF 13-11-2026 in the provisional ISR (#1486): the 2027 coefficient factors of the
   // decree's second article, fr. I, and the share of the profit that pending losses may reduce (art. 78-D),
