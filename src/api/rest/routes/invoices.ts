@@ -383,37 +383,42 @@ router.post('/:id/cfdi/stamp', declararRiesgoRuta({ riesgo: 'externo', escribe: 
     // listening Node ends the process: the listener is what lets the write below
     // fail and say which UUID it could not record. A lost connection keeps it,
     // because the driver reports the loss twice and is then dropped by the pool.
+    //
+    // It stays until the write has settled, not only while the PAC works: a
+    // close the server sent during the PAC call can be read after the call
+    // returned, and the driver then reports it on the write's turn (the
+    // `error` event follows the failed query in the same tick).
     let lost = false;
     const connectionLost = (): void => {
       lost = true;
     };
     tx.on('error', connectionLost);
-    const result = await pacRouter
-      .stamp(xml, { tenantId: req.user!.tenant_id, userId: req.user!.user_id })
-      .finally(() => {
-        if (!lost) tx.off('error', connectionLost);
-      });
-    issued.cfdi = { uuid: result.uuid, provider: result.provider_used };
+    try {
+      const result = await pacRouter.stamp(xml, { tenantId: req.user!.tenant_id, userId: req.user!.user_id });
+      issued.cfdi = { uuid: result.uuid, provider: result.provider_used };
 
-    // Un folio fabricado por un adaptador simulado NUNCA se guarda como
-    // 'stamped': quedaría indistinguible de uno emitido por el SAT.
-    const { cfdi_status, nota } = estadoParaPersistir(result);
+      // Un folio fabricado por un adaptador simulado NUNCA se guarda como
+      // 'stamped': quedaría indistinguible de uno emitido por el SAT.
+      const { cfdi_status, nota } = estadoParaPersistir(result);
 
-    // The write names its invoice by the scope and by the state it was read in.
-    // The lock makes any other count unreachable; it is checked all the same,
-    // because a UUID that is not written down is a CFDI nobody can cancel.
-    const written = await tx.query(
-      `UPDATE invoices SET
-        cfdi_uuid = $1, cfdi_status = $2,
-        pac_provider = $3, stamped_at = NOW(),
-        memo = CASE WHEN $4::text IS NULL THEN memo
-                    ELSE COALESCE(memo, '') || E'\n' || $4::text END
-       WHERE id = $5 AND entity_id = $6
-         AND (cfdi_status IS NULL OR cfdi_status = ANY($7::text[]))`,
-      [result.uuid, cfdi_status, result.provider_used, nota, invoiceId, entityId, FREE_TO_STAMP]
-    );
-    if (written.rowCount !== 1) throw stampNotRecorded(invoiceId, issued.cfdi, undefined);
-    return { result, cfdi_status, nota };
+      // The write names its invoice by the scope and by the state it was read in.
+      // The lock makes any other count unreachable; it is checked all the same,
+      // because a UUID that is not written down is a CFDI nobody can cancel.
+      const written = await tx.query(
+        `UPDATE invoices SET
+          cfdi_uuid = $1, cfdi_status = $2,
+          pac_provider = $3, stamped_at = NOW(),
+          memo = CASE WHEN $4::text IS NULL THEN memo
+                      ELSE COALESCE(memo, '') || E'\n' || $4::text END
+         WHERE id = $5 AND entity_id = $6
+           AND (cfdi_status IS NULL OR cfdi_status = ANY($7::text[]))`,
+        [result.uuid, cfdi_status, result.provider_used, nota, invoiceId, entityId, FREE_TO_STAMP]
+      );
+      if (written.rowCount !== 1) throw stampNotRecorded(invoiceId, issued.cfdi, undefined);
+      return { result, cfdi_status, nota };
+    } finally {
+      if (!lost) tx.off('error', connectionLost);
+    }
   }).catch((error: unknown) => {
     // Nothing reached the PAC, or the refusal is already the one above.
     if (!issued.cfdi || (error instanceof AppError && error.code === 'INVOICE_CFDI_NOT_RECORDED')) throw error;
