@@ -55,8 +55,13 @@ export const ES: Record<keyof typeof EN, string> = {
   'error.INVOICE_ALREADY_POSTED': '{invoice} ya tiene póliza o no es de esta entidad: no se enlaza otra.',
   'error.FX_RATE_MISSING.document':
     '{bill} está en {currency} y los libros en {functional}, pero su exchange_rate es {rate, select, none {nulo} other {{rate}}} (el default de captura). Registra el tipo de cambio del documento antes de aprobarlo: sin él el pasivo se asentaría sin convertir y perdería su origen (NIF B-15).',
-  'error.FX_AR_ON_ACCOUNT_NOT_WIRED':
-    '{payment} deja {amount} {currency} a cuenta del cliente: un saldo a cuenta en otra moneda todavía no se aplica ni se desaplica convertido.',
+  // MNE-001-955 part 3; see en.ts
+  'error.FX_AR_ON_ACCOUNT_NOT_WIRED.bank_amount':
+    'El cobro en {currency} deja {amount} {currency} a cuenta del cliente y pasa por una cuenta bancaria llevada en otra moneda (--bank-amount). Si el saldo a cuenta toma el tipo del banco o el publicado no está decidido, así que no se registró nada: aplica el cobro completo a facturas en {currency}, o regístralo sin --bank-amount en una cuenta en {currency}.',
+  'error.FX_AR_ON_ACCOUNT_NOT_WIRED.advance_vat':
+    'El cobro en {currency} deja {amount} {currency} a cuenta del cliente como anticipo que causa {vat} {currency} de IVA al cobrarse (LIVA art. 1-B). El IVA de un anticipo en otra moneda, y su cancelación al aplicar el anticipo, todavía no se contabilizan, así que no se registró nada: aplica el cobro completo a facturas en {currency}.',
+  'error.FX_AR_ON_ACCOUNT_NOT_WIRED.withholding':
+    'Aplicar {amount} {currency} de saldo a cuenta en {currency} con una retención del cliente todavía no se contabiliza: la retención también tendría que convertirse. No se escribió nada; aplica el efectivo sin la retención.',
   // MNE-001-955 part 2; see en.ts
   'error.FX_CREDIT_NOTE_NOT_WIRED.no_invoice':
     'La nota de crédito {note} está en {currency} y no nombra factura. Una nota en una moneda distinta de la de los libros ({functional}) se contabiliza al tipo de cambio de la factura que acredita, y ésta no tiene: no se contabilizó nada. Créala de nuevo con --invoice <la factura que acredita>.',
@@ -333,8 +338,6 @@ export const ES: Record<keyof typeof EN, string> = {
     'El anticipo viene en {currency} y esta entidad lleva sus libros en {functional}. No lo registro convertido porque la tasa y su fuente las decide el despacho en la política `fuente_tipo_cambio`, no yo; y no lo registro sin convertir porque asentaría una cifra de otra moneda como si fuera de ésta. Aplica el {side, select, cliente {cobro} other {pago}} a un documento en su moneda, o registra el anticipo en {functional}.',
   'error.VALIDATION_ERROR.payment.vendor_unresolved': 'No se pudo determinar el proveedor del pago.',
   'error.VALIDATION_ERROR.payment.customer_unresolved': 'No se pudo determinar el cliente del cobro.',
-  'error.FX_AR_ON_ACCOUNT_NOT_WIRED.receipt':
-    'El cobro en {currency} deja {amount} a cuenta del cliente. Un saldo a cuenta en otra moneda todavía no se puede aplicar ni desaplicar convertido, así que no lo registro: aplica el cobro completo a facturas en {currency}.',
   'error.VALIDATION_ERROR.payment.bill_not_payable':
     '{bill} está en "{status}" y sólo se puede pagar un gasto {payable}: su pasivo tiene que estar en el mayor primero.',
   'error.VALIDATION_ERROR.payment.bill_not_applicable': '{bill} está en "{status}" y sólo se puede aplicar a un gasto {payable}.',
@@ -1071,6 +1074,26 @@ export const ES: Record<keyof typeof EN, string> = {
   'assets.depreciation.unposted_failed':
     'No se escribió el libro {book} de {detail}. Nada de lo contabilizado depende de él.',
   // ---- end of MNE-001-885 ----
+  // ---- MNE-001-885, part 2 · asset book diff; see en.ts ----
+  'help.asset.book.description': 'Los dos libros de depreciación: el que el panel contabiliza y el que se guarda a su lado sin contabilizar',
+  'help.asset.book.diff.description':
+    'Por activo, la depreciación contable y la fiscal hasta una fecha, y la diferencia temporal entre ellas (fiscal − contable)',
+  'help.asset.book.diff.option.as_of':
+    'el último día que cuenta (AAAA-MM-DD): un mes cuenta si termina en ese día o antes; hoy en la zona horaria de la entidad si se omite',
+  'help.asset.book.diff.footer':
+    'El libro que el panel contabiliza (base_depreciacion) se lee de sus renglones vivos, lo que tiene el mayor; el otro, de los renglones que cada corrida escribe sin contabilizar, en los mismos meses. Un mes cuya póliza se reversó y no se volvió a correr no está en ninguna columna; pasado el fin del calendario contabilizado, el otro libro sigue contando. Un activo dado de baja a la fecha queda fuera. No se escribe nada.\n' +
+    '\nEjemplos:\n' +
+    '  El año, por activo:\n' +
+    '    mnemosine asset book diff --as-of 2026-12-31\n' +
+    '  Como archivo para el papel de trabajo del impuesto diferido:\n' +
+    '    mnemosine asset book diff --as-of 2026-12-31 --format csv -o diferencias-2026.csv',
+  'assets.book_diff.summary':
+    'Al {date} el libro que se contabiliza es {book} (base_depreciacion = {base}). Total: contable {bookAmount}, fiscal {taxAmount}, diferencia (fiscal − contable) {difference}.',
+  'assets.book_diff.missing':
+    '{asset}: el libro {book} no tiene renglón de {months}, que el libro {governing} sí contabilizó, así que su columna deja fuera {count, plural, one {ese mes} other {esos meses}}. La siguiente corrida de depreciación {count, plural, one {lo escribe} other {los escribe}} (mnemosine depreciation post, o el cierre).',
+  'assets.book_diff.locked':
+    '{asset} no se compara: contabilizó renglones en el libro {book}, que el panel ya no contabiliza (base_depreciacion = {base}). La corrida mensual lo rechaza por la misma razón.',
+  // ---- end of MNE-001-885, part 2 ----
   // ---- MNE-001-880 · asset edit; see en.ts ----
   'error.VALIDATION_ERROR.asset.edit_has_posted_months':
     '{asset} no se puede editar: tiene depreciación contabilizada en {months, plural, one {# mes} other {# meses}} ({entries}{more, plural, =0 {} other { y # más}}), calculada con los valores que quieres cambiar. Reversa primero esas pólizas (mnemosine entry reverse <numero> --reason "..."): un mes reversado vuelve a deberse, y la siguiente corrida lo contabiliza con los valores corregidos. Para sacar el activo de los libros: mnemosine asset dispose. No se cambió nada.',
