@@ -307,6 +307,8 @@ type FilaBandeja = {
   suggested_vendor_name: string | null;
   emisor_rfc: string | null;
   emisor_nombre: string | null;
+  /** MNE-001-1011: the void bill a CFDI waiting for a person still names (`bill_id`), when it is not completed. */
+  voided_bill: string | null;
 };
 
 type FiltroBandeja = {
@@ -1362,6 +1364,7 @@ export function registerBillCommand(program: Command, deps: BillCommandDeps): vo
             ejecutarBandeja({
               accion,
               filas: rows,
+              bulk: opts.bulk === true,
               entityId: ctx.entityId,
               userId: reviewer.userId,
               permitirProveedorNuevo: opts.allowNewVendor === true,
@@ -1529,10 +1532,12 @@ async function leerBandeja(
             v.company_name AS vendor_name,
             pr.suggested_vendor_data->>'company_name' AS suggested_vendor_name,
             COALESCE(pr.suggested_vendor_data->>'tax_id', xd.emisor_rfc) AS emisor_rfc,
-            xd.emisor_nombre
+            xd.emisor_nombre, vb.bill_number AS voided_bill
        FROM pre_registrations pr
        LEFT JOIN vendors v ON v.id = pr.vendor_id
        LEFT JOIN xml_documents xd ON xd.id = pr.xml_document_id
+       LEFT JOIN bills vb ON vb.id = pr.bill_id AND vb.entity_id = pr.entity_id
+                         AND vb.status = 'void' AND pr.status <> 'completed'
       ${where}
       ORDER BY pr.created_at DESC${limites}`,
     conPagina
@@ -1669,6 +1674,8 @@ async function resolverLote(entityId: string, ref: string): Promise<string> {
 async function ejecutarBandeja(orden: {
   accion: AccionBandeja;
   filas: FilaBandeja[];
+  /** Selected by --bulk, not by one id. */
+  bulk: boolean;
   entityId: string;
   userId: string;
   permitirProveedorNuevo: boolean;
@@ -1695,6 +1702,12 @@ async function ejecutarBandeja(orden: {
         // se salta y se dice, y el código de salida no se mancha por ello.
         skipped++;
         results.push({ ref, status: 'skipped', detail: t('ap.bill.inbox.run.detail.already_posted'), id: fila.id });
+        continue;
+      }
+      if (orden.accion === 'process' && orden.bulk && fila.voided_bill) {
+        // MNE-001-1011: a batch never books again the CFDI of a voided bill; a person names it by its id.
+        skipped++;
+        results.push({ ref, status: 'skipped', detail: t('ap.bill.inbox.run.detail.voided_by_id', { bill: fila.voided_bill }), id: fila.id });
         continue;
       }
       const detail = await unActoDeBandeja(orden, fila, service);
@@ -1795,9 +1808,12 @@ async function unActoDeBandeja(
         });
       }
 
-      const r = await service!.processToAccounting(cruda, orden.userId, {
-        permitirProveedorNuevo: orden.permitirProveedorNuevo,
-      });
+      // MNE-001-1011: the CFDI of a voided bill still names it on `bill_id`; with a reason it is
+      // processed again, once. Without one, processToAccounting refuses it and says how.
+      const options = { permitirProveedorNuevo: orden.permitirProveedorNuevo };
+      const r = cruda.bill_id && cruda.status !== 'completed' && orden.reason?.trim()
+        ? await service!.reprocessVoidedBill(cruda, orden.userId, orden.reason, options)
+        : await service!.processToAccounting(cruda, orden.userId, options);
       const bill = r.bill as { bill_number?: string } | undefined;
       const asiento = r.journalEntry as { entry_number?: string } | null | undefined;
       return [
