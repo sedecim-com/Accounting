@@ -320,9 +320,9 @@ export async function calculateFiniquito(
   // AND NEVER A DAILY WAGE OF ZERO (decision review #1502). With no salary
   // captured the shell used '0.0000' and answered a settlement of 0.00, and
   // `if (e.annual_salary)` let a captured '0.00' through: NUMERIC comes back
-  // as a string, and '0.00' is truthy. The base is «el salario correspondiente
-  // al día en que nazca el derecho» (LFT art. 89), and a settlement that pays
-  // nothing of what was earned is a waiver LFT art. 33 voids. The monthly
+  // as a string, and '0.00' is truthy. The base is the wage of the day the
+  // right arises (LFT art. 89), and a settlement that pays nothing of what
+  // was earned is a waiver LFT art. 33 voids. The monthly
   // accrual already refuses the same worker; the settlement refuses it too,
   // naming the employee and the field to capture.
   const employee = { employee: e.employee_name, number: e.employee_number };
