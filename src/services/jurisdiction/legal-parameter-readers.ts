@@ -94,7 +94,7 @@ export const LEGAL_PARAMETER_READERS: readonly LegalParameterReaderKey[] = Objec
   ]),
   ...MX('src/services/fiscal/provisional-income-tax-inputs.ts', ['income_tax.corporate_rate']),
   ...MX('src/services/accruals/ptu.ts', ['ptu.rate']),
-  // LIVA art. 1o., read on the day of an asset sale whose CFDI is still to come (decision review #1505, migration 378).
+  // LIVA art. 1o., read on the day of an asset sale whose CFDI is still to come (decision review #1505, migration 379).
   ...MX('src/services/fiscal/asset-sales.ts', ['vat.standard_rate']),
   // The 8 % of the border-region incentive decrees, read on a CFDI's date; they end on a date (migration 376).
   ...MX('src/services/jurisdiction/border-region.ts', ['vat.border_rate.northern', 'vat.border_rate.southern']).map(
