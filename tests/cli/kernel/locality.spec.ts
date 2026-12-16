@@ -200,6 +200,8 @@ describe('the locality baseline', () => {
     });
     expect(Object.fromEntries(declared.map((c) => [c.path, c.locality]))).toEqual({
       ask: local(),
+      // MNE-001-885 part 2: a new leaf declares its locality. It reads the database only.
+      'asset book diff': local({ remote: 'server', file_outputs: ['output'] }),
       chat: local({ interactive: true }),
       completion: local(),
       // MNE-001-875 · they read and write the database only.
