@@ -6601,6 +6601,62 @@
     },
     {
       "class": "policy-key",
+      "where": "isr_deduction_control_exclusion",
+      "es": "isr_deduction_control_exclusion",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English (#1486): whether LISR art. 78-E takes the company out of the deduction control of Chapter X in its provisional ISR."
+    },
+    {
+      "class": "policy-value",
+      "where": "isr_deduction_control_exclusion/none",
+      "es": "none",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English: The company is subject to the deduction control once it passes the threshold."
+    },
+    {
+      "class": "policy-value",
+      "where": "isr_deduction_control_exclusion/fr_iv_bankruptcy",
+      "es": "fr_iv_bankruptcy",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English: Art. 78-E fr. IV: declared bankrupt."
+    },
+    {
+      "class": "policy-value",
+      "where": "isr_deduction_control_exclusion/fr_vi_under_five_years",
+      "es": "fr_vi_under_five_years",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English: Art. 78-E fr. VI: fewer than five fiscal years since RFC registration."
+    },
+    {
+      "class": "policy-value",
+      "where": "isr_deduction_control_exclusion/fr_vii_merger_or_split",
+      "es": "fr_vii_merger_or_split",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English: Art. 78-E fr. VII: arose or subsists from a merger or a split within that window."
+    },
+    {
+      "class": "policy-value",
+      "where": "isr_deduction_control_exclusion/fr_viii_insurer",
+      "es": "fr_viii_insurer",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English: Art. 78-E fr. VIII: an insurance institution in the operations of its object."
+    },
+    {
+      "class": "policy-value",
+      "where": "isr_deduction_control_exclusion/fr_ix_fuel_retailer",
+      "es": "fr_ix_fuel_retailer",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English: Art. 78-E fr. IX: a gasoline and diesel retailer with its permit."
+    },
+    {
+      "class": "policy-key",
       "where": "anexo24_voucher_money_without_trace",
       "es": "anexo24_voucher_money_without_trace",
       "en": null,
