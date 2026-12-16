@@ -26,6 +26,11 @@ describe('mnemosine ptu close, help by key', () => {
     expectSpanishHelp('ptu close', 'help.ptu.close.option.source');
   });
 
+  it('the leaf shows --capped-amount and --cap-source in Spanish (MNE-001-889)', () => {
+    expectSpanishHelp('ptu close', 'help.ptu.close.option.capped_amount');
+    expectSpanishHelp('ptu close', 'help.ptu.close.option.cap_source');
+  });
+
   it('the leaf is a write the agent cannot call', () => {
     expect(riskOf(node('ptu close'))).toMatchObject({ risk: 'escritura', agentAllowed: false });
   });
@@ -48,6 +53,31 @@ describe('parsePtuClose', () => {
     [{ authorizedDeductions: '1,000' }, '--authorized-deductions "1,000" is not valid'],
     [{ nonDeductibleExemptPay: '1.23456' }, '--non-deductible-exempt-pay "1.23456" is not valid'],
     [{ source: '  ' }, 'Missing --source'],
+  ])('refuses %o in words', (change, message) => {
+    expect(() => parsePtuClose({ ...OK, ...change })).toThrow(message);
+  });
+});
+
+// MNE-001-889 (#1419) · the figure capped by LFT art. 127 fr. VIII enters with
+// its source, to the cent, or not at all; every refusal is made before any query.
+describe('parsePtuClose, the capped figure', () => {
+  it('without --capped-amount there is no cap, as before', () => {
+    expect(parsePtuClose(OK).cap).toBeUndefined();
+  });
+
+  it('takes the capped figure to the cent and trims its source', () => {
+    expect(parsePtuClose({ ...OK, cappedAmount: '080000', capSource: ' PTU distribution sheet 2026 ' }).cap).toEqual({
+      amount: '80000.00', source: 'PTU distribution sheet 2026',
+    });
+    expect(parsePtuClose({ ...OK, cappedAmount: '79999.5', capSource: 'sheet' }).cap?.amount).toBe('79999.50');
+  });
+
+  it.each([
+    [{ cappedAmount: '80000.001', capSource: 'sheet' }, '--capped-amount "80000.001" is not valid'],
+    [{ cappedAmount: '-1', capSource: 'sheet' }, '--capped-amount "-1" is not valid'],
+    [{ cappedAmount: '80000' }, 'Missing --cap-source'],
+    [{ cappedAmount: '80000', capSource: '   ' }, 'Missing --cap-source'],
+    [{ capSource: 'sheet' }, '--cap-source needs --capped-amount'],
   ])('refuses %o in words', (change, message) => {
     expect(() => parsePtuClose({ ...OK, ...change })).toThrow(message);
   });

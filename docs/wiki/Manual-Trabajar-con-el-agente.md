@@ -150,6 +150,8 @@ Además, como cualquier borrador, pasa por la huella y el catálogo de cuentas q
 
 **Si el CFDI fue sustituido por otro** (MNE-001-1027), también se detiene mientras siga en la bandeja sin contabilizar: cuando ya llegó del mismo proveedor una factura con relación `04` que lo nombra, la compra es la del sustituto, contabilizado o no, y el original queda cancelado ante el SAT. Con las dos de 1,160.00 en la bandeja, antes quedaban 2,320.00 por pagar; ahora el original espera y el mensaje nombra el UUID que lo sustituye. Se rechaza con `mnemosine bill inbox run <id> --action reject --reason "..."`. Si el que sobra es el sustituto, se rechaza ése y el original se corre de nuevo.
 
+**Si anulas un gasto que entró por la bandeja** (MNE-001-1011), su CFDI deja de verse `completed`: vuelve a la bandeja en `draft` y `needs_review`, con un motivo que nombra el gasto anulado, y queda una fila de auditoría con el motivo de la anulación. Ninguna puerta lo contabiliza otra vez por su cuenta: ni el mismo XML subido de nuevo, ni `--retry`, ni un lote, ni las rutas REST. Si se anuló por error, una persona lo vuelve a procesar por su id y con su motivo, `mnemosine bill inbox run <id> --reason "..."`: nace un gasto nuevo con su póliza, una sola vez, y otra fila de auditoría nombra el gasto anulado, el nuevo y el motivo. `bill inbox run --bulk` lo salta. Si el SAT reporta el CFDI cancelado, no se vuelve a ofrecer: al anular queda `rejected`, y volver a procesarlo se niega.
+
 ### Lo que conviene mirar antes de aprobar
 
 La pantalla de revisión no trae el CFDI al lado —eso está pendiente—, así que para un borrador que no te cuadre, la referencia trae el UUID y con él, en otra terminal:
