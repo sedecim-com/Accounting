@@ -7738,6 +7738,14 @@ export const EN = {
   'root.onboard.differences':
     'Verification: {differences} difference(s), {remoteOnly} remote-only — inspect with external_diff_trial_balance in the chat.',
   'root.onboard.draft': 'Opening balance in draft {draftId} — approve it with: mnemosine review',
+  // #1510: `onboard` (and the init wizard) refuse a remote balance on a receivable or payable control account.
+  // {accounts} lists each such account with its balance, «105 116000.00, 201-01 58000.00».
+  'onboarding.control_balance_refused':
+    'The remote trial balance has a balance on receivable or payable control accounts: {accounts}. onboard does ' +
+    'not load them: an aggregate balance has no invoice or bill behind it, so collecting or paying it later moves ' +
+    'none of the IVA the previous system left pending, and ar reconcile / ap reconcile never tie. Load the opening ' +
+    'with its open documents: mnemosine opening-balance import <trial-balance.xml> --subledger <documents.json>. ' +
+    'Nothing was created.',
   'root.outbox.card.title': 'Operation {index}/{total}',
   'root.outbox.card.target': 'target:',
   'root.outbox.card.operation': 'operation:',
