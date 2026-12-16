@@ -15,6 +15,13 @@ import {
   incomeTaxInputForPayment,
   type IncomeTaxInput,
 } from './provisional-income-tax-inputs.js';
+import {
+  ASSET_SALE_GAIN_ROLE,
+  ASSET_SALE_LOSS_ROLE,
+  assetSaleFindings,
+  assetSalesInRange,
+  untracedGainEntries,
+} from './provisional-isr-asset-sales.js';
 
 // ============================================================
 // THE MONTHLY WORKPAPER, PART 2/3: PROVISIONAL ISR OF A LEGAL ENTITY
@@ -50,6 +57,12 @@ import {
 // MNE-001-462, with on-account remainders the service records with no
 // treatment, which carry their IVA), and non-accumulable revenue such as dividends from Mexican
 // entities (art. 16), which has no role of its own yet.
+//
+// THE GAIN ON THE SALE OF A FIXED ASSET (decision review #1505): the
+// accounts of the asset-sale gain role carry a BOOK gain and stay out of
+// the nominal income; LISR art. 18 fr. IV accumulates the fiscal one, which
+// waits on the per-sale schedule of MNE-001-1045, so each sale of the year
+// stops the paper by name (provisional-isr-asset-sales.ts).
 //
 // WITHHELD ISR is read per entry: an entry whose lines on the role accounts
 // net to a debit withheld that amount. The opening balance is last year's
@@ -208,6 +221,8 @@ export interface ProvisionalIncomeTaxWorkpaper {
   advancesCollected: Array<{ code: string; amount: string }>;
   /** MNE-001-299 · the contract liability's net credit of the year, IN the nominal income (LISR art. 17 fr. I). */
   deferredRevenue: Array<{ code: string; amount: string }>;
+  /** #1505 · the book gain on asset sales (ASSET_SALE_GAIN_ROLE), credit positive: OUT of the nominal income. */
+  assetSaleGainAccounts: Array<{ code: string; amount: string }>;
   withholdingAccounts: Array<{ code: string; amount: string }>;
   /** The entries `withheldInRange` COUNTED in the withheld figure: the line's trace, not every movement. */
   withholdingEntryIds: string[];
@@ -338,16 +353,17 @@ export async function buildProvisionalIncomeTaxWorkpaper(
       `SELECT DISTINCT account_id, role FROM account_roles
         WHERE tenant_id = $1 AND entity_id = $2
           AND role IN ('isr_retenido_a_favor', 'devolucion_ventas', 'anticipo_clientes',
-                       'ingreso_cobrado_por_anticipado')`,
-      [tenantId, entityId]
+                       'ingreso_cobrado_por_anticipado', $3, $4)`,
+      [tenantId, entityId, ASSET_SALE_GAIN_ROLE, ASSET_SALE_LOSS_ROLE]
     );
     const withRole = (role: string) => new Set(roleRows.filter((r) => r.role === role).map((r) => r.account_id));
     const returnIds = withRole('devolucion_ventas');
     const advanceIds = withRole('anticipo_clientes');
+    const gainIds = withRole(ASSET_SALE_GAIN_ROLE);
 
     const treatment = await readSalesReturnsTreatment(ctx, client);
     const revenueMoved = balance
-      .filter((b) => b.account_type === 'revenue')
+      .filter((b) => b.account_type === 'revenue' && !gainIds.has(b.account_id))
       .map((b) => ({
         id: b.account_id, code: b.account_code, name: b.account_name,
         amount: new Decimal(b.credit_total).minus(b.debit_total),
@@ -408,6 +424,22 @@ export async function buildProvisionalIncomeTaxWorkpaper(
           `Súmalos sin IVA al declarar, menos los ya facturados.` });
     }
 
+    // #1505 · the book gain is out of the revenue above; each sale of the year
+    // to date, and each other movement of those accounts, stops the paper.
+    const assetSaleGainAccounts = balance
+      .filter((b) => gainIds.has(b.account_id))
+      .map((b) => ({ code: b.account_code, amount: new Decimal(b.credit_total).minus(b.debit_total) }))
+      .filter((b) => !b.amount.isZero())
+      .map((b) => ({ code: b.code, amount: b.amount.toFixed(4) }));
+    const gainCodes = balance
+      .filter((b) => gainIds.has(b.account_id) && !(new Decimal(b.credit_total).isZero() && new Decimal(b.debit_total).isZero()))
+      .map((b) => b.account_code);
+    findings.push(...assetSaleFindings(
+      await assetSalesInRange(client, entityId, [...gainIds, ...withRole(ASSET_SALE_LOSS_ROLE)], from, through),
+      await untracedGainEntries(client, entityId, [...gainIds], from, through),
+      gainCodes
+    ));
+
     const { accounts: withholdingAccounts, entryIds: withholdingEntryIds } = await withheldInRange(
       client, entityId, [...withRole('isr_retenido_a_favor')], from, through);
     const withheld = withholdingAccounts.reduce((acc, b) => acc.plus(b.amount), new Decimal(0));
@@ -435,6 +467,7 @@ export async function buildProvisionalIncomeTaxWorkpaper(
       },
       advancesCollected,
       deferredRevenue: deferredRevenue.map((b) => ({ code: b.code, amount: b.amount.toFixed(4) })),
+      assetSaleGainAccounts,
       withholdingAccounts: withholdingAccounts.map((b) => ({ ...b, amount: b.amount.toFixed(4) })),
       withholdingEntryIds,
       incomeTraceAccounts,
