@@ -1015,9 +1015,7 @@ export const EN = {
     'The EFW2 file is not produced: its record layout has not been verified against SSA Publication 42-007 (Specifications for Filing Forms W-2 Electronically), and the simplified file this system used to write does not follow it, so the SSA could reject it. Nothing was read or written, and no SSN was read. Until the layout is verified, file the W-2s with the SSA by your own means.',
   // ---- end of MNE-001-983 ----
 
-  // ---- MNE-001-925 (#1076): the INFONAVIT credit discount comes from the law, parts 1 and 2 ----
-  'error.INFONAVIT_CREDIT_IN_TIMES_NOT_COMPUTED':
-    'Employee {employee} has an INFONAVIT credit of {value} times the minimum wage, which cannot be computed yet: the Institute converts it with the UMI, and its value is not loaded from an official source. It used to be minimum wage × factor × days, about thirty times the installment. Register the credit as a fixed quota in pesos with the monthly amount the Institute states for it.',
+  // ---- MNE-001-925 (#1076): the INFONAVIT credit discount comes from the law, parts 1 to 3 ----
   'error.INFONAVIT_CREDIT_NEEDS_PERIOD':
     'An INFONAVIT credit needs the dates of the pay period: the fixed quota and the damage insurance are paid by bimester (Ley del INFONAVIT art. 35), and without the dates the days of its bimester are unknown.',
   // ---- end of MNE-001-925 ----
@@ -2169,6 +2167,23 @@ export const EN = {
     'Only at year end, once taxable profit is known',
   'policy.monthly_ptu_accrual.option.si':
     'Monthly, over estimated taxable profit',
+
+  'policy.ptu_provision_cap.question':
+    'At year end, may `ptu close` draft the gross PTU, or only the figure after the per-worker caps of LFT art. 127 fr. VIII?',
+  'policy.ptu_provision_cap.impact':
+    'ptu.ts reads it only when `ptu close` comes without --capped-amount. With "gross" the draft is the PTU of the year before the caps of LFT art. 127 fr. VIII (three months of the worker\'s salary or the average of what they received in the last three years, whichever favours the worker), less what the year already provisioned, and it carries the finding PTU-CAP-NOT-APPLIED. With "capped_amount_required" the close is refused, and nothing is written, until the capped figure is given with --capped-amount and its source with --cap-source. A capped figure, when given, is used under either answer: the draft books it less what the year provisioned, never above the gross PTU, and keeps the gross PTU, the capped figure and its source. The caps are per worker and this system does not distribute the PTU yet, so the capped figure comes from the firm\'s distribution sheet.',
+  'policy.ptu_provision_cap.rationale':
+    'NIF D-3, as the corpus summarises it, provisions the PTU caused in the year against that year\'s results. The caps of LFT art. 127 fr. VIII can only lower that PTU, so the gross figure is the larger liability: drafting it never understates what the year owes, and it is what every PTU draft said before this key. Once the distribution gives the capped figure, --capped-amount brings it in under either answer. Refusing the close without it leaves the year with no PTU at all until the distribution is made, so the conservative option of ADR-0006 is the gross one, said out loud by its finding.',
+  'policy.ptu_provision_cap.why':
+    'The caps of LFT art. 127 fr. VIII are per worker, so the capped PTU is known only once the distribution is made, and many firms make it after the close. Some provision the gross PTU and correct it then; others close only with the distribution in hand.',
+  'policy.ptu_provision_cap.what':
+    'With "gross" I draft the gross PTU when no capped figure is given, and say the caps were not applied. With "capped_amount_required" I refuse to draft it without the capped figure and its source.',
+  'policy.ptu_provision_cap.if_skipped':
+    'I draft the gross PTU when no capped figure is given, and say so.',
+  'policy.ptu_provision_cap.option.gross':
+    'Draft the gross PTU when no capped figure is given, and say the caps were not applied',
+  'policy.ptu_provision_cap.option.capped_amount_required':
+    'Refuse the close until the figure capped by LFT art. 127 fr. VIII is given with its source',
 
   'policy.aguinaldo_days_per_year.question':
     'How many days of aguinaldo does the firm grant per year of service?',
@@ -6736,6 +6751,8 @@ export const EN = {
   'ap.bill.inbox.run.detail.approved': 'approved',
   'ap.bill.inbox.run.detail.rejected': 'rejected',
   'ap.bill.inbox.run.detail.scheduled': 'scheduled in batch {batch}',
+  /** MNE-001-1011: a batch never processes again the CFDI of a voided bill; a person names it by its id. */
+  'ap.bill.inbox.run.detail.voided_by_id': 'its bill {bill} was voided: it is processed again only by its id, with --reason',
   /** The refusals of one row. `type` is the pre-registration's document type, or the unknown one. */
   'ap.bill.inbox.run.vanished': 'it disappeared from the inbox while it was being processed',
   'ap.bill.inbox.run.not_a_bill':
@@ -6749,6 +6766,24 @@ export const EN = {
   'ap.bill.inbox.run.not_schedulable': 'it is completed or rejected: it is no longer scheduled',
 
   // ==== end of I8.8 ====
+  // ---- MNE-001-1011 (#1442): the CFDI of a voided bill ----
+  /** Stored in pre_registrations.error_message (English, as new reasons are). `id` is the pre-registration. */
+  'inbox.voided_bill.waiting':
+    'Its bill {bill} was voided ({reason}). Process it again by its id, with a reason: `mnemosine bill inbox run {id} --reason "<why>"`.',
+  'inbox.voided_bill.cancelled':
+    'Its bill {bill} was voided ({reason}), and the SAT reports the CFDI cancelled: it is not offered again.',
+  'inbox.process.completed':
+    'Pre-registration {id} is already processed: posting its CFDI again would book it twice. Nothing was written.',
+  'inbox.process.voided_bill':
+    'Its bill {bill} was voided. Processing the CFDI again books it anew, so a person names it by its id, with a reason: `mnemosine bill inbox run {id} --reason "<why>"`. Nothing was written.',
+  'inbox.reprocess.reason_required': 'Processing again the CFDI of a voided bill needs a reason. Nothing was written.',
+  'inbox.reprocess.not_voided':
+    'Pre-registration {id} is not the CFDI of a voided bill waiting for a person (it is {status}): there is nothing to process again. Nothing was written.',
+  'inbox.reprocess.cancelled_at_sat':
+    'The SAT reports CFDI {uuid} cancelled: it is not booked again, and {bill} stays void. Nothing was written.',
+  'inbox.reprocess.live_bill':
+    'CFDI {uuid} is already booked on {bills}, which is live: processing it again would book it twice. Nothing was written.',
+  // ---- end of MNE-001-1011 ----
   // ==== MNE-001-906 · bill inbox answer: a person answers a held CFDI, per document (issue #1075) ====
   // Decision ids, option values and commands are parameters or literals, never translated.
   'help.bill.inbox.answer.description':
@@ -9252,26 +9287,38 @@ export const EN = {
   'help.ptu.close.option.authorized_deductions': 'deducciones autorizadas of the year, already net of the non-deductible exempt pay',
   'help.ptu.close.option.non_deductible_exempt_pay': 'the non-deductible part of exempt pay (LISR art. 28 fr. XXX), which the PTU base takes off',
   'help.ptu.close.option.source': 'where the three figures were read: the annual computation or return they come from',
+  // MNE-001-889 (#1419) · the figure capped by LFT art. 127 fr. VIII
+  'help.ptu.close.option.capped_amount': 'the PTU of the year after the per-worker caps of LFT art. 127 fr. VIII, to the cent; the draft books it instead of the gross PTU',
+  'help.ptu.close.option.cap_source': 'where the capped figure was read: the PTU distribution sheet it comes from',
   'help.ptu.close.footer':
     'The base is accumulable income less authorized deductions less the non-deductible exempt pay; neither the PTU paid nor the pending losses are subtracted (LISR art. 9).\n' +
     'The draft books the PTU less what the year already credited to the PTU provision, and posts nothing: review it and run `mnemosine entry post`.\n' +
+    'The PTU is gross of the per-worker caps of LFT art. 127 fr. VIII unless --capped-amount gives the figure after them, with its source in --cap-source; the panel key ptu_provision_cap can require it.\n' +
     '\nExamples:\n' +
     '  See the PTU of 2026 without writing anything:\n' +
-    '    mnemosine ptu close --year 2026 --accumulable-income 5000000 --authorized-deductions 3800000 --non-deductible-exempt-pay 94000 --source "annual computation 2026" --dry-run',
+    '    mnemosine ptu close --year 2026 --accumulable-income 5000000 --authorized-deductions 3800000 --non-deductible-exempt-pay 94000 --source "annual computation 2026" --dry-run\n' +
+    '  Draft it with the figure capped by the distribution:\n' +
+    '    mnemosine ptu close --year 2026 --accumulable-income 5000000 --authorized-deductions 3800000 --non-deductible-exempt-pay 94000 --source "annual computation 2026" --capped-amount 80000.00 --cap-source "PTU distribution sheet 2026"',
   'ptu.close.year_invalid': '--year "{value}" is not valid: use the four digits of the fiscal year, from {min} to {max}. Nothing was written.',
   'ptu.close.figure_invalid': '{flag} "{value}" is not valid: use zero or more, with up to fifteen digits before the point and four decimals. Nothing was written.',
   'ptu.close.source_required': 'Missing --source: say where the three figures were read. Nothing was written.',
+  'ptu.close.capped_amount_invalid': '--capped-amount "{value}" is not valid: use the PTU to the cent, zero or more, with up to fifteen digits before the point and two decimals. Nothing was written.',
+  'ptu.close.cap_source_required': 'Missing --cap-source: say where the capped figure was read (the PTU distribution sheet). Nothing was written.',
+  'ptu.close.cap_source_without_amount': '--cap-source needs --capped-amount: give the figure capped by LFT art. 127 fr. VIII that the source supports. Nothing was written.',
   'ptu.close.dry_run': 'Dry run: this is the draft the PTU would leave; nothing was written.',
   'ptu.close.proposed': 'Draft {entry} left in period 13. Nothing was posted: review it, then `mnemosine entry post {entry}`.',
   'ptu.close.exists': 'The PTU of {year} with these figures is already entry {entry} ({status}). Nothing was written.',
   'ptu.close.nothing_to_propose': 'The year already provisioned exactly this PTU: there is nothing to propose. Nothing was written.',
   'ptu.finding.regime_undeclared': 'The entity declares no tax regime: the PTU base assumes the general regime (601, LISR art. 9).',
   'ptu.finding.first_year': 'The entity has no fiscal period before {year}: if this is its first year of operations, it owes no PTU for it (LFT art. 126 fr. I).',
+  'ptu.finding.cap_not_applied': 'The PTU is gross: the per-worker caps of LFT art. 127 fr. VIII (three months of salary or the average of the last three years, whichever favours the worker) were not applied. If the distribution gives less, give it with --capped-amount and --cap-source.',
   'error.VALIDATION_ERROR.ptu.regime': 'The entity is in tax regime {regime}: the PTU base of LISR art. 9 is the general regime\'s (601). Nothing was written.',
   'error.VALIDATION_ERROR.ptu.no_adjustment_period': 'The year {year} has no open year-end adjustment period (13) to hold the draft. Nothing was written.',
   'error.VALIDATION_ERROR.ptu.roles_missing': 'No account is mapped to {roles} in this entity, so the PTU has nowhere to be booked. Add it with: npm run backfill:account-roles -- --aplicar, or map it with `mnemosine account role set`. Nothing was written.',
   'error.VALIDATION_ERROR.ptu.other_figures_draft': 'The PTU of {year} is already draft {entry}, with other figures. Void it (`mnemosine entry void {entry}`) and run this again. Nothing was written.',
   'error.VALIDATION_ERROR.ptu.other_figures_posted': 'The PTU of {year} is already posted as {entry}, with other figures. Reverse it (`mnemosine entry reverse {entry}`) and run this again. Nothing was written.',
+  'error.VALIDATION_ERROR.ptu.cap_above_gross': '--capped-amount {capped} is above the PTU of the year, {gross}: the caps of LFT art. 127 fr. VIII can only lower it. Nothing was written.',
+  'error.VALIDATION_ERROR.ptu.cap_required': 'The firm answers capped_amount_required to ptu_provision_cap: the PTU of {year} is drafted only with the figure capped by LFT art. 127 fr. VIII. Give it with --capped-amount and its source with --cap-source, or answer `mnemosine pending define ptu_provision_cap gross`. Nothing was written.',
   // ==== MNE-001-300 · annual income-tax close (issue #111) ====
   'help.annual.income_tax.description': 'The income tax of the year (LISR art. 9, NIF D-4)',
   'help.annual.income_tax.close.description': 'Propose the current income tax of the year as a draft for review, from the fiscal result with its source',
