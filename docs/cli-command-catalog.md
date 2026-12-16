@@ -49,7 +49,7 @@ deja de escribirse es el RECUENTO. La pregunta distinta
 
 ### Cuánto de este catálogo existe ya
 
-El binario ejecuta hoy **327 comandos** repartidos en **84 familias** de primer nivel. De las **1667** filas del catálogo, **310** (18.6 %) ya se pueden invocar.
+El binario ejecuta hoy **328 comandos** repartidos en **84 familias** de primer nivel. De las **1667** filas del catálogo, **311** (18.7 %) ya se pueden invocar.
 
 Del motor que cada comando necesita, **343** filas lo declaran completo, **373** a medias y **951** inexistente.
 
@@ -73,10 +73,10 @@ Contadas por COMANDO, las 1667 filas son **1645 rutas únicas**: **17 rutas** es
 | `entity` | 13 | 9 |
 | `cfdi` | 46 | 8 |
 | `report` | 32 | 8 |
+| `asset` | 67 | 7 |
 | `closing` | 37 | 7 |
 | `period` | 15 | 7 |
 | `e-accounting` | 12 | 7 |
-| `asset` | 67 | 6 |
 
 **1 de 604** citas `archivo:línea` ya no resuelven — 1 a archivos que se borraron (src/services/integrations/email/sendgrid-adapter.ts).
 
