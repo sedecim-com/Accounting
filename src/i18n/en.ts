@@ -8147,6 +8147,8 @@ export const EN = {
   'report.trial_balance.balanced': '{footing}   balanced',
   'report.trial_balance.out_of_balance': '{footing}   OUT OF BALANCE by {difference}',
   'report.balance_sheet.unbalanced': 'The balance sheet does not balance: assets {assets} vs liabilities plus equity {total} — out by {difference}. The ledger itself is inconsistent at this date; run `mnemosine entry check` and reconcile the subledgers before relying on any statement.',
+  /** #1504 · `years` lists the fiscal years, `count` how many; `amount` in equity's sign. */
+  'report.balance_sheet.unswept_prior_years': 'The result of {count, plural, one {fiscal year} other {fiscal years}} {years} ({amount}) has not been transferred by a closing entry, so it is presented apart from the result of the period. Post the closing entry of {count, plural, one {that year} other {those years}}.',
   'report.income_statement.period_required': 'An income statement covers a period. Pass --period <expr>, or both --since and --until.',
   /** MNE-001-872 · the comparative column. `dates` is a cutoff or a range «start → end». */
   'report.compare.unknown': 'The comparative column compares with prior-year or prior-period; got "{value}".',
@@ -11605,6 +11607,8 @@ export const EN = {
   // sign-dependent one would be a presentation criterion and would belong in
   // the configuration panel (decided in #153).
   'report.section.result_of_the_period': 'Profit (loss) for the period',
+  // #1504 · earlier fiscal years whose closing entry is not posted yet.
+  'report.section.unswept_prior_years': 'Results of prior years not yet transferred',
   'report.category.current_assets': 'Current assets',
   'report.category.non_current_assets': 'Non-current assets',
   'report.category.current_liabilities': 'Current liabilities',
