@@ -279,13 +279,18 @@ describe('the inbox offers the deferral against a dollar line at the rate of the
 });
 
 describe('the pairing ceiling', () => {
-  it('Mexico: 50,000 MXN compares a line in any currency as stated, as before', async () => {
+  it('Mexico: 50,000 MXN measure a peso line as before; a dollar line waits for the day’s rate (MNE-001-1082)', async () => {
     const scope = entityScope(mx.tenantId, mx.entityId);
     // Each pair has an amount of its own: two open invoices of one amount are ambiguous to the engine.
-    for (const [currency, amount] of [['MXN', '700.0000'], ['USD', '710.0000']]) {
+    // No DOF rate is set for the line's day, so the ceiling cannot be said in dollars
+    // (mne-001-1082-ceiling-in-account-currency converts it on a day that has one).
+    for (const [currency, amount, applies, reason] of [
+      ['MXN', '700.0000', true, null],
+      ['USD', '710.0000', false, 'no-exchange-rate'],
+    ] as const) {
       const { tx } = await nearDatePair(mx, currency, amount);
       const [p] = await previsualizarCotejo(scope, { txId: tx });
-      expect([currency, p.aplicable, p.motivo]).toEqual([currency, true, null]);
+      expect([currency, p.aplicable, p.motivo]).toEqual([currency, applies, reason]);
     }
   });
 
@@ -295,13 +300,13 @@ describe('the pairing ceiling', () => {
     expect([p.propuesta?.confianza, p.aplicable, p.motivo]).toEqual([0.9, false, 'monto-sobre-piso']);
   });
 
-  it('United States, 1,000 USD: a 730 dollar line pairs; a 740 peso line is left for a person', async () => {
+  it('United States, 1,000 USD: a 730 dollar line pairs; a 740 peso line with no rate for its day is left for a person', async () => {
     await resolvePolicy(ctxOf(us), MATCH, '1000', 'it');
     const scope = entityScope(us.tenantId, us.entityId);
     const usdLine = await nearDatePair(us, 'USD', '730.0000');
     expect((await previsualizarCotejo(scope, { txId: usdLine.tx }))[0]).toMatchObject({ aplicable: true, motivo: null });
     const mxnLine = await nearDatePair(us, 'MXN', '740.0000');
-    expect((await previsualizarCotejo(scope, { txId: mxnLine.tx }))[0]).toMatchObject({ aplicable: false, motivo: 'monto-sobre-piso' });
+    expect((await previsualizarCotejo(scope, { txId: mxnLine.tx }))[0]).toMatchObject({ aplicable: false, motivo: 'no-exchange-rate' });
     // The REST route reads the same ceiling the same way.
     expect((await autoMatchUnreconciled(mxnLine.account, { scope })).matched).toBe(0);
     // The dollar account holds this 730 and the 720 the previous case left: both under 1,000 USD.

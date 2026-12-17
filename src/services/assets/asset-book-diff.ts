@@ -1,4 +1,5 @@
 import Decimal from 'decimal.js';
+import type pg from 'pg';
 import { query } from '../../database/connection.js';
 import { dayOrToday } from '../policy/today.js';
 import { libroQueRige, type LibroDeDepreciacion } from './asset-lookup.js';
@@ -64,7 +65,7 @@ export interface BookDiff {
   locked: string[];
 }
 
-interface ScheduleRow {
+export interface ScheduleRow {
   asset_id: string;
   asset_number: string;
   asset_name: string;
@@ -86,15 +87,21 @@ function endOf(rows: readonly ScheduleRow[]): string | null {
 const sum = (rows: readonly ScheduleRow[]): Decimal =>
   rows.reduce((s, r) => s.plus(r.expense), new Decimal(0));
 
-export async function assetBookDiff(tenantId: string, entityId: string, asOf?: string): Promise<BookDiff> {
-  const day = await dayOrToday({ tenantId, entityId }, asOf);
-  const panel = await libroQueRige(tenantId, entityId);
-  const governing = panel.libro;
-
-  // One read, scoped by entity in both joins; ordered by asset and month so
-  // each asset's rows arrive together and in time.
-  const r = await query<ScheduleRow>(
-    `SELECT fa.id AS asset_id, fa.asset_number, fa.asset_name,
+/**
+ * The rows of both books through a date, by asset and month: live posted rows
+ * and unposted ones, never a dead posted row. Scoped by entity in both joins.
+ * `assets` reads those assets whatever their status (a sold asset's schedule,
+ * MNE-001-1045); without it, an asset disposed of by the date is left out.
+ */
+export async function scheduleRowsThrough(
+  entityId: string,
+  through: string,
+  opts: { assets?: string[]; client?: pg.PoolClient } = {}
+): Promise<ScheduleRow[]> {
+  const which = opts.assets
+    ? 'fa.id = ANY($3::uuid[])'
+    : `NOT (fa.status = 'disposed' AND COALESCE(fa.disposal_date <= $2::date, true))`;
+  const sql = `SELECT fa.id AS asset_id, fa.asset_number, fa.asset_name,
             to_char(fp.start_date, 'YYYY-MM') AS month,
             ds.schedule_type AS book, ds.is_posted AS posted,
             ds.depreciation_expense::text AS expense,
@@ -106,53 +113,84 @@ export async function assetBookDiff(tenantId: string, entityId: string, asOf?: s
       WHERE fp.end_date <= $2::date
         AND ds.schedule_type IN ('book', 'tax')
         AND (ds.is_posted = false OR (${LIVE_ROW}))
-        AND NOT (fa.status = 'disposed' AND COALESCE(fa.disposal_date <= $2::date, true))
-      ORDER BY fa.asset_number COLLATE "C", fa.id, fp.start_date`,
-    [entityId, day]
-  );
+        AND ${which}
+      ORDER BY fa.asset_number COLLATE "C", fa.id, fp.start_date`;
+  const params = opts.assets ? [entityId, through, opts.assets] : [entityId, through];
+  return (opts.client ? await opts.client.query<ScheduleRow>(sql, params) : await query<ScheduleRow>(sql, params)).rows;
+}
 
+/** One asset's two columns, as the header says. */
+export interface AssetBooks {
+  months: number;
+  book: Decimal;
+  tax: Decimal;
+  /** The rows the tax column counted. */
+  taxRows: ScheduleRow[];
+  missing: string[];
+}
+
+/** `null` when the asset is locked: it has live rows on the book the panel does not post. */
+export function booksOf(all: readonly ScheduleRow[], governing: LibroDeDepreciacion): AssetBooks | null {
+  if (all.some((x) => x.posted && x.book !== governing)) return null;
+  const posted = all.filter((x) => x.posted && x.book === governing);
+  const other = all.filter((x) => !x.posted && x.book !== governing);
+  const postedMonths = new Set(posted.map((x) => x.month));
+  const governingEnd = endOf(posted);
+  const compared = other.filter(
+    (x) => postedMonths.has(x.month) || (governingEnd !== null && x.month > governingEnd)
+  );
+  const otherMonths = new Set(other.map((x) => x.month));
+  const otherEnd = endOf(other);
+  const missing = [...postedMonths].filter(
+    (m) => !otherMonths.has(m) && !(otherEnd !== null && m > otherEnd)
+  );
+  const months = new Set([...postedMonths, ...compared.map((x) => x.month)]).size;
+  const governingSum = sum(posted);
+  const otherSum = sum(compared);
+  return {
+    months,
+    book: governing === 'book' ? governingSum : otherSum,
+    tax: governing === 'tax' ? governingSum : otherSum,
+    taxRows: governing === 'tax' ? posted : compared,
+    missing,
+  };
+}
+
+export async function assetBookDiff(tenantId: string, entityId: string, asOf?: string): Promise<BookDiff> {
+  const day = await dayOrToday({ tenantId, entityId }, asOf);
+  const panel = await libroQueRige(tenantId, entityId);
+  const governing = panel.libro;
+
+  // One read; ordered by asset and month so each asset's rows arrive together
+  // and in time.
   const byAsset = new Map<string, ScheduleRow[]>();
-  for (const row of r.rows) byAsset.set(row.asset_id, [...(byAsset.get(row.asset_id) ?? []), row]);
+  for (const row of await scheduleRowsThrough(entityId, day)) {
+    byAsset.set(row.asset_id, [...(byAsset.get(row.asset_id) ?? []), row]);
+  }
 
   const rows: BookDiffRow[] = [];
   const locked: string[] = [];
   const totals = { book: new Decimal(0), tax: new Decimal(0) };
   for (const all of byAsset.values()) {
     const { asset_id, asset_number, asset_name } = all[0];
-    if (all.some((x) => x.posted && x.book !== governing)) {
+    const books = booksOf(all, governing);
+    if (books === null) {
       locked.push(asset_number);
       continue;
     }
-    const posted = all.filter((x) => x.posted && x.book === governing);
-    const other = all.filter((x) => !x.posted && x.book !== governing);
-    const postedMonths = new Set(posted.map((x) => x.month));
-    const governingEnd = endOf(posted);
-    const compared = other.filter(
-      (x) => postedMonths.has(x.month) || (governingEnd !== null && x.month > governingEnd)
-    );
-    const otherMonths = new Set(other.map((x) => x.month));
-    const otherEnd = endOf(other);
-    const missing = [...postedMonths].filter(
-      (m) => !otherMonths.has(m) && !(otherEnd !== null && m > otherEnd)
-    );
-    const months = new Set([...postedMonths, ...compared.map((x) => x.month)]).size;
-    if (months === 0) continue;
-
-    const governingSum = sum(posted);
-    const otherSum = sum(compared);
-    const book = governing === 'book' ? governingSum : otherSum;
-    const tax = governing === 'tax' ? governingSum : otherSum;
+    if (books.months === 0) continue;
+    const { book, tax } = books;
     totals.book = totals.book.plus(book);
     totals.tax = totals.tax.plus(tax);
     rows.push({
       asset_id,
       asset_number,
       asset_name,
-      months,
+      months: books.months,
       book_amount: book.toFixed(2),
       tax_amount: tax.toFixed(2),
       difference_amount: tax.minus(book).toFixed(2),
-      missing_months: missing,
+      missing_months: books.missing,
     });
   }
 
