@@ -322,7 +322,7 @@ describe('what the note reads besides its bill', () => {
     const b = await bill();
     const refused: Array<[{ uuid: string; pre: Row }, RegExp]> = [
       [await note(b.uuid, (x) => x.replace(VENDOR_RFC, 'CON850101AB3')), /issued by CON850101AB3, and bill \S+ belongs to vendor SIN060101AB1/],
-      [await note(uuidv4().toUpperCase()), /exactly one bill of this entity among its related CFDI, and it names 0/],
+      [await note(uuidv4().toUpperCase()), /at least one bill of this entity among its related CFDI, and it names 0/],
       [await note(first.uuid), /Bill \S+ is "paid"/],
     ];
     for (const [n, reason] of refused) {
