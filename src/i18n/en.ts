@@ -940,6 +940,13 @@ export const EN = {
     'termination_reason is invalid or missing: expected {known}. It decides whether a seniority premium is owed, which for a long-serving worker is the largest item of the severance settlement, so it has no default.',
   'error.VALIDATION_ERROR.payroll.vacation_days_taken':
     'vacation_days_taken_current_year is {value}: it must be a number of days, zero or more. A negative count would pay vacation days nobody accrued.',
+  // Decision review #1502: the settlement never computes on a daily wage of zero (LFT arts. 89 and 33).
+  'error.VALIDATION_ERROR.payroll.settlement_salary_missing':
+    'The settlement of {employee} ({number}) was not calculated: the employee has no annual_salary and no sbc captured, and the daily wage of LFT art. 89 comes from one of them. Capture the annual_salary and calculate again: a settlement on a daily wage of zero would waive earned wages, which LFT art. 33 makes void.',
+  'error.VALIDATION_ERROR.payroll.settlement_salary_zero':
+    'The settlement of {employee} ({number}) was not calculated: annual_salary is {value}, and the daily wage of LFT art. 89 comes from it. Correct the annual_salary and calculate again: a settlement on a daily wage of zero would waive earned wages, which LFT art. 33 makes void.',
+  'error.VALIDATION_ERROR.payroll.settlement_sbc_at_ceiling':
+    'The settlement of {employee} ({number}) was not calculated: there is no annual_salary, and the sbc of {sbc} is the LSS art. 28 ceiling of 25 UMA ({ceiling}) on {date}. A capped SBC hides the real wage, so the daily wage cannot be estimated from it. Capture the annual_salary and calculate again.',
 
   // ---- MNE-001-815 · I9 by folder, part 7b: the findings and notes of src/services/payroll (issue #151) ----
   // Rendered by the surface in its reader's language; the Spanish twin is the text each site wrote.
@@ -1936,7 +1943,7 @@ export const EN = {
   'policy.inventory_method.option.perpetuos':
     'Yes: purchases to inventory, cost on sale',
   'policy.inventory_method.option.directo':
-    'No: purchases straight to cost of sales',
+    'No: a purchase from a vendor marked as a merchandise supplier goes to cost of sales (5100); any other, to its expense account',
 
   'policy.cfdi_from_closed_period.question':
     'A CFDI from an already-closed period: in which period is it recorded?',
@@ -2562,21 +2569,21 @@ export const EN = {
     'No rule: the chart is the firm’s business',
 
   'policy.anexo24_levels_to_report.question':
-    'Which levels of the chart go into the Anexo 24 catalogue?',
+    'Which accounts of the chart go into the Anexo 24 catalogue, trial balance and accounts auxiliary?',
   'policy.anexo24_levels_to_report.impact':
-    'The file declares the hierarchy through SubCtaDe and Nivel. Filing only the top levels hides the detail the authority uses to follow an entry; filing everything exposes a chart that may carry internal analytical accounts.',
+    'The file declares the hierarchy through SubCtaDe and Nivel. The legal minimum is each cuenta de mayor with its first-level subaccounts, deeper levels rolled up into them; rubros such as Activo or Activo Circulante are not cuentas de mayor. Filing everything exposes a chart that may carry internal analytical accounts.',
   'policy.anexo24_levels_to_report.rationale':
-    'The catalogue is the map the authority reads the balance and the entries against, so an account that appears in either must appear here. Trimming it creates references the file cannot resolve, and the hierarchy is precisely what SubCtaDe exists to carry.',
+    'RMF 2026 rule 2.8.1.5 fr. I sends the catalogue at least at the level of cuenta de mayor and first-level subaccount, and says rubros such as activo or activo a corto plazo are not cuentas de mayor; fr. II asks the trial balance for every account, and the SAT FAQ on electronic accounting gives both files that two-level floor (q. 2) and names the accounts with balances or movements in the period (q. 10). The full hierarchy is always at or above the floor, and the catalogue is the map the authority reads the balance and the entries against: every account either names is in it, with the SubCtaDe that carries its hierarchy.',
   'policy.anexo24_levels_to_report.why':
-    'The file has to declare the hierarchy of your chart, and how deep it goes decides whether a later filing can reference an account this catalogue never mentioned.',
+    'The SAT asks at least for your cuentas de mayor and their first subaccounts, and rubros like Activo or Activo Circulante do not count. Whether you file that minimum or more is your criterion.',
   'policy.anexo24_levels_to_report.what':
-    'I include the whole chart with its parent-child structure.',
+    'I file the accounts your answer names in the catalogue, the trial balance and the accounts auxiliary, and roll what is left out into the account it hangs from.',
   'policy.anexo24_levels_to_report.if_skipped':
     'I include every account with its hierarchy.',
   'policy.anexo24_levels_to_report.option.jerarquia_completa':
     'Every account, with its parent and level',
-  'policy.anexo24_levels_to_report.option.hasta_nivel_2':
-    'Only rubros and first-level accounts',
+  'policy.anexo24_levels_to_report.option.hasta_subcuenta_primer_nivel':
+    'The legal minimum: cuentas de mayor and their first-level subaccounts, deeper levels rolled up',
   'policy.anexo24_levels_to_report.option.las_que_se_mueven':
     'Only accounts with posted movement, plus their parents',
 
@@ -6693,7 +6700,8 @@ export const EN = {
   'ap.vendor.create.no_tax_id':
     'No tax id on file. A received CFDI cannot be matched to this vendor and it cannot appear in a DIOT or a 1099.',
   'ap.vendor.edit.nothing_to_change':
-    'Nothing to change. Pass --name, --contact, --email, --phone, --notes or a --diot-*, --foreign-tax-id, --country, --other-jurisdiction or --nationality flag. Payment terms are `vendor terms set`; bank details are not editable from here.',
+    'Nothing to change. Pass --name, --contact, --email, --phone, --notes, --supplies-merchandise or a --diot-*, --foreign-tax-id, --country, --other-jurisdiction or --nationality flag. Payment terms are `vendor terms set`; bank details are not editable from here.',
+  'ap.vendor.edit.supplies_merchandise_unknown': '--supplies-merchandise takes yes or no, not "{value}".',
   'ap.vendor.edit.done': '{number} updated ({fields})',
   'ap.vendor.terms.nothing_to_set': 'Nothing to set. Pass --terms, --currency, or both.',
   /** How `vendor terms set` read the terms. `net` and `discount` are `none` when the terms have neither. */
@@ -8697,6 +8705,13 @@ export const EN = {
     'load leaves it out of the entry and names it ({doctrine}).',
   'migration.opening.memorandum_excluded_header':
     'Memorandum accounts left out of the entry, with the figure the source declares ({doctrine}):',
+  // ---- Decision review #1510: receivables on another account than the receivables role's ----
+  'migration.opening.receivable_outside_role':
+    '{count, plural, one {The customer document of "{account}" comes} other {The # customer documents of "{account}" ' +
+    'come}} in as lines of the opening, NOT as customer invoices: the "cxc" role points at "{roleAccount}", the only account ' +
+    'collections credit and `ar reconcile` reconciles. If "{account}" is the customers account, point the role ' +
+    'there (mnemosine account role set cxc {account}) before loading: {documents}.',
+  // ---- end of #1510 ----
   // ---- MNE-001-946 (#1078): the IVA inside an open receivable of the opening ----
   'migration.opening.receivable_rate_invalid':
     '"{document}" carries ivaRate "{rate}". The TasaOCuota of the CFDI is expected (0.16, 0.08, 0) or "exento".',
@@ -9176,7 +9191,8 @@ export const EN = {
     'Generate the month workpaper: IVA and provisional ISR, cents and pesos, with the entries behind each line',
   'help.filing.workpaper.generate.option.period': 'month to settle (the filing is monthly)',
   'help.filing.workpaper.generate.option.form': 'which settlement to include',
-  'help.filing.workpaper.generate.option.ptu_paid': 'PTU paid in the year (ISR), captured by a person',
+  'help.filing.workpaper.generate.option.ptu_paid':
+    'PTU paid in the year (ISR), captured by a person; required from the May payment, 0 if none was paid',
   'help.filing.workpaper.generate.option.prior_provisional':
     'provisional ISR already paid this year (ISR), captured by a person',
   'help.filing.workpaper.generate.option.prior_balance':
@@ -9185,8 +9201,8 @@ export const EN = {
   'help.filing.workpaper.generate.footer':
     'This computes the paper. It does NOT file anything: a person reviews it and declares in the SAT portal.\n' +
     '\nExamples:\n' +
-    '  The month IVA and ISR with their two columns and the entries behind each line:\n' +
-    '    mnemosine filing workpaper generate --period 2026-05\n' +
+    '  The month IVA and ISR with their two columns and the entries behind each line, in a year that paid no PTU:\n' +
+    '    mnemosine filing workpaper generate --period 2026-05 --ptu-paid 0\n' +
     '  Only the IVA, the whole paper (with the entries) as JSON to a file:\n' +
     '    mnemosine filing workpaper generate --period 2026-05 --form iva --json -o papel-2026-05.json\n' +
     '  The ISR with the PTU paid in the year and the provisional payments already made:\n' +
@@ -9227,6 +9243,10 @@ export const EN = {
   'filing.workpaper.isr.finding_asset_gain_untraced':
     'The gain-on-asset-sale account {accounts} moved in the year by entries that are not a sale recorded with `asset dispose`: {entries}. The paper leaves that account out of the nominal income, because it carries a book gain and LISR art. 18 fr. IV accumulates the fiscal one, and with no asset named it cannot tell which sale it was. Record the sale with `asset dispose --proceeds`, or move the amount to the revenue account it belongs to.',
   // ==== end of decision review #1505 ====
+  // ==== Decision review #1507 · the PTU paid in the year is not taken as zero ====
+  'filing.workpaper.isr.finding_ptu_not_captured':
+    'The PTU paid in {year} was not captured. From May, the provisional payment of {period} subtracts it in equal eighths, cumulatively (LISR art. 14 fr. II a)), and the ledger does not say what was paid: taken as zero, the payment would be overstated. Generate the paper again with --ptu-paid <amount>, or with --ptu-paid 0 if no PTU was paid in {year}.',
+  // ==== end of decision review #1507 ====
   // ==== MNE-001-577 · filing record (issue #308, part 3/3) ====
   'help.filing.record.description':
     'Record a monthly IVA return already filed in the SAT portal: its acuse, what it left payable or in favour, its payment and the balances it credited',
@@ -10643,6 +10663,8 @@ export const EN = {
   'help.vendor.create.option.currency': "3-letter ISO code (defaults to the entity's functional currency)",
   'help.vendor.create.option.default_account': 'default expense account, by code',
   'help.vendor.create.option.is_1099': 'flag the vendor for a US information return',
+  'help.vendor.create.option.supplies_merchandise':
+    'the vendor supplies merchandise for resale: its CFDI is asked for inventory under lleva_inventarios = perpetuos, and posts to cost of sales (5100) under directo',
   'help.vendor.create.option.json': 'JSON output',
   'help.vendor.edit.description':
     'Change the non-banking details of a vendor and its DIOT identity (the tax id is `vendor tax set`), leaving an audit row',
@@ -10652,6 +10674,8 @@ export const EN = {
   'help.vendor.edit.option.email': 'new email',
   'help.vendor.edit.option.phone': 'new phone',
   'help.vendor.edit.option.notes': 'replace the notes',
+  'help.vendor.edit.option.supplies_merchandise':
+    'yes or no: whether the vendor supplies merchandise for resale (inventory under perpetuos, cost of sales under directo)',
   'help.vendor.edit.option.reason': 'why the change was made; recorded in the audit trail',
   'help.vendor.terms.description': 'Payment terms',
   'help.vendor.terms.set.description':

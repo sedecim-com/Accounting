@@ -67,6 +67,13 @@ provides:
     # `taken_vacation_premium_paid` and `pending_vacation_premium_paid` (default false).
     # Additive: no field is removed or renamed, but `total` grows for every worker with days
     # in the current service year. Rollback: revert the commit; nothing is migrated.
+    # CONTRACT: POST /v1/payroll/finiquito never answers a settlement on a daily wage of zero
+    # (LFT arts. 89 and 33, decision review #1502): an employee with no `annual_salary` and no
+    # `sbc`, or an `annual_salary` of zero or less, is a 422 VALIDATION_ERROR by key with
+    # `field: annual_salary`, naming the employee and number; so is an employee with no
+    # `annual_salary` whose `sbc` is at the LSS art. 28 ceiling (25 UMA) on the termination date.
+    # `basis.daily_wage_estimate` (boolean) is true when the daily wage was reconstructed from
+    # the SBC. Additive field; a call that answered 0.00 now answers 422. Rollback: revert.
     # CONTRACT: the 422 of validateBody and validateQuery is written by catalog key
     # (MNE-001-152, #151). With no supported Accept-Language (none, `*`, or only
     # unsupported languages) it stays English, and under Accept-Language en, and in
@@ -386,6 +393,11 @@ provides:
     # note and of each stamped payroll receipt of a pay run, with TipCamb next to Moneda when
     # the document has a rate; a voucher whose origin carries a CFDI the file does not declare
     # gets the warning `origin-cfdi-without-node` (#608, MNE-001-896).
+    # CONTRACT: under anexo24_niveles_a_presentar = hasta_subcuenta_primer_nivel the catalogue,
+    # the trial balance and the accounts auxiliary declare each ledger account with its
+    # first-level subaccounts, deeper levels rolled up into them (RMF 2026 rule 2.8.1.5
+    # fr. I-II); a stored hasta_nivel_2, which filed rubro headers only, reads as it (#1514).
+    # Under the default jerarquia_completa and under las_que_se_mueven nothing changes.
     # CONTRACT: the files are named as the SAT's FAQ on electronic accounting, question 5,
     # says (RFC + year + month + CT|BN|BC|PL|XC|XF; source in src/services/sat/anexo24/delivery.ts),
     # and every generate and seal receipt carries `sat_zip_name`. `-o` ending in .zip writes
