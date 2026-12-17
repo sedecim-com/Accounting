@@ -798,7 +798,8 @@ describe('I8.7 · diot speaks by key (MNE-001-226)', () => {
         'third party, not an assumed one',
       'creditable-iva-proportion':
         'all IVA is declared as tied exclusively to taxed activities only if the ledger has no exempt revenue ' +
-        'in the fiscal year',
+        'in the fiscal year and the IVA workpaper prorates nothing; at the workpaper\'s proportion, the ' +
+        'proportion is named',
       'politica-en-catalogo': 'the DIOT policies hold a value their own catalogue allows',
     });
   });
