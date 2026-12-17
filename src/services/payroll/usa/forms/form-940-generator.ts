@@ -4,6 +4,8 @@ import type { HallazgoNomina } from '../../mx/isn-calculator.js';
 import { futaFigures } from '../federal/futa-calculator.js';
 import { creditReductionRatesOf } from '../federal/futa-credit-reduction.js';
 import { saveOneFiling } from './one-filing.js';
+import { workersWithOpeningYtd } from '../opening-ytd.js';
+import { ValidationError } from '../../../../utils/errors.js';
 
 // ============================================================
 // Form 940 — Employer's Annual Federal Unemployment (FUTA) Tax Return
@@ -33,7 +35,9 @@ import { saveOneFiling } from './one-filing.js';
 // those employer contributions. The wage base and the rate after the maximum credit are
 // legal_parameters' on 31 December (MNE-001-327), refused by key without a row.
 // NOT recorded, so not reported: a predecessor employer's wages, payments made
-// outside payroll, agricultural, household and family exemptions.
+// outside payroll, agricultural, household and family exemptions. Wages this
+// employer paid before the system (payroll_opening_ytd, #1515) are recorded
+// without their quarter, so a year that has them is refused, not understated.
 //
 // Part 2: Part 1, line 11 and Schedule A. IRC §3302(c)(2)(A),
 // https://uscode.house.gov/us/usc/t26/s3302/, read 2026-12-02: the credit is
@@ -219,6 +223,27 @@ export async function generateForm940(
 ): Promise<Form940Data> {
   const start = `${taxYear}-01-01`;
   const end = `${taxYear}-12-31`;
+  // Line 3 is every payment of the year and line 7 the first 7,000 of each
+  // worker: wages paid before the system (decision review #1515) belong on
+  // both, but their record holds no quarter (Part 5) and no exempt part.
+  // Refused by key, naming the workers, until the form carries them.
+  const opening = await workersWithOpeningYtd(tenantId, entityId, taxYear);
+  if (opening.length > 0) {
+    const named = opening.slice(0, 10);
+    throw new ValidationError(
+      {
+        key: 'payroll.form_940.opening_ytd_not_carried',
+        params: {
+          year: String(taxYear),
+          count: opening.length,
+          workers: named.map((w) => `${w.name} (${w.employee_number})`).join(', '),
+          more: opening.length - named.length,
+        },
+      },
+      undefined,
+      { workers: opening }
+    );
+  }
   const futa = await futaFigures(end);
 
   // ONE read: the entity's US paychecks of approved or paid runs paid in the
