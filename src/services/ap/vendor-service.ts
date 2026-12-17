@@ -9,6 +9,12 @@ import { registrarAuditoria, tenantDe } from '../audit/audit-log.js';
 import type { Vendor } from '../../types/index.js';
 import { bookAmountDueSql, LEDGER_SCALE, PAYABLE_OPEN_STATUSES } from '../reporting/report-service.js';
 import { RFC_GENERICO_EXTRANJERO, RFC_GENERICO_NACIONAL } from '../sat/diot/rfc.js';
+import {
+  VENDOR_DIOT_FIELDS,
+  diotIdentityProblem,
+  normalizeDiotValue,
+  type VendorDiotIdentity,
+} from '../sat/diot/tercero.js';
 
 // ============================================================
 // VENDOR MASTER — domain service
@@ -478,7 +484,8 @@ function ambiguous(ref: string, rows: Vendor[]): ConflictError {
 // WRITES
 // ---------------------------------------------------------------
 
-export interface CreateVendorInput {
+/** The DIOT identity (decision review #1516) is optional: absent or null is «not declared». */
+export interface CreateVendorInput extends Partial<VendorDiotIdentity> {
   entity_id: string;
   company_name: string;
   created_by: string;
@@ -507,6 +514,27 @@ export interface CreateVendorInput {
   clabe?: string | null;
   bank_name?: string | null;
   is_1099_vendor?: boolean;
+  /**
+   * #1508: the vendor supplies merchandise for resale. Its received CFDI is then
+   * asked for inventory at any amount on an entity that keeps perpetual inventories,
+   * and posts to cost of sales on one that charges purchases straight to cost. Default false.
+   */
+  supplies_merchandise?: boolean;
+}
+
+/**
+ * Decision review #1516 · the DIOT identity as it would stand after `patch`,
+ * trimmed, with empty values as NULL, and checked against the 2025 layout
+ * (§3.1 pairs, §5 countries). The whole identity is checked, not only the
+ * fields the caller sent, so a pair can never be left half-changed.
+ */
+function checkedDiotIdentity(current: Record<string, unknown>, patch: Record<string, unknown>): VendorDiotIdentity {
+  const next = Object.fromEntries(
+    VENDOR_DIOT_FIELDS.map((f) => [f, normalizeDiotValue(f, patch[f] !== undefined ? patch[f] : current[f])])
+  ) as unknown as VendorDiotIdentity;
+  const problem = diotIdentityProblem(next);
+  if (problem) throw new ValidationError(problem.message, problem.field);
+  return next;
 }
 
 /**
@@ -523,7 +551,7 @@ export interface CreateVendorInput {
 const VENDOR_AUDIT_FIELDS = [
   'vendor_number', 'company_name', 'contact_name', 'tax_id', 'tax_id_type',
   'is_1099_vendor', 'email', 'phone', 'payment_terms',
-  'default_expense_account_id', 'currency_code', 'bank_name',
+  'default_expense_account_id', 'currency_code', 'bank_name', 'supplies_merchandise', ...VENDOR_DIOT_FIELDS,
 ] as const;
 
 function vendorParaRastro(row: Record<string, unknown>): Record<string, unknown> {
@@ -547,6 +575,7 @@ export async function createVendor(
   // omisión y, con `vendor bank set`, la cuenta bancaria de destino—: darlo
   // de alta sin dejar quién lo hizo es el hueco que el argumento de venta de
   // mnemosine no puede permitirse.
+  const diot = checkedDiotIdentity({}, input as unknown as Record<string, unknown>);
   const row = await withTransaction(async (client) => {
     const vendorNumber = await nextVendorNumber(client, input.entity_id);
 
@@ -557,8 +586,9 @@ export async function createVendor(
           id, entity_id, vendor_number, company_name, contact_name, tax_id, tax_id_type,
           is_1099_vendor, email, phone, payment_terms, default_expense_account_id,
           currency_code, bank_account_number_encrypted, bank_routing_number_encrypted,
-          clabe_encrypted, bank_name, created_by
-        ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18) RETURNING *`,
+          clabe_encrypted, bank_name, created_by, tipo_tercero, tipo_operacion, id_fiscal_extranjero,
+          pais_residencia, nacionalidad, foreign_tax_jurisdiction, supplies_merchandise
+        ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25) RETURNING *`,
         [
           uuidv4(), input.entity_id, vendorNumber, input.company_name, input.contact_name || null,
           input.tax_id || null, input.tax_id_type || null, input.is_1099_vendor || false,
@@ -567,7 +597,7 @@ export async function createVendor(
           input.bank_account_number ? encrypt(input.bank_account_number) : null,
           input.bank_routing_number ? encrypt(input.bank_routing_number) : null,
           input.clabe ? encrypt(input.clabe) : null, input.bank_name || null,
-          input.created_by,
+          input.created_by, ...VENDOR_DIOT_FIELDS.map((f) => diot[f]), input.supplies_merchandise === true,
         ]
       );
     } catch (err) {
@@ -607,9 +637,13 @@ export async function createVendor(
  * purpose: changing them is `vendor bank set`, a two-person irreversible
  * flow whose table does not exist yet. The tax id is absent too: its only
  * writer after the create is `setVendorTaxId`, which demands a reason.
+ * The DIOT identity is here (decision review #1516): it is checked as a whole
+ * against the 2025 layout before it is written.
  */
 export const VENDOR_UPDATABLE_FIELDS = [
-  'company_name', 'contact_name', 'email', 'phone', 'payment_terms', 'is_active', 'notes',
+  'company_name', 'contact_name', 'email', 'phone', 'payment_terms', 'is_active', 'notes', ...VENDOR_DIOT_FIELDS,
+  // #1508: whether its purchases are merchandise for resale; written with its audit row.
+  'supplies_merchandise',
 ] as const;
 export type VendorUpdatableField = (typeof VENDOR_UPDATABLE_FIELDS)[number];
 export type VendorPatch = Partial<Record<VendorUpdatableField, unknown>>;
@@ -646,13 +680,18 @@ export async function updateVendor(
       forUpdate: true,
       client,
     });
+    const values: Record<string, unknown> = { ...patch };
+    if (fields.some((f) => (VENDOR_DIOT_FIELDS as readonly string[]).includes(f))) {
+      const diot = checkedDiotIdentity(beforeRow as unknown as Record<string, unknown>, patch);
+      for (const f of VENDOR_DIOT_FIELDS) if (patch[f] !== undefined) values[f] = diot[f];
+    }
 
     const sets: string[] = [];
     const params: unknown[] = [];
     let i = 1;
     for (const field of fields) {
       sets.push(`${field} = $${i++}`);
-      params.push(patch[field]);
+      params.push(values[field]);
     }
     sets.push('updated_at = NOW()');
     params.push(id);
@@ -670,7 +709,7 @@ export async function updateVendor(
         [
           uuidv4(), ctx.userId, ctx.tenantId, updated.rows[0].entity_id, id,
           JSON.stringify(Object.fromEntries(fields.map((f) => [f, previous[f] ?? null]))),
-          JSON.stringify(Object.fromEntries(fields.map((f) => [f, patch[f] ?? null]))),
+          JSON.stringify(Object.fromEntries(fields.map((f) => [f, values[f] ?? null]))),
           ctx.reason ?? null,
         ]
       );

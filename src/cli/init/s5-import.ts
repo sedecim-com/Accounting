@@ -28,6 +28,7 @@ import {
 import { zeroize } from '../../services/vault/index.js';
 import type { CheckIdentity, CheckResult } from '../../ai/doctor-service.js';
 import { t } from '../../i18n/index.js';
+import { AppError } from '../../utils/errors.js';
 import type { SectionContext, SectionStatus, SetupSection } from './section.js';
 
 // ============================================================
@@ -275,7 +276,9 @@ export class ImportSection implements SetupSection {
       ctx.print(`  ${t('init.import.reading')}`);
       plan = await this.deps.planOnboarding(entity, provider, startDate, cutoffDate);
     } catch (err) {
-      ctx.print(`  ${t('init.import.plan_failed', { message: err instanceof Error ? err.message : String(err) })}`);
+      // A refusal written by key (#1510: a control-account balance) reads in the wizard's language.
+      const message = err instanceof AppError ? err.localized() : err instanceof Error ? err.message : String(err);
+      ctx.print(`  ${t('init.import.plan_failed', { message })}`);
       ctx.print(`  ${t('init.import.plan_failed_more', { command: ONBOARD_HELP })}`);
       return;
     }

@@ -71,7 +71,7 @@ import { registerPaymentCommands } from '../../src/cli/payment-command.js';
 import { resetDeclarations, riskOf } from '../../src/cli/kernel/risk.js';
 import { resetLanguage, setLanguage, t } from '../../src/i18n/index.js';
 import { apReconcile } from '../../src/services/ap/ap-controls.js';
-import { getVendorById, setVendorTerms } from '../../src/services/ap/vendor-service.js';
+import { getVendorById, setVendorTerms, updateVendor } from '../../src/services/ap/vendor-service.js';
 import { requireExplicitEntity } from '../../src/cli/kernel/entity-context.js';
 import { resolveBill } from '../../src/services/ap/bill-service.js';
 import {
@@ -270,10 +270,17 @@ describe('I8.8 · vendor speaks by key', () => {
 
   it('ap.vendor.edit and ap.vendor.terms', async () => {
     const none = await run(['vendor', 'edit', 'Papeleria']);
-    expect(none.error?.message).toMatch(/^Nothing to change\. Pass --name, --contact, --email, --phone or --notes\./);
+    expect(none.error?.message).toMatch(/^Nothing to change\. Pass --name, --contact, --email, --phone, --notes, --supplies-merchandise or a --diot-\*/);
     expect(none.error?.localized('es')).toMatch(/^Nada que cambiar\. Pasa --name/);
     await run(['vendor', 'edit', 'Papeleria', '--email', 'cxp@sintetica.example']);
     expect(out).toContain('✔ VND-0007 updated (email)\n');
+    // #1508: whether the vendor supplies merchandise for resale, yes or no, by key.
+    await run(['vendor', 'edit', 'Papeleria', '--supplies-merchandise', 'yes']);
+    expect(vi.mocked(updateVendor).mock.lastCall?.[2]).toEqual({ supplies_merchandise: true });
+    expect(out).toContain('✔ VND-0007 updated (supplies_merchandise)\n');
+    const unknown = await run(['vendor', 'edit', 'Papeleria', '--supplies-merchandise', 'maybe']);
+    expect(unknown.error?.message).toBe('--supplies-merchandise takes yes or no, not "maybe".');
+    expect(unknown.error?.localized('es')).toBe('--supplies-merchandise acepta yes o no, no "maybe".');
     const nothing = await run(['vendor', 'terms', 'set', 'Papeleria']);
     expect(nothing.error?.message).toBe('Nothing to set. Pass --terms, --currency, or both.');
     expect(nothing.error?.localized('es')).toBe('Nada que fijar. Pasa --terms, --currency, o los dos.');

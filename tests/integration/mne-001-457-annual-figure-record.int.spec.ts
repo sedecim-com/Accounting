@@ -68,7 +68,9 @@ const record = (change: Record<string, string | undefined> = {}, extra: string[]
   ...Object.entries({ ...RETURN_2025, ...change }).flatMap(([k, v]) => (v === undefined ? [] : [`--${k}=${v}`])),
   ...extra,
 ];
-const paper = (period: string): string[] => ['filing', 'workpaper', 'generate', '--period', period, '--form', 'isr', '--json'];
+// #1507: the PTU paid is captured as none, so only the annual figures decide whether the paper blocks.
+const paper = (period: string): string[] =>
+  ['filing', 'workpaper', 'generate', '--period', period, '--form', 'isr', '--ptu-paid', '0', '--json'];
 
 interface Stored { value: string; year: number; filed: string; source: string; recorded_by: string | null }
 const stored = async (entityId: string): Promise<Stored[]> =>

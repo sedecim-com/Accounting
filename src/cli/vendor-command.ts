@@ -52,6 +52,12 @@ import { registerVendorTaxFormLeaves, type VendorTaxFormIo } from './vendor-1099
 // decide who gets paid, and none of that may be changed by
 // something that cannot be asked why.
 //
+// The DIOT identity (party and operation type, foreign tax id,
+// country, the place of a ZZZ country and the nationality) is set
+// by `vendor create` and `vendor edit` with the --diot-* flags
+// below (decision review #1516); the service checks it against the
+// 2025 layout and `vendor edit` leaves its audit row.
+//
 // The tax id is not a field of `vendor edit`: correcting it is
 // `vendor tax set` (MNE-001-664, #607), which demands a reason
 // and keeps the old and the new value in the audit row.
@@ -92,6 +98,37 @@ interface CommonOpts {
 const LIST_COLUMNS = [
   'vendor_number', 'company_name', 'tax_id', 'payment_terms', 'currency_code', 'is_active',
 ] as const;
+
+/**
+ * Decision review #1516 · the flags of the DIOT identity: flag, help key,
+ * Commander attribute and column. `none` on a type flag, or an empty value on
+ * any, takes the field back to «not declared».
+ */
+const DIOT_FLAGS = [
+  ['--diot-party-type <04|05|15|none>', 'party_type', 'diotPartyType', 'tipo_tercero'],
+  ['--diot-operation-type <02|03|06|07|08|85|none>', 'operation_type', 'diotOperationType', 'tipo_operacion'],
+  ['--foreign-tax-id <id>', 'foreign_tax_id', 'foreignTaxId', 'id_fiscal_extranjero'],
+  ['--country <key>', 'country', 'country', 'pais_residencia'],
+  ['--other-jurisdiction <text>', 'other_jurisdiction', 'otherJurisdiction', 'foreign_tax_jurisdiction'],
+  ['--nationality <text>', 'nationality', 'nationality', 'nacionalidad'],
+] as const;
+
+function withDiotIdentity(cmd: Command): Command {
+  for (const [flag, key] of DIOT_FLAGS) optionByKey(cmd, flag, `help.vendor.diot.option.${key}`);
+  return cmd;
+}
+
+/** The columns the DIOT flags name, ready for the service; absent flags stay absent. */
+function diotPatch(opts: object): Record<string, string | null> {
+  const raw = opts as Record<string, unknown>;
+  const patch: Record<string, string | null> = {};
+  for (const [, , attribute, column] of DIOT_FLAGS) {
+    const value = raw[attribute];
+    if (typeof value !== 'string') continue;
+    patch[column] = column.startsWith('tipo_') && value.trim().toLowerCase() === 'none' ? null : value;
+  }
+  return patch;
+}
 
 /** The sections `vendor show --include` can add. */
 export const INCLUDABLE = ['activity'] as const;
@@ -140,6 +177,8 @@ Examples:
   mnemosine vendor create "Papeleria del Centro SA de CV" --tax-id PCE180412TF4 --terms "Net 30" --currency MXN --default-account 6100
   # A US vendor flagged for an information return.
   mnemosine vendor create "Northwind Supplies LLC" --tax-id 47-1234567 --tax-id-type ein --currency USD --1099
+  # A foreign supplier of a Mexican entity, declared in the DIOT as type 05.
+  mnemosine vendor create "Northwind Supplies LLC" --diot-party-type 05 --diot-operation-type 07 --foreign-tax-id 12-3456789 --country USA
 `,
   edit: `
 Examples:
@@ -147,6 +186,8 @@ Examples:
   mnemosine vendor edit "Papeleria del Centro" --email cobranza@papeleriadelcentro.mx --reason "Aviso de cambio del proveedor"
   # Change who to talk to and how to reach them.
   mnemosine vendor edit "Papeleria del Centro" --contact "Laura Zepeda" --phone "5555123344"
+  # The DIOT identity of a foreign supplier resident in a jurisdiction the catalogue lists as ZZZ.
+  mnemosine vendor edit "Offshore Supplies Ltd" --diot-party-type 05 --diot-operation-type 03 --foreign-tax-id 998877 --country ZZZ --other-jurisdiction "Isla Sintetica"
 `,
   termsSet: `
 Examples:
@@ -156,6 +197,14 @@ Examples:
   mnemosine vendor terms set "Northwind Supplies LLC" --terms "Net 45" --currency USD --reason "Contrato 2026"
 `,
 } as const;
+
+/** #1508: `--supplies-merchandise yes|no` of `vendor edit`. */
+function yesOrNo(value: string): boolean {
+  const v = value.trim().toLowerCase();
+  if (v === 'yes' || v === 'y' || v === 'si' || v === 'sí') return true;
+  if (v === 'no' || v === 'n') return false;
+  throw usageError({ key: 'ap.vendor.edit.supplies_merchandise_unknown', params: { value } });
+}
 
 export function registerVendorCommand(program: Command, deps: VendorCommandDeps): void {
   const vendor = describeCommand(program.command('vendor').alias('proveedor'), 'help.vendor.description');
@@ -261,6 +310,8 @@ export function registerVendorCommand(program: Command, deps: VendorCommandDeps)
   optionByKey(create, '--currency <code>', 'help.vendor.create.option.currency');
   optionByKey(create, '--default-account <code>', 'help.vendor.create.option.default_account');
   optionByKey(create, '--1099', 'help.vendor.create.option.is_1099');
+  optionByKey(create, '--supplies-merchandise', 'help.vendor.create.option.supplies_merchandise');
+  withDiotIdentity(create);
   optionByKey(create, '--json', 'help.vendor.create.option.json');
   declareRisk(create, { risk: 'escritura', agent: false, writes: 'vendors' });
   create.addHelpText('after', EJEMPLOS.create);
@@ -269,7 +320,7 @@ export function registerVendorCommand(program: Command, deps: VendorCommandDeps)
       name: string,
       opts: CommonOpts & {
         taxId?: string; taxIdType?: string; contact?: string; email?: string; phone?: string;
-        terms?: string; currency?: string; defaultAccount?: string;
+        terms?: string; currency?: string; defaultAccount?: string; suppliesMerchandise?: boolean;
       }
     ) =>
       run(async () => {
@@ -332,6 +383,8 @@ export function registerVendorCommand(program: Command, deps: VendorCommandDeps)
           // existed.
           currency_code: opts.currency ?? ctx.currency,
           is_1099_vendor: raw['1099'] === true,
+          supplies_merchandise: opts.suppliesMerchandise === true,
+          ...diotPatch(opts),
         });
 
         if (opts.json) {
@@ -361,6 +414,8 @@ export function registerVendorCommand(program: Command, deps: VendorCommandDeps)
   optionByKey(edit, '--email <address>', 'help.vendor.edit.option.email');
   optionByKey(edit, '--phone <number>', 'help.vendor.edit.option.phone');
   optionByKey(edit, '--notes <text>', 'help.vendor.edit.option.notes');
+  optionByKey(edit, '--supplies-merchandise <yes|no>', 'help.vendor.edit.option.supplies_merchandise');
+  withDiotIdentity(edit);
   optionByKey(edit, '--reason <text>', 'help.vendor.edit.option.reason');
   declareRisk(edit, { risk: 'escritura', agent: false, writes: 'vendors' });
   edit.addHelpText('after', EJEMPLOS.edit);
@@ -369,6 +424,7 @@ export function registerVendorCommand(program: Command, deps: VendorCommandDeps)
       ref: string,
       opts: CommonOpts & {
         name?: string; contact?: string; email?: string; phone?: string; notes?: string; reason?: string;
+        suppliesMerchandise?: string;
       }
     ) =>
       run(async () => {
@@ -380,6 +436,8 @@ export function registerVendorCommand(program: Command, deps: VendorCommandDeps)
           ...(opts.email !== undefined ? { email: opts.email } : {}),
           ...(opts.phone !== undefined ? { phone: opts.phone } : {}),
           ...(opts.notes !== undefined ? { notes: opts.notes } : {}),
+          ...(opts.suppliesMerchandise !== undefined ? { supplies_merchandise: yesOrNo(opts.suppliesMerchandise) } : {}),
+          ...diotPatch(opts),
         };
         if (Object.keys(patch).length === 0) {
           throw usageError({ key: 'ap.vendor.edit.nothing_to_change' });

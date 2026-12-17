@@ -97,6 +97,7 @@ import {
   queryEntryMovementsTouching,
   queryOpeningAndMovement,
   queryEntryEffectByCounterpart,
+  queryAssetDisposalMovements,
   queryForeignBalancesByAccount,
   queryRevaluationNetByAccount,
   queryIepsParkedByInvoice, queryIepsMovedForInvoice, queryIepsKeptOnAccount, queryIepsTakenByRows,
@@ -1477,6 +1478,35 @@ describe('the residue suspects read (MNE-001-434)', () => {
   });
 });
 
+describe('decision review #1504 · the lines of the asset disposals of a range', () => {
+  it('one statement: the entries of an approved disposal draft and their mirrors, cash left out, bound to the entity', async () => {
+    const ROW = {
+      entry_id: 'je-9', entry_number: 'PD-0009', entry_date: '2026-09-15', description: 'Sale of AF-0001',
+      account_id: 'id-1290', code: '1290', name: 'Depreciación Acumulada', account_type: 'contra_asset',
+      account_subtype: null, fs_category: 'non_current_assets', cash_flow_activity: null,
+      debit_total: '80000.0000', credit_total: '0.0000',
+    };
+    mockQuery.mockResolvedValueOnce({ rows: [ROW] });
+    const r = await queryAssetDisposalMovements(ENTITY, {
+      startDate: '2026-09-01', endDate: '2026-09-30', excludeAccountIds: ['id-1111'], producer: 'mnemosine/asset-disposal',
+    });
+    expect(r).toEqual([ROW]);
+    expect(mockQuery).toHaveBeenCalledTimes(1);
+    const s = sql(0);
+    // The inner (jel JOIN je) pair, posted, in the range, the cash left out.
+    expect(s).toContain(
+      "JOIN (journal_entry_lines jel JOIN journal_entries je ON je.id = jel.journal_entry_id AND je.entity_id = $1 AND je.status = 'posted' AND je.entry_date BETWEEN $2 AND $3) ON jel.account_id = a.id WHERE a.entity_id = $1 AND NOT (a.id = ANY($4::uuid[]))"
+    );
+    // The entry, or the one it reverses, was posted by a draft of the producer
+    // with the stored reference of an asset of the entity.
+    expect(s).toContain(
+      "EXISTS (SELECT 1 FROM journal_entries o JOIN ai_drafts d ON d.id = o.source_id AND d.entity_id = $1 AND d.ai_model = $5 AND d.journal_entry_id = o.id JOIN fixed_assets fa ON fa.entity_id = $1 AND d.payload ->> 'reference' = 'asset-dispose:' || fa.id::text WHERE o.id = COALESCE(je.reverses_entry_id, je.id) AND o.entity_id = $1 AND o.source_type = 'ai_draft')"
+    );
+    expect(s).toMatch(/ORDER BY je\.entry_date, je\.entry_number COLLATE "C", a\.code COLLATE "C"$/);
+    expect(params(0)).toEqual([ENTITY, '2026-09-01', '2026-09-30', ['id-1111'], 'mnemosine/asset-disposal']);
+  });
+});
+
 // MNE-001-617 · the two ledger sums of the closing revaluation, moved here
 // verbatim from fx-revaluation.ts. Each test pins the whole statement, the
 // parameter order and the connection it runs on.
@@ -1685,12 +1715,17 @@ describe('the bank reconciliation and fee VAT reads (MNE-001-621)', () => {
     return { clientQuery, client: { query: clientQuery } as never };
   };
   const call = (clientQuery: Mock) => clientQuery.mock.calls[0] as [string, unknown[]];
+  // #1501: in the account's own currency; a foreign account reads the foreign
+  // columns of the lines in its currency, a functional one as before.
+  const FUNCTIONAL = '(SELECT functional_currency FROM legal_entities WHERE id = $2)';
   const BOOK_BALANCE =
-    'SELECT COALESCE(SUM(COALESCE(l.debit_amount, 0) - COALESCE(l.credit_amount, 0)), 0)::text AS balance ' +
+    `SELECT COALESCE(SUM(CASE WHEN ba.currency_code = ${FUNCTIONAL} ` +
+    'THEN COALESCE(l.debit_amount, 0) - COALESCE(l.credit_amount, 0) ' +
+    'ELSE COALESCE(l.foreign_debit, 0) - COALESCE(l.foreign_credit, 0) END), 0)::text AS balance ' +
     'FROM journal_entry_lines l JOIN journal_entries j ON j.id = l.journal_entry_id ' +
     'JOIN bank_accounts ba ON ba.gl_account_id = l.account_id ' +
     "WHERE ba.id = $1 AND ba.entity_id = $2 AND j.entity_id = $2 AND j.status = 'posted' " +
-    'AND j.entry_date <= $3::date';
+    `AND j.entry_date <= $3::date AND (ba.currency_code = ${FUNCTIONAL} OR l.currency_code = ba.currency_code)`;
   const FEE_VAT_PARKED =
     'SELECT COALESCE(SUM(COALESCE(l.debit_amount, 0) - COALESCE(l.credit_amount, 0)), 0)::text AS parked ' +
     'FROM journal_entry_lines l JOIN journal_entries je ON je.id = l.journal_entry_id ' +
@@ -2603,6 +2638,21 @@ describe('the bank account book balance reads (MNE-001-620)', () => {
     );
     expect(text).not.toContain(E1_2_COUNTED_SUM);
     expect(mockQuery).not.toHaveBeenCalled();
+  });
+
+  it('with the bank account\'s alias, the book balance is read in that account\'s currency (#1501)', () => {
+    const functional = '(SELECT functional_currency FROM legal_entities WHERE id = b.entity_id)';
+    expect(postedBalanceOnAccountSql('b.gl_account_id', 'b.entity_id', 'b')).toBe(
+      `SELECT COALESCE(SUM(CASE WHEN b.currency_code = ${functional} ` +
+        'THEN COALESCE(l.debit_amount, 0) - COALESCE(l.credit_amount, 0) ' +
+        'ELSE COALESCE(l.foreign_debit, 0) - COALESCE(l.foreign_credit, 0) END), 0) AS saldo\n' +
+        '        FROM journal_entry_lines l\n' +
+        '        JOIN journal_entries j ON j.id = l.journal_entry_id\n' +
+        '       WHERE l.account_id = b.gl_account_id\n' +
+        '         AND j.entity_id = b.entity_id\n' +
+        "         AND j.status = 'posted'\n" +
+        `         AND (b.currency_code = ${functional} OR l.currency_code = b.currency_code)`
+    );
   });
 
   it('the posted lines on an account: count and debit-positive net of posted entries, on the caller\'s client', async () => {

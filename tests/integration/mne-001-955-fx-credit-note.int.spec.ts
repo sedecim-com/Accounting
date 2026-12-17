@@ -59,12 +59,15 @@ async function usdInvoice(terms: 'PUE' | 'PPD', opts: { draft?: boolean } = {}):
 }
 
 /** A draft note on NOTE_DAY, on `invoiceId` or, with null, on the customer alone. */
-const draftNote = (invoiceId: string | null, subtotal: string, tax: string, type = 'descuento', cfdiUuid: string | null = null) =>
+const draftNote = (
+  invoiceId: string | null, subtotal: string, tax: string, type = 'descuento', cfdiUuid: string | null = null,
+  relatesTo: string | null = null
+) =>
   createCreditNote(
     {
       entity_id: f.entityId, customer_id: invoiceId ? undefined : customerId, invoice_id: invoiceId,
       type, subtotal, tax_amount: tax, currency_code: invoiceId ? undefined : 'USD', credit_date: NOTE_DAY,
-      cfdi_uuid: cfdiUuid,
+      cfdi_uuid: cfdiUuid, relates_to_uuid: relatesTo,
     },
     f.userId
   );
@@ -213,7 +216,8 @@ describe('MNE-001-955 part 2 · a USD credit note posts at its invoice\'s rate',
 
 describe('MNE-001-955 part 2 · what still refuses, by key, posting nothing', () => {
   it('a USD note with no invoice: it has no rate to post at', async () => {
-    const note = await draftNote(null, '100.00', '16.00');
+    // #1513: a note with VAT and no invoice names the CFDI it lowers.
+    const note = await draftNote(null, '100.00', '16.00', 'descuento', null, '3F2504E0-4F89-11D3-9A0C-0305E82C3301');
     const e = await refusedWithNothingPosted(note.id);
     expect(e.code).toBe(NOT_WIRED);
     expect(e.messageKey?.key).toBe('error.FX_CREDIT_NOTE_NOT_WIRED.no_invoice');

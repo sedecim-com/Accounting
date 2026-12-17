@@ -6,6 +6,7 @@ import {
 } from './rfc.js';
 import type { Hallazgo } from './hallazgos.js';
 import type { KeyedText } from '../../../utils/errors.js';
+import { DIOT_COUNTRY_KEYS, OTHER_COUNTRY } from './countries.js';
 
 // ============================================================
 // F07c · EL TERCERO QUE SE DECLARA
@@ -15,6 +16,9 @@ import type { KeyedText } from '../../../utils/errors.js';
 // 2025 catalogue, see `TipoOperacion`) y, para el extranjero, su
 // identificación fiscal, su país y su nacionalidad.
 //
+// Decision review #1516: nationality is kept but optional, since the 2025
+// layout has no field for it; a country ZZZ carries its place (§3.1 field 7).
+//
 // TODO ES PURO. Las dos políticas que deciden aquí se LEEN en diot-service.ts
 // y entran como argumento, para que la regla se pueda probar con las cuatro
 // combinaciones sin sembrar una entidad — y para que quede a la vista que
@@ -22,7 +26,7 @@ import type { KeyedText } from '../../../utils/errors.js';
 //
 // UNA SOLA INFERENCIA, Y ES LA SEGURA: un proveedor con RFC mexicano bien
 // formado es nacional (04). Lo contrario —inferir 05 porque no hay RFC— no se
-// hace: el extranjero se declara con sus tres datos, y no tenerlos no es una
+// hace: el extranjero se declara con sus datos, y no tenerlos no es una
 // pista de que lo sea, es la ausencia de la información que haría falta.
 // ============================================================
 
@@ -61,6 +65,8 @@ export interface TerceroCrudo {
   idFiscalExtranjero: string | null;
   paisResidencia: string | null;
   nacionalidad: string | null;
+  /** Migration 381: the place of the jurisdiction of country key ZZZ. */
+  foreignJurisdiction: string | null;
 }
 
 export type Procedencia = 'declarado' | 'inferido' | 'politica';
@@ -75,6 +81,8 @@ export interface TerceroDiot {
   idFiscalExtranjero?: string;
   paisResidencia?: string;
   nacionalidad?: string;
+  /** Present with country key ZZZ: §3.1 field 7. */
+  foreignJurisdiction?: string;
   /**
    * De dónde salió cada campo. Va al papel de trabajo: la diferencia entre un
    * 85 que el contador escribió y un 85 que puso el sistema por omisión es
@@ -171,7 +179,6 @@ function resolverExtranjero(crudo: TerceroCrudo, hallazgos: Hallazgo[]): boolean
   const faltan: KeyedText[] = [];
   if (!(crudo.idFiscalExtranjero ?? '').trim()) faltan.push({ key: 'diot.finding.foreign_incomplete.tax_id' });
   if (!(crudo.paisResidencia ?? '').trim()) faltan.push({ key: 'diot.finding.foreign_incomplete.country' });
-  if (!(crudo.nacionalidad ?? '').trim()) faltan.push({ key: 'diot.finding.foreign_incomplete.nationality' });
   if (faltan.length === 0) return true;
 
   hallazgos.push({
@@ -284,10 +291,76 @@ export function resolverTercero(
             idFiscalExtranjero: (crudo.idFiscalExtranjero ?? '').trim(),
             paisResidencia: (crudo.paisResidencia ?? '').trim(),
             nacionalidad: (crudo.nacionalidad ?? '').trim(),
+            ...((crudo.foreignJurisdiction ?? '').trim() ? { foreignJurisdiction: (crudo.foreignJurisdiction ?? '').trim() } : {}),
           }
         : {}),
       procedencia: { tipoTercero: procedenciaTipo, tipoOperacion: operacion.procedencia },
     },
     hallazgos,
   };
+}
+
+// ------------------------------------------------------------
+// THE WRITER'S CHECK (decision review #1516)
+//
+// `vendor create|edit` and the REST vendor routes write the identity this
+// module reads. The check runs on the vendor as it would stand after the
+// write, so a pair is never half-changed: it is the same §3.1 the build and
+// the batch file apply, said when the datum is captured instead of on the day
+// the return is due. Nothing here is a choice: «not declared» (NULL) stays the
+// default, and the build keeps inferring 04 from a well-formed RFC.
+// ------------------------------------------------------------
+
+/** The `vendors` columns of the DIOT identity (066, 381), as the writer receives them. */
+export const VENDOR_DIOT_FIELDS = [
+  'tipo_tercero', 'tipo_operacion', 'id_fiscal_extranjero', 'pais_residencia', 'nacionalidad', 'foreign_tax_jurisdiction',
+] as const;
+export type VendorDiotIdentity = Record<(typeof VENDOR_DIOT_FIELDS)[number], string | null>;
+
+/** Widths of the columns (066, 381), which §3.1 also sets for the tax id (40) and the place (300). */
+const MAX_LENGTH: Readonly<Record<string, number>> = { id_fiscal_extranjero: 40, nacionalidad: 100, foreign_tax_jurisdiction: 300 };
+
+/** Trims, upper-cases the codes and turns an empty value into NULL («not declared»). */
+export function normalizeDiotValue(field: keyof VendorDiotIdentity, value: unknown): string | null {
+  const text = typeof value === 'string' ? value.trim() : '';
+  if (text === '') return null;
+  return field === 'pais_residencia' ? text.toUpperCase() : text;
+}
+
+/** The first reason the identity cannot be written, with the column it names; null when it can. */
+export function diotIdentityProblem(v: VendorDiotIdentity): { field: keyof VendorDiotIdentity; message: KeyedText } | null {
+  const party = v.tipo_tercero;
+  const operation = v.tipo_operacion;
+  if (party !== null && !TIPOS_TERCERO.includes(party)) {
+    return { field: 'tipo_tercero', message: { key: 'error.VALIDATION_ERROR.vendor.diot.party_type_unknown', params: { value: party, allowed: TIPOS_TERCERO.join(', ') } } };
+  }
+  if (operation !== null && !TIPOS_OPERACION.includes(operation)) {
+    return { field: 'tipo_operacion', message: { key: 'error.VALIDATION_ERROR.vendor.diot.operation_type_unknown', params: { value: operation, allowed: TIPOS_OPERACION.join(', ') } } };
+  }
+  if (party === '15' && operation !== null) {
+    return { field: 'tipo_operacion', message: { key: 'error.VALIDATION_ERROR.vendor.diot.global_operation', params: { operation } } };
+  }
+  if ((party === '04' || party === '05') && operation !== null && !OPERATIONS_BY_PARTY_TYPE[party].includes(operation)) {
+    return {
+      field: 'tipo_operacion',
+      message: { key: 'error.VALIDATION_ERROR.vendor.diot.operation_not_allowed', params: { partyType: party, operation, allowed: OPERATIONS_BY_PARTY_TYPE[party].join(', ') } },
+    };
+  }
+  for (const [field, max] of Object.entries(MAX_LENGTH) as Array<[keyof VendorDiotIdentity, number]>) {
+    if ((v[field] ?? '').length > max) return { field, message: { key: 'error.VALIDATION_ERROR.vendor.diot.too_long', params: { field, max } } };
+  }
+  const country = v.pais_residencia;
+  if (country !== null && !DIOT_COUNTRY_KEYS.has(country)) {
+    return { field: 'pais_residencia', message: { key: 'error.VALIDATION_ERROR.vendor.diot.country_unknown', params: { country } } };
+  }
+  if (country === OTHER_COUNTRY && v.foreign_tax_jurisdiction === null) {
+    return { field: 'foreign_tax_jurisdiction', message: { key: 'error.VALIDATION_ERROR.vendor.diot.jurisdiction_missing' } };
+  }
+  if (country !== OTHER_COUNTRY && v.foreign_tax_jurisdiction !== null) {
+    return { field: 'foreign_tax_jurisdiction', message: { key: 'error.VALIDATION_ERROR.vendor.diot.jurisdiction_without_zzz', params: { country: country ?? '' } } };
+  }
+  if (party === '05' && (v.id_fiscal_extranjero === null || country === null)) {
+    return { field: v.id_fiscal_extranjero === null ? 'id_fiscal_extranjero' : 'pais_residencia', message: { key: 'error.VALIDATION_ERROR.vendor.diot.foreign_incomplete' } };
+  }
+  return null;
 }

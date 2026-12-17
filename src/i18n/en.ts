@@ -646,6 +646,8 @@ export const EN = {
     'Session {session} is in status "{status}": it takes no new adjustments. Its figures are the summary frozen at close, and a later adjustment would contradict them.',
   'error.VALIDATION_ERROR.bank_adjustment.bank_gl_foreign':
     'Bank account "{account}" points to a GL account that does not belong to this entity. No entry is proposed against it.',
+  'error.VALIDATION_ERROR.bank_adjustment.foreign_currency_account':
+    'Bank account "{account}" is in {currency} and the entity keeps its books in {functional}: an adjustment would book its {currency} amount as {functional}, with no foreign amount. No entry is proposed. Post the entry with its foreign amount and rate (`entry create`, line keys currency, foreign-amount and exchange-rate) and pair it with the statement line (`bank match create`).',
   'error.VALIDATION_ERROR.bank_adjustment.counterparty_is_bank':
     'The counterparty of the adjustment cannot be the bank account itself ({account}): the entry would debit and credit itself and move no balance.',
   'error.VALIDATION_ERROR.bank_adjustment.context_other_entity':
@@ -825,11 +827,14 @@ export const EN = {
   // Review reasons of `ligarPagoREP`, stored with the receipt in Spanish like its other reasons.
   // Commands, CFDI attribute names and the SAT's own name of a form are parameters or literals, never translated.
   'error.CFDI_REQUIERE_DECISION.rep_form_moves_no_bank':
-    'This payment node {stated, select, yes {states FormaDePagoP {form}} other {states no FormaDePagoP}}. Only forms 02, 03, 04 and 28 create a payment against the bank, and 01 against the cash box: with any other no bank money moved, and a payment would credit or debit the bank and release VAT that no effective payment supports (LIVA arts. 1-B and 5 fr. III). No payment and no entry were created; the receipt waits for a person.',
+    'This payment node {stated, select, yes {states FormaDePagoP {form}} other {states no FormaDePagoP}}. Only forms 02, 03, 04 and 28 create a payment against the bank (a received 04, against the credit card), and 01 against the cash box: with any other no bank money moved, and a payment would credit or debit the bank and release VAT that no effective payment supports (LIVA arts. 1-B and 5 fr. III). No payment and no entry were created; the receipt waits for a person.',
   'error.CFDI_REQUIERE_DECISION.rep_cash_box':
     'This payment node was paid in cash (FormaDePagoP 01) and the entity has {count, plural, =0 {no active petty-cash account} other {# active petty-cash accounts}}: a cash payment is created only when there is exactly one, so that it moves the cash box and not the bank. No payment and no entry were created. {count, plural, =0 {Register the cash box with `mnemosine bank account create --type petty-cash`} other {Record it by hand on its cash box, with the date of the payment, using `mnemosine {command} <cash box>`}} and run `mnemosine rep reconcile`.',
   'error.CFDI_REQUIERE_DECISION.rep_own_account':
     'The entity has {count} active bank accounts and this payment node {named, select, yes {names in {field} the account ••••{last4}, which does not identify one of them} other {names none in {field}}}: creating the payment would move the default bank account, whichever the money left or entered. No payment and no entry were created. Record it by hand on its account, with the date of the payment, using `mnemosine {command} <account>`, and run `mnemosine rep reconcile`, which links it.',
+  // Decision review #1512: a received REP paid by credit card moves the entity's card, not the bank.
+  'error.CFDI_REQUIERE_DECISION.rep_credit_card':
+    'This payment node was paid by credit card (FormaDePagoP 04) and the entity has {count, plural, =0 {no active credit-card account} other {# active credit-card accounts and the node {named, select, yes {names in CtaOrdenante the card ••••{last4}, which does not identify one of them} other {names none in CtaOrdenante}}}}: the payment credits the card it was made with, not the bank, so it is created only when that card is known. No payment and no entry were created. {count, plural, =0 {Register the card with `mnemosine bank account create --type credit-card`} other {Record it by hand on its card, with the date of the payment, using `mnemosine {command} <card>`}} and run `mnemosine rep reconcile`.',
   // ---- end of MNE-001-948 ----
 
   // ---- MNE-001-326 · a figure of the law with no row in force on the date of the fact (issue #123) ----
@@ -939,6 +944,13 @@ export const EN = {
     'termination_reason is invalid or missing: expected {known}. It decides whether a seniority premium is owed, which for a long-serving worker is the largest item of the severance settlement, so it has no default.',
   'error.VALIDATION_ERROR.payroll.vacation_days_taken':
     'vacation_days_taken_current_year is {value}: it must be a number of days, zero or more. A negative count would pay vacation days nobody accrued.',
+  // Decision review #1502: the settlement never computes on a daily wage of zero (LFT arts. 89 and 33).
+  'error.VALIDATION_ERROR.payroll.settlement_salary_missing':
+    'The settlement of {employee} ({number}) was not calculated: the employee has no annual_salary and no sbc captured, and the daily wage of LFT art. 89 comes from one of them. Capture the annual_salary and calculate again: a settlement on a daily wage of zero would waive earned wages, which LFT art. 33 makes void.',
+  'error.VALIDATION_ERROR.payroll.settlement_salary_zero':
+    'The settlement of {employee} ({number}) was not calculated: annual_salary is {value}, and the daily wage of LFT art. 89 comes from it. Correct the annual_salary and calculate again: a settlement on a daily wage of zero would waive earned wages, which LFT art. 33 makes void.',
+  'error.VALIDATION_ERROR.payroll.settlement_sbc_at_ceiling':
+    'The settlement of {employee} ({number}) was not calculated: there is no annual_salary, and the sbc of {sbc} is the LSS art. 28 ceiling of 25 UMA ({ceiling}) on {date}. A capped SBC hides the real wage, so the daily wage cannot be estimated from it. Capture the annual_salary and calculate again.',
 
   // ---- MNE-001-815 · I9 by folder, part 7b: the findings and notes of src/services/payroll (issue #151) ----
   // Rendered by the surface in its reader's language; the Spanish twin is the text each site wrote.
@@ -1194,9 +1206,9 @@ export const EN = {
   'error.DIOT_NO_ENTREGABLE.sat_batch.country':
     '{who}: the country "{country}" is not a three-letter key of the layout\'s country catalogue (§5, e.g. USA; ZZZ for other). Correct the vendor\'s country of residence.',
   'error.DIOT_NO_ENTREGABLE.sat_batch.country_other':
-    '{who}: country ZZZ (Otro) requires the jurisdiction to be specified, and the record does not have it.',
+    '{who}: country ZZZ (Otro) requires the place of the tax jurisdiction (§3.1), and the vendor has none: set it with `vendor edit --other-jurisdiction`.',
   'error.DIOT_NO_ENTREGABLE.sat_batch.too_long':
-    '{who}: the tax identification exceeds 40 characters or the name 300 (§3.1).',
+    '{who}: the tax identification exceeds 40 characters, or the name or the place of the jurisdiction 300 (§3.1).',
   'error.DIOT_NO_ENTREGABLE.sat_batch.too_wide':
     '{who}: the amount {amount} does not fit in a numeric field of {digits} positions.',
   'error.DIOT_NO_ENTREGABLE.sat_batch.iva_without_acts':
@@ -1235,12 +1247,11 @@ export const EN = {
     'The policy {policy} is set to "{value}", which is not {allowed}. Stopping is preferred to inventing an equivalence: the catalogue is set by the authority.',
   'diot.finding.operation_type_by_default':
     'The vendor {name} is declared with operation type {operation} by default: it has none on file. Refine it if its operation is another of those the catalogue accepts (§3.1: {allowed}).',
-  /** `missing`: the items `.tax_id`, `.country`, `.nationality`, joined with ', '. */
+  /** `missing`: the items `.tax_id` and `.country`, joined with ', '. Nationality is not a field of the 2025 layout. */
   'diot.finding.foreign_incomplete':
-    'The vendor {name} is declared as a foreign third party (05) and is missing: {missing}. The layout asks for all three, and the authority rejects an incomplete type 05 row when it receives the file, once the deadline has run.',
+    'The vendor {name} is declared as a foreign third party (05) and is missing: {missing}. The layout asks for both, and the authority rejects an incomplete type 05 row when it receives the file, once the deadline has run.',
   'diot.finding.foreign_incomplete.tax_id': 'tax identification number',
   'diot.finding.foreign_incomplete.country': 'country of residence',
-  'diot.finding.foreign_incomplete.nationality': 'nationality',
   'diot.finding.global_with_rfc':
     'The vendor {name} is marked as a global third party (15) and has the RFC {rfc} on file. Type 15 declares operations with no identifiable counterparty: it is declared with the generic {generic} and its real RFC does not travel. Check whether the third-party type is the right one.',
   'diot.finding.no_rfc_declared_global':
@@ -1936,7 +1947,7 @@ export const EN = {
   'policy.inventory_method.option.perpetuos':
     'Yes: purchases to inventory, cost on sale',
   'policy.inventory_method.option.directo':
-    'No: purchases straight to cost of sales',
+    'No: a purchase from a vendor marked as a merchandise supplier goes to cost of sales (5100); any other, to its expense account',
 
   'policy.cfdi_from_closed_period.question':
     'A CFDI from an already-closed period: in which period is it recorded?',
@@ -2017,7 +2028,7 @@ export const EN = {
   'policy.rep_payment_not_recorded.why':
     'When your supplier sends the receipt for an invoice you paid, I can either take it as the record of that payment, or wait until someone confirms it. Firms that capture bank movements daily want to confirm; firms that book straight from CFDIs want me to take it.',
   'policy.rep_payment_not_recorded.what':
-    'With "crear_pago" I record the payment and apply it to the invoices the receipt names, which is what lets me credit the VAT that was waiting, but only when its payment form moved money: 02, 03, 04 or 28 against the bank, 01 against your one cash box. With any other form, or when you have several bank accounts and the receipt does not name which one moved, the receipt waits for a person. With "revision" I file the receipt and ask you.',
+    'With "crear_pago" I record the payment and apply it to the invoices the receipt names, which is what lets me credit the VAT that was waiting, but only when its payment form moved money: 02, 03, 04 or 28 against the bank, except that a supplier receipt paid by credit card moves your credit card, and 01 against your one cash box. With any other form, or when you have several bank accounts or cards (or no card for a receipt paid by card) and the receipt does not name which one moved, the receipt waits for a person. With "revision" I file the receipt and ask you.',
   'policy.rep_payment_not_recorded.if_skipped':
     'I create the payment. If you also capture payments by hand, tell me — otherwise we could end up with the same payment twice.',
   'policy.rep_payment_not_recorded.option.crear_pago':
@@ -2562,21 +2573,21 @@ export const EN = {
     'No rule: the chart is the firm’s business',
 
   'policy.anexo24_levels_to_report.question':
-    'Which levels of the chart go into the Anexo 24 catalogue?',
+    'Which accounts of the chart go into the Anexo 24 catalogue, trial balance and accounts auxiliary?',
   'policy.anexo24_levels_to_report.impact':
-    'The file declares the hierarchy through SubCtaDe and Nivel. Filing only the top levels hides the detail the authority uses to follow an entry; filing everything exposes a chart that may carry internal analytical accounts.',
+    'The file declares the hierarchy through SubCtaDe and Nivel. The legal minimum is each cuenta de mayor with its first-level subaccounts, deeper levels rolled up into them; rubros such as Activo or Activo Circulante are not cuentas de mayor. Filing everything exposes a chart that may carry internal analytical accounts.',
   'policy.anexo24_levels_to_report.rationale':
-    'The catalogue is the map the authority reads the balance and the entries against, so an account that appears in either must appear here. Trimming it creates references the file cannot resolve, and the hierarchy is precisely what SubCtaDe exists to carry.',
+    'RMF 2026 rule 2.8.1.5 fr. I sends the catalogue at least at the level of cuenta de mayor and first-level subaccount, and says rubros such as activo or activo a corto plazo are not cuentas de mayor; fr. II asks the trial balance for every account, and the SAT FAQ on electronic accounting gives both files that two-level floor (q. 2) and names the accounts with balances or movements in the period (q. 10). The full hierarchy is always at or above the floor, and the catalogue is the map the authority reads the balance and the entries against: every account either names is in it, with the SubCtaDe that carries its hierarchy.',
   'policy.anexo24_levels_to_report.why':
-    'The file has to declare the hierarchy of your chart, and how deep it goes decides whether a later filing can reference an account this catalogue never mentioned.',
+    'The SAT asks at least for your cuentas de mayor and their first subaccounts, and rubros like Activo or Activo Circulante do not count. Whether you file that minimum or more is your criterion.',
   'policy.anexo24_levels_to_report.what':
-    'I include the whole chart with its parent-child structure.',
+    'I file the accounts your answer names in the catalogue, the trial balance and the accounts auxiliary, and roll what is left out into the account it hangs from.',
   'policy.anexo24_levels_to_report.if_skipped':
     'I include every account with its hierarchy.',
   'policy.anexo24_levels_to_report.option.jerarquia_completa':
     'Every account, with its parent and level',
-  'policy.anexo24_levels_to_report.option.hasta_nivel_2':
-    'Only rubros and first-level accounts',
+  'policy.anexo24_levels_to_report.option.hasta_subcuenta_primer_nivel':
+    'The legal minimum: cuentas de mayor and their first-level subaccounts, deeper levels rolled up',
   'policy.anexo24_levels_to_report.option.las_que_se_mueven':
     'Only accounts with posted movement, plus their parents',
 
@@ -4825,6 +4836,15 @@ export const EN = {
     '{invoice} is dated {invoiceDate}: cash applied on {date} would settle it before the sale existed. Date the application {invoiceDate} or later. Nothing was applied.',
   'credit_note.advance.exceeds_invoiced_advance':
     'Credit note {note} applies an advance of {requested}, and customer {customer} has {available} in advance invoices not yet applied. Nothing was posted. Cash on account is applied with `receipt apply`; an advance booked by a journal entry is applied by a journal entry.',
+  // #1513 (LIVA art. 7o.): a hand credit note takes the VAT of the price it lowers, and never more than the invoice has left.
+  'credit_note.create.vat_out_of_proportion':
+    'Credit note of {subtotal} on invoice {invoice}: {vat} of VAT was given, and in the proportion of invoice {invoice} ({invoiceVat} of VAT on {invoiceSubtotal}) it carries {expected}. A return or a discount lowers the VAT of the price it lowers: leave --tax out to take {expected}, or type one within 0.01 of it. Nothing was written.',
+  'credit_note.create.exceeds_invoice_left':
+    'A credit note of {total} does not fit on invoice {invoice}: the invoice is for {invoiced}, the credit notes already on it total {credited}, and {left} is left to credit. A credit note never lowers an invoice by more than it has left. Nothing was written.',
+  'credit_note.create.tax_required':
+    'A credit note with no linked invoice needs its VAT stated (--tax, 0 when it carries none): with no invoice there is no proportion to take it from. Nothing was written.',
+  'credit_note.create.vat_without_relation':
+    'A credit note that gives back {vat} of VAT has to say which operation it lowers: link it to its invoice with --invoice <ref>, or name the original CFDI with --relates-to <uuid>. Without either, its VAT is 0. Nothing was written.',
   // MNE-001-489 (#692): why a received credit note waits for a person.
   'credit_note.received.refusal.not_received': 'CFDI {note} is from {issuer} to {receiver}: the entity is not its receiver. Only a credit note a vendor issued to the entity is posted against a bill.',
   'credit_note.received.refusal.not_credit_note': 'CFDI {note} is type {type} with TipoRelacion {relation}. Only a type E with TipoRelacion 01 (credit note) or 03 (return) is posted against a bill.',
@@ -6684,7 +6704,8 @@ export const EN = {
   'ap.vendor.create.no_tax_id':
     'No tax id on file. A received CFDI cannot be matched to this vendor and it cannot appear in a DIOT or a 1099.',
   'ap.vendor.edit.nothing_to_change':
-    'Nothing to change. Pass --name, --contact, --email, --phone or --notes. Payment terms are `vendor terms set`; bank details are not editable from here.',
+    'Nothing to change. Pass --name, --contact, --email, --phone, --notes, --supplies-merchandise or a --diot-*, --foreign-tax-id, --country, --other-jurisdiction or --nationality flag. Payment terms are `vendor terms set`; bank details are not editable from here.',
+  'ap.vendor.edit.supplies_merchandise_unknown': '--supplies-merchandise takes yes or no, not "{value}".',
   'ap.vendor.edit.done': '{number} updated ({fields})',
   'ap.vendor.terms.nothing_to_set': 'Nothing to set. Pass --terms, --currency, or both.',
   /** How `vendor terms set` read the terms. `net` and `discount` are `none` when the terms have neither. */
@@ -7833,6 +7854,14 @@ export const EN = {
   'root.onboard.differences':
     'Verification: {differences} difference(s), {remoteOnly} remote-only — inspect with external_diff_trial_balance in the chat.',
   'root.onboard.draft': 'Opening balance in draft {draftId} — approve it with: mnemosine review',
+  // #1510: `onboard` (and the init wizard) refuse a remote balance on a receivable or payable control account.
+  // {accounts} lists each such account with its balance, «105 116000.00, 201-01 58000.00».
+  'onboarding.control_balance_refused':
+    'The remote trial balance has a balance on receivable or payable control accounts: {accounts}. onboard does ' +
+    'not load them: an aggregate balance has no invoice or bill behind it, so collecting or paying it later moves ' +
+    'none of the IVA the previous system left pending, and ar reconcile / ap reconcile never tie. Load the opening ' +
+    'with its open documents: mnemosine opening-balance import <trial-balance.xml> --subledger <documents.json>. ' +
+    'Nothing was created.',
   'root.outbox.card.title': 'Operation {index}/{total}',
   'root.outbox.card.target': 'target:',
   'root.outbox.card.operation': 'operation:',
@@ -8680,6 +8709,13 @@ export const EN = {
     'load leaves it out of the entry and names it ({doctrine}).',
   'migration.opening.memorandum_excluded_header':
     'Memorandum accounts left out of the entry, with the figure the source declares ({doctrine}):',
+  // ---- Decision review #1510: receivables on another account than the receivables role's ----
+  'migration.opening.receivable_outside_role':
+    '{count, plural, one {The customer document of "{account}" comes} other {The # customer documents of "{account}" ' +
+    'come}} in as lines of the opening, NOT as customer invoices: the "cxc" role points at "{roleAccount}", the only account ' +
+    'collections credit and `ar reconcile` reconciles. If "{account}" is the customers account, point the role ' +
+    'there (mnemosine account role set cxc {account}) before loading: {documents}.',
+  // ---- end of #1510 ----
   // ---- MNE-001-946 (#1078): the IVA inside an open receivable of the opening ----
   'migration.opening.receivable_rate_invalid':
     '"{document}" carries ivaRate "{rate}". The TasaOCuota of the CFDI is expected (0.16, 0.08, 0) or "exento".',
@@ -9159,7 +9195,8 @@ export const EN = {
     'Generate the month workpaper: IVA and provisional ISR, cents and pesos, with the entries behind each line',
   'help.filing.workpaper.generate.option.period': 'month to settle (the filing is monthly)',
   'help.filing.workpaper.generate.option.form': 'which settlement to include',
-  'help.filing.workpaper.generate.option.ptu_paid': 'PTU paid in the year (ISR), captured by a person',
+  'help.filing.workpaper.generate.option.ptu_paid':
+    'PTU paid in the year (ISR), captured by a person; required from the May payment, 0 if none was paid',
   'help.filing.workpaper.generate.option.prior_provisional':
     'provisional ISR already paid this year (ISR), captured by a person',
   'help.filing.workpaper.generate.option.prior_balance':
@@ -9168,8 +9205,8 @@ export const EN = {
   'help.filing.workpaper.generate.footer':
     'This computes the paper. It does NOT file anything: a person reviews it and declares in the SAT portal.\n' +
     '\nExamples:\n' +
-    '  The month IVA and ISR with their two columns and the entries behind each line:\n' +
-    '    mnemosine filing workpaper generate --period 2026-05\n' +
+    '  The month IVA and ISR with their two columns and the entries behind each line, in a year that paid no PTU:\n' +
+    '    mnemosine filing workpaper generate --period 2026-05 --ptu-paid 0\n' +
     '  Only the IVA, the whole paper (with the entries) as JSON to a file:\n' +
     '    mnemosine filing workpaper generate --period 2026-05 --form iva --json -o papel-2026-05.json\n' +
     '  The ISR with the PTU paid in the year and the provisional payments already made:\n' +
@@ -9210,6 +9247,10 @@ export const EN = {
   'filing.workpaper.isr.finding_asset_gain_untraced':
     'The gain-on-asset-sale account {accounts} moved in the year by entries that are not a sale recorded with `asset dispose`: {entries}. The paper leaves that account out of the nominal income, because it carries a book gain and LISR art. 18 fr. IV accumulates the fiscal one, and with no asset named it cannot tell which sale it was. Record the sale with `asset dispose --proceeds`, or move the amount to the revenue account it belongs to.',
   // ==== end of decision review #1505 ====
+  // ==== Decision review #1507 · the PTU paid in the year is not taken as zero ====
+  'filing.workpaper.isr.finding_ptu_not_captured':
+    'The PTU paid in {year} was not captured. From May, the provisional payment of {period} subtracts it in equal eighths, cumulatively (LISR art. 14 fr. II a)), and the ledger does not say what was paid: taken as zero, the payment would be overstated. Generate the paper again with --ptu-paid <amount>, or with --ptu-paid 0 if no PTU was paid in {year}.',
+  // ==== end of decision review #1507 ====
   // ==== MNE-001-577 · filing record (issue #308, part 3/3) ====
   'help.filing.record.description':
     'Record a monthly IVA return already filed in the SAT portal: its acuse, what it left payable or in favour, its payment and the balances it credited',
@@ -10391,7 +10432,8 @@ export const EN = {
     'Create a DRAFT credit note, linked to its invoice (fiscal tie) or standalone with an explicit customer',
   'help.credit_note.create.option.type': 'one of: {types}',
   'help.credit_note.create.option.amount': 'subtotal of the credit, before tax',
-  'help.credit_note.create.option.tax': 'tax (IVA) portion of the credit',
+  'help.credit_note.create.option.tax':
+    'tax (IVA) of the credit; with --invoice it defaults to the invoice\'s proportion and may differ from it by 0.01 at most; without, it is required (on Mexican books, 0 unless --relates-to names the CFDI)',
   'help.credit_note.create.option.invoice': 'the invoice this note credits (recommended: it drives the IVA side)',
   'help.credit_note.create.option.customer': 'customer, when there is no linked invoice',
   'help.credit_note.create.option.relates_to': 'UUID of the original CFDI, when the invoice is not in the system',
@@ -10625,14 +10667,19 @@ export const EN = {
   'help.vendor.create.option.currency': "3-letter ISO code (defaults to the entity's functional currency)",
   'help.vendor.create.option.default_account': 'default expense account, by code',
   'help.vendor.create.option.is_1099': 'flag the vendor for a US information return',
+  'help.vendor.create.option.supplies_merchandise':
+    'the vendor supplies merchandise for resale: its CFDI is asked for inventory under lleva_inventarios = perpetuos, and posts to cost of sales (5100) under directo',
   'help.vendor.create.option.json': 'JSON output',
-  'help.vendor.edit.description': 'Change the non-banking, non-fiscal details of a vendor, leaving an audit row',
+  'help.vendor.edit.description':
+    'Change the non-banking details of a vendor and its DIOT identity (the tax id is `vendor tax set`), leaving an audit row',
   'help.vendor.edit.argument.vendor': 'vendor number, name or id',
   'help.vendor.edit.option.name': 'new company name',
   'help.vendor.edit.option.contact': 'new contact person',
   'help.vendor.edit.option.email': 'new email',
   'help.vendor.edit.option.phone': 'new phone',
   'help.vendor.edit.option.notes': 'replace the notes',
+  'help.vendor.edit.option.supplies_merchandise':
+    'yes or no: whether the vendor supplies merchandise for resale (inventory under perpetuos, cost of sales under directo)',
   'help.vendor.edit.option.reason': 'why the change was made; recorded in the audit trail',
   'help.vendor.terms.description': 'Payment terms',
   'help.vendor.terms.set.description':
@@ -10646,6 +10693,32 @@ export const EN = {
     "Changing a customer's RFC requires a reason (--reason): it is written to the audit trail with the old and the new value. Nothing was written.",
   'error.RESOURCE_ALREADY_EXISTS.customer.tax_id_taken':
     'The RFC {taxId} already belongs to customer {number} {name} of this entity. Two customers with one RFC are one taxpayer twice: correct the right record. Nothing was written.',
+  // ==== Decision review #1516 · the DIOT identity of a vendor, written by vendor create|edit and REST ====
+  'help.vendor.diot.option.party_type':
+    'DIOT third-party type: 04 national, 05 foreign, 15 global; none = not declared (04 is inferred from a valid RFC)',
+  'help.vendor.diot.option.operation_type':
+    'DIOT operation type (§3.1): 04 takes 02, 03, 06, 08 or 85; 05 takes 02, 03 or 07; 15 takes none (87 is implied); none = not declared',
+  'help.vendor.diot.option.foreign_tax_id': "a foreign supplier's tax identification number, up to 40 characters",
+  'help.vendor.diot.option.country': 'country of tax residence, a key of the DIOT §5 catalogue (USA, CAN, DEU…; ZZZ for other)',
+  'help.vendor.diot.option.other_jurisdiction': 'with --country ZZZ only: the place of the tax jurisdiction, up to 300 characters',
+  'help.vendor.diot.option.nationality': 'nationality, optional: the 2025 DIOT layout does not ask for it',
+  'error.VALIDATION_ERROR.vendor.diot.party_type_unknown':
+    'The DIOT third-party type "{value}" is not one of {allowed} (§3.1). Nothing was written.',
+  'error.VALIDATION_ERROR.vendor.diot.operation_type_unknown':
+    'The DIOT operation type "{value}" is not one of {allowed} (§3.1). Nothing was written.',
+  'error.VALIDATION_ERROR.vendor.diot.global_operation':
+    'A global third party (15) is declared with operation 87, which follows from its type: leave its operation type empty instead of {operation}. Nothing was written.',
+  'error.VALIDATION_ERROR.vendor.diot.operation_not_allowed':
+    'Third-party type {partyType} does not take operation type {operation}: the 2025 DIOT layout accepts {allowed} for it (§3.1). Nothing was written.',
+  'error.VALIDATION_ERROR.vendor.diot.too_long': '{field} holds at most {max} characters. Nothing was written.',
+  'error.VALIDATION_ERROR.vendor.diot.country_unknown':
+    'The country "{country}" is not a key of the DIOT country catalogue (§5, e.g. USA; ZZZ for other). Nothing was written.',
+  'error.VALIDATION_ERROR.vendor.diot.jurisdiction_missing':
+    'Country ZZZ (Other) needs the place of the tax jurisdiction (§3.1): pass it with --other-jurisdiction. Nothing was written.',
+  'error.VALIDATION_ERROR.vendor.diot.jurisdiction_without_zzz':
+    'The place of the tax jurisdiction goes only with country ZZZ (§3.1), and the country is "{country}": clear it, or set the country to ZZZ. Nothing was written.',
+  'error.VALIDATION_ERROR.vendor.diot.foreign_incomplete':
+    'A foreign third party (05) is declared with its tax identification number and its country (§3.1): both are needed. Nothing was written.',
   // ==== MNE-001-664 · the tax id of a vendor is corrected (issue #607) ====
   'error.VALIDATION_ERROR.vendor.tax_id_reason_required':
     "Correcting a vendor's tax id requires a reason: it is written to the audit trail with the old and the new value. Nothing was written.",

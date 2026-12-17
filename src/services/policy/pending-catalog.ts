@@ -74,6 +74,13 @@ export interface PolicySpec {
   dominio?: PolicyDomain;
   /** Dónde vive el mínimo que la LEY fija, si lo hay. Ver `PolicyDomain`. */
   pisoLegal?: PolicyLegalFloor;
+  /**
+   * Options the panel no longer offers, each with the option a stored answer
+   * of it is read as (decision review #1514). The row keeps what the firm
+   * wrote; `getPolicy` returns the current option, so no reader meets a
+   * retired value, and `resolvePolicy` files the current one.
+   */
+  retiredOptions?: readonly { retired: string; readAs: string }[];
   /** Value in use while undefined. */
   defaultValue: string;
   defaultRationale: string;
@@ -551,7 +558,12 @@ export const POLICY_CATALOG: PolicySpec[] = [
       'If not, they go straight to cost. Changes the entry for every purchase of merchandise or raw materials.',
     options: [
       { value: 'perpetuos', label: 'Yes: purchases to inventory, cost on sale' },
-      { value: 'directo', label: 'No: purchases straight to cost of sales' },
+      // #1508: what this option does, not what it promised: only a vendor marked
+      // `supplies_merchandise` reaches 5100 (cfdi-classifier.ts).
+      {
+        value: 'directo',
+        label: 'No: a purchase from a vendor marked as a merchandise supplier goes to cost of sales (5100); any other, to its expense account',
+      },
     ],
     defaultValue: 'directo',
     defaultRationale: 'Asked case by case while undefined; the default avoids inventing inventories.',
@@ -797,7 +809,7 @@ export const POLICY_CATALOG: PolicySpec[] = [
     whyAsking:
       'When your supplier sends the receipt for an invoice you paid, I can either take it as the record of that payment, or wait until someone confirms it. Firms that capture bank movements daily want to confirm; firms that book straight from CFDIs want me to take it.',
     whatIDo:
-      'With "crear_pago" I record the payment and apply it to the invoices the receipt names, which is what lets me credit the VAT that was waiting, but only when its payment form moved money: 02, 03, 04 or 28 against the bank, 01 against your one cash box. With any other form, or when you have several bank accounts and the receipt does not name which one moved, the receipt waits for a person. With "revision" I file the receipt and ask you.',
+      'With "crear_pago" I record the payment and apply it to the invoices the receipt names, which is what lets me credit the VAT that was waiting, but only when its payment form moved money: 02, 03, 04 or 28 against the bank, except that a supplier receipt paid by credit card moves your credit card, and 01 against your one cash box. With any other form, or when you have several bank accounts or cards (or no card for a receipt paid by card) and the receipt does not name which one moved, the receipt waits for a person. With "revision" I file the receipt and ask you.',
     ifSkipped:
       'I create the payment. If you also capture payments by hand, tell me — otherwise we could end up with the same payment twice.',
     priority: 20,
@@ -1671,24 +1683,37 @@ export const POLICY_CATALOG: PolicySpec[] = [
     textKey: 'anexo24_levels_to_report',
     jurisdictions: MEXICO_ONLY,
     category: 'contable',
-    question: 'Which levels of the chart go into the Anexo 24 catalogue?',
+    question: 'Which accounts of the chart go into the Anexo 24 catalogue, trial balance and accounts auxiliary?',
     impact:
-      'The file declares the hierarchy through SubCtaDe and Nivel. Filing only the top levels hides ' +
-      'the detail the authority uses to follow an entry; filing everything exposes a chart that may ' +
-      'carry internal analytical accounts.',
+      'The file declares the hierarchy through SubCtaDe and Nivel. The legal minimum is each cuenta de ' +
+      'mayor with its first-level subaccounts, deeper levels rolled up into them; rubros such as Activo ' +
+      'or Activo Circulante are not cuentas de mayor. Filing everything exposes a chart that may carry ' +
+      'internal analytical accounts.',
     options: [
       { value: 'jerarquia_completa', label: 'Every account, with its parent and level' },
-      { value: 'hasta_nivel_2', label: 'Only rubros and first-level accounts' },
+      {
+        value: 'hasta_subcuenta_primer_nivel',
+        label: 'The legal minimum: cuentas de mayor and their first-level subaccounts, deeper levels rolled up',
+      },
       { value: 'las_que_se_mueven', label: 'Only accounts with posted movement, plus their parents' },
     ],
+    // The retired option cut at depth 2, which on the seeded chart is 1000 and
+    // 1100, statement headings: a firm that asked for the minimum filed
+    // headings only. Its answer meant the minimum, and reads as it.
+    retiredOptions: [{ retired: 'hasta_nivel_2', readAs: 'hasta_subcuenta_primer_nivel' }],
     defaultValue: 'jerarquia_completa',
     defaultRationale:
-      'The catalogue is the map the authority reads the balance and the entries against, so an account ' +
-      'that appears in either must appear here. Trimming it creates references the file cannot ' +
-      'resolve, and the hierarchy is precisely what SubCtaDe exists to carry.',
+      'RMF 2026 rule 2.8.1.5 fr. I sends the catalogue at least at the level of cuenta de mayor and ' +
+      'first-level subaccount, and says rubros such as activo or activo a corto plazo are not cuentas de ' +
+      'mayor; fr. II asks the trial balance for every account, and the SAT FAQ on electronic accounting ' +
+      'gives both files that two-level floor (q. 2) and names the accounts with balances or movements in ' +
+      'the period (q. 10). The full hierarchy is always at or above the floor, and the catalogue is the ' +
+      'map the authority reads the balance and the entries against: every account either names is in it, ' +
+      'with the SubCtaDe that carries its hierarchy.',
     whyAsking:
-      'The file has to declare the hierarchy of your chart, and how deep it goes decides whether a later filing can reference an account this catalogue never mentioned.',
-    whatIDo: 'I include the whole chart with its parent-child structure.',
+      'The SAT asks at least for your cuentas de mayor and their first subaccounts, and rubros like Activo or Activo Circulante do not count. Whether you file that minimum or more is your criterion.',
+    whatIDo:
+      'I file the accounts your answer names in the catalogue, the trial balance and the accounts auxiliary, and roll what is left out into the account it hangs from.',
     ifSkipped: 'I include every account with its hierarchy.',
     priority: 30,
   },
