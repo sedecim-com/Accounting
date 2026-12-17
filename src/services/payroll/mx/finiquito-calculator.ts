@@ -20,7 +20,8 @@ import { calculateSeparationIsr, type SeparationIsr } from './separation-isr.js'
 // ============================================================
 // MX — Finiquito (termination settlement)
 // Pays accrued amounts: pending salary + proportional aguinaldo (year-end bonus) +
-// proportional prima vacacional (vacation premium) + pending vacation days.
+// proportional vacation days of the current service year and their vacation
+// premium + pending vacation days of completed years and their premium.
 // Reference: LFT Art. 76, 79, 80, 87.
 //
 // ESTE ARCHIVO YA NO CALCULA NADA. Habla con Postgres y con el panel de
@@ -49,7 +50,17 @@ export interface FiniquitoInput {
    */
   termination_reason: MotivoDeBaja;
   last_paid_through: string;
+  /** Unpaid vacation days of COMPLETED service years. */
   pending_vacation_days?: number;
+  /** The art. 80 premium of `pending_vacation_days` was already paid (default false: it is owed). */
+  pending_vacation_premium_paid?: boolean;
+  /**
+   * Vacation days already taken in the CURRENT service year (default 0): they
+   * come off the proportional vacation pay (LFT art. 79, decision review #1509).
+   */
+  vacation_days_taken_current_year?: number;
+  /** The premium of those taken days was paid with them (default false: it is owed). */
+  taken_vacation_premium_paid?: boolean;
   // AQUÍ NO VA NINGÚN CRITERIO CONTABLE (T6 · #93).
   //
   // Hubo `aguinaldo_days_per_year` y `prima_vacacional_pct`, y su comentario
@@ -88,7 +99,12 @@ export interface FiniquitoResult {
   aguinaldo_amount: string;
   prima_vacacional_days: string;
   prima_vacacional_amount: string;
+  /** Proportional vacation days of the current service year, less those taken (LFT art. 79). */
+  vacation_proportional_days: string;
+  vacation_proportional_amount: string;
   vacation_pending_amount: string;
+  /** The art. 80 premium of `vacation_pending_amount`; zero when stated paid. */
+  vacation_pending_premium_amount: string;
   /** Días de prima de antigüedad: 12 por año de servicio (LFT art. 162 fr. I). */
   seniority_premium_days: number;
   /** Base diaria ya topada por el art. 486, o null si no se pudo calcular. */
@@ -126,6 +142,8 @@ export interface FiniquitoResult {
     aguinaldo_days_per_year: number;
     prima_vacacional_pct: string;
     aguinaldo_days_worked: number;
+    /** The vacation days taken in the current service year that came off the pay. */
+    vacation_days_taken_current_year: number;
     /**
      * The last ordinary monthly salary (LISR art. 96, the paragraph on the
      * payments of art. 95): the daily wage × `usmo_days_per_month`. The
@@ -328,6 +346,16 @@ export async function calculateFiniquito(
     });
   }
 
+  // Same reason: the shell is what every caller crosses. A negative count
+  // would ADD days to the vacation pay.
+  const daysTaken = input.vacation_days_taken_current_year ?? 0;
+  if (!Number.isFinite(daysTaken) || daysTaken < 0) {
+    throw new ValidationError({
+      key: 'error.VALIDATION_ERROR.payroll.vacation_days_taken',
+      params: { value: String(input.vacation_days_taken_current_year) },
+    });
+  }
+
   const anioBaja = new Date(input.termination_date).getUTCFullYear();
   const params = await getTaxParameters('MX', anioBaja, input.termination_date);
   const zone = await minimumWageZoneOf({ tenantId: ctx.tenantId, entityId: panel.entityId }, input.employee_id);
@@ -339,6 +367,9 @@ export async function calculateFiniquito(
     pagado_hasta: input.last_paid_through,
     salario_diario: salarioDiario,
     dias_vacaciones_pendientes: input.pending_vacation_days ?? 0,
+    pending_vacation_premium_paid: input.pending_vacation_premium_paid === true,
+    vacation_days_taken_current_year: daysTaken,
+    taken_vacation_premium_paid: input.taken_vacation_premium_paid === true,
     dias_aguinaldo_por_anio: diasAguinaldo,
     prima_vacacional_pct: primaPct,
     motivo_baja: input.termination_reason,
@@ -346,7 +377,10 @@ export async function calculateFiniquito(
   });
 
   // THE SEPARATION ISR (MNE-001-375, MNE-001-579): on the seniority premium
-  // ALONE, the only separation payment this settlement computes. A premium
+  // ALONE, the only separation payment this settlement computes. The
+  // vacation pay and its premiums are ordinary income (separation-isr-math.ts):
+  // the premium's LISR art. 93 fr. XIV cap is the payslip engine's, and the
+  // vacation days have no exemption. A premium
   // «SIN CALCULAR» (a base of null with days owed) goes as null, never as
   // zero. The USMO is the one `basis` reports, and the panel the employee's.
   const usmo = lastOrdinaryMonthlySalary(d.salario_diario, usmoDays);
@@ -367,7 +401,10 @@ export async function calculateFiniquito(
     aguinaldo_amount: d.aguinaldo_importe,
     prima_vacacional_days: d.prima_vacacional_dias,
     prima_vacacional_amount: d.prima_vacacional_importe,
+    vacation_proportional_days: d.vacation_proportional_days,
+    vacation_proportional_amount: d.vacation_proportional_amount,
     vacation_pending_amount: d.vacaciones_pendientes_importe,
+    vacation_pending_premium_amount: d.vacation_pending_premium_amount,
     seniority_premium_days: d.prima_antiguedad_dias,
     seniority_premium_daily_base: d.prima_antiguedad_base_diaria,
     seniority_premium_amount: d.prima_antiguedad_importe,
@@ -392,6 +429,7 @@ export async function calculateFiniquito(
       aguinaldo_days_per_year: diasAguinaldo,
       prima_vacacional_pct: primaPct,
       aguinaldo_days_worked: d.aguinaldo_dias_trabajados,
+      vacation_days_taken_current_year: daysTaken,
       last_ordinary_monthly_salary: usmo,
       usmo_days_per_month: usmoDays,
       usmo_isr_subsidy: usmoIsrSubsidy,

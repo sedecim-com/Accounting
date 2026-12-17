@@ -39,6 +39,7 @@ import { postIssuedCreditNote } from './issued-credit-note.js';
 import { standingSubstitute, substitutedChain, substitutionLinks } from './substitution-chain.js';
 import { SATValidationService } from './sat-validation.js';
 import { noteBillCfdiAlreadyCancelled } from '../ap/bill-cfdi-cancellation.js';
+import { RFC_GENERICO_EXTRANJERO, RFC_GENERICO_NACIONAL } from '../sat/diot/rfc.js';
 import {
   claimVoidedBillCfdi, notProcessable, recordVoidedBillCfdiPosted, releaseVoidedBillCfdi,
 } from './voided-bill-cfdi.js';
@@ -127,12 +128,33 @@ export const PROVEEDOR_NUEVO_SIN_AUTORIZAR = 'PROVEEDOR_NUEVO_SIN_AUTORIZAR';
  * Es un `ValidationError` (422 → salida 3 en el CLI) con código propio, para
  * que el manejador pueda distinguirlo de «este documento está mal».
  */
+/**
+ * #1511 · A vendor on file whose name resembles the issuer's but whose RFC is
+ * another (or missing): `matchVendor` offers it in `suggested_vendor_data`,
+ * never books to it.
+ */
+export interface SimilarVendor {
+  vendor_id: string;
+  vendor_number: string;
+  company_name: string;
+  tax_id: string | null;
+  name_similarity: number;
+}
+
 export class ProveedorNuevoSinAutorizar extends ValidationError {
-  constructor(nombre: string, rfc: string) {
+  constructor(nombre: string, rfc: string, similar?: SimilarVendor) {
     super(
-      { key: 'error.PROVEEDOR_NUEVO_SIN_AUTORIZAR', params: { name: nombre, rfc } },
+      similar
+        ? {
+            key: 'error.PROVEEDOR_NUEVO_SIN_AUTORIZAR.similar_vendor',
+            params: {
+              name: nombre, rfc, number: similar.vendor_number, similar: similar.company_name,
+              similarRfc: similar.tax_id ?? 'none',
+            },
+          }
+        : { key: 'error.PROVEEDOR_NUEVO_SIN_AUTORIZAR', params: { name: nombre, rfc } },
       'vendor_id',
-      { suggested_vendor: { company_name: nombre, tax_id: rfc } }
+      { suggested_vendor: { company_name: nombre, tax_id: rfc }, ...(similar ? { similar_vendor: similar } : {}) }
     );
     this.name = 'ProveedorNuevoSinAutorizar';
     this.code = PROVEEDOR_NUEVO_SIN_AUTORIZAR;
@@ -554,27 +576,41 @@ export class PreRegistrationService {
     isNew: boolean;
     suggestedData: Record<string, unknown> | null;
   }> {
-    // Exact RFC
-    const exactMatch = await query<Record<string, unknown>>(
-      `SELECT * FROM vendors WHERE entity_id = $1 AND tax_id = $2 AND is_active = true LIMIT 1`,
-      [entityId, emisor.rfc]
-    );
-    if (exactMatch.rows.length > 0) {
-      return { vendor: exactMatch.rows[0], confidence: 1.0, method: 'exact_rfc', isNew: false, suggestedData: null };
+    // Decision review of 15 Dec 2026 (#1511): the issuer's RFC is a requisite
+    // of the CFDI (CFF art. 29-A fr. I) and the DIOT declares each purchase
+    // under its vendor's `tax_id` (LIVA art. 32 fr. VIII), so the RFC is what
+    // identifies the vendor. A similar name never does: it booked the bill to
+    // another taxpayer. The two SAT generic RFCs identify nobody, and several
+    // vendors legitimately carry them: only there may the name decide, among
+    // the vendors that carry that same generic RFC.
+    const rfc = String(emisor.rfc ?? '').trim().toUpperCase();
+    const generic = rfc === RFC_GENERICO_NACIONAL || rfc === RFC_GENERICO_EXTRANJERO;
+
+    if (!generic) {
+      const exactMatch = await query<Record<string, unknown>>(
+        `SELECT * FROM vendors WHERE entity_id = $1 AND upper(trim(tax_id)) = $2 AND is_active = true LIMIT 1`,
+        [entityId, rfc]
+      );
+      if (exactMatch.rows.length > 0) {
+        return { vendor: exactMatch.rows[0], confidence: 1.0, method: 'exact_rfc', isNew: false, suggestedData: null };
+      }
     }
 
-    // Fuzzy name (using trigram similarity from pg_trgm)
+    // Name similarity (pg_trgm). Under a generic RFC only the vendors that
+    // carry it compete: one with its own RFC is another taxpayer.
     const fuzzyMatch = await query<Record<string, unknown>>(
       `SELECT *, similarity(company_name, $2) as name_similarity
        FROM vendors WHERE entity_id = $1 AND is_active = true
          AND similarity(company_name, $2) > 0.5
+         AND ($3::text IS NULL OR upper(trim(tax_id)) = $3)
        ORDER BY name_similarity DESC LIMIT 1`,
-      [entityId, emisor.nombre]
+      [entityId, emisor.nombre, generic ? rfc : null]
     );
-    if (fuzzyMatch.rows.length > 0 && Number(fuzzyMatch.rows[0].name_similarity) > 0.7) {
+    const byName = fuzzyMatch.rows[0];
+    if (byName && generic && Number(byName.name_similarity) > 0.7) {
       return {
-        vendor: fuzzyMatch.rows[0],
-        confidence: Number(fuzzyMatch.rows[0].name_similarity),
+        vendor: byName,
+        confidence: Number(byName.name_similarity),
         method: 'fuzzy_name',
         isNew: false,
         suggestedData: null,
@@ -591,6 +627,19 @@ export class PreRegistrationService {
         tax_id: emisor.rfc,
         tax_id_type: 'rfc',
         regimen_fiscal: emisor.regimenFiscal,
+        // A vendor whose name resembles the issuer's but whose RFC is another
+        // (or missing) is offered to the person, never booked to.
+        ...(byName
+          ? {
+              similar_vendor: {
+                vendor_id: byName.id,
+                vendor_number: byName.vendor_number,
+                company_name: byName.company_name,
+                tax_id: byName.tax_id ?? null,
+                name_similarity: Number(byName.name_similarity),
+              },
+            }
+          : {}),
       },
     };
   }
@@ -2301,10 +2350,15 @@ async function insertarFacturaDePreRegistro(
   // hace que «dalo de alta y vuelve a ejecutar» funcione.
   if (!vendorId && preReg.is_new_vendor && preReg.suggested_vendor_data) {
     const data = preReg.suggested_vendor_data as Record<string, unknown>;
-    const vendorResult = await db.query<{ id: string }>(
-      `SELECT id FROM vendors WHERE entity_id = $1 AND tax_id = $2 LIMIT 1`,
-      [preReg.entity_id, data.tax_id]
-    );
+    // #1511: a generic RFC identifies nobody, so it finds no vendor here.
+    const issuerRfc = typeof data.tax_id === 'string' ? data.tax_id.trim().toUpperCase() : '';
+    const vendorResult =
+      !issuerRfc || issuerRfc === RFC_GENERICO_NACIONAL || issuerRfc === RFC_GENERICO_EXTRANJERO
+        ? { rows: [] }
+        : await db.query<{ id: string }>(
+            `SELECT id FROM vendors WHERE entity_id = $1 AND upper(trim(tax_id)) = $2 LIMIT 1`,
+            [preReg.entity_id, issuerRfc]
+          );
     if (vendorResult.rows.length > 0) {
       vendorId = vendorResult.rows[0].id;
     } else if (!opciones.permitirProveedorNuevo) {
@@ -2312,7 +2366,8 @@ async function insertarFacturaDePreRegistro(
         typeof v === 'string' && v.trim() ? v : alterno;
       throw new ProveedorNuevoSinAutorizar(
         texto(data.company_name, 'emisor sin nombre'),
-        texto(data.tax_id, 'sin RFC')
+        texto(data.tax_id, 'sin RFC'),
+        data.similar_vendor as SimilarVendor | undefined
       );
     } else {
       const newId = uuidv4();

@@ -645,6 +645,8 @@ export const ES: Record<keyof typeof EN, string> = {
   // ---- MNE-001-728 · I9 by folder, part 5: the refusals of src/services/xml-ingestion; see en.ts ----
   'error.PROVEEDOR_NUEVO_SIN_AUTORIZAR':
     'El CFDI lo emite "{name}" (RFC {rfc}), que no existe en el catálogo de proveedores de esta entidad. Contabilizarlo aquí daría de alta la contraparte con el nombre y el RFC que trae el XML —dato maestro escrito por un tercero, sin que ninguna persona lo apruebe— y acto seguido reconocería el pasivo en el mayor. Dos salidas: da de alta al proveedor tú, con `mnemosine vendor create --tax-id {rfc}`, y vuelve a ejecutar (el pre-registro lo encontrará por RFC); o repite la orden con --allow-new-vendor si aceptas crearlo tal como viene en el comprobante.',
+  'error.PROVEEDOR_NUEVO_SIN_AUTORIZAR.similar_vendor':
+    'El CFDI lo emite "{name}" (RFC {rfc}), que no existe en el catálogo de proveedores de esta entidad. El proveedor {number} «{similar}» ({similarRfc, select, none {sin RFC registrado} other {RFC {similarRfc}}}) tiene un nombre parecido, pero lo que identifica al emisor es el RFC del CFDI, así que no se le cargó nada. Si es la misma empresa y su RFC registrado está mal o falta, corrígelo con `mnemosine vendor tax set {number} --tax-id {rfc} --reason <motivo>` y vuelve a ejecutar. Si no, da de alta al emisor con `mnemosine vendor create --tax-id {rfc}` y vuelve a ejecutar, o repite la orden con --allow-new-vendor si aceptas crearlo tal como viene en el comprobante.',
   'error.AP_ACCOUNT_MISSING':
     'La entidad no tiene cuenta para el rol "cxp" (proveedores). Siembra la contabilidad con: mnemosine init --section identity',
   'error.MISSING_ROLE_ACCOUNT.seed_identity':
@@ -749,6 +751,8 @@ export const ES: Record<keyof typeof EN, string> = {
     'La política {policy} vale "{value}" y este lector sólo entiende {known}. Corrígela en mnemosine pending.',
   'error.VALIDATION_ERROR.payroll.termination_reason':
     'termination_reason inválido o ausente: se esperaba {known}. Decide si hay prima de antigüedad, que en un trabajador antiguo es la prestación más grande del finiquito, así que no tiene valor por omisión.',
+  'error.VALIDATION_ERROR.payroll.vacation_days_taken':
+    'vacation_days_taken_current_year vale {value}: tiene que ser un número de días, cero o más. Una cuenta negativa pagaría días de vacaciones que nadie devengó.',
   // ---- MNE-001-815 · I9 by folder, part 7b: the findings and notes of src/services/payroll; see en.ts ----
   'payroll.finding.isn_sin_estado_en_el_trabajador':
     '{count} recibo(s) del periodo {start} a {end} suman {base} sin estado que los cause: el ISN de esa base no se puede calcular ni declarar. Captura el estado de trabajo del trabajador, o cambia la política isn_estado_que_causa a domicilio_fiscal si tu criterio es declararlo todo en el domicilio de la entidad.',
@@ -3040,6 +3044,16 @@ export const ES: Record<keyof typeof EN, string> = {
   'policy.received_credit_note_cost.option.bill_accounts': 'Las cuentas que el gasto cargó: la nota reversa lo que se registró',
   'policy.received_credit_note_cost.option.purchase_returns': 'Devoluciones y descuentos sobre compras (5200): lo que regresan los proveedores se ve aparte',
 
+  'policy.received_credit_note_spread.question': 'Cuando la nota de crédito de un proveedor nombra varios de tus gastos, ¿cómo se reparte entre ellos?',
+  'policy.received_credit_note_spread.impact': 'Gobierna la nota de crédito recibida que se contabiliza desde la bandeja (`bill inbox run`) y nombra más de un gasto de la entidad. Con «hold» espera en la bandeja nombrando sus gastos. Con «pro_rata_by_total» cada gasto toma una parte en proporción a su total; con «oldest_first» el gasto más antiguo toma todo lo que debe primero. Cada parte baja su gasto y saca su IVA de donde esté el IVA de ese gasto, en una póliza por gasto. Una nota sobre un solo gasto se contabiliza igual con cualquier respuesta.',
+  'policy.received_credit_note_spread.rationale': 'El art. 7 de la LIVA pide que la nota haga constar la contraprestación y el IVA restituidos e identifique los comprobantes de la operación original, y quien la recibe resta ese IVA del acreditable del mes. Una nota sobre varias facturas las identifica pero no dice cuánto le toca a cada una. Repartirla con una regla que nadie eligió podría bajar el gasto equivocado y sacar IVA del acreditamiento del mes equivocado; dejarla en espera no mueve nada hasta que el despacho elija o pida al proveedor una nota por factura.',
+  'policy.received_credit_note_spread.why': 'A veces un proveedor da una sola bonificación sobre varias facturas. El CFDI las enumera pero no desglosa la bonificación, así que la parte de cada una es un criterio de tu despacho.',
+  'policy.received_credit_note_spread.what': 'Cuando contabilizas una nota así desde la bandeja, la reparto entre sus gastos como elijas aquí, bajo cada uno por su parte y saco el IVA de esa parte de donde esté el IVA de su gasto. Mientras no elijas, la nota espera y nombra sus gastos.',
+  'policy.received_credit_note_spread.if_skipped': 'Una nota sobre varios gastos espera en la bandeja, nombrándolos.',
+  'policy.received_credit_note_spread.option.hold': 'Dejarla en espera: la nota espera y nombra sus gastos hasta que alguien decida',
+  'policy.received_credit_note_spread.option.pro_rata_by_total': 'En proporción al total de cada gasto; el último toma el centavo que sobre',
+  'policy.received_credit_note_spread.option.oldest_first': 'El gasto más antiguo primero: cada uno toma todo lo que debe antes que el siguiente',
+
   'policy.employment_subsidy_paid_treatment.question':
     'El subsidio para el empleo sobre el ISR que se le entregó en efectivo al trabajador (la regla anterior al 1 de mayo de 2024): ¿es una cuenta por cobrar al fisco o un gasto del despacho?',
   'policy.employment_subsidy_paid_treatment.impact':
@@ -4387,13 +4401,17 @@ export const ES: Record<keyof typeof EN, string> = {
   'credit_note.received.refusal.not_credit_note': 'El CFDI {note} es tipo {type} con TipoRelacion {relation}. Sólo un tipo E con TipoRelacion 01 (nota de crédito) o 03 (devolución) se contabiliza contra un gasto.',
   'credit_note.received.refusal.note_foreign_currency': 'La nota de crédito {note} está en {currency}. Una nota de crédito recibida se contabiliza sólo cuando ella y su gasto están en la moneda de la entidad; ésta espera a una persona.',
   'credit_note.received.refusal.other_taxes': 'La nota de crédito {note} trae un impuesto distinto del IVA trasladado (IEPS, un impuesto local o una retención). Espera a una persona.',
-  'credit_note.received.refusal.related_bills': 'La nota de crédito {note} tiene que nombrar exactamente un gasto de esta entidad entre sus CFDI relacionados, y nombra {count}.',
+  'credit_note.received.refusal.related_bills': 'La nota de crédito {note} tiene que nombrar al menos un gasto de esta entidad entre sus CFDI relacionados, y nombra {count}.',
   'credit_note.received.refusal.bill_foreign_currency': 'El gasto {bill} está en {currency}. La nota de crédito {note} se contabiliza sólo cuando ella y su gasto están en la moneda de la entidad; espera a una persona.',
   'credit_note.received.refusal.other_vendor': 'La nota de crédito {note} la emitió {issuer}, y el gasto {bill} es del proveedor {vendor}. Una nota de crédito sólo baja un gasto de su propio emisor.',
   'credit_note.received.refusal.bill_not_payable': 'El gasto {bill} está en "{status}". La nota de crédito {note} se contabiliza sólo contra un gasto en {payable}.',
   'credit_note.received.refusal.release_not_recorded': 'Un pago aplicado al gasto {bill} no guardó el IVA que liberó, así que no se puede saber cuánto IVA pendiente le queda al gasto. La nota de crédito {note} espera a una persona.',
   'credit_note.received.refusal.exceeds_balance': 'La nota de crédito {note} es por {total} y el gasto {bill} debe {due}. Una nota de crédito mayor que el saldo de su gasto no se contabiliza.',
   'credit_note.received.refusal.vat_out_of_proportion': 'La nota de crédito {note} trae {vat} de IVA, y en la proporción del gasto {bill} traería {expected}. Un gasto con más de una tasa de IVA no dice qué parte baja la nota; espera a una persona.',
+  'credit_note.received.refusal.spread_on_hold': 'La nota de crédito {note} nombra {count} gastos de esta entidad ({bills}) y no dice cuánto le toca a cada uno. Espera a que el despacho elija cómo se reparte una nota sobre varios gastos: mnemosine pending define {key} pro_rata_by_total (u oldest_first).',
+  'credit_note.received.refusal.exceeds_balances': 'La nota de crédito {note} es por {total} y los gastos {bills} deben {due} entre todos. Una nota de crédito mayor que lo que deben sus gastos no se contabiliza.',
+  'credit_note.received.refusal.share_exceeds_balance': 'La nota de crédito {note} le pone {share} al gasto {bill} con received_credit_note_spread = {spread}, y ese gasto debe {due}. Una parte mayor que el saldo de su gasto no se contabiliza; la nota espera a una persona.',
+  'credit_note.received.refusal.share_vat_out_of_proportion': 'La nota de crédito {note} le pone {share} con {vat} de IVA al gasto {bill} con received_credit_note_spread = {spread}, y en la proporción de ese gasto la parte traería {expected}. Gastos con tasas de IVA distintas no dicen qué parte de la nota toma cada uno; espera a una persona.',
   'credit_note.received.refusal.capitalised_line': 'El gasto {bill} tiene un renglón en una cuenta con el rol {role}. La nota de crédito {note} bajaría un activo y no un gasto; espera a una persona.',
   'credit_note.received.closed_period': 'La nota de crédito {note} tiene fecha {date}, en un periodo que está cerrado. Espera a que se conteste la política del periodo cerrado: mnemosine pending define cfdi_periodo_cerrado periodo_actual',
   'credit_note.issued.refusal.not_credit_note': 'El CFDI {note} es tipo {type} con TipoRelacion {relation}. Sólo un tipo E con TipoRelacion 01 (nota de crédito) o 03 (devolución) se contabiliza como nota de crédito de cliente.',
