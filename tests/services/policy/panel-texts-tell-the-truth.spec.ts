@@ -532,6 +532,43 @@ describe('vendor_undo_iva_month — the text names its reader and cites only wha
   });
 });
 
+// Decision review #1507. The month an asset sale undone by `asset restore`
+// leaves the IVA paper. The text names its reader, which the paper calls
+// once for each charged side, and cites the same LIVA and CFF articles in
+// both languages.
+describe('asset_sale_restore_iva — the text names its reader and cites LIVA arts. 1o.-B, 11 and 7o.', () => {
+  const s = spec('asset_sale_restore_iva');
+  const source = (base: string): string => {
+    const files = sourcesNamed(base);
+    expect(files, base).toHaveLength(1);
+    return fs.readFileSync(files[0], 'utf8');
+  };
+
+  it('names asset-sales.ts as its reader, which declares the key and reads it, and the default is keep_caused', () => {
+    expect(s.impact).toMatch(/asset-sales\.ts reads it once for each charged side the paper builds/);
+    const reader = source('asset-sales.ts');
+    expect(reader).toMatch(/ASSET_SALE_RESTORE_IVA_KEY = 'asset_sale_restore_iva'/);
+    expect(reader).toMatch(/getPolicy\(ctx, ASSET_SALE_RESTORE_IVA_KEY, client\)/);
+    expect(s.defaultValue).toBe('keep_caused');
+    expect(s.options.map((o) => o.value)).toEqual(['keep_caused', 'restore_month', 'sale_month']);
+  });
+
+  it('the IVA workpaper reads it before its charged side and hands the answer to the asset sales', () => {
+    const paper = source('iva-workpaper.ts');
+    expect(paper.match(/await readAssetSaleRestoreIva\(ctx, client\)/g)).toHaveLength(2);
+    expect(paper).toMatch(/assetSalesOfRange\(client, entityId, range, restoreIva\)/);
+  });
+
+  it('cites the same norms in English and in Spanish', () => {
+    expect(s.defaultRationale).toBe(t('policy.asset_sale_restore_iva.rationale', {}, 'en'));
+    for (const text of [s.defaultRationale, t('policy.asset_sale_restore_iva.rationale', {}, 'es')]) {
+      expect(text).toMatch(/LIVA arts\. 1o\.-B (and|y) 11/);
+      expect(text).toMatch(/LIVA art\. 7o\./);
+      expect(text).toMatch(/CFF art\. 32/);
+    }
+  });
+});
+
 // MNE-001-878 (#111). A benefit paid in a pay run consumes its provision. The
 // text names its reader and the earning types that reader looks for, and
 // cites NIF D-3 as the corpus carries it.

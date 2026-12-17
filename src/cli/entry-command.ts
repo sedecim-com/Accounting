@@ -39,6 +39,7 @@ import {
   reverseJournalEntry,
   voidJournalEntry,
 } from '../services/accounting/posting.js';
+import { documentEntryRefusal } from '../services/accounting/document-entry-door.js';
 import type { Palette } from './palette.js';
 import {
   argumentByKey,
@@ -157,7 +158,20 @@ const BLOCKED_CODES = new Set([
   // MNE-001-645: `year carry-forward run` is refused by the state of a period,
   // the one it carries from (not sealed) or the one it writes (sealed).
   'CARRY_SOURCE_NOT_SEALED', 'CARRY_TARGET_SEALED',
+  // MNE-001-952: a document's entry is corrected by its document's command.
+  'DOCUMENT_ENTRY_HAS_ITS_OWN_DOOR',
 ]);
+
+/**
+ * MNE-001-952 · `entry reverse` and `entry void` refuse a document's entry
+ * (an invoice's, a bill's, a receipt's, a payment's) and name the document's
+ * command, by the service's own key and exit code: NIF B-1, the reversal of a
+ * document's entry is the document's.
+ */
+function refuseDocumentEntry(target: { entry_number: string; source_type: string | null }): void {
+  const refusal = documentEntryRefusal(target);
+  if (refusal) throw translateDomainError(refusal);
+}
 
 export function translateDomainError(err: unknown): unknown {
   const code = (err as { code?: unknown } | null)?.code;
@@ -1057,6 +1071,8 @@ export function registerEntryCommand(program: Command, deps: EntryCommandDeps): 
       announceTarget(opts, ctx);
       const target = await resolveJournalEntry(ctx.entityId, number);
       const { dryRun, reason } = gateMutation(reverse, opts as Record<string, unknown>);
+      // MNE-001-952: before the rehearsal and the question, as the service would refuse it.
+      refuseDocumentEntry(target);
 
       if (target.status !== JournalEntryStatus.POSTED) {
         throw blockedByState({
@@ -1152,6 +1168,7 @@ export function registerEntryCommand(program: Command, deps: EntryCommandDeps): 
       announceTarget(opts, ctx);
       const target = await resolveJournalEntry(ctx.entityId, number);
       const { dryRun, reason } = gateMutation(voidCmd, opts as Record<string, unknown>);
+      refuseDocumentEntry(target);
       // Read before anything is asked: an unreadable or impossible day is refused here, not after the question.
       const mirrorDate = opts.date === undefined ? undefined : toCalendarDate(opts.date);
 
