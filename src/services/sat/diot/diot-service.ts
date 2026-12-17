@@ -11,7 +11,9 @@ import {
   ivaDelDesglose,
   sumarDesgloses,
   DECIMALES_DIOT,
+  UNSTATED_REGIME_TREATMENTS,
   type PoliticaBaseExenta,
+  type UnstatedRegimeTreatment,
 } from './desglose.js';
 import { hechosDelMes, rangoDelMes, readVendorUndoIvaMonth, type HechoPagado } from './hechos.js';
 import { bloquean, type Hallazgo } from './hallazgos.js';
@@ -41,6 +43,8 @@ import type {
 //     bloquea la declaración o viaja como tercero global (15).
 //   · diot_iva_exento_y_base          → si un renglón exento sin base
 //     bloquea, se deriva del subtotal o se omite.
+//   · diot_untaxed_line_without_regime → whether a bill line captured with no
+//     tax and no regime blocks the month or is left out (#1511).
 //   · diot_default_operation_type_foreign → the same, for a foreign supplier
 //     (05), whose catalogue (§3.1: 02, 03, 07) excludes the national 85.
 //   · diot_creditable_iva_proportion → whether the SAT batch file declares
@@ -268,6 +272,25 @@ async function terceros(
 
 const BASES_EXENTAS: readonly string[] = ['exigir_base', 'derivar_del_subtotal', 'omitir_y_avisar'];
 
+/**
+ * `diot_untaxed_line_without_regime` as the breakdown applies it (#1511). A
+ * value its catalogue does not hold blocks the month, as for the other keys,
+ * and the lines are treated under the default meanwhile.
+ */
+export function unstatedRegimeTreatment(value: string, findings: Hallazgo[]): UnstatedRegimeTreatment {
+  if ((UNSTATED_REGIME_TREATMENTS as readonly string[]).includes(value)) return value as UnstatedRegimeTreatment;
+  findings.push({
+    codigo: 'DIOT-POLITICA-FUERA-DE-CATALOGO',
+    severidad: 'bloqueante',
+    politica: 'diot_untaxed_line_without_regime',
+    mensaje: {
+      key: 'diot.finding.policy_out_of_catalogue',
+      params: { policy: 'diot_untaxed_line_without_regime', value, allowed: UNSTATED_REGIME_TREATMENTS.join(', ') },
+    },
+  });
+  return 'block';
+}
+
 export async function construirDiot(opciones: OpcionesDiot): Promise<DiotConstruida> {
   const { tenantId, entityId, anio, mes } = opciones;
   if (!Number.isInteger(mes) || mes < 1 || mes > 12) {
@@ -282,6 +305,7 @@ export async function construirDiot(opciones: OpcionesDiot): Promise<DiotConstru
     const pTipoOperacion = await getPolicy(ctx, 'diot_tipo_operacion_por_omision', client);
     const pSinRfc = await getPolicy(ctx, 'diot_tercero_sin_rfc', client);
     const pBaseExenta = await getPolicy(ctx, 'diot_iva_exento_y_base', client);
+    const pUnstatedRegime = await getPolicy(ctx, 'diot_untaxed_line_without_regime', client);
     const pForeignOperation = await getPolicy(ctx, 'diot_default_operation_type_foreign', client);
     // Applied by the SAT batch serializer (sat-batch.ts): it decides which
     // creditable-IVA box of the 2025 layout carries the IVA paid.
@@ -293,6 +317,7 @@ export async function construirDiot(opciones: OpcionesDiot): Promise<DiotConstru
       pTipoOperacion,
       pSinRfc,
       pBaseExenta,
+      pUnstatedRegime,
       pForeignOperation,
       pProportion,
       pUndoMonth,
@@ -331,6 +356,7 @@ export async function construirDiot(opciones: OpcionesDiot): Promise<DiotConstru
     const politicaBaseExenta = (
       BASES_EXENTAS.includes(pBaseExenta.value) ? pBaseExenta.value : 'exigir_base'
     ) as PoliticaBaseExenta;
+    const unstatedRegime = unstatedRegimeTreatment(pUnstatedRegime.value, hallazgos);
 
     const politicasTercero: PoliticasDelTercero = {
       tipoOperacionPorOmision: pTipoOperacion.value,
@@ -353,6 +379,7 @@ export async function construirDiot(opciones: OpcionesDiot): Promise<DiotConstru
         ivaPagado: h.ivaPagado,
         porcion: h.porcion,
         politicaBaseExenta,
+        unstatedRegime,
       });
       hallazgos.push(...hallazgosDelDoc);
       if (h.renglones.length === 0) {

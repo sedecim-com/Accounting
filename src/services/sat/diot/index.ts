@@ -12,7 +12,7 @@
 //     frente sería la cuarta definición de «IVA pagado» en este proyecto.
 // ============================================================
 
-export { construirDiot, esEntregable, type OpcionesDiot } from './diot-service.js';
+export { construirDiot, esEntregable, unstatedRegimeTreatment, type OpcionesDiot } from './diot-service.js';
 
 export {
   bloquean,
@@ -51,11 +51,13 @@ export {
   repartirProporcional,
   sumarDesgloses,
   DECIMALES_DIOT,
+  UNSTATED_REGIME_TREATMENTS,
   type Casilla,
   type ClaveTasa,
   type Desglose,
   type OtraTasa,
   type PoliticaBaseExenta,
+  type UnstatedRegimeTreatment,
   type PorcionPagada,
   type RenglonDeGasto,
   type TipoFactor,

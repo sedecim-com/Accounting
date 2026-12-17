@@ -62,7 +62,12 @@ const q = (d: Decimal): string => {
   return (rounded.isZero() ? cero() : rounded).toFixed(DECIMALES_DIOT);
 };
 
-export type TipoFactor = 'tasa' | 'cuota' | 'exento';
+/**
+ * The factor type a bill line stores. Besides the three of the CFDI, an act
+ * outside the object of VAT, and a line captured by hand with no tax and no
+ * regime (migration 382, #1511).
+ */
+export type TipoFactor = 'tasa' | 'cuota' | 'exento' | 'no_objeto' | 'unstated';
 
 /** Un renglón de `bill_lines`, con lo que la 063 le añadió. */
 export interface RenglonDeGasto {
@@ -78,7 +83,7 @@ export interface RenglonDeGasto {
   iva: string;
 }
 
-export type ClaveTasa = 'tasa16' | 'tasa8' | 'tasa0' | 'exento';
+export type ClaveTasa = 'tasa16' | 'tasa8' | 'tasa0' | 'exento' | 'notSubject';
 
 export interface Casilla {
   /** El valor de los actos o actividades. Cadena de 4 decimales. */
@@ -98,11 +103,15 @@ export interface Desglose {
   tasa8: Casilla;
   tasa0: Casilla;
   exento: Casilla;
+  /** Acts not subject to VAT (SAT, Instructivo DIOT, Enero 2025, §3.5). */
+  notSubject: Casilla;
   otras: OtraTasa[];
 }
 
-const CLAVES: readonly ClaveTasa[] = ['tasa16', 'tasa8', 'tasa0', 'exento'];
+const CLAVES: readonly ClaveTasa[] = ['tasa16', 'tasa8', 'tasa0', 'exento', 'notSubject'];
 const PREFIJO_OTRAS = 'otras:';
+/** The classification of a line with no tax and no regime stated: no box of the DIOT (#1511). */
+const UNSTATED = 'unstated';
 
 export function desgloseCero(): Desglose {
   return {
@@ -110,6 +119,7 @@ export function desgloseCero(): Desglose {
     tasa8: { base: q(cero()), iva: q(cero()) },
     tasa0: { base: q(cero()), iva: q(cero()) },
     exento: { base: q(cero()), iva: q(cero()) },
+    notSubject: { base: q(cero()), iva: q(cero()) },
     otras: [],
   };
 }
@@ -194,6 +204,9 @@ function casillaDeTasa(pct: Decimal): { clave: string; etiqueta?: string } {
  */
 export function clasificarRenglon(r: RenglonDeGasto): ClasificacionDeRenglon {
   if (r.tipoFactor === 'exento') return { clave: 'exento', medida: false };
+  if (r.tipoFactor === 'no_objeto') return { clave: 'notSubject', medida: false };
+  // #1511: no box. `desglosarDocumento` hands it to diot_untaxed_line_without_regime.
+  if (r.tipoFactor === 'unstated') return { clave: UNSTATED, medida: false };
   if (r.tipoFactor === 'cuota') {
     // El IVA no tiene tipo de factor «cuota» —es del IEPS—, así que un
     // renglón así no pertenece a ninguna casilla de la DIOT. Se nombra.
@@ -367,6 +380,10 @@ export function porcionDelDocumento(magnitud: string, porcion: PorcionPagada): s
 
 export type PoliticaBaseExenta = 'exigir_base' | 'derivar_del_subtotal' | 'omitir_y_avisar';
 
+/** `diot_untaxed_line_without_regime` (#1511). */
+export const UNSTATED_REGIME_TREATMENTS = ['block', 'leave_out'] as const;
+export type UnstatedRegimeTreatment = (typeof UNSTATED_REGIME_TREATMENTS)[number];
+
 export interface EntradaDesglose {
   documentId: string;
   documentNumber: string;
@@ -378,6 +395,8 @@ export interface EntradaDesglose {
   porcion: PorcionPagada;
   /** Valor efectivo de `diot_iva_exento_y_base`. */
   politicaBaseExenta: PoliticaBaseExenta;
+  /** `diot_untaxed_line_without_regime`; absent, 'block', its default. Only a bill has such a line. */
+  unstatedRegime?: UnstatedRegimeTreatment;
   /**
    * Which document the lines belong to, so a finding names it. The monthly IVA
    * workpaper splits SALES invoices with this same function (MNE-001-058), and
@@ -470,6 +489,18 @@ export function desglosarDocumento(e: EntradaDesglose): ResultadoDesglose {
   for (const [i, r] of e.renglones.entries()) {
     const clas = clasificarRenglon(r);
     const iva = new Decimal(r.iva || '0');
+
+    // #1511 · LIVA art. 32 fr. VIII: zero tax does not say whether the act is
+    // at 0 %, exempt or not subject, and each has its own field. The line goes
+    // in none of them; the policy says whether the month stops or leaves it out.
+    if (clas.clave === UNSTATED) {
+      const params = { line: i + 1, billNumber: e.documentNumber, amount: q(new Decimal(r.valorActos ?? r.importe ?? '0')) };
+      const policy = 'diot_untaxed_line_without_regime';
+      hallazgos.push(e.unstatedRegime === 'leave_out'
+        ? { codigo: 'DIOT-VAT-REGIME-UNSTATED-LEFT-OUT', severidad: 'aviso', politica: policy, mensaje: { key: 'diot.finding.vat_regime_unstated_left_out', params }, ...ref }
+        : { codigo: 'DIOT-VAT-REGIME-UNSTATED', severidad: 'bloqueante', politica: policy, mensaje: { key: 'diot.finding.vat_regime_unstated', params }, ...ref });
+      continue;
+    }
 
     if (clas.medida && r.tipoFactor === 'tasa' && !iva.isZero()) {
       hallazgos.push({

@@ -124,6 +124,11 @@ provides:
     # POST /v1/pre-registrations/{id}/process refuses the same way a CFDI whose Serie+Folio
     # is on a bill of its issuer that has no UUID. A body that used to create a second bill
     # for one vendor invoice is now refused.
+    # CONTRACT (decision review #1511): POST /v1/bills accepts on each line an optional
+    # `vat_regime`, one of 16, 8, 0, exento, no_objeto, and answers 422 VALIDATION_ERROR
+    # (keys `error.VALIDATION_ERROR.bill.vat_regime_*`) when the line's tax contradicts it.
+    # A line with no tax and no `vat_regime` is now stored 'unstated' instead of at a 0 %
+    # rate, and the DIOT does not declare it at 0 % (diot_untaxed_line_without_regime).
     # CONTRACT (MNE-001-1151, compatible): POST /v1/bills/payments accepts an optional
     # `bank_amount` (string or number), what the bank moved in the books' currency for a
     # foreign-currency payment through a bank account kept in it, when the firm answers
@@ -410,6 +415,10 @@ provides:
     # MNE-001-906; the non-deductible share of a meal, MNE-001-908) goes in §3.4 field 37,
     # «no cumple con requisitos» at 16 % (field 45 for a foreign supplier); fields 22 and
     # 37 add to the record's IVA paid in whole pesos (MNE-001-918).
+    # CONTRACT (decision review #1511, compatible): acts a bill line states not subject to
+    # VAT go in §3.5 field 52 (field 53 for a foreign supplier); the DIOT working paper
+    # (`diot export`) gains the column `base_no_objeto` after `base_exento`, and the
+    # `generate --json` receipt the field `base_no_objeto`.
     # CONTRACT (decision review #1516, compatible): a foreign supplier (05) whose country
     # is ZZZ writes the place of its jurisdiction in §3.1 field 7, where the file used to
     # refuse it; a country outside the §5 catalogue is refused by name (it used to pass any

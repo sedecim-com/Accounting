@@ -96,7 +96,7 @@ const plain = {
 const CERO = { base: '0.0000', iva: '0.0000' };
 
 function desglose(over: Record<string, unknown> = {}) {
-  return { tasa16: CERO, tasa8: CERO, tasa0: CERO, exento: CERO, otras: [], ...over };
+  return { tasa16: CERO, tasa8: CERO, tasa0: CERO, exento: CERO, notSubject: CERO, otras: [], ...over };
 }
 
 function tercero(over: Record<string, unknown> = {}) {
@@ -630,8 +630,8 @@ describe('diot export · el papel de trabajo, y la negativa del archivo de lote'
     const r = await correr(['diot', 'export', '--period', '2026-02', ...E]);
     const fila = r.out.split('\n').find((l) => l.startsWith('04|'));
     expect(fila).toBeDefined();
-    // La cabecera declara 16 columnas: la fila tiene que traer 16.
-    expect((fila as string).split('|')).toHaveLength(16);
+    // La cabecera declara 17 columnas: la fila tiene que traer 17.
+    expect((fila as string).split('|')).toHaveLength(17);
     // El saneado sustituye la barra por un espacio y NO recompone: lo que
     // importa es que el separador desaparezca, no que el nombre quede bonito.
     expect(fila).not.toContain('Fletes |');

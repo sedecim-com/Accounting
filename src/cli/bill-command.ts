@@ -28,6 +28,7 @@ import {
   computeBill,
   APPROVABLE_STATUSES,
   type BillLineInput,
+  type VatRegime,
 } from '../services/ap/bill-service.js';
 import { resolveVendor, dueDateFrom } from '../services/ap/vendor-service.js';
 import type { DuplicateVendorInvoice } from '../services/ap/vendor-invoice-guard.js';
@@ -170,7 +171,7 @@ export function parseLineSpec(spec: string): Record<string, string> {
 const BILL_LINE_GRAMMAR: LineGrammar = {
   known: [
     'account', 'qty', 'quantity', 'price', 'unit-price', 'tax-amount', 'tax',
-    'description', 'cost-center', 'project',
+    'description', 'cost-center', 'project', 'vat',
   ],
   sameField: [['qty', 'quantity'], ['price', 'unit-price']],
 };
@@ -223,6 +224,7 @@ const billLineKeysHelp = (): string => lineKeysHelp([
   ['description', 'free text for the line'],
   ['cost-center', 'cost center id'],
   ['project', 'project id'],
+  ['vat', 'VAT regime of the line: 16, 8, 0, exento or no_objeto (LIVA art. 32 fr. VIII; the DIOT declares each apart)'],
 ]);
 
 // ---- la bandeja de CFDI ---------------------------------------------
@@ -666,6 +668,8 @@ export function registerBillCommand(program: Command, deps: BillCommandDeps): vo
             tax_amount: tax.tax_amount,
             cost_center_id: parsed['cost-center'] ?? null,
             project_id: parsed.project ?? null,
+            // Checked against VAT_REGIMES by computeBill, which names the line.
+            vat_regime: parsed.vat as VatRegime | undefined,
           });
         }
         // Un aviso por invocación, no por línea: quien tecleó tax= tres veces
@@ -693,6 +697,11 @@ export function registerBillCommand(program: Command, deps: BillCommandDeps): vo
         // The arithmetic is shown before it is written: a bill whose total
         // surprises the person typing it should not reach the database.
         const computed = computeBill(lines);
+        // #1511: zero tax is no regime; the DIOT will ask for one, so say it now.
+        const unstated = computed.lines.filter((l) => l.factor_type === 'unstated').map((l) => l.line_number);
+        if (unstated.length > 0) {
+          process.stderr.write(deps.palette.yellow(`  ${t('ap.bill.create.vat_regime_unstated', { lines: unstated.join(', ') })}\n`));
+        }
         const reviewer = await resolveReviewer(ctx.tenantId, opts.user);
 
         const created = await createBill({

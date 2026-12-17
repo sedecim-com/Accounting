@@ -1510,6 +1510,37 @@ export const POLICY_CATALOG: PolicySpec[] = [
     priority: 35,
   },
   {
+    // Decision review #1511 · A bill line captured by hand with no tax and no
+    // regime stated (factor type 'unstated', migration 382). Read by the DIOT
+    // (diot-service.ts) and by the IVA workpaper, which hand it to the shared
+    // rate breakdown.
+    key: 'diot_untaxed_line_without_regime',
+    textKey: 'diot_untaxed_line_without_regime',
+    jurisdictions: MEXICO_ONLY,
+    category: 'contable',
+    question: 'How does the DIOT report a bill line captured with no VAT and no regime stated?',
+    impact:
+      'A line typed by hand with no tax does not say whether the purchase was at 0 %, exempt or not subject to VAT, ' +
+      'and the DIOT declares each in its own field. The line states its regime at capture (`bill create` vat=, ' +
+      'REST vat_regime); this answer governs the lines that did not.',
+    options: [
+      { value: 'block', label: 'Refuse the DIOT of the month and name each such line' },
+      { value: 'leave_out', label: 'Leave those lines out and list them' },
+    ],
+    defaultValue: 'block',
+    defaultRationale:
+      'LIVA art. 32 fr. VIII asks the DIOT to break the value of the acts down by the rate of the tax, including the ' +
+      'activities for which the taxpayer pays none, and the SAT batch layout (Instructivo DIOT, Enero 2025, §3.5) ' +
+      'gives exempt acts, acts at 0 % and acts not subject to the tax their own fields. Zero tax is common to the three, ' +
+      'so putting the line in any of them states a fact nobody captured. Stopping names the line; leaving it out ' +
+      'understates the total the authority reconciles against the VAT return.',
+    whyAsking:
+      'A purchase captured without tax may be at 0 %, exempt or not subject, and the DIOT asks which; the 0 % box used to take it by default.',
+    whatIDo: 'I stop and name the bill lines with no regime instead of choosing a box for them.',
+    ifSkipped: 'I stop and name each line with no regime.',
+    priority: 35,
+  },
+  {
     key: 'diot_creditable_iva_proportion',
     textKey: 'diot_creditable_iva_proportion',
     jurisdictions: MEXICO_ONLY,

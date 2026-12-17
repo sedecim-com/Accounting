@@ -270,7 +270,18 @@ export interface BillLineInput {
   tax_amount?: string | number;
   cost_center_id?: string | null;
   project_id?: string | null;
+  /** The line's VAT regime as its author states it (#1511); absent, the amounts say what they can. */
+  vat_regime?: VatRegime | null;
 }
+
+/**
+ * The VAT regimes a line captured by hand can state (#1511). LIVA art. 32
+ * fr. VIII: the DIOT breaks the value of the acts down by rate and declares
+ * apart the acts that pay none, so a 0 % act, an exempt one and one not
+ * subject to the tax are three facts, not one zero.
+ */
+export const VAT_REGIMES = ['16', '8', '0', 'exento', 'no_objeto'] as const;
+export type VatRegime = (typeof VAT_REGIMES)[number];
 
 export interface CreateBillInput {
   entity_id: string;
@@ -293,12 +304,15 @@ export interface ComputedBillLine extends BillLineInput {
   line_amount: string;
   tax_amount: string;
   total_amount: string;
-  /** Percent, as `bill_lines.tax_rate` (066) stores it; null only when no amount carries it. */
+  /** Percent, as `bill_lines.tax_rate` (066) stores it; null when exempt, not subject or unstated. */
   tax_rate: string | null;
-  factor_type: 'tasa';
+  /** The factor type stored; 'unstated' is a line with no tax and no regime stated (migration 382). */
+  factor_type: 'tasa' | 'exento' | 'no_objeto' | 'unstated';
   /** The DIOT's value of the acts: the line amount, the base by construction. */
   acts_value: string;
 }
+
+const CENT = new Decimal('0.01');
 
 /**
  * The VAT rate a manual line declares through the two amounts its author typed
@@ -307,11 +321,49 @@ export interface ComputedBillLine extends BillLineInput {
  * off-catalog rate lands in the DIOT's own "other rates" box, visible.
  */
 function rateOfLine(lineAmount: Decimal, tax: Decimal): string | null {
-  if (tax.isZero()) return '0.00';
   if (lineAmount.lte(0)) return null;
-  const cent = new Decimal('0.01');
-  const known = [16, 8].find((r) => lineAmount.times(r).dividedBy(100).minus(tax).abs().lte(cent));
+  const known = [16, 8].find((r) => lineAmount.times(r).dividedBy(100).minus(tax).abs().lte(CENT));
   return new Decimal(known ?? tax.dividedBy(lineAmount).times(100)).toFixed(2);
+}
+
+/**
+ * The factor type and rate a line stores (#1511). A stated regime is checked
+ * against the tax typed with it and stored as stated. With none, a line with
+ * tax keeps the rate its amounts declare (#284), and a line with no tax is
+ * 'unstated': zero tax says nothing about whether the act is at 0 %, exempt or
+ * not subject, so the DIOT does not put it in the 0 % box by default.
+ */
+function vatOfLine(
+  line: number, lineAmount: Decimal, tax: Decimal, regime: VatRegime | null | undefined
+): Pick<ComputedBillLine, 'tax_rate' | 'factor_type'> {
+  if (regime === undefined || regime === null) {
+    return tax.isZero()
+      ? { factor_type: 'unstated', tax_rate: null }
+      : { factor_type: 'tasa', tax_rate: rateOfLine(lineAmount, tax) };
+  }
+  if (!(VAT_REGIMES as readonly string[]).includes(regime)) {
+    throw new ValidationError({
+      key: 'error.VALIDATION_ERROR.bill.vat_regime_unknown',
+      params: { line, value: String(regime), allowed: VAT_REGIMES.join(', ') },
+    }, 'vat_regime');
+  }
+  if (regime === '16' || regime === '8') {
+    const expected = lineAmount.times(regime).dividedBy(100);
+    if (expected.minus(tax).abs().gt(CENT)) {
+      throw new ValidationError({
+        key: 'error.VALIDATION_ERROR.bill.vat_regime_tax_mismatch',
+        params: { line, regime, expected: expected.toFixed(2), tax: tax.toFixed(2) },
+      }, 'tax_amount');
+    }
+    return { factor_type: 'tasa', tax_rate: new Decimal(regime).toFixed(2) };
+  }
+  if (!tax.isZero()) {
+    throw new ValidationError({
+      key: 'error.VALIDATION_ERROR.bill.vat_regime_untaxed_with_tax',
+      params: { line, regime, tax: tax.toFixed(2) },
+    }, 'tax_amount');
+  }
+  return regime === '0' ? { factor_type: 'tasa', tax_rate: '0.00' } : { factor_type: regime, tax_rate: null };
 }
 
 export interface ComputedBill {
@@ -355,8 +407,7 @@ export function computeBill(lines: BillLineInput[]): ComputedBill {
       line_amount: lineAmount.toFixed(4),
       tax_amount: lineTax.toFixed(4),
       total_amount: totalAmt.toFixed(4),
-      tax_rate: rateOfLine(lineAmount, lineTax),
-      factor_type: 'tasa' as const,
+      ...vatOfLine(i + 1, lineAmount, lineTax, line.vat_regime),
       acts_value: lineAmount.toFixed(4),
     };
   });

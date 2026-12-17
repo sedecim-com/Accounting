@@ -1045,6 +1045,10 @@ export const ES: Record<keyof typeof EN, string> = {
     'La política diot_iva_exento_y_base vale "{value}", que no es {first}, {second} ni {third}.',
   'diot.finding.bill_without_lines':
     'El gasto {billNumber} no tiene renglones guardados, así que su IVA no se puede desglosar por tasa. La DIOT declara por tasa, no un total.',
+  'diot.finding.vat_regime_unstated':
+    'El renglón {line} del gasto {billNumber} ({amount}) no trae IVA ni declara régimen: puede ser al 0 %, exento o no objeto, y la DIOT declara cada uno en su propio campo (LIVA art. 32 fr. VIII). No se declara en ninguno. Captura el gasto con el régimen del renglón (vat=0, exento o no_objeto), o contesta diot_untaxed_line_without_regime con "leave_out".',
+  'diot.finding.vat_regime_unstated_left_out':
+    'El renglón {line} del gasto {billNumber} ({amount}) no trae IVA ni declara régimen, y queda FUERA de la DIOT por la política diot_untaxed_line_without_regime. El total declarado es menor que la actividad por ese importe.',
   'diot.finding.vendor_of_another_entity': 'Los gastos {bills} apuntan al proveedor {vendorId}, que no pertenece a esta entidad.',
   'error.DIOT_NO_ENTREGABLE.blocking_findings': 'La DIOT de {period} tiene {count} problema(s) que impiden entregarla:\n  · {findings}',
   'error.DIOT_NO_ENTREGABLE.blocking_findings.item': '[{code}] {text}',
@@ -1385,6 +1389,11 @@ export const ES: Record<keyof typeof EN, string> = {
   'error.VALIDATION_ERROR.schema.invoice_min_lines': 'Hace falta al menos 1 renglón',
   'error.VALIDATION_ERROR.schema.entry_min_lines': 'Hacen falta al menos 2 renglones',
   'error.VALIDATION_ERROR.schema.void_reason_required': 'Para anular hace falta un motivo',
+  'error.VALIDATION_ERROR.bill.vat_regime_unknown': 'Renglón {line}: "{value}" no es un régimen de IVA. Usa uno de {allowed}.',
+  'error.VALIDATION_ERROR.bill.vat_regime_tax_mismatch':
+    'El renglón {line} declara IVA al {regime} %, que son {expected} sobre su importe, y trae {tax} de impuesto.',
+  'error.VALIDATION_ERROR.bill.vat_regime_untaxed_with_tax':
+    'El renglón {line} declara el régimen {regime}, que no lleva IVA, y trae {tax} de impuesto.',
   'error.VALIDATION_ERROR.schema.date_format': 'AAAA-MM-DD',
   'error.VALIDATION_ERROR.cap.bank_transactions':
     'llegaron {received} movimientos y caben {maximum} por petición. Parte el extracto, o cárgalo con `mnemosine bank statement import`, que inserta por lotes.',
@@ -2150,6 +2159,23 @@ export const ES: Record<keyof typeof EN, string> = {
   'policy.diot_exempt_vat_and_base.option.derivar_del_subtotal':
     'Derivarla del subtotal del renglón',
   'policy.diot_exempt_vat_and_base.option.omitir_y_avisar':
+    'Dejar fuera esos renglones y listarlos',
+
+  'policy.diot_untaxed_line_without_regime.question':
+    '¿Cómo reporta la DIOT un renglón de gasto capturado sin IVA y sin régimen declarado?',
+  'policy.diot_untaxed_line_without_regime.impact':
+    'Un renglón tecleado a mano sin impuesto no dice si la compra fue al 0 %, exenta o no objeto del IVA, y la DIOT declara cada una en su propio campo. El renglón declara su régimen al capturarse (`bill create` vat=, REST vat_regime); esta respuesta gobierna los que no lo hicieron.',
+  'policy.diot_untaxed_line_without_regime.rationale':
+    'La LIVA, art. 32 fr. VIII, pide a la DIOT desglosar el valor de los actos por la tasa del impuesto, incluyendo las actividades por las que el contribuyente no está obligado al pago, y el formato de carga del SAT (Instructivo DIOT, Enero 2025, §3.5) da a los actos exentos, a los del 0 % y a los no objeto del impuesto su propio campo. El impuesto cero es común a los tres, así que meter el renglón en cualquiera afirma un hecho que nadie capturó. Detenerse nombra el renglón; dejarlo fuera subestima el total que la autoridad concilia contra la declaración de IVA.',
+  'policy.diot_untaxed_line_without_regime.why':
+    'Una compra capturada sin impuesto puede ser al 0 %, exenta o no objeto, y la DIOT pregunta cuál; la casilla del 0 % se la quedaba por omisión.',
+  'policy.diot_untaxed_line_without_regime.what':
+    'Me detengo y nombro los renglones de gasto sin régimen, en vez de elegirles una casilla.',
+  'policy.diot_untaxed_line_without_regime.if_skipped':
+    'Me detengo y nombro cada renglón sin régimen.',
+  'policy.diot_untaxed_line_without_regime.option.block':
+    'Negar la DIOT del mes y nombrar cada uno de esos renglones',
+  'policy.diot_untaxed_line_without_regime.option.leave_out':
     'Dejar fuera esos renglones y listarlos',
 
   'policy.diot_creditable_iva_proportion.question':
@@ -5674,6 +5700,7 @@ export const ES: Record<keyof typeof EN, string> = {
   'fiscal_mx.diot.header.by_default': '(omisión)',
   'fiscal_mx.diot.totals.rate_8': '8 % (frontera)',
   'fiscal_mx.diot.totals.exempt': 'exento',
+  'fiscal_mx.diot.totals.not_subject': 'no objeto',
   'fiscal_mx.diot.totals.other': 'otras ({label})',
   'fiscal_mx.diot.totals.creditable_paid': 'IVA acreditable pagado en el mes',
   'fiscal_mx.diot.totals.not_creditable_paid': 'IVA no acreditable pagado',
@@ -5960,6 +5987,8 @@ export const ES: Record<keyof typeof EN, string> = {
     'tax= es el MONTO del IVA de la línea, no la tasa; usa tax-amount= para que quede explícito. tax= deja de aceptarse en la versión {version}.',
   'ap.bill.create.done': '· {subtotal} + {tax} IVA = {total} {currency} · vence {due}',
   'ap.bill.create.draft_note': 'Estado draft: nada está en el mayor hasta `bill approve`.',
+  'ap.bill.create.vat_regime_unstated':
+    'Los renglones {lines} no traen IVA ni declaran régimen: la DIOT preguntará si son al 0 %, exentos o no objeto. Pon vat=0, vat=exento o vat=no_objeto en el renglón para decirlo.',
   'ap.bill.create.file_unreadable': 'No se puede leer --from-file "{path}".',
   'ap.bill.create.file_not_json': '--from-file "{path}" no es JSON válido: {message}',
   'ap.bill.create.file_not_object': '--from-file "{path}" debe contener un objeto JSON con un arreglo "lines".',

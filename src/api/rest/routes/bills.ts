@@ -13,6 +13,7 @@ import {
   getBillById,
   createBill,
   approveBill,
+  VAT_REGIMES,
 } from '../../../services/ap/bill-service.js';
 import type { DuplicateVendorInvoice } from '../../../services/ap/vendor-invoice-guard.js';
 import type { PaginationMeta } from '../../../types/index.js';
@@ -51,6 +52,9 @@ const billLineSchema = z.object({
   tax_amount: numericLike.optional(),
   cost_center_id: uuidString().nullable().optional(),
   project_id: uuidString().nullable().optional(),
+  // CONTRACT (#1511): the line's VAT regime. Absent on a line with no tax, the
+  // line is stored 'unstated' and the DIOT asks diot_untaxed_line_without_regime.
+  vat_regime: z.enum(VAT_REGIMES).nullable().optional(),
 }).passthrough();
 
 const createBillSchema = z.object({

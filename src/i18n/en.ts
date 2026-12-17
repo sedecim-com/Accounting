@@ -1263,6 +1263,11 @@ export const EN = {
     'The policy diot_iva_exento_y_base is set to "{value}", which is not {first}, {second} or {third}.',
   'diot.finding.bill_without_lines':
     'The bill {billNumber} has no stored lines, so its IVA cannot be split by rate. The DIOT declares by rate, not a total.',
+  // #1511 · a bill line captured with no tax and no regime, under diot_untaxed_line_without_regime
+  'diot.finding.vat_regime_unstated':
+    'Line {line} of the bill {billNumber} ({amount}) carries no VAT and states no regime: it may be at 0 %, exempt or not subject, and the DIOT declares each in its own field (LIVA art. 32 fr. VIII). It is declared in none. Capture the bill with the line\'s regime (vat=0, exento or no_objeto), or answer diot_untaxed_line_without_regime with "leave_out".',
+  'diot.finding.vat_regime_unstated_left_out':
+    'Line {line} of the bill {billNumber} ({amount}) carries no VAT and states no regime, and is left OUT of the DIOT by the policy diot_untaxed_line_without_regime. The total declared is lower than the activity by that amount.',
   'diot.finding.vendor_of_another_entity': 'The bills {bills} point to the vendor {vendorId}, which does not belong to this entity.',
   // the frame that lists the blocking findings: `findings`, one `.item` per finding, one per line
   'error.DIOT_NO_ENTREGABLE.blocking_findings':
@@ -1682,6 +1687,12 @@ export const EN = {
   'error.VALIDATION_ERROR.schema.entry_min_lines': 'At least 2 lines required',
   /** The string minimum of `reason` when voiding an invoice or a journal entry. */
   'error.VALIDATION_ERROR.schema.void_reason_required': 'Reason is required for voiding',
+  /** #1511 · the VAT regime a bill line states. */
+  'error.VALIDATION_ERROR.bill.vat_regime_unknown': 'Line {line}: "{value}" is not a VAT regime. Use one of {allowed}.',
+  'error.VALIDATION_ERROR.bill.vat_regime_tax_mismatch':
+    'Line {line} states VAT at {regime} %, which is {expected} on its amount, and carries {tax} of tax.',
+  'error.VALIDATION_ERROR.bill.vat_regime_untaxed_with_tax':
+    'Line {line} states the regime {regime}, which carries no VAT, and has {tax} of tax.',
   /** The regex of a calendar date field: the format it expects. */
   'error.VALIDATION_ERROR.schema.date_format': 'YYYY-MM-DD',
   // The array caps of the REST bodies (#407): `received` is how many
@@ -2471,6 +2482,23 @@ export const EN = {
   'policy.diot_exempt_vat_and_base.option.derivar_del_subtotal':
     'Derive it from the line subtotal',
   'policy.diot_exempt_vat_and_base.option.omitir_y_avisar':
+    'Leave those lines out and list them',
+
+  'policy.diot_untaxed_line_without_regime.question':
+    'How does the DIOT report a bill line captured with no VAT and no regime stated?',
+  'policy.diot_untaxed_line_without_regime.impact':
+    'A line typed by hand with no tax does not say whether the purchase was at 0 %, exempt or not subject to VAT, and the DIOT declares each in its own field. The line states its regime at capture (`bill create` vat=, REST vat_regime); this answer governs the lines that did not.',
+  'policy.diot_untaxed_line_without_regime.rationale':
+    'LIVA art. 32 fr. VIII asks the DIOT to break the value of the acts down by the rate of the tax, including the activities for which the taxpayer pays none, and the SAT batch layout (Instructivo DIOT, Enero 2025, §3.5) gives exempt acts, acts at 0 % and acts not subject to the tax their own fields. Zero tax is common to the three, so putting the line in any of them states a fact nobody captured. Stopping names the line; leaving it out understates the total the authority reconciles against the VAT return.',
+  'policy.diot_untaxed_line_without_regime.why':
+    'A purchase captured without tax may be at 0 %, exempt or not subject, and the DIOT asks which; the 0 % box used to take it by default.',
+  'policy.diot_untaxed_line_without_regime.what':
+    'I stop and name the bill lines with no regime instead of choosing a box for them.',
+  'policy.diot_untaxed_line_without_regime.if_skipped':
+    'I stop and name each line with no regime.',
+  'policy.diot_untaxed_line_without_regime.option.block':
+    'Refuse the DIOT of the month and name each such line',
+  'policy.diot_untaxed_line_without_regime.option.leave_out':
     'Leave those lines out and list them',
 
   'policy.diot_creditable_iva_proportion.question':
@@ -6360,6 +6388,7 @@ export const EN = {
   'fiscal_mx.diot.totals.rate_8': '8 % (border zone)',
   /** The exempt row of the totals. */
   'fiscal_mx.diot.totals.exempt': 'exempt',
+  'fiscal_mx.diot.totals.not_subject': 'not subject',
   /** A row for any other rate, with its label. */
   'fiscal_mx.diot.totals.other': 'other ({label})',
   /** The creditable IVA paid in the month; the amount is padded after it at the call site. */
@@ -6783,6 +6812,9 @@ export const EN = {
     'tax= is the AMOUNT of the IVA of the line, not the rate; use tax-amount= so that it is explicit. tax= stops being accepted in version {version}.',
   'ap.bill.create.done': '· {subtotal} + {tax} tax = {total} {currency} · due {due}',
   'ap.bill.create.draft_note': 'Status draft: nothing is in the ledger until `bill approve`.',
+  /** #1511 · `bill create`: lines with no tax and no vat= */
+  'ap.bill.create.vat_regime_unstated':
+    'Line(s) {lines} carry no VAT and state no regime: the DIOT will ask whether they are at 0 %, exempt or not subject. Pass vat=0, vat=exento or vat=no_objeto on the line to say it.',
   /** `bill create --from-file`. */
   'ap.bill.create.file_unreadable': 'Cannot read --from-file "{path}".',
   'ap.bill.create.file_not_json': '--from-file "{path}" is not valid JSON: {message}',

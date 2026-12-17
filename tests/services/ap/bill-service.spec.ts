@@ -256,14 +256,48 @@ describe('computeBill', () => {
       { account_id: 'a1', unit_price: '250' },
       { account_id: 'a1', unit_price: '100', tax_amount: '10' },
     ]);
-    expect(c.lines.map((l) => l.tax_rate)).toEqual(['16.00', '16.00', '8.00', '0.00', '10.00']);
-    expect(c.lines.every((l) => l.factor_type === 'tasa')).toBe(true);
+    expect(c.lines.map((l) => l.tax_rate)).toEqual(['16.00', '16.00', '8.00', null, '10.00']);
+    // #1511: zero tax states no regime; the fourth line is not taken as 0 %.
+    expect(c.lines.map((l) => l.factor_type)).toEqual(['tasa', 'tasa', 'tasa', 'unstated', 'tasa']);
     expect(c.lines[1].acts_value).toBe('33.3300');
   });
 
   it('a line with tax and no amount has no rate to declare', () => {
     const c = computeBill([{ account_id: 'a1', unit_price: '0', tax_amount: '5' }]);
     expect(c.lines[0].tax_rate).toBeNull();
+  });
+
+  // Decision review #1511 · LIVA art. 32 fr. VIII: 0 %, exempt and not subject are three fields of the DIOT.
+  it('stores the regime a line states: a rate, exempt or not subject, with its amount as the value of the acts', () => {
+    const c = computeBill([
+      { account_id: 'a1', unit_price: '1000', tax_amount: '160', vat_regime: '16' },
+      { account_id: 'a1', unit_price: '500', tax_amount: '40.004', vat_regime: '8' },
+      { account_id: 'a1', unit_price: '1000', vat_regime: '0' },
+      { account_id: 'a1', unit_price: '1000', vat_regime: 'exento' },
+      { account_id: 'a1', unit_price: '1000', tax_amount: '0', vat_regime: 'no_objeto' },
+    ]);
+    expect(c.lines.map((l) => [l.factor_type, l.tax_rate, l.acts_value])).toEqual([
+      ['tasa', '16.00', '1000.0000'],
+      ['tasa', '8.00', '500.0000'],
+      ['tasa', '0.00', '1000.0000'],
+      ['exento', null, '1000.0000'],
+      ['no_objeto', null, '1000.0000'],
+    ]);
+  });
+
+  it('refuses a stated regime its tax contradicts, or one that does not exist, naming the line', () => {
+    const refusal = (line: Parameters<typeof computeBill>[0][number]) => {
+      try {
+        computeBill([{ account_id: 'a1', unit_price: '1', tax_amount: '0.16' }, line]);
+      } catch (e) {
+        return (e as ValidationError & { message: unknown }).message;
+      }
+      return 'accepted';
+    };
+    expect(refusal({ account_id: 'a1', unit_price: '1000', tax_amount: '160', vat_regime: 'exento' })).toMatch(/Line 2 .*exento.*160\.00/);
+    expect(refusal({ account_id: 'a1', unit_price: '1000', vat_regime: '16' })).toMatch(/Line 2 .*16 %.*160\.00.*0\.00/);
+    expect(refusal({ account_id: 'a1', unit_price: '1000', tax_amount: '1', vat_regime: '0' })).toMatch(/Line 2 /);
+    expect(refusal({ account_id: 'a1', unit_price: '1000', vat_regime: 'exempt' as never })).toMatch(/Line 2: "exempt" is not a VAT regime/);
   });
 });
 

@@ -85,7 +85,7 @@ const CENT = new Decimal('0.01');
 export function negated(d: Desglose): Desglose {
   const box = (c: { base: string; iva: string }) => ({ base: q4(new Decimal(c.base).negated()), iva: q4(new Decimal(c.iva).negated()) });
   return {
-    tasa16: box(d.tasa16), tasa8: box(d.tasa8), tasa0: box(d.tasa0), exento: box(d.exento),
+    tasa16: box(d.tasa16), tasa8: box(d.tasa8), tasa0: box(d.tasa0), exento: box(d.exento), notSubject: box(d.notSubject),
     otras: d.otras.map((o) => ({ etiqueta: o.etiqueta, ...box(o) })),
   };
 }

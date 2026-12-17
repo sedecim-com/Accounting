@@ -241,6 +241,9 @@ export const CODIGOS_POR_CHECK = Object.freeze({
     'DIOT-TASA-MEDIDA',
     'DIOT-TASA-FUERA-DE-CATALOGO',
     'DIOT-IVA-CABECERA',
+    // #1511: a line with no tax and no regime has no box to go to.
+    'DIOT-VAT-REGIME-UNSTATED',
+    'DIOT-VAT-REGIME-UNSTATED-LEFT-OUT',
   ]),
   /** El valor de los actos exentos, que no lleva impuesto y sí lleva base. */
   'base-de-lo-exento': Object.freeze([
@@ -434,6 +437,7 @@ export function filaDeTercero(r: RenglonDiot): Row {
     iva_8: r.desglose.tasa8.iva,
     base_0: r.desglose.tasa0.base,
     base_exento: r.desglose.exento.base,
+    base_no_objeto: r.desglose.notSubject.base,
     otras_tasas: r.desglose.otras.map((o) => `${o.etiqueta}=${o.base}/${o.iva}`).join(';'),
     iva_retenido: r.ivaRetenido,
     documentos: r.documentos.length,
@@ -467,6 +471,7 @@ export function reciboDeDiot(d: DiotConstruida, extra: Record<string, unknown> =
     iva_8: d.totales.desglose.tasa8.iva,
     base_0: d.totales.desglose.tasa0.base,
     base_exento: d.totales.desglose.exento.base,
+    base_no_objeto: d.totales.desglose.notSubject.base,
     iva_acreditable_pagado: d.totales.ivaAcreditablePagado,
     iva_retenido: d.totales.ivaRetenido,
     bloqueantes: conteo.bloqueante,
@@ -624,6 +629,7 @@ export function registerDiotCommand(program: Command, deps: DiotCommandDeps): vo
       linea(t('fiscal_mx.diot.totals.rate_8'), rates.tasa8.base, rates.tasa8.iva),
       linea('0 %', rates.tasa0.base, null),
       linea(t('fiscal_mx.diot.totals.exempt'), rates.exento.base, null),
+      linea(t('fiscal_mx.diot.totals.not_subject'), rates.notSubject.base, null),
       ...rates.otras.map((o) => linea(t('fiscal_mx.diot.totals.other', { label: o.etiqueta }), o.base, o.iva)),
     ];
     // The two amounts line up after their labels, in any language.

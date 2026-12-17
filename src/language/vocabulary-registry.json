@@ -1203,6 +1203,14 @@
     },
     {
       "class": "check-value",
+      "where": "bill_lines.tipo_factor (src/database/migrations/382_a_manual_bill_line_states_its_vat_regime.sql)",
+      "es": "no_objeto",
+      "en": null,
+      "keptBecause": "authority-field",
+      "why": "Kept (decision review #1511): the SAT's own words for an act outside the object of VAT (ObjetoImp 01 of CFDI 4.0; the DIOT batch layout of January 2025, §3.5, fields 52 and 53), and the value customer_payments.advance_factor_type already stores (326). Renamed, the not-subject line of a manual bill stops matching its DIOT field."
+    },
+    {
+      "class": "check-value",
       "where": "cfdi_classifications.direction",
       "es": "ajeno",
       "en": "third_party",
@@ -2932,6 +2940,30 @@
       "en": null,
       "keptBecause": "identical-in-both",
       "why": "Born in English (MNE-001-055): whether the entity credits IVA through the LIVA art. 5 frac. V proportion, which decides the box of the DIOT batch file the IVA paid goes into. IVA stays as the name of the tax the file reports."
+    },
+    {
+      "class": "policy-key",
+      "where": "diot_untaxed_line_without_regime",
+      "es": "diot_untaxed_line_without_regime",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English (decision review #1511): what the DIOT does with a bill line captured by hand with no tax and no VAT regime stated."
+    },
+    {
+      "class": "policy-value",
+      "where": "diot_untaxed_line_without_regime/block",
+      "es": "block",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English: the month stops and names each such line."
+    },
+    {
+      "class": "policy-value",
+      "where": "diot_untaxed_line_without_regime/leave_out",
+      "es": "leave_out",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English: the lines are left out of the DIOT and listed."
     },
     {
       "class": "policy-value",

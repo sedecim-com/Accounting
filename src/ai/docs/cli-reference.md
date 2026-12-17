@@ -4368,6 +4368,7 @@ Keys accepted in --line (key=value pairs separated by ";"; "_" and "-" are the s
   description   free text for the line
   cost-center   cost center id
   project       project id
+  vat           VAT regime of the line: 16, 8, 0, exento or no_objeto (LIVA art. 32 fr. VIII; the DIOT declares each apart)
 
 
 Examples:

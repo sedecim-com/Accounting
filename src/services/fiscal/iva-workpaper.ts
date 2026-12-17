@@ -33,6 +33,7 @@ import {
   rangoDelMes,
   readVendorUndoIvaMonth,
   sumarDesgloses,
+  unstatedRegimeTreatment,
   type Desglose,
   type Hallazgo,
   type HechoPagado,
@@ -392,6 +393,8 @@ export interface IvaSettlement {
 function rateLines(side: 'charged' | 'creditable', d: Desglose, sign: 1 | -1 | 0): Array<[string, string, 1 | -1 | 0]> {
   const boxes: Array<[string, { base: string; iva: string }]> = [
     ['tasa16', d.tasa16], ['tasa8', d.tasa8], ['tasa0', d.tasa0], ['exento', d.exento],
+    // #1511 · purchases stated not subject: shown only when there are some, so no other paper changes.
+    ...(new Decimal(d.notSubject.base).isZero() ? [] : [['notSubject', d.notSubject] as [string, { base: string; iva: string }]]),
     ...d.otras.map((o): [string, { base: string; iva: string }] => [`otras:${o.etiqueta}`, o]),
   ];
   return boxes.flatMap(([rate, box]): Array<[string, string, 1 | -1 | 0]> => [
@@ -658,7 +661,7 @@ const RECEIPT_SOURCES = [
 function scaled(d: Desglose, factor: Decimal.Value): Desglose {
   const box = (c: { base: string; iva: string }) => ({ base: q4(new Decimal(c.base).times(factor)), iva: q4(new Decimal(c.iva).times(factor)) });
   return {
-    tasa16: box(d.tasa16), tasa8: box(d.tasa8), tasa0: box(d.tasa0), exento: box(d.exento),
+    tasa16: box(d.tasa16), tasa8: box(d.tasa8), tasa0: box(d.tasa0), exento: box(d.exento), notSubject: box(d.notSubject),
     otras: d.otras.map((o) => ({ etiqueta: o.etiqueta, ...box(o) })),
   };
 }
@@ -667,7 +670,7 @@ function scaled(d: Desglose, factor: Decimal.Value): Desglose {
 function scaledBase(d: Desglose, factor: Decimal.Value): Desglose {
   const box = (c: { base: string; iva: string }) => ({ base: q4(new Decimal(c.base).times(factor)), iva: c.iva });
   return {
-    tasa16: box(d.tasa16), tasa8: box(d.tasa8), tasa0: box(d.tasa0), exento: box(d.exento),
+    tasa16: box(d.tasa16), tasa8: box(d.tasa8), tasa0: box(d.tasa0), exento: box(d.exento), notSubject: box(d.notSubject),
     otras: d.otras.map((o) => ({ etiqueta: o.etiqueta, ...box(o) })),
   };
 }
@@ -676,7 +679,7 @@ function scaledBase(d: Desglose, factor: Decimal.Value): Desglose {
 function scaledIva(d: Desglose, factor: Decimal.Value): Desglose {
   const box = (c: { base: string; iva: string }) => ({ base: c.base, iva: q4(new Decimal(c.iva).times(factor)) });
   return {
-    tasa16: box(d.tasa16), tasa8: box(d.tasa8), tasa0: box(d.tasa0), exento: box(d.exento),
+    tasa16: box(d.tasa16), tasa8: box(d.tasa8), tasa0: box(d.tasa0), exento: box(d.exento), notSubject: box(d.notSubject),
     otras: d.otras.map((o) => ({ etiqueta: o.etiqueta, ...box(o) })),
   };
 }
@@ -2714,6 +2717,10 @@ export async function buildIvaWorkpaper(opts: IvaWorkpaperOptions): Promise<IvaW
 
     const charged = await chargedOfMonth(client, entityId, range);
     const findings: Hallazgo[] = [...charged.findings];
+    // #1511 · the same reading the DIOT makes of a bill line with no tax and no regime.
+    const unstatedRegime = unstatedRegimeTreatment(
+      (await getPolicy(ctx, 'diot_untaxed_line_without_regime', client)).value, findings
+    );
 
     // MNE-001-754: read once a month; under payment_month the facts name what they count apart from the ledger.
     const undoMonth = await readVendorUndoIvaMonth(ctx, client);
@@ -2735,6 +2742,7 @@ export async function buildIvaWorkpaper(opts: IvaWorkpaperOptions): Promise<IvaW
         ivaPagado: h.ivaPagado,
         porcion: h.porcion,
         politicaBaseExenta: exemptBase,
+        unstatedRegime,
       });
       const split = withheldPolicy.value === 'after_remittance' ? splitWithheld(h, r.desglose) : null;
       const paid = split?.paid ?? r.desglose;
