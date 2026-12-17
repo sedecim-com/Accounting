@@ -6,7 +6,6 @@ import {
   openingPayableIvaPolicy,
   planOpeningBills,
   prepareOpeningBills,
-  payablesSkippedUnderDraftMode,
   writeOpeningBills,
   type ExistingBill,
   type OpeningBillDraft,
@@ -344,21 +343,6 @@ describe('planOpeningBills', () => {
         'APE-CXP-FOLIO-TOMADO',
       ]);
     }
-  });
-});
-
-describe('payablesSkippedUnderDraftMode', () => {
-  it('writes nothing under borrador and says how many payable documents stay out', () => {
-    const r = payablesSkippedUnderDraftMode(plan([doc({ documento: 'F-1' }), doc({ documento: 'F-2' })]));
-    expect(r.drafts).toEqual([]);
-    expect(r.findings).toEqual([
-      expect.objectContaining({ regla: 'APE-CXP-BORRADOR', severidad: 'aviso', numCta: '201-001' }),
-    ]);
-    expect(r.findings[0].mensaje).toContain('2 documento(s) de proveedores');
-  });
-
-  it('with no payable document there is nothing to say', () => {
-    expect(payablesSkippedUnderDraftMode(plan([]))).toEqual({ drafts: [], findings: [], voids: [] });
   });
 });
 

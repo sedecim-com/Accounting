@@ -10,6 +10,7 @@ import { validateJournalEntry } from './validation.js';
 import { nextEntityNumber } from '../../utils/sequence.js';
 import { AccountingError, ErrorCodes } from '../../utils/errors.js';
 import { blockchainOrchestrator } from '../blockchain/orchestrator.js';
+import { writeDraftOpeningDocuments } from './opening-draft-documents.js';
 import { JournalEntryStatus } from '../../types/index.js';
 import type {
   JournalEntry,
@@ -640,6 +641,10 @@ export async function postJournalEntry(
         [line.account_id, entry.fiscal_period_id, entry.entity_id, line.debit_amount, line.credit_amount]
       );
     }
+
+    // #1510: a draft opening writes the invoices and bills its load kept, in
+    // this transaction, so its balance and its documents are born together.
+    await writeDraftOpeningDocuments(client, entry, userId);
 
     const updatedEntry = await client.query<JournalEntry>(
       'SELECT * FROM journal_entries WHERE id = $1',
