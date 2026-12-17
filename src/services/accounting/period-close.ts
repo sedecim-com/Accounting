@@ -715,6 +715,49 @@ export const FEES_WITHOUT_WITHHOLDING_ROWS = `
    ORDER BY je.entry_date, je.entry_number
    LIMIT $3`;
 
+/** How many draft ids the refusal names before summarising with «+N». */
+const AI_DRAFTS_NAMED = 5;
+
+export interface PendingAiDrafts {
+  count: number;
+  /** The oldest few, at most AI_DRAFTS_NAMED. */
+  ids: string[];
+}
+
+/**
+ * Decision review #1500 · AI drafts still waiting for review whose
+ * `entry_date` falls in [startDate, endDate]. RCFF art. 33 apartado B fr. I:
+ * entries are made in the month of the operation, so a draft dated in a
+ * period belongs to it, and sealing the period first would leave it with no
+ * month to post in.
+ *
+ * ONE READER FOR EVERY DOOR. The engine's checklist below counts it under
+ * the period's row lock (REST, the CLI and the closing conductor all close
+ * through it), and the AI close assistant (`getAiBlockers`) reports the same
+ * count. Before, only the assistant counted, so REST sealed over them.
+ */
+export async function pendingAiDraftsInPeriod(
+  entityId: string,
+  startDate: string,
+  endDate: string,
+  client?: pg.PoolClient
+): Promise<PendingAiDrafts> {
+  const sql = `SELECT id::text AS id, COUNT(*) OVER()::text AS total
+       FROM ai_drafts
+      WHERE entity_id = $1 AND status = 'pending_review'
+        AND (payload->>'entry_date')::date BETWEEN $2::date AND $3::date
+      ORDER BY created_at, id
+      LIMIT $4`;
+  const params = [entityId, startDate, endDate, AI_DRAFTS_NAMED];
+  const r = client
+    ? await client.query<{ id: string; total: string }>(sql, params)
+    : await query<{ id: string; total: string }>(sql, params);
+  return {
+    count: r.rows.length > 0 ? parseInt(r.rows[0].total, 10) : 0,
+    ids: r.rows.map((row) => row.id),
+  };
+}
+
 export async function getPeriodCloseStatus(
   periodId: string,
   entityId: string,
@@ -736,10 +779,11 @@ export async function getPeriodCloseStatus(
   // por pertenencia, como toda la serie TEN. La misma consulta resuelve el
   // inquilino, que varias casillas leen del panel de políticas (línea de
   // banco sin explicar, REP) y todas comparten.
-  const dueno = await q<{ tenant_id: string; end_date: string; status: string; period_type: string; closes_year: boolean }>(
+  const dueno = await q<{ tenant_id: string; start_date: string; end_date: string; status: string; period_type: string; closes_year: boolean }>(
     // `closes_year`: the definition the seal uses to decide that it sweeps,
     // the highest period_number of the fiscal year (MNE-001-661).
-    `SELECT le.tenant_id, to_char(fp.end_date, 'YYYY-MM-DD') AS end_date, fp.status, fp.period_type,
+    `SELECT le.tenant_id, to_char(fp.start_date, 'YYYY-MM-DD') AS start_date,
+            to_char(fp.end_date, 'YYYY-MM-DD') AS end_date, fp.status, fp.period_type,
             NOT EXISTS (SELECT 1 FROM fiscal_periods later
                          WHERE later.entity_id = fp.entity_id AND later.fiscal_year_id = fp.fiscal_year_id
                            AND later.period_number > fp.period_number) AS closes_year
@@ -819,6 +863,18 @@ export async function getPeriodCloseStatus(
     details: draftCount > 0 ? `${draftCount} entries still in draft/pending` : undefined,
   });
   if (draftCount > 0) blocking_issues.push(`${draftCount} unposted journal entries`);
+
+  // 1b. Decision review #1500 · AI drafts dated in the period, still pending
+  // review. Same weight as an unposted entry: they are entries of this month
+  // that nobody has posted yet. Named by id so the refusal says which.
+  const aiDrafts = await pendingAiDraftsInPeriod(entityId, dueno.rows[0].start_date, finDelPeriodo, client);
+  if (aiDrafts.count > 0) {
+    const more = aiDrafts.count > aiDrafts.ids.length ? ` (+${aiDrafts.count - aiDrafts.ids.length})` : '';
+    blocking_issues.push(
+      `${aiDrafts.count} AI draft(s) dated inside this period are still pending review ` +
+        `— approve or reject them first (mnemosine review): ${aiDrafts.ids.join(', ')}${more}`
+    );
+  }
 
   // 2. Check bank reconciliations complete
   //
