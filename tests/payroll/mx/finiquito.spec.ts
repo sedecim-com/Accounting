@@ -219,7 +219,8 @@ describe('Finiquito MX — la cáscara (LFT Art. 76, 79, 80, 87)', () => {
     expect(r.basis.years_of_service).toBe(12);
     expect(r.basis.service_year).toBe(13);
     expect(r.basis.vacation_days_art_76).toBe(24); // la tabla vieja decía 22
-    expect(r.total).toBe('13742.4657');
+    // 13 742.4657 + the proportional vacation pay 24 × 77/365 × 500 = 2 531.5068 (#1509).
+    expect(r.total).toBe('16273.9725');
   });
 
   it('los importes son cadenas de cuatro decimales, no números', async () => {
@@ -268,7 +269,7 @@ describe('Finiquito MX — la cáscara (LFT Art. 76, 79, 80, 87)', () => {
       CTX
     );
     expect(r.basis.years_of_service).toBe(12);
-    expect(r.total).toBe('13742.4657');
+    expect(r.total).toBe('16273.9725');
   });
 });
 
@@ -415,7 +416,8 @@ describe('Finiquito MX — the separation ISR (MNE-001-375, LISR art. 93 fr. XII
   // Fifteen years, daily wage 1 000, dismissed on 30-jun-2026 (#194, T4b), by hand:
   //   salary 15 × 1 000 = 15 000.0000 · aguinaldo 15 × 181/365 × 1 000 = 7 438.3562
   //   vacation premium 26 × 122/365 × 1 000 × 0.25 = 2 172.6027
-  //   seniority premium 180 × 630.08 = 113 414.4000 · total 138 025.3589
+  //   vacation pay 26 × 122/365 × 1 000 = 8 690.4110 (decision review #1509)
+  //   seniority premium 180 × 630.08 = 113 414.4000 · total 146 715.7699
   const VETERAN = { sbc: null, hire_date: '2011-03-01', annual_salary: '365000', entity_id: 'e-del-empleado' };
   const DISMISSAL = {
     employee_id: 'emp1', termination_date: '2026-06-30', last_paid_through: '2026-06-15', termination_reason: 'despido' as const,
@@ -425,7 +427,7 @@ describe('Finiquito MX — the separation ISR (MNE-001-375, LISR art. 93 fr. XII
     conParametros({ rows: [VETERAN] });
     const r = await calculateFiniquito(DISMISSAL, CTX);
     expect(r.seniority_premium_amount).toBe('113414.4000');
-    expect(r.total).toBe('138025.3589');
+    expect(r.total).toBe('146715.7699');
     expect(mockSeparationIsr).toHaveBeenCalledTimes(1);
     expect(mockSeparationIsr).toHaveBeenCalledWith({
       payments: '113414.4000',
@@ -437,7 +439,7 @@ describe('Finiquito MX — the separation ISR (MNE-001-375, LISR art. 93 fr. XII
       usmoIsrSubsidy: 'gross_of_tariff',
       panel: { tenantId: 't1', entityId: 'e-del-empleado' },
     });
-    // Not the total, and not the aguinaldo or the vacation premium.
+    // Not the total, and not the aguinaldo, the vacation pay or its premium.
     expect(handed().payments).not.toBe(r.total);
   });
 
@@ -445,7 +447,7 @@ describe('Finiquito MX — the separation ISR (MNE-001-375, LISR art. 93 fr. XII
     conParametros({ rows: [VETERAN] });
     const r = await calculateFiniquito(DISMISSAL, CTX);
     expect(r.separation_isr).toEqual({ answeredBy: 'calculateSeparationIsr', payments: '113414.4000' });
-    expect(r.total).toBe('138025.3589');
+    expect(r.total).toBe('146715.7699');
   });
 
   it('the USMO it hands over is the one `basis` reports, under the panel\'s 30.4 and net of subsidy', async () => {

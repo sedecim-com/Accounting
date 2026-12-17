@@ -92,8 +92,10 @@ describe('el finiquito con su prima', () => {
     expect(r.prima_antiguedad_dias).toBe(180);
     expect(r.prima_antiguedad_base_diaria).toBe('630.0800');
     expect(r.prima_antiguedad_importe).toBe('113414.4000');
-    // Y el total la incluye: antes de este tramo eran 24 610.9589.
-    expect(r.total).toBe('138025.3589');
+    // Y el total la incluye: antes de este tramo eran 24 610.9589. Since
+    // decision review #1509 it also pays the 8.6904 proportional vacation
+    // days of the sixteenth year (26 × 122/365 × 1 000 = 8 690.4110).
+    expect(r.total).toBe('146715.7699');
   });
 
   it('un despedido con tres años la cobra: 36 días', () => {
