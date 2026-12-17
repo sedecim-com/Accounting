@@ -1681,6 +1681,7 @@
         {"name":"json","flags":"--json","type":"boolean","required":false},
         {"name":"note","flags":"--note <text>","type":"string","required":false},
         {"name":"owner","flags":"--owner <name>","type":"string","required":false},
+        {"name":"reason","flags":"--reason <text>","type":"string","required":false},
         {"name":"tenant","flags":"-t, --tenant <id>","type":"string","required":false},
         {"name":"user","flags":"-u, --user <email>","type":"string","required":false},
         {"name":"yes","flags":"-y, --yes","type":"boolean","required":false}
@@ -1703,6 +1704,7 @@
         {"name":"amount","flags":"--amount <amount>","type":"string","required":false},
         {"name":"entity","flags":"-e, --entity <idOrName>","type":"string","required":false},
         {"name":"json","flags":"--json","type":"boolean","required":false},
+        {"name":"reason","flags":"--reason <text>","type":"string","required":false},
         {"name":"tenant","flags":"-t, --tenant <id>","type":"string","required":false},
         {"name":"type","flags":"--type <name>","type":"string","required":true},
         {"name":"user","flags":"-u, --user <email>","type":"string","required":false},

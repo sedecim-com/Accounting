@@ -4,6 +4,7 @@ import type pg from 'pg';
 import { query, withTransaction } from '../../database/connection.js';
 import { ConflictError, NotFoundError, ValidationError } from '../../utils/errors.js';
 import { bankLineInAccountCurrencySql } from '../reporting/report-service.js';
+import { registrarAuditoria, tenantDe } from '../audit/audit-log.js';
 import {
   LADO_DE,
   TIPOS_DE_PARTIDA,
@@ -899,6 +900,42 @@ async function sesionEnCursoBajoCandado(
   }
 }
 
+/**
+ * Who changes an item, and why (MNE-001-958). `userId` is the user the CLI
+ * resolves (`resolveReviewer`); `audit_log.user_id` is NOT NULL, so a change
+ * without an author is not made.
+ */
+export interface ItemChangeActor {
+  userId: string;
+  reason?: string | null;
+}
+
+/**
+ * The `update` row of a reconciling item, in the caller's transaction. The
+ * values carry the stored column names (`tipo`, `importe`, `responsable`,
+ * `fecha_esperada`, `escalamiento`, `notas`), and only the ones that moved.
+ */
+async function auditItemChange(
+  client: pg.PoolClient,
+  entityId: string,
+  itemId: string,
+  actor: ItemChangeActor,
+  before: Record<string, unknown>,
+  after: Record<string, unknown>
+): Promise<void> {
+  await registrarAuditoria(client, {
+    tenantId: await tenantDe(client, entityId),
+    legalEntityId: entityId,
+    userId: actor.userId,
+    action: 'update',
+    entityType: 'reconciling_items',
+    entityId: itemId,
+    oldValues: before,
+    newValues: after,
+    reason: actor.reason ?? null,
+  });
+}
+
 export interface Reclasificacion {
   tipo: string;
   /**
@@ -925,18 +962,18 @@ export interface Reclasificacion {
  * conservar un número que dejó de significar lo que decía. Un signo heredado en
  * silencio a través de un cambio de lado descuadra sin dejar rastro.
  *
- * NO SE ATRIBUYE, Y NO ES UN OLVIDO: la 053 le da a `reconciling_items` un
- * `created_by` y ningún `updated_by`, así que el esquema no tiene dónde guardar
- * quién reclasificó. Se rehúsa recibir un `userId` que no iría a ninguna parte
- * —un parámetro que se ignora es peor que no tenerlo, porque el llamador cree
- * que dejó rastro—. Mientras tanto el porqué cabe en `notas`, con
- * `asignarPartida`.
+ * WHO CORRECTED IT goes to `audit_log` (MNE-001-958): `reconciling_items` has
+ * a `created_by` and no `updated_by` (053), and the append-only trail (033) is
+ * where a change keeps its author, its before and after, and its reason. The
+ * row is written in the same transaction as the UPDATE, so a refused or rolled
+ * back correction leaves none.
  */
 export async function reclasificarPartida(
   entityId: string,
   sessionId: string,
   partidaId: string,
-  cambio: Reclasificacion
+  cambio: Reclasificacion,
+  actor: ItemChangeActor
 ): Promise<PartidaConciliatoria> {
   const nuevo = exigirTipoDePartida(cambio.tipo);
 
@@ -1002,6 +1039,10 @@ export async function reclasificarPartida(
       throw new ConflictError({ key: 'error.RESOURCE_ALREADY_EXISTS.bank_reconciling_item.reclassify_race', params: { item: partidaId } });
     }
 
+    await auditItemChange(client, entityId, partidaId, actor,
+      { tipo: partida.tipo, importe: partida.importe },
+      { tipo: nuevo, importe });
+
     const despues = await listarPartidasCon(client, entityId, sessionId, { incluirResueltas: true });
     const resultado = despues.find((p) => p.id === partidaId);
     if (!resultado) throw new NotFoundError('Reconciling Item', partidaId);
@@ -1037,14 +1078,18 @@ export async function asignarPartida(
   entityId: string,
   sessionId: string,
   partidaId: string,
-  seguimiento: Seguimiento
+  seguimiento: Seguimiento,
+  actor: ItemChangeActor
 ): Promise<PartidaConciliatoria> {
   const campos: string[] = [];
   const params: unknown[] = [];
+  /** What the audit row says the item now holds, by stored column. */
+  const changed: Record<string, unknown> = {};
 
   if (seguimiento.responsable !== undefined) {
     params.push(seguimiento.responsable);
     campos.push(`responsable = $${params.length}`);
+    changed.responsable = seguimiento.responsable;
   }
   if (seguimiento.fechaEsperada !== undefined) {
     if (seguimiento.fechaEsperada !== null && !FECHA_RE.test(seguimiento.fechaEsperada)) {
@@ -1055,6 +1100,7 @@ export async function asignarPartida(
     }
     params.push(seguimiento.fechaEsperada);
     campos.push(`fecha_esperada = $${params.length}::date`);
+    changed.fecha_esperada = seguimiento.fechaEsperada;
   }
   if (seguimiento.escalamiento !== undefined) {
     if (seguimiento.escalamiento === 'vencido') {
@@ -1068,10 +1114,12 @@ export async function asignarPartida(
     }
     params.push(seguimiento.escalamiento);
     campos.push(`escalamiento = $${params.length}`);
+    changed.escalamiento = seguimiento.escalamiento;
   }
   if (seguimiento.notas !== undefined) {
     params.push(seguimiento.notas);
     campos.push(`notas = $${params.length}`);
+    changed.notas = seguimiento.notas;
   }
 
   if (campos.length === 0) {
@@ -1087,6 +1135,12 @@ export async function asignarPartida(
     // UPDATE, y moverla sobre una sesión ya cerrada separa el desglose vivo de
     // lo que se afirmó.
     await sesionEnCursoBajoCandado(client, entityId, sessionId);
+
+    // The before of the audit row, read under the session's lock: no other
+    // writer of this session's items moves it until this one commits.
+    const current = (await listarPartidasCon(client, entityId, sessionId, { incluirResueltas: true }))
+      .find((p) => p.id === partidaId);
+    if (!current) throw new NotFoundError('Reconciling Item', partidaId);
 
     const r = await client.query(
       `UPDATE reconciling_items ri
@@ -1104,6 +1158,17 @@ export async function asignarPartida(
     if (r.rowCount !== 1) {
       throw new NotFoundError('Reconciling Item', partidaId);
     }
+
+    // The stored escalation, not the live one: the column is what moved.
+    const stored: Record<string, unknown> = {
+      responsable: current.responsable,
+      fecha_esperada: current.fechaEsperada,
+      escalamiento: current.escalamientoRegistrado,
+      notas: current.notas,
+    };
+    await auditItemChange(client, entityId, partidaId, actor,
+      Object.fromEntries(Object.keys(changed).map((k) => [k, stored[k]])),
+      changed);
 
     const despues = await listarPartidasCon(client, entityId, sessionId);
     const resultado = despues.find((p) => p.id === partidaId);
