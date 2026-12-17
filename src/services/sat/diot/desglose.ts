@@ -65,7 +65,7 @@ const q = (d: Decimal): string => {
 /**
  * The factor type a bill line stores. Besides the three of the CFDI, an act
  * outside the object of VAT, and a line captured by hand with no tax and no
- * regime (migration 383, #1511).
+ * regime (migration 384, #1511).
  */
 export type TipoFactor = 'tasa' | 'cuota' | 'exento' | 'no_objeto' | 'unstated';
 

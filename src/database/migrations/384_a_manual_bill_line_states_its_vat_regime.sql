@@ -1,5 +1,5 @@
 -- ============================================================
--- 383 · A MANUAL BILL LINE STATES ITS VAT REGIME (decision review #1511)
+-- 384 · A MANUAL BILL LINE STATES ITS VAT REGIME (decision review #1511)
 --
 -- LIVA art. 32 fr. VIII: the DIOT breaks down the value of the acts "por
 -- tasa ... incluyendo actividades por las que el contribuyente no está

@@ -1516,7 +1516,7 @@ export const POLICY_CATALOG: PolicySpec[] = [
   },
   {
     // Decision review #1511 · A bill line captured by hand with no tax and no
-    // regime stated (factor type 'unstated', migration 383). Read by the DIOT
+    // regime stated (factor type 'unstated', migration 384). Read by the DIOT
     // (diot-service.ts) and by the IVA workpaper, which hand it to the shared
     // rate breakdown.
     key: 'diot_untaxed_line_without_regime',
