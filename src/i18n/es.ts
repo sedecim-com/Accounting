@@ -399,6 +399,15 @@ export const ES: Record<keyof typeof EN, string> = {
   'error.VALIDATION_ERROR.bank_movement_minor_unit.rest':
     'transactions[{index}] ({reference}) trae {amount}, más fino que la unidad mínima de {currency} ({decimals} decimales), la moneda de la cuenta «{account}». No se importó nada: los libros registran {currency} a su unidad mínima, así que ese movimiento nunca llegaría a ellos. Envía el importe a la unidad mínima.',
   // ---- end of MNE-001-1020 ----
+
+  // ---- #1501 · bank interest post takes the ISR withheld that the bank's CFDI states (LISR art. 54) ----
+  'error.VALIDATION_ERROR.bank_interest.withheld_per_credit':
+    '{period} tiene {count} abonos de interés por contabilizar: {credits}. Se declaró una sola retención para todos, y cómo se reparte entre ellos lo dice el CFDI del banco, no los netos. No se contabilizó nada: declara cada uno con --withheld <transaction-id>=<importe>, o --withheld 0 si el banco no retuvo nada.',
+  'error.VALIDATION_ERROR.bank_interest.withheld_missing':
+    'No se declaró el ISR retenido de {count, plural, one {# abono de interés} other {# abonos de interés}} de {period}: {credits}. No se contabilizó nada: una retención que falta nunca se lee como 0. Añade --withheld <transaction-id>=<importe> por cada uno, con 0 si el banco no le retuvo nada.',
+  'error.VALIDATION_ERROR.bank_interest.withheld_unknown_credit':
+    '--withheld nombra {count, plural, one {un movimiento que no es} other {movimientos que no son}} abono de interés de esta cuenta en {period}: {ids}. No se contabilizó nada: revisa los ids contra el estado de cuenta.',
+  // ---- end of #1501 ----
   // ---- MNE-001-725 · I9 by folder, part 2: the refusals of the bank match in src/services/banking; see en.ts ----
   'error.VALIDATION_ERROR.bank_match.write_off_on_zero':
     'El grupo cuadra exacto (residual 0.0000): no hay nada que cancelar, así que --residual write-off sobra. Usa keep o quita la bandera.',
@@ -812,7 +821,7 @@ export const ES: Record<keyof typeof EN, string> = {
     'Faltan tasas en «{block}» de MX para {taxYear}: {missing}. Una tasa ausente no es una tasa de cero.',
   // ---- MNE-001-976 (#91): the FIT follows Pub 15-T Worksheet 1A, part 1; see en.ts ----
   'error.FIT_W4_FIELD_INVALID':
-    'El campo {field} del Form W-4 guarda {value}, que no es lo que el formulario lleva ahí. Un W-4 es un objeto JSON: form_year es el año impreso en el formulario, un entero desde 1900; filing_status (paso 1(c)) es single, married_jointly, head_of_household o married_separately; multiple_jobs_box (paso 2(c)) y exempt son true o false; dependents_amount, other_income, deductions y extra_withholding (pasos 3, 4(a), 4(b) y 4(c)) son importes en dólares desde 0, al centavo; allowances, un entero desde 0, sólo existe en un formulario de 2019 o anterior; effective_from es una fecha, AAAA-MM-DD. Corrige el W-4 del trabajador.',
+    'El campo {field} del Form W-4 guarda {value}, que no es lo que el formulario lleva ahí. Un W-4 es un objeto JSON: form_year es el año impreso en el formulario, un entero desde 1900; filing_status (paso 1(c)) es single, married_jointly, head_of_household o married_separately; multiple_jobs_box (paso 2(c)), exempt y nonresident_alien son true o false; dependents_amount, other_income, deductions y extra_withholding (pasos 3, 4(a), 4(b) y 4(c)) son importes en dólares desde 0, al centavo; allowances, un entero desde 0, sólo existe en un formulario de 2019 o anterior; effective_from es una fecha, AAAA-MM-DD. Corrige el W-4 del trabajador.',
   'error.FIT_W4_PRE_2020_FILING_STATUS':
     'Un Form W-4 de 2019 o anterior dice Single o Married en la línea 3, y la Pub 15-T manda no usar con él la tabla de cabeza de familia; el trabajador tiene {status}. Registra el estado de la línea 3 (single o married_jointly), o el formulario de 2020 o posterior que entregó el trabajador, con su form_year.',
   'error.FIT_W4_PRE_2020_FIELD':
@@ -820,13 +829,21 @@ export const ES: Record<keyof typeof EN, string> = {
   // ---- end of MNE-001-976 ----
   // ---- MNE-001-976 (#91): the W-4 validated when captured, edited with its effective date, and the exemption claim, part 2; see en.ts ----
   'error.FIT_W4_UNKNOWN_FIELD':
-    'Un Form W-4 no tiene el campo {fields}. Sus campos son form_year, filing_status, multiple_jobs_box, dependents_amount, other_income, deductions, extra_withholding, allowances, exempt y effective_from; un campo que el formulario no tiene se rechaza, nunca se descarta. No se guardó nada.',
+    'Un Form W-4 no tiene el campo {fields}. Sus campos son form_year, filing_status, multiple_jobs_box, dependents_amount, other_income, deductions, extra_withholding, allowances, exempt, nonresident_alien y effective_from; un campo que el formulario no tiene se rechaza, nunca se descarta. No se guardó nada.',
   'error.FIT_W4_EXEMPT_WITH_STEPS':
     'Un Form W-4 que reclama la exención de retención no puede llevar también {field}: el formulario manda llenar sólo los pasos 1(a), 1(b) y 5, y la Pub 15 permite al patrón tratar un formulario así como inválido. Pide al trabajador un formulario válido.',
   'error.FIT_W4_EXEMPT_NEEDS_YEAR':
     'Un Form W-4 que reclama la exención de retención debe decir su año (form_year): la exención vale sólo para el año impreso en el formulario, y la Pub 15 manda empezar a retener si no llega uno nuevo a más tardar el 15 de febrero del año siguiente.',
   'error.FIT_W4_NOT_YET_IN_EFFECT':
     'El Form W-4 registrado surte efecto el {effective}, y este recibo se paga el {payDate}: la Pub 15 manda no ajustar la retención de periodos de pago anteriores a la fecha de efecto de un formulario nuevo. Paga el {effective} o después, o vuelve a registrar el formulario vigente ese día con su effective_from (el rastro de auditoría guarda el que se reemplazó). No se calculó nada.',
+  // ---- #1515: nonresident alien status on the W-4, and its FIT refused until the adjustment exists; see en.ts ----
+  'error.FIT_W4_NRA_EXEMPT':
+    'Un Form W-4 que declara la condición de extranjero no residente no puede reclamar la exención de retención: la Pub 15 (sección 9) dice que los extranjeros no residentes no deben reclamarla, aunque cumplan ambas condiciones. Pide al trabajador un formulario válido.',
+  'error.FIT_W4_NRA_FILING_STATUS':
+    'Un Form W-4 que declara la condición de extranjero no residente retiene como soltero, y el trabajador tiene {status}: la Pub 15 (sección 9) dice que los extranjeros no residentes piden la retención como si fueran solteros, sea cual sea su estado civil real. Registra filing_status single.',
+  'error.FIT_NRA_ADJUSTMENT_NOT_APPLIED':
+    'El Form W-4 registrado declara la condición de extranjero no residente. La Pub 15-T, «Withholding Adjustment for Nonresident Alien Employees» (ajuste de la retención de los empleados extranjeros no residentes), suma a los salarios de la línea 1a el importe de su Tabla 1 o Tabla 2 antes de calcular el impuesto federal sobre la renta, y ese ajuste aún no se aplica: retener sin él, como a un residente, retendría de menos. No se calculó nada para el recibo pagado el {payDate}. Deja al trabajador fuera de esta corrida hasta que el ajuste exista.',
+  // ---- end of #1515 ----
   'help.employee.edit.option.w4':
     'archivo JSON con el Form W-4 que entregó el trabajador; reemplaza al registrado desde su effective_from (por omisión, hoy), y el rastro de auditoría guarda el anterior',
   'payroll.employee.edit.w4_not_json': '--w4 no es JSON válido: escribe el Form W-4 como un objeto JSON. No se guardó nada.',
@@ -4432,6 +4449,9 @@ export const ES: Record<keyof typeof EN, string> = {
     '{bill} es del {billDate}: el efectivo aplicado el {date} lo saldaría antes de que existiera el gasto. Fecha la aplicación el {billDate} o después. No se aplicó nada.',
   'payment.apply.date_period_closed':
     'El pago {payment} no se puede aplicar el {date}: ese día no tiene un periodo fiscal abierto (está en cierre duro, bloqueado o nunca se abrió). Fecha la aplicación en un periodo abierto. No se aplicó nada.',
+  // Decision review #1506: the application entry does not convert a foreign advance yet.
+  'payment.apply.foreign_currency':
+    'El pago {payment} está en {currency} y esta entidad lleva sus libros en {functional}. Su saldo a cuenta se registró al tipo de cambio del pago y cada gasto al suyo, así que aplicarlo exige convertir y asentar una diferencia cambiaria realizada que `payment apply` todavía no asienta: movería {currency} al pasivo como si fueran {functional}. No se aplicó nada. Aplica un pago en {currency} a sus gastos al registrarlo.',
   // MNE-001-458 (#623): a customer advance recorded with its IVA treatment.
   'receipt.advance.treatment_unknown':
     'No conozco el tratamiento de IVA "{value}" para un anticipo: declara uno de {allowed}.',
@@ -4630,6 +4650,15 @@ export const ES: Record<keyof typeof EN, string> = {
   'bank.parse.rate_out_of_range':
     '{flag} va entre 0 y 1, no en porcentaje: 0.16 para el 16%, 0.0125 para el 1.25%, 0 para ' +
     'ninguna. Llegó "{value}".',
+  'bank.parse.withheld_mixed':
+    '--withheld lleva o un importe para el mes (su único abono de interés, o 0 para todos) o un ' +
+    '<transaction-id>=<importe> por abono, no las dos cosas. Llegó: {values}.',
+  'bank.parse.withheld_repeated':
+    '--withheld nombra dos veces el abono {id}: su retención quedaría declarada dos veces.',
+  'bank.parse.rate_retired':
+    '--rate está retirada: el banco retiene la tasa de la LIF sobre el capital, no sobre el interés ' +
+    '(LISR art. 54), así que ninguna tasa tecleada aquí da su retención. Teclea el ISR retenido ' +
+    'que dice el CFDI del banco: --withheld <importe>, o --withheld 0 si no retuvo nada.',
   'bank.parse.account_type_unknown':
     '--type "{value}" no es un tipo de cuenta. Los cinco son: {types}.',
   'bank.parse.account_status_unknown':
@@ -5111,7 +5140,7 @@ export const ES: Record<keyof typeof EN, string> = {
     'El IVA de las comisiones ({vat}) pasó de pendiente de acreditar a IVA acreditable en el mes ' +
     'del cargo. Conserva el CFDI del banco: sin él no procede el acreditamiento.',
   'bank.interest.post.title': 'INTERESES',
-  'bank.interest.post.withholding': 'retención {rate}',
+  'bank.interest.post.withholding': 'ISR retenido según el CFDI del banco',
   'bank.interest.post.nothing_to_post': 'ningún abono que contabilizar',
   'bank.interest.post.totals': 'totales: bruto {gross} · retenido {withheld} · neto {net}',
   'bank.interest.post.confirm':
@@ -7175,6 +7204,7 @@ export const ES: Record<keyof typeof EN, string> = {
   'report.trial_balance.balanced': '{footing}   cuadra',
   'report.trial_balance.out_of_balance': '{footing}   DESCUADRADA por {difference}',
   'report.balance_sheet.unbalanced': 'El balance general no cuadra: activo {assets} contra pasivo más capital {total}, una diferencia de {difference}. El propio mayor es inconsistente a esta fecha; corre `mnemosine entry check` y concilia los auxiliares antes de confiar en cualquier estado.',
+  'report.balance_sheet.unswept_prior_years': 'El resultado {count, plural, one {del ejercicio} other {de los ejercicios}} {years} ({amount}) no se ha traspasado con su asiento de cierre, así que se presenta aparte de la utilidad (pérdida) del ejercicio. Registra el cierre de {count, plural, one {ese ejercicio} other {esos ejercicios}}.',
   'report.income_statement.period_required': 'Un estado de resultados cubre un periodo. Pasa --period <expr>, o --since y --until juntos.',
   'report.compare.unknown': 'La columna comparativa se compara con prior-year o prior-period; se recibió "{value}".',
   'report.compare.scope': 'Columna comparativa ({basis}): {dates}',
@@ -7653,6 +7683,13 @@ export const ES: Record<keyof typeof EN, string> = {
     '{count} documento(s) de clientes dicen "ivaPending": false, {tax} de IVA que el sistema anterior ya había ' +
     'causado: conservan su tasa, la apertura no aparca ese IVA, y cobrarlos no causa nada: {documents}.',
   // ---- end of MNE-001-946 ----
+  // ---- #1510: a reload voids the untouched invoices of the reversed opening it no longer brings ----
+  'migration.opening.receivable_orphans_voided':
+    'La apertura reversada dejó {count} factura(s) de clientes sin cobrar que esta carga no trae otra vez; ' +
+    'se anulan en el mismo acto para que nadie cobre una cuenta por cobrar reversada: {documents}.',
+  'migration.opening.receivable_orphan_changed':
+    'Una factura de clientes de la apertura reversada cambió mientras se cargaba la apertura; no se escribió nada.',
+  // ---- end of #1510 ----
   // ---- MNE-001-1005 (#1078): an open payable whose IVA the previous system already credited ----
   'migration.opening.payable_iva_settled':
     '{count} documento(s) de proveedores dicen "ivaPending": false, {tax} de IVA que el sistema anterior ya había ' +
@@ -8140,6 +8177,12 @@ export const ES: Record<keyof typeof EN, string> = {
   'filing.workpaper.withheld_vat.finding_nothing_withheld':
     'Ningún IVA retenido a proveedores cuenta en {period}: --withheld-vat-remitted {period}:{acknowledgement} no acredita nada.',
   // ==== end of MNE-001-909 ====
+  // ==== Decision review #1505 · the provisional ISR leaves out the book gain on an asset sale ====
+  'filing.workpaper.isr.finding_asset_sale_fiscal_gain':
+    '{asset} {name} se vendió el {date} en {proceeds} sin IVA (póliza {entry}), con un resultado contable de {book_result}. El papel deja ese resultado contable fuera de los ingresos nominales: el art. 18 fr. IV de la LISR acumula la ganancia fiscal, el precio menos la parte del monto original de la inversión aún no deducida, actualizada por INPC (art. 31), y este sistema todavía no la calcula (MNE-001-1045). El papel se detiene para que la ganancia contable no se declare en su lugar: calcula la ganancia fiscal de esta venta y súmala a los ingresos nominales de la declaración. Una pérdida fiscal se deduce en la declaración anual, no en el pago provisional.',
+  'filing.workpaper.isr.finding_asset_gain_untraced':
+    'La cuenta de utilidad en venta de activo {accounts} se movió en el ejercicio por pólizas que no son una venta registrada con `asset dispose`: {entries}. El papel deja esa cuenta fuera de los ingresos nominales, porque lleva una ganancia contable y el art. 18 fr. IV de la LISR acumula la fiscal, y sin un activo nombrado no puede saber de qué venta se trata. Registra la venta con `asset dispose --proceeds`, o lleva el importe a la cuenta de ingresos que le corresponde.',
+  // ==== end of decision review #1505 ====
   // ==== MNE-001-577 · filing record (issue #308, part 3/3) ====
   'help.filing.record.description':
     'Registra una declaración mensual de IVA ya presentada en el portal del SAT: su acuse, lo que quedó a cargo o a favor, su pago y los saldos que acreditó',
@@ -9019,9 +9062,12 @@ export const ES: Record<keyof typeof EN, string> = {
     'a favor de la entidad, nunca como gasto',
   'help.bank.interest.post.argument.account': 'cuenta bancaria cuyos intereses se contabilizan (nombre o id)',
   'help.bank.interest.post.option.period': 'mes cuyos intereses se contabilizan',
+  'help.bank.interest.post.option.withheld':
+    'ISR retenido que dice el CFDI del banco, como importe (750.00); 0 si no retuvo nada. Con varios ' +
+    'abonos en el mes, un <transaction-id>=<importe> por abono. El banco retiene sobre el capital ' +
+    '(LISR art. 54): se lee, nunca se calcula desde el interés',
   'help.bank.interest.post.option.rate':
-    'tasa de RETENCIÓN de ISR que aplicó el banco, como fracción (0.0125 para el 1.25%); 0 si no retuvo ' +
-    'nada. NO es la tasa de interés: el interés es el que dice el estado de cuenta',
+    'retirada: el banco retiene sobre el capital, no sobre el interés; usa --withheld',
   'help.bank.interest.post.option.json': 'salida en JSON',
   'help.bank.check.description':
     'Los cheques en papel como hecho fiscal: cuándo el banco pagó de verdad un cheque, que bajo la LIVA es ' +
@@ -10575,6 +10621,7 @@ export const ES: Record<keyof typeof EN, string> = {
   'report.section.expenses': 'Gastos',
   // Both words, always. The label does not depend on the sign.
   'report.section.result_of_the_period': 'Utilidad (pérdida) del ejercicio',
+  'report.section.unswept_prior_years': 'Resultados de ejercicios anteriores sin traspasar',
   'report.category.current_assets': 'Activo circulante',
   'report.category.non_current_assets': 'Activo no circulante',
   'report.category.current_liabilities': 'Pasivo a corto plazo',

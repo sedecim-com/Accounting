@@ -473,6 +473,17 @@ export const EN = {
     'transactions[{index}] ({reference}) states {amount}, finer than the minor unit of {currency} ({decimals} decimals), the currency of the account "{account}". Nothing was imported: the books post {currency} at its minor unit, so this movement would never reach them. Send the amount at the minor unit.',
   // ---- end of MNE-001-1020 ----
 
+  // ---- #1501 · bank interest post takes the ISR withheld that the bank's CFDI states (LISR art. 54), treasury-posting.ts ----
+  // The bank withholds on the capital, so a declared amount answers for
+  // exactly the credits the run posts. Dates, amounts and ids are parameters.
+  'error.VALIDATION_ERROR.bank_interest.withheld_per_credit':
+    '{period} has {count} interest credits to post: {credits}. One withholding was declared for all of them, and how it splits among them is on the bank’s CFDI, not in the net amounts. Nothing was posted: declare each with --withheld <transaction-id>=<amount>, or --withheld 0 if the bank withheld nothing.',
+  'error.VALIDATION_ERROR.bank_interest.withheld_missing':
+    'No ISR withheld was declared for {count, plural, one {# interest credit} other {# interest credits}} of {period}: {credits}. Nothing was posted: a missing withholding is never read as 0. Add --withheld <transaction-id>=<amount> for each, with 0 when the bank withheld nothing on it.',
+  'error.VALIDATION_ERROR.bank_interest.withheld_unknown_credit':
+    '--withheld names {count, plural, one {a transaction that is not} other {transactions that are not}} an interest credit of this account in {period}: {ids}. Nothing was posted: check the ids against the statement.',
+  // ---- end of #1501 ----
+
   // ---- MNE-001-725 · I9 by folder, part 2: the refusals of the bank match in src/services/banking that were Spanish prose (issue #151) ----
   // `error.<CODE>.<area>.<case>`, codes unchanged: VALIDATION_ERROR for a
   // ValidationError, RESOURCE_ALREADY_EXISTS for a ConflictError. The Spanish
@@ -990,7 +1001,7 @@ export const EN = {
     'Rates are missing in "{block}" of MX for {taxYear}: {missing}. A missing rate is not a zero rate.',
   // ---- MNE-001-976 (#91): the FIT follows Pub 15-T Worksheet 1A, part 1 ----
   'error.FIT_W4_FIELD_INVALID':
-    'The Form W-4 field {field} holds {value}, which is not what the form holds. A W-4 is a JSON object: form_year is the year printed on the form, a whole number from 1900; filing_status (Step 1(c)) is single, married_jointly, head_of_household or married_separately; multiple_jobs_box (Step 2(c)) and exempt are true or false; dependents_amount, other_income, deductions and extra_withholding (Steps 3, 4(a), 4(b) and 4(c)) are dollar amounts from 0, to the cent; allowances, a whole number from 0, exist only on a form of 2019 or earlier; effective_from is a date, YYYY-MM-DD. Correct the employee\'s W-4.',
+    'The Form W-4 field {field} holds {value}, which is not what the form holds. A W-4 is a JSON object: form_year is the year printed on the form, a whole number from 1900; filing_status (Step 1(c)) is single, married_jointly, head_of_household or married_separately; multiple_jobs_box (Step 2(c)), exempt and nonresident_alien are true or false; dependents_amount, other_income, deductions and extra_withholding (Steps 3, 4(a), 4(b) and 4(c)) are dollar amounts from 0, to the cent; allowances, a whole number from 0, exist only on a form of 2019 or earlier; effective_from is a date, YYYY-MM-DD. Correct the employee\'s W-4.',
   'error.FIT_W4_PRE_2020_FILING_STATUS':
     'A Form W-4 of 2019 or earlier states Single or Married on line 3, and Pub 15-T says not to use the head of household table for it; the employee has {status}. Record the status of line 3 (single or married_jointly), or the 2020-or-later form the employee furnished, with its form_year.',
   'error.FIT_W4_PRE_2020_FIELD':
@@ -998,13 +1009,21 @@ export const EN = {
   // ---- end of MNE-001-976 ----
   // ---- MNE-001-976 (#91): the W-4 validated when captured, edited with its effective date, and the exemption claim, part 2 ----
   'error.FIT_W4_UNKNOWN_FIELD':
-    'A Form W-4 has no field {fields}. Its fields are form_year, filing_status, multiple_jobs_box, dependents_amount, other_income, deductions, extra_withholding, allowances, exempt and effective_from; a field the form does not have is refused, never dropped. Nothing was saved.',
+    'A Form W-4 has no field {fields}. Its fields are form_year, filing_status, multiple_jobs_box, dependents_amount, other_income, deductions, extra_withholding, allowances, exempt, nonresident_alien and effective_from; a field the form does not have is refused, never dropped. Nothing was saved.',
   'error.FIT_W4_EXEMPT_WITH_STEPS':
     'A Form W-4 that claims exemption from withholding cannot also carry {field}: the form says to complete only Steps 1(a), 1(b) and 5, and Pub 15 lets the employer treat such a form as invalid. Ask the employee for a valid form.',
   'error.FIT_W4_EXEMPT_NEEDS_YEAR':
     'A Form W-4 that claims exemption from withholding must state its year (form_year): the claim holds only for the year printed on the form, and Pub 15 says to begin withholding when no new form arrives by 15 February of the next one.',
   'error.FIT_W4_NOT_YET_IN_EFFECT':
     'The Form W-4 on file takes effect on {effective}, and this paycheck is paid on {payDate}: Pub 15 says not to adjust withholding for pay periods before the effective date of a new form. Pay on or after {effective}, or record the form in force on that day again with its effective_from (the audit trail keeps the one it replaced). Nothing was calculated.',
+  // ---- #1515: nonresident alien status on the W-4, and its FIT refused until the adjustment exists ----
+  'error.FIT_W4_NRA_EXEMPT':
+    'A Form W-4 that states nonresident alien status cannot claim exemption from withholding: Pub 15 (section 9) says nonresident aliens must not claim it, even if they meet both conditions. Ask the employee for a valid form.',
+  'error.FIT_W4_NRA_FILING_STATUS':
+    'A Form W-4 that states nonresident alien status withholds as single, and the employee has {status}: Pub 15 (section 9) says nonresident aliens request withholding as if they were single, regardless of their actual filing status. Record filing_status single.',
+  'error.FIT_NRA_ADJUSTMENT_NOT_APPLIED':
+    'The Form W-4 on file states nonresident alien status. Pub 15-T, «Withholding Adjustment for Nonresident Alien Employees», adds the amount of its Table 1 or Table 2 to the wages on line 1a before the federal income tax is figured, and that adjustment is not applied yet: withholding without it, as for a resident, would withhold too little. Nothing was calculated for the paycheck paid on {payDate}. Leave the employee out of this run until the adjustment exists.',
+  // ---- end of #1515 ----
   'help.employee.edit.option.w4':
     'JSON file with the Form W-4 the employee furnished; it replaces the one on file from its effective_from (default: today), and the audit trail keeps the old one',
   'payroll.employee.edit.w4_not_json': '--w4 is not valid JSON: write the Form W-4 as one JSON object. Nothing was saved.',
@@ -4843,6 +4862,9 @@ export const EN = {
     '{bill} is dated {billDate}: cash applied on {date} would settle it before the bill existed. Date the application {billDate} or later. Nothing was applied.',
   'payment.apply.date_period_closed':
     '{payment} cannot be applied on {date}: that day has no open fiscal period (it is hard-closed, locked or was never opened). Date the application in an open period. Nothing was applied.',
+  // Decision review #1506: the application entry does not convert a foreign advance yet.
+  'payment.apply.foreign_currency':
+    '{payment} is in {currency} and this entity keeps its books in {functional}. Its balance on account was booked at the payment\'s rate and each bill at its own, so applying it takes a conversion and a realised exchange difference that `payment apply` does not post yet: it would move {currency} to the payable as if they were {functional}. Nothing was applied. Apply a {currency} payment to its bills when you record it.',
   // MNE-001-458 (#623): a customer advance recorded with its IVA treatment.
   'receipt.advance.treatment_unknown':
     'The IVA treatment "{value}" of an advance is not known: state one of {allowed}.',
@@ -5041,6 +5063,15 @@ export const EN = {
   'bank.parse.rate_out_of_range':
     '{flag} goes between 0 and 1, not as a percentage: 0.16 for 16%, 0.0125 for 1.25%, 0 for ' +
     'none. Got "{value}".',
+  'bank.parse.withheld_mixed':
+    '--withheld takes either one amount for the month (its only interest credit, or 0 for all ' +
+    'of them) or one <transaction-id>=<amount> per credit, not both. Got: {values}.',
+  'bank.parse.withheld_repeated':
+    '--withheld names credit {id} twice: its withholding would be declared twice.',
+  'bank.parse.rate_retired':
+    '--rate is retired: the bank withholds the LIF rate on the capital, not on the interest ' +
+    '(LISR art. 54), so no rate typed here gives its withholding. Type the ISR withheld that ' +
+    'the bank’s CFDI states: --withheld <amount>, or --withheld 0 if it withheld nothing.',
   'bank.parse.account_type_unknown':
     '--type "{value}" is not an account type. The five are: {types}.',
   'bank.parse.account_status_unknown':
@@ -5545,7 +5576,7 @@ export const EN = {
     'The fees’ VAT ({vat}) moved from pending-creditable to creditable in the month of the ' +
     'charge. Keep the bank’s CFDI: without it the credit does not stand.',
   'bank.interest.post.title': 'INTEREST',
-  'bank.interest.post.withholding': 'withholding {rate}',
+  'bank.interest.post.withholding': 'ISR withheld as the bank’s CFDI states it',
   'bank.interest.post.nothing_to_post': 'no credit to post',
   'bank.interest.post.totals': 'totals: gross {gross} · withheld {withheld} · net {net}',
   'bank.interest.post.confirm':
@@ -8136,6 +8167,8 @@ export const EN = {
   'report.trial_balance.balanced': '{footing}   balanced',
   'report.trial_balance.out_of_balance': '{footing}   OUT OF BALANCE by {difference}',
   'report.balance_sheet.unbalanced': 'The balance sheet does not balance: assets {assets} vs liabilities plus equity {total} — out by {difference}. The ledger itself is inconsistent at this date; run `mnemosine entry check` and reconcile the subledgers before relying on any statement.',
+  /** #1504 · `years` lists the fiscal years, `count` how many; `amount` in equity's sign. */
+  'report.balance_sheet.unswept_prior_years': 'The result of {count, plural, one {fiscal year} other {fiscal years}} {years} ({amount}) has not been transferred by a closing entry, so it is presented apart from the result of the period. Post the closing entry of {count, plural, one {that year} other {those years}}.',
   'report.income_statement.period_required': 'An income statement covers a period. Pass --period <expr>, or both --since and --until.',
   /** MNE-001-872 · the comparative column. `dates` is a cutoff or a range «start → end». */
   'report.compare.unknown': 'The comparative column compares with prior-year or prior-period; got "{value}".',
@@ -8669,6 +8702,13 @@ export const EN = {
     '{count} customer document(s) say "ivaPending": false, {tax} of IVA the previous system had already caused: ' +
     'they keep their rate, the opening parks none of that IVA, and collecting them causes none: {documents}.',
   // ---- end of MNE-001-946 ----
+  // ---- #1510: a reload voids the untouched invoices of the reversed opening it no longer brings ----
+  'migration.opening.receivable_orphans_voided':
+    'The reversed opening left {count} uncollected customer invoice(s) that this load does not bring again; ' +
+    'they are voided in the same act, so that nobody collects a receivable that was reversed: {documents}.',
+  'migration.opening.receivable_orphan_changed':
+    'A customer invoice of the reversed opening changed while the opening was loading; nothing was written.',
+  // ---- end of #1510 ----
   // ---- MNE-001-1005 (#1078): an open payable whose IVA the previous system already credited ----
   'migration.opening.payable_iva_settled':
     '{count} vendor document(s) say "ivaPending": false, {tax} of IVA the previous system had already credited: ' +
@@ -9160,6 +9200,12 @@ export const EN = {
   'filing.workpaper.withheld_vat.finding_nothing_withheld':
     'No IVA withheld to vendors counts in {period}: --withheld-vat-remitted {period}:{acknowledgement} credits nothing.',
   // ==== end of MNE-001-909 ====
+  // ==== Decision review #1505 · the provisional ISR leaves out the book gain on an asset sale ====
+  'filing.workpaper.isr.finding_asset_sale_fiscal_gain':
+    '{asset} {name} was sold on {date} for {proceeds} without VAT (entry {entry}), with a book result of {book_result}. The paper leaves that book result out of the nominal income: LISR art. 18 fr. IV accumulates the fiscal gain, the price less the part of the original investment not yet deducted, updated by INPC (art. 31), and this system does not compute it yet (MNE-001-1045). The paper stops so that the book gain is not declared in its place: work out the fiscal gain of this sale and add it to the nominal income of the return. A fiscal loss is deducted in the annual return, not in the provisional payment.',
+  'filing.workpaper.isr.finding_asset_gain_untraced':
+    'The gain-on-asset-sale account {accounts} moved in the year by entries that are not a sale recorded with `asset dispose`: {entries}. The paper leaves that account out of the nominal income, because it carries a book gain and LISR art. 18 fr. IV accumulates the fiscal one, and with no asset named it cannot tell which sale it was. Record the sale with `asset dispose --proceeds`, or move the amount to the revenue account it belongs to.',
+  // ==== end of decision review #1505 ====
   // ==== MNE-001-577 · filing record (issue #308, part 3/3) ====
   'help.filing.record.description':
     'Record a monthly IVA return already filed in the SAT portal: its acuse, what it left payable or in favour, its payment and the balances it credited',
@@ -10027,9 +10073,12 @@ export const EN = {
     'payment in the entity’s favour, never as an expense',
   'help.bank.interest.post.argument.account': 'bank account whose interest to post (name or id)',
   'help.bank.interest.post.option.period': 'month whose interest to post',
+  'help.bank.interest.post.option.withheld':
+    'ISR withheld that the bank’s CFDI states, as an amount (750.00); 0 when it withheld ' +
+    'nothing. With several credits in the month, one <transaction-id>=<amount> per credit. ' +
+    'The bank withholds on the capital (LISR art. 54): read it, never compute it from the interest',
   'help.bank.interest.post.option.rate':
-    'ISR WITHHOLDING rate the bank applied, as a fraction (0.0125 for 1.25%); 0 when it ' +
-    'withheld nothing. This is NOT the interest rate: the interest is what the statement says',
+    'retired: the bank withholds on the capital, not on the interest; use --withheld',
   'help.bank.interest.post.option.json': 'JSON output',
   'help.bank.check.description':
     'Paper checks as a fiscal fact: when the bank actually paid one, which under the VAT law ' +
@@ -11581,6 +11630,8 @@ export const EN = {
   // sign-dependent one would be a presentation criterion and would belong in
   // the configuration panel (decided in #153).
   'report.section.result_of_the_period': 'Profit (loss) for the period',
+  // #1504 · earlier fiscal years whose closing entry is not posted yet.
+  'report.section.unswept_prior_years': 'Results of prior years not yet transferred',
   'report.category.current_assets': 'Current assets',
   'report.category.non_current_assets': 'Non-current assets',
   'report.category.current_liabilities': 'Current liabilities',

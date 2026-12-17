@@ -22,7 +22,7 @@ import {
 } from '../../../services/reporting/cash-flow-service.js';
 import { compareBasisOf, type CompareBasis } from '../../../services/reporting/comparative.js';
 import { toCsv, csvAttachment } from '../../../utils/csv.js';
-import { localizedSection, reportGroupLabel } from '../../../i18n/report-labels.js';
+import { localizedSection, reportGroupLabel, unsweptPriorYearsWarning } from '../../../i18n/report-labels.js';
 import type { Language } from '../../../i18n/index.js';
 import { responseLanguage, responseLocale } from '../middleware/locale.js';
 import { todayForEntity } from '../../../services/policy/today.js';
@@ -241,6 +241,15 @@ router.get('/balance-sheet', requirePermission('reports:read'), requireEntityAcc
       // Reserves, results, the result of the period and ORI (NIF C-11): named
       // in the negotiated language, as the CLI table names it (MNE-001-652).
       earned_capital: { ...report.earned_capital, name: reportGroupLabel(report.earned_capital.key, language) },
+      // An earlier year's result not swept yet, and the warning that names it (#1504).
+      ...(report.unswept_prior_years
+        ? {
+            unswept_prior_years: {
+              ...report.unswept_prior_years,
+              warning: unsweptPriorYearsWarning(report.unswept_prior_years, language),
+            },
+          }
+        : {}),
       total_liabilities_and_equity: report.total_liabilities_and_equity,
       // El sobre CALCULABA estas dos y las tiraba: getBalanceSheet las publica
       // (report-service.ts:1031-1032) y aquí se quedaban fuera, así que un
