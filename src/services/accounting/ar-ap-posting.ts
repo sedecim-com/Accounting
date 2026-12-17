@@ -1815,6 +1815,10 @@ async function withholdingLines(
  *
  * MNE-001-678: dated `date`, the day of the application, never the process
  * clock: the IVA it credits belongs to that day's month.
+ *
+ * NOTE: every amount is posted as the document states it, unconverted, so
+ * this takes a payment in the functional currency only: `applyVendorPayment`
+ * refuses a foreign one (decision review #1506).
  */
 export async function postVendorApplicationEntry(
   client: pg.PoolClient,

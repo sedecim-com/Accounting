@@ -961,7 +961,7 @@ export interface BalanceSheetSection {
   name: string;
   total: string;
   subsections: {
-    /** The `fs_category` as it is stored (`other` when there is none), or `result_of_the_period`. */
+    /** The `fs_category` as it is stored (`other` when there is none), `result_of_the_period` or `unswept_prior_years`. */
     key: string;
     name: string;
     total: string;
