@@ -5,7 +5,7 @@ import { entityScope } from '../../database/scope.js';
 import { AccountingError, NotFoundError, textIn, ValidationError } from '../../utils/errors.js';
 import { getPolicy, type PolicyContext } from '../policy/policy-service.js';
 import { queryEntryMovementsOnAccount, queryTrialBalanceRows } from '../reporting/report-service.js';
-import { CUSTOMER_CHECK_CASHING_SOURCE, ORIGEN_COBRO_DE_CHEQUE } from '../banking/treasury-posting.js';
+import { CUSTOMER_CHECK_CASHING_SOURCE, documentRates, ORIGEN_COBRO_DE_CHEQUE } from '../banking/treasury-posting.js';
 import {
   entityUsesCashBasisIva, ivaReclassificationsFor, reclassRoles, resolveInvoiceMetodoPago,
 } from '../accounting/iva-cash-basis.js';
@@ -1943,6 +1943,7 @@ interface UncashedCheckRow {
   payment_date: string;
   payment_amount: string;
   currency: string;
+  functional: string;
   bank_account_id: string | null;
   advance_total: string;
   advance_iva: string;
@@ -1962,7 +1963,9 @@ interface CheckAllocationRow extends InvoiceRow {
  * still on account, taxed the day the cash is collected (LIVA art. 1-B).
  */
 async function heldIvaOf(client: pg.PoolClient, entityId: string, c: UncashedCheckRow): Promise<Decimal> {
-  const shares = await ivaReclassificationsFor(client, 'issued', entityId, c.id);
+  // Decision review #1501: a check in another currency holds its VAT at each invoice's rate.
+  const rates = c.currency === c.functional ? undefined : await documentRates(client, 'issued', entityId, c.id);
+  const shares = await ivaReclassificationsFor(client, 'issued', entityId, c.id, rates);
   let iva = shares.reduce((s, x) => s.plus(x.amount), new Decimal(c.advance_iva));
   // Both ends of the bridge are scoped.
   const { rows } = await client.query<CheckAllocationRow>(
@@ -2009,13 +2012,15 @@ async function heldIvaOf(client: pg.PoolClient, entityId: string, c: UncashedChe
  * A credit is open when it is at least the cheque's amount, no receipt holds
  * it as its cashing, and no live match ties it to anything but this receipt
  * or the bank line of its own entry (as `recordCustomerChecksCashing` reads
- * one). A cheque in another currency, or one whose own entries caused its IVA,
- * is counted on its receipt day and is not flagged.
+ * one). A check whose own entries caused its VAT is counted on its receipt
+ * day and is not flagged; since decision review #1501 one in another currency
+ * is held, and flagged, like the rest.
  */
 async function checkFindings(client: pg.PoolClient, entityId: string, range: RangoDelMes): Promise<Hallazgo[]> {
   const { rows } = await client.query<UncashedCheckRow>(
     `SELECT cp.id::text, cp.payment_number, cp.check_number, cp.payment_date::text AS payment_date,
             cp.payment_amount::text AS payment_amount, TRIM(cp.currency_code) AS currency,
+            TRIM(e.functional_currency) AS functional,
             cp.bank_account_id::text AS bank_account_id,
             (COALESCE(cp.advance_base_amount, 0) + COALESCE(cp.advance_iva_amount, 0))::text AS advance_total,
             COALESCE(cp.advance_iva_amount, 0)::text AS advance_iva
@@ -2023,7 +2028,6 @@ async function checkFindings(client: pg.PoolClient, entityId: string, range: Ran
        JOIN legal_entities e ON e.id = cp.entity_id
       WHERE cp.entity_id = $1 AND cp.status = 'completed' AND cp.journal_entry_id IS NOT NULL
         AND cp.check_cashed_tx_id IS NULL AND cp.payment_date <= $2::date
-        AND TRIM(cp.currency_code) = TRIM(e.functional_currency)
         AND ${heldUntilCashed('cp')}
       ORDER BY cp.payment_date, cp.payment_number`,
     [entityId, range.hasta]

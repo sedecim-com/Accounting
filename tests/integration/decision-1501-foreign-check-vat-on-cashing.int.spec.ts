@@ -11,6 +11,7 @@ import { exigirPar, fijarTipo } from '../../src/services/fx/rate-service.js';
 import { applyCustomerPayment, recordCustomerPayment, recordVendorPayment } from '../../src/services/payments/payment-service.js';
 import { conciliarCheque, recordCustomerCheckCashing } from '../../src/services/banking/treasury-posting.js';
 import { AppError } from '../../src/utils/errors.js';
+import { buildIvaWorkpaper } from '../../src/services/fiscal/iva-workpaper.js';
 
 /**
  * Decision review #1501, item «A foreign-currency cheque credits or causes its
@@ -246,6 +247,11 @@ describe('a customer cheque in dollars causes its VAT on the day the bank cashes
     expect(await moved('iva_trasladado', receiptId, '2027-02-01', '2027-02-28'), 'February causes none of it').toBe('0.00');
     expect(await lines(receiptId, 'customer_payment')).toEqual([]);
     expect(await stored('payment_allocations', receiptId)).toEqual(['0.0000']);
+    // Held and not cashed, the IVA paper names it instead of counting it in no month in silence.
+    const february = await buildIvaWorkpaper({ tenantId: f.tenantId, entityId: f.entityId, year: 2027, month: 2 });
+    const named = february.findings.filter((h) => h.documentId === receiptId).map((h) => h.codigo);
+    expect(named).toEqual(['IVA-WP-CHEQUE-CASHING-UNRECORDED']);
+    expect(february.findings.find((h) => h.documentId === receiptId)?.mensaje).toContain('su IVA (3200.0000)');
 
     const r = await recordCustomerCheckCashing(f.entityId, receiptId, { transactionId: await bankLine(CASHED, '1160.00'), userId: f.userId });
     expect({ released: r.released, note: r.note }).toEqual({ released: '3200.0000', note: null });

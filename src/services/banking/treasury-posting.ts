@@ -1646,12 +1646,12 @@ const FECHA_RE = /^\d{4}-\d{2}-\d{2}$/;
  * THE CAP IS NOT WHAT STOPS A SECOND CREDIT (MNE-001-508). `ivaStillParked`
  * does not see what a payment's own entry released, because that entry's
  * `source_id` is the payment and not the bill. What stops it is the amount each
- * application stores: see `vatHeldByVendorCheck`. A cheque holds its IVA in
+ * application stores: see `vatHeldByVendorCheck`. A check holds its VAT in
  * 1135 (`holdsIvaUntilCashed`, `ar-ap-posting.ts`) and this act releases it;
  * in another currency at the cashing day's rate, with the gap to realised FX
- * (decision review #1501, `foreignCheckRelease`). A cheque whose own entry
- * credited the IVA on its signing day, as all did before MNE-001-508 and a
- * foreign-currency one did before #1501, records its cashing here and moves
+ * (decision review #1501, `foreignCheckRelease`). A check whose own entry
+ * credited the VAT on its signing day, as all did before MNE-001-508 and one
+ * in another currency did before #1501, records its cashing here and moves
  * nothing.
  *
  * THE RELEASE IS DATED ON THE LATER OF THE CHARGE AND THE APPLICATION
@@ -1748,7 +1748,7 @@ export async function conciliarCheque(
     // aparcado en 1135 que liberar. Preguntar antes evita recorrer la máquina
     // de reclasificación para que devuelva cero por el motivo equivocado.
     const flujoDeEfectivo = await entityUsesCashBasisIva(client, entityId);
-    // Decision review #1501: a cheque in another currency holds its IVA too,
+    // Decision review #1501: a check in another currency holds its VAT too,
     // read at each bill's rate, the one 1135 holds it at.
     const functional = await functionalCurrencyOf(client, entityId);
     const currency = pago.currency_code.trim();
@@ -1946,11 +1946,9 @@ const changedMeanwhile = (payment: FilaPagoConCheque): ValidationError =>
     params: { payment: payment.payment_number, status: payment.status },
   });
 
-/**
- * One bill's IVA a cheque still holds, and the application that will store its
- * release. In another currency, with the share's amounts in the bill's
- * currency when the whole share is held (`fxOfWhole`).
- */
+/** One bill's IVA a cheque still holds, and the application that will store its release. */
+// Decision review #1501: in another currency, with the share's amounts in the
+// bill's currency when the whole share is held (`fxOfWhole`).
 interface VatHeldByCheck extends ReleasedVat {
   applicationId: string;
 }
@@ -1962,7 +1960,7 @@ interface VatHeldByCheck extends ReleasedVat {
  * `foreignCurrencyContext` reads it for the payment day. Scoped through the
  * document's entity.
  */
-async function documentRates(
+export async function documentRates(
   client: pg.PoolClient, side: 'issued' | 'received', entityId: string, paymentId: string
 ): Promise<Map<string, string>> {
   const { rows } = await client.query<{ id: string; rate: string }>(
@@ -1990,12 +1988,12 @@ function fxOfWhole(share: ReleasedVat, released: Decimal.Value): Partial<Release
 }
 
 /**
- * Decision review #1501 · the cashing of a cheque in another currency: LIVA
- * art. 1o.-B, second paragraph, takes the value and its IVA as paid the day
- * the cheque is cashed, so the IVA the payment held leaves the pending
+ * Decision review #1501 · a check in another currency, cashed: the VAT law
+ * (art. 1o.-B, second paragraph) takes the value and its VAT as paid the day
+ * the check is cashed, so the VAT the payment held leaves the pending
  * account at the rate it was parked at and reaches the due one at the rate of
- * the cashing day, the source `fuente_tipo_cambio` names (art. 20 CFF). The
- * gap is realised FX, measured as the payment day measures it
+ * that day, read from the source the rate-source policy names (art. 20 of the
+ * tax code). The gap is realised FX, measured as the payment day measures it
  * (`reclassPairLines`, `realisedDifferenceLine`). With no rate published for
  * that day it refuses, naming the day, before anything is written.
  */
@@ -2728,7 +2726,7 @@ function cashingParts(
  * allocations to it already released, and an advance's IVA, which its
  * receipt entry held whole in 2150. In another currency (decision review
  * #1501) each share is read at its invoice's rate, the one 2125 holds it at,
- * and carries its IVA in the invoice's currency for the cashing day's rate.
+ * and carries its VAT in the invoice's currency for the cashing day's rate.
  *
  * #699 · The IEPS the invoice parked is caused by the same cashing (LIEPS
  * art. 5o.-C takes LIVA's tests of collection): its share today, minus what

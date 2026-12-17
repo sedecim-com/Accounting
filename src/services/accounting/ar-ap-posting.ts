@@ -1024,11 +1024,11 @@ async function ivaReclassLines(
 export type ReleasedVat = Omit<ReclassItem, 'metodo'>;
 
 /**
- * The pairs that move released IVA from the pending role to the due one, one
+ * The pairs that move released VAT from the pending role to the due one, one
  * per document: the pending side at the rate it was parked at, the due side,
  * with `fx`, at `fx.paymentRate`. In another currency the pairs do not foot;
  * the caller closes them with `realisedDifferenceLine`. Decision review #1501:
- * also the cashing of a cheque in another currency, with that day's rate.
+ * also used when a check in another currency is cashed, at that day's rate.
  */
 export async function reclassPairLines(
   client: pg.PoolClient,
@@ -1720,7 +1720,7 @@ export async function postReceiptApplicationEntry(
       const params = { currency: foreign.fx.moneda, amount: total.toFixed(2), vat: advanceIva.toFixed(2) };
       throw new AccountingError('FX_AR_ON_ACCOUNT_NOT_WIRED', { key: 'error.FX_AR_ON_ACCOUNT_NOT_WIRED.withholding', params });
     }
-    // Decision review #1501: a cheque not cashed yet releases nothing in another currency either.
+    // Decision review #1501: a check not cashed yet holds its VAT in another currency too.
     const vat = payment.holdsIvaUntilCashed
       ? { lines: [], documents: [], items: [] }
       : await ivaReclassLines(client, 'issued', payment, ivaFxOf(foreign.fx), foreign.allocationIds);

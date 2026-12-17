@@ -805,7 +805,7 @@ export async function recordVendorPayment(
         bank_account_id: entrada.bankAccountId ?? null,
         journal_entry_id: null,
         bank_amount: entrada.bankAmount ?? null,
-        // MNE-001-508: a cheque credits its IVA when the bank cashes it; in
+        // MNE-001-508: a check credits its VAT when the bank cashes it; in
         // another currency too, at that day's rate (decision review #1501).
         holdsIvaUntilCashed: entrada.paymentMethod === 'check',
       },
@@ -1118,7 +1118,7 @@ export async function recordCustomerPayment(
         advance_base_amount: advance?.base ?? null,
         advance_iva_amount: advance?.iva ?? null,
         advance_note: advance ? advanceSourceNote(advance) : null,
-        // MNE-001-556: a new cheque has no cashing. In another currency its
+        // MNE-001-556: a new check has no cashing. In another currency its
         // cashing converts at that day's rate (decision review #1501).
         holdsIvaUntilCashed: entrada.paymentMethod === 'check',
       },
@@ -1403,7 +1403,7 @@ interface PagoVivo {
 }
 
 /**
- * MNE-001-556 · A cheque with no cashing recorded holds its IVA (LIVA art.
+ * MNE-001-556 · A check with no cashing recorded holds its VAT (LIVA art.
  * 1-B, second paragraph), in any currency since decision review #1501. NOTE:
  * read from the method and the cashing, never from the 0 an allocation stores:
  * every allocation that released nothing stores 0, whatever the method
