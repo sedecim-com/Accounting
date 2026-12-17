@@ -781,6 +781,17 @@ export const ES: Record<keyof typeof EN, string> = {
     'termination_reason inválido o ausente: se esperaba {known}. Decide si hay prima de antigüedad, que en un trabajador antiguo es la prestación más grande del finiquito, así que no tiene valor por omisión.',
   'error.VALIDATION_ERROR.payroll.vacation_days_taken':
     'vacation_days_taken_current_year vale {value}: tiene que ser un número de días, cero o más. Una cuenta negativa pagaría días de vacaciones que nadie devengó.',
+  // Decision review #1509: the answer of vacation_days_schedule (LFT art. 76 is a floor).
+  'error.VALIDATION_ERROR.payroll.vacation_days_schedule.unknown':
+    'vacation_days_schedule = "{value}" no es una respuesta que este sistema conozca ({known}). Contesta lft_art_76, lft_art_76_plus_days:<días> o firm_table:<días del año 1>,<días del año 2>,…',
+  'error.VALIDATION_ERROR.payroll.vacation_days_schedule.no_parameter':
+    'vacation_days_schedule = "{value}": lft_art_76 no lleva cifra. Para dar más días que la tabla contesta lft_art_76_plus_days:<días>.',
+  'error.VALIDATION_ERROR.payroll.vacation_days_schedule.extra_days':
+    'vacation_days_schedule = "{value}": lft_art_76_plus_days necesita los días adicionales como un número entero de 1 o más después de dos puntos, p. ej. lft_art_76_plus_days:2.',
+  'error.VALIDATION_ERROR.payroll.vacation_days_schedule.table_format':
+    'vacation_days_schedule = "{value}": firm_table necesita los días de cada año de servicio como números enteros separados por comas después de dos puntos, p. ej. firm_table:14,16,18,20,22.',
+  'error.VALIDATION_ERROR.payroll.vacation_days_schedule.below_art_76':
+    'vacation_days_schedule = "{value}" da {days} días al año de servicio {year}, y el art. 76 LFT concede {floor}. Los días de la ley son un piso («en ningún caso podrá ser inferior»): el despacho puede dar más, nunca menos.',
   'error.VALIDATION_ERROR.payroll.aguinaldo_paid_declared':
     'aguinaldo_paid_declared vale {value}: tiene que ser un importe, cero o más. Es el aguinaldo del año ya pagado, que se descuenta del proporcional.',
   'error.VALIDATION_ERROR.payroll.aguinaldo_paid_declared_source':
@@ -2035,6 +2046,42 @@ export const ES: Record<keyof typeof EN, string> = {
     '50 %',
   'policy.vacation_premium_pct.option.1_00':
     '100 %',
+
+  'policy.vacation_days_schedule.question':
+    '¿Cuántos días de vacaciones da el despacho por año de servicio?',
+  'policy.vacation_days_schedule.impact':
+    'Lo leen dos cálculos. El finiquito (finiquito-calculator.ts) paga con estos días las vacaciones proporcionales del año de servicio en curso y su prima, y los integra al SBC que des-integra. La provisión mensual de prestaciones (provisions-run.ts, `payroll accrue` y el cierre) devenga sobre ellos las vacaciones y su prima. Contesta "lft_art_76" para la tabla del art. 76 LFT; "lft_art_76_plus_days:2" para esa tabla más 2 días cada año; o "firm_table:14,16,18,20,22" para los días de los años de servicio 1, 2, 3 y siguientes: el último renglón sigue rigiendo después de la tabla, nunca por debajo del art. 76. Con "lft_art_76_plus_days:2", quien está en su tercer año de servicio tiene 18 días en vez de 16. Un renglón de la tabla por debajo del art. 76 para su año se rechaza.',
+  'policy.vacation_days_schedule.rationale':
+    'El art. 76 LFT fija los días de vacaciones como un piso: «en ningún caso podrá ser inferior a doce días laborables», con dos días más por año hasta veinte y después dos por cada cinco. El piso es la única cifra que el sistema puede suponer sin conocer el contrato, igual que con el aguinaldo y la prima. El despacho que da más lo declara. El decreto del DOF 27-12-2022 que fijó esta tabla la aplica a los contratos vigentes «siempre que resulten más favorables a los derechos de las personas trabajadoras» (Transitorio Segundo): el contrato que da más sigue dando más y ninguno da menos, así que una tabla del despacho por debajo de la ley se rechaza.',
+  'policy.vacation_days_schedule.why':
+    'La ley fija el mínimo de días de vacaciones por año de servicio; muchos contratos dan más, y yo no puedo saber cuál es el tuyo.',
+  'policy.vacation_days_schedule.what':
+    'Tomo de tu respuesta los días de vacaciones de cada año de servicio, igual para el finiquito que para la provisión mensual.',
+  'policy.vacation_days_schedule.if_skipped':
+    'Uso la tabla del art. 76 LFT.',
+  'policy.vacation_days_schedule.option.lft_art_76':
+    'La tabla del art. 76 LFT (12 días el primer año, el mínimo legal)',
+  'policy.vacation_days_schedule.option.lft_art_76_plus_days':
+    'La tabla del art. 76 más un número fijo de días cada año, p. ej. lft_art_76_plus_days:2',
+  'policy.vacation_days_schedule.option.firm_table':
+    'Los días propios del despacho por año de servicio, p. ej. firm_table:14,16,18,20,22',
+
+  'policy.daily_salary_divisor.question':
+    'Para obtener el salario diario del sueldo anual, ¿el despacho lo divide entre 360 o entre 365?',
+  'policy.daily_salary_divisor.impact':
+    'Lo leen dos cálculos. El finiquito (finiquito-calculator.ts) paga con el salario diario que resulta el salario pendiente, el aguinaldo, los días de vacaciones y su prima, y arma sobre él el USMO del ISR de la separación. La provisión mensual de prestaciones (provisions-run.ts, `payroll accrue` y el cierre) devenga sobre él aguinaldo, vacaciones y prima. Un sueldo anual de 120,000.00 son 333.3333 al día con "360" y 328.7671 con "365": 15 días de aguinaldo son 5,000.00 o 4,931.51. No mueve la base de la prima de antigüedad, que divide entre treinta, o entre siete para quien cobra por semana, sea cual sea la respuesta (art. 89 LFT), ni la prueba del salario mínimo del ISR y del IMSS (minimum-wage-worker.ts), que sigue dividiendo entre 365 y se revisa aparte.',
+  'policy.daily_salary_divisor.rationale':
+    'Art. 89 LFT, tercer párrafo: «Cuando el salario se fije por semana o por mes, se dividirá entre siete o entre treinta, según el caso, para determinar el salario diario.» Un sueldo anual son doce sueldos mensuales, así que el salario diario de la ley es el sueldo anual ÷ 12 ÷ 30, es decir ÷ 360. Dividir entre 365 da un salario diario 1.37 % menor, y cada prestación que se paga sobre él queda corta en esa misma proporción; el despacho que paga sobre el año de calendario conserva esa respuesta.',
+  'policy.daily_salary_divisor.why':
+    'La ley divide un salario mensual entre treinta; algunas nóminas dividen el sueldo anual entre los 365 días del año. Las dos dan prestaciones distintas.',
+  'policy.daily_salary_divisor.what':
+    'Divido el sueldo anual entre 360 para obtener el salario diario del finiquito y de la provisión mensual.',
+  'policy.daily_salary_divisor.if_skipped':
+    'Divido entre 360, como el art. 89 LFT.',
+  'policy.daily_salary_divisor.option.360':
+    'El sueldo anual ÷ 360: doce meses de treinta días (art. 89 LFT)',
+  'policy.daily_salary_divisor.option.365':
+    'El sueldo anual ÷ 365: el año de calendario',
 
   'policy.usmo_isr_subsidy.question':
     'Para el ISR de la separación, ¿el ISR del último sueldo mensual ordinario (USMO) se toma bruto de tarifa, o neto del subsidio para el empleo?',
