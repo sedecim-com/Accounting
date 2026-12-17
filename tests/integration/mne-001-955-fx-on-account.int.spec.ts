@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { v4 as uuidv4 } from 'uuid';
 import { query, closeDatabase } from '../../src/database/connection.js';
-import { crearInquilino, type Fixture } from './helpers/tenant-fixture.js';
+import { crearInquilino, bankAccountIn, type Fixture } from './helpers/tenant-fixture.js';
 import { apartarCatalogos } from './helpers/catalogos-globales.js';
 import { drainAttestations } from '../../src/services/accounting/posting.js';
 import { issueInvoice } from '../../src/services/ar/invoice-service.js';
@@ -64,11 +64,11 @@ async function usdInvoice(subtotal: string, vat: string, terms: 'PUE' | 'PPD'): 
 }
 
 /** `amount` received on `day`, `applied` of it to `invoiceId`, the rest left on account. */
-const receive = (invoiceId: string, amount: string, applied: string, day = RECEIPT_DAY, extra: Record<string, unknown> = {}) =>
+const receive = async (invoiceId: string, amount: string, applied: string, day = RECEIPT_DAY, extra: Record<string, unknown> = {}) =>
   recordCustomerPayment(
     {
       entityId: f.entityId, paymentAmount: amount, paymentDate: day, paymentMethod: 'spei',
-      bankAccountId: null, onAccount: true, counterpartyId: customerId,
+      bankAccountId: await bankAccountIn(f), onAccount: true, counterpartyId: customerId,
       applications: [{ documentId: invoiceId, amountApplied: applied }],
       ...extra,
     },
