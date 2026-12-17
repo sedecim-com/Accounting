@@ -187,14 +187,27 @@ describe('CtaCatalogo 1.3', () => {
       expect(r.puedeEntregarse).toBe(true);
     });
 
-    it('`hasta_nivel_2` recorta el tercer nivel y lo apunta como omitido', () => {
+    it('`hasta_subcuenta_primer_nivel` keeps the cuenta de mayor and its first subaccount, and omits the level under it', () => {
+      // #1514: 100 is a header (a rubro), 100-01 the cuenta de mayor, 100-01-001
+      // its first subaccount and 100-01-001-01 one level too deep.
+      const withHeader = [
+        cuenta({ code: '100', account_level: 1, is_header: true }),
+        cuenta({ code: '100-01', account_level: 2, parent_code: '100', codigo_agrupador_sat: '102' }),
+        cuenta({ code: '100-01-001', account_level: 3, parent_code: '100-01', codigo_agrupador_sat: '102.01' }),
+        cuenta({ code: '100-01-001-01', account_level: 4, parent_code: '100-01-001', codigo_agrupador_sat: '102.01' }),
+      ];
+      const r = construirCatalogoCuentas(entrada(withHeader, { niveles: 'hasta_subcuenta_primer_nivel' }));
+      expect(r.filas.map((f) => f.NumCta)).toEqual(['100', '100-01', '100-01-001']);
+      expect(r.omitidas).toEqual([
+        { code: '100-01-001-01', name: 'Cuenta 100-01-001-01', motivo: 'fuera_del_alcance_de_niveles' },
+      ]);
+    });
+
+    it('the retired `hasta_nivel_2` no longer cuts at depth 2: like any unknown value it files everything', () => {
+      // `getPolicy` reads a stored `hasta_nivel_2` as the minimum; one that
+      // reaches the builder unread is not trimmed (policy-service, #1514).
       const r = construirCatalogoCuentas(entrada(arbol, { niveles: 'hasta_nivel_2' }));
-      expect(r.filas.map((f) => f.NumCta)).toEqual(['100', '100-01', '900']);
-      expect(r.omitidas).toContainEqual({
-        code: '100-01-001',
-        name: 'Cuenta 100-01-001',
-        motivo: 'fuera_del_alcance_de_niveles',
-      });
+      expect(r.filas).toHaveLength(4);
     });
 
     it('`las_que_se_mueven` arrastra la cadena ENTERA de padres, no un salto', () => {
