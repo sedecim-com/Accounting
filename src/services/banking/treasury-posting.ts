@@ -297,15 +297,19 @@ export interface DesgloseDeInteres {
 }
 
 /**
- * El interés bruto despejado desde lo que entró a la cuenta y la tasa de
- * retención.
+ * El interés bruto despejado desde lo que entró a la cuenta y la FRACCIÓN DEL
+ * INTERÉS que se quedó por el camino.
  *
- * `--rate` es el flag del catálogo, y lo que nombra es la tasa de RETENCIÓN de
- * ISR, no la tasa de interés: el interés no se calcula aquí —lo calculó el
- * banco y lo dice el extracto—, lo que se despeja es cuánto se quedó por el
- * camino. Bruto = neto / (1 − tasa), y la retención se obtiene RESTANDO por la
- * misma razón que el IVA de arriba: neto + retención tiene que dar el bruto
- * exacto o el asiento no cuadra contra el abono a 4310.
+ * NOTE(#1501): this is NOT the LIF rate and the CLI no longer reaches it. LISR
+ * art. 54 has the bank withhold the LIF rate «sobre el monto del capital que
+ * dé lugar al pago de los intereses» and state the tax withheld on its CFDI,
+ * so a rate applied to the interest gives another figure (the legal 0.009 on
+ * 7,583.33 of net interest gave 68.87 where the CFDI states 750.00).
+ * `bank interest post` takes the declared amount instead
+ * (`desglosarInteresConRetencionDeclarada`). Bruto = neto / (1 − fracción), y
+ * la retención se obtiene RESTANDO por la misma razón que el IVA de arriba:
+ * neto + retención tiene que dar el bruto exacto o el asiento no cuadra contra
+ * el abono a 4310.
  */
 export function desglosarInteres(netoRecibido: string, tasaRetencion: string, decimals = DEFAULT_DECIMALS): DesgloseDeInteres {
   const neto = dec(netoRecibido, 'el interés recibido');
@@ -375,13 +379,34 @@ export type TratamientoDeIva =
   /** El impuesto de cada movimiento, en pesos, por id. Lo que no aparece va sin IVA. */
   | { modo: 'importes'; porMovimiento: Readonly<Record<string, string>> };
 
-/** El espejo del anterior para la retención de ISR sobre intereses. */
+/**
+ * El espejo del anterior para la retención de ISR sobre intereses.
+ *
+ * #1501 · The bank withholds on the CAPITAL (LISR art. 54) and states the
+ * withholding on its CFDI, so the figure is read, never derived from the
+ * interest: `declarada` and `importes` are what `bank interest post` passes.
+ */
 export type TratamientoDeRetencion =
   /** El abono entró íntegro. El asiento sale sin línea de 1145. */
   | { modo: 'sin-retencion' }
-  /** El banco retuvo a esta tasa y depositó el neto. Se despeja el bruto. */
+  /**
+   * A fraction OF THE INTEREST, never the LIF rate (see `desglosarInteres`).
+   * Kept for callers that already hold that fraction; the CLI does not.
+   */
   | { modo: 'tasa'; tasa: string }
-  /** La retención de cada movimiento, en pesos, por id. */
+  /**
+   * The ISR withheld that the bank's CFDI states for the period's only
+   * credit. Zero means no credit of the period carried a withholding. With a
+   * non-zero amount and more than one credit to post, the run refuses and
+   * names them: how the withholding splits among credits is on the CFDI and
+   * cannot be derived from the net amounts.
+   */
+  | { modo: 'declarada'; withheld: string }
+  /**
+   * The withholding of each credit, by transaction id. Every credit to post
+   * must have one (0 when the bank withheld nothing on it) and every id must
+   * be an interest credit of the period: a missing amount is never read as 0.
+   */
   | { modo: 'importes'; porMovimiento: Readonly<Record<string, string>> };
 
 function aplicarTratamientoDeIva(
@@ -415,12 +440,60 @@ function aplicarTratamientoDeRetencion(
       return desglosarInteresConRetencionDeclarada(neto, '0', decimals);
     case 'tasa':
       return desglosarInteres(neto, tratamiento.tasa, decimals);
+    // `requireDeclaredWithholdings` already proved that the amount belongs to
+    // this credit (or is zero for all of them) and that every credit has one.
+    case 'declarada':
+      return desglosarInteresConRetencionDeclarada(neto, tratamiento.withheld, decimals);
     case 'importes':
       return desglosarInteresConRetencionDeclarada(
         neto,
         tratamiento.porMovimiento[transactionId] ?? '0',
         decimals
       );
+  }
+}
+
+/** How a credit is named in a refusal: its date, its amount and its id. */
+function nameCredit(credit: { id: string; date: string; amount: string }): string {
+  return `${credit.date} ${credit.amount} (${credit.id})`;
+}
+
+/**
+ * #1501 · The declared withholdings must answer for exactly the credits the
+ * run is about to post, before any of them is posted. A refusal names the
+ * credits, so the user can read each one's withholding on the bank's CFDI.
+ */
+function requireDeclaredWithholdings(
+  treatment: TratamientoDeRetencion,
+  period: string,
+  toPost: ReadonlyArray<{ id: string; date: string; amount: string }>,
+  periodIds: ReadonlySet<string>
+): void {
+  if (treatment.modo === 'declarada') {
+    if (dec(treatment.withheld, '--withheld').isZero()) return;
+    if (toPost.length > 1) {
+      throw new ValidationError({
+        key: 'error.VALIDATION_ERROR.bank_interest.withheld_per_credit',
+        params: { count: toPost.length, period, credits: toPost.map(nameCredit).join(', ') },
+      }, 'withheld');
+    }
+    return;
+  }
+  if (treatment.modo !== 'importes') return;
+  const declared = treatment.porMovimiento;
+  const unknownIds = Object.keys(declared).filter((id) => !periodIds.has(id));
+  if (unknownIds.length > 0) {
+    throw new ValidationError({
+      key: 'error.VALIDATION_ERROR.bank_interest.withheld_unknown_credit',
+      params: { count: unknownIds.length, ids: unknownIds.join(', '), period },
+    }, 'withheld');
+  }
+  const missing = toPost.filter((c) => !Object.prototype.hasOwnProperty.call(declared, c.id));
+  if (missing.length > 0) {
+    throw new ValidationError({
+      key: 'error.VALIDATION_ERROR.bank_interest.withheld_missing',
+      params: { count: missing.length, period, credits: missing.map(nameCredit).join(', ') },
+    }, 'withheld');
   }
 }
 
@@ -1290,6 +1363,11 @@ export async function contabilizarIntereses(
     let sumaRet = new Decimal(0);
     let sumaNeto = new Decimal(0);
 
+    // #1501 · Two passes: first what each credit is (skipped, with its reason,
+    // or to post), then the declared withholdings are checked against exactly
+    // the credits to post, and only then is anything posted. A refusal there
+    // leaves the month untouched instead of half posted.
+    const toPost: Array<{ row: FilaMovimiento; net: string }> = [];
     for (const mov of movs.rows) {
       const firmado = dec(mov.importe, `el movimiento ${mov.id}`);
       // Un interés ENTRA. Uno clasificado 'interest' que saca dinero es un
@@ -1347,11 +1425,21 @@ export async function contabilizarIntereses(
         });
         continue;
       }
+      toPost.push({ row: mov, net: firmado.toFixed(ESCALA) });
+    }
 
+    requireDeclaredWithholdings(
+      opts.retencion,
+      opts.periodo,
+      toPost.map(({ row, net }) => ({ id: row.id, date: row.fecha, amount: net })),
+      new Set(movs.rows.map((m) => m.id))
+    );
+
+    for (const { row: credit, net } of toPost) {
       const desglose = aplicarTratamientoDeRetencion(
         opts.retencion,
-        mov.id,
-        firmado.toFixed(ESCALA),
+        credit.id,
+        net,
         decimals
       );
       const roles = await roleAccounts(
@@ -1362,13 +1450,13 @@ export async function contabilizarIntereses(
           : (['producto_financiero'] as const)
       );
 
-      const etiqueta = mov.descripcion?.trim() || mov.contraparte?.trim() || 'Interest earned';
+      const label = credit.descripcion?.trim() || credit.contraparte?.trim() || 'Interest earned';
       const lineas: LineaDeAsiento[] = [
         {
           account_id: cuenta.gl_de_la_entidad,
           debit_amount: desglose.neto,
           credit_amount: null,
-          description: `Interest credited ${mov.fecha} (net) - ${etiqueta}`,
+          description: `Interest credited ${credit.fecha} (net) - ${label}`,
         },
       ];
       if (new Decimal(desglose.retencion).greaterThan(0)) {
@@ -1377,29 +1465,29 @@ export async function contabilizarIntereses(
           debit_amount: desglose.retencion,
           credit_amount: null,
           // Igual que el IVA de la comisión: la razón viaja en el asiento.
-          description: `ISR withheld by the bank - prepayment in our favour, NOT an expense - ${etiqueta}`,
+          description: `ISR withheld by the bank - prepayment in our favour, NOT an expense - ${label}`,
         });
       }
       lineas.push({
         account_id: requireRole(roles, 'producto_financiero'),
         debit_amount: null,
         credit_amount: desglose.bruto,
-        description: `Interest earned ${mov.fecha} (gross) - ${etiqueta}`,
+        description: `Interest earned ${credit.fecha} (gross) - ${label}`,
       });
 
       const asiento = await createJournalEntry(
         entityId,
-        fechaDelAsiento(mov.fecha),
+        fechaDelAsiento(credit.fecha),
         JournalEntryType.AUTO_RECONCILIATION,
-        `Interest earned ${mov.fecha} - ${cuenta.account_name} - ${etiqueta}`,
+        `Interest earned ${credit.fecha} - ${cuenta.account_name} - ${label}`,
         lineas,
         opts.userId,
         {
           autoPost: true,
           client,
           sourceType: ORIGEN_INTERES,
-          sourceId: mov.id,
-          reference: mov.fecha,
+          sourceId: credit.id,
+          reference: credit.fecha,
         }
       );
       atestar(tenantId, entityId, asiento.id);
@@ -1411,7 +1499,7 @@ export async function contabilizarIntereses(
       // entró al banco—, no el bruto: el bruto incluye una retención que nunca
       // pasó por la cuenta.
       await cotejarMovimientoConSuLinea(client, {
-        transactionId: mov.id,
+        transactionId: credit.id,
         entryId: asiento.id,
         cuentaGl: cuenta.gl_de_la_entidad,
         importe: desglose.neto,
@@ -1420,9 +1508,9 @@ export async function contabilizarIntereses(
       });
 
       contabilizados.push({
-        transactionId: mov.id,
-        fecha: mov.fecha,
-        descripcion: mov.descripcion,
+        transactionId: credit.id,
+        fecha: credit.fecha,
+        descripcion: credit.descripcion,
         bruto: desglose.bruto,
         retencion: desglose.retencion,
         neto: desglose.neto,
