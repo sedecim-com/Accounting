@@ -236,8 +236,15 @@ export const FLAG_DICTIONARY: Record<string, string | null> = {
   // vez es una decisión fiscal que nadie tomó—, así que la bandera tiene que
   // existir. Se escribe con el nombre del impuesto, como `--clabe` y
   // `--sat-bank-code` se escriben con el nombre de lo que nombran.
+  //
+  // #1501 · `--rate` is retired on `bank interest post`: the bank withholds
+  // the LIF rate on the CAPITAL (LISR art. 54), so a rate applied to the
+  // interest gave another figure. The leaf declares it only to refuse it, and
+  // takes `--withheld`, the ISR withheld that the bank's CFDI states, as an
+  // amount.
   '--rate': null,
   '--iva-rate': null,
+  '--withheld': null,
 
   // ── F06a · el activo y su corrida ─────────────────────────────────────
   //

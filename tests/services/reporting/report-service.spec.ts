@@ -1030,12 +1030,42 @@ describe('the result of the period belongs to equity', () => {
     await getBalanceSheet(ENTITY, { asOfDate: '2026-12-31' });
 
     const earningsSql = sql(1);
-    expect(earningsSql).toMatch(/account_type IN \('revenue', 'expense', 'contra_revenue'\)/);
+    // `contra_revenue` is not in accounts' CHECK: it never matched (#1504).
+    expect(earningsSql).toMatch(/account_type IN \('revenue', 'expense'\)/);
     // A closing entry debits revenue and credits expense, so a closed year
-    // nets to zero here on its own. Bounding by a fiscal-year start would
-    // double count it against retained earnings.
-    expect(earningsSql).not.toMatch(/fiscal_year|start_date/);
+    // nets to zero here on its own. The total is NOT bounded by a fiscal-year
+    // start, which would double count it against retained earnings: the
+    // fiscal years only split what is left (#1504).
+    expect(earningsSql).toMatch(/COALESCE\(\(SELECT SUM\(net\) FROM lines\), 0\) AS balance/);
     expect(params(1)).toEqual([ENTITY, '2026-12-31']);
+  });
+
+  // #1504 · NIF B-6 / C-11: the result of the year not yet closed is its own
+  // item. Hand figures: 2026 sold 500 never swept, 2027 sold 80; bank 580.
+  it('presents an earlier unswept year apart from the result of the period, and names it', async () => {
+    mockQuery.mockResolvedValueOnce({
+      rows: [{ id: 'a', code: '1110', name: 'Bancos', account_type: 'asset', fs_category: 'current_assets', balance: '580.0000' }],
+    });
+    mockQuery.mockResolvedValueOnce({
+      rows: [{ balance: '-580.0000', prior_years: '-500.0000', prior_end: '2026-12-31', years: [2026] }],
+    });
+    const bs = await getBalanceSheet(ENTITY, { asOfDate: '2027-02-28' });
+    expect(bs.equity.subsections.map((s) => [s.key, s.total])).toEqual([
+      ['unswept_prior_years', '500.0000'],
+      ['result_of_the_period', '80.0000'],
+    ]);
+    expect(bs.earned_capital.subsections).toEqual(['unswept_prior_years', 'result_of_the_period']);
+    expect(bs.unswept_prior_years).toEqual({ amount: '500.0000', through: '2026-12-31', years: [2026] });
+    expect(bs.equity.total).toBe('580.0000');
+    expect(bs.is_balanced).toBe(true);
+  });
+
+  it('a swept prior year leaves no prior-years line and no warning', async () => {
+    mockQuery.mockResolvedValueOnce({ rows: PERMANENT });
+    mockQuery.mockResolvedValueOnce({ rows: [{ balance: '-30.0000', prior_years: '0', prior_end: '2025-12-31', years: null }] });
+    const bs = await getBalanceSheet(ENTITY, { asOfDate: '2026-06-30' });
+    expect(bs.equity.subsections.map((s) => s.key)).toEqual(['result_of_the_period']);
+    expect(bs.unswept_prior_years).toBeUndefined();
   });
 
   it('omits the line entirely when there is nothing unclosed', async () => {

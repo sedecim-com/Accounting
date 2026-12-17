@@ -72,6 +72,8 @@ Abajo van las partidas que todo mes encuentra, en el orden en que salen ([`perio
 
 Cuenta las pólizas del periodo en `draft` o `pending_approval`. Es el bloqueador número uno de todo cierre, y casi siempre son borradores viejos que nadie revisó.
 
+Junto a ellas, los borradores de la IA que siguen en revisión con fecha dentro del periodo también bloquean: son operaciones de ese mes (RCFF art. 33 apartado B fr. I) y, sellado el mes, ya no tendrían dónde contabilizarse. El rechazo los nombra por su id. Lo aplica el motor, así que se niega igual por `mnemosine close` que por `POST /v1/fiscal-periods/:id/soft-close` y `/hard-close`.
+
 ```bash
 mnemosine ledger stale-draft list --days 7 --period 2026-08
 ```
