@@ -322,6 +322,22 @@ export interface EntradaFiniquito {
   salario_diario: string;
   /** Días de vacaciones de años ya cumplidos que quedaron sin disfrutar. */
   dias_vacaciones_pendientes?: number;
+  /**
+   * The art. 80 premium of the pending days above was already paid.
+   * Default false: the premium goes with the days unless it is stated paid
+   * (decision review #1509).
+   */
+  pending_vacation_premium_paid?: boolean;
+  /**
+   * Vacation days already taken in the CURRENT service year (default 0).
+   * They come off the proportional days the settlement pays (LFT art. 79).
+   */
+  vacation_days_taken_current_year?: number;
+  /**
+   * The art. 80 premium of those taken days was already paid with them.
+   * Default false: the premium of the year stays on every proportional day.
+   */
+  taken_vacation_premium_paid?: boolean;
   /** Política `dias_aguinaldo` (LFT art. 87 fija 15 como mínimo). */
   dias_aguinaldo_por_anio: number;
   /** Política `prima_vacacional_pct` (LFT art. 80 fija 0.25 como mínimo). */
@@ -371,9 +387,15 @@ export interface DesgloseFiniquito {
   aguinaldo_dias_trabajados: number;
   aguinaldo_dias: string;
   aguinaldo_importe: string;
+  /** The proportional days of the current service year the premium is computed on. */
   prima_vacacional_dias: string;
   prima_vacacional_importe: string;
+  /** Proportional vacation days of the current service year, less those taken (LFT art. 79). */
+  vacation_proportional_days: string;
+  vacation_proportional_amount: string;
   vacaciones_pendientes_importe: string;
+  /** The art. 80 premium of the pending days of completed years; zero when stated paid. */
+  vacation_pending_premium_amount: string;
   /** Días de prima de antigüedad: 12 por año de servicio (LFT art. 162 fr. I). */
   prima_antiguedad_dias: number;
   /** Base diaria ya topada por el art. 486, o null si no se pudo calcular. */
@@ -482,17 +504,46 @@ export function calcularFiniquito(entrada: EntradaFiniquito): DesgloseFiniquito 
   );
   const diasDelAnioDeServicio = Math.max(1, diasEntre(aniversario, siguienteAniversario));
   const primaDiasTrabajados = baja < alta ? 0 : diasInclusive(aniversario, baja);
-  const primaDias = new Decimal(diasVacacionesDelAnio)
+  const accruedVacationDays = new Decimal(diasVacacionesDelAnio)
     .times(primaDiasTrabajados)
     .dividedBy(diasDelAnioDeServicio);
-  const primaImporte = primaDias
-    .times(salarioDiario)
-    .times(new Decimal(entrada.prima_vacacional_pct));
+
+  // ── 3a · The proportional vacation days themselves (LFT art. 79 par. 2) ──
+  //
+  // When the employment ends before the service year is complete, the worker
+  // is owed pay in proportion to the time served. Until decision review #1509
+  // these days were computed only to price the premium and never paid: the
+  // total left out 4 361.64 in the review's case (third year, 199 days, 500
+  // a day).
+  //
+  // Days already taken in this service year were paid as vacation, so they
+  // come off. NOTE: the result never goes below zero. Days taken beyond what
+  // was accrued are an advance, and recovering it is a deduction from wages
+  // with its own limits (LFT art. 110 fr. I), not a negative line here.
+  const daysTaken = new Decimal(entrada.vacation_days_taken_current_year ?? 0);
+  const proportionalVacationDays = Decimal.max(0, accruedVacationDays.minus(daysTaken));
+  const proportionalVacationPay = proportionalVacationDays.times(salarioDiario);
+
+  // The premium is on the salaries of the vacation period (art. 80): on every
+  // proportional day, the taken ones included, unless the premium of those
+  // was stated paid with them. Unknown means owed: assuming it paid would
+  // take it from the worker on a guess.
+  const primaDias = entrada.taken_vacation_premium_paid
+    ? proportionalVacationDays
+    : accruedVacationDays;
+  const pct = new Decimal(entrada.prima_vacacional_pct);
+  const primaImporte = primaDias.times(salarioDiario).times(pct);
 
   // ── 4 · Vacaciones de años cumplidos que quedaron sin disfrutar ──
+  //
+  // Completed years only: the current one is 3a. Their art. 80 premium goes
+  // with them unless it is stated paid (decision review #1509).
   const vacacionesPendientes = new Decimal(entrada.dias_vacaciones_pendientes ?? 0).times(
     salarioDiario
   );
+  const pendingVacationPremium = entrada.pending_vacation_premium_paid
+    ? new Decimal(0)
+    : vacacionesPendientes.times(pct);
 
   // ── 5 · Prima de antigüedad (LFT art. 162) ──
   //
@@ -532,7 +583,9 @@ export function calcularFiniquito(entrada: EntradaFiniquito): DesgloseFiniquito 
     salarioImporte,
     aguinaldoImporte,
     primaImporte,
+    proportionalVacationPay,
     vacacionesPendientes,
+    pendingVacationPremium,
     primaAntiguedadImporte,
   ].map((d) => new Decimal(d.toFixed(DECIMALES)));
   const total = conceptos.reduce((suma, c) => suma.plus(c), new Decimal(0));
@@ -549,7 +602,10 @@ export function calcularFiniquito(entrada: EntradaFiniquito): DesgloseFiniquito 
     aguinaldo_importe: aguinaldoImporte.toFixed(DECIMALES),
     prima_vacacional_dias: primaDias.toFixed(DECIMALES),
     prima_vacacional_importe: primaImporte.toFixed(DECIMALES),
+    vacation_proportional_days: proportionalVacationDays.toFixed(DECIMALES),
+    vacation_proportional_amount: proportionalVacationPay.toFixed(DECIMALES),
     vacaciones_pendientes_importe: vacacionesPendientes.toFixed(DECIMALES),
+    vacation_pending_premium_amount: pendingVacationPremium.toFixed(DECIMALES),
     prima_antiguedad_dias: primaAntiguedadDias,
     prima_antiguedad_base_diaria: primaAntiguedadBase ? primaAntiguedadBase.toFixed(DECIMALES) : null,
     prima_antiguedad_importe: primaAntiguedadImporte.toFixed(DECIMALES),

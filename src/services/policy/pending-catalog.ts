@@ -2932,6 +2932,39 @@ export const POLICY_CATALOG: PolicySpec[] = [
     ifSkipped: 'The cost goes back to the expense accounts of the bill.',
     priority: 36,
   },
+  {
+    // MNE-001-898 (#1074, part 1) · A received note that names several bills
+    // does not say how much of it belongs to each (LIVA art. 7 asks it to
+    // identify the original invoices, not to break itself down). Reader:
+    // postReceivedCreditNote, through SPREAD_KEY (received-credit-note.ts).
+    key: 'received_credit_note_spread',
+    textKey: 'received_credit_note_spread',
+    category: 'contable',
+    question: "When a vendor's credit note names several of your bills, how is it spread over them?",
+    impact:
+      'Governs a received credit note posted from the inbox (`bill inbox run`) that names more than one bill of the entity. ' +
+      'With "hold" it waits in the inbox naming its bills. With "pro_rata_by_total" each bill takes a share in proportion ' +
+      'to its total; with "oldest_first" the oldest bill takes all it owes first. Each share lowers its bill and takes its ' +
+      "VAT out of where that bill's VAT is, in one entry per bill. A note on one bill posts the same under any answer.",
+    options: [
+      { value: 'hold', label: 'Hold it: the note waits and names its bills until someone decides' },
+      { value: 'pro_rata_by_total', label: "In proportion to each bill's total, the last bill taking the remainder cent" },
+      { value: 'oldest_first', label: 'Oldest bill first: each takes all it owes before the next' },
+    ],
+    defaultValue: 'hold',
+    defaultRationale:
+      'LIVA art. 7 asks the note to state the consideration and the VAT restituted and to identify the original invoices, ' +
+      'and the receiver takes that VAT off the creditable VAT of the month. A note over several invoices identifies them ' +
+      "but does not say how much of it belongs to each. Spreading it by a rule nobody chose could lower the wrong bill and " +
+      "move VAT out of the wrong month's credit; holding it moves nothing until the firm chooses or asks the vendor for one " +
+      'note per invoice.',
+    whyAsking:
+      'A vendor sometimes grants one rebate over several invoices. The CFDI lists them but does not break the rebate down, so the share of each is a criterion of your firm.',
+    whatIDo:
+      "When you run such a note from the inbox, I spread it over its bills as you choose here, lower each one by its share and take that share's VAT out of where its bill's VAT is. Until you choose, the note waits and names its bills.",
+    ifSkipped: 'A note over several bills waits in the inbox, naming them.',
+    priority: 36,
+  },
   // ---- F08a · Lo que el patrón paga y lo que el trabajador no recibió ----
 
   {
