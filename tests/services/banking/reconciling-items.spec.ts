@@ -5,7 +5,13 @@ vi.mock('../../../src/database/connection.js', () => ({
   withTransaction: vi.fn(),
 }));
 
+vi.mock('../../../src/services/audit/audit-log.js', () => ({
+  registrarAuditoria: vi.fn(),
+  tenantDe: vi.fn().mockResolvedValue('ten-1'),
+}));
+
 import { query, withTransaction } from '../../../src/database/connection.js';
+import { registrarAuditoria } from '../../../src/services/audit/audit-log.js';
 import {
   asignarPartida,
   clasificarPartidas,
@@ -21,6 +27,9 @@ import { clienteFalso, type ReglaConsulta } from '../../helpers/fake-pg.js';
 
 const mockQuery = query as unknown as Mock;
 const mockTx = withTransaction as unknown as Mock;
+const mockAudit = registrarAuditoria as unknown as Mock;
+/** Who changes an item (MNE-001-958): the CLI resolves the user and passes it. */
+const ACTOR = { userId: 'usr-1', reason: 'conciliación de marzo' };
 
 /**
  * LOS DOS ESCRITORES DE PARTIDAS CORREN BAJO TRANSACCIÓN, y su primera consulta
@@ -116,6 +125,7 @@ beforeEach(() => {
   mockQuery.mockReset();
   mockQuery.mockResolvedValue({ rows: [], rowCount: 0 });
   mockTx.mockReset();
+  mockAudit.mockReset();
 });
 
 // ============================================================
@@ -555,7 +565,7 @@ describe('clasificarPartidas', () => {
 describe('reclasificarPartida', () => {
   it('toma el candado de la SESIÓN antes de tocar nada', async () => {
     const f = bajoTransaccion([filaCruda({ tipo: 'cargo-del-banco', importe: '-50.0000' })]);
-    await reclasificarPartida('ent-1', 'ses-1', 'ri-1', { tipo: 'error-de-libros' });
+    await reclasificarPartida('ent-1', 'ses-1', 'ri-1', { tipo: 'error-de-libros' }, ACTOR);
     const candado = enTx(f, /SELECT status, to_char\(closed_at/);
     expect(candado?.sql, 'sin FOR UPDATE, close puede firmar aritmética obsoleta').toContain(
       'FOR UPDATE'
@@ -569,13 +579,13 @@ describe('reclasificarPartida', () => {
   it('no toca una sesión que ya está cerrada', async () => {
     bajoTransaccion([filaCruda()], { status: 'balanced', closed_at: '2026-04-30' });
     await expect(
-      reclasificarPartida('ent-1', 'ses-1', 'ri-1', { tipo: 'error-de-libros' })
+      reclasificarPartida('ent-1', 'ses-1', 'ri-1', { tipo: 'error-de-libros' }, ACTOR)
     ).rejects.toThrow(ConflictError);
   });
 
   it('dentro del mismo lado conserva la aportación', async () => {
     const f = bajoTransaccion([filaCruda({ tipo: 'cargo-del-banco', importe: '-50.0000' })]);
-    await reclasificarPartida('ent-1', 'ses-1', 'ri-1', { tipo: 'error-de-libros' });
+    await reclasificarPartida('ent-1', 'ses-1', 'ri-1', { tipo: 'error-de-libros' }, ACTOR);
     expect(enTx(f, /UPDATE reconciling_items/)?.params).toEqual([
       'error-de-libros', '-50.00', 'ri-1', 'ent-1', 'ses-1',
     ]);
@@ -584,7 +594,7 @@ describe('reclasificarPartida', () => {
   it('EXIGE el importe cuando el tipo cambia de lado', async () => {
     const f = bajoTransaccion([filaCruda({ tipo: 'cargo-del-banco', importe: '-50.0000' })]);
     await expect(
-      reclasificarPartida('ent-1', 'ses-1', 'ri-1', { tipo: 'error-del-banco' })
+      reclasificarPartida('ent-1', 'ses-1', 'ri-1', { tipo: 'error-del-banco' }, ACTOR)
     ).rejects.toThrow(/contribution/);
     expect(enTx(f, /UPDATE reconciling_items/)).toBeUndefined();
   });
@@ -593,39 +603,84 @@ describe('reclasificarPartida', () => {
     const f = bajoTransaccion([filaCruda({ tipo: 'cargo-del-banco', importe: '-50.0000' })]);
     await reclasificarPartida('ent-1', 'ses-1', 'ri-1', {
       tipo: 'error-del-banco', importe: '120.5000',
-    });
+    }, ACTOR);
     expect(enTx(f, /UPDATE reconciling_items/)?.params?.[1]).toBe('120.50');
   });
 
   it('rechaza una aportación de cero: no explicaría ninguna diferencia', async () => {
     bajoTransaccion([filaCruda({ tipo: 'cargo-del-banco' })]);
     await expect(
-      reclasificarPartida('ent-1', 'ses-1', 'ri-1', { tipo: 'cargo-del-banco', importe: '0' })
+      reclasificarPartida('ent-1', 'ses-1', 'ri-1', { tipo: 'cargo-del-banco', importe: '0' }, ACTOR)
     ).rejects.toThrow(ValidationError);
   });
 
   it('no reclasifica una partida ya resuelta', async () => {
     bajoTransaccion([filaCruda({ resuelta_at: '2026-04-02T10:00:00+00' })]);
     await expect(
-      reclasificarPartida('ent-1', 'ses-1', 'ri-1', { tipo: 'error-de-libros', importe: '-1' })
+      reclasificarPartida('ent-1', 'ses-1', 'ri-1', { tipo: 'error-de-libros', importe: '-1' }, ACTOR)
     ).rejects.toThrow(ConflictError);
   });
 
   it('una partida que no es de esta sesión no existe', async () => {
     bajoTransaccion([]);
     await expect(
-      reclasificarPartida('ent-1', 'ses-1', 'ri-ajena', { tipo: 'error-de-libros' })
+      reclasificarPartida('ent-1', 'ses-1', 'ri-ajena', { tipo: 'error-de-libros' }, ACTOR)
     ).rejects.toThrow(NotFoundError);
+  });
+
+  it('MNE-001-958: deja su fila update en la misma transacción, con quién, antes, después y motivo', async () => {
+    const f = bajoTransaccion([filaCruda({ tipo: 'cargo-del-banco', importe: '-50.0000' })]);
+    await reclasificarPartida('ent-1', 'ses-1', 'ri-1', { tipo: 'error-del-banco', importe: '50' }, ACTOR);
+    expect(mockAudit).toHaveBeenCalledTimes(1);
+    expect(mockAudit).toHaveBeenCalledWith(f.client, {
+      tenantId: 'ten-1', legalEntityId: 'ent-1', userId: 'usr-1', action: 'update',
+      entityType: 'reconciling_items', entityId: 'ri-1',
+      oldValues: { tipo: 'cargo-del-banco', importe: '-50.00' },
+      newValues: { tipo: 'error-del-banco', importe: '50.00' },
+      reason: 'conciliación de marzo',
+    });
+  });
+
+  it('MNE-001-958: una corrección rehusada no deja fila', async () => {
+    bajoTransaccion([filaCruda({ tipo: 'cargo-del-banco', importe: '-50.0000' })]);
+    await expect(
+      reclasificarPartida('ent-1', 'ses-1', 'ri-1', { tipo: 'error-del-banco' }, ACTOR)
+    ).rejects.toThrow(ValidationError);
+    expect(mockAudit).not.toHaveBeenCalled();
   });
 });
 
 describe('asignarPartida', () => {
+  it('MNE-001-958: deja su fila update con sólo las columnas que movió, antes y después', async () => {
+    const f = bajoTransaccion([filaCruda({ responsable: 'caja', escalamiento: 'avisado' })]);
+    await asignarPartida('ent-1', 'ses-1', 'ri-1', { fechaEsperada: '2026-07-01', escalamiento: 'ninguno' },
+      { userId: 'usr-1' });
+    expect(mockAudit).toHaveBeenCalledWith(f.client, {
+      tenantId: 'ten-1', legalEntityId: 'ent-1', userId: 'usr-1', action: 'update',
+      entityType: 'reconciling_items', entityId: 'ri-1',
+      oldValues: { fecha_esperada: null, escalamiento: 'avisado' },
+      newValues: { fecha_esperada: '2026-07-01', escalamiento: 'ninguno' },
+      reason: null,
+    });
+    // The before is read under the session's lock, not ahead of it.
+    expect(f.consultas[0].sql).toContain('FOR UPDATE');
+  });
+
+  it('MNE-001-958: una partida que no es de esta sesión no se asigna ni deja fila', async () => {
+    const f = bajoTransaccion([]);
+    await expect(
+      asignarPartida('ent-1', 'ses-1', 'ri-ajena', { responsable: 'caja' }, ACTOR)
+    ).rejects.toThrow(NotFoundError);
+    expect(enTx(f, /UPDATE reconciling_items/)).toBeUndefined();
+    expect(mockAudit).not.toHaveBeenCalled();
+  });
+
   it('escribe responsable y fecha esperada, que es lo que hace perseguible una partida', async () => {
     const f = bajoTransaccion([filaCruda()]);
     await asignarPartida('ent-1', 'ses-1', 'ri-1', {
       responsable: 'tesorería',
       fechaEsperada: '2026-07-01',
-    });
+    }, ACTOR);
     const update = enTx(f, /UPDATE reconciling_items/);
     expect(update?.sql).toContain('responsable = $1');
     expect(update?.sql).toContain('fecha_esperada = $2::date');
@@ -638,35 +693,35 @@ describe('asignarPartida', () => {
     // lectura de `close` y su UPDATE; sobre una sesión cerrada, el desglose
     // vivo se separa del resumen congelado sin que nadie haya reabierto nada.
     const f = bajoTransaccion([filaCruda()]);
-    await asignarPartida('ent-1', 'ses-1', 'ri-1', { fechaEsperada: '2026-07-01' });
+    await asignarPartida('ent-1', 'ses-1', 'ri-1', { fechaEsperada: '2026-07-01' }, ACTOR);
     expect(f.consultas[0].sql).toContain('FOR UPDATE');
     expect(enTx(f, /UPDATE reconciling_items/)?.sql).toContain("s.status = 'in_progress'");
 
     bajoTransaccion([filaCruda()], { status: 'balanced', closed_at: '2026-04-30' });
     await expect(
-      asignarPartida('ent-1', 'ses-1', 'ri-1', { fechaEsperada: '2026-07-01' })
+      asignarPartida('ent-1', 'ses-1', 'ri-1', { fechaEsperada: '2026-07-01' }, ACTOR)
     ).rejects.toThrow(ConflictError);
   });
 
   it('NO deja marcar "vencido" a mano: lo dice el calendario', async () => {
     await expect(
-      asignarPartida('ent-1', 'ses-1', 'ri-1', { escalamiento: 'vencido' })
+      asignarPartida('ent-1', 'ses-1', 'ri-1', { escalamiento: 'vencido' }, ACTOR)
     ).rejects.toThrow(/is not set by hand/);
   });
 
   it('acepta "avisado", que es el hecho humano que ninguna fecha sabe', async () => {
     const f = bajoTransaccion([filaCruda()]);
-    await asignarPartida('ent-1', 'ses-1', 'ri-1', { escalamiento: 'avisado' });
+    await asignarPartida('ent-1', 'ses-1', 'ri-1', { escalamiento: 'avisado' }, ACTOR);
     expect(enTx(f, /UPDATE reconciling_items/)?.params?.[0]).toBe('avisado');
   });
 
   it('rechaza una fecha esperada que no es YYYY-MM-DD', async () => {
     await expect(
-      asignarPartida('ent-1', 'ses-1', 'ri-1', { fechaEsperada: '01/07/2026' })
+      asignarPartida('ent-1', 'ses-1', 'ri-1', { fechaEsperada: '01/07/2026' }, ACTOR)
     ).rejects.toThrow(ValidationError);
   });
 
   it('rechaza una llamada que no asigna nada', async () => {
-    await expect(asignarPartida('ent-1', 'ses-1', 'ri-1', {})).rejects.toThrow(ValidationError);
+    await expect(asignarPartida('ent-1', 'ses-1', 'ri-1', {}, ACTOR)).rejects.toThrow(ValidationError);
   });
 });
