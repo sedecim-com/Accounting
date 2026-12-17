@@ -93,9 +93,10 @@ function fechaDelPago(pago: PagoREP, fechaCfdi: Date): Date {
  * c_FormaPago → the `payment_method` vocabulary of the tables, and the
  * allow-list of MNE-001-948 (#1079): only these forms move money, so only
  * these create a payment. 02, 03, 04 and 28 move the bank; 01 moves the cash
- * box. Any other form (17 compensación, 12 dación, 15 condonación…) settles a
- * document without money, and a node that states one, or none, waits for a
- * person (`ownAccountOf`).
+ * box; a received 04 moves the entity's credit card (#1512). Any other form
+ * (17 compensación, 12 dación, 15 condonación…) settles a document without
+ * money, and a node that states one, or none, waits for a person
+ * (`ownAccountOf`).
  *
  * The two sides do not admit the same values (AP has no debit_card).
  */
@@ -107,6 +108,7 @@ const FORMA_PAGO: Partial<Record<string, { ap: string; ar: string }>> = {
   '28': { ap: 'other', ar: 'debit_card' },
 };
 const CASH_FORM = '01';
+const CARD_FORM = '04';
 
 /** A review reason written by key, in the language the others are stored in. */
 const reason = (key: ErrorMessageKey['key'], params: NonNullable<ErrorMessageKey['params']>): string =>
@@ -145,15 +147,20 @@ function identifiersOf(account: OwnAccountRow): string[] {
  *
  *   · a form off the allow-list, or none: waits;
  *   · 01: the entity's one active petty-cash account, or waits;
- *   · 02, 03, 04, 28: with at most one active account where bank money sits,
- *     `null`, the `banco` role as before; with several, the one the receipt
+ *   · 04 received (#1512): the entity's one active credit-card account, or
+ *     the one whose whole number CtaOrdenante states, or waits. LISR art. 27
+ *     fr. III lists the credit card as a means of payment of its own, and
+ *     LIVA art. 1o.-B, fourth paragraph, dates a card payment on the day the
+ *     card is accepted: what it moves is the card's liability, not the bank;
+ *   · 02, 03, 04 issued, 28: with at most one active account where bank
+ *     money sits, `null`, the `banco` role as before; with several, the one the receipt
  *     names (CtaOrdenante when received, CtaBeneficiario when issued) by its
  *     whole CLABE, number or IBAN, or waits. Never the last four digits: a
  *     guess would move the wrong account.
  *
  * A credit card is a liability, not an account bank money leaves, so it does
- * not count among them (paying a vendor by card still credits the bank: #1079,
- * out of scope). One read of the entity's active accounts, by its index.
+ * not count among the bank accounts. An issued 04 is the customer's card: the
+ * money reaches the bank. One read of the entity's active accounts, by its index.
  */
 async function ownAccountOf(
   entityId: string,
@@ -182,6 +189,20 @@ async function ownAccountOf(
     return boxes.length === 1
       ? { method, bankAccountId: boxes[0].id }
       : { review: reason('error.CFDI_REQUIERE_DECISION.rep_cash_box', { count: boxes.length, command }) };
+  }
+  if (form === CARD_FORM && lado === 'ap') {
+    const cards = active.rows.filter((a) => a.account_type === 'credit-card');
+    const named = bare(pago.payerAccount);
+    const card = cards.length === 1 ? cards : cards.filter((a) => named !== '' && identifiersOf(a).includes(named));
+    if (card.length === 1) return { method, bankAccountId: card[0].id };
+    return {
+      review: reason('error.CFDI_REQUIERE_DECISION.rep_credit_card', {
+        count: cards.length,
+        named: named === '' ? 'no' : 'yes',
+        last4: named.slice(-4),
+        command,
+      }),
+    };
   }
   const banks = active.rows.filter((a) => a.account_type !== 'petty-cash' && a.account_type !== 'credit-card');
   if (banks.length <= 1) return { method, bankAccountId: null };
