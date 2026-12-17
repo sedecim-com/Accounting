@@ -1452,13 +1452,17 @@ async function cobroParaEscribir(
  * bank cashed the receipt's check either, even when that cashing posted no
  * entry. An unapply is not held to it: it re-parks what its row stores, and a
  * row that released at the cashing has the cashing's entry above it.
+ *
+ * Decision review #1512 · A reversal is one more event, held to both bounds:
+ * it mirrors every entry the receipt posted, the pair a note's reversal left
+ * after the cashing (MNE-001-612) among them, so that pair is its floor too.
  */
 async function receiptEventDate(
   client: pg.PoolClient,
   entityId: string,
   receipt: PagoVivo,
   given: string | undefined,
-  event: 'apply' | 'unapply' | 'transfer'
+  event: 'apply' | 'unapply' | 'transfer' | 'reverse'
 ): Promise<string> {
   const today = await todayFor({ tenantId: await tenantDe(client, entityId), entityId }, { client });
   const date = given === undefined ? today : toCalendarDate(given);
@@ -1472,6 +1476,7 @@ async function receiptEventDate(
       WHERE entity_id = $1 AND status = 'posted'
         AND ((source_id = $2
               AND source_type IN ('customer_payment', 'receipt_application', 'receipt_unapplication', 'customer_cheque_cashing'))
+          OR (source_id = $2 AND source_type = 'held_restitution_reversal' AND $3::boolean)
           OR (source_type = '${CUSTOMER_CREDIT_TRANSFER_SOURCE}' AND source_id IN (
                 SELECT t.id FROM customer_payments t WHERE t.entity_id = $1 AND t.transferred_from_payment_id = $2))
           -- MNE-001-499: so is its mirror, which gave the credit back on its own day.
@@ -1479,7 +1484,7 @@ async function receiptEventDate(
                 SELECT o.id FROM journal_entries o
                   JOIN customer_payments t ON t.id = o.source_id AND t.entity_id = $1 AND t.transferred_from_payment_id = $2
                  WHERE o.entity_id = $1 AND o.source_type = '${CUSTOMER_CREDIT_TRANSFER_SOURCE}'))`,
-    [entityId, receipt.id]
+    [entityId, receipt.id, event === 'reverse']
   );
   const recorded = toCalendarDate(receipt.payment_date);
   const since = last.rows[0]?.d && last.rows[0].d > recorded ? last.rows[0].d : recorded;
@@ -2558,6 +2563,8 @@ export interface ResultadoReversa {
   causeDefaulted: boolean;
   /** Keys of what the accountant should read before confirming; the dry run returns the same. */
   warnings: TranslationKey[];
+  /** Decision review #1512: the reversal's day, which dates its mirrors, its corrections and its closures. */
+  date: string;
 }
 
 /**
@@ -2876,11 +2883,19 @@ async function vatKeptByReversal(
  * account left it in 2150 and out of 2120; the mirrors take the cash away, so
  * another entry of its own takes that restitution out of 2150 again
  * (`postReceiptReversalRestitutionEntry`).
+ *
+ * Decision review #1512 · `date` is the day the check bounced or the money
+ * was given back (RCFF art. 33 apartado B fr. I: the month of the operation;
+ * LIVA art. 7o.: a restitution counts in the month it happens). By default
+ * today in the entity's zone, never in the future nor before the receipt's
+ * last posted event or its check's cashing (`receiptEventDate`). It dates
+ * every mirror and both IVA corrections (MNE-001-1195), and it is the day of
+ * `reversed_at` and of the closed allocations (`reversalInstant`).
  */
 export async function reverseCustomerPayment(
   entityId: string,
   paymentId: string,
-  args: { reason: string; cause?: string; feeAmount?: string },
+  args: { reason: string; cause?: string; feeAmount?: string; date?: string },
   userId: string,
   opts: OpcionesPago = {}
 ): Promise<ResultadoReversa> {
@@ -2897,8 +2912,10 @@ export async function reverseCustomerPayment(
 
   const correr = async (client: pg.PoolClient): Promise<ResultadoReversa> => {
     const pago = await cobroParaEscribir(client, entityId, paymentId);
+    const date = await receiptEventDate(client, entityId, pago, args.date, 'reverse');
+    const at = await reversalInstant(client, date);
     if (pago.payment_method === BALANCE_TRANSFER_METHOD) {
-      const result = await reverseCreditTransfer(client, entityId, pago, args, userId);
+      const result = await reverseCreditTransfer(client, entityId, pago, args, userId, { date, at });
       if (opts.dryRun) throw new EnsayoEvento(result);
       return result;
     }
@@ -2945,7 +2962,7 @@ export async function reverseCustomerPayment(
     const reversals: ResultadoReversa['reversals'] = [];
     const attestations: ResultadoReversa['attestations'] = [];
     for (const je of asientos.rows) {
-      const { reversal } = await voidJournalEntryInTx(client, je.id, userId, note);
+      const { reversal } = await voidJournalEntryInTx(client, je.id, userId, note, date);
       if (reversal) {
         reversals.push({ entryNumber: reversal.entry_number, of: je.entry_number });
         attestations.push({ entityId, entryId: reversal.id });
@@ -3007,10 +3024,10 @@ export async function reverseCustomerPayment(
     // every one of them; a miss refuses the whole reversal (MNE-001-584).
     const closed = await client.query(
       `UPDATE payment_allocations
-          SET unapplied_at = NOW(), unapplied_by = $1, unapply_reason = $2
+          SET unapplied_at = $6::timestamptz, unapplied_by = $1, unapply_reason = $2
         WHERE id = ANY($3::uuid[]) AND unapplied_at IS NULL
           AND payment_id = (SELECT id FROM customer_payments WHERE id = $4 AND entity_id = $5)`,
-      [userId, note, vivas.rows.map((r) => r.id), paymentId, entityId]
+      [userId, note, vivas.rows.map((r) => r.id), paymentId, entityId, at]
     );
     if (closed.rowCount !== vivas.rows.length) {
       throw new AccountingError('REVERSE_RACE', `${pago.payment_number} changed while it was being reversed; nothing was written.`);
@@ -3018,7 +3035,7 @@ export async function reverseCustomerPayment(
     if (kept.amount.greaterThan('0.005')) {
       const correction = await postReceiptReversalVatEntry(
         client, { id: paymentId, entity_id: entityId, payment_number: pago.payment_number },
-        atMinorUnit(kept.amount).toFixed(4), kept.notes, userId
+        atMinorUnit(kept.amount).toFixed(4), kept.notes, userId, date
       );
       attestations.push({ entityId, entryId: correction.id });
     }
@@ -3028,18 +3045,20 @@ export async function reverseCustomerPayment(
       .filter((x) => !x.held && new Decimal(x.iva).greaterThan('0.005'));
     if (restituted.length > 0) {
       const correction = await postReceiptReversalRestitutionEntry(
-        client, { id: paymentId, entity_id: entityId, payment_number: pago.payment_number }, restituted, userId
+        client, { id: paymentId, entity_id: entityId, payment_number: pago.payment_number }, restituted, userId, date
       );
       attestations.push({ entityId, entryId: correction.id });
     }
 
     // The write that carries the cause: entity, state and one row, or nothing (invariant 3).
+    // A cause stated with the reversal is stated at its instant: a later one
+    // reads `reversal_cause_stated_at > reversed_at` (MNE-001-511).
     const written = await client.query(
-      `UPDATE customer_payments SET status = 'reversed', reversed_at = NOW(),
+      `UPDATE customer_payments SET status = 'reversed', reversed_at = $4::timestamptz,
               reversal_cause = $3::varchar,
-              reversal_cause_stated_at = CASE WHEN $3::varchar IS NULL THEN NULL ELSE NOW() END
+              reversal_cause_stated_at = CASE WHEN $3::varchar IS NULL THEN NULL ELSE $4::timestamptz END
         WHERE id = $1 AND entity_id = $2 AND status = '${ESTADO}'`,
-      [paymentId, entityId, cause]
+      [paymentId, entityId, cause, at]
     );
     if (written.rowCount !== 1) {
       throw new AccountingError('REVERSE_RACE', `${pago.payment_number} changed while it was being reversed; nothing was written.`);
@@ -3056,6 +3075,7 @@ export async function reverseCustomerPayment(
       newValues: {
         evento: 'reverse',
         status: 'reversed',
+        date,
         reversal_cause: cause,
         asientos_reversados: reversals.length,
         facturas_reabiertas: documentosReabiertos.length,
@@ -3065,7 +3085,7 @@ export async function reverseCustomerPayment(
 
     const salida: ResultadoReversa = {
       paymentId, paymentNumber: pago.payment_number, reversals, attestations, documentosReabiertos,
-      cause, causeDefaulted, warnings,
+      cause, causeDefaulted, warnings, date,
     };
     if (opts.dryRun) throw new EnsayoEvento(salida);
     return salida;
@@ -3080,13 +3100,15 @@ export async function reverseCustomerPayment(
  * transfer moved no money, so no cause is stated. Refused while any of it is applied, and while its
  * unapplies left its cash carrying IVA or IEPS they kept caused (574/590): the source would get the cash
  * back without that tax. Its applications and unapplications stay, each a fact, each pair netting.
+ * Decision review #1512: dated as a receipt's reversal, `date` on its mirror and `at` on `reversed_at`.
  */
 async function reverseCreditTransfer(
   client: pg.PoolClient,
   entityId: string,
   row: PagoVivo,
   args: { reason: string; cause?: string },
-  userId: string
+  userId: string,
+  when: { date: string; at: string }
 ): Promise<ResultadoReversa> {
   const receipt = row.payment_number;
   if (args.cause !== undefined) throw new ValidationError({ key: 'receipt.reverse.transfer_cause', params: { receipt } });
@@ -3107,18 +3129,17 @@ async function reverseCreditTransfer(
       !new Decimal(advance?.iva ?? 0).equals(row.advance_iva_amount ?? 0);
   if (carries) throw new ValidationError({ key: 'receipt.reverse.transfer_carries_caused', params: { receipt } });
 
-  // Dated today in the entity's zone, the floor `receiptEventDate` reads for the source's next event.
+  // Its mirror is one more event of the source: `receiptEventDate` reads its day as the source's floor.
   const original = (await client.query<JournalEntry>(
     'SELECT * FROM journal_entries WHERE id = $1 AND entity_id = $2 FOR UPDATE', [row.journal_entry_id, entityId]
   )).rows[0];
-  const today = await todayFor({ tenantId: await tenantDe(client, entityId), entityId }, { client });
   const reversal = await reverseWithinTransaction(
-    client, original, userId, `Reversal of ${original.entry_number}: ${args.reason}`, today
+    client, original, userId, `Reversal of ${original.entry_number}: ${args.reason}`, when.date
   );
   const written = await client.query(
-    `UPDATE customer_payments SET reversed_at = NOW(), status = 'reversed'
+    `UPDATE customer_payments SET reversed_at = $3::timestamptz, status = 'reversed'
       WHERE id = $1 AND entity_id = $2 AND status = '${ESTADO}' AND payment_method = '${BALANCE_TRANSFER_METHOD}'`,
-    [row.id, entityId]
+    [row.id, entityId, when.at]
   );
   if (written.rowCount !== 1) {
     throw new AccountingError('REVERSE_RACE', `${receipt} changed while it was being reversed; nothing was written.`);
@@ -3131,16 +3152,48 @@ async function reverseCreditTransfer(
     entityType: 'customer_payments',
     entityId: row.id,
     oldValues: { status: ESTADO },
-    newValues: { evento: 'reverse', status: 'reversed', journal_entry_id: reversal.id },
+    newValues: { evento: 'reverse', status: 'reversed', date: when.date, journal_entry_id: reversal.id },
     reason: args.reason,
   });
   return {
     paymentId: row.id, paymentNumber: receipt,
     reversals: [{ entryNumber: reversal.entry_number, of: original.entry_number }],
     attestations: [{ entityId, entryId: reversal.id }],
-    documentosReabiertos: [], cause: null, causeDefaulted: false, warnings: [],
+    documentosReabiertos: [], cause: null, causeDefaulted: false, warnings: [], date: when.date,
   };
 }
+
+/**
+ * Decision review #1512 · What `reversed_at` and the reversal's closed
+ * allocations hold: the reversal's day, at the time of day it is written
+ * (both in the session's zone, as every `::date` reader casts them). The day
+ * is what `receipt reverse --date` states; the time keeps the reversal's
+ * closure apart from an unapply of the same day, which writes its day at
+ * midnight (MNE-001-460), so `CLOSED_BY_REVERSAL` (the IVA paper) still reads
+ * the equality `unapplied_at = reversed_at` as the reversal's alone. Read once
+ * as text, so every column gets the same microsecond. Dated the session's
+ * today, it is the transaction's NOW(), what these columns held before; what
+ * needs the instant the reversal was WRITTEN reads its mirror's `created_at`
+ * (`REVERSAL_WRITTEN`).
+ */
+async function reversalInstant(client: pg.PoolClient, date: string): Promise<string> {
+  const { rows: [r] } = await client.query<{ at: string }>(
+    `SELECT ($1::date + (NOW() - date_trunc('day', NOW())))::timestamptz::text AS at`, [date]
+  );
+  return r.at;
+}
+
+/**
+ * Decision review #1512 · The instant a receipt `cp`'s reversal was written:
+ * the `created_at` of the mirror of its own entry, which the reversal posts
+ * in its transaction (so it equals the NOW() `reversed_at` held before);
+ * `reversed_at` for a receipt with no mirrored entry. `entity` is the SQL
+ * placeholder of the entity, so both reads are scoped.
+ */
+const REVERSAL_WRITTEN = (entity: string): string =>
+  `COALESCE((SELECT m.created_at FROM journal_entries o
+               JOIN journal_entries m ON m.id = o.reversed_by_entry_id AND m.entity_id = ${entity}
+              WHERE o.id = cp.journal_entry_id AND o.entity_id = ${entity}), cp.reversed_at)`;
 
 export interface StatedReversalCause {
   paymentId: string;
@@ -3275,7 +3328,9 @@ export interface ClosedOrphanAllocation {
  * (`CLOSED_BY_REVERSAL`), while any other date reads as an unapply and would
  * take the row's IVA share out a second time. A receipt that is not reversed,
  * or a live row created after the reversal (which its sum never reopened),
- * is refused. The person's reason goes to the audit row.
+ * is refused. The person's reason goes to the audit row. "After" is read
+ * against the instant the reversal was written, its mirror's, since
+ * `reversed_at` carries the reversal's day (#1512, `REVERSAL_WRITTEN`).
  */
 export async function closeOrphanAllocation(
   entityId: string,
@@ -3306,7 +3361,7 @@ export async function closeOrphanAllocation(
 
     const live = await client.query<{ id: string; total: string; after: boolean }>(
       `SELECT pa.id, (pa.amount_applied + pa.withholding_isr_amount + pa.withholding_iva_amount)::text AS total,
-              pa.created_at > cp.reversed_at AS after
+              pa.created_at > ${REVERSAL_WRITTEN('$2')} AS after
          FROM payment_allocations pa
          JOIN customer_payments cp ON cp.id = pa.payment_id AND cp.entity_id = $2
         WHERE pa.payment_id = $1 AND pa.invoice_id = $3 AND pa.unapplied_at IS NULL
@@ -3327,7 +3382,7 @@ export async function closeOrphanAllocation(
       `UPDATE payment_allocations pa
           SET unapplied_at = cp.reversed_at, unapplied_by = $1, unapply_reason = $2
          FROM customer_payments cp
-        WHERE pa.id = ANY($3::uuid[]) AND pa.unapplied_at IS NULL AND pa.created_at <= cp.reversed_at
+        WHERE pa.id = ANY($3::uuid[]) AND pa.unapplied_at IS NULL AND pa.created_at <= ${REVERSAL_WRITTEN('$5')}
           AND cp.id = pa.payment_id AND cp.id = $4 AND cp.entity_id = $5 AND cp.status = 'reversed'`,
       [userId, `Closed after reversal: ${args.reason}`, ids, paymentId, entityId]
     );
