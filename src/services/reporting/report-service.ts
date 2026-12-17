@@ -2044,6 +2044,66 @@ export async function queryEntryMovementsTouching(
   return r.rows;
 }
 
+/** One line of an asset disposal, with the columns the statement classifies by. */
+export interface DisposalMovementRow extends EntryAccountMovementRow {
+  account_type: string;
+  account_subtype: string | null;
+  fs_category: string | null;
+  cash_flow_activity: string | null;
+}
+
+/**
+ * Decision review #1504 · debits and credits per posted entry and account,
+ * leaving out `excludeAccountIds` (the cash), of the entries in the range that
+ * dispose of an asset and of the entries that reverse one (`asset restore`).
+ *
+ * An entry disposes of an asset when the draft its `source_id` names was
+ * produced by `producer` (ASSET_DISPOSAL_PRODUCER, asset-disposal-link.ts),
+ * posted that very entry and carries the stored reference of an asset of the
+ * entity: the test `disposedAssetOfEntry` makes there, without asking whether
+ * the asset is still disposed, since a statement reads what was posted in its
+ * range. The mirror carries no draft of its own and is found by
+ * `reverses_entry_id`, as in queryMovementFromSourceOnAccounts; every row is
+ * bound to the entity, the original's too.
+ */
+export async function queryAssetDisposalMovements(
+  entityId: string,
+  opts: { startDate: string; endDate: string; excludeAccountIds: readonly string[]; producer: string }
+): Promise<DisposalMovementRow[]> {
+  const r = await query<DisposalMovementRow>(
+    `SELECT jel.journal_entry_id AS entry_id, je.entry_number,
+            je.entry_date::text AS entry_date, je.description,
+            a.id AS account_id, a.code, a.name,
+            a.account_type, a.account_subtype, a.fs_category, a.cash_flow_activity,
+            COALESCE(SUM(COALESCE(jel.debit_amount, 0)), 0)::text AS debit_total,
+            COALESCE(SUM(COALESCE(jel.credit_amount, 0)), 0)::text AS credit_total
+       FROM accounts a
+       JOIN (journal_entry_lines jel
+             JOIN journal_entries je
+               ON je.id = jel.journal_entry_id
+              AND je.entity_id = $1
+              AND je.status = 'posted'
+              AND je.entry_date BETWEEN $2 AND $3)
+         ON jel.account_id = a.id
+      WHERE a.entity_id = $1
+        AND NOT (a.id = ANY($4::uuid[]))
+        AND EXISTS (SELECT 1 FROM journal_entries o
+                      JOIN ai_drafts d
+                        ON d.id = o.source_id AND d.entity_id = $1
+                       AND d.ai_model = $5 AND d.journal_entry_id = o.id
+                      JOIN fixed_assets fa
+                        ON fa.entity_id = $1 AND d.payload ->> 'reference' = 'asset-dispose:' || fa.id::text
+                     WHERE o.id = COALESCE(je.reverses_entry_id, je.id)
+                       AND o.entity_id = $1
+                       AND o.source_type = 'ai_draft')
+      GROUP BY jel.journal_entry_id, je.entry_number, je.entry_date, je.description,
+               a.id, a.code, a.name, a.account_type, a.account_subtype, a.fs_category, a.cash_flow_activity
+      ORDER BY je.entry_date, je.entry_number COLLATE "C", a.code COLLATE "C"`,
+    [entityId, opts.startDate, opts.endDate, [...opts.excludeAccountIds], opts.producer]
+  );
+  return r.rows;
+}
+
 export interface OpeningAndMovementRow {
   /** Accumulated posted balance (debit − credit) before `startDate`. */
   opening: string;
@@ -2451,9 +2511,43 @@ export async function queryIepsTakenByRows(
 // ------------------------------------------------------------
 
 /**
+ * SQL: a bank account's GL line in the account's own currency, debit-positive
+ * (`amount`), and the condition that keeps only the lines that count in that
+ * currency (`counts`). `line` and `bank` are the aliases of
+ * `journal_entry_lines` and `bank_accounts`, `entityParam` the placeholder of
+ * the entity id (the functional currency is read in the SQL, as in
+ * `bookAmountDueSql`).
+ *
+ * Decision review #1501 · RCFF art. 33 apartado A fr. IV and apartado B fr.
+ * XIV: deposits and withdrawals are reconciled against the bank's statement,
+ * and a foreign-currency account's statement is in that currency. Such an
+ * account reads its lines' foreign columns in its own currency; a line with no
+ * foreign amount in it (the closing revaluation, which moves only the
+ * functional book value) is no money the bank moved and is left out. An
+ * account in the functional currency reads the functional columns, as before.
+ * One expression for the book balance and both book-item readers, so the
+ * three never weigh a line differently.
+ */
+export function bankLineInAccountCurrencySql(
+  line: string,
+  bank: string,
+  entityParam: string
+): { amount: string; counts: string } {
+  const functional = `(SELECT functional_currency FROM legal_entities WHERE id = ${entityParam})`;
+  return {
+    amount:
+      `CASE WHEN ${bank}.currency_code = ${functional} ` +
+      `THEN COALESCE(${line}.debit_amount, 0) - COALESCE(${line}.credit_amount, 0) ` +
+      `ELSE COALESCE(${line}.foreign_debit, 0) - COALESCE(${line}.foreign_credit, 0) END`,
+    counts: `(${bank}.currency_code = ${functional} OR ${line}.currency_code = ${bank}.currency_code)`,
+  };
+}
+
+/**
  * The book balance of a bank account up to a date: the posted lines on its
  * GL account, debit-positive and cumulative (not the period's movement, since
- * the bank's balance is cumulative too), closing entries included.
+ * the bank's balance is cumulative too), closing entries included. In the
+ * account's own currency (`bankLineInAccountCurrencySql`, #1501).
  *
  * Both ends are bound to the entity, as in book-items: the link between the
  * bank account and the ledger is `gl_account_id`, and a mis-captured mapping
@@ -2471,13 +2565,15 @@ export async function queryBankBookBalanceAsOf(
   asOf: string,
   client?: pg.PoolClient
 ): Promise<string> {
-  const text = `SELECT COALESCE(SUM(COALESCE(l.debit_amount, 0) - COALESCE(l.credit_amount, 0)), 0)::text AS balance
+  const inAccountCurrency = bankLineInAccountCurrencySql('l', 'ba', '$2');
+  const text = `SELECT COALESCE(SUM(${inAccountCurrency.amount}), 0)::text AS balance
                  FROM journal_entry_lines l
                  JOIN journal_entries j ON j.id = l.journal_entry_id
                  JOIN bank_accounts ba ON ba.gl_account_id = l.account_id
                 WHERE ba.id = $1 AND ba.entity_id = $2 AND j.entity_id = $2
                   AND j.status = 'posted'
-                  AND j.entry_date <= $3::date`;
+                  AND j.entry_date <= $3::date
+                  AND ${inAccountCurrency.counts}`;
   const values = [bankAccountId, entityId, asOf];
   const r = client
     ? await client.query<{ balance: string }>(text, values)
@@ -3353,7 +3449,9 @@ SELECT le.tenant_id, b.id AS bill_id, b.entity_id, le.name AS entity_name, b.bil
  * projection reads by the alias it had there. `accountSql` and `entitySql` are
  * the caller's expressions for the account and the entity the entries belong
  * to (for that projection, `b.gl_account_id` and `b.entity_id`). An account
- * without posted lines reads as zero.
+ * without posted lines reads as zero. With `bankAlias`, the alias of the
+ * `bank_accounts` row whose GL account it is, the balance is read in that bank
+ * account's currency (`bankLineInAccountCurrencySql`, #1501).
  *
  * COALESCE per side, not over the difference: migration 001 makes
  * `debit_amount` and `credit_amount` mutually exclusive by CHECK, so a credit
@@ -3361,7 +3459,19 @@ SELECT le.tenant_id, b.id AS bill_id, b.entity_id, le.name AS entity_name, b.bil
  * skips. Subtracting that way read zero for any account with movements, the
  * worst way to be wrong: it looks like a balance.
  */
-export function postedBalanceOnAccountSql(accountSql: string, entitySql: string): string {
+export function postedBalanceOnAccountSql(accountSql: string, entitySql: string, bankAlias?: string): string {
+  if (bankAlias !== undefined) {
+    // #1501: as a bank account's balance, in the account's own currency, the
+    // one its statement and `current_balance` are in.
+    const inAccountCurrency = bankLineInAccountCurrencySql('l', bankAlias, entitySql);
+    return `SELECT COALESCE(SUM(${inAccountCurrency.amount}), 0) AS saldo
+        FROM journal_entry_lines l
+        JOIN journal_entries j ON j.id = l.journal_entry_id
+       WHERE l.account_id = ${accountSql}
+         AND j.entity_id = ${entitySql}
+         AND j.status = 'posted'
+         AND ${inAccountCurrency.counts}`;
+  }
   return `SELECT COALESCE(SUM(COALESCE(l.debit_amount, 0) - COALESCE(l.credit_amount, 0)), 0) AS saldo
         FROM journal_entry_lines l
         JOIN journal_entries j ON j.id = l.journal_entry_id

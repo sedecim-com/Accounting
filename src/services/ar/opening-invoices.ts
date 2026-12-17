@@ -34,12 +34,22 @@ import type {
 // It ties by construction unless something outside the file breaks it, so
 // the load refuses, naming the account, whenever the subledger it would write
 // could not match the account `ar reconcile` and the collections read:
-//   - the default `cxc` role points at ANOTHER account: a collection would
-//     credit that account while the balance sits here;
+//   - the default receivables role points at an account without documents
+//     while another receivable account has them: a collection would credit
+//     the role's account while the balance sits in the other;
 //   - a document runs against the account (a credit balance): it is not an
 //     invoice, and leaving it out is exactly the delta this layer closes;
 //   - a folio that already names an invoice of this entity.
 // No adjusting entry is ever posted to make it tie.
+//
+// ONLY THE ROLE'S ACCOUNT BECOMES INVOICES (decision review #1510). When the
+// account of the receivables role has documents, those of OTHER receivable
+// accounts (107, sundry debtors, next to 105, customers: two grouping codes
+// of Anexo 24) stay lines of the opening, document by document, as the
+// payable side keeps them, and the load names them in a warning:
+// collections credit the role's account and `ar reconcile` reads only that
+// one, so an invoice on another account could never tie. No rate, number or
+// parked IVA is asked of them: they are not invoices.
 //
 // A DOCUMENT IN ANOTHER CURRENCY (MNE-001-865 part 2) comes with its origin
 // on its line (`applyDocumentOrigins`, accounting/opening-fx-origin.ts): the
@@ -281,8 +291,22 @@ export function planOpeningInvoices(
         `Fíjalo con: mnemosine account role set cxc ${withDocs[0]}`,
     });
   }
-  for (const code of withDocs) {
-    if (ctx.receivableRoleCode !== null && ctx.receivableRoleCode !== code) {
+  // #1510: with documents on the role's account, the other accounts' stay opening lines.
+  const outside = (code: string) => ctx.receivableRoleCode !== null && ctx.receivableRoleCode !== code;
+  const roleHasDocs = ctx.receivableRoleCode !== null && withDocs.includes(ctx.receivableRoleCode);
+  const invoiced = roleHasDocs ? docs.filter((l) => !outside(l.code)) : docs;
+  for (const code of withDocs.filter(outside)) {
+    if (roleHasDocs) {
+      const kept = docs.filter((l) => l.code === code).map((l) => l.doc.documento);
+      findings.push(
+        keyed('APE-CXC-FUERA-DEL-ROL', 'aviso', code, 'migration.opening.receivable_outside_role', {
+          account: code,
+          roleAccount: ctx.receivableRoleCode ?? '',
+          count: kept.length,
+          documents: kept.join(', '),
+        })
+      );
+    } else {
       findings.push(
         block(
           'APE-CXC-OTRA-CUENTA',
@@ -300,7 +324,7 @@ export function planOpeningInvoices(
   const byNumber = new Map(ctx.existing.map((e) => [e.invoice_number, e]));
   const seen = new Set<string>();
   const assumedZero: string[] = [];
-  for (const line of docs) {
+  for (const line of invoiced) {
     const d = line.doc;
     const amount = new Decimal(d.importe);
     if (amount.isNegative()) {
@@ -380,7 +404,7 @@ export function planOpeningInvoices(
 
   if (assumedZero.length > 0) {
     findings.push(
-      keyed('APE-CXC-TASA-SUPUESTA', 'aviso', docs[0].code, 'migration.opening.receivable_rate_assumed', {
+      keyed('APE-CXC-TASA-SUPUESTA', 'aviso', invoiced[0].code, 'migration.opening.receivable_rate_assumed', {
         count: assumedZero.length,
         documents: assumedZero.join(', '),
       })
@@ -393,7 +417,7 @@ export function planOpeningInvoices(
   const settled = drafts.filter((x) => !x.ivaPending && x.iva !== null);
   if (settled.length > 0) {
     findings.push(
-      keyed('APE-CXC-IVA-YA-CAUSADO', 'aviso', docs[0].code, 'migration.opening.receivable_iva_settled', {
+      keyed('APE-CXC-IVA-YA-CAUSADO', 'aviso', invoiced[0].code, 'migration.opening.receivable_iva_settled', {
         count: settled.length,
         tax: settled.reduce((acc, x) => acc.plus(taxOf(x)), new Decimal(0)).toFixed(2),
         documents: settled.map((x) => x.number).join(', '),
@@ -411,7 +435,7 @@ export function planOpeningInvoices(
   if (tax.greaterThan(0) && tax.greaterThan(parked)) {
     findings.push(
       ctx.pendingIvaCode === null
-        ? keyed('APE-CXC-IVA-SIN-SALDO', 'bloquea', docs[0].code, 'migration.opening.receivable_iva_no_role', {
+        ? keyed('APE-CXC-IVA-SIN-SALDO', 'bloquea', invoiced[0].code, 'migration.opening.receivable_iva_no_role', {
             tax: tax.toFixed(2),
             role,
           })

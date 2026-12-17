@@ -102,6 +102,7 @@ Fuera de `src/`: `tests/` (unitarias por módulo, `tests/integration/` contra Po
 - `src/plan/criteria/shared.ts`
 - `src/services/accounting/account-service.ts`
 - `src/services/accounting/ar-ap-posting.ts`
+- `src/services/accounting/batch-service.ts`
 - `src/services/accounting/closing-conductor.ts`
 - `src/services/accounting/fiscal-calendar-service.ts`
 - `src/services/accounting/iva-cash-basis.ts`
@@ -156,4 +157,5 @@ Fuera de `src/`: `tests/` (unitarias por módulo, `tests/integration/` contra Po
 - `tests/integration/mvp-month-end-to-end.int.spec.ts`
 - `tests/integration/o1-balanza-de-apertura.int.spec.ts`
 - `tests/services/policy/panel-texts-tell-the-truth.spec.ts`
+- `tests/services/reporting/cash-flow-service.spec.ts`
 - `tests/services/reporting/report-service.spec.ts`

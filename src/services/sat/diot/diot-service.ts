@@ -241,9 +241,10 @@ async function terceros(
     id_fiscal_extranjero: string | null;
     pais_residencia: string | null;
     nacionalidad: string | null;
+    foreign_tax_jurisdiction: string | null;
   }>(
     `SELECT id, company_name, tax_id, tax_id_type, tipo_tercero, tipo_operacion,
-            id_fiscal_extranjero, pais_residencia, nacionalidad
+            id_fiscal_extranjero, pais_residencia, nacionalidad, foreign_tax_jurisdiction
        FROM vendors
       WHERE entity_id = $1 AND id = ANY($2::uuid[])`,
     [entityId, [...vendorIds]]
@@ -259,6 +260,7 @@ async function terceros(
       idFiscalExtranjero: r.id_fiscal_extranjero,
       paisResidencia: r.pais_residencia,
       nacionalidad: r.nacionalidad,
+      foreignJurisdiction: r.foreign_tax_jurisdiction,
     });
   }
   return porId;
