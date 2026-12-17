@@ -38,7 +38,11 @@ export interface EntityStatus {
   /** Periods that accept postings: open, future or soft_close (warning only). */
   postable_periods: number;
   posted_entries: number;
-  /** True only if a posted opening entry exists (reference 'onboarding:…'). */
+  /**
+   * True only if a posted opening entry exists: the Anexo 24 opening
+   * (`source_type` 'opening_balance', not reversed) or one of `onboard` or a
+   * hand-drafted one (reference 'onboarding:…').
+   */
   has_opening_balance: boolean;
   pending: { drafts: number; questions: number; external_ops: number };
   customers: number;
@@ -57,9 +61,11 @@ const NEXT_STEP: Record<EntityStage, string> = {
     'There is a chart of accounts but no postable fiscal periods, so nothing can be posted. ' +
     'Run `mnemosine init --section identity`: it creates the current fiscal year with 12 monthly periods.',
   no_opening_balance:
-    'Structure is ready (accounts + periods) but nothing has been posted. If migrating: ' +
-    '`mnemosine onboard --provider <x> --cutoff <date>` imports the opening balance; or give me the ' +
-    'closing trial balance of the previous system and I will draft the opening entry for `mnemosine review`.',
+    'Structure is ready (accounts + periods) but nothing has been posted. If migrating a Mexican entity: ' +
+    '`mnemosine opening-balance import <trial-balance.xml> --subledger <documents.json>` loads the opening ' +
+    'with its open invoices and bills; `mnemosine onboard --provider <x> --cutoff <date>` imports one with no ' +
+    'receivable or payable balance. I draft the opening entry by hand only when the closing trial balance has ' +
+    'no receivable, payable or pending-IVA balance.',
   operating:
     'The company is operating. Daily flow: `mnemosine ingest *.xml` for CFDIs, then `mnemosine review` ' +
     'for my drafts, `mnemosine questions` for my questions, `mnemosine close` at month end.',
@@ -109,7 +115,8 @@ export async function getEntityStatus(ctx: AgentContext): Promise<EntityStatus> 
          WHERE entity_id = $1 AND status = 'posted') AS posted,
        (SELECT EXISTS(SELECT 1 FROM journal_entries
          WHERE entity_id = $1 AND status = 'posted'
-           AND reference LIKE 'onboarding:%')::text) AS opening,
+           AND (reference LIKE 'onboarding:%'
+                OR (source_type = 'opening_balance' AND reversed_by_entry_id IS NULL)))::text) AS opening,
        (SELECT count(*)::text FROM ai_drafts
          WHERE entity_id = $1 AND status = 'pending_review') AS drafts,
        (SELECT count(*)::text FROM ai_questions

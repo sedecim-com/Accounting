@@ -24,13 +24,13 @@ import { answerHeldDecision } from '../../src/services/xml-ingestion/decision-an
 // Now, under perpetuos it is held on `gasto_vs_activo` offering `inventario`,
 // and answered it posts DR 1140 5,000.00; under directo it posts DR 5100
 // 5,000.00, and the bill's own line says 5100. A vendor left unmarked posts
-// 6100 as before. Migration 381 gives `costo_ventas` to every entity that
+// 6100 as before. Migration 382 gives `costo_ventas` to every entity that
 // exists, on its 5100. Synthetic data only.
 // ============================================================
 
 const service = new PreRegistrationService();
 const GOLDEN = fs.readFileSync(path.resolve(__dirname, '..', 'golden', 'cfdi', 'pue-recibido.xml'), 'utf-8');
-const MIGRATION = path.resolve('src/database/migrations/381_a_vendor_can_supply_merchandise_and_cost_of_sales_has_a_role.sql');
+const MIGRATION = path.resolve('src/database/migrations/382_a_vendor_can_supply_merchandise_and_cost_of_sales_has_a_role.sql');
 
 /** The golden received PUE CFDI as a purchase of merchandise, 5,000.00 + 800.00 = 5,800.00, from `rfc`. */
 function merchandise(rfc: string): { xml: string; uuid: string } {
@@ -160,12 +160,12 @@ describe('lleva_inventarios = directo, a vendor marked as a merchandise supplier
   }, 120_000);
 });
 
-describe('migration 381 maps costo_ventas on the 5100 of every entity that exists', () => {
+describe('migration 382 maps costo_ventas on the 5100 of every entity that exists', () => {
   it('a second run inserts nothing, and an entity whose 5100 is gone gets no row', async () => {
     const client = await getClient();
     try {
       await client.query('BEGIN');
-      // The row the seed of today wrote is what 381 must write on an entity seeded before.
+      // The row the seed of today wrote is what 382 must write on an entity seeded before.
       await client.query(`DELETE FROM account_roles WHERE entity_id = ANY($1::uuid[]) AND role = 'costo_ventas'`, [
         [perpetual.entityId, direct.entityId],
       ]);

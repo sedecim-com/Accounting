@@ -260,7 +260,8 @@ interface FilaCuenta extends Record<string, unknown> {
  *
  * MNE-001-620 (T14 · #101): the book balance is the report layer's
  * (`postedBalanceOnAccountSql`, report-service.ts), composed here as a lateral
- * per row, so `list` still reads every account in one statement.
+ * per row, so `list` still reads every account in one statement. It is read in
+ * the account's own currency, the one `current_balance` is in (#1501).
  */
 const SELECCION = `
   SELECT b.id, b.entity_id, b.account_name, b.bank_name, b.bank_branch,
@@ -282,7 +283,7 @@ const SELECCION = `
     -- peor) pero su mapeo no se muestra, y \`show\` lo denuncia como anomalía.
     LEFT JOIN accounts a ON a.id = b.gl_account_id AND a.entity_id = b.entity_id
     LEFT JOIN LATERAL (
-      ${postedBalanceOnAccountSql('b.gl_account_id', 'b.entity_id')}
+      ${postedBalanceOnAccountSql('b.gl_account_id', 'b.entity_id', 'b')}
     ) libro ON true
     LEFT JOIN LATERAL (
       SELECT MAX(s.end_date) AS ultima
