@@ -1,3 +1,4 @@
+import Decimal from 'decimal.js';
 import { query } from '../../../database/connection.js';
 import { AccountingError, NotFoundError, ValidationError, type ErrorMessageKey } from '../../../utils/errors.js';
 import { getPolicy, getPolicyNumber, exigirPisoLegal, type PolicyContext } from '../../policy/policy-service.js';
@@ -16,12 +17,14 @@ import {
 import { getTaxParameters } from '../tax-engine/tax-tables.js';
 import { dailyMinimumWageFor, minimumWageZoneOf, type MinimumWageZone } from './minimum-wage-zone.js';
 import { calculateSeparationIsr, type SeparationIsr } from './separation-isr.js';
+import { ACCRUED_BENEFITS } from '../common/benefit-payment.js';
 
 // ============================================================
 // MX — Finiquito (termination settlement)
 // Pays accrued amounts: pending salary + proportional aguinaldo (year-end bonus) +
 // proportional vacation days of the current service year and their vacation
-// premium + pending vacation days of completed years and their premium.
+// premium + pending vacation days of completed years and their premium. The
+// year-end bonus already paid in the year comes off its proportional part.
 // Reference: LFT Art. 76, 79, 80, 87.
 //
 // ESTE ARCHIVO YA NO CALCULA NADA. Habla con Postgres y con el panel de
@@ -61,6 +64,16 @@ export interface FiniquitoInput {
   vacation_days_taken_current_year?: number;
   /** The premium of those taken days was paid with them (default false: it is owed). */
   taken_vacation_premium_paid?: boolean;
+  /**
+   * The TOTAL year-end bonus of the termination's calendar year already paid,
+   * as the firm knows it, posted payroll included (decision review #1502). For
+   * a bonus this system's posted payroll does not show, such as one paid
+   * before the payroll moved here. The larger of this and the posted lines
+   * comes off, so declaring what is posted never subtracts it twice.
+   */
+  aguinaldo_paid_declared?: number | string;
+  /** Where the declared figure comes from (a receipt, a CFDI, the old payroll). Required with it. */
+  aguinaldo_paid_declared_source?: string;
   // AQUÍ NO VA NINGÚN CRITERIO CONTABLE (T6 · #93).
   //
   // Hubo `aguinaldo_days_per_year` y `prima_vacacional_pct`, y su comentario
@@ -96,6 +109,16 @@ export interface FiniquitoResult {
   salary_pending_days: number;
   salary_pending_amount: string;
   aguinaldo_days: string;
+  /** The proportional year-end bonus of the year, before what was already paid (LFT art. 87). */
+  aguinaldo_proportional_amount: string;
+  /**
+   * The year-end bonus of the year already paid, which came off the
+   * proportional one (decision review #1502): the posted paycheck lines of
+   * the bonus earning type, with a pay date in the termination's year, and
+   * the declared figure with its source. Its amount is the larger of the two.
+   */
+  aguinaldo_paid: YearEndBonusPaidInYear;
+  /** What the settlement pays: the proportional amount less the amount paid, never below zero. */
   aguinaldo_amount: string;
   prima_vacacional_days: string;
   prima_vacacional_amount: string;
@@ -154,6 +177,84 @@ export interface FiniquitoResult {
     /** How the ISR of the USMO is taken (`usmo_isr_subsidy`). */
     usmo_isr_subsidy: UsmoIsrSubsidy;
   };
+}
+
+/** The year-end bonus of the termination year already paid, and where the figure comes from. */
+export interface YearEndBonusPaidInYear {
+  /** What came off the proportional year-end bonus. */
+  amount: string;
+  /** The sum of the posted paycheck lines of the bonus earning type paid in the year. */
+  posted_amount: string;
+  /** How many posted paychecks carry them. */
+  posted_paychecks: number;
+  declared_amount: string | null;
+  declared_source: string | null;
+  /** Which figure `amount` is: `none` when nothing was paid. */
+  taken_from: 'none' | 'posted_payroll' | 'declared';
+}
+
+/** The earning type that pays the year-end bonus, from the one list of accrued benefits. Persisted. */
+const YEAR_END_BONUS_EARNING_TYPES = ACCRUED_BENEFITS.find((b) => b.benefit === 'aguinaldo')?.earningTypes ?? [];
+
+/**
+ * The year-end bonus the employee was paid in a calendar year by posted
+ * payroll: the paycheck lines of its earning type, of runs whose entry is posted and
+ * not reversed, by the pay date of their period. A run calculated or approved
+ * but not posted is not counted: until it is booked, it is not known paid,
+ * and counting it would take the bonus from the worker on a guess.
+ *
+ * Scope: tenant and employee in the SQL, and the entity of the entry when the
+ * context has one, as the employee read above is scoped.
+ */
+async function yearEndBonusPostedInYear(
+  scope: { tenantId: string; entityId?: string },
+  employeeId: string,
+  year: number
+): Promise<{ amount: Decimal; paychecks: number }> {
+  const byEntity = scope.entityId !== undefined;
+  const r = await query<{ amount: string; paychecks: number }>(
+    `SELECT COALESCE(SUM(pe.amount), 0)::text AS amount, COUNT(DISTINCT p.id)::int AS paychecks
+       FROM paychecks p
+       JOIN pay_runs pr ON pr.id = p.pay_run_id AND pr.tenant_id = p.tenant_id
+       JOIN pay_periods pp ON pp.id = pr.pay_period_id AND pp.tenant_id = pr.tenant_id
+       JOIN journal_entries je ON je.id = pr.journal_entry_id
+       JOIN paycheck_earnings pe ON pe.paycheck_id = p.id AND pe.earning_type = ANY($3)
+      WHERE p.tenant_id = $1 AND p.employee_id = $2
+        AND pr.status <> 'voided'
+        AND je.status = 'posted' AND je.reversed_by_entry_id IS NULL
+        AND pp.pay_date BETWEEN make_date($4, 1, 1) AND make_date($4, 12, 31)${byEntity ? ' AND je.entity_id = $5' : ''}`,
+    byEntity
+      ? [scope.tenantId, employeeId, YEAR_END_BONUS_EARNING_TYPES, year, scope.entityId]
+      : [scope.tenantId, employeeId, YEAR_END_BONUS_EARNING_TYPES, year]
+  );
+  const row = r.rows[0];
+  return { amount: new Decimal(row?.amount ?? 0), paychecks: Number(row?.paychecks ?? 0) };
+}
+
+/**
+ * The declared year-end bonus of the year, checked at the shell: a figure that is
+ * not a non-negative amount, or one without its source, is refused by key.
+ */
+function declaredYearEndBonus(input: FiniquitoInput): { amount: Decimal; source: string } | null {
+  const raw = input.aguinaldo_paid_declared;
+  if (raw === undefined) return null;
+  let amount: Decimal;
+  try {
+    amount = new Decimal(raw);
+  } catch {
+    amount = new Decimal(NaN);
+  }
+  if (!amount.isFinite() || amount.isNegative()) {
+    throw new ValidationError({
+      key: 'error.VALIDATION_ERROR.payroll.aguinaldo_paid_declared',
+      params: { value: String(raw) },
+    });
+  }
+  const source = (input.aguinaldo_paid_declared_source ?? '').trim();
+  if (source === '') {
+    throw new ValidationError({ key: 'error.VALIDATION_ERROR.payroll.aguinaldo_paid_declared_source' });
+  }
+  return { amount, source };
 }
 
 // ============================================================
@@ -356,10 +457,31 @@ export async function calculateFiniquito(
     });
   }
 
+  const declared = declaredYearEndBonus(input);
+
   const anioBaja = new Date(input.termination_date).getUTCFullYear();
   const params = await getTaxParameters('MX', anioBaja, input.termination_date);
   const zone = await minimumWageZoneOf({ tenantId: ctx.tenantId, entityId: panel.entityId }, input.employee_id);
   const salarioMinimo = dailyMinimumWageFor(params, zone.zone);
+
+  // ONE YEAR-END BONUS A YEAR (LFT art. 87, decision review #1502). The larger of
+  // the posted lines and the declared total comes off: the declared figure is
+  // the year's total as the firm knows it, so the two are never added.
+  const posted = await yearEndBonusPostedInYear(
+    { tenantId: ctx.tenantId, entityId: panel.entityId },
+    input.employee_id,
+    aFechaUtc(input.termination_date).getUTCFullYear()
+  );
+  const fromDeclared = declared !== null && declared.amount.greaterThan(posted.amount);
+  const paidInYear = fromDeclared ? declared.amount : posted.amount;
+  const yearEndBonusPaid: YearEndBonusPaidInYear = {
+    amount: paidInYear.toFixed(4),
+    posted_amount: posted.amount.toFixed(4),
+    posted_paychecks: posted.paychecks,
+    declared_amount: declared ? declared.amount.toFixed(4) : null,
+    declared_source: declared ? declared.source : null,
+    taken_from: fromDeclared ? 'declared' : paidInYear.greaterThan(0) ? 'posted_payroll' : 'none',
+  };
 
   const d: DesgloseFiniquito = calcularFiniquito({
     fecha_alta: e.hire_date,
@@ -371,6 +493,7 @@ export async function calculateFiniquito(
     vacation_days_taken_current_year: daysTaken,
     taken_vacation_premium_paid: input.taken_vacation_premium_paid === true,
     dias_aguinaldo_por_anio: diasAguinaldo,
+    aguinaldo_paid_in_year: yearEndBonusPaid.amount,
     prima_vacacional_pct: primaPct,
     motivo_baja: input.termination_reason,
     salario_minimo_diario: salarioMinimo,
@@ -398,6 +521,8 @@ export async function calculateFiniquito(
     salary_pending_days: d.salario_pendiente_dias,
     salary_pending_amount: d.salario_pendiente_importe,
     aguinaldo_days: d.aguinaldo_dias,
+    aguinaldo_proportional_amount: d.aguinaldo_proportional_amount,
+    aguinaldo_paid: yearEndBonusPaid,
     aguinaldo_amount: d.aguinaldo_importe,
     prima_vacacional_days: d.prima_vacacional_dias,
     prima_vacacional_amount: d.prima_vacacional_importe,
