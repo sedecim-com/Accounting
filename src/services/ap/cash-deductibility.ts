@@ -7,6 +7,11 @@ import { tenantDe } from '../audit/audit-log.js';
 import { createDraft, DraftValidationError, type DraftLine } from '../../ai/draft-service.js';
 import { convertirImporte } from '../fx/conversion.js';
 import { LAW_KEYS } from '../xml-ingestion/cfdi-decisions.js';
+import {
+  CASH_RECLASS_PRODUCER,
+  CASH_RECLASS_REFERENCE_PREFIX,
+  reclassRoles,
+} from '../accounting/iva-cash-basis.js';
 
 /** LISR art. 27 fr. III, read by the date of the payment and never hard-coded; the key the ingestion reads too. */
 export const CASH_LIMIT_KEY = LAW_KEYS.cashLimit;
@@ -33,10 +38,10 @@ const CFDI_CASH = '01';
 /**
  * Who writes the reclassification drafts (`ai_drafts.ai_model`) and how each
  * names its bill (`payload.reference`): both persisted, and read by the census
- * of MNE-001-907 (accounting/non-deductible-vat-correction.ts).
+ * of MNE-001-907 (accounting/non-deductible-vat-correction.ts). MNE-001-1189:
+ * defined with the release cap that reads them (accounting/iva-cash-basis.ts).
  */
-export const CASH_RECLASS_PRODUCER = 'cash-limit-signal';
-export const CASH_RECLASS_REFERENCE_PREFIX = 'cash27:';
+export { CASH_RECLASS_PRODUCER, CASH_RECLASS_REFERENCE_PREFIX };
 
 /** Where the finding was raised: the CFDI's FormaPago at approval, or a real payment. */
 export type CashFindingSource = 'bill_approve' | 'vendor_payment';
@@ -280,6 +285,15 @@ function amountInMxn(args: CashLimitArgs, functional: string): string | null {
  * debit of the bill's entry (the expense and the IVA it credited) moves to the
  * non-deductible account: no deduction and no IVA credit, LISR 27-III and LIVA
  * 5-I. One open draft per bill: a second signal returns null.
+ *
+ * MNE-001-1189: the IVA is credited where it sits on the draft's day. A
+ * payment releases it from 1135 to 1130 before this runs (payment-service.ts)
+ * and stores what it released on its application, so of what the bill debited
+ * to 1135 the live releases are credited in 1130 and only the rest in 1135.
+ * Crediting 1135 by the bill's own entry left 1135 at −800.00 and 1130 at
+ * 800.00 for a 5,000.00 + 800.00 bill paid in cash. Once approved, the release
+ * cap reads the draft's entry and the bill releases nothing more
+ * (`ivaStillParked`, `ivaReclassificationsFor`).
  */
 async function proposeNonDeductibleDraft(
   client: pg.PoolClient,
@@ -315,16 +329,42 @@ async function proposeNonDeductibleDraft(
   );
   if (debits.rows.length === 0) return null;
 
-  const lines: DraftLine[] = [];
+  const { from, to } = reclassRoles('received');
+  const roles = await client.query<{ role: string; code: string }>(
+    `SELECT r.role, a.code FROM account_roles r JOIN accounts a ON a.id = r.account_id
+      WHERE r.entity_id = $1 AND r.qualifier IS NULL AND r.role = ANY($2::text[])`,
+    [entityId, [from, to]]
+  );
+  const pendingCode = roles.rows.find((r) => r.role === from)?.code;
+  const creditableCode = roles.rows.find((r) => r.role === to)?.code;
+  const released = await client.query<{ amount: string }>(
+    `SELECT COALESCE(SUM(pa.iva_reclass_amount), 0)::text AS amount
+       FROM payment_applications pa JOIN bills b ON b.id = pa.bill_id
+      WHERE b.entity_id = $1 AND pa.bill_id = $2 AND pa.unapplied_at IS NULL`,
+    [entityId, billId]
+  );
+
+  const credits = new Map<string, Decimal>();
+  const credit = (code: string, amount: Decimal): void => {
+    if (amount.greaterThan(0)) credits.set(code, (credits.get(code) ?? new Decimal(0)).plus(amount));
+  };
   let total = new Decimal(0);
   for (const d of debits.rows) {
-    lines.push({
-      account_code: d.code,
-      credit: Number(d.amount),
-      description: 'Reclassify: cash above the LISR 27-III limit',
-    });
-    total = total.plus(d.amount);
+    const amount = new Decimal(d.amount);
+    total = total.plus(amount);
+    if (d.code === pendingCode && creditableCode) {
+      const inCreditable = Decimal.min(new Decimal(released.rows[0]?.amount ?? '0'), amount);
+      credit(creditableCode, inCreditable);
+      credit(d.code, amount.minus(inCreditable));
+    } else {
+      credit(d.code, amount);
+    }
   }
+  const lines: DraftLine[] = [...credits].map(([code, amount]) => ({
+    account_code: code,
+    credit: amount.toNumber(),
+    description: 'Reclassify: cash above the LISR 27-III limit',
+  }));
   lines.push({
     account_code: targetCode,
     debit: total.toNumber(),
