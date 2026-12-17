@@ -605,9 +605,11 @@ const IVA_DESTINATION_TYPES: ReadonlySet<string> = new Set(['expense', 'asset'])
  * Decision review #1516 · ADR-0006 amendment of 15 Dec 2026: where the norm
  * leaves the answer to the entity, its administrator gives it: an active user
  * of its tenant whose permissions carry settings:manage (or the owner's
- * wildcard, which grants verbs) and whose accessible entities name it.
+ * wildcard, which grants verbs) and whose accessible entities name it. Also
+ * the gate of a bill line's own destination (bill-service.ts, migration 384);
+ * `code` names the account or the line in the refusal.
  */
-async function assertEntityAdministrator(
+export async function assertEntityAdministrator(
   client: pg.PoolClient,
   userId: string,
   entityId: string,

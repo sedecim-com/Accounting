@@ -335,6 +335,8 @@ mirror	memory	E1.2 fees-without-withholding-follow-the-panel	src/services/xml-in
 mirror	memory	E1.2 fees-without-withholding-follow-the-panel	src/services/accounting/period-close.ts	the fees recorded as issued never reach the close checklist: the LISR 27-V warning is promised and not shown
 mirror	memory	E1.2 iva-workpaper-prorates-mixed-activities	src/services/fiscal/iva-workpaper.ts	the IVA paid is credited whole next to exempt acts: the creditable IVA is overstated
 mirror	memory	E1.2 iva-workpaper-prorates-mixed-activities	src/services/fiscal/iva-workpaper.ts	the VAT of an expense used only for exempt acts is prorated instead of never credited (art. 5o. fr. V inc. b, decision review #1516)
+mirror	memory	E1.2 iva-workpaper-prorates-mixed-activities	src/services/fiscal/credit-destination.ts	a bill line that serves other acts than its account is credited by its account (decision review #1516, migration 384)
+mirror	memory	E1.2 iva-workpaper-prorates-mixed-activities	src/services/fiscal/iva-proration-close.ts	the close draft takes the credited share of the mixed VAT out of 1130 instead of the share not credited (art. 5o. fr. V inc. c)
 mirror	memory	E1.2 iva-workpaper-prorates-mixed-activities	src/services/fiscal/iva-workpaper.ts	the settlement subtracts the IVA paid and its credited share: the IVA is credited twice
 mirror	memory	E1.2 iva-workpaper-prorates-mixed-activities	src/services/fiscal/iva-workpaper.ts	the annual option reads the current year instead of the prior one (LIVA art. 5-B)
 mirror	memory	E1.2 iva-workpaper-prorates-mixed-activities	src/services/policy/pending-catalog.ts	an unanswered panel binds the entity to the prior-year option, which art. 5-B holds for sixty months
@@ -1105,7 +1107,7 @@ anchor	src/plan/criteria/e1-2.ts	de: 'registerBatchCommand(program, { palette: c
 anchor	src/plan/criteria/e1-2.ts	de: ' if (baseAntiguo !== baseReciente) {',
 anchor	src/plan/criteria/e1-2.ts	de: 'type Saneador = (crudo: string, numUnIdenPol: string, campo: string) => string;',
 anchor	src/plan/criteria/e1-2.ts	de: ' tax_rate, tipo_factor, valor_actos',
-anchor	src/plan/criteria/e1-2.ts	de: ' tax_rate, tipo_factor, valor_actos)',
+anchor	src/plan/criteria/e1-2.ts	de: ' tax_rate, tipo_factor, valor_actos, iva_credit_destination)',
 anchor	src/plan/criteria/e1-2.ts	de: " const vat = (transfers ?? []).filter((t) => satKey(t.impuesto) === '002');",
 anchor	src/plan/criteria/e1-2.ts	de: ' acts_value: bases[i],',
 anchor	src/plan/criteria/e1-2.ts	de: " url: 'https://www.sat.gob.mx/cs/Satellite?blobcol=urldata&blobkey=id&blobtable=MungoBlobs&blobwhere=1461176417476&ssbinary=true',",
@@ -1158,6 +1160,8 @@ anchor	src/plan/criteria/e1-2.ts	de: 'unwithheldFees: unwithheldFees.value,',
 anchor	src/plan/criteria/e1-2.ts	de: "AND 'record_as_issued' IN (cc.facts->>'feesWithoutWithholding', cc.facts->>'withholdingMismatch')",
 anchor	src/plan/criteria/e1-2.ts	de: 'creditable: q4(taxedOnly.plus(mixed.times(factor))),',
 anchor	src/plan/criteria/e1-2.ts	de: 'const mixed = new Decimal(paid).minus(taxedOnly).minus(exemptOnly);',
+anchor	src/plan/criteria/e1-2.ts	de: "const DESTINATION_OF_LINE = 'COALESCE(bl.iva_credit_destination, a.iva_credit_destination)';",
+anchor	src/plan/criteria/e1-2.ts	de: 'acc.mixed = acc.mixed.plus(share.times(new Decimal(1).minus(factor)));',
 anchor	src/plan/criteria/e1-2.ts	de: "...rateLines('creditable', f.creditable, f.proration ? 0 : -1),",
 anchor	src/plan/criteria/e1-2.ts	de: "method === 'monthly' ? range : { desde: `${year - 1}-01-01`, hasta: `${year - 1}-12-31` }",
 anchor	src/plan/criteria/e1-2.ts	de: "defaultValue: 'monthly',",

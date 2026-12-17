@@ -14,7 +14,8 @@ import { VENDOR_CREDIT_NOTE_SOURCE } from '../xml-ingestion/received-credit-note
 import { billCfdiPaidInCash, cashLimitFinding, type CashDeductibilityFinding } from './cash-deductibility.js';
 import { parsePaymentTerms } from './vendor-service.js';
 import { guardVendorInvoice, type DuplicateVendorInvoice } from './vendor-invoice-guard.js';
-import type { Bill, BillLine, JournalEntry, JournalEntryLine } from '../../types/index.js';
+import { IVA_CREDIT_DESTINATIONS, type Bill, type BillLine, type IvaCreditDestination, type JournalEntry, type JournalEntryLine } from '../../types/index.js';
+import { assertEntityAdministrator } from '../accounting/account-service.js';
 import { registrarAuditoria, tenantDe } from '../audit/audit-log.js';
 import { freeCfdiOfVoidedBill } from '../xml-ingestion/voided-bill-cfdi.js';
 
@@ -270,6 +271,8 @@ export interface BillLineInput {
   tax_amount?: string | number;
   cost_center_id?: string | null;
   project_id?: string | null;
+  /** Decision review #1516 · migration 384: this line's own VAT destination, over its account's; null follows the account. */
+  iva_credit_destination?: IvaCreditDestination | null;
 }
 
 export interface CreateBillInput {
@@ -378,6 +381,10 @@ export async function createBill(input: CreateBillInput, opts: CreateBillOptions
   const computed = computeBill(input.lines);
 
   return withTransaction(async (client) => {
+    // Decision review #1516: a line's own VAT destination is the administrator's answer, as its account's.
+    const stated = computed.lines.filter((l) => l.iva_credit_destination != null);
+    for (const l of stated) knownDestination(l.iva_credit_destination);
+    if (stated[0]) await assertEntityAdministrator(client, input.created_by, input.entity_id, `line ${stated[0].line_number}`);
     // MNE-001-953: a vendor's invoice number enters once; `refuse` throws here, before any write.
     const duplicate = await guardVendorInvoice(client, {
       entityId: input.entity_id, vendorId: input.vendor_id, invoiceNumber: input.vendor_invoice_number,
@@ -404,13 +411,13 @@ export async function createBill(input: CreateBillInput, opts: CreateBillOptions
     for (const line of computed.lines) {
       await client.query(
         `INSERT INTO bill_lines (id, bill_id, line_number, account_id, item_id, description, quantity, unit_price, line_amount, tax_amount, total_amount, cost_center_id, project_id,
-           tax_rate, tipo_factor, valor_actos)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16)`,
+           tax_rate, tipo_factor, valor_actos, iva_credit_destination)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17)`,
         [
           uuidv4(), billId, line.line_number, line.account_id, line.item_id || null,
           line.description || null, line.quantity, line.unit_price, line.line_amount,
           line.tax_amount, line.total_amount, line.cost_center_id || null, line.project_id || null,
-          line.tax_rate, line.factor_type, line.acts_value,
+          line.tax_rate, line.factor_type, line.acts_value, line.iva_credit_destination ?? null,
         ]
       );
     }
@@ -479,6 +486,65 @@ export async function setBillLine(
       throw new NotFoundError('Bill line', `${bill.bill_number} line ${lineNumber}`);
     }
     return { bill, line: updated.rows[0] };
+  });
+}
+
+function knownDestination(value: unknown): void {
+  if (!(IVA_CREDIT_DESTINATIONS as readonly unknown[]).includes(value)) {
+    throw new ValidationError({
+      key: 'error.VALIDATION_ERROR.account_iva_credit_destination_unknown',
+      params: { value: String(value), known: IVA_CREDIT_DESTINATIONS.join(', ') },
+    });
+  }
+}
+
+/**
+ * Decision review #1516 · migration 384: which acts one bill line's expense
+ * serves (LIVA art. 5o. fr. V inc. a, b, c), over its account's; null goes
+ * back to the account. Unlike the coding above, it does not touch the entry
+ * (the VAT posts to 1135 either way), so any live bill takes it, also one
+ * born from a CFDI or at the opening; the IVA paper and the close draft read
+ * it. The entity's administrator answers it, audited with its reason.
+ */
+export async function setBillLineIvaCredit(
+  scope: { entityId: string; userId: string },
+  billId: string,
+  lineNumber: number,
+  destination: IvaCreditDestination | null,
+  reason: string | null
+): Promise<BillLine> {
+  if (destination !== null) knownDestination(destination);
+  return withTransaction(async (client) => {
+    const label = `line ${lineNumber}`;
+    await assertEntityAdministrator(client, scope.userId, scope.entityId, label);
+    const before = await client.query<{ id: string; bill_number: string; iva_credit_destination: string | null }>(
+      `SELECT bl.id, b.bill_number, bl.iva_credit_destination FROM bill_lines bl JOIN bills b ON b.id = bl.bill_id
+        WHERE b.id = $1 AND b.entity_id = $2 AND bl.line_number = $3 AND b.status NOT IN ('void', 'cancelled')
+        FOR UPDATE OF bl`,
+      [billId, scope.entityId, lineNumber]
+    );
+    const line = before.rows[0];
+    if (!line) throw new NotFoundError('Bill line', `${billId} ${label}`);
+    const updated = await client.query<BillLine>(
+      `UPDATE bill_lines bl SET iva_credit_destination = $3
+         FROM bills b
+        WHERE bl.id = $1 AND b.id = bl.bill_id AND b.entity_id = $2 AND b.status NOT IN ('void', 'cancelled')
+        RETURNING bl.*`,
+      [line.id, scope.entityId, destination]
+    );
+    if (updated.rowCount !== 1) throw new ConflictError(`Bill ${line.bill_number} ${label} changed while it was being set; nothing was written.`);
+    await registrarAuditoria(client, {
+      tenantId: await tenantDe(client, scope.entityId),
+      legalEntityId: scope.entityId,
+      userId: scope.userId,
+      action: 'update',
+      entityType: 'bill_lines',
+      entityId: line.id,
+      oldValues: { iva_credit_destination: line.iva_credit_destination },
+      newValues: { iva_credit_destination: destination },
+      reason,
+    });
+    return updated.rows[0];
   });
 }
 

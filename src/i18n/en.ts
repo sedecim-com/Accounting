@@ -281,7 +281,7 @@ export const EN = {
   'error.FORBIDDEN.account_iva_credit_destination_not_admin':
     'The administrator of the entity answers where the VAT of {code} is credited: it takes a user with settings:manage on this entity.',
   'filing.workpaper.iva.finding_proration_by_destination':
-    'Of the VAT paid in the month ({paid}), {taxedOnly} is on expenses used only for taxed or 0 % acts and is credited whole (LIVA art. 5o. fr. V inc. a), {exemptOnly} on expenses used only for acts that pay no VAT and is not credited (inc. b), and {mixed} on mixed expenses, credited in the proportion {factor} ({taxedActs} of taxed acts out of {totalActs}, from {from} to {to}; inc. c): {creditable} credited. Bank fees, received credit notes and the bills of accounts nobody classified go by the proportion. The non-creditable share ({notCreditable}) is still in iva_acreditable.',
+    'Of the VAT paid in the month ({paid}), {taxedOnly} is on expenses used only for taxed or 0 % acts and is credited whole (LIVA art. 5o. fr. V inc. a), {exemptOnly} on expenses used only for acts that pay no VAT and is not credited (inc. b), and {mixed} on mixed expenses, credited in the proportion {factor} ({taxedActs} of taxed acts out of {totalActs}, from {from} to {to}; inc. c): {creditable} credited. Bank fees, received credit notes and the bill lines nobody classified go by the proportion. The non-creditable share ({notCreditable}) stays in iva_acreditable until a person posts the close draft that moves the share of each bill to its expense (npm run close:iva-proration).',
   // ---- end of decision review #1516 ----
   // ---- MNE-001-864 · a hand entry keeps its foreign origin, journal-entry-service.ts and entry-command.ts (issue #1066) ----
   'error.VALIDATION_ERROR.entry_line_origin_incomplete':
@@ -6779,6 +6779,8 @@ export const EN = {
   'ap.bill.date_invalid': '{flag} must be a date as YYYY-MM-DD; got "{value}".',
   /** `bill line set --line` and `bill inbox edit --line` that is not a positive integer. */
   'ap.bill.line_number_invalid': '--line must be a line number; got "{line}".',
+  'ap.bill.line.iva_credit_set': '{bill} line {line}: its VAT {destination, select, taxed_only {serves only taxed acts and is credited whole} exempt_only {serves only acts that pay no VAT and is not credited} mixed {is mixed and goes by the proportion} other {follows its account again}} (LIVA art. 5o. fr. V)',
+  'ap.bill.line.iva_credit_unreadable': 'Unreadable VAT destination "{value}": use taxed_only, exempt_only or mixed, or leave it empty to follow the account.',
   'ap.bill.dry_run': 'Dry run: nothing was written.',
   /** `bill list`: the two time flags a bill list cannot answer. */
   'ap.bill.list.as_of_unsupported':
@@ -6991,6 +6993,22 @@ export const EN = {
   'ap.split_meal_correction.entity_unknown':
     'The entity does not exist in this tenant. Nothing was written.',
   // ---- end of MNE-001-1054 ----
+  // ---- Decision review #1516 · the close draft that takes the non-creditable VAT out of 1130, iva-proration-close.ts ----
+  'fiscal.iva_proration_close.month_unreadable':
+    'The month "{value}" is not a month: give it as YYYY-MM (--month). Nothing was written.',
+  'fiscal.iva_proration_close.draft_pending':
+    'The close draft of the non-creditable VAT of {month} already awaits review: draft {draft}. Approve or reject it in mnemosine review; a second one would move the same VAT twice. Nothing was written.',
+  'fiscal.iva_proration_close.already_posted':
+    'The non-creditable VAT of {month} already left iva_acreditable with entry {entry}. To move it again, reverse that entry first (entry reverse). Nothing was written.',
+  'fiscal.iva_proration_close.nothing_to_move':
+    'Nothing to move in {month}: the IVA paper credits the whole VAT paid on the bills of the month (no proportion, or every line used only for taxed acts). Nothing was written.',
+  'fiscal.iva_proration_close.period_not_open':
+    'The close draft would be dated {date}, and that day is not in an open period (period {period}, status {status}). Nothing was written: this never writes into a closed period and reopens none.',
+  'fiscal.iva_proration_close.reason_required':
+    'A close draft needs its reason: say why it is asked for (--reason). Nothing was written.',
+  'fiscal.iva_proration_close.entity_unknown':
+    'The entity does not exist in this tenant. Nothing was written.',
+  // ---- end of decision review #1516 close draft ----
   // ---- MNE-001-907 · the VAT of a bill reclassified as non-deductible that a payment left in 1130 (issue #1075) ----
   'ap.non_deductible_vat_correction.list_only':
     'The panel key {key} says list_only: the census names the bills and writes nothing. For a draft per bill, a person answers it first: mnemosine pending define {key} draft_correction. Nothing was written.',
@@ -10510,13 +10528,15 @@ export const EN = {
   'help.bill.create.option.from_file': 'read the bill as JSON instead: {shape}',
   'help.bill.create.option.json': 'JSON output',
   'help.bill.line.description': 'Line coding',
-  'help.bill.line.set.description': 'Re-code one line of a bill that has not been approved yet',
+  'help.bill.line.set.description': 'Re-code one line of a bill that has not been approved yet, or state its VAT destination on any live bill',
   'help.bill.line.set.argument.bill': 'bill number, vendor invoice number or id',
   'help.bill.line.set.option.line': 'line number to change',
   'help.bill.line.set.option.account': 'expense account, by code',
   'help.bill.line.set.option.cost_center': 'cost center id',
   'help.bill.line.set.option.project': 'project id',
   'help.bill.line.set.option.description': 'line description',
+  'help.bill.line.set.option.iva_credit': 'taxed_only, exempt_only or mixed: the acts this line serves, over its account (LIVA art. 5o. fr. V); empty follows the account. Any live bill; needs settings:manage',
+  'help.bill.line.set.option.reason': 'why the VAT destination changes; recorded in the audit trail',
   'help.bill.approve.description':
     'Approve a bill and recognize the liability in the ledger (DR expense + IVA / CR payables)',
   'help.bill.approve.argument.bill': 'bill number, vendor invoice number or id',

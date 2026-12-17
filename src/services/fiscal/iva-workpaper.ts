@@ -14,7 +14,7 @@ import { issuedCreditNotesOfRange, negated, type NoteGapCause } from './issued-c
 import { assetSalesOfRange } from './asset-sales.js';
 import { receivedCreditNotesOfRange } from './received-credit-notes.js';
 import { bankFeesOfRange } from './bank-fee-iva.js';
-import { art5cValuesOfSales, destinationSharesOfBills } from './credit-destination.js';
+import { art5cValuesOfSales, destinationSharesOfBills, prorationClosesOfRange } from './credit-destination.js';
 import { balancesInFavorBefore } from './filed-returns.js';
 import { overrideFindings, proposePriorCredit, type PriorBalance } from './prior-balance.js';
 import {
@@ -2833,7 +2833,8 @@ export async function buildIvaWorkpaper(opts: IvaWorkpaperOptions): Promise<IvaW
     );
     tieOut(
       findings, 'IVA-WP-CREDITABLE-VS-LEDGER', 'IVA acreditable pagado por tasa', 'iva_acreditable', ivaDelDesglose(creditable), net('iva_acreditable'),
-      [...fees.causes, ...receivedNotes.causes, ...apartFromLedger.map((a) => ({ amount: new Decimal(a.iva), text: a.text })), ...withheldCauses]
+      [...fees.causes, ...receivedNotes.causes, ...apartFromLedger.map((a) => ({ amount: new Decimal(a.iva), text: a.text })), ...withheldCauses,
+        ...(await prorationClosesOfRange(client, ctx, range))]
     );
     // Debits only: the month's settlement or offset entry credits the account,
     // and a net movement would read as zero once it is posted.
@@ -2887,8 +2888,9 @@ export async function buildIvaWorkpaper(opts: IvaWorkpaperOptions): Promise<IvaW
           `en iva_acreditable.`,
       });
     }
-    // NOTE: the close draft that moves the non-creditable share out of
-    // iva_acreditable is the next part of decision review #1516. The DIOT
+    // NOTE: the close draft of `iva-proration-close.ts` moves the
+    // non-creditable share out of iva_acreditable (decision review #1516);
+    // the tie-out above names it once posted. The DIOT
     // reads the proportion through `proportionOfMonth` under
     // `diot_creditable_iva_proportion = workpaper_proration` (MNE-001-1167),
     // still over every vendor's VAT paid.

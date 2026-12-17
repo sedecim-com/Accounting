@@ -225,7 +225,7 @@ export const ES: Record<keyof typeof EN, string> = {
   'error.FORBIDDEN.account_iva_credit_destination_not_admin':
     'Dónde se acredita el IVA de {code} lo responde el administrador de la entidad: hace falta un usuario con settings:manage en esta entidad.',
   'filing.workpaper.iva.finding_proration_by_destination':
-    'Del IVA pagado del mes ({paid}), {taxedOnly} es de gastos usados sólo para actos gravados o al 0 % y se acredita completo (LIVA art. 5o. fr. V inc. a), {exemptOnly} de gastos usados sólo para actos por los que no se paga el impuesto y no se acredita (inc. b), y {mixed} de gastos mixtos, que se acredita en la proporción {factor} ({taxedActs} de actos gravados de {totalActs}, del {from} al {to}; inc. c): {creditable} acreditable. Las comisiones bancarias, las notas de crédito recibidas y los gastos de cuentas que nadie clasificó van por la proporción. La parte no acreditable ({notCreditable}) sigue en iva_acreditable.',
+    'Del IVA pagado del mes ({paid}), {taxedOnly} es de gastos usados sólo para actos gravados o al 0 % y se acredita completo (LIVA art. 5o. fr. V inc. a), {exemptOnly} de gastos usados sólo para actos por los que no se paga el impuesto y no se acredita (inc. b), y {mixed} de gastos mixtos, que se acredita en la proporción {factor} ({taxedActs} de actos gravados de {totalActs}, del {from} al {to}; inc. c): {creditable} acreditable. Las comisiones bancarias, las notas de crédito recibidas y los renglones de gasto que nadie clasificó van por la proporción. La parte no acreditable ({notCreditable}) sigue en iva_acreditable hasta que una persona postea el borrador de cierre que lleva la de cada gasto a su cuenta (npm run close:iva-proration).',
   // ---- end of decision review #1516 ----
 
   // ---- MNE-001-864 · a hand entry keeps its foreign origin; see en.ts ----
@@ -5958,6 +5958,8 @@ export const ES: Record<keyof typeof EN, string> = {
   // MNE-001-614: bill (the last ap leaf).
   'ap.bill.date_invalid': '{flag} debe ser una fecha AAAA-MM-DD; llegó "{value}".',
   'ap.bill.line_number_invalid': '--line debe ser un número de línea; llegó "{line}".',
+  'ap.bill.line.iva_credit_set': '{bill} línea {line}: su IVA {destination, select, taxed_only {sirve sólo a actos gravados y se acredita completo} exempt_only {sirve sólo a actos por los que no se paga el impuesto y no se acredita} mixed {es mixto y va por la proporción} other {vuelve a seguir a su cuenta}} (LIVA art. 5o. fr. V)',
+  'ap.bill.line.iva_credit_unreadable': 'Destino del IVA ilegible "{value}": usa taxed_only, exempt_only o mixed, o déjalo vacío para seguir a la cuenta.',
   'ap.bill.dry_run': 'Ensayo: no se escribió nada.',
   'ap.bill.list.as_of_unsupported':
     '--as-of pregunta qué estaba abierto en una fecha, que es una pregunta de antigüedad que este comando no puede contestar (necesita la historia de pagos cruzada por factura). Usa --until para la fecha del documento.',
@@ -6144,6 +6146,22 @@ export const ES: Record<keyof typeof EN, string> = {
   'ap.split_meal_correction.entity_unknown':
     'La entidad no existe en este inquilino. No se escribió nada.',
   // ---- end of MNE-001-1054 ----
+  // ---- Decision review #1516 · the close draft that takes the non-creditable VAT out of 1130; see en.ts ----
+  'fiscal.iva_proration_close.month_unreadable':
+    'El mes "{value}" no es un mes: dalo como AAAA-MM (--month). No se escribió nada.',
+  'fiscal.iva_proration_close.draft_pending':
+    'El borrador de cierre del IVA no acreditable de {month} ya espera revisión: el borrador {draft}. Apruébalo o recházalo en mnemosine review; un segundo movería dos veces el mismo IVA. No se escribió nada.',
+  'fiscal.iva_proration_close.already_posted':
+    'El IVA no acreditable de {month} ya salió de iva_acreditable con la póliza {entry}. Para moverlo otra vez, revierte antes esa póliza (entry reverse). No se escribió nada.',
+  'fiscal.iva_proration_close.nothing_to_move':
+    'Nada que mover en {month}: el papel de trabajo del IVA acredita todo el IVA pagado de los gastos del mes (sin proporción, o con todos sus renglones usados sólo para actos gravados). No se escribió nada.',
+  'fiscal.iva_proration_close.period_not_open':
+    'El borrador de cierre quedaría fechado el {date}, y ese día no está en un periodo abierto (periodo {period}, estado {status}). No se escribió nada: esto nunca escribe en un periodo cerrado ni reabre ninguno.',
+  'fiscal.iva_proration_close.reason_required':
+    'Un borrador de cierre necesita su razón: di por qué se pide (--reason). No se escribió nada.',
+  'fiscal.iva_proration_close.entity_unknown':
+    'La entidad no existe en este inquilino. No se escribió nada.',
+  // ---- end of decision review #1516 close draft ----
   // ---- MNE-001-907 · the VAT of a bill reclassified as non-deductible that a payment left in 1130; see en.ts ----
   'ap.non_deductible_vat_correction.list_only':
     'La clave del panel {key} dice list_only: el censo nombra los gastos y no escribe nada. Para un borrador por gasto, una persona la contesta primero: mnemosine pending define {key} draft_correction. No se escribió nada.',
@@ -9498,13 +9516,15 @@ export const ES: Record<keyof typeof EN, string> = {
   'help.bill.create.option.from_file': 'lee la factura de un archivo JSON en lugar de teclearla: {shape}',
   'help.bill.create.option.json': 'salida en JSON',
   'help.bill.line.description': 'Codificación de las líneas',
-  'help.bill.line.set.description': 'Recodifica una línea de una factura que todavía no está aprobada',
+  'help.bill.line.set.description': 'Recodifica una línea de una factura que todavía no está aprobada, o fija el destino de su IVA en cualquier factura viva',
   'help.bill.line.set.argument.bill': 'número propio, folio del proveedor o id',
   'help.bill.line.set.option.line': 'número de la línea que se cambia',
   'help.bill.line.set.option.account': 'cuenta de gasto, por código',
   'help.bill.line.set.option.cost_center': 'id del centro de costo',
   'help.bill.line.set.option.project': 'id del proyecto',
   'help.bill.line.set.option.description': 'descripción de la línea',
+  'help.bill.line.set.option.iva_credit': 'taxed_only, exempt_only o mixed: los actos a los que sirve este renglón, sobre su cuenta (LIVA art. 5o. fr. V); vacío sigue a la cuenta. Cualquier factura viva; requiere settings:manage',
+  'help.bill.line.set.option.reason': 'por qué cambia el destino del IVA; queda en la bitácora',
   'help.bill.approve.description':
     'Aprueba una factura de proveedor y reconoce el pasivo en el mayor (cargo a gasto e IVA / abono a ' +
     'cuentas por pagar)',

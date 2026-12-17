@@ -2219,8 +2219,10 @@
         {"name":"costCenter","flags":"--cost-center <id>","type":"string","required":false},
         {"name":"description","flags":"--description <text>","type":"string","required":false},
         {"name":"entity","flags":"-e, --entity <idOrName>","type":"string","required":false},
+        {"name":"ivaCredit","flags":"--iva-credit <destination>","type":"string","required":false},
         {"name":"line","flags":"--line <n>","type":"string","required":true},
         {"name":"project","flags":"--project <id>","type":"string","required":false},
+        {"name":"reason","flags":"--reason <text>","type":"string","required":false},
         {"name":"tenant","flags":"-t, --tenant <id>","type":"string","required":false},
         {"name":"user","flags":"-u, --user <email>","type":"string","required":false},
         {"name":"yes","flags":"-y, --yes","type":"boolean","required":false}
