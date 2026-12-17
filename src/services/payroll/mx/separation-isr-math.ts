@@ -17,9 +17,10 @@ import { aFechaUtc, aniosDeServicioCumplidos } from './finiquito-math.js';
 // other art. 93 caps of this tree already do.
 //
 // ONLY SEPARATION PAYMENTS COME IN. Pending salary, the aguinaldo, the
-// vacation premium and pending vacations are ordinary income, with their own
-// fr. XIV caps applied by the payslip engine (isr-exemption.ts): they never
-// reach this cap, and they never use it up.
+// proportional and pending vacation days and their premiums are ordinary
+// income, with their own fr. XIV caps (the year-end bonus and the premium;
+// the vacation days have none) applied by the payslip engine (isr-exemption.ts):
+// they never reach this cap, and they never use it up.
 //
 // THE WITHHOLDING (MNE-001-579) is LISR art. 96, the paragraph on the
 // payments of art. 95 (third from the end; not its last paragraph):
