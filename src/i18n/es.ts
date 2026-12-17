@@ -4432,6 +4432,9 @@ export const ES: Record<keyof typeof EN, string> = {
     '{bill} es del {billDate}: el efectivo aplicado el {date} lo saldaría antes de que existiera el gasto. Fecha la aplicación el {billDate} o después. No se aplicó nada.',
   'payment.apply.date_period_closed':
     'El pago {payment} no se puede aplicar el {date}: ese día no tiene un periodo fiscal abierto (está en cierre duro, bloqueado o nunca se abrió). Fecha la aplicación en un periodo abierto. No se aplicó nada.',
+  // Decision review #1506: the application entry does not convert a foreign advance yet.
+  'payment.apply.foreign_currency':
+    'El pago {payment} está en {currency} y esta entidad lleva sus libros en {functional}. Su saldo a cuenta se registró al tipo de cambio del pago y cada gasto al suyo, así que aplicarlo exige convertir y asentar una diferencia cambiaria realizada que `payment apply` todavía no asienta: movería {currency} al pasivo como si fueran {functional}. No se aplicó nada. Aplica un pago en {currency} a sus gastos al registrarlo.',
   // MNE-001-458 (#623): a customer advance recorded with its IVA treatment.
   'receipt.advance.treatment_unknown':
     'No conozco el tratamiento de IVA "{value}" para un anticipo: declara uno de {allowed}.',
