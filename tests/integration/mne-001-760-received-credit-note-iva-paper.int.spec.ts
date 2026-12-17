@@ -5,7 +5,8 @@ import { v4 as uuidv4 } from 'uuid';
 import { query, closeDatabase } from '../../src/database/connection.js';
 import { crearInquilino, type Fixture } from './helpers/tenant-fixture.js';
 import { seedBill } from './helpers/seeded-bill.js';
-import { createJournalEntry, drainAttestations, reverseJournalEntry } from '../../src/services/accounting/posting.js';
+import { createJournalEntry, drainAttestations } from '../../src/services/accounting/posting.js';
+import { reverseAloneAsBefore952 } from './helpers/legacy-entry.js';
 import { JournalEntryType } from '../../src/types/index.js';
 import { PreRegistrationService } from '../../src/services/xml-ingestion/pre-registration-service.js';
 import { seedPolicies } from '../../src/services/policy/policy-service.js';
@@ -141,7 +142,8 @@ describe('the paper of the note\'s month', () => {
   it('C · a note whose entry is reversed counts in no month, and each month its entries moved 1130 names it', async () => {
     const bill = await paidBill();
     const note = await postNote(bill.uuid, '2026-07-08');
-    await reverseJournalEntry(note.entryId, f.userId, { reason: 'Synthetic correction', reversalDate: '2026-08-05' });
+    // Reversed alone, as `entry reverse` could before MNE-001-952: the paper still reads such a note.
+    await reverseAloneAsBefore952(note.entryId, f.userId, { reason: 'Synthetic correction', reversalDate: '2026-08-05' });
 
     const july = await paper(7);
     expect(noteLines(july)).toEqual([]);
@@ -155,7 +157,7 @@ describe('the paper of the note\'s month', () => {
 
     const again = await paidBill();
     const same = await postNote(again.uuid, '2026-09-03');
-    await reverseJournalEntry(same.entryId, f.userId, { reason: 'Synthetic correction', reversalDate: '2026-09-20' });
+    await reverseAloneAsBefore952(same.entryId, f.userId, { reason: 'Synthetic correction', reversalDate: '2026-09-20' });
     const september = await paper(9);
     expect(noteLines(september)).toEqual([]);
     expect(tieOut(september)).toBeUndefined();

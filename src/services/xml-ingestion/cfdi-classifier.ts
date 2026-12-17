@@ -88,6 +88,9 @@ export interface Classification {
 
 const parser = new CFDIParser();
 
+/** The question whose expense answer takes an advance to the expense case (MNE-001-1002). */
+const ADVANCE_OR_EXPENSE = 'anticipo_o_gasto';
+
 /** Key of a qualified mapping in the role map: `isr_retenido_por_pagar:lease`. */
 export const qualifiedRole = (role: string, qualifier: string): string => `${role}:${qualifier}`;
 
@@ -315,7 +318,13 @@ export async function classifyParsed(
   opts: ClassifyOptions
 ): Promise<Classification> {
   const facts = extractFacts(parsed, opts.entityRfc);
-  const matched = matchCase(facts) ?? null;
+  // MNE-001-1002 · An advance answered as an expense (the service was already received) is
+  // no advance: it is the expense case its payment method names, whose expense line
+  // the answer lands on and whose IVA parks as any expense's. The advance case has
+  // no expense line, so the door held the answer it could not follow. The question
+  // stays among the case's decisions, so the answer counts as a person's (answeredRole).
+  const advanceAnsweredExpense = facts.esAnticipo && opts.answers?.[ADVANCE_OR_EXPENSE] === 'gasto';
+  const matched = (advanceAnsweredExpense ? matchCase({ ...facts, esAnticipo: false }) : matchCase(facts)) ?? null;
   const roleMap = opts.roleMap ?? (await loadRoleMap(opts.entityId));
   const warnings: string[] = [];
 
@@ -472,7 +481,7 @@ export async function classifyParsed(
 
   // ── Decisions applicable given the facts + those from external context
   const effectiveThresholds = opts.thresholds ?? DEFAULT_THRESHOLDS;
-  const caseDecisions = matched.decisions ?? [];
+  const caseDecisions = [...(matched.decisions ?? []), ...(advanceAnsweredExpense ? [ADVANCE_OR_EXPENSE] : [])];
   const lisr = await readLawFigures(
     lawFiguresNeeded(facts, caseDecisions, answers),
     toCalendarDate(facts.fecha),
