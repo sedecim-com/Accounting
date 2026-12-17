@@ -1,6 +1,7 @@
 import type { Desglose } from './desglose.js';
 import type { Hallazgo } from './hallazgos.js';
 import type { TerceroDiot } from './tercero.js';
+import type { Proration } from '../../fiscal/iva-workpaper.js';
 
 // ============================================================
 // F07c · LA FORMA DE LA DECLARACIÓN, SEPARADA DE CÓMO SE ESCRIBE
@@ -73,4 +74,10 @@ export interface DiotConstruida {
   totales: TotalesDiot;
   politicas: PoliticaAplicada[];
   hallazgos: Hallazgo[];
+  /**
+   * MNE-001-1167 · The IVA workpaper's proportion (LIVA art. 5 fr. V) over the month's IVA paid, read by
+   * `construirDiot` for every DIOT; null when the paper prorates nothing. The SAT file's §3.3 and §3.4
+   * proportion boxes follow it only under `diot_creditable_iva_proportion = workpaper_proration`.
+   */
+  proration?: Proration | null;
 }

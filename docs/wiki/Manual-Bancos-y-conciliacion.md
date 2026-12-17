@@ -117,12 +117,12 @@ mnemosine bank adjustment create 6b2a5f80-3c14-4d92-a7e6-5081bc93f2d7 \
 
 # O como acto contable propio, una póliza por cargo, con su --dry-run primero.
 mnemosine bank fee post "BBVA Operativa MXN" --period 2026-08 --iva-rate 0.16 --dry-run
-mnemosine bank interest post "BBVA Operativa MXN" --period 2026-08 --rate 0.0125 --dry-run
+mnemosine bank interest post "BBVA Operativa MXN" --period 2026-08 --withheld 750.00 --dry-run
 ```
 
 Los ajustes de la sesión también aparecen en `mnemosine review`, junto con los demás borradores. Aprobar uno ahí está bien: lo contabiliza antes, y `bank reconciliation post` lo adopta en vez de duplicarlo. Rechazar uno ahí, en cambio, hace que `post` se niegue, porque la sesión se firmó contándolo: revisa la sesión —se reabre con `bank reconciliation reopen`— antes de volver a firmarla.
 
-En `adjustment create` el importe lleva **signo** según su efecto en la cuenta: un cargo es negativo. En `fee post`, `--iva-rate` es el IVA que la comisión ya trae dentro y **no tiene valor por omisión**: 0 es una respuesta legítima, y hay que teclearla. En `interest post`, `--rate` es la tasa de **retención** del ISR, no la del interés: el interés se registra bruto y la retención como pago a favor de la entidad.
+En `adjustment create` el importe lleva **signo** según su efecto en la cuenta: un cargo es negativo. En `fee post`, `--iva-rate` es el IVA que la comisión ya trae dentro y **no tiene valor por omisión**: 0 es una respuesta legítima, y hay que teclearla. En `interest post`, `--withheld` es el **importe** de ISR retenido que dice el CFDI del banco, no una tasa: el banco retiene la tasa de la LIF sobre el **capital** (LISR art. 54), así que la retención se lee del CFDI y nunca se calcula desde el interés. 0 es la respuesta de un mes sin retención; con varios abonos en el mes va un `--withheld <id>=<importe>` por abono. El interés se registra bruto (neto + retención) y la retención como pago a favor de la entidad. `--rate` está retirada y se rechaza diciendo esto.
 
 ---
 
