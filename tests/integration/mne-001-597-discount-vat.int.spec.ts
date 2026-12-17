@@ -4,7 +4,7 @@ import { v4 as uuidv4 } from 'uuid';
 import Decimal from 'decimal.js';
 import { query, withTransaction, closeDatabase } from '../../src/database/connection.js';
 import { receivedVatStillParked } from '../../src/services/accounting/iva-cash-basis.js';
-import { crearInquilino, fechaEnPeriodo, type Fixture } from './helpers/tenant-fixture.js';
+import { crearInquilino, bankAccountIn, fechaEnPeriodo, type Fixture } from './helpers/tenant-fixture.js';
 import { drainAttestations } from '../../src/services/accounting/posting.js';
 import { approveBill } from '../../src/services/ap/bill-service.js';
 import { seedPolicies } from '../../src/services/policy/policy-service.js';
@@ -230,7 +230,7 @@ describe('a vendor bill closed with an early-payment discount leaves nothing in 
     const { billId, vendorId } = await approvedBill('100.00', '16.00', { currency: 'USD', rate: '20.00' });
     const r = await recordVendorPayment(
       { entityId: f.entityId, counterpartyId: vendorId, paymentAmount: '110.20', paymentDate: fechaEnPeriodo(),
-        paymentMethod: 'spei', exchangeRate: '19.50', currencyCode: 'USD',
+        paymentMethod: 'spei', exchangeRate: '19.50', currencyCode: 'USD', bankAccountId: await bankAccountIn(f),
         applications: [{ documentId: billId, amountApplied: '110.20', discountAmount: '5.80' }] },
       f.userId
     );

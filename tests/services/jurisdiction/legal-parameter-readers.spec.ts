@@ -24,6 +24,7 @@ const CALL_SITES: Record<string, readonly string[]> = {
   'src/services/ap/cash-deductibility.ts': ['src/services/xml-ingestion/cfdi-decisions.ts'],
   'src/services/ap/form-1099-nec.ts': ['src/services/ap/form-1099-nec.ts'],
   'src/services/assets/asset-service.ts': ['src/services/assets/asset-service.ts'],
+  'src/services/fiscal/asset-sales.ts': ['src/services/fiscal/asset-sales.ts'],
   'src/services/fiscal/deduction-control.ts': ['src/services/fiscal/deduction-control.ts'],
   'src/services/fiscal/provisional-income-tax-inputs.ts': ['src/services/fiscal/provisional-income-tax-inputs.ts'],
   'src/services/jurisdiction/border-region.ts': ['src/services/jurisdiction/border-region.ts'],
@@ -74,6 +75,7 @@ describe('LEGAL_PARAMETER_READERS', () => {
     // premium caps of migration 375 among them), the two social-welfare figures of 375, the separation cap,
     // 4 of the subsidy, 8 old-age bands, 5 withholdings, 2 of LISR 27-III/28-XX, the corporate rate, the PTU,
     // 3 of the INFONAVIT credit (the damage insurance, the minimum-wage ceiling, the UMI of a credit in «veces»), the 2 border-region rates of MNE-001-922,
+    // the general VAT rate of LIVA art. 1o. (decision review #1505),
     // 33 US (the Social Security wage base, the six FICA rates of MNE-001-514, two of the 1099-NEC, three of FUTA,
     // the federal minimum wage and six of CCPA Title III: the creditor share, the multiple, four support shares;
     // the two deposit thresholds of MNE-001-979; the three Worksheet 1A amounts of the FIT, lines 1g and 1k, of MNE-001-976;
@@ -82,7 +84,7 @@ describe('LEGAL_PARAMETER_READERS', () => {
     // the four of the FUTA credit reduction of MNE-001-981: the year's list and the rates of CA, NY and VI),
     // and the five of the LISR reform of DOF 13-11-2026 in the provisional ISR (#1486): two coefficient factors,
     // the share of the profit losses may reduce, the 0.9667 test and the 50 million threshold.
-    expect(ids.length).toBe(82);
+    expect(ids.length).toBe(83);
   });
 
   it('every key is spelled in the file that reads it (whole, or as a quoted prefix and its last segment)', () => {

@@ -5,7 +5,7 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 
 import { query, closeDatabase } from '../../src/database/connection.js';
-import { crearInquilino, type Fixture } from './helpers/tenant-fixture.js';
+import { crearInquilino, bankAccountIn, type Fixture } from './helpers/tenant-fixture.js';
 import { levantar, pedir, sesionDe } from './helpers/servidor.js';
 import { drainAttestations } from '../../src/services/accounting/posting.js';
 import { reopenPolicy, resolvePolicy, seedPolicies } from '../../src/services/policy/policy-service.js';
@@ -376,7 +376,8 @@ describe('received_cfdi_exchange_rate = document_rate: every door posts 18,500.0
     const bill = await billOf(doc.id);
     const paid = await recordVendorPayment({
       entityId: f.entityId, paymentAmount: '1160.00', paymentDate: new Date(Date.UTC(2026, 7, 20)), paymentMethod: 'spei',
-      exchangeRate: '19', applications: [{ documentId: bill.id, amountApplied: '1160.00' }],
+      exchangeRate: '19', bankAccountId: await bankAccountIn(f),
+      applications: [{ documentId: bill.id, amountApplied: '1160.00' }],
     }, f.userId);
     // By hand: the payable leaves at its own rate, 1,160.00 × 18.50 = 21,460.00; the bank at the payment's,
     // 1,160.00 × 19.00 = 22,040.00; the IVA leaves 1135 as it was parked, 160.00 × 18.50 = 2,960.00, and is
