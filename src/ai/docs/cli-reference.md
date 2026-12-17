@@ -4372,6 +4372,7 @@ Keys accepted in --line (key=value pairs separated by ";"; "_" and "-" are the s
   description   free text for the line
   cost-center   cost center id
   project       project id
+  vat           VAT regime of the line: 16, 8, 0, exento or no_objeto (LIVA art. 32 fr. VIII; the DIOT declares each apart)
   iva-credit    taxed_only, exempt_only or mixed: the acts this line serves, over its account (LIVA art. 5o. fr. V; settings:manage)
 
 
@@ -10038,11 +10039,12 @@ Options:
 Commands:
   workpaper|papel-trabajo     The auditable working paper of the month, line by
                               line
-  record|registrar [options]  Record a monthly IVA return already filed in the
-                              SAT portal: its acuse, what it left payable or in
-                              favour, its payment and the balances it credited
-  correct|corregir [options]  Record an amended monthly IVA return
-                              («complementaria») already filed in the SAT
+  record|registrar [options]  Record a monthly IVA or provisional ISR return
+                              already filed in the SAT portal: its acuse, what
+                              it left payable or in favour, its payment and, for
+                              the IVA, the balances it credited
+  correct|corregir [options]  Record an amended monthly IVA or provisional ISR
+                              return («complementaria») already filed in the SAT
                               portal, linked to the return it replaces; both are
                               kept
   prepare|preparar [options]  Prepare a US employer return line by line from the
@@ -10088,7 +10090,8 @@ Options:
   --period <YYYY-MM>                       month to settle (the filing is monthly)
   --form <iva|isr|all>                     which settlement to include (default: "all")
   --ptu-paid <amount>                      PTU paid in the year (ISR), captured by a person; required from the May payment, 0 if none was paid
-  --prior-provisional <amount>             provisional ISR already paid this year (ISR), captured by a person
+  --prior-provisional <amount>             provisional ISR payments already made this year (ISR) instead of the ones the returns recorded with `filing record --form isr` give; needs --prior-provisional-reason
+  --prior-provisional-reason <text>        why the provisional payments already made are overridden, shown on their line
   --prior-balance <amount>                 prior balance in favour (IVA) instead of the one the returns recorded with `filing record` give; needs --prior-balance-reason
   --prior-balance-reason <text>            why the prior balance is overridden, shown on its line
   --withheld-vat-remitted <YYYY-MM:acuse>  IVA withheld to vendors in the month before, which this return credits (IVA): that month and the acuse of the return that remitted it
@@ -10101,8 +10104,10 @@ Examples:
     mnemosine filing workpaper generate --period 2026-05 --ptu-paid 0
   Only the IVA, the whole paper (with the entries) as JSON to a file:
     mnemosine filing workpaper generate --period 2026-05 --form iva --json -o papel-2026-05.json
-  The ISR with the PTU paid in the year and the provisional payments already made:
-    mnemosine filing workpaper generate --period 2026-05 --form isr --ptu-paid 24000 --prior-provisional 15000.40
+  The ISR with the PTU paid in the year; the payments already made come from the returns recorded with `filing record --form isr`:
+    mnemosine filing workpaper generate --period 2026-05 --form isr --ptu-paid 24000
+  The ISR with the payments already made a person gives instead:
+    mnemosine filing workpaper generate --period 2026-05 --form isr --ptu-paid 24000 --prior-provisional 15000.40 --prior-provisional-reason "payments filed before the system"
   The IVA with a prior balance a person gives instead of the one the filed returns give:
     mnemosine filing workpaper generate --period 2026-05 --form iva --prior-balance 3000 --prior-balance-reason "return filed before the system"
   The IVA of May crediting what was withheld to vendors in April, remitted with the return of that acuse:
@@ -10114,8 +10119,9 @@ Examples:
 ```
 Usage: mnemosine filing record|registrar [options]
 
-Record a monthly IVA return already filed in the SAT portal: its acuse, what it
-left payable or in favour, its payment and the balances it credited
+Record a monthly IVA or provisional ISR return already filed in the SAT portal:
+its acuse, what it left payable or in favour, its payment and, for the IVA, the
+balances it credited
 
 Options:
   -e, --entity <idOrName>                  legal entity to operate on (defaults to the active one)
@@ -10126,7 +10132,7 @@ Options:
   -o, --output <path>                      write to a file instead of stdout
   --fields [names]                         comma-separated columns; with no value, lists the available ones
   -q, --quiet                              identifiers only, one per line, for piping
-  --form <form>                            which return it is: iva (the monthly IVA)
+  --form <form>                            which return it is: iva | isr (iva the monthly IVA, isr the provisional ISR)
   --period <YYYY-MM>                       month the return covers
   --filed-on <date>                        day the return was filed (YYYY-MM-DD), after its month ends
   --acuse <number>                         operation number of the acknowledgement («acuse»): how the record names this return
@@ -10135,7 +10141,7 @@ Options:
   --in-favor <amount>                      balance in favour the return left, up to two decimals; never together with --payable
   --paid <amount>                          what was paid with the capture line; goes with --paid-on
   --paid-on <date>                         day it was paid (YYYY-MM-DD), the day of the filing or later; goes with --paid
-  --credit <acuse:amount>                  an earlier balance in favour this return credited (LIVA art. 6), as the acuse of the return that left it and the amount; repeat it for each
+  --credit <acuse:amount>                  an earlier balance in favour this IVA return credited (LIVA art. 6), as the acuse of the return that left it and the amount; repeat it for each
   --dry-run                                compute and show the full effect; write nothing and call nothing external
   -y, --yes                                skip the confirmation prompt
   -h, --help                               display help for command
@@ -10148,6 +10154,8 @@ Examples:
     mnemosine filing record --form iva --period 2026-07 --filed-on 2026-08-14 --acuse OP-0701 --in-favor 5000.00 --dry-run
   August: 8,000.00 of IVA less 3,000.00 credited from July, 5,000.00 payable and paid the next day:
     mnemosine filing record --form iva --period 2026-08 --filed-on 2026-09-15 --acuse OP-0801 --capture-line LC-0801 --payable 5000.00 --paid 5000.00 --paid-on 2026-09-16 --credit OP-0701:3000.00 --json
+  January's provisional ISR, 12,000.00 payable and paid that day; the workpaper of February takes it as a payment already made (LISR art. 14 fr. III):
+    mnemosine filing record --form isr --period 2026-01 --filed-on 2026-02-17 --acuse OP-ISR-0101 --capture-line LC-ISR-0101 --payable 12000.00 --paid 12000.00 --paid-on 2026-02-17
 ```
 
 ### `mnemosine filing correct` (alias: corregir)
@@ -10155,8 +10163,8 @@ Examples:
 ```
 Usage: mnemosine filing correct|corregir [options]
 
-Record an amended monthly IVA return («complementaria») already filed in the SAT
-portal, linked to the return it replaces; both are kept
+Record an amended monthly IVA or provisional ISR return («complementaria»)
+already filed in the SAT portal, linked to the return it replaces; both are kept
 
 Options:
   -e, --entity <idOrName>                  legal entity to operate on (defaults to the active one)
@@ -10167,7 +10175,7 @@ Options:
   -o, --output <path>                      write to a file instead of stdout
   --fields [names]                         comma-separated columns; with no value, lists the available ones
   -q, --quiet                              identifiers only, one per line, for piping
-  --form <form>                            which return it is: iva (the monthly IVA)
+  --form <form>                            which return it is: iva | isr (iva the monthly IVA, isr the provisional ISR)
   --period <YYYY-MM>                       month the return covers
   --replaces <acuse>                       acuse of the return in force this one replaces: the last one filed for that month
   --filed-on <date>                        day the return was filed (YYYY-MM-DD), after its month ends
@@ -10177,14 +10185,14 @@ Options:
   --in-favor <amount>                      balance in favour the return left, up to two decimals; never together with --payable
   --paid <amount>                          what was paid with the capture line; goes with --paid-on
   --paid-on <date>                         day it was paid (YYYY-MM-DD), the day of the filing or later; goes with --paid
-  --credit <acuse:amount>                  an earlier balance in favour this return credited (LIVA art. 6), as the acuse of the return that left it and the amount; repeat it for each
+  --credit <acuse:amount>                  an earlier balance in favour this IVA return credited (LIVA art. 6), as the acuse of the return that left it and the amount; repeat it for each
   --dry-run                                compute and show the full effect; write nothing and call nothing external
   -y, --yes                                skip the confirmation prompt
   -h, --help                               display help for command
 
 This records an amended return a person already filed (CFF art. 32). It sends nothing to the SAT.
 The return it replaces stays in the record. From now on the month is read from the amended one, and later working papers take its balance in favour from it.
-An amended return states every figure again: repeat each --credit of the return it replaces, or this one credits nothing. --paid is what was paid with this return's own capture line.
+An amended return states every figure again: repeat each --credit of the return it replaces, or this one credits nothing. A credit left out or lowered is recorded as given, with a warning naming it. --paid is what was paid with this return's own capture line.
 It is refused when it leaves less in favour than later months already credited: amend those returns first.
 
 Examples:
