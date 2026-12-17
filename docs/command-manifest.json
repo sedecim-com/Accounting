@@ -6632,6 +6632,7 @@
       ],
       "options": [
         {"name":"cause","flags":"--cause <cause>","type":"string","required":false},
+        {"name":"date","flags":"--date <date>","type":"string","required":false},
         {"name":"dryRun","flags":"--dry-run","type":"boolean","required":false},
         {"name":"entity","flags":"-e, --entity <idOrName>","type":"string","required":false},
         {"name":"fee","flags":"--fee <amount>","type":"string","required":false},
