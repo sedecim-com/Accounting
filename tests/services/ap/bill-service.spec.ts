@@ -272,8 +272,10 @@ describe('computeBill', () => {
 // ============================================================
 
 describe('createBill', () => {
+  // A stated currency, so the sequences below need no read of the entity;
+  // with none, the two tests at the end (MNE-001-1180).
   const input = {
-    entity_id: ENTITY, vendor_id: 'v1', created_by: USER,
+    entity_id: ENTITY, vendor_id: 'v1', created_by: USER, currency_code: 'MXN',
     bill_date: '2026-08-10', due_date: '2026-09-09',
     lines: [{ account_id: 'a1', unit_price: '3000', tax_amount: '480' }],
   };
@@ -308,6 +310,31 @@ describe('createBill', () => {
     mockQuery.mockResolvedValue({ rows: [{ id: 'new' }] });
     await createBill(input);
     expect(params(0)[2]).toBe('BILL-2026-00007');
+  });
+
+  it('with no currency takes the entity\'s functional currency, read in its transaction, never USD (MNE-001-1180)', async () => {
+    mockQuery.mockImplementation((text: string) =>
+      Promise.resolve({ rows: [/functional_currency/.test(text) ? { functional_currency: 'MXN' } : { id: 'new' }] })
+    );
+    await createBill({ ...input, currency_code: undefined });
+    expect(sql(0)).toMatch(/SELECT functional_currency FROM legal_entities WHERE id = \$1/);
+    expect(params(0)).toEqual([ENTITY]);
+    expect(sql(1)).toMatch(/INSERT INTO bills/);
+    expect(params(1)[9]).toBe('MXN');
+    expect(mockTx).toHaveBeenCalledTimes(1);
+  });
+
+  it('counts a blank currency as none, and keeps a stated one without reading the entity', async () => {
+    mockQuery.mockImplementation((text: string) =>
+      Promise.resolve({ rows: [/functional_currency/.test(text) ? { functional_currency: 'MXN' } : { id: 'new' }] })
+    );
+    await createBill({ ...input, currency_code: '   ' });
+    expect(params(1)[9]).toBe('MXN');
+
+    mockQuery.mockClear();
+    await createBill({ ...input, currency_code: 'USD' });
+    expect(sql(0)).toMatch(/INSERT INTO bills/);
+    expect(params(0)[9]).toBe('USD');
   });
 
   it('rejects a bill with no lines before opening a transaction', async () => {

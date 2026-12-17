@@ -3716,7 +3716,7 @@
         "x-exige-marcha-seca": false,
         "x-exige-compuerta-en-vivo": false,
         "x-exige-llave-de-idempotencia": false,
-        "x-escribe": "bills, bill_lines",
+        "x-escribe": "bills, bill_lines; with no currency_code, in the entity's functional currency",
         "x-permisos-requeridos": [
           "bills:create"
         ],
@@ -4222,7 +4222,7 @@
         "x-exige-marcha-seca": false,
         "x-exige-compuerta-en-vivo": false,
         "x-exige-llave-de-idempotencia": false,
-        "x-escribe": "customers",
+        "x-escribe": "customers; with no currency_code, in the entity's functional currency",
         "x-permisos-requeridos": [
           "invoices:create"
         ],
@@ -9617,7 +9617,7 @@
         "x-exige-marcha-seca": false,
         "x-exige-compuerta-en-vivo": false,
         "x-exige-llave-de-idempotencia": false,
-        "x-escribe": "vendors",
+        "x-escribe": "vendors; with no currency_code, in the entity's functional currency",
         "x-permisos-requeridos": [
           "bills:create"
         ],

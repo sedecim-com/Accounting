@@ -18,6 +18,7 @@ import { IVA_CREDIT_DESTINATIONS, type Bill, type BillLine, type IvaCreditDestin
 import { assertEntityAdministrator } from '../accounting/account-service.js';
 import { registrarAuditoria, tenantDe } from '../audit/audit-log.js';
 import { freeCfdiOfVoidedBill } from '../xml-ingestion/voided-bill-cfdi.js';
+import { functionalCurrencyOf } from '../accounting/moneda-origen.js';
 
 // ============================================================
 // VENDOR BILLS — domain service
@@ -402,7 +403,8 @@ export async function createBill(input: CreateBillInput, opts: CreateBillOptions
       [
         billId, input.entity_id, billNumber, input.vendor_id, input.vendor_invoice_number || null,
         computed.subtotal, computed.tax_amount, computed.total_amount, computed.total_amount,
-        input.currency_code || 'USD', input.bill_date, input.due_date,
+        // MNE-001-1180: no currency (absent or blank) is the entity's functional one, never USD.
+        input.currency_code?.trim() || (await functionalCurrencyOf(client, input.entity_id)), input.bill_date, input.due_date,
         input.description || null, input.terms || null,
         JSON.stringify(input.attachments || []), input.created_by,
       ]
