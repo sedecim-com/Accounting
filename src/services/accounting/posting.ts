@@ -12,6 +12,7 @@ import { nextEntityNumber } from '../../utils/sequence.js';
 import { AccountingError, ErrorCodes } from '../../utils/errors.js';
 import { blockchainOrchestrator } from '../blockchain/orchestrator.js';
 import { writeDraftOpeningDocuments } from './opening-draft-documents.js';
+import { documentEntryRefusal } from './document-entry-door.js';
 import { JournalEntryStatus } from '../../types/index.js';
 import type {
   JournalEntry,
@@ -880,6 +881,9 @@ export async function reverseWithinTransaction(
 /**
  * Reverse a posted entry (NIF B-1: corrections by reversal, never by edit).
  * Atomic: mirror + linkage commit together; attestation fires after commit.
+ * The entry of a document (an invoice, a bill, a receipt, a payment) is
+ * refused by key, naming the document's command (MNE-001-952): the engines
+ * reverse their own entries through reverseWithinTransaction instead.
  */
 export async function reverseJournalEntry(
   entryId: string,
@@ -899,6 +903,9 @@ export async function reverseJournalEntry(
       throw new AccountingError('ENTRY_NOT_FOUND', { key: 'error.ENTRY_NOT_FOUND' });
     }
     const entry = entryResult.rows[0];
+    // MNE-001-952: a document's entry is reversed by its document, never alone.
+    const refusal = documentEntryRefusal(entry);
+    if (refusal) throw refusal;
 
     const description = options?.reason
       ? `Reversal of ${entry.entry_number}: ${options.reason}`
@@ -1052,6 +1059,11 @@ export async function voidJournalEntryInTx(
   return { entry: updatedEntry.rows[0], reversal, followUps };
 }
 
+/**
+ * The unitary void, its own transaction and attestation after commit. Like
+ * reverseJournalEntry it refuses a document's entry by key, naming the
+ * document's command (MNE-001-952); the engines call voidJournalEntryInTx.
+ */
 export async function voidJournalEntry(
   entryId: string,
   userId: string,
@@ -1063,6 +1075,11 @@ export async function voidJournalEntry(
   };
 
   const result = await withTransaction(async (client) => {
+    // MNE-001-952: a document's entry is voided by its document, never alone.
+    // Read under the same lock the core takes; the core reports a missing entry.
+    const target = await client.query<JournalEntry>('SELECT * FROM journal_entries WHERE id = $1 FOR UPDATE', [entryId]);
+    const refusal = target.rows[0] ? documentEntryRefusal(target.rows[0]) : null;
+    if (refusal) throw refusal;
     const { entry, reversal, followUps } = await voidJournalEntryInTx(client, entryId, userId, reason, options?.mirrorDate);
     if (reversal) {
       const tenantId = await resolveTenantId(client, entry.entity_id);

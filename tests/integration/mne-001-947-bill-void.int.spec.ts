@@ -6,6 +6,7 @@ import { v4 as uuidv4 } from 'uuid';
 import { registerBillCommand } from '../../src/cli/bill-command.js';
 import { query, closeDatabase } from '../../src/database/connection.js';
 import { crearEntidadHermana, crearInquilino, type Fixture } from './helpers/tenant-fixture.js';
+import { reverseAloneAsBefore952 } from './helpers/legacy-entry.js';
 import { VAT_OVERCREDIT_CORRECTION_SOURCE } from '../../src/services/accounting/iva-cash-basis.js';
 import { createJournalEntry, drainAttestations, reverseJournalEntry } from '../../src/services/accounting/posting.js';
 import { apReconcile } from '../../src/services/ap/ap-controls.js';
@@ -129,7 +130,8 @@ afterAll(async () => {
 describe('the defect and its cure: the entry reversed by hand leaves the bill open', () => {
   it('after `entry reverse` the bill still owes 11,600.00 and the subledger does not tie; `voidBill` closes it against that mirror', async () => {
     const b = await bill();
-    const byHand = await reverseJournalEntry(b.entryId, f.userId, { reason: REASON });
+    // As `entry reverse` did before MNE-001-952 refused a bill's entry: such mirrors exist from then.
+    const byHand = await reverseAloneAsBefore952(b.entryId, f.userId, { reason: REASON });
     expect(await net('2110')).toBe('0.0000');
     expect(await net('1135')).toBe('0.0000');
     expect(await billRow(b.id)).toEqual({ status: 'approved', due: '11600.0000' });
