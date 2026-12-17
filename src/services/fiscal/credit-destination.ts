@@ -13,9 +13,9 @@ import type { IvaCreditDestination } from '../../types/index.js';
 // creditable (inc. b), and only what is used for both goes by the proportion
 // of the taxed acts (inc. c). Which acts an expense serves is a fact the
 // entity knows: its administrator states it per expense account (`account
-// set <code> iva-credit=...`, migration 383), and per bill line where one line
+// set <code> iva-credit=...`, migration 384), and per bill line where one line
 // serves other acts than its account (`bill line set --iva-credit`, migration
-// 384): the line's wins. A line and account nobody classified read as mixed,
+// 385): the line's wins. A line and account nobody classified read as mixed,
 // the figure the paper gave before.
 //
 // Art. 5o.-C (same copy, lines 1063-1088) leaves out of the values of the
