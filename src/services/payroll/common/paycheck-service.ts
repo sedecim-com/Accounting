@@ -63,7 +63,7 @@ import {
 } from '../mx/employment-subsidy.js';
 import { readOldAgeBandEdge, readOldAgeMinimumWageArea } from '../mx/old-age-band.js';
 import { readImssQuotaRounding, type ImssQuotaRounding } from '../mx/imss-quota-rounding.js';
-import { checkMexicanIsrBaseDeductions } from '../mx/isr-base-deductions.js';
+import { mexicanIsrBaseDeductions } from '../mx/isr-base-deductions.js';
 import {
   readSeparatePaymentIsr,
   isrOfPaycheckInPeriod,
@@ -108,7 +108,7 @@ export interface EarningLine {
 
 export interface DeductionLine {
   deduction_type: string;
-  /** Omitted (the REST body is not parsed), it is false. In Mexico only two types may say true: `../mx/isr-base-deductions.ts`. */
+  /** Omitted (the REST body is not parsed), it is false; in Mexico see `../mx/isr-base-deductions.ts` (a local salary tax up to 5 % is always pre-tax). */
   is_pre_tax: boolean;
   is_employer_contribution?: boolean;
   amount: number;
@@ -557,10 +557,13 @@ export async function calculatePaycheck(
 
   // --- Gross + deductions ---
   const grossEarnings = sum(input.earnings.map((e) => e.amount));
-  // An omitted is_pre_tax is false, the column's default: it reached the INSERT as NULL (#1509).
-  const deductions = (input.deductions || []).map((d) => ({ ...d, is_pre_tax: Boolean(d.is_pre_tax) }));
-  // A Mexican deduction leaves the ISR base only as LISR art. 96 and RLISR art. 259 allow (#1509).
-  if (emp.country_code === 'MX') checkMexicanIsrBaseDeductions(emp.employee_number, deductions);
+  // A Mexican deduction leaves the ISR base only as LISR art. 96 and RLISR art. 259 allow, and the
+  // local salary tax up to 5 % always does (#1509). Elsewhere an omitted is_pre_tax is false, the
+  // column's default: it reached the INSERT as NULL.
+  const given = input.deductions || [];
+  const deductions = emp.country_code === 'MX'
+    ? mexicanIsrBaseDeductions(emp.employee_number, given)
+    : given.map((d) => ({ ...d, is_pre_tax: Boolean(d.is_pre_tax) }));
   const preTaxDeductions = sum(
     deductions.filter((d) => d.is_pre_tax && !d.is_employer_contribution).map((d) => d.amount)
   );

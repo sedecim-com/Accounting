@@ -1148,16 +1148,22 @@ export const EN = {
     'come out at nothing, with no word. Missing: {missing}. No paycheck was written.',
   // ---- end of MNE-001-1117 ----
   // ---- Decision review #1509 · a Mexican deduction lowers the ISR base only as LISR art. 96 allows ----
-  // `type` is the deduction_type sent; `reason` is `rate` (a local_salary_tax with no rate up to 0.05) or `type`.
+  // `type` is the deduction_type sent; `reason` is `mandatory` (a local_salary_tax up to 0.05 sent as not pre-tax),
+  // `rate` (a local_salary_tax with no rate, or over 0.05 sent as pre-tax) or `type`.
   // The field names and the two type values are literals.
   'error.VALIDATION_ERROR.payroll.mx_pre_tax_deduction':
-    'The deduction "{type}" of employee {employee} was sent with is_pre_tax=true, and it cannot lower the ISR base: ' +
-    'LISR art. 96 withholds on the whole income of the month, and ' +
-    '{reason, select, rate {the local salary tax comes off it only when its rate does not exceed 5 % (fourth paragraph); ' +
-    'send that rate as a fraction up to 0.05 in "rate", or the deduction without is_pre_tax} ' +
-    'other {only the local salary tax at a rate up to 5 % (fourth paragraph, type local_salary_tax with its "rate") and ' +
-    'the voluntary retirement contribution of RLISR art. 259 (type voluntary_retirement_contribution) come off it; ' +
-    'send it without is_pre_tax}}. No paycheck was written.',
+    '{reason, select, ' +
+    'mandatory {The deduction "{type}" of employee {employee} was sent with is_pre_tax=false, and it must lower the ' +
+    'ISR base: under LISR art. 96, fourth paragraph, the withholder «deberán deducir» from the whole income of the ' +
+    'month the local salary tax whose rate does not exceed 5 %; send it without is_pre_tax, or with true} ' +
+    'rate {The deduction "{type}" of employee {employee} has no "rate" that lets it lower the ISR base: LISR art. 96 ' +
+    'withholds on the whole income of the month and takes the local salary tax off it only when its rate does not ' +
+    'exceed 5 % (fourth paragraph); send its rate as a fraction in "rate", and a rate over 0.05 with is_pre_tax=false} ' +
+    'other {The deduction "{type}" of employee {employee} was sent with is_pre_tax=true, and it cannot lower the ISR ' +
+    'base: LISR art. 96 withholds on the whole income of the month, and only the local salary tax at a rate up to ' +
+    '5 % (fourth paragraph, type local_salary_tax with its "rate") and the voluntary retirement contribution of ' +
+    'RLISR art. 259 (type voluntary_retirement_contribution) come off it; send it without is_pre_tax}}. ' +
+    'No paycheck was written.',
   // ---- end of decision review #1509 ----
   // ---- MNE-001-927 · the work-risk premium of the employer registration (issue #1076) ----
   // The pay run's refusals when a contribution day has no premium of the registration, and the refusals of

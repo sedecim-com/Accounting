@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
-  checkMexicanIsrBaseDeductions,
+  mexicanIsrBaseDeductions,
   LOCAL_SALARY_TAX,
   VOLUNTARY_RETIREMENT_CONTRIBUTION,
   type IsrBaseDeductionLine,
@@ -8,57 +8,75 @@ import {
 import { ValidationError } from '../../../src/utils/errors.js';
 
 // Decision review #1509: LISR art. 96 lets only the local salary tax of up to
-// 5 % (fourth paragraph) and the RLISR art. 259 contribution off the ISR base.
+// 5 % (fourth paragraph, «deberán deducir»: not optional) and the RLISR
+// art. 259 contribution (the worker's option) off the ISR base.
 
-const refusalOf = (lines: IsrBaseDeductionLine[]): unknown => {
+/** The settled is_pre_tax of the one line, or the reason it was refused. */
+const outcome = (line: IsrBaseDeductionLine): boolean | string => {
   try {
-    checkMexicanIsrBaseDeductions('E-1', lines);
-    return null;
+    return mexicanIsrBaseDeductions('E-1', [line])[0].is_pre_tax;
   } catch (err) {
-    return err;
+    expect(err).toBeInstanceOf(ValidationError);
+    const key = (err as ValidationError).messageKey;
+    expect(key?.key).toBe('error.VALIDATION_ERROR.payroll.mx_pre_tax_deduction');
+    return String(key?.params?.reason);
   }
 };
 
-const reasonOf = (lines: IsrBaseDeductionLine[]): string | null => {
-  const err = refusalOf(lines);
-  if (err === null) return null;
-  expect(err).toBeInstanceOf(ValidationError);
-  const key = (err as ValidationError).messageKey;
-  expect(key?.key).toBe('error.VALIDATION_ERROR.payroll.mx_pre_tax_deduction');
-  return String(key?.params?.reason);
-};
+const local = (rate: number | undefined, is_pre_tax?: boolean): IsrBaseDeductionLine => ({
+  deduction_type: LOCAL_SALARY_TAX, amount: 100,
+  ...(rate === undefined ? {} : { rate }),
+  ...(is_pre_tax === undefined ? {} : { is_pre_tax }),
+});
 
-const local = (rate: number | undefined): IsrBaseDeductionLine =>
-  ({ deduction_type: LOCAL_SALARY_TAX, is_pre_tax: true, amount: 100, ...(rate === undefined ? {} : { rate }) });
-
-describe('which Mexican deductions may lower the ISR base (decision review #1509)', () => {
-  it('a local salary tax up to 5 % passes, 5 % itself included', () => {
-    expect(reasonOf([local(0.03)])).toBeNull();
-    expect(reasonOf([local(0.05)])).toBeNull();
+describe('which Mexican deductions lower the ISR base (decision review #1509)', () => {
+  it('a local salary tax up to 5 %, 5 % itself included, is pre-tax whether is_pre_tax is omitted or true', () => {
+    expect(outcome(local(0.03))).toBe(true);
+    expect(outcome(local(0.03, true))).toBe(true);
+    expect(outcome(local(0.05))).toBe(true);
   });
 
-  it('a local salary tax over 5 %, at zero or with no rate is refused for its rate', () => {
-    expect(reasonOf([local(0.0501)])).toBe('rate');
-    expect(reasonOf([local(0)])).toBe('rate');
-    expect(reasonOf([local(undefined)])).toBe('rate');
-    expect(reasonOf([local(Number.NaN)])).toBe('rate');
+  it('a local salary tax up to 5 % sent with is_pre_tax=false is refused: art. 96 says «deberán deducir»', () => {
+    expect(outcome(local(0.03, false))).toBe('mandatory');
+    expect(outcome(local(0.05, false))).toBe('mandatory');
   });
 
-  it('the RLISR art. 259 contribution passes', () => {
-    expect(reasonOf([{ deduction_type: VOLUNTARY_RETIREMENT_CONTRIBUTION, is_pre_tax: true, amount: 500 }])).toBeNull();
+  it('over 5 % it never lowers the base: refused as pre-tax, accepted omitted or false', () => {
+    expect(outcome(local(0.0501, true))).toBe('rate');
+    expect(outcome(local(0.0501))).toBe(false);
+    expect(outcome(local(0.09, false))).toBe(false);
   });
 
-  it('any other type sent as pre-tax is refused for its type, naming the employee and the type', () => {
-    const err = refusalOf([{ deduction_type: 'loan_repayment', is_pre_tax: true, amount: 1000 }]);
-    expect((err as ValidationError).messageKey).toEqual({
+  it('with no rate, a zero or a non-number one, a local salary tax is refused whatever its flag', () => {
+    expect(outcome(local(undefined))).toBe('rate');
+    expect(outcome(local(undefined, false))).toBe('rate');
+    expect(outcome(local(0, true))).toBe('rate');
+    expect(outcome(local(Number.NaN))).toBe('rate');
+  });
+
+  it('the RLISR art. 259 contribution is the worker\'s option: pre-tax only when it says so', () => {
+    const contribution = { deduction_type: VOLUNTARY_RETIREMENT_CONTRIBUTION, amount: 500 };
+    expect(outcome({ ...contribution, is_pre_tax: true })).toBe(true);
+    expect(outcome(contribution)).toBe(false);
+  });
+
+  it('any other type is post-tax when omitted and refused when sent as pre-tax, naming the employee and the type', () => {
+    expect(outcome({ deduction_type: 'loan_repayment', amount: 1000 })).toBe(false);
+    expect(outcome({ deduction_type: 'loan_repayment', is_pre_tax: null, amount: 1000 })).toBe(false);
+    let refusal: unknown;
+    try {
+      mexicanIsrBaseDeductions('E-1', [{ deduction_type: 'loan_repayment', is_pre_tax: true, amount: 1000 }]);
+    } catch (err) {
+      refusal = err;
+    }
+    expect((refusal as ValidationError).messageKey).toEqual({
       key: 'error.VALIDATION_ERROR.payroll.mx_pre_tax_deduction',
       params: { employee: 'E-1', type: 'loan_repayment', reason: 'type' },
     });
   });
 
-  it('a line that is not pre-tax, or is the employer\'s, is not looked at', () => {
-    expect(reasonOf([{ deduction_type: 'loan_repayment', is_pre_tax: false, amount: 1000 }])).toBeNull();
-    expect(reasonOf([{ deduction_type: 'savings_fund', is_pre_tax: true, is_employer_contribution: true, amount: 50 }])).toBeNull();
-    expect(reasonOf([{ ...local(0.09), is_pre_tax: false }])).toBeNull();
+  it('an employer contribution is not the worker\'s and is not looked at', () => {
+    expect(outcome({ deduction_type: 'savings_fund', is_pre_tax: true, is_employer_contribution: true, amount: 50 })).toBe(true);
+    expect(outcome({ ...local(0.03, false), is_employer_contribution: true })).toBe(false);
   });
 });

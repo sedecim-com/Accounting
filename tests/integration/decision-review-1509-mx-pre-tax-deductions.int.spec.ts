@@ -157,6 +157,27 @@ describe('decision review #1509: only the local salary tax and the RLISR art. 25
     expect(await paycheck()).toEqual({ isr_base: '9700.00', pre_tax: '300.00', post_tax: '0.00' });
   }, 90_000);
 
+  it('a local salary tax at 3 % sent without is_pre_tax still lowers the base to 9,700.00: art. 96 says «deberán deducir»', async () => {
+    const r = await calculateOverRest([{ deduction_type: 'local_salary_tax', rate: 0.03, amount: 300 }]);
+    expect(r.status, JSON.stringify(r.body).slice(0, 400)).toBe(200);
+    expect(await paycheck()).toEqual({ isr_base: '9700.00', pre_tax: '300.00', post_tax: '0.00' });
+  }, 90_000);
+
+  it('a local salary tax at 3 % with is_pre_tax=false is refused by key in en and es, naming art. 96', async () => {
+    const before = await paycheck();
+    for (const language of ['en', 'es'] as const) {
+      const r = await calculateOverRest(
+        [{ deduction_type: 'local_salary_tax', rate: 0.03, is_pre_tax: false, amount: 300 }], language
+      );
+      expect(r.status, JSON.stringify(r.body).slice(0, 400)).toBe(422);
+      const message = (r.body as ErrorBody).errors[0].message;
+      expect(message).toBe(t(KEY, { employee: 'MX-1509', type: 'local_salary_tax', reason: 'mandatory' }, language));
+      expect(message).toContain('LISR art. 96');
+      expect(message).toContain('«deberán deducir»');
+    }
+    expect(await paycheck(), 'the refused calculation replaced the paycheck').toEqual(before);
+  }, 90_000);
+
   it('a local salary tax at 6 % sent as pre-tax is refused by key: art. 96 takes it off only up to 5 %', async () => {
     const before = await paycheck();
     const r = await calculateOverRest([{ deduction_type: 'local_salary_tax', rate: 0.06, is_pre_tax: true, amount: 600 }]);
