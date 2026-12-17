@@ -1826,6 +1826,13 @@
     {
       "class": "account-role",
       "where": "account_roles.role",
+      "es": "costo_ventas",
+      "en": "cost_of_sales",
+      "why": "5100 «Costo de Ventas» (account-roles-seed.ts, decision review #1508): where a purchase from a vendor marked `supplies_merchandise` posts under `lleva_inventarios = directo` (LISR art. 39; Anexo 24, código agrupador 501). Not `cost_of_goods`, which this tree already holds as an account subtype (src/types/index.ts) with a wider sense; `cost_of_sales` is the line of the income statement the role posts to, as Anexo 24 names it."
+    },
+    {
+      "class": "account-role",
+      "where": "account_roles.role",
       "es": "producto_financiero",
       "en": "interest_income",
       "why": "4310 «Productos Financieros» (account-roles-seed.ts:170 y ROLE_MAP :278): intereses ganados sobre saldos e inversiones. `interest_income` y no `bank_interest` a propósito: `ORIGEN_INTERES = 'bank_interest'` (treasury-posting.ts:76) nombra el MOVIMIENTO bancario que dispara el asiento —y `bank_interest` es además una columna de `reconciliation_sessions` (003:86)—, mientras este rol nombra la CUENTA DE INGRESO que lo recibe. Reusar el mismo nombre para las dos cosas haría creer que el rol es un tipo de movimiento; `interest_income` es además el término del contador para esa línea del estado de resultados."

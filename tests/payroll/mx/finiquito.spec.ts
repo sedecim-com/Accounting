@@ -48,7 +48,8 @@ function conParametros(...respuestas: Array<{ rows: unknown[] }>): void {
   mockQuery.mockImplementation((sql?: unknown) => {
     const q = typeof sql === 'string' ? sql : '';
     if (q.includes('tax_parameters')) {
-      return Promise.resolve({ rows: [{ params: { salario_minimo_general_diario: 315.04 } }] });
+      // uma_daily: the SBC fallback is refused at the LSS art. 28 ceiling (#1502).
+      return Promise.resolve({ rows: [{ params: { salario_minimo_general_diario: 315.04, uma_daily: 117.31 } }] });
     }
     return Promise.resolve(respuestas[i++] ?? { rows: [] });
   });
@@ -201,13 +202,17 @@ describe('Finiquito MX — la cáscara (LFT Art. 76, 79, 80, 87)', () => {
     expect(r.basis.daily_wage_source).toBe('sbc_desintegrado');
   });
 
-  it('sin salario ni SBC el finiquito es cero, no NaN', async () => {
-    conParametros({ rows: [{ ...EMPLEADO, annual_salary: null, sbc: null }] });
-    const r = await calculateFiniquito(
-      { employee_id: 'emp1', termination_date: '2026-09-30', last_paid_through: '2026-09-15', termination_reason: 'renuncia' },
-      CTX
-    );
-    expect(r.total).toBe('0.0000');
+  it('sin salario ni SBC el finiquito se niega, no devuelve cero (decision review #1502)', async () => {
+    conParametros({ rows: [{ ...EMPLEADO, annual_salary: null, sbc: null, employee_number: 'E-1', employee_name: 'Ada Lovelace' }] });
+    await expect(
+      calculateFiniquito(
+        { employee_id: 'emp1', termination_date: '2026-09-30', last_paid_through: '2026-09-15', termination_reason: 'renuncia' },
+        CTX
+      )
+    ).rejects.toMatchObject({
+      field: 'annual_salary',
+      messageKey: { key: 'error.VALIDATION_ERROR.payroll.settlement_salary_missing' },
+    });
   });
 
   it('devuelve la base del cálculo: antigüedad, tabla y salario', async () => {

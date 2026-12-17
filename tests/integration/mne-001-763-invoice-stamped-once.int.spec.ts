@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeAll, afterAll, afterEach, vi } from 'vitest';
 import { v4 as uuidv4 } from 'uuid';
 import { Router } from 'express';
+import pg from 'pg';
 import { getClient, query } from '../../src/database/connection.js';
 import { crearInquilino, crearEntidadHermana, fechaEnPeriodo, type Fixture } from './helpers/tenant-fixture.js';
 import { levantar, pedir, sesionDe, type Servidor } from './helpers/servidor.js';
@@ -242,6 +243,31 @@ describe('an invoice with a stamped CFDI is not stamped again', () => {
       `Invoice ${invoiceId} WAS stamped: the PAC (test) answered with folio ${issued.uuid}`
     );
     expect(await stored(invoiceId)).toEqual(never);
+  });
+
+  it('a loss the driver reports after the PAC answered is still heard by the stamp, not left to end the process', async () => {
+    // `pg_terminate_backend` returns before the stamp's client reads the close,
+    // so the driver can report the loss after the PAC call returned, while the
+    // write is under way. Node ends the process on an `error` event nobody
+    // hears: the stamp must still be listening when the write is sent.
+    // The report is made here, at that instant, on the stamp's own client.
+    const invoiceId = await invoice();
+    realPac();
+    const listening: number[] = [];
+    const send = pg.Client.prototype.query;
+    vi.spyOn(pg.Client.prototype, 'query').mockImplementation(function (this: pg.Client, ...args: unknown[]) {
+      const text = typeof args[0] === 'string' ? args[0] : (args[0] as { text?: string } | undefined)?.text;
+      if (text?.startsWith('UPDATE invoices SET') && text.includes('cfdi_uuid = $1')) {
+        listening.push(this.listenerCount('error'));
+        this.emit('error', new Error('Connection terminated unexpectedly'));
+      }
+      return (send as (...a: unknown[]) => unknown).apply(this, args);
+    } as never);
+
+    const answered = await stamp(invoiceId);
+    expect(listening, 'listeners of the stamp client when its write is sent').toEqual([1]);
+    expect(answered.status, JSON.stringify(answered.body)).toBe(200);
+    expect((await stored(invoiceId)).status).toBe('stamped');
   });
 
   it('from a sibling entity a stamped invoice is still a 404, and no folio is named', async () => {

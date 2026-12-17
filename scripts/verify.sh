@@ -152,10 +152,7 @@ run_gate ux               npx tsx scripts/ux-status.ts --check
 run_gate language         npx tsx scripts/language-status.ts --check
 # ci: npx tsx scripts/repo-map.ts --check
 run_gate repo-map         npx tsx scripts/repo-map.ts --check
-# The command manifest (MNE-001-693). No step of ci.yml runs this --check yet:
-# that line sits in a critical path and is the owner's to add, and this comment
-# becomes its ci annotation then. Until that day CI sees a stale manifest through
-# tests/cli/command-manifest.spec.ts, inside the unit gate.
+# ci: npx tsx scripts/command-manifest.ts --check
 run_gate manifest         npx tsx scripts/command-manifest.ts --check
 
 # The built program (MNE-001-970): a clean `npm run build`, then the binary a
