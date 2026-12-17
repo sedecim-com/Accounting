@@ -151,6 +151,13 @@ provides:
     # account over 50 or a name over 150 characters. Not compatible for one case: the body
     # used to keep an unknown key and ignore it (`x-claves-desconocidas: conservadas`); it
     # is now refused with 422 naming it (`additionalProperties: false`).
+    # CONTRACT (decision review #1516, compatible): POST /v1/vendors and PATCH
+    # /v1/vendors/:id accept the vendor's DIOT identity: `tipo_tercero`, `tipo_operacion`,
+    # `id_fiscal_extranjero`, `pais_residencia`, `nacionalidad` and the new
+    # `foreign_tax_jurisdiction` (migration 381), strings or null (null clears). The pair is
+    # checked against §3.1 of the SAT DIOT instructions of January 2025 and the country
+    # against its §5 catalogue; a refusal answers 422 VALIDATION_ERROR with a key under
+    # `error.VALIDATION_ERROR.vendor.diot.`. These keys used to be dropped as unknown.
     # CONTRACT: a received CFDI's line is no longer suggested a control account (payables,
     # receivables, a bank, VAT, withholdings, one closed to manual entries), and an issuer
     # with no vendor gets no suggestion at all, where it used to inherit the entity's most
@@ -403,6 +410,10 @@ provides:
     # MNE-001-906; the non-deductible share of a meal, MNE-001-908) goes in §3.4 field 37,
     # «no cumple con requisitos» at 16 % (field 45 for a foreign supplier); fields 22 and
     # 37 add to the record's IVA paid in whole pesos (MNE-001-918).
+    # CONTRACT (decision review #1516, compatible): a foreign supplier (05) whose country
+    # is ZZZ writes the place of its jurisdiction in §3.1 field 7, where the file used to
+    # refuse it; a country outside the §5 catalogue is refused by name (it used to pass any
+    # three letters). Nationality is no longer required: the 2025 layout has no field for it.
     # CONTRACT: the agent is told to write the entry and line descriptions of an
     # entity that keeps Mexican books in Spanish, whatever language it answers
     # in, because they become the Concepto of the Anexo 24 Polizas XML (#654,
