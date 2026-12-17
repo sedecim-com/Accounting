@@ -65,6 +65,14 @@ provides:
     # the US year-to-date caps count them. POST /v1/payroll/w2 and /v1/payroll/form-940
     # answer 422 payroll.w2.opening_ytd_not_carried / payroll.form_940.opening_ytd_not_carried
     # for a year that has such a figure, and nothing is filed. Additive otherwise.
+    # CONTRACT: POST /v1/payroll/finiquito pays the proportional vacation days of the current
+    # service year (LFT art. 79) as `vacation_proportional_days`/`_amount`, and the art. 80
+    # premium of `pending_vacation_days` as `vacation_pending_premium_amount`, both in `total`
+    # (decision review #1509). The body takes three optional fields:
+    # `vacation_days_taken_current_year` (default 0; negative is a 422 by key) and the booleans
+    # `taken_vacation_premium_paid` and `pending_vacation_premium_paid` (default false).
+    # Additive: no field is removed or renamed, but `total` grows for every worker with days
+    # in the current service year. Rollback: revert the commit; nothing is migrated.
     # CONTRACT: the 422 of validateBody and validateQuery is written by catalog key
     # (MNE-001-152, #151). With no supported Accept-Language (none, `*`, or only
     # unsupported languages) it stays English, and under Accept-Language en, and in

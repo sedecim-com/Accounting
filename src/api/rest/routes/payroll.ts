@@ -80,6 +80,12 @@ const finiquitoSchema = z
     last_paid_through: z.string().regex(/^\d{4}-\d{2}-\d{2}/, DATE_FORMAT),
     termination_reason: z.enum(['renuncia', 'despido', 'rescision_por_el_trabajador', 'muerte']),
     pending_vacation_days: z.number().optional(),
+    // Decision review #1509: the settlement pays the proportional vacation of
+    // the current service year less the days already taken, and each premium
+    // unless it is stated paid. The shell refuses a negative count by key.
+    pending_vacation_premium_paid: z.boolean().optional(),
+    vacation_days_taken_current_year: z.number().optional(),
+    taken_vacation_premium_paid: z.boolean().optional(),
   })
   .strict();
 
