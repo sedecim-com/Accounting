@@ -84,7 +84,10 @@ import { LegalParameterUnavailableError } from '../jurisdiction/legal-parameters
 //
 // Two figures a person captures, as the IVA's prior balance in favor: the
 // PTU paid in the year and the provisional payments already made, because
-// `filing record` keeps no amounts yet.
+// `filing record` keeps no amounts yet. From the May payment the PTU paid is
+// in the chain (fr. II a)), so an omitted one blocks the paper by
+// ISR-WP-PTU-NOT-CAPTURED instead of reading as 0.00 (decision review #1507);
+// a person who paid none says 0. Before May it subtracts nothing either way.
 //
 // Nothing is filed: a person reviews this workpaper and declares.
 // ============================================================
@@ -190,9 +193,14 @@ export async function readSalesReturnsTreatment(
   return value;
 }
 
+/** LISR art. 14 fr. II a): the payment of May is the first that subtracts the PTU paid. */
+export const FIRST_PTU_MONTH = 5;
+
 /** LISR art. 14 fr. II: the year's PTU, in equal eighths from May, cumulatively. */
 export function ptuDeductibleIn(month: number, ptuPaidInYear: Decimal.Value): Decimal {
-  return month < 5 ? new Decimal(0) : new Decimal(ptuPaidInYear).times(month - 4).dividedBy(8);
+  return month < FIRST_PTU_MONTH
+    ? new Decimal(0)
+    : new Decimal(ptuPaidInYear).times(month - FIRST_PTU_MONTH + 1).dividedBy(8);
 }
 
 /**
@@ -215,7 +223,10 @@ export interface ProvisionalIncomeTaxOptions {
   entityId: string;
   year: number;
   month: number;
-  /** PTU paid in the year (LFT art. 122). Captured by a person. */
+  /**
+   * PTU paid in the year (LFT art. 122). Captured by a person; from May an
+   * omitted one blocks the paper (ISR-WP-PTU-NOT-CAPTURED), and 0 is a capture.
+   */
   ptuPaidInYear?: string;
   /** Provisional ISR already paid for earlier months of the year. Captured by a person. */
   priorProvisionalPayments?: string;
@@ -282,7 +293,7 @@ export async function buildProvisionalIncomeTaxWorkpaper(
   if (!Number.isInteger(month) || month < 1 || month > 12) {
     throw new ValidationError({ key: 'error.VALIDATION_ERROR.isr_workpaper.month', params: { month: String(month) } }, 'month');
   }
-  const ptuPaid = amountOf(opts.ptuPaidInYear, 'ptuPaidInYear');
+  const ptuPaid = opts.ptuPaidInYear === undefined ? null : amountOf(opts.ptuPaidInYear, 'ptuPaidInYear');
   const prior = amountOf(opts.priorProvisionalPayments, 'priorProvisionalPayments');
 
   const run = async (client: pg.PoolClient): Promise<ProvisionalIncomeTaxWorkpaper> => {
@@ -312,6 +323,14 @@ export async function buildProvisionalIncomeTaxWorkpaper(
     } else if (regime !== GENERAL_REGIME) {
       block('ISR-WP-REGIME',
         `La entidad tributa en el régimen ${regime}: el pago provisional del art. 14 LISR es del régimen general (601).`);
+    }
+
+    // #1507 · LISR art. 14 fr. II a): from May the payment subtracts the PTU
+    // paid in the year by eighths. The ledger does not say what was paid, and
+    // an omitted figure is not a zero: the paper names it instead.
+    if (ptuPaid === null && month >= FIRST_PTU_MONTH) {
+      findings.push({ codigo: 'ISR-WP-PTU-NOT-CAPTURED', severidad: 'bloqueante',
+        mensaje: { key: 'filing.workpaper.isr.finding_ptu_not_captured', params: { period: `${year}-${pad(month)}`, year } } });
     }
 
     const roundingPolicy = await getPolicy(ctx, FILING_ROUNDING_POLICY, client);
@@ -476,7 +495,7 @@ export async function buildProvisionalIncomeTaxWorkpaper(
     const figures: ProvisionalIncomeTaxFigures = {
       nominalIncome: nominalIncome.toFixed(4),
       profitCoefficient: coefficient?.value ?? '0',
-      ptuDeductible: ptuDeductibleIn(month, ptuPaid).toFixed(4),
+      ptuDeductible: ptuDeductibleIn(month, ptuPaid ?? 0).toFixed(4),
       pendingLosses: losses ? applyUpdateFactor(losses.value, losses.factor).toFixed(4) : '0.0000',
       rate: rate?.value ?? '0',
       ...(deductionControl?.decree2027?.coefficientFactor ? { coefficientFactor: deductionControl.decree2027.coefficientFactor } : {}),
