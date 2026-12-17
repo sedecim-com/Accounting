@@ -66,7 +66,9 @@ entity is resolved, its tenant becomes the context automatically.
   of `chart import` and `opening-balance import`, exactly as read), and
   `inventory_movements` (the item subledger, where each movement keeps the
   cost it posted and a later difference is a `recost` row; #1464, no command
-  writes it yet) —, where UPDATE, DELETE and TRUNCATE are revoked and a trigger
+  writes it yet), and `payroll_opening_ytd` (the US wages a worker was paid
+  in the year before the system, which the yearly caps count; a correction
+  is a new row and the latest is in force; #1515) —, where UPDATE, DELETE and TRUNCATE are revoked and a trigger
   refuses them anyway, reaching the schema owner too. A correction there is a
   new row, never a rewrite. The two layers live in different places: the
   trigger is created by the table's migration and nothing re-creates it if
