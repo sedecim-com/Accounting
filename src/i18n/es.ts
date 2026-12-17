@@ -7668,6 +7668,26 @@ export const ES: Record<keyof typeof EN, string> = {
   'migration.opening.confirm_draft':
     '¿Dejar en BORRADOR la apertura del ejercicio {year} al {date} (Debe {debit} · Haber {credit})? ' +
     'No entra al mayor hasta que la apliques con `entry post`.',
+  // ---- Decision review #1510: a draft opening writes its documents when it is posted ----
+  'migration.opening.receivables_on_post':
+    'La apertura queda en BORRADOR (apertura_modo_de_carga = borrador): {count, plural, one {su documento de clientes ' +
+    'entra como factura} other {sus # documentos de clientes entran como facturas}} cuando `entry post` la aplica, en el ' +
+    'mismo acto, y no antes: una factura colgada de un asiento sin postear se podría cobrar antes de que su saldo esté ' +
+    'en el mayor.',
+  'migration.opening.payables_on_post':
+    'La apertura queda en BORRADOR (apertura_modo_de_carga = borrador): {count, plural, one {su documento de ' +
+    'proveedores entra como factura} other {sus # documentos de proveedores entran como facturas}} cuando `entry post` ' +
+    'la aplica, en el mismo acto, y no antes: una factura colgada de un asiento sin postear se podría pagar antes de ' +
+    'que su pasivo esté en el mayor.',
+  'migration.opening.report.receivables_on_post':
+    '{count, plural, one {1 factura de clientes entra al auxiliar de CxC, ligada} other {# facturas de clientes ' +
+    'entran al auxiliar de CxC, ligadas}} a la apertura, cuando `entry post` aplica el borrador.',
+  'migration.opening.report.payables_on_post':
+    '{count, plural, one {1 factura de proveedores entra al auxiliar de CxP, ligada} other {# facturas de ' +
+    'proveedores entran al auxiliar de CxP, ligadas}} a la apertura, cuando `entry post` aplica el borrador.',
+  'migration.opening.draft_documents_not_kept':
+    'El borrador de la apertura cambió mientras la carga lo escribía; no se escribió nada.',
+  // ---- end of #1510 ----
   'migration.check.as_of': 'Al {date} · {comparison}',
   // ---- MNE-001-419 (#621): what --chart refuses ----
   'migration.chart_option.other_rfc':
