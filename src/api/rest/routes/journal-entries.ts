@@ -13,6 +13,7 @@ import {
   listJournalEntries,
   listEntryLines,
   resolveLineOrigins,
+  MANUAL_ENTRY_TYPES,
 } from '../../../services/accounting/index.js';
 import type { JournalEntry, JournalEntryLine, PaginationMeta } from '../../../types/index.js';
 import { JournalEntryType } from '../../../types/index.js';
@@ -63,12 +64,12 @@ const journalLineSchema = z
 const createJournalEntrySchema = z.object({
   entity_id: uuidString(),
   entry_date: z.string().regex(/^\d{4}-\d{2}-\d{2}/, schemaMessage('error.VALIDATION_ERROR.schema.date_format')),
-  entry_type: z
-    .enum([
-      'standard', 'adjusting', 'closing', 'reversing', 'correction',
-      'auto_invoice', 'auto_bill', 'auto_payment', 'auto_depreciation', 'auto_reconciliation', 'payroll',
-    ])
-    .optional(),
+  // CONTRACT (MNE-001-643, breaking): this route writes manual entries, so it
+  // takes the types a person may type, as `entry create --type` does. An
+  // automatic type (auto_*, payroll, closing, reversing) is the engine's and
+  // used to exempt the entry from `allow_manual_entries = false`; it now
+  // answers 422 VALIDATION_ERROR on entry_type.
+  entry_type: z.enum(MANUAL_ENTRY_TYPES).optional(),
   description: z.string().optional(),
   // Un renglón = un INSERT dentro de la transacción que crea la póliza, con
   // el periodo fiscal bloqueado mientras dura. El porqué del número, en topes.ts.

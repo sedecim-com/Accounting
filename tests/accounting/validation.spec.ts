@@ -153,16 +153,40 @@ describe('accountPermissionRule — origen manual vs automatizado', () => {
     expect(result.errors.some((e) => e.includes('does not allow manual entries'))).toBe(true);
   });
 
-  it('lets automated postings (auto_invoice) use control accounts', async () => {
+  // MNE-001-643 · The exemption is the origin the engine sets, never the type.
+  const closedTo = async (entry: Partial<JournalEntry>): Promise<boolean> => {
     mockRuleQueries({ accounts: noManualAccounts });
     const result = await validateJournalEntry(
-      { ...ENTRY, entry_type: 'auto_invoice' } as JournalEntry,
+      { ...ENTRY, source_type: null, is_reversal: false, ...entry } as JournalEntry,
       [
         line({ line_number: 1, account_id: 'acc-1', debit_amount: '100.00' }),
         line({ line_number: 2, account_id: 'acc-2', credit_amount: '100.00' }),
       ]
     );
-    expect(result.errors.some((e) => e.includes('does not allow manual entries'))).toBe(false);
+    return result.errors.some((e) => e.includes('does not allow manual entries'));
+  };
+
+  it('lets the invoice engine (auto_invoice with source invoice) use control accounts', async () => {
+    expect(await closedTo({ entry_type: 'auto_invoice', source_type: 'invoice' } as Partial<JournalEntry>)).toBe(false);
+  });
+
+  it.each(['auto_invoice', 'auto_payment', 'payroll', 'closing', 'reversing'])(
+    'blocks %s with no origin: the declared type exempts nothing',
+    async (type) => {
+      expect(await closedTo({ entry_type: type } as Partial<JournalEntry>)).toBe(true);
+    }
+  );
+
+  it('lets an engine origin through whatever its type (fx_revaluation, adjusting)', async () => {
+    expect(await closedTo({ entry_type: 'adjusting', source_type: 'fx_revaluation' } as Partial<JournalEntry>)).toBe(false);
+  });
+
+  it('lets the mirror of a reversal through: is_reversal is set by the engine', async () => {
+    expect(await closedTo({ entry_type: 'reversing', is_reversal: true } as Partial<JournalEntry>)).toBe(false);
+  });
+
+  it.each(['import_batch', 'ai_draft'])('keeps %s manual: its lines are a person\'s', async (source) => {
+    expect(await closedTo({ entry_type: 'auto_invoice', source_type: source } as Partial<JournalEntry>)).toBe(true);
   });
 
   it('still blocks inactive accounts even for automated postings', async () => {

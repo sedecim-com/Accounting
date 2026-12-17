@@ -935,9 +935,11 @@ export function planOpeningBalance(
       continue;
     }
 
-    // LA CUENTA TIENE QUE PODER RECIBIR EL ASIENTO. `validateJournalEntry` lo
-    // rechazaría de todas formas, pero lo haría con el asiento entero y sin
-    // decir qué cuenta: aquí se nombra la cuenta y su bandera.
+    // LA CUENTA TIENE QUE PODER RECIBIR EL ASIENTO, y aquí se nombra la cuenta
+    // y su bandera. `validateJournalEntry` rechaza la cabecera y la archivada
+    // con el asiento entero, pero ya no la cerrada a manuales: since
+    // MNE-001-643 it exempts an engine's origin, and `opening_balance` is one.
+    // This check is what keeps a closed account out of the opening.
     if (!cuenta.is_active || cuenta.is_header || !cuenta.allow_manual_entries) {
       bloqueado = true;
       findings.push(

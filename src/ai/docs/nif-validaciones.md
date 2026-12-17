@@ -23,6 +23,15 @@ algo, y para saber qué NO se valida solo (y por tanto exige tu criterio).
 | `accountPermission` | La cuenta existe, está activa, no es de agrupación, acepta pólizas manuales | Integridad del catálogo |
 | `currency` | Moneda extranjera exige tipo de cambio y montos en ambas monedas, conversión aritméticamente correcta | NIF B-15: reconocimiento al tipo de cambio histórico de la fecha de transacción |
 
+> **La cuenta cerrada a pólizas manuales** (`allow_manual_entries = false`,
+> MNE-001-643): `accountPermission` sólo la abre al ORIGEN que fija un motor
+> —el `source_type` de una factura, un pago, la nómina, la depreciación, el
+> cierre…, o el espejo de una reversa—, nunca al `entry_type` que la póliza
+> declara. Un lote importado (`import_batch`) y un borrador de la IA aprobado
+> sin documento (`ai_draft`) cuentan como manuales. `entry create --type` y
+> `POST /v1/journal-entries` sólo aceptan los tipos manuales (standard,
+> adjusting, correction).
+
 ## Validaciones que ADVIERTEN (no bloquean — tu criterio decide)
 
 | Regla | Qué detecta | Fundamento |

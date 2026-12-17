@@ -168,6 +168,15 @@ provides:
     # entity's always, and USD before that), and states its lines at that currency's minor
     # unit: the rule `invoice create` follows, in one place. A stated currency is kept, a
     # blank one no longer answers 500, and no stored invoice changes.
+    # CONTRACT (MNE-001-643, breaking): POST /v1/journal-entries takes `entry_type` only
+    # among the manual types `standard`, `adjusting` and `correction`, as `entry create
+    # --type` does. An automatic type (auto_invoice, auto_bill, auto_payment,
+    # auto_depreciation, auto_reconciliation, payroll, closing, reversing) answers 422
+    # VALIDATION_ERROR on entry_type and writes nothing; it used to exempt the entry from
+    # an account's allow_manual_entries = false. That exemption now comes only from the
+    # origin an engine sets (source_type, or a reversal's mirror), so a draft saved with an
+    # automatic type before this change is refused by POST /v1/journal-entries/:id/post on
+    # an account closed to manual entries, with 422 VALIDATION_FAILED.
     # CONTRACT (MNE-001-634): POST /v1/invoices/:id/payments accepts the optional strings
     # `check_number`, `payer_bank` (a c_Banco code), `payer_account` and
     # `payer_foreign_bank`, the payer's side of the Anexo 24 payment node that

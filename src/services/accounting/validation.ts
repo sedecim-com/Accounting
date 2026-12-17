@@ -10,6 +10,7 @@ import type {
   Account,
   FiscalPeriod,
 } from '../../types/index.js';
+import { isEngineEntry } from './engine-origin.js';
 
 const BALANCE_TOLERANCE = new Decimal('0.01');
 
@@ -207,20 +208,17 @@ const periodStatusRule: ValidationRule = {
 };
 
 // Entry types produced by automated flows (document posting, payroll,
-// closing, depreciation, reversals). allow_manual_entries protects control
-// accounts (AR/AP, IVA) from MANUAL postings; enforcing it on these types
-// forced control accounts to allow manual entries or broke automated posts.
-const AUTOMATED_ENTRY_TYPES = new Set([
-  'auto_invoice', 'auto_bill', 'auto_payment', 'auto_depreciation',
-  'auto_reconciliation', 'payroll', 'closing', 'reversing',
-]);
+// closing, depreciation, reversals) no longer exempt anything: the type
+// travels in the body of a request. allow_manual_entries protects control
+// accounts (AR/AP, IVA) from MANUAL postings, and an engine's entry is told
+// apart by the origin only the engine sets (MNE-001-643, engine-origin.ts).
 
 // Rule 5: Account permission validation
 const accountPermissionRule: ValidationRule = {
   name: 'accountPermission',
   async validate(entry, lines): Promise<ValidationResult> {
     const errors: string[] = [];
-    const isAutomated = AUTOMATED_ENTRY_TYPES.has(entry.entry_type);
+    const fromEngine = isEngineEntry(entry);
 
     const accountIds = lines.map((l) => l.account_id);
     if (accountIds.length === 0) return { isValid: true, errors: [], warnings: [] };
@@ -256,7 +254,7 @@ const accountPermissionRule: ValidationRule = {
         errors.push(`Line ${line.line_number}: Cannot post to header account "${account.code}"`);
       }
 
-      if (!account.allow_manual_entries && !isAutomated) {
+      if (!account.allow_manual_entries && !fromEngine) {
         errors.push(`Line ${line.line_number}: Account "${account.code}" does not allow manual entries`);
       }
     }
