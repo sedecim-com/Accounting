@@ -134,6 +134,32 @@ export async function acceptSealOverUnsealedMonths(f: Pick<Fixture, 'tenantId' |
 }
 
 /**
+ * Decision review #1506. A bank account kept in `currency` (USD by default)
+ * whose ledger account is the `banco` role's, so a foreign-currency payment
+ * can name it and post exactly the lines it posted when it named none. A
+ * foreign payment that names no bank account is refused unless the `banco`
+ * role account declares its currency. Safe to call twice: one row per
+ * currency.
+ */
+export async function bankAccountIn(
+  f: Pick<Fixture, 'entityId' | 'roles'>,
+  currency = 'USD'
+): Promise<string> {
+  const name = `Cuenta en ${currency} (rol banco)`;
+  const found = await query<{ id: string }>(
+    'SELECT id FROM bank_accounts WHERE entity_id = $1 AND account_name = $2', [f.entityId, name]
+  );
+  if (found.rows[0]) return found.rows[0].id;
+  const id = uuidv4();
+  await query(
+    `INSERT INTO bank_accounts (id, entity_id, account_name, bank_name, gl_account_id, currency_code, is_active)
+     VALUES ($1, $2, $3, 'Banco de pruebas', $4, $5, true)`,
+    [id, f.entityId, name, f.roles['banco'], currency]
+  );
+  return id;
+}
+
+/**
  * UNA SEGUNDA ENTIDAD LEGAL DENTRO DEL MISMO INQUILINO.
  *
  * `crearInquilino` crea un inquilino nuevo cada vez, así que dos fixtures son
