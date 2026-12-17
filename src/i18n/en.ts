@@ -1556,14 +1556,14 @@ export const EN = {
   'help.inventory.item.create.option.type': 'the item type: {types}; only merchandise is costed',
   'help.inventory.item.create.option.json': 'JSON output',
   'help.inventory.item.create.footer':
-    'The entity must answer lleva_inventarios = perpetuos. The item takes the formula inventory_cost_formula gives when it is created (weighted_average or fifo; LIFO is refused) and keeps it; its inventory, cost-of-sales and revenue accounts are those of the roles inventario, costo_ventas and ingreso. Nothing is posted: the item is born with no units and no value.\n\nExamples:\n  mnemosine inventory item create REF-COLA-600 --name "Refresco de cola 600 ml" --entity "Distribuidora del Norte"\n  mnemosine inventory item create REF-COLA-600 --name "Refresco de cola 600 ml" --json',
+    'The entity must answer lleva_inventarios = perpetuos. The item takes the formula inventory_cost_formula gives when it is created (weighted_average or fifo; LIFO is refused) and keeps it; its inventory, cost-of-sales and revenue accounts are those of the roles inventario, costo_ventas and ingreso. Nothing is posted: the item is born with no units and no value.\n\nExamples:\n  mnemosine inventory item create SODA-600 --name "Cola soda 600 ml" --entity "Acme SA"\n  mnemosine inventory item create SODA-600 --name "Cola soda 600 ml" --json',
   'help.inventory.item.list.description': 'List the items of the entity with their formula, units, value and accounts',
   'help.inventory.item.list.footer':
-    'Examples:\n  mnemosine inventory item list --entity "Distribuidora del Norte"\n  mnemosine inventory item list --status inactive --json',
+    'Examples:\n  mnemosine inventory item list --entity "Acme SA"\n  mnemosine inventory item list --status inactive --json',
   'help.inventory.item.show.description': 'Show one item: its formula, units, value, average unit cost and accounts',
   'help.inventory.item.show.argument.code': 'the item code',
   'help.inventory.item.show.footer':
-    'Examples:\n  mnemosine inventory item show REF-COLA-600 --entity "Distribuidora del Norte"\n  mnemosine inventory item show REF-COLA-600 --json',
+    'Examples:\n  mnemosine inventory item show SODA-600 --entity "Acme SA"\n  mnemosine inventory item show SODA-600 --json',
   // ---- end of MNE-001-1204 ----
   // ---- MNE-001-879, part 2 · asset restore: an approved disposal is undone, the entry and the asset together (issue #1069) ----
   'error.VALIDATION_ERROR.asset.restore_not_disposed':
