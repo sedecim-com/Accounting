@@ -339,7 +339,8 @@ describe('reverseJournalEntry · NIF B-1', () => {
   });
 
   it('MNE-001-612 · an entry of any other source posts no follow-up and attests the mirror alone', async () => {
-    arnes.actual = reglasReversa(asientoFalso({ status: 'posted', source_type: 'customer_payment' } as Partial<JournalEntry>));
+    // MNE-001-952: a receipt's entry is refused here now, so a bank fee's stands for «any other source».
+    arnes.actual = reglasReversa(asientoFalso({ status: 'posted', source_type: 'bank_fee' } as Partial<JournalEntry>));
     await reverseJournalEntry(ID.asiento, ID.usuario);
     expect(followNoteReversal).not.toHaveBeenCalled();
     expect(refreshAssetCard).not.toHaveBeenCalled();
@@ -400,9 +401,22 @@ describe('reverseJournalEntry · NIF B-1', () => {
   });
 
   it('MNE-001-879 · an entry that did not come from a draft never asks the disposal link', async () => {
-    arnes.actual = reglasReversa(asientoFalso({ status: 'posted', source_type: 'customer_payment' } as Partial<JournalEntry>));
+    arnes.actual = reglasReversa(asientoFalso({ status: 'posted', source_type: 'bank_fee' } as Partial<JournalEntry>));
     await reverseJournalEntry(ID.asiento, ID.usuario);
     expect(disposedAssetOfEntry).not.toHaveBeenCalled();
+  });
+
+  // MNE-001-952 · NIF B-1: the reversal of a document's entry is the document's.
+  it.each([
+    ['invoice', 'invoice void'], ['bill', 'bill void'], ['customer_payment', 'receipt reverse'], ['vendor_payment', 'payment reverse'],
+  ])("MNE-001-952 · the entry of a %s is refused by key, naming `%s`, and nothing is written", async (source, command) => {
+    const cf = (arnes.actual = reglasReversa(asientoFalso({ status: 'posted', source_type: source } as Partial<JournalEntry>)));
+    await expect(reverseJournalEntry(ID.asiento, ID.usuario)).rejects.toMatchObject({
+      code: 'DOCUMENT_ENTRY_HAS_ITS_OWN_DOOR',
+      messageKey: { key: 'error.DOCUMENT_ENTRY_HAS_ITS_OWN_DOOR', params: { entry: 'JE-2026-00007', source, command } },
+    });
+    expect(cf.coincidencias(/SELECT \* FROM journal_entry_lines/)).toHaveLength(0);
+    expect(cf.coincidencias(/INSERT INTO journal_entries|INSERT INTO account_balances|UPDATE journal_entries/)).toHaveLength(0);
   });
 });
 
@@ -479,6 +493,39 @@ describe('voidJournalEntry · el estado void es solo para borradores', () => {
     await voidJournalEntry(ID.asiento, ID.usuario, 'CFDI cancelado');
     await drainAttestations(200);
     expect(attest.mock.calls.map((c) => (c[0] as { journalEntryId: string }).journalEntryId)).toEqual([ID.asiento, 'pair-2']);
+  });
+
+  it("MNE-001-952 · a bill's entry is refused by key, naming `bill void`, before the core runs: nothing is written", async () => {
+    const cf = (arnes.actual = clienteFalso([
+      AUDITORIA,
+      { cuando: /FOR UPDATE/, responde: { rows: [asientoFalso({ status: 'posted', source_type: 'bill' } as Partial<JournalEntry>)] } },
+    ]));
+    await expect(voidJournalEntry(ID.asiento, ID.usuario, 'CFDI cancelado')).rejects.toMatchObject({
+      code: 'DOCUMENT_ENTRY_HAS_ITS_OWN_DOOR',
+      messageKey: { key: 'error.DOCUMENT_ENTRY_HAS_ITS_OWN_DOOR', params: { entry: 'JE-2026-00007', source: 'bill', command: 'bill void' } },
+    });
+    expect(cf.coincidencias(/FOR UPDATE/)).toHaveLength(1);
+    expect(cf.coincidencias(/INSERT INTO|UPDATE journal_entries/)).toHaveLength(0);
+  });
+
+  it("MNE-001-952 · voidJournalEntryInTx, the engines' core, still voids a bill's entry", async () => {
+    const bill = asientoFalso({ status: 'posted', source_type: 'bill' } as Partial<JournalEntry>);
+    const cf = clienteFalso([
+      AUDITORIA,
+      { cuando: /FOR UPDATE/, responde: { rows: [bill] } },
+      { cuando: /SELECT \* FROM journal_entry_lines WHERE journal_entry_id/, responde: { rows: LINEAS_BD } },
+      { cuando: /FROM fiscal_periods/, responde: { rows: [{ id: ID.periodo, functional_currency: 'MXN' }] } },
+      { cuando: /INSERT INTO entity_sequences/, responde: { rows: [{ value: '12' }] } },
+      { cuando: /INSERT INTO journal_entries/, responde: {} },
+      { cuando: /INSERT INTO journal_entry_lines/, responde: {} },
+      { cuando: /UPDATE journal_entries SET status = 'posted'/, responde: {} },
+      { cuando: /INSERT INTO account_balances/, responde: {} },
+      { cuando: /UPDATE journal_entries SET reversed_by_entry_id/, responde: {} },
+      { cuando: /UPDATE journal_entries SET notes/, responde: {} },
+      { cuando: /SELECT \* FROM journal_entries WHERE id = \$1$/, responde: { rows: [bill] } },
+    ]);
+    const { reversal } = await voidJournalEntryInTx(cf.client, ID.asiento, ID.usuario, 'bill void');
+    expect(reversal).not.toBeNull();
   });
 
   it('rechaza anular dos veces', async () => {

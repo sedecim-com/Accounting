@@ -11,11 +11,10 @@ import {
 import {
   drainAttestations,
   createJournalEntry,
-  reverseJournalEntry,
 } from '../../src/services/accounting/posting.js';
 import { insertLegacyPostedEntry } from './helpers/legacy-entry.js';
 import { JournalEntryType } from '../../src/types/index.js';
-import { approveBill } from '../../src/services/ap/bill-service.js';
+import { approveBill, voidBill } from '../../src/services/ap/bill-service.js';
 import { recordVendorPayment } from '../../src/services/payments/payment-service.js';
 import { apReconcile } from '../../src/services/ap/ap-controls.js';
 
@@ -388,12 +387,14 @@ describe('la reversión legítima, que se parece a un ajuste a mano y no lo es',
       [g.billId]
     );
 
-    // NIF B-1: se corrige por reversión. El espejo nace sin `source_type`.
-    await reverseJournalEntry(je.rows[0].journal_entry_id, e.f.userId, { reason: 'CFDI cancelado' });
-    await query(
-      `UPDATE bills SET status='cancelled', amount_due=0 WHERE id=$1 AND entity_id=$2`,
-      [g.billId, e.f.entityId]
+    // NIF B-1: se corrige por reversión, y la de un gasto es la de `bill void`
+    // (MNE-001-952). El espejo nace sin `source_type`.
+    await voidBill(g.billId, e.f.userId, { entityId: e.f.entityId, reason: 'CFDI cancelado' });
+    const mirrored = await query<{ reversed_by_entry_id: string | null }>(
+      `SELECT reversed_by_entry_id FROM journal_entries WHERE id = $1 AND entity_id = $2`,
+      [je.rows[0].journal_entry_id, e.f.entityId]
     );
+    expect(mirrored.rows[0].reversed_by_entry_id).not.toBeNull();
     const r = await apReconcile(e.f.entityId);
 
     expect(

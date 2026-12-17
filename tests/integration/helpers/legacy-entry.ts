@@ -3,6 +3,7 @@ import type pg from 'pg';
 import { withTransaction } from '../../../src/database/connection.js';
 import { nextEntityNumber } from '../../../src/utils/sequence.js';
 import { registrarAuditoria } from '../../../src/services/audit/audit-log.js';
+import { mirrorDay, reverseWithinTransaction } from '../../../src/services/accounting/posting.js';
 import type { JournalEntry, JournalEntryType } from '../../../src/types/index.js';
 
 export interface LegacyLine {
@@ -87,4 +88,29 @@ export async function insertLegacyPostedEntry(e: LegacyEntry): Promise<JournalEn
     return entry.rows[0];
   };
   return e.client ? run(e.client) : withTransaction(run);
+}
+
+/**
+ * MNE-001-952 · A document's entry reversed alone, as `entry reverse` did
+ * before it refused one: the shared reversal core on a transaction of its own,
+ * with the description that door wrote. The data it leaves (a bill, a note or
+ * an invoice whose entry has a mirror while the document stays as it was)
+ * exists from then, and the engines that read it back still have to name it.
+ */
+export async function reverseAloneAsBefore952(
+  entryId: string,
+  userId: string,
+  options: { reason?: string; reversalDate?: string } = {}
+): Promise<JournalEntry> {
+  return withTransaction(async (client) => {
+    const found = await client.query<JournalEntry>('SELECT * FROM journal_entries WHERE id = $1 FOR UPDATE', [entryId]);
+    const entry = found.rows[0];
+    if (!entry) throw new Error(`no entry ${entryId}`);
+    const description = options.reason
+      ? `Reversal of ${entry.entry_number}: ${options.reason}`
+      : `Reversal of ${entry.entry_number}`;
+    return reverseWithinTransaction(
+      client, entry, userId, description, options.reversalDate ?? (await mirrorDay(client, entry.entity_id))
+    );
+  });
 }
