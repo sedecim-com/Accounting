@@ -589,6 +589,28 @@ describe('the minimum wage of the old-age band is the area of the employer regis
     );
     expect(seen).toEqual([{ zone: 'northern_border', rule: 'employer_registration_area', declared: true }]);
   });
+
+  it('under worker_area, the zone is asked for the paycheck\'s employee (#1509)', async () => {
+    const others = mockGetPolicy.getMockImplementation()!;
+    mockGetPolicy.mockImplementation(async (ctx: unknown, key: string, ...rest: unknown[]): Promise<unknown> =>
+      key === 'imss_old_age_minimum_wage_area'
+        ? { key, value: 'worker_area', defined: false, question: 'q', rationale: null }
+        : others(ctx, key, ...rest)
+    );
+    const seen: unknown[] = [];
+    calculadoras.set('MX:imss_employer', {
+      jurisdiction: 'MX',
+      taxType: 'imss_employer',
+      calculate: async (input): Promise<TaxOutput> => {
+        seen.push(input.imss_minimum_wage_area);
+        return { jurisdiction: 'MX', tax_type: 'imss_employer', tax_amount: 300, taxable_wages_used: 7500 };
+      },
+    });
+    await calculatePaycheck(ENTRADA);
+    const zoneReads = mockQuery.mock.calls.filter(([sql]) => /employee_zone/.test(String(sql)));
+    expect(zoneReads.map(([, args]) => (args as unknown[])[2])).toContain('emp-1');
+    expect(seen).toEqual([{ zone: 'northern_border', rule: 'worker_area', declared: true, declaredBy: 'entity' }]);
+  });
 });
 
 describe('how the IMSS quotas reach the cent is the entity policy (MNE-001-945)', () => {

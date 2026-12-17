@@ -3635,6 +3635,7 @@
         {"name":"file","flags":"--file <path>","type":"string","required":false},
         {"name":"format","flags":"--format <table|json|ndjson|csv|tsv|md>","type":"string","required":false,"choices":["table","json","ndjson","csv","tsv","md"],"default":"table"},
         {"name":"json","flags":"--json","type":"boolean","required":false},
+        {"name":"minimumWageZone","flags":"--minimum-wage-zone <zone>","type":"string","required":false},
         {"name":"output","flags":"-o, --output <path>","type":"string","required":false},
         {"name":"postalCode","flags":"--postal-code <cp>","type":"string","required":false},
         {"name":"quiet","flags":"-q, --quiet","type":"boolean","required":false},
