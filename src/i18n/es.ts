@@ -946,6 +946,16 @@ export const ES: Record<keyof typeof EN, string> = {
     'estatal de incapacidad, y causa el impuesto estatal de desempleo (SUTA), del estado donde trabaja el empleado, y sin él ' +
     'no saldría nada de eso, sin aviso. Falta: {missing}. No se escribió ningún recibo.',
   // ---- end of MNE-001-1117 ----
+  // ---- Decision review #1509 · a Mexican deduction lowers the ISR base only as LISR art. 96 allows; see en.ts ----
+  'error.VALIDATION_ERROR.payroll.mx_pre_tax_deduction':
+    'La deducción «{type}» del empleado {employee} llegó con is_pre_tax=true y no puede disminuir la base del ISR: ' +
+    'la LISR art. 96 retiene sobre la totalidad de los ingresos del mes, y ' +
+    '{reason, select, rate {el impuesto local sobre salarios sólo se deduce cuando su tasa no excede del 5 % (párrafo cuarto); ' +
+    'envía esa tasa como fracción de hasta 0.05 en "rate", o la deducción sin is_pre_tax} ' +
+    'other {sólo se deducen el impuesto local sobre salarios con tasa de hasta 5 % (párrafo cuarto, tipo local_salary_tax con su "rate") y ' +
+    'la aportación voluntaria para el retiro del RLISR art. 259 (tipo voluntary_retirement_contribution); ' +
+    'envíala sin is_pre_tax}}. No se escribió ningún recibo.',
+  // ---- end of decision review #1509 ----
   // ---- MNE-001-927 · the work-risk premium of the employer registration; see en.ts ----
   'error.VALIDATION_ERROR.payroll.risk_premium_missing':
     'La corrida {run} no se calculó: no está registrada la prima de riesgo de trabajo del registro patronal {registration} ' +
