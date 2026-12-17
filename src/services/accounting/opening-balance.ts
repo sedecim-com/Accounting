@@ -30,15 +30,18 @@ import {
 import {
   openingReceivableIvaPolicy,
   prepareOpeningInvoices,
-  skippedUnderDraftMode,
   writeOpeningInvoices,
 } from '../ar/opening-invoices.js';
 import {
   openingPayableIvaPolicy,
-  payablesSkippedUnderDraftMode,
   prepareOpeningBills,
   writeOpeningBills,
 } from '../ap/opening-bills.js';
+import {
+  documentsOnPostNotices,
+  keepDraftOpeningDocuments,
+  nothingWrittenAtLoad,
+} from './opening-draft-documents.js';
 import { DEFAULT_FUNCTIONAL_CURRENCY } from '../fx/conversion.js';
 import {
   applyAccountOrigins,
@@ -1211,9 +1214,9 @@ export interface OpeningBalanceReport extends OpeningPlan {
   /** The entry written (posted, or a draft under `loadMode: 'draft'`), or `null`. */
   asiento: { id: string; entry_number: string } | null;
   escrito: boolean;
-  /** Customer invoices this load creates (or created) in the AR subledger. */
+  /** Customer invoices this load creates (or created) in the AR subledger; under `draft`, those `entry post` will create (#1510). */
   arInvoices: number;
-  /** Vendor bills this load creates (or created) in the AP subledger (MNE-001-023). */
+  /** Vendor bills this load creates (or created) in the AP subledger (MNE-001-023); under `draft`, at `entry post`. */
   apBills: number;
 }
 
@@ -1323,33 +1326,34 @@ export async function importOpeningBalance(
       : 'post';
 
   // MNE-001-022: the receivable documents also become invoices, so that
-  // `ar reconcile` sees the subledger behind the control balance. Only with a
-  // POSTED opening: an invoice hanging from a draft entry would be collectable
-  // before its balance is in the ledger.
-  const arInvoicePlan =
-    loadMode === 'post'
-      ? await prepareOpeningInvoices(
-          opts.entityId,
-          plan,
-          openingReceivableIvaPolicy(
-            (await getPolicy({ tenantId: ctx.tenantId, entityId: opts.entityId }, OPENING_RECEIVABLE_IVA_POLICY_KEY))
-              .value
-          )
-        )
-      : skippedUnderDraftMode(plan);
-  // MNE-001-023: the mirror for the payable documents, under the same rule.
-  const apBillPlan =
-    loadMode === 'post'
-      ? await prepareOpeningBills(
-          opts.entityId,
-          plan,
-          openingPayableIvaPolicy(
-            (await getPolicy({ tenantId: ctx.tenantId, entityId: opts.entityId }, OPENING_PAYABLE_IVA_POLICY_KEY))
-              .value
-          )
-        )
-      : payablesSkippedUnderDraftMode(plan);
-  const subledgerFindings = [...fx.findings, ...arInvoicePlan.findings, ...apBillPlan.findings];
+  // `ar reconcile` sees the subledger behind the control balance.
+  // MNE-001-023: the mirror for the payable documents. Planned under both
+  // modes, so whatever stops a posted load stops a draft one too (#1510).
+  const arPlanned = await prepareOpeningInvoices(
+    opts.entityId,
+    plan,
+    openingReceivableIvaPolicy(
+      (await getPolicy({ tenantId: ctx.tenantId, entityId: opts.entityId }, OPENING_RECEIVABLE_IVA_POLICY_KEY)).value
+    )
+  );
+  const apPlanned = await prepareOpeningBills(
+    opts.entityId,
+    plan,
+    openingPayableIvaPolicy(
+      (await getPolicy({ tenantId: ctx.tenantId, entityId: opts.entityId }, OPENING_PAYABLE_IVA_POLICY_KEY)).value
+    )
+  );
+  // In draft mode the load writes none of them: an invoice hanging from a
+  // draft would be collectable before its balance is in the ledger. The plan
+  // is kept on the draft, and `entry post` writes it (opening-draft-documents.ts).
+  const arInvoicePlan = loadMode === 'post' ? arPlanned : nothingWrittenAtLoad(arPlanned);
+  const apBillPlan = loadMode === 'post' ? apPlanned : nothingWrittenAtLoad(apPlanned);
+  const subledgerFindings = [
+    ...fx.findings,
+    ...arInvoicePlan.findings,
+    ...apBillPlan.findings,
+    ...(loadMode === 'draft' ? documentsOnPostNotices(arPlanned, apPlanned) : []),
+  ];
   const findings: OpeningFinding[] = [...plan.findings, ...subledgerFindings];
   let puedeCargarse = plan.puedeCargarse && subledgerFindings.every((x) => x.severidad !== 'bloquea');
   const anterior = yaCargada.rows[0];
@@ -1388,8 +1392,8 @@ export async function importOpeningBalance(
     loadMode,
     asiento: null,
     escrito: false,
-    arInvoices: arInvoicePlan.drafts.length,
-    apBills: apBillPlan.drafts.length,
+    arInvoices: arPlanned.drafts.length,
+    apBills: apPlanned.drafts.length,
   };
 
   if (!puedeCargarse || opts.dryRun === true) return base;
@@ -1443,6 +1447,10 @@ export async function importOpeningBalance(
         client,
       }
     );
+    // #1510: what `entry post` will write into the subledgers, kept on the draft.
+    if (loadMode === 'draft') {
+      await keepDraftOpeningDocuments(client, opts.entityId, entry.id, { ar: arPlanned, ap: apPlanned });
+    }
 
     // El rastro de la CARGA, distinto del rastro del asiento: aquél dice qué
     // se posteó, éste de qué archivo salió y con cuánto detalle de auxiliar.
@@ -1464,8 +1472,8 @@ export async function importOpeningBalance(
         rfc,
         cuentas: plan.lines.length,
         documentos_de_auxiliar: plan.lines.filter((l) => l.documento !== undefined).length,
-        ar_invoices: arInvoicePlan.drafts.length,
-        ap_bills: apBillPlan.drafts.length,
+        ar_invoices: arPlanned.drafts.length,
+        ap_bills: apPlanned.drafts.length,
         total_debe: plan.totalDebe,
         total_haber: plan.totalHaber,
         load_mode: loadMode === 'draft' ? 'borrador' : 'contabilizar',
@@ -1830,11 +1838,17 @@ export function renderOpeningBalanceReport(r: OpeningBalanceReport, translate: T
   if (conDocumento > 0) {
     l.push(`  ${conDocumento} renglón(es) vienen del auxiliar, documento a documento.`);
   }
-  if (r.arInvoices > 0) {
-    l.push(`  ${r.arInvoices} factura(s) de clientes entran al auxiliar de CxC, ligadas a la apertura.`);
-  }
-  if (r.apBills > 0) {
-    l.push(`  ${r.apBills} factura(s) de proveedores entran al auxiliar de CxP, ligadas a la apertura.`);
+  if (r.loadMode === 'draft') {
+    // #1510: written by `entry post`, not by the load.
+    if (r.arInvoices > 0) l.push(`  ${translate('migration.opening.report.receivables_on_post', { count: r.arInvoices })}`);
+    if (r.apBills > 0) l.push(`  ${translate('migration.opening.report.payables_on_post', { count: r.apBills })}`);
+  } else {
+    if (r.arInvoices > 0) {
+      l.push(`  ${r.arInvoices} factura(s) de clientes entran al auxiliar de CxC, ligadas a la apertura.`);
+    }
+    if (r.apBills > 0) {
+      l.push(`  ${r.apBills} factura(s) de proveedores entran al auxiliar de CxP, ligadas a la apertura.`);
+    }
   }
   if (r.control.length > 0) {
     l.push('  Cuentas de control:');
