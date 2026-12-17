@@ -517,7 +517,7 @@ export interface CreateVendorInput extends Partial<VendorDiotIdentity> {
   /**
    * #1508: the vendor supplies merchandise for resale. Its received CFDI is then
    * asked for inventory at any amount on an entity that keeps perpetual inventories,
-   * and posts to cost of sales on one that charges purchases straight to cost. Default false.
+   * and posts to cost of sales on one whose inventory method is periodic or none. Default false.
    */
   supplies_merchandise?: boolean;
 }
