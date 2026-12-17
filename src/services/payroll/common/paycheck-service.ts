@@ -63,6 +63,7 @@ import {
 } from '../mx/employment-subsidy.js';
 import { readOldAgeBandEdge, readOldAgeMinimumWageArea } from '../mx/old-age-band.js';
 import { readImssQuotaRounding, type ImssQuotaRounding } from '../mx/imss-quota-rounding.js';
+import { mexicanIsrBaseDeductions } from '../mx/isr-base-deductions.js';
 import {
   readSeparatePaymentIsr,
   isrOfPaycheckInPeriod,
@@ -107,9 +108,12 @@ export interface EarningLine {
 
 export interface DeductionLine {
   deduction_type: string;
+  /** Omitted (the REST body is not parsed), it is false; in Mexico see `../mx/isr-base-deductions.ts` (a local salary tax up to 5 % is always pre-tax). */
   is_pre_tax: boolean;
   is_employer_contribution?: boolean;
   amount: number;
+  /** The rate of a Mexican `local_salary_tax`, as a fraction: it lowers the ISR base only up to 0.05 (LISR art. 96). */
+  rate?: number;
   benefit_plan_id?: string;
   garnishment_id?: string;
   cfdi_clave_sat?: string;
@@ -300,6 +304,7 @@ async function paycheckScope(input: Pick<PaycheckInput, 'tenant_id' | 'pay_run_i
 
   const empResult = await query<{
     id: string;
+    employee_number: string;
     country_code: 'MX' | 'US';
     sbc: string | null;
     annual_salary: string | null;
@@ -313,7 +318,7 @@ async function paycheckScope(input: Pick<PaycheckInput, 'tenant_id' | 'pay_run_i
     residence_state: string | null;
     work_city: string | null;
   }>(
-    `SELECT id, country_code, sbc, annual_salary, tipo_regimen_sat, riesgo_puesto,
+    `SELECT id, employee_number, country_code, sbc, annual_salary, tipo_regimen_sat, riesgo_puesto,
             infonavit_credit_type, infonavit_credit_value,
             w4_data, is_exempt_fit, work_state, residence_state, work_city
      FROM employees WHERE id = $1 AND tenant_id = $2 AND entity_id = $3`,
@@ -552,7 +557,13 @@ export async function calculatePaycheck(
 
   // --- Gross + deductions ---
   const grossEarnings = sum(input.earnings.map((e) => e.amount));
-  const deductions = input.deductions || [];
+  // A Mexican deduction leaves the ISR base only as LISR art. 96 and RLISR art. 259 allow, and the
+  // local salary tax up to 5 % always does (#1509). Elsewhere an omitted is_pre_tax is false, the
+  // column's default: it reached the INSERT as NULL.
+  const given = input.deductions || [];
+  const deductions = emp.country_code === 'MX'
+    ? mexicanIsrBaseDeductions(emp.employee_number, given)
+    : given.map((d) => ({ ...d, is_pre_tax: Boolean(d.is_pre_tax) }));
   const preTaxDeductions = sum(
     deductions.filter((d) => d.is_pre_tax && !d.is_employer_contribution).map((d) => d.amount)
   );
@@ -1256,6 +1267,14 @@ export async function calculatePaycheck(
     ...(supplementalWagesRecord ? { [US_SUPPLEMENTAL_WAGES_DETAIL]: supplementalWagesRecord } : {}),
     ...(employmentSubsidyMonthlyCeiling ? { [EMPLOYMENT_SUBSIDY_MONTHLY_CEILING_DETAIL]: employmentSubsidyMonthlyCeiling } : {}),
     ...(garnishmentOrders ? { garnishment_orders: garnishmentOrders } : {}),
+    // What came off the Mexican ISR base, the local tax with its rate (#1509).
+    ...(emp.country_code === 'MX' && preTaxDeductions > 0
+      ? {
+          isr_base_deductions: deductions
+            .filter((d) => d.is_pre_tax && !d.is_employer_contribution)
+            .map((d) => ({ deduction_type: d.deduction_type, amount: d.amount, ...(d.rate === undefined ? {} : { rate: d.rate }) })),
+        }
+      : {}),
   };
 
   // --- Persist ---
