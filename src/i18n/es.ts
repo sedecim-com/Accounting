@@ -11526,4 +11526,22 @@ export const ES: Record<keyof typeof EN, string> = {
   'cli.lang.unset.done': 'Se quitó tu elección de idioma ({keys}) de {file}.',
   'cli.lang.unset.nothing': 'No hay elección de idioma guardada en {file}; no hay nada que quitar.',
   'cli.lang.unset_with_language': '--unset no lleva idioma: quita tu elección guardada (llegó «{language}»).',
+  // MNE-001-1203 · the cost replay of one item (src/services/inventory/costing.ts).
+  'inventory.costing.duplicate_id': 'El movimiento {movement} aparece dos veces en la repetición de un artículo; cada movimiento se repite una vez.',
+  'inventory.costing.duplicate_seq':
+    'Los movimientos {other} y {movement} comparten el orden de captura {seq}; desempata dentro de una fecha, así que cada movimiento de un artículo lleva el suyo.',
+  'inventory.costing.kind_not_replayed':
+    'El movimiento {movement} es un {kind}; la repetición del costo sólo maneja movimientos opening, receipt, sale, sale_return y recost.',
+  'inventory.costing.bad_date': 'El movimiento {movement} tiene la fecha «{date}»; la fecha de un movimiento se escribe AAAA-MM-DD.',
+  'inventory.costing.quantity_too_fine':
+    'El movimiento {movement} tiene la cantidad «{quantity}»; una cantidad es un número con cuatro decimales a lo más.',
+  'inventory.costing.value_too_fine':
+    'El movimiento {movement} tiene el valor «{value}»; un costo posteado es un número al centavo, nunca más fino.',
+  'inventory.costing.wrong_sign': 'El movimiento {movement} es un {kind} con cantidad {quantity} y valor {value}, un signo que ese tipo no admite.',
+  'inventory.costing.recost_target_unknown':
+    'El recosteo {movement} corrige {target}, que no es un movimiento de este artículo que pueda corregir.',
+  'inventory.costing.return_sale_unknown': 'La devolución {movement} revierte {sale}, que no es una venta de este artículo.',
+  'inventory.costing.return_before_sale': 'La devolución {movement} tiene fecha anterior a la venta {sale} que revierte.',
+  'inventory.costing.return_exceeds_sale':
+    'La devolución {movement} regresa {quantity} unidades de la venta {sale}, a la que le quedan {left} por devolver.',
 };

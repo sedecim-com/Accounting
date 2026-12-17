@@ -12584,4 +12584,22 @@ export const EN = {
   'cli.lang.unset.done': 'Removed your language choice ({keys}) from {file}.',
   'cli.lang.unset.nothing': 'No language choice is saved in {file}; there is nothing to remove.',
   'cli.lang.unset_with_language': '--unset takes no language: it removes your saved choice (got "{language}").',
+  // MNE-001-1203 · the replay of one item's cost (src/services/inventory/costing.ts).
+  'inventory.costing.duplicate_id': 'The movement {movement} appears twice in the replay of one item; each movement is replayed once.',
+  'inventory.costing.duplicate_seq':
+    'The movements {other} and {movement} share the order of entry {seq}; it breaks ties within a date, so each movement of an item has its own.',
+  'inventory.costing.kind_not_replayed':
+    'The movement {movement} is a {kind}; the cost replay handles opening, receipt, sale, sale_return and recost movements only.',
+  'inventory.costing.bad_date': 'The movement {movement} is dated "{date}"; a movement date is written YYYY-MM-DD.',
+  'inventory.costing.quantity_too_fine':
+    'The movement {movement} has the quantity "{quantity}"; a quantity is a number with at most four decimals.',
+  'inventory.costing.value_too_fine':
+    'The movement {movement} has the value "{value}"; a posted cost is a number at the cent, never finer.',
+  'inventory.costing.wrong_sign': 'The movement {movement} is a {kind} with quantity {quantity} and value {value}, a sign that kind cannot have.',
+  'inventory.costing.recost_target_unknown':
+    'The recost {movement} corrects {target}, which is not a movement of this item it can correct.',
+  'inventory.costing.return_sale_unknown': 'The return {movement} reverses {sale}, which is not a sale of this item.',
+  'inventory.costing.return_before_sale': 'The return {movement} is dated before the sale {sale} it reverses.',
+  'inventory.costing.return_exceeds_sale':
+    'The return {movement} brings back {quantity} units of the sale {sale}, which has {left} left to return.',
 } as const;
