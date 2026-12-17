@@ -953,6 +953,22 @@ export const ES: Record<keyof typeof EN, string> = {
     'estatal de incapacidad, y causa el impuesto estatal de desempleo (SUTA), del estado donde trabaja el empleado, y sin él ' +
     'no saldría nada de eso, sin aviso. Falta: {missing}. No se escribió ningún recibo.',
   // ---- end of MNE-001-1117 ----
+  // ---- Decision review #1509 · a Mexican deduction lowers the ISR base only as LISR art. 96 allows; see en.ts ----
+  'error.VALIDATION_ERROR.payroll.mx_pre_tax_deduction':
+    '{reason, select, ' +
+    'mandatory {La deducción «{type}» del empleado {employee} llegó con is_pre_tax=false, y debe disminuir la base ' +
+    'del ISR: por la LISR art. 96, párrafo cuarto, quienes retienen «deberán deducir» de la totalidad de los ingresos ' +
+    'del mes el impuesto local sobre salarios cuya tasa no excede del 5 %; envíala sin is_pre_tax, o con true} ' +
+    'rate {La deducción «{type}» del empleado {employee} no trae una tasa en "rate" que le permita disminuir la base ' +
+    'del ISR: la LISR art. 96 retiene sobre la totalidad de los ingresos del mes y sólo deduce el impuesto local sobre ' +
+    'salarios cuando su tasa no excede del 5 % (párrafo cuarto); envía la tasa como fracción en "rate", y una tasa ' +
+    'mayor que 0.05 con is_pre_tax=false} ' +
+    'other {La deducción «{type}» del empleado {employee} llegó con is_pre_tax=true y no puede disminuir la base del ' +
+    'ISR: la LISR art. 96 retiene sobre la totalidad de los ingresos del mes, y sólo se deducen el impuesto local ' +
+    'sobre salarios con tasa de hasta 5 % (párrafo cuarto, tipo local_salary_tax con su "rate") y la aportación ' +
+    'voluntaria para el retiro del RLISR art. 259 (tipo voluntary_retirement_contribution); envíala sin is_pre_tax}}. ' +
+    'No se escribió ningún recibo.',
+  // ---- end of decision review #1509 ----
   // ---- MNE-001-927 · the work-risk premium of the employer registration; see en.ts ----
   'error.VALIDATION_ERROR.payroll.risk_premium_missing':
     'La corrida {run} no se calculó: no está registrada la prima de riesgo de trabajo del registro patronal {registration} ' +
@@ -1631,21 +1647,23 @@ export const ES: Record<keyof typeof EN, string> = {
     "Registrarlo como se declaró, con un aviso en la lista de verificación del cierre",
 
   'policy.inventory_method.question':
-    '¿La empresa lleva inventarios perpetuos?',
+    '¿Qué sistema de inventarios lleva la empresa para su mercancía?',
   'policy.inventory_method.impact':
-    'Si los lleva, las compras de mercancía van a inventario y el costo se reconoce al vender. Si no, van directo a costo. Cambia la póliza de cada compra de mercancía o materia prima.',
+    'Gobierna los CFDI recibidos de mercancía. Perpetuos: un CFDI de un proveedor marcado como de mercancía, sea cual sea su importe, y cualquier CFDI que alcance el umbral de capitalización se detienen con inventario (1140) entre las respuestas; nada llega a la 1140 sin una persona, y ninguna venta postea su costo todavía. Periódico o sin control de inventarios: una compra a un proveedor marcado como de mercancía va a costo de ventas (5100) sin pregunta, y no se ofrece inventario; el ajuste de fin de año al inventario contado todavía no se postea. Un proveedor sin marcar conserva su cuenta de gasto en las tres.',
   'policy.inventory_method.rationale':
-    'Mientras no se defina se pregunta caso por caso; el valor por omisión evita inventar inventarios.',
+    'La LISR art. 76 fr. XIV obliga a la empresa a llevar el control de inventarios conforme al sistema de inventarios perpetuos, y el CFF art. 55 fr. IV permite la determinación presuntiva cuando no se lleva. El valor por omisión no postea nada sin una persona: sólo añade inventario a las respuestas de un CFDI de mercancía detenido.',
   'policy.inventory_method.why':
-    'Si llevas inventarios perpetuos, una compra de mercancía va a inventario y el costo se reconoce cuando vendes. Si no, va directo a costo de ventas. La factura se ve idéntica en los dos casos.',
+    'La ley pide inventarios perpetuos (LISR art. 76 fr. XIV). La variación periódica del RLISR art. 83 sólo la pueden usar las actividades que lista la regla 3.3.3.2 de la RMF: hospedaje, salones de belleza y peluquerías que proporcionan bienes, y elaboración y venta de pan, pasteles y canapés. La factura se ve idéntica en los dos casos: sólo tú sabes cuál lleva la empresa.',
   'policy.inventory_method.what':
-    'Cambia la póliza de cada compra de mercancía o materia prima.',
+    'Con inventarios perpetuos detengo cada factura de un proveedor marcado como de mercancía, y cada una que alcance el umbral de capitalización, con inventario entre sus respuestas. Con inventarios periódicos o sin ellos, una compra a un proveedor marcado como de mercancía va a costo de ventas (5100). Todavía no posteo el costo de una venta ni el ajuste de fin de año al conteo.',
   'policy.inventory_method.if_skipped':
-    'Te pregunto caso por caso en cada compra de mercancía, lo que es seguro pero repetitivo.',
+    'Trabajo con inventarios perpetuos: una factura de un proveedor marcado como de mercancía, o una que alcance el umbral de capitalización, se detiene con inventario entre sus respuestas, y nada llega a inventario hasta que alguien la contesta.',
   'policy.inventory_method.option.perpetuos':
-    'Sí: compras a inventario, costo al vender',
+    'Perpetuos (LISR art. 76 fr. XIV): las compras de mercancía se ofrecen a inventario (1140); el costo de una venta todavía no se postea',
+  'policy.inventory_method.option.periodico':
+    'Periódico (RLISR art. 83, sólo para las actividades de la regla 3.3.3.2 de la RMF): una compra a un proveedor marcado como de mercancía va a costo de ventas (5100) como compra del año; el ajuste de fin de año al conteo todavía no se postea',
   'policy.inventory_method.option.directo':
-    'No: una compra a un proveedor marcado como de mercancía va a costo de ventas (5100); las demás, a su cuenta de gasto',
+    'Sin control de inventarios: una compra a un proveedor marcado como de mercancía va a costo de ventas (5100); las demás, a su cuenta de gasto',
 
   'policy.cfdi_from_closed_period.question':
     'Un CFDI de un periodo ya cerrado: ¿en qué periodo se registra?',
@@ -4591,6 +4609,13 @@ export const ES: Record<keyof typeof EN, string> = {
   // MNE-001-779: the bound of an application holds for a transfer, which takes a check only once cashed.
   'receipt.transfer.date_before_cashing':
     'El banco cobró el cheque del cobro {receipt} el {cashedOn}: un traspaso fechado el {date} cedería su efectivo antes de que el cheque se pagara. Féchalo el {cashedOn} o después. No se escribió nada.',
+  // Decision review #1512: a reversal is dated, held to the bounds of the receipt's other events.
+  'receipt.reverse.date_future':
+    'El cobro {receipt} no se puede reversar el {date}: es posterior a hoy ({today}) en la zona horaria de la entidad. No se escribió nada.',
+  'receipt.reverse.date_before_last_event':
+    'El último asiento del cobro {receipt} es del {since}: una reversa fechada el {date} lo desharía antes de que ocurriera. Féchala el {since} o después. No se escribió nada.',
+  'receipt.reverse.date_before_cashing':
+    'El banco cobró el cheque del cobro {receipt} el {cashedOn}: una reversa fechada el {date} desharía el cobro del cheque antes de que ocurriera. Féchala el {cashedOn} o después. No se escribió nada.',
   'receipt.reverse.has_transfer':
     'Parte del saldo a cuenta de {receipt} se traspasó a otro cliente ({transfers}): reversar el cobro dejaría ese crédito sin dinero detrás. Reversa primero el traspaso con `mnemosine receipt reverse <traspaso> --reason "<por qué>"`. No se escribió nada.',
   'receipt.reverse.transfer_applied':
@@ -7098,8 +7123,9 @@ export const ES: Record<keyof typeof EN, string> = {
   'ar.receipt.unapply.done': '{payment} desaplicado de {invoice}',
   'ar.receipt.reverse.would': 'Reversaría {payment}',
   'ar.receipt.reverse.would_detail': '{entries, plural, one {# asiento reflejado} other {# asientos reflejados}}, {invoices, plural, one {# factura reabierta} other {# facturas reabiertas}}',
-  'ar.receipt.reverse.confirm': '¿Reversar {payment} ({amount} {currency}; {cause})? {entries, plural, one {# asiento del mayor recibe su espejo} other {# asientos del mayor reciben su espejo}} y {invoices, plural, one {# factura se reabre} other {# facturas se reabren}}.',
+  'ar.receipt.reverse.confirm': '¿Reversar {payment} ({amount} {currency}; {cause}) el {date}? {entries, plural, one {# asiento del mayor recibe su espejo} other {# asientos del mayor reciben su espejo}} y {invoices, plural, one {# factura se reabre} other {# facturas se reabren}}.',
   'ar.receipt.reverse.done': '{payment} reversado',
+  'ar.receipt.reverse.dated': 'fechada el {date}',
   'ar.receipt.reverse.reopened': '{count, plural, one {# factura reabierta} other {# facturas reabiertas}}',
   'ar.receipt.cause.key_unneeded': 'una causa se escribe una sola vez: un reintento encuentra el cobro con su causa y se rechaza',
   'ar.receipt.trace.key_unneeded': 'sólo se llenan los campos vacíos: un reintento los encuentra llenos y los reporta sin cambio',
@@ -7674,6 +7700,26 @@ export const ES: Record<keyof typeof EN, string> = {
   'migration.opening.confirm_draft':
     '¿Dejar en BORRADOR la apertura del ejercicio {year} al {date} (Debe {debit} · Haber {credit})? ' +
     'No entra al mayor hasta que la apliques con `entry post`.',
+  // ---- Decision review #1510: a draft opening writes its documents when it is posted ----
+  'migration.opening.receivables_on_post':
+    'La apertura queda en BORRADOR (apertura_modo_de_carga = borrador): {count, plural, one {su documento de clientes ' +
+    'entra como factura} other {sus # documentos de clientes entran como facturas}} cuando `entry post` la aplica, en el ' +
+    'mismo acto, y no antes: una factura colgada de un asiento sin postear se podría cobrar antes de que su saldo esté ' +
+    'en el mayor.',
+  'migration.opening.payables_on_post':
+    'La apertura queda en BORRADOR (apertura_modo_de_carga = borrador): {count, plural, one {su documento de ' +
+    'proveedores entra como factura} other {sus # documentos de proveedores entran como facturas}} cuando `entry post` ' +
+    'la aplica, en el mismo acto, y no antes: una factura colgada de un asiento sin postear se podría pagar antes de ' +
+    'que su pasivo esté en el mayor.',
+  'migration.opening.report.receivables_on_post':
+    '{count, plural, one {1 factura de clientes entra al auxiliar de CxC, ligada} other {# facturas de clientes ' +
+    'entran al auxiliar de CxC, ligadas}} a la apertura, cuando `entry post` aplica el borrador.',
+  'migration.opening.report.payables_on_post':
+    '{count, plural, one {1 factura de proveedores entra al auxiliar de CxP, ligada} other {# facturas de ' +
+    'proveedores entran al auxiliar de CxP, ligadas}} a la apertura, cuando `entry post` aplica el borrador.',
+  'migration.opening.draft_documents_not_kept':
+    'El borrador de la apertura cambió mientras la carga lo escribía; no se escribió nada.',
+  // ---- end of #1510 ----
   'migration.check.as_of': 'Al {date} · {comparison}',
   // ---- MNE-001-419 (#621): what --chart refuses ----
   'migration.chart_option.other_rfc':
@@ -7866,6 +7912,8 @@ export const ES: Record<keyof typeof EN, string> = {
   // MNE-001-509 (#701): the reversal states what happened to the money.
   'help.receipt.reverse.description':
     'Reversa un cobro cuyo dinero no se quedó, diciendo por qué: espeja cada asiento, reabre facturas y vuelve a aparcar el IVA',
+  'help.receipt.reverse.option.date':
+    'día en que rebotó el cheque o se devolvió el dinero (AAAA-MM-DD): fecha los espejos, las correcciones del IVA y las aplicaciones cerradas; por omisión, hoy en la zona horaria de la entidad',
   'help.receipt.reverse.option.cause':
     'qué pasó con el dinero: not_collected (nunca fue tuyo) o taken_back (llegó y te lo quitaron, como en un contracargo); sin ella, un cheque toma not_collected y cualquier otro método queda sin causa',
   // MNE-001-511 (#701): the cause of a reversal, stated afterwards.
@@ -8891,6 +8939,54 @@ export const ES: Record<keyof typeof EN, string> = {
   'platform.entity.risk_premium.added': '{name}: prima de riesgo de trabajo {premium} % del registro {registration} ({kind}), vigente del {from} al {to}',
   'platform.entity.risk_premium.none': 'No hay prima de riesgo de trabajo cargada para {name}.',
   // ---- end of MNE-001-927 ----
+  // ---- decision review #1515 · wages paid before the system count toward the yearly caps ----
+  'help.employee.opening_ytd.description':
+    'Salarios que se pagaron a un trabajador de EE. UU. en un año antes de llevar aquí la nómina, que cuentan para los topes anuales',
+  'help.employee.opening_ytd.argument.employee': 'número de empleado o id',
+  'help.employee.opening_ytd.add.description':
+    'Registra los salarios de un año pagados antes del sistema para una base, con su fuente; una corrección es otro agregar',
+  'help.employee.opening_ytd.add.option.year': 'año calendario en que se pagaron, como AAAA',
+  'help.employee.opening_ytd.add.option.base': 'el tope para el que cuentan: {bases}',
+  'help.employee.opening_ytd.add.option.state': 'estado, en dos letras, cuya base de desempleo alimentan; sólo con --base suta',
+  'help.employee.opening_ytd.add.option.wages':
+    'salarios del año pagados antes del sistema que estaban sujetos a la base, sin tope, por ejemplo 7000.00',
+  'help.employee.opening_ytd.add.option.source':
+    'el documento del que sale la cifra: el acumulado anual del proveedor anterior, las formas 941 presentadas',
+  'help.employee.opening_ytd.add.option.reason': 'por qué se registra; queda en la bitácora de auditoría',
+  'help.employee.opening_ytd.add.footer':
+    'Cada corrida de ese año suma la cifra a lo que el sistema pagó antes de ella: el Social Security se detiene en la base salarial, el Additional Medicare empieza arriba de 200,000.00, y el FUTA y el SUTA del estado se detienen en sus bases. Una corrección es otro agregar del mismo año, base y estado: rige el último registrado, y los recibos ya calculados conservan sus cifras hasta que su corrida se recalcule. El W-2 y la forma 940 de un año con cifra se niegan mientras no lleven estos salarios. No se registra póliza.\n' +
+    '\nEjemplos:\n' +
+    '  Salarios FUTA de 2026 pagados con el proveedor anterior:\n' +
+    '    mnemosine empleado acumulado-inicial agregar US-0007 --year 2026 --base futa --wages 7000.00 --source "Acumulado del proveedor anterior, 30 jun 2026" --reason "La nómina pasó aquí el 1 de julio"\n' +
+    '  Salarios SUTA de Texas de los mismos meses:\n' +
+    '    mnemosine empleado acumulado-inicial agregar US-0007 --year 2026 --base suta --state TX --wages 9000.00 --source "Acumulado del proveedor anterior, 30 jun 2026" --reason "La nómina pasó aquí el 1 de julio"',
+  'help.employee.opening_ytd.list.description':
+    'Lista los salarios pagados antes del sistema registrados para un trabajador, con cada corrección; sólo lee',
+  'help.employee.opening_ytd.list.footer':
+    'Cada renglón es una cifra tal como se registró, con su fuente y su motivo; para el mismo año, base y estado rige el último registrado.\n' +
+    '\nEjemplos:\n' +
+    '  Las cifras del trabajador número US-0007:\n' +
+    '    mnemosine empleado acumulado-inicial listar US-0007\n' +
+    '  Lo mismo, en JSON:\n' +
+    '    mnemosine empleado acumulado-inicial listar US-0007 --json',
+  'error.VALIDATION_ERROR.payroll.opening_ytd.year_invalid':
+    'El año «{value}» no es un año calendario AAAA entre 2000 y 2200. No se escribió nada.',
+  'error.VALIDATION_ERROR.payroll.opening_ytd.base_invalid': 'La base «{value}» no es una de {bases}. No se escribió nada.',
+  'error.VALIDATION_ERROR.payroll.opening_ytd.state_for_suta':
+    'Una cifra suta nombra su estado en dos letras (--state TX), y ninguna otra base lo lleva: base {base}, estado {value}. No se escribió nada.',
+  'error.VALIDATION_ERROR.payroll.opening_ytd.wages_invalid':
+    'Los salarios «{value}» no son un importe de cero o más con a lo sumo dos decimales, por ejemplo 7000.00. No se escribió nada.',
+  'error.VALIDATION_ERROR.payroll.opening_ytd.source_missing':
+    'La cifra necesita --source: el documento del que sale, como el acumulado anual del proveedor anterior. No se escribió nada.',
+  'error.VALIDATION_ERROR.payroll.opening_ytd.reason_missing':
+    'La cifra necesita --reason: por qué se registra; queda en la bitácora de auditoría. No se escribió nada.',
+  'error.VALIDATION_ERROR.payroll.opening_ytd.not_us':
+    'El empleado {employee} está en la nómina de {country}: los salarios pagados antes del sistema se registran para trabajadores de EE. UU., cuyos topes anuales alimentan. No se escribió nada.',
+  'payroll.w2.opening_ytd_not_carried':
+    'El W-2 de {worker} de {year} no se prepara: hay salarios pagados antes del sistema registrados para ese año (`mnemosine employee opening-ytd list`), y el W-2, que informa todo salario del año, todavía no los lleva. No se escribió nada.',
+  'payroll.form_940.opening_ytd_not_carried':
+    'La forma 940 de {year} no se prepara: {count, plural, one {# trabajador tiene} other {# trabajadores tienen}} salarios pagados antes del sistema registrados para ese año: {workers}{more, plural, =0 {} other { y # más}}. Las líneas 3 y 7 llevan todo salario del año y la parte 5 su trimestre, y la forma todavía no los lleva. No se escribió nada.',
+  // ---- end of decision review #1515 (opening year to date) ----
   // ==== MNE-001-231 · help by key, bank account, statement and transaction (issue #314) ====
   'help.bank.description': 'Cuentas bancarias y estados de cuenta: los datos maestros y los estados importados',
   'help.bank.account.description':
@@ -9690,7 +9786,7 @@ export const ES: Record<keyof typeof EN, string> = {
   'help.vendor.create.option.default_account': 'cuenta de gasto por omisión, por código',
   'help.vendor.create.option.is_1099': 'marca al proveedor para una declaración informativa de EE. UU.',
   'help.vendor.create.option.supplies_merchandise':
-    'el proveedor surte mercancía para reventa: su CFDI pregunta por inventario con lleva_inventarios = perpetuos, y va a costo de ventas (5100) con directo',
+    'el proveedor surte mercancía para reventa: su CFDI pregunta por inventario con lleva_inventarios = perpetuos, y va a costo de ventas (5100) con periodico o directo',
   'help.vendor.create.option.json': 'salida en JSON',
   'help.vendor.edit.description':
     'Cambia los datos no bancarios de un proveedor y su identidad en la DIOT (el identificador fiscal es `vendor tax set`), y deja un registro de auditoría',
@@ -9701,7 +9797,7 @@ export const ES: Record<keyof typeof EN, string> = {
   'help.vendor.edit.option.phone': 'nuevo teléfono',
   'help.vendor.edit.option.notes': 'reemplaza las notas',
   'help.vendor.edit.option.supplies_merchandise':
-    'yes o no: si el proveedor surte mercancía para reventa (inventario con perpetuos, costo de ventas con directo)',
+    'yes o no: si el proveedor surte mercancía para reventa (inventario con perpetuos, costo de ventas con periodico o directo)',
   'help.vendor.edit.option.reason': 'por qué se hizo el cambio; queda en el rastro de auditoría',
   'help.vendor.terms.description': 'Condiciones de pago',
   'help.vendor.terms.set.description':

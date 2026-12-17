@@ -923,6 +923,7 @@ export function registerReceiptCommand(program: Command, deps: ReceiptCommandDep
   withContext(reverse);
   optionByKey(reverse, '--cause <cause>', 'help.receipt.reverse.option.cause');
   optionByKey(reverse, '--fee <amount>', 'help.receipt.reverse.option.fee');
+  optionByKey(reverse, '--date <date>', 'help.receipt.reverse.option.date');
   optionByKey(reverse, '--json', 'help.receipt.reverse.option.json');
   declareRisk(reverse, {
     risk: 'irreversible',
@@ -932,7 +933,7 @@ export function registerReceiptCommand(program: Command, deps: ReceiptCommandDep
   });
   reverse.addHelpText('after', EJEMPLOS.reverse);
   reverse.action(
-    (ref: string, opts: CommonOpts & { fee?: string; cause?: string }) =>
+    (ref: string, opts: CommonOpts & { fee?: string; cause?: string; date?: string }) =>
       run(async () => {
         // A cause outside the two is refused before the receipt is read.
         if (opts.cause !== undefined && !(REVERSAL_CAUSES as readonly string[]).includes(opts.cause)) {
@@ -941,22 +942,32 @@ export function registerReceiptCommand(program: Command, deps: ReceiptCommandDep
         const ctx = await writeEntityOf(opts);
         const { dryRun, reason } = gateMutation(reverse, opts as Record<string, unknown>);
         const p = deps.palette;
+        // Decision review #1512: resolved once, so midnight cannot split the preview and the write.
+        const date = opts.date ?? (await hoy(ctx));
 
         const cobro = await getCustomerPayment(ctx.entityId, ref);
         const reviewer = await resolveReviewer(ctx.tenantId, opts.user);
+        const args = { reason: reason as string, cause: opts.cause, feeAmount: opts.fee, date };
 
-        const previo = await reverseCustomerPayment(
-          ctx.entityId, cobro.id,
-          { reason: reason as string, cause: opts.cause, feeAmount: opts.fee },
-          reviewer.userId, { dryRun: true }
-        );
+        const previo = await reverseCustomerPayment(ctx.entityId, cobro.id, args, reviewer.userId, { dryRun: true });
         // What the service decided, repeated: the cause, and what to read before confirming.
         const warnings = previo.warnings.map((key) => t(key));
 
         if (dryRun) {
+          if (opts.json) {
+            render([{
+              payment_number: previo.paymentNumber, date: previo.date, dry_run: true,
+              entries_reversed: previo.reversals.map((r) => r.of).join(', '),
+              invoices_reopened: previo.documentosReabiertos.length,
+              cause: previo.cause, cause_defaulted: previo.causeDefaulted,
+              warnings: warnings.join(' '),
+            }], { json: true });
+            return;
+          }
           process.stdout.write(
             `${p.bold(t('ar.receipt.reverse.would', { payment: cobro.payment_number }))} ${p.dim(
-              `· ${t('ar.receipt.reverse.would_detail', { entries: previo.reversals.length, invoices: previo.documentosReabiertos.length })}`
+              `· ${t('ar.receipt.reverse.would_detail', { entries: previo.reversals.length, invoices: previo.documentosReabiertos.length })}` +
+                ` · ${t('ar.receipt.reverse.dated', { date: previo.date })}`
             )}\n`
           );
           for (const d of previo.documentosReabiertos) {
@@ -971,14 +982,10 @@ export function registerReceiptCommand(program: Command, deps: ReceiptCommandDep
         await confirmOrAbort(
           opts,
           t('ar.receipt.reverse.confirm', { payment: cobro.payment_number, amount: cobro.payment_amount, currency: cobro.currency_code, cause: causeText(previo),
-            entries: previo.reversals.length, invoices: previo.documentosReabiertos.length }) + warnings.map((w) => `\n${w}`).join('')
+            date: previo.date, entries: previo.reversals.length, invoices: previo.documentosReabiertos.length }) + warnings.map((w) => `\n${w}`).join('')
         );
 
-        const result = await reverseCustomerPayment(
-          ctx.entityId, cobro.id,
-          { reason: reason as string, cause: opts.cause, feeAmount: opts.fee },
-          reviewer.userId
-        );
+        const result = await reverseCustomerPayment(ctx.entityId, cobro.id, args, reviewer.userId);
         for (const a of result.attestations) {
           attestEntryAsync(ctx.tenantId, a.entityId, a.entryId);
         }
@@ -987,6 +994,7 @@ export function registerReceiptCommand(program: Command, deps: ReceiptCommandDep
           render([{
             payment_number: result.paymentNumber,
             status: 'reversed',
+            date: result.date,
             reversals: result.reversals.map((r) => r.entryNumber).join(', '),
             invoices_reopened: result.documentosReabiertos.length,
             cause: result.cause,
@@ -999,7 +1007,8 @@ export function registerReceiptCommand(program: Command, deps: ReceiptCommandDep
           `${p.green('✔')} ${t('ar.receipt.reverse.done', { payment: p.bold(result.paymentNumber) })} ` +
             p.dim(
               `· ${result.reversals.map((r) => `${r.of}→${r.entryNumber}`).join(', ')} · ` +
-                `${t('ar.receipt.reverse.reopened', { count: result.documentosReabiertos.length })} · ${causeText(result)}\n`
+                `${t('ar.receipt.reverse.reopened', { count: result.documentosReabiertos.length })} · ${causeText(result)} · ` +
+                `${t('ar.receipt.reverse.dated', { date: result.date })}\n`
             )
         );
         for (const key of result.warnings) process.stderr.write(p.yellow(`${t(key)}\n`));

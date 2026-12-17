@@ -362,9 +362,23 @@ describe('decisions for the user', () => {
     expect(d).toBeDefined();
     expect(d!.severity).toBe('blocking');
     expect(c.verdict).toBe('needs_input');
-    // F02 · lleva_inventarios: con la política por defecto ('directo') la
-    // opción de inventario NO se ofrece — un despacho a costo directo no
-    // capitaliza compras en 1140 por un click distraído.
+    // #1508: the default of lleva_inventarios is perpetuos (LISR art. 76 fr. XIV),
+    // so with no answer the inventory option is on offer; nothing posts until a
+    // person picks one.
+    expect(d!.options.map((o) => o.value)).toEqual(['activo_fijo', 'gasto', 'inventario']);
+  });
+
+  it("F02: under 'directo' the inventory option is not offered", async () => {
+    const c = await classify(
+      { subtotal: 50000, iva: 8000, total: 58000 },
+      {
+        thresholds: {
+          capitalizationThreshold: 20000, restaurantPolicy: 'split_85',
+          iepsTreatment: 'costo', inventoryPolicy: 'directo',
+        },
+      }
+    );
+    const d = c.decisions.find((x) => x.id === 'gasto_vs_activo');
     expect(d!.options.map((o) => o.value)).toEqual(['activo_fijo', 'gasto']);
   });
 

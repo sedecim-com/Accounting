@@ -1099,9 +1099,13 @@ describe('the invoice UPDATEs of a collection are guarded (invariant 3, MNE-001-
         expect(await refusal(() => close(paymentId, b.id, {}, other.entityId))).toBeInstanceOf(NotFoundError);
 
         // A live row written after the reversal was never in its sum: the invoice was not reopened for it.
+        // "After" is the instant the reversal was written, its mirror's: `reversed_at` carries its day (#1512).
         await query(
-          `UPDATE payment_allocations pa SET created_at = cp.reversed_at + interval '1 second'
-             FROM customer_payments cp WHERE cp.id = pa.payment_id AND pa.id = $1`, [rowB]
+          `UPDATE payment_allocations pa SET created_at = m.created_at + interval '1 second'
+             FROM customer_payments cp
+             JOIN journal_entries o ON o.id = cp.journal_entry_id
+             JOIN journal_entries m ON m.id = o.reversed_by_entry_id
+            WHERE cp.id = pa.payment_id AND pa.id = $1`, [rowB]
         );
         const after = await refusal(() => close(paymentId, b.id));
         expect(after).toBeInstanceOf(ValidationError);

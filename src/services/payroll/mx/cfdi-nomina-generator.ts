@@ -776,27 +776,26 @@ export function paymentPeriodicityFor(
 }
 
 /**
- * Antiguedad as P{n}W: whole weeks from hire date to the end of the paid
- * period, both days counted. A hire date after the period end, or less than a
- * full week of seniority, is refused by naming the dates: a stamped CFDI cannot
- * be taken back, so no week is invented.
+ * Antigüedad from hire date to the end of the paid period (#1509). A week or
+ * more is P{n}W, whole weeks with both days counted; under a week is P{d}D,
+ * the days elapsed. The complement's standard (rev. C, 29 Dec 2021) checks
+ * the weeks form against (the days elapsed between FechaInicioRelLaboral and
+ * FechaFinalPago plus one) divided by seven, and the years/months/days form
+ * against the days elapsed, with no plus one: hired 2026-12-10, period end
+ * 2026-12-13 is P3D. The weeks form stays for a week or more so receipts
+ * already issued do not change. A hire date after the period end is refused
+ * by naming the dates: a stamped CFDI cannot be taken back.
  */
 export function seniorityWeeks(hireDate: string | Date, periodEnd: string | Date): string {
-  const days = daysBetween(hireDate, periodEnd) + 1;
-  if (days < 1) {
+  const elapsed = daysBetween(hireDate, periodEnd);
+  if (elapsed < 0) {
     throw new ValidationError(
       `Hire date ${String(hireDate)} is after the period end ${String(periodEnd)}`,
       'hire_date'
     );
   }
-  const weeks = Math.floor(days / 7);
-  if (weeks < 1) {
-    throw new ValidationError(
-      `Seniority from hire date ${String(hireDate)} to period end ${String(periodEnd)} is under one week, which Antiguedad P{n}W cannot state`,
-      'hire_date'
-    );
-  }
-  return `P${weeks}W`;
+  const weeks = Math.floor((elapsed + 1) / 7);
+  return weeks < 1 ? `P${elapsed}D` : `P${weeks}W`;
 }
 
 function escapeXml(s: string): string {

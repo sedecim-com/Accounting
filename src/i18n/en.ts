@@ -1151,6 +1151,24 @@ export const EN = {
     'and charges the state unemployment tax (SUTA) of the state where the employee works, and without it they would ' +
     'come out at nothing, with no word. Missing: {missing}. No paycheck was written.',
   // ---- end of MNE-001-1117 ----
+  // ---- Decision review #1509 · a Mexican deduction lowers the ISR base only as LISR art. 96 allows ----
+  // `type` is the deduction_type sent; `reason` is `mandatory` (a local_salary_tax up to 0.05 sent as not pre-tax),
+  // `rate` (a local_salary_tax with no rate, or over 0.05 sent as pre-tax) or `type`.
+  // The field names and the two type values are literals.
+  'error.VALIDATION_ERROR.payroll.mx_pre_tax_deduction':
+    '{reason, select, ' +
+    'mandatory {The deduction "{type}" of employee {employee} was sent with is_pre_tax=false, and it must lower the ' +
+    'ISR base: under LISR art. 96, fourth paragraph, the withholder «deberán deducir» from the whole income of the ' +
+    'month the local salary tax whose rate does not exceed 5 %; send it without is_pre_tax, or with true} ' +
+    'rate {The deduction "{type}" of employee {employee} has no "rate" that lets it lower the ISR base: LISR art. 96 ' +
+    'withholds on the whole income of the month and takes the local salary tax off it only when its rate does not ' +
+    'exceed 5 % (fourth paragraph); send its rate as a fraction in "rate", and a rate over 0.05 with is_pre_tax=false} ' +
+    'other {The deduction "{type}" of employee {employee} was sent with is_pre_tax=true, and it cannot lower the ISR ' +
+    'base: LISR art. 96 withholds on the whole income of the month, and only the local salary tax at a rate up to ' +
+    '5 % (fourth paragraph, type local_salary_tax with its "rate") and the voluntary retirement contribution of ' +
+    'RLISR art. 259 (type voluntary_retirement_contribution) come off it; send it without is_pre_tax}}. ' +
+    'No paycheck was written.',
+  // ---- end of decision review #1509 ----
   // ---- MNE-001-927 · the work-risk premium of the employer registration (issue #1076) ----
   // The pay run's refusals when a contribution day has no premium of the registration, and the refusals of
   // `entity risk-premium add`. `entity` is the entity's tax id, which the entity commands take; commands,
@@ -1954,21 +1972,23 @@ export const EN = {
     "Record it as declared, with a warning in the close checklist",
 
   'policy.inventory_method.question':
-    'Does the company keep perpetual inventories?',
+    'Which inventory system does the company keep for its merchandise?',
   'policy.inventory_method.impact':
-    'If it does, merchandise purchases go to inventory and cost is recognized on sale. If not, they go straight to cost. Changes the entry for every purchase of merchandise or raw materials.',
+    'Governs received CFDIs of merchandise. Perpetual: a CFDI from a vendor marked as a merchandise supplier, whatever its amount, and any CFDI at or above the capitalization threshold are held with inventory (1140) among the answers; nothing reaches 1140 without a person, and no sale posts its cost yet. Periodic or no inventory control: a purchase from a vendor marked as a merchandise supplier posts to cost of sales (5100) with no question, and inventory is not offered; the year-end adjustment to the counted inventory is not posted yet. A vendor not marked keeps its expense account under all three.',
   'policy.inventory_method.rationale':
-    'Asked case by case while undefined; the default avoids inventing inventories.',
+    'LISR art. 76 fr. XIV requires a company to keep its inventory control under the perpetual system, and CFF art. 55 fr. IV allows a presumptive assessment when the control is not kept. The default posts nothing without a person: it only adds inventory to the answers of a held merchandise CFDI.',
   'policy.inventory_method.why':
-    'If you keep perpetual inventories, a merchandise purchase goes to inventory and the cost is recognized when you sell. If you don\'t, it goes straight to cost of sales. The invoice looks identical either way.',
+    'The law asks for perpetual inventories (LISR art. 76 fr. XIV). The periodic variation of RLISR art. 83 is open only to the activities RMF rule 3.3.3.2 lists: lodging, beauty salons and barbershops that provide goods, and bread, cakes and canapés. The invoice looks identical either way: only you know which one the company keeps.',
   'policy.inventory_method.what':
-    'It changes the entry for every purchase of merchandise or raw materials.',
+    'On perpetual inventories I hold each invoice from a vendor marked as a merchandise supplier, and each one at or above the capitalization threshold, with inventory among its answers. On periodic inventories or none, a purchase from a vendor marked as a merchandise supplier goes to cost of sales (5100). I do not post the cost of a sale or the year-end adjustment to the count yet.',
   'policy.inventory_method.if_skipped':
-    'I ask you case by case on each merchandise purchase, which is safe but repetitive.',
+    'I run on perpetual inventories: an invoice from a vendor marked as a merchandise supplier, or one at or above the capitalization threshold, is held with inventory among its answers, and nothing reaches inventory until someone answers it.',
   'policy.inventory_method.option.perpetuos':
-    'Yes: purchases to inventory, cost on sale',
+    'Perpetual (LISR art. 76 fr. XIV): merchandise purchases are offered to inventory (1140); the cost of a sale is not posted yet',
+  'policy.inventory_method.option.periodico':
+    'Periodic (RLISR art. 83, only for the activities of RMF rule 3.3.3.2): a purchase from a vendor marked as a merchandise supplier goes to cost of sales (5100) as a purchase of the year; the year-end adjustment to the count is not posted yet',
   'policy.inventory_method.option.directo':
-    'No: a purchase from a vendor marked as a merchandise supplier goes to cost of sales (5100); any other, to its expense account',
+    'No inventory control: a purchase from a vendor marked as a merchandise supplier goes to cost of sales (5100); any other, to its expense account',
 
   'policy.cfdi_from_closed_period.question':
     'A CFDI from an already-closed period: in which period is it recorded?',
@@ -5007,6 +5027,13 @@ export const EN = {
   // MNE-001-779: the bound of an application holds for a transfer, which takes a check only once cashed.
   'receipt.transfer.date_before_cashing':
     'The bank cashed the cheque of {receipt} on {cashedOn}: a transfer dated {date} would give away its cash before the cheque was paid. Date it {cashedOn} or later. Nothing was written.',
+  // Decision review #1512: a reversal is dated, held to the bounds of the receipt's other events.
+  'receipt.reverse.date_future':
+    '{receipt} cannot be reversed on {date}: that is after today ({today}) in the entity\'s time zone. Nothing was written.',
+  'receipt.reverse.date_before_last_event':
+    '{receipt} was last posted on {since}: a reversal dated {date} would undo it before it happened. Date it {since} or later. Nothing was written.',
+  'receipt.reverse.date_before_cashing':
+    'The bank cashed the cheque of {receipt} on {cashedOn}: a reversal dated {date} would undo the cashing before it happened. Date it {cashedOn} or later. Nothing was written.',
   'receipt.reverse.has_transfer':
     'Part of the cash on account of {receipt} was transferred to another customer ({transfers}): reversing the receipt would leave that credit with no money behind it. Reverse the transfer first with `mnemosine receipt reverse <transfer> --reason "<why>"`. Nothing was written.',
   'receipt.reverse.transfer_applied':
@@ -8052,8 +8079,9 @@ export const EN = {
   'ar.receipt.unapply.done': '{payment} unapplied from {invoice}',
   'ar.receipt.reverse.would': 'Would reverse {payment}',
   'ar.receipt.reverse.would_detail': '{entries} entry(ies) mirrored, {invoices} invoice(s) reopened',
-  'ar.receipt.reverse.confirm': 'Reverse {payment} ({amount} {currency}; {cause})? {entries} ledger entry(ies) get a mirror and {invoices} invoice(s) reopen.',
+  'ar.receipt.reverse.confirm': 'Reverse {payment} ({amount} {currency}; {cause}) on {date}? {entries} ledger entry(ies) get a mirror and {invoices} invoice(s) reopen.',
   'ar.receipt.reverse.done': '{payment} reversed',
+  'ar.receipt.reverse.dated': 'dated {date}',
   'ar.receipt.reverse.reopened': '{count} invoice(s) reopened',
   'ar.receipt.cause.key_unneeded': 'a cause is written once: a repeat finds the receipt with its cause and is refused',
   'ar.receipt.trace.key_unneeded': 'only empty fields are filled: a repeat finds them filled and reports them unchanged',
@@ -8698,6 +8726,24 @@ export const EN = {
   'migration.opening.confirm_draft':
     'Leave the opening of fiscal year {year} on {date} as a DRAFT (Debit {debit} · Credit {credit})? ' +
     'It stays out of the ledger until you apply it with `entry post`.',
+  // ---- Decision review #1510: a draft opening writes its documents when it is posted ----
+  'migration.opening.receivables_on_post':
+    'The opening stays a DRAFT (apertura_modo_de_carga = borrador): {count, plural, one {its customer document becomes ' +
+    'an invoice} other {its # customer documents become invoices}} when `entry post` applies it, in the same act, and ' +
+    'not before: an invoice hanging from an entry not yet posted could be collected before its balance is in the ledger.',
+  'migration.opening.payables_on_post':
+    'The opening stays a DRAFT (apertura_modo_de_carga = borrador): {count, plural, one {its vendor document becomes ' +
+    'a bill} other {its # vendor documents become bills}} when `entry post` applies it, in the same act, and not ' +
+    'before: a bill hanging from an entry not yet posted could be paid before its liability is in the ledger.',
+  'migration.opening.report.receivables_on_post':
+    '{count, plural, one {1 customer invoice enters} other {# customer invoices enter}} the AR subledger when ' +
+    '`entry post` applies the draft, linked to the opening.',
+  'migration.opening.report.payables_on_post':
+    '{count, plural, one {1 vendor bill enters} other {# vendor bills enter}} the AP subledger when ' +
+    '`entry post` applies the draft, linked to the opening.',
+  'migration.opening.draft_documents_not_kept':
+    'The opening draft changed while the load was writing it; nothing was written.',
+  // ---- end of #1510 ----
   'migration.check.as_of': 'As of {date} · {comparison}',
   // ---- MNE-001-419 (#621): what --chart refuses ----
   'migration.chart_option.other_rfc':
@@ -8900,6 +8946,8 @@ export const EN = {
   // MNE-001-509 (#701): the reversal states what happened to the money.
   'help.receipt.reverse.description':
     'Reverse a collection whose money did not stay, saying why: mirrors every entry, reopens invoices, re-parks IVA',
+  'help.receipt.reverse.option.date':
+    'day the cheque bounced or the money was given back (YYYY-MM-DD): it dates the mirrors, the IVA corrections and the closed allocations; defaults to today in the entity\'s time zone',
   'help.receipt.reverse.option.cause':
     'what happened to the money: not_collected (it never became yours) or taken_back (it arrived and was taken back, as in a chargeback); with none, a cheque takes not_collected and any other method keeps no cause',
   // MNE-001-511 (#701): the cause of a reversal, stated afterwards.
@@ -9920,6 +9968,56 @@ export const EN = {
   'platform.entity.risk_premium.added': '{name}: work-risk premium {premium} % of registration {registration} ({kind}), in force {from} to {to}',
   'platform.entity.risk_premium.none': 'No work-risk premium is loaded for {name}.',
   // ---- end of MNE-001-927 ----
+  // ---- decision review #1515 · wages paid before the system count toward the yearly caps ----
+  // `employee opening-ytd add | list` (and POST/GET /v1/payroll/employees/:id/opening-ytd), and the W-2 and
+  // Form 940 refusals while they cannot carry those wages. Bases, flags and commands are literals.
+  'help.employee.opening_ytd.description':
+    'Wages a US worker was paid in a year before payroll ran here, which count toward the yearly caps',
+  'help.employee.opening_ytd.argument.employee': 'employee number or id',
+  'help.employee.opening_ytd.add.description':
+    'Record the wages of a year paid before the system for one base, with its source; a correction is another add',
+  'help.employee.opening_ytd.add.option.year': 'calendar year the wages were paid in, as YYYY',
+  'help.employee.opening_ytd.add.option.base': 'the cap they count toward: {bases}',
+  'help.employee.opening_ytd.add.option.state': 'two-letter state whose unemployment base they count toward; only with --base suta',
+  'help.employee.opening_ytd.add.option.wages':
+    'wages of the year paid before the system that were subject to the base, uncapped, such as 7000.00',
+  'help.employee.opening_ytd.add.option.source':
+    "the document the figure comes from: the previous provider's year-to-date register, the Forms 941 filed",
+  'help.employee.opening_ytd.add.option.reason': 'why it is recorded, kept in the audit trail',
+  'help.employee.opening_ytd.add.footer':
+    'Every pay run of that year adds the figure to what the system paid before it: Social Security stops at the wage base, Additional Medicare starts over 200,000.00, and FUTA and the state\'s SUTA stop at their bases. A correction is another add for the same year, base and state: the one recorded last is in force, and paychecks already calculated keep their figures until their run is recalculated. The W-2 and Form 940 of a year with a figure are refused until they carry these wages. Nothing is posted.\n' +
+    '\nExamples:\n' +
+    '  FUTA wages of 2026 paid through the previous provider:\n' +
+    '    mnemosine employee opening-ytd add US-0007 --year 2026 --base futa --wages 7000.00 --source "Previous provider YTD register, 30 Jun 2026" --reason "Payroll moved here on 1 July"\n' +
+    '  Texas SUTA wages of the same months:\n' +
+    '    mnemosine employee opening-ytd add US-0007 --year 2026 --base suta --state TX --wages 9000.00 --source "Previous provider YTD register, 30 Jun 2026" --reason "Payroll moved here on 1 July"',
+  'help.employee.opening_ytd.list.description':
+    'List the wages paid before the system recorded for a worker, every correction included; read only',
+  'help.employee.opening_ytd.list.footer':
+    'Each row is one figure as recorded, with its source and reason; for the same year, base and state the last one recorded is in force.\n' +
+    '\nExamples:\n' +
+    '  The figures of the worker numbered US-0007:\n' +
+    '    mnemosine employee opening-ytd list US-0007\n' +
+    '  The same, as JSON:\n' +
+    '    mnemosine employee opening-ytd list US-0007 --json',
+  'error.VALIDATION_ERROR.payroll.opening_ytd.year_invalid':
+    'The year "{value}" is not a calendar year YYYY between 2000 and 2200. Nothing was written.',
+  'error.VALIDATION_ERROR.payroll.opening_ytd.base_invalid': 'The base "{value}" is not one of {bases}. Nothing was written.',
+  'error.VALIDATION_ERROR.payroll.opening_ytd.state_for_suta':
+    'A suta figure names its two-letter state (--state TX), and no other base takes one: base {base}, state {value}. Nothing was written.',
+  'error.VALIDATION_ERROR.payroll.opening_ytd.wages_invalid':
+    'The wages "{value}" are not an amount of zero or more with at most two decimals, such as 7000.00. Nothing was written.',
+  'error.VALIDATION_ERROR.payroll.opening_ytd.source_missing':
+    "The figure needs --source: the document it comes from, such as the previous provider's year-to-date register. Nothing was written.",
+  'error.VALIDATION_ERROR.payroll.opening_ytd.reason_missing':
+    'The figure needs --reason: why it is recorded, kept in the audit trail. Nothing was written.',
+  'error.VALIDATION_ERROR.payroll.opening_ytd.not_us':
+    'Employee {employee} is on the {country} payroll: wages paid before the system are recorded for US workers, whose yearly caps they count toward. Nothing was written.',
+  'payroll.w2.opening_ytd_not_carried':
+    'The W-2 of {worker} for {year} is not prepared: wages paid before the system are recorded for that year (`mnemosine employee opening-ytd list`), and the W-2, which reports every wage of the year, does not carry them yet. Nothing was written.',
+  'payroll.form_940.opening_ytd_not_carried':
+    'The Form 940 of {year} is not prepared: {count, plural, one {# worker has} other {# workers have}} wages paid before the system recorded for that year: {workers}{more, plural, =0 {} other { and # more}}. Lines 3 and 7 take every wage of the year and Part 5 its quarter, and the form does not carry them yet. Nothing was written.',
+  // ---- end of decision review #1515 (opening year to date) ----
   // ==== MNE-001-231 · help by key, bank account, statement and transaction (issue #314) ====
   //
   // Same format as `period`. The bank family is keyed by subcommand group in
@@ -10697,7 +10795,7 @@ export const EN = {
   'help.vendor.create.option.default_account': 'default expense account, by code',
   'help.vendor.create.option.is_1099': 'flag the vendor for a US information return',
   'help.vendor.create.option.supplies_merchandise':
-    'the vendor supplies merchandise for resale: its CFDI is asked for inventory under lleva_inventarios = perpetuos, and posts to cost of sales (5100) under directo',
+    'the vendor supplies merchandise for resale: its CFDI is asked for inventory under lleva_inventarios = perpetuos, and posts to cost of sales (5100) under periodico or directo',
   'help.vendor.create.option.json': 'JSON output',
   'help.vendor.edit.description':
     'Change the non-banking details of a vendor and its DIOT identity (the tax id is `vendor tax set`), leaving an audit row',
@@ -10708,7 +10806,7 @@ export const EN = {
   'help.vendor.edit.option.phone': 'new phone',
   'help.vendor.edit.option.notes': 'replace the notes',
   'help.vendor.edit.option.supplies_merchandise':
-    'yes or no: whether the vendor supplies merchandise for resale (inventory under perpetuos, cost of sales under directo)',
+    'yes or no: whether the vendor supplies merchandise for resale (inventory under perpetuos, cost of sales under periodico or directo)',
   'help.vendor.edit.option.reason': 'why the change was made; recorded in the audit trail',
   'help.vendor.terms.description': 'Payment terms',
   'help.vendor.terms.set.description':
