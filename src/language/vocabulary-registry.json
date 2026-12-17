@@ -4024,6 +4024,38 @@
       "why": "A number, not vocabulary: the days of the month of the monthly tariff, multiplied by `lastOrdinaryMonthlySalary` and compared as a literal by `readUsmoDaysPerMonth`; normalising it would change the stored answer."
     },
     {
+      "class": "policy-key",
+      "where": "vacation_days_schedule",
+      "es": "vacation_days_schedule",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English (decision review #1509): how many vacation days the firm grants per service year, LFT art. 76 being a floor. Read by `readVacationDaysSchedule` (payroll/mx/benefit-policies.ts)."
+    },
+    {
+      "class": "policy-value",
+      "where": "vacation_days_schedule/lft_art_76",
+      "es": "lft_art_76",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English: the table of LFT art. 76, a name of the law (`lft`) and its article; parsed as a literal by `parseVacationDaysSchedule` (payroll/mx/finiquito-math.ts)."
+    },
+    {
+      "class": "policy-value",
+      "where": "vacation_days_schedule/lft_art_76_plus_days",
+      "es": "lft_art_76_plus_days",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English: the art. 76 table plus the days written after the colon; parsed as a literal by `parseVacationDaysSchedule`."
+    },
+    {
+      "class": "policy-value",
+      "where": "vacation_days_schedule/firm_table",
+      "es": "firm_table",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English: the firm's own days per service year, written after the colon; parsed as a literal by `parseVacationDaysSchedule`."
+    },
+    {
       "class": "policy-value",
       "where": "separation_isr_usmo_comparison/total_payments",
       "es": "total_payments",

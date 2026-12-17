@@ -1233,6 +1233,33 @@ export const POLICY_CATALOG: PolicySpec[] = [
     priority: 40,
   },
   {
+    // Decision review #1509: LFT art. 76 is a floor. Read by `readVacationDaysSchedule`
+    // (payroll/mx/benefit-policies.ts) for the settlement and the monthly provision.
+    key: 'vacation_days_schedule',
+    textKey: 'vacation_days_schedule',
+    jurisdictions: MEXICO_ONLY,
+    category: 'contable',
+    question: 'How many vacation days does the firm grant per year of service?',
+    impact:
+      'Read by two calculations. The settlement (finiquito-calculator.ts) pays the proportional vacation days and their premium of the current service year on these days, and integrates them into the SBC it de-integrates. The monthly benefit provision (provisions-run.ts, `payroll accrue` and the close) accrues vacations and their premium on them. ' +
+      'Answer "lft_art_76" for the table of LFT art. 76; "lft_art_76_plus_days:2" for that table plus 2 days every year; or "firm_table:14,16,18,20,22" for the days of service years 1, 2, 3 and on, the last row carrying on past the table and never below art. 76. ' +
+      'With "lft_art_76_plus_days:2", a worker in the third service year gets 18 days instead of 16. A table row below art. 76 for its year is refused.',
+    options: [
+      { value: 'lft_art_76', label: 'The table of LFT art. 76 (12 days the first year, the legal minimum)' },
+      { value: 'lft_art_76_plus_days', label: 'The art. 76 table plus a fixed number of days every year, e.g. lft_art_76_plus_days:2' },
+      { value: 'firm_table', label: 'The firm\'s own days per service year, e.g. firm_table:14,16,18,20,22' },
+    ],
+    defaultValue: 'lft_art_76',
+    defaultRationale:
+      'LFT art. 76 sets the vacation days as a floor: «en ningún caso podrá ser inferior a doce días laborables», rising two days a year to twenty and then two every five years. The floor is the only figure the system can assume without knowing the contract, as with the aguinaldo and the premium. A firm that grants more declares it. The decree of DOF 27-12-2022 that set this table applies it to the contracts in force «siempre que resulten más favorables a los derechos de las personas trabajadoras» (Transitorio Segundo): a contract that grants more keeps granting more, and none grants less, so a firm table below the law is refused.',
+    whyAsking:
+      'The law sets the minimum vacation days per year of service; many contracts grant more, and I cannot know yours.',
+    whatIDo:
+      'I take the vacation days of each service year from your answer, for the settlement and for the monthly provision alike.',
+    ifSkipped: 'I use the table of LFT art. 76.',
+    priority: 40,
+  },
+  {
     // MNE-001-374 · #194: read by `calculateFiniquito` (payroll/mx/finiquito-calculator.ts),
     // decided by the owner in MNE-001-373. The separation ISR withholds with it (MNE-001-579).
     key: 'usmo_isr_subsidy',

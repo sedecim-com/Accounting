@@ -944,6 +944,17 @@ export const EN = {
     'termination_reason is invalid or missing: expected {known}. It decides whether a seniority premium is owed, which for a long-serving worker is the largest item of the severance settlement, so it has no default.',
   'error.VALIDATION_ERROR.payroll.vacation_days_taken':
     'vacation_days_taken_current_year is {value}: it must be a number of days, zero or more. A negative count would pay vacation days nobody accrued.',
+  // Decision review #1509: the answer of vacation_days_schedule (LFT art. 76 is a floor).
+  'error.VALIDATION_ERROR.payroll.vacation_days_schedule.unknown':
+    'vacation_days_schedule = "{value}" is not an answer this system knows ({known}). Answer lft_art_76, lft_art_76_plus_days:<days> or firm_table:<days of year 1>,<days of year 2>,…',
+  'error.VALIDATION_ERROR.payroll.vacation_days_schedule.no_parameter':
+    'vacation_days_schedule = "{value}": lft_art_76 takes no figure. For more days than the table answer lft_art_76_plus_days:<days>.',
+  'error.VALIDATION_ERROR.payroll.vacation_days_schedule.extra_days':
+    'vacation_days_schedule = "{value}": lft_art_76_plus_days needs the extra days as a whole number of 1 or more after a colon, e.g. lft_art_76_plus_days:2.',
+  'error.VALIDATION_ERROR.payroll.vacation_days_schedule.table_format':
+    'vacation_days_schedule = "{value}": firm_table needs the days of each service year as whole numbers separated by commas after a colon, e.g. firm_table:14,16,18,20,22.',
+  'error.VALIDATION_ERROR.payroll.vacation_days_schedule.below_art_76':
+    'vacation_days_schedule = "{value}" gives {days} days to service year {year}, and LFT art. 76 grants {floor}. The law\'s days are a floor («en ningún caso podrá ser inferior»): a firm may grant more, never fewer.',
   'error.VALIDATION_ERROR.payroll.aguinaldo_paid_declared':
     'aguinaldo_paid_declared is {value}: it must be an amount, zero or more. It is the aguinaldo of the year already paid, which comes off the proportional one.',
   'error.VALIDATION_ERROR.payroll.aguinaldo_paid_declared_source':
@@ -2318,6 +2329,25 @@ export const EN = {
     '50 %',
   'policy.vacation_premium_pct.option.1_00':
     '100 %',
+
+  'policy.vacation_days_schedule.question':
+    'How many vacation days does the firm grant per year of service?',
+  'policy.vacation_days_schedule.impact':
+    'Read by two calculations. The settlement (finiquito-calculator.ts) pays the proportional vacation days and their premium of the current service year on these days, and integrates them into the SBC it de-integrates. The monthly benefit provision (provisions-run.ts, `payroll accrue` and the close) accrues vacations and their premium on them. Answer "lft_art_76" for the table of LFT art. 76; "lft_art_76_plus_days:2" for that table plus 2 days every year; or "firm_table:14,16,18,20,22" for the days of service years 1, 2, 3 and on, the last row carrying on past the table and never below art. 76. With "lft_art_76_plus_days:2", a worker in the third service year gets 18 days instead of 16. A table row below art. 76 for its year is refused.',
+  'policy.vacation_days_schedule.rationale':
+    'LFT art. 76 sets the vacation days as a floor: «en ningún caso podrá ser inferior a doce días laborables», rising two days a year to twenty and then two every five years. The floor is the only figure the system can assume without knowing the contract, as with the aguinaldo and the premium. A firm that grants more declares it. The decree of DOF 27-12-2022 that set this table applies it to the contracts in force «siempre que resulten más favorables a los derechos de las personas trabajadoras» (Transitorio Segundo): a contract that grants more keeps granting more, and none grants less, so a firm table below the law is refused.',
+  'policy.vacation_days_schedule.why':
+    'The law sets the minimum vacation days per year of service; many contracts grant more, and I cannot know yours.',
+  'policy.vacation_days_schedule.what':
+    'I take the vacation days of each service year from your answer, for the settlement and for the monthly provision alike.',
+  'policy.vacation_days_schedule.if_skipped':
+    'I use the table of LFT art. 76.',
+  'policy.vacation_days_schedule.option.lft_art_76':
+    'The table of LFT art. 76 (12 days the first year, the legal minimum)',
+  'policy.vacation_days_schedule.option.lft_art_76_plus_days':
+    'The art. 76 table plus a fixed number of days every year, e.g. lft_art_76_plus_days:2',
+  'policy.vacation_days_schedule.option.firm_table':
+    'The firm\'s own days per service year, e.g. firm_table:14,16,18,20,22',
 
   'policy.usmo_isr_subsidy.question':
     'For the separation ISR, is the ISR of the last ordinary monthly salary (USMO) taken gross of the tariff, or net of the employment subsidy?',

@@ -13,6 +13,7 @@ import {
   type PolicySpec,
 } from './pending-catalog.js';
 import { assertTimeZone } from '../../utils/calendar-date.js';
+import { parseVacationDaysSchedule } from '../payroll/mx/finiquito-math.js';
 import { JURISDICTIONS, sqlFiscalJurisdiction, type JurisdictionCode } from '../jurisdiction/jurisdiction.js';
 import { legalParameterAt } from '../jurisdiction/legal-parameters.js';
 import Decimal from 'decimal.js';
@@ -860,6 +861,10 @@ export async function resolvePolicy(
   // The zone is refused here too (#242), so a misspelt one never gets filed
   // as the firm's answer; `todayFor` refuses it again on read.
   if (key === TIME_ZONE_POLICY_KEY) assertTimeZone(value);
+  // A vacation schedule carries its days after a colon, and a firm table row
+  // below LFT art. 76 is refused before it is filed (decision review #1509).
+  const vacationSchedule = key === 'vacation_days_schedule';
+  if (vacationSchedule) parseVacationDaysSchedule(value);
 
   // A4 · LA COMPUERTA DE LA EVIDENCIA: encender el auto-posteo exige el
   // historial de sombra que el piso manda (días, acuerdo y veredictos
@@ -908,7 +913,7 @@ export async function resolvePolicy(
 
   // A free-form value is accepted (catalogs don't cover everything), but a
   // note is added when it is not among the options so it doesn't go unnoticed.
-  const known = spec?.options.some((o) => o.value === value) ?? true;
+  const known = vacationSchedule || (spec?.options.some((o) => o.value === value) ?? true);
   const finalNotes = known ? notes ?? null : `${notes ?? ''} [value outside the catalog]`.trim();
 
   // A7 · LA DECISIÓN SE ESCRIBE EN EL MISMO ALCANCE QUE SE MIDIÓ.

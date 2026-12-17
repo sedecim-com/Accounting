@@ -1,5 +1,5 @@
 import Decimal from 'decimal.js';
-import type { ErrorMessageKey } from '../../../utils/errors.js';
+import { ValidationError, type ErrorMessageKey } from '../../../utils/errors.js';
 
 // ============================================================
 // LA ARITMÉTICA DEL FINIQUITO, SIN POSTGRES (D1a)
@@ -114,8 +114,29 @@ const DIAS_PARA_SALARIO_DIARIO = 365;
  * progresión: «dos días por cada cinco de servicios» sigue corriendo, así que
  * el año 31 son 32 días. Recortar en 30 volvería a pagar de menos, que es
  * justo el defecto que este módulo repara.
+ *
+ * `schedule` is the panel's `vacation_days_schedule`, already resolved
+ * (decision review #1509). Without it, the art. 76 table: the key's default.
  */
-export function diasDeVacacionesPorAnio(anioDeServicio: number): number {
+export function diasDeVacacionesPorAnio(
+  serviceYear: number,
+  schedule: VacationDaysSchedule = LFT_ART_76_SCHEDULE
+): number {
+  const year = Math.max(1, Math.floor(serviceYear));
+  const law = lftArt76Days(year);
+  if (schedule.kind === 'lft_art_76_plus_days') return law + schedule.extraDays;
+  if (schedule.kind === 'firm_table') {
+    // Past its last row the table carries that row on, and the law still
+    // floors it: art. 76 keeps growing two days every five years, and a
+    // finite table can never go below it (decision review #1509).
+    const rows = schedule.days;
+    return year <= rows.length ? rows[year - 1] : Math.max(rows[rows.length - 1], law);
+  }
+  return law;
+}
+
+/** The table of LFT art. 76 itself, for a service year in base 1. */
+function lftArt76Days(anioDeServicio: number): number {
   const anio = Math.max(1, Math.floor(anioDeServicio));
   // Primer quinquenio: 12 el primer año, +2 por cada año, hasta 20 al quinto.
   if (anio <= 5) return 10 + anio * 2;
@@ -123,6 +144,77 @@ export function diasDeVacacionesPorAnio(anioDeServicio: number): number {
   // ceil((año - 5) / 5) da 1 para 6-10, 2 para 11-15, 3 para 16-20…
   const quinquenios = Math.ceil((anio - 5) / 5);
   return 20 + quinquenios * 2;
+}
+
+// ============================================================
+// The firm's vacation days: `vacation_days_schedule` (decision review #1509)
+// ============================================================
+
+/**
+ * How many vacation days the firm grants per service year, as the panel key
+ * `vacation_days_schedule` says. LFT art. 76 is a floor of twelve working
+ * days, never a ceiling: a firm that grants more had both its settlement and
+ * its vacation provision computed on the legal table. The service resolves the key; this module only applies it.
+ */
+export type VacationDaysSchedule =
+  | { kind: 'lft_art_76' }
+  | { kind: 'lft_art_76_plus_days'; extraDays: number }
+  | { kind: 'firm_table'; days: readonly number[] };
+
+export const LFT_ART_76_SCHEDULE: VacationDaysSchedule = { kind: 'lft_art_76' };
+
+/** The three answers of `vacation_days_schedule`, before their parameter. */
+export const VACATION_DAYS_SCHEDULES = ['lft_art_76', 'lft_art_76_plus_days', 'firm_table'] as const;
+
+/**
+ * Reads an answer of `vacation_days_schedule`. The two answers that carry a
+ * figure carry it after a colon, in the one value the panel stores:
+ *
+ *   lft_art_76                    the art. 76 table
+ *   lft_art_76_plus_days:2        the art. 76 table plus 2 days every year
+ *   firm_table:14,16,18,20,22     days of service years 1, 2, 3…; past the
+ *                                 last row that row carries on, floored by art. 76
+ *
+ * NOTE: every day count is a whole number, and a firm table row below art. 76
+ * for its year is refused, whatever the firm meant: art. 76 admits no fewer
+ * days in any case. `pending define` refuses it before it is filed,
+ * and the readers refuse it again for a value filed another way.
+ */
+export function parseVacationDaysSchedule(value: string): VacationDaysSchedule {
+  const raw = value.trim();
+  const colon = raw.indexOf(':');
+  const kind = colon < 0 ? raw : raw.slice(0, colon).trim();
+  const parameter = colon < 0 ? null : raw.slice(colon + 1).trim();
+  const refuse = (
+    key: 'unknown' | 'no_parameter' | 'extra_days' | 'table_format' | 'below_art_76',
+    params: Record<string, string | number> = {}
+  ): never => {
+    throw new ValidationError(
+      { key: `error.VALIDATION_ERROR.payroll.vacation_days_schedule.${key}`, params: { value: raw, ...params } },
+      'value'
+    );
+  };
+  const wholeDays = (text: string): number | null => (/^\d+$/.test(text) ? Number(text) : null);
+
+  if (kind === 'lft_art_76') {
+    if (parameter !== null) refuse('no_parameter');
+    return LFT_ART_76_SCHEDULE;
+  }
+  if (kind === 'lft_art_76_plus_days') {
+    const extra = parameter === null ? null : wholeDays(parameter);
+    if (extra === null || extra < 1) refuse('extra_days');
+    return { kind, extraDays: extra as number };
+  }
+  if (kind === 'firm_table') {
+    const rows = (parameter ?? '').split(',').map((r) => wholeDays(r.trim()));
+    if (parameter === null || parameter === '' || rows.some((r) => r === null)) refuse('table_format');
+    const days = rows as number[];
+    days.forEach((d, i) => {
+      if (d < lftArt76Days(i + 1)) refuse('below_art_76', { year: i + 1, days: d, floor: lftArt76Days(i + 1) });
+    });
+    return { kind, days };
+  }
+  return refuse('unknown', { known: VACATION_DAYS_SCHEDULES.join(', ') });
 }
 
 // ============================================================
@@ -322,6 +414,8 @@ export interface EntradaFiniquito {
   salario_diario: string;
   /** Días de vacaciones de años ya cumplidos que quedaron sin disfrutar. */
   dias_vacaciones_pendientes?: number;
+  /** The panel's `vacation_days_schedule`, resolved. Default: the art. 76 table. */
+  vacation_days_schedule?: VacationDaysSchedule;
   /**
    * The art. 80 premium of the pending days above was already paid.
    * Default false: the premium goes with the days unless it is stated paid
@@ -465,7 +559,7 @@ export function calcularFiniquito(entrada: EntradaFiniquito): DesgloseFiniquito 
 
   const cumplidos = aniosDeServicioCumplidos(alta, baja);
   const anioEnCurso = cumplidos + 1;
-  const diasVacacionesDelAnio = diasDeVacacionesPorAnio(anioEnCurso);
+  const diasVacacionesDelAnio = diasDeVacacionesPorAnio(anioEnCurso, entrada.vacation_days_schedule);
 
   // ── 1 · Salarios devengados y no pagados ──
   // Diferencia EXCLUSIVA: `pagado_hasta` ya se cobró, así que el primer día

@@ -10,6 +10,7 @@ import { getPolicy, getPolicyNumber, exigirPisoLegal } from '../policy/policy-se
 import { ValidationError } from '../../utils/errors.js';
 import { JournalEntryType, FiscalPeriodStatus } from '../../types/index.js';
 import { salarioDiarioDesdeSueldoAnual } from '../payroll/mx/finiquito-math.js';
+import { readVacationDaysSchedule, type VacationDaysScheduleAnswer } from '../payroll/mx/benefit-policies.js';
 import { RENGLON_VIGENTE, inquilinoDeLaEntidad } from './prepaid-service.js';
 import { queryAccumulatedBalances } from '../reporting/report-service.js';
 import {
@@ -187,12 +188,14 @@ export interface CriteriosDeProvision {
   prima_vacacional_pct: string;
   /** Lo que dice hoy `provision_ptu_mensual`: 'no' (omisión) o 'si'. */
   ptu_mensual: string;
+  /** `vacation_days_schedule`, the one the settlement reads too (decision review #1509). */
+  vacation_days_schedule: VacationDaysScheduleAnswer;
   /** Qué claves están contestadas de verdad y cuáles corren por omisión. */
   definidas: Record<string, boolean>;
 }
 
 /**
- * LAS CINCO CLAVES QUE GOBIERNAN EL IMPORTE, LEÍDAS UNA SOLA VEZ.
+ * LAS SEIS CLAVES QUE GOBIERNAN EL IMPORTE, LEÍDAS UNA SOLA VEZ.
  *
  * Por corrida y no por trabajador: son decisiones de la entidad, y releerlas
  * doscientas veces no sólo cuesta doscientas consultas —abre la puerta a que
@@ -240,6 +243,7 @@ export async function criteriosDeLaProvision(
   const dias = Number(
     await exigirPisoLegal('dias_aguinaldo', String(await getPolicyNumber(ctx, 'dias_aguinaldo')), enFecha)
   );
+  const vacationSchedule = await readVacationDaysSchedule(ctx);
 
   return {
     base_salarial: base.value,
@@ -247,12 +251,14 @@ export async function criteriosDeLaProvision(
     dias_aguinaldo: dias,
     prima_vacacional_pct: prima.value,
     ptu_mensual: ptu.value,
+    vacation_days_schedule: vacationSchedule,
     definidas: {
       provision_base_salarial: base.defined,
       devengo_vacaciones: convencion.defined,
       dias_aguinaldo: (await getPolicy(ctx, 'dias_aguinaldo')).defined,
       prima_vacacional_pct: prima.defined,
       provision_ptu_mensual: ptu.defined,
+      vacation_days_schedule: vacationSchedule.defined,
     },
   };
 }
@@ -609,6 +615,7 @@ export async function planMonthlyProvisions(
         prima_vacacional_pct: criterios.prima_vacacional_pct,
         base_salarial: criterios.base_salarial,
         convencion_vacaciones: criterios.convencion_vacaciones,
+        vacation_days_schedule: criterios.vacation_days_schedule.schedule,
       });
       // UN MES EN CERO NO ES UNA FILA. Pasa de verdad y por dos motivos
       // legítimos: bajo la convención `aniversario`, once meses de cada doce; y
@@ -1038,6 +1045,10 @@ export function metadatosDeProvision(a: {
       prima_vacacional_pct: {
         valor: a.criterios.prima_vacacional_pct,
         definida: a.criterios.definidas.prima_vacacional_pct,
+      },
+      vacation_days_schedule: {
+        valor: a.criterios.vacation_days_schedule.value,
+        definida: a.criterios.definidas.vacation_days_schedule,
       },
     },
     // LA PTU Y LA PRIMA DE ANTIGÜEDAD, DECLARADAS EN CADA FILA. Quien lea esta

@@ -245,6 +245,7 @@ export function criteriosParaLeer(c: CriteriosDeProvision): Record<string, unkno
     dias_aguinaldo: con('dias_aguinaldo', c.dias_aguinaldo),
     prima_vacacional_pct: con('prima_vacacional_pct', c.prima_vacacional_pct),
     provision_ptu_mensual: con('provision_ptu_mensual', c.ptu_mensual),
+    vacation_days_schedule: con('vacation_days_schedule', c.vacation_days_schedule.value),
   };
 }
 

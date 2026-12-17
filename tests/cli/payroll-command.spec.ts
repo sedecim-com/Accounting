@@ -101,12 +101,14 @@ function planDePrueba(parcial: Partial<ProvisionPlan> = {}): ProvisionPlan {
       dias_aguinaldo: 15,
       prima_vacacional_pct: '25',
       ptu_mensual: 'no',
+      vacation_days_schedule: { value: 'lft_art_76', schedule: { kind: 'lft_art_76' }, defined: false },
       definidas: {
         provision_base_salarial: true,
         devengo_vacaciones: false,
         dias_aguinaldo: true,
         prima_vacacional_pct: true,
         provision_ptu_mensual: false,
+        vacation_days_schedule: false,
       },
     },
     rows: [
@@ -246,6 +248,7 @@ describe('el panel que gobernó el importe viaja con el resultado', () => {
     expect(c.provision_base_salarial).toEqual({ valor: 'nominal', definida: true });
     expect(c.devengo_vacaciones).toEqual({ valor: 'proporcional', definida: false });
     expect(c.dias_aguinaldo).toEqual({ valor: 15, definida: true });
+    expect(c.vacation_days_schedule).toEqual({ valor: 'lft_art_76', definida: false });
   });
 });
 

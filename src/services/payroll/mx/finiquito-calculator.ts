@@ -18,6 +18,7 @@ import { getTaxParameters, requiredParameter } from '../tax-engine/tax-tables.js
 import { dailyMinimumWageFor, minimumWageZoneOf, type MinimumWageZone } from './minimum-wage-zone.js';
 import { calculateSeparationIsr, type SeparationIsr } from './separation-isr.js';
 import { ACCRUED_BENEFITS } from '../common/benefit-payment.js';
+import { readVacationDaysSchedule } from './benefit-policies.js';
 
 // ============================================================
 // MX — Finiquito (termination settlement)
@@ -159,7 +160,14 @@ export interface FiniquitoResult {
   basis: {
     years_of_service: number;
     service_year: number;
+    /**
+     * The vacation days of the current service year. The name stays for its
+     * readers; since decision review #1509 they are the days of
+     * `vacation_days_schedule`, never fewer than LFT art. 76.
+     */
     vacation_days_art_76: number;
+    /** The answer of `vacation_days_schedule` the days came from. */
+    vacation_days_schedule: string;
     daily_wage: string;
     daily_wage_source: 'annual_salary' | 'sbc_desintegrado';
     /**
@@ -393,6 +401,9 @@ export async function calculateFiniquito(
   // The two readings of the USMO, in the employee's entity like the two above.
   const usmoIsrSubsidy = await readUsmoIsrSubsidy(panel);
   const usmoDays = await readUsmoDaysPerMonth(panel);
+  // The firm's vacation days (decision review #1509): the same answer the
+  // monthly provision accrues on, never below LFT art. 76.
+  const vacationSchedule = await readVacationDaysSchedule(panel);
 
   // La tabla del art. 76 hace falta ANTES del salario: el factor de
   // integración se arma con los días de vacaciones del año en curso.
@@ -400,7 +411,7 @@ export async function calculateFiniquito(
     aFechaUtc(e.hire_date),
     aFechaUtc(input.termination_date)
   );
-  const diasVacaciones = diasDeVacacionesPorAnio(cumplidos + 1);
+  const diasVacaciones = diasDeVacacionesPorAnio(cumplidos + 1, vacationSchedule.schedule);
 
   // The legal parameters at the termination date: the SBC ceiling below and
   // the minimum wage of the seniority premium further down read them.
@@ -540,6 +551,7 @@ export async function calculateFiniquito(
     pagado_hasta: input.last_paid_through,
     salario_diario: salarioDiario,
     dias_vacaciones_pendientes: input.pending_vacation_days ?? 0,
+    vacation_days_schedule: vacationSchedule.schedule,
     pending_vacation_premium_paid: input.pending_vacation_premium_paid === true,
     vacation_days_taken_current_year: daysTaken,
     taken_vacation_premium_paid: input.taken_vacation_premium_paid === true,
@@ -600,6 +612,7 @@ export async function calculateFiniquito(
       years_of_service: d.antiguedad_anios_cumplidos,
       service_year: d.anio_de_servicio_en_curso,
       vacation_days_art_76: d.dias_vacaciones_del_anio,
+      vacation_days_schedule: vacationSchedule.value,
       daily_wage: d.salario_diario,
       daily_wage_source: fuente,
       daily_wage_estimate: fuente === 'sbc_desintegrado',

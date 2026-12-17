@@ -899,9 +899,9 @@ describe('LFT art. 76 — la tabla que pagaba dos días de menos', () => {
       expect(diasDeVacacionesPorAnio(anio)).toBe(24);
     }
     // Y los escalones de alrededor, para que 24 no sea una constante feliz.
-    expect([6, 7, 8, 9, 10].map(diasDeVacacionesPorAnio)).toEqual([22, 22, 22, 22, 22]);
-    expect([16, 20, 21, 25, 26, 30].map(diasDeVacacionesPorAnio)).toEqual([26, 26, 28, 28, 30, 30]);
-    expect([1, 2, 3, 4, 5].map(diasDeVacacionesPorAnio)).toEqual([12, 14, 16, 18, 20]);
+    expect([6, 7, 8, 9, 10].map((y) => diasDeVacacionesPorAnio(y))).toEqual([22, 22, 22, 22, 22]);
+    expect([16, 20, 21, 25, 26, 30].map((y) => diasDeVacacionesPorAnio(y))).toEqual([26, 26, 28, 28, 30, 30]);
+    expect([1, 2, 3, 4, 5].map((y) => diasDeVacacionesPorAnio(y))).toEqual([12, 14, 16, 18, 20]);
   });
 
   it('el finiquito REAL de cinco antigüedades distintas da 24 en las cinco', async () => {
