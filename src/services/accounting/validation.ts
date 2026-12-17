@@ -233,9 +233,15 @@ async function periodStatus(entry: JournalEntry, opts: ValidateOptions): Promise
   return { isValid: errors.length === 0, errors, warnings };
 }
 
-const periodStatusRule: ValidationRule = {
+/** A rule that may also read how the caller runs the rules (MNE-001-868). */
+type RuleWithOptions = {
+  name: string;
+  validate(entry: JournalEntry, lines: JournalEntryLine[], opts: ValidateOptions): Promise<ValidationResult>;
+};
+
+const periodStatusRule: RuleWithOptions = {
   name: 'periodStatus',
-  validate: (entry) => periodStatus(entry, {}),
+  validate: (entry, _lines, opts) => periodStatus(entry, opts),
 };
 
 // Entry types produced by automated flows (document posting, payroll,
@@ -392,7 +398,7 @@ const nifSubstanceRule: ValidationRule = {
   },
 };
 
-const ALL_RULES: ValidationRule[] = [
+const ALL_RULES: RuleWithOptions[] = [
   balanceRule,
   lineAmountRule,
   accountTypeRule,
@@ -416,7 +422,7 @@ export async function validateJournalEntry(
   }
 
   const results = await Promise.all(
-    ALL_RULES.map((rule) => (rule === periodStatusRule ? periodStatus(entry, opts) : rule.validate(entry, lines)))
+    ALL_RULES.map((rule) => rule.validate(entry, lines, opts))
   );
 
   const allErrors: string[] = [];

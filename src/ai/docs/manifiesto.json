@@ -129,7 +129,7 @@
   },
   "hashes": {
     "src/services/accounting/posting.ts": "1b4c2d260f1309a81b0d13639a37411502b76b51",
-    "src/services/accounting/validation.ts": "abf0ce178d11e8c53c015c85d7a124cc282facf1",
+    "src/services/accounting/validation.ts": "59a95c937122f5834284290badaffb6fbcc5e27a",
     "src/services/accounting/fiscal-calendar-service.ts": "5273579e0b459855d88327478cc11f412fa1b850",
     "src/cli/entry-command.ts": "134993e676dd9b3a16f5e9dcef0c14f41e29d925",
     "src/services/accounting/iva-cash-basis.ts": "a2a9685362bf2efd2087aa11c0f0ddbf178cd06c",
