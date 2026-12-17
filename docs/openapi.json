@@ -6705,6 +6705,15 @@
                   },
                   "pending_vacation_days": {
                     "type": "number"
+                  },
+                  "pending_vacation_premium_paid": {
+                    "type": "boolean"
+                  },
+                  "vacation_days_taken_current_year": {
+                    "type": "number"
+                  },
+                  "taken_vacation_premium_paid": {
+                    "type": "boolean"
                   }
                 },
                 "required": [
