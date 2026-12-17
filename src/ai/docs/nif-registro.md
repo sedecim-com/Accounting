@@ -453,6 +453,129 @@ por deterioro — Cargo Resultados · Abono Deterioro acumulado (complementaria
 del activo), y la depreciación futura se recalcula. Es estimación con juicio:
 propón solo con confirmación del usuario.
 
+## B-3 — Estado de resultado integral: presentación (resumen propio)
+
+Resumen propio, en nuestras palabras: no copia texto del CINIF. Por decisión
+del dueño del 17-dic-2026 (#1308), la NIF se vende y su texto no entra al
+corpus; se resume lo que pide, con el número de párrafo sólo donde se leyó en
+una fuente abierta del CINIF. Hay dos normas, y no se mezclan.
+
+**La NIF B-3 vigente** (desde el 1-ene-2013; rige hasta que entra la nueva).
+Su texto está sólo en el libro NIF 2026, de pago: la página del libro,
+https://www.cinif.org.mx/info_libro2026.php (leída el 2026-12-17), dice que el
+libro la incluye. **Ningún número de párrafo de la B-3 vigente se verificó en
+fuente abierta**, y aquí no se cita ninguno. Lo que se sabe de ella, y de
+dónde:
+- Desde 2013 los ORI van enseguida de la utilidad o pérdida neta, existe el
+  resultado integral (de ahí el nombre del estado) y ya no se segregan
+  partidas no ordinarias: lo cuenta la introducción del proyecto de la nueva
+  B-3 (párr. IN2, fuente abajo).
+- Tiene el rubro «resultado integral de financiamiento» (RIF), que la nueva
+  elimina (proyecto, IN8). Que el RIF agrupa intereses, fluctuaciones
+  cambiarias y REPOMO es resumen del corpus (niif-marco-presentacion, NIC 1,
+  «vs NIF mexicanas»), no texto leído.
+- Costos y gastos por función o por naturaleza, y uno o dos estados: resumen
+  del corpus (niif-pymes-convergencia, B-3 ↔ NIC 1), no texto leído. La
+  utilidad de operación es opcional y, si se presenta, deja fuera el RIF y la
+  participación en otras entidades: resumen del corpus
+  (niif-ingresos-arrendamientos), no texto leído.
+- Qué renglones pide la B-3 vigente a cada clasificación, sus niveles mínimos
+  y dónde pone la PTU y los otros ingresos y gastos: **no se verificó en
+  fuente abierta**. No lo digas como norma.
+
+**La nueva NIF B-3** (para ejercicios desde el 1-ene-2028; aplicación
+anticipada desde el 1-ene-2027 sólo junto con la nueva NIF B-1, párr. 70.1).
+Leída en el proyecto para auscultación del 31-jul-2025, que el CINIF publica
+en abierto: https://www.cinif.org.mx/uploads/NIF_B-3_proyecto_auscultacion.pdf
+(sha256 2b9c80cc15bdfb529529989437ff2716d026a06085451a5a63c489485eefe2e0,
+leído el 2026-12-17). Es proyecto: el texto promulgado en dic-2025 está en el
+libro NIF 2026 y no se verificó en fuente abierta, así que un número de abajo
+pudo cambiar al promulgarse. Lo que pide, por párrafo del proyecto:
+- **Uno o dos estados (51.6).** Dos: el estado de resultados, hasta la
+  utilidad o pérdida neta, y el estado de otros resultados integrales, que
+  parte de esa cifra, presenta los ORI y la participación en los ORI de otras
+  entidades y cierra con el resultado integral. O uno solo, con las dos partes
+  seguidas. Sin ORI en el periodo basta el estado de resultados, salvo que un
+  comparativo se haya presentado en un solo estado (51.7). Es política
+  contable: se usa con consistencia y cambiarla es retrospectivo por la NIF
+  B-1 (51.8).
+- **Cinco categorías (52.1.1; IN7):** operación, inversión, financiamiento,
+  impuestos a la utilidad y operaciones discontinuadas. Operación es la
+  residual: lo de las actividades principales y lo que no cabe en otra,
+  frecuente o no (52.2.1); lleva las ventas o ingresos netos de descuentos,
+  bonificaciones y devoluciones (52.2.4), los costos y gastos de operación, y
+  los otros ingresos, costos y gastos (52.2.2, 52.2.7). Inversión: lo de las
+  inversiones permanentes, el efectivo y sus equivalentes y los activos que
+  rinden por sí solos (52.3.1). Financiamiento: lo de los pasivos que sólo
+  obtienen financiamiento, y el interés de los demás pasivos cuando una NIF
+  pide determinarlo (52.4.4, 52.4.6). El RIF desaparece: cada partida suya va
+  a la categoría de la partida que la originó (IN8). Quien invierte o financia
+  a clientes como actividad principal lo lleva a operación (52.1.2, 52.8).
+- **Costos y gastos de la categoría de operación**, por naturaleza, por
+  función o combinados (52.2.8, 52.2.18-52.2.19). Cada rubro usa un solo
+  criterio, y rubros distintos pueden usar criterios distintos (52.2.9). Se
+  elige lo más útil: lo que mueve la rentabilidad, cómo gestiona e informa la
+  administración, la práctica del sector; y va por naturaleza lo que por
+  función se repartiría de forma arbitraria (52.2.10). La elección es
+  consistente y cambiarla es cambio de política contable retrospectivo
+  (52.2.11).
+  - Por naturaleza (52.2.12-52.2.13): según el recurso consumido, sin decir
+    en qué actividad, desglosado en sus componentes principales; el proyecto
+    da de ejemplo consumo de inventarios, beneficios a los empleados,
+    depreciación con deterioro y baja de propiedades, comisiones,
+    mantenimiento, rentas de corto plazo o bajo valor, publicidad y otros.
+    **No presenta costo de ventas** (52.2.16).
+  - Por función (52.2.14-52.2.17): según la actividad en que se consumió el
+    recurso. Presenta el **costo de ventas aparte de los demás costos y gastos generales**
+    (52.2.15), y ese costo de ventas lleva todo el costo de los inventarios
+    vendidos según la NIF C-4. La utilidad bruta (ventas netas menos costo de
+    ventas) es subtotal opcional (52.2.16). Los gastos generales van en rubros
+    genéricos, comúnmente venta y distribución, administración e
+    investigación (52.2.17). En notas, una descripción cualitativa de la
+    naturaleza de lo que lleva cada rubro por función (61.1 b).
+- **Subtotales y totales mínimos (52.7.1):** utilidad o pérdida de operación
+  (toda la categoría de operación, 52.7.2); antes de financiamiento
+  (operación más inversión, 52.7.3, salvo el caso del 52.8.14); antes de
+  impuestos a la utilidad (52.7.5); de operaciones continuas, sólo si hay
+  discontinuadas (52.7.6); y neta (52.7.7). Fuera de las categorías, la
+  utilidad neta se reparte entre participación controladora y no
+  controladora (52.7.9). Renglones mínimos del estado de resultados (54.1.1):
+  ingresos ordinarios netos, gastos de operación según su categoría,
+  participación en los resultados de asociadas y negocios conjuntos, impuesto
+  a la utilidad, un solo importe de operaciones discontinuadas, y los que piden
+  las NIF de instrumentos financieros (intereses por el método de interés
+  efectivo y deterioro, entre otros).
+- **ORI (53.1-53.14):** el estado de ORI parte de la utilidad o pérdida neta,
+  presenta los ORI del periodo por naturaleza con su impuesto a la utilidad y
+  su PTU (antes de efectos fiscales con esos efectos en renglones aparte, o
+  netos con el desglose en notas, 53.2), la participación en los ORI de otras
+  entidades (53.11) y el resultado integral, suma de los tres (53.13),
+  repartido entre controladora y no controladora (53.14). Un ORI se recicla a
+  resultados cuando se realiza (53.5, que remite a la NIF A-1 cap. 50); el
+  reciclaje se presenta aparte en el estado o se revela en notas, y entonces
+  el estado muestra los ORI netos de reciclaje (53.9-53.10).
+- **Revelaciones de una entidad de interés público (67.1-67.2):** por qué
+  eligió función, naturaleza o combinada, y, cualquiera que sea el rubro, la
+  depreciación, la amortización, los beneficios a los empleados y los
+  deterioros por naturaleza. Las MDM (sección 68) están en
+  niif-marco-presentacion.
+- **Transición (80.1-80.2):** deja sin efecto la B-3 vigente desde el
+  1-ene-2013, y su aplicación inicial es cambio de política contable por la
+  NIF B-1.
+
+**Qué cambia en 2028**, en corto: de un estado con el bloque del RIF a cinco
+categorías sin RIF (IN7-IN8), con subtotales mínimos (52.7.1); la utilidad de
+operación, opcional hoy según el corpus, pasa a ser obligatoria.
+
+**Lo que este sistema presenta hoy.** `getIncomeStatement`
+(src/services/reporting/report-service.ts) devuelve dos bloques, ingresos y
+gastos, y la utilidad neta: no clasifica por función ni por naturaleza, no
+tiene categorías, subtotales ni ORI. La estructura de la B-3 es de la
+MNE-001-870, que lee esta sección. El texto por omisión de
+`received_credit_note_cost` sigue sin citar la NIF B-3: el único párrafo leído
+que pone el costo de ventas aparte de los gastos (52.2.15) es del proyecto de
+la nueva B-3, no de la vigente.
+
 ## Cambios del CINIF 2026-2028: Mejoras 2026, Mejoras 2027 y B-4/B-6
 
 Resumen de documentos del CINIF en abierto, leídos el 2026-11-24; no copia su

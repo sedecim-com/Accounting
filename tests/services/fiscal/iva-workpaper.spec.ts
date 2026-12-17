@@ -244,6 +244,34 @@ describe('the proration of LIVA art. 5 fr. V (MNE-001-385)', () => {
     expect(big?.creditable).toBe('333333.3333'); // × 0.333333 would give 333333.0000
   });
 
+  it('#1516: interest and shares the sales carried leave the acts too (art. 5o.-C fr. IV and VI)', () => {
+    const charged = desgloseCero();
+    charged.tasa16 = { base: '800000.0000', iva: '128000.0000' };
+    charged.exento = { base: '250000.0000', iva: '0.0000' };
+    const acts = actsOf(charged, '0', undefined, { taxed: new Decimal(0), notTaxed: new Decimal(50000) });
+    expect(acts.taxed.toFixed(4)).toBe('800000.0000');
+    expect(acts.notTaxed.toFixed(4)).toBe('200000.0000');
+  });
+
+  it('#1516: taxed-only VAT is credited whole, exempt-only never, and only the mixed goes by the proportion', () => {
+    const acts = { taxed: new Decimal(800000), notTaxed: new Decimal(200000) };
+    const p = prorate('monthly', MAY, acts, '32000', { taxedOnly: '16000', exemptOnly: '8000' });
+    expect(p).toMatchObject({
+      factor: '0.800000', paid: '32000.0000', creditable: '22400.0000',
+      destinations: { taxedOnly: '16000.0000', exemptOnly: '8000.0000', mixed: '8000.0000' },
+    });
+    // Nothing classified: the figure of before, and no destinations.
+    expect(prorate('monthly', MAY, acts, '32000', { taxedOnly: 0, exemptOnly: 0 })).not.toHaveProperty('destinations');
+    expect(prorate('monthly', MAY, acts, '32000')?.creditable).toBe('25600.0000');
+  });
+
+  it('#1516: with no non-taxed act, exempt-only VAT is still not credited (inc. b) and the mixed is whole', () => {
+    const p = prorate('monthly', MAY, { taxed: new Decimal(1000), notTaxed: new Decimal(0) }, '300', { taxedOnly: 100, exemptOnly: 50 });
+    expect(p).toMatchObject({ factor: '1.000000', creditable: '250.0000' });
+    expect(prorate('monthly', MAY, { taxed: new Decimal(0), notTaxed: new Decimal(0) }, '50', { taxedOnly: 0, exemptOnly: 50 }))
+      .toMatchObject({ factor: '1.000000', creditable: '0.0000' });
+  });
+
   it('settled prorated, the IVA paid by rate is shown and only the credited share subtracts', () => {
     const f = month();
     // 96.50 paid × 3 / 4 = 72.375 credited.
