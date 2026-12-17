@@ -4372,6 +4372,7 @@ Keys accepted in --line (key=value pairs separated by ";"; "_" and "-" are the s
   description   free text for the line
   cost-center   cost center id
   project       project id
+  iva-credit    taxed_only, exempt_only or mixed: the acts this line serves, over its account (LIVA art. 5o. fr. V; settings:manage)
 
 
 Examples:
@@ -4394,7 +4395,8 @@ Options:
 
 Commands:
   set|fijar [options] <bill>  Re-code one line of a bill that has not been
-                              approved yet
+                              approved yet, or state its VAT destination on any
+                              live bill
   help [command]              display help for command
 ```
 
@@ -4403,29 +4405,38 @@ Commands:
 ```
 Usage: mnemosine bill line set|fijar [options] <bill>
 
-Re-code one line of a bill that has not been approved yet
+Re-code one line of a bill that has not been approved yet, or state its VAT
+destination on any live bill
 
 Arguments:
-  bill                     bill number, vendor invoice number or id
+  bill                        bill number, vendor invoice number or id
 
 Options:
-  -e, --entity <idOrName>  legal entity to operate on (defaults to the active
-                           one)
-  -t, --tenant <id>        tenant (firm) whose data to scope to
-  -u, --user <email>       acting user, for attribution and permissions
-  --line <n>               line number to change
-  --account <code>         expense account, by code
-  --cost-center <id>       cost center id
-  --project <id>           project id
-  --description <text>     line description
-  -y, --yes                skip the confirmation prompt
-  -h, --help               display help for command
+  -e, --entity <idOrName>     legal entity to operate on (defaults to the active
+                              one)
+  -t, --tenant <id>           tenant (firm) whose data to scope to
+  -u, --user <email>          acting user, for attribution and permissions
+  --line <n>                  line number to change
+  --account <code>            expense account, by code
+  --cost-center <id>          cost center id
+  --project <id>              project id
+  --description <text>        line description
+  --iva-credit <destination>  taxed_only, exempt_only or mixed: the acts this
+                              line serves, over its account (LIVA art. 5o. fr.
+                              V); empty follows the account. Any live bill;
+                              needs settings:manage
+  --reason <text>             why the VAT destination changes; recorded in the
+                              audit trail
+  -y, --yes                   skip the confirmation prompt
+  -h, --help                  display help for command
 
 Examples:
   # Re-code line 2 to utilities; only a bill that is not approved yet accepts this.
   mnemosine bill line set BILL-2026-00007 --line 2 --account 6130
   # Re-code it and fix its text in the same call.
   mnemosine bill line set BILL-2026-00007 --line 2 --account 6130 --description "Energia electrica de la bodega"
+  # This line serves only exempt acts, whatever its account says: its VAT is not credited (any live bill).
+  mnemosine bill line set BILL-2026-00007 --line 1 --iva-credit exempt_only --reason "Renta de la casa habitacion"
 ```
 
 ### `mnemosine bill approve` (alias: aprobar)
