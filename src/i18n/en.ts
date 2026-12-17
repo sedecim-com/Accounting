@@ -5346,6 +5346,12 @@ export const EN = {
   'bank.match.preview.label.description': 'description',
   'bank.match.preview.label.period': 'period',
   'bank.match.preview.label.verdict': 'verdict',
+  'bank.match.preview.label.ceiling': 'ceiling',
+  'bank.match.preview.ceiling_converted':
+    '{amount} {currency} · the panel’s {panel} {panelCurrency} × {rate} ({source}, {date})',
+  'bank.match.preview.ceiling_no_rate':
+    'no {from}/{to} rate for {date} from the source of fuente_tipo_cambio: a person confirms this line. ' +
+    'Set it with `mnemosine fx rate set`.',
   'bank.match.preview.amount_signal':
     '{bank} vs {candidate} · difference {difference} · exact {exact} · same direction {sameDirection}',
   'bank.match.preview.date_signal':

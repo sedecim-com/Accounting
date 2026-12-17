@@ -4912,6 +4912,12 @@ export const ES: Record<keyof typeof EN, string> = {
   'bank.match.preview.label.description': 'descripción',
   'bank.match.preview.label.period': 'periodo',
   'bank.match.preview.label.verdict': 'veredicto',
+  'bank.match.preview.label.ceiling': 'techo',
+  'bank.match.preview.ceiling_converted':
+    '{amount} {currency} · los {panel} {panelCurrency} del panel × {rate} ({source}, {date})',
+  'bank.match.preview.ceiling_no_rate':
+    'no hay tipo {from}/{to} para {date} de la fuente de fuente_tipo_cambio: una persona confirma este renglón. ' +
+    'Captúralo con `mnemosine fx rate set`.',
   'bank.match.preview.amount_signal':
     '{bank} vs {candidate} · diferencia {difference} · exacto {exact} · misma dirección {sameDirection}',
   'bank.match.preview.date_signal':

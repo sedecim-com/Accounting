@@ -5,6 +5,8 @@ import { floorMaxAutoAmount, FLOOR_MAX_AUTO_POST } from '../../ai/floor.js';
 import { getPolicy } from '../policy/policy-service.js';
 import { NotFoundError } from '../../utils/errors.js';
 import { bankLineInAccountCurrencySql } from '../reporting/report-service.js';
+import { thresholdInDocumentCurrency } from '../xml-ingestion/threshold-currency.js';
+import { toCalendarDate } from '../../utils/calendar-date.js';
 import type { BankTransaction } from '../../types/index.js';
 
 // ============================================================
@@ -544,14 +546,59 @@ export function techoDeMontoAuto(configurado: string | number): number {
 export const ASK_EVERY_MATCH = 'preguntar';
 
 /**
- * Whether a ceiling read in `ceilingCurrency` can measure a line of an account
- * in `accountCurrency` (MNE-001-325 part 2b). An MXN ceiling compares any line
- * as stated, as it always did; a dollar ceiling only a dollar line: a line in
- * another currency is left for a person, since converting it would cost a
- * rate read per line and nobody is in the loop to ask.
+ * The amount ceiling of one bank line, in the currency of its account
+ * (MNE-001-1082, #1575). The panel's ceiling is read in the entity's legal
+ * currency (MNE-001-325) and a line is stated in its account's: a 4,000 USD
+ * line was measured against 50,000 as if both figures were in MXN. Now the
+ * ceiling is converted to the account's currency at the rate of the line's
+ * day, from the entity's exchange-rate source, through
+ * `thresholdInDocumentCurrency`, the door the CFDI thresholds already use:
+ * exact day, no other source, no carry-forward.
  */
-export function ceilingMeasures(ceilingCurrency: string | undefined, accountCurrency: string | undefined): boolean {
-  return !ceilingCurrency || ceilingCurrency === 'MXN' || !accountCurrency || accountCurrency.trim() === ceilingCurrency;
+export interface LineCeiling {
+  /** The ceiling in `currency`, already clamped by the floor. */
+  amount: number;
+  /** The account's currency, the one the line is stated in. */
+  currency: string;
+  /** Set when the panel's figure is in another currency: what it said, and the rate that converted it. */
+  converted?: { amount: number; currency: string; rate: string; source: string; date: string };
+  /**
+   * Set when the figure needed a rate and the source has none for the line's
+   * day. The ceiling is then 0: nobody can say on which side of it the line
+   * falls, so a person confirms it, and this says which rate is missing.
+   */
+  missingRate?: { from: string; to: string; date: string };
+}
+
+/**
+ * The ceiling of each line of one account, read once per day. A ceiling in
+ * the account's own currency (an MXN account of a Mexican entity), an account
+ * with no currency and a ceiling of 0 come back as they are, without a rate.
+ */
+export function lineCeilingReader(
+  ctx: { tenantId: string; entityId: string },
+  ceiling: { amount: number; currency?: string },
+  accountCurrency: string | undefined
+): (date: Date | string) => Promise<LineCeiling> {
+  const to = accountCurrency?.trim() || ceiling.currency || 'MXN';
+  const from = ceiling.currency ?? to;
+  const asItIs: LineCeiling = { amount: ceiling.amount, currency: to };
+  const byDay = new Map<string, Promise<LineCeiling>>();
+  return (date) => {
+    if (from === to || ceiling.amount === 0) return Promise.resolve(asItIs);
+    const day = toCalendarDate(date);
+    let read = byDay.get(day);
+    if (!read) {
+      read = thresholdInDocumentCurrency(ctx, { amount: ceiling.amount, currency: from }, { currency: to, date: day }).then(
+        (t): LineCeiling =>
+          t.rate
+            ? { amount: t.amount, currency: to, converted: { amount: ceiling.amount, currency: from, ...t.rate, date: day } }
+            : { amount: 0, currency: to, missingRate: { from, to, date: day } }
+      );
+      byDay.set(day, read);
+    }
+    return read;
+  };
 }
 
 /**
@@ -582,7 +629,12 @@ export function puedeAutoAplicarse(
 export async function autoMatchUnreconciled(
   bankAccountId: string,
   opts: AutoMatchOptions
-): Promise<{ matched: number; unmatched: number; results: Array<{ transaction_id: string; match: MatchResult | null }> }> {
+): Promise<{
+  matched: number;
+  unmatched: number;
+  /** `ceiling`: the one a proposal was weighed against, in the line's currency (MNE-001-1082). */
+  results: Array<{ transaction_id: string; match: MatchResult | null; ceiling?: LineCeiling }>;
+}> {
   // Se exige la cuenta ANTES de tocar nada. getCandidates ya no cruzaría la
   // frontera —devolvería lista vacía—, pero eso daría un 200 con «0 conciliadas»
   // sobre una cuenta ajena, que sigue siendo un oráculo: distingue «no existe»
@@ -623,7 +675,11 @@ export async function autoMatchUnreconciled(
   const politicaCtx = { tenantId: opts.scope.tenantId, entityId: cuenta.entity_id };
   const umbral = Number((await getPolicy(politicaCtx, 'cotejo_umbral_confianza')).value);
   const ceilingAnswer = await getPolicy(politicaCtx, 'cotejo_monto_maximo_auto');
-  const techo = ceilingMeasures(ceilingAnswer.currency, cuenta.currency_code) ? techoDeMontoAuto(ceilingAnswer.value) : 0;
+  const ceilingFor = lineCeilingReader(
+    politicaCtx,
+    { amount: techoDeMontoAuto(ceilingAnswer.value), currency: ceilingAnswer.currency },
+    cuenta.currency_code
+  );
 
   const unmatched = await query<BankTransaction>(
     `SELECT * FROM bank_transactions WHERE bank_account_id = $1 AND is_matched = false ORDER BY transaction_date`,
@@ -631,13 +687,15 @@ export async function autoMatchUnreconciled(
   );
 
   let matched = 0;
-  const results: Array<{ transaction_id: string; match: MatchResult | null }> = [];
+  const results: Array<{ transaction_id: string; match: MatchResult | null; ceiling?: LineCeiling }> = [];
 
   for (const tx of unmatched.rows) {
     const result = await findBestMatch(bankAccountId, tx, opts.scope);
-    results.push({ transaction_id: tx.id, match: result });
+    // Only a proposal is weighed, so only a proposal costs a rate read.
+    const ceiling = result ? await ceilingFor(tx.transaction_date) : undefined;
+    results.push({ transaction_id: tx.id, match: result, ...(ceiling && { ceiling }) });
 
-    if (result && puedeAutoAplicarse(result, tx.amount, umbral, techo)) {
+    if (result && ceiling && puedeAutoAplicarse(result, tx.amount, umbral, ceiling.amount)) {
       // LAS DOS ESCRITURAS SON UN SOLO HECHO, Y AHORA CAEN JUNTAS.
       //
       // Eran dos `query()` sueltas, cada una con su propia conexión y su
