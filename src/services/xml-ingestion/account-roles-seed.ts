@@ -331,6 +331,9 @@ export const ROLE_MAP: Record<AccountRole, string> = {
   gasto_no_deducible: '6900',
   gasto_anticipado: '1160',
   inventario: '1140',
+  // #1508: a purchase from a vendor that supplies merchandise, on direct-cost books.
+  // 5100 is in the universal stratum (chart-seed.ts), so every entity gets it.
+  costo_ventas: '5100',
   activo_fijo: '1210',
   depreciacion_acumulada: '1290',
   depreciacion_gasto: '6140',

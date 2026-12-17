@@ -1,3 +1,4 @@
+import Decimal from 'decimal.js';
 import { query } from '../../../database/connection.js';
 import { AccountingError, NotFoundError, ValidationError, type ErrorMessageKey } from '../../../utils/errors.js';
 import { getPolicy, getPolicyNumber, exigirPisoLegal, type PolicyContext } from '../../policy/policy-service.js';
@@ -13,7 +14,7 @@ import {
   type MotivoDeBaja,
   type UsmoDaysPerMonth,
 } from './finiquito-math.js';
-import { getTaxParameters } from '../tax-engine/tax-tables.js';
+import { getTaxParameters, requiredParameter } from '../tax-engine/tax-tables.js';
 import { dailyMinimumWageFor, minimumWageZoneOf, type MinimumWageZone } from './minimum-wage-zone.js';
 import { calculateSeparationIsr, type SeparationIsr } from './separation-isr.js';
 
@@ -139,6 +140,12 @@ export interface FiniquitoResult {
     vacation_days_art_76: number;
     daily_wage: string;
     daily_wage_source: 'annual_salary' | 'sbc_desintegrado';
+    /**
+     * True when the daily wage was reconstructed from the SBC because the
+     * employee has no annual salary: an ESTIMATE, not the contracted wage
+     * (decision review #1502). False when it is the annual salary.
+     */
+    daily_wage_estimate: boolean;
     aguinaldo_days_per_year: number;
     prima_vacacional_pct: string;
     aguinaldo_days_worked: number;
@@ -211,7 +218,12 @@ interface FilaEmpleado {
   hire_date: string | Date;
   annual_salary: string | null;
   entity_id: string | null;
+  employee_number: string;
+  employee_name: string;
 }
+
+/** The SBC is capped at 25 UMA (LSS art. 28), as the IMSS engine caps it (imss-calculator.ts). */
+const SBC_CEILING_UMA = 25;
 
 export async function calculateFiniquito(
   input: FiniquitoInput,
@@ -236,7 +248,8 @@ export async function calculateFiniquito(
   // las obliga a traerla.
   const porEntidad = ctx.entityId !== undefined;
   const result = await query<FilaEmpleado>(
-    `SELECT sbc, hire_date, annual_salary, entity_id
+    `SELECT sbc, hire_date, annual_salary, entity_id, employee_number,
+            TRIM(CONCAT_WS(' ', first_name, last_name)) AS employee_name
        FROM employees
       WHERE id = $1 AND tenant_id = $2${porEntidad ? ' AND entity_id = $3' : ''}`,
     porEntidad
@@ -289,6 +302,11 @@ export async function calculateFiniquito(
   );
   const diasVacaciones = diasDeVacacionesPorAnio(cumplidos + 1);
 
+  // The legal parameters at the termination date: the SBC ceiling below and
+  // the minimum wage of the seniority premium further down read them.
+  const anioBaja = new Date(input.termination_date).getUTCFullYear();
+  const params = await getTaxParameters('MX', anioBaja, input.termination_date);
+
   // EL SALARIO DIARIO, NO EL INTEGRADO.
   //
   // El orden estaba invertido: se prefería el SBC y sólo se caía al salario
@@ -298,6 +316,16 @@ export async function calculateFiniquito(
   // inflada: aguinaldo sobre el aguinaldo. Para prestaciones de la LFT rige el
   // salario diario, y el salario contratado es el único que lo dice sin
   // reconstruirlo.
+  //
+  // AND NEVER A DAILY WAGE OF ZERO (decision review #1502). With no salary
+  // captured the shell used '0.0000' and answered a settlement of 0.00, and
+  // `if (e.annual_salary)` let a captured '0.00' through: NUMERIC comes back
+  // as a string, and '0.00' is truthy. The base is the wage of the day the
+  // right arises (LFT art. 89), and a settlement that pays nothing of what
+  // was earned is a waiver LFT art. 33 voids. The monthly
+  // accrual already refuses the same worker; the settlement refuses it too,
+  // naming the employee and the field to capture.
+  const employee = { employee: e.employee_name, number: e.employee_number };
   const prestaciones = {
     dias_aguinaldo: diasAguinaldo,
     dias_vacaciones: diasVacaciones,
@@ -305,7 +333,13 @@ export async function calculateFiniquito(
   };
   let salarioDiario: string;
   let fuente: FiniquitoResult['basis']['daily_wage_source'];
-  if (e.annual_salary) {
+  if (e.annual_salary !== null) {
+    if (!new Decimal(e.annual_salary).gt(0)) {
+      throw new ValidationError(
+        { key: 'error.VALIDATION_ERROR.payroll.settlement_salary_zero', params: { ...employee, value: e.annual_salary } },
+        'annual_salary'
+      );
+    }
     // El divisor ya no vive aquí: lo fija `salarioDiarioDesdeSueldoAnual` en el
     // módulo puro, y lo comparte con el motor de provisiones de D1. Dos
     // divisores para la misma columna dejarían las 2202 a 2204 con un residuo que el
@@ -313,14 +347,34 @@ export async function calculateFiniquito(
     // función.
     salarioDiario = salarioDiarioDesdeSueldoAnual(e.annual_salary);
     fuente = 'annual_salary';
-  } else if (e.sbc) {
-    // Respaldo: se des-integra para volver al salario diario. Aproximado —el
-    // SBC está topado en 25 UMA— y por eso el resultado dice de dónde salió.
+  } else if (e.sbc !== null && new Decimal(e.sbc).gt(0)) {
+    // Respaldo: se des-integra para volver al salario diario. An ESTIMATE, and
+    // `basis.daily_wage_estimate` says so. It is refused when the SBC is the
+    // LSS art. 28 ceiling at the termination date: a capped SBC hides the real
+    // wage, and de-integrating it would settle a high earner on the ceiling.
+    // The ceiling is the IMSS engine's: 25 × the UMA in force on the date.
+    const ceiling = new Decimal(requiredParameter(params, 'uma_daily', 'MX', anioBaja)).times(SBC_CEILING_UMA);
+    if (new Decimal(e.sbc).gte(ceiling)) {
+      throw new ValidationError(
+        {
+          key: 'error.VALIDATION_ERROR.payroll.settlement_sbc_at_ceiling',
+          params: {
+            ...employee,
+            sbc: new Decimal(e.sbc).toFixed(2),
+            ceiling: ceiling.toFixed(2),
+            date: input.termination_date,
+          },
+        },
+        'annual_salary'
+      );
+    }
     salarioDiario = salarioDiarioDesdeSbc(e.sbc, prestaciones);
     fuente = 'sbc_desintegrado';
   } else {
-    salarioDiario = '0.0000';
-    fuente = 'annual_salary';
+    throw new ValidationError(
+      { key: 'error.VALIDATION_ERROR.payroll.settlement_salary_missing', params: employee },
+      'annual_salary'
+    );
   }
 
   // EL MÍNIMO CON EL QUE SE TOPA LA PRIMA, A LA FECHA DE LA BAJA.
@@ -356,8 +410,6 @@ export async function calculateFiniquito(
     });
   }
 
-  const anioBaja = new Date(input.termination_date).getUTCFullYear();
-  const params = await getTaxParameters('MX', anioBaja, input.termination_date);
   const zone = await minimumWageZoneOf({ tenantId: ctx.tenantId, entityId: panel.entityId }, input.employee_id);
   const salarioMinimo = dailyMinimumWageFor(params, zone.zone);
 
@@ -426,6 +478,7 @@ export async function calculateFiniquito(
       vacation_days_art_76: d.dias_vacaciones_del_anio,
       daily_wage: d.salario_diario,
       daily_wage_source: fuente,
+      daily_wage_estimate: fuente === 'sbc_desintegrado',
       aguinaldo_days_per_year: diasAguinaldo,
       prima_vacacional_pct: primaPct,
       aguinaldo_days_worked: d.aguinaldo_dias_trabajados,

@@ -48,6 +48,7 @@ const ROLES_DE_GASTO = new Set<AccountRole>([
   'gasto_anticipado',
   'inventario',
   'activo_fijo',
+  'costo_ventas',
 ]);
 
 /**
@@ -67,6 +68,14 @@ const OPENED_BY_LINE = new Set<AccountRole>([...ROLES_DE_GASTO].filter((role) =>
  * says. A line coded to any other account keeps it, and MNE-001-906 judges it.
  */
 const OFF_EXPENSE = new Set<AccountRole>(['gasto_anticipado', 'inventario', 'activo_fijo']);
+
+/**
+ * #1508 · Cost of sales takes a line coded to an operating expense the same way: the
+ * vendor's coding of an expense (6100) is not where a merchandise purchase posts on
+ * direct-cost books. A line coded to another cost-of-sales account (fs_category `cogs`) keeps
+ * it: that is a finer cost, not an expense.
+ */
+const COST_OF_SALES: AccountRole = 'costo_ventas';
 
 /**
  * The one expense role of a classification and its account code, or why there
@@ -186,6 +195,8 @@ export interface OpcionesPlan {
   substitutedBy?: string;
   /** MNE-001-922: the border region the entity declared; null, none. */
   borderRegion?: BorderRegionDeclaration | null;
+  /** #1508: the issuer is a vendor that supplies merchandise for resale; see `ClassifyOptions.merchandiseVendor`. */
+  merchandiseVendor?: boolean;
   /**
    * Opens the revenue line of an issued sale by concept. Each credit goes to
    * the first account that exists: the line's `account_id`, `callerAccountId`,
@@ -208,11 +219,12 @@ async function resolverCuentas(
   return new Map(r.rows.map((x) => [x.code, x.id]));
 }
 
-/** The ids among `ids` of the entity's expense accounts. */
-async function expenseAccounts(entityId: string, ids: string[]): Promise<Set<string>> {
+/** The ids among `ids` of the entity's expense accounts; with `outsideCostOfSales`, those not of cost of sales. */
+async function expenseAccounts(entityId: string, ids: string[], outsideCostOfSales = false): Promise<Set<string>> {
   const r = await query<{ id: string }>(
-    `SELECT a.id FROM accounts a WHERE a.entity_id = $1 AND a.id = ANY($2::uuid[]) AND a.account_type = 'expense'`,
-    [entityId, [...new Set(ids)]]
+    `SELECT a.id FROM accounts a WHERE a.entity_id = $1 AND a.id = ANY($2::uuid[]) AND a.account_type = 'expense'
+        AND NOT ($3::boolean AND a.fs_category IS NOT DISTINCT FROM 'cogs')`,
+    [entityId, [...new Set(ids)], outsideCostOfSales]
   );
   return new Set(r.rows.map((x) => x.id));
 }
@@ -233,6 +245,7 @@ export async function planearAsiento(opts: OpcionesPlan): Promise<PlanDeAsiento>
     substitutedBill: opts.substitutedBill,
     substitutedBy: opts.substitutedBy,
     borderRegion: opts.borderRegion,
+    merchandiseVendor: opts.merchandiseVendor,
   });
 
   const avisos = [...clasificacion.warnings];
@@ -365,9 +378,10 @@ export async function planearAsiento(opts: OpcionesPlan): Promise<PlanDeAsiento>
       // conserva su cuenta y su centro de costo.
       const roleAccount = propuesta.accountCode ? porCodigo.get(propuesta.accountCode) : undefined;
       const coded = opts.renglones.map((r) => cuentaDe(r) as string);
+      const takesExpense = OFF_EXPENSE.has(propuesta.role) || propuesta.role === COST_OF_SALES;
       const expense =
-        roleAccount && OFF_EXPENSE.has(propuesta.role) && coded.some((a) => a !== roleAccount)
-          ? await expenseAccounts(opts.entityId, coded)
+        roleAccount && takesExpense && coded.some((a) => a !== roleAccount)
+          ? await expenseAccounts(opts.entityId, coded, propuesta.role === COST_OF_SALES)
           : new Set<string>();
       const accounts = coded.map((a) => (expense.has(a) ? (roleAccount as string) : a));
       if (propuesta.accountCode && accounts.some((a) => a !== roleAccount)) {
