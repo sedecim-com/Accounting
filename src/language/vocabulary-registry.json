@@ -6301,6 +6301,30 @@
     },
     {
       "class": "policy-key",
+      "where": "payroll_wages_recognition",
+      "es": "payroll_wages_recognition",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English (MNE-001-941): when the net pay of a pay run is owed, at the period end or on the pay date."
+    },
+    {
+      "class": "policy-value",
+      "where": "payroll_wages_recognition/accrue_at_period_end",
+      "es": "accrue_at_period_end",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English: the net is owed in wages payable from the period end until its payment."
+    },
+    {
+      "class": "policy-value",
+      "where": "payroll_wages_recognition/on_payment_date",
+      "es": "on_payment_date",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English: one entry on the pay date, the net to the bank."
+    },
+    {
+      "class": "policy-key",
       "where": "received_credit_note_spread",
       "es": "received_credit_note_spread",
       "en": null,

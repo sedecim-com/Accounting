@@ -9,7 +9,12 @@ import { JournalEntryType } from '../types/index.js';
 import { matchApproval, type MatchApprovalOpts } from './approval-policy.js';
 import { registrarFacturaDeBorradorAprobado } from '../services/xml-ingestion/pre-registration-service.js';
 import { registerInvoiceFromApprovedDraft } from '../services/xml-ingestion/issued-invoice-approval.js';
-import { linkPayRunEntry, payRunOfDraft } from '../services/payroll/common/pay-run-entry-link.js';
+import {
+  PAY_RUN_PAYMENT_SOURCE,
+  linkPayRunEntry,
+  payRunOfDraft,
+  payRunPaymentOfDraft,
+} from '../services/payroll/common/pay-run-entry-link.js';
 import { yearEndPeriodOfDraft } from '../services/accruals/income-tax-provision-link.js';
 import { assetOfDisposalDraft, closeDisposedAsset, type DisposalSale } from '../services/assets/asset-disposal-link.js';
 import {
@@ -884,6 +889,9 @@ async function approveDraftInternal(
     // entry, exactly as `pay-run post --post` would: typed PAYROLL, sourced
     // `pay_run`, and linked from the run in this same transaction.
     const payRunId = payRunOfDraft(draft);
+    // MNE-001-941: the payment of a run whose net was owed is a payroll entry
+    // of that run too, sourced as `pay-run post --post` sources it, never linked.
+    const paidRunId = payRunId ? null : payRunPaymentOfDraft(draft);
     // MNE-001-300: the year's income tax (also read from the STORED payload)
     // is a year-end adjustment: December 31 alone would pick December, so its
     // entry names period 13 and is typed adjusting.
@@ -892,14 +900,14 @@ async function approveDraftInternal(
     const entry = await createJournalEntry(
       ctx.entityId,
       new Date(`${approvedPayload.entry_date}T00:00:00`),
-      payRunId ? JournalEntryType.PAYROLL : yearEndPeriodId ? JournalEntryType.ADJUSTING : JournalEntryType.STANDARD,
+      payRunId || paidRunId ? JournalEntryType.PAYROLL : yearEndPeriodId ? JournalEntryType.ADJUSTING : JournalEntryType.STANDARD,
       approvedPayload.description,
       // MNE-001-894: the approved lines of a CFDI in another currency are its own figures; posted converted.
       bill?.convert ? await bill.convert(lines) : lines,
       reviewer.userId,
       {
-        sourceType: invoice ? 'invoice' : bill ? 'bill' : payRunId ? 'pay_run' : 'ai_draft',
-        sourceId: invoice ? invoice.invoiceId : bill ? bill.billId : payRunId ?? draftId,
+        sourceType: invoice ? 'invoice' : bill ? 'bill' : payRunId ? 'pay_run' : paidRunId ? PAY_RUN_PAYMENT_SOURCE : 'ai_draft',
+        sourceId: invoice ? invoice.invoiceId : bill ? bill.billId : payRunId ?? paidRunId ?? draftId,
         reference: approvedPayload.reference,
         autoPost: true,
         client, // same transaction as the draft update below
