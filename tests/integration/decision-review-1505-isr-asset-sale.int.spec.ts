@@ -53,7 +53,8 @@ async function post(date: string, lines: Array<[string, string | null, string | 
 }
 
 const paper = (month: number) =>
-  buildProvisionalIncomeTaxWorkpaper({ tenantId: f.tenantId, entityId: f.entityId, year: 2026, month });
+  // #1507: no PTU was paid in the year, said so (from May it is not taken as zero).
+  buildProvisionalIncomeTaxWorkpaper({ tenantId: f.tenantId, entityId: f.entityId, year: 2026, month, ptuPaidInYear: '0' });
 
 beforeAll(async () => {
   f = await crearInquilino('Decision review 1505 ISR asset sale');
