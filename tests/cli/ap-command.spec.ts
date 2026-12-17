@@ -283,6 +283,10 @@ describe('parseLineSpec', () => {
     expect(parseLineSpec('account=5100,description=a=b').description).toBe('a=b');
   });
 
+  it('reads vat=, the regime the line states (decision review #1511)', () => {
+    expect(parseLineSpec('account=6100;price=1000;vat=exento')).toEqual({ account: '6100', price: '1000', vat: 'exento' });
+  });
+
   it('refuses a fragment that is not key=value rather than guessing', () => {
     expect(() => parseLineSpec('5100,2,350')).toThrow(/key=value/);
   });
