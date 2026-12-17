@@ -3,6 +3,7 @@ import { v4 as uuidv4 } from 'uuid';
 import { query, closeDatabase } from '../../src/database/connection.js';
 import { entityScope } from '../../src/database/scope.js';
 import { crearInquilino, crearEntidadHermana, type Fixture } from './helpers/tenant-fixture.js';
+import { keepDailySalaryDivisor365 } from './helpers/daily-salary-divisor.js';
 import { loadClassOneRiskPremium } from './helpers/risk-premium.js';
 import { resolvePolicy, seedPolicies } from '../../src/services/policy/policy-service.js';
 import { todayForEntity } from '../../src/services/policy/today.js';
@@ -55,6 +56,7 @@ interface Company {
 
 async function company(f: Fixture, annualSalary = '365000.00'): Promise<Company> {
   await seedPolicies({ tenantId: f.tenantId, entityId: f.entityId });
+  await keepDailySalaryDivisor365(f);
   await seedPayrollAccountMapping(f.entityId, f.tenantId, 'MX', f.userId);
   await loadClassOneRiskPremium(f.tenantId, f.entityId); // MNE-001-927
   const scheduleId = uuidv4();
