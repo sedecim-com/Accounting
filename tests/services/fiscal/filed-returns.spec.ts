@@ -7,6 +7,7 @@ vi.mock('../../../src/database/connection.js', () => ({
 
 import {
   filedReturnInForce,
+  provisionalPaymentsBefore,
   recordFiledReturn,
   type FiledReturnFiling,
 } from '../../../src/services/fiscal/filed-returns.js';
@@ -46,8 +47,10 @@ const refusal = async (filing: FiledReturnFiling): Promise<AppError> => {
 
 describe('recordFiledReturn refuses by key, before Postgres speaks', () => {
   it.each<[string, Partial<FiledReturnFiling>, string, string]>([
-    ['the provisional ISR, which this writer does not write yet',
-      { obligation: 'isr_provisional' }, 'obligation', 'filed_return.obligation_not_written'],
+    ['an obligation the record does not know', { obligation: 'iva_annual' as never }, 'obligation',
+      'filed_return.obligation_invalid'],
+    ['MNE-001-912 · a provisional ISR return that credits a balance, which only the IVA does (LIVA art. 6)',
+      { obligation: 'isr_provisional' }, 'credits', 'filed_return.credits_not_for_obligation'],
     ['a period that is not a month', { period: '2026-13' }, 'period', 'filed_return.period_invalid'],
     ['a filing date that does not exist', { filedOn: '2026-09-31' }, 'filedOn', 'filed_return.filed_on_not_a_day'],
     ['a filing before the month ends', { filedOn: '2026-08-31' }, 'filedOn', 'filed_return.filed_before_period_ends'],
@@ -86,6 +89,12 @@ describe('recordFiledReturn refuses by key, before Postgres speaks', () => {
     expect(err.localized('es')).not.toBe(err.localized('en'));
     expect(mockQuery).not.toHaveBeenCalled();
     expect(mockTransaction).not.toHaveBeenCalled();
+  });
+
+  it('MNE-001-912 · takes a provisional ISR return with no credit to Postgres', async () => {
+    mockTransaction.mockRejectedValue(new Error('reached Postgres'));
+    await expect(recordFiledReturn(scope, { ...august, obligation: 'isr_provisional', credits: undefined }))
+      .rejects.toThrow('reached Postgres');
   });
 
   it('accepts a return filed on the first day after its month, and paid that same day', async () => {
@@ -207,5 +216,21 @@ describe('filedReturnInForce', () => {
   it('is null when the entity filed nothing for the period', async () => {
     mockQuery.mockResolvedValue({ rows: [{ id: null }] });
     await expect(filedReturnInForce(scope, 'iva_monthly', '2026-08')).resolves.toBeNull();
+  });
+});
+
+describe('provisionalPaymentsBefore (MNE-001-912)', () => {
+  it('refuses a period that is not a month, before any query', async () => {
+    const bad = await provisionalPaymentsBefore(scope, '2026-13').catch((e: unknown) => e);
+    expect((bad as AppError).messageKey?.key).toBe('filed_return.period_invalid');
+    expect(mockQuery).not.toHaveBeenCalled();
+  });
+
+  it('answers 404 for an entity outside the tenant, and an empty list when nothing was filed', async () => {
+    mockQuery.mockResolvedValueOnce({ rows: [] });
+    expect(await provisionalPaymentsBefore(scope, '2026-02').catch((e: unknown) => e)).toBeInstanceOf(NotFoundError);
+    expect(mockQuery.mock.calls[0][1]).toEqual(['entity-1', 'tenant-1', '2026-02-01']);
+    mockQuery.mockResolvedValueOnce({ rows: [{ acknowledgementNumber: null }] });
+    await expect(provisionalPaymentsBefore(scope, '2026-02')).resolves.toEqual([]);
   });
 });

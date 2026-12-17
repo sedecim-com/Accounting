@@ -9342,7 +9342,8 @@ export const EN = {
   'help.filing.workpaper.generate.option.ptu_paid':
     'PTU paid in the year (ISR), captured by a person; required from the May payment, 0 if none was paid',
   'help.filing.workpaper.generate.option.prior_provisional':
-    'provisional ISR already paid this year (ISR), captured by a person',
+    'provisional ISR payments already made this year (ISR) instead of the ones the returns recorded with `filing record --form isr` give; needs --prior-provisional-reason',
+  'help.filing.workpaper.generate.option.prior_provisional_reason': 'why the provisional payments already made are overridden, shown on their line',
   'help.filing.workpaper.generate.option.prior_balance':
     'prior balance in favour (IVA) instead of the one the returns recorded with `filing record` give; needs --prior-balance-reason',
   'help.filing.workpaper.generate.option.prior_balance_reason': 'why the prior balance is overridden, shown on its line',
@@ -9353,8 +9354,10 @@ export const EN = {
     '    mnemosine filing workpaper generate --period 2026-05 --ptu-paid 0\n' +
     '  Only the IVA, the whole paper (with the entries) as JSON to a file:\n' +
     '    mnemosine filing workpaper generate --period 2026-05 --form iva --json -o papel-2026-05.json\n' +
-    '  The ISR with the PTU paid in the year and the provisional payments already made:\n' +
-    '    mnemosine filing workpaper generate --period 2026-05 --form isr --ptu-paid 24000 --prior-provisional 15000.40\n' +
+    '  The ISR with the PTU paid in the year; the payments already made come from the returns recorded with `filing record --form isr`:\n' +
+    '    mnemosine filing workpaper generate --period 2026-05 --form isr --ptu-paid 24000\n' +
+    '  The ISR with the payments already made a person gives instead:\n' +
+    '    mnemosine filing workpaper generate --period 2026-05 --form isr --ptu-paid 24000 --prior-provisional 15000.40 --prior-provisional-reason "payments filed before the system"\n' +
     '  The IVA with a prior balance a person gives instead of the one the filed returns give:\n' +
     '    mnemosine filing workpaper generate --period 2026-05 --form iva --prior-balance 3000 --prior-balance-reason "return filed before the system"\n' +
     '  The IVA of May crediting what was withheld to vendors in April, remitted with the return of that acuse:\n' +
@@ -9367,6 +9370,14 @@ export const EN = {
   'filing.workpaper.more_entries': '+{count} more',
   'filing.workpaper.prior_balance_override_incomplete':
     'An override of the prior balance in favour gives the amount and the reason for it, both (--prior-balance and --prior-balance-reason).',
+  // ==== MNE-001-912 · the provisional payments already made, from the record of filed returns (issue #308) ====
+  'filing.workpaper.prior_provisional_override_incomplete':
+    'An override of the provisional payments already made gives the amount and the reason for it, both (--prior-provisional and --prior-provisional-reason).',
+  'filing.workpaper.isr.finding_prior_provisional_override':
+    'The provisional payments already made in {year} were captured by a person: {value}, with the reason «{reason}». The returns recorded with `filing record --form isr` gave {proposed} ({returns}).',
+  'filing.workpaper.isr.finding_prior_provisional_unpaid':
+    'The provisional ISR return {acuse} of {period} determined {payable}, and its month records {paid} paid. The paper subtracts the payment each return determined (LISR art. 14 fr. III): what is unpaid is still owed, with its surcharges (CFF art. 21). If it was settled another way, such as a compensation, nothing changes here.',
+  // ==== end of MNE-001-912 ====
   // ==== MNE-001-909 · the IVA withheld to a vendor is credited after its remittance (issue #1075) ====
   'help.filing.workpaper.generate.option.withheld_vat_remitted':
     'IVA withheld to vendors in the month before, which this return credits (IVA): that month and the acuse of the return that remitted it',
@@ -9414,8 +9425,8 @@ export const EN = {
   // ==== end of decision review #1507 ====
   // ==== MNE-001-577 · filing record (issue #308, part 3/3) ====
   'help.filing.record.description':
-    'Record a monthly IVA return already filed in the SAT portal: its acuse, what it left payable or in favour, its payment and the balances it credited',
-  'help.filing.record.option.form': 'which return it is: {forms} (the monthly IVA)',
+    'Record a monthly IVA or provisional ISR return already filed in the SAT portal: its acuse, what it left payable or in favour, its payment and, for the IVA, the balances it credited',
+  'help.filing.record.option.form': 'which return it is: {forms} (iva the monthly IVA, isr the provisional ISR)',
   'help.filing.record.option.period': 'month the return covers',
   'help.filing.record.option.filed_on': 'day the return was filed (YYYY-MM-DD), after its month ends',
   'help.filing.record.option.acuse': 'operation number of the acknowledgement («acuse»): how the record names this return',
@@ -9425,7 +9436,7 @@ export const EN = {
   'help.filing.record.option.paid': 'what was paid with the capture line; goes with --paid-on',
   'help.filing.record.option.paid_on': 'day it was paid (YYYY-MM-DD), the day of the filing or later; goes with --paid',
   'help.filing.record.option.credit':
-    'an earlier balance in favour this return credited (LIVA art. 6), as the acuse of the return that left it and the amount; repeat it for each',
+    'an earlier balance in favour this IVA return credited (LIVA art. 6), as the acuse of the return that left it and the amount; repeat it for each',
   'help.filing.record.footer':
     'This records a return a person already filed. It sends nothing to the SAT, and a recorded return is never edited: each filed return is a new row.\n' +
     'An amended return («complementaria») is recorded with `mnemosine filing correct`.\n' +
@@ -9433,8 +9444,10 @@ export const EN = {
     '  See the row the July return would leave, with its balance in favour, writing nothing:\n' +
     '    mnemosine filing record --form iva --period 2026-07 --filed-on 2026-08-14 --acuse OP-0701 --in-favor 5000.00 --dry-run\n' +
     '  August: 8,000.00 of IVA less 3,000.00 credited from July, 5,000.00 payable and paid the next day:\n' +
-    '    mnemosine filing record --form iva --period 2026-08 --filed-on 2026-09-15 --acuse OP-0801 --capture-line LC-0801 --payable 5000.00 --paid 5000.00 --paid-on 2026-09-16 --credit OP-0701:3000.00 --json',
-  'filing.record.form_invalid': '--form "{value}" is not a return this command records: use {forms}. The provisional ISR is not recorded yet. Nothing was written.',
+    '    mnemosine filing record --form iva --period 2026-08 --filed-on 2026-09-15 --acuse OP-0801 --capture-line LC-0801 --payable 5000.00 --paid 5000.00 --paid-on 2026-09-16 --credit OP-0701:3000.00 --json\n' +
+    '  January\'s provisional ISR, 12,000.00 payable and paid that day; the workpaper of February takes it as a payment already made (LISR art. 14 fr. III):\n' +
+    '    mnemosine filing record --form isr --period 2026-01 --filed-on 2026-02-17 --acuse OP-ISR-0101 --capture-line LC-ISR-0101 --payable 12000.00 --paid 12000.00 --paid-on 2026-02-17',
+  'filing.record.form_invalid': '--form "{value}" is not a return this command records: use {forms}. Nothing was written.',
   'filing.record.period_invalid': '--period "{value}" is not a month: use YYYY-MM (for example 2026-08). Nothing was written.',
   'filing.record.date_invalid': '{flag} "{value}" is not a real day: use YYYY-MM-DD (for example 2026-09-15). Nothing was written.',
   'filing.record.acuse_required': 'Missing --acuse: the operation number of the acknowledgement is how the record names a return. Nothing was written.',
@@ -9450,12 +9463,12 @@ export const EN = {
   'filing.record.recorded': 'Recorded: {acuse} is the {period} return in force. Nothing was sent to the SAT.',
   // ==== MNE-001-629 · filing correct (issue #308) ====
   'help.filing.correct.description':
-    'Record an amended monthly IVA return («complementaria») already filed in the SAT portal, linked to the return it replaces; both are kept',
+    'Record an amended monthly IVA or provisional ISR return («complementaria») already filed in the SAT portal, linked to the return it replaces; both are kept',
   'help.filing.correct.option.replaces': 'acuse of the return in force this one replaces: the last one filed for that month',
   'help.filing.correct.footer':
     'This records an amended return a person already filed (CFF art. 32). It sends nothing to the SAT.\n' +
     'The return it replaces stays in the record. From now on the month is read from the amended one, and later working papers take its balance in favour from it.\n' +
-    'An amended return states every figure again: repeat each --credit of the return it replaces, or this one credits nothing. --paid is what was paid with this return\'s own capture line.\n' +
+    'An amended return states every figure again: repeat each --credit of the return it replaces, or this one credits nothing. A credit left out or lowered is recorded as given, with a warning naming it. --paid is what was paid with this return\'s own capture line.\n' +
     'It is refused when it leaves less in favour than later months already credited: amend those returns first.\n' +
     '\nExamples:\n' +
     '  See the row an amended July return would leave, with 4,200.00 in favour where 5,000.00 were declared, writing nothing:\n' +
@@ -9464,6 +9477,9 @@ export const EN = {
     '    mnemosine filing correct --form iva --period 2026-08 --replaces OP-0801 --filed-on 2026-10-02 --acuse OP-0802 --capture-line LC-0802 --payable 5500.00 --paid 500.00 --paid-on 2026-10-02 --credit OP-0701:3000.00 --json',
   'filing.correct.replaces_required': 'Missing --replaces: give the acuse of the return in force this amended return replaces. The first return of a month is recorded with `mnemosine filing record`. Nothing was written.',
   'filing.correct.recorded': 'Recorded: {acuse} replaces {replaced} and is the {period} return in force. Both are kept. Nothing was sent to the SAT.',
+  // MNE-001-749 (issue #1321)
+  'filing.correct.credit_left_out':
+    'Warning: return {replacedReturn}, which it replaces, credited {replaced} of the {sourcePeriod} balance ({acuse}); this amended return credits {amended}. An amended return states every credit again (CFF art. 32): what it leaves out reads as available again. If that is what it corrects, nothing else is needed.',
   // ==== MNE-001-980 · filing prepare: the Form 941 line by line (issue #1084) ====
   'help.filing.prepare.description':
     'Prepare a US employer return line by line from the approved pay runs, kept as the one filing of its quarter or year until it is filed',
@@ -9736,7 +9752,7 @@ export const EN = {
   'income_tax_input.year_out_of_range': 'The fiscal year of the source return goes from {min} to {max}: {year} is outside.',
   'income_tax_input.filed_on_not_a_day': '"{value}" is not a real day (YYYY-MM-DD): it cannot be the filing date of the return.',
   'income_tax_input.value_too_large': '"{value}" does not fit: a figure has at most fifteen digits before the point.',
-  'filed_return.obligation_not_written': 'Only the monthly IVA return is recorded for now: "{value}" is not. Nothing was written.',
+  'filed_return.credits_not_for_obligation': 'A {obligation} return credits no earlier balance in favour: crediting one is the monthly IVA\'s (LIVA art. 6). Nothing was written.',
   'filed_return.obligation_invalid': '"{value}" is not an obligation of the record of filed returns: use {obligations}.',
   'filed_return.period_invalid': '"{value}" is not a month: use YYYY-MM (for example 2026-08).',
   'filed_return.filed_on_not_a_day': 'The filing date "{value}" is not a real day: use YYYY-MM-DD (for example 2026-09-15). Nothing was written.',

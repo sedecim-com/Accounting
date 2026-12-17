@@ -74,7 +74,10 @@ describe('a period\'s chain, written and read through the service', () => {
       amountPaid: '5000.00', paidOn: '2026-09-16',
       credits: [{ sourceAcknowledgement: 'OP-SYN-0701', sourcePeriod: '2026-07', amount: '3000.00' }],
     });
-    expect(await filedReturnInForce(sa, 'iva_monthly', '2026-08')).toEqual(august);
+    // MNE-001-749: what the writer hands back is the row the reader reads, and what an amendment left out (none here).
+    const { creditsLeftOut, ...row } = august;
+    expect(creditsLeftOut).toEqual([]);
+    expect(await filedReturnInForce(sa, 'iva_monthly', '2026-08')).toEqual(row);
   });
 
   it('an amendment is in force, the return it replaces stays, and its own credits are restated', async () => {
@@ -86,7 +89,9 @@ describe('a period\'s chain, written and read through the service', () => {
       credits: [{ sourceAcknowledgement: 'OP-SYN-0701', amount: '3000.00' }],
     }));
     const inForce = await filedReturnInForce(sa, 'iva_monthly', '2026-08');
-    expect(inForce).toEqual(amended);
+    const { creditsLeftOut, ...row } = amended;
+    expect(creditsLeftOut).toEqual([]);
+    expect(inForce).toEqual(row);
     expect(inForce).toMatchObject({
       returnType: 'amended', replacesAcknowledgement: 'OP-SYN-0801', amountPayable: '6200.00', amountPaid: '1200.00',
     });
