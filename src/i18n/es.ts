@@ -536,6 +536,8 @@ export const ES: Record<keyof typeof EN, string> = {
     'La sesión {session} está en estado "{status}": no admite ajustes nuevos. Sus cifras son el resumen congelado al cerrar, y un ajuste posterior las contradiría.',
   'error.VALIDATION_ERROR.bank_adjustment.bank_gl_foreign':
     'La cuenta bancaria "{account}" apunta a una cuenta de mayor que no pertenece a esta entidad. No se propone ningún asiento contra ella.',
+  'error.VALIDATION_ERROR.bank_adjustment.foreign_currency_account':
+    'La cuenta bancaria "{account}" está en {currency} y la entidad lleva sus libros en {functional}: un ajuste asentaría su importe en {currency} como {functional}, sin importe en moneda extranjera. No se propone ningún asiento. Contabiliza la póliza con su importe extranjero y su tipo de cambio (`entry create`, claves de línea currency, foreign-amount y exchange-rate) y cotéjala con el renglón del extracto (`bank match create`).',
   'error.VALIDATION_ERROR.bank_adjustment.counterparty_is_bank':
     'La contrapartida del ajuste no puede ser la propia cuenta de banco ({account}): el asiento se cargaría y se abonaría a sí mismo y no movería ningún saldo.',
   'error.VALIDATION_ERROR.bank_adjustment.context_other_entity':

@@ -642,6 +642,8 @@ export const EN = {
     'Session {session} is in status "{status}": it takes no new adjustments. Its figures are the summary frozen at close, and a later adjustment would contradict them.',
   'error.VALIDATION_ERROR.bank_adjustment.bank_gl_foreign':
     'Bank account "{account}" points to a GL account that does not belong to this entity. No entry is proposed against it.',
+  'error.VALIDATION_ERROR.bank_adjustment.foreign_currency_account':
+    'Bank account "{account}" is in {currency} and the entity keeps its books in {functional}: an adjustment would book its {currency} amount as {functional}, with no foreign amount. No entry is proposed. Post the entry with its foreign amount and rate (`entry create`, line keys currency, foreign-amount and exchange-rate) and pair it with the statement line (`bank match create`).',
   'error.VALIDATION_ERROR.bank_adjustment.counterparty_is_bank':
     'The counterparty of the adjustment cannot be the bank account itself ({account}): the entry would debit and credit itself and move no balance.',
   'error.VALIDATION_ERROR.bank_adjustment.context_other_entity':

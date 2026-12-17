@@ -11,6 +11,7 @@ import { MATCHED_ENTITY_TYPES } from '../../database/enums.js';
 import { getPolicy } from '../policy/policy-service.js';
 import { ASK_EVERY_MATCH, ceilingMeasures, descriptionSimilarity, findBestMatch, techoDeMontoAuto } from './matching.js';
 import type { BankTransaction } from '../../types/index.js';
+import { bankLineInAccountCurrencySql } from '../reporting/report-service.js';
 
 // ============================================================
 // EL COTEJO COMO HECHO (F05b · 052)
@@ -475,19 +476,22 @@ async function entidadDeLaCuenta(scope: Scope, cuentaId: string): Promise<string
 
 /**
  * A payment as a pairing reads it: its amount and currency, the account's
- * currency, and what its entry moved on the account's GL line (debit − credit).
+ * currency, and what its entry moved on the account's GL line, in the
+ * account's currency (`bankLineInAccountCurrencySql`, #1501).
  * `$3` is the bank account, bounded by the payment's entity inside the SQL.
  */
 function paymentOnAccountSql(table: 'customer_payments' | 'vendor_payments', extra: string): string {
+  const inAccountCurrency = bankLineInAccountCurrencySql('jel', 'ba', '$2');
   return `SELECT p.payment_amount AS importe, p.payment_date AS fecha,
                  p.memo AS descripcion, p.payment_number AS referencia,
                  p.currency_code AS currency, ba.currency_code AS account_currency, ba.account_name,
-                 (SELECT SUM(COALESCE(jel.debit_amount, 0) - COALESCE(jel.credit_amount, 0))
+                 (SELECT SUM(${inAccountCurrency.amount})
                     FROM journal_entry_lines jel
                     JOIN journal_entries je ON je.id = jel.journal_entry_id
                    WHERE jel.journal_entry_id = p.journal_entry_id
                      AND je.entity_id = p.entity_id
-                     AND jel.account_id = ba.gl_account_id)::text AS on_account
+                     AND jel.account_id = ba.gl_account_id
+                     AND ${inAccountCurrency.counts})::text AS on_account
             FROM ${table} p
             JOIN bank_accounts ba ON ba.id = $3 AND ba.entity_id = p.entity_id
            WHERE p.id = $1 AND p.entity_id = $2 ${extra}`;
@@ -520,9 +524,12 @@ async function leerCandidato(
     cliente ? cliente.query<T>(sql, params) : query<T>(sql, params);
 
   if (tipo === 'journal_entry_line') {
+    // #1501: in the account's own currency, as the statement line it pairs
+    // with; a line that does not count in it (a revaluation of a foreign
+    // account) is no book item, as `bank book-item list` does not show it.
+    const inAccountCurrency = bankLineInAccountCurrencySql('jel', 'ba', '$2');
     const r = await correr<{
-      debit_amount: string | null;
-      credit_amount: string | null;
+      importe: string;
       fecha: Date;
       descripcion: string | null;
       referencia: string | null;
@@ -541,24 +548,23 @@ async function leerCandidato(
       // La cuenta se acota TAMBIÉN por entidad aunque el llamador ya la haya
       // resuelto: la condición vive dentro del SQL y no en la memoria de quien
       // llama.
-      `SELECT jel.debit_amount, jel.credit_amount, je.entry_date AS fecha,
+      `SELECT (${inAccountCurrency.amount})::text AS importe, je.entry_date AS fecha,
               COALESCE(jel.description, je.description) AS descripcion,
               je.entry_number AS referencia, je.status AS estado
          FROM journal_entry_lines jel
          JOIN journal_entries je ON je.id = jel.journal_entry_id
          JOIN bank_accounts ba   ON ba.gl_account_id = jel.account_id
         WHERE jel.id = $1 AND je.entity_id = $2
-          AND ba.id = $3 AND ba.entity_id = $2`,
+          AND ba.id = $3 AND ba.entity_id = $2
+          AND ${inAccountCurrency.counts}`,
       [id, entityId, cuentaBancariaId]
     );
     const fila = r.rows[0];
     if (!fila) return null;
     // Un CARGO a la cuenta de banco es dinero que entra; un ABONO, que sale.
-    const importe = fila.debit_amount !== null
-      ? new Decimal(fila.debit_amount)
-      : new Decimal(fila.credit_amount ?? '0').negated();
+    // The amount arrives signed that way, debit minus credit.
     return {
-      importe: importe.toFixed(4),
+      importe: new Decimal(fila.importe).toFixed(4),
       fecha: new Date(fila.fecha),
       descripcion: fila.descripcion,
       referencia: fila.referencia,
