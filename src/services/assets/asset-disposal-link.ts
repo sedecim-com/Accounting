@@ -59,6 +59,8 @@ export interface DisposalSale {
   /** MNE-001-1028 · The VAT of its CFDI and the account credited with it; absent without a CFDI or VAT. */
   vat?: string;
   vat_account?: string;
+  /** Decision review #1505 · How a sale by proceeds on Mexican books stands before the VAT (asset-dispose.ts). */
+  vat_treatment?: string;
 }
 
 /** What a pre-registration closed by an approved sale says it became (MNE-001-1028). */

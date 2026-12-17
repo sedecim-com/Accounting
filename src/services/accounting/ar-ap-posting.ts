@@ -836,6 +836,42 @@ export function assertBankCurrency(
   }
 }
 
+/**
+ * Decision review #1506 · A foreign-currency payment or receipt that names no
+ * bank account would post to the bank role's ledger account, carrying its
+ * dollars in the FX columns, and the close revalues every foreign line of
+ * that role (NIF B-15: only monetary items held in a foreign currency are
+ * revalued). When that ledger account is kept in the functional currency, the
+ * close books an exchange result on cash that holds no dollars, and the amount
+ * the bank actually converted (CFF art. 20, third paragraph: the rate the
+ * currency was acquired at) is never recorded. So the payment is refused,
+ * naming the option that picks the account, unless the bank role's ledger
+ * account itself declares the payment's currency (`accounts.currency_code`).
+ * Read only when the payment is foreign and names no account; a named account
+ * is `declaredBankAmount`'s.
+ */
+async function assertForeignPaymentNamesBank(
+  client: pg.PoolClient,
+  payment: PaymentRow,
+  bank: { glAccountId: string },
+  fx: ContextoCambiario | undefined
+): Promise<void> {
+  if (!fx || payment.bank_account_id) return;
+  const role = await client.query<{ code: string; currency: string | null }>(
+    'SELECT code, TRIM(currency_code) AS currency FROM accounts WHERE id = $1 AND entity_id = $2',
+    [bank.glAccountId, payment.entity_id]
+  );
+  const declared = role.rows[0]?.currency || null;
+  if (declared === fx.moneda) return;
+  throw new AccountingError('FX_BANK_CURRENCY_MISMATCH', {
+    key: 'error.FX_BANK_CURRENCY_MISMATCH.no_bank_account',
+    params: {
+      payment: payment.payment_number, currency: fx.moneda,
+      account: role.rows[0]?.code ?? bank.glAccountId, declared: declared ?? 'none',
+    },
+  });
+}
+
 /** fx_payment_through_other_currency_account: a foreign-currency payment or receipt through an account in another currency. */
 const OTHER_CURRENCY_BANK_POLICY = 'fx_payment_through_other_currency_account';
 const OTHER_CURRENCY_BANK_VALUES = ['refuse', 'bank_amount'];
@@ -1116,6 +1152,7 @@ export async function postCustomerPaymentEntry(
 
   const bank = await bankAccountOf(client, payment.entity_id, payment.bank_account_id);
   const bankAmount = await declaredBankAmount(client, payment, bank, fx);
+  await assertForeignPaymentNamesBank(client, payment, bank, fx);
   // A held cheque releases nothing here; its allocations store 0 below, as any
   // allocation that released nothing does.
   const vat = payment.holdsIvaUntilCashed
@@ -2550,6 +2587,7 @@ export async function postVendorPaymentEntry(
   const bank = await bankAccountOf(client, payment.entity_id, payment.bank_account_id);
   const bankId = bank.glAccountId;
   const bankAmount = await declaredBankAmount(client, payment, bank, fx);
+  await assertForeignPaymentNamesBank(client, payment, bank, fx);
   const iva = payment.holdsIvaUntilCashed
     ? { lines: [], documents: [], items: [] }
     : await ivaReclassLines(client, 'received', payment, fx ? ivaFxOf(fx) : undefined);
