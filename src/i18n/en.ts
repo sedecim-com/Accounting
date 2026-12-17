@@ -3140,7 +3140,7 @@ export const EN = {
   'policy.fx_bank_amount_vat_rate.rationale':
     'CFF art. 20, third paragraph, as the corpus quotes it, takes the rate at which the foreign currency was acquired, and the published rate only when there was no acquisition; the fourth sends the credit of a tax paid in a foreign currency to that rule. A payment through a peso account bought its dollars at the bank\'s rate, which the bank amount states. The owner chose it as the default of ADR-0006 for both sides (decision MNE-001-1152). The text does not say that dollars collected from a customer were acquired, which is why the published rate stays an answer the firm may give.',
   'policy.fx_bank_amount_vat_rate.why':
-    'When the bank converted the money, two rates are at hand for the IVA: the one the bank applied and the one the DOF published. Until you choose, I use the bank\'s, as the owner decided.',
+    'When the bank converted the money, two rates are at hand for the IVA: the one the bank applied, which the bank amount states, and the one the DOF published for the day. Firms may differ, above all on a collection. Until you choose, I use the bank\'s, as the owner decided.',
   'policy.fx_bank_amount_vat_rate.what':
     'With "bank_rate" I convert the IVA that becomes creditable or due at the bank amount over the foreign amount. With "published_rate" I convert it at the published rate of the day. Either way the realized exchange difference takes the gap.',
   'policy.fx_bank_amount_vat_rate.if_skipped':

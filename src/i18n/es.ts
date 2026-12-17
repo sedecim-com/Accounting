@@ -2813,7 +2813,7 @@ export const ES: Record<keyof typeof EN, string> = {
   'policy.fx_bank_amount_vat_rate.rationale':
     'El CFF art. 20, párrafo tercero, como lo cita el corpus, toma el tipo de cambio al que se adquirió la moneda extranjera, y el publicado sólo cuando no hubo adquisición; el cuarto manda el acreditamiento de un impuesto pagado en moneda extranjera a esa regla. Un pago por una cuenta en pesos compró sus dólares al tipo del banco, que el importe del banco declara. El dueño la eligió como la opción por omisión del ADR-0006 para los dos lados (decisión MNE-001-1152). El texto no dice que los dólares cobrados a un cliente se hayan adquirido, y por eso el tipo publicado sigue siendo una respuesta que el despacho puede dar.',
   'policy.fx_bank_amount_vat_rate.why':
-    'Cuando el banco convirtió el dinero, hay dos tipos de cambio para el IVA: el que aplicó el banco y el que publicó el DOF. Mientras no elijas, uso el del banco, como decidió el dueño.',
+    'Cuando el banco convirtió el dinero, hay dos tipos de cambio para el IVA: el que aplicó el banco, que declara el importe del banco, y el que publicó el DOF para el día. Los despachos pueden diferir, sobre todo en un cobro. Mientras no elijas, uso el del banco, como decidió el dueño.',
   'policy.fx_bank_amount_vat_rate.what':
     'Con "bank_rate" convierto el IVA que se vuelve acreditable o causado al importe del banco entre el importe en moneda extranjera. Con "published_rate" lo convierto al tipo publicado del día. En los dos casos la diferencia cambiaria realizada toma la diferencia.',
   'policy.fx_bank_amount_vat_rate.if_skipped':
