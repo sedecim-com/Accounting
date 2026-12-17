@@ -7719,10 +7719,14 @@ Options:
   -t, --tenant <id>        tenant (firm) whose data to scope to
   -u, --user <email>       acting user, for attribution and permissions
   --period <YYYY-MM>       month whose interest to post
-  --rate <rate>            ISR WITHHOLDING rate the bank applied, as a fraction
-                           (0.0125 for 1.25%); 0 when it withheld nothing. This
-                           is NOT the interest rate: the interest is what the
-                           statement says
+  --withheld <amount>      ISR withheld that the bank’s CFDI states, as an
+                           amount (750.00); 0 when it withheld nothing. With
+                           several credits in the month, one
+                           <transaction-id>=<amount> per credit. The bank
+                           withholds on the capital (LISR art. 54): read it,
+                           never compute it from the interest
+  --rate <rate>            retired: the bank withholds on the capital, not on
+                           the interest; use --withheld
   --json                   JSON output
   -y, --yes                skip the confirmation prompt
   --dry-run                compute and show the full effect; write nothing and
@@ -7734,11 +7738,14 @@ Options:
 Examples:
   # July's interest as income at its GROSS amount, and the ISR the bank
   # withheld as a payment in the entity's favour, never as an expense.
-  # --rate is the WITHHOLDING rate, not the interest rate: the interest is
-  # whatever the statement says it was.
-  mnemosine bank interest post "BBVA Operativa MXN" --period 2026-07 --rate 0.0125
+  # --withheld is the ISR withheld that the bank's CFDI states: the bank
+  # withholds on the capital (LISR art. 54), so it is read, never computed
+  # from the interest. 7,583.33 credited + 750.00 withheld = 8,333.33 income.
+  mnemosine bank interest post "BBVA Operativa MXN" --period 2026-07 --withheld 750.00
   # A month in which the bank withheld nothing, rehearsed first.
-  mnemosine bank interest post "BBVA Operativa MXN" --period 2026-07 --rate 0 --dry-run
+  mnemosine bank interest post "BBVA Operativa MXN" --period 2026-07 --withheld 0 --dry-run
+  # Several credits in the month: the CFDI's withholding of each one, by id.
+  mnemosine bank interest post "BBVA Operativa MXN" --period 2026-07 --withheld <id-1>=500.00 --withheld <id-2>=250.00
 ```
 
 ### `mnemosine bank check` (alias: cheque)

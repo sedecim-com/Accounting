@@ -338,7 +338,7 @@ Lo que **no** hay hoy: el resumen que imprime `ingest` al terminar no incluye el
 
 Esta lista existe para que no la descubras en un cierre.
 
-- **No conduce el cierre de mes.** Sabe qué periodo toca y qué le falta —incluidos los bloqueadores que el motor no ve: borradores esperando revisión, preguntas sin contestar, operaciones encoladas— y te lo puede decir. Pero `mnemosine close` está declarado irreversible y por construcción no puede ser una herramienta suya. El cierre lo teclea una persona. Ver [[Manual-El-cierre-de-mes]].
+- **No conduce el cierre de mes.** Sabe qué periodo toca y qué le falta —incluidas las colas de la IA: borradores esperando revisión, que bloquean el cierre por cualquier puerta, preguntas sin contestar, operaciones encoladas— y te lo puede decir. Pero `mnemosine close` está declarado irreversible y por construcción no puede ser una herramienta suya. El cierre lo teclea una persona. Ver [[Manual-El-cierre-de-mes]].
 - **No aprende de tus rechazos.** Ya está dicho arriba: el ciclo de aprendizaje pasa por `question answer` y `memory teach`, no por el motivo del rechazo.
 - **`--continue` no le devuelve la memoria**, sólo te devuelve la transcripción a ti.
 - **`review` no filtra ni aprueba en lote.** Es una cola primero-en-entrar, completa y sin cota. Con 200 borradores son 200 decisiones a mano.
