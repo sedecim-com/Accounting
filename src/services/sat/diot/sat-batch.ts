@@ -140,8 +140,17 @@ export interface SatBatchRefusal {
 }
 
 export interface SatBatchOptions {
-  /** `diot_creditable_iva_proportion`: 'taxed_only' | 'block'. */
+  /** `diot_creditable_iva_proportion`: 'taxed_only' | 'workpaper_proration' | 'block'. */
   proportion: string;
+}
+
+/** The answers the file accepts; 'block' and anything else refuse it whole. */
+const PROPORTIONS_WRITTEN: readonly string[] = ['taxed_only', 'workpaper_proration'];
+
+/** MNE-001-1167 · The paper's acts, taxed over all: what multiplies a record's IVA paid. */
+interface Share {
+  taxed: Decimal;
+  total: Decimal;
 }
 
 /** CFF art. 20 by analogy: 1–50 cents go to the lower peso, 51–99 to the upper one. */
@@ -204,7 +213,7 @@ function groupByKey(rows: readonly RenglonDiot[]): Group[] {
   return [...groups.values()];
 }
 
-function record(r: RenglonDiot, refuse: (m: KeyedText) => void): string[] {
+function record(r: RenglonDiot, share: Share | null, refuse: (m: KeyedText) => void): string[] {
   const t = r.tercero;
   const d = r.desglose;
   const f: string[] = new Array<string>(54).fill('');
@@ -268,6 +277,22 @@ function record(r: RenglonDiot, refuse: (m: KeyedText) => void): string[] {
     }
   };
 
+  /**
+   * MNE-001-1167 · §3.3's second box and §3.4's first, the IVA of activities to which a proportion was
+   * applied (re-read 2026-12-15, quoted in payables.md): with a share, the IVA paid at the paper's
+   * proportion goes in the first and the rest in the second, which closes the group to the rounded IVA
+   * paid, so the exclusively-taxed box stays empty. Without one, the IVA goes in the exclusive box.
+   */
+  const creditable = (valueIndex: number, ivaIndex: number, notCreditableIndex: number, base: string, iva: string): void => {
+    if (share === null) {
+      taxed(valueIndex, ivaIndex, base, iva);
+      return;
+    }
+    const credited = new Decimal(iva).times(share.taxed).dividedBy(share.total).toDecimalPlaces(DECIMALES_DIOT).toFixed(DECIMALES_DIOT);
+    taxed(valueIndex, ivaIndex + 1, base, credited);
+    amount(notCreditableIndex, new Decimal(toWholeUnits(iva)).minus(toWholeUnits(credited)).toFixed(0));
+  };
+
   if (!new Decimal(d.tasa8.base).isZero() || !new Decimal(d.tasa8.iva).isZero()) {
     refuse({ key: 'error.DIOT_NO_ENTREGABLE.sat_batch.border_rate', params: { who } });
   }
@@ -277,10 +302,10 @@ function record(r: RenglonDiot, refuse: (m: KeyedText) => void): string[] {
   // A foreign supplier does not charge Mexican IVA: the IVA paid on its
   // services is the IVA of importing them (§3.2 fields 16–17, §3.3 26–27).
   if (t.tipoTercero === '05') {
-    taxed(15, 25, d.tasa16.base, d.tasa16.iva);
+    creditable(15, 25, 43, d.tasa16.base, d.tasa16.iva);
     amount(48, d.exento.base);
   } else {
-    taxed(11, 21, d.tasa16.base, d.tasa16.iva);
+    creditable(11, 21, 35, d.tasa16.base, d.tasa16.iva);
     amount(49, d.exento.base);
   }
   // MNE-001-918 · The IVA the month paid and may not credit (MNE-001-906, -908)
@@ -289,7 +314,8 @@ function record(r: RenglonDiot, refuse: (m: KeyedText) => void): string[] {
   // requisites, exempt, not subject. Field 37 is the second box of the 16 %
   // group; 45, of the import of intangibles and services. Only the 16 % group:
   // other rates are refused above. The box closes the record to the rounded
-  // IVA paid, so fields 22 and 37 add to it and 22 stays what the month credits.
+  // IVA paid, so fields 22 and 37 add to it and 22 stays what the month credits
+  // (23 and 36 instead of 22 under the paper's proportion, MNE-001-1167).
   const notCreditable = r.documentos.reduce((s, x) => s.plus(x.nonCreditableVat ?? '0'), new Decimal(0));
   if (!notCreditable.isZero()) {
     const box = t.tipoTercero === '05' ? 44 : 36;
@@ -333,14 +359,18 @@ export function serializeSatBatch(
   options: SatBatchOptions
 ): { file: string; refusals: SatBatchRefusal[] } {
   const refusals: SatBatchRefusal[] = [];
-  if (options.proportion !== 'taxed_only') {
+  if (!PROPORTIONS_WRITTEN.includes(options.proportion)) {
     refusals.push({
       vendorIds: [],
       message: { key: 'error.DIOT_NO_ENTREGABLE.sat_batch.proportion', params: { proportion: options.proportion } },
     });
   }
+  // MNE-001-1167 · Only an answered `workpaper_proration` writes the proportion boxes; `taxed_only` is refused
+  // upstream (DIOT-WORKPAPER-PRORATION-UNDER-TAXED-ONLY) when the paper prorates the month.
+  const p = options.proportion === 'workpaper_proration' ? diot.proration : null;
+  const share = p ? { taxed: new Decimal(p.taxedActs), total: new Decimal(p.totalActs) } : null;
   const lines = groupByKey(diot.renglones).map((g) =>
-    record(g.row, (message) => refusals.push({ vendorIds: g.vendorIds, message })).join(SEP)
+    record(g.row, share, (message) => refusals.push({ vendorIds: g.vendorIds, message })).join(SEP)
   );
   return { file: lines.join(EOL), refusals };
 }

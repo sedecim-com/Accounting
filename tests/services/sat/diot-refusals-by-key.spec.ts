@@ -94,8 +94,9 @@ const SPANISH_AS_BEFORE: readonly Case[] = [
       'archivo todavía no llena; captúralo en el portal.'],
   [`${B}.negative_net.field`, { field: 12, amount: '-5.0000' }, 'campo 12: -5.0000'],
   [`${B}.proportion`, { proportion: 'block' },
-    'La política diot_creditable_iva_proportion vale "block": la entidad aplica la proporción del art. 5 frac. V ' +
-      'LIVA, que este sistema todavía no calcula. El IVA acreditable se reparte a mano en el portal.'],
+    'La política diot_creditable_iva_proportion vale "block": el IVA acreditable se reparte a mano en el portal. ' +
+      'Contesta "workpaper_proration" para que el archivo lo declare a la proporción del art. 5 frac. V LIVA del ' +
+      'papel de trabajo del IVA.'],
 ] as Case[];
 
 const ENGLISH: readonly Case[] = [
@@ -150,8 +151,9 @@ const ENGLISH: readonly Case[] = [
       'fill yet; capture it in the portal.'],
   [`${B}.negative_net.field`, { field: 12, amount: '-5.0000' }, 'field 12: -5.0000'],
   [`${B}.proportion`, { proportion: 'block' },
-    'The policy diot_creditable_iva_proportion is set to "block": the entity applies the proportion of LIVA ' +
-      'art. 5 frac. V, which this system does not compute yet. The creditable IVA is allocated by hand in the portal.'],
+    'The policy diot_creditable_iva_proportion is set to "block": the creditable IVA is allocated by hand in the ' +
+      'portal. Answer "workpaper_proration" for the file to declare it at the IVA workpaper\'s proportion of LIVA ' +
+      'art. 5 frac. V.'],
 ] as Case[];
 
 afterEach(() => {
@@ -257,8 +259,9 @@ describe('the SAT serializer refuses by key, with the codes it always had', () =
     });
     expect(err.localized('es')).toBe(
       'La DIOT de 04/2026 no cabe en el layout del SAT tal cual:\n' +
-        '  · La política diot_creditable_iva_proportion vale "block": la entidad aplica la proporción del art. 5 ' +
-        'frac. V LIVA, que este sistema todavía no calcula. El IVA acreditable se reparte a mano en el portal.\n' +
+        '  · La política diot_creditable_iva_proportion vale "block": el IVA acreditable se reparte a mano en el ' +
+        'portal. Contesta "workpaper_proration" para que el archivo lo declare a la proporción del art. 5 frac. V ' +
+        'LIVA del papel de trabajo del IVA.\n' +
         '  · Papelería del Centro (ABC010101AA1): tiene actos a la tasa del 8 %, y el layout los separa en región ' +
         'fronteriza NORTE (campos 8 y 18) y SUR (10 y 20). El expediente no dice en cuál está el proveedor.\n' +
         '  · Fletes del Norte (FNO010101AA1): el neto del mes es negativo (campo 12: -1000.0000; campo 22: ' +
@@ -269,9 +272,9 @@ describe('the SAT serializer refuses by key, with the codes it always had', () =
     );
     expect(err.message).toBe(
       'The DIOT of 04/2026 does not fit the SAT layout as it stands:\n' +
-        '  · The policy diot_creditable_iva_proportion is set to "block": the entity applies the proportion of ' +
-        'LIVA art. 5 frac. V, which this system does not compute yet. The creditable IVA is allocated by hand in ' +
-        'the portal.\n' +
+        '  · The policy diot_creditable_iva_proportion is set to "block": the creditable IVA is allocated by hand ' +
+        'in the portal. Answer "workpaper_proration" for the file to declare it at the IVA workpaper\'s proportion ' +
+        'of LIVA art. 5 frac. V.\n' +
         '  · Papelería del Centro (ABC010101AA1): it has acts at the 8 % rate, and the layout splits them into the ' +
         'NORTHERN border region (fields 8 and 18) and the SOUTHERN one (10 and 20). The record does not say which ' +
         'one the vendor is in.\n' +

@@ -812,7 +812,7 @@ export const ES: Record<keyof typeof EN, string> = {
     'Faltan tasas en «{block}» de MX para {taxYear}: {missing}. Una tasa ausente no es una tasa de cero.',
   // ---- MNE-001-976 (#91): the FIT follows Pub 15-T Worksheet 1A, part 1; see en.ts ----
   'error.FIT_W4_FIELD_INVALID':
-    'El campo {field} del Form W-4 guarda {value}, que no es lo que el formulario lleva ahí. Un W-4 es un objeto JSON: form_year es el año impreso en el formulario, un entero desde 1900; filing_status (paso 1(c)) es single, married_jointly, head_of_household o married_separately; multiple_jobs_box (paso 2(c)) y exempt son true o false; dependents_amount, other_income, deductions y extra_withholding (pasos 3, 4(a), 4(b) y 4(c)) son importes en dólares desde 0, al centavo; allowances, un entero desde 0, sólo existe en un formulario de 2019 o anterior; effective_from es una fecha, AAAA-MM-DD. Corrige el W-4 del trabajador.',
+    'El campo {field} del Form W-4 guarda {value}, que no es lo que el formulario lleva ahí. Un W-4 es un objeto JSON: form_year es el año impreso en el formulario, un entero desde 1900; filing_status (paso 1(c)) es single, married_jointly, head_of_household o married_separately; multiple_jobs_box (paso 2(c)), exempt y nonresident_alien son true o false; dependents_amount, other_income, deductions y extra_withholding (pasos 3, 4(a), 4(b) y 4(c)) son importes en dólares desde 0, al centavo; allowances, un entero desde 0, sólo existe en un formulario de 2019 o anterior; effective_from es una fecha, AAAA-MM-DD. Corrige el W-4 del trabajador.',
   'error.FIT_W4_PRE_2020_FILING_STATUS':
     'Un Form W-4 de 2019 o anterior dice Single o Married en la línea 3, y la Pub 15-T manda no usar con él la tabla de cabeza de familia; el trabajador tiene {status}. Registra el estado de la línea 3 (single o married_jointly), o el formulario de 2020 o posterior que entregó el trabajador, con su form_year.',
   'error.FIT_W4_PRE_2020_FIELD':
@@ -820,13 +820,21 @@ export const ES: Record<keyof typeof EN, string> = {
   // ---- end of MNE-001-976 ----
   // ---- MNE-001-976 (#91): the W-4 validated when captured, edited with its effective date, and the exemption claim, part 2; see en.ts ----
   'error.FIT_W4_UNKNOWN_FIELD':
-    'Un Form W-4 no tiene el campo {fields}. Sus campos son form_year, filing_status, multiple_jobs_box, dependents_amount, other_income, deductions, extra_withholding, allowances, exempt y effective_from; un campo que el formulario no tiene se rechaza, nunca se descarta. No se guardó nada.',
+    'Un Form W-4 no tiene el campo {fields}. Sus campos son form_year, filing_status, multiple_jobs_box, dependents_amount, other_income, deductions, extra_withholding, allowances, exempt, nonresident_alien y effective_from; un campo que el formulario no tiene se rechaza, nunca se descarta. No se guardó nada.',
   'error.FIT_W4_EXEMPT_WITH_STEPS':
     'Un Form W-4 que reclama la exención de retención no puede llevar también {field}: el formulario manda llenar sólo los pasos 1(a), 1(b) y 5, y la Pub 15 permite al patrón tratar un formulario así como inválido. Pide al trabajador un formulario válido.',
   'error.FIT_W4_EXEMPT_NEEDS_YEAR':
     'Un Form W-4 que reclama la exención de retención debe decir su año (form_year): la exención vale sólo para el año impreso en el formulario, y la Pub 15 manda empezar a retener si no llega uno nuevo a más tardar el 15 de febrero del año siguiente.',
   'error.FIT_W4_NOT_YET_IN_EFFECT':
     'El Form W-4 registrado surte efecto el {effective}, y este recibo se paga el {payDate}: la Pub 15 manda no ajustar la retención de periodos de pago anteriores a la fecha de efecto de un formulario nuevo. Paga el {effective} o después, o vuelve a registrar el formulario vigente ese día con su effective_from (el rastro de auditoría guarda el que se reemplazó). No se calculó nada.',
+  // ---- #1515: nonresident alien status on the W-4, and its FIT refused until the adjustment exists; see en.ts ----
+  'error.FIT_W4_NRA_EXEMPT':
+    'Un Form W-4 que declara la condición de extranjero no residente no puede reclamar la exención de retención: la Pub 15 (sección 9) dice que los extranjeros no residentes no deben reclamarla, aunque cumplan ambas condiciones. Pide al trabajador un formulario válido.',
+  'error.FIT_W4_NRA_FILING_STATUS':
+    'Un Form W-4 que declara la condición de extranjero no residente retiene como soltero, y el trabajador tiene {status}: la Pub 15 (sección 9) dice que los extranjeros no residentes piden la retención como si fueran solteros, sea cual sea su estado civil real. Registra filing_status single.',
+  'error.FIT_NRA_ADJUSTMENT_NOT_APPLIED':
+    'El Form W-4 registrado declara la condición de extranjero no residente. La Pub 15-T, «Withholding Adjustment for Nonresident Alien Employees» (ajuste de la retención de los empleados extranjeros no residentes), suma a los salarios de la línea 1a el importe de su Tabla 1 o Tabla 2 antes de calcular el impuesto federal sobre la renta, y ese ajuste aún no se aplica: retener sin él, como a un residente, retendría de menos. No se calculó nada para el recibo pagado el {payDate}. Deja al trabajador fuera de esta corrida hasta que el ajuste exista.',
+  // ---- end of #1515 ----
   'help.employee.edit.option.w4':
     'archivo JSON con el Form W-4 que entregó el trabajador; reemplaza al registrado desde su effective_from (por omisión, hoy), y el rastro de auditoría guarda el anterior',
   'payroll.employee.edit.w4_not_json': '--w4 no es JSON válido: escribe el Form W-4 como un objeto JSON. No se guardó nada.',
@@ -982,7 +990,7 @@ export const ES: Record<keyof typeof EN, string> = {
     '{who}: el neto del mes es negativo ({fields}): lo que el mes deshizo o devolvió supera a lo que pagó. Gastos de un pago desaplicado o reversado en el mes: {anyUndone, select, no {ninguno} other {{undone}}}. El layout no admite importes negativos y declara las devoluciones, descuentos y bonificaciones en sus propios campos de §3.2, que este archivo todavía no llena; captúralo en el portal.',
   'error.DIOT_NO_ENTREGABLE.sat_batch.negative_net.field': 'campo {field}: {amount}',
   'error.DIOT_NO_ENTREGABLE.sat_batch.proportion':
-    'La política diot_creditable_iva_proportion vale "{proportion}": la entidad aplica la proporción del art. 5 frac. V LIVA, que este sistema todavía no calcula. El IVA acreditable se reparte a mano en el portal.',
+    'La política diot_creditable_iva_proportion vale "{proportion}": el IVA acreditable se reparte a mano en el portal. Contesta "workpaper_proration" para que el archivo lo declare a la proporción del art. 5 frac. V LIVA del papel de trabajo del IVA.',
   // ---- MNE-001-830 · I9 by folder, part 3b: the findings of the DIOT; see en.ts ----
   'diot.rfc_reason.empty': 'no tiene RFC en el expediente',
   'diot.rfc_reason.generic_national': 'tiene el RFC genérico {rfc}, que es el del público en general y no identifica a nadie',
@@ -1011,9 +1019,15 @@ export const ES: Record<keyof typeof EN, string> = {
   'diot.finding.no_rfc':
     'El proveedor {name} {reason}. Sin RFC que lo identifique no se puede declarar como tercero nacional, y el tipo 15 es para el público en general, no un cajón para proveedores cuyo RFC nadie capturó.',
   'diot.finding.exempt_revenue_without_proportion':
-    'El mayor registra {exemptRevenue} de ingresos exentos en el ejercicio (cuentas con agrupador {groupingCodes}), y la política diot_creditable_iva_proportion declara todo el IVA como de actividades exclusivamente gravadas. Con actividades exentas el IVA acreditable sigue la proporción del art. 5 frac. V LIVA: contesta la política con "block" y reparte el IVA en el portal.',
+    'El mayor registra {exemptRevenue} de ingresos exentos en el ejercicio (cuentas con agrupador {groupingCodes}), y la política diot_creditable_iva_proportion declara todo el IVA como de actividades exclusivamente gravadas. Con actividades exentas el IVA acreditable sigue la proporción del art. 5 frac. V LIVA: contesta la política con "workpaper_proration" para declararlo a la proporción del papel de trabajo del IVA, o con "block" para repartirlo en el portal.',
   'diot.finding.proportion_by_default':
     'Todo el IVA acreditable se declara como de actividades exclusivamente gravadas porque la política diot_creditable_iva_proportion no está contestada. Confírmala si la entidad no tiene actividades exentas.',
+  'diot.finding.workpaper_proration_under_taxed_only':
+    'El papel de trabajo del IVA acredita el IVA pagado de este mes a la proporción {factor} (del {from} al {to}; art. 5 frac. V LIVA), y la política diot_creditable_iva_proportion lo declara todo como de actividades exclusivamente gravadas. Contesta la política con "workpaper_proration" para que el archivo declare lo que el papel acredita, en sus casillas de proporción.',
+  'diot.finding.iva_at_workpaper_proportion':
+    'El IVA acreditable se declara a la proporción {factor} del papel de trabajo del IVA ({taxedActs} de actos gravados de {totalActs} cobrados, del {from} al {to}; art. 5 frac. V LIVA): la parte en el campo 23 del archivo del SAT y el resto en el campo 36 (§3.3 y §3.4; los campos 27 y 44 si el proveedor es extranjero). El papel la aplica a todo el IVA pagado, porque el mayor no distingue un gasto sólo de actos gravados de uno sólo de actos exentos.',
+  'diot.finding.exempt_revenue_not_prorated':
+    'El mayor registra {exemptRevenue} de ingresos exentos en el ejercicio (cuentas con agrupador {groupingCodes}), pero el periodo de referencia del papel de trabajo del IVA no cobró ningún acto exento o no objeto, así que el papel acredita el IVA pagado completo y el archivo lo declara como de actividades exclusivamente gravadas. Si la entidad cobró actos exentos en ese periodo, registra sus ventas para que el papel aplique la proporción.',
   'diot.finding.exempt_base_policy_out_of_catalogue':
     'La política diot_iva_exento_y_base vale "{value}", que no es {first}, {second} ni {third}.',
   'diot.finding.bill_without_lines':
@@ -1054,6 +1068,11 @@ export const ES: Record<keyof typeof EN, string> = {
     'Faltan cuentas para el activo ({fields}) y la categoría "{name}" no las trae por omisión. Pásalas en el alta o complétale las cuentas a la categoría.',
   'error.VALIDATION_ERROR.asset.accounts_rejected':
     'Estas cuentas no están en el catálogo de esta entidad, o son de encabezado y no admiten movimientos: {fields}.',
+  // invoice-service.ts voidInvoice: the one rule of `invoice void` and POST /v1/invoices/:id/void (#1513).
+  'error.RESOURCE_ALREADY_EXISTS.invoice.void_cfdi_in_force':
+    '{number} lleva el CFDI {uuid}, que no consta como cancelado: todavía ampara el ingreso (LISR art. 17). Cancela el CFDI ante el SAT, con la aceptación del receptor y su motivo (CFF art. 29-A), registra la cancelación con `cfdi status sync` y después anula la factura; o emite una nota de crédito.',
+  'error.RESOURCE_ALREADY_EXISTS.invoice.void_cash_applied':
+    '{number} tiene {applied} de cobro aplicado. Desaplica el cobro antes de anular la factura.',
   'error.RESOURCE_ALREADY_EXISTS.asset.number_taken': 'Ya hay un activo con el número "{number}" en esta entidad.',
   'error.VALIDATION_ERROR.depreciation.policy_base_unknown':
     'La política `base_depreciacion` vale "{value}", que no es ninguna de las dos bases posibles ({known}). Corrígela con `mnemosine pending reopen base_depreciacion` (si ya estaba definida) y luego `mnemosine pending define base_depreciacion` antes de correr la depreciación.',
@@ -2123,19 +2142,21 @@ export const ES: Record<keyof typeof EN, string> = {
   'policy.diot_creditable_iva_proportion.question':
     '¿Esta entidad acredita su IVA con la proporción del art. 5 frac. V de la LIVA?',
   'policy.diot_creditable_iva_proportion.impact':
-    'El formato de carga masiva de la DIOT 2025 divide el IVA acreditable de cada proveedor en dos casillas: el IVA ligado EXCLUSIVAMENTE a actividades gravadas y el IVA al que se aplicó una proporción porque la entidad también tiene actividades exentas o no objeto. El mayor acredita cada peso de IVA pagado; todavía no calcula esa proporción.',
+    'El formato de carga masiva de la DIOT 2025 divide el IVA acreditable de cada proveedor en dos casillas: el IVA ligado EXCLUSIVAMENTE a actividades gravadas y el IVA al que se aplicó una proporción porque la entidad también tiene actividades exentas o no objeto. El mayor carga cada peso de IVA pagado a iva_acreditable; el papel de trabajo del IVA calcula esa proporción (iva_creditable_proration) y acredita sólo su parte (MNE-001-1167).',
   'policy.diot_creditable_iva_proportion.rationale':
-    'El art. 5 frac. V de la LIVA sólo exige la proporción cuando el contribuyente también realiza actividades exentas o no objeto; un despacho cuyas actividades están todas gravadas acredita el IVA completo, y eso es justo lo que el mayor ya registra en iva_acreditable. Declararlo en la casilla de exclusivamente gravadas (instructivo DIOT del SAT, Enero 2025, §3.3) mantiene el archivo igual a los libros y a la declaración mensual de IVA. La DIOT rechaza este valor por omisión cuando el mayor muestra ingresos exentos en el ejercicio (cuentas mapeadas al agrupador 401.07–401.09), y una entidad que aplica la proporción debe responder «block»: las casillas proporcionales todavía no se calculan aquí, y un factor que nadie calculó no se declara.',
+    'El art. 5 frac. V de la LIVA sólo exige la proporción cuando el contribuyente también realiza actividades exentas o no objeto; un despacho cuyas actividades están todas gravadas acredita el IVA completo, y eso es justo lo que el mayor ya registra en iva_acreditable. Declararlo en la casilla de exclusivamente gravadas (instructivo DIOT del SAT, Enero 2025, §3.3) mantiene el archivo igual a los libros y a la declaración mensual de IVA. La DIOT rechaza este valor por omisión cuando el mayor muestra ingresos exentos en el ejercicio (cuentas mapeadas al agrupador 401.07–401.09) o el papel de trabajo del IVA aplica proporción en el mes. Una entidad con actos exentos responde «workpaper_proration»: el archivo declara en las casillas de proporción (§3.3 y §3.4) lo que el papel de trabajo acredita. No es el valor por omisión porque el papel aplica la proporción a todo el IVA pagado, lo que sobrestima el acreditamiento de un gasto ligado sólo a actos exentos y subestima el de uno ligado sólo a actos gravados (art. 5 frac. V inc. a y b): una persona lo confirma antes de que lo reciba el SAT. «block» rechaza el archivo y el IVA se reparte en el portal.',
   'policy.diot_creditable_iva_proportion.why':
     'Sólo tú sabes si la entidad también tiene actividades exentas, y eso decide en qué casilla de la DIOT va su IVA acreditable.',
   'policy.diot_creditable_iva_proportion.what':
-    'Declaro todo el IVA pagado como ligado exclusivamente a actividades gravadas, y me detengo si el mayor muestra ingresos exentos.',
+    'Declaro todo el IVA pagado como ligado exclusivamente a actividades gravadas, y me detengo si el mayor muestra ingresos exentos o el papel de trabajo del IVA aplica proporción en el mes.',
   'policy.diot_creditable_iva_proportion.if_skipped':
-    'Lo declaro como exclusivamente gravado y te lo recuerdo en cada DIOT; responde «block» si la entidad aplica la proporción.',
+    'Lo declaro como exclusivamente gravado y te lo recuerdo en cada DIOT; responde «workpaper_proration» si la entidad aplica la proporción.',
   'policy.diot_creditable_iva_proportion.option.taxed_only':
     'No: todas las actividades están gravadas, así que todo el IVA pagado va a la casilla de exclusivamente gravadas',
+  'policy.diot_creditable_iva_proportion.option.workpaper_proration':
+    'Sí: declarar el IVA pagado a la proporción del papel de trabajo del IVA, en las casillas de proporción (§3.3 y §3.4)',
   'policy.diot_creditable_iva_proportion.option.block':
-    'Sí: negarse a generar el archivo de carga masiva hasta que exista el tratamiento proporcional (captura en el portal)',
+    'Sí, pero negarse a generar el archivo de carga masiva: el IVA se reparte a mano en el portal',
 
   'policy.efirma_sealing_e_accounting.question':
     '¿El sistema sella los archivos del Anexo 24 con tu e.firma, o los sellas tú?',
@@ -4418,6 +4439,9 @@ export const ES: Record<keyof typeof EN, string> = {
     '{bill} es del {billDate}: el efectivo aplicado el {date} lo saldaría antes de que existiera el gasto. Fecha la aplicación el {billDate} o después. No se aplicó nada.',
   'payment.apply.date_period_closed':
     'El pago {payment} no se puede aplicar el {date}: ese día no tiene un periodo fiscal abierto (está en cierre duro, bloqueado o nunca se abrió). Fecha la aplicación en un periodo abierto. No se aplicó nada.',
+  // Decision review #1506: the application entry does not convert a foreign advance yet.
+  'payment.apply.foreign_currency':
+    'El pago {payment} está en {currency} y esta entidad lleva sus libros en {functional}. Su saldo a cuenta se registró al tipo de cambio del pago y cada gasto al suyo, así que aplicarlo exige convertir y asentar una diferencia cambiaria realizada que `payment apply` todavía no asienta: movería {currency} al pasivo como si fueran {functional}. No se aplicó nada. Aplica un pago en {currency} a sus gastos al registrarlo.',
   // MNE-001-458 (#623): a customer advance recorded with its IVA treatment.
   'receipt.advance.treatment_unknown':
     'No conozco el tratamiento de IVA "{value}" para un anticipo: declara uno de {allowed}.',
@@ -5601,10 +5625,12 @@ export const ES: Record<keyof typeof EN, string> = {
   'fiscal_mx.diot.check.operation_type':
     'cada tercero trae un tipo de operación capturado que el catálogo 2025 admite para su tipo de tercero, no supuesto',
   'fiscal_mx.diot.check.creditable_iva_proportion':
-    'todo el IVA se declara como vinculado exclusivamente a actividades gravadas sólo si el mayor no tiene ingresos exentos en el ejercicio',
+    'todo el IVA se declara como vinculado exclusivamente a actividades gravadas sólo si el mayor no tiene ingresos exentos en el ejercicio y el papel de trabajo del IVA no aplica proporción; a la proporción del papel, se nombra la proporción',
   'fiscal_mx.diot.check.catalog_policy': 'las políticas de la DIOT valen algo que su propio catálogo admite',
   'fiscal_mx.diot.check.envelope':
     '{rfc} · DIOT {month}/{year} · {parties, plural, one {# tercero} other {# terceros}} · IVA acreditable pagado {amount} · verificaciones: {checks}',
+  'fiscal_mx.diot.check.proration_tie':
+    'IVA pagado en el mes {paid} a la proporción {factor} del papel de trabajo del IVA ({taxedActs} de actos gravados de {totalActs} cobrados, del {from} al {to}) = {creditable} acreditable, en el campo 23 (§3.3; el 27 si el proveedor es extranjero), + {notCreditable} no acreditable, en el campo 36 (§3.4; el 44 si el proveedor es extranjero).',
   'fiscal_mx.diot.check.vat_paid_tie':
     'IVA pagado en el mes {paid} = {creditable} acreditable, que amarra contra la cuenta de IVA acreditable, + {notCreditable} no acreditable, que el archivo del SAT declara en el campo 37 (§3.4; el 45 si el proveedor es extranjero).',
   'fiscal_mx.diot.check.clean':
@@ -7637,6 +7663,13 @@ export const ES: Record<keyof typeof EN, string> = {
     '{count} documento(s) de clientes dicen "ivaPending": false, {tax} de IVA que el sistema anterior ya había ' +
     'causado: conservan su tasa, la apertura no aparca ese IVA, y cobrarlos no causa nada: {documents}.',
   // ---- end of MNE-001-946 ----
+  // ---- #1510: a reload voids the untouched invoices of the reversed opening it no longer brings ----
+  'migration.opening.receivable_orphans_voided':
+    'La apertura reversada dejó {count} factura(s) de clientes sin cobrar que esta carga no trae otra vez; ' +
+    'se anulan en el mismo acto para que nadie cobre una cuenta por cobrar reversada: {documents}.',
+  'migration.opening.receivable_orphan_changed':
+    'Una factura de clientes de la apertura reversada cambió mientras se cargaba la apertura; no se escribió nada.',
+  // ---- end of #1510 ----
   // ---- MNE-001-1005 (#1078): an open payable whose IVA the previous system already credited ----
   'migration.opening.payable_iva_settled':
     '{count} documento(s) de proveedores dicen "ivaPending": false, {tax} de IVA que el sistema anterior ya había ' +
@@ -8124,6 +8157,12 @@ export const ES: Record<keyof typeof EN, string> = {
   'filing.workpaper.withheld_vat.finding_nothing_withheld':
     'Ningún IVA retenido a proveedores cuenta en {period}: --withheld-vat-remitted {period}:{acknowledgement} no acredita nada.',
   // ==== end of MNE-001-909 ====
+  // ==== Decision review #1505 · the provisional ISR leaves out the book gain on an asset sale ====
+  'filing.workpaper.isr.finding_asset_sale_fiscal_gain':
+    '{asset} {name} se vendió el {date} en {proceeds} sin IVA (póliza {entry}), con un resultado contable de {book_result}. El papel deja ese resultado contable fuera de los ingresos nominales: el art. 18 fr. IV de la LISR acumula la ganancia fiscal, el precio menos la parte del monto original de la inversión aún no deducida, actualizada por INPC (art. 31), y este sistema todavía no la calcula (MNE-001-1045). El papel se detiene para que la ganancia contable no se declare en su lugar: calcula la ganancia fiscal de esta venta y súmala a los ingresos nominales de la declaración. Una pérdida fiscal se deduce en la declaración anual, no en el pago provisional.',
+  'filing.workpaper.isr.finding_asset_gain_untraced':
+    'La cuenta de utilidad en venta de activo {accounts} se movió en el ejercicio por pólizas que no son una venta registrada con `asset dispose`: {entries}. El papel deja esa cuenta fuera de los ingresos nominales, porque lleva una ganancia contable y el art. 18 fr. IV de la LISR acumula la fiscal, y sin un activo nombrado no puede saber de qué venta se trata. Registra la venta con `asset dispose --proceeds`, o lleva el importe a la cuenta de ingresos que le corresponde.',
+  // ==== end of decision review #1505 ====
   // ==== MNE-001-577 · filing record (issue #308, part 3/3) ====
   'help.filing.record.description':
     'Registra una declaración mensual de IVA ya presentada en el portal del SAT: su acuse, lo que quedó a cargo o a favor, su pago y los saldos que acreditó',
@@ -9190,7 +9229,7 @@ export const ES: Record<keyof typeof EN, string> = {
   'help.invoice.issue.argument.ref': 'folio de la factura o id',
   'help.invoice.issue.option.json': 'salida en JSON',
   'help.invoice.void.description':
-    'Anula una factura local y revierte su póliza; se niega si está timbrada o cobrada',
+    'Anula una factura local y revierte su póliza; se niega si su CFDI no consta cancelado o tiene cobro aplicado',
   'help.invoice.void.argument.ref': 'folio de la factura o id',
   'help.invoice.void.option.json': 'salida en JSON',
   'help.invoice.edit.description':
