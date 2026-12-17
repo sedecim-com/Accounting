@@ -5,7 +5,9 @@ import { NotFoundError } from '../../../utils/errors.js';
 // YEAR-TO-DATE SERVICE
 // Critical for capped taxes: Social Security wage base, FUTA $7k,
 // SUTA per-state wage base, IMSS 25 UMA cap, Additional Medicare.
-// Reads from paychecks table (authoritative source).
+// Reads from paychecks table (authoritative source), plus the wages the
+// employer paid in the year before it used the system (payroll_opening_ytd,
+// migration 380, decision review #1515).
 // ============================================================
 
 export interface YtdSnapshot {
@@ -70,14 +72,32 @@ const THIS_RUN = `
                FROM pay_runs r JOIN pay_periods pp ON pp.id = r.pay_period_id
               WHERE r.id = $2) t`;
 
+/**
+ * WHAT WAS PAID BEFORE THE SYSTEM (decision review #1515, migration 380).
+ *
+ * A worker's wages of the year paid before the employer ran payroll here
+ * count toward the same caps: the wage base is «the maximum wage subject to
+ * the tax for the year» and FUTA «applies to the first $7,000 you pay to each
+ * employee as wages during the year» (IRS Pub 15, 2026). Without them a
+ * mid-year adoption taxed the same base twice. Each base (and, for the SUTA,
+ * each state) takes its row in force, the highest seq: a correction is a new
+ * row. Every run of the year counts them, since all of them come after.
+ */
+const OPENING_IN_FORCE = `
+       FROM (SELECT DISTINCT ON (oy.base, oy.state) oy.base, oy.state, oy.wages
+               FROM payroll_opening_ytd oy
+              WHERE oy.employee_id = $1 AND oy.calendar_year = date_part('year', t.pay_date)::int
+              ORDER BY oy.base, oy.state, oy.seq DESC) w`;
+
 /** The worker's year to date before `payRunId`, in the year of its pay date. */
 export async function getEmployeeYtd(employeeId: string, payRunId: string): Promise<YtdSnapshot> {
   const result = await query<{
     year: number;
     gross: string;
-    ss_wages: string;
-    med_wages: string;
-    futa_wages: string;
+    ss_ytd: string;
+    med_ytd: string;
+    futa_ytd: string;
+    suta_ytd: string;
     sit_wages: string;
     isr_wages: string;
     imss_wages: string;
@@ -92,7 +112,11 @@ export async function getEmployeeYtd(employeeId: string, payRunId: string): Prom
     subsidio: string;
     cnt: string;
   }>(
-    `SELECT date_part('year', t.pay_date)::int AS year, s.*
+    `SELECT date_part('year', t.pay_date)::int AS year, s.*,
+            s.ss_wages + o.ss      AS ss_ytd,
+            s.med_wages + o.med    AS med_ytd,
+            s.futa_wages + o.futa  AS futa_ytd,
+            s.ss_wages + o.suta    AS suta_ytd
        ${THIS_RUN.trim()}
       CROSS JOIN LATERAL (
      SELECT
@@ -114,7 +138,14 @@ export async function getEmployeeYtd(employeeId: string, payRunId: string): Prom
         COALESCE(SUM(p.subsidio_empleo), 0)             AS subsidio,
         COUNT(*)                                        AS cnt
      ${COUNTED_BEFORE_THIS_RUN.trim()}
-      ) s`,
+      ) s
+      CROSS JOIN LATERAL (
+     SELECT COALESCE(SUM(w.wages) FILTER (WHERE w.base = 'social_security'), 0) AS ss,
+            COALESCE(SUM(w.wages) FILTER (WHERE w.base = 'medicare'), 0)        AS med,
+            COALESCE(SUM(w.wages) FILTER (WHERE w.base = 'futa'), 0)            AS futa,
+            COALESCE(SUM(w.wages) FILTER (WHERE w.base = 'suta'), 0)            AS suta
+     ${OPENING_IN_FORCE.trim()}
+      ) o`,
     [employeeId, payRunId]
   );
 
@@ -124,10 +155,10 @@ export async function getEmployeeYtd(employeeId: string, payRunId: string): Prom
   return {
     year: Number(r.year),
     gross_wages: parseFloat(r.gross),
-    ss_taxable_wages: parseFloat(r.ss_wages),
-    medicare_taxable_wages: parseFloat(r.med_wages),
-    futa_taxable_wages: parseFloat(r.futa_wages),
-    suta_taxable_wages: parseFloat(r.ss_wages), // The SUTA's base is the FICA one (MNE-001-1118); use getEmployeeSutaYtd(state) for per-state cap
+    ss_taxable_wages: parseFloat(r.ss_ytd),
+    medicare_taxable_wages: parseFloat(r.med_ytd),
+    futa_taxable_wages: parseFloat(r.futa_ytd),
+    suta_taxable_wages: parseFloat(r.suta_ytd), // The SUTA's base is the FICA one (MNE-001-1118), every state's opening wages; use getEmployeeSutaYtd(state) for per-state cap
     sit_taxable_wages: parseFloat(r.sit_wages),
     isr_taxable_wages: parseFloat(r.isr_wages),
     imss_taxable_wages: parseFloat(r.imss_wages),
@@ -155,6 +186,7 @@ export async function getEmployeeYtd(employeeId: string, payRunId: string): Prom
  * counts: the runs before `payRunId` in the year of its pay date. The wages are
  * the SUTA's own base, the FICA one, not the FUTA one (MNE-001-1118); every
  * paycheck stored before that task holds the same figure in both columns.
+ * The state's wages paid before the system are added (#1515).
  */
 export async function getEmployeeSutaYtd(
   employeeId: string,
@@ -162,13 +194,18 @@ export async function getEmployeeSutaYtd(
   state: string
 ): Promise<number> {
   const r = await query<{ wages: string }>(
-    `SELECT s.wages
+    `SELECT s.wages + o.wages AS wages
        ${THIS_RUN.trim()}
       CROSS JOIN LATERAL (
      SELECT COALESCE(SUM(p.taxable_wages_fica), 0) AS wages
      ${COUNTED_BEFORE_THIS_RUN.trim()}
         AND EXISTS (SELECT 1 FROM employees e WHERE e.id = p.employee_id AND e.work_state = $3)
-      ) s`,
+      ) s
+      CROSS JOIN LATERAL (
+     SELECT COALESCE(SUM(w.wages), 0) AS wages
+     ${OPENING_IN_FORCE.trim()}
+      WHERE w.base = 'suta' AND w.state = $3
+      ) o`,
     [employeeId, payRunId, state]
   );
   if (r.rows.length === 0) throw new NotFoundError('Pay run', payRunId);

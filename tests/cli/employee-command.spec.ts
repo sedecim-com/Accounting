@@ -34,6 +34,14 @@ vi.mock('../../src/services/payroll/common/employee-service.js', () => ({
   setEmployeeFiscalData: (...a: unknown[]) => setEmployeeFiscalData(...a) as unknown,
 }));
 
+const addOpeningYtd = vi.fn();
+const listOpeningYtd = vi.fn();
+vi.mock('../../src/services/payroll/usa/opening-ytd.js', () => ({
+  OPENING_YTD_BASES: ['social_security', 'medicare', 'futa', 'suta'],
+  addOpeningYtd: (...a: unknown[]) => addOpeningYtd(...a) as unknown,
+  listOpeningYtd: (...a: unknown[]) => listOpeningYtd(...a) as unknown,
+}));
+
 let rolledBack = false;
 vi.mock('../../src/database/connection.js', () => ({
   withTransaction: async (fn: (client: unknown) => Promise<unknown>) => {
@@ -153,6 +161,7 @@ describe('the employee family obeys the rulebook', () => {
       ['show', 'ver'],
       ['list', 'listar'],
       ['edit', 'editar'],
+      ['opening-ytd', 'acumulado-inicial'],
     ]);
     expect(auditProgram(program)).toEqual([]);
   });
@@ -169,6 +178,44 @@ describe('the employee family obeys the rulebook', () => {
       const longs = leaf(name).options.map((o) => o.long);
       for (const pii of ['--rfc', '--curp', '--nss', '--ssn', '--clabe']) expect(longs).not.toContain(pii);
     }
+  });
+});
+
+// Decision review #1515: the wages paid before the system, per base, that the yearly caps count.
+describe('employee opening-ytd', () => {
+  const group = (): Command => leaf('opening-ytd');
+  const sub = (name: string): Command => group().commands.find((c) => c.name() === name)!;
+
+  it('add is a write the agent may not call, with its source and reason mandatory; list is a read', () => {
+    expect(group().commands.map((c) => [c.name(), c.aliases()[0]])).toEqual([['add', 'agregar'], ['list', 'listar']]);
+    expect(riskOf(sub('add'))).toMatchObject({ risk: 'escritura', agent: false, remote: 'server' });
+    expect(riskOf(sub('list'))).toMatchObject({ risk: 'lectura', agent: true });
+    const mandatory = sub('add').options.filter((o) => o.mandatory).map((o) => o.long);
+    expect(mandatory).toEqual(['--year', '--base', '--wages', '--source', '--reason']);
+  });
+
+  it('add hands the reference, the figure, the entity scope and the user to the writer', async () => {
+    addOpeningYtd.mockResolvedValue({ id: 'o-1', employee_number: 'US-0007', calendar_year: 2026, base: 'futa', state: null, wages: '7000.00' });
+    await run([
+      'employee', 'opening-ytd', 'add', 'US-0007', '--year', '2026', '--base', 'futa', '--wages', '7000.00',
+      '--source', 'YTD register', '--reason', 'moved here in July', '--json',
+    ]);
+    expect(errors).toEqual([]);
+    expect(exitCode).toBe(ExitCode.OK);
+    expect(addOpeningYtd).toHaveBeenCalledWith(
+      'US-0007',
+      { year: '2026', base: 'futa', state: undefined, wages: '7000.00', source: 'YTD register', reason: 'moved here in July' },
+      SCOPE,
+      { userId: 'U1' }
+    );
+    expect(rowsOf()[0]).toMatchObject({ id: 'o-1', base: 'futa', wages: '7000.00' });
+  });
+
+  it('list reads through the entity scope', async () => {
+    listOpeningYtd.mockResolvedValue([]);
+    await run(['employee', 'opening-ytd', 'list', 'US-0007', '--json']);
+    expect(errors).toEqual([]);
+    expect(listOpeningYtd).toHaveBeenCalledWith('US-0007', SCOPE);
   });
 });
 

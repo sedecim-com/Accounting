@@ -59,6 +59,12 @@ provides:
     # returns `seniority_premium_minimum_wage` {zone, daily_amount, declared_by, note}: the
     # minimum the LFT art. 486 cap was measured with (MNE-001-377, #196). Compatible: no
     # field is removed or renamed, and an entity with no declared zone computes as before.
+    # CONTRACT: POST /v1/payroll/employees/:id/opening-ytd {calendar_year, base, state?,
+    # wages, source, reason} records a US worker's wages of a year paid before the system
+    # (decision review #1515, table payroll_opening_ytd, migration 380), and GET lists them;
+    # the US year-to-date caps count them. POST /v1/payroll/w2 and /v1/payroll/form-940
+    # answer 422 payroll.w2.opening_ytd_not_carried / payroll.form_940.opening_ytd_not_carried
+    # for a year that has such a figure, and nothing is filed. Additive otherwise.
     # CONTRACT: the 422 of validateBody and validateQuery is written by catalog key
     # (MNE-001-152, #151). With no supported Accept-Language (none, `*`, or only
     # unsupported languages) it stays English, and under Accept-Language en, and in

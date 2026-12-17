@@ -8746,6 +8746,54 @@ export const ES: Record<keyof typeof EN, string> = {
   'platform.entity.risk_premium.added': '{name}: prima de riesgo de trabajo {premium} % del registro {registration} ({kind}), vigente del {from} al {to}',
   'platform.entity.risk_premium.none': 'No hay prima de riesgo de trabajo cargada para {name}.',
   // ---- end of MNE-001-927 ----
+  // ---- decision review #1515 · wages paid before the system count toward the yearly caps ----
+  'help.employee.opening_ytd.description':
+    'Salarios que se pagaron a un trabajador de EE. UU. en un año antes de llevar aquí la nómina, que cuentan para los topes anuales',
+  'help.employee.opening_ytd.argument.employee': 'número de empleado o id',
+  'help.employee.opening_ytd.add.description':
+    'Registra los salarios de un año pagados antes del sistema para una base, con su fuente; una corrección es otro agregar',
+  'help.employee.opening_ytd.add.option.year': 'año calendario en que se pagaron, como AAAA',
+  'help.employee.opening_ytd.add.option.base': 'el tope para el que cuentan: {bases}',
+  'help.employee.opening_ytd.add.option.state': 'estado, en dos letras, cuya base de desempleo alimentan; sólo con --base suta',
+  'help.employee.opening_ytd.add.option.wages':
+    'salarios del año pagados antes del sistema que estaban sujetos a la base, sin tope, por ejemplo 7000.00',
+  'help.employee.opening_ytd.add.option.source':
+    'el documento del que sale la cifra: el acumulado anual del proveedor anterior, las formas 941 presentadas',
+  'help.employee.opening_ytd.add.option.reason': 'por qué se registra; queda en la bitácora de auditoría',
+  'help.employee.opening_ytd.add.footer':
+    'Cada corrida de ese año suma la cifra a lo que el sistema pagó antes de ella: el Social Security se detiene en la base salarial, el Additional Medicare empieza arriba de 200,000.00, y el FUTA y el SUTA del estado se detienen en sus bases. Una corrección es otro agregar del mismo año, base y estado: rige el último registrado, y los recibos ya calculados conservan sus cifras hasta que su corrida se recalcule. El W-2 y la forma 940 de un año con cifra se niegan mientras no lleven estos salarios. No se registra póliza.\n' +
+    '\nEjemplos:\n' +
+    '  Salarios FUTA de 2026 pagados con el proveedor anterior:\n' +
+    '    mnemosine empleado acumulado-inicial agregar US-0007 --year 2026 --base futa --wages 7000.00 --source "Acumulado del proveedor anterior, 30 jun 2026" --reason "La nómina pasó aquí el 1 de julio"\n' +
+    '  Salarios SUTA de Texas de los mismos meses:\n' +
+    '    mnemosine empleado acumulado-inicial agregar US-0007 --year 2026 --base suta --state TX --wages 9000.00 --source "Acumulado del proveedor anterior, 30 jun 2026" --reason "La nómina pasó aquí el 1 de julio"',
+  'help.employee.opening_ytd.list.description':
+    'Lista los salarios pagados antes del sistema registrados para un trabajador, con cada corrección; sólo lee',
+  'help.employee.opening_ytd.list.footer':
+    'Cada renglón es una cifra tal como se registró, con su fuente y su motivo; para el mismo año, base y estado rige el último registrado.\n' +
+    '\nEjemplos:\n' +
+    '  Las cifras del trabajador número US-0007:\n' +
+    '    mnemosine empleado acumulado-inicial listar US-0007\n' +
+    '  Lo mismo, en JSON:\n' +
+    '    mnemosine empleado acumulado-inicial listar US-0007 --json',
+  'error.VALIDATION_ERROR.payroll.opening_ytd.year_invalid':
+    'El año «{value}» no es un año calendario AAAA entre 2000 y 2200. No se escribió nada.',
+  'error.VALIDATION_ERROR.payroll.opening_ytd.base_invalid': 'La base «{value}» no es una de {bases}. No se escribió nada.',
+  'error.VALIDATION_ERROR.payroll.opening_ytd.state_for_suta':
+    'Una cifra suta nombra su estado en dos letras (--state TX), y ninguna otra base lo lleva: base {base}, estado {value}. No se escribió nada.',
+  'error.VALIDATION_ERROR.payroll.opening_ytd.wages_invalid':
+    'Los salarios «{value}» no son un importe de cero o más con a lo sumo dos decimales, por ejemplo 7000.00. No se escribió nada.',
+  'error.VALIDATION_ERROR.payroll.opening_ytd.source_missing':
+    'La cifra necesita --source: el documento del que sale, como el acumulado anual del proveedor anterior. No se escribió nada.',
+  'error.VALIDATION_ERROR.payroll.opening_ytd.reason_missing':
+    'La cifra necesita --reason: por qué se registra; queda en la bitácora de auditoría. No se escribió nada.',
+  'error.VALIDATION_ERROR.payroll.opening_ytd.not_us':
+    'El empleado {employee} está en la nómina de {country}: los salarios pagados antes del sistema se registran para trabajadores de EE. UU., cuyos topes anuales alimentan. No se escribió nada.',
+  'payroll.w2.opening_ytd_not_carried':
+    'El W-2 de {worker} de {year} no se prepara: hay salarios pagados antes del sistema registrados para ese año (`mnemosine employee opening-ytd list`), y el W-2, que informa todo salario del año, todavía no los lleva. No se escribió nada.',
+  'payroll.form_940.opening_ytd_not_carried':
+    'La forma 940 de {year} no se prepara: {count, plural, one {# trabajador tiene} other {# trabajadores tienen}} salarios pagados antes del sistema registrados para ese año: {workers}{more, plural, =0 {} other { y # más}}. Las líneas 3 y 7 llevan todo salario del año y la parte 5 su trimestre, y la forma todavía no los lleva. No se escribió nada.',
+  // ---- end of decision review #1515 (opening year to date) ----
   // ==== MNE-001-231 · help by key, bank account, statement and transaction (issue #314) ====
   'help.bank.description': 'Cuentas bancarias y estados de cuenta: los datos maestros y los estados importados',
   'help.bank.account.description':
