@@ -36,6 +36,7 @@ vi.mock('../../../src/services/reporting/report-service.js', async (importOrigin
     ...real,
     queryPeriodMovementByAccount: vi.fn(real.queryPeriodMovementByAccount),
     queryEntryMovementsTouching: vi.fn(real.queryEntryMovementsTouching),
+    queryAssetDisposalMovements: vi.fn(real.queryAssetDisposalMovements),
   };
 });
 
@@ -53,6 +54,7 @@ import {
   getCashFlowStatement,
   type MovimientoDeCuenta,
   type LineaSinEfectivo,
+  type DisposalLine,
 } from '../../../src/services/reporting/cash-flow-service.js';
 import { ROLES_DE_EFECTIVO } from '../../../src/services/reporting/cash-flow-reconcile.js';
 import { query } from '../../../src/database/connection.js';
@@ -62,12 +64,14 @@ import {
   queryPeriodMovementByAccount,
   queryEntryMovementsTouching,
   queryMovementFromSourceOnAccounts,
+  queryAssetDisposalMovements,
 } from '../../../src/services/reporting/report-service.js';
 
 const mockQuery = query as unknown as Mock;
 const mockPolicy = getPolicy as unknown as Mock;
 const movementReader = queryPeriodMovementByAccount as unknown as Mock;
 const nonCashReader = queryEntryMovementsTouching as unknown as Mock;
+const disposalReader = queryAssetDisposalMovements as unknown as Mock;
 const ENTITY = 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee';
 
 beforeEach(() => {
@@ -75,6 +79,7 @@ beforeEach(() => {
   mockPolicy.mockReset();
   movementReader.mockClear();
   nonCashReader.mockClear();
+  disposalReader.mockClear();
 });
 
 const sql = (call: number) => String(mockQuery.mock.calls[call][0]).replace(/\s+/g, ' ');
@@ -431,6 +436,170 @@ describe('el activo comprado a crédito no es una salida de efectivo', () => {
   });
 });
 
+// ============================================================
+// DECISION REVIEW #1504 · AN ASSET SOLD FOR CASH, AND A NON-CASH
+// TRANSACTION DISCLOSED ONCE
+//
+// IAS 7, in the IASB summary the issue quotes: investing is «the acquisition
+// and disposal of long-term assets», and the indirect method adjusts profit
+// for «items of income or expense associated with investing or financing cash
+// flows» (NIF B-2 converges, per niif-pymes-convergencia.md). The acceptance,
+// by hand: a period whose only entry is the sale of a machine
+//
+//   DR 1111 Bancos                    30 000.00
+//   DR 1290 Depreciación Acumulada    80 000.00
+//      CR 1230 Equipo                         100 000.00
+//      CR 4330 Utilidad en venta               10 000.00
+//
+//   net income 10 000.00 − the gain 10 000.00   = operating      0.00
+//   100 000.00 − 80 000.00 + 10 000.00          = investing +30 000.00 (the proceeds)
+//
+// Before: the released depreciation was a non-cash add-back (−80 000.00) and
+// the gain stayed in operating: operating −70 000.00, investing +100 000.00.
+// ============================================================
+
+describe('Decision review #1504 · an asset sold for cash lands in investing at its proceeds', () => {
+  const SALE_MOVEMENT: MovimientoDeCuenta[] = [
+    mov('1290', 'Depreciación Acumulada', 'contra_asset', 'non_current_assets', '80000', '0'),
+    mov('1230', 'Equipo de Transporte', 'asset', 'non_current_assets', '0', '100000'),
+    mov('4330', 'Utilidad en Venta de Activo', 'revenue', 'other_income', '0', '10000'),
+  ];
+  const line = (m: MovimientoDeCuenta, entry = 'e-sale', debit = m.debit_total, credit = m.credit_total): DisposalLine => ({
+    entry_id: entry,
+    entry_number: entry.toUpperCase(),
+    entry_date: '2026-09-15',
+    description: 'Sale of a machine',
+    account_id: m.account_id,
+    code: m.code,
+    name: m.name,
+    account_type: m.account_type,
+    account_subtype: m.account_subtype,
+    fs_category: m.fs_category,
+    cash_flow_activity: null,
+    debit_total: debit,
+    credit_total: credit,
+  });
+  const SALE: DisposalLine[] = SALE_MOVEMENT.map((m) => line(m));
+
+  it('the acceptance: operating 0.00 (10,000.00 less the gain), investing +30,000.00', () => {
+    const f = construirIndirecto(SALE_MOVEMENT, 4, [], SALE);
+    expect(f.net_income).toBe('10000.0000');
+    expect(f.operating_activities.non_cash.lines.map((l) => [l.code, l.amount, l.on_disposal])).toEqual([
+      ['4330', '-10000.0000', true],
+    ]);
+    expect(f.operating_activities.total).toBe('0.0000');
+    expect(f.investing_activities.lines.map((l) => [l.code, l.amount, l.on_disposal])).toEqual([
+      ['1230', '100000.0000', undefined],
+      ['1290', '-80000.0000', true],
+      ['4330', '10000.0000', true],
+    ]);
+    expect(f.investing_activities.total).toBe('30000.0000');
+    expect(f.net_cash_flow).toBe('30000.0000');
+    expect(autoComprobar(f).all_classified).toBe(true);
+  });
+
+  it('without the disposal the same movement reads as before: operating −70,000.00, investing +100,000.00', () => {
+    const f = construirIndirecto(SALE_MOVEMENT);
+    expect([f.operating_activities.total, f.investing_activities.total, f.net_cash_flow]).toEqual([
+      '-70000.0000',
+      '100000.0000',
+      '30000.0000',
+    ]);
+  });
+
+  it('a loss: sold for 15,000.00 at a book value of 20,000.00, operating 0.00 and investing +15,000.00', () => {
+    const movement = [
+      mov('1290', 'Depreciación Acumulada', 'contra_asset', 'non_current_assets', '80000', '0'),
+      mov('1230', 'Equipo de Transporte', 'asset', 'non_current_assets', '0', '100000'),
+      mov('6330', 'Pérdida en Baja de Activo', 'expense', 'other_expenses', '5000', '0'),
+    ];
+    const f = construirIndirecto(movement, 4, [], movement.map((m) => line(m)));
+    expect(f.net_income).toBe('-5000.0000');
+    expect(f.operating_activities.non_cash.total).toBe('5000.0000');
+    expect(f.operating_activities.total).toBe('0.0000');
+    expect(f.investing_activities.total).toBe('15000.0000');
+  });
+
+  it("the year's depreciation on the same account stays a non-cash add-back; only what the sale released moves", () => {
+    // 1290 took 5,000.00 of depreciation in the period and released 80,000.00
+    // with the sale; the expense is 5,000.00 more in net income.
+    const movement = [
+      mov('1290', 'Depreciación Acumulada', 'contra_asset', 'non_current_assets', '80000', '5000'),
+      mov('6140', 'Depreciación', 'expense', 'operating_expenses', '5000', '0'),
+      ...SALE_MOVEMENT.slice(1),
+    ];
+    const f = construirIndirecto(movement, 4, [], SALE);
+    expect(f.net_income).toBe('5000.0000');
+    expect(f.operating_activities.non_cash.lines.map((l) => [l.code, l.amount])).toEqual([
+      ['1290', '5000.0000'],
+      ['4330', '-10000.0000'],
+    ]);
+    expect(f.operating_activities.total).toBe('0.0000');
+    expect(f.investing_activities.total).toBe('30000.0000');
+  });
+
+  it('a sale and its reversal in the same range cancel: no disposal line is printed', () => {
+    const reversal = SALE_MOVEMENT.map((m) => line(m, 'e-mirror', m.credit_total, m.debit_total));
+    const f = construirIndirecto([], 4, [], [...SALE, ...reversal]);
+    expect(f.operating_activities.non_cash.lines).toEqual([]);
+    expect(f.investing_activities.lines).toEqual([]);
+    expect(f.net_cash_flow).toBe('0.0000');
+  });
+
+  it('a line of the sale that is neither the released depreciation nor its result keeps its section', () => {
+    // The VAT the sale transferred is a current liability: working capital.
+    const vat = mov('2130', 'IVA Trasladado', 'liability', 'current_liabilities', '0', '4800');
+    const f = construirIndirecto([...SALE_MOVEMENT, vat], 4, [], [...SALE, line(vat)]);
+    expect(f.operating_activities.working_capital.lines.map((l) => [l.code, l.amount])).toEqual([['2130', '4800.0000']]);
+    expect(f.operating_activities.total).toBe('4800.0000');
+    expect(f.investing_activities.total).toBe('30000.0000');
+  });
+});
+
+describe('Decision review #1504 · a non-cash transaction is disclosed once, at the larger of its two sides', () => {
+  const nonCash = (entry: string, code: string, name: string, debit: string, credit: string): LineaSinEfectivo => ({
+    entry_id: entry,
+    entry_number: entry.toUpperCase(),
+    entry_date: '2026-10-05',
+    description: entry,
+    account_id: `id-${code}`,
+    code,
+    name,
+    debit_total: debit,
+    credit_total: credit,
+  });
+  const movement: MovimientoDeCuenta[] = [
+    mov('1210', 'Mobiliario y Equipo', 'asset', 'non_current_assets', '150000', '0'),
+    mov('2210', 'Préstamo Bancario a Largo Plazo', 'liability', 'long_term_liabilities', '0', '100000'),
+    mov('3100', 'Capital Social', 'equity', 'equity', '0', '50000'),
+  ];
+
+  it('equipment bought with a long-term loan: 100,000.00, not 200,000.00', () => {
+    const disclosed = descontarOperacionesSinEfectivo(movement, [
+      nonCash('e-loan', '1210', 'Mobiliario y Equipo', '100000', '0'),
+      nonCash('e-loan', '2210', 'Préstamo Bancario a Largo Plazo', '0', '100000'),
+    ]);
+    expect(disclosed.operaciones.map((o) => [o.entry_number, o.amount])).toEqual([['E-LOAN', '100000.0000']]);
+  });
+
+  it('a contribution in kind: 50,000.00, not 100,000.00', () => {
+    const disclosed = descontarOperacionesSinEfectivo(movement, [
+      nonCash('e-kind', '1210', 'Mobiliario y Equipo', '50000', '0'),
+      nonCash('e-kind', '3100', 'Capital Social', '0', '50000'),
+    ]);
+    expect(disclosed.operaciones.map((o) => [o.entry_number, o.amount])).toEqual([['E-KIND', '50000.0000']]);
+  });
+
+  it('two lines on one side add up: 100,000.00 of equipment for 60,000.00 of loan and 40,000.00 of capital', () => {
+    const disclosed = descontarOperacionesSinEfectivo(movement, [
+      nonCash('e-mix', '1210', 'Mobiliario y Equipo', '100000', '0'),
+      nonCash('e-mix', '2210', 'Préstamo Bancario a Largo Plazo', '0', '60000'),
+      nonCash('e-mix', '3100', 'Capital Social', '0', '40000'),
+    ]);
+    expect(disclosed.operaciones[0].amount).toBe('100000.0000');
+  });
+});
+
 describe('el residuo se imprime, no se absorbe', () => {
   const sinCategoria = mov('9999', 'Cuenta Importada', 'asset', null, '7000', '0');
 
@@ -709,7 +878,7 @@ describe('one balance layer: the statement reads through report-service (MNE-001
     expect(mockQuery).not.toHaveBeenCalled();
   });
 
-  it('a whole statement is four ledger reads, whatever the number of accounts, and the hand figures hold', async () => {
+  it('a whole statement is five ledger reads, whatever the number of accounts, and the hand figures hold', async () => {
     mockPolicy.mockImplementation(async (_ctx: unknown, key: string) => ({
       key,
       value: { flujo_efectivo_metodo: 'indirecto', flujo_efectivo_cuentas_de_efectivo: 'rol', flujo_efectivo_descuadre: 'avisar', flujo_efectivo_sin_clasificar: 'avisar' }[key],
@@ -720,6 +889,7 @@ describe('one balance layer: the statement reads through report-service (MNE-001
     mockQuery
       .mockResolvedValueOnce({ rows: [{ id: 'id-1111', code: '1111', name: 'Banco', via: 'rol' }] })
       .mockResolvedValueOnce({ rows: ENERO })
+      .mockResolvedValueOnce({ rows: [] })
       .mockResolvedValueOnce({ rows: [] })
       .mockResolvedValueOnce({ rows: [] });
 
@@ -735,15 +905,78 @@ describe('one balance layer: the statement reads through report-service (MNE-001
     expect(cf.fx_effect_on_cash).toEqual({ total: '0.0000', lines: [] });
     expect(cf.net_change_in_cash).toBe('80000.0000');
     // The cash accounts, the movement of the nine accounts, the entries that
-    // move no cash and what the closing revaluation moved on cash
-    // (MNE-001-873): one query each, never one per account.
-    expect(mockQuery).toHaveBeenCalledTimes(4);
-    expect(sql(3)).toMatch(/je\.source_type = \$5/);
-    expect(sql(3)).toMatch(/o\.id = je\.reverses_entry_id/);
-    expect(params(3)).toEqual([ENTITY, '2026-01-01', '2026-01-31', ['id-1111'], 'fx_revaluation']);
+    // move no cash, the asset disposals (decision review #1504) and what the
+    // closing revaluation moved on cash (MNE-001-873): one query each, never
+    // one per account.
+    expect(mockQuery).toHaveBeenCalledTimes(5);
+    expect(sql(4)).toMatch(/je\.source_type = \$5/);
+    expect(sql(4)).toMatch(/o\.id = je\.reverses_entry_id/);
+    expect(params(4)).toEqual([ENTITY, '2026-01-01', '2026-01-31', ['id-1111'], 'fx_revaluation']);
     expect(movementReader).toHaveBeenCalledTimes(1);
     expect(nonCashReader).toHaveBeenCalledTimes(1);
     expect(nonCashReader.mock.calls[0][1].withLineOn).toEqual(['id-1210', 'id-3100', 'id-2210']);
+    expect(disposalReader.mock.calls).toEqual([
+      [ENTITY, { startDate: '2026-01-01', endDate: '2026-01-31', excludeAccountIds: ['id-1111'], producer: 'mnemosine/asset-disposal' }],
+    ]);
+  });
+
+  it('decision review #1504: the disposals come from queryAssetDisposalMovements, and one disclosed as non-cash is not moved twice', async () => {
+    mockPolicy.mockImplementation(async (_ctx: unknown, key: string) => ({
+      key,
+      value: { flujo_efectivo_metodo: 'indirecto', flujo_efectivo_cuentas_de_efectivo: 'rol', flujo_efectivo_descuadre: 'avisar', flujo_efectivo_sin_clasificar: 'avisar' }[key],
+      defined: true,
+      question: '',
+      rationale: null,
+    }));
+    // September by hand: the sale of the acceptance (cash 30,000.00), and a
+    // machine written off with no proceeds (DR 1290 20,000.00 · CR 1230
+    // 20,000.00), which moved no cash and is disclosed apart.
+    const movement = [
+      mov('1290', 'Depreciación Acumulada', 'contra_asset', 'non_current_assets', '100000', '0'),
+      mov('1230', 'Equipo de Transporte', 'asset', 'non_current_assets', '0', '120000'),
+      mov('4330', 'Utilidad en Venta de Activo', 'revenue', 'other_income', '0', '10000'),
+    ];
+    const at = (entry: string, code: string, type: string, debit: string, credit: string) => ({
+      entry_id: entry, entry_number: entry, entry_date: '2026-09-15', description: entry, account_id: `id-${code}`, code, name: code,
+      account_type: type, account_subtype: null, fs_category: type === 'revenue' ? 'other_income' : 'non_current_assets',
+      cash_flow_activity: null, debit_total: debit, credit_total: credit,
+    });
+    mockQuery
+      .mockResolvedValueOnce({ rows: [{ id: 'id-1111', code: '1111', name: 'Banco', via: 'rol' }] })
+      .mockResolvedValueOnce({ rows: movement })
+      .mockResolvedValueOnce({ rows: [at('WO', '1290', 'contra_asset', '20000', '0'), at('WO', '1230', 'asset', '0', '20000')] })
+      .mockResolvedValueOnce({
+        rows: [
+          at('SALE', '1290', 'contra_asset', '80000', '0'),
+          at('SALE', '1230', 'asset', '0', '100000'),
+          at('SALE', '4330', 'revenue', '0', '10000'),
+          at('WO', '1290', 'contra_asset', '20000', '0'),
+          at('WO', '1230', 'asset', '0', '20000'),
+        ],
+      })
+      .mockResolvedValueOnce({ rows: [] });
+
+    const cf = await getCashFlowStatement(ENTITY, { startDate: '2026-09-01', endDate: '2026-09-30' });
+    expect(cf.net_income).toBe('10000.0000');
+    expect(cf.operating_activities.total).toBe('0.0000');
+    expect(cf.investing_activities.total).toBe('30000.0000');
+    expect(cf.net_cash_flow).toBe('30000.0000');
+    expect(cf.non_cash_transactions.map((o) => [o.entry_number, o.amount])).toEqual([['WO', '20000.0000']]);
+    expect(disposalReader).toHaveBeenCalledTimes(1);
+  });
+
+  it('decision review #1504: with no investing account moving there is no disposal to ask about', async () => {
+    mockPolicy.mockImplementation(async (_ctx: unknown, key: string) => ({
+      key, value: 'avisar', defined: false, question: '', rationale: null,
+    }));
+    mockQuery
+      .mockResolvedValueOnce({ rows: [{ id: 'id-1111', code: '1111', name: 'Banco', via: 'rol' }] })
+      .mockResolvedValueOnce({ rows: [mov('4100', 'Ventas', 'revenue', 'revenue', '0', '9000')] })
+      .mockResolvedValueOnce({ rows: [] });
+    const cf = await getCashFlowStatement(ENTITY, { startDate: '2026-01-01', endDate: '2026-01-31' });
+    expect(cf.operating_activities.total).toBe('9000.0000');
+    expect(disposalReader).not.toHaveBeenCalled();
+    expect(mockQuery).toHaveBeenCalledTimes(3);
   });
 });
 
