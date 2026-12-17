@@ -916,8 +916,10 @@ export async function reverseJournalEntry(
  * entity's day by `zona_horaria` (#242), never the process clock. `new Date()`,
  * read by its local fields, booked the mirror of a void typed at 18:30 on
  * January 31st in Mexico City, on a server in UTC, on February 1st.
+ * Exported for `batch reverse` (decision review #1503), so the batch's
+ * mirrors take the same day as a single entry's.
  */
-async function mirrorDay(client: pg.PoolClient, entityId: string): Promise<string> {
+export async function mirrorDay(client: pg.PoolClient, entityId: string): Promise<string> {
   return todayFor({ tenantId: await tenantParaAuditoria(client, entityId), entityId }, { client });
 }
 
