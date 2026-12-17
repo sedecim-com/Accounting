@@ -340,9 +340,9 @@ async function stampHoldingThePaycheck(
   // NOTE: the hour of the issue date is a literal, not a clock. cfdv40.xsd:731
   // asks for the local time of the place of issue; MNE-001-735 left it as is.
   // CONTRACT: the receipt carries no FormaPago (decision review #1509). The
-  // SAT's payroll guide for CFDI 3.3 asked for «99»; the guide for CFDI 4.0,
-  // as #1509 quotes it, says of that field «Este campo no debe existir», and
-  // cfdv40.xsd declares it optional. MetodoPago stays PUE.
+  // SAT's payroll guide for CFDI 3.3 asked for 99; the guide for CFDI 4.0, as
+  // #1509 quotes it, says the field must not exist, and cfdv40.xsd declares it
+  // optional. MetodoPago stays PUE.
   const xml = `<?xml version="1.0" encoding="UTF-8"?>
 <cfdi:Comprobante xmlns:cfdi="http://www.sat.gob.mx/cfd/4" xmlns:nomina12="http://www.sat.gob.mx/nomina12"
   Version="4.0" TipoDeComprobante="N" Folio="NOM-${r.emp_number}-${payDate}"

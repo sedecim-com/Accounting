@@ -192,6 +192,6 @@
     "src/services/payroll/usa/garnishments/garnishment-engine.ts": "5b9caac7cee198f743658331c289c6ca116e003d",
     "src/services/payroll/common/pay-run-service.ts": "e4d81ae34f234a3ffc8b43187ea3008b07febab5",
     "src/services/payroll/common/paycheck-service.ts": "4af7f678d3a64c504367cdb65dc3dd50b7b642ca",
-    "src/services/payroll/mx/cfdi-nomina-generator.ts": "d3331641ee4e10bb945b9d02ce86f27037516c70"
+    "src/services/payroll/mx/cfdi-nomina-generator.ts": "7fc992660adb707f29f6ab5c5bd3cfc6fff21c1c"
   }
 }
