@@ -232,7 +232,13 @@ describe('B2 · linking the wrong bank account', () => {
 
 describe('B3 · a payment of 100.00 USD at 18.50 registered with no bank account', () => {
   it('a peso bank account is refused in the terms of the capture: the currencies do not match', async () => {
-    const p = await paidWithoutBank(['100.00', '0.00', '100.00'], '2026-07-15', { rate: '18.50' });
+    // Decision review #1506: a dollar payment names no bank account only while the `banco` role
+    // account itself declares dollars (or was recorded before that rule); the declaration is lifted
+    // before linking, so the trace still meets the peso account it is asked to link.
+    const bankRole = f.roles['banco'];
+    await query("UPDATE accounts SET currency_code = 'USD' WHERE id = $1 AND entity_id = $2", [bankRole, f.entityId]);
+    const p = await paidWithoutBank(['100.00', '0.00', '100.00'], '2026-07-15', { rate: '18.50' })
+      .finally(() => query('UPDATE accounts SET currency_code = NULL WHERE id = $1 AND entity_id = $2', [bankRole, f.entityId]));
     const e = await refusedWithNothingWritten(p.id, link(p.id, operativaId));
     expect((e as AppError).code).toBe('FX_BANK_CURRENCY_MISMATCH');
     expect(e.message).toContain('USD');
