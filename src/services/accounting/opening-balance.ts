@@ -382,12 +382,39 @@ const RUBROS_CXP = new Set([
 export function subledgerKindOf(cuenta: OpeningAccountRow): SubledgerKind | null {
   if (cuenta.role === 'cxc') return 'cxc';
   if (cuenta.role === 'cxp') return 'cxp';
-  const codAgrup = cuenta.codigo_agrupador_sat;
+  return subledgerKindOfGroupingCode(cuenta.codigo_agrupador_sat);
+}
+
+/**
+ * The half of `subledgerKindOf` that reads only a c_CodAgrup code: its first
+ * level against the lists above. `onboard` (#1510) asks it about a remote
+ * account that has no row here yet, whose code follows the grouping code.
+ */
+export function subledgerKindOfGroupingCode(codAgrup: string | null): SubledgerKind | null {
   if (codAgrup === null || codAgrup.trim() === '') return null;
   const rubro = rubroDe(codAgrup.trim()) ?? codAgrup.trim();
   if (RUBROS_CXC.has(rubro)) return 'cxc';
   if (RUBROS_CXP.has(rubro)) return 'cxp';
   return null;
+}
+
+/** The entity's accounts as the opening plans against them, each with its parent code and its receivable or payable role. */
+export async function loadOpeningAccounts(entityId: string): Promise<OpeningAccountRow[]> {
+  const accounts = await query<OpeningAccountRow>(
+    `SELECT a.id, a.code, a.name, p.code AS parent_code, a.account_type, a.normal_balance,
+            a.codigo_agrupador_sat, a.is_header, a.is_active, a.allow_manual_entries,
+            (SELECT r.role
+               FROM account_roles r
+              WHERE r.account_id = a.id AND r.entity_id = a.entity_id
+                AND r.role IN ('cxc', 'cxp')
+              ORDER BY r.role
+              LIMIT 1) AS role
+       FROM accounts a
+       LEFT JOIN accounts p ON p.id = a.parent_id AND p.entity_id = a.entity_id
+      WHERE a.entity_id = $1`,
+    [entityId]
+  );
+  return accounts.rows;
 }
 
 /**
@@ -1240,24 +1267,11 @@ export async function importOpeningBalance(
 
   const ejercicio = await ejercicioDeApertura(opts.entityId, lectura, opts.fiscalYearId);
 
-  const cuentas = await query<OpeningAccountRow>(
-    `SELECT a.id, a.code, a.name, p.code AS parent_code, a.account_type, a.normal_balance,
-            a.codigo_agrupador_sat, a.is_header, a.is_active, a.allow_manual_entries,
-            (SELECT r.role
-               FROM account_roles r
-              WHERE r.account_id = a.id AND r.entity_id = a.entity_id
-                AND r.role IN ('cxc', 'cxp')
-              ORDER BY r.role
-              LIMIT 1) AS role
-       FROM accounts a
-       LEFT JOIN accounts p ON p.id = a.parent_id AND p.entity_id = a.entity_id
-      WHERE a.entity_id = $1`,
-    [opts.entityId]
-  );
+  const cuentas = await loadOpeningAccounts(opts.entityId);
 
   const planned = planOpeningBalance(
     lectura,
-    cuentas.rows,
+    cuentas,
     opts.documentos ?? [],
     ejercicio,
     chart
