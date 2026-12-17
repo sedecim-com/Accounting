@@ -426,6 +426,7 @@ export function filaDeTercero(r: RenglonDiot): Row {
     origen_tipo_operacion: r.tercero.procedencia.tipoOperacion,
     id_fiscal_extranjero: r.tercero.idFiscalExtranjero ?? '',
     pais_residencia: r.tercero.paisResidencia ?? '',
+    foreign_tax_jurisdiction: r.tercero.foreignJurisdiction ?? '',
     nacionalidad: r.tercero.nacionalidad ?? '',
     base_16: r.desglose.tasa16.base,
     iva_16: r.desglose.tasa16.iva,
