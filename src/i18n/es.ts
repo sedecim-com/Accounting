@@ -399,6 +399,15 @@ export const ES: Record<keyof typeof EN, string> = {
   'error.VALIDATION_ERROR.bank_movement_minor_unit.rest':
     'transactions[{index}] ({reference}) trae {amount}, más fino que la unidad mínima de {currency} ({decimals} decimales), la moneda de la cuenta «{account}». No se importó nada: los libros registran {currency} a su unidad mínima, así que ese movimiento nunca llegaría a ellos. Envía el importe a la unidad mínima.',
   // ---- end of MNE-001-1020 ----
+
+  // ---- #1501 · bank interest post takes the ISR withheld that the bank's CFDI states (LISR art. 54) ----
+  'error.VALIDATION_ERROR.bank_interest.withheld_per_credit':
+    '{period} tiene {count} abonos de interés por contabilizar: {credits}. Se declaró una sola retención para todos, y cómo se reparte entre ellos lo dice el CFDI del banco, no los netos. No se contabilizó nada: declara cada uno con --withheld <transaction-id>=<importe>, o --withheld 0 si el banco no retuvo nada.',
+  'error.VALIDATION_ERROR.bank_interest.withheld_missing':
+    'No se declaró el ISR retenido de {count, plural, one {# abono de interés} other {# abonos de interés}} de {period}: {credits}. No se contabilizó nada: una retención que falta nunca se lee como 0. Añade --withheld <transaction-id>=<importe> por cada uno, con 0 si el banco no le retuvo nada.',
+  'error.VALIDATION_ERROR.bank_interest.withheld_unknown_credit':
+    '--withheld nombra {count, plural, one {un movimiento que no es} other {movimientos que no son}} abono de interés de esta cuenta en {period}: {ids}. No se contabilizó nada: revisa los ids contra el estado de cuenta.',
+  // ---- end of #1501 ----
   // ---- MNE-001-725 · I9 by folder, part 2: the refusals of the bank match in src/services/banking; see en.ts ----
   'error.VALIDATION_ERROR.bank_match.write_off_on_zero':
     'El grupo cuadra exacto (residual 0.0000): no hay nada que cancelar, así que --residual write-off sobra. Usa keep o quita la bandera.',
@@ -527,6 +536,8 @@ export const ES: Record<keyof typeof EN, string> = {
     'La sesión {session} está en estado "{status}": no admite ajustes nuevos. Sus cifras son el resumen congelado al cerrar, y un ajuste posterior las contradiría.',
   'error.VALIDATION_ERROR.bank_adjustment.bank_gl_foreign':
     'La cuenta bancaria "{account}" apunta a una cuenta de mayor que no pertenece a esta entidad. No se propone ningún asiento contra ella.',
+  'error.VALIDATION_ERROR.bank_adjustment.foreign_currency_account':
+    'La cuenta bancaria "{account}" está en {currency} y la entidad lleva sus libros en {functional}: un ajuste asentaría su importe en {currency} como {functional}, sin importe en moneda extranjera. No se propone ningún asiento. Contabiliza la póliza con su importe extranjero y su tipo de cambio (`entry create`, claves de línea currency, foreign-amount y exchange-rate) y cotéjala con el renglón del extracto (`bank match create`).',
   'error.VALIDATION_ERROR.bank_adjustment.counterparty_is_bank':
     'La contrapartida del ajuste no puede ser la propia cuenta de banco ({account}): el asiento se cargaría y se abonaría a sí mismo y no movería ningún saldo.',
   'error.VALIDATION_ERROR.bank_adjustment.context_other_entity':
@@ -664,11 +675,13 @@ export const ES: Record<keyof typeof EN, string> = {
     'Clasificación with id {uuid} (el rastro existe para lo ingerido desde F02; lo anterior se clasificó y se tiró) not found',
   // ---- MNE-001-948 · why a payment receipt creates no payment; see en.ts ----
   'error.CFDI_REQUIERE_DECISION.rep_form_moves_no_bank':
-    'Este nodo de pago {stated, select, yes {trae FormaDePagoP {form}} other {no trae FormaDePagoP}}. Sólo las formas 02, 03, 04 y 28 crean un pago contra el banco, y la 01 contra la caja: con cualquier otra no se movió dinero del banco, y un pago abonaría o cargaría el banco y liberaría un IVA que ningún pago efectivo ampara (LIVA arts. 1-B y 5 fr. III). No se creó pago ni póliza; el comprobante espera a una persona.',
+    'Este nodo de pago {stated, select, yes {trae FormaDePagoP {form}} other {no trae FormaDePagoP}}. Sólo las formas 02, 03, 04 y 28 crean un pago contra el banco (la 04 recibida, contra la tarjeta de crédito), y la 01 contra la caja: con cualquier otra no se movió dinero del banco, y un pago abonaría o cargaría el banco y liberaría un IVA que ningún pago efectivo ampara (LIVA arts. 1-B y 5 fr. III). No se creó pago ni póliza; el comprobante espera a una persona.',
   'error.CFDI_REQUIERE_DECISION.rep_cash_box':
     'Este nodo de pago se pagó en efectivo (FormaDePagoP 01) y la entidad {count, plural, =0 {no tiene ninguna cuenta de caja (petty-cash) activa} other {tiene # cuentas de caja (petty-cash) activas}}: un pago en efectivo sólo se crea cuando hay exactamente una, para que mueva la caja y no el banco. No se creó pago ni póliza. {count, plural, =0 {Da de alta la caja con `mnemosine bank account create --type petty-cash`} other {Regístralo a mano en su caja, con la fecha del pago, con `mnemosine {command} <caja>`}} y corre `mnemosine rep reconcile`.',
   'error.CFDI_REQUIERE_DECISION.rep_own_account':
     'La entidad tiene {count} cuentas bancarias activas y este nodo de pago {named, select, yes {nombra en {field} la cuenta ••••{last4}, que no identifica a una sola de ellas} other {no nombra ninguna en {field}}}: crear el pago movería la cuenta de banco por omisión, sea cual sea la que el dinero dejó o recibió. No se creó pago ni póliza. Regístralo a mano en su cuenta, con la fecha del pago, con `mnemosine {command} <cuenta>`, y corre `mnemosine rep reconcile`, que lo liga.',
+  'error.CFDI_REQUIERE_DECISION.rep_credit_card':
+    'Este nodo de pago se pagó con tarjeta de crédito (FormaDePagoP 04) y la entidad {count, plural, =0 {no tiene ninguna cuenta de tarjeta de crédito (credit-card) activa} other {tiene # cuentas de tarjeta de crédito (credit-card) activas y el nodo {named, select, yes {nombra en CtaOrdenante la tarjeta ••••{last4}, que no identifica a una sola de ellas} other {no nombra ninguna en CtaOrdenante}}}}: el pago abona la tarjeta con la que se hizo, no el banco, así que sólo se crea cuando esa tarjeta se sabe. No se creó pago ni póliza. {count, plural, =0 {Da de alta la tarjeta con `mnemosine bank account create --type credit-card`} other {Regístralo a mano en su tarjeta, con la fecha del pago, con `mnemosine {command} <tarjeta>`}} y corre `mnemosine rep reconcile`.',
   // ---- end of MNE-001-948 ----
 
   // ---- MNE-001-326 · a figure of the law with no row in force on the date of the fact (issue #123) ----
@@ -812,7 +825,7 @@ export const ES: Record<keyof typeof EN, string> = {
     'Faltan tasas en «{block}» de MX para {taxYear}: {missing}. Una tasa ausente no es una tasa de cero.',
   // ---- MNE-001-976 (#91): the FIT follows Pub 15-T Worksheet 1A, part 1; see en.ts ----
   'error.FIT_W4_FIELD_INVALID':
-    'El campo {field} del Form W-4 guarda {value}, que no es lo que el formulario lleva ahí. Un W-4 es un objeto JSON: form_year es el año impreso en el formulario, un entero desde 1900; filing_status (paso 1(c)) es single, married_jointly, head_of_household o married_separately; multiple_jobs_box (paso 2(c)) y exempt son true o false; dependents_amount, other_income, deductions y extra_withholding (pasos 3, 4(a), 4(b) y 4(c)) son importes en dólares desde 0, al centavo; allowances, un entero desde 0, sólo existe en un formulario de 2019 o anterior; effective_from es una fecha, AAAA-MM-DD. Corrige el W-4 del trabajador.',
+    'El campo {field} del Form W-4 guarda {value}, que no es lo que el formulario lleva ahí. Un W-4 es un objeto JSON: form_year es el año impreso en el formulario, un entero desde 1900; filing_status (paso 1(c)) es single, married_jointly, head_of_household o married_separately; multiple_jobs_box (paso 2(c)), exempt y nonresident_alien son true o false; dependents_amount, other_income, deductions y extra_withholding (pasos 3, 4(a), 4(b) y 4(c)) son importes en dólares desde 0, al centavo; allowances, un entero desde 0, sólo existe en un formulario de 2019 o anterior; effective_from es una fecha, AAAA-MM-DD. Corrige el W-4 del trabajador.',
   'error.FIT_W4_PRE_2020_FILING_STATUS':
     'Un Form W-4 de 2019 o anterior dice Single o Married en la línea 3, y la Pub 15-T manda no usar con él la tabla de cabeza de familia; el trabajador tiene {status}. Registra el estado de la línea 3 (single o married_jointly), o el formulario de 2020 o posterior que entregó el trabajador, con su form_year.',
   'error.FIT_W4_PRE_2020_FIELD':
@@ -820,13 +833,21 @@ export const ES: Record<keyof typeof EN, string> = {
   // ---- end of MNE-001-976 ----
   // ---- MNE-001-976 (#91): the W-4 validated when captured, edited with its effective date, and the exemption claim, part 2; see en.ts ----
   'error.FIT_W4_UNKNOWN_FIELD':
-    'Un Form W-4 no tiene el campo {fields}. Sus campos son form_year, filing_status, multiple_jobs_box, dependents_amount, other_income, deductions, extra_withholding, allowances, exempt y effective_from; un campo que el formulario no tiene se rechaza, nunca se descarta. No se guardó nada.',
+    'Un Form W-4 no tiene el campo {fields}. Sus campos son form_year, filing_status, multiple_jobs_box, dependents_amount, other_income, deductions, extra_withholding, allowances, exempt, nonresident_alien y effective_from; un campo que el formulario no tiene se rechaza, nunca se descarta. No se guardó nada.',
   'error.FIT_W4_EXEMPT_WITH_STEPS':
     'Un Form W-4 que reclama la exención de retención no puede llevar también {field}: el formulario manda llenar sólo los pasos 1(a), 1(b) y 5, y la Pub 15 permite al patrón tratar un formulario así como inválido. Pide al trabajador un formulario válido.',
   'error.FIT_W4_EXEMPT_NEEDS_YEAR':
     'Un Form W-4 que reclama la exención de retención debe decir su año (form_year): la exención vale sólo para el año impreso en el formulario, y la Pub 15 manda empezar a retener si no llega uno nuevo a más tardar el 15 de febrero del año siguiente.',
   'error.FIT_W4_NOT_YET_IN_EFFECT':
     'El Form W-4 registrado surte efecto el {effective}, y este recibo se paga el {payDate}: la Pub 15 manda no ajustar la retención de periodos de pago anteriores a la fecha de efecto de un formulario nuevo. Paga el {effective} o después, o vuelve a registrar el formulario vigente ese día con su effective_from (el rastro de auditoría guarda el que se reemplazó). No se calculó nada.',
+  // ---- #1515: nonresident alien status on the W-4, and its FIT refused until the adjustment exists; see en.ts ----
+  'error.FIT_W4_NRA_EXEMPT':
+    'Un Form W-4 que declara la condición de extranjero no residente no puede reclamar la exención de retención: la Pub 15 (sección 9) dice que los extranjeros no residentes no deben reclamarla, aunque cumplan ambas condiciones. Pide al trabajador un formulario válido.',
+  'error.FIT_W4_NRA_FILING_STATUS':
+    'Un Form W-4 que declara la condición de extranjero no residente retiene como soltero, y el trabajador tiene {status}: la Pub 15 (sección 9) dice que los extranjeros no residentes piden la retención como si fueran solteros, sea cual sea su estado civil real. Registra filing_status single.',
+  'error.FIT_NRA_ADJUSTMENT_NOT_APPLIED':
+    'El Form W-4 registrado declara la condición de extranjero no residente. La Pub 15-T, «Withholding Adjustment for Nonresident Alien Employees» (ajuste de la retención de los empleados extranjeros no residentes), suma a los salarios de la línea 1a el importe de su Tabla 1 o Tabla 2 antes de calcular el impuesto federal sobre la renta, y ese ajuste aún no se aplica: retener sin él, como a un residente, retendría de menos. No se calculó nada para el recibo pagado el {payDate}. Deja al trabajador fuera de esta corrida hasta que el ajuste exista.',
+  // ---- end of #1515 ----
   'help.employee.edit.option.w4':
     'archivo JSON con el Form W-4 que entregó el trabajador; reemplaza al registrado desde su effective_from (por omisión, hoy), y el rastro de auditoría guarda el anterior',
   'payroll.employee.edit.w4_not_json': '--w4 no es JSON válido: escribe el Form W-4 como un objeto JSON. No se guardó nada.',
@@ -966,9 +987,9 @@ export const ES: Record<keyof typeof EN, string> = {
   'error.DIOT_NO_ENTREGABLE.sat_batch.country':
     '{who}: el país "{country}" no es una clave de tres letras del catálogo de países del layout (§5, p. ej. USA; ZZZ para otro). Corrige el país de residencia del proveedor.',
   'error.DIOT_NO_ENTREGABLE.sat_batch.country_other':
-    '{who}: país ZZZ (Otro) exige especificar la jurisdicción, y el expediente no la tiene.',
+    '{who}: país ZZZ (Otro) exige el lugar de la jurisdicción fiscal (§3.1), y el proveedor no lo tiene: captúralo con `vendor edit --other-jurisdiction`.',
   'error.DIOT_NO_ENTREGABLE.sat_batch.too_long':
-    '{who}: la identificación fiscal pasa de 40 caracteres o el nombre de 300 (§3.1).',
+    '{who}: la identificación fiscal pasa de 40 caracteres, o el nombre o el lugar de la jurisdicción de 300 (§3.1).',
   'error.DIOT_NO_ENTREGABLE.sat_batch.too_wide':
     '{who}: el importe {amount} no cabe en un campo numérico de {digits} posiciones.',
   'error.DIOT_NO_ENTREGABLE.sat_batch.iva_without_acts':
@@ -1001,10 +1022,9 @@ export const ES: Record<keyof typeof EN, string> = {
   'diot.finding.operation_type_by_default':
     'El proveedor {name} se declara con tipo de operación {operation} por omisión: no lo tiene capturado. Afínalo si su operación es otra de las que admite el catálogo (§3.1: {allowed}).',
   'diot.finding.foreign_incomplete':
-    'El proveedor {name} se declara como tercero extranjero (05) y le falta: {missing}. El formato pide los tres, y una fila de tipo 05 incompleta la rechaza la autoridad al recibir el archivo, cuando el plazo ya corrió.',
+    'El proveedor {name} se declara como tercero extranjero (05) y le falta: {missing}. El formato pide los dos, y una fila de tipo 05 incompleta la rechaza la autoridad al recibir el archivo, cuando el plazo ya corrió.',
   'diot.finding.foreign_incomplete.tax_id': 'número de identificación fiscal',
   'diot.finding.foreign_incomplete.country': 'país de residencia',
-  'diot.finding.foreign_incomplete.nationality': 'nacionalidad',
   'diot.finding.global_with_rfc':
     'El proveedor {name} está marcado como tercero global (15) y tiene el RFC {rfc} en el expediente. El 15 declara operaciones sin contraparte identificable: se declara con el genérico {generic} y su RFC real no viaja. Revisa si el tipo de tercero es el correcto.',
   'diot.finding.no_rfc_declared_global':
@@ -1676,7 +1696,7 @@ export const ES: Record<keyof typeof EN, string> = {
   'policy.rep_payment_not_recorded.why':
     'Cuando tu proveedor manda el complemento de una factura que pagaste, puedo tomarlo como el registro de ese pago o esperar a que alguien lo confirme. Los despachos que capturan los movimientos del banco a diario quieren confirmar; los que registran directo desde los CFDI quieren que lo tome.',
   'policy.rep_payment_not_recorded.what':
-    'Con «crear_pago» registro el pago y lo aplico a las facturas que nombra el complemento, que es lo que me deja acreditar el IVA que estaba esperando, pero sólo cuando su forma de pago movió dinero: 02, 03, 04 o 28 contra el banco, 01 contra tu única caja. Con cualquier otra forma, o cuando tienes varias cuentas bancarias y el complemento no nombra cuál se movió, el complemento espera a una persona. Con «revision» archivo el complemento y te pregunto.',
+    'Con «crear_pago» registro el pago y lo aplico a las facturas que nombra el complemento, que es lo que me deja acreditar el IVA que estaba esperando, pero sólo cuando su forma de pago movió dinero: 02, 03, 04 o 28 contra el banco, salvo que el complemento de un proveedor pagado con tarjeta de crédito mueve tu tarjeta, y 01 contra tu única caja. Con cualquier otra forma, o cuando tienes varias cuentas bancarias o tarjetas (o ninguna tarjeta para un complemento pagado con tarjeta) y el complemento no nombra cuál se movió, el complemento espera a una persona. Con «revision» archivo el complemento y te pregunto.',
   'policy.rep_payment_not_recorded.if_skipped':
     'Creo el pago. Si también capturas pagos a mano, dímelo; si no, podríamos terminar con el mismo pago dos veces.',
   'policy.rep_payment_not_recorded.option.crear_pago':
@@ -4392,6 +4412,15 @@ export const ES: Record<keyof typeof EN, string> = {
     '{invoice} es del {invoiceDate}: el efectivo aplicado el {date} la saldaría antes de que existiera la venta. Fecha la aplicación el {invoiceDate} o después. No se aplicó nada.',
   'credit_note.advance.exceeds_invoiced_advance':
     'La nota de crédito {note} aplica un anticipo de {requested}, y el cliente {customer} tiene {available} en facturas de anticipo sin aplicar. No se posteó nada. El saldo a cuenta se aplica con `receipt apply`; un anticipo registrado con una póliza se aplica con una póliza.',
+  // #1513 (LIVA art. 7o.): a hand credit note takes the VAT of the price it lowers, and never more than the invoice has left.
+  'credit_note.create.vat_out_of_proportion':
+    'Nota de crédito de {subtotal} sobre la factura {invoice}: se dio un IVA de {vat}, y en la proporción de la factura {invoice} ({invoiceVat} de IVA sobre {invoiceSubtotal}) lleva {expected}. Una devolución o un descuento baja el IVA del precio que baja: omite --tax para tomar {expected}, o escribe uno a no más de 0.01 de él. No se escribió nada.',
+  'credit_note.create.exceeds_invoice_left':
+    'Una nota de crédito de {total} no cabe en la factura {invoice}: la factura es por {invoiced}, las notas de crédito que ya tiene suman {credited} y le quedan {left} por acreditar. Una nota de crédito nunca baja una factura más de lo que le queda. No se escribió nada.',
+  'credit_note.create.tax_required':
+    'Una nota de crédito sin factura ligada necesita su IVA explícito (--tax, 0 si no lleva): sin factura no hay proporción de la cual tomarlo. No se escribió nada.',
+  'credit_note.create.vat_without_relation':
+    'Una nota de crédito que devuelve {vat} de IVA tiene que decir qué operación baja: lígala a su factura con --invoice <ref>, o nombra el CFDI original con --relates-to <uuid>. Sin ninguna de las dos, su IVA es 0. No se escribió nada.',
   // MNE-001-489 (#692): why a received credit note waits for a person.
   'credit_note.received.refusal.not_received': 'El CFDI {note} es de {issuer} para {receiver}: la entidad no es su receptor. Sólo una nota de crédito que un proveedor le emitió a la entidad se contabiliza contra un gasto.',
   'credit_note.received.refusal.not_credit_note': 'El CFDI {note} es tipo {type} con TipoRelacion {relation}. Sólo un tipo E con TipoRelacion 01 (nota de crédito) o 03 (devolución) se contabiliza contra un gasto.',
@@ -4432,6 +4461,9 @@ export const ES: Record<keyof typeof EN, string> = {
     '{bill} es del {billDate}: el efectivo aplicado el {date} lo saldaría antes de que existiera el gasto. Fecha la aplicación el {billDate} o después. No se aplicó nada.',
   'payment.apply.date_period_closed':
     'El pago {payment} no se puede aplicar el {date}: ese día no tiene un periodo fiscal abierto (está en cierre duro, bloqueado o nunca se abrió). Fecha la aplicación en un periodo abierto. No se aplicó nada.',
+  // Decision review #1506: the application entry does not convert a foreign advance yet.
+  'payment.apply.foreign_currency':
+    'El pago {payment} está en {currency} y esta entidad lleva sus libros en {functional}. Su saldo a cuenta se registró al tipo de cambio del pago y cada gasto al suyo, así que aplicarlo exige convertir y asentar una diferencia cambiaria realizada que `payment apply` todavía no asienta: movería {currency} al pasivo como si fueran {functional}. No se aplicó nada. Aplica un pago en {currency} a sus gastos al registrarlo.',
   // MNE-001-458 (#623): a customer advance recorded with its IVA treatment.
   'receipt.advance.treatment_unknown':
     'No conozco el tratamiento de IVA "{value}" para un anticipo: declara uno de {allowed}.',
@@ -4630,6 +4662,15 @@ export const ES: Record<keyof typeof EN, string> = {
   'bank.parse.rate_out_of_range':
     '{flag} va entre 0 y 1, no en porcentaje: 0.16 para el 16%, 0.0125 para el 1.25%, 0 para ' +
     'ninguna. Llegó "{value}".',
+  'bank.parse.withheld_mixed':
+    '--withheld lleva o un importe para el mes (su único abono de interés, o 0 para todos) o un ' +
+    '<transaction-id>=<importe> por abono, no las dos cosas. Llegó: {values}.',
+  'bank.parse.withheld_repeated':
+    '--withheld nombra dos veces el abono {id}: su retención quedaría declarada dos veces.',
+  'bank.parse.rate_retired':
+    '--rate está retirada: el banco retiene la tasa de la LIF sobre el capital, no sobre el interés ' +
+    '(LISR art. 54), así que ninguna tasa tecleada aquí da su retención. Teclea el ISR retenido ' +
+    'que dice el CFDI del banco: --withheld <importe>, o --withheld 0 si no retuvo nada.',
   'bank.parse.account_type_unknown':
     '--type "{value}" no es un tipo de cuenta. Los cinco son: {types}.',
   'bank.parse.account_status_unknown':
@@ -5111,7 +5152,7 @@ export const ES: Record<keyof typeof EN, string> = {
     'El IVA de las comisiones ({vat}) pasó de pendiente de acreditar a IVA acreditable en el mes ' +
     'del cargo. Conserva el CFDI del banco: sin él no procede el acreditamiento.',
   'bank.interest.post.title': 'INTERESES',
-  'bank.interest.post.withholding': 'retención {rate}',
+  'bank.interest.post.withholding': 'ISR retenido según el CFDI del banco',
   'bank.interest.post.nothing_to_post': 'ningún abono que contabilizar',
   'bank.interest.post.totals': 'totales: bruto {gross} · retenido {withheld} · neto {net}',
   'bank.interest.post.confirm':
@@ -5849,7 +5890,7 @@ export const ES: Record<keyof typeof EN, string> = {
   'ap.vendor.create.no_tax_id':
     'No hay identificador fiscal registrado. Un CFDI recibido no podrá casarse con este proveedor y no podrá aparecer en una DIOT ni en un 1099.',
   'ap.vendor.edit.nothing_to_change':
-    'Nada que cambiar. Pasa --name, --contact, --email, --phone o --notes. Las condiciones de pago son `vendor terms set`; los datos bancarios no se editan desde aquí.',
+    'Nada que cambiar. Pasa --name, --contact, --email, --phone, --notes o una opción --diot-*, --foreign-tax-id, --country, --other-jurisdiction o --nationality. Las condiciones de pago son `vendor terms set`; los datos bancarios no se editan desde aquí.',
   'ap.vendor.edit.done': '{number} actualizado ({fields})',
   'ap.vendor.terms.nothing_to_set': 'Nada que fijar. Pasa --terms, --currency, o los dos.',
   'ap.vendor.terms.read_as':
@@ -6863,6 +6904,12 @@ export const ES: Record<keyof typeof EN, string> = {
   'root.onboard.differences':
     'Verificación: {differences, plural, one {# diferencia} other {# diferencias}}, {remoteOnly} sólo en el remoto — revísalas con external_diff_trial_balance en el chat.',
   'root.onboard.draft': 'Saldo inicial en el borrador {draftId} — apruébalo con: mnemosine review',
+  'onboarding.control_balance_refused':
+    'La balanza remota trae saldo en cuentas de control de clientes o proveedores: {accounts}. onboard no las ' +
+    'carga: un saldo agregado no tiene detrás ni factura ni cuenta por pagar, así que cobrarlo o pagarlo después ' +
+    'no mueve nada del IVA que el sistema anterior dejó pendiente, y ar reconcile / ap reconcile nunca cuadran. ' +
+    'Carga la apertura con sus documentos abiertos: mnemosine opening-balance import <balanza.xml> --subledger ' +
+    '<documentos.json>. No se creó nada.',
   'root.outbox.card.title': 'Operación {index}/{total}',
   'root.outbox.card.target': 'destino:',
   'root.outbox.card.operation': 'operación:',
@@ -7175,6 +7222,7 @@ export const ES: Record<keyof typeof EN, string> = {
   'report.trial_balance.balanced': '{footing}   cuadra',
   'report.trial_balance.out_of_balance': '{footing}   DESCUADRADA por {difference}',
   'report.balance_sheet.unbalanced': 'El balance general no cuadra: activo {assets} contra pasivo más capital {total}, una diferencia de {difference}. El propio mayor es inconsistente a esta fecha; corre `mnemosine entry check` y concilia los auxiliares antes de confiar en cualquier estado.',
+  'report.balance_sheet.unswept_prior_years': 'El resultado {count, plural, one {del ejercicio} other {de los ejercicios}} {years} ({amount}) no se ha traspasado con su asiento de cierre, así que se presenta aparte de la utilidad (pérdida) del ejercicio. Registra el cierre de {count, plural, one {ese ejercicio} other {esos ejercicios}}.',
   'report.income_statement.period_required': 'Un estado de resultados cubre un periodo. Pasa --period <expr>, o --since y --until juntos.',
   'report.compare.unknown': 'La columna comparativa se compara con prior-year o prior-period; se recibió "{value}".',
   'report.compare.scope': 'Columna comparativa ({basis}): {dates}',
@@ -7653,6 +7701,13 @@ export const ES: Record<keyof typeof EN, string> = {
     '{count} documento(s) de clientes dicen "ivaPending": false, {tax} de IVA que el sistema anterior ya había ' +
     'causado: conservan su tasa, la apertura no aparca ese IVA, y cobrarlos no causa nada: {documents}.',
   // ---- end of MNE-001-946 ----
+  // ---- #1510: a reload voids the untouched invoices of the reversed opening it no longer brings ----
+  'migration.opening.receivable_orphans_voided':
+    'La apertura reversada dejó {count} factura(s) de clientes sin cobrar que esta carga no trae otra vez; ' +
+    'se anulan en el mismo acto para que nadie cobre una cuenta por cobrar reversada: {documents}.',
+  'migration.opening.receivable_orphan_changed':
+    'Una factura de clientes de la apertura reversada cambió mientras se cargaba la apertura; no se escribió nada.',
+  // ---- end of #1510 ----
   // ---- MNE-001-1005 (#1078): an open payable whose IVA the previous system already credited ----
   'migration.opening.payable_iva_settled':
     '{count} documento(s) de proveedores dicen "ivaPending": false, {tax} de IVA que el sistema anterior ya había ' +
@@ -8140,6 +8195,12 @@ export const ES: Record<keyof typeof EN, string> = {
   'filing.workpaper.withheld_vat.finding_nothing_withheld':
     'Ningún IVA retenido a proveedores cuenta en {period}: --withheld-vat-remitted {period}:{acknowledgement} no acredita nada.',
   // ==== end of MNE-001-909 ====
+  // ==== Decision review #1505 · the provisional ISR leaves out the book gain on an asset sale ====
+  'filing.workpaper.isr.finding_asset_sale_fiscal_gain':
+    '{asset} {name} se vendió el {date} en {proceeds} sin IVA (póliza {entry}), con un resultado contable de {book_result}. El papel deja ese resultado contable fuera de los ingresos nominales: el art. 18 fr. IV de la LISR acumula la ganancia fiscal, el precio menos la parte del monto original de la inversión aún no deducida, actualizada por INPC (art. 31), y este sistema todavía no la calcula (MNE-001-1045). El papel se detiene para que la ganancia contable no se declare en su lugar: calcula la ganancia fiscal de esta venta y súmala a los ingresos nominales de la declaración. Una pérdida fiscal se deduce en la declaración anual, no en el pago provisional.',
+  'filing.workpaper.isr.finding_asset_gain_untraced':
+    'La cuenta de utilidad en venta de activo {accounts} se movió en el ejercicio por pólizas que no son una venta registrada con `asset dispose`: {entries}. El papel deja esa cuenta fuera de los ingresos nominales, porque lleva una ganancia contable y el art. 18 fr. IV de la LISR acumula la fiscal, y sin un activo nombrado no puede saber de qué venta se trata. Registra la venta con `asset dispose --proceeds`, o lleva el importe a la cuenta de ingresos que le corresponde.',
+  // ==== end of decision review #1505 ====
   // ==== MNE-001-577 · filing record (issue #308, part 3/3) ====
   'help.filing.record.description':
     'Registra una declaración mensual de IVA ya presentada en el portal del SAT: su acuse, lo que quedó a cargo o a favor, su pago y los saldos que acreditó',
@@ -9019,9 +9080,12 @@ export const ES: Record<keyof typeof EN, string> = {
     'a favor de la entidad, nunca como gasto',
   'help.bank.interest.post.argument.account': 'cuenta bancaria cuyos intereses se contabilizan (nombre o id)',
   'help.bank.interest.post.option.period': 'mes cuyos intereses se contabilizan',
+  'help.bank.interest.post.option.withheld':
+    'ISR retenido que dice el CFDI del banco, como importe (750.00); 0 si no retuvo nada. Con varios ' +
+    'abonos en el mes, un <transaction-id>=<importe> por abono. El banco retiene sobre el capital ' +
+    '(LISR art. 54): se lee, nunca se calcula desde el interés',
   'help.bank.interest.post.option.rate':
-    'tasa de RETENCIÓN de ISR que aplicó el banco, como fracción (0.0125 para el 1.25%); 0 si no retuvo ' +
-    'nada. NO es la tasa de interés: el interés es el que dice el estado de cuenta',
+    'retirada: el banco retiene sobre el capital, no sobre el interés; usa --withheld',
   'help.bank.interest.post.option.json': 'salida en JSON',
   'help.bank.check.description':
     'Los cheques en papel como hecho fiscal: cuándo el banco pagó de verdad un cheque, que bajo la LIVA es ' +
@@ -9331,7 +9395,8 @@ export const ES: Record<keyof typeof EN, string> = {
     'Crea una nota de crédito en BORRADOR, ligada a su factura (vínculo fiscal) o suelta con un cliente explícito',
   'help.credit_note.create.option.type': 'uno de: {types}',
   'help.credit_note.create.option.amount': 'subtotal del crédito, antes de impuestos',
-  'help.credit_note.create.option.tax': 'parte de impuesto (IVA) del crédito',
+  'help.credit_note.create.option.tax':
+    'impuesto (IVA) del crédito; con --invoice, por omisión el de la proporción de la factura, y a lo más 0.01 distinto; sin ella, es obligatorio (en libros mexicanos, 0 salvo que --relates-to nombre el CFDI)',
   'help.credit_note.create.option.invoice':
     'la factura que acredita esta nota (recomendado: de ella depende el lado del IVA)',
   'help.credit_note.create.option.customer': 'el cliente, cuando no hay factura ligada',
@@ -9575,7 +9640,7 @@ export const ES: Record<keyof typeof EN, string> = {
   'help.vendor.create.option.is_1099': 'marca al proveedor para una declaración informativa de EE. UU.',
   'help.vendor.create.option.json': 'salida en JSON',
   'help.vendor.edit.description':
-    'Cambia los datos no bancarios ni fiscales de un proveedor, y deja un registro de auditoría',
+    'Cambia los datos no bancarios de un proveedor y su identidad en la DIOT (el identificador fiscal es `vendor tax set`), y deja un registro de auditoría',
   'help.vendor.edit.argument.vendor': 'número, nombre o id del proveedor',
   'help.vendor.edit.option.name': 'nueva razón social',
   'help.vendor.edit.option.contact': 'nueva persona de contacto',
@@ -9596,6 +9661,32 @@ export const ES: Record<keyof typeof EN, string> = {
     'Cambiar el RFC de un cliente requiere un motivo (--reason): queda en el rastro de auditoría junto con el valor anterior y el nuevo. No se escribió nada.',
   'error.RESOURCE_ALREADY_EXISTS.customer.tax_id_taken':
     'El RFC {taxId} ya es del cliente {number} {name} de esta entidad. Dos clientes con un mismo RFC son un contribuyente dado de alta dos veces: corrige el registro que corresponde. No se escribió nada.',
+  // ==== Decision review #1516 · the DIOT identity of a vendor, written by vendor create|edit and REST ====
+  'help.vendor.diot.option.party_type':
+    'tipo de tercero de la DIOT: 04 nacional, 05 extranjero, 15 global; none = sin declarar (el 04 se infiere de un RFC válido)',
+  'help.vendor.diot.option.operation_type':
+    'tipo de operación de la DIOT (§3.1): el 04 admite 02, 03, 06, 08 u 85; el 05, 02, 03 o 07; el 15, ninguno (el 87 va implícito); none = sin declarar',
+  'help.vendor.diot.option.foreign_tax_id': 'número de identificación fiscal del proveedor extranjero, hasta 40 caracteres',
+  'help.vendor.diot.option.country': 'país de residencia fiscal, una clave del catálogo §5 de la DIOT (USA, CAN, DEU…; ZZZ para otro)',
+  'help.vendor.diot.option.other_jurisdiction': 'sólo con --country ZZZ: el lugar de la jurisdicción fiscal, hasta 300 caracteres',
+  'help.vendor.diot.option.nationality': 'nacionalidad, opcional: el layout 2025 de la DIOT no la pide',
+  'error.VALIDATION_ERROR.vendor.diot.party_type_unknown':
+    'El tipo de tercero "{value}" de la DIOT no es uno de {allowed} (§3.1). No se escribió nada.',
+  'error.VALIDATION_ERROR.vendor.diot.operation_type_unknown':
+    'El tipo de operación "{value}" de la DIOT no es uno de {allowed} (§3.1). No se escribió nada.',
+  'error.VALIDATION_ERROR.vendor.diot.global_operation':
+    'Un tercero global (15) se declara con la operación 87, que se sigue de su tipo: deja vacío su tipo de operación en vez de {operation}. No se escribió nada.',
+  'error.VALIDATION_ERROR.vendor.diot.operation_not_allowed':
+    'El tipo de tercero {partyType} no admite el tipo de operación {operation}: el layout 2025 de la DIOT le acepta {allowed} (§3.1). No se escribió nada.',
+  'error.VALIDATION_ERROR.vendor.diot.too_long': '{field} admite hasta {max} caracteres. No se escribió nada.',
+  'error.VALIDATION_ERROR.vendor.diot.country_unknown':
+    'El país "{country}" no es una clave del catálogo de países de la DIOT (§5, p. ej. USA; ZZZ para otro). No se escribió nada.',
+  'error.VALIDATION_ERROR.vendor.diot.jurisdiction_missing':
+    'El país ZZZ (Otro) pide el lugar de la jurisdicción fiscal (§3.1): pásalo con --other-jurisdiction. No se escribió nada.',
+  'error.VALIDATION_ERROR.vendor.diot.jurisdiction_without_zzz':
+    'El lugar de la jurisdicción fiscal sólo va con el país ZZZ (§3.1), y el país es "{country}": bórralo, o pon el país en ZZZ. No se escribió nada.',
+  'error.VALIDATION_ERROR.vendor.diot.foreign_incomplete':
+    'Un tercero extranjero (05) se declara con su número de identificación fiscal y su país (§3.1): hacen falta los dos. No se escribió nada.',
   // ==== MNE-001-664 · the tax id of a vendor is corrected (issue #607) ====
   'error.VALIDATION_ERROR.vendor.tax_id_reason_required':
     'Corregir el identificador fiscal de un proveedor requiere un motivo: queda en el rastro de auditoría junto con el valor anterior y el nuevo. No se escribió nada.',
@@ -10575,6 +10666,7 @@ export const ES: Record<keyof typeof EN, string> = {
   'report.section.expenses': 'Gastos',
   // Both words, always. The label does not depend on the sign.
   'report.section.result_of_the_period': 'Utilidad (pérdida) del ejercicio',
+  'report.section.unswept_prior_years': 'Resultados de ejercicios anteriores sin traspasar',
   'report.category.current_assets': 'Activo circulante',
   'report.category.non_current_assets': 'Activo no circulante',
   'report.category.current_liabilities': 'Pasivo a corto plazo',

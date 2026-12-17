@@ -1402,31 +1402,78 @@ export function buildBalanceSheetSection(
 
 /**
  * The net result of every temporary account, from inception through the
- * cutoff, as a debit-positive figure.
+ * cutoff, as a debit-positive figure, split at the start of the cutoff's
+ * fiscal year (#1504).
  *
  * Summing from inception rather than from the start of the fiscal year is
  * deliberate and is what makes the statement foot unconditionally: a closing
  * entry debits revenue and credits expense, so a year that HAS been closed
  * nets to zero here and its result is already sitting in retained earnings.
  * What survives is exactly the result not yet swept — which is precisely what
- * equity is missing. No fiscal-year lookup, and no double count when a prior
- * year was closed.
+ * equity is missing. No double count when a prior year was closed.
+ *
+ * The split is presentation only. NIF B-6 / C-11 present the accumulated
+ * results apart from the result of the year not yet closed, and many firms
+ * post the prior year's closing entry months after year end: until then the
+ * inception sum carried two years on the line of the result of the period.
+ * The boundary is the one `fiscalYearBounds` gives `comparedCutoff`: the end
+ * of the last fiscal year ended before the cutoff. Lines dated on or before
+ * it are `prior_years`, and `years` names each fiscal year that still nets
+ * to something, for the warning. One query, so the statement still costs two.
  */
-export async function queryUnclosedEarnings(
+export interface UnclosedEarnings {
+  /** Inception through the cutoff, debit-positive. */
+  total: string;
+  /** The part dated on or before `prior_end`: years whose closing entry is not posted. */
+  prior_years: string;
+  /** End of the last fiscal year ended before the cutoff; null when there is none. */
+  prior_end: string | null;
+  /** `year_number` of each fiscal year through `prior_end` whose result is not swept. */
+  years: number[];
+}
+
+export async function queryUnclosedEarningsByYear(
   entityId: string,
   asOfDate: string
-): Promise<string> {
-  const result = await query<{ balance: string }>(
-    `SELECT COALESCE(SUM(COALESCE(jel.debit_amount, 0) - COALESCE(jel.credit_amount, 0)), 0) AS balance
-     FROM accounts a
-     JOIN journal_entry_lines jel ON jel.account_id = a.id
-     JOIN journal_entries je ON je.id = jel.journal_entry_id
-      AND je.status = 'posted' AND je.entry_date <= $2
-     WHERE a.entity_id = $1
-       AND a.account_type IN ('revenue', 'expense', 'contra_revenue')`,
+): Promise<UnclosedEarnings> {
+  // `contra_revenue` is not in accounts' CHECK (001): it never matched.
+  const result = await query<{ balance: string; prior_years?: string; prior_end?: string | null; years?: number[] | null }>(
+    `WITH lines AS (
+       SELECT je.entry_date,
+              COALESCE(SUM(COALESCE(jel.debit_amount, 0) - COALESCE(jel.credit_amount, 0)), 0) AS net
+       FROM accounts a
+       JOIN journal_entry_lines jel ON jel.account_id = a.id
+       JOIN journal_entries je ON je.id = jel.journal_entry_id
+        AND je.status = 'posted' AND je.entry_date <= $2
+       WHERE a.entity_id = $1
+         AND a.account_type IN ('revenue', 'expense')
+       GROUP BY je.entry_date
+     ), bound AS (
+       SELECT MAX(end_date) AS prior_end FROM fiscal_years WHERE entity_id = $1 AND end_date < $2
+     )
+     SELECT COALESCE((SELECT SUM(net) FROM lines), 0) AS balance,
+            COALESCE((SELECT SUM(net) FROM lines WHERE entry_date <= b.prior_end), 0) AS prior_years,
+            b.prior_end::text AS prior_end,
+            (SELECT array_agg(fy.year_number ORDER BY fy.start_date)
+               FROM fiscal_years fy
+              WHERE fy.entity_id = $1 AND fy.end_date <= b.prior_end
+                AND (SELECT COALESCE(SUM(l.net), 0) FROM lines l
+                      WHERE l.entry_date BETWEEN fy.start_date AND fy.end_date) <> 0) AS years
+       FROM bound b`,
     [entityId, asOfDate]
   );
-  return result.rows[0]?.balance ?? '0';
+  const row = result.rows[0];
+  return {
+    total: row?.balance ?? '0',
+    prior_years: row?.prior_years ?? '0',
+    prior_end: row?.prior_end ?? null,
+    years: row?.years ?? [],
+  };
+}
+
+/** The whole unswept result, debit-positive: `queryUnclosedEarningsByYear(...).total`. */
+export async function queryUnclosedEarnings(entityId: string, asOfDate: string): Promise<string> {
+  return (await queryUnclosedEarningsByYear(entityId, asOfDate)).total;
 }
 
 // CONTRIBUTED CAPITAL, THEN EARNED CAPITAL (MNE-001-652 · #597)
@@ -1437,14 +1484,15 @@ export async function queryUnclosedEarnings(
 // is an accumulated result not yet swept, so it is earned capital as well. One
 // rule, not a choice: no panel key (#597, comment of 24 Nov).
 //
-// `equity` is contributed capital (346's COMMENT). Earned capital spans three
+// `equity` is contributed capital (346's COMMENT). Earned capital spans four
 // subsections, so it gets its own total, `BalanceSheetReport.earned_capital`.
 // Inside it the order follows the chart's numbering: reserves and results
-// (3150-3300), the unswept result, ORI (3600). Ordered by key, never by an
+// (3150-3300), the results of prior years not yet swept, the unswept result of
+// the year, ORI (3600). Ordered by key, never by an
 // account code: a chart that numbers ORI first must still print it last.
 
 /** Equity's subsections, in the order the statement presents them. */
-const EQUITY_ORDER = ['equity', 'earned_capital', 'result_of_the_period', 'ori'] as const;
+const EQUITY_ORDER = ['equity', 'earned_capital', 'unswept_prior_years', 'result_of_the_period', 'ori'] as const;
 
 /** The subsections that NIF C-11 counts as earned capital. */
 export const EARNED_CAPITAL_SUBSECTIONS: readonly string[] = EQUITY_ORDER.slice(1);
@@ -1464,6 +1512,13 @@ export interface BalanceSheetReport {
   equity: BalanceSheetSection;
   /** Reserves, accumulated results, the result of the period and ORI (NIF C-11). */
   earned_capital: EarnedCapital;
+  /**
+   * Present only when a fiscal year ended before the cutoff still has a result
+   * not swept by its closing entry (#1504): `amount` in equity's natural sign,
+   * the line `unswept_prior_years` of equity; `through` the end of the last
+   * fiscal year before the cutoff; `years` the fiscal years it comes from.
+   */
+  unswept_prior_years?: { amount: string; through: string; years: number[] };
   total_liabilities_and_equity: string;
   /** assets.total − (liabilities.total + equity.total). Zero when the books are sound. */
   out_of_balance: string;
@@ -1483,17 +1538,29 @@ export async function getBalanceSheet(
 
   // The result of the period belongs to the owners, so it is presented inside
   // equity. Without it the statement is short by exactly the unclosed result
-  // and cannot foot — which is what it did before this line existed.
-  const unclosed = await queryUnclosedEarnings(entityId, opts.asOfDate);
-  const earnings = new Decimal(unclosed).times(-1); // debit-positive → equity's natural sign
-  if (!earnings.isZero()) {
-    equity.subsections.push({
+  // and cannot foot — which is what it did before this line existed. The part
+  // of earlier fiscal years whose closing entry is not posted yet is its own
+  // line: it is not the result of this period (#1504).
+  const unclosed = await queryUnclosedEarningsByYear(entityId, opts.asOfDate);
+  // debit-positive → equity's natural sign
+  const priorYears = new Decimal(unclosed.prior_years).times(-1);
+  const earnings = new Decimal(unclosed.total).minus(unclosed.prior_years).times(-1);
+  const unswept = [
+    {
+      key: 'unswept_prior_years',
+      name: 'Unswept Prior Years',
+      amount: priorYears,
+    },
+    {
       key: 'result_of_the_period',
       name: 'Result Of The Period',
-      total: earnings.toFixed(scale),
-      accounts: [],
-    });
-    equity.total = new Decimal(equity.total).plus(earnings).toFixed(scale);
+      amount: earnings,
+    },
+  ];
+  for (const { amount, ...line } of unswept) {
+    if (amount.isZero()) continue;
+    equity.subsections.push({ ...line, total: amount.toFixed(scale), accounts: [] });
+    equity.total = new Decimal(equity.total).plus(amount).toFixed(scale);
   }
 
   // A stable sort: a category outside both components keeps its code order,
@@ -1521,6 +1588,15 @@ export async function getBalanceSheet(
       total: earned.reduce((sum, s) => sum.plus(s.total), new Decimal(0)).toFixed(scale),
       subsections: earned.map((s) => s.key),
     },
+    ...(priorYears.isZero()
+      ? {}
+      : {
+          unswept_prior_years: {
+            amount: priorYears.toFixed(scale),
+            through: unclosed.prior_end!,
+            years: unclosed.years,
+          },
+        }),
     total_liabilities_and_equity: totalLiabilitiesAndEquity,
     out_of_balance: outOfBalance.toFixed(scale),
     is_balanced: outOfBalance.isZero(),
@@ -2375,9 +2451,43 @@ export async function queryIepsTakenByRows(
 // ------------------------------------------------------------
 
 /**
+ * SQL: a bank account's GL line in the account's own currency, debit-positive
+ * (`amount`), and the condition that keeps only the lines that count in that
+ * currency (`counts`). `line` and `bank` are the aliases of
+ * `journal_entry_lines` and `bank_accounts`, `entityParam` the placeholder of
+ * the entity id (the functional currency is read in the SQL, as in
+ * `bookAmountDueSql`).
+ *
+ * Decision review #1501 · RCFF art. 33 apartado A fr. IV and apartado B fr.
+ * XIV: deposits and withdrawals are reconciled against the bank's statement,
+ * and a foreign-currency account's statement is in that currency. Such an
+ * account reads its lines' foreign columns in its own currency; a line with no
+ * foreign amount in it (the closing revaluation, which moves only the
+ * functional book value) is no money the bank moved and is left out. An
+ * account in the functional currency reads the functional columns, as before.
+ * One expression for the book balance and both book-item readers, so the
+ * three never weigh a line differently.
+ */
+export function bankLineInAccountCurrencySql(
+  line: string,
+  bank: string,
+  entityParam: string
+): { amount: string; counts: string } {
+  const functional = `(SELECT functional_currency FROM legal_entities WHERE id = ${entityParam})`;
+  return {
+    amount:
+      `CASE WHEN ${bank}.currency_code = ${functional} ` +
+      `THEN COALESCE(${line}.debit_amount, 0) - COALESCE(${line}.credit_amount, 0) ` +
+      `ELSE COALESCE(${line}.foreign_debit, 0) - COALESCE(${line}.foreign_credit, 0) END`,
+    counts: `(${bank}.currency_code = ${functional} OR ${line}.currency_code = ${bank}.currency_code)`,
+  };
+}
+
+/**
  * The book balance of a bank account up to a date: the posted lines on its
  * GL account, debit-positive and cumulative (not the period's movement, since
- * the bank's balance is cumulative too), closing entries included.
+ * the bank's balance is cumulative too), closing entries included. In the
+ * account's own currency (`bankLineInAccountCurrencySql`, #1501).
  *
  * Both ends are bound to the entity, as in book-items: the link between the
  * bank account and the ledger is `gl_account_id`, and a mis-captured mapping
@@ -2395,13 +2505,15 @@ export async function queryBankBookBalanceAsOf(
   asOf: string,
   client?: pg.PoolClient
 ): Promise<string> {
-  const text = `SELECT COALESCE(SUM(COALESCE(l.debit_amount, 0) - COALESCE(l.credit_amount, 0)), 0)::text AS balance
+  const inAccountCurrency = bankLineInAccountCurrencySql('l', 'ba', '$2');
+  const text = `SELECT COALESCE(SUM(${inAccountCurrency.amount}), 0)::text AS balance
                  FROM journal_entry_lines l
                  JOIN journal_entries j ON j.id = l.journal_entry_id
                  JOIN bank_accounts ba ON ba.gl_account_id = l.account_id
                 WHERE ba.id = $1 AND ba.entity_id = $2 AND j.entity_id = $2
                   AND j.status = 'posted'
-                  AND j.entry_date <= $3::date`;
+                  AND j.entry_date <= $3::date
+                  AND ${inAccountCurrency.counts}`;
   const values = [bankAccountId, entityId, asOf];
   const r = client
     ? await client.query<{ balance: string }>(text, values)
@@ -3277,7 +3389,9 @@ SELECT le.tenant_id, b.id AS bill_id, b.entity_id, le.name AS entity_name, b.bil
  * projection reads by the alias it had there. `accountSql` and `entitySql` are
  * the caller's expressions for the account and the entity the entries belong
  * to (for that projection, `b.gl_account_id` and `b.entity_id`). An account
- * without posted lines reads as zero.
+ * without posted lines reads as zero. With `bankAlias`, the alias of the
+ * `bank_accounts` row whose GL account it is, the balance is read in that bank
+ * account's currency (`bankLineInAccountCurrencySql`, #1501).
  *
  * COALESCE per side, not over the difference: migration 001 makes
  * `debit_amount` and `credit_amount` mutually exclusive by CHECK, so a credit
@@ -3285,7 +3399,19 @@ SELECT le.tenant_id, b.id AS bill_id, b.entity_id, le.name AS entity_name, b.bil
  * skips. Subtracting that way read zero for any account with movements, the
  * worst way to be wrong: it looks like a balance.
  */
-export function postedBalanceOnAccountSql(accountSql: string, entitySql: string): string {
+export function postedBalanceOnAccountSql(accountSql: string, entitySql: string, bankAlias?: string): string {
+  if (bankAlias !== undefined) {
+    // #1501: as a bank account's balance, in the account's own currency, the
+    // one its statement and `current_balance` are in.
+    const inAccountCurrency = bankLineInAccountCurrencySql('l', bankAlias, entitySql);
+    return `SELECT COALESCE(SUM(${inAccountCurrency.amount}), 0) AS saldo
+        FROM journal_entry_lines l
+        JOIN journal_entries j ON j.id = l.journal_entry_id
+       WHERE l.account_id = ${accountSql}
+         AND j.entity_id = ${entitySql}
+         AND j.status = 'posted'
+         AND ${inAccountCurrency.counts}`;
+  }
   return `SELECT COALESCE(SUM(COALESCE(l.debit_amount, 0) - COALESCE(l.credit_amount, 0)), 0) AS saldo
         FROM journal_entry_lines l
         JOIN journal_entries j ON j.id = l.journal_entry_id

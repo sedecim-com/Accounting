@@ -3786,8 +3786,9 @@ Commands:
                                   flags
   create|crear [options] <name>   Register a vendor with its tax id, terms,
                                   currency and default expense account
-  edit|editar [options] <vendor>  Change the non-banking, non-fiscal details of
-                                  a vendor, leaving an audit row
+  edit|editar [options] <vendor>  Change the non-banking details of a vendor and
+                                  its DIOT identity (the tax id is `vendor tax
+                                  set`), leaving an audit row
   terms|terminos                  Payment terms
   tax|fiscal                      The tax id a vendor is identified by
   w9                              The Form W-9 a US payee gives its payer
@@ -3868,33 +3869,38 @@ Usage: mnemosine vendor create|crear [options] <name>
 Register a vendor with its tax id, terms, currency and default expense account
 
 Arguments:
-  name                      company name
+  name                                            company name
 
 Options:
-  -e, --entity <idOrName>   legal entity to operate on (defaults to the active
-                            one)
-  -t, --tenant <id>         tenant (firm) whose data to scope to
-  -u, --user <email>        acting user, for attribution and permissions
-  --tax-id <id>             RFC (Mexico), EIN (USA) or VAT number
-  --tax-id-type <type>      rfc | ein | vat (defaults from the entity's country)
-  --contact <name>          contact person
-  --email <address>         contact email
-  --phone <number>          contact phone
-  --terms <text>            payment terms: "Net 30", "2/10 Net 30", "Due on
-                            receipt" (default: "Net 30")
-  --currency <code>         3-letter ISO code (defaults to the entity's
-                            functional currency)
-  --default-account <code>  default expense account, by code
-  --1099                    flag the vendor for a US information return
-  --json                    JSON output
-  -y, --yes                 skip the confirmation prompt
-  -h, --help                display help for command
+  -e, --entity <idOrName>                         legal entity to operate on (defaults to the active one)
+  -t, --tenant <id>                               tenant (firm) whose data to scope to
+  -u, --user <email>                              acting user, for attribution and permissions
+  --tax-id <id>                                   RFC (Mexico), EIN (USA) or VAT number
+  --tax-id-type <type>                            rfc | ein | vat (defaults from the entity's country)
+  --contact <name>                                contact person
+  --email <address>                               contact email
+  --phone <number>                                contact phone
+  --terms <text>                                  payment terms: "Net 30", "2/10 Net 30", "Due on receipt" (default: "Net 30")
+  --currency <code>                               3-letter ISO code (defaults to the entity's functional currency)
+  --default-account <code>                        default expense account, by code
+  --1099                                          flag the vendor for a US information return
+  --diot-party-type <04|05|15|none>               DIOT third-party type: 04 national, 05 foreign, 15 global; none = not declared (04 is inferred from a valid RFC)
+  --diot-operation-type <02|03|06|07|08|85|none>  DIOT operation type (§3.1): 04 takes 02, 03, 06, 08 or 85; 05 takes 02, 03 or 07; 15 takes none (87 is implied); none = not declared
+  --foreign-tax-id <id>                           a foreign supplier's tax identification number, up to 40 characters
+  --country <key>                                 country of tax residence, a key of the DIOT §5 catalogue (USA, CAN, DEU…; ZZZ for other)
+  --other-jurisdiction <text>                     with --country ZZZ only: the place of the tax jurisdiction, up to 300 characters
+  --nationality <text>                            nationality, optional: the 2025 DIOT layout does not ask for it
+  --json                                          JSON output
+  -y, --yes                                       skip the confirmation prompt
+  -h, --help                                      display help for command
 
 Examples:
   # A Mexican vendor, with its RFC, terms and default expense account.
   mnemosine vendor create "Papeleria del Centro SA de CV" --tax-id PCE180412TF4 --terms "Net 30" --currency MXN --default-account 6100
   # A US vendor flagged for an information return.
   mnemosine vendor create "Northwind Supplies LLC" --tax-id 47-1234567 --tax-id-type ein --currency USD --1099
+  # A foreign supplier of a Mexican entity, declared in the DIOT as type 05.
+  mnemosine vendor create "Northwind Supplies LLC" --diot-party-type 05 --diot-operation-type 07 --foreign-tax-id 12-3456789 --country USA
 ```
 
 ### `mnemosine vendor edit` (alias: editar)
@@ -3902,30 +3908,38 @@ Examples:
 ```
 Usage: mnemosine vendor edit|editar [options] <vendor>
 
-Change the non-banking, non-fiscal details of a vendor, leaving an audit row
+Change the non-banking details of a vendor and its DIOT identity (the tax id is
+`vendor tax set`), leaving an audit row
 
 Arguments:
-  vendor                   vendor number, name or id
+  vendor                                          vendor number, name or id
 
 Options:
-  -e, --entity <idOrName>  legal entity to operate on (defaults to the active
-                           one)
-  -t, --tenant <id>        tenant (firm) whose data to scope to
-  -u, --user <email>       acting user, for attribution and permissions
-  --name <text>            new company name
-  --contact <name>         new contact person
-  --email <address>        new email
-  --phone <number>         new phone
-  --notes <text>           replace the notes
-  --reason <text>          why the change was made; recorded in the audit trail
-  -y, --yes                skip the confirmation prompt
-  -h, --help               display help for command
+  -e, --entity <idOrName>                         legal entity to operate on (defaults to the active one)
+  -t, --tenant <id>                               tenant (firm) whose data to scope to
+  -u, --user <email>                              acting user, for attribution and permissions
+  --name <text>                                   new company name
+  --contact <name>                                new contact person
+  --email <address>                               new email
+  --phone <number>                                new phone
+  --notes <text>                                  replace the notes
+  --diot-party-type <04|05|15|none>               DIOT third-party type: 04 national, 05 foreign, 15 global; none = not declared (04 is inferred from a valid RFC)
+  --diot-operation-type <02|03|06|07|08|85|none>  DIOT operation type (§3.1): 04 takes 02, 03, 06, 08 or 85; 05 takes 02, 03 or 07; 15 takes none (87 is implied); none = not declared
+  --foreign-tax-id <id>                           a foreign supplier's tax identification number, up to 40 characters
+  --country <key>                                 country of tax residence, a key of the DIOT §5 catalogue (USA, CAN, DEU…; ZZZ for other)
+  --other-jurisdiction <text>                     with --country ZZZ only: the place of the tax jurisdiction, up to 300 characters
+  --nationality <text>                            nationality, optional: the 2025 DIOT layout does not ask for it
+  --reason <text>                                 why the change was made; recorded in the audit trail
+  -y, --yes                                       skip the confirmation prompt
+  -h, --help                                      display help for command
 
 Examples:
   # Contact data, with the reason that lands in the audit row.
   mnemosine vendor edit "Papeleria del Centro" --email cobranza@papeleriadelcentro.mx --reason "Aviso de cambio del proveedor"
   # Change who to talk to and how to reach them.
   mnemosine vendor edit "Papeleria del Centro" --contact "Laura Zepeda" --phone "5555123344"
+  # The DIOT identity of a foreign supplier resident in a jurisdiction the catalogue lists as ZZZ.
+  mnemosine vendor edit "Offshore Supplies Ltd" --diot-party-type 05 --diot-operation-type 03 --foreign-tax-id 998877 --country ZZZ --other-jurisdiction "Isla Sintetica"
 ```
 
 ### `mnemosine vendor terms` (alias: terminos)
@@ -5968,7 +5982,10 @@ Options:
   -u, --user <email>       acting user, for attribution and permissions
   --type <type>            one of: devolucion, descuento, correccion, anticipo
   --amount <amount>        subtotal of the credit, before tax
-  --tax <amount>           tax (IVA) portion of the credit (default: "0")
+  --tax <amount>           tax (IVA) of the credit; with --invoice it defaults
+                           to the invoice's proportion and may differ from it by
+                           0.01 at most; without, it is required (on Mexican
+                           books, 0 unless --relates-to names the CFDI)
   --invoice <ref>          the invoice this note credits (recommended: it drives
                            the IVA side)
   --customer <ref>         customer, when there is no linked invoice
@@ -5982,8 +5999,8 @@ Options:
   -h, --help               display help for command
 
 Examples:
-  # A return tied to its invoice: the link is what drives the IVA side.
-  mnemosine credit-note create --type devolucion --invoice INV-2026-00042 --amount 5000.00 --tax 800.00 --memo "Devolucion de 4 piezas"
+  # A return tied to its invoice: with no --tax it takes the invoice's IVA proportion (5000.00 at 16 % -> 800.00).
+  mnemosine credit-note create --type devolucion --invoice INV-2026-00042 --amount 5000.00 --memo "Devolucion de 4 piezas"
   # A discount when the original invoice is not in the system, only its CFDI.
   mnemosine credit-note create --type descuento --customer "Grupo Alameda" --amount 2500.00 --tax 400.00 --relates-to 3F2504E0-4F89-11D3-9A0C-0305E82C3301
 ```
@@ -7705,10 +7722,14 @@ Options:
   -t, --tenant <id>        tenant (firm) whose data to scope to
   -u, --user <email>       acting user, for attribution and permissions
   --period <YYYY-MM>       month whose interest to post
-  --rate <rate>            ISR WITHHOLDING rate the bank applied, as a fraction
-                           (0.0125 for 1.25%); 0 when it withheld nothing. This
-                           is NOT the interest rate: the interest is what the
-                           statement says
+  --withheld <amount>      ISR withheld that the bank’s CFDI states, as an
+                           amount (750.00); 0 when it withheld nothing. With
+                           several credits in the month, one
+                           <transaction-id>=<amount> per credit. The bank
+                           withholds on the capital (LISR art. 54): read it,
+                           never compute it from the interest
+  --rate <rate>            retired: the bank withholds on the capital, not on
+                           the interest; use --withheld
   --json                   JSON output
   -y, --yes                skip the confirmation prompt
   --dry-run                compute and show the full effect; write nothing and
@@ -7720,11 +7741,14 @@ Options:
 Examples:
   # July's interest as income at its GROSS amount, and the ISR the bank
   # withheld as a payment in the entity's favour, never as an expense.
-  # --rate is the WITHHOLDING rate, not the interest rate: the interest is
-  # whatever the statement says it was.
-  mnemosine bank interest post "BBVA Operativa MXN" --period 2026-07 --rate 0.0125
+  # --withheld is the ISR withheld that the bank's CFDI states: the bank
+  # withholds on the capital (LISR art. 54), so it is read, never computed
+  # from the interest. 7,583.33 credited + 750.00 withheld = 8,333.33 income.
+  mnemosine bank interest post "BBVA Operativa MXN" --period 2026-07 --withheld 750.00
   # A month in which the bank withheld nothing, rehearsed first.
-  mnemosine bank interest post "BBVA Operativa MXN" --period 2026-07 --rate 0 --dry-run
+  mnemosine bank interest post "BBVA Operativa MXN" --period 2026-07 --withheld 0 --dry-run
+  # Several credits in the month: the CFDI's withholding of each one, by id.
+  mnemosine bank interest post "BBVA Operativa MXN" --period 2026-07 --withheld <id-1>=500.00 --withheld <id-2>=250.00
 ```
 
 ### `mnemosine bank check` (alias: cheque)

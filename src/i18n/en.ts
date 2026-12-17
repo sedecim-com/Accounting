@@ -473,6 +473,17 @@ export const EN = {
     'transactions[{index}] ({reference}) states {amount}, finer than the minor unit of {currency} ({decimals} decimals), the currency of the account "{account}". Nothing was imported: the books post {currency} at its minor unit, so this movement would never reach them. Send the amount at the minor unit.',
   // ---- end of MNE-001-1020 ----
 
+  // ---- #1501 · bank interest post takes the ISR withheld that the bank's CFDI states (LISR art. 54), treasury-posting.ts ----
+  // The bank withholds on the capital, so a declared amount answers for
+  // exactly the credits the run posts. Dates, amounts and ids are parameters.
+  'error.VALIDATION_ERROR.bank_interest.withheld_per_credit':
+    '{period} has {count} interest credits to post: {credits}. One withholding was declared for all of them, and how it splits among them is on the bank’s CFDI, not in the net amounts. Nothing was posted: declare each with --withheld <transaction-id>=<amount>, or --withheld 0 if the bank withheld nothing.',
+  'error.VALIDATION_ERROR.bank_interest.withheld_missing':
+    'No ISR withheld was declared for {count, plural, one {# interest credit} other {# interest credits}} of {period}: {credits}. Nothing was posted: a missing withholding is never read as 0. Add --withheld <transaction-id>=<amount> for each, with 0 when the bank withheld nothing on it.',
+  'error.VALIDATION_ERROR.bank_interest.withheld_unknown_credit':
+    '--withheld names {count, plural, one {a transaction that is not} other {transactions that are not}} an interest credit of this account in {period}: {ids}. Nothing was posted: check the ids against the statement.',
+  // ---- end of #1501 ----
+
   // ---- MNE-001-725 · I9 by folder, part 2: the refusals of the bank match in src/services/banking that were Spanish prose (issue #151) ----
   // `error.<CODE>.<area>.<case>`, codes unchanged: VALIDATION_ERROR for a
   // ValidationError, RESOURCE_ALREADY_EXISTS for a ConflictError. The Spanish
@@ -631,6 +642,8 @@ export const EN = {
     'Session {session} is in status "{status}": it takes no new adjustments. Its figures are the summary frozen at close, and a later adjustment would contradict them.',
   'error.VALIDATION_ERROR.bank_adjustment.bank_gl_foreign':
     'Bank account "{account}" points to a GL account that does not belong to this entity. No entry is proposed against it.',
+  'error.VALIDATION_ERROR.bank_adjustment.foreign_currency_account':
+    'Bank account "{account}" is in {currency} and the entity keeps its books in {functional}: an adjustment would book its {currency} amount as {functional}, with no foreign amount. No entry is proposed. Post the entry with its foreign amount and rate (`entry create`, line keys currency, foreign-amount and exchange-rate) and pair it with the statement line (`bank match create`).',
   'error.VALIDATION_ERROR.bank_adjustment.counterparty_is_bank':
     'The counterparty of the adjustment cannot be the bank account itself ({account}): the entry would debit and credit itself and move no balance.',
   'error.VALIDATION_ERROR.bank_adjustment.context_other_entity':
@@ -810,11 +823,14 @@ export const EN = {
   // Review reasons of `ligarPagoREP`, stored with the receipt in Spanish like its other reasons.
   // Commands, CFDI attribute names and the SAT's own name of a form are parameters or literals, never translated.
   'error.CFDI_REQUIERE_DECISION.rep_form_moves_no_bank':
-    'This payment node {stated, select, yes {states FormaDePagoP {form}} other {states no FormaDePagoP}}. Only forms 02, 03, 04 and 28 create a payment against the bank, and 01 against the cash box: with any other no bank money moved, and a payment would credit or debit the bank and release VAT that no effective payment supports (LIVA arts. 1-B and 5 fr. III). No payment and no entry were created; the receipt waits for a person.',
+    'This payment node {stated, select, yes {states FormaDePagoP {form}} other {states no FormaDePagoP}}. Only forms 02, 03, 04 and 28 create a payment against the bank (a received 04, against the credit card), and 01 against the cash box: with any other no bank money moved, and a payment would credit or debit the bank and release VAT that no effective payment supports (LIVA arts. 1-B and 5 fr. III). No payment and no entry were created; the receipt waits for a person.',
   'error.CFDI_REQUIERE_DECISION.rep_cash_box':
     'This payment node was paid in cash (FormaDePagoP 01) and the entity has {count, plural, =0 {no active petty-cash account} other {# active petty-cash accounts}}: a cash payment is created only when there is exactly one, so that it moves the cash box and not the bank. No payment and no entry were created. {count, plural, =0 {Register the cash box with `mnemosine bank account create --type petty-cash`} other {Record it by hand on its cash box, with the date of the payment, using `mnemosine {command} <cash box>`}} and run `mnemosine rep reconcile`.',
   'error.CFDI_REQUIERE_DECISION.rep_own_account':
     'The entity has {count} active bank accounts and this payment node {named, select, yes {names in {field} the account ••••{last4}, which does not identify one of them} other {names none in {field}}}: creating the payment would move the default bank account, whichever the money left or entered. No payment and no entry were created. Record it by hand on its account, with the date of the payment, using `mnemosine {command} <account>`, and run `mnemosine rep reconcile`, which links it.',
+  // Decision review #1512: a received REP paid by credit card moves the entity's card, not the bank.
+  'error.CFDI_REQUIERE_DECISION.rep_credit_card':
+    'This payment node was paid by credit card (FormaDePagoP 04) and the entity has {count, plural, =0 {no active credit-card account} other {# active credit-card accounts and the node {named, select, yes {names in CtaOrdenante the card ••••{last4}, which does not identify one of them} other {names none in CtaOrdenante}}}}: the payment credits the card it was made with, not the bank, so it is created only when that card is known. No payment and no entry were created. {count, plural, =0 {Register the card with `mnemosine bank account create --type credit-card`} other {Record it by hand on its card, with the date of the payment, using `mnemosine {command} <card>`}} and run `mnemosine rep reconcile`.',
   // ---- end of MNE-001-948 ----
 
   // ---- MNE-001-326 · a figure of the law with no row in force on the date of the fact (issue #123) ----
@@ -990,7 +1006,7 @@ export const EN = {
     'Rates are missing in "{block}" of MX for {taxYear}: {missing}. A missing rate is not a zero rate.',
   // ---- MNE-001-976 (#91): the FIT follows Pub 15-T Worksheet 1A, part 1 ----
   'error.FIT_W4_FIELD_INVALID':
-    'The Form W-4 field {field} holds {value}, which is not what the form holds. A W-4 is a JSON object: form_year is the year printed on the form, a whole number from 1900; filing_status (Step 1(c)) is single, married_jointly, head_of_household or married_separately; multiple_jobs_box (Step 2(c)) and exempt are true or false; dependents_amount, other_income, deductions and extra_withholding (Steps 3, 4(a), 4(b) and 4(c)) are dollar amounts from 0, to the cent; allowances, a whole number from 0, exist only on a form of 2019 or earlier; effective_from is a date, YYYY-MM-DD. Correct the employee\'s W-4.',
+    'The Form W-4 field {field} holds {value}, which is not what the form holds. A W-4 is a JSON object: form_year is the year printed on the form, a whole number from 1900; filing_status (Step 1(c)) is single, married_jointly, head_of_household or married_separately; multiple_jobs_box (Step 2(c)), exempt and nonresident_alien are true or false; dependents_amount, other_income, deductions and extra_withholding (Steps 3, 4(a), 4(b) and 4(c)) are dollar amounts from 0, to the cent; allowances, a whole number from 0, exist only on a form of 2019 or earlier; effective_from is a date, YYYY-MM-DD. Correct the employee\'s W-4.',
   'error.FIT_W4_PRE_2020_FILING_STATUS':
     'A Form W-4 of 2019 or earlier states Single or Married on line 3, and Pub 15-T says not to use the head of household table for it; the employee has {status}. Record the status of line 3 (single or married_jointly), or the 2020-or-later form the employee furnished, with its form_year.',
   'error.FIT_W4_PRE_2020_FIELD':
@@ -998,13 +1014,21 @@ export const EN = {
   // ---- end of MNE-001-976 ----
   // ---- MNE-001-976 (#91): the W-4 validated when captured, edited with its effective date, and the exemption claim, part 2 ----
   'error.FIT_W4_UNKNOWN_FIELD':
-    'A Form W-4 has no field {fields}. Its fields are form_year, filing_status, multiple_jobs_box, dependents_amount, other_income, deductions, extra_withholding, allowances, exempt and effective_from; a field the form does not have is refused, never dropped. Nothing was saved.',
+    'A Form W-4 has no field {fields}. Its fields are form_year, filing_status, multiple_jobs_box, dependents_amount, other_income, deductions, extra_withholding, allowances, exempt, nonresident_alien and effective_from; a field the form does not have is refused, never dropped. Nothing was saved.',
   'error.FIT_W4_EXEMPT_WITH_STEPS':
     'A Form W-4 that claims exemption from withholding cannot also carry {field}: the form says to complete only Steps 1(a), 1(b) and 5, and Pub 15 lets the employer treat such a form as invalid. Ask the employee for a valid form.',
   'error.FIT_W4_EXEMPT_NEEDS_YEAR':
     'A Form W-4 that claims exemption from withholding must state its year (form_year): the claim holds only for the year printed on the form, and Pub 15 says to begin withholding when no new form arrives by 15 February of the next one.',
   'error.FIT_W4_NOT_YET_IN_EFFECT':
     'The Form W-4 on file takes effect on {effective}, and this paycheck is paid on {payDate}: Pub 15 says not to adjust withholding for pay periods before the effective date of a new form. Pay on or after {effective}, or record the form in force on that day again with its effective_from (the audit trail keeps the one it replaced). Nothing was calculated.',
+  // ---- #1515: nonresident alien status on the W-4, and its FIT refused until the adjustment exists ----
+  'error.FIT_W4_NRA_EXEMPT':
+    'A Form W-4 that states nonresident alien status cannot claim exemption from withholding: Pub 15 (section 9) says nonresident aliens must not claim it, even if they meet both conditions. Ask the employee for a valid form.',
+  'error.FIT_W4_NRA_FILING_STATUS':
+    'A Form W-4 that states nonresident alien status withholds as single, and the employee has {status}: Pub 15 (section 9) says nonresident aliens request withholding as if they were single, regardless of their actual filing status. Record filing_status single.',
+  'error.FIT_NRA_ADJUSTMENT_NOT_APPLIED':
+    'The Form W-4 on file states nonresident alien status. Pub 15-T, «Withholding Adjustment for Nonresident Alien Employees», adds the amount of its Table 1 or Table 2 to the wages on line 1a before the federal income tax is figured, and that adjustment is not applied yet: withholding without it, as for a resident, would withhold too little. Nothing was calculated for the paycheck paid on {payDate}. Leave the employee out of this run until the adjustment exists.',
+  // ---- end of #1515 ----
   'help.employee.edit.option.w4':
     'JSON file with the Form W-4 the employee furnished; it replaces the one on file from its effective_from (default: today), and the audit trail keeps the old one',
   'payroll.employee.edit.w4_not_json': '--w4 is not valid JSON: write the Form W-4 as one JSON object. Nothing was saved.',
@@ -1171,9 +1195,9 @@ export const EN = {
   'error.DIOT_NO_ENTREGABLE.sat_batch.country':
     '{who}: the country "{country}" is not a three-letter key of the layout\'s country catalogue (§5, e.g. USA; ZZZ for other). Correct the vendor\'s country of residence.',
   'error.DIOT_NO_ENTREGABLE.sat_batch.country_other':
-    '{who}: country ZZZ (Otro) requires the jurisdiction to be specified, and the record does not have it.',
+    '{who}: country ZZZ (Otro) requires the place of the tax jurisdiction (§3.1), and the vendor has none: set it with `vendor edit --other-jurisdiction`.',
   'error.DIOT_NO_ENTREGABLE.sat_batch.too_long':
-    '{who}: the tax identification exceeds 40 characters or the name 300 (§3.1).',
+    '{who}: the tax identification exceeds 40 characters, or the name or the place of the jurisdiction 300 (§3.1).',
   'error.DIOT_NO_ENTREGABLE.sat_batch.too_wide':
     '{who}: the amount {amount} does not fit in a numeric field of {digits} positions.',
   'error.DIOT_NO_ENTREGABLE.sat_batch.iva_without_acts':
@@ -1212,12 +1236,11 @@ export const EN = {
     'The policy {policy} is set to "{value}", which is not {allowed}. Stopping is preferred to inventing an equivalence: the catalogue is set by the authority.',
   'diot.finding.operation_type_by_default':
     'The vendor {name} is declared with operation type {operation} by default: it has none on file. Refine it if its operation is another of those the catalogue accepts (§3.1: {allowed}).',
-  /** `missing`: the items `.tax_id`, `.country`, `.nationality`, joined with ', '. */
+  /** `missing`: the items `.tax_id` and `.country`, joined with ', '. Nationality is not a field of the 2025 layout. */
   'diot.finding.foreign_incomplete':
-    'The vendor {name} is declared as a foreign third party (05) and is missing: {missing}. The layout asks for all three, and the authority rejects an incomplete type 05 row when it receives the file, once the deadline has run.',
+    'The vendor {name} is declared as a foreign third party (05) and is missing: {missing}. The layout asks for both, and the authority rejects an incomplete type 05 row when it receives the file, once the deadline has run.',
   'diot.finding.foreign_incomplete.tax_id': 'tax identification number',
   'diot.finding.foreign_incomplete.country': 'country of residence',
-  'diot.finding.foreign_incomplete.nationality': 'nationality',
   'diot.finding.global_with_rfc':
     'The vendor {name} is marked as a global third party (15) and has the RFC {rfc} on file. Type 15 declares operations with no identifiable counterparty: it is declared with the generic {generic} and its real RFC does not travel. Check whether the third-party type is the right one.',
   'diot.finding.no_rfc_declared_global':
@@ -1994,7 +2017,7 @@ export const EN = {
   'policy.rep_payment_not_recorded.why':
     'When your supplier sends the receipt for an invoice you paid, I can either take it as the record of that payment, or wait until someone confirms it. Firms that capture bank movements daily want to confirm; firms that book straight from CFDIs want me to take it.',
   'policy.rep_payment_not_recorded.what':
-    'With "crear_pago" I record the payment and apply it to the invoices the receipt names, which is what lets me credit the VAT that was waiting, but only when its payment form moved money: 02, 03, 04 or 28 against the bank, 01 against your one cash box. With any other form, or when you have several bank accounts and the receipt does not name which one moved, the receipt waits for a person. With "revision" I file the receipt and ask you.',
+    'With "crear_pago" I record the payment and apply it to the invoices the receipt names, which is what lets me credit the VAT that was waiting, but only when its payment form moved money: 02, 03, 04 or 28 against the bank, except that a supplier receipt paid by credit card moves your credit card, and 01 against your one cash box. With any other form, or when you have several bank accounts or cards (or no card for a receipt paid by card) and the receipt does not name which one moved, the receipt waits for a person. With "revision" I file the receipt and ask you.',
   'policy.rep_payment_not_recorded.if_skipped':
     'I create the payment. If you also capture payments by hand, tell me — otherwise we could end up with the same payment twice.',
   'policy.rep_payment_not_recorded.option.crear_pago':
@@ -4802,6 +4825,15 @@ export const EN = {
     '{invoice} is dated {invoiceDate}: cash applied on {date} would settle it before the sale existed. Date the application {invoiceDate} or later. Nothing was applied.',
   'credit_note.advance.exceeds_invoiced_advance':
     'Credit note {note} applies an advance of {requested}, and customer {customer} has {available} in advance invoices not yet applied. Nothing was posted. Cash on account is applied with `receipt apply`; an advance booked by a journal entry is applied by a journal entry.',
+  // #1513 (LIVA art. 7o.): a hand credit note takes the VAT of the price it lowers, and never more than the invoice has left.
+  'credit_note.create.vat_out_of_proportion':
+    'Credit note of {subtotal} on invoice {invoice}: {vat} of VAT was given, and in the proportion of invoice {invoice} ({invoiceVat} of VAT on {invoiceSubtotal}) it carries {expected}. A return or a discount lowers the VAT of the price it lowers: leave --tax out to take {expected}, or type one within 0.01 of it. Nothing was written.',
+  'credit_note.create.exceeds_invoice_left':
+    'A credit note of {total} does not fit on invoice {invoice}: the invoice is for {invoiced}, the credit notes already on it total {credited}, and {left} is left to credit. A credit note never lowers an invoice by more than it has left. Nothing was written.',
+  'credit_note.create.tax_required':
+    'A credit note with no linked invoice needs its VAT stated (--tax, 0 when it carries none): with no invoice there is no proportion to take it from. Nothing was written.',
+  'credit_note.create.vat_without_relation':
+    'A credit note that gives back {vat} of VAT has to say which operation it lowers: link it to its invoice with --invoice <ref>, or name the original CFDI with --relates-to <uuid>. Without either, its VAT is 0. Nothing was written.',
   // MNE-001-489 (#692): why a received credit note waits for a person.
   'credit_note.received.refusal.not_received': 'CFDI {note} is from {issuer} to {receiver}: the entity is not its receiver. Only a credit note a vendor issued to the entity is posted against a bill.',
   'credit_note.received.refusal.not_credit_note': 'CFDI {note} is type {type} with TipoRelacion {relation}. Only a type E with TipoRelacion 01 (credit note) or 03 (return) is posted against a bill.',
@@ -4843,6 +4875,9 @@ export const EN = {
     '{bill} is dated {billDate}: cash applied on {date} would settle it before the bill existed. Date the application {billDate} or later. Nothing was applied.',
   'payment.apply.date_period_closed':
     '{payment} cannot be applied on {date}: that day has no open fiscal period (it is hard-closed, locked or was never opened). Date the application in an open period. Nothing was applied.',
+  // Decision review #1506: the application entry does not convert a foreign advance yet.
+  'payment.apply.foreign_currency':
+    '{payment} is in {currency} and this entity keeps its books in {functional}. Its balance on account was booked at the payment\'s rate and each bill at its own, so applying it takes a conversion and a realised exchange difference that `payment apply` does not post yet: it would move {currency} to the payable as if they were {functional}. Nothing was applied. Apply a {currency} payment to its bills when you record it.',
   // MNE-001-458 (#623): a customer advance recorded with its IVA treatment.
   'receipt.advance.treatment_unknown':
     'The IVA treatment "{value}" of an advance is not known: state one of {allowed}.',
@@ -5041,6 +5076,15 @@ export const EN = {
   'bank.parse.rate_out_of_range':
     '{flag} goes between 0 and 1, not as a percentage: 0.16 for 16%, 0.0125 for 1.25%, 0 for ' +
     'none. Got "{value}".',
+  'bank.parse.withheld_mixed':
+    '--withheld takes either one amount for the month (its only interest credit, or 0 for all ' +
+    'of them) or one <transaction-id>=<amount> per credit, not both. Got: {values}.',
+  'bank.parse.withheld_repeated':
+    '--withheld names credit {id} twice: its withholding would be declared twice.',
+  'bank.parse.rate_retired':
+    '--rate is retired: the bank withholds the LIF rate on the capital, not on the interest ' +
+    '(LISR art. 54), so no rate typed here gives its withholding. Type the ISR withheld that ' +
+    'the bank’s CFDI states: --withheld <amount>, or --withheld 0 if it withheld nothing.',
   'bank.parse.account_type_unknown':
     '--type "{value}" is not an account type. The five are: {types}.',
   'bank.parse.account_status_unknown':
@@ -5545,7 +5589,7 @@ export const EN = {
     'The fees’ VAT ({vat}) moved from pending-creditable to creditable in the month of the ' +
     'charge. Keep the bank’s CFDI: without it the credit does not stand.',
   'bank.interest.post.title': 'INTEREST',
-  'bank.interest.post.withholding': 'withholding {rate}',
+  'bank.interest.post.withholding': 'ISR withheld as the bank’s CFDI states it',
   'bank.interest.post.nothing_to_post': 'no credit to post',
   'bank.interest.post.totals': 'totals: gross {gross} · withheld {withheld} · net {net}',
   'bank.interest.post.confirm':
@@ -6649,7 +6693,7 @@ export const EN = {
   'ap.vendor.create.no_tax_id':
     'No tax id on file. A received CFDI cannot be matched to this vendor and it cannot appear in a DIOT or a 1099.',
   'ap.vendor.edit.nothing_to_change':
-    'Nothing to change. Pass --name, --contact, --email, --phone or --notes. Payment terms are `vendor terms set`; bank details are not editable from here.',
+    'Nothing to change. Pass --name, --contact, --email, --phone, --notes or a --diot-*, --foreign-tax-id, --country, --other-jurisdiction or --nationality flag. Payment terms are `vendor terms set`; bank details are not editable from here.',
   'ap.vendor.edit.done': '{number} updated ({fields})',
   'ap.vendor.terms.nothing_to_set': 'Nothing to set. Pass --terms, --currency, or both.',
   /** How `vendor terms set` read the terms. `net` and `discount` are `none` when the terms have neither. */
@@ -7798,6 +7842,14 @@ export const EN = {
   'root.onboard.differences':
     'Verification: {differences} difference(s), {remoteOnly} remote-only — inspect with external_diff_trial_balance in the chat.',
   'root.onboard.draft': 'Opening balance in draft {draftId} — approve it with: mnemosine review',
+  // #1510: `onboard` (and the init wizard) refuse a remote balance on a receivable or payable control account.
+  // {accounts} lists each such account with its balance, «105 116000.00, 201-01 58000.00».
+  'onboarding.control_balance_refused':
+    'The remote trial balance has a balance on receivable or payable control accounts: {accounts}. onboard does ' +
+    'not load them: an aggregate balance has no invoice or bill behind it, so collecting or paying it later moves ' +
+    'none of the IVA the previous system left pending, and ar reconcile / ap reconcile never tie. Load the opening ' +
+    'with its open documents: mnemosine opening-balance import <trial-balance.xml> --subledger <documents.json>. ' +
+    'Nothing was created.',
   'root.outbox.card.title': 'Operation {index}/{total}',
   'root.outbox.card.target': 'target:',
   'root.outbox.card.operation': 'operation:',
@@ -8136,6 +8188,8 @@ export const EN = {
   'report.trial_balance.balanced': '{footing}   balanced',
   'report.trial_balance.out_of_balance': '{footing}   OUT OF BALANCE by {difference}',
   'report.balance_sheet.unbalanced': 'The balance sheet does not balance: assets {assets} vs liabilities plus equity {total} — out by {difference}. The ledger itself is inconsistent at this date; run `mnemosine entry check` and reconcile the subledgers before relying on any statement.',
+  /** #1504 · `years` lists the fiscal years, `count` how many; `amount` in equity's sign. */
+  'report.balance_sheet.unswept_prior_years': 'The result of {count, plural, one {fiscal year} other {fiscal years}} {years} ({amount}) has not been transferred by a closing entry, so it is presented apart from the result of the period. Post the closing entry of {count, plural, one {that year} other {those years}}.',
   'report.income_statement.period_required': 'An income statement covers a period. Pass --period <expr>, or both --since and --until.',
   /** MNE-001-872 · the comparative column. `dates` is a cutoff or a range «start → end». */
   'report.compare.unknown': 'The comparative column compares with prior-year or prior-period; got "{value}".',
@@ -8669,6 +8723,13 @@ export const EN = {
     '{count} customer document(s) say "ivaPending": false, {tax} of IVA the previous system had already caused: ' +
     'they keep their rate, the opening parks none of that IVA, and collecting them causes none: {documents}.',
   // ---- end of MNE-001-946 ----
+  // ---- #1510: a reload voids the untouched invoices of the reversed opening it no longer brings ----
+  'migration.opening.receivable_orphans_voided':
+    'The reversed opening left {count} uncollected customer invoice(s) that this load does not bring again; ' +
+    'they are voided in the same act, so that nobody collects a receivable that was reversed: {documents}.',
+  'migration.opening.receivable_orphan_changed':
+    'A customer invoice of the reversed opening changed while the opening was loading; nothing was written.',
+  // ---- end of #1510 ----
   // ---- MNE-001-1005 (#1078): an open payable whose IVA the previous system already credited ----
   'migration.opening.payable_iva_settled':
     '{count} vendor document(s) say "ivaPending": false, {tax} of IVA the previous system had already credited: ' +
@@ -9160,6 +9221,12 @@ export const EN = {
   'filing.workpaper.withheld_vat.finding_nothing_withheld':
     'No IVA withheld to vendors counts in {period}: --withheld-vat-remitted {period}:{acknowledgement} credits nothing.',
   // ==== end of MNE-001-909 ====
+  // ==== Decision review #1505 · the provisional ISR leaves out the book gain on an asset sale ====
+  'filing.workpaper.isr.finding_asset_sale_fiscal_gain':
+    '{asset} {name} was sold on {date} for {proceeds} without VAT (entry {entry}), with a book result of {book_result}. The paper leaves that book result out of the nominal income: LISR art. 18 fr. IV accumulates the fiscal gain, the price less the part of the original investment not yet deducted, updated by INPC (art. 31), and this system does not compute it yet (MNE-001-1045). The paper stops so that the book gain is not declared in its place: work out the fiscal gain of this sale and add it to the nominal income of the return. A fiscal loss is deducted in the annual return, not in the provisional payment.',
+  'filing.workpaper.isr.finding_asset_gain_untraced':
+    'The gain-on-asset-sale account {accounts} moved in the year by entries that are not a sale recorded with `asset dispose`: {entries}. The paper leaves that account out of the nominal income, because it carries a book gain and LISR art. 18 fr. IV accumulates the fiscal one, and with no asset named it cannot tell which sale it was. Record the sale with `asset dispose --proceeds`, or move the amount to the revenue account it belongs to.',
+  // ==== end of decision review #1505 ====
   // ==== MNE-001-577 · filing record (issue #308, part 3/3) ====
   'help.filing.record.description':
     'Record a monthly IVA return already filed in the SAT portal: its acuse, what it left payable or in favour, its payment and the balances it credited',
@@ -10027,9 +10094,12 @@ export const EN = {
     'payment in the entity’s favour, never as an expense',
   'help.bank.interest.post.argument.account': 'bank account whose interest to post (name or id)',
   'help.bank.interest.post.option.period': 'month whose interest to post',
+  'help.bank.interest.post.option.withheld':
+    'ISR withheld that the bank’s CFDI states, as an amount (750.00); 0 when it withheld ' +
+    'nothing. With several credits in the month, one <transaction-id>=<amount> per credit. ' +
+    'The bank withholds on the capital (LISR art. 54): read it, never compute it from the interest',
   'help.bank.interest.post.option.rate':
-    'ISR WITHHOLDING rate the bank applied, as a fraction (0.0125 for 1.25%); 0 when it ' +
-    'withheld nothing. This is NOT the interest rate: the interest is what the statement says',
+    'retired: the bank withholds on the capital, not on the interest; use --withheld',
   'help.bank.interest.post.option.json': 'JSON output',
   'help.bank.check.description':
     'Paper checks as a fiscal fact: when the bank actually paid one, which under the VAT law ' +
@@ -10338,7 +10408,8 @@ export const EN = {
     'Create a DRAFT credit note, linked to its invoice (fiscal tie) or standalone with an explicit customer',
   'help.credit_note.create.option.type': 'one of: {types}',
   'help.credit_note.create.option.amount': 'subtotal of the credit, before tax',
-  'help.credit_note.create.option.tax': 'tax (IVA) portion of the credit',
+  'help.credit_note.create.option.tax':
+    'tax (IVA) of the credit; with --invoice it defaults to the invoice\'s proportion and may differ from it by 0.01 at most; without, it is required (on Mexican books, 0 unless --relates-to names the CFDI)',
   'help.credit_note.create.option.invoice': 'the invoice this note credits (recommended: it drives the IVA side)',
   'help.credit_note.create.option.customer': 'customer, when there is no linked invoice',
   'help.credit_note.create.option.relates_to': 'UUID of the original CFDI, when the invoice is not in the system',
@@ -10573,7 +10644,8 @@ export const EN = {
   'help.vendor.create.option.default_account': 'default expense account, by code',
   'help.vendor.create.option.is_1099': 'flag the vendor for a US information return',
   'help.vendor.create.option.json': 'JSON output',
-  'help.vendor.edit.description': 'Change the non-banking, non-fiscal details of a vendor, leaving an audit row',
+  'help.vendor.edit.description':
+    'Change the non-banking details of a vendor and its DIOT identity (the tax id is `vendor tax set`), leaving an audit row',
   'help.vendor.edit.argument.vendor': 'vendor number, name or id',
   'help.vendor.edit.option.name': 'new company name',
   'help.vendor.edit.option.contact': 'new contact person',
@@ -10593,6 +10665,32 @@ export const EN = {
     "Changing a customer's RFC requires a reason (--reason): it is written to the audit trail with the old and the new value. Nothing was written.",
   'error.RESOURCE_ALREADY_EXISTS.customer.tax_id_taken':
     'The RFC {taxId} already belongs to customer {number} {name} of this entity. Two customers with one RFC are one taxpayer twice: correct the right record. Nothing was written.',
+  // ==== Decision review #1516 · the DIOT identity of a vendor, written by vendor create|edit and REST ====
+  'help.vendor.diot.option.party_type':
+    'DIOT third-party type: 04 national, 05 foreign, 15 global; none = not declared (04 is inferred from a valid RFC)',
+  'help.vendor.diot.option.operation_type':
+    'DIOT operation type (§3.1): 04 takes 02, 03, 06, 08 or 85; 05 takes 02, 03 or 07; 15 takes none (87 is implied); none = not declared',
+  'help.vendor.diot.option.foreign_tax_id': "a foreign supplier's tax identification number, up to 40 characters",
+  'help.vendor.diot.option.country': 'country of tax residence, a key of the DIOT §5 catalogue (USA, CAN, DEU…; ZZZ for other)',
+  'help.vendor.diot.option.other_jurisdiction': 'with --country ZZZ only: the place of the tax jurisdiction, up to 300 characters',
+  'help.vendor.diot.option.nationality': 'nationality, optional: the 2025 DIOT layout does not ask for it',
+  'error.VALIDATION_ERROR.vendor.diot.party_type_unknown':
+    'The DIOT third-party type "{value}" is not one of {allowed} (§3.1). Nothing was written.',
+  'error.VALIDATION_ERROR.vendor.diot.operation_type_unknown':
+    'The DIOT operation type "{value}" is not one of {allowed} (§3.1). Nothing was written.',
+  'error.VALIDATION_ERROR.vendor.diot.global_operation':
+    'A global third party (15) is declared with operation 87, which follows from its type: leave its operation type empty instead of {operation}. Nothing was written.',
+  'error.VALIDATION_ERROR.vendor.diot.operation_not_allowed':
+    'Third-party type {partyType} does not take operation type {operation}: the 2025 DIOT layout accepts {allowed} for it (§3.1). Nothing was written.',
+  'error.VALIDATION_ERROR.vendor.diot.too_long': '{field} holds at most {max} characters. Nothing was written.',
+  'error.VALIDATION_ERROR.vendor.diot.country_unknown':
+    'The country "{country}" is not a key of the DIOT country catalogue (§5, e.g. USA; ZZZ for other). Nothing was written.',
+  'error.VALIDATION_ERROR.vendor.diot.jurisdiction_missing':
+    'Country ZZZ (Other) needs the place of the tax jurisdiction (§3.1): pass it with --other-jurisdiction. Nothing was written.',
+  'error.VALIDATION_ERROR.vendor.diot.jurisdiction_without_zzz':
+    'The place of the tax jurisdiction goes only with country ZZZ (§3.1), and the country is "{country}": clear it, or set the country to ZZZ. Nothing was written.',
+  'error.VALIDATION_ERROR.vendor.diot.foreign_incomplete':
+    'A foreign third party (05) is declared with its tax identification number and its country (§3.1): both are needed. Nothing was written.',
   // ==== MNE-001-664 · the tax id of a vendor is corrected (issue #607) ====
   'error.VALIDATION_ERROR.vendor.tax_id_reason_required':
     "Correcting a vendor's tax id requires a reason: it is written to the audit trail with the old and the new value. Nothing was written.",
@@ -11581,6 +11679,8 @@ export const EN = {
   // sign-dependent one would be a presentation criterion and would belong in
   // the configuration panel (decided in #153).
   'report.section.result_of_the_period': 'Profit (loss) for the period',
+  // #1504 · earlier fiscal years whose closing entry is not posted yet.
+  'report.section.unswept_prior_years': 'Results of prior years not yet transferred',
   'report.category.current_assets': 'Current assets',
   'report.category.non_current_assets': 'Non-current assets',
   'report.category.current_liabilities': 'Current liabilities',

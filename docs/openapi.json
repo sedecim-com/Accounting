@@ -9541,6 +9541,48 @@
                   },
                   "is_1099_vendor": {
                     "type": "boolean"
+                  },
+                  "tipo_tercero": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 2
+                  },
+                  "tipo_operacion": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 2
+                  },
+                  "id_fiscal_extranjero": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 40
+                  },
+                  "pais_residencia": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 3
+                  },
+                  "nacionalidad": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 100
+                  },
+                  "foreign_tax_jurisdiction": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 300
                   }
                 },
                 "required": [
@@ -9675,6 +9717,48 @@
                   },
                   "notes": {
                     "type": "string"
+                  },
+                  "tipo_tercero": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 2
+                  },
+                  "tipo_operacion": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 2
+                  },
+                  "id_fiscal_extranjero": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 40
+                  },
+                  "pais_residencia": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 3
+                  },
+                  "nacionalidad": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 100
+                  },
+                  "foreign_tax_jurisdiction": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 300
                   }
                 },
                 "additionalProperties": true,
@@ -11441,7 +11525,7 @@
         "properties": {
           "key": {
             "type": "string",
-            "description": "THE IDENTITY — GROUP, MATCH, PERSIST AND COMPARE BY THIS. It does not change with Accept-Language: the same section answers the same `key` to a Spanish and to an English request. Top-level sections use one of `assets`, `liabilities`, `equity`, `revenue`, `expenses`; subsections use the stored `fs_category` of the accounts under them (`other` when an account has none), plus `result_of_the_period`, which sits among the subsections of equity."
+            "description": "THE IDENTITY — GROUP, MATCH, PERSIST AND COMPARE BY THIS. It does not change with Accept-Language: the same section answers the same `key` to a Spanish and to an English request. Top-level sections use one of `assets`, `liabilities`, `equity`, `revenue`, `expenses`; subsections use the stored `fs_category` of the accounts under them (`other` when an account has none), plus `result_of_the_period` and `unswept_prior_years`, which sit among the subsections of equity."
           },
           "name": {
             "type": "string",

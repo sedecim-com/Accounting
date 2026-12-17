@@ -2792,7 +2792,7 @@ onboard.action(async (opts: {
         console.log(`✔ ${t('root.onboard.posted', { entry: c.bold(result.entryNumber), reference: plan.reference })}`);
         // ─── Verification: the loop closes with the diff ───
         stderr.write(ce.dim(`${t('root.onboard.verifying')}\n`));
-        const diff = await diffTrialBalance(ctx, opts.provider, startDate, opts.cutoff);
+        const diff = await diffTrialBalance(ctx, opts.provider, startDate, opts.cutoff, plan.entryDate);
         if (diff.differences.length === 0 && diff.only_remote.length === 0) {
           console.log(`✔ ${t('root.onboard.verified', { count: diff.matched_equal, provider: opts.provider })}`);
         } else {
