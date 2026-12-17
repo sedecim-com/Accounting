@@ -4118,6 +4118,43 @@ export const POLICY_CATALOG: PolicySpec[] = [
     priority: 61,
   },
   {
+    // Decision review #1507 · An asset sale with its CFDI undone by `asset
+    // restore`. The ledger is the same under every answer; the answer decides
+    // the IVA paper's month. Reader: `readAssetSaleRestoreIva`
+    // (fiscal/asset-sales.ts), which the IVA workpaper calls once for each
+    // charged side it builds.
+    key: 'asset_sale_restore_iva',
+    textKey: 'asset_sale_restore_iva',
+    jurisdictions: MEXICO_ONLY,
+    category: 'fiscal',
+    question:
+      'An asset sold with its CFDI is restored with `asset restore` and its CFDI stays valid: in which month does the IVA workpaper take out the VAT of the sale?',
+    impact:
+      'Governs the charged side of the IVA workpaper after `asset restore` of a sale disposed of with `--cfdi-uuid`; asset-sales.ts reads it once for each charged side the paper builds. ' +
+      'Under every answer the ledger reverses the whole disposal entry, its VAT in 2120 included, on the day of the restore, and the CFDI is open again for another disposal. ' +
+      'With "keep_caused" the VAT of a CFDI counts once, in the month of its first disposal, and stays there while the CFDI is valid: neither the restore nor a later disposal of the same CFDI moves it. A credit note that restitutes it counts in its own month, and a CFDI cancelled at the SAT leaves in the month of the restore. ' +
+      'With "restore_month" the paper follows the ledger: the restore takes the VAT out in its month and a later disposal counts it again. ' +
+      'With "sale_month" a restored sale counts in no month: the month of the sale no longer counts it, and a return already filed for it needs a complementary one. ' +
+      'Where the paper parts from the ledger, a notice names the asset in that month and the tie-out explains the difference.',
+    options: [
+      { value: 'keep_caused', label: 'Keep it caused while the CFDI is valid: only its cancellation or a credit note takes it out' },
+      { value: 'restore_month', label: 'Take it out in the month of the restore, as the ledger does' },
+      { value: 'sale_month', label: 'Count it in no month, and amend the month of the sale' },
+    ],
+    defaultValue: 'keep_caused',
+    defaultRationale:
+      'LIVA arts. 1o.-B and 11: the sale is made, and its VAT caused, when the price is collected, and a restore in the books returns no money. ' +
+      'LIVA art. 7o.: only a restitution stated in a document that names the original CFDI takes that VAT back, in the return of the month of the restitution. ' +
+      'Keeping it caused while the CFDI stays valid never lowers a month without that document, and a later disposal of the same CFDI does not cause it twice, the conservative option of ADR-0006. ' +
+      'Taking it out of the month of the sale is also accepted when the sale should never have been booked: a month already declared is then amended, not offset (CFF art. 32).',
+    whyAsking:
+      'A restore undoes the disposal in the books, not the CFDI: the buyer still holds an invoice with its VAT. Some firms link the CFDI again to the right asset and keep the VAT where it was caused; others take it out in the month of the restore, as the ledger does; others amend the month of the sale.',
+    whatIDo:
+      'With "keep_caused" I count the VAT of a sale CFDI once, in the month of its first disposal, and take it out only when the CFDI is cancelled or with a credit note. With "restore_month" I take it out in the month of the restore and count it again with the next disposal. With "sale_month" I leave a restored sale out of every month and name, in the month of the sale, the complementary return it needs.',
+    ifSkipped: 'I keep the VAT caused while the CFDI is valid.',
+    priority: 61,
+  },
+  {
     // MNE-001-947 (#1079) · The date of the mirror `bill void` posts. The
     // entry is the same under either answer; the answer decides its month.
     // Reader: `voidBill` (ap/bill-service.ts), once for each void.

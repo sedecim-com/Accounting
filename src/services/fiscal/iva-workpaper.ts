@@ -11,7 +11,7 @@ import {
 } from '../accounting/iva-cash-basis.js';
 import { saleSources, type SaleSource } from './sale-sources.js';
 import { issuedCreditNotesOfRange, negated, type NoteGapCause } from './issued-credit-notes.js';
-import { assetSalesOfRange } from './asset-sales.js';
+import { assetSalesOfRange, readAssetSaleRestoreIva, type AssetSaleRestoreIva } from './asset-sales.js';
 import { receivedCreditNotesOfRange } from './received-credit-notes.js';
 import { bankFeesOfRange } from './bank-fee-iva.js';
 import { balancesInFavorBefore } from './filed-returns.js';
@@ -60,7 +60,9 @@ import {
 //                  cancels an advance already caused; and the sale of a fixed
 //                  asset linked to its PUE CFDI, in the month its entry moved
 //                  2120 (MNE-001-1028, `asset-sales.ts`), which the proportion
-//                  of art. 5o. fr. V leaves out (art. 5o.-C fr. II).
+//                  of art. 5o. fr. V leaves out (art. 5o.-C fr. II); its
+//                  `asset restore` takes it out where the panel key
+//                  asset_sale_restore_iva says (decision review #1507).
 //
 // A CUSTOMER ADVANCE causes its IVA the day it is collected (LIVA art. 1-B,
 // first paragraph): the month of its receipt counts its base and IVA in the
@@ -2155,6 +2157,8 @@ interface ChargedOfMonth {
   cashOnAccount: Map<string, { back: Decimal; taken: Decimal; neverReleased: Decimal }>;
   /** MNE-001-565 · the cancelled credit notes whose entries moved 2120 in the month. */
   noteCauses: NoteGapCause[];
+  /** Decision review #1507 · the asset sales the paper counts apart from 2120 under asset_sale_restore_iva. */
+  assetCauses: NoteGapCause[];
   /** MNE-001-583 · what each note restituted from a receipt reversed as never collected, any month. */
   uncaused: Map<string, UncausedRestitution[]>;
   /** MNE-001-1028 · the sales of fixed assets counted above, which the proportion leaves out (art. 5o.-C fr. II). */
@@ -2164,7 +2168,8 @@ interface ChargedOfMonth {
 async function chargedOfMonth(
   client: pg.PoolClient,
   entityId: string,
-  range: RangoDelMes
+  range: RangoDelMes,
+  restoreIva: AssetSaleRestoreIva
 ): Promise<ChargedOfMonth> {
   const issuedInMonth = await client.query<InvoiceRow>(
     `SELECT ${INVOICE_COLUMNS} FROM invoices i
@@ -2338,8 +2343,9 @@ async function chargedOfMonth(
   manualZeroRate = manualZeroRate.plus(notes.manualZeroRate);
   findings.push(...notes.findings);
   contributions.push(...notes.contributions);
-  // MNE-001-1028 · the sale of a fixed asset with its CFDI, in the month its entry (or its restore's mirror) moved 2120.
-  const assets = await assetSalesOfRange(client, entityId, range);
+  // MNE-001-1028 · the sale of a fixed asset with its CFDI, in the month its entry moved 2120;
+  // decision review #1507: its restore takes it out where asset_sale_restore_iva says.
+  const assets = await assetSalesOfRange(client, entityId, range, restoreIva);
   breakdown = sumarDesgloses(breakdown, assets.breakdown);
   notSubject = notSubject.plus(assets.notSubject);
   findings.push(...assets.findings);
@@ -2370,6 +2376,7 @@ async function chargedOfMonth(
     ivaByReceipt,
     cashOnAccount: new Map(cashOnAccount.map((c) => [c.paymentId, { back: c.back, taken: c.taken, neverReleased: c.neverReleased }])),
     noteCauses: notes.causes,
+    assetCauses: assets.causes,
     uncaused,
     fixedAssetSales: { breakdown: assets.breakdown, notSubject: q4(assets.notSubject) },
   };
@@ -2646,7 +2653,9 @@ export async function proportionOfMonth(
   const policy = await getPolicy(ctx, CREDITABLE_PRORATION_POLICY, client);
   const method = await readCreditableProration(ctx, client);
   const reference = method === 'monthly' ? range : { desde: `${year - 1}-01-01`, hasta: `${year - 1}-12-31` };
-  const referenceSales = method === 'monthly' && monthCharged ? monthCharged : await chargedOfMonth(client, entityId, reference);
+  const referenceSales = method === 'monthly' && monthCharged
+    ? monthCharged
+    : await chargedOfMonth(client, entityId, reference, (await readAssetSaleRestoreIva(ctx, client)).value);
   const acts = actsOf(referenceSales.breakdown, referenceSales.notSubject, referenceSales.fixedAssetSales);
   if (method === 'annual') {
     findings.push(...referenceFindings(referenceSales.findings, year - 1));
@@ -2712,7 +2721,9 @@ export async function buildIvaWorkpaper(opts: IvaWorkpaperOptions): Promise<IvaW
     const rounding = await readFilingRounding(ctx, client);
     const exemptBase = (await getPolicy(ctx, 'diot_iva_exento_y_base', client)).value as PoliticaBaseExenta;
 
-    const charged = await chargedOfMonth(client, entityId, range);
+    // Decision review #1507: read once a month; the month a restored asset sale leaves the charged side.
+    const restoreIva = await readAssetSaleRestoreIva(ctx, client);
+    const charged = await chargedOfMonth(client, entityId, range, restoreIva.value);
     const findings: Hallazgo[] = [...charged.findings];
 
     // MNE-001-754: read once a month; under payment_month the facts name what they count apart from the ledger.
@@ -2794,7 +2805,7 @@ export async function buildIvaWorkpaper(opts: IvaWorkpaperOptions): Promise<IvaW
     tieOut(
       findings, 'IVA-WP-CHARGED-VS-LEDGER', 'IVA trasladado cobrado por tasa', 'iva_trasladado',
       ivaDelDesglose(charged.breakdown), net('iva_trasladado').negated(),
-      [...gapCauses(charged, receiptLedger, await reversedAfterCashing(client, ctx)), ...charged.noteCauses]
+      [...gapCauses(charged, receiptLedger, await reversedAfterCashing(client, ctx)), ...charged.noteCauses, ...charged.assetCauses]
     );
     tieOut(
       findings, 'IVA-WP-CREDITABLE-VS-LEDGER', 'IVA acreditable pagado por tasa', 'iva_acreditable', ivaDelDesglose(creditable), net('iva_acreditable'),

@@ -3972,6 +3972,24 @@ export const EN = {
   'policy.vendor_undo_iva_month.if_skipped': 'I take it out in the month of the undo.',
   'policy.vendor_undo_iva_month.option.undo_month': 'Take it out in the month of the undo, as the ledger does',
   'policy.vendor_undo_iva_month.option.payment_month': 'Count it in no month, and amend the month of the payment',
+  'policy.asset_sale_restore_iva.question':
+    'An asset sold with its CFDI is restored with `asset restore` and its CFDI stays valid: in which month does the IVA workpaper take out the VAT of the sale?',
+  'policy.asset_sale_restore_iva.impact':
+    'Governs the charged side of the IVA workpaper after `asset restore` of a sale disposed of with `--cfdi-uuid`; asset-sales.ts reads it once for each charged side the paper builds. Under every answer the ledger reverses the whole disposal entry, its VAT in 2120 included, on the day of the restore, and the CFDI is open again for another disposal. With "keep_caused" the VAT of a CFDI counts once, in the month of its first disposal, and stays there while the CFDI is valid: neither the restore nor a later disposal of the same CFDI moves it. A credit note that restitutes it counts in its own month, and a CFDI cancelled at the SAT leaves in the month of the restore. With "restore_month" the paper follows the ledger: the restore takes the VAT out in its month and a later disposal counts it again. With "sale_month" a restored sale counts in no month: the month of the sale no longer counts it, and a return already filed for it needs a complementary one. Where the paper parts from the ledger, a notice names the asset in that month and the tie-out explains the difference.',
+  'policy.asset_sale_restore_iva.rationale':
+    'LIVA arts. 1o.-B and 11: the sale is made, and its VAT caused, when the price is collected, and a restore in the books returns no money. LIVA art. 7o.: only a restitution stated in a document that names the original CFDI takes that VAT back, in the return of the month of the restitution. Keeping it caused while the CFDI stays valid never lowers a month without that document, and a later disposal of the same CFDI does not cause it twice, the conservative option of ADR-0006. Taking it out of the month of the sale is also accepted when the sale should never have been booked: a month already declared is then amended, not offset (CFF art. 32).',
+  'policy.asset_sale_restore_iva.why':
+    'A restore undoes the disposal in the books, not the CFDI: the buyer still holds an invoice with its VAT. Some firms link the CFDI again to the right asset and keep the VAT where it was caused; others take it out in the month of the restore, as the ledger does; others amend the month of the sale.',
+  'policy.asset_sale_restore_iva.what':
+    'With "keep_caused" I count the VAT of a sale CFDI once, in the month of its first disposal, and take it out only when the CFDI is cancelled or with a credit note. With "restore_month" I take it out in the month of the restore and count it again with the next disposal. With "sale_month" I leave a restored sale out of every month and name, in the month of the sale, the complementary return it needs.',
+  'policy.asset_sale_restore_iva.if_skipped':
+    'I keep the VAT caused while the CFDI is valid.',
+  'policy.asset_sale_restore_iva.option.keep_caused':
+    'Keep it caused while the CFDI is valid: only its cancellation or a credit note takes it out',
+  'policy.asset_sale_restore_iva.option.restore_month':
+    'Take it out in the month of the restore, as the ledger does',
+  'policy.asset_sale_restore_iva.option.sale_month':
+    'Count it in no month, and amend the month of the sale',
 
   'policy.withheld_vat_credit_month.question':
     'A vendor\'s bill carries IVA the entity withholds and remits (LIVA art. 1o.-A): in which month does the IVA workpaper credit that withheld IVA?',
@@ -9242,6 +9260,14 @@ export const EN = {
     '{amount} of IVA withheld to vendors in {period} ({bills}) is credited in this paper, stated as remitted with acuse {acknowledgement} (LIVA art. 5o. fr. IV). The acuse is printed as typed: the system checked neither it nor the amount remitted, so compare {amount} with what was paid.',
   'filing.workpaper.withheld_vat.finding_nothing_withheld':
     'No IVA withheld to vendors counts in {period}: --withheld-vat-remitted {period}:{acknowledgement} credits nothing.',
+  'filing.workpaper.asset_sale.finding_restore_kept':
+    '{asset}: `asset restore` on {restore_date} (entry {restore_entry}) undid its sale of {sale_date} with CFDI {cfdi}, whose {vat} of VAT was caused in {caused_in}. Under {key} = keep_caused this paper takes nothing out while the CFDI stays valid: the VAT leaves only when the CFDI is cancelled, or with a credit note that restitutes it (LIVA art. 7o.), in the month of that note. The ledger took it out of 2120 with the restore, and the tie-out names it.',
+  'filing.workpaper.asset_sale.finding_already_caused':
+    '{asset}: the disposal of {sale_date} (entry {sale_entry}) takes CFDI {cfdi} again, whose {vat} of VAT was caused in {caused_in} and never left. Under {key} = keep_caused this paper does not count it twice. The ledger credited it to 2120 again, and the tie-out names it.',
+  'filing.workpaper.asset_sale.finding_undone_sale_month':
+    '{asset}: its sale of {sale_date} with CFDI {cfdi} ({vat} of VAT, entry {sale_entry}) was undone by `asset restore` on {restore_date} (entry {restore_entry}). Under {key} = sale_month this paper no longer counts it: if this month\'s return was filed with it, it needs a complementary return (CFF art. 32). The ledger keeps it in this month, and the tie-out names it.',
+  'filing.workpaper.asset_sale.finding_undone_restore_month':
+    '{asset}: `asset restore` on {restore_date} (entry {restore_entry}) undid its sale of {sale_date} with CFDI {cfdi} ({vat} of VAT). Under {key} = sale_month this paper takes nothing out: the month of the sale no longer counts it. The ledger took it out of 2120 with the restore, and the tie-out names it.',
   // ==== end of MNE-001-909 ====
   // ==== Decision review #1505 · the provisional ISR leaves out the book gain on an asset sale ====
   'filing.workpaper.isr.finding_asset_sale_fiscal_gain':

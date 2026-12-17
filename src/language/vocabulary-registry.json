@@ -6407,6 +6407,38 @@
     },
     {
       "class": "policy-key",
+      "where": "asset_sale_restore_iva",
+      "es": "asset_sale_restore_iva",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English (decision review #1507): in which month the IVA workpaper takes out the VAT of an asset sale undone by asset restore while its CFDI stays valid."
+    },
+    {
+      "class": "policy-value",
+      "where": "asset_sale_restore_iva/keep_caused",
+      "es": "keep_caused",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English: the VAT stays caused in the month of the CFDI's first disposal until the CFDI is cancelled or a credit note restitutes it."
+    },
+    {
+      "class": "policy-value",
+      "where": "asset_sale_restore_iva/restore_month",
+      "es": "restore_month",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English: the paper takes it out in the month of the restore, as the ledger does."
+    },
+    {
+      "class": "policy-value",
+      "where": "asset_sale_restore_iva/sale_month",
+      "es": "sale_month",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English: a restored sale counts in no month, and the month of the sale is amended."
+    },
+    {
+      "class": "policy-key",
       "where": "bill_void_mirror_date",
       "es": "bill_void_mirror_date",
       "en": null,

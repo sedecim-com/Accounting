@@ -3650,6 +3650,24 @@ export const ES: Record<keyof typeof EN, string> = {
   'policy.vendor_undo_iva_month.if_skipped': 'Lo saco en el mes del deshacer.',
   'policy.vendor_undo_iva_month.option.undo_month': 'Sacarlo en el mes del deshacer, como el mayor',
   'policy.vendor_undo_iva_month.option.payment_month': 'No contarlo en ningún mes, y corregir el mes del pago',
+  'policy.asset_sale_restore_iva.question':
+    'Un activo vendido con su CFDI se restaura con `asset restore` y su CFDI sigue vigente: ¿en qué mes saca el papel de trabajo del IVA el IVA de la venta?',
+  'policy.asset_sale_restore_iva.impact':
+    'Gobierna el lado trasladado del papel de trabajo del IVA después de `asset restore` de una venta dada de baja con `--cfdi-uuid`; asset-sales.ts la lee una vez por cada lado trasladado que arma el papel. Con cualquier respuesta el mayor reversa la póliza entera de la baja, con su IVA en la 2120, el día de la restauración, y el CFDI queda abierto otra vez para otra baja. Con "keep_caused" el IVA de un CFDI cuenta una sola vez, en el mes de su primera baja, y se queda ahí mientras el CFDI esté vigente: ni la restauración ni una baja posterior con el mismo CFDI lo mueven. Una nota de crédito que lo restituye cuenta en su propio mes, y un CFDI cancelado ante el SAT sale en el mes de la restauración. Con "restore_month" el papel sigue al mayor: la restauración saca el IVA en su mes y una baja posterior lo vuelve a contar. Con "sale_month" una venta restaurada no cuenta en ningún mes: el mes de la venta deja de contarla, y una declaración ya presentada de ese mes necesita una complementaria. Donde el papel se aparta del mayor, un aviso nombra el activo en ese mes y el cotejo explica la diferencia.',
+  'policy.asset_sale_restore_iva.rationale':
+    'LIVA arts. 1o.-B y 11: la venta se realiza, y su IVA se causa, cuando se cobra el precio, y una restauración en los libros no devuelve dinero. LIVA art. 7o.: sólo una restitución que conste en un documento que identifique el CFDI original saca ese IVA, en la declaración del mes de la restitución. Mantenerlo causado mientras el CFDI siga vigente nunca baja un mes sin ese documento, y una baja posterior con el mismo CFDI no lo causa dos veces, la opción conservadora de ADR-0006. También se acepta sacarlo del mes de la venta cuando la venta nunca debió registrarse: un mes ya declarado se corrige con una complementaria, no se compensa (CFF art. 32).',
+  'policy.asset_sale_restore_iva.why':
+    'Una restauración deshace la baja en los libros, no el CFDI: el comprador sigue teniendo una factura con su IVA. Algunos despachos ligan otra vez el CFDI al activo correcto y dejan el IVA donde se causó; otros lo sacan en el mes de la restauración, como el mayor; otros corrigen el mes de la venta.',
+  'policy.asset_sale_restore_iva.what':
+    'Con "keep_caused" cuento el IVA de un CFDI de venta una sola vez, en el mes de su primera baja, y sólo lo saco cuando el CFDI se cancela o con una nota de crédito. Con "restore_month" lo saco en el mes de la restauración y lo vuelvo a contar con la siguiente baja. Con "sale_month" dejo una venta restaurada fuera de todos los meses y nombro, en el mes de la venta, la complementaria que necesita.',
+  'policy.asset_sale_restore_iva.if_skipped':
+    'Dejo el IVA causado mientras el CFDI siga vigente.',
+  'policy.asset_sale_restore_iva.option.keep_caused':
+    'Dejarlo causado mientras el CFDI siga vigente: sólo su cancelación o una nota de crédito lo saca',
+  'policy.asset_sale_restore_iva.option.restore_month':
+    'Sacarlo en el mes de la restauración, como el mayor',
+  'policy.asset_sale_restore_iva.option.sale_month':
+    'No contarlo en ningún mes, y corregir el mes de la venta',
 
   'policy.withheld_vat_credit_month.question':
     'La factura de un proveedor trae IVA que la entidad retiene y entera (LIVA art. 1o.-A): ¿en qué mes acredita el papel de trabajo del IVA ese IVA retenido?',
@@ -8215,6 +8233,14 @@ export const ES: Record<keyof typeof EN, string> = {
     '{amount} de IVA retenido a proveedores en {period} ({bills}) se acredita en este papel, declarado como enterado con el acuse {acknowledgement} (LIVA art. 5o. fr. IV). El acuse se imprime como se escribió: el sistema no lo comprobó, ni el importe enterado, así que compara {amount} con lo que se pagó.',
   'filing.workpaper.withheld_vat.finding_nothing_withheld':
     'Ningún IVA retenido a proveedores cuenta en {period}: --withheld-vat-remitted {period}:{acknowledgement} no acredita nada.',
+  'filing.workpaper.asset_sale.finding_restore_kept':
+    '{asset}: `asset restore` del {restore_date} (póliza {restore_entry}) deshizo su venta del {sale_date} con el CFDI {cfdi}, cuyo IVA de {vat} se causó en {caused_in}. Con {key} = keep_caused este papel no saca nada mientras el CFDI siga vigente: el IVA sólo sale cuando el CFDI se cancela, o con una nota de crédito que lo restituya (LIVA art. 7o.), en el mes de esa nota. El mayor lo sacó de la 2120 con la restauración, y el cotejo lo nombra.',
+  'filing.workpaper.asset_sale.finding_already_caused':
+    '{asset}: la baja del {sale_date} (póliza {sale_entry}) vuelve a tomar el CFDI {cfdi}, cuyo IVA de {vat} se causó en {caused_in} y nunca salió. Con {key} = keep_caused este papel no lo cuenta dos veces. El mayor lo abonó otra vez a la 2120, y el cotejo lo nombra.',
+  'filing.workpaper.asset_sale.finding_undone_sale_month':
+    '{asset}: su venta del {sale_date} con el CFDI {cfdi} ({vat} de IVA, póliza {sale_entry}) se deshizo con `asset restore` el {restore_date} (póliza {restore_entry}). Con {key} = sale_month este papel ya no la cuenta: si la declaración de este mes se presentó con ella, necesita una complementaria (CFF art. 32). El mayor la conserva en este mes, y el cotejo lo nombra.',
+  'filing.workpaper.asset_sale.finding_undone_restore_month':
+    '{asset}: `asset restore` del {restore_date} (póliza {restore_entry}) deshizo su venta del {sale_date} con el CFDI {cfdi} ({vat} de IVA). Con {key} = sale_month este papel no saca nada: el mes de la venta ya no la cuenta. El mayor la sacó de la 2120 con la restauración, y el cotejo lo nombra.',
   // ==== end of MNE-001-909 ====
   // ==== Decision review #1505 · the provisional ISR leaves out the book gain on an asset sale ====
   'filing.workpaper.isr.finding_asset_sale_fiscal_gain':

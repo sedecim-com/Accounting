@@ -2,10 +2,12 @@ import Decimal from 'decimal.js';
 import type pg from 'pg';
 import type { CFDIParsed } from '../xml-ingestion/cfdi-parser.js';
 import { ASSET_DISPOSAL_PRODUCER } from '../assets/asset-disposal-link.js';
+import { getPolicy, type PolicyContext } from '../policy/policy-service.js';
 import { saleFromCfdi } from './sale-sources.js';
-import { negated } from './issued-credit-notes.js';
+import { negated, type NoteGapCause } from './issued-credit-notes.js';
 import { desglosarDocumento, desgloseCero, sumarDesgloses, type Desglose, type Hallazgo, type RangoDelMes } from '../sat/diot/index.js';
 import type { DocumentContribution } from './iva-workpaper.js';
+import type { TranslationKey } from '../../i18n/index.js';
 
 // ============================================================
 // MNE-001-1028 (#1069), part 2 · THE SALE OF A FIXED ASSET IN THE IVA WORKPAPER
@@ -21,9 +23,31 @@ import type { DocumentContribution } from './iva-workpaper.js';
 // month of its own entry, split by rate by its CFDI (`saleFromCfdi`). Its VAT
 // is what that entry moved on the role, read from the ledger, never recomputed.
 //
-// `asset restore` reverses the whole entry: the mirror takes the VAT out in
-// ITS month, as the ledger does, and the month already shown does not move. A
-// sale and its restore in the same month count nothing.
+// `asset restore` reverses the whole entry, its VAT in 2120 included, and
+// opens the CFDI again for another disposal. Which month the paper takes that
+// VAT out of is the panel key `asset_sale_restore_iva` (decision review
+// #1507, ADR-0006), read once for each charged side the paper builds:
+//
+//   · keep_caused (the default). The restore returns no money by itself, and
+//     only a restitution stated in a document that names the original CFDI
+//     takes its VAT back (LIVA art. 7o.). So a CFDI's VAT counts once, in the
+//     month of its first disposal, and stays there while the CFDI is valid:
+//     neither a restore nor a later disposal of the same CFDI moves it. A
+//     credit note that restitutes it counts in its own month, by its own
+//     entry, as every issued note does (issued-credit-notes.ts). A CFDI
+//     cancelled at the SAT (`sat_validation_status`) follows the ledger: its
+//     restore takes the VAT out in the restore's month.
+//   · restore_month. The paper follows the ledger: the mirror takes the VAT
+//     out in ITS month and a later disposal counts it again. A sale and its
+//     restore in the same month count nothing. This is what the paper did
+//     before the key.
+//   · sale_month. A restored sale counts in no month, as if it had never been
+//     booked: the month of the sale no longer counts it, and a return already
+//     filed for that month needs a complementary one (CFF art. 32).
+//
+// The ledger is the same under every answer, so where the paper parts from it
+// each month says why: a finding names the asset, and the tie-out of the
+// charged side gets the amount as a cause (`causes`).
 //
 // The sale of a fixed asset is left out of the values that give the
 // proportion of creditable VAT (art. 5o.-C fr. II), so the paper keeps these
@@ -32,54 +56,99 @@ import type { DocumentContribution } from './iva-workpaper.js';
 // published in the DOF on 12-11-2021).
 //
 // One statement per paper, driven by the month's entries of the entity
-// (`idx_je_entity_status_date`) and the primary keys of what they link.
+// (`idx_je_entity_status_date`), the primary keys of what they link, and the
+// indexed links from each CFDI they touch to its other disposals
+// (`idx_prereg_xml`, `idx_ai_drafts_pre_registration`).
 // ============================================================
+
+/** Decision review #1507 · The answers of `asset_sale_restore_iva`. */
+export type AssetSaleRestoreIva = 'keep_caused' | 'restore_month' | 'sale_month';
+
+/** Decision review #1507 · The panel key that decides the month a restored asset sale leaves the IVA paper. */
+export const ASSET_SALE_RESTORE_IVA_KEY = 'asset_sale_restore_iva';
+
+/**
+ * The reader of `asset_sale_restore_iva`. The IVA workpaper calls it once for
+ * each charged side it builds and hands the answer to `assetSalesOfRange`;
+ * nothing reads it per sale. Any value but the other two reads as the
+ * default, `keep_caused`.
+ */
+export async function readAssetSaleRestoreIva(
+  ctx: PolicyContext,
+  client: pg.PoolClient
+): Promise<{ key: string; value: AssetSaleRestoreIva; defined: boolean }> {
+  const p = await getPolicy(ctx, ASSET_SALE_RESTORE_IVA_KEY, client);
+  const value: AssetSaleRestoreIva = p.value === 'restore_month' || p.value === 'sale_month' ? p.value : 'keep_caused';
+  return { key: p.key, value, defined: p.defined };
+}
 
 export interface AssetSalesOfRange {
   contributions: DocumentContribution[];
   breakdown: Desglose;
   notSubject: Decimal;
   findings: Hallazgo[];
+  /** What the paper counts apart from the ledger's 2120 in the range, one per disposal, credit positive. */
+  causes: NoteGapCause[];
 }
 
 interface SaleRow {
   asset_id: string;
   asset_number: string;
+  /** The CFDI's row: every disposal of one CFDI is one chain. */
+  cfdi_id: string;
   cfdi_uuid: string;
+  /** Cancelled at the SAT, as the last validation read it. */
+  cancelled: boolean;
   tax_breakdown: Partial<CFDIParsed['impuestos']> | null;
   subtotal: string;
   discount: string;
   total: string;
   vat: string | null;
   entry_id: string;
+  entry_number: string;
   entry_date: string;
   mirror_id: string | null;
+  mirror_number: string | null;
   mirror_date: string | null;
   /** What the sale's own entry credited to the charged-VAT role, credit positive. */
   moved: string;
 }
 
 const q4 = (d: Decimal.Value): string => new Decimal(d).toFixed(4);
+const q2 = (d: Decimal.Value): string => new Decimal(d).toFixed(2);
 const inRange = (d: string | null, range: RangoDelMes): boolean => d !== null && d >= range.desde && d <= range.hasta;
 
-/** The approved asset sales linked to their CFDI whose entry, or whose entry's mirror, is dated in the range. */
+/**
+ * Every approved asset sale linked to a CFDI one of whose disposals has its
+ * entry, or its entry's mirror, dated in the range: the whole chain of that
+ * CFDI, since keep_caused counts it in the month of its first disposal.
+ */
 async function salesOfRange(client: pg.PoolClient, entityId: string, range: RangoDelMes): Promise<SaleRow[]> {
   const { rows } = await client.query<SaleRow>(
     `WITH hit AS (
        SELECT DISTINCT COALESCE(je.reverses_entry_id, je.id) AS id FROM journal_entries je
         WHERE je.entity_id = $1 AND je.status = 'posted' AND je.entry_date >= $2::date AND je.entry_date <= $3::date
+     ), touched AS (
+       SELECT DISTINCT p.xml_document_id AS id
+         FROM hit
+         JOIN journal_entries je ON je.id = hit.id AND je.entity_id = $1 AND je.status = 'posted' AND je.source_type = 'ai_draft'
+         JOIN ai_drafts d ON d.id = je.source_id AND d.entity_id = $1 AND d.ai_model = $4 AND d.journal_entry_id = je.id
+         JOIN pre_registrations p ON p.id = d.pre_registration_id AND p.entity_id = $1
      )
-     SELECT fa.id::text AS asset_id, fa.asset_number, x.cfdi_uuid, p.tax_breakdown, x.subtotal::text,
+     SELECT fa.id::text AS asset_id, fa.asset_number, x.id::text AS cfdi_id, x.cfdi_uuid,
+            (x.sat_validation_status IS NOT DISTINCT FROM 'cancelled') AS cancelled, p.tax_breakdown, x.subtotal::text,
             COALESCE(x.descuento, 0)::text AS discount, x.total::text, d.payload -> 'sale' ->> 'vat' AS vat,
-            je.id::text AS entry_id, je.entry_date::text AS entry_date, m.id::text AS mirror_id, m.entry_date::text AS mirror_date,
+            je.id::text AS entry_id, je.entry_number, je.entry_date::text AS entry_date,
+            m.id::text AS mirror_id, m.entry_number AS mirror_number, m.entry_date::text AS mirror_date,
             (SELECT COALESCE(SUM(COALESCE(l.credit_amount, 0) - COALESCE(l.debit_amount, 0)), 0) FROM journal_entry_lines l
               WHERE l.journal_entry_id = je.id
                 AND l.account_id IN (SELECT account_id FROM account_roles WHERE entity_id = $1 AND role = 'iva_trasladado'))::text AS moved
-       FROM hit
-       JOIN journal_entries je ON je.id = hit.id AND je.entity_id = $1 AND je.status = 'posted' AND je.source_type = 'ai_draft'
-       JOIN ai_drafts d ON d.id = je.source_id AND d.entity_id = $1 AND d.ai_model = $4 AND d.journal_entry_id = je.id
-       JOIN pre_registrations p ON p.id = d.pre_registration_id AND p.entity_id = $1
-       JOIN xml_documents x ON x.id = p.xml_document_id AND x.entity_id = $1
+       FROM touched
+       JOIN xml_documents x ON x.id = touched.id AND x.entity_id = $1
+       JOIN pre_registrations p ON p.xml_document_id = x.id AND p.entity_id = $1
+       JOIN ai_drafts d ON d.pre_registration_id = p.id AND d.entity_id = $1 AND d.ai_model = $4
+       JOIN journal_entries je ON je.id = d.journal_entry_id AND je.entity_id = $1 AND je.status = 'posted'
+        AND je.source_type = 'ai_draft' AND je.source_id = d.id
        JOIN fixed_assets fa ON fa.entity_id = $1 AND d.payload ->> 'reference' = 'asset-dispose:' || fa.id::text
        LEFT JOIN journal_entries m ON m.id = je.reversed_by_entry_id AND m.entity_id = $1 AND m.status = 'posted'
       ORDER BY je.entry_date, je.entry_number COLLATE "C"`,
@@ -88,12 +157,66 @@ async function salesOfRange(client: pg.PoolClient, entityId: string, range: Rang
   return rows;
 }
 
-export async function assetSalesOfRange(client: pg.PoolClient, entityId: string, range: RangoDelMes): Promise<AssetSalesOfRange> {
-  const out: AssetSalesOfRange = { contributions: [], breakdown: desgloseCero(), notSubject: new Decimal(0), findings: [] };
-  for (const s of await salesOfRange(client, entityId, range)) {
-    const own = inRange(s.entry_date, range);
-    const mirror = inRange(s.mirror_date, range);
-    if (own === mirror) continue;
+/** +1 when a disposal adds its VAT to the range, −1 when it takes it out, 0 when it moves nothing there. */
+type Sign = -1 | 0 | 1;
+
+/** What the ledger did with one disposal in the range: its entry credits 2120, its mirror debits it. */
+function ledgerSign(s: SaleRow, range: RangoDelMes): Sign {
+  return ((inRange(s.entry_date, range) ? 1 : 0) - (inRange(s.mirror_date, range) ? 1 : 0)) as Sign;
+}
+
+/** What the paper counts of one disposal in the range, under the answer. `first`: the chain's first disposal. */
+function paperSign(s: SaleRow, first: boolean, range: RangoDelMes, answer: AssetSaleRestoreIva): Sign {
+  if (answer === 'restore_month' || (answer === 'keep_caused' && s.cancelled)) return ledgerSign(s, range);
+  if (answer === 'keep_caused') return first && inRange(s.entry_date, range) ? 1 : 0;
+  return s.mirror_id === null && inRange(s.entry_date, range) ? 1 : 0;
+}
+
+/** The finding of a disposal the paper counts apart from the ledger in the range. */
+function apartFinding(s: SaleRow, first: SaleRow, ledger: Sign, answer: AssetSaleRestoreIva): Hallazgo {
+  const params = {
+    asset: s.asset_number, cfdi: s.cfdi_uuid, vat: q2(s.moved), sale_date: s.entry_date, sale_entry: s.entry_number,
+    restore_date: s.mirror_date ?? '', restore_entry: s.mirror_number ?? '', key: ASSET_SALE_RESTORE_IVA_KEY,
+    caused_in: first.entry_date.slice(0, 7),
+  };
+  const finding = (code: string, key: TranslationKey): Hallazgo => ({
+    codigo: code, severidad: 'aviso', politica: ASSET_SALE_RESTORE_IVA_KEY, documentId: s.asset_id, documentNumber: s.asset_number,
+    mensaje: { key, params },
+  });
+  if (answer === 'keep_caused') {
+    return ledger > 0 && s !== first
+      ? finding('IVA-WP-ASSET-SALE-VAT-ALREADY-CAUSED', 'filing.workpaper.asset_sale.finding_already_caused')
+      : finding('IVA-WP-ASSET-RESTORE-VAT-KEPT', 'filing.workpaper.asset_sale.finding_restore_kept');
+  }
+  return ledger > 0
+    ? finding('IVA-WP-ASSET-SALE-UNDONE', 'filing.workpaper.asset_sale.finding_undone_sale_month')
+    : finding('IVA-WP-ASSET-SALE-UNDONE', 'filing.workpaper.asset_sale.finding_undone_restore_month');
+}
+
+export async function assetSalesOfRange(
+  client: pg.PoolClient,
+  entityId: string,
+  range: RangoDelMes,
+  answer: AssetSaleRestoreIva
+): Promise<AssetSalesOfRange> {
+  const out: AssetSalesOfRange = { contributions: [], breakdown: desgloseCero(), notSubject: new Decimal(0), findings: [], causes: [] };
+  const rows = await salesOfRange(client, entityId, range);
+  // Ordered by entry date: the first row of a CFDI is its first disposal.
+  const firstOf = new Map<string, SaleRow>();
+  for (const s of rows) if (!firstOf.has(s.cfdi_id)) firstOf.set(s.cfdi_id, s);
+  for (const s of rows) {
+    const first = firstOf.get(s.cfdi_id) as SaleRow;
+    const ledger = ledgerSign(s, range);
+    const sign = paperSign(s, s === first, range, answer);
+    if (sign !== ledger) {
+      out.findings.push(apartFinding(s, first, ledger, answer));
+      out.causes.push({
+        amount: new Decimal(s.moved).times(sign - ledger),
+        text: `asset ${s.asset_number} (CFDI ${s.cfdi_uuid}), counted under ${ASSET_SALE_RESTORE_IVA_KEY} = ${answer} apart from its ` +
+          `${ledger > 0 ? `entry ${s.entry_number}` : ledger < 0 ? `restore ${s.mirror_number ?? ''}` : `entry and restore`}`,
+      });
+    }
+    if (sign === 0) continue;
     const source = saleFromCfdi(s.tax_breakdown ?? {}, s.subtotal, s.discount);
     const documentNumber = `${s.asset_number} (CFDI ${s.cfdi_uuid})`;
     const r = desglosarDocumento({
@@ -107,15 +230,15 @@ export async function assetSalesOfRange(client: pg.PoolClient, entityId: string,
       documentKind: 'invoice',
     });
     out.findings.push(...r.hallazgos);
-    const split = own ? r.desglose : negated(r.desglose);
-    const notSubject = own ? new Decimal(source.notSubject) : new Decimal(source.notSubject).negated();
+    const split = sign > 0 ? r.desglose : negated(r.desglose);
+    const notSubject = sign > 0 ? new Decimal(source.notSubject) : new Decimal(source.notSubject).negated();
     out.breakdown = sumarDesgloses(out.breakdown, split);
     out.notSubject = out.notSubject.plus(notSubject);
     out.contributions.push({
       documentId: s.asset_id,
       documentNumber,
       documentKind: 'asset_sale',
-      entryIds: [own ? s.entry_id : (s.mirror_id as string)],
+      entryIds: [sign > 0 ? s.entry_id : (s.mirror_id as string)],
       breakdown: split,
       notSubject: q4(notSubject),
       withheld: { amount: q4(0), entryId: null },
