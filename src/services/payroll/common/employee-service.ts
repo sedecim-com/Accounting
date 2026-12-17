@@ -7,6 +7,7 @@ import { registrarAuditoria } from '../../audit/audit-log.js';
 import { todayFor } from '../../policy/today.js';
 import { parseW4, type FormW4 } from '../usa/federal/w4.js';
 import { individualTin } from '../../ap/vendor-w9.js';
+import { MINIMUM_WAGE_ZONES } from '../../../database/enums.js';
 import {
   condicionDeAlcance,
   entityScope,
@@ -258,7 +259,7 @@ export function riskClassOf(value: string): string | null {
   return v === '99' ? '99' : null;
 }
 
-/** The data `employee edit` sets: the payroll CFDI's receiver. */
+/** The data `employee edit` sets: the payroll CFDI's receiver, and the employee's minimum-wage zone. */
 export interface EmployeeFiscalPatch {
   postal_code?: string;
   rfc?: string;
@@ -270,6 +271,12 @@ export interface EmployeeFiscalPatch {
   sbc?: string;
   /** A US employee's new Form W-4, as furnished: `parseW4` reads it (MNE-001-976). */
   w4_data?: unknown;
+  /**
+   * A Mexican employee's own minimum-wage zone, when they work in another area
+   * than the entity's (migration 336): it measures their IMSS old-age band
+   * (decision review #1509), their seniority premium cap and their minimum-wage tests.
+   */
+  minimum_wage_zone?: string;
 }
 
 /** A plain amount for `employees.sbc`, NUMERIC(14,4): no sign, separator or symbol, up to four decimals. */
@@ -304,11 +311,18 @@ export function parseEmployeeFiscalPatch(patch: Omit<EmployeeFiscalPatch, 'w4_da
     const v = patch.sbc.trim();
     out.sbc = SBC_AMOUNT.test(v) && /[1-9]/.test(v) ? v : refuse('sbc', patch.sbc);
   }
+  if (patch.minimum_wage_zone !== undefined) {
+    // A Mexican zone (LFT arts. 90-92): a US employee has none to declare.
+    const zone = MINIMUM_WAGE_ZONES.find((z) => z === patch.minimum_wage_zone?.trim());
+    out.minimum_wage_zone = country === 'MX' && zone ? zone : refuse('minimum_wage_zone', patch.minimum_wage_zone);
+  }
   return out;
 }
 
 /** The columns `setEmployeeFiscalData` reads before it writes: one per field of `EmployeeFiscalPatch`, and the W-4's exemption. */
-const FISCAL_COLUMNS = ['postal_code', 'rfc', 'curp', 'nss', 'riesgo_puesto', 'work_state', 'sbc', 'w4_data', 'is_exempt_fit'];
+const FISCAL_COLUMNS = [
+  'postal_code', 'rfc', 'curp', 'nss', 'riesgo_puesto', 'work_state', 'sbc', 'w4_data', 'is_exempt_fit', 'minimum_wage_zone',
+];
 
 /** An identifier keeps its last three characters in the audit trail and on the screen, as `employee show` does. */
 const MASKED: ReadonlySet<string> = new Set(['rfc', 'curp', 'nss']);
@@ -320,7 +334,8 @@ const shown = (field: string, value: unknown): unknown =>
  * MNE-001-1029): the postal code of the fiscal address, RFC, CURP, NSS, work
  * risk class, work state and the integrated daily wage (`sbc`, which the next
  * run also takes for the IMSS quotas), which the stamp refuses to write as
- * zeros or a placeholder; and a US employee's new Form W-4 (MNE-001-976), which
+ * zeros or a placeholder; a Mexican employee's own minimum-wage zone (#1509);
+ * and a US employee's new Form W-4 (MNE-001-976), which
  * replaces the one on file with `employees.is_exempt_fit` beside it, from its
  * `effective_from` (default: the entity's today; Pub 15 §9). Read
  * and locked through the scope, so an employee of the sister company is a 404;
