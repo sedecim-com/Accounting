@@ -71,7 +71,7 @@ describe('keepDraftOpeningDocuments', () => {
   it('writes the plan without its findings on the draft opening of this entity, guarded', async () => {
     const { c, q } = client();
     await keepDraftOpeningDocuments(c, 'ent-1', 'je-1', {
-      ar: { drafts: [invoice('A-1')], findings: [finding] },
+      ar: { drafts: [invoice('A-1')], findings: [finding], voids: [] },
       ap: { drafts: [], findings: [], voids: ['b-9'] },
     });
     expect(q).toHaveBeenCalledTimes(1);
@@ -79,7 +79,7 @@ describe('keepDraftOpeningDocuments', () => {
     expect(sql).toContain("status = 'draft' AND source_type = 'opening_balance'");
     expect(params.slice(0, 2)).toEqual(['je-1', 'ent-1']);
     expect(JSON.parse(params[2] as string)).toEqual({
-      ar: { drafts: [{ number: 'A-1', accountCode: '105-001' }] },
+      ar: { drafts: [{ number: 'A-1', accountCode: '105-001' }], voids: [] },
       ap: { drafts: [], voids: ['b-9'] },
     });
   });
@@ -87,7 +87,7 @@ describe('keepDraftOpeningDocuments', () => {
   it('keeps nothing, and asks nothing, when there is no document to write or void', async () => {
     const { c, q } = client();
     await keepDraftOpeningDocuments(c, 'ent-1', 'je-1', {
-      ar: { drafts: [], findings: [finding] },
+      ar: { drafts: [], findings: [finding], voids: [] },
       ap: { drafts: [], findings: [], voids: [] },
     });
     expect(q).not.toHaveBeenCalled();
@@ -97,7 +97,7 @@ describe('keepDraftOpeningDocuments', () => {
     const { c } = client([], 0);
     await expect(
       keepDraftOpeningDocuments(c, 'ent-1', 'je-1', {
-        ar: { drafts: [invoice('A-1')], findings: [] },
+        ar: { drafts: [invoice('A-1')], findings: [], voids: [] },
         ap: { drafts: [], findings: [], voids: [] },
       })
     ).rejects.toBeInstanceOf(ConflictError);
