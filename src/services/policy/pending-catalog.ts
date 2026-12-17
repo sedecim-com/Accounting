@@ -3223,32 +3223,36 @@ export const POLICY_CATALOG: PolicySpec[] = [
     ifSkipped: 'An SBC above an upper edge pays the next band.',
     priority: 42,
   },
-  // #196 · MNE-001-578. The «1.00 SM» band of the employer old-age quota is
-  // measured with the general minimum of the area of the employer registration
-  // (answer of 17 Nov 2026 on #661: LFT art. 92, LSS arts. 28 and 39); the SUA
-  // FAQ suggests the centre-zone minimum to an employer registered in both
-  // zones. Read by `readOldAgeMinimumWageArea` (payroll/mx/old-age-band.ts).
+  // #196 · MNE-001-578, amended by decision review #1509. The «1.00 SM» band of
+  // the employer old-age quota is the general minimum of the respective
+  // geographic area (LSS art. 28), which governs every worker of its area (LFT
+  // art. 92), and a company holds a registration per municipality (RLSS
+  // afiliación art. 13): so each worker's own area by default. Read by
+  // `readOldAgeMinimumWageArea` (payroll/mx/old-age-band.ts). A tenant seeded
+  // before `worker_area` keeps its seeded default until its administrator
+  // answers (`default_value` is behaviour, policy-service.ts).
   {
     key: 'imss_old_age_minimum_wage_area',
     textKey: 'imss_old_age_minimum_wage_area',
     jurisdictions: MEXICO_ONLY,
     category: 'fiscal',
     question:
-      'Which minimum wage measures the «1.00 SM» band of the employer cesantía en edad avanzada y vejez quota: the one of your employer registration\'s area, or the general zone\'s for every worker?',
+      'Which minimum wage measures the «1.00 SM» band of the employer cesantía en edad avanzada y vejez quota: the one of each worker\'s area, your entity\'s single declared zone, or the general zone\'s for every worker?',
     impact:
-      'It decides which SBC pays the lowest rate of the employer quota for cesantía en edad avanzada y vejez (LSS art. 168 fr. II a). In March 2026, for an entity registered at the northern border, an SBC of 400.00 pays 3.150 % with "employer_registration_area" (189.00 a quincena, under its minimum of 440.87) and 6.361 % with "general_zone" (381.66, measured with 315.04).',
+      'It decides which SBC pays the lowest rate of the employer quota for cesantía en edad avanzada y vejez (LSS art. 168 fr. II a). In March 2026, for an entity declared at the northern border, a worker declared in the general zone with an SBC of 400.00 pays 6.361 % with "worker_area" (381.66 a quincena, measured with 315.04) and 3.150 % with "employer_registration_area" (189.00, under the border minimum of 440.87); "general_zone" measures every worker with 315.04. Paychecks already calculated are not changed.',
     options: [
-      { value: 'employer_registration_area', label: 'The general minimum of the area of the employer registration (the entity\'s declared zone)' },
+      { value: 'worker_area', label: 'The general minimum of each worker\'s area: the zone declared for the employee, or the entity\'s when the employee declares none' },
+      { value: 'employer_registration_area', label: 'The entity\'s single declared zone for every worker, whatever area each one works in' },
       { value: 'general_zone', label: 'The general-zone minimum for every worker, whatever the registration\'s area' },
     ],
-    defaultValue: 'employer_registration_area',
+    defaultValue: 'worker_area',
     defaultRationale:
-      'A general minimum wage applies to the workers of its own area (LFT art. 92), and the IMSS determines the quotas of each employer registration (LSS arts. 28 and 39), so the band is measured with the minimum of the registration\'s area. An entity that has not declared its zone is measured with the general minimum, and the calculation note says so.',
+      'LSS art. 28 sets the lower limit at «el salario mínimo general del área geográfica respectiva», and LFT art. 92 makes each general minimum govern «todos los trabajadores del área»; a company holds one employer registration per municipality where it has a workplace (RLSS afiliación art. 13), so one entity can have workers in both zones. Each worker is measured with the minimum of their own area: the zone declared for the employee, or the entity\'s while the employee declares none. With no zone declared, the general minimum is used and the calculation note says so.',
     whyAsking:
-      'The table names its first band in minimum wages, and Mexico has two general minimums: the general zone and the Zona Libre de la Frontera Norte. If the program you determine your quotas with uses the general-zone minimum for every registration, choose that option so both give the same figure.',
+      'The table names its first band in minimum wages, and Mexico has two general minimums: the general zone and the Zona Libre de la Frontera Norte. If every worker of the entity works in its one zone, or the program you determine your quotas with uses one minimum for every worker, choose that option so both give the same figure.',
     whatIDo:
-      'For each contribution day I take the general minimum wage of the area this policy names, in force that day, and place the SBC in the band of the dated table. The calculation note names the minimum, its area and whether the entity declared it.',
-    ifSkipped: 'I use the minimum of the area of the employer registration, which is the entity\'s declared zone, or the general minimum while none is declared.',
+      'For each contribution day I take the general minimum wage of the area this policy names, in force that day, and place the SBC in the band of the dated table. The calculation note names the minimum, its area and who declared it: the employee, the entity, or nobody.',
+    ifSkipped: 'I use each worker\'s declared zone, or the entity\'s while the worker declares none, or the general minimum while neither is declared. An entity whose panel was seeded before this option existed keeps the entity\'s single zone until it answers.',
     priority: 42,
   },
   // #1076 · MNE-001-945. No official text says how the SUA takes each branch of

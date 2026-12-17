@@ -7357,11 +7357,19 @@
     },
     {
       "class": "policy-value",
+      "where": "imss_old_age_minimum_wage_area/worker_area",
+      "es": "worker_area",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English (decision review #1509): the general minimum of each worker's area, the employee's declared zone or the entity's when the employee declares none (LSS art. 28, LFT art. 92)."
+    },
+    {
+      "class": "policy-value",
       "where": "imss_old_age_minimum_wage_area/employer_registration_area",
       "es": "employer_registration_area",
       "en": null,
       "keptBecause": "identical-in-both",
-      "why": "Born in English: the general minimum of the area of the employer registration, which is the entity's declared zone."
+      "why": "Born in English: the entity's single declared zone for every worker, whatever area each one works in."
     },
     {
       "class": "policy-value",

@@ -21,13 +21,23 @@ import { minimumWageZoneOf, type MinimumWageZone } from './minimum-wage-zone.js'
 //   · truncated_to_hundredths: SBC ÷ minimum wage and SBC ÷ UMA are cut to
 //     two decimals and then placed, which reads «3.01» literally.
 //
-// «SM» is the general minimum wage of the area of the employer registration
-// (#661: LFT art. 92, LSS arts. 28 and 39), which is the entity's declared zone
-// (#196, migration 336). The policy `imss_old_age_minimum_wage_area` can take
-// the centre-zone minimum for every worker instead, as the SUA FAQ suggests to
-// an employer registered in both zones (MNE-001-578). An entity that never
-// declared its zone is measured with the general minimum, and the note says so
-// (decision MNE-001-376).
+// «SM» is the general minimum wage of the respective geographic area (LSS art.
+// 28), and each minimum governs every worker of its area (LFT art. 92); a
+// company holds one employer registration per municipality where it has a
+// workplace (RLSS afiliación art. 13). The policy
+// `imss_old_age_minimum_wage_area` (MNE-001-578, amended by decision review
+// #1509) names the area:
+//
+//   · worker_area (default): the worker's own declared zone, else the
+//     entity's (migration 336: `employees.minimum_wage_zone` overrides
+//     `legal_entities.minimum_wage_zone`).
+//   · employer_registration_area: the entity's single declared zone for every
+//     worker, for an entity whose workers all work in one area.
+//   · general_zone: the centre-zone minimum for every worker, as the SUA FAQ
+//     suggests to an employer registered in both zones.
+//
+// With no zone declared by anyone, the general minimum is used and the note
+// says so (decision MNE-001-376).
 // ============================================================
 
 /** The policy that decides the band edge. Its values are persisted: never rename them. */
@@ -102,29 +112,42 @@ export async function readOldAgeBandEdge(
 /** The policy that decides which minimum wage measures the «1.00 SM» band. Its values are persisted. */
 export const OLD_AGE_MINIMUM_WAGE_AREA_POLICY = 'imss_old_age_minimum_wage_area';
 
-export type OldAgeMinimumWageAreaRule = 'employer_registration_area' | 'general_zone';
+export type OldAgeMinimumWageAreaRule = 'worker_area' | 'employer_registration_area' | 'general_zone';
 
-const KNOWN_AREA_RULES: readonly OldAgeMinimumWageAreaRule[] = ['employer_registration_area', 'general_zone'];
+const KNOWN_AREA_RULES: readonly OldAgeMinimumWageAreaRule[] = ['worker_area', 'employer_registration_area', 'general_zone'];
 
 /** The area whose general minimum measures the «1.00 SM» band, and how it was reached. */
 export interface OldAgeMinimumWageArea {
   zone: MinimumWageZone;
   rule: OldAgeMinimumWageAreaRule;
-  /** false = the entity never declared its zone, so its default (general) was used. */
+  /** false = nobody declared a zone, so the general minimum was used. */
   declared: boolean;
+  /** Under worker_area, whose declaration gave the zone: the worker's own, or the entity's they inherit. */
+  declaredBy?: 'employee' | 'entity';
 }
 
 /** What the calculation note says about the minimum it used. */
 export function describeMinimumWageArea(area: OldAgeMinimumWageArea): string {
   if (area.rule === 'general_zone') return 'general zone for every worker, policy general_zone';
-  return area.declared
-    ? `${area.zone}, the employer registration's area`
-    : 'general: the entity has not declared its zone';
+  if (area.rule === 'employer_registration_area') {
+    return area.declared
+      ? `${area.zone}, the entity's single declared zone`
+      : 'general: the entity has not declared its zone';
+  }
+  if (!area.declared) return 'general: neither the employee nor the entity has declared a zone';
+  return area.declaredBy === 'employee'
+    ? `${area.zone}, the employee's declared zone`
+    : `${area.zone}, the entity's declared zone: the employee declares none`;
 }
 
-/** Reads the area rule of the entity and, under the default, the entity's zone. Closed on unknown values. */
+/**
+ * Reads the area rule of the entity and the zone it names: under worker_area,
+ * the employee's own zone (the entity's when the employee declares none);
+ * under employer_registration_area, the entity's. Closed on unknown values.
+ */
 export async function readOldAgeMinimumWageArea(
   ctx: { tenantId: string; entityId?: string },
+  employeeId?: string,
   client?: pg.PoolClient
 ): Promise<OldAgeMinimumWageArea> {
   const policy = await getPolicy(ctx, OLD_AGE_MINIMUM_WAGE_AREA_POLICY, client);
@@ -137,6 +160,10 @@ export async function readOldAgeMinimumWageArea(
     );
   }
   if (rule === 'general_zone') return { zone: 'general', rule, declared: true };
-  const { zone, declaredBy } = await minimumWageZoneOf(ctx);
-  return { zone, rule, declared: declaredBy !== null };
+  if (rule === 'employer_registration_area') {
+    const { zone, declaredBy } = await minimumWageZoneOf(ctx);
+    return { zone, rule, declared: declaredBy !== null };
+  }
+  const { zone, declaredBy } = await minimumWageZoneOf(ctx, employeeId);
+  return declaredBy === null ? { zone, rule, declared: false } : { zone, rule, declared: true, declaredBy };
 }

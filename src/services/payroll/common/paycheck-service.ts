@@ -1076,8 +1076,12 @@ export async function calculatePaycheck(
     // LSS art. 168 gives no rounding rule for the edges of the old-age bands,
     // so the entity's policy decides (#661); the engine refuses without it.
     const oldAgeBandEdge = await readOldAgeBandEdge({ tenantId: input.tenant_id, entityId: period.entity_id });
-    // And which minimum measures its «1.00 SM» band: the registration's area (#196, MNE-001-578).
-    const minimumWageArea = await readOldAgeMinimumWageArea({ tenantId: input.tenant_id, entityId: period.entity_id });
+    // And which minimum measures its «1.00 SM» band: by default the worker's own
+    // area, else the entity's (LSS art. 28, LFT art. 92; MNE-001-578, #1509).
+    const minimumWageArea = await readOldAgeMinimumWageArea(
+      { tenantId: input.tenant_id, entityId: period.entity_id },
+      input.employee_id
+    );
     // And the work-risk premium of the registration, for each day of the period
     // (MNE-001-927): refused by key when a day has none.
     run.riskPremiums ??= await readEmployerRiskPremiums({

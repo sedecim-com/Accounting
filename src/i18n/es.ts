@@ -927,6 +927,7 @@ export const ES: Record<keyof typeof EN, string> = {
     'nss {El número de seguridad social «{value}» no son 11 dígitos} ' +
     'riesgo_puesto {La clase de riesgo de trabajo «{value}» no es de 1 a 5 ni 99} ' +
     'sbc {El salario diario integrado «{value}» no es un importe mayor que cero con hasta cuatro decimales (sin separador de miles ni signo de moneda)} ' +
+    'minimum_wage_zone {La zona de salario mínimo «{value}» no es general ni northern_border, o el empleado no es de México} ' +
     'other {El estado de trabajo «{value}» no es la clave de un estado de México en el catálogo del SAT (JAL, CMX…)}}. No se escribió nada.',
   // ---- end of MNE-001-928 ----
   // ---- MNE-001-1029 · the payroll CFDI states SalarioDiarioIntegrado; see en.ts ----
@@ -3202,19 +3203,21 @@ export const ES: Record<keyof typeof EN, string> = {
     'SBC ÷ salario mínimo y SBC ÷ UMA se cortan a dos decimales y luego se ubican en la tabla',
 
   'policy.imss_old_age_minimum_wage_area.question':
-    '¿Con qué salario mínimo se mide el tramo «1.00 SM» de la cuota patronal de cesantía en edad avanzada y vejez: el del área de tu registro patronal, o el de la zona general para todo trabajador?',
+    '¿Con qué salario mínimo se mide el tramo «1.00 SM» de la cuota patronal de cesantía en edad avanzada y vejez: el del área de cada trabajador, la zona única declarada de tu entidad, o el de la zona general para todo trabajador?',
   'policy.imss_old_age_minimum_wage_area.impact':
-    'Decide qué SBC paga la tasa más baja de la cuota patronal de cesantía en edad avanzada y vejez (LSS art. 168 fr. II a). En marzo de 2026, para una entidad registrada en la frontera norte, un SBC de 400.00 paga 3.150 % con "employer_registration_area" (189.00 por quincena, bajo su mínimo de 440.87) y 6.361 % con "general_zone" (381.66, medido con 315.04).',
+    'Decide qué SBC paga la tasa más baja de la cuota patronal de cesantía en edad avanzada y vejez (LSS art. 168 fr. II a). En marzo de 2026, para una entidad declarada en la frontera norte, un trabajador declarado en la zona general con un SBC de 400.00 paga 6.361 % con "worker_area" (381.66 por quincena, medido con 315.04) y 3.150 % con "employer_registration_area" (189.00, bajo el mínimo fronterizo de 440.87); "general_zone" mide a todo trabajador con 315.04. Las nóminas ya calculadas no cambian.',
   'policy.imss_old_age_minimum_wage_area.rationale':
-    'Un salario mínimo general rige para los trabajadores de su propia área (LFT art. 92), y el IMSS determina las cuotas de cada registro patronal (LSS arts. 28 y 39), así que el tramo se mide con el mínimo del área del registro. Una entidad que no ha declarado su zona se mide con el mínimo general, y la nota del cálculo lo dice.',
+    'La LSS art. 28 fija el límite inferior en «el salario mínimo general del área geográfica respectiva», y la LFT art. 92 hace que cada mínimo general rija para «todos los trabajadores del área»; una empresa tiene un registro patronal por cada municipio donde tiene un centro de trabajo (RLSS afiliación art. 13), así que una entidad puede tener trabajadores en las dos zonas. Cada trabajador se mide con el mínimo de su propia área: la zona declarada para el empleado, o la de la entidad mientras el empleado no declare ninguna. Sin zona declarada se usa el mínimo general, y la nota del cálculo lo dice.',
   'policy.imss_old_age_minimum_wage_area.why':
-    'La tabla nombra su primer tramo en salarios mínimos, y México tiene dos mínimos generales: el de la zona general y el de la Zona Libre de la Frontera Norte. Si el programa con el que determinas tus cuotas usa el mínimo de la zona general para todo registro, elige esa opción para que ambos den la misma cifra.',
+    'La tabla nombra su primer tramo en salarios mínimos, y México tiene dos mínimos generales: el de la zona general y el de la Zona Libre de la Frontera Norte. Si todos los trabajadores de la entidad trabajan en su única zona, o el programa con el que determinas tus cuotas usa un solo mínimo para todo trabajador, elige esa opción para que ambos den la misma cifra.',
   'policy.imss_old_age_minimum_wage_area.what':
-    'Por cada día cotizado tomo el salario mínimo general del área que esta política nombra, vigente ese día, y ubico el SBC en el tramo de la tabla con fechas. La nota del cálculo nombra el mínimo, su área y si la entidad la declaró.',
+    'Por cada día cotizado tomo el salario mínimo general del área que esta política nombra, vigente ese día, y ubico el SBC en el tramo de la tabla con fechas. La nota del cálculo nombra el mínimo, su área y quién la declaró: el empleado, la entidad o nadie.',
   'policy.imss_old_age_minimum_wage_area.if_skipped':
-    'Uso el mínimo del área del registro patronal, que es la zona declarada de la entidad, o el mínimo general mientras no haya una declarada.',
+    'Uso la zona declarada de cada trabajador, o la de la entidad mientras el trabajador no declare ninguna, o el mínimo general mientras ninguno la declare. Una entidad cuyo panel se sembró antes de que existiera esta opción conserva la zona única de la entidad hasta que conteste.',
+  'policy.imss_old_age_minimum_wage_area.option.worker_area':
+    'El mínimo general del área de cada trabajador: la zona declarada para el empleado, o la de la entidad cuando el empleado no declara ninguna',
   'policy.imss_old_age_minimum_wage_area.option.employer_registration_area':
-    'El mínimo general del área del registro patronal (la zona declarada de la entidad)',
+    'La zona única declarada de la entidad para todo trabajador, sea cual sea el área donde trabaja cada uno',
   'policy.imss_old_age_minimum_wage_area.option.general_zone':
     'El mínimo de la zona general para todo trabajador, sea cual sea el área del registro',
 
@@ -8825,7 +8828,7 @@ export const ES: Record<keyof typeof EN, string> = {
   'help.payroll.accrue.option.period': 'periodo a devengar: 2026-03, o cualquier parte inequívoca de su nombre',
   // ---- MNE-001-278 · the writers of the payroll CFDI's party data; see en.ts ----
   'help.employee.edit.description':
-    'Corrige lo que el CFDI de nómina declara de un empleado: código postal fiscal, clase de riesgo, estado, salario diario integrado, RFC, CURP, NSS; o registra el nuevo Form W-4 de un empleado de EE. UU.',
+    'Corrige lo que el CFDI de nómina declara de un empleado: código postal fiscal, clase de riesgo, estado, salario diario integrado, RFC, CURP, NSS; declara la zona de salario mínimo de un empleado de México; o registra el nuevo Form W-4 de un empleado de EE. UU.',
   'help.employee.edit.argument.employee': 'número de empleado o id',
   'help.employee.edit.option.postal_code': 'código postal del domicilio fiscal, el de la constancia de situación fiscal (5 dígitos)',
   'help.employee.edit.option.reason': 'justificación que queda en el rastro de auditoría',
@@ -8835,6 +8838,8 @@ export const ES: Record<keyof typeof EN, string> = {
     '    mnemosine employee edit E-0042 --postal-code 76028 --reason "Constancia de situación fiscal de noviembre"\n' +
     '  La clase de riesgo y el estado donde trabaja el empleado:\n' +
     '    mnemosine employee edit E-0042 --risk-class 2 --work-state QUE\n' +
+    '  Un trabajador de una entidad fronteriza que trabaja en la zona general:\n' +
+    '    mnemosine employee edit E-0042 --minimum-wage-zone general --reason "Trabaja en la planta de Querétaro"\n' +
     '  RFC, CURP y NSS desde un archivo, un objeto JSON con "rfc", "curp" y "nss", para que nunca queden en el historial:\n' +
     '    mnemosine employee edit E-0042 --file ana-ids.json\n' +
     '  El nuevo Form W-4 de un empleado de EE. UU., un objeto JSON con sus campos, como "form_year" y "filing_status":\n' +
@@ -8847,12 +8852,16 @@ export const ES: Record<keyof typeof EN, string> = {
   'help.employee.edit.option.risk_class': 'clase de riesgo de trabajo, de 1 a 5 (99 si no aplica)',
   'help.employee.edit.option.work_state': 'estado donde trabaja el empleado: la clave del SAT si es de México (JAL, CMX, NLE…), la de dos letras si es de Estados Unidos (TX, CA, NY…)',
   'payroll.employee.edit.nothing_to_set':
-    'Nada que fijar: pasa --postal-code, --risk-class, --work-state, --sbc o --file (RFC, CURP, NSS), o --w4 (el Form W-4).',
+    'Nada que fijar: pasa --postal-code, --risk-class, --work-state, --sbc, --minimum-wage-zone o --file (RFC, CURP, NSS), o --w4 (el Form W-4).',
   // ---- end of MNE-001-928 ----
   // ---- MNE-001-1029 · employee edit --sbc; see en.ts ----
   'help.employee.edit.option.sbc':
     'salario diario integrado (SBC), como 524.66: la base de las cuotas del IMSS y el SalarioDiarioIntegrado del CFDI de nómina',
   // ---- end of MNE-001-1029 ----
+  // ---- decision review #1509 · employee edit --minimum-wage-zone; see en.ts ----
+  'help.employee.edit.option.minimum_wage_zone':
+    '{zones}: el área de salario mínimo donde trabaja un empleado de México, cuando no es la de la entidad; mide su tramo de cesantía y vejez del IMSS (LSS art. 28, LFT art. 92)',
+  // ---- end of decision review #1509 ----
   // ---- MNE-001-927 · entity risk-premium add | list; see en.ts ----
   'help.entity.risk_premium.description': 'La prima de riesgo de trabajo del registro patronal del IMSS de la entidad, con su vigencia',
   'help.entity.risk_premium.argument.id_or_name': 'id de la entidad, RFC o un fragmento del nombre',

@@ -10948,8 +10948,9 @@ Commands:
   edit|editar [options] <employee>  Correct what the payroll CFDI states of one
                                     employee: fiscal postal code, risk class,
                                     work state, integrated daily wage, RFC,
-                                    CURP, NSS; or record a US employee's new
-                                    Form W-4
+                                    CURP, NSS; declare a Mexican employee's
+                                    minimum-wage zone; or record a US employee's
+                                    new Form W-4
   help [command]                    display help for command
 ```
 
@@ -11059,8 +11060,8 @@ Examples:
 Usage: mnemosine employee edit|editar [options] <employee>
 
 Correct what the payroll CFDI states of one employee: fiscal postal code, risk
-class, work state, integrated daily wage, RFC, CURP, NSS; or record a US
-employee's new Form W-4
+class, work state, integrated daily wage, RFC, CURP, NSS; declare a Mexican
+employee's minimum-wage zone; or record a US employee's new Form W-4
 
 Arguments:
   employee                                 employee number or id
@@ -11078,6 +11079,7 @@ Options:
   --risk-class <class>                     work risk class, 1 to 5 (99 if it does not apply)
   --work-state <key>                       the state where the employee works: the SAT's key for a Mexican employee (JAL, CMX, NLE…), the two-letter code for a US one (TX, CA, NY…)
   --sbc <amount>                           integrated daily wage (SBC), such as 524.66: the base of the IMSS quotas and the SalarioDiarioIntegrado of the payroll CFDI
+  --minimum-wage-zone <zone>               general | northern_border: the minimum-wage area where a Mexican employee works, when it is not the entity's; it measures their IMSS old-age band (LSS art. 28, LFT art. 92)
   --file <path>                            JSON object with "rfc", "curp" and/or "nss": identifiers never go on the command line
   --w4 <path>                              JSON file with the Form W-4 the employee furnished; it replaces the one on file from its effective_from (default: today), and the audit trail keeps the old one
   --reason <text>                          justification recorded in the audit trail
@@ -11089,6 +11091,8 @@ Examples:
     mnemosine employee edit E-0042 --postal-code 76028 --reason "Tax status certificate of November"
   The risk class and the state where the employee works:
     mnemosine employee edit E-0042 --risk-class 2 --work-state QUE
+  A worker of a border entity who works in the general zone:
+    mnemosine employee edit E-0042 --minimum-wage-zone general --reason "Works at the Querétaro plant"
   RFC, CURP and NSS from a file, a JSON object with "rfc", "curp" and "nss", so they never reach shell history:
     mnemosine employee edit E-0042 --file ana-ids.json
   A US employee's new Form W-4, a JSON object with its fields, such as "form_year" and "filing_status":

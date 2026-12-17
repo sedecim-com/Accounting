@@ -297,7 +297,7 @@ describe('employee edit', () => {
   it('with nothing to set it refuses by key before touching the database', async () => {
     await run(['employee', 'edit', 'E-0042']);
     expect((errors[0] as CliError).exitCode).toBe(ExitCode.USAGE);
-    expect((errors[0] as CliError).message).toMatch(/^Nothing to set: pass --postal-code, --risk-class, --work-state, --sbc or --file/);
+    expect((errors[0] as CliError).message).toMatch(/^Nothing to set: pass --postal-code, --risk-class, --work-state, --sbc, --minimum-wage-zone or --file/);
     expect(setEmployeeFiscalData).not.toHaveBeenCalled();
   });
 
@@ -309,6 +309,16 @@ describe('employee edit', () => {
     expect(setEmployeeFiscalData).toHaveBeenCalledWith('E-0042', { sbc: '524.6575' }, SCOPE, { userId: 'U1', reason: undefined });
     expect(rowsOf()).toEqual([{ number: 'E-0042', sbc: '524.6575', id: RECORD.id }]);
     expect(leaf('edit').helpInformation()).toContain('--sbc <amount>');
+  });
+
+  // Decision review #1509: the worker's own zone measures their IMSS old-age band.
+  it('--minimum-wage-zone hands the employee\'s zone to the writer, and the help names the zones', async () => {
+    setEmployeeFiscalData.mockResolvedValue({ id: RECORD.id, employee_number: 'E-0042', values: { minimum_wage_zone: 'general' } });
+    await run(['employee', 'edit', 'E-0042', '--minimum-wage-zone', 'general', '--json']);
+    expect(errors).toEqual([]);
+    expect(setEmployeeFiscalData).toHaveBeenCalledWith('E-0042', { minimum_wage_zone: 'general' }, SCOPE, { userId: 'U1', reason: undefined });
+    expect(rowsOf()).toEqual([{ number: 'E-0042', minimum_wage_zone: 'general', id: RECORD.id }]);
+    expect(leaf('edit').helpInformation()).toContain('general | northern_border');
   });
 
   it('takes RFC, CURP and NSS from --file and the class and the state from flags, and prints what the writer masked', async () => {
