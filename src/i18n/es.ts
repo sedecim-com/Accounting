@@ -185,6 +185,8 @@ export const ES: Record<keyof typeof EN, string> = {
   'error.ENTRY_NOT_POSTED':
     "Sólo se revierte una póliza aplicada; {entry} está en '{status}' y nunca tocó el mayor — recházala o anúlala",
   'error.ALREADY_REVERSED': 'La póliza {entry} ya tiene reversión — revertirla otra vez corrompería los saldos',
+  'error.DOCUMENT_ENTRY_HAS_ITS_OWN_DOOR':
+    'La póliza {entry} es de un documento ({source}): reversarla o anularla sola regresaría el mayor con el documento intacto, y la DIOT y el papel del IVA lo seguirían contando. Corrígela desde el documento con mnemosine {command}, que reversa esta póliza junto con él. No se escribió nada.',
   'error.ASSET_CARD_NOT_REFRESHED':
     'La póliza {entry} es de depreciación y su activo no está en esta entidad: la reversión no se aplicó',
   'error.ALREADY_VOID': 'La póliza ya está anulada',

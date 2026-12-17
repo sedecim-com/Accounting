@@ -138,6 +138,14 @@ provides:
     # PERIOD_CLOSED with the key `error.PERIOD_CLOSED.mirror`, naming the day and the
     # entry. The field used to be dropped as an unknown key; a draft gets no mirror, so
     # there it is still ignored.
+    # CONTRACT (MNE-001-952, breaking by refusal): POST /v1/journal-entries/:id/reverse
+    # and /:id/void answer 422 DOCUMENT_ENTRY_HAS_ITS_OWN_DOOR, key
+    # `error.DOCUMENT_ENTRY_HAS_ITS_OWN_DOOR` {entry, source, command}, for the entry of a
+    # document (source_type invoice, bill, customer_payment, vendor_payment, their
+    # applications and unapplications, receipt_reversal_iva, vendor_credit_note) and write
+    # nothing; `command` names the document's own door (`invoice void`, `bill void`,
+    # `receipt reverse`, `payment reverse`, ...). A manual entry, an issued credit note's
+    # and any other source are reversed and voided as before.
     # CONTRACT (MNE-001-953): POST /v1/bills and POST /v1/bills/:id/approve answer 409
     # RESOURCE_ALREADY_EXISTS, key `bill.duplicate_vendor_invoice.refused`, when a live bill
     # (not void or cancelled) of the same vendor carries the same vendor_invoice_number,
