@@ -126,6 +126,17 @@ beforeAll(async () => {
   cfdiB = uuidv4().toUpperCase();
   await svc.processXMLUpload(f.entityId, cfdiOfSale(cfdiA, '2026-02-15', '100000.00', '16000.00', '116000.00'), 'manual_upload', f.userId);
   await svc.processXMLUpload(f.entityId, cfdiOfSale(cfdiB, '2026-02-20', '50000.00', '8000.00', '58000.00'), 'manual_upload', f.userId);
+  // The upload starts the SAT status check without awaiting it. On a slow
+  // runner it lands after the UPDATE below and writes B's status back over
+  // the 'cancelled' this spec sets, so both checks finish first.
+  for (let i = 0; i < 100; i++) {
+    const pending = await query<{ n: string }>(
+      `SELECT COUNT(*)::text AS n FROM xml_documents WHERE entity_id = $1 AND cfdi_uuid = ANY($2) AND sat_validated_at IS NULL`,
+      [f.entityId, [cfdiA, cfdiB]]
+    );
+    if (pending.rows[0].n === '0') break;
+    await new Promise((r) => setTimeout(r, 100));
+  }
 
   await sell(vanA, '2026-02-15', cfdiA, '16000.00');
   await sell(forkB, '2026-02-20', cfdiB, '8000.00');
