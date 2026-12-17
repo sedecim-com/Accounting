@@ -128,7 +128,7 @@
     "niif-pymes-convergencia.md": "describe NORMAS EXTERNAS (IFRS / NIF mexicanas), no este código: su fuente de verdad es el registro normativo y no src/, así que un hash de código no diría nada sobre él"
   },
   "hashes": {
-    "src/services/accounting/posting.ts": "b29cc2e02cd277ab9c21c367dd329b2a00820694",
+    "src/services/accounting/posting.ts": "3c603fcaa512e4d2e75f6d746f976e147b99a8be",
     "src/services/accounting/validation.ts": "5e797f6e578d2deafb4165e8d9f68a257598d0ec",
     "src/services/accounting/fiscal-calendar-service.ts": "5273579e0b459855d88327478cc11f412fa1b850",
     "src/cli/entry-command.ts": "134993e676dd9b3a16f5e9dcef0c14f41e29d925",
@@ -144,7 +144,7 @@
     "src/ai/tools/external-tools.ts": "0c527a4c31f0ce8d481bca66182e5e904a4f7f3d",
     "src/services/integrations/accounting/contalink-adapter.ts": "9c2dfe880f5a8d890d9f39630c124aaea900eade",
     "src/services/ap/bill-service.ts": "b4dc42a136046cbb9cabebee6e90cedf07135bde",
-    "src/services/ap/vendor-service.ts": "5d17650976daf6ab7b8929322ebb8a12bc9a2d6d",
+    "src/services/ap/vendor-service.ts": "4734feb27fe0eec6c94a4e7a154b01ba9063ab04",
     "src/services/payments/payment-service.ts": "73466606e4d378f574e6aab407aebb7eda582e2a",
     "src/services/banking/bank-statement-service.ts": "04cdfb8a3c0ed6722b149aef9b835d9b76da8892",
     "src/services/banking/statement-checks.ts": "54a4b54f11f557740ccda5c25f5cef304ba8415e",
@@ -190,10 +190,10 @@
     "src/services/payroll/common/gl-posting-service.ts": "1ed668061f7b7c8a5fc4de5aeea2f1e8bdb90dac",
     "src/services/payroll/common/benefit-payment.ts": "655d8e81680ea06d9e8869efdf0741d3ff6781dc",
     "src/services/assets/depreciation-math.ts": "edebf07cd43cd047190f46a6a03b31706d304dbc",
-    "src/services/policy/pending-catalog.ts": "478ea6436fcf15de8fb4cbd7c5f406c0363eb688",
+    "src/services/policy/pending-catalog.ts": "1fd7249a001a077c537b51f2d5453c258249a1d0",
     "src/services/payroll/usa/garnishments/garnishment-engine.ts": "5b9caac7cee198f743658331c289c6ca116e003d",
     "src/services/payroll/common/pay-run-service.ts": "e4d81ae34f234a3ffc8b43187ea3008b07febab5",
-    "src/services/payroll/common/paycheck-service.ts": "4af7f678d3a64c504367cdb65dc3dd50b7b642ca",
+    "src/services/payroll/common/paycheck-service.ts": "d5bc2c2d13ba89b0f3468ce037fc8d533150900a",
     "src/services/payroll/mx/cfdi-nomina-generator.ts": "7fc992660adb707f29f6ab5c5bd3cfc6fff21c1c",
     "src/services/fiscal/provisional-isr-asset-sales.ts": "e65c2569cedf4251831183362c7c5767a9aedfe5",
     "src/services/fiscal/provisional-income-tax.ts": "e02f792ec75d6e3b2d1b13aaaa3d7cfaaf35b634"
