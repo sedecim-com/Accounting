@@ -11,6 +11,8 @@ vi.mock('../../../src/services/accounting/journal-entry-service.js', () => ({
 vi.mock('../../../src/services/accounting/posting.js', () => ({
   createJournalEntry: vi.fn(),
   reverseWithinTransaction: vi.fn(),
+  // Decision review #1503: the entity's day, the same rule as entry reverse.
+  mirrorDay: vi.fn(async () => '2026-08-30'),
   // G3: la puerta del lote llama al candado compartido. Devuelve null —sin
   // nota— porque estas pruebas son de la aplicación del lote, no de la
   // política; el candado tiene sus propias pruebas de conducta.
@@ -22,7 +24,12 @@ vi.mock('../../../src/services/audit/audit-log.js', () => ({
 
 import { query, withTransaction } from '../../../src/database/connection.js';
 import { checkDraftDocument, resolveDraftLines } from '../../../src/services/accounting/journal-entry-service.js';
-import { createJournalEntry, exigirSegregacion, reverseWithinTransaction } from '../../../src/services/accounting/posting.js';
+import {
+  createJournalEntry,
+  exigirSegregacion,
+  mirrorDay,
+  reverseWithinTransaction,
+} from '../../../src/services/accounting/posting.js';
 import {
   ORIGEN_LOTE_IMPORTADO,
   checkBatch,
@@ -41,6 +48,7 @@ const mockResolveLines = resolveDraftLines as unknown as Mock;
 const mockCreate = createJournalEntry as unknown as Mock;
 const mockReverse = reverseWithinTransaction as unknown as Mock;
 const mockLock = exigirSegregacion as unknown as Mock;
+const mockMirrorDay = mirrorDay as unknown as Mock;
 
 const CTX = { tenantId: 'ten-1', entityId: 'ent-1' };
 
@@ -95,6 +103,7 @@ beforeEach(() => {
   mockCreate.mockReset();
   mockReverse.mockReset();
   mockLock.mockClear();
+  mockMirrorDay.mockClear();
   mockTx.mockReset();
   mockTx.mockImplementation((fn: (c: ClienteFalso) => Promise<unknown>) => fn(cliente));
 });
@@ -538,8 +547,11 @@ describe('reverseBatch — el lote se reversa como unidad', () => {
       expect.objectContaining({ entry_number: 'JE-2026-00001' }),
       'u1',
       'Reversal of JE-2026-00001: lote duplicado',
-      expect.any(Date)
+      // Decision review #1503: --as-of reaches the mirror as the calendar
+      // date it names, never as a Date read in the process zone.
+      '2026-08-31'
     );
+    expect(mockMirrorDay).not.toHaveBeenCalled();
     expect(r.status).toBe('posted');
     expect(r.espejos).toEqual([
       { original: 'JE-2026-00001', espejo: 'JE-2026-00011', espejo_id: 'rev-1' },
@@ -552,6 +564,18 @@ describe('reverseBatch — el lote se reversa como unidad', () => {
       expect.stringContaining('FOR UPDATE OF je'),
       ['ten-1', 'lote-1', 'ent-1', ORIGEN_LOTE_IMPORTADO]
     );
+  });
+
+  it('Decision review #1503: without --as-of every mirror takes the entity day, never the process clock', async () => {
+    cliente.query.mockResolvedValueOnce({ rows: [lote('posted')] });
+    cliente.query.mockResolvedValueOnce({ rows: [poliza(1), poliza(2)] });
+    mockReverse.mockResolvedValueOnce({ id: 'rev-1', entry_number: 'JE-2026-00011' });
+    mockReverse.mockResolvedValueOnce({ id: 'rev-2', entry_number: 'JE-2026-00012' });
+
+    await reverseBatch(CTX, 'lote-1', 'u1', { reason: 'lote duplicado' });
+
+    expect(mockMirrorDay).toHaveBeenCalledWith(cliente, 'ent-1');
+    expect(mockReverse.mock.calls.map((c: unknown[]) => c[4])).toEqual(['2026-08-30', '2026-08-30']);
   });
 
   it('un lote posted sin pólizas en el mayor es una incoherencia, no una reversa vacía', async () => {

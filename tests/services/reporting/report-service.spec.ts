@@ -1030,12 +1030,42 @@ describe('the result of the period belongs to equity', () => {
     await getBalanceSheet(ENTITY, { asOfDate: '2026-12-31' });
 
     const earningsSql = sql(1);
-    expect(earningsSql).toMatch(/account_type IN \('revenue', 'expense', 'contra_revenue'\)/);
+    // `contra_revenue` is not in accounts' CHECK: it never matched (#1504).
+    expect(earningsSql).toMatch(/account_type IN \('revenue', 'expense'\)/);
     // A closing entry debits revenue and credits expense, so a closed year
-    // nets to zero here on its own. Bounding by a fiscal-year start would
-    // double count it against retained earnings.
-    expect(earningsSql).not.toMatch(/fiscal_year|start_date/);
+    // nets to zero here on its own. The total is NOT bounded by a fiscal-year
+    // start, which would double count it against retained earnings: the
+    // fiscal years only split what is left (#1504).
+    expect(earningsSql).toMatch(/COALESCE\(\(SELECT SUM\(net\) FROM lines\), 0\) AS balance/);
     expect(params(1)).toEqual([ENTITY, '2026-12-31']);
+  });
+
+  // #1504 · NIF B-6 / C-11: the result of the year not yet closed is its own
+  // item. Hand figures: 2026 sold 500 never swept, 2027 sold 80; bank 580.
+  it('presents an earlier unswept year apart from the result of the period, and names it', async () => {
+    mockQuery.mockResolvedValueOnce({
+      rows: [{ id: 'a', code: '1110', name: 'Bancos', account_type: 'asset', fs_category: 'current_assets', balance: '580.0000' }],
+    });
+    mockQuery.mockResolvedValueOnce({
+      rows: [{ balance: '-580.0000', prior_years: '-500.0000', prior_end: '2026-12-31', years: [2026] }],
+    });
+    const bs = await getBalanceSheet(ENTITY, { asOfDate: '2027-02-28' });
+    expect(bs.equity.subsections.map((s) => [s.key, s.total])).toEqual([
+      ['unswept_prior_years', '500.0000'],
+      ['result_of_the_period', '80.0000'],
+    ]);
+    expect(bs.earned_capital.subsections).toEqual(['unswept_prior_years', 'result_of_the_period']);
+    expect(bs.unswept_prior_years).toEqual({ amount: '500.0000', through: '2026-12-31', years: [2026] });
+    expect(bs.equity.total).toBe('580.0000');
+    expect(bs.is_balanced).toBe(true);
+  });
+
+  it('a swept prior year leaves no prior-years line and no warning', async () => {
+    mockQuery.mockResolvedValueOnce({ rows: PERMANENT });
+    mockQuery.mockResolvedValueOnce({ rows: [{ balance: '-30.0000', prior_years: '0', prior_end: '2025-12-31', years: null }] });
+    const bs = await getBalanceSheet(ENTITY, { asOfDate: '2026-06-30' });
+    expect(bs.equity.subsections.map((s) => s.key)).toEqual(['result_of_the_period']);
+    expect(bs.unswept_prior_years).toBeUndefined();
   });
 
   it('omits the line entirely when there is nothing unclosed', async () => {
@@ -1655,12 +1685,17 @@ describe('the bank reconciliation and fee VAT reads (MNE-001-621)', () => {
     return { clientQuery, client: { query: clientQuery } as never };
   };
   const call = (clientQuery: Mock) => clientQuery.mock.calls[0] as [string, unknown[]];
+  // #1501: in the account's own currency; a foreign account reads the foreign
+  // columns of the lines in its currency, a functional one as before.
+  const FUNCTIONAL = '(SELECT functional_currency FROM legal_entities WHERE id = $2)';
   const BOOK_BALANCE =
-    'SELECT COALESCE(SUM(COALESCE(l.debit_amount, 0) - COALESCE(l.credit_amount, 0)), 0)::text AS balance ' +
+    `SELECT COALESCE(SUM(CASE WHEN ba.currency_code = ${FUNCTIONAL} ` +
+    'THEN COALESCE(l.debit_amount, 0) - COALESCE(l.credit_amount, 0) ' +
+    'ELSE COALESCE(l.foreign_debit, 0) - COALESCE(l.foreign_credit, 0) END), 0)::text AS balance ' +
     'FROM journal_entry_lines l JOIN journal_entries j ON j.id = l.journal_entry_id ' +
     'JOIN bank_accounts ba ON ba.gl_account_id = l.account_id ' +
     "WHERE ba.id = $1 AND ba.entity_id = $2 AND j.entity_id = $2 AND j.status = 'posted' " +
-    'AND j.entry_date <= $3::date';
+    `AND j.entry_date <= $3::date AND (ba.currency_code = ${FUNCTIONAL} OR l.currency_code = ba.currency_code)`;
   const FEE_VAT_PARKED =
     'SELECT COALESCE(SUM(COALESCE(l.debit_amount, 0) - COALESCE(l.credit_amount, 0)), 0)::text AS parked ' +
     'FROM journal_entry_lines l JOIN journal_entries je ON je.id = l.journal_entry_id ' +
@@ -2573,6 +2608,21 @@ describe('the bank account book balance reads (MNE-001-620)', () => {
     );
     expect(text).not.toContain(E1_2_COUNTED_SUM);
     expect(mockQuery).not.toHaveBeenCalled();
+  });
+
+  it('with the bank account\'s alias, the book balance is read in that account\'s currency (#1501)', () => {
+    const functional = '(SELECT functional_currency FROM legal_entities WHERE id = b.entity_id)';
+    expect(postedBalanceOnAccountSql('b.gl_account_id', 'b.entity_id', 'b')).toBe(
+      `SELECT COALESCE(SUM(CASE WHEN b.currency_code = ${functional} ` +
+        'THEN COALESCE(l.debit_amount, 0) - COALESCE(l.credit_amount, 0) ' +
+        'ELSE COALESCE(l.foreign_debit, 0) - COALESCE(l.foreign_credit, 0) END), 0) AS saldo\n' +
+        '        FROM journal_entry_lines l\n' +
+        '        JOIN journal_entries j ON j.id = l.journal_entry_id\n' +
+        '       WHERE l.account_id = b.gl_account_id\n' +
+        '         AND j.entity_id = b.entity_id\n' +
+        "         AND j.status = 'posted'\n" +
+        `         AND (b.currency_code = ${functional} OR l.currency_code = b.currency_code)`
+    );
   });
 
   it('the posted lines on an account: count and debit-positive net of posted entries, on the caller\'s client', async () => {

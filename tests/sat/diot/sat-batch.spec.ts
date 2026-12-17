@@ -154,6 +154,21 @@ describe('the SAT batch file (2025 layout)', () => {
     expect(msg).toContain('ZZZ');
   });
 
+  it('writes the place of a ZZZ country in field 7, and refuses ZZZ without it (decision review #1516)', () => {
+    const d = diot();
+    d.renglones[1].tercero.paisResidencia = 'ZZZ';
+    d.renglones[1].tercero.foreignJurisdiction = 'Isla|Sintetica';
+    expect(SERIALIZADOR_SAT.serializar(d).split('\r\n')[1].split('|').slice(5, 7)).toEqual(['ZZZ', 'Isla Sintetica']);
+    delete d.renglones[1].tercero.foreignJurisdiction;
+    expect(refusal(d)).toContain('--other-jurisdiction');
+  });
+
+  it('refuses a three-letter country the §5 catalogue does not list', () => {
+    const d = diot();
+    d.renglones[1].tercero.paisResidencia = 'MEX';
+    expect(refusal(d)).toContain('"MEX"');
+  });
+
   it('refuses when the entity applies the LIVA art. 5-V proportion', () => {
     const d = diot();
     d.politicas = [{ clave: 'diot_creditable_iva_proportion', valor: 'block', definida: true }];
@@ -334,5 +349,106 @@ describe('diot_creditable_iva_proportion findings', () => {
     expect(proportionFindings({ value: 'taxed_only', defined: false }, '0').map((h) => h.severidad)).toEqual(['aviso']);
     expect(proportionFindings({ value: 'taxed_only', defined: true }, '0')).toEqual([]);
     expect(proportionFindings({ value: 'block', defined: true }, '500')).toEqual([]);
+  });
+});
+
+// ============================================================
+// MNE-001-1167 (#1075) · THE PROPORTION BOXES, AT THE IVA WORKPAPER'S PROPORTION
+//
+// SAT instructivo, Enero 2025, re-read 2026-12-15: §3.3 gives each group a
+// second box, «Asociado a actividades por las cuales se aplicó una
+// proporción» (16 %: field 23; import of intangibles and services: 27), and
+// §3.4 a first box of the same name (16 %: field 36; intangibles: 44).
+// Hand figures: May collected 3,000.00 taxed of 4,500.00 (LIVA art. 5o.
+// fr. V, the paper's monthly proportion 0.666667). A vendor's 1,000.00 +
+// 160.00: 160 × 3,000 / 4,500 = 106.6667 → 23 = 107, 36 = 160 − 107 = 53,
+// and field 22 (exclusively taxed) stays empty.
+// ============================================================
+
+describe('the proportion boxes (MNE-001-1167, §3.3 and §3.4)', () => {
+  const may = {
+    method: 'monthly' as const,
+    reference: { desde: '2026-05-01', hasta: '2026-05-31' },
+    taxedActs: '3000.0000',
+    totalActs: '4500.0000',
+    factor: '0.666667',
+    paid: '160.0000',
+    creditable: '106.6667',
+  };
+  const prorated = (fill: (d: Desglose) => void, party = 0): DiotConstruida => {
+    const d = diot();
+    d.renglones = [d.renglones[party]];
+    d.renglones[0].desglose = desgloseCero();
+    d.renglones[0].ivaRetenido = '0.0000';
+    fill(d.renglones[0].desglose);
+    d.politicas = [{ clave: 'diot_creditable_iva_proportion', valor: 'workpaper_proration', definida: true }];
+    d.proration = may;
+    return d;
+  };
+  const fieldsOf = (d: DiotConstruida) => SERIALIZADOR_SAT.serializar(d).split('|');
+
+  it('a national vendor: 1000 of acts, 107 in field 23 and 53 in field 36; field 22 stays empty', () => {
+    const f = fieldsOf(prorated((b) => { b.tasa16 = { base: '1000.0000', iva: '160.0000' }; }));
+    expect([f[11], f[21], f[22], f[35]]).toEqual(['1000', '', '107', '53']);
+    expect(f.slice(27, 47).filter((x, i) => i !== 8 && x !== '')).toEqual([]);
+    expect(f).toHaveLength(54);
+  });
+
+  it('is no longer refused: workpaper_proration is a value the file accepts', () => {
+    const d = prorated((b) => { b.tasa16 = { base: '1000.0000', iva: '160.0000' }; });
+    expect(serializeSatBatch(d, { proportion: 'workpaper_proration' }).refusals).toEqual([]);
+  });
+
+  it('a foreign vendor: field 27 and field 44, the import of intangibles and services', () => {
+    const f = fieldsOf(prorated((b) => { b.tasa16 = { base: '2000.0000', iva: '320.0000' }; }, 1));
+    // 320 × 2 / 3 = 213.3333 → 213; 320 − 213 = 107.
+    expect([f[15], f[25], f[26], f[43], f[22], f[35]]).toEqual(['2000', '', '213', '107', '', '']);
+  });
+
+  it('beside the IVA that fails a requisite (MNE-001-918): 23, 36 and 37 add to the rounded IVA paid', () => {
+    const d = prorated((b) => { b.tasa16 = { base: '2000.0000', iva: '27.2000' }; });
+    d.renglones[0].documentos = [{
+      billId: 'b-meal', billNumber: 'BILL-MEAL', metodo: 'PUE', origenDelMetodo: 'cfdi', ivaPagado: '27.2000',
+      ivaRetenido: '0.0000', nonCreditableVat: '292.8000', desglose: d.renglones[0].desglose,
+    }];
+    const f = fieldsOf(d);
+    // 27.20 × 2 / 3 = 18.1333 → 18; 27 − 18 = 9; 320 − 27 = 293.
+    expect([f[21], f[22], f[35], f[36]]).toEqual(['', '18', '9', '293']);
+  });
+
+  it('a month the paper does not prorate declares as the exclusively-taxed box does, byte for byte', () => {
+    const d = diot();
+    d.politicas = [{ clave: 'diot_creditable_iva_proportion', valor: 'workpaper_proration', definida: true }];
+    d.proration = null;
+    expect(SERIALIZADOR_SAT.serializar(d)).toBe(EXPECTED);
+  });
+
+  it('under taxed_only the proportion is never written, whatever the paper did', () => {
+    const d = prorated((b) => { b.tasa16 = { base: '1000.0000', iva: '160.0000' }; });
+    d.politicas = [{ clave: 'diot_creditable_iva_proportion', valor: 'taxed_only', definida: true }];
+    const f = fieldsOf(d);
+    expect([f[21], f[22], f[35]]).toEqual(['160', '', '']);
+  });
+});
+
+describe('diot_creditable_iva_proportion findings against the paper\'s proportion (MNE-001-1167)', () => {
+  const proration = {
+    method: 'monthly' as const, reference: { desde: '2026-05-01', hasta: '2026-05-31' },
+    taxedActs: '3000.0000', totalActs: '4500.0000', factor: '0.666667', paid: '0.0000', creditable: '0.0000',
+  };
+  const codes = (value: string, exempt: string, p: typeof proration | null, defined = true) =>
+    proportionFindings({ value, defined }, exempt, p).map((h) => `${h.severidad}:${h.codigo}`);
+
+  it('taxed_only blocks when the paper prorates the month, even with no exempt revenue mapped', () => {
+    expect(codes('taxed_only', '0', proration)).toEqual(['bloqueante:DIOT-WORKPAPER-PRORATION-UNDER-TAXED-ONLY']);
+  });
+
+  it('workpaper_proration never blocks: it names the proportion it declares', () => {
+    expect(codes('workpaper_proration', '500.0000', proration)).toEqual(['aviso:DIOT-IVA-AT-WORKPAPER-PROPORTION']);
+  });
+
+  it('workpaper_proration with exempt revenue and no proportion in the reference period says so', () => {
+    expect(codes('workpaper_proration', '500.0000', null)).toEqual(['aviso:DIOT-EXEMPT-REVENUE-NOT-PRORATED']);
+    expect(codes('workpaper_proration', '0', null)).toEqual([]);
   });
 });

@@ -797,7 +797,7 @@ export const POLICY_CATALOG: PolicySpec[] = [
     whyAsking:
       'When your supplier sends the receipt for an invoice you paid, I can either take it as the record of that payment, or wait until someone confirms it. Firms that capture bank movements daily want to confirm; firms that book straight from CFDIs want me to take it.',
     whatIDo:
-      'With "crear_pago" I record the payment and apply it to the invoices the receipt names, which is what lets me credit the VAT that was waiting, but only when its payment form moved money: 02, 03, 04 or 28 against the bank, 01 against your one cash box. With any other form, or when you have several bank accounts and the receipt does not name which one moved, the receipt waits for a person. With "revision" I file the receipt and ask you.',
+      'With "crear_pago" I record the payment and apply it to the invoices the receipt names, which is what lets me credit the VAT that was waiting, but only when its payment form moved money: 02, 03, 04 or 28 against the bank, except that a supplier receipt paid by credit card moves your credit card, and 01 against your one cash box. With any other form, or when you have several bank accounts or cards (or no card for a receipt paid by card) and the receipt does not name which one moved, the receipt waits for a person. With "revision" I file the receipt and ask you.',
     ifSkipped:
       'I create the payment. If you also capture payments by hand, tell me — otherwise we could end up with the same payment twice.',
     priority: 20,
@@ -1511,11 +1511,14 @@ export const POLICY_CATALOG: PolicySpec[] = [
     impact:
       'The 2025 DIOT batch layout splits the creditable IVA of each supplier into two boxes: IVA ' +
       'tied EXCLUSIVELY to taxed activities, and IVA to which a proportion was applied because the ' +
-      'entity also has exempt or non-taxed activities. The ledger credits every peso of IVA paid; ' +
-      'it does not compute that proportion yet.',
+      'entity also has exempt or non-taxed activities. The ledger debits every peso of IVA paid to ' +
+      'iva_acreditable; the IVA workpaper computes that proportion (iva_creditable_proration) and ' +
+      'credits only its share (MNE-001-1167).',
     options: [
       { value: 'taxed_only', label: 'No: every activity is taxed, so all IVA paid goes to the exclusively-taxed box' },
-      { value: 'block', label: 'Yes: refuse the SAT batch file until the proportional treatment exists (capture in the portal)' },
+      // MNE-001-1167 · Read by `serializeSatBatch` (sat-batch.ts) and `proportionFindings` (diot-service.ts).
+      { value: 'workpaper_proration', label: 'Yes: declare the IVA paid at the IVA workpaper\'s proportion, in the proportion boxes (§3.3 and §3.4)' },
+      { value: 'block', label: 'Yes, but refuse the SAT batch file: the IVA is allocated by hand in the portal' },
     ],
     defaultValue: 'taxed_only',
     defaultRationale:
@@ -1524,13 +1527,17 @@ export const POLICY_CATALOG: PolicySpec[] = [
       'is exactly what the ledger already records in iva_acreditable. Declaring it in the ' +
       'exclusively-taxed box (SAT DIOT instructivo, Enero 2025, §3.3) keeps the file equal to the ' +
       'books and to the monthly VAT return. The DIOT refuses this default when the ledger shows ' +
-      'exempt revenue in the fiscal year (accounts mapped to agrupador 401.07–401.09), and an ' +
-      'entity that applies the proportion must answer "block": the proportional boxes are not ' +
-      'computed here yet, and a factor nobody computed is not declared.',
+      'exempt revenue in the fiscal year (accounts mapped to agrupador 401.07–401.09) or the IVA ' +
+      'workpaper prorates the month. An entity with exempt acts answers "workpaper_proration": the ' +
+      'file declares in the proportion boxes (§3.3 and §3.4) what the workpaper credits. It is not ' +
+      'the default because the workpaper applies the proportion to all the IVA paid, which ' +
+      'overstates the credit of an expense tied only to exempt acts and understates that of one ' +
+      'tied only to taxed acts (art. 5 frac. V inc. a and b): a person confirms that before the SAT ' +
+      'receives it. "block" refuses the file and the IVA is allocated in the portal.',
     whyAsking:
       'Only you know whether the entity also has exempt activities, and that decides which box of the DIOT its creditable IVA belongs in.',
-    whatIDo: 'I declare all IVA paid as tied exclusively to taxed activities, and stop if the ledger shows exempt revenue.',
-    ifSkipped: 'I declare it as exclusively taxed and remind you on every DIOT; answer "block" if the entity applies the proportion.',
+    whatIDo: 'I declare all IVA paid as tied exclusively to taxed activities, and stop if the ledger shows exempt revenue or the IVA workpaper prorates the month.',
+    ifSkipped: 'I declare it as exclusively taxed and remind you on every DIOT; answer "workpaper_proration" if the entity applies the proportion.',
     priority: 35,
   },
   {

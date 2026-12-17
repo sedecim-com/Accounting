@@ -267,6 +267,10 @@ export const CODIGOS_POR_CHECK = Object.freeze({
   'creditable-iva-proportion': Object.freeze([
     'DIOT-EXEMPT-REVENUE-WITHOUT-PROPORTION',
     'DIOT-PROPORTION-BY-DEFAULT',
+    // MNE-001-1167 · the IVA workpaper's proportion against the answer.
+    'DIOT-WORKPAPER-PRORATION-UNDER-TAXED-ONLY',
+    'DIOT-IVA-AT-WORKPAPER-PROPORTION',
+    'DIOT-EXEMPT-REVENUE-NOT-PRORATED',
   ]),
   /** Una política del panel con un valor que su propio catálogo no admite. */
   'politica-en-catalogo': Object.freeze(['DIOT-POLITICA-FUERA-DE-CATALOGO']),
@@ -422,6 +426,7 @@ export function filaDeTercero(r: RenglonDiot): Row {
     origen_tipo_operacion: r.tercero.procedencia.tipoOperacion,
     id_fiscal_extranjero: r.tercero.idFiscalExtranjero ?? '',
     pais_residencia: r.tercero.paisResidencia ?? '',
+    foreign_tax_jurisdiction: r.tercero.foreignJurisdiction ?? '',
     nacionalidad: r.tercero.nacionalidad ?? '',
     base_16: r.desglose.tasa16.base,
     iva_16: r.desglose.tasa16.iva,
@@ -579,14 +584,31 @@ export function registerDiotCommand(program: Command, deps: DiotCommandDeps): vo
 
   /** MNE-001-918 · The IVA the month paid and may not credit (§3.4 of the SAT file). */
   const notCreditable = (d: DiotConstruida): Decimal => new Decimal(d.totales.nonCreditableVat ?? '0');
-  /** MNE-001-918 · The IVA paid, split in what ties to 1130 and what the file's §3.4 box declares; '' when nothing is not creditable. */
-  const vatPaidTie = (d: DiotConstruida): string => {
+  /** MNE-001-918 · The IVA paid, split in what ties to 1130 and what the file's §3.4 boxes declare; '' when nothing is split. */
+  const vatPaidTie = (d: DiotConstruida): string => prorationTie(d) + requisitesTie(d);
+  const requisitesTie = (d: DiotConstruida): string => {
     if (notCreditable(d).isZero()) return '';
     const creditable = new Decimal(d.totales.ivaAcreditablePagado);
     return `  ${t('fiscal_mx.diot.check.vat_paid_tie', {
       paid: formatMoneyMx(creditable.plus(notCreditable(d)).toFixed(4)),
       creditable: formatMoneyMx(creditable.toFixed(4)),
       notCreditable: formatMoneyMx(notCreditable(d).toFixed(4)),
+    })}\n`;
+  };
+  /** MNE-001-1167 · The IVA paid, split at the workpaper's proportion into the file's two proportion boxes. */
+  const prorationTie = (d: DiotConstruida): string => {
+    const p = d.proration;
+    const answer = d.politicas.find((x) => x.clave === 'diot_creditable_iva_proportion')?.valor;
+    if (!p || answer !== 'workpaper_proration') return '';
+    return `  ${t('fiscal_mx.diot.check.proration_tie', {
+      paid: formatMoneyMx(p.paid),
+      factor: p.factor,
+      taxedActs: formatMoneyMx(p.taxedActs),
+      totalActs: formatMoneyMx(p.totalActs),
+      from: p.reference.desde,
+      to: p.reference.hasta,
+      creditable: formatMoneyMx(p.creditable),
+      notCreditable: formatMoneyMx(new Decimal(p.paid).minus(p.creditable).toFixed(4)),
     })}\n`;
   };
 
