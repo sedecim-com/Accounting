@@ -181,6 +181,23 @@ DIFERIDOS (método de activos y pasivos por diferencias temporales) son cálculo
 de cierre anual con juicio: propónlo solo como borrador de cierre y explica la
 diferencia temporal que lo origina.
 
+**La PTU pagada en el pago provisional (revisión de decisiones #1507).** La
+LISR, en el texto de la Cámara de Diputados («Última Reforma DOF 13-11-2026»,
+https://www.diputados.gob.mx/LeyesBiblio/pdf/LISR.pdf, leído el 2026-12-17),
+art. 14 fr. II a), disminuye de la utilidad del pago «El monto de la
+participación de los trabajadores en las utilidades de las empresas pagada en
+el mismo ejercicio», «por partes iguales, en los pagos provisionales
+correspondientes a los meses de mayo a diciembre del ejercicio fiscal», y «de
+manera acumulativa». El mayor no dice cuánto se pagó, así que la cifra la
+captura una persona: `filing workpaper generate --ptu-paid <importe>`. Desde el
+pago de mayo, sin `--ptu-paid` el papel se bloquea con
+`ISR-WP-PTU-NOT-CAPTURED` y no liquida nada; antes la tomaba como cero sin
+decirlo, y el pago salía de más. Si en el ejercicio no se pagó PTU, se captura
+`--ptu-paid 0`. De enero a abril no se resta nada y la bandera no se pide.
+Ejemplo: PTU pagada 80,000.00, mayo resta 10,000.00 (un octavo); a la tasa del
+30 % el ISR causado baja 3,000.00. Nunca digas una cifra de PTU pagada que la
+persona no dio.
+
 **El pago provisional desde 2027: el control de deducciones (#1486).** El papel
 del ISR provisional (`filing workpaper generate --form isr`) aplica desde el
 pago de enero de 2027 dos reglas de la reforma a la LISR del DOF 13-11-2026,

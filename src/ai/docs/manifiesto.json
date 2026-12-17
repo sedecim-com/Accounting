@@ -101,7 +101,8 @@
       "src/services/accounting/closing-conductor.ts",
       "src/services/payroll/common/gl-posting-service.ts",
       "src/services/payroll/common/benefit-payment.ts",
-      "src/services/fiscal/provisional-isr-asset-sales.ts"
+      "src/services/fiscal/provisional-isr-asset-sales.ts",
+      "src/services/fiscal/provisional-income-tax.ts"
     ],
     "nif-validaciones.md": [
       "src/services/accounting/validation.ts",
@@ -169,7 +170,7 @@
     "src/ai/question-service.ts": "8cbfe1b2ca688f2e04e8cf31af7a3a86b8fdb4d4",
     "src/ai/budget.ts": "501401dcfc093c50e86ab33976d41ba7805010b6",
     "src/ai/floor.ts": "f1a5ebed1e5d3e8f4bdea31b831c812d86e4c6b7",
-    "src/services/policy/policy-service.ts": "4a4c1dad7169b30455f5840ab11fa5eb4de57b91",
+    "src/services/policy/policy-service.ts": "57ed2192c913691ccddba9a61b67973e8e9286ac",
     "src/ai/tools/policy-tools.ts": "73d5c90beb88f4401ec2077165c0ab90608be6f0",
     "src/ai/doctor-service.ts": "099490448b42e41820b0b409733b3545dd5a670d",
     "src/ai/onboarding-service.ts": "144d2189992979208588e35dabc868b7182edb67",
@@ -189,11 +190,12 @@
     "src/services/payroll/common/gl-posting-service.ts": "1ed668061f7b7c8a5fc4de5aeea2f1e8bdb90dac",
     "src/services/payroll/common/benefit-payment.ts": "655d8e81680ea06d9e8869efdf0741d3ff6781dc",
     "src/services/assets/depreciation-math.ts": "edebf07cd43cd047190f46a6a03b31706d304dbc",
-    "src/services/policy/pending-catalog.ts": "377c5a1c026b667c89f248f7cbd91a827e0da7e3",
+    "src/services/policy/pending-catalog.ts": "403aa99e14ad00688a59d7ed5ec74e3e25946504",
     "src/services/payroll/usa/garnishments/garnishment-engine.ts": "5b9caac7cee198f743658331c289c6ca116e003d",
     "src/services/payroll/common/pay-run-service.ts": "e4d81ae34f234a3ffc8b43187ea3008b07febab5",
     "src/services/payroll/common/paycheck-service.ts": "4af7f678d3a64c504367cdb65dc3dd50b7b642ca",
     "src/services/payroll/mx/cfdi-nomina-generator.ts": "e7aad1d9a98729bc05025563b9b9fb00a40e7862",
-    "src/services/fiscal/provisional-isr-asset-sales.ts": "e65c2569cedf4251831183362c7c5767a9aedfe5"
+    "src/services/fiscal/provisional-isr-asset-sales.ts": "e65c2569cedf4251831183362c7c5767a9aedfe5",
+    "src/services/fiscal/provisional-income-tax.ts": "4d270a2b22177407a5634b00baa57b14df168fd9"
   }
 }

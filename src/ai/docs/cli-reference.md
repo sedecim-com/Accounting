@@ -10067,7 +10067,7 @@ Options:
   -q, --quiet                              identifiers only, one per line, for piping
   --period <YYYY-MM>                       month to settle (the filing is monthly)
   --form <iva|isr|all>                     which settlement to include (default: "all")
-  --ptu-paid <amount>                      PTU paid in the year (ISR), captured by a person
+  --ptu-paid <amount>                      PTU paid in the year (ISR), captured by a person; required from the May payment, 0 if none was paid
   --prior-provisional <amount>             provisional ISR already paid this year (ISR), captured by a person
   --prior-balance <amount>                 prior balance in favour (IVA) instead of the one the returns recorded with `filing record` give; needs --prior-balance-reason
   --prior-balance-reason <text>            why the prior balance is overridden, shown on its line
@@ -10077,8 +10077,8 @@ Options:
 This computes the paper. It does NOT file anything: a person reviews it and declares in the SAT portal.
 
 Examples:
-  The month IVA and ISR with their two columns and the entries behind each line:
-    mnemosine filing workpaper generate --period 2026-05
+  The month IVA and ISR with their two columns and the entries behind each line, in a year that paid no PTU:
+    mnemosine filing workpaper generate --period 2026-05 --ptu-paid 0
   Only the IVA, the whole paper (with the entries) as JSON to a file:
     mnemosine filing workpaper generate --period 2026-05 --form iva --json -o papel-2026-05.json
   The ISR with the PTU paid in the year and the provisional payments already made:
