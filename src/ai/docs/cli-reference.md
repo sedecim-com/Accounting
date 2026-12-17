@@ -13,7 +13,7 @@ Notes for the agent:
   config file (./mnemosine.config.json before ~/.mnemosine/config.json).
 - It is listed only on the root help below, but the long spelling
   `--tenant <uuid>` is taken before AND after any subcommand. The short
-  spelling is `-T` at the root and `-t` on the 289 of 457 subcommands
+  spelling is `-T` at the root and `-t` on the 291 of 460 subcommands
   that declare it; the rest answer `-t` with "unknown option", so prefer the
   long spelling and you never have to check.
 - A tenant that is not a UUID exits 2, whichever of the three sources
@@ -10950,6 +10950,9 @@ Commands:
                                     work state, integrated daily wage, RFC,
                                     CURP, NSS; or record a US employee's new
                                     Form W-4
+  opening-ytd|acumulado-inicial     Wages a US worker was paid in a year before
+                                    payroll ran here, which count toward the
+                                    yearly caps
   help [command]                    display help for command
 ```
 
@@ -11093,6 +11096,97 @@ Examples:
     mnemosine employee edit E-0042 --file ana-ids.json
   A US employee's new Form W-4, a JSON object with its fields, such as "form_year" and "filing_status":
     mnemosine employee edit US-0007 --w4 w4-2026.json --reason "New W-4 furnished on 1 August"
+```
+
+### `mnemosine employee opening-ytd` (alias: acumulado-inicial)
+
+```
+Usage: mnemosine employee opening-ytd|acumulado-inicial [options] [command]
+
+Wages a US worker was paid in a year before payroll ran here, which count toward
+the yearly caps
+
+Options:
+  -h, --help                        display help for command
+
+Commands:
+  add|agregar [options] <employee>  Record the wages of a year paid before the
+                                    system for one base, with its source; a
+                                    correction is another add
+  list|listar [options] <employee>  List the wages paid before the system
+                                    recorded for a worker, every correction
+                                    included; read only
+  help [command]                    display help for command
+```
+
+#### `mnemosine employee opening-ytd add` (alias: agregar)
+
+```
+Usage: mnemosine employee opening-ytd add|agregar [options] <employee>
+
+Record the wages of a year paid before the system for one base, with its source;
+a correction is another add
+
+Arguments:
+  employee                                 employee number or id
+
+Options:
+  -e, --entity <idOrName>                  legal entity to operate on (defaults to the active one)
+  -t, --tenant <id>                        tenant (firm) whose data to scope to
+  -u, --user <email>                       acting user, for attribution and permissions
+  --format <table|json|ndjson|csv|tsv|md>  output format (default: "table")
+  --json                                   shorthand for --format json
+  -o, --output <path>                      write to a file instead of stdout
+  --fields [names]                         comma-separated columns; with no value, lists the available ones
+  -q, --quiet                              identifiers only, one per line, for piping
+  --year <yyyy>                            calendar year the wages were paid in, as YYYY
+  --base <base>                            the cap they count toward: social_security | medicare | futa | suta
+  --state <code>                           two-letter state whose unemployment base they count toward; only with --base suta
+  --wages <amount>                         wages of the year paid before the system that were subject to the base, uncapped, such as 7000.00
+  --source <text>                          the document the figure comes from: the previous provider's year-to-date register, the Forms 941 filed
+  --reason <text>                          why it is recorded, kept in the audit trail
+  -y, --yes                                skip the confirmation prompt
+  -h, --help                               display help for command
+
+Every pay run of that year adds the figure to what the system paid before it: Social Security stops at the wage base, Additional Medicare starts over 200,000.00, and FUTA and the state's SUTA stop at their bases. A correction is another add for the same year, base and state: the one recorded last is in force, and paychecks already calculated keep their figures until their run is recalculated. The W-2 and Form 940 of a year with a figure are refused until they carry these wages. Nothing is posted.
+
+Examples:
+  FUTA wages of 2026 paid through the previous provider:
+    mnemosine employee opening-ytd add US-0007 --year 2026 --base futa --wages 7000.00 --source "Previous provider YTD register, 30 Jun 2026" --reason "Payroll moved here on 1 July"
+  Texas SUTA wages of the same months:
+    mnemosine employee opening-ytd add US-0007 --year 2026 --base suta --state TX --wages 9000.00 --source "Previous provider YTD register, 30 Jun 2026" --reason "Payroll moved here on 1 July"
+```
+
+#### `mnemosine employee opening-ytd list` (alias: listar)
+
+```
+Usage: mnemosine employee opening-ytd list|listar [options] <employee>
+
+List the wages paid before the system recorded for a worker, every correction
+included; read only
+
+Arguments:
+  employee                                 employee number or id
+
+Options:
+  -e, --entity <idOrName>                  legal entity to operate on (defaults to the active one)
+  -t, --tenant <id>                        tenant (firm) whose data to scope to
+  -u, --user <email>                       acting user, for attribution and permissions
+  -n, --limit <n>                          maximum rows to return
+  --format <table|json|ndjson|csv|tsv|md>  output format (default: "table")
+  --json                                   shorthand for --format json
+  -o, --output <path>                      write to a file instead of stdout
+  --fields [names]                         comma-separated columns; with no value, lists the available ones
+  -q, --quiet                              identifiers only, one per line, for piping
+  -h, --help                               display help for command
+
+Each row is one figure as recorded, with its source and reason; for the same year, base and state the last one recorded is in force.
+
+Examples:
+  The figures of the worker numbered US-0007:
+    mnemosine employee opening-ytd list US-0007
+  The same, as JSON:
+    mnemosine employee opening-ytd list US-0007 --json
 ```
 
 ## `mnemosine payslip` (alias: recibo)
