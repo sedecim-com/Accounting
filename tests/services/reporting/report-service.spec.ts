@@ -1963,9 +1963,12 @@ describe('ageing', () => {
   // MNE-001-648 (#596): a stated cutoff reads what was owed that day.
   it('receivables as of the cutoff: the balance of that day, its book value and the void after it, in one query', async () => {
     mockQuery.mockResolvedValueOnce({ rows: [] });
+    // #1504: the instants of the day are cut on the entity's calendar, its `zona_horaria`.
+    vi.mocked(getPolicy).mockResolvedValueOnce({ value: 'America/Hermosillo' } as never);
     await queryAgedReceivableRows(ENTITY, { asOfDate: '2026-08-31', reconstruct: true });
+    expect(getPolicy).toHaveBeenLastCalledWith({ tenantId: 'ten-1', entityId: ENTITY }, 'zona_horaria', undefined);
     const flat = (text: string) => text.replace(/\s+/g, ' ');
-    expect(sql(0)).toContain(flat(`CROSS JOIN LATERAL (SELECT ${amountDueAsOfSql('$2')} AS amount_due OFFSET 0) d`));
+    expect(sql(0)).toContain(flat(`CROSS JOIN LATERAL (SELECT ${amountDueAsOfSql('$2', '$4')} AS amount_due OFFSET 0) d`));
     expect(sql(0)).toContain(flat(`${bookAmountDueSql('i', '$1', 'd.amount_due')} as book_amount_due`));
     expect(sql(0)).toMatch(/ROUND\(d\.amount_due \* i\.exchange_rate, CASE \(SELECT functional_currency /);
     expect(sql(0)).toMatch(/\(\$2::date - i\.due_date\) as days_overdue/);
@@ -1973,7 +1976,7 @@ describe('ageing', () => {
     expect(sql(0)).toContain(flat(`(i.status <> ALL($3::text[]) OR (i.status = 'void' AND ${voidedAfterSql('$2')}))`));
     expect(sql(0)).toMatch(/AND d\.amount_due > 0/);
     expect(sql(0)).not.toMatch(/i\.amount_due/);
-    expect(params(0)).toEqual([ENTITY, '2026-08-31', ['draft', 'void', 'cancelled']]);
+    expect(params(0)).toEqual([ENTITY, '2026-08-31', ['draft', 'void', 'cancelled'], 'America/Hermosillo']);
     expect(mockQuery).toHaveBeenCalledTimes(1);
   });
 

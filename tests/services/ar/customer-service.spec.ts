@@ -48,6 +48,8 @@ vi.mock('../../../src/services/policy/today.js', () => ({
   todayFor: vi.fn(async () => '2026-10-31'),
   todayForEntity: vi.fn(async () => '2026-10-31'),
   todayForCustomer: vi.fn(async () => '2026-10-31'),
+  zoneFor: vi.fn(async () => 'America/Hermosillo'),
+  zoneForEntity: vi.fn(async () => 'America/Hermosillo'),
 }));
 
 import {
@@ -159,6 +161,10 @@ describe('listCustomers', () => {
     expect(sql(0)).toMatch(/i\.invoice_date <= \$\d+::date/);
     // A paid invoice may well have been open on the reference date.
     expect(params(0)[2]).toEqual([...NEVER_RECEIVABLE_STATUSES]);
+    // #1504: its reversals and credit notes are dated on the entity's calendar.
+    expect(params(0)[3]).toBe('America/Hermosillo');
+    expect(sql(0)).toMatch(/\(cna\.created_at AT TIME ZONE \$4::text\)::date <= \$2::date/);
+    expect(params(1)).toHaveLength(6);
   });
 
   it('filters on the computed balance, not on a stored column', async () => {
@@ -236,10 +242,14 @@ describe('getCustomerBalance', () => {
   });
 
   it('counts as past due only what was already due at the reference date', async () => {
+    // #1504: a past day is read on the calendar of the customer's entity.
+    mockQuery.mockResolvedValueOnce({ rows: [{ entity_id: ENTITY }] });
     mockQuery.mockResolvedValueOnce({ rows: [{ open_balance: '0' }] });
     await getCustomerBalance(CUSTOMER, '2026-06-30');
-    expect(sql(0)).toMatch(/CASE WHEN i\.due_date < \$2::date/);
-    expect(params(0)[1]).toBe('2026-06-30');
+    expect(sql(0)).toMatch(/SELECT entity_id FROM customers WHERE id = \$1/);
+    expect(sql(1)).toMatch(/CASE WHEN i\.due_date < \$2::date/);
+    expect(sql(1)).toMatch(/\(p\.reversed_at AT TIME ZONE \$4::text\)::date > \$2::date/);
+    expect(params(1)).toEqual([CUSTOMER, '2026-06-30', [...NEVER_RECEIVABLE_STATUSES], 'America/Hermosillo']);
   });
 });
 

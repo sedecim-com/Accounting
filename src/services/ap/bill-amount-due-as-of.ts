@@ -21,6 +21,13 @@ import { VENDOR_CREDIT_NOTE_SOURCE } from '../xml-ingestion/received-credit-note
 //                                                                       binds voidedAfterSql)
 //
 // No event needs a column the schema lacks: no migration.
+//
+// NOTE (#1504): `unapplied_at` and `reversed_at` hold the DAY the operator
+// dated the event with (`$1::date`, migrations 105 and 118), never an instant,
+// so they are read back with `::date` on the same pool. The receivables twin
+// cuts ITS reversal and credit-note instants in the entity's `zona_horaria`;
+// cutting these midnights that way from a UTC session would move every
+// payables event to the day before.
 // ============================================================
 
 /**
