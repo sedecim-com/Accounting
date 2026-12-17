@@ -32,11 +32,12 @@ import type { KeyedText } from '../../src/utils/errors.js';
 //   book gain    90,000.00 − 80,000.00             = 10,000.00 (4330)
 //   fiscal gain  90,000.00 − 80,000.00 × 1.0500    =  6,000.00
 //
-// Sales of the year 500,000.00 (4100). Today June's nominal income is
-// 510,000.00, the book gain in it. The paper must leave 4330 out (500,000.00)
-// and, while the per-sale schedule of MNE-001-1045 (#1069) does not exist,
-// stop with a finding naming the sale instead of using either figure.
-// The 6,000.00 half waits on that schedule.
+// Sales of the year 500,000.00 (4100). Before #1505 June's nominal income
+// was 510,000.00, the book gain in it. The paper must leave 4330 out
+// (500,000.00). No INPC is loaded here, so the per-sale schedule of
+// MNE-001-1045 (#1069) cannot update the pending deduction and the paper
+// stops with a finding naming the sale instead of using either figure; the
+// schedule's own figures are proved in mne-001-1045-asset-sale-tax-schedule.
 // ============================================================
 
 let f: Fixture;
@@ -111,6 +112,7 @@ describe('the provisional ISR and the sale of a fixed asset (LISR arts. 14, 18 f
     expect((found[0].mensaje as KeyedText).params).toMatchObject({
       asset: assetNumber, date: '2026-06-15', proceeds: '90000.00', book_result: '10000.00',
     });
+    expect((found[0].mensaje as KeyedText).lists?.reason.items[0].key).toBe('filing.workpaper.isr.asset_sale_blocked.inpc');
   });
 
   it('May, before the sale, settles as before: the sale is named only from its month on', async () => {

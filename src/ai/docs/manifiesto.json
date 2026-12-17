@@ -102,7 +102,8 @@
       "src/services/payroll/common/gl-posting-service.ts",
       "src/services/payroll/common/benefit-payment.ts",
       "src/services/fiscal/provisional-isr-asset-sales.ts",
-      "src/services/fiscal/provisional-income-tax.ts"
+      "src/services/fiscal/provisional-income-tax.ts",
+      "src/services/fiscal/asset-sale-tax-schedule.ts"
     ],
     "nif-validaciones.md": [
       "src/services/accounting/validation.ts",
@@ -195,7 +196,8 @@
     "src/services/payroll/common/pay-run-service.ts": "e4d81ae34f234a3ffc8b43187ea3008b07febab5",
     "src/services/payroll/common/paycheck-service.ts": "d5bc2c2d13ba89b0f3468ce037fc8d533150900a",
     "src/services/payroll/mx/cfdi-nomina-generator.ts": "7fc992660adb707f29f6ab5c5bd3cfc6fff21c1c",
-    "src/services/fiscal/provisional-isr-asset-sales.ts": "e65c2569cedf4251831183362c7c5767a9aedfe5",
-    "src/services/fiscal/provisional-income-tax.ts": "4d270a2b22177407a5634b00baa57b14df168fd9"
+    "src/services/fiscal/provisional-isr-asset-sales.ts": "2e63a4ee6668eb908baed19d2335230b18cef382",
+    "src/services/fiscal/provisional-income-tax.ts": "8f78662d0d000609b100ba79b341d390bc7de4e1",
+    "src/services/fiscal/asset-sale-tax-schedule.ts": "01bcd9daa30c5becbafeb71e72ba02591da5c2e5"
   }
 }

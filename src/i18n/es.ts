@@ -8276,7 +8276,20 @@ export const ES: Record<keyof typeof EN, string> = {
   // ==== end of MNE-001-909 ====
   // ==== Decision review #1505 · the provisional ISR leaves out the book gain on an asset sale ====
   'filing.workpaper.isr.finding_asset_sale_fiscal_gain':
-    '{asset} {name} se vendió el {date} en {proceeds} sin IVA (póliza {entry}), con un resultado contable de {book_result}. El papel deja ese resultado contable fuera de los ingresos nominales: el art. 18 fr. IV de la LISR acumula la ganancia fiscal, el precio menos la parte del monto original de la inversión aún no deducida, actualizada por INPC (art. 31), y este sistema todavía no la calcula (MNE-001-1045). El papel se detiene para que la ganancia contable no se declare en su lugar: calcula la ganancia fiscal de esta venta y súmala a los ingresos nominales de la declaración. Una pérdida fiscal se deduce en la declaración anual, no en el pago provisional.',
+    '{asset} {name} se vendió el {date} en {proceeds} sin IVA (póliza {entry}), con un resultado contable de {book_result}, y su ganancia fiscal no se puede calcular: {reason}. El papel deja ese resultado contable fuera de los ingresos nominales: el art. 18 fr. IV de la LISR acumula la ganancia fiscal, el precio menos la parte del monto original de la inversión aún no deducida, actualizada por INPC (art. 31). El papel se detiene para que la ganancia contable no se declare en su lugar: resuelve el motivo, o calcula la ganancia fiscal de esta venta y súmala a los ingresos nominales de la declaración. Una pérdida fiscal se deduce en la declaración anual, no en el pago provisional.',
+  // MNE-001-1045 · why a sale's tax schedule could not be computed.
+  'filing.workpaper.isr.asset_sale_blocked.no_month_of_use':
+    'no se usó un mes completo en {year} antes de la venta, así que el art. 31 de la LISR no da periodo de uso con el cual actualizar',
+  'filing.workpaper.isr.asset_sale_blocked.one_month_of_use':
+    'se usó un solo mes en {year} ({month}), y con un mes el último mes de la primera mitad que nombra el art. 31 de la LISR cae fuera del periodo',
+  'filing.workpaper.isr.asset_sale_blocked.inpc':
+    'no se puede leer el factor del INPC de {from} a {to} ({detail})',
+  'filing.workpaper.isr.asset_sale_blocked.tax_book_locked':
+    'tiene renglones vivos en el libro que el panel no contabiliza (se contabiliza {book}), así que su columna fiscal mezclaría los dos libros',
+  'filing.workpaper.isr.asset_sale_blocked.tax_rows_missing':
+    'el libro fiscal no tiene renglón para {months}, que el libro contabilizado sí corrió; la siguiente corrida de depreciación los escribe',
+  'filing.workpaper.isr.asset_sale_blocked.prior_deductions':
+    'empezó a depreciarse en {started} y el libro fiscal no tiene renglón de ese mes (el primero es {first}): lo que dedujeron las declaraciones anteriores no está en este sistema',
   'filing.workpaper.isr.finding_asset_gain_untraced':
     'La cuenta de utilidad en venta de activo {accounts} se movió en el ejercicio por pólizas que no son una venta registrada con `asset dispose`: {entries}. El papel deja esa cuenta fuera de los ingresos nominales, porque lleva una ganancia contable y el art. 18 fr. IV de la LISR acumula la fiscal, y sin un activo nombrado no puede saber de qué venta se trata. Registra la venta con `asset dispose --proceeds`, o lleva el importe a la cuenta de ingresos que le corresponde.',
   // ==== end of decision review #1505 ====

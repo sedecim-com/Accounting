@@ -22,6 +22,7 @@ import {
   assetSalesInRange,
   untracedGainEntries,
 } from './provisional-isr-asset-sales.js';
+import { assetSaleTaxSchedules, type AssetSaleTaxSchedule } from './asset-sale-tax-schedule.js';
 import { deductionControlFor, type DeductionControl } from './deduction-control.js';
 import { LegalParameterUnavailableError } from '../jurisdiction/legal-parameters.js';
 
@@ -66,8 +67,10 @@ import { LegalParameterUnavailableError } from '../jurisdiction/legal-parameters
 // THE GAIN ON THE SALE OF A FIXED ASSET (decision review #1505): the
 // accounts of the asset-sale gain role carry a BOOK gain and stay out of
 // the nominal income; LISR art. 18 fr. IV accumulates the fiscal one, which
-// waits on the per-sale schedule of MNE-001-1045, so each sale of the year
-// stops the paper by name (provisional-isr-asset-sales.ts).
+// the per-sale schedule of MNE-001-1045 gives (asset-sale-tax-schedule.ts):
+// each gain of the year to date enters the nominal income, a loss waits for
+// the annual return, and a sale whose schedule cannot be computed stops the
+// paper by name (provisional-isr-asset-sales.ts).
 //
 // WITHHELD ISR is read per entry: an entry whose lines on the role accounts
 // net to a debit withheld that amount. The opening balance is last year's
@@ -252,6 +255,10 @@ export interface ProvisionalIncomeTaxWorkpaper {
   deferredRevenue: Array<{ code: string; amount: string }>;
   /** #1505 · the book gain on asset sales (ASSET_SALE_GAIN_ROLE), credit positive: OUT of the nominal income. */
   assetSaleGainAccounts: Array<{ code: string; amount: string }>;
+  /** MNE-001-1045 · one tax schedule per asset sold in the year to date. */
+  assetSaleSchedules: AssetSaleTaxSchedule[];
+  /** MNE-001-1045 · the sum of their gains, never a loss: IN the nominal income. */
+  assetSaleFiscalGain: string;
   withholdingAccounts: Array<{ code: string; amount: string }>;
   /** The entries `withheldInRange` COUNTED in the withheld figure: the line's trace, not every movement. */
   withholdingEntryIds: string[];
@@ -434,7 +441,15 @@ export async function buildProvisionalIncomeTaxWorkpaper(
       .filter((b) => deferredIds.has(b.account_id))
       .map((b) => ({ id: b.account_id, code: b.account_code, amount: new Decimal(b.credit_total).minus(b.debit_total) }))
       .filter((b) => !b.amount.isZero());
-    const nominalIncome = [...incomeAccounts, ...deferredRevenue].reduce((acc, b) => acc.plus(b.amount), new Decimal(0));
+    // #1505 / MNE-001-1045 · the book gain is out of the revenue above; the
+    // fiscal gain of each sale of the year to date goes in, a loss does not.
+    const sales = await assetSalesInRange(client, entityId, [...gainIds, ...withRole(ASSET_SALE_LOSS_ROLE)], from, through);
+    const assetSaleSchedules = await assetSaleTaxSchedules(client, ctx, sales);
+    const assetSaleFiscalGain = assetSaleSchedules
+      .filter((x) => x.result !== null && new Decimal(x.result).greaterThan(0))
+      .reduce((acc, x) => acc.plus(x.result as string), new Decimal(0));
+    const nominalIncome = [...incomeAccounts, ...deferredRevenue]
+      .reduce((acc, b) => acc.plus(b.amount), assetSaleFiscalGain);
     incomeTraceAccounts.push(...deferredRevenue.map((b) => ({ id: b.id, code: b.code })));
     if (deferredRevenue.length > 0) {
       findings.push({ codigo: 'ISR-WP-DEFERRED-REVENUE', severidad: 'aviso',
@@ -472,8 +487,8 @@ export async function buildProvisionalIncomeTaxWorkpaper(
           `Súmalos sin IVA al declarar, menos los ya facturados.` });
     }
 
-    // #1505 · the book gain is out of the revenue above; each sale of the year
-    // to date, and each other movement of those accounts, stops the paper.
+    // #1505 · each sale whose schedule is blocked, and each other movement of
+    // the gain accounts, stops the paper.
     const assetSaleGainAccounts = balance
       .filter((b) => gainIds.has(b.account_id))
       .map((b) => ({ code: b.account_code, amount: new Decimal(b.credit_total).minus(b.debit_total) }))
@@ -483,7 +498,8 @@ export async function buildProvisionalIncomeTaxWorkpaper(
       .filter((b) => gainIds.has(b.account_id) && !(new Decimal(b.credit_total).isZero() && new Decimal(b.debit_total).isZero()))
       .map((b) => b.account_code);
     findings.push(...assetSaleFindings(
-      await assetSalesInRange(client, entityId, [...gainIds, ...withRole(ASSET_SALE_LOSS_ROLE)], from, through),
+      sales,
+      assetSaleSchedules,
       await untracedGainEntries(client, entityId, [...gainIds], from, through),
       gainCodes
     ));
@@ -519,6 +535,8 @@ export async function buildProvisionalIncomeTaxWorkpaper(
       advancesCollected,
       deferredRevenue: deferredRevenue.map((b) => ({ code: b.code, amount: b.amount.toFixed(4) })),
       assetSaleGainAccounts,
+      assetSaleSchedules,
+      assetSaleFiscalGain: assetSaleFiscalGain.toFixed(4),
       withholdingAccounts: withholdingAccounts.map((b) => ({ ...b, amount: b.amount.toFixed(4) })),
       withholdingEntryIds,
       incomeTraceAccounts,

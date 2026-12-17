@@ -9304,7 +9304,20 @@ export const EN = {
   // ==== end of MNE-001-909 ====
   // ==== Decision review #1505 · the provisional ISR leaves out the book gain on an asset sale ====
   'filing.workpaper.isr.finding_asset_sale_fiscal_gain':
-    '{asset} {name} was sold on {date} for {proceeds} without VAT (entry {entry}), with a book result of {book_result}. The paper leaves that book result out of the nominal income: LISR art. 18 fr. IV accumulates the fiscal gain, the price less the part of the original investment not yet deducted, updated by INPC (art. 31), and this system does not compute it yet (MNE-001-1045). The paper stops so that the book gain is not declared in its place: work out the fiscal gain of this sale and add it to the nominal income of the return. A fiscal loss is deducted in the annual return, not in the provisional payment.',
+    '{asset} {name} was sold on {date} for {proceeds} without VAT (entry {entry}), with a book result of {book_result}, and its fiscal gain cannot be computed: {reason}. The paper leaves that book result out of the nominal income: LISR art. 18 fr. IV accumulates the fiscal gain, the price less the part of the original investment not yet deducted, updated by INPC (art. 31). The paper stops so that the book gain is not declared in its place: settle the reason, or work out the fiscal gain of this sale and add it to the nominal income of the return. A fiscal loss is deducted in the annual return, not in the provisional payment.',
+  // MNE-001-1045 · why a sale's tax schedule could not be computed.
+  'filing.workpaper.isr.asset_sale_blocked.no_month_of_use':
+    'it was not used a whole month in {year} before the sale, so LISR art. 31 gives no period of use to update by',
+  'filing.workpaper.isr.asset_sale_blocked.one_month_of_use':
+    'it was used a single month in {year} ({month}), and with one month the last month of the first half that LISR art. 31 names falls outside the period',
+  'filing.workpaper.isr.asset_sale_blocked.inpc':
+    'the INPC factor from {from} to {to} cannot be read ({detail})',
+  'filing.workpaper.isr.asset_sale_blocked.tax_book_locked':
+    'it has live rows on the book the panel does not post ({book} is posted), so its tax column would mix the two books',
+  'filing.workpaper.isr.asset_sale_blocked.tax_rows_missing':
+    'the tax book has no row for {months}, which the posted book ran; the next depreciation run writes them',
+  'filing.workpaper.isr.asset_sale_blocked.prior_deductions':
+    'it started to depreciate in {started} and the tax book holds no row for that month (its first is {first}): what earlier returns deducted is not in this system',
   'filing.workpaper.isr.finding_asset_gain_untraced':
     'The gain-on-asset-sale account {accounts} moved in the year by entries that are not a sale recorded with `asset dispose`: {entries}. The paper leaves that account out of the nominal income, because it carries a book gain and LISR art. 18 fr. IV accumulates the fiscal one, and with no asset named it cannot tell which sale it was. Record the sale with `asset dispose --proceeds`, or move the amount to the revenue account it belongs to.',
   // ==== end of decision review #1505 ====
