@@ -174,7 +174,7 @@ jobs:
       # xmllint (libxml2) checks the Anexo 24 XML against the SAT's official
       # XSDs vendored in src/services/sat/anexo24/xsd/ (#397). The runner does
       # not ship it, and without it those tests fail rather than skip.
-      - run: sudo apt-get update && sudo apt-get install -y libxml2-utils
+      - run: (grep -rl packages.microsoft.com /etc/apt/sources.list.d/ || true) | xargs -r sudo rm -f && sudo apt-get update && sudo apt-get install -y libxml2-utils
       - run: npm ci
       - run: npm test
       # Trinquete por archivo sobre el motor contable: no exige trabajo nuevo,
@@ -228,7 +228,7 @@ jobs:
       # call the real Anexo 24 generators (E0.1 opening-balance-matches-source)
       # validate their XML against the SAT's official XSDs once MNE-001-666
       # (#982) lands, and the runner does not ship it.
-      - run: sudo apt-get update && sudo apt-get install -y libxml2-utils
+      - run: (grep -rl packages.microsoft.com /etc/apt/sources.list.d/ || true) | xargs -r sudo rm -f && sudo apt-get update && sudo apt-get install -y libxml2-utils
       - run: npm ci
       - run: npm run migrate
       # TRINQUETE, NO INFORME.
@@ -365,7 +365,7 @@ jobs:
           cache: npm
       # pg_dump/pg_restore del cliente 15: el respaldo lo hacen las
       # herramientas de Postgres, no este proceso.
-      - run: sudo apt-get update && sudo apt-get install -y postgresql-client-15 || sudo apt-get install -y postgresql-client
+      - run: (grep -rl packages.microsoft.com /etc/apt/sources.list.d/ || true) | xargs -r sudo rm -f && sudo apt-get update && sudo apt-get install -y postgresql-client-15 || sudo apt-get install -y postgresql-client
       - run: npm ci
       - run: npm run migrate
       # Un PREFIJO, no una lista de archivos. `s3-corredor.int.spec.ts` se
@@ -411,7 +411,7 @@ jobs:
           cache: npm
       # xmllint: the rolled-up trial balance of #323 is checked against the
       # official BalanzaComprobacion XSD (see the unit job).
-      - run: sudo apt-get update && sudo apt-get install -y libxml2-utils
+      - run: (grep -rl packages.microsoft.com /etc/apt/sources.list.d/ || true) | xargs -r sudo rm -f && sudo apt-get update && sudo apt-get install -y libxml2-utils
       - run: npm ci
       # SIETE PRUEBAS QUE NUNCA HABÍAN CORRIDO.
       #

@@ -10,6 +10,7 @@ vi.mock('../../../src/ai/draft-service.js', async (orig) => {
 });
 
 import { inferAccountType, planOnboarding, executeOnboarding } from '../../../src/ai/onboarding-service.js';
+import { ValidationError } from '../../../src/utils/errors.js';
 import { query } from '../../../src/database/connection.js';
 import { getExternalAdapter } from '../../../src/services/integrations/accounting/registry.js';
 import { createDraft, approveDraft } from '../../../src/ai/draft-service.js';
@@ -26,6 +27,12 @@ const CTX: AgentContext = {
   currency: 'MXN', country: 'MX', accountingStandard: 'mx_nif', taxId: 'CNU010101AAA',
 };
 const REVIEWER = { userId: 'user-1', email: 'admin@demo.com' };
+
+/** A local account as `loadOpeningAccounts` returns it. */
+const localAccount = (code: string, over: { role?: string | null; codigo_agrupador_sat?: string | null } = {}) => ({
+  id: `id-${code}`, code, name: code, parent_code: null, account_type: 'asset', normal_balance: 'debit',
+  codigo_agrupador_sat: null, is_header: false, is_active: true, allow_manual_entries: true, role: null, ...over,
+});
 
 beforeEach(() => {
   mockQuery.mockReset();
@@ -49,7 +56,7 @@ describe('inferAccountType (MX grouping code)', () => {
 describe('planOnboarding', () => {
   const REMOTE = [
     { account_code: '102-01', account_name: 'Bancos', period_debits: 0, period_credits: 0, ending_balance: 1000.505 },
-    { account_code: '201-01', account_name: 'Proveedores', period_debits: 0, period_credits: 0, ending_balance: -400 },
+    { account_code: '301-01', account_name: 'Capital social', period_debits: 0, period_credits: 0, ending_balance: -400 },
     { account_code: '601-84', account_name: 'Gastos', period_debits: 0, period_credits: 0, ending_balance: 0 }, // zeroed
     { account_code: '102-01', account_name: 'Duplicada', period_debits: 0, period_credits: 0, ending_balance: 99 }, // dup
   ];
@@ -58,19 +65,62 @@ describe('planOnboarding', () => {
     mockQuery.mockResolvedValueOnce({ rows: [{ n: '0' }] }); // idempotency (posted entries)
     mockQuery.mockResolvedValueOnce({ rows: [{ n: '0' }] }); // idempotency (pending drafts)
     mockAdapter.mockReturnValueOnce({ getTrialBalance: vi.fn(async () => REMOTE) });
-    mockQuery.mockResolvedValueOnce({ rows: [{ code: '201-01' }] }); // local chart of accounts
+    mockQuery.mockResolvedValueOnce({ rows: [localAccount('301-01')] }); // local chart of accounts
 
     const plan = await planOnboarding(CTX, 'contalink', '2026-01-01', '2026-07-31');
     expect(plan.reference).toBe('onboarding:contalink:2026-07-31');
+    // #1510: the cutoff day closes the previous books; the opening is the next day.
+    expect(plan.entryDate).toBe('2026-08-01');
     expect(plan.accountsToCreate.map((a) => a.code)).toEqual(['102-01', '601-84']);
     expect(plan.existingAccounts).toBe(1);
     // debit balance → debit (rounded to 2), credit balance → credit; zeros and duplicates excluded
     expect(plan.openingLines).toEqual([
       { account_code: '102-01', debit: 1000.51, description: 'Opening balance Bancos' },
-      { account_code: '201-01', credit: 400, description: 'Opening balance Proveedores' },
+      { account_code: '301-01', credit: 400, description: 'Opening balance Capital social' },
     ]);
     expect(plan.totals).toEqual({ debits: '1000.51', credits: '400.00', imbalance: '600.51' });
     expect(plan.needsBalancingAccount).toBe(true);
+  });
+
+  it('#1510: refuses a balance on a receivable or payable control account, naming opening-balance import --subledger', async () => {
+    mockQuery.mockResolvedValueOnce({ rows: [{ n: '0' }] });
+    mockQuery.mockResolvedValueOnce({ rows: [{ n: '0' }] });
+    mockAdapter.mockReturnValueOnce({ getTrialBalance: vi.fn(async () => [
+      { account_code: '102', account_name: 'Bancos', period_debits: 0, period_credits: 0, ending_balance: 100000 },
+      { account_code: '105', account_name: 'Clientes', period_debits: 0, period_credits: 0, ending_balance: 116000 },
+      { account_code: '2125', account_name: 'IVA no cobrado', period_debits: 0, period_credits: 0, ending_balance: -16000 },
+      { account_code: '1120', account_name: 'Clientes', period_debits: 0, period_credits: 0, ending_balance: 500 },
+      { account_code: '2110', account_name: 'Proveedores', period_debits: 0, period_credits: 0, ending_balance: -300 },
+      { account_code: '301', account_name: 'Capital', period_debits: 0, period_credits: 0, ending_balance: -200200 },
+    ]) });
+    // 1120 is the cxc role's account; 2110 has the payables grouping code 201.01; 2125 is neither.
+    mockQuery.mockResolvedValueOnce({ rows: [
+      localAccount('1120', { role: 'cxc' }),
+      localAccount('2110', { codigo_agrupador_sat: '201.01' }),
+      localAccount('2125', { codigo_agrupador_sat: '209.01' }),
+    ] });
+
+    const refusal = await planOnboarding(CTX, 'contalink', '2026-01-01', '2026-07-31').catch((e: unknown) => e);
+    expect(refusal).toBeInstanceOf(ValidationError);
+    const err = refusal as ValidationError;
+    expect(err.messageKey).toEqual({
+      key: 'onboarding.control_balance_refused',
+      params: { accounts: '105 116000.00, 1120 500.00, 2110 300.00' },
+    });
+    expect(err.message).toMatch(/opening-balance import .*--subledger/);
+    expect(err.localized('es')).toMatch(/opening-balance import .*--subledger/);
+  });
+
+  it('#1510: a local account that a grouping code declares no control is not one, whatever its code reads like', async () => {
+    mockQuery.mockResolvedValueOnce({ rows: [{ n: '0' }] });
+    mockQuery.mockResolvedValueOnce({ rows: [{ n: '0' }] });
+    mockAdapter.mockReturnValueOnce({ getTrialBalance: vi.fn(async () => [
+      { account_code: '105-09', account_name: 'Reserva', period_debits: 0, period_credits: 0, ending_balance: -50 },
+      { account_code: '102', account_name: 'Bancos', period_debits: 0, period_credits: 0, ending_balance: 50 },
+    ]) });
+    mockQuery.mockResolvedValueOnce({ rows: [localAccount('105-09', { codigo_agrupador_sat: '108.01' })] });
+    const plan = await planOnboarding(CTX, 'contalink', '2026-01-01', '2026-07-31');
+    expect(plan.openingLines.map((l) => l.account_code)).toEqual(['105-09', '102']);
   });
 
   it('rejects re-importing if the opening balance already exists (idempotency by reference)', async () => {
@@ -94,7 +144,7 @@ describe('planOnboarding', () => {
 
 describe('executeOnboarding', () => {
   const PLAN = {
-    provider: 'contalink', startDate: '2026-01-01', cutoffDate: '2026-07-31',
+    provider: 'contalink', startDate: '2026-01-01', cutoffDate: '2026-07-31', entryDate: '2026-08-01',
     reference: 'onboarding:contalink:2026-07-31',
     remoteAccounts: 2, existingAccounts: 0,
     accountsToCreate: [
@@ -133,6 +183,9 @@ describe('executeOnboarding', () => {
     // Debit imbalance (600.50) → CREDIT to the balancing account
     const payload = mockCreateDraft.mock.calls[0][1].payload;
     expect(payload.reference).toBe(PLAN.reference);
+    // #1510: dated the day after the cutoff, not on it.
+    const [, draftInput] = mockCreateDraft.mock.calls[0] as [unknown, { payload: { entry_date: string } }];
+    expect(draftInput.payload.entry_date).toBe('2026-08-01');
     expect(payload.lines[2]).toEqual({
       account_code: '3200', credit: 600.5, description: 'Opening balancing (contalink)',
     });

@@ -363,13 +363,12 @@ describe('el tercero extranjero (05) y sus tres datos', () => {
     ).not.toMatch(/identificación fiscal/i);
   });
 
-  it('el CHECK deja pasar el 05 SIN NACIONALIDAD; quien lo caza es el generador, y lo dice bien', async () => {
-    // El CHECK exige DOS de los tres (id fiscal y país). La nacionalidad
-    // queda fuera de la restricción aunque el formato pida los tres, así que
-    // la fila entra en la tabla y el hueco no aparece hasta que alguien pide
-    // la DIOT — que es exactamente lo que la 063 dice querer evitar.
+  it('el 05 SIN NACIONALIDAD se declara: el layout 2025 no tiene ese campo (decision review #1516)', async () => {
+    // El CHECK exige id fiscal y país, que es lo que pide el §3.1 del
+    // instructivo de enero de 2025; la nacionalidad ya no es un campo del
+    // formato, así que el generador tampoco la exige.
     const v = await sembrarProveedor(f.entityId, f.userId, 'Servicios Transfronterizos LLC', {
-      rfc: null, tipoTercero: '05', tipoOperacion: '85',
+      rfc: null, tipoTercero: '05', tipoOperacion: '03',
       idFiscalExtranjero: '98-7654321', paisResidencia: 'USA', nacionalidad: null,
     });
     const g = await sembrarGasto(f, v, MES, 'PPD', [
@@ -380,11 +379,8 @@ describe('el tercero extranjero (05) y sus tres datos', () => {
     const diot = await construirDiot({
       tenantId: f.tenantId, entityId: f.entityId, anio: 2026, mes: MES,
     });
-    const h = diot.hallazgos.find((x) => x.codigo === 'DIOT-EXTRANJERO-INCOMPLETO');
-    expect(h?.severidad).toBe('bloqueante');
-    expect(textIn(h!.mensaje, 'en')).toContain('Servicios Transfronterizos LLC');
-    expect(textIn(h!.mensaje, 'en')).toContain('nationality');
-    expect(esEntregable(diot)).toBe(false);
+    expect(diot.hallazgos.filter((x) => x.codigo === 'DIOT-EXTRANJERO-INCOMPLETO' && x.vendorId === v)).toHaveLength(0);
+    expect(diot.renglones.find((x) => x.tercero.vendorId === v)?.tercero.tipoTercero).toBe('05');
   }, 60_000);
 
   it('completo, el extranjero se declara por su identificación fiscal y NO por RFC', async () => {
