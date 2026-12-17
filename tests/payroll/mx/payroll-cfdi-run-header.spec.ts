@@ -112,8 +112,8 @@ describe('catalog helpers', () => {
   it('refuses a hire date after the period end and names both dates', () => {
     expect(() => seniorityWeeks('2026-03-09', '2026-03-08')).toThrow(/2026-03-09.*2026-03-08/);
   });
-  it('refuses under one week of seniority instead of declaring a full week', () => {
-    expect(() => seniorityWeeks('2026-03-06', '2026-03-08')).toThrow(/under one week/);
+  it('writes under one week of seniority in days elapsed instead of declaring a full week (#1509)', () => {
+    expect(seniorityWeeks('2026-03-06', '2026-03-08')).toBe('P2D');
   });
 });
 
