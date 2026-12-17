@@ -931,14 +931,27 @@ interface PayrollReceiptRow extends FilaDeDocumento {
   employee_number: string;
 }
 
+/** The fraction digits PolizasPeriodo_1_3.xsd and AuxiliarFolios_1_3.xsd allow TipCamb. */
+const TIPCAMB_DECIMALS = 5;
+
 /**
  * The rate attribute only off the national currency and only when the rate
  * exists (PolizasPeriodo_1_3.xsd:62): a rate of 1.0 on MXN adds a datum that
- * means nothing. Written as the payment nodes always wrote it, and never cut
- * to fit the schema's five decimals: a finer rate is the `xsd` finding's.
+ * means nothing.
+ *
+ * #1506 (decision review): the schema types TipCamb as xs:decimal with
+ * `fractionDigits value="5"` (PolizasPeriodo_1_3.xsd:62-70, also :127, :180,
+ * :275, :385, :448; AuxiliarFolios_1_3.xsd:61-68, :130, :188), and its
+ * documentation makes it required once the rate is known. A rate is stored as
+ * DECIMAL(19,10): a received CFDI's six-decimal TipoCambio, or a rate stored as
+ * the inverse of a quote, used to go out as it stands and the XSD refused the
+ * whole month. It is rounded half up to five decimals here, only in the
+ * attribute: the document and its entry keep the full rate, and the amounts,
+ * already at the cent, do not move.
  */
 function rateAttribute(currency: string, rate: string | null): string | undefined {
-  return currency === 'MXN' || rate === null ? undefined : new Decimal(rate).toString();
+  if (currency === 'MXN' || rate === null) return undefined;
+  return new Decimal(rate).toDecimalPlaces(TIPCAMB_DECIMALS, Decimal.ROUND_HALF_UP).toString();
 }
 
 /**
