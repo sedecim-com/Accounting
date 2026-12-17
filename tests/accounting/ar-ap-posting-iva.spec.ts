@@ -48,6 +48,10 @@ interface FakeState {
   rolesFaltantes?: string[];
   /** gl_account_id que devuelve bank_accounts para la cuenta vinculada. */
   bankGl?: string | null;
+  /** The currency of the linked bank account (bank_accounts.currency_code). */
+  bankCurrency?: string;
+  /** Decision review #1506 · what the `banco` role account declares: undefined reads no row. */
+  bankRoleDeclares?: { code: string; currency: string | null };
   /** rowCount of the guarded UPDATEs of a collection (1 by default). */
   updateRows?: number;
   /** Live allocations of the collection still waiting for their released IVA. */
@@ -116,7 +120,10 @@ function fakeClient(): pg.PoolClient {
       return { rows: state.applied };
     }
     if (sql.includes('FROM bank_accounts')) {
-      return { rows: state.bankGl === undefined ? [] : [{ gl_account_id: state.bankGl }] };
+      return { rows: state.bankGl === undefined ? [] : [{ gl_account_id: state.bankGl, currency_code: state.bankCurrency ?? null }] };
+    }
+    if (sql.includes('TRIM(currency_code) AS currency FROM accounts')) {
+      return { rows: state.bankRoleDeclares ? [state.bankRoleDeclares] : [] };
     }
     return { rows: [] };
   };
@@ -649,7 +656,15 @@ describe('idempotencia y monto cero', () => {
 // art. 20 CFF converts at that day's rate. The gap is realised difference.
 // ============================================================
 
+/** Decision review #1506 · a foreign payment names a bank account kept in its currency, here on the banco role's ledger account. */
+const throughUsdBank = () => {
+  state.bankGl = 'acct:banco';
+  state.bankCurrency = 'USD';
+};
+const usdPayment = (over: Record<string, unknown> = {}) => payment({ bank_account_id: 'bank-usd', ...over });
+
 describe('a foreign-currency payment converts the caused IVA at the payment rate', () => {
+  beforeEach(throughUsdBank);
   const fxOf = (documentId: string, applied: string): ContextoCambiario => ({
     moneda: 'USD',
     monedaFuncional: 'MXN',
@@ -671,7 +686,7 @@ describe('a foreign-currency payment converts the caused IVA at the payment rate
 
     const entry = await postCustomerPaymentEntry(
       fakeClient(),
-      payment({ payment_amount: '580.0000' }),
+      usdPayment({ payment_amount: '580.0000' }),
       USER,
       fxOf('inv-1', '580.00')
     );
@@ -692,7 +707,7 @@ describe('a foreign-currency payment converts the caused IVA at the payment rate
     state.applied = [appliedInvoice({ applied_now: '580.0000', applied_total: '580.0000' })];
     state.parked = { 'inv-1': '1000.0000' };
 
-    await postCustomerPaymentEntry(fakeClient(), payment({ payment_amount: '580.0000' }), USER, fxOf('inv-1', '580.00'));
+    await postCustomerPaymentEntry(fakeClient(), usdPayment({ payment_amount: '580.0000' }), USER, fxOf('inv-1', '580.00'));
 
     expect(lineFor('acct:iva_trasladado_no_cobrado')!.debit_amount).toBe('1000.0000');
     expect(withOrigin('acct:iva_trasladado')).toMatchObject({ credit_amount: '1000.0000' });
@@ -706,7 +721,7 @@ describe('a foreign-currency payment converts the caused IVA at the payment rate
 
     const entry = await postVendorPaymentEntry(
       fakeClient(),
-      payment({ payment_amount: '580.0000' }),
+      usdPayment({ payment_amount: '580.0000' }),
       USER,
       fxOf('bill-1', '580.00')
     );
@@ -722,6 +737,49 @@ describe('a foreign-currency payment converts the caused IVA at the payment rate
 });
 
 // ============================================================
+// Decision review #1506 · A FOREIGN PAYMENT THAT NAMES NO BANK ACCOUNT lands on
+// the `banco` role account only when that account declares its currency
+// (NIF B-15: only items held in a foreign currency are revalued).
+// ============================================================
+
+describe('a foreign payment that names no bank account', () => {
+  const fx: ContextoCambiario = {
+    moneda: 'USD', monedaFuncional: 'MXN', tasaPago: '18.0000000000', fuenteTasa: 'dof',
+    aplicaciones: [{ billId: 'inv-1', numero: 'INV-001', aplicado: '1000.00', descuento: '0', tasaHistorica: '18.0000000000' }],
+  };
+  const receipt = () => payment({ payment_amount: '1000.0000' });
+
+  it('is refused naming the role account by its id when no row says what it declares, and posts nothing', async () => {
+    await expect(postCustomerPaymentEntry(fakeClient(), receipt(), USER, fx)).rejects.toMatchObject({
+      code: 'FX_BANK_CURRENCY_MISMATCH',
+      messageKey: {
+        key: 'error.FX_BANK_CURRENCY_MISMATCH.no_bank_account',
+        params: { payment: 'PMT-001', currency: 'USD', account: 'acct:banco', declared: 'none' },
+      },
+    });
+    expect(mockCreate).not.toHaveBeenCalled();
+  });
+
+  it('is refused when the role account is kept in pesos, on either side', async () => {
+    state.bankRoleDeclares = { code: '1020', currency: 'MXN' };
+    const refusal = { messageKey: { params: { account: '1020', declared: 'MXN' } } };
+    await expect(postCustomerPaymentEntry(fakeClient(), receipt(), USER, fx)).rejects.toMatchObject(refusal);
+    await expect(postVendorPaymentEntry(fakeClient(), receipt(), USER, fx)).rejects.toMatchObject(refusal);
+    state.bankRoleDeclares = { code: '1020', currency: null };
+    await expect(postCustomerPaymentEntry(fakeClient(), receipt(), USER, fx)).rejects.toMatchObject({
+      messageKey: { params: { account: '1020', declared: 'none' } },
+    });
+    expect(mockCreate).not.toHaveBeenCalled();
+  });
+
+  it('posts on the role account when it declares the payment\'s currency', async () => {
+    state.bankRoleDeclares = { code: '1020', currency: 'USD' };
+    await postCustomerPaymentEntry(fakeClient(), receipt(), USER, fx);
+    expect(lineFor('acct:banco')!.debit_amount).toBe('18000.0000');
+  });
+});
+
+// ============================================================
 // MNE-001-955 part 2 · THE COLLECTION THAT, WITH THE CREDIT NOTES, SETTLES A
 // FOREIGN INVOICE TAKES WHAT 1120 AND 2125 STILL HOLD OF IT.
 //
@@ -729,6 +787,7 @@ describe('a foreign-currency payment converts the caused IVA at the payment rate
 // ============================================================
 
 describe('a foreign collection that settles an invoice after its credit notes', () => {
+  beforeEach(throughUsdBank);
   const fxOf = (applied: string, rate: string, prior: string, total: string): ContextoCambiario => ({
     moneda: 'USD',
     monedaFuncional: 'MXN',
@@ -752,7 +811,7 @@ describe('a foreign collection that settles an invoice after its credit notes', 
     };
     state.born = '674.8800';
 
-    await postCustomerPaymentEntry(fakeClient(), payment({ payment_amount: '24.6500' }), USER, fxOf('24.65', '17.4567000000', '1.12', '38.66'));
+    await postCustomerPaymentEntry(fakeClient(), usdPayment({ payment_amount: '24.6500' }), USER, fxOf('24.65', '17.4567000000', '1.12', '38.66'));
 
     const pending = all().filter((l) => l.account_id === 'acct:iva_trasladado_no_cobrado');
     expect(pending.map((l) => [l.debit_amount, l.credit_amount, l.foreign_debit ?? null])).toEqual([
@@ -768,7 +827,7 @@ describe('a foreign collection that settles an invoice after its credit notes', 
     state.notes = { cxc: { total: '38.6600', functional: '-672.7000', foreign: '-38.6600' } };
     state.born = '2018.4300';
 
-    await postCustomerPaymentEntry(fakeClient(), payment({ payment_amount: '37.3400' }), USER, fxOf('37.34', '17.4003000000', '40.00', '116.00'));
+    await postCustomerPaymentEntry(fakeClient(), usdPayment({ payment_amount: '37.3400' }), USER, fxOf('37.34', '17.4003000000', '40.00', '116.00'));
 
     expect(all().filter((l) => l.account_id === 'acct:cxc').map((l) => [l.debit_amount, l.credit_amount, l.foreign_credit ?? null])).toEqual([
       [null, '649.7300', '37.3400'], ['0.0100', null, null],

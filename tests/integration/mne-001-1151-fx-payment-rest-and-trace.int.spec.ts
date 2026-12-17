@@ -174,16 +174,23 @@ async function cli(argv: string[]): Promise<{ exitCode?: number; err: string }> 
   return { exitCode, err: err.join('') };
 }
 
-/** USD 1,000.00 paid with no bank account: it posts to the `banco` role, 1111, in dollars at 18.30. */
+/**
+ * USD 1,000.00 paid with no bank account: it posts to the `banco` role, 1111, in dollars at 18.30.
+ * Decision review #1506: such a payment is recorded only while 1111 itself declares dollars (or was
+ * recorded before that rule), so 1111 declares them for the payment and drops them before the link.
+ */
 async function paidWithoutAccount(): Promise<{ id: string; entry: string }> {
   const bill = await approvedBill('1000.00', '0.00');
+  const declare = (currency: string | null) =>
+    query('UPDATE accounts SET currency_code = $1 WHERE id = $2 AND entity_id = $3', [currency, f.cuentas['1111'], f.entityId]);
+  await declare('USD');
   const r = await recordVendorPayment(
     {
       entityId: f.entityId, paymentAmount: '1000.00', paymentDate: DAY, paymentMethod: 'spei', bankAccountId: null,
       applications: [{ documentId: bill.id, amountApplied: '1000.00' }],
     },
     f.userId
-  );
+  ).finally(() => declare(null));
   expect(await linesOf(r.journalEntry!.id)).toEqual([
     '1111 CR 18300.00 USD 1000.00 @ 18.3',
     '2110 DR 18000.00 USD 1000.00 @ 18',
