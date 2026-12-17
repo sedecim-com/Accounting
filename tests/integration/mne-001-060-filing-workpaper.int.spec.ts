@@ -67,7 +67,7 @@ beforeAll(async () => {
     sourceDocument: 'Declaración anual 2025, operación 000123',
   });
   wp = await generateFilingWorkpaper({
-    tenantId: f.tenantId, entityId: f.entityId, year: 2026, month: 5, forms: ['iva', 'isr'],
+    tenantId: f.tenantId, entityId: f.entityId, year: 2026, month: 5, forms: ['iva', 'isr'], ptuPaidInYear: '0',
   });
 }, 240_000);
 
@@ -275,7 +275,7 @@ beforeAll(async () => {
   ids.inv8Entry = await entryOf('invoices', ids.inv8);
   ids.billPueEntry = await entryOf('bills', ids.billPue);
 
-  june = await generateFilingWorkpaper({ tenantId: f.tenantId, entityId: f.entityId, ...JUNE, forms: ['iva', 'isr'] });
+  june = await generateFilingWorkpaper({ tenantId: f.tenantId, entityId: f.entityId, ...JUNE, forms: ['iva', 'isr'], ptuPaidInYear: '0' });
 }, 300_000);
 
 afterAll(() => {
@@ -488,7 +488,7 @@ describe('the command', () => {
   it('a settled month exits 0 and --json -o writes the whole paper to the file, not to stdout', async () => {
     const target = path.join(tmpRoot, 'papel.json');
     const before = await counts();
-    const r = await run(['--period', '2026-06', '--json', '-o', target]);
+    const r = await run(['--period', '2026-06', '--ptu-paid', '0', '--json', '-o', target]);
     expect(r.exitCode).toBe(ExitCode.OK);
     expect(r.out).toBe('');
     const written = JSON.parse(fs.readFileSync(target, 'utf8')) as FilingWorkpaper;
@@ -499,7 +499,7 @@ describe('the command', () => {
   });
 
   it('--quiet prints one id per line, unique across the two forms', async () => {
-    const r = await run(['--period', '2026-06', '--quiet']);
+    const r = await run(['--period', '2026-06', '--ptu-paid', '0', '--quiet']);
     const lines = r.out.split('\n').filter(Boolean);
     expect(lines.length).toBeGreaterThan(10);
     expect(new Set(lines).size).toBe(lines.length);
