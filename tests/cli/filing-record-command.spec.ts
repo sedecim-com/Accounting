@@ -59,6 +59,13 @@ describe('parseFilingRecord', () => {
       });
   });
 
+  it('MNE-001-912 · --form isr is the provisional ISR return of the record', () => {
+    expect(parseFilingRecord({ ...AUGUST, form: 'ISR', credit: undefined })).toEqual({
+      obligation: 'isr_provisional', period: '2026-08', filedOn: '2026-09-15', acknowledgementNumber: 'OP-SYN-0801',
+      captureLine: 'LC-SYN-0801', amountPayable: '5000.00', amountPaid: '5000.00', paidOn: '2026-09-16',
+    });
+  });
+
   it('a return at zero is stated with --payable 0', () => {
     expect(parseFilingRecord({ ...AUGUST, payable: '0', paid: undefined, paidOn: undefined, credit: undefined }))
       .toMatchObject({ amountPayable: '0' });
@@ -66,7 +73,7 @@ describe('parseFilingRecord', () => {
 
   it.each<[string, Record<string, unknown>, string]>([
     ['no --form', { form: undefined }, 'filing.record.form_invalid'],
-    ['the provisional ISR', { form: 'isr' }, 'filing.record.form_invalid'],
+    ['a return this leaf does not record', { form: 'diot' }, 'filing.record.form_invalid'],
     ['no --period', { period: undefined }, 'filing.record.period_invalid'],
     ['a period that is not a month', { period: '2026-13' }, 'filing.record.period_invalid'],
     ['no --filed-on', { filedOn: undefined }, 'filing.record.date_invalid'],

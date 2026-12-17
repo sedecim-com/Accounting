@@ -8253,7 +8253,8 @@ export const ES: Record<keyof typeof EN, string> = {
   'help.filing.workpaper.generate.option.ptu_paid':
     'PTU pagada en el ejercicio (ISR), la captura una persona; obligatoria desde el pago de mayo, 0 si no se pagó',
   'help.filing.workpaper.generate.option.prior_provisional':
-    'ISR provisional ya pagado en el ejercicio (ISR), lo captura una persona',
+    'pagos provisionales de ISR ya hechos en el ejercicio (ISR) en lugar de los que dan las declaraciones registradas con `filing record --form isr`; pide --prior-provisional-reason',
+  'help.filing.workpaper.generate.option.prior_provisional_reason': 'por qué se sobrescriben los pagos provisionales ya hechos; se muestra en su renglón',
   'help.filing.workpaper.generate.option.prior_balance':
     'saldo a favor de periodos anteriores (IVA) en lugar del que dan las declaraciones registradas con `filing record`; pide --prior-balance-reason',
   'help.filing.workpaper.generate.option.prior_balance_reason': 'por qué se sobrescribe el saldo a favor; se muestra en su renglón',
@@ -8264,8 +8265,10 @@ export const ES: Record<keyof typeof EN, string> = {
     '    mnemosine filing workpaper generate --period 2026-05 --ptu-paid 0\n' +
     '  Sólo el IVA, el papel completo (con las pólizas) como JSON en un archivo:\n' +
     '    mnemosine filing workpaper generate --period 2026-05 --form iva --json -o papel-2026-05.json\n' +
-    '  El ISR con la PTU pagada en el ejercicio y los pagos provisionales ya hechos:\n' +
-    '    mnemosine filing workpaper generate --period 2026-05 --form isr --ptu-paid 24000 --prior-provisional 15000.40\n' +
+    '  El ISR con la PTU pagada en el ejercicio; los pagos ya hechos salen de las declaraciones registradas con `filing record --form isr`:\n' +
+    '    mnemosine filing workpaper generate --period 2026-05 --form isr --ptu-paid 24000\n' +
+    '  El ISR con los pagos ya hechos que da una persona en su lugar:\n' +
+    '    mnemosine filing workpaper generate --period 2026-05 --form isr --ptu-paid 24000 --prior-provisional 15000.40 --prior-provisional-reason "pagos presentados antes del sistema"\n' +
     '  El IVA con un saldo a favor que da una persona en lugar del que dan las declaraciones presentadas:\n' +
     '    mnemosine filing workpaper generate --period 2026-05 --form iva --prior-balance 3000 --prior-balance-reason "declaración anterior al sistema"\n' +
     '  El IVA de mayo acreditando lo retenido a proveedores en abril, enterado con la declaración de ese acuse:\n' +
@@ -8278,6 +8281,14 @@ export const ES: Record<keyof typeof EN, string> = {
   'filing.workpaper.more_entries': '+{count} más',
   'filing.workpaper.prior_balance_override_incomplete':
     'Sobrescribir el saldo a favor de periodos anteriores pide el importe y su motivo, los dos (--prior-balance y --prior-balance-reason).',
+  // ==== MNE-001-912 · the provisional payments already made, from the record of filed returns (issue #308) ====
+  'filing.workpaper.prior_provisional_override_incomplete':
+    'Sobrescribir los pagos provisionales ya hechos pide el importe y su motivo, los dos (--prior-provisional y --prior-provisional-reason).',
+  'filing.workpaper.isr.finding_prior_provisional_override':
+    'Los pagos provisionales ya hechos en {year} los capturó una persona: {value}, con el motivo «{reason}». Las declaraciones registradas con `filing record --form isr` daban {proposed} ({returns}).',
+  'filing.workpaper.isr.finding_prior_provisional_unpaid':
+    'La declaración de ISR provisional {acuse} de {period} determinó {payable}, y su mes registra {paid} pagados. El papel resta el pago que determinó cada declaración (LISR art. 14 fr. III): lo que no se pagó se sigue debiendo, con sus recargos (CFF art. 21). Si se cubrió de otro modo, como una compensación, aquí no cambia nada.',
+  // ==== end of MNE-001-912 ====
   // ==== MNE-001-909 · the IVA withheld to a vendor is credited after its remittance (issue #1075) ====
   'help.filing.workpaper.generate.option.withheld_vat_remitted':
     'IVA retenido a proveedores en el mes anterior, que esta declaración acredita (IVA): ese mes y el acuse de la declaración que lo enteró',
@@ -8321,8 +8332,8 @@ export const ES: Record<keyof typeof EN, string> = {
   // ==== end of decision review #1507 ====
   // ==== MNE-001-577 · filing record (issue #308, part 3/3) ====
   'help.filing.record.description':
-    'Registra una declaración mensual de IVA ya presentada en el portal del SAT: su acuse, lo que quedó a cargo o a favor, su pago y los saldos que acreditó',
-  'help.filing.record.option.form': 'qué declaración es: {forms} (el IVA mensual)',
+    'Registra una declaración mensual de IVA o de ISR provisional ya presentada en el portal del SAT: su acuse, lo que quedó a cargo o a favor, su pago y, en el IVA, los saldos que acreditó',
+  'help.filing.record.option.form': 'qué declaración es: {forms} (iva el IVA mensual, isr el ISR provisional)',
   'help.filing.record.option.period': 'mes que cubre la declaración',
   'help.filing.record.option.filed_on': 'día en que se presentó (AAAA-MM-DD), después de que termina su mes',
   'help.filing.record.option.acuse': 'número de operación del acuse: así nombra el registro a esta declaración',
@@ -8332,7 +8343,7 @@ export const ES: Record<keyof typeof EN, string> = {
   'help.filing.record.option.paid': 'lo que se pagó con la línea de captura; va con --paid-on',
   'help.filing.record.option.paid_on': 'día en que se pagó (AAAA-MM-DD), el de la presentación o después; va con --paid',
   'help.filing.record.option.credit':
-    'un saldo a favor anterior que esta declaración acreditó (LIVA art. 6), como el acuse de la declaración que lo dejó y el importe; repítela por cada uno',
+    'un saldo a favor anterior que esta declaración de IVA acreditó (LIVA art. 6), como el acuse de la declaración que lo dejó y el importe; repítela por cada uno',
   'help.filing.record.footer':
     'Esto registra una declaración que una persona ya presentó. No envía nada al SAT, y una declaración registrada nunca se edita: cada declaración presentada es un renglón nuevo.\n' +
     'Una complementaria se registra con `mnemosine filing correct`.\n' +
@@ -8340,8 +8351,10 @@ export const ES: Record<keyof typeof EN, string> = {
     '  Ver el renglón que dejaría la declaración de julio, con su saldo a favor, sin escribir nada:\n' +
     '    mnemosine filing record --form iva --period 2026-07 --filed-on 2026-08-14 --acuse OP-0701 --in-favor 5000.00 --dry-run\n' +
     '  Agosto: 8,000.00 de IVA menos 3,000.00 acreditados de julio, 5,000.00 a cargo pagados al día siguiente:\n' +
-    '    mnemosine filing record --form iva --period 2026-08 --filed-on 2026-09-15 --acuse OP-0801 --capture-line LC-0801 --payable 5000.00 --paid 5000.00 --paid-on 2026-09-16 --credit OP-0701:3000.00 --json',
-  'filing.record.form_invalid': '--form "{value}" no es una declaración que este comando registre: usa {forms}. El ISR provisional todavía no se registra. No se escribió nada.',
+    '    mnemosine filing record --form iva --period 2026-08 --filed-on 2026-09-15 --acuse OP-0801 --capture-line LC-0801 --payable 5000.00 --paid 5000.00 --paid-on 2026-09-16 --credit OP-0701:3000.00 --json\n' +
+    '  El ISR provisional de enero, 12,000.00 a cargo pagados ese día; el papel de trabajo de febrero lo toma como pago ya hecho (LISR art. 14 fr. III):\n' +
+    '    mnemosine filing record --form isr --period 2026-01 --filed-on 2026-02-17 --acuse OP-ISR-0101 --capture-line LC-ISR-0101 --payable 12000.00 --paid 12000.00 --paid-on 2026-02-17',
+  'filing.record.form_invalid': '--form "{value}" no es una declaración que este comando registre: usa {forms}. No se escribió nada.',
   'filing.record.period_invalid': '--period "{value}" no es un mes: usa AAAA-MM (por ejemplo 2026-08). No se escribió nada.',
   'filing.record.date_invalid': '{flag} "{value}" no es un día real: usa AAAA-MM-DD (por ejemplo 2026-09-15). No se escribió nada.',
   'filing.record.acuse_required': 'Falta --acuse: el número de operación del acuse es como el registro nombra a una declaración. No se escribió nada.',
@@ -8357,7 +8370,7 @@ export const ES: Record<keyof typeof EN, string> = {
   'filing.record.recorded': 'Registrada: {acuse} es la declaración vigente de {period}. No se envió nada al SAT.',
   // ==== MNE-001-629 · filing correct (issue #308) ====
   'help.filing.correct.description':
-    'Registra una declaración complementaria mensual de IVA ya presentada en el portal del SAT, ligada a la declaración que sustituye; las dos se conservan',
+    'Registra una declaración complementaria mensual de IVA o de ISR provisional ya presentada en el portal del SAT, ligada a la declaración que sustituye; las dos se conservan',
   'help.filing.correct.option.replaces': 'acuse de la declaración vigente que ésta sustituye: la última presentada de ese mes',
   'help.filing.correct.footer':
     'Esto registra una complementaria que una persona ya presentó (CFF art. 32). No envía nada al SAT.\n' +
@@ -8643,7 +8656,7 @@ export const ES: Record<keyof typeof EN, string> = {
   'income_tax_input.year_out_of_range': 'El ejercicio de la declaración fuente va de {min} a {max}: {year} queda fuera.',
   'income_tax_input.filed_on_not_a_day': '"{value}" no es un día real (AAAA-MM-DD): no puede ser la fecha de presentación de la declaración.',
   'income_tax_input.value_too_large': '"{value}" no cabe: una cifra tiene a lo más quince dígitos antes del punto.',
-  'filed_return.obligation_not_written': 'Por ahora sólo se registra la declaración mensual del IVA: "{value}" no lo es. No se escribió nada.',
+  'filed_return.credits_not_for_obligation': 'Una declaración {obligation} no acredita saldos a favor anteriores: acreditarlos es del IVA mensual (LIVA art. 6). No se escribió nada.',
   'filed_return.obligation_invalid': '"{value}" no es una obligación del registro de declaraciones presentadas: usa {obligations}.',
   'filed_return.period_invalid': '"{value}" no es un mes: usa AAAA-MM (por ejemplo 2026-08).',
   'filed_return.filed_on_not_a_day': 'La fecha de presentación "{value}" no es un día real: usa AAAA-MM-DD (por ejemplo 2026-09-15). No se escribió nada.',

@@ -235,6 +235,21 @@ Ejemplo: PTU pagada 80,000.00, mayo resta 10,000.00 (un octavo); a la tasa del
 30 % el ISR causado baja 3,000.00. Nunca digas una cifra de PTU pagada que la
 persona no dio.
 
+**Los pagos provisionales ya hechos salen de lo declarado (MNE-001-912).** La
+LISR, en el mismo texto de la Cámara de Diputados (leído el 2026-12-17), art.
+14 fr. III: «Los pagos provisionales serán las cantidades que resulten de
+aplicar la tasa […] pudiendo acreditarse contra el impuesto a pagar los pagos
+provisionales del mismo ejercicio efectuados con anterioridad». El papel del
+ISR provisional resta, sin bandera, el pago que determinó cada declaración de
+ISR provisional vigente de los meses anteriores del mismo ejercicio, registrada
+con `filing record --form isr` (una complementaria, con `filing correct`, la
+sustituye), y nombra sus acuses. Resta lo determinado y no sólo lo pagado,
+porque el pago es acumulativo desde enero: lo que quedó sin pagar se sigue
+debiendo aparte, y el papel lo avisa con `ISR-WP-PRIOR-PROVISIONAL-UNPAID`.
+`--prior-provisional <importe>` con `--prior-provisional-reason <motivo>`
+sobrescribe la cifra, y el papel dice lo que daban las declaraciones. La
+declaración anual y la PTU pagada no se registran ahí.
+
 **El pago provisional desde 2027: el control de deducciones (#1486).** El papel
 del ISR provisional (`filing workpaper generate --form isr`) aplica desde el
 pago de enero de 2027 dos reglas de la reforma a la LISR del DOF 13-11-2026,

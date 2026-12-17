@@ -196,6 +196,6 @@
     "src/services/payroll/common/paycheck-service.ts": "56912ff750b8e745724c1b7a60676e4f62c89046",
     "src/services/payroll/mx/cfdi-nomina-generator.ts": "dcf8d040d2ddf0e779181736ad7b72b0552873fd",
     "src/services/fiscal/provisional-isr-asset-sales.ts": "2e63a4ee6668eb908baed19d2335230b18cef382",
-    "src/services/fiscal/provisional-income-tax.ts": "8f78662d0d000609b100ba79b341d390bc7de4e1"
+    "src/services/fiscal/provisional-income-tax.ts": "0ebea834dea9e22c402d78d67ed8473bb8560f1c"
   }
 }

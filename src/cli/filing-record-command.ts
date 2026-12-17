@@ -34,7 +34,10 @@ import {
 //
 // The accountant records a monthly IVA return ALREADY FILED in the SAT
 // portal: its acknowledgement («acuse»), what it left payable or in favour,
-// its payment and the earlier balances it credited (LIVA art. 6). It writes
+// its payment and the earlier balances it credited (LIVA art. 6). `--form isr`
+// records a provisional ISR return the same way (MNE-001-912), without
+// `--credit`: the ISR workpaper reads from it the earlier payments of the
+// year (LISR art. 14 fr. III). It writes
 // through recordFiledReturn (MNE-001-576) into the append-only record of
 // migration 337: one new row per filed return, never an upsert. Nothing is
 // sent to the SAT.
@@ -86,8 +89,9 @@ interface Opts {
   dryRun?: boolean;
 }
 
-/** The forms this leaf records, as typed; `iva` is the monthly IVA return. */
-const FORMS = ['iva'] as const;
+/** The forms this leaf records, as typed, and the obligation of the record each one is. */
+const OBLIGATION_OF = { iva: 'iva_monthly', isr: 'isr_provisional' } as const;
+const FORMS = Object.keys(OBLIGATION_OF) as Array<keyof typeof OBLIGATION_OF>;
 const PERIOD = /^\d{4}-(0[1-9]|1[0-2])$/;
 /** DECIMAL(19,2) of migration 337: up to seventeen digits before the point and two after. */
 const AMOUNT = /^\d{1,17}(\.\d{1,2})?$/;
@@ -145,7 +149,7 @@ export function parseFilingRecord(opts: Opts): FilingCapture {
   const paidOn = opts.paidOn === undefined ? undefined : day('--paid-on', opts.paidOn);
   const credits = (opts.credit ?? []).map(credit);
   return {
-    obligation: 'iva_monthly', period, filedOn, acknowledgementNumber,
+    obligation: OBLIGATION_OF[form], period, filedOn, acknowledgementNumber,
     ...(opts.captureLine === undefined ? {} : { captureLine: opts.captureLine.trim() }),
     ...(amountPayable === undefined ? {} : { amountPayable }),
     ...(balanceInFavor === undefined ? {} : { balanceInFavor }),
@@ -245,7 +249,8 @@ function registerLeaf(family: Command, deps: FilingRecordDeps, name: keyof typeo
         : await recordFiledReturn(scope, full);
       render(
         [{
-          id: dryRun ? '' : saved.id, form: 'iva', period: saved.period, return_type: saved.returnType,
+          id: dryRun ? '' : saved.id, form: FORMS.find((x) => OBLIGATION_OF[x] === saved.obligation),
+          period: saved.period, return_type: saved.returnType,
           ...(name === 'correct' ? { replaces: saved.replacesAcknowledgement } : {}),
           filed_on: saved.filedOn, acuse: saved.acknowledgementNumber, capture_line: saved.captureLine,
           payable: saved.amountPayable, in_favor: saved.balanceInFavor, paid: saved.amountPaid, paid_on: saved.paidOn,
