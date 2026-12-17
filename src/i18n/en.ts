@@ -6899,6 +6899,9 @@ export const EN = {
   'inbox.reprocess.live_bill':
     'CFDI {uuid} is already booked on {bills}, which is live: processing it again would book it twice. Nothing was written.',
   // ---- end of MNE-001-1011 ----
+  // ---- #1511 · LP gas and natural gas for vehicles paid in cash are asked (LISR art. 27 fr. III), cfdi-decisions.ts ----
+  'inbox.decision.combustible_efectivo.not_vehicle_fuel': 'Not fuel for vehicles: the general cash limit applies',
+  // ---- end of #1511 ----
   // ==== MNE-001-906 · bill inbox answer: a person answers a held CFDI, per document (issue #1075) ====
   // Decision ids, option values and commands are parameters or literals, never translated.
   'help.bill.inbox.answer.description':

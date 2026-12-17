@@ -6061,6 +6061,9 @@ export const ES: Record<keyof typeof EN, string> = {
   'inbox.reprocess.live_bill':
     'El CFDI {uuid} ya está registrado en {bills}, que está vivo: volver a procesarlo lo registraría dos veces. No se escribió nada.',
   // ---- end of MNE-001-1011 ----
+  // ---- #1511 · LP gas and natural gas for vehicles paid in cash are asked (LISR art. 27 fr. III), cfdi-decisions.ts ----
+  'inbox.decision.combustible_efectivo.not_vehicle_fuel': 'No es combustible para vehículos: aplica el límite general de efectivo',
+  // ---- end of #1511 ----
   // ==== MNE-001-906 · bill inbox answer: a person answers a held CFDI, per document; see en.ts ====
   'help.bill.inbox.answer.description':
     'Contesta, para un CFDI detenido, una decisión que su corrida espera; `bill inbox run` lo contabiliza después',

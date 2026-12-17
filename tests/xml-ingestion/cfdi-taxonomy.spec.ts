@@ -430,6 +430,14 @@ describe('decisions for the user', () => {
     expect(entryOf(c)).toEqual(['gasto_no_deducible 6900 1160/0', 'cxp 2110 0/1160']);
   });
 
+  // Decision review #1511 · LP gas and natural gas (class 1511) are fuel for vehicles too; gaseous additives are not.
+  it('LP gas and natural gas in cash under the limit are asked; another key of the class 1511 is not', async () => {
+    const asked = async (productKey: string) =>
+      (await classify({ formaPago: '01', subtotal: 1500, iva: 240, total: 1740, claveProdServ: productKey })).decisions.map((d) => d.id);
+    for (const key of ['15111510', '15111511', '15111512']) expect(await asked(key), key).toContain('combustible_efectivo');
+    expect(await asked('15111501')).not.toContain('combustible_efectivo');
+  });
+
   // MNE-001-1004 · Every answer of the CFDI counts, not only the first in the order of DECISIONS.
   const assetInCash = { formaPago: '01', subtotal: 25000, iva: 4000, total: 29000 };
   const keyAnswered = {

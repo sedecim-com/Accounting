@@ -10,6 +10,7 @@ import {
 } from './cfdi-decisions.js';
 import { legalParameterAt, LegalParameterUnavailableError, notInForce } from '../jurisdiction/legal-parameters.js';
 import { toCalendarDate } from '../../utils/calendar-date.js';
+import type { TranslationKey } from '../../i18n/index.js';
 import { convertirImporte } from '../fx/conversion.js';
 import { reclassRoles } from '../accounting/iva-cash-basis.js';
 import { IEPS_DUE_ROLE, IEPS_UNCOLLECTED_ROLE } from '../accounting/ieps-cash-basis.js';
@@ -55,7 +56,7 @@ export interface PendingDecision {
   severity: DecisionPoint['severity'];
   question: string;
   context: string;
-  options: Array<{ value: string; label: string }>;
+  options: Array<{ value: string; label: string; labelKey?: TranslationKey }>;
   default?: string;
   topic: string;
   basis?: string;
@@ -502,7 +503,7 @@ export async function classifyParsed(
             !(d.id === 'gasto_vs_activo' && o.value === 'inventario' &&
               effectiveThresholds.inventoryPolicy !== 'perpetuos')
         )
-        .map((o) => ({ value: o.value, label: o.label })),
+        .map((o) => ({ value: o.value, label: o.label, ...(o.labelKey ? { labelKey: o.labelKey } : {}) })),
       default: d.default,
       topic: d.topic(facts),
       basis: d.basis,

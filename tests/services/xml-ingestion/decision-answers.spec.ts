@@ -3,6 +3,8 @@ import { describe, it, expect, vi } from 'vitest';
 vi.mock('../../../src/database/connection.js', () => ({ query: vi.fn(), withTransaction: vi.fn() }));
 
 import { DECISIONS, getDecision } from '../../../src/services/xml-ingestion/cfdi-decisions.js';
+import { EN } from '../../../src/i18n/en.js';
+import { ES } from '../../../src/i18n/es.js';
 import {
   answerablePending, answeredPerDocument, answeredRole, answerWithoutEntry, documentAnswers, optionsText,
 } from '../../../src/services/xml-ingestion/decision-answers.js';
@@ -121,6 +123,21 @@ describe('what the answers of one CFDI ask together', () => {
     expect(answeredRole({ efectivo_no_deducible: 'no_deducible', combustible_efectivo: 'gasto' })).toEqual({
       combination: 'efectivo_no_deducible = no_deducible, combustible_efectivo = gasto',
     });
+  });
+
+  it('decision review #1511: «not fuel for vehicles» defers to the general cash limit and contradicts nothing', () => {
+    expect(answeredRole({ efectivo_no_deducible: 'no_deducible', combustible_efectivo: 'not_vehicle_fuel' })).toEqual({
+      role: 'gasto_no_deducible',
+    });
+    expect(answeredRole({ efectivo_no_deducible: 'gasto', combustible_efectivo: 'not_vehicle_fuel' })).toEqual({ role: 'gasto' });
+    expect(answeredRole({ combustible_efectivo: 'not_vehicle_fuel' })).toEqual({ role: 'gasto' });
+  });
+
+  it('decision review #1511: the label of «not fuel for vehicles» is its catalog key\'s English text, with a Spanish twin', () => {
+    const option = getDecision('combustible_efectivo')?.options.find((o) => o.value === 'not_vehicle_fuel');
+    expect(option?.labelKey).toBe('inbox.decision.combustible_efectivo.not_vehicle_fuel');
+    expect(EN[option!.labelKey!]).toBe(option?.label);
+    expect(ES[option!.labelKey!]).toBe('No es combustible para vehículos: aplica el límite general de efectivo');
   });
 
   it('an asset or an inventory answered non-deductible follows capitalized_purchase_not_deductible, and holds by default', () => {
