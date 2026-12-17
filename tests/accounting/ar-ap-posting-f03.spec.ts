@@ -594,7 +594,7 @@ describe('MNE-001-592 · el IVA del anticipo que una nota restituyó no vuelve a
 
 describe('MNE-001-581 · la corrección de una reversa saca de 2125 lo que ningún saldo reabierto lleva', () => {
   it('DR iva_trasladado_no_cobrado · CR iva_trasladado, con su propia fuente y las notas que lo restituyeron', async () => {
-    await postReceiptReversalVatEntry(fakeClient(), payment(), '32.0000', 'CN-001', USER);
+    await postReceiptReversalVatEntry(fakeClient(), payment(), '32.0000', 'CN-001', USER, EVENT_DAY);
 
     expect(lines().map((l) => [l.account_id, l.debit_amount, l.credit_amount])).toEqual([
       ['acct:iva_trasladado_no_cobrado', '32.0000', null],
@@ -602,12 +602,14 @@ describe('MNE-001-581 · la corrección de una reversa saca de 2125 lo que ning�
     ]);
     expect(lineFor('acct:iva_trasladado')!.description).toMatch(/restituted by credit note CN-001 stays out of iva_trasladado_no_cobrado/);
     expect(mockCreate.mock.calls[0][6]).toMatchObject({ sourceType: 'receipt_reversal_iva', reference: 'PMT-001' });
+    // MNE-001-1195: the reversal's day, never the process clock.
+    expect(mockCreate.mock.calls[0][1]).toBe(EVENT_DAY);
   });
 });
 
 describe('MNE-001-593 · la reversa saca de 2150 lo que una nota restituyó del efectivo que el cobro guardaba a cuenta', () => {
   it('DR anticipo_clientes · CR iva_trasladado, un par por nota, con la fuente de la corrección', async () => {
-    await postReceiptReversalRestitutionEntry(fakeClient(), payment(), [{ noteNumber: 'CN-001', iva: '32.0000' }, { noteNumber: 'CN-002', iva: '8.0000' }], USER);
+    await postReceiptReversalRestitutionEntry(fakeClient(), payment(), [{ noteNumber: 'CN-001', iva: '32.0000' }, { noteNumber: 'CN-002', iva: '8.0000' }], USER, EVENT_DAY);
 
     expect(lines().map((l) => [l.account_id, l.debit_amount, l.credit_amount])).toEqual([
       ['acct:anticipo_clientes', '32.0000', null],
@@ -617,6 +619,7 @@ describe('MNE-001-593 · la reversa saca de 2150 lo que una nota restituyó del 
     ]);
     expect(lines()[0].description).toMatch(/restituted by credit note CN-001 from the cash PMT-001 kept on account/);
     expect(mockCreate.mock.calls[0][6]).toMatchObject({ sourceType: 'receipt_reversal_iva', reference: 'PMT-001' });
+    expect(mockCreate.mock.calls[0][1]).toBe(EVENT_DAY);
   });
 });
 
