@@ -55,8 +55,9 @@ entity is resolved, its tenant becomes the context automatically.
   only, no DDL, no ownership, NOBYPASSRLS. All CLI/API traffic. With one
   exception, on the APPEND-ONLY tables — `audit_log`,
   `fiscal_credential_access_log`, `closing_packs` (the sealed close
-  dossier), `income_tax_annual_inputs` and `income_tax_annual_return_totals`
-  (the annual-return figures of the provisional ISR), `sat_download_packages` (the SAT packages exactly as
+  dossier), `income_tax_annual_inputs`, `income_tax_annual_return_totals` and
+  `income_tax_returns_without_coefficient` (the annual-return figures of the
+  provisional ISR, and the returns that gave no profit coefficient), `sat_download_packages` (the SAT packages exactly as
   delivered, the only copy once they expire) and the record of filed returns
   — `filed_tax_returns`, `filed_tax_return_credits` and `tax_balance_uses`,
   where an amended return is a new row linked to the one it replaces —,
