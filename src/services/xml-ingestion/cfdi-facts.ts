@@ -136,6 +136,12 @@ export interface CfdiFacts {
    * measured against. Set by the classifier; absent, the subtotal is measured as stated.
    */
   subtotalInBooks?: { amount: string; currency: string; rate: string; basis: string };
+  /**
+   * #1508: the vendor of a received CFDI supplies merchandise for resale
+   * (`vendors.supplies_merchandise`), as the door read it. Set by the classifier;
+   * absent, the vendor is not marked and its line is an expense like any other.
+   */
+  vendorSuppliesMerchandise?: true;
 
   // Complements and relations
   complementos: string[];
