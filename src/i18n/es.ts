@@ -1615,7 +1615,7 @@ export const ES: Record<keyof typeof EN, string> = {
   'policy.inventory_method.option.perpetuos':
     'Sí: compras a inventario, costo al vender',
   'policy.inventory_method.option.directo':
-    'No: compras directo a costo de ventas',
+    'No: una compra a un proveedor marcado como de mercancía va a costo de ventas (5100); las demás, a su cuenta de gasto',
 
   'policy.cfdi_from_closed_period.question':
     'Un CFDI de un periodo ya cerrado: ¿en qué periodo se registra?',
@@ -5890,7 +5890,8 @@ export const ES: Record<keyof typeof EN, string> = {
   'ap.vendor.create.no_tax_id':
     'No hay identificador fiscal registrado. Un CFDI recibido no podrá casarse con este proveedor y no podrá aparecer en una DIOT ni en un 1099.',
   'ap.vendor.edit.nothing_to_change':
-    'Nada que cambiar. Pasa --name, --contact, --email, --phone, --notes o una opción --diot-*, --foreign-tax-id, --country, --other-jurisdiction o --nationality. Las condiciones de pago son `vendor terms set`; los datos bancarios no se editan desde aquí.',
+    'Nada que cambiar. Pasa --name, --contact, --email, --phone, --notes, --supplies-merchandise o una opción --diot-*, --foreign-tax-id, --country, --other-jurisdiction o --nationality. Las condiciones de pago son `vendor terms set`; los datos bancarios no se editan desde aquí.',
+  'ap.vendor.edit.supplies_merchandise_unknown': '--supplies-merchandise acepta yes o no, no "{value}".',
   'ap.vendor.edit.done': '{number} actualizado ({fields})',
   'ap.vendor.terms.nothing_to_set': 'Nada que fijar. Pasa --terms, --currency, o los dos.',
   'ap.vendor.terms.read_as':
@@ -9650,6 +9651,8 @@ export const ES: Record<keyof typeof EN, string> = {
   'help.vendor.create.option.currency': 'código ISO de 3 letras (por omisión, la moneda funcional de la entidad)',
   'help.vendor.create.option.default_account': 'cuenta de gasto por omisión, por código',
   'help.vendor.create.option.is_1099': 'marca al proveedor para una declaración informativa de EE. UU.',
+  'help.vendor.create.option.supplies_merchandise':
+    'el proveedor surte mercancía para reventa: su CFDI pregunta por inventario con lleva_inventarios = perpetuos, y va a costo de ventas (5100) con directo',
   'help.vendor.create.option.json': 'salida en JSON',
   'help.vendor.edit.description':
     'Cambia los datos no bancarios de un proveedor y su identidad en la DIOT (el identificador fiscal es `vendor tax set`), y deja un registro de auditoría',
@@ -9659,6 +9662,8 @@ export const ES: Record<keyof typeof EN, string> = {
   'help.vendor.edit.option.email': 'nuevo correo',
   'help.vendor.edit.option.phone': 'nuevo teléfono',
   'help.vendor.edit.option.notes': 'reemplaza las notas',
+  'help.vendor.edit.option.supplies_merchandise':
+    'yes o no: si el proveedor surte mercancía para reventa (inventario con perpetuos, costo de ventas con directo)',
   'help.vendor.edit.option.reason': 'por qué se hizo el cambio; queda en el rastro de auditoría',
   'help.vendor.terms.description': 'Condiciones de pago',
   'help.vendor.terms.set.description':

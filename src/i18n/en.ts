@@ -1936,7 +1936,7 @@ export const EN = {
   'policy.inventory_method.option.perpetuos':
     'Yes: purchases to inventory, cost on sale',
   'policy.inventory_method.option.directo':
-    'No: purchases straight to cost of sales',
+    'No: a purchase from a vendor marked as a merchandise supplier goes to cost of sales (5100); any other, to its expense account',
 
   'policy.cfdi_from_closed_period.question':
     'A CFDI from an already-closed period: in which period is it recorded?',
@@ -6693,7 +6693,8 @@ export const EN = {
   'ap.vendor.create.no_tax_id':
     'No tax id on file. A received CFDI cannot be matched to this vendor and it cannot appear in a DIOT or a 1099.',
   'ap.vendor.edit.nothing_to_change':
-    'Nothing to change. Pass --name, --contact, --email, --phone, --notes or a --diot-*, --foreign-tax-id, --country, --other-jurisdiction or --nationality flag. Payment terms are `vendor terms set`; bank details are not editable from here.',
+    'Nothing to change. Pass --name, --contact, --email, --phone, --notes, --supplies-merchandise or a --diot-*, --foreign-tax-id, --country, --other-jurisdiction or --nationality flag. Payment terms are `vendor terms set`; bank details are not editable from here.',
+  'ap.vendor.edit.supplies_merchandise_unknown': '--supplies-merchandise takes yes or no, not "{value}".',
   'ap.vendor.edit.done': '{number} updated ({fields})',
   'ap.vendor.terms.nothing_to_set': 'Nothing to set. Pass --terms, --currency, or both.',
   /** How `vendor terms set` read the terms. `net` and `discount` are `none` when the terms have neither. */
@@ -10655,6 +10656,8 @@ export const EN = {
   'help.vendor.create.option.currency': "3-letter ISO code (defaults to the entity's functional currency)",
   'help.vendor.create.option.default_account': 'default expense account, by code',
   'help.vendor.create.option.is_1099': 'flag the vendor for a US information return',
+  'help.vendor.create.option.supplies_merchandise':
+    'the vendor supplies merchandise for resale: its CFDI is asked for inventory under lleva_inventarios = perpetuos, and posts to cost of sales (5100) under directo',
   'help.vendor.create.option.json': 'JSON output',
   'help.vendor.edit.description':
     'Change the non-banking details of a vendor and its DIOT identity (the tax id is `vendor tax set`), leaving an audit row',
@@ -10664,6 +10667,8 @@ export const EN = {
   'help.vendor.edit.option.email': 'new email',
   'help.vendor.edit.option.phone': 'new phone',
   'help.vendor.edit.option.notes': 'replace the notes',
+  'help.vendor.edit.option.supplies_merchandise':
+    'yes or no: whether the vendor supplies merchandise for resale (inventory under perpetuos, cost of sales under directo)',
   'help.vendor.edit.option.reason': 'why the change was made; recorded in the audit trail',
   'help.vendor.terms.description': 'Payment terms',
   'help.vendor.terms.set.description':
