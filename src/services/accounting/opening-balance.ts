@@ -1478,7 +1478,7 @@ export async function importOpeningBalance(
     // MNE-001-954: the file this opening was built from, kept once per entity,
     // under the tenant the entity query above bound it to.
     await archiveSourceFile(client, { tenantId: ctx.tenantId, entityId: opts.entityId }, 'trial_balance', source, opts.userId);
-    await writeOpeningInvoices(client, opts.entityId, opts.userId, entry.id, arInvoicePlan.drafts);
+    await writeOpeningInvoices(client, opts.entityId, opts.userId, entry.id, arInvoicePlan);
     await writeOpeningBills(client, opts.entityId, opts.userId, entry.id, apBillPlan);
 
     return entry;

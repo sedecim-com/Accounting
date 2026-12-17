@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
+import Decimal from 'decimal.js';
 import { crearInquilino, crearEntidadHermana, type Fixture } from './helpers/tenant-fixture.js';
 import { query, closeDatabase, enterTenant } from '../../src/database/connection.js';
 import {
@@ -9,6 +10,7 @@ import {
 import { JournalEntryType } from '../../src/types/index.js';
 import { setAccountRole } from '../../src/services/accounting/account-roles-service.js';
 import { arReconcile } from '../../src/services/ar/ar-controls.js';
+import { getAgedReceivables } from '../../src/services/reporting/report-service.js';
 import { voidInvoice } from '../../src/services/ar/invoice-service.js';
 import { recordCustomerPayment, recordVendorPayment } from '../../src/services/payments/payment-service.js';
 import { apReconcile } from '../../src/services/ap/ap-controls.js';
@@ -940,6 +942,49 @@ describe('MNE-001-022: open receivables come in as invoices with the opening', (
     );
     expect(opening.rows[0].reversed_by_entry_id).toBeNull();
     expect((await arReconcile(own.entityId)).delta).toBe('0.00');
+  });
+
+  // #1510: invoice A (10,000.00) and B (5,000.00); the reload brings A alone.
+  it('a reload that no longer brings a document voids its untouched invoice: aging at 10,000.00 and ar reconcile ties', async () => {
+    const { own } = await migrated('#1510 reload drops B');
+    const withReceivables = (total: string, docs: OpeningDocument[]) => {
+      const others = AUXILIAR.filter((d) => d.cuenta !== '105-001');
+      const assets = new Decimal(total).plus(220000).toFixed(2);
+      const retained = new Decimal(total).plus(103000).toFixed(2);
+      const equity = new Decimal(total).plus(203000).toFixed(2);
+      return importOpeningBalance(ctxDe(own), {
+        entityId: own.entityId,
+        xml: balanzaDeOrigen({ '105-001': total, '105': total, '100': assets, '304': retained, '300': equity }),
+        userId: own.userId,
+        documentos: [...docs, ...others],
+      });
+    };
+    const a = { ...AUXILIAR[0], importe: '10000.00' };
+    const b = { ...AUXILIAR[1], importe: '5000.00' };
+    const first = await withReceivables('15000.00', [a, b]);
+    expect(first.findings.filter((x) => x.severidad === 'bloquea')).toEqual([]);
+    expect(first.escrito).toBe(true);
+    await voidJournalEntry(first.asiento?.id ?? '', own.userId, 'B was collected before the cutoff');
+
+    const second = await withReceivables('10000.00', [a]);
+    expect(second.escrito).toBe(true);
+    const invoices = await query<{ invoice_number: string; status: string; amount_due: string; je: string }>(
+      `SELECT invoice_number, status, amount_due::text AS amount_due, journal_entry_id::text AS je
+         FROM invoices WHERE entity_id = $1 ORDER BY invoice_number COLLATE "C"`,
+      [own.entityId]
+    );
+    expect(invoices.rows).toEqual([
+      { invoice_number: 'A-123', status: 'sent', amount_due: '10000.0000', je: second.asiento?.id },
+      { invoice_number: 'A-456', status: 'void', amount_due: '0.0000', je: first.asiento?.id },
+    ]);
+    const aging = await getAgedReceivables(own.entityId, { asOfDate: '2026-01-31' });
+    expect(new Decimal(aging.total_book_amount_due).toFixed(2)).toBe('10000.00');
+    const ar = await arReconcile(own.entityId);
+    expect([ar.control_balance, ar.delta]).toEqual(['10000.00', '0.00']);
+    expect(second.findings.find((x) => x.regla === 'APE-CXC-ANULA-HUERFANAS')?.messageKey?.params).toEqual({
+      count: 1,
+      documents: 'A-456 (Bravo Servicios SC)',
+    });
   });
 });
 

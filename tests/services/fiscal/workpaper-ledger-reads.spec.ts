@@ -162,6 +162,8 @@ describe('the provisional ISR\'s withholding — read per entry through report-s
       [/FROM account_roles/, [{ account_id: 'acc-1145', role: 'isr_retenido_a_favor' }]],
       [/customer_credit_transfer/, []],
       [/je\.reverses_entry_id, a\.code/, ledger],
+      // #1505 · no asset sale in the year.
+      [/JOIN fixed_assets fa/, []],
     ]);
 
     const wp = await buildProvisionalIncomeTaxWorkpaper({

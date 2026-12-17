@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach, type Mock } from 'vitest';
 
 vi.mock('../../src/services/ar/opening-invoices.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../src/services/ar/opening-invoices.js')>()),
-  writeOpeningInvoices: vi.fn(async (_c: unknown, _e: string, _u: string, _j: string, drafts: unknown[]) => drafts.length),
+  writeOpeningInvoices: vi.fn(async (_c: unknown, _e: string, _u: string, _j: string, invoices: { drafts: unknown[] }) => invoices.drafts.length),
 }));
 vi.mock('../../src/services/ap/opening-bills.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../src/services/ap/opening-bills.js')>()),
@@ -122,11 +122,11 @@ describe('writeDraftOpeningDocuments', () => {
   });
 
   it('writes the kept invoices and bills hanging from the opening, as the poster, in its transaction', async () => {
-    const kept = { ar: { drafts: [invoice('A-1')] }, ap: { drafts: [bill('F-1'), bill('F-2')], voids: [] } };
+    const kept = { ar: { drafts: [invoice('A-1')], voids: [] }, ap: { drafts: [bill('F-1'), bill('F-2')], voids: [] } };
     const { c, q } = client([{ opening_documents: kept }]);
     expect(await writeDraftOpeningDocuments(c, opening, 'user-2')).toBe(3);
     expect(q.mock.calls[0]).toEqual([expect.stringContaining('SELECT opening_documents'), ['je-1', 'ent-1']]);
-    expect(mockWriteInvoices).toHaveBeenCalledWith(c, 'ent-1', 'user-2', 'je-1', kept.ar.drafts);
+    expect(mockWriteInvoices).toHaveBeenCalledWith(c, 'ent-1', 'user-2', 'je-1', kept.ar);
     expect(mockWriteBills).toHaveBeenCalledWith(c, 'ent-1', 'user-2', 'je-1', kept.ap);
   });
 });

@@ -990,7 +990,7 @@ export const EN = {
     'Rates are missing in "{block}" of MX for {taxYear}: {missing}. A missing rate is not a zero rate.',
   // ---- MNE-001-976 (#91): the FIT follows Pub 15-T Worksheet 1A, part 1 ----
   'error.FIT_W4_FIELD_INVALID':
-    'The Form W-4 field {field} holds {value}, which is not what the form holds. A W-4 is a JSON object: form_year is the year printed on the form, a whole number from 1900; filing_status (Step 1(c)) is single, married_jointly, head_of_household or married_separately; multiple_jobs_box (Step 2(c)) and exempt are true or false; dependents_amount, other_income, deductions and extra_withholding (Steps 3, 4(a), 4(b) and 4(c)) are dollar amounts from 0, to the cent; allowances, a whole number from 0, exist only on a form of 2019 or earlier; effective_from is a date, YYYY-MM-DD. Correct the employee\'s W-4.',
+    'The Form W-4 field {field} holds {value}, which is not what the form holds. A W-4 is a JSON object: form_year is the year printed on the form, a whole number from 1900; filing_status (Step 1(c)) is single, married_jointly, head_of_household or married_separately; multiple_jobs_box (Step 2(c)), exempt and nonresident_alien are true or false; dependents_amount, other_income, deductions and extra_withholding (Steps 3, 4(a), 4(b) and 4(c)) are dollar amounts from 0, to the cent; allowances, a whole number from 0, exist only on a form of 2019 or earlier; effective_from is a date, YYYY-MM-DD. Correct the employee\'s W-4.',
   'error.FIT_W4_PRE_2020_FILING_STATUS':
     'A Form W-4 of 2019 or earlier states Single or Married on line 3, and Pub 15-T says not to use the head of household table for it; the employee has {status}. Record the status of line 3 (single or married_jointly), or the 2020-or-later form the employee furnished, with its form_year.',
   'error.FIT_W4_PRE_2020_FIELD':
@@ -998,13 +998,21 @@ export const EN = {
   // ---- end of MNE-001-976 ----
   // ---- MNE-001-976 (#91): the W-4 validated when captured, edited with its effective date, and the exemption claim, part 2 ----
   'error.FIT_W4_UNKNOWN_FIELD':
-    'A Form W-4 has no field {fields}. Its fields are form_year, filing_status, multiple_jobs_box, dependents_amount, other_income, deductions, extra_withholding, allowances, exempt and effective_from; a field the form does not have is refused, never dropped. Nothing was saved.',
+    'A Form W-4 has no field {fields}. Its fields are form_year, filing_status, multiple_jobs_box, dependents_amount, other_income, deductions, extra_withholding, allowances, exempt, nonresident_alien and effective_from; a field the form does not have is refused, never dropped. Nothing was saved.',
   'error.FIT_W4_EXEMPT_WITH_STEPS':
     'A Form W-4 that claims exemption from withholding cannot also carry {field}: the form says to complete only Steps 1(a), 1(b) and 5, and Pub 15 lets the employer treat such a form as invalid. Ask the employee for a valid form.',
   'error.FIT_W4_EXEMPT_NEEDS_YEAR':
     'A Form W-4 that claims exemption from withholding must state its year (form_year): the claim holds only for the year printed on the form, and Pub 15 says to begin withholding when no new form arrives by 15 February of the next one.',
   'error.FIT_W4_NOT_YET_IN_EFFECT':
     'The Form W-4 on file takes effect on {effective}, and this paycheck is paid on {payDate}: Pub 15 says not to adjust withholding for pay periods before the effective date of a new form. Pay on or after {effective}, or record the form in force on that day again with its effective_from (the audit trail keeps the one it replaced). Nothing was calculated.',
+  // ---- #1515: nonresident alien status on the W-4, and its FIT refused until the adjustment exists ----
+  'error.FIT_W4_NRA_EXEMPT':
+    'A Form W-4 that states nonresident alien status cannot claim exemption from withholding: Pub 15 (section 9) says nonresident aliens must not claim it, even if they meet both conditions. Ask the employee for a valid form.',
+  'error.FIT_W4_NRA_FILING_STATUS':
+    'A Form W-4 that states nonresident alien status withholds as single, and the employee has {status}: Pub 15 (section 9) says nonresident aliens request withholding as if they were single, regardless of their actual filing status. Record filing_status single.',
+  'error.FIT_NRA_ADJUSTMENT_NOT_APPLIED':
+    'The Form W-4 on file states nonresident alien status. Pub 15-T, «Withholding Adjustment for Nonresident Alien Employees», adds the amount of its Table 1 or Table 2 to the wages on line 1a before the federal income tax is figured, and that adjustment is not applied yet: withholding without it, as for a resident, would withhold too little. Nothing was calculated for the paycheck paid on {payDate}. Leave the employee out of this run until the adjustment exists.',
+  // ---- end of #1515 ----
   'help.employee.edit.option.w4':
     'JSON file with the Form W-4 the employee furnished; it replaces the one on file from its effective_from (default: today), and the audit trail keeps the old one',
   'payroll.employee.edit.w4_not_json': '--w4 is not valid JSON: write the Form W-4 as one JSON object. Nothing was saved.',
@@ -1188,7 +1196,7 @@ export const EN = {
     '{who}: the month\'s net is negative ({fields}): what the month undid or returned exceeds what it paid. Bills of a payment unapplied or reversed in the month: {anyUndone, select, no {none} other {{undone}}}. The layout accepts no negative amounts and declares returns, discounts and rebates in its own fields of §3.2, which this file does not fill yet; capture it in the portal.',
   'error.DIOT_NO_ENTREGABLE.sat_batch.negative_net.field': 'field {field}: {amount}',
   'error.DIOT_NO_ENTREGABLE.sat_batch.proportion':
-    'The policy diot_creditable_iva_proportion is set to "{proportion}": the entity applies the proportion of LIVA art. 5 frac. V, which this system does not compute yet. The creditable IVA is allocated by hand in the portal.',
+    'The policy diot_creditable_iva_proportion is set to "{proportion}": the creditable IVA is allocated by hand in the portal. Answer "workpaper_proration" for the file to declare it at the IVA workpaper\'s proportion of LIVA art. 5 frac. V.',
 
   // ---- MNE-001-830 · I9 by folder, part 3b: the findings of the DIOT, src/services/sat/diot (issue #151) ----
   // A finding's message is rendered by the surface in its reader's language (`textIn`, src/utils/errors.ts);
@@ -1226,9 +1234,16 @@ export const EN = {
     'The vendor {name} {reason}. Without an RFC that identifies it, it cannot be declared as a domestic third party, and type 15 is for the general public, not a drawer for vendors whose RFC nobody captured.',
   // the return itself
   'diot.finding.exempt_revenue_without_proportion':
-    'The ledger records {exemptRevenue} of exempt revenue in the fiscal year (accounts with grouping code {groupingCodes}), and the policy diot_creditable_iva_proportion declares all the IVA as tied to exclusively taxed activities. With exempt activities the creditable IVA follows the proportion of art. 5 frac. V LIVA: answer the policy with "block" and allocate the IVA in the portal.',
+    'The ledger records {exemptRevenue} of exempt revenue in the fiscal year (accounts with grouping code {groupingCodes}), and the policy diot_creditable_iva_proportion declares all the IVA as tied to exclusively taxed activities. With exempt activities the creditable IVA follows the proportion of art. 5 frac. V LIVA: answer the policy with "workpaper_proration" to declare it at the IVA workpaper\'s proportion, or with "block" to allocate it in the portal.',
   'diot.finding.proportion_by_default':
     'All the creditable IVA is declared as tied to exclusively taxed activities because the policy diot_creditable_iva_proportion is not answered. Confirm it if the entity has no exempt activities.',
+  // MNE-001-1167 · the IVA workpaper's proportion (LIVA art. 5 frac. V) against diot_creditable_iva_proportion
+  'diot.finding.workpaper_proration_under_taxed_only':
+    'The IVA workpaper credits the IVA paid of this month at the proportion {factor} ({from} to {to}; LIVA art. 5 frac. V), and the policy diot_creditable_iva_proportion declares all of it as tied to exclusively taxed activities. Answer the policy with "workpaper_proration" for the file to declare what the paper credits, in its proportion boxes.',
+  'diot.finding.iva_at_workpaper_proportion':
+    'The creditable IVA is declared at the IVA workpaper\'s proportion {factor} ({taxedActs} taxed of {totalActs} collected, {from} to {to}; LIVA art. 5 frac. V): the share in field 23 of the SAT file and the rest in field 36 (§3.3 and §3.4; fields 27 and 44 for a foreign supplier). The paper applies it to all the IVA paid, because the ledger does not tell an expense of taxed acts only from one of exempt acts only.',
+  'diot.finding.exempt_revenue_not_prorated':
+    'The ledger records {exemptRevenue} of exempt revenue in the fiscal year (accounts with grouping code {groupingCodes}), but the IVA workpaper\'s reference period collected no exempt or non-taxed act, so the paper credits the IVA paid whole and the file declares it as tied to exclusively taxed activities. If the entity collected exempt acts in that period, record their sales so the paper prorates.',
   'diot.finding.exempt_base_policy_out_of_catalogue':
     'The policy diot_iva_exento_y_base is set to "{value}", which is not {first}, {second} or {third}.',
   'diot.finding.bill_without_lines':
@@ -1277,6 +1292,11 @@ export const EN = {
     'The asset is missing accounts ({fields}) and the class "{name}" has no defaults for them. Pass them with the registration or complete the class\'s accounts.',
   'error.VALIDATION_ERROR.asset.accounts_rejected':
     'These accounts are not in this entity\'s chart, or are header accounts that take no postings: {fields}.',
+  // invoice-service.ts voidInvoice: the one rule of `invoice void` and POST /v1/invoices/:id/void (#1513).
+  'error.RESOURCE_ALREADY_EXISTS.invoice.void_cfdi_in_force':
+    "{number} carries CFDI {uuid}, which is not recorded as cancelled: it still supports the income (LISR art. 17). Cancel the CFDI before the SAT, with the receiver's acceptance and its reason (CFF art. 29-A), record the cancellation with `cfdi status sync`, and then void the invoice; or issue a credit note.",
+  'error.RESOURCE_ALREADY_EXISTS.invoice.void_cash_applied':
+    '{number} has {applied} of cash applied to it. Unapply the receipt before voiding the invoice.',
   'error.RESOURCE_ALREADY_EXISTS.asset.number_taken': 'There is already an asset numbered "{number}" in this entity.',
   // depreciation.ts: the guards before the run
   'error.VALIDATION_ERROR.depreciation.policy_base_unknown':
@@ -2441,19 +2461,21 @@ export const EN = {
   'policy.diot_creditable_iva_proportion.question':
     'Does this entity credit its IVA through the LIVA art. 5 frac. V proportion?',
   'policy.diot_creditable_iva_proportion.impact':
-    'The 2025 DIOT batch layout splits the creditable IVA of each supplier into two boxes: IVA tied EXCLUSIVELY to taxed activities, and IVA to which a proportion was applied because the entity also has exempt or non-taxed activities. The ledger credits every peso of IVA paid; it does not compute that proportion yet.',
+    'The 2025 DIOT batch layout splits the creditable IVA of each supplier into two boxes: IVA tied EXCLUSIVELY to taxed activities, and IVA to which a proportion was applied because the entity also has exempt or non-taxed activities. The ledger debits every peso of IVA paid to iva_acreditable; the IVA workpaper computes that proportion (iva_creditable_proration) and credits only its share (MNE-001-1167).',
   'policy.diot_creditable_iva_proportion.rationale':
-    'LIVA art. 5 frac. V only requires the proportion when the taxpayer also performs exempt or non-taxed activities; a firm whose activities are all taxed credits the IVA in full, and that is exactly what the ledger already records in iva_acreditable. Declaring it in the exclusively-taxed box (SAT DIOT instructivo, Enero 2025, §3.3) keeps the file equal to the books and to the monthly VAT return. The DIOT refuses this default when the ledger shows exempt revenue in the fiscal year (accounts mapped to agrupador 401.07–401.09), and an entity that applies the proportion must answer "block": the proportional boxes are not computed here yet, and a factor nobody computed is not declared.',
+    'LIVA art. 5 frac. V only requires the proportion when the taxpayer also performs exempt or non-taxed activities; a firm whose activities are all taxed credits the IVA in full, and that is exactly what the ledger already records in iva_acreditable. Declaring it in the exclusively-taxed box (SAT DIOT instructivo, Enero 2025, §3.3) keeps the file equal to the books and to the monthly VAT return. The DIOT refuses this default when the ledger shows exempt revenue in the fiscal year (accounts mapped to agrupador 401.07–401.09) or the IVA workpaper prorates the month. An entity with exempt acts answers "workpaper_proration": the file declares in the proportion boxes (§3.3 and §3.4) what the workpaper credits. It is not the default because the workpaper applies the proportion to all the IVA paid, which overstates the credit of an expense tied only to exempt acts and understates that of one tied only to taxed acts (art. 5 frac. V inc. a and b): a person confirms that before the SAT receives it. "block" refuses the file and the IVA is allocated in the portal.',
   'policy.diot_creditable_iva_proportion.why':
     'Only you know whether the entity also has exempt activities, and that decides which box of the DIOT its creditable IVA belongs in.',
   'policy.diot_creditable_iva_proportion.what':
-    'I declare all IVA paid as tied exclusively to taxed activities, and stop if the ledger shows exempt revenue.',
+    'I declare all IVA paid as tied exclusively to taxed activities, and stop if the ledger shows exempt revenue or the IVA workpaper prorates the month.',
   'policy.diot_creditable_iva_proportion.if_skipped':
-    'I declare it as exclusively taxed and remind you on every DIOT; answer "block" if the entity applies the proportion.',
+    'I declare it as exclusively taxed and remind you on every DIOT; answer "workpaper_proration" if the entity applies the proportion.',
   'policy.diot_creditable_iva_proportion.option.taxed_only':
     'No: every activity is taxed, so all IVA paid goes to the exclusively-taxed box',
+  'policy.diot_creditable_iva_proportion.option.workpaper_proration':
+    'Yes: declare the IVA paid at the IVA workpaper\'s proportion, in the proportion boxes (§3.3 and §3.4)',
   'policy.diot_creditable_iva_proportion.option.block':
-    'Yes: refuse the SAT batch file until the proportional treatment exists (capture in the portal)',
+    'Yes, but refuse the SAT batch file: the IVA is allocated by hand in the portal',
 
   'policy.efirma_sealing_e_accounting.question':
     'Does the system seal the Anexo 24 files with your e.firma, or do you seal them yourself?',
@@ -4829,6 +4851,9 @@ export const EN = {
     '{bill} is dated {billDate}: cash applied on {date} would settle it before the bill existed. Date the application {billDate} or later. Nothing was applied.',
   'payment.apply.date_period_closed':
     '{payment} cannot be applied on {date}: that day has no open fiscal period (it is hard-closed, locked or was never opened). Date the application in an open period. Nothing was applied.',
+  // Decision review #1506: the application entry does not convert a foreign advance yet.
+  'payment.apply.foreign_currency':
+    '{payment} is in {currency} and this entity keeps its books in {functional}. Its balance on account was booked at the payment\'s rate and each bill at its own, so applying it takes a conversion and a realised exchange difference that `payment apply` does not post yet: it would move {currency} to the payable as if they were {functional}. Nothing was applied. Apply a {currency} payment to its bills when you record it.',
   // MNE-001-458 (#623): a customer advance recorded with its IVA treatment.
   'receipt.advance.treatment_unknown':
     'The IVA treatment "{value}" of an advance is not known: state one of {allowed}.',
@@ -6273,13 +6298,16 @@ export const EN = {
     'each third party carries a captured operation type that the 2025 catalogue allows for its type of third party, not an assumed one',
   /** What `--check creditable-iva-proportion` verifies (LIVA art. 5 frac. V). */
   'fiscal_mx.diot.check.creditable_iva_proportion':
-    'all IVA is declared as tied exclusively to taxed activities only if the ledger has no exempt revenue in the fiscal year',
+    'all IVA is declared as tied exclusively to taxed activities only if the ledger has no exempt revenue in the fiscal year and the IVA workpaper prorates nothing; at the workpaper\'s proportion, the proportion is named',
   /** What `--check politica-en-catalogo` verifies. */
   'fiscal_mx.diot.check.catalog_policy': 'the DIOT policies hold a value their own catalogue allows',
   /** The envelope of `diot check --json`, on stderr. */
   'fiscal_mx.diot.check.envelope':
     '{rfc} · DIOT {month}/{year} · {parties, plural, one {# third party} other {# third parties}} · creditable IVA paid {amount} · checks: {checks}',
   /** MNE-001-918 · `diot check` when the month paid IVA it may not credit; amounts already formatted. */
+  /** MNE-001-1167 · `diot check` when the file declares the IVA paid at the workpaper's proportion; amounts already formatted. */
+  'fiscal_mx.diot.check.proration_tie':
+    'IVA paid in the month {paid} at the IVA workpaper\'s proportion {factor} ({taxedActs} taxed of {totalActs} collected, {from} to {to}) = {creditable} creditable, in field 23 (§3.3; field 27 for a foreign supplier), + {notCreditable} not creditable, in field 36 (§3.4; field 44 for a foreign supplier).',
   'fiscal_mx.diot.check.vat_paid_tie':
     'IVA paid in the month {paid} = {creditable} creditable, which ties to the creditable IVA account, + {notCreditable} not creditable, which the SAT file declares in field 37 (§3.4; field 45 for a foreign supplier).',
   /** `diot check` with no findings. */
@@ -8670,6 +8698,13 @@ export const EN = {
     '{count} customer document(s) say "ivaPending": false, {tax} of IVA the previous system had already caused: ' +
     'they keep their rate, the opening parks none of that IVA, and collecting them causes none: {documents}.',
   // ---- end of MNE-001-946 ----
+  // ---- #1510: a reload voids the untouched invoices of the reversed opening it no longer brings ----
+  'migration.opening.receivable_orphans_voided':
+    'The reversed opening left {count} uncollected customer invoice(s) that this load does not bring again; ' +
+    'they are voided in the same act, so that nobody collects a receivable that was reversed: {documents}.',
+  'migration.opening.receivable_orphan_changed':
+    'A customer invoice of the reversed opening changed while the opening was loading; nothing was written.',
+  // ---- end of #1510 ----
   // ---- MNE-001-1005 (#1078): an open payable whose IVA the previous system already credited ----
   'migration.opening.payable_iva_settled':
     '{count} vendor document(s) say "ivaPending": false, {tax} of IVA the previous system had already credited: ' +
@@ -9161,6 +9196,12 @@ export const EN = {
   'filing.workpaper.withheld_vat.finding_nothing_withheld':
     'No IVA withheld to vendors counts in {period}: --withheld-vat-remitted {period}:{acknowledgement} credits nothing.',
   // ==== end of MNE-001-909 ====
+  // ==== Decision review #1505 · the provisional ISR leaves out the book gain on an asset sale ====
+  'filing.workpaper.isr.finding_asset_sale_fiscal_gain':
+    '{asset} {name} was sold on {date} for {proceeds} without VAT (entry {entry}), with a book result of {book_result}. The paper leaves that book result out of the nominal income: LISR art. 18 fr. IV accumulates the fiscal gain, the price less the part of the original investment not yet deducted, updated by INPC (art. 31), and this system does not compute it yet (MNE-001-1045). The paper stops so that the book gain is not declared in its place: work out the fiscal gain of this sale and add it to the nominal income of the return. A fiscal loss is deducted in the annual return, not in the provisional payment.',
+  'filing.workpaper.isr.finding_asset_gain_untraced':
+    'The gain-on-asset-sale account {accounts} moved in the year by entries that are not a sale recorded with `asset dispose`: {entries}. The paper leaves that account out of the nominal income, because it carries a book gain and LISR art. 18 fr. IV accumulates the fiscal one, and with no asset named it cannot tell which sale it was. Record the sale with `asset dispose --proceeds`, or move the amount to the revenue account it belongs to.',
+  // ==== end of decision review #1505 ====
   // ==== MNE-001-577 · filing record (issue #308, part 3/3) ====
   'help.filing.record.description':
     'Record a monthly IVA return already filed in the SAT portal: its acuse, what it left payable or in favour, its payment and the balances it credited',
@@ -10219,7 +10260,7 @@ export const EN = {
   'help.invoice.issue.argument.ref': 'invoice number or id',
   'help.invoice.issue.option.json': 'JSON output',
   'help.invoice.void.description':
-    'Void a local invoice and reverse its ledger entry; refuses a stamped or paid one',
+    'Void a local invoice and reverse its ledger entry; refuses one whose CFDI is not recorded cancelled or with cash applied',
   'help.invoice.void.argument.ref': 'invoice number or id',
   'help.invoice.void.option.json': 'JSON output',
   'help.invoice.edit.description':

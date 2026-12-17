@@ -110,7 +110,7 @@ export async function writeDraftOpeningDocuments(
   );
   const kept = r.rows[0]?.opening_documents ?? null;
   if (kept === null) return 0;
-  const invoices = await writeOpeningInvoices(client, entry.entity_id, userId, entry.id, kept.ar.drafts);
+  const invoices = await writeOpeningInvoices(client, entry.entity_id, userId, entry.id, kept.ar);
   const bills = await writeOpeningBills(client, entry.entity_id, userId, entry.id, kept.ap);
   return invoices + bills;
 }

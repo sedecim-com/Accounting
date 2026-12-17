@@ -938,8 +938,8 @@ beforeEach(() => {
   vi.clearAllMocks();
   mockTx.mockImplementation(async (fn: (c: unknown) => Promise<unknown>) => fn({}));
   mockCrear.mockResolvedValue({ id: 'je-1', entry_number: 'JE-2026-0001' });
-  mockPrepareInvoices.mockResolvedValue({ drafts: [], findings: [] });
-  mockPrepareBills.mockResolvedValue({ drafts: [], findings: [] });
+  mockPrepareInvoices.mockResolvedValue({ drafts: [], findings: [], voids: [] });
+  mockPrepareBills.mockResolvedValue({ drafts: [], findings: [], voids: [] });
   loadModeIs('contabilizar');
   conBase();
 });
@@ -1602,12 +1602,14 @@ describe('importOpeningBalance · the AR invoices of the opening (MNE-001-022)',
   it('writes them in the SAME transaction, linked to the opening entry, and counts them', async () => {
     const tx = { tx: true };
     mockTx.mockImplementation(async (fn: (c: unknown) => Promise<unknown>) => fn(tx));
-    mockPrepareInvoices.mockResolvedValue({ drafts: DRAFTS, findings: [] });
+    const invoices = { drafts: DRAFTS, findings: [], voids: ['stale-1'] };
+    mockPrepareInvoices.mockResolvedValue(invoices);
     const r = await importOpeningBalance(CTX, OPTS);
     expect(r.escrito).toBe(true);
     expect(r.arInvoices).toBe(2);
     expect(mockPrepareInvoices).toHaveBeenCalledWith('ent-1', expect.objectContaining({ lines: r.lines }), 'require_rate');
-    expect(mockWriteInvoices).toHaveBeenCalledWith(tx, 'ent-1', 'user-1', 'je-1', DRAFTS);
+    // #1510: the drafts AND the stale invoices of a reversed opening to void, in the same transaction.
+    expect(mockWriteInvoices).toHaveBeenCalledWith(tx, 'ent-1', 'user-1', 'je-1', invoices);
     const auditEntry = mockAudit.mock.calls[0][1] as { newValues: Record<string, unknown> };
     expect(auditEntry.newValues.ar_invoices).toBe(2);
     expect(renderOpeningBalanceReport(r)).toContain('2 factura(s) de clientes entran al auxiliar de CxC');
@@ -1641,15 +1643,15 @@ describe('importOpeningBalance · the AR invoices of the opening (MNE-001-022)',
     loadModeIs('borrador');
     const tx = { tx: true };
     mockTx.mockImplementation(async (fn: (c: unknown) => Promise<unknown>) => fn(tx));
-    const invoices = { drafts: [{ number: 'A-1', accountCode: '1110' }, { number: 'A-2', accountCode: '1110' }], findings: [] };
+    const invoices = { drafts: [{ number: 'A-1', accountCode: '1110' }, { number: 'A-2', accountCode: '1110' }], findings: [], voids: [] };
     mockPrepareInvoices.mockResolvedValue(invoices);
     const r = await importOpeningBalance(CTX, OPTS);
     expect(r.escrito).toBe(true);
     expect(r.loadMode).toBe('draft');
     expect(mockPrepareInvoices).toHaveBeenCalledWith('ent-1', expect.objectContaining({ lines: r.lines }), 'require_rate');
-    expect(mockWriteInvoices).toHaveBeenCalledWith(tx, 'ent-1', 'user-1', 'je-1', []);
+    expect(mockWriteInvoices).toHaveBeenCalledWith(tx, 'ent-1', 'user-1', 'je-1', { drafts: [], findings: [], voids: [] });
     expect(mockKeepDraftOpeningDocuments).toHaveBeenCalledWith(tx, 'ent-1', 'je-1', {
-      ar: invoices, ap: { drafts: [], findings: [] },
+      ar: invoices, ap: { drafts: [], findings: [], voids: [] },
     });
     expect(r.findings).toContainEqual(expect.objectContaining({
       regla: 'APE-CXC-BORRADOR', severidad: 'aviso', numCta: '1110',
@@ -1734,7 +1736,7 @@ describe('importOpeningBalance · the AP bills of the opening (MNE-001-023)', ()
     expect(r.escrito).toBe(true);
     expect(mockWriteBills).toHaveBeenCalledWith(tx, 'ent-1', 'user-1', 'je-1', { drafts: [], findings: [], voids: [] });
     expect(mockKeepDraftOpeningDocuments).toHaveBeenCalledWith(tx, 'ent-1', 'je-1', {
-      ar: { drafts: [], findings: [] }, ap: bills,
+      ar: { drafts: [], findings: [], voids: [] }, ap: bills,
     });
     expect(r.findings).toContainEqual(expect.objectContaining({
       regla: 'APE-CXP-BORRADOR', severidad: 'aviso', numCta: '2110',
