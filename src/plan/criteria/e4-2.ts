@@ -11,7 +11,65 @@ import {
   ok,
   RAIZ,
   readSchemaVocabularies,
+  type Resultado,
 } from './shared.js';
+
+/**
+ * The files under src/ whose code (comments aside) sums ledger lines,
+ * report-service included. One detector for the two criteria that read it, so
+ * the ratchet cannot drift from the layer criterion it guards: widening the
+ * pattern widens both.
+ */
+function ledgerSumFiles(): string[] {
+  return dondeAparece(/SUM\(\s*COALESCE\(\s*(?:\w+\.)*(debit|credit)_amount/i, ['src'], true);
+}
+
+/** The same files outside report-service: the copies of the balance SQL. */
+function balanceSqlCopies(): string[] {
+  return ledgerSumFiles().filter((f) => !f.includes('report-service'));
+}
+
+/**
+ * MNE-001-1194 (#1313): the files that carried a copy of the balance SQL on
+ * 17 Dec 2026, measured on develop 7b94297f with `npm run plan:status`. Frozen
+ * here so the set can only shrink: moving a copy into report-service is #101's
+ * work (out of scope here), and the file then leaves this list in the same
+ * commit. Never add a file to it: a new copy calls report-service instead.
+ */
+export const BALANCE_COPY_BASELINE: readonly string[] = [
+  'src/services/accounting/iva-cash-basis.ts',
+  'src/services/accounting/non-deductible-vat-correction.ts',
+  'src/services/accounting/purchase-tax-cost.ts',
+  'src/services/accounting/split-meal-overcredit.ts',
+  'src/services/accounting/subcent-census.ts',
+  'src/services/fiscal/asset-sales.ts',
+  'src/services/fiscal/provisional-isr-asset-sales.ts',
+  'src/services/fiscal/received-credit-notes.ts',
+  'src/services/payments/entry-trace-service.ts',
+  'src/services/payments/payment-service.ts',
+];
+
+/**
+ * The ratchet's verdict on a list of files with a copy. Red names every file
+ * outside the baseline. A baseline file that no longer has a copy keeps it
+ * green, since shrinking is the goal, but the detail says to drop it from the
+ * list, or a copy written back into it later would pass unseen.
+ */
+export function judgeBalanceCopies(copies: readonly string[], baseline: readonly string[] = BALANCE_COPY_BASELINE): Resultado {
+  const fresh = copies.filter((f) => !baseline.includes(f));
+  if (fresh.length > 0) {
+    return falla(
+      `${fresh.length} file(s) outside the E4.2 baseline sum ledger lines on their own: ${fresh.join(', ')}. ` +
+        'Read the balance from report-service instead; the baseline only shrinks'
+    );
+  }
+  const cleared = baseline.filter((f) => !copies.includes(f));
+  const note =
+    cleared.length > 0
+      ? `; ${cleared.join(', ')} no longer carr${cleared.length === 1 ? 'ies a copy: remove it' : 'y a copy: remove them'} from BALANCE_COPY_BASELINE`
+      : '';
+  return ok(`${copies.length} of the ${baseline.length} baseline file(s) still copy the balance SQL, and no other file does${note}`);
+}
 
 // ============================================================
 // THE E4.2 CRITERIA
@@ -113,9 +171,7 @@ export const E4_2: Criterio[] = [
       // Any alias (MNE-001-439, the owner's answer of 15 Nov in #101): `l.`, a
       // table name, or none. Only journal_entry_lines has these columns
       // (migration 001), so the bare column is the same ledger sum.
-      const copias = dondeAparece(/SUM\(\s*COALESCE\(\s*(?:\w+\.)*(debit|credit)_amount/i, ['src'], true).filter(
-        (f) => !f.includes('report-service')
-      );
+      const copias = balanceSqlCopies();
       if (copias.length > 0) {
         return falla(`${copias.length} copia(s) del SQL de saldos fuera de report-service: ${copias.join(', ')}`);
       }
@@ -131,6 +187,49 @@ export const E4_2: Criterio[] = [
               'las superficies dejaron de pasar por ella, o no queda superficie que mirar'
           );
     },
+  },
+  {
+    paquete: 'E4.2',
+    id: 'balance-sql-copies-do-not-grow',
+    // MNE-001-1194 (#1313). The criterion above is red while any copy exists,
+    // so E4.2 stays off the list of packages CI requires whole, and with it
+    // nothing stopped a new copy: the detector matched 6 files on 2 Dec and 11
+    // on 12 Dec. This one is green on today's files and red on any file
+    // outside them, and the floor of green criteria names it (its note is
+    // `_mne_001_1194`), so the floor check CI already runs fails the day a new
+    // file sums ledger lines on its own.
+    enunciado:
+      'No new file sums ledger lines on its own: the copies of the balance SQL outside report-service stay within the files frozen on 17 Dec 2026, and that list only shrinks',
+    evaluar: () => {
+      // Not vacuous: the one layer sums the ledger itself, so a detector that
+      // does not find report-service is looking at nothing (an empty tree, or
+      // a pattern that stopped matching), and its «no new copy» proves nothing.
+      const sums = ledgerSumFiles();
+      if (!sums.some((f) => f.includes('report-service'))) {
+        return falla('the balance-SQL detector does not even find report-service, the one layer that sums the ledger: it is measuring nothing');
+      }
+      return judgeBalanceCopies(sums.filter((f) => !f.includes('report-service')));
+    },
+    mutantes: [
+      {
+        archivo: 'src/services/ar/ar-controls.ts',
+        de: "import { queryAccountBalance, queryEntryMovementsOnAccount } from '../reporting/report-service.js';",
+        a:
+          "import { queryAccountBalance, queryEntryMovementsOnAccount } from '../reporting/report-service.js';\n" +
+          'const ownBalance = `SELECT SUM(COALESCE(l.debit_amount, 0) - COALESCE(l.credit_amount, 0)) FROM journal_entry_lines l`;',
+        porque:
+          'service-sums-its-own: a service that already reads report-service writes the debit-first sum beside it, the second layer #101 is retiring',
+      },
+      {
+        archivo: 'src/ai/tools/report-tools.ts',
+        de: "import { z } from 'zod/v4';",
+        a:
+          "import { z } from 'zod/v4';\n" +
+          'const ownBalance = `SELECT SUM(COALESCE(credit_amount, 0) - COALESCE(debit_amount, 0)) FROM journal_entry_lines`;',
+        porque:
+          'agent-tool-sums-its-own: the credit-first sum on the bare column, outside src/services, so the ratchet watches all of src and both sign orders',
+      },
+    ],
   },
   {
     paquete: 'E4.2',
