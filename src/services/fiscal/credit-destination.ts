@@ -12,7 +12,7 @@ import { porcionDelDocumento, type PorcionPagada } from '../sat/diot/index.js';
 // creditable (inc. b), and only what is used for both goes by the proportion
 // of the taxed acts (inc. c). Which acts an expense serves is a fact the
 // entity knows: its administrator states it per expense account (`account
-// set <code> iva-credit=...`, migration 384). An account nobody classified
+// set <code> iva-credit=...`, migration 386). An account nobody classified
 // reads as mixed, the figure the paper gave before.
 //
 // Art. 5o.-C (same copy, lines 1063-1088) leaves out of the values of the

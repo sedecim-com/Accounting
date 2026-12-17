@@ -1,5 +1,5 @@
 -- ============================================================
--- 384 · AN EXPENSE ACCOUNT STATES WHERE ITS VAT IS CREDITED (decision review #1516)
+-- 386 · AN EXPENSE ACCOUNT STATES WHERE ITS VAT IS CREDITED (decision review #1516)
 --
 -- LIVA art. 5o. fr. V: the VAT paid on what is used only for taxed or 0 %
 -- acts «será acreditable en su totalidad» (inc. a), on what is used only for
