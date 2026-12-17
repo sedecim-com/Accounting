@@ -323,6 +323,11 @@ function record(r: RenglonDiot, share: Share | null, refuse: (m: KeyedText) => v
       ? notCreditable.toFixed(DECIMALES_DIOT)
       : new Decimal(toWholeUnits(notCreditable.plus(d.tasa16.iva).toFixed(DECIMALES_DIOT))).minus(toWholeUnits(d.tasa16.iva)).toFixed(0));
   }
+  // #1511 · §3.5 (re-read 2026-12-17): field 52 holds the acts not subject to
+  // VAT carried out in Mexico; field 53, those not subject because the supplier
+  // has no establishment in Mexico, which is a non-resident supplier's (05).
+  // They are the acts a bill line states are not subject.
+  amount(t.tipoTercero === '05' ? 52 : 51, d.notSubject.base);
   if (t.tipoTercero === '05') {
     // Field 51 is for DOMESTIC 0 % acts (LIVA art. 2-A). An untaxed bill from a
     // non-resident belongs in field 53 (not subject: no establishment in

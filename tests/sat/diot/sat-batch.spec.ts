@@ -266,6 +266,18 @@ describe('the SAT batch file (2025 layout)', () => {
     expect(refusal(d)).toContain('with no value of acts');
   });
 
+  // Decision review #1511 · §3.5, re-read 2026-12-17: field 52 «Actos o actividades no objeto del IVA
+  // realizados en territorio nacional», field 53 the same «por no contar con establecimiento en territorio
+  // nacional», which is a non-resident supplier's.
+  it('writes not-subject acts in field 52 for a national supplier and in field 53 for a foreign one', () => {
+    const d = diot();
+    d.renglones[0].desglose.notSubject = { base: '1000.4900', iva: '0.0000' };
+    d.renglones[1].desglose.notSubject = { base: '300.5100', iva: '0.0000' };
+    const [national, foreign] = SERIALIZADOR_SAT.serializar(d).split('\r\n').map((l) => l.split('|'));
+    expect(national.slice(49, 53)).toEqual(['99', '251', '1000', '']);
+    expect(foreign.slice(48, 53)).toEqual(['100', '', '', '', '301']);
+  });
+
   it('refuses a country that is not a three-letter key of the §5 catalogue', () => {
     const d = diot();
     d.renglones[1].tercero.paisResidencia = 'US';

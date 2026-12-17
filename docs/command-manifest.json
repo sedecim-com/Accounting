@@ -4473,6 +4473,7 @@
         {"name":"priorBalance","flags":"--prior-balance <amount>","type":"string","required":false},
         {"name":"priorBalanceReason","flags":"--prior-balance-reason <text>","type":"string","required":false},
         {"name":"priorProvisional","flags":"--prior-provisional <amount>","type":"string","required":false},
+        {"name":"priorProvisionalReason","flags":"--prior-provisional-reason <text>","type":"string","required":false},
         {"name":"ptuPaid","flags":"--ptu-paid <amount>","type":"string","required":false},
         {"name":"quiet","flags":"-q, --quiet","type":"boolean","required":false},
         {"name":"tenant","flags":"-t, --tenant <id>","type":"string","required":false},

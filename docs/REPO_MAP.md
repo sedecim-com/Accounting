@@ -50,7 +50,7 @@ Qué es cada cosa y por qué: [`docs/SCOPE.md`](SCOPE.md), [`AGENTS.md`](../AGEN
 | `src/services/fx/` | Tipos de cambio y conversión. |
 | `src/services/idempotency/` | Almacén de llaves de idempotencia. |
 | `src/services/integrations/` | Adaptadores externos: PAC de timbrado, Contalink y pasarelas de pago; sin almacenamiento desde #370. |
-| `src/services/inventory/` | Inventarios (#1464): la fórmula de costo del panel y el catálogo de artículos de mercancía. |
+| `src/services/inventory/` | Costo de inventarios (#1464): la repetición pura del costo de un artículo, promedio y PEPS, al centavo; la fórmula de costo del panel y el catálogo de artículos de mercancía. |
 | `src/services/jurisdiction/` | La jurisdicción como dimensión y los parámetros legales con vigencia. |
 | `src/services/payments/` | Cobros y pagos: aplicación, anticipos y descuentos. |
 | `src/services/payroll/` | Nómina México y Estados Unidos: cálculo, corridas, asiento, cédula de cotejo de cuotas y formularios. |
@@ -113,6 +113,7 @@ Fuera de `src/`: `tests/` (unitarias por módulo, `tests/integration/` contra Po
 - `src/services/accounting/posting.ts`
 - `src/services/accounting/sat-agrupadores-catalogo.ts`
 - `src/services/accruals/provisions-run.ts`
+- `src/services/ap/bill-service.ts`
 - `src/services/ar/customer-service.ts`
 - `src/services/ar/invoice-service.ts`
 - `src/services/assets/asset-service.ts`
