@@ -1,0 +1,463 @@
+import Decimal from 'decimal.js';
+import type { TranslationKey } from '../../i18n/index.js';
+import { AccountingError } from '../../utils/errors.js';
+
+// ============================================================
+// INVENTORY COST: THE REPLAY OF ONE ITEM (#1464, part 2 of 14, MNE-001-1203)
+//
+// Pure: no database, no clock. It takes every movement of one item and
+// recomputes what each outbound movement SHOULD have cost under the item's
+// formula. The movement writer of part 4 compares that with what each
+// movement posted and records the difference as a row of its own; nothing
+// posted is ever rewritten (plan v2 on #1464, comment 7654736663, §1-§2).
+//
+// THE NORM, as the corpus carries it (the owner's answer 9 of 12 Dec 2026):
+//   · NIF C-4, as the corpus summarises it (its C-4 section in the NIF
+//     manual under src/ai/docs, lines 117-127): the accepted formulas are
+//     identified cost, average and FIFO, and LIFO is not allowed; a sale
+//     debits cost of sales and credits inventory.
+//   · IAS 2 (its section in the corpus manual on non-financial assets,
+//     lines 5-20): FIFO or weighted average for interchangeable items, LIFO
+//     prohibited, and the carrying amount goes to cost of sales in the
+//     period the revenue is recognised.
+// This file costs weighted average and first-in first-out. Specific
+// identification is part 9; LIFO is never a formula here.
+//
+// THE CENT. A posted cost is never finer than a cent (#1066, posting.ts).
+// Taking q units from a pool or layer that holds Q units worth V costs
+// round(V × q / Q, 2) half-up, and the rest stays behind; the last unit
+// takes whatever is left, so a pool or layer at zero units is at 0.00 and the
+// subledger ties to its control account at the cent.
+//
+// WHAT THE OWNER DECIDED (comment 7654188496), and how the replay does it:
+//   · Negative stock is allowed (Q3). Units the pool cannot cover are costed
+//     at the CURRENT cost — the pool's average under weighted average, the
+//     last receipt's unit cost under FIFO, 0.00 if the item never had a cost —
+//     and then WAIT. The next inbound movement covers them at its own unit
+//     cost, first come first covered; its excess joins the pool or its layer.
+//   · A back-dated document re-costs every later movement (Q4): the replay
+//     runs in (movement_date, seq) order, so a movement dated earlier simply
+//     takes its place and everything after it is costed again.
+//   · A return comes back at the should cost of the sale it reverses, as of
+//     the return (plan v2 §2), the last returned unit taking what is left.
+//
+// Inbound movements (opening, receipt) are facts: they cost what they posted.
+// A recost row (quantity 0) moves no unit; it only adds to the effective cost
+// of the movement it names.
+// ============================================================
+
+/** The formulas this replay costs; the values of the panel key `inventory_cost_formula` (part 3). */
+export type InventoryCostFormula = 'weighted_average' | 'fifo';
+
+/** Every kind the movement table admits (migration 377). */
+export type InventoryMovementKind =
+  | 'opening'
+  | 'receipt'
+  | 'sale'
+  | 'sale_return'
+  | 'count_adjustment'
+  | 'cost_adjustment'
+  | 'recost'
+  | 'reversal';
+
+/** The kinds this part replays; the others come with their parts (5, 7, 10, 12). */
+const REPLAYED: ReadonlySet<InventoryMovementKind> = new Set(['opening', 'receipt', 'sale', 'sale_return', 'recost']);
+
+/** One movement of the item, signed as the table keeps it. Amounts as decimal strings (pg) or Decimal, never floats. */
+export interface InventoryMovementInput {
+  id: string;
+  /** Order of entry per item; breaks ties within one date. */
+  seq: number;
+  /** YYYY-MM-DD. */
+  movementDate: string;
+  kind: InventoryMovementKind;
+  quantity: string | Decimal;
+  /** The cost this movement posted when it was written. A new sale not yet written may pass 0. */
+  value: string | Decimal;
+  /** recost: the movement whose cost it corrects. */
+  correctsMovementId?: string | null;
+  /** sale_return: the sale it reverses. */
+  returnsMovementId?: string | null;
+}
+
+export interface CostedMovement {
+  id: string;
+  kind: InventoryMovementKind;
+  movementDate: string;
+  seq: number;
+  quantity: Decimal;
+  /** What the movement posted. */
+  postedValue: Decimal;
+  /** postedValue plus every recost row that names it. */
+  effectiveValue: Decimal;
+  /** What the replay says it should cost, signed like postedValue, at the cent. */
+  shouldValue: Decimal;
+  /** shouldValue − effectiveValue: the value of the recost row that would settle it. */
+  pendingDifference: Decimal;
+  /** Sale units no inbound movement has covered yet; they are in shouldValue at the cost they were sold at. */
+  uncoveredQuantity: Decimal;
+}
+
+/** A FIFO layer: one per opening or receipt, what is left of it at the cent. */
+export interface LayerState {
+  movementId: string;
+  acquiredDate: string;
+  quantity: Decimal;
+  value: Decimal;
+  remainingQuantity: Decimal;
+  remainingValue: Decimal;
+}
+
+/** What one sale took from one layer, drawn from stock or covered later. */
+export interface LayerConsumption {
+  movementId: string;
+  layerMovementId: string;
+  quantity: Decimal;
+  value: Decimal;
+}
+
+export interface ItemReplay {
+  formula: InventoryCostFormula;
+  /** Every movement but recost rows, in replay order. */
+  movements: CostedMovement[];
+  /** What the item holds by the should figures; negative while sales wait for cover. */
+  quantity: Decimal;
+  value: Decimal;
+  /** value / quantity to four decimals, for display only; null when nothing is held. */
+  averageUnitCost: Decimal | null;
+  /** FIFO only: the layer cache the replay rebuilds. */
+  layers: LayerState[];
+  /** FIFO only: what each sale took from each layer. */
+  consumptions: LayerConsumption[];
+}
+
+// Wide enough that V × q never rounds before the one rounding to the cent.
+const D = Decimal.clone({ precision: 60, rounding: Decimal.ROUND_HALF_UP });
+const ZERO = new D(0);
+
+/** round(value × part / whole, 2), half-up. */
+function share(value: Decimal, part: Decimal, whole: Decimal): Decimal {
+  return part.eq(whole) ? value : value.times(part).div(whole).toDecimalPlaces(2, D.ROUND_HALF_UP);
+}
+
+interface Layer {
+  movementId: string;
+  acquiredDate: string;
+  quantity: Decimal;
+  value: Decimal;
+  remQ: Decimal;
+  remV: Decimal;
+}
+
+/** Part of a sale's units: drawn from stock, covered by a later inbound, or still waiting at its provisional cost. */
+interface Portion {
+  waiting: boolean;
+  /** FIFO: the layer it came from or the receipt that covered it. */
+  layer: Layer | null;
+  qty: Decimal;
+  value: Decimal;
+  /** Units of this portion a return has put back on its layer. */
+  backQ: Decimal;
+}
+
+interface SaleState {
+  qty: Decimal;
+  portions: Portion[];
+  returnedQ: Decimal;
+  returnedV: Decimal;
+}
+
+interface Waiting {
+  sale: SaleState;
+  portion: Portion;
+}
+
+function refuse(code: string, key: TranslationKey, params: Record<string, string | number>): never {
+  throw new AccountingError(code, { key, params });
+}
+
+function amount(m: InventoryMovementInput, field: 'quantity' | 'value', places: number): Decimal {
+  let d: Decimal;
+  try {
+    d = new D(m[field]);
+  } catch {
+    d = new D(NaN);
+  }
+  if (!d.isFinite() || d.decimalPlaces() > places) {
+    const key = field === 'quantity' ? 'inventory.costing.quantity_too_fine' : 'inventory.costing.value_too_fine';
+    refuse('INVENTORY_MOVEMENT_MALFORMED', key, {
+      movement: m.id,
+      [field]: String(m[field]),
+    });
+  }
+  return d;
+}
+
+function signAdmitted(kind: InventoryMovementKind, q: Decimal, v: Decimal): boolean {
+  switch (kind) {
+    case 'opening':
+    case 'receipt':
+    case 'sale_return':
+      return q.gt(0) && v.gte(0);
+    case 'sale':
+      return q.lt(0) && v.lte(0);
+    default:
+      return q.isZero() && !v.isZero();
+  }
+}
+
+interface Checked {
+  input: InventoryMovementInput;
+  quantity: Decimal;
+  value: Decimal;
+}
+
+function check(movements: readonly InventoryMovementInput[]): Checked[] {
+  const ids = new Set<string>();
+  const seqs = new Map<number, string>();
+  return movements.map((m) => {
+    if (ids.has(m.id)) refuse('INVENTORY_MOVEMENT_DUPLICATED', 'inventory.costing.duplicate_id', { movement: m.id });
+    const other = seqs.get(m.seq);
+    if (other !== undefined) {
+      refuse('INVENTORY_MOVEMENT_DUPLICATED', 'inventory.costing.duplicate_seq', { movement: m.id, other, seq: m.seq });
+    }
+    ids.add(m.id);
+    seqs.set(m.seq, m.id);
+    if (!REPLAYED.has(m.kind)) refuse('INVENTORY_KIND_NOT_REPLAYED', 'inventory.costing.kind_not_replayed', { movement: m.id, kind: m.kind });
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(m.movementDate)) {
+      refuse('INVENTORY_MOVEMENT_MALFORMED', 'inventory.costing.bad_date', { movement: m.id, date: m.movementDate });
+    }
+    const quantity = amount(m, 'quantity', 4);
+    const value = amount(m, 'value', 2);
+    if (!signAdmitted(m.kind, quantity, value)) {
+      refuse('INVENTORY_MOVEMENT_MALFORMED', 'inventory.costing.wrong_sign', {
+        movement: m.id,
+        kind: m.kind,
+        quantity: quantity.toString(),
+        value: value.toFixed(2),
+      });
+    }
+    return { input: m, quantity, value };
+  });
+}
+
+/**
+ * Replays every movement of one item under `formula`. The writer of a new
+ * sale or return passes it in the list (value 0) and posts its shouldValue;
+ * every other movement's pendingDifference is what that write re-costs.
+ */
+export function replayItem(formula: InventoryCostFormula, movements: readonly InventoryMovementInput[]): ItemReplay {
+  const checked = check(movements);
+  const byId = new Map(checked.map((c) => [c.input.id, c]));
+
+  const recosts = new Map<string, Decimal>();
+  for (const c of checked) {
+    if (c.input.kind !== 'recost') continue;
+    const target = byId.get(c.input.correctsMovementId ?? '');
+    if (!target || target.input.kind === 'recost') {
+      refuse('INVENTORY_REFERENCE_UNKNOWN', 'inventory.costing.recost_target_unknown', {
+        movement: c.input.id,
+        target: c.input.correctsMovementId ?? '',
+      });
+    }
+    recosts.set(target.input.id, (recosts.get(target.input.id) ?? ZERO).plus(c.value));
+  }
+
+  const ordered = checked
+    .filter((c) => c.input.kind !== 'recost')
+    .sort((a, b) =>
+      a.input.movementDate === b.input.movementDate
+        ? a.input.seq - b.input.seq
+        : a.input.movementDate < b.input.movementDate
+          ? -1
+          : 1
+    );
+
+  const fifo = formula === 'fifo';
+  // Weighted average: the covered pool. FIFO: the layers, oldest first.
+  let poolQ = ZERO;
+  let poolV = ZERO;
+  const layers: Layer[] = [];
+  const queue: Waiting[] = [];
+  // The current cost (value, quantity) uncovered units are sold at; null before any cost.
+  let current: [Decimal, Decimal] | null = null;
+  const sales = new Map<string, SaleState>();
+  const should = new Map<string, Decimal>();
+
+  /** Covers waiting units with an inbound of q units worth v; returns what is left of it. */
+  const cover = (q: Decimal, v: Decimal, layer: Layer | null): [Decimal, Decimal] => {
+    while (q.gt(0) && queue.length > 0) {
+      const { sale, portion } = queue[0];
+      const take = D.min(q, portion.qty);
+      const cost = share(v, take, q);
+      const provisional = share(portion.value, take, portion.qty);
+      const covered: Portion = { waiting: false, layer, qty: take, value: cost, backQ: ZERO };
+      sale.portions.splice(sale.portions.indexOf(portion), 0, covered);
+      portion.qty = portion.qty.minus(take);
+      portion.value = portion.value.minus(provisional);
+      if (portion.qty.isZero()) {
+        sale.portions.splice(sale.portions.indexOf(portion), 1);
+        queue.shift();
+      }
+      q = q.minus(take);
+      v = v.minus(cost);
+    }
+    return [q, v];
+  };
+
+  for (const { input: m, quantity, value } of ordered) {
+    if (m.kind === 'opening' || m.kind === 'receipt') {
+      const layer: Layer | null = fifo
+        ? { movementId: m.id, acquiredDate: m.movementDate, quantity, value, remQ: ZERO, remV: ZERO }
+        : null;
+      const [q, v] = cover(quantity, value, layer);
+      if (layer) {
+        layer.remQ = q;
+        layer.remV = v;
+        layers.push(layer);
+        current = [value, quantity];
+      } else {
+        poolQ = poolQ.plus(q);
+        poolV = poolV.plus(v);
+        current = poolQ.gt(0) ? [poolV, poolQ] : [value, quantity];
+      }
+      should.set(m.id, value);
+      continue;
+    }
+
+    if (m.kind === 'sale') {
+      let left = quantity.neg();
+      const sale: SaleState = { qty: left, portions: [], returnedQ: ZERO, returnedV: ZERO };
+      if (fifo) {
+        for (const layer of layers) {
+          if (left.isZero()) break;
+          if (layer.remQ.isZero()) continue;
+          const take = D.min(left, layer.remQ);
+          const cost = share(layer.remV, take, layer.remQ);
+          sale.portions.push({ waiting: false, layer, qty: take, value: cost, backQ: ZERO });
+          layer.remQ = layer.remQ.minus(take);
+          layer.remV = layer.remV.minus(cost);
+          left = left.minus(take);
+        }
+      } else if (poolQ.gt(0)) {
+        current = [poolV, poolQ];
+        const take = D.min(left, poolQ);
+        const cost = share(poolV, take, poolQ);
+        sale.portions.push({ waiting: false, layer: null, qty: take, value: cost, backQ: ZERO });
+        poolQ = poolQ.minus(take);
+        poolV = poolV.minus(cost);
+        left = left.minus(take);
+      }
+      if (left.gt(0)) {
+        const provisional = current ? share(current[0], left, current[1]) : ZERO;
+        const portion: Portion = { waiting: true, layer: null, qty: left, value: provisional, backQ: ZERO };
+        sale.portions.push(portion);
+        queue.push({ sale, portion });
+      }
+      sales.set(m.id, sale);
+      continue;
+    }
+
+    // sale_return
+    const sale = sales.get(m.returnsMovementId ?? '');
+    if (!sale) {
+      const named = byId.get(m.returnsMovementId ?? '');
+      refuse(
+        'INVENTORY_REFERENCE_UNKNOWN',
+        named?.input.kind === 'sale' ? 'inventory.costing.return_before_sale' : 'inventory.costing.return_sale_unknown',
+        { movement: m.id, sale: m.returnsMovementId ?? '' }
+      );
+    }
+    const unreturned = sale.qty.minus(sale.returnedQ);
+    if (quantity.gt(unreturned)) {
+      refuse('INVENTORY_RETURN_EXCEEDS_SALE', 'inventory.costing.return_exceeds_sale', {
+        movement: m.id,
+        sale: m.returnsMovementId ?? '',
+        quantity: quantity.toString(),
+        left: unreturned.toString(),
+      });
+    }
+    const saleCost = sale.portions.reduce((sum, p) => sum.plus(p.value), ZERO);
+    const back = share(saleCost.minus(sale.returnedV), quantity, unreturned);
+    sale.returnedQ = sale.returnedQ.plus(quantity);
+    sale.returnedV = sale.returnedV.plus(back);
+    should.set(m.id, back);
+
+    // A return is inbound: it covers waiting units first, like any other.
+    let [q, v] = cover(quantity, back, null);
+    if (!fifo) {
+      poolQ = poolQ.plus(q);
+      poolV = poolV.plus(v);
+      if (poolQ.gt(0)) current = [poolV, poolQ];
+      continue;
+    }
+    // FIFO: back onto the layers the sale took from, the last one first.
+    for (const p of [...sale.portions].reverse()) {
+      if (q.isZero()) break;
+      if (!p.layer || p.waiting) continue;
+      const room = p.qty.minus(p.backQ);
+      if (room.isZero()) continue;
+      const put = D.min(q, room);
+      const cost = share(v, put, q);
+      p.layer.remQ = p.layer.remQ.plus(put);
+      p.layer.remV = p.layer.remV.plus(cost);
+      p.backQ = p.backQ.plus(put);
+      q = q.minus(put);
+      v = v.minus(cost);
+    }
+    // Units that came from no layer (a sale covered by another return) open one of their own.
+    if (q.gt(0)) {
+      layers.push({ movementId: m.id, acquiredDate: m.movementDate, quantity: q, value: v, remQ: q, remV: v });
+    }
+  }
+
+  for (const [id, sale] of sales) {
+    should.set(id, sale.portions.reduce((sum, p) => sum.plus(p.value), ZERO).neg());
+  }
+
+  const waitingQ = queue.reduce((sum, w) => sum.plus(w.portion.qty), ZERO);
+  const waitingV = queue.reduce((sum, w) => sum.plus(w.portion.value), ZERO);
+  const heldQ = (fifo ? layers.reduce((sum, l) => sum.plus(l.remQ), ZERO) : poolQ).minus(waitingQ);
+  const heldV = (fifo ? layers.reduce((sum, l) => sum.plus(l.remV), ZERO) : poolV).minus(waitingV);
+
+  return {
+    formula,
+    movements: ordered.map(({ input: m, quantity, value }) => {
+      const effective = value.plus(recosts.get(m.id) ?? ZERO);
+      const shouldValue = should.get(m.id) ?? value;
+      const sale = sales.get(m.id);
+      return {
+        id: m.id,
+        kind: m.kind,
+        movementDate: m.movementDate,
+        seq: m.seq,
+        quantity,
+        postedValue: value,
+        effectiveValue: effective,
+        shouldValue,
+        pendingDifference: shouldValue.minus(effective),
+        uncoveredQuantity: sale
+          ? sale.portions.filter((p) => p.waiting).reduce((sum, p) => sum.plus(p.qty), ZERO)
+          : ZERO,
+      };
+    }),
+    quantity: heldQ,
+    value: heldV,
+    averageUnitCost: heldQ.lte(0) ? null : heldV.div(heldQ).toDecimalPlaces(4, D.ROUND_HALF_UP),
+    layers: layers.map((l) => ({
+      movementId: l.movementId,
+      acquiredDate: l.acquiredDate,
+      quantity: l.quantity,
+      value: l.value,
+      remainingQuantity: l.remQ,
+      remainingValue: l.remV,
+    })),
+    consumptions: fifo
+      ? [...sales].flatMap(([id, sale]) =>
+          sale.portions
+            .filter((p): p is Portion & { layer: Layer } => p.layer !== null)
+            .map((p) => ({ movementId: id, layerMovementId: p.layer.movementId, quantity: p.qty, value: p.value }))
+        )
+      : [],
+  };
+}

@@ -394,3 +394,47 @@ describe('el hueco por el que se escaparía el amarre', () => {
     expect(r.desglose.exento.base).toBe('100.0000');
   });
 });
+
+// Decision review #1511 · LIVA art. 32 fr. VIII: the DIOT breaks the acts down
+// by rate and declares apart those that pay none; SAT, Instructivo DIOT, Enero
+// 2025, §3.5 gives exempt, 0 % and not-subject acts a field each.
+describe('a line with no tax: 0 %, exempt, not subject, or unstated', () => {
+  const doc = (r: RenglonDeGasto, unstatedRegime?: 'block' | 'leave_out') =>
+    desglosarDocumento({
+      documentId: 'b11',
+      documentNumber: 'BILL-011',
+      renglones: [renglon({ tasa: '16.00', valorActos: '200.0000', importe: '200.0000', iva: '32.0000' }), r],
+      ivaCabecera: '32.0000',
+      ivaPagado: '32.0000',
+      porcion: pagoCompleto('1232.0000'),
+      politicaBaseExenta: 'exigir_base',
+      ...(unstatedRegime ? { unstatedRegime } : {}),
+    });
+
+  it('a not-subject line goes to its own box, never to 0 %', () => {
+    const r = doc(renglon({ tipoFactor: 'no_objeto', tasa: null, iva: '0.0000', valorActos: '1000.0000' }));
+    expect(clasificarRenglon(renglon({ tipoFactor: 'no_objeto', tasa: null, iva: '0' })).clave).toBe('notSubject');
+    expect(r.hallazgos).toEqual([]);
+    expect(r.desglose.notSubject).toEqual({ base: '1000.0000', iva: '0.0000' });
+    expect(r.desglose.tasa0.base).toBe('0.0000');
+    expect(baseDelDesglose(r.desglose)).toBe('1200.0000');
+  });
+
+  it('an unstated line goes to no box and blocks by default, naming its bill and line', () => {
+    const r = doc(renglon({ tipoFactor: 'unstated', tasa: null, iva: '0.0000', valorActos: '1000.0000' }));
+    expect(r.desglose.tasa0.base).toBe('0.0000');
+    expect(r.desglose.exento.base).toBe('0.0000');
+    expect(r.desglose.tasa16).toEqual({ base: '200.0000', iva: '32.0000' });
+    expect(r.hallazgos).toEqual([expect.objectContaining({
+      codigo: 'DIOT-VAT-REGIME-UNSTATED', severidad: 'bloqueante', politica: 'diot_untaxed_line_without_regime',
+      documentNumber: 'BILL-011',
+      mensaje: { key: 'diot.finding.vat_regime_unstated', params: { line: 2, billNumber: 'BILL-011', amount: '1000.0000' } },
+    })]);
+  });
+
+  it('under leave_out the unstated line is left out with a warning', () => {
+    const r = doc(renglon({ tipoFactor: 'unstated', tasa: null, iva: '0.0000', valorActos: '1000.0000' }), 'leave_out');
+    expect(r.hallazgos.map((h) => [h.codigo, h.severidad])).toEqual([['DIOT-VAT-REGIME-UNSTATED-LEFT-OUT', 'aviso']]);
+    expect(baseDelDesglose(r.desglose)).toBe('200.0000');
+  });
+});
