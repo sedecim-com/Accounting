@@ -985,9 +985,9 @@ export const ES: Record<keyof typeof EN, string> = {
   'error.DIOT_NO_ENTREGABLE.sat_batch.country':
     '{who}: el país "{country}" no es una clave de tres letras del catálogo de países del layout (§5, p. ej. USA; ZZZ para otro). Corrige el país de residencia del proveedor.',
   'error.DIOT_NO_ENTREGABLE.sat_batch.country_other':
-    '{who}: país ZZZ (Otro) exige especificar la jurisdicción, y el expediente no la tiene.',
+    '{who}: país ZZZ (Otro) exige el lugar de la jurisdicción fiscal (§3.1), y el proveedor no lo tiene: captúralo con `vendor edit --other-jurisdiction`.',
   'error.DIOT_NO_ENTREGABLE.sat_batch.too_long':
-    '{who}: la identificación fiscal pasa de 40 caracteres o el nombre de 300 (§3.1).',
+    '{who}: la identificación fiscal pasa de 40 caracteres, o el nombre o el lugar de la jurisdicción de 300 (§3.1).',
   'error.DIOT_NO_ENTREGABLE.sat_batch.too_wide':
     '{who}: el importe {amount} no cabe en un campo numérico de {digits} posiciones.',
   'error.DIOT_NO_ENTREGABLE.sat_batch.iva_without_acts':
@@ -1020,10 +1020,9 @@ export const ES: Record<keyof typeof EN, string> = {
   'diot.finding.operation_type_by_default':
     'El proveedor {name} se declara con tipo de operación {operation} por omisión: no lo tiene capturado. Afínalo si su operación es otra de las que admite el catálogo (§3.1: {allowed}).',
   'diot.finding.foreign_incomplete':
-    'El proveedor {name} se declara como tercero extranjero (05) y le falta: {missing}. El formato pide los tres, y una fila de tipo 05 incompleta la rechaza la autoridad al recibir el archivo, cuando el plazo ya corrió.',
+    'El proveedor {name} se declara como tercero extranjero (05) y le falta: {missing}. El formato pide los dos, y una fila de tipo 05 incompleta la rechaza la autoridad al recibir el archivo, cuando el plazo ya corrió.',
   'diot.finding.foreign_incomplete.tax_id': 'número de identificación fiscal',
   'diot.finding.foreign_incomplete.country': 'país de residencia',
-  'diot.finding.foreign_incomplete.nationality': 'nacionalidad',
   'diot.finding.global_with_rfc':
     'El proveedor {name} está marcado como tercero global (15) y tiene el RFC {rfc} en el expediente. El 15 declara operaciones sin contraparte identificable: se declara con el genérico {generic} y su RFC real no viaja. Revisa si el tipo de tercero es el correcto.',
   'diot.finding.no_rfc_declared_global':
@@ -5880,7 +5879,7 @@ export const ES: Record<keyof typeof EN, string> = {
   'ap.vendor.create.no_tax_id':
     'No hay identificador fiscal registrado. Un CFDI recibido no podrá casarse con este proveedor y no podrá aparecer en una DIOT ni en un 1099.',
   'ap.vendor.edit.nothing_to_change':
-    'Nada que cambiar. Pasa --name, --contact, --email, --phone o --notes. Las condiciones de pago son `vendor terms set`; los datos bancarios no se editan desde aquí.',
+    'Nada que cambiar. Pasa --name, --contact, --email, --phone, --notes o una opción --diot-*, --foreign-tax-id, --country, --other-jurisdiction o --nationality. Las condiciones de pago son `vendor terms set`; los datos bancarios no se editan desde aquí.',
   'ap.vendor.edit.done': '{number} actualizado ({fields})',
   'ap.vendor.terms.nothing_to_set': 'Nada que fijar. Pasa --terms, --currency, o los dos.',
   'ap.vendor.terms.read_as':
@@ -9623,7 +9622,7 @@ export const ES: Record<keyof typeof EN, string> = {
   'help.vendor.create.option.is_1099': 'marca al proveedor para una declaración informativa de EE. UU.',
   'help.vendor.create.option.json': 'salida en JSON',
   'help.vendor.edit.description':
-    'Cambia los datos no bancarios ni fiscales de un proveedor, y deja un registro de auditoría',
+    'Cambia los datos no bancarios de un proveedor y su identidad en la DIOT (el identificador fiscal es `vendor tax set`), y deja un registro de auditoría',
   'help.vendor.edit.argument.vendor': 'número, nombre o id del proveedor',
   'help.vendor.edit.option.name': 'nueva razón social',
   'help.vendor.edit.option.contact': 'nueva persona de contacto',
@@ -9644,6 +9643,32 @@ export const ES: Record<keyof typeof EN, string> = {
     'Cambiar el RFC de un cliente requiere un motivo (--reason): queda en el rastro de auditoría junto con el valor anterior y el nuevo. No se escribió nada.',
   'error.RESOURCE_ALREADY_EXISTS.customer.tax_id_taken':
     'El RFC {taxId} ya es del cliente {number} {name} de esta entidad. Dos clientes con un mismo RFC son un contribuyente dado de alta dos veces: corrige el registro que corresponde. No se escribió nada.',
+  // ==== Decision review #1516 · the DIOT identity of a vendor, written by vendor create|edit and REST ====
+  'help.vendor.diot.option.party_type':
+    'tipo de tercero de la DIOT: 04 nacional, 05 extranjero, 15 global; none = sin declarar (el 04 se infiere de un RFC válido)',
+  'help.vendor.diot.option.operation_type':
+    'tipo de operación de la DIOT (§3.1): el 04 admite 02, 03, 06, 08 u 85; el 05, 02, 03 o 07; el 15, ninguno (el 87 va implícito); none = sin declarar',
+  'help.vendor.diot.option.foreign_tax_id': 'número de identificación fiscal del proveedor extranjero, hasta 40 caracteres',
+  'help.vendor.diot.option.country': 'país de residencia fiscal, una clave del catálogo §5 de la DIOT (USA, CAN, DEU…; ZZZ para otro)',
+  'help.vendor.diot.option.other_jurisdiction': 'sólo con --country ZZZ: el lugar de la jurisdicción fiscal, hasta 300 caracteres',
+  'help.vendor.diot.option.nationality': 'nacionalidad, opcional: el layout 2025 de la DIOT no la pide',
+  'error.VALIDATION_ERROR.vendor.diot.party_type_unknown':
+    'El tipo de tercero "{value}" de la DIOT no es uno de {allowed} (§3.1). No se escribió nada.',
+  'error.VALIDATION_ERROR.vendor.diot.operation_type_unknown':
+    'El tipo de operación "{value}" de la DIOT no es uno de {allowed} (§3.1). No se escribió nada.',
+  'error.VALIDATION_ERROR.vendor.diot.global_operation':
+    'Un tercero global (15) se declara con la operación 87, que se sigue de su tipo: deja vacío su tipo de operación en vez de {operation}. No se escribió nada.',
+  'error.VALIDATION_ERROR.vendor.diot.operation_not_allowed':
+    'El tipo de tercero {partyType} no admite el tipo de operación {operation}: el layout 2025 de la DIOT le acepta {allowed} (§3.1). No se escribió nada.',
+  'error.VALIDATION_ERROR.vendor.diot.too_long': '{field} admite hasta {max} caracteres. No se escribió nada.',
+  'error.VALIDATION_ERROR.vendor.diot.country_unknown':
+    'El país "{country}" no es una clave del catálogo de países de la DIOT (§5, p. ej. USA; ZZZ para otro). No se escribió nada.',
+  'error.VALIDATION_ERROR.vendor.diot.jurisdiction_missing':
+    'El país ZZZ (Otro) pide el lugar de la jurisdicción fiscal (§3.1): pásalo con --other-jurisdiction. No se escribió nada.',
+  'error.VALIDATION_ERROR.vendor.diot.jurisdiction_without_zzz':
+    'El lugar de la jurisdicción fiscal sólo va con el país ZZZ (§3.1), y el país es "{country}": bórralo, o pon el país en ZZZ. No se escribió nada.',
+  'error.VALIDATION_ERROR.vendor.diot.foreign_incomplete':
+    'Un tercero extranjero (05) se declara con su número de identificación fiscal y su país (§3.1): hacen falta los dos. No se escribió nada.',
   // ==== MNE-001-664 · the tax id of a vendor is corrected (issue #607) ====
   'error.VALIDATION_ERROR.vendor.tax_id_reason_required':
     'Corregir el identificador fiscal de un proveedor requiere un motivo: queda en el rastro de auditoría junto con el valor anterior y el nuevo. No se escribió nada.',

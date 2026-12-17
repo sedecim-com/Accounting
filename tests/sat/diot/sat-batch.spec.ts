@@ -154,6 +154,21 @@ describe('the SAT batch file (2025 layout)', () => {
     expect(msg).toContain('ZZZ');
   });
 
+  it('writes the place of a ZZZ country in field 7, and refuses ZZZ without it (decision review #1516)', () => {
+    const d = diot();
+    d.renglones[1].tercero.paisResidencia = 'ZZZ';
+    d.renglones[1].tercero.foreignJurisdiction = 'Isla|Sintetica';
+    expect(SERIALIZADOR_SAT.serializar(d).split('\r\n')[1].split('|').slice(5, 7)).toEqual(['ZZZ', 'Isla Sintetica']);
+    delete d.renglones[1].tercero.foreignJurisdiction;
+    expect(refusal(d)).toContain('--other-jurisdiction');
+  });
+
+  it('refuses a three-letter country the §5 catalogue does not list', () => {
+    const d = diot();
+    d.renglones[1].tercero.paisResidencia = 'MEX';
+    expect(refusal(d)).toContain('"MEX"');
+  });
+
   it('refuses when the entity applies the LIVA art. 5-V proportion', () => {
     const d = diot();
     d.politicas = [{ clave: 'diot_creditable_iva_proportion', valor: 'block', definida: true }];
