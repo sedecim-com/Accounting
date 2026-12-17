@@ -1,3 +1,4 @@
+import type pg from 'pg';
 import { query } from '../../database/connection.js';
 import { getPolicy } from '../policy/policy-service.js';
 import { NotFoundError, ValidationError } from '../../utils/errors.js';
@@ -145,9 +146,10 @@ export interface LibroVigente {
 
 export async function libroQueRige(
   tenantId: string,
-  entityId: string
+  entityId: string,
+  client?: pg.PoolClient
 ): Promise<LibroVigente> {
-  const base = await getPolicy({ tenantId, entityId }, 'base_depreciacion');
+  const base = await getPolicy({ tenantId, entityId }, 'base_depreciacion', client);
   return {
     libro: base.value === 'tasa_lisr' ? 'tax' : 'book',
     base: base.value,
