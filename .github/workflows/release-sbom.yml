@@ -1,0 +1,47 @@
+# Release SBOM: every version tag publishes a CycloneDX bill of materials as an
+# artifact of this run (MNE-001-258; decided in #338, MNE-001-257).
+#
+# Its own file, not a job of ci.yml: ci.yml holds the checks that gate a merge,
+# and this publishes what a tag ships. It runs no gate.
+#
+# The generator is CycloneDX's own, pinned to an exact version and fetched by
+# npx at run time, so it never enters package.json or the lock. Not `npm sbom`:
+# the npm 10 that setup-node brings repeats a `ref` in `dependencies` for a
+# package installed at two paths, and the CycloneDX schema rejects that
+# (uniqueItems). It reads the tree `npm ci` installed from package-lock.json,
+# development packages included: a firm builds the tagged version on its own
+# machine (MNE-001-968), so they reach it too.
+#
+# Read-only token: it reads the repository and uploads an artifact of its own
+# run, which needs no write permission.
+name: Release SBOM
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: read
+
+env:
+  # Same major as ci.yml; tests/scripts/release-sbom.spec.ts reads both.
+  NODE_VERSION: '22'
+
+jobs:
+  sbom:
+    name: CycloneDX SBOM
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+      - run: npm ci
+      - run: npx --yes @cyclonedx/cyclonedx-npm@7.0.1 --spec-version 1.6 --mc-type application --output-file sbom.cdx.json
+      - uses: actions/upload-artifact@v7
+        with:
+          name: sbom-${{ github.ref_name }}
+          path: sbom.cdx.json
+          if-no-files-found: error

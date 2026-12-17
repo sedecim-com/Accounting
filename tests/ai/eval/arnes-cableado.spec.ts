@@ -482,6 +482,11 @@ describe('el arnés está cableado donde se ejecuta', () => {
     expect(aviso, 'el aviso de SALTADO desapareció: la casilla verde diría «el clasificador se midió»').toBeDefined();
     expect(alcanzable(aviso!.if, sinLlave), 'sin credencial el aviso NO se imprime').toBe(true);
     expect(alcanzable(aviso!.if, conLlave), 'con credencial el aviso se imprimiría igual y mentiría').toBe(false);
+    // MNE-001-611 (#1335): provider keys belong to each person (answer (a) on
+    // #644), so the skip text points to the local run and asks for no
+    // repository secret.
+    expect(aviso!.run, 'the skip text still asks for a repository secret').not.toMatch(/al repositorio|en este repositorio/);
+    expect(aviso!.run).toContain('Correrlo en local, con tu propia credencial');
 
     // LA CLASE, NO LA INSTANCIA: ningún paso que gaste (npm, migrate, el eval)
     // puede correr sin llave, y ningún paso puede comprarse el verde.

@@ -3,6 +3,7 @@ import { query, currentTenant } from '../../database/connection.js';
 import { ValidationError } from '../../utils/errors.js';
 import { getPolicy } from '../policy/policy-service.js';
 import { avisoDeCierreEnRango, type AvisoDeCierre } from './criterio-cierre.js';
+import { ASSET_DISPOSAL_PRODUCER } from '../assets/asset-disposal-link.js';
 // El punto ÚNICO de crecimiento de «qué rol significa efectivo». Se importa —no
 // se repite el literal— porque la lista se declara con esa promesa por escrito
 // («el conjunto crece aquí y en ningún otro sitio») y este archivo la estaba
@@ -10,9 +11,11 @@ import { avisoDeCierreEnRango, type AvisoDeCierre } from './criterio-cierre.js';
 import { ROLES_DE_EFECTIVO, SUBTIPOS_DE_EFECTIVO, type ViaDeEfectivo } from './cash-flow-reconcile.js';
 import {
   LEDGER_SCALE,
+  queryAssetDisposalMovements,
   queryEntryMovementsTouching,
   queryMovementFromSourceOnAccounts,
   queryPeriodMovementByAccount,
+  type DisposalMovementRow,
   type EntryAccountMovementRow,
   type PeriodAccountMovementRow,
 } from './report-service.js';
@@ -462,7 +465,10 @@ const DECLARED_SECTION: Readonly<Record<string, RenglonDeFlujo>> = {
  *     una valuación: mueve el balance sin mover un peso. Va como partida no
  *     monetaria ANTES de mirar su categoría, porque la depreciación acumulada
  *     vive en `non_current_assets` y por categoría caería en inversión, donde
- *     fingiría una entrada de efectivo por la depreciación del año.
+ *     fingiría una entrada de efectivo por la depreciación del año. The one
+ *     exception is the depreciation an asset disposal releases, which
+ *     `construirIndirecto` moves to investing with the asset (decision review
+ *     #1504): this rule classifies the account, not that entry.
  *  3. The activity the account DECLARES (`account set <code>
  *     cash-flow-activity=…`, migration 373, MNE-001-873) wins over its
  *     category: a 90-day bank loan is a current liability and a financing
@@ -575,6 +581,7 @@ export function descontarOperacionesSinEfectivo(
 
   const porCuenta = new Map<string, Decimal>();
   const porAsiento = new Map<string, OperacionSinEfectivo>();
+  const sides = new Map<string, { debit: Decimal; credit: Decimal }>();
   const indice = new Map(movimientos.map((m) => [m.account_id, m]));
 
   for (const l of lineas) {
@@ -600,7 +607,18 @@ export function descontarOperacionesSinEfectivo(
         'sin_clasificar';
     op.accounts.push({ code: l.code, name: l.name, renglon, neto: neto.toFixed(scale) });
     if (renglon === 'inversion' || renglon === 'financiamiento') {
-      op.amount = new Decimal(op.amount).plus(neto.abs()).toFixed(scale);
+      // Decision review #1504 · ONE TRANSACTION, ONE AMOUNT. Equipment bought
+      // with a long-term loan is one transaction of 100,000.00 with a line on
+      // each side; adding the two absolute nets disclosed it at 200,000.00.
+      // Its investing and financing lines are kept apart by side and the
+      // amount is the larger side, which for a balanced entry with one line
+      // per side is either of them. IAS 7 discloses the transaction itself,
+      // once, as the IAS 7 section of the presentation manual in the corpus says.
+      const side = sides.get(l.entry_id) ?? { debit: new Decimal(0), credit: new Decimal(0) };
+      if (neto.isPositive()) side.debit = side.debit.plus(neto);
+      else side.credit = side.credit.minus(neto);
+      sides.set(l.entry_id, side);
+      op.amount = Decimal.max(side.debit, side.credit).toFixed(scale);
     }
   }
 
@@ -634,6 +652,14 @@ export interface LineaDeFlujo {
   neto: string;
   /** Lo que ese movimiento aportó al efectivo: −neto. */
   amount: string;
+  /**
+   * Decision review #1504 · a line an asset disposal moved: in investing, the
+   * accumulated depreciation released and the gain or loss, which with the
+   * cost add up to the proceeds; in `non_cash`, the gain or loss taken out of
+   * net income, whose debit-positive net is then the movement reversed.
+   * Absent on every other line.
+   */
+  on_disposal?: true;
 }
 
 export interface SeccionDeFlujo {
@@ -682,6 +708,73 @@ export interface FlujoIndirecto {
   net_change_in_cash: string;
 }
 
+/** One line of an entry that disposed of an asset, as report-service reads it (decision review #1504). */
+export type DisposalLine = DisposalMovementRow;
+
+/**
+ * DECISION REVIEW #1504 · WHAT AN ASSET DISPOSAL MOVES, AND WHERE TO.
+ *
+ * IAS 7, in the IASB summary decision review #1504 quotes: investing is «the
+ * acquisition and disposal of long-term assets», and the indirect method
+ * adjusts profit for «items of income or expense associated with investing
+ * or financing cash flows». The corpus carries the IAS 7 section in its
+ * presentation manual, and the convergence of NIF B-2 with it in
+ * the file niif-pymes-convergencia.md. The sale of a machine, DR bank 30,000.00 ·
+ * DR accumulated depreciation 80,000.00 · CR equipment 100,000.00 · CR gain
+ * 10,000.00, is a 30,000.00 investing inflow and nothing in operating. Read
+ * account by account it was not: the released depreciation, a contra-asset,
+ * went to non-cash (−80,000.00) and the gain stayed in net income, so
+ * operating said −70,000.00 and investing +100,000.00.
+ *
+ * From the lines of the disposal entries (`queryAssetDisposalMovements`):
+ *   · the contra-asset's line leaves the account's movement and enters
+ *     investing, beside the cost: the two net to the book value;
+ *   · the gain or loss stays in net income, which must be the income
+ *     statement's, and is taken out of it by an adjustment in `non_cash`; its
+ *     movement enters investing, and investing nets to the proceeds.
+ * Every other line keeps its section: the cost is investing already, and the
+ * VAT a sale transfers is working capital. A sale and its reversal in the
+ * range cancel and print nothing, as any account that moved and came back.
+ */
+function splitDisposals(
+  movements: MovimientoDeCuenta[],
+  disposals: DisposalLine[],
+  scale: number
+): { movements: MovimientoDeCuenta[]; investing: LineaDeFlujo[]; adjustments: LineaDeFlujo[] } {
+  const released = new Map<string, { row: DisposalLine; net: Decimal }>();
+  const result = new Map<string, { row: DisposalLine; net: Decimal }>();
+  for (const d of disposals) {
+    const section = clasificarCuenta(d);
+    const target = section === 'no_monetario' ? released : section === 'resultado' ? result : null;
+    if (!target) continue;
+    target.set(d.account_id, { row: d, net: (target.get(d.account_id)?.net ?? new Decimal(0)).plus(netoDe(d)) });
+  }
+  const line = (row: DisposalLine, section: RenglonDeFlujo, net: Decimal): LineaDeFlujo => ({
+    account_id: row.account_id,
+    code: row.code,
+    name: row.name,
+    renglon: section,
+    neto: net.toFixed(scale),
+    amount: net.negated().toFixed(scale),
+    on_disposal: true,
+  });
+  const moved = (m: Map<string, { row: DisposalLine; net: Decimal }>) => [...m.values()].filter((x) => !x.net.isZero());
+  return {
+    movements: movements.map((m) => {
+      const taken = released.get(m.account_id)?.net;
+      if (!taken || taken.isZero()) return m;
+      const net = netoDe(m).minus(taken);
+      return {
+        ...m,
+        debit_total: net.isPositive() ? net.toFixed(scale) : new Decimal(0).toFixed(scale),
+        credit_total: net.isNegative() ? net.negated().toFixed(scale) : new Decimal(0).toFixed(scale),
+      };
+    }),
+    investing: [...moved(released), ...moved(result)].map(({ row, net }) => line(row, 'inversion', net)),
+    adjustments: moved(result).map(({ row, net }) => line(row, 'no_monetario', net.negated())),
+  };
+}
+
 function seccion(lineas: LineaDeFlujo[], scale: number): SeccionDeFlujo {
   const total = lineas.reduce((s, l) => s.plus(new Decimal(l.amount)), new Decimal(0));
   return { total: total.toFixed(scale), lines: lineas };
@@ -712,12 +805,18 @@ function seccion(lineas: LineaDeFlujo[], scale: number): SeccionDeFlujo {
  * (niif-marco-presentacion.md). So operating takes it out in a named line and the
  * statement adds it after the three activities: the net change in cash is
  * still the ledger's, to the cent.
+ *
+ * `disposals` are the lines of the entries that disposed of an asset in the
+ * range and moved cash (decision review #1504): `splitDisposals` says where
+ * they go.
  */
 export function construirIndirecto(
-  movimientos: MovimientoDeCuenta[],
+  accountMovements: MovimientoDeCuenta[],
   scale: number = LEDGER_SCALE,
-  cashRevaluation: MovimientoDeCuenta[] = []
+  cashRevaluation: MovimientoDeCuenta[] = [],
+  disposals: DisposalLine[] = []
 ): FlujoIndirecto {
+  const { movements, investing: disposalInvesting, adjustments } = splitDisposals(accountMovements, disposals, scale);
   const cubos: Record<RenglonDeFlujo, LineaDeFlujo[]> = {
     resultado: [],
     no_monetario: [],
@@ -727,7 +826,7 @@ export function construirIndirecto(
     sin_clasificar: [],
   };
 
-  for (const m of movimientos) {
+  for (const m of movements) {
     const neto = netoDe(m);
     // Una cuenta que se movió y volvió a su sitio no aporta nada al efectivo;
     // imprimirla en cero sólo alarga el estado.
@@ -742,6 +841,8 @@ export function construirIndirecto(
       amount: neto.negated().toFixed(scale),
     });
   }
+  cubos.no_monetario.push(...adjustments);
+  cubos.inversion.push(...disposalInvesting);
 
   const netIncome = cubos.resultado
     .reduce((s, l) => s.plus(new Decimal(l.amount)), new Decimal(0))
@@ -1014,6 +1115,23 @@ export async function getCashFlowStatement(
     scale
   );
 
+  // Decision review #1504 · the asset disposals of the range that moved cash.
+  // A disposal credits the asset's cost, an investing account, so with none
+  // moving there is nothing to ask. One that moved no cash (a write-off) left
+  // the statement whole with the non-cash transactions above and is not moved
+  // a second time.
+  const disclosed = new Set(lineasSinEfectivo.map((l) => l.entry_id));
+  const disposals = brutos.some((m) => clasificarCuenta(m) === 'inversion')
+    ? (
+        await queryAssetDisposalMovements(entityId, {
+          startDate: opts.startDate,
+          endDate: opts.endDate,
+          excludeAccountIds: cashAccountIds,
+          producer: ASSET_DISPOSAL_PRODUCER,
+        })
+      ).filter((l) => !disclosed.has(l.entry_id))
+    : [];
+
   // MNE-001-873 · what the closing revaluation and its mirror moved on cash:
   // the exchange-rate effect, which leaves operating for its own line.
   const cashRevaluation = await queryMovementFromSourceOnAccounts(entityId, {
@@ -1023,7 +1141,7 @@ export async function getCashFlowStatement(
     sourceType: FX_REVALUATION_SOURCE,
   });
 
-  const flujo = construirIndirecto(movimientos, scale, cashRevaluation);
+  const flujo = construirIndirecto(movimientos, scale, cashRevaluation, disposals);
   const autoComprobacion = autoComprobar(flujo, scale);
 
   const closing = await avisoDeCierreEnRango(
