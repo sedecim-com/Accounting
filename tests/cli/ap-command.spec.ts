@@ -2,7 +2,7 @@ import { describe, it, expect, beforeAll } from 'vitest';
 import { Command } from 'commander';
 import { auditProgram, DEUDA_DE_LLAVES, esDeudaDeLlave } from '../../src/cli/kernel/audit.js';
 import { registerVendorCommand } from '../../src/cli/vendor-command.js';
-import { registerBillCommand, parseLineSpec } from '../../src/cli/bill-command.js';
+import { registerBillCommand, parseLineSpec, ivaCreditOf } from '../../src/cli/bill-command.js';
 import { registerApCommand } from '../../src/cli/ap-command.js';
 import { riskOf, declareRisk } from '../../src/cli/kernel/risk.js';
 import { VERBS } from '../../src/cli/kernel/vocabulary.js';
@@ -285,5 +285,12 @@ describe('parseLineSpec', () => {
 
   it('refuses a fragment that is not key=value rather than guessing', () => {
     expect(() => parseLineSpec('5100,2,350')).toThrow(/key=value/);
+  });
+
+  it('reads a line\'s own VAT destination, and empty follows the account (decision review #1516)', () => {
+    expect(ivaCreditOf(parseLineSpec('account=6300;price=100;iva-credit=Exempt_Only')['iva-credit'])).toBe('exempt_only');
+    expect(ivaCreditOf('')).toBeNull();
+    expect(ivaCreditOf(undefined)).toBeNull();
+    expect(() => ivaCreditOf('exempt')).toThrow(/taxed_only, exempt_only/);
   });
 });
