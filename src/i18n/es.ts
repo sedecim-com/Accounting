@@ -812,7 +812,7 @@ export const ES: Record<keyof typeof EN, string> = {
     'Faltan tasas en «{block}» de MX para {taxYear}: {missing}. Una tasa ausente no es una tasa de cero.',
   // ---- MNE-001-976 (#91): the FIT follows Pub 15-T Worksheet 1A, part 1; see en.ts ----
   'error.FIT_W4_FIELD_INVALID':
-    'El campo {field} del Form W-4 guarda {value}, que no es lo que el formulario lleva ahí. Un W-4 es un objeto JSON: form_year es el año impreso en el formulario, un entero desde 1900; filing_status (paso 1(c)) es single, married_jointly, head_of_household o married_separately; multiple_jobs_box (paso 2(c)) y exempt son true o false; dependents_amount, other_income, deductions y extra_withholding (pasos 3, 4(a), 4(b) y 4(c)) son importes en dólares desde 0, al centavo; allowances, un entero desde 0, sólo existe en un formulario de 2019 o anterior; effective_from es una fecha, AAAA-MM-DD. Corrige el W-4 del trabajador.',
+    'El campo {field} del Form W-4 guarda {value}, que no es lo que el formulario lleva ahí. Un W-4 es un objeto JSON: form_year es el año impreso en el formulario, un entero desde 1900; filing_status (paso 1(c)) es single, married_jointly, head_of_household o married_separately; multiple_jobs_box (paso 2(c)), exempt y nonresident_alien son true o false; dependents_amount, other_income, deductions y extra_withholding (pasos 3, 4(a), 4(b) y 4(c)) son importes en dólares desde 0, al centavo; allowances, un entero desde 0, sólo existe en un formulario de 2019 o anterior; effective_from es una fecha, AAAA-MM-DD. Corrige el W-4 del trabajador.',
   'error.FIT_W4_PRE_2020_FILING_STATUS':
     'Un Form W-4 de 2019 o anterior dice Single o Married en la línea 3, y la Pub 15-T manda no usar con él la tabla de cabeza de familia; el trabajador tiene {status}. Registra el estado de la línea 3 (single o married_jointly), o el formulario de 2020 o posterior que entregó el trabajador, con su form_year.',
   'error.FIT_W4_PRE_2020_FIELD':
@@ -820,13 +820,21 @@ export const ES: Record<keyof typeof EN, string> = {
   // ---- end of MNE-001-976 ----
   // ---- MNE-001-976 (#91): the W-4 validated when captured, edited with its effective date, and the exemption claim, part 2; see en.ts ----
   'error.FIT_W4_UNKNOWN_FIELD':
-    'Un Form W-4 no tiene el campo {fields}. Sus campos son form_year, filing_status, multiple_jobs_box, dependents_amount, other_income, deductions, extra_withholding, allowances, exempt y effective_from; un campo que el formulario no tiene se rechaza, nunca se descarta. No se guardó nada.',
+    'Un Form W-4 no tiene el campo {fields}. Sus campos son form_year, filing_status, multiple_jobs_box, dependents_amount, other_income, deductions, extra_withholding, allowances, exempt, nonresident_alien y effective_from; un campo que el formulario no tiene se rechaza, nunca se descarta. No se guardó nada.',
   'error.FIT_W4_EXEMPT_WITH_STEPS':
     'Un Form W-4 que reclama la exención de retención no puede llevar también {field}: el formulario manda llenar sólo los pasos 1(a), 1(b) y 5, y la Pub 15 permite al patrón tratar un formulario así como inválido. Pide al trabajador un formulario válido.',
   'error.FIT_W4_EXEMPT_NEEDS_YEAR':
     'Un Form W-4 que reclama la exención de retención debe decir su año (form_year): la exención vale sólo para el año impreso en el formulario, y la Pub 15 manda empezar a retener si no llega uno nuevo a más tardar el 15 de febrero del año siguiente.',
   'error.FIT_W4_NOT_YET_IN_EFFECT':
     'El Form W-4 registrado surte efecto el {effective}, y este recibo se paga el {payDate}: la Pub 15 manda no ajustar la retención de periodos de pago anteriores a la fecha de efecto de un formulario nuevo. Paga el {effective} o después, o vuelve a registrar el formulario vigente ese día con su effective_from (el rastro de auditoría guarda el que se reemplazó). No se calculó nada.',
+  // ---- #1515: nonresident alien status on the W-4, and its FIT refused until the adjustment exists; see en.ts ----
+  'error.FIT_W4_NRA_EXEMPT':
+    'Un Form W-4 que declara la condición de extranjero no residente no puede reclamar la exención de retención: la Pub 15 (sección 9) dice que los extranjeros no residentes no deben reclamarla, aunque cumplan ambas condiciones. Pide al trabajador un formulario válido.',
+  'error.FIT_W4_NRA_FILING_STATUS':
+    'Un Form W-4 que declara la condición de extranjero no residente retiene como soltero, y el trabajador tiene {status}: la Pub 15 (sección 9) dice que los extranjeros no residentes piden la retención como si fueran solteros, sea cual sea su estado civil real. Registra filing_status single.',
+  'error.FIT_NRA_ADJUSTMENT_NOT_APPLIED':
+    'El Form W-4 registrado declara la condición de extranjero no residente. La Pub 15-T, «Withholding Adjustment for Nonresident Alien Employees» (ajuste de la retención de los empleados extranjeros no residentes), suma a los salarios de la línea 1a el importe de su Tabla 1 o Tabla 2 antes de calcular el impuesto federal sobre la renta, y ese ajuste aún no se aplica: retener sin él, como a un residente, retendría de menos. No se calculó nada para el recibo pagado el {payDate}. Deja al trabajador fuera de esta corrida hasta que el ajuste exista.',
+  // ---- end of #1515 ----
   'help.employee.edit.option.w4':
     'archivo JSON con el Form W-4 que entregó el trabajador; reemplaza al registrado desde su effective_from (por omisión, hoy), y el rastro de auditoría guarda el anterior',
   'payroll.employee.edit.w4_not_json': '--w4 no es JSON válido: escribe el Form W-4 como un objeto JSON. No se guardó nada.',
