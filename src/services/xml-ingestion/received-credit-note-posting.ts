@@ -10,8 +10,8 @@ import { purchaseTaxIsCost } from '../accounting/purchase-tax-cost.js';
 import { CFDIParser } from './cfdi-parser.js';
 import { extractFacts, relatedUuids } from './cfdi-facts.js';
 import {
-  PAYABLE, VENDOR_CREDIT_NOTE_SOURCE, noteVat, refusalOf, splitNoteVat, spreadCost,
-  type ReceivedCreditNoteCost, type RelatedBill,
+  PAYABLE, SPREAD_KEY, VENDOR_CREDIT_NOTE_SOURCE, planOf, splitNoteVat, spreadCost,
+  type ReceivedCreditNoteCost, type ReceivedCreditNoteSpread, type RelatedBill,
 } from './received-credit-note.js';
 
 // NOTE: its own file, not received-credit-note.ts: the lists of AP and of parked
@@ -19,9 +19,13 @@ import {
 // that leaves the lists without it.
 
 /**
- * Posts the note of a pre-registration against the one bill it names, in one
+ * Posts the note of a pre-registration against the bill it names, in one
  * transaction: the entry (source `vendor_credit_note`, the bill as its
  * `source_id`, the note's UUID as its `reference`) and the bill's balance.
+ * A note over several bills is spread as `received_credit_note_spread` says
+ * (MNE-001-898), one entry per bill, so every reader of a bill's notes
+ * (its balance as of a day, its parked VAT, a payment's release) reads its
+ * share by `source_id` as it reads a note of its own. It returns the first.
  * Run again, it returns the entry it already posted and writes nothing.
  */
 export async function postReceivedCreditNote(
@@ -47,7 +51,7 @@ export async function postReceivedCreditNote(
     // whose purchase tax is cost, the inbox and `bill approve` put the VAT in the cost of the lines.
     const { rows: bills } = await client.query<RelatedBill & { id: string; vatInCost: boolean }>(
       `SELECT b.id, b.bill_number AS "billNumber", v.tax_id AS "vendorRfc", b.status, b.currency_code AS currency,
-              b.currency_code <> $3 AS "foreignCurrency", b.amount_due::text AS "amountDue",
+              b.currency_code <> $3 AS "foreignCurrency", b.amount_due::text AS "amountDue", b.bill_date::text AS "billDate",
               b.tax_amount::text AS "taxAmount", b.total_amount::text AS "totalAmount",
               EXISTS (SELECT 1 FROM payment_applications pa WHERE pa.bill_id = b.id AND pa.unapplied_at IS NULL
                          AND pa.iva_reclass_amount IS NULL) AS "hasApplicationWithoutRelease",
@@ -59,18 +63,23 @@ export async function postReceivedCreditNote(
                                         WHERE ar.entity_id = b.entity_id AND ar.account_id = bl.account_id))), '[]'::json)
                  FROM bill_lines bl WHERE bl.bill_id = b.id) AS lines
          FROM bills b JOIN vendors v ON v.id = b.vendor_id AND v.entity_id = b.entity_id
-        WHERE b.entity_id = $1 AND upper(b.cfdi_uuid) = ANY($2::text[]) FOR UPDATE OF b`,
+        WHERE b.entity_id = $1 AND upper(b.cfdi_uuid) = ANY($2::text[])
+        ORDER BY b.bill_date, b.bill_number COLLATE "C" FOR UPDATE OF b`,
       [entityId, relatedUuids(note).map((uuid) => uuid.toUpperCase()), source.currency, Object.values(reclassRoles('received'))]
     );
-    const [bill] = bills;
-    const already = bills.length !== 1 ? null : await client.query<JournalEntry>(
+    const already = bills.length === 0 ? null : await client.query<JournalEntry>(
       `SELECT * FROM journal_entries
-        WHERE entity_id = $1 AND source_type = $2 AND source_id = $3 AND reference = $4 AND status = 'posted'`,
-      [entityId, VENDOR_CREDIT_NOTE_SOURCE, bill.id, note.uuid]
+        WHERE entity_id = $1 AND source_type = $2 AND source_id = ANY($3::uuid[]) AND reference = $4 AND status = 'posted'
+        ORDER BY entry_number COLLATE "C" LIMIT 1`,
+      [entityId, VENDOR_CREDIT_NOTE_SOURCE, bills.map((bill) => bill.id), note.uuid]
     );
-    if (already?.rows[0]) return { entry: already.rows[0], posted: false };
-    const refusal = refusalOf(note, bills);
-    if (refusal) throw new AccountingError('CFDI_REQUIERE_DECISION', refusal);
+    if (already?.rows[0]) return { entry: already.rows[0], posted: [] as JournalEntry[] };
+    // NOTE: only a note over several bills asks the key: on one bill it posts as before, whatever the answer.
+    const spread = bills.length > 1
+      ? (await getPolicy(ctx, 'received_credit_note_spread', client)).value as ReceivedCreditNoteSpread
+      : 'hold';
+    const plan = planOf(note, bills, spread);
+    if ('refusal' in plan) throw new AccountingError('CFDI_REQUIERE_DECISION', plan.refusal);
 
     // A note of a closed month reads the same key a bill does: only `periodo_actual` dates the entry today.
     const noteDay = toCalendarDate(preReg.document_date);
@@ -86,15 +95,8 @@ export async function postReceivedCreditNote(
       });
     }
 
-    const vat = noteVat(note);
-    // MNE-001-1056: the note's VAT leaves where its bill's entry put it. On an entity whose purchase tax
-    // is cost, a bill whose VAT went into the cost of its lines gets it back out of them, with the rest
-    // of the note; a bill of such an entity that holds its VAT on an account (posted before) keeps the rule below.
-    const vatInCost = purchaseTaxIsCost(source) && bill.vatInCost;
     // NOTE: an entity that does not keep Mexican books parks nothing, so its whole VAT leaves the creditable role.
-    const split = vatInCost
-      ? splitNoteVat(0, 0)
-      : splitNoteVat(vat, (await entityUsesCashBasisIva(client, entityId)) ? await receivedVatStillParked(client, entityId, bill.id) : 0);
+    const cashBasis = await entityUsesCashBasisIva(client, entityId);
     const policy = (await getPolicy(ctx, 'received_credit_note_cost', client)).value as ReceivedCreditNoteCost;
     const { from: pending, to: creditable } = reclassRoles('received');
     const roles = await client.query<{ role: string; account_id: string }>(
@@ -106,39 +108,50 @@ export async function postReceivedCreditNote(
       if (!account) throw new AccountingError('MISSING_ROLE_ACCOUNT', `The entity has no account with the role ${role}.`);
       return account.account_id;
     };
-    const description = `Credit note ${note.uuid} on bill ${bill.billNumber}` +
-      (today ? ` (note of ${noteDay}, posted today under cfdi_periodo_cerrado=periodo_actual)` : '');
-    const credits = [
-      { role: pending, amount: split.fromPending },
-      { role: creditable, amount: split.fromCreditable },
-      ...(vatInCost
-        ? spreadCost(note.total, bill.lines.map((l) => ({ ...l, amount: new Decimal(l.amount).plus(l.tax ?? 0).toFixed(4) })), policy)
-        : spreadCost(new Decimal(note.total).minus(vat), bill.lines, policy)),
-    ].filter((credit) => new Decimal(credit.amount).greaterThan(0));
-    const total = new Decimal(note.total).toFixed(4);
-    const entry = await createJournalEntry(
-      entityId, today ? new Date() : noteDay, JournalEntryType.AUTO_BILL, description,
-      [
-        { account_id: accountOf('cxp'), debit_amount: total, credit_amount: null, description },
-        ...credits.map((credit) => ({
-          account_id: 'accountId' in credit ? credit.accountId : accountOf(credit.role),
-          debit_amount: null, credit_amount: credit.amount, description,
-        })),
-      ],
-      userId,
-      { sourceType: VENDOR_CREDIT_NOTE_SOURCE, sourceId: bill.id, reference: note.uuid, autoPost: true, client }
-    );
-    // No cash was paid, so amount_paid stays; the guard is the WHERE (the row is locked, so it holds).
-    const lowered = await client.query(
-      `UPDATE bills SET amount_due = amount_due - $1, updated_at = NOW(),
-              status = CASE WHEN amount_due - $1 <= 0 THEN 'paid' ELSE status END
-        WHERE id = $2 AND entity_id = $3 AND status = ANY($4::text[]) AND amount_due >= $1`,
-      [total, bill.id, entityId, PAYABLE]
-    );
-    if (lowered.rowCount !== 1) throw new AccountingError('BILL_CHANGED', `Bill ${bill.billNumber} changed under its credit note; nothing was written.`);
-    return { entry, posted: true };
+    const entries: JournalEntry[] = [];
+    for (const { bill, total: share, vat } of plan.shares) {
+      // MNE-001-1056: the note's VAT leaves where its bill's entry put it. On an entity whose purchase tax
+      // is cost, a bill whose VAT went into the cost of its lines gets it back out of them, with the rest
+      // of the note; a bill of such an entity that holds its VAT on an account (posted before) keeps the rule below.
+      const vatInCost = purchaseTaxIsCost(source) && bill.vatInCost;
+      const split = vatInCost
+        ? splitNoteVat(0, 0)
+        : splitNoteVat(vat, cashBasis ? await receivedVatStillParked(client, entityId, bill.id) : 0);
+      const description = `Credit note ${note.uuid} on bill ${bill.billNumber}` +
+        (bills.length > 1 ? ` (${share} of ${new Decimal(note.total).toFixed(2)}, ${SPREAD_KEY}=${spread})` : '') +
+        (today ? ` (note of ${noteDay}, posted today under cfdi_periodo_cerrado=periodo_actual)` : '');
+      const credits = [
+        { role: pending, amount: split.fromPending },
+        { role: creditable, amount: split.fromCreditable },
+        ...(vatInCost
+          ? spreadCost(share, bill.lines.map((l) => ({ ...l, amount: new Decimal(l.amount).plus(l.tax ?? 0).toFixed(4) })), policy)
+          : spreadCost(new Decimal(share).minus(vat), bill.lines, policy)),
+      ].filter((credit) => new Decimal(credit.amount).greaterThan(0));
+      const total = new Decimal(share).toFixed(4);
+      entries.push(await createJournalEntry(
+        entityId, today ? new Date() : noteDay, JournalEntryType.AUTO_BILL, description,
+        [
+          { account_id: accountOf('cxp'), debit_amount: total, credit_amount: null, description },
+          ...credits.map((credit) => ({
+            account_id: 'accountId' in credit ? credit.accountId : accountOf(credit.role),
+            debit_amount: null, credit_amount: credit.amount, description,
+          })),
+        ],
+        userId,
+        { sourceType: VENDOR_CREDIT_NOTE_SOURCE, sourceId: bill.id, reference: note.uuid, autoPost: true, client }
+      ));
+      // No cash was paid, so amount_paid stays; the guard is the WHERE (the row is locked, so it holds).
+      const lowered = await client.query(
+        `UPDATE bills SET amount_due = amount_due - $1, updated_at = NOW(),
+                status = CASE WHEN amount_due - $1 <= 0 THEN 'paid' ELSE status END
+          WHERE id = $2 AND entity_id = $3 AND status = ANY($4::text[]) AND amount_due >= $1`,
+        [total, bill.id, entityId, PAYABLE]
+      );
+      if (lowered.rowCount !== 1) throw new AccountingError('BILL_CHANGED', `Bill ${bill.billNumber} changed under its credit note; nothing was written.`);
+    }
+    return { entry: entries[0], posted: entries };
   });
   // The transaction is this function's, so the attestation is too: only after the commit is the entry there.
-  if (posted) attestEntryAsync(source.tenant_id, entityId, entry.id);
+  for (const written of posted) attestEntryAsync(source.tenant_id, entityId, written.id);
   return entry;
 }
