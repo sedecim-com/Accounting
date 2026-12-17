@@ -6542,6 +6542,149 @@
         }
       }
     },
+    "/v1/payroll/employees/{id}/opening-ytd": {
+      "get": {
+        "operationId": "get_v1_payroll_employees_id_opening_ytd",
+        "tags": [
+          "payroll"
+        ],
+        "summary": "Read route (no declared risk class; GET routes default to \"lectura\").",
+        "x-permisos-requeridos": [
+          "payroll:read"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/EntidadActiva"
+          }
+        ],
+        "responses": {
+          "401": {
+            "$ref": "#/components/responses/NoAutenticado"
+          },
+          "403": {
+            "$ref": "#/components/responses/SinPermiso"
+          },
+          "500": {
+            "$ref": "#/components/responses/ErrorInterno"
+          }
+        }
+      },
+      "post": {
+        "operationId": "post_v1_payroll_employees_id_opening_ytd",
+        "tags": [
+          "payroll"
+        ],
+        "summary": "Mutating route declared \"escritura\".",
+        "x-riesgo": "escritura",
+        "x-agente-permitido": false,
+        "x-exige-marcha-seca": false,
+        "x-exige-compuerta-en-vivo": false,
+        "x-exige-llave-de-idempotencia": false,
+        "x-escribe": "payroll_opening_ytd (insert only) and audit_log; no journal entry",
+        "x-permisos-requeridos": [
+          "payroll:update"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/EntidadActiva"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "calendar_year": {
+                    "type": "integer",
+                    "minimum": 2000,
+                    "maximum": 2200
+                  },
+                  "base": {
+                    "type": "string",
+                    "enum": [
+                      "social_security",
+                      "medicare",
+                      "futa",
+                      "suta"
+                    ]
+                  },
+                  "state": {
+                    "type": "string",
+                    "minLength": 2,
+                    "maxLength": 2
+                  },
+                  "wages": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 15
+                  },
+                  "source": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 500
+                  },
+                  "reason": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 500
+                  }
+                },
+                "required": [
+                  "calendar_year",
+                  "base",
+                  "wages",
+                  "source",
+                  "reason"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "401": {
+            "$ref": "#/components/responses/NoAutenticado"
+          },
+          "403": {
+            "$ref": "#/components/responses/SinPermiso"
+          },
+          "422": {
+            "$ref": "#/components/responses/CuerpoInvalido"
+          },
+          "500": {
+            "$ref": "#/components/responses/ErrorInterno"
+          }
+        }
+      }
+    },
     "/v1/payroll/employees/{id}/terminate": {
       "post": {
         "operationId": "post_v1_payroll_employees_id_terminate",

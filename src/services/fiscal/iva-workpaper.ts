@@ -574,8 +574,9 @@ const RECEIPT_COUNTS = `cp.status <> 'void' AND NOT (cp.status = 'reversed' AND 
 
 /**
  * An allocation its receipt's reversal closed: the reversal closes them and
- * marks the receipt in one transaction, so with the same NOW(). It is no undo
- * of its own: the reversal is, and rule 3 takes nothing out for it.
+ * marks the receipt in one transaction, with the same value (its day at the
+ * time of day it was written, #1512, while an unapply writes midnight). It is
+ * no undo of its own: the reversal is, and rule 3 takes nothing out for it.
  */
 const CLOSED_BY_REVERSAL = `(cp.status = 'reversed' AND pa.unapplied_at = cp.reversed_at)`;
 
@@ -584,6 +585,14 @@ const CLOSED_BY_REVERSAL = `(cp.status = 'reversed' AND pa.unapplied_at = cp.rev
  * where the receipt had no entry to mirror. Needs `MIRROR_OF_RECEIPT`.
  */
 const REVERSED_ON = 'COALESCE(m.entry_date, cp.reversed_at::date)';
+/**
+ * Decision review #1512 · The instant the reversal was WRITTEN, which orders
+ * it against what other documents wrote: its mirror's `created_at`, from the
+ * same transaction, so the NOW() `reversed_at` held before `receipt reverse`
+ * took a date; `reversed_at` now carries the reversal's day. Needs
+ * `MIRROR_OF_RECEIPT`.
+ */
+const REVERSAL_WRITTEN = 'COALESCE(m.created_at, cp.reversed_at)';
 const MIRROR_OF_RECEIPT = `
          LEFT JOIN journal_entries o ON o.id = cp.journal_entry_id AND o.entity_id = $1
          LEFT JOIN journal_entries m ON m.id = o.reversed_by_entry_id AND m.entity_id = $1`;
@@ -637,7 +646,7 @@ const SHARE_EVENTS = `
         WHERE cp.entity_id = $1 AND cp.journal_entry_id IS NOT NULL AND ${RECEIPT_COUNTS}
           AND pa.unapplied_at IS NOT NULL AND NOT ${CLOSED_BY_REVERSAL}
        UNION ALL
-       SELECT pa.invoice_id, cp.id, -pa.amount_applied, 0, ${countedOn('cp', REVERSED_ON)}, 'reset', cp.reversed_at
+       SELECT pa.invoice_id, cp.id, -pa.amount_applied, 0, ${countedOn('cp', REVERSED_ON)}, 'reset', ${REVERSAL_WRITTEN}
          FROM payment_allocations pa
          JOIN customer_payments cp ON cp.id = pa.payment_id ${MIRROR_OF_RECEIPT}
         WHERE cp.entity_id = $1 AND cp.journal_entry_id IS NOT NULL AND ${RECEIPT_COUNTS} AND ${CLOSED_BY_REVERSAL}
@@ -1488,8 +1497,8 @@ async function uncausedRestitutions(client: pg.PoolClient, entityId: string): Pr
        JOIN journal_entries c ON c.entity_id = $1 AND c.source_type = 'receipt_reversal_iva' AND c.source_id = cp.id
                              AND c.status = 'posted' AND c.reversed_by_entry_id IS NULL
       WHERE cp.entity_id = $1 AND cp.status = 'reversed' AND cp.journal_entry_id IS NOT NULL AND ${REVERSAL_CAUSE} = 'not_collected'
-      GROUP BY cp.id, cp.payment_number, cp.reversed_at, m.entry_date
-      ORDER BY cp.reversed_at, cp.payment_number`,
+      GROUP BY cp.id, cp.payment_number, cp.reversed_at, m.entry_date, m.created_at
+      ORDER BY ${REVERSAL_WRITTEN}, cp.payment_number`,
     [entityId]
   );
   if (receipts.rows.length === 0) return out;
@@ -1497,11 +1506,11 @@ async function uncausedRestitutions(client: pg.PoolClient, entityId: string): Pr
     `SELECT DISTINCT cn.id::text, cn.credit_note_number, je.id::text AS entry_id, je.entry_number,
             je.entry_date::text AS entry_date, pa.payment_id::text
        FROM payment_allocations pa
-       JOIN customer_payments cp ON cp.id = pa.payment_id AND cp.entity_id = $1
+       JOIN customer_payments cp ON cp.id = pa.payment_id AND cp.entity_id = $1 ${MIRROR_OF_RECEIPT}
        JOIN credit_notes cn ON cn.invoice_id = pa.invoice_id AND cn.entity_id = $1 AND cn.status NOT IN ('draft', 'void')
        JOIN journal_entries je ON je.id = cn.journal_entry_id AND je.entity_id = $1 AND je.status = 'posted'
                               AND je.source_type = 'credit_note' AND je.reversed_by_entry_id IS NULL
-      WHERE pa.payment_id = ANY($2::uuid[]) AND COALESCE(pa.iva_reclass_amount, 0) > 0 AND je.created_at <= cp.reversed_at
+      WHERE pa.payment_id = ANY($2::uuid[]) AND COALESCE(pa.iva_reclass_amount, 0) > 0 AND je.created_at <= ${REVERSAL_WRITTEN}
       ORDER BY entry_date, cn.credit_note_number`,
     [entityId, receipts.rows.map((r) => r.id)]
   );
@@ -1587,7 +1596,7 @@ async function undoesAfterNotes(client: pg.PoolClient, entityId: string, month: 
        FROM (SELECT pa.invoice_id::text AS invoice_id, cp.id::text AS payment_id, cp.payment_number,
                     ${CLOSED_BY_REVERSAL} AS by_reversal,
                     (CASE WHEN ${CLOSED_BY_REVERSAL} THEN ${REVERSED_ON} ELSE pa.unapplied_at::date END)::text AS day,
-                    ${REVERSAL_CAUSE} AS cause, ${written('cp.reversed_at')} AS reversed_written,
+                    ${REVERSAL_CAUSE} AS cause, ${written(REVERSAL_WRITTEN)} AS reversed_written,
                     COALESCE(pa.iva_reclass_amount, 0) AS released
                FROM payment_allocations pa
                JOIN customer_payments cp ON cp.id = pa.payment_id AND cp.entity_id = $1 ${MIRROR_OF_RECEIPT}
@@ -1747,7 +1756,9 @@ async function reversalFindings(
        FROM customer_payments r
        JOIN payment_allocations ra ON ra.payment_id = r.id AND ra.unapplied_at = r.reversed_at
        JOIN invoices i ON i.id = ra.invoice_id AND i.entity_id = $1
-       JOIN payment_allocations pa ON pa.invoice_id = ra.invoice_id AND pa.created_at > r.reversed_at
+       LEFT JOIN journal_entries ro ON ro.id = r.journal_entry_id AND ro.entity_id = $1
+       LEFT JOIN journal_entries rm ON rm.id = ro.reversed_by_entry_id AND rm.entity_id = $1
+       JOIN payment_allocations pa ON pa.invoice_id = ra.invoice_id AND pa.created_at > COALESCE(rm.created_at, r.reversed_at)
        JOIN customer_payments cp ON cp.id = pa.payment_id AND cp.entity_id = $1
       WHERE r.entity_id = $1 AND r.status = 'reversed' AND r.journal_entry_id IS NOT NULL
         AND ${reversalCause('r')} <> 'not_collected'

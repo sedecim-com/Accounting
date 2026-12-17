@@ -80,9 +80,21 @@ export const E1_2: Criterio[] = [
     mutantes: [
       {
         archivo: 'src/services/payments/payment-service.ts',
-        de: "SET status = 'reversed', reversed_at = NOW()",
-        a: "SET status = 'void', reversed_at = NOW()",
+        de: "SET status = 'reversed', reversed_at = $4::timestamptz",
+        a: "SET status = 'void', reversed_at = $4::timestamptz",
         porque: "«reversed» degradado a «void»: ocurrió-y-rebotó es otra afirmación ante un auditor",
+      },
+      {
+        archivo: 'src/services/payments/payment-service.ts',
+        de: 'SET unapplied_at = $6::timestamptz, unapplied_by = $1, unapply_reason = $2',
+        a: 'SET unapplied_at = NOW(), unapplied_by = $1, unapply_reason = $2',
+        porque: 'receipt reverse closes on the run day again (#1512): its mirrors carry --date and the closure another day',
+      },
+      {
+        archivo: 'src/services/payments/payment-service.ts',
+        de: 'voidJournalEntryInTx(client, je.id, userId, note, date)',
+        a: 'voidJournalEntryInTx(client, je.id, userId, note)',
+        porque: 'receipt reverse mirrors on the run day again (#1512): --date reaches the closure and not the ledger',
       },
       {
         archivo: 'src/services/payments/payment-service.ts',
@@ -132,10 +144,11 @@ export const E1_2: Criterio[] = [
         return falla('el remanente a cuenta perdió una de sus tres vías: lo no aplicado volvería a colgar de la cuenta de control');
       }
       const pagos = pagosSvc;
-      if (!/voidJournalEntryInTx\(client, je\.id, userId, note\)/.test(pagos)) {
-        return falla('la reversa del cobro dejó de reflejar los asientos por la vía NIF B-1: quedaría dinero contado sin espejo');
+      // #1512: each mirror carries the reversal's date, the day the check bounced or the money went back.
+      if (!/voidJournalEntryInTx\(client, je\.id, userId, note, date\)/.test(pagos)) {
+        return falla('la reversa del cobro dejó de reflejar los asientos por la vía NIF B-1 con su fecha: quedaría dinero contado sin espejo, o el espejo en otro mes');
       }
-      if (!/SET status = 'reversed', reversed_at = NOW\(\)/.test(pagos)) {
+      if (!/SET status = 'reversed', reversed_at = \$\d+::timestamptz/.test(pagos)) {
         return falla("el cobro devuelto dejó de quedar 'reversed': se confundiría con 'void', que es otra afirmación ante un auditor");
       }
       // The closure with its reason lives in TWO paths (unapply and the
@@ -143,7 +156,8 @@ export const E1_2: Criterio[] = [
       // over the file would let one path's text stand in for the other's.
       // MNE-001-460: the unapply's closure carries the unapply's date, the
       // one its entry carries, so an "as of" balance sees both move on the
-      // same day; NOW() is accepted only in the reversal, which takes no date.
+      // same day. #1512: so does the reversal's, the day its mirrors carry
+      // (`reversalInstant`), and no closure of a customer row is NOW().
       const fn = (name: string): string => {
         const from = pagos.indexOf(`export async function ${name}(`);
         if (from < 0) return '';
@@ -152,9 +166,8 @@ export const E1_2: Criterio[] = [
       };
       const unapply = fn('unapplyCustomerPayment');
       const reverse = fn('reverseCustomerPayment');
-      const nowClosure = /SET unapplied_at = NOW\(\), unapplied_by = \$1, unapply_reason = \$2/g;
-      if (!/SET unapplied_at = NOW\(\), unapplied_by = \$1, unapply_reason = \$2/.test(reverse)) {
-        return falla('la reversa del cobro dejó de clausurar sus aplicaciones con rastro: borraría historia en lugar de cerrarla');
+      if (!/SET unapplied_at = \$\d+::timestamptz, unapplied_by = \$1, unapply_reason = \$2/.test(reverse)) {
+        return falla('la reversa del cobro dejó de clausurar sus aplicaciones con rastro y con su fecha: borraría historia, o la cerraría otro día');
       }
       if (
         !/SET unapplied_at = \$1::date, unapplied_by = \$2, unapply_reason = \$3/.test(unapply) ||
@@ -162,8 +175,8 @@ export const E1_2: Criterio[] = [
       ) {
         return falla('receipt unapply dejó de fechar su clausura con el día de su asiento: el saldo a una fecha la vería cerrar otro día');
       }
-      if ((pagos.match(nowClosure) ?? []).length !== (reverse.match(nowClosure) ?? []).length) {
-        return falla('una clausura de aplicación de cliente fuera de la reversa usa NOW(): no lleva la fecha del evento que la cierra');
+      if (/unapplied_at = NOW\(\)/.test(pagos)) {
+        return falla('una clausura de aplicación usa NOW(): no lleva la fecha del evento que la cierra');
       }
       return ok('aplicaciones con clausura fechada (nunca DELETE), IVA exacto por fila, remanente en anticipos y reversa por espejos');
     },
