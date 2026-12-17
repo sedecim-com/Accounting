@@ -290,8 +290,9 @@ describe('createBill', () => {
   it('writes the rate, the factor type and the value of the acts of each line', async () => {
     mockQuery.mockResolvedValue({ rows: [{ id: 'new' }] });
     await createBill(input);
-    expect(sql(1)).toMatch(/tax_rate, tipo_factor, valor_actos/);
-    expect(params(1).slice(-3)).toEqual(['16.00', 'tasa', '3000.0000']);
+    expect(sql(1)).toMatch(/tax_rate, tipo_factor, valor_actos, iva_credit_destination/);
+    // Decision review #1516: a line that states no destination follows its account (NULL).
+    expect(params(1).slice(-4)).toEqual(['16.00', 'tasa', '3000.0000', null]);
   });
 
   it('opens the bill as a draft, with amount_due equal to the total', async () => {
