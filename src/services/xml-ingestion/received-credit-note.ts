@@ -13,6 +13,13 @@ import { TIPO_RELACION, relationsOf } from './cfdi-facts.js';
 // credit of the note's month, the unpaid share was never creditable (LIVA
 // arts. 5 fr. III and 7; decided in #692 on 2026-11-17).
 //
+// MNE-001-898 (#1074): a note that names several bills of the entity is
+// spread over them as the panel key `received_credit_note_spread` says, and
+// each share is the note of one bill under the same rule. The CFDI does not
+// say how much of the rebate belongs to each related CFDI, so by default
+// (`hold`) the note waits and names them: no balance and no VAT moves on a
+// spread nobody chose.
+//
 // This file is the rule as pure functions. Nothing here reads or writes: the
 // posting is `postReceivedCreditNote` (received-credit-note-posting.ts).
 // ============================================================
@@ -29,9 +36,15 @@ export type ReceivedCreditNoteCost = 'bill_accounts' | 'purchase_returns';
  */
 export interface BillCostLine { accountId: string; amount: string; roles: readonly string[]; tax?: string }
 
+/** The panel key that says how a note over several bills is spread, and its three answers. */
+export const SPREAD_KEY = 'received_credit_note_spread';
+export type ReceivedCreditNoteSpread = 'hold' | 'pro_rata_by_total' | 'oldest_first';
+
 /** A bill of the entity whose UUID the note names among its related CFDI. */
 export interface RelatedBill {
   billNumber: string;
+  /** `bills.bill_date`, what `oldest_first` orders by (then the bill number). */
+  billDate?: string;
   vendorRfc: string;
   status: string;
   currency: string;
@@ -51,7 +64,14 @@ export type CostCredit =
 type RefusalReason =
   | 'not_received' | 'not_credit_note' | 'note_foreign_currency' | 'other_taxes' | 'related_bills'
   | 'bill_foreign_currency' | 'other_vendor' | 'bill_not_payable' | 'release_not_recorded'
-  | 'exceeds_balance' | 'vat_out_of_proportion' | 'capitalised_line';
+  | 'exceeds_balance' | 'vat_out_of_proportion' | 'capitalised_line'
+  | 'spread_on_hold' | 'exceeds_balances' | 'share_exceeds_balance' | 'share_vat_out_of_proportion';
+
+/** What the note takes off one of its bills: total and VAT, to the cent. */
+export interface NoteShare<B extends RelatedBill = RelatedBill> { bill: B; total: string; vat: string }
+
+/** Why the note waits, or the bills it lowers and by how much. */
+export type NotePlan<B extends RelatedBill = RelatedBill> = { refusal: ErrorMessageKey } | { shares: NoteShare<B>[] };
 
 /** NOTE: the statuses a payment accepts too (the same list in payments/payment-service.ts). */
 export const PAYABLE = ['approved', 'posted', 'partially_paid'];
@@ -70,11 +90,25 @@ export function noteVat(note: CfdiFacts): Decimal {
  * reason that holds is the one named; `bills` are the entity's bills among the
  * note's related UUIDs.
  */
-export function refusalOf(note: CfdiFacts, bills: readonly RelatedBill[]): ErrorMessageKey | null {
-  const refuse = (reason: RefusalReason, params: Record<string, string | number> = {}): ErrorMessageKey => ({
+export function refusalOf(note: CfdiFacts, bills: readonly RelatedBill[], spread: ReceivedCreditNoteSpread = 'hold'): ErrorMessageKey | null {
+  const plan = planOf(note, bills, spread);
+  return 'refusal' in plan ? plan.refusal : null;
+}
+
+/**
+ * The bills the note lowers and by how much, or why it waits. One bill takes
+ * the whole note, whatever `spread` says; several are spread by it (`hold`
+ * waits). Each share's VAT is the note's in the share's proportion, the last
+ * share taking the remainder, and must be its bill's own proportion within a
+ * cent, as the whole note is on one bill.
+ */
+export function planOf<B extends RelatedBill>(
+  note: CfdiFacts, bills: readonly B[], spread: ReceivedCreditNoteSpread = 'hold'
+): NotePlan<B> {
+  const refuse = (reason: RefusalReason, params: Record<string, string | number> = {}): NotePlan<B> => ({ refusal: {
     key: `credit_note.received.refusal.${reason}`,
     params: { note: note.uuid, ...params },
-  });
+  } });
   const money = (v: Decimal.Value): string => new Decimal(v).toFixed(2);
 
   if (note.direction !== 'recibido') {
@@ -91,35 +125,88 @@ export function refusalOf(note: CfdiFacts, bills: readonly RelatedBill[]): Error
   const otherTaxes = [note.iepsTrasladado, note.impuestosLocalesTrasladados, note.isrRetenido, note.ivaRetenido, note.impuestosLocalesRetenidos];
   if (otherTaxes.some((amount) => amount !== 0)) return refuse('other_taxes');
 
-  const [bill] = bills;
-  if (!bill || bills.length !== 1) return refuse('related_bills', { count: bills.length });
-  const named = { bill: bill.billNumber };
-  if (bill.foreignCurrency) return refuse('bill_foreign_currency', { ...named, currency: bill.currency });
-  if (bill.vendorRfc !== note.emisorRfc) {
-    return refuse('other_vendor', { ...named, issuer: note.emisorRfc, vendor: bill.vendorRfc });
+  if (bills.length === 0) return refuse('related_bills', { count: 0 });
+  for (const bill of bills) {
+    const named = { bill: bill.billNumber };
+    if (bill.foreignCurrency) return refuse('bill_foreign_currency', { ...named, currency: bill.currency });
+    if (bill.vendorRfc !== note.emisorRfc) {
+      return refuse('other_vendor', { ...named, issuer: note.emisorRfc, vendor: bill.vendorRfc });
+    }
+    if (!PAYABLE.includes(bill.status)) {
+      return refuse('bill_not_payable', { ...named, status: bill.status, payable: PAYABLE.join(', ') });
+    }
+    if (bill.hasApplicationWithoutRelease) return refuse('release_not_recorded', named);
   }
-  if (!PAYABLE.includes(bill.status)) {
-    return refuse('bill_not_payable', { ...named, status: bill.status, payable: PAYABLE.join(', ') });
-  }
-  if (bill.hasApplicationWithoutRelease) return refuse('release_not_recorded', named);
-  // NOTE: MNE-001-582 (#814). This bound is why an unapply or a reversal of a
-  // vendor payment needs no cap after a note: the note only lowers what is
-  // still owed, its VAT leaves 1135 first (`splitNoteVat`), so 1135 already
-  // holds the VAT of the balance owed again. Posting a note above the balance
-  // would bring back what MNE-001-581 caps on the issued side.
-  if (new Decimal(note.total).greaterThan(bill.amountDue)) {
-    return refuse('exceeds_balance', { ...named, total: money(note.total), due: money(bill.amountDue) });
-  }
-  // One rate of VAT on the whole bill is what lets the note's VAT be read off
-  // the bill's own proportion; a bill of mixed rates fails this by more than a cent.
+  const total = new Decimal(note.total);
+  const many = bills.length > 1;
+  const listed = { bills: bills.map((bill) => bill.billNumber).join(', ') };
+  if (many && spread === 'hold') return refuse('spread_on_hold', { ...listed, count: bills.length, key: SPREAD_KEY });
+  const owed = bills.reduce((sum, bill) => sum.plus(bill.amountDue), new Decimal(0));
+  if (many && total.greaterThan(owed)) return refuse('exceeds_balances', { ...listed, total: money(total), due: money(owed) });
+
   const vat = noteVat(note);
-  const expected = new Decimal(note.total).times(bill.taxAmount).dividedBy(bill.totalAmount);
-  if (vat.minus(expected).abs().toDecimalPlaces(LEDGER_SCALE).greaterThan(CENT)) {
-    return refuse('vat_out_of_proportion', { ...named, vat: money(vat), expected: money(expected) });
+  const shares = withVat(many ? spreadTotal(total, bills, spread) : [{ bill: bills[0], total }], total, vat);
+  for (const share of shares) {
+    const named = { bill: share.bill.billNumber };
+    const expected = share.total.times(share.bill.taxAmount).dividedBy(share.bill.totalAmount);
+    const off = share.vat.minus(expected).abs().toDecimalPlaces(LEDGER_SCALE).greaterThan(CENT);
+    // NOTE: MNE-001-582 (#814). This bound is why an unapply or a reversal of a
+    // vendor payment needs no cap after a note: the note only lowers what is
+    // still owed, its VAT leaves 1135 first (`splitNoteVat`), so 1135 already
+    // holds the VAT of the balance owed again. Posting a note above the balance
+    // would bring back what MNE-001-581 caps on the issued side.
+    // One rate of VAT on the whole bill is what lets the note's VAT be read off
+    // the bill's own proportion; a bill of mixed rates fails this by more than a cent.
+    if (!many && share.total.greaterThan(share.bill.amountDue)) {
+      return refuse('exceeds_balance', { ...named, total: money(total), due: money(share.bill.amountDue) });
+    }
+    if (!many && off) return refuse('vat_out_of_proportion', { ...named, vat: money(vat), expected: money(expected) });
+    const spreadBy = { ...named, spread, share: money(share.total) };
+    if (share.total.greaterThan(share.bill.amountDue)) {
+      return refuse('share_exceeds_balance', { ...spreadBy, due: money(share.bill.amountDue) });
+    }
+    if (off) return refuse('share_vat_out_of_proportion', { ...spreadBy, vat: money(share.vat), expected: money(expected) });
   }
-  const capitalised = bill.lines.flatMap((line) => line.roles).find((role) => CAPITALISED_ROLES.includes(role));
-  if (capitalised) return refuse('capitalised_line', { ...named, role: capitalised });
-  return null;
+  for (const bill of bills) {
+    const capitalised = bill.lines.flatMap((line) => line.roles).find((role) => CAPITALISED_ROLES.includes(role));
+    if (capitalised) return refuse('capitalised_line', { bill: bill.billNumber, role: capitalised });
+  }
+  return { shares: shares.map((share) => ({ bill: share.bill, total: money(share.total), vat: money(share.vat) })) };
+}
+
+/**
+ * The note's total over several bills. `pro_rata_by_total` by each bill's
+ * total, in the order given, the last taking the remainder; `oldest_first`
+ * fills each bill's balance from the oldest (bill date, then number). Bills
+ * left with nothing get no share.
+ */
+function spreadTotal<B extends RelatedBill>(total: Decimal, bills: readonly B[], spread: ReceivedCreditNoteSpread): Array<{ bill: B; total: Decimal }> {
+  if (spread === 'oldest_first') {
+    const key = (bill: B): string => `${bill.billDate ?? ''}\u0000${bill.billNumber}`;
+    let left = total;
+    return [...bills].sort((a, b) => (key(a) < key(b) ? -1 : key(a) > key(b) ? 1 : 0)).map((bill) => {
+      const share = Decimal.min(left, bill.amountDue);
+      left = left.minus(share);
+      return { bill, total: share };
+    }).filter((share) => share.total.greaterThan(0));
+  }
+  const weight = bills.reduce((sum, bill) => sum.plus(bill.totalAmount), new Decimal(0));
+  let left = total;
+  return bills.map((bill, index) => {
+    const share = index === bills.length - 1 ? left : total.times(bill.totalAmount).dividedBy(weight).toDecimalPlaces(2);
+    left = left.minus(share);
+    return { bill, total: share };
+  });
+}
+
+/** Each share's VAT: the note's in the share's proportion, to the cent, the last share taking the remainder. */
+function withVat<B extends RelatedBill>(shares: Array<{ bill: B; total: Decimal }>, total: Decimal, vat: Decimal): Array<{ bill: B; total: Decimal; vat: Decimal }> {
+  let left = vat;
+  return shares.map((share, index) => {
+    const part = index === shares.length - 1 || total.isZero() ? left : vat.times(share.total).dividedBy(total).toDecimalPlaces(2);
+    left = left.minus(part);
+    return { ...share, vat: part };
+  });
 }
 
 /**

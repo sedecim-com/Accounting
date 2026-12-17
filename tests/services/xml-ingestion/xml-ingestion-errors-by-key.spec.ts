@@ -147,6 +147,32 @@ describe('the sites throw the key, with the code they always had', () => {
     expect(err.localized('es')).toBe(SPANISH_AS_BEFORE[0][2]);
   });
 
+  it('#1511: a vendor with a similar name and another RFC is named in the refusal and carried in its details', () => {
+    const similar = {
+      vendor_id: '00000000-0000-4000-8000-000000000001', vendor_number: 'V-PAP',
+      company_name: 'Papelería Central SA', tax_id: 'PCE010101AAA', name_similarity: 0.62,
+    };
+    const err = new ProveedorNuevoSinAutorizar('Papeleria Central SA de CV', 'PCE990101BBB', similar);
+    expect(err).toMatchObject({
+      code: PROVEEDOR_NUEVO_SIN_AUTORIZAR,
+      details: { suggested_vendor: { tax_id: 'PCE990101BBB' }, similar_vendor: similar },
+      messageKey: { key: 'error.PROVEEDOR_NUEVO_SIN_AUTORIZAR.similar_vendor' },
+    });
+    expect(err.message).toBe(
+      'The CFDI is issued by "Papeleria Central SA de CV" (RFC PCE990101BBB), who is not in this entity\'s vendor ' +
+        'catalog. Vendor V-PAP «Papelería Central SA» (RFC PCE010101AAA) has a similar name, but the RFC on the CFDI ' +
+        'is what identifies its issuer, so nothing was booked to it. If it is the same company and its RFC on file ' +
+        'is wrong or missing, correct it with `mnemosine vendor tax set V-PAP --tax-id PCE990101BBB --reason <why>` ' +
+        'and run again. Otherwise register the issuer with `mnemosine vendor create --tax-id PCE990101BBB` and run ' +
+        'again, or repeat the command with --allow-new-vendor if you accept creating it as the receipt states it.'
+    );
+    const noRfc = new ProveedorNuevoSinAutorizar('Papeleria Central SA de CV', 'PCE990101BBB', { ...similar, tax_id: null });
+    expect(noRfc.message).toContain('Vendor V-PAP «Papelería Central SA» (no RFC on file) has a similar name');
+    expect(noRfc.localized('es')).toContain(
+      'El proveedor V-PAP «Papelería Central SA» (sin RFC registrado) tiene un nombre parecido'
+    );
+  });
+
   const plan = (over: Partial<PlanDeAsiento>): PlanDeAsiento =>
     ({
       clasificacion: { verdict: 'ready', reason: 'PUE purchase' },
