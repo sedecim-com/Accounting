@@ -724,6 +724,8 @@ mirror	memory	E4.2 agent-balance-sheet-foots	src/ai/tools/report-tools.ts	la her
 mirror	memory	E4.2 agent-balance-sheet-foots	src/ai/tools/report-tools.ts	el estado de resultados vuelve a sumar sus propios redondeos: publica 0.06 donde el libro dice 0.05
 mirror	memory	E4.2 agent-balance-sheet-foots	src/ai/tools/report-tools.ts	el detalle vuelve a salir en crudo a cuatro decimales bajo totales de dos, que es lo que tapaba el descuadre
 mirror	memory	E4.2 agent-balance-sheet-foots	src/api/rest/routes/reports.ts	el sobre REST vuelve a tirar el cuadre que su propio informe calcula
+mirror	memory	E4.2 balance-sql-copies-do-not-grow	src/services/ar/ar-controls.ts	service-sums-its-own: a service that already reads report-service writes the debit-first sum beside it, the second layer #101 is retiring
+mirror	memory	E4.2 balance-sql-copies-do-not-grow	src/ai/tools/report-tools.ts	agent-tool-sums-its-own: the credit-first sum on the bare column, outside src/services, so the ratchet watches all of src and both sign orders
 mirror	memory	E4.2 report-sections-are-identified-by-key	src/ai/tools/report-tools.ts	categoria-derivada-del-rotulo: el agente volvería a agrupar por el nombre, así que el día que se traduzca recibiría `activo_circulante` donde su manual le promete `current_assets`
 mirror	memory	E4.2 report-sections-are-identified-by-key	src/ai/tools/report-tools.ts	resultado-buscado-por-nombre: traducido el rótulo, la búsqueda no encuentra nada y `equity.result_of_the_period` desaparece del JSON sin que nada lo acuse
 mirror	memory	E4.2 report-sections-are-identified-by-key	src/services/reporting/report-service.ts	subseccion-sin-clave: la única subsección que no viene de `fs_category` se quedaría sin identidad, y quien la busque tendría que volver al rótulo
@@ -1543,6 +1545,8 @@ anchor	src/plan/criteria/e4-2.ts	de: 'await getBalanceSheet(ctx.entityId',
 anchor	src/plan/criteria/e4-2.ts	de: 'crudoGastos.reduce((s, r) => s.plus(netMovement(r))',
 anchor	src/plan/criteria/e4-2.ts	de: 'ending_balance: aEscala(',
 anchor	src/plan/criteria/e4-2.ts	de: 'out_of_balance: report.out_of_balance',
+anchor	src/plan/criteria/e4-2.ts	de: "import { queryAccountBalance, queryEntryMovementsOnAccount } from '../reporting/report-service.js';",
+anchor	src/plan/criteria/e4-2.ts	de: "import { z } from 'zod/v4';",
 anchor	src/plan/criteria/e4-2.ts	de: ' category: sub.key,',
 anchor	src/plan/criteria/e4-2.ts	de: " (x: Seccion['subsections'][number]) => x.key === 'result_of_the_period'",
 anchor	src/plan/criteria/e4-2.ts	de: " key: 'result_of_the_period',\n",
