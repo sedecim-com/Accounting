@@ -97,6 +97,7 @@ import {
   queryEntryMovementsTouching,
   queryOpeningAndMovement,
   queryEntryEffectByCounterpart,
+  queryAssetDisposalMovements,
   queryForeignBalancesByAccount,
   queryRevaluationNetByAccount,
   queryIepsParkedByInvoice, queryIepsMovedForInvoice, queryIepsKeptOnAccount, queryIepsTakenByRows,
@@ -1477,6 +1478,35 @@ describe('the residue suspects read (MNE-001-434)', () => {
   });
 });
 
+describe('decision review #1504 · the lines of the asset disposals of a range', () => {
+  it('one statement: the entries of an approved disposal draft and their mirrors, cash left out, bound to the entity', async () => {
+    const ROW = {
+      entry_id: 'je-9', entry_number: 'PD-0009', entry_date: '2026-09-15', description: 'Sale of AF-0001',
+      account_id: 'id-1290', code: '1290', name: 'Depreciación Acumulada', account_type: 'contra_asset',
+      account_subtype: null, fs_category: 'non_current_assets', cash_flow_activity: null,
+      debit_total: '80000.0000', credit_total: '0.0000',
+    };
+    mockQuery.mockResolvedValueOnce({ rows: [ROW] });
+    const r = await queryAssetDisposalMovements(ENTITY, {
+      startDate: '2026-09-01', endDate: '2026-09-30', excludeAccountIds: ['id-1111'], producer: 'mnemosine/asset-disposal',
+    });
+    expect(r).toEqual([ROW]);
+    expect(mockQuery).toHaveBeenCalledTimes(1);
+    const s = sql(0);
+    // The inner (jel JOIN je) pair, posted, in the range, the cash left out.
+    expect(s).toContain(
+      "JOIN (journal_entry_lines jel JOIN journal_entries je ON je.id = jel.journal_entry_id AND je.entity_id = $1 AND je.status = 'posted' AND je.entry_date BETWEEN $2 AND $3) ON jel.account_id = a.id WHERE a.entity_id = $1 AND NOT (a.id = ANY($4::uuid[]))"
+    );
+    // The entry, or the one it reverses, was posted by a draft of the producer
+    // with the stored reference of an asset of the entity.
+    expect(s).toContain(
+      "EXISTS (SELECT 1 FROM journal_entries o JOIN ai_drafts d ON d.id = o.source_id AND d.entity_id = $1 AND d.ai_model = $5 AND d.journal_entry_id = o.id JOIN fixed_assets fa ON fa.entity_id = $1 AND d.payload ->> 'reference' = 'asset-dispose:' || fa.id::text WHERE o.id = COALESCE(je.reverses_entry_id, je.id) AND o.entity_id = $1 AND o.source_type = 'ai_draft')"
+    );
+    expect(s).toMatch(/ORDER BY je\.entry_date, je\.entry_number COLLATE "C", a\.code COLLATE "C"$/);
+    expect(params(0)).toEqual([ENTITY, '2026-09-01', '2026-09-30', ['id-1111'], 'mnemosine/asset-disposal']);
+  });
+});
+
 // MNE-001-617 · the two ledger sums of the closing revaluation, moved here
 // verbatim from fx-revaluation.ts. Each test pins the whole statement, the
 // parameter order and the connection it runs on.
@@ -1933,9 +1963,12 @@ describe('ageing', () => {
   // MNE-001-648 (#596): a stated cutoff reads what was owed that day.
   it('receivables as of the cutoff: the balance of that day, its book value and the void after it, in one query', async () => {
     mockQuery.mockResolvedValueOnce({ rows: [] });
+    // #1504: the instants of the day are cut on the entity's calendar, its `zona_horaria`.
+    vi.mocked(getPolicy).mockResolvedValueOnce({ value: 'America/Hermosillo' } as never);
     await queryAgedReceivableRows(ENTITY, { asOfDate: '2026-08-31', reconstruct: true });
+    expect(getPolicy).toHaveBeenLastCalledWith({ tenantId: 'ten-1', entityId: ENTITY }, 'zona_horaria', undefined);
     const flat = (text: string) => text.replace(/\s+/g, ' ');
-    expect(sql(0)).toContain(flat(`CROSS JOIN LATERAL (SELECT ${amountDueAsOfSql('$2')} AS amount_due OFFSET 0) d`));
+    expect(sql(0)).toContain(flat(`CROSS JOIN LATERAL (SELECT ${amountDueAsOfSql('$2', '$4')} AS amount_due OFFSET 0) d`));
     expect(sql(0)).toContain(flat(`${bookAmountDueSql('i', '$1', 'd.amount_due')} as book_amount_due`));
     expect(sql(0)).toMatch(/ROUND\(d\.amount_due \* i\.exchange_rate, CASE \(SELECT functional_currency /);
     expect(sql(0)).toMatch(/\(\$2::date - i\.due_date\) as days_overdue/);
@@ -1943,7 +1976,7 @@ describe('ageing', () => {
     expect(sql(0)).toContain(flat(`(i.status <> ALL($3::text[]) OR (i.status = 'void' AND ${voidedAfterSql('$2')}))`));
     expect(sql(0)).toMatch(/AND d\.amount_due > 0/);
     expect(sql(0)).not.toMatch(/i\.amount_due/);
-    expect(params(0)).toEqual([ENTITY, '2026-08-31', ['draft', 'void', 'cancelled']]);
+    expect(params(0)).toEqual([ENTITY, '2026-08-31', ['draft', 'void', 'cancelled'], 'America/Hermosillo']);
     expect(mockQuery).toHaveBeenCalledTimes(1);
   });
 

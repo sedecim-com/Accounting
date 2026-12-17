@@ -268,7 +268,9 @@ jobs:
       # E1.4 closed in F06a (b59d288, 2026-09-02) and that commit did not add
       # it here, so its depreciation criterion was guarded by nothing: the
       # floor skips closed packages by design. It joins late, in #386.
-      - run: npm run plan:status -- --piso --exigir=E0.0,E0.1,E0.2,E0.3,E1.1,E1.2,E1.3,E1.4,E2.1,E2.2,E3.1,E4.1,E6.1
+      # E3.2 is back (MNE-001-974): the bulk download runs against an in-process
+      # SAT and all ten criteria are green, so the list guards it, not the floor.
+      - run: npm run plan:status -- --piso --exigir=E0.0,E0.1,E0.2,E0.3,E1.1,E1.2,E1.3,E1.4,E2.1,E2.2,E3.1,E3.2,E4.1,E6.1
       # El catálogo de comandos publica cuánto de su superficie existe ya. Ese
       # número estaba escrito a mano y duró 42 commits: decía «~30 comandos»
       # con 106 que el binario ejecuta. Ahora se genera, y esto falla ante tres
@@ -329,6 +331,12 @@ jobs:
       # would omit it without a word. It also fails when a file crosses 1000
       # lines, on purpose: that file joins the map's «read by ranges» list.
       - run: npx tsx scripts/repo-map.ts --check
+      # The command manifest (MNE-001-693): docs/command-manifest.json is
+      # generated from the Commander tree and the risk registry. A PR that adds,
+      # renames or reclassifies a command without regenerating it fails here by
+      # name (`npm run command:manifest` regenerates it), not only through a
+      # unit spec deep in the suite.
+      - run: npx tsx scripts/command-manifest.ts --check
 
   # EL ENSAYO DE LA RESTAURACIÓN (S3).
   #
@@ -585,7 +593,7 @@ jobs:
       - name: SALTADO — sin credencial no hay eval, y no se finge que lo hubo
         if: steps.credencial.outputs.hay != 'si'
         run: |
-          echo "::warning title=Eval del clasificador SALTADO::No hay secreto ANTHROPIC_API_KEY en este repositorio (o la corrida viene de un fork). El clasificador NO se midió en esta corrida."
+          echo "::warning title=Eval del clasificador SALTADO::Esta corrida no tiene credencial de proveedor. Las llaves de proveedor son de cada persona: el eval se corre en local (docs/evals/README.md, «Correrlo en local, con tu propia credencial»). El clasificador NO se midió en esta corrida."
           {
             echo "### Eval del clasificador: SALTADO"
             echo ""
@@ -593,7 +601,7 @@ jobs:
             echo "Este job está verde porque no había nada que ejecutar, **no** porque el"
             echo "clasificador haya pasado una medición."
             echo ""
-            echo "Para que juzgue de verdad: añade el secreto \`ANTHROPIC_API_KEY\` al repositorio."
+            echo "Las llaves de proveedor son de cada persona. Para medirlo de verdad, córrelo en local con tu propia credencial: docs/evals/README.md, «Correrlo en local, con tu propia credencial»."
           } >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/setup-node@v7
         if: steps.credencial.outputs.hay == 'si'

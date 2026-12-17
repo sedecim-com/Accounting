@@ -940,6 +940,17 @@ export const EN = {
     'termination_reason is invalid or missing: expected {known}. It decides whether a seniority premium is owed, which for a long-serving worker is the largest item of the severance settlement, so it has no default.',
   'error.VALIDATION_ERROR.payroll.vacation_days_taken':
     'vacation_days_taken_current_year is {value}: it must be a number of days, zero or more. A negative count would pay vacation days nobody accrued.',
+  'error.VALIDATION_ERROR.payroll.aguinaldo_paid_declared':
+    'aguinaldo_paid_declared is {value}: it must be an amount, zero or more. It is the aguinaldo of the year already paid, which comes off the proportional one.',
+  'error.VALIDATION_ERROR.payroll.aguinaldo_paid_declared_source':
+    'aguinaldo_paid_declared needs aguinaldo_paid_declared_source: say where the figure comes from (a receipt, a CFDI, the previous payroll). An aguinaldo taken off the settlement on an unsourced figure cannot be checked.',
+  // Decision review #1502: the settlement never computes on a daily wage of zero (LFT arts. 89 and 33).
+  'error.VALIDATION_ERROR.payroll.settlement_salary_missing':
+    'The settlement of {employee} ({number}) was not calculated: the employee has no annual_salary and no sbc captured, and the daily wage of LFT art. 89 comes from one of them. Capture the annual_salary and calculate again: a settlement on a daily wage of zero would waive earned wages, which LFT art. 33 makes void.',
+  'error.VALIDATION_ERROR.payroll.settlement_salary_zero':
+    'The settlement of {employee} ({number}) was not calculated: annual_salary is {value}, and the daily wage of LFT art. 89 comes from it. Correct the annual_salary and calculate again: a settlement on a daily wage of zero would waive earned wages, which LFT art. 33 makes void.',
+  'error.VALIDATION_ERROR.payroll.settlement_sbc_at_ceiling':
+    'The settlement of {employee} ({number}) was not calculated: there is no annual_salary, and the sbc of {sbc} is the LSS art. 28 ceiling of 25 UMA ({ceiling}) on {date}. A capped SBC hides the real wage, so the daily wage cannot be estimated from it. Capture the annual_salary and calculate again.',
 
   // ---- MNE-001-815 · I9 by folder, part 7b: the findings and notes of src/services/payroll (issue #151) ----
   // Rendered by the surface in its reader's language; the Spanish twin is the text each site wrote.
@@ -1936,7 +1947,7 @@ export const EN = {
   'policy.inventory_method.option.perpetuos':
     'Yes: purchases to inventory, cost on sale',
   'policy.inventory_method.option.directo':
-    'No: purchases straight to cost of sales',
+    'No: a purchase from a vendor marked as a merchandise supplier goes to cost of sales (5100); any other, to its expense account',
 
   'policy.cfdi_from_closed_period.question':
     'A CFDI from an already-closed period: in which period is it recorded?',
@@ -3748,17 +3759,17 @@ export const EN = {
   'policy.benefit_payment_correction_period.question':
     'The correction of benefits a pay run paid to wages while their provision held them: in which period is its entry dated?',
   'policy.benefit_payment_correction_period.impact':
-    'It dates the draft `npm run correct:benefit-payments` writes for `mnemosine review`; benefit-payment-correction.ts reads it for each request. The draft debits each provision and credits wages for what the census of those payments names, and only for payments of a fiscal year still open: a payment of a closed year is left out and named. With "current_period" the draft is dated today: the months of the payments keep the figures they reported. With "last_payment_month" it is dated the last day of the month of the latest payment it corrects. Under either answer the date must fall in an open period: if it does not, the request is refused and nothing is written; no period is reopened.',
+    'It dates the draft `npm run correct:benefit-payments` writes for `mnemosine review`; benefit-payment-correction.ts reads it for each request. The draft debits each provision and credits wages for what the census of those payments names, and only for payments of a fiscal year still open: a payment of a closed year is left out and named. One draft per fiscal year: a request corrects the earliest open year with payments and names the later ones. With "current_period" a draft of the year in course is dated today, and one of an earlier year not yet sealed the last day of its last open regular period, never in the current year: the months of the payments keep the figures they reported. With "last_payment_month" it is dated the last day of the month of the latest payment it corrects. Under either answer the date must fall in an open period: if it does not, the request is refused and nothing is written; no period is reopened.',
   'policy.benefit_payment_correction_period.rationale':
     'An error of the year in course is corrected in that year, against the original accounts, and nothing is edited or reopened (NIF B-1, as the register of entries of this system carries it). Dating the correction today changes no month already reported or closed, the conservative option of ADR-0006. A firm that has not reported the months concerned may prefer the entry next to the payments it corrects.',
   'policy.benefit_payment_correction_period.why':
     'The correction moves expense between months of the same year, and I cannot tell which months your firm has already reported.',
   'policy.benefit_payment_correction_period.what':
-    'With "current_period" I date the draft today. With "last_payment_month" I date it the last day of the month of the latest payment it corrects. If that day is not in an open period I refuse and write nothing.',
+    'With "current_period" I date the draft today, or, for a payment of an earlier year not yet sealed, the last day of its last open regular period. With "last_payment_month" I date it the last day of the month of the latest payment it corrects. If that day is not in an open period I refuse and write nothing.',
   'policy.benefit_payment_correction_period.if_skipped':
-    'The draft is dated today, in the open period.',
+    'The draft is dated today, in the open period; that of an earlier year, in its last open period.',
   'policy.benefit_payment_correction_period.option.current_period':
-    'Today, in the open period: no month already reported changes',
+    'Today, in the open period (an earlier year: its last open period): no month already reported changes',
   'policy.benefit_payment_correction_period.option.last_payment_month':
     'The last day of the month of the latest payment corrected, if that month is open',
   'policy.benefit_accrual_missing_at_close.question':
@@ -3799,6 +3810,8 @@ export const EN = {
     'Nothing is left to correct: the census names no payment of an open fiscal year that went to wages while its provision held it{hasPosted, select, yes {; the correction that stands is entry {entry}} other {}}{closedYears, plural, =0 {} one {. # payment of a closed fiscal year is named by the census and not drafted here: its correction goes against the results of prior years} other {. # payments of closed fiscal years are named by the census and not drafted here: their correction goes against the results of prior years}}. Nothing was written.',
   'payroll.benefit_correction.period_not_open':
     'The policy {key} is {value}, which dates the correction on {date}, and that day is not in an open period (period {period}, status {status}). Nothing was written: this never writes into a closed period and reopens none. Answer {key} with another option in mnemosine pending, or open the period first.',
+  'payroll.benefit_correction.earlier_year_not_open':
+    '{count, plural, one {Payment {entries} is} other {Payments {entries} are}} of fiscal year {year}, which has ended and is not sealed: {count, plural, one {its} other {their}} correction is dated in {year}, never in the current year, and no regular period of {year} is open to date it in. Nothing was written: this never writes into a closed period and reopens none. Open the last period of {year} and ask again; once {year} is sealed, the census names {count, plural, one {it} other {them}} as of a closed year, whose correction goes against the results of prior years.',
   'payroll.benefit_correction.reason_required':
     'A correction needs its reason: say why it is asked for (--reason). Nothing was written.',
   'payroll.benefit_correction.entity_unknown':
@@ -6691,7 +6704,8 @@ export const EN = {
   'ap.vendor.create.no_tax_id':
     'No tax id on file. A received CFDI cannot be matched to this vendor and it cannot appear in a DIOT or a 1099.',
   'ap.vendor.edit.nothing_to_change':
-    'Nothing to change. Pass --name, --contact, --email, --phone, --notes or a --diot-*, --foreign-tax-id, --country, --other-jurisdiction or --nationality flag. Payment terms are `vendor terms set`; bank details are not editable from here.',
+    'Nothing to change. Pass --name, --contact, --email, --phone, --notes, --supplies-merchandise or a --diot-*, --foreign-tax-id, --country, --other-jurisdiction or --nationality flag. Payment terms are `vendor terms set`; bank details are not editable from here.',
+  'ap.vendor.edit.supplies_merchandise_unknown': '--supplies-merchandise takes yes or no, not "{value}".',
   'ap.vendor.edit.done': '{number} updated ({fields})',
   'ap.vendor.terms.nothing_to_set': 'Nothing to set. Pass --terms, --currency, or both.',
   /** How `vendor terms set` read the terms. `net` and `discount` are `none` when the terms have neither. */
@@ -10653,6 +10667,8 @@ export const EN = {
   'help.vendor.create.option.currency': "3-letter ISO code (defaults to the entity's functional currency)",
   'help.vendor.create.option.default_account': 'default expense account, by code',
   'help.vendor.create.option.is_1099': 'flag the vendor for a US information return',
+  'help.vendor.create.option.supplies_merchandise':
+    'the vendor supplies merchandise for resale: its CFDI is asked for inventory under lleva_inventarios = perpetuos, and posts to cost of sales (5100) under directo',
   'help.vendor.create.option.json': 'JSON output',
   'help.vendor.edit.description':
     'Change the non-banking details of a vendor and its DIOT identity (the tax id is `vendor tax set`), leaving an audit row',
@@ -10662,6 +10678,8 @@ export const EN = {
   'help.vendor.edit.option.email': 'new email',
   'help.vendor.edit.option.phone': 'new phone',
   'help.vendor.edit.option.notes': 'replace the notes',
+  'help.vendor.edit.option.supplies_merchandise':
+    'yes or no: whether the vendor supplies merchandise for resale (inventory under perpetuos, cost of sales under directo)',
   'help.vendor.edit.option.reason': 'why the change was made; recorded in the audit trail',
   'help.vendor.terms.description': 'Payment terms',
   'help.vendor.terms.set.description':
