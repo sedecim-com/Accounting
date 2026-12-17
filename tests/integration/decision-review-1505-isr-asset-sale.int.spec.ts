@@ -83,7 +83,7 @@ beforeAll(async () => {
   assetNumber = asset.asset_number;
   for (const m of [1, 2, 3, 4, 5]) await runMonthlyDepreciation(f.entityId, f.periodos[m], f.userId);
   const sale = await disposeAsset(f.entityId, assetNumber, '2026-06-15', 'Sold to a synthetic buyer', f.userId, {
-    proceeds: '90000.00', proceedsAccount: '1111',
+    proceeds: '90000.00', proceedsAccount: '1111', vatTreatment: 'cfdi_to_follow',
   });
   expect(sale).toMatchObject({ accumulated: '20000.00', book_value: '80000.00', gain_loss: '10000.00' });
   const email = (await query<{ email: string }>('SELECT email FROM users WHERE id = $1', [f.userId])).rows[0].email;
