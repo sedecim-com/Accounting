@@ -1087,6 +1087,10 @@ export const ES: Record<keyof typeof EN, string> = {
     'La política diot_iva_exento_y_base vale "{value}", que no es {first}, {second} ni {third}.',
   'diot.finding.bill_without_lines':
     'El gasto {billNumber} no tiene renglones guardados, así que su IVA no se puede desglosar por tasa. La DIOT declara por tasa, no un total.',
+  'diot.finding.vat_regime_unstated':
+    'El renglón {line} del gasto {billNumber} ({amount}) no trae IVA ni declara régimen: puede ser al 0 %, exento o no objeto, y la DIOT declara cada uno en su propio campo (LIVA art. 32 fr. VIII). No se declara en ninguno. Captura el gasto con el régimen del renglón (vat=0, exento o no_objeto), o contesta diot_untaxed_line_without_regime con "leave_out".',
+  'diot.finding.vat_regime_unstated_left_out':
+    'El renglón {line} del gasto {billNumber} ({amount}) no trae IVA ni declara régimen, y queda FUERA de la DIOT por la política diot_untaxed_line_without_regime. El total declarado es menor que la actividad por ese importe.',
   'diot.finding.vendor_of_another_entity': 'Los gastos {bills} apuntan al proveedor {vendorId}, que no pertenece a esta entidad.',
   'error.DIOT_NO_ENTREGABLE.blocking_findings': 'La DIOT de {period} tiene {count} problema(s) que impiden entregarla:\n  · {findings}',
   'error.DIOT_NO_ENTREGABLE.blocking_findings.item': '[{code}] {text}',
@@ -1444,6 +1448,11 @@ export const ES: Record<keyof typeof EN, string> = {
   'error.VALIDATION_ERROR.schema.invoice_min_lines': 'Hace falta al menos 1 renglón',
   'error.VALIDATION_ERROR.schema.entry_min_lines': 'Hacen falta al menos 2 renglones',
   'error.VALIDATION_ERROR.schema.void_reason_required': 'Para anular hace falta un motivo',
+  'error.VALIDATION_ERROR.bill.vat_regime_unknown': 'Renglón {line}: "{value}" no es un régimen de IVA. Usa uno de {allowed}.',
+  'error.VALIDATION_ERROR.bill.vat_regime_tax_mismatch':
+    'El renglón {line} declara IVA al {regime} %, que son {expected} sobre su importe, y trae {tax} de impuesto.',
+  'error.VALIDATION_ERROR.bill.vat_regime_untaxed_with_tax':
+    'El renglón {line} declara el régimen {regime}, que no lleva IVA, y trae {tax} de impuesto.',
   'error.VALIDATION_ERROR.schema.date_format': 'AAAA-MM-DD',
   'error.VALIDATION_ERROR.cap.bank_transactions':
     'llegaron {received} movimientos y caben {maximum} por petición. Parte el extracto, o cárgalo con `mnemosine bank statement import`, que inserta por lotes.',
@@ -2211,6 +2220,23 @@ export const ES: Record<keyof typeof EN, string> = {
   'policy.diot_exempt_vat_and_base.option.derivar_del_subtotal':
     'Derivarla del subtotal del renglón',
   'policy.diot_exempt_vat_and_base.option.omitir_y_avisar':
+    'Dejar fuera esos renglones y listarlos',
+
+  'policy.diot_untaxed_line_without_regime.question':
+    '¿Cómo reporta la DIOT un renglón de gasto capturado sin IVA y sin régimen declarado?',
+  'policy.diot_untaxed_line_without_regime.impact':
+    'Un renglón tecleado a mano sin impuesto no dice si la compra fue al 0 %, exenta o no objeto del IVA, y la DIOT declara cada una en su propio campo. El renglón declara su régimen al capturarse (`bill create` vat=, REST vat_regime); esta respuesta gobierna los que no lo hicieron.',
+  'policy.diot_untaxed_line_without_regime.rationale':
+    'La LIVA, art. 32 fr. VIII, pide a la DIOT desglosar el valor de los actos por la tasa del impuesto, incluyendo las actividades por las que el contribuyente no está obligado al pago, y el formato de carga del SAT (Instructivo DIOT, Enero 2025, §3.5) da a los actos exentos, a los del 0 % y a los no objeto del impuesto su propio campo. El impuesto cero es común a los tres, así que meter el renglón en cualquiera afirma un hecho que nadie capturó. Detenerse nombra el renglón; dejarlo fuera subestima el total que la autoridad concilia contra la declaración de IVA.',
+  'policy.diot_untaxed_line_without_regime.why':
+    'Una compra capturada sin impuesto puede ser al 0 %, exenta o no objeto, y la DIOT pregunta cuál; la casilla del 0 % se la quedaba por omisión.',
+  'policy.diot_untaxed_line_without_regime.what':
+    'Me detengo y nombro los renglones de gasto sin régimen, en vez de elegirles una casilla.',
+  'policy.diot_untaxed_line_without_regime.if_skipped':
+    'Me detengo y nombro cada renglón sin régimen.',
+  'policy.diot_untaxed_line_without_regime.option.block':
+    'Negar la DIOT del mes y nombrar cada uno de esos renglones',
+  'policy.diot_untaxed_line_without_regime.option.leave_out':
     'Dejar fuera esos renglones y listarlos',
 
   'policy.diot_creditable_iva_proportion.question':
@@ -5752,6 +5778,7 @@ export const ES: Record<keyof typeof EN, string> = {
   'fiscal_mx.diot.header.by_default': '(omisión)',
   'fiscal_mx.diot.totals.rate_8': '8 % (frontera)',
   'fiscal_mx.diot.totals.exempt': 'exento',
+  'fiscal_mx.diot.totals.not_subject': 'no objeto',
   'fiscal_mx.diot.totals.other': 'otras ({label})',
   'fiscal_mx.diot.totals.creditable_paid': 'IVA acreditable pagado en el mes',
   'fiscal_mx.diot.totals.not_creditable_paid': 'IVA no acreditable pagado',
@@ -6041,6 +6068,8 @@ export const ES: Record<keyof typeof EN, string> = {
     'tax= es el MONTO del IVA de la línea, no la tasa; usa tax-amount= para que quede explícito. tax= deja de aceptarse en la versión {version}.',
   'ap.bill.create.done': '· {subtotal} + {tax} IVA = {total} {currency} · vence {due}',
   'ap.bill.create.draft_note': 'Estado draft: nada está en el mayor hasta `bill approve`.',
+  'ap.bill.create.vat_regime_unstated':
+    'Los renglones {lines} no traen IVA ni declaran régimen: la DIOT preguntará si son al 0 %, exentos o no objeto. Pon vat=0, vat=exento o vat=no_objeto en el renglón para decirlo.',
   'ap.bill.create.file_unreadable': 'No se puede leer --from-file "{path}".',
   'ap.bill.create.file_not_json': '--from-file "{path}" no es JSON válido: {message}',
   'ap.bill.create.file_not_object': '--from-file "{path}" debe contener un objeto JSON con un arreglo "lines".',
@@ -8284,7 +8313,8 @@ export const ES: Record<keyof typeof EN, string> = {
   'help.filing.workpaper.generate.option.ptu_paid':
     'PTU pagada en el ejercicio (ISR), la captura una persona; obligatoria desde el pago de mayo, 0 si no se pagó',
   'help.filing.workpaper.generate.option.prior_provisional':
-    'ISR provisional ya pagado en el ejercicio (ISR), lo captura una persona',
+    'pagos provisionales de ISR ya hechos en el ejercicio (ISR) en lugar de los que dan las declaraciones registradas con `filing record --form isr`; pide --prior-provisional-reason',
+  'help.filing.workpaper.generate.option.prior_provisional_reason': 'por qué se sobrescriben los pagos provisionales ya hechos; se muestra en su renglón',
   'help.filing.workpaper.generate.option.prior_balance':
     'saldo a favor de periodos anteriores (IVA) en lugar del que dan las declaraciones registradas con `filing record`; pide --prior-balance-reason',
   'help.filing.workpaper.generate.option.prior_balance_reason': 'por qué se sobrescribe el saldo a favor; se muestra en su renglón',
@@ -8295,8 +8325,10 @@ export const ES: Record<keyof typeof EN, string> = {
     '    mnemosine filing workpaper generate --period 2026-05 --ptu-paid 0\n' +
     '  Sólo el IVA, el papel completo (con las pólizas) como JSON en un archivo:\n' +
     '    mnemosine filing workpaper generate --period 2026-05 --form iva --json -o papel-2026-05.json\n' +
-    '  El ISR con la PTU pagada en el ejercicio y los pagos provisionales ya hechos:\n' +
-    '    mnemosine filing workpaper generate --period 2026-05 --form isr --ptu-paid 24000 --prior-provisional 15000.40\n' +
+    '  El ISR con la PTU pagada en el ejercicio; los pagos ya hechos salen de las declaraciones registradas con `filing record --form isr`:\n' +
+    '    mnemosine filing workpaper generate --period 2026-05 --form isr --ptu-paid 24000\n' +
+    '  El ISR con los pagos ya hechos que da una persona en su lugar:\n' +
+    '    mnemosine filing workpaper generate --period 2026-05 --form isr --ptu-paid 24000 --prior-provisional 15000.40 --prior-provisional-reason "pagos presentados antes del sistema"\n' +
     '  El IVA con un saldo a favor que da una persona en lugar del que dan las declaraciones presentadas:\n' +
     '    mnemosine filing workpaper generate --period 2026-05 --form iva --prior-balance 3000 --prior-balance-reason "declaración anterior al sistema"\n' +
     '  El IVA de mayo acreditando lo retenido a proveedores en abril, enterado con la declaración de ese acuse:\n' +
@@ -8309,6 +8341,14 @@ export const ES: Record<keyof typeof EN, string> = {
   'filing.workpaper.more_entries': '+{count} más',
   'filing.workpaper.prior_balance_override_incomplete':
     'Sobrescribir el saldo a favor de periodos anteriores pide el importe y su motivo, los dos (--prior-balance y --prior-balance-reason).',
+  // ==== MNE-001-912 · the provisional payments already made, from the record of filed returns (issue #308) ====
+  'filing.workpaper.prior_provisional_override_incomplete':
+    'Sobrescribir los pagos provisionales ya hechos pide el importe y su motivo, los dos (--prior-provisional y --prior-provisional-reason).',
+  'filing.workpaper.isr.finding_prior_provisional_override':
+    'Los pagos provisionales ya hechos en {year} los capturó una persona: {value}, con el motivo «{reason}». Las declaraciones registradas con `filing record --form isr` daban {proposed} ({returns}).',
+  'filing.workpaper.isr.finding_prior_provisional_unpaid':
+    'La declaración de ISR provisional {acuse} de {period} determinó {payable}, y su mes registra {paid} pagados. El papel resta el pago que determinó cada declaración (LISR art. 14 fr. III): lo que no se pagó se sigue debiendo, con sus recargos (CFF art. 21). Si se cubrió de otro modo, como una compensación, aquí no cambia nada.',
+  // ==== end of MNE-001-912 ====
   // ==== MNE-001-909 · the IVA withheld to a vendor is credited after its remittance (issue #1075) ====
   'help.filing.workpaper.generate.option.withheld_vat_remitted':
     'IVA retenido a proveedores en el mes anterior, que esta declaración acredita (IVA): ese mes y el acuse de la declaración que lo enteró',
@@ -8356,8 +8396,8 @@ export const ES: Record<keyof typeof EN, string> = {
   // ==== end of decision review #1507 ====
   // ==== MNE-001-577 · filing record (issue #308, part 3/3) ====
   'help.filing.record.description':
-    'Registra una declaración mensual de IVA ya presentada en el portal del SAT: su acuse, lo que quedó a cargo o a favor, su pago y los saldos que acreditó',
-  'help.filing.record.option.form': 'qué declaración es: {forms} (el IVA mensual)',
+    'Registra una declaración mensual de IVA o de ISR provisional ya presentada en el portal del SAT: su acuse, lo que quedó a cargo o a favor, su pago y, en el IVA, los saldos que acreditó',
+  'help.filing.record.option.form': 'qué declaración es: {forms} (iva el IVA mensual, isr el ISR provisional)',
   'help.filing.record.option.period': 'mes que cubre la declaración',
   'help.filing.record.option.filed_on': 'día en que se presentó (AAAA-MM-DD), después de que termina su mes',
   'help.filing.record.option.acuse': 'número de operación del acuse: así nombra el registro a esta declaración',
@@ -8367,7 +8407,7 @@ export const ES: Record<keyof typeof EN, string> = {
   'help.filing.record.option.paid': 'lo que se pagó con la línea de captura; va con --paid-on',
   'help.filing.record.option.paid_on': 'día en que se pagó (AAAA-MM-DD), el de la presentación o después; va con --paid',
   'help.filing.record.option.credit':
-    'un saldo a favor anterior que esta declaración acreditó (LIVA art. 6), como el acuse de la declaración que lo dejó y el importe; repítela por cada uno',
+    'un saldo a favor anterior que esta declaración de IVA acreditó (LIVA art. 6), como el acuse de la declaración que lo dejó y el importe; repítela por cada uno',
   'help.filing.record.footer':
     'Esto registra una declaración que una persona ya presentó. No envía nada al SAT, y una declaración registrada nunca se edita: cada declaración presentada es un renglón nuevo.\n' +
     'Una complementaria se registra con `mnemosine filing correct`.\n' +
@@ -8375,8 +8415,10 @@ export const ES: Record<keyof typeof EN, string> = {
     '  Ver el renglón que dejaría la declaración de julio, con su saldo a favor, sin escribir nada:\n' +
     '    mnemosine filing record --form iva --period 2026-07 --filed-on 2026-08-14 --acuse OP-0701 --in-favor 5000.00 --dry-run\n' +
     '  Agosto: 8,000.00 de IVA menos 3,000.00 acreditados de julio, 5,000.00 a cargo pagados al día siguiente:\n' +
-    '    mnemosine filing record --form iva --period 2026-08 --filed-on 2026-09-15 --acuse OP-0801 --capture-line LC-0801 --payable 5000.00 --paid 5000.00 --paid-on 2026-09-16 --credit OP-0701:3000.00 --json',
-  'filing.record.form_invalid': '--form "{value}" no es una declaración que este comando registre: usa {forms}. El ISR provisional todavía no se registra. No se escribió nada.',
+    '    mnemosine filing record --form iva --period 2026-08 --filed-on 2026-09-15 --acuse OP-0801 --capture-line LC-0801 --payable 5000.00 --paid 5000.00 --paid-on 2026-09-16 --credit OP-0701:3000.00 --json\n' +
+    '  El ISR provisional de enero, 12,000.00 a cargo pagados ese día; el papel de trabajo de febrero lo toma como pago ya hecho (LISR art. 14 fr. III):\n' +
+    '    mnemosine filing record --form isr --period 2026-01 --filed-on 2026-02-17 --acuse OP-ISR-0101 --capture-line LC-ISR-0101 --payable 12000.00 --paid 12000.00 --paid-on 2026-02-17',
+  'filing.record.form_invalid': '--form "{value}" no es una declaración que este comando registre: usa {forms}. No se escribió nada.',
   'filing.record.period_invalid': '--period "{value}" no es un mes: usa AAAA-MM (por ejemplo 2026-08). No se escribió nada.',
   'filing.record.date_invalid': '{flag} "{value}" no es un día real: usa AAAA-MM-DD (por ejemplo 2026-09-15). No se escribió nada.',
   'filing.record.acuse_required': 'Falta --acuse: el número de operación del acuse es como el registro nombra a una declaración. No se escribió nada.',
@@ -8392,12 +8434,12 @@ export const ES: Record<keyof typeof EN, string> = {
   'filing.record.recorded': 'Registrada: {acuse} es la declaración vigente de {period}. No se envió nada al SAT.',
   // ==== MNE-001-629 · filing correct (issue #308) ====
   'help.filing.correct.description':
-    'Registra una declaración complementaria mensual de IVA ya presentada en el portal del SAT, ligada a la declaración que sustituye; las dos se conservan',
+    'Registra una declaración complementaria mensual de IVA o de ISR provisional ya presentada en el portal del SAT, ligada a la declaración que sustituye; las dos se conservan',
   'help.filing.correct.option.replaces': 'acuse de la declaración vigente que ésta sustituye: la última presentada de ese mes',
   'help.filing.correct.footer':
     'Esto registra una complementaria que una persona ya presentó (CFF art. 32). No envía nada al SAT.\n' +
     'La declaración que sustituye se queda en el registro. Desde ahora el mes se lee de la complementaria, y los papeles de trabajo posteriores toman de ella su saldo a favor.\n' +
-    'Una complementaria vuelve a decir todas las cifras: repite cada --credit de la declaración que sustituye, o ésta no acredita nada. --paid es lo que se pagó con la línea de captura de esta declaración.\n' +
+    'Una complementaria vuelve a decir todas las cifras: repite cada --credit de la declaración que sustituye, o ésta no acredita nada. Un acreditamiento que falta o baja se registra como se dio, con un aviso que lo nombra. --paid es lo que se pagó con la línea de captura de esta declaración.\n' +
     'Se niega cuando deja menos saldo a favor del que meses posteriores ya acreditaron: corrige primero esas declaraciones.\n' +
     '\nEjemplos:\n' +
     '  Ver el renglón que dejaría la complementaria de julio, con 4,200.00 a favor donde se declararon 5,000.00, sin escribir nada:\n' +
@@ -8406,6 +8448,9 @@ export const ES: Record<keyof typeof EN, string> = {
     '    mnemosine filing correct --form iva --period 2026-08 --replaces OP-0801 --filed-on 2026-10-02 --acuse OP-0802 --capture-line LC-0802 --payable 5500.00 --paid 500.00 --paid-on 2026-10-02 --credit OP-0701:3000.00 --json',
   'filing.correct.replaces_required': 'Falta --replaces: da el acuse de la declaración vigente que esta complementaria sustituye. La primera declaración de un mes se registra con `mnemosine filing record`. No se escribió nada.',
   'filing.correct.recorded': 'Registrada: {acuse} sustituye a {replaced} y es la declaración vigente de {period}. Las dos se conservan. No se envió nada al SAT.',
+  // MNE-001-749 (issue #1321)
+  'filing.correct.credit_left_out':
+    'Aviso: la declaración {replacedReturn}, que ésta sustituye, acreditó {replaced} del saldo de {sourcePeriod} ({acuse}); esta complementaria acredita {amended}. Una complementaria vuelve a decir cada acreditamiento (CFF art. 32): lo que deja fuera se lee otra vez como disponible. Si eso es lo que corrige, no hace falta nada más.',
   // ==== MNE-001-980 · filing prepare: the Form 941 line by line (issue #1084) ====
   'help.filing.prepare.description':
     'Prepara una declaración patronal de EE. UU. renglón por renglón con las corridas aprobadas, y la guarda como la única de su trimestre o su año hasta que se presente',
@@ -8678,7 +8723,7 @@ export const ES: Record<keyof typeof EN, string> = {
   'income_tax_input.year_out_of_range': 'El ejercicio de la declaración fuente va de {min} a {max}: {year} queda fuera.',
   'income_tax_input.filed_on_not_a_day': '"{value}" no es un día real (AAAA-MM-DD): no puede ser la fecha de presentación de la declaración.',
   'income_tax_input.value_too_large': '"{value}" no cabe: una cifra tiene a lo más quince dígitos antes del punto.',
-  'filed_return.obligation_not_written': 'Por ahora sólo se registra la declaración mensual del IVA: "{value}" no lo es. No se escribió nada.',
+  'filed_return.credits_not_for_obligation': 'Una declaración {obligation} no acredita saldos a favor anteriores: acreditarlos es del IVA mensual (LIVA art. 6). No se escribió nada.',
   'filed_return.obligation_invalid': '"{value}" no es una obligación del registro de declaraciones presentadas: usa {obligations}.',
   'filed_return.period_invalid': '"{value}" no es un mes: usa AAAA-MM (por ejemplo 2026-08).',
   'filed_return.filed_on_not_a_day': 'La fecha de presentación "{value}" no es un día real: usa AAAA-MM-DD (por ejemplo 2026-09-15). No se escribió nada.',
@@ -11552,4 +11597,22 @@ export const ES: Record<keyof typeof EN, string> = {
   'cli.lang.unset.done': 'Se quitó tu elección de idioma ({keys}) de {file}.',
   'cli.lang.unset.nothing': 'No hay elección de idioma guardada en {file}; no hay nada que quitar.',
   'cli.lang.unset_with_language': '--unset no lleva idioma: quita tu elección guardada (llegó «{language}»).',
+  // MNE-001-1203 · the cost replay of one item (src/services/inventory/costing.ts).
+  'inventory.costing.duplicate_id': 'El movimiento {movement} aparece dos veces en la repetición de un artículo; cada movimiento se repite una vez.',
+  'inventory.costing.duplicate_seq':
+    'Los movimientos {other} y {movement} comparten el orden de captura {seq}; desempata dentro de una fecha, así que cada movimiento de un artículo lleva el suyo.',
+  'inventory.costing.kind_not_replayed':
+    'El movimiento {movement} es un {kind}; la repetición del costo sólo maneja movimientos opening, receipt, sale, sale_return y recost.',
+  'inventory.costing.bad_date': 'El movimiento {movement} tiene la fecha «{date}»; la fecha de un movimiento se escribe AAAA-MM-DD.',
+  'inventory.costing.quantity_too_fine':
+    'El movimiento {movement} tiene la cantidad «{quantity}»; una cantidad es un número con cuatro decimales a lo más.',
+  'inventory.costing.value_too_fine':
+    'El movimiento {movement} tiene el valor «{value}»; un costo posteado es un número al centavo, nunca más fino.',
+  'inventory.costing.wrong_sign': 'El movimiento {movement} es un {kind} con cantidad {quantity} y valor {value}, un signo que ese tipo no admite.',
+  'inventory.costing.recost_target_unknown':
+    'El recosteo {movement} corrige {target}, que no es un movimiento de este artículo que pueda corregir.',
+  'inventory.costing.return_sale_unknown': 'La devolución {movement} revierte {sale}, que no es una venta de este artículo.',
+  'inventory.costing.return_before_sale': 'La devolución {movement} tiene fecha anterior a la venta {sale} que revierte.',
+  'inventory.costing.return_exceeds_sale':
+    'La devolución {movement} regresa {quantity} unidades de la venta {sale}, a la que le quedan {left} por devolver.',
 };
