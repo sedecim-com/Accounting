@@ -37,6 +37,13 @@ vi.mock('../../../src/services/reporting/criterio-archivadas.js', async (importO
   };
 });
 
+// The aging as of a date reads its instants on the entity's calendar (#1504);
+// the zone has its own tests, and here these tests count report queries.
+vi.mock('../../../src/services/policy/today.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../src/services/policy/today.js')>()),
+  zoneForEntity: vi.fn(async () => 'America/Mexico_City'),
+}));
+
 import { buildTools, MAX_TOOL_RESULT_CHARS } from '../../../src/ai/tools/index.js';
 import { query } from '../../../src/database/connection.js';
 import type { AgentContext } from '../../../src/ai/context.js';
