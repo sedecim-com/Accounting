@@ -96,6 +96,7 @@
       "src/services/accruals/provisions-run.ts",
       "src/services/accruals/amortization-run.ts",
       "src/services/accruals/prepaid-service.ts",
+      "src/services/accruals/schedule-cancellation.ts",
       "src/services/assets/depreciation.ts",
       "src/services/assets/asset-service.ts",
       "src/services/accounting/closing-conductor.ts",
@@ -166,7 +167,7 @@
     "src/services/accounting/ar-ap-posting.ts": "180e530ac5152dc2e723a39d0a75ac3877f79d00",
     "src/ai/providers/index.ts": "a1eb62c57a08de42feb868c7ede22a3ca60e9503",
     "src/ai/providers/config.ts": "9a33e2eb753f789e71a1d0052a52ad7f6a96b416",
-    "src/ai/draft-service.ts": "e366d3c3e9fd399426829c33e4700269922f67be",
+    "src/ai/draft-service.ts": "057e8f592175f6747665f9c9dc91d8473338bde2",
     "src/ai/question-service.ts": "8cbfe1b2ca688f2e04e8cf31af7a3a86b8fdb4d4",
     "src/ai/budget.ts": "501401dcfc093c50e86ab33976d41ba7805010b6",
     "src/ai/floor.ts": "f1a5ebed1e5d3e8f4bdea31b831c812d86e4c6b7",
@@ -196,6 +197,7 @@
     "src/services/payroll/common/paycheck-service.ts": "1b2822882db681691af2f348da1cda5fae2e9eeb",
     "src/services/payroll/mx/cfdi-nomina-generator.ts": "4d04fef4e7886cb7eec6ab2db84d26e7759127eb",
     "src/services/fiscal/provisional-isr-asset-sales.ts": "2e63a4ee6668eb908baed19d2335230b18cef382",
-    "src/services/fiscal/provisional-income-tax.ts": "57473fa106481de367cb485f506a8e717e6d46e3"
+    "src/services/fiscal/provisional-income-tax.ts": "57473fa106481de367cb485f506a8e717e6d46e3",
+    "src/services/accruals/schedule-cancellation.ts": "946a070a1201aa5c7d628cc3a10249db1b14d2ba"
   }
 }

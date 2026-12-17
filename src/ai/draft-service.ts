@@ -12,6 +12,7 @@ import { registerInvoiceFromApprovedDraft } from '../services/xml-ingestion/issu
 import { linkPayRunEntry, payRunOfDraft } from '../services/payroll/common/pay-run-entry-link.js';
 import { yearEndPeriodOfDraft } from '../services/accruals/income-tax-provision-link.js';
 import { assetOfDisposalDraft, closeDisposedAsset, type DisposalSale } from '../services/assets/asset-disposal-link.js';
+import { closeCancelledSchedule, scheduleOfCancellationDraft } from '../services/accruals/schedule-cancellation-link.js';
 import {
   sujetoAutenticado,
   decidirSujeto,
@@ -922,6 +923,16 @@ async function approveDraftInternal(
         assetId: disposedAssetId, tenantId: ctx.tenantId, entityId: ctx.entityId, userId: reviewer.userId,
         entryId: entry.id, entryNumber: entry.entry_number, preRegistrationId: origin?.pre_registration_id ?? null,
         proposedDate: draft.payload.entry_date, sale: draft.payload.sale ?? null,
+        approved: approvedPayload,
+      });
+    }
+    // MNE-001-888: a cancellation draft (read from the STORED payload, as the
+    // disposal's) leaves its schedule `cancelled` in this same transaction.
+    const cancelledScheduleId = scheduleOfCancellationDraft(draft);
+    if (cancelledScheduleId) {
+      await closeCancelledSchedule(client, {
+        scheduleId: cancelledScheduleId, tenantId: ctx.tenantId, entityId: ctx.entityId, userId: reviewer.userId,
+        entryNumber: entry.entry_number, proposedDate: draft.payload.entry_date, reason: draft.user_request,
         approved: approvedPayload,
       });
     }
