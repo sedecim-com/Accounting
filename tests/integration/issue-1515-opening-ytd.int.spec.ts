@@ -17,7 +17,7 @@ import { encrypt } from '../../src/utils/encryption.js';
 // $200,000 in a calendar year»; FUTA «applies to the first $7,000 you pay to
 // each employee as wages during the year». The year-to-date read only the
 // paychecks of runs calculated here, so a mid-year adoption taxed the same
-// base twice. The opening figures (migration 380) are added by both readers.
+// base twice. The opening figures (migration 381) are added by both readers.
 //
 // Hand figures (2026 law; one monthly run paid 2026-07-31, the first here):
 //   A · FUTA 7,000 × 0.6 %: 7,000.00 paid before, 2,000.00 now → 0.00
