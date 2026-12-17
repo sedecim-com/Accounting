@@ -2374,6 +2374,33 @@ export const POLICY_CATALOG: PolicySpec[] = [
     priority: 57,
   },
   {
+    // MNE-001-868 (#1068) · What a soft-closed period still takes. Readers:
+    // `readSoftClosePosting` (soft-close-posting.ts), through
+    // `judgeSoftClosedPosting`, which posting.ts calls on both doors to the
+    // ledger and validation.ts calls for entry check.
+    key: 'soft_close_posting',
+    textKey: 'soft_close_posting',
+    category: 'contable',
+    question:
+      'A soft-closed period has passed its checklist: what can still be posted into it?',
+    impact:
+      'Governs what posting takes into a period in soft_close; posting.ts reads it on entry post, on every entry an engine creates and posts, and validation.ts reads it for entry check. With "adjustments_and_engines" an entry typed adjusting or closing posts, and so does an entry an engine of the system computed (a document, the closing revaluation, the accruals, depreciation, the mirror of a reversal); any other entry a person wrote, an imported batch or an approved AI draft among them, is refused naming the period, this key and the remedy. With "anything_with_warning" every entry posts and the validator warns, as before this key. With "nothing" no entry posts until the period is reopened. The year-end entries the hard close itself posts are never refused. hard_close and locked refuse everything and a future period warns, whatever the answer.',
+    options: [
+      { value: 'adjustments_and_engines', label: 'Adjustments and engines: adjusting and closing entries and the engines\' entries post; the rest is refused' },
+      { value: 'anything_with_warning', label: 'Anything, with a warning: every entry posts and the validator warns' },
+      { value: 'nothing', label: 'Nothing: no entry posts until the period is reopened' },
+    ],
+    defaultValue: 'adjustments_and_engines',
+    defaultRationale:
+      'NIF A-1, chapter 20 (accrual), as the validation manual of this system carries it for the period rule, books each effect in the period where it belongs, and the close is the internal control that says a period was reviewed. A soft close is that review: an entry a person writes into the month afterwards changes figures the checklist already passed, and the stored checklist no longer describes the month. Taking only adjusting and closing entries and the entries an engine computes, unless the firm answers otherwise, is the conservative option of ADR-0006; "anything_with_warning" is for a firm that keeps the month open to every entry until the hard close, and "nothing" for one that reopens the month for any change.',
+    whyAsking:
+      'A soft close says the month passed its checklist, but the month can still take entries until the hard close. Firms differ on what may still enter: only the adjustments, everything, or nothing. I need to know what a soft-closed month takes.',
+    whatIDo:
+      'With "adjustments_and_engines" I post adjusting and closing entries and the entries an engine computes, and refuse the rest naming the period. With "anything_with_warning" I post everything and warn. With "nothing" I refuse every entry until the period is reopened.',
+    ifSkipped: 'I take only adjusting and closing entries and the entries an engine computes into a soft-closed period.',
+    priority: 57,
+  },
+  {
     // MNE-001-862 (#1066) · The cent between a foreign document's converted
     // lines and its converted total. Readers: `conversionCentLine`
     // (ar-ap-posting.ts), only when there is a cent; and, for what the fractions of

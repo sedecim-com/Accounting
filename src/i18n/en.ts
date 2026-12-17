@@ -236,6 +236,9 @@ export const EN = {
   'error.ENTRY_VOID.post': 'Cannot post a voided entry',
   'error.PERIOD_NOT_FOUND.posting': 'Fiscal period not found while posting',
   'error.PERIOD_CLOSED.in_flight': "{period} is '{status}': it closed while this entry was in flight; nothing was posted",
+  /** MNE-001-868: what `soft_close_posting` does not take into a soft-closed period; the remedy follows the answer. */
+  'error.PERIOD_CLOSED.soft_close':
+    '{period} is in soft close and {policy} is "{value}": {value, select, nothing {no entry posts into it until it is reopened} other {only adjusting and closing entries and the entries an engine computes post into it, and this one is a {type} entry}}. Reopen the period (mnemosine period reopen "{period}" --reason ...){value, select, nothing { or answer {policy} otherwise in the panel} other { or post it as an adjusting entry (--type adjusting)}}; nothing was posted.',
   'error.ENTRY_NOT_POSTED':
     "Only posted entries can be reversed; {entry} is '{status}' and never touched the ledger — reject or void it instead",
   'error.ALREADY_REVERSED': 'Entry {entry} already has a reversal — reversing again would corrupt balances',
@@ -3060,6 +3063,24 @@ export const EN = {
     'Block: refuse the close until the revaluation is run',
   'policy.fx_revaluation_missing_at_close.option.warn':
     'Warn: close it and name the balances not revalued',
+  'policy.soft_close_posting.question':
+    'A soft-closed period has passed its checklist: what can still be posted into it?',
+  'policy.soft_close_posting.impact':
+    'Governs what posting takes into a period in soft_close; posting.ts reads it on entry post, on every entry an engine creates and posts, and validation.ts reads it for entry check. With "adjustments_and_engines" an entry typed adjusting or closing posts, and so does an entry an engine of the system computed (a document, the closing revaluation, the accruals, depreciation, the mirror of a reversal); any other entry a person wrote, an imported batch or an approved AI draft among them, is refused naming the period, this key and the remedy. With "anything_with_warning" every entry posts and the validator warns, as before this key. With "nothing" no entry posts until the period is reopened. The year-end entries the hard close itself posts are never refused. hard_close and locked refuse everything and a future period warns, whatever the answer.',
+  'policy.soft_close_posting.rationale':
+    'NIF A-1, chapter 20 (accrual), as the validation manual of this system carries it for the period rule, books each effect in the period where it belongs, and the close is the internal control that says a period was reviewed. A soft close is that review: an entry a person writes into the month afterwards changes figures the checklist already passed, and the stored checklist no longer describes the month. Taking only adjusting and closing entries and the entries an engine computes, unless the firm answers otherwise, is the conservative option of ADR-0006; "anything_with_warning" is for a firm that keeps the month open to every entry until the hard close, and "nothing" for one that reopens the month for any change.',
+  'policy.soft_close_posting.why':
+    'A soft close says the month passed its checklist, but the month can still take entries until the hard close. Firms differ on what may still enter: only the adjustments, everything, or nothing. I need to know what a soft-closed month takes.',
+  'policy.soft_close_posting.what':
+    'With "adjustments_and_engines" I post adjusting and closing entries and the entries an engine computes, and refuse the rest naming the period. With "anything_with_warning" I post everything and warn. With "nothing" I refuse every entry until the period is reopened.',
+  'policy.soft_close_posting.if_skipped':
+    'I take only adjusting and closing entries and the entries an engine computes into a soft-closed period.',
+  'policy.soft_close_posting.option.adjustments_and_engines':
+    'Adjustments and engines: adjusting and closing entries and the engines\' entries post; the rest is refused',
+  'policy.soft_close_posting.option.anything_with_warning':
+    'Anything, with a warning: every entry posts and the validator warns',
+  'policy.soft_close_posting.option.nothing':
+    'Nothing: no entry posts until the period is reopened',
 
   'policy.fx_conversion_cent_difference.question':
     'A foreign-currency document is converted line by line and its lines miss its converted total by a cent: where does that cent go?',

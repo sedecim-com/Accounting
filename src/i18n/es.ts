@@ -182,6 +182,8 @@ export const ES: Record<keyof typeof EN, string> = {
   'error.ENTRY_VOID.post': 'No se puede aplicar una póliza anulada',
   'error.PERIOD_NOT_FOUND.posting': 'No se encontró el periodo fiscal al aplicar la póliza',
   'error.PERIOD_CLOSED.in_flight': "{period} está '{status}': se cerró mientras esta póliza estaba en curso; no se aplicó nada",
+  'error.PERIOD_CLOSED.soft_close':
+    '{period} está en cierre suave y {policy} vale «{value}»: {value, select, nothing {no entra ninguna póliza hasta reabrirlo} other {sólo entran las pólizas de ajuste y de cierre y las que calcula un motor, y ésta es de tipo {type}}}. Reabre el periodo (mnemosine period reopen "{period}" --reason ...){value, select, nothing { o contesta {policy} de otro modo en el panel} other { o regístrala como póliza de ajuste (--type adjusting)}}; no se aplicó nada.',
   'error.ENTRY_NOT_POSTED':
     "Sólo se revierte una póliza aplicada; {entry} está en '{status}' y nunca tocó el mayor — recházala o anúlala",
   'error.ALREADY_REVERSED': 'La póliza {entry} ya tiene reversión — revertirla otra vez corrompería los saldos',
@@ -2735,6 +2737,24 @@ export const ES: Record<keyof typeof EN, string> = {
     'Detener: negar el cierre hasta que se corra la revaluación',
   'policy.fx_revaluation_missing_at_close.option.warn':
     'Avisar: cerrarlo y nombrar los saldos sin revaluar',
+  'policy.soft_close_posting.question':
+    'Un periodo en cierre suave ya pasó su checklist: ¿qué se puede aplicar todavía en él?',
+  'policy.soft_close_posting.impact':
+    'Rige lo que el posteo toma en un periodo en soft_close; posting.ts la lee en entry post y en cada póliza que un motor crea y aplica, y validation.ts la lee para entry check. Con "adjustments_and_engines" entra una póliza de tipo adjusting o closing, y también la que calcula un motor del sistema (un documento, la revaluación de cierre, los devengos, la depreciación, el espejo de una reversa); cualquier otra póliza que escribió una persona, entre ellas un lote importado o un borrador de IA aprobado, se niega nombrando el periodo, esta clave y el remedio. Con "anything_with_warning" entra toda póliza y el validador avisa, como antes de esta clave. Con "nothing" no entra ninguna hasta reabrir el periodo. Las pólizas de fin de ejercicio que aplica el propio cierre duro nunca se niegan. hard_close y locked lo niegan todo y un periodo future avisa, sea cual sea la respuesta.',
+  'policy.soft_close_posting.rationale':
+    'La NIF A-1, capítulo 20 (devengación), como la trae el manual de validaciones de este sistema para la regla del periodo, registra cada efecto en el periodo al que pertenece, y el cierre es el control interno que dice que un periodo se revisó. El cierre suave es esa revisión: una póliza que una persona escribe después en el mes cambia cifras que el checklist ya aprobó, y el checklist guardado deja de describir el mes. Tomar sólo pólizas de ajuste y de cierre y las que calcula un motor, salvo que el despacho conteste otra cosa, es la opción conservadora de ADR-0006; "anything_with_warning" es para un despacho que deja el mes abierto a toda póliza hasta el cierre duro, y "nothing" para uno que reabre el mes ante cualquier cambio.',
+  'policy.soft_close_posting.why':
+    'El cierre suave dice que el mes pasó su checklist, pero el mes todavía puede recibir pólizas hasta el cierre duro. Los despachos difieren en qué puede entrar: sólo los ajustes, todo o nada. Necesito saber qué toma un mes en cierre suave.',
+  'policy.soft_close_posting.what':
+    'Con "adjustments_and_engines" aplico las pólizas de ajuste y de cierre y las que calcula un motor, y niego las demás nombrando el periodo. Con "anything_with_warning" aplico todo y aviso. Con "nothing" niego toda póliza hasta que se reabra el periodo.',
+  'policy.soft_close_posting.if_skipped':
+    'En un periodo en cierre suave tomo sólo pólizas de ajuste y de cierre y las que calcula un motor.',
+  'policy.soft_close_posting.option.adjustments_and_engines':
+    'Ajustes y motores: entran las pólizas de ajuste y de cierre y las de los motores; lo demás se niega',
+  'policy.soft_close_posting.option.anything_with_warning':
+    'Cualquiera, con aviso: entra toda póliza y el validador avisa',
+  'policy.soft_close_posting.option.nothing':
+    'Nada: no entra ninguna póliza hasta reabrir el periodo',
 
   'policy.fx_conversion_cent_difference.question':
     'Un documento en moneda extranjera se convierte renglón por renglón y sus renglones no suman su total convertido por un centavo: ¿a dónde va ese centavo?',

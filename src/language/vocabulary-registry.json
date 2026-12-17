@@ -6886,6 +6886,38 @@
     },
     {
       "class": "policy-key",
+      "where": "soft_close_posting",
+      "es": "soft_close_posting",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English (MNE-001-868): what a soft-closed period still takes."
+    },
+    {
+      "class": "policy-value",
+      "where": "soft_close_posting/adjustments_and_engines",
+      "es": "adjustments_and_engines",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English: adjusting and closing entries and the entries an engine computes post; the rest is refused."
+    },
+    {
+      "class": "policy-value",
+      "where": "soft_close_posting/anything_with_warning",
+      "es": "anything_with_warning",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English: every entry posts and the validator warns, as before the key."
+    },
+    {
+      "class": "policy-value",
+      "where": "soft_close_posting/nothing",
+      "es": "nothing",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English: no entry posts until the period is reopened."
+    },
+    {
+      "class": "policy-key",
       "where": "fx_payment_through_other_currency_account",
       "es": "fx_payment_through_other_currency_account",
       "en": null,

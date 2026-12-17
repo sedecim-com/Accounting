@@ -134,6 +134,23 @@ export async function acceptSealOverUnsealedMonths(f: Pick<Fixture, 'tenantId' |
 }
 
 /**
+ * MNE-001-868 (#1068). The firm of this fixture declares that a soft-closed
+ * period takes every entry, with a warning (`soft_close_posting` =
+ * 'anything_with_warning'), which is how soft close behaved before the key.
+ *
+ * For a spec that posts a standard entry into a soft-closed period while it
+ * tests something else (a late posting, a reversal, a document's entry): under
+ * the default only adjusting and closing entries and the engines' entries
+ * post there. Same scope rule as above. Safe to call twice.
+ */
+export async function postAnythingIntoSoftClosedPeriods(f: Pick<Fixture, 'tenantId' | 'entityId' | 'userId'>): Promise<void> {
+  const ctx = { tenantId: f.tenantId, entityId: f.entityId };
+  if ((await getPolicy(ctx, 'soft_close_posting')).value === 'anything_with_warning') return;
+  await seedPolicies({ tenantId: f.tenantId });
+  await resolvePolicy(ctx, 'soft_close_posting', 'anything_with_warning', f.userId);
+}
+
+/**
  * Decision review #1506. A bank account kept in `currency` (USD by default)
  * whose ledger account is the `banco` role's, so a foreign-currency payment
  * can name it and post exactly the lines it posted when it named none. A

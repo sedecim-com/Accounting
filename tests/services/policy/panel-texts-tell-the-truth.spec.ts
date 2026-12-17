@@ -10,7 +10,7 @@ import { basisLock, investmentBaseFor, taxRateForBasis } from '../../../src/serv
 import { DECISIONS, DEFAULT_THRESHOLDS, PREPAID_THRESHOLD_MXN } from '../../../src/services/xml-ingestion/cfdi-decisions.js';
 import type { CfdiFacts } from '../../../src/services/xml-ingestion/cfdi-facts.js';
 import type { FixedAsset } from '../../../src/types/index.js';
-import { DepreciationMethod } from '../../../src/types/index.js';
+import { DepreciationMethod, JournalEntryType } from '../../../src/types/index.js';
 import { effectiveInvestmentBase } from '../../../src/services/assets/depreciation-math.js';
 import { REQUIRED_ACCOUNTS, ROLE_MAP } from '../../../src/services/xml-ingestion/account-roles-seed.js';
 import { CATALOGO_UNIVERSAL } from '../../../src/services/accounting/chart-seed.js';
@@ -25,6 +25,7 @@ import {
   yearSealNeedsSealedMonths,
 } from '../../../src/services/accounting/period-close.js';
 import { ACCRUED_BENEFITS } from '../../../src/services/payroll/common/benefit-payment.js';
+import { softCloseVerdict } from '../../../src/services/accounting/soft-close-posting.js';
 
 // ============================================================
 // THE PANEL TEXT SAYS WHAT THE CODE DOES (T21b · #301, MNE-001-073)
@@ -1200,6 +1201,45 @@ describe('fx_revaluation_missing_at_close and benefit_accrual_missing_at_close �
     expect(norms(t('policy.fx_revaluation_missing_at_close.rationale', {}, 'es'))).toEqual(['ADR-0006', 'NIF B-15']);
     expect(norms(benefits.defaultRationale)).toEqual(['ADR-0006', 'NIF A-1', 'NIF D-3']);
     expect(norms(t('policy.benefit_accrual_missing_at_close.rationale', {}, 'es'))).toEqual(['ADR-0006', 'NIF A-1', 'NIF D-3']);
+  });
+});
+
+// MNE-001-868 (#1068). What a soft-closed period still takes. The text names
+// its reader, says what each answer does to an entry by type and origin, and
+// cites NIF A-1 as the validation manual carries it for the period rule.
+describe('soft_close_posting — the text says what posting does with each answer, and cites what the corpus carries', () => {
+  const s = spec('soft_close_posting');
+  const norms = (text: string): string[] =>
+    [...new Set([...text.matchAll(/\b(NIF [A-E]-\d+|ADR-\d+|NIIF|IFRS|CFF|LISR|LIVA|LFT)\b/g)].map((m) => m[1]))].sort();
+
+  it('the reader reads it, and adjustments_and_engines is the default', () => {
+    expect(readsKey(path.join(ROOT, 'src/services/accounting/soft-close-posting.ts'), 'soft_close_posting')).toBe(true);
+    expect(s.defaultValue).toBe('adjustments_and_engines');
+    expect(s.options.map((o) => o.value)).toEqual(['adjustments_and_engines', 'anything_with_warning', 'nothing']);
+    expect(s.jurisdictions).toBeUndefined();
+    const posting = fs.readFileSync(path.join(ROOT, 'src/services/accounting/posting.ts'), 'utf8');
+    expect(posting).toMatch(/await judgeSoftClosedPosting\(\{ tenantId, entityId: entry\.entity_id \}, p, entry, client\);/);
+  });
+
+  it('says what each answer does, which is what the rule does', () => {
+    expect(s.impact).toMatch(/With "adjustments_and_engines" an entry typed adjusting or closing posts/);
+    expect(softCloseVerdict('adjustments_and_engines', { entry_type: JournalEntryType.ADJUSTING, source_type: null, is_reversal: false })).toBe('admit');
+    expect(s.impact).toMatch(/an imported batch or an approved AI draft among them, is refused naming the period, this key and the remedy/);
+    expect(softCloseVerdict('adjustments_and_engines', { entry_type: JournalEntryType.STANDARD, source_type: 'import_batch', is_reversal: false })).toBe('refuse');
+    expect(s.impact).toMatch(/With "anything_with_warning" every entry posts and the validator warns, as before this key/);
+    expect(softCloseVerdict('anything_with_warning', { entry_type: JournalEntryType.STANDARD, source_type: null, is_reversal: false })).toBe('admit_with_warning');
+    expect(s.impact).toMatch(/With "nothing" no entry posts until the period is reopened/);
+    expect(softCloseVerdict('nothing', { entry_type: JournalEntryType.ADJUSTING, source_type: 'fx_revaluation', is_reversal: false })).toBe('refuse');
+    expect(s.impact).toMatch(/The year-end entries the hard close itself posts are never refused/);
+    expect(softCloseVerdict('nothing', { entry_type: JournalEntryType.CLOSING, source_type: 'period_close', is_reversal: false })).toBe('admit');
+  });
+
+  it('cites NIF A-1 as the validation manual carries it, the same in English and in Spanish', () => {
+    const manual = fs.readFileSync(path.join(ROOT, 'src/ai/docs/nif-validaciones.md'), 'utf8');
+    expect(manual).toMatch(/\| `periodStatus` \| No se postea a periodos hard_close\/locked[^|]*soft_close_posting[^|]*\| NIF A-1, cap\. 20, devengación \+ control interno de cierre/);
+    expect(s.defaultRationale).toBe(t('policy.soft_close_posting.rationale', {}, 'en'));
+    expect(norms(s.defaultRationale)).toEqual(['ADR-0006', 'NIF A-1']);
+    expect(norms(t('policy.soft_close_posting.rationale', {}, 'es'))).toEqual(['ADR-0006', 'NIF A-1']);
   });
 });
 
