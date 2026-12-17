@@ -442,9 +442,12 @@ ${deductionsNode.xml}${subsidyOtherPayment?.xml ?? ''}    </nomina12:Nomina>
  * in both.
  *
  * Any other regime must not carry the key 002 (NOM106): with nothing caused
- * and nothing handed over no node is written. A subsidy on such a regime is a
- * matter of the calculation, which does not read the regime, and is declared
- * as it was before this task. A cash amount with no excess (a stored paycheck
+ * and nothing handed over no node is written. Since MNE-001-1080 the
+ * calculation causes none for a contract 09 or above (the decree grants it
+ * only to LISR art. 94, first paragraph and fr. I), so such a node is left
+ * only on a paycheck calculated before, or on a regime 05 to 99 recorded with
+ * a contract 01 to 08, a pair the standard rejects anyway; either is declared
+ * as it was before. A cash amount with no excess (a stored paycheck
  * that does not add up) is still declared, so Total keeps its identity; one
  * above the subsidy caused is refused, because a stamped CFDI cannot be taken
  * back.
