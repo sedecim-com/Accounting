@@ -941,8 +941,8 @@ const TIPCAMB_DECIMALS = 5;
  *
  * #1506 (decision review): the schema types TipCamb as xs:decimal with
  * `fractionDigits value="5"` (PolizasPeriodo_1_3.xsd:62-70, also :127, :180,
- * :275, :385, :448; AuxiliarFolios_1_3.xsd:61-68, :130, :188), and it becomes
- * required «cuando se cuente con la información». A rate is stored as
+ * :275, :385, :448; AuxiliarFolios_1_3.xsd:61-68, :130, :188), and its
+ * documentation makes it required once the rate is known. A rate is stored as
  * DECIMAL(19,10): a received CFDI's six-decimal TipoCambio, or a rate stored as
  * the inverse of a quote, used to go out as it stands and the XSD refused the
  * whole month. It is rounded half up to five decimals here, only in the
