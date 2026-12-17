@@ -860,6 +860,14 @@ export async function resolvePolicy(
   // The zone is refused here too (#242), so a misspelt one never gets filed
   // as the firm's answer; `todayFor` refuses it again on read.
   if (key === TIME_ZONE_POLICY_KEY) assertTimeZone(value);
+  // MNE-001-1204 (#1464): LIFO is refused by key, citing NIF C-4 and IAS 2 (or
+  // naming release 1.2 on US GAAP books), and a formula the engine does not
+  // cost by is not filed. Here for the reason of the evidence gate below: two
+  // callers. Loaded lazily because that module reads the panel through this one.
+  if (key === 'inventory_cost_formula') {
+    const { assertInventoryCostFormula, booksOfScope } = await import('../inventory/cost-formula.js');
+    assertInventoryCostFormula(value, await booksOfScope(ctx));
+  }
 
   // A4 · LA COMPUERTA DE LA EVIDENCIA: encender el auto-posteo exige el
   // historial de sombra que el piso manda (días, acuerdo y veredictos

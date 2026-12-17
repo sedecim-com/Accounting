@@ -1223,3 +1223,40 @@ describe('severidad_resultado_sin_barrer — no option promises a closing tolera
     }
   });
 });
+
+// MNE-001-1204 (#1464). The cost formula an item is born with. NIF C-4 and
+// IAS 2 leave weighted average and FIFO to the entity, so the key defaults to
+// the conservative one; LIFO is refused by key. The text names its reader and
+// cites the two standards only as the corpus carries them.
+describe('inventory_cost_formula — the text names its reader, and cites C-4 and IAS 2 as the corpus carries them', () => {
+  const s = spec('inventory_cost_formula');
+  const corpus = (file: string): string => fs.readFileSync(path.join(ROOT, 'src/ai/docs', file), 'utf8');
+
+  it('names cost-formula.ts as its reader, and that file reads the key', () => {
+    expect(s.impact).toMatch(/cost-formula\.ts reads it once for each `inventory item create`/);
+    const reader = fs.readFileSync(sourcesNamed('cost-formula.ts')[0], 'utf8');
+    expect(reader).toMatch(/INVENTORY_COST_FORMULA_KEY = 'inventory_cost_formula'/);
+    expect(reader).toMatch(/getPolicy\(ctx, INVENTORY_COST_FORMULA_KEY, client\)/);
+  });
+
+  it('the options are the reader\'s, LIFO is none of them, and the default is the weighted average', async () => {
+    const { INVENTORY_COST_FORMULAS } = await import('../../../src/services/inventory/cost-formula.js');
+    expect(s.options.map((o) => o.value)).toEqual([...INVENTORY_COST_FORMULAS]);
+    expect(s.defaultValue).toBe('weighted_average');
+    expect(s.jurisdictions).toBeUndefined();
+  });
+
+  it('the corpus carries what the text cites: C-4 refuses UEPS, IAS 2 prohibits it and asks for one formula per kind', () => {
+    expect(corpus('nif-registro.md')).toMatch(/## C-4 — Inventarios[\s\S]*\*\*UEPS no está permitido\*\*/);
+    expect(corpus('niif-activos.md')).toMatch(/## NIC 2 \/ IAS 2 — Inventarios[\s\S]*PEPS o costo promedio ponderado para el resto; UEPS prohibido\. Misma fórmula para inventarios de naturaleza y uso similares\./);
+  });
+
+  it('the texts are the dictionary\'s, and cite only C-4, IAS 2 and ADR-0006, in English and in Spanish', () => {
+    const norms = (text: string): string[] =>
+      [...new Set([...text.matchAll(/\b(NIF [A-E]-\d+|IAS \d+|NIC \d+|ADR-\d{4}|LISR|ASC \d+)\b/g)].map((m) => m[1]))].sort();
+    expect(s.defaultRationale).toBe(t('policy.inventory_cost_formula.rationale', {}, 'en'));
+    expect(s.impact).toBe(t('policy.inventory_cost_formula.impact', {}, 'en'));
+    expect(norms(s.defaultRationale)).toEqual(['ADR-0006', 'IAS 2', 'NIF C-4']);
+    expect(norms(t('policy.inventory_cost_formula.rationale', {}, 'es'))).toEqual(['ADR-0006', 'NIC 2', 'NIF C-4']);
+  });
+});
