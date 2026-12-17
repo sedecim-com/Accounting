@@ -5045,6 +5045,13 @@ export const EN = {
   // MNE-001-779: the bound of an application holds for a transfer, which takes a check only once cashed.
   'receipt.transfer.date_before_cashing':
     'The bank cashed the cheque of {receipt} on {cashedOn}: a transfer dated {date} would give away its cash before the cheque was paid. Date it {cashedOn} or later. Nothing was written.',
+  // Decision review #1512: a reversal is dated, held to the bounds of the receipt's other events.
+  'receipt.reverse.date_future':
+    '{receipt} cannot be reversed on {date}: that is after today ({today}) in the entity\'s time zone. Nothing was written.',
+  'receipt.reverse.date_before_last_event':
+    '{receipt} was last posted on {since}: a reversal dated {date} would undo it before it happened. Date it {since} or later. Nothing was written.',
+  'receipt.reverse.date_before_cashing':
+    'The bank cashed the cheque of {receipt} on {cashedOn}: a reversal dated {date} would undo the cashing before it happened. Date it {cashedOn} or later. Nothing was written.',
   'receipt.reverse.has_transfer':
     'Part of the cash on account of {receipt} was transferred to another customer ({transfers}): reversing the receipt would leave that credit with no money behind it. Reverse the transfer first with `mnemosine receipt reverse <transfer> --reason "<why>"`. Nothing was written.',
   'receipt.reverse.transfer_applied':
@@ -8084,8 +8091,9 @@ export const EN = {
   'ar.receipt.unapply.done': '{payment} unapplied from {invoice}',
   'ar.receipt.reverse.would': 'Would reverse {payment}',
   'ar.receipt.reverse.would_detail': '{entries} entry(ies) mirrored, {invoices} invoice(s) reopened',
-  'ar.receipt.reverse.confirm': 'Reverse {payment} ({amount} {currency}; {cause})? {entries} ledger entry(ies) get a mirror and {invoices} invoice(s) reopen.',
+  'ar.receipt.reverse.confirm': 'Reverse {payment} ({amount} {currency}; {cause}) on {date}? {entries} ledger entry(ies) get a mirror and {invoices} invoice(s) reopen.',
   'ar.receipt.reverse.done': '{payment} reversed',
+  'ar.receipt.reverse.dated': 'dated {date}',
   'ar.receipt.reverse.reopened': '{count} invoice(s) reopened',
   'ar.receipt.cause.key_unneeded': 'a cause is written once: a repeat finds the receipt with its cause and is refused',
   'ar.receipt.trace.key_unneeded': 'only empty fields are filled: a repeat finds them filled and reports them unchanged',
@@ -8950,6 +8958,8 @@ export const EN = {
   // MNE-001-509 (#701): the reversal states what happened to the money.
   'help.receipt.reverse.description':
     'Reverse a collection whose money did not stay, saying why: mirrors every entry, reopens invoices, re-parks IVA',
+  'help.receipt.reverse.option.date':
+    'day the cheque bounced or the money was given back (YYYY-MM-DD): it dates the mirrors, the IVA corrections and the closed allocations; defaults to today in the entity\'s time zone',
   'help.receipt.reverse.option.cause':
     'what happened to the money: not_collected (it never became yours) or taken_back (it arrived and was taken back, as in a chargeback); with none, a cheque takes not_collected and any other method keeps no cause',
   // MNE-001-511 (#701): the cause of a reversal, stated afterwards.
@@ -9978,6 +9988,56 @@ export const EN = {
   'platform.entity.risk_premium.added': '{name}: work-risk premium {premium} % of registration {registration} ({kind}), in force {from} to {to}',
   'platform.entity.risk_premium.none': 'No work-risk premium is loaded for {name}.',
   // ---- end of MNE-001-927 ----
+  // ---- decision review #1515 · wages paid before the system count toward the yearly caps ----
+  // `employee opening-ytd add | list` (and POST/GET /v1/payroll/employees/:id/opening-ytd), and the W-2 and
+  // Form 940 refusals while they cannot carry those wages. Bases, flags and commands are literals.
+  'help.employee.opening_ytd.description':
+    'Wages a US worker was paid in a year before payroll ran here, which count toward the yearly caps',
+  'help.employee.opening_ytd.argument.employee': 'employee number or id',
+  'help.employee.opening_ytd.add.description':
+    'Record the wages of a year paid before the system for one base, with its source; a correction is another add',
+  'help.employee.opening_ytd.add.option.year': 'calendar year the wages were paid in, as YYYY',
+  'help.employee.opening_ytd.add.option.base': 'the cap they count toward: {bases}',
+  'help.employee.opening_ytd.add.option.state': 'two-letter state whose unemployment base they count toward; only with --base suta',
+  'help.employee.opening_ytd.add.option.wages':
+    'wages of the year paid before the system that were subject to the base, uncapped, such as 7000.00',
+  'help.employee.opening_ytd.add.option.source':
+    "the document the figure comes from: the previous provider's year-to-date register, the Forms 941 filed",
+  'help.employee.opening_ytd.add.option.reason': 'why it is recorded, kept in the audit trail',
+  'help.employee.opening_ytd.add.footer':
+    'Every pay run of that year adds the figure to what the system paid before it: Social Security stops at the wage base, Additional Medicare starts over 200,000.00, and FUTA and the state\'s SUTA stop at their bases. A correction is another add for the same year, base and state: the one recorded last is in force, and paychecks already calculated keep their figures until their run is recalculated. The W-2 and Form 940 of a year with a figure are refused until they carry these wages. Nothing is posted.\n' +
+    '\nExamples:\n' +
+    '  FUTA wages of 2026 paid through the previous provider:\n' +
+    '    mnemosine employee opening-ytd add US-0007 --year 2026 --base futa --wages 7000.00 --source "Previous provider YTD register, 30 Jun 2026" --reason "Payroll moved here on 1 July"\n' +
+    '  Texas SUTA wages of the same months:\n' +
+    '    mnemosine employee opening-ytd add US-0007 --year 2026 --base suta --state TX --wages 9000.00 --source "Previous provider YTD register, 30 Jun 2026" --reason "Payroll moved here on 1 July"',
+  'help.employee.opening_ytd.list.description':
+    'List the wages paid before the system recorded for a worker, every correction included; read only',
+  'help.employee.opening_ytd.list.footer':
+    'Each row is one figure as recorded, with its source and reason; for the same year, base and state the last one recorded is in force.\n' +
+    '\nExamples:\n' +
+    '  The figures of the worker numbered US-0007:\n' +
+    '    mnemosine employee opening-ytd list US-0007\n' +
+    '  The same, as JSON:\n' +
+    '    mnemosine employee opening-ytd list US-0007 --json',
+  'error.VALIDATION_ERROR.payroll.opening_ytd.year_invalid':
+    'The year "{value}" is not a calendar year YYYY between 2000 and 2200. Nothing was written.',
+  'error.VALIDATION_ERROR.payroll.opening_ytd.base_invalid': 'The base "{value}" is not one of {bases}. Nothing was written.',
+  'error.VALIDATION_ERROR.payroll.opening_ytd.state_for_suta':
+    'A suta figure names its two-letter state (--state TX), and no other base takes one: base {base}, state {value}. Nothing was written.',
+  'error.VALIDATION_ERROR.payroll.opening_ytd.wages_invalid':
+    'The wages "{value}" are not an amount of zero or more with at most two decimals, such as 7000.00. Nothing was written.',
+  'error.VALIDATION_ERROR.payroll.opening_ytd.source_missing':
+    "The figure needs --source: the document it comes from, such as the previous provider's year-to-date register. Nothing was written.",
+  'error.VALIDATION_ERROR.payroll.opening_ytd.reason_missing':
+    'The figure needs --reason: why it is recorded, kept in the audit trail. Nothing was written.',
+  'error.VALIDATION_ERROR.payroll.opening_ytd.not_us':
+    'Employee {employee} is on the {country} payroll: wages paid before the system are recorded for US workers, whose yearly caps they count toward. Nothing was written.',
+  'payroll.w2.opening_ytd_not_carried':
+    'The W-2 of {worker} for {year} is not prepared: wages paid before the system are recorded for that year (`mnemosine employee opening-ytd list`), and the W-2, which reports every wage of the year, does not carry them yet. Nothing was written.',
+  'payroll.form_940.opening_ytd_not_carried':
+    'The Form 940 of {year} is not prepared: {count, plural, one {# worker has} other {# workers have}} wages paid before the system recorded for that year: {workers}{more, plural, =0 {} other { and # more}}. Lines 3 and 7 take every wage of the year and Part 5 its quarter, and the form does not carry them yet. Nothing was written.',
+  // ---- end of decision review #1515 (opening year to date) ----
   // ==== MNE-001-231 · help by key, bank account, statement and transaction (issue #314) ====
   //
   // Same format as `period`. The bank family is keyed by subcommand group in

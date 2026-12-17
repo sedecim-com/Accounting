@@ -41,7 +41,7 @@ vi.mock('../../src/services/payments/payment-service.js', async (importOriginal)
   getCustomerPayment: vi.fn(async () => ({ id: 'pay-1', payment_number: 'PMT-2026-00042', payment_amount: '100.00', currency_code: 'MXN' })),
   reverseCustomerPayment: vi.fn(async () => ({
     paymentId: 'pay-1', paymentNumber: 'PMT-2026-00042', reversals: [{ entryNumber: 'JE-2', of: 'JE-1' }],
-    attestations: [], documentosReabiertos: [], cause: 'taken_back', causeDefaulted: false, warnings: [],
+    attestations: [], documentosReabiertos: [], cause: 'taken_back', causeDefaulted: false, warnings: [], date: '2026-12-31',
   })),
   stateReversalCause: vi.fn(async () => ({
     paymentId: 'pay-1', paymentNumber: 'PMT-2026-00042', cause: 'taken_back',
@@ -392,7 +392,7 @@ async function receipt(args: string[]) {
 describe('receipt reverse --cause (MNE-001-509)', () => {
   const reversal = {
     paymentId: 'pay-1', paymentNumber: 'PMT-2026-00042', reversals: [{ entryNumber: 'JE-2', of: 'JE-1' }],
-    attestations: [], documentosReabiertos: [],
+    attestations: [], documentosReabiertos: [], date: '2026-12-31',
   };
   const reverse = ['reverse', 'PMT-2026-00042', '--reason', 'chargeback 4853'];
 
@@ -408,7 +408,8 @@ describe('receipt reverse --cause (MNE-001-509)', () => {
   it('passes the cause to the service, and the dry run says it', async () => {
     const { out, errs, calls } = await receipt([...reverse, '--cause', 'taken_back', '--dry-run']);
     expect(errs).toEqual([]);
-    expect(calls.map((c) => [c[2], c[4]])).toEqual([[{ reason: 'chargeback 4853', cause: 'taken_back', feeAmount: undefined }, { dryRun: true }]]);
+    // #1512: with no --date, today in the entity's zone, read once for the preview and the write.
+    expect(calls.map((c) => [c[2], c[4]])).toEqual([[{ reason: 'chargeback 4853', cause: 'taken_back', feeAmount: undefined, date: '2026-12-31' }, { dryRun: true }]]);
     expect(out).toContain(t('receipt.reverse.cause.stated', { cause: 'taken_back' }, 'en'));
     expect(out).not.toContain('NSF');
   });
@@ -436,7 +437,7 @@ describe('receipt reverse --cause (MNE-001-509)', () => {
     expect(calls.map((c) => c[4])).toEqual([{ dryRun: true }, undefined]);
     const { rows } = JSON.parse(out.slice(out.indexOf('{'))) as { rows: Record<string, unknown>[] };
     expect(rows[0]).toMatchObject({
-      status: 'reversed', cause: 'not_collected', cause_defaulted: false,
+      status: 'reversed', date: '2026-12-31', cause: 'not_collected', cause_defaulted: false,
       warnings: t('receipt.reverse.warning.card_not_collected', {}, 'en'),
     });
   });
