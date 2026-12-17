@@ -32,6 +32,29 @@ cumplir). Consecuencias de registro:
   ISR el ingreso se acumula completo al primero de CFDI, prestación o cobro
   (LISR art. 17 fr. I): el papel del pago provisional suma el abono neto del año
   a la 2158, así que no lo restes a mano.
+- **Utilidad en venta de activo fijo (4330, rol `utilidad_venta_activo`):** es
+  la utilidad CONTABLE que deja `asset dispose --proceeds`, no un ingreso del
+  pago provisional (revisión de decisiones #1505). La LISR, en el texto de la
+  Cámara de Diputados (https://www.diputados.gob.mx/LeyesBiblio/pdf/LISR.pdf,
+  «Última Reforma DOF 13-11-2026», leído el 2026-12-16), acumula otra cifra:
+  art. 18 fr. IV, «La ganancia derivada de la enajenación de activos fijos y
+  terrenos, …»; art. 14, «Los ingresos nominales a que se refiere este
+  artículo serán los ingresos acumulables, excepto el ajuste anual por
+  inflación acumulable»; y art. 31, «Cuando el contribuyente enajene los
+  bienes … deducirá, en el ejercicio en que esto ocurra, la parte aún no
+  deducida», actualizada por el factor del párrafo siguiente. Por eso el papel
+  del pago provisional (`filing workpaper generate --form isr`) deja fuera de
+  los ingresos nominales las cuentas de ese rol y las muestra aparte. La
+  ganancia fiscal de cada venta (el precio menos el monto original pendiente de
+  deducir, actualizado por INPC) la dará la cédula por venta de la
+  MNE-001-1045, que todavía no existe: mientras tanto, cada venta del año hasta
+  el mes del pago bloquea el papel con `ISR-WP-ASSET-SALE-FISCAL-GAIN`, que
+  nombra el activo, la fecha, el precio y el resultado contable, y un
+  movimiento de esas cuentas que no es una venta de `asset dispose` (ni su
+  reversa por `asset restore`) lo bloquea con `ISR-WP-ASSET-GAIN-UNTRACED`.
+  Una venta deshecha con `asset restore` dentro del mismo rango no cuenta. Una
+  pérdida fiscal es deducción de la declaración anual, nunca una resta a los
+  ingresos nominales.
 - **Ingreso por avance de obra (D-2):** requiere medir el grado de avance —
   registro solo con confirmación del usuario.
 - **ONIF 7** (30-ago-2024, en el libro NIF 2026): orientación NO obligatoria
