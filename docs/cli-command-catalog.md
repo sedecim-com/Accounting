@@ -49,9 +49,9 @@ deja de escribirse es el RECUENTO. La pregunta distinta
 
 ### Cuánto de este catálogo existe ya
 
-El binario ejecuta hoy **330 comandos** repartidos en **84 familias** de primer nivel. De las **1669** filas del catálogo, **313** (18.8 %) ya se pueden invocar.
+El binario ejecuta hoy **331 comandos** repartidos en **84 familias** de primer nivel. De las **1669** filas del catálogo, **314** (18.8 %) ya se pueden invocar.
 
-Del motor que cada comando necesita, **345** filas lo declaran completo, **373** a medias y **951** inexistente.
+Del motor que cada comando necesita, **346** filas lo declaran completo, **373** a medias y **950** inexistente.
 
 **Fase 1** —«sin esto no se puede llevar una contabilidad completa desde el CLI»— son **403** filas, de las que **232** ya se teclean.
 
@@ -1814,7 +1814,7 @@ El agente puede leer, simular, auditar, explicar y **preparar borradores**; nunc
 | `mnemosine aguinaldo run` · `aguinaldo ejecutar` | Crea la corrida extraordinaria de aguinaldo, lista para verificar y aprobar | `--year`, `--pay-date`, `--dry-run` | 🟡 `run_type = 'bonus'` sí existe en el CHECK (src/database/migrations/008_payroll.sql:160), pero el CFDI no sabe emitir `TipoNomina = E` salvo por el hack del apellido materno (src/services/payroll/mx/cfdi-nomina-generator.ts:112) | escritura | ✓ | 2 |
 | `mnemosine prima-vacacional calculate` · `prima-vacacional calcular` | Calcula la prima vacacional del periodo con la tabla de vacaciones dignas y exención de 15 UMA | `--employee`, `--year`, `--percent`, `--json` | 🟡 src/services/payroll/mx/finiquito-calculator.ts:58-64 lo hace sólo dentro del finiquito y sin la exención | lectura | ✓ | 2 |
 | `mnemosine ptu calculate` · `ptu calcular` | Calcula la PTU del ejercicio: 10% de la utilidad fiscal y el universo de trabajadores con derecho | `--year`, `--profit`, `--json` | ❌ | lectura | ✓ | 2 |
-| `mnemosine ptu allocate` · `ptu prorratear` | Reparte 50% por días trabajados y 50% por salarios, aplicando el tope del art. 127 fr. VIII LFT | `--year`, `--dry-run`, `--json` | ❌ | lectura | ✓ | 2 |
+| `mnemosine ptu allocate` · `ptu prorratear` | Reparte la PTU del ejercicio (la de la póliza viva de `ptu close`) 50 % por días trabajados y 50 % por salarios (LFT arts. 123 y 124), con los excluidos y topes del art. 127 (fr. I, II, VI, VII y el de la fr. VIII), y muestra lo que queda sin repartir y lo que tiene la provisión | `--year`, `--excluded`, `--eventual`, `--confidence`, `--json` | ✅ **invocable desde MNE-001-943 (parte 1)**: src/services/payroll/mx/ptu-distribution.ts (`readPtuDistribution`); hoja de lectura, no escribe nada; días y salarios de los recibos de corridas aprobadas o pagadas | lectura | ✓ | 2 |
 | `mnemosine ptu run` · `ptu ejecutar` | Crea la corrida extraordinaria de PTU con su exención de 15 UMA y su marca de no deducible | `--year`, `--pay-date`, `--dry-run` | ❌ | escritura | ✓ | 2 |
 | `mnemosine ptu close` · `ptu cerrar` | Propone al cierre la PTU del ejercicio como póliza borrador en el periodo 13 (cargo a `ptu_gasto`, 6117; abono a `provision_ptu`, 2205): el 10 % de la renta gravable desde las tres cifras del art. 9 LISR que el contador captura con su fuente, menos lo ya provisionado en el año; no resta la PTU pagada ni las pérdidas pendientes, y sí lo no deducible de los pagos exentos (art. 28 fr. XXX) | `--year`, `--accumulable-income`, `--authorized-deductions`, `--non-deductible-exempt-pay`, `--source`, `--dry-run`, `--json` | ✅ **invocable desde MNE-001-298**: src/services/accruals/ptu.ts (`proposePtuAtClose`); el porcentaje se lee de `legal_parameters` (`ptu.rate`) al 31 de diciembre y sin esa fila se niega; nada se postea | escritura | ✗ | 2 |
 | `mnemosine finiquito calculate <employee>` · `finiquito calcular` | Calcula salario devengado, aguinaldo, vacaciones y prima vacacional proporcionales a la fecha de baja | `--termination-date`, `--paid-through`, `--pending-vacation-days`, `--json` | ✅ src/services/payroll/mx/finiquito-calculator.ts:34 — cálculo puro que no persiste nada y lee sólo `employees` | lectura | ✓ | 2 |
