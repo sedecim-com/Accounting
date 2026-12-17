@@ -199,6 +199,8 @@ mirror	memory	E1.1 posting-roles-point-to-leaf-accounts	src/services/xml-ingesti
 mirror	memory	E1.1 account-code-single-name	src/services/payroll/common/payroll-account-mapping-seed.ts	devolver la nómina al código de las devoluciones sobre compras es EL fallo que este criterio vino a impedir: el sueldo bruto cargado a un contra-costo acreedor
 mirror	memory	E1.1 account-code-single-name	src/services/accounting/chart-seed.ts	la colisión tiene dos lados y el criterio debe morder por los dos: renombrar la cuenta del catálogo base sin tocar las otras semillas es la mitad que un espejo de un solo sentido bendeciría
 mirror	memory	E1.2 payment-application-immutable-history	src/services/payments/payment-service.ts	«reversed» degradado a «void»: ocurrió-y-rebotó es otra afirmación ante un auditor
+mirror	memory	E1.2 payment-application-immutable-history	src/services/payments/payment-service.ts	receipt reverse closes on the run day again (#1512): its mirrors carry --date and the closure another day
+mirror	memory	E1.2 payment-application-immutable-history	src/services/payments/payment-service.ts	receipt reverse mirrors on the run day again (#1512): --date reaches the closure and not the ledger
 mirror	memory	E1.2 payment-application-immutable-history	src/services/payments/payment-service.ts	the later application stores its IVA on the vendor table: the vendor store alone used to satisfy the check
 mirror	memory	E1.2 payment-application-immutable-history	src/services/payments/payment-service.ts	receipt unapply closes on the run day again (MNE-001-460): its entry carries --date and the closure another day
 mirror	memory	E1.2 every-ledger-line-writer-carries-its-dimensions	src/services/accounting/journal-entry-service.ts	el INSERT de la edición vuelve a dejarse el centro de costo fuera: corregir el texto de una línea borra la dimensión de todas
@@ -1020,7 +1022,9 @@ anchor	src/plan/criteria/e1-1.ts	de: " banco: '1115',",
 anchor	src/plan/criteria/e1-1.ts	de: "NON_POSTING_ROLES: readonly AccountRole[] = ['efectivo'];",
 anchor	src/plan/criteria/e1-1.ts	de: "code: '6110', name: 'Sueldos y Salarios'",
 anchor	src/plan/criteria/e1-1.ts	de: "code: '6110', name: 'Sueldos y Salarios'",
-anchor	src/plan/criteria/e1-2.ts	de: "SET status = 'reversed', reversed_at = NOW()",
+anchor	src/plan/criteria/e1-2.ts	de: "SET status = 'reversed', reversed_at = $4::timestamptz",
+anchor	src/plan/criteria/e1-2.ts	de: 'SET unapplied_at = $6::timestamptz, unapplied_by = $1, unapply_reason = $2',
+anchor	src/plan/criteria/e1-2.ts	de: 'voidJournalEntryInTx(client, je.id, userId, note, date)',
 anchor	src/plan/criteria/e1-2.ts	de: 'UPDATE payment_allocations SET iva_reclass_amount = $1 WHERE id = $2',
 anchor	src/plan/criteria/e1-2.ts	de: 'SET unapplied_at = $1::date, unapplied_by = $2, unapply_reason = $3, unapply_kept_iva_amount = k.kept',
 anchor	src/plan/criteria/e1-2.ts	de: ' cost_center_id, project_id,\n currency_code, foreign_debit, foreign_credit, exchange_rate\n ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)',

@@ -2239,13 +2239,18 @@ export const RECEIPT_REVERSAL_IVA_SOURCE = 'receipt_reversal_iva';
  * this entry takes it out again (DR iva_trasladado_no_cobrado · CR
  * iva_trasladado), dated with the mirrors, so 2125 ends at the IVA of the
  * balances the reversal reopened (LIVA arts. 1-B and 7).
+ *
+ * MNE-001-1195 · `date` is the reversal's, the one its mirrors carry: the
+ * process clock (`new Date()`, read by its local fields) booked it on the
+ * next day on a server in UTC after 18:00 in Mexico City.
  */
 export async function postReceiptReversalVatEntry(
   client: pg.PoolClient,
   payment: { id: string; entity_id: string; payment_number: string },
   amount: string,
   notes: string,
-  userId: string
+  userId: string,
+  date: string
 ): Promise<JournalEntry> {
   const { from, to } = reclassRoles('issued');
   const roles = await roleAccounts(client, payment.entity_id, [from, to]);
@@ -2253,7 +2258,7 @@ export async function postReceiptReversalVatEntry(
     're-parks only what the reopened balance carries (LIVA arts. 1-B, 7)';
   return createJournalEntry(
     payment.entity_id,
-    new Date(),
+    date,
     JournalEntryType.AUTO_PAYMENT,
     `Reversal of ${payment.payment_number} · IVA kept in ${to}`,
     [
@@ -2273,12 +2278,14 @@ export async function postReceiptReversalVatEntry(
  * reversal. One pair per note takes it out (DR anticipo_clientes · CR
  * iva_trasladado), with the source of the reversal's IVA correction and
  * dated with the mirrors, so the reversal ends as one before the note would.
+ * `date` is the reversal's (MNE-001-1195), as `postReceiptReversalVatEntry`'s.
  */
 export async function postReceiptReversalRestitutionEntry(
   client: pg.PoolClient,
   payment: { id: string; entity_id: string; payment_number: string },
   restitutions: readonly { noteNumber: string; iva: string }[],
-  userId: string
+  userId: string,
+  date: string
 ): Promise<JournalEntry> {
   const { to } = reclassRoles('issued');
   const roles = await roleAccounts(client, payment.entity_id, ['anticipo_clientes', to]);
@@ -2292,7 +2299,7 @@ export async function postReceiptReversalRestitutionEntry(
   });
   return createJournalEntry(
     payment.entity_id,
-    new Date(),
+    date,
     JournalEntryType.AUTO_PAYMENT,
     `Reversal of ${payment.payment_number} · restitution from kept cash out of anticipo_clientes`,
     lines,

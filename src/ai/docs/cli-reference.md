@@ -5699,6 +5699,10 @@ Options:
                            not_collected and any other method keeps no cause
   --fee <amount>           bank fee charged for the return (not yet supported:
                            needs a fee role account)
+  --date <date>            day the cheque bounced or the money was given back
+                           (YYYY-MM-DD): it dates the mirrors, the IVA
+                           corrections and the closed allocations; defaults to
+                           today in the entity's time zone
   --json                   JSON output
   -y, --yes                skip the confirmation prompt
   --dry-run                compute and show the full effect; write nothing and

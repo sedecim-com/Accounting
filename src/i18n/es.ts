@@ -4559,6 +4559,13 @@ export const ES: Record<keyof typeof EN, string> = {
   // MNE-001-779: the bound of an application holds for a transfer, which takes a check only once cashed.
   'receipt.transfer.date_before_cashing':
     'El banco cobró el cheque del cobro {receipt} el {cashedOn}: un traspaso fechado el {date} cedería su efectivo antes de que el cheque se pagara. Féchalo el {cashedOn} o después. No se escribió nada.',
+  // Decision review #1512: a reversal is dated, held to the bounds of the receipt's other events.
+  'receipt.reverse.date_future':
+    'El cobro {receipt} no se puede reversar el {date}: es posterior a hoy ({today}) en la zona horaria de la entidad. No se escribió nada.',
+  'receipt.reverse.date_before_last_event':
+    'El último asiento del cobro {receipt} es del {since}: una reversa fechada el {date} lo desharía antes de que ocurriera. Féchala el {since} o después. No se escribió nada.',
+  'receipt.reverse.date_before_cashing':
+    'El banco cobró el cheque del cobro {receipt} el {cashedOn}: una reversa fechada el {date} desharía el cobro del cheque antes de que ocurriera. Féchala el {cashedOn} o después. No se escribió nada.',
   'receipt.reverse.has_transfer':
     'Parte del saldo a cuenta de {receipt} se traspasó a otro cliente ({transfers}): reversar el cobro dejaría ese crédito sin dinero detrás. Reversa primero el traspaso con `mnemosine receipt reverse <traspaso> --reason "<por qué>"`. No se escribió nada.',
   'receipt.reverse.transfer_applied':
@@ -7059,8 +7066,9 @@ export const ES: Record<keyof typeof EN, string> = {
   'ar.receipt.unapply.done': '{payment} desaplicado de {invoice}',
   'ar.receipt.reverse.would': 'Reversaría {payment}',
   'ar.receipt.reverse.would_detail': '{entries, plural, one {# asiento reflejado} other {# asientos reflejados}}, {invoices, plural, one {# factura reabierta} other {# facturas reabiertas}}',
-  'ar.receipt.reverse.confirm': '¿Reversar {payment} ({amount} {currency}; {cause})? {entries, plural, one {# asiento del mayor recibe su espejo} other {# asientos del mayor reciben su espejo}} y {invoices, plural, one {# factura se reabre} other {# facturas se reabren}}.',
+  'ar.receipt.reverse.confirm': '¿Reversar {payment} ({amount} {currency}; {cause}) el {date}? {entries, plural, one {# asiento del mayor recibe su espejo} other {# asientos del mayor reciben su espejo}} y {invoices, plural, one {# factura se reabre} other {# facturas se reabren}}.',
   'ar.receipt.reverse.done': '{payment} reversado',
+  'ar.receipt.reverse.dated': 'fechada el {date}',
   'ar.receipt.reverse.reopened': '{count, plural, one {# factura reabierta} other {# facturas reabiertas}}',
   'ar.receipt.cause.key_unneeded': 'una causa se escribe una sola vez: un reintento encuentra el cobro con su causa y se rechaza',
   'ar.receipt.trace.key_unneeded': 'sólo se llenan los campos vacíos: un reintento los encuentra llenos y los reporta sin cambio',
@@ -7827,6 +7835,8 @@ export const ES: Record<keyof typeof EN, string> = {
   // MNE-001-509 (#701): the reversal states what happened to the money.
   'help.receipt.reverse.description':
     'Reversa un cobro cuyo dinero no se quedó, diciendo por qué: espeja cada asiento, reabre facturas y vuelve a aparcar el IVA',
+  'help.receipt.reverse.option.date':
+    'día en que rebotó el cheque o se devolvió el dinero (AAAA-MM-DD): fecha los espejos, las correcciones del IVA y las aplicaciones cerradas; por omisión, hoy en la zona horaria de la entidad',
   'help.receipt.reverse.option.cause':
     'qué pasó con el dinero: not_collected (nunca fue tuyo) o taken_back (llegó y te lo quitaron, como en un contracargo); sin ella, un cheque toma not_collected y cualquier otro método queda sin causa',
   // MNE-001-511 (#701): the cause of a reversal, stated afterwards.

@@ -4973,6 +4973,13 @@ export const EN = {
   // MNE-001-779: the bound of an application holds for a transfer, which takes a check only once cashed.
   'receipt.transfer.date_before_cashing':
     'The bank cashed the cheque of {receipt} on {cashedOn}: a transfer dated {date} would give away its cash before the cheque was paid. Date it {cashedOn} or later. Nothing was written.',
+  // Decision review #1512: a reversal is dated, held to the bounds of the receipt's other events.
+  'receipt.reverse.date_future':
+    '{receipt} cannot be reversed on {date}: that is after today ({today}) in the entity\'s time zone. Nothing was written.',
+  'receipt.reverse.date_before_last_event':
+    '{receipt} was last posted on {since}: a reversal dated {date} would undo it before it happened. Date it {since} or later. Nothing was written.',
+  'receipt.reverse.date_before_cashing':
+    'The bank cashed the cheque of {receipt} on {cashedOn}: a reversal dated {date} would undo the cashing before it happened. Date it {cashedOn} or later. Nothing was written.',
   'receipt.reverse.has_transfer':
     'Part of the cash on account of {receipt} was transferred to another customer ({transfers}): reversing the receipt would leave that credit with no money behind it. Reverse the transfer first with `mnemosine receipt reverse <transfer> --reason "<why>"`. Nothing was written.',
   'receipt.reverse.transfer_applied':
@@ -8011,8 +8018,9 @@ export const EN = {
   'ar.receipt.unapply.done': '{payment} unapplied from {invoice}',
   'ar.receipt.reverse.would': 'Would reverse {payment}',
   'ar.receipt.reverse.would_detail': '{entries} entry(ies) mirrored, {invoices} invoice(s) reopened',
-  'ar.receipt.reverse.confirm': 'Reverse {payment} ({amount} {currency}; {cause})? {entries} ledger entry(ies) get a mirror and {invoices} invoice(s) reopen.',
+  'ar.receipt.reverse.confirm': 'Reverse {payment} ({amount} {currency}; {cause}) on {date}? {entries} ledger entry(ies) get a mirror and {invoices} invoice(s) reopen.',
   'ar.receipt.reverse.done': '{payment} reversed',
+  'ar.receipt.reverse.dated': 'dated {date}',
   'ar.receipt.reverse.reopened': '{count} invoice(s) reopened',
   'ar.receipt.cause.key_unneeded': 'a cause is written once: a repeat finds the receipt with its cause and is refused',
   'ar.receipt.trace.key_unneeded': 'only empty fields are filled: a repeat finds them filled and reports them unchanged',
@@ -8859,6 +8867,8 @@ export const EN = {
   // MNE-001-509 (#701): the reversal states what happened to the money.
   'help.receipt.reverse.description':
     'Reverse a collection whose money did not stay, saying why: mirrors every entry, reopens invoices, re-parks IVA',
+  'help.receipt.reverse.option.date':
+    'day the cheque bounced or the money was given back (YYYY-MM-DD): it dates the mirrors, the IVA corrections and the closed allocations; defaults to today in the entity\'s time zone',
   'help.receipt.reverse.option.cause':
     'what happened to the money: not_collected (it never became yours) or taken_back (it arrived and was taken back, as in a chargeback); with none, a cheque takes not_collected and any other method keeps no cause',
   // MNE-001-511 (#701): the cause of a reversal, stated afterwards.
