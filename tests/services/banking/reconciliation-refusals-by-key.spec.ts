@@ -257,7 +257,7 @@ describe('reconciling-items.ts (MNE-001-857): classify, reclassify, assign', () 
   }
   const closed = { status: 'balanced', closed_at: '2026-04-02' };
   const reclassify = (type: string, amount?: string) =>
-    () => reclasificarPartida('E1', SES, ITEM, { tipo: type, ...(amount !== undefined ? { importe: amount } : {}) });
+    () => reclasificarPartida('E1', SES, ITEM, { tipo: type, ...(amount !== undefined ? { importe: amount } : {}) }, { userId: 'u1' });
 
   it('the amount and the type of a proposed item', async () => {
     await expectKeyed(() => proponerPartida('extracto', 'x1'), ValidationError,
@@ -335,7 +335,7 @@ describe('reconciling-items.ts (MNE-001-857): classify, reclassify, assign', () 
   });
 
   it('bank reconciling-item assign refuses before its transaction', async () => {
-    const assign = (s: Record<string, unknown>) => () => asignarPartida('E1', SES, ITEM, s);
+    const assign = (s: Record<string, unknown>) => () => asignarPartida('E1', SES, ITEM, s, { userId: 'u1' });
     await expectKeyed(assign({ fechaEsperada: '31/03/2026' }), ValidationError,
       'error.VALIDATION_ERROR.bank_reconciling_item.expected_date_format', { value: '31/03/2026' },
       '`fechaEsperada` must come as YYYY-MM-DD; got "31/03/2026".',

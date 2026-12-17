@@ -240,20 +240,10 @@ describe('the same verb answers any blocking decision whose options say where th
     expect(await entryOf(doc.id)).toEqual(['2110 0.00/5800.00', '6900 5800.00/0.00']);
   }, 120_000);
 
-  it('an answer the proposed entry does not follow keeps the CFDI held: an advance answered «gasto»', async () => {
+  it('an advance answered «anticipo» posts the advance case\'s entry', async () => {
     const doc = await upload(keyed(cfdi('1000.00', '160.00', '1160.00'), '84111506'));
     await expect(run(doc.id)).rejects.toMatchObject({ code: 'CFDI_REQUIERE_DECISION' });
-    // Measured: the advance case has no expense line, so the classifier's entry is the advance's under either answer.
-    await answerHeldDecision(f.entityId, doc.id, { decision: 'anticipo_o_gasto', answer: 'gasto' }, f.userId);
-    await expect(run(doc.id)).rejects.toMatchObject({
-      code: 'CFDI_REQUIERE_DECISION',
-      messageKey: {
-        key: 'error.CFDI_REQUIERE_DECISION.answer_not_followed',
-        params: { decision: 'anticipo_o_gasto', answer: 'gasto', role: 'gasto' },
-      },
-    });
-    expect(await entryOf(doc.id)).toEqual([]);
-
+    // Answered «gasto», it posts as an expense since MNE-001-1002 (mne-001-1002-advance-answered-expense.int.spec.ts).
     await answerHeldDecision(f.entityId, doc.id, { decision: 'anticipo_o_gasto', answer: 'anticipo' }, f.userId);
     expect((await run(doc.id)).bill).toBeDefined();
     // 1,000.00 to advances to vendors (1150) and its 160.00 where the advance case posts it.
