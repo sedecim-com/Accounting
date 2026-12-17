@@ -2616,6 +2616,77 @@ export function priorBalanceOf(raw: string | undefined): string {
   return q4(value);
 }
 
+/** MNE-001-1167 · What `proportionOfMonth` reads: the method, its reference period, the acts and what blocks them. */
+export interface ProportionOfMonth {
+  method: CreditableProration;
+  /** Whether `iva_creditable_proration` was answered. */
+  defined: boolean;
+  reference: RangoDelMes;
+  acts: { taxed: Decimal; notTaxed: Decimal };
+  /** Blocking findings that leave the proportion unknown (art. 5-B with no whole prior year in the ledger). */
+  findings: Hallazgo[];
+}
+
+/**
+ * MNE-001-1167 · The acts whose proportion credits the IVA paid of a month
+ * (LIVA art. 5 fr. V), read by the same code for the workpaper and the DIOT,
+ * so the file declares in its proportion boxes what the return credits.
+ * `monthCharged` is the month's charged side when the caller already read it.
+ */
+export async function proportionOfMonth(
+  client: pg.PoolClient,
+  ctx: { tenantId: string; entityId: string },
+  year: number,
+  month: number,
+  monthCharged?: ChargedOfMonth
+): Promise<ProportionOfMonth> {
+  const { entityId } = ctx;
+  const range = rangoDelMes(year, month);
+  const findings: Hallazgo[] = [];
+  const policy = await getPolicy(ctx, CREDITABLE_PRORATION_POLICY, client);
+  const method = await readCreditableProration(ctx, client);
+  const reference = method === 'monthly' ? range : { desde: `${year - 1}-01-01`, hasta: `${year - 1}-12-31` };
+  const referenceSales = method === 'monthly' && monthCharged ? monthCharged : await chargedOfMonth(client, entityId, reference);
+  const acts = actsOf(referenceSales.breakdown, referenceSales.notSubject, referenceSales.fixedAssetSales);
+  if (method === 'annual') {
+    findings.push(...referenceFindings(referenceSales.findings, year - 1));
+    if (acts.taxed.plus(acts.notTaxed).isZero()) {
+      findings.push({
+        codigo: 'IVA-WP-PRORATION-NO-REFERENCE',
+        severidad: 'bloqueante',
+        politica: CREDITABLE_PRORATION_POLICY,
+        mensaje:
+          `La política ${CREDITABLE_PRORATION_POLICY} pide la proporción del año ${year - 1} (art. 5-B LIVA) ` +
+          `y ese año no cobró ningún acto: no hay proporción con la cual acreditar. Elige la del mes ` +
+          `(art. 5 fr. V inc. c) o captura los cobros de ese año antes de declarar.`,
+      });
+    } else {
+      const { rows } = await client.query<{ first: string | null }>(
+        `SELECT to_char(MIN(entry_date), 'YYYY-MM-DD') AS first FROM journal_entries
+          WHERE entity_id = $1 AND status = 'posted'`,
+        [entityId]
+      );
+      const ledgerStart = rows[0]?.first ?? null;
+      if (!coversReferenceYear(ledgerStart, year - 1)) {
+        // Checked whether or not the partial year has exempt acts: with none,
+        // `prorate` returns null and the IVA would be credited whole in silence.
+        findings.push({
+          codigo: 'IVA-WP-PRORATION-PARTIAL-REFERENCE',
+          severidad: 'bloqueante',
+          politica: CREDITABLE_PRORATION_POLICY,
+          mensaje:
+            `La política ${CREDITABLE_PRORATION_POLICY} pide la proporción del año ${year - 1} (art. 5-B LIVA) ` +
+            `y el mayor sólo tiene ese año del ${ledgerStart ?? '(sin pólizas)'} al ${year - 1}-12-31: unos meses ` +
+            `no son la proporción del año. Captura los cobros que faltan, o elige la del mes (art. 5 fr. V ` +
+            `inc. c). Si la entidad inició actividades ese año, el art. 5-B párrafo segundo pide la proporción ` +
+            `desde el mes de inicio hasta el mes que se calcula, que este papel de trabajo no calcula todavía.`,
+        });
+      }
+    }
+  }
+  return { method, defined: policy.defined, reference, acts, findings };
+}
+
 export async function buildIvaWorkpaper(opts: IvaWorkpaperOptions): Promise<IvaWorkpaper> {
   const { tenantId, entityId, year, month } = opts;
   if (!Number.isInteger(month) || month < 1 || month > 12) {
@@ -2735,48 +2806,10 @@ export async function buildIvaWorkpaper(opts: IvaWorkpaperOptions): Promise<IvaW
     // and a net movement would read as zero once it is posted.
     tieOut(findings, 'IVA-WP-WITHHELD-VS-LEDGER', 'IVA retenido que las ventas del mes registraron al emitirse', 'iva_retenido_a_favor (cargos)', charged.withheldPostedAtIssuance, ledger.iva_retenido_a_favor.debit);
 
-    const prorationPolicy = await getPolicy(ctx, CREDITABLE_PRORATION_POLICY, client);
-    const method = await readCreditableProration(ctx, client);
-    const reference = method === 'monthly' ? range : { desde: `${year - 1}-01-01`, hasta: `${year - 1}-12-31` };
-    const referenceSales = method === 'monthly' ? charged : await chargedOfMonth(client, entityId, reference);
-    const acts = actsOf(referenceSales.breakdown, referenceSales.notSubject, referenceSales.fixedAssetSales);
-    if (method === 'annual') {
-      findings.push(...referenceFindings(referenceSales.findings, year - 1));
-      if (acts.taxed.plus(acts.notTaxed).isZero()) {
-        findings.push({
-          codigo: 'IVA-WP-PRORATION-NO-REFERENCE',
-          severidad: 'bloqueante',
-          politica: CREDITABLE_PRORATION_POLICY,
-          mensaje:
-            `La política ${CREDITABLE_PRORATION_POLICY} pide la proporción del año ${year - 1} (art. 5-B LIVA) ` +
-            `y ese año no cobró ningún acto: no hay proporción con la cual acreditar. Elige la del mes ` +
-            `(art. 5 fr. V inc. c) o captura los cobros de ese año antes de declarar.`,
-        });
-      } else {
-        const { rows } = await client.query<{ first: string | null }>(
-          `SELECT to_char(MIN(entry_date), 'YYYY-MM-DD') AS first FROM journal_entries
-            WHERE entity_id = $1 AND status = 'posted'`,
-          [entityId]
-        );
-        const ledgerStart = rows[0]?.first ?? null;
-        if (!coversReferenceYear(ledgerStart, year - 1)) {
-          // Checked whether or not the partial year has exempt acts: with none,
-          // `prorate` returns null and the IVA would be credited whole in silence.
-          findings.push({
-            codigo: 'IVA-WP-PRORATION-PARTIAL-REFERENCE',
-            severidad: 'bloqueante',
-            politica: CREDITABLE_PRORATION_POLICY,
-            mensaje:
-              `La política ${CREDITABLE_PRORATION_POLICY} pide la proporción del año ${year - 1} (art. 5-B LIVA) ` +
-              `y el mayor sólo tiene ese año del ${ledgerStart ?? '(sin pólizas)'} al ${year - 1}-12-31: unos meses ` +
-              `no son la proporción del año. Captura los cobros que faltan, o elige la del mes (art. 5 fr. V ` +
-              `inc. c). Si la entidad inició actividades ese año, el art. 5-B párrafo segundo pide la proporción ` +
-              `desde el mes de inicio hasta el mes que se calcula, que este papel de trabajo no calcula todavía.`,
-          });
-        }
-      }
-    }
-    const proration = prorate(method, reference, acts, ivaDelDesglose(creditable));
+    const reading = await proportionOfMonth(client, ctx, year, month, charged);
+    findings.push(...reading.findings);
+    const { method, reference } = reading;
+    const proration = prorate(method, reference, reading.acts, ivaDelDesglose(creditable));
     if (proration) {
       findings.push({
         codigo: 'IVA-WP-PRORATION-OVER-ALL-PAID',
@@ -2792,11 +2825,11 @@ export async function buildIvaWorkpaper(opts: IvaWorkpaperOptions): Promise<IvaW
           `valores que excluye el art. 5-C, salvo las ventas de activo fijo (fr. II). Revísalo antes de declarar; la parte no acreditable sigue ` +
           `en iva_acreditable.`,
       });
-      // NOTE: two follow-ups proposed in PR #537 (open points 6 and 7), with no
-      // issue yet: a close entry that moves the non-creditable share out of
-      // iva_acreditable, and the DIOT's `diot_creditable_iva_proportion` reading
-      // this proportion (today it offers only taxed_only/block, and refuses
-      // taxed_only when the ledger shows exempt revenue).
+      // NOTE: a follow-up proposed in PR #537 (open point 6), with no issue yet:
+      // a close entry that moves the non-creditable share out of
+      // iva_acreditable. The DIOT reads this same proportion through
+      // `proportionOfMonth` under `diot_creditable_iva_proportion =
+      // workpaper_proration` (MNE-001-1167).
     }
 
     const noPrior: IvaWorkpaperFigures = {
@@ -2825,7 +2858,7 @@ export async function buildIvaWorkpaper(opts: IvaWorkpaperOptions): Promise<IvaW
     return {
       period: { year, month, ...range },
       rounding: { key: FILING_ROUNDING_POLICY, value: rounding, defined: roundingPolicy.defined },
-      proration: { key: CREDITABLE_PRORATION_POLICY, value: method, defined: prorationPolicy.defined },
+      proration: { key: CREDITABLE_PRORATION_POLICY, value: method, defined: reading.defined },
       figures,
       contributions: { charged: charged.contributions, creditable: creditableContributions },
       settlement: blockedBy.length > 0 ? null : settleIva(figures, rounding),

@@ -5055,7 +5055,8 @@ Commands:
   issue|emitir [options] <ref>     Issue an invoice: post DR receivable / CR
                                    revenue / CR VAT. Does not stamp or send
   void|anular [options] <ref>      Void a local invoice and reverse its ledger
-                                   entry; refuses a stamped or paid one
+                                   entry; refuses one whose CFDI is not recorded
+                                   cancelled or with cash applied
   edit|editar [options] <ref>      Edit a DRAFT invoice: dates, memo or its
                                    lines (issued ones are voided or credited,
                                    never edited)
@@ -5221,7 +5222,8 @@ Examples:
 ```
 Usage: mnemosine invoice void|anular [options] <ref>
 
-Void a local invoice and reverse its ledger entry; refuses a stamped or paid one
+Void a local invoice and reverse its ledger entry; refuses one whose CFDI is not
+recorded cancelled or with cash applied
 
 Arguments:
   ref                      invoice number or id

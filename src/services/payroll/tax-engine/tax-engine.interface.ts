@@ -44,6 +44,7 @@ export interface TaxInput {
     deductions?: number;                // Box 4b annual
     extra_withholding?: number;         // Box 4c per-paycheck
     exempt?: boolean;                   // «Exempt from withholding», below Step 4(c) (MNE-001-976 part 2)
+    nonresident_alien?: boolean;        // Nonresident alien status, the field Pub 15-T requires (#1515)
     effective_from?: string;            // The day the employer put the form into effect (Pub 15 §9)
   };
   // US-specific: employees.is_exempt_fit, the exemption claim of the W-4 on file (MNE-001-976 part 2).
