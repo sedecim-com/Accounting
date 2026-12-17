@@ -2333,7 +2333,7 @@ Arguments:
   code                     account code or id
   pairs                    key=value: allow-manual, header, control-account,
                            require-subsidiary, currency, monetary,
-                           cash-flow-activity
+                           cash-flow-activity, iva-credit
 
 Options:
   -e, --entity <idOrName>  legal entity to operate on (defaults to the active
@@ -2352,6 +2352,8 @@ Examples:
   mnemosine account set 1112 currency=USD --dry-run
   # A dollar advance is not a monetary item: it keeps its historical rate at the close.
   mnemosine account set 1150 monetary=false
+  # The VAT paid on this expense serves only exempt acts: never credited (LIVA art. 5o. fr. V inc. b).
+  mnemosine account set 6300 iva-credit=exempt_only --reason "Gasto exclusivo de la renta de casa habitacion"
 ```
 
 ### `mnemosine account balance` (alias: saldo)
