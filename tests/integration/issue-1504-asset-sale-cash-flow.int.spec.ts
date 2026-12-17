@@ -74,6 +74,8 @@ beforeAll(async () => {
   const d = await disposeAsset(f.entityId, asset.asset_number, '2026-09-15', 'Sold to a synthetic buyer', f.userId, {
     proceeds: '30000.00',
     proceedsAccount: '1111',
+    // Decision review #1505: on Mexican books a sale by proceeds declares its VAT treatment; the machine's CFDI is still to come.
+    vatTreatment: 'cfdi_to_follow',
   });
   expect(d).toMatchObject({ accumulated: '80000.00', book_value: '20000.00', gain_loss: '10000.00' });
   const email = (await query<{ email: string }>('SELECT email FROM users WHERE id = $1', [f.userId])).rows[0].email;
