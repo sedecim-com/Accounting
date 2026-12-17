@@ -134,13 +134,20 @@ export function requireBrackets(
  * (`paymentYear`). It still defaults to today for the callers that do not pass
  * it: the US engines, and a TaxInput without the period's range.
  *
- * Y CONVIVE CON J0.2 (#199), que llegó por otro camino al mismo sitio. Su
- * migración 080 añade estas dos columnas y las rellena con el 1 de enero y el
- * 31 de diciembre del ejercicio — con `COALESCE` y `WHERE ... IS NULL`, así que
- * sobre las ventanas que siembra la 073 no toca nada. Lo que J0.2 dejaba para
- * J0.4 —que una fila ausente FALLE en vez de devolver `{}`— se adelanta aquí,
- * porque es la regla F08a y porque el hueco está vivo: los trece llamadores de
- * producción llaman sin fecha, y con `{}` cada motor rellenaba a su manera.
+ * IT LIVES WITH J0.2 (#199), which reached the same place by another road.
+ * Its migration 080 adds the two window columns and fills every NULL with
+ * 1 January and 31 December of the row's `tax_year` (`COALESCE` under
+ * `WHERE effective_from IS NULL OR effective_to IS NULL`, 080:153-156). That
+ * DID touch 073's windows: 073 opens the 2026-02-01 window with
+ * `effective_to` NULL (073:120), and 080 closed it on 2026-12-31, which is
+ * what #996 measured on the migrated database. So no MX row is in force after
+ * 2026-12-31, and a date in 2027 throws TAX_PARAMETERS_MISSING here: the
+ * window of a new year is opened by its own load (MNE-001-637 for January,
+ * MNE-001-638 from February), never by stretching an old row. What J0.2 left
+ * for J0.4 —a missing row THROWS instead of returning `{}`— is done here,
+ * because it is the F08a rule and because the gap was live: the production
+ * callers then called without a date, and with `{}` each engine filled it
+ * its own way.
  */
 export async function getTaxParameters(
   jurisdiction: string,
