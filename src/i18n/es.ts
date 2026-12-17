@@ -2737,6 +2737,38 @@ export const ES: Record<keyof typeof EN, string> = {
     'Detener: negar el cierre hasta que se corra la revaluación',
   'policy.fx_revaluation_missing_at_close.option.warn':
     'Avisar: cerrarlo y nombrar los saldos sin revaluar',
+  'policy.previous_period_open_at_close.question':
+    'Se cierra un periodo mientras uno anterior sigue abierto, o se reabrió: ¿se puede cerrar?',
+  'policy.previous_period_open_at_close.impact':
+    'Rige la casilla previous-period-closed del checklist del cierre; period-close.ts la lee en todo periodo que revisa, y close, close --hard y el paso verify-checklist de closing run leen el checklist. La casilla está en rojo mientras un periodo de la entidad que empieza antes de éste no está en soft_close, hard_close ni locked (uno abierto, future o reabierto), y nombra el más viejo. Con "block" el cierre suave, el cierre duro y closing run se niegan nombrando ese periodo. Con "warn" pasan y el checklist avisa.',
+  'policy.previous_period_open_at_close.rationale':
+    'El cierre arrastra los saldos de un periodo al siguiente: cerrar un periodo posterior mientras uno anterior todavía recibe pólizas sella cifras que el anterior aún puede cambiar, y el checklist del anterior se juzga después de que el posterior selló el suyo. El invariante 6 de AGENTS.md hace de esta bifurcación una decisión del despacho (hay despachos que cierran estrictamente en orden y despachos que adelantan un mes y ajustan el anterior después), y negar el cierre fuera de orden, salvo que el despacho conteste otra cosa, es la opción conservadora de ADR-0006; avisar es para un despacho que adelanta el cierre y ajusta el periodo anterior después.',
+  'policy.previous_period_open_at_close.why':
+    'Hay despachos que cierran estrictamente en orden y otros que adelantan un mes y ajustan el anterior después. Necesito saber si un periodo se puede cerrar mientras uno anterior sigue abierto.',
+  'policy.previous_period_open_at_close.what':
+    'Con "block" niego el cierre y nombro el periodo anterior abierto más viejo. Con "warn" lo cierro y el checklist nombra ese periodo.',
+  'policy.previous_period_open_at_close.if_skipped':
+    'Niego el cierre de un periodo mientras uno anterior sigue abierto.',
+  'policy.previous_period_open_at_close.option.block':
+    'Detener: negar el cierre hasta que el periodo anterior se cierre',
+  'policy.previous_period_open_at_close.option.warn':
+    'Avisar: cerrarlo fuera de orden y nombrar el periodo anterior',
+  'policy.bank_reconciliation_missing_at_close.question':
+    'Un periodo termina con una cuenta bancaria que ninguna sesión de conciliación cubre: ¿se puede cerrar?',
+  'policy.bank_reconciliation_missing_at_close.impact':
+    'Rige la casilla bank-reconciled del checklist del cierre; period-close.ts la lee en todo periodo que revisa, y close, close --hard y el paso verify-checklist de closing run leen el checklist. La casilla está en rojo mientras una cuenta bancaria activa de la entidad no tiene una sesión de conciliación en balanced, approved o posted que empiece a más tardar el primer día del periodo y termine no antes del último. Con "block" el cierre suave, el cierre duro y closing run se niegan nombrando cada una de esas cuentas. Con "warn" pasan y el checklist avisa. Una entidad sin cuentas bancarias no se bloquea con ninguna de las dos respuestas: la casilla dice que no se pudo comprobar.',
+  'policy.bank_reconciliation_missing_at_close.rationale':
+    'Una sesión de conciliación cerrada como balanced, y luego aprobada o aplicada, es, como la trae el manual bancario de este sistema, la evidencia de que una cuenta bancaria se comprobó contra el banco en el periodo que la sesión cubre. Un periodo sellado con una cuenta que nadie comprobó guarda cifras de efectivo que nadie verificó, y el sello sólo se deshace reabriendo el periodo. El invariante 6 de AGENTS.md hace de esta bifurcación una decisión del despacho, y negar el cierre hasta que cada cuenta esté conciliada, salvo que el despacho conteste otra cosa, es la opción conservadora de ADR-0006; avisar es para un despacho que concilia aparte del cierre y revisa lo que el checklist nombra.',
+  'policy.bank_reconciliation_missing_at_close.why':
+    'Hay despachos que concilian cada cuenta bancaria antes de cerrar un mes y otros que cierran primero y concilian cuando llega el estado de cuenta. Necesito saber si un periodo con una cuenta bancaria sin conciliar se puede cerrar.',
+  'policy.bank_reconciliation_missing_at_close.what':
+    'Con "block" niego el cierre y nombro cada cuenta bancaria sin una sesión que cubra el periodo. Con "warn" lo cierro y el checklist las nombra.',
+  'policy.bank_reconciliation_missing_at_close.if_skipped':
+    'Niego el cierre de un periodo con una cuenta bancaria que ninguna sesión de conciliación cubre.',
+  'policy.bank_reconciliation_missing_at_close.option.block':
+    'Detener: negar el cierre hasta que cada cuenta bancaria esté conciliada en el periodo',
+  'policy.bank_reconciliation_missing_at_close.option.warn':
+    'Avisar: cerrarlo y nombrar las cuentas sin conciliar',
   'policy.soft_close_posting.question':
     'Un periodo en cierre suave ya pasó su checklist: ¿qué se puede aplicar todavía en él?',
   'policy.soft_close_posting.impact':

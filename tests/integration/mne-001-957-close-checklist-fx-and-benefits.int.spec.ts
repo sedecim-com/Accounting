@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { v4 as uuidv4 } from 'uuid';
 import { apartarCatalogos } from './helpers/catalogos-globales.js';
-import { crearInquilino, type Fixture } from './helpers/tenant-fixture.js';
+import { crearInquilino, closeOverEarlierOpenPeriods, type Fixture } from './helpers/tenant-fixture.js';
 import { query, closeDatabase } from '../../src/database/connection.js';
 import { createJournalEntry, drainAttestations } from '../../src/services/accounting/posting.js';
 import { getPeriodCloseStatus, hardClosePeriod, softClosePeriod } from '../../src/services/accounting/period-close.js';
@@ -107,6 +107,9 @@ describe('MNE-001-957 · fx-revalued: USD 10,000.00 in the bank and no revaluati
   let f: Fixture;
   beforeAll(async () => {
     f = await crearInquilino('MNE-001-957 dollars in the bank');
+    // It closes a later month with the ones before it open: the order of the
+    // closes is not what this spec tests (MNE-001-950).
+    await closeOverEarlierOpenPeriods(f);
     await seedPolicies({ tenantId: f.tenantId, entityId: f.entityId });
     await dollarsInTheBank(f, '2026-10-10', '10000.0000', '17.5000', '175000.0000');
   });
@@ -164,6 +167,7 @@ describe('MNE-001-957 · fx-revalued: USD 10,000.00 in the bank and no revaluati
 describe('MNE-001-957 · fx-revalued: a balance already at the closing rate owes nothing', () => {
   it('USD 1,000.00 booked at 18.2000 on the last day leaves the box green with no run', async () => {
     const g = await crearInquilino('MNE-001-957 already at the closing rate');
+    await closeOverEarlierOpenPeriods(g);
     await seedPolicies({ tenantId: g.tenantId, entityId: g.entityId });
     await dollarsInTheBank(g, '2026-10-31', '1000.0000', '18.2000', '18200.0000');
     expect(await box(g, 'fx-revalued')).toMatchObject({ is_complete: true, details: undefined });
@@ -174,6 +178,7 @@ describe('MNE-001-957 · benefits-accrued: a worker with October still to accrue
   let f: Fixture;
   beforeAll(async () => {
     f = await crearInquilino('MNE-001-957 a worker');
+    await closeOverEarlierOpenPeriods(f);
     await seedPolicies({ tenantId: f.tenantId, entityId: f.entityId });
     await hire(f);
   });
@@ -213,6 +218,7 @@ describe('MNE-001-957 · benefits-accrued: a worker with October still to accrue
 describe('MNE-001-957 · closing run takes both steps before its checklist, and is not stopped by the boxes', () => {
   it('dollars and a worker: the run gets past verify-checklist under the default', async () => {
     const h = await crearInquilino('MNE-001-957 closing run');
+    await closeOverEarlierOpenPeriods(h);
     await seedPolicies({ tenantId: h.tenantId, entityId: h.entityId });
     await dollarsInTheBank(h, '2026-10-10', '10000.0000', '17.5000', '175000.0000');
     await hire(h);
@@ -225,6 +231,7 @@ describe('MNE-001-957 · closing run takes both steps before its checklist, and 
 describe('MNE-001-957 · an entity with neither sees both boxes green', () => {
   it('no foreign currency and no worker: both boxes are there, and complete', async () => {
     const p = await crearInquilino('MNE-001-957 pesos and no workers');
+    await closeOverEarlierOpenPeriods(p);
     await seedPolicies({ tenantId: p.tenantId, entityId: p.entityId });
     expect(await box(p, 'benefits-accrued')).toMatchObject({ is_complete: true, details: undefined });
     expect(await box(p, 'fx-revalued')).toMatchObject({ is_complete: true, details: undefined });

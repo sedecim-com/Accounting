@@ -5,7 +5,9 @@ import * as path from 'node:path';
 import { Command } from 'commander';
 import { registerEntityCommand } from '../../src/cli/entity-command.js';
 import { query, closeDatabase, enterTenant } from '../../src/database/connection.js';
-import { acceptSealOverUnsealedMonths, crearInquilino, type Fixture } from './helpers/tenant-fixture.js';
+import {
+  acceptSealOverUnsealedMonths, crearInquilino, closeOverEarlierOpenPeriods, type Fixture,
+} from './helpers/tenant-fixture.js';
 import { createJournalEntry, drainAttestations } from '../../src/services/accounting/posting.js';
 import { softClosePeriod, hardClosePeriod } from '../../src/services/accounting/period-close.js';
 import { createFiscalYear } from '../../src/services/accounting/fiscal-calendar-service.js';
@@ -149,6 +151,9 @@ describe('a US entity whose fiscal year starts in July', () => {
     expect(june.fiscal_period_id).toBe(periods.get(12));
 
     await acceptSealOverUnsealedMonths(us);
+    // The seal closes period 13 over months never closed: not the order
+    // under test (MNE-001-950).
+    await closeOverEarlierOpenPeriods(us);
     await softClosePeriod(periods.get(12)!, us.entityId, us.userId);
     await softClosePeriod(periods.get(13)!, us.entityId, us.userId);
     await hardClosePeriod(periods.get(13)!, us.entityId, us.userId, 'MNE-330 year-end close');

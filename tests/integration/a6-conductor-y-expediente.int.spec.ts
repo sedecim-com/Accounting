@@ -1,7 +1,9 @@
 import { describe, it, expect, beforeAll, vi } from 'vitest';
 import { v4 as uuidv4 } from 'uuid';
 import { query, enterTenant, getClient } from '../../src/database/connection.js';
-import { crearInquilino, crearEntidadHermana, type Fixture } from './helpers/tenant-fixture.js';
+import {
+  crearInquilino, crearEntidadHermana, closeOverEarlierOpenPeriods, type Fixture,
+} from './helpers/tenant-fixture.js';
 import { seedPolicies } from '../../src/services/policy/policy-service.js';
 import { createJournalEntry } from '../../src/services/accounting/posting.js';
 import { softClosePeriod } from '../../src/services/accounting/period-close.js';
@@ -181,6 +183,9 @@ async function periodOf(x: Fixture, month: number): Promise<ClosablePeriod> {
 async function ownTenant(name: string): Promise<{ g: Fixture; ctxG: AgentContext }> {
   const g = await crearInquilino(name);
   await seedPolicies({ tenantId: g.tenantId, entityId: g.entityId });
+  // The conductor closes July with the months before it open: it is the
+  // conductor under test, not the order of the closes (MNE-001-950).
+  await closeOverEarlierOpenPeriods(g);
   return { g, ctxG: contextOf(g, name) };
 }
 
@@ -229,6 +234,7 @@ async function periodStatusOf(periodId: string): Promise<string> {
 beforeAll(async () => {
   f = await crearInquilino('Conductor del cierre');
   await seedPolicies({ tenantId: f.tenantId, entityId: f.entityId });
+  await closeOverEarlierOpenPeriods(f);
   hermana = await crearEntidadHermana(f, 'Hermana del conductor');
   ctx = contextOf(f, 'Conductor del cierre');
   await addAssetTo(f, 'AF-001', '2026-01-15');

@@ -3063,6 +3063,38 @@ export const EN = {
     'Block: refuse the close until the revaluation is run',
   'policy.fx_revaluation_missing_at_close.option.warn':
     'Warn: close it and name the balances not revalued',
+  'policy.previous_period_open_at_close.question':
+    'A period is being closed while an earlier one is still open, or was reopened: can it be closed?',
+  'policy.previous_period_open_at_close.impact':
+    'Governs the box previous-period-closed of the close checklist; period-close.ts reads it for every period it checks, and close, close --hard and the verify-checklist step of closing run all read the checklist. The box is red while a period of the entity that starts before this one is not soft_close, hard_close or locked (an open, future or reopened one), and it names the oldest. With "block" the soft close, the hard close and closing run are refused naming that period. With "warn" they go through and the checklist warns.',
+  'policy.previous_period_open_at_close.rationale':
+    'The close carries a period\'s balances into the next one: closing a later period while an earlier one still takes entries seals figures the earlier one can still change, and the earlier checklist is then judged after the later one sealed its own. Invariant 6 of AGENTS.md makes this fork the firm\'s (some firms close strictly in order, some close a month ahead and adjust the earlier one later), and refusing the out-of-order close, unless the firm answers otherwise, is the conservative option of ADR-0006; warning is for a firm that closes ahead and adjusts the earlier period afterwards.',
+  'policy.previous_period_open_at_close.why':
+    'Some firms close strictly in order, and others close a month ahead and adjust the earlier one later. I need to know whether a period can be closed while an earlier one is still open.',
+  'policy.previous_period_open_at_close.what':
+    'With "block" I refuse the close and name the oldest earlier period still open. With "warn" I close it and the checklist names that period.',
+  'policy.previous_period_open_at_close.if_skipped':
+    'I refuse to close a period while an earlier one is still open.',
+  'policy.previous_period_open_at_close.option.block':
+    'Block: refuse the close until the earlier period is closed',
+  'policy.previous_period_open_at_close.option.warn':
+    'Warn: close it out of order and name the earlier period',
+  'policy.bank_reconciliation_missing_at_close.question':
+    'A period ends with a bank account that no reconciliation session covers: can it be closed?',
+  'policy.bank_reconciliation_missing_at_close.impact':
+    'Governs the box bank-reconciled of the close checklist; period-close.ts reads it for every period it checks, and close, close --hard and the verify-checklist step of closing run all read the checklist. The box is red while an active bank account of the entity has no reconciliation session in balanced, approved or posted that starts on or before the period\'s first day and ends on or after its last. With "block" the soft close, the hard close and closing run are refused naming each such account. With "warn" they go through and the checklist warns. An entity with no bank account is not blocked under either answer: the box says it could not verify.',
+  'policy.bank_reconciliation_missing_at_close.rationale':
+    'A reconciliation session closed as balanced, then approved or posted, is, as the banking manual of this system carries it, the evidence that a bank account was checked against the bank for the period the session covers. A period sealed with an account nobody checked keeps cash figures nobody verified, and the seal is undone only by reopening the period. Invariant 6 of AGENTS.md makes this fork the firm\'s, and refusing the close until each account is reconciled, unless the firm answers otherwise, is the conservative option of ADR-0006; warning is for a firm that reconciles apart from the close and reviews what the checklist names.',
+  'policy.bank_reconciliation_missing_at_close.why':
+    'Some firms reconcile every bank account before they close a month, and others close first and reconcile when the statement arrives. I need to know whether a period with a bank account not reconciled can be closed.',
+  'policy.bank_reconciliation_missing_at_close.what':
+    'With "block" I refuse the close and name each bank account with no session that covers the period. With "warn" I close it and the checklist names them.',
+  'policy.bank_reconciliation_missing_at_close.if_skipped':
+    'I refuse to close a period with a bank account that no reconciliation session covers.',
+  'policy.bank_reconciliation_missing_at_close.option.block':
+    'Block: refuse the close until each bank account is reconciled for the period',
+  'policy.bank_reconciliation_missing_at_close.option.warn':
+    'Warn: close it and name the accounts not reconciled',
   'policy.soft_close_posting.question':
     'A soft-closed period has passed its checklist: what can still be posted into it?',
   'policy.soft_close_posting.impact':

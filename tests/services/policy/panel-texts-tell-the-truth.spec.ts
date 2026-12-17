@@ -18,8 +18,10 @@ import { t } from '../../../src/i18n/index.js';
 import { EN } from '../../../src/i18n/en.js';
 import { ES } from '../../../src/i18n/es.js';
 import {
+  bankReconciledBox,
   benefitsAccruedBox,
   fxRevaluedBox,
+  previousPeriodClosedBox,
   severityOfMissingCloseStep,
   yearMonthsSealedBox,
   yearSealNeedsSealedMonths,
@@ -1240,6 +1242,53 @@ describe('soft_close_posting — the text says what posting does with each answe
     expect(s.defaultRationale).toBe(t('policy.soft_close_posting.rationale', {}, 'en'));
     expect(norms(s.defaultRationale)).toEqual(['ADR-0006', 'NIF A-1']);
     expect(norms(t('policy.soft_close_posting.rationale', {}, 'es'))).toEqual(['ADR-0006', 'NIF A-1']);
+  });
+});
+
+// MNE-001-950 (#1068). The two close boxes whose weight was a fixed warning.
+// Each text names its box and its reader, says what each answer does to
+// close, close --hard and closing run, and cites invariant 6 and ADR-0006.
+describe('previous_period_open_at_close and bank_reconciliation_missing_at_close — the text says what the boxes do', () => {
+  const previous = spec('previous_period_open_at_close');
+  const bank = spec('bank_reconciliation_missing_at_close');
+  const closeSource = (): string => fs.readFileSync(path.join(ROOT, 'src/services/accounting/period-close.ts'), 'utf8');
+
+  it('the close reads both keys, block is the default and blocks, warn warns', () => {
+    for (const s of [previous, bank]) {
+      expect(readsKey(path.join(ROOT, 'src/services/accounting/period-close.ts'), s.key)).toBe(true);
+      expect(s.defaultValue).toBe('block');
+      expect(s.options.map((o) => o.value)).toEqual(['block', 'warn']);
+      expect(s.jurisdictions).toBeUndefined();
+    }
+    expect(closeSource()).toMatch(/severity: severityOfMissingCloseStep\('previous_period_open_at_close', policyValue\)/);
+    expect(closeSource()).toMatch(/severityOfMissingCloseStep\('bank_reconciliation_missing_at_close', policyValue\)/);
+  });
+
+  it('says what the box is and what each answer does, which is what the boxes do', () => {
+    expect(previous.impact).toMatch(/Governs the box previous-period-closed of the close checklist/);
+    expect(previousPeriodClosedBox({ period_name: 'January 2026', status: 'open' }, 'block')).toMatchObject({ is_complete: false, severity: 'blocking' });
+    expect(previousPeriodClosedBox({ period_name: 'January 2026', status: 'open' }, 'warn').severity).toBe('warning');
+    expect(bank.impact).toMatch(/Governs the box bank-reconciled of the close checklist/);
+    expect(bankReconciledBox(1, ['BBVA'], 'block')).toMatchObject({ is_complete: false, severity: 'blocking' });
+    expect(bankReconciledBox(1, ['BBVA'], 'warn').severity).toBe('warning');
+    expect(bank.impact).toMatch(/An entity with no bank account is not blocked under either answer: the box says it could not verify/);
+    expect(bankReconciledBox(0, [], 'block')).toMatchObject({ is_complete: false, severity: 'warning' });
+    for (const s of [previous, bank]) {
+      expect(s.impact).toMatch(/With "block" the soft close, the hard close and closing run are refused naming/);
+      expect(s.impact).toMatch(/With "warn" they go through and the checklist warns/);
+    }
+  });
+
+  it('cites invariant 6 of AGENTS.md and ADR-0006, the same in English and in Spanish', () => {
+    const agents = fs.readFileSync(path.join(ROOT, 'AGENTS.md'), 'utf8');
+    expect(agents).toMatch(/\*\*6\. Una bifurcación de criterio contable no se elige: se declara\.\*\*/);
+    const banking = fs.readFileSync(path.join(ROOT, 'src/ai/docs/banking.md'), 'utf8');
+    expect(banking).toMatch(/Once a session is legitimately `balanced`, the period-close checklist item "Bank reconciliations complete" ticks/);
+    for (const s of [previous, bank]) {
+      expect(s.defaultRationale).toBe(t(`policy.${s.key}.rationale` as never, {}, 'en'));
+      expect(s.defaultRationale).toMatch(/Invariant 6 of AGENTS\.md makes this fork the firm's.*ADR-0006/);
+      expect(t(`policy.${s.key}.rationale` as never, {}, 'es')).toMatch(/El invariante 6 de AGENTS\.md hace de esta bifurcación una decisión del despacho.*ADR-0006/);
+    }
   });
 });
 
