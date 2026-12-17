@@ -24,7 +24,9 @@ import { noteBillCfdiAlreadyCancelled } from './bill-cfdi-cancellation.js';
 // here every document of a `cxp` control account becomes a payable bill IN
 // THE SAME TRANSACTION, pointing at the opening entry (`journal_entry_id`),
 // which already carries its amount. No money is posted twice, and
-// `ap reconcile` sees the subledger behind the control balance.
+// `ap reconcile` sees the subledger behind the control balance. In draft
+// mode it is the transaction that posts the draft
+// (`accounting/opening-draft-documents.ts`, #1510).
 //
 // Only the documents of the account the default `cxp` role points at become
 // bills: payments debit that account and `ap reconcile` reads only that one.
@@ -389,29 +391,6 @@ export function planOpeningBills(
     });
   }
   return { drafts, findings, voids: orphans.map((e) => e.id) };
-}
-
-/** Under `apertura_modo_de_carga = borrador` no bill is written; the load says so. */
-export function payablesSkippedUnderDraftMode(plan: Pick<OpeningPlan, 'lines' | 'control'>): OpeningBillsPlan {
-  const docs = controlDocuments(plan, 'cxp');
-  if (docs.length === 0) return { drafts: [], findings: [], voids: [] };
-  return {
-    drafts: [],
-    voids: [],
-    findings: [
-      {
-        regla: 'APE-CXP-BORRADOR',
-        severidad: 'aviso',
-        numCta: docs[0].code,
-        mensaje:
-          `La apertura queda en BORRADOR (apertura_modo_de_carga = borrador), así que sus ${docs.length} ` +
-          `documento(s) de proveedores NO entran como facturas: una factura colgada de un asiento sin ` +
-          `postear se podría pagar antes de que su pasivo esté en el mayor. Al postearla, 'ap reconcile' ` +
-          `acusará ese saldo como diferencia. Para traer las facturas, carga la apertura con ` +
-          `apertura_modo_de_carga = contabilizar.`,
-      },
-    ],
-  };
 }
 
 const ROLE_CODE_SQL = `SELECT a.code
