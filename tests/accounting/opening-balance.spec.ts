@@ -941,8 +941,8 @@ beforeEach(() => {
   vi.clearAllMocks();
   mockTx.mockImplementation(async (fn: (c: unknown) => Promise<unknown>) => fn({}));
   mockCrear.mockResolvedValue({ id: 'je-1', entry_number: 'JE-2026-0001' });
-  mockPrepareInvoices.mockResolvedValue({ drafts: [], findings: [] });
-  mockSkippedUnderDraft.mockReturnValue({ drafts: [], findings: [] });
+  mockPrepareInvoices.mockResolvedValue({ drafts: [], findings: [], voids: [] });
+  mockSkippedUnderDraft.mockReturnValue({ drafts: [], findings: [], voids: [] });
   mockPrepareBills.mockResolvedValue({ drafts: [], findings: [] });
   mockBillsSkippedUnderDraft.mockReturnValue({ drafts: [], findings: [] });
   loadModeIs('contabilizar');
@@ -1607,12 +1607,14 @@ describe('importOpeningBalance · the AR invoices of the opening (MNE-001-022)',
   it('writes them in the SAME transaction, linked to the opening entry, and counts them', async () => {
     const tx = { tx: true };
     mockTx.mockImplementation(async (fn: (c: unknown) => Promise<unknown>) => fn(tx));
-    mockPrepareInvoices.mockResolvedValue({ drafts: DRAFTS, findings: [] });
+    const invoices = { drafts: DRAFTS, findings: [], voids: ['stale-1'] };
+    mockPrepareInvoices.mockResolvedValue(invoices);
     const r = await importOpeningBalance(CTX, OPTS);
     expect(r.escrito).toBe(true);
     expect(r.arInvoices).toBe(2);
     expect(mockPrepareInvoices).toHaveBeenCalledWith('ent-1', expect.objectContaining({ lines: r.lines }), 'require_rate');
-    expect(mockWriteInvoices).toHaveBeenCalledWith(tx, 'ent-1', 'user-1', 'je-1', DRAFTS);
+    // #1510: the drafts AND the stale invoices of a reversed opening to void, in the same transaction.
+    expect(mockWriteInvoices).toHaveBeenCalledWith(tx, 'ent-1', 'user-1', 'je-1', invoices);
     const auditEntry = mockAudit.mock.calls[0][1] as { newValues: Record<string, unknown> };
     expect(auditEntry.newValues.ar_invoices).toBe(2);
     expect(renderOpeningBalanceReport(r)).toContain('2 factura(s) de clientes entran al auxiliar de CxC');
@@ -1645,13 +1647,14 @@ describe('importOpeningBalance · the AR invoices of the opening (MNE-001-022)',
   it('under borrador no invoice is planned or written: the skip is reported instead', async () => {
     loadModeIs('borrador');
     const warning = { regla: 'APE-CXC-BORRADOR', severidad: 'aviso', numCta: '1110', mensaje: 'borrador' };
-    mockSkippedUnderDraft.mockReturnValue({ drafts: [], findings: [warning] });
+    const skipped = { drafts: [], findings: [warning], voids: [] };
+    mockSkippedUnderDraft.mockReturnValue(skipped);
     const r = await importOpeningBalance(CTX, OPTS);
     expect(r.escrito).toBe(true);
     expect(r.loadMode).toBe('draft');
     expect(mockPrepareInvoices).not.toHaveBeenCalled();
     expect(mockSkippedUnderDraft).toHaveBeenCalledWith(expect.objectContaining({ lines: r.lines }));
-    expect(mockWriteInvoices).toHaveBeenCalledWith(expect.anything(), 'ent-1', 'user-1', 'je-1', []);
+    expect(mockWriteInvoices).toHaveBeenCalledWith(expect.anything(), 'ent-1', 'user-1', 'je-1', skipped);
     expect(r.findings).toContainEqual(warning);
     expect(r.arInvoices).toBe(0);
   });
