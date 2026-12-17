@@ -427,6 +427,15 @@ async function isrSection(
       lossShare: dc.lossShare,
       rule: 'LISR art. 78-D; decree of DOF 13-11-2026, Artículo Segundo fr. I; art. 78-E by isr_deduction_control_exclusion',
     } } : {}),
+    // MNE-001-1045 · the nominal income line carries this beside its accounts.
+    ...(wp.assetSaleSchedules.length > 0 ? { asset_sale_fiscal_gain: {
+      value: wp.assetSaleFiscalGain,
+      schedules: wp.assetSaleSchedules
+        .map((x) => `${x.assetNumber}:${x.originalInvestment}-${x.deducted}=${x.pending}` +
+          `x${x.factor ?? '?'}=${x.updated ?? '?'};${x.proceeds}-${x.updated ?? '?'}=${x.result ?? x.blocked}`)
+        .join(' '),
+      rule: 'LISR arts. 18 fr. IV and 31: price less the pending deduction updated by INPC; gains only, a loss waits for the annual return',
+    } } : {}),
   };
   return {
     form: 'isr',
