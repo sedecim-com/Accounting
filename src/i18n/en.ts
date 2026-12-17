@@ -1151,6 +1151,24 @@ export const EN = {
     'and charges the state unemployment tax (SUTA) of the state where the employee works, and without it they would ' +
     'come out at nothing, with no word. Missing: {missing}. No paycheck was written.',
   // ---- end of MNE-001-1117 ----
+  // ---- Decision review #1509 · a Mexican deduction lowers the ISR base only as LISR art. 96 allows ----
+  // `type` is the deduction_type sent; `reason` is `mandatory` (a local_salary_tax up to 0.05 sent as not pre-tax),
+  // `rate` (a local_salary_tax with no rate, or over 0.05 sent as pre-tax) or `type`.
+  // The field names and the two type values are literals.
+  'error.VALIDATION_ERROR.payroll.mx_pre_tax_deduction':
+    '{reason, select, ' +
+    'mandatory {The deduction "{type}" of employee {employee} was sent with is_pre_tax=false, and it must lower the ' +
+    'ISR base: under LISR art. 96, fourth paragraph, the withholder «deberán deducir» from the whole income of the ' +
+    'month the local salary tax whose rate does not exceed 5 %; send it without is_pre_tax, or with true} ' +
+    'rate {The deduction "{type}" of employee {employee} has no "rate" that lets it lower the ISR base: LISR art. 96 ' +
+    'withholds on the whole income of the month and takes the local salary tax off it only when its rate does not ' +
+    'exceed 5 % (fourth paragraph); send its rate as a fraction in "rate", and a rate over 0.05 with is_pre_tax=false} ' +
+    'other {The deduction "{type}" of employee {employee} was sent with is_pre_tax=true, and it cannot lower the ISR ' +
+    'base: LISR art. 96 withholds on the whole income of the month, and only the local salary tax at a rate up to ' +
+    '5 % (fourth paragraph, type local_salary_tax with its "rate") and the voluntary retirement contribution of ' +
+    'RLISR art. 259 (type voluntary_retirement_contribution) come off it; send it without is_pre_tax}}. ' +
+    'No paycheck was written.',
+  // ---- end of decision review #1509 ----
   // ---- MNE-001-927 · the work-risk premium of the employer registration (issue #1076) ----
   // The pay run's refusals when a contribution day has no premium of the registration, and the refusals of
   // `entity risk-premium add`. `entity` is the entity's tax id, which the entity commands take; commands,
@@ -1954,21 +1972,23 @@ export const EN = {
     "Record it as declared, with a warning in the close checklist",
 
   'policy.inventory_method.question':
-    'Does the company keep perpetual inventories?',
+    'Which inventory system does the company keep for its merchandise?',
   'policy.inventory_method.impact':
-    'If it does, merchandise purchases go to inventory and cost is recognized on sale. If not, they go straight to cost. Changes the entry for every purchase of merchandise or raw materials.',
+    'Governs received CFDIs of merchandise. Perpetual: a CFDI from a vendor marked as a merchandise supplier, whatever its amount, and any CFDI at or above the capitalization threshold are held with inventory (1140) among the answers; nothing reaches 1140 without a person, and no sale posts its cost yet. Periodic or no inventory control: a purchase from a vendor marked as a merchandise supplier posts to cost of sales (5100) with no question, and inventory is not offered; the year-end adjustment to the counted inventory is not posted yet. A vendor not marked keeps its expense account under all three.',
   'policy.inventory_method.rationale':
-    'Asked case by case while undefined; the default avoids inventing inventories.',
+    'LISR art. 76 fr. XIV requires a company to keep its inventory control under the perpetual system, and CFF art. 55 fr. IV allows a presumptive assessment when the control is not kept. The default posts nothing without a person: it only adds inventory to the answers of a held merchandise CFDI.',
   'policy.inventory_method.why':
-    'If you keep perpetual inventories, a merchandise purchase goes to inventory and the cost is recognized when you sell. If you don\'t, it goes straight to cost of sales. The invoice looks identical either way.',
+    'The law asks for perpetual inventories (LISR art. 76 fr. XIV). The periodic variation of RLISR art. 83 is open only to the activities RMF rule 3.3.3.2 lists: lodging, beauty salons and barbershops that provide goods, and bread, cakes and canapés. The invoice looks identical either way: only you know which one the company keeps.',
   'policy.inventory_method.what':
-    'It changes the entry for every purchase of merchandise or raw materials.',
+    'On perpetual inventories I hold each invoice from a vendor marked as a merchandise supplier, and each one at or above the capitalization threshold, with inventory among its answers. On periodic inventories or none, a purchase from a vendor marked as a merchandise supplier goes to cost of sales (5100). I do not post the cost of a sale or the year-end adjustment to the count yet.',
   'policy.inventory_method.if_skipped':
-    'I ask you case by case on each merchandise purchase, which is safe but repetitive.',
+    'I run on perpetual inventories: an invoice from a vendor marked as a merchandise supplier, or one at or above the capitalization threshold, is held with inventory among its answers, and nothing reaches inventory until someone answers it.',
   'policy.inventory_method.option.perpetuos':
-    'Yes: purchases to inventory, cost on sale',
+    'Perpetual (LISR art. 76 fr. XIV): merchandise purchases are offered to inventory (1140); the cost of a sale is not posted yet',
+  'policy.inventory_method.option.periodico':
+    'Periodic (RLISR art. 83, only for the activities of RMF rule 3.3.3.2): a purchase from a vendor marked as a merchandise supplier goes to cost of sales (5100) as a purchase of the year; the year-end adjustment to the count is not posted yet',
   'policy.inventory_method.option.directo':
-    'No: a purchase from a vendor marked as a merchandise supplier goes to cost of sales (5100); any other, to its expense account',
+    'No inventory control: a purchase from a vendor marked as a merchandise supplier goes to cost of sales (5100); any other, to its expense account',
 
   'policy.cfdi_from_closed_period.question':
     'A CFDI from an already-closed period: in which period is it recorded?',
@@ -8700,6 +8720,24 @@ export const EN = {
   'migration.opening.confirm_draft':
     'Leave the opening of fiscal year {year} on {date} as a DRAFT (Debit {debit} · Credit {credit})? ' +
     'It stays out of the ledger until you apply it with `entry post`.',
+  // ---- Decision review #1510: a draft opening writes its documents when it is posted ----
+  'migration.opening.receivables_on_post':
+    'The opening stays a DRAFT (apertura_modo_de_carga = borrador): {count, plural, one {its customer document becomes ' +
+    'an invoice} other {its # customer documents become invoices}} when `entry post` applies it, in the same act, and ' +
+    'not before: an invoice hanging from an entry not yet posted could be collected before its balance is in the ledger.',
+  'migration.opening.payables_on_post':
+    'The opening stays a DRAFT (apertura_modo_de_carga = borrador): {count, plural, one {its vendor document becomes ' +
+    'a bill} other {its # vendor documents become bills}} when `entry post` applies it, in the same act, and not ' +
+    'before: a bill hanging from an entry not yet posted could be paid before its liability is in the ledger.',
+  'migration.opening.report.receivables_on_post':
+    '{count, plural, one {1 customer invoice enters} other {# customer invoices enter}} the AR subledger when ' +
+    '`entry post` applies the draft, linked to the opening.',
+  'migration.opening.report.payables_on_post':
+    '{count, plural, one {1 vendor bill enters} other {# vendor bills enter}} the AP subledger when ' +
+    '`entry post` applies the draft, linked to the opening.',
+  'migration.opening.draft_documents_not_kept':
+    'The opening draft changed while the load was writing it; nothing was written.',
+  // ---- end of #1510 ----
   'migration.check.as_of': 'As of {date} · {comparison}',
   // ---- MNE-001-419 (#621): what --chart refuses ----
   'migration.chart_option.other_rfc':
@@ -10701,7 +10739,7 @@ export const EN = {
   'help.vendor.create.option.default_account': 'default expense account, by code',
   'help.vendor.create.option.is_1099': 'flag the vendor for a US information return',
   'help.vendor.create.option.supplies_merchandise':
-    'the vendor supplies merchandise for resale: its CFDI is asked for inventory under lleva_inventarios = perpetuos, and posts to cost of sales (5100) under directo',
+    'the vendor supplies merchandise for resale: its CFDI is asked for inventory under lleva_inventarios = perpetuos, and posts to cost of sales (5100) under periodico or directo',
   'help.vendor.create.option.json': 'JSON output',
   'help.vendor.edit.description':
     'Change the non-banking details of a vendor and its DIOT identity (the tax id is `vendor tax set`), leaving an audit row',
@@ -10712,7 +10750,7 @@ export const EN = {
   'help.vendor.edit.option.phone': 'new phone',
   'help.vendor.edit.option.notes': 'replace the notes',
   'help.vendor.edit.option.supplies_merchandise':
-    'yes or no: whether the vendor supplies merchandise for resale (inventory under perpetuos, cost of sales under directo)',
+    'yes or no: whether the vendor supplies merchandise for resale (inventory under perpetuos, cost of sales under periodico or directo)',
   'help.vendor.edit.option.reason': 'why the change was made; recorded in the audit trail',
   'help.vendor.terms.description': 'Payment terms',
   'help.vendor.terms.set.description':
