@@ -10441,6 +10441,7 @@ export const EN = {
   'help.bank.reconciling_item.assign.option.clear_expected': 'remove the expected date instead of setting one',
   'help.bank.reconciling_item.assign.option.escalation': 'escalation state: {values}',
   'help.bank.reconciling_item.assign.option.note': 'note stored with the item',
+  'help.bank.reconciling_item.assign.option.reason': 'justification recorded in the audit trail',
   'help.bank.reconciling_item.assign.option.json': 'JSON output',
   'help.bank.reconciling_item.correct.description':
     'Say what a reconciling item really was, when the automatic proposal got it wrong',
@@ -10449,6 +10450,7 @@ export const EN = {
   'help.bank.reconciling_item.correct.option.type': 'what it really is: {types}',
   'help.bank.reconciling_item.correct.option.amount':
     'its new contribution to the reconciliation; required when the type changes side',
+  'help.bank.reconciling_item.correct.option.reason': 'justification recorded in the audit trail',
   'help.bank.reconciling_item.correct.option.json': 'JSON output',
   'help.bank.adjustment.description':
     'The fees, VAT, interest and withholdings a reconciliation uncovers, created as DRAFTS',

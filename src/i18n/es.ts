@@ -9420,6 +9420,7 @@ export const ES: Record<keyof typeof EN, string> = {
   'help.bank.reconciling_item.assign.option.clear_expected': 'quita la fecha esperada en vez de fijar una',
   'help.bank.reconciling_item.assign.option.escalation': 'estado de escalamiento: {values}',
   'help.bank.reconciling_item.assign.option.note': 'nota que se guarda con la partida',
+  'help.bank.reconciling_item.assign.option.reason': 'justificación que queda en el rastro de auditoría',
   'help.bank.reconciling_item.assign.option.json': 'salida en JSON',
   'help.bank.reconciling_item.correct.description':
     'Dice qué era de verdad una partida conciliatoria, cuando la propuesta automática se equivocó',
@@ -9428,6 +9429,7 @@ export const ES: Record<keyof typeof EN, string> = {
   'help.bank.reconciling_item.correct.option.type': 'lo que es en realidad: {types}',
   'help.bank.reconciling_item.correct.option.amount':
     'su nueva aportación a la conciliación; obligatoria cuando el tipo cambia de lado',
+  'help.bank.reconciling_item.correct.option.reason': 'justificación que queda en el rastro de auditoría',
   'help.bank.reconciling_item.correct.option.json': 'salida en JSON',
   'help.bank.adjustment.description':
     'Las comisiones, el IVA, los intereses y las retenciones que una conciliación descubre, creados como ' +

@@ -177,7 +177,7 @@ describe('MNE-001-672 · bank reconciliation items: a stable order and the age a
   it('the signed snapshot carries no age: its items hold the nine signed fields, and the hash verifies', async () => {
     const scope = entityScope(f.tenantId, f.entityId);
     for (const item of first) {
-      await asignarPartida(f.entityId, sessionId, item.id, { responsable: 'Tesoreria', fechaEsperada: '2026-01-15' });
+      await asignarPartida(f.entityId, sessionId, item.id, { responsable: 'Tesoreria', fechaEsperada: '2026-01-15' }, { userId: f.userId });
     }
     expect((await cerrarSesion(scope, sessionId, {}, { userId: f.userId })).estado).toBe('balanced');
     const signed = await aprobarSesion(scope, sessionId, { motivo: 'December 2025' }, { userId: f.userId });

@@ -203,7 +203,7 @@ describe('ATAQUE · balanced sin merecerlo', () => {
 
     // Fechadas a mano (por el servicio, no por el binario), sí cierra.
     for (const p of partidas) {
-      await asignarPartida(A.entityId, s.sesionId, p.id, { fechaEsperada: '2026-03-31' });
+      await asignarPartida(A.entityId, s.sesionId, p.id, { fechaEsperada: '2026-03-31' }, { userId: A.userId });
     }
     const listo = await estadoDeSesion(scope, { sesionId: s.sesionId });
     expect(listo.listaParaCerrar, JSON.stringify(listo.bloqueantes)).toBe(true);
@@ -263,7 +263,7 @@ describe('ATAQUE · balanced sin merecerlo', () => {
       const s = await abrirSesion(scope, { cuenta: c, periodo: '2026-04' }, { userId: A.userId });
       await clasificarPartidasDeSesion(scope, s.sesionId, { userId: A.userId });
       for (const p of await listarPartidas(A.entityId, s.sesionId)) {
-        await asignarPartida(A.entityId, s.sesionId, p.id, { fechaEsperada: '2026-06-30' });
+        await asignarPartida(A.entityId, s.sesionId, p.id, { fechaEsperada: '2026-06-30' }, { userId: A.userId });
       }
       casos.push({ nombre: 'cuadrado y fechado', sesion: s.sesionId });
     }
@@ -311,7 +311,7 @@ describe('ATAQUE · dinero', () => {
     const s = await abrirSesion(scope, { cuenta: c, periodo: '2026-06' }, { userId: A.userId });
     await clasificarPartidasDeSesion(scope, s.sesionId, { userId: A.userId });
     for (const p of await listarPartidas(A.entityId, s.sesionId)) {
-      await asignarPartida(A.entityId, s.sesionId, p.id, { fechaEsperada: '2026-09-30' });
+      await asignarPartida(A.entityId, s.sesionId, p.id, { fechaEsperada: '2026-09-30' }, { userId: A.userId });
     }
     const e = await estadoDeSesion(scope, { sesionId: s.sesionId });
     const cargos = e.aritmetica.libros.partidas.find((p) => p.tipo === 'cargo-del-banco');
@@ -581,7 +581,7 @@ describe('ATAQUE · el camino completo por el binario', () => {
       await asignarPartida(A.entityId, r.sesionId as string, p.id, {
         responsable: 'Tesorería',
         fechaEsperada: '2026-07-31',
-      });
+      }, { userId: A.userId });
     }
     const despues = await estadoDeSesion(scope, { sesionId: r.sesionId as string });
     expect(
@@ -610,7 +610,7 @@ describe('ATAQUE · el resumen congelado', () => {
     await reclasificarPartida(A.entityId, s.sesionId, partidas[0].id, {
       tipo: 'error-del-banco',
       importe: '100.0000',
-    });
+    }, { userId: A.userId });
     await query(
       `INSERT INTO reconciling_items
          (entity_id, reconciliation_session_id, tipo, importe, fecha, fecha_esperada, created_by)
@@ -618,7 +618,7 @@ describe('ATAQUE · el resumen congelado', () => {
       [A.entityId, s.sesionId, A.userId]
     );
     for (const p of await listarPartidas(A.entityId, s.sesionId)) {
-      await asignarPartida(A.entityId, s.sesionId, p.id, { fechaEsperada: '2026-12-31' });
+      await asignarPartida(A.entityId, s.sesionId, p.id, { fechaEsperada: '2026-12-31' }, { userId: A.userId });
     }
 
     const e = await estadoDeSesion(scope, { sesionId: s.sesionId });
@@ -690,13 +690,13 @@ describe('ATAQUE · la sesión cerrada', () => {
     const s = await abrirSesion(scope, { cuenta: c, periodo: '2026-11' }, { userId: A.userId });
     await clasificarPartidasDeSesion(scope, s.sesionId, { userId: A.userId });
     for (const p of await listarPartidas(A.entityId, s.sesionId)) {
-      await asignarPartida(A.entityId, s.sesionId, p.id, { fechaEsperada: '2026-12-31' });
+      await asignarPartida(A.entityId, s.sesionId, p.id, { fechaEsperada: '2026-12-31' }, { userId: A.userId });
     }
     await cerrarSesion(scope, s.sesionId, {}, { userId: A.userId });
 
     const p0 = (await listarPartidas(A.entityId, s.sesionId))[0];
     await expect(
-      asignarPartida(A.entityId, s.sesionId, p0.id, { fechaEsperada: '2099-12-31', notas: 'movida' })
+      asignarPartida(A.entityId, s.sesionId, p0.id, { fechaEsperada: '2099-12-31', notas: 'movida' }, { userId: A.userId })
     ).rejects.toThrow();
   });
 });
@@ -729,7 +729,7 @@ describe('ATAQUE · el candado de close', () => {
     const enCurso = reclasificarPartida(A.entityId, s.sesionId, p0.id, {
       tipo: LADO_OPUESTO[p0.tipo],
       importe: '-999.0000',
-    }).then((r) => {
+    }, { userId: A.userId }).then((r) => {
       terminada = true;
       return r;
     });
