@@ -64,12 +64,18 @@ export async function diffTrialBalance(
   ctx: AgentContext,
   provider: string,
   startDate: string,
-  endDate: string
+  endDate: string,
+  /**
+   * The local side's date, when it is not `endDate`: an opening of `onboard`
+   * is dated the day after the cutoff (#1510), so the remote at the cutoff
+   * compares against the local ledger of the next day.
+   */
+  localAsOf: string = endDate
 ): Promise<TrialBalanceDiff> {
   const adapter = await getExternalAdapter(ctx, provider);
   const [remoteRows, localMap] = await Promise.all([
     adapter.getTrialBalance(startDate, endDate),
-    fetchLocalBalances(ctx.entityId, endDate),
+    fetchLocalBalances(ctx.entityId, localAsOf),
   ]);
 
   const diff: TrialBalanceDiff = {

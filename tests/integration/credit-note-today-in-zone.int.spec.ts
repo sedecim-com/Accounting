@@ -19,6 +19,7 @@ import { createCreditNote, issueCreditNote } from '../../src/services/ar/credit-
 
 let f: Fixture;
 let customerId: string;
+const RELATED_CFDI = '3F2504E0-4F89-11D3-9A0C-0305E82C3301';
 const originalTz = process.env.TZ;
 
 beforeAll(async () => {
@@ -43,7 +44,8 @@ afterAll(async () => {
 
 async function noteWithoutDate() {
   return createCreditNote(
-    { entity_id: f.entityId, customer_id: customerId, type: 'descuento', subtotal: '100.00', tax_amount: '16.00' },
+    // #1513: a note with VAT and no invoice names the CFDI it lowers.
+    { entity_id: f.entityId, customer_id: customerId, type: 'descuento', subtotal: '100.00', tax_amount: '16.00', relates_to_uuid: RELATED_CFDI },
     f.userId
   );
 }
@@ -102,7 +104,7 @@ describe('credit-note create without --date', () => {
     const note = await createCreditNote(
       {
         entity_id: f.entityId, customer_id: customerId, type: 'descuento',
-        subtotal: '10.00', tax_amount: '1.60', credit_date: '2026-08-15',
+        subtotal: '10.00', tax_amount: '1.60', credit_date: '2026-08-15', relates_to_uuid: RELATED_CFDI,
       },
       f.userId
     );

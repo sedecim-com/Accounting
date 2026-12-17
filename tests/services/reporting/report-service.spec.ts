@@ -1715,12 +1715,17 @@ describe('the bank reconciliation and fee VAT reads (MNE-001-621)', () => {
     return { clientQuery, client: { query: clientQuery } as never };
   };
   const call = (clientQuery: Mock) => clientQuery.mock.calls[0] as [string, unknown[]];
+  // #1501: in the account's own currency; a foreign account reads the foreign
+  // columns of the lines in its currency, a functional one as before.
+  const FUNCTIONAL = '(SELECT functional_currency FROM legal_entities WHERE id = $2)';
   const BOOK_BALANCE =
-    'SELECT COALESCE(SUM(COALESCE(l.debit_amount, 0) - COALESCE(l.credit_amount, 0)), 0)::text AS balance ' +
+    `SELECT COALESCE(SUM(CASE WHEN ba.currency_code = ${FUNCTIONAL} ` +
+    'THEN COALESCE(l.debit_amount, 0) - COALESCE(l.credit_amount, 0) ' +
+    'ELSE COALESCE(l.foreign_debit, 0) - COALESCE(l.foreign_credit, 0) END), 0)::text AS balance ' +
     'FROM journal_entry_lines l JOIN journal_entries j ON j.id = l.journal_entry_id ' +
     'JOIN bank_accounts ba ON ba.gl_account_id = l.account_id ' +
     "WHERE ba.id = $1 AND ba.entity_id = $2 AND j.entity_id = $2 AND j.status = 'posted' " +
-    'AND j.entry_date <= $3::date';
+    `AND j.entry_date <= $3::date AND (ba.currency_code = ${FUNCTIONAL} OR l.currency_code = ba.currency_code)`;
   const FEE_VAT_PARKED =
     'SELECT COALESCE(SUM(COALESCE(l.debit_amount, 0) - COALESCE(l.credit_amount, 0)), 0)::text AS parked ' +
     'FROM journal_entry_lines l JOIN journal_entries je ON je.id = l.journal_entry_id ' +
@@ -2633,6 +2638,21 @@ describe('the bank account book balance reads (MNE-001-620)', () => {
     );
     expect(text).not.toContain(E1_2_COUNTED_SUM);
     expect(mockQuery).not.toHaveBeenCalled();
+  });
+
+  it('with the bank account\'s alias, the book balance is read in that account\'s currency (#1501)', () => {
+    const functional = '(SELECT functional_currency FROM legal_entities WHERE id = b.entity_id)';
+    expect(postedBalanceOnAccountSql('b.gl_account_id', 'b.entity_id', 'b')).toBe(
+      `SELECT COALESCE(SUM(CASE WHEN b.currency_code = ${functional} ` +
+        'THEN COALESCE(l.debit_amount, 0) - COALESCE(l.credit_amount, 0) ' +
+        'ELSE COALESCE(l.foreign_debit, 0) - COALESCE(l.foreign_credit, 0) END), 0) AS saldo\n' +
+        '        FROM journal_entry_lines l\n' +
+        '        JOIN journal_entries j ON j.id = l.journal_entry_id\n' +
+        '       WHERE l.account_id = b.gl_account_id\n' +
+        '         AND j.entity_id = b.entity_id\n' +
+        "         AND j.status = 'posted'\n" +
+        `         AND (b.currency_code = ${functional} OR l.currency_code = b.currency_code)`
+    );
   });
 
   it('the posted lines on an account: count and debit-positive net of posted entries, on the caller\'s client', async () => {

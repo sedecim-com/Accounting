@@ -378,7 +378,7 @@ describe('MNE-001-112 review · credit notes in a foreign currency', () => {
     // MNE-001-955 part 2: one on its invoice posts at the invoice's rate (mne-001-955-fx-credit-note.int.spec.ts).
     const customer = (await query<{ id: string }>('SELECT customer_id AS id FROM invoices WHERE id = $1', [invoice])).rows[0].id;
     const note = await createCreditNote(
-      { entity_id: k.entityId, customer_id: customer, type: 'descuento', subtotal: '100', credit_date: DAY },
+      { entity_id: k.entityId, customer_id: customer, type: 'descuento', subtotal: '100', tax_amount: '0', credit_date: DAY },
       k.userId
     );
     const before = await query(`SELECT 1 FROM journal_entries WHERE entity_id = $1`, [k.entityId]);
