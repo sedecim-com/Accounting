@@ -101,7 +101,13 @@ const earningSchema = z
   })
   .passthrough();
 const deductionSchema = z
-  .object({ deduction_type: z.string().min(1), is_pre_tax: z.boolean(), amount: z.number().finite() })
+  .object({
+    deduction_type: z.string().min(1),
+    is_pre_tax: z.boolean(),
+    amount: z.number().finite(),
+    // The rate of a Mexican local_salary_tax, a fraction: LISR art. 96 lets it lower the ISR base up to 0.05 (#1509).
+    rate: z.number().finite().optional(),
+  })
   .passthrough();
 const employeeInputSchema = z
   .object({

@@ -1,6 +1,7 @@
 import Decimal from 'decimal.js';
 import type { CfdiFacts } from './cfdi-facts.js';
 import { toCalendarDate } from '../../utils/calendar-date.js';
+import { getPolicySpec } from '../policy/pending-catalog.js';
 
 // ============================================================
 // DECISION POINTS
@@ -98,11 +99,21 @@ export interface PolicyThresholds {
   capitalizedNotDeductible?: string;
 }
 
+/**
+ * #1508: the inventory-method answers that send a purchase from a vendor of merchandise to cost
+ * of sales (5100) instead of asking for inventory: the periodic method (RLISR art. 83) books it as
+ * a purchase of the year, and no inventory control at all does the same; the year-end adjustment
+ * to the count is MNE-001-884's for both. Any other value, the perpetual one included, does not.
+ */
+export const purchasesToCostOfSales = (inventoryPolicy: string): boolean =>
+  inventoryPolicy === 'periodico' || inventoryPolicy === 'directo';
+
 export const DEFAULT_THRESHOLDS: PolicyThresholds = {
   capitalizationThreshold: CAPITALIZATION_THRESHOLD_MXN,
   restaurantPolicy: 'split_85',
   iepsTreatment: 'costo',
-  inventoryPolicy: 'directo',
+  // #1508: the panel's own default (perpetual, LISR art. 76 fr. XIV), never a second copy of it.
+  inventoryPolicy: getPolicySpec('lleva_inventarios')?.defaultValue ?? 'perpetuos',
   prepaidThreshold: PREPAID_THRESHOLD_MXN,
 };
 
@@ -321,13 +332,14 @@ export const DECISIONS: DecisionPoint[] = [
     ],
     topic: (f) => `clasificacion_desembolso:${f.emisorRfc}`,
     // #1508: a vendor of merchandise raises it whatever the amount on perpetual inventories, and
-    // on direct-cost books the amount alone no longer does: its purchase is cost of sales (cfdi-classifier.ts).
+    // on periodic or direct-cost books the amount alone no longer does: its purchase is cost of
+    // sales (cfdi-classifier.ts).
     applies: (f, t = DEFAULT_THRESHOLDS) =>
       f.direction === 'recibido' &&
       f.tipo === 'I' &&
       (merchandiseOnPerpetual(f, t) ||
         (thresholdSubtotal(f) >= t.capitalizationThreshold &&
-          !(f.vendorSuppliesMerchandise === true && t.inventoryPolicy === 'directo')) ||
+          !(f.vendorSuppliesMerchandise === true && purchasesToCostOfSales(t.inventoryPolicy))) ||
         f.clavesProdServ.some((c) => ACTIVO_FIJO_PREFIXES.some((p) => c.startsWith(p)))),
     basis:
       'LISR arts. 31-38 (investments and depreciation); LISR art. 76 fr. XIV (perpetual inventory control). ' +
