@@ -2465,8 +2465,8 @@ Repoint a role to another account, or create a qualified variant
 
 Arguments:
   role                     one of: activo_fijo, anticipo_clientes,
-                           anticipo_proveedores, banco, comision_bancaria, cxc…
-                           (see role list)
+                           anticipo_proveedores, banco, comision_bancaria,
+                           costo_ventas… (see role list)
   code                     account code the role should point to
 
 Options:
@@ -3884,6 +3884,7 @@ Options:
   --currency <code>                               3-letter ISO code (defaults to the entity's functional currency)
   --default-account <code>                        default expense account, by code
   --1099                                          flag the vendor for a US information return
+  --supplies-merchandise                          the vendor supplies merchandise for resale: its CFDI is asked for inventory under lleva_inventarios = perpetuos, and posts to cost of sales (5100) under directo
   --diot-party-type <04|05|15|none>               DIOT third-party type: 04 national, 05 foreign, 15 global; none = not declared (04 is inferred from a valid RFC)
   --diot-operation-type <02|03|06|07|08|85|none>  DIOT operation type (§3.1): 04 takes 02, 03, 06, 08 or 85; 05 takes 02, 03 or 07; 15 takes none (87 is implied); none = not declared
   --foreign-tax-id <id>                           a foreign supplier's tax identification number, up to 40 characters
@@ -3923,6 +3924,7 @@ Options:
   --email <address>                               new email
   --phone <number>                                new phone
   --notes <text>                                  replace the notes
+  --supplies-merchandise <yes|no>                 yes or no: whether the vendor supplies merchandise for resale (inventory under perpetuos, cost of sales under directo)
   --diot-party-type <04|05|15|none>               DIOT third-party type: 04 national, 05 foreign, 15 global; none = not declared (04 is inferred from a valid RFC)
   --diot-operation-type <02|03|06|07|08|85|none>  DIOT operation type (§3.1): 04 takes 02, 03, 06, 08 or 85; 05 takes 02, 03 or 07; 15 takes none (87 is implied); none = not declared
   --foreign-tax-id <id>                           a foreign supplier's tax identification number, up to 40 characters
