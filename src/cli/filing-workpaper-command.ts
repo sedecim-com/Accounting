@@ -58,6 +58,7 @@ interface Opts {
   form?: string;
   ptuPaid?: string;
   priorProvisional?: string;
+  priorProvisionalReason?: string;
   priorBalance?: string;
   priorBalanceReason?: string;
   withheldVatRemitted?: string[];
@@ -141,6 +142,7 @@ export function registerFilingWorkpaperCommand(program: Command, deps: FilingWor
   optionByKey(generate, '--form <iva|isr|all>', 'help.filing.workpaper.generate.option.form', { defaultValue: 'all' });
   optionByKey(generate, '--ptu-paid <amount>', 'help.filing.workpaper.generate.option.ptu_paid');
   optionByKey(generate, '--prior-provisional <amount>', 'help.filing.workpaper.generate.option.prior_provisional');
+  optionByKey(generate, '--prior-provisional-reason <text>', 'help.filing.workpaper.generate.option.prior_provisional_reason');
   optionByKey(generate, '--prior-balance <amount>', 'help.filing.workpaper.generate.option.prior_balance');
   optionByKey(generate, '--prior-balance-reason <text>', 'help.filing.workpaper.generate.option.prior_balance_reason');
   optionByKey(generate, '--withheld-vat-remitted <YYYY-MM:acuse>', 'help.filing.workpaper.generate.option.withheld_vat_remitted', {
@@ -157,6 +159,7 @@ export function registerFilingWorkpaperCommand(program: Command, deps: FilingWor
       const wp = await generateFilingWorkpaper({
         tenantId: ctx.tenantId, entityId: ctx.entityId, year, month, forms,
         ptuPaidInYear: opts.ptuPaid, priorProvisionalPayments: opts.priorProvisional,
+        priorProvisionalReason: opts.priorProvisionalReason,
         priorBalanceInFavor: opts.priorBalance, priorBalanceReason: opts.priorBalanceReason,
         withheldVatRemittances: opts.withheldVatRemitted?.map(parseRemittance),
       });

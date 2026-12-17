@@ -169,7 +169,9 @@ describe('filing record --form iva', () => {
 
   it.each<[string, Record<string, string | undefined>, number, RegExp]>([
     ['no --form', { form: undefined }, 2, /--form/],
-    ['the provisional ISR', { form: 'isr' }, 2, /--form.*isr/],
+    ['a return this leaf does not record', { form: 'diot' }, 2, /--form.*diot/],
+    // MNE-001-912: a provisional ISR return is recorded, but it credits no balance (LIVA art. 6 is the IVA's).
+    ['a provisional ISR return that credits a balance', { form: 'isr' }, 4, /credits no earlier balance in favour/],
     ['a period that is not a month', { period: '2026-13' }, 2, /--period.*2026-13/],
     ['a filing date that is not a day', { 'filed-on': '2026-09-31' }, 2, /--filed-on.*2026-09-31/],
     ['no --acuse', { acuse: undefined }, 2, /--acuse/],

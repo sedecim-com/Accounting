@@ -13,16 +13,20 @@ import { ConflictError, NotFoundError, ValidationError } from '../../utils/error
 // SAT, and one per earlier balance in favour that return credited. This
 // module is the only door to them, on the pattern of 166's service:
 //
-//   · recordFiledReturn writes a monthly IVA return and its credits in ONE
-//     transaction. The provisional ISR fits the same table, but its writer is
-//     not this task's. Its two doors are `filing record` and, for an amended
-//     return, `filing correct` (MNE-001-629).
+//   · recordFiledReturn writes a monthly IVA return and its credits, or a
+//     provisional ISR return (MNE-001-912), in ONE transaction. Its two doors
+//     are `filing record` and, for an amended return, `filing correct`
+//     (MNE-001-629). A provisional ISR return credits no earlier balance:
+//     LIVA art. 6 is the IVA's, so its credits are refused by key.
 //   · filedReturnInForce reads the last link of a period's chain: an amended
 //     return («complementaria», CFF art. 32) replaces the one before it, and
 //     the return in force is the one nobody replaces.
 //   · balancesInFavorBefore (MNE-001-386) reads, for the IVA workpaper, each
 //     earlier balance and what was already credited, compensated or asked
 //     back from it.
+//   · provisionalPaymentsBefore (MNE-001-912) reads, for the ISR workpaper,
+//     the provisional ISR returns in force of the earlier months of the same
+//     fiscal year (LISR art. 14 fr. III), with what their chains record paid.
 //
 // THE RULES ARE SAID BY KEY, in en and es, before Postgres says them as a
 // constraint name: dates that are not days, a return filed before its month
@@ -34,6 +38,13 @@ import { ConflictError, NotFoundError, ValidationError } from '../../utils/error
 // violations (the acknowledgement, the period's original, the replaced
 // return) are a race the pre-checks cannot close, so they are put into words
 // when Postgres raises them.
+//
+// AN AMENDMENT THAT DROPS A CREDIT IS WARNED ABOUT, NOT REFUSED (MNE-001-749).
+// An amended return states every credit again (CFF art. 32), so a credit the
+// person forgot frees its balance. The writer compares, by source month, the
+// credits of the amendment with those of the return it replaces, read by the
+// same lookup that names that return, and hands back each month left out or
+// lowered: dropping a credit may be exactly what the amendment corrects.
 //
 // A CREDIT TAKES NO MORE THAN IS LEFT (MNE-001-613, LIVA art. 6). Inside the
 // transaction that writes, the writer runs once the query of
@@ -63,7 +74,7 @@ export interface FiledReturnCreditInput {
 }
 
 export interface FiledReturnFiling {
-  /** Only `iva_monthly` is written for now. */
+  /** The monthly IVA return, or the provisional ISR one (MNE-001-912), which credits no balance. */
   obligation: FiledReturnObligation;
   /** The month the return covers, YYYY-MM. */
   period: string;
@@ -112,7 +123,6 @@ export interface FiledReturn {
 }
 
 const OBLIGATIONS: readonly FiledReturnObligation[] = ['iva_monthly', 'isr_provisional'];
-const WRITTEN: readonly FiledReturnObligation[] = ['iva_monthly'];
 const ISO_MONTH = /^(\d{4})-(0[1-9]|1[0-2])$/;
 /** DECIMAL(19,2): seventeen digits before the point and two after (migration 337). */
 const AMOUNT = /^\d{1,17}(\.\d{1,2})?$/;
@@ -124,13 +134,49 @@ const UNIQUE_KEYS: Readonly<Record<string, TranslationKey>> = {
   filed_tax_return_replaced_once: 'filed_return.already_replaced',
 };
 
-/** A return already recorded that the filing names, as the lookup reads it. */
+/** A return already recorded that the filing names, as the lookup reads it, with the credits it took. */
 interface Referenced {
   id: string;
   acknowledgementNumber: string;
   period: string;
   filedOn: string;
   balanceInFavor: string;
+  credits: FiledReturnCredit[];
+}
+
+/** MNE-001-749 · a source month the replaced return credited more of than its amendment does. Two decimals. */
+export interface CreditLeftOut {
+  /** YYYY-MM */
+  sourcePeriod: string;
+  /** The acknowledgement (or acknowledgements) of that month the replaced return credited. */
+  sourceAcknowledgement: string;
+  replaced: string;
+  amended: string;
+}
+
+/** What recordFiledReturn wrote, and, for an amendment, the credits it left out or lowered. */
+export interface RecordedReturn extends FiledReturn {
+  creditsLeftOut: CreditLeftOut[];
+}
+
+/**
+ * MNE-001-749 · each source month whose credit `amended` lowers or leaves out
+ * against `replaced`, oldest first. By month, not by acknowledgement:
+ * crediting the amended return of a month instead of its original draws on
+ * the same balance.
+ */
+export function creditsLeftOut(
+  replaced: readonly FiledReturnCredit[], amended: readonly FiledReturnCredit[]
+): CreditLeftOut[] {
+  const sum = (list: readonly FiledReturnCredit[], period: string): Decimal =>
+    list.filter((x) => x.sourcePeriod === period).reduce((acc, x) => acc.plus(x.amount), new Decimal(0));
+  return [...new Set(replaced.map((x) => x.sourcePeriod))].sort().flatMap((period) => {
+    const before = sum(replaced, period);
+    const now = sum(amended, period);
+    if (now.greaterThanOrEqualTo(before)) return [];
+    const acks = [...new Set(replaced.filter((x) => x.sourcePeriod === period).map((x) => x.sourceAcknowledgement))];
+    return [{ sourcePeriod: period, sourceAcknowledgement: acks.join(', '), replaced: before.toFixed(2), amended: now.toFixed(2) }];
+  });
 }
 
 /**
@@ -143,7 +189,7 @@ export async function recordFiledReturn(
   scope: EntityScope,
   filing: FiledReturnFiling,
   client?: pg.PoolClient
-): Promise<FiledReturn> {
+): Promise<RecordedReturn> {
   assertFiling(filing);
   const write = (c: pg.PoolClient) => writeFiling(c, scope, filing);
   return client ? write(client) : withTransaction(write);
@@ -215,6 +261,55 @@ export async function balancesInFavorBefore(
   return readBalances(scope, obligation, period, false, client);
 }
 
+/** A provisional ISR return in force of an earlier month of the year, with what its chain records paid. */
+export interface ProvisionalPaymentFiled {
+  acknowledgementNumber: string;
+  /** YYYY-MM */
+  period: string;
+  filedOn: string;
+  /** The payment the return in force determined: the whole month, an amendment states it again. */
+  amountPayable: string;
+  /** What every return of the month's chain records paid with its own capture line, two decimals. */
+  amountPaid: string;
+}
+
+/**
+ * The provisional ISR returns in force of the months of `period`'s fiscal
+ * year before it, oldest first (LISR art. 14 fr. III: the payments of the
+ * same year made before). A month's chain is every return of that month, so
+ * what an original and its amendment each paid adds up. A foreign entity
+ * answers 404, never an empty list.
+ */
+export async function provisionalPaymentsBefore(
+  scope: EntityScope,
+  period: string,
+  client?: pg.PoolClient
+): Promise<ProvisionalPaymentFiled[]> {
+  assertPeriod(period);
+  const r = await run(client)<Partial<ProvisionalPaymentFiled>>(
+    `WITH chain AS (
+       SELECT r.* FROM filed_tax_returns r
+        WHERE r.entity_id = $1 AND r.obligation = 'isr_provisional'
+          AND r.period >= date_trunc('year', $3::date)::date AND r.period < $3::date
+     ), paid AS (
+       SELECT c.period, SUM(c.amount_paid) AS amount FROM chain c GROUP BY c.period
+     ), in_force AS (
+       SELECT c.entity_id, c.acknowledgement_number AS "acknowledgementNumber",
+              to_char(c.period, 'YYYY-MM') AS period, to_char(c.filed_on, 'YYYY-MM-DD') AS "filedOn",
+              c.amount_payable::text AS "amountPayable", COALESCE(p.amount, 0)::numeric(19,2)::text AS "amountPaid"
+         FROM chain c JOIN paid p ON p.period = c.period
+        WHERE NOT EXISTS (SELECT 1 FROM filed_tax_returns n WHERE n.replaces_return_id = c.id)
+     )
+     SELECT x."acknowledgementNumber", x.period, x."filedOn", x."amountPayable", x."amountPaid"
+       FROM legal_entities le LEFT JOIN in_force x ON x.entity_id = le.id
+      WHERE le.id = $1 AND le.tenant_id = $2
+      ORDER BY x.period`,
+    [scope.entityId, scope.tenantId, `${period}-01`]
+  );
+  if (r.rows.length === 0) throw new NotFoundError('Entity', scope.entityId);
+  return r.rows.filter((x) => x.acknowledgementNumber) as ProvisionalPaymentFiled[];
+}
+
 /** What a balance still holds to credit, never below zero (LIVA art. 6, CFF art. 23). */
 export function availableOf(s: BalanceInFavorSource): Decimal {
   if (new Decimal(s.refundRequested).greaterThan(0)) return new Decimal(0);
@@ -269,7 +364,7 @@ async function readBalances(
   return r.rows.filter((x) => x.acknowledgementNumber) as BalanceInFavorSource[];
 }
 
-async function writeFiling(c: pg.PoolClient, scope: EntityScope, f: FiledReturnFiling): Promise<FiledReturn> {
+async function writeFiling(c: pg.PoolClient, scope: EntityScope, f: FiledReturnFiling): Promise<RecordedReturn> {
   const credits = (f.credits ?? []).map((x) => ({ ack: x.sourceAcknowledgement.trim(), amount: x.amount }));
   const replaces = f.replacesAcknowledgement?.trim();
   const named = [...new Set([...credits.map((x) => x.ack), ...(replaces ? [replaces] : [])])];
@@ -283,7 +378,7 @@ async function writeFiling(c: pg.PoolClient, scope: EntityScope, f: FiledReturnF
               SELECT json_agg(json_build_object(
                        'id', r.id, 'acknowledgementNumber', r.acknowledgement_number,
                        'period', to_char(r.period, 'YYYY-MM'), 'filedOn', to_char(r.filed_on, 'YYYY-MM-DD'),
-                       'balanceInFavor', r.balance_in_favor::text))
+                       'balanceInFavor', r.balance_in_favor::text, 'credits', ${CREDITS_OF_R}))
                 FROM filed_tax_returns r
                 JOIN legal_entities le ON le.id = r.entity_id AND le.tenant_id = $2
                WHERE r.entity_id = $1 AND r.obligation = $4 AND r.acknowledgement_number = ANY($5::text[])
@@ -374,7 +469,8 @@ async function writeFiling(c: pg.PoolClient, scope: EntityScope, f: FiledReturnF
     }
   }
   const back = await c.query<FiledReturn>(`${RETURN_SELECT} WHERE r.id = $1`, [id]);
-  return back.rows[0];
+  const saved = back.rows[0];
+  return { ...saved, creditsLeftOut: replaced ? creditsLeftOut(replaced.credits, saved.credits) : [] };
 }
 
 /**
@@ -429,6 +525,16 @@ async function assertAmendmentCoversUse(
   });
 }
 
+/** The credits of the return `r`, in the shape of FiledReturnCredit, in the order they were stated. */
+const CREDITS_OF_R = `COALESCE((
+           SELECT json_agg(json_build_object(
+                    'sourceAcknowledgement', s.acknowledgement_number,
+                    'sourcePeriod', to_char(s.period, 'YYYY-MM'), 'amount', c.amount::text) ORDER BY c.seq)
+             FROM filed_tax_return_credits c
+             JOIN filed_tax_returns s ON s.id = c.source_return_id
+            WHERE c.return_id = r.id
+         ), '[]'::json)`;
+
 /** A return with the acknowledgement it replaces and its credits, in the shape of FiledReturn. */
 const RETURN_SELECT = `
   SELECT r.id, r.obligation, to_char(r.period, 'YYYY-MM') AS period, r.return_type AS "returnType",
@@ -437,14 +543,7 @@ const RETURN_SELECT = `
          r.amount_payable::text AS "amountPayable", r.balance_in_favor::text AS "balanceInFavor",
          r.amount_paid::text AS "amountPaid", to_char(r.paid_on, 'YYYY-MM-DD') AS "paidOn",
          to_char(r.recorded_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS "recordedAt",
-         COALESCE((
-           SELECT json_agg(json_build_object(
-                    'sourceAcknowledgement', s.acknowledgement_number,
-                    'sourcePeriod', to_char(s.period, 'YYYY-MM'), 'amount', c.amount::text) ORDER BY c.seq)
-             FROM filed_tax_return_credits c
-             JOIN filed_tax_returns s ON s.id = c.source_return_id
-            WHERE c.return_id = r.id
-         ), '[]'::json) AS credits
+         ${CREDITS_OF_R} AS credits
     FROM filed_tax_returns r
     LEFT JOIN filed_tax_returns p ON p.id = r.replaces_return_id`;
 
@@ -488,8 +587,11 @@ function assertAmount(field: string, value: string | undefined): void {
  * says them as a CHECK of migration 337.
  */
 function assertFiling(f: FiledReturnFiling): void {
-  if (!WRITTEN.includes(f.obligation)) {
-    throw invalid('obligation', 'filed_return.obligation_not_written', { value: f.obligation });
+  if (!OBLIGATIONS.includes(f.obligation)) {
+    throw invalid('obligation', 'filed_return.obligation_invalid', { value: f.obligation, obligations: OBLIGATIONS.join(', ') });
+  }
+  if (f.obligation === 'isr_provisional' && (f.credits ?? []).length > 0) {
+    throw invalid('credits', 'filed_return.credits_not_for_obligation', { obligation: f.obligation });
   }
   assertPeriod(f.period);
   if (!isRealCalendarDate(f.filedOn)) {
