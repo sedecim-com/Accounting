@@ -135,7 +135,7 @@
     "src/services/accounting/iva-cash-basis.ts": "a2a9685362bf2efd2087aa11c0f0ddbf178cd06c",
     "src/services/xml-ingestion/cfdi-taxonomy.ts": "0daa46df0d68015dd736129070c216e1004bd57e",
     "src/services/integrations/mexico/pac/pac-router.ts": "e51f69e09c6cd2906d8174e81291114019f2d27e",
-    "src/api/rest/routes/invoices.ts": "b36c887edadb1de76af0999ebd5decaad979d952",
+    "src/api/rest/routes/invoices.ts": "ba932cb0f08d33fe2564532fa1e6b9501ca0271d",
     "src/ai/ingest-service.ts": "bb7d03081c32eba840bc29c171d2e30667812a67",
     "src/services/banking/matching.ts": "bcc1ccdce4f6c7304e003d3121bcb53af2d3ab33",
     "src/api/rest/routes/bank-reconciliation.ts": "4285623576872f052eb66eadc1535f98d98c4ab1",
