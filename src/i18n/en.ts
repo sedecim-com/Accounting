@@ -9252,6 +9252,8 @@ export const EN = {
   // ==== Decision review #1507 · the PTU paid in the year is not taken as zero ====
   'filing.workpaper.isr.finding_ptu_not_captured':
     'The PTU paid in {year} was not captured. From May, the provisional payment of {period} subtracts it in equal eighths, cumulatively (LISR art. 14 fr. II a)), and the ledger does not say what was paid: taken as zero, the payment would be overstated. Generate the paper again with --ptu-paid <amount>, or with --ptu-paid 0 if no PTU was paid in {year}.',
+  'filing.workpaper.isr.finding_coefficient_stale':
+    'The captured profit coefficient comes from the {source} return, but the payment of {period}, due on {dueOn}, takes the one of the {year} return, the last filed or due by then (LISR art. 14 fr. I). An older coefficient applies only when the later returns gave none, and no capture says so of {years}: with the {source} coefficient the payment could be wrong. Capture the coefficient of the {year} return with `mnemosine annual figure record --kind profit_coefficient --year {year}` or, if that return gave none (a tax loss), say so with `--kind no_profit_coefficient --year {year}`; the same for each year listed.',
   // ==== end of decision review #1507 ====
   // ==== MNE-001-577 · filing record (issue #308, part 3/3) ====
   'help.filing.record.description':
@@ -9426,14 +9428,14 @@ export const EN = {
   'help.annual.figure.description': 'Figures of a filed annual return that the provisional payments need',
   'help.annual.figure.record.description': 'Record a figure of a filed annual return, with that return as its source and who captured it',
   'help.annual.figure.record.option.kind': 'which figure it is: {kinds}',
-  'help.annual.figure.record.option.value': 'the figure as the return states it: zero or more, up to four decimals',
+  'help.annual.figure.record.option.value': 'the figure as the return states it: zero or more, up to four decimals (none with no_profit_coefficient)',
   'help.annual.figure.record.option.year': 'fiscal year of the annual return',
   'help.annual.figure.record.option.filed_on': 'day the return, or its amendment, was filed (YYYY-MM-DD)',
   'help.annual.figure.record.option.source': 'how you identify that return: its operation number',
   'help.annual.figure.record.option.updated_through': 'pending tax losses only: the INPC month they are already updated through (YYYY-MM, LISR art. 57)',
   'help.annual.figure.record.footer':
     'This records what a filed return states. It files nothing, and the latest capture of a return is the one in force.\n' +
-    'A return that gave no coefficient is not captured: the paper then uses the latest return captured within five years (LISR art. 14 fr. I).\n' +
+    'A return that gave no coefficient (a tax loss) is captured with --kind no_profit_coefficient and no --value: only then does the paper use an older coefficient, within five years (LISR art. 14 fr. I).\n' +
     '\nExamples:\n' +
     '  See the row the profit coefficient of the 2025 return would leave, writing nothing:\n' +
     '    mnemosine annual figure record --kind profit_coefficient --value 0.0875 --year 2025 --filed-on 2026-03-20 --source "operation 000111" --dry-run\n' +
@@ -9443,9 +9445,12 @@ export const EN = {
     '    mnemosine annual figure record --kind pending_tax_losses --value 30000.00 --updated-through 2025-12 --year 2025 --filed-on 2026-03-20 --source "operation 000111"\n' +
     '  The accumulable income and the authorized deductions of the 2026 return, which the 2027 payments of a company above 50 million pesos need (LISR art. 78-D, decree of DOF 13-11-2026):\n' +
     '    mnemosine annual figure record --kind accumulable_income --value 60000000.00 --year 2026 --filed-on 2027-02-10 --source "operation 000333"\n' +
-    '    mnemosine annual figure record --kind authorized_deductions --value 57000000.00 --year 2026 --filed-on 2027-02-10 --source "operation 000333"',
+    '    mnemosine annual figure record --kind authorized_deductions --value 57000000.00 --year 2026 --filed-on 2027-02-10 --source "operation 000333"\n' +
+    '  The 2026 return gave no coefficient, so the 2027 payments use the 2025 one:\n' +
+    '    mnemosine annual figure record --kind no_profit_coefficient --year 2026 --filed-on 2027-02-10 --source "operation 000333"',
   'annual.figure.kind_invalid': '--kind "{value}" is not a figure this command records: use {kinds}. Nothing was written.',
   'annual.figure.value_invalid': '--value "{value}" is not valid: use zero or more, with up to fifteen digits before the point and four decimals (for example 0.0875). Nothing was written.',
+  'annual.figure.value_not_allowed': '--value does not go with --kind {kind}: a return that gave no coefficient states no figure. Nothing was written.',
   'annual.figure.year_invalid': '--year "{value}" is not valid: use the four digits of the return\'s fiscal year, from {min} to {max}. Nothing was written.',
   'annual.figure.filed_on_invalid': '--filed-on "{value}" is not a real day: use YYYY-MM-DD (for example 2026-03-20). Nothing was written.',
   'annual.figure.source_required': 'Missing --source: say which return the figure was read from (its operation number). Nothing was written.',

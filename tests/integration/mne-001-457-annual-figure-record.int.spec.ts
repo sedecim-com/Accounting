@@ -172,6 +172,23 @@ describe('annual figure record --kind profit_coefficient', () => {
     ]);
   }, 120_000);
 
+  it('#1507 · a return that gave no coefficient is captured with no --value, in its own table', async () => {
+    const n = await crearEntidadHermana(f, '#1507 · return without coefficient');
+    const withValue = await cli(record({ kind: 'no_profit_coefficient' }), me(n));
+    expect(withValue.exitCode).toBe(2);
+    expect(withValue.err).toMatch(/--value.*no_profit_coefficient/);
+    const r = await cli(record({ kind: 'no_profit_coefficient', value: undefined }, ['--json']), me(n));
+    expect(r.exitCode, r.err).toBe(0);
+    expect(rowOf(r)).toMatchObject({
+      kind: 'no_profit_coefficient', value: null, source_fiscal_year: 2025, source_filed_on: '2026-03-20', dry_run: false,
+    });
+    expect(await stored(n.entityId)).toEqual([]);
+    const none = await query<{ year: number; recorded_by: string }>(
+      `SELECT source_fiscal_year AS year, recorded_by FROM income_tax_returns_without_coefficient WHERE entity_id = $1`,
+      [n.entityId]);
+    expect(none.rows).toEqual([{ year: 2025, recorded_by: f.userId }]);
+  }, 120_000);
+
   it.each<[string, Record<string, string | undefined>, number, RegExp]>([
     ['no --kind', { kind: undefined }, 2, /--kind/],
     ['a kind the table does not have', { kind: 'ptu_paid' }, 2, /--kind.*ptu_paid/],

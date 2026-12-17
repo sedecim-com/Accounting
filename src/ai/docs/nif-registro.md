@@ -198,6 +198,33 @@ Ejemplo: PTU pagada 80,000.00, mayo resta 10,000.00 (un octavo); a la tasa del
 30 % el ISR causado baja 3,000.00. Nunca digas una cifra de PTU pagada que la
 persona no dio.
 
+**El coeficiente de utilidad del pago provisional (revisión de decisiones
+#1507).** La LISR (mismo texto, leído el 2026-12-17), art. 14 fr. I, toma «el
+coeficiente de utilidad correspondiente al último ejercicio de doce meses por
+el que se hubiera o debió haberse presentado declaración», y uno anterior sólo
+«Cuando en el último ejercicio de doce meses no resulte coeficiente de
+utilidad», «sin que ese ejercicio sea anterior en más de cinco años». La anual
+se presenta «dentro de los tres meses siguientes a la fecha en que termine
+dicho ejercicio» (art. 76 fr. V): la de 2026, a más tardar el 31 de marzo de
+2027. El papel (`filing workpaper generate --form isr`) compara el coeficiente
+capturado con la última declaración presentada o exigible al vencer el pago (el
+día 17 del mes siguiente): si el coeficiente es de un ejercicio anterior y
+ninguna captura dice que las declaraciones de en medio no dieron coeficiente, se
+bloquea con `ISR-WP-COEFFICIENT-STALE`, nombra esos ejercicios y no liquida
+nada; antes calculaba con el coeficiente viejo sin decirlo. Ejemplo: con el
+coeficiente de 2025 (0.1000) e ingresos de 1,000,000.00, enero y febrero de
+2027 (vencen el 17 de febrero y el 17 de marzo) liquidan 100,000.00 de utilidad;
+marzo y abril (vencen el 17 de abril y el 17 de mayo) se bloquean y nombran
+2026. La salida es capturar el coeficiente de 2026 (`annual figure record
+--kind profit_coefficient --year 2026`) o, si esa declaración dio pérdida
+fiscal y ningún coeficiente, decirlo: `annual figure record --kind
+no_profit_coefficient --year 2026 --filed-on <fecha> --source <operación>`, sin
+`--value` (tabla `income_tax_returns_without_coefficient`, de sólo agregar).
+Entonces el papel usa el de 2025. Un coeficiente de 0.0000 es un coeficiente,
+no la falta de uno. La captura más reciente de un ejercicio manda: un
+coeficiente capturado después del «no dio coeficiente» lo deja sin efecto, y al
+revés. Nunca digas que una declaración dio pérdida: lo dice la persona.
+
 **El pago provisional desde 2027: el control de deducciones (#1486).** El papel
 del ISR provisional (`filing workpaper generate --form isr`) aplica desde el
 pago de enero de 2027 dos reglas de la reforma a la LISR del DOF 13-11-2026,

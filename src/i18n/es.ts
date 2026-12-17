@@ -8225,6 +8225,8 @@ export const ES: Record<keyof typeof EN, string> = {
   // ==== Decision review #1507 · the PTU paid in the year is not taken as zero ====
   'filing.workpaper.isr.finding_ptu_not_captured':
     'No se capturó la PTU pagada en {year}. Desde mayo, el pago provisional de {period} la disminuye por partes iguales en octavos, de manera acumulativa (LISR art. 14 fr. II a)), y el mayor no dice cuánto se pagó: tomada como cero, el pago saldría de más. Genera el papel de nuevo con --ptu-paid <importe>, o con --ptu-paid 0 si en {year} no se pagó PTU.',
+  'filing.workpaper.isr.finding_coefficient_stale':
+    'El coeficiente de utilidad capturado es de la declaración de {source}, pero el pago de {period}, que vence el {dueOn}, toma el de la declaración de {year}, la última presentada o exigible a esa fecha (LISR art. 14 fr. I). Un coeficiente anterior sólo se aplica cuando las declaraciones posteriores no dieron coeficiente, y ninguna captura lo dice de {years}: con el coeficiente de {source} el pago podría estar mal. Captura el coeficiente de la declaración de {year} con `mnemosine annual figure record --kind profit_coefficient --year {year}` o, si esa declaración no dio coeficiente (una pérdida fiscal), dilo con `--kind no_profit_coefficient --year {year}`; lo mismo con cada año de la lista.',
   // ==== end of decision review #1507 ====
   // ==== MNE-001-577 · filing record (issue #308, part 3/3) ====
   'help.filing.record.description':
@@ -8399,14 +8401,14 @@ export const ES: Record<keyof typeof EN, string> = {
   'help.annual.figure.description': 'Cifras de una declaración anual presentada que los pagos provisionales necesitan',
   'help.annual.figure.record.description': 'Registra una cifra de una declaración anual presentada, con esa declaración como fuente y quién la capturó',
   'help.annual.figure.record.option.kind': 'qué cifra es: {kinds}',
-  'help.annual.figure.record.option.value': 'la cifra como la dice la declaración: cero o más, hasta cuatro decimales',
+  'help.annual.figure.record.option.value': 'la cifra como la dice la declaración: cero o más, hasta cuatro decimales (ninguna con no_profit_coefficient)',
   'help.annual.figure.record.option.year': 'ejercicio de la declaración anual',
   'help.annual.figure.record.option.filed_on': 'día en que se presentó la declaración, o su complementaria (AAAA-MM-DD)',
   'help.annual.figure.record.option.source': 'cómo identificas esa declaración: su número de operación',
   'help.annual.figure.record.option.updated_through': 'sólo pérdidas fiscales pendientes: el mes del INPC al que ya están actualizadas (AAAA-MM, LISR art. 57)',
   'help.annual.figure.record.footer':
     'Esto registra lo que dice una declaración presentada. No presenta nada, y la última captura de una declaración es la vigente.\n' +
-    'Una declaración que no dio coeficiente no se captura: el papel usa entonces la última declaración capturada dentro de cinco años (LISR art. 14 fr. I).\n' +
+    'Una declaración que no dio coeficiente (una pérdida fiscal) se captura con --kind no_profit_coefficient y sin --value: sólo así el papel usa un coeficiente anterior, dentro de cinco años (LISR art. 14 fr. I).\n' +
     '\nEjemplos:\n' +
     '  Ver el renglón que dejaría el coeficiente de utilidad de la declaración de 2025, sin escribir nada:\n' +
     '    mnemosine annual figure record --kind profit_coefficient --value 0.0875 --year 2025 --filed-on 2026-03-20 --source "operación 000111" --dry-run\n' +
@@ -8416,9 +8418,12 @@ export const ES: Record<keyof typeof EN, string> = {
     '    mnemosine annual figure record --kind pending_tax_losses --value 30000.00 --updated-through 2025-12 --year 2025 --filed-on 2026-03-20 --source "operación 000111"\n' +
     '  Los ingresos acumulables y las deducciones autorizadas de la declaración de 2026, que necesitan los pagos de 2027 de una sociedad de más de 50 millones de pesos (LISR art. 78-D, decreto del DOF 13-11-2026):\n' +
     '    mnemosine annual figure record --kind accumulable_income --value 60000000.00 --year 2026 --filed-on 2027-02-10 --source "operación 000333"\n' +
-    '    mnemosine annual figure record --kind authorized_deductions --value 57000000.00 --year 2026 --filed-on 2027-02-10 --source "operación 000333"',
+    '    mnemosine annual figure record --kind authorized_deductions --value 57000000.00 --year 2026 --filed-on 2027-02-10 --source "operación 000333"\n' +
+    '  La declaración de 2026 no dio coeficiente, así que los pagos de 2027 usan el de 2025:\n' +
+    '    mnemosine annual figure record --kind no_profit_coefficient --year 2026 --filed-on 2027-02-10 --source "operación 000333"',
   'annual.figure.kind_invalid': '--kind "{value}" no es una cifra que este comando registre: usa {kinds}. No se escribió nada.',
   'annual.figure.value_invalid': '--value "{value}" no es válido: usa cero o más, con hasta quince dígitos antes del punto y cuatro decimales (por ejemplo 0.0875). No se escribió nada.',
+  'annual.figure.value_not_allowed': '--value no va con --kind {kind}: una declaración que no dio coeficiente no dice ninguna cifra. No se escribió nada.',
   'annual.figure.year_invalid': '--year "{value}" no es válido: usa los cuatro dígitos del ejercicio de la declaración, de {min} a {max}. No se escribió nada.',
   'annual.figure.filed_on_invalid': '--filed-on "{value}" no es un día real: usa AAAA-MM-DD (por ejemplo 2026-03-20). No se escribió nada.',
   'annual.figure.source_required': 'Falta --source: di de qué declaración se tomó la cifra (su número de operación). No se escribió nada.',

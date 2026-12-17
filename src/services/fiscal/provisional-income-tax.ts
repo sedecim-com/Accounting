@@ -11,8 +11,10 @@ import type { Periodo } from './inpc/periodo.js';
 import { rangoDelMes, type Hallazgo } from '../sat/diot/index.js';
 import { FILING_ROUNDING_POLICY, readFilingRounding, roundToWhole, toCents, type FilingRounding } from './iva-workpaper.js';
 import {
+  coefficientReturnsNotCaptured,
   corporateIncomeTaxRateAt,
   incomeTaxInputForPayment,
+  provisionalPaymentDueOn,
   type IncomeTaxInput,
 } from './provisional-income-tax-inputs.js';
 import {
@@ -32,7 +34,10 @@ import { LegalParameterUnavailableError } from '../jurisdiction/legal-parameters
 // LISR art. 14, cumulative from January to the month of the payment:
 //
 //   nominal income (the ledger's revenue accounts, year to date)
-//   × profit coefficient (the annual return the law picks, MNE-001-115),
+//   × profit coefficient (the annual return the law picks, MNE-001-115:
+//     the last filed or due by the payment's due date, or an older one only
+//     when every return after it was captured as giving none; otherwise
+//     ISR-WP-COEFFICIENT-STALE blocks, decision review #1507),
 //     in 2027 times the factor of the decree of DOF 13-11-2026 when it
 //     applies (deduction-control.ts, #1486), not cut to four decimals
 //   = estimated profit
@@ -344,6 +349,16 @@ export async function buildProvisionalIncomeTaxWorkpaper(
           `vencer el pago de ${year}-${pad(month)} (LISR art. 14 fr. I). Captúralo con su declaración: ` +
           '`mnemosine annual figure record --kind profit_coefficient`; ' +
           `en el primer ejercicio de operaciones no hay pagos provisionales.`);
+    } else {
+      // #1507 · art. 14 fr. I: an older coefficient only when the later returns gave none.
+      const skipped = await coefficientReturnsNotCaptured(scope, payment, coefficient.sourceFiscalYear, client);
+      if (skipped.length > 0) {
+        findings.push({ codigo: 'ISR-WP-COEFFICIENT-STALE', severidad: 'bloqueante', mensaje: {
+          key: 'filing.workpaper.isr.finding_coefficient_stale',
+          params: { period: `${year}-${pad(month)}`, dueOn: provisionalPaymentDueOn(payment),
+            source: coefficient.sourceFiscalYear, year: skipped[0], years: [...skipped].reverse().join(', ') },
+        } });
+      }
     }
 
     // Pending losses come from the previous year's return, not from the one

@@ -10345,8 +10345,8 @@ Options:
   -o, --output <path>                      write to a file instead of stdout
   --fields [names]                         comma-separated columns; with no value, lists the available ones
   -q, --quiet                              identifiers only, one per line, for piping
-  --kind <kind>                            which figure it is: profit_coefficient | pending_tax_losses | accumulable_income | authorized_deductions
-  --value <figure>                         the figure as the return states it: zero or more, up to four decimals
+  --kind <kind>                            which figure it is: profit_coefficient | pending_tax_losses | accumulable_income | authorized_deductions | no_profit_coefficient
+  --value <figure>                         the figure as the return states it: zero or more, up to four decimals (none with no_profit_coefficient)
   --year <yyyy>                            fiscal year of the annual return
   --filed-on <date>                        day the return, or its amendment, was filed (YYYY-MM-DD)
   --source <text>                          how you identify that return: its operation number
@@ -10356,7 +10356,7 @@ Options:
   -h, --help                               display help for command
 
 This records what a filed return states. It files nothing, and the latest capture of a return is the one in force.
-A return that gave no coefficient is not captured: the paper then uses the latest return captured within five years (LISR art. 14 fr. I).
+A return that gave no coefficient (a tax loss) is captured with --kind no_profit_coefficient and no --value: only then does the paper use an older coefficient, within five years (LISR art. 14 fr. I).
 
 Examples:
   See the row the profit coefficient of the 2025 return would leave, writing nothing:
@@ -10368,6 +10368,8 @@ Examples:
   The accumulable income and the authorized deductions of the 2026 return, which the 2027 payments of a company above 50 million pesos need (LISR art. 78-D, decree of DOF 13-11-2026):
     mnemosine annual figure record --kind accumulable_income --value 60000000.00 --year 2026 --filed-on 2027-02-10 --source "operation 000333"
     mnemosine annual figure record --kind authorized_deductions --value 57000000.00 --year 2026 --filed-on 2027-02-10 --source "operation 000333"
+  The 2026 return gave no coefficient, so the 2027 payments use the 2025 one:
+    mnemosine annual figure record --kind no_profit_coefficient --year 2026 --filed-on 2027-02-10 --source "operation 000333"
 ```
 
 ### `mnemosine annual income-tax` (alias: isr)
