@@ -14,9 +14,9 @@ import { queryEntryMovementsOnAccount } from '../reporting/report-service.js';
 // creditable (inc. b), and only what is used for both goes by the proportion
 // of the taxed acts (inc. c). Which acts an expense serves is a fact the
 // entity knows: its administrator states it per expense account (`account
-// set <code> iva-credit=...`, migration 384), and per bill line where one line
+// set <code> iva-credit=...`, migration 386), and per bill line where one line
 // serves other acts than its account (`bill line set --iva-credit`, migration
-// 385): the line's wins. A line and account nobody classified read as mixed,
+// 387): the line's wins. A line and account nobody classified read as mixed,
 // the figure the paper gave before.
 //
 // Art. 5o.-C (same copy, lines 1063-1088) leaves out of the values of the
@@ -37,7 +37,7 @@ export interface DestinationShares {
   exemptOnly: Decimal;
 }
 
-/** A line's own destination, else its account's (migrations 385 and 384); NULL reads as mixed. */
+/** A line's own destination, else its account's (migrations 387 and 386); NULL reads as mixed. */
 const DESTINATION_OF_LINE = 'COALESCE(bl.iva_credit_destination, a.iva_credit_destination)';
 
 /**
