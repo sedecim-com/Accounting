@@ -27,6 +27,8 @@ import {
 import { assetSaleTaxSchedules, type AssetSaleTaxSchedule } from './asset-sale-tax-schedule.js';
 import { deductionControlFor, type DeductionControl } from './deduction-control.js';
 import { LegalParameterUnavailableError } from '../jurisdiction/legal-parameters.js';
+import { provisionalPaymentsBefore } from './filed-returns.js';
+import { priorProvisionalFrom, type PriorProvisionalPayments } from './provisional-isr-prior-payments.js';
 
 // ============================================================
 // THE MONTHLY WORKPAPER, PART 2/3: PROVISIONAL ISR OF A LEGAL ENTITY
@@ -98,9 +100,13 @@ import { LegalParameterUnavailableError } from '../jurisdiction/legal-parameters
 // solo_el_pago runs the chain in cents and adjusts only the payment. Every
 // line keeps both columns.
 //
-// Two figures a person captures, as the IVA's prior balance in favor: the
-// PTU paid in the year and the provisional payments already made, because
-// `filing record` keeps no amounts yet. From the May payment the PTU paid is
+// THE PROVISIONAL PAYMENTS ALREADY MADE come from the record of filed
+// returns (MNE-001-912): the payment each earlier return of the year in force
+// determined (provisional-isr-prior-payments.ts). A person's figure wins with
+// its reason, as the IVA's prior balance in favour does (MNE-001-386).
+//
+// The PTU paid in the year is captured by a person: the record does not keep
+// it. From the May payment the PTU paid is
 // in the chain (fr. II a)), so an omitted one blocks the paper by
 // ISR-WP-PTU-NOT-CAPTURED instead of reading as 0.00 (decision review #1507);
 // a person who paid none says 0. Before May it subtracts nothing either way.
@@ -247,8 +253,12 @@ export interface ProvisionalIncomeTaxOptions {
    * omitted one blocks the paper (ISR-WP-PTU-NOT-CAPTURED), and 0 is a capture.
    */
   ptuPaidInYear?: string;
-  /** Provisional ISR already paid for earlier months of the year. Captured by a person. */
+  /**
+   * MNE-001-912 · a person's figure for the provisional payments already made
+   * instead of the record's, and why: both or neither.
+   */
   priorProvisionalPayments?: string;
+  priorProvisionalReason?: string;
   client?: pg.PoolClient;
 }
 
@@ -286,6 +296,8 @@ export interface ProvisionalIncomeTaxWorkpaper {
    * entries moved the account, and a trace over `incomeAccounts` would lose them.
    */
   incomeTraceAccounts: Array<{ id: string; code: string }>;
+  /** MNE-001-912 · where `figures.priorProvisionalPayments` comes from: the returns filed, or a person. */
+  priorProvisional: PriorProvisionalPayments;
   figures: ProvisionalIncomeTaxFigures;
   settlement: ProvisionalIncomeTaxSettlement | null;
   blockedBy: string[];
@@ -319,7 +331,13 @@ export async function buildProvisionalIncomeTaxWorkpaper(
     throw new ValidationError({ key: 'error.VALIDATION_ERROR.isr_workpaper.month', params: { month: String(month) } }, 'month');
   }
   const ptuPaid = opts.ptuPaidInYear === undefined ? null : amountOf(opts.ptuPaidInYear, 'ptuPaidInYear');
-  const prior = amountOf(opts.priorProvisionalPayments, 'priorProvisionalPayments');
+  const priorReason = opts.priorProvisionalReason?.trim() || undefined;
+  if ((opts.priorProvisionalPayments === undefined) !== (priorReason === undefined)) {
+    throw new ValidationError({ key: 'filing.workpaper.prior_provisional_override_incomplete', params: {} }, 'priorProvisionalReason');
+  }
+  const priorOverride = priorReason === undefined
+    ? null
+    : { value: amountOf(opts.priorProvisionalPayments, 'priorProvisionalPayments'), reason: priorReason };
 
   const run = async (client: pg.PoolClient): Promise<ProvisionalIncomeTaxWorkpaper> => {
     const { rows: entity } = await client.query<{ tax_regime: string | null }>(
@@ -551,6 +569,10 @@ export async function buildProvisionalIncomeTaxWorkpaper(
       client, entityId, [...withRole('isr_retenido_a_favor')], from, through);
     const withheld = withholdingAccounts.reduce((acc, b) => acc.plus(b.amount), new Decimal(0));
 
+    const priorProvisional = priorProvisionalFrom(
+      await provisionalPaymentsBefore(scope, `${year}-${pad(month)}`, client), year, priorOverride);
+    findings.push(...priorProvisional.findings);
+
     const figures: ProvisionalIncomeTaxFigures = {
       nominalIncome: nominalIncome.toFixed(4),
       profitCoefficient: coefficient?.value ?? '0',
@@ -559,7 +581,7 @@ export async function buildProvisionalIncomeTaxWorkpaper(
       rate: rate?.value ?? '0',
       ...(deductionControl?.decree2027?.coefficientFactor ? { coefficientFactor: deductionControl.decree2027.coefficientFactor } : {}),
       ...(deductionControl?.lossShare ? { lossShare: deductionControl.lossShare } : {}),
-      priorProvisionalPayments: prior,
+      priorProvisionalPayments: priorProvisional.value,
       withheldIncomeTax: withheld.toFixed(4),
     };
     const blockedBy = [...new Set(findings.filter((h) => h.severidad === 'bloqueante').map((h) => h.codigo))];
@@ -584,6 +606,7 @@ export async function buildProvisionalIncomeTaxWorkpaper(
       withholdingAccounts: withholdingAccounts.map((b) => ({ ...b, amount: b.amount.toFixed(4) })),
       withholdingEntryIds,
       incomeTraceAccounts,
+      priorProvisional,
       figures,
       settlement: blockedBy.length > 0 ? null : settleProvisionalIncomeTax(figures, rounding),
       blockedBy,

@@ -99,7 +99,7 @@ describe('el papel de trabajo', () => {
     const fila = PAPEL_DE_TRABAJO.serializar(d)
       .split('\n')
       .filter((l) => l && !l.startsWith('#'))[0];
-    expect(fila.split('|')).toHaveLength(16);
+    expect(fila.split('|')).toHaveLength(17);
     expect(fila).toContain('Servicios A B, SA de CV');
   });
 
