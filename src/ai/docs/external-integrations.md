@@ -72,13 +72,21 @@ failure, not the provider's.
 ## Onboarding: importing a new client's books
 The human runs `mnemosine onboard --provider contalink --cutoff YYYY-MM-DD`
 (--dry-run to see the plan). The wizard: (1) reads the remote trial balance at the
-cutoff, (2) creates missing accounts with type/nature inferred from the MX
+cutoff, and REFUSES (with --dry-run too, before writing anything) a balance on a
+receivable or payable control account — the cxc/cxp role's account, or the
+grouping code of the account or, for one not yet here, of its remote code (105,
+106, 107, 186, 201, 202, 205, 251, 252) — naming the accounts: those balances need
+their open documents, which only `opening-balance import --subledger` carries
+(#1510), (2) creates missing accounts with type/nature inferred from the MX
 grouping code (1 asset, 2 liability, 3 equity, 4 income, 5-6 expenses; ⚠ doubtful
 ones require review), (3) generates the opening balance journal entry as a DRAFT
-(or posts it with --post) with idempotent reference onboarding:<provider>:<cutoff>
+(or posts it with --post), dated the DAY AFTER the cutoff, with idempotent
+reference onboarding:<provider>:<cutoff>
 — re-importing requires voiding the previous one, (4) if the remote trial balance
 does not sum to zero it asks for --balance-account (suggested 3200) and creates
-that account if missing, (5) upon posting it automatically verifies with the diff:
-it must yield 0 differences.
+that account if missing, (5) upon posting it automatically verifies with the diff
+(the remote at the cutoff against the local ledger of the day after): it must
+yield 0 differences. Verifying a draft approved later with
+external_diff_trial_balance, pass the day after the cutoff as end_date.
 Your role: guide the human to the command, review the doubtful inferred types,
 explain differences if the verification does not close, and propose the adjustments.

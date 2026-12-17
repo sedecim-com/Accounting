@@ -64,9 +64,9 @@ const SPANISH_AS_BEFORE: readonly Case[] = [
     `${WHO}: el país "US" no es una clave de tres letras del catálogo de países del layout (§5, p. ej. USA; ` +
       'ZZZ para otro). Corrige el país de residencia del proveedor.'],
   [`${B}.country_other`, { who: WHO },
-    `${WHO}: país ZZZ (Otro) exige especificar la jurisdicción, y el expediente no la tiene.`],
+    `${WHO}: país ZZZ (Otro) exige el lugar de la jurisdicción fiscal (§3.1), y el proveedor no lo tiene: captúralo con \`vendor edit --other-jurisdiction\`.`],
   [`${B}.too_long`, { who: WHO },
-    `${WHO}: la identificación fiscal pasa de 40 caracteres o el nombre de 300 (§3.1).`],
+    `${WHO}: la identificación fiscal pasa de 40 caracteres, o el nombre o el lugar de la jurisdicción de 300 (§3.1).`],
   [`${B}.too_wide`, { who: WHO, amount: '123456789012345.0000', digits: 14 },
     `${WHO}: el importe 123456789012345.0000 no cabe en un campo numérico de 14 posiciones.`],
   [`${B}.iva_without_acts`, { who: WHO, iva: '16.0000', ivaField: 22, valueField: 12 },
@@ -122,9 +122,9 @@ const ENGLISH: readonly Case[] = [
     `${WHO}: the country "US" is not a three-letter key of the layout's country catalogue (§5, e.g. USA; ZZZ ` +
       'for other). Correct the vendor\'s country of residence.'],
   [`${B}.country_other`, { who: WHO },
-    `${WHO}: country ZZZ (Otro) requires the jurisdiction to be specified, and the record does not have it.`],
+    `${WHO}: country ZZZ (Otro) requires the place of the tax jurisdiction (§3.1), and the vendor has none: set it with \`vendor edit --other-jurisdiction\`.`],
   [`${B}.too_long`, { who: WHO },
-    `${WHO}: the tax identification exceeds 40 characters or the name 300 (§3.1).`],
+    `${WHO}: the tax identification exceeds 40 characters, or the name or the place of the jurisdiction 300 (§3.1).`],
   [`${B}.too_wide`, { who: WHO, amount: '123456789012345.0000', digits: 14 },
     `${WHO}: the amount 123456789012345.0000 does not fit in a numeric field of 14 positions.`],
   [`${B}.iva_without_acts`, { who: WHO, iva: '16.0000', ivaField: 22, valueField: 12 },
