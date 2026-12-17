@@ -155,5 +155,6 @@ Fuera de `src/`: `tests/` (unitarias por módulo, `tests/integration/` contra Po
 - `tests/integration/ing3-issued-cfdi-to-ar.int.spec.ts`
 - `tests/integration/mvp-month-end-to-end.int.spec.ts`
 - `tests/integration/o1-balanza-de-apertura.int.spec.ts`
+- `tests/integration/rep-ligadura.int.spec.ts`
 - `tests/services/policy/panel-texts-tell-the-truth.spec.ts`
 - `tests/services/reporting/report-service.spec.ts`
