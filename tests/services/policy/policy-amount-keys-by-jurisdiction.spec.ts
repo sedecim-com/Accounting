@@ -218,15 +218,18 @@ describe('the pairing ceiling (src/services/banking)', () => {
     expect(combineMatchGates({ threshold: '0.85', ceiling: 'preguntar' }, {}).maxAmount).toBe(0);
   });
 
-  it('a Mexican ceiling compares a line in any currency as before', () => {
-    for (const account of ['MXN', 'USD', undefined]) {
-      expect(combineMatchGates({ threshold: '0.85', ceiling: '10000', ceilingCurrency: 'MXN' }, {}, account).maxAmount).toBe(10000);
-    }
+  // MNE-001-1082: the ceiling arrives already in the line's currency
+  // (`lineCeilingReader`, tests/services/banking/line-ceiling.spec.ts).
+  it('a ceiling read for the line is the gate, and the gates name it', () => {
+    const mxn = { amount: 10000, currency: 'MXN' };
+    expect(combineMatchGates({ threshold: '0.85', ceiling: mxn }, {})).toEqual({ minConfidence: 0.85, maxAmount: 10000, ceiling: mxn });
+    const noRate = { amount: 0, currency: 'MXN', missingRate: { from: 'USD', to: 'MXN', date: '2026-04-10' } };
+    expect(combineMatchGates({ threshold: '0.85', ceiling: noRate }, {}).maxAmount).toBe(0);
   });
 
-  it('a dollar ceiling holds for a person a line of an account in another currency', () => {
-    const usd = { threshold: '0.85', ceiling: '20000', ceilingCurrency: 'USD' as const };
-    expect(combineMatchGates(usd, {}, 'USD').maxAmount).toBe(20000);
-    expect(combineMatchGates(usd, {}, 'MXN').maxAmount).toBe(0);
+  it('a flag still only tightens a converted ceiling', () => {
+    const usd = { amount: 2500, currency: 'USD', converted: { amount: 50000, currency: 'MXN', rate: '0.05', source: 'dof', date: '2026-04-10' } };
+    expect(combineMatchGates({ threshold: '0.85', ceiling: usd }, { maxMonto: '1000' }).maxAmount).toBe(1000);
+    expect(combineMatchGates({ threshold: '0.85', ceiling: usd }, { maxMonto: '9000' }).maxAmount).toBe(2500);
   });
 });
