@@ -2,6 +2,7 @@ import Decimal from 'decimal.js';
 import type pg from 'pg';
 import { porcionDelDocumento, type PorcionPagada, type RangoDelMes } from '../sat/diot/index.js';
 import type { IvaCreditDestination } from '../../types/index.js';
+import { queryEntryMovementsOnAccount } from '../reporting/report-service.js';
 
 // ============================================================
 // DECISION REVIEW #1516 · WHICH VAT PAID GOES BY THE PROPORTION, AND OF WHICH ACTS
@@ -179,21 +180,34 @@ export async function prorationClosesOfRange(
   scope: { tenantId: string; entityId: string },
   range: RangoDelMes
 ): Promise<Array<{ amount: Decimal; text: string }>> {
-  const { rows } = await client.query<{ entry_number: string; moved: string }>(
-    `SELECT je.entry_number, SUM(COALESCE(l.credit_amount, 0) - COALESCE(l.debit_amount, 0))::text AS moved
+  // The close drafts' entries and the 1130 role accounts; the movement itself
+  // is read from report-service, the one layer that sums ledger lines (E4.2).
+  const { rows: entries } = await client.query<{ id: string }>(
+    `SELECT je.id
        FROM ai_drafts d
        JOIN journal_entries je ON je.id = d.journal_entry_id AND je.entity_id = d.entity_id
-       JOIN journal_entry_lines l ON l.journal_entry_id = je.id
-       JOIN account_roles ar ON ar.account_id = l.account_id AND ar.entity_id = je.entity_id
-                            AND ar.qualifier IS NULL AND ar.role = 'iva_acreditable'
       WHERE d.tenant_id = $1 AND d.entity_id = $2 AND d.ai_model = $3 AND d.status = 'approved'
-        AND je.status = 'posted' AND je.entry_date BETWEEN $4::date AND $5::date
-      GROUP BY je.entry_number
-      ORDER BY je.entry_number COLLATE "C"`,
+        AND je.status = 'posted' AND je.entry_date BETWEEN $4::date AND $5::date`,
     [scope.tenantId, scope.entityId, IVA_PRORATION_CLOSE_PRODUCER, range.desde, range.hasta]
   );
-  return rows.map((r) => ({
-    amount: new Decimal(r.moved),
-    text: `non-creditable share of the proportion moved to its expenses by ${r.entry_number} (decision review #1516)`,
-  }));
+  if (entries.length === 0) return [];
+  const { rows: accounts } = await client.query<{ account_id: string }>(
+    `SELECT DISTINCT account_id FROM account_roles
+      WHERE entity_id = $1 AND qualifier IS NULL AND role = 'iva_acreditable'`,
+    [scope.entityId]
+  );
+  const entryIds = entries.map((e) => e.id);
+  const moved = new Map<string, Decimal>();
+  for (const { account_id } of accounts) {
+    for (const m of await queryEntryMovementsOnAccount(scope.entityId, account_id, { entryIds, client })) {
+      // Debit-positive in report-service; what the close took out of 1130 is its credit.
+      moved.set(m.entry_number, (moved.get(m.entry_number) ?? new Decimal(0)).minus(m.amount));
+    }
+  }
+  return [...moved.entries()]
+    .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+    .map(([entryNumber, amount]) => ({
+      amount,
+      text: `non-creditable share of the proportion moved to its expenses by ${entryNumber} (decision review #1516)`,
+    }));
 }
