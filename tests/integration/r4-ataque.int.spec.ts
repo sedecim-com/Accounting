@@ -3,7 +3,7 @@ import { apartarCatalogos } from './helpers/catalogos-globales.js';
 import { v4 as uuidv4 } from 'uuid';
 import Decimal from 'decimal.js';
 import { query, closeDatabase } from '../../src/database/connection.js';
-import { crearInquilino, fechaEnPeriodo, type Fixture } from './helpers/tenant-fixture.js';
+import { crearInquilino, bankAccountIn, fechaEnPeriodo, type Fixture } from './helpers/tenant-fixture.js';
 import {
   createJournalEntry,
   reverseJournalEntry,
@@ -135,9 +135,14 @@ async function gastoUsd(
 // suyo. El porqué entero, en helpers/catalogos-globales.ts.
 apartarCatalogos('exchange_rates');
 
+// Decision review #1506: every payment here is in dollars, so it names a bank account kept in dollars
+// whose ledger account is the `banco` role's, and posts the lines it posted when it named none.
+let usdBank: string;
+
 beforeAll(async () => {
   f = await crearInquilino('R4 ataque');
   B = await crearInquilino('R4 ataque · otro inquilino');
+  usdBank = await bankAccountIn(f);
 });
 
 afterAll(async () => {
@@ -468,6 +473,7 @@ describe('MNE-001-082 · collecting a USD invoice recognises the realised exchan
         currencyCode: 'USD',
         paymentDate: new Date(`${COLLECTION_DAY}T12:00:00Z`),
         paymentMethod: 'spei',
+        bankAccountId: usdBank,
         applications: [{ documentId: invId, amountApplied: amount }],
       },
       f.userId
@@ -553,6 +559,7 @@ describe('MNE-001-082 · collecting a USD invoice recognises the realised exchan
         currencyCode: 'USD',
         paymentDate: new Date(`${COLLECTION_DAY}T12:00:00Z`),
         paymentMethod: 'spei',
+        bankAccountId: usdBank,
         onAccount: true,
         applications: [{ documentId: invId, amountApplied: '1000.00' }],
       },
@@ -596,6 +603,7 @@ describe('la diferencia cambiaria realizada', () => {
         paymentAmount: '1160.00',
         paymentDate: fechaEnPeriodo(),
         paymentMethod: 'spei',
+        bankAccountId: usdBank,
         exchangeRate: '17.50',
         applications: [{ documentId: g.billId, amountApplied: '1160.00' }],
       },
@@ -632,6 +640,7 @@ describe('la diferencia cambiaria realizada', () => {
         paymentAmount: '1160.00',
         paymentDate: fechaEnPeriodo(),
         paymentMethod: 'spei',
+        bankAccountId: usdBank,
         exchangeRate: '16.40',
         applications: [{ documentId: g.billId, amountApplied: '1160.00' }],
       },
@@ -658,6 +667,7 @@ describe('la diferencia cambiaria realizada', () => {
         paymentAmount: '580.00',
         paymentDate: fechaEnPeriodo(),
         paymentMethod: 'spei',
+        bankAccountId: usdBank,
         exchangeRate: '17.50',
         applications: [{ documentId: g.billId, amountApplied: '580.00' }],
       },
@@ -716,6 +726,7 @@ describe('la diferencia cambiaria realizada', () => {
           paymentAmount: '2.70',
           paymentDate: fechaEnPeriodo(),
           paymentMethod: 'spei',
+          bankAccountId: usdBank,
           exchangeRate: '18.2345',
           applications: [{ documentId: g.billId, amountApplied: '2.70' }],
         },
@@ -794,6 +805,7 @@ describe('la diferencia cambiaria realizada', () => {
           paymentAmount: '116.00',
           paymentDate: fechaEnPeriodo(),
           paymentMethod: 'spei',
+          bankAccountId: usdBank,
           exchangeRate: '17.50',
           applications: [{ documentId: billId, amountApplied: '116.00' }],
         },
@@ -817,6 +829,7 @@ describe('la resolución del tipo falla cerrado', () => {
           paymentAmount: '1160.00',
           paymentDate: new Date('2026-09-07T12:00:00Z'),
           paymentMethod: 'spei',
+          bankAccountId: usdBank,
           ...(sinTasa ? {} : {}),
           applications: [{ documentId: g.billId, amountApplied: '1160.00' }],
         },
@@ -855,6 +868,7 @@ describe('la resolución del tipo falla cerrado', () => {
           paymentAmount: '116.00',
           paymentDate: fechaEnPeriodo(),
           paymentMethod: 'spei',
+          bankAccountId: usdBank,
           exchangeRate: '17.12345678901', // 11 decimales
           applications: [{ documentId: g.billId, amountApplied: '116.00' }],
         },
@@ -944,6 +958,7 @@ describe('exchange_rates es global: la frontera es de PERMISOS, no de filas', ()
         paymentAmount: '11.60',
         paymentDate: new Date('2026-09-14T12:00:00Z'),
         paymentMethod: 'spei',
+        bankAccountId: usdBank,
         applications: [{ documentId: g.billId, amountApplied: '11.60' }],
       },
       f.userId
