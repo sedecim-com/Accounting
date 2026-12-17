@@ -61,7 +61,7 @@ provides:
     # field is removed or renamed, and an entity with no declared zone computes as before.
     # CONTRACT: POST /v1/payroll/employees/:id/opening-ytd {calendar_year, base, state?,
     # wages, source, reason} records a US worker's wages of a year paid before the system
-    # (decision review #1515, table payroll_opening_ytd, migration 383), and GET lists them;
+    # (decision review #1515, table payroll_opening_ytd, migration 384), and GET lists them;
     # the US year-to-date caps count them. POST /v1/payroll/w2 and /v1/payroll/form-940
     # answer 422 payroll.w2.opening_ytd_not_carried / payroll.form_940.opening_ytd_not_carried
     # for a year that has such a figure, and nothing is filed. Additive otherwise.

@@ -7,7 +7,7 @@ import { ValidationError } from '../../../utils/errors.js';
 import type { TranslationKey } from '../../../i18n/index.js';
 
 // ============================================================
-// US — WAGES PAID BEFORE THE SYSTEM (decision review #1515, migration 383)
+// US — WAGES PAID BEFORE THE SYSTEM (decision review #1515, migration 384)
 //
 // The yearly caps (Social Security wage base, Additional Medicare threshold,
 // FUTA and SUTA wage bases) count every wage the employer paid the worker in
