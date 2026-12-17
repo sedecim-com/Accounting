@@ -271,7 +271,7 @@ export interface BillLineInput {
   tax_amount?: string | number;
   cost_center_id?: string | null;
   project_id?: string | null;
-  /** Decision review #1516 · migration 384: this line's own VAT destination, over its account's; null follows the account. */
+  /** Decision review #1516 · migration 385: this line's own VAT destination, over its account's; null follows the account. */
   iva_credit_destination?: IvaCreditDestination | null;
 }
 
@@ -499,7 +499,7 @@ function knownDestination(value: unknown): void {
 }
 
 /**
- * Decision review #1516 · migration 384: which acts one bill line's expense
+ * Decision review #1516 · migration 385: which acts one bill line's expense
  * serves (LIVA art. 5o. fr. V inc. a, b, c), over its account's; null goes
  * back to the account. Unlike the coding above, it does not touch the entry
  * (the VAT posts to 1135 either way), so any live bill takes it, also one

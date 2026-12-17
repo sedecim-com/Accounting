@@ -3714,7 +3714,7 @@ export const E1_2: Criterio[] = [
         archivo: 'src/services/fiscal/credit-destination.ts',
         de: "const DESTINATION_OF_LINE = 'COALESCE(bl.iva_credit_destination, a.iva_credit_destination)';",
         a: "const DESTINATION_OF_LINE = 'a.iva_credit_destination';",
-        porque: 'a bill line that serves other acts than its account is credited by its account (decision review #1516, migration 384)',
+        porque: 'a bill line that serves other acts than its account is credited by its account (decision review #1516, migration 385)',
       },
       {
         archivo: 'src/services/fiscal/iva-proration-close.ts',
@@ -3753,7 +3753,7 @@ export const E1_2: Criterio[] = [
       }
       // Decision review #1516, part 2: a line's own destination wins, and the close draft moves (1 − factor) of the mixed VAT.
       if (!/const DESTINATION_OF_LINE = 'COALESCE\(bl\.iva_credit_destination, a\.iva_credit_destination\)';/.test(codigoDe('src/services/fiscal/credit-destination.ts'))) {
-        return falla('a bill line no longer states its own VAT destination over its account (migration 384)');
+        return falla('a bill line no longer states its own VAT destination over its account (migration 385)');
       }
       if (!/acc\.mixed = acc\.mixed\.plus\(share\.times\(new Decimal\(1\)\.minus\(factor\)\)\);/.test(codigoDe('src/services/fiscal/iva-proration-close.ts'))) {
         return falla('the close draft no longer takes out of 1130 the share of the mixed VAT the proportion does not credit');

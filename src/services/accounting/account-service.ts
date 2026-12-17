@@ -606,7 +606,7 @@ const IVA_DESTINATION_TYPES: ReadonlySet<string> = new Set(['expense', 'asset'])
  * leaves the answer to the entity, its administrator gives it: an active user
  * of its tenant whose permissions carry settings:manage (or the owner's
  * wildcard, which grants verbs) and whose accessible entities name it. Also
- * the gate of a bill line's own destination (bill-service.ts, migration 384);
+ * the gate of a bill line's own destination (bill-service.ts, migration 385);
  * `code` names the account or the line in the refusal.
  */
 export async function assertEntityAdministrator(

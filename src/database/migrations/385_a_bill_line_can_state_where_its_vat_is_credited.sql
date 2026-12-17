@@ -1,16 +1,16 @@
 -- ============================================================
--- 384 · A BILL LINE CAN STATE WHERE ITS VAT IS CREDITED (decision review #1516)
+-- 385 · A BILL LINE CAN STATE WHERE ITS VAT IS CREDITED (decision review #1516)
 --
 -- LIVA art. 5o. fr. V: the VAT paid on what is used only for taxed or 0 %
 -- acts is credited whole (inc. a), on what is used only for acts that pay no
 -- VAT it is not credited (inc. b), and only what is used for both goes by the
--- proportion (inc. c). Migration 383 lets the entity's administrator say it
+-- proportion (inc. c). Migration 384 lets the entity's administrator say it
 -- per expense account; an account can hold expenses of more than one kind,
 -- so one line of a bill may serve other acts than its account's.
 --
 -- bill_lines.iva_credit_destination says it for one line, and wins over its
 -- account's (credit-destination.ts reads COALESCE(line, account)):
---   'taxed_only' | 'exempt_only' | 'mixed'  as in 383;
+--   'taxed_only' | 'exempt_only' | 'mixed'  as in 384;
 --   NULL  the line follows its account, which every line did before.
 -- Writers: `bill create --line "... iva-credit=..."` (bill-service.ts) and
 -- `bill line set <bill> --line <n> --iva-credit ...`, audited, for a user

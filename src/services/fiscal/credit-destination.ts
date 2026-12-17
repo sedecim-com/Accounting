@@ -36,7 +36,7 @@ export interface DestinationShares {
   exemptOnly: Decimal;
 }
 
-/** A line's own destination, else its account's (migrations 384 and 383); NULL reads as mixed. */
+/** A line's own destination, else its account's (migrations 385 and 384); NULL reads as mixed. */
 const DESTINATION_OF_LINE = 'COALESCE(bl.iva_credit_destination, a.iva_credit_destination)';
 
 /**

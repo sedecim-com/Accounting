@@ -499,7 +499,7 @@ export interface BillLine {
   cost_center_id: string | null;
   project_id: string | null;
   tags: Record<string, unknown> | null;
-  /** Decision review #1516 · migration 384: this line's VAT destination, over its account's; null follows the account. */
+  /** Decision review #1516 · migration 385: this line's VAT destination, over its account's; null follows the account. */
   iva_credit_destination?: IvaCreditDestination | null;
 }
 
