@@ -98,8 +98,8 @@ const MONEY = ['total_amount', 'subtotal', 'tax_amount', 'amount_applied', 'amou
 const EJEMPLOS = {
   create: `
 Examples:
-  # A return tied to its invoice: the link is what drives the IVA side.
-  mnemosine credit-note create --type devolucion --invoice INV-2026-00042 --amount 5000.00 --tax 800.00 --memo "Devolucion de 4 piezas"
+  # A return tied to its invoice: with no --tax it takes the invoice's IVA proportion (5000.00 at 16 % -> 800.00).
+  mnemosine credit-note create --type devolucion --invoice INV-2026-00042 --amount 5000.00 --memo "Devolucion de 4 piezas"
   # A discount when the original invoice is not in the system, only its CFDI.
   mnemosine credit-note create --type descuento --customer "Grupo Alameda" --amount 2500.00 --tax 400.00 --relates-to 3F2504E0-4F89-11D3-9A0C-0305E82C3301
 `,
@@ -196,7 +196,7 @@ export function registerCreditNoteCommand(program: Command, deps: CreditNoteComm
   withContext(create);
   optionByKey(create, '--type <type>', 'help.credit_note.create.option.type', { params: { types }, mandatory: true });
   optionByKey(create, '--amount <amount>', 'help.credit_note.create.option.amount', { mandatory: true });
-  optionByKey(create, '--tax <amount>', 'help.credit_note.create.option.tax', { defaultValue: '0' });
+  optionByKey(create, '--tax <amount>', 'help.credit_note.create.option.tax');
   optionByKey(create, '--invoice <ref>', 'help.credit_note.create.option.invoice');
   optionByKey(create, '--customer <ref>', 'help.credit_note.create.option.customer');
   optionByKey(create, '--relates-to <uuid>', 'help.credit_note.create.option.relates_to');
@@ -216,6 +216,10 @@ export function registerCreditNoteCommand(program: Command, deps: CreditNoteComm
         const ctx = await writeEntityOf(opts);
         if (!opts.invoice && !opts.customer) {
           throw usageError({ key: 'ar.credit_note.create.target_missing' });
+        }
+        // #1513: only an invoice gives a proportion to take the VAT from; a standalone note states it.
+        if (!opts.invoice && opts.tax === undefined) {
+          throw usageError({ key: 'credit_note.create.tax_required' });
         }
         const factura = opts.invoice ? await resolveInvoice(ctx.entityId, opts.invoice) : null;
         const cliente = opts.customer ? await resolveCustomer(ctx.entityId, opts.customer) : null;

@@ -4,6 +4,7 @@ import { findByIdInScope, requireByIdInScope, type Scope } from '../../database/
 import { floorMaxAutoAmount, FLOOR_MAX_AUTO_POST } from '../../ai/floor.js';
 import { getPolicy } from '../policy/policy-service.js';
 import { NotFoundError } from '../../utils/errors.js';
+import { bankLineInAccountCurrencySql } from '../reporting/report-service.js';
 import type { BankTransaction } from '../../types/index.js';
 
 // ============================================================
@@ -457,18 +458,24 @@ async function getCandidates(
   // heurística.
   // Same veto for book lines: a deposit is a DEBIT on the bank GL account, a
   // charge a CREDIT.
+  //
+  // #1501: the line is weighed in the account's currency, the statement's, as
+  // the book balance and the book items read it (`bankLineInAccountCurrencySql`).
+  const inAccountCurrency = bankLineInAccountCurrencySql('jel', 'ba', '$1');
   const jelEntries = isDeposit || isCharge ? await query<Matchable>(
     `SELECT jel.id, 'journal_entry_line' as type,
-            COALESCE(jel.debit_amount, jel.credit_amount) as amount,
+            ABS(${inAccountCurrency.amount}) as amount,
             je.entry_date as date,
             COALESCE(jel.description, je.description) as description
      FROM journal_entry_lines jel
      JOIN journal_entries je ON je.id = jel.journal_entry_id
+     JOIN bank_accounts ba ON ba.id = $5 AND ba.entity_id = je.entity_id
      WHERE je.entity_id = $1 AND je.status = 'posted' AND jel.is_reconciled = false
        AND jel.account_id = $4
        AND ${isDeposit ? 'jel.debit_amount' : 'jel.credit_amount'} IS NOT NULL
-       AND ABS(COALESCE(jel.debit_amount, jel.credit_amount)) BETWEEN $2 AND $3`,
-    [entityId, amountLow, amountHigh, cuenta.gl_account_id]
+       AND ${inAccountCurrency.counts}
+       AND ABS(${inAccountCurrency.amount}) BETWEEN $2 AND $3`,
+    [entityId, amountLow, amountHigh, cuenta.gl_account_id, bankAccountId]
   ) : { rows: [] as Matchable[] };
   candidates.push(...jelEntries.rows);
 

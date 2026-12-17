@@ -70,7 +70,7 @@ async function expectKeyed(
 describe('reconciliation-adjustments.ts: bank adjustment create', () => {
   const session = {
     id: SES, bank_account_id: 'ba-1', end_date: '2026-03-31', status: 'in_progress', closed_at: null,
-    cuenta_de_banco: '1110', nombre_de_cuenta: 'Operating 0001',
+    cuenta_de_banco: '1110', nombre_de_cuenta: 'Operating 0001', moneda_de_cuenta: 'MXN', moneda_funcional: 'MXN',
   };
   /** One answer per read: the session, the role, and the INSERT of the row. */
   function base(over: { session?: Record<string, unknown>; role?: string | null; insert?: Error } = {}): void {
@@ -190,6 +190,20 @@ describe('reconciliation-adjustments.ts: bank adjustment create', () => {
         'proposed against it.',
       'La cuenta bancaria "Operating 0001" apunta a una cuenta de mayor que no pertenece a esta entidad. No se ' +
         'propone ningún asiento contra ella.');
+    // #1501 · a USD account of a peso entity: the draft would book dollars as pesos.
+    base({ session: { ...session, moneda_de_cuenta: 'USD', moneda_funcional: 'MXN' } });
+    await expectKeyed(create('comision', '-8'), ValidationError,
+      'error.VALIDATION_ERROR.bank_adjustment.foreign_currency_account',
+      { account: 'Operating 0001', currency: 'USD', functional: 'MXN' },
+      'Bank account "Operating 0001" is in USD and the entity keeps its books in MXN: an adjustment would book its ' +
+        'USD amount as MXN, with no foreign amount. No entry is proposed. Post the entry with its foreign amount and ' +
+        'rate (`entry create`, line keys currency, foreign-amount and exchange-rate) and pair it with the statement ' +
+        'line (`bank match create`).',
+      'La cuenta bancaria "Operating 0001" está en USD y la entidad lleva sus libros en MXN: un ajuste asentaría su ' +
+        'importe en USD como MXN, sin importe en moneda extranjera. No se propone ningún asiento. Contabiliza la ' +
+        'póliza con su importe extranjero y su tipo de cambio (`entry create`, claves de línea currency, ' +
+        'foreign-amount y exchange-rate) y cotéjala con el renglón del extracto (`bank match create`).');
+    expect(createDraft).not.toHaveBeenCalled();
     base();
     await expectKeyed(create('error', '-8', '1110'), ValidationError,
       'error.VALIDATION_ERROR.bank_adjustment.counterparty_is_bank', { account: '1110' },
