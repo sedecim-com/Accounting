@@ -7,7 +7,7 @@ import { registrarAuditoria } from '../audit/audit-log.js';
 import { OPEN_INVOICE_STATUSES } from '../ar/customer-service.js';
 import { getPolicy } from '../policy/policy-service.js';
 import { PAYABLE_OPEN_STATUSES, queryAccountBalance } from '../reporting/report-service.js';
-import { ROLE_MAP } from '../xml-ingestion/account-roles-seed.js';
+import { ROLE_MAP, UNSEEDED_ROLES } from '../xml-ingestion/account-roles-seed.js';
 import type { AccountRole } from '../xml-ingestion/cfdi-taxonomy.js';
 
 // ============================================================
@@ -43,12 +43,13 @@ export interface AccountRoleRow {
   notes: string | null;
 }
 
+/** Every role `role set` takes: the seeded ones and those only an administrator maps (#1507). */
 export function rolesValidos(): string[] {
-  return Object.keys(ROLE_MAP).sort();
+  return [...Object.keys(ROLE_MAP), ...UNSEEDED_ROLES].sort();
 }
 
 export function assertRolConocido(role: string): asserts role is AccountRole {
-  if (!(role in ROLE_MAP)) {
+  if (!rolesValidos().includes(role)) {
     throw new ValidationError(
       `Rol contable desconocido "${role}". Válidos: ${rolesValidos().join(', ')}.`
     );

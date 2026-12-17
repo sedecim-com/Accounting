@@ -55,6 +55,28 @@ cumplir). Consecuencias de registro:
   Una venta deshecha con `asset restore` dentro del mismo rango no cuenta. Una
   pérdida fiscal es deducción de la declaración anual, nunca una resta a los
   ingresos nominales.
+- **Ingresos que no son acumulables para el ISR (rol
+  `ingreso_no_acumulable_isr`):** en libros son ingreso, pero no entran a los
+  ingresos nominales del pago provisional (revisión de decisiones #1507). La
+  LISR (mismo texto de la Cámara de Diputados, «Última Reforma DOF
+  13-11-2026»): art. 14, «Los ingresos nominales a que se refiere este
+  artículo serán los ingresos acumulables, excepto el ajuste anual por
+  inflación acumulable»; art. 16, último párrafo, «No serán acumulables para
+  los contribuyentes de este Título, los ingresos por dividendos o utilidades
+  que perciban de otras personas morales residentes en México». Qué cuenta
+  lleva esos ingresos lo decide el administrador de la entidad, no el sistema:
+  ninguna siembra mapea el rol (`account role seed` no lo toca), y se asigna
+  cuenta por cuenta con `account role set ingreso_no_acumulable_isr <cuenta>
+  --qualifier <nombre>`, un calificador por cuenta, que deja su fila de
+  auditoría. El papel del pago provisional (`filing workpaper generate --form
+  isr`) deja fuera de los ingresos nominales las cuentas de ingresos con ese
+  rol y las lista con el aviso `ISR-WP-NON-ACCUMULABLE`: cuenta, nombre y lo
+  que movió en el año hasta el mes del pago (abonos menos cargos, sin la
+  póliza de cierre). Todo lo que la cuenta movió queda fuera, así que en ella
+  sólo van esos ingresos. Sin el rol, todas las cuentas de ingresos entran,
+  como antes. Una cuenta que no es de ingresos no cambia nada aunque lleve el
+  rol, y una cuenta de mayor no arrastra a sus subcuentas: se marca la cuenta
+  que recibe las pólizas.
 - **Ingreso por avance de obra (D-2):** requiere medir el grado de avance —
   registro solo con confirmación del usuario.
 - **ONIF 7** (30-ago-2024, en el libro NIF 2026): orientación NO obligatoria

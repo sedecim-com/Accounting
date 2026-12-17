@@ -8246,6 +8246,10 @@ export const ES: Record<keyof typeof EN, string> = {
   'filing.workpaper.isr.finding_ptu_not_captured':
     'No se capturó la PTU pagada en {year}. Desde mayo, el pago provisional de {period} la disminuye por partes iguales en octavos, de manera acumulativa (LISR art. 14 fr. II a)), y el mayor no dice cuánto se pagó: tomada como cero, el pago saldría de más. Genera el papel de nuevo con --ptu-paid <importe>, o con --ptu-paid 0 si en {year} no se pagó PTU.',
   // ==== end of decision review #1507 ====
+  // ==== Decision review #1507 · non-accumulable revenue is out of the nominal income ====
+  'filing.workpaper.isr.finding_non_accumulable':
+    'Los ingresos marcados como no acumulables (rol ingreso_no_acumulable_isr) quedan fuera de los ingresos nominales: {accounts}. El art. 14 de la LISR toma como ingresos nominales los ingresos acumulables, y el art. 16 nombra ingresos que no se acumulan para el Título II, como los dividendos de personas morales residentes en México. Un administrador marca las cuentas con `account role set`: revisa que cada una lleve sólo esos ingresos, porque todo lo que movió queda fuera.',
+  // ==== end of decision review #1507 ====
   // ==== MNE-001-577 · filing record (issue #308, part 3/3) ====
   'help.filing.record.description':
     'Registra una declaración mensual de IVA ya presentada en el portal del SAT: su acuse, lo que quedó a cargo o a favor, su pago y los saldos que acreditó',

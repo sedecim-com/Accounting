@@ -60,8 +60,16 @@ import { LegalParameterUnavailableError } from '../jurisdiction/legal-parameters
 // advance CFDIs at their subtotal, and advances and the excess of a
 // collection recorded with their IVA treatment at their base, MNE-001-458 and
 // MNE-001-462, with on-account remainders the service records with no
-// treatment, which carry their IVA), and non-accumulable revenue such as dividends from Mexican
-// entities (art. 16), which has no role of its own yet.
+// treatment, which carry their IVA).
+//
+// NON-ACCUMULABLE REVENUE (decision review #1507): art. 14 takes the
+// accumulable income as the nominal income, and art. 16 names revenue that
+// is not accumulable under this Title, such as dividends from Mexican
+// entities. Which account holds it is the administrator's call: the accounts
+// of `NON_ACCUMULABLE_ROLE` below, set with `account role set` (no seed maps
+// it), stay out of the nominal income, and the paper lists each one with what
+// it moved in the year by a non-blocking finding. Without the role every
+// revenue account is in, as before.
 //
 // THE GAIN ON THE SALE OF A FIXED ASSET (decision review #1505): the
 // accounts of the asset-sale gain role carry a BOOK gain and stay out of
@@ -173,6 +181,9 @@ export function settleProvisionalIncomeTax(
 
 export const SALES_RETURNS_POLICY = 'provisional_isr_sales_returns';
 
+/** #1507 · revenue an administrator marked as not accumulable (LISR art. 16): out of the nominal income. */
+export const NON_ACCUMULABLE_ROLE = 'ingreso_no_acumulable_isr';
+
 export type SalesReturnsTreatment = 'deduction' | 'net_of_income';
 
 const KNOWN_TREATMENTS: readonly SalesReturnsTreatment[] = ['deduction', 'net_of_income'];
@@ -252,6 +263,8 @@ export interface ProvisionalIncomeTaxWorkpaper {
   deferredRevenue: Array<{ code: string; amount: string }>;
   /** #1505 · the book gain on asset sales (ASSET_SALE_GAIN_ROLE), credit positive: OUT of the nominal income. */
   assetSaleGainAccounts: Array<{ code: string; amount: string }>;
+  /** #1507 · revenue accounts of NON_ACCUMULABLE_ROLE, credit positive: OUT of the nominal income. */
+  nonAccumulableAccounts: Array<{ code: string; name: string; amount: string }>;
   withholdingAccounts: Array<{ code: string; amount: string }>;
   /** The entries `withheldInRange` COUNTED in the withheld figure: the line's trace, not every movement. */
   withholdingEntryIds: string[];
@@ -401,17 +414,18 @@ export async function buildProvisionalIncomeTaxWorkpaper(
       `SELECT DISTINCT account_id, role FROM account_roles
         WHERE tenant_id = $1 AND entity_id = $2
           AND role IN ('isr_retenido_a_favor', 'devolucion_ventas', 'anticipo_clientes',
-                       'ingreso_cobrado_por_anticipado', $3, $4)`,
-      [tenantId, entityId, ASSET_SALE_GAIN_ROLE, ASSET_SALE_LOSS_ROLE]
+                       'ingreso_cobrado_por_anticipado', $3, $4, $5)`,
+      [tenantId, entityId, ASSET_SALE_GAIN_ROLE, ASSET_SALE_LOSS_ROLE, NON_ACCUMULABLE_ROLE]
     );
     const withRole = (role: string) => new Set(roleRows.filter((r) => r.role === role).map((r) => r.account_id));
     const returnIds = withRole('devolucion_ventas');
     const advanceIds = withRole('anticipo_clientes');
     const gainIds = withRole(ASSET_SALE_GAIN_ROLE);
+    const nonAccumulableIds = withRole(NON_ACCUMULABLE_ROLE);
 
     const treatment = await readSalesReturnsTreatment(ctx, client);
     const revenueMoved = balance
-      .filter((b) => b.account_type === 'revenue' && !gainIds.has(b.account_id))
+      .filter((b) => b.account_type === 'revenue' && !gainIds.has(b.account_id) && !nonAccumulableIds.has(b.account_id))
       .map((b) => ({
         id: b.account_id, code: b.account_code, name: b.account_name,
         amount: new Decimal(b.credit_total).minus(b.debit_total),
@@ -488,6 +502,20 @@ export async function buildProvisionalIncomeTaxWorkpaper(
       gainCodes
     ));
 
+    // #1507 · what the administrator marked as not accumulable (art. 16) is
+    // out of the revenue above; the paper says which accounts and how much.
+    const nonAccumulableAccounts = balance
+      .filter((b) => b.account_type === 'revenue' && nonAccumulableIds.has(b.account_id) && !gainIds.has(b.account_id))
+      .map((b) => ({ code: b.account_code, name: b.account_name, amount: new Decimal(b.credit_total).minus(b.debit_total) }))
+      .filter((b) => !b.amount.isZero())
+      .map((b) => ({ ...b, amount: b.amount.toFixed(4) }));
+    if (nonAccumulableAccounts.length > 0) {
+      findings.push({ codigo: 'ISR-WP-NON-ACCUMULABLE', severidad: 'aviso', mensaje: {
+        key: 'filing.workpaper.isr.finding_non_accumulable',
+        params: { accounts: nonAccumulableAccounts.map((b) => `${b.code} ${b.name}: ${b.amount}`).join(', ') },
+      } });
+    }
+
     const { accounts: withholdingAccounts, entryIds: withholdingEntryIds } = await withheldInRange(
       client, entityId, [...withRole('isr_retenido_a_favor')], from, through);
     const withheld = withholdingAccounts.reduce((acc, b) => acc.plus(b.amount), new Decimal(0));
@@ -519,6 +547,7 @@ export async function buildProvisionalIncomeTaxWorkpaper(
       advancesCollected,
       deferredRevenue: deferredRevenue.map((b) => ({ code: b.code, amount: b.amount.toFixed(4) })),
       assetSaleGainAccounts,
+      nonAccumulableAccounts,
       withholdingAccounts: withholdingAccounts.map((b) => ({ ...b, amount: b.amount.toFixed(4) })),
       withholdingEntryIds,
       incomeTraceAccounts,

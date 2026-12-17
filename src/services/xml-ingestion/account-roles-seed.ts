@@ -303,10 +303,19 @@ export const REQUIRED_ACCOUNTS: AccountSpec[] = [
 ];
 
 /**
+ * Roles the seed never maps (decision review #1507). Which revenue is not
+ * accumulable income (LISR art. 16) is the administrator's call, account by
+ * account: no default account can say it, and a default mapping would take an
+ * account out of the provisional ISR's nominal income without anybody
+ * deciding it. `account role set` accepts them; seeding skips them.
+ */
+export const UNSEEDED_ROLES = ['ingreso_no_acumulable_isr'] as const satisfies readonly AccountRole[];
+
+/**
  * Role → account code. Where the chart already had a suitable account it is
  * reused; the rest point to the ones created above.
  */
-export const ROLE_MAP: Record<AccountRole, string> = {
+export const ROLE_MAP: Record<Exclude<AccountRole, (typeof UNSEEDED_ROLES)[number]>, string> = {
   // Income and collection
   ingreso: '4100',
   otros_ingresos: '4300',
@@ -491,8 +500,8 @@ export function cuentasRequeridasPara(esMexicana: boolean): AccountSpec[] {
 /**
  * Los roles que le tocan a la entidad.
  *
- * Se DERIVA de ROLE_MAP en vez de escribirse aparte: ROLE_MAP está tipado
- * `Record<AccountRole, string>`, así que el compilador obliga a mapear todo rol
+ * Se DERIVA de ROLE_MAP en vez de escribirse aparte: ROLE_MAP está tipado como
+ * un `Record` de todo AccountRole salvo UNSEEDED_ROLES, así que el compilador obliga a mapear todo rol
  * nuevo de la taxonomía. Una segunda lista escrita a mano perdería esa
  * garantía y se desincronizaría en el primer rol que alguien añada.
  */

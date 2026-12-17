@@ -14,6 +14,7 @@ import {
 } from '../../../src/services/accounting/account-service.js';
 import { parseGovernancePairs, parseMappingCsv } from '../../../src/cli/account-command.js';
 import { assertRolConocido, rolesValidos } from '../../../src/services/accounting/account-roles-service.js';
+import { rolesPara } from '../../../src/services/xml-ingestion/account-roles-seed.js';
 import {
   parseImportFile,
   parseNdjson,
@@ -152,6 +153,13 @@ describe('roles contables — el vocabulario es ROLE_MAP', () => {
     expect(() => assertRolConocido('banco')).not.toThrow();
     expect(() => assertRolConocido('rol_inventado')).toThrow(/Válidos:/);
     expect(rolesValidos()).toContain('iva_pendiente_acreditar');
+  });
+
+  it('accepts a role only an administrator maps, which the seed leaves out (#1507)', () => {
+    expect(() => assertRolConocido('ingreso_no_acumulable_isr')).not.toThrow();
+    expect(rolesValidos()).toContain('ingreso_no_acumulable_isr');
+    expect(Object.keys(rolesPara(true))).not.toContain('ingreso_no_acumulable_isr');
+    expect(Object.keys(rolesPara(false))).not.toContain('ingreso_no_acumulable_isr');
   });
 });
 
