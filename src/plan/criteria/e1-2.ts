@@ -3700,9 +3700,15 @@ export const E1_2: Criterio[] = [
     mutantes: [
       {
         archivo: 'src/services/fiscal/iva-workpaper.ts',
-        de: 'creditable: q4(new Decimal(paid).times(acts.taxed).dividedBy(total)),',
+        de: 'creditable: q4(taxedOnly.plus(mixed.times(factor))),',
         a: 'creditable: q4(paid),',
         porque: 'the IVA paid is credited whole next to exempt acts: the creditable IVA is overstated',
+      },
+      {
+        archivo: 'src/services/fiscal/iva-workpaper.ts',
+        de: 'const mixed = new Decimal(paid).minus(taxedOnly).minus(exemptOnly);',
+        a: 'const mixed = new Decimal(paid).minus(taxedOnly);',
+        porque: 'the VAT of an expense used only for exempt acts is prorated instead of never credited (art. 5o. fr. V inc. b, decision review #1516)',
       },
       {
         archivo: 'src/services/fiscal/iva-workpaper.ts',
@@ -3725,8 +3731,13 @@ export const E1_2: Criterio[] = [
     ],
     evaluar: () => {
       const wp = codigoDe('src/services/fiscal/iva-workpaper.ts');
-      if (!/creditable: q4\(new Decimal\(paid\)\.times\(acts\.taxed\)\.dividedBy\(total\)\),/.test(wp)) {
+      // Decision review #1516: the taxed-only VAT whole, the exempt-only never, and the mixed in the proportion.
+      if (!/const factor = total\.greaterThan\(0\) \? acts\.taxed\.dividedBy\(total\)/.test(wp) ||
+          !/creditable: q4\(taxedOnly\.plus\(mixed\.times\(factor\)\)\),/.test(wp)) {
         return falla('the credited IVA is no longer the IVA paid times the taxed acts over all the acts');
+      }
+      if (!/const mixed = new Decimal\(paid\)\.minus\(taxedOnly\)\.minus\(exemptOnly\);/.test(wp)) {
+        return falla('the VAT of an expense used only for one kind of act goes by the proportion (art. 5o. fr. V inc. a and b)');
       }
       if (!/rateLines\('creditable', f\.creditable, f\.proration \? 0 : -1\)/.test(wp) ||
           !/\['creditable\.prorated', f\.proration\.creditable, -1\]/.test(wp)) {

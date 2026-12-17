@@ -239,6 +239,10 @@ export enum AuditAction {
 export const CASH_FLOW_ACTIVITIES = ['operating', 'investing', 'financing'] as const;
 export type CashFlowActivity = (typeof CASH_FLOW_ACTIVITIES)[number];
 
+/** LIVA art. 5o. fr. V inc. a, b and c: which acts an expense serves (decision review #1516, migration 383). */
+export const IVA_CREDIT_DESTINATIONS = ['taxed_only', 'exempt_only', 'mixed'] as const;
+export type IvaCreditDestination = (typeof IVA_CREDIT_DESTINATIONS)[number];
+
 export interface Account {
   id: string;
   code: string;
@@ -266,6 +270,8 @@ export interface Account {
    * movement; null keeps the rule by type and fs_category.
    */
   cash_flow_activity?: CashFlowActivity | null;
+  /** Decision review #1516 · migration 383: where the VAT of a bill line on it is credited; null reads as mixed. */
+  iva_credit_destination?: IvaCreditDestination | null;
   tax_line_id: string | null;
   // Códigos de NORMA CONTABLE: cómo se PRESENTA la cuenta bajo cada juego de
   // normas. Los tres son hermanos desde la 001 y no tienen nada que ver con

@@ -14,6 +14,7 @@ import { issuedCreditNotesOfRange, negated, type NoteGapCause } from './issued-c
 import { assetSalesOfRange } from './asset-sales.js';
 import { receivedCreditNotesOfRange } from './received-credit-notes.js';
 import { bankFeesOfRange } from './bank-fee-iva.js';
+import { art5cValuesOfSales, destinationSharesOfBills } from './credit-destination.js';
 import { balancesInFavorBefore } from './filed-returns.js';
 import { overrideFindings, proposePriorCredit, type PriorBalance } from './prior-balance.js';
 import {
@@ -301,6 +302,13 @@ export interface Proration {
   paid: string;
   /** paid × taxedActs / totalActs: what is credited. Four decimals. */
   creditable: string;
+  /**
+   * Decision review #1516 · present only when some expense account states its
+   * destination: the VAT paid credited whole (art. 5o. fr. V inc. a), not
+   * credited (inc. b) and prorated (inc. c), which sum to `paid`. Then
+   * `creditable` is taxedOnly + mixed × taxedActs / totalActs.
+   */
+  destinations?: { taxedOnly: string; exemptOnly: string; mixed: string };
 }
 
 /** Appended to the code of a finding raised by the reference year, not the month. */
@@ -334,40 +342,60 @@ export function coversReferenceYear(ledgerStart: string | null, referenceYear: n
 /**
  * The value of the acts collected: taxed at any rate, and exempt or no objeto;
  * less `leftOut`, the sales of fixed assets, which the proportion does not
- * include (LIVA art. 5o.-C fr. II; MNE-001-1028).
+ * include (LIVA art. 5o.-C fr. II; MNE-001-1028), and less `excluded`, the
+ * interest, exchange gain and shares the sales carried (fr. IV and VI;
+ * decision review #1516, `credit-destination.ts`).
  */
 export function actsOf(
-  all: Desglose, allNotSubject: string, leftOut?: { breakdown: Desglose; notSubject: string }
+  all: Desglose, allNotSubject: string, leftOut?: { breakdown: Desglose; notSubject: string },
+  excluded?: { taxed: Decimal; notTaxed: Decimal }
 ): { taxed: Decimal; notTaxed: Decimal } {
   const charged = leftOut ? sumarDesgloses(all, negated(leftOut.breakdown)) : all;
   const notSubject = new Decimal(allNotSubject).minus(leftOut?.notSubject ?? 0);
   const taxed = [charged.tasa16, charged.tasa8, charged.tasa0, ...charged.otras]
     .reduce((acc, box) => acc.plus(box.base), new Decimal(0));
-  return { taxed, notTaxed: new Decimal(charged.exento.base).plus(notSubject) };
+  return {
+    taxed: taxed.minus(excluded?.taxed ?? 0),
+    notTaxed: new Decimal(charged.exento.base).plus(notSubject).minus(excluded?.notTaxed ?? 0),
+  };
 }
 
 /**
  * The proportion of LIVA art. 5 fr. V over the acts collected in `reference`.
- * No exempt or no objeto act there means nothing to prorate: null, and the
- * IVA paid is credited whole. The quotient is not rounded before it
- * multiplies: the law states a proportion, not a number of decimals.
+ * No exempt or no objeto act there, and no VAT on an expense used only for
+ * such acts, means nothing to prorate: null, and the IVA paid is credited
+ * whole. The quotient is not rounded before it multiplies: the law states a
+ * proportion, not a number of decimals.
+ *
+ * Decision review #1516: `classified` is the part of `paid` on expenses used
+ * only for taxed acts (inc. a, credited whole) and only for non-taxed ones
+ * (inc. b, never credited); only the rest goes by the proportion (inc. c).
  */
 export function prorate(
   method: CreditableProration,
   reference: RangoDelMes,
   acts: { taxed: Decimal; notTaxed: Decimal },
-  paid: string
+  paid: string,
+  classified?: { taxedOnly: Decimal.Value; exemptOnly: Decimal.Value }
 ): Proration | null {
-  if (!acts.notTaxed.greaterThan(0)) return null;
+  const taxedOnly = new Decimal(classified?.taxedOnly ?? 0);
+  const exemptOnly = new Decimal(classified?.exemptOnly ?? 0);
+  if (!acts.notTaxed.greaterThan(0) && exemptOnly.isZero()) return null;
   const total = acts.taxed.plus(acts.notTaxed);
+  // With no act at all in the reference, nothing says the mixed VAT serves a non-taxed act: credited whole.
+  const factor = total.greaterThan(0) ? acts.taxed.dividedBy(total) : new Decimal(1);
+  const mixed = new Decimal(paid).minus(taxedOnly).minus(exemptOnly);
   return {
     method,
     reference,
     taxedActs: q4(acts.taxed),
     totalActs: q4(total),
-    factor: acts.taxed.dividedBy(total).toFixed(6),
+    factor: factor.toFixed(6),
     paid: q4(paid),
-    creditable: q4(new Decimal(paid).times(acts.taxed).dividedBy(total)),
+    creditable: q4(taxedOnly.plus(mixed.times(factor))),
+    ...(taxedOnly.isZero() && exemptOnly.isZero()
+      ? {}
+      : { destinations: { taxedOnly: q4(taxedOnly), exemptOnly: q4(exemptOnly), mixed: q4(mixed) } }),
   };
 }
 
@@ -2159,6 +2187,8 @@ interface ChargedOfMonth {
   uncaused: Map<string, UncausedRestitution[]>;
   /** MNE-001-1028 · the sales of fixed assets counted above, which the proportion leaves out (art. 5o.-C fr. II). */
   fixedAssetSales: { breakdown: Desglose; notSubject: string };
+  /** Decision review #1516 · the interest, exchange gain and shares counted above (art. 5o.-C fr. IV and VI). */
+  art5c: { taxed: Decimal; notTaxed: Decimal };
 }
 
 async function chargedOfMonth(
@@ -2359,6 +2389,10 @@ async function chargedOfMonth(
         `proporción del art. 5 fr. V LIVA.`,
     });
   }
+  const art5c = await art5cValuesOfSales(client, entityId, picked.map(({ row, share, sign }) => {
+    const source = sources.get(row.id);
+    return { invoiceId: row.id, share, sign, fromCfdi: source?.fromCfdi ?? false, notSubject: source?.notSubject ?? '0' };
+  }));
   const postedAtIssuance = issuedInMonth.rows.reduce((acc, r) => acc.plus(withheldOf.get(r.id) ?? 0), new Decimal(0));
   return {
     contributions,
@@ -2372,6 +2406,7 @@ async function chargedOfMonth(
     noteCauses: notes.causes,
     uncaused,
     fixedAssetSales: { breakdown: assets.breakdown, notSubject: q4(assets.notSubject) },
+    art5c,
   };
 }
 
@@ -2647,7 +2682,7 @@ export async function proportionOfMonth(
   const method = await readCreditableProration(ctx, client);
   const reference = method === 'monthly' ? range : { desde: `${year - 1}-01-01`, hasta: `${year - 1}-12-31` };
   const referenceSales = method === 'monthly' && monthCharged ? monthCharged : await chargedOfMonth(client, entityId, reference);
-  const acts = actsOf(referenceSales.breakdown, referenceSales.notSubject, referenceSales.fixedAssetSales);
+  const acts = actsOf(referenceSales.breakdown, referenceSales.notSubject, referenceSales.fixedAssetSales, referenceSales.art5c);
   if (method === 'annual') {
     findings.push(...referenceFindings(referenceSales.findings, year - 1));
     if (acts.taxed.plus(acts.notTaxed).isZero()) {
@@ -2807,8 +2842,34 @@ export async function buildIvaWorkpaper(opts: IvaWorkpaperOptions): Promise<IvaW
     const reading = await proportionOfMonth(client, ctx, year, month, charged);
     findings.push(...reading.findings);
     const { method, reference } = reading;
-    const proration = prorate(method, reference, reading.acts, ivaDelDesglose(creditable));
-    if (proration) {
+    // Decision review #1516: a bill's VAT takes the destinations of its lines' accounts (inc. a and b); the
+    // rest, and every fee or received note, goes by the proportion (inc. c).
+    const billContributions = creditableContributions.filter((c) => c.documentKind === 'bill');
+    const shares = await destinationSharesOfBills(client, entityId, billContributions.map((c) => c.documentId));
+    const classified = { taxedOnly: new Decimal(0), exemptOnly: new Decimal(0) };
+    for (const c of billContributions) {
+      const share = shares.get(c.documentId);
+      if (!share) continue;
+      const iva = new Decimal(ivaDelDesglose(c.breakdown));
+      classified.taxedOnly = classified.taxedOnly.plus(iva.times(share.taxedOnly));
+      classified.exemptOnly = classified.exemptOnly.plus(iva.times(share.exemptOnly));
+    }
+    const proration = prorate(method, reference, reading.acts, ivaDelDesglose(creditable), classified);
+    if (proration?.destinations) {
+      findings.push({
+        codigo: 'IVA-WP-PRORATION-BY-DESTINATION',
+        severidad: 'aviso',
+        politica: CREDITABLE_PRORATION_POLICY,
+        mensaje: {
+          key: 'filing.workpaper.iva.finding_proration_by_destination',
+          params: {
+            ...proration.destinations, paid: proration.paid, factor: proration.factor, taxedActs: proration.taxedActs,
+            totalActs: proration.totalActs, from: reference.desde, to: reference.hasta, creditable: proration.creditable,
+            notCreditable: q4(new Decimal(proration.paid).minus(proration.creditable)),
+          },
+        },
+      });
+    } else if (proration) {
       findings.push({
         codigo: 'IVA-WP-PRORATION-OVER-ALL-PAID',
         severidad: 'aviso',
@@ -2816,19 +2877,21 @@ export async function buildIvaWorkpaper(opts: IvaWorkpaperOptions): Promise<IvaW
         mensaje:
           `El IVA pagado del mes (${proration.paid}) se acredita en la proporción ${proration.factor} ` +
           `(${proration.taxedActs} de actos gravados de ${proration.totalActs}, del ${reference.desde} ` +
-          `al ${reference.hasta}): ${proration.creditable}. Se aplica a todo el IVA pagado porque el ` +
-          `mayor no distingue los gastos exclusivos de actos gravados (acreditables completos, art. 5 ` +
-          `fr. V inc. a) ni de exentos (no acreditables, inc. b): el acreditable queda sobrestimado por ` +
-          `un gasto sólo de actos exentos y subestimado por uno sólo de gravados. Tampoco quita los ` +
-          `valores que excluye el art. 5-C, salvo las ventas de activo fijo (fr. II). Revísalo antes de declarar; la parte no acreditable sigue ` +
+          `al ${reference.hasta}): ${proration.creditable}. Se aplica a todo el IVA pagado porque ninguna ` +
+          `cuenta de gasto dice si es exclusiva de actos gravados (acreditables completos, art. 5 ` +
+          `fr. V inc. a) o de exentos (no acreditables, inc. b): el acreditable queda sobrestimado por ` +
+          `un gasto sólo de actos exentos y subestimado por uno sólo de gravados; el administrador lo ` +
+          `declara con account set <cuenta> iva-credit=taxed_only|exempt_only. Ya quita los valores del ` +
+          `art. 5-C de activo fijo (fr. II), acciones (fr. IV), intereses y ganancia cambiaria (fr. VI) por ` +
+          `el código agrupador de su cuenta de ingresos. Revísalo antes de declarar; la parte no acreditable sigue ` +
           `en iva_acreditable.`,
       });
-      // NOTE: a follow-up proposed in PR #537 (open point 6), with no issue yet:
-      // a close entry that moves the non-creditable share out of
-      // iva_acreditable. The DIOT reads this same proportion through
-      // `proportionOfMonth` under `diot_creditable_iva_proportion =
-      // workpaper_proration` (MNE-001-1167).
     }
+    // NOTE: the close draft that moves the non-creditable share out of
+    // iva_acreditable is the next part of decision review #1516. The DIOT
+    // reads the proportion through `proportionOfMonth` under
+    // `diot_creditable_iva_proportion = workpaper_proration` (MNE-001-1167),
+    // still over every vendor's VAT paid.
 
     const noPrior: IvaWorkpaperFigures = {
       charged: charged.breakdown,

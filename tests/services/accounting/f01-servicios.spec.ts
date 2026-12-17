@@ -63,6 +63,13 @@ describe('parseGovernancePairs — vocabulario cerrado, valores estrictos', () =
     expect(parseGovernancePairs(['cash-flow-activity='])).toEqual({ cash_flow_activity: null });
     expect(() => parseGovernancePairs(['cash-flow-activity=lending'])).toThrow(/operating, investing or financing/);
   });
+
+  it('#1516 · iva-credit takes taxed_only, exempt_only or mixed, and empty clears it', () => {
+    expect(parseGovernancePairs(['iva-credit=exempt_only'])).toEqual({ iva_credit_destination: 'exempt_only' });
+    expect(parseGovernancePairs(['iva-credit=Taxed_Only'])).toEqual({ iva_credit_destination: 'taxed_only' });
+    expect(parseGovernancePairs(['iva-credit='])).toEqual({ iva_credit_destination: null });
+    expect(() => parseGovernancePairs(['iva-credit=exempt'])).toThrow(/taxed_only, exempt_only or mixed/);
+  });
 });
 
 describe('setAccountGovernance — el CHECK de la 001, antes del UPDATE', () => {

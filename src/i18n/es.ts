@@ -217,6 +217,16 @@ export const ES: Record<keyof typeof EN, string> = {
   'error.VALIDATION_ERROR.account_cash_flow_activity_not_balance_sheet':
     '{code} es {type}: sólo un activo o un pasivo declara su actividad en el flujo de efectivo. Ingresos y gastos forman la utilidad neta, el primer renglón del estado, y el capital ya es financiamiento.',
   // ---- end of MNE-001-873 ----
+  // ---- Decision review #1516 · an expense account states where its VAT is credited, account-service.ts and iva-workpaper.ts ----
+  'error.VALIDATION_ERROR.account_iva_credit_destination_unknown':
+    'Destino del IVA acreditable desconocido "{value}": uno de {known}, o vacío para volver a mixto.',
+  'error.VALIDATION_ERROR.account_iva_credit_destination_not_expense':
+    '{code} es {type}: sólo un gasto o un activo al que va un gasto declara dónde se acredita su IVA (LIVA art. 5o. fr. V).',
+  'error.FORBIDDEN.account_iva_credit_destination_not_admin':
+    'Dónde se acredita el IVA de {code} lo responde el administrador de la entidad: hace falta un usuario con settings:manage en esta entidad.',
+  'filing.workpaper.iva.finding_proration_by_destination':
+    'Del IVA pagado del mes ({paid}), {taxedOnly} es de gastos usados sólo para actos gravados o al 0 % y se acredita completo (LIVA art. 5o. fr. V inc. a), {exemptOnly} de gastos usados sólo para actos por los que no se paga el impuesto y no se acredita (inc. b), y {mixed} de gastos mixtos, que se acredita en la proporción {factor} ({taxedActs} de actos gravados de {totalActs}, del {from} al {to}; inc. c): {creditable} acreditable. Las comisiones bancarias, las notas de crédito recibidas y los gastos de cuentas que nadie clasificó van por la proporción. La parte no acreditable ({notCreditable}) sigue en iva_acreditable.',
+  // ---- end of decision review #1516 ----
 
   // ---- MNE-001-864 · a hand entry keeps its foreign origin; see en.ts ----
   'error.VALIDATION_ERROR.entry_line_origin_incomplete':
@@ -6243,6 +6253,7 @@ export const ES: Record<keyof typeof EN, string> = {
   'ledger.account.set.key_unknown': 'Clave desconocida "{key}". Válidas: {keys}.',
   'ledger.account.set.value_unreadable': 'Valor ilegible "{value}" para {key}: usa true o false.',
   'ledger.account.set.activity_unreadable': 'Valor ilegible "{value}" para {key}: usa operating, investing o financing, o déjalo vacío para limpiarla.',
+  'ledger.account.set.iva_credit_unreadable': 'Valor ilegible "{value}" para {key}: usa taxed_only, exempt_only o mixed, o déjalo vacío para limpiarlo.',
   'ledger.account.balance.open_period_note':
     'Nota: beginning_balance solo se siembra en el cierre duro; en periodos abiertos lee la actividad, no el acumulado.',
   'ledger.account.role.set.would_point': 'El rol {role}{qualifier} apuntaría a {code} {name}',
@@ -8636,7 +8647,7 @@ export const ES: Record<keyof typeof EN, string> = {
   'help.account.set.description':
     'Fija las banderas de gobierno de una cuenta (quién puede contabilizar en ella, y cómo)',
   'help.account.set.argument.code': 'código o id de la cuenta',
-  'help.account.set.argument.pairs': 'clave=valor: allow-manual, header, control-account, require-subsidiary, currency, monetary, cash-flow-activity',
+  'help.account.set.argument.pairs': 'clave=valor: allow-manual, header, control-account, require-subsidiary, currency, monetary, cash-flow-activity, iva-credit',
   'help.account.set.option.dry_run': 'valida e informa, sin escribir nada',
   'help.account.set.option.reason': 'por qué cambian estas banderas; queda en el rastro de auditoría',
   'help.account.balance.description': 'Saldos de una cuenta, descompuestos por periodo fiscal',
