@@ -2258,21 +2258,21 @@ export const ES: Record<keyof typeof EN, string> = {
     'Sin regla: el catálogo es asunto del despacho',
 
   'policy.anexo24_levels_to_report.question':
-    '¿Qué niveles del catálogo entran en el catálogo del Anexo 24?',
+    '¿Qué cuentas del catálogo entran en el catálogo, la balanza y el auxiliar de cuentas del Anexo 24?',
   'policy.anexo24_levels_to_report.impact':
-    'El archivo declara la jerarquía con SubCtaDe y Nivel. Presentar sólo los niveles superiores esconde el detalle que la autoridad usa para seguir una póliza; presentarlo todo expone un catálogo que puede traer cuentas analíticas internas.',
+    'El archivo declara la jerarquía con SubCtaDe y Nivel. El mínimo legal es cada cuenta de mayor con sus subcuentas de primer nivel, con los niveles más hondos acumulados en ellas; rubros como Activo o Activo Circulante no son cuentas de mayor. Presentarlo todo expone un catálogo que puede traer cuentas analíticas internas.',
   'policy.anexo24_levels_to_report.rationale':
-    'El catálogo es el mapa contra el que la autoridad lee la balanza y las pólizas, así que una cuenta que aparece en cualquiera de las dos tiene que aparecer aquí. Recortarlo crea referencias que el archivo no puede resolver, y la jerarquía es precisamente lo que SubCtaDe existe para llevar.',
+    'La RMF 2026, regla 2.8.1.5 fr. I, manda el catálogo al menos a nivel de cuenta de mayor y subcuenta de primer nivel, y dice que rubros como activo o activo a corto plazo no son cuentas de mayor; la fr. II pide a la balanza todas las cuentas, y las preguntas frecuentes del SAT sobre contabilidad electrónica dan a los dos archivos ese piso de dos niveles (p. 2) y nombran las cuentas con saldos o movimientos en el periodo (p. 10). La jerarquía completa siempre queda en ese piso o por encima, y el catálogo es el mapa contra el que la autoridad lee la balanza y las pólizas: toda cuenta que cualquiera de las dos nombre está en él, con el SubCtaDe que lleva su jerarquía.',
   'policy.anexo24_levels_to_report.why':
-    'El archivo tiene que declarar la jerarquía de tu catálogo, y qué tan hondo llega decide si una declaración posterior puede hacer referencia a una cuenta que este catálogo nunca mencionó.',
+    'El SAT pide al menos tus cuentas de mayor y sus primeras subcuentas, y rubros como Activo o Activo Circulante no cuentan. Presentar ese mínimo o más es criterio tuyo.',
   'policy.anexo24_levels_to_report.what':
-    'Incluyo el catálogo completo con su estructura de padres e hijas.',
+    'Presento las cuentas que tu respuesta nombra en el catálogo, la balanza y el auxiliar de cuentas, y acumulo lo que queda fuera en la cuenta de la que cuelga.',
   'policy.anexo24_levels_to_report.if_skipped':
     'Incluyo todas las cuentas con su jerarquía.',
   'policy.anexo24_levels_to_report.option.jerarquia_completa':
     'Todas las cuentas, con su padre y su nivel',
-  'policy.anexo24_levels_to_report.option.hasta_nivel_2':
-    'Sólo rubros y cuentas de primer nivel',
+  'policy.anexo24_levels_to_report.option.hasta_subcuenta_primer_nivel':
+    'El mínimo legal: cuentas de mayor y sus subcuentas de primer nivel, con los niveles más hondos acumulados',
   'policy.anexo24_levels_to_report.option.las_que_se_mueven':
     'Sólo las cuentas con movimiento contabilizado, más sus padres',
 
@@ -7692,6 +7692,13 @@ export const ES: Record<keyof typeof EN, string> = {
     'fuera del asiento y la nombra ({doctrine}).',
   'migration.opening.memorandum_excluded_header':
     'Cuentas de orden fuera del asiento, con el saldo que declara el origen ({doctrine}):',
+  // ---- Decision review #1510: receivables on another account than the receivables role's ----
+  'migration.opening.receivable_outside_role':
+    '{count, plural, one {El documento de clientes de "{account}" entra} other {Los # documentos de clientes de ' +
+    '"{account}" entran}} como renglones de la apertura, NO como facturas de clientes: el rol "cxc" apunta a "{roleAccount}", la única ' +
+    'cuenta que los cobros abonan y que `ar reconcile` concilia. Si "{account}" es la cuenta de clientes, apunta ' +
+    'el rol ahí (mnemosine account role set cxc {account}) antes de cargar: {documents}.',
+  // ---- end of #1510 ----
   // ---- MNE-001-946 (#1078): the IVA inside an open receivable of the opening ----
   'migration.opening.receivable_rate_invalid':
     '«{document}» trae ivaRate «{rate}». Se espera la TasaOCuota del CFDI (0.16, 0.08, 0) o «exento».',
@@ -8167,7 +8174,8 @@ export const ES: Record<keyof typeof EN, string> = {
     'Genera el papel de trabajo del mes: IVA e ISR provisional, centavos y pesos, con las pólizas de cada renglón',
   'help.filing.workpaper.generate.option.period': 'mes a calcular (la declaración es mensual)',
   'help.filing.workpaper.generate.option.form': 'qué cálculo incluir',
-  'help.filing.workpaper.generate.option.ptu_paid': 'PTU pagada en el ejercicio (ISR), la captura una persona',
+  'help.filing.workpaper.generate.option.ptu_paid':
+    'PTU pagada en el ejercicio (ISR), la captura una persona; obligatoria desde el pago de mayo, 0 si no se pagó',
   'help.filing.workpaper.generate.option.prior_provisional':
     'ISR provisional ya pagado en el ejercicio (ISR), lo captura una persona',
   'help.filing.workpaper.generate.option.prior_balance':
@@ -8176,8 +8184,8 @@ export const ES: Record<keyof typeof EN, string> = {
   'help.filing.workpaper.generate.footer':
     'Esto calcula el papel. NO presenta nada: una persona lo revisa y declara en el portal del SAT.\n' +
     '\nEjemplos:\n' +
-    '  El IVA y el ISR del mes con sus dos columnas y las pólizas de cada renglón:\n' +
-    '    mnemosine filing workpaper generate --period 2026-05\n' +
+    '  El IVA y el ISR del mes con sus dos columnas y las pólizas de cada renglón, en un ejercicio que no pagó PTU:\n' +
+    '    mnemosine filing workpaper generate --period 2026-05 --ptu-paid 0\n' +
     '  Sólo el IVA, el papel completo (con las pólizas) como JSON en un archivo:\n' +
     '    mnemosine filing workpaper generate --period 2026-05 --form iva --json -o papel-2026-05.json\n' +
     '  El ISR con la PTU pagada en el ejercicio y los pagos provisionales ya hechos:\n' +
@@ -8218,6 +8226,10 @@ export const ES: Record<keyof typeof EN, string> = {
   'filing.workpaper.isr.finding_asset_gain_untraced':
     'La cuenta de utilidad en venta de activo {accounts} se movió en el ejercicio por pólizas que no son una venta registrada con `asset dispose`: {entries}. El papel deja esa cuenta fuera de los ingresos nominales, porque lleva una ganancia contable y el art. 18 fr. IV de la LISR acumula la fiscal, y sin un activo nombrado no puede saber de qué venta se trata. Registra la venta con `asset dispose --proceeds`, o lleva el importe a la cuenta de ingresos que le corresponde.',
   // ==== end of decision review #1505 ====
+  // ==== Decision review #1507 · the PTU paid in the year is not taken as zero ====
+  'filing.workpaper.isr.finding_ptu_not_captured':
+    'No se capturó la PTU pagada en {year}. Desde mayo, el pago provisional de {period} la disminuye por partes iguales en octavos, de manera acumulativa (LISR art. 14 fr. II a)), y el mayor no dice cuánto se pagó: tomada como cero, el pago saldría de más. Genera el papel de nuevo con --ptu-paid <importe>, o con --ptu-paid 0 si en {year} no se pagó PTU.',
+  // ==== end of decision review #1507 ====
   // ==== MNE-001-577 · filing record (issue #308, part 3/3) ====
   'help.filing.record.description':
     'Registra una declaración mensual de IVA ya presentada en el portal del SAT: su acuse, lo que quedó a cargo o a favor, su pago y los saldos que acreditó',

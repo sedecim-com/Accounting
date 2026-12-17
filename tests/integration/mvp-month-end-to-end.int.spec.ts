@@ -2684,7 +2684,7 @@ describe('MVP month end to end: December 2025 of a synthetic SME, through the CL
     }, STEP_TIMEOUT_MS);
 
     it('the ISR working paper blocks until the 2024 return is captured, and then has the exact hand figures — MNE-001-420', () => {
-      const paper = ['filing', 'workpaper', 'generate', '--period', '2025-12', '--form', 'isr', '--json'];
+      const paper = ['filing', 'workpaper', 'generate', '--period', '2025-12', '--form', 'isr', '--ptu-paid', '0', '--json'];
       const blocked = mnemosine(paper);
       expect(blocked.status, blocked.err).toBe(4);
       expect(isrPaperOf(blocked).blockedBy).toEqual(['ISR-WP-NO-COEFFICIENT']);

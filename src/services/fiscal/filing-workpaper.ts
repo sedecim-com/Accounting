@@ -397,7 +397,8 @@ async function isrSection(
   const dc = wp.deductionControl;
   const inputs: Record<string, SectionInput> = {
     ptu_paid: {
-      value: new Decimal(o.ptuPaidInYear ?? '0').toFixed(4),
+      // #1507 · null when nobody captured it: never printed as a 0.0000 nobody said.
+      value: o.ptuPaidInYear === undefined ? null : new Decimal(o.ptuPaidInYear).toFixed(4),
       capturedBy: 'a person (--ptu-paid)',
       eighthsElapsed: Math.max(wp.period.month - 4, 0),
       deductible: wp.figures.ptuDeductible,
