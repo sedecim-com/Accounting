@@ -1246,8 +1246,10 @@ export const EN = {
     '{who}: the amount {amount} does not fit in a numeric field of {digits} positions.',
   'error.DIOT_NO_ENTREGABLE.sat_batch.iva_without_acts':
     '{who}: it has IVA of {iva} (field {ivaField}) with no value of acts above zero in field {valueField}, and the layout only accepts the IVA when there is one (§3.3).',
-  'error.DIOT_NO_ENTREGABLE.sat_batch.border_rate':
-    '{who}: it has acts at the 8 % rate, and the layout splits them into the NORTHERN border region (fields 8 and 18) and the SOUTHERN one (10 and 20). The record does not say which one the vendor is in.',
+  'error.DIOT_NO_ENTREGABLE.sat_batch.border_region':
+    '{who}: it has acts at the 8 % rate, and the entity {declared, select, undeclared {has not declared its border region} none {declared that it is in no border region} other {declared the {declared} border region only from {from}}}. The layout declares the 8 % in the boxes of the northern border region (fields 8 and 18) or the southern one (10 and 20) (§3.2, §3.3).',
+  'error.DIOT_NO_ENTREGABLE.sat_batch.border_not_creditable_mixed':
+    '{who}: the bills {bills} carry IVA paid and not creditable with lines at 8 % and at 16 %, and §3.4 declares it in the box of its own group (field 29 or 33 for the border region, 37 for 16 %). The ledger does not say how much is at each rate: capture this record in the portal.',
   'error.DIOT_NO_ENTREGABLE.sat_batch.unnamed_rates': '{who}: it has amounts at rates the layout does not name ({rates}).',
   'error.DIOT_NO_ENTREGABLE.sat_batch.foreign_zero_rate':
     '{who}: it has 0 % acts ({base}) from a foreign vendor. Field 51 is for domestic 0 % acts; a foreign vendor\'s go in field 53 (not subject, no establishment in Mexico), in the import of services (self-assessed IVA) or in field 49 (exempt import), depending on the operation. Capture it in the portal.',
@@ -1313,6 +1315,8 @@ export const EN = {
   'diot.finding.vat_regime_unstated_left_out':
     'Line {line} of the bill {billNumber} ({amount}) carries no VAT and states no regime, and is left OUT of the DIOT by the policy diot_untaxed_line_without_regime. The total declared is lower than the activity by that amount.',
   'diot.finding.vendor_of_another_entity': 'The bills {bills} point to the vendor {vendorId}, which does not belong to this entity.',
+  'diot.finding.border_region_not_declared':
+    '{vendor} has acts at 8 % paid in the month ({base}, IVA {iva}), and the entity {declared, select, undeclared {has not declared its border region} none {declared that it is in no border region} other {declared the {declared} border region only from {from}, after {to}}}. The SAT file declares the 8 % in the boxes of the entity\'s border region (§3.2 field 8 or 10, §3.3 field 18 or 20) and has no other place for it. Declare it with `mnemosine entity edit <entity> --border-region <northern|southern> --border-region-from <date> --border-region-evidence <aviso>`, or correct the rate of the bill.',
   // the frame that lists the blocking findings: `findings`, one `.item` per finding, one per line
   'error.DIOT_NO_ENTREGABLE.blocking_findings':
     'The DIOT of {period} has {count, plural, one {# problem that prevents} other {# problems that prevent}} filing it:\n  · {findings}',
@@ -6450,7 +6454,10 @@ export const EN = {
   'fiscal_mx.diot.check.proration_tie':
     'IVA paid in the month {paid} at the IVA workpaper\'s proportion {factor} ({taxedActs} taxed of {totalActs} collected, {from} to {to}) = {creditable} creditable, in field 23 (§3.3; field 27 for a foreign supplier), + {notCreditable} not creditable, in field 36 (§3.4; field 44 for a foreign supplier).',
   'fiscal_mx.diot.check.vat_paid_tie':
-    'IVA paid in the month {paid} = {creditable} creditable, which ties to the creditable IVA account, + {notCreditable} not creditable, which the SAT file declares in field 37 (§3.4; field 45 for a foreign supplier).',
+    'IVA paid in the month {paid} = {creditable} creditable, which ties to the creditable IVA account, + {notCreditable} not creditable, which the SAT file declares in field 37 (§3.4; field 45 for a foreign supplier){atBorder, select, none {} other {; {atBorder} of it, on bills at 8 %, in field {borderField} of the border region}}.',
+  /** MNE-001-1200 · `diot check`: the IVA paid at 8 % and the boxes of the entity's region. */
+  'fiscal_mx.diot.check.border_tie':
+    'IVA paid at 8 % {iva} on acts of {base}: {region, select, northern {northern} other {southern}} border region, field {value} (§3.2) and field {creditable} (§3.3){prorated, select, yes {, the rest of the proportion in field {notCreditable} (§3.4)} other {}}.',
   /** `diot check` with no findings. */
   'fiscal_mx.diot.check.clean':
     'no findings: the DIOT passes the {count, plural, one {# check} other {# checks}} asked for.',

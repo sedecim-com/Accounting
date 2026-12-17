@@ -446,6 +446,11 @@ provides:
     # is ZZZ writes the place of its jurisdiction in §3.1 field 7, where the file used to
     # refuse it; a country outside the §5 catalogue is refused by name (it used to pass any
     # three letters). Nationality is no longer required: the 2025 layout has no field for it.
+    # CONTRACT (MNE-001-1200, compatible): a third party at 8 % goes in the boxes of the
+    # border region the entity declared with `entity edit --border-region`: northern §3.2
+    # field 8, §3.3 18 (19 and §3.4 28 under workpaper_proration), §3.4 29 for IVA that fails
+    # a requisite; southern 10, 20 (21, 32), 33. The file used to refuse it whole; it is still
+    # refused by key while no region applies in the month (DIOT-BORDER-REGION-NOT-DECLARED).
     # CONTRACT: the agent is told to write the entry and line descriptions of an
     # entity that keeps Mexican books in Spanish, whatever language it answers
     # in, because they become the Concepto of the Anexo 24 Polizas XML (#654,
