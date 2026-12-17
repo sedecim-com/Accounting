@@ -65,7 +65,7 @@ export interface TerceroCrudo {
   idFiscalExtranjero: string | null;
   paisResidencia: string | null;
   nacionalidad: string | null;
-  /** Migration 380: the place of the jurisdiction of country key ZZZ. */
+  /** Migration 381: the place of the jurisdiction of country key ZZZ. */
   foreignJurisdiction: string | null;
 }
 
@@ -311,13 +311,13 @@ export function resolverTercero(
 // default, and the build keeps inferring 04 from a well-formed RFC.
 // ------------------------------------------------------------
 
-/** The `vendors` columns of the DIOT identity (066, 380), as the writer receives them. */
+/** The `vendors` columns of the DIOT identity (066, 381), as the writer receives them. */
 export const VENDOR_DIOT_FIELDS = [
   'tipo_tercero', 'tipo_operacion', 'id_fiscal_extranjero', 'pais_residencia', 'nacionalidad', 'foreign_tax_jurisdiction',
 ] as const;
 export type VendorDiotIdentity = Record<(typeof VENDOR_DIOT_FIELDS)[number], string | null>;
 
-/** Widths of the columns (066, 380), which §3.1 also sets for the tax id (40) and the place (300). */
+/** Widths of the columns (066, 381), which §3.1 also sets for the tax id (40) and the place (300). */
 const MAX_LENGTH: Readonly<Record<string, number>> = { id_fiscal_extranjero: 40, nacionalidad: 100, foreign_tax_jurisdiction: 300 };
 
 /** Trims, upper-cases the codes and turns an empty value into NULL («not declared»). */
