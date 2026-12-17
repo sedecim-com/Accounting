@@ -44,17 +44,54 @@ cumplir). Consecuencias de registro:
   bienes … deducirá, en el ejercicio en que esto ocurra, la parte aún no
   deducida», actualizada por el factor del párrafo siguiente. Por eso el papel
   del pago provisional (`filing workpaper generate --form isr`) deja fuera de
-  los ingresos nominales las cuentas de ese rol y las muestra aparte. La
-  ganancia fiscal de cada venta (el precio menos el monto original pendiente de
-  deducir, actualizado por INPC) la dará la cédula por venta de la
-  MNE-001-1045, que todavía no existe: mientras tanto, cada venta del año hasta
-  el mes del pago bloquea el papel con `ISR-WP-ASSET-SALE-FISCAL-GAIN`, que
-  nombra el activo, la fecha, el precio y el resultado contable, y un
-  movimiento de esas cuentas que no es una venta de `asset dispose` (ni su
-  reversa por `asset restore`) lo bloquea con `ISR-WP-ASSET-GAIN-UNTRACED`.
-  Una venta deshecha con `asset restore` dentro del mismo rango no cuenta. Una
-  pérdida fiscal es deducción de la declaración anual, nunca una resta a los
-  ingresos nominales.
+  los ingresos nominales las cuentas de ese rol y las muestra aparte, y en su
+  lugar suma la ganancia fiscal de cada venta del año hasta el mes del pago,
+  que da una cédula por activo vendido (MNE-001-1045,
+  `src/services/fiscal/asset-sale-tax-schedule.ts`; no postea nada y la lee
+  también el papel anual). La cédula sigue el art. 31 en el mismo texto (copia
+  del sitio de la Cámara de Diputados descargada el 2026-12-15): el monto
+  original de la inversión (el costo de adquisición), menos lo que dedujo el
+  libro fiscal (su columna de `asset book diff`), da «la parte aún no
+  deducida», y «Los contribuyentes ajustarán la deducción determinada en los
+  términos de los párrafos primero y sexto de este artículo, multiplicándola
+  por el factor de actualización correspondiente al periodo comprendido desde
+  el mes en el que se adquirió el bien y hasta el último mes de la primera
+  mitad del periodo en el que el bien haya sido utilizado durante el ejercicio
+  por el que se efectúe la deducción»; «Cuando sea impar el número de meses
+  comprendidos en el periodo en el que el bien haya sido utilizado en el
+  ejercicio, se considerará como último mes de la primera mitad de dicho
+  periodo el mes inmediato anterior al que corresponda la mitad del periodo».
+  El factor es el del art. 6 fr. II, «dividiendo el Índice Nacional de Precios
+  al Consumidor del mes más reciente del periodo, entre el citado índice
+  correspondiente al mes más antiguo de dicho periodo», a cuatro decimales, y
+  nunca menor que 1: el CFF art. 17-A (https://www.diputados.gob.mx/LeyesBiblio/pdf/CFF.pdf,
+  «Última Reforma DOF 09-04-2026», misma copia) dice que «Cuando el resultado
+  de la operación a que se refiere el primer párrafo de este artículo sea
+  menor a 1, el factor de actualización que se aplicará … a los valores de
+  bienes u operaciones de que se traten, será 1». La cédula da el monto
+  original, lo deducido, lo pendiente, el periodo de uso, el mes del factor,
+  el factor, lo actualizado, el precio sin IVA y la ganancia (o la pérdida,
+  negativa). El periodo de uso del año de la venta va de enero (o del mes en
+  que el activo empezó a depreciarse) al último mes que deprecia
+  `asset_disposal_month_depreciation`: el mes anterior a la venta por
+  omisión, que es el de meses completos del primer párrafo del art. 31 y da el
+  factor menor y la ganancia mayor; el mes de la venta con
+  `through_disposal_month`, o cuando ese mes ya tiene renglón. Sin poder
+  calcularla, la venta bloquea el papel con `ISR-WP-ASSET-SALE-FISCAL-GAIN`,
+  que nombra el activo, la fecha, el precio, el resultado contable y el
+  motivo: ningún mes de uso en el año, uno solo (su mitad cae fuera del
+  periodo), un INPC que falta o en otra base, el activo con renglones vivos
+  en el libro que el panel no contabiliza, meses que el libro contabilizado
+  corrió sin renglón fiscal, o un activo que se depreciaba antes del año de
+  la venta sin renglón fiscal de su primer mes (lo deducido en declaraciones
+  anteriores no está en el sistema). No modela el tope de automóviles ni las
+  inversiones parcialmente deducibles del art. 36 (MNE-001-916), cuya
+  ganancia el art. 31 mide de otro modo. Un movimiento de esas cuentas que no
+  es una venta de `asset dispose` (ni su reversa por `asset restore`)
+  bloquea el papel con `ISR-WP-ASSET-GAIN-UNTRACED`. Una venta deshecha con
+  `asset restore` dentro del mismo rango no cuenta. Una pérdida fiscal es
+  deducción de la declaración anual, nunca una resta a los ingresos
+  nominales.
 - **Ingreso por avance de obra (D-2):** requiere medir el grado de avance —
   registro solo con confirmación del usuario.
 - **ONIF 7** (30-ago-2024, en el libro NIF 2026): orientación NO obligatoria
