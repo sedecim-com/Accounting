@@ -52,6 +52,12 @@ export const LEGAL_PARAMETER_READERS: readonly LegalParameterReaderKey[] = Objec
       (c) => `income_tax.depreciation_max_rate.${c}`
     )
   ),
+  // LISR art. 33 fr. I-III, read when `asset category create` gives a class its rate (MNE-001-887, migration 396).
+  ...MX('src/services/assets/asset-class-create.ts', [
+    'income_tax.amortization_max_rate.deferred_charges',
+    'income_tax.amortization_max_rate.preoperative_expenses',
+    'income_tax.amortization_max_rate.deferred_expenses',
+  ]),
   // LISR art. 93: exempt caps and the overtime share; LFT art. 66.
   ...MX('src/services/payroll/mx/isr-exemption.ts', [
     'income_tax.exempt_cap.aguinaldo_uma',

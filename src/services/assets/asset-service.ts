@@ -215,8 +215,8 @@ export interface ResultadoSiembraCategorias {
   cuentasFaltantes: string[];
 }
 
-/** The entity's fiscal stratum and declared country, by primary key. */
-async function stratumOfEntity(
+/** The entity's fiscal stratum and declared country, by primary key. `asset category create` asks it too. */
+export async function stratumOfEntity(
   client: pg.PoolClient,
   entityId: string
 ): Promise<{ stratum: FiscalStratum; country: string | null }> {
@@ -619,6 +619,8 @@ interface FilaCategoria {
   default_useful_life_years: number | null;
   default_useful_life_months: number | null;
   max_tax_rate: string | null;
+  /** MNE-001-887 · A United States class's MACRS class (396), taken by an asset on MACRS that types none. */
+  default_macrs_class: string | null;
   default_depreciation_method: DepreciationMethod | null;
   default_asset_account_id: string | null;
   default_depreciation_account_id: string | null;
@@ -777,7 +779,8 @@ export async function crearActivo(
     // tuya», y no hay ningún punto donde el programa pueda distinguirlas.
     const cat = await client.query<FilaCategoria>(
       `SELECT id, name, is_active, default_useful_life_years, default_useful_life_months,
-              max_tax_rate, default_depreciation_method, default_asset_account_id, default_depreciation_account_id, default_expense_account_id
+              max_tax_rate, default_macrs_class, default_depreciation_method,
+              default_asset_account_id, default_depreciation_account_id, default_expense_account_id
          FROM asset_categories
         WHERE id = $1 AND entity_id = $2`,
       [datos.category_id, entityId]
@@ -822,7 +825,12 @@ export async function crearActivo(
     // sigue siendo parametrizable porque el esquema es multipaís.
     const metodoFiscal = datos.tax_depreciation_method ?? DepreciationMethod.STRAIGHT_LINE;
     refuseUnitsOfProduction(metodoContable, metodoFiscal);
-    const macrsClass = macrsClassOf(metodoContable, metodoFiscal, datos.macrs_class);
+    const onMacrs = metodoContable === DepreciationMethod.MACRS || metodoFiscal === DepreciationMethod.MACRS;
+    const macrsClass = macrsClassOf(
+      metodoContable,
+      metodoFiscal,
+      datos.macrs_class ?? (onMacrs ? (categoria.default_macrs_class ?? undefined) : undefined)
+    );
     const metodoQueRige = base.value === 'tasa_lisr' ? metodoFiscal : metodoContable;
 
     // La convención decide desde qué día corre la primera cuota; ver

@@ -66,6 +66,7 @@
     "us-tax.md": [
       "src/services/assets/depreciation-math.ts",
       "src/services/assets/asset-service.ts",
+      "src/services/assets/asset-class-create.ts",
       "src/services/policy/pending-catalog.ts",
       "src/services/payroll/usa/garnishments/garnishment-engine.ts"
     ],
@@ -98,6 +99,7 @@
       "src/services/accruals/prepaid-service.ts",
       "src/services/assets/depreciation.ts",
       "src/services/assets/asset-service.ts",
+      "src/services/assets/asset-class-create.ts",
       "src/services/accounting/closing-conductor.ts",
       "src/services/payroll/common/gl-posting-service.ts",
       "src/services/payroll/common/benefit-payment.ts",
@@ -185,7 +187,7 @@
     "src/services/accruals/amortization-run.ts": "469fb339f91c0c2a6b7890c3931b762837a3c9ad",
     "src/services/accruals/prepaid-service.ts": "a9acd81ca1f1a85dd78fa62641745830dbd74cbd",
     "src/services/assets/depreciation.ts": "1fbb8cca4cc7b3b524317011c12e76faa944e149",
-    "src/services/assets/asset-service.ts": "aaf6348c28ec037601110f2416502cfa4c4ed935",
+    "src/services/assets/asset-service.ts": "ef0d752e1725846fe22263874345914d44c2a9eb",
     "src/services/accounting/closing-conductor.ts": "905970604c4869689722a3b7fcf02242e05eb48b",
     "src/services/payroll/common/gl-posting-service.ts": "1ed668061f7b7c8a5fc4de5aeea2f1e8bdb90dac",
     "src/services/payroll/common/benefit-payment.ts": "655d8e81680ea06d9e8869efdf0741d3ff6781dc",
@@ -196,6 +198,7 @@
     "src/services/payroll/common/paycheck-service.ts": "1b2822882db681691af2f348da1cda5fae2e9eeb",
     "src/services/payroll/mx/cfdi-nomina-generator.ts": "4d04fef4e7886cb7eec6ab2db84d26e7759127eb",
     "src/services/fiscal/provisional-isr-asset-sales.ts": "2e63a4ee6668eb908baed19d2335230b18cef382",
-    "src/services/fiscal/provisional-income-tax.ts": "57473fa106481de367cb485f506a8e717e6d46e3"
+    "src/services/fiscal/provisional-income-tax.ts": "57473fa106481de367cb485f506a8e717e6d46e3",
+    "src/services/assets/asset-class-create.ts": "20703cfa8c7417f27341fc897b7414dd624abd79"
   }
 }
