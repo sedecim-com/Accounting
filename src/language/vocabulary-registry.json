@@ -4452,6 +4452,14 @@
       "why": "Already English, and the English this registry gives to `bloquear` elsewhere (see `bank_statement_overlap/block`)."
     },
     {
+      "class": "policy-value",
+      "where": "diot_creditable_iva_proportion/workpaper_proration",
+      "es": "workpaper_proration",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English (MNE-001-1167): the DIOT batch file declares the IVA paid at the IVA workpaper's proportion (iva_creditable_proration), in the proportion boxes of §3.3 and §3.4."
+    },
+    {
       "class": "migration-name",
       "where": "src/database/migrations/034_atestaciones_simuladas.sql",
       "es": "034_atestaciones_simuladas.sql",

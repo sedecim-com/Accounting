@@ -17,6 +17,7 @@ import { hechosDelMes, rangoDelMes, readVendorUndoIvaMonth, type HechoPagado } f
 import { bloquean, type Hallazgo } from './hallazgos.js';
 import { normalizarRfc } from './rfc.js';
 import { resolverTercero, type PoliticasDelTercero, type TerceroCrudo } from './tercero.js';
+import type { Proration } from '../../fiscal/iva-workpaper.js';
 import type {
   DiotConstruida,
   DocumentoDelRenglon,
@@ -42,10 +43,12 @@ import type {
 //     bloquea, se deriva del subtotal o se omite.
 //   · diot_default_operation_type_foreign → the same, for a foreign supplier
 //     (05), whose catalogue (§3.1: 02, 03, 07) excludes the national 85.
-//   · diot_creditable_iva_proportion → whether the SAT batch file may declare
-//     all IVA paid as tied exclusively to taxed activities (applied in
+//   · diot_creditable_iva_proportion → whether the SAT batch file declares
+//     all IVA paid as tied exclusively to taxed activities, or at the IVA
+//     workpaper's proportion in the proportion boxes (MNE-001-1167; applied in
 //     sat-batch.ts). Its default is refused here when the ledger shows exempt
-//     revenue in the fiscal year (proportionFindings).
+//     revenue in the fiscal year, or the paper prorates the month
+//     (proportionFindings).
 //
 // ARMAR NO SE NIEGA; ENTREGAR SÍ. `construirDiot` termina siempre y devuelve
 // todos los hallazgos, porque las dos políticas que se niegan prometen
@@ -68,10 +71,48 @@ export const EXEMPT_REVENUE_GROUPING_CODES: readonly string[] = ['401.07', '401.
  */
 export function proportionFindings(
   policy: { value: string; defined: boolean },
-  exemptRevenue: string
+  exemptRevenue: string,
+  proration: Proration | null = null
 ): Hallazgo[] {
+  const policyKey = 'diot_creditable_iva_proportion';
+  // MNE-001-1167 · The file declares the IVA as the paper credits it; what is named is the proportion it used,
+  // or that the ledger's exempt revenue moved none (the paper's acts are the month's collected sales).
+  if (policy.value === 'workpaper_proration') {
+    if (proration) {
+      return [{
+        codigo: 'DIOT-IVA-AT-WORKPAPER-PROPORTION',
+        severidad: 'aviso',
+        politica: policyKey,
+        mensaje: {
+          key: 'diot.finding.iva_at_workpaper_proportion',
+          params: {
+            factor: proration.factor, taxedActs: proration.taxedActs, totalActs: proration.totalActs,
+            from: proration.reference.desde, to: proration.reference.hasta,
+          },
+        },
+      }];
+    }
+    if (!new Decimal(exemptRevenue).greaterThan(0)) return [];
+    return [{
+      codigo: 'DIOT-EXEMPT-REVENUE-NOT-PRORATED',
+      severidad: 'aviso',
+      politica: policyKey,
+      mensaje: { key: 'diot.finding.exempt_revenue_not_prorated', params: { exemptRevenue, groupingCodes: EXEMPT_REVENUE_GROUPING_CODES.join(', ') } },
+    }];
+  }
   if (policy.value !== 'taxed_only') return [];
   const findings: Hallazgo[] = [];
+  if (proration) {
+    findings.push({
+      codigo: 'DIOT-WORKPAPER-PRORATION-UNDER-TAXED-ONLY',
+      severidad: 'bloqueante',
+      politica: policyKey,
+      mensaje: {
+        key: 'diot.finding.workpaper_proration_under_taxed_only',
+        params: { factor: proration.factor, from: proration.reference.desde, to: proration.reference.hasta },
+      },
+    });
+  }
   if (new Decimal(exemptRevenue).greaterThan(0)) {
     findings.push({
       codigo: 'DIOT-EXEMPT-REVENUE-WITHOUT-PROPORTION',
@@ -259,10 +300,18 @@ export async function construirDiot(opciones: OpcionesDiot): Promise<DiotConstru
       definida: p.defined,
     }));
 
+    // MNE-001-1167 · The paper's own reading of the proportion, so the file and the return never disagree.
+    // NOTE: imported when called: iva-workpaper imports this folder's index, which exports this module.
+    const { proportionOfMonth, prorate } = await import('../../fiscal/iva-workpaper.js');
+    const reading = await proportionOfMonth(client, ctx, anio, mes);
+    const prorated = (paid: string): Proration | null => prorate(reading.method, reading.reference, reading.acts, paid);
     const hallazgos: Hallazgo[] = proportionFindings(
       pProportion,
-      await exemptRevenueOfYear(client, entityId, anio, rangoDelMes(anio, mes).hasta)
+      await exemptRevenueOfYear(client, entityId, anio, rangoDelMes(anio, mes).hasta),
+      prorated('0')
     );
+    // Under `workpaper_proration` a proportion the paper cannot read blocks the file as it blocks the return.
+    if (pProportion.value === 'workpaper_proration') hallazgos.push(...reading.findings);
 
     // Un valor fuera del catálogo de la política se detiene aquí: es más
     // barato que descubrirlo repartido por veinte mensajes de proveedor.
@@ -393,6 +442,7 @@ export async function construirDiot(opciones: OpcionesDiot): Promise<DiotConstru
       totales,
       politicas,
       hallazgos,
+      proration: prorated(totales.ivaAcreditablePagado),
     };
   };
 
