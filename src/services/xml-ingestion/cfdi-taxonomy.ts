@@ -23,6 +23,12 @@ export type AccountRole =
   // `ingreso` a propósito — meterlo en 4100 inflaría las ventas con algo que
   // nadie compró, y es justo la cifra que el despacho compara contra el CFDI.
   | 'otros_ingresos'
+  // Revenue that is not accumulable income under LISR Title II (art. 16, e.g.
+  // dividends from Mexican entities), so not nominal income (art. 14)
+  // (decision review #1507). No case posts to it and no seed maps it: an
+  // administrator points it at each such revenue account with `account role
+  // set`, one qualifier per account. Its reader is provisional-income-tax.ts.
+  | 'ingreso_no_acumulable_isr'
   // VAT owed to the SAT. Under PPD, VAT is TRIGGERED on collection, not on invoicing.
   | 'iva_trasladado' | 'iva_trasladado_no_cobrado'
   // Purchases, expenses and assets
