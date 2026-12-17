@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { v4 as uuidv4 } from 'uuid';
 import { query, closeDatabase } from '../../src/database/connection.js';
-import { crearInquilino, type Fixture } from './helpers/tenant-fixture.js';
+import { crearInquilino, bankAccountIn, type Fixture } from './helpers/tenant-fixture.js';
 import { apartarCatalogos } from './helpers/catalogos-globales.js';
 import { drainAttestations } from '../../src/services/accounting/posting.js';
 import { issueInvoice } from '../../src/services/ar/invoice-service.js';
@@ -69,12 +69,12 @@ const draftNote = (invoiceId: string | null, subtotal: string, tax: string, type
     f.userId
   );
 
-/** The whole `amount` collected on COLLECTION_DAY at 18.30, into the banco role. */
-const collect = (invoiceId: string, amount: string) =>
+/** The whole `amount` collected on COLLECTION_DAY at 18.30, into the banco role through a USD account (#1506). */
+const collect = async (invoiceId: string, amount: string) =>
   recordCustomerPayment(
     {
       entityId: f.entityId, paymentAmount: amount, paymentDate: COLLECTION_DAY, paymentMethod: 'spei',
-      bankAccountId: null, applications: [{ documentId: invoiceId, amountApplied: amount }],
+      bankAccountId: await bankAccountIn(f), applications: [{ documentId: invoiceId, amountApplied: amount }],
     },
     f.userId
   );
@@ -308,7 +308,7 @@ describe('MNE-001-955 part 2 · after a note and the last collection, the invoic
     const r = await recordCustomerPayment(
       {
         entityId: f.entityId, paymentAmount: amount, paymentDate: day, paymentMethod: 'spei',
-        bankAccountId: null, applications: [{ documentId: invoiceId, amountApplied: amount }],
+        bankAccountId: await bankAccountIn(f), applications: [{ documentId: invoiceId, amountApplied: amount }],
       },
       f.userId
     );
