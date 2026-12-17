@@ -61,9 +61,10 @@ describe('the bookkeeping and retention duties in the corpus (MNE-001-961)', () 
   // own tool. The answer has to be in what read_docs serves, not only on disk.
   it('answers the eval question through read_docs', async () => {
     const tool = buildDocsTools({ model: 'x' })[0];
-    const parts = await Promise.all(
-      Array.from({ length: docPartCount('accounting') }, (_, i) => tool.run({ topic: 'accounting', part: i + 1 }))
-    );
+    const parts: string[] = [];
+    for (let part = 1; part <= docPartCount('accounting'); part++) {
+      parts.push((await tool.run({ topic: 'accounting', part })) as string);
+    }
     const served = parts.join('\n');
     expect(served).toContain(HEADING);
     expect(served).toContain('deberán conservarse durante un plazo de cinco años');
