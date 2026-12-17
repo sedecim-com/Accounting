@@ -80,7 +80,8 @@ const SPANISH_AS_BEFORE: readonly Case[] = [
     'El mayor registra 1500.00 de ingresos exentos en el ejercicio (cuentas con agrupador 401.07, 401.08, 401.09), y ' +
       'la política diot_creditable_iva_proportion declara todo el IVA como de actividades exclusivamente gravadas. Con ' +
       'actividades exentas el IVA acreditable sigue la proporción del art. 5 frac. V LIVA: contesta la política con ' +
-      '"block" y reparte el IVA en el portal.'],
+      '"workpaper_proration" para declararlo a la proporción del papel de trabajo del IVA, o con "block" para ' +
+      'repartirlo en el portal.'],
   [`${F}.proportion_by_default`, {},
     'Todo el IVA acreditable se declara como de actividades exclusivamente gravadas porque la política ' +
       'diot_creditable_iva_proportion no está contestada. Confírmala si la entidad no tiene actividades exentas.'],
@@ -144,7 +145,8 @@ const ENGLISH: readonly Case[] = [
     'The ledger records 1500.00 of exempt revenue in the fiscal year (accounts with grouping code 401.07, 401.08, ' +
       '401.09), and the policy diot_creditable_iva_proportion declares all the IVA as tied to exclusively taxed ' +
       'activities. With exempt activities the creditable IVA follows the proportion of art. 5 frac. V LIVA: answer ' +
-      'the policy with "block" and allocate the IVA in the portal.'],
+      'the policy with "workpaper_proration" to declare it at the IVA workpaper\'s proportion, or with "block" to ' +
+      'allocate it in the portal.'],
   [`${F}.proportion_by_default`, {},
     'All the creditable IVA is declared as tied to exclusively taxed activities because the policy ' +
       'diot_creditable_iva_proportion is not answered. Confirm it if the entity has no exempt activities.'],
