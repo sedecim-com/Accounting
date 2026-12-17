@@ -1,5 +1,5 @@
 -- ============================================================
--- 380 · THE GENERAL VAT RATE COMES WITH THE SCHEMA (decision review #1505)
+-- 381 · THE GENERAL VAT RATE COMES WITH THE SCHEMA (decision review #1505)
 --
 -- The IVA workpaper now reads LIVA art. 1o. (vat.standard_rate) from
 -- legal_parameters on the day of a fixed-asset sale recorded with --proceeds and
