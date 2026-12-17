@@ -3043,7 +3043,14 @@
       "where": "anexo24_niveles_a_presentar/hasta_nivel_2",
       "es": "hasta_nivel_2",
       "en": "up_to_level_2",
-      "why": "Literal; `level` es además el nombre de nuestra columna `accounts.account_level` (001_core_schema.sql:107), que es lo que el filtro lee. El `2` no se toca: es el nivel, no vocabulario."
+      "why": "Literal; `level` es además el nombre de nuestra columna `accounts.account_level` (001_core_schema.sql:107), que es lo que el filtro lee. El `2` no se toca: es el nivel, no vocabulario. Retired by decision review #1514: the panel no longer offers it, but a row may still hold it, and `retiredOptions` reads it as `hasta_subcuenta_primer_nivel`."
+    },
+    {
+      "class": "policy-value",
+      "where": "anexo24_niveles_a_presentar/hasta_subcuenta_primer_nivel",
+      "es": "hasta_subcuenta_primer_nivel",
+      "en": "up_to_first_level_subaccount",
+      "why": "The legal minimum of RMF 2026 rule 2.8.1.5 fr. I, «cuenta de mayor y subcuenta a primer nivel» (decision review #1514). `first_level_subaccount` is the rule's own term in English, and `up_to` keeps the pair with `up_to_level_2`, the option it replaces."
     },
     {
       "class": "policy-value",
