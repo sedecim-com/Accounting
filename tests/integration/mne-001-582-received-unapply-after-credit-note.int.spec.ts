@@ -4,7 +4,8 @@ import path from 'node:path';
 import { v4 as uuidv4 } from 'uuid';
 import { query, closeDatabase } from '../../src/database/connection.js';
 import { crearInquilino, type Fixture } from './helpers/tenant-fixture.js';
-import { drainAttestations, reverseJournalEntry } from '../../src/services/accounting/posting.js';
+import { drainAttestations } from '../../src/services/accounting/posting.js';
+import { reverseAloneAsBefore952 } from './helpers/legacy-entry.js';
 import { PreRegistrationService } from '../../src/services/xml-ingestion/pre-registration-service.js';
 import { resolvePolicy, seedPolicies } from '../../src/services/policy/policy-service.js';
 import {
@@ -184,8 +185,9 @@ describe('a real short pay is still refused', () => {
     const n = await note(b.uuid);
     await post(n);
     const [entry] = await entriesOf(n.uuid);
-    // `entry reverse` mirrors the note but gives the bill nothing back: 2,320.00 is owed by no row.
-    await reverseJournalEntry(String(entry.id), f.userId, { reason: 'Note entered twice' });
+    // `entry reverse`, before MNE-001-952 refused a note's entry, mirrored the note but gave the bill nothing back:
+    // 2,320.00 is owed by no row.
+    await reverseAloneAsBefore952(String(entry.id), f.userId, { reason: 'Note entered twice' });
     expect(await dueOf(b.id)).toBe('2320.0000');
     await expect(unapplyVendorPayment(f.entityId, p, { billId: b.id, reason: 'x' }, f.userId))
       .rejects.toThrow(/closed short \(2320\.00 written off\)/);
