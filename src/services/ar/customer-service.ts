@@ -8,7 +8,7 @@ import type { Customer } from '../../types/index.js';
 import { SAT_CATALOGS } from '../xml-ingestion/sat-catalogs.js';
 import { normalizeTaxId } from '../ap/vendor-service.js';
 import { RFC_GENERICO_EXTRANJERO, RFC_GENERICO_NACIONAL } from '../sat/diot/rfc.js';
-import { todayForCustomer, todayForEntity } from '../policy/today.js';
+import { todayForCustomer, todayForEntity, zoneFor, zoneForEntity } from '../policy/today.js';
 // NOTE: an import cycle (report-service imports amountDueAsOfSql from here).
 // It is safe: both sides export functions and constants read at call time,
 // never while the modules load. The book value has ONE definition, and it
@@ -179,8 +179,8 @@ export interface CustomerListPage {
  *     carry a `created_at`, which for a later `receipt apply` is the day its
  *     entry was posted, but reading it would move balances already shown.
  *     A `void` payment never happened. A `reversed` one happened and was
- *     undone, so it counts only until its `reversed_at`; the reversal also
- *     closes its allocations, which the next rule reads.
+ *     undone, so it counts only until its `reversed_at`; the allocations the
+ *     reversal closed stand until that same day.
  *   - `unapplied_at`: an allocation closed on or before the reference date
  *     no longer settles anything; one closed after it still did that day.
  *   - credit notes: applying one lowers `amount_due` without touching
@@ -191,8 +191,19 @@ export interface CustomerListPage {
  * application date and no unapply. Dating a credit note "as of" therefore uses
  * the moment it was applied, not the note's issue date: a note issued in
  * January and applied in March still leaves the invoice owed at 31 January,
- * which is what the auxiliary showed that day. Timestamps are cut to a date in
- * the session time zone.
+ * which is what the auxiliary showed that day.
+ *
+ * #1504 · AN INSTANT IS A DAY ONLY ON THE ENTITY'S CALENDAR. The receipt's
+ * reversal (`reversed_at`, and the `unapplied_at` it writes on its allocations
+ * with the same NOW()) and the note's application (`created_at`) are instants:
+ * they are cut to the calendar day in the entity's `zona_horaria`
+ * (`zoneParam`, a SQL parameter the caller binds from `zoneForEntity`), the
+ * day the system fills in for everything else, never in the database
+ * session's zone, which nothing sets and a UTC server would read as the next
+ * day after 18:00 in Mexico City. An allocation closed by `receipt unapply`
+ * stores the DAY it was dated with (`$1::date`, as migration 105 prescribes
+ * for the payables), and is read back as one: cutting that midnight in Mexico
+ * City from a UTC session would move it a day earlier.
  *
  * MNE-001-648: a sale collected on the spot is born `paid` with no collection
  * behind it, because its entry debited the bank and never receivables
@@ -200,8 +211,9 @@ export interface CustomerListPage {
  * nothing on any date. The count is an index probe per paid invoice; NOT
  * EXISTS can be planned as a scan of every allocation.
  */
-export function amountDueAsOfSql(asOfParam: string): string {
+export function amountDueAsOfSql(asOfParam: string, zoneParam: string): string {
   const asOf = `${asOfParam}::date`;
+  const dayOf = (instant: string) => `(${instant} AT TIME ZONE ${zoneParam}::text)::date`;
   return `(CASE WHEN i.status = 'paid' AND i.amount_paid >= i.total_amount
         AND (SELECT COUNT(*) FROM payment_allocations born WHERE born.invoice_id = i.id) = 0
       THEN 0.0000 ELSE i.total_amount
@@ -213,13 +225,14 @@ export function amountDueAsOfSql(asOfParam: string): string {
           WHERE pa.invoice_id = i.id
             AND COALESCE(pa.applied_on, p.payment_date) <= ${asOf}
             AND p.status <> 'void'
-            AND (p.status <> 'reversed' OR p.reversed_at::date > ${asOf})
-            AND (pa.unapplied_at IS NULL OR pa.unapplied_at::date > ${asOf})
+            AND (p.status <> 'reversed' OR ${dayOf('p.reversed_at')} > ${asOf})
+            -- One closed by the reversal stands while the reversal's day has not come.
+            AND (pa.unapplied_at IS NULL OR pa.unapplied_at = p.reversed_at OR pa.unapplied_at::date > ${asOf})
         ), 0)
       - COALESCE((
           SELECT SUM(cna.amount_applied)
           FROM credit_note_applications cna
-          WHERE cna.invoice_id = i.id AND cna.created_at::date <= ${asOf}
+          WHERE cna.invoice_id = i.id AND ${dayOf('cna.created_at')} <= ${asOf}
         ), 0) END)`;
 }
 
@@ -258,7 +271,8 @@ export function voidedAfterSql(asOfParam: string, alias = 'i'): string {
 function openDocumentExpr(
   asOfParam: string,
   statusParam: string,
-  reconstruct: boolean
+  reconstruct: boolean,
+  zoneParam: string
 ): { amount: string; where: string } {
   if (!reconstruct) {
     return {
@@ -267,7 +281,7 @@ function openDocumentExpr(
     };
   }
   return {
-    amount: amountDueAsOfSql(asOfParam),
+    amount: amountDueAsOfSql(asOfParam, zoneParam),
     where: `i.status <> ALL(${statusParam}::text[]) AND i.invoice_date <= ${asOfParam}::date`,
   };
 }
@@ -290,9 +304,10 @@ function balanceLateral(
   asOfParam: string,
   statusParam: string,
   reconstruct: boolean,
-  entityParam: string
+  entityParam: string,
+  zoneParam: string
 ): string {
-  const { amount, where } = openDocumentExpr(asOfParam, statusParam, reconstruct);
+  const { amount, where } = openDocumentExpr(asOfParam, statusParam, reconstruct, zoneParam);
   const overdue = `i.due_date < ${asOfParam}::date`;
   return `LEFT JOIN LATERAL (
       SELECT COALESCE(SUM(cur.book_open), 0) AS open_balance,
@@ -374,7 +389,10 @@ export async function listCustomers(
     params.push(filters.asOf ?? (await todayForEntity(entityId)));
     const statusParam = `$${i++}`;
     params.push(statusesFor(reconstruct));
-    join = ` ${balanceLateral('c.id', asOfParam, statusParam, reconstruct, '$1')}`;
+    // #1504: only the past is read on a calendar, so only then is the zone bound.
+    const zoneParam = reconstruct ? `$${i++}` : '';
+    if (reconstruct) params.push(await zoneForEntity(entityId));
+    join = ` ${balanceLateral('c.id', asOfParam, statusParam, reconstruct, '$1', zoneParam)}`;
     balanceColumns =
       ', bal.open_balance, bal.overdue_balance, bal.open_documents, bal.oldest_due_date,' +
       ' bal.book_currency, bal.balances_by_currency';
@@ -424,28 +442,47 @@ export async function getCustomerById(
   if (!fila) return null;
   const customer = fila as unknown as Record<string, unknown>;
 
+  // #1504: a past day is read on the entity's calendar; resolved once for both reads.
+  const zone = opts.asOf === undefined ? undefined : await zoneForEntity(fila.entity_id);
   if (opts.withBalance || opts.includeDocuments) {
-    Object.assign(customer, await getCustomerBalance(id, opts.asOf));
+    Object.assign(customer, await getCustomerBalance(id, opts.asOf, zone));
   }
   if (opts.includeDocuments) {
-    customer.open_invoices = await listCustomerOpenInvoices(id, opts.asOf);
+    customer.open_invoices = await listCustomerOpenInvoices(id, opts.asOf, zone);
     customer.recent_payments = await listCustomerRecentPayments(id, opts.paymentLimit ?? 5);
   }
   return customer;
 }
 
+/**
+ * The parameters of a customer's balance: the customer, the day, the statuses
+ * and, for a day in the past, the zone of the customer's entity (#1504), the
+ * calendar its reversals and credit notes are dated on. `zone` is the caller's
+ * when it already holds it; otherwise it is read from the customer's entity.
+ */
+async function balanceParams(customerId: string, asOf?: string, zone?: string): Promise<unknown[]> {
+  if (asOf === undefined) return [customerId, await todayForCustomer(customerId), statusesFor(false)];
+  if (zone === undefined) {
+    const owner = await query<{ entity_id: string }>('SELECT entity_id FROM customers WHERE id = $1', [customerId]);
+    const entityId = owner.rows[0]?.entity_id;
+    zone = entityId ? await zoneForEntity(entityId) : await zoneFor(null);
+  }
+  return [customerId, asOf, statusesFor(true), zone];
+}
+
 /** What one customer owes, computed from the documents and never stored. */
 export async function getCustomerBalance(
   customerId: string,
-  asOf?: string
+  asOf?: string,
+  zone?: string
 ): Promise<CustomerBalance> {
   const reconstruct = asOf !== undefined;
   const result = await query<CustomerBalance>(
     `SELECT bal.open_balance, bal.overdue_balance, bal.open_documents, bal.oldest_due_date,
             bal.book_currency, bal.balances_by_currency
      FROM (SELECT $1::uuid AS id) c
-     ${balanceLateral('c.id', '$2', '$3', reconstruct, entityOfCustomer('$1'))}`,
-    [customerId, asOf ?? (await todayForCustomer(customerId)), statusesFor(reconstruct)]
+     ${balanceLateral('c.id', '$2', '$3', reconstruct, entityOfCustomer('$1'), '$4')}`,
+    await balanceParams(customerId, asOf, zone)
   );
   return result.rows[0];
 }
@@ -453,10 +490,11 @@ export async function getCustomerBalance(
 /** The documents behind the balance, on the same two-mode footing, each in its currency and at book value. */
 export async function listCustomerOpenInvoices(
   customerId: string,
-  asOf?: string
+  asOf?: string,
+  zone?: string
 ): Promise<Record<string, unknown>[]> {
   const reconstruct = asOf !== undefined;
-  const { amount, where } = openDocumentExpr('$2', '$3', reconstruct);
+  const { amount, where } = openDocumentExpr('$2', '$3', reconstruct, '$4');
   const result = await query(
     `SELECT i.id, i.invoice_number, i.invoice_date, i.due_date, i.status, i.currency_code,
             i.total_amount, i.amount_paid, d.amount AS amount_due,
@@ -466,7 +504,7 @@ export async function listCustomerOpenInvoices(
      CROSS JOIN LATERAL (SELECT ${amount} AS amount OFFSET 0) d
      WHERE i.customer_id = $1 AND d.amount > 0 AND ${where}
      ORDER BY i.due_date ASC`,
-    [customerId, asOf ?? (await todayForCustomer(customerId)), statusesFor(reconstruct)]
+    await balanceParams(customerId, asOf, zone)
   );
   return result.rows;
 }

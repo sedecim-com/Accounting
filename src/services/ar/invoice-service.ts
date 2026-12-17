@@ -12,7 +12,7 @@ import { OPEN_INVOICE_STATUSES, NEVER_RECEIVABLE_STATUSES, amountDueAsOfSql } fr
 import { InvoiceStatus } from '../../types/index.js';
 import type { Invoice, InvoiceLine, JournalEntry } from '../../types/index.js';
 import { registrarAuditoria, tenantDe } from '../audit/audit-log.js';
-import { todayForEntity } from '../policy/today.js';
+import { todayForEntity, zoneForEntity } from '../policy/today.js';
 import { documentLineAtMinorUnit } from '../fx/conversion.js';
 
 // ============================================================
@@ -176,7 +176,9 @@ export async function listInvoices(
     if (filters.asOf) {
       // The same definition `customer show --as-of` uses: cash, unapplications,
       // NSF reversals and credit notes, each dated.
-      extra += `, ${amountDueAsOfSql(asOfParam)} AS amount_due_as_of`;
+      const zoneParam = `$${rowParams.length + 1}`;
+      rowParams.push(await zoneForEntity(entityId));
+      extra += `, ${amountDueAsOfSql(asOfParam, zoneParam)} AS amount_due_as_of`;
     }
   }
 
