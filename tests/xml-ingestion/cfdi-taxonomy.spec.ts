@@ -5,6 +5,7 @@ vi.mock('../../src/database/connection.js', () => ({ query: vi.fn() }));
 import { classifyXml } from '../../src/services/xml-ingestion/cfdi-classifier.js';
 import type { AccountRole } from '../../src/services/xml-ingestion/cfdi-taxonomy.js';
 import { seedLawReader } from '../helpers/seed-law-reader.js';
+import { DEFAULT_THRESHOLDS } from '../../src/services/xml-ingestion/cfdi-decisions.js';
 
 const ENTITY = { entityId: 'e1', entityRfc: 'XAXX010101000' };
 const PROVEEDOR = 'SIN060101AB1';
@@ -710,5 +711,47 @@ describe('integrity', () => {
     expect(c.warnings.filter((w) => /USD/.test(w))).toEqual([
       'CFDI in USD at an exchange rate of 18.5, and the books are kept in MXN: the amounts of this CFDI are in USD and are NOT converted to MXN.',
     ]);
+  });
+});
+
+// MNE-001-1002 (#1318): the advance case has no expense line, so «gasto» had nowhere to land.
+describe('an advance answered «gasto» (the service was already received)', () => {
+  const ADVANCE = { descripcion: 'Anticipo de servicios', claveProdServ: '84111506' };
+  const entry = (c: Awaited<ReturnType<typeof classify>>) => c.lines.map((l) => `${l.accountCode} ${l.debit ?? 0}/${l.credit ?? 0}`);
+
+  it('unanswered, it waits on anticipo_o_gasto with the advance entry proposed', async () => {
+    const c = await classify(ADVANCE);
+    expect(c.case!.id).toBe('ingreso_recibido_anticipo');
+    expect(c.verdict).toBe('needs_input');
+    expect(c.decisions.map((d) => d.id)).toContain('anticipo_o_gasto');
+  });
+
+  it('PUE: the expense case, 1,000.00 to the gasto role and 160.00 parked as any expense\'s IVA; it waits no more', async () => {
+    const c = await classify(ADVANCE, { answers: { anticipo_o_gasto: 'gasto' } });
+    expect(c.case!.id).toBe('ingreso_recibido_pue');
+    expect(entry(c)).toEqual(['6100 1000/0', '1135 160/0', '2110 0/1160']);
+    expect(c.decisions.map((d) => d.id)).not.toContain('anticipo_o_gasto');
+    expect(c.verdict).toBe('ready');
+  });
+
+  it('PPD: the expense case of a PPD', async () => {
+    const c = await classify({ ...ADVANCE, metodoPago: 'PPD' }, { answers: { anticipo_o_gasto: 'gasto' } });
+    expect(c.case!.id).toBe('ingreso_recibido_ppd');
+    expect(entry(c)).toEqual(['6100 1000/0', '1135 160/0', '2110 0/1160']);
+  });
+
+  it('the answer names the role: a merchandise vendor on direct-cost books does not take it to cost of sales', async () => {
+    const c = await classify(ADVANCE, {
+      answers: { anticipo_o_gasto: 'gasto' }, merchandiseVendor: true,
+      thresholds: { ...DEFAULT_THRESHOLDS, inventoryPolicy: 'directo' },
+    });
+    expect(roleOf(c, 'gasto')!.debit).toBe(1000);
+    expect(roleOf(c, 'costo_ventas')).toBeUndefined();
+  });
+
+  it('answered «anticipo», the advance case as before', async () => {
+    const c = await classify(ADVANCE, { answers: { anticipo_o_gasto: 'anticipo' } });
+    expect(c.case!.id).toBe('ingreso_recibido_anticipo');
+    expect(entry(c)).toEqual(['1190 1000/0', '1130 160/0', '2110 0/1160']);
   });
 });

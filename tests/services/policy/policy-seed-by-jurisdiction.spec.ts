@@ -60,15 +60,15 @@ describe('the reclassification of the catalog', () => {
     }
   });
 
-  it('77 keys are Mexican only, 54 universal, and three are of the United States only (MNE-001-979, MNE-001-977, MNE-001-981)', () => {
-    expect(POLICY_CATALOG).toHaveLength(134);
-    expect(mexicoOnly()).toHaveLength(77);
+  it('78 keys are Mexican only, 54 universal, and three are of the United States only (MNE-001-979, MNE-001-977, MNE-001-981)', () => {
+    expect(POLICY_CATALOG).toHaveLength(135);
+    expect(mexicoOnly()).toHaveLength(78);
     expect(unitedStatesOnly()).toEqual(['us_federal_deposit_schedule', 'us_supplemental_wage_method', 'us_futa_credit_reduction_accrual']);
   });
 
   it('docs/jurisdicciones.md §3.3 classifies the same keys the catalog does, each once', () => {
     const doc = fs.readFileSync(path.join(process.cwd(), 'docs/jurisdicciones.md'), 'utf8');
-    const from = doc.indexOf('**Reclasificación de las 134 claves.**');
+    const from = doc.indexOf('**Reclasificación de las 135 claves.**');
     expect(from).toBeGreaterThan(0);
     const table = doc.slice(from, doc.indexOf('\n\n', doc.indexOf('\n|', from)));
     const groups = new Map<string, string[]>();
@@ -101,7 +101,7 @@ describe('seedPolicies: the keys of the seed jurisdictions, in one statement', (
     const [tenant, entity, catalog, jurisdiction] = mockQuery.mock.calls[0][1] as [string, null, string, null];
     expect([tenant, entity, jurisdiction]).toEqual(['t1', null, null]);
     const rows = JSON.parse(catalog) as Array<{ key: string; not_in: string[]; default_value: string }>;
-    expect(rows).toHaveLength(134);
+    expect(rows).toHaveLength(135);
     expect(rows.find((x) => x.key === 'us_federal_deposit_schedule')?.not_in).toEqual(['MX']);
     expect(rows.find((x) => x.key === 'us_supplemental_wage_method')?.not_in).toEqual(['MX']);
     expect(rows.find((x) => x.key === 'rep_ventana_dias')?.not_in).toEqual(['US']);
