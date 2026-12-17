@@ -8,6 +8,7 @@ import { negated, type NoteGapCause } from './issued-credit-notes.js';
 import { desglosarDocumento, desgloseCero, sumarDesgloses, type Desglose, type Hallazgo, type RangoDelMes } from '../sat/diot/index.js';
 import type { DocumentContribution } from './iva-workpaper.js';
 import type { TranslationKey } from '../../i18n/index.js';
+import { LegalParameterUnavailableError, legalParameterAt, notInForce } from '../jurisdiction/legal-parameters.js';
 
 // ============================================================
 // MNE-001-1028 (#1069), part 2 · THE SALE OF A FIXED ASSET IN THE IVA WORKPAPER
@@ -59,6 +60,15 @@ import type { TranslationKey } from '../../i18n/index.js';
 // (`idx_je_entity_status_date`), the primary keys of what they link, and the
 // indexed links from each CFDI they touch to its other disposals
 // (`idx_prereg_xml`, `idx_ai_drafts_pre_registration`).
+//
+// DECISION REVIEW #1505 · A SALE WHOSE CFDI IS STILL TO COME. `asset dispose
+// --proceeds --vat-treatment cfdi_to_follow` declares a taxed sale (LIVA art.
+// 9o. fr. IV) whose entry carries no VAT. Until a CFDI is linked to its draft
+// (`ai_drafts.pre_registration_id`, the link MNE-001-1061 gives an approved
+// one), the paper of the sale's month names it with a blocking finding: its
+// price and its VAT pending, at the rate of art. 1o. in force on the sale's
+// day (`vat.standard_rate`), as a figure to compare, never booked. Pending or
+// approved, not rejected and not reversed by `asset restore`.
 // ============================================================
 
 /** Decision review #1507 · The answers of `asset_sale_restore_iva`. */
@@ -81,6 +91,9 @@ export async function readAssetSaleRestoreIva(
   const value: AssetSaleRestoreIva = p.value === 'restore_month' || p.value === 'sale_month' ? p.value : 'keep_caused';
   return { key: p.key, value, defined: p.defined };
 }
+
+/** The `legal_parameters` key of the rate of LIVA art. 1o., read on the day of the sale. */
+export const VAT_STANDARD_RATE_KEY = 'vat.standard_rate';
 
 export interface AssetSalesOfRange {
   contributions: DocumentContribution[];
@@ -245,4 +258,60 @@ export async function assetSalesOfRange(
     });
   }
   return out;
+}
+
+interface AwaitingRow {
+  asset_id: string;
+  asset_number: string;
+  draft_id: string;
+  status: string;
+  sale_date: string;
+  proceeds: string;
+}
+
+/**
+ * Decision review #1505 · `IVA-WP-ASSET-SALE-AWAITS-CFDI`: each sale of the range
+ * declared `cfdi_to_follow` whose draft no CFDI is linked to yet. Blocking: its
+ * VAT was owed in the month (art. 1o.-B) and the ledger does not carry it.
+ */
+export async function salesAwaitingCfdi(client: pg.PoolClient, entityId: string, range: RangoDelMes): Promise<Hallazgo[]> {
+  const { rows } = await client.query<AwaitingRow>(
+    `SELECT fa.id::text AS asset_id, fa.asset_number, d.id::text AS draft_id, d.status,
+            COALESCE(je.entry_date::text, d.payload ->> 'entry_date') AS sale_date, d.payload -> 'sale' ->> 'proceeds' AS proceeds
+       FROM ai_drafts d
+       JOIN fixed_assets fa ON fa.entity_id = $1 AND d.payload ->> 'reference' = 'asset-dispose:' || fa.id::text
+       LEFT JOIN journal_entries je ON je.id = d.journal_entry_id AND je.entity_id = $1
+      WHERE d.entity_id = $1 AND d.ai_model = $4 AND d.pre_registration_id IS NULL
+        AND d.payload -> 'sale' ->> 'vat_treatment' = 'cfdi_to_follow'
+        AND (d.status = 'pending_review'
+             OR (d.status = 'approved' AND je.status = 'posted' AND je.reversed_by_entry_id IS NULL))
+        AND COALESCE(je.entry_date, (d.payload ->> 'entry_date')::date) BETWEEN $2::date AND $3::date
+      ORDER BY sale_date, fa.asset_number COLLATE "C"`,
+    [entityId, range.desde, range.hasta, ASSET_DISPOSAL_PRODUCER]
+  );
+  const findings: Hallazgo[] = [];
+  for (const r of rows) {
+    let rate: Decimal;
+    try {
+      rate = new Decimal((await legalParameterAt('MX', VAT_STANDARD_RATE_KEY, r.sale_date, client)).value);
+    } catch (e) {
+      if (e instanceof LegalParameterUnavailableError) throw notInForce(e);
+      throw e;
+    }
+    const proceeds = new Decimal(r.proceeds);
+    findings.push({
+      codigo: 'IVA-WP-ASSET-SALE-AWAITS-CFDI',
+      severidad: 'bloqueante',
+      documentId: r.asset_id,
+      documentNumber: r.asset_number,
+      mensaje: {
+        key: 'filing.workpaper.asset_sale.finding_awaiting_cfdi',
+        params: {
+          asset: r.asset_number, date: r.sale_date, proceeds: proceeds.toFixed(2),
+          vat: proceeds.times(rate).toFixed(2), rate: rate.times(100).toString(), draft: r.draft_id, status: r.status,
+        },
+      },
+    });
+  }
+  return findings;
 }

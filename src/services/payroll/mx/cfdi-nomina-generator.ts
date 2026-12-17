@@ -339,10 +339,14 @@ async function stampHoldingThePaycheck(
   // Build minimal CFDI 4.0 payroll (Nomina) XML
   // NOTE: the hour of the issue date is a literal, not a clock. cfdv40.xsd:731
   // asks for the local time of the place of issue; MNE-001-735 left it as is.
+  // CONTRACT: the receipt carries no FormaPago (decision review #1509). The
+  // SAT's payroll guide for CFDI 3.3 asked for 99; the guide for CFDI 4.0, as
+  // #1509 quotes it, says the field must not exist, and cfdv40.xsd declares it
+  // optional. MetodoPago stays PUE.
   const xml = `<?xml version="1.0" encoding="UTF-8"?>
 <cfdi:Comprobante xmlns:cfdi="http://www.sat.gob.mx/cfd/4" xmlns:nomina12="http://www.sat.gob.mx/nomina12"
   Version="4.0" TipoDeComprobante="N" Folio="NOM-${r.emp_number}-${payDate}"
-  Fecha="${payDate}T10:00:00" FormaPago="99" SubTotal="${subTotal}"
+  Fecha="${payDate}T10:00:00" SubTotal="${subTotal}"
   ${discount === null ? '' : `Descuento="${discount}" `}Total="${parseFloat(r.net_pay).toFixed(2)}"
   Moneda="MXN" LugarExpedicion="${parties.placeOfIssue}" Exportacion="01" MetodoPago="PUE">
   <cfdi:Emisor Rfc="${escapeXml(r.entity_tax_id)}" Nombre="${escapeXml(r.entity_name)}" RegimenFiscal="${parties.issuerRegime}"/>

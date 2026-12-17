@@ -167,6 +167,7 @@ interface DisposeOpts extends CommonOpts {
   proceeds?: string;
   proceedsAccount?: string;
   cfdiUuid?: string;
+  vatTreatment?: string;
   dryRun?: boolean;
 }
 
@@ -635,6 +636,8 @@ export function registerAssetCommand(program: Command, deps: AssetCommandDeps): 
   // Leaves a draft in `mnemosine review` that takes the asset off the books,
   // with no proceeds or sold (`--proceeds`, or `--cfdi-uuid` with its VAT, with
   // `--proceeds-account`); the approval leaves it `disposed`. Posts nothing.
+  // Decision review #1505: on Mexican books `--proceeds` declares its
+  // `--vat-treatment` (LIVA art. 9o.); the service judges it.
   // Human-only, as the rest of the register.
   const dispose = describeCommand(asset.command('dispose').alias('dar-de-baja'), 'help.asset.dispose.description');
   argumentByKey(dispose, '<asset>', 'help.asset.edit.argument.asset');
@@ -645,6 +648,7 @@ export function registerAssetCommand(program: Command, deps: AssetCommandDeps): 
   optionByKey(dispose, '--proceeds <amount>', 'help.asset.dispose.option.proceeds');
   optionByKey(dispose, '--proceeds-account <code>', 'help.asset.dispose.option.proceeds_account');
   optionByKey(dispose, '--cfdi-uuid <uuid>', 'help.asset.dispose.option.cfdi_uuid');
+  optionByKey(dispose, '--vat-treatment <treatment>', 'help.asset.dispose.option.vat_treatment');
   optionByKey(dispose, '--dry-run', 'cli.flag.dry_run');
   declareRisk(dispose, {
     risk: 'escritura',
@@ -669,14 +673,18 @@ export function registerAssetCommand(program: Command, deps: AssetCommandDeps): 
         ...(opts.proceeds === undefined ? {} : { proceeds: exigirImporte('--proceeds', opts.proceeds) }),
         ...(opts.cfdiUuid === undefined ? {} : { cfdi: opts.cfdiUuid }),
         ...(opts.proceedsAccount === undefined ? {} : { proceedsAccount: opts.proceedsAccount }),
+        ...(opts.vatTreatment === undefined ? {} : { vatTreatment: opts.vatTreatment }),
       };
       const ctx = await entityForWrite(opts);
       const reviewer = await resolveReviewer(ctx.tenantId, opts.user);
       const act = (client?: PoolClient) => disposeAsset(ctx.entityId, reference, date, opts.reason, reviewer.userId, { client, ...sale });
       const r = dryRun ? await rehearse(act) : await act();
 
-      const { unposted, proceeds_account: account, vat_account: vatAccount, cfdi, ...shown } = r;
-      render([{ ...shown, proceeds_account: account ?? '', vat_account: vatAccount ?? '', cfdi: cfdi ?? '', unposted: unposted.join(', ') }], { ...opts });
+      const { unposted, proceeds_account: account, vat_account: vatAccount, cfdi, vat_treatment: treatment, ...shown } = r;
+      render([{
+        ...shown, proceeds_account: account ?? '', vat_account: vatAccount ?? '', cfdi: cfdi ?? '',
+        vat_treatment: treatment ?? '', unposted: unposted.join(', '),
+      }], { ...opts });
       const err = process.stderr;
       const said = { ...shown, asset: r.asset_number, draft: r.draft_id };
       const result = new Decimal(r.gain_loss);
@@ -691,6 +699,7 @@ export function registerAssetCommand(program: Command, deps: AssetCommandDeps): 
           : t('assets.asset.dispose.sold_cfdi', {
             ...sold, cfdi, vat_account: vatAccount ?? '', total: new Decimal(r.proceeds).plus(r.vat).toFixed(2),
           })}\n`);
+      if (treatment) err.write(`  ${t('assets.asset.dispose.vat_treatment', { treatment })}\n`);
       if (unposted.length > 0) {
         err.write(deps.palette.yellow(`  ⚠ ${t('assets.asset.dispose.unposted', { count: unposted.length, months: unposted.join(', ') })}\n`));
       }

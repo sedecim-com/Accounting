@@ -684,8 +684,17 @@ describe('an issued REP in USD, under each value of rep_moneda_extranjera', () =
 
   it('payment_day_rate registers it through the payment engine and realises the difference at the DOF of the payment day', async () => {
     await fijarPoliticaGlobal('rep_moneda_extranjera', 'payment_day_rate');
+    // Decision review #1506: the REP names no account of ours this entity can match, so the receipt
+    // names none, and a dollar receipt that names none posts only to a `banco` role account kept in
+    // dollars: while 1111 declares no currency the REP is left for review, naming --bank; then 1111
+    // declares them for this test.
+    const bankRole = await cuentaPorCodigo(f.entityId, '1111');
     try {
       const inv = await usdInvoiceWithCfdi();
+      const undeclared = await linkUsdRep(inv.cfdiUuid);
+      expect(undeclared.accion).toBe('revision');
+      expect(undeclared.motivo).toContain('--bank');
+      await query(`UPDATE accounts SET currency_code = 'USD' WHERE id = $1 AND entity_id = $2`, [bankRole, f.entityId]);
       const r = await linkUsdRep(inv.cfdiUuid);
       expect(r.accion, r.motivo).toBe('creado');
       expect(r.avisos.join(' ')).toMatch(/día del pago/);
@@ -703,6 +712,7 @@ describe('an issued REP in USD, under each value of rep_moneda_extranjera', () =
       );
       expect(gain.rows.map((g) => Number(g.credit_amount))).toEqual([500]);
     } finally {
+      await query(`UPDATE accounts SET currency_code = NULL WHERE id = $1 AND entity_id = $2`, [bankRole, f.entityId]);
       await borrarPoliticaGlobal('rep_moneda_extranjera');
     }
   });
