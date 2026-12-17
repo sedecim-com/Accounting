@@ -7656,6 +7656,13 @@ export const ES: Record<keyof typeof EN, string> = {
     '{count} documento(s) de clientes dicen "ivaPending": false, {tax} de IVA que el sistema anterior ya había ' +
     'causado: conservan su tasa, la apertura no aparca ese IVA, y cobrarlos no causa nada: {documents}.',
   // ---- end of MNE-001-946 ----
+  // ---- #1510: a reload voids the untouched invoices of the reversed opening it no longer brings ----
+  'migration.opening.receivable_orphans_voided':
+    'La apertura reversada dejó {count} factura(s) de clientes sin cobrar que esta carga no trae otra vez; ' +
+    'se anulan en el mismo acto para que nadie cobre una cuenta por cobrar reversada: {documents}.',
+  'migration.opening.receivable_orphan_changed':
+    'Una factura de clientes de la apertura reversada cambió mientras se cargaba la apertura; no se escribió nada.',
+  // ---- end of #1510 ----
   // ---- MNE-001-1005 (#1078): an open payable whose IVA the previous system already credited ----
   'migration.opening.payable_iva_settled':
     '{count} documento(s) de proveedores dicen "ivaPending": false, {tax} de IVA que el sistema anterior ya había ' +
