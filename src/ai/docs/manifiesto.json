@@ -102,7 +102,8 @@
       "src/services/payroll/common/gl-posting-service.ts",
       "src/services/payroll/common/benefit-payment.ts",
       "src/services/fiscal/provisional-isr-asset-sales.ts",
-      "src/services/fiscal/provisional-income-tax.ts"
+      "src/services/fiscal/provisional-income-tax.ts",
+      "src/services/reporting/report-service.ts"
     ],
     "nif-validaciones.md": [
       "src/services/accounting/validation.ts",
