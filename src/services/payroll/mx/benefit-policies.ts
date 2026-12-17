@@ -1,5 +1,11 @@
 import { getPolicy, type PolicyContext } from '../../policy/policy-service.js';
-import { parseVacationDaysSchedule, type VacationDaysSchedule } from './finiquito-math.js';
+import { AccountingError } from '../../../utils/errors.js';
+import {
+  DAILY_SALARY_DIVISORS,
+  parseVacationDaysSchedule,
+  type DailySalaryDivisor,
+  type VacationDaysSchedule,
+} from './finiquito-math.js';
 
 // ============================================================
 // THE PANEL KEYS OF THE LFT BENEFITS THAT THE SETTLEMENT AND THE MONTHLY
@@ -25,9 +31,31 @@ export interface VacationDaysScheduleAnswer {
 /**
  * Reads `vacation_days_schedule` for the entity. A firm table with a row
  * below LFT art. 76 is refused here too: `pending define` refuses it before
- * it is filed, and this covers a row written another way.
+ * it is filed, and this covers a value filed another way.
  */
 export async function readVacationDaysSchedule(ctx: PolicyContext): Promise<VacationDaysScheduleAnswer> {
   const { value, defined } = await getPolicy(ctx, VACATION_DAYS_SCHEDULE_POLICY);
   return { value, schedule: parseVacationDaysSchedule(value), defined };
+}
+
+/** The policy that says what the annual salary is divided by to get the daily wage. Its values are persisted. */
+const DAILY_SALARY_DIVISOR_POLICY = 'daily_salary_divisor';
+
+/**
+ * Reads `daily_salary_divisor` for the entity: 360 (default, LFT art. 89) or
+ * 365. It does not reach the minimum-wage test (minimum-wage-worker.ts), and
+ * never an indemnity base, which divides by thirty or by seven whatever it says.
+ */
+export async function readDailySalaryDivisor(
+  ctx: PolicyContext
+): Promise<{ value: DailySalaryDivisor; defined: boolean }> {
+  const { value, defined } = await getPolicy(ctx, DAILY_SALARY_DIVISOR_POLICY);
+  const known = DAILY_SALARY_DIVISORS.find((d) => d === value);
+  if (!known) {
+    throw new AccountingError('POLICY_VALUE_UNKNOWN', {
+      key: 'error.POLICY_VALUE_UNKNOWN.payroll_reader',
+      params: { policy: DAILY_SALARY_DIVISOR_POLICY, value, known: DAILY_SALARY_DIVISORS.join(', ') },
+    });
+  }
+  return { value: known, defined };
 }

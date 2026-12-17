@@ -1260,6 +1260,32 @@ export const POLICY_CATALOG: PolicySpec[] = [
     priority: 40,
   },
   {
+    // Decision review #1509: LFT art. 89 divides a monthly salary by thirty. Read by
+    // `readDailySalaryDivisor` (payroll/mx/benefit-policies.ts) for the settlement and the provision.
+    key: 'daily_salary_divisor',
+    textKey: 'daily_salary_divisor',
+    jurisdictions: MEXICO_ONLY,
+    category: 'contable',
+    question: 'To get the daily wage from the annual salary, does the firm divide it by 360 or by 365?',
+    impact:
+      'Read by two calculations. The settlement (finiquito-calculator.ts) pays the pending salary, the aguinaldo, the vacation days and their premium on the daily wage it gives, and builds the USMO of the separation ISR on it. The monthly benefit provision (provisions-run.ts, `payroll accrue` and the close) accrues aguinaldo, vacations and premium on it. ' +
+      'An annual salary of 120,000.00 is 333.3333 a day with "360" and 328.7671 with "365": 15 days of aguinaldo are 5,000.00 or 4,931.51. ' +
+      'It does not move the seniority premium\'s base, which divides by thirty, or by seven for a worker paid by week, whatever the answer (LFT art. 89), nor the minimum-wage test of the ISR and IMSS (minimum-wage-worker.ts), which still divides by 365 and is reviewed apart.',
+    options: [
+      { value: '360', label: 'The annual salary ÷ 360: twelve months of thirty days (LFT art. 89)' },
+      { value: '365', label: 'The annual salary ÷ 365: the calendar year' },
+    ],
+    defaultValue: '360',
+    defaultRationale:
+      'LFT art. 89, third paragraph: «Cuando el salario se fije por semana o por mes, se dividirá entre siete o entre treinta, según el caso, para determinar el salario diario.» An annual salary is twelve monthly salaries, so the daily wage of the law is the annual salary ÷ 12 ÷ 30, that is ÷ 360. Dividing by 365 gives a daily wage 1.37 % lower, and every benefit paid on it is short by as much; the firm that pays on the calendar year keeps that answer.',
+    whyAsking:
+      'The law divides a monthly salary by thirty; some payrolls divide the annual salary by the 365 days of the year. The two give different benefits.',
+    whatIDo:
+      'I divide the annual salary by 360 to get the daily wage of the settlement and of the monthly provision.',
+    ifSkipped: 'I divide by 360, as LFT art. 89 does.',
+    priority: 40,
+  },
+  {
     // MNE-001-374 · #194: read by `calculateFiniquito` (payroll/mx/finiquito-calculator.ts),
     // decided by the owner in MNE-001-373. The separation ISR withholds with it (MNE-001-579).
     key: 'usmo_isr_subsidy',

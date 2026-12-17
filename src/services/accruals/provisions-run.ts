@@ -9,8 +9,12 @@ import {
 import { getPolicy, getPolicyNumber, exigirPisoLegal } from '../policy/policy-service.js';
 import { ValidationError } from '../../utils/errors.js';
 import { JournalEntryType, FiscalPeriodStatus } from '../../types/index.js';
-import { salarioDiarioDesdeSueldoAnual } from '../payroll/mx/finiquito-math.js';
-import { readVacationDaysSchedule, type VacationDaysScheduleAnswer } from '../payroll/mx/benefit-policies.js';
+import { dailyWageFromAnnualSalary, type DailySalaryDivisor } from '../payroll/mx/finiquito-math.js';
+import {
+  readDailySalaryDivisor,
+  readVacationDaysSchedule,
+  type VacationDaysScheduleAnswer,
+} from '../payroll/mx/benefit-policies.js';
 import { RENGLON_VIGENTE, inquilinoDeLaEntidad } from './prepaid-service.js';
 import { queryAccumulatedBalances } from '../reporting/report-service.js';
 import {
@@ -190,12 +194,14 @@ export interface CriteriosDeProvision {
   ptu_mensual: string;
   /** `vacation_days_schedule`, the one the settlement reads too (decision review #1509). */
   vacation_days_schedule: VacationDaysScheduleAnswer;
+  /** `daily_salary_divisor`: what the annual salary is divided by, as in the settlement. */
+  daily_salary_divisor: DailySalaryDivisor;
   /** Qué claves están contestadas de verdad y cuáles corren por omisión. */
   definidas: Record<string, boolean>;
 }
 
 /**
- * LAS SEIS CLAVES QUE GOBIERNAN EL IMPORTE, LEÍDAS UNA SOLA VEZ.
+ * LAS SIETE CLAVES QUE GOBIERNAN EL IMPORTE, LEÍDAS UNA SOLA VEZ.
  *
  * Por corrida y no por trabajador: son decisiones de la entidad, y releerlas
  * doscientas veces no sólo cuesta doscientas consultas —abre la puerta a que
@@ -244,6 +250,7 @@ export async function criteriosDeLaProvision(
     await exigirPisoLegal('dias_aguinaldo', String(await getPolicyNumber(ctx, 'dias_aguinaldo')), enFecha)
   );
   const vacationSchedule = await readVacationDaysSchedule(ctx);
+  const divisor = await readDailySalaryDivisor(ctx);
 
   return {
     base_salarial: base.value,
@@ -252,6 +259,7 @@ export async function criteriosDeLaProvision(
     prima_vacacional_pct: prima.value,
     ptu_mensual: ptu.value,
     vacation_days_schedule: vacationSchedule,
+    daily_salary_divisor: divisor.value,
     definidas: {
       provision_base_salarial: base.defined,
       devengo_vacaciones: convencion.defined,
@@ -259,6 +267,7 @@ export async function criteriosDeLaProvision(
       prima_vacacional_pct: prima.defined,
       provision_ptu_mensual: ptu.defined,
       vacation_days_schedule: vacationSchedule.defined,
+      daily_salary_divisor: divisor.defined,
     },
   };
 }
@@ -604,7 +613,7 @@ export async function planMonthlyProvisions(
             'que ya no está.'
         );
       }
-      const salary = salarioDelTrabajador(t);
+      const salary = salarioDelTrabajador(t, criterios.daily_salary_divisor);
       const provision = calcularProvisionMensual({
         fecha_alta: t.hire_date,
         fecha_baja: t.termination_date,
@@ -964,18 +973,20 @@ async function trabajadoresYaProvisionados(
  * que conoce el IMSS. Se pasan LOS DOS a la aritmética cuando existen, porque
  * es ella quien sabe cuál usar según la política `provision_base_salarial`, y
  * quien reconstruye el que falte —des-integrando el SBC o integrando el
- * nominal—. Aquí sólo se convierte el sueldo anual a diario, y esa conversión
- * la hace `salarioDiarioDesdeSueldoAnual`, compartida con el finiquito: dos
- * divisores para la misma columna dejarían la provisión de doce meses sin
- * extinguir lo que el finiquito liquida.
+ * nominal—. Aquí sólo se convierte el sueldo anual a diario.
+ *
+ * That conversion is `dailyWageFromAnnualSalary` with the panel's
+ * `daily_salary_divisor`, as in the settlement (decision review #1509): two
+ * divisors for one column would leave twelve months of provision short of
+ * what the settlement pays.
  *
  * SIN NINGUNO DE LOS DOS, EL TRABAJADOR SE NOMBRA Y SE SALTA. Provisionar cero
  * en silencio por una ficha sin sueldo es exactamente el hueco que nadie
  * encuentra: la cuenta no cuadra al cierre y no hay pista de por qué.
  */
-function salarioDelTrabajador(t: TrabajadorParaProvision): SalaryOfRecord {
+function salarioDelTrabajador(t: TrabajadorParaProvision, divisor: DailySalaryDivisor): SalaryOfRecord {
   const diario =
-    t.annual_salary !== null ? salarioDiarioDesdeSueldoAnual(t.annual_salary) : undefined;
+    t.annual_salary !== null ? dailyWageFromAnnualSalary(t.annual_salary, divisor) : undefined;
   const sbc = t.sbc !== null ? new Decimal(t.sbc).toFixed(4) : undefined;
   if (diario === undefined && sbc === undefined) {
     throw new ValidationError(
@@ -1049,6 +1060,10 @@ export function metadatosDeProvision(a: {
       vacation_days_schedule: {
         valor: a.criterios.vacation_days_schedule.value,
         definida: a.criterios.definidas.vacation_days_schedule,
+      },
+      daily_salary_divisor: {
+        valor: a.criterios.daily_salary_divisor,
+        definida: a.criterios.definidas.daily_salary_divisor,
       },
     },
     // LA PTU Y LA PRIMA DE ANTIGÜEDAD, DECLARADAS EN CADA FILA. Quien lea esta

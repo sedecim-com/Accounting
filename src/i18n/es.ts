@@ -2026,6 +2026,23 @@ export const ES: Record<keyof typeof EN, string> = {
   'policy.vacation_days_schedule.option.firm_table':
     'Los días propios del despacho por año de servicio, p. ej. firm_table:14,16,18,20,22',
 
+  'policy.daily_salary_divisor.question':
+    'Para obtener el salario diario del sueldo anual, ¿el despacho lo divide entre 360 o entre 365?',
+  'policy.daily_salary_divisor.impact':
+    'Lo leen dos cálculos. El finiquito (finiquito-calculator.ts) paga con el salario diario que resulta el salario pendiente, el aguinaldo, los días de vacaciones y su prima, y arma sobre él el USMO del ISR de la separación. La provisión mensual de prestaciones (provisions-run.ts, `payroll accrue` y el cierre) devenga sobre él aguinaldo, vacaciones y prima. Un sueldo anual de 120,000.00 son 333.3333 al día con "360" y 328.7671 con "365": 15 días de aguinaldo son 5,000.00 o 4,931.51. No mueve la base de la prima de antigüedad, que divide entre treinta, o entre siete para quien cobra por semana, sea cual sea la respuesta (art. 89 LFT), ni la prueba del salario mínimo del ISR y del IMSS (minimum-wage-worker.ts), que sigue dividiendo entre 365 y se revisa aparte.',
+  'policy.daily_salary_divisor.rationale':
+    'Art. 89 LFT, tercer párrafo: «Cuando el salario se fije por semana o por mes, se dividirá entre siete o entre treinta, según el caso, para determinar el salario diario.» Un sueldo anual son doce sueldos mensuales, así que el salario diario de la ley es el sueldo anual ÷ 12 ÷ 30, es decir ÷ 360. Dividir entre 365 da un salario diario 1.37 % menor, y cada prestación que se paga sobre él queda corta en esa misma proporción; el despacho que paga sobre el año de calendario conserva esa respuesta.',
+  'policy.daily_salary_divisor.why':
+    'La ley divide un salario mensual entre treinta; algunas nóminas dividen el sueldo anual entre los 365 días del año. Las dos dan prestaciones distintas.',
+  'policy.daily_salary_divisor.what':
+    'Divido el sueldo anual entre 360 para obtener el salario diario del finiquito y de la provisión mensual.',
+  'policy.daily_salary_divisor.if_skipped':
+    'Divido entre 360, como el art. 89 LFT.',
+  'policy.daily_salary_divisor.option.360':
+    'El sueldo anual ÷ 360: doce meses de treinta días (art. 89 LFT)',
+  'policy.daily_salary_divisor.option.365':
+    'El sueldo anual ÷ 365: el año de calendario',
+
   'policy.usmo_isr_subsidy.question':
     'Para el ISR de la separación, ¿el ISR del último sueldo mensual ordinario (USMO) se toma bruto de tarifa, o neto del subsidio para el empleo?',
   'policy.usmo_isr_subsidy.impact':

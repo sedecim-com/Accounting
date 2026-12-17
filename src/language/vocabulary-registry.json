@@ -4056,6 +4056,30 @@
       "why": "Born in English: the firm's own days per service year, written after the colon; parsed as a literal by `parseVacationDaysSchedule`."
     },
     {
+      "class": "policy-key",
+      "where": "daily_salary_divisor",
+      "es": "daily_salary_divisor",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English (decision review #1509): what the annual salary is divided by to get the daily wage of the benefits. Read by `readDailySalaryDivisor` (payroll/mx/benefit-policies.ts)."
+    },
+    {
+      "class": "policy-value",
+      "where": "daily_salary_divisor/360",
+      "es": "360",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "A number, not vocabulary: the divisor `dailyWageFromAnnualSalary` (payroll/mx/finiquito-math.ts) applies, compared as a literal by `readDailySalaryDivisor`. LFT art. 89: twelve months of thirty days."
+    },
+    {
+      "class": "policy-value",
+      "where": "daily_salary_divisor/365",
+      "es": "365",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "A number, not vocabulary: the calendar year, divided by `dailyWageFromAnnualSalary` and compared as a literal by `readDailySalaryDivisor`."
+    },
+    {
       "class": "policy-value",
       "where": "separation_isr_usmo_comparison/total_payments",
       "es": "total_payments",

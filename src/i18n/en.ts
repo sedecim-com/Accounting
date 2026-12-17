@@ -2349,6 +2349,23 @@ export const EN = {
   'policy.vacation_days_schedule.option.firm_table':
     'The firm\'s own days per service year, e.g. firm_table:14,16,18,20,22',
 
+  'policy.daily_salary_divisor.question':
+    'To get the daily wage from the annual salary, does the firm divide it by 360 or by 365?',
+  'policy.daily_salary_divisor.impact':
+    'Read by two calculations. The settlement (finiquito-calculator.ts) pays the pending salary, the aguinaldo, the vacation days and their premium on the daily wage it gives, and builds the USMO of the separation ISR on it. The monthly benefit provision (provisions-run.ts, `payroll accrue` and the close) accrues aguinaldo, vacations and premium on it. An annual salary of 120,000.00 is 333.3333 a day with "360" and 328.7671 with "365": 15 days of aguinaldo are 5,000.00 or 4,931.51. It does not move the seniority premium\'s base, which divides by thirty, or by seven for a worker paid by week, whatever the answer (LFT art. 89), nor the minimum-wage test of the ISR and IMSS (minimum-wage-worker.ts), which still divides by 365 and is reviewed apart.',
+  'policy.daily_salary_divisor.rationale':
+    'LFT art. 89, third paragraph: «Cuando el salario se fije por semana o por mes, se dividirá entre siete o entre treinta, según el caso, para determinar el salario diario.» An annual salary is twelve monthly salaries, so the daily wage of the law is the annual salary ÷ 12 ÷ 30, that is ÷ 360. Dividing by 365 gives a daily wage 1.37 % lower, and every benefit paid on it is short by as much; the firm that pays on the calendar year keeps that answer.',
+  'policy.daily_salary_divisor.why':
+    'The law divides a monthly salary by thirty; some payrolls divide the annual salary by the 365 days of the year. The two give different benefits.',
+  'policy.daily_salary_divisor.what':
+    'I divide the annual salary by 360 to get the daily wage of the settlement and of the monthly provision.',
+  'policy.daily_salary_divisor.if_skipped':
+    'I divide by 360, as LFT art. 89 does.',
+  'policy.daily_salary_divisor.option.360':
+    'The annual salary ÷ 360: twelve months of thirty days (LFT art. 89)',
+  'policy.daily_salary_divisor.option.365':
+    'The annual salary ÷ 365: the calendar year',
+
   'policy.usmo_isr_subsidy.question':
     'For the separation ISR, is the ISR of the last ordinary monthly salary (USMO) taken gross of the tariff, or net of the employment subsidy?',
   'policy.usmo_isr_subsidy.impact':

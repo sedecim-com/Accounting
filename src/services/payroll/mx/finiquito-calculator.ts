@@ -7,9 +7,11 @@ import {
   aniosDeServicioCumplidos,
   calcularFiniquito,
   diasDeVacacionesPorAnio,
+  dailyWageFromAnnualSalary,
+  indemnityDailyWage,
   lastOrdinaryMonthlySalary,
   salarioDiarioDesdeSbc,
-  salarioDiarioDesdeSueldoAnual,
+  type DailySalaryDivisor,
   type DesgloseFiniquito,
   type MotivoDeBaja,
   type UsmoDaysPerMonth,
@@ -18,7 +20,7 @@ import { getTaxParameters, requiredParameter } from '../tax-engine/tax-tables.js
 import { dailyMinimumWageFor, minimumWageZoneOf, type MinimumWageZone } from './minimum-wage-zone.js';
 import { calculateSeparationIsr, type SeparationIsr } from './separation-isr.js';
 import { ACCRUED_BENEFITS } from '../common/benefit-payment.js';
-import { readVacationDaysSchedule } from './benefit-policies.js';
+import { readDailySalaryDivisor, readVacationDaysSchedule } from './benefit-policies.js';
 
 // ============================================================
 // MX — Finiquito (termination settlement)
@@ -169,6 +171,14 @@ export interface FiniquitoResult {
     /** The answer of `vacation_days_schedule` the days came from. */
     vacation_days_schedule: string;
     daily_wage: string;
+    /** What the annual salary was divided by (`daily_salary_divisor`, decision review #1509). */
+    daily_salary_divisor: DailySalaryDivisor;
+    /**
+     * The daily wage of the seniority premium's base, before the art. 486 cap:
+     * the annual salary ÷ 12 ÷ 30 (÷ 52 ÷ 7 when paid by week), whatever the
+     * divisor (LFT art. 89). The de-integrated SBC when that is the source.
+     */
+    indemnity_daily_wage: string;
     daily_wage_source: 'annual_salary' | 'sbc_desintegrado';
     /**
      * True when the daily wage was reconstructed from the SBC because the
@@ -325,6 +335,8 @@ interface FilaEmpleado {
   sbc: string | null;
   hire_date: string | Date;
   annual_salary: string | null;
+  /** The frequency of the employee's pay schedule, when one is assigned. */
+  pay_frequency?: string | null;
   entity_id: string | null;
   employee_number: string;
   employee_name: string;
@@ -357,7 +369,9 @@ export async function calculateFiniquito(
   const porEntidad = ctx.entityId !== undefined;
   const result = await query<FilaEmpleado>(
     `SELECT sbc, hire_date, annual_salary, entity_id, employee_number,
-            TRIM(CONCAT_WS(' ', first_name, last_name)) AS employee_name
+            TRIM(CONCAT_WS(' ', first_name, last_name)) AS employee_name,
+            (SELECT ps.frequency FROM pay_schedules ps
+              WHERE ps.id = employees.pay_schedule_id AND ps.tenant_id = employees.tenant_id) AS pay_frequency
        FROM employees
       WHERE id = $1 AND tenant_id = $2${porEntidad ? ' AND entity_id = $3' : ''}`,
     porEntidad
@@ -404,6 +418,9 @@ export async function calculateFiniquito(
   // The firm's vacation days (decision review #1509): the same answer the
   // monthly provision accrues on, never below LFT art. 76.
   const vacationSchedule = await readVacationDaysSchedule(panel);
+  // What the annual salary is divided by (decision review #1509): 360 by
+  // default, LFT art. 89. The provision divides by the same answer.
+  const divisor = await readDailySalaryDivisor(panel);
 
   // La tabla del art. 76 hace falta ANTES del salario: el factor de
   // integración se arma con los días de vacaciones del año en curso.
@@ -443,6 +460,7 @@ export async function calculateFiniquito(
     prima_vacacional_pct: primaPct,
   };
   let salarioDiario: string;
+  let indemnityWage: string;
   let fuente: FiniquitoResult['basis']['daily_wage_source'];
   if (e.annual_salary !== null) {
     if (!new Decimal(e.annual_salary).gt(0)) {
@@ -451,12 +469,12 @@ export async function calculateFiniquito(
         'annual_salary'
       );
     }
-    // El divisor ya no vive aquí: lo fija `salarioDiarioDesdeSueldoAnual` en el
-    // módulo puro, y lo comparte con el motor de provisiones de D1. Dos
-    // divisores para la misma columna dejarían las 2202 a 2204 con un residuo que el
-    // finiquito nunca extingue — la razón completa está en la cabecera de esa
-    // función.
-    salarioDiario = salarioDiarioDesdeSueldoAnual(e.annual_salary);
+    // The divisor is the panel's, read the same way by the D1 provision: two
+    // divisors for one column would leave 2202 to 2204 with a residue the
+    // settlement never extinguishes (`dailyWageFromAnnualSalary`). The
+    // seniority premium's base divides by 30 or 7 whatever it says.
+    salarioDiario = dailyWageFromAnnualSalary(e.annual_salary, divisor.value);
+    indemnityWage = indemnityDailyWage(e.annual_salary, e.pay_frequency);
     fuente = 'annual_salary';
   } else if (e.sbc !== null && new Decimal(e.sbc).gt(0)) {
     // Respaldo: se des-integra para volver al salario diario. An ESTIMATE, and
@@ -480,6 +498,7 @@ export async function calculateFiniquito(
       );
     }
     salarioDiario = salarioDiarioDesdeSbc(e.sbc, prestaciones);
+    indemnityWage = salarioDiario;
     fuente = 'sbc_desintegrado';
   } else {
     throw new ValidationError(
@@ -550,6 +569,7 @@ export async function calculateFiniquito(
     fecha_baja: input.termination_date,
     pagado_hasta: input.last_paid_through,
     salario_diario: salarioDiario,
+    indemnity_daily_wage: indemnityWage,
     dias_vacaciones_pendientes: input.pending_vacation_days ?? 0,
     vacation_days_schedule: vacationSchedule.schedule,
     pending_vacation_premium_paid: input.pending_vacation_premium_paid === true,
@@ -614,6 +634,8 @@ export async function calculateFiniquito(
       vacation_days_art_76: d.dias_vacaciones_del_anio,
       vacation_days_schedule: vacationSchedule.value,
       daily_wage: d.salario_diario,
+      daily_salary_divisor: divisor.value,
+      indemnity_daily_wage: indemnityWage,
       daily_wage_source: fuente,
       daily_wage_estimate: fuente === 'sbc_desintegrado',
       aguinaldo_days_per_year: diasAguinaldo,

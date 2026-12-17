@@ -60,27 +60,18 @@ const DIAS_DEL_ANIO_LSS = 365;
 const DIAS_DEL_ANIO_NATURAL = 365;
 
 /**
- * EL DIVISOR DEL SUELDO ANUAL, Y SÓLO ÉSE.
+ * The divisor of the annual salary for the MINIMUM-WAGE TEST alone
+ * (`salarioDiarioDesdeSueldoAnual`, read by minimum-wage-worker.ts), which
+ * decision review #1509 leaves to a review of its own. The settlement and the
+ * monthly provision divide by the panel's `daily_salary_divisor` instead
+ * (`dailyWageFromAnnualSalary`).
  *
- * ── POR QUÉ TIENE CONSTANTE PROPIA, MEDIDO ──────────────────────────────
- *
- * Es el único de los tres números que el despacho puede querer cambiar: la
- * lectura común de la LFT (art. 89) toma el mes de treinta días, así que el
- * sueldo anual entre 360 es lo que muchos usan, y da un salario diario 1.39 %
- * mayor. Mientras el divisor fue la misma constante que el factor de
- * integración y el año natural, obedecer la instrucción de
- * `salarioDiarioDesdeSueldoAnual` —«se cambia AQUÍ»— y poner 360 movía además,
- * sin decirlo, dos cosas que nadie pidió tocar:
- *
- *   · el factor de integración pasaba de 1.0493150684 a 1.05, y con él TODO
- *     salario base de cotización que este sistema integra o des-integra;
- *   · `diasDelEjercicio` devolvía 360 para un año común, así que quien
- *     trabajaba 2025 entero devengaba 15.2083 días de aguinaldo en lugar de
- *     15 — exactamente el defecto contra el que esa función advierte en su
- *     propio comentario, y cinco veces mayor que el que ella describe.
- *
- * Un cambio de convención de nómina no puede tener ese radio. Aquí se cambia
- * el divisor del sueldo, y no se mueve nada más.
+ * WHY IT HAS ITS OWN CONSTANT, measured: while this divisor was the same
+ * constant as the integration factor and the calendar year, setting it to 360
+ * also moved the integration factor from 1.0493150684 to 1.05 (every SBC this
+ * system integrates or de-integrates) and made `diasDelEjercicio` return 360
+ * for a common year (15.2083 days of aguinaldo for a whole year, not 15). A
+ * payroll convention cannot have that reach.
  */
 const DIAS_PARA_SALARIO_DIARIO = 365;
 
@@ -326,42 +317,58 @@ export function factorDeIntegracion(p: PrestacionesAnuales): Decimal {
   return new Decimal(DIAS_DEL_ANIO_LSS).plus(prestaciones).dividedBy(DIAS_DEL_ANIO_LSS);
 }
 
+/** The two answers of `daily_salary_divisor` (decision review #1509). Its values are persisted. */
+export type DailySalaryDivisor = '360' | '365';
+
+export const DAILY_SALARY_DIVISORS: readonly DailySalaryDivisor[] = ['360', '365'];
+
 /**
- * EL SALARIO DIARIO A PARTIR DEL SUELDO ANUAL CAPTURADO.
+ * THE DAILY WAGE OF THE BENEFITS, from the annual salary captured, divided by
+ * the panel's `daily_salary_divisor` (decision review #1509).
  *
- * ── POR QUÉ ES UNA FUNCIÓN Y NO UNA DIVISIÓN EN CADA LLAMADOR ───────────
+ * LFT art. 89 par. 3 turns a salary fixed by month into a daily one by
+ * dividing it by thirty, so twelve months are 360 days, the default: an
+ * annual salary of 120 000.00 is 333.3333 a day, where ÷ 365 gave 328.7671,
+ * and every aguinaldo, vacation day and premium was 1.37 % short. 365 stays
+ * as the firm's other answer.
  *
- * `employees.annual_salary` es la única columna donde este sistema guarda lo
- * que gana una persona, y de ella salen DOS números que tienen que coincidir al
- * centavo: lo que el finiquito paga el día de la baja y lo que la provisión
- * mensual (D1) acumuló durante el año en las 2202 a 2204. Si los dos módulos dividen
- * por su cuenta y uno elige otro divisor, la provisión de doce meses no
- * extingue lo que el finiquito liquida y la cuenta de pasivo queda con un
- * residuo que ningún cierre limpia — el defecto no se ve en ninguna prueba de
- * cada módulo por separado, sólo en el saldo, y meses después.
+ * ONE FUNCTION FOR BOTH ENGINES. `employees.annual_salary` feeds two figures
+ * that must match to the cent: what the settlement pays on the day of the
+ * termination and what the monthly provision accrued all year in 2202 to 2204.
+ * If each divided on its own, the provision of twelve months would not
+ * extinguish what the settlement pays, and the liability would keep a residue
+ * no close clears. Both call this with the answer of the same key.
  *
- * Es la misma lección que la tabla del art. 76: dos copias de la misma cuenta
- * divergen. Por eso vive aquí, en el módulo puro que los dos importan.
+ * In `Decimal`, not `Number(x) / 360`: the daily wage multiplies every concept.
+ */
+export function dailyWageFromAnnualSalary(annualSalary: string | number, divisor: DailySalaryDivisor): string {
+  return new Decimal(annualSalary).dividedBy(divisor).toFixed(DECIMALES);
+}
+
+/**
+ * THE DAILY WAGE OF AN INDEMNITY BASE, whatever `daily_salary_divisor` says
+ * (decision review #1509). LFT art. 89 sets the base of the indemnities, and
+ * its third paragraph divides a salary fixed by week by seven and one fixed by
+ * month by thirty. In this settlement that base is the seniority premium's:
+ * art. 162 fr. II takes its salary from arts. 485 and 486.
  *
- * ── POR QUÉ 365 Y NO 360 ────────────────────────────────────────────────
+ * NOTE: a worker paid by week (or every two weeks) is taken to have an annual
+ * salary of 52 weeks, so the day is ÷ 52 ÷ 7; any other, ÷ 12 ÷ 30.
+ */
+export function indemnityDailyWage(annualSalary: string | number, payFrequency: string | null | undefined): string {
+  const annual = new Decimal(annualSalary);
+  const byWeek = payFrequency === 'weekly' || payFrequency === 'biweekly';
+  return (byWeek ? annual.dividedBy(52).dividedBy(7) : annual.dividedBy(12).dividedBy(30)).toFixed(DECIMALES);
+}
+
+/**
+ * THE DAILY WAGE OF THE MINIMUM-WAGE TEST: the annual salary ÷ 365.
  *
- * El divisor NO es libre, y un auditor lo va a preguntar. La lectura común de
- * la LFT (art. 89) toma el mes de treinta días, así que el sueldo mensual entre
- * 30 —o el anual entre 360— es lo que muchos despachos usan; da un salario
- * diario 1.39 % MAYOR y, con él, una provisión 1.39 % mayor todos los meses.
- *
- * Aquí se divide entre 365 por una razón que no es de doctrina: es el divisor
- * que `calculateFiniquito` lleva usando desde D1a, y el finiquito es el que
- * paga. Un motor de provisiones que eligiera 360 «porque es más correcto»
- * estaría provisionando un pasivo que el pago nunca extingue. Si el despacho
- * quiere la convención de 360, se cambia en `DIAS_PARA_SALARIO_DIARIO` y
- * cambian los dos motores a la vez, que es exactamente lo que esta función
- * existe para garantizar. Se cambia AHÍ y no en la constante de la LSS, aunque
- * las dos valgan 365: el comentario de esa constante dice qué se llevaba por
- * delante cuando eran la misma.
- *
- * Con `Decimal` y no `Number(x) / 365`: el salario diario multiplica TODOS los
- * conceptos, y un float aquí se propaga hasta el importe que se deposita.
+ * Only minimum-wage-worker.ts reads it: the ISR exemption, the overtime
+ * exemption and the IMSS quota of LSS art. 36 ask whether the contractual
+ * daily wage is the minimum. Decision review #1509 moved the settlement and
+ * the provision to `dailyWageFromAnnualSalary` and leaves this test, whose
+ * divisor is reviewed separately, where it was.
  */
 export function salarioDiarioDesdeSueldoAnual(sueldoAnual: string | number): string {
   return new Decimal(sueldoAnual).dividedBy(DIAS_PARA_SALARIO_DIARIO).toFixed(DECIMALES);
@@ -412,6 +419,11 @@ export interface EntradaFiniquito {
   pagado_hasta: string | Date;
   /** Salario diario NO integrado, como cadena. */
   salario_diario: string;
+  /**
+   * The daily wage of the indemnity base (`indemnityDailyWage`): the seniority
+   * premium is computed on it. Default: `salario_diario` (decision review #1509).
+   */
+  indemnity_daily_wage?: string;
   /** Días de vacaciones de años ya cumplidos que quedaron sin disfrutar. */
   dias_vacaciones_pendientes?: number;
   /** The panel's `vacation_days_schedule`, resolved. Default: the art. 76 table. */
@@ -682,7 +694,10 @@ export function calcularFiniquito(entrada: EntradaFiniquito): DesgloseFiniquito 
       params: { days: primaAntiguedadDias },
     };
   } else {
-    primaAntiguedadBase = baseDiariaDePrima(salarioDiario, new Decimal(entrada.salario_minimo_diario));
+    primaAntiguedadBase = baseDiariaDePrima(
+      new Decimal(entrada.indemnity_daily_wage ?? entrada.salario_diario),
+      new Decimal(entrada.salario_minimo_diario)
+    );
     primaAntiguedadImporte = primaAntiguedadBase.times(primaAntiguedadDias);
     primaAntiguedadNota = {
       key: 'payroll.finiquito.seniority_premium.calculated',
