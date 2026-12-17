@@ -8157,7 +8157,8 @@ export const ES: Record<keyof typeof EN, string> = {
     'Genera el papel de trabajo del mes: IVA e ISR provisional, centavos y pesos, con las pólizas de cada renglón',
   'help.filing.workpaper.generate.option.period': 'mes a calcular (la declaración es mensual)',
   'help.filing.workpaper.generate.option.form': 'qué cálculo incluir',
-  'help.filing.workpaper.generate.option.ptu_paid': 'PTU pagada en el ejercicio (ISR), la captura una persona',
+  'help.filing.workpaper.generate.option.ptu_paid':
+    'PTU pagada en el ejercicio (ISR), la captura una persona; obligatoria desde el pago de mayo, 0 si no se pagó',
   'help.filing.workpaper.generate.option.prior_provisional':
     'ISR provisional ya pagado en el ejercicio (ISR), lo captura una persona',
   'help.filing.workpaper.generate.option.prior_balance':
@@ -8166,8 +8167,8 @@ export const ES: Record<keyof typeof EN, string> = {
   'help.filing.workpaper.generate.footer':
     'Esto calcula el papel. NO presenta nada: una persona lo revisa y declara en el portal del SAT.\n' +
     '\nEjemplos:\n' +
-    '  El IVA y el ISR del mes con sus dos columnas y las pólizas de cada renglón:\n' +
-    '    mnemosine filing workpaper generate --period 2026-05\n' +
+    '  El IVA y el ISR del mes con sus dos columnas y las pólizas de cada renglón, en un ejercicio que no pagó PTU:\n' +
+    '    mnemosine filing workpaper generate --period 2026-05 --ptu-paid 0\n' +
     '  Sólo el IVA, el papel completo (con las pólizas) como JSON en un archivo:\n' +
     '    mnemosine filing workpaper generate --period 2026-05 --form iva --json -o papel-2026-05.json\n' +
     '  El ISR con la PTU pagada en el ejercicio y los pagos provisionales ya hechos:\n' +
@@ -8208,6 +8209,10 @@ export const ES: Record<keyof typeof EN, string> = {
   'filing.workpaper.isr.finding_asset_gain_untraced':
     'La cuenta de utilidad en venta de activo {accounts} se movió en el ejercicio por pólizas que no son una venta registrada con `asset dispose`: {entries}. El papel deja esa cuenta fuera de los ingresos nominales, porque lleva una ganancia contable y el art. 18 fr. IV de la LISR acumula la fiscal, y sin un activo nombrado no puede saber de qué venta se trata. Registra la venta con `asset dispose --proceeds`, o lleva el importe a la cuenta de ingresos que le corresponde.',
   // ==== end of decision review #1505 ====
+  // ==== Decision review #1507 · the PTU paid in the year is not taken as zero ====
+  'filing.workpaper.isr.finding_ptu_not_captured':
+    'No se capturó la PTU pagada en {year}. Desde mayo, el pago provisional de {period} la disminuye por partes iguales en octavos, de manera acumulativa (LISR art. 14 fr. II a)), y el mayor no dice cuánto se pagó: tomada como cero, el pago saldría de más. Genera el papel de nuevo con --ptu-paid <importe>, o con --ptu-paid 0 si en {year} no se pagó PTU.',
+  // ==== end of decision review #1507 ====
   // ==== MNE-001-577 · filing record (issue #308, part 3/3) ====
   'help.filing.record.description':
     'Registra una declaración mensual de IVA ya presentada en el portal del SAT: su acuse, lo que quedó a cargo o a favor, su pago y los saldos que acreditó',
