@@ -243,7 +243,7 @@ describe('form 01 (efectivo) moves the cash box, when the entity has exactly one
   }, 90_000);
 });
 
-describe('a form that moves the bank (02, 03, 04, 28), with one active bank account, creates the payment against the banco role, as before', () => {
+describe('a form that moves the bank (02, 03, 28), with one active bank account, creates the payment against the banco role, as before', () => {
   it('form 03 by the inbox door: 5,800.00 out of 1111 and 800.00 of VAT released', async () => {
     const bill = await document('bill', '5000.00', '800.00');
     const { preReg } = await upload(bill, { form: '03' });
@@ -253,7 +253,8 @@ describe('a form that moves the bank (02, 03, 04, 28), with one active bank acco
     });
   }, 90_000);
 
-  it.each([['02', 'check'], ['04', 'credit_card'], ['28', 'other']])('form %s creates the payment as %s', async (form, method) => {
+  // A received form 04 moves the entity's credit card, not the bank: the #1512 block below.
+  it.each([['02', 'check'], ['28', 'other']])('form %s creates the payment as %s', async (form, method) => {
     const bill = await document('bill', '5000.00', '800.00');
     const r = await link(bill, form);
     expect(r.accion, r.motivo).toBe('creado');
@@ -342,5 +343,76 @@ describe('with several active bank accounts, the payment takes the own account t
     expect(receipt).toMatchObject({ method: 'spei', account: B });
     expect(receipt.lines).toContain('1113 3480.00 -');
     expect(receipt.lines.some((l) => l.startsWith('1111 '))).toBe(false);
+  }, 90_000);
+});
+
+/**
+ * Decision review #1512 · A received REP paid with the entity's credit card
+ * (FormaDePagoP 04) credits the card, not the bank. LIVA art. 1o.-B, fourth
+ * paragraph: a payment by card is paid on the date the card is accepted; LISR
+ * art. 27 fr. III lists the credit card among the banked means of payment.
+ * The card is a liability (2190 in this fixture): paying a vendor with it moves
+ * the debt from the vendor to the card issuer, and no peso leaves the bank.
+ */
+describe('#1512 · a received REP of form 04 (tarjeta de crédito) moves the entity\'s credit card, not the bank', () => {
+  const CARD_2 = '4000987698769876';
+  let card: string;
+  let second: string;
+  const bank = async () => (await saldoDe(f.cuentas['1111'], f.periodos[8])).toFixed(2);
+
+  it('one bank account and one card: 11,600.00 by the inbox door posts DR 2110 / CR the card 2190, releases 1,600.00, and 1111 does not move', async () => {
+    card = (await query<{ id: string }>(
+      `SELECT id FROM bank_accounts WHERE entity_id = $1 AND account_type = 'credit-card'`, [f.entityId])).rows[0].id;
+    await onlyActive(A, card);
+    const bill = await document('bill', '10000.00', '1600.00');
+    const before = await bank();
+    const { preReg } = await upload(bill, { form: '04' });
+    const r = await svc.processToAccounting(preReg, f.userId);
+    expect(await created(r.paymentId)).toEqual({
+      method: 'credit_card', account: card, lines: ['1130 1600.00 -', '1135 - 1600.00', '2110 11600.00 -', '2190 - 11600.00'],
+    });
+    expect(await bank()).toBe(before);
+  }, 90_000);
+
+  it('an issued REP of form 04 still moves the bank: the customer paid with its card and the money reached the bank', async () => {
+    const invoice = await document('invoice', '3000.00', '480.00');
+    const r = await link(invoice, '04', 'emitido');
+    expect(r.accion, r.motivo).toBe('creado');
+    expect(await created(r.paymentId, 'customer_payments')).toMatchObject({ method: 'credit_card', account: null });
+  }, 90_000);
+
+  it('two cards: the one CtaOrdenante names; none named, or one of nobody, waits naming `payment create --bank`', async () => {
+    second = await ownAccount('Tarjeta de viaje', '2191', 'credit-card', { number: CARD_2 });
+    await onlyActive(A, card, second);
+    const bill = await document('bill', '1000.00', '160.00');
+    const r = await link(bill, '04', 'recibido', { payerAccount: CARD_2 });
+    expect(r.accion, r.motivo).toBe('creado');
+    expect(await created(r.paymentId)).toEqual({
+      method: 'credit_card', account: second, lines: ['1130 160.00 -', '1135 - 160.00', '2110 1160.00 -', '2191 - 1160.00'],
+    });
+
+    const other = await document('bill', '1000.00', '160.00');
+    const before = await written();
+    for (const named of [{}, { payerAccount: '4000555566667777' }]) {
+      const waits = await link(other, '04', 'recibido', named);
+      expect(waits.accion, waits.motivo).toBe('revision');
+      expect(waits.motivo).toContain('04');
+      expect(waits.motivo).toContain('payment create --bank');
+    }
+    expect(await written()).toEqual(before);
+  }, 90_000);
+
+  it('no credit-card account: the node waits in review naming the form and the remedy, and no payment is created', async () => {
+    await onlyActive(A);
+    const bill = await document('bill', '10000.00', '1600.00');
+    const [before, bankBefore] = [await written(), await bank()];
+    const { preReg } = await upload(bill, { form: '04' });
+    await expect(svc.processToAccounting(preReg, f.userId)).rejects.toMatchObject({ code: 'CFDI_REQUIERE_DECISION' });
+    const row = await parked(preReg);
+    expect(row).toMatchObject({ status: 'draft', validation_status: 'needs_review' });
+    expect(row.error_message).toContain('FormaDePagoP 04');
+    expect(row.error_message).toContain('bank account create --type credit-card');
+    expect(await written()).toEqual(before);
+    expect(await bank()).toBe(bankBefore);
   }, 90_000);
 });

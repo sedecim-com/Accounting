@@ -218,7 +218,8 @@ describe('the receivables families, help by key, family by family (#314, MNE-001
       expect(option(path, long)?.mandatory, `${path} ${long}`).toBe(true);
     }
     expect(option('receipt record', '--method')?.defaultValue).toBe('spei');
-    expect(option('credit-note create', '--tax')?.defaultValue).toBe('0');
+    // #1513: no default VAT; with --invoice it is the invoice's proportion, without it is stated.
+    expect(option('credit-note create', '--tax')?.defaultValue).toBeUndefined();
     expect(option('rep missing list', '--direction')?.defaultValue).toBe('received');
     expect(option('rep reconcile', '--limit')?.defaultValue).toBe('50');
     expect(option('rep reconcile', '--limit')?.short).toBe('-n');
