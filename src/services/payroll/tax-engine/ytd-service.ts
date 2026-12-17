@@ -7,7 +7,7 @@ import { NotFoundError } from '../../../utils/errors.js';
 // SUTA per-state wage base, IMSS 25 UMA cap, Additional Medicare.
 // Reads from paychecks table (authoritative source), plus the wages the
 // employer paid in the year before it used the system (payroll_opening_ytd,
-// migration 381, decision review #1515).
+// migration 382, decision review #1515).
 // ============================================================
 
 export interface YtdSnapshot {
@@ -73,7 +73,7 @@ const THIS_RUN = `
               WHERE r.id = $2) t`;
 
 /**
- * WHAT WAS PAID BEFORE THE SYSTEM (decision review #1515, migration 381).
+ * WHAT WAS PAID BEFORE THE SYSTEM (decision review #1515, migration 382).
  *
  * A worker's wages of the year paid before the employer ran payroll here
  * count toward the same caps: the wage base is «the maximum wage subject to
