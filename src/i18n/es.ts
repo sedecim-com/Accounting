@@ -982,7 +982,7 @@ export const ES: Record<keyof typeof EN, string> = {
     '{who}: el neto del mes es negativo ({fields}): lo que el mes deshizo o devolvió supera a lo que pagó. Gastos de un pago desaplicado o reversado en el mes: {anyUndone, select, no {ninguno} other {{undone}}}. El layout no admite importes negativos y declara las devoluciones, descuentos y bonificaciones en sus propios campos de §3.2, que este archivo todavía no llena; captúralo en el portal.',
   'error.DIOT_NO_ENTREGABLE.sat_batch.negative_net.field': 'campo {field}: {amount}',
   'error.DIOT_NO_ENTREGABLE.sat_batch.proportion':
-    'La política diot_creditable_iva_proportion vale "{proportion}": la entidad aplica la proporción del art. 5 frac. V LIVA, que este sistema todavía no calcula. El IVA acreditable se reparte a mano en el portal.',
+    'La política diot_creditable_iva_proportion vale "{proportion}": el IVA acreditable se reparte a mano en el portal. Contesta "workpaper_proration" para que el archivo lo declare a la proporción del art. 5 frac. V LIVA del papel de trabajo del IVA.',
   // ---- MNE-001-830 · I9 by folder, part 3b: the findings of the DIOT; see en.ts ----
   'diot.rfc_reason.empty': 'no tiene RFC en el expediente',
   'diot.rfc_reason.generic_national': 'tiene el RFC genérico {rfc}, que es el del público en general y no identifica a nadie',
@@ -1012,9 +1012,15 @@ export const ES: Record<keyof typeof EN, string> = {
   'diot.finding.no_rfc':
     'El proveedor {name} {reason}. Sin RFC que lo identifique no se puede declarar como tercero nacional, y el tipo 15 es para el público en general, no un cajón para proveedores cuyo RFC nadie capturó.',
   'diot.finding.exempt_revenue_without_proportion':
-    'El mayor registra {exemptRevenue} de ingresos exentos en el ejercicio (cuentas con agrupador {groupingCodes}), y la política diot_creditable_iva_proportion declara todo el IVA como de actividades exclusivamente gravadas. Con actividades exentas el IVA acreditable sigue la proporción del art. 5 frac. V LIVA: contesta la política con "block" y reparte el IVA en el portal.',
+    'El mayor registra {exemptRevenue} de ingresos exentos en el ejercicio (cuentas con agrupador {groupingCodes}), y la política diot_creditable_iva_proportion declara todo el IVA como de actividades exclusivamente gravadas. Con actividades exentas el IVA acreditable sigue la proporción del art. 5 frac. V LIVA: contesta la política con "workpaper_proration" para declararlo a la proporción del papel de trabajo del IVA, o con "block" para repartirlo en el portal.',
   'diot.finding.proportion_by_default':
     'Todo el IVA acreditable se declara como de actividades exclusivamente gravadas porque la política diot_creditable_iva_proportion no está contestada. Confírmala si la entidad no tiene actividades exentas.',
+  'diot.finding.workpaper_proration_under_taxed_only':
+    'El papel de trabajo del IVA acredita el IVA pagado de este mes a la proporción {factor} (del {from} al {to}; art. 5 frac. V LIVA), y la política diot_creditable_iva_proportion lo declara todo como de actividades exclusivamente gravadas. Contesta la política con "workpaper_proration" para que el archivo declare lo que el papel acredita, en sus casillas de proporción.',
+  'diot.finding.iva_at_workpaper_proportion':
+    'El IVA acreditable se declara a la proporción {factor} del papel de trabajo del IVA ({taxedActs} de actos gravados de {totalActs} cobrados, del {from} al {to}; art. 5 frac. V LIVA): la parte en el campo 23 del archivo del SAT y el resto en el campo 36 (§3.3 y §3.4; los campos 27 y 44 si el proveedor es extranjero). El papel la aplica a todo el IVA pagado, porque el mayor no distingue un gasto sólo de actos gravados de uno sólo de actos exentos.',
+  'diot.finding.exempt_revenue_not_prorated':
+    'El mayor registra {exemptRevenue} de ingresos exentos en el ejercicio (cuentas con agrupador {groupingCodes}), pero el periodo de referencia del papel de trabajo del IVA no cobró ningún acto exento o no objeto, así que el papel acredita el IVA pagado completo y el archivo lo declara como de actividades exclusivamente gravadas. Si la entidad cobró actos exentos en ese periodo, registra sus ventas para que el papel aplique la proporción.',
   'diot.finding.exempt_base_policy_out_of_catalogue':
     'La política diot_iva_exento_y_base vale "{value}", que no es {first}, {second} ni {third}.',
   'diot.finding.bill_without_lines':
@@ -2124,19 +2130,21 @@ export const ES: Record<keyof typeof EN, string> = {
   'policy.diot_creditable_iva_proportion.question':
     '¿Esta entidad acredita su IVA con la proporción del art. 5 frac. V de la LIVA?',
   'policy.diot_creditable_iva_proportion.impact':
-    'El formato de carga masiva de la DIOT 2025 divide el IVA acreditable de cada proveedor en dos casillas: el IVA ligado EXCLUSIVAMENTE a actividades gravadas y el IVA al que se aplicó una proporción porque la entidad también tiene actividades exentas o no objeto. El mayor acredita cada peso de IVA pagado; todavía no calcula esa proporción.',
+    'El formato de carga masiva de la DIOT 2025 divide el IVA acreditable de cada proveedor en dos casillas: el IVA ligado EXCLUSIVAMENTE a actividades gravadas y el IVA al que se aplicó una proporción porque la entidad también tiene actividades exentas o no objeto. El mayor carga cada peso de IVA pagado a iva_acreditable; el papel de trabajo del IVA calcula esa proporción (iva_creditable_proration) y acredita sólo su parte (MNE-001-1167).',
   'policy.diot_creditable_iva_proportion.rationale':
-    'El art. 5 frac. V de la LIVA sólo exige la proporción cuando el contribuyente también realiza actividades exentas o no objeto; un despacho cuyas actividades están todas gravadas acredita el IVA completo, y eso es justo lo que el mayor ya registra en iva_acreditable. Declararlo en la casilla de exclusivamente gravadas (instructivo DIOT del SAT, Enero 2025, §3.3) mantiene el archivo igual a los libros y a la declaración mensual de IVA. La DIOT rechaza este valor por omisión cuando el mayor muestra ingresos exentos en el ejercicio (cuentas mapeadas al agrupador 401.07–401.09), y una entidad que aplica la proporción debe responder «block»: las casillas proporcionales todavía no se calculan aquí, y un factor que nadie calculó no se declara.',
+    'El art. 5 frac. V de la LIVA sólo exige la proporción cuando el contribuyente también realiza actividades exentas o no objeto; un despacho cuyas actividades están todas gravadas acredita el IVA completo, y eso es justo lo que el mayor ya registra en iva_acreditable. Declararlo en la casilla de exclusivamente gravadas (instructivo DIOT del SAT, Enero 2025, §3.3) mantiene el archivo igual a los libros y a la declaración mensual de IVA. La DIOT rechaza este valor por omisión cuando el mayor muestra ingresos exentos en el ejercicio (cuentas mapeadas al agrupador 401.07–401.09) o el papel de trabajo del IVA aplica proporción en el mes. Una entidad con actos exentos responde «workpaper_proration»: el archivo declara en las casillas de proporción (§3.3 y §3.4) lo que el papel de trabajo acredita. No es el valor por omisión porque el papel aplica la proporción a todo el IVA pagado, lo que sobrestima el acreditamiento de un gasto ligado sólo a actos exentos y subestima el de uno ligado sólo a actos gravados (art. 5 frac. V inc. a y b): una persona lo confirma antes de que lo reciba el SAT. «block» rechaza el archivo y el IVA se reparte en el portal.',
   'policy.diot_creditable_iva_proportion.why':
     'Sólo tú sabes si la entidad también tiene actividades exentas, y eso decide en qué casilla de la DIOT va su IVA acreditable.',
   'policy.diot_creditable_iva_proportion.what':
-    'Declaro todo el IVA pagado como ligado exclusivamente a actividades gravadas, y me detengo si el mayor muestra ingresos exentos.',
+    'Declaro todo el IVA pagado como ligado exclusivamente a actividades gravadas, y me detengo si el mayor muestra ingresos exentos o el papel de trabajo del IVA aplica proporción en el mes.',
   'policy.diot_creditable_iva_proportion.if_skipped':
-    'Lo declaro como exclusivamente gravado y te lo recuerdo en cada DIOT; responde «block» si la entidad aplica la proporción.',
+    'Lo declaro como exclusivamente gravado y te lo recuerdo en cada DIOT; responde «workpaper_proration» si la entidad aplica la proporción.',
   'policy.diot_creditable_iva_proportion.option.taxed_only':
     'No: todas las actividades están gravadas, así que todo el IVA pagado va a la casilla de exclusivamente gravadas',
+  'policy.diot_creditable_iva_proportion.option.workpaper_proration':
+    'Sí: declarar el IVA pagado a la proporción del papel de trabajo del IVA, en las casillas de proporción (§3.3 y §3.4)',
   'policy.diot_creditable_iva_proportion.option.block':
-    'Sí: negarse a generar el archivo de carga masiva hasta que exista el tratamiento proporcional (captura en el portal)',
+    'Sí, pero negarse a generar el archivo de carga masiva: el IVA se reparte a mano en el portal',
 
   'policy.efirma_sealing_e_accounting.question':
     '¿El sistema sella los archivos del Anexo 24 con tu e.firma, o los sellas tú?',
@@ -5602,10 +5610,12 @@ export const ES: Record<keyof typeof EN, string> = {
   'fiscal_mx.diot.check.operation_type':
     'cada tercero trae un tipo de operación capturado que el catálogo 2025 admite para su tipo de tercero, no supuesto',
   'fiscal_mx.diot.check.creditable_iva_proportion':
-    'todo el IVA se declara como vinculado exclusivamente a actividades gravadas sólo si el mayor no tiene ingresos exentos en el ejercicio',
+    'todo el IVA se declara como vinculado exclusivamente a actividades gravadas sólo si el mayor no tiene ingresos exentos en el ejercicio y el papel de trabajo del IVA no aplica proporción; a la proporción del papel, se nombra la proporción',
   'fiscal_mx.diot.check.catalog_policy': 'las políticas de la DIOT valen algo que su propio catálogo admite',
   'fiscal_mx.diot.check.envelope':
     '{rfc} · DIOT {month}/{year} · {parties, plural, one {# tercero} other {# terceros}} · IVA acreditable pagado {amount} · verificaciones: {checks}',
+  'fiscal_mx.diot.check.proration_tie':
+    'IVA pagado en el mes {paid} a la proporción {factor} del papel de trabajo del IVA ({taxedActs} de actos gravados de {totalActs} cobrados, del {from} al {to}) = {creditable} acreditable, en el campo 23 (§3.3; el 27 si el proveedor es extranjero), + {notCreditable} no acreditable, en el campo 36 (§3.4; el 44 si el proveedor es extranjero).',
   'fiscal_mx.diot.check.vat_paid_tie':
     'IVA pagado en el mes {paid} = {creditable} acreditable, que amarra contra la cuenta de IVA acreditable, + {notCreditable} no acreditable, que el archivo del SAT declara en el campo 37 (§3.4; el 45 si el proveedor es extranjero).',
   'fiscal_mx.diot.check.clean':

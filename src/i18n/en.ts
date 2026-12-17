@@ -1188,7 +1188,7 @@ export const EN = {
     '{who}: the month\'s net is negative ({fields}): what the month undid or returned exceeds what it paid. Bills of a payment unapplied or reversed in the month: {anyUndone, select, no {none} other {{undone}}}. The layout accepts no negative amounts and declares returns, discounts and rebates in its own fields of §3.2, which this file does not fill yet; capture it in the portal.',
   'error.DIOT_NO_ENTREGABLE.sat_batch.negative_net.field': 'field {field}: {amount}',
   'error.DIOT_NO_ENTREGABLE.sat_batch.proportion':
-    'The policy diot_creditable_iva_proportion is set to "{proportion}": the entity applies the proportion of LIVA art. 5 frac. V, which this system does not compute yet. The creditable IVA is allocated by hand in the portal.',
+    'The policy diot_creditable_iva_proportion is set to "{proportion}": the creditable IVA is allocated by hand in the portal. Answer "workpaper_proration" for the file to declare it at the IVA workpaper\'s proportion of LIVA art. 5 frac. V.',
 
   // ---- MNE-001-830 · I9 by folder, part 3b: the findings of the DIOT, src/services/sat/diot (issue #151) ----
   // A finding's message is rendered by the surface in its reader's language (`textIn`, src/utils/errors.ts);
@@ -1226,9 +1226,16 @@ export const EN = {
     'The vendor {name} {reason}. Without an RFC that identifies it, it cannot be declared as a domestic third party, and type 15 is for the general public, not a drawer for vendors whose RFC nobody captured.',
   // the return itself
   'diot.finding.exempt_revenue_without_proportion':
-    'The ledger records {exemptRevenue} of exempt revenue in the fiscal year (accounts with grouping code {groupingCodes}), and the policy diot_creditable_iva_proportion declares all the IVA as tied to exclusively taxed activities. With exempt activities the creditable IVA follows the proportion of art. 5 frac. V LIVA: answer the policy with "block" and allocate the IVA in the portal.',
+    'The ledger records {exemptRevenue} of exempt revenue in the fiscal year (accounts with grouping code {groupingCodes}), and the policy diot_creditable_iva_proportion declares all the IVA as tied to exclusively taxed activities. With exempt activities the creditable IVA follows the proportion of art. 5 frac. V LIVA: answer the policy with "workpaper_proration" to declare it at the IVA workpaper\'s proportion, or with "block" to allocate it in the portal.',
   'diot.finding.proportion_by_default':
     'All the creditable IVA is declared as tied to exclusively taxed activities because the policy diot_creditable_iva_proportion is not answered. Confirm it if the entity has no exempt activities.',
+  // MNE-001-1167 · the IVA workpaper's proportion (LIVA art. 5 frac. V) against diot_creditable_iva_proportion
+  'diot.finding.workpaper_proration_under_taxed_only':
+    'The IVA workpaper credits the IVA paid of this month at the proportion {factor} ({from} to {to}; LIVA art. 5 frac. V), and the policy diot_creditable_iva_proportion declares all of it as tied to exclusively taxed activities. Answer the policy with "workpaper_proration" for the file to declare what the paper credits, in its proportion boxes.',
+  'diot.finding.iva_at_workpaper_proportion':
+    'The creditable IVA is declared at the IVA workpaper\'s proportion {factor} ({taxedActs} taxed of {totalActs} collected, {from} to {to}; LIVA art. 5 frac. V): the share in field 23 of the SAT file and the rest in field 36 (§3.3 and §3.4; fields 27 and 44 for a foreign supplier). The paper applies it to all the IVA paid, because the ledger does not tell an expense of taxed acts only from one of exempt acts only.',
+  'diot.finding.exempt_revenue_not_prorated':
+    'The ledger records {exemptRevenue} of exempt revenue in the fiscal year (accounts with grouping code {groupingCodes}), but the IVA workpaper\'s reference period collected no exempt or non-taxed act, so the paper credits the IVA paid whole and the file declares it as tied to exclusively taxed activities. If the entity collected exempt acts in that period, record their sales so the paper prorates.',
   'diot.finding.exempt_base_policy_out_of_catalogue':
     'The policy diot_iva_exento_y_base is set to "{value}", which is not {first}, {second} or {third}.',
   'diot.finding.bill_without_lines':
@@ -2441,19 +2448,21 @@ export const EN = {
   'policy.diot_creditable_iva_proportion.question':
     'Does this entity credit its IVA through the LIVA art. 5 frac. V proportion?',
   'policy.diot_creditable_iva_proportion.impact':
-    'The 2025 DIOT batch layout splits the creditable IVA of each supplier into two boxes: IVA tied EXCLUSIVELY to taxed activities, and IVA to which a proportion was applied because the entity also has exempt or non-taxed activities. The ledger credits every peso of IVA paid; it does not compute that proportion yet.',
+    'The 2025 DIOT batch layout splits the creditable IVA of each supplier into two boxes: IVA tied EXCLUSIVELY to taxed activities, and IVA to which a proportion was applied because the entity also has exempt or non-taxed activities. The ledger debits every peso of IVA paid to iva_acreditable; the IVA workpaper computes that proportion (iva_creditable_proration) and credits only its share (MNE-001-1167).',
   'policy.diot_creditable_iva_proportion.rationale':
-    'LIVA art. 5 frac. V only requires the proportion when the taxpayer also performs exempt or non-taxed activities; a firm whose activities are all taxed credits the IVA in full, and that is exactly what the ledger already records in iva_acreditable. Declaring it in the exclusively-taxed box (SAT DIOT instructivo, Enero 2025, §3.3) keeps the file equal to the books and to the monthly VAT return. The DIOT refuses this default when the ledger shows exempt revenue in the fiscal year (accounts mapped to agrupador 401.07–401.09), and an entity that applies the proportion must answer "block": the proportional boxes are not computed here yet, and a factor nobody computed is not declared.',
+    'LIVA art. 5 frac. V only requires the proportion when the taxpayer also performs exempt or non-taxed activities; a firm whose activities are all taxed credits the IVA in full, and that is exactly what the ledger already records in iva_acreditable. Declaring it in the exclusively-taxed box (SAT DIOT instructivo, Enero 2025, §3.3) keeps the file equal to the books and to the monthly VAT return. The DIOT refuses this default when the ledger shows exempt revenue in the fiscal year (accounts mapped to agrupador 401.07–401.09) or the IVA workpaper prorates the month. An entity with exempt acts answers "workpaper_proration": the file declares in the proportion boxes (§3.3 and §3.4) what the workpaper credits. It is not the default because the workpaper applies the proportion to all the IVA paid, which overstates the credit of an expense tied only to exempt acts and understates that of one tied only to taxed acts (art. 5 frac. V inc. a and b): a person confirms that before the SAT receives it. "block" refuses the file and the IVA is allocated in the portal.',
   'policy.diot_creditable_iva_proportion.why':
     'Only you know whether the entity also has exempt activities, and that decides which box of the DIOT its creditable IVA belongs in.',
   'policy.diot_creditable_iva_proportion.what':
-    'I declare all IVA paid as tied exclusively to taxed activities, and stop if the ledger shows exempt revenue.',
+    'I declare all IVA paid as tied exclusively to taxed activities, and stop if the ledger shows exempt revenue or the IVA workpaper prorates the month.',
   'policy.diot_creditable_iva_proportion.if_skipped':
-    'I declare it as exclusively taxed and remind you on every DIOT; answer "block" if the entity applies the proportion.',
+    'I declare it as exclusively taxed and remind you on every DIOT; answer "workpaper_proration" if the entity applies the proportion.',
   'policy.diot_creditable_iva_proportion.option.taxed_only':
     'No: every activity is taxed, so all IVA paid goes to the exclusively-taxed box',
+  'policy.diot_creditable_iva_proportion.option.workpaper_proration':
+    'Yes: declare the IVA paid at the IVA workpaper\'s proportion, in the proportion boxes (§3.3 and §3.4)',
   'policy.diot_creditable_iva_proportion.option.block':
-    'Yes: refuse the SAT batch file until the proportional treatment exists (capture in the portal)',
+    'Yes, but refuse the SAT batch file: the IVA is allocated by hand in the portal',
 
   'policy.efirma_sealing_e_accounting.question':
     'Does the system seal the Anexo 24 files with your e.firma, or do you seal them yourself?',
@@ -6273,13 +6282,16 @@ export const EN = {
     'each third party carries a captured operation type that the 2025 catalogue allows for its type of third party, not an assumed one',
   /** What `--check creditable-iva-proportion` verifies (LIVA art. 5 frac. V). */
   'fiscal_mx.diot.check.creditable_iva_proportion':
-    'all IVA is declared as tied exclusively to taxed activities only if the ledger has no exempt revenue in the fiscal year',
+    'all IVA is declared as tied exclusively to taxed activities only if the ledger has no exempt revenue in the fiscal year and the IVA workpaper prorates nothing; at the workpaper\'s proportion, the proportion is named',
   /** What `--check politica-en-catalogo` verifies. */
   'fiscal_mx.diot.check.catalog_policy': 'the DIOT policies hold a value their own catalogue allows',
   /** The envelope of `diot check --json`, on stderr. */
   'fiscal_mx.diot.check.envelope':
     '{rfc} · DIOT {month}/{year} · {parties, plural, one {# third party} other {# third parties}} · creditable IVA paid {amount} · checks: {checks}',
   /** MNE-001-918 · `diot check` when the month paid IVA it may not credit; amounts already formatted. */
+  /** MNE-001-1167 · `diot check` when the file declares the IVA paid at the workpaper's proportion; amounts already formatted. */
+  'fiscal_mx.diot.check.proration_tie':
+    'IVA paid in the month {paid} at the IVA workpaper\'s proportion {factor} ({taxedActs} taxed of {totalActs} collected, {from} to {to}) = {creditable} creditable, in field 23 (§3.3; field 27 for a foreign supplier), + {notCreditable} not creditable, in field 36 (§3.4; field 44 for a foreign supplier).',
   'fiscal_mx.diot.check.vat_paid_tie':
     'IVA paid in the month {paid} = {creditable} creditable, which ties to the creditable IVA account, + {notCreditable} not creditable, which the SAT file declares in field 37 (§3.4; field 45 for a foreign supplier).',
   /** `diot check` with no findings. */
