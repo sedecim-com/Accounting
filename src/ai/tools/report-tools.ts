@@ -153,7 +153,9 @@ export function buildReportTools(ctx: AgentContext, observe?: ToolObserver) {
     description:
       'Balance sheet (statement of financial position) as of a cutoff date. It FOOTS: ' +
       'the result of the period not yet swept into equity is included there, as ' +
-      '`equity.result_of_the_period`. Read `is_balanced` / `out_of_balance` to tell whether ' +
+      '`equity.result_of_the_period`; the result of an earlier fiscal year whose closing entry ' +
+      'is not posted yet is not part of it and comes apart, as `equity.unswept_prior_years` ' +
+      '(its amount and the fiscal years). Read `is_balanced` / `out_of_balance` to tell whether ' +
       'the books themselves are sound. ' +
       "Amounts in each section's natural sign. The sign belongs to the SECTION, not to the " +
       'kind of account, so a negative amount is one that runs against its section: usually a ' +
@@ -248,6 +250,9 @@ export function buildReportTools(ctx: AgentContext, observe?: ToolObserver) {
         equity: {
           ...capital.seccion,
           ...(resultado ? { result_of_the_period: aEscala(resultado.total) } : {}),
+          ...(bs.unswept_prior_years
+            ? { unswept_prior_years: { amount: aEscala(bs.unswept_prior_years.amount), years: bs.unswept_prior_years.years } }
+            : {}),
         },
         total_liabilities_and_equity: aEscala(bs.total_liabilities_and_equity),
         out_of_balance: aEscala(bs.out_of_balance),

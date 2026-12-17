@@ -399,6 +399,15 @@ export const ES: Record<keyof typeof EN, string> = {
   'error.VALIDATION_ERROR.bank_movement_minor_unit.rest':
     'transactions[{index}] ({reference}) trae {amount}, más fino que la unidad mínima de {currency} ({decimals} decimales), la moneda de la cuenta «{account}». No se importó nada: los libros registran {currency} a su unidad mínima, así que ese movimiento nunca llegaría a ellos. Envía el importe a la unidad mínima.',
   // ---- end of MNE-001-1020 ----
+
+  // ---- #1501 · bank interest post takes the ISR withheld that the bank's CFDI states (LISR art. 54) ----
+  'error.VALIDATION_ERROR.bank_interest.withheld_per_credit':
+    '{period} tiene {count} abonos de interés por contabilizar: {credits}. Se declaró una sola retención para todos, y cómo se reparte entre ellos lo dice el CFDI del banco, no los netos. No se contabilizó nada: declara cada uno con --withheld <transaction-id>=<importe>, o --withheld 0 si el banco no retuvo nada.',
+  'error.VALIDATION_ERROR.bank_interest.withheld_missing':
+    'No se declaró el ISR retenido de {count, plural, one {# abono de interés} other {# abonos de interés}} de {period}: {credits}. No se contabilizó nada: una retención que falta nunca se lee como 0. Añade --withheld <transaction-id>=<importe> por cada uno, con 0 si el banco no le retuvo nada.',
+  'error.VALIDATION_ERROR.bank_interest.withheld_unknown_credit':
+    '--withheld nombra {count, plural, one {un movimiento que no es} other {movimientos que no son}} abono de interés de esta cuenta en {period}: {ids}. No se contabilizó nada: revisa los ids contra el estado de cuenta.',
+  // ---- end of #1501 ----
   // ---- MNE-001-725 · I9 by folder, part 2: the refusals of the bank match in src/services/banking; see en.ts ----
   'error.VALIDATION_ERROR.bank_match.write_off_on_zero':
     'El grupo cuadra exacto (residual 0.0000): no hay nada que cancelar, así que --residual write-off sobra. Usa keep o quita la bandera.',
@@ -4658,6 +4667,15 @@ export const ES: Record<keyof typeof EN, string> = {
   'bank.parse.rate_out_of_range':
     '{flag} va entre 0 y 1, no en porcentaje: 0.16 para el 16%, 0.0125 para el 1.25%, 0 para ' +
     'ninguna. Llegó "{value}".',
+  'bank.parse.withheld_mixed':
+    '--withheld lleva o un importe para el mes (su único abono de interés, o 0 para todos) o un ' +
+    '<transaction-id>=<importe> por abono, no las dos cosas. Llegó: {values}.',
+  'bank.parse.withheld_repeated':
+    '--withheld nombra dos veces el abono {id}: su retención quedaría declarada dos veces.',
+  'bank.parse.rate_retired':
+    '--rate está retirada: el banco retiene la tasa de la LIF sobre el capital, no sobre el interés ' +
+    '(LISR art. 54), así que ninguna tasa tecleada aquí da su retención. Teclea el ISR retenido ' +
+    'que dice el CFDI del banco: --withheld <importe>, o --withheld 0 si no retuvo nada.',
   'bank.parse.account_type_unknown':
     '--type "{value}" no es un tipo de cuenta. Los cinco son: {types}.',
   'bank.parse.account_status_unknown':
@@ -5139,7 +5157,7 @@ export const ES: Record<keyof typeof EN, string> = {
     'El IVA de las comisiones ({vat}) pasó de pendiente de acreditar a IVA acreditable en el mes ' +
     'del cargo. Conserva el CFDI del banco: sin él no procede el acreditamiento.',
   'bank.interest.post.title': 'INTERESES',
-  'bank.interest.post.withholding': 'retención {rate}',
+  'bank.interest.post.withholding': 'ISR retenido según el CFDI del banco',
   'bank.interest.post.nothing_to_post': 'ningún abono que contabilizar',
   'bank.interest.post.totals': 'totales: bruto {gross} · retenido {withheld} · neto {net}',
   'bank.interest.post.confirm':
@@ -7203,6 +7221,7 @@ export const ES: Record<keyof typeof EN, string> = {
   'report.trial_balance.balanced': '{footing}   cuadra',
   'report.trial_balance.out_of_balance': '{footing}   DESCUADRADA por {difference}',
   'report.balance_sheet.unbalanced': 'El balance general no cuadra: activo {assets} contra pasivo más capital {total}, una diferencia de {difference}. El propio mayor es inconsistente a esta fecha; corre `mnemosine entry check` y concilia los auxiliares antes de confiar en cualquier estado.',
+  'report.balance_sheet.unswept_prior_years': 'El resultado {count, plural, one {del ejercicio} other {de los ejercicios}} {years} ({amount}) no se ha traspasado con su asiento de cierre, así que se presenta aparte de la utilidad (pérdida) del ejercicio. Registra el cierre de {count, plural, one {ese ejercicio} other {esos ejercicios}}.',
   'report.income_statement.period_required': 'Un estado de resultados cubre un periodo. Pasa --period <expr>, o --since y --until juntos.',
   'report.compare.unknown': 'La columna comparativa se compara con prior-year o prior-period; se recibió "{value}".',
   'report.compare.scope': 'Columna comparativa ({basis}): {dates}',
@@ -9060,9 +9079,12 @@ export const ES: Record<keyof typeof EN, string> = {
     'a favor de la entidad, nunca como gasto',
   'help.bank.interest.post.argument.account': 'cuenta bancaria cuyos intereses se contabilizan (nombre o id)',
   'help.bank.interest.post.option.period': 'mes cuyos intereses se contabilizan',
+  'help.bank.interest.post.option.withheld':
+    'ISR retenido que dice el CFDI del banco, como importe (750.00); 0 si no retuvo nada. Con varios ' +
+    'abonos en el mes, un <transaction-id>=<importe> por abono. El banco retiene sobre el capital ' +
+    '(LISR art. 54): se lee, nunca se calcula desde el interés',
   'help.bank.interest.post.option.rate':
-    'tasa de RETENCIÓN de ISR que aplicó el banco, como fracción (0.0125 para el 1.25%); 0 si no retuvo ' +
-    'nada. NO es la tasa de interés: el interés es el que dice el estado de cuenta',
+    'retirada: el banco retiene sobre el capital, no sobre el interés; usa --withheld',
   'help.bank.interest.post.option.json': 'salida en JSON',
   'help.bank.check.description':
     'Los cheques en papel como hecho fiscal: cuándo el banco pagó de verdad un cheque, que bajo la LIVA es ' +
@@ -10616,6 +10638,7 @@ export const ES: Record<keyof typeof EN, string> = {
   'report.section.expenses': 'Gastos',
   // Both words, always. The label does not depend on the sign.
   'report.section.result_of_the_period': 'Utilidad (pérdida) del ejercicio',
+  'report.section.unswept_prior_years': 'Resultados de ejercicios anteriores sin traspasar',
   'report.category.current_assets': 'Activo circulante',
   'report.category.non_current_assets': 'Activo no circulante',
   'report.category.current_liabilities': 'Pasivo a corto plazo',

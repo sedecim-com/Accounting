@@ -473,6 +473,17 @@ export const EN = {
     'transactions[{index}] ({reference}) states {amount}, finer than the minor unit of {currency} ({decimals} decimals), the currency of the account "{account}". Nothing was imported: the books post {currency} at its minor unit, so this movement would never reach them. Send the amount at the minor unit.',
   // ---- end of MNE-001-1020 ----
 
+  // ---- #1501 · bank interest post takes the ISR withheld that the bank's CFDI states (LISR art. 54), treasury-posting.ts ----
+  // The bank withholds on the capital, so a declared amount answers for
+  // exactly the credits the run posts. Dates, amounts and ids are parameters.
+  'error.VALIDATION_ERROR.bank_interest.withheld_per_credit':
+    '{period} has {count} interest credits to post: {credits}. One withholding was declared for all of them, and how it splits among them is on the bank’s CFDI, not in the net amounts. Nothing was posted: declare each with --withheld <transaction-id>=<amount>, or --withheld 0 if the bank withheld nothing.',
+  'error.VALIDATION_ERROR.bank_interest.withheld_missing':
+    'No ISR withheld was declared for {count, plural, one {# interest credit} other {# interest credits}} of {period}: {credits}. Nothing was posted: a missing withholding is never read as 0. Add --withheld <transaction-id>=<amount> for each, with 0 when the bank withheld nothing on it.',
+  'error.VALIDATION_ERROR.bank_interest.withheld_unknown_credit':
+    '--withheld names {count, plural, one {a transaction that is not} other {transactions that are not}} an interest credit of this account in {period}: {ids}. Nothing was posted: check the ids against the statement.',
+  // ---- end of #1501 ----
+
   // ---- MNE-001-725 · I9 by folder, part 2: the refusals of the bank match in src/services/banking that were Spanish prose (issue #151) ----
   // `error.<CODE>.<area>.<case>`, codes unchanged: VALIDATION_ERROR for a
   // ValidationError, RESOURCE_ALREADY_EXISTS for a ConflictError. The Spanish
@@ -5069,6 +5080,15 @@ export const EN = {
   'bank.parse.rate_out_of_range':
     '{flag} goes between 0 and 1, not as a percentage: 0.16 for 16%, 0.0125 for 1.25%, 0 for ' +
     'none. Got "{value}".',
+  'bank.parse.withheld_mixed':
+    '--withheld takes either one amount for the month (its only interest credit, or 0 for all ' +
+    'of them) or one <transaction-id>=<amount> per credit, not both. Got: {values}.',
+  'bank.parse.withheld_repeated':
+    '--withheld names credit {id} twice: its withholding would be declared twice.',
+  'bank.parse.rate_retired':
+    '--rate is retired: the bank withholds the LIF rate on the capital, not on the interest ' +
+    '(LISR art. 54), so no rate typed here gives its withholding. Type the ISR withheld that ' +
+    'the bank’s CFDI states: --withheld <amount>, or --withheld 0 if it withheld nothing.',
   'bank.parse.account_type_unknown':
     '--type "{value}" is not an account type. The five are: {types}.',
   'bank.parse.account_status_unknown':
@@ -5573,7 +5593,7 @@ export const EN = {
     'The fees’ VAT ({vat}) moved from pending-creditable to creditable in the month of the ' +
     'charge. Keep the bank’s CFDI: without it the credit does not stand.',
   'bank.interest.post.title': 'INTEREST',
-  'bank.interest.post.withholding': 'withholding {rate}',
+  'bank.interest.post.withholding': 'ISR withheld as the bank’s CFDI states it',
   'bank.interest.post.nothing_to_post': 'no credit to post',
   'bank.interest.post.totals': 'totals: gross {gross} · withheld {withheld} · net {net}',
   'bank.interest.post.confirm':
@@ -8164,6 +8184,8 @@ export const EN = {
   'report.trial_balance.balanced': '{footing}   balanced',
   'report.trial_balance.out_of_balance': '{footing}   OUT OF BALANCE by {difference}',
   'report.balance_sheet.unbalanced': 'The balance sheet does not balance: assets {assets} vs liabilities plus equity {total} — out by {difference}. The ledger itself is inconsistent at this date; run `mnemosine entry check` and reconcile the subledgers before relying on any statement.',
+  /** #1504 · `years` lists the fiscal years, `count` how many; `amount` in equity's sign. */
+  'report.balance_sheet.unswept_prior_years': 'The result of {count, plural, one {fiscal year} other {fiscal years}} {years} ({amount}) has not been transferred by a closing entry, so it is presented apart from the result of the period. Post the closing entry of {count, plural, one {that year} other {those years}}.',
   'report.income_statement.period_required': 'An income statement covers a period. Pass --period <expr>, or both --since and --until.',
   /** MNE-001-872 · the comparative column. `dates` is a cutoff or a range «start → end». */
   'report.compare.unknown': 'The comparative column compares with prior-year or prior-period; got "{value}".',
@@ -10068,9 +10090,12 @@ export const EN = {
     'payment in the entity’s favour, never as an expense',
   'help.bank.interest.post.argument.account': 'bank account whose interest to post (name or id)',
   'help.bank.interest.post.option.period': 'month whose interest to post',
+  'help.bank.interest.post.option.withheld':
+    'ISR withheld that the bank’s CFDI states, as an amount (750.00); 0 when it withheld ' +
+    'nothing. With several credits in the month, one <transaction-id>=<amount> per credit. ' +
+    'The bank withholds on the capital (LISR art. 54): read it, never compute it from the interest',
   'help.bank.interest.post.option.rate':
-    'ISR WITHHOLDING rate the bank applied, as a fraction (0.0125 for 1.25%); 0 when it ' +
-    'withheld nothing. This is NOT the interest rate: the interest is what the statement says',
+    'retired: the bank withholds on the capital, not on the interest; use --withheld',
   'help.bank.interest.post.option.json': 'JSON output',
   'help.bank.check.description':
     'Paper checks as a fiscal fact: when the bank actually paid one, which under the VAT law ' +
@@ -11622,6 +11647,8 @@ export const EN = {
   // sign-dependent one would be a presentation criterion and would belong in
   // the configuration panel (decided in #153).
   'report.section.result_of_the_period': 'Profit (loss) for the period',
+  // #1504 · earlier fiscal years whose closing entry is not posted yet.
+  'report.section.unswept_prior_years': 'Results of prior years not yet transferred',
   'report.category.current_assets': 'Current assets',
   'report.category.non_current_assets': 'Non-current assets',
   'report.category.current_liabilities': 'Current liabilities',

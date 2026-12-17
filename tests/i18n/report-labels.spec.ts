@@ -47,6 +47,7 @@ const SECTIONS: ReadonlyArray<readonly [string, string, string]> = [
   ['revenue', 'Ingresos', 'Revenue'],
   ['expenses', 'Gastos', 'Expenses'],
   ['result_of_the_period', 'Utilidad (pérdida) del ejercicio', 'Profit (loss) for the period'],
+  ['unswept_prior_years', 'Resultados de ejercicios anteriores sin traspasar', 'Results of prior years not yet transferred'],
 ];
 
 /** The fourteen `fs_category` values a balance sheet can group by. */

@@ -1294,9 +1294,10 @@
         {"name":"idempotencyKey","flags":"--idempotency-key <key>","type":"string","required":false},
         {"name":"json","flags":"--json","type":"boolean","required":false},
         {"name":"period","flags":"--period <YYYY-MM>","type":"string","required":true},
-        {"name":"rate","flags":"--rate <rate>","type":"string","required":true},
+        {"name":"rate","flags":"--rate <rate>","type":"string","required":false},
         {"name":"tenant","flags":"-t, --tenant <id>","type":"string","required":false},
         {"name":"user","flags":"-u, --user <email>","type":"string","required":false},
+        {"name":"withheld","flags":"--withheld <amount>","type":"string","required":true},
         {"name":"yes","flags":"-y, --yes","type":"boolean","required":false}
       ],
       "output": {"formats":["json"],"file":false}
