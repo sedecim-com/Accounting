@@ -145,7 +145,7 @@
     "src/services/integrations/accounting/contalink-adapter.ts": "9c2dfe880f5a8d890d9f39630c124aaea900eade",
     "src/services/ap/bill-service.ts": "b4dc42a136046cbb9cabebee6e90cedf07135bde",
     "src/services/ap/vendor-service.ts": "eec1c59ca5101d56800c1c75f955a7721b83da31",
-    "src/services/payments/payment-service.ts": "875491e70c5d4ddf18a546bbfa48843e849909d0",
+    "src/services/payments/payment-service.ts": "5f5dbfd23236567ddb4ca14ee0681eda02b58a9e",
     "src/services/banking/bank-statement-service.ts": "04cdfb8a3c0ed6722b149aef9b835d9b76da8892",
     "src/services/banking/statement-checks.ts": "54a4b54f11f557740ccda5c25f5cef304ba8415e",
     "src/services/banking/match-service.ts": "3e56739e4b683b047b95e617138b1c3a667eb5f1",
