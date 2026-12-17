@@ -1,7 +1,7 @@
 import { describe, it as vitestIt, expect, beforeAll, afterAll } from 'vitest';
 import { v4 as uuidv4 } from 'uuid';
 import { query, closeDatabase, enterTenant } from '../../src/database/connection.js';
-import { crearInquilino, type Fixture } from './helpers/tenant-fixture.js';
+import { crearInquilino, bankAccountIn, type Fixture } from './helpers/tenant-fixture.js';
 import { drainAttestations } from '../../src/services/accounting/posting.js';
 import { approveBill } from '../../src/services/ap/bill-service.js';
 import { seedPolicies } from '../../src/services/policy/policy-service.js';
@@ -89,7 +89,7 @@ describe('payment --method cash in another currency (books in pesos)', () => {
     await approveBill(b.billId, mx.userId, { entityId: mx.entityId });
     const r = await recordVendorPayment(
       { entityId: mx.entityId, counterpartyId: b.vendorId, paymentAmount: '1500.00', paymentDate: DAY,
-        paymentMethod: 'cash', exchangeRate: '18.50', currencyCode: 'USD',
+        paymentMethod: 'cash', exchangeRate: '18.50', currencyCode: 'USD', bankAccountId: await bankAccountIn(mx),
         applications: [{ documentId: b.billId, amountApplied: '1500.00' }] },
       mx.userId
     );
@@ -113,7 +113,7 @@ describe('payment --method cash in another currency (books in pesos)', () => {
     await approveBill(b.billId, mx.userId, { entityId: mx.entityId });
     const r = await recordVendorPayment(
       { entityId: mx.entityId, counterpartyId: b.vendorId, paymentAmount: '100.00', paymentDate: DAY,
-        paymentMethod: 'cash', exchangeRate: '20.00', currencyCode: 'USD',
+        paymentMethod: 'cash', exchangeRate: '20.00', currencyCode: 'USD', bankAccountId: await bankAccountIn(mx),
         applications: [{ documentId: b.billId, amountApplied: '100.00' }] },
       mx.userId
     );
