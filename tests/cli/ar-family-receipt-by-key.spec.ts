@@ -91,9 +91,10 @@ describe('under es-MX, receipt prints Spanish', () => {
     expect(await es(['receipt', 'unapply', 'P', '--invoice', 'X', '--reason', 'r', '--dry-run'])).toContain('Desaplicaría 960.00 de INV-2026-00007 (1160.00 → 0.00, de vuelta a cuenta) el 2026-07-31 · IVA reaparcado 132.41 (estimación prorrateada)');
     expect(await es(['receipt', 'unapply', 'P', '--invoice', 'X', '--reason', 'r'], true)).toContain('El dinero queda a cuenta; la factura se reabre.✔ PMT-2026-00042 desaplicado de INV-2026-00007');
     mock(pay.reverseCustomerPayment).mockResolvedValue({ paymentNumber: 'PMT-2026-00042', reversals: [{ entryNumber: 'JE-20', of: 'JE-12' }], attestations: [],
-      documentosReabiertos: [DOC, DOC], cause: 'taken_back', causeDefaulted: false, warnings: [] });
-    expect(await es(['receipt', 'reverse', 'P', '--reason', 'r', '--dry-run'])).toContain('Reversaría PMT-2026-00042 · 1 asiento reflejado, 2 facturas reabiertas');
-    expect(await es(['receipt', 'reverse', 'P', '--reason', 'r'], true)).toContain('¿Reversar PMT-2026-00042 (1160.00 MXN; causa taken_back)? 1 asiento del mayor recibe su espejo y 2 facturas se reabren.✔ PMT-2026-00042 reversado · JE-12→JE-20 · 2 facturas reabiertas');
+      documentosReabiertos: [DOC, DOC], cause: 'taken_back', causeDefaulted: false, warnings: [], date: '2026-07-30' });
+    expect(await es(['receipt', 'reverse', 'P', '--reason', 'r', '--dry-run', '--date', '2026-07-30'])).toContain('Reversaría PMT-2026-00042 · 1 asiento reflejado, 2 facturas reabiertas · fechada el 2026-07-30');
+    expect(mock(pay.reverseCustomerPayment).mock.calls.at(-1)?.[2]).toMatchObject({ date: '2026-07-30' });
+    expect(await es(['receipt', 'reverse', 'P', '--reason', 'r', '--date', '2026-07-30'], true)).toContain('¿Reversar PMT-2026-00042 (1160.00 MXN; causa taken_back) el 2026-07-30? 1 asiento del mayor recibe su espejo y 2 facturas se reabren.✔ PMT-2026-00042 reversado · JE-12→JE-20 · 2 facturas reabiertas · causa taken_back · fechada el 2026-07-30');
   });
 });
 
