@@ -354,7 +354,8 @@ describe('the ISR lines trace what the builder counted', () => {
     expect(src('pending_losses_applied')).toMatchObject({ kind: 'derived', ref: 'losses' });
     expect(src('ptu_deducted')).toMatchObject({ kind: 'derived', ref: 'ptu_paid' });
     expect(src('tax_caused')).toMatchObject({ kind: 'derived', ref: 'rate' });
-    expect(src('prior_provisional_payments')).toMatchObject({ kind: 'captured', ref: 'prior_provisional' });
+    // MNE-001-912: with no flag the payments already made come from the record of filed returns, here none.
+    expect(src('prior_provisional_payments')).toEqual({ kind: 'filed_returns', accounts: [], entries: [], ref: 'prior_provisional', returns: [] });
     expect(isr.inputs.coefficient).toMatchObject({
       value: '0.0875', sourceFiscalYear: 2025, sourceDocument: 'Declaración anual 2025, operación 000123',
     });

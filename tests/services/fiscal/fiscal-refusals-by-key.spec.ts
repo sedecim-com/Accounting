@@ -242,6 +242,18 @@ describe('the ISR workpaper refuses by key', () => {
     expect(client.query).not.toHaveBeenCalled();
   });
 
+  it('MNE-001-912 · provisional payments a person gives without their reason, or a reason with no figure, before any query', async () => {
+    for (const half of [{ priorProvisionalPayments: '12000' }, { priorProvisionalReason: 'filed before the system' }]) {
+      const client = clientAnswering();
+      const err = (await caught(buildProvisionalIncomeTaxWorkpaper({ ...ctx, year: 2026, month: 2, ...half, client }))) as AppError;
+      expect(err).toBeInstanceOf(ValidationError);
+      expect(err).toMatchObject({ field: 'priorProvisionalReason' });
+      expect(err.messageKey?.key).toBe('filing.workpaper.prior_provisional_override_incomplete');
+      expect(err.localized('es')).toContain('--prior-provisional-reason');
+      expect(client.query).not.toHaveBeenCalled();
+    }
+  });
+
   it('an entity without Mexican books', async () => {
     const client = clientAnswering({ rowCount: 1, rows: [{ tax_regime: '601' }] }, { rowCount: 0, rows: [] });
     expectKeyed(await caught(buildProvisionalIncomeTaxWorkpaper({ ...ctx, year: 2026, month: 6, client })), {
