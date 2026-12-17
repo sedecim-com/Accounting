@@ -6,6 +6,7 @@ import { v4 as uuidv4 } from 'uuid';
 import { registerBillCommand } from '../../src/cli/bill-command.js';
 import { query, closeDatabase } from '../../src/database/connection.js';
 import { crearInquilino, type Fixture } from './helpers/tenant-fixture.js';
+import { satCheckSettled } from './helpers/sat-check.js';
 import { drainAttestations } from '../../src/services/accounting/posting.js';
 import { apReconcile } from '../../src/services/ap/ap-controls.js';
 import { approveBill, createBill, voidBill } from '../../src/services/ap/bill-service.js';
@@ -261,6 +262,8 @@ describe('a person processes it again from the inbox, by its id, with a reason, 
 describe('a CFDI the SAT cancelled is not offered again', () => {
   it('cancelled before the void: the void sets it rejected, and the reprocess refuses it', async () => {
     const b = await inboxBill();
+    // MNE-001-1067: the upload's own SAT check writes the status too; marked before it lands, the mark is lost.
+    await satCheckSettled(f.entityId, b.xmlId);
     await query(`UPDATE xml_documents SET sat_validation_status = 'cancelled' WHERE id = $1 AND entity_id = $2`, [b.xmlId, f.entityId]);
     await voidBill(b.billId, f.userId, { entityId: f.entityId, reason: VOID_REASON });
     const after = await pre(b.preId);
@@ -276,6 +279,7 @@ describe('a CFDI the SAT cancelled is not offered again', () => {
 
   it('cancelled after the void: the reprocess refuses it by its UUID and writes nothing', async () => {
     const b = await voidedInboxBill();
+    await satCheckSettled(f.entityId, b.xmlId);
     await query(`UPDATE xml_documents SET sat_validation_status = 'cancelled' WHERE id = $1 AND entity_id = $2`, [b.xmlId, f.entityId]);
     const before = await entries();
     const run = await inboxRun(b.preId, '--reason', AGAIN);

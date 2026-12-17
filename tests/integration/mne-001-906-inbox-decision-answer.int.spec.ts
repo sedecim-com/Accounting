@@ -7,6 +7,7 @@ import * as path from 'node:path';
 import { query, closeDatabase } from '../../src/database/connection.js';
 import { crearInquilino, type Fixture } from './helpers/tenant-fixture.js';
 import { levantar, pedir, sesionDe } from './helpers/servidor.js';
+import { satCheckSettled } from './helpers/sat-check.js';
 import { drainAttestations } from '../../src/services/accounting/posting.js';
 import { seedPolicies } from '../../src/services/policy/policy-service.js';
 import { PreRegistrationService } from '../../src/services/xml-ingestion/pre-registration-service.js';
@@ -56,14 +57,14 @@ let f: Fixture;
 let other: Fixture;
 
 /** Uploads the CFDI of a vendor already in the catalog, ready, with 6100 as its default account. */
-async function upload(xml: string, fx: Fixture = f): Promise<{ id: string; uuid: string }> {
+async function upload(xml: string, fx: Fixture = f): Promise<{ id: string; uuid: string; xmlId: string }> {
   const up = await service.processXMLUpload(fx.entityId, xml, 'api', fx.userId);
   const id = up.preRegistration.id as string;
   await query(
     `UPDATE pre_registrations SET status = 'ready', default_account_id = $3 WHERE id = $1 AND entity_id = $2`,
     [id, fx.entityId, fx.cuentas['6100']]
   );
-  return { id, uuid: /UUID="([^"]+)"/.exec(xml)![1] };
+  return { id, uuid: /UUID="([^"]+)"/.exec(xml)![1], xmlId: String(up.xmlDocument.id) };
 }
 
 /** `bill inbox run <id>`, as its service: the row read fresh and run to accounting. */
@@ -347,6 +348,8 @@ describe('what the verb refuses, by key', () => {
 
   it('a decision whose options post nowhere is not answered per document: «do not record» would release the CFDI', async () => {
     const cancelled = await upload(cfdi('1000.00', '160.00', '1160.00'));
+    // MNE-001-1067: the upload's own SAT check writes the status too; marked before it lands, the mark is lost.
+    await satCheckSettled(f.entityId, cancelled.xmlId);
     await query(
       `UPDATE xml_documents x SET sat_validation_status = 'cancelled'
          FROM pre_registrations pr WHERE pr.id = $1 AND pr.entity_id = $2 AND x.id = pr.xml_document_id`,
