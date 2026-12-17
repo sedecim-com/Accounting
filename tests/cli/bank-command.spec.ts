@@ -1783,11 +1783,12 @@ const lectorCotejo =
         date: '2026-07-15', description: 'PAGO CFE 0424',
       }]);
     }
-    if (/jel\.debit_amount, jel\.credit_amount, je\.entry_date AS fecha/.test(text)) {
+    if (/::text AS importe, je\.entry_date AS fecha/.test(text)) {
       // El MISMO importe que vio el motor. Un doble que enseñe una cifra al
-      // proponer y otra al releer probaría un mundo que no existe.
+      // proponer y otra al releer probaría un mundo que no existe. Llega
+      // firmado, débito menos crédito: un abono a la cuenta de banco.
       return filas([{
-        debit_amount: null, credit_amount: importeCandidato, fecha: '2026-07-15',
+        importe: `-${importeCandidato}`, fecha: '2026-07-15',
         descripcion: 'PAGO CFE 0424', referencia: 'P-0042', estado: 'posted',
       }]);
     }
@@ -2266,7 +2267,7 @@ const mundo =
     if (/cuenta_de_banco/.test(text)) {
       return filas([{
         id: SES, bank_account_id: ACC, end_date: '2026-07-31', status: 'in_progress',
-        closed_at: null, cuenta_de_banco: '1110', nombre_de_cuenta: 'BBVA MXN',
+        closed_at: null, cuenta_de_banco: '1110', nombre_de_cuenta: 'BBVA MXN', moneda_de_cuenta: 'MXN', moneda_funcional: 'MXN',
       }]);
     }
     if (/partidas_abiertas/.test(text)) {

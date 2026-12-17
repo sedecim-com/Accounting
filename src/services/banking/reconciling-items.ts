@@ -3,6 +3,7 @@ import Decimal from 'decimal.js';
 import type pg from 'pg';
 import { query, withTransaction } from '../../database/connection.js';
 import { ConflictError, NotFoundError, ValidationError } from '../../utils/errors.js';
+import { bankLineInAccountCurrencySql } from '../reporting/report-service.js';
 import {
   LADO_DE,
   TIPOS_DE_PARTIDA,
@@ -611,6 +612,8 @@ export async function clasificarPartidas(
     [entityId, sesion.bank_account_id, sesion.end_date, sessionId, limite + 1]
   );
 
+  // #1501: in the account's own currency, as the book balance reads it.
+  const inAccountCurrency = bankLineInAccountCurrencySql('jel', 'ba', '$1');
   const candidatosLibros = await client.query<FilaCandidataLibros>(
     // LA ENTIDAD ACOTA LOS DOS EXTREMOS DEL JOIN, no uno, por lo mismo que en
     // `book-items.ts`: el vínculo entre la cuenta bancaria y el asiento es
@@ -618,7 +621,7 @@ export async function clasificarPartidas(
     // de otra entidad del mismo despacho— convertiría esto en una ventana a
     // los libros ajenos.
     `SELECT jel.id                                    AS line_id,
-            (COALESCE(jel.debit_amount,0) - COALESCE(jel.credit_amount,0))::text AS importe,
+            (${inAccountCurrency.amount})::text AS importe,
             to_char(je.entry_date,'YYYY-MM-DD')       AS fecha,
             COALESCE(NULLIF(jel.description,''), je.description) AS descripcion
        FROM journal_entry_lines jel
@@ -629,6 +632,7 @@ export async function clasificarPartidas(
         AND ba.id = $2
         AND je.status = 'posted'
         AND jel.is_reconciled = false
+        AND ${inAccountCurrency.counts}
         -- NI SELLADA NI COTEJADA. El sello llega al contabilizar la sesión, y
         -- hasta entonces una línea perfectamente explicada seguía saliendo
         -- como partida: la comisión recién contabilizada aparecía como «cheque
