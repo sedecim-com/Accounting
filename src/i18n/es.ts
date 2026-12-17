@@ -6904,6 +6904,12 @@ export const ES: Record<keyof typeof EN, string> = {
   'root.onboard.differences':
     'Verificación: {differences, plural, one {# diferencia} other {# diferencias}}, {remoteOnly} sólo en el remoto — revísalas con external_diff_trial_balance en el chat.',
   'root.onboard.draft': 'Saldo inicial en el borrador {draftId} — apruébalo con: mnemosine review',
+  'onboarding.control_balance_refused':
+    'La balanza remota trae saldo en cuentas de control de clientes o proveedores: {accounts}. onboard no las ' +
+    'carga: un saldo agregado no tiene detrás ni factura ni cuenta por pagar, así que cobrarlo o pagarlo después ' +
+    'no mueve nada del IVA que el sistema anterior dejó pendiente, y ar reconcile / ap reconcile nunca cuadran. ' +
+    'Carga la apertura con sus documentos abiertos: mnemosine opening-balance import <balanza.xml> --subledger ' +
+    '<documentos.json>. No se creó nada.',
   'root.outbox.card.title': 'Operación {index}/{total}',
   'root.outbox.card.target': 'destino:',
   'root.outbox.card.operation': 'operación:',
