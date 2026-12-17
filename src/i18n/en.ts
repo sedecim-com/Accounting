@@ -922,6 +922,8 @@ export const EN = {
   // the severance settlement
   'error.VALIDATION_ERROR.payroll.termination_reason':
     'termination_reason is invalid or missing: expected {known}. It decides whether a seniority premium is owed, which for a long-serving worker is the largest item of the severance settlement, so it has no default.',
+  'error.VALIDATION_ERROR.payroll.vacation_days_taken':
+    'vacation_days_taken_current_year is {value}: it must be a number of days, zero or more. A negative count would pay vacation days nobody accrued.',
 
   // ---- MNE-001-815 · I9 by folder, part 7b: the findings and notes of src/services/payroll (issue #151) ----
   // Rendered by the surface in its reader's language; the Spanish twin is the text each site wrote.
