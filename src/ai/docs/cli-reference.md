@@ -2465,8 +2465,8 @@ Repoint a role to another account, or create a qualified variant
 
 Arguments:
   role                     one of: activo_fijo, anticipo_clientes,
-                           anticipo_proveedores, banco, comision_bancaria, cxc…
-                           (see role list)
+                           anticipo_proveedores, banco, comision_bancaria,
+                           costo_ventas… (see role list)
   code                     account code the role should point to
 
 Options:
@@ -3884,6 +3884,7 @@ Options:
   --currency <code>                               3-letter ISO code (defaults to the entity's functional currency)
   --default-account <code>                        default expense account, by code
   --1099                                          flag the vendor for a US information return
+  --supplies-merchandise                          the vendor supplies merchandise for resale: its CFDI is asked for inventory under lleva_inventarios = perpetuos, and posts to cost of sales (5100) under directo
   --diot-party-type <04|05|15|none>               DIOT third-party type: 04 national, 05 foreign, 15 global; none = not declared (04 is inferred from a valid RFC)
   --diot-operation-type <02|03|06|07|08|85|none>  DIOT operation type (§3.1): 04 takes 02, 03, 06, 08 or 85; 05 takes 02, 03 or 07; 15 takes none (87 is implied); none = not declared
   --foreign-tax-id <id>                           a foreign supplier's tax identification number, up to 40 characters
@@ -3923,6 +3924,7 @@ Options:
   --email <address>                               new email
   --phone <number>                                new phone
   --notes <text>                                  replace the notes
+  --supplies-merchandise <yes|no>                 yes or no: whether the vendor supplies merchandise for resale (inventory under perpetuos, cost of sales under directo)
   --diot-party-type <04|05|15|none>               DIOT third-party type: 04 national, 05 foreign, 15 global; none = not declared (04 is inferred from a valid RFC)
   --diot-operation-type <02|03|06|07|08|85|none>  DIOT operation type (§3.1): 04 takes 02, 03, 06, 08 or 85; 05 takes 02, 03 or 07; 15 takes none (87 is implied); none = not declared
   --foreign-tax-id <id>                           a foreign supplier's tax identification number, up to 40 characters
@@ -10065,7 +10067,7 @@ Options:
   -q, --quiet                              identifiers only, one per line, for piping
   --period <YYYY-MM>                       month to settle (the filing is monthly)
   --form <iva|isr|all>                     which settlement to include (default: "all")
-  --ptu-paid <amount>                      PTU paid in the year (ISR), captured by a person
+  --ptu-paid <amount>                      PTU paid in the year (ISR), captured by a person; required from the May payment, 0 if none was paid
   --prior-provisional <amount>             provisional ISR already paid this year (ISR), captured by a person
   --prior-balance <amount>                 prior balance in favour (IVA) instead of the one the returns recorded with `filing record` give; needs --prior-balance-reason
   --prior-balance-reason <text>            why the prior balance is overridden, shown on its line
@@ -10075,8 +10077,8 @@ Options:
 This computes the paper. It does NOT file anything: a person reviews it and declares in the SAT portal.
 
 Examples:
-  The month IVA and ISR with their two columns and the entries behind each line:
-    mnemosine filing workpaper generate --period 2026-05
+  The month IVA and ISR with their two columns and the entries behind each line, in a year that paid no PTU:
+    mnemosine filing workpaper generate --period 2026-05 --ptu-paid 0
   Only the IVA, the whole paper (with the entries) as JSON to a file:
     mnemosine filing workpaper generate --period 2026-05 --form iva --json -o papel-2026-05.json
   The ISR with the PTU paid in the year and the provisional payments already made:
