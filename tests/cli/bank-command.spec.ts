@@ -511,14 +511,22 @@ describe('safety declarations', () => {
     // todos los cargos del periodo a la vez.
     const iva = find('bank fee post').options.find((o) => o.long === '--iva-rate');
     expect(iva?.required, '--iva-rate obligatoria').toBe(true);
+    // #1501 · The interest takes the ISR withheld AS AN AMOUNT, the one the
+    // bank's CFDI states (LISR art. 54): the bank withholds on the capital, so
+    // no rate typed here can turn the interest into that withholding.
+    const withheld = find('bank interest post').options.find((o) => o.long === '--withheld');
+    expect(withheld?.mandatory, '--withheld obligatoria').toBe(true);
+    expect(withheld?.description).toMatch(/CFDI/);
+    // `--rate` stays declared only to be refused with its remedy.
     const rate = find('bank interest post').options.find((o) => o.long === '--rate');
-    expect(rate?.required, '--rate obligatoria').toBe(true);
+    expect(rate?.mandatory, '--rate no longer mandatory').toBe(false);
+    expect(rate?.description).toMatch(/^retired: /);
     // Y no son la misma palabra: una es el IVA que el cargo trae dentro y la
     // otra la retención de ISR. Una sola grafía para las dos sería la deriva
     // de `--bank` en F05b, con un asiento cuadrado y mal como precio.
     expect(find('bank fee post').options.map((o) => o.long)).not.toContain('--rate');
+    expect(find('bank fee post').options.map((o) => o.long)).not.toContain('--withheld');
     expect(find('bank interest post').options.map((o) => o.long)).not.toContain('--iva-rate');
-    expect(rate?.description, 'dice que NO es la tasa de interés').toMatch(/NOT the interest rate/);
   });
 
   it('never offers a flag that would print a full identifier', () => {
@@ -3467,36 +3475,147 @@ describe('bank interest post · el interés BRUTO y la retención a favor', () =
     ...over,
   });
 
-  it('reconoce el ingreso por el BRUTO y la retención como pago a favor, nunca como gasto', async () => {
+  type Line = { account_id: string; debit_amount: string | null; credit_amount: string | null };
+  const linesOf = (i = 0) =>
+    (motor.asientos[i]?.lines ?? []).map((l) => {
+      const r = l as Line;
+      return [r.account_id, r.debit_amount, r.credit_amount];
+    });
+
+  it('#1501 acceptance: the declared 750.00 of the CFDI, not a rate applied to the interest', async () => {
+    // July: the statement credits 7,583.33 net. The bank's CFDI states interest
+    // of 8,333.33 and ISR withheld of 750.00 (1,000,000.00 of capital × 0.90 %
+    // ÷ 12, LISR art. 54 over the capital). Typing the legal 0.009 as a rate
+    // on the interest booked 7,652.20 of income and 68.87 of withholding.
     const r = await run(
-      ['bank', 'interest', 'post', ACC, '--period', '2026-08', '--rate', '0.0125', '-y'],
-      mundoDeFirma({ cuenta: { moneda_funcional: 'MXN' }, movimientos: [abono()] })
+      ['bank', 'interest', 'post', ACC, '--period', '2026-07', '--withheld', '750.00', '-y'],
+      mundoDeFirma({
+        cuenta: { moneda_funcional: 'MXN' },
+        movimientos: [abono({ fecha: '2026-07-31', importe: '7583.3300' })],
+      })
     );
     expect(r.errs).toEqual([]);
     expect(r.exitCode).toBe(0);
-    // 98.75 / (1 − 0.0125) = 100.0000, y la retención sale RESTANDO para que
-    // neto + retención dé el bruto exacto.
-    expect(r.out).toMatch(/BBVA MXN\s+98\.7500/);
-    expect(r.out).toMatch(/isr_retenido_a_favor\s+1\.2500/);
-    expect(r.out).toMatch(/producto_financiero\s+100\.0000/);
+    expect(linesOf()).toEqual([
+      ['GL1', '7583.3300', null],
+      ['A1145', '750.0000', null],
+      ['A4310', null, '8333.3300'],
+    ]);
+    expect(r.out).toMatch(/producto_financiero\s+8,?333\.3300/);
+    expect(r.out).not.toMatch(/7,?652\.20|68\.87/);
     expect(motor.asientos.map((a) => a.sourceType)).toEqual(['bank_interest']);
   });
 
-  it('`--rate` es la RETENCIÓN y no la tasa de interés, y la ayuda lo dice', async () => {
+  it('--rate is retired: refused as usage with the remedy, before touching the base', async () => {
     const r = await run(
-      ['bank', 'interest', 'post', ACC, '--period', '2026-08', '--rate', '12', '-y'],
+      ['bank', 'interest', 'post', ACC, '--period', '2026-07', '--rate', '0.009', '--withheld', '750', '-y'],
+      mundoDeFirma({ cuenta: { moneda_funcional: 'MXN' }, movimientos: [abono()] })
+    );
+    expect(r.exitCode).toBe(2);
+    expect((r.errs[0] as Error).message).toMatch(/--rate is retired/);
+    expect((r.errs[0] as Error).message).toMatch(/--withheld/);
+    expect(r.sql).toEqual([]);
+    expect(motor.asientos).toEqual([]);
+  });
+
+  it('--withheld 0 is a month with no withholding: no 1145 line, gross = net', async () => {
+    const r = await run(
+      ['bank', 'interest', 'post', ACC, '--period', '2026-08', '--withheld', '0', '-y'],
+      mundoDeFirma({
+        cuenta: { moneda_funcional: 'MXN' },
+        movimientos: [abono(), abono({ id: 'BT-INT2', fecha: '2026-08-15', importe: '10.0000' })],
+      })
+    );
+    expect(r.errs).toEqual([]);
+    expect(r.exitCode).toBe(0);
+    // 0 is unambiguous whatever the number of credits: none carries a withholding.
+    expect(linesOf(0)).toEqual([['GL1', '98.7500', null], ['A4310', null, '98.7500']]);
+    expect(linesOf(1)).toEqual([['GL1', '10.0000', null], ['A4310', null, '10.0000']]);
+  });
+
+  it('a single declared amount over two credits is refused: the CFDI says each one', async () => {
+    const r = await run(
+      ['bank', 'interest', 'post', ACC, '--period', '2026-08', '--withheld', '1.25', '-y'],
+      mundoDeFirma({
+        cuenta: { moneda_funcional: 'MXN' },
+        movimientos: [abono(), abono({ id: 'BT-INT2', fecha: '2026-08-15', importe: '10.0000' })],
+      })
+    );
+    expect(r.exitCode).toBe(4);
+    const msg = (r.errs[0] as Error).message;
+    expect(msg).toMatch(/BT-INT/);
+    expect(msg).toMatch(/BT-INT2/);
+    expect(msg).toMatch(/--withheld <transaction-id>=<amount>/);
+    expect(motor.asientos, 'nothing split by a guess').toEqual([]);
+  });
+
+  it('--withheld <transaction-id>=<amount> declares each credit of the month', async () => {
+    const r = await run(
+      [
+        'bank', 'interest', 'post', ACC, '--period', '2026-08',
+        '--withheld', 'BT-INT=1.25', '--withheld', 'BT-INT2=0', '-y',
+      ],
+      mundoDeFirma({
+        cuenta: { moneda_funcional: 'MXN' },
+        movimientos: [abono(), abono({ id: 'BT-INT2', fecha: '2026-08-15', importe: '10.0000' })],
+      })
+    );
+    expect(r.errs).toEqual([]);
+    expect(r.exitCode).toBe(0);
+    expect(linesOf(0)).toEqual([
+      ['GL1', '98.7500', null],
+      ['A1145', '1.2500', null],
+      ['A4310', null, '100.0000'],
+    ]);
+    expect(linesOf(1)).toEqual([['GL1', '10.0000', null], ['A4310', null, '10.0000']]);
+  });
+
+  it('a credit with no declared withholding is refused, and so is an id that is not one', async () => {
+    const twoCredits = [abono(), abono({ id: 'BT-INT2', fecha: '2026-08-15', importe: '10.0000' })];
+    const missing = await run(
+      ['bank', 'interest', 'post', ACC, '--period', '2026-08', '--withheld', 'BT-INT=1.25', '-y'],
+      mundoDeFirma({ cuenta: { moneda_funcional: 'MXN' }, movimientos: twoCredits })
+    );
+    expect(missing.exitCode).toBe(4);
+    expect((missing.errs[0] as Error).message).toMatch(/BT-INT2/);
+    expect(motor.asientos, 'a missing amount is never read as 0').toEqual([]);
+
+    const foreign = await run(
+      [
+        'bank', 'interest', 'post', ACC, '--period', '2026-08',
+        '--withheld', 'BT-INT=1.25', '--withheld', 'BT-INT2=0', '--withheld', 'BT-OTRO=5', '-y',
+      ],
+      mundoDeFirma({ cuenta: { moneda_funcional: 'MXN' }, movimientos: twoCredits })
+    );
+    expect(foreign.exitCode).toBe(4);
+    expect((foreign.errs[0] as Error).message).toMatch(/BT-OTRO/);
+    expect(motor.asientos).toEqual([]);
+  });
+
+  it('mixing a bare amount with per-credit amounts, or naming a credit twice, is usage', async () => {
+    const mixed = await run(
+      ['bank', 'interest', 'post', ACC, '--period', '2026-08', '--withheld', '1.25', '--withheld', 'BT-INT2=0', '-y'],
       mundoDeFirma({ cuenta: { moneda_funcional: 'MXN' } })
     );
-    // Teclear la tasa anual del pagaré donde va la retención es el error que
-    // de verdad se comete, y sale como uso antes de tocar la base.
-    expect(r.exitCode).toBe(2);
-    expect((r.errs[0] as Error).message).toMatch(/--rate goes between 0 and 1/);
-    expect(r.sql).toEqual([]);
+    expect(mixed.exitCode).toBe(2);
+    expect(mixed.sql).toEqual([]);
+    const twice = await run(
+      ['bank', 'interest', 'post', ACC, '--period', '2026-08', '--withheld', 'BT-INT=1', '--withheld', 'BT-INT=2', '-y'],
+      mundoDeFirma({ cuenta: { moneda_funcional: 'MXN' } })
+    );
+    expect(twice.exitCode).toBe(2);
+    expect((twice.errs[0] as Error).message).toMatch(/BT-INT/);
+    const malformed = await run(
+      ['bank', 'interest', 'post', ACC, '--period', '2026-08', '--withheld', '0.9%', '-y'],
+      mundoDeFirma({ cuenta: { moneda_funcional: 'MXN' } })
+    );
+    expect(malformed.exitCode).toBe(2);
+    expect(malformed.sql).toEqual([]);
   });
 
   it('un movimiento de interés que SACA dinero no se contabiliza al revés', async () => {
     const r = await run(
-      ['bank', 'interest', 'post', ACC, '--period', '2026-08', '--rate', '0', '-y'],
+      ['bank', 'interest', 'post', ACC, '--period', '2026-08', '--withheld', '0', '-y'],
       mundoDeFirma({ cuenta: { moneda_funcional: 'MXN' }, movimientos: [abono({ importe: '-40.0000' })] })
     );
     expect(r.out).toMatch(/\[signo-contrario\]/);
