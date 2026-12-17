@@ -120,6 +120,24 @@ jobs:
           PR_AUTHOR: ${{ github.event.pull_request.user.login }}
           PR_CREATED_AT: ${{ github.event.pull_request.created_at }}
 
+  # THE PROMOTION FLOW OF ADR-0008 (MNE-001-251): a pull request to release
+  # comes from develop, one to main comes from release. Other bases pass, so
+  # the check can be required on release and main without blocking work PRs.
+  # The refs travel through `env:`: a branch name is written by whoever opens
+  # the pull request. Making this check required is a ruleset of the owner.
+  branch-flow:
+    name: Branch flow
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: bash scripts/branch-flow.sh
+        env:
+          BASE_REF: ${{ github.event.pull_request.base.ref }}
+          HEAD_REF: ${{ github.event.pull_request.head.ref }}
+          BASE_REPO: ${{ github.event.pull_request.base.repo.full_name }}
+          HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+
   unit:
     name: Pruebas unitarias
     runs-on: ubuntu-latest

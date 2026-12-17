@@ -34,7 +34,7 @@ for key in DATABASE_URL MIGRATION_DATABASE_URL TEST_ADMIN_DATABASE_URL; do
   [ -z "$value" ] || export "$key=$value"
 done
 
-GATES="typecheck typecheck-tests lint icu unit plan catalog corpus history openapi ux language repo-map manifest build integration restore isolation eval commit-subjects"
+GATES="typecheck typecheck-tests lint icu unit plan catalog corpus history openapi ux language repo-map manifest build integration restore isolation eval commit-subjects branch-flow"
 
 VERBOSE=0
 INTEGRATION=1
@@ -194,6 +194,8 @@ skip_gate eval            "needs a provider key and writes docs/evals/; runs in 
 # ci-skip: git fetch --no-tags origin "+refs/heads/$BASE_REF:refs/remotes/origin/$BASE_REF" — setup of the commit-subjects step below: it fetches the pull request's base ref (CI job «Commit subjects»)
 # ci-skip: npx tsx scripts/language/commit-subjects.ts --range "origin/$BASE_REF..$HEAD_SHA" — judges a pull request's own commits and its title, read from the pull_request event (base ref, head sha, title, creation date); outside a PR there is no range, and the lint fails closed on an empty one (CI job «Commit subjects»)
 skip_gate commit-subjects "needs a pull_request event (range, title, creation date); runs in CI"
+# ci-skip: bash scripts/branch-flow.sh — judges a pull request's base and head refs against ADR-0008, read from the pull_request event; outside a PR there are no refs, and the script fails closed (CI job «Branch flow»; tests/scripts/branch-flow.spec.ts feeds it synthetic events)
+skip_gate branch-flow     "needs a pull_request event (base and head refs); runs in CI"
 
 echo
 if [ ${#FAILED[@]} -gt 0 ]; then
