@@ -786,6 +786,8 @@ export const EN = {
   // pre-registration-service.ts
   'error.PROVEEDOR_NUEVO_SIN_AUTORIZAR':
     'The CFDI is issued by "{name}" (RFC {rfc}), who is not in this entity\'s vendor catalog. Posting it here would register the counterparty with the name and RFC the XML carries (master data written by a third party, approved by no one) and then recognize the liability in the ledger. Two ways out: register the vendor yourself with `mnemosine vendor create --tax-id {rfc}` and run again (the pre-registration will find it by RFC); or repeat the command with --allow-new-vendor if you accept creating it as the receipt states it.',
+  'error.PROVEEDOR_NUEVO_SIN_AUTORIZAR.similar_vendor':
+    'The CFDI is issued by "{name}" (RFC {rfc}), who is not in this entity\'s vendor catalog. Vendor {number} «{similar}» ({similarRfc, select, none {no RFC on file} other {RFC {similarRfc}}}) has a similar name, but the RFC on the CFDI is what identifies its issuer, so nothing was booked to it. If it is the same company and its RFC on file is wrong or missing, correct it with `mnemosine vendor tax set {number} --tax-id {rfc} --reason <why>` and run again. Otherwise register the issuer with `mnemosine vendor create --tax-id {rfc}` and run again, or repeat the command with --allow-new-vendor if you accept creating it as the receipt states it.',
   'error.AP_ACCOUNT_MISSING':
     'The entity has no account for the role "cxp" (vendors). Seed the books with: mnemosine init --section identity',
   'error.MISSING_ROLE_ACCOUNT.seed_identity':
@@ -920,6 +922,8 @@ export const EN = {
   // the severance settlement
   'error.VALIDATION_ERROR.payroll.termination_reason':
     'termination_reason is invalid or missing: expected {known}. It decides whether a seniority premium is owed, which for a long-serving worker is the largest item of the severance settlement, so it has no default.',
+  'error.VALIDATION_ERROR.payroll.vacation_days_taken':
+    'vacation_days_taken_current_year is {value}: it must be a number of days, zero or more. A negative count would pay vacation days nobody accrued.',
 
   // ---- MNE-001-815 · I9 by folder, part 7b: the findings and notes of src/services/payroll (issue #151) ----
   // Rendered by the surface in its reader's language; the Spanish twin is the text each site wrote.
@@ -3340,6 +3344,16 @@ export const EN = {
   'policy.received_credit_note_cost.option.bill_accounts': 'The accounts the bill debited: the note reverses what was booked',
   'policy.received_credit_note_cost.option.purchase_returns': 'Purchase returns and discounts (5200): what vendors give back is shown apart',
 
+  'policy.received_credit_note_spread.question': 'When a vendor\'s credit note names several of your bills, how is it spread over them?',
+  'policy.received_credit_note_spread.impact': 'Governs a received credit note posted from the inbox (`bill inbox run`) that names more than one bill of the entity. With "hold" it waits in the inbox naming its bills. With "pro_rata_by_total" each bill takes a share in proportion to its total; with "oldest_first" the oldest bill takes all it owes first. Each share lowers its bill and takes its VAT out of where that bill\'s VAT is, in one entry per bill. A note on one bill posts the same under any answer.',
+  'policy.received_credit_note_spread.rationale': 'LIVA art. 7 asks the note to state the consideration and the VAT restituted and to identify the original invoices, and the receiver takes that VAT off the creditable VAT of the month. A note over several invoices identifies them but does not say how much of it belongs to each. Spreading it by a rule nobody chose could lower the wrong bill and move VAT out of the wrong month\'s credit; holding it moves nothing until the firm chooses or asks the vendor for one note per invoice.',
+  'policy.received_credit_note_spread.why': 'A vendor sometimes grants one rebate over several invoices. The CFDI lists them but does not break the rebate down, so the share of each is a criterion of your firm.',
+  'policy.received_credit_note_spread.what': 'When you run such a note from the inbox, I spread it over its bills as you choose here, lower each one by its share and take that share\'s VAT out of where its bill\'s VAT is. Until you choose, the note waits and names its bills.',
+  'policy.received_credit_note_spread.if_skipped': 'A note over several bills waits in the inbox, naming them.',
+  'policy.received_credit_note_spread.option.hold': 'Hold it: the note waits and names its bills until someone decides',
+  'policy.received_credit_note_spread.option.pro_rata_by_total': 'In proportion to each bill\'s total, the last bill taking the remainder cent',
+  'policy.received_credit_note_spread.option.oldest_first': 'Oldest bill first: each takes all it owes before the next',
+
   'policy.employment_subsidy_paid_treatment.question':
     'The employment subsidy over the ISR that was handed to the worker in cash (the rule before 1 May 2024): a receivable from the tax authority or an expense of the firm?',
   'policy.employment_subsidy_paid_treatment.impact':
@@ -4788,13 +4802,17 @@ export const EN = {
   'credit_note.received.refusal.not_credit_note': 'CFDI {note} is type {type} with TipoRelacion {relation}. Only a type E with TipoRelacion 01 (credit note) or 03 (return) is posted against a bill.',
   'credit_note.received.refusal.note_foreign_currency': 'Credit note {note} is in {currency}. A received credit note is posted only when it and its bill are in the entity\'s currency; this one waits for a person.',
   'credit_note.received.refusal.other_taxes': 'Credit note {note} carries a tax other than transferred VAT (IEPS, a local tax or a withholding). It waits for a person.',
-  'credit_note.received.refusal.related_bills': 'Credit note {note} has to name exactly one bill of this entity among its related CFDI, and it names {count}.',
+  'credit_note.received.refusal.related_bills': 'Credit note {note} has to name at least one bill of this entity among its related CFDI, and it names {count}.',
   'credit_note.received.refusal.bill_foreign_currency': 'Bill {bill} is in {currency}. Credit note {note} is posted only when it and its bill are in the entity\'s currency; it waits for a person.',
   'credit_note.received.refusal.other_vendor': 'Credit note {note} was issued by {issuer}, and bill {bill} belongs to vendor {vendor}. A credit note lowers only a bill of its own issuer.',
   'credit_note.received.refusal.bill_not_payable': 'Bill {bill} is "{status}". Credit note {note} is posted only against a bill that is {payable}.',
   'credit_note.received.refusal.release_not_recorded': 'A payment applied to bill {bill} did not record the VAT it released, so what the bill still has in pending VAT cannot be known. Credit note {note} waits for a person.',
   'credit_note.received.refusal.exceeds_balance': 'Credit note {note} is for {total} and bill {bill} owes {due}. A credit note larger than the balance of its bill is not posted.',
   'credit_note.received.refusal.vat_out_of_proportion': 'Credit note {note} carries {vat} of VAT, and in the proportion of bill {bill} it would carry {expected}. A bill with more than one VAT rate does not say which part the note lowers; it waits for a person.',
+  'credit_note.received.refusal.spread_on_hold': 'Credit note {note} names {count} bills of this entity ({bills}) and does not say how much of it goes to each. It waits until the firm chooses how a note over several bills is spread: mnemosine pending define {key} pro_rata_by_total (or oldest_first).',
+  'credit_note.received.refusal.exceeds_balances': 'Credit note {note} is for {total} and bills {bills} owe {due} together. A credit note larger than what its bills owe is not posted.',
+  'credit_note.received.refusal.share_exceeds_balance': 'Credit note {note} puts {share} on bill {bill} under received_credit_note_spread = {spread}, and that bill owes {due}. A share larger than the balance of its bill is not posted; the note waits for a person.',
+  'credit_note.received.refusal.share_vat_out_of_proportion': 'Credit note {note} puts {share} with {vat} of VAT on bill {bill} under received_credit_note_spread = {spread}, and in the proportion of that bill the share would carry {expected}. Bills with different VAT rates do not say which part of the note each one takes; it waits for a person.',
   'credit_note.received.refusal.capitalised_line': 'Bill {bill} has a line on an account with the role {role}. Credit note {note} would lower an asset and not an expense; it waits for a person.',
   'credit_note.received.closed_period': 'Credit note {note} is dated {date}, in a period that is closed. It waits until the closed-period policy is answered: mnemosine pending define cfdi_periodo_cerrado periodo_actual',
   // ---- MNE-001-897 · an issued type E posted by `cfdi post` as a customer credit note (issue #1074) ----
