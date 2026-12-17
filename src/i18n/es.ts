@@ -1631,21 +1631,23 @@ export const ES: Record<keyof typeof EN, string> = {
     "Registrarlo como se declaró, con un aviso en la lista de verificación del cierre",
 
   'policy.inventory_method.question':
-    '¿La empresa lleva inventarios perpetuos?',
+    '¿Qué sistema de inventarios lleva la empresa para su mercancía?',
   'policy.inventory_method.impact':
-    'Si los lleva, las compras de mercancía van a inventario y el costo se reconoce al vender. Si no, van directo a costo. Cambia la póliza de cada compra de mercancía o materia prima.',
+    'Gobierna los CFDI recibidos de mercancía. Perpetuos: un CFDI de un proveedor marcado como de mercancía, sea cual sea su importe, y cualquier CFDI que alcance el umbral de capitalización se detienen con inventario (1140) entre las respuestas; nada llega a la 1140 sin una persona, y ninguna venta postea su costo todavía. Periódico o sin control de inventarios: una compra a un proveedor marcado como de mercancía va a costo de ventas (5100) sin pregunta, y no se ofrece inventario; el ajuste de fin de año al inventario contado todavía no se postea. Un proveedor sin marcar conserva su cuenta de gasto en las tres.',
   'policy.inventory_method.rationale':
-    'Mientras no se defina se pregunta caso por caso; el valor por omisión evita inventar inventarios.',
+    'La LISR art. 76 fr. XIV obliga a la empresa a llevar el control de inventarios conforme al sistema de inventarios perpetuos, y el CFF art. 55 fr. IV permite la determinación presuntiva cuando no se lleva. El valor por omisión no postea nada sin una persona: sólo añade inventario a las respuestas de un CFDI de mercancía detenido.',
   'policy.inventory_method.why':
-    'Si llevas inventarios perpetuos, una compra de mercancía va a inventario y el costo se reconoce cuando vendes. Si no, va directo a costo de ventas. La factura se ve idéntica en los dos casos.',
+    'La ley pide inventarios perpetuos (LISR art. 76 fr. XIV). La variación periódica del RLISR art. 83 sólo la pueden usar las actividades que lista la regla 3.3.3.2 de la RMF: hospedaje, salones de belleza y peluquerías que proporcionan bienes, y elaboración y venta de pan, pasteles y canapés. La factura se ve idéntica en los dos casos: sólo tú sabes cuál lleva la empresa.',
   'policy.inventory_method.what':
-    'Cambia la póliza de cada compra de mercancía o materia prima.',
+    'Con inventarios perpetuos detengo cada factura de un proveedor marcado como de mercancía, y cada una que alcance el umbral de capitalización, con inventario entre sus respuestas. Con inventarios periódicos o sin ellos, una compra a un proveedor marcado como de mercancía va a costo de ventas (5100). Todavía no posteo el costo de una venta ni el ajuste de fin de año al conteo.',
   'policy.inventory_method.if_skipped':
-    'Te pregunto caso por caso en cada compra de mercancía, lo que es seguro pero repetitivo.',
+    'Trabajo con inventarios perpetuos: una factura de un proveedor marcado como de mercancía, o una que alcance el umbral de capitalización, se detiene con inventario entre sus respuestas, y nada llega a inventario hasta que alguien la contesta.',
   'policy.inventory_method.option.perpetuos':
-    'Sí: compras a inventario, costo al vender',
+    'Perpetuos (LISR art. 76 fr. XIV): las compras de mercancía se ofrecen a inventario (1140); el costo de una venta todavía no se postea',
+  'policy.inventory_method.option.periodico':
+    'Periódico (RLISR art. 83, sólo para las actividades de la regla 3.3.3.2 de la RMF): una compra a un proveedor marcado como de mercancía va a costo de ventas (5100) como compra del año; el ajuste de fin de año al conteo todavía no se postea',
   'policy.inventory_method.option.directo':
-    'No: una compra a un proveedor marcado como de mercancía va a costo de ventas (5100); las demás, a su cuenta de gasto',
+    'Sin control de inventarios: una compra a un proveedor marcado como de mercancía va a costo de ventas (5100); las demás, a su cuenta de gasto',
 
   'policy.cfdi_from_closed_period.question':
     'Un CFDI de un periodo ya cerrado: ¿en qué periodo se registra?',
@@ -9704,7 +9706,7 @@ export const ES: Record<keyof typeof EN, string> = {
   'help.vendor.create.option.default_account': 'cuenta de gasto por omisión, por código',
   'help.vendor.create.option.is_1099': 'marca al proveedor para una declaración informativa de EE. UU.',
   'help.vendor.create.option.supplies_merchandise':
-    'el proveedor surte mercancía para reventa: su CFDI pregunta por inventario con lleva_inventarios = perpetuos, y va a costo de ventas (5100) con directo',
+    'el proveedor surte mercancía para reventa: su CFDI pregunta por inventario con lleva_inventarios = perpetuos, y va a costo de ventas (5100) con periodico o directo',
   'help.vendor.create.option.json': 'salida en JSON',
   'help.vendor.edit.description':
     'Cambia los datos no bancarios de un proveedor y su identidad en la DIOT (el identificador fiscal es `vendor tax set`), y deja un registro de auditoría',
@@ -9715,7 +9717,7 @@ export const ES: Record<keyof typeof EN, string> = {
   'help.vendor.edit.option.phone': 'nuevo teléfono',
   'help.vendor.edit.option.notes': 'reemplaza las notas',
   'help.vendor.edit.option.supplies_merchandise':
-    'yes o no: si el proveedor surte mercancía para reventa (inventario con perpetuos, costo de ventas con directo)',
+    'yes o no: si el proveedor surte mercancía para reventa (inventario con perpetuos, costo de ventas con periodico o directo)',
   'help.vendor.edit.option.reason': 'por qué se hizo el cambio; queda en el rastro de auditoría',
   'help.vendor.terms.description': 'Condiciones de pago',
   'help.vendor.terms.set.description':
