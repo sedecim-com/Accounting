@@ -2333,7 +2333,7 @@ Arguments:
   code                     account code or id
   pairs                    key=value: allow-manual, header, control-account,
                            require-subsidiary, currency, monetary,
-                           cash-flow-activity
+                           cash-flow-activity, iva-credit
 
 Options:
   -e, --entity <idOrName>  legal entity to operate on (defaults to the active
@@ -2352,6 +2352,8 @@ Examples:
   mnemosine account set 1112 currency=USD --dry-run
   # A dollar advance is not a monetary item: it keeps its historical rate at the close.
   mnemosine account set 1150 monetary=false
+  # The VAT paid on this expense serves only exempt acts: never credited (LIVA art. 5o. fr. V inc. b).
+  mnemosine account set 6300 iva-credit=exempt_only --reason "Gasto exclusivo de la renta de casa habitacion"
 ```
 
 ### `mnemosine account balance` (alias: saldo)
@@ -4370,6 +4372,7 @@ Keys accepted in --line (key=value pairs separated by ";"; "_" and "-" are the s
   description   free text for the line
   cost-center   cost center id
   project       project id
+  iva-credit    taxed_only, exempt_only or mixed: the acts this line serves, over its account (LIVA art. 5o. fr. V; settings:manage)
 
 
 Examples:
@@ -4392,7 +4395,8 @@ Options:
 
 Commands:
   set|fijar [options] <bill>  Re-code one line of a bill that has not been
-                              approved yet
+                              approved yet, or state its VAT destination on any
+                              live bill
   help [command]              display help for command
 ```
 
@@ -4401,29 +4405,38 @@ Commands:
 ```
 Usage: mnemosine bill line set|fijar [options] <bill>
 
-Re-code one line of a bill that has not been approved yet
+Re-code one line of a bill that has not been approved yet, or state its VAT
+destination on any live bill
 
 Arguments:
-  bill                     bill number, vendor invoice number or id
+  bill                        bill number, vendor invoice number or id
 
 Options:
-  -e, --entity <idOrName>  legal entity to operate on (defaults to the active
-                           one)
-  -t, --tenant <id>        tenant (firm) whose data to scope to
-  -u, --user <email>       acting user, for attribution and permissions
-  --line <n>               line number to change
-  --account <code>         expense account, by code
-  --cost-center <id>       cost center id
-  --project <id>           project id
-  --description <text>     line description
-  -y, --yes                skip the confirmation prompt
-  -h, --help               display help for command
+  -e, --entity <idOrName>     legal entity to operate on (defaults to the active
+                              one)
+  -t, --tenant <id>           tenant (firm) whose data to scope to
+  -u, --user <email>          acting user, for attribution and permissions
+  --line <n>                  line number to change
+  --account <code>            expense account, by code
+  --cost-center <id>          cost center id
+  --project <id>              project id
+  --description <text>        line description
+  --iva-credit <destination>  taxed_only, exempt_only or mixed: the acts this
+                              line serves, over its account (LIVA art. 5o. fr.
+                              V); empty follows the account. Any live bill;
+                              needs settings:manage
+  --reason <text>             why the VAT destination changes; recorded in the
+                              audit trail
+  -y, --yes                   skip the confirmation prompt
+  -h, --help                  display help for command
 
 Examples:
   # Re-code line 2 to utilities; only a bill that is not approved yet accepts this.
   mnemosine bill line set BILL-2026-00007 --line 2 --account 6130
   # Re-code it and fix its text in the same call.
   mnemosine bill line set BILL-2026-00007 --line 2 --account 6130 --description "Energia electrica de la bodega"
+  # This line serves only exempt acts, whatever its account says: its VAT is not credited (any live bill).
+  mnemosine bill line set BILL-2026-00007 --line 1 --iva-credit exempt_only --reason "Renta de la casa habitacion"
 ```
 
 ### `mnemosine bill approve` (alias: aprobar)
@@ -10952,8 +10965,9 @@ Commands:
   edit|editar [options] <employee>  Correct what the payroll CFDI states of one
                                     employee: fiscal postal code, risk class,
                                     work state, integrated daily wage, RFC,
-                                    CURP, NSS; or record a US employee's new
-                                    Form W-4
+                                    CURP, NSS; declare a Mexican employee's
+                                    minimum-wage zone; or record a US employee's
+                                    new Form W-4
   opening-ytd|acumulado-inicial     Wages a US worker was paid in a year before
                                     payroll ran here, which count toward the
                                     yearly caps
@@ -11066,8 +11080,8 @@ Examples:
 Usage: mnemosine employee edit|editar [options] <employee>
 
 Correct what the payroll CFDI states of one employee: fiscal postal code, risk
-class, work state, integrated daily wage, RFC, CURP, NSS; or record a US
-employee's new Form W-4
+class, work state, integrated daily wage, RFC, CURP, NSS; declare a Mexican
+employee's minimum-wage zone; or record a US employee's new Form W-4
 
 Arguments:
   employee                                 employee number or id
@@ -11085,6 +11099,7 @@ Options:
   --risk-class <class>                     work risk class, 1 to 5 (99 if it does not apply)
   --work-state <key>                       the state where the employee works: the SAT's key for a Mexican employee (JAL, CMX, NLE…), the two-letter code for a US one (TX, CA, NY…)
   --sbc <amount>                           integrated daily wage (SBC), such as 524.66: the base of the IMSS quotas and the SalarioDiarioIntegrado of the payroll CFDI
+  --minimum-wage-zone <zone>               general | northern_border: the minimum-wage area where a Mexican employee works, when it is not the entity's; it measures their IMSS old-age band (LSS art. 28, LFT art. 92)
   --file <path>                            JSON object with "rfc", "curp" and/or "nss": identifiers never go on the command line
   --w4 <path>                              JSON file with the Form W-4 the employee furnished; it replaces the one on file from its effective_from (default: today), and the audit trail keeps the old one
   --reason <text>                          justification recorded in the audit trail
@@ -11096,6 +11111,8 @@ Examples:
     mnemosine employee edit E-0042 --postal-code 76028 --reason "Tax status certificate of November"
   The risk class and the state where the employee works:
     mnemosine employee edit E-0042 --risk-class 2 --work-state QUE
+  A worker of a border entity who works in the general zone:
+    mnemosine employee edit E-0042 --minimum-wage-zone general --reason "Works at the Querétaro plant"
   RFC, CURP and NSS from a file, a JSON object with "rfc", "curp" and "nss", so they never reach shell history:
     mnemosine employee edit E-0042 --file ana-ids.json
   A US employee's new Form W-4, a JSON object with its fields, such as "form_year" and "filing_status":

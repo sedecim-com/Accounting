@@ -44,17 +44,76 @@ cumplir). Consecuencias de registro:
   bienes … deducirá, en el ejercicio en que esto ocurra, la parte aún no
   deducida», actualizada por el factor del párrafo siguiente. Por eso el papel
   del pago provisional (`filing workpaper generate --form isr`) deja fuera de
-  los ingresos nominales las cuentas de ese rol y las muestra aparte. La
-  ganancia fiscal de cada venta (el precio menos el monto original pendiente de
-  deducir, actualizado por INPC) la dará la cédula por venta de la
-  MNE-001-1045, que todavía no existe: mientras tanto, cada venta del año hasta
-  el mes del pago bloquea el papel con `ISR-WP-ASSET-SALE-FISCAL-GAIN`, que
-  nombra el activo, la fecha, el precio y el resultado contable, y un
-  movimiento de esas cuentas que no es una venta de `asset dispose` (ni su
-  reversa por `asset restore`) lo bloquea con `ISR-WP-ASSET-GAIN-UNTRACED`.
-  Una venta deshecha con `asset restore` dentro del mismo rango no cuenta. Una
-  pérdida fiscal es deducción de la declaración anual, nunca una resta a los
-  ingresos nominales.
+  los ingresos nominales las cuentas de ese rol y las muestra aparte, y en su
+  lugar suma la ganancia fiscal de cada venta del año hasta el mes del pago,
+  que da una cédula por activo vendido (MNE-001-1045,
+  `src/services/fiscal/asset-sale-tax-schedule.ts`; no postea nada y la lee
+  también el papel anual). La cédula sigue el art. 31 en el mismo texto (copia
+  del sitio de la Cámara de Diputados descargada el 2026-12-15): el monto
+  original de la inversión (el costo de adquisición), menos lo que dedujo el
+  libro fiscal (su columna de `asset book diff`), da «la parte aún no
+  deducida», y «Los contribuyentes ajustarán la deducción determinada en los
+  términos de los párrafos primero y sexto de este artículo, multiplicándola
+  por el factor de actualización correspondiente al periodo comprendido desde
+  el mes en el que se adquirió el bien y hasta el último mes de la primera
+  mitad del periodo en el que el bien haya sido utilizado durante el ejercicio
+  por el que se efectúe la deducción»; «Cuando sea impar el número de meses
+  comprendidos en el periodo en el que el bien haya sido utilizado en el
+  ejercicio, se considerará como último mes de la primera mitad de dicho
+  periodo el mes inmediato anterior al que corresponda la mitad del periodo».
+  El factor es el del art. 6 fr. II, «dividiendo el Índice Nacional de Precios
+  al Consumidor del mes más reciente del periodo, entre el citado índice
+  correspondiente al mes más antiguo de dicho periodo», a cuatro decimales, y
+  nunca menor que 1: el CFF art. 17-A (https://www.diputados.gob.mx/LeyesBiblio/pdf/CFF.pdf,
+  «Última Reforma DOF 09-04-2026», misma copia) dice que «Cuando el resultado
+  de la operación a que se refiere el primer párrafo de este artículo sea
+  menor a 1, el factor de actualización que se aplicará … a los valores de
+  bienes u operaciones de que se traten, será 1». La cédula da el monto
+  original, lo deducido, lo pendiente, el periodo de uso, el mes del factor,
+  el factor, lo actualizado, el precio sin IVA y la ganancia (o la pérdida,
+  negativa). El periodo de uso del año de la venta va de enero (o del mes en
+  que el activo empezó a depreciarse) al último mes que deprecia
+  `asset_disposal_month_depreciation`: el mes anterior a la venta por
+  omisión, que es el de meses completos del primer párrafo del art. 31 y da el
+  factor menor y la ganancia mayor; el mes de la venta con
+  `through_disposal_month`, o cuando ese mes ya tiene renglón. Sin poder
+  calcularla, la venta bloquea el papel con `ISR-WP-ASSET-SALE-FISCAL-GAIN`,
+  que nombra el activo, la fecha, el precio, el resultado contable y el
+  motivo: ningún mes de uso en el año, uno solo (su mitad cae fuera del
+  periodo), un INPC que falta o en otra base, el activo con renglones vivos
+  en el libro que el panel no contabiliza, meses que el libro contabilizado
+  corrió sin renglón fiscal, o un activo que se depreciaba antes del año de
+  la venta sin renglón fiscal de su primer mes (lo deducido en declaraciones
+  anteriores no está en el sistema). No modela el tope de automóviles ni las
+  inversiones parcialmente deducibles del art. 36 (MNE-001-916), cuya
+  ganancia el art. 31 mide de otro modo. Un movimiento de esas cuentas que no
+  es una venta de `asset dispose` (ni su reversa por `asset restore`)
+  bloquea el papel con `ISR-WP-ASSET-GAIN-UNTRACED`. Una venta deshecha con
+  `asset restore` dentro del mismo rango no cuenta. Una pérdida fiscal es
+  deducción de la declaración anual, nunca una resta a los ingresos
+  nominales.
+- **Ingresos que no son acumulables para el ISR (rol
+  `ingreso_no_acumulable_isr`):** en libros son ingreso, pero no entran a los
+  ingresos nominales del pago provisional (revisión de decisiones #1507). La
+  LISR (mismo texto de la Cámara de Diputados, «Última Reforma DOF
+  13-11-2026»): art. 14, «Los ingresos nominales a que se refiere este
+  artículo serán los ingresos acumulables, excepto el ajuste anual por
+  inflación acumulable»; art. 16, último párrafo, «No serán acumulables para
+  los contribuyentes de este Título, los ingresos por dividendos o utilidades
+  que perciban de otras personas morales residentes en México». Qué cuenta
+  lleva esos ingresos lo decide el administrador de la entidad, no el sistema:
+  ninguna siembra mapea el rol (`account role seed` no lo toca), y se asigna
+  cuenta por cuenta con `account role set ingreso_no_acumulable_isr <cuenta>
+  --qualifier <nombre>`, un calificador por cuenta, que deja su fila de
+  auditoría. El papel del pago provisional (`filing workpaper generate --form
+  isr`) deja fuera de los ingresos nominales las cuentas de ingresos con ese
+  rol y las lista con el aviso `ISR-WP-NON-ACCUMULABLE`: cuenta, nombre y lo
+  que movió en el año hasta el mes del pago (abonos menos cargos, sin la
+  póliza de cierre). Todo lo que la cuenta movió queda fuera, así que en ella
+  sólo van esos ingresos. Sin el rol, todas las cuentas de ingresos entran,
+  como antes. Una cuenta que no es de ingresos no cambia nada aunque lleve el
+  rol, y una cuenta de mayor no arrastra a sus subcuentas: se marca la cuenta
+  que recibe las pólizas.
 - **Ingreso por avance de obra (D-2):** requiere medir el grado de avance —
   registro solo con confirmación del usuario.
 - **ONIF 7** (30-ago-2024, en el libro NIF 2026): orientación NO obligatoria
@@ -393,6 +452,129 @@ razonable menos costos de disposición y valor de uso): el exceso es pérdida
 por deterioro — Cargo Resultados · Abono Deterioro acumulado (complementaria
 del activo), y la depreciación futura se recalcula. Es estimación con juicio:
 propón solo con confirmación del usuario.
+
+## B-3 — Estado de resultado integral: presentación (resumen propio)
+
+Resumen propio, en nuestras palabras: no copia texto del CINIF. Por decisión
+del dueño del 17-dic-2026 (#1308), la NIF se vende y su texto no entra al
+corpus; se resume lo que pide, con el número de párrafo sólo donde se leyó en
+una fuente abierta del CINIF. Hay dos normas, y no se mezclan.
+
+**La NIF B-3 vigente** (desde el 1-ene-2013; rige hasta que entra la nueva).
+Su texto está sólo en el libro NIF 2026, de pago: la página del libro,
+https://www.cinif.org.mx/info_libro2026.php (leída el 2026-12-17), dice que el
+libro la incluye. **Ningún número de párrafo de la B-3 vigente se verificó en
+fuente abierta**, y aquí no se cita ninguno. Lo que se sabe de ella, y de
+dónde:
+- Desde 2013 los ORI van enseguida de la utilidad o pérdida neta, existe el
+  resultado integral (de ahí el nombre del estado) y ya no se segregan
+  partidas no ordinarias: lo cuenta la introducción del proyecto de la nueva
+  B-3 (párr. IN2, fuente abajo).
+- Tiene el rubro «resultado integral de financiamiento» (RIF), que la nueva
+  elimina (proyecto, IN8). Que el RIF agrupa intereses, fluctuaciones
+  cambiarias y REPOMO es resumen del corpus (niif-marco-presentacion, NIC 1,
+  «vs NIF mexicanas»), no texto leído.
+- Costos y gastos por función o por naturaleza, y uno o dos estados: resumen
+  del corpus (niif-pymes-convergencia, B-3 ↔ NIC 1), no texto leído. La
+  utilidad de operación es opcional y, si se presenta, deja fuera el RIF y la
+  participación en otras entidades: resumen del corpus
+  (niif-ingresos-arrendamientos), no texto leído.
+- Qué renglones pide la B-3 vigente a cada clasificación, sus niveles mínimos
+  y dónde pone la PTU y los otros ingresos y gastos: **no se verificó en
+  fuente abierta**. No lo digas como norma.
+
+**La nueva NIF B-3** (para ejercicios desde el 1-ene-2028; aplicación
+anticipada desde el 1-ene-2027 sólo junto con la nueva NIF B-1, párr. 70.1).
+Leída en el proyecto para auscultación del 31-jul-2025, que el CINIF publica
+en abierto: https://www.cinif.org.mx/uploads/NIF_B-3_proyecto_auscultacion.pdf
+(sha256 2b9c80cc15bdfb529529989437ff2716d026a06085451a5a63c489485eefe2e0,
+leído el 2026-12-17). Es proyecto: el texto promulgado en dic-2025 está en el
+libro NIF 2026 y no se verificó en fuente abierta, así que un número de abajo
+pudo cambiar al promulgarse. Lo que pide, por párrafo del proyecto:
+- **Uno o dos estados (51.6).** Dos: el estado de resultados, hasta la
+  utilidad o pérdida neta, y el estado de otros resultados integrales, que
+  parte de esa cifra, presenta los ORI y la participación en los ORI de otras
+  entidades y cierra con el resultado integral. O uno solo, con las dos partes
+  seguidas. Sin ORI en el periodo basta el estado de resultados, salvo que un
+  comparativo se haya presentado en un solo estado (51.7). Es política
+  contable: se usa con consistencia y cambiarla es retrospectivo por la NIF
+  B-1 (51.8).
+- **Cinco categorías (52.1.1; IN7):** operación, inversión, financiamiento,
+  impuestos a la utilidad y operaciones discontinuadas. Operación es la
+  residual: lo de las actividades principales y lo que no cabe en otra,
+  frecuente o no (52.2.1); lleva las ventas o ingresos netos de descuentos,
+  bonificaciones y devoluciones (52.2.4), los costos y gastos de operación, y
+  los otros ingresos, costos y gastos (52.2.2, 52.2.7). Inversión: lo de las
+  inversiones permanentes, el efectivo y sus equivalentes y los activos que
+  rinden por sí solos (52.3.1). Financiamiento: lo de los pasivos que sólo
+  obtienen financiamiento, y el interés de los demás pasivos cuando una NIF
+  pide determinarlo (52.4.4, 52.4.6). El RIF desaparece: cada partida suya va
+  a la categoría de la partida que la originó (IN8). Quien invierte o financia
+  a clientes como actividad principal lo lleva a operación (52.1.2, 52.8).
+- **Costos y gastos de la categoría de operación**, por naturaleza, por
+  función o combinados (52.2.8, 52.2.18-52.2.19). Cada rubro usa un solo
+  criterio, y rubros distintos pueden usar criterios distintos (52.2.9). Se
+  elige lo más útil: lo que mueve la rentabilidad, cómo gestiona e informa la
+  administración, la práctica del sector; y va por naturaleza lo que por
+  función se repartiría de forma arbitraria (52.2.10). La elección es
+  consistente y cambiarla es cambio de política contable retrospectivo
+  (52.2.11).
+  - Por naturaleza (52.2.12-52.2.13): según el recurso consumido, sin decir
+    en qué actividad, desglosado en sus componentes principales; el proyecto
+    da de ejemplo consumo de inventarios, beneficios a los empleados,
+    depreciación con deterioro y baja de propiedades, comisiones,
+    mantenimiento, rentas de corto plazo o bajo valor, publicidad y otros.
+    **No presenta costo de ventas** (52.2.16).
+  - Por función (52.2.14-52.2.17): según la actividad en que se consumió el
+    recurso. Presenta el **costo de ventas aparte de los demás costos y gastos generales**
+    (52.2.15), y ese costo de ventas lleva todo el costo de los inventarios
+    vendidos según la NIF C-4. La utilidad bruta (ventas netas menos costo de
+    ventas) es subtotal opcional (52.2.16). Los gastos generales van en rubros
+    genéricos, comúnmente venta y distribución, administración e
+    investigación (52.2.17). En notas, una descripción cualitativa de la
+    naturaleza de lo que lleva cada rubro por función (61.1 b).
+- **Subtotales y totales mínimos (52.7.1):** utilidad o pérdida de operación
+  (toda la categoría de operación, 52.7.2); antes de financiamiento
+  (operación más inversión, 52.7.3, salvo el caso del 52.8.14); antes de
+  impuestos a la utilidad (52.7.5); de operaciones continuas, sólo si hay
+  discontinuadas (52.7.6); y neta (52.7.7). Fuera de las categorías, la
+  utilidad neta se reparte entre participación controladora y no
+  controladora (52.7.9). Renglones mínimos del estado de resultados (54.1.1):
+  ingresos ordinarios netos, gastos de operación según su categoría,
+  participación en los resultados de asociadas y negocios conjuntos, impuesto
+  a la utilidad, un solo importe de operaciones discontinuadas, y los que piden
+  las NIF de instrumentos financieros (intereses por el método de interés
+  efectivo y deterioro, entre otros).
+- **ORI (53.1-53.14):** el estado de ORI parte de la utilidad o pérdida neta,
+  presenta los ORI del periodo por naturaleza con su impuesto a la utilidad y
+  su PTU (antes de efectos fiscales con esos efectos en renglones aparte, o
+  netos con el desglose en notas, 53.2), la participación en los ORI de otras
+  entidades (53.11) y el resultado integral, suma de los tres (53.13),
+  repartido entre controladora y no controladora (53.14). Un ORI se recicla a
+  resultados cuando se realiza (53.5, que remite a la NIF A-1 cap. 50); el
+  reciclaje se presenta aparte en el estado o se revela en notas, y entonces
+  el estado muestra los ORI netos de reciclaje (53.9-53.10).
+- **Revelaciones de una entidad de interés público (67.1-67.2):** por qué
+  eligió función, naturaleza o combinada, y, cualquiera que sea el rubro, la
+  depreciación, la amortización, los beneficios a los empleados y los
+  deterioros por naturaleza. Las MDM (sección 68) están en
+  niif-marco-presentacion.
+- **Transición (80.1-80.2):** deja sin efecto la B-3 vigente desde el
+  1-ene-2013, y su aplicación inicial es cambio de política contable por la
+  NIF B-1.
+
+**Qué cambia en 2028**, en corto: de un estado con el bloque del RIF a cinco
+categorías sin RIF (IN7-IN8), con subtotales mínimos (52.7.1); la utilidad de
+operación, opcional hoy según el corpus, pasa a ser obligatoria.
+
+**Lo que este sistema presenta hoy.** `getIncomeStatement`
+(src/services/reporting/report-service.ts) devuelve dos bloques, ingresos y
+gastos, y la utilidad neta: no clasifica por función ni por naturaleza, no
+tiene categorías, subtotales ni ORI. La estructura de la B-3 es de la
+MNE-001-870, que lee esta sección. El texto por omisión de
+`received_credit_note_cost` sigue sin citar la NIF B-3: el único párrafo leído
+que pone el costo de ventas aparte de los gastos (52.2.15) es del proyecto de
+la nueva B-3, no de la vigente.
 
 ## Cambios del CINIF 2026-2028: Mejoras 2026, Mejoras 2027 y B-4/B-6
 

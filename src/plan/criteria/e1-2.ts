@@ -2267,8 +2267,8 @@ export const E1_2: Criterio[] = [
       },
       {
         archivo: 'src/services/ap/bill-service.ts',
-        de: '           tax_rate, tipo_factor, valor_actos)',
-        a: '           )',
+        de: '           tax_rate, tipo_factor, valor_actos, iva_credit_destination)',
+        a: '           iva_credit_destination)',
         porque: 'a manual bill stores a NULL rate again, and the DIOT falls back to measuring what its author declared',
       },
       {
@@ -3713,9 +3713,27 @@ export const E1_2: Criterio[] = [
     mutantes: [
       {
         archivo: 'src/services/fiscal/iva-workpaper.ts',
-        de: 'creditable: q4(new Decimal(paid).times(acts.taxed).dividedBy(total)),',
+        de: 'creditable: q4(taxedOnly.plus(mixed.times(factor))),',
         a: 'creditable: q4(paid),',
         porque: 'the IVA paid is credited whole next to exempt acts: the creditable IVA is overstated',
+      },
+      {
+        archivo: 'src/services/fiscal/iva-workpaper.ts',
+        de: 'const mixed = new Decimal(paid).minus(taxedOnly).minus(exemptOnly);',
+        a: 'const mixed = new Decimal(paid).minus(taxedOnly);',
+        porque: 'the VAT of an expense used only for exempt acts is prorated instead of never credited (art. 5o. fr. V inc. b, decision review #1516)',
+      },
+      {
+        archivo: 'src/services/fiscal/credit-destination.ts',
+        de: "const DESTINATION_OF_LINE = 'COALESCE(bl.iva_credit_destination, a.iva_credit_destination)';",
+        a: "const DESTINATION_OF_LINE = 'a.iva_credit_destination';",
+        porque: 'a bill line that serves other acts than its account is credited by its account (decision review #1516, migration 387)',
+      },
+      {
+        archivo: 'src/services/fiscal/iva-proration-close.ts',
+        de: 'acc.mixed = acc.mixed.plus(share.times(new Decimal(1).minus(factor)));',
+        a: 'acc.mixed = acc.mixed.plus(share.times(factor));',
+        porque: 'the close draft takes the credited share of the mixed VAT out of 1130 instead of the share not credited (art. 5o. fr. V inc. c)',
       },
       {
         archivo: 'src/services/fiscal/iva-workpaper.ts',
@@ -3738,8 +3756,20 @@ export const E1_2: Criterio[] = [
     ],
     evaluar: () => {
       const wp = codigoDe('src/services/fiscal/iva-workpaper.ts');
-      if (!/creditable: q4\(new Decimal\(paid\)\.times\(acts\.taxed\)\.dividedBy\(total\)\),/.test(wp)) {
+      // Decision review #1516: the taxed-only VAT whole, the exempt-only never, and the mixed in the proportion.
+      if (!/const factor = total\.greaterThan\(0\) \? acts\.taxed\.dividedBy\(total\)/.test(wp) ||
+          !/creditable: q4\(taxedOnly\.plus\(mixed\.times\(factor\)\)\),/.test(wp)) {
         return falla('the credited IVA is no longer the IVA paid times the taxed acts over all the acts');
+      }
+      if (!/const mixed = new Decimal\(paid\)\.minus\(taxedOnly\)\.minus\(exemptOnly\);/.test(wp)) {
+        return falla('the VAT of an expense used only for one kind of act goes by the proportion (art. 5o. fr. V inc. a and b)');
+      }
+      // Decision review #1516, part 2: a line's own destination wins, and the close draft moves (1 − factor) of the mixed VAT.
+      if (!/const DESTINATION_OF_LINE = 'COALESCE\(bl\.iva_credit_destination, a\.iva_credit_destination\)';/.test(codigoDe('src/services/fiscal/credit-destination.ts'))) {
+        return falla('a bill line no longer states its own VAT destination over its account (migration 387)');
+      }
+      if (!/acc\.mixed = acc\.mixed\.plus\(share\.times\(new Decimal\(1\)\.minus\(factor\)\)\);/.test(codigoDe('src/services/fiscal/iva-proration-close.ts'))) {
+        return falla('the close draft no longer takes out of 1130 the share of the mixed VAT the proportion does not credit');
       }
       if (!/rateLines\('creditable', f\.creditable, f\.proration \? 0 : -1\)/.test(wp) ||
           !/\['creditable\.prorated', f\.proration\.creditable, -1\]/.test(wp)) {

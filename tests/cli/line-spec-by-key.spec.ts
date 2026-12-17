@@ -73,7 +73,7 @@ describe('under es-MX, the grammar of --line refuses in Spanish', () => {
     expect(refusal(() => parseInvoiceLine('account=4100;qty=1;quantity=2;price=1')).es).toBe(
       'La línea "account=4100;qty=1;quantity=2;price=1" da un mismo campo dos veces: "qty" y "quantity" son la misma clave. Escribe sólo una.');
     expect(refusal(() => parseLineSpec('account=5100,price=1,colour=x')).es).toBe(
-      'Clave desconocida en --line: colour. Claves conocidas: account, qty, quantity, price, unit-price, tax-amount, tax, description, cost-center, project.');
+      'Clave desconocida en --line: colour. Claves conocidas: account, qty, quantity, price, unit-price, tax-amount, tax, description, cost-center, project, iva-credit.');
     expect(refusal(() => parseLineSpec('account=5100;price')).es).toContain('No se puede leer la línea "account=5100;price".');
     const heading = 'Claves que acepta --line (pares clave=valor separados por ";"; "_" y "-" son lo mismo):\n  account ';
     expect(helpOf(registerEntryCommand, ['entry', 'create'])).toContain(heading);

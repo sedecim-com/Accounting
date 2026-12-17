@@ -309,6 +309,7 @@ async function paycheckScope(input: Pick<PaycheckInput, 'tenant_id' | 'pay_run_i
     sbc: string | null;
     annual_salary: string | null;
     tipo_regimen_sat: string | null;
+    tipo_contrato_sat: string | null;
     riesgo_puesto: string | null;
     infonavit_credit_type: string | null;
     infonavit_credit_value: string | null;
@@ -318,7 +319,7 @@ async function paycheckScope(input: Pick<PaycheckInput, 'tenant_id' | 'pay_run_i
     residence_state: string | null;
     work_city: string | null;
   }>(
-    `SELECT id, employee_number, country_code, sbc, annual_salary, tipo_regimen_sat, riesgo_puesto,
+    `SELECT id, employee_number, country_code, sbc, annual_salary, tipo_regimen_sat, tipo_contrato_sat, riesgo_puesto,
             infonavit_credit_type, infonavit_credit_value,
             w4_data, is_exempt_fit, work_state, residence_state, work_city
      FROM employees WHERE id = $1 AND tenant_id = $2 AND entity_id = $3`,
@@ -899,13 +900,21 @@ export async function calculatePaycheck(
     }
     breakdown.isr = notWithheld ? 0 : isr.tax_amount;
 
+    // WHO THE DECREE GRANTS THE SUBSIDY TO (#1076, MNE-001-1080). Its first
+    // article (DOF 01-05-2024, untouched by its reforms) names only the
+    // workers of LISR art. 94, first paragraph (a labor relationship) and
+    // fr. I (public servants); the quote is in src/ai/docs/payroll.md. A
+    // contract 09 or above has no labor relationship: an asimilado of fr. II
+    // to VII, whose CFDI regime is 05 to 99 and may not carry the key 002. It
+    // causes no subsidy, whatever its income, and no subsidy policy is read.
+    const subsidyContract = emp.tipo_contrato_sat?.trim() || '01';
+    const subsidyGranted = SUBORDINATE_CONTRACTS.test(subsidyContract);
     // The decree leaves the rounding open, so the entity's policy decides it
     // (#298); the engine refuses to compute without it.
     const subCalc = taxRegistry.getRequired('MX', 'subsidio_empleo');
-    const employmentSubsidyRounding = await readEmploymentSubsidyRounding({
-      tenantId: input.tenant_id,
-      entityId: period.entity_id,
-    });
+    const employmentSubsidyRounding = subsidyGranted
+      ? await readEmploymentSubsidyRounding({ tenantId: input.tenant_id, entityId: period.entity_id })
+      : undefined;
     // The monthly income of a weekly or fortnightly wage is the entity's policy
     // (MNE-001-942): the engine calls this only when the answers disagree.
     let eligibilityBase: Promise<EmploymentSubsidyEligibilityBase> | undefined;
@@ -915,14 +924,21 @@ export async function calculatePaycheck(
       employment_subsidy_eligibility_base: () =>
         (eligibilityBase ??= readEmploymentSubsidyEligibilityBase({ tenantId: input.tenant_id, entityId: period.entity_id }, tx)),
     };
-    const ownSubsidy = await subCalc.calculate({ ...subsidyInput, taxable_wages: taxableIsr });
+    const ownSubsidy: TaxOutput = subsidyGranted
+      ? await subCalc.calculate({ ...subsidyInput, taxable_wages: taxableIsr })
+      : {
+          jurisdiction: 'MX', tax_type: 'subsidio_empleo', tax_amount: 0, taxable_wages_used: taxableIsr, is_credit: true,
+          notes:
+            `Employment subsidy: none for contract ${subsidyContract}, no labor relationship (decree DOF 01-05-2024, ` +
+            'Artículo Primero: only LISR art. 94, first paragraph and fr. I)',
+        };
     // ONE SUBSIDY PER PERIOD (#430, MNE-001-398): an aguinaldo paid in its own
     // run of a period whose fortnight already caused the subsidy got it again.
     // Another paycheck of the period, or a paycheck that is itself the
     // separate one (whatever was calculated first), hands the amount to the
     // policy.
     let sub = ownSubsidy;
-    if (otherRuns.paychecks > 0 || separate) {
+    if (subsidyGranted && (otherRuns.paychecks > 0 || separate)) {
       const treatment = await readEmploymentSubsidySeparateRun({
         tenantId: input.tenant_id,
         entityId: period.entity_id,
@@ -1087,8 +1103,12 @@ export async function calculatePaycheck(
     // LSS art. 168 gives no rounding rule for the edges of the old-age bands,
     // so the entity's policy decides (#661); the engine refuses without it.
     const oldAgeBandEdge = await readOldAgeBandEdge({ tenantId: input.tenant_id, entityId: period.entity_id });
-    // And which minimum measures its «1.00 SM» band: the registration's area (#196, MNE-001-578).
-    const minimumWageArea = await readOldAgeMinimumWageArea({ tenantId: input.tenant_id, entityId: period.entity_id });
+    // And which minimum measures its «1.00 SM» band: by default the worker's own
+    // area, else the entity's (LSS art. 28, LFT art. 92; MNE-001-578, #1509).
+    const minimumWageArea = await readOldAgeMinimumWageArea(
+      { tenantId: input.tenant_id, entityId: period.entity_id },
+      input.employee_id
+    );
     // And the work-risk premium of the registration, for each day of the period
     // (MNE-001-927): refused by key when a day has none.
     run.riskPremiums ??= await readEmployerRiskPremiums({

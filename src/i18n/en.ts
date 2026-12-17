@@ -280,6 +280,16 @@ export const EN = {
   'error.VALIDATION_ERROR.account_cash_flow_activity_not_balance_sheet':
     '{code} is {type}: only an asset or a liability states its cash-flow activity. Income and expense make up net income, the first line of the statement, and equity is financing already.',
   // ---- end of MNE-001-873 ----
+  // ---- Decision review #1516 · an expense account states where its VAT is credited, account-service.ts and iva-workpaper.ts ----
+  'error.VALIDATION_ERROR.account_iva_credit_destination_unknown':
+    'Unknown VAT credit destination "{value}": one of {known}, or empty to go back to mixed.',
+  'error.VALIDATION_ERROR.account_iva_credit_destination_not_expense':
+    '{code} is {type}: only an expense or an asset a bill posts to states where its VAT is credited (LIVA art. 5o. fr. V).',
+  'error.FORBIDDEN.account_iva_credit_destination_not_admin':
+    'The administrator of the entity answers where the VAT of {code} is credited: it takes a user with settings:manage on this entity.',
+  'filing.workpaper.iva.finding_proration_by_destination':
+    'Of the VAT paid in the month ({paid}), {taxedOnly} is on expenses used only for taxed or 0 % acts and is credited whole (LIVA art. 5o. fr. V inc. a), {exemptOnly} on expenses used only for acts that pay no VAT and is not credited (inc. b), and {mixed} on mixed expenses, credited in the proportion {factor} ({taxedActs} of taxed acts out of {totalActs}, from {from} to {to}; inc. c): {creditable} credited. Bank fees, received credit notes and the bill lines nobody classified go by the proportion. The non-creditable share ({notCreditable}) stays in iva_acreditable until a person posts the close draft that moves the share of each bill to its expense (npm run close:iva-proration).',
+  // ---- end of decision review #1516 ----
   // ---- MNE-001-864 · a hand entry keeps its foreign origin, journal-entry-service.ts and entry-command.ts (issue #1066) ----
   'error.VALIDATION_ERROR.entry_line_origin_incomplete':
     'Line {line}: a line in another currency states its currency, its amount in that currency and its exchange rate together; {missing} is missing. Give the three, or none for a line in the currency of the books.',
@@ -1127,6 +1137,7 @@ export const EN = {
     'nss {The social security number "{value}" is not 11 digits} ' +
     'riesgo_puesto {The work risk class "{value}" is not 1 to 5 or 99} ' +
     'sbc {The integrated daily wage "{value}" is not an amount above zero with up to four decimals (no thousands separator or currency sign)} ' +
+    'minimum_wage_zone {The minimum-wage zone "{value}" is not general or northern_border, or the employee is not Mexican} ' +
     'other {The work state "{value}" is not a key of a Mexican state in the SAT\'s catalogue (JAL, CMX…)}}. Nothing was written.',
   // ---- end of MNE-001-928 ----
   // ---- MNE-001-1029 · the payroll CFDI states SalarioDiarioIntegrado (issue #92) ----
@@ -3601,19 +3612,21 @@ export const EN = {
     'SBC ÷ minimum wage and SBC ÷ UMA are cut to two decimals, then placed in the table',
 
   'policy.imss_old_age_minimum_wage_area.question':
-    'Which minimum wage measures the «1.00 SM» band of the employer cesantía en edad avanzada y vejez quota: the one of your employer registration\'s area, or the general zone\'s for every worker?',
+    'Which minimum wage measures the «1.00 SM» band of the employer cesantía en edad avanzada y vejez quota: the one of each worker\'s area, your entity\'s single declared zone, or the general zone\'s for every worker?',
   'policy.imss_old_age_minimum_wage_area.impact':
-    'It decides which SBC pays the lowest rate of the employer quota for cesantía en edad avanzada y vejez (LSS art. 168 fr. II a). In March 2026, for an entity registered at the northern border, an SBC of 400.00 pays 3.150 % with "employer_registration_area" (189.00 a quincena, under its minimum of 440.87) and 6.361 % with "general_zone" (381.66, measured with 315.04).',
+    'It decides which SBC pays the lowest rate of the employer quota for cesantía en edad avanzada y vejez (LSS art. 168 fr. II a). In March 2026, for an entity declared at the northern border, a worker declared in the general zone with an SBC of 400.00 pays 6.361 % with "worker_area" (381.66 a quincena, measured with 315.04) and 3.150 % with "employer_registration_area" (189.00, under the border minimum of 440.87); "general_zone" measures every worker with 315.04. Paychecks already calculated are not changed.',
   'policy.imss_old_age_minimum_wage_area.rationale':
-    'A general minimum wage applies to the workers of its own area (LFT art. 92), and the IMSS determines the quotas of each employer registration (LSS arts. 28 and 39), so the band is measured with the minimum of the registration\'s area. An entity that has not declared its zone is measured with the general minimum, and the calculation note says so.',
+    'LSS art. 28 sets the lower limit at «el salario mínimo general del área geográfica respectiva», and LFT art. 92 makes each general minimum govern «todos los trabajadores del área»; a company holds one employer registration per municipality where it has a workplace (RLSS afiliación art. 13), so one entity can have workers in both zones. Each worker is measured with the minimum of their own area: the zone declared for the employee, or the entity\'s while the employee declares none. With no zone declared, the general minimum is used and the calculation note says so.',
   'policy.imss_old_age_minimum_wage_area.why':
-    'The table names its first band in minimum wages, and Mexico has two general minimums: the general zone and the Zona Libre de la Frontera Norte. If the program you determine your quotas with uses the general-zone minimum for every registration, choose that option so both give the same figure.',
+    'The table names its first band in minimum wages, and Mexico has two general minimums: the general zone and the Zona Libre de la Frontera Norte. If every worker of the entity works in its one zone, or the program you determine your quotas with uses one minimum for every worker, choose that option so both give the same figure.',
   'policy.imss_old_age_minimum_wage_area.what':
-    'For each contribution day I take the general minimum wage of the area this policy names, in force that day, and place the SBC in the band of the dated table. The calculation note names the minimum, its area and whether the entity declared it.',
+    'For each contribution day I take the general minimum wage of the area this policy names, in force that day, and place the SBC in the band of the dated table. The calculation note names the minimum, its area and who declared it: the employee, the entity, or nobody.',
   'policy.imss_old_age_minimum_wage_area.if_skipped':
-    'I use the minimum of the area of the employer registration, which is the entity\'s declared zone, or the general minimum while none is declared.',
+    'I use each worker\'s declared zone, or the entity\'s while the worker declares none, or the general minimum while neither is declared. An entity whose panel was seeded before this option existed keeps the entity\'s single zone until it answers.',
+  'policy.imss_old_age_minimum_wage_area.option.worker_area':
+    'The general minimum of each worker\'s area: the zone declared for the employee, or the entity\'s when the employee declares none',
   'policy.imss_old_age_minimum_wage_area.option.employer_registration_area':
-    'The general minimum of the area of the employer registration (the entity\'s declared zone)',
+    'The entity\'s single declared zone for every worker, whatever area each one works in',
   'policy.imss_old_age_minimum_wage_area.option.general_zone':
     'The general-zone minimum for every worker, whatever the registration\'s area',
 
@@ -5426,6 +5439,12 @@ export const EN = {
   'bank.match.preview.label.description': 'description',
   'bank.match.preview.label.period': 'period',
   'bank.match.preview.label.verdict': 'verdict',
+  'bank.match.preview.label.ceiling': 'ceiling',
+  'bank.match.preview.ceiling_converted':
+    '{amount} {currency} · the panel’s {panel} {panelCurrency} × {rate} ({source}, {date})',
+  'bank.match.preview.ceiling_no_rate':
+    'no {from}/{to} rate for {date} from the source of fuente_tipo_cambio: a person confirms this line. ' +
+    'Set it with `mnemosine fx rate set`.',
   'bank.match.preview.amount_signal':
     '{bank} vs {candidate} · difference {difference} · exact {exact} · same direction {sameDirection}',
   'bank.match.preview.date_signal':
@@ -6876,6 +6895,8 @@ export const EN = {
   'ap.bill.date_invalid': '{flag} must be a date as YYYY-MM-DD; got "{value}".',
   /** `bill line set --line` and `bill inbox edit --line` that is not a positive integer. */
   'ap.bill.line_number_invalid': '--line must be a line number; got "{line}".',
+  'ap.bill.line.iva_credit_set': '{bill} line {line}: its VAT {destination, select, taxed_only {serves only taxed acts and is credited whole} exempt_only {serves only acts that pay no VAT and is not credited} mixed {is mixed and goes by the proportion} other {follows its account again}} (LIVA art. 5o. fr. V)',
+  'ap.bill.line.iva_credit_unreadable': 'Unreadable VAT destination "{value}": use taxed_only, exempt_only or mixed, or leave it empty to follow the account.',
   'ap.bill.dry_run': 'Dry run: nothing was written.',
   /** `bill list`: the two time flags a bill list cannot answer. */
   'ap.bill.list.as_of_unsupported':
@@ -7027,6 +7048,9 @@ export const EN = {
   'inbox.reprocess.live_bill':
     'CFDI {uuid} is already booked on {bills}, which is live: processing it again would book it twice. Nothing was written.',
   // ---- end of MNE-001-1011 ----
+  // ---- #1511 · LP gas and natural gas for vehicles paid in cash are asked (LISR art. 27 fr. III), cfdi-decisions.ts ----
+  'inbox.decision.combustible_efectivo.not_vehicle_fuel': 'Not fuel for vehicles: the general cash limit applies',
+  // ---- end of #1511 ----
   // ==== MNE-001-906 · bill inbox answer: a person answers a held CFDI, per document (issue #1075) ====
   // Decision ids, option values and commands are parameters or literals, never translated.
   'help.bill.inbox.answer.description':
@@ -7088,6 +7112,22 @@ export const EN = {
   'ap.split_meal_correction.entity_unknown':
     'The entity does not exist in this tenant. Nothing was written.',
   // ---- end of MNE-001-1054 ----
+  // ---- Decision review #1516 · the close draft that takes the non-creditable VAT out of 1130, iva-proration-close.ts ----
+  'fiscal.iva_proration_close.month_unreadable':
+    'The month "{value}" is not a month: give it as YYYY-MM (--month). Nothing was written.',
+  'fiscal.iva_proration_close.draft_pending':
+    'The close draft of the non-creditable VAT of {month} already awaits review: draft {draft}. Approve or reject it in mnemosine review; a second one would move the same VAT twice. Nothing was written.',
+  'fiscal.iva_proration_close.already_posted':
+    'The non-creditable VAT of {month} already left iva_acreditable with entry {entry}. To move it again, reverse that entry first (entry reverse). Nothing was written.',
+  'fiscal.iva_proration_close.nothing_to_move':
+    'Nothing to move in {month}: the IVA paper credits the whole VAT paid on the bills of the month (no proportion, or every line used only for taxed acts). Nothing was written.',
+  'fiscal.iva_proration_close.period_not_open':
+    'The close draft would be dated {date}, and that day is not in an open period (period {period}, status {status}). Nothing was written: this never writes into a closed period and reopens none.',
+  'fiscal.iva_proration_close.reason_required':
+    'A close draft needs its reason: say why it is asked for (--reason). Nothing was written.',
+  'fiscal.iva_proration_close.entity_unknown':
+    'The entity does not exist in this tenant. Nothing was written.',
+  // ---- end of decision review #1516 close draft ----
   // ---- MNE-001-907 · the VAT of a bill reclassified as non-deductible that a payment left in 1130 (issue #1075) ----
   'ap.non_deductible_vat_correction.list_only':
     'The panel key {key} says list_only: the census names the bills and writes nothing. For a draft per bill, a person answers it first: mnemosine pending define {key} draft_correction. Nothing was written.',
@@ -7233,6 +7273,7 @@ export const EN = {
   'ledger.account.set.key_unknown': 'Unknown key "{key}". Valid: {keys}.',
   'ledger.account.set.value_unreadable': 'Unreadable value "{value}" for {key}: use true or false.',
   'ledger.account.set.activity_unreadable': 'Unreadable value "{value}" for {key}: use operating, investing or financing, or leave it empty to clear it.',
+  'ledger.account.set.iva_credit_unreadable': 'Unreadable value "{value}" for {key}: use taxed_only, exempt_only or mixed, or leave it empty to clear it.',
   /** `account balance show`, when a period is open. */
   'ledger.account.balance.open_period_note':
     'Note: beginning_balance is only seeded at the hard close; in open periods it reads the activity, not the cumulative balance.',
@@ -9367,13 +9408,30 @@ export const EN = {
   // ==== end of MNE-001-909 ====
   // ==== Decision review #1505 · the provisional ISR leaves out the book gain on an asset sale ====
   'filing.workpaper.isr.finding_asset_sale_fiscal_gain':
-    '{asset} {name} was sold on {date} for {proceeds} without VAT (entry {entry}), with a book result of {book_result}. The paper leaves that book result out of the nominal income: LISR art. 18 fr. IV accumulates the fiscal gain, the price less the part of the original investment not yet deducted, updated by INPC (art. 31), and this system does not compute it yet (MNE-001-1045). The paper stops so that the book gain is not declared in its place: work out the fiscal gain of this sale and add it to the nominal income of the return. A fiscal loss is deducted in the annual return, not in the provisional payment.',
+    '{asset} {name} was sold on {date} for {proceeds} without VAT (entry {entry}), with a book result of {book_result}, and its fiscal gain cannot be computed: {reason}. The paper leaves that book result out of the nominal income: LISR art. 18 fr. IV accumulates the fiscal gain, the price less the part of the original investment not yet deducted, updated by INPC (art. 31). The paper stops so that the book gain is not declared in its place: settle the reason, or work out the fiscal gain of this sale and add it to the nominal income of the return. A fiscal loss is deducted in the annual return, not in the provisional payment.',
+  // MNE-001-1045 · why a sale's tax schedule could not be computed.
+  'filing.workpaper.isr.asset_sale_blocked.no_month_of_use':
+    'it was not used a whole month in {year} before the sale, so LISR art. 31 gives no period of use to update by',
+  'filing.workpaper.isr.asset_sale_blocked.one_month_of_use':
+    'it was used a single month in {year} ({month}), and with one month the last month of the first half that LISR art. 31 names falls outside the period',
+  'filing.workpaper.isr.asset_sale_blocked.inpc':
+    'the INPC factor from {from} to {to} cannot be read ({detail})',
+  'filing.workpaper.isr.asset_sale_blocked.tax_book_locked':
+    'it has live rows on the book the panel does not post ({book} is posted), so its tax column would mix the two books',
+  'filing.workpaper.isr.asset_sale_blocked.tax_rows_missing':
+    'the tax book has no row for {months}, which the posted book ran; the next depreciation run writes them',
+  'filing.workpaper.isr.asset_sale_blocked.prior_deductions':
+    'it started to depreciate in {started} and the tax book holds no row for that month (its first is {first}): what earlier returns deducted is not in this system',
   'filing.workpaper.isr.finding_asset_gain_untraced':
     'The gain-on-asset-sale account {accounts} moved in the year by entries that are not a sale recorded with `asset dispose`: {entries}. The paper leaves that account out of the nominal income, because it carries a book gain and LISR art. 18 fr. IV accumulates the fiscal one, and with no asset named it cannot tell which sale it was. Record the sale with `asset dispose --proceeds`, or move the amount to the revenue account it belongs to.',
   // ==== end of decision review #1505 ====
   // ==== Decision review #1507 · the PTU paid in the year is not taken as zero ====
   'filing.workpaper.isr.finding_ptu_not_captured':
     'The PTU paid in {year} was not captured. From May, the provisional payment of {period} subtracts it in equal eighths, cumulatively (LISR art. 14 fr. II a)), and the ledger does not say what was paid: taken as zero, the payment would be overstated. Generate the paper again with --ptu-paid <amount>, or with --ptu-paid 0 if no PTU was paid in {year}.',
+  // ==== end of decision review #1507 ====
+  // ==== Decision review #1507 · non-accumulable revenue is out of the nominal income ====
+  'filing.workpaper.isr.finding_non_accumulable':
+    'Revenue marked as not accumulable (role ingreso_no_acumulable_isr) is out of the nominal income: {accounts}. LISR art. 14 takes the accumulable income as the nominal income, and art. 16 names revenue that does not accumulate under Title II, such as dividends paid by companies resident in Mexico. An administrator marks the accounts with `account role set`: check that each holds only such revenue, since all it moved is left out.',
   // ==== end of decision review #1507 ====
   // ==== MNE-001-577 · filing record (issue #308, part 3/3) ====
   'help.filing.record.description':
@@ -9807,7 +9865,7 @@ export const EN = {
   'help.account.archive.option.dry_run': 'run the checks and report, without writing',
   'help.account.set.description': 'Set the governance flags of an account (who may post to it, and how)',
   'help.account.set.argument.code': 'account code or id',
-  'help.account.set.argument.pairs': 'key=value: allow-manual, header, control-account, require-subsidiary, currency, monetary, cash-flow-activity',
+  'help.account.set.argument.pairs': 'key=value: allow-manual, header, control-account, require-subsidiary, currency, monetary, cash-flow-activity, iva-credit',
   'help.account.set.option.dry_run': 'validate and report, without writing',
   'help.account.set.option.reason': 'why these flags change; recorded in the audit trail',
   'help.account.balance.description': 'Balances of one account, decomposed by fiscal period',
@@ -9958,7 +10016,7 @@ export const EN = {
   'help.payroll.accrue.option.period': 'period to accrue: 2026-03, or any unambiguous part of its name',
   // ---- MNE-001-278 · the writers of the payroll CFDI's party data: employee edit and entity edit --imss-registration (issue #92) ----
   'help.employee.edit.description':
-    'Correct what the payroll CFDI states of one employee: fiscal postal code, risk class, work state, integrated daily wage, RFC, CURP, NSS; or record a US employee\'s new Form W-4',
+    'Correct what the payroll CFDI states of one employee: fiscal postal code, risk class, work state, integrated daily wage, RFC, CURP, NSS; declare a Mexican employee\'s minimum-wage zone; or record a US employee\'s new Form W-4',
   'help.employee.edit.argument.employee': 'employee number or id',
   'help.employee.edit.option.postal_code': 'postal code of the fiscal address, as on the tax status certificate (5 digits)',
   'help.employee.edit.option.reason': 'justification recorded in the audit trail',
@@ -9968,6 +10026,8 @@ export const EN = {
     '    mnemosine employee edit E-0042 --postal-code 76028 --reason "Tax status certificate of November"\n' +
     '  The risk class and the state where the employee works:\n' +
     '    mnemosine employee edit E-0042 --risk-class 2 --work-state QUE\n' +
+    "  A worker of a border entity who works in the general zone:\n" +
+    '    mnemosine employee edit E-0042 --minimum-wage-zone general --reason "Works at the Querétaro plant"\n' +
     '  RFC, CURP and NSS from a file, a JSON object with "rfc", "curp" and "nss", so they never reach shell history:\n' +
     '    mnemosine employee edit E-0042 --file ana-ids.json\n' +
     '  A US employee\'s new Form W-4, a JSON object with its fields, such as "form_year" and "filing_status":\n' +
@@ -9980,12 +10040,16 @@ export const EN = {
   'help.employee.edit.option.risk_class': 'work risk class, 1 to 5 (99 if it does not apply)',
   'help.employee.edit.option.work_state': "the state where the employee works: the SAT's key for a Mexican employee (JAL, CMX, NLE…), the two-letter code for a US one (TX, CA, NY…)",
   'payroll.employee.edit.nothing_to_set':
-    'Nothing to set: pass --postal-code, --risk-class, --work-state, --sbc or --file (RFC, CURP, NSS), or --w4 (the Form W-4).',
+    'Nothing to set: pass --postal-code, --risk-class, --work-state, --sbc, --minimum-wage-zone or --file (RFC, CURP, NSS), or --w4 (the Form W-4).',
   // ---- end of MNE-001-928 ----
   // ---- MNE-001-1029 · employee edit --sbc (issue #92) ----
   'help.employee.edit.option.sbc':
     'integrated daily wage (SBC), such as 524.66: the base of the IMSS quotas and the SalarioDiarioIntegrado of the payroll CFDI',
   // ---- end of MNE-001-1029 ----
+  // ---- decision review #1509 · employee edit --minimum-wage-zone ----
+  'help.employee.edit.option.minimum_wage_zone':
+    "{zones}: the minimum-wage area where a Mexican employee works, when it is not the entity's; it measures their IMSS old-age band (LSS art. 28, LFT art. 92)",
+  // ---- end of decision review #1509 ----
   // ---- MNE-001-927 · entity risk-premium add | list (issue #1076) ----
   'help.entity.risk_premium.description': "The work-risk premium of the entity's IMSS employer registration, with its window",
   'help.entity.risk_premium.argument.id_or_name': 'entity id, tax id, or a fragment of the name',
@@ -10677,13 +10741,15 @@ export const EN = {
   'help.bill.create.option.from_file': 'read the bill as JSON instead: {shape}',
   'help.bill.create.option.json': 'JSON output',
   'help.bill.line.description': 'Line coding',
-  'help.bill.line.set.description': 'Re-code one line of a bill that has not been approved yet',
+  'help.bill.line.set.description': 'Re-code one line of a bill that has not been approved yet, or state its VAT destination on any live bill',
   'help.bill.line.set.argument.bill': 'bill number, vendor invoice number or id',
   'help.bill.line.set.option.line': 'line number to change',
   'help.bill.line.set.option.account': 'expense account, by code',
   'help.bill.line.set.option.cost_center': 'cost center id',
   'help.bill.line.set.option.project': 'project id',
   'help.bill.line.set.option.description': 'line description',
+  'help.bill.line.set.option.iva_credit': 'taxed_only, exempt_only or mixed: the acts this line serves, over its account (LIVA art. 5o. fr. V); empty follows the account. Any live bill; needs settings:manage',
+  'help.bill.line.set.option.reason': 'why the VAT destination changes; recorded in the audit trail',
   'help.bill.approve.description':
     'Approve a bill and recognize the liability in the ledger (DR expense + IVA / CR payables)',
   'help.bill.approve.argument.bill': 'bill number, vendor invoice number or id',
