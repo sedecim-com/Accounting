@@ -2886,7 +2886,7 @@
         {"name":"json","flags":"--json","type":"boolean","required":false},
         {"name":"memo","flags":"--memo <text>","type":"string","required":false},
         {"name":"relatesTo","flags":"--relates-to <uuid>","type":"string","required":false},
-        {"name":"tax","flags":"--tax <amount>","type":"string","required":false,"default":"0"},
+        {"name":"tax","flags":"--tax <amount>","type":"string","required":false},
         {"name":"tenant","flags":"-t, --tenant <id>","type":"string","required":false},
         {"name":"type","flags":"--type <type>","type":"string","required":true},
         {"name":"user","flags":"-u, --user <email>","type":"string","required":false},
