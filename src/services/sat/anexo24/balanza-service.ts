@@ -41,6 +41,7 @@ import {
 } from './balanza-xml.js';
 import { officialXsdRefusal } from './official-xsd.js';
 import { hasSealedCopy } from './seal.js';
+import { MINIMUM_LEVELS, minimumFiledCodes } from './minimum-levels.js';
 
 // ============================================================
 // F07b · LA BALANZA QUE SE ENTREGA
@@ -299,8 +300,11 @@ function anioDe(expr: string): number | undefined {
 
 /** La población del archivo, tal y como la fija el criterio del panel. */
 export interface PoblacionDelArchivo {
-  /** Tope de `accounts.account_level`, cuando el criterio lo pone. */
-  maxLevel?: number;
+  /**
+   * The legal minimum (#1514): each cuenta de mayor with its first-level
+   * subaccounts, deeper levels rolled up (minimum-levels.ts).
+   */
+  minimum: boolean;
   /** Sólo las cuentas que llevan alguna cifra distinta de cero. */
   soloConCifras: boolean;
 }
@@ -319,12 +323,12 @@ export interface PoblacionDelArchivo {
  */
 export function poblacionPorNiveles(criterio: string): PoblacionDelArchivo {
   switch (criterio) {
-    case 'hasta_nivel_2':
-      return { maxLevel: 2, soloConCifras: false };
+    case MINIMUM_LEVELS:
+      return { minimum: true, soloConCifras: false };
     case 'las_que_se_mueven':
-      return { soloConCifras: true };
+      return { minimum: false, soloConCifras: true };
     default:
-      return { soloConCifras: false };
+      return { minimum: false, soloConCifras: false };
   }
 }
 
@@ -338,6 +342,8 @@ function llevaCifras(c: CuentaDeBalanza): boolean {
 interface FilaDeCuenta {
   account_id: string;
   code: string;
+  parent_code: string | null;
+  is_header: boolean;
   normal_balance: string;
   codigo_agrupador_sat: string | null;
   natur_agrupador: Natur | null;
@@ -354,10 +360,13 @@ async function metadatosDeCuentas(entityId: string, alCorte: string): Promise<Fi
   const r = await query<FilaDeCuenta>(
     `SELECT a.id AS account_id,
             a.code,
+            p.code AS parent_code,
+            a.is_header,
             a.normal_balance,
             a.codigo_agrupador_sat,
             ag.naturaleza AS natur_agrupador
        FROM accounts a
+       LEFT JOIN accounts p ON p.id = a.parent_id AND p.entity_id = $1
        LEFT JOIN LATERAL (
          SELECT s.naturaleza
            FROM sat_codigos_agrupadores s
@@ -384,7 +393,6 @@ async function cuentasDeLaBalanza(
   // SAT reads it (#323); the roll-up is report-service's, not a copy here.
   const filtros: TrialBalanceOptions = {
     rollUp: true,
-    ...(poblacion.maxLevel !== undefined ? { maxLevel: poblacion.maxLevel } : {}),
     ...(periodo.fiscal_period_id
       ? { fiscalPeriodId: periodo.fiscal_period_id }
       : { sinceDate: periodo.desde, untilDate: periodo.hasta }),
@@ -400,10 +408,17 @@ async function cuentasDeLaBalanza(
     );
   }
 
-  const meta = new Map(
-    (await metadatosDeCuentas(entityId, periodo.hasta)).map((m) => [m.account_id, m])
-  );
-  const todas: CuentaDeBalanza[] = tb.rows.map((r) => {
+  const chart = await metadatosDeCuentas(entityId, periodo.hasta);
+  const meta = new Map(chart.map((m) => [m.account_id, m]));
+  // The minimum cuts AFTER the roll-up, as `maxLevel` does: each first-level
+  // subaccount already carries the figures of the levels under it.
+  const filed = poblacion.minimum ? minimumFiledCodes(chart) : null;
+  const rows = filed === null ? tb.rows : tb.rows.filter((r) => filed.has(r.account_code));
+  const opening =
+    filed === null
+      ? tb.inicial
+      : { ...tb.inicial, descuadres: tb.inicial.descuadres.filter((d) => filed.has(d.account_code)) };
+  const todas: CuentaDeBalanza[] = rows.map((r) => {
     const m = meta.get(r.account_id);
     return {
       account_id: r.account_id,
@@ -418,7 +433,7 @@ async function cuentasDeLaBalanza(
     };
   });
   const cuentas = poblacion.soloConCifras ? todas.filter(llevaCifras) : todas;
-  return { cuentas, tb, inicial: tb.inicial };
+  return { cuentas, tb, inicial: opening };
 }
 
 // ------------------------------------------------------------
@@ -470,16 +485,21 @@ export async function catalogoSegunElPlanDeCuentas(
   // declara prohibido — el generador produciendo una balanza que suspende su
   // propia comprobación cruzada.
   const poblacion = poblacionPorNiveles(niveles);
-  const params: unknown[] = [entityId];
-  let where = 'WHERE a.entity_id = $1';
-  if (poblacion.maxLevel !== undefined) {
-    params.push(poblacion.maxLevel);
-    where += ` AND a.account_level <= $2`;
-  }
-  const r = await query<{ code: string; codigo_agrupador_sat: string | null }>(
-    `SELECT a.code, a.codigo_agrupador_sat FROM accounts a ${where} ORDER BY a.code`,
-    params
+  const chartRows = await query<{
+    code: string;
+    parent_code: string | null;
+    is_header: boolean;
+    codigo_agrupador_sat: string | null;
+  }>(
+    `SELECT a.code, p.code AS parent_code, a.is_header, a.codigo_agrupador_sat
+       FROM accounts a
+       LEFT JOIN accounts p ON p.id = a.parent_id AND p.entity_id = $1
+      WHERE a.entity_id = $1
+      ORDER BY a.code`,
+    [entityId]
   );
+  const filed = poblacion.minimum ? minimumFiledCodes(chartRows.rows) : null;
+  const r = { rows: filed === null ? chartRows.rows : chartRows.rows.filter((x) => filed.has(x.code)) };
 
   const huerfanas = r.rows.filter((x) => !x.codigo_agrupador_sat).map((x) => x.code);
   const declaradas =
