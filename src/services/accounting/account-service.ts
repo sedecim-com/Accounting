@@ -1,8 +1,10 @@
 import { dayOrToday } from '../policy/today.js';
 import { v4 as uuidv4 } from 'uuid';
+import type pg from 'pg';
 import { breachOfEdge, breachMessage, coherenceCriterion } from './parent-child-coherence.js';
 import { query, withTransaction } from '../../database/connection.js';
-import { NotFoundError, ValidationError, ConflictError } from '../../utils/errors.js';
+import { NotFoundError, ValidationError, ConflictError, ForbiddenError } from '../../utils/errors.js';
+import { hasPermission } from '../../auth/roles.js';
 import { logger } from '../../utils/logger.js';
 import { registrarAuditoria, tenantDe } from '../audit/audit-log.js';
 import { getPolicy } from '../policy/policy-service.js';
@@ -17,7 +19,9 @@ import type {
   ContextoValidacionAgrupador,
   ResultadoValidacionAgrupador,
 } from './sat-agrupadores.js';
-import { CASH_FLOW_ACTIVITIES, type Account, type CashFlowActivity } from '../../types/index.js';
+import {
+  CASH_FLOW_ACTIVITIES, IVA_CREDIT_DESTINATIONS, type Account, type CashFlowActivity, type IvaCreditDestination,
+} from '../../types/index.js';
 
 // ============================================================
 // CHART OF ACCOUNTS — domain service
@@ -583,6 +587,42 @@ export interface GovernanceFlags {
    * it, back to the rule by type and category.
    */
   cash_flow_activity?: CashFlowActivity | null;
+  /**
+   * Decision review #1516: which acts the expense on this account serves (LIVA
+   * art. 5o. fr. V inc. a, b, c); null clears it, read as mixed.
+   */
+  iva_credit_destination?: IvaCreditDestination | null;
+}
+
+/**
+ * Decision review #1516: the account types a bill line posts to (an expense,
+ * or an asset such as inventory or a prepaid), the only ones whose VAT paid
+ * the workpaper credits.
+ */
+const IVA_DESTINATION_TYPES: ReadonlySet<string> = new Set(['expense', 'asset']);
+
+/**
+ * Decision review #1516 · ADR-0006 amendment of 15 Dec 2026: where the norm
+ * leaves the answer to the entity, its administrator gives it: an active user
+ * of its tenant whose permissions carry settings:manage (or the owner's
+ * wildcard, which grants verbs) and whose accessible entities name it.
+ */
+async function assertEntityAdministrator(
+  client: pg.PoolClient,
+  userId: string,
+  entityId: string,
+  code: string
+): Promise<void> {
+  const { rows } = await client.query<{ permissions: unknown; entities: unknown }>(
+    `SELECT permissions, accessible_entities AS entities FROM users
+      WHERE id = $1 AND is_active = true AND tenant_id = (SELECT tenant_id FROM legal_entities WHERE id = $2)`,
+    [userId, entityId]
+  );
+  const granted = Array.isArray(rows[0]?.permissions) ? (rows[0].permissions as string[]) : [];
+  const entities = Array.isArray(rows[0]?.entities) ? (rows[0].entities as string[]) : [];
+  if (!hasPermission(granted, 'settings:manage') || !entities.includes(entityId)) {
+    throw new ForbiddenError({ key: 'error.FORBIDDEN.account_iva_credit_destination_not_admin', params: { code } });
+  }
 }
 
 /**
@@ -604,7 +644,7 @@ export async function setAccountGovernance(
   const keys = Object.keys(flags) as (keyof GovernanceFlags)[];
   if (keys.length === 0) {
     throw new ValidationError(
-      'Ninguna bandera de gobierno dada. Una de: allow-manual, header, control-account, require-subsidiary, currency, monetary, cash-flow-activity.'
+      'Ninguna bandera de gobierno dada. Una de: allow-manual, header, control-account, require-subsidiary, currency, monetary, cash-flow-activity, iva-credit.'
     );
   }
   if (flags.currency_code != null && !/^[A-Z]{3}$/.test(flags.currency_code)) {
@@ -614,6 +654,13 @@ export async function setAccountGovernance(
     throw new ValidationError({
       key: 'error.VALIDATION_ERROR.account_cash_flow_activity_unknown',
       params: { value: String(flags.cash_flow_activity), known: CASH_FLOW_ACTIVITIES.join(', ') },
+    });
+  }
+  const destination = flags.iva_credit_destination;
+  if (destination != null && !(IVA_CREDIT_DESTINATIONS as readonly string[]).includes(destination)) {
+    throw new ValidationError({
+      key: 'error.VALIDATION_ERROR.account_iva_credit_destination_unknown',
+      params: { value: String(destination), known: IVA_CREDIT_DESTINATIONS.join(', ') },
     });
   }
 
@@ -666,6 +713,16 @@ export async function setAccountGovernance(
         key: 'error.VALIDATION_ERROR.account_cash_flow_activity_not_balance_sheet',
         params: { code: cuenta.code, type: cuenta.account_type },
       });
+    }
+
+    if (destination !== undefined) {
+      await assertEntityAdministrator(client, userId, cuenta.entity_id, cuenta.code);
+      if (destination !== null && !IVA_DESTINATION_TYPES.has(cuenta.account_type)) {
+        throw new ValidationError({
+          key: 'error.VALIDATION_ERROR.account_iva_credit_destination_not_expense',
+          params: { code: cuenta.code, type: cuenta.account_type },
+        });
+      }
     }
 
     const sets: string[] = [];
