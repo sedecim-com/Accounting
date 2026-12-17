@@ -805,9 +805,9 @@ export async function recordVendorPayment(
         bank_account_id: entrada.bankAccountId ?? null,
         journal_entry_id: null,
         bank_amount: entrada.bankAmount ?? null,
-        // MNE-001-508: `fx` is null in the functional currency; a foreign
-        // cheque keeps crediting on its payment day.
-        holdsIvaUntilCashed: entrada.paymentMethod === 'check' && !fx,
+        // MNE-001-508: a cheque credits its IVA when the bank cashes it; in
+        // another currency too, at that day's rate (decision review #1501).
+        holdsIvaUntilCashed: entrada.paymentMethod === 'check',
       },
       userId,
       fx ?? undefined
@@ -1118,9 +1118,9 @@ export async function recordCustomerPayment(
         advance_base_amount: advance?.base ?? null,
         advance_iva_amount: advance?.iva ?? null,
         advance_note: advance ? advanceSourceNote(advance) : null,
-        // MNE-001-556: a new cheque has no cashing. One in another currency
-        // (`fx`) keeps releasing on its receipt until its cashing can convert.
-        holdsIvaUntilCashed: entrada.paymentMethod === 'check' && !fx,
+        // MNE-001-556: a new cheque has no cashing. In another currency its
+        // cashing converts at that day's rate (decision review #1501).
+        holdsIvaUntilCashed: entrada.paymentMethod === 'check',
       },
       userId,
       fx ?? undefined
@@ -1403,17 +1403,14 @@ interface PagoVivo {
 }
 
 /**
- * MNE-001-556 · A cheque in the functional currency with no cashing recorded
- * holds its IVA (LIVA art. 1-B, second paragraph). NOTE: read from the method
- * and the cashing, never from the 0 an allocation stores: every allocation
- * that released nothing stores 0, whatever the method (MNE-001-459).
+ * MNE-001-556 · A cheque with no cashing recorded holds its IVA (LIVA art.
+ * 1-B, second paragraph), in any currency since decision review #1501. NOTE:
+ * read from the method and the cashing, never from the 0 an allocation stores:
+ * every allocation that released nothing stores 0, whatever the method
+ * (MNE-001-459).
  */
-async function holdsIvaUntilCashed(client: pg.PoolClient, entityId: string, receipt: PagoVivo): Promise<boolean> {
-  return (
-    receipt.payment_method === 'check' &&
-    receipt.check_cashed_tx_id === null &&
-    receipt.currency_code.trim() === (await functionalCurrencyOf(client, entityId))
-  );
+function holdsIvaUntilCashed(receipt: PagoVivo): boolean {
+  return receipt.payment_method === 'check' && receipt.check_cashed_tx_id === null;
 }
 
 /** El cobro, acotado por entidad y con candado: la base de los tres eventos. */
@@ -1758,7 +1755,7 @@ export async function applyCustomerPayment(
     const date = await receiptEventDate(client, entityId, pago, opts.date, 'apply');
     const remanente = await remanenteDe(client, entityId, paymentId);
     const advance = await advanceLeft(client, entityId, pago, remanente);
-    const held = await holdsIvaUntilCashed(client, entityId, pago);
+    const held = holdsIvaUntilCashed(pago);
     const total = aplicaciones.reduce((s, a) => s.plus(a.amountApplied), new Decimal(0));
     if (total.greaterThan(remanente)) {
       throw new ValidationError({
@@ -2333,7 +2330,7 @@ export async function unapplyCustomerPayment(
     // the cash goes back whole to 2150, and the cashing causes it (`advanceBackOnAccount`).
     const treatment = storedAdvanceTreatment(pago.advance_factor_type, pago.advance_tax_rate);
     const putBackIva = treatment === null ? '0' : backAsAdvance(vivas.rows.map((r) => r.plain), treatment).iva;
-    const held = await holdsIvaUntilCashed(client, entityId, pago);
+    const held = holdsIvaUntilCashed(pago);
     const backIva = held ? '0' : putBackIva;
     // MNE-001-573: a held cheque's rows on a PPD invoice cancelled no IVA (`defer_to_cashing`; part 1 refuses
     // them otherwise), so nothing goes back to 2120 for them: the cashing nets what they keep.

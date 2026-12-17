@@ -5220,8 +5220,6 @@ export const ES: Record<keyof typeof EN, string> = {
     'Sin asiento: el cobro ya había liberado este IVA en su propia fecha.',
   'bank.check.cashing.note.nothing_to_release':
     'Sin asiento: este cobro no tiene IVA pendiente de cobro.',
-  'bank.check.cashing.note.foreign_currency':
-    'Sin asiento: un cheque en moneda extranjera libera su IVA en la fecha del cobro.',
   'bank.check.cashing.refused.transaction_needed':
     'El cobro {receipt} no dice a qué cuenta bancaria entró, así que no hay dónde buscar su abono. Nombra el movimiento bancario con `--transaction`.',
   'bank.check.cashing.refused.no_credit':

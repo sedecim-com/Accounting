@@ -24,6 +24,7 @@ import {
   vatKeptCreditableByReclass,
   notesTakenFromInvoice,
   type MetodoPagoDecision,
+  type ReclassItem,
 } from './iva-cash-basis.js';
 import { iepsCausedBy, iepsCausedByReceipt, iepsMoveLines, type IepsMove } from './ieps-cash-basis.js';
 import { splitNoteVat } from '../xml-ingestion/received-credit-note.js';
@@ -903,12 +904,12 @@ async function declaredBankAmount(
  * separates debits from credits is the realised result (NIF B-15). It
  * carries no FX columns: in the document's currency it nets to zero.
  */
-async function realisedDifferenceLine(
+export async function realisedDifferenceLine(
   client: pg.PoolClient,
   entityId: string,
   lines: JeLine[],
   paymentNumber: string,
-  fx: ContextoCambiario,
+  fx: Pick<ContextoCambiario, 'moneda' | 'tasaPago'>,
   /** What the rate of the cash was, when it is not `fx.tasaPago`: the amount the bank moved (MNE-001-955). */
   basis = `${fx.moneda} @ ${fx.tasaPago}`
 ): Promise<{ line: JeLine | null; difference: DiferenciaCambiaria }> {
@@ -1012,9 +1013,32 @@ async function ivaReclassLines(
     allocationIds
   );
   if (items.length === 0) return { lines: [], documents: [], items: [] };
+  return {
+    lines: await reclassPairLines(client, side, payment.entity_id, items, fx),
+    documents: items.map((i) => i.documentNumber),
+    items: items.map((i) => ({ documentId: i.documentId, amount: i.amount })),
+  };
+}
 
+/** What `reclassPairLines` reads of a release: a `ReclassItem` without the method that chose it. */
+export type ReleasedVat = Omit<ReclassItem, 'metodo'>;
+
+/**
+ * The pairs that move released IVA from the pending role to the due one, one
+ * per document: the pending side at the rate it was parked at, the due side,
+ * with `fx`, at `fx.paymentRate`. In another currency the pairs do not foot;
+ * the caller closes them with `realisedDifferenceLine`. Decision review #1501:
+ * also the cashing of a cheque in another currency, with that day's rate.
+ */
+export async function reclassPairLines(
+  client: pg.PoolClient,
+  side: 'issued' | 'received',
+  entityId: string,
+  items: readonly ReleasedVat[],
+  fx?: Pick<IvaFx, 'moneda' | 'paymentRate'>
+): Promise<JeLine[]> {
   const { from, to } = reclassRoles(side);
-  const roles = await roleAccounts(client, payment.entity_id, [from, to]);
+  const roles = await roleAccounts(client, entityId, [from, to]);
   const label = side === 'issued' ? 'Invoice' : 'Bill';
   const event = side === 'issued' ? 'collection' : 'payment';
 
@@ -1082,11 +1106,7 @@ async function ivaReclassLines(
       });
     }
   }
-  return {
-    lines,
-    documents: items.map((i) => i.documentNumber),
-    items: items.map((i) => ({ documentId: i.documentId, amount: i.amount })),
-  };
+  return lines;
 }
 
 /**
@@ -1700,7 +1720,10 @@ export async function postReceiptApplicationEntry(
       const params = { currency: foreign.fx.moneda, amount: total.toFixed(2), vat: advanceIva.toFixed(2) };
       throw new AccountingError('FX_AR_ON_ACCOUNT_NOT_WIRED', { key: 'error.FX_AR_ON_ACCOUNT_NOT_WIRED.withholding', params });
     }
-    const vat = await ivaReclassLines(client, 'issued', payment, ivaFxOf(foreign.fx), foreign.allocationIds);
+    // Decision review #1501: a cheque not cashed yet releases nothing in another currency either.
+    const vat = payment.holdsIvaUntilCashed
+      ? { lines: [], documents: [], items: [] }
+      : await ivaReclassLines(client, 'issued', payment, ivaFxOf(foreign.fx), foreign.allocationIds);
     for (const item of vat.items) ivaPorFactura.set(item.documentId, item.amount);
     documentos.push(...vat.documents);
     ivaLines.push(...vat.lines);

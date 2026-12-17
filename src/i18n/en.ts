@@ -5660,8 +5660,6 @@ export const EN = {
     'No entry: the receipt had already released this VAT on its own date.',
   'bank.check.cashing.note.nothing_to_release':
     'No entry: this receipt holds no VAT pending collection.',
-  'bank.check.cashing.note.foreign_currency':
-    'No entry: a cheque in a foreign currency releases its VAT on the receipt date.',
   'bank.check.cashing.refused.transaction_needed':
     'Receipt {receipt} names no bank account, so there is nowhere to look for its credit. Name the bank transaction with `--transaction`.',
   'bank.check.cashing.refused.no_credit':
