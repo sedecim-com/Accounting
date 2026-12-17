@@ -766,6 +766,12 @@ export const ES: Record<keyof typeof EN, string> = {
     'termination_reason inválido o ausente: se esperaba {known}. Decide si hay prima de antigüedad, que en un trabajador antiguo es la prestación más grande del finiquito, así que no tiene valor por omisión.',
   'error.VALIDATION_ERROR.payroll.vacation_days_taken':
     'vacation_days_taken_current_year vale {value}: tiene que ser un número de días, cero o más. Una cuenta negativa pagaría días de vacaciones que nadie devengó.',
+  'error.VALIDATION_ERROR.payroll.settlement_salary_missing':
+    'El finiquito de {employee} ({number}) no se calculó: el trabajador no tiene annual_salary ni sbc capturados, y el salario diario del art. 89 de la LFT sale de uno de ellos. Captura el annual_salary y vuelve a calcular: un finiquito sobre un salario diario de cero renunciaría a salarios devengados, y el art. 33 de la LFT hace nula esa renuncia.',
+  'error.VALIDATION_ERROR.payroll.settlement_salary_zero':
+    'El finiquito de {employee} ({number}) no se calculó: annual_salary vale {value}, y el salario diario del art. 89 de la LFT sale de él. Corrige el annual_salary y vuelve a calcular: un finiquito sobre un salario diario de cero renunciaría a salarios devengados, y el art. 33 de la LFT hace nula esa renuncia.',
+  'error.VALIDATION_ERROR.payroll.settlement_sbc_at_ceiling':
+    'El finiquito de {employee} ({number}) no se calculó: no hay annual_salary, y el sbc de {sbc} es el tope de 25 UMA del art. 28 de la LSS ({ceiling}) al {date}. Un SBC topado esconde el salario real, así que el salario diario no se puede estimar desde él. Captura el annual_salary y vuelve a calcular.',
   // ---- MNE-001-815 · I9 by folder, part 7b: the findings and notes of src/services/payroll; see en.ts ----
   'payroll.finding.isn_sin_estado_en_el_trabajador':
     '{count} recibo(s) del periodo {start} a {end} suman {base} sin estado que los cause: el ISN de esa base no se puede calcular ni declarar. Captura el estado de trabajo del trabajador, o cambia la política isn_estado_que_causa a domicilio_fiscal si tu criterio es declararlo todo en el domicilio de la entidad.',

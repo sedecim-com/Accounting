@@ -940,6 +940,13 @@ export const EN = {
     'termination_reason is invalid or missing: expected {known}. It decides whether a seniority premium is owed, which for a long-serving worker is the largest item of the severance settlement, so it has no default.',
   'error.VALIDATION_ERROR.payroll.vacation_days_taken':
     'vacation_days_taken_current_year is {value}: it must be a number of days, zero or more. A negative count would pay vacation days nobody accrued.',
+  // Decision review #1502: the settlement never computes on a daily wage of zero (LFT arts. 89 and 33).
+  'error.VALIDATION_ERROR.payroll.settlement_salary_missing':
+    'The settlement of {employee} ({number}) was not calculated: the employee has no annual_salary and no sbc captured, and the daily wage of LFT art. 89 comes from one of them. Capture the annual_salary and calculate again: a settlement on a daily wage of zero would waive earned wages, which LFT art. 33 makes void.',
+  'error.VALIDATION_ERROR.payroll.settlement_salary_zero':
+    'The settlement of {employee} ({number}) was not calculated: annual_salary is {value}, and the daily wage of LFT art. 89 comes from it. Correct the annual_salary and calculate again: a settlement on a daily wage of zero would waive earned wages, which LFT art. 33 makes void.',
+  'error.VALIDATION_ERROR.payroll.settlement_sbc_at_ceiling':
+    'The settlement of {employee} ({number}) was not calculated: there is no annual_salary, and the sbc of {sbc} is the LSS art. 28 ceiling of 25 UMA ({ceiling}) on {date}. A capped SBC hides the real wage, so the daily wage cannot be estimated from it. Capture the annual_salary and calculate again.',
 
   // ---- MNE-001-815 · I9 by folder, part 7b: the findings and notes of src/services/payroll (issue #151) ----
   // Rendered by the surface in its reader's language; the Spanish twin is the text each site wrote.
