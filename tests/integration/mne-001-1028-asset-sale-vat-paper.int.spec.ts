@@ -2,7 +2,7 @@ import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { v4 as uuidv4 } from 'uuid';
 import { query, closeDatabase, enterTenant } from '../../src/database/connection.js';
 import { crearInquilino, type Fixture } from './helpers/tenant-fixture.js';
-import { seedPolicies } from '../../src/services/policy/policy-service.js';
+import { seedPolicies, resolvePolicy } from '../../src/services/policy/policy-service.js';
 import { crearActivo } from '../../src/services/assets/asset-service.js';
 import { disposeAsset } from '../../src/services/assets/asset-dispose.js';
 import { restoreDisposedAsset } from '../../src/services/assets/asset-restore.js';
@@ -46,6 +46,9 @@ import { buildIvaWorkpaper, type IvaWorkpaper } from '../../src/services/fiscal/
  *
  * Restored on 2026-10-10: the mirror debits 2120 28,800.00 in October, so
  * October counts −180,000.00 / −28,800.00 at 16 %, and September keeps what it counted.
+ * That is asset_sale_restore_iva = restore_month (decision review #1507); the
+ * default, keep_caused, and the other answer have their own spec,
+ * decision-review-1507-asset-restore-iva.int.spec.ts.
  */
 
 const SOLD = 'Sold to a synthetic buyer';
@@ -190,6 +193,7 @@ describe('the IVA workpaper counts the VAT of an asset sold with its CFDI', () =
   }, 120_000);
 
   it('restored in October: October takes the 28,800.00 out, exact against 2120, and September keeps it', async () => {
+    await resolvePolicy({ tenantId: f.tenantId, entityId: f.entityId }, 'asset_sale_restore_iva', 'restore_month', 'it@example.test');
     const r = await restoreDisposedAsset(f.entityId, van.asset_number, 'The buyer backed out', f.userId, { date: '2026-10-10' });
     expect(r).toMatchObject({ status: 'active', cfdi: sale });
     const mirror = (await query<{ id: string }>(

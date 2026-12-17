@@ -35,8 +35,11 @@ import {
 /** Facturas cuyo saldo vive en el auxiliar. Espejo de OPEN_INVOICE_STATUSES. */
 const ABIERTAS = ['pending', 'sent', 'viewed', 'partially_paid', 'overdue'] as const;
 
-/** `source_type` values the AR engine stamps on the entries it posts itself. */
-const ENGINE_SOURCE_TYPES = [
+/**
+ * `source_type` values the AR engine stamps on the entries it posts itself.
+ * Exported for the spec that keeps document-entry-door.ts in step (MNE-001-952).
+ */
+export const ENGINE_SOURCE_TYPES = [
   'invoice', 'customer_payment', 'credit_note', 'receipt_application', 'receipt_unapplication',
   'receipt_reversal_iva',
 ] as const;
