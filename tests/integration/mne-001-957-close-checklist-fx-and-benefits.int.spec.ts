@@ -186,13 +186,14 @@ describe('MNE-001-957 · benefits-accrued: a worker with October still to accrue
   it('the box is red under the default, names the worker in explain, and close refuses October', async () => {
     const b = await box(f, 'benefits-accrued');
     expect(b).toMatchObject({ is_complete: false, severity: 'blocking' });
-    // 1,000.00 a day: aguinaldo 15 × 31 / 365 = 1,273.97; vacations, 16 days in the third year of service
-    // (LFT art. 76 as the engine carries it), 1,358.91; their premium at 25 %, 339.73.
-    expect(b?.details).toBe('1 employee(s) still to accrue in Periodo 10/2026, 2972.6100 in all (payroll accrue)');
+    // 365,000.00 a year ÷ 360 (`daily_salary_divisor`, decision review #1509) = 1,013.8889 a day:
+    // aguinaldo 15 × 31 / 365 days of it, 1,291.67; vacations, 16 days in the third year of service
+    // (LFT art. 76 as the engine carries it), 1,377.78; their premium at 25 %, 344.45.
+    expect(b?.details).toBe('1 employee(s) still to accrue in Periodo 10/2026, 3013.9000 in all (payroll accrue)');
     const e = await explainCloseCheck(f.entityId, f.periodos[OCTOBER], 'benefits-accrued');
     expect(e.total).toBe(1);
     expect(e.renglones[0]).toMatchObject({
-      employee_number: 'E-957', aguinaldo: '1273.9700', vacaciones: '1358.9100', prima_vacacional: '339.7300', total: '2972.6100',
+      employee_number: 'E-957', aguinaldo: '1291.6700', vacaciones: '1377.7800', prima_vacacional: '344.4500', total: '3013.9000',
     });
     const refused = await refusal(softClosePeriod(f.periodos[OCTOBER], f.entityId, f.userId));
     expect(refused.code).toBe('CANNOT_CLOSE_PERIOD');
