@@ -55,6 +55,7 @@ import {
   type LineOrigin,
   type OpeningAccountOrigin,
 } from './opening-fx-origin.js';
+import { cutoffDayBefore, ensurePriorYear, priorYearFindings, sealYearOfOpening } from './opening-prior-year.js';
 
 // ============================================================
 // O1 · LA BALANZA DE APERTURA — LA SEGUNDA CAPA DEL ONBOARDING
@@ -82,15 +83,15 @@ import {
 // transcurrido, y la balanza de diciembre no cuadra con la del sistema viejo
 // por una diferencia que nadie sabe de dónde sale.
 //
-// LO QUE SÍ HAY QUE DECIR, porque es una diferencia real y no un detalle: el
-// asiento cae DENTRO del primer periodo, así que en la balanza de ese primer
-// mes la apertura sale como MOVIMIENTO (Debe/Haber) y su SaldoIni es cero. El
-// sistema viejo, que venía de antes, la trae como SaldoIni. Las dos declaran
-// el mismo SaldoFin —que es lo que se cuadra al peso— y a partir del segundo
-// periodo las dos coinciden también en SaldoIni. Cargarla el 31 de diciembre
-// anterior habría igualado también la primera columna, y exige que el
-// ejercicio VIEJO exista en este sistema, que es justo lo que no ocurre en una
-// migración. Se elige el candado; se declara la consecuencia.
+// WHERE THE ENTRY GOES (MNE-001-1216, the owner's option B on MNE-001-877):
+// the lock finds the year that opens, and the entry is dated on the cutoff,
+// the day before, as the closing balance of the PREVIOUS year. The load
+// creates that year when the entity does not keep it, and it is born sealed
+// and holds nothing else (opening-prior-year.ts); its carry-forward seeds the
+// first month. So the first month's trial balance declares the opening as
+// SaldoIni, equal to the SaldoFin the old system filed, and only its own
+// movements as Debe and Haber. A load made before that change is dated on the
+// first day of its year, inside it, and stays so.
 //
 // ── 2. «CxC/CxP DOCUMENTO A DOCUMENTO, JAMÁS AGREGADOS» ─────────────────
 //
@@ -331,7 +332,7 @@ export interface OpeningPlan {
 export interface OpeningExercise {
   id: string;
   yearNumber: number;
-  /** `fiscal_years.start_date`, YYYY-MM-DD. Es la fecha del asiento. */
+  /** `fiscal_years.start_date`, YYYY-MM-DD. The entry is dated the day before (MNE-001-1216). */
   startDate: string;
 }
 
@@ -1207,6 +1208,8 @@ export interface OpeningBalanceReport extends OpeningPlan {
   origenAnio: string;
   origenMes: string;
   dryRun: boolean;
+  /** The entry's date: the cutoff, last day of the year it closes (MNE-001-1216). */
+  entryDate: string;
   /** Cuántos nodos `Ctas` traía el archivo, defectuosos incluidos. */
   filasLeidas: number;
   /** What `apertura_modo_de_carga` said: posted, or left as a draft. */
@@ -1269,6 +1272,7 @@ export async function importOpeningBalance(
   const chart = opts.chartXml === undefined ? undefined : readMigrationChart(opts.chartXml, rfc);
 
   const ejercicio = await ejercicioDeApertura(opts.entityId, lectura, opts.fiscalYearId);
+  const closingDay = cutoffDayBefore(ejercicio.startDate);
 
   const cuentas = await loadOpeningAccounts(opts.entityId);
 
@@ -1310,15 +1314,7 @@ export async function importOpeningBalance(
   // LA IDEMPOTENCIA VA POR EL ASIENTO QUE YA EXISTE, no por una bandera: dos
   // corridas de la apertura duplicarían todos los saldos de golpe, que es el
   // accidente más caro que esta superficie puede tener.
-  const yaCargada = await query<{ entry_number: string; status: string }>(
-    `SELECT entry_number, status
-       FROM journal_entries
-      WHERE entity_id = $1 AND source_type = 'opening_balance'
-        AND entry_date = $2::date AND status <> 'void'
-        AND reversed_by_entry_id IS NULL
-      LIMIT 1`,
-    [opts.entityId, ejercicio.startDate]
-  );
+  const anterior = await standingOpening(opts.entityId, ejercicio.startDate, closingDay);
   const loadMode: OpeningLoadMode =
     (await getPolicy({ tenantId: ctx.tenantId, entityId: opts.entityId }, OPENING_LOAD_MODE_POLICY_KEY))
       .value === 'borrador'
@@ -1354,9 +1350,10 @@ export async function importOpeningBalance(
     ...apBillPlan.findings,
     ...(loadMode === 'draft' ? documentsOnPostNotices(arPlanned, apPlanned) : []),
   ];
-  const findings: OpeningFinding[] = [...plan.findings, ...subledgerFindings];
-  let puedeCargarse = plan.puedeCargarse && subledgerFindings.every((x) => x.severidad !== 'bloquea');
-  const anterior = yaCargada.rows[0];
+  // MNE-001-1216: what stops the opening from closing the year before.
+  const priorYear = await priorYearFindings(opts.entityId, closingDay);
+  const findings: OpeningFinding[] = [...plan.findings, ...subledgerFindings, ...priorYear];
+  let puedeCargarse = plan.puedeCargarse && [...subledgerFindings, ...priorYear].every((x) => x.severidad !== 'bloquea');
   if (anterior !== undefined) {
     puedeCargarse = false;
     // A draft holds the 081 slot too: two drafts posted one after the other
@@ -1368,7 +1365,7 @@ export async function importOpeningBalance(
         'bloquea',
         undefined,
         `Esta entidad ya tiene una apertura ${draft ? 'en borrador' : 'posteada'} el ` +
-          `${ejercicio.startDate}: el asiento ${anterior.entry_number}. Cargarla otra vez DUPLICARÍA ` +
+          `${anterior.entry_date}: el asiento ${anterior.entry_number}. Cargarla otra vez DUPLICARÍA ` +
           `todos los saldos de una sola vez. ` +
           (draft
             ? `Aplícala con \`mnemosine entry post ${anterior.entry_number}\`, o anúlala con \`entry void\` ` +
@@ -1388,6 +1385,7 @@ export async function importOpeningBalance(
     origenAnio: lectura.header.anio,
     origenMes: lectura.header.mes,
     dryRun: opts.dryRun === true,
+    entryDate: closingDay,
     filasLeidas: lectura.rowsLeidas,
     loadMode,
     asiento: null,
@@ -1398,7 +1396,8 @@ export async function importOpeningBalance(
 
   if (!puedeCargarse || opts.dryRun === true) return base;
 
-  const fechaDelAsiento = new Date(`${ejercicio.startDate}T00:00:00`);
+  const fechaDelAsiento = new Date(`${closingDay}T00:00:00`);
+  await ensurePriorYear(opts.entityId, ejercicio.yearNumber - 1, opts.userId);
   // EL `SELECT` DE ARRIBA ES EL DIAGNÓSTICO; LA GARANTÍA ES EL ÍNDICE (WIT-01
   // de #217). Aquella consulta vive FUERA de esta transacción, así que entre
   // ella y el INSERT cabe otra corrida entera: las dos verían cero filas, las
@@ -1465,7 +1464,7 @@ export async function importOpeningBalance(
       newValues: {
         entity_id: opts.entityId,
         fiscal_year: ejercicio.yearNumber,
-        entry_date: ejercicio.startDate,
+        entry_date: closingDay,
         origen: `xml-sat:BalanzaComprobacion:${lectura.header.anio}-${lectura.header.mes}`,
         // MNE-001-954: the key to the file's bytes in migration_source_files.
         source_sha256: source.sha256,
@@ -1494,11 +1493,17 @@ export async function importOpeningBalance(
     await archiveSourceFile(client, { tenantId: ctx.tenantId, entityId: opts.entityId }, 'trial_balance', source, opts.userId);
     await writeOpeningInvoices(client, opts.entityId, opts.userId, entry.id, arInvoicePlan);
     await writeOpeningBills(client, opts.entityId, opts.userId, entry.id, apBillPlan);
+    // A draft seals its year when `entry post` applies it (opening-draft-documents.ts).
+    if (loadMode === 'post') await sealYearOfOpening(client, opts.entityId, entry.id, opts.userId);
 
     return entry;
     });
   } catch (e) {
-    if (!esAperturaDuplicada(e)) throw e;
+    // MNE-001-1216: the winner may also have sealed the year before this one
+    // reached it, and then its month refuses the entry instead of the index.
+    if (!esAperturaDuplicada(e) && (await standingOpening(opts.entityId, ejercicio.startDate, closingDay)) === undefined) {
+      throw e;
+    }
     // Perdimos la carrera: otra corrida posteó la apertura de esta entidad y
     // esta fecha mientras ésta calculaba. No es un error del operador ni un
     // fallo del sistema —es la defensa funcionando—, así que se contesta con
@@ -1513,7 +1518,7 @@ export async function importOpeningBalance(
           'APE-YA-CARGADA',
           'bloquea',
           undefined,
-          `Otra carga posteó la apertura de esta entidad el ${ejercicio.startDate} mientras ésta ` +
+          `Otra carga posteó la apertura de esta entidad el ${closingDay} mientras ésta ` +
             `calculaba, así que ésta no escribió nada. Vuelve a consultarla: si aquélla estaba mal, ` +
             `anúlala —queda el rastro de quién y por qué— y corre ésta otra vez.`
         ),
@@ -1738,6 +1743,28 @@ export async function checkOpeningBalance(
 }
 
 /**
+ * The entity's standing opening of this year, if any. Both days: one loaded
+ * before MNE-001-1216 is dated on the first day of the year it opens, one
+ * loaded since on the day before.
+ */
+async function standingOpening(
+  entityId: string,
+  startDate: string,
+  closingDay: string
+): Promise<{ entry_number: string; status: string; entry_date: string } | undefined> {
+  const r = await query<{ entry_number: string; status: string; entry_date: string }>(
+    `SELECT entry_number, status, entry_date::text AS entry_date
+       FROM journal_entries
+      WHERE entity_id = $1 AND source_type = 'opening_balance'
+        AND entry_date IN ($2::date, $3::date) AND status <> 'void'
+        AND reversed_by_entry_id IS NULL
+      LIMIT 1`,
+    [entityId, startDate, closingDay]
+  );
+  return r.rows[0];
+}
+
+/**
  * ¿Es este error el índice de apertura diciendo que ya hay una?
  *
  * Se mira el NOMBRE del índice y no sólo el código 23505: en la misma
@@ -1820,7 +1847,7 @@ export function renderOpeningBalanceReport(r: OpeningBalanceReport, translate: T
   l.push(
     `Apertura del ejercicio ${r.ejercicio} · RFC ${r.rfc} · desde la balanza ${r.origenAnio}-${r.origenMes}`
   );
-  l.push(`  Asiento al ${r.fecha} · ${r.filasLeidas} filas leídas · ${r.lines.length} renglones`);
+  l.push(`  Asiento al ${r.entryDate} · ${r.filasLeidas} filas leídas · ${r.lines.length} renglones`);
   l.push(`  Debe ${r.totalDebe} · Haber ${r.totalHaber}`);
   if (r.excluded.length > 0) {
     l.push(`  ${translate('migration.opening.memorandum_excluded_header', { doctrine: MEMORANDUM_DOCTRINE })}`);

@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
-import { crearInquilino, crearEntidadHermana, type Fixture } from './helpers/tenant-fixture.js';
+import { crearInquilino, crearEntidadHermana, reopenOpeningMonth, type Fixture } from './helpers/tenant-fixture.js';
 import { query, closeDatabase, enterTenant } from '../../src/database/connection.js';
 import { drainAttestations, voidJournalEntry } from '../../src/services/accounting/posting.js';
 import { setAccountRole } from '../../src/services/accounting/account-roles-service.js';
@@ -226,6 +226,8 @@ describe('MNE-001-1005: an open payable whose IVA the previous system already cr
     expect(before).toMatchObject({ subtotal: '11600.0000', tax_amount: '0.0000', pending: true });
 
     await voidJournalEntry(first.asiento?.id ?? '', own.userId, 'F-77 said a false rate 0');
+    // MNE-001-1216: the opening closes a sealed 2025; reloading it reopens its December.
+    await reopenOpeningMonth(own);
     const second = await load(own);
     expect(second.escrito).toBe(true);
     expect((await billsOf(own.entityId))[0]).toMatchObject({

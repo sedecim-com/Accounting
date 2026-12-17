@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import Decimal from 'decimal.js';
-import { crearInquilino, crearEntidadHermana, type Fixture } from './helpers/tenant-fixture.js';
+import { crearInquilino, crearEntidadHermana, reopenOpeningMonth, type Fixture } from './helpers/tenant-fixture.js';
 import { query, closeDatabase, enterTenant } from '../../src/database/connection.js';
 import {
   createJournalEntry,
@@ -307,7 +307,7 @@ describe('CxC y CxP: documento a documento, jamás agregados', () => {
 // ============================================================
 
 describe('la apertura se carga al primer día del ejercicio', () => {
-  it('un asiento de AJUSTE, al 1 de enero, con su source_type y cuadrado', async () => {
+  it('un asiento de AJUSTE, al 31 de diciembre que cierra (MNE-001-1216), con su source_type y cuadrado', async () => {
     await pointControlRolesAtMigratedAccounts(f);
     const r = await importOpeningBalance(ctxDe(f), {
       entityId: f.entityId,
@@ -319,6 +319,7 @@ describe('la apertura se carga al primer día del ejercicio', () => {
     expect(r.findings.filter((x) => x.severidad === 'bloquea')).toEqual([]);
     expect(r.escrito).toBe(true);
     expect(r.fecha).toBe('2026-01-01');
+    expect(r.entryDate).toBe('2025-12-31');
     expect(r.totalDebe).toBe(r.totalHaber);
 
     const asiento = await query<{
@@ -335,7 +336,7 @@ describe('la apertura se carga al primer día del ejercicio', () => {
       entry_type: 'adjusting',
       source_type: 'opening_balance',
       status: 'posted',
-      entry_date: '2026-01-01',
+      entry_date: '2025-12-31',
       reference: `${RFC}202512B`,
     });
     expect(asiento.rows[0].total_debits).toBe(asiento.rows[0].total_credits);
@@ -388,7 +389,7 @@ describe('la apertura se carga al primer día del ejercicio', () => {
     expect(rastro.rows).toHaveLength(1);
     expect(rastro.rows[0].new_values).toMatchObject({
       fiscal_year: 2026,
-      entry_date: '2026-01-01',
+      entry_date: '2025-12-31',
       origen: 'xml-sat:BalanzaComprobacion:2025-12',
       documentos_de_auxiliar: 4,
     });
@@ -558,6 +559,8 @@ describe('a reversed opening can be loaded again', () => {
     // so the index still counted it and the advice «void it and run again»
     // could not be followed.
     await voidJournalEntry(first.asiento?.id ?? '', own.userId, 'wrong source file');
+    // MNE-001-1216: the opening closes a sealed 2025; reloading it reopens its December.
+    await reopenOpeningMonth(own);
     const second = await load();
     expect(second.findings.map((x) => x.regla)).not.toContain('APE-YA-CARGADA');
     expect(second.escrito).toBe(true);
@@ -965,6 +968,8 @@ describe('MNE-001-022: open receivables come in as invoices with the opening', (
     expect(first.findings.filter((x) => x.severidad === 'bloquea')).toEqual([]);
     expect(first.escrito).toBe(true);
     await voidJournalEntry(first.asiento?.id ?? '', own.userId, 'B was collected before the cutoff');
+    // MNE-001-1216: the opening closes a sealed 2025; reloading it reopens its December.
+    await reopenOpeningMonth(own);
 
     const second = await withReceivables('10000.00', [a]);
     expect(second.escrito).toBe(true);
@@ -1232,6 +1237,8 @@ describe('MNE-001-023: open payables come in as bills with the opening', () => {
     const first = await load(own);
     expect(first.escrito).toBe(true);
     await voidJournalEntry(first.asiento?.id ?? '', own.userId, 'wrong vendor name');
+    // MNE-001-1216: the opening closes a sealed 2025; reloading it reopens its December.
+    await reopenOpeningMonth(own);
     const renamed = AUXILIAR.map((d) =>
       d.documento === 'F-88' ? { ...d, contraparte: 'Tornillos Industriales SA de CV' } : d
     );

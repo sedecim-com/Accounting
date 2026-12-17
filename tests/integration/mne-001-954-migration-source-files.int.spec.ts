@@ -6,7 +6,7 @@ import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { query, closeDatabase, enterTenant } from '../../src/database/connection.js';
-import { crearInquilino, type Fixture } from './helpers/tenant-fixture.js';
+import { crearInquilino, reopenOpeningMonth, type Fixture } from './helpers/tenant-fixture.js';
 import { drainAttestations, voidJournalEntry } from '../../src/services/accounting/posting.js';
 import { importSatChart } from '../../src/services/accounting/sat-chart-import.js';
 import { importOpeningBalance } from '../../src/services/accounting/opening-balance.js';
@@ -198,6 +198,8 @@ describe('the files of a migration load are kept by their bytes (migration 371)'
       [a.entityId]
     );
     await voidJournalEntry(first.rows[0].id, a.userId, 'MNE-001-954: loaded again from the same file');
+    // MNE-001-1216: the opening closes a sealed 2025; reloading it reopens its December.
+    await reopenOpeningMonth(a);
     const again = await importOpeningBalance(ctxOf(a), {
       entityId: a.entityId, xml: readFileSync(BALANCE_FILE), userId: a.userId,
     });

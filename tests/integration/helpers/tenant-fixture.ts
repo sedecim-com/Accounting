@@ -2,6 +2,7 @@ import { v4 as uuidv4 } from 'uuid';
 import { query, withTransaction, enterTenant } from '../../../src/database/connection.js';
 import { ensureEntityAccounting } from '../../../src/services/accounting/entity-accounting.js';
 import { getPolicy, resolvePolicy, seedPolicies } from '../../../src/services/policy/policy-service.js';
+import { reopenClosedPeriod } from '../../../src/services/accounting/fiscal-calendar-service.js';
 
 /**
  * Inquilino desechable por archivo de prueba: tenant, organización, entidad,
@@ -241,6 +242,20 @@ export async function crearEntidadHermana(
   );
 
   return { tenantId: padre.tenantId, entityId, userId, fiscalYearId, periodos, cuentas, roles };
+}
+
+/**
+ * MNE-001-1216: reopens December 2025, the sealed month a migrated opening
+ * dated 2025-12-31 closes, as a reload of that opening asks. Returns its id.
+ */
+export async function reopenOpeningMonth(f: Pick<Fixture, 'entityId' | 'userId'>): Promise<string> {
+  const r = await query<{ id: string }>(
+    `SELECT fp.id FROM fiscal_periods fp JOIN fiscal_years fy ON fy.id = fp.fiscal_year_id
+      WHERE fp.entity_id = $1 AND fy.end_date = '2025-12-31' AND fp.period_number = 12`,
+    [f.entityId]
+  );
+  await reopenClosedPeriod(f.entityId, r.rows[0].id, f.userId, 'MNE-001-1216: load the opening again');
+  return r.rows[0].id;
 }
 
 /** Fecha dentro de un periodo abierto del ejercicio del fixture. */

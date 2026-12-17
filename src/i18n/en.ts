@@ -8894,6 +8894,17 @@ export const EN = {
     '{count} vendor document(s) say "ivaPending": false, {tax} of IVA the previous system had already credited: ' +
     'they keep their rate, the opening parks none of that IVA, and paying them credits none: {documents}.',
   // ---- end of MNE-001-1005 ----
+  // ---- MNE-001-1216 (#1078): the opening is the closing balance of the previous fiscal year ----
+  'migration.opening.prior_year_sealed':
+    'Fiscal year {year} is sealed on {date}, the day this opening is dated as its closing balance. To load it ' +
+    'again, reopen that month with `period reopen`, void the previous opening with its mirror on {date}, and run ' +
+    'this again.',
+  'migration.opening.prior_year_has_entries':
+    'Fiscal year {year} already holds {count} entry(ies) of this system. The opening is the closing balance the ' +
+    'previous system filed for that year, dated {date}: on top of them it would count the year twice.',
+  'migration.opening.prior_year_not_sealed':
+    'Fiscal year {year} could not be sealed under its opening: none of its periods was still open. Nothing was written.',
+  // ---- end of MNE-001-1216 ----
   // ---- MNE-001-865 (#1078): the origin of a balance in another currency, --foreign-balances ----
   'migration.foreign_balances_not_array':
     '--foreign-balances expects a JSON array: one object per account, with account, currency and foreignAmount.',
@@ -9244,7 +9255,8 @@ export const EN = {
   'help.opening_balance.description':
     'Opening balances migrated from the Anexo 24 trial balance of the previous system',
   'help.opening_balance.import.description':
-    'Post the opening entry from an Anexo 24 BalanzaComprobacion XML, on the day after its cutoff -- irreversible',
+    'Post the opening entry from an Anexo 24 BalanzaComprobacion XML, on its cutoff day, as the closing balance ' +
+    'of the previous fiscal year, which is born sealed -- irreversible',
   'help.opening_balance.import.option.subledger':
     'JSON array with the open documents of the receivable and payable control accounts',
   'help.opening_balance.import.option.chart':

@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
-import { crearInquilino, crearEntidadHermana, type Fixture } from './helpers/tenant-fixture.js';
+import { crearInquilino, crearEntidadHermana, reopenOpeningMonth, type Fixture } from './helpers/tenant-fixture.js';
 import { query, closeDatabase, enterTenant } from '../../src/database/connection.js';
 import { drainAttestations, voidJournalEntry } from '../../src/services/accounting/posting.js';
 import { setAccountRole } from '../../src/services/accounting/account-roles-service.js';
@@ -220,6 +220,8 @@ describe('MNE-001-946: an open receivable of the migration carries its IVA', () 
     expect(before).toMatchObject({ tax_amount: '0.0000', lines: '0.00/-/116000.0000/0.0000/116000.0000' });
 
     await voidJournalEntry(first.asiento?.id ?? '', own.userId, 'the file did not say the rate');
+    // MNE-001-1216: the opening closes a sealed 2025; reloading it reopens its December.
+    await reopenOpeningMonth(own);
     const second = await load(own);
     expect(second.escrito).toBe(true);
     expect(await invoicesOf(own.entityId)).toEqual([
@@ -352,6 +354,8 @@ describe('MNE-001-946, part 2: collecting a migrated invoice releases its IVA as
   it('after a void and a reload (087) the invoice is collected against the standing opening: released once', async () => {
     const { own, opening } = await loaded('MNE-001-946 reload and collect');
     await voidJournalEntry(opening.asiento?.id ?? '', own.userId, 'wrong source file');
+    // MNE-001-1216: the opening closes a sealed 2025; reloading it reopens its December.
+    await reopenOpeningMonth(own);
     expect((await load(own)).escrito).toBe(true);
     const [invoice] = await invoicesOf(own.entityId);
     // 209-001: +16,000 the first opening, -16,000 its reversal, +16,000 the second, -16,000 the collection.
