@@ -243,7 +243,7 @@ describe('#1510: a draft opening creates its migrated invoices and bills when it
     expect(await documentsOf(plain.entityId)).toEqual([]);
   });
 
-  it('migration 381 adds one nullable jsonb to journal_entries, with no default', async () => {
+  it('migration 382 adds one nullable jsonb to journal_entries, with no default', async () => {
     const column = await query<{ data_type: string; is_nullable: string; column_default: string | null }>(
       `SELECT data_type, is_nullable, column_default FROM information_schema.columns
         WHERE table_schema = 'public' AND table_name = 'journal_entries' AND column_name = 'opening_documents'`

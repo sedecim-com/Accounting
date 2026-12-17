@@ -12,7 +12,7 @@ import type { OpeningFinding } from './opening-balance.js';
 // payable, before its balance is in the ledger. So the load writes none:
 // it plans them exactly as a posted load does (the same refusals stop it),
 // keeps the plan on the draft (`journal_entries.opening_documents`,
-// migration 381), and `postJournalEntry` writes them in the transaction that
+// migration 382), and `postJournalEntry` writes them in the transaction that
 // posts the draft. Before this, posting the draft wrote nothing, and the IVA
 // the opening parks as not yet collected (LIVA art. 1o.-B) or not yet paid
 // (art. 5o. fr. III) had no document whose collection or payment releases it.
