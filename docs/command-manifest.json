@@ -7584,6 +7584,7 @@
         {"name":"nationality","flags":"--nationality <text>","type":"string","required":false},
         {"name":"otherJurisdiction","flags":"--other-jurisdiction <text>","type":"string","required":false},
         {"name":"phone","flags":"--phone <number>","type":"string","required":false},
+        {"name":"suppliesMerchandise","flags":"--supplies-merchandise","type":"boolean","required":false},
         {"name":"taxId","flags":"--tax-id <id>","type":"string","required":false},
         {"name":"taxIdType","flags":"--tax-id-type <type>","type":"string","required":false},
         {"name":"tenant","flags":"-t, --tenant <id>","type":"string","required":false},
@@ -7618,6 +7619,7 @@
         {"name":"otherJurisdiction","flags":"--other-jurisdiction <text>","type":"string","required":false},
         {"name":"phone","flags":"--phone <number>","type":"string","required":false},
         {"name":"reason","flags":"--reason <text>","type":"string","required":false},
+        {"name":"suppliesMerchandise","flags":"--supplies-merchandise <yes|no>","type":"string","required":false,"choices":["yes","no"]},
         {"name":"tenant","flags":"-t, --tenant <id>","type":"string","required":false},
         {"name":"user","flags":"-u, --user <email>","type":"string","required":false},
         {"name":"yes","flags":"-y, --yes","type":"boolean","required":false}
