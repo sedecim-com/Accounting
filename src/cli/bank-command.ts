@@ -1923,7 +1923,7 @@ Examples:
 Examples:
   # The automatic classification proposes by SIGN, and a sign cannot tell a
   # bank charge from a bank ERROR. That is what decides who gets billed.
-  mnemosine bank reconciling-item correct 6b2a5f80-3c14-4d92-a7e6-5081bc93f2d7 3d91e7a5-24bf-4c68-9013-8ad5f6207e4c --type error-del-banco
+  mnemosine bank reconciling-item correct 6b2a5f80-3c14-4d92-a7e6-5081bc93f2d7 3d91e7a5-24bf-4c68-9013-8ad5f6207e4c --type error-del-banco --reason "El banco cobro una comision que habia condonado"
   # Moving it to the other side needs its new contribution, signed.
   mnemosine bank reconciling-item correct 6b2a5f80-3c14-4d92-a7e6-5081bc93f2d7 3d91e7a5-24bf-4c68-9013-8ad5f6207e4c --type error-de-libros --amount "-1250.00"
 `,
@@ -4637,6 +4637,7 @@ export function registerBankCommand(program: Command, deps: BankCommandDeps): vo
     params: { values: ESCALAMIENTOS.join(', ') },
   });
   optionByKey(itemAssign, '--note <text>', 'help.bank.reconciling_item.assign.option.note');
+  optionByKey(itemAssign, '--reason <text>', 'help.bank.reconciling_item.assign.option.reason');
   optionByKey(itemAssign, '--json', 'help.bank.reconciling_item.assign.option.json');
   // ✗ y no ✓: la fecha esperada es LA PROMESA DE ALGUIEN. Un agente que la
   // invente fabrica justo el patrón contra el que luego se mide si una partida
@@ -4649,7 +4650,7 @@ export function registerBankCommand(program: Command, deps: BankCommandDeps): vo
     // es la frase que las presenta, que es la parte que un lector lee.
     writes:
       'reconciling_items: who chases it, when it is expected, how far it has escalated and ' +
-      'the note (responsable, fecha_esperada, escalamiento, notas)',
+      'the note (responsable, fecha_esperada, escalamiento, notas) + audit_log',
   });
   itemAssign.addHelpText('after', EJEMPLOS.itemAssign);
   itemAssign.action(
@@ -4665,7 +4666,7 @@ export function registerBankCommand(program: Command, deps: BankCommandDeps): vo
       }
     ) =>
       run(async () => {
-        const { dryRun } = gateMutation(itemAssign, opts as unknown as Record<string, unknown>);
+        const { dryRun, reason } = gateMutation(itemAssign, opts as unknown as Record<string, unknown>);
         const ctx = await entityOf(opts);
 
         if (opts.expected && opts.clearExpected) {
@@ -4709,11 +4710,14 @@ export function registerBankCommand(program: Command, deps: BankCommandDeps): vo
           return;
         }
 
+        // MNE-001-958: who assigned it goes to the audit row the service writes.
+        const reviewer = await resolveReviewer(ctx.tenantId, opts.user);
         const r = await asignarPartida(
           ctx.entityId,
           uuidDeBandera('<session>', sesion),
           uuidDeBandera('<item>', item),
-          seguimiento
+          seguimiento,
+          { userId: reviewer.userId, reason: reason ?? null }
         );
         render([partidaConciliatoriaComoFila(r)], { ...opts, idField: 'id' });
       })
@@ -4736,19 +4740,20 @@ export function registerBankCommand(program: Command, deps: BankCommandDeps): vo
     params: { types: TIPOS_DE_PARTIDA.join(', ') },
   });
   optionByKey(itemCorrect, '--amount <amount>', 'help.bank.reconciling_item.correct.option.amount');
+  optionByKey(itemCorrect, '--reason <text>', 'help.bank.reconciling_item.correct.option.reason');
   optionByKey(itemCorrect, '--json', 'help.bank.reconciling_item.correct.option.json');
   // ✗: decidir que una diferencia fue error DEL BANCO y no DE LOS LIBROS
   // decide a quién se le reclama.
   declareRisk(itemCorrect, {
     risk: 'escritura',
     agent: false,
-    writes: 'reconciling_items: what the item really was, and for how much (tipo, importe)',
+    writes: 'reconciling_items: what the item really was, and for how much (tipo, importe) + audit_log',
   });
   itemCorrect.addHelpText('after', EJEMPLOS.itemCorrect);
   itemCorrect.action(
     (sesion: string, item: string, opts: CommonOpts & { type: string; amount?: string }) =>
       run(async () => {
-        const { dryRun } = gateMutation(itemCorrect, opts as unknown as Record<string, unknown>);
+        const { dryRun, reason } = gateMutation(itemCorrect, opts as unknown as Record<string, unknown>);
         const ctx = await entityOf(opts);
         const tipo = exigirTipoDePartida(opts.type);
 
@@ -4761,11 +4766,14 @@ export function registerBankCommand(program: Command, deps: BankCommandDeps): vo
           return;
         }
 
+        // MNE-001-958: who corrected it goes to the audit row the service writes.
+        const reviewer = await resolveReviewer(ctx.tenantId, opts.user);
         const r = await reclasificarPartida(
           ctx.entityId,
           uuidDeBandera('<session>', sesion),
           uuidDeBandera('<item>', item),
-          { tipo, ...(opts.amount !== undefined ? { importe: opts.amount } : {}) }
+          { tipo, ...(opts.amount !== undefined ? { importe: opts.amount } : {}) },
+          { userId: reviewer.userId, reason: reason ?? null }
         );
         render([partidaConciliatoriaComoFila(r)], { ...opts, idField: 'id' });
       })
