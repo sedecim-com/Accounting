@@ -940,6 +940,10 @@ export const EN = {
     'termination_reason is invalid or missing: expected {known}. It decides whether a seniority premium is owed, which for a long-serving worker is the largest item of the severance settlement, so it has no default.',
   'error.VALIDATION_ERROR.payroll.vacation_days_taken':
     'vacation_days_taken_current_year is {value}: it must be a number of days, zero or more. A negative count would pay vacation days nobody accrued.',
+  'error.VALIDATION_ERROR.payroll.aguinaldo_paid_declared':
+    'aguinaldo_paid_declared is {value}: it must be an amount, zero or more. It is the aguinaldo of the year already paid, which comes off the proportional one.',
+  'error.VALIDATION_ERROR.payroll.aguinaldo_paid_declared_source':
+    'aguinaldo_paid_declared needs aguinaldo_paid_declared_source: say where the figure comes from (a receipt, a CFDI, the previous payroll). An aguinaldo taken off the settlement on an unsourced figure cannot be checked.',
   // Decision review #1502: the settlement never computes on a daily wage of zero (LFT arts. 89 and 33).
   'error.VALIDATION_ERROR.payroll.settlement_salary_missing':
     'The settlement of {employee} ({number}) was not calculated: the employee has no annual_salary and no sbc captured, and the daily wage of LFT art. 89 comes from one of them. Capture the annual_salary and calculate again: a settlement on a daily wage of zero would waive earned wages, which LFT art. 33 makes void.',

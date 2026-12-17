@@ -766,6 +766,10 @@ export const ES: Record<keyof typeof EN, string> = {
     'termination_reason inválido o ausente: se esperaba {known}. Decide si hay prima de antigüedad, que en un trabajador antiguo es la prestación más grande del finiquito, así que no tiene valor por omisión.',
   'error.VALIDATION_ERROR.payroll.vacation_days_taken':
     'vacation_days_taken_current_year vale {value}: tiene que ser un número de días, cero o más. Una cuenta negativa pagaría días de vacaciones que nadie devengó.',
+  'error.VALIDATION_ERROR.payroll.aguinaldo_paid_declared':
+    'aguinaldo_paid_declared vale {value}: tiene que ser un importe, cero o más. Es el aguinaldo del año ya pagado, que se descuenta del proporcional.',
+  'error.VALIDATION_ERROR.payroll.aguinaldo_paid_declared_source':
+    'aguinaldo_paid_declared necesita aguinaldo_paid_declared_source: di de dónde sale la cifra (un recibo, un CFDI, la nómina anterior). Un aguinaldo descontado del finiquito con una cifra sin fuente no se puede comprobar.',
   'error.VALIDATION_ERROR.payroll.settlement_salary_missing':
     'El finiquito de {employee} ({number}) no se calculó: el trabajador no tiene annual_salary ni sbc capturados, y el salario diario del art. 89 de la LFT sale de uno de ellos. Captura el annual_salary y vuelve a calcular: un finiquito sobre un salario diario de cero renunciaría a salarios devengados, y el art. 33 de la LFT hace nula esa renuncia.',
   'error.VALIDATION_ERROR.payroll.settlement_salary_zero':
