@@ -1812,6 +1812,13 @@
     {
       "class": "account-role",
       "where": "account_roles.role",
+      "es": "ingreso_no_acumulable_isr",
+      "en": "isr_non_accumulable_income",
+      "why": "Decision review #1507: revenue that is not accumulable income under LISR Title II (art. 16, last paragraph: dividends paid by companies resident in Mexico), so not nominal income for the provisional payment (art. 14). No seed maps it: an administrator points it at each such revenue account with `account role set --qualifier`, and the provisional ISR paper leaves those accounts out and lists them (provisional-income-tax.ts). `isr_` keeps the tax it is about, since the same revenue is still income for the books and for other taxes."
+    },
+    {
+      "class": "account-role",
+      "where": "account_roles.role",
       "es": "perdida_cambiaria",
       "en": "fx_loss",
       "why": "6320 (account-roles-seed.ts:224 y ROLE_MAP :280), separada de 6300 «Gastos Financieros» por el mismo argumento de B-15 (comentario en :217-223). Par exacto de `fx_gain`: que las dos mitades del mismo fenómeno compartan prefijo es lo que permite al reporte netearlas en la presentación, que es donde B-3 pide el neteo."
