@@ -941,6 +941,7 @@ export const ES: Record<keyof typeof EN, string> = {
     'nss {El número de seguridad social «{value}» no son 11 dígitos} ' +
     'riesgo_puesto {La clase de riesgo de trabajo «{value}» no es de 1 a 5 ni 99} ' +
     'sbc {El salario diario integrado «{value}» no es un importe mayor que cero con hasta cuatro decimales (sin separador de miles ni signo de moneda)} ' +
+    'minimum_wage_zone {La zona de salario mínimo «{value}» no es general ni northern_border, o el empleado no es de México} ' +
     'other {El estado de trabajo «{value}» no es la clave de un estado de México en el catálogo del SAT (JAL, CMX…)}}. No se escribió nada.',
   // ---- end of MNE-001-928 ----
   // ---- MNE-001-1029 · the payroll CFDI states SalarioDiarioIntegrado; see en.ts ----
@@ -964,6 +965,22 @@ export const ES: Record<keyof typeof EN, string> = {
     'estatal de incapacidad, y causa el impuesto estatal de desempleo (SUTA), del estado donde trabaja el empleado, y sin él ' +
     'no saldría nada de eso, sin aviso. Falta: {missing}. No se escribió ningún recibo.',
   // ---- end of MNE-001-1117 ----
+  // ---- Decision review #1509 · a Mexican deduction lowers the ISR base only as LISR art. 96 allows; see en.ts ----
+  'error.VALIDATION_ERROR.payroll.mx_pre_tax_deduction':
+    '{reason, select, ' +
+    'mandatory {La deducción «{type}» del empleado {employee} llegó con is_pre_tax=false, y debe disminuir la base ' +
+    'del ISR: por la LISR art. 96, párrafo cuarto, quienes retienen «deberán deducir» de la totalidad de los ingresos ' +
+    'del mes el impuesto local sobre salarios cuya tasa no excede del 5 %; envíala sin is_pre_tax, o con true} ' +
+    'rate {La deducción «{type}» del empleado {employee} no trae una tasa en "rate" que le permita disminuir la base ' +
+    'del ISR: la LISR art. 96 retiene sobre la totalidad de los ingresos del mes y sólo deduce el impuesto local sobre ' +
+    'salarios cuando su tasa no excede del 5 % (párrafo cuarto); envía la tasa como fracción en "rate", y una tasa ' +
+    'mayor que 0.05 con is_pre_tax=false} ' +
+    'other {La deducción «{type}» del empleado {employee} llegó con is_pre_tax=true y no puede disminuir la base del ' +
+    'ISR: la LISR art. 96 retiene sobre la totalidad de los ingresos del mes, y sólo se deducen el impuesto local ' +
+    'sobre salarios con tasa de hasta 5 % (párrafo cuarto, tipo local_salary_tax con su "rate") y la aportación ' +
+    'voluntaria para el retiro del RLISR art. 259 (tipo voluntary_retirement_contribution); envíala sin is_pre_tax}}. ' +
+    'No se escribió ningún recibo.',
+  // ---- end of decision review #1509 ----
   // ---- MNE-001-927 · the work-risk premium of the employer registration; see en.ts ----
   'error.VALIDATION_ERROR.payroll.risk_premium_missing':
     'La corrida {run} no se calculó: no está registrada la prima de riesgo de trabajo del registro patronal {registration} ' +
@@ -1642,21 +1659,23 @@ export const ES: Record<keyof typeof EN, string> = {
     "Registrarlo como se declaró, con un aviso en la lista de verificación del cierre",
 
   'policy.inventory_method.question':
-    '¿La empresa lleva inventarios perpetuos?',
+    '¿Qué sistema de inventarios lleva la empresa para su mercancía?',
   'policy.inventory_method.impact':
-    'Si los lleva, las compras de mercancía van a inventario y el costo se reconoce al vender. Si no, van directo a costo. Cambia la póliza de cada compra de mercancía o materia prima.',
+    'Gobierna los CFDI recibidos de mercancía. Perpetuos: un CFDI de un proveedor marcado como de mercancía, sea cual sea su importe, y cualquier CFDI que alcance el umbral de capitalización se detienen con inventario (1140) entre las respuestas; nada llega a la 1140 sin una persona, y ninguna venta postea su costo todavía. Periódico o sin control de inventarios: una compra a un proveedor marcado como de mercancía va a costo de ventas (5100) sin pregunta, y no se ofrece inventario; el ajuste de fin de año al inventario contado todavía no se postea. Un proveedor sin marcar conserva su cuenta de gasto en las tres.',
   'policy.inventory_method.rationale':
-    'Mientras no se defina se pregunta caso por caso; el valor por omisión evita inventar inventarios.',
+    'La LISR art. 76 fr. XIV obliga a la empresa a llevar el control de inventarios conforme al sistema de inventarios perpetuos, y el CFF art. 55 fr. IV permite la determinación presuntiva cuando no se lleva. El valor por omisión no postea nada sin una persona: sólo añade inventario a las respuestas de un CFDI de mercancía detenido.',
   'policy.inventory_method.why':
-    'Si llevas inventarios perpetuos, una compra de mercancía va a inventario y el costo se reconoce cuando vendes. Si no, va directo a costo de ventas. La factura se ve idéntica en los dos casos.',
+    'La ley pide inventarios perpetuos (LISR art. 76 fr. XIV). La variación periódica del RLISR art. 83 sólo la pueden usar las actividades que lista la regla 3.3.3.2 de la RMF: hospedaje, salones de belleza y peluquerías que proporcionan bienes, y elaboración y venta de pan, pasteles y canapés. La factura se ve idéntica en los dos casos: sólo tú sabes cuál lleva la empresa.',
   'policy.inventory_method.what':
-    'Cambia la póliza de cada compra de mercancía o materia prima.',
+    'Con inventarios perpetuos detengo cada factura de un proveedor marcado como de mercancía, y cada una que alcance el umbral de capitalización, con inventario entre sus respuestas. Con inventarios periódicos o sin ellos, una compra a un proveedor marcado como de mercancía va a costo de ventas (5100). Todavía no posteo el costo de una venta ni el ajuste de fin de año al conteo.',
   'policy.inventory_method.if_skipped':
-    'Te pregunto caso por caso en cada compra de mercancía, lo que es seguro pero repetitivo.',
+    'Trabajo con inventarios perpetuos: una factura de un proveedor marcado como de mercancía, o una que alcance el umbral de capitalización, se detiene con inventario entre sus respuestas, y nada llega a inventario hasta que alguien la contesta.',
   'policy.inventory_method.option.perpetuos':
-    'Sí: compras a inventario, costo al vender',
+    'Perpetuos (LISR art. 76 fr. XIV): las compras de mercancía se ofrecen a inventario (1140); el costo de una venta todavía no se postea',
+  'policy.inventory_method.option.periodico':
+    'Periódico (RLISR art. 83, sólo para las actividades de la regla 3.3.3.2 de la RMF): una compra a un proveedor marcado como de mercancía va a costo de ventas (5100) como compra del año; el ajuste de fin de año al conteo todavía no se postea',
   'policy.inventory_method.option.directo':
-    'No: una compra a un proveedor marcado como de mercancía va a costo de ventas (5100); las demás, a su cuenta de gasto',
+    'Sin control de inventarios: una compra a un proveedor marcado como de mercancía va a costo de ventas (5100); las demás, a su cuenta de gasto',
 
   'policy.cfdi_from_closed_period.question':
     'Un CFDI de un periodo ya cerrado: ¿en qué periodo se registra?',
@@ -3252,19 +3271,21 @@ export const ES: Record<keyof typeof EN, string> = {
     'SBC ÷ salario mínimo y SBC ÷ UMA se cortan a dos decimales y luego se ubican en la tabla',
 
   'policy.imss_old_age_minimum_wage_area.question':
-    '¿Con qué salario mínimo se mide el tramo «1.00 SM» de la cuota patronal de cesantía en edad avanzada y vejez: el del área de tu registro patronal, o el de la zona general para todo trabajador?',
+    '¿Con qué salario mínimo se mide el tramo «1.00 SM» de la cuota patronal de cesantía en edad avanzada y vejez: el del área de cada trabajador, la zona única declarada de tu entidad, o el de la zona general para todo trabajador?',
   'policy.imss_old_age_minimum_wage_area.impact':
-    'Decide qué SBC paga la tasa más baja de la cuota patronal de cesantía en edad avanzada y vejez (LSS art. 168 fr. II a). En marzo de 2026, para una entidad registrada en la frontera norte, un SBC de 400.00 paga 3.150 % con "employer_registration_area" (189.00 por quincena, bajo su mínimo de 440.87) y 6.361 % con "general_zone" (381.66, medido con 315.04).',
+    'Decide qué SBC paga la tasa más baja de la cuota patronal de cesantía en edad avanzada y vejez (LSS art. 168 fr. II a). En marzo de 2026, para una entidad declarada en la frontera norte, un trabajador declarado en la zona general con un SBC de 400.00 paga 6.361 % con "worker_area" (381.66 por quincena, medido con 315.04) y 3.150 % con "employer_registration_area" (189.00, bajo el mínimo fronterizo de 440.87); "general_zone" mide a todo trabajador con 315.04. Las nóminas ya calculadas no cambian.',
   'policy.imss_old_age_minimum_wage_area.rationale':
-    'Un salario mínimo general rige para los trabajadores de su propia área (LFT art. 92), y el IMSS determina las cuotas de cada registro patronal (LSS arts. 28 y 39), así que el tramo se mide con el mínimo del área del registro. Una entidad que no ha declarado su zona se mide con el mínimo general, y la nota del cálculo lo dice.',
+    'La LSS art. 28 fija el límite inferior en «el salario mínimo general del área geográfica respectiva», y la LFT art. 92 hace que cada mínimo general rija para «todos los trabajadores del área»; una empresa tiene un registro patronal por cada municipio donde tiene un centro de trabajo (RLSS afiliación art. 13), así que una entidad puede tener trabajadores en las dos zonas. Cada trabajador se mide con el mínimo de su propia área: la zona declarada para el empleado, o la de la entidad mientras el empleado no declare ninguna. Sin zona declarada se usa el mínimo general, y la nota del cálculo lo dice.',
   'policy.imss_old_age_minimum_wage_area.why':
-    'La tabla nombra su primer tramo en salarios mínimos, y México tiene dos mínimos generales: el de la zona general y el de la Zona Libre de la Frontera Norte. Si el programa con el que determinas tus cuotas usa el mínimo de la zona general para todo registro, elige esa opción para que ambos den la misma cifra.',
+    'La tabla nombra su primer tramo en salarios mínimos, y México tiene dos mínimos generales: el de la zona general y el de la Zona Libre de la Frontera Norte. Si todos los trabajadores de la entidad trabajan en su única zona, o el programa con el que determinas tus cuotas usa un solo mínimo para todo trabajador, elige esa opción para que ambos den la misma cifra.',
   'policy.imss_old_age_minimum_wage_area.what':
-    'Por cada día cotizado tomo el salario mínimo general del área que esta política nombra, vigente ese día, y ubico el SBC en el tramo de la tabla con fechas. La nota del cálculo nombra el mínimo, su área y si la entidad la declaró.',
+    'Por cada día cotizado tomo el salario mínimo general del área que esta política nombra, vigente ese día, y ubico el SBC en el tramo de la tabla con fechas. La nota del cálculo nombra el mínimo, su área y quién la declaró: el empleado, la entidad o nadie.',
   'policy.imss_old_age_minimum_wage_area.if_skipped':
-    'Uso el mínimo del área del registro patronal, que es la zona declarada de la entidad, o el mínimo general mientras no haya una declarada.',
+    'Uso la zona declarada de cada trabajador, o la de la entidad mientras el trabajador no declare ninguna, o el mínimo general mientras ninguno la declare. Una entidad cuyo panel se sembró antes de que existiera esta opción conserva la zona única de la entidad hasta que conteste.',
+  'policy.imss_old_age_minimum_wage_area.option.worker_area':
+    'El mínimo general del área de cada trabajador: la zona declarada para el empleado, o la de la entidad cuando el empleado no declara ninguna',
   'policy.imss_old_age_minimum_wage_area.option.employer_registration_area':
-    'El mínimo general del área del registro patronal (la zona declarada de la entidad)',
+    'La zona única declarada de la entidad para todo trabajador, sea cual sea el área donde trabaja cada uno',
   'policy.imss_old_age_minimum_wage_area.option.general_zone':
     'El mínimo de la zona general para todo trabajador, sea cual sea el área del registro',
 
@@ -4638,6 +4659,13 @@ export const ES: Record<keyof typeof EN, string> = {
   // MNE-001-779: the bound of an application holds for a transfer, which takes a check only once cashed.
   'receipt.transfer.date_before_cashing':
     'El banco cobró el cheque del cobro {receipt} el {cashedOn}: un traspaso fechado el {date} cedería su efectivo antes de que el cheque se pagara. Féchalo el {cashedOn} o después. No se escribió nada.',
+  // Decision review #1512: a reversal is dated, held to the bounds of the receipt's other events.
+  'receipt.reverse.date_future':
+    'El cobro {receipt} no se puede reversar el {date}: es posterior a hoy ({today}) en la zona horaria de la entidad. No se escribió nada.',
+  'receipt.reverse.date_before_last_event':
+    'El último asiento del cobro {receipt} es del {since}: una reversa fechada el {date} lo desharía antes de que ocurriera. Féchala el {since} o después. No se escribió nada.',
+  'receipt.reverse.date_before_cashing':
+    'El banco cobró el cheque del cobro {receipt} el {cashedOn}: una reversa fechada el {date} desharía el cobro del cheque antes de que ocurriera. Féchala el {cashedOn} o después. No se escribió nada.',
   'receipt.reverse.has_transfer':
     'Parte del saldo a cuenta de {receipt} se traspasó a otro cliente ({transfers}): reversar el cobro dejaría ese crédito sin dinero detrás. Reversa primero el traspaso con `mnemosine receipt reverse <traspaso> --reason "<por qué>"`. No se escribió nada.',
   'receipt.reverse.transfer_applied':
@@ -4959,6 +4987,12 @@ export const ES: Record<keyof typeof EN, string> = {
   'bank.match.preview.label.description': 'descripción',
   'bank.match.preview.label.period': 'periodo',
   'bank.match.preview.label.verdict': 'veredicto',
+  'bank.match.preview.label.ceiling': 'techo',
+  'bank.match.preview.ceiling_converted':
+    '{amount} {currency} · los {panel} {panelCurrency} del panel × {rate} ({source}, {date})',
+  'bank.match.preview.ceiling_no_rate':
+    'no hay tipo {from}/{to} para {date} de la fuente de fuente_tipo_cambio: una persona confirma este renglón. ' +
+    'Captúralo con `mnemosine fx rate set`.',
   'bank.match.preview.amount_signal':
     '{bank} vs {candidate} · diferencia {difference} · exacto {exact} · misma dirección {sameDirection}',
   'bank.match.preview.date_signal':
@@ -6153,6 +6187,9 @@ export const ES: Record<keyof typeof EN, string> = {
   'inbox.reprocess.live_bill':
     'El CFDI {uuid} ya está registrado en {bills}, que está vivo: volver a procesarlo lo registraría dos veces. No se escribió nada.',
   // ---- end of MNE-001-1011 ----
+  // ---- #1511 · LP gas and natural gas for vehicles paid in cash are asked (LISR art. 27 fr. III), cfdi-decisions.ts ----
+  'inbox.decision.combustible_efectivo.not_vehicle_fuel': 'No es combustible para vehículos: aplica el límite general de efectivo',
+  // ---- end of #1511 ----
   // ==== MNE-001-906 · bill inbox answer: a person answers a held CFDI, per document; see en.ts ====
   'help.bill.inbox.answer.description':
     'Contesta, para un CFDI detenido, una decisión que su corrida espera; `bill inbox run` lo contabiliza después',
@@ -7139,8 +7176,9 @@ export const ES: Record<keyof typeof EN, string> = {
   'ar.receipt.unapply.done': '{payment} desaplicado de {invoice}',
   'ar.receipt.reverse.would': 'Reversaría {payment}',
   'ar.receipt.reverse.would_detail': '{entries, plural, one {# asiento reflejado} other {# asientos reflejados}}, {invoices, plural, one {# factura reabierta} other {# facturas reabiertas}}',
-  'ar.receipt.reverse.confirm': '¿Reversar {payment} ({amount} {currency}; {cause})? {entries, plural, one {# asiento del mayor recibe su espejo} other {# asientos del mayor reciben su espejo}} y {invoices, plural, one {# factura se reabre} other {# facturas se reabren}}.',
+  'ar.receipt.reverse.confirm': '¿Reversar {payment} ({amount} {currency}; {cause}) el {date}? {entries, plural, one {# asiento del mayor recibe su espejo} other {# asientos del mayor reciben su espejo}} y {invoices, plural, one {# factura se reabre} other {# facturas se reabren}}.',
   'ar.receipt.reverse.done': '{payment} reversado',
+  'ar.receipt.reverse.dated': 'fechada el {date}',
   'ar.receipt.reverse.reopened': '{count, plural, one {# factura reabierta} other {# facturas reabiertas}}',
   'ar.receipt.cause.key_unneeded': 'una causa se escribe una sola vez: un reintento encuentra el cobro con su causa y se rechaza',
   'ar.receipt.trace.key_unneeded': 'sólo se llenan los campos vacíos: un reintento los encuentra llenos y los reporta sin cambio',
@@ -7715,6 +7753,26 @@ export const ES: Record<keyof typeof EN, string> = {
   'migration.opening.confirm_draft':
     '¿Dejar en BORRADOR la apertura del ejercicio {year} al {date} (Debe {debit} · Haber {credit})? ' +
     'No entra al mayor hasta que la apliques con `entry post`.',
+  // ---- Decision review #1510: a draft opening writes its documents when it is posted ----
+  'migration.opening.receivables_on_post':
+    'La apertura queda en BORRADOR (apertura_modo_de_carga = borrador): {count, plural, one {su documento de clientes ' +
+    'entra como factura} other {sus # documentos de clientes entran como facturas}} cuando `entry post` la aplica, en el ' +
+    'mismo acto, y no antes: una factura colgada de un asiento sin postear se podría cobrar antes de que su saldo esté ' +
+    'en el mayor.',
+  'migration.opening.payables_on_post':
+    'La apertura queda en BORRADOR (apertura_modo_de_carga = borrador): {count, plural, one {su documento de ' +
+    'proveedores entra como factura} other {sus # documentos de proveedores entran como facturas}} cuando `entry post` ' +
+    'la aplica, en el mismo acto, y no antes: una factura colgada de un asiento sin postear se podría pagar antes de ' +
+    'que su pasivo esté en el mayor.',
+  'migration.opening.report.receivables_on_post':
+    '{count, plural, one {1 factura de clientes entra al auxiliar de CxC, ligada} other {# facturas de clientes ' +
+    'entran al auxiliar de CxC, ligadas}} a la apertura, cuando `entry post` aplica el borrador.',
+  'migration.opening.report.payables_on_post':
+    '{count, plural, one {1 factura de proveedores entra al auxiliar de CxP, ligada} other {# facturas de ' +
+    'proveedores entran al auxiliar de CxP, ligadas}} a la apertura, cuando `entry post` aplica el borrador.',
+  'migration.opening.draft_documents_not_kept':
+    'El borrador de la apertura cambió mientras la carga lo escribía; no se escribió nada.',
+  // ---- end of #1510 ----
   'migration.check.as_of': 'Al {date} · {comparison}',
   // ---- MNE-001-419 (#621): what --chart refuses ----
   'migration.chart_option.other_rfc':
@@ -7907,6 +7965,8 @@ export const ES: Record<keyof typeof EN, string> = {
   // MNE-001-509 (#701): the reversal states what happened to the money.
   'help.receipt.reverse.description':
     'Reversa un cobro cuyo dinero no se quedó, diciendo por qué: espeja cada asiento, reabre facturas y vuelve a aparcar el IVA',
+  'help.receipt.reverse.option.date':
+    'día en que rebotó el cheque o se devolvió el dinero (AAAA-MM-DD): fecha los espejos, las correcciones del IVA y las aplicaciones cerradas; por omisión, hoy en la zona horaria de la entidad',
   'help.receipt.reverse.option.cause':
     'qué pasó con el dinero: not_collected (nunca fue tuyo) o taken_back (llegó y te lo quitaron, como en un contracargo); sin ella, un cheque toma not_collected y cualquier otro método queda sin causa',
   // MNE-001-511 (#701): the cause of a reversal, stated afterwards.
@@ -8285,7 +8345,20 @@ export const ES: Record<keyof typeof EN, string> = {
   // ==== end of MNE-001-909 ====
   // ==== Decision review #1505 · the provisional ISR leaves out the book gain on an asset sale ====
   'filing.workpaper.isr.finding_asset_sale_fiscal_gain':
-    '{asset} {name} se vendió el {date} en {proceeds} sin IVA (póliza {entry}), con un resultado contable de {book_result}. El papel deja ese resultado contable fuera de los ingresos nominales: el art. 18 fr. IV de la LISR acumula la ganancia fiscal, el precio menos la parte del monto original de la inversión aún no deducida, actualizada por INPC (art. 31), y este sistema todavía no la calcula (MNE-001-1045). El papel se detiene para que la ganancia contable no se declare en su lugar: calcula la ganancia fiscal de esta venta y súmala a los ingresos nominales de la declaración. Una pérdida fiscal se deduce en la declaración anual, no en el pago provisional.',
+    '{asset} {name} se vendió el {date} en {proceeds} sin IVA (póliza {entry}), con un resultado contable de {book_result}, y su ganancia fiscal no se puede calcular: {reason}. El papel deja ese resultado contable fuera de los ingresos nominales: el art. 18 fr. IV de la LISR acumula la ganancia fiscal, el precio menos la parte del monto original de la inversión aún no deducida, actualizada por INPC (art. 31). El papel se detiene para que la ganancia contable no se declare en su lugar: resuelve el motivo, o calcula la ganancia fiscal de esta venta y súmala a los ingresos nominales de la declaración. Una pérdida fiscal se deduce en la declaración anual, no en el pago provisional.',
+  // MNE-001-1045 · why a sale's tax schedule could not be computed.
+  'filing.workpaper.isr.asset_sale_blocked.no_month_of_use':
+    'no se usó un mes completo en {year} antes de la venta, así que el art. 31 de la LISR no da periodo de uso con el cual actualizar',
+  'filing.workpaper.isr.asset_sale_blocked.one_month_of_use':
+    'se usó un solo mes en {year} ({month}), y con un mes el último mes de la primera mitad que nombra el art. 31 de la LISR cae fuera del periodo',
+  'filing.workpaper.isr.asset_sale_blocked.inpc':
+    'no se puede leer el factor del INPC de {from} a {to} ({detail})',
+  'filing.workpaper.isr.asset_sale_blocked.tax_book_locked':
+    'tiene renglones vivos en el libro que el panel no contabiliza (se contabiliza {book}), así que su columna fiscal mezclaría los dos libros',
+  'filing.workpaper.isr.asset_sale_blocked.tax_rows_missing':
+    'el libro fiscal no tiene renglón para {months}, que el libro contabilizado sí corrió; la siguiente corrida de depreciación los escribe',
+  'filing.workpaper.isr.asset_sale_blocked.prior_deductions':
+    'empezó a depreciarse en {started} y el libro fiscal no tiene renglón de ese mes (el primero es {first}): lo que dedujeron las declaraciones anteriores no está en este sistema',
   'filing.workpaper.isr.finding_asset_gain_untraced':
     'La cuenta de utilidad en venta de activo {accounts} se movió en el ejercicio por pólizas que no son una venta registrada con `asset dispose`: {entries}. El papel deja esa cuenta fuera de los ingresos nominales, porque lleva una ganancia contable y el art. 18 fr. IV de la LISR acumula la fiscal, y sin un activo nombrado no puede saber de qué venta se trata. Registra la venta con `asset dispose --proceeds`, o lleva el importe a la cuenta de ingresos que le corresponde.',
   // ==== end of decision review #1505 ====
@@ -8875,7 +8948,7 @@ export const ES: Record<keyof typeof EN, string> = {
   'help.payroll.accrue.option.period': 'periodo a devengar: 2026-03, o cualquier parte inequívoca de su nombre',
   // ---- MNE-001-278 · the writers of the payroll CFDI's party data; see en.ts ----
   'help.employee.edit.description':
-    'Corrige lo que el CFDI de nómina declara de un empleado: código postal fiscal, clase de riesgo, estado, salario diario integrado, RFC, CURP, NSS; o registra el nuevo Form W-4 de un empleado de EE. UU.',
+    'Corrige lo que el CFDI de nómina declara de un empleado: código postal fiscal, clase de riesgo, estado, salario diario integrado, RFC, CURP, NSS; declara la zona de salario mínimo de un empleado de México; o registra el nuevo Form W-4 de un empleado de EE. UU.',
   'help.employee.edit.argument.employee': 'número de empleado o id',
   'help.employee.edit.option.postal_code': 'código postal del domicilio fiscal, el de la constancia de situación fiscal (5 dígitos)',
   'help.employee.edit.option.reason': 'justificación que queda en el rastro de auditoría',
@@ -8885,6 +8958,8 @@ export const ES: Record<keyof typeof EN, string> = {
     '    mnemosine employee edit E-0042 --postal-code 76028 --reason "Constancia de situación fiscal de noviembre"\n' +
     '  La clase de riesgo y el estado donde trabaja el empleado:\n' +
     '    mnemosine employee edit E-0042 --risk-class 2 --work-state QUE\n' +
+    '  Un trabajador de una entidad fronteriza que trabaja en la zona general:\n' +
+    '    mnemosine employee edit E-0042 --minimum-wage-zone general --reason "Trabaja en la planta de Querétaro"\n' +
     '  RFC, CURP y NSS desde un archivo, un objeto JSON con "rfc", "curp" y "nss", para que nunca queden en el historial:\n' +
     '    mnemosine employee edit E-0042 --file ana-ids.json\n' +
     '  El nuevo Form W-4 de un empleado de EE. UU., un objeto JSON con sus campos, como "form_year" y "filing_status":\n' +
@@ -8897,12 +8972,16 @@ export const ES: Record<keyof typeof EN, string> = {
   'help.employee.edit.option.risk_class': 'clase de riesgo de trabajo, de 1 a 5 (99 si no aplica)',
   'help.employee.edit.option.work_state': 'estado donde trabaja el empleado: la clave del SAT si es de México (JAL, CMX, NLE…), la de dos letras si es de Estados Unidos (TX, CA, NY…)',
   'payroll.employee.edit.nothing_to_set':
-    'Nada que fijar: pasa --postal-code, --risk-class, --work-state, --sbc o --file (RFC, CURP, NSS), o --w4 (el Form W-4).',
+    'Nada que fijar: pasa --postal-code, --risk-class, --work-state, --sbc, --minimum-wage-zone o --file (RFC, CURP, NSS), o --w4 (el Form W-4).',
   // ---- end of MNE-001-928 ----
   // ---- MNE-001-1029 · employee edit --sbc; see en.ts ----
   'help.employee.edit.option.sbc':
     'salario diario integrado (SBC), como 524.66: la base de las cuotas del IMSS y el SalarioDiarioIntegrado del CFDI de nómina',
   // ---- end of MNE-001-1029 ----
+  // ---- decision review #1509 · employee edit --minimum-wage-zone; see en.ts ----
+  'help.employee.edit.option.minimum_wage_zone':
+    '{zones}: el área de salario mínimo donde trabaja un empleado de México, cuando no es la de la entidad; mide su tramo de cesantía y vejez del IMSS (LSS art. 28, LFT art. 92)',
+  // ---- end of decision review #1509 ----
   // ---- MNE-001-927 · entity risk-premium add | list; see en.ts ----
   'help.entity.risk_premium.description': 'La prima de riesgo de trabajo del registro patronal del IMSS de la entidad, con su vigencia',
   'help.entity.risk_premium.argument.id_or_name': 'id de la entidad, RFC o un fragmento del nombre',
@@ -8932,6 +9011,54 @@ export const ES: Record<keyof typeof EN, string> = {
   'platform.entity.risk_premium.added': '{name}: prima de riesgo de trabajo {premium} % del registro {registration} ({kind}), vigente del {from} al {to}',
   'platform.entity.risk_premium.none': 'No hay prima de riesgo de trabajo cargada para {name}.',
   // ---- end of MNE-001-927 ----
+  // ---- decision review #1515 · wages paid before the system count toward the yearly caps ----
+  'help.employee.opening_ytd.description':
+    'Salarios que se pagaron a un trabajador de EE. UU. en un año antes de llevar aquí la nómina, que cuentan para los topes anuales',
+  'help.employee.opening_ytd.argument.employee': 'número de empleado o id',
+  'help.employee.opening_ytd.add.description':
+    'Registra los salarios de un año pagados antes del sistema para una base, con su fuente; una corrección es otro agregar',
+  'help.employee.opening_ytd.add.option.year': 'año calendario en que se pagaron, como AAAA',
+  'help.employee.opening_ytd.add.option.base': 'el tope para el que cuentan: {bases}',
+  'help.employee.opening_ytd.add.option.state': 'estado, en dos letras, cuya base de desempleo alimentan; sólo con --base suta',
+  'help.employee.opening_ytd.add.option.wages':
+    'salarios del año pagados antes del sistema que estaban sujetos a la base, sin tope, por ejemplo 7000.00',
+  'help.employee.opening_ytd.add.option.source':
+    'el documento del que sale la cifra: el acumulado anual del proveedor anterior, las formas 941 presentadas',
+  'help.employee.opening_ytd.add.option.reason': 'por qué se registra; queda en la bitácora de auditoría',
+  'help.employee.opening_ytd.add.footer':
+    'Cada corrida de ese año suma la cifra a lo que el sistema pagó antes de ella: el Social Security se detiene en la base salarial, el Additional Medicare empieza arriba de 200,000.00, y el FUTA y el SUTA del estado se detienen en sus bases. Una corrección es otro agregar del mismo año, base y estado: rige el último registrado, y los recibos ya calculados conservan sus cifras hasta que su corrida se recalcule. El W-2 y la forma 940 de un año con cifra se niegan mientras no lleven estos salarios. No se registra póliza.\n' +
+    '\nEjemplos:\n' +
+    '  Salarios FUTA de 2026 pagados con el proveedor anterior:\n' +
+    '    mnemosine empleado acumulado-inicial agregar US-0007 --year 2026 --base futa --wages 7000.00 --source "Acumulado del proveedor anterior, 30 jun 2026" --reason "La nómina pasó aquí el 1 de julio"\n' +
+    '  Salarios SUTA de Texas de los mismos meses:\n' +
+    '    mnemosine empleado acumulado-inicial agregar US-0007 --year 2026 --base suta --state TX --wages 9000.00 --source "Acumulado del proveedor anterior, 30 jun 2026" --reason "La nómina pasó aquí el 1 de julio"',
+  'help.employee.opening_ytd.list.description':
+    'Lista los salarios pagados antes del sistema registrados para un trabajador, con cada corrección; sólo lee',
+  'help.employee.opening_ytd.list.footer':
+    'Cada renglón es una cifra tal como se registró, con su fuente y su motivo; para el mismo año, base y estado rige el último registrado.\n' +
+    '\nEjemplos:\n' +
+    '  Las cifras del trabajador número US-0007:\n' +
+    '    mnemosine empleado acumulado-inicial listar US-0007\n' +
+    '  Lo mismo, en JSON:\n' +
+    '    mnemosine empleado acumulado-inicial listar US-0007 --json',
+  'error.VALIDATION_ERROR.payroll.opening_ytd.year_invalid':
+    'El año «{value}» no es un año calendario AAAA entre 2000 y 2200. No se escribió nada.',
+  'error.VALIDATION_ERROR.payroll.opening_ytd.base_invalid': 'La base «{value}» no es una de {bases}. No se escribió nada.',
+  'error.VALIDATION_ERROR.payroll.opening_ytd.state_for_suta':
+    'Una cifra suta nombra su estado en dos letras (--state TX), y ninguna otra base lo lleva: base {base}, estado {value}. No se escribió nada.',
+  'error.VALIDATION_ERROR.payroll.opening_ytd.wages_invalid':
+    'Los salarios «{value}» no son un importe de cero o más con a lo sumo dos decimales, por ejemplo 7000.00. No se escribió nada.',
+  'error.VALIDATION_ERROR.payroll.opening_ytd.source_missing':
+    'La cifra necesita --source: el documento del que sale, como el acumulado anual del proveedor anterior. No se escribió nada.',
+  'error.VALIDATION_ERROR.payroll.opening_ytd.reason_missing':
+    'La cifra necesita --reason: por qué se registra; queda en la bitácora de auditoría. No se escribió nada.',
+  'error.VALIDATION_ERROR.payroll.opening_ytd.not_us':
+    'El empleado {employee} está en la nómina de {country}: los salarios pagados antes del sistema se registran para trabajadores de EE. UU., cuyos topes anuales alimentan. No se escribió nada.',
+  'payroll.w2.opening_ytd_not_carried':
+    'El W-2 de {worker} de {year} no se prepara: hay salarios pagados antes del sistema registrados para ese año (`mnemosine employee opening-ytd list`), y el W-2, que informa todo salario del año, todavía no los lleva. No se escribió nada.',
+  'payroll.form_940.opening_ytd_not_carried':
+    'La forma 940 de {year} no se prepara: {count, plural, one {# trabajador tiene} other {# trabajadores tienen}} salarios pagados antes del sistema registrados para ese año: {workers}{more, plural, =0 {} other { y # más}}. Las líneas 3 y 7 llevan todo salario del año y la parte 5 su trimestre, y la forma todavía no los lleva. No se escribió nada.',
+  // ---- end of decision review #1515 (opening year to date) ----
   // ==== MNE-001-231 · help by key, bank account, statement and transaction (issue #314) ====
   'help.bank.description': 'Cuentas bancarias y estados de cuenta: los datos maestros y los estados importados',
   'help.bank.account.description':
@@ -9731,7 +9858,7 @@ export const ES: Record<keyof typeof EN, string> = {
   'help.vendor.create.option.default_account': 'cuenta de gasto por omisión, por código',
   'help.vendor.create.option.is_1099': 'marca al proveedor para una declaración informativa de EE. UU.',
   'help.vendor.create.option.supplies_merchandise':
-    'el proveedor surte mercancía para reventa: su CFDI pregunta por inventario con lleva_inventarios = perpetuos, y va a costo de ventas (5100) con directo',
+    'el proveedor surte mercancía para reventa: su CFDI pregunta por inventario con lleva_inventarios = perpetuos, y va a costo de ventas (5100) con periodico o directo',
   'help.vendor.create.option.json': 'salida en JSON',
   'help.vendor.edit.description':
     'Cambia los datos no bancarios de un proveedor y su identidad en la DIOT (el identificador fiscal es `vendor tax set`), y deja un registro de auditoría',
@@ -9742,7 +9869,7 @@ export const ES: Record<keyof typeof EN, string> = {
   'help.vendor.edit.option.phone': 'nuevo teléfono',
   'help.vendor.edit.option.notes': 'reemplaza las notas',
   'help.vendor.edit.option.supplies_merchandise':
-    'yes o no: si el proveedor surte mercancía para reventa (inventario con perpetuos, costo de ventas con directo)',
+    'yes o no: si el proveedor surte mercancía para reventa (inventario con perpetuos, costo de ventas con periodico o directo)',
   'help.vendor.edit.option.reason': 'por qué se hizo el cambio; queda en el rastro de auditoría',
   'help.vendor.terms.description': 'Condiciones de pago',
   'help.vendor.terms.set.description':

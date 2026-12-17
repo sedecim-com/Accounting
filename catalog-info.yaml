@@ -59,6 +59,12 @@ provides:
     # returns `seniority_premium_minimum_wage` {zone, daily_amount, declared_by, note}: the
     # minimum the LFT art. 486 cap was measured with (MNE-001-377, #196). Compatible: no
     # field is removed or renamed, and an entity with no declared zone computes as before.
+    # CONTRACT: POST /v1/payroll/employees/:id/opening-ytd {calendar_year, base, state?,
+    # wages, source, reason} records a US worker's wages of a year paid before the system
+    # (decision review #1515, table payroll_opening_ytd, migration 385), and GET lists them;
+    # the US year-to-date caps count them. POST /v1/payroll/w2 and /v1/payroll/form-940
+    # answer 422 payroll.w2.opening_ytd_not_carried / payroll.form_940.opening_ytd_not_carried
+    # for a year that has such a figure, and nothing is filed. Additive otherwise.
     # CONTRACT: POST /v1/payroll/finiquito pays the proportional vacation days of the current
     # service year (LFT art. 79) as `vacation_proportional_days`/`_amount`, and the art. 80
     # premium of `pending_vacation_days` as `vacation_pending_premium_amount`, both in `total`

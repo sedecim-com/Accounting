@@ -362,9 +362,23 @@ describe('decisions for the user', () => {
     expect(d).toBeDefined();
     expect(d!.severity).toBe('blocking');
     expect(c.verdict).toBe('needs_input');
-    // F02 · lleva_inventarios: con la política por defecto ('directo') la
-    // opción de inventario NO se ofrece — un despacho a costo directo no
-    // capitaliza compras en 1140 por un click distraído.
+    // #1508: the default of lleva_inventarios is perpetuos (LISR art. 76 fr. XIV),
+    // so with no answer the inventory option is on offer; nothing posts until a
+    // person picks one.
+    expect(d!.options.map((o) => o.value)).toEqual(['activo_fijo', 'gasto', 'inventario']);
+  });
+
+  it("F02: under 'directo' the inventory option is not offered", async () => {
+    const c = await classify(
+      { subtotal: 50000, iva: 8000, total: 58000 },
+      {
+        thresholds: {
+          capitalizationThreshold: 20000, restaurantPolicy: 'split_85',
+          iepsTreatment: 'costo', inventoryPolicy: 'directo',
+        },
+      }
+    );
+    const d = c.decisions.find((x) => x.id === 'gasto_vs_activo');
     expect(d!.options.map((o) => o.value)).toEqual(['activo_fijo', 'gasto']);
   });
 
@@ -428,6 +442,14 @@ describe('decisions for the user', () => {
       { answers: { combustible_efectivo: 'no_deducible' } }
     );
     expect(entryOf(c)).toEqual(['gasto_no_deducible 6900 1160/0', 'cxp 2110 0/1160']);
+  });
+
+  // Decision review #1511 · LP gas and natural gas (class 1511) are fuel for vehicles too; gaseous additives are not.
+  it('LP gas and natural gas in cash under the limit are asked; another key of the class 1511 is not', async () => {
+    const asked = async (productKey: string) =>
+      (await classify({ formaPago: '01', subtotal: 1500, iva: 240, total: 1740, claveProdServ: productKey })).decisions.map((d) => d.id);
+    for (const key of ['15111510', '15111511', '15111512']) expect(await asked(key), key).toContain('combustible_efectivo');
+    expect(await asked('15111501')).not.toContain('combustible_efectivo');
   });
 
   // MNE-001-1004 · Every answer of the CFDI counts, not only the first in the order of DECISIONS.

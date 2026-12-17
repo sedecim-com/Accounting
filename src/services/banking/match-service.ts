@@ -9,7 +9,14 @@ import { registrarAuditoria, tenantDe } from '../audit/audit-log.js';
 import { floorMaxAutoAmount } from '../../ai/floor.js';
 import { MATCHED_ENTITY_TYPES } from '../../database/enums.js';
 import { getPolicy } from '../policy/policy-service.js';
-import { ASK_EVERY_MATCH, ceilingMeasures, descriptionSimilarity, findBestMatch, techoDeMontoAuto } from './matching.js';
+import {
+  ASK_EVERY_MATCH,
+  descriptionSimilarity,
+  findBestMatch,
+  lineCeilingReader,
+  techoDeMontoAuto,
+  type LineCeiling,
+} from './matching.js';
 import type { BankTransaction } from '../../types/index.js';
 import { bankLineInAccountCurrencySql } from '../reporting/report-service.js';
 
@@ -106,6 +113,12 @@ export const MOTIVOS_OMISION = [
    * casa, pero casa también con otro—.
    */
   'solo-similitud',
+  /**
+   * MNE-001-1082: the ceiling is in another currency than the line, and the
+   * entity's exchange-rate source has no rate for the line's day. It differs
+   * from the amount reason above: nobody measured the line, a rate is missing.
+   */
+  'no-exchange-rate',
 ] as const;
 export type MotivoOmision = (typeof MOTIVOS_OMISION)[number];
 
@@ -830,6 +843,8 @@ async function sesionEscribible(
 export interface MatchGates {
   minConfidence: number;
   maxAmount: number;
+  /** The panel's ceiling in the line's currency, before a flag tightened it (MNE-001-1082). */
+  ceiling?: LineCeiling;
 }
 
 /** A panel value as a number; blank is unreadable, not zero (`Number('  ')` is 0). */
@@ -852,10 +867,13 @@ function panelNumber(raw: string): number {
  * infinite threshold or a zero ceiling leaves every line for a person.
  */
 export function combineMatchGates(
-  panel: { threshold: string; ceiling: string; ceilingCurrency?: string },
-  flags: { minConfianza?: number; maxMonto?: string },
-  /** The currency of the bank account the line is on (MNE-001-325 part 2b). */
-  accountCurrency?: string
+  /**
+   * `ceiling`: the panel's raw answer, read as a figure in the line's own
+   * currency, or the line's ceiling already read and converted
+   * (`lineCeilingReader`, MNE-001-1082).
+   */
+  panel: { threshold: string; ceiling: string | LineCeiling },
+  flags: { minConfianza?: number; maxMonto?: string }
 ): MatchGates {
   const threshold = panelNumber(panel.threshold);
   const panelConfidence = Number.isFinite(threshold) ? threshold : Number.POSITIVE_INFINITY;
@@ -864,43 +882,49 @@ export function combineMatchGates(
       ? flags.minConfianza
       : panelConfidence;
 
-  // MNE-001-325 part 2b: ASK_EVERY_MATCH and a dollar ceiling over a line in
-  // another currency leave the line for a person (`techoDeMontoAuto`,
-  // `ceilingMeasures`).
-  const panelCeiling = !ceilingMeasures(panel.ceilingCurrency, accountCurrency)
-    ? 0
-    : techoDeMontoAuto(panel.ceiling.trim() === ASK_EVERY_MATCH ? ASK_EVERY_MATCH : panelNumber(panel.ceiling));
+  // MNE-001-325 part 2b: ASK_EVERY_MATCH leaves every line for a person;
+  // MNE-001-1082: a ceiling with no rate for the line's day is 0, and says so.
+  const ceiling = typeof panel.ceiling === 'string' ? undefined : panel.ceiling;
+  const panelCeiling = ceiling ? ceiling.amount : panelCeilingAmount(panel.ceiling as string);
   const maxAmount =
     flags.maxMonto === undefined
       ? panelCeiling
       : Math.min(panelCeiling, floorMaxAutoAmount(new Decimal(flags.maxMonto).toNumber()));
 
-  return { minConfidence, maxAmount };
+  return { minConfidence, maxAmount, ...(ceiling && { ceiling }) };
+}
+
+/** The panel's ceiling in its own currency: clamped by the floor, and 0 for the ask value or an unreadable one. */
+function panelCeilingAmount(raw: string): number {
+  return techoDeMontoAuto(raw.trim() === ASK_EVERY_MATCH ? ASK_EVERY_MATCH : panelNumber(raw));
 }
 
 /**
- * The gates for one entity, read once per call and not once per line.
+ * The gates for one entity, read once per call and not once per line; the
+ * ceiling in each account's currency, once per day (MNE-001-1082).
  * The policy context is the ENTITY's, as in the REST route: an entity answer
  * wins over the tenant's.
  */
 function matchGatesReader(
   scope: Scope,
   flags: { minConfianza?: number; maxMonto?: string }
-): (entityId: string, accountCurrency?: string) => Promise<MatchGates> {
-  const cache = new Map<string, Promise<Array<Awaited<ReturnType<typeof getPolicy>>>>>();
-  return async (entityId, accountCurrency) => {
-    let panel = cache.get(entityId);
+): (entityId: string, accountCurrency: string | undefined, date: Date | string) => Promise<MatchGates> {
+  const panels = new Map<string, Promise<{ threshold: string; ceilingFor: (date: Date | string) => Promise<LineCeiling> }>>();
+  return async (entityId, accountCurrency, date) => {
+    const key = `${entityId}/${accountCurrency ?? ''}`;
+    let panel = panels.get(key);
     if (!panel) {
       const ctx = { tenantId: scope.tenantId, entityId };
-      panel = Promise.all([getPolicy(ctx, 'cotejo_umbral_confianza'), getPolicy(ctx, 'cotejo_monto_maximo_auto')]);
-      cache.set(entityId, panel);
+      panel = Promise.all([getPolicy(ctx, 'cotejo_umbral_confianza'), getPolicy(ctx, 'cotejo_monto_maximo_auto')]).then(
+        ([threshold, ceiling]) => ({
+          threshold: threshold.value,
+          ceilingFor: lineCeilingReader(ctx, { amount: panelCeilingAmount(ceiling.value), currency: ceiling.currency }, accountCurrency),
+        })
+      );
+      panels.set(key, panel);
     }
-    const [threshold, ceiling] = await panel;
-    return combineMatchGates(
-      { threshold: threshold.value, ceiling: ceiling.value, ceilingCurrency: ceiling.currency },
-      flags,
-      accountCurrency
-    );
+    const { threshold, ceilingFor } = await panel;
+    return combineMatchGates({ threshold, ceiling: await ceilingFor(date) }, flags);
   };
 }
 
@@ -940,6 +964,8 @@ export interface MovimientoPrevisto {
   /** Cierto si `run` lo aplicaría con las opciones dadas. */
   aplicable: boolean;
   motivo: MotivoOmision | null;
+  /** The ceiling the line was weighed against, in its currency (MNE-001-1082). */
+  ceiling?: LineCeiling;
 }
 
 export interface OpcionesPrevisualizacion {
@@ -976,7 +1002,7 @@ export async function previsualizarCotejo(
   for (const { entityId, tx } of movimientos) {
     previstos.push(
       await preverMovimiento(scope, entityId, tx, {
-        gates: await gatesFor(entityId, tx.account_currency),
+        gates: await gatesFor(entityId, tx.account_currency, tx.transaction_date),
         soloReglas: opts.soloReglas,
       })
     );
@@ -1097,6 +1123,7 @@ async function preverMovimiento(
     },
     senales,
     periodo: periodo ? { nombre: periodo.period_name, estado: periodo.status } : null,
+    ...(opts.gates.ceiling && { ceiling: opts.gates.ceiling }),
   };
 
   const motivo = compuertaDeAplicacion(
@@ -1128,7 +1155,9 @@ function compuertaDeAplicacion(
   // una constante de política y el importe es dinero, así que la comparación
   // ocurre en Decimal y no al revés.
   const tope = new Decimal(opts.gates.maxAmount);
-  if (new Decimal(senales.importeBanco).abs().greaterThan(tope)) return 'monto-sobre-piso';
+  if (new Decimal(senales.importeBanco).abs().greaterThan(tope)) {
+    return opts.gates.ceiling?.missingRate ? 'no-exchange-rate' : 'monto-sobre-piso';
+  }
 
   if (!periodoAdmite(periodo, true)) return 'periodo-cerrado';
   if (!senales.mismaDireccion) return 'direccion-opuesta';
@@ -1295,7 +1324,7 @@ export async function aplicarCotejos(
     }
     previstos.push(
       await preverMovimiento(scope, mov.entityId, mov.tx, {
-        gates: await gatesFor(mov.entityId, mov.tx.account_currency),
+        gates: await gatesFor(mov.entityId, mov.tx.account_currency, mov.tx.transaction_date),
         soloReglas: false,
       })
     );

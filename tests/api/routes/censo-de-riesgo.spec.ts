@@ -104,7 +104,7 @@ describe('censo de riesgo de rutas', () => {
     expect(censarRutas(app).map((route) => route.ruta)).toEqual(['(prefijo no literal)/x', '/x']);
   });
 
-  it('las 89 rutas que mutan están declaradas, con su reparto por clase', () => {
+  it('las 90 rutas que mutan están declaradas, con su reparto por clase', () => {
     // Se cuenta sobre los routers DISTINTOS, no sobre la app: xml-ingestion y
     // blockchain se montan dos veces cada uno, y contar la app duplicaría sus
     // rutas. Lo que se cuenta aquí es cuántas rutas hay escritas, no cuántas
@@ -129,8 +129,9 @@ describe('censo de riesgo de rutas', () => {
 
     // 88 since MNE-001-906: `POST /pre-registrations/:id/answer`, a person's answer to a held CFDI.
     // 89 since MNE-001-976: `PUT /payroll/employees/:id/w4`, a US employee's new Form W-4.
-    expect(mutantes).toBe(89);
-    // La suma da 89 exactamente: sólo las rutas que mutan declaran, y todas
+    // 90 since decision review #1515: `POST /payroll/employees/:id/opening-ytd`, wages paid before the system.
+    expect(mutantes).toBe(90);
+    // La suma da 90 exactamente: sólo las rutas que mutan declaran, y todas
     // declaran. Cuatro de ellas se declaran `lectura` — son POST que calculan
     // y contestan sin escribir nada, y la clase describe el acto, no el verbo.
     expect(porClase).toEqual({
@@ -143,7 +144,8 @@ describe('censo de riesgo de rutas', () => {
       // escritura. El mismo acto no puede tener dos clases según la puerta.
       // 47 since MNE-001-906: the answer writes the classification trail and posts nothing.
       // 48 since MNE-001-976: the W-4 writes the employee's row and its audit trail.
-      escritura: 48,
+      // 49 since decision review #1515: the opening year to date inserts its row and its audit trail.
+      escritura: 49,
       irreversible: 23,
       externo: 14,
     });

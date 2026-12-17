@@ -70,6 +70,7 @@ import {
   type ResultadoAplicacion,
   type TipoCotejable,
 } from '../services/banking/match-service.js';
+import type { LineCeiling } from '../services/banking/matching.js';
 import {
   ESTADOS_DE_SESION,
   PASOS_DE_CORRIDA,
@@ -1520,8 +1521,27 @@ function previstoComoFila(p: MovimientoPrevisto): Row {
     period: p.periodo ? `${p.periodo.nombre} (${p.periodo.estado})` : '',
     applicable: p.aplicable,
     reason: p.motivo ?? '',
+    // MNE-001-1082: the ceiling the line was weighed against, in its currency.
+    ceiling: p.ceiling ? new Decimal(p.ceiling.amount).toFixed(2) : '',
+    ceiling_currency: p.ceiling?.currency ?? '',
     id: p.txId,
   };
+}
+
+/** The ceiling of a line, naming its currency and, when converted, the panel's figure and rate (MNE-001-1082). */
+function ceilingText(c: LineCeiling): string {
+  if (c.missingRate) return t('bank.match.preview.ceiling_no_rate', c.missingRate);
+  const amount = new Decimal(c.amount).toFixed(2);
+  if (!c.converted) return `${amount} ${c.currency}`;
+  return t('bank.match.preview.ceiling_converted', {
+    amount,
+    currency: c.currency,
+    panel: new Decimal(c.converted.amount).toFixed(2),
+    panelCurrency: c.converted.currency,
+    rate: c.converted.rate,
+    source: c.converted.source,
+    date: c.converted.date,
+  });
 }
 
 function aplicacionComoFilas(r: ResultadoAplicacion): Row[] {
@@ -3452,6 +3472,9 @@ export function registerBankCommand(program: Command, deps: BankCommandDeps): vo
               `      ${signalLabel('bank.match.preview.label.period')} ` +
                 `${m.periodo.nombre} (${m.periodo.estado})\n`
             );
+          }
+          if (m.ceiling) {
+            out.write(`      ${signalLabel('bank.match.preview.label.ceiling')} ${ceilingText(m.ceiling)}\n`);
           }
           out.write(
             `      ${signalLabel('bank.match.preview.label.verdict')} ${
