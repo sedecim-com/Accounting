@@ -7546,6 +7546,7 @@ Options:
   --clear-expected         remove the expected date instead of setting one
   --escalation <level>     escalation state: ninguno, avisado, vencido
   --note <text>            note stored with the item
+  --reason <text>          justification recorded in the audit trail
   --json                   JSON output
   -y, --yes                skip the confirmation prompt
   -h, --help               display help for command
@@ -7580,6 +7581,7 @@ Options:
                            abono-del-banco, error-del-banco, error-de-libros
   --amount <amount>        its new contribution to the reconciliation; required
                            when the type changes side
+  --reason <text>          justification recorded in the audit trail
   --json                   JSON output
   -y, --yes                skip the confirmation prompt
   -h, --help               display help for command
@@ -7587,7 +7589,7 @@ Options:
 Examples:
   # The automatic classification proposes by SIGN, and a sign cannot tell a
   # bank charge from a bank ERROR. That is what decides who gets billed.
-  mnemosine bank reconciling-item correct 6b2a5f80-3c14-4d92-a7e6-5081bc93f2d7 3d91e7a5-24bf-4c68-9013-8ad5f6207e4c --type error-del-banco
+  mnemosine bank reconciling-item correct 6b2a5f80-3c14-4d92-a7e6-5081bc93f2d7 3d91e7a5-24bf-4c68-9013-8ad5f6207e4c --type error-del-banco --reason "El banco cobro una comision que habia condonado"
   # Moving it to the other side needs its new contribution, signed.
   mnemosine bank reconciling-item correct 6b2a5f80-3c14-4d92-a7e6-5081bc93f2d7 3d91e7a5-24bf-4c68-9013-8ad5f6207e4c --type error-de-libros --amount "-1250.00"
 ```

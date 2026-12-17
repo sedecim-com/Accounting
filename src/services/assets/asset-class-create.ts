@@ -28,12 +28,12 @@ import { refuseUnitsOfProduction, stratumOfEntity, vidaUtilCoherente } from './a
 //
 // THE LAW OF THE CLASS FOLLOWS THE ENTITY'S, as the seed does. A Mexican class
 // may carry a maximum rate of LISR art. 33 fr. I-III, read from
-// `legal_parameters` (396), never typed; a United States class its MACRS
+// `legal_parameters` (392), never typed; a United States class its MACRS
 // class (IRS Pub. 946, Table A-1). Each is refused by key on the other law.
 // ============================================================
 
 /**
- * The fractions of LISR art. 33 that are a dated figure (396). Fr. IV, a
+ * The fractions of LISR art. 33 that are a dated figure (392). Fr. IV, a
  * concession, is one over its years and is not loaded. Which fraction fits
  * an outlay is the administrator's reading of art. 32, so it is typed, never
  * inferred.

@@ -1,5 +1,5 @@
 -- ============================================================
--- 396 · AN ASSET CLASS OUTSIDE LISR ART. 34 CARRIES ITS LAW (MNE-001-887, #1069)
+-- 392 · AN ASSET CLASS OUTSIDE LISR ART. 34 CARRIES ITS LAW (MNE-001-887, #1069)
 --
 -- `asset category create` gives an entity a class the seed does not have: a
 -- software licence, a leasehold improvement, any intangible (NIF C-8) or

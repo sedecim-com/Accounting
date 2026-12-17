@@ -619,7 +619,7 @@ interface FilaCategoria {
   default_useful_life_years: number | null;
   default_useful_life_months: number | null;
   max_tax_rate: string | null;
-  /** MNE-001-887 · A United States class's MACRS class (396), taken by an asset on MACRS that types none. */
+  /** MNE-001-887 · A United States class's MACRS class (392), taken by an asset on MACRS that types none. */
   default_macrs_class: string | null;
   default_depreciation_method: DepreciationMethod | null;
   default_asset_account_id: string | null;
