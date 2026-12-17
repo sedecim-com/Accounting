@@ -83,8 +83,10 @@ describe('the separation exemption, against the law as loaded', () => {
       route: 'exempt',
       withholding: '0.0000',
     });
-    // The gross settlement does not move: T4b's 138 025.36, to four decimals.
-    expect(r.total).toBe('138025.3589');
+    // The separation ISR moves no amount of the gross settlement: T4b's
+    // 138 025.3589 plus the proportional vacation pay of decision review
+    // #1509, 26 × 122/365 × 1 000 = 8 690.4110.
+    expect(r.total).toBe('146715.7699');
   });
 
   it('a January termination reads the UMA still in force, 113.14', async () => {
