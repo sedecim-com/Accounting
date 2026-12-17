@@ -87,7 +87,7 @@ type Operacion = Record<string, unknown>;
 //   1. The section names are typed `ReportSectionKey`, so renaming a key in
 //      src/i18n/report-labels.ts fails the build right here.
 //   2. Every section key must be published by exactly one statement — except
-//      the one that is a SUBSECTION of equity — or generation throws. A
+//      the two that are SUBSECTIONS of equity — or generation throws. A
 //      seventh section cannot appear without someone saying where it belongs.
 //   3. A path named here that is missing from a census which DOES carry its
 //      family throws too: a renamed route breaks the document instead of
@@ -103,11 +103,12 @@ const LABELLED_STATEMENTS: ReadonlyMap<string, readonly ReportSectionKey[]> = ne
 ]);
 
 /**
- * The section key that is NOT a statement's own section: the result of the
- * period is presented among the subsections of equity (report-service.ts), so
- * it is named like a section and published like a subsection.
+ * The section keys that are NOT a statement's own section: the result of the
+ * period, and the results of prior years not yet swept (#1504), are presented
+ * among the subsections of equity (report-service.ts), so they are named like
+ * a section and published like a subsection.
  */
-const SECTION_KEY_INSIDE_EQUITY: ReportSectionKey = 'result_of_the_period';
+const SECTION_KEYS_INSIDE_EQUITY: readonly ReportSectionKey[] = ['result_of_the_period', 'unswept_prior_years'];
 
 /** The top-level section keys these two statements publish, in document order. */
 const PUBLISHED_SECTION_KEYS: readonly ReportSectionKey[] = [
@@ -148,24 +149,24 @@ function checkLabelledStatements(byPath: Record<string, Record<string, Operacion
       seen.add(section);
     }
   }
-  if (seen.has(SECTION_KEY_INSIDE_EQUITY)) {
+  const promoted = SECTION_KEYS_INSIDE_EQUITY.find((k) => seen.has(k));
+  if (promoted) {
     throw new Error(
-      `"${SECTION_KEY_INSIDE_EQUITY}" is published as a top-level section, and it is not one: ` +
-        'the result of the period is pushed into the subsections of equity ' +
+      `"${promoted}" is published as a top-level section, and it is not one: ` +
+        'it is pushed into the subsections of equity ' +
         '(src/services/reporting/report-service.ts). Publishing it as a section would promise a ' +
         'field of the body that no handler writes.'
     );
   }
   const orphans = REPORT_SECTION_KEYS.filter(
-    (k) => k !== SECTION_KEY_INSIDE_EQUITY && !seen.has(k)
+    (k) => !SECTION_KEYS_INSIDE_EQUITY.includes(k) && !seen.has(k)
   );
   if (orphans.length > 0) {
     throw new Error(
       `${orphans.length} report section(s) belong to no published statement: ` +
         `${orphans.join(', ')}. A section that renders a label and is named nowhere here goes ` +
         'out with a translated `name` that the contract never mentions. Add it to the statement ' +
-        'that publishes it, or say why it is a subsection like ' +
-        `"${SECTION_KEY_INSIDE_EQUITY}".`
+        `that publishes it, or say why it is a subsection like "${SECTION_KEYS_INSIDE_EQUITY[0]}".`
     );
   }
 }
@@ -472,7 +473,7 @@ const LABELLED_SECTION_SCHEMA: EsquemaJson = {
         'English request. Top-level sections use one of ' +
         `${PUBLISHED_SECTION_KEYS.map((k) => `\`${k}\``).join(', ')}; subsections use the stored ` +
         '`fs_category` of the accounts under them (`other` when an account has none), plus ' +
-        `\`${SECTION_KEY_INSIDE_EQUITY}\`, which sits among the subsections of equity.`,
+        `${SECTION_KEYS_INSIDE_EQUITY.map((k) => `\`${k}\``).join(' and ')}, which sit among the subsections of equity.`,
     },
     name: {
       type: 'string',
