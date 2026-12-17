@@ -202,7 +202,9 @@ describe('what the workpaper cannot vouch for, it does not settle', () => {
   it('a RESICO entity (626) is not settled by art. 14', async () => {
     await query(`UPDATE legal_entities SET tax_regime = '626' WHERE id = $1`, [f.entityId]);
     try {
-      const resico = await buildProvisionalIncomeTaxWorkpaper({ tenantId: f.tenantId, entityId: f.entityId, year: 2026, month: 8 });
+      const resico = await buildProvisionalIncomeTaxWorkpaper({
+        tenantId: f.tenantId, entityId: f.entityId, year: 2026, month: 8, ptuPaidInYear: '24000',
+      });
       expect(resico.blockedBy).toEqual(['ISR-WP-REGIME']);
       expect(resico.settlement).toBeNull();
     } finally {
