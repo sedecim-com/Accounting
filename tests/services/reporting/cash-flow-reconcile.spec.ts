@@ -31,6 +31,7 @@ vi.mock('../../../src/services/reporting/report-service.js', async (importOrigin
     ...real,
     queryOpeningAndMovement: vi.fn(real.queryOpeningAndMovement),
     queryEntryEffectByCounterpart: vi.fn(real.queryEntryEffectByCounterpart),
+    queryAssetDisposalMovements: vi.fn(real.queryAssetDisposalMovements),
   };
 });
 
@@ -42,6 +43,7 @@ import {
 } from '../../../src/services/reporting/cash-flow-reconcile.js';
 import { resolveCashAccounts } from '../../../src/services/reporting/cash-flow-service.js';
 import {
+  queryAssetDisposalMovements,
   queryEntryEffectByCounterpart,
   queryOpeningAndMovement,
 } from '../../../src/services/reporting/report-service.js';
@@ -52,12 +54,14 @@ const mockQuery = query as unknown as Mock;
 const resolver = resolveCashAccounts as unknown as Mock;
 const cashReader = queryOpeningAndMovement as unknown as Mock;
 const suspectReader = queryEntryEffectByCounterpart as unknown as Mock;
+const disposalReader = queryAssetDisposalMovements as unknown as Mock;
 
 beforeEach(() => {
   mockQuery.mockReset();
   resolver.mockClear();
   cashReader.mockClear();
   suspectReader.mockClear();
+  disposalReader.mockClear();
 });
 
 describe('cuentasDeEfectivo — the tie-out asks the statement\'s resolver', () => {
@@ -247,6 +251,50 @@ describe('sospechososDelResiduo — the residue suspects read the ledger through
     expect(s.map((x) => [x.counterpart_code, x.efecto_en_efectivo, x.motivo])).toEqual([
       ['3100', '50000.0000', 'sin_reclamar'],
     ]);
+  });
+
+  // Decision review #1504 · the classifier takes the statement's rule. The
+  // sale of the acceptance, PD-0009: DR 1111 30,000.00 · DR 1290 80,000.00 ·
+  // CR 1230 100,000.00 · CR 4330 10,000.00. Its 30,000.00 of cash is spread
+  // over 190,000.00 of other lines: 1230 15,789.47, 1290 12,631.58, 4330 1,578.95.
+  const sale = (code: string, effect: string, counterpart_type: string, counterpart_role: string | null) => ({
+    ...row(code, effect, { counterpart_type, counterpart_role, counterpart_fs: counterpart_type === 'revenue' ? 'other_income' : 'non_current_assets' }),
+    entry_number: 'PD-0009',
+  });
+  const SALE_ROWS = [
+    sale('1230', '15789.473684210526315789', 'asset', 'activo_fijo'),
+    sale('1290', '12631.578947368421052632', 'contra_asset', 'depreciacion_acumulada'),
+    sale('4330', '1578.947368421052631579', 'revenue', 'utilidad_venta_activo'),
+  ];
+
+  it('decision review #1504: in an asset disposal the released depreciation and the gain are investing, like the cost', async () => {
+    mockQuery
+      .mockResolvedValueOnce({ rows: SALE_ROWS })
+      .mockResolvedValueOnce({ rows: [{ entry_id: 'je-9', entry_number: 'PD-0009', account_id: 'id-1290' }] })
+      .mockResolvedValueOnce({ rows: [{ in_table: true }] });
+    const s = await sospechososDelResiduo(ENTITY, { ...JANUARY, cuentas: CASH_IDS, limite: 10 });
+    expect(disposalReader.mock.calls).toEqual([
+      [ENTITY, { startDate: '2026-01-01', endDate: '2026-01-31', excludeAccountIds: CASH_IDS, producer: 'mnemosine/asset-disposal' }],
+    ]);
+    expect(s.map((x) => [x.counterpart_code, x.categoria_probable, x.motivo])).toEqual([
+      ['1230', 'inversion', 'doble_conteo'],
+      ['1290', 'inversion', 'doble_conteo'],
+      ['4330', 'inversion', 'doble_conteo'],
+    ]);
+  });
+
+  it('decision review #1504: outside a disposal a gain is operating and accumulated depreciation a non-cash item of operating', async () => {
+    mockQuery.mockResolvedValueOnce({ rows: SALE_ROWS.slice(1) }).mockResolvedValueOnce({ rows: [] });
+    expect(await sospechososDelResiduo(ENTITY, { ...JANUARY, cuentas: CASH_IDS, limite: 10 })).toEqual([]);
+    // No investing counterpart left: the fixed-asset question is not asked.
+    expect(mockQuery).toHaveBeenCalledTimes(2);
+  });
+
+  it('decision review #1504: without a result or a contra-asset counterpart the disposal question is not asked', async () => {
+    mockQuery.mockResolvedValueOnce({ rows: [CONTRIBUTION] });
+    await sospechososDelResiduo(ENTITY, { ...JANUARY, cuentas: CASH_IDS, limite: 10 });
+    expect(disposalReader).not.toHaveBeenCalled();
+    expect(mockQuery).toHaveBeenCalledTimes(1);
   });
 
   it('no movement of cash: an empty list from one statement', async () => {

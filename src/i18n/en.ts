@@ -950,6 +950,13 @@ export const EN = {
     'termination_reason is invalid or missing: expected {known}. It decides whether a seniority premium is owed, which for a long-serving worker is the largest item of the severance settlement, so it has no default.',
   'error.VALIDATION_ERROR.payroll.vacation_days_taken':
     'vacation_days_taken_current_year is {value}: it must be a number of days, zero or more. A negative count would pay vacation days nobody accrued.',
+  // Decision review #1502: the settlement never computes on a daily wage of zero (LFT arts. 89 and 33).
+  'error.VALIDATION_ERROR.payroll.settlement_salary_missing':
+    'The settlement of {employee} ({number}) was not calculated: the employee has no annual_salary and no sbc captured, and the daily wage of LFT art. 89 comes from one of them. Capture the annual_salary and calculate again: a settlement on a daily wage of zero would waive earned wages, which LFT art. 33 makes void.',
+  'error.VALIDATION_ERROR.payroll.settlement_salary_zero':
+    'The settlement of {employee} ({number}) was not calculated: annual_salary is {value}, and the daily wage of LFT art. 89 comes from it. Correct the annual_salary and calculate again: a settlement on a daily wage of zero would waive earned wages, which LFT art. 33 makes void.',
+  'error.VALIDATION_ERROR.payroll.settlement_sbc_at_ceiling':
+    'The settlement of {employee} ({number}) was not calculated: there is no annual_salary, and the sbc of {sbc} is the LSS art. 28 ceiling of 25 UMA ({ceiling}) on {date}. A capped SBC hides the real wage, so the daily wage cannot be estimated from it. Capture the annual_salary and calculate again.',
 
   // ---- MNE-001-815 · I9 by folder, part 7b: the findings and notes of src/services/payroll (issue #151) ----
   // Rendered by the surface in its reader's language; the Spanish twin is the text each site wrote.
@@ -1946,7 +1953,7 @@ export const EN = {
   'policy.inventory_method.option.perpetuos':
     'Yes: purchases to inventory, cost on sale',
   'policy.inventory_method.option.directo':
-    'No: purchases straight to cost of sales',
+    'No: a purchase from a vendor marked as a merchandise supplier goes to cost of sales (5100); any other, to its expense account',
 
   'policy.cfdi_from_closed_period.question':
     'A CFDI from an already-closed period: in which period is it recorded?',
@@ -6703,7 +6710,8 @@ export const EN = {
   'ap.vendor.create.no_tax_id':
     'No tax id on file. A received CFDI cannot be matched to this vendor and it cannot appear in a DIOT or a 1099.',
   'ap.vendor.edit.nothing_to_change':
-    'Nothing to change. Pass --name, --contact, --email, --phone, --notes or a --diot-*, --foreign-tax-id, --country, --other-jurisdiction or --nationality flag. Payment terms are `vendor terms set`; bank details are not editable from here.',
+    'Nothing to change. Pass --name, --contact, --email, --phone, --notes, --supplies-merchandise or a --diot-*, --foreign-tax-id, --country, --other-jurisdiction or --nationality flag. Payment terms are `vendor terms set`; bank details are not editable from here.',
+  'ap.vendor.edit.supplies_merchandise_unknown': '--supplies-merchandise takes yes or no, not "{value}".',
   'ap.vendor.edit.done': '{number} updated ({fields})',
   'ap.vendor.terms.nothing_to_set': 'Nothing to set. Pass --terms, --currency, or both.',
   /** How `vendor terms set` read the terms. `net` and `discount` are `none` when the terms have neither. */
@@ -10666,6 +10674,8 @@ export const EN = {
   'help.vendor.create.option.currency': "3-letter ISO code (defaults to the entity's functional currency)",
   'help.vendor.create.option.default_account': 'default expense account, by code',
   'help.vendor.create.option.is_1099': 'flag the vendor for a US information return',
+  'help.vendor.create.option.supplies_merchandise':
+    'the vendor supplies merchandise for resale: its CFDI is asked for inventory under lleva_inventarios = perpetuos, and posts to cost of sales (5100) under directo',
   'help.vendor.create.option.json': 'JSON output',
   'help.vendor.edit.description':
     'Change the non-banking details of a vendor and its DIOT identity (the tax id is `vendor tax set`), leaving an audit row',
@@ -10675,6 +10685,8 @@ export const EN = {
   'help.vendor.edit.option.email': 'new email',
   'help.vendor.edit.option.phone': 'new phone',
   'help.vendor.edit.option.notes': 'replace the notes',
+  'help.vendor.edit.option.supplies_merchandise':
+    'yes or no: whether the vendor supplies merchandise for resale (inventory under perpetuos, cost of sales under directo)',
   'help.vendor.edit.option.reason': 'why the change was made; recorded in the audit trail',
   'help.vendor.terms.description': 'Payment terms',
   'help.vendor.terms.set.description':

@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
+import { describe, it, expect, beforeAll, afterAll, afterEach, vi } from 'vitest';
 import { Command } from 'commander';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -6,6 +6,7 @@ import { v4 as uuidv4 } from 'uuid';
 import { registerBillCommand } from '../../src/cli/bill-command.js';
 import { query, closeDatabase } from '../../src/database/connection.js';
 import { crearInquilino, type Fixture } from './helpers/tenant-fixture.js';
+import { satCheckSettled, satAnswersValid } from './helpers/sat-check.js';
 import { drainAttestations } from '../../src/services/accounting/posting.js';
 import { apReconcile } from '../../src/services/ap/ap-controls.js';
 import { approveBill, createBill, voidBill } from '../../src/services/ap/bill-service.js';
@@ -124,6 +125,10 @@ beforeAll(async () => {
     [uuidv4(), f.entityId, VENDOR_RFC, f.userId, f.cuentas['6100']]
   );
 }, 180_000);
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
 
 afterAll(async () => {
   await drainAttestations(3000);
@@ -260,7 +265,11 @@ describe('a person processes it again from the inbox, by its id, with a reason, 
 
 describe('a CFDI the SAT cancelled is not offered again', () => {
   it('cancelled before the void: the void sets it rejected, and the reprocess refuses it', async () => {
+    // MNE-001-1067: the upload's own SAT check writes the status too; marked before it lands, the mark is lost.
+    // The SAT is stubbed so that check answers at once (CI runs SAT_STATUS_MODE on) and no test calls it.
+    vi.stubGlobal('fetch', satAnswersValid);
     const b = await inboxBill();
+    await satCheckSettled(f.entityId, b.xmlId);
     await query(`UPDATE xml_documents SET sat_validation_status = 'cancelled' WHERE id = $1 AND entity_id = $2`, [b.xmlId, f.entityId]);
     await voidBill(b.billId, f.userId, { entityId: f.entityId, reason: VOID_REASON });
     const after = await pre(b.preId);
@@ -275,7 +284,9 @@ describe('a CFDI the SAT cancelled is not offered again', () => {
   }, 90_000);
 
   it('cancelled after the void: the reprocess refuses it by its UUID and writes nothing', async () => {
+    vi.stubGlobal('fetch', satAnswersValid);
     const b = await voidedInboxBill();
+    await satCheckSettled(f.entityId, b.xmlId);
     await query(`UPDATE xml_documents SET sat_validation_status = 'cancelled' WHERE id = $1 AND entity_id = $2`, [b.xmlId, f.entityId]);
     const before = await entries();
     const run = await inboxRun(b.preId, '--reason', AGAIN);
