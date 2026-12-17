@@ -309,7 +309,7 @@ export interface ComputedBillLine extends BillLineInput {
   total_amount: string;
   /** Percent, as `bill_lines.tax_rate` (066) stores it; null when exempt, not subject or unstated. */
   tax_rate: string | null;
-  /** The factor type stored; 'unstated' is a line with no tax and no regime stated (migration 384). */
+  /** The factor type stored; 'unstated' is a line with no tax and no regime stated (migration 388). */
   factor_type: 'tasa' | 'exento' | 'no_objeto' | 'unstated';
   /** The DIOT's value of the acts: the line amount, the base by construction. */
   acts_value: string;
