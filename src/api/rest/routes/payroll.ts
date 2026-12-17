@@ -86,6 +86,12 @@ const finiquitoSchema = z
     pending_vacation_premium_paid: z.boolean().optional(),
     vacation_days_taken_current_year: z.number().optional(),
     taken_vacation_premium_paid: z.boolean().optional(),
+    // Decision review #1502: the aguinaldo of the year already paid comes off
+    // the proportional one. The posted payroll is read; this declares the
+    // year's total as the firm knows it, with its source (the shell refuses
+    // a negative figure or a missing source by key).
+    aguinaldo_paid_declared: z.union([z.number(), z.string()]).optional(),
+    aguinaldo_paid_declared_source: z.string().optional(),
   })
   .strict();
 

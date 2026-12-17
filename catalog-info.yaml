@@ -73,6 +73,16 @@ provides:
     # `taken_vacation_premium_paid` and `pending_vacation_premium_paid` (default false).
     # Additive: no field is removed or renamed, but `total` grows for every worker with days
     # in the current service year. Rollback: revert the commit; nothing is migrated.
+    # CONTRACT: POST /v1/payroll/finiquito subtracts the aguinaldo of the termination year
+    # already paid (LFT art. 87, decision review #1502): `aguinaldo_amount` is now
+    # `aguinaldo_proportional_amount` less `aguinaldo_paid.amount`, never below zero, and
+    # `aguinaldo_paid` {amount, posted_amount, posted_paychecks, declared_amount,
+    # declared_source, taken_from} names it. It reads the posted paycheck lines of type
+    # `aguinaldo` with a pay date in that year; the body takes the optional
+    # `aguinaldo_paid_declared` (the year's total, number or string) with its required
+    # `aguinaldo_paid_declared_source`, and the larger of the two comes off. Additive:
+    # no field is removed or renamed, but `aguinaldo_amount` and `total` drop for a worker
+    # whose aguinaldo was paid. Rollback: revert the commit; nothing is migrated.
     # CONTRACT: POST /v1/payroll/finiquito never answers a settlement on a daily wage of zero
     # (LFT arts. 89 and 33, decision review #1502): an employee with no `annual_salary` and no
     # `sbc`, or an `annual_salary` of zero or less, is a 422 VALIDATION_ERROR by key with

@@ -6857,6 +6857,19 @@
                   },
                   "taken_vacation_premium_paid": {
                     "type": "boolean"
+                  },
+                  "aguinaldo_paid_declared": {
+                    "anyOf": [
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "type": "string"
+                      }
+                    ]
+                  },
+                  "aguinaldo_paid_declared_source": {
+                    "type": "string"
                   }
                 },
                 "required": [
