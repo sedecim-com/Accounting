@@ -270,7 +270,7 @@ describe('I8.8 · vendor speaks by key', () => {
 
   it('ap.vendor.edit and ap.vendor.terms', async () => {
     const none = await run(['vendor', 'edit', 'Papeleria']);
-    expect(none.error?.message).toMatch(/^Nothing to change\. Pass --name, --contact, --email, --phone or --notes\./);
+    expect(none.error?.message).toMatch(/^Nothing to change\. Pass --name, --contact, --email, --phone, --notes or a --diot-\*/);
     expect(none.error?.localized('es')).toMatch(/^Nada que cambiar\. Pasa --name/);
     await run(['vendor', 'edit', 'Papeleria', '--email', 'cxp@sintetica.example']);
     expect(out).toContain('✔ VND-0007 updated (email)\n');

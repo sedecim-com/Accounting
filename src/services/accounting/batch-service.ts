@@ -5,7 +5,7 @@ import { ConflictError, NotFoundError, ValidationError } from '../../utils/error
 import { logger } from '../../utils/logger.js';
 import { registrarAuditoria } from '../audit/audit-log.js';
 import {
-  exigirSegregacion, createJournalEntry, reverseWithinTransaction } from './posting.js';
+  exigirSegregacion, createJournalEntry, mirrorDay, reverseWithinTransaction } from './posting.js';
 import {
   checkDraftDocument,
   resolveDraftLines,
@@ -888,11 +888,18 @@ export async function reverseBatch(
   if (opts.asOf !== undefined && !DATE_RE.test(opts.asOf)) {
     throw new ValidationError(`"${opts.asOf}" no es una fecha YYYY-MM-DD.`);
   }
-  const fechaReversa = opts.asOf ? new Date(`${opts.asOf}T00:00:00`) : new Date();
 
   return enTransaccion(async (client) => {
     const lote = await loteAcotado(ctx, batchId, client, true);
     exigirEstado(lote, ['posted'], 'sólo lo que tocó el mayor tiene algo que reversar.');
+
+    // Decision review #1503 (RCFF art. 33-B fr. I): the day of every mirror
+    // is the calendar date --as-of names, or else the entity's day by its
+    // `zona_horaria`, the same rule as `entry reverse` and `entry void`
+    // (`mirrorDay`). Never the process clock: on a server in UTC a batch
+    // reversed at 18:30 on January 31st in Mexico City was mirrored on
+    // February 1st, in the next period.
+    const fechaReversa = opts.asOf ?? (await mirrorDay(client, ctx.entityId));
 
     // THE SAME FOUR-EYES LOCK AS `batch post` (#592, MNE-001-772). The
     // segregation-of-duties key restricts whoever PREPARED the work, and for
