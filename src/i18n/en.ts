@@ -8697,6 +8697,13 @@ export const EN = {
     'load leaves it out of the entry and names it ({doctrine}).',
   'migration.opening.memorandum_excluded_header':
     'Memorandum accounts left out of the entry, with the figure the source declares ({doctrine}):',
+  // ---- Decision review #1510: receivables on another account than the receivables role's ----
+  'migration.opening.receivable_outside_role':
+    '{count, plural, one {The customer document of "{account}" comes} other {The # customer documents of "{account}" ' +
+    'come}} in as lines of the opening, NOT as customer invoices: the "cxc" role points at "{roleAccount}", the only account ' +
+    'collections credit and `ar reconcile` reconciles. If "{account}" is the customers account, point the role ' +
+    'there (mnemosine account role set cxc {account}) before loading: {documents}.',
+  // ---- end of #1510 ----
   // ---- MNE-001-946 (#1078): the IVA inside an open receivable of the opening ----
   'migration.opening.receivable_rate_invalid':
     '"{document}" carries ivaRate "{rate}". The TasaOCuota of the CFDI is expected (0.16, 0.08, 0) or "exento".',
