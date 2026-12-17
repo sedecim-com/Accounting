@@ -9403,7 +9403,7 @@ export const EN = {
   'help.filing.correct.footer':
     'This records an amended return a person already filed (CFF art. 32). It sends nothing to the SAT.\n' +
     'The return it replaces stays in the record. From now on the month is read from the amended one, and later working papers take its balance in favour from it.\n' +
-    'An amended return states every figure again: repeat each --credit of the return it replaces, or this one credits nothing. --paid is what was paid with this return\'s own capture line.\n' +
+    'An amended return states every figure again: repeat each --credit of the return it replaces, or this one credits nothing. A credit left out or lowered is recorded as given, with a warning naming it. --paid is what was paid with this return\'s own capture line.\n' +
     'It is refused when it leaves less in favour than later months already credited: amend those returns first.\n' +
     '\nExamples:\n' +
     '  See the row an amended July return would leave, with 4,200.00 in favour where 5,000.00 were declared, writing nothing:\n' +
@@ -9412,6 +9412,9 @@ export const EN = {
     '    mnemosine filing correct --form iva --period 2026-08 --replaces OP-0801 --filed-on 2026-10-02 --acuse OP-0802 --capture-line LC-0802 --payable 5500.00 --paid 500.00 --paid-on 2026-10-02 --credit OP-0701:3000.00 --json',
   'filing.correct.replaces_required': 'Missing --replaces: give the acuse of the return in force this amended return replaces. The first return of a month is recorded with `mnemosine filing record`. Nothing was written.',
   'filing.correct.recorded': 'Recorded: {acuse} replaces {replaced} and is the {period} return in force. Both are kept. Nothing was sent to the SAT.',
+  // MNE-001-749 (issue #1321)
+  'filing.correct.credit_left_out':
+    'Warning: return {replacedReturn}, which it replaces, credited {replaced} of the {sourcePeriod} balance ({acuse}); this amended return credits {amended}. An amended return states every credit again (CFF art. 32): what it leaves out reads as available again. If that is what it corrects, nothing else is needed.',
   // ==== MNE-001-980 · filing prepare: the Form 941 line by line (issue #1084) ====
   'help.filing.prepare.description':
     'Prepare a US employer return line by line from the approved pay runs, kept as the one filing of its quarter or year until it is filed',

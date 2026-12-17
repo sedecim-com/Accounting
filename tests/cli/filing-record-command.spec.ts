@@ -1,6 +1,8 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { riskOf } from '../../src/cli/kernel/risk.js';
-import { parseFilingCorrect, parseFilingRecord } from '../../src/cli/filing-record-command.js';
+import { creditsLeftOutCell, creditsLeftOutNotes, parseFilingCorrect, parseFilingRecord } from '../../src/cli/filing-record-command.js';
+import { creditsLeftOut, type FiledReturnCredit } from '../../src/services/fiscal/filed-returns.js';
+import { setLanguage } from '../../src/i18n/index.js';
 import { CliError } from '../../src/cli/kernel/cli-error.js';
 import { resetLanguage } from '../../src/i18n/index.js';
 import { describedIn, expectEveryKeyInFormat, expectSpanishHelp, node, unkeyedInFamilies } from './helpers/help-by-key.js';
@@ -118,6 +120,41 @@ describe('parseFilingCorrect', () => {
     ['a flag of the return itself', { period: '2026-13' }, 'filing.record.period_invalid'],
   ])('refuses %s with exit 2 by key', (_, change, key) => {
     expect(refusal({ ...AMENDED, ...change }, parseFilingCorrect)).toEqual({ exit: 2, key });
+  });
+});
+
+// MNE-001-749 · August credited June's 2,000.00 and 3,000.00 of July; its amendment is compared with it.
+describe('filing correct, a credit the amendment leaves out or lowers', () => {
+  const credit = (sourceAcknowledgement: string, sourcePeriod: string, amount: string): FiledReturnCredit =>
+    ({ sourceAcknowledgement, sourcePeriod, amount });
+  const AUGUST_CREDITS = [credit('OP-SYN-0601', '2026-06', '2000.00'), credit('OP-SYN-0701', '2026-07', '3000.00')];
+
+  it('an omitted credit is a warning naming its acuse, the 2,000.00 the replaced return took and the 0.00 of this one', () => {
+    const left = creditsLeftOut(AUGUST_CREDITS, [credit('OP-SYN-0701', '2026-07', '3000.00')]);
+    expect(left).toEqual([{ sourcePeriod: '2026-06', sourceAcknowledgement: 'OP-SYN-0601', replaced: '2000.00', amended: '0.00' }]);
+    expect(creditsLeftOutCell(left)).toBe('OP-SYN-0601:2000.00->0.00');
+    setLanguage('es');
+    expect(creditsLeftOutNotes(left, 'OP-SYN-0801')).toEqual([
+      'Aviso: la declaración OP-SYN-0801, que ésta sustituye, acreditó 2000.00 del saldo de 2026-06 (OP-SYN-0601); esta ' +
+        'complementaria acredita 0.00. Una complementaria vuelve a decir cada acreditamiento (CFF art. 32): lo que deja fuera ' +
+        'se lee otra vez como disponible. Si eso es lo que corrige, no hace falta nada más.',
+    ]);
+  });
+
+  it('a lowered credit is a warning with both amounts', () => {
+    const left = creditsLeftOut(AUGUST_CREDITS, [credit('OP-SYN-0601', '2026-06', '2000.00'), credit('OP-SYN-0701', '2026-07', '2500')]);
+    expect(left).toEqual([{ sourcePeriod: '2026-07', sourceAcknowledgement: 'OP-SYN-0701', replaced: '3000.00', amended: '2500.00' }]);
+    expect(creditsLeftOutNotes(left, 'OP-SYN-0801')[0]).toContain(
+      'OP-SYN-0801, which it replaces, credited 3000.00 of the 2026-07 balance (OP-SYN-0701); this amended return credits 2500.00');
+  });
+
+  it('the same credits, or more, or one moved to the amended return of the same month, warn of nothing', () => {
+    expect(creditsLeftOut(AUGUST_CREDITS, AUGUST_CREDITS)).toEqual([]);
+    expect(creditsLeftOut(AUGUST_CREDITS, [credit('OP-SYN-0601', '2026-06', '2000.00'), credit('OP-SYN-0702', '2026-07', '3000.01')]))
+      .toEqual([]);
+    expect(creditsLeftOut([], [credit('OP-SYN-0701', '2026-07', '1.00')])).toEqual([]);
+    expect(creditsLeftOutCell([])).toBe('');
+    expect(creditsLeftOutNotes([], 'OP-SYN-0801')).toEqual([]);
   });
 });
 

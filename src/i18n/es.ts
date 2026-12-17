@@ -8375,7 +8375,7 @@ export const ES: Record<keyof typeof EN, string> = {
   'help.filing.correct.footer':
     'Esto registra una complementaria que una persona ya presentó (CFF art. 32). No envía nada al SAT.\n' +
     'La declaración que sustituye se queda en el registro. Desde ahora el mes se lee de la complementaria, y los papeles de trabajo posteriores toman de ella su saldo a favor.\n' +
-    'Una complementaria vuelve a decir todas las cifras: repite cada --credit de la declaración que sustituye, o ésta no acredita nada. --paid es lo que se pagó con la línea de captura de esta declaración.\n' +
+    'Una complementaria vuelve a decir todas las cifras: repite cada --credit de la declaración que sustituye, o ésta no acredita nada. Un acreditamiento que falta o baja se registra como se dio, con un aviso que lo nombra. --paid es lo que se pagó con la línea de captura de esta declaración.\n' +
     'Se niega cuando deja menos saldo a favor del que meses posteriores ya acreditaron: corrige primero esas declaraciones.\n' +
     '\nEjemplos:\n' +
     '  Ver el renglón que dejaría la complementaria de julio, con 4,200.00 a favor donde se declararon 5,000.00, sin escribir nada:\n' +
@@ -8384,6 +8384,9 @@ export const ES: Record<keyof typeof EN, string> = {
     '    mnemosine filing correct --form iva --period 2026-08 --replaces OP-0801 --filed-on 2026-10-02 --acuse OP-0802 --capture-line LC-0802 --payable 5500.00 --paid 500.00 --paid-on 2026-10-02 --credit OP-0701:3000.00 --json',
   'filing.correct.replaces_required': 'Falta --replaces: da el acuse de la declaración vigente que esta complementaria sustituye. La primera declaración de un mes se registra con `mnemosine filing record`. No se escribió nada.',
   'filing.correct.recorded': 'Registrada: {acuse} sustituye a {replaced} y es la declaración vigente de {period}. Las dos se conservan. No se envió nada al SAT.',
+  // MNE-001-749 (issue #1321)
+  'filing.correct.credit_left_out':
+    'Aviso: la declaración {replacedReturn}, que ésta sustituye, acreditó {replaced} del saldo de {sourcePeriod} ({acuse}); esta complementaria acredita {amended}. Una complementaria vuelve a decir cada acreditamiento (CFF art. 32): lo que deja fuera se lee otra vez como disponible. Si eso es lo que corrige, no hace falta nada más.',
   // ==== MNE-001-980 · filing prepare: the Form 941 line by line (issue #1084) ====
   'help.filing.prepare.description':
     'Prepara una declaración patronal de EE. UU. renglón por renglón con las corridas aprobadas, y la guarda como la única de su trimestre o su año hasta que se presente',

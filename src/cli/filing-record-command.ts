@@ -7,8 +7,9 @@ import { entityScope } from '../database/scope.js';
 import { t } from '../i18n/index.js';
 import {
   recordFiledReturn,
-  type FiledReturn,
+  type CreditLeftOut,
   type FiledReturnFiling,
+  type RecordedReturn,
 } from '../services/fiscal/filed-returns.js';
 import { todayFor } from '../services/policy/today.js';
 import { isRealCalendarDate } from '../utils/calendar-date.js';
@@ -61,6 +62,14 @@ import {
 // new one. `filing record` has no `--replaces`: a second return for a month is
 // refused there. A return that leaves the obligation without effect (RMF
 // 2.8.3.3 fr. II) is not recorded yet: migration 337 has no row for it.
+//
+// A CREDIT THE AMENDMENT LEAVES OUT OR LOWERS IS A WARNING (MNE-001-749).
+// The service compares the amendment's credits with those of the return it
+// replaces, by source month; `filing correct` says each one on stderr, by key,
+// in a rehearsal and with the confirmation, and in the row's
+// `credits_left_out` (source acknowledgement, replaced amount, amended
+// amount), which --json carries.
+// It never refuses: the person may be correcting exactly that.
 //
 // `--dry-run` RUNS THE WHOLE WRITE AND ROLLS IT BACK, so a rehearsal also
 // hears the rules between rows (an unknown credit source, a month already
@@ -166,15 +175,28 @@ export function parseFilingCorrect(opts: Opts): FilingCapture {
   return { ...filing, replacesAcknowledgement };
 }
 
+/** MNE-001-749 · the row's cell: each source month left out or lowered, as `<ack>:<replaced>-><amended>`. */
+export function creditsLeftOutCell(list: readonly CreditLeftOut[]): string {
+  return list.map((x) => `${x.sourceAcknowledgement}:${x.replaced}->${x.amended}`).join(' ');
+}
+
+/** MNE-001-749 · one warning per source month left out or lowered, in the reader's language. */
+export function creditsLeftOutNotes(list: readonly CreditLeftOut[], replacedAcknowledgement: string): string[] {
+  return list.map((x) => t('filing.correct.credit_left_out', {
+    replacedReturn: replacedAcknowledgement, replaced: x.replaced, sourcePeriod: x.sourcePeriod,
+    acuse: x.sourceAcknowledgement, amended: x.amended,
+  }));
+}
+
 /** Carries a rehearsed row out of the transaction it rolls back. Never reaches the user. */
 class Rehearsal extends Error {
-  constructor(readonly saved: FiledReturn) {
+  constructor(readonly saved: RecordedReturn) {
     super();
   }
 }
 
 /** Runs the write in a transaction that is always rolled back, and returns the row it left. */
-async function rehearse(write: (c: pg.PoolClient) => Promise<FiledReturn>): Promise<FiledReturn> {
+async function rehearse(write: (c: pg.PoolClient) => Promise<RecordedReturn>): Promise<RecordedReturn> {
   return withTransaction(async (c) => { throw new Rehearsal(await write(c)); }).catch((e: unknown) => {
     if (e instanceof Rehearsal) return e.saved;
     throw e;
@@ -256,9 +278,13 @@ function registerLeaf(family: Command, deps: FilingRecordDeps, name: keyof typeo
           payable: saved.amountPayable, in_favor: saved.balanceInFavor, paid: saved.amountPaid, paid_on: saved.paidOn,
           credits: saved.credits.map((x) => `${x.sourceAcknowledgement}:${x.amount}`).join(' '),
           recorded_by: who.email, recorded_at: dryRun ? '' : saved.recordedAt, dry_run: dryRun,
+          ...(name === 'correct' ? { credits_left_out: creditsLeftOutCell(saved.creditsLeftOut) } : {}),
         }],
         { ...opts, idField: 'id' }
       );
+      for (const note of creditsLeftOutNotes(saved.creditsLeftOut, saved.replacesAcknowledgement ?? '')) {
+        process.stderr.write(deps.palette.yellow(`  ${note}\n`));
+      }
       if (legible(opts)) {
         const note = dryRun
           ? t('filing.record.dry_run')

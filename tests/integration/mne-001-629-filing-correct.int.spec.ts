@@ -225,6 +225,45 @@ describe('filing correct --form iva --replaces <acuse>', () => {
     expect((await inForce(d, '2026-07'))?.acknowledgementNumber).toBe('OP-SYN-0703');
   }, 240_000);
 
+  // MNE-001-749 (#1321) · August credited June's 2,000.00 and 3,000.00 of July. An amendment that leaves a credit out
+  // or lowers it is recorded as the person said, with a warning naming the source acuse and both amounts.
+  it('warns, without refusing, for each source month an amendment leaves out or lowers; an equal one is silent', async () => {
+    const g = await crearEntidadHermana(f, 'MNE-001-749 · a credit left out');
+    const june = { ...JULY, period: '2026-06', 'filed-on': '2026-07-14', acuse: 'OP-SYN-0601', 'in-favor': '2000.00' };
+    const august = { ...AUGUST, payable: '3000.00', paid: '3000.00', credit: undefined };
+    const both = ['--credit', 'OP-SYN-0601:2000.00', '--credit', 'OP-SYN-0701:3000.00'];
+    expect((await cli(record(june), g)).exitCode).toBe(0);
+    expect((await cli(record(JULY), g)).exitCode).toBe(0);
+    expect((await cli(record(august, both), g)).exitCode).toBe(0);
+    const amended = {
+      ...august, 'filed-on': '2026-10-02', acuse: 'OP-SYN-0802', replaces: 'OP-SYN-0801', 'capture-line': 'LC-SYN-0802',
+      paid: '2000.00', 'paid-on': '2026-10-02',
+    };
+
+    // June's credit omitted, in the rehearsal: the warning on stderr, and the row in --json.
+    const omitted = await cli(correct({ ...amended, payable: '5000.00' }, ['--credit', 'OP-SYN-0701:3000.00', '--dry-run', '--json']), g);
+    expect(omitted.exitCode, omitted.err).toBe(0);
+    expect(rowOf(omitted)).toMatchObject({ dry_run: true, credits_left_out: 'OP-SYN-0601:2000.00->0.00' });
+    expect(omitted.err).toContain('OP-SYN-0801, which it replaces, credited 2000.00 of the 2026-06 balance (OP-SYN-0601); this amended return credits 0.00');
+    expect(await count(g.entityId)).toEqual({ returns: 3, credits: 2 });
+
+    // July's credit lowered, recorded: the warning comes with the confirmation, and the amendment is written.
+    const lowered = await cli(correct({ ...amended, payable: '3500.00' }, ['--credit', 'OP-SYN-0601:2000.00', '--credit', 'OP-SYN-0701:2500.00']), g);
+    expect(lowered.exitCode, lowered.err).toBe(0);
+    expect(lowered.err).toContain('credited 3000.00 of the 2026-07 balance (OP-SYN-0701); this amended return credits 2500.00');
+    expect(lowered.err).not.toContain('OP-SYN-0601)');
+    expect(lowered.err).toContain('OP-SYN-0802 replaces OP-SYN-0801');
+    expect(await count(g.entityId)).toEqual({ returns: 4, credits: 4 });
+
+    // The same credits again: no warning, in --json either.
+    const equal = await cli(correct({ ...amended, acuse: 'OP-SYN-0803', replaces: 'OP-SYN-0802', 'capture-line': 'LC-SYN-0803',
+      'filed-on': '2026-10-09', payable: '3500.00', paid: undefined, 'paid-on': undefined },
+    ['--credit', 'OP-SYN-0601:2000.00', '--credit', 'OP-SYN-0701:2500.00', '--json']), g);
+    expect(equal.exitCode, equal.err).toBe(0);
+    expect(rowOf(equal)).toMatchObject({ return_type: 'amended', replaces: 'OP-SYN-0802', credits_left_out: '' });
+    expect(equal.err).not.toMatch(/which it replaces, credited/);
+  }, 240_000);
+
   it('two corrections of one return at once: one is written, the other is the conflict', async () => {
     const e = await crearEntidadHermana(f, 'MNE-001-629 · two at once');
     expect((await cli(record(JULY), e)).exitCode).toBe(0);

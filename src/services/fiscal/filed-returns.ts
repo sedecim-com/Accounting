@@ -39,6 +39,13 @@ import { ConflictError, NotFoundError, ValidationError } from '../../utils/error
 // return) are a race the pre-checks cannot close, so they are put into words
 // when Postgres raises them.
 //
+// AN AMENDMENT THAT DROPS A CREDIT IS WARNED ABOUT, NOT REFUSED (MNE-001-749).
+// An amended return states every credit again (CFF art. 32), so a credit the
+// person forgot frees its balance. The writer compares, by source month, the
+// credits of the amendment with those of the return it replaces, read by the
+// same lookup that names that return, and hands back each month left out or
+// lowered: dropping a credit may be exactly what the amendment corrects.
+//
 // A CREDIT TAKES NO MORE THAN IS LEFT (MNE-001-613, LIVA art. 6). Inside the
 // transaction that writes, the writer runs once the query of
 // balancesInFavorBefore, the workpaper's reader, and refuses a credit above
@@ -127,13 +134,49 @@ const UNIQUE_KEYS: Readonly<Record<string, TranslationKey>> = {
   filed_tax_return_replaced_once: 'filed_return.already_replaced',
 };
 
-/** A return already recorded that the filing names, as the lookup reads it. */
+/** A return already recorded that the filing names, as the lookup reads it, with the credits it took. */
 interface Referenced {
   id: string;
   acknowledgementNumber: string;
   period: string;
   filedOn: string;
   balanceInFavor: string;
+  credits: FiledReturnCredit[];
+}
+
+/** MNE-001-749 · a source month the replaced return credited more of than its amendment does. Two decimals. */
+export interface CreditLeftOut {
+  /** YYYY-MM */
+  sourcePeriod: string;
+  /** The acknowledgement (or acknowledgements) of that month the replaced return credited. */
+  sourceAcknowledgement: string;
+  replaced: string;
+  amended: string;
+}
+
+/** What recordFiledReturn wrote, and, for an amendment, the credits it left out or lowered. */
+export interface RecordedReturn extends FiledReturn {
+  creditsLeftOut: CreditLeftOut[];
+}
+
+/**
+ * MNE-001-749 · each source month whose credit `amended` lowers or leaves out
+ * against `replaced`, oldest first. By month, not by acknowledgement:
+ * crediting the amended return of a month instead of its original draws on
+ * the same balance.
+ */
+export function creditsLeftOut(
+  replaced: readonly FiledReturnCredit[], amended: readonly FiledReturnCredit[]
+): CreditLeftOut[] {
+  const sum = (list: readonly FiledReturnCredit[], period: string): Decimal =>
+    list.filter((x) => x.sourcePeriod === period).reduce((acc, x) => acc.plus(x.amount), new Decimal(0));
+  return [...new Set(replaced.map((x) => x.sourcePeriod))].sort().flatMap((period) => {
+    const before = sum(replaced, period);
+    const now = sum(amended, period);
+    if (now.greaterThanOrEqualTo(before)) return [];
+    const acks = [...new Set(replaced.filter((x) => x.sourcePeriod === period).map((x) => x.sourceAcknowledgement))];
+    return [{ sourcePeriod: period, sourceAcknowledgement: acks.join(', '), replaced: before.toFixed(2), amended: now.toFixed(2) }];
+  });
 }
 
 /**
@@ -146,7 +189,7 @@ export async function recordFiledReturn(
   scope: EntityScope,
   filing: FiledReturnFiling,
   client?: pg.PoolClient
-): Promise<FiledReturn> {
+): Promise<RecordedReturn> {
   assertFiling(filing);
   const write = (c: pg.PoolClient) => writeFiling(c, scope, filing);
   return client ? write(client) : withTransaction(write);
@@ -321,7 +364,7 @@ async function readBalances(
   return r.rows.filter((x) => x.acknowledgementNumber) as BalanceInFavorSource[];
 }
 
-async function writeFiling(c: pg.PoolClient, scope: EntityScope, f: FiledReturnFiling): Promise<FiledReturn> {
+async function writeFiling(c: pg.PoolClient, scope: EntityScope, f: FiledReturnFiling): Promise<RecordedReturn> {
   const credits = (f.credits ?? []).map((x) => ({ ack: x.sourceAcknowledgement.trim(), amount: x.amount }));
   const replaces = f.replacesAcknowledgement?.trim();
   const named = [...new Set([...credits.map((x) => x.ack), ...(replaces ? [replaces] : [])])];
@@ -335,7 +378,7 @@ async function writeFiling(c: pg.PoolClient, scope: EntityScope, f: FiledReturnF
               SELECT json_agg(json_build_object(
                        'id', r.id, 'acknowledgementNumber', r.acknowledgement_number,
                        'period', to_char(r.period, 'YYYY-MM'), 'filedOn', to_char(r.filed_on, 'YYYY-MM-DD'),
-                       'balanceInFavor', r.balance_in_favor::text))
+                       'balanceInFavor', r.balance_in_favor::text, 'credits', ${CREDITS_OF_R}))
                 FROM filed_tax_returns r
                 JOIN legal_entities le ON le.id = r.entity_id AND le.tenant_id = $2
                WHERE r.entity_id = $1 AND r.obligation = $4 AND r.acknowledgement_number = ANY($5::text[])
@@ -426,7 +469,8 @@ async function writeFiling(c: pg.PoolClient, scope: EntityScope, f: FiledReturnF
     }
   }
   const back = await c.query<FiledReturn>(`${RETURN_SELECT} WHERE r.id = $1`, [id]);
-  return back.rows[0];
+  const saved = back.rows[0];
+  return { ...saved, creditsLeftOut: replaced ? creditsLeftOut(replaced.credits, saved.credits) : [] };
 }
 
 /**
@@ -481,6 +525,16 @@ async function assertAmendmentCoversUse(
   });
 }
 
+/** The credits of the return `r`, in the shape of FiledReturnCredit, in the order they were stated. */
+const CREDITS_OF_R = `COALESCE((
+           SELECT json_agg(json_build_object(
+                    'sourceAcknowledgement', s.acknowledgement_number,
+                    'sourcePeriod', to_char(s.period, 'YYYY-MM'), 'amount', c.amount::text) ORDER BY c.seq)
+             FROM filed_tax_return_credits c
+             JOIN filed_tax_returns s ON s.id = c.source_return_id
+            WHERE c.return_id = r.id
+         ), '[]'::json)`;
+
 /** A return with the acknowledgement it replaces and its credits, in the shape of FiledReturn. */
 const RETURN_SELECT = `
   SELECT r.id, r.obligation, to_char(r.period, 'YYYY-MM') AS period, r.return_type AS "returnType",
@@ -489,14 +543,7 @@ const RETURN_SELECT = `
          r.amount_payable::text AS "amountPayable", r.balance_in_favor::text AS "balanceInFavor",
          r.amount_paid::text AS "amountPaid", to_char(r.paid_on, 'YYYY-MM-DD') AS "paidOn",
          to_char(r.recorded_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS "recordedAt",
-         COALESCE((
-           SELECT json_agg(json_build_object(
-                    'sourceAcknowledgement', s.acknowledgement_number,
-                    'sourcePeriod', to_char(s.period, 'YYYY-MM'), 'amount', c.amount::text) ORDER BY c.seq)
-             FROM filed_tax_return_credits c
-             JOIN filed_tax_returns s ON s.id = c.source_return_id
-            WHERE c.return_id = r.id
-         ), '[]'::json) AS credits
+         ${CREDITS_OF_R} AS credits
     FROM filed_tax_returns r
     LEFT JOIN filed_tax_returns p ON p.id = r.replaces_return_id`;
 

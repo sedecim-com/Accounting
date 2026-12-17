@@ -10176,7 +10176,7 @@ Options:
 
 This records an amended return a person already filed (CFF art. 32). It sends nothing to the SAT.
 The return it replaces stays in the record. From now on the month is read from the amended one, and later working papers take its balance in favour from it.
-An amended return states every figure again: repeat each --credit of the return it replaces, or this one credits nothing. --paid is what was paid with this return's own capture line.
+An amended return states every figure again: repeat each --credit of the return it replaces, or this one credits nothing. A credit left out or lowered is recorded as given, with a warning naming it. --paid is what was paid with this return's own capture line.
 It is refused when it leaves less in favour than later months already credited: amend those returns first.
 
 Examples:
