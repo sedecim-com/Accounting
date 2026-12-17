@@ -118,6 +118,9 @@ export const EN = {
   'error.YEAR_RESEAL_NOT_SWEPT':
     '{period} seals the fiscal year, and {count, plural, one {an entry posted} other {# entries posted}} after its sweep moved income or expense: {entries}. Putting it back to hard_close here would seal the year again without sweeping {count, plural, one {it} other {them}}, so {period} stays open. Seal it with the hard close, which sweeps what arrived late as the policy cierre_recierre_de_periodo_reabierto says: mnemosine close --period "{period}", then again with --hard.',
   'error.TENANT_NO_RESUELTO.period': 'The tenant of {entity} could not be determined.',
+  // MNE-001-1175 (#1068): the period's act runs under a context of another tenant than the entity's.
+  'error.RESOURCE_NOT_FOUND.period.other_tenant':
+    "Entity {entity} is not in tenant {tenant}, the one this process works under: the period was not changed and nothing was written. Name the entity's own tenant with --tenant or MNEMOSINE_TENANT, or leave both out.",
   // MNE-001-645 (#594): `year carry-forward run`, the carry for a year that already exists.
   'error.CARRY_SOURCE_NOT_SEALED':
     "{previous} is '{status}': the year before {year} is not sealed, so there is nothing to carry yet. Its hard close will carry into {period}.",

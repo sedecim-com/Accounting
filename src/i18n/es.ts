@@ -86,6 +86,8 @@ export const ES: Record<keyof typeof EN, string> = {
   'error.YEAR_RESEAL_NOT_SWEPT':
     '{period} sella el ejercicio, y {count, plural, one {una póliza contabilizada} other {# pólizas contabilizadas}} después de su barrido {count, plural, one {movió} other {movieron}} ingresos o gastos: {entries}. Devolverlo aquí a cierre duro sellaría el ejercicio otra vez sin barrer{count, plural, one {la} other {las}}, así que {period} se queda abierto. Séllalo con el cierre duro, que barre lo que llegó tarde según la política cierre_recierre_de_periodo_reabierto: mnemosine close --period "{period}", y otra vez con --hard.',
   'error.TENANT_NO_RESUELTO.period': 'No se pudo determinar el inquilino de {entity}.',
+  'error.RESOURCE_NOT_FOUND.period.other_tenant':
+    'La entidad {entity} no está en el inquilino {tenant}, con el que trabaja este proceso: el periodo no cambió y no se escribió nada. Nombra el inquilino de la entidad con --tenant o MNEMOSINE_TENANT, o quita los dos.',
   // MNE-001-645 (#594): `year carry-forward run`, the carry for a year that already exists.
   'error.CARRY_SOURCE_NOT_SEALED':
     "{previous} está '{status}': el ejercicio anterior a {year} no está sellado, así que todavía no hay nada que arrastrar. Su cierre duro arrastrará a {period}.",
