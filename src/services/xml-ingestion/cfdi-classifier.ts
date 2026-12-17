@@ -4,7 +4,7 @@ import { CFDIParser, type CFDIParsed } from './cfdi-parser.js';
 import { TIPO_RELACION, extractFacts, hasRelation, relatedUuids, type CfdiFacts } from './cfdi-facts.js';
 import { matchCase, type AccountRole, type CfdiCase } from './cfdi-taxonomy.js';
 import {
-  decisionsFor, getDecision, isBarBill, lawFigure, lawFiguresNeeded, restaurantShare, DEFAULT_THRESHOLDS, FOOD_TO_CONFIRM, LAW_KEYS,
+  decisionsFor, getDecision, isBarBill, lawFigure, lawFiguresNeeded, restaurantShare, DEFAULT_THRESHOLDS, FOOD_TO_CONFIRM, purchasesToCostOfSales, LAW_KEYS,
   RESTAURANT_SPLIT,
   type DecisionPoint, type LawFigureName, type LawFigures, type PolicyThresholds,
 } from './cfdi-decisions.js';
@@ -536,13 +536,13 @@ export async function classifyParsed(
   // An answer that makes it something else (an asset, an advance, a third party's) keeps
   // its road, and a combination no entry follows is still held by the door.
   const barBill = isBarBill(facts) && !('combination' in byDocument) && (answeredOverride === null || answeredOverride === 'gasto');
-  // #1508 · On direct-cost books (the inventory key) a purchase from a vendor that supplies
-  // merchandise for resale is cost of sales (LISR art. 39; Anexo 24, 501), not 6100. Only
+  // #1508 · On periodic or direct-cost books (the inventory key) a purchase from a vendor that
+  // supplies merchandise for resale is cost of sales (LISR art. 39; Anexo 24, 501), not 6100. Only
   // while no answer names a role: what a person answered for this CFDI is what posts. A meal
   // is never merchandise, and keeps its split; a bar bill goes to the non-deductible role.
   const directCost =
     answeredOverride === null && !('combination' in byDocument) && facts.vendorSuppliesMerchandise === true &&
-    effectiveThresholds.inventoryPolicy === 'directo' && !points.some((d) => d.id === 'consumo_restaurante') && !barBill;
+    purchasesToCostOfSales(effectiveThresholds.inventoryPolicy) && !points.some((d) => d.id === 'consumo_restaurante') && !barBill;
   const roleOverride: AccountRole | null = barBill ? 'gasto_no_deducible' : directCost ? 'costo_ventas' : answeredOverride;
   if (barBill) {
     warnings.push(
@@ -633,7 +633,7 @@ export async function classifyParsed(
             ? 'Purchase with its VAT, which this entity does not recover: it is cost of the purchase'
             : 'Non-deductible expense with its VAT, which is not creditable (LIVA art. 5-I)'
           : directCost && t.role === 'gasto'
-            ? 'Merchandise purchase to cost of sales (lleva_inventarios = directo)'
+            ? `Merchandise purchase to cost of sales (lleva_inventarios = ${effectiveThresholds.inventoryPolicy})`
             : released ? released.description : t.description,
       ...(split && t.role === 'gasto' ? { shareOfConcepts: mealRate } : {}),
       ...(withItsVat && vatIntoCost ? { vatInCost: vatWithExpense.toFixed(2) } : {}),
