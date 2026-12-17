@@ -265,10 +265,11 @@ describe('MNE-001-487 · what a received line is suggested', () => {
     expect((await received(f, 'HER060101AB1', 'Refacciones Hermanas del Valle SA', { text: 'Refacciones para montacargas' })).lines[0])
       .toMatchObject(none);
 
-    // A name over 0.7 of similarity, with another RFC, is that vendor: it gets its own history.
+    // A name over 0.7 of similarity, with another RFC, is NOT that vendor (decision review of
+    // 15 Dec 2026, #1511): the CFDI's RFC identifies its issuer, so the other vendor's history is not read.
     await typedBill(f, await vendor(f, 'TRG060101AB1', 'Transportes Rapidos del Golfo SA de CV'), [f.cuentas['6200']]);
     expect((await received(f, 'TRG990909ZZ9', 'Transportes Rapidos del Golfo SA de CV', { text: 'Traslado de maquinaria pesada' })).lines[0])
-      .toMatchObject({ suggested_account_id: f.cuentas['6200'], suggestion_reason: 'historical_pattern' });
+      .toMatchObject(none);
 
     // Tied on frequency: the lower code, and the same answer twice.
     await typedBill(f, await vendor(f, 'EMP060101AB1', 'Empates Frecuentes del Bajio SA'), [f.cuentas['6200'], f.cuentas['6100']]);
