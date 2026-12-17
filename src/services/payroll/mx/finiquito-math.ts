@@ -340,6 +340,12 @@ export interface EntradaFiniquito {
   taken_vacation_premium_paid?: boolean;
   /** Política `dias_aguinaldo` (LFT art. 87 fija 15 como mínimo). */
   dias_aguinaldo_por_anio: number;
+  /**
+   * The year-end bonus of the termination's calendar year already paid
+   * (default 0). LFT art. 87 grants one a year, so what was paid comes off
+   * the proportional one, never below zero (decision review #1502).
+   */
+  aguinaldo_paid_in_year?: string;
   /** Política `prima_vacacional_pct` (LFT art. 80 fija 0.25 como mínimo). */
   prima_vacacional_pct: string;
   /**
@@ -386,6 +392,11 @@ export interface DesgloseFiniquito {
   salario_pendiente_importe: string;
   aguinaldo_dias_trabajados: number;
   aguinaldo_dias: string;
+  /** The proportional year-end bonus of the year, before what was already paid (LFT art. 87). */
+  aguinaldo_proportional_amount: string;
+  /** The year-end bonus of the year already paid, as the caller resolved it. */
+  aguinaldo_paid_amount: string;
+  /** What the settlement pays: the proportional less the paid, never below zero. */
   aguinaldo_importe: string;
   /** The proportional days of the current service year the premium is computed on. */
   prima_vacacional_dias: string;
@@ -484,7 +495,15 @@ export function calcularFiniquito(entrada: EntradaFiniquito): DesgloseFiniquito 
   const aguinaldoDias = new Decimal(entrada.dias_aguinaldo_por_anio)
     .times(aguinaldoDiasTrabajados)
     .dividedBy(diasDelEjercicio(baja.getUTCFullYear()));
-  const aguinaldoImporte = aguinaldoDias.times(salarioDiario);
+  const proportionalYearEndBonus = aguinaldoDias.times(salarioDiario);
+  // One year-end bonus a year (art. 87): what the year already paid comes
+  // off. Until decision review #1502 nothing read it, so a worker paid on 15
+  // December and leaving on the 28th got the year's bonus twice. NOTE:
+  // never below zero. A payment above the proportional is an overpayment,
+  // and recovering it is a deduction from wages with its own limits (LFT
+  // art. 110 fr. I), not a negative line here.
+  const yearEndBonusPaid = new Decimal(entrada.aguinaldo_paid_in_year ?? 0);
+  const aguinaldoImporte = Decimal.max(0, proportionalYearEndBonus.minus(yearEndBonusPaid));
 
   // ── 3 · Prima vacacional proporcional (LFT arts. 79 y 80) ──
   //
@@ -599,6 +618,8 @@ export function calcularFiniquito(entrada: EntradaFiniquito): DesgloseFiniquito 
     salario_pendiente_importe: salarioImporte.toFixed(DECIMALES),
     aguinaldo_dias_trabajados: aguinaldoDiasTrabajados,
     aguinaldo_dias: aguinaldoDias.toFixed(DECIMALES),
+    aguinaldo_proportional_amount: proportionalYearEndBonus.toFixed(DECIMALES),
+    aguinaldo_paid_amount: yearEndBonusPaid.toFixed(DECIMALES),
     aguinaldo_importe: aguinaldoImporte.toFixed(DECIMALES),
     prima_vacacional_dias: primaDias.toFixed(DECIMALES),
     prima_vacacional_importe: primaImporte.toFixed(DECIMALES),

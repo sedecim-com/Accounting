@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeAll, afterAll } from 'vitest';
+import { describe, it, expect, beforeAll, afterAll, afterEach, vi } from 'vitest';
 import { v4 as uuidv4 } from 'uuid';
 import { query, closeDatabase } from '../../src/database/connection.js';
 import { entityScope } from '../../src/database/scope.js';
@@ -53,7 +53,7 @@ interface Company {
   scheduleId: string;
 }
 
-async function company(f: Fixture): Promise<Company> {
+async function company(f: Fixture, annualSalary = '365000.00'): Promise<Company> {
   await seedPolicies({ tenantId: f.tenantId, entityId: f.entityId });
   await seedPayrollAccountMapping(f.entityId, f.tenantId, 'MX', f.userId);
   await loadClassOneRiskPremium(f.tenantId, f.entityId); // MNE-001-927
@@ -69,15 +69,22 @@ async function company(f: Fixture): Promise<Company> {
        hire_date, status, country_code, rfc, curp, nss, sbc, annual_salary, riesgo_puesto,
        tipo_regimen_sat, pay_schedule_id, salary_type, currency_code)
      VALUES ($1, $2, $3, $5, 'Trabajador', 'De Prueba', '2024-01-01', 'active', 'MX',
-       'XAXX010101000', 'XAXX010101HDFXXX01', '12345678901', '1049.3200', '365000.00', '01',
+       'XAXX010101000', 'XAXX010101HDFXXX01', '12345678901', '1049.3200', $6, '01',
        '02', $4, 'salary', 'MXN')`,
-    [employeeId, f.tenantId, f.entityId, scheduleId, `P-${employeeId.slice(0, 8)}`]
+    [employeeId, f.tenantId, f.entityId, scheduleId, `P-${employeeId.slice(0, 8)}`, annualSalary]
   );
   return { f, employeeId, scheduleId };
 }
 
-/** A run of the first fortnight of a month, paid on the 15th: salary and a vacation premium. Approved. */
-async function runOfThe15th(c: Company, month: string, premium: number): Promise<string> {
+/** How a run pays each accrued benefit this file books: its earning line and its provision's role. */
+const PAID_AS = {
+  prima_vacacional: { earning: 'prima_vacacional', clave: '021', role: 'provision_prima_vacacional' },
+  aguinaldo: { earning: 'aguinaldo', clave: '002', role: 'provision_aguinaldo' },
+} as const;
+type Paid = keyof typeof PAID_AS;
+
+/** A run of the first fortnight of a month, paid on the 15th: salary and a benefit, the vacation premium unless named. Approved. */
+async function runOfThe15th(c: Company, month: string, premium: number, paid: Paid = 'prima_vacacional'): Promise<string> {
   const periodId = uuidv4();
   await query(
     `INSERT INTO pay_periods (id, tenant_id, pay_schedule_id, period_start, period_end, pay_date, tax_year, status)
@@ -90,7 +97,7 @@ async function runOfThe15th(c: Company, month: string, premium: number): Promise
       employee_id: c.employeeId,
       earnings: [
         { earning_type: 'salary', amount: 15000, cfdi_clave_sat: '001' },
-        { earning_type: 'prima_vacacional', amount: premium, cfdi_clave_sat: '021' },
+        { earning_type: PAID_AS[paid].earning, amount: premium, cfdi_clave_sat: PAID_AS[paid].clave },
       ],
     }],
   };
@@ -105,13 +112,15 @@ async function runOfThe15th(c: Company, month: string, premium: number): Promise
  * The run booked as before the rule: its draft corrected in review so that
  * the whole gross is wages and the provision is not debited. Returns the entry.
  */
-async function bookedAsBeforeTheRule(c: Company, month: string, premium: number): Promise<{ runId: string; entryId: string }> {
-  const runId = await runOfThe15th(c, month, premium);
+async function bookedAsBeforeTheRule(
+  c: Company, month: string, premium: number, paid: Paid = 'prima_vacacional'
+): Promise<{ runId: string; entryId: string }> {
+  const runId = await runOfThe15th(c, month, premium, paid);
   const { draftId } = await draftPayRunEntry(runId, c.f.tenantId, c.f.entityId);
   const ctx = await resolveEntity(c.f.entityId);
   const draft = await getDraft(ctx, draftId);
   if (!draft) throw new Error('test precondition: the draft exists');
-  const provision = c.f.roles.provision_prima_vacacional;
+  const provision = c.f.roles[PAID_AS[paid].role];
   const code = (await query<{ code: string }>('SELECT code FROM accounts WHERE id = $1', [provision])).rows[0].code;
   const wages = draft.payload.lines.find((l) => l.description?.startsWith('Gross wages'));
   if (!wages) throw new Error('test precondition: the draft has its wages line');
@@ -433,5 +442,121 @@ describe('the notice of a vacation provision no pay run has consumed', () => {
         amount: '4293.1500', heldNow: '6967.1200', workersAccrued: 1, workersWithoutPay: 0,
       },
     ]);
+  }, 120_000);
+});
+
+// ============================================================
+// Decision review #1502 · A CORRECTION OF AN EARLIER YEAR IS DATED IN THAT
+// YEAR. An error of the year in course is corrected in that year, against the
+// original accounts (NIF B-1, as the register of entries carries it). A
+// fiscal year is `closed` only once every period, 13 included, is sealed, so
+// from January to March the prior year is still open; dated today, its
+// correction would land in the new year and move the new year's wages.
+//
+// One worker at 500.00 a day (182,500.00 a year) and 15 days of aguinaldo:
+// the twelve closes of 2026 accrue 15 × 500 = 7,500.00 to 2202. The run of
+// 15 December 2026 pays the 7,500.00 and is booked whole to wages, so the
+// aguinaldo is expensed twice. Corrected on 10 February 2027, with the
+// default answer, the draft is dated 31 December 2026: the last day of the
+// last open regular period of 2026. Wages of 2027 do not move.
+// ============================================================
+describe('a correction of an earlier fiscal year still unsealed is dated in that year', () => {
+  let prior: Company;
+  const scope = () => ({ tenantId: prior.f.tenantId, entityId: prior.f.entityId });
+  const refusal = (e: unknown) => e as { messageKey?: { key: string; params: Record<string, unknown> } };
+  const refused = (work: Promise<unknown>) => work.then(() => { throw new Error('it was not refused'); }, refusal);
+  /** What wages (6110) carry, debit-positive, per fiscal year of the period each posted entry is in. */
+  const wagesByYear = async (): Promise<Record<string, string>> =>
+    Object.fromEntries((await query<{ year: string; net: string }>(
+      `SELECT fy.year_number::text AS year, SUM(COALESCE(l.debit_amount, 0) - COALESCE(l.credit_amount, 0))::text AS net
+         FROM journal_entry_lines l
+         JOIN journal_entries e ON e.id = l.journal_entry_id
+         JOIN fiscal_periods p ON p.id = e.fiscal_period_id
+         JOIN fiscal_years fy ON fy.id = p.fiscal_year_id
+        WHERE e.entity_id = $1 AND l.account_id = $2 AND e.status = 'posted'
+        GROUP BY fy.year_number`,
+      [prior.f.entityId, prior.f.cuentas['6110']]
+    )).rows.map((r) => [r.year, r.net]));
+  let entryNumber: string;
+
+  beforeAll(async () => {
+    prior = await company(await crearEntidadHermana(fix.f, 'Decision review #1502 · aguinaldo of 2026'), '182500.00');
+    await closeMonths(prior, 1, 12);
+    const { entryId } = await bookedAsBeforeTheRule(prior, '12', 7500, 'aguinaldo');
+    entryNumber = (await query<{ entry_number: string }>('SELECT entry_number FROM journal_entries WHERE id = $1', [entryId]))
+      .rows[0].entry_number;
+    // 2027 opens: its twelve months, all open. 2026 is not sealed: it is `open`.
+    const yearId = uuidv4();
+    await query(
+      `INSERT INTO fiscal_years (id, entity_id, year_number, start_date, end_date, is_calendar_year, status)
+       VALUES ($1, $2, 2027, '2027-01-01', '2027-12-31', true, 'open')`,
+      [yearId, prior.f.entityId]
+    );
+    for (let m = 1; m <= 12; m++) {
+      await query(
+        `INSERT INTO fiscal_periods (id, fiscal_year_id, entity_id, period_number, period_name, start_date, end_date, status)
+         VALUES ($1, $2, $3, $4, $5, $6::date, ($6::date + interval '1 month' - interval '1 day')::date, 'open')`,
+        [uuidv4(), yearId, prior.f.entityId, m, `Periodo ${m}/2027`, `2027-${String(m).padStart(2, '0')}-01`]
+      );
+    }
+  }, 300_000);
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  /** 10 February 2027, noon in Mexico City. */
+  const onTheTenthOfFebruary2027 = (): void => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2027-02-10T18:00:00Z'));
+  };
+
+  it('the census names the 7,500.00 of December 2026 that went to wages while 2202 held it', async () => {
+    expect((await census(prior)).findings.map((x) => [x.month, x.benefit, x.provisionAccount, x.expensedWhileHeld]))
+      .toEqual([['2026-12', 'aguinaldo', '2202', '7500.00']]);
+  });
+
+  it('with no regular period of 2026 open, it refuses naming the payment and the year, and writes nothing', async () => {
+    const regular = Object.values(prior.f.periodos);
+    await query(`UPDATE fiscal_periods SET status = 'soft_close' WHERE id = ANY($1::uuid[])`, [regular]);
+    onTheTenthOfFebruary2027();
+    const before = await written(prior);
+    expect((await refused(draftBenefitCorrection(scope(), { reason: 'Decision review #1502' }))).messageKey).toEqual({
+      key: 'payroll.benefit_correction.earlier_year_not_open',
+      params: { count: 1, entries: entryNumber, year: 2026 },
+    });
+    expect(await written(prior)).toBe(before);
+    vi.useRealTimers();
+    await query(`UPDATE fiscal_periods SET status = 'open' WHERE id = ANY($1::uuid[])`, [regular]);
+  });
+
+  it('on 10 February 2027, with the default answer, the draft is dated 31 December 2026 and wages of 2027 do not move', async () => {
+    onTheTenthOfFebruary2027();
+    const plan = await planBenefitCorrection(scope());
+    expect(plan.period).toBe('current_period');
+    expect([plan.fiscalYear, plan.payload.entry_date, plan.total]).toEqual([2026, '2026-12-31', '7500.00']);
+    expect(plan.payload.lines.map((l) => [l.account_code, l.debit ?? null, l.credit ?? null])).toEqual([
+      ['2202', 7500, null],
+      ['6110', null, 7500],
+    ]);
+
+    const wagesBefore = await wagesByYear();
+    const { draftId } = await draftBenefitCorrection(scope(), { reason: 'Decision review #1502' });
+    const ctx = await resolveEntity(prior.f.entityId);
+    const email = (await query<{ email: string }>('SELECT email FROM users WHERE id = $1', [prior.f.userId])).rows[0].email;
+    const { entryId } = await approveDraft(ctx, draftId, await resolveReviewer(prior.f.tenantId, email), 'Decision review #1502');
+    vi.useRealTimers();
+
+    const booked = await query<{ entry_date: string; year: number }>(
+      `SELECT e.entry_date::text AS entry_date, fy.year_number AS year
+         FROM journal_entries e JOIN fiscal_periods p ON p.id = e.fiscal_period_id
+         JOIN fiscal_years fy ON fy.id = p.fiscal_year_id WHERE e.id = $1`,
+      [entryId]
+    );
+    expect(booked.rows[0]).toEqual({ entry_date: '2026-12-31', year: 2026 });
+    const wagesAfter = await wagesByYear();
+    // 2027 has no wage line, before or after: the correction did not land there.
+    expect([wagesBefore['2027'], wagesAfter['2027']]).toEqual([undefined, undefined]);
+    expect(Number(wagesBefore['2026']) - Number(wagesAfter['2026'])).toBe(7500);
   }, 120_000);
 });
