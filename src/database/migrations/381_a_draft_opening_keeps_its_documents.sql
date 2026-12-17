@@ -1,5 +1,5 @@
 -- ============================================================
--- 380 · A DRAFT OPENING KEEPS ITS DOCUMENTS FOR `entry post` (decision review #1510)
+-- 381 · A DRAFT OPENING KEEPS ITS DOCUMENTS FOR `entry post` (decision review #1510)
 --
 -- Under `apertura_modo_de_carga = borrador` the opening load leaves the
 -- entry as a draft and writes no invoice and no bill: one hanging from a
