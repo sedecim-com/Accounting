@@ -33,7 +33,7 @@ import {
 // return's accumulable income and authorized deductions, which the deduction
 // control of the LISR reform of DOF 13-11-2026 reads (#1486, migration 379).
 // And that a return gave NO coefficient (`--kind no_profit_coefficient`, no
-// --value; migration 383), so the payments pass over it to the last return
+// --value; migration 384), so the payments pass over it to the last return
 // that gave one (LISR art. 14 fr. I; decision review #1507).
 // The row keeps the return as its source and the user who captured it.
 // Nothing is filed or overwritten: every table is append-only, so an
@@ -59,9 +59,9 @@ interface Opts {
   updatedThrough?: string;
 }
 
-/** The persisted kinds (migrations 166, 379 and 383) this leaf records; an identifier is never respelled. */
+/** The persisted kinds (migrations 166, 379 and 384) this leaf records; an identifier is never respelled. */
 const KINDS = ['profit_coefficient', 'pending_tax_losses', 'accumulable_income', 'authorized_deductions', 'no_profit_coefficient'] as const;
-/** #1507 · a return that gave no coefficient has no figure: it goes to its own table (383). */
+/** #1507 · a return that gave no coefficient has no figure: it goes to its own table (384). */
 const NO_COEFFICIENT = 'no_profit_coefficient';
 /** DECIMAL(19,4): at most fifteen digits before the point and four after. */
 const VALUE = /^(\d{1,15})(?:\.(\d{1,4}))?$/;

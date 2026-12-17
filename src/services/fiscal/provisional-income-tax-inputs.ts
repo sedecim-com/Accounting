@@ -29,7 +29,7 @@ import { legalParameterAt, type LegalParameterInForce } from '../jurisdiction/le
 // fourth paragraph; decision review #1507). A year with a tax loss gives no
 // coefficient, and the payment then takes the last return that did, within
 // five years. The reader cannot tell a loss year from a return nobody
-// captured, so a return that gave none is captured as such (migration 383,
+// captured, so a return that gave none is captured as such (migration 384,
 // `annual figure record --kind no_profit_coefficient`), and
 // `coefficientReturnsNotCaptured` names the returns between the coefficient
 // and the last one filed or due that say neither: the paper blocks on them.
@@ -169,7 +169,7 @@ export async function recordIncomeTaxInput(
  * captured by then, so a re-run explains the payment as it was filed.
  *
  * A coefficient captured before a capture of its return as giving none
- * (migration 383) is set aside, and the next older return is read.
+ * (migration 384) is set aside, and the next older return is read.
  *
  * Null when nothing applicable was captured. Null is not zero: the caller
  * decides what a missing coefficient means. An entity outside the scope's
@@ -269,7 +269,7 @@ export async function lastFiledAnnualReturnYear(
   return r.rows[0].year;
 }
 
-/** A return captured as giving no profit coefficient (migration 383). */
+/** A return captured as giving no profit coefficient (migration 384). */
 export interface ReturnWithoutCoefficient {
   id: string;
   sourceFiscalYear: number;
