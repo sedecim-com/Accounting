@@ -199,7 +199,7 @@ describe('rastro de auditoría del libro mayor', () => {
     expect(r.map((x) => x.action).sort()).toEqual(['create', 'post']);
     expect(r.every((x) => x.user_id === f.userId)).toBe(true);
     const alta = r.find((x) => x.action === 'create')!;
-    expect(alta.new_values).toMatchObject({ total_debit: '321.00', line_count: 2 });
+    expect(alta.new_values).toMatchObject({ total_debit: '321.0000', line_count: 2 });
   });
 
   it('una reversión deja rastro en el espejo y en el original', async () => {
