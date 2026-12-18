@@ -14,6 +14,7 @@ import { registerEmployeeEdit } from './employee-edit-command.js';
 import { registerEmployeeList } from './employee-list-command.js';
 import { registerEmployeeShow } from './employee-show-command.js';
 import { registerEmployeeOpeningYtd } from './employee-opening-ytd-command.js';
+import { registerEmployeeBenefitTerms } from './employee-benefit-terms-command.js';
 
 // ============================================================
 // mnemosine employee · empleado
@@ -25,6 +26,7 @@ import { registerEmployeeOpeningYtd } from './employee-opening-ytd-command.js';
 //   employee list    · empleado listar  — employee-list-command.ts
 //   employee edit                       — employee-edit-command.ts (MNE-001-278)
 //   employee opening-ytd add | list     — employee-opening-ytd-command.ts (#1515)
+//   employee benefit-terms set | list   — employee-benefit-terms-command.ts (#1502)
 //
 // ONE FILE PER LEAF. The four parts of #306 all land in the payroll family
 // and would otherwise collide in one file; this one only builds the family
@@ -99,4 +101,5 @@ export function registerEmployeeCommand(program: Command, deps: EmployeeCommandD
   registerEmployeeList(employee, kit);
   registerEmployeeEdit(employee, kit);
   registerEmployeeOpeningYtd(employee, kit);
+  registerEmployeeBenefitTerms(employee, kit);
 }

@@ -207,6 +207,9 @@ describe('the locality baseline', () => {
       // Decision review #1515 · they read and write the database only.
       'employee opening-ytd add': local({ remote: 'server', file_outputs: ['output'] }),
       'employee opening-ytd list': local({ remote: 'server', file_outputs: ['output'] }),
+      // Decision review #1502 · they read and write the database only.
+      'employee benefit-terms set': local({ remote: 'server', file_outputs: ['output'] }),
+      'employee benefit-terms list': local({ remote: 'server', file_outputs: ['output'] }),
       // MNE-001-875 · they read and write the database only.
       'entry support add': local({ remote: 'server' }),
       'entry support list': local({ remote: 'server', file_outputs: ['output'] }),
