@@ -803,14 +803,18 @@ export async function reverseWithinTransaction(
   // while its asset is `disposed`. Every door that reverses or voids an entry
   // comes through here; `asset restore` gives the asset back its state first,
   // in the same transaction, and only then reverses it. Loaded on demand:
-  // assets/ imports this module.
-  if (entry.source_type === 'ai_draft') {
+  // assets/ imports this module. MNE-001-1061: so is the entry that booked the
+  // VAT of that sale when its CFDI came later (`asset_sale_vat`).
+  if (entry.source_type === 'ai_draft' || entry.source_type === 'asset_sale_vat') {
     const { disposedAssetOfEntry } = await import('../assets/asset-disposal-link.js');
     const asset = await disposedAssetOfEntry(client, entry);
     if (asset) {
       throw new AccountingError(
         'ASSET_DISPOSAL_NOT_REVERSIBLE',
-        { key: 'error.ASSET_DISPOSAL_NOT_REVERSIBLE', params: { entry: entry.entry_number, asset } }
+        {
+          key: entry.source_type === 'ai_draft' ? 'error.ASSET_DISPOSAL_NOT_REVERSIBLE' : 'error.ASSET_DISPOSAL_NOT_REVERSIBLE.sale_vat',
+          params: { entry: entry.entry_number, asset },
+        }
       );
     }
   }
