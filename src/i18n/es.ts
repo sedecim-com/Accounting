@@ -1051,8 +1051,10 @@ export const ES: Record<keyof typeof EN, string> = {
     '{who}: el importe {amount} no cabe en un campo numérico de {digits} posiciones.',
   'error.DIOT_NO_ENTREGABLE.sat_batch.iva_without_acts':
     '{who}: tiene IVA de {iva} (campo {ivaField}) sin un valor de los actos mayor a cero en el campo {valueField}, y el layout sólo admite el IVA cuando lo hay (§3.3).',
-  'error.DIOT_NO_ENTREGABLE.sat_batch.border_rate':
-    '{who}: tiene actos a la tasa del 8 %, y el layout los separa en región fronteriza NORTE (campos 8 y 18) y SUR (10 y 20). El expediente no dice en cuál está el proveedor.',
+  'error.DIOT_NO_ENTREGABLE.sat_batch.border_region':
+    '{who}: tiene actos a la tasa del 8 %, y la entidad {declared, select, undeclared {no ha declarado su región fronteriza} none {declaró que no está en ninguna región fronteriza} other {declaró la región fronteriza {declared, select, northern {norte} other {sur}} sólo desde el {from}}}. El layout declara el 8 % en las casillas de la región fronteriza norte (campos 8 y 18) o de la sur (10 y 20) (§3.2, §3.3).',
+  'error.DIOT_NO_ENTREGABLE.sat_batch.border_not_creditable_mixed':
+    '{who}: los gastos {bills} traen IVA pagado no acreditable con renglones al 8 % y al 16 %, y el §3.4 lo declara en la casilla de su propio grupo (campo 29 o 33 para la región fronteriza, 37 para el 16 %). El mayor no dice cuánto es de cada tasa: captura este registro en el portal.',
   'error.DIOT_NO_ENTREGABLE.sat_batch.unnamed_rates': '{who}: tiene importes a tasas que el layout no nombra ({rates}).',
   'error.DIOT_NO_ENTREGABLE.sat_batch.foreign_zero_rate':
     '{who}: tiene actos a tasa 0 % ({base}) de un proveedor extranjero. El campo 51 es para actos nacionales a tasa 0 %; lo de un extranjero va en el 53 (no objeto, sin establecimiento en México), en importación de servicios (IVA autodeterminado) o en el 49 (importación exenta), según la operación. Captúralo en el portal.',
@@ -1107,6 +1109,8 @@ export const ES: Record<keyof typeof EN, string> = {
   'diot.finding.vat_regime_unstated_left_out':
     'El renglón {line} del gasto {billNumber} ({amount}) no trae IVA ni declara régimen, y queda FUERA de la DIOT por la política diot_untaxed_line_without_regime. El total declarado es menor que la actividad por ese importe.',
   'diot.finding.vendor_of_another_entity': 'Los gastos {bills} apuntan al proveedor {vendorId}, que no pertenece a esta entidad.',
+  'diot.finding.border_region_not_declared':
+    '{vendor} tiene actos al 8 % pagados en el mes ({base}, IVA {iva}), y la entidad {declared, select, undeclared {no ha declarado su región fronteriza} none {declaró que no está en ninguna región fronteriza} other {declaró la región fronteriza {declared, select, northern {norte} other {sur}} sólo desde el {from}, después del {to}}}. El archivo del SAT declara el 8 % en las casillas de la región fronteriza de la entidad (§3.2 campo 8 o 10, §3.3 campo 18 o 20) y no tiene otro lugar para él. Decláralo con `mnemosine entity edit <entidad> --border-region <northern|southern> --border-region-from <fecha> --border-region-evidence <aviso>`, o corrige la tasa del gasto.',
   'error.DIOT_NO_ENTREGABLE.blocking_findings': 'La DIOT de {period} tiene {count} problema(s) que impiden entregarla:\n  · {findings}',
   'error.DIOT_NO_ENTREGABLE.blocking_findings.item': '[{code}] {text}',
   // ---- MNE-001-731 · I9 by folder, part 8: the refusals of src/services/assets; see en.ts ----
@@ -5884,7 +5888,9 @@ export const ES: Record<keyof typeof EN, string> = {
   'fiscal_mx.diot.check.proration_tie':
     'IVA pagado en el mes {paid} a la proporción {factor} del papel de trabajo del IVA ({taxedActs} de actos gravados de {totalActs} cobrados, del {from} al {to}) = {creditable} acreditable, en el campo 23 (§3.3; el 27 si el proveedor es extranjero), + {notCreditable} no acreditable, en el campo 36 (§3.4; el 44 si el proveedor es extranjero).',
   'fiscal_mx.diot.check.vat_paid_tie':
-    'IVA pagado en el mes {paid} = {creditable} acreditable, que amarra contra la cuenta de IVA acreditable, + {notCreditable} no acreditable, que el archivo del SAT declara en el campo 37 (§3.4; el 45 si el proveedor es extranjero).',
+    'IVA pagado en el mes {paid} = {creditable} acreditable, que amarra contra la cuenta de IVA acreditable, + {notCreditable} no acreditable, que el archivo del SAT declara en el campo 37 (§3.4; el 45 si el proveedor es extranjero){atBorder, select, none {} other {; {atBorder} de él, de gastos al 8 %, en el campo {borderField} de la región fronteriza}}.',
+  'fiscal_mx.diot.check.border_tie':
+    'IVA pagado al 8 % {iva} sobre actos por {base}: región fronteriza {region, select, northern {norte} other {sur}}, campo {value} (§3.2) y campo {creditable} (§3.3){prorated, select, yes {, y el resto de la proporción en el campo {notCreditable} (§3.4)} other {}}.',
   'fiscal_mx.diot.check.clean':
     'sin hallazgos: la DIOT pasa {count, plural, one {la # verificación pedida} other {las # verificaciones pedidas}}.',
   'fiscal_mx.diot.check.summary':

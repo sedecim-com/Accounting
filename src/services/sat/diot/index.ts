@@ -80,10 +80,13 @@ export {
 } from './serializador.js';
 
 export {
+  BORDER_FIELDS,
   LAYOUT_ANSWERS,
   SAT_BATCH_LAYOUTS,
   SAT_SOURCE,
+  borderRegionOfMonth,
   layoutForYear,
+  notCreditableByGroup,
   serializeSatBatch,
   toWholeUnits,
   type LayoutAnswer,
