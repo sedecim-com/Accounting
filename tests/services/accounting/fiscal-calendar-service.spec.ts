@@ -19,10 +19,13 @@ import {
   createFiscalYear,
   carryForwardIntoYear,
 } from '../../../src/services/accounting/fiscal-calendar-service.js';
-import { query } from '../../../src/database/connection.js';
+import { query, currentTenant } from '../../../src/database/connection.js';
 import { NotFoundError, ValidationError, ConflictError, AccountingError } from '../../../src/utils/errors.js';
 
 const mockQuery = query as unknown as Mock;
+const mockTenant = currentTenant as unknown as Mock;
+/** The first statement of every act on a period (MNE-001-1175): the entity's tenant, read with the entity. */
+const ENTITY_TENANT = { rows: [{ tenant_id: 'tenant-1' }] };
 const ENTITY = 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee';
 const PERIOD = 'bbbbbbbb-bbbb-cccc-dddd-eeeeeeeeeeee';
 const USER = 'user-1';
@@ -30,6 +33,9 @@ const USER = 'user-1';
 beforeEach(() => {
   mockQuery.mockReset();
   client.query.mockReset();
+  // A tenant the context names, unless a case says otherwise (and no leftover Once).
+  mockTenant.mockReset();
+  mockTenant.mockReturnValue('tenant-1');
 });
 
 const sql = (call: number) => String(mockQuery.mock.calls[call][0]).replace(/\s+/g, ' ');
@@ -158,6 +164,7 @@ describe('getPeriodDetail', () => {
 
 describe('openPeriod — the transition that had no driver', () => {
   it('opens a future period and records the reason in the audit trail', async () => {
+    client.query.mockResolvedValueOnce(ENTITY_TENANT);
     client.query.mockResolvedValueOnce({ rows: [{ id: PERIOD, status: 'future', period_name: 'March 2026' }] });
     client.query.mockResolvedValueOnce({ rows: [{ id: PERIOD, status: 'open' }] });
     client.query.mockResolvedValueOnce({ rows: [] });
@@ -165,33 +172,74 @@ describe('openPeriod — the transition that had no driver', () => {
     const opened = await openPeriod(ENTITY, PERIOD, USER, 'capturing March in advance');
 
     expect(opened.status).toBe('open');
+    // The entity's tenant first, with the entity in the SQL (MNE-001-1175).
+    expect(txSql(0)).toBe('SELECT tenant_id FROM legal_entities WHERE id = $1');
+    expect(txParams(0)).toEqual([ENTITY]);
     // Locked while it is read, so two callers cannot both see 'future'.
-    expect(txSql(0)).toMatch(/FOR UPDATE/);
-    expect(txSql(1)).toMatch(/SET status = 'open'.*WHERE id = \$1 AND entity_id = \$2 AND status = 'future'/);
-    expect(txSql(2)).toMatch(/INSERT INTO audit_log/);
-    expect(txParams(2)).toContain('capturing March in advance');
-    expect(txParams(2)).toContain(USER);
+    expect(txSql(1)).toMatch(/FOR UPDATE/);
+    expect(txSql(2)).toMatch(/SET status = 'open'.*WHERE id = \$1 AND entity_id = \$2 AND status = 'future'/);
+    expect(txSql(3)).toMatch(/INSERT INTO audit_log/);
+    expect(txSql(3)).not.toMatch(/COALESCE/);
+    expect(txParams(3)).toContain('capturing March in advance');
+    expect((txParams(3) as unknown[]).slice(0, 3)).toEqual([USER, 'tenant-1', ENTITY]);
   });
 
   it('refuses a period that is already open', async () => {
+    client.query.mockResolvedValueOnce(ENTITY_TENANT);
     client.query.mockResolvedValueOnce({ rows: [{ id: PERIOD, status: 'open', period_name: 'March 2026' }] });
     await expect(openPeriod(ENTITY, PERIOD, USER)).rejects.toThrow(
       expect.objectContaining({ code: 'PERIOD_ALREADY_OPEN' })
     );
-    expect(client.query).toHaveBeenCalledTimes(1);
+    expect(client.query).toHaveBeenCalledTimes(2);
   });
 
   it('refuses to reopen a closed period through this door', async () => {
+    client.query.mockResolvedValueOnce(ENTITY_TENANT);
     client.query.mockResolvedValueOnce({ rows: [{ id: PERIOD, status: 'hard_close', period_name: 'March 2026' }] });
     await expect(openPeriod(ENTITY, PERIOD, USER)).rejects.toThrow(
       expect.objectContaining({ code: 'PERIOD_NOT_FUTURE' })
     );
-    expect(client.query).toHaveBeenCalledTimes(1);
+    expect(client.query).toHaveBeenCalledTimes(2);
   });
 
   it('throws NotFound for a period of another entity', async () => {
+    client.query.mockResolvedValueOnce(ENTITY_TENANT);
     client.query.mockResolvedValueOnce({ rows: [] });
     await expect(openPeriod(ENTITY, PERIOD, USER)).rejects.toThrow(NotFoundError);
+  });
+});
+
+describe("the tenant of a period's act is the entity's (MNE-001-1175)", () => {
+  const otherTenant = { key: 'error.RESOURCE_NOT_FOUND.period.other_tenant', params: { entity: ENTITY, tenant: 'tenant-1' } };
+
+  it('a context of another tenant is refused by key after the one read, before the period is touched', async () => {
+    client.query.mockResolvedValueOnce({ rows: [{ tenant_id: 'tenant-2' }] });
+    const err = await openPeriod(ENTITY, PERIOD, USER).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(NotFoundError);
+    expect(err).toMatchObject({ statusCode: 404, messageKey: otherTenant });
+    expect(client.query).toHaveBeenCalledTimes(1);
+  });
+
+  it('an entity the context cannot see is the same refusal', async () => {
+    client.query.mockResolvedValueOnce({ rows: [] });
+    const err = await carryForwardIntoYear(ENTITY, 2028, USER).catch((e: unknown) => e);
+    expect(err).toMatchObject({ statusCode: 404, messageKey: otherTenant });
+    expect(client.query).toHaveBeenCalledTimes(1);
+  });
+
+  it('with no context the entity decides, and an entity with no tenant is not written without a trail', async () => {
+    mockTenant.mockReturnValueOnce(undefined);
+    client.query.mockResolvedValueOnce({ rows: [] });
+    const err = await openPeriod(ENTITY, PERIOD, USER).catch((e: unknown) => e);
+    expect(err).toMatchObject({ code: 'TENANT_NO_RESUELTO', messageKey: { key: 'error.TENANT_NO_RESUELTO.period' } });
+    expect(client.query).toHaveBeenCalledTimes(1);
+  });
+
+  it('year create reads the tenant with the entity and writes no year under another one', async () => {
+    mockQuery.mockResolvedValueOnce({ rows: [{ ...noYear().rows[0], tenant_id: 'tenant-2' }] });
+    const err = await ensureFiscalYear(ENTITY, 2026).catch((e: unknown) => e);
+    expect(err).toMatchObject({ statusCode: 404, messageKey: otherTenant });
+    expect(client.query).not.toHaveBeenCalled();
   });
 });
 
@@ -228,6 +276,7 @@ function noYear(entity: { month?: number; country?: string; standard?: string } 
       fiscal_year_start_month: entity.month ?? 1,
       incorporation_country: entity.country ?? 'MX',
       accounting_standard: entity.standard ?? 'mx_nif',
+      tenant_id: 'tenant-1',
     }],
   };
 }
@@ -411,6 +460,7 @@ describe('carryForwardIntoYear — a year created without opening balances is re
       { id: 'feb', period_name: 'February 2028', status: 'open' },
     ];
     client.query.mockImplementation(async (text: string) => {
+      if (/FROM legal_entities/.test(text)) return ENTITY_TENANT;
       if (/FOR UPDATE OF fp/.test(text)) return { rows: first };
       if (/FOR SHARE OF fp/.test(text)) return { rows: over.previous ?? [P13] };
       if (/SELECT a\.code, ab\.beginning_balance/.test(text)) return { rows: readings.shift() };
@@ -422,7 +472,7 @@ describe('carryForwardIntoYear — a year created without opening balances is re
   const statements = () => client.query.mock.calls.map((call) => String(call[0]).replace(/\s+/g, ' '));
   const audits = () => statements().filter((text) => /INSERT INTO audit_log/.test(text));
 
-  it('corrects in seven statements, none per account, and leaves its audit row', async () => {
+  it('corrects in eight statements, none per account, and leaves its audit row', async () => {
     books();
     const result = await carryForwardIntoYear(ENTITY, 2028, USER);
 
@@ -437,21 +487,24 @@ describe('carryForwardIntoYear — a year created without opening balances is re
       written: true,
     });
     const ran = statements();
-    expect(ran).toHaveLength(7);
+    expect(ran).toHaveLength(8);
+    // The entity's tenant first, with the entity in the SQL (MNE-001-1175).
+    expect(ran[0]).toBe('SELECT tenant_id FROM legal_entities WHERE id = $1');
+    expect(txParams(0)).toEqual([ENTITY]);
     // The year's first period, by entity and year, locked against its own hard close and a second repair.
-    expect(ran[0]).toMatch(/FROM fiscal_years fy JOIN fiscal_periods fp .*fy\.entity_id = \$1 AND fy\.year_number = \$2 .*LIMIT 1 FOR UPDATE OF fp/);
-    expect(txParams(0)).toEqual([ENTITY, 2028]);
+    expect(ran[1]).toMatch(/FROM fiscal_years fy JOIN fiscal_periods fp .*fy\.entity_id = \$1 AND fy\.year_number = \$2 .*LIMIT 1 FOR UPDATE OF fp/);
+    expect(txParams(1)).toEqual([ENTITY, 2028]);
     // The same reading before and after the carry, bounded by period and entity.
-    expect(ran[1]).toBe(ran[5]);
-    expect(ran[1]).toMatch(/WHERE ab\.fiscal_period_id = \$2 AND ab\.entity_id = \$1/);
-    expect(txParams(1)).toEqual([ENTITY, 'jan']);
+    expect(ran[2]).toBe(ran[6]);
+    expect(ran[2]).toMatch(/WHERE ab\.fiscal_period_id = \$2 AND ab\.entity_id = \$1/);
+    expect(txParams(2)).toEqual([ENTITY, 'jan']);
     // The carry is the one `year create` runs: its lookup with its lock, then one set-based statement.
-    expect(ran[2]).toMatch(/FOR SHARE OF fp/);
-    expect(txParams(2)).toEqual([ENTITY, 'fy28']);
-    expect(ran[4]).toMatch(/INSERT INTO account_balances/);
-    expect(txParams(4)).toEqual([ENTITY, 'p13', 'jan']);
-    expect(ran[6]).toMatch(/INSERT INTO audit_log/);
-    const audit = txParams(6) as unknown[];
+    expect(ran[3]).toMatch(/FOR SHARE OF fp/);
+    expect(txParams(3)).toEqual([ENTITY, 'fy28']);
+    expect(ran[5]).toMatch(/INSERT INTO account_balances/);
+    expect(txParams(5)).toEqual([ENTITY, 'p13', 'jan']);
+    expect(ran[7]).toMatch(/INSERT INTO audit_log/);
+    const audit = txParams(7) as unknown[];
     expect(audit.slice(1, 7)).toEqual([USER, 'tenant-1', ENTITY, 'update', 'fiscal_period', 'jan']);
     expect(JSON.parse(audit[7] as string)).toEqual({ beginning_balances: { '1111': '0.0000', '3300': '0.0000' } });
     expect(JSON.parse(audit[8] as string)).toEqual({
@@ -466,7 +519,7 @@ describe('carryForwardIntoYear — a year created without opening balances is re
     const result = await carryForwardIntoYear(ENTITY, 2028, USER);
 
     expect(result).toMatchObject({ corrections: [], written: false });
-    expect(statements()).toHaveLength(6);
+    expect(statements()).toHaveLength(7);
     expect(audits()).toEqual([]);
   });
 
@@ -476,7 +529,7 @@ describe('carryForwardIntoYear — a year created without opening balances is re
 
     expect(result.corrections).toHaveLength(2);
     expect(result.written).toBe(false);
-    expect(statements()).toHaveLength(6);
+    expect(statements()).toHaveLength(7);
     expect(audits()).toEqual([]);
   });
 
@@ -492,7 +545,7 @@ describe('carryForwardIntoYear — a year created without opening balances is re
         params: { previous: 'Year-end adjustments 2027', status, year: 2028, period: 'January 2028' },
       },
     });
-    expect(statements()).toHaveLength(3);
+    expect(statements()).toHaveLength(4);
     expect(audits()).toEqual([]);
   });
 
@@ -515,7 +568,7 @@ describe('carryForwardIntoYear — a year created without opening balances is re
       code: 'CARRY_TARGET_SEALED',
       messageKey: { key: 'error.CARRY_TARGET_SEALED.locked', params: { period: 'January 2028' } },
     });
-    expect(statements()).toHaveLength(1);
+    expect(statements()).toHaveLength(2);
   });
 
   it('refuses a hard-closed first period whose openings differ, with the count, on a dry run too', async () => {
@@ -543,9 +596,9 @@ describe('carryForwardIntoYear — a year created without opening balances is re
     expect(audits()).toEqual([]);
   });
 
-  it('a year that does not exist is not found, after one statement', async () => {
+  it('a year that does not exist is not found, after the tenant and one statement', async () => {
     books({ first: [] });
     await expect(carryForwardIntoYear(ENTITY, 2031, USER)).rejects.toThrow(NotFoundError);
-    expect(statements()).toHaveLength(1);
+    expect(statements()).toHaveLength(2);
   });
 });
