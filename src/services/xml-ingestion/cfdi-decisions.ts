@@ -575,6 +575,8 @@ export const DECISIONS: DecisionPoint[] = [
   },
 
   // ── IEPS ──
+  // NOTE(#694): the roles of these options name where the IEPS line goes (MNE-001-494), not the
+  // expense line: the classifier skips this answer when it re-roles the expense line.
   {
     id: 'ieps_acreditable',
     severity: 'advisory',

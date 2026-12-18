@@ -60,14 +60,13 @@ export const FUENTES_INPC = ['dof', 'inegi', 'manual'] as const;
 export type FuenteInpc = (typeof FUENTES_INPC)[number];
 
 /**
- * The doctor's remedy for a missing series. It used to be an invocation of
- * `inpc import`, a command the catalog plans and the binary never had, so the
- * fix told the accountant to run something that answers «unknown command»
- * (#300). Until the command exists the remedy says so instead.
+ * The remedy for a missing series: the command that loads it, from a file the
+ * accountant supplies with its base and source (MNE-001-306). Until that task
+ * the remedy said the command did not exist yet (#300).
  */
 const INPC_IMPORT_MISSING =
-  'Cargar la serie del INEGI/DOF: `mnemosine inpc import`, que todavía no existe, es el comando ' +
-  'catalogado para eso; hoy la serie no tiene camino de carga en el binario.';
+  'Cargar la serie del INEGI/DOF: `mnemosine inpc import --file <archivo> --source <dof|inegi|manual>` es el comando ' +
+  'para eso, con la base del índice en una columna o en --base.';
 
 export function exigirFuenteInpc(fuente: string): FuenteInpc {
   if (!(FUENTES_INPC as readonly string[]).includes(fuente)) {
@@ -157,8 +156,8 @@ export async function resolverIndice(
           ? `Ese mes sí está cargado en ${cargadas.map((b) => `"${b}"`).join(', ')}. `
           : '') +
         'No uso el del mes anterior: arrastrarlo daría un factor de 1.0000 indistinguible de uno ' +
-        'legítimo. Falta cargarlo, y el binario todavía no tiene cómo: ' +
-        '`mnemosine inpc import`, que todavía no existe, es el comando catalogado para eso.',
+        'legítimo. Falta cargarlo: ' +
+        '`mnemosine inpc import --file <archivo> --source <dof|inegi|manual>` lo carga con su base.',
       { periodo: formatearPeriodo(periodo), base, basesCargadas: cargadas }
     );
   }

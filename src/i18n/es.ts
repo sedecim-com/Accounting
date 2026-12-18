@@ -772,6 +772,8 @@ export const ES: Record<keyof typeof EN, string> = {
     'La política isn_estado_que_causa vale "{value}" y este motor sólo entiende {known}. No se elige uno por ti: de esa respuesta depende a qué estado se le declara el ISN, y aplicar la omisión como si fuera tu criterio es cómo se le acaba debiendo a un estado durante años. Corrígela con `mnemosine pending define isn_estado_que_causa <{choices}>`.',
   'error.VALIDATION_ERROR.payroll.policy.us_federal_deposit_schedule':
     'La política us_federal_deposit_schedule vale "{value}" y este motor sólo entiende {known}. No se elige uno por ti: de esa respuesta depende si los impuestos de la forma 941 de un día de pago vencen en la semana o el 15 del mes siguiente, y un depósito fechado por el calendario equivocado llega tarde. Corrígela con `mnemosine pending define us_federal_deposit_schedule <{choices}>`.',
+  'error.VALIDATION_ERROR.payroll.policy.payroll_wages_recognition':
+    'La política payroll_wages_recognition vale "{value}" y este motor sólo entiende {known}. No se elige uno por ti: de esa respuesta depende en qué fecha se lleva a gasto la nómina de una corrida y si su neto se debe en sueldos por pagar. Corrígela con `mnemosine pending define payroll_wages_recognition <{choices}>`.',
   'error.VALIDATION_ERROR.payroll.policy.us_supplemental_wage_method':
     'La política us_supplemental_wage_method vale "{value}" y este motor sólo entiende {known}. No se elige uno por ti: de esa respuesta depende cuánto impuesto federal retiene un bono o una comisión, y una cifra por el método equivocado es una que ven el trabajador y el IRS. Corrígela con `mnemosine pending define us_supplemental_wage_method <{choices}>`.',
   'error.VALIDATION_ERROR.payroll.date_unreadable':
@@ -849,6 +851,10 @@ export const ES: Record<keyof typeof EN, string> = {
     '{concept}: el archivo declara {file} y el pasivo apuntado dice {ledger} (diferencia {difference}). Si un periodo cruza el cambio de mes y su pasivo se apuntó antes del reparto por días cotizados, ese renglón lo lleva entero en un solo mes: `npm run backfill:straddling-liabilities -- --tenant <id>` lo reparte',
   'error.PAYROLL_ACCOUNT_MAPPING_MISSING.subsidy_in_cash':
     'Missing payroll_account_mapping for bucket: {bucket}. La corrida entregó {amount} de subsidio al empleo en efectivo y la política subsidio_al_empleo_entregado_registro dice registrarlo como {value}.',
+  'error.PAYROLL_ACCOUNT_MAPPING_MISSING.wages_payable':
+    'Missing payroll_account_mapping for bucket: {bucket}. La política {policy} dice {value}, así que el neto se debe en sueldos por pagar hasta su pago. Mapea la cubeta a tu cuenta de sueldos por pagar, o contesta `mnemosine pending define {policy} on_payment_date`.',
+  'error.PAYROLL_ACCOUNT_MAPPING_MISSING.isn':
+    'Missing payroll_account_mapping for bucket: {bucket}. La corrida devengó {amount} de ISN de {state}, y su póliza lleva el gasto de ISN y su pasivo por estado. Mapea isn_expense e isn_payable.',
   'error.EMPLOYMENT_SUBSIDY_PERIOD_UNSUPPORTED':
     'No hay regla del subsidio al empleo para el periodo «{frequency}»: el decreto prorratea por días entre 30.4, y sólo la semana (7), la quincena (15) y el mes tienen tarifa del art. 96 con la que acreditarlo. Configura la nómina como semanal, quincenal o mensual.',
   'error.ISR_TARIFF_PERIOD_UNSUPPORTED':
@@ -3328,6 +3334,14 @@ export const ES: Record<keyof typeof EN, string> = {
   'policy.received_credit_note_spread.option.hold': 'Dejarla en espera: la nota espera y nombra sus gastos hasta que alguien decida',
   'policy.received_credit_note_spread.option.pro_rata_by_total': 'En proporción al total de cada gasto; el último toma el centavo que sobre',
   'policy.received_credit_note_spread.option.oldest_first': 'El gasto más antiguo primero: cada uno toma todo lo que debe antes que el siguiente',
+  'policy.payroll_wages_recognition.question': '¿El neto de una corrida de nómina se debe desde el fin de su periodo, o se registra sólo cuando se paga?',
+  'policy.payroll_wages_recognition.impact': 'Gobierna la póliza de `pay-run post`. Con «accrue_at_period_end» la póliza se fecha el fin del periodo y abona el neto a sueldos por pagar, y una segunda póliza en la fecha de pago lo paga desde el banco. Con «on_payment_date» una sola póliza en la fecha de pago abona el neto al banco. El bruto, las retenciones, las cuotas patronales y el ISN son los mismos con cualquiera; lo que se mueve es la fecha del gasto.',
+  'policy.payroll_wages_recognition.rationale': 'La NIF D-3 registra la nómina al devengarse: sueldos y carga social, impuesto sobre nómina incluido, contra sueldos por pagar («Nómina devengada: Cargo Sueldos y salarios (+ carga social: IMSS patronal, Infonavit, SAR, impuesto sobre nómina) · Abono Sueldos por pagar»). El trabajo de un periodo queda prestado su último día, así que su gasto y su deuda son de esa fecha aunque el dinero salga después. Es la respuesta conservadora: reconoce el pasivo antes.',
+  'policy.payroll_wages_recognition.why': 'Una quincena pagada dos días después de terminar, o un mes pagado el primer día del siguiente, es una sola nómina con dos fechas posibles en el mayor.',
+  'policy.payroll_wages_recognition.what': 'Cuando contabilizas una corrida fecho su póliza y abono su neto como elijas aquí; al fin del periodo, agrego la póliza de su pago en la fecha de pago.',
+  'policy.payroll_wages_recognition.if_skipped': 'La póliza de la corrida se fecha el fin del periodo y su neto se debe en sueldos por pagar hasta la póliza del pago en la fecha de pago.',
+  'policy.payroll_wages_recognition.option.accrue_at_period_end': 'Al fin del periodo: el neto se debe en sueldos por pagar hasta que su pago lo cancela',
+  'policy.payroll_wages_recognition.option.on_payment_date': 'En la fecha de pago: una sola póliza, el neto directo al banco',
 
   'policy.employment_subsidy_paid_treatment.question':
     'El subsidio para el empleo sobre el ISR que se le entregó en efectivo al trabajador (la regla anterior al 1 de mayo de 2024): ¿es una cuenta por cobrar al fisco o un gasto del despacho?',
@@ -8944,6 +8958,57 @@ export const ES: Record<keyof typeof EN, string> = {
   'legal_parameter.import.done':
     '{inserted, plural, one {# fila cargada} other {# filas cargadas}}, {loaded} ya cargadas, con la fuente {source}. Míralas con `mnemosine legal-parameter list`.',
   // ==== end of MNE-001-328 ====
+  // ==== MNE-001-306 · inpc import, list and check (issue #308) ====
+  'help.inpc.description': 'La serie del INPC (índice nacional de precios al consumidor) que actualiza pérdidas, inversiones y saldos por inflación, con su base y su fuente',
+  'help.inpc.import.description': 'Carga meses del INPC desde un archivo CSV que tú das, con su base y su fuente; un mes ya cargado se salta',
+  'help.inpc.import.option.file': 'archivo CSV (coma, punto y coma o tabulador): anio,mes,valor o periodo,valor, con columnas opcionales para la base y la fecha de publicación (AAAA-MM-DD); obligatorio',
+  'help.inpc.import.option.source': 'de dónde vienen las cifras: dof (el que rige para efectos fiscales), inegi o manual; obligatorio',
+  'help.inpc.import.option.base': 'la base del índice para las filas sin columna base (por ejemplo "2018-Jul2=100")',
+  'help.inpc.import.footer':
+    'El archivo nunca se descarga: lo das tú. Cada fila necesita su base, en una columna o con --base: dos índices de bases distintas nunca se dividen.\n' +
+    'Un mes y base ya cargados con el mismo valor se saltan. Uno cargado con otro valor es una contradicción: se rechaza el archivo entero y no se escribe nada.\n' +
+    '\nEjemplos:\n' +
+    '  Revisar un archivo sin escribir nada:\n' +
+    '    mnemosine inpc import --file inpc.csv --source dof --base "2018-Jul2=100" --dry-run\n' +
+    '  Cargarlo:\n' +
+    '    mnemosine inpc import --file inpc.csv --source dof --base "2018-Jul2=100"',
+  'help.inpc.list.description': 'Lista los meses del INPC cargados, con su base, su fuente y su fecha de publicación',
+  'help.inpc.list.option.since': 'desde este mes (AAAA-MM)',
+  'help.inpc.list.option.until': 'hasta este mes (AAAA-MM)',
+  'help.inpc.list.option.base': 'sólo los meses de esta base',
+  'help.inpc.list.footer':
+    'Ejemplos:\n' +
+    '  Los meses de 2026:\n' +
+    '    mnemosine inpc list --since 2026-01 --until 2026-12\n' +
+    '  La serie entera en JSON:\n' +
+    '    mnemosine inpc list --json',
+  'help.inpc.check.description': 'Busca los meses del INPC que faltan hasta un mes; un mes faltante es hallazgo bloqueante',
+  'help.inpc.check.option.until': 'el mes al que debe llegar la serie (AAAA-MM); obligatorio',
+  'help.inpc.check.option.since': 'desde qué mes la serie debe ser continua (AAAA-MM); por omisión, su primer mes cargado',
+  'help.inpc.check.option.base': 'revisa sólo los meses de esta base',
+  'help.inpc.check.option.check': 'sólo estos hallazgos (inpc-series-loaded, inpc-months-missing, inpc-base-ambiguity); sin valor, los lista',
+  'help.inpc.check.footer':
+    'Sale con 4 cuando falta un mes, o con --strict cuando un mes está cargado en más de una base.\n' +
+    '\nEjemplos:\n' +
+    '  ¿Está completa la serie para el pago provisional de agosto de 2026 (pérdidas actualizadas a junio)?\n' +
+    '    mnemosine inpc check --since 2025-12 --until 2026-06\n' +
+    '  Sólo los meses faltantes, en JSON:\n' +
+    '    mnemosine inpc check --until 2026-12 --check inpc-months-missing --json',
+  'inpc.month_invalid': '{flag} "{value}" no es un mes: usa AAAA-MM, de {first} en adelante (por ejemplo 2026-06).',
+  'inpc.import.file_required': 'Falta --file: da el archivo CSV con los meses del INPC. No se escribió nada.',
+  'inpc.import.file_unreadable': 'No se puede leer el archivo {file}: revisa la ruta. No se escribió nada.',
+  'inpc.import.source_required': 'Falta --source: di de dónde vienen las cifras ({sources}). La serie no entra sin su fuente. No se escribió nada.',
+  'inpc.import.source_invalid': '--source "{value}" no es válido: usa uno de {sources}. No se escribió nada.',
+  'inpc.import.dry_run':
+    'Ensayo: {inserted, plural, one {se cargaría # mes} other {se cargarían # meses}} y {loaded, plural, one {# ya está cargado} other {# ya están cargados}}, de {first} a {last}; no se escribió nada.',
+  'inpc.import.done':
+    '{inserted, plural, one {# mes cargado} other {# meses cargados}}, {loaded} ya cargados, de {first} a {last}. Revisa la serie con `mnemosine inpc check --until <aaaa-mm>`.',
+  'inpc.list.empty': 'Ningún mes del INPC coincide. Carga la serie con `mnemosine inpc import --file <archivo.csv> --source <dof|inegi|manual>`.',
+  'inpc.check.until_required': 'Falta --until: di el mes al que debe llegar la serie (AAAA-MM).',
+  'inpc.check.unknown': '--check nombra {names}, que inpc check no tiene: usa {known}.',
+  'inpc.check.title': 'Serie del INPC hasta {until}',
+  'inpc.check.summary': '{blocking, plural, one {# hallazgo bloqueante} other {# hallazgos bloqueantes}} · {warning, plural, one {# aviso} other {# avisos}}',
+  // ==== end of MNE-001-306 ====
   'income_tax_input.year_out_of_range': 'El ejercicio de la declaración fuente va de {min} a {max}: {year} queda fuera.',
   'income_tax_input.filed_on_not_a_day': '"{value}" no es un día real (AAAA-MM-DD): no puede ser la fecha de presentación de la declaración.',
   'income_tax_input.value_too_large': '"{value}" no cabe: una cifra tiene a lo más quince dígitos antes del punto.',
@@ -11488,6 +11553,7 @@ export const ES: Record<keyof typeof EN, string> = {
     'sin pasar por la revisión. Una póliza contabilizada sólo se deshace con una reversa. ¿Continuar?',
   'payrun.post.aborted': 'Sin cambios: la póliza no se contabilizó.',
   'payrun.post.dry_run': 'Ensayo: la póliza de la corrida {id} cuadra (cargos {debits} = abonos {credits}); no se escribió nada.',
+  'payrun.post.payment': 'El neto de {net} se debe desde {owed} y se paga el {paid}: su pago es una segunda póliza, abajo.',
   'payrun.post.drafted': 'La póliza de la corrida {id} quedó como borrador {draft}: apruébala con `mnemosine review`.',
   'payrun.post.posted': 'Póliza de la corrida {id} contabilizada como {number}.',
   'payrun.post.repeated': 'La póliza de la corrida {id} ya se escribió con esta llave: se muestra el resultado grabado.',

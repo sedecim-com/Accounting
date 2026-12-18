@@ -104,6 +104,11 @@ export interface RenglonDocumento {
   discount?: number;
   /** MNE-001-1056: the concept's own VAT (002 transfers); only an expense line that carries the VAT reads it. */
   vat?: number;
+  /**
+   * MNE-001-494: the concept's own IEPS (003 transfers); only an expense line that carries the IEPS
+   * as cost reads it. When no line states one, the IEPS is shared by amount.
+   */
+  ieps?: number;
   account_id?: string | null;
   suggested_account_id?: string | null;
   cost_center_id?: string;
@@ -280,7 +285,14 @@ export async function planearAsiento(opts: OpcionesPlan): Promise<PlanDeAsiento>
   const vatShares = vatInCost.greaterThan(0) && conceptBases.reduce((s, i) => s.plus(i), new Decimal(0)).greaterThan(0)
     ? spreadTaxOverLines(conceptBases, vatInCost, 2, opts.referencia, opts.renglones.map((r) => r.vat ?? 0))
     : null;
-  const conceptAmounts = conceptBases.map((i, k) => (vatShares ? i.plus(vatShares[k]) : i));
+  // MNE-001-494: the IEPS an expense line carries as cost (the panel's IEPS treatment) rides the same way,
+  // by each concept's own IEPS, by amount only when no concept states one.
+  const iepsInCost = lineasGasto.reduce((s, l) => s.plus(l.iepsInCost ?? 0), new Decimal(0));
+  const iepsShares = iepsInCost.greaterThan(0) && conceptBases.reduce((s, i) => s.plus(i), new Decimal(0)).greaterThan(0)
+    ? spreadTaxOverLines(conceptBases, iepsInCost, 2, opts.referencia, opts.renglones.map((r) => r.ieps ?? 0))
+    : null;
+  const conceptAmounts = conceptBases.map((i, k) =>
+    i.plus(vatShares ? vatShares[k] : 0).plus(iepsShares ? iepsShares[k] : 0));
   let running = new Decimal(0);
   const lineAmounts = conceptAmounts.map((amount) => {
     if (!share) return amount;
