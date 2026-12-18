@@ -1272,8 +1272,10 @@ export const EN = {
     '{who}: the amount {amount} does not fit in a numeric field of {digits} positions.',
   'error.DIOT_NO_ENTREGABLE.sat_batch.iva_without_acts':
     '{who}: it has IVA of {iva} (field {ivaField}) with no value of acts above zero in field {valueField}, and the layout only accepts the IVA when there is one (§3.3).',
-  'error.DIOT_NO_ENTREGABLE.sat_batch.border_rate':
-    '{who}: it has acts at the 8 % rate, and the layout splits them into the NORTHERN border region (fields 8 and 18) and the SOUTHERN one (10 and 20). The record does not say which one the vendor is in.',
+  'error.DIOT_NO_ENTREGABLE.sat_batch.border_region':
+    '{who}: it has acts at the 8 % rate, and the entity {declared, select, undeclared {has not declared its border region} none {declared that it is in no border region} other {declared the {declared} border region only from {from}}}. The layout declares the 8 % in the boxes of the northern border region (fields 8 and 18) or the southern one (10 and 20) (§3.2, §3.3).',
+  'error.DIOT_NO_ENTREGABLE.sat_batch.border_not_creditable_mixed':
+    '{who}: the bills {bills} carry IVA paid and not creditable with lines at 8 % and at 16 %, and §3.4 declares it in the box of its own group (field 29 or 33 for the border region, 37 for 16 %). The ledger does not say how much is at each rate: capture this record in the portal.',
   'error.DIOT_NO_ENTREGABLE.sat_batch.unnamed_rates': '{who}: it has amounts at rates the layout does not name ({rates}).',
   'error.DIOT_NO_ENTREGABLE.sat_batch.foreign_zero_rate':
     '{who}: it has 0 % acts ({base}) from a foreign vendor. Field 51 is for domestic 0 % acts; a foreign vendor\'s go in field 53 (not subject, no establishment in Mexico), in the import of services (self-assessed IVA) or in field 49 (exempt import), depending on the operation. Capture it in the portal.',
@@ -1339,6 +1341,8 @@ export const EN = {
   'diot.finding.vat_regime_unstated_left_out':
     'Line {line} of the bill {billNumber} ({amount}) carries no VAT and states no regime, and is left OUT of the DIOT by the policy diot_untaxed_line_without_regime. The total declared is lower than the activity by that amount.',
   'diot.finding.vendor_of_another_entity': 'The bills {bills} point to the vendor {vendorId}, which does not belong to this entity.',
+  'diot.finding.border_region_not_declared':
+    '{vendor} has acts at 8 % paid in the month ({base}, IVA {iva}), and the entity {declared, select, undeclared {has not declared its border region} none {declared that it is in no border region} other {declared the {declared} border region only from {from}, after {to}}}. The SAT file declares the 8 % in the boxes of the entity\'s border region (§3.2 field 8 or 10, §3.3 field 18 or 20) and has no other place for it. Declare it with `mnemosine entity edit <entity> --border-region <northern|southern> --border-region-from <date> --border-region-evidence <aviso>`, or correct the rate of the bill.',
   // the frame that lists the blocking findings: `findings`, one `.item` per finding, one per line
   'error.DIOT_NO_ENTREGABLE.blocking_findings':
     'The DIOT of {period} has {count, plural, one {# problem that prevents} other {# problems that prevent}} filing it:\n  · {findings}',
@@ -3245,6 +3249,22 @@ export const EN = {
     'Refuse it: the money goes through an account in its own currency',
   'policy.fx_payment_through_other_currency_account.option.bank_amount':
     'Record what the bank took or credited, stated with --bank-amount; the gap is realized exchange difference',
+  'policy.fx_bank_amount_vat_rate.question':
+    'A foreign-currency payment or collection went through a peso bank account and was booked at what the bank moved (--bank-amount): at what rate is the IVA of a PPD that becomes creditable or due converted?',
+  'policy.fx_bank_amount_vat_rate.impact':
+    'Governs the IVA line of `payment create` for a PPD vendor bill and of `receipt record` for a PPD customer invoice in a foreign currency, when fx_payment_through_other_currency_account is "bank_amount" and a bank amount was given; ar-ap-posting.ts reads it only then. The pending IVA always leaves at the document\'s rate. With "bank_rate" the IVA that becomes creditable (1130) or due (2120) is converted at the rate the bank converted at, the bank amount over the foreign amount: USD 116.00 at 18.00 paid with 2,140.00 on a day the DOF published 18.30 credits 295.17 (rate 18.4482758621). With "published_rate" it is converted at the published rate of the day, as before this key: 292.80. The realized exchange difference takes the gap, so the entry foots (44.83 and 47.20 of loss). The payment keeps the published rate of its day; a payment or collection without a bank amount is not affected.',
+  'policy.fx_bank_amount_vat_rate.rationale':
+    'CFF art. 20, third paragraph, as the corpus quotes it, takes the rate at which the foreign currency was acquired, and the published rate only when there was no acquisition; the fourth sends the credit of a tax paid in a foreign currency to that rule. A payment through a peso account bought its dollars at the bank\'s rate, which the bank amount states. The owner chose it as the default of ADR-0006 for both sides (decision MNE-001-1152). The text does not say that dollars collected from a customer were acquired, which is why the published rate stays an answer the firm may give.',
+  'policy.fx_bank_amount_vat_rate.why':
+    'When the bank converted the money, two rates are at hand for the IVA: the one the bank applied, which the bank amount states, and the one the DOF published for the day. Firms may differ, above all on a collection. Until you choose, I use the bank\'s, as the owner decided.',
+  'policy.fx_bank_amount_vat_rate.what':
+    'With "bank_rate" I convert the IVA that becomes creditable or due at the bank amount over the foreign amount. With "published_rate" I convert it at the published rate of the day. Either way the realized exchange difference takes the gap.',
+  'policy.fx_bank_amount_vat_rate.if_skipped':
+    'I convert that IVA at the rate the bank converted at.',
+  'policy.fx_bank_amount_vat_rate.option.bank_rate':
+    'At the rate the bank converted at: the bank amount over the foreign amount',
+  'policy.fx_bank_amount_vat_rate.option.published_rate':
+    'At the published rate of the day, as before this key',
 
   'policy.role_repoint_with_history.question':
     'A role is repointed with `account role set` away from an account that still has a balance or open documents posted through it: is the repoint made?',
@@ -6586,7 +6606,10 @@ export const EN = {
   'fiscal_mx.diot.check.proration_tie':
     'IVA paid in the month {paid} at the IVA workpaper\'s proportion {factor} ({taxedActs} taxed of {totalActs} collected, {from} to {to}) = {creditable} creditable, in field 23 (§3.3; field 27 for a foreign supplier), + {notCreditable} not creditable, in field 36 (§3.4; field 44 for a foreign supplier).',
   'fiscal_mx.diot.check.vat_paid_tie':
-    'IVA paid in the month {paid} = {creditable} creditable, which ties to the creditable IVA account, + {notCreditable} not creditable, which the SAT file declares in field 37 (§3.4; field 45 for a foreign supplier).',
+    'IVA paid in the month {paid} = {creditable} creditable, which ties to the creditable IVA account, + {notCreditable} not creditable, which the SAT file declares in field 37 (§3.4; field 45 for a foreign supplier){atBorder, select, none {} other {; {atBorder} of it, on bills at 8 %, in field {borderField} of the border region}}.',
+  /** MNE-001-1200 · `diot check`: the IVA paid at 8 % and the boxes of the entity's region. */
+  'fiscal_mx.diot.check.border_tie':
+    'IVA paid at 8 % {iva} on acts of {base}: {region, select, northern {northern} other {southern}} border region, field {value} (§3.2) and field {creditable} (§3.3){prorated, select, yes {, the rest of the proportion in field {notCreditable} (§3.4)} other {}}.',
   /** `diot check` with no findings. */
   'fiscal_mx.diot.check.clean':
     'no findings: the DIOT passes the {count, plural, one {# check} other {# checks}} asked for.',
@@ -9032,6 +9055,17 @@ export const EN = {
     '{count} vendor document(s) say "ivaPending": false, {tax} of IVA the previous system had already credited: ' +
     'they keep their rate, the opening parks none of that IVA, and paying them credits none: {documents}.',
   // ---- end of MNE-001-1005 ----
+  // ---- MNE-001-1216 (#1078): the opening is the closing balance of the previous fiscal year ----
+  'migration.opening.prior_year_sealed':
+    'Fiscal year {year} is sealed on {date}, the day this opening is dated as its closing balance. To load it ' +
+    'again, reopen that month with `period reopen`, void the previous opening with its mirror on {date}, and run ' +
+    'this again.',
+  'migration.opening.prior_year_has_entries':
+    'Fiscal year {year} already holds {count} entry(ies) of this system. The opening is the closing balance the ' +
+    'previous system filed for that year, dated {date}: on top of them it would count the year twice.',
+  'migration.opening.prior_year_not_sealed':
+    'Fiscal year {year} could not be sealed under its opening: none of its periods was still open. Nothing was written.',
+  // ---- end of MNE-001-1216 ----
   // ---- MNE-001-865 (#1078): the origin of a balance in another currency, --foreign-balances ----
   'migration.foreign_balances_not_array':
     '--foreign-balances expects a JSON array: one object per account, with account, currency and foreignAmount.',
@@ -9382,7 +9416,8 @@ export const EN = {
   'help.opening_balance.description':
     'Opening balances migrated from the Anexo 24 trial balance of the previous system',
   'help.opening_balance.import.description':
-    'Post the opening entry from an Anexo 24 BalanzaComprobacion XML, on the day after its cutoff -- irreversible',
+    'Post the opening entry from an Anexo 24 BalanzaComprobacion XML, on its cutoff day, as the closing balance ' +
+    'of the previous fiscal year, which is born sealed -- irreversible',
   'help.opening_balance.import.option.subledger':
     'JSON array with the open documents of the receivable and payable control accounts',
   'help.opening_balance.import.option.chart':
@@ -9859,7 +9894,6 @@ export const EN = {
   'error.VALIDATION_ERROR.income_tax_provision.regime': 'The entity is in tax regime {regime}: the income tax of LISR art. 9 is the general regime\'s (601). Nothing was written.',
   'error.VALIDATION_ERROR.income_tax_provision.no_adjustment_period': 'The year {year} has no open year-end adjustment period (13) to hold the income tax. Nothing was written.',
   'error.VALIDATION_ERROR.income_tax_provision.roles_missing': 'No account is mapped to {roles} in this entity, so the income tax has nowhere to be booked. Add it with: npm run backfill:account-roles -- --aplicar, or map it with `mnemosine account role set`. Nothing was written.',
-  'error.VALIDATION_ERROR.income_tax_provision.rate_unavailable': 'The corporate income tax rate ({key}) is not in force on {date} ({gap}): it is never assumed. Nothing was written.',
   'error.VALIDATION_ERROR.income_tax_provision.other_figures_pending': 'The income tax of {year} already awaits review as draft {draft}, with other figures. Reject it in `mnemosine review` and run this again. Nothing was written.',
   // ==== end of MNE-001-300 ====
   // ==== MNE-001-328 · legal-parameter list and import (issue #123) ====
@@ -11320,6 +11354,36 @@ export const EN = {
     '    mnemosine deferred-revenue run --period 2026-04 --dry-run\n' +
     '  Then the month itself:\n' +
     '    mnemosine deferred-revenue run --period 2026-04 --yes',
+  // ---- MNE-001-888 · prepaid cancel and deferred-revenue cancel: a schedule ended early, as a draft (issue #111) ----
+  'help.prepaid.cancel.description':
+    'End a prepaid schedule early: leaves a draft in mnemosine review that takes what the ledger still holds of it out of prepaid expenses',
+  'help.prepaid.cancel.argument.id': 'the schedule id, as prepaid list and prepaid show print it',
+  'help.prepaid.cancel.option.date': 'the day the contract ended (YYYY-MM-DD); the draft is dated that day',
+  'help.prepaid.cancel.option.refund_account':
+    'the account the remainder goes to when the supplier refunds it (a bank, or a receivable other than the customers control); without it the remainder goes to the schedule\'s expense account',
+  'help.prepaid.cancel.footer':
+    'Nothing is posted: the draft waits in mnemosine review, and the schedule keeps running until a person approves it; then it is cancelled and the monthly run skips it. The remainder is what the ledger still holds of the schedule: its total less the months already run, at the cent. A month run after the month of the cancellation is refused, naming its entry: reverse it first. The norm as the corpus carries it: a prepaid is an asset taken to results as it accrues (NIF C-5); the corpus has no paragraph on a contract ended early.\n' +
+    '\nExamples:\n' +
+    '  An insurance cancelled on 30 April with no refund; see the draft first, writing nothing:\n' +
+    '    mnemosine prepaid cancel 3f2504e0-4f89-11d3-9a0c-0305e82c3301 --date 2026-04-30 --reason "Policy cancelled, no refund" --dry-run\n' +
+    '  The insurer refunds the rest to the bank:\n' +
+    '    mnemosine prepaid cancel 3f2504e0-4f89-11d3-9a0c-0305e82c3301 --date 2026-04-30 --reason "Policy cancelled, premium refunded" --refund-account 1111',
+  'help.deferred_revenue.cancel.description':
+    'End a deferred-revenue schedule early: leaves a draft in mnemosine review that takes what the contract liability still holds of it to revenue or back to the customer',
+  'help.deferred_revenue.cancel.argument.id': 'the schedule id, as deferred-revenue create printed it',
+  'help.deferred_revenue.cancel.option.date': 'the day the contract ended (YYYY-MM-DD); the draft is dated that day',
+  'help.deferred_revenue.cancel.option.remainder':
+    'what the contract says becomes of the rest: return (it goes back to the customer) or recognize (it is revenue now) — a fact of the contract, so there is no default',
+  'help.deferred_revenue.cancel.option.refund_account':
+    'with --remainder return, the account the returned amount goes to (a bank, or a payable other than the suppliers control); refused with recognize',
+  'help.deferred_revenue.cancel.footer':
+    'Nothing is posted: the draft waits in mnemosine review, and the schedule keeps running until a person approves it; then it is cancelled and the monthly run skips it. The remainder is what the contract liability still holds of the schedule: its total less the months already recognized, at the cent. Whether it is returned or recognized is asked every time: it is a fact of the contract, not a policy of the entity. No credit note is issued here. The norm as the corpus carries it: revenue collected before the service is rendered is a contract liability (NIF D-1); the corpus has no paragraph on a contract ended early.\n' +
+    '\nExamples:\n' +
+    '  A support contract ended on 30 June whose rest is kept as revenue; see the draft first:\n' +
+    '    mnemosine deferred-revenue cancel 3f2504e0-4f89-11d3-9a0c-0305e82c3301 --date 2026-06-30 --remainder recognize --reason "Customer ended the contract; no refund due" --dry-run\n' +
+    '  The rest is paid back to the customer from the bank:\n' +
+    '    mnemosine deferred-revenue cancel 3f2504e0-4f89-11d3-9a0c-0305e82c3301 --date 2026-06-30 --remainder return --refund-account 1111 --reason "Contract rescinded, refund agreed"',
+  // ---- end of MNE-001-888 help ----
   'help.prepaid.description': 'Prepaid expenses: the schedule that takes them out of 1160, month by month',
   'help.prepaid.create.description':
     'Register the amortisation schedule of a charge already sitting in prepaid expenses — posts nothing',
@@ -12387,6 +12451,34 @@ export const EN = {
   'deferred_revenue.run.confirm': 'Post {count} recognition entry(ies) for {period}?',
   'deferred_revenue.run.aborted': 'Nothing was posted.',
   'deferred_revenue.run.done': '{count} schedule(s) recognized in {period}: {total} to revenue.',
+  // ---- MNE-001-888 · a schedule ended early (src/services/accruals/schedule-cancellation.ts) ----
+  'accruals.schedule.cancel.done':
+    'The cancellation of {description} waits in mnemosine review (draft {draft}): it takes {remainder} out of {balance_account} to {account} ({disposition}). Nothing is posted, and the schedule keeps running, until a person approves it; then it is cancelled and the monthly run skips it.',
+  'error.VALIDATION_ERROR.accrual_schedule.cancel_reason_required': 'A schedule is not cancelled without a reason. Nothing was written.',
+  'error.VALIDATION_ERROR.accrual_schedule.cancel_date_invalid': '--date must be a real date in YYYY-MM-DD form; got "{date}". Nothing was written.',
+  'error.VALIDATION_ERROR.accrual_schedule.cancel_already_cancelled': '{schedule} is already cancelled: the run no longer takes it. Nothing was written.',
+  'error.VALIDATION_ERROR.accrual_schedule.cancel_nothing_left':
+    '{schedule} has nothing left: the ledger already ran its {total}. There is nothing to cancel. Nothing was written.',
+  /** `months` lists each month with the number of its entry in brackets. */
+  'error.VALIDATION_ERROR.accrual_schedule.cancel_months_after':
+    '{schedule} was run after the month of {date}: {months}. Reverse those entries first (mnemosine entry reverse <number> --reason "..."), or date the cancellation later. Nothing was written.',
+  'error.VALIDATION_ERROR.accrual_schedule.cancel_draft_open':
+    'A cancellation of {schedule} is already waiting in mnemosine review (draft {draft}): approve or reject it first. Nothing was written.',
+  'error.VALIDATION_ERROR.accrual_schedule.cancel_disposition_required':
+    'Say what the contract does with the rest of a deferred revenue: --remainder return or --remainder recognize. It is a fact of the contract, so there is no default. Nothing was written.',
+  'error.VALIDATION_ERROR.accrual_schedule.cancel_disposition_invalid':
+    '--remainder "{disposition}" does not exist: it is return or recognize. Nothing was written.',
+  'error.VALIDATION_ERROR.accrual_schedule.cancel_disposition_unused':
+    '--remainder belongs to a deferred revenue; the rest of a prepaid goes to expense, or to --refund-account when it is refunded. Nothing was written.',
+  'error.VALIDATION_ERROR.accrual_schedule.cancel_refund_account_required':
+    'A returned remainder needs the account it goes to: --refund-account <code>. Nothing was written.',
+  'error.VALIDATION_ERROR.accrual_schedule.cancel_refund_account_unused':
+    'A recognized remainder goes to the schedule\'s revenue account, so --refund-account {account} is not used. Nothing was written.',
+  'error.VALIDATION_ERROR.accrual_schedule.cancel_account_invalid':
+    'The account {account} cannot take the remainder of {schedule}: it does not exist, is inactive, a header or closed to manual entries, is the schedule\'s own account, or is the customers or suppliers control, where a line with no document opens the close\'s subledger difference. Nothing was written.',
+  'error.RESOURCE_ALREADY_EXISTS.accrual_schedule.cancel_draft_stale':
+    'The cancellation of {schedule} no longer matches the schedule: the ledger now holds {remainder} of it, its date changed, or it was already cancelled. Reject this draft and cancel again. Nothing was posted.',
+  // ---- end of MNE-001-888 ----
   'prepaid.run.key_replayed':
     'Idempotency key already consumed: the recorded result is shown and nothing was accrued again.',
   /** `{entries}` are the ids the keyed run posted and someone reversed since. */
@@ -12826,4 +12918,7 @@ export const EN = {
   'inventory.costing.return_before_sale': 'The return {movement} is dated before the sale {sale} it reverses.',
   'inventory.costing.return_exceeds_sale':
     'The return {movement} brings back {quantity} units of the sale {sale}, which has {left} left to return.',
-} as const;
+// Not `as const`: the literal type of every message no longer fits what tsc
+// serializes for the declaration (TS7056). Only the keys are read as types
+// (`keyof typeof EN`, es.ts, TranslationKey), and they stay exact.
+};

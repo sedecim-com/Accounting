@@ -542,6 +542,46 @@ describe('diot check · las invariantes por nombre, con el contrato §4', () => 
     for (const n of DIOT_CHECK_NAMES) expect(r.out).toContain(n);
   });
 
+  it('MNE-001-1200 · ties the 8 % to the boxes of the declared region, and its IVA not creditable to field 29', async () => {
+    const at8 = desglose({ tasa8: { base: '10000.0000', iva: '800.0000' } });
+    const nd = desglose({ tasa8: { base: '5000.0000', iva: '0.0000' } });
+    const row = tercero({
+      desglose: desglose({ tasa8: { base: '15000.0000', iva: '800.0000' } }),
+      documentos: [
+        { billId: 'B8', billNumber: 'F-008', metodo: 'PUE', origenDelMetodo: 'cfdi', ivaPagado: '800.0000', ivaRetenido: '0.0000', desglose: at8 },
+        { billId: 'B9', billNumber: 'F-009', metodo: 'PUE', origenDelMetodo: 'cfdi', ivaPagado: '0.0000', ivaRetenido: '0.0000', nonCreditableVat: '400.0000', desglose: nd },
+      ],
+    });
+    const totals = { desglose: row.desglose, ivaRetenido: '0.0000', ivaAcreditablePagado: '800.0000', nonCreditableVat: '400.0000', terceros: 1, documentos: 2 };
+    mundo.diot = diot({ renglones: [row], totales: totals, borderRegion: { region: 'northern', from: '2026-01-01' } });
+    const r = await correr(['diot', 'check', '--period', '2026-02', ...E]);
+    expect(r.out).toContain('IVA paid at 8 % 800.00 on acts of 15,000.00: northern border region, field 8 (§3.2) and field 18 (§3.3).');
+    expect(r.out).toContain('in field 37 (§3.4; field 45 for a foreign supplier); 400.00 of it, on bills at 8 %, in field 29 of the border region.');
+
+    mundo.diot = diot({ renglones: [row], totales: totals, borderRegion: { region: 'southern', from: '2026-01-01' } });
+    expect((await correr(['diot', 'check', '--period', '2026-02', ...E])).out).toContain('southern border region, field 10 (§3.2) and field 20 (§3.3)');
+
+    // With no region in the month, no tie: the engine's blocking finding says what is missing.
+    mundo.diot = diot({ renglones: [row], totales: totals, borderRegion: { region: 'northern', from: '2026-03-01' } });
+    expect((await correr(['diot', 'check', '--period', '2026-02', ...E])).out).not.toContain('IVA paid at 8 %');
+  });
+
+  it('MNE-001-1200 · under the paper\'s proportion the 8 % ties to fields 19 and 28', async () => {
+    const at8 = desglose({ tasa8: { base: '10000.0000', iva: '800.0000' } });
+    mundo.diot = diot({
+      renglones: [tercero({ desglose: at8 })],
+      totales: { desglose: at8, ivaRetenido: '0.0000', ivaAcreditablePagado: '800.0000', terceros: 1, documentos: 1 },
+      politicas: [{ clave: 'diot_creditable_iva_proportion', valor: 'workpaper_proration', definida: true }],
+      proration: {
+        method: 'monthly', reference: { desde: '2026-02-01', hasta: '2026-02-28' },
+        taxedActs: '3000.0000', totalActs: '4500.0000', factor: '0.666667', paid: '800.0000', creditable: '533.3333',
+      },
+      borderRegion: { region: 'northern', from: '2026-01-01' },
+    });
+    const r = await correr(['diot', 'check', '--period', '2026-02', ...E]);
+    expect(r.out).toContain('northern border region, field 8 (§3.2) and field 19 (§3.3), the rest of the proportion in field 28 (§3.4).');
+  });
+
   it('sin hallazgos sale 0 y lo dice con todas las verificaciones', async () => {
     const r = await correr(['diot', 'check', '--period', '2026-02', ...E]);
     expect(r.exitCode).toBe(ExitCode.OK);
