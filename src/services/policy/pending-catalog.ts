@@ -3539,13 +3539,13 @@ export const POLICY_CATALOG: PolicySpec[] = [
     jurisdictions: MEXICO_ONLY,
     category: 'fiscal',
     question:
-      'In the monthly tax workpaper, which figures do you adjust to whole pesos: every line you capture, or only the amount payable?',
+      'In the monthly tax workpaper, which figures do you adjust to whole pesos: each line, or only the amount payable?',
     impact:
       'It can move the IVA payable by a peso or two: adjusting every line and adding whole pesos is not the same as adding cents and adjusting the result.',
     options: [
       {
         value: 'cada_renglon',
-        label: 'Every line: each captured figure is adjusted to pesos and the arithmetic continues in whole pesos',
+        label: 'Each line: it is adjusted to pesos before it is added, and the arithmetic continues in whole pesos',
       },
       {
         value: 'solo_el_pago',
@@ -3554,14 +3554,18 @@ export const POLICY_CATALOG: PolicySpec[] = [
     ],
     defaultValue: 'cada_renglon',
     defaultRationale:
-      'CFF art. 20 adjusts the amounts of a return to whole pesos (cents 1 to 50 go down, 51 to 99 go up), after ' +
-      'rounding the ledger\'s four decimals to the cent. Adjusting each line before it is added keeps every captured ' +
-      'figure a whole peso, as the law asks of each amount. Unverified assumption: that the current Declaraciones y ' +
-      'Pagos IVA form captures each line in pesos; if it captures only bases and computes the tax itself, neither ' +
-      'option models it.',
+      'CFF art. 20 determines contributions including the fractions of a peso and adjusts only the amount paid to ' +
+      'whole pesos (cents 1 to 50 go down, 51 to 99 go up). The default adjusts each line, after rounding the ' +
+      'ledger\'s four decimals to the cent, so each line is already in whole pesos: it rests on following the ' +
+      'portal, not on that article, which read literally is closer to adjusting only the payment. The SAT\'s FAQ of ' +
+      'March 2024 shows that from January 2024 its «IVA personas morales» tool captures the value of the acts ' +
+      '(questions 7 and 9) and determines the tax itself, at least for the border-region acts (question 11): ' +
+      'neither option reproduces its figure, and the IVA workpaper\'s check line per rate shows the difference. ' +
+      'Unverified: whether its fields take whole pesos, and how it rounds the tax it determines.',
     whyAsking:
-      'CFF art. 20 says the amounts of a return are adjusted to whole pesos, but not at which step of the calculation. ' +
-      'Firms do it both ways, and the IVA payable they declare can differ by a peso or two.',
+      'CFF art. 20 determines contributions including the fractions of a peso and adjusts only the amount paid; ' +
+      'it does not say whether the lines of a return are adjusted too. Firms do it both ways, and the IVA ' +
+      'payable they declare can differ by a peso or two.',
     whatIDo:
       'The workpaper always shows two columns, the cents traceable to the ledger and the pesos to capture, and derives the IVA payable or in favor the way you choose here.',
     ifSkipped:
