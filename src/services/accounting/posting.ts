@@ -1,3 +1,4 @@
+import Decimal from 'decimal.js';
 import { v4 as uuidv4 } from 'uuid';
 import { toCalendarDate } from '../../utils/calendar-date.js';
 import { registrarAuditoria } from '../audit/audit-log.js';
@@ -5,7 +6,7 @@ import { getPolicy } from '../policy/policy-service.js';
 import { todayFor } from '../policy/today.js';
 import type pg from 'pg';
 import { withTransaction, currentTenant } from '../../database/connection.js';
-import { traeCamposFx, verificarOrigenFx, finerThanMinorUnit, minorUnitDecimals } from '../fx/conversion.js';
+import { traeCamposFx, verificarOrigenFx, finerThanMinorUnit, minorUnitDecimals, DECIMALES_IMPORTE } from '../fx/conversion.js';
 import { validateJournalEntry } from './validation.js';
 import { judgeSoftClosedPosting } from './soft-close-posting.js';
 import { nextEntityNumber } from '../../utils/sequence.js';
@@ -728,13 +729,18 @@ async function tenantParaAuditoria(client: pg.PoolClient, entityId: string): Pro
 }
 
 /** Resumen del asiento para el rastro: un renglón de auditoría es un
- *  extracto, no una copia de la tabla. */
+ *  extracto, no una copia de la tabla.
+ *
+ *  MNE-001-289: the totals foot the lines with Decimal and keep the ledger's
+ *  scale, DECIMAL(19,4). Number and toFixed(2) wrote 1234.57 for an entry
+ *  the ledger holds at 1234.5678, and `audit_log` is append-only: a figure
+ *  rounded here is never corrected later. */
 function resumenAsiento(
   entry: JournalEntry,
   lines: JournalEntryLine[]
 ): Record<string, unknown> {
   const suma = (campo: 'debit_amount' | 'credit_amount'): string =>
-    lines.reduce((acc, l) => acc + Number(l[campo] ?? 0), 0).toFixed(2);
+    lines.reduce((acc, l) => acc.plus(l[campo] ?? 0), new Decimal(0)).toFixed(DECIMALES_IMPORTE);
   return {
     entry_number: entry.entry_number,
     entry_type: entry.entry_type,
