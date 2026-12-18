@@ -49,6 +49,12 @@ export interface ProposedLine {
    * posting plan opens the line by concept with each concept's own VAT.
    */
   vatInCost?: string;
+  /**
+   * MNE-001-494: the IEPS of the CFDI this expense line carries in its debit,
+   * before any share of it, when the panel's IEPS treatment makes it cost. The
+   * posting plan opens the line by concept with each concept's own IEPS.
+   */
+  iepsInCost?: string;
 }
 
 export interface PendingDecision {
@@ -90,6 +96,16 @@ const parser = new CFDIParser();
 
 /** The question whose expense answer takes an advance to the expense case (MNE-001-1002). */
 const ADVANCE_OR_EXPENSE = 'anticipo_o_gasto';
+
+/**
+ * MNE-001-494 · The question the panel's IEPS treatment key answers, and the
+ * role the taxonomy debits a received IEPS to. The answer places the IEPS line
+ * alone: answered creditable, it keeps this role; answered cost, or with no
+ * answer, it joins the expense line (LIEPS art. 4: only a taxpayer of the tax
+ * credits it). It never moves the expense line, so `resolveRoleOverride` skips it.
+ */
+const IEPS_TREATMENT = 'ieps_acreditable';
+const RECEIVED_IEPS_ROLE: AccountRole = 'ieps_acreditable';
 
 /** Key of a qualified mapping in the role map: `isr_retenido_por_pagar:lease`. */
 export const qualifiedRole = (role: string, qualifier: string): string => `${role}:${qualifier}`;
@@ -583,6 +599,18 @@ export async function classifyParsed(
       ? matched.posting.filter(isReceivedVat).reduce((sum, t) => sum.plus(t.amount(facts)), new Decimal(0))
       : null;
 
+  // MNE-001-494 · A received IEPS is creditable only to a taxpayer of the tax, once paid (LIEPS art. 4,
+  // fr. I and V); whether the entity is one is the panel's IEPS treatment key, cost by default. Answered
+  // cost, or unanswered, the IEPS is cost of the purchase: it joins the expense line, whatever role an
+  // answer gives that line, and the plan opens it by concept with each concept's IEPS. Answered
+  // creditable, its own line keeps the IEPS role. Books off the Mexican ones keep the line as written.
+  const isReceivedIeps = (t: (typeof matched.posting)[number]): boolean => t.side === 'debit' && t.role === RECEIVED_IEPS_ROLE;
+  const iepsWithExpense =
+    facts.direction === 'recibido' && opts.cashBasisVat !== false && answers[IEPS_TREATMENT] !== 'acreditable' &&
+    matched.posting.some((t) => t.role === 'gasto')
+      ? matched.posting.filter(isReceivedIeps).reduce((sum, t) => sum.plus(t.amount(facts)), new Decimal(0))
+      : null;
+
   // MNE-001-908 · A restaurant meal under split_85 (the firm's answer, or the
   // panel's default while unanswered) keeps on the expense and on the IVA only the
   // deductible share of LISR art. 28 fr. XX, the row of the CFDI's date; the rest
@@ -608,12 +636,17 @@ export async function classifyParsed(
   const unparked = opts.cashBasisVat === false ? offCashBasis() : null;
   for (const t of matched.posting) {
     if (vatWithExpense && isReceivedVat(t)) continue;
+    if (iepsWithExpense && isReceivedIeps(t)) continue;
     if (vatApart && isReceivedVat(t)) {
       notDeductibleApart = notDeductibleApart.plus(t.amount(facts));
       continue;
     }
     const withItsVat = vatWithExpense !== null && t.role === 'gasto';
-    let amount = withItsVat ? vatWithExpense.plus(t.amount(facts)).toNumber() : t.amount(facts);
+    const withItsIeps = iepsWithExpense !== null && iepsWithExpense.greaterThan(0) && t.role === 'gasto';
+    let amount = new Decimal(t.amount(facts))
+      .plus(withItsVat ? vatWithExpense : 0)
+      .plus(withItsIeps ? iepsWithExpense : 0)
+      .toNumber();
     const split = mealRate !== null && (t.role === 'gasto' || isReceivedVat(t));
     if (split) {
       const share = restaurantShare(amount, mealRate);
@@ -635,7 +668,7 @@ export async function classifyParsed(
       accountName: acct?.name ?? null,
       debit: t.side === 'debit' ? round2(amount) : null,
       credit: t.side === 'credit' ? round2(amount) : null,
-      description: split && t.role === 'gasto'
+      description: (split && t.role === 'gasto'
         ? `Deductible share of the meal, ${mealRate} (LISR art. 28 fr. XX)`
         : withItsVat
           ? vatIntoCost
@@ -643,9 +676,11 @@ export async function classifyParsed(
             : 'Non-deductible expense with its VAT, which is not creditable (LIVA art. 5-I)'
           : directCost && t.role === 'gasto'
             ? `Merchandise purchase to cost of sales (lleva_inventarios = ${effectiveThresholds.inventoryPolicy})`
-            : released ? released.description : t.description,
+            : released ? released.description : t.description) +
+        (withItsIeps ? '; its IEPS is cost (tratamiento_ieps, LIEPS art. 4)' : ''),
       ...(split && t.role === 'gasto' ? { shareOfConcepts: mealRate } : {}),
       ...(withItsVat && vatIntoCost ? { vatInCost: vatWithExpense.toFixed(2) } : {}),
+      ...(withItsIeps ? { iepsInCost: iepsWithExpense.toFixed(2) } : {}),
     });
   }
   if ((mealRate !== null || vatApart) && notDeductibleApart.greaterThan(0)) {
@@ -782,6 +817,8 @@ function resolveRoleOverride(
   answers: Record<string, string>
 ): AccountRole | null {
   for (const d of points) {
+    // MNE-001-494: the IEPS answer places the IEPS line, never the expense line.
+    if (d.id === IEPS_TREATMENT) continue;
     const answer = answers[d.id];
     if (!answer) continue;
     const opt = d.options.find((o) => o.value === answer);

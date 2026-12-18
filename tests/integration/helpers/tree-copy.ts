@@ -20,6 +20,11 @@ import * as path from 'node:path';
 // the one mutant. node_modules, .git and the .env files are linked back,
 // not copied: they are big, or secret, and the child only reads them.
 // Nothing here ever writes under the tree it copies.
+//
+// MNE-001-1182: plan-conducta-mutacion.int.spec.ts uses it too, so no spec
+// writes into src/ any more. Its mirrors read a file several edits deep (a
+// refactor edits src/index.ts three times) and some mutants delete a file
+// (`a: null`), hence `read` and `unlink`.
 // ============================================================
 
 const LINKED = new Set(['node_modules', '.git']);
@@ -28,9 +33,13 @@ const isEnvFile = (name: string): boolean => name.startsWith('.env') && name !==
 export interface TreeCopy {
   /** Root of the copy. Start children here (script path and cwd). */
   readonly root: string;
+  /** The current text of `rel` inside the copy, after any write so far. */
+  read(rel: string): string;
   /** Replaces the text of `rel` inside the copy. */
   write(rel: string, text: string): void;
-  /** Puts back every file written since the copy was made or last restored. */
+  /** Deletes `rel` inside the copy; `restore` puts it back. */
+  unlink(rel: string): void;
+  /** Puts back every file written or deleted since the copy was made or last restored. */
   restore(): void;
   /** Deletes the copy. */
   remove(): void;
@@ -60,12 +69,21 @@ export function copyTree(tree: string): TreeCopy {
   }
 
   const saved = new Map<string, string>();
+  const save = (rel: string): string => {
+    const abs = path.join(root, rel);
+    if (!saved.has(rel)) saved.set(rel, fs.readFileSync(abs, 'utf-8'));
+    return abs;
+  };
   return {
     root,
+    read(rel) {
+      return fs.readFileSync(path.join(root, rel), 'utf-8');
+    },
     write(rel, text) {
-      const abs = path.join(root, rel);
-      if (!saved.has(rel)) saved.set(rel, fs.readFileSync(abs, 'utf-8'));
-      fs.writeFileSync(abs, text, 'utf-8');
+      fs.writeFileSync(save(rel), text, 'utf-8');
+    },
+    unlink(rel) {
+      fs.unlinkSync(save(rel));
     },
     restore() {
       for (const [rel, text] of saved) fs.writeFileSync(path.join(root, rel), text, 'utf-8');
