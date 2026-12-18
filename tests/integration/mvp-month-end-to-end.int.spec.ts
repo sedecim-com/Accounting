@@ -1108,14 +1108,20 @@ describe('MVP month end to end: December 2025 of a synthetic SME, through the CL
       });
     }, STEP_TIMEOUT_MS);
 
-    it('the opening, posted on 2025-01-01, is the only entry of the year so far and ties to the peso; January to November are hard-closed in order — MNE-001-018, MNE-001-099', () => {
+    it('the opening, posted on 2024-12-31 as the closing balance of a sealed 2024, is the only entry so far and ties to the peso; January to November are hard-closed in order — MNE-001-018, MNE-001-099, MNE-001-1216', () => {
       // Posted and not left as a draft: apertura_modo_de_carga posts by
       // default (MNE-001-099). No opening is typed in December any more.
+      // MNE-001-1216: it is dated on the cutoff, in 2024, which the load
+      // created sealed, so January 2025 begins with it.
       const entries = rowsOf<Record<string, string>>(ok(['entry', 'list', '--all', '--json']));
       expect(entries).toEqual([expect.objectContaining({
-        entry_number: openingEntry, entry_date: '2025-01-01', status: 'posted', source_type: 'opening_balance',
+        entry_number: openingEntry, entry_date: '2024-12-31', status: 'posted', source_type: 'opening_balance',
       })]);
       expect(money(entries[0].total_debits)).toBe(OPENING_DEBITS);
+      const sealed2024 = rowsOf<{ period_name: string; status: string }>(ok(['period', 'list', '--json']))
+        .filter((p) => p.period_name.endsWith('2024'));
+      expect(sealed2024).toHaveLength(13);
+      expect(new Set(sealed2024.map((p) => p.status))).toEqual(new Set(['hard_close']));
 
       // The fifteen ledger accounts of the source, parents included, against
       // our ledger on 2025-01-01, rolled up the same way. The catalog names
