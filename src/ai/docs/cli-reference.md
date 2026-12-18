@@ -6194,6 +6194,7 @@ Options:
   --fields [names]                         comma-separated columns; with no value, lists the available ones
   -q, --quiet                              identifiers only, one per line, for piping
   --strict                                 exit 4 on any delta, however small the list of suspects
+  --as-of <date>                           read both sides at the end of this day (YYYY-MM-DD): the ledger cut there, and what each invoice owed then; defaults to today
   -h, --help                               display help for command
 
 Examples:
@@ -6201,6 +6202,8 @@ Examples:
   mnemosine ar reconcile
   # Exit 4 on any delta, however small, so CI can block on it.
   mnemosine ar reconcile --strict
+  # Both sides at the end of March: the ledger cut there, and what each invoice owed then.
+  mnemosine ar reconcile --as-of 2026-03-31
 ```
 
 ### `mnemosine ar check` (alias: verificar)
@@ -6268,7 +6271,7 @@ Options:
   --fields [names]                         comma-separated columns; with no value, lists the available ones
   -q, --quiet                              identifiers only, one per line, for piping
   --strict                                 treat warnings as blocking (exit 4)
-  --as-of <date>                           cut-off for both sides of the reconciliation (YYYY-MM-DD; defaults to today)
+  --as-of <date>                           read both sides at the end of this day (YYYY-MM-DD): the ledger cut there, and what each bill owed then; defaults to today
   --explain                                spell out every reconciling item in prose, not just the table
   -h, --help                               display help for command
 

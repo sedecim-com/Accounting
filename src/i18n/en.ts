@@ -8380,6 +8380,8 @@ export const EN = {
   /** `ar reconcile`: the title, the header and the row labels. The signs (−, +) stay in the code. */
   'ar.reconcile.title': 'AR reconciliation',
   'ar.reconcile.header': 'control {code} {name}',
+  /** MNE-001-650: both sides read at the end of `date`. */
+  'ar.reconcile.header_as_of': 'control {code} {name} · as of {date}',
   'ar.reconcile.row.control_balance': 'Control account balance',
   'ar.reconcile.row.open_invoices': 'Open invoices',
   'ar.reconcile.row.unapplied_credit_notes': 'Credit notes unapplied',
@@ -9556,6 +9558,8 @@ export const EN = {
   'help.ar.reconcile.description':
     'Subledger (open invoices − unapplied credit notes) vs the cxc control account, naming manual entries',
   'help.ar.reconcile.option.strict': 'exit 4 on any delta, however small the list of suspects',
+  'help.ar.reconcile.option.as_of':
+    'read both sides at the end of this day (YYYY-MM-DD): the ledger cut there, and what each invoice owed then; defaults to today',
   /** `ar check`, probe cross-party-application (MNE-001-530). */
   'ar.check.cross_party_application.found':
     "a customer's cash settles another customer's invoice: review it; nothing is blocked",
@@ -9577,7 +9581,8 @@ export const EN = {
     'Payables controls: reconcile the vendor subledger against the control account, and run the named checks',
   'help.ap.reconcile.description':
     'Vendor subledger (open bills) vs the cxp control account, naming the reconciling items',
-  'help.ap.reconcile.option.as_of': 'cut-off for both sides of the reconciliation (YYYY-MM-DD; defaults to today)',
+  'help.ap.reconcile.option.as_of':
+    'read both sides at the end of this day (YYYY-MM-DD): the ledger cut there, and what each bill owed then; defaults to today',
   'help.ap.reconcile.option.explain': 'spell out every reconciling item in prose, not just the table',
   'help.ap.check.description':
     'Named payables checks; `--check` with no value lists them, `--check a,b` selects',

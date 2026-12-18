@@ -163,7 +163,7 @@
     "src/services/ar/invoice-service.ts": "119c90c90998cba0c23844a55f1b81d57e31ac2b",
     "src/services/ar/customer-service.ts": "aa7e0e5dfaef5a22306095cb22a605331e8bccca",
     "src/services/ar/credit-note-service.ts": "69fec8e515a7606e310dc0351bbffddf3c7f9154",
-    "src/services/ar/ar-controls.ts": "2683ca08b3a41b96ebcdcecea7d852e79ed88571",
+    "src/services/ar/ar-controls.ts": "407e98f39426964b037d1c08b0e6f84984339c24",
     "src/services/accounting/ar-ap-posting.ts": "f9d7cf4e5cffa18213d9345fa10ada8fbdad30e9",
     "src/ai/providers/index.ts": "a1eb62c57a08de42feb868c7ede22a3ca60e9503",
     "src/ai/providers/config.ts": "9a33e2eb753f789e71a1d0052a52ad7f6a96b416",

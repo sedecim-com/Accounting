@@ -13,6 +13,8 @@ import {
   type ForeignOpen,
 } from '../accounting/fx-revaluation.js';
 import { VENDOR_CREDIT_NOTE_SOURCE } from '../xml-ingestion/received-credit-note.js';
+import { voidedAfterSql } from '../ar/customer-service.js';
+import { NEVER_PAYABLE_STATUSES, billAmountDueAsOfSql } from './bill-amount-due-as-of.js';
 
 // ============================================================
 // EL CUADRE DE CxP (F04)
@@ -138,12 +140,15 @@ export interface ResultadoConciliacionAP {
   sinExplicar: string;
   /** Partidas que existen y no se enumeraron por el tope de filas. */
   omitidas: number;
-  /** El sesgo del corte retroactivo, dicho en voz alta. `null` cuando el corte es hoy. */
-  advertenciaAsOf: string | null;
+  /**
+   * Which balances the subledger carries (MNE-001-650): those of `asOf` when a
+   * date was stated, or the maintained ones of today when it was not.
+   */
+  balance_basis: 'as_of_date' | 'current';
 }
 
 export interface OpcionesConciliacionAP {
-  /** Fecha de corte. Sin ella, hoy. */
+  /** Fecha de corte: los dos lados se leen al final de ese día. Sin ella, hoy. */
   asOf?: Date | string;
   /**
    * Redacta el `detalle` de cada partida como prosa completa en lugar de una
@@ -285,33 +290,37 @@ interface DeadBillEntry extends FilaAsientoSinGasto {
 /**
  * El cuadre del subdiario de proveedores contra su cuenta de control.
  *
- * LO QUE `asOf` PUEDE Y LO QUE NO. El corte se aplica DENTRO del SQL en los
- * dos lados —`je.entry_date <= $n` en el mayor, `b.bill_date <= $n` en el
- * subdiario— y no en JS después, porque filtrar en JS rompería la frontera de
- * entidad y además obligaría a traer el mayor entero a memoria.
+ * EL CORTE. Se aplica DENTRO del SQL en los dos lados —`je.entry_date <= $n`
+ * en el mayor, `b.bill_date <= $n` en el subdiario— y no en JS después, porque
+ * filtrar en JS rompería la frontera de entidad y además obligaría a traer el
+ * mayor entero a memoria.
  *
- * Pero el lado del subdiario NO se puede reconstruir de verdad: `amount_due`
- * es el saldo de HOY, y ninguna tabla guarda el saldo que ese gasto tenía en
- * una fecha pasada. El corte por `bill_date` excluye los gastos POSTERIORES a
- * la fecha; no devuelve al gasto anterior el saldo que aún no había pagado.
- * Es la misma limitación que el informe de antigüedad declara, y la razón por
- * la que `arReconcile` prefirió no aceptar fecha.
- *
- * Aquí se acepta —el catálogo la promete en esta fila— y se declara: con
- * `asOf` anterior a hoy el resultado trae `advertenciaAsOf` poblada, y el
- * comando la imprime. Ofrecer la fecha en silencio, con el subdiario mintiendo
- * a favor del presente, sería exactamente el error que la ficha del aged
- * payables lleva documentado.
+ * MNE-001-650 (#596): with a stated date the subledger is what each bill owed
+ * at the end of it (`billAmountDueAsOfSql`, the dated aging's definition,
+ * MNE-001-649), and a bill voided after it still counts that day
+ * (`voidedAfterSql`). The three probes read the same set, so a bill paid after
+ * the cut is neither a residue nor an «entry without a bill». Without a date
+ * the cut is today and the subledger the maintained `amount_due`, as before;
+ * the two readings agree on today, document by document.
  */
 export async function apReconcile(
   entityId: string,
   opts: OpcionesConciliacionAP = {}
 ): Promise<ResultadoConciliacionAP> {
   const asOf = normalizarAsOf(opts.asOf);
+  const dated = opts.asOf !== undefined;
   const explain = opts.explain === true;
   const cuenta = await cuentaDeControl(entityId);
-  const abiertos = [...PAYABLE_OPEN_STATUSES];
   const origenes = [...ORIGENES_CXP];
+  // MNE-001-650: one reading of «the bill weighs in the subledger» for the
+  // three probes. `$2` is the status list, `$3` the cut; `d.amount_due` is the
+  // balance the bill carries in that reading.
+  const estados = dated ? [...NEVER_PAYABLE_STATUSES] : [...PAYABLE_OPEN_STATUSES];
+  const saldo = `CROSS JOIN LATERAL (SELECT ${dated ? billAmountDueAsOfSql('$3') : 'b.amount_due'} AS amount_due OFFSET 0) d`;
+  const pesa = dated
+    ? `(b.status <> ALL($2::text[]) OR (b.status = 'void' AND ${voidedAfterSql('$3', 'b')}))
+        AND d.amount_due > 0 AND b.bill_date <= $3::date`
+    : `b.status = ANY($2::text[]) AND d.amount_due > 0 AND b.bill_date <= $3::date`;
 
   // Créditos − débitos: el pasivo sale POSITIVO. Se calcula sobre las
   // líneas y no sobre `account_balances`, que sólo el cierre duro siembra
@@ -333,17 +342,16 @@ export async function apReconcile(
     // MNE-001-112: per currency, at book value.
     `SELECT b.currency_code AS currency,
             (b.currency_code IS NULL OR b.currency_code = le.functional_currency) AS functional,
-            SUM(b.amount_due)::text AS foreign,
-            SUM(${bookAmountDueSql('b', '$1')})::text AS book
+            SUM(d.amount_due)::text AS foreign,
+            SUM(${bookAmountDueSql('b', '$1', 'd.amount_due')})::text AS book
        FROM bills b
        JOIN legal_entities le ON le.id = b.entity_id
+       ${saldo}
       WHERE b.entity_id = $1
-        AND b.status = ANY($2::text[])
-        AND b.amount_due > 0
-        AND b.bill_date <= $3::date
+        AND ${pesa}
       GROUP BY 1, 2
       ORDER BY 1`,
-    [entityId, abiertos, asOf]
+    [entityId, estados, asOf]
   );
 
   // MNE-001-023: an opening whose payable documents came in as bills HAS
@@ -394,21 +402,20 @@ export async function apReconcile(
             to_char(b.bill_date, 'YYYY-MM-DD') AS fecha,
             b.status,
             v.company_name AS proveedor,
-            (${bookAmountDueSql('b', '$1')})::text AS saldo,
+            (${bookAmountDueSql('b', '$1', 'd.amount_due')})::text AS saldo,
             COALESCE(je.status, 'sin asiento') AS estado_asiento,
-            (SUM(${bookAmountDueSql('b', '$1')}) OVER ())::text AS total,
+            (SUM(${bookAmountDueSql('b', '$1', 'd.amount_due')}) OVER ())::text AS total,
             (COUNT(*) OVER ())::int AS grupos
        FROM bills b
        JOIN vendors v ON v.id = b.vendor_id AND v.entity_id = b.entity_id
        LEFT JOIN journal_entries je ON je.id = b.journal_entry_id AND je.entity_id = b.entity_id
+       ${saldo}
       WHERE b.entity_id = $1
-        AND b.status = ANY($2::text[])
-        AND b.amount_due > 0
-        AND b.bill_date <= $3::date
+        AND ${pesa}
         AND (je.id IS NULL OR je.status <> 'posted' OR je.entry_date > $3::date)
       ORDER BY b.bill_date DESC, b.bill_number
       LIMIT $4`,
-    [entityId, abiertos, asOf, MAX_FILAS]
+    [entityId, estados, asOf, MAX_FILAS]
   );
 
   const deadBillCandidatesQ = await query<FilaAsientoSinGasto>(
@@ -439,10 +446,12 @@ export async function apReconcile(
        FROM bills b
        JOIN vendors v ON v.id = b.vendor_id AND v.entity_id = b.entity_id
        JOIN journal_entries je ON je.id = b.journal_entry_id AND je.entity_id = b.entity_id
+       ${saldo}
       WHERE b.entity_id = $1
-        AND NOT (b.status = ANY($3::text[]) AND b.amount_due > 0 AND b.bill_date <= $2::date)
+        -- A void bill never reversed has no reversal day: the predicate is NULL, not false.
+        AND NOT COALESCE((${pesa}), false)
         AND je.status = 'posted'
-        AND je.entry_date <= $2::date
+        AND je.entry_date <= $3::date
         AND je.reversed_by_entry_id IS NULL
         AND NOT EXISTS (
               SELECT 1
@@ -454,11 +463,11 @@ export async function apReconcile(
                          FROM journal_entries jp
                         WHERE jp.entity_id = b.entity_id
                           AND jp.status = 'posted'
-                          AND jp.entry_date <= $2::date
+                          AND jp.entry_date <= $3::date
                           AND jp.source_id = vp.id
                           AND jp.source_type = ANY($4::text[])))
       ORDER BY b.bill_date DESC, b.bill_number`,
-    [entityId, asOf, abiertos, [...ORIGENES_LIQUIDACION]]
+    [entityId, estados, asOf, [...ORIGENES_LIQUIDACION]]
   );
   // Each bill's net is what its own entry left on the control, credit −
   // debit. An entry without a line on the control is not in the result and
@@ -530,23 +539,8 @@ export async function apReconcile(
     explicado: pesos(explicado),
     sinExplicar: pesos(sinExplicar),
     omitidas,
-    advertenciaAsOf: advertenciaDeCorte(asOf),
+    balance_basis: dated ? 'as_of_date' : 'current',
   };
-}
-
-/**
- * El sesgo del corte retroactivo. Se calcula contra HOY local, no contra la
- * fecha del servidor de base de datos: la advertencia es para quien lee.
- */
-function advertenciaDeCorte(asOf: string): string | null {
-  if (asOf >= fechaLocal(new Date())) return null;
-  return (
-    `El corte al ${asOf} envejece los dos lados, pero no reconstruye el pasado: el mayor sí queda ` +
-    'cortado a esa fecha, mientras que el saldo de cada gasto es el de HOY. Un gasto anterior al ' +
-    'corte que se pagó después aparece ya rebajado en el subdiario y todavía entero en el mayor, ' +
-    'y esa parte de la diferencia es del instrumento, no de los libros. Para un cuadre exigible ' +
-    'ante un auditor, córtalo el mismo día.'
-  );
 }
 
 function partidaManual(m: FilaManual, explain: boolean): PartidaConciliatoria {
