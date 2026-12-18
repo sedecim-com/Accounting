@@ -287,6 +287,18 @@ async function closeOverEarlierOpenPeriods(app: App, tenant: Inquilino): Promise
   await app.policies.resolvePolicy(ctx, 'previous_period_open_at_close', 'warn', tenant.userId);
 }
 
+/**
+ * MNE-001-869 (#1068). The firm of the scenario declares that it seals a
+ * fiscal year without its three signed attestations
+ * (`year_seal_attestations` = 'warn'). Same scenarios: they measure the sweep,
+ * and under the default the seal waits for those signatures.
+ */
+async function sealYearWithoutAttestations(app: App, tenant: Inquilino): Promise<void> {
+  const ctx = { tenantId: tenant.tenantId, entityId: tenant.entityId };
+  await app.policies.seedPolicies(ctx);
+  await app.policies.resolvePolicy(ctx, 'year_seal_attestations', 'warn', tenant.userId);
+}
+
 /** A second legal entity inside an existing tenant, and what was seeded for it. */
 export interface SiblingEntity {
   entityId: string;
@@ -1005,6 +1017,7 @@ export const PRUEBAS_DE_CONDUCTA: PruebaDeConducta[] = [
       try {
         await acceptSealOverUnsealedMonths(app, inq);
         await closeOverEarlierOpenPeriods(app, inq);
+        await sealYearWithoutAttestations(app, inq);
         await app.cierre.softClosePeriod(diciembre, inq.entityId, inq.userId);
         await app.cierre.hardClosePeriod(diciembre, inq.entityId, inq.userId, 'cierre del ejercicio');
       } catch (e) {
@@ -1202,6 +1215,7 @@ export const PRUEBAS_DE_CONDUCTA: PruebaDeConducta[] = [
       try {
         await acceptSealOverUnsealedMonths(app, inq);
         await closeOverEarlierOpenPeriods(app, inq);
+        await sealYearWithoutAttestations(app, inq);
         await app.cierre.softClosePeriod(inq.periodos[12], inq.entityId, inq.userId);
         await app.cierre.hardClosePeriod(inq.periodos[12], inq.entityId, inq.userId, 'cierre del ejercicio');
       } catch (e) {
