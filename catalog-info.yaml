@@ -545,6 +545,10 @@ external:
     # (tdCFDI:t_Fecha): the calendar days pay_periods and employees store, whatever the
     # zone of the process (src/services/payroll/mx/cfdi-nomina-generator.ts, MNE-001-735,
     # #601). The hour of Fecha is still the literal 10:00:00, not the local time of issue.
+    # CONTRACT: the payroll CFDI's Folio is NOM-<employee number>-<pay date> when that fits
+    # cfdv40.xsd (1-40 characters, no |), and otherwise NOM-<first 16 characters of the number,
+    # | written ->.<8 hex digits of its SHA-256>-<pay date>, 40 characters at most (#1340,
+    # MNE-001-770). Compatible: a number of up to 25 characters with no | keeps its Folio.
     # CONTRACT: the payroll CFDI's parties carry their own data (#92, MNE-001-278):
     # LugarExpedicion and the issuer's RegimenFiscal are legal_entities.tax_postal_code and
     # tax_regime, RegistroPatronal is legal_entities.imss_registro_patronal, and
