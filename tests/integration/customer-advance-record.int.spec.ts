@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { v4 as uuidv4 } from 'uuid';
 import { query, closeDatabase } from '../../src/database/connection.js';
-import { crearInquilino, type Fixture } from './helpers/tenant-fixture.js';
+import { crearInquilino, closeWithoutBankReconciliation, type Fixture } from './helpers/tenant-fixture.js';
 import { drainAttestations } from '../../src/services/accounting/posting.js';
 import { softClosePeriod, hardClosePeriod } from '../../src/services/accounting/period-close.js';
 import { createInvoice, issueInvoice } from '../../src/services/ar/invoice-service.js';
@@ -288,6 +288,10 @@ describe('what a stated treatment is refused for, with nothing written', () => {
   });
 
   it('a date in a hard-closed period', async () => {
+    // January closes with the bank account this file registers and no
+    // reconciliation session: the refusal of the payment is under test, not
+    // the close (MNE-001-950).
+    await closeWithoutBankReconciliation(mx);
     await softClosePeriod(mx.periodos[1], mx.entityId, mx.userId);
     await hardClosePeriod(mx.periodos[1], mx.entityId, mx.userId);
     await refused(advance('1160.00', '16', { paymentDate: '2026-01-15' }), mx, { code: 'PERIOD_CLOSED' });
