@@ -6544,7 +6544,7 @@
       "agent": false,
       "draft_only": false,
       "idempotency_key": {"behaviour":"not-offered"},
-      "locality": null,
+      "locality": {"remote":"server","file_inputs":[],"file_outputs":[],"interactive":false,"long_running":false},
       "arguments": [],
       "options": [
         {"name":"dryRun","flags":"--dry-run","type":"boolean","required":false},

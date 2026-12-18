@@ -169,7 +169,7 @@ function registerPtuAccrue(family: Command, deps: PtuDeps): void {
   optionByKey(accrue, '--estimated-ptu <amount>', 'help.ptu.accrue.option.estimated_ptu');
   optionByKey(accrue, '--dry-run', 'cli.flag.dry_run');
   // The estimate is the firm's judgement, as the panel key says, so the agent does not type it.
-  declareRisk(accrue, { risk: 'escritura', agent: false, writes: 'journal_entries (one draft per entity and month) + journal_entry_lines' });
+  declareRisk(accrue, { risk: 'escritura', agent: false, remote: 'server', writes: 'journal_entries (one draft per entity and month) + journal_entry_lines' });
   accrue.addHelpText('after', () => `\n${t('help.ptu.accrue.footer')}\n`);
   accrue.action(async (opts: Opts, cmd: Command) => {
     try {
