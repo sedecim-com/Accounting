@@ -9,6 +9,8 @@ vi.mock('../../src/services/ap/opening-bills.js', async (importOriginal) => ({
   writeOpeningBills: vi.fn(async (_c: unknown, _e: string, _u: string, _j: string, bills: { drafts: unknown[] }) =>
     bills.drafts.length),
 }));
+// MNE-001-1216: the seal of the year an opening closes has its own spec.
+vi.mock('../../src/services/accounting/opening-prior-year.js', () => ({ sealYearOfOpening: vi.fn() }));
 
 import type pg from 'pg';
 import {
@@ -20,6 +22,7 @@ import {
 import { writeOpeningInvoices, type OpeningInvoiceDraft } from '../../src/services/ar/opening-invoices.js';
 import { writeOpeningBills, type OpeningBillDraft } from '../../src/services/ap/opening-bills.js';
 import { ConflictError } from '../../src/utils/errors.js';
+import { sealYearOfOpening } from '../../src/services/accounting/opening-prior-year.js';
 
 // ============================================================
 // Decision review #1510 · the documents of a draft opening wait for `entry post`
@@ -112,6 +115,13 @@ describe('writeDraftOpeningDocuments', () => {
     expect(await writeDraftOpeningDocuments(c, { ...opening, source_type: 'manual' }, 'user-2')).toBe(0);
     expect(q).not.toHaveBeenCalled();
     expect(mockWriteInvoices).not.toHaveBeenCalled();
+    expect(sealYearOfOpening).not.toHaveBeenCalled();
+  });
+
+  it('MNE-001-1216: a posted opening seals the year it closes, in the post transaction, before its documents', async () => {
+    const { c } = client([{ opening_documents: null }]);
+    await writeDraftOpeningDocuments(c, opening, 'user-2');
+    expect(sealYearOfOpening).toHaveBeenCalledWith(c, 'ent-1', 'je-1', 'user-2');
   });
 
   it('an opening with nothing kept writes nothing', async () => {
