@@ -96,7 +96,7 @@ describe('MNE-001-869 · the three attestations of 2026', () => {
       const refused = await refusal(hardClosePeriod(f.periodos[DECEMBER], f.entityId, f.userId, 'year end'));
       expect(refused.code).toBe('CANNOT_CLOSE_PERIOD');
       expect(refused.message).toMatch(
-        /Not signed for the fiscal year: going_concern \(NIF A-2\), subsequent_events \(NIF B-13\), inflationary_environment \(NIF B-10\)/
+        /Not signed for the fiscal year: going_concern \(NIF A-2, going concern uncertainties\), subsequent_events \(NIF B-13\), inflationary_environment \(NIF B-10\)/
       );
       const status = await query<{ status: string }>('SELECT status FROM fiscal_periods WHERE id = $1', [f.periodos[DECEMBER]]);
       expect(status.rows[0].status).toBe('soft_close');
@@ -107,7 +107,7 @@ describe('MNE-001-869 · the three attestations of 2026', () => {
     await withTenant(f.tenantId, async () => {
       const signed = await sign(f, 'going_concern');
       expect(signed).toMatchObject({
-        kind: 'going_concern', year: 2026, source: 'NIF A-2', signed_by: f.userId,
+        kind: 'going_concern', year: 2026, source: 'NIF A-2, going concern uncertainties', signed_by: f.userId,
         statement: 'going_concern: reviewed for 2026 by the controller.',
       });
       expect(signed.signed_at).toMatch(/^2\d{3}-/);
@@ -248,7 +248,7 @@ describe('MNE-001-869 · a month sealed without its benefit accrual', () => {
 });
 
 describe('MNE-001-869 · an entity of the United States', () => {
-  it('its year has no attestations box: NIF A-2, B-13 and B-10 are Mexican norms', async () => {
+  it('its year has no attestations box: NIF A-2 (going concern uncertainties), B-13 and B-10 are Mexican norms', async () => {
     const us = await crearInquilino('MNE-001-869 Delaware', { pais: 'US' });
     await withTenant(us.tenantId, async () => {
       const last = Math.max(...Object.keys(us.periodos).map(Number));

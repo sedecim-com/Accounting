@@ -1738,7 +1738,7 @@ export async function getPeriodCloseStatus(
 
     // 11b. MNE-001-869 (#1068) · THE YEAR'S MONTHS HAVE THEIR REVALUATION AND
     // ACCRUAL, AND THE THREE JUDGEMENTS ARE SIGNED. The attestations name
-    // NIF A-2, B-13 and B-10: a Mexican entity's, as the key that weighs them.
+    // NIF A-2 (going concern uncertainties), B-13 and B-10: a Mexican entity's, as the key that weighs them.
     const accrues = (await getPolicy(ctxPanel, BENEFIT_PAYMENT_POLICY, client)).value !== 'expense_on_payment';
     const yearBoxes = [
       yearMonthsRevaluedAccruedBox(

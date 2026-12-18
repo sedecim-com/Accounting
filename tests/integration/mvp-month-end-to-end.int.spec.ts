@@ -2131,7 +2131,7 @@ describe('MVP month end to end: December 2025 of a synthetic SME, through the CL
       // MNE-001-869: the seal waits for the three attestations a person signs.
       const unsigned = mnemosine(['close', '--period', yearEnd, '--hard', '--yes', '--json']);
       expect(unsigned.status).not.toBe(0);
-      expect(errorOf(unsigned).message).toMatch(/Not signed for the fiscal year: going_concern \(NIF A-2\), subsequent_events/);
+      expect(errorOf(unsigned).message).toMatch(/Not signed for the fiscal year: going_concern \(NIF A-2, going concern uncertainties\), subsequent_events/);
       for (const kind of ['going_concern', 'subsequent_events', 'inflationary_environment']) {
         const [signed] = rowsOf<{ kind: string; year: number; source: string }>(
           ok(['closing', 'attestation', 'record', kind, '2025', '--text', `${kind} reviewed by the controller.`, '--json'])

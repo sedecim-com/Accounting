@@ -3,7 +3,7 @@
 --
 -- The seal of a fiscal year swept its result and nobody had stated the three
 -- judgements the annual statements rest on: that the entity goes on as a
--- going concern (NIF A-2), which events after the close adjust or are only
+-- going concern uncertainties (NIF A-2), which events after the close adjust or are only
 -- disclosed (NIF B-13), and whether the economic environment is inflationary
 -- (NIF B-10, «en cada cierre anual se documenta la verificación del entorno»).
 -- The system evaluates none of them; a person does, and signs.
@@ -56,6 +56,6 @@ CREATE TRIGGER year_close_attestations_no_truncate
   EXECUTE FUNCTION public.year_close_attestations_append_only();
 
 COMMENT ON TABLE year_close_attestations IS
-  'The attestations a person signs before a fiscal year is sealed: going concern (NIF A-2), subsequent events (NIF B-13) and the inflationary environment (NIF B-10), one row per signature. The seal of the year (box year-attestations-signed of the close checklist) asks for one of each kind, as year_seal_attestations says. Append-only (trigger).';
+  'The attestations a person signs before a fiscal year is sealed: going concern uncertainties (NIF A-2), subsequent events (NIF B-13) and the inflationary environment (NIF B-10), one row per signature. The seal of the year (box year-attestations-signed of the close checklist) asks for one of each kind, as year_seal_attestations says. Append-only (trigger).';
 COMMENT ON COLUMN year_close_attestations.source IS
   'The norm the attestation answers, set by the system from the kind.';

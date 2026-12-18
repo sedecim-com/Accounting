@@ -6,7 +6,7 @@ import { NotFoundError, ValidationError } from '../../utils/errors.js';
 // MNE-001-869 (#1068) · THE ATTESTATIONS A FISCAL YEAR'S SEAL WAITS FOR.
 //
 // Three judgements the annual statements rest on, which the system does not
-// make: the entity goes on as a going concern (NIF A-2), the events after
+// make: the entity goes on as a going concern (NIF A-2, going concern uncertainties), the events after
 // the close were weighed (NIF B-13), and the economic environment was
 // verified (NIF B-10). A person signs each; the seal of the year reads that
 // each kind has a signature (box `year-attestations-signed`).
@@ -22,7 +22,7 @@ export type YearCloseAttestationKind = (typeof YEAR_CLOSE_ATTESTATION_KINDS)[num
 
 /** The norm each kind answers, as the agent's corpus under src/ai/docs carries it. */
 export const SOURCE_OF_ATTESTATION: Readonly<Record<YearCloseAttestationKind, string>> = {
-  going_concern: 'NIF A-2',
+  going_concern: 'NIF A-2, going concern uncertainties',
   subsequent_events: 'NIF B-13',
   inflationary_environment: 'NIF B-10',
 };

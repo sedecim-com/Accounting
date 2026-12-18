@@ -22,7 +22,7 @@ import {
 // mnemosine closing attestation record (MNE-001-869, #1068)
 //
 // A person signs one of the three attestations the seal of a fiscal year
-// waits for (box year-attestations-signed): going concern (NIF A-2),
+// waits for (box year-attestations-signed): going concern uncertainties (NIF A-2),
 // subsequent events (NIF B-13), inflationary environment (NIF B-10). The
 // statement is the signer's own: the system evaluates none of them.
 //

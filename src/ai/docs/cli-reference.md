@@ -8709,7 +8709,7 @@ Options:
   -h, --help                                display help for command
 
 Commands:
-  record|registrar [options] <kind> <year>  Sign an attestation the seal of the fiscal year waits for: going_concern (NIF A-2), subsequent_events (NIF B-13) or inflationary_environment (NIF B-10). Each signature is kept; a newer one stands beside it
+  record|registrar [options] <kind> <year>  Sign an attestation the seal of the fiscal year waits for: going_concern (NIF A-2, going concern uncertainties), subsequent_events (NIF B-13) or inflationary_environment (NIF B-10). Each signature is kept; a newer one stands beside it
   help [command]                            display help for command
 ```
 
@@ -8719,8 +8719,9 @@ Commands:
 Usage: mnemosine closing attestation record|registrar [options] <kind> <year>
 
 Sign an attestation the seal of the fiscal year waits for: going_concern (NIF
-A-2), subsequent_events (NIF B-13) or inflationary_environment (NIF B-10). Each
-signature is kept; a newer one stands beside it
+A-2, going concern uncertainties), subsequent_events (NIF B-13) or
+inflationary_environment (NIF B-10). Each signature is kept; a newer one stands
+beside it
 
 Arguments:
   kind                                     going_concern, subsequent_events or inflationary_environment
