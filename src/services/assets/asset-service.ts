@@ -726,10 +726,11 @@ export async function accountsOfThisEntity(
  * unit of the books' currency, so a cost or a salvage value finer than that
  * leaves a fraction no month can post. Refused by key, naming the field and the
  * amount, as the customer and vendor doors of parts 2e and 2d do; never cut.
- * Here and not in `montosDelAlta`: `asset edit` shares it and re-reads the
- * stored cost of an asset registered at four decimals.
+ * Here and not in `montosDelAlta`: `asset edit` shares that one and re-reads
+ * the stored cost of an asset registered at four decimals, so it calls this
+ * with the amounts typed only (MNE-001-1179); an absent amount is not measured.
  */
-async function assertAtMinorUnit(
+export async function assertAtMinorUnit(
   client: pg.PoolClient,
   entityId: string,
   amounts: Record<'acquisition_cost' | 'salvage_value', string | undefined>
