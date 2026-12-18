@@ -49,9 +49,9 @@ deja de escribirse es el RECUENTO. La pregunta distinta
 
 ### Cuánto de este catálogo existe ya
 
-El binario ejecuta hoy **336 comandos** repartidos en **85 familias** de primer nivel. De las **1670** filas del catálogo, **319** (19.1 %) ya se pueden invocar.
+El binario ejecuta hoy **339 comandos** repartidos en **86 familias** de primer nivel. De las **1670** filas del catálogo, **322** (19.3 %) ya se pueden invocar.
 
-Del motor que cada comando necesita, **348** filas lo declaran completo, **373** a medias y **949** inexistente.
+Del motor que cada comando necesita, **351** filas lo declaran completo, **373** a medias y **946** inexistente.
 
 **Fase 1** —«sin esto no se puede llevar una contabilidad completa desde el CLI»— son **403** filas, de las que **233** ya se teclean.
 
@@ -1403,9 +1403,9 @@ Cuatro hallazgos de la verificación cambian el diseño y hay que decirlos antes
 | `mnemosine asset book diff` · `activo libro comparar` | Diferencia temporal por activo y por clase entre dos libros, insumo de NIF D-4 / ASC 740 | `--vs`, `--as-of`, `--by-class`, `--format`, `--output` | ❌ | lectura | ✓ | 2 |
 | `mnemosine asset map set <category>` · `activo mapeo fijar` | Fija el mapeo cuenta-rol de una categoría: activo 15x, depreciación acumulada 171.xx, deterioro 172.xx, gasto 613.xx o costo 504.xx | `--role`, `--account`, `--dry-run` | 🟡 src/database/migrations/015_account_roles.sql:9 (`account_roles(entity_id, role, qualifier)` — el `qualifier` es la dimensión de categoría) · 018_fix_account_roles_unique.sql:33 (unicidad parcial). **Los roles `depreciacion_acumulada`, `deterioro` y `costo_produccion` no existen en `ROLE_MAP` (account-roles-seed.ts:119) y hay que añadirlos** | escritura | ✓ | 2 |
 | `mnemosine asset map check` · `activo mapeo verificar` | Verifica que toda categoría tenga las tres cuentas resueltas y que el agrupador declarado coincida con el Anexo 24 | `--check`, `--strict`, `--json` | ❌ la mitad de cuentas se puede validar contra `account_roles` (015:9), pero el catálogo Anexo 24 no existe en el repo | lectura | ✓ | 2 |
-| `mnemosine inpc import --file <path>` · `inpc importar` | Carga la tabla mensual del INPC publicada por INEGI/DOF como dato de referencia de la instalación, de forma idempotente por mes | `--file`, `--source`, `--dry-run`, `--idempotency-key` | ❌ verificado: la cadena "INPC" sólo aparece en cinco líneas de prosa de `src/ai/docs/*.md`; no hay tabla, ni carga, ni cálculo | escritura | ✓ | 2 |
-| `mnemosine inpc list` · `inpc listar` | Lista los meses de INPC cargados con su origen y fecha de publicación | `--since`, `--until`, `--json` | ❌ | lectura | ✓ | 2 |
-| `mnemosine inpc check` · `inpc verificar` | Detecta huecos y meses faltantes hasta el periodo indicado; un mes que una corrida fiscal necesitaría es hallazgo bloqueante | `--check`, `--until`, `--strict`, `--json` | ❌ | lectura | ✓ | 2 |
+| `mnemosine inpc import --file <path>` · `inpc importar` | Carga la tabla mensual del INPC publicada por INEGI/DOF como dato de referencia de la instalación, desde un CSV que da el usuario (nunca se descarga), con su base y su fuente, de forma idempotente por mes y base; un mes ya cargado con otro valor rechaza el archivo entero | `--file`, `--source`, `--base`, `--dry-run` | ✅ **invocable desde MNE-001-306**: src/cli/inpc-command.ts sobre `parsearSerieInpc` (src/services/fiscal/inpc/parseo.ts) e `importarSerie` (src/services/fiscal/inpc/inpc-service.ts), tabla `inpc_serie` (migración 065). Es la puerta de la serie que el ISR provisional lee para actualizar las pérdidas (LISR art. 57). Sin `--idempotency-key`: la carga ya es idempotente por mes y base | escritura | ✗ (la tabla es global y la comparten todos los inquilinos) | 2 |
+| `mnemosine inpc list` · `inpc listar` | Lista los meses de INPC cargados con su base, su origen y su fecha de publicación | `--since`, `--until`, `--base`, `--json` | ✅ invocable desde MNE-001-306: `listarSerie` (src/services/fiscal/inpc/inpc-service.ts) | lectura | ✓ | 2 |
+| `mnemosine inpc check` · `inpc verificar` | Detecta huecos y meses faltantes hasta el periodo indicado; un mes que una corrida fiscal necesitaría es hallazgo bloqueante | `--check`, `--until`, `--since`, `--base`, `--strict`, `--json` | ✅ invocable desde MNE-001-306: `verificarSerie` (src/services/fiscal/inpc/inpc-service.ts); un mes faltante sale con 4 | lectura | ✓ | 2 |
 | `mnemosine inpc factor calculate <acq-month> <period>` · `inpc factor calcular` | Calcula el factor de actualización con la regla del último mes de la primera mitad y el ajuste por número impar de meses; **falla duro ante un mes faltante, nunca cae a 1.0** | `--decimals`, `--explain`, `--json` | ❌ | lectura | ✓ | 2 |
 
 #### Alta, capitalización y obras en proceso
