@@ -153,6 +153,7 @@ import { registerArCommand } from './ar-command.js';
 import { registerApCommand } from './ap-command.js';
 import { registerBankCommand } from './bank-command.js';
 import { registerAssetCommand } from './asset-command.js';
+import { registerInventoryCommand } from './inventory-command.js';
 import { assetOfDisposalDraft } from '../services/assets/asset-disposal-link.js';
 import { registerDepreciationCommand } from './depreciation-command.js';
 import { registerBatchCommand } from './batch-command.js';
@@ -3630,6 +3631,8 @@ registerArCommand(program, { palette: c, shutdown, reportError });
 registerApCommand(program, { palette: c, shutdown, reportError });
 registerBankCommand(program, { palette: c, shutdown, reportError });
 registerAssetCommand(program, { palette: c, shutdown, reportError });
+// MNE-001-1204 (#1464, part 3): the item master of the inventory cost engine.
+registerInventoryCommand(program, { palette: c, shutdown, reportError });
 registerDepreciationCommand(program, { palette: c, shutdown, reportError });
 registerBatchCommand(program, { palette: c, shutdown, reportError });
 registerClosingCommand(program, { palette: c, shutdown, reportError });
