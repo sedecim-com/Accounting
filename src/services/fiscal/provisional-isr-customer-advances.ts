@@ -2,7 +2,7 @@ import Decimal from 'decimal.js';
 import type pg from 'pg';
 import { AccountingError } from '../../utils/errors.js';
 import { getPolicy, type PolicyContext } from '../policy/policy-service.js';
-import { predicadoSinCierre } from '../reporting/criterio-cierre.js';
+import { queryTreatedAdvanceNetByEntry } from '../reporting/report-service.js';
 
 // ============================================================
 // THE CUSTOMER ADVANCES COLLECTED, IN THE PROVISIONAL ISR (#308, MNE-001-914)
@@ -70,7 +70,8 @@ export interface TreatedAdvances {
 /**
  * The lines on `accountIds` of the treated receipts' own entries between two
  * dates, and of the mirrors that reverse them, closing entries excluded as
- * the balance excludes them. Entity-scoped in the SQL, the receipt included.
+ * the balance excludes them. The sum is the report layer's (MNE-001-622),
+ * read on the builder's client.
  */
 export async function treatedAdvancesInRange(
   client: pg.PoolClient,
@@ -81,23 +82,7 @@ export async function treatedAdvancesInRange(
 ): Promise<TreatedAdvances> {
   const byAccount: TreatedAdvances['byAccount'] = new Map();
   if (accountIds.length === 0) return { byAccount };
-  const { rows } = await client.query<{ account_id: string; entry_id: string; net: string; credit: string }>(
-    `SELECT l.account_id, je.id AS entry_id,
-            SUM(COALESCE(l.credit_amount, 0) - COALESCE(l.debit_amount, 0))::text AS net,
-            SUM(COALESCE(l.credit_amount, 0))::text AS credit
-       FROM journal_entry_lines l
-       JOIN journal_entries je ON je.id = l.journal_entry_id
-       LEFT JOIN journal_entries o ON o.id = je.reverses_entry_id AND o.entity_id = $1
-       JOIN customer_payments cp ON cp.id = COALESCE(o.source_id, je.source_id) AND cp.entity_id = $1
-                                AND cp.advance_factor_type IS NOT NULL
-      WHERE je.entity_id = $1 AND je.status = 'posted'
-        AND je.entry_date >= $2::date AND je.entry_date <= $3::date
-        AND COALESCE(o.source_type, je.source_type) = ANY($5::text[])
-        AND l.account_id = ANY($4::uuid[]) ${predicadoSinCierre()}
-      GROUP BY l.account_id, je.id
-      ORDER BY je.id`,
-    [entityId, from, through, [...accountIds], TREATED_RECEIPT_SOURCES]
-  );
+  const rows = await queryTreatedAdvanceNetByEntry(entityId, accountIds, TREATED_RECEIPT_SOURCES, from, through, client);
   for (const r of rows) {
     const a = byAccount.get(r.account_id) ?? { net: new Decimal(0), credit: new Decimal(0), entryIds: [] };
     byAccount.set(r.account_id, { net: a.net.plus(r.net), credit: a.credit.plus(r.credit), entryIds: [...a.entryIds, r.entry_id] });
