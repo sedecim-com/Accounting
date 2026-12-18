@@ -286,11 +286,32 @@ describe('payroll_wages_recognition = on_payment_date', () => {
   });
 });
 
+const LOOP_HEADER = 'FOR t IN SELECT id FROM tenants LOOP';
+const ENTITY_FILTER = 'WHERE EXISTS (SELECT 1 FROM payroll_account_mapping m WHERE m.entity_id = le.id)';
+
+/**
+ * The migration's text bounded to this fixture, as serie-y-refresco-r3 does
+ * for 043 (#846, #848). As shipped it walks every tenant of the database, and
+ * the suite's role bypasses RLS, so each tenant's pass also visits every
+ * entity: the work grows with the whole suite, and its inserts can wait on
+ * rows another spec holds in an open transaction. Under CI's load it outgrew
+ * the 60 s budget. Two textual edits bound it: the loop visits only this
+ * tenant and the entity loop only this entity. If the text stops matching,
+ * the split counts fail loudly instead of walking the whole database again.
+ */
+function scopedToFixture(sql: string): string {
+  expect(sql.split(LOOP_HEADER)).toHaveLength(2);
+  expect(sql.split(ENTITY_FILTER)).toHaveLength(2);
+  return sql
+    .replace(LOOP_HEADER, `FOR t IN SELECT id FROM tenants WHERE id = '${f.tenantId}' LOOP`)
+    .replace(ENTITY_FILTER, `${ENTITY_FILTER} AND le.id = '${f.entityId}'`);
+}
+
 describe('the migration maps the three buckets of an entity seeded before them', () => {
   it('maps wages_payable, isn_expense and isn_payable, and not to an account of another name', async () => {
     const dir = 'src/database/migrations';
     const file = readdirSync(dir).find((n) => n.endsWith('_the_pay_run_entry_maps_wages_payable_and_the_isn.sql'));
-    const sql = readFileSync(join(dir, String(file)), 'utf-8');
+    const sql = scopedToFixture(readFileSync(join(dir, String(file)), 'utf-8'));
     const client = await getClient();
     const mapped = async (): Promise<Record<string, string>> =>
       Object.fromEntries(
