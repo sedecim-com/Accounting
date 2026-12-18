@@ -16,7 +16,7 @@ import {
   US_PAYROLL_ACCOUNTS,
 } from '../../../src/services/payroll/common/payroll-account-mapping-seed.js';
 import { BASE_CHART_MX, ESTRATO_FISCAL_NEUTRO } from '../../../src/services/accounting/chart-seed.js';
-import { REQUIRED_ACCOUNTS } from '../../../src/services/xml-ingestion/account-roles-seed.js';
+import { REQUIRED_ACCOUNTS, cuentasRequeridasPara } from '../../../src/services/xml-ingestion/account-roles-seed.js';
 
 // ============================================================
 // payroll_account_mapping had a reader (gl-posting-service) and NO writer
@@ -84,13 +84,15 @@ describe('every bucket the posting engine can ask for is mapped', () => {
     }
     const seededUs = new Set(US_PAYROLL_ACCOUNTS.map((a) => a.code));
     const neutro = new Set(ESTRATO_FISCAL_NEUTRO.map((a) => a.code));
+    // 2160 «Sueldos por Pagar» (MNE-001-941): account-roles-seed creates it in every chart.
+    const rolesUs = new Set(cuentasRequeridasPara(false).map((a) => a.code));
     for (const code of Object.values(US_BUCKET_MAP)) {
       // El banco se reusa en vez de declararse, igual que en México.
       // Pero es el del estrato NEUTRO (1115), no el 1111 mexicano: desde que
       // el catálogo base ramifica por país, una entidad estadounidense no
       // recibe una cuenta denominada en pesos.
       expect(
-        seededUs.has(code) || neutro.has(code),
+        seededUs.has(code) || neutro.has(code) || rolesUs.has(code),
         `US code ${code} has no source`
       ).toBe(true);
     }
@@ -118,8 +120,8 @@ describe('seedPayrollAccountMapping', () => {
     const result = await seedPayrollAccountMapping(ENTITY, TENANT, 'MX', USER, { client: mockClient as never });
     // 1111 y 2130 ya estaban; las seis cuentas de nómina no. La 6118 nació en
     // F08a para el subsidio al empleo entregado que un despacho decide
-    // absorber en vez de acreditar.
-    expect(result.accountsCreated).toEqual(['2165', '2175', '2185', '6110', '6115', '6118']);
+    // absorber en vez de acreditar. 6119 y 2137, el ISN de la póliza (MNE-001-941).
+    expect(result.accountsCreated).toEqual(['2165', '2175', '2185', '6110', '6115', '6118', '6119', '2137']);
   });
 
   it('creates nothing when the chart already carries every account', async () => {
@@ -183,9 +185,10 @@ describe('seedPayrollAccountMapping', () => {
     // Tres códigos se REUSAN en vez de crearse: 1111 y 2130 del catálogo base,
     // y 2170 «IMSS por Pagar» de account-roles-seed. Los tres pueden faltar en
     // una llamada suelta como ésta; en el alta real no faltan, porque
-    // ensureEntityAccounting corre las dos semillas antes que ésta.
+    // ensureEntityAccounting corre las dos semillas antes que ésta. Lo mismo
+    // 2160 «Sueldos por Pagar», también de account-roles-seed (MNE-001-941).
     expect(result.bucketsUnmappable.map((b) => b.bucket).sort())
-      .toEqual(['cash_payroll', 'imss_payable', 'isr_payable']);
+      .toEqual(['cash_payroll', 'imss_payable', 'isr_payable', 'wages_payable']);
     expect(result.bucketsUnmappable.find((b) => b.bucket === 'cash_payroll')?.code).toBe('1111');
     expect(result.bucketsUnmappable.find((b) => b.bucket === 'imss_payable')?.code).toBe('2170');
     // Everything this seeder creates itself still got mapped.
@@ -194,7 +197,7 @@ describe('seedPayrollAccountMapping', () => {
   });
 
   it('leaves nothing unmappable on a chart that has the reused codes', async () => {
-    arrange(['1111', '2130', '2170'], []);
+    arrange(['1111', '2130', '2170', '2160'], []);
     const result = await seedPayrollAccountMapping(ENTITY, TENANT, 'MX', USER, { client: mockClient as never });
     expect(result.bucketsUnmappable).toEqual([]);
     expect(result.bucketsMapped.sort()).toEqual(Object.keys(MX_BUCKET_MAP).sort());

@@ -947,6 +947,8 @@ export const EN = {
     'The policy isn_estado_que_causa is set to "{value}" and this engine only understands {known}. None is chosen for you: that answer decides which state the ISN is declared to, and applying the default as if it were your criterion is how a firm ends up owing a state for years. Correct it with `mnemosine pending define isn_estado_que_causa <{choices}>`.',
   'error.VALIDATION_ERROR.payroll.policy.us_federal_deposit_schedule':
     'The policy us_federal_deposit_schedule is set to "{value}" and this engine only understands {known}. None is chosen for you: that answer decides whether the Form 941 taxes of a payday are due within the week or by the 15th of the following month, and a deposit dated by the wrong schedule is late. Correct it with `mnemosine pending define us_federal_deposit_schedule <{choices}>`.',
+  'error.VALIDATION_ERROR.payroll.policy.payroll_wages_recognition':
+    'The policy payroll_wages_recognition is set to "{value}" and this engine only understands {known}. None is chosen for you: that answer decides on which date a pay run\'s wages are expensed and whether its net is owed in wages payable. Correct it with `mnemosine pending define payroll_wages_recognition <{choices}>`.',
   'error.VALIDATION_ERROR.payroll.policy.us_supplemental_wage_method':
     'The policy us_supplemental_wage_method is set to "{value}" and this engine only understands {known}. None is chosen for you: that answer decides how much federal income tax a bonus or a commission withholds, and a figure by the wrong method is one the worker and the IRS see. Correct it with `mnemosine pending define us_supplemental_wage_method <{choices}>`.',
   // the employer liability
@@ -1035,6 +1037,10 @@ export const EN = {
     '{concept}: the file declares {file} and the recorded liability says {ledger} (difference {difference}). If a period crosses the month end and its liability was recorded before the split by contribution days, that row carries it whole in one month: `npm run backfill:straddling-liabilities -- --tenant <id>` splits it',
   'error.PAYROLL_ACCOUNT_MAPPING_MISSING.subsidy_in_cash':
     'Missing payroll_account_mapping for bucket: {bucket}. The run handed over {amount} of employment subsidy in cash and the policy subsidio_al_empleo_entregado_registro says to record it as {value}.',
+  'error.PAYROLL_ACCOUNT_MAPPING_MISSING.wages_payable':
+    'Missing payroll_account_mapping for bucket: {bucket}. The policy {policy} says {value}, so the net pay is owed in wages payable until its payment. Map the bucket to your wages payable account, or answer `mnemosine pending define {policy} on_payment_date`.',
+  'error.PAYROLL_ACCOUNT_MAPPING_MISSING.isn':
+    'Missing payroll_account_mapping for bucket: {bucket}. The run accrued {amount} of ISN for {state}, and its entry carries the ISN expense and its liability by state. Map isn_expense and isn_payable.',
   'error.EMPLOYMENT_SUBSIDY_PERIOD_UNSUPPORTED':
     'There is no employment subsidy rule for the period "{frequency}": the decree prorates by days over 30.4, and only the week (7), the fortnight (15) and the month have an art. 96 tariff to credit it against. Set the payroll up as weekly, fortnightly or monthly.',
   'error.ISR_TARIFF_PERIOD_UNSUPPORTED':
@@ -3658,6 +3664,14 @@ export const EN = {
   'policy.received_credit_note_spread.option.hold': 'Hold it: the note waits and names its bills until someone decides',
   'policy.received_credit_note_spread.option.pro_rata_by_total': 'In proportion to each bill\'s total, the last bill taking the remainder cent',
   'policy.received_credit_note_spread.option.oldest_first': 'Oldest bill first: each takes all it owes before the next',
+  'policy.payroll_wages_recognition.question': 'Is the net pay of a pay run owed from the end of its period, or booked only when it is paid?',
+  'policy.payroll_wages_recognition.impact': 'Governs the entry of `pay-run post`. With "accrue_at_period_end" the entry is dated on the period end and credits the net pay to wages payable, and a second entry on the pay date pays it from the bank. With "on_payment_date" one entry on the pay date credits the net to the bank. The gross, the withholdings, the employer contributions and the ISN are the same either way; what moves is the date of the expense.',
+  'policy.payroll_wages_recognition.rationale': 'NIF D-3 books the payroll as it is earned: wages and the employer burden, payroll tax included, against wages payable ("Nómina devengada: Cargo Sueldos y salarios (+ carga social: IMSS patronal, Infonavit, SAR, impuesto sobre nómina) · Abono Sueldos por pagar"). The work of a period is done on its last day, so its expense and its debt belong to that date even when the money leaves later. It is the conservative answer: it recognizes the liability sooner.',
+  'policy.payroll_wages_recognition.why': 'A fortnight paid two days after it ends, or a month paid on the first day of the next, is one payroll with two possible dates in the ledger.',
+  'policy.payroll_wages_recognition.what': 'When you post a pay run I date its entry and credit its net as you choose here; at the period end, I add the entry of its payment on the pay date.',
+  'policy.payroll_wages_recognition.if_skipped': 'The run entry is dated on the period end and its net is owed in wages payable until the payment entry on the pay date.',
+  'policy.payroll_wages_recognition.option.accrue_at_period_end': 'At the period end: the net is owed in wages payable until its payment cancels it',
+  'policy.payroll_wages_recognition.option.on_payment_date': 'On the pay date: one entry, the net straight to the bank',
 
   'policy.employment_subsidy_paid_treatment.question':
     'The employment subsidy over the ISR that was handed to the worker in cash (the rule before 1 May 2024): a receivable from the tax authority or an expense of the firm?',
@@ -12643,6 +12657,7 @@ export const EN = {
     'without going through review. A posted entry is only undone by a reversal. Continue?',
   'payrun.post.aborted': 'Nothing changed: the entry was not posted.',
   'payrun.post.dry_run': 'Dry run: the entry of run {id} balances (debits {debits} = credits {credits}); nothing was written.',
+  'payrun.post.payment': 'The net pay of {net} is owed from {owed} and paid on {paid}: its payment is a second entry, below.',
   'payrun.post.drafted': 'Entry of run {id} left as draft {draft}: approve it with `mnemosine review`.',
   'payrun.post.posted': 'Entry of run {id} posted as {number}.',
   'payrun.post.repeated': 'The entry of run {id} was already written under this key: the recorded result is shown.',
