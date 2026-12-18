@@ -239,6 +239,9 @@ export const EN = {
   'error.ENTRY_VOID.post': 'Cannot post a voided entry',
   'error.PERIOD_NOT_FOUND.posting': 'Fiscal period not found while posting',
   'error.PERIOD_CLOSED.in_flight': "{period} is '{status}': it closed while this entry was in flight; nothing was posted",
+  /** MNE-001-868: what `soft_close_posting` does not take into a soft-closed period; the remedy follows the answer. */
+  'error.PERIOD_CLOSED.soft_close':
+    '{period} is in soft close and {policy} is "{value}": {value, select, nothing {no entry posts into it until it is reopened} other {only adjusting and closing entries and the entries an engine computes post into it, and this one is a {type} entry}}. Reopen the period (mnemosine period reopen "{period}" --reason ...){value, select, nothing { or answer {policy} otherwise in the panel} other { or post it as an adjusting entry (--type adjusting)}}; nothing was posted.',
   'error.ENTRY_NOT_POSTED':
     "Only posted entries can be reversed; {entry} is '{status}' and never touched the ledger — reject or void it instead",
   'error.ALREADY_REVERSED': 'Entry {entry} already has a reversal — reversing again would corrupt balances',
@@ -3156,6 +3159,56 @@ export const EN = {
     'Block: refuse the close until the revaluation is run',
   'policy.fx_revaluation_missing_at_close.option.warn':
     'Warn: close it and name the balances not revalued',
+  'policy.previous_period_open_at_close.question':
+    'A period is being closed while an earlier one is still open, or was reopened: can it be closed?',
+  'policy.previous_period_open_at_close.impact':
+    'Governs the box previous-period-closed of the close checklist; period-close.ts reads it for every period it checks, and close, close --hard and the verify-checklist step of closing run all read the checklist. The box is red while a period of the entity that starts before this one is not soft_close, hard_close or locked (an open, future or reopened one), and it names the oldest. With "block" the soft close, the hard close and closing run are refused naming that period. With "warn" they go through and the checklist warns.',
+  'policy.previous_period_open_at_close.rationale':
+    'The close carries a period\'s balances into the next one: closing a later period while an earlier one still takes entries seals figures the earlier one can still change, and the earlier checklist is then judged after the later one sealed its own. Invariant 6 of AGENTS.md makes this fork the firm\'s (some firms close strictly in order, some close a month ahead and adjust the earlier one later), and refusing the out-of-order close, unless the firm answers otherwise, is the conservative option of ADR-0006; warning is for a firm that closes ahead and adjusts the earlier period afterwards.',
+  'policy.previous_period_open_at_close.why':
+    'Some firms close strictly in order, and others close a month ahead and adjust the earlier one later. I need to know whether a period can be closed while an earlier one is still open.',
+  'policy.previous_period_open_at_close.what':
+    'With "block" I refuse the close and name the oldest earlier period still open. With "warn" I close it and the checklist names that period.',
+  'policy.previous_period_open_at_close.if_skipped':
+    'I refuse to close a period while an earlier one is still open.',
+  'policy.previous_period_open_at_close.option.block':
+    'Block: refuse the close until the earlier period is closed',
+  'policy.previous_period_open_at_close.option.warn':
+    'Warn: close it out of order and name the earlier period',
+  'policy.bank_reconciliation_missing_at_close.question':
+    'A period ends with a bank account that no reconciliation session covers: can it be closed?',
+  'policy.bank_reconciliation_missing_at_close.impact':
+    'Governs the box bank-reconciled of the close checklist; period-close.ts reads it for every period it checks, and close, close --hard and the verify-checklist step of closing run all read the checklist. The box is red while an active bank account of the entity has no reconciliation session in balanced, approved or posted that starts on or before the period\'s first day and ends on or after its last. With "block" the soft close, the hard close and closing run are refused naming each such account. With "warn" they go through and the checklist warns. An entity with no bank account is not blocked under either answer: the box says it could not verify.',
+  'policy.bank_reconciliation_missing_at_close.rationale':
+    'A reconciliation session closed as balanced, then approved or posted, is, as the banking manual of this system carries it, the evidence that a bank account was checked against the bank for the period the session covers. A period sealed with an account nobody checked keeps cash figures nobody verified, and the seal is undone only by reopening the period. Invariant 6 of AGENTS.md makes this fork the firm\'s, and refusing the close until each account is reconciled, unless the firm answers otherwise, is the conservative option of ADR-0006; warning is for a firm that reconciles apart from the close and reviews what the checklist names.',
+  'policy.bank_reconciliation_missing_at_close.why':
+    'Some firms reconcile every bank account before they close a month, and others close first and reconcile when the statement arrives. I need to know whether a period with a bank account not reconciled can be closed.',
+  'policy.bank_reconciliation_missing_at_close.what':
+    'With "block" I refuse the close and name each bank account with no session that covers the period. With "warn" I close it and the checklist names them.',
+  'policy.bank_reconciliation_missing_at_close.if_skipped':
+    'I refuse to close a period with a bank account that no reconciliation session covers.',
+  'policy.bank_reconciliation_missing_at_close.option.block':
+    'Block: refuse the close until each bank account is reconciled for the period',
+  'policy.bank_reconciliation_missing_at_close.option.warn':
+    'Warn: close it and name the accounts not reconciled',
+  'policy.soft_close_posting.question':
+    'A soft-closed period has passed its checklist: what can still be posted into it?',
+  'policy.soft_close_posting.impact':
+    'Governs what posting takes into a period in soft_close; posting.ts reads it on entry post, on every entry an engine creates and posts, and validation.ts reads it for entry check. With "adjustments_and_engines" an entry typed adjusting or closing posts, and so does an entry an engine of the system computed (a document, the closing revaluation, the accruals, depreciation, the mirror of a reversal); any other entry a person wrote, an imported batch or an approved AI draft among them, is refused naming the period, this key and the remedy. With "anything_with_warning" every entry posts and the validator warns, as before this key. With "nothing" no entry posts until the period is reopened. The year-end entries the hard close itself posts are never refused. hard_close and locked refuse everything and a future period warns, whatever the answer.',
+  'policy.soft_close_posting.rationale':
+    'NIF A-1, chapter 20 (accrual), as the validation manual of this system carries it for the period rule, books each effect in the period where it belongs, and the close is the internal control that says a period was reviewed. A soft close is that review: an entry a person writes into the month afterwards changes figures the checklist already passed, and the stored checklist no longer describes the month. Taking only adjusting and closing entries and the entries an engine computes, unless the firm answers otherwise, is the conservative option of ADR-0006; "anything_with_warning" is for a firm that keeps the month open to every entry until the hard close, and "nothing" for one that reopens the month for any change.',
+  'policy.soft_close_posting.why':
+    'A soft close says the month passed its checklist, but the month can still take entries until the hard close. Firms differ on what may still enter: only the adjustments, everything, or nothing. I need to know what a soft-closed month takes.',
+  'policy.soft_close_posting.what':
+    'With "adjustments_and_engines" I post adjusting and closing entries and the entries an engine computes, and refuse the rest naming the period. With "anything_with_warning" I post everything and warn. With "nothing" I refuse every entry until the period is reopened.',
+  'policy.soft_close_posting.if_skipped':
+    'I take only adjusting and closing entries and the entries an engine computes into a soft-closed period.',
+  'policy.soft_close_posting.option.adjustments_and_engines':
+    'Adjustments and engines: adjusting and closing entries and the engines\' entries post; the rest is refused',
+  'policy.soft_close_posting.option.anything_with_warning':
+    'Anything, with a warning: every entry posts and the validator warns',
+  'policy.soft_close_posting.option.nothing':
+    'Nothing: no entry posts until the period is reopened',
 
   'policy.fx_conversion_cent_difference.question':
     'A foreign-currency document is converted line by line and its lines miss its converted total by a cent: where does that cent go?',

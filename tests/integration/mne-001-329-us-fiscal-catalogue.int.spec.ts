@@ -1,5 +1,7 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
-import { acceptSealOverUnsealedMonths, crearInquilino, fechaEnPeriodo, type Fixture } from './helpers/tenant-fixture.js';
+import {
+  acceptSealOverUnsealedMonths, closeOverEarlierOpenPeriods, crearInquilino, fechaEnPeriodo, type Fixture,
+} from './helpers/tenant-fixture.js';
 import { query, closeDatabase, enterTenant } from '../../src/database/connection.js';
 import { createJournalEntry, drainAttestations } from '../../src/services/accounting/posting.js';
 import { softClosePeriod, hardClosePeriod } from '../../src/services/accounting/period-close.js';
@@ -122,6 +124,9 @@ describe('the annual close of the US entity sweeps to 3200 with no answer in the
     await entry(us, 'State income tax', '6420', '2132', '300.00');
 
     await acceptSealOverUnsealedMonths(us);
+    // The seal closes period 13 over months never closed: not the order
+    // under test (MNE-001-950).
+    await closeOverEarlierOpenPeriods(us);
     await softClosePeriod(us.periodos[12], us.entityId, us.userId);
     await hardClosePeriod(us.periodos[12], us.entityId, us.userId);
 
