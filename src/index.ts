@@ -19,6 +19,7 @@ import { metricsMiddleware, metricsHandler } from './api/rest/middleware/metrics
 import { correlationIdMiddleware, enrichLogContextMiddleware } from './api/rest/middleware/correlation.js';
 import { negotiateLocale } from './api/rest/middleware/locale.js';
 import { logger } from './utils/logger.js';
+import { safeErrorLog } from './utils/safe-error-log.js';
 
 // Route imports. La tabla del prefijo autenticado vive en montajes.ts para
 // que la prueba del censo de riesgo monte EXACTAMENTE lo que monta esto.
@@ -297,7 +298,7 @@ async function start(): Promise<void> {
       logger.info('shutdown_complete');
       process.exit(0);
     } catch (err) {
-      logger.error('shutdown_error', { error: err instanceof Error ? err.message : String(err) });
+      logger.error('shutdown_error', { error: err instanceof Error ? safeErrorLog(err).message : String(err) });
       process.exit(1);
     }
   };
@@ -309,7 +310,7 @@ async function start(): Promise<void> {
 // importing this module to call bootstrap() must not open a port.
 if (typeof require !== 'undefined' && typeof module !== 'undefined' && require.main === module) {
   start().catch((err) => {
-    logger.error('bootstrap_failed', { error: err instanceof Error ? err.message : String(err), stack: err instanceof Error ? err.stack : undefined });
+    logger.error('bootstrap_failed', { error: err instanceof Error ? safeErrorLog(err).message : String(err), stack: err instanceof Error ? safeErrorLog(err).stack : undefined });
     process.exit(1);
   });
 }
