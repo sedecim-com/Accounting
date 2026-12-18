@@ -536,7 +536,7 @@ external:
     # aguinaldo 002, ptu 003, overtime 019 (TipoHoras 01), overtime_triple 019 (02),
     # sunday_premium 020, prima_vacacional 021, commission 028; another type takes the key
     # stored on its line. A 019 line writes HorasExtra from its `hours` and its new `days`
-    # (paycheck_earnings.days, migration 400; POST .../calculate takes `days` on a line, a
+    # (paycheck_earnings.days, migration 393; POST .../calculate takes `days` on a line, a
     # whole number from 1 to the period's days, or 422 payroll.earning_days_invalid).
     # TotalSueldos, TotalSeparacionIndemnizacion and TotalJubilacionPensionRetiro add up their
     # keys. POST /v1/payroll/paychecks/:id/cfdi-nomina answers 422

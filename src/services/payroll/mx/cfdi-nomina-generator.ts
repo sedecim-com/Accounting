@@ -527,7 +527,7 @@ export interface StoredPerception extends StoredIsrEarning {
   description: string | null;
   /** NUMERIC: the hours an overtime line pays. */
   hours: string | null;
-  /** The days on which those hours were worked (migration 400). */
+  /** The days on which those hours were worked (migration 393). */
   days: number | null;
 }
 
