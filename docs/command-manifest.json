@@ -2650,7 +2650,7 @@
       "agent": false,
       "draft_only": false,
       "idempotency_key": {"behaviour":"not-offered"},
-      "locality": null,
+      "locality": {"remote":"server","file_inputs":[],"file_outputs":["output"],"interactive":false,"long_running":false},
       "arguments": [
         {"name":"kind","type":"string","required":true},
         {"name":"year","type":"string","required":true}

@@ -13,7 +13,7 @@ Notes for the agent:
   config file (./mnemosine.config.json before ~/.mnemosine/config.json).
 - It is listed only on the root help below, but the long spelling
   `--tenant <uuid>` is taken before AND after any subcommand. The short
-  spelling is `-T` at the root and `-t` on the 291 of 460 subcommands
+  spelling is `-T` at the root and `-t` on the 292 of 462 subcommands
   that declare it; the rest answer `-t` with "unknown option", so prefer the
   long spelling and you never have to check.
 - A tenant that is not a UUID exits 2, whichever of the three sources
@@ -8497,6 +8497,7 @@ Commands:
   explain|explicar [options] <code>         Print the offending rows of one check (ids, amounts, dates) and the exact command that fixes it
   run|ejecutar [options] [period]           Conduct the close: accrue, amortize, depreciate, revalue foreign balances, verify the checklist, soft-close and hard-close, in that order
   fx|cambio                                 Foreign currency at the close
+  attestation|atestacion                    The attestations a person signs before the fiscal year is sealed
   pack|paquete                              The dossier of a close: generate it, and verify that its figures still reproduce
   help [command]                            display help for command
 ```
@@ -8575,7 +8576,7 @@ Print the offending rows of one check (ids, amounts, dates) and the exact
 command that fixes it
 
 Arguments:
-  code                                     check code, one of: previous-period-closed, entries-posted, bank-reconciled, bank-variance-frozen, bank-items-overdue, bank-lines-unexplained, invoices-reviewed, fees-without-withholding, depreciation-posted, prepaid-amortized, deferred-revenue-recognized, benefits-accrued, fx-revalued, trial-balance, ledger-integrity, rep-parked, rep-missing, sat-agrupador-missing, ar-subledger-delta, ap-subledger-delta, withholding-accounts-layout, sat-census-missing, year-months-sealed
+  code                                     check code, one of: previous-period-closed, entries-posted, bank-reconciled, bank-variance-frozen, bank-items-overdue, bank-lines-unexplained, invoices-reviewed, fees-without-withholding, depreciation-posted, prepaid-amortized, deferred-revenue-recognized, benefits-accrued, fx-revalued, trial-balance, ledger-integrity, rep-parked, rep-missing, sat-agrupador-missing, ar-subledger-delta, ap-subledger-delta, withholding-accounts-layout, sat-census-missing, year-months-sealed, year-months-revalued-accrued, year-attestations-signed
 
 Options:
   -e, --entity <idOrName>                  legal entity to operate on (defaults to the active one)
@@ -8695,6 +8696,52 @@ Examples:
   mnemosine closing fx revalue 2026-08 --dry-run
   # Post it: one adjusting entry on August 31st and its mirror on September 1st.
   mnemosine closing fx revalue 2026-08 --yes
+```
+
+### `mnemosine closing attestation` (alias: atestacion)
+
+```
+Usage: mnemosine closing attestation|atestacion [options] [command]
+
+The attestations a person signs before the fiscal year is sealed
+
+Options:
+  -h, --help                                display help for command
+
+Commands:
+  record|registrar [options] <kind> <year>  Sign an attestation the seal of the fiscal year waits for: going_concern (NIF A-2), subsequent_events (NIF B-13) or inflationary_environment (NIF B-10). Each signature is kept; a newer one stands beside it
+  help [command]                            display help for command
+```
+
+#### `mnemosine closing attestation record` (alias: registrar)
+
+```
+Usage: mnemosine closing attestation record|registrar [options] <kind> <year>
+
+Sign an attestation the seal of the fiscal year waits for: going_concern (NIF
+A-2), subsequent_events (NIF B-13) or inflationary_environment (NIF B-10). Each
+signature is kept; a newer one stands beside it
+
+Arguments:
+  kind                                     going_concern, subsequent_events or inflationary_environment
+  year                                     the fiscal year attested: 2026
+
+Options:
+  --text <statement>                       the statement signed, in your words: the system evaluates none of the three
+  -e, --entity <idOrName>                  legal entity to operate on (defaults to the active one)
+  -t, --tenant <id>                        tenant (firm) whose data to scope to
+  -u, --user <email>                       acting user, for attribution and permissions
+  --format <table|json|ndjson|csv|tsv|md>  output format (default: "table")
+  --json                                   shorthand for --format json
+  -o, --output <path>                      write to a file instead of stdout
+  --fields [names]                         comma-separated columns; with no value, lists the available ones
+  -q, --quiet                              identifiers only, one per line, for piping
+  -y, --yes                                skip the confirmation prompt
+  -h, --help                               display help for command
+
+Examples:
+  mnemosine closing attestation record going_concern 2026 --text "No material uncertainty about going concern for the next 12 months."
+  mnemosine closing attestation record inflationary_environment 2026 --text "Cumulative INPC inflation of 2024-2026 verified: non-inflationary environment."
 ```
 
 ### `mnemosine closing pack` (alias: paquete)

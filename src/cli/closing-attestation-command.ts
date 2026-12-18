@@ -58,6 +58,8 @@ export function registerClosingAttestation(
   declareRisk(attest, {
     risk: 'escritura',
     agent: false,
+    remote: 'server',
+    fileOutputs: ['output'],
     writes: 'year_close_attestations (one append-only row: who signs, when, the statement and its norm)',
   });
   attest.addHelpText('after', () => `\n${t('help.closing.attestation.record.footer')}\n`);
