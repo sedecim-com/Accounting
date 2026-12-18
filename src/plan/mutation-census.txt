@@ -798,7 +798,7 @@ mirror	disk	E0.1 cross-tenant-query-returns-nothing	src/database/scope.ts	el bra
 mirror	disk	E0.1 informe-firmado-al-archivar	src/services/reporting/report-service.ts	el defecto original, tal cual: el filtro por is_active en el estado de resultados. Su HAVING ya deja fuera la cuenta sin actividad, así que este filtro sólo puede borrar una que SÍ se movió — y borra el ingreso de un ejercicio ya firmado
 mirror	disk	E0.1 informe-firmado-al-archivar	src/services/reporting/criterio-archivadas.ts	el rescate convertido en filtro. Mata las DOS propiedades de la balanza a la vez: la cuenta archivada con movimiento desaparece (is_active=false anula el AND) y la cuenta activa sin movimiento también (no hay EXISTS que la respalde)
 mirror	disk	E0.1 opening-balance-matches-source	src/services/accounting/opening-balance.ts	el dinero contado dos veces: el Anexo 24 declara el mayor INCLUYENDO sus subcuentas, así que postear lo declarado en vez del residuo duplica cada nivel del árbol. Suma bien las hojas y miente en los padres, que es exactamente lo que un cotejo por totales no ve
-mirror	disk	E0.1 opening-balance-matches-source	src/services/accounting/opening-balance.ts	la apertura cae el día del corte y no el siguiente: el asiento se va al ejercicio VIEJO, que en una migración no existe en este sistema
+mirror	disk	E0.1 opening-balance-matches-source	src/services/accounting/opening-balance.ts	the cutoff read one month early: the load looks for a fiscal year that starts on the first day of the cutoff month, finds none, and nothing is posted (MNE-001-1216 dates the opening on the cutoff day itself, in the previous year it seals)
 mirror	disk	E0.1 opening-balance-matches-source	src/services/accounting/opening-balance.ts	cargo y abono intercambiados. El asiento sigue cuadrando —todo se invierte a la vez— y el mayor lo acepta: sólo la balanza publicada delata que el activo quedó de abono
 mirror	disk	E0.1 opening-balance-matches-source	src/services/accounting/sat-chart-import.ts	la naturaleza que el archivo declara, leída al revés. La capa 1 es la que le dice al mayor de qué signo es cada cuenta, y con ella invertida la balanza que publicamos sale con el signo cambiado en las diecisiete
 mirror	disk	E0.1 opening-balance-matches-source	src/services/reporting/report-service.ts	the roll-up stops adding the subaccounts: «100 Activo» goes back to its own zero while the source file declares 232 000 for it (#323)
@@ -1316,7 +1316,7 @@ anchor	src/plan/criteria/e2-1.ts	de: ` "script-src 'self'",`,
 anchor	src/plan/criteria/e2-1.ts	de: ` "require-trusted-types-for 'script'",`,
 anchor	src/plan/criteria/e2-1.ts	de: 'node.textContent = child;',
 anchor	src/plan/criteria/e2-1.ts	de: '<script type="module" src="/modules/gateway/app/main.js"></script>',
-anchor	src/plan/criteria/e2-1.ts	de: '} as const;',
+anchor	src/plan/criteria/e2-1.ts	de: '// (`keyof typeof EN`, es.ts, TranslationKey), and they stay exact.\n};',
 anchor	src/plan/criteria/e2-1.ts	de: "const TEXT_ATTRIBUTES: ReadonlySet<string> = new Set(['class', 'id', 'scope', 'lang', 'role']);",
 anchor	src/plan/criteria/e2-1.ts	de: ' if (!isAllowedAttribute(name, value)) throw new RejectedAttribute(name);',
 anchor	src/plan/criteria/e2-1.ts	de: " if (name === 'href') return SAFE_HREF.test(value) || value === SIGN_IN_PATH;",
