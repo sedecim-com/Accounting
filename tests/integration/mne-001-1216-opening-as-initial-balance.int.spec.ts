@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
-import { crearInquilino, crearEntidadHermana, reopenOpeningMonth, type Fixture } from './helpers/tenant-fixture.js';
+import { crearInquilino, crearEntidadHermana, reopenOpeningMonth, closeReopenedOpeningMonths, type Fixture } from './helpers/tenant-fixture.js';
 import { query, closeDatabase, enterTenant } from '../../src/database/connection.js';
 import {
   createJournalEntry,
@@ -156,6 +156,7 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
+  await closeReopenedOpeningMonths();
   await drainAttestations(3000);
   await closeDatabase();
 });

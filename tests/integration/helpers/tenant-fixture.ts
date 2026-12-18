@@ -1,8 +1,8 @@
 import { v4 as uuidv4 } from 'uuid';
-import { query, withTransaction, enterTenant } from '../../../src/database/connection.js';
+import { query, withTransaction, enterTenant, withTenant } from '../../../src/database/connection.js';
 import { ensureEntityAccounting } from '../../../src/services/accounting/entity-accounting.js';
 import { getPolicy, resolvePolicy, seedPolicies } from '../../../src/services/policy/policy-service.js';
-import { reopenClosedPeriod } from '../../../src/services/accounting/fiscal-calendar-service.js';
+import { reopenClosedPeriod, restorePeriodStatus } from '../../../src/services/accounting/fiscal-calendar-service.js';
 
 /**
  * Inquilino desechable por archivo de prueba: tenant, organización, entidad,
@@ -255,7 +255,31 @@ export async function reopenOpeningMonth(f: Pick<Fixture, 'entityId' | 'userId'>
     [f.entityId]
   );
   await reopenClosedPeriod(f.entityId, r.rows[0].id, f.userId, 'MNE-001-1216: load the opening again');
+  reopenedOpeningMonths.push({ entityId: f.entityId, periodId: r.rows[0].id, userId: f.userId });
   return r.rows[0].id;
+}
+
+const reopenedOpeningMonths: Array<{ entityId: string; periodId: string; userId: string }> = [];
+
+/**
+ * Closes again every month reopenOpeningMonth left open in this file, so the
+ * next spec file in the same database does not inherit it: doctor's
+ * reopened-periods check reads every entity (aud3-silencios asserts it says
+ * «none left open»). Soft close, under the entity's own tenant (MNE-001-1175);
+ * a month a test already closed again is skipped. Call it in afterAll.
+ */
+export async function closeReopenedOpeningMonths(): Promise<void> {
+  for (const m of reopenedOpeningMonths.splice(0)) {
+    const t = await query<{ tenant_id: string; status: string }>(
+      `SELECT le.tenant_id, fp.status FROM fiscal_periods fp JOIN legal_entities le ON le.id = fp.entity_id
+        WHERE fp.id = $1`,
+      [m.periodId]
+    );
+    if (t.rows[0]?.status !== 'open') continue;
+    await withTenant(t.rows[0].tenant_id, () =>
+      restorePeriodStatus(m.entityId, m.periodId, 'soft_close', m.userId, 'MNE-001-1216: spec cleanup')
+    );
+  }
 }
 
 /** Fecha dentro de un periodo abierto del ejercicio del fixture. */

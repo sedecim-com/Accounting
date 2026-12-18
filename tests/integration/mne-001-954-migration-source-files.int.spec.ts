@@ -6,7 +6,7 @@ import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { query, closeDatabase, enterTenant } from '../../src/database/connection.js';
-import { crearInquilino, reopenOpeningMonth, type Fixture } from './helpers/tenant-fixture.js';
+import { crearInquilino, reopenOpeningMonth, closeReopenedOpeningMonths, type Fixture } from './helpers/tenant-fixture.js';
 import { drainAttestations, voidJournalEntry } from '../../src/services/accounting/posting.js';
 import { importSatChart } from '../../src/services/accounting/sat-chart-import.js';
 import { importOpeningBalance } from '../../src/services/accounting/opening-balance.js';
@@ -132,6 +132,7 @@ beforeAll(async () => {
 }, 180_000);
 
 afterAll(async () => {
+  await closeReopenedOpeningMonths();
   if (admin) {
     // The role is a cluster object and outlives the ephemeral database.
     await admin.query(`DROP OWNED BY ${PROBE}`).catch(() => undefined);
