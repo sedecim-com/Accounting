@@ -365,7 +365,7 @@ async function stampHoldingThePaycheck(
 ${parties.employerRegistration === null ? '' : `      <nomina12:Emisor${optionalAttribute('RegistroPatronal', parties.employerRegistration)}/>\n`}      <nomina12:Receptor Curp="${parties.receiverCurp}"${optionalAttribute('NumSeguridadSocial', parties.socialSecurityNumber)}
         FechaInicioRelLaboral="${hireDate}" Antigüedad="${seniority}"
         TipoContrato="${parties.contract}" TipoJornada="${r.tipo_jornada_sat || '01'}"
-        TipoRegimen="${regime}" NumEmpleado="${escapeXml(r.emp_number)}"${optionalAttribute('Puesto', r.puesto?.trim() || null)}${optionalAttribute('RiesgoPuesto', parties.riskClass)}${optionalAttribute('SalarioDiarioIntegrado', parties.integratedWage)}
+        TipoRegimen="${regime}" NumEmpleado="${escapeXml(r.emp_number)}"${optionalAttribute('Puesto', r.puesto?.trim() || null)}${optionalAttribute('RiesgoPuesto', parties.riskClass)}${optionalAttribute('SalarioBaseCotApor', parties.contributionBase)}${optionalAttribute('SalarioDiarioIntegrado', parties.integratedWage)}
         PeriodicidadPago="${paymentPeriodicity}" ClaveEntFed="${parties.workState}"/>
       <nomina12:Percepciones TotalGravado="${totalTaxable.toFixed(2)}" TotalExento="${totalExempt.toFixed(2)}" TotalSueldos="${totalPercepciones.toFixed(2)}">
 ${percepcionesXml}
@@ -599,6 +599,13 @@ type PayRunType = (typeof PAY_RUN_TYPES)[number];
  * (#92, MNE-001-1029): `employees.sbc`, the integrated daily wage the run takes
  * for the IMSS quotas, to two decimals rounded half up, or an item of the
  * refusal naming `employee edit --sbc`. A contract 09 or above states none.
+ *
+ * CONTRACT: the same figure is SalarioBaseCotApor (#1340, MNE-001-1064), the
+ * base the IMSS engines read (`sbc_daily`). The standard (rev. C) declares it
+ * optional and leaves it out of its RegistroPatronal rule; the SAT's filling
+ * guide asks for it when the employer is obliged and excepts asimilados and
+ * whoever is outside LSS arts. 12 and 13 (quoted in payroll.md). So it goes
+ * exactly where the integrated wage goes, and is refused by the same item.
  */
 export function payrollCfdiParties(r: {
   entity_tax_id: string;
@@ -626,6 +633,8 @@ export function payrollCfdiParties(r: {
   riskClass: string | null;
   /** SalarioDiarioIntegrado to two decimals; only with the employer registration. */
   integratedWage: string | null;
+  /** SalarioBaseCotApor: the same SBC, to two decimals; only with the employer registration. */
+  contributionBase: string | null;
   workState: string;
   contract: string;
 } {
@@ -683,6 +692,7 @@ export function payrollCfdiParties(r: {
   // the class. It is `employees.sbc`, the integrated daily wage the run takes for the IMSS quotas (LSS
   // art. 27 builds it from the payments of LFT art. 84 and excludes nine items; the 25-UMA cap of art. 28
   // is the calculators', not the column's). A contract 09 or above, with no registration, states none.
+  // The same item covers SalarioBaseCotApor (MNE-001-1064), which states the same column.
   const wage = subordinate ? present(r.emp_sbc) : '';
   if (subordinate) receiver('payroll.cfdi.party.employee_sbc', wage, positiveAmount(wage));
   receiver('payroll.cfdi.party.employee_work_state', parties.workState, MX_STATE_KEYS.includes(parties.workState));
@@ -697,11 +707,13 @@ export function payrollCfdiParties(r: {
       { missing: missing.map((m) => m.key) }
     );
   }
+  const base = wage === '' ? null : new Decimal(wage).toFixed(2, Decimal.ROUND_HALF_UP);
   // c_RiesgoPuesto is 1 to 5 and 99; the payroll columns keep the class as 01 to 05.
   return {
     ...parties,
     riskClass: riskClass === null || riskClass === '99' ? riskClass : riskClass.slice(1),
-    integratedWage: wage === '' ? null : new Decimal(wage).toFixed(2, Decimal.ROUND_HALF_UP),
+    integratedWage: base,
+    contributionBase: base,
   };
 }
 
