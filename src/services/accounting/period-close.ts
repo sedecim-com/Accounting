@@ -46,9 +46,11 @@ type UnitsCandidate = Pick<
  * despacho pusiera `segregacion_de_funciones` en 'exigir'.
  *
  * Se marca el origen en vez de eximirlos por `entry_type`, porque
- * `entry_type` viaja en el cuerpo de `POST /v1/journal-entries` (el enum
- * admite 'closing') y eximir por él devolvería la misma bandera JSON que este
- * tramo cierra. `source_type` sólo lo pone el motor.
+ * `entry_type` viajaba en el cuerpo de `POST /v1/journal-entries` (el enum
+ * admitía 'closing') y eximir por él devolvería la misma bandera JSON que este
+ * tramo cierra. `source_type` sólo lo pone el motor. MNE-001-643: the REST
+ * body takes only the manual types now, and `allow_manual_entries` exempts by
+ * this origin too (engine-origin.ts).
  */
 const ORIGEN_CIERRE = 'period_close';
 
@@ -2336,11 +2338,11 @@ async function generateClosingEntries(
   // con entry_type='reversing', así que una reversa nunca se toma por cierre.
   // FOR UPDATE porque reverseWithinTransaction lo exige del llamador.
   //
-  // El discriminante es el que hay: la ruta REST de pólizas acepta
+  // El discriminante es el que hay: la ruta REST de pólizas aceptaba
   // entry_type='closing' a mano, así que una póliza tecleada como «de cierre»
   // en el periodo de cierre entra en esta reversa. Se declaró de cierre; se
-  // trata como de cierre. Distinguirlas exigiría marcar el origen del asiento,
-  // que es esquema nuevo y no entra aquí.
+  // trata como de cierre. MNE-001-643 closed that door (the REST body takes
+  // only the manual types), but an entry typed so before it is still read here.
   const cierresPrevios = await client.query<JournalEntry>(
     `SELECT * FROM journal_entries
       WHERE entity_id = $1 AND fiscal_period_id = $2
