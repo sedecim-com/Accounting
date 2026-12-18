@@ -5,6 +5,7 @@ import { daysBetween, toCalendarDate } from '../../../utils/calendar-date.js';
 import type { Scope } from '../../../database/scope.js';
 import { AppError, ConflictError, NotFoundError, ValidationError, type KeyedText } from '../../../utils/errors.js';
 import { logger } from '../../../utils/logger.js';
+import { safeErrorLog } from '../../../utils/safe-error-log.js';
 import { pacRouter } from '../../integrations/mexico/pac/pac-router.js';
 import { estadoParaPersistir } from '../../integrations/mexico/pac/simulacion.js';
 import { cfdiIsFreeToStamp, FREE_TO_STAMP } from '../../integrations/mexico/pac/stamp-once.js';
@@ -117,7 +118,7 @@ function stampNotRecorded(
     paycheckId,
     cfdiUuid: cfdi.uuid,
     provider: cfdi.provider,
-    error: cause instanceof Error ? cause.message : 'the write of the UUID touched no row',
+    error: cause instanceof Error ? safeErrorLog(cause).message : 'the write of the UUID touched no row',
   });
   return new AppError(500, 'PAYROLL_CFDI_NOT_RECORDED', {
     key: 'payrun.cfdi.stamped_not_recorded',
