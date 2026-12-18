@@ -602,9 +602,11 @@ export const DECISIONS: DecisionPoint[] = [
     question: 'The CFDI has the "On behalf of third parties" complement. Whose expense is it?',
     context: (f) =>
       `${f.emisorNombre} · ${money(f.total, f.moneda)}\n` +
+      // MNE-001-1003: the third party the file names, so the person answering knows whose it would be.
+      (f.thirdParties?.length ? `On behalf of: ${f.thirdParties.map((t) => `${t.rfc} ${t.name ?? ''}`.trim()).join(', ')}\n` : '') +
       `An expense on behalf of a third party is NOT the company's own expense: it is a receivable from that third party.`,
     options: [
-      { value: 'cxc_tercero', label: 'Receivable from the third party (not our own expense)', role: 'cxc' },
+      { value: 'cxc_tercero', label: 'Receivable from the third party (not our own expense)', role: 'cxc_terceros' },
       { value: 'gasto', label: 'Own expense (the complement does not apply here)', role: 'gasto' },
     ],
     topic: () => 'por_cuenta_terceros',

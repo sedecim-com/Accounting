@@ -1827,6 +1827,13 @@
     {
       "class": "account-role",
       "where": "account_roles.role",
+      "es": "cxc_terceros",
+      "en": "third_party_receivable",
+      "why": "MNE-001-1003: what a third party owes for a received CFDI billed on its behalf (the CFDI 4.0 node ACuentaTerceros), when a person answers por_cuenta_terceros = cxc_tercero. Never the customers' control account (cxc), whose balance must match the open invoices at the close. No seed maps it: an administrator points it at an asset account with `account role set`, and until then the inbox holds the CFDI naming the role. Born with the Spanish of its siblings, since role names are persisted Spanish until the internal renaming (D-05). Read by cfdi-classifier.ts and iva-cash-basis.ts (vatNotCredited)."
+    },
+    {
+      "class": "account-role",
+      "where": "account_roles.role",
       "es": "perdida_cambiaria",
       "en": "fx_loss",
       "why": "6320 (account-roles-seed.ts:224 y ROLE_MAP :280), separada de 6300 «Gastos Financieros» por el mismo argumento de B-15 (comentario en :217-223). Par exacto de `fx_gain`: que las dos mitades del mismo fenómeno compartan prefijo es lo que permite al reporte netearlas en la presentación, que es donde B-3 pide el neteo."

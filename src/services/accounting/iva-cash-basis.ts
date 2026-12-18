@@ -1078,6 +1078,9 @@ export async function receivedReleaseAtSettlement(
   return rows.length > 0 ? receivedVatStillParked(client, entityId, billId) : proRata;
 }
 
+/** The roles whose debit in a bill's own entry carries IVA the ledger did not credit (`vatNotCredited`). */
+const VAT_NOT_CREDITED_ROLES = ['gasto_no_deducible', 'cxc_terceros'];
+
 /**
  * MNE-001-906 · The bills, among `billIds`, whose own entry debits the account
  * of the non-deductible role and whose header carries IVA: with no account of a
@@ -1095,6 +1098,11 @@ export async function receivedReleaseAtSettlement(
  * its payments release nothing and the DIOT credits none of it. With `asOf`
  * only a reclassification dated on or before it counts, so a month before it
  * keeps what its ledger credited. A second statement, bounded the same way.
+ *
+ * MNE-001-1003: a bill whose entry debits the account of the third-party
+ * receivable role (a CFDI billed on behalf of a third party, answered as owed by it)
+ * is read the same way: its IVA went with the receivable, none of it is the
+ * entity's to credit (LIVA art. 5o. fr. I), and its payments release nothing.
  */
 export async function vatNotCredited(
   client: pg.PoolClient,
@@ -1114,8 +1122,8 @@ export async function vatNotCredited(
        JOIN account_roles ar ON ar.account_id = jel.account_id AND ar.entity_id = b.entity_id AND ar.qualifier IS NULL
       WHERE b.entity_id = $1 AND b.id = ANY($2::uuid[]) AND b.tax_amount > 0
       GROUP BY b.id
-     HAVING bool_or(ar.role = 'gasto_no_deducible')`,
-    [entityId, billIds, [vat.from, vat.to], vat.from]
+     HAVING bool_or(ar.role = ANY($5::text[]))`,
+    [entityId, billIds, [vat.from, vat.to], vat.from, VAT_NOT_CREDITED_ROLES]
   );
   const reclassified = new Set((await client.query<{ id: string }>(
     `SELECT DISTINCT b.id
