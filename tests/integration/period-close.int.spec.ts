@@ -1,5 +1,7 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
-import { acceptSealOverUnsealedMonths, crearInquilino, fechaEnPeriodo, saldoDe, type Fixture } from './helpers/tenant-fixture.js';
+import {
+  acceptSealOverUnsealedMonths, crearInquilino, fechaEnPeriodo, saldoDe, closeOverEarlierOpenPeriods, type Fixture,
+} from './helpers/tenant-fixture.js';
 import { query, withTransaction, closeDatabase } from '../../src/database/connection.js';
 import { createJournalEntry, drainAttestations } from '../../src/services/accounting/posting.js';
 import {
@@ -14,6 +16,9 @@ let f: Fixture;
 
 beforeAll(async () => {
   f = await crearInquilino('Cierre de periodo');
+  // It closes a later month with the ones before it open: the order of the
+  // closes is not what this spec tests (MNE-001-950).
+  await closeOverEarlierOpenPeriods(f);
 });
 
 afterAll(async () => {
