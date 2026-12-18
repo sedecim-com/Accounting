@@ -2335,7 +2335,7 @@ Arguments:
   code                     account code or id
   pairs                    key=value: allow-manual, header, control-account,
                            require-subsidiary, currency, monetary,
-                           cash-flow-activity, iva-credit
+                           cash-flow-activity, iva-credit, cash-flow-interest
 
 Options:
   -e, --entity <idOrName>  legal entity to operate on (defaults to the active
@@ -2356,6 +2356,8 @@ Examples:
   mnemosine account set 1150 monetary=false
   # The VAT paid on this expense serves only exempt acts: never credited (LIVA art. 5o. fr. V inc. b).
   mnemosine account set 6300 iva-credit=exempt_only --reason "Gasto exclusivo de la renta de casa habitacion"
+  # Interest earned on bank deposits: on NIF books the cash-flow statement presents it in investing (NIF B-2).
+  mnemosine account set 4310 cash-flow-interest=received
 ```
 
 ### `mnemosine account balance` (alias: saldo)
