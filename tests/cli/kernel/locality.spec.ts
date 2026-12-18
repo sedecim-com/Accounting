@@ -202,6 +202,8 @@ describe('the locality baseline', () => {
       ask: local(),
       // MNE-001-885 part 2: a new leaf declares its locality. It reads the database only.
       'asset book diff': local({ remote: 'server', file_outputs: ['output'] }),
+      // MNE-001-887: a new leaf declares its locality. It writes the database only.
+      'asset category create': local({ remote: 'server', file_outputs: ['output'] }),
       chat: local({ interactive: true }),
       completion: local(),
       // Decision review #1515 · they read and write the database only.
@@ -219,6 +221,10 @@ describe('the locality baseline', () => {
       'inventory item list': local({ remote: 'server', file_outputs: ['output'] }),
       'inventory item show': local({ remote: 'server', file_outputs: ['output'] }),
       init: local({ interactive: true }),
+      // MNE-001-306 · they read and write the database only; import reads the CSV the caller supplies.
+      'inpc check': local({ remote: 'server', file_outputs: ['output'] }),
+      'inpc import': local({ remote: 'server', file_inputs: ['file'], file_outputs: ['output'] }),
+      'inpc list': local({ remote: 'server', file_outputs: ['output'] }),
       lang: local(),
       login: local({ interactive: true }),
       logout: local(),
