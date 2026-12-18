@@ -239,6 +239,10 @@ export enum AuditAction {
 export const CASH_FLOW_ACTIVITIES = ['operating', 'investing', 'financing'] as const;
 export type CashFlowActivity = (typeof CASH_FLOW_ACTIVITIES)[number];
 
+/** Where an income-statement account is presented among the NIF B-3 levels (MNE-001-870, migration 398). */
+export const INCOME_STATEMENT_CATEGORIES = ['operating', 'financing'] as const;
+export type IncomeStatementCategory = (typeof INCOME_STATEMENT_CATEGORIES)[number];
+
 /** LIVA art. 5o. fr. V inc. a, b and c: which acts an expense serves (decision review #1516, migration 386). */
 export const IVA_CREDIT_DESTINATIONS = ['taxed_only', 'exempt_only', 'mixed'] as const;
 export type IvaCreditDestination = (typeof IVA_CREDIT_DESTINATIONS)[number];
@@ -270,6 +274,8 @@ export interface Account {
    * movement; null keeps the rule by type and fs_category.
    */
   cash_flow_activity?: CashFlowActivity | null;
+  /** MNE-001-870 · migration 398: `financing` presents it in the financing result; null places it by fs_category. */
+  income_statement_category?: IncomeStatementCategory | null;
   /** Decision review #1516 · migration 386: where the VAT of a bill line on it is credited; null reads as mixed. */
   iva_credit_destination?: IvaCreditDestination | null;
   tax_line_id: string | null;
