@@ -128,6 +128,8 @@ const TOP_LEVEL: Record<string, string> = {
   // a `reconciliation` genérica.
   asset: 'activo',
   depreciation: 'depreciacion',
+  // MNE-001-1204 (#1464): the inventory family; `item` qualifies it, as `account` qualifies `bank`.
+  inventory: 'inventario',
   // F06c: el lote que F01 dejaba en un staging sin salida.
   batch: 'lote',
   // F06b: la lectura del cierre. `closing` es el proceso; `close` (que ya
@@ -286,6 +288,8 @@ const SUBCOMMANDS: Record<string, Record<string, string>> = {
   'receipt cause': { record: 'registrar' },
   'credit-note': { create: 'crear', show: 'ver', list: 'listar', issue: 'emitir', apply: 'aplicar' },
   'vendor-credit': { unapply: 'desaplicar' },
+  inventory: { item: 'articulo' },
+  'inventory item': { create: 'crear', list: 'listar', show: 'ver' },
   ar: { reconcile: 'conciliar', check: 'verificar' },
   ap: { reconcile: 'conciliar' },
   // R4: `rate` es calificador de `fx`, como `statement` lo es de `bank`.
@@ -433,7 +437,7 @@ describe('Spanish surface is complete', () => {
 
   // Every accounting family added on the kernel: one assertion, so a new family
   // only has to appear in SUBCOMMANDS to be held to the bilingual policy.
-  it.each(['entry', 'period', 'year', 'vendor', 'bill', 'customer', 'invoice', 'report', 'outbox', 'question', 'receipt', 'receipt cause', 'credit-note', 'vendor-credit', 'ar', 'backup', 'bank', 'prepaid', 'deferred-revenue', 'payroll', 'pay-run', 'pay-schedule', 'pay-period', 'garnishment', 'employee', 'payslip', 'imss sua', 'annual', 'annual figure', 'annual income-tax', 'ptu', 'filing', 'w2', 'web', 'tenant', 'user'])(
+  it.each(['entry', 'period', 'year', 'vendor', 'bill', 'customer', 'invoice', 'report', 'outbox', 'question', 'receipt', 'receipt cause', 'credit-note', 'vendor-credit', 'inventory', 'inventory item', 'ar', 'backup', 'bank', 'prepaid', 'deferred-revenue', 'payroll', 'pay-run', 'pay-schedule', 'pay-period', 'garnishment', 'employee', 'payslip', 'imss sua', 'annual', 'annual figure', 'annual income-tax', 'ptu', 'filing', 'w2', 'web', 'tenant', 'user'])(
     '%s subcommands are bilingual',
     (family) => {
       const text = help(...family.split(' '));
