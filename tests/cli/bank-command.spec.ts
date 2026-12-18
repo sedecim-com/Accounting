@@ -1746,6 +1746,9 @@ const bancoTx = {
   id: TX, bank_account_id: ACC, entity_id: 'E1',
   transaction_date: '2026-07-15', amount: '-250.0000',
   description: 'PAGO CFE 0424', merchant_name: 'CFE', is_matched: false,
+  // MNE-001-1177: every read of a movement joins its account's type, which
+  // decides the sign it is compared with; a checking account reads as stored.
+  account_type: 'checking',
 };
 
 const lectorCotejo =
@@ -1768,13 +1771,15 @@ const lectorCotejo =
     }
     // El motor pide TAMBIÉN la cuenta de mayor: una partida de libros sólo es
     // candidata si es de la cuenta de mayor de ESTA cuenta bancaria.
-    if (/SELECT entity_id, gl_account_id FROM bank_accounts/.test(text)) {
-      return filas([{ entity_id: 'E1', gl_account_id: GL }]);
+    // MNE-001-1177: and its type, which decides the direction of the line.
+    if (/SELECT entity_id, gl_account_id, account_type FROM bank_accounts/.test(text)) {
+      return filas([{ entity_id: 'E1', gl_account_id: GL, account_type: 'checking' }]);
     }
     if (/SELECT entity_id FROM bank_accounts/.test(text)) return filas([{ entity_id: 'E1' }]);
     if (/SELECT bt\.\*, ba\.entity_id/.test(text)) return filas([bancoTx]);
     // MNE-001-325 part 2b: the listing also reads the account's currency.
-    if (/SELECT bt\.\*(, ba\.currency_code AS account_currency)?\s+FROM bank_transactions/.test(text)) return filas([bancoTx]);
+    // MNE-001-1177: and its type.
+    if (/SELECT bt\.\*, ba\.currency_code AS account_currency, ba\.account_type\s+FROM bank_transactions/.test(text)) return filas([bancoTx]);
     if (/FOR UPDATE OF bt/.test(text)) return filas([bancoTx]);
     if (/FROM invoices/.test(text) || /FROM bills/.test(text)) return filas([]);
     if (/'journal_entry_line' as type/.test(text)) {
