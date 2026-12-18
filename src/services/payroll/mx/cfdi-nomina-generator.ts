@@ -802,28 +802,28 @@ export function seniorityWeeks(hireDate: string | Date, periodEnd: string | Date
   return weeks < 1 ? `P${elapsed}D` : `P${weeks}W`;
 }
 
-/** cfdv40.xsd, the Folio attribute: maxLength 40, pattern [^|]{1,40}. */
+/** cfdv40.xsd, the attribute of the voucher number: maxLength 40, pattern [^|]{1,40}. */
 const VOUCHER_NUMBER_MAX_LENGTH = 40;
 const VOUCHER_NUMBER_DIGEST_LENGTH = 8;
 
 /**
- * CONTRACT: the payroll CFDI's Folio fits the schema, whatever the employee
- * number (#1340, MNE-001-770). cfdv40.xsd takes a Folio of 1 to 40
+ * CONTRACT: the voucher number of the payroll CFDI fits the schema, whatever
+ * the employee number (#1340, MNE-001-770). cfdv40.xsd takes 1 to 40
  * characters that are not `|`, measured after collapsing whitespace, and
  * employees.employee_number holds up to 30 (008_payroll.sql): a number of 26
- * or more, or one with a `|`, gave a Folio the schema rejects.
+ * or more, or one with a `|`, gave a voucher number the schema rejects.
  *
- * The Folio is `NOM-<employee number>-<pay date>` whenever that fits, so the
- * receipts of every number of up to 25 characters keep the Folio they always
+ * It is `NOM-<employee number>-<pay date>` whenever that fits, so the
+ * receipts of every number of up to 25 characters keep the one they always
  * had. Otherwise the number is shortened, the same way every time: its first
  * 16 characters, each `|` written `-`, then `.` and the first 8 hexadecimal
  * digits of the SHA-256 of the number, so two numbers that share their start,
- * or differ only in a `|`, still give two Folios. The result is 40 characters
- * at most. The Folio is the issuer's internal control (the schema's own
- * words), so it is shortened rather than refused: the employee number cannot
- * be edited, and a refusal would leave that employee with no receipt.
- * NumEmpleado, which carries the whole number and takes 15 characters with no
- * `|`, is MNE-001-1039's.
+ * or differ only in a `|`, still give two. The result is 40 characters at
+ * most. The schema calls the attribute the issuer's own internal control, so
+ * it is shortened rather than refused: the employee number cannot be edited,
+ * and a refusal would leave that employee with no receipt. NumEmpleado, which
+ * carries the whole number and takes 15 characters with no `|`, is
+ * MNE-001-1039's.
  */
 export function payrollVoucherNumber(employeeNumber: string, payDate: string): string {
   const number = employeeNumber.replace(/[\t\n\r ]+/g, ' ').trim();
