@@ -3,6 +3,7 @@ import { describe, it, expect, vi, beforeEach, afterEach, type Mock } from 'vite
 vi.mock('../../src/database/connection.js', () => ({
   query: vi.fn(),
   withTransaction: vi.fn(),
+  withTenant: vi.fn(async (_tenantId: string, fn: () => Promise<unknown>) => fn()),
 }));
 vi.mock('../../src/services/audit/audit-log.js', () => ({
   registrarAuditoria: vi.fn(),

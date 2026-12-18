@@ -1,5 +1,5 @@
 import Decimal from 'decimal.js';
-import { query, withTransaction } from '../../database/connection.js';
+import { query, withTenant, withTransaction } from '../../database/connection.js';
 import { ValidationError } from '../../utils/errors.js';
 import type { MessageParams, TranslationKey } from '../../i18n/index.js';
 import { registrarAuditoria, tenantDe } from '../audit/audit-log.js';
@@ -1397,7 +1397,9 @@ export async function importOpeningBalance(
   if (!puedeCargarse || opts.dryRun === true) return base;
 
   const fechaDelAsiento = new Date(`${closingDay}T00:00:00`);
-  await ensurePriorYear(opts.entityId, ejercicio.yearNumber - 1, opts.userId);
+  // Under the load's own tenant, checked against the entity above (MNE-001-1175
+  // refuses a year created under another tenant's context).
+  await withTenant(ctx.tenantId, () => ensurePriorYear(opts.entityId, ejercicio.yearNumber - 1, opts.userId));
   // EL `SELECT` DE ARRIBA ES EL DIAGNÓSTICO; LA GARANTÍA ES EL ÍNDICE (WIT-01
   // de #217). Aquella consulta vive FUERA de esta transacción, así que entre
   // ella y el INSERT cabe otra corrida entera: las dos verían cero filas, las
