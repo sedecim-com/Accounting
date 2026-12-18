@@ -11230,8 +11230,8 @@ Options:
   -q, --quiet                                                                                                  identifiers only, one per line, for piping
   --note <text>                                                                                                free annotation stored with the record
   --type <tax_levy_federal|tax_levy_state|child_support|pension_alimenticia|bankruptcy|creditor|student_loan>  the order type, in the vocabulary the column stores
-  --amount <n>                                                                                                 a fixed amount per period
-  --percent-disposable <n>                                                                                     a percentage of DISPOSABLE earnings (gross minus employee taxes)
+  --amount <n>                                                                                                 a fixed amount per pay period (a Mexican order: withheld in the regular run only)
+  --percent-disposable <n>                                                                                     a percentage of DISPOSABLE earnings: gross minus the taxes withheld (in Mexico the ISR and the IMSS quota)
   --percent-gross <n>                                                                                          a percentage of GROSS wages — different money from --percent-disposable
   --priority <n>                                                                                               tie-breaker WITHIN a statutory rank; it does not decide the rank
   --case <number>                                                                                              the court file number, unique per worker while the order is live
@@ -11257,6 +11257,10 @@ Examples:
   # Rehearse the real path and undo it: same refusals, same boundary, and it
   # prints the cascade the order would be joining. Nothing is written.
   mnemosine garnishment record E-1042 --type creditor --percent-disposable 15 --court "JP Precinct 3" --start 2026-08-01 --dry-run
+  # A Mexican maintenance order at 20 % of the perceptions less the ISR and the
+  # IMSS («previas deducciones de ley»); --percent-gross is the total of the
+  # perceptions, --amount a fixed amount per pay period. It takes no CCPA flag.
+  mnemosine garnishment record MX-0007 --type pension_alimenticia --percent-disposable 20 --court "Juzgado Primero de lo Familiar" --case 1234/2026 --start 2026-10-01
 ```
 
 ### `mnemosine garnishment list` (alias: listar)

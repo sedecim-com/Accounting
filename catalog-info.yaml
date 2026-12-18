@@ -556,6 +556,12 @@ external:
     # TipoContrato 09 and above writes no RegistroPatronal. SubTotal, ValorUnitario and
     # Importe are TotalPercepciones + TotalOtrosPagos; Total = SubTotal - Descuento.
     # The attribute is spelled Antigüedad, as the schema does.
+    # CONTRACT: a Mexican maintenance order (pension_alimenticia, MNE-001-307, #1330) is a
+    # Deduccion TipoDeduccion="007" Concepto="Pensión alimenticia" of the payroll CFDI, inside
+    # TotalOtrasDeducciones. POST /v1/payroll/pay-runs/:id/calculate of a Mexican run withholds the
+    # live orders before the net and answers 422 error.VALIDATION_ERROR.payroll.maintenance_above_net
+    # when they would take more than the paycheck has left; no paycheck is written. Additive for a
+    # worker with no order. Rollback: revert the commit; nothing is migrated.
     # CONTRACT: the work-risk premium of the employer quota is the registration's (#1076,
     # MNE-001-927): table imss_risk_premiums (migration 352), written by `entity risk-premium
     # add`. POST /v1/payroll/pay-runs/:id/calculate of a Mexican run answers 422
