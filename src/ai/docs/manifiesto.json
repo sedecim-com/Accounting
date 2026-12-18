@@ -186,7 +186,7 @@
     "src/services/accruals/amortization-run.ts": "469fb339f91c0c2a6b7890c3931b762837a3c9ad",
     "src/services/accruals/prepaid-service.ts": "a9acd81ca1f1a85dd78fa62641745830dbd74cbd",
     "src/services/assets/depreciation.ts": "1fbb8cca4cc7b3b524317011c12e76faa944e149",
-    "src/services/assets/asset-service.ts": "01d1e6f6af64803afc2492c670b0a05978e6bb26",
+    "src/services/assets/asset-service.ts": "f2a8fe2fd63a6472530027617472a8d7d45d544b",
     "src/services/accounting/closing-conductor.ts": "40bb821e55d1212b70a349977e42a5c55a6a15f9",
     "src/services/payroll/common/gl-posting-service.ts": "a1aab719d42def75b4dab77721f0429c0272b65c",
     "src/services/payroll/common/benefit-payment.ts": "655d8e81680ea06d9e8869efdf0741d3ff6781dc",
@@ -195,7 +195,7 @@
     "src/services/payroll/usa/garnishments/garnishment-engine.ts": "5b9caac7cee198f743658331c289c6ca116e003d",
     "src/services/payroll/common/pay-run-service.ts": "e4d81ae34f234a3ffc8b43187ea3008b07febab5",
     "src/services/payroll/common/paycheck-service.ts": "1b2822882db681691af2f348da1cda5fae2e9eeb",
-    "src/services/payroll/mx/cfdi-nomina-generator.ts": "4d04fef4e7886cb7eec6ab2db84d26e7759127eb",
+    "src/services/payroll/mx/cfdi-nomina-generator.ts": "97c72032589f10f366187c4894b0969208da5dfb",
     "src/services/fiscal/provisional-isr-asset-sales.ts": "2e63a4ee6668eb908baed19d2335230b18cef382",
     "src/services/fiscal/provisional-income-tax.ts": "b45d9c197bdd7e8ce58fb826403a78cd6e165df7",
     "src/services/accruals/schedule-cancellation.ts": "946a070a1201aa5c7d628cc3a10249db1b14d2ba"
