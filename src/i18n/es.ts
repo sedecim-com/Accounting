@@ -976,6 +976,35 @@ export const ES: Record<keyof typeof EN, string> = {
     'que acompaña al registro patronal de un contrato 01 a 08){state, select, invalid {, registrado como «{value}»} other {}}, ' +
     'que se fija con `mnemosine employee edit {employee} --sbc <importe>`',
   // ---- end of MNE-001-1029 ----
+  // ---- MNE-001-931 · each perception's SAT key from its type; see en.ts ----
+  'error.VALIDATION_ERROR.payroll.cfdi_perceptions_refused':
+    'El recibo {id} no se timbró: su CFDI de nómina declararía una percepción o una deducción con una clave que ' +
+    'falta, no corresponde o pide un nodo que este recibo todavía no escribe. Se niega: {refused}. No se envió ' +
+    'nada al PAC ni se escribió nada.',
+  'payroll.cfdi.perception.no_key':
+    'la línea de tipo {type} no tiene clave de c_TipoPercepcion: su tipo no tiene una propia y la línea no ' +
+    'guardó ninguna; la corrida se calcula de nuevo con la clave que eligió el patrón en el `cfdi_clave_sat` de la línea',
+  'payroll.cfdi.perception.key_not_in_catalogue':
+    'la línea de tipo {type} lleva la clave {stored}, que c_TipoPercepcion no tiene',
+  'payroll.cfdi.perception.key_contradicts_type':
+    'la línea de tipo {type} lleva la clave {stored}, y su tipo es {expected}; la corrida se calcula de nuevo ' +
+    'sin `cfdi_clave_sat` en esa línea, o con {expected}',
+  'payroll.cfdi.perception.overtime_days':
+    'los días en que se trabajaron las horas extra de la línea de tipo {type} (los Dias de HorasExtra), que se ' +
+    'mandan como `days` en la línea al calcular la corrida',
+  'payroll.cfdi.perception.overtime_hours':
+    'las horas completas de las horas extra de la línea de tipo {type} (las HorasExtra de su nodo), que se ' +
+    'mandan como `hours` en la línea al calcular la corrida',
+  'payroll.cfdi.perception.overtime_hours_type':
+    'la línea de tipo {type} lleva la clave 019, y su tipo no dice si sus horas son dobles o triples ' +
+    '(TipoHoras); se manda como `overtime` u `overtime_triple`',
+  'payroll.cfdi.line.node_not_written':
+    'la {kind, select, deduction {deducción} other {percepción}} de tipo {type} lleva la clave {key}, que ' +
+    'necesita el nodo {node}, y este recibo todavía no lo escribe',
+  'error.VALIDATION_ERROR.payroll.earning_days_invalid':
+    'La línea de tipo {type} manda days = {value}: los días en que se trabajaron sus horas son un número entero de 1 ' +
+    'a {max}, los días de calendario del periodo de pago. No se escribió ningún recibo.',
+  // ---- end of MNE-001-931 ----
   // ---- MNE-001-1052 · the run refuses a worker with the registration and no SBC; see en.ts ----
   'error.VALIDATION_ERROR.payroll.imss_base_missing':
     'La corrida {run} no se calculó: las cuotas del IMSS de un trabajador con registro patronal (un contrato 01 a 08, ' +
