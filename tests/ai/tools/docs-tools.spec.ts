@@ -39,8 +39,14 @@ describe('system docs', () => {
   it('read_docs tool returns the doc and validates the topic via enum', async () => {
     const tool = buildDocsTools({ model: 'x' })[0];
     expect(tool.name).toBe('read_docs');
-    const out = await tool.run({ topic: 'payroll' });
-    expect(out).toMatch(/SUTA PER STATE/);
+    // payroll is served in parts, and where a section lands moves as the doc
+    // grows: look for it in every part the tool serves.
+    const parts: string[] = [];
+    for (let part = 1; part <= docPartCount('payroll'); part++) {
+      const out = await tool.run({ topic: 'payroll', part });
+      parts.push(typeof out === 'string' ? out : JSON.stringify(out));
+    }
+    expect(parts.join('\n')).toMatch(/SUTA PER STATE/);
     // zod enum rejects unknown topics at parse time (the runner calls parse)
     expect(() => tool.parse({ topic: 'made-up' })).toThrow();
   });

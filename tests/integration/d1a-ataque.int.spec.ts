@@ -3,6 +3,7 @@ import { v4 as uuidv4 } from 'uuid';
 import Decimal from 'decimal.js';
 import { query, closeDatabase, enterTenant } from '../../src/database/connection.js';
 import { crearInquilino, crearEntidadHermana, type Fixture } from './helpers/tenant-fixture.js';
+import { keepDailySalaryDivisor365 } from './helpers/daily-salary-divisor.js';
 import { seedPolicies, resolvePolicy } from '../../src/services/policy/policy-service.js';
 import { createJournalEntry, reverseJournalEntry } from '../../src/services/accounting/posting.js';
 import { insertLegacyPostedEntry } from './helpers/legacy-entry.js';
@@ -168,6 +169,7 @@ beforeAll(async () => {
   Z = await crearInquilino('D1a ataque · otro inquilino');
   for (const f of [A, B, C, D, Z]) {
     await seedPolicies({ tenantId: f.tenantId, entityId: f.entityId });
+    await keepDailySalaryDivisor365(f);
   }
 }, 300_000);
 
@@ -899,9 +901,9 @@ describe('LFT art. 76 — la tabla que pagaba dos días de menos', () => {
       expect(diasDeVacacionesPorAnio(anio)).toBe(24);
     }
     // Y los escalones de alrededor, para que 24 no sea una constante feliz.
-    expect([6, 7, 8, 9, 10].map(diasDeVacacionesPorAnio)).toEqual([22, 22, 22, 22, 22]);
-    expect([16, 20, 21, 25, 26, 30].map(diasDeVacacionesPorAnio)).toEqual([26, 26, 28, 28, 30, 30]);
-    expect([1, 2, 3, 4, 5].map(diasDeVacacionesPorAnio)).toEqual([12, 14, 16, 18, 20]);
+    expect([6, 7, 8, 9, 10].map((y) => diasDeVacacionesPorAnio(y))).toEqual([22, 22, 22, 22, 22]);
+    expect([16, 20, 21, 25, 26, 30].map((y) => diasDeVacacionesPorAnio(y))).toEqual([26, 26, 28, 28, 30, 30]);
+    expect([1, 2, 3, 4, 5].map((y) => diasDeVacacionesPorAnio(y))).toEqual([12, 14, 16, 18, 20]);
   });
 
   it('el finiquito REAL de cinco antigüedades distintas da 24 en las cinco', async () => {
