@@ -24,6 +24,8 @@ import { functionalCurrencyOf } from './moneda-origen.js';
 import { unrevaluedBalancesAtClose, type UnrevaluedBalance } from './fx-revaluation.js';
 import { planMonthlyProvisions, type ProvisionPlan } from '../accruals/provisions-run.js';
 import { BENEFIT_PAYMENT_POLICY } from '../payroll/common/benefit-payment.js';
+import { missingYearCloseAttestations, SOURCE_OF_ATTESTATION, type YearCloseAttestationKind } from './year-close-attestations.js';
+import { sqlFiscalJurisdiction } from '../jurisdiction/jurisdiction.js';
 import { AccountingError, NotFoundError } from '../../utils/errors.js';
 import { logger } from '../../utils/logger.js';
 import { DepreciationMethod, FiscalPeriodStatus } from '../../types/index.js';
@@ -88,6 +90,8 @@ export const CLOSE_CHECK_CODES = [
   'withholding-accounts-layout',
   'sat-census-missing',
   'year-months-sealed',
+  'year-months-revalued-accrued',
+  'year-attestations-signed',
 ] as const;
 export type CloseCheckCode = (typeof CLOSE_CHECK_CODES)[number];
 
@@ -119,6 +123,8 @@ export const CLOSE_CHECK_ITEMS: Readonly<Record<CloseCheckCode, string>> = {
   'withholding-accounts-layout': 'Withholding roles follow the withholding accounts layout',
   'sat-census-missing': 'Every CFDI the SAT lists for the period is in the books',
   'year-months-sealed': 'Every other period of the fiscal year is hard-closed',
+  'year-months-revalued-accrued': 'Every month of the fiscal year has its revaluation and its benefit accrual',
+  'year-attestations-signed': 'Going concern, subsequent events and inflationary environment attested',
 };
 
 export type CloseCheckSeverity = 'blocking' | 'warning';
@@ -466,6 +472,114 @@ export function yearMonthsSealedBox(
     severity: required && atTheSeal ? 'blocking' : 'warning',
     details: unsealed.length > 0 ? `${nameUnsealed(unsealed)}: not hard-closed. ${outcome}` : undefined,
   };
+}
+
+/**
+ * MNE-001-869 (#1068). What `year_seal_attestations` answers. Only the
+ * literal 'warn' lets the year be sealed without the three signatures; any
+ * other value falls on the default, which requires them, and says so.
+ */
+export function yearSealNeedsAttestations(policyValue: string): boolean {
+  if (policyValue === 'warn') return false;
+  if (policyValue !== 'require') avisarValorDesconocido('year_seal_attestations', policyValue, 'require');
+  return true;
+}
+
+/**
+ * MNE-001-869. The box of a fiscal year's last period: red while a kind of
+ * attestation has no signature for the year. It blocks only at the seal (the
+ * period in soft_close), as `yearMonthsSealedBox`: the soft close sweeps
+ * nothing, and the signatures come after the statements are drawn up.
+ */
+export function yearAttestationsBox(
+  missing: readonly YearCloseAttestationKind[],
+  policyValue: string,
+  periodStatus: string
+): PeriodCloseChecklistItem {
+  const required = yearSealNeedsAttestations(policyValue);
+  return {
+    codigo: 'year-attestations-signed',
+    item: CLOSE_CHECK_ITEMS['year-attestations-signed'],
+    is_complete: missing.length === 0,
+    severity: required && periodStatus === 'soft_close' ? 'blocking' : 'warning',
+    details:
+      missing.length > 0
+        ? `Not signed for the fiscal year: ${missing.map((k) => `${k} (${SOURCE_OF_ATTESTATION[k]})`).join(', ')} ` +
+          '(closing attest <kind> <year> --text <statement>)'
+        : undefined,
+  };
+}
+
+/** MNE-001-869. A month of the year and what of its close it lacks. */
+export interface MonthGap {
+  period_name: string;
+  revaluation: boolean;
+  accrual: boolean;
+}
+
+/**
+ * MNE-001-869. The box of a fiscal year's last period: red while another
+ * regular month of the year lacks its revaluation (NIF B-15) or its benefit
+ * accrual (NIF D-3). Each half weighs as the month's own key says
+ * (`fx_revaluation_missing_at_close`, `benefit_accrual_missing_at_close`), and
+ * only at the seal, as `yearAttestationsBox`.
+ */
+export function yearMonthsRevaluedAccruedBox(
+  gaps: readonly MonthGap[],
+  policies: { fx: string; benefits: string },
+  periodStatus: string
+): PeriodCloseChecklistItem {
+  const blocks =
+    (gaps.some((g) => g.revaluation) && severityOfMissingCloseStep('fx_revaluation_missing_at_close', policies.fx) === 'blocking') ||
+    (gaps.some((g) => g.accrual) && severityOfMissingCloseStep('benefit_accrual_missing_at_close', policies.benefits) === 'blocking');
+  const named = gaps.map((g) => `${g.period_name} (${[g.revaluation && 'revaluation', g.accrual && 'benefit accrual'].filter(Boolean).join(', ')})`);
+  return {
+    codigo: 'year-months-revalued-accrued',
+    item: CLOSE_CHECK_ITEMS['year-months-revalued-accrued'],
+    is_complete: gaps.length === 0,
+    severity: blocks && periodStatus === 'soft_close' ? 'blocking' : 'warning',
+    details: gaps.length > 0 ? `Months of the fiscal year without them: ${named.join('; ')}` : undefined,
+  };
+}
+
+/**
+ * MNE-001-869. The other regular months of the fiscal year that `periodId`
+ * closes, each with what it lacks. The revaluation is read live for every
+ * month (a run of the month is live, or no foreign balance stands off its
+ * closing rate). The accrual is read live for a month that can still take
+ * it; for a sealed one, from the checklist its seal kept (a month sealed
+ * before that box existed is not named: nothing says what it lacked).
+ */
+export async function yearMonthGaps(
+  ctx: { tenantId: string; entityId: string },
+  periodId: string,
+  accrues: boolean,
+  client?: pg.PoolClient
+): Promise<MonthGap[]> {
+  const sql = `
+    SELECT p.id, p.period_name, to_char(p.end_date, 'YYYY-MM-DD') AS end_date, p.status,
+           (SELECT (b->>'is_complete')::boolean FROM jsonb_array_elements(
+              CASE WHEN jsonb_typeof(p.close_checklist) = 'array' THEN p.close_checklist ELSE '[]'::jsonb END) b
+             WHERE b->>'codigo' = 'benefits-accrued' LIMIT 1) AS accrued_at_seal
+      FROM fiscal_periods last
+      JOIN fiscal_periods p
+        ON p.entity_id = last.entity_id AND p.fiscal_year_id = last.fiscal_year_id AND p.id <> last.id
+     WHERE last.id = $2 AND last.entity_id = $1 AND p.period_type = 'regular'
+     ORDER BY p.period_number`;
+  type Month = { id: string; period_name: string; end_date: string; status: string; accrued_at_seal: boolean | null };
+  const months = (client ? await client.query<Month>(sql, [ctx.entityId, periodId]) : await query<Month>(sql, [ctx.entityId, periodId])).rows;
+  const gaps: MonthGap[] = [];
+  for (const m of months) {
+    const revaluation = (await unrevaluedBalancesAtClose(ctx, { id: m.id, end: m.end_date }, client)).length > 0;
+    let accrual = false;
+    if (accrues && ['hard_close', 'locked'].includes(m.status)) accrual = m.accrued_at_seal === false;
+    else if (accrues) {
+      const plan = await planMonthlyProvisions(ctx.entityId, m.id);
+      accrual = plan.rows.length > 0 || plan.errors.length > 0;
+    }
+    if (revaluation || accrual) gaps.push({ period_name: m.period_name, revaluation, accrual });
+  }
+  return gaps;
 }
 
 type ChecklistQuery = <T extends Record<string, unknown>>(
@@ -832,10 +946,10 @@ export async function getPeriodCloseStatus(
   // por pertenencia, como toda la serie TEN. La misma consulta resuelve el
   // inquilino, que varias casillas leen del panel de políticas (línea de
   // banco sin explicar, REP) y todas comparten.
-  const dueno = await q<{ tenant_id: string; start_date: string; end_date: string; status: string; period_type: string; closes_year: boolean }>(
+  const dueno = await q<{ tenant_id: string; start_date: string; end_date: string; status: string; period_type: string; closes_year: boolean; jurisdiction: string }>(
     // `closes_year`: the definition the seal uses to decide that it sweeps,
     // the highest period_number of the fiscal year (MNE-001-661).
-    `SELECT le.tenant_id, to_char(fp.start_date, 'YYYY-MM-DD') AS start_date,
+    `SELECT le.tenant_id, ${sqlFiscalJurisdiction('le')} AS jurisdiction, to_char(fp.start_date, 'YYYY-MM-DD') AS start_date,
             to_char(fp.end_date, 'YYYY-MM-DD') AS end_date, fp.status, fp.period_type,
             NOT EXISTS (SELECT 1 FROM fiscal_periods later
                          WHERE later.entity_id = fp.entity_id AND later.fiscal_year_id = fp.fiscal_year_id
@@ -1621,6 +1735,34 @@ export async function getPeriodCloseStatus(
     checklist.push(box);
     // The finding alone: it opens with the periods, which is what is acted on.
     if (box.details) (box.severity === 'blocking' ? blocking_issues : warnings).push(box.details);
+
+    // 11b. MNE-001-869 (#1068) · THE YEAR'S MONTHS HAVE THEIR REVALUATION AND
+    // ACCRUAL, AND THE THREE JUDGEMENTS ARE SIGNED. The attestations name
+    // NIF A-2, B-13 and B-10: a Mexican entity's, as the key that weighs them.
+    const accrues = (await getPolicy(ctxPanel, BENEFIT_PAYMENT_POLICY, client)).value !== 'expense_on_payment';
+    const yearBoxes = [
+      yearMonthsRevaluedAccruedBox(
+        await yearMonthGaps(ctxPanel, periodId, accrues, client),
+        {
+          fx: (await getPolicy(ctxPanel, 'fx_revaluation_missing_at_close', client)).value,
+          benefits: (await getPolicy(ctxPanel, 'benefit_accrual_missing_at_close', client)).value,
+        },
+        dueno.rows[0].status
+      ),
+    ];
+    if (dueno.rows[0].jurisdiction === 'MX') {
+      yearBoxes.push(
+        yearAttestationsBox(
+          await missingYearCloseAttestations(entityId, periodId, client),
+          (await getPolicy(ctxPanel, 'year_seal_attestations', client)).value,
+          dueno.rows[0].status
+        )
+      );
+    }
+    for (const yearBox of yearBoxes) {
+      checklist.push(yearBox);
+      if (yearBox.details) (yearBox.severity === 'blocking' ? blocking_issues : warnings).push(`${yearBox.item}: ${yearBox.details}`);
+    }
   }
 
   return {
@@ -1811,12 +1953,15 @@ export async function hardClosePeriod(
     const carry = await carryForwardBalances(client, entityId, periodId);
 
     // Hard close
-    await client.query(
+    // MNE-001-869: the checklist the seal passed is the one kept, so the
+    // year's seal reads what the month lacked when it was sealed.
+    const sealed = await client.query(
       `UPDATE fiscal_periods
-       SET status = 'hard_close', hard_close_date = NOW()
-       WHERE id = $1`,
-      [periodId]
+       SET status = 'hard_close', hard_close_date = NOW(), close_checklist = $3
+       WHERE id = $1 AND entity_id = $2 AND status = 'soft_close'`,
+      [periodId, entityId, JSON.stringify(status.checklist)]
     );
+    if (sealed.rowCount !== 1) throw new AccountingError('PERIOD_NOT_SOFT_CLOSED', { key: 'error.PERIOD_NOT_SOFT_CLOSED' });
     const yearClosed = await closeFiscalYearIfSealed(client, entityId, periodId);
 
     // El sello duro deja rastro en la misma transacción, igual que el suave.

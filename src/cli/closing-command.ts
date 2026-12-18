@@ -46,6 +46,7 @@ import { confirmarConReintento, noEntendi, yesNoPrompt } from './kernel/confirma
 import { translateDomainError } from './entry-command.js';
 import type { Palette } from './palette.js';
 import { registerClosingFx } from './closing-fx-command.js';
+import { registerClosingAttest } from './closing-attest-command.js';
 import { t, type MessageParams, type TranslationKey } from '../i18n/index.js';
 import {
   abortedByUser,
@@ -881,6 +882,7 @@ export function registerClosingCommand(program: Command, deps: ClosingCommandDep
 
   // ---- closing fx revalue (MNE-001-083, #305) ------------------------
   registerClosingFx(closing, deps, run, ask);
+  registerClosingAttest(closing, deps, run);
 
   // ---- closing pack ------------------------------------------------
   // `paquete` y no `expediente`: el catálogo publicó `cierre-proceso paquete

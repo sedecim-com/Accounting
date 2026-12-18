@@ -134,6 +134,22 @@ export async function acceptSealOverUnsealedMonths(f: Pick<Fixture, 'tenantId' |
 }
 
 /**
+ * MNE-001-869 (#1068). The firm of this fixture declares that it seals a
+ * fiscal year without its going concern, subsequent events and inflationary
+ * environment attestations (`year_seal_attestations` = 'warn').
+ *
+ * For a spec that seals a year while it tests the sweep, the carry or what
+ * follows them: under the default that seal waits for three signatures. Same
+ * scope rule as above. Safe to call twice.
+ */
+export async function sealYearWithoutAttestations(f: Pick<Fixture, 'tenantId' | 'entityId' | 'userId'>): Promise<void> {
+  const ctx = { tenantId: f.tenantId, entityId: f.entityId };
+  if ((await getPolicy(ctx, 'year_seal_attestations')).value === 'warn') return;
+  await seedPolicies({ tenantId: f.tenantId });
+  await resolvePolicy(ctx, 'year_seal_attestations', 'warn', f.userId);
+}
+
+/**
  * MNE-001-868 (#1068). The firm of this fixture declares that a soft-closed
  * period takes every entry, with a warning (`soft_close_posting` =
  * 'anything_with_warning'), which is how soft close behaved before the key.

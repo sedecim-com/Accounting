@@ -2128,6 +2128,16 @@ describe('MVP month end to end: December 2025 of a synthetic SME, through the CL
         JSON.stringify(rowsOf(ok(['report', 'trial-balance', 'show', '--period', '2025-12', '--json'])));
       const decemberBefore = december();
       expect(ok(['close', '--period', yearEnd, '--yes']).out).toContain(`✔ ${yearEnd} is now soft_close`);
+      // MNE-001-869: the seal waits for the three attestations a person signs.
+      const unsigned = mnemosine(['close', '--period', yearEnd, '--hard', '--yes', '--json']);
+      expect(unsigned.status).not.toBe(0);
+      expect(errorOf(unsigned).message).toMatch(/Not signed for the fiscal year: going_concern \(NIF A-2\), subsequent_events/);
+      for (const kind of ['going_concern', 'subsequent_events', 'inflationary_environment']) {
+        const [signed] = rowsOf<{ kind: string; year: number; source: string }>(
+          ok(['closing', 'attest', kind, '2025', '--text', `${kind} reviewed by the controller.`, '--json'])
+        );
+        expect(signed).toMatchObject({ kind, year: 2025 });
+      }
       const sealed = ok(['close', '--period', yearEnd, '--hard', '--yes']).out;
       expect(sealed).toContain(`✔ ${yearEnd} is now hard_close`);
       expect(sealed).toMatch(/Beginning balances carried into: January 2026$/m);
