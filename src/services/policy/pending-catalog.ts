@@ -3891,6 +3891,37 @@ export const POLICY_CATALOG: PolicySpec[] = [
     priority: 44,
   },
   {
+    // MNE-001-941 (#1330) · When the net pay of a run is owed. Reader:
+    // buildPayRunEntry, through WAGES_RECOGNITION_KEY (gl-posting-service.ts).
+    key: 'payroll_wages_recognition',
+    textKey: 'payroll_wages_recognition',
+    category: 'contable',
+    question: 'Is the net pay of a pay run owed from the end of its period, or booked only when it is paid?',
+    impact:
+      'Governs the entry of `pay-run post`. With "accrue_at_period_end" the entry is dated on the period end and ' +
+      'credits the net pay to wages payable, and a second entry on the pay date pays it from the bank. With ' +
+      '"on_payment_date" one entry on the pay date credits the net to the bank. The gross, the withholdings, the ' +
+      'employer contributions and the ISN are the same either way; what moves is the date of the expense.',
+    options: [
+      { value: 'accrue_at_period_end', label: 'At the period end: the net is owed in wages payable until its payment cancels it' },
+      { value: 'on_payment_date', label: 'On the pay date: one entry, the net straight to the bank' },
+    ],
+    defaultValue: 'accrue_at_period_end',
+    defaultRationale:
+      'NIF D-3 books the payroll as it is earned: wages and the employer burden, payroll tax included, against ' +
+      'wages payable ("Nómina devengada: Cargo Sueldos y salarios (+ carga social: IMSS patronal, Infonavit, SAR, ' +
+      'impuesto sobre nómina) · Abono Sueldos por pagar"). The work of a period is done on its last day, so its ' +
+      'expense and its debt belong to that date even when the money leaves later. It is the conservative answer: ' +
+      'it recognizes the liability sooner.',
+    whyAsking:
+      'A fortnight paid two days after it ends, or a month paid on the first day of the next, is one payroll with two possible dates in the ledger.',
+    whatIDo:
+      'When you post a pay run I date its entry and credit its net as you choose here; at the period end, I add the entry of its payment on the pay date.',
+    ifSkipped:
+      'The run entry is dated on the period end and its net is owed in wages payable until the payment entry on the pay date.',
+    priority: 44,
+  },
+  {
     key: 'provision_cuotas_patronales',
     textKey: 'employer_contribution_accrual',
     jurisdictions: MEXICO_ONLY,
