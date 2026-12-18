@@ -7,7 +7,7 @@ import type { TranslationKey } from '../../i18n/index.js';
 import { NotFoundError, ValidationError, type KeyedText } from '../../utils/errors.js';
 import { YEAR_END_PERIOD_NUMBER } from '../accounting/fiscal-calendar-service.js';
 import { CORPORATE_INCOME_TAX_RATE_KEY, corporateIncomeTaxRateAt } from '../fiscal/provisional-income-tax-inputs.js';
-import { LegalParameterUnavailableError } from '../jurisdiction/legal-parameters.js';
+import { LegalParameterUnavailableError, notInForce } from '../jurisdiction/legal-parameters.js';
 import { queryAccumulatedBalances, queryTrialBalanceRows } from '../reporting/report-service.js';
 import { INCOME_TAX_DRAFT_PRODUCER, incomeTaxProvisionReference } from './income-tax-provision-link.js';
 
@@ -165,10 +165,9 @@ export async function proposeIncomeTaxAtClose(
     try {
       rate = await corporateIncomeTaxRateAt(yearEnd, client);
     } catch (e) {
-      if (e instanceof LegalParameterUnavailableError) {
-        throw refuse('error.VALIDATION_ERROR.income_tax_provision.rate_unavailable', { key: CORPORATE_INCOME_TAX_RATE_KEY, date: yearEnd, gap: e.gap });
-      }
-      throw e;
+      // MNE-001-1036: the shared refusal of a figure of the law with no row in
+      // force (MNE-001-326), which names the loader; the same exit code.
+      throw e instanceof LegalParameterUnavailableError ? notInForce(e) : e;
     }
 
     const balance = await queryTrialBalanceRows(
