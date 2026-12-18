@@ -3,6 +3,7 @@ import { describe, it, expect, vi, beforeEach, afterEach, type Mock } from 'vite
 vi.mock('../../src/database/connection.js', () => ({
   query: vi.fn(),
   withTransaction: vi.fn(),
+  withTenant: vi.fn(async (_tenantId: string, fn: () => Promise<unknown>) => fn()),
 }));
 vi.mock('../../src/services/audit/audit-log.js', () => ({
   registrarAuditoria: vi.fn(),
@@ -42,6 +43,14 @@ vi.mock('../../src/services/accounting/source-file-archive.js', async (importOri
   ...(await importOriginal<typeof import('../../src/services/accounting/source-file-archive.js')>()),
   archiveSourceFile: vi.fn(async () => ({ archived: true })),
 }));
+// MNE-001-1216: the year the opening closes (its findings, its creation and
+// its seal) is opening-prior-year's, with its own spec.
+vi.mock('../../src/services/accounting/opening-prior-year.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../src/services/accounting/opening-prior-year.js')>()),
+  priorYearFindings: vi.fn(async () => []),
+  ensurePriorYear: vi.fn(),
+  sealYearOfOpening: vi.fn(),
+}));
 // MNE-001-616: the penny check reads the ledger through report-service. The
 // real helper runs (its SQL reaches the mocked `query`), wrapped in a spy so a
 // test can say which layer was asked, with what, and how many times.
@@ -77,6 +86,11 @@ import { getPolicy } from '../../src/services/policy/policy-service.js';
 import { queryLedgerNetsWithoutReversalPairs } from '../../src/services/reporting/report-service.js';
 import { closingRate } from '../../src/services/accounting/fx-revaluation.js';
 import { archiveSourceFile } from '../../src/services/accounting/source-file-archive.js';
+import {
+  ensurePriorYear,
+  priorYearFindings,
+  sealYearOfOpening,
+} from '../../src/services/accounting/opening-prior-year.js';
 import { createHash } from 'node:crypto';
 
 const mockQuery = query as unknown as Mock;
@@ -91,6 +105,9 @@ const mockPolicy = getPolicy as unknown as Mock;
 const mockPrepareBills = prepareOpeningBills as unknown as Mock;
 const mockWriteBills = writeOpeningBills as unknown as Mock;
 const mockKeepDraftOpeningDocuments = keepDraftOpeningDocuments as unknown as Mock;
+const mockPriorYearFindings = priorYearFindings as unknown as Mock;
+const mockEnsurePriorYear = ensurePriorYear as unknown as Mock;
+const mockSealYear = sealYearOfOpening as unknown as Mock;
 /** What `apertura_modo_de_carga` answers in the test at hand. */
 const loadModeIs = (value: string) =>
   mockPolicy.mockResolvedValue({ key: 'apertura_modo_de_carga', value, defined: true });
@@ -895,7 +912,7 @@ interface Escenario {
   ejercicios?: { id: string; year_number: number; start_date: string }[];
   todosLosEjercicios?: { year_number: number; start_date: string }[];
   cuentas?: OpeningAccountRow[];
-  yaCargada?: { entry_number: string; status?: string }[];
+  yaCargada?: { entry_number: string; status?: string; entry_date?: string }[];
 }
 
 function conBase(e: Escenario = {}): void {
@@ -920,7 +937,7 @@ function conBase(e: Escenario = {}): void {
       };
     }
     if (sql.includes('FROM journal_entries')) {
-      return { rows: (e.yaCargada ?? []).map((r) => ({ status: 'posted', ...r })) };
+      return { rows: (e.yaCargada ?? []).map((r) => ({ status: 'posted', entry_date: '2025-12-31', ...r })) };
     }
     throw new Error(`consulta no prevista: ${sql}`);
   });
@@ -1040,6 +1057,22 @@ describe('importOpeningBalance · la carrera que el índice de la 081 corta', ()
     await expect(importOpeningBalance(CTX, OPTS)).rejects.toBe(bare);
   });
 
+  it('MNE-001-1216: the winner may have sealed the year first; with its opening standing, the loser gets the report', async () => {
+    let lookups = 0;
+    const base = mockQuery.getMockImplementation() as (sql: string) => unknown;
+    mockQuery.mockImplementation((sql: string) => {
+      if (!sql.includes("source_type = 'opening_balance'")) return base(sql);
+      lookups += 1;
+      return { rows: lookups === 1 ? [] : [{ entry_number: 'JE-2025-0001', status: 'posted', entry_date: '2025-12-31' }] };
+    });
+    mockTx.mockImplementation(() => {
+      throw new Error('Validation failed: period is hard_close');
+    });
+    const r = await importOpeningBalance(CTX, OPTS);
+    expect(r.escrito).toBe(false);
+    expect(r.findings.find((f) => f.regla === 'APE-YA-CARGADA')?.mensaje).toContain('el 2025-12-31 mientras ésta');
+  });
+
   it('un error que no es de unicidad tampoco se disfraza', async () => {
     mockTx.mockImplementation(() => {
       throw new Error('la conexión se cayó');
@@ -1049,7 +1082,7 @@ describe('importOpeningBalance · la carrera que el índice de la 081 corta', ()
 });
 
 describe('importOpeningBalance · lo que ESCRIBE', () => {
-  it('postea UN asiento de ajuste, al primer día del ejercicio y con su source_type', async () => {
+  it('postea UN asiento de ajuste, al día del corte (MNE-001-1216) y con su source_type', async () => {
     const r = await importOpeningBalance(CTX, { ...OPTS, reason: 'migración desde CONTPAQi' });
     expect(r.escrito).toBe(true);
     expect(r.asiento).toEqual({ id: 'je-1', entry_number: 'JE-2026-0001' });
@@ -1065,9 +1098,11 @@ describe('importOpeningBalance · lo que ESCRIBE', () => {
       Record<string, unknown>,
     ];
     expect(entityId).toBe('ent-1');
-    expect(fecha.getFullYear()).toBe(2026);
-    expect(fecha.getMonth()).toBe(0);
-    expect(fecha.getDate()).toBe(1);
+    expect(fecha.getFullYear()).toBe(2025);
+    expect(fecha.getMonth()).toBe(11);
+    expect(fecha.getDate()).toBe(31);
+    expect(r.fecha).toBe('2026-01-01');
+    expect(r.entryDate).toBe('2025-12-31');
     expect(tipo).toBe('adjusting');
     expect(descripcion).toContain('Saldos de apertura del ejercicio 2026');
     expect(descripcion).toContain('2025-12');
@@ -1091,7 +1126,7 @@ describe('importOpeningBalance · lo que ESCRIBE', () => {
     expect(entrada.reason).toBe('migración');
     expect(entrada.newValues).toMatchObject({
       fiscal_year: 2026,
-      entry_date: '2026-01-01',
+      entry_date: '2025-12-31',
       origen: 'xml-sat:BalanzaComprobacion:2025-12',
       cuentas: 2,
       documentos_de_auxiliar: 0,
@@ -1133,6 +1168,45 @@ describe('importOpeningBalance · lo que ESCRIBE', () => {
     const h = r.findings.find((f) => f.regla === 'APE-YA-CARGADA');
     expect(h?.mensaje).toContain('JE-2026-0001');
     expect(h?.mensaje).toContain('DUPLICARÍA');
+    expect(h?.mensaje).toContain('2025-12-31');
+  });
+
+  it('MNE-001-1216: the standing opening is looked for on both days, the year start (loads before) and the cutoff', async () => {
+    conBase({ yaCargada: [{ entry_number: 'JE-2026-0001', entry_date: '2026-01-01' }] });
+    const r = await importOpeningBalance(CTX, OPTS);
+    const lookup = mockQuery.mock.calls.find(([sql]) => (sql as string).includes("source_type = 'opening_balance'"));
+    expect(lookup?.[0]).toContain('entry_date IN ($2::date, $3::date)');
+    expect(lookup?.[1]).toEqual(['ent-1', '2026-01-01', '2025-12-31']);
+    expect(r.findings.find((f) => f.regla === 'APE-YA-CARGADA')?.mensaje).toContain('el 2026-01-01');
+    expect(mockEnsurePriorYear).not.toHaveBeenCalled();
+  });
+
+  it('MNE-001-1216: creates the year it closes before its transaction, and seals it in the one that posts', async () => {
+    const order: string[] = [];
+    mockEnsurePriorYear.mockImplementationOnce(async () => order.push('ensure'));
+    mockTx.mockImplementationOnce(async (fn: (c: unknown) => Promise<unknown>) => {
+      order.push('begin');
+      return fn({ tx: 1 });
+    });
+    mockSealYear.mockImplementationOnce(async () => order.push('seal'));
+    const r = await importOpeningBalance(CTX, OPTS);
+    expect(r.escrito).toBe(true);
+    expect(mockPriorYearFindings).toHaveBeenCalledWith('ent-1', '2025-12-31');
+    expect(mockEnsurePriorYear).toHaveBeenCalledWith('ent-1', 2025, 'user-1');
+    expect(mockSealYear).toHaveBeenCalledWith({ tx: 1 }, 'ent-1', 'je-1', 'user-1');
+    expect(order).toEqual(['ensure', 'begin', 'seal']);
+  });
+
+  it('MNE-001-1216: a blocking finding of the year before stops the load, and nothing is created', async () => {
+    mockPriorYearFindings.mockResolvedValueOnce([
+      { regla: 'APE-EJERCICIO-ANTERIOR-SELLADO', severidad: 'bloquea', mensaje: 'migration.opening.prior_year_sealed {}' },
+    ]);
+    const r = await importOpeningBalance(CTX, OPTS);
+    expect(r.escrito).toBe(false);
+    expect(r.puedeCargarse).toBe(false);
+    expect(r.findings.map((f) => f.regla)).toContain('APE-EJERCICIO-ANTERIOR-SELLADO');
+    expect(mockEnsurePriorYear).not.toHaveBeenCalled();
+    expect(mockCrear).not.toHaveBeenCalled();
   });
 
   it('el detalle del auxiliar viaja hasta el asiento y se cuenta en el rastro', async () => {
@@ -1231,7 +1305,7 @@ describe('renderOpeningBalanceReport', () => {
     const texto = renderOpeningBalanceReport(r);
     expect(texto).toContain('Apertura del ejercicio 2026');
     expect(texto).toContain('XAXX010101000');
-    expect(texto).toContain('Asiento al 2026-01-01');
+    expect(texto).toContain('Asiento al 2025-12-31');
     expect(texto).toContain('1110 (cxc)');
     expect(texto).toContain('NO CUADRA');
     expect(texto).toContain('NADA ESCRITO: ver los hallazgos.');
@@ -1337,6 +1411,14 @@ describe('apertura_modo_de_carga · posting stays the default, draft is the opt-
     expect(h?.mensaje).toContain('en borrador');
     expect(h?.mensaje).toContain('entry post');
     expect(mockCrear).not.toHaveBeenCalled();
+  });
+
+  it('MNE-001-1216: a draft does not seal its year at load; `entry post` does', async () => {
+    loadModeIs('borrador');
+    const r = await importOpeningBalance(CTX, OPTS);
+    expect(r.loadMode).toBe('draft');
+    expect(mockEnsurePriorYear).toHaveBeenCalledWith('ent-1', 2025, 'user-1');
+    expect(mockSealYear).not.toHaveBeenCalled();
   });
 });
 

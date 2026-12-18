@@ -306,7 +306,7 @@ npm run mnemosine -- chart import ./migracion/catalogo.xml --dry-run
 npm run mnemosine -- chart import ./migracion/catalogo.xml --yes
 ```
 
-Y después la balanza del cierre anterior, que se contabiliza como la póliza de apertura el primer día del ejercicio. **Es irreversible**, así que siempre en seco primero; `--subledger` trae los documentos abiertos de clientes y proveedores, para que CxC y CxP nazcan documento a documento:
+Y después la balanza del cierre anterior, que se contabiliza como la póliza de apertura **el día del corte, como saldo final del ejercicio anterior** (MNE-001-1216). La carga da de alta ese ejercicio cuando falta, y nace sellado: sus periodos en cierre duro, sin otro asiento que la apertura, y su saldo final arrastrado al primer mes. Así la balanza del Anexo 24 de enero declara como SaldoIni lo que el cliente presentó en diciembre, y como Debe y Haber sólo lo de enero. Si ese ejercicio ya tiene asientos de este sistema, la carga se niega (`APE-EJERCICIO-ANTERIOR-CON-MOVIMIENTOS`). Para cargarla otra vez, reabre antes diciembre con `period reopen` y anula la apertura anterior con su espejo al día del corte; sin eso se niega con `APE-EJERCICIO-ANTERIOR-SELLADO`. Una apertura cargada antes de este cambio sigue el primer día del ejercicio y no se toca. **Es irreversible**, así que siempre en seco primero; `--subledger` trae los documentos abiertos de clientes y proveedores, para que CxC y CxP nazcan documento a documento:
 
 ```bash
 npm run mnemosine -- opening-balance import ./migracion/balanza-2025-12.xml --subledger ./migracion/documentos-abiertos.json --chart ./migracion/catalogo.xml --dry-run

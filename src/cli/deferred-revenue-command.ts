@@ -16,6 +16,7 @@ import {
 } from '../services/accruals/prepaid-service.js';
 import { runMonthlyDeferredRevenue } from '../services/accruals/amortization-run.js';
 import { exigirFecha, exigirImporte, exigirOrigen, exigirPeriodo } from './prepaid-command.js';
+import { registerCancelLeaf } from './schedule-cancel-leaf.js';
 import type { Palette } from './palette.js';
 import {
   ExitCode,
@@ -256,4 +257,7 @@ export function registerDeferredRevenueCommand(program: Command, deps: DeferredR
       return result.errors.length > 0 ? ExitCode.VALIDATION : ExitCode.OK;
     })
   );
+
+  // ---- deferred-revenue cancel (MNE-001-888) -----------------------------
+  registerCancelLeaf(family, 'deferred_revenue', { palette: deps.palette, home: deps.home, run });
 }

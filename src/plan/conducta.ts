@@ -1321,8 +1321,9 @@ export const PRUEBAS_DE_CONDUCTA: PruebaDeConducta[] = [
         de: 'const siguiente = m === 12 ? { a: a + 1, m: 1 } : { a, m: m + 1 };',
         a: 'const siguiente = { a, m };',
         porque:
-          'la apertura cae el día del corte y no el siguiente: el asiento se va al ejercicio VIEJO, ' +
-          'que en una migración no existe en este sistema',
+          'the cutoff read one month early: the load looks for a fiscal year that starts on the ' +
+          'first day of the cutoff month, finds none, and nothing is posted (MNE-001-1216 dates the ' +
+          'opening on the cutoff day itself, in the previous year it seals)',
       },
       {
         archivo: 'src/services/accounting/opening-balance.ts',
@@ -1407,6 +1408,7 @@ export const PRUEBAS_DE_CONDUCTA: PruebaDeConducta[] = [
       // ── EL COTEJO, calculado aquí y no pedido al tramo ────────────────
       const diferencias: string[] = [];
       for (const [mes, columna] of [
+        [1, 'SaldoIni'],
         [1, 'SaldoFin'],
         [2, 'SaldoIni'],
       ] as const) {
@@ -1426,24 +1428,53 @@ export const PRUEBAS_DE_CONDUCTA: PruebaDeConducta[] = [
         }
       }
 
-      // ── Y DE QUÉ LADO ENTRÓ CADA PESO ───────────────────────────────
-      // La apertura cae DENTRO del primer periodo, así que en la balanza de
-      // enero es movimiento: `Debe − Haber` del subárbol tiene que dar el
-      // saldo que el archivo declara, en el eje del mayor.
+      // ── AND ON WHICH SIDE EACH PESO WENT IN ───────────────────────────
+      // Since MNE-001-1216 the opening is the closing balance of a sealed
+      // previous year: January declares it as SaldoIni and moves nothing, so
+      // January's Debe and Haber must be zero. The side is asked of the
+      // opening entry itself, straight from the ledger, per subtree.
+      // `Debe − Haber` has no nature to invert: it IS the ledger axis, so a
+      // global inversion of Natur that cancels out in the balances shows here.
       const primero = inq.periodos[1];
       if (primero === undefined) return falla('el escenario no sembró el primer periodo');
       const enero = await app.balanza.generarBalanza(inq.entityId, { periodo: primero });
       const debe = importesPublicados(enero.xml, 'Debe');
       const haber = importesPublicados(enero.xml, 'Haber');
+      const { rows: moved } = await app.conexion.query<{ code: string; net: string }>(
+        `WITH RECURSIVE up AS (
+           SELECT a.id AS account_id, a.id AS ancestor_id
+             FROM accounts a
+            WHERE a.entity_id = $1
+           UNION
+           SELECT up.account_id, p.parent_id
+             FROM up JOIN accounts p ON p.id = up.ancestor_id AND p.entity_id = $1
+            WHERE p.parent_id IS NOT NULL
+         )
+         SELECT anc.code,
+                SUM(COALESCE(l.debit_amount, 0) - COALESCE(l.credit_amount, 0))::text AS net
+           FROM journal_entries e
+           JOIN journal_entry_lines l ON l.journal_entry_id = e.id
+           JOIN up ON up.account_id = l.account_id
+           JOIN accounts anc ON anc.id = up.ancestor_id
+          WHERE e.entity_id = $1 AND e.source_type = 'opening_balance' AND e.status = 'posted'
+          GROUP BY anc.code`,
+        [inq.entityId]
+      );
+      const net = new Map(moved.map((r) => [r.code, new Decimal(r.net)]));
       for (const c of CATALOGO_DE_APERTURA) {
         const esperado = new Decimal(c.saldo).times(ejeDelMayor(c.natur));
-        // `Debe − Haber` has no nature to invert: it IS the ledger axis, so a
-        // global inversion of Natur that cancels out in SaldoFin shows here.
-        const obtenido = (debe.get(c.num) ?? new Decimal(0)).minus(haber.get(c.num) ?? new Decimal(0));
+        const obtenido = net.get(c.num) ?? new Decimal(0);
         if (!obtenido.equals(esperado)) {
           diferencias.push(
             `Debe−Haber de ${c.num} "${c.desc}": el archivo declara ${esperado.toFixed(2)} y la ` +
               `apertura movió ${obtenido.toFixed(2)}`
+          );
+        }
+        const januaryMoves = (debe.get(c.num) ?? new Decimal(0)).plus(haber.get(c.num) ?? new Decimal(0));
+        if (!januaryMoves.isZero()) {
+          diferencias.push(
+            `${c.num} "${c.desc}": January moved ${januaryMoves.toFixed(2)}, and the opening is ` +
+              `its SaldoIni, not a movement (MNE-001-1216)`
           );
         }
       }
@@ -1458,8 +1489,8 @@ export const PRUEBAS_DE_CONDUCTA: PruebaDeConducta[] = [
       }
       return ok(
         `${CATALOGO_DE_APERTURA.length} cuentas cargadas desde el XML del SAT y publicadas de ` +
-          `vuelta: SaldoFin del primer periodo, SaldoIni del segundo y el Debe−Haber de la propia ` +
-          `apertura, los tres iguales AL PESO contra el archivo de origen, en los tres niveles ` +
+          `vuelta: SaldoIni y SaldoFin del primer periodo, SaldoIni del segundo y el Debe−Haber de ` +
+          `la propia apertura en el mayor, iguales AL PESO contra el archivo de origen, en los tres niveles ` +
           `del árbol y con la depreciación acumulada (acreedora) colgando de un padre deudor`
       );
     },
