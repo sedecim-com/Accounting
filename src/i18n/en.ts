@@ -8902,6 +8902,7 @@ export const EN = {
   /** `cap` and `floor` come formatted; `always` is the mode's value and FLOOR_MAX_AUTO_POST the floor's name. */
   'platform.approvals.always_warning': "Warning: an 'always' policy stays active until revoked. Amounts it can authorize are capped at {cap} by the floor (FLOOR_MAX_AUTO_POST = {floor}); nothing can raise that limit.",
   'platform.approvals.revoked': 'Approval policy {id} revoked.',
+  'platform.approvals.engine_drafts_excluded': "No policy covers a draft that Mnemosine's own engines produce (year-end close, corrections, pay runs, opening balances...): only a person approves it in mnemosine review.",
   // ==== end of I8b · platform, part 2 ====
   // ==== I8b · run-time strings by key, family platform, status and prompt-size (MNE-001-855, issue #150) ====
   // `status` and `prompt-size`: their English byte for byte. The details `status --json` carries and the section
