@@ -739,6 +739,7 @@
         {"name":"accumAccount","flags":"--accum-account <id>","type":"string","required":false},
         {"name":"acquired","flags":"--acquired <date>","type":"string","required":false},
         {"name":"assetAccount","flags":"--asset-account <id>","type":"string","required":false},
+        {"name":"automobile","flags":"--automobile <kind>","type":"string","required":false},
         {"name":"book","flags":"--book <book|tax>","type":"string","required":false,"choices":["book","tax"]},
         {"name":"capitalized","flags":"--capitalized <yes|no>","type":"string","required":false,"choices":["yes","no"]},
         {"name":"category","flags":"--category <idOrName>","type":"string","required":false},
