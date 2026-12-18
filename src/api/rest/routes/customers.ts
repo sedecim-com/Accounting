@@ -97,7 +97,10 @@ router.get('/', requirePermission('invoices:read'), requireEntityAccess, asyncHa
 }));
 
 // POST /v1/customers
-router.post('/', declararRiesgoRuta({ riesgo: 'escritura', escribe: 'customers' }), requirePermission('invoices:create'), requireEntityAccess, validateBody(createCustomerSchema), asyncHandler(async (req: Request, res: Response) => {
+// CONTRACT (MNE-001-1180): without `currency_code` (absent or blank) the customer
+// is created in the entity's functional currency; it used to be USD, and so was
+// every invoice POST /v1/invoices then drafted for it without a currency.
+router.post('/', declararRiesgoRuta({ riesgo: 'escritura', escribe: "customers; with no currency_code, in the entity's functional currency" }), requirePermission('invoices:create'), requireEntityAccess, validateBody(createCustomerSchema), asyncHandler(async (req: Request, res: Response) => {
   const customer = await createCustomer({ ...req.body, created_by: req.user!.user_id });
   res.status(201).json({ data: customer, meta: meta(req) });
 }));

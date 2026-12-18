@@ -308,31 +308,66 @@ describe('createCustomer', () => {
     expect(mockQuery).not.toHaveBeenCalled();
   });
 
-  it('keeps the historical defaults: Net 30 and USD', async () => {
+  // The count reads by `query`; the INSERT runs in a transaction, which also
+  // reads the entity's functional currency when none is stated (MNE-001-1180).
+  type TxCall = [string, unknown[]];
+  const txCalls = (): TxCall[] => clienteTx.query.mock.calls as TxCall[];
+  const inserted = (): unknown[] => txCalls().find(([text]) => /INSERT INTO customers/.test(text))![1];
+  const readsEntity = (): boolean => txCalls().some(([text]) => /functional_currency FROM legal_entities/.test(text));
+  /** The transaction answers the currency of an entity kept in MXN, then `insert` for the INSERT. */
+  const tx = (insert: () => Promise<unknown>) =>
+    clienteTx.query.mockImplementation((text: string) =>
+      /functional_currency/.test(text) ? Promise.resolve({ rows: [{ functional_currency: 'MXN' }] }) : insert()
+    );
+  const created = () => tx(() => Promise.resolve({ rows: [{ id: 'new' }] }));
+
+  it('keeps the historical default terms, Net 30', async () => {
     mockQuery.mockResolvedValueOnce({ rows: [{ count: '4' }] });
-    mockQuery.mockResolvedValueOnce({ rows: [{ id: 'new' }] });
+    created();
     await createCustomer(base);
-    expect(params(1)[12]).toBe('Net 30');
-    expect(params(1)[14]).toBe('USD');
+    expect(inserted()[12]).toBe('Net 30');
+  });
+
+  it('with no currency takes the entity\'s functional currency, read in the transaction, never USD', async () => {
+    mockQuery.mockResolvedValueOnce({ rows: [{ count: '4' }] });
+    created();
+    await createCustomer(base);
+    expect(inserted()[14]).toBe('MXN');
+    expect(txCalls().find(([text]) => /functional_currency/.test(text))![1]).toEqual([ENTITY]);
+  });
+
+  it('counts a blank currency as none', async () => {
+    mockQuery.mockResolvedValueOnce({ rows: [{ count: '4' }] });
+    created();
+    await createCustomer({ ...base, currency_code: '   ' });
+    expect(inserted()[14]).toBe('MXN');
+  });
+
+  it('keeps a stated currency without reading the entity', async () => {
+    mockQuery.mockResolvedValueOnce({ rows: [{ count: '4' }] });
+    created();
+    await createCustomer({ ...base, currency_code: 'USD' });
+    expect(inserted()[14]).toBe('USD');
+    expect(readsEntity()).toBe(false);
   });
 
   it('draws the customer number from the count, as it always did', async () => {
     mockQuery.mockResolvedValueOnce({ rows: [{ count: '4' }] });
-    mockQuery.mockResolvedValueOnce({ rows: [{ id: 'new' }] });
+    created();
     await createCustomer(base);
-    expect(String(params(1)[2])).toMatch(/^C-\d{4}-00005$/);
+    expect(String(inserted()[2])).toMatch(/^C-\d{4}-00005$/);
   });
 
   it('serialises the addresses as JSON, matching the JSONB columns', async () => {
     mockQuery.mockResolvedValueOnce({ rows: [{ count: '0' }] });
-    mockQuery.mockResolvedValueOnce({ rows: [{ id: 'new' }] });
+    created();
     await createCustomer({ ...base, billing_address: { city: 'CDMX' } });
-    expect(params(1)[10]).toBe('{"city":"CDMX"}');
+    expect(inserted()[10]).toBe('{"city":"CDMX"}');
   });
 
   it('turns the unique violation into a conflict, not a raw 500', async () => {
     mockQuery.mockResolvedValueOnce({ rows: [{ count: '4' }] });
-    mockQuery.mockRejectedValueOnce(Object.assign(new Error('duplicate key'), { code: '23505' }));
+    tx(() => Promise.reject(Object.assign(new Error('duplicate key'), { code: '23505' })));
     await expect(createCustomer(base)).rejects.toThrow(
       expect.objectContaining({ name: 'ConflictError', message: expect.stringContaining('retry') })
     );
@@ -340,7 +375,7 @@ describe('createCustomer', () => {
 
   it('lets any other database error through untouched', async () => {
     mockQuery.mockResolvedValueOnce({ rows: [{ count: '0' }] });
-    mockQuery.mockRejectedValueOnce(Object.assign(new Error('connection lost'), { code: '08006' }));
+    tx(() => Promise.reject(Object.assign(new Error('connection lost'), { code: '08006' })));
     await expect(createCustomer(base)).rejects.toThrow('connection lost');
   });
 });
