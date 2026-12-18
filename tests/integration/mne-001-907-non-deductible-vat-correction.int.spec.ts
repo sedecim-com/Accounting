@@ -8,10 +8,10 @@ import { drainAttestations, reverseJournalEntry } from '../../src/services/accou
 import { seedPolicies, resolvePolicy, reopenPolicy } from '../../src/services/policy/policy-service.js';
 import { seedLegalParameters } from '../../src/services/jurisdiction/legal-parameters-seed.js';
 import { approveBill } from '../../src/services/ap/bill-service.js';
-import { CASH_POLICY_KEY, CASH_RECLASS_REFERENCE_PREFIX } from '../../src/services/ap/cash-deductibility.js';
+import { CASH_RECLASS_PRODUCER, CASH_RECLASS_REFERENCE_PREFIX } from '../../src/services/ap/cash-deductibility.js';
 import { recordVendorPayment } from '../../src/services/payments/payment-service.js';
 import { construirDiot } from '../../src/services/sat/diot/index.js';
-import { approveDraft, resolveReviewer } from '../../src/ai/draft-service.js';
+import { approveDraft, createDraft, resolveReviewer } from '../../src/ai/draft-service.js';
 import { resolveEntity } from '../../src/ai/context.js';
 import {
   censusNonDeductibleVat,
@@ -44,6 +44,12 @@ import {
 //           → `preguntar` names it; `periodo_actual` dates it today (15 Nov)
 //
 // Both of August corrected: 1130 0.00, 1135 0.00, 6900 11,600.00.
+//
+// MNE-001-1189: the door no longer writes this state (its draft credits the
+// VAT where it sits, and a reclassified bill releases nothing), so this spec
+// writes the draft as the door wrote it before, for what was already done.
+// The release cap and the DIOT now read that draft too: the second half of
+// `halves` releases nothing, and August's DIOT credits none of either bill.
 // ============================================================
 
 apartarCatalogos('legal_parameters');
@@ -86,14 +92,28 @@ async function approve(draftId: string): Promise<string> {
   return (await approveDraft(ctx, draftId, await resolveReviewer(f.tenantId, email), 'MNE-001-907 spec')).entryId;
 }
 
-/** The AP door's reclassification draft of a bill, approved by a person. */
-async function approveReclassification(billId: string): Promise<void> {
-  const { rows } = await query<{ id: string }>(
-    `SELECT id FROM ai_drafts WHERE entity_id = $1 AND payload->>'reference' = $2 AND status = 'pending_review'`,
-    [f.entityId, `${CASH_RECLASS_REFERENCE_PREFIX}${billId}`]
-  );
-  expect(rows).toHaveLength(1);
-  await approve(rows[0].id);
+/**
+ * The AP door's reclassification draft of a bill as it wrote it before
+ * MNE-001-1189 (every debit of the bill's own entry, its 1135 IVA included),
+ * dated its cash payment and approved by a person.
+ */
+async function approveReclassification(billId: string, date: string): Promise<void> {
+  const draft = await createDraft(scope(), {
+    payload: {
+      entry_date: date,
+      description: 'Reclassify to non-deductible: cash payment above the LISR art. 27 fr. III limit',
+      reference: `${CASH_RECLASS_REFERENCE_PREFIX}${billId}`,
+      lines: [
+        { account_code: '1135', credit: 800, description: 'Reclassify: cash above the LISR 27-III limit' },
+        { account_code: '6100', credit: 5000, description: 'Reclassify: cash above the LISR 27-III limit' },
+        { account_code: '6900', debit: 5800, description: 'Non-deductible: cash above the LISR 27-III limit' },
+      ],
+    },
+    confidence: 1,
+    reasoning: 'The draft of the AP door before MNE-001-1189.',
+    model: CASH_RECLASS_PRODUCER,
+  });
+  await approve(draft.id);
 }
 
 async function balances(): Promise<Record<string, string>> {
@@ -139,13 +159,12 @@ beforeAll(async () => {
      VALUES ($1, $2, 'V-907', 'Proveedor 907', 'CCC030303CC3', 'rfc', 'MXN', $3)`,
     [vendor, f.entityId, f.userId]
   );
-  await answer(CASH_POLICY_KEY, 'draft_reclassification');
   whole = await typedBill('2026-08-15');
   halves = await typedBill('2026-08-15');
   await payCash(whole.id, '5800.00', '2026-08-20');
   await payCash(halves.id, '2900.00', '2026-08-25');
-  await approveReclassification(whole.id);
-  await approveReclassification(halves.id);
+  await approveReclassification(whole.id, '2026-08-20');
+  await approveReclassification(halves.id, '2026-08-25');
   augustDiot = await construirDiot({ tenantId: f.tenantId, entityId: f.entityId, anio: 2026, mes: 8 });
 }, 300_000);
 
@@ -167,21 +186,21 @@ describe('the census names each reclassified bill whose IVA a payment left in 11
     expect(census.findings).toHaveLength(2);
     expect(byBill.get(whole.id)).toMatchObject({
       billNumber: whole.number, moved: '800.0000', released: '800.0000', inCreditable: '800.0000',
-      corrected: '0.0000', open: '800.0000', toBeReleased: '0.0000', pendingDraft: null, reasons: [],
+      corrected: '0.0000', open: '800.0000', pendingDraft: null, reasons: [],
       byMonth: [{ month: '2026-08', amount: '800.0000', filed: false }],
     });
     expect(byBill.get(halves.id)).toMatchObject({
-      moved: '800.0000', released: '400.0000', inCreditable: '400.0000', open: '400.0000', toBeReleased: '400.0000',
+      moved: '800.0000', released: '400.0000', inCreditable: '400.0000', open: '400.0000',
       byMonth: [{ month: '2026-08', amount: '400.0000', filed: false }],
     });
     expect(await correctionDrafts()).toEqual([]);
   });
 
-  it('the DIOT of August credits the 1,200.00 the payments released: the census names it, it does not change it', async () => {
+  it('MNE-001-1189: the DIOT of August credits none of the 1,200.00 the payments released, and names it', async () => {
     enterTenant(f.tenantId);
     const docs = augustDiot.renglones.flatMap((r) => r.documentos);
-    expect(docs.find((d) => d.billId === whole.id)).toMatchObject({ ivaPagado: '800.0000' });
-    expect(docs.find((d) => d.billId === halves.id)).toMatchObject({ ivaPagado: '400.0000' });
+    expect(docs.find((d) => d.billId === whole.id)).toMatchObject({ ivaPagado: '0.0000', nonCreditableVat: '800.0000' });
+    expect(docs.find((d) => d.billId === halves.id)).toMatchObject({ ivaPagado: '0.0000', nonCreditableVat: '400.0000' });
   });
 });
 
@@ -246,29 +265,17 @@ describe('the correction: one draft per bill, for a person to post in review', (
     expect(await balances()).toMatchObject({ '1130': '1200.00', '1135': '-1200.00' });
   });
 
-  it('posted in review: 1130 and 1135 at 0.00, 6900 at 11,600.00; whole is not named, halves waits for its payment', async () => {
+  it('posted in review: 1130 and 1135 at 0.00, 6900 at 11,600.00; neither bill is named', async () => {
     enterTenant(f.tenantId);
     for (const d of await correctionDrafts()) await approve(d.id);
     expect(await balances()).toEqual({ '1130': '0.00', '1135': '0.00', '6100': '0.00', '6900': '11600.00' });
-    const census = await censusNonDeductibleVat(scope());
-    expect(census.findings.map((x) => x.billId)).toEqual([halves.id]);
-    expect(census.findings[0]).toMatchObject({ corrected: '400.0000', open: '0.0000', toBeReleased: '400.0000' });
+    expect((await censusNonDeductibleVat(scope())).findings).toEqual([]);
   });
 
-  it('the second half is released: halves is named again for September, and its draft brings 1130 back to 0.00', async () => {
+  it('MNE-001-1189: the second half releases nothing, so halves is not named again and 1130 stays at 0.00', async () => {
     enterTenant(f.tenantId);
     await payCash(halves.id, '2900.00', '2026-09-10');
-    const census = await censusNonDeductibleVat(scope());
-    expect(census.findings).toHaveLength(1);
-    expect(census.findings[0]).toMatchObject({
-      billId: halves.id, released: '800.0000', inCreditable: '800.0000', corrected: '400.0000', open: '400.0000',
-      toBeReleased: '0.0000',
-      byMonth: [{ month: '2026-08', amount: '400.0000', filed: false }, { month: '2026-09', amount: '400.0000', filed: false }],
-    });
-    const out = await draftNonDeductibleVatCorrection(scope(), { reason: 'MNE-001-907 spec, September', now: NOW });
-    expect(out.drafts.map((d) => [d.billNumber, d.date, d.amount])).toEqual([[halves.number, '2026-09-10', '400.00']]);
-    await approve(out.drafts[0].draftId);
-    expect(await balances()).toMatchObject({ '1130': '0.00', '1135': '0.00', '6900': '11600.00' });
+    expect(await balances()).toEqual({ '1130': '0.00', '1135': '0.00', '6100': '0.00', '6900': '11600.00' });
     expect((await censusNonDeductibleVat(scope())).findings).toEqual([]);
   });
 
@@ -296,7 +303,7 @@ describe('a month whose IVA return is filed, and what the census does not correc
     enterTenant(f.tenantId);
     october = await typedBill('2026-10-05');
     await payCash(october.id, '5800.00', '2026-10-10');
-    await approveReclassification(october.id);
+    await approveReclassification(october.id, '2026-10-10');
     await query(
       `INSERT INTO filed_tax_returns (entity_id, obligation, period, return_type, filed_on, acknowledgement_number)
        VALUES ($1, 'iva_monthly', '2026-10-01', 'original', '2026-11-12', $2)`,
