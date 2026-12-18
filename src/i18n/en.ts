@@ -1673,6 +1673,44 @@ export const EN = {
     'This entity\'s country ({country}) has no asset classes here: only Mexican books (LISR arts. 34/35) and the United States (IRS Pub. 946, Table B-1) do, and a class of another country\'s law is not seeded. Nothing was written.',
   'platform.entity.create.assets_macrs': '{count} asset class(es) with their MACRS class (IRS Pub. 946, Table B-1)',
   // ---- end of MNE-001-990 ----
+  // ---- MNE-001-887 · asset category create: a class outside LISR art. 34, with its life and its three accounts (issue #1069) ----
+  'error.VALIDATION_ERROR.asset.class_name_empty': 'The class needs a name: it arrived empty. Nothing was written.',
+  /** `name` is the class already there, as it is spelled. */
+  'error.VALIDATION_ERROR.asset.class_name_taken':
+    'This entity already has a class named "{name}" (names are compared without case or outer spaces): `asset create` finds a class by its name, and two of one name would make it ambiguous. Choose another name. Nothing was written.',
+  'error.VALIDATION_ERROR.asset.class_life_missing':
+    'The class needs its useful life: give --life-months or --life-years. Nothing was written.',
+  /** `field` is asset_account, accum_account or expense_account; `value` what was typed. */
+  'error.VALIDATION_ERROR.asset.class_account_unknown':
+    '{field} "{value}" is not an active account of this entity\'s chart that takes postings (a code or an id; header accounts take none). Nothing was written.',
+  'error.VALIDATION_ERROR.asset.class_lisr_rate_not_mx':
+    '--lisr-rate is a maximum rate of LISR art. 33, and this entity does not keep Mexican books. Leave it out: a class without a rate runs on its useful life. Nothing was written.',
+  /** `known` lists the fractions loaded in legal_parameters. */
+  'error.VALIDATION_ERROR.asset.class_lisr_rate_unknown':
+    '--lisr-rate "{value}" is not a fraction of LISR art. 33 the system has: {known} (fr. I, II and III). Nothing was written.',
+  'error.VALIDATION_ERROR.asset.class_macrs_not_us':
+    '--macrs-class is a MACRS class of IRS Pub. 946, and this entity is not a United States one. Leave it out. Nothing was written.',
+  'help.asset.category.create.description':
+    'Create an asset class the seed does not have (an intangible, an improvement): its useful life and its three accounts; the monthly run depreciates or amortises its assets',
+  'help.asset.category.create.argument.name': 'the class name, unique in the entity; asset create --category finds it by it',
+  'help.asset.category.create.option.asset_account': 'account the cost of its assets sits in: a code or an id of this entity',
+  'help.asset.category.create.option.accum_account': 'accumulated depreciation or amortisation account: a code or an id',
+  'help.asset.category.create.option.expense_account': 'depreciation or amortisation expense account: a code or an id',
+  'help.asset.category.create.option.lisr_rate':
+    'Mexican books: the LISR art. 33 maximum rate the class carries, read from the law in force: {fractions}. Without it the class runs on its useful life under either base',
+  'help.asset.category.create.option.macrs_class':
+    'United States: the MACRS class ({classes}) an asset on MACRS takes from the class when it types none',
+  /** `asset category create` on Mexican books without --lisr-rate. */
+  'assets.asset.category_create.without_lisr_rate':
+    '"{name}" carries no LISR maximum rate: under base_depreciacion = tasa_lisr its assets deduct on their useful life, which can be faster than the law allows. If it is a deferred expense or charge of LISR art. 33, create it with --lisr-rate.',
+  'help.asset.category.create.footer':
+    'The class writes no journal entry. Its assets are registered with asset create --category and depreciated or amortised by the monthly run; a class without --lisr-rate runs on its useful life under either base. Land, which is not depreciated, cannot be registered yet.\n' +
+    '\nExamples:\n' +
+    '  A software licence amortised over 36 months:\n' +
+    '    mnemosine asset category create "Licencias de software" --life-months 36 --asset-account 1320 --accum-account 1329 --expense-account 6150\n' +
+    '  The same class at the LISR art. 33 fr. III maximum (15 %), rehearsed:\n' +
+    '    mnemosine asset category create "Licencias de software" --life-months 36 --asset-account 1320 --accum-account 1329 --expense-account 6150 --lisr-rate deferred_expenses --dry-run',
+  // ---- end of MNE-001-887 ----
   // ---- MNE-001-1028, part 1 · asset dispose --cfdi-uuid: the sale of an asset takes its price and VAT from its CFDI, once (issue #1069) ----
   'error.VALIDATION_ERROR.asset.dispose_cfdi_with_proceeds':
     'The sale of {asset} takes its price from CFDI {cfdi}: give --cfdi-uuid or --proceeds, not both. Nothing was written.',
