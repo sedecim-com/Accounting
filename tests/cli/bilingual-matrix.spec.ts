@@ -294,8 +294,8 @@ const SUBCOMMANDS: Record<string, Record<string, string>> = {
   ap: { reconcile: 'conciliar' },
   // R4: `rate` es calificador de `fx`, como `statement` lo es de `bank`.
   fx: { rate: 'tipo' },
-  prepaid: { create: 'crear', list: 'listar', show: 'ver', run: 'ejecutar' },
-  'deferred-revenue': { create: 'crear', run: 'ejecutar' },
+  prepaid: { create: 'crear', list: 'listar', show: 'ver', run: 'ejecutar', cancel: 'cancelar' },
+  'deferred-revenue': { create: 'crear', run: 'ejecutar', cancel: 'cancelar' },
   payroll: { accrue: 'devengar' },
   'pay-run': { create: 'crear', calculate: 'calcular', approve: 'aprobar' },
   'pay-schedule': { create: 'crear', list: 'listar' },

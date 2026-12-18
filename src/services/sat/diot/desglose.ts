@@ -100,6 +100,10 @@ export interface OtraTasa extends Casilla {
 
 export interface Desglose {
   tasa16: Casilla;
+  /**
+   * The 8 % of the border decrees, with no region: the breakdown is by rate. The SAT file puts it in the
+   * boxes of the region the entity declared (sat-batch.ts, BORDER_FIELDS, MNE-001-1200).
+   */
   tasa8: Casilla;
   tasa0: Casilla;
   exento: Casilla;

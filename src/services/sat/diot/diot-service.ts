@@ -20,6 +20,8 @@ import { bloquean, type Hallazgo } from './hallazgos.js';
 import { normalizarRfc } from './rfc.js';
 import { resolverTercero, type PoliticasDelTercero, type TerceroCrudo } from './tercero.js';
 import type { Proration } from '../../fiscal/iva-workpaper.js';
+import type { BorderRegionDeclaration } from '../../jurisdiction/border-region.js';
+import { borderRegionOfMonth, hasBorderRate } from './sat-batch.js';
 import type {
   DiotConstruida,
   DocumentoDelRenglon,
@@ -185,6 +187,8 @@ interface FilaContribuyente {
   tax_id: string | null;
   tax_id_type: string | null;
   incorporation_country: string | null;
+  border_region: BorderRegionDeclaration['region'] | null;
+  border_region_from: string | null;
 }
 
 /**
@@ -201,9 +205,10 @@ async function contribuyente(
   client: pg.PoolClient,
   tenantId: string,
   entityId: string
-): Promise<{ rfc: string; razonSocial: string }> {
+): Promise<{ rfc: string; razonSocial: string; borderRegion: BorderRegionDeclaration | null }> {
   const { rows } = await client.query<FilaContribuyente>(
-    `SELECT tenant_id, name, tax_id, tax_id_type, incorporation_country
+    `SELECT tenant_id, name, tax_id, tax_id_type, incorporation_country,
+            border_region, to_char(border_region_from, 'YYYY-MM-DD') AS border_region_from
        FROM legal_entities
       WHERE id = $1 AND tenant_id = $2`,
     [entityId, tenantId]
@@ -225,7 +230,8 @@ async function contribuyente(
   if (rfc === '') {
     throw new ValidationError({ key: 'error.VALIDATION_ERROR.diot.entity_without_rfc', params: { name: fila.name } }, 'tax_id');
   }
-  return { rfc, razonSocial: fila.name };
+  const borderRegion = fila.border_region && fila.border_region_from ? { region: fila.border_region, from: fila.border_region_from } : null;
+  return { rfc, razonSocial: fila.name, borderRegion };
 }
 
 async function terceros(
@@ -298,7 +304,7 @@ export async function construirDiot(opciones: OpcionesDiot): Promise<DiotConstru
   }
 
   const ejecutar = async (client: pg.PoolClient): Promise<DiotConstruida> => {
-    const { rfc, razonSocial } = await contribuyente(client, tenantId, entityId);
+    const { rfc, razonSocial, borderRegion } = await contribuyente(client, tenantId, entityId);
     const ctx = { tenantId, entityId };
 
     // ── LAS TRES POLÍTICAS DEL PANEL ────────────────────────────────────
@@ -440,6 +446,30 @@ export async function construirDiot(opciones: OpcionesDiot): Promise<DiotConstru
       });
     }
 
+    // MNE-001-1200 · A third party at 8 % needs the entity's border region in the month: the SAT file
+    // declares it in that region's boxes (sat-batch.ts, BORDER_FIELDS) and has no other place for it.
+    const period = { anio, mes, ...rangoDelMes(anio, mes) };
+    if (borderRegionOfMonth({ borderRegion, periodo: period }) === null) {
+      for (const r of renglones.filter((x) => hasBorderRate(x.desglose))) {
+        hallazgos.push({
+          codigo: 'DIOT-BORDER-REGION-NOT-DECLARED',
+          severidad: 'bloqueante',
+          vendorId: r.tercero.vendorId,
+          mensaje: {
+            key: 'diot.finding.border_region_not_declared',
+            params: {
+              vendor: `${r.tercero.nombre} (${r.tercero.rfc ?? r.tercero.idFiscalExtranjero ?? r.tercero.vendorId})`,
+              base: new Decimal(r.desglose.tasa8.base).toFixed(2),
+              iva: new Decimal(r.desglose.tasa8.iva).toFixed(2),
+              declared: borderRegion?.region ?? 'undeclared',
+              from: borderRegion?.from ?? '',
+              to: period.hasta,
+            },
+          },
+        });
+      }
+    }
+
     renglones.sort((a, b) =>
       (a.tercero.rfc ?? a.tercero.idFiscalExtranjero ?? a.tercero.nombre).localeCompare(
         b.tercero.rfc ?? b.tercero.idFiscalExtranjero ?? b.tercero.nombre
@@ -464,7 +494,7 @@ export async function construirDiot(opciones: OpcionesDiot): Promise<DiotConstru
     };
 
     return {
-      periodo: { anio, mes, ...rangoDelMes(anio, mes) },
+      periodo: period,
       rfc,
       razonSocial,
       renglones,
@@ -472,6 +502,7 @@ export async function construirDiot(opciones: OpcionesDiot): Promise<DiotConstru
       politicas,
       hallazgos,
       proration: prorated(totales.ivaAcreditablePagado),
+      borderRegion,
     };
   };
 
