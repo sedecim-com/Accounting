@@ -1,7 +1,9 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { v4 as uuidv4 } from 'uuid';
 import { query, closeDatabase, enterTenant, withTransaction } from '../../src/database/connection.js';
-import { acceptSealOverUnsealedMonths, crearInquilino, type Fixture } from './helpers/tenant-fixture.js';
+import {
+  acceptSealOverUnsealedMonths, crearInquilino, closeOverEarlierOpenPeriods, type Fixture,
+} from './helpers/tenant-fixture.js';
 import { hardClosePeriod, softClosePeriod } from '../../src/services/accounting/period-close.js';
 import { createJournalEntry, drainAttestations, postJournalEntry, reverseJournalEntry, voidJournalEntry } from '../../src/services/accounting/posting.js';
 import { JournalEntryType } from '../../src/types/index.js';
@@ -83,7 +85,11 @@ const refusal = async (p: Promise<unknown>): Promise<string> =>
 
 beforeAll(async () => {
   f = await crearInquilino('MNE-001-863 sub-cent census');
+  // It closes a later month with the ones before it open: the order of the
+  // closes is not what this spec tests (MNE-001-950).
+  await closeOverEarlierOpenPeriods(f);
   g = await crearInquilino('MNE-001-863 sub-cent census, the cent left over');
+  await closeOverEarlierOpenPeriods(g);
   for (const x of [g, f]) {
     enterTenant(x.tenantId);
     await seedPolicies({ tenantId: x.tenantId });
@@ -300,6 +306,7 @@ describe('MNE-001-863 · the cent the fractions do not cancel, and a closed mont
 describe('MNE-001-863 · the year-end close a fraction stopped (MNE-001-862 part 2f) goes through once the adjustment is posted', () => {
   it('4200 holds 100.0001: the close stops naming it; the draft lands in December, and posted, the sweep leaves 4200 at zero', async () => {
     const h = await crearInquilino('MNE-001-863 the close a fraction stopped');
+    await closeOverEarlierOpenPeriods(h);
     enterTenant(h.tenantId);
     await seedPolicies({ tenantId: h.tenantId });
     const yearOf = async (account: string): Promise<string> =>

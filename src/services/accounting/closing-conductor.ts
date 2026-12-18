@@ -994,11 +994,12 @@ async function takeStep(
         status: 'done',
         processed: 1,
         amount: null,
-        // What soft_close really does: postings are still ACCEPTED. The
-        // validator records a warning ("Only adjusting entries recommended"),
-        // but `entry post` does not show it — only `entry check` does — so
-        // this line promises neither a refusal nor a warning.
-        detail: 'period soft-closed: reversible, and still accepts adjusting postings until the seal',
+        // What soft_close really does is the panel's (`soft_close_posting`,
+        // MNE-001-868): by default adjusting and closing entries and the
+        // engines' entries still post, and a hand-written standard entry is
+        // refused; under `nothing` it takes nothing. The line names the key
+        // rather than promise one answer.
+        detail: 'period soft-closed: reversible, and until the seal it takes what soft_close_posting allows',
       };
     }
     case 'hard-close': {
