@@ -236,15 +236,17 @@ describe('bank_amount: the bank credited 18,400.00 for an invoice of USD 1,000.0
     expect(r.diferenciaCambiaria).toMatchObject({ tipo: 'perdida', montoFuncional: '100.0000' });
   }, 60_000);
 
-  it('a PPD invoice of USD 116.00 at 18.00 collected with 2,140.00: the VAT is caused at the published 18.30 (MNE-001-1152 open), and the gain is 47.20', async () => {
+  // MNE-001-1164: the owner's answer to MNE-001-1152 takes the VAT to the bank's rate by default
+  // (fx_bank_amount_vat_rate = bank_rate); the published 18.30 is the other answer, pinned in mne-001-1164-fx-bank-amount-vat-rate.
+  it('a PPD invoice of USD 116.00 at 18.00 collected with 2,140.00: the VAT is caused at the bank\'s rate, 295.17, and the gain is 44.83', async () => {
     const inv = await issuedInvoice('100.00', '16.00');
     const r = await collect(inv.id, '116.00', operativaId, '2140.00');
     expect(await linesOf(r.journalEntry!.id)).toEqual([
       '1111 DR 2140.00',
       `${codeOf(f.roles['cxc'])} CR 2088.00 USD 116.00 @ 18`,
-      `${codeOf(f.roles['iva_trasladado'])} CR 292.80 USD 16.00 @ 18.3`,
+      `${codeOf(f.roles['iva_trasladado'])} CR 295.17 USD 16.00 @ 18.4482758621`,
       `${codeOf(f.roles['iva_trasladado_no_cobrado'])} DR 288.00 USD 16.00 @ 18`,
-      '4320 CR 47.20',
+      '4320 CR 44.83',
     ].sort());
   }, 60_000);
 

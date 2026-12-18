@@ -800,6 +800,48 @@ describe('fx_payment_through_other_currency_account — the text names its reade
   });
 });
 
+// MNE-001-1164 (#1295). The VAT of a PPD paid or collected through a peso
+// account at the bank's amount. The text names its reader and when it reads;
+// the default is the bank's rate the owner chose (MNE-001-1152); the norm is
+// the paragraph the corpus now quotes, and the hand figures are the decision's.
+describe('fx_bank_amount_vat_rate — the text names its reader, the default is the bank\'s rate, and it cites the paragraph the corpus quotes', () => {
+  const s = spec('fx_bank_amount_vat_rate');
+
+  it('ar-ap-posting.ts reads it only when a bank amount was taken, on both sides, and knows its two values', () => {
+    expect(s.impact).toMatch(/ar-ap-posting\.ts reads it only then/);
+    expect(s.impact).toMatch(/`payment create` for a PPD vendor bill and of `receipt record` for a PPD customer invoice/);
+    const reader = fs.readFileSync(sourcesNamed('ar-ap-posting.ts')[0], 'utf8');
+    expect(reader).toMatch(/BANK_AMOUNT_VAT_RATE_POLICY = 'fx_bank_amount_vat_rate'/);
+    expect(reader).toMatch(/BANK_AMOUNT_VAT_RATE_VALUES = \['bank_rate', 'published_rate'\]/);
+    expect(reader.match(/BANK_AMOUNT_VAT_RATE_POLICY, client\)/g)).toHaveLength(1);
+    // Once per side, and only after the bank amount is known.
+    expect(reader.match(/await vatFxOf\(client, payment, fx, bankAmount\)/g)).toHaveLength(2);
+    expect(reader).toMatch(/if \(bankAmount === null\) return published;/);
+    expect(s.defaultValue).toBe('bank_rate');
+    expect(s.options.map((o) => o.value)).toEqual(['bank_rate', 'published_rate']);
+    expect(s.jurisdictions?.US?.applies).toBe(false);
+  });
+
+  it('the figures in the text are the decision\'s, and they are what 16.00 at each rate gives', () => {
+    const bankRate = new Decimal('2140.00').dividedBy('116.00').toDecimalPlaces(10, Decimal.ROUND_HALF_UP);
+    expect(bankRate.toFixed(10)).toBe('18.4482758621');
+    expect(new Decimal('16.00').times(bankRate).toDecimalPlaces(2, Decimal.ROUND_HALF_UP).toFixed(2)).toBe('295.17');
+    expect(new Decimal('16.00').times('18.30').toFixed(2)).toBe('292.80');
+    expect(s.impact).toContain('credits 295.17 (rate 18.4482758621)');
+    expect(s.impact).toContain('as before this key: 292.80');
+  });
+
+  it('cites CFF art. 20 as the corpus quotes it, the same in English and in Spanish', () => {
+    const manual = fs.readFileSync(path.join(ROOT, 'src/ai/docs/mexico-cfdi.md'), 'utf8');
+    expect(manual).toContain('se considerará el tipo de cambio a que se haya adquirido la moneda extranjera de que se trate');
+    expect(manual).toContain('se considerará el tipo de cambio que corresponda conforme a lo señalado en el párrafo anterior');
+    const norms = (text: string): string[] => [...new Set([...text.matchAll(/\b(NIF [A-E]-\d+|ADR-\d+|CFF|LISR|LIVA)\b/g)].map((m) => m[1]))].sort();
+    expect(s.defaultRationale).toBe(t('policy.fx_bank_amount_vat_rate.rationale', {}, 'en'));
+    expect(norms(s.defaultRationale)).toEqual(['ADR-0006', 'CFF']);
+    expect(norms(t('policy.fx_bank_amount_vat_rate.rationale', {}, 'es'))).toEqual(['ADR-0006', 'CFF']);
+  });
+});
+
 // MNE-001-956 (#101). A role repointed away from an account that keeps a
 // balance or open documents. The text names its reader and when it reads; the
 // default refuses; no standard decides it, so the rationale cites ADR-0006 only.
@@ -1347,5 +1389,42 @@ describe('severidad_resultado_sin_barrer — no option promises a closing tolera
       ]);
       for (const k of optionKeys(dict)) expect(dict[k]).not.toMatch(/toleran/i);
     }
+  });
+});
+
+// MNE-001-1204 (#1464). The cost formula an item is born with. NIF C-4 and
+// IAS 2 leave weighted average and FIFO to the entity, so the key defaults to
+// the conservative one; LIFO is refused by key. The text names its reader and
+// cites the two standards only as the corpus carries them.
+describe('inventory_cost_formula — the text names its reader, and cites C-4 and IAS 2 as the corpus carries them', () => {
+  const s = spec('inventory_cost_formula');
+  const corpus = (file: string): string => fs.readFileSync(path.join(ROOT, 'src/ai/docs', file), 'utf8');
+
+  it('names cost-formula.ts as its reader, and that file reads the key', () => {
+    expect(s.impact).toMatch(/cost-formula\.ts reads it once for each `inventory item create`/);
+    const reader = fs.readFileSync(sourcesNamed('cost-formula.ts')[0], 'utf8');
+    expect(reader).toMatch(/INVENTORY_COST_FORMULA_KEY = 'inventory_cost_formula'/);
+    expect(reader).toMatch(/getPolicy\(ctx, INVENTORY_COST_FORMULA_KEY, client\)/);
+  });
+
+  it('the options are the reader\'s, LIFO is none of them, and the default is the weighted average', async () => {
+    const { INVENTORY_COST_FORMULAS } = await import('../../../src/services/inventory/cost-formula.js');
+    expect(s.options.map((o) => o.value)).toEqual([...INVENTORY_COST_FORMULAS]);
+    expect(s.defaultValue).toBe('weighted_average');
+    expect(s.jurisdictions).toBeUndefined();
+  });
+
+  it('the corpus carries what the text cites: C-4 refuses UEPS, IAS 2 prohibits it and asks for one formula per kind', () => {
+    expect(corpus('nif-registro.md')).toMatch(/## C-4 — Inventarios[\s\S]*\*\*UEPS no está permitido\*\*/);
+    expect(corpus('niif-activos.md')).toMatch(/## NIC 2 \/ IAS 2 — Inventarios[\s\S]*PEPS o costo promedio ponderado para el resto; UEPS prohibido\. Misma fórmula para inventarios de naturaleza y uso similares\./);
+  });
+
+  it('the texts are the dictionary\'s, and cite only C-4, IAS 2 and ADR-0006, in English and in Spanish', () => {
+    const norms = (text: string): string[] =>
+      [...new Set([...text.matchAll(/\b(NIF [A-E]-\d+|IAS \d+|NIC \d+|ADR-\d{4}|LISR|ASC \d+)\b/g)].map((m) => m[1]))].sort();
+    expect(s.defaultRationale).toBe(t('policy.inventory_cost_formula.rationale', {}, 'en'));
+    expect(s.impact).toBe(t('policy.inventory_cost_formula.impact', {}, 'en'));
+    expect(norms(s.defaultRationale)).toEqual(['ADR-0006', 'IAS 2', 'NIF C-4']);
+    expect(norms(t('policy.inventory_cost_formula.rationale', {}, 'es'))).toEqual(['ADR-0006', 'NIC 2', 'NIF C-4']);
   });
 });

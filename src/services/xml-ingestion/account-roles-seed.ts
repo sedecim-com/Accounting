@@ -343,6 +343,11 @@ export const ROLE_MAP: Record<Exclude<AccountRole, (typeof UNSEEDED_ROLES)[numbe
   // #1508: a purchase from a vendor that supplies merchandise, on direct-cost books.
   // 5100 is in the universal stratum (chart-seed.ts), so every entity gets it.
   costo_ventas: '5100',
+  // #1464 (MNE-001-1204): a count difference or an NRV write-down is cost of
+  // sales unless the firm repoints it; the allowance for obsolete inventory is
+  // 1149, a contra-asset of the universal stratum.
+  ajuste_inventario: '5100',
+  estimacion_inventario: '1149',
   activo_fijo: '1210',
   depreciacion_acumulada: '1290',
   depreciacion_gasto: '6140',
