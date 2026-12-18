@@ -166,7 +166,7 @@ export function registerPtuCommand(program: Command, deps: PtuDeps): void {
   optionByKey(allocate, '--excluded <numbers>', 'help.ptu.allocate.option.excluded');
   optionByKey(allocate, '--eventual <numbers>', 'help.ptu.allocate.option.eventual');
   optionByKey(allocate, '--confidence <numbers>', 'help.ptu.allocate.option.confidence');
-  declareRisk(allocate, { risk: 'lectura', agent: true });
+  declareRisk(allocate, { risk: 'lectura', agent: true, remote: 'server', fileOutputs: ['output'] });
   allocate.addHelpText('after', () => `\n${t('help.ptu.allocate.footer')}\n`);
   allocate.action(async (opts: Opts) => {
     try {

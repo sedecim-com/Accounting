@@ -6416,7 +6416,7 @@
       "agent": true,
       "draft_only": false,
       "idempotency_key": {"behaviour":"not-offered"},
-      "locality": null,
+      "locality": {"remote":"server","file_inputs":[],"file_outputs":["output"],"interactive":false,"long_running":false},
       "arguments": [],
       "options": [
         {"name":"confidence","flags":"--confidence <numbers>","type":"string","required":false},
