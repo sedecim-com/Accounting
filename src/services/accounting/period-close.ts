@@ -177,6 +177,59 @@ export function severityOfMissingCloseStep(policyKey: string, policyValue: strin
 const NAMED_IN_A_BOX = 5;
 
 /**
+ * MNE-001-950 (#1068). The `previous-period-closed` box, apart and without a
+ * database: red while a period that starts before this one is not
+ * soft_close, hard_close or locked, naming the oldest. Its weight is
+ * `previous_period_open_at_close`'s; `block` by default.
+ */
+export function previousPeriodClosedBox(
+  oldestOpen: { period_name: string; status: string } | undefined,
+  policyValue: string
+): PeriodCloseChecklistItem {
+  return {
+    codigo: 'previous-period-closed',
+    item: CLOSE_CHECK_ITEMS['previous-period-closed'],
+    is_complete: !oldestOpen,
+    severity: severityOfMissingCloseStep('previous_period_open_at_close', policyValue),
+    details: oldestOpen
+      ? `${oldestOpen.period_name} sigue '${oldestOpen.status}': cerrar fuera de orden deja huecos`
+      : undefined,
+  };
+}
+
+/**
+ * MNE-001-950 (#1068). The `bank-reconciled` box, apart and without a
+ * database: red while an active bank account has no balanced, approved or
+ * posted session covering the period, naming each. Its weight is
+ * `bank_reconciliation_missing_at_close`'s; `block` by default. An entity with
+ * no bank account is never blocked: the box stays unticked and says it could
+ * not verify, as a warning under either answer.
+ */
+export function bankReconciledBox(
+  bankAccounts: number,
+  unreconciled: readonly string[],
+  policyValue: string
+): PeriodCloseChecklistItem {
+  const named = unreconciled.slice(0, NAMED_IN_A_BOX).join('; ');
+  const more = unreconciled.length > NAMED_IN_A_BOX ? ` (+${unreconciled.length - NAMED_IN_A_BOX})` : '';
+  return {
+    codigo: 'bank-reconciled',
+    item: CLOSE_CHECK_ITEMS['bank-reconciled'],
+    // `bankAccounts > 0` is not decoration: zero bank accounts used to tick
+    // «complete» by vacuity. Checked-and-fine and nothing-to-check differ.
+    is_complete: bankAccounts > 0 && unreconciled.length === 0,
+    severity:
+      bankAccounts === 0 ? 'warning' : severityOfMissingCloseStep('bank_reconciliation_missing_at_close', policyValue),
+    details:
+      bankAccounts === 0
+        ? '0 cuentas bancarias registradas: no se pudo comprobar'
+        : unreconciled.length > 0
+          ? `${unreconciled.length} accounts not reconciled: ${named}${more}`
+          : undefined,
+  };
+}
+
+/**
  * MNE-001-957. The `fx-revalued` box, apart and without a database: red
  * while a foreign balance stands at the period's end with no live run of
  * `closing fx revalue` (NIF B-15: monetary items at the closing rate). An
@@ -819,10 +872,8 @@ export async function getPeriodCloseStatus(
   //
   // ¿BLOQUEA O AVISA? Es una bifurcación de criterio contable (hay despachos
   // que cierran estrictamente en orden y despachos que adelantan un mes con
-  // ajuste posterior) y NINGUNA política del panel la gobierna hoy: este
-  // código no la decide. Avisa —lo único que no congela a nadie— y la
-  // bifurcación queda reportada para añadirse al panel, que es donde un
-  // criterio contable se elige (no aquí, no con una bandera).
+  // ajuste posterior), and since MNE-001-950 the panel answers it:
+  // `previous_period_open_at_close`, `block` by default (ADR-0006).
   const periodoAnterior = await q<{ period_name: string; status: string }>(
     `SELECT period_name, status FROM fiscal_periods
       WHERE entity_id = $1
@@ -832,17 +883,15 @@ export async function getPeriodCloseStatus(
     [entityId, periodId]
   );
   const anterior = periodoAnterior.rows[0];
-  const anteriorCerrado = !anterior;
-  checklist.push({
-    codigo: 'previous-period-closed',
-    item: CLOSE_CHECK_ITEMS['previous-period-closed'],
-    is_complete: anteriorCerrado,
-    severity: 'warning',
-    details: anteriorCerrado
-      ? undefined
-      : `${anterior.period_name} sigue '${anterior.status}': cerrar fuera de orden deja huecos`,
-  });
-  if (!anteriorCerrado) {
+  const previousPolicy = await getPolicy(ctxPanel, 'previous_period_open_at_close', client);
+  const previousBox = previousPeriodClosedBox(anterior, previousPolicy.value);
+  checklist.push(previousBox);
+  if (anterior && previousBox.severity === 'blocking') {
+    blocking_issues.push(
+      `${anterior.period_name} is still '${anterior.status}' and comes before this period: close it first ` +
+        `(previous_period_open_at_close = block)`
+    );
+  } else if (anterior) {
     warnings.push(
       `hay un periodo anterior sin cerrar (${anterior.period_name}, '${anterior.status}'): ` +
         `cerrarlo primero evita huecos en el arrastre de saldos`
@@ -895,37 +944,37 @@ export async function getPeriodCloseStatus(
   // Importa más desde F05c: hasta este tramo `balanced` se ponía sin aritmética
   // y la casilla mentía por su origen; ahora `balanced` se gana, así que lo
   // único que puede hacerla mentir es leerlo mal.
-  const unreconciledAccounts = await q<{ total: string; sin_conciliar: string }>(
+  // MNE-001-950: the accounts are named, and the panel weighs the box
+  // (`bank_reconciliation_missing_at_close`, `block` by default). The cover
+  // predicate is still written once, here: E1.2's mutation mirror anchors on it.
+  const unreconciledAccounts = await q<{ total: string; sin_conciliar: string; sin_sesion: string[] }>(
     `SELECT COUNT(*) as total,
-            COUNT(*) FILTER (WHERE NOT EXISTS (
+            COUNT(*) FILTER (WHERE NOT x.cubierta) as sin_conciliar,
+            COALESCE(array_agg(x.account_name ORDER BY x.account_name COLLATE "C") FILTER (WHERE NOT x.cubierta), '{}') AS sin_sesion
+       FROM (SELECT ba.account_name, EXISTS (
               SELECT 1 FROM reconciliation_sessions rs
               WHERE rs.bank_account_id = ba.id
               AND rs.status IN ('balanced', 'approved', 'posted')
               AND rs.start_date <= (SELECT start_date FROM fiscal_periods WHERE id = $2)
               AND rs.end_date   >= (SELECT end_date   FROM fiscal_periods WHERE id = $2)
-            )) as sin_conciliar
-     FROM bank_accounts ba
-     WHERE ba.entity_id = $1 AND ba.is_active = true`,
+            ) AS cubierta
+              FROM bank_accounts ba
+             WHERE ba.entity_id = $1 AND ba.is_active = true) x`,
     [entityId, periodId]
   );
   const totalBancos = parseInt(unreconciledAccounts.rows[0].total, 10);
   const unreconCount = parseInt(unreconciledAccounts.rows[0].sin_conciliar, 10);
-  checklist.push({
-    codigo: 'bank-reconciled',
-    item: CLOSE_CHECK_ITEMS['bank-reconciled'],
-    // `totalBancos > 0` no es adorno: sin él, cero cuentas bancarias firmaba
-    // «completo» por vacuidad. Revisado-y-bien y nada-que-revisar no son
-    // lo mismo, y en un checklist de cierre esa diferencia es el punto.
-    is_complete: totalBancos > 0 && unreconCount === 0,
-    severity: 'warning',
-    details:
-      totalBancos === 0
-        ? '0 cuentas bancarias registradas: no se pudo comprobar'
-        : unreconCount > 0
-          ? `${unreconCount} accounts not reconciled`
-          : undefined,
-  });
-  if (unreconCount > 0) warnings.push(`${unreconCount} bank accounts not reconciled`);
+  const bankPolicy = await getPolicy(ctxPanel, 'bank_reconciliation_missing_at_close', client);
+  const bankBox = bankReconciledBox(totalBancos, unreconciledAccounts.rows[0].sin_sesion ?? [], bankPolicy.value);
+  checklist.push(bankBox);
+  if (unreconCount > 0 && bankBox.severity === 'blocking') {
+    blocking_issues.push(
+      `${unreconCount} bank account(s) with no balanced, approved or posted reconciliation session covering the period: ` +
+        `${(unreconciledAccounts.rows[0].sin_sesion ?? []).join('; ')} (bank_reconciliation_missing_at_close = block)`
+    );
+  } else if (unreconCount > 0) {
+    warnings.push(`${unreconCount} bank accounts not reconciled`);
+  }
 
   // 2b. LA VARIACIÓN CONGELADA (054). La casilla anterior mira el ESTADO de
   // la sesión; ésta mira el DATO que ese estado afirma: `variance` con su
