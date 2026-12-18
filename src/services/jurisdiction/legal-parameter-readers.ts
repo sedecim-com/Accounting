@@ -52,6 +52,11 @@ export const LEGAL_PARAMETER_READERS: readonly LegalParameterReaderKey[] = Objec
       (c) => `income_tax.depreciation_max_rate.${c}`
     )
   ),
+  // LISR art. 36 fr. II, read when an automobile is registered or corrected (migration 396, MNE-001-916).
+  ...MX('src/services/assets/asset-service.ts', [
+    'income_tax.investment_cap.automobile',
+    'income_tax.investment_cap.electric_automobile',
+  ]),
   // LISR art. 93: exempt caps and the overtime share; LFT art. 66.
   ...MX('src/services/payroll/mx/isr-exemption.ts', [
     'income_tax.exempt_cap.aguinaldo_uma',

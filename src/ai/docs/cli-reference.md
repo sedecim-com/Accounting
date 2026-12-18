@@ -7904,6 +7904,7 @@ Options:
   --method <method>                        BOOK depreciation method: straight_line, declining_balance_150, declining_balance_200, sum_of_years_digits, macrs
   --tax-method <method>                    TAX depreciation method: straight_line, declining_balance_150, declining_balance_200, sum_of_years_digits, macrs
   --macrs-class <class>                    MACRS recovery class, required when either method is macrs: 3-year, 5-year, 7-year, 10-year, 15-year, 20-year (IRS Pub. 946, Table A-1)
+  --automobile <kind>                      the asset is an automobile, by propulsion (combustion, electric, hybrid): its tax depreciation applies the rate to its cost up to the cap of LISR art. 36 fr. II in force on the acquisition date (175,000.00; 250,000.00 electric or hybrid since 2017). Leave it out for a truck, and for a car of a car-rental business used only for renting
   --asset-account <id>                     GL account the cost sits in (defaults from the class)
   --accum-account <id>                     accumulated depreciation account (defaults from the class)
   --expense-account <id>                   depreciation expense account (defaults from the class)

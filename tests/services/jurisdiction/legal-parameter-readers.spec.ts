@@ -83,8 +83,9 @@ describe('LEGAL_PARAMETER_READERS', () => {
     // the two de minimis figures of Form 941 line 16, MNE-001-980;
     // the four of the FUTA credit reduction of MNE-001-981: the year's list and the rates of CA, NY and VI),
     // and the five of the LISR reform of DOF 13-11-2026 in the provisional ISR (#1486): two coefficient factors,
-    // the share of the profit losses may reduce, the 0.9667 test and the 50 million threshold.
-    expect(ids.length).toBe(83);
+    // the share of the profit losses may reduce, the 0.9667 test and the 50 million threshold;
+    // the two automobile caps of LISR art. 36 fr. II (MNE-001-916).
+    expect(ids.length).toBe(85);
   });
 
   it('every key is spelled in the file that reads it (whole, or as a quoted prefix and its last segment)', () => {

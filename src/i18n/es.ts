@@ -1354,6 +1354,14 @@ export const ES: Record<keyof typeof EN, string> = {
   'help.asset.create.option.macrs_class':
     'clase de recuperación MACRS, obligatoria cuando algún método es macrs: {classes} (IRS Pub. 946, tabla A-1)',
   // ---- end of MNE-001-989 ----
+  // ---- MNE-001-916 · an automobile deducts up to the cap of LISR art. 36 fr. II; see en.ts ----
+  'help.asset.create.option.automobile':
+    'el activo es un automóvil, por propulsión ({kinds}): su depreciación fiscal aplica la tasa a su costo hasta el tope del art. 36 fr. II de la LISR vigente en la fecha de adquisición (175,000.00; 250,000.00 eléctrico o híbrido desde 2017). Omítela en un camión, y en el automóvil de una arrendadora que lo destina sólo a arrendarlo',
+  'error.VALIDATION_ERROR.asset.automobile_kind_unknown':
+    '--automobile "{value}" no es una propulsión que este registro conozca. Las que hay son {kinds}. No se escribió nada.',
+  'error.VALIDATION_ERROR.asset.automobile_not_mexican':
+    '--automobile aplica el tope del art. 36 fr. II de la LISR, que es ley mexicana, y esta entidad no lleva libros mexicanos. No se escribió nada.',
+  // ---- end of MNE-001-916 ----
   // ---- MNE-001-990 · a United States entity is born with its asset classes; the LISR seed refuses; see en.ts ----
   'error.VALIDATION_ERROR.asset.category_seed_no_law':
     'El país de esta entidad ({country}) no tiene clases de activo aquí: sólo los libros mexicanos (arts. 34 y 35 de la LISR) y Estados Unidos (IRS Pub. 946, tabla B-1) las tienen, y no se siembra una clase de la ley de otro país. No se escribió nada.',

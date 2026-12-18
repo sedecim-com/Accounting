@@ -8,8 +8,10 @@ import { withTransaction } from '../database/connection.js';
 import { DepreciationMethod } from '../types/index.js';
 import { MACRS_CLASSES } from '../services/assets/depreciation-math.js';
 import {
+  AUTOMOBILE_KINDS,
   crearActivo,
   sembrarCategoriasDeActivo,
+  type AutomobileKind,
   type ContabilizacionDelAlta,
   type DatosDeAlta,
   type ResultadoDeAlta,
@@ -132,6 +134,7 @@ interface CreateOpts extends CommonOpts {
   method?: string;
   taxMethod?: string;
   macrsClass?: string;
+  automobile?: string;
   assetAccount?: string;
   accumAccount?: string;
   expenseAccount?: string;
@@ -388,6 +391,10 @@ export function registerAssetCommand(program: Command, deps: AssetCommandDeps): 
   optionByKey(create, '--method <method>', 'help.asset.create.option.method', { params: methods });
   optionByKey(create, '--tax-method <method>', 'help.asset.create.option.tax_method', { params: methods });
   optionByKey(create, '--macrs-class <class>', 'help.asset.create.option.macrs_class', { params: macrsClasses });
+  // MNE-001-916: LISR art. 36 fr. II; the service refuses an unknown kind by key.
+  optionByKey(create, '--automobile <kind>', 'help.asset.create.option.automobile', {
+    params: { kinds: AUTOMOBILE_KINDS.join(', ') },
+  });
   optionByKey(create, '--asset-account <id>', 'help.asset.create.option.asset_account');
   optionByKey(create, '--accum-account <id>', 'help.asset.create.option.accum_account');
   optionByKey(create, '--expense-account <id>', 'help.asset.create.option.expense_account');
@@ -461,6 +468,7 @@ export function registerAssetCommand(program: Command, deps: AssetCommandDeps): 
         book_depreciation_method: metodoContable,
         tax_depreciation_method: metodoFiscal,
         macrs_class: opts.macrsClass,
+        automobile: opts.automobile as AutomobileKind | undefined,
         asset_account_id: opts.assetAccount,
         accumulated_depreciation_account_id: opts.accumAccount,
         depreciation_expense_account_id: opts.expenseAccount,
@@ -485,6 +493,7 @@ export function registerAssetCommand(program: Command, deps: AssetCommandDeps): 
         useful_life_months: alta.useful_life_months,
         metodo: alta.depreciation_method,
         ...(alta.macrs_class === null ? {} : { macrs_class: alta.macrs_class }),
+        ...(alta.tax_base ? { tax_base: alta.tax_base } : {}),
         libro,
         depreciation_start_date: alta.depreciation_start_date,
         base_depreciacion: alta.politicas.base_depreciacion,
@@ -494,7 +503,7 @@ export function registerAssetCommand(program: Command, deps: AssetCommandDeps): 
       // `--fields` se honra en la salida por omisión y no sólo en --json: es
       // `render` quien lo aplica, y por eso la ficha va por aquí en vez de
       // imprimirse a mano.
-      render([fila], { ...opts, idField: 'id', numeric: ['acquisition_cost', 'current_book_value'] });
+      render([fila], { ...opts, idField: 'id', numeric: ['acquisition_cost', 'current_book_value', 'tax_base'] });
 
       const err = process.stderr;
       if (dryRun) {
