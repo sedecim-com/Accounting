@@ -12887,4 +12887,7 @@ export const EN = {
   'inventory.costing.return_before_sale': 'The return {movement} is dated before the sale {sale} it reverses.',
   'inventory.costing.return_exceeds_sale':
     'The return {movement} brings back {quantity} units of the sale {sale}, which has {left} left to return.',
-} as const;
+// Not `as const`: the literal type of every message no longer fits what tsc
+// serializes for the declaration (TS7056). Only the keys are read as types
+// (`keyof typeof EN`, es.ts, TranslationKey), and they stay exact.
+};
