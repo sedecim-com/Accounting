@@ -563,7 +563,8 @@ export const POLICY_CATALOG: PolicySpec[] = [
       'among the answers; nothing reaches 1140 without a person, and no sale posts its cost yet. ' +
       'Periodic or no inventory control: a purchase from a vendor marked as a merchandise supplier posts to ' +
       'cost of sales (5100) with no question, and inventory is not offered; the year-end adjustment to the ' +
-      'counted inventory is not posted yet. A vendor not marked keeps its expense account under all three.',
+      'counted inventory is not posted yet. A vendor not marked keeps its expense account under all three. ' +
+      '`inventory item create` gives an entity an item only under perpetual inventories (item-service.ts).',
     options: [
       // #1508: no option promises what nothing posts. The cost of a sale is #1464's; the
       // year-end adjustment to the count is MNE-001-884's.
@@ -601,6 +602,37 @@ export const POLICY_CATALOG: PolicySpec[] = [
       'the capitalization threshold, is held with inventory among its answers, and nothing reaches inventory until ' +
       'someone answers it.',
     priority: 25,
+  },
+  {
+    // MNE-001-1204 (#1464, part 3 of 14) · The cost formula of an
+    // interchangeable item. Reader: `readInventoryCostFormula`
+    // (inventory/cost-formula.ts), once for each `inventory item create`; the
+    // item keeps the formula it was born with. LIFO is refused by key in
+    // `resolvePolicy` and in the reader.
+    key: 'inventory_cost_formula',
+    textKey: 'inventory_cost_formula',
+    category: 'contable',
+    question: 'Which cost formula do the entity\'s interchangeable inventory items use?',
+    impact:
+      'Governs the formula an item is born with; cost-formula.ts reads it once for each `inventory item create`, and the item keeps that formula afterwards. ' +
+      'With "weighted_average" a sale will be costed at the average cost of what is on hand. With "fifo" the units bought first leave first. ' +
+      'LIFO is refused by key: NIF C-4 and IAS 2 do not admit it, and on US GAAP books it waits for the United States work of release 1.2. ' +
+      'Items are created only under lleva_inventarios = perpetuos, and no sale posts its cost yet.',
+    options: [
+      { value: 'weighted_average', label: 'Weighted average: a sale at the average cost of what is on hand' },
+      { value: 'fifo', label: 'First in, first out: the units bought first leave first' },
+    ],
+    defaultValue: 'weighted_average',
+    defaultRationale:
+      'NIF C-4, as the registry manual of this system summarises it, accepts identified cost, average and FIFO and does not permit UEPS (LIFO); IAS 2, as the IFRS manual of this system carries it, admits FIFO or weighted average for interchangeable items, prohibits LIFO and asks for the same formula for inventories of similar nature and use. ' +
+      'When prices rise, the weighted average carries the lower inventory and the higher cost of sales of the two, the conservative option of ADR-0006. ' +
+      'FIFO is also admitted, and stays for the firm that decides it.',
+    whyAsking:
+      'Both formulas are admitted for goods that can be exchanged for one another, and they give a different cost of sales and a different inventory when prices move. Which one the books keep is the firm\'s choice.',
+    whatIDo:
+      'Each item you create takes the formula answered here and keeps it. A LIFO answer I refuse, naming the norm.',
+    ifSkipped: 'Each item is created under the weighted average.',
+    priority: 26,
   },
   {
     key: 'cfdi_periodo_cerrado',
@@ -2585,6 +2617,33 @@ export const POLICY_CATALOG: PolicySpec[] = [
     whatIDo:
       'With "refuse" I refuse the payment or collection and name the account. With "bank_amount" I book the amount the bank took or credited, and the realized difference against each document\'s rate.',
     ifSkipped: 'I refuse a foreign-currency payment or collection through a bank account kept in another currency.',
+    priority: 57,
+  },
+  {
+    // MNE-001-1164 (#1295) · The owner's answer to decision MNE-001-1152 (#1066, comment
+    // 7558447163): option (C), the bank's rate by default. Reader: `vatFxOf` (ar-ap-posting.ts),
+    // once per vendor payment or customer receipt, only when fx_payment_through_other_currency_account
+    // took a bank amount; any value it does not know fails closed.
+    key: 'fx_bank_amount_vat_rate',
+    textKey: 'fx_bank_amount_vat_rate',
+    jurisdictions: MEXICO_ONLY,
+    category: 'fiscal',
+    question:
+      'A foreign-currency payment or collection went through a peso bank account and was booked at what the bank moved (--bank-amount): at what rate is the IVA of a PPD that becomes creditable or due converted?',
+    impact:
+      'Governs the IVA line of `payment create` for a PPD vendor bill and of `receipt record` for a PPD customer invoice in a foreign currency, when fx_payment_through_other_currency_account is "bank_amount" and a bank amount was given; ar-ap-posting.ts reads it only then. The pending IVA always leaves at the document\'s rate. With "bank_rate" the IVA that becomes creditable (1130) or due (2120) is converted at the rate the bank converted at, the bank amount over the foreign amount: USD 116.00 at 18.00 paid with 2,140.00 on a day the DOF published 18.30 credits 295.17 (rate 18.4482758621). With "published_rate" it is converted at the published rate of the day, as before this key: 292.80. The realized exchange difference takes the gap, so the entry foots (44.83 and 47.20 of loss). The payment keeps the published rate of its day; a payment or collection without a bank amount is not affected.',
+    options: [
+      { value: 'bank_rate', label: 'At the rate the bank converted at: the bank amount over the foreign amount' },
+      { value: 'published_rate', label: 'At the published rate of the day, as before this key' },
+    ],
+    defaultValue: 'bank_rate',
+    defaultRationale:
+      'CFF art. 20, third paragraph, as the corpus quotes it, takes the rate at which the foreign currency was acquired, and the published rate only when there was no acquisition; the fourth sends the credit of a tax paid in a foreign currency to that rule. A payment through a peso account bought its dollars at the bank\'s rate, which the bank amount states. The owner chose it as the default of ADR-0006 for both sides (decision MNE-001-1152). The text does not say that dollars collected from a customer were acquired, which is why the published rate stays an answer the firm may give.',
+    whyAsking:
+      'When the bank converted the money, two rates are at hand for the IVA: the one the bank applied, which the bank amount states, and the one the DOF published for the day. Firms may differ, above all on a collection. Until you choose, I use the bank\'s, as the owner decided.',
+    whatIDo:
+      'With "bank_rate" I convert the IVA that becomes creditable or due at the bank amount over the foreign amount. With "published_rate" I convert it at the published rate of the day. Either way the realized exchange difference takes the gap.',
+    ifSkipped: 'I convert that IVA at the rate the bank converted at.',
     priority: 57,
   },
   {
