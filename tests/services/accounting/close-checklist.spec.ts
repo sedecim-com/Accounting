@@ -13,6 +13,8 @@ import {
   nameUnsealed,
   severityOfMissingCloseStep,
   fxRevaluedBox,
+  previousPeriodClosedBox,
+  bankReconciledBox,
   benefitsAccruedBox,
 } from '../../../src/services/accounting/period-close.js';
 import {
@@ -483,5 +485,49 @@ describe('MNE-001-957 · the benefits-accrued box', () => {
     expect(esCodigoDeCierre('benefits-accrued')).toBe(true);
     expect(REMEDIO_DE['benefits-accrued']).toMatch(/^mnemosine payroll accrue --period <YYYY-MM>/);
     expect(REMEDIO_DE['benefits-accrued']).toContain('benefit_accrual_missing_at_close');
+  });
+});
+
+// MNE-001-950 (#1068). The two boxes whose weight was a fixed warning, now
+// the panel's: block by default, warn on answer, and an entity with no bank
+// account is never blocked.
+describe('MNE-001-950 · the previous-period-closed box', () => {
+  it('green when no earlier period is open, whatever the answer', () => {
+    expect(previousPeriodClosedBox(undefined, 'block')).toMatchObject({
+      codigo: 'previous-period-closed', is_complete: true, severity: 'blocking', details: undefined,
+    });
+  });
+
+  it('red and blocking by default, naming the oldest earlier period open; a warning under warn', () => {
+    const january = { period_name: 'January 2026', status: 'open' };
+    expect(previousPeriodClosedBox(january, 'block')).toMatchObject({
+      is_complete: false, severity: 'blocking', details: "January 2026 sigue 'open': cerrar fuera de orden deja huecos",
+    });
+    expect(previousPeriodClosedBox(january, 'warn').severity).toBe('warning');
+    expect(previousPeriodClosedBox(january, 'bloquear').severity).toBe('blocking');
+  });
+});
+
+describe('MNE-001-950 · the bank-reconciled box', () => {
+  it('names each bank account no session covers, and blocks by default', () => {
+    expect(bankReconciledBox(2, ['BBVA 0123'], 'block')).toMatchObject({
+      codigo: 'bank-reconciled', is_complete: false, severity: 'blocking', details: '1 accounts not reconciled: BBVA 0123',
+    });
+    expect(bankReconciledBox(2, ['BBVA 0123'], 'warn').severity).toBe('warning');
+    const seven = ['A', 'B', 'C', 'D', 'E', 'F', 'G'];
+    expect(bankReconciledBox(7, seven, 'block').details).toBe('7 accounts not reconciled: A; B; C; D; E (+2)');
+  });
+
+  it('green when every account is covered', () => {
+    expect(bankReconciledBox(2, [], 'block')).toMatchObject({ is_complete: true, details: undefined });
+  });
+
+  it('an entity with no bank account is not blocked under either answer: the box says it could not verify', () => {
+    for (const answer of ['block', 'warn']) {
+      expect(bankReconciledBox(0, [], answer)).toEqual({
+        codigo: 'bank-reconciled', item: 'Bank reconciliations complete', is_complete: false, severity: 'warning',
+        details: '0 cuentas bancarias registradas: no se pudo comprobar',
+      });
+    }
   });
 });

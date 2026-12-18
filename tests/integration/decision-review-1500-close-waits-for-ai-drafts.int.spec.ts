@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { query, closeDatabase, enterTenant } from '../../src/database/connection.js';
-import { crearInquilino, type Fixture } from './helpers/tenant-fixture.js';
+import { crearInquilino, closeOverEarlierOpenPeriods, type Fixture } from './helpers/tenant-fixture.js';
 import { levantar, pedir, sesionDe, type Servidor } from './helpers/servidor.js';
 import { drainAttestations } from '../../src/services/accounting/posting.js';
 import { createFiscalYear } from '../../src/services/accounting/fiscal-calendar-service.js';
@@ -62,6 +62,9 @@ function messageOf(body: Record<string, unknown>): string {
 
 beforeAll(async () => {
   f = await crearInquilino('Decision review #1500 · close waits for AI drafts');
+  // It closes a later month with the ones before it open: the order of the
+  // closes is not what this spec tests (MNE-001-950).
+  await closeOverEarlierOpenPeriods(f);
   enterTenant(f.tenantId);
   // Seen from 15 April 2027, January to April 2027 are open.
   await createFiscalYear(f.entityId, 2027, new Date('2027-04-15T12:00:00Z'));
