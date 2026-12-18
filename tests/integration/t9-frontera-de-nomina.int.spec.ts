@@ -164,6 +164,7 @@ describe('sobre lo suyo sigue funcionando', () => {
     const antes = await polizasDe(a.entityId);
     const r = await pedir(srv, 'POST', `/payroll/pay-runs/${corridaA}/post-to-gl`, {});
     expect(r.status, `contestó ${r.status}: ${JSON.stringify(r.body).slice(0, 200)}`).toBe(200);
-    expect(await polizasDe(a.entityId)).toBe(antes + 1);
+    // The run's entry and, under the default of payroll_wages_recognition, its payment (MNE-001-941).
+    expect(await polizasDe(a.entityId)).toBe(antes + 2);
   });
 });
