@@ -1594,6 +1594,31 @@ export const EN = {
   'help.inventory.item.show.footer':
     'Examples:\n  mnemosine inventory item show SODA-600 --entity "Acme SA"\n  mnemosine inventory item show SODA-600 --json',
   // ---- end of MNE-001-1204 ----
+  // ---- MNE-001-1205 (#1464, part 4 of 14) · the movement writer, the re-costing poster and inventory opening ----
+  'inventory.opening.quantity_invalid': '"{quantity}" is not an opening quantity: it is a number above zero with up to four decimals. Nothing was written.',
+  'inventory.opening.value_invalid': '"{value}" is not an opening value: it is an amount of zero or more, at the cent. Nothing was written.',
+  'inventory.opening.date_invalid': '"{date}" is not a date; --as-of takes YYYY-MM-DD. Nothing was written.',
+  'inventory.opening.source_required': 'An opening states where its figure comes from (--source): the count or the opening balance. Nothing was written.',
+  'inventory.opening.after_movements':
+    'Item {code} already has movements, the first a {kind} of {date}: an opening loads the units on hand once, before the first movement, so that every later cost replays from it. Nothing was written.',
+  'inventory.opening.recorded': 'Opening of {code}: {quantity} units at {value}',
+  'inventory.opening.recorded_detail': '(nothing posted: the value is already in the inventory account from the opening balance)',
+  'inventory.movement.item_moved': 'Item {code} moved while this movement was being written. Nothing was written; write it again.',
+  'inventory.recost.draft_stale':
+    'The re-costing draft of item {code} proposed {proposed} and the replay of its movements now gives {now} for its closed periods (a period was reopened, or a movement was written in between), or the correction moved its day or the amount on the inventory account. Nothing was posted: reject the draft; the next movement of the item proposes the difference again.',
+  'inventory.recost.no_open_period':
+    'A movement of item {code} dated {date} changes what earlier movements in closed periods should have cost, and there is no open period on or after {date} to recognise the difference in. Open the period, then write the movement again. Nothing was written.',
+  'help.inventory.opening.description': 'The opening of an item: the units it holds when the entity adopts the engine, at their cost',
+  'help.inventory.opening.record.description': 'Load the units an item holds when the entity adopts the engine, at their cost; nothing is posted',
+  'help.inventory.opening.record.argument.code': 'the item code',
+  'help.inventory.opening.record.option.quantity': 'the units on hand, above zero, up to four decimals',
+  'help.inventory.opening.record.option.value': 'their cost, at the cent',
+  'help.inventory.opening.record.option.as_of': 'the date of the figure (YYYY-MM-DD)',
+  'help.inventory.opening.record.option.source': 'where the figure comes from: the count, the opening balance',
+  'help.inventory.opening.record.option.json': 'JSON output',
+  'help.inventory.opening.record.footer':
+    'Once per item, before its first movement. The value is already in the inventory account from the opening balance, so no entry is posted; the opening is the first movement every later cost replays from.\n\nExamples:\n  mnemosine inventory opening record SODA-600 --quantity 100 --value 1000.00 --as-of 2026-03-01 --source "count of 28 Feb" --entity "Acme SA"\n  mnemosine inventory opening record SODA-600 --quantity 100 --value 1000.00 --as-of 2026-03-01 --source "opening balance" --json',
+  // ---- end of MNE-001-1205 ----
   // ---- MNE-001-879, part 2 · asset restore: an approved disposal is undone, the entry and the asset together (issue #1069) ----
   'error.VALIDATION_ERROR.asset.restore_not_disposed':
     '{asset} is {status}: no approved disposal of it stands, so there is nothing to undo. Nothing was written.',

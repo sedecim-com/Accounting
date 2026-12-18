@@ -218,6 +218,8 @@ describe('the locality baseline', () => {
       'inventory item create': local({ remote: 'server' }),
       'inventory item list': local({ remote: 'server', file_outputs: ['output'] }),
       'inventory item show': local({ remote: 'server', file_outputs: ['output'] }),
+      // MNE-001-1205 (#1464): it writes the database only.
+      'inventory opening record': local({ remote: 'server' }),
       init: local({ interactive: true }),
       lang: local(),
       login: local({ interactive: true }),
