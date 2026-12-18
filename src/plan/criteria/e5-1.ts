@@ -1716,11 +1716,12 @@ export const E5_1: Criterio[] = [
           'el-verbo-muerto tras una hoja: `review` es interactivo y no declara argumentos, así que `reject` sólo puede ser un verbo que no tiene (#300)',
       },
       {
+        // MNE-001-306 registered `inpc import`; the mutant now kills the verb under the live family.
         archivo: 'src/services/fiscal/inpc/inpc-service.ts',
-        de: "'Cargar la serie del INEGI/DOF: `mnemosine inpc import`, que todavía no existe, es el comando '",
-        a: "'Cargar la serie del INEGI/DOF: `mnemosine inpc import --file <archivo>` es el comando '",
+        de: "'Cargar la serie del INEGI/DOF: `mnemosine inpc import --file <archivo> --source <dof|inegi|manual>` es el comando '",
+        a: "'Cargar la serie del INEGI/DOF: `mnemosine inpc " + "load --file <archivo>` es el comando '",
         porque:
-          'la-familia-muerta: una invocación de una familia que el binario no tiene, sin la frase que la declara ausente (#300)',
+          'el-verbo-muerto bajo una familia viva: `inpc` existe y `load` no; el remedio mandaría a un comando que el binario no tiene (#300)',
       },
     ],
     evaluar: async () => {
