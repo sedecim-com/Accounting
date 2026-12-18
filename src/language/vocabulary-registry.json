@@ -2825,7 +2825,7 @@
       "where": "provision_ptu_mensual",
       "es": "provision_ptu_mensual",
       "en": "monthly_ptu_accrual",
-      "why": "PTU stays: it is the official acronym of the profit sharing of LFT art. 117 and has no English equivalent a Mexican accountant would recognise. `accrual` for the policy, as in `employer_contribution_accrual`. Read by provisions-run.ts:215."
+      "why": "PTU stays: it is the official acronym of the profit sharing of LFT art. 117 and has no English equivalent a Mexican accountant would recognise. `accrual` for the policy, as in `employer_contribution_accrual`. Read by provisions-run.ts (`criteriosDeLaProvision`, to declare it) and by ptu.ts (`readPtuMonthly`, the leaf `ptu accrue`, MNE-001-849)."
     },
     {
       "class": "policy-key",

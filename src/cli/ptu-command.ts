@@ -3,7 +3,7 @@ import { bootstrapTenant } from '../ai/context.js';
 import { resolveReviewer } from '../ai/draft-service.js';
 import { entityScope } from '../database/scope.js';
 import { t } from '../i18n/index.js';
-import { proposePtuAtClose, type PtuCap, type PtuFigures } from '../services/accruals/ptu.js';
+import { accruePtuMonth, proposePtuAtClose, type PtuCap, type PtuFigures } from '../services/accruals/ptu.js';
 import type { Palette } from './palette.js';
 import {
   declareRisk,
@@ -28,6 +28,12 @@ import {
 // --capped-amount and --cap-source (MNE-001-889) the draft takes the PTU
 // after the per-worker caps of LFT art. 127 fr. VIII instead of the gross.
 // Every flag is refused here, in words, before any query.
+//
+// mnemosine ptu accrue — MNE-001-849 (#111, point 5 of the plan)
+//
+// With the monthly PTU key of the panel turned on, the month (--period
+// YYYY-MM) and the firm's estimate of the year's PTU (--estimated-ptu, to the cent): the leaf
+// drafts 1/12 of it against the same roles as the close and posts nothing.
 // ============================================================
 
 export interface PtuDeps {
@@ -42,6 +48,7 @@ interface Opts {
   format?: string; json?: boolean; fields?: string | boolean; quiet?: boolean; output?: string;
   year?: string; accumulableIncome?: string; authorizedDeductions?: string; nonDeductibleExemptPay?: string;
   source?: string; dryRun?: boolean; cappedAmount?: string; capSource?: string;
+  period?: string; estimatedPtu?: string;
 }
 
 /** DECIMAL(19,4): at most fifteen digits before the point and four after. */
@@ -83,6 +90,19 @@ export function parsePtuClose(opts: Opts): { year: number; figures: PtuFigures; 
   if (!source) throw usageError({ key: 'ptu.close.source_required' });
   const cap = capOf(opts);
   return { year, figures: { accumulableIncome, authorizedDeductions, nonDeductibleExemptPay, source }, ...(cap ? { cap } : {}) };
+}
+
+/** --period as the year and month, and --estimated-ptu to the cent, or the refusal of the first that fails. No query. */
+export function parsePtuAccrue(opts: Pick<Opts, 'period' | 'estimatedPtu'>): { year: number; month: number; estimatedPtu: string } {
+  const ym = /^(\d{4})-(\d{2})$/.exec(opts.period ?? '');
+  const year = ym ? Number(ym[1]) : NaN;
+  const month = ym ? Number(ym[2]) : NaN;
+  if (!(year >= FIRST_YEAR && year <= LAST_YEAR && month >= 1 && month <= 12)) {
+    throw usageError({ key: 'ptu.accrue.period_invalid', params: { value: opts.period ?? '', min: FIRST_YEAR, max: LAST_YEAR } });
+  }
+  const digits = CENTS.exec(opts.estimatedPtu ?? '');
+  if (!digits) throw usageError({ key: 'ptu.accrue.estimate_invalid', params: { value: opts.estimatedPtu ?? '' } });
+  return { year, month, estimatedPtu: `${digits[1].replace(/^0+(?=\d)/, '')}.${(digits[2] ?? '').padEnd(2, '0')}` };
 }
 
 export function registerPtuCommand(program: Command, deps: PtuDeps): void {
@@ -129,6 +149,49 @@ export function registerPtuCommand(program: Command, deps: PtuDeps): void {
         const next = r.outcome === 'proposed' ? t('ptu.close.proposed', { entry: r.entry?.number ?? '' })
           : r.outcome === 'exists' ? t('ptu.close.exists', { year, entry: r.entry?.number ?? '', status: r.entry?.status ?? '' })
           : t(r.outcome === 'dry_run' ? 'ptu.close.dry_run' : 'ptu.close.nothing_to_propose');
+        process.stderr.write(deps.palette.dim(`  ${next}\n`));
+      }
+      await deps.shutdown(0);
+    } catch (err) {
+      deps.reportError(err);
+      await deps.shutdown(exitCodeFor(err));
+    }
+  });
+
+  registerPtuAccrue(family, deps);
+}
+
+function registerPtuAccrue(family: Command, deps: PtuDeps): void {
+  const accrue = describeCommand(family.command('accrue').alias('devengar'), 'help.ptu.accrue.description');
+  withContext(accrue);
+  withOutput(accrue);
+  optionByKey(accrue, '--period <yyyy-mm>', 'help.ptu.accrue.option.period');
+  optionByKey(accrue, '--estimated-ptu <amount>', 'help.ptu.accrue.option.estimated_ptu');
+  optionByKey(accrue, '--dry-run', 'cli.flag.dry_run');
+  // The estimate is the firm's judgement, as the panel key says, so the agent does not type it.
+  declareRisk(accrue, { risk: 'escritura', agent: false, writes: 'journal_entries (one draft per entity and month) + journal_entry_lines' });
+  accrue.addHelpText('after', () => `\n${t('help.ptu.accrue.footer')}\n`);
+  accrue.action(async (opts: Opts, cmd: Command) => {
+    try {
+      const { dryRun } = gateMutation(cmd, opts as unknown as Record<string, unknown>);
+      const { year, month, estimatedPtu } = parsePtuAccrue(opts);
+      bootstrapTenant(opts.tenant);
+      const ctx = await requireExplicitEntity({ entity: opts.entity }, { home: deps.home });
+      const who = await resolveReviewer(ctx.tenantId, opts.user);
+      const r = await accruePtuMonth(entityScope(ctx.tenantId, ctx.entityId), { year, month, estimatedPtu, userId: who.userId, dryRun });
+      const c = r.calculation;
+      render(
+        [{
+          period: c.period, outcome: r.outcome, entry_number: r.entry?.number ?? null, entry_status: r.entry?.status ?? null,
+          estimated_ptu: c.estimated_ptu, fraction: c.fraction, monthly: c.monthly, findings: r.findings.map((f) => f.code),
+        }],
+        { ...opts, idField: 'entry_number' }
+      );
+      if (legible(opts)) {
+        for (const f of r.findings) process.stderr.write(deps.palette.yellow(`  ${t(f.text.key, f.text.params)}\n`));
+        const next = r.outcome === 'proposed' ? t('ptu.accrue.proposed', { entry: r.entry?.number ?? '', period: c.period })
+          : r.outcome === 'exists' ? t('ptu.accrue.exists', { period: c.period, entry: r.entry?.number ?? '', status: r.entry?.status ?? '' })
+          : t(r.outcome === 'dry_run' ? 'ptu.accrue.dry_run' : 'ptu.accrue.nothing_to_propose');
         process.stderr.write(deps.palette.dim(`  ${next}\n`));
       }
       await deps.shutdown(0);
