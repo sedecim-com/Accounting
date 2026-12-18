@@ -340,7 +340,9 @@ describe('P1-P5 · the month of October, from F marked and from N unmarked', () 
   it('P4 and P5 from N stay named «no tiene clave c_Banco», with both ways out', async () => {
     const r = await month();
     for (const p of ['P4', 'P5']) {
-      expect(voucherOf(r.xml, entries[p]!), p).not.toContain('999');
+      // Only the bank-code attributes: the voucher's Concepto carries the bill's number, built from a random
+      // slice of a uuid (`BILL-${tag}`), and a slice like `999d61f3` once failed this line by chance (MNE-001-841).
+      expect(voucherOf(r.xml, entries[p]!), p).not.toMatch(/(?:BanEmisNal|BancoOriNal|BancoDestNal)="999"/);
       const [h] = findingsOf(r, entries[p]!, 'poliza-con-dinero-sin-rastro');
       expect(h?.detalle, p).toContain('«Cuenta sin marca»');
       expect(h?.detalle, p).toContain('que no tiene clave c_Banco');

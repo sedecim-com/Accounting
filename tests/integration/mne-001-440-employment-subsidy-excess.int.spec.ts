@@ -50,8 +50,9 @@ describe('the employment subsidy in excess of the ISR follows the law of the pay
   let employeeNumber = 0;
   /** The run of T6, and the entry it must have under either value of the panel key. */
   let mayRun: string;
+  // The net is owed in wages payable until its payment (MNE-001-941, the default of payroll_wages_recognition).
   const mayEntry = (): string[] =>
-    [`${account.wages_expense}: 100.00 / -`, `${account.cash_payroll}: - / 100.00`].sort();
+    [`${account.wages_expense}: 100.00 / -`, `${account.wages_payable}: - / 100.00`].sort();
 
   async function newPeriod(start: string, payDate: string): Promise<string> {
     const id = uuidv4();
@@ -198,7 +199,7 @@ describe('the employment subsidy in excess of the ISR follows the law of the pay
       [
         `${account.wages_expense}: 100.00 / -`,
         `${account.isr_payable}: 90.00 / -`,
-        `${account.cash_payroll}: - / 190.00`,
+        `${account.wages_payable}: - / 190.00`,
       ].sort()
     );
   });
@@ -249,7 +250,7 @@ describe('the employment subsidy in excess of the ISR follows the law of the pay
       [
         `${account.wages_expense}: 2100.00 / -`,
         `${account.isr_payable}: - / 100.00`,
-        `${account.cash_payroll}: - / 2000.00`,
+        `${account.wages_payable}: - / 2000.00`,
       ].sort()
     );
   });

@@ -317,9 +317,76 @@ describe('withholdings: withholder vs withheld', () => {
 
 describe('taxes: IEPS and exempt vs 0% rate', () => {
   it('separates IEPS from VAT', async () => {
-    const c = await classify({ ieps: 80, total: 1240 });
+    const c = await classify({ ieps: 80, total: 1240 }, { answers: { ieps_acreditable: 'acreditable' } });
     expect(c.facts.iepsTrasladado).toBe(80);
     expect(roleOf(c, 'ieps_acreditable')!.debit).toBe(80);
+  });
+
+  // MNE-001-494 (#694): the received CFDI of the issue, SubTotal 1,000.00, IEPS 80.00 (8 %), VAT 172.80, Total 1,252.80.
+  // `tratamiento_ieps` decides where the IEPS goes and nothing else: the expense line stays the expense line.
+  describe('MNE-001-494 · a received IEPS follows tratamiento_ieps, and only the IEPS moves', () => {
+    const IEPS_BILL = { ieps: 80, iva: 172.8, total: 1252.8 };
+    const methods = ['PPD', 'PUE'] as const;
+    const expense = (c: Awaited<ReturnType<typeof classify>>) => c.lines.filter((l) => l.role === 'gasto');
+
+    for (const method of methods) {
+      for (const [label, answers] of [['no answer', {}], ['costo', { ieps_acreditable: 'costo' }]] as const) {
+        it(`${method}, ${label}: no IEPS role is used; the expense line carries 1,080.00 with its IEPS as cost`, async () => {
+          const without = new Map(ROLE_MAP);
+          without.delete('ieps_acreditable');
+          const c = await classify({ ...IEPS_BILL, metodoPago: method }, { answers, roleMap: without });
+          expect(c.verdict).toBe('ready');
+          expect(c.lines.filter((l) => l.role.startsWith('ieps'))).toEqual([]);
+          expect(expense(c)).toHaveLength(1);
+          expect(expense(c)[0]).toMatchObject({ accountCode: '6100', debit: 1080, iepsInCost: '80.00' });
+          expect(roleOf(c, 'iva_pendiente_acreditar')!.debit).toBe(172.8);
+          expect(totals(c.lines)).toEqual({ debits: 1252.8, credits: 1252.8 });
+        });
+      }
+
+      it(`${method}, acreditable: the expense line is gasto 1,000.00 and only the 80.00 is on the IEPS role`, async () => {
+        const c = await classify({ ...IEPS_BILL, metodoPago: method }, { answers: { ieps_acreditable: 'acreditable' } });
+        expect(c.verdict).toBe('ready');
+        expect(expense(c)).toHaveLength(1);
+        expect(expense(c)[0]).toMatchObject({ accountCode: '6100', debit: 1000 });
+        expect(expense(c)[0].iepsInCost).toBeUndefined();
+        expect(c.lines.filter((l) => l.role.startsWith('ieps'))).toEqual([
+          expect.objectContaining({ role: 'ieps_acreditable', accountCode: '1160', debit: 80 }),
+        ]);
+        expect(totals(c.lines)).toEqual({ debits: 1252.8, credits: 1252.8 });
+      });
+    }
+
+    it('under costo, the IEPS takes the role an answer gives the expense line (an asset)', async () => {
+      const c = await classify(
+        { subtotal: 50000, ieps: 4000, iva: 8640, total: 62640 },
+        { answers: { gasto_vs_activo: 'activo_fijo', ieps_acreditable: 'costo' } }
+      );
+      expect(roleOf(c, 'activo_fijo')).toMatchObject({ debit: 54000, iepsInCost: '4000.00' });
+      expect(c.lines.filter((l) => l.role.startsWith('ieps') || l.role === 'gasto')).toEqual([]);
+    });
+
+    it('under acreditable, an answer that moves the expense line still moves only it', async () => {
+      const c = await classify(
+        { subtotal: 50000, ieps: 4000, iva: 8640, total: 62640 },
+        { answers: { gasto_vs_activo: 'activo_fijo', ieps_acreditable: 'acreditable' } }
+      );
+      expect(roleOf(c, 'activo_fijo')!.debit).toBe(50000);
+      expect(roleOf(c, 'ieps_acreditable')!.debit).toBe(4000);
+    });
+
+    it('a non-Mexican entity keeps the IEPS line as before; a CFDI with no IEPS is unchanged', async () => {
+      const foreign = await classify({ ...IEPS_BILL, metodoPago: 'PPD' }, { cashBasisVat: false });
+      expect(expense(foreign)[0]).toMatchObject({ debit: 1000 });
+      expect(expense(foreign)[0].iepsInCost).toBeUndefined();
+      expect(roleOf(foreign, 'ieps_acreditable')!.debit).toBe(80);
+      for (const answers of [{}, { ieps_acreditable: 'acreditable' }]) {
+        const plain = await classify({ metodoPago: 'PPD' }, { answers });
+        expect(expense(plain)[0]).toMatchObject({ debit: 1000 });
+        expect(expense(plain)[0].iepsInCost).toBeUndefined();
+        expect(plain.lines.some((l) => l.role.startsWith('ieps'))).toBe(false);
+      }
+    });
   });
 
   // MNE-001-505 (#699): the CFDI of #669, SubTotal 1,000.00, IEPS 80.00 (8 %), VAT 172.80 (16 % of 1,080.00).
