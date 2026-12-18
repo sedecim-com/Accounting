@@ -1165,9 +1165,10 @@ export const EN = {
   // ---- end of MNE-001-928 ----
   // ---- MNE-001-1029 · the payroll CFDI states SalarioDiarioIntegrado (issue #92) ----
   // An item of `error.VALIDATION_ERROR.payroll.cfdi_parties_missing`, as MNE-001-928's: `state` is `missing` or
-  // `invalid`, and `value` is what is recorded. The command, the flag and the XML attribute are literals.
+  // `invalid`, and `value` is what is recorded. The command, the flag and the XML attributes are literals.
+  // MNE-001-1064 (#1340): the same datum fills SalarioBaseCotApor, so the item names both attributes.
   'payroll.cfdi.party.employee_sbc':
-    'the integrated daily wage of employee {employee} (SalarioDiarioIntegrado, the SBC the IMSS quotas are computed on, ' +
+    'the integrated daily wage of employee {employee} (SalarioBaseCotApor and SalarioDiarioIntegrado, the SBC the IMSS quotas are computed on, ' +
     'which goes with the employer registration of a contract 01 to 08){state, select, invalid {, recorded as "{value}"} other {}}, ' +
     'set with `mnemosine employee edit {employee} --sbc <amount>`',
   // ---- end of MNE-001-1029 ----
