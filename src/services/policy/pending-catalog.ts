@@ -563,7 +563,8 @@ export const POLICY_CATALOG: PolicySpec[] = [
       'among the answers; nothing reaches 1140 without a person, and no sale posts its cost yet. ' +
       'Periodic or no inventory control: a purchase from a vendor marked as a merchandise supplier posts to ' +
       'cost of sales (5100) with no question, and inventory is not offered; the year-end adjustment to the ' +
-      'counted inventory is not posted yet. A vendor not marked keeps its expense account under all three.',
+      'counted inventory is not posted yet. A vendor not marked keeps its expense account under all three. ' +
+      '`inventory item create` gives an entity an item only under perpetual inventories (item-service.ts).',
     options: [
       // #1508: no option promises what nothing posts. The cost of a sale is #1464's; the
       // year-end adjustment to the count is MNE-001-884's.
@@ -601,6 +602,37 @@ export const POLICY_CATALOG: PolicySpec[] = [
       'the capitalization threshold, is held with inventory among its answers, and nothing reaches inventory until ' +
       'someone answers it.',
     priority: 25,
+  },
+  {
+    // MNE-001-1204 (#1464, part 3 of 14) · The cost formula of an
+    // interchangeable item. Reader: `readInventoryCostFormula`
+    // (inventory/cost-formula.ts), once for each `inventory item create`; the
+    // item keeps the formula it was born with. LIFO is refused by key in
+    // `resolvePolicy` and in the reader.
+    key: 'inventory_cost_formula',
+    textKey: 'inventory_cost_formula',
+    category: 'contable',
+    question: 'Which cost formula do the entity\'s interchangeable inventory items use?',
+    impact:
+      'Governs the formula an item is born with; cost-formula.ts reads it once for each `inventory item create`, and the item keeps that formula afterwards. ' +
+      'With "weighted_average" a sale will be costed at the average cost of what is on hand. With "fifo" the units bought first leave first. ' +
+      'LIFO is refused by key: NIF C-4 and IAS 2 do not admit it, and on US GAAP books it waits for the United States work of release 1.2. ' +
+      'Items are created only under lleva_inventarios = perpetuos, and no sale posts its cost yet.',
+    options: [
+      { value: 'weighted_average', label: 'Weighted average: a sale at the average cost of what is on hand' },
+      { value: 'fifo', label: 'First in, first out: the units bought first leave first' },
+    ],
+    defaultValue: 'weighted_average',
+    defaultRationale:
+      'NIF C-4, as the registry manual of this system summarises it, accepts identified cost, average and FIFO and does not permit UEPS (LIFO); IAS 2, as the IFRS manual of this system carries it, admits FIFO or weighted average for interchangeable items, prohibits LIFO and asks for the same formula for inventories of similar nature and use. ' +
+      'When prices rise, the weighted average carries the lower inventory and the higher cost of sales of the two, the conservative option of ADR-0006. ' +
+      'FIFO is also admitted, and stays for the firm that decides it.',
+    whyAsking:
+      'Both formulas are admitted for goods that can be exchanged for one another, and they give a different cost of sales and a different inventory when prices move. Which one the books keep is the firm\'s choice.',
+    whatIDo:
+      'Each item you create takes the formula answered here and keeps it. A LIFO answer I refuse, naming the norm.',
+    ifSkipped: 'Each item is created under the weighted average.',
+    priority: 26,
   },
   {
     key: 'cfdi_periodo_cerrado',
