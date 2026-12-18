@@ -273,10 +273,10 @@ export async function readPtuDistribution(
        )
        SELECT e.id AS employee_id, e.employee_number,
               concat_ws(' ', e.first_name, e.last_name, e.second_last_name) AS name,
-              d.days, w.wages, pr.prior
+              d.days, w.wages, py.prior
          FROM days d JOIN wages w USING (employee_id)
          JOIN employees e ON e.id = d.employee_id
-         LEFT JOIN prior pr ON pr.employee_id = d.employee_id
+         LEFT JOIN prior py ON py.employee_id = d.employee_id
         ORDER BY e.employee_number COLLATE "C"`,
       [entityId, tenantId, from, to, SALARY_EARNINGS, PTU_EARNING]
     );
