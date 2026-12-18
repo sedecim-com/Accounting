@@ -15,16 +15,17 @@ import * as path from 'node:path';
 import { measure } from '../../scripts/language-status.js';
 import { filasCompletas } from '../../scripts/catalogo-estado.js';
 import { userStringsUnder } from '../../scripts/language/extract.js';
+import { WHOLE_METER_MS } from '../helpers/whole-meter-budget.js';
 
 const ROOT = path.resolve(__dirname, '..', '..');
 const PIPE_BUFFER = 64 * 1024;
 
-function runPiped(script: string, args: string[]) {
+function runPiped(script: string, args: string[], timeout = 150_000) {
   return spawnSync(process.execPath, ['--import', 'tsx', path.join(ROOT, script), ...args], {
     cwd: ROOT,
     stdio: ['ignore', 'pipe', 'pipe'],
     maxBuffer: 64 * 1024 * 1024,
-    timeout: 150_000,
+    timeout,
   });
 }
 
@@ -41,12 +42,14 @@ function runIntoConsumer(producer: string, consumer: string) {
 
 describe('instruments through a pipe', () => {
   it('language-status.ts --json: the piped JSON parses and carries the lanes measured in process', () => {
-    const r = runPiped('scripts/language-status.ts', ['--json']);
+    // Two passes of the whole meter, the child's and this process's: each
+    // gets the budget measured under load (tests/helpers/whole-meter-budget.ts).
+    const r = runPiped('scripts/language-status.ts', ['--json'], WHOLE_METER_MS);
     expect(r.status).toBe(0);
     expect(r.stdout.length).toBeGreaterThan(PIPE_BUFFER);
     const piped = JSON.parse(r.stdout.toString('utf8')) as { lanes: unknown };
     expect(piped.lanes).toEqual(JSON.parse(JSON.stringify(measure())));
-  }, 180_000);
+  }, 2 * WHOLE_METER_MS);
 
   it('catalogo-estado.ts --json: same bytes as the rows computed in process', () => {
     const md = fs.readFileSync(path.join(ROOT, 'docs', 'cli-command-catalog.md'), 'utf8');

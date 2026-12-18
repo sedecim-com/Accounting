@@ -26,6 +26,21 @@ function mapa(sql: string, ctes = sinCtes): Record<string, string[]> {
   return out;
 }
 
+/** What the scanner reports for a source file with the given text. */
+function scanSource(source: string): ReturnType<typeof escanearArchivo> {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sql-scan-'));
+  const file = path.join(dir, 'source.ts');
+  fs.writeFileSync(file, source);
+  try {
+    return escanearArchivo(file);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+/** The tables the scanner reports for a source file holding one SQL literal. */
+const tablesIn = (sql: string): string[] => scanSource(`export const sql = \`${sql}\`;\n`).tablas.map((t) => t.tabla);
+
 describe('columnasCalificadas — el caso que dejó pasar la forma 940', () => {
   it('resuelve una columna por su alias AUNQUE la consulta tenga JOIN', () => {
     const sql = `SELECT COALESCE(SUM(p.futa), 0) AS futa_tax
@@ -109,30 +124,112 @@ describe('a row lock clause is not an UPDATE statement', () => {
   const locked = (clause: string) =>
     `SELECT pp.tax_year FROM pay_periods pp WHERE pp.id = $1 AND pp.tenant_id = $2\n          ${clause} OF pp`;
 
-  /** The tables the scanner reports for a source file holding one SQL literal. */
-  function tablesOf(sql: string): string[] {
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sql-scan-'));
-    const file = path.join(dir, 'source.ts');
-    fs.writeFileSync(file, `export const sql = \`${sql}\`;\n`);
-    try {
-      return escanearArchivo(file).tablas.map((t) => t.tabla);
-    } finally {
-      fs.rmSync(dir, { recursive: true, force: true });
-    }
-  }
-
   it.each(['FOR UPDATE', 'FOR NO KEY UPDATE', 'FOR NO  KEY\n UPDATE'])('%s OF <alias> names no table', (clause) => {
-    expect(tablesOf(locked(clause))).toEqual(['pay_periods']);
+    expect(tablesIn(locked(clause))).toEqual(['pay_periods']);
     expect(mapa(locked(clause))).toEqual({ pay_periods: ['id', 'tax_year', 'tenant_id'] });
   });
 
   it('FOR NO KEY UPDATE OF <table>, with no alias, leaves the table to be checked', () => {
     const sql = 'SELECT tax_year FROM pay_periods WHERE id = $1\n FOR NO KEY UPDATE OF pay_periods';
-    expect(tablesOf(sql)).toEqual(['pay_periods']);
+    expect(tablesIn(sql)).toEqual(['pay_periods']);
   });
 
   it('an UPDATE statement is still read, also after a lock clause in the same literal', () => {
-    expect(tablesOf('UPDATE no_such_table SET a = 1')).toEqual(['no_such_table']);
+    expect(tablesIn('UPDATE no_such_table SET a = 1')).toEqual(['no_such_table']);
     expect(mapa('UPDATE invoices i SET i.status = $1')).toEqual({ invoices: ['status'] });
+  });
+});
+
+// MNE-001-1102: the first head of PR #1182 (MNE-001-978) failed the schema
+// contract on `EXTRACT(YEAR FROM t.pay_date)`. The scanner took the word after
+// FROM for a table, and «t» was a derived table declared in another literal
+// (THIS_RUN in ytd-service.ts), which the scanner does not see.
+describe('the FROM of EXTRACT, SUBSTRING and TRIM names no table', () => {
+  const ytd978 = [
+    'const THIS_RUN = `',
+    '       FROM (SELECT r.id, r.created_at, pp.pay_date',
+    '               FROM pay_runs r JOIN pay_periods pp ON pp.id = r.pay_period_id',
+    '              WHERE r.id = $2) t`;',
+    'export const sql = `SELECT EXTRACT(YEAR FROM t.pay_date)::int AS year, s.*',
+    '       ${THIS_RUN.trim()}',
+    '      CROSS JOIN LATERAL (',
+    '     SELECT COALESCE(SUM(p.gross_earnings), 0) AS gross',
+    '       FROM paychecks p WHERE p.employee_id = $1',
+    '      ) s`;',
+    '',
+  ].join('\n');
+
+  it('MNE-001-978: EXTRACT(YEAR FROM t.pay_date), t declared in another literal, is not a table «t»', () => {
+    const scan = scanSource(ytd978);
+    expect(scan.tablas.map((t) => t.tabla)).toEqual(['paychecks']);
+    expect(scan.selects.map((s) => s.tabla)).toEqual(['paychecks']);
+  });
+
+  it.each([
+    'SELECT EXTRACT(YEAR FROM pay_date) AS y FROM pay_periods',
+    'SELECT EXTRACT ( EPOCH FROM (now() - created_at)) FROM pay_periods',
+    'SELECT SUBSTRING(rfc FROM 1 FOR 4) FROM pay_periods',
+    "SELECT TRIM(BOTH ' ' FROM name) FROM pay_periods",
+    "SELECT trim(leading '0' from lower(code)) FROM pay_periods",
+    "SELECT TRIM(LEADING '0' FROM COALESCE(a, b)) FROM pay_periods",
+  ])('%s reads only pay_periods', (sql) => {
+    expect(tablesIn(sql)).toEqual(['pay_periods']);
+  });
+
+  it('a name followed by a dot is a qualifier, not a table, also after a FROM the list does not name', () => {
+    expect(tablesIn('SELECT OVERLAY(name PLACING $1 FROM t.start) FROM pay_periods')).toEqual(['pay_periods']);
+  });
+
+  it('an alias stays tied to its table when EXTRACT reads one of its columns after FROM', () => {
+    const sql = 'SELECT p.id FROM pay_periods p WHERE EXTRACT(YEAR FROM p.pay_date) = $1';
+    expect(mapa(sql)).toEqual({ pay_periods: ['id', 'pay_date'] });
+  });
+
+  // The negative case: the fix must not stop catching a table or a column
+  // that does not exist.
+  it.each([
+    'SELECT EXTRACT(YEAR FROM t.pay_date) FROM no_such_table t',
+    'SELECT TRIM(a.name) FROM no_such_table a',
+    'SELECT SUBSTRING(x FROM 2) AS y FROM no_such_table',
+    'SELECT EXTRACT(YEAR FROM (SELECT max(pay_date) FROM no_such_table))',
+    'SELECT 1 FROM public.no_such_table',
+    'UPDATE no_such_table SET d = EXTRACT(YEAR FROM now())',
+  ])('%s still reports no_such_table', (sql) => {
+    expect(tablesIn(sql)).toContain('no_such_table');
+  });
+
+  it('a column that does not exist is still reported inside EXTRACT', () => {
+    expect(mapa('SELECT EXTRACT(YEAR FROM p.no_such_column) FROM pay_periods p')).toEqual({
+      pay_periods: ['no_such_column'],
+    });
+  });
+});
+
+// Seen on PR #1619: one literal used `pr` for pay_runs inside a CTE and again
+// for the CTE itself (`LEFT JOIN prior pr`). The scanner kept pr → pay_runs
+// and read pr.prior as a pay_runs column. An alias bound to a table and to a
+// CTE in one literal cannot be resolved without scopes, so it is left
+// unchecked.
+describe('an alias reused for a table and a CTE in one literal', () => {
+  const reused = `WITH prior AS (
+      SELECT p.employee_id, SUM(p.gross_earnings) AS prior
+        FROM paychecks p JOIN pay_runs pr ON pr.id = p.pay_run_id
+       WHERE pr.status = 'paid' GROUP BY p.employee_id)
+    SELECT e.id, pr.prior
+      FROM employees e LEFT JOIN prior pr ON pr.employee_id = e.id`;
+
+  it('is not tied to the first table', () => {
+    const m = mapa(reused, new Set(['prior']));
+    expect(m).not.toHaveProperty('pay_runs');
+    expect(m).toEqual({
+      paychecks: ['employee_id', 'gross_earnings', 'pay_run_id'],
+      employees: ['id'],
+    });
+  });
+
+  it('an alias reused for the same table is still resolved', () => {
+    const sql = `SELECT pp.pay_date FROM pay_periods pp
+                  WHERE EXISTS (SELECT 1 FROM pay_periods pp WHERE pp.no_such_column = 1)`;
+    expect(mapa(sql)).toEqual({ pay_periods: ['no_such_column', 'pay_date'] });
   });
 });
