@@ -6,6 +6,7 @@ import { NotFoundError, ValidationError, AccountingError, ErrorCodes } from '../
 import { registrarAuditoria } from '../audit/audit-log.js';
 import { createJournalEntry } from './posting.js';
 import { validateJournalEntry } from './validation.js';
+import { judgeSoftClosedPosting } from './soft-close-posting.js';
 import { resolveAccount } from './account-service.js';
 import { convertirImporte, minorUnitDecimals, DEFAULT_FUNCTIONAL_CURRENCY } from '../fx/conversion.js';
 import type { TranslationKey } from '../../i18n/index.js';
@@ -809,18 +810,28 @@ export async function previewEntryPosting(entityId: string, ref: string): Promis
   );
   const endingDe = new Map(saldos.rows.map((r) => [r.account_id, r.ending]));
 
-  const periodo = await query<{ period_name: string; status: string }>(
-    `SELECT period_name, status FROM fiscal_periods WHERE id = $1 AND entity_id = $2`,
+  const periodo = await query<{ period_name: string; status: string; tenant_id: string }>(
+    `SELECT fp.period_name, fp.status, le.tenant_id
+       FROM fiscal_periods fp JOIN legal_entities le ON le.id = fp.entity_id
+      WHERE fp.id = $1 AND fp.entity_id = $2`,
     [entry.fiscal_period_id, entityId]
   );
 
   const advertencias: string[] = [];
   const estadoPeriodo = periodo.rows[0]?.status;
-  // La MISMA regla que bloquearPeriodoParaPostear: solo hard_close/locked
-  // rechazan el posteo — avisar «fallará» sobre un periodo future sería
-  // prometer un candado que el motor no tiene.
+  // The same rule as bloquearPeriodoParaPostear: hard_close and locked
+  // refuse, soft_close refuses what `soft_close_posting` does not take
+  // (MNE-001-868), and a future period only warns: saying «will fail» there
+  // would promise a lock the engine does not have.
   if (estadoPeriodo === 'hard_close' || estadoPeriodo === 'locked') {
     advertencias.push(`el periodo está ${estadoPeriodo}: aplicar fallará`);
+  } else if (estadoPeriodo === 'soft_close') {
+    try {
+      await judgeSoftClosedPosting({ tenantId: periodo.rows[0].tenant_id, entityId }, periodo.rows[0], entry);
+    } catch (e) {
+      if (!(e instanceof AccountingError)) throw e;
+      advertencias.push('the period is soft_close and `soft_close_posting` does not take this entry: posting will fail');
+    }
   }
   const totalD = [...porCuenta.values()].reduce((s, a) => s.plus(a.d), new Decimal(0));
   const totalC = [...porCuenta.values()].reduce((s, a) => s.plus(a.c), new Decimal(0));
