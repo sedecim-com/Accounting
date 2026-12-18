@@ -72,8 +72,8 @@ export type PostOutcome = {
   entry: PayRunEntry;
 } & Record<string, unknown>;
 
-/** The entry as printable rows, one per line. */
-export function entryRows(entry: PayRunEntry): Row[] {
+/** The entry (or its payment, MNE-001-941) as printable rows, one per line. */
+export function entryRows(entry: Pick<PayRunEntry, 'lines'>): Row[] {
   return entry.lines.map((l) => ({
     account: l.account_code,
     debit: l.debit_amount,
@@ -167,6 +167,8 @@ export function registerPayRunPostCommand(payRun: Command, h: PayRunPostHelpers)
       }
 
       const e = outcome.entry;
+      // An outcome recorded before MNE-001-941 has no payment.
+      const payment = e.payment ?? null;
       if (!legible(opts)) {
         render(
           [
@@ -181,6 +183,7 @@ export function registerPayRunPostCommand(payRun: Command, h: PayRunPostHelpers)
               total_debits: e.totalDebits,
               total_credits: e.totalCredits,
               lines: entryRows(e),
+              payment: payment && { entry_date: payment.entryDate, total: payment.total, lines: entryRows(payment) },
             },
           ],
           { ...opts, idField: 'pay_run' }
@@ -188,6 +191,12 @@ export function registerPayRunPostCommand(payRun: Command, h: PayRunPostHelpers)
         return;
       }
       render(entryRows(e), { ...opts, idField: 'account', numeric: ['debit', 'credit'] });
+      if (payment) {
+        process.stderr.write(
+          `${p.dim(t('payrun.post.payment', { owed: e.entryDate, paid: payment.entryDate, net: payment.total }))}\n`
+        );
+        render(entryRows(payment), { ...opts, idField: 'account', numeric: ['debit', 'credit'] });
+      }
       const params = {
         id,
         debits: e.totalDebits,
