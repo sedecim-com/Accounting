@@ -11473,6 +11473,47 @@ export const ES: Record<keyof typeof EN, string> = {
   'doctor.migrations.unapplied': '{count} sin aplicar: {list}{truncated, select, yes {…} other {}}',
   'doctor.migrations.ok': '{count, plural, one {# aplicada} other {# aplicadas}}',
   // ==== end of doctor and init by key, part 1 ====
+  // ==== doctor's setup checks speak by key (MNE-001-1168, issue #1367, part 2 of MNE-001-813); see en.ts ====
+  'doctor.entities.none': 'ninguna entidad activa',
+  'doctor.entities.none_fix': '{init}  (o {seed} para datos de demostración)',
+  'doctor.entities.ok': '{count, plural, one {# activa} other {# activas}}',
+  'doctor.account_roles.no_entities': 'ninguna entidad activa que revisar',
+  'doctor.account_roles.unseeded':
+    '{count, plural, one {# entidad} other {# entidades}} sin roles de cuenta: {list} — no se pueden contabilizar sus facturas emitidas ni las recibidas',
+  'doctor.account_roles.iva_missing':
+    '{count, plural, one {a # entidad mexicana le faltan} other {a # entidades mexicanas les faltan}} roles de IVA: {list} — el IVA en flujo de efectivo no se puede contabilizar sin los cuatro',
+  'doctor.account_roles.iva_fix': '{command}  (vuelve a sembrar los roles sin duplicar ninguno)',
+  'doctor.account_roles.ok':
+    '{roles, plural, one {# rol mapeado} other {# roles mapeados}} en {entities, plural, one {# entidad} other {# entidades}}',
+  'doctor.withholding_accounts.ok': 'los roles de retenciones siguen {key}',
+  'doctor.withholding_accounts.off':
+    '{count, plural, one {# entidad} other {# entidades}} cuyos roles de retenciones no siguen {key}: {list}',
+  'doctor.withholding_accounts.fix': '{command} --dry-run, y después sin --dry-run',
+  'doctor.encryption_key.unset': 'ENCRYPTION_KEY no está definida (se usa el valor por omisión del código)',
+  'doctor.encryption_key.unset_fix': '{command}  → ENCRYPTION_KEY en .env',
+  'doctor.encryption_key.example': 'ENCRYPTION_KEY es la llave de EJEMPLO (ceros): los datos «cifrados» no están protegidos',
+  'doctor.encryption_key.example_fix': '{command}  → reemplaza ENCRYPTION_KEY en .env',
+  'doctor.encryption_key.length':
+    'ENCRYPTION_KEY mide {length, plural, one {# carácter} other {# caracteres}}; se esperan 64 hexadecimales',
+  'doctor.encryption_key.ok': 'llave propia de 256 bits',
+  'doctor.lookup.payroll_account_mapping.breaks':
+    'una nómina no se puede contabilizar — postPayRunToGL falla en el primer bucket que no logra resolver',
+  'doctor.lookup.sat_code_mappings.breaks':
+    'cada CFDI recibido cae en la conjetura por el patrón histórico, así que la cuenta se infiere peor de lo necesario ' +
+    '(sigue funcionando: es calidad, no un bloqueo)',
+  'doctor.lookup.sat_code_mappings.fix': 'mapea las ClaveProdServ que este cliente recibe de verdad',
+  'doctor.lookup.employer_tax_liabilities.breaks':
+    'las formas 940 y 941 SUMAN esta tabla, así que sin filas declaran CERO impuesto patronal — ' +
+    'una declaración presentada con una cifra falsa, no una función que falte',
+  'doctor.lookup.employer_tax_liabilities.fix':
+    'la nómina debe escribir la parte patronal de cada impuesto al contabilizarse; mientras no lo haga, no presentes las formas 940 ni 941',
+  'doctor.lookup.unused': 'ninguna entidad usa todavía esta capacidad',
+  'doctor.lookup.missing_keys':
+    '{count, plural, one {a # entidad le faltan} other {a # entidades les faltan}} valores obligatorios de {column}: {list} — {breaks}',
+  'doctor.lookup.empty':
+    '{count} de {total, plural, one {# entidad} other {# entidades}} no {count, plural, one {tiene} other {tienen}} filas en {table} ({list}) — {breaks}',
+  'doctor.lookup.ok': '{rows, plural, one {# fila} other {# filas}} en {entities, plural, one {# entidad} other {# entidades}}',
+  // ==== end of doctor's setup checks by key, part 2 ====
   // ==== el periodo de prueba alojado de NVIDIA (MNE-001-448, #644 P8) ====
   'providers.trial.terms.what':
     '{profile} usa el catálogo de API alojado de NVIDIA ({host}), una prueba para desarrollo y evaluación.',
