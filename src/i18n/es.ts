@@ -1051,8 +1051,10 @@ export const ES: Record<keyof typeof EN, string> = {
     '{who}: el importe {amount} no cabe en un campo numérico de {digits} posiciones.',
   'error.DIOT_NO_ENTREGABLE.sat_batch.iva_without_acts':
     '{who}: tiene IVA de {iva} (campo {ivaField}) sin un valor de los actos mayor a cero en el campo {valueField}, y el layout sólo admite el IVA cuando lo hay (§3.3).',
-  'error.DIOT_NO_ENTREGABLE.sat_batch.border_rate':
-    '{who}: tiene actos a la tasa del 8 %, y el layout los separa en región fronteriza NORTE (campos 8 y 18) y SUR (10 y 20). El expediente no dice en cuál está el proveedor.',
+  'error.DIOT_NO_ENTREGABLE.sat_batch.border_region':
+    '{who}: tiene actos a la tasa del 8 %, y la entidad {declared, select, undeclared {no ha declarado su región fronteriza} none {declaró que no está en ninguna región fronteriza} other {declaró la región fronteriza {declared, select, northern {norte} other {sur}} sólo desde el {from}}}. El layout declara el 8 % en las casillas de la región fronteriza norte (campos 8 y 18) o de la sur (10 y 20) (§3.2, §3.3).',
+  'error.DIOT_NO_ENTREGABLE.sat_batch.border_not_creditable_mixed':
+    '{who}: los gastos {bills} traen IVA pagado no acreditable con renglones al 8 % y al 16 %, y el §3.4 lo declara en la casilla de su propio grupo (campo 29 o 33 para la región fronteriza, 37 para el 16 %). El mayor no dice cuánto es de cada tasa: captura este registro en el portal.',
   'error.DIOT_NO_ENTREGABLE.sat_batch.unnamed_rates': '{who}: tiene importes a tasas que el layout no nombra ({rates}).',
   'error.DIOT_NO_ENTREGABLE.sat_batch.foreign_zero_rate':
     '{who}: tiene actos a tasa 0 % ({base}) de un proveedor extranjero. El campo 51 es para actos nacionales a tasa 0 %; lo de un extranjero va en el 53 (no objeto, sin establecimiento en México), en importación de servicios (IVA autodeterminado) o en el 49 (importación exenta), según la operación. Captúralo en el portal.',
@@ -1107,6 +1109,8 @@ export const ES: Record<keyof typeof EN, string> = {
   'diot.finding.vat_regime_unstated_left_out':
     'El renglón {line} del gasto {billNumber} ({amount}) no trae IVA ni declara régimen, y queda FUERA de la DIOT por la política diot_untaxed_line_without_regime. El total declarado es menor que la actividad por ese importe.',
   'diot.finding.vendor_of_another_entity': 'Los gastos {bills} apuntan al proveedor {vendorId}, que no pertenece a esta entidad.',
+  'diot.finding.border_region_not_declared':
+    '{vendor} tiene actos al 8 % pagados en el mes ({base}, IVA {iva}), y la entidad {declared, select, undeclared {no ha declarado su región fronteriza} none {declaró que no está en ninguna región fronteriza} other {declaró la región fronteriza {declared, select, northern {norte} other {sur}} sólo desde el {from}, después del {to}}}. El archivo del SAT declara el 8 % en las casillas de la región fronteriza de la entidad (§3.2 campo 8 o 10, §3.3 campo 18 o 20) y no tiene otro lugar para él. Decláralo con `mnemosine entity edit <entidad> --border-region <northern|southern> --border-region-from <fecha> --border-region-evidence <aviso>`, o corrige la tasa del gasto.',
   'error.DIOT_NO_ENTREGABLE.blocking_findings': 'La DIOT de {period} tiene {count} problema(s) que impiden entregarla:\n  · {findings}',
   'error.DIOT_NO_ENTREGABLE.blocking_findings.item': '[{code}] {text}',
   // ---- MNE-001-731 · I9 by folder, part 8: the refusals of src/services/assets; see en.ts ----
@@ -5884,7 +5888,9 @@ export const ES: Record<keyof typeof EN, string> = {
   'fiscal_mx.diot.check.proration_tie':
     'IVA pagado en el mes {paid} a la proporción {factor} del papel de trabajo del IVA ({taxedActs} de actos gravados de {totalActs} cobrados, del {from} al {to}) = {creditable} acreditable, en el campo 23 (§3.3; el 27 si el proveedor es extranjero), + {notCreditable} no acreditable, en el campo 36 (§3.4; el 44 si el proveedor es extranjero).',
   'fiscal_mx.diot.check.vat_paid_tie':
-    'IVA pagado en el mes {paid} = {creditable} acreditable, que amarra contra la cuenta de IVA acreditable, + {notCreditable} no acreditable, que el archivo del SAT declara en el campo 37 (§3.4; el 45 si el proveedor es extranjero).',
+    'IVA pagado en el mes {paid} = {creditable} acreditable, que amarra contra la cuenta de IVA acreditable, + {notCreditable} no acreditable, que el archivo del SAT declara en el campo 37 (§3.4; el 45 si el proveedor es extranjero){atBorder, select, none {} other {; {atBorder} de él, de gastos al 8 %, en el campo {borderField} de la región fronteriza}}.',
+  'fiscal_mx.diot.check.border_tie':
+    'IVA pagado al 8 % {iva} sobre actos por {base}: región fronteriza {region, select, northern {norte} other {sur}}, campo {value} (§3.2) y campo {creditable} (§3.3){prorated, select, yes {, y el resto de la proporción en el campo {notCreditable} (§3.4)} other {}}.',
   'fiscal_mx.diot.check.clean':
     'sin hallazgos: la DIOT pasa {count, plural, one {la # verificación pedida} other {las # verificaciones pedidas}}.',
   'fiscal_mx.diot.check.summary':
@@ -7988,6 +7994,17 @@ export const ES: Record<keyof typeof EN, string> = {
     '{count} documento(s) de proveedores dicen "ivaPending": false, {tax} de IVA que el sistema anterior ya había ' +
     'acreditado: conservan su tasa, la apertura no aparca ese IVA, y pagarlos no acredita nada: {documents}.',
   // ---- end of MNE-001-1005 ----
+  // ---- MNE-001-1216 (#1078): the opening is the closing balance of the previous fiscal year ----
+  'migration.opening.prior_year_sealed':
+    'El ejercicio {year} está sellado al {date}, el día en que esta apertura se fecha como su saldo final. Para ' +
+    'cargarla otra vez, reabre ese mes con `period reopen`, anula la apertura anterior con su espejo al {date} y ' +
+    'vuelve a correr ésta.',
+  'migration.opening.prior_year_has_entries':
+    'El ejercicio {year} ya tiene {count} asiento(s) de este sistema. La apertura es el saldo final que el sistema ' +
+    'anterior presentó para ese ejercicio, fechado el {date}: encima de ellos contaría el ejercicio dos veces.',
+  'migration.opening.prior_year_not_sealed':
+    'El ejercicio {year} no se pudo sellar con su apertura: ninguno de sus periodos seguía abierto. No se escribió nada.',
+  // ---- end of MNE-001-1216 ----
   // ---- MNE-001-865 (#1078): the origin of a balance in another currency, --foreign-balances ----
   'migration.foreign_balances_not_array':
     '--foreign-balances espera un arreglo JSON: un objeto por cuenta, con account, currency y foreignAmount.',
@@ -8333,7 +8350,8 @@ export const ES: Record<keyof typeof EN, string> = {
   'help.opening_balance.description':
     'Saldos iniciales migrados de la balanza de comprobación del Anexo 24 del sistema anterior',
   'help.opening_balance.import.description':
-    'Contabiliza la póliza de apertura desde un XML BalanzaComprobacion del Anexo 24, el día siguiente a su corte -- irreversible',
+    'Contabiliza la póliza de apertura desde un XML BalanzaComprobacion del Anexo 24, el día de su corte, como saldo ' +
+    'final del ejercicio anterior, que nace sellado -- irreversible',
   'help.opening_balance.import.option.subledger':
     'arreglo JSON con los documentos abiertos de las cuentas de control de clientes y proveedores',
   'help.opening_balance.import.option.chart':
@@ -8811,7 +8829,6 @@ export const ES: Record<keyof typeof EN, string> = {
   'error.VALIDATION_ERROR.income_tax_provision.regime': 'La entidad tributa en el régimen {regime}: el ISR del art. 9 LISR es el del régimen general (601). No se escribió nada.',
   'error.VALIDATION_ERROR.income_tax_provision.no_adjustment_period': 'El ejercicio {year} no tiene abierto el periodo de ajustes de cierre (13) donde va el ISR. No se escribió nada.',
   'error.VALIDATION_ERROR.income_tax_provision.roles_missing': 'No hay cuenta mapeada a {roles} en esta entidad, así que el ISR no tiene dónde registrarse. Agrégala con: npm run backfill:account-roles -- --aplicar, o mapéala con `mnemosine account role set`. No se escribió nada.',
-  'error.VALIDATION_ERROR.income_tax_provision.rate_unavailable': 'La tasa del ISR de personas morales ({key}) no está vigente al {date} ({gap}): nunca se supone. No se escribió nada.',
   'error.VALIDATION_ERROR.income_tax_provision.other_figures_pending': 'El ISR de {year} ya espera revisión como el borrador {draft}, con otras cifras. Recházalo en `mnemosine review` y vuelve a correr esto. No se escribió nada.',
   // ==== end of MNE-001-300 ====
   // ==== MNE-001-328 · legal-parameter list and import (issue #123) ====
@@ -10290,6 +10307,35 @@ export const ES: Record<keyof typeof EN, string> = {
     '    mnemosine deferred-revenue run --period 2026-04 --dry-run\n' +
     '  Después el mes:\n' +
     '    mnemosine deferred-revenue run --period 2026-04 --yes',
+  // ---- MNE-001-888 · prepaid cancel and deferred-revenue cancel ----
+  'help.prepaid.cancel.description':
+    'Termina antes de tiempo un calendario de pago anticipado: deja en mnemosine review un borrador que saca de pagos anticipados lo que el mayor todavía tiene de él',
+  'help.prepaid.cancel.argument.id': 'el id del calendario, como lo imprimen prepaid list y prepaid show',
+  'help.prepaid.cancel.option.date': 'el día en que terminó el contrato (AAAA-MM-DD); el borrador lleva esa fecha',
+  'help.prepaid.cancel.option.refund_account':
+    'la cuenta a la que va el remanente cuando el proveedor lo devuelve (un banco, o una cuenta por cobrar que no sea la de control de clientes); sin ella el remanente va a la cuenta de gasto del calendario',
+  'help.prepaid.cancel.footer':
+    'No se contabiliza nada: el borrador espera en mnemosine review, y el calendario sigue corriendo hasta que una persona lo aprueba; entonces queda cancelado y la corrida mensual lo salta. El remanente es lo que el mayor todavía tiene del calendario: su total menos los meses ya corridos, al centavo. Un mes corrido después del mes de la cancelación se niega, nombrando su póliza: revérsala primero. La norma como la trae el corpus: un pago anticipado es un activo que se lleva a resultados conforme se devenga (NIF C-5); el corpus no trae párrafo sobre un contrato terminado antes de tiempo.\n' +
+    '\nEjemplos:\n' +
+    '  Un seguro cancelado el 30 de abril sin devolución; ve primero el borrador, sin escribir nada:\n' +
+    '    mnemosine prepaid cancel 3f2504e0-4f89-11d3-9a0c-0305e82c3301 --date 2026-04-30 --reason "Póliza cancelada, sin devolución" --dry-run\n' +
+    '  La aseguradora devuelve el resto al banco:\n' +
+    '    mnemosine prepaid cancel 3f2504e0-4f89-11d3-9a0c-0305e82c3301 --date 2026-04-30 --reason "Póliza cancelada, prima devuelta" --refund-account 1111',
+  'help.deferred_revenue.cancel.description':
+    'Termina antes de tiempo un calendario de ingreso diferido: deja en mnemosine review un borrador que lleva lo que el pasivo de contrato todavía tiene de él al ingreso o de vuelta al cliente',
+  'help.deferred_revenue.cancel.argument.id': 'el id del calendario, como lo imprimió deferred-revenue create',
+  'help.deferred_revenue.cancel.option.date': 'el día en que terminó el contrato (AAAA-MM-DD); el borrador lleva esa fecha',
+  'help.deferred_revenue.cancel.option.remainder':
+    'qué dice el contrato del resto: return (se devuelve al cliente) o recognize (es ingreso ya) — es un hecho del contrato, así que no tiene valor por omisión',
+  'help.deferred_revenue.cancel.option.refund_account':
+    'con --remainder return, la cuenta a la que va lo devuelto (un banco, o una cuenta por pagar que no sea la de control de proveedores); se niega con recognize',
+  'help.deferred_revenue.cancel.footer':
+    'No se contabiliza nada: el borrador espera en mnemosine review, y el calendario sigue corriendo hasta que una persona lo aprueba; entonces queda cancelado y la corrida mensual lo salta. El remanente es lo que el pasivo de contrato todavía tiene del calendario: su total menos los meses ya reconocidos, al centavo. Si se devuelve o se reconoce se pregunta cada vez: es un hecho del contrato, no una política de la entidad. Aquí no se emite nota de crédito. La norma como la trae el corpus: el ingreso cobrado antes de prestar el servicio es un pasivo de contrato (NIF D-1); el corpus no trae párrafo sobre un contrato terminado antes de tiempo.\n' +
+    '\nEjemplos:\n' +
+    '  Un contrato de soporte terminado el 30 de junio cuyo resto se queda como ingreso; ve primero el borrador:\n' +
+    '    mnemosine deferred-revenue cancel 3f2504e0-4f89-11d3-9a0c-0305e82c3301 --date 2026-06-30 --remainder recognize --reason "El cliente terminó el contrato; no procede devolución" --dry-run\n' +
+    '  El resto se le devuelve al cliente desde el banco:\n' +
+    '    mnemosine deferred-revenue cancel 3f2504e0-4f89-11d3-9a0c-0305e82c3301 --date 2026-06-30 --remainder return --refund-account 1111 --reason "Contrato rescindido, devolución pactada"',
   'help.prepaid.description': 'Pagos anticipados: el calendario que los saca de la 1160, mes a mes',
   'help.prepaid.create.description':
     'Registra el calendario de amortización de un cargo que ya está en pagos anticipados; no contabiliza nada',
@@ -11320,6 +11366,32 @@ export const ES: Record<keyof typeof EN, string> = {
   'deferred_revenue.run.confirm': '¿Postear {count} asiento(s) de reconocimiento de {period}?',
   'deferred_revenue.run.aborted': 'No se posteó nada.',
   'deferred_revenue.run.done': '{count} calendario(s) reconocidos en {period}: {total} al ingreso.',
+  // ---- MNE-001-888 · a schedule ended early ----
+  'accruals.schedule.cancel.done':
+    'La cancelación de {description} espera en mnemosine review (borrador {draft}): saca {remainder} de {balance_account} a {account} ({disposition}). No se contabiliza nada, y el calendario sigue corriendo, hasta que una persona la apruebe; entonces queda cancelado y la corrida mensual lo salta.',
+  'error.VALIDATION_ERROR.accrual_schedule.cancel_reason_required': 'Un calendario no se cancela sin motivo. No se escribió nada.',
+  'error.VALIDATION_ERROR.accrual_schedule.cancel_date_invalid': '--date tiene que ser una fecha real con la forma AAAA-MM-DD; llegó «{date}». No se escribió nada.',
+  'error.VALIDATION_ERROR.accrual_schedule.cancel_already_cancelled': '{schedule} ya está cancelado: la corrida ya no lo toma. No se escribió nada.',
+  'error.VALIDATION_ERROR.accrual_schedule.cancel_nothing_left':
+    '{schedule} no tiene remanente: el mayor ya corrió sus {total}. No hay nada que cancelar. No se escribió nada.',
+  'error.VALIDATION_ERROR.accrual_schedule.cancel_months_after':
+    '{schedule} se corrió después del mes del {date}: {months}. Reversa primero esas pólizas (mnemosine entry reverse <número> --reason "..."), o fecha la cancelación más tarde. No se escribió nada.',
+  'error.VALIDATION_ERROR.accrual_schedule.cancel_draft_open':
+    'Una cancelación de {schedule} ya espera en mnemosine review (borrador {draft}): apruébala o recházala primero. No se escribió nada.',
+  'error.VALIDATION_ERROR.accrual_schedule.cancel_disposition_required':
+    'Di qué hace el contrato con el resto de un ingreso diferido: --remainder return o --remainder recognize. Es un hecho del contrato, así que no tiene valor por omisión. No se escribió nada.',
+  'error.VALIDATION_ERROR.accrual_schedule.cancel_disposition_invalid':
+    '--remainder «{disposition}» no existe: es return o recognize. No se escribió nada.',
+  'error.VALIDATION_ERROR.accrual_schedule.cancel_disposition_unused':
+    '--remainder es de un ingreso diferido; el resto de un pago anticipado va a gasto, o a --refund-account cuando se devuelve. No se escribió nada.',
+  'error.VALIDATION_ERROR.accrual_schedule.cancel_refund_account_required':
+    'Un remanente que se devuelve necesita la cuenta a la que va: --refund-account <código>. No se escribió nada.',
+  'error.VALIDATION_ERROR.accrual_schedule.cancel_refund_account_unused':
+    'Un remanente que se reconoce va a la cuenta de ingreso del calendario, así que --refund-account {account} no se usa. No se escribió nada.',
+  'error.VALIDATION_ERROR.accrual_schedule.cancel_account_invalid':
+    'La cuenta {account} no puede recibir el remanente de {schedule}: no existe, está inactiva, es de mayor o no admite pólizas manuales, es la propia cuenta del calendario, o es la de control de clientes o de proveedores, donde un renglón sin documento abre la diferencia del auxiliar al cierre. No se escribió nada.',
+  'error.RESOURCE_ALREADY_EXISTS.accrual_schedule.cancel_draft_stale':
+    'La cancelación de {schedule} ya no corresponde al calendario: el mayor ahora tiene {remainder} de él, cambió su fecha, o ya se canceló. Rechaza este borrador y vuelve a cancelar. No se contabilizó nada.',
   'prepaid.run.key_replayed':
     'Llave de idempotencia ya consumada: se devuelve el resultado grabado y no se volvió a devengar.',
   'prepaid.run.key_reversed':
