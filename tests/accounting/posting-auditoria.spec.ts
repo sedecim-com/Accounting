@@ -91,7 +91,7 @@ function rastros(cf: ClienteFalso): Rastro[] {
   }));
 }
 
-function reglasAlta() {
+function reglasAlta(dbLines = LINEAS_BD) {
   const draft = asientoFalso({ entry_number: 'JE-2026-00007' });
   const posted = asientoFalso({ entry_number: 'JE-2026-00007', status: 'posted' } as Partial<JournalEntry>);
   return clienteFalso([
@@ -101,7 +101,7 @@ function reglasAlta() {
     { cuando: /INSERT INTO journal_entries/, responde: {} },
     { cuando: /INSERT INTO journal_entry_lines/, responde: {} },
     { cuando: /SELECT \* FROM journal_entries WHERE id/, responde: { rows: [draft] }, unaVez: true },
-    { cuando: /SELECT \* FROM journal_entry_lines WHERE journal_entry_id/, responde: { rows: LINEAS_BD } },
+    { cuando: /SELECT \* FROM journal_entry_lines WHERE journal_entry_id/, responde: { rows: dbLines } },
     { cuando: /UPDATE journal_entries SET status = 'posted'/, responde: {} },
     { cuando: /INSERT INTO account_balances/, responde: {} },
     { cuando: /SELECT \* FROM journal_entries WHERE id/, responde: { rows: [posted] } },
@@ -138,8 +138,38 @@ describe('alta de asiento', () => {
     expect(r[0].newValues).toMatchObject({
       entry_number: 'JE-2026-00007',
       line_count: 2,
-      total_debit: '1000.00',
-      total_credit: '1000.00',
+      total_debit: '1000.0000',
+      total_credit: '1000.0000',
+    });
+  });
+
+  // MNE-001-289 (#103): the extract footed the lines with Number and
+  // printed toFixed(2) over a DECIMAL(19,4) ledger, so the trail said
+  // 1234.57 where the ledger said 1234.5678.
+  it('the extract foots the lines with Decimal at the ledger scale', async () => {
+    const cf = (arnes.actual = reglasAlta([
+      lineaFalsa({ line_number: 1, account_id: ID.cuentaA, debit_amount: '1000.1234' }),
+      lineaFalsa({ line_number: 2, account_id: ID.cuentaA, debit_amount: '234.4444' }),
+      lineaFalsa({ line_number: 3, account_id: ID.cuentaB, credit_amount: '1234.5678' }),
+    ]));
+    await createJournalEntry(
+      ID.entidad, new Date('2026-08-15'), JournalEntryType.STANDARD, 'Póliza', LINEAS, ID.usuario
+    );
+    expect(rastros(cf)[0].newValues).toMatchObject({ total_debit: '1234.5678', total_credit: '1234.5678' });
+  });
+
+  it('a figure past a double\'s precision keeps its last digit', async () => {
+    // Number('1234567890123.4567').toFixed(4) is '1234567890123.4568'.
+    const cf = (arnes.actual = reglasAlta([
+      lineaFalsa({ line_number: 1, account_id: ID.cuentaA, debit_amount: '1234567890123.4567' }),
+      lineaFalsa({ line_number: 2, account_id: ID.cuentaB, credit_amount: '1234567890123.4567' }),
+    ]));
+    await createJournalEntry(
+      ID.entidad, new Date('2026-08-15'), JournalEntryType.STANDARD, 'Póliza', LINEAS, ID.usuario
+    );
+    expect(rastros(cf)[0].newValues).toMatchObject({
+      total_debit: '1234567890123.4567',
+      total_credit: '1234567890123.4567',
     });
   });
 
