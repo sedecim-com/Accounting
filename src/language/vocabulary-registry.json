@@ -1848,6 +1848,20 @@
     {
       "class": "account-role",
       "where": "account_roles.role",
+      "es": "ajuste_inventario",
+      "en": "inventory_adjustment",
+      "why": "5100 by default (account-roles-seed.ts, MNE-001-1204, #1464): where a count difference or a write-down to net realisable value is charged; a firm repoints it to a line of its own. Spanish-named like its sibling `costo_ventas`; `inventory_adjustment` names the act the line records, not a quantity."
+    },
+    {
+      "class": "account-role",
+      "where": "account_roles.role",
+      "es": "estimacion_inventario",
+      "en": "inventory_allowance",
+      "why": "1149 «Estimación de Inventarios Obsoletos» (account-roles-seed.ts, MNE-001-1204, #1464): the contra-asset that carries a write-down of inventory to net realisable value (IAS 2, niif-activos.md). Not `inventory_reserve`: a reserve is equity in this tree's vocabulary, and the allowance reduces the asset it corrects."
+    },
+    {
+      "class": "account-role",
+      "where": "account_roles.role",
       "es": "producto_financiero",
       "en": "interest_income",
       "why": "4310 «Productos Financieros» (account-roles-seed.ts:170 y ROLE_MAP :278): intereses ganados sobre saldos e inversiones. `interest_income` y no `bank_interest` a propósito: `ORIGEN_INTERES = 'bank_interest'` (treasury-posting.ts:76) nombra el MOVIMIENTO bancario que dispara el asiento —y `bank_interest` es además una columna de `reconciliation_sessions` (003:86)—, mientras este rol nombra la CUENTA DE INGRESO que lo recibe. Reusar el mismo nombre para las dos cosas haría creer que el rol es un tipo de movimiento; `interest_income` es además el término del contador para esa línea del estado de resultados."
@@ -6586,6 +6600,30 @@
       "en": null,
       "keptBecause": "identical-in-both",
       "why": "Born in English: the bill enters with a notice, and ap check lists the pair."
+    },
+    {
+      "class": "policy-key",
+      "where": "inventory_cost_formula",
+      "es": "inventory_cost_formula",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English (MNE-001-1204, #1464): the cost formula an interchangeable item is born with; LIFO is refused by key."
+    },
+    {
+      "class": "policy-value",
+      "where": "inventory_cost_formula/weighted_average",
+      "es": "weighted_average",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English, and the value inventory_items.costing_method already stores (migration 003): a sale at the average cost of what is on hand."
+    },
+    {
+      "class": "policy-value",
+      "where": "inventory_cost_formula/fifo",
+      "es": "fifo",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English, and the value inventory_items.costing_method already stores (migration 003): the units bought first leave first."
     },
     {
       "class": "policy-key",
