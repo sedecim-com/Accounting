@@ -11325,6 +11325,36 @@ export const EN = {
     '    mnemosine deferred-revenue run --period 2026-04 --dry-run\n' +
     '  Then the month itself:\n' +
     '    mnemosine deferred-revenue run --period 2026-04 --yes',
+  // ---- MNE-001-888 · prepaid cancel and deferred-revenue cancel: a schedule ended early, as a draft (issue #111) ----
+  'help.prepaid.cancel.description':
+    'End a prepaid schedule early: leaves a draft in mnemosine review that takes what the ledger still holds of it out of prepaid expenses',
+  'help.prepaid.cancel.argument.id': 'the schedule id, as prepaid list and prepaid show print it',
+  'help.prepaid.cancel.option.date': 'the day the contract ended (YYYY-MM-DD); the draft is dated that day',
+  'help.prepaid.cancel.option.refund_account':
+    'the account the remainder goes to when the supplier refunds it (a bank, or a receivable other than the customers control); without it the remainder goes to the schedule\'s expense account',
+  'help.prepaid.cancel.footer':
+    'Nothing is posted: the draft waits in mnemosine review, and the schedule keeps running until a person approves it; then it is cancelled and the monthly run skips it. The remainder is what the ledger still holds of the schedule: its total less the months already run, at the cent. A month run after the month of the cancellation is refused, naming its entry: reverse it first. The norm as the corpus carries it: a prepaid is an asset taken to results as it accrues (NIF C-5); the corpus has no paragraph on a contract ended early.\n' +
+    '\nExamples:\n' +
+    '  An insurance cancelled on 30 April with no refund; see the draft first, writing nothing:\n' +
+    '    mnemosine prepaid cancel 3f2504e0-4f89-11d3-9a0c-0305e82c3301 --date 2026-04-30 --reason "Policy cancelled, no refund" --dry-run\n' +
+    '  The insurer refunds the rest to the bank:\n' +
+    '    mnemosine prepaid cancel 3f2504e0-4f89-11d3-9a0c-0305e82c3301 --date 2026-04-30 --reason "Policy cancelled, premium refunded" --refund-account 1111',
+  'help.deferred_revenue.cancel.description':
+    'End a deferred-revenue schedule early: leaves a draft in mnemosine review that takes what the contract liability still holds of it to revenue or back to the customer',
+  'help.deferred_revenue.cancel.argument.id': 'the schedule id, as deferred-revenue create printed it',
+  'help.deferred_revenue.cancel.option.date': 'the day the contract ended (YYYY-MM-DD); the draft is dated that day',
+  'help.deferred_revenue.cancel.option.remainder':
+    'what the contract says becomes of the rest: return (it goes back to the customer) or recognize (it is revenue now) — a fact of the contract, so there is no default',
+  'help.deferred_revenue.cancel.option.refund_account':
+    'with --remainder return, the account the returned amount goes to (a bank, or a payable other than the suppliers control); refused with recognize',
+  'help.deferred_revenue.cancel.footer':
+    'Nothing is posted: the draft waits in mnemosine review, and the schedule keeps running until a person approves it; then it is cancelled and the monthly run skips it. The remainder is what the contract liability still holds of the schedule: its total less the months already recognized, at the cent. Whether it is returned or recognized is asked every time: it is a fact of the contract, not a policy of the entity. No credit note is issued here. The norm as the corpus carries it: revenue collected before the service is rendered is a contract liability (NIF D-1); the corpus has no paragraph on a contract ended early.\n' +
+    '\nExamples:\n' +
+    '  A support contract ended on 30 June whose rest is kept as revenue; see the draft first:\n' +
+    '    mnemosine deferred-revenue cancel 3f2504e0-4f89-11d3-9a0c-0305e82c3301 --date 2026-06-30 --remainder recognize --reason "Customer ended the contract; no refund due" --dry-run\n' +
+    '  The rest is paid back to the customer from the bank:\n' +
+    '    mnemosine deferred-revenue cancel 3f2504e0-4f89-11d3-9a0c-0305e82c3301 --date 2026-06-30 --remainder return --refund-account 1111 --reason "Contract rescinded, refund agreed"',
+  // ---- end of MNE-001-888 help ----
   'help.prepaid.description': 'Prepaid expenses: the schedule that takes them out of 1160, month by month',
   'help.prepaid.create.description':
     'Register the amortisation schedule of a charge already sitting in prepaid expenses — posts nothing',
@@ -12392,6 +12422,34 @@ export const EN = {
   'deferred_revenue.run.confirm': 'Post {count} recognition entry(ies) for {period}?',
   'deferred_revenue.run.aborted': 'Nothing was posted.',
   'deferred_revenue.run.done': '{count} schedule(s) recognized in {period}: {total} to revenue.',
+  // ---- MNE-001-888 · a schedule ended early (src/services/accruals/schedule-cancellation.ts) ----
+  'accruals.schedule.cancel.done':
+    'The cancellation of {description} waits in mnemosine review (draft {draft}): it takes {remainder} out of {balance_account} to {account} ({disposition}). Nothing is posted, and the schedule keeps running, until a person approves it; then it is cancelled and the monthly run skips it.',
+  'error.VALIDATION_ERROR.accrual_schedule.cancel_reason_required': 'A schedule is not cancelled without a reason. Nothing was written.',
+  'error.VALIDATION_ERROR.accrual_schedule.cancel_date_invalid': '--date must be a real date in YYYY-MM-DD form; got "{date}". Nothing was written.',
+  'error.VALIDATION_ERROR.accrual_schedule.cancel_already_cancelled': '{schedule} is already cancelled: the run no longer takes it. Nothing was written.',
+  'error.VALIDATION_ERROR.accrual_schedule.cancel_nothing_left':
+    '{schedule} has nothing left: the ledger already ran its {total}. There is nothing to cancel. Nothing was written.',
+  /** `months` lists each month with the number of its entry in brackets. */
+  'error.VALIDATION_ERROR.accrual_schedule.cancel_months_after':
+    '{schedule} was run after the month of {date}: {months}. Reverse those entries first (mnemosine entry reverse <number> --reason "..."), or date the cancellation later. Nothing was written.',
+  'error.VALIDATION_ERROR.accrual_schedule.cancel_draft_open':
+    'A cancellation of {schedule} is already waiting in mnemosine review (draft {draft}): approve or reject it first. Nothing was written.',
+  'error.VALIDATION_ERROR.accrual_schedule.cancel_disposition_required':
+    'Say what the contract does with the rest of a deferred revenue: --remainder return or --remainder recognize. It is a fact of the contract, so there is no default. Nothing was written.',
+  'error.VALIDATION_ERROR.accrual_schedule.cancel_disposition_invalid':
+    '--remainder "{disposition}" does not exist: it is return or recognize. Nothing was written.',
+  'error.VALIDATION_ERROR.accrual_schedule.cancel_disposition_unused':
+    '--remainder belongs to a deferred revenue; the rest of a prepaid goes to expense, or to --refund-account when it is refunded. Nothing was written.',
+  'error.VALIDATION_ERROR.accrual_schedule.cancel_refund_account_required':
+    'A returned remainder needs the account it goes to: --refund-account <code>. Nothing was written.',
+  'error.VALIDATION_ERROR.accrual_schedule.cancel_refund_account_unused':
+    'A recognized remainder goes to the schedule\'s revenue account, so --refund-account {account} is not used. Nothing was written.',
+  'error.VALIDATION_ERROR.accrual_schedule.cancel_account_invalid':
+    'The account {account} cannot take the remainder of {schedule}: it does not exist, is inactive, a header or closed to manual entries, is the schedule\'s own account, or is the customers or suppliers control, where a line with no document opens the close\'s subledger difference. Nothing was written.',
+  'error.RESOURCE_ALREADY_EXISTS.accrual_schedule.cancel_draft_stale':
+    'The cancellation of {schedule} no longer matches the schedule: the ledger now holds {remainder} of it, its date changed, or it was already cancelled. Reject this draft and cancel again. Nothing was posted.',
+  // ---- end of MNE-001-888 ----
   'prepaid.run.key_replayed':
     'Idempotency key already consumed: the recorded result is shown and nothing was accrued again.',
   /** `{entries}` are the ids the keyed run posted and someone reversed since. */

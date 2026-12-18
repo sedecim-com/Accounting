@@ -13,7 +13,7 @@ Notes for the agent:
   config file (./mnemosine.config.json before ~/.mnemosine/config.json).
 - It is listed only on the root help below, but the long spelling
   `--tenant <uuid>` is taken before AND after any subcommand. The short
-  spelling is `-T` at the root and `-t` on the 291 of 460 subcommands
+  spelling is `-T` at the root and `-t` on the 293 of 462 subcommands
   that declare it; the rest answer `-t` with "unknown option", so prefer the
   long spelling and you never have to check.
 - A tenant that is not a UUID exits 2, whichever of the three sources
@@ -8974,6 +8974,10 @@ Commands:
                                         table
   run|ejecutar [options]                Post the month accrual — one adjusting
                                         entry per schedule, irreversible
+  cancel|cancelar [options] <id>        End a prepaid schedule early: leaves a
+                                        draft in mnemosine review that takes
+                                        what the ledger still holds of it out of
+                                        prepaid expenses
   help [command]                        display help for command
 ```
 
@@ -9112,6 +9116,42 @@ Examples:
   mnemosine prepaid run --period 2026-08 --yes --idempotency-key devengo-2026-08
 ```
 
+### `mnemosine prepaid cancel` (alias: cancelar)
+
+```
+Usage: mnemosine prepaid cancel|cancelar [options] <id>
+
+End a prepaid schedule early: leaves a draft in mnemosine review that takes what
+the ledger still holds of it out of prepaid expenses
+
+Arguments:
+  id                                       the schedule id, as prepaid list and prepaid show print it
+
+Options:
+  -e, --entity <idOrName>                  legal entity to operate on (defaults to the active one)
+  -t, --tenant <id>                        tenant (firm) whose data to scope to
+  -u, --user <email>                       acting user, for attribution and permissions
+  --format <table|json|ndjson|csv|tsv|md>  output format (default: "table")
+  --json                                   shorthand for --format json
+  -o, --output <path>                      write to a file instead of stdout
+  --fields [names]                         comma-separated columns; with no value, lists the available ones
+  -q, --quiet                              identifiers only, one per line, for piping
+  --date <date>                            the day the contract ended (YYYY-MM-DD); the draft is dated that day
+  --refund-account <code>                  the account the remainder goes to when the supplier refunds it (a bank, or a receivable other than the customers control); without it the remainder goes to the schedule's expense account
+  --dry-run                                compute and show the full effect; write nothing and call nothing external
+  -y, --yes                                skip the confirmation prompt
+  --reason <text>                          justification recorded in the audit trail (required)
+  -h, --help                               display help for command
+
+Nothing is posted: the draft waits in mnemosine review, and the schedule keeps running until a person approves it; then it is cancelled and the monthly run skips it. The remainder is what the ledger still holds of the schedule: its total less the months already run, at the cent. A month run after the month of the cancellation is refused, naming its entry: reverse it first. The norm as the corpus carries it: a prepaid is an asset taken to results as it accrues (NIF C-5); the corpus has no paragraph on a contract ended early.
+
+Examples:
+  An insurance cancelled on 30 April with no refund; see the draft first, writing nothing:
+    mnemosine prepaid cancel 3f2504e0-4f89-11d3-9a0c-0305e82c3301 --date 2026-04-30 --reason "Policy cancelled, no refund" --dry-run
+  The insurer refunds the rest to the bank:
+    mnemosine prepaid cancel 3f2504e0-4f89-11d3-9a0c-0305e82c3301 --date 2026-04-30 --reason "Policy cancelled, premium refunded" --refund-account 1111
+```
+
 ## `mnemosine deferred-revenue` (alias: ingreso-diferido)
 
 ```
@@ -9129,6 +9169,11 @@ Commands:
                                         schedule; posts nothing
   run|ejecutar [options]                Recognize the month — one adjusting
                                         entry per schedule, irreversible
+  cancel|cancelar [options] <id>        End a deferred-revenue schedule early:
+                                        leaves a draft in mnemosine review that
+                                        takes what the contract liability still
+                                        holds of it to revenue or back to the
+                                        customer
   help [command]                        display help for command
 ```
 
@@ -9196,6 +9241,44 @@ Examples:
     mnemosine deferred-revenue run --period 2026-04 --dry-run
   Then the month itself:
     mnemosine deferred-revenue run --period 2026-04 --yes
+```
+
+### `mnemosine deferred-revenue cancel` (alias: cancelar)
+
+```
+Usage: mnemosine deferred-revenue cancel|cancelar [options] <id>
+
+End a deferred-revenue schedule early: leaves a draft in mnemosine review that
+takes what the contract liability still holds of it to revenue or back to the
+customer
+
+Arguments:
+  id                                       the schedule id, as deferred-revenue create printed it
+
+Options:
+  -e, --entity <idOrName>                  legal entity to operate on (defaults to the active one)
+  -t, --tenant <id>                        tenant (firm) whose data to scope to
+  -u, --user <email>                       acting user, for attribution and permissions
+  --format <table|json|ndjson|csv|tsv|md>  output format (default: "table")
+  --json                                   shorthand for --format json
+  -o, --output <path>                      write to a file instead of stdout
+  --fields [names]                         comma-separated columns; with no value, lists the available ones
+  -q, --quiet                              identifiers only, one per line, for piping
+  --date <date>                            the day the contract ended (YYYY-MM-DD); the draft is dated that day
+  --remainder <return|recognize>           what the contract says becomes of the rest: return (it goes back to the customer) or recognize (it is revenue now) — a fact of the contract, so there is no default
+  --refund-account <code>                  with --remainder return, the account the returned amount goes to (a bank, or a payable other than the suppliers control); refused with recognize
+  --dry-run                                compute and show the full effect; write nothing and call nothing external
+  -y, --yes                                skip the confirmation prompt
+  --reason <text>                          justification recorded in the audit trail (required)
+  -h, --help                               display help for command
+
+Nothing is posted: the draft waits in mnemosine review, and the schedule keeps running until a person approves it; then it is cancelled and the monthly run skips it. The remainder is what the contract liability still holds of the schedule: its total less the months already recognized, at the cent. Whether it is returned or recognized is asked every time: it is a fact of the contract, not a policy of the entity. No credit note is issued here. The norm as the corpus carries it: revenue collected before the service is rendered is a contract liability (NIF D-1); the corpus has no paragraph on a contract ended early.
+
+Examples:
+  A support contract ended on 30 June whose rest is kept as revenue; see the draft first:
+    mnemosine deferred-revenue cancel 3f2504e0-4f89-11d3-9a0c-0305e82c3301 --date 2026-06-30 --remainder recognize --reason "Customer ended the contract; no refund due" --dry-run
+  The rest is paid back to the customer from the bank:
+    mnemosine deferred-revenue cancel 3f2504e0-4f89-11d3-9a0c-0305e82c3301 --date 2026-06-30 --remainder return --refund-account 1111 --reason "Contract rescinded, refund agreed"
 ```
 
 ## `mnemosine payroll` (alias: nomina)

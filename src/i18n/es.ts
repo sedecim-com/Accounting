@@ -10308,6 +10308,35 @@ export const ES: Record<keyof typeof EN, string> = {
     '    mnemosine deferred-revenue run --period 2026-04 --dry-run\n' +
     '  Después el mes:\n' +
     '    mnemosine deferred-revenue run --period 2026-04 --yes',
+  // ---- MNE-001-888 · prepaid cancel and deferred-revenue cancel ----
+  'help.prepaid.cancel.description':
+    'Termina antes de tiempo un calendario de pago anticipado: deja en mnemosine review un borrador que saca de pagos anticipados lo que el mayor todavía tiene de él',
+  'help.prepaid.cancel.argument.id': 'el id del calendario, como lo imprimen prepaid list y prepaid show',
+  'help.prepaid.cancel.option.date': 'el día en que terminó el contrato (AAAA-MM-DD); el borrador lleva esa fecha',
+  'help.prepaid.cancel.option.refund_account':
+    'la cuenta a la que va el remanente cuando el proveedor lo devuelve (un banco, o una cuenta por cobrar que no sea la de control de clientes); sin ella el remanente va a la cuenta de gasto del calendario',
+  'help.prepaid.cancel.footer':
+    'No se contabiliza nada: el borrador espera en mnemosine review, y el calendario sigue corriendo hasta que una persona lo aprueba; entonces queda cancelado y la corrida mensual lo salta. El remanente es lo que el mayor todavía tiene del calendario: su total menos los meses ya corridos, al centavo. Un mes corrido después del mes de la cancelación se niega, nombrando su póliza: revérsala primero. La norma como la trae el corpus: un pago anticipado es un activo que se lleva a resultados conforme se devenga (NIF C-5); el corpus no trae párrafo sobre un contrato terminado antes de tiempo.\n' +
+    '\nEjemplos:\n' +
+    '  Un seguro cancelado el 30 de abril sin devolución; ve primero el borrador, sin escribir nada:\n' +
+    '    mnemosine prepaid cancel 3f2504e0-4f89-11d3-9a0c-0305e82c3301 --date 2026-04-30 --reason "Póliza cancelada, sin devolución" --dry-run\n' +
+    '  La aseguradora devuelve el resto al banco:\n' +
+    '    mnemosine prepaid cancel 3f2504e0-4f89-11d3-9a0c-0305e82c3301 --date 2026-04-30 --reason "Póliza cancelada, prima devuelta" --refund-account 1111',
+  'help.deferred_revenue.cancel.description':
+    'Termina antes de tiempo un calendario de ingreso diferido: deja en mnemosine review un borrador que lleva lo que el pasivo de contrato todavía tiene de él al ingreso o de vuelta al cliente',
+  'help.deferred_revenue.cancel.argument.id': 'el id del calendario, como lo imprimió deferred-revenue create',
+  'help.deferred_revenue.cancel.option.date': 'el día en que terminó el contrato (AAAA-MM-DD); el borrador lleva esa fecha',
+  'help.deferred_revenue.cancel.option.remainder':
+    'qué dice el contrato del resto: return (se devuelve al cliente) o recognize (es ingreso ya) — es un hecho del contrato, así que no tiene valor por omisión',
+  'help.deferred_revenue.cancel.option.refund_account':
+    'con --remainder return, la cuenta a la que va lo devuelto (un banco, o una cuenta por pagar que no sea la de control de proveedores); se niega con recognize',
+  'help.deferred_revenue.cancel.footer':
+    'No se contabiliza nada: el borrador espera en mnemosine review, y el calendario sigue corriendo hasta que una persona lo aprueba; entonces queda cancelado y la corrida mensual lo salta. El remanente es lo que el pasivo de contrato todavía tiene del calendario: su total menos los meses ya reconocidos, al centavo. Si se devuelve o se reconoce se pregunta cada vez: es un hecho del contrato, no una política de la entidad. Aquí no se emite nota de crédito. La norma como la trae el corpus: el ingreso cobrado antes de prestar el servicio es un pasivo de contrato (NIF D-1); el corpus no trae párrafo sobre un contrato terminado antes de tiempo.\n' +
+    '\nEjemplos:\n' +
+    '  Un contrato de soporte terminado el 30 de junio cuyo resto se queda como ingreso; ve primero el borrador:\n' +
+    '    mnemosine deferred-revenue cancel 3f2504e0-4f89-11d3-9a0c-0305e82c3301 --date 2026-06-30 --remainder recognize --reason "El cliente terminó el contrato; no procede devolución" --dry-run\n' +
+    '  El resto se le devuelve al cliente desde el banco:\n' +
+    '    mnemosine deferred-revenue cancel 3f2504e0-4f89-11d3-9a0c-0305e82c3301 --date 2026-06-30 --remainder return --refund-account 1111 --reason "Contrato rescindido, devolución pactada"',
   'help.prepaid.description': 'Pagos anticipados: el calendario que los saca de la 1160, mes a mes',
   'help.prepaid.create.description':
     'Registra el calendario de amortización de un cargo que ya está en pagos anticipados; no contabiliza nada',
@@ -11338,6 +11367,32 @@ export const ES: Record<keyof typeof EN, string> = {
   'deferred_revenue.run.confirm': '¿Postear {count} asiento(s) de reconocimiento de {period}?',
   'deferred_revenue.run.aborted': 'No se posteó nada.',
   'deferred_revenue.run.done': '{count} calendario(s) reconocidos en {period}: {total} al ingreso.',
+  // ---- MNE-001-888 · a schedule ended early ----
+  'accruals.schedule.cancel.done':
+    'La cancelación de {description} espera en mnemosine review (borrador {draft}): saca {remainder} de {balance_account} a {account} ({disposition}). No se contabiliza nada, y el calendario sigue corriendo, hasta que una persona la apruebe; entonces queda cancelado y la corrida mensual lo salta.',
+  'error.VALIDATION_ERROR.accrual_schedule.cancel_reason_required': 'Un calendario no se cancela sin motivo. No se escribió nada.',
+  'error.VALIDATION_ERROR.accrual_schedule.cancel_date_invalid': '--date tiene que ser una fecha real con la forma AAAA-MM-DD; llegó «{date}». No se escribió nada.',
+  'error.VALIDATION_ERROR.accrual_schedule.cancel_already_cancelled': '{schedule} ya está cancelado: la corrida ya no lo toma. No se escribió nada.',
+  'error.VALIDATION_ERROR.accrual_schedule.cancel_nothing_left':
+    '{schedule} no tiene remanente: el mayor ya corrió sus {total}. No hay nada que cancelar. No se escribió nada.',
+  'error.VALIDATION_ERROR.accrual_schedule.cancel_months_after':
+    '{schedule} se corrió después del mes del {date}: {months}. Reversa primero esas pólizas (mnemosine entry reverse <número> --reason "..."), o fecha la cancelación más tarde. No se escribió nada.',
+  'error.VALIDATION_ERROR.accrual_schedule.cancel_draft_open':
+    'Una cancelación de {schedule} ya espera en mnemosine review (borrador {draft}): apruébala o recházala primero. No se escribió nada.',
+  'error.VALIDATION_ERROR.accrual_schedule.cancel_disposition_required':
+    'Di qué hace el contrato con el resto de un ingreso diferido: --remainder return o --remainder recognize. Es un hecho del contrato, así que no tiene valor por omisión. No se escribió nada.',
+  'error.VALIDATION_ERROR.accrual_schedule.cancel_disposition_invalid':
+    '--remainder «{disposition}» no existe: es return o recognize. No se escribió nada.',
+  'error.VALIDATION_ERROR.accrual_schedule.cancel_disposition_unused':
+    '--remainder es de un ingreso diferido; el resto de un pago anticipado va a gasto, o a --refund-account cuando se devuelve. No se escribió nada.',
+  'error.VALIDATION_ERROR.accrual_schedule.cancel_refund_account_required':
+    'Un remanente que se devuelve necesita la cuenta a la que va: --refund-account <código>. No se escribió nada.',
+  'error.VALIDATION_ERROR.accrual_schedule.cancel_refund_account_unused':
+    'Un remanente que se reconoce va a la cuenta de ingreso del calendario, así que --refund-account {account} no se usa. No se escribió nada.',
+  'error.VALIDATION_ERROR.accrual_schedule.cancel_account_invalid':
+    'La cuenta {account} no puede recibir el remanente de {schedule}: no existe, está inactiva, es de mayor o no admite pólizas manuales, es la propia cuenta del calendario, o es la de control de clientes o de proveedores, donde un renglón sin documento abre la diferencia del auxiliar al cierre. No se escribió nada.',
+  'error.RESOURCE_ALREADY_EXISTS.accrual_schedule.cancel_draft_stale':
+    'La cancelación de {schedule} ya no corresponde al calendario: el mayor ahora tiene {remainder} de él, cambió su fecha, o ya se canceló. Rechaza este borrador y vuelve a cancelar. No se contabilizó nada.',
   'prepaid.run.key_replayed':
     'Llave de idempotencia ya consumada: se devuelve el resultado grabado y no se volvió a devengar.',
   'prepaid.run.key_reversed':
