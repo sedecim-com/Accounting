@@ -202,6 +202,8 @@ describe('the locality baseline', () => {
       ask: local(),
       // MNE-001-885 part 2: a new leaf declares its locality. It reads the database only.
       'asset book diff': local({ remote: 'server', file_outputs: ['output'] }),
+      // MNE-001-887: a new leaf declares its locality. It writes the database only.
+      'asset category create': local({ remote: 'server', file_outputs: ['output'] }),
       chat: local({ interactive: true }),
       // MNE-001-869: a new leaf declares its locality. It only writes the database: one append-only row.
       'closing attestation record': local({ remote: 'server', file_outputs: ['output'] }),
