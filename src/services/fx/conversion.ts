@@ -35,7 +35,7 @@ import { AccountingError, ValidationError } from '../../utils/errors.js';
 // ============================================================
 
 /** Decimales del importe funcional y extranjero (DECIMAL(19,4) en la 001). */
-const DECIMALES_IMPORTE = 4;
+export const DECIMALES_IMPORTE = 4;
 /** Decimales del tipo de cambio (DECIMAL(19,10) en la 001). */
 const DECIMALES_TASA = 10;
 

@@ -11,9 +11,9 @@ import {
 // ============================================================
 // F07c · EL ARCHIVO DEL INPC, LEÍDO SIN POSTGRES
 //
-// El catálogo reserva `inpc import --file <path>` y lo marca no hecho. Este
-// módulo es la mitad que se puede probar: texto entra, filas validadas salen,
-// y ni una consulta de por medio. La razón es la misma que en R4 y en F05c —
+// `inpc import --file <path>` (src/cli/inpc-command.ts, MNE-001-306) lee el
+// archivo y lo pasa aquí. Este módulo es la mitad que se puede probar: texto
+// entra, filas validadas salen, y ni una consulta de por medio. La razón es la misma que en R4 y en F05c —
 // el caso incómodo (la línea 47 con el mes 13, el archivo con la misma fila
 // dos veces y valores distintos) cuesta una llamada de tres líneas aquí y una
 // siembra completa si vive dentro del servicio; el que cuesta caro no se
