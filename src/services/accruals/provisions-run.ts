@@ -577,6 +577,11 @@ export async function planMonthlyProvisions(
   // error, ni uno más: `soft_close` y `future` sólo levantan advertencia allí y
   // el asiento SÍ se postea, así que negarse aquí sería negar un mes que la
   // corrida habría devengado —la divergencia al revés—.
+  // MNE-001-868: a soft-closed month takes what `soft_close_posting` says.
+  // This run's entry is an engine's, typed adjusting, which every answer but
+  // `nothing` takes; under `nothing` the run is refused at posting, by key,
+  // and the plan is not refused here, because the close checklist reads this
+  // plan on a soft-closed month to weigh its benefits-accrued box.
   if (
     periodo.estado === FiscalPeriodStatus.HARD_CLOSE ||
     periodo.estado === FiscalPeriodStatus.LOCKED
