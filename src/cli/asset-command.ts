@@ -790,6 +790,7 @@ export function registerAssetCommand(program: Command, deps: AssetCommandDeps): 
     risk: 'irreversible',
     agent: false,
     llave: { innecesaria: t('assets.asset.sale_apply.key_unneeded') },
+    remote: 'server',
     writes: 'a journal_entry with the VAT of the sale, posted + account_balances; ai_drafts.pre_registration_id; pre_registrations and xml_documents closed as the sale; audit_log',
   });
   saleApply.addHelpText('after', () => `\n${t('help.asset.sale.apply.footer')}\n`);
