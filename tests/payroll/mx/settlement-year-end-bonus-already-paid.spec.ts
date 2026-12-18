@@ -78,6 +78,8 @@ describe('Decision review #1502 — POST /v1/payroll/finiquito reads the aguinal
     prima_vacacional_pct: '0.25',
     usmo_isr_subsidy: 'gross_of_tariff',
     usmo_days_per_month: '30',
+    vacation_days_schedule: 'lft_art_76', // decision review #1509
+    daily_salary_divisor: '365', // decision review #1509: these figures were built on ÷ 365
   };
   let posted: { amount: string; paychecks: number };
 
