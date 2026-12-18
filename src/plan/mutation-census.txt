@@ -781,7 +781,7 @@ mirror	memory	E5.1 batch-cfdi-scoped-and-recorded	src/cli/init/s5-import.ts	la-c
 mirror	memory	E5.1 messages-cite-live-commands	src/services/policy/policy-hint.ts	el-verbo-muerto: `pending` nunca tuvo el verbo `resolve` y catorce mensajes mandaban ahí al contador en plena semana de cierre (#300)
 mirror	memory	E5.1 messages-cite-live-commands	src/i18n/en.ts	el-verbo-muerto bajo un menú vivo: `subscription delivery` existe y `list` no; el grep por familia no lo ve (#300)
 mirror	memory	E5.1 messages-cite-live-commands	src/i18n/en.ts	el-verbo-muerto tras una hoja: `review` es interactivo y no declara argumentos, así que `reject` sólo puede ser un verbo que no tiene (#300)
-mirror	memory	E5.1 messages-cite-live-commands	src/services/fiscal/inpc/inpc-service.ts	la-familia-muerta: una invocación de una familia que el binario no tiene, sin la frase que la declara ausente (#300)
+mirror	memory	E5.1 messages-cite-live-commands	src/services/fiscal/inpc/inpc-service.ts	el-verbo-muerto bajo una familia viva: `inpc` existe y `load` no; el remedio mandaría a un comando que el binario no tiene (#300)
 mirror	memory	E5.1 shared-project-file-runs-and-sends-nothing-unapproved	src/ai/providers/config.ts	credential-carried: a project file with a key in a header or a command loads again, and the key goes out as written
 mirror	memory	E5.1 shared-project-file-runs-and-sends-nothing-unapproved	src/ai/providers/config.ts	helper-runs-unasked: anyone who runs mnemosine in the folder runs the project's command in a shell again
 mirror	memory	E5.1 shared-project-file-runs-and-sends-nothing-unapproved	src/ai/providers/config.ts	setting-ignored: "project_helpers": "never" stops nothing, and an approved helper runs for the person who chose never
@@ -1604,7 +1604,7 @@ anchor	src/plan/criteria/e5-1.ts	de: ' herramientas: SUPERFICIE_INGESTA,',
 anchor	src/plan/criteria/e5-1.ts	de: 'y luego \\`mnemosine pending define ${key}\\`',
 anchor	src/plan/criteria/e5-1.ts	de: "and `POST /v1/webhooks/deliveries/<deliveryId>/retry`.',",
 anchor	src/plan/criteria/e5-1.ts	de: 'Reject it in `mnemosine review`',
-anchor	src/plan/criteria/e5-1.ts	de: "'Cargar la serie del INEGI/DOF: `mnemosine inpc import`, que todavía no existe, es el comando '",
+anchor	src/plan/criteria/e5-1.ts	de: "'Cargar la serie del INEGI/DOF: `mnemosine inpc import --file <archivo> --source <dof|inegi|manual>` es el comando '",
 anchor	src/plan/criteria/e5-1.ts	de: 'const handWritten = isProject ? projectFileCredentialFields(raw) : [];',
 anchor	src/plan/criteria/e5-1.ts	de: ' if (isProjectOrigin(origin)) assertProjectHelperAllowed(name, origin, profile, own);\n',
 anchor	src/plan/criteria/e5-1.ts	de: " if (readProjectHelperPolicy(home, opts.own) === 'never') return { gate: { never: true } };\n",

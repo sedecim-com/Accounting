@@ -283,7 +283,7 @@ describe('annual figure record --kind pending_tax_losses — MNE-001-420', () =>
     const who = await withCoefficient('MNE-001-420 · losses not updated');
     const captured = await cli(record({ ...LOSSES, 'updated-through': '2025-07' }), who);
     expect(captured.exitCode, captured.err).toBe(0);
-    // No migration seeds inpc_serie, and the binary cannot load it (MNE-001-306).
+    // No migration seeds inpc_serie and this spec loads none: `inpc import` (MNE-001-306) is the door.
     expect(isrOf(await cli(paper('2026-05'), who)).blockedBy).toEqual(['ISR-WP-LOSSES-NOT-UPDATED']);
   }, 120_000);
 });

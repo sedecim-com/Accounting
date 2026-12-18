@@ -215,6 +215,10 @@ describe('the locality baseline', () => {
       // MNE-001-1000: it only writes the database, and --yes answers its confirmation.
       'vendor-credit unapply': local({ remote: 'server' }),
       init: local({ interactive: true }),
+      // MNE-001-306 · they read and write the database only; import reads the CSV the caller supplies.
+      'inpc check': local({ remote: 'server', file_outputs: ['output'] }),
+      'inpc import': local({ remote: 'server', file_inputs: ['file'], file_outputs: ['output'] }),
+      'inpc list': local({ remote: 'server', file_outputs: ['output'] }),
       lang: local(),
       login: local({ interactive: true }),
       logout: local(),

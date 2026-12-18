@@ -203,6 +203,8 @@ const TOP_LEVEL: Record<string, string> = {
   w2: '',
   // MNE-001-328: the figures of the law with their validity and source.
   'legal-parameter': 'parametro-legal',
+  // MNE-001-306: the INPC keeps its abbreviation in both languages (registry R2).
+  inpc: '',
   // F08a: el ISN tampoco — es la sigla del impuesto, igual en los dos idiomas.
   isn: '',
   'tax-deposit': 'entero',
@@ -320,6 +322,8 @@ const SUBCOMMANDS: Record<string, Record<string, string>> = {
   ptu: { close: 'cerrar' },
   // MNE-001-328: `legal-parameter list|import`.
   'legal-parameter': { list: 'listar', import: 'importar' },
+  // MNE-001-306: `inpc import|list|check`.
+  inpc: { import: 'importar', list: 'listar', check: 'verificar' },
   // MNE-001-577: `filing record`, beside the workpaper group of MNE-001-060; MNE-001-629: `filing correct`.
   filing: { workpaper: 'papel-trabajo', record: 'registrar', correct: 'corregir' },
   // MNE-001-982: one worker's W-2, box by box; part 2, the W-3 against the four 941s.
