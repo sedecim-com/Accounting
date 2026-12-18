@@ -1270,9 +1270,13 @@ describe('income statement', () => {
         { id: 'e', code: '6100', name: 'Gastos', account_type: 'expense', fs_category: null, debit_total: '400', credit_total: '0' },
       ],
     });
+    // The panel's `income_statement_classification` (MNE-001-870): nobody answered.
+    vi.mocked(getPolicy).mockResolvedValueOnce({ key: 'income_statement_classification', value: 'by_function', defined: false } as Awaited<ReturnType<typeof getPolicy>>);
     const is = await getIncomeStatement(ENTITY, { startDate: '2026-01-01', endDate: '2026-12-31' });
     expect(is.net_income).toBe('600.0000');
     expect(typeof is.net_income).toBe('string');
+    expect(is.presentation.levels).toMatchObject({ operating_profit: '600.0000', net_income: is.net_income });
+    expect(getPolicy).toHaveBeenCalledWith(expect.objectContaining({ entityId: ENTITY }), 'income_statement_classification', undefined);
   });
 });
 
