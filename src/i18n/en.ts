@@ -947,6 +947,8 @@ export const EN = {
     'The policy isn_estado_que_causa is set to "{value}" and this engine only understands {known}. None is chosen for you: that answer decides which state the ISN is declared to, and applying the default as if it were your criterion is how a firm ends up owing a state for years. Correct it with `mnemosine pending define isn_estado_que_causa <{choices}>`.',
   'error.VALIDATION_ERROR.payroll.policy.us_federal_deposit_schedule':
     'The policy us_federal_deposit_schedule is set to "{value}" and this engine only understands {known}. None is chosen for you: that answer decides whether the Form 941 taxes of a payday are due within the week or by the 15th of the following month, and a deposit dated by the wrong schedule is late. Correct it with `mnemosine pending define us_federal_deposit_schedule <{choices}>`.',
+  'error.VALIDATION_ERROR.payroll.policy.payroll_wages_recognition':
+    'The policy payroll_wages_recognition is set to "{value}" and this engine only understands {known}. None is chosen for you: that answer decides on which date a pay run\'s wages are expensed and whether its net is owed in wages payable. Correct it with `mnemosine pending define payroll_wages_recognition <{choices}>`.',
   'error.VALIDATION_ERROR.payroll.policy.us_supplemental_wage_method':
     'The policy us_supplemental_wage_method is set to "{value}" and this engine only understands {known}. None is chosen for you: that answer decides how much federal income tax a bonus or a commission withholds, and a figure by the wrong method is one the worker and the IRS see. Correct it with `mnemosine pending define us_supplemental_wage_method <{choices}>`.',
   // the employer liability
@@ -1035,6 +1037,10 @@ export const EN = {
     '{concept}: the file declares {file} and the recorded liability says {ledger} (difference {difference}). If a period crosses the month end and its liability was recorded before the split by contribution days, that row carries it whole in one month: `npm run backfill:straddling-liabilities -- --tenant <id>` splits it',
   'error.PAYROLL_ACCOUNT_MAPPING_MISSING.subsidy_in_cash':
     'Missing payroll_account_mapping for bucket: {bucket}. The run handed over {amount} of employment subsidy in cash and the policy subsidio_al_empleo_entregado_registro says to record it as {value}.',
+  'error.PAYROLL_ACCOUNT_MAPPING_MISSING.wages_payable':
+    'Missing payroll_account_mapping for bucket: {bucket}. The policy {policy} says {value}, so the net pay is owed in wages payable until its payment. Map the bucket to your wages payable account, or answer `mnemosine pending define {policy} on_payment_date`.',
+  'error.PAYROLL_ACCOUNT_MAPPING_MISSING.isn':
+    'Missing payroll_account_mapping for bucket: {bucket}. The run accrued {amount} of ISN for {state}, and its entry carries the ISN expense and its liability by state. Map isn_expense and isn_payable.',
   'error.EMPLOYMENT_SUBSIDY_PERIOD_UNSUPPORTED':
     'There is no employment subsidy rule for the period "{frequency}": the decree prorates by days over 30.4, and only the week (7), the fortnight (15) and the month have an art. 96 tariff to credit it against. Set the payroll up as weekly, fortnightly or monthly.',
   'error.ISR_TARIFF_PERIOD_UNSUPPORTED':
@@ -3658,6 +3664,14 @@ export const EN = {
   'policy.received_credit_note_spread.option.hold': 'Hold it: the note waits and names its bills until someone decides',
   'policy.received_credit_note_spread.option.pro_rata_by_total': 'In proportion to each bill\'s total, the last bill taking the remainder cent',
   'policy.received_credit_note_spread.option.oldest_first': 'Oldest bill first: each takes all it owes before the next',
+  'policy.payroll_wages_recognition.question': 'Is the net pay of a pay run owed from the end of its period, or booked only when it is paid?',
+  'policy.payroll_wages_recognition.impact': 'Governs the entry of `pay-run post`. With "accrue_at_period_end" the entry is dated on the period end and credits the net pay to wages payable, and a second entry on the pay date pays it from the bank. With "on_payment_date" one entry on the pay date credits the net to the bank. The gross, the withholdings, the employer contributions and the ISN are the same either way; what moves is the date of the expense.',
+  'policy.payroll_wages_recognition.rationale': 'NIF D-3 books the payroll as it is earned: wages and the employer burden, payroll tax included, against wages payable ("Nómina devengada: Cargo Sueldos y salarios (+ carga social: IMSS patronal, Infonavit, SAR, impuesto sobre nómina) · Abono Sueldos por pagar"). The work of a period is done on its last day, so its expense and its debt belong to that date even when the money leaves later. It is the conservative answer: it recognizes the liability sooner.',
+  'policy.payroll_wages_recognition.why': 'A fortnight paid two days after it ends, or a month paid on the first day of the next, is one payroll with two possible dates in the ledger.',
+  'policy.payroll_wages_recognition.what': 'When you post a pay run I date its entry and credit its net as you choose here; at the period end, I add the entry of its payment on the pay date.',
+  'policy.payroll_wages_recognition.if_skipped': 'The run entry is dated on the period end and its net is owed in wages payable until the payment entry on the pay date.',
+  'policy.payroll_wages_recognition.option.accrue_at_period_end': 'At the period end: the net is owed in wages payable until its payment cancels it',
+  'policy.payroll_wages_recognition.option.on_payment_date': 'On the pay date: one entry, the net straight to the bank',
 
   'policy.employment_subsidy_paid_treatment.question':
     'The employment subsidy over the ISR that was handed to the worker in cash (the rule before 1 May 2024): a receivable from the tax authority or an expense of the firm?',
@@ -9970,6 +9984,57 @@ export const EN = {
   'legal_parameter.import.done':
     '{inserted, plural, one {# row loaded} other {# rows loaded}}, {loaded} already loaded, with the source {source}. See them with `mnemosine legal-parameter list`.',
   // ==== end of MNE-001-328 ====
+  // ==== MNE-001-306 · inpc import, list and check (issue #308) ====
+  'help.inpc.description': 'The INPC series (consumer price index) that updates losses, investments and balances by inflation, with its base and source',
+  'help.inpc.import.description': 'Load INPC months from a CSV file you supply, with their base and source; a month already loaded is skipped',
+  'help.inpc.import.option.file': 'CSV file (comma, semicolon or tab): anio,mes,valor or periodo,valor, with optional columns for the base and the publication date (YYYY-MM-DD); required',
+  'help.inpc.import.option.source': 'where the figures come from: dof (the one that rules for tax purposes), inegi or manual; required',
+  'help.inpc.import.option.base': 'the base of the index for the rows with no base column (for example "2018-Jul2=100")',
+  'help.inpc.import.footer':
+    'The file is never fetched: you supply it. Every row needs its base, in a column or by --base: two indexes of different bases are never divided.\n' +
+    'A month and base already loaded with the same value is skipped. One loaded with another value is a contradiction: the whole file is refused and nothing is written.\n' +
+    '\nExamples:\n' +
+    '  Check a file without writing anything:\n' +
+    '    mnemosine inpc import --file inpc.csv --source dof --base "2018-Jul2=100" --dry-run\n' +
+    '  Load it:\n' +
+    '    mnemosine inpc import --file inpc.csv --source dof --base "2018-Jul2=100"',
+  'help.inpc.list.description': 'List the INPC months loaded, with their base, source and publication date',
+  'help.inpc.list.option.since': 'from this month (YYYY-MM)',
+  'help.inpc.list.option.until': 'up to this month (YYYY-MM)',
+  'help.inpc.list.option.base': 'only the months of this base',
+  'help.inpc.list.footer':
+    'Examples:\n' +
+    '  The months of 2026:\n' +
+    '    mnemosine inpc list --since 2026-01 --until 2026-12\n' +
+    '  The whole series as JSON:\n' +
+    '    mnemosine inpc list --json',
+  'help.inpc.check.description': 'Find the INPC months missing up to a month; a missing month is a blocking finding',
+  'help.inpc.check.option.until': 'the month the series must reach (YYYY-MM); required',
+  'help.inpc.check.option.since': 'from which month the series must be continuous (YYYY-MM); by default its first loaded month',
+  'help.inpc.check.option.base': 'check only the months of this base',
+  'help.inpc.check.option.check': 'only these findings (inpc-series-loaded, inpc-months-missing, inpc-base-ambiguity); with no value, list them',
+  'help.inpc.check.footer':
+    'Exit 4 when a month is missing, or with --strict when a month is loaded in more than one base.\n' +
+    '\nExamples:\n' +
+    '  Is the series complete for the provisional payment of August 2026 (losses updated to June)?\n' +
+    '    mnemosine inpc check --since 2025-12 --until 2026-06\n' +
+    '  Only the missing months, as JSON:\n' +
+    '    mnemosine inpc check --until 2026-12 --check inpc-months-missing --json',
+  'inpc.month_invalid': '{flag} "{value}" is not a month: use YYYY-MM, from {first} on (for example 2026-06).',
+  'inpc.import.file_required': 'Missing --file: give the CSV file with the INPC months. Nothing was written.',
+  'inpc.import.file_unreadable': 'The file {file} cannot be read: check the path. Nothing was written.',
+  'inpc.import.source_required': 'Missing --source: say where the figures come from ({sources}). The series does not enter without its source. Nothing was written.',
+  'inpc.import.source_invalid': '--source "{value}" is not valid: use one of {sources}. Nothing was written.',
+  'inpc.import.dry_run':
+    'Dry run: {inserted, plural, one {# month would be loaded} other {# months would be loaded}} and {loaded, plural, one {# is} other {# are}} already loaded, from {first} to {last}; nothing was written.',
+  'inpc.import.done':
+    '{inserted, plural, one {# month loaded} other {# months loaded}}, {loaded} already loaded, from {first} to {last}. Check the series with `mnemosine inpc check --until <yyyy-mm>`.',
+  'inpc.list.empty': 'No INPC month matches. Load the series with `mnemosine inpc import --file <file.csv> --source <dof|inegi|manual>`.',
+  'inpc.check.until_required': 'Missing --until: say the month the series must reach (YYYY-MM).',
+  'inpc.check.unknown': '--check names {names}, which inpc check does not have: use {known}.',
+  'inpc.check.title': 'INPC series up to {until}',
+  'inpc.check.summary': '{blocking, plural, one {# blocking finding} other {# blocking findings}} · {warning, plural, one {# warning} other {# warnings}}',
+  // ==== end of MNE-001-306 ====
   'income_tax_input.year_out_of_range': 'The fiscal year of the source return goes from {min} to {max}: {year} is outside.',
   'income_tax_input.filed_on_not_a_day': '"{value}" is not a real day (YYYY-MM-DD): it cannot be the filing date of the return.',
   'income_tax_input.value_too_large': '"{value}" does not fit: a figure has at most fifteen digits before the point.',
@@ -12541,6 +12606,7 @@ export const EN = {
     'without going through review. A posted entry is only undone by a reversal. Continue?',
   'payrun.post.aborted': 'Nothing changed: the entry was not posted.',
   'payrun.post.dry_run': 'Dry run: the entry of run {id} balances (debits {debits} = credits {credits}); nothing was written.',
+  'payrun.post.payment': 'The net pay of {net} is owed from {owed} and paid on {paid}: its payment is a second entry, below.',
   'payrun.post.drafted': 'Entry of run {id} left as draft {draft}: approve it with `mnemosine review`.',
   'payrun.post.posted': 'Entry of run {id} posted as {number}.',
   'payrun.post.repeated': 'The entry of run {id} was already written under this key: the recorded result is shown.',
