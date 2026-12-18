@@ -8759,7 +8759,6 @@ export const ES: Record<keyof typeof EN, string> = {
   'error.VALIDATION_ERROR.income_tax_provision.regime': 'La entidad tributa en el régimen {regime}: el ISR del art. 9 LISR es el del régimen general (601). No se escribió nada.',
   'error.VALIDATION_ERROR.income_tax_provision.no_adjustment_period': 'El ejercicio {year} no tiene abierto el periodo de ajustes de cierre (13) donde va el ISR. No se escribió nada.',
   'error.VALIDATION_ERROR.income_tax_provision.roles_missing': 'No hay cuenta mapeada a {roles} en esta entidad, así que el ISR no tiene dónde registrarse. Agrégala con: npm run backfill:account-roles -- --aplicar, o mapéala con `mnemosine account role set`. No se escribió nada.',
-  'error.VALIDATION_ERROR.income_tax_provision.rate_unavailable': 'La tasa del ISR de personas morales ({key}) no está vigente al {date} ({gap}): nunca se supone. No se escribió nada.',
   'error.VALIDATION_ERROR.income_tax_provision.other_figures_pending': 'El ISR de {year} ya espera revisión como el borrador {draft}, con otras cifras. Recházalo en `mnemosine review` y vuelve a correr esto. No se escribió nada.',
   // ==== end of MNE-001-300 ====
   // ==== MNE-001-328 · legal-parameter list and import (issue #123) ====
