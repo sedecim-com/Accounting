@@ -7994,6 +7994,17 @@ export const ES: Record<keyof typeof EN, string> = {
     '{count} documento(s) de proveedores dicen "ivaPending": false, {tax} de IVA que el sistema anterior ya había ' +
     'acreditado: conservan su tasa, la apertura no aparca ese IVA, y pagarlos no acredita nada: {documents}.',
   // ---- end of MNE-001-1005 ----
+  // ---- MNE-001-1216 (#1078): the opening is the closing balance of the previous fiscal year ----
+  'migration.opening.prior_year_sealed':
+    'El ejercicio {year} está sellado al {date}, el día en que esta apertura se fecha como su saldo final. Para ' +
+    'cargarla otra vez, reabre ese mes con `period reopen`, anula la apertura anterior con su espejo al {date} y ' +
+    'vuelve a correr ésta.',
+  'migration.opening.prior_year_has_entries':
+    'El ejercicio {year} ya tiene {count} asiento(s) de este sistema. La apertura es el saldo final que el sistema ' +
+    'anterior presentó para ese ejercicio, fechado el {date}: encima de ellos contaría el ejercicio dos veces.',
+  'migration.opening.prior_year_not_sealed':
+    'El ejercicio {year} no se pudo sellar con su apertura: ninguno de sus periodos seguía abierto. No se escribió nada.',
+  // ---- end of MNE-001-1216 ----
   // ---- MNE-001-865 (#1078): the origin of a balance in another currency, --foreign-balances ----
   'migration.foreign_balances_not_array':
     '--foreign-balances espera un arreglo JSON: un objeto por cuenta, con account, currency y foreignAmount.',
@@ -8339,7 +8350,8 @@ export const ES: Record<keyof typeof EN, string> = {
   'help.opening_balance.description':
     'Saldos iniciales migrados de la balanza de comprobación del Anexo 24 del sistema anterior',
   'help.opening_balance.import.description':
-    'Contabiliza la póliza de apertura desde un XML BalanzaComprobacion del Anexo 24, el día siguiente a su corte -- irreversible',
+    'Contabiliza la póliza de apertura desde un XML BalanzaComprobacion del Anexo 24, el día de su corte, como saldo ' +
+    'final del ejercicio anterior, que nace sellado -- irreversible',
   'help.opening_balance.import.option.subledger':
     'arreglo JSON con los documentos abiertos de las cuentas de control de clientes y proveedores',
   'help.opening_balance.import.option.chart':

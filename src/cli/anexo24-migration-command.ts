@@ -263,7 +263,9 @@ export function registerAnexo24MigrationCommands(program: Command, deps: Anexo24
       'journal_entries + journal_entry_lines (ONE opening entry, posted; ' +
       'a locked draft when the panel key for the opening load mode says so); with --subledger ' +
       'and a posted opening, also invoices + invoice_lines + customers and bills + bill_lines + vendors ' +
-      'for its open documents; migration_source_files (the trial balance file, once)',
+      'for its open documents; migration_source_files (the trial balance file, once); fiscal_years + ' +
+      'fiscal_periods (the previous year, created when missing and hard-closed under the opening) + ' +
+      'account_balances (its carry into the first month)',
     llave: {
       innecesaria:
         'the ledger refuses a second live opening for the same entity and date ' +

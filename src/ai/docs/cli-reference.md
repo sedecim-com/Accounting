@@ -2762,8 +2762,10 @@ Options:
 
 Commands:
   import|importar [options] <file>  Post the opening entry from an Anexo 24
-                                    BalanzaComprobacion XML, on the day after
-                                    its cutoff -- irreversible
+                                    BalanzaComprobacion XML, on its cutoff day,
+                                    as the closing balance of the previous
+                                    fiscal year, which is born sealed --
+                                    irreversible
   check|verificar [options] <file>  Compare the source trial balance against the
                                     ledger on the opening day, to the peso;
                                     exits 4 if they differ
@@ -2775,8 +2777,9 @@ Commands:
 ```
 Usage: mnemosine opening-balance import|importar [options] <file>
 
-Post the opening entry from an Anexo 24 BalanzaComprobacion XML, on the day
-after its cutoff -- irreversible
+Post the opening entry from an Anexo 24 BalanzaComprobacion XML, on its cutoff
+day, as the closing balance of the previous fiscal year, which is born sealed --
+irreversible
 
 Options:
   -e, --entity <idOrName>                  legal entity to operate on (defaults to the active one)
