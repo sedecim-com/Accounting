@@ -221,6 +221,10 @@ describe('the locality baseline', () => {
       // MNE-001-849: a new leaf declares its locality. It only writes the database, and takes no file.
       'ptu accrue': local({ remote: 'server' }),
       init: local({ interactive: true }),
+      // MNE-001-306 · they read and write the database only; import reads the CSV the caller supplies.
+      'inpc check': local({ remote: 'server', file_outputs: ['output'] }),
+      'inpc import': local({ remote: 'server', file_inputs: ['file'], file_outputs: ['output'] }),
+      'inpc list': local({ remote: 'server', file_outputs: ['output'] }),
       lang: local(),
       login: local({ interactive: true }),
       logout: local(),

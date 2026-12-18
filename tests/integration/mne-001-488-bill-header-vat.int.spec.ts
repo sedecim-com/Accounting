@@ -140,7 +140,9 @@ describe('the inbox door', () => {
     expect(await headerOf(billId)).toBe('172.8000');
     expect(await one(`SELECT tax_amount::text FROM bill_lines WHERE bill_id = $1`, [billId])).toBe('172.8000');
     expect(await moved('1135', billId)).toBe('172.8000');
-    expect(await moved('1165', billId)).toBe('80.0000');
+    // MNE-001-494: under tratamiento_ieps' default, costo, the IEPS is cost of the purchase, not on 1165.
+    expect(await moved('1165', billId)).toBe('0.0000');
+    expect(await moved('6100', billId)).toBe('1080.0000');
     expect(await one(`SELECT tax_amount::text FROM pre_registrations WHERE bill_id = $1`, [billId])).toBe('252.8000');
   }, 90_000);
 

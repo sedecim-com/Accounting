@@ -9,7 +9,10 @@ export default defineConfig({
     // Corre dentro de CADA archivo y vigila que ninguno deje sucio un catálogo
     // global — las tablas sin tenant_id ni entity_id que comparte toda la
     // corrida. El porqué, en tests/integration/helpers/catalogos-globales.ts.
-    setupFiles: ['tests/integration/vigilante-catalogos.ts'],
+    // The second one fails the spec file that leaves a file under src/
+    // changed (MNE-001-1182): a suite running beside it in the same worktree
+    // would import it. Why, in tests/integration/helpers/src-fingerprint.ts.
+    setupFiles: ['tests/integration/vigilante-catalogos.ts', 'tests/integration/src-guard.ts'],
     environment: 'node',
     testTimeout: 30_000,
     hookTimeout: 60_000,
