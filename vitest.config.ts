@@ -197,6 +197,10 @@ export default defineConfig({
         'src/services/accounting/opening-balance-check.ts': {
           statements: 100, branches: 100, functions: 100, lines: 100,
         },
+        // MNE-001-1216: the opening's previous year, born sealed. Measured 100 / 100 / 100 / 100.
+        'src/services/accounting/opening-prior-year.ts': {
+          statements: 100, branches: 100, functions: 100, lines: 100,
+        },
         // Medidos hoy: 99.45 / 94.61 / 100 / 99.41.
         'src/services/accounting/sat-chart-import.ts': {
           statements: 99, branches: 94, functions: 100, lines: 99,
