@@ -1,7 +1,9 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { v4 as uuidv4 } from 'uuid';
 import { query, closeDatabase, enterTenant } from '../../src/database/connection.js';
-import { acceptSealOverUnsealedMonths, crearInquilino, fechaEnPeriodo, type Fixture } from './helpers/tenant-fixture.js';
+import {
+  acceptSealOverUnsealedMonths, crearInquilino, fechaEnPeriodo, closeOverEarlierOpenPeriods, type Fixture,
+} from './helpers/tenant-fixture.js';
 import { levantar, pedir, sesionDe } from './helpers/servidor.js';
 import journalEntriesRouter from '../../src/api/rest/routes/journal-entries.js';
 import {
@@ -77,6 +79,9 @@ async function contarAsientos(entityId: string): Promise<number> {
 
 beforeAll(async () => {
   f = await crearInquilino('G3 candado de una sola puerta');
+  // It closes a later month with the ones before it open: the order of the
+  // closes is not what this spec tests (MNE-001-950).
+  await closeOverEarlierOpenPeriods(f);
   enterTenant(f.tenantId);
   segundoUsuario = uuidv4();
   await query(
@@ -293,6 +298,7 @@ describe('lo que el candado NO debe morder', () => {
 describe('el daño colateral que el candado NO puede causar', () => {
   it("con 'exigir', el cierre de ejercicio sigue barriendo, y sus asientos declaran su origen", async () => {
     const c = await crearInquilino('G3 cierre bajo exigir');
+    await closeOverEarlierOpenPeriods(c);
     enterTenant(c.tenantId);
     await seedPolicies(ctxDe(c));
 
