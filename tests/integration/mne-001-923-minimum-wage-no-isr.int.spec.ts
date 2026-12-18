@@ -274,10 +274,53 @@ describe('who only earns the minimum wage of their area suffers no ISR withholdi
     expect({ isr: over.isr, subsidy: over.subsidy }).toEqual({ isr: '371.33', subsidy: '264.30' });
   });
 
-  it('without the contractual wage (annual_salary) the worker cannot be told to earn the minimum: the tariff, as before', async () => {
-    const p = await paid(await worker(null), [salary(4725.6)]);
-    expect(p.isr).toBe('337.05');
+  // MNE-001-1008: unknown is no, so the tariff applies as before, and the receipt says why and what is missing.
+  it('ACCEPTANCE (MNE-001-1008): 4 725.60 without annual_salary keeps 337.05, and the receipt says art. 96 was not measured', async () => {
+    const w = await worker(null);
+    const p = await paid(w, [salary(4725.6)]);
+    // The figure does not change: 337.05 less 264.30, and the worker's IMSS quota of 117.77 withheld (LSS art. 36 needs the wage too).
+    expect({ isr: p.isr, subsidy: p.subsidy, net: p.net }).toEqual({ isr: '337.05', subsidy: '264.30', net: '4535.08' });
     expect(p.details).not.toHaveProperty('minimum_wage_isr_exemption');
+    // develop: nothing recorded.
+    expect(p.details.minimum_wage_isr_not_measured).toEqual({
+      reason: 'annual_salary_missing', zone: 'general', zone_declared_by: null, daily_minimum: '315.04', days: 15,
+      minimum_of_period: '4725.60', taxable_of_period: '4725.60',
+    });
+    const isr = (await taxRows(p.id)).isr;
+    expect(isr.amount).toBe('337.05');
+    expect(isr.notes).toContain('LISR art. 96, first paragraph, not measured: the employee has no annual_salary recorded');
+    expect(isr.notes).toContain(`record it with POST /v1/payroll/employees/${w.id}/compensation`);
+    const detail = await getPaycheck(p.id, entityScope(f.tenantId, f.entityId));
+    expect(minimumWageIsrText(detail, 'en')).toBe(
+      'ISR is withheld by the tariff: whether the worker earns only the minimum wage of the area (LISR art. 96, first ' +
+        'paragraph) was not measured, because the employee has no annual salary recorded. ISR base of the period ' +
+        '4725.60; minimum wage of the period in zone general 4725.60 (15 days at 315.04). Record the annual salary with ' +
+        `POST /v1/payroll/employees/${w.id}/compensation: the paychecks calculated after it measure the exemption, and ` +
+        'this one keeps its figure.'
+    );
+    expect(minimumWageIsrText(detail, 'es')).toContain('no tiene sueldo anual capturado');
+  });
+
+  it('MNE-001-1008: over the minimum of the zone nothing is said; above every zone\'s minimum no zone of their own is read', async () => {
+    const over = await paid(await worker(null), [salary(4725.61)]);
+    expect(over.isr).toBe('337.05');
+    expect(over.details).not.toHaveProperty('minimum_wage_isr_not_measured');
+
+    // The border zone of the employee: 6 613.05 is within its minimum, so the receipt says it; in the general zone it does not.
+    const border = await paid(await worker(null, 'northern_border'), [salary(6613.05)]);
+    expect(border.isr).toBe('562.70');
+    expect(border.details.minimum_wage_isr_not_measured).toMatchObject({
+      zone: 'northern_border', zone_declared_by: 'employee', minimum_of_period: '6613.05',
+    });
+    expect((await paid(await worker(null), [salary(6613.05)])).details).not.toHaveProperty('minimum_wage_isr_not_measured');
+
+    // 12 500.00 is over every zone's minimum: only the entity's zone read of the old-age band, as with a salary.
+    const above = await worker(null);
+    const spy = vi.spyOn(pg.Client.prototype, 'query');
+    const p = await paid(above, [salary(12500)]);
+    const zoneReads = spy.mock.calls.filter(([q]) => JSON.stringify(q).includes('minimum_wage_zone')).length;
+    expect({ isr: p.isr, zoneReads }).toEqual({ isr: '1738.26', zoneReads: 1 });
+    expect(p.details).not.toHaveProperty('minimum_wage_isr_not_measured');
   });
 
   it('a second run of the period: the bonus paid apart is another taxed earning, and the tariff takes the whole base', async () => {
