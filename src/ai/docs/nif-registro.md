@@ -240,6 +240,13 @@ manual al capital, pide el documento que la soporta.
 - Nómina devengada: Cargo Sueldos y salarios (+ carga social: IMSS patronal,
   Infonavit, SAR, impuesto sobre nómina) · Abono Sueldos por pagar · Abono
   ISR retenido · Abono IMSS retenido.
+  El sistema lo hace en la póliza de `pay-run post` (MNE-001-941): lleva el
+  ISN por estado (cargo 6119, abono 2137, lo mismo que `tax-deposit list`) y,
+  con la clave del panel `payroll_wages_recognition` en
+  `accrue_at_period_end` (la de omisión), se fecha al fin del periodo y abona
+  el neto a 2160 Sueldos por pagar; una segunda póliza en la fecha de pago
+  carga 2160 contra el banco. Con `on_payment_date`, una sola póliza en la
+  fecha de pago, el neto al banco. El entero del ISN al estado no se registra ahí.
 - **Aguinaldo, vacaciones, prima vacacional**: se devengan DURANTE el año
   (provisión mensual), no de golpe en diciembre (NIF A-1, cap. 20, devengación). El sistema
   lo hace: `runMonthlyProvisions` postea un asiento por corrida y deja la
